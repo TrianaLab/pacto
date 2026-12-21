@@ -112,6 +112,10 @@ describe('the catalog read', () => {
     expect(worksInText(row([{ environment: 'test' }, { environment: 'prod' }, { environment: 'prod' }]))).toBe('Works in test · prod');
     expect(worksIn({ envs: ['prod'], envsPartial: true })).toBe('prod; elsewhere unknown');
     expect(worksIn({ envs: [], envsPartial: false })).toBe('no environment yet');
+    // U06: a binding that failed its conformance test is no environment it works in
+    expect(worksIn({ bound: { every: true, envs: ['test'], failing: ['test'] } })).toBe('every environment except test, where its adapter failed its conformance test');
+    expect(worksIn({ bound: { every: true, envs: [], failing: [''] } })).toMatch(/^no environment proven/);
+    expect(worksIn({ bound: { every: false, envs: ['test', 'prod'], failing: ['test'] } })).toBe('prod; test failed its conformance test');
     expect(worksInText({}), 'nothing read is unknown, never none').toBe('Where it works is unknown');
   });
 

@@ -98,8 +98,9 @@
 <Crumb parts={[[m.name, detailHref('svc', m.name)], [pair ? pair.join(' → ') : `contract ${m.version}`]]} />
 <PageHeader title={m.name} asOf={m.meta.asOf} code={m.code} owner={m.team || undefined}>
   {#snippet heading()}{' '}<span class="ver2" data-compare={pair ? pair.join('..') : undefined}>{pair ? pair.join(' → ') : m.version}</span>{/snippet}
-  {#snippet status()}{#if m.current}<span class="tag">current</span>{:else if held}<span class="tag err" title={held.reason}>breaking, nothing runs it</span>{:else}<span class="tag dash">earlier revision</span>{/if}<span class="tag"><Sw status={sigTone} word="signature {m.prov.sig?.status ?? 'unknown'}" /></span>{/snippet}
-  {#snippet mid()}<a class="tag" href="#c-validation"><Sw status={m.valid ? 'ok' : 'err'} word={m.valid ? 'valid' : 'invalid'} /></a>{/snippet}
+  <!-- a compare Pacto could not make states no revision's validity or signature (U06, RC06): neither side of it was read -->
+  {#snippet status()}{#if pair && m.cmpErr}<span class="tag dash" data-cmp-none>not compared</span>{:else}{#if m.current}<span class="tag">current</span>{:else if held}<span class="tag err" title={held.reason}>breaking, nothing runs it</span>{:else}<span class="tag dash">earlier revision</span>{/if}<span class="tag"><Sw status={sigTone} word="signature {m.prov.sig?.status ?? 'unknown'}" /></span>{/if}{/snippet}
+  {#snippet mid()}{#if !(pair && m.cmpErr)}<a class="tag" href="#c-validation"><Sw status={m.valid ? 'ok' : 'err'} word={m.valid ? 'valid' : 'invalid'} /></a>{/if}{/snippet}
   {#snippet more()}{#if m.current}<OwnerEdit name={m.name} team={m.team} contacts={m.contacts} truncated={m.contactsTruncated} menu />{/if}{/snippet}
 </PageHeader>
 <Strip4 name={m.name} status={m.status} />

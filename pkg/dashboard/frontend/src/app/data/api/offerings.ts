@@ -39,7 +39,8 @@ export type Off = {
   envs?: string[]; envsPartial?: boolean;
   // where its bindings place it, from the list row's implementation: every: a default adapter serves every environment;
   // envs: the environments an adapter binds. Absent when it implements no interface.
-  bound?: { every: boolean; envs: string[] };
+  // failing: the environments whose binding failed its conformance test ('' the default binding), never said to work
+  bound?: { every: boolean; envs: string[]; failing?: string[] };
   // the canonical interface it implements, and that interface's category and family (the catalog's groups and filters)
   iface?: string; cat?: string; fam?: string;
   _muted?: boolean;
@@ -262,15 +263,19 @@ export function offOf(r: ProductEntityRef, c?: ProductEntityRef): Off {
     snippet: p?.snippet.yaml ? { yaml: p.snippet.yaml, ref: p.snippet.ref, digest: p.digest } : undefined, from: r.importedFrom ?? undefined,
     summary: r.summary || undefined, owner: (!r.ownerClaims?.length && r.owner) || undefined, owners: r.ownerClaims?.length ? r.ownerClaims : undefined,
     iface: r.implementation?.interface.name || undefined, cat: r.category || undefined, fam: r.family || undefined,
-    bound: r.implementation ? { every: r.implementation.adapters.some((b) => !b.environment), envs: [...new Set(r.implementation.adapters.map((b) => b.environment ?? '').filter(Boolean))] } : undefined,
+    bound: r.implementation ? { every: r.implementation.adapters.some((b) => !b.environment), envs: [...new Set(r.implementation.adapters.map((b) => b.environment ?? '').filter(Boolean))], failing: [...new Set(r.implementation.adapters.filter((b) => !b.class && b.conformance?.state === 'notConformant').map((b) => b.environment ?? ''))] } : undefined,
   };
 }
 
 // Where an offering works, in one wording for its card and its page: its bindings first (a default adapter serves every
 // environment), then the environments where it was seen available; 'unknown' when neither is read.
 export function worksIn(o: Pick<Off, 'bound' | 'envs' | 'envsPartial'>): string {
-  if (o.bound?.every) return 'every environment';
-  if (o.bound?.envs.length) return o.bound.envs.join(' · ');
+  // a binding whose conformance test failed is no environment it works in (unified audit round 1, U06, RC06): the same
+  // conformance the How it is built tab reads
+  const fail = o.bound?.failing ?? [], named = fail.filter(Boolean);
+  if (o.bound?.every && fail.includes('')) return 'no environment proven: its default adapter failed its conformance test';
+  if (o.bound?.every) return named.length ? `every environment except ${named.join(' · ')}, where its adapter failed its conformance test` : 'every environment';
+  if (o.bound?.envs.length) { const ok = o.bound.envs.filter((e) => !named.includes(e)); return ok.length ? ok.join(' · ') + (named.length ? `; ${named.join(' · ')} failed its conformance test` : '') : 'no environment proven: every adapter failed its conformance test'; }
   if (!o.envs) return 'unknown';
   if (o.envs.length) return o.envs.join(' · ') + (o.envsPartial ? '; elsewhere unknown' : '');
   return o.envsPartial ? 'unknown' : 'no environment yet';

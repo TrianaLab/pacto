@@ -405,6 +405,12 @@ export function liveWord(phases: readonly string[]): string {
 }
 // Where a box stands, from the lifecycle its Backups read: published and not delivered where it would run, else its
 // backup policy and newest run
+// boxWord: where a data box stands, from one record (unified audit round 1, U06, RC06): what its provider reports, else
+// what its backups prove: a box whose backups succeed runs, so it never reads Can't tell beside them
+const PHASE_WORD: Record<string, [string, string]> = { Ready: ['ok', 'Ready'], Provisioning: ['wait', 'Creating'], Requested: ['wait', 'Creating'], Failed: ['err', 'Problem'], Deleting: ['wait', 'Deleting'] };
+export function boxWord(phase: string, b: Backups | null): [tone: string, word: string] {
+  return PHASE_WORD[phase] ?? (b?.runs?.some((r) => r.status === 'succeeded') ? ['ok', 'Running: its backups succeed'] : ['unknown', "Can't tell"]);
+}
 export function storeStatus(b: Backups | null, now = new Date()): Pick<Store, 'status' | 'tone'> {
   if (!b) return { status: '', tone: 'wait' }; // unread: unknown, never "no backup"
   const r = b.runs?.[0];

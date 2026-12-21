@@ -63,3 +63,20 @@ test.describe('UC-PROMOTE', () => {
     if (said !== head) await expect(view(page).locator('.svc-lad'), 'the box says what the header says').toContainText(said);
   });
 });
+
+test.describe('UC-CONTRACT', () => {
+  test('[UC-CONTRACT] edge: U06 a compare against a missing version states no validity or signature', async ({ page }) => {
+    await open(page, '#/services/payments-reconciler/contract?compare=9.9.9..1.0.0');
+    await expect(view(page).locator('[role=alert]').first()).toContainText('could not compare');
+    await expect(view(page).locator('[data-cmp-none]')).toHaveText('not compared');
+    await expect(view(page).locator('.ph a.tag[href="#c-validation"]')).toHaveCount(0);
+  });
+});
+
+test.describe('UC-BACKUP', () => {
+  test('[UC-BACKUP] edge: U06 a data box whose backups succeed never reads Can\'t tell', async ({ page }) => {
+    await open(page, '#/services/subscriptions/data/database');
+    await expect(view(page).locator('[data-db-backups]')).toBeVisible();
+    await expect(view(page).locator('[data-db-status]')).not.toContainText("Can't tell");
+  });
+});
