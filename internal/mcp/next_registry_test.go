@@ -16,6 +16,7 @@ import (
 	draftstore "github.com/trianalab/pacto/v5/pkg/blockdraft/registry"
 
 	"github.com/trianalab/pacto/v5/internal/app"
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
@@ -121,6 +122,12 @@ func TestEveryMCPNextIsServed(t *testing.T) {
 	for _, e := range refusal.Catalog() {
 		for _, b := range checkMCPNext(tools, e.MCP) {
 			t.Errorf("%s: MCP %q: %s", e.Code, e.MCP, b)
+		}
+	}
+	// next steps built from constants, which the walk reads as a space
+	for _, text := range []string{block.UnpinnedNextMCP} {
+		for _, b := range checkMCPNext(tools, text) {
+			t.Errorf("%q: %s", text, b)
 		}
 	}
 	n := 0

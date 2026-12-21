@@ -149,6 +149,7 @@ func TestAgentPersonCommandsExist(t *testing.T) {
 		"pacto block preview --extend oci://r/a:1@sha256:9 --ttl 60m --change-set cs",
 		"pacto block publish --plan plan-1.json --change-set cs",
 	}
+	cmds = append(cmds, strings.Split(block.UnpinnedNextCLI, " or ")...)
 	for _, s := range app.BlockPlanNext(block.Plan{Kind: block.KindService, IntentDigest: "sha256:a", Change: block.Change{Kind: block.KindService, Start: &block.Start{Scratch: &block.Scratch{}}}}) {
 		cmds = append(cmds, s.Command)
 	}
