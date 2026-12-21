@@ -27,6 +27,9 @@ const verOf = (ref: string) => bare(ref).match(/:([^:@/]+)(?:@|$)/)?.[1] ?? '';
 const svcServed = async (name: string, ref: string) => {
   const d = await Promise.resolve().then(() => api.fleetEntityDetail('service', name)).catch(() => null);
   if (!d) return true;
+  // a reference that names no version and no digest (an exception record's repository) cannot be matched to a revision:
+  // it cannot be waited on, so it counts as served, as an unreadable store does
+  if (!verOf(ref) && !/sha256:[0-9a-f]+/.test(ref)) return true;
   const pub = 'service' in d ? d.service?.publishedRevision : undefined;
   return !!pub && (verOf(ref) ? pub.label?.endsWith(verOf(ref)) || pub.key?.includes(verOf(ref)) : !!ref.match(/sha256:[0-9a-f]+/) && !!pub.key?.includes(ref.match(/sha256:[0-9a-f]+/)![0]));
 };

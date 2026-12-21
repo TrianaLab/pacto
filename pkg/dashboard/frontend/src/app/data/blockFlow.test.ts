@@ -135,3 +135,16 @@ describe('the block flow (frontend-07)', () => {
     expect(f.errs[0]).toMatchObject({ code: 'AttachmentNotAccepted', message: 'service svc: no; it was to run right after the blocks above, which published' });
   });
 });
+
+// U03: a service publish whose reference names no version and no digest (an exception record) cannot be read back, so it
+// counts as served, never as a publish Pacto is unsure of
+import { untilServed } from './blockFlow.svelte.ts';
+import { api as api2 } from '../../lib/api.ts';
+describe('untilServed', () => {
+  it('counts a reference it cannot match as served', async () => {
+    const spy = vi.spyOn(api2, 'fleetEntityDetail').mockResolvedValue({ service: { publishedRevision: { key: 'x', label: 'x 1.0.0' } } } as never);
+    expect(await untilServed('service', 'payments-batch', 'demo.pacto.local/payments-batch', undefined, 1)).toBe(true);
+    expect(await untilServed('service', 'payments-batch', 'demo.pacto.local/payments-batch:2.0.0', undefined, 1)).toBe(false);
+    spy.mockRestore();
+  });
+});

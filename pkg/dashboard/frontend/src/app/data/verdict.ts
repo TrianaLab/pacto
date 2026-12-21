@@ -242,18 +242,21 @@ export function changeGates(gs: readonly StepGate[], vs?: GateVerdict[] | null, 
 // the tone of a change's gates as one mark: a problem holds it, then a person's approval it waits for, then one Pacto
 // cannot tell, else every gate passes
 export const gatesTone = (cs: readonly Check[]): 'warn' | 'wait' | 'unknown' | 'ok' =>
-  cs.some((c) => c.tri === 'Problem') ? 'warn' : cs.some((c) => c.wait) ? 'wait' : cs.some((c) => c.tri !== 'OK') ? 'unknown' : 'ok';
+  cs.some((c) => c.tri === 'Problem') ? 'warn' : cs.some((c) => c.wait) ? 'wait' : cs.some((c) => c.tri !== 'OK' && !c.notRun) ? 'unknown' : 'ok'; // a gate not run yet holds nothing (U11)
 // The gates of a change in words, from their records (cold test 9 B1): a gate that does not pass is named first, then a
 // person's approval it waits for, one Pacto cannot tell and one a person accepted (never counted as a pass). The service's
 // strip, the Next line and the Stage say it this way, so no page says '6 checks pass' over an accepted or failing gate.
 export function gatesSaid(cs: readonly Check[]): string {
-  const by = (st: GateState) => cs.filter((c) => stateOf(c) === st);
-  const fail = by('fail'), wait = by('waiting'), unk = by('unknown'), acc = by('accepted'), pass = by('pass');
+  // a gate no Stage on the step runs yet is not run yet (U11, RC10), never one Pacto cannot tell; the strip names the gates
+  // a person acts on (failing, accepted) and counts the rest, whose names sit in its title, so the chip stays one line
+  const by = (st: GateState) => cs.filter((c) => !c.notRun && stateOf(c) === st);
+  const fail = by('fail'), wait = by('waiting'), unk = by('unknown'), acc = by('accepted'), pass = by('pass'), notRun = cs.filter((c) => c.notRun);
   const n = cs.length, names = (xs: Check[]) => xs.map((c) => c.label).join(', ');
   const parts = [
     ...(fail.length ? [`${fail.length} ${fail.length === 1 ? 'does' : 'do'} not pass (${names(fail)})`] : []),
     ...(wait.length ? [`${wait.length === 1 ? 'one waits' : `${wait.length} wait`} for a person`] : []),
-    ...(unk.length ? [`${unk.length} Pacto cannot tell (${names(unk)})`] : []),
+    ...(unk.length ? [`${unk.length} Pacto cannot tell`] : []),
+    ...(notRun.length ? [`${notRun.length} not run yet`] : []),
     ...(acc.length ? [`${acc.length} accepted${acc[0].by ? ' by ' + acc[0].by : ''} (${names(acc)})`] : []),
   ];
   if (!parts.length) return `${n} ${n === 1 ? 'check passes' : 'checks pass'}`;
