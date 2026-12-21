@@ -40,9 +40,9 @@ test.describe('cold test round 7', () => {
     const asked = view(page).locator('[data-db-asked-op="restore"]').first();
     await expect(asked, 'the data page reads the record').toContainText(/Restore asked for by alice/, { timeout: 30_000 });
     await expect(asked).toContainText('waits until someone in team billing other than you approves');
-    await expect(asked.locator('a')).toHaveAttribute('href', href!);
+    await expect(asked.locator('a:not([data-db-withdraw])')).toHaveAttribute('href', href!);
     // the record opens (To decide lists it for the team asked: src/app/data/attention.test.ts)
-    await asked.locator('a').click();
+    await asked.locator('a:not([data-db-withdraw])').click();
     await expect(page).toHaveURL(/#\/delivery\/decisions\/subscriptions\/subscriptions-restore-/);
     await expect(view(page).locator('h1')).toHaveText('Restore subscriptions in production', { timeout: 30_000 });
   });
@@ -102,8 +102,8 @@ test.describe('cold test round 7', () => {
     // the box runs in namespace payments; its data page still reads the record from the Stage's namespace
     const asked = view(page).locator('[data-db-asked-op="restore"]').first();
     await expect(asked, 'never "No run yet" with nothing else').toContainText(/Restore asked for by alice/, { timeout: 30_000 });
-    await expect(asked.locator('a')).toHaveAttribute('href', href!);
-    await asked.locator('a').click();
+    await expect(asked.locator('a:not([data-db-withdraw])')).toHaveAttribute('href', href!);
+    await asked.locator('a:not([data-db-withdraw])').click();
     await expect(view(page).locator('h1')).toHaveText('Restore payments-webhooks in prod', { timeout: 30_000 });
   });
 
@@ -115,7 +115,7 @@ test.describe('cold test round 7', () => {
     const loads: string[] = [];
     page.on('load', () => loads.push(page.url()));
     await page.evaluate(() => { location.hash = '#/services/payments-webhooks'; });
-    await expect(view(page)).toContainText('Pacto was updated.', { timeout: 60_000 });
+    await expect(view(page)).toContainText('Pacto was updated', { timeout: 60_000 });
     expect(loads.length, 'one silent reload first').toBe(1);
     await expect(page.locator('body')).not.toContainText(/dynamically imported module|Importing a module script failed/);
     await expect(view(page).getByRole('button', { name: 'Reload' })).toBeVisible();

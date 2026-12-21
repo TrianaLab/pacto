@@ -35,7 +35,7 @@ test.describe('cold test round 6', () => {
     await expect(dlg).toContainText('Pacto asks');
     // r6 C1: a gate line counts no Stages of the fleet; the readiness score reads against this Stage's minimum
     await expect(dlg).not.toContainText(/on \d+ of \d+ Stages|whose contract declares no readiness/);
-    await expect(dlg).toContainText(/Readiness \d+ of \d+/);
+    await expect(dlg).toContainText(/Readiness \d+, minimum \d+/);
     await expect(dlg).not.toContainText(/Readiness minimum \d+ of/);
   });
 
