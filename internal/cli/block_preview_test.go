@@ -51,9 +51,13 @@ func previewPublishes(t *testing.T, w *blockWorld, edit string, oci []string) {
 	if o := entry["offering"].(map[string]any); o["ref"] != "oci://r/vcluster@sha256:ab" || o["values"].(map[string]any)["target"] != "in-cluster" {
 		t.Fatalf("%+v", entry)
 	}
-	if out, _, err = w.run(t, append([]string{"preview", "--plan", edit}, oci...)...); err != nil || !strings.Contains(out, "0 published service/invoices oci://") ||
+	if out, errOut, err = w.run(t, append([]string{"preview", "--plan", edit, "--change-set", "canvas-2"}, oci...)...); err != nil || !strings.Contains(out, "0 published service/invoices oci://") ||
 		!strings.Contains(out, "read it with: pacto fleet get --environment preview-") {
 		t.Fatalf("%v %s", err, out)
+	}
+	// in text output the audit record is a text line, never raw JSON (cold test r16 M18)
+	if strings.Contains(errOut, "{") || !strings.Contains(errOut, `level=AUDIT msg="declaration written"`) || !strings.Contains(errOut, "changeSet=canvas-2") {
+		t.Fatalf("text audit: %q", errOut)
 	}
 }
 

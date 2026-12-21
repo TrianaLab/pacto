@@ -34,7 +34,8 @@ func TestBlockPublishSet(t *testing.T) {
 	}
 	publishSetRefuses(t, w, svcFile)
 	_, errOut, err := w.run(t, "publish", "offering/pg", "--start", "inferred:r/x:1", "--intent", "sha256:i", "--change-set", "canvas-3")
-	if err != nil || !strings.Contains(errOut, `"changeSet":"canvas-3"`) || !strings.Contains(errOut, `"via":"cli"`) {
+	// a text publish writes its audit record as a text line (cold test r16 M18), with the same fields
+	if err != nil || !strings.Contains(errOut, "level=AUDIT") || !strings.Contains(errOut, "changeSet=canvas-3") || !strings.Contains(errOut, "via=cli") {
 		t.Fatalf("%v %s", err, errOut)
 	}
 }
