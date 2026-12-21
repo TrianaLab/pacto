@@ -1,0 +1,55 @@
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { api } from '../../../lib/api.ts';
+import { boxRun, runPlate, statusLine, storesOf, readDataBox, runsOf, NO_REPORT } from './databox.ts';
+import { forget } from '../core.ts';
+
+// cold test 15 C2: one runtime status for a data block per environment, read by its page (readDataBox), the service's
+// Data section and header (storesOf, statusLine) and the builder's drawing (runPlate), so they never disagree.
+describe('boxRun', () => {
+  it('says where a block stands from the one rule', () => {
+    expect(boxRun('test', ['Ready'])).toEqual({ phase: 'Ready', tone: 'ok', words: 'Ready' });
+    expect(boxRun('test', ['Ready', 'Failed']).phase, 'worst first').toBe('Problem');
+    expect(boxRun('test', ['Provisioning']).words).toBe('Creating');
+    expect(boxRun('test', ['Deleting']).words).toBe('Deleting');
+    expect(boxRun('test', ['']), 'a report with no phase is no report, never Can\'t tell').toEqual({ phase: 'unreported', tone: 'wait', words: NO_REPORT });
+    expect(boxRun('prod', ['Ready'], { version: '1.9.0' }), 'the version that has it does not run there yet').toEqual({ phase: 'arrives', tone: 'wait', words: 'not in prod yet (it arrives with 1.9.0)' });
+  });
+  it('draws a Ready block as running and any other as what it waits for', () => {
+    expect(runPlate(boxRun('test', ['Ready']))).toMatchObject({ state: 'ok', kl: '', live: 'Ready' });
+    expect(runPlate(boxRun('test', []))).toMatchObject({ state: 'unknown', glyph: '⧗', kl: NO_REPORT, stw: 'No report yet', live: NO_REPORT });
+    expect(runPlate(boxRun('test', ['Failed'])).state).toBe('attention');
+    expect(runPlate(boxRun('prod', [], { version: '1.9.0' })).live, 'not there yet: nothing runs').toBe('');
+  });
+  it('cold test 15 M5: says environments that stand the same once', () => {
+    const e = (env: string, status: string) => ({ env, status, tone: 'warn' as const });
+    expect(statusLine({ status: '', envs: [e('test', 'Ready, no backup'), e('prod', 'Ready, no backup')] }, ['test', 'prod'])).toBe('Ready, no backup in test and prod');
+    expect(statusLine({ status: '', envs: [e('test', NO_REPORT), e('prod', NO_REPORT)] })).toBe('no report yet from test and prod');
+  });
+});
+
+describe('every surface reads one BoxRun', () => {
+  afterEach(() => { vi.restoreAllMocks(); forget(); });
+  const mockFleet = (prov: { environment: string; phase: string; secret?: string }[]) => {
+    forget();
+    vi.spyOn(api, 'fleetEntities').mockImplementation(async (q?: { kinds?: readonly string[] | null }) => (q?.kinds?.[0] === 'service' ? { entities: [{ label: 'payments-webhooks', key: 'svc-pw' }] } : { entities: [{ label: 'postgresql', key: 'off-pg', family: 'relational' }] }) as never);
+    vi.spyOn(api, 'fleetEntityDetail').mockImplementation(async (k: string) => (k === 'service' ? { entity: { kind: 'service' }, service: { publishedRevision: { key: 'rev-pw' } } }
+      : k === 'offering' ? { entity: { kind: 'offering' }, offering: { consumers: { items: [{ consumer: { label: 'payments-webhooks' }, provisioning: prov.map((p) => ({ entry: 'postgresql', ...p })) }] } } }
+      : { entity: { kind: 'revision' }, revision: { configurations: { items: [{ name: 'postgresql', ref: 'oci://r/postgresql:17@sha256:1' }] } } }) as never);
+    vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environments: [{ service: 'payments-webhooks', environment: 'test' }, { service: 'payments-webhooks', environment: 'prod' }] } as never);
+    vi.spyOn(api, 'fleetBackups').mockImplementation(async (_s: string, _c: string, env?: string) => ({ policy: { offering: 'backup', configuration: 'postgresql-backup' }, restore: ['snapshot'], runs: [], environment: env, ...(env === 'prod' ? { notDelivered: { version: '1.9.0', running: '1.7.0' } } : {}) }) as never);
+  };
+  for (const [name, prov] of [['delivered and Ready', [{ environment: 'test', phase: 'Ready', secret: 'pg-app' }]], ['delivered with no report yet', [{ environment: 'test', phase: '' }]]] as const) {
+    it(`${name}: the page, the Data section and the drawing agree`, async () => {
+      mockFleet([...prov]);
+      const [stores, box] = await Promise.all([storesOf('payments-webhooks'), readDataBox('payments-webhooks', 'postgresql')]);
+      for (const env of ['test', 'prod']) {
+        const page = runsOf(box!).find((r) => r.env === env)!.run, section = stores![0].envs!.find((e) => e.env === env)!.run!;
+        expect(page, `the page and the Data section in ${env}`).toEqual(section);
+        // the drawing says the same words: the plate's tooltip, and its kind line until it is Ready
+        expect(runPlate(page).stw.toLowerCase()).toBe(section.words.toLowerCase());
+      }
+      expect(statusLine(stores![0], ['test', 'prod']), 'the header line names prod as the page does').toContain('not in prod yet (it arrives with 1.9.0)');
+      expect(runsOf(box!).find((r) => r.env === 'prod')!.run.phase).toBe('arrives');
+    });
+  }
+});

@@ -17,7 +17,7 @@ export type Backups = Awaited<ReturnType<typeof api.fleetBackups>>;
 // env: the environment the page acts in (the one asked for, else the first where it runs); blocked: each environment where
 // Back up now and Restore cannot act, with why (r4 C13: only those are closed); attached: what attaches to it (its
 // values name another configuration: a backup, a certificate), shown on it and never as a use of its own (r4 C12)
-export type DataBox = { service: string; name: string; offering: string; ref: string; envs: string[]; backups: Backups | null; why?: string; env?: string; blocked?: Record<string, string>; attached?: { name: string; offering: string }[]; status?: RequestStatus | null };
+export type DataBox = { service: string; name: string; offering: string; ref: string; envs: string[]; backups: Backups | null; why?: string; env?: string; blocked?: Record<string, string>; attached?: { name: string; offering: string }[]; status?: RequestStatus | null; nd?: Record<string, { version: string; added?: string }> };
 // the offering a configuration ref names: the last path segment of its repository
 export const offeringOfRef = (ref: string) => ref.replace(/^oci:\/\//, '').split('@')[0].split(':')[0].split('/').pop() ?? '';
 
@@ -143,7 +143,19 @@ export async function readDataBox(service: string, name: string, env = ''): Prom
   const at = env || envs.find((e) => !blocked[e]) || envs[0] || '';
   const backups = per.find(([e]) => e === at)?.[1] ?? (at ? await read(at) : per[0][1]);
   const attached = (cfgs ?? []).filter((x) => c.uses.includes(x.name)).map((x) => ({ name: x.name, offering: x.offering }));
-  return { service, ...c, envs, backups, env: at, blocked, attached, status };
+  const nd = Object.fromEntries(per.filter(([e, b]) => e && b?.notDelivered).map(([e, b]) => [e, b!.notDelivered!]));
+  return { service, ...c, envs, backups, env: at, blocked, attached, status, nd };
+}
+// cold test 15 C2: each environment a box is delivered to, standing as the one rule says (boxRun), with the Secret and
+// reason its provider's report there names; [] while what its provider reports is unread
+export function runsOf(box: Pick<DataBox, 'name' | 'envs' | 'status' | 'nd' | 'backups'>): { env: string; run: BoxRun; secret: string; reason: string }[] {
+  if (!box.status) return [];
+  const prov = box.status.provisioning;
+  return box.envs.map((e) => {
+    const mine = prov.filter((p) => (!p.entry || p.entry === box.name) && (!p.environment || p.environment === e)), r = mine.at(-1);
+    const nd = box.nd?.[e] ?? (box.backups?.environment === e ? box.backups.notDelivered : undefined);
+    return { env: e, run: boxRun(e, mine.map((p) => p.phase ?? ''), nd), secret: r?.secret ?? '', reason: r?.reason ?? '' };
+  });
 }
 // The recovery record of a box in one environment (cold test 11 B3), as the fleet answers it (fleet.Recovery): the
 // earliest and latest moment a restore reaches and whether any moment between is reachable (a continuous log) or only
@@ -294,7 +306,7 @@ const DATA = ['relational', 'keyValue', 'object', 'queue', 'volume', 'block'];
 // arrives: the version it first arrives in, set where that version does not run yet; asked: the restores asked for and not
 // done yet in any environment (cold test 13 M4)
 // noBackupIn: the environments where it keeps no backup (keepsNoBackup), the one record its warnings read (cold test 14 C5)
-export type Store = { name: string; offering: string; status: string; tone: 'ok' | 'warn' | 'err' | 'wait'; noBackupIn?: string[]; backed: boolean; backup?: { name: string; offering: string } | null; attached?: { name: string; offering: string }[]; live?: string; kind?: string; envs?: { env: string; status: string; tone: Store['tone']; arrives?: string; added?: string }[]; asked?: number };
+export type Store = { name: string; offering: string; status: string; tone: 'ok' | 'warn' | 'err' | 'wait'; noBackupIn?: string[]; backed: boolean; backup?: { name: string; offering: string } | null; attached?: { name: string; offering: string }[]; live?: string; kind?: string; envs?: { env: string; status: string; tone: Store['tone']; arrives?: string; added?: string; run?: BoxRun }[]; asked?: number };
 // the word a data offering's family reads as
 const KIND_WORD: Record<string, string> = { relational: 'database', keyValue: 'cache', object: 'bucket', queue: 'queue', volume: 'volume', block: 'volume' };
 export const kindWord = (family: string) => KIND_WORD[family] ?? 'data store';
@@ -322,11 +334,14 @@ export async function storesOf(service: string): Promise<Store[] | null> {
     const b = per.find((x) => x?.policy) ?? per[0] ?? null;
     const bs = backupStatus(per.map((x, i) => [envs[i] ?? '', x] as const));
     const toneOf = storeTone;
-    const byEnv = envs.map((e, i) => {
-      const nd = per[i]?.notDelivered;
-      if (nd) return { env: e, status: '', tone: 'wait' as const, arrives: nd.version, ...(nd.added ? { added: nd.added } : {}) };
-      const lw = liveWord(phases.filter((p) => !p.environment || p.environment === e).map((p) => p.phase)), s = storeStatus(per[i]);
-      return { env: e, status: [lw, s.status].filter(Boolean).join(', ') || 'no report yet', tone: toneOf(lw, s) };
+    // cold test 15 C2: each environment reads the one rule its page reads (runsOf)
+    const nds = Object.fromEntries(envs.flatMap((e, i) => (per[i]?.notDelivered ? [[e, per[i]!.notDelivered!]] : [])));
+    const runs = runsOf({ name: c.name, envs, status: st ?? { uses: false, provisioning: [], owner: '' }, nd: nds, backups: null });
+    const byEnv = runs.map(({ env: e, run }, i) => {
+      const nd = nds[e];
+      if (nd) return { env: e, status: '', tone: 'wait' as const, arrives: nd.version, ...(nd.added ? { added: nd.added } : {}), run };
+      const s = storeStatus(per[i]);
+      return { env: e, status: [run.words, s.status].filter(Boolean).join(', '), tone: toneOf(run.phase === 'unreported' ? '' : run.phase, s), run };
     });
     const worst = byEnv.length ? byEnv.reduce<Store['tone']>((w, e) => (TONE_RANK[e.tone] < TONE_RANK[w] ? e.tone : w), 'ok') : toneOf(live, bs);
     return { name: c.name, offering: c.offering, kind: kindWord(fams.get(c.offering) ?? ''), backed: per.some(showsBackups), backup: b?.policy ? { name: b.policy.configuration, offering: b.policy.offering } : null,
@@ -367,7 +382,10 @@ export function statusLine(s: Pick<Store, 'status' | 'envs'>, order: readonly st
   const es = [...(s.envs ?? [])].sort((a, b) => at(a.env) - at(b.env));
   if (!es.length) return s.status;
   const nd = es.find((e) => e.arrives);
-  const words = es.map((e) => (e.arrives ? `not in ${e.env} yet` : e.status === 'no report yet' ? `no report yet from ${e.env}` : `${e.status} in ${e.env}`));
+  // cold test 15 M5: environments that stand the same are said once ("Ready, no backup in test and prod")
+  const groups = new Map<string, string[]>();
+  for (const e of es) { const k = e.arrives ? '\0' : e.status; groups.set(k, [...(groups.get(k) ?? []), e.env]); }
+  const words = [...groups].map(([k, en]) => (k === '\0' ? `not in ${andList(en)} yet` : k === NO_REPORT ? `${NO_REPORT} from ${andList(en)}` : `${k} in ${andList(en)}`));
   return `${words.join(', ')}${nd ? ` (${arrivesWords(nd.arrives!, nd.added)})` : ''}`;
 }
 // The offerings the Data section lists (M11, cold test 3): each store's and everything attached to it. Uses lists the rest.
@@ -391,8 +409,28 @@ export function backupFindings(svc: string, stores: readonly Store[] | null, env
 export function liveWord(phases: readonly string[]): string {
   if (phases.includes('Failed')) return 'Problem';
   if (phases.some((p) => p === 'Provisioning' || p === 'Requested')) return 'Creating';
+  if (phases.includes('Deleting')) return 'Deleting';
   return phases.includes('Ready') ? 'Ready' : '';
 }
+// cold test 15 C2: where a data block stands in one environment, the one rule its page, the service's Data section and
+// header, and the builder's drawing all read: the version that has it does not run there yet (nd), else what its provider
+// reports there (liveWord), else that it runs there with no report yet. Never "Can't tell" on one surface beside "Ready"
+// or "not running here yet" on another.
+export type BoxRun = { phase: 'Ready' | 'Creating' | 'Problem' | 'Deleting' | 'arrives' | 'unreported'; tone: Store['tone']; words: string };
+const RUN_TONE: Record<string, Store['tone']> = { Ready: 'ok', Problem: 'err', Creating: 'wait', Deleting: 'wait' };
+export function boxRun(env: string, phases: readonly string[], nd?: { version: string; added?: string } | null): BoxRun {
+  if (nd) return { phase: 'arrives', tone: 'wait', words: `not in ${env || 'this environment'} yet (${arrivesWords(nd.version, nd.added)})` };
+  const lw = liveWord(phases) as BoxRun['phase'] | '';
+  return lw ? { phase: lw, tone: RUN_TONE[lw], words: lw } : { phase: 'unreported', tone: 'wait', words: NO_REPORT };
+}
+// How the builder's drawing says a block's BoxRun (cold test 15 C2): the plate's state and mark, its tooltip, the words on
+// its kind line ('' once Ready, as a service that runs says nothing) and the live word its panel says, all from the one rule
+export function runPlate(r: BoxRun): { state: 'ok' | 'attention' | 'unknown'; glyph?: string; stw: string; kl: string; live: string } {
+  const said = r.words.charAt(0).toUpperCase() + r.words.slice(1);
+  return { state: r.tone === 'ok' ? 'ok' : r.tone === 'err' ? 'attention' : 'unknown', glyph: r.tone === 'wait' ? '⧗' : undefined, stw: said, kl: r.phase === 'Ready' ? '' : r.words, live: r.phase === 'arrives' ? '' : r.words };
+}
+// a data block that runs where its provider has not reported it yet
+export const NO_REPORT = 'no report yet';
 // Where a box stands, from the lifecycle its Backups read: published and not delivered where it would run, else its
 // backup policy and newest run
 export function storeStatus(b: Backups | null, now = new Date()): Pick<Store, 'status' | 'tone'> {

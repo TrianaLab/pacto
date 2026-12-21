@@ -61,3 +61,12 @@ describe('DataStores', () => {
     expect(t.querySelector('[data-svc-data-unread]')).not.toBeNull();
   });
 });
+
+describe('DataStores empty', () => {
+  it('cold test 15 M8: the empty state promises the steps Add data takes, never a database and its backup at once', () => {
+    const t = document.createElement('div'); document.body.append(t);
+    apps.push(mount(DataStores, { target: t, props: { svc: 'pw', add: true, given: [] } }));
+    flushSync();
+    expect(t.querySelector('[data-svc-nodata]')!.textContent).toBe('This service has no database yet. Add one with Add data, then attach a backup to it.');
+  });
+});

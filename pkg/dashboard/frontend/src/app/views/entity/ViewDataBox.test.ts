@@ -65,7 +65,7 @@ describe('a data box\'s page', () => {
     expect(t.querySelector<HTMLButtonElement>('[data-db-restore]')!.disabled, 'test, where it runs, restores').toBe(false);
   });
   it('cold test 10 C9: one status row per environment, however many reports name it', () => {
-    const t = page({}, ['test'], { status: { uses: true, owner: 'team platform', provisioning: [
+    const t = page({}, ['test', 'prod'], { status: { uses: true, owner: 'team platform', provisioning: [
       { environment: 'test', phase: 'Ready', secret: 'a', entry: 'database' }, { environment: 'test', phase: 'Ready', secret: 'a', entry: 'database' }, { environment: 'prod', phase: 'Provisioning', entry: 'database' }] } });
     expect([...t.querySelectorAll('[data-db-env-status]')].map((r) => r.getAttribute('data-db-env-status'))).toEqual(['test', 'prod']);
   });
@@ -78,9 +78,14 @@ describe('a data box\'s page', () => {
     expect(t.querySelectorAll('[data-db-env-status]'), 'only its own configuration').toHaveLength(1);
     expect(t.querySelector('[data-db-attached]')!.textContent).toBe('Attached to it: tls (certificate).');
   });
-  it('r4 C12: with no report, says what stays unknown until the provider reports', () => {
+  it('r4 C12, cold test 15 C2: with no report, says so where it is delivered, from the one rule the Data section reads', () => {
     const t = page({}, ['test'], { status: { uses: true, owner: 'team platform', provisioning: [] } });
-    expect(t.querySelector('[data-db-status-none]')!.textContent).toContain('whether it is ready');
+    const row = t.querySelector('[data-db-env-status="test"]')!;
+    expect(row.getAttribute('data-db-run-phase')).toBe('unreported');
+    expect(row.textContent).toMatch(/No report yet.*payments receives its connection details once its provider reports it/);
+    expect(row.textContent, 'never Can\'t tell beside Ready on another surface').not.toContain("Can't tell");
+    apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = '';
+    expect(page({}, [], { status: { uses: true, owner: 'team platform', provisioning: [] } }).querySelector('[data-db-status-none]')!.textContent, 'delivered nowhere').toContain('whether it is ready');
   });
   it('cold test 11 B3: reads the recovery record: a database created minutes ago offers no week, and one with its own log and no policy offers Add a backup', () => {
     const range = { from: '2026-12-14T11:55:00Z', to: '2026-12-14T12:00:00Z', continuous: true, since: 'created', days: 7 };

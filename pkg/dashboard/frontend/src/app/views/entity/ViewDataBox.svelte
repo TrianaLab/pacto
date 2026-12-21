@@ -25,14 +25,15 @@
   import { plural, withQ, addDataHref, localStamp, decisionHref, andList, toneGlyph } from '../../kit/kit.ts';
   import { cronWords } from '../../kit/cron.ts';
   import { BACKUP_GLOSSARY } from '../../kit/vocab.ts';
-  import { showsBackups, addBackupHref, bucketHref, runsIn, perEnvironment, recoveryOf, restoreChoices, opBlocked, backupKind, NO_PIT, type DataBox } from '../../data/api/databox.ts';
+  import { showsBackups, addBackupHref, bucketHref, runsIn, perEnvironment, recoveryOf, restoreChoices, opBlocked, runsOf, backupKind, NO_PIT, type DataBox } from '../../data/api/databox.ts';
   import type { Route } from '../../router.ts';
 
   let { route, box = null }: { route: Route; box?: DataBox | null } = $props();
   const [, svc = '', , name = ''] = $derived(route.seg);
   const env = $derived(route.query.get('env') || box?.env || box?.envs[0] || box?.backups?.environment || '');
-  // where it stands in each environment and what the app receives there, as its provider reports it (r4 C12)
-  const PHW: Record<string, [string, string]> = { Ready: ['ok', 'Ready'], Provisioning: ['wait', 'Creating'], Requested: ['wait', 'Creating'], Failed: ['err', 'Problem'], Deleting: ['wait', 'Deleting'] };
+  // where it stands in each environment comes from the one rule (boxRun, cold test 15 C2), said as a sentence start
+  const cap = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
+  const runs = $derived(box ? runsOf(box) : []);
   const live = $derived(perEnvironment((box?.status?.provisioning ?? []).filter((p) => !p.entry || p.entry === name)));
   const where = $derived(box ? runsIn(box) : []);
   // cold test 11 C12: a destructive action never picks an environment for the person: with several, Back up now and
@@ -105,7 +106,7 @@
   <PageHeader title={name} purpose="{box.offering} that {svc} uses{where.length ? `, in ${andList(where)}` : ''}." />
   <section class="card db-what" aria-labelledby="db-what-h"><h2 class="h4" id="db-what-h">What it is</h2>
     <p>A <a href="#/offerings/{encodeURIComponent(box.offering)}">{box.offering}</a> that <a href="#/services/{encodeURIComponent(svc)}">{svc}</a> asked for, named {name}.</p>
-    {#if live.length}<ul class="rows" data-db-status>{#each live as p, i (i)}{@const w = PHW[p.phase] ?? ['unknown', "Can't tell"]}<li data-db-env-status={p.environment ?? ''}><span class="t1">{p.environment ? `In ${p.environment}` : 'Status'}</span><span class="r"><span class="g g-{w[0]}" aria-hidden="true">{toneGlyph(w[0])}</span> {w[1]}</span><span class="s">{#if p.secret}{svc} receives its connection details in the Secret <span class="mono">{p.secret}</span>{:else}{svc} receives its connection details once the provider reports it{/if}{p.reason ? ` · ${p.reason}` : ''}</span></li>{/each}</ul>
+    {#if runs.length}<ul class="rows" data-db-status>{#each runs as p (p.env)}<li data-db-env-status={p.env} data-db-run-phase={p.run.phase}><span class="t1">In {p.env}</span><span class="r"><span class="g g-{p.run.tone}" aria-hidden="true">{toneGlyph(p.run.tone)}</span> {cap(p.run.words)}</span><span class="s">{#if p.run.phase === 'arrives'}Nothing of it runs in {p.env} until then{:else if p.secret}{svc} receives its connection details in the Secret <span class="mono">{p.secret}</span>{:else}{svc} receives its connection details once its provider reports it{/if}{p.reason && p.run.phase === 'Problem' ? ` · ${p.reason}` : ''}</span></li>{/each}</ul>
     {:else}<p class="more" data-db-status-none>{box.status === null ? 'Pacto could not read what its provider reports, so whether it is ready is unknown.' : `Its provider reports nothing yet: whether it is ready, and the connection details ${svc} receives, are unknown until it does.`}</p>{/if}
     <p data-db-attached>{#if box.attached?.length}Attached to it: {#each box.attached as a, i (a.name)}{i ? ', ' : ''}<a href="#/offerings/{encodeURIComponent(a.offering)}">{a.name}</a>{a.name !== a.offering ? ` (${a.offering})` : ''}{/each}.{:else}<span class="more">Nothing is attached to it.</span>{/if}</p></section>
   {#if showsBackups(b)}
