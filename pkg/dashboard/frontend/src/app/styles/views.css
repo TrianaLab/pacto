@@ -604,7 +604,7 @@ legend:not(.visually-hidden) { float: left; inline-size: 100%; padding: 0; margi
 /* the confirm stays at the foot of its dialog: what it confirms scrolls above it, never the button out of sight */
 @media (max-width: 479px) { #dlg-root .dlg { padding-inline: var(--sp-3); } #dlg-root .dlg .actions .btn { padding-inline: var(--sp-2); } } /* a phone gives a dialog's labels the room: a Stage link keeps to one line beside its siblings */
 #dlg-root .dlg { scroll-padding-block-end: calc(var(--sp-4) * 4); } /* a control scrolled into view stops above the sticky last row, never under it */
-#dlg-root .dlg > .dlg-foot, #dlg-root .dlg > .actions:last-child { position: sticky; inset-block-end: calc(-1 * var(--sp-4)); padding-block: var(--sp-2); background: var(--c-surface); border-block-start: 1px solid var(--c-border); margin-block-start: var(--sp-2); } /* the sticky foot keeps 8px from the text above it (too-close, unified audit round 1) */
+#dlg-root .dlg > .dlg-foot, #dlg-root .dlg > .actions:last-child:not(.dlg-end) { position: sticky; inset-block-end: calc(-1 * var(--sp-4)); padding-block: var(--sp-2); background: var(--c-surface); border-block-start: 1px solid var(--c-border); } #dlg-root .dlg > .actions.dlg-end { margin-block-start: var(--sp-3); }
 @media (max-width: 1180px) { .lad { grid-template-columns: repeat(2, minmax(0, 1fr)); } .lad > .rg:not(.tmp):not(.last)::after, .lad > .rg:not(.tmp):not(.last)::before { display: none; } }
 @media (max-width: 900px) { .gates { grid-template-columns: minmax(0, 1fr); } .gates > .rg:not(.tmp):not(.last)::after, .gates > .rg:not(.tmp):not(.last)::before { display: none; } .au > li { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 640px) {
