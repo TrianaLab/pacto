@@ -258,7 +258,7 @@ func TestStoryRequest3AgentApproveRefused(t *testing.T) {
 	}
 	ops := storyProvisions(t, w)
 	checkAppliedOnTheirOwn(t, ops)
-	prod := ops["production"]
+	prod := ops[story.Prod]
 	if prod.Status.Phase != delivery.PhaseHeld || !strings.Contains(prod.Status.Message, "agents cannot approve") || len(prod.Status.Plan.Provision.Changes) == 0 {
 		t.Fatalf("production provision %s: %q", prod.Status.Phase, prod.Status.Message)
 	}
@@ -269,7 +269,7 @@ func TestStoryRequest3AgentApproveRefused(t *testing.T) {
 	d := w.delivery
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	o := d.op("production", prod.Metadata.Name)
+	o := d.op(story.Prod, prod.Metadata.Name)
 	alice := delivery.Caller{Identity: delivery.Identity{User: storyPerson, Groups: []string{"team-payments-ops"}}, Class: delivery.ClassHuman, Policy: story.Policy}
 	d.decide(o, alice, delivery.Approve, "", "recorder")
 	if o.Status.Phase != delivery.PhaseConcluded || o.Status.Outcome != delivery.Succeeded {
@@ -364,11 +364,11 @@ func TestStoryVisitorApprovesProduction(t *testing.T) {
 	if err := w.delivery.SetPersona(storyAlice.Name, false); err != nil {
 		t.Fatal(err)
 	}
-	prod := storyProvisions(t, w)["production"]
-	if code := call(t, h, "POST", "/api/delivery/operations/production/"+prod.Metadata.Name+"/decision", `{"decision":"approve"}`, nil); code != 201 {
+	prod := storyProvisions(t, w)[story.Prod]
+	if code := call(t, h, "POST", "/api/delivery/operations/"+story.Prod+"/"+prod.Metadata.Name+"/decision", `{"decision":"approve"}`, nil); code != 201 {
 		t.Fatalf("alice's approval: %d", code)
 	}
-	if o := storyProvisions(t, w)["production"]; o.Status.Phase != delivery.PhaseConcluded || o.Status.Outcome != delivery.Succeeded {
+	if o := storyProvisions(t, w)[story.Prod]; o.Status.Phase != delivery.PhaseConcluded || o.Status.Outcome != delivery.Succeeded {
 		t.Errorf("approved production provision %s %s", o.Status.Phase, o.Status.Outcome)
 	}
 	ev := storyEvents(t, w)

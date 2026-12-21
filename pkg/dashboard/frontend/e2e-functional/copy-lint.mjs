@@ -17,10 +17,16 @@ export const RULES = [
   // a count of one with a plural noun ("1 services"); words that end in s in the singular are allowed, and a 1 that ends
   // a name (preview-e0f134d1) is no count
   ['plural', /(?<![\w.,:/-])1 (?!(?:[a-z]*ss|status|is|was|has|its|this|plus|yes|us|series|analysis|basis|always|across|unless|perhaps|ms|bus|gas|news|axis|alias|chassis|lens|canvas|focus|corpus|campus|bonus|virus|census|nexus|thus|kubernetes|aws|dns|https?|tls|cors|sbs|os)\b)([a-z]{2,}s)\b/],
+  // a count of one with a plural verb ("1 need a look"; unified audit round 1, U48: copy is grammatical)
+  ['agreement', /(?<![\w.,:/-])1 (?:[a-z]+ )?(?:need|have|are|were|wait|run|call|use|depend|fail|pass)\b(?! to\b)(?! (?:[a-z]+ed|is|was|has|waits)\b)(?= [a-z])/],
+  // (a word the next verb follows is the noun: "1 run failed", "1 use is left")
   ['dot-spacing', /[^\s(·]·|·[^\s)·]/],
   ['empty-list', /: \./],
   ['sentence-space', /\b[a-z]{2,}\.[A-Z][a-z]/],
   ['repeated-word', /(?<![\w./:-])([a-z][\w-]{2,}) \1(?![\w-])/i],
+  // one name three times in one sentence ("replaces the data subscriptions reads in subscriptions, so subscriptions sees";
+  // unified audit round 1, U40, RC42): a sentence names a thing once and says it, its or there after
+  ['repeated-name', /(?<![\w-])([a-z][\w-]{5,})(?![\w-])(?:[^.;:!?,·\u2063]*?(?<![\w-])\1(?![\w-])){2}/i], // a list (commas, dots) repeats a word by design
   ['uuid', /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-/],
   ['media-type', /application\/vnd\./],
   // a classification enum in prose (NON_BREAKING) has words; a stable catalog code (INTERFACE_ABSENT) is a code the
@@ -82,10 +88,10 @@ export function siblingGaps() {
 if (import.meta.url === `file://${process.argv[1]}`) {
   const hit = (t, r) => lint({ text: t }).some((x) => x.rule === r);
   const cases = [['Repositories arrive with 508-S9', 'stub'], ['see 515-S15', 'story-id'], ['#/golden-paths/[object Object]', 'object'], ['run in <repository>', 'placeholder'],
-    ['1 services', 'plural'], ['payments· 3', 'dot-spacing'], ['Teams that call it: .', 'empty-list'], ['done.Back', 'sentence-space'], ['check check', 'repeated-word'],
+    ['1 services', 'plural'], ['payments· 3', 'dot-spacing'], ['Teams that call it: .', 'empty-list'], ['done.Back', 'sentence-space'], ['check check', 'repeated-word'], ['1 need a look', 'agreement'], ['replaces the data subscriptions reads in subscriptions so subscriptions sees it', 'repeated-name'],
     ['k8s:5b0c6c3e-7f1a-4c55-9d1e', 'uuid'], ['NON_BREAKING', 'enum'], ['unnamed environment', 'unnamed-env'], ['grafana.example/d/x', 'example-host'], ['in the form ^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$.', 'raw-pattern']];
   for (const [t, r] of cases) if (!hit(t, r)) throw new Error(`${r} misses "${t}"`);
-  for (const t of ['2 findings: INTERFACE_ABSENT', '1 status', '2.1 services', 'payments · 3', 'e.g. a', 'v1.2.0', '1 of 3 targets', 'a null value deletes it', 'lowercase letters, numbers and dashes, up to 63 characters', 'preview-e0f134d1 keeps running']) { const r = lint({ text: t }); if (r.length) throw new Error(`false hit on "${t}": ${JSON.stringify(r)}`); }
+  for (const t of ['2 findings: INTERFACE_ABSENT', '1 run failed.', '1 call \u2063 1 call', 'Backup · Backup bucket · Backup retention', 'backup, backup bucket, backup retention', '1 status', '2.1 services', 'payments · 3', 'e.g. a', 'v1.2.0', '1 of 3 targets', 'a null value deletes it', 'lowercase letters, numbers and dashes, up to 63 characters', 'preview-e0f134d1 keeps running']) { const r = lint({ text: t }); if (r.length) throw new Error(`false hit on "${t}": ${JSON.stringify(r)}`); }
   if (lint({ text: 'pacto verify <file> · INTERFACE_ABSENT', prose: 'Run it' }).length || !lint({ text: 'a', prose: 'the change is NON_BREAKING' }).length) throw new Error('prose rules');
   if (hrefLint('#/golden-paths/%5Bobject%20Object%5D') !== 'href-broken' || hrefLint('./#/fleet/x') !== 'href-legacy' || hrefLint('#/services/a')) throw new Error('hrefLint');
   console.log('copy-lint: self-check ok');

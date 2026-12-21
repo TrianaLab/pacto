@@ -1,6 +1,7 @@
 // A delivery decision's page and a Stage's page (#600 M8), apart from delivery.ts so the first load carries neither: only
 // the Delivery views that draw them import this module.
 import { actorWord } from '../../../lib/format.ts';
+import { dayTwo } from '../../kit/human.ts';
 import { checkCount } from '../verdict.ts';
 import { approvalLine, teamsOf } from '../approvalRule.ts';
 import { readEnvironments } from './fleet.ts';
@@ -57,11 +58,14 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   const st: DecisionM['st'] = waiting ? 'waiting' : s.outcome === 'Succeeded' ? 'done' : s.outcome ? 'failed' : 'moving';
   const accept = may.has('accept-unknown') && !may.has('approve');
   const type = op.spec.type, raise = isRaise(type);
+  // a day-2 operation (a restart, a freeze, a scale) is its own record: no promotion title, gates or Roll back (U12, RC11)
+  const d2 = dayTwo(type);
   // a digest in the server's prose reads as the version it names (the full digest stays in the facts and the Code view)
   const prose = (t: string) => t.replace(/sha256:[0-9a-f]{6,}/g, ver || 'this artifact');
-  const title = raise ? `${svc} promotes automatically into ${where0}` : type === `${T}rollback` ? `Roll ${svc} back${ver ? ' to ' + ver : ''} in ${where0}` : type === `${T}trust` ? `A new signer for ${svc}` : type === `${T}restore` ? `Restore ${svc} in ${where0}` : type === `${T}backup` ? `Back up ${svc} in ${where0}` : `${what} to ${where0}`;
+  const title = raise ? `${svc} promotes automatically into ${where0}` : type === `${T}rollback` ? `Roll ${svc} back${ver ? ' to ' + ver : ''} in ${where0}` : type === `${T}trust` ? `A new signer for ${svc}` : type === `${T}restore` ? `Restore ${svc} in ${where0}` : type === `${T}backup` ? `Back up ${svc} in ${where0}` : d2 ? `${d2.noun} of ${svc} in ${where0}` : `${what} to ${where0}`;
   const mayDecide = may.has('approve') || may.has('accept-unknown');
   const status = waiting ? (mayDecide ? 'Waiting for you.' : 'Waiting for a person.')
+    : st === 'done' && d2 ? `Done${s.times?.finished ? ' at ' + localStamp(s.times.finished) : ''}: ${actorWord(op.spec.actor.user)} ${d2.past} ${svc} in ${where0}.`
     : st === 'done' ? `Done${s.times?.finished ? ' at ' + localStamp(s.times.finished) : ''}: ${what} moved into ${where0}${s.verification ? ', ' + s.verification.toLowerCase() : ''}.`
       : gone ? `Withdrawn${s.times?.finished ? ' at ' + localStamp(s.times.finished) : ''}: nothing changed on the Stage.`
       : st === 'failed' ? `${s.outcome}: ${s.message || s.reason || 'nothing changed on the Stage'}.` : `${s.phase || 'Pending'}: ${s.message || 'Pacto is moving it'}.`;
@@ -90,11 +94,11 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   // promoter read its budget (another service's low budget on the same step never holds this one)
   const left = row?.errorBudget?.remaining;
   // the one gate evaluator (decisionChecklist) judges the step's gates for this change, as its confirm dialog does
-  const gates = stepGatesOf(M.ladders, where0, mv?.ladder);
-  const checks = decisionChecklist(A, gates, left, { svc, env: where0 });
+  const gates = d2 ? [] : stepGatesOf(M.ladders, where0, mv?.ladder);
+  const checks = d2 ? [] : decisionChecklist(A, gates, left, { svc, env: where0 });
   if (plan?.floor?.owners?.length) facts.push(['Approvals', `${(s.approvedTeams ?? []).length} of ${plural(plan.floor.owners.length, 'team')}: ${plan.floor.owners.join(', ')}`]);
   // the promoter's own proposal reads as Pacto's, after the step before passed
-  facts.push(['Proposed by', s.actorClass === 'controller' || /:pacto-operator-delivery$/.test(op.spec.actor.user) ? `Pacto after ${lad?.path[(lad?.path.indexOf(where0) ?? 0) - 1] ?? 'the step before'} passed` : actorWord(`${op.spec.actor.user}${op.spec.onBehalfOf ? ' on behalf of ' + op.spec.onBehalfOf.user : ''}`)]);
+  facts.push([d2 ? 'Asked by' : 'Proposed by', s.actorClass === 'controller' || /:pacto-operator-delivery$/.test(op.spec.actor.user) ? `Pacto after ${lad?.path[(lad?.path.indexOf(where0) ?? 0) - 1] ?? 'the step before'} passed` : actorWord(`${op.spec.actor.user}${op.spec.onBehalfOf ? ' on behalf of ' + op.spec.onBehalfOf.user : ''}`)]);
   // what runs there by its version, and who put it there in words (r4 M12); the digest stays in Details and the Code view
   if (blame) facts.push(['Running now', `${row?.version || A.versions?.[blame.digest] || short(blame.digest) || 'unknown'}${blame.change?.actor ? ', put there by ' + actorWord(blame.change.actor) : ''}`]);
   const refusal = waiting && !may.has('approve') && !may.has('accept-unknown') ? A.decisionRefusal || '' : '';
@@ -102,7 +106,9 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   if (waiting) facts.push(signerOf(more.caller ?? null));
   // which source judges the artifact's signer: the installation's rule, the signed policy or only a person's pin
   if (more.trust) facts.push(['Signer rule', `${RULE_W[more.trust.ruleSource] ?? more.trust.ruleSource}${(more.trust.ruleSource === 'none' || more.trust.ruleSource === 'unknown') && more.trust.noRule ? '. ' + more.trust.noRule : ''}`]);
-  const whyYou = refusal ? REFUSAL[refusal] || `Pacto offers you no decision: ${refusal}.`
+  // a decision that stopped waiting is offered to nobody (U44): it says who was asked, never that you are offered it
+  const whyYou = !waiting && op.status.phase === 'Concluded' && !(op.status.approvals ?? []).length ? `Nobody decides it any more: it ${String(op.status.outcome ?? 'ended').toLowerCase()}${plan?.floor?.owners?.length ? ` while it waited for ${plan.floor.owners.join(', ')}` : ''}.`
+    : refusal ? REFUSAL[refusal] || `Pacto offers you no decision: ${refusal}.`
     : waiting && more.caller?.class === 'agent' ? REFUSAL.AgentsMayNotApprove
     : plan?.floor?.owners?.length ? `One person in each of these teams decides: ${plan.floor.owners.join(', ')}. You are offered the decision because you may answer for one of them.` : 'You may decide it: you did not propose it, and the apiserver allows it.';
   // what holds this change: a failing check of its own (a low error budget its own Stage planned too, said in the record's
@@ -124,11 +130,11 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   if (waiting && may.has('accept-unknown')) acts.push([`accept:${key}`, 'Accept the unknown']);
   if (waiting && may.has('reject')) acts.push([`hold:${key}`, 'Reject']);
   // a change that is done can be undone: the server plans the rollback (delivery-undo), proposed after the window
-  if (st === 'done' && !A.undoneBy) acts.push([`undo:${key}`, W.rollBack]);
+  if (st === 'done' && !A.undoneBy && !d2) acts.push([`undo:${key}`, W.rollBack]);
   const from = plan?.from && A.versions?.[plan.from];
   if (dd === 'approved' || dd === 'rejected') { acts.length = 0; }
   return {
-    ns, name, title, svc, ver, env: where0, stage, asOf: env.asOf, stageHref: (row?.service || mv?.service) && (A.environment || row?.environment || mv?.environment) ? `#/stages/${encodeURIComponent(svc)}/${encodeURIComponent(where0)}` : '', st, status: dd ? `${sendingSaid(({ approved: 'approve', rejected: 'hold', withdrawn: 'withdraw' } as Record<string, string>)[dd])}.` : status, waits: dd ? '' : waits, why: dd ? `${what}: ${sendingSaid(({ approved: 'approve', rejected: 'hold', withdrawn: 'withdraw' } as Record<string, string>)[dd]).replace(/^Y/, 'y')}` : waiting ? `${what} waits for ${mayDecide ? 'your approval' : 'a person to approve it'} to move into ${where0}` : st === 'done' ? `${ver || svc} runs in ${where0}` : gone ? `${what} was withdrawn: it stays out of ${where0}` : st === 'failed' ? `${what}: ${(s.outcome || 'failed').toLowerCase()} in ${where0}` : `${what}: ${(s.phase || 'pending').toLowerCase()} into ${where0}`, where,
+    ns, name, title, svc, ver, env: where0, stage, asOf: env.asOf, stageHref: (row?.service || mv?.service) && (A.environment || row?.environment || mv?.environment) ? `#/stages/${encodeURIComponent(svc)}/${encodeURIComponent(where0)}` : '', st, status: dd ? `${sendingSaid(({ approved: 'approve', rejected: 'hold', withdrawn: 'withdraw' } as Record<string, string>)[dd])}.` : status, waits: dd ? '' : waits, why: dd ? `${what}: ${sendingSaid(({ approved: 'approve', rejected: 'hold', withdrawn: 'withdraw' } as Record<string, string>)[dd]).replace(/^Y/, 'y')}` : waiting ? `${what} waits for ${mayDecide ? 'your approval' : 'a person to approve it'} to move into ${where0}` : st === 'done' && d2 ? `${svc} ${d2.past.replace(/ of$/, '')} in ${where0}` : st === 'done' ? `${ver || svc} runs in ${where0}` : gone ? `${what} was withdrawn: it stays out of ${where0}` : st === 'failed' ? `${what}: ${(s.outcome || 'failed').toLowerCase()} in ${where0}` : `${what}: ${(s.phase || 'pending').toLowerCase()} into ${where0}`, where,
     plan: !waiting ? [] : [raise ? `${svc} promotes into ${where0} with no person once its gates pass` : oneOff ? `${title} runs once ${rule}` : `${what} moves into ${where0} once ${plan?.floor?.owners?.length ? 'a person in every team asked approves' : 'a person approves'}`, ...(raise && q ? [prose(q)] : []), ...(s.times?.approvalDeadline ? [`If nobody decides by ${localStamp(s.times.approvalDeadline)}, it concludes Expired and nothing changes on the Stage`] : [])],
     impact: raise ? `Future ${where0} promotions of ${svc} run without a person after verification.` : oneOff ? `${title}${target ? ` acts on ${target}` : ''}; no version moves, so its consumers keep calling the version that runs.` : cw.impact,
     facts, checks, ...(gates.length ? { count: checkCount(gates) } : {}), whyYou, refusal, acts, withdraw: may.has('cancel') ? `withdraw:${key}` : '', withdrawn: gone, op, ...(waiting && !mayDecide && !raise ? { asked: { teams, line: rule, me: refusal === 'OwnChange' ? op.spec.actor.user : '' } } : {}),

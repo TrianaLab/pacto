@@ -5,6 +5,7 @@ import (
 	"path"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
@@ -166,6 +167,29 @@ func (t *tabPublished) publish(p block.Plan, signer string) block.Ref {
 		onMap(was, *now)
 	}
 	return b.Ref
+}
+
+// keep keeps a publish of a kind the tab does not fold (a golden path, an
+// exception, an offering edit) as the newest block of its kind and name,
+// signed by signer, so the block list reads it back instead of the tab
+// answering a reference it never wrote (unified audit round 1, U03).
+func (t *tabPublished) keep(p block.Plan, signer string) block.Ref {
+	repo := strings.TrimSuffix(p.Change.Registry, "/")
+	if repo == "" {
+		repo = demoProducerRegistry
+	}
+	ref := block.Ref{Repo: repo + "/" + p.Name, Version: p.Change.Version, Digest: digestOf(string(p.Declarations))}
+	if t == nil {
+		return ref
+	}
+	files := p.Files
+	if len(files) == 0 {
+		files = map[string][]byte{string(p.Change.Kind) + ".yaml": p.Declarations}
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.blocks = slices.Insert(t.blocks, 0, block.Block{Ref: ref, Kind: p.Change.Kind, Name: p.Name, Version: p.Change.Version, Files: files, Provenance: block.Provenance{Signer: "oidc:" + signer}})
+	return ref
 }
 
 // platformMap is the newest platform map: the one a person published in

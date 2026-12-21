@@ -243,17 +243,19 @@ describe('SchemaForm', () => {
     const opts = (k: string) => [...el.querySelector<HTMLSelectElement>(`[name="p.${k}"]`)!.options].map((o) => o.textContent);
     expect([opts('method'), opts('region'), opts('tls')]).toEqual([['a', 'b'], ['Choose one', 'eu', 'us'], ['Not set', 'on', 'off']]);
   });
-  it('M6: says a cron schedule in words, with its time zone, next to the field', () => {
-    expect(cronWords('0 2 * * *')).toBe('Every day at 02:00 UTC');
-    expect(cronWords('30 3 * * 0')).toBe('Every Sunday at 03:30 UTC');
-    expect(cronWords('0 4 1 * *')).toBe('On day 1 of every month at 04:00 UTC');
-    expect(cronWords('15 * * * *')).toBe('Every hour at 15 minutes past, UTC');
+  it('M6: says a cron schedule in words on the reader clock next to the field (U39)', () => {
+    const lt = (h: number, m: number) => { const d = new Date(); d.setUTCHours(h, m, 0, 0); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+    expect(cronWords('0 2 * * *')).toBe(`Every day at ${lt(2, 0)} your time`);
+    expect(cronWords('0 4 1 * *')).toBe(`On day 1 of every month at ${lt(4, 0)} your time`);
+    expect(cronWords('30 12 * * 0')).toBe(`Every Sunday at ${lt(12, 30)} your time`);
+    expect(cronWords('15 * * * *')).toBe('Every hour at minute 15');
     expect(cronWords('*/10 * * * *')).toBe('Every 10 minutes');
-    expect(cronWords('0 */6 * * *')).toBe('Every 6 hours, on the hour, UTC');
+    expect(cronWords('0 */6 * * *')).toBe('Every 6 hours, on the hour');
     expect(cronWords('1,2 3 * 4 *'), 'a schedule it cannot say plainly').toBe('');
     expect(cronWords('nonsense')).toBe('');
+    expect(cronWords('0 2 * * *')).not.toContain('UTC');
     const el = show({ schema: { type: 'object', properties: { schedule: { type: 'string', default: '0 2 * * *' } } }, vals: held({}), check: null });
-    expect(el.querySelector('[data-sf-cron="schedule"]')!.textContent).toBe('Every day at 02:00 UTC');
+    expect(el.querySelector('[data-sf-cron="schedule"]')!.textContent).toBe(`Every day at ${lt(2, 0)} your time`);
   });
 
   it('C4: an installation list is a choice; a host is checked against the allowed domains as it is typed', async () => {

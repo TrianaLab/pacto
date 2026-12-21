@@ -87,7 +87,7 @@ test.describe('UC-HOME', () => {
     // Reload, never the browser's raw text (the one chunk rule, kit/chunkLoad.ts)
     await page.route(/\/assets\/delivery-[^/]+\.js(\?.*)?$/, (r) => r.abort('connectionreset'));
     await page.evaluate(() => { location.hash = '#/delivery/published'; });
-    await expect(page.locator('#app'), 'the page says it could not load').toContainText('Pacto was updated.', { timeout: 60_000 });
+    await expect(page.locator('#app'), 'the page says it could not load').toContainText('Pacto was updated', { timeout: 60_000 });
     await expect(page.locator('body')).not.toContainText(/dynamically imported module|Importing a module script failed/);
     await expect(page.getByRole('button', { name: 'Reload' }).first(), 'with a retry').toBeVisible({ timeout: 2000 });
   });
@@ -679,7 +679,7 @@ test.describe('UC-OFFER-AUTHOR', () => {
     // Reload, never the browser's raw text (the one chunk rule, kit/chunkLoad.ts)
     await page.route(/\/assets\/offerings-[^/]+\.js(\?.*)?$/, (r) => r.abort('connectionreset'));
     await page.evaluate(() => { location.hash = '#/offerings/postgresql'; });
-    await expect(page.locator('#app'), 'the page says it could not load').toContainText('Pacto was updated.', { timeout: 60_000 });
+    await expect(page.locator('#app'), 'the page says it could not load').toContainText('Pacto was updated', { timeout: 60_000 });
     await expect(page.locator('body')).not.toContainText(/dynamically imported module|Importing a module script failed/);
     await expect(page.getByRole('button', { name: 'Reload' }).first(), 'with a retry').toBeVisible({ timeout: 2000 });
   });

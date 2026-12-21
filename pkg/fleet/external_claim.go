@@ -71,6 +71,34 @@ func linkExternalClaims(snap *FleetSnapshot) {
 	}
 }
 
+// externalOwnerPrefix marks an owner team that is an external system's
+// vendor: owner.team external/stripe names Stripe itself.
+const externalOwnerPrefix = "external/"
+
+// linkExternalVendors links each external system to the contract whose
+// owner is its vendor (owner.team external/<identity>, matched by identity
+// or catalog alias), the first such service by key. The link names who runs the system; it is no claim and routes
+// no review, so the claim rule above stays the only owner of an external.
+func linkExternalVendors(snap *FleetSnapshot) {
+	byID := map[string]*ExternalRecord{}
+	for _, k := range slices.Sorted(maps.Keys(snap.Externals)) {
+		rec := snap.Externals[k]
+		for _, id := range append([]string{string(k)}, rec.Aliases...) {
+			if _, ok := byID[id]; !ok {
+				byID[id] = rec
+			}
+		}
+	}
+	for _, rk := range slices.Sorted(maps.Keys(snap.Revisions)) {
+		r := snap.Revisions[rk]
+		team := revisionClaim(snap, r).Team
+		id, ok := strings.CutPrefix(team, externalOwnerPrefix)
+		if rec := byID[id]; ok && rec != nil && (rec.Vendor == nil || r.ServiceKey < rec.Vendor.Service) {
+			rec.Vendor = &ExternalVendor{Owner: team, Service: r.ServiceKey}
+		}
+	}
+}
+
 // claimCandidate is the claim s establishes, false when it establishes none.
 // It adds the limitation that says why a claim s attempts does not count.
 func claimCandidate(snap *FleetSnapshot, s *ServiceRecord) (claimer, bool) {

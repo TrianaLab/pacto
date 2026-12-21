@@ -35,4 +35,5 @@
     <p class="callout info">Pacto publishes these declarations when you publish, and Pacto in each cluster applies them there.</p>
     <p class="agentline" title={note}><span class="more">An AI agent connected to Pacto makes the same change with its tool:</span><span class="visually-hidden">{' · ' + note}</span></p><pre class="code cv-call" data-code-mcp aria-label="The agent's tool call">{code.mcp}</pre>
     {#if aud}<h3 class="h4">Audit log of {aud.dataset.audRef}</h3><Cli s={aud.dataset.audCmd ?? ''} />{/if}
-    <div class="actions"><button type="button" class="btn" data-dclose="1">Close</button></div></Dialog>
+    <!-- the Code view reads top to bottom and ends on Close: a foot pinned over its last lines sat 2px from them (too-close) -->
+    <div class="actions dlg-end"><button type="button" class="btn" data-dclose="1">Close</button></div></Dialog>

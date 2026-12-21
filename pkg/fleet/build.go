@@ -12,10 +12,13 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"runtime"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -207,6 +210,7 @@ func Build(ctx context.Context, opts BuildOptions, sources ...Source) (*FleetSna
 	foldInferredTemplates(snap, templates)
 	attachInferredProviders(snap, cat)
 	linkExternalClaims(snap)
+	linkExternalVendors(snap)
 	finalizeExternals(snap)
 	reconcileDeclared(snap, undeclaredOnly)
 	matchProvisioning(snap)
@@ -437,6 +441,33 @@ type sourceResult struct {
 	err error
 }
 
+// readRevision is what [revisionFrom] read from one raw revision.
+type readRevision struct {
+	rev  *ContractRevision
+	lims []Limitation
+}
+
+// readRevisions reads every raw revision on every CPU: reading one parses
+// and validates its bundle and touches nothing shared, so a large fleet's
+// Build is not bound to one core. The results keep the input order, so what
+// the caller folds from them is the same at any parallelism.
+func readRevisions(raws []RawRevision, source string, now time.Time) []readRevision {
+	out := make([]readRevision, len(raws))
+	// One worker per CPU, each taking the next revision, so a fleet of
+	// 10,000 revisions starts a handful of goroutines, never 10,000.
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	for range runtime.GOMAXPROCS(0) {
+		wg.Go(func() {
+			for j := int(next.Add(1)) - 1; j < len(raws); j = int(next.Add(1)) - 1 {
+				out[j].rev, out[j].lims = revisionFrom(raws[j], source, now)
+			}
+		})
+	}
+	wg.Wait()
+	return out
+}
+
 // collectAll runs every source's Collect concurrently with bounded parallelism.
 // Context cancellation is fatal; a source error is captured per-source and
 // classified later.
@@ -509,8 +540,9 @@ func ingestCollection(snap *FleetSnapshot, src Source, col *Collection, now time
 	// disagreement rather than to a source.
 	recordProblems := slices.Clone(clusters.problems[i])
 	refused := contributionRefusals{}
-	for _, raw := range col.Revisions {
-		rev, lims := revisionFrom(raw, src.ID(), now)
+	read := readRevisions(col.Revisions, src.ID(), now)
+	for j, raw := range col.Revisions {
+		rev, lims := read[j].rev, read[j].lims
 		if rev != nil && divertRevision(snap, rev, raw, src.ID(), refused) {
 			// An inferred contract is never a service: it becomes its
 			// external system's provider. A refused contribution is none
@@ -1761,8 +1793,9 @@ func docDigest(fsys fs.FS, path string) string {
 	defer f.Close() //nolint:errcheck // read-only
 	h := sha256.New()
 	// One byte past the bound, exactly like the read, so "at the bound" and "over
-	// it" are distinguished the same way in both places.
-	n, err := io.Copy(h, io.LimitReader(f, MaxDocumentBytes+1))
+	// it" are distinguished the same way in both places. The buffer is small:
+	// io.Copy's own 32 KiB one, once per revision, dominated a large fleet's Build.
+	n, err := io.CopyBuffer(h, io.LimitReader(f, MaxDocumentBytes+1), make([]byte, 4<<10))
 	if err != nil || n > MaxDocumentBytes {
 		return ""
 	}
@@ -2938,12 +2971,18 @@ func buildRelationships(snap *FleetSnapshot, cat *externalcatalog.Catalog) {
 	}
 	sort.Slice(revKeys, func(i, j int) bool { return revKeys[i] < revKeys[j] })
 
+	// Each revision's edges are kept apart and joined once at the end: a
+	// Relationship is large, and appending them one revision at a time
+	// copied the whole fleet's edges over and over as the slice grew.
+	rels, tmpl := [][]Relationship{snap.Relationships}, [][]Relationship{snap.templateEdges}
+	snap.offeringProviders = offeringProviders(snap)
+	defer func() { snap.offeringProviders = nil }()
 	for _, rk := range revKeys {
 		rev := snap.Revisions[rk]
 		if rev.Contract == nil {
 			continue
 		}
-		edges := append(revisionDependencyEdges(snap, cat, rk, rev), revisionReferenceEdges(snap, rk, rev)...)
+		edges := slices.Concat(revisionDependencyEdges(snap, cat, rk, rev), revisionReferenceEdges(snap, rk, rev))
 		if triedOnly(snap, rev) {
 			for i := range edges {
 				edges[i].tried = true
@@ -2962,11 +3001,12 @@ func buildRelationships(snap *FleetSnapshot, cat *externalcatalog.Catalog) {
 		// A golden path consumes nothing: every edge of every one of its
 		// revisions stays out of Relationships, routed by the service.
 		if snap.Services[rev.ServiceKey].Template {
-			snap.templateEdges = append(snap.templateEdges, edges...)
+			tmpl = append(tmpl, edges)
 		} else {
-			snap.Relationships = append(snap.Relationships, edges...)
+			rels = append(rels, edges)
 		}
 	}
+	snap.Relationships, snap.templateEdges = slices.Concat(rels...), slices.Concat(tmpl...)
 	// A use reads its slots through the configuration references built
 	// above; a golden path's resolve none, so it makes no use edge.
 	for _, rk := range revKeys {
@@ -3730,17 +3770,18 @@ func resolveDepService(snap *FleetSnapshot, fromDomain string, dep contract.Depe
 // or more than one is. An offering lives in the platform's repository, which is
 // rarely its consumer's domain, so a dependency on its provider resolves by
 // that repository, never by a name in another domain.
-//
-// ponytail: a scan of the services per unresolved oci:// dependency; index
-// the offering providers by repository if a large fleet shows it.
 func offeringProviderAt(snap *FleetSnapshot, dep contract.Dependency) ServiceKey {
 	repo := ociRepository(dep.Ref)
 	if repo == "" {
 		return ""
 	}
+	byName := snap.offeringProviders
+	if byName == nil { // outside buildRelationships, which indexes them once
+		byName = offeringProviders(snap)
+	}
 	var found []ServiceKey
-	for k, s := range snap.Services {
-		if s.Offering != "" && s.Name == dep.Name && publishedAt(snap, k, repo) {
+	for _, k := range byName[dep.Name] {
+		if publishedAt(snap, k, repo) {
 			found = append(found, k)
 		}
 	}
@@ -3748,6 +3789,17 @@ func offeringProviderAt(snap *FleetSnapshot, dep contract.Dependency) ServiceKey
 		return "" // none, or two services claim one repository: neither is more right
 	}
 	return found[0]
+}
+
+// offeringProviders are the services that provide an offering, by name.
+func offeringProviders(snap *FleetSnapshot) map[string][]ServiceKey {
+	out := map[string][]ServiceKey{}
+	for k, s := range snap.Services {
+		if s.Offering != "" {
+			out[s.Name] = append(out[s.Name], k)
+		}
+	}
+	return out
 }
 
 // derivedNameReason says why a dependency whose name was derived from ref did

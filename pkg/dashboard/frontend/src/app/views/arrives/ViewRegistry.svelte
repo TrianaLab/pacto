@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { identity } from '../../kit/human.ts';
   import { sigOf } from '../../kit/vocab.ts';
   // viewRegistry() (#600, M10b): where your platform lives, from the Audit log's registry index. The figure
   // forks the registry into one repository per kind of artifact it holds, and the records and evidence that attach as
@@ -54,15 +55,15 @@
 {#if cur}<section class="card"><h2>{cur.t} <span class="more mono">{cur.k === 'records' ? 'referrers of every artifact' : events?.events.length ? repoPath(events.events) : 'unknown'}</span></h2>
   {#if !events}<p class="more">Pacto could not read its versions: unknown, not none.</p>
   {:else if cur.k === 'records'}<p class="more">Records and evidence attach to the artifacts above as referrers: {[...new Set(cur.kinds.map(kindWord))].join(', ')}. Open any version to see them.</p>
-  {:else if events.events.length}<ol class="vtrack">{#each events.events as e (e.digest + e.repository)}<li class="vstep" class:on={ver === e.digest}><a href={verHref(cur.k, e.digest)}><b>{e.object || (e.tags ?? [])[0] || e.repository}</b><span class="more">{asOfText(e.time)} · {e.actor || 'signer unknown'}</span><span class="more">{runIn(e.digest).length ? 'in ' + runIn(e.digest).join(', ') : (e.tags ?? []).join(', ') || short(e.digest)}</span></a></li>{/each}</ol>{#if events.total > events.events.length}<p class="more">{plural(events.total, 'version')} in all</p>{/if}
+  {:else if events.events.length}<ol class="vtrack">{#each events.events as e (e.digest + e.repository)}<li class="vstep" class:on={ver === e.digest}><a href={verHref(cur.k, e.digest)}><b>{e.object || (e.tags ?? [])[0] || e.repository}</b><span class="more">{asOfText(e.time)} · {e.actor ? identity(e.actor) : 'signer unknown'}</span><span class="more">{runIn(e.digest).length ? 'in ' + runIn(e.digest).join(', ') : (e.tags ?? []).join(', ') || short(e.digest)}</span></a></li>{/each}</ol>{#if events.total > events.events.length}<p class="more">{plural(events.total, 'version')} in all</p>{/if}
   {:else}<p class="more">No signed version yet.</p>{/if}
   <AgentLine tools={['pacto_fleet_audit']} note="reads the same signed history" /></section>{/if}
 <OpsCard />
 {#if ver && cur}{@const close = href(cur.k)}
   <Drawer title={art ? `${art.object || art.repository} ${(art.tags ?? [])[0] ?? short(art.digest)}` : `Version ${short(ver)}`} closeHref={close}>
     {#if !art}<p class="more">{refs ? 'Pacto reads no artifact with this digest in the registry: it may be deleted or outside your view.' : 'Pacto could not read this version: unknown.'}</p>
-    {:else}<dl class="kvg"><dt>artifact</dt><dd class="mono">oci://{art.registry}/{art.repository}{(art.tags ?? [])[0] ? ':' + (art.tags ?? [])[0] : ''}</dd><dt>digest</dt><dd class="mono">{art.digest}</dd><dt>signed by</dt><dd>{art.actor || 'signer unknown'} · {sigOf(art.verdict)[1]}</dd><dt>published</dt><dd>{art.time && !art.time.startsWith('0001') ? asOfText(art.time) : 'unknown: the artifact names no date'}</dd>{#if art.action}<dt>what happened</dt><dd>{art.action}</dd>{/if}<dt>runs</dt><dd>{runWords(art.digest)}</dd></dl>
-      <h3 class="h4">Referrers <span class="more">{referrers.length}</span></h3>{#if referrers.length}<ul class="rows">{#each referrers as r (r.digest)}<li><span class="t1">{kindWord(r.kind)}</span><span class="more">{r.actor || 'signer unknown'}</span><code class="s mono">{short(r.digest)}</code></li>{/each}</ul>{:else}<p class="more">No record refers to it yet.</p>{/if}
+    {:else}<dl class="kvg"><dt>artifact</dt><dd class="mono">oci://{art.registry}/{art.repository}{(art.tags ?? [])[0] ? ':' + (art.tags ?? [])[0] : ''}</dd><dt>digest</dt><dd class="mono">{art.digest}</dd><dt>signed by</dt><dd>{art.actor ? identity(art.actor) : 'signer unknown'} · {sigOf(art.verdict)[1]}</dd><dt>published</dt><dd>{art.time && !art.time.startsWith('0001') ? asOfText(art.time) : 'unknown: the artifact names no date'}</dd>{#if art.action}<dt>what happened</dt><dd>{art.action}</dd>{/if}<dt>runs</dt><dd>{runWords(art.digest)}</dd></dl>
+      <h3 class="h4">Referrers <span class="more">{referrers.length}</span></h3>{#if referrers.length}<ul class="rows">{#each referrers as r (r.digest)}<li><span class="t1">{kindWord(r.kind)}</span><span class="more">{r.actor ? identity(r.actor) : 'signer unknown'}</span><code class="s mono">{short(r.digest)}</code></li>{/each}</ul>{:else}<p class="more">No record refers to it yet.</p>{/if}
       <p class="more">Rolling back means promoting a previous digest through the gate.</p>{/if}
     {#snippet foot()}{#if art}<a class="btn" href={audHref(art)}>Open its events in the Audit log</a> {/if}<a class="btn" href={close}>Close</a>{/snippet}
   </Drawer>

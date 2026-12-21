@@ -95,10 +95,27 @@ describe('ChangeFlow', () => {
     expect(q<HTMLAnchorElement>('[data-cf-home]')!.getAttribute('href')).toBe('#/services/pay');
   });
 
+  // U03: a publish the store answers without is never said Published: the result says it may not have published
+  it('U03: a service publish its page does not read back says so, never Published', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'pay', declarations: 'x: 1\n', intentDigest: 'sha256:o' } as never);
+    vi.spyOn(api, 'blockPublish').mockResolvedValue({ ref: 'oci://demo.pacto.local/pay:1.1.0@sha256:ab', draft: false } as never);
+    vi.spyOn(api, 'fleetEntityDetail').mockResolvedValue({ service: { publishedRevision: { key: 'revision:pay@1.0.0', label: 'pay 1.0.0' } } } as never);
+    try {
+      const { q } = put({ sentences: [{ text: 'Owner: team payments → team billing' }] });
+      q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
+      q<HTMLButtonElement>('[data-cf-publish]')!.click();
+      await vi.advanceTimersByTimeAsync(3000); await settle();
+      expect(q('[data-cf-result]')!.getAttribute('data-cf-result')).toBe('Not confirmed');
+      expect(q('[data-cf-result] .callout')!.textContent).toContain('may not have published');
+    } finally { vi.useRealTimers(); }
+  });
+
   it('B1: in the browser demo the result says the change stays in this browser; a real installation says nothing of it (cold test 3)', async () => {
     vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'pay', declarations: 'x: 1\n', intentDigest: 'sha256:o' } as never);
     vi.spyOn(api, 'blockPublish').mockResolvedValue({ ref: 'oci://demo.pacto.local/pay:1.1.0@sha256:ab', draft: false } as never);
     vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [{ name: 'pay', ref: 'oci://demo.pacto.local/pay:1.1.0@sha256:ab' }] } as never); // the store serves it at once
+    vi.spyOn(api, 'fleetEntityDetail').mockResolvedValue({ service: { publishedRevision: { key: 'revision:pay@1.1.0', label: 'pay 1.1.0' } } } as never); // a service reads back from its page
     const w = window as unknown as { __pactoKeepsWrites?: string };
     w.__pactoKeepsWrites = 'This demo keeps your changes in this browser.';
     try {

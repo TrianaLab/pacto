@@ -21,7 +21,7 @@
   import AuditSection from '../../kit/AuditSection.svelte';
   import Term from '../../kit/Term.svelte';
   import Sw from '../../kit/Sw.svelte';
-  import { openDialog, toast } from '../../ui.svelte.ts';
+  import { openDialog, toast, type CodeSpec } from '../../ui.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { forget } from '../../data/core.ts';
   import { audAbout, type Aud } from '../../data/api/entity.ts';
@@ -33,7 +33,9 @@
   // bare: the joined clusters no Crossplane instance covers (Data sources reads them), where Install it starts an install;
   // offering: the offering a page deep-links from (builder round 10 C25): the producer it uses is picked and its cloud
   // identity scrolled to
-  let { bare = [], offering = '' }: { bare?: string[]; offering?: string } = $props();
+  // code: every producer declaration as published, for the page header's Code button (unified audit round 1, RC31): a
+  // page never shows generated declarations inline beside a header without it
+  let { bare = [], offering = '', code = $bindable(null) }: { bare?: string[]; offering?: string; code?: CodeSpec | null } = $props();
   let page = $state<BlockList | null | undefined>(undefined);
   let err = $state('');
   // each producer's install detail by name; null: Pacto could not read it, so its clusters are unknown
@@ -45,6 +47,7 @@
   $effect(() => {
     api.blockList({ kind: 'producer' }).then((p) => {
       page = p;
+      if (p.blocks?.length) void readCode(p.blocks);
       for (const b of p.blocks ?? []) api.blockGet({ ref: b.ref, detail: 'install' }).then((d) => (det[b.name] = d.install ?? null), () => (det[b.name] = null));
       void audAbout((p.blocks ?? []).map((b) => `producer/${b.name}`), 'Crossplane').then((a) => (aud = a));
     }, (e) => { page = null; err = (e as Error)?.message || 'Pacto did not answer'; });
@@ -114,11 +117,10 @@
   // the upgrade plans again a moment after the package changes, so what it shows is always the plan of what is typed
   let timer: ReturnType<typeof setTimeout> | undefined;
   const replan = () => { ed.plan = null; clearTimeout(timer); timer = setTimeout(() => void planOf(ed, $state.snapshot(edChange)), 400); };
-  // Code: every producer declaration as published, read when the fold opens (pacto block get --detail code)
-  let code = $state<string | null>(null);
-  async function readCode() {
-    const texts = await Promise.all((page?.blocks ?? []).map((b) => api.blockGet({ ref: b.ref, detail: 'code' }).then((d) => d.declarations ?? '', () => `# Pacto could not read ${b.ref}, so its declaration is unknown here.`).then((t) => `# ${b.ref}\n${t.trim()}`)));
-    code = texts.join('\n---\n');
+  // Code: every producer declaration as published (pacto block get --detail code), shown by the header's Code button
+  async function readCode(blocks: NonNullable<BlockList['blocks']>) {
+    const texts = await Promise.all(blocks.map((b) => api.blockGet({ ref: b.ref, detail: 'code' }).then((d) => d.declarations ?? '', () => `# Pacto could not read ${b.ref}, so its declaration is unknown here.`).then((t) => `# ${b.ref}\n${t.trim()}`)));
+    code = { title: 'Producers', ref: 'producer', cmd: 'pacto block list --kind producer', mcp: 'pacto_block_list {"kind":"producer"}', files: [{ name: 'producers.yaml', kind: 'as published', text: texts.join('\n---\n') }] };
   }
   // one producer on one member: its state, the manifests at the govern level and what an agent does there
   let member = $state<{ name: string; c: NonNullable<Detail['clusters']>[number] } | null>(null);
@@ -196,7 +198,6 @@
   <span class="actions">{#if miss.length}<button type="button" class="btn sm primary" data-pimiss={b.name} onclick={() => missingInstall(b.name)}>Install on missing clusters</button>{/if}<button type="button" class="btn sm" data-predit={b.name} onclick={() => open({ name: b.name, ref: b.ref }, 'edit')}>Edit</button><button type="button" class="btn sm" data-prup={b.name} disabled={!d?.package} onclick={() => open({ name: b.name, ref: b.ref }, 'upgrade')}>Upgrade</button><DelMenu items={[{ key: `producer:${b.name}`, label: 'Delete', heading: 'Delete producer', verb: 'Delete', kind: 'producer', name: b.name, uses: d?.usedBy ?? [], usesLabel: 'What uses it', change: removal('producer', b.name, 'Delete') }]} sm /></span></li>{/each}</ul>{#if page.nextCursor}<p class="more">More producers than one page: an unlisted one is unknown here (pacto block list --kind producer).</p>{/if}
 {:else}<p class="more">Pacto installs no producer yet.</p>{/if}
 {#each bare as c (c)}<p class="more"><Sw status="unknown" word="Crossplane is not seen on {c}" /> <button type="button" class="btn sm" data-xpinst={c} onclick={() => installOn(c)}>Install it</button></p>{/each}
-{#if page?.blocks?.length}<details class="md" ontoggle={(e) => { if ((e.currentTarget as HTMLDetailsElement).open && code === null) void readCode(); }}><summary>Code</summary><pre class="code">{code ?? 'Pacto is reading the producer declarations…'}</pre><p class="more mono">pacto block list --kind producer</p></details>{/if}
 <p class="more">Any Crossplane package works when it is pinned by <Term k="digest" text="digest" /> and its publisher is trusted. <a href="#/settings?q=publishers">Add a trusted publisher in Settings</a></p>
 
 <details class="md prod-inst" bind:open={instOpen}><summary data-prinstall="1">Install a producer</summary><p class="more">Any Crossplane package, from any OCI registry, on any connected cluster.</p>

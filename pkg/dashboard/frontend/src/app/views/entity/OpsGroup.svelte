@@ -36,6 +36,7 @@
 </script>
 
 <script lang="ts">
+  import { envName } from '../../data/envName.svelte.ts';
   import { whyText } from '../../data/errors.ts';
   import { NOTHING_TO_UNDO } from '../../kit/vocab.ts';
   import { readEnvironments } from '../../data/api/fleet.ts';
@@ -62,7 +63,7 @@
   import { readCaller } from '../../data/api/delivery.ts';
   import { approvalLine, teamsOf } from '../../data/approvalRule.ts';
   import Approvers from '../../kit/Approvers.svelte';
-  import { restoreChoices, recoveryOf, restoreImpact, bucketHref, opBlocked, NO_PIT, type Recovery, type Backups } from '../../data/api/databox.ts';
+  import { restoreChoices, restoreRuns, recoveryOf, restoreImpact, bucketHref, opBlocked, NO_PIT, type Recovery, type Backups } from '../../data/api/databox.ts';
   import { opCheckLine } from '../../data/opCheck.ts';
   import { toneGlyph } from '../../kit/kit.ts';
   import Fold from '../../kit/Fold.svelte';
@@ -167,7 +168,7 @@
   const actLabel = (o: Op) => (o[0] === 'break-glass' ? 'Send for approval' : asks(o) ? ASK[o[0]] ?? 'Send for approval' : o[1]);
   // cold test 13 C11: a data box's operation names the box first, then its service and environment
   // ("Restore postgresql (payments-webhooks, test)"), never the service as if it were the target
-  const titleOf = (o: Op, where = at) => (box ? `${o[1]} ${o[0] === 'backup' ? box : cfgQ(o) || box} (${[svc, where].filter(Boolean).join(', ')})` : `${o[1]} ${svc}`);
+  const titleOf = (o: Op, where = at) => (box ? `${o[1]} ${o[0] === 'backup' ? box : cfgQ(o) || box} (${[svc, envName(where)].filter(Boolean).join(', ')})` : `${o[1]} ${svc}`);
   // cold test 14 M8: what was asked, as a noun the toasts read ("Backup of postgresql", "Restore of postgresql", "Scale of
   // payments"), never "Back up now of payments-webhooks"
   const what = (o: Op) => (box ? `${o[0] === 'backup' ? 'Backup' : o[1]} of ${o[0] === 'backup' ? box : cfgQ(o) || box}` : `${o[1]} of ${svc}`);
@@ -273,8 +274,8 @@
       boxRestore = b.restore ?? [];
       boxRange = b.range ?? null;
       // one option per backup: a run reported twice (two reads of one namespace) is listed once (cold test 14 C8)
-      boxRuns = [...new Map((b.runs ?? []).filter((r) => r.status === 'succeeded').map((r) => [r.name, { name: r.name, kind: r.kind, taken: r.at, status: r.status }] as const)).values()];
-      if (boxRuns.length && !boxRuns.some((r) => r.name === f.snap)) f.snap = boxRuns[0].name;
+      boxRuns = restoreRuns([...new Map((b.runs ?? []).filter((r) => r.status === 'succeeded').map((r) => [r.name, { name: r.name, kind: r.kind, taken: r.at, status: r.status }] as const)).values()]);
+      if (boxRuns.length) f.snap = boxRuns[0].name;
       f.from = restoreChoices(cfg, boxRuns, boxRange).from === 'pitr' ? 'pitr' : 'snapshot';
       if (f.from === 'pitr') pitLatest();
     }, (err: unknown) => { if (seq === boxSeq) boxWhy = `Pacto could not read the backups of ${cfg}: ${err instanceof Error ? err.message : String(err)}`; });

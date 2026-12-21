@@ -2,6 +2,7 @@
 import type { components } from '../../../lib/generated/schema';
 import { removal, type DelItem } from '../../kit/del.ts';
 import { SOURCE_MCP } from '../../kit/vocab.ts';
+import { localStamp } from '../../kit/kit.ts';
 export type { Stats, StatsRecords, RunRecord, AuditPage, AuditEvent } from '../../data/api/ops.ts';
 
 type Bucket = components['schemas']['StatsBucket'];
@@ -24,19 +25,30 @@ export function ago(iso?: string, now = Date.now()): string {
   return s < 3600 ? `${Math.floor(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.floor(s / 86400)} d ago`;
 }
 
+// The change failure rate over a window (unified audit round 1, U14, RC13): promotions that failed or were rolled back, of
+// the promotions in the window, summed over every environment; rate null when the window holds no promotion, so the
+// figure reads "no data in this window", never 0% or a figure from outside it.
+type Ratio = { count: number; of: number };
+export function changeFailure(envs: readonly { failed?: Ratio; rolledBack?: Ratio }[] | null | undefined): { rate: number | null; bad: number; of: number } {
+  const of = (envs ?? []).reduce((n, e) => n + (e.failed?.of ?? 0), 0), bad = (envs ?? []).reduce((n, e) => n + (e.failed?.count ?? 0) + (e.rolledBack?.count ?? 0), 0);
+  return { rate: of ? Math.round((100 * bad) / of) : null, bad, of };
+}
+export const NO_DATA = 'No data in this window';
+
 // A run record's gate verdict as the status word key.
 export const verdictTone = (v?: string) => (v === 'clear' ? 'ok' : v === 'blocked' ? 'err' : 'unknown');
 
 // ── Audit log ──
 type Ev = import('../../data/api/audit.ts').AuditEvent;
-export { kindWord, actWord, audVer, audWhen, actorShort, onBehalf, audObjHref, audSigOf, chainObjs, type ChainObj } from '../../data/api/audit.ts';
+export { kindWord, audKind, actWord, audVer, audWhen, actorShort, onBehalf, audObjHref, audSigOf, chainObjs, type ChainObj } from '../../data/api/audit.ts';
 import { actWord } from '../../data/api/audit.ts';
 // The AUD_ACTS colour groups for the volume strip.
-const ACT_GROUP: Record<string, string> = { published: 'pub', signed: 'pub', imported: 'pub', 'evidence recorded': 'pub', proposed: 'pub', exported: 'pub', 'SBOM attached': 'pub', 'scan attached': 'pub', 'VEX statement recorded': 'pub', approved: 'ok', promoted: 'ok', provisioned: 'ok', 'gate verdict': 'ok', operated: 'ok', 'exception approved': 'ok', waiting: 'warn', 'changed without a plan': 'warn', 'break-glass requested': 'warn', 'break-glass approved': 'warn', refused: 'err', retired: 'neutral', deleted: 'neutral', 'break-glass revoked': 'neutral', 'break-glass expired': 'neutral' };
+const ACT_GROUP: Record<string, string> = { published: 'pub', signed: 'pub', imported: 'pub', 'evidence recorded': 'pub', proposed: 'pub', exported: 'pub', 'SBOM attached': 'pub', 'scan attached': 'pub', 'VEX statement recorded': 'pub', approved: 'ok', promoted: 'ok', provisioned: 'ok', 'gate verdict': 'ok', operated: 'ok', 'exception approved': 'ok', restarted: 'ok', froze: 'warn', unfroze: 'ok', scaled: 'ok', 'rotated the secret of': 'ok', 'backed up': 'ok', restored: 'ok', 'rolled back': 'warn', waiting: 'warn', 'changed without a plan': 'warn', 'break-glass requested': 'warn', 'break-glass approved': 'warn', refused: 'err', retired: 'neutral', deleted: 'neutral', 'break-glass revoked': 'neutral', 'break-glass expired': 'neutral' };
 export const actGroup = (a?: string) => ACT_GROUP[actWord(a)] ?? 'neutral';
 export const AUD_GROUPS: [string, string][] = [['pub', 'published, signed, imported or evidence'], ['ok', 'approved, promoted or provisioned'], ['warn', 'waiting, emergency access or changed without a plan'], ['err', 'refused'], ['neutral', 'retired or deleted']];
 export { AUD_SIGS } from '../../data/api/audit.ts';
-export const audIso = (d: Date) => d.toISOString().slice(0, 16);
+// a time as a datetime-local field and the address hold it, on the reader's clock (U39)
+export const audIso = (d: Date) => localStamp(d.toISOString()).replace(' ', 'T');
 // An audit entry is never removed (#600 M13c2): the record it reports is retired, deprecated or superseded where it lives,
 // which appends its own entry. audRetireOf is that place for a record the dashboard retires (a contract, an offering, a
 // golden path, the settings); null for one it does not. audSupersededBy is the newer referrer of the same kind about the

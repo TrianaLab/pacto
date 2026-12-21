@@ -10,12 +10,16 @@ import { installPost } from './kit/post.ts';
 import { installOvm } from './kit/ovm.ts';
 import { installZoom } from './kit/zoom.ts';
 import { nav, toast } from './ui.svelte.ts';
-import { installChunkLoad, UPDATED } from './kit/chunkLoad.ts';
+import { installChunkLoad } from './kit/chunkLoad.ts';
+import { UPDATED_TEXT, DROPPED_TEXT } from './data/errors.ts';
 import { loadFrame } from './data/frame.svelte.ts';
 import { startLive } from './data/live.svelte.ts';
 import { installPalette, installAccept } from './data/api/home.ts';
 import { installDrafts } from './data/api/drafts.ts';
 import { takeSignInLink } from '../lib/signInLink.ts';
+import { trackParams } from './data/urlParams.ts';
+// every read of an address parameter is recorded from the first one on, so a page can say which it ignored (U26)
+trackParams();
 
 // a sign-in link from the chart's NOTES (#token=) leaves the address before the router reads it
 takeSignInLink();
@@ -23,7 +27,7 @@ takeSignInLink();
 if (!location.hash) { history.replaceState(null, '', '#/'); nav.hash = location.hash; }
 // a chunk a redeploy replaced reloads the page once, then says Pacto was updated (never the browser's raw text); a
 // dropped connection says so and keeps the page
-installChunkLoad(() => toast(UPDATED.replace(/\. Reload$/, '.'), { act: ['Reload', () => location.reload()] }), () => toast('Part of this page could not load: the connection to Pacto dropped. Try again.', 6000));
+installChunkLoad(() => toast(UPDATED_TEXT, { act: ['Reload', () => location.reload()] }), () => toast(DROPPED_TEXT, 6000));
 // the frame's figures first: the session's teams decide what a scoped page shows (scopeReady)
 void loadFrame();
 mount(Root, { target: document.body });

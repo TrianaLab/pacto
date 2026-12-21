@@ -5,6 +5,7 @@
   import { untrack } from 'svelte';
   import { api } from '../../lib/api.ts';
   import { whyText } from '../data/errors.ts';
+  import Waiting from './Waiting.svelte';
 
   let { ns, svc }: { ns: string; svc: string } = $props();
   let r = $state<Awaited<ReturnType<typeof api.deliveryLogs>> | null>(null);
@@ -25,7 +26,7 @@
   {#if unread}<p class="more" data-logs-why>Pacto could not read its logs: {unread}</p>
   {:else if r && !r.pods?.length}<p class="more" data-logs-none>No pod of {svc} runs in {ns} yet, so it has written nothing.</p>
   {:else if r}{#each r.pods ?? [] as p (p.pod)}{@const lines = p.lines ?? []}<p class="more">Pod {p.pod}{p.why ? `: Pacto could not read it, ${p.why}` : lines.length ? '' : ': nothing written yet'}</p>{#if lines.length}<pre class="code logv-pre" data-logs-pod={p.pod}>{lines.join('\n')}</pre>{/if}{/each}
-  {:else}<p class="more" role="status">Reading its logs…</p>{/if}
+  {:else}<Waiting say="Reading its logs…" retry={() => void read()} />{/if}
 </section>
 
 <style>

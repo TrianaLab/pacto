@@ -1680,6 +1680,7 @@ api:
     "external.resourcesTotal": {today: "parent: ExternalEntity", home: {page: external, section: header}}
     "external.sources": {today: "ExternalProvenance", home: {page: external, section: header}}
     "external.sourcesTotal": {today: "parent: ExternalEntity", home: {page: external, section: header}}
+    "external.vendor": {today: "ExternalVendor", home: {page: external, section: header}}
     "foldedInto": {today: "ExternalEntity", home: {page: external, section: header}}
     "inferredSources": {container: its fields have their own entries}
     "inferredSources[].catalog": {today: "parent: ExternalProvenance", home: {page: external, section: sources}}

@@ -107,7 +107,7 @@ describe('the resource state (B3)', () => {
     stop();
   });
   it('whyText never shows an address or a chunk failure', () => {
-    expect(whyText(new TypeError('Failed to fetch'))).toBe('Pacto did not answer. Check the connection and try again.');
+    expect(whyText(new TypeError('Failed to fetch'))).toBe('Pacto did not answer: the connection dropped. Check it and try again.');
     expect(whyText(new Error('Importing a module script failed.'))).toMatch(/^This part of the dashboard did not load/);
     expect(whyText(new Error('no such draft'))).toBe('no such draft');
   });
@@ -124,8 +124,8 @@ describe('the refusal renderer (B6)', () => {
   });
   it('words the server\'s keys and keeps its detail once', () => {
     const s = refusalSaid({ code: 'HostNotAllowed', message: 'HostNotAllowed: evil.example.com is not in allowedHosts' });
-    expect(s.cause).toBe('This host is not on the list of hosts Pacto may connect to. Evil.example.com is not in allowed hosts.');
-    expect(s.next).toEqual({ text: 'See the allowed hosts in Settings', href: '#/settings?q=hosts' });
+    expect(s.cause).toBe('This host is not on the list of hosts Pacto may connect to. evil.example.com is not in allowed hosts.');
+    expect(s.next).toEqual({ text: 'Use an allowed host, or ask a person on team platform to add this one to the allowed hosts in Settings', href: '#/settings?q=allowed%20hosts' });
     expect(refusalSaid({ code: 'ErrorBudgetLow', message: '' }).next.text, 'a person may still approve (L4 budget verdict)').toMatch(/may still approve/);
     expect(refusalSaid({ code: 'ScanTooOld', message: 'last scan 40 days ago' }).next).toEqual({ text: 'Scan again from CI', cli: 'pacto ci scan' });
   });
@@ -197,5 +197,18 @@ describe('the theme follows the system until the person picks one (M1)', () => {
     expect(themeOf('light', null, true)).toBe('light');
     expect(themeOf('light', 'dark', false)).toBe('dark');
     expect(themeOf(null, 'bogus', true)).toBe('dark');
+  });
+});
+
+// U17 (RC16): a refusal names what is allowed in plain words and carries a way forward, never a bare config key
+describe('unified audit round 1, U17: the refusal notice', () => {
+  it('reads a config key in words, keeps a host, names the allowed values and points to Settings', async () => {
+    const { refusalSaid } = await import('../data/refusal.ts');
+    const s = refusalSaid({ code: 'HostNotAllowed', message: "argo.internal.example is not in sources.allowedHosts: use an allowed host, or ask a person to add it to the installation's settings", allowed: ['argocd.acme.io', 'git.acme.io'] });
+    expect(s.cause).not.toMatch(/allowedHosts|sources\./);
+    expect(s.cause).toContain('argo.internal.example is not in the allowed hosts list');
+    expect(s.cause).toContain('Allowed: argocd.acme.io and git.acme.io.');
+    expect(s.next.href).toBe('#/settings?q=allowed%20hosts');
+    expect(s.next.text).toContain('ask a person on team platform');
   });
 });

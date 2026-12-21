@@ -111,7 +111,7 @@ describe('Frame', () => {
     for (const gone of ['#live-toggle', '#connect-btn', '.side-foot', '#hint']) expect(document.querySelector(gone), gone).toBeNull();
     (document.querySelector('#user-btn') as HTMLButtonElement).click();
     flushSync();
-    expect([...document.querySelectorAll('#user-menu [role=menuitem]')].map((x) => x.textContent!.replace(/\s+/g, ' ').trim())).toEqual(['Your profile alice@acme.io', 'Switch to light theme', 'Pacto mode: platform', 'Connect an agent']);
+    expect([...document.querySelectorAll('#user-menu [role=menuitem]')].map((x) => x.textContent!.replace(/\s+/g, ' ').trim())).toEqual(['Your profile alice@acme.io', 'Switch to light theme', 'Pacto mode: platform Pacto also serves offerings and installs producers', 'Connect an agent']);
     expect(document.querySelector('#user-menu a[role=menuitem]')!.getAttribute('href')).toBe('#/people/alice%40acme.io');
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     flushSync();
@@ -142,14 +142,14 @@ describe('Frame', () => {
     delete w.__pactoPeople; delete w.__pactoSetPersona;
   });
 
-  it('shows each person\'s role as a visible line, never only in a hover title (flow audit B7)', () => {
+  it('shows each person\'s role and what they may do as a visible line, never only in a hover title (flow audit B7, U02)', () => {
     const w = window as unknown as { __pactoPeople?: unknown; __pactoSetPersona?: (n: string) => Promise<string> };
     w.__pactoPeople = [['alice', 'Alice', 'team payments; changes that break other teams go to those teams'], ['val', 'Val', 'team payments, view only']];
     w.__pactoSetPersona = async () => '';
     app = mount(Frame, { target: document.body, props });
     (document.querySelector('#user-btn') as HTMLButtonElement).click();
     flushSync();
-    expect([...document.querySelectorAll('#user-menu [data-person] .um-role')].map((x) => x.textContent)).toEqual(['team payments', 'team payments, view only']);
+    expect([...document.querySelectorAll('#user-menu [data-person] .um-role')].map((x) => x.textContent)).toEqual(['team payments; changes that break other teams go to those teams', 'team payments, view only']);
     delete w.__pactoPeople; delete w.__pactoSetPersona;
   });
 

@@ -47,7 +47,7 @@ func (p demoServicePlanner) Plan(ctx context.Context, c block.Change) (block.Pla
 		if b == nil {
 			return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "name", "the fleet shows no published revision of "+c.Name+" to request for")
 		}
-		return requestDraft(adapterkit.FilesOf(b.FS), c, p.q().Attachments())
+		return requestDraft(adapterkit.FilesOf(b.FS), c, p.q().Attachments(), p.tab.takenBy(c.Name))
 	}
 	if pl, ok, err := demoNewService(c, p.q()); ok {
 		return pl, err

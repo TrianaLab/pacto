@@ -7,11 +7,13 @@
   //   to    the address it opens (required; an empty one throws, so a dead count fails its test instead of shipping)
   //   from  the label of the way back (drill.ts); without it the link carries only the scope
   //   bare  the number without the noun, when the words beside it already say what it counts
+  //   partial  some data sources did not answer, so the count is a floor: it reads "at least N" (U13: a count over
+  //         partial sources says so)
   import { plural, fmt } from './kit.ts';
   import { drill } from './drill.ts';
   import { scoped } from './scope.ts';
-  type Props = { n: number | readonly unknown[]; one: string; many?: string; to: string; from?: string; bare?: boolean; cls?: string };
-  let { n, one, many, to, from, bare = false, cls = '' }: Props = $props();
+  type Props = { n: number | readonly unknown[]; one: string; many?: string; to: string; from?: string; bare?: boolean; cls?: string; partial?: boolean };
+  let { n, one, many, to, from, bare = false, cls = '', partial = false }: Props = $props();
   const count = $derived(typeof n === 'number' ? n : n.length);
   const href = $derived.by(() => {
     if (!to) throw new Error(`Num: a count of ${one} needs a target (B8)`);
@@ -19,4 +21,4 @@
   });
 </script>
 
-<a class="num {cls}" {href} data-num={one}>{bare ? fmt(count) : plural(count, one, many)}</a>
+<a class="num {cls}" {href} data-num={one} data-partial={partial ? '' : undefined} title={partial ? 'Some data sources did not answer, so there may be more' : undefined}>{partial ? 'at least ' : ''}{bare ? fmt(count) : plural(count, one, many)}</a>

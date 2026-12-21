@@ -640,3 +640,24 @@ func TestExternalListRowSaysUnclaimed(t *testing.T) {
 		t.Error("an unclaimed external reads claimed")
 	}
 }
+
+// U43: a contract whose owner is the vendor (external/stripe) links the external system it names, as a link and never a
+// claim, and a viewer who may not read that service keeps the vendor without the service.
+func TestVendorOwnerLinksExternal(t *testing.T) {
+	vendor := claimRev(claimOf{service: "stripe-api", owner: "external/stripe"})
+	other := claimRev(claimOf{service: "zz-stripe", owner: "external/stripe"})
+	q := claimFleet(t, []RawRevision{other, vendor}, checkoutStripe())
+	rec := q.snap.Externals["stripe"]
+	if want := (&ExternalVendor{Owner: "external/stripe", Service: NewServiceKey("stripe-api")}); !reflect.DeepEqual(rec.Vendor, want) {
+		t.Errorf("vendor = %+v, want %+v", rec.Vendor, want)
+	}
+	if rec.Claim != nil {
+		t.Errorf("a vendor owner claims nothing: %+v", rec.Claim)
+	}
+	if v := inShop(q).snap.Externals["stripe"].Vendor; v == nil || v.Owner != "external/stripe" || v.Service != "" {
+		t.Errorf("restricted vendor = %+v, want the owner without the hidden service", v)
+	}
+	if v := claimFleet(t, []RawRevision{claimRev(claimOf{service: "stripe-api", owner: "payments"})}, checkoutStripe()).snap.Externals["stripe"].Vendor; v != nil {
+		t.Errorf("a team owner names no vendor: %+v", v)
+	}
+}

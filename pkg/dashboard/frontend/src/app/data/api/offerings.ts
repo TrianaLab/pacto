@@ -39,7 +39,8 @@ export type Off = {
   envs?: string[]; envsPartial?: boolean;
   // where its bindings place it, from the list row's implementation: every: a default adapter serves every environment;
   // envs: the environments an adapter binds. Absent when it implements no interface.
-  bound?: { every: boolean; envs: string[] };
+  // failing: the environments whose binding failed its conformance test ('' the default binding), never said to work
+  bound?: { every: boolean; envs: string[]; failing?: string[] };
   // the canonical interface it implements, and that interface's category and family (the catalog's groups and filters)
   iface?: string; cat?: string; fam?: string;
   _muted?: boolean;
@@ -215,6 +216,9 @@ export type RequestStatus = { uses: boolean; provisioning: Prov[]; owner: string
 // providers disagree, which the header names as claims until they agree). Cold test 11 C23: Change owner reads it too, so
 // no control of the page names another team; the team that changes it is the one the server lets publish it.
 export const offeringOwner = (o: Pick<Off, 'owner' | 'prov'>): string => (o.prov === 'inferred' ? PLATFORM : o.owner || PLATFORM);
+// offeringDecides: why offeringOwner decides an offering whose providers' owners disagree: its contract's owner, else the
+// platform team, which owns the catalog until one owner is agreed (U43, RC38: one resolved owner, disputes apart)
+export const offeringDecides = (o: Pick<Off, 'owner' | 'prov'>): string => (o.owner && o.prov !== 'inferred' ? '' : 'the platform team owns the catalog until one owner is agreed');
 export const teamOf = (o: Pick<Off, 'owner' | 'owners'>) => (o.owners?.length ? `teams ${andList(o.owners)}` : `team ${o.owner || PLATFORM}`);
 export async function requestStatus(name: string, svc: string): Promise<RequestStatus | null> {
   const o = await offering(name).catch(() => null);
@@ -230,7 +234,10 @@ export const REQUEST_STATES = ['Requested', 'Approved', 'Creating', 'Ready'] as 
 // cold test 12 C13: the step follows delivery: a published version no environment runs yet, with nothing created, waits at
 // Approved (its approval into an environment), never at Creating
 export function requestAt(draft: boolean, published: boolean, st: RequestStatus | null, undelivered = false): number {
-  if (st?.provisioning.some((p) => p.phase === 'Ready')) return 3;
+  // a resource that is Ready reads Ready only for a version that is delivered: while the version asking for it waits for
+  // delivery, a Ready resource belongs to an earlier version (unified audit round 1, U06: never Ready to use for an
+  // undelivered, unapproved version)
+  if (!undelivered && st?.provisioning.some((p) => p.phase === 'Ready')) return 3;
   if (draft && !st?.uses) return 0;
   if (!(published || st?.uses)) return 0;
   return undelivered && !st?.provisioning.length ? 1 : 2;
@@ -256,7 +263,7 @@ export function offOf(r: ProductEntityRef, c?: ProductEntityRef): Off {
     snippet: p?.snippet.yaml ? { yaml: p.snippet.yaml, ref: p.snippet.ref, digest: p.digest } : undefined, from: r.importedFrom ?? undefined,
     summary: r.summary || undefined, owner: (!r.ownerClaims?.length && r.owner) || undefined, owners: r.ownerClaims?.length ? r.ownerClaims : undefined,
     iface: r.implementation?.interface.name || undefined, cat: r.category || undefined, fam: r.family || undefined,
-    bound: r.implementation ? { every: r.implementation.adapters.some((b) => !b.environment), envs: [...new Set(r.implementation.adapters.map((b) => b.environment ?? '').filter(Boolean))] } : undefined,
+    bound: r.implementation ? { every: r.implementation.adapters.some((b) => !b.environment), envs: [...new Set(r.implementation.adapters.map((b) => b.environment ?? '').filter(Boolean))], failing: [...new Set(r.implementation.adapters.filter((b) => !b.class && b.conformance?.state === 'notConformant').map((b) => b.environment ?? ''))] } : undefined,
   };
 }
 
@@ -297,8 +304,12 @@ export function rowsWhenSeen(el: HTMLElement, read: () => Promise<string[] | nul
 // Where an offering works, in one wording for its card and its page: its bindings first (a default adapter serves every
 // environment), then the environments where it was seen available; 'unknown' when neither is read.
 export function worksIn(o: Pick<Off, 'bound' | 'envs' | 'envsPartial'>): string {
-  if (o.bound?.every) return 'every environment';
-  if (o.bound?.envs.length) return o.bound.envs.join(' · ');
+  // a binding whose conformance test failed is no environment it works in (unified audit round 1, U06, RC06): the same
+  // conformance the How it is built tab reads
+  const fail = o.bound?.failing ?? [], named = fail.filter(Boolean);
+  if (o.bound?.every && fail.includes('')) return 'no environment proven: its default adapter failed its conformance test';
+  if (o.bound?.every) return named.length ? `every environment except ${named.join(' · ')}, where its adapter failed its conformance test` : 'every environment';
+  if (o.bound?.envs.length) { const ok = o.bound.envs.filter((e) => !named.includes(e)); return ok.length ? ok.join(' · ') + (named.length ? `; ${named.join(' · ')} failed its conformance test` : '') : 'no environment proven: every adapter failed its conformance test'; }
   if (!o.envs) return 'unknown';
   if (o.envs.length) return o.envs.join(' · ') + (o.envsPartial ? '; elsewhere unknown' : '');
   return o.envsPartial ? 'unknown' : 'no environment yet';

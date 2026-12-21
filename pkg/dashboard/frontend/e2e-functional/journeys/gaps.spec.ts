@@ -151,7 +151,7 @@ test.describe('UC-VERSION-HISTORY', () => {
       await edits(view(page).locator('input[name=j]'), '1.');
       await page.keyboard.press('Escape'); // the jump's suggestions close, as a person closes them before the next control
       await changes(page, sec, () => toggles(view(page).getByRole('checkbox', { name: /^Only breaking and/ })));
-      for (const l of ['from', 'to']) await expect(view(page).locator(`input[type=date][data-hd=${l}]`), `the window has a ${l} date`).toBeEditable();
+      for (const l of ['from', 'to']) await expect(view(page).locator(`input[data-hd=${l}]`), `the window has a ${l} date`).toBeEditable();
     });
   }
   test('[UC-VERSION-HISTORY] edge: "Since my last visit" jumps to the first revision read after this browser last looked, and a first visit draws none', async ({ page }) => {
@@ -249,7 +249,7 @@ test.describe('UC-EXPLAIN-CAUSE', () => {
     await draws(page, '#/?drill=checks%3Aorders-service%3Aruntime');
     // the runtime drill lists the failing checks of the service's own targets, each in words with "<CODE> in <env>" under it
     const checks = page.locator('.drill .focusd a.fn[href*="df="]');
-    await expect(checks.filter({ hasText: /[A-Z_]+ in / }).first(), 'the drill names a failing check').toBeVisible({ timeout: 10000 });
+    await expect(checks.filter({ hasText: /[A-Z][a-z]+(?: [a-z]+)+ in [a-z]/ }).first(), 'the drill names a failing check').toBeVisible({ timeout: 10000 });
     // the first check's cause is open on arrival; selecting another check's mark opens its cause instead
     const why = page.locator('.drill .dcause .dc-why');
     await expect(why).toBeInViewport();
@@ -352,10 +352,10 @@ test.describe('UC-SETTINGS', () => {
     await btn(view(page), /^Revoke agent access /).click({ timeout: 3000 }); await expect(dlg(page)).toBeVisible({ timeout: 3000 });
     // a person outside team platform sees agent access read-only (flow audit C1); team platform adds one
     await open(page, '#/settings/agents', { as: 'alice' });
-    await expect(view(page).getByRole('link', { name: /Add agent/ })).toHaveCount(0);
+    await expect(view(page).getByRole('link', { name: /Give an agent read-only access/ })).toHaveCount(0);
     await expect.poll(async () => ((await view(page).innerText()).match(/view only|your changes go to them/gi) ?? []).length, 'one permission sentence').toBe(1);
     await open(page, '#/settings/agents', { as: 'pat' });
-    await navigates(page, () => view(page).getByRole('link', { name: /Add agent/ }).first().click({ timeout: 3000 }));
+    await navigates(page, () => view(page).getByRole('link', { name: /Give an agent read-only access/ }).first().click({ timeout: 3000 }));
     await expect(view(page).locator('.crumb'), 'the agent flow is a page of Settings (flow audit C2)').toContainText('Settings');
     // emergency access: Settings keeps only the on/off rule; a request and its open grants live on a Stage (#600 M16)
     await open(page, '#/settings/safety');
@@ -437,7 +437,7 @@ test.describe('UC-BUILD-WRITE', () => {
     await expect(view(page)).toContainText('Environments are where services run');
     await view(page).locator('[data-mgate$=">prod-us"]').first().click();
     const card = view(page).locator('.mt-card');
-    await selects(card.getByLabel('Add a check').filter({ visible: true }).first());
+    await selects(card.getByLabel('Kind of gate').filter({ visible: true }).first());
     await changes(page, card, () => card.locator('[data-gadd]').first().click({ timeout: 3000 }));
     await open(page, '#/build/path', { as: 'pat' });
     await changes(page, view(page), () => view(page).locator('[data-mins]').first().click({ timeout: 3000 }));
@@ -501,7 +501,7 @@ test.describe('UC-BUILD-WRITE', () => {
       if (await owner.count()) await owner.fill('payments');
       // an offering takes its owner and version first; a golden path plans as the dialog opens
       if (goal === 'offer') await d.locator('[data-declare-plan]').click({ timeout: 3000 });
-      await expect(d, 'the server\'s plan before any write').toContainText('What will happen', { timeout: 8000 });
+      await expect(d, 'the server\'s plan before any write').toContainText('What changes', { timeout: 8000 });
       await expect(d.locator('[data-declare-go]'), 'the plan can be signed or saved as a draft').toBeEnabled();
       await expect(view(page).locator('[data-cff="name"]'), 'nothing walks the four steps').toHaveCount(0);
     });
@@ -523,7 +523,7 @@ test.describe('UC-BUILD-WRITE', () => {
 // ---- Path to production: reorder, insert, remove, follow a rule; code in Advanced ----
 test.describe('UC-ENVIRONMENTS', () => {
   test('[UC-ENVIRONMENTS] edge: environments reorder, add, remove, follow a rule and group, field by field', async ({ page }) => {
-    await open(page, `#/build/path?focus=${encodeURIComponent('ladder:dev>staging>production')}`, { as: 'pat' });
+    await open(page, `#/build/path?focus=${encodeURIComponent('ladder:dev>staging>prod')}`, { as: 'pat' });
     const v = view(page);
     await expect(v.locator('.ladp')).toBeVisible();
     await changes(page, v, () => v.getByRole('button', { name: /^Move .* later$/ }).and(v.locator(':enabled')).first().click({ timeout: 3000 }));

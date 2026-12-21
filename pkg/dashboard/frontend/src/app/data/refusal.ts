@@ -7,7 +7,9 @@ import { NO_ANSWER } from './errors.ts';
 // A code this table does not name reads by its message with every code-like word taken out, then by its family.
 export type Next = { text: string; href?: string; cli?: string };
 export type Said = { cause: string; next: Next };
-export type RefusalLike = { code?: string; message?: string; cli?: string; subject?: string; closest?: string; path?: string };
+// allowed: the values the refused input may take (the allowed hosts, the accepted versions), named in plain words when the
+// refusal carries them (unified audit round 1, U17, RC16: a refusal names what is allowed, never only a config key)
+export type RefusalLike = { code?: string; message?: string; cli?: string; subject?: string; closest?: string; path?: string; allowed?: string[] };
 const svcOf = (subject?: string) => (subject?.startsWith('service:') ? subject.slice(8) : '');
 const svcHref = (r: RefusalLike, tail = '') => (svcOf(r.subject) ? `#/services/${encodeURIComponent(svcOf(r.subject))}${tail}` : '');
 const CONNECT: Next = { text: 'Connect a registry', href: '#/sources/connect?step=1' };
@@ -18,7 +20,7 @@ const WORDS: [RegExp, string, (r: RefusalLike) => Next][] = [
   [/^no-record-store$|^NoRecordStore$/, 'Pacto has no place to keep the records this change needs.', () => CONNECT],
   [/^RegistryUnreadable$/, 'Pacto could not read the registry.', () => ({ text: 'Check the data sources', href: '#/sources' })],
   [/^ParameterRequired$/, 'A required field is empty.', (r) => ({ text: r.path ? `Fill in ${words(r.path.split('.').pop()!)}` : 'Fill in the fields marked as required' })],
-  [/^HostNotAllowed$/, 'This host is not on the list of hosts Pacto may connect to.', () => ({ text: 'See the allowed hosts in Settings', href: '#/settings?q=hosts' })],
+  [/^HostNotAllowed$/, 'This host is not on the list of hosts Pacto may connect to.', () => ({ text: 'Use an allowed host, or ask a person on team platform to add this one to the allowed hosts in Settings', href: '#/settings?q=allowed%20hosts' })],
   [/^NameTaken$|^AlreadyExists$/, 'Something already has this name.', (r) => ({ text: r.closest ? `Try ${r.closest}` : 'Choose another name' })],
   [/^TemplateNotFound$/, 'The golden path names a template Pacto cannot find.', () => ({ text: 'Open the golden paths in Build', href: '#/build/offer' })],
   [/^AdapterNotConformant$/, 'The adapter does not provide everything its interface asks for.', () => ({ text: 'Open the adapters in Build', href: '#/build/offer' })],
@@ -43,13 +45,18 @@ export const words = (k: string) => k.replace(/[_-]+/g, ' ').replace(/([a-z0-9])
 // clean: a server message with its codes taken out and its keys in words (minScore reads "min score"); brand names that
 // look like a code (GitHub) stay
 const BRAND = new Set(['GitHub', 'GitLab', 'JavaScript', 'TypeScript', 'PagerDuty', 'OpenTelemetry']);
+// a dotted configuration key (sources.allowedHosts, delivery.breakGlass.enabled: a part in camel case, so a host such as
+// argocd.internal stays) reads as its last part in words
+const CONFIG_KEY = /\b(?:the installation's )?[a-z][a-zA-Z0-9]*(?:\.[a-z][a-zA-Z0-9]*)+\b/g;
 const clean = (m: string, code: string) => m
   .split(code || '\u0000').join('')
+  .replace(CONFIG_KEY, (k) => (!/[A-Z]/.test(k) ? k : `the ${words(k.replace(/^the installation's /, '').split('.').filter((x) => x !== 'enabled').pop()!)} list`))
   .replace(/\b[A-Z][A-Z0-9]*_[A-Z0-9_]*[A-Z0-9]\b:?/g, '')
   .replace(/\b[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]+)+\b:?/g, (w) => (BRAND.has(w.replace(/:$/, '')) ? w : ''))
   .replace(/\b[a-z][a-z0-9]*[A-Z][A-Za-z0-9]*\b/g, words)
   .replace(/^\s*[:\-–]\s*/, '').replace(/\s+([.,;:])/g, '$1').replace(/\s{2,}/g, ' ');
-const sentence = (s: string) => { const t = s.trim(); return t ? t[0].toUpperCase() + t.slice(1) + (/[.!?]$/.test(t) ? '' : '.') : ''; };
+// a sentence that starts with a name (a host, a service: argo.internal, payments-api) keeps its case
+const sentence = (s: string) => { const t = s.trim(); return t ? (/^\S*[.\-/:]\S/.test(t) ? t[0] : t[0].toUpperCase()) + t.slice(1) + (/[.!?]$/.test(t) ? '' : '.') : ''; };
 export function refusalSaid(r: RefusalLike): Said {
   const code = r.code ?? '';
   const hit = WORDS.find(([re]) => re.test(code));
@@ -60,7 +67,8 @@ export function refusalSaid(r: RefusalLike): Said {
   const next = hit?.[2](r) ?? (r.cli ? { text: 'Do it from a terminal', cli: r.cli } : { text: 'Correct it and try again' });
   // the server's own message adds the detail a cause from the table leaves out (which host, which field), once
   const detail = hit && msg && msg.toLowerCase() !== cause.toLowerCase() && /[a-z]{3}/.test(msg) ? ` ${msg}` : '';
-  return { cause: cause + detail, next: r.cli && !next.cli && !next.href ? { ...next, cli: r.cli } : next };
+  const allowed = r.allowed?.length ? ` Allowed: ${r.allowed.length > 1 ? `${r.allowed.slice(0, -1).join(', ')} and ${r.allowed.at(-1)}` : r.allowed[0]}.` : '';
+  return { cause: cause + detail + allowed, next: r.cli && !next.cli && !next.href ? { ...next, cli: r.cli } : next };
 }
 // refusalLine: the same as one line of text, for a toast or a dialog line that cannot hold a link
 export const refusalLine = (r: RefusalLike) => { const s = refusalSaid(r); return `${s.cause} ${s.next.text}${s.next.cli ? `: ${s.next.cli}` : ''}.`.replace(/\.\.$/, '.'); };

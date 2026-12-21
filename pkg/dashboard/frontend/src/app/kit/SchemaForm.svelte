@@ -1,4 +1,5 @@
 <script lang="ts" module>
+  import { cronPhrase } from './cron.ts';
   // A block parameter form drawn from its input_schema only (#600, M10b; the block system's SchemaForm), in the
   // create flow's markup (viewCreateInfra's ci-envv fieldset): an enum or a boolean is a select, a number an input within its
   // bounds, an object its fields by dotted name, a writeOnly field a locked control that never takes a literal, and in an
@@ -148,23 +149,9 @@
     const h = v.toLowerCase().replace(/\.$/, '');
     return !h.includes('*') && ds.some((d) => { const x = d.toLowerCase().replace(/\.$/, ''); return !!x && (h === x || h.endsWith('.' + x)); }) ? '' : `Use a host under ${orList(ds)}.`;
   }
-  // a five-field cron schedule in words, in UTC (the time zone backups run in); '' for one it cannot say plainly
-  const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-  export function cronWords(c: string): string {
-    const f = c.trim().split(/\s+/);
-    if (f.length !== 5) return '';
-    const [mi, h, dom, mon, dow] = f, num = (x: string) => /^\d+$/.test(x), hh = (x: string) => x.padStart(2, '0');
-    const at = num(mi) && num(h) ? `at ${hh(h)}:${hh(mi)} UTC` : '';
-    if (mon !== '*') return '';
-    if (at && dom === '*' && dow === '*') return `Every day ${at}`;
-    if (at && dom === '*' && num(dow) && +dow <= 7) return `Every ${DAYS[+dow % 7]} ${at}`;
-    if (at && num(dom) && dow === '*') return `On day ${dom} of every month ${at}`;
-    if (dom !== '*' || dow !== '*') return '';
-    if (num(mi) && h === '*') return `Every hour at ${mi} minutes past, UTC`;
-    if (/^\*\/\d+$/.test(mi) && h === '*') return `Every ${mi.slice(2)} minutes`;
-    if (mi === '0' && /^\*\/\d+$/.test(h)) return `Every ${h.slice(2)} hours, on the hour, UTC`;
-    return '';
-  }
+  // a five-field cron schedule in words on the reader's clock (kit/cron.ts, the one wording), capitalized; '' for one it
+  // cannot say plainly
+  export function cronWords(c: string): string { const w = cronPhrase(c); return w && w[0].toUpperCase() + w.slice(1); }
   const isCron = (k: string, s: JsonSchema) => s.format === 'cron' || /(^|\.)(schedule|cron)$/i.test(k);
   // the inline check as the person types, in plain words; '' when the value reads fine here (the plan judges the rest)
   export function inlineError(s: JsonSchema, v: string): string {

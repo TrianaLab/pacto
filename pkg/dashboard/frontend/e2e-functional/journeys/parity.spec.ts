@@ -9,7 +9,7 @@ import { test, expect } from './lib';
 import { spawn, spawnSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
-import yaml from 'js-yaml';
+import * as yaml from 'js-yaml';
 
 const CAT = yaml.load(fs.readFileSync(new URL('../use-cases.yaml', import.meta.url), 'utf8')) as { usecases: { id: string; cli?: string[]; mcp?: string[] }[] };
 const BIN = process.env.PACTO_BIN || '';

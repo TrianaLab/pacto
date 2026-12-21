@@ -163,10 +163,12 @@ describe('the data box rules', () => {
   });
   it('words a restore from its target and mode, with no raw kinds (cold test 11 C11)', () => {
     expect(restoreImpact({ box: 'db', svc: 'pay', ns: 'prod', snapshot: 's1' })).toBe('Restoring db from backup s1 replaces the data pay reads in prod. The current data is snapshotted before anything changes, so you can go back to it.');
-    expect(restoreImpact({ box: 'db', svc: 'pay', ns: 'prod', snapshot: 's1', consumers: '3 consumers' })).toContain('replaces the data pay reads in prod, so pay and its 3 consumers see the data as it was then.');
-    expect(restoreImpact({ box: 'db', svc: 'pay', ns: 'prod', consumers: 'its consumers' })).toContain('so pay and its consumers see');
+    expect(restoreImpact({ box: 'db', svc: 'pay', ns: 'prod', snapshot: 's1', consumers: '3 consumers' })).toContain('replaces the data pay reads in prod, so it and its 3 consumers see the data as it was then.');
+    expect(restoreImpact({ box: 'db', svc: 'pay', ns: 'prod', consumers: 'its consumers' })).toContain('so it and its consumers see');
     expect(restoreImpact({ box: 'db', svc: 'pay', ns: 'prod', tns: 'prod-copy' })).toBe('A copy of db from the backup you pick is restored into the new namespace prod-copy; what pay reads in prod is not touched.');
-    expect(restoreImpact({ box: '', svc: 'pay', ns: '', at: '2026-12-14T11:30:00Z' })).toContain(`the data from the moment ${localStamp('2026-12-14T11:30:00Z')} replaces the data pay reads in its namespace`);
+    const once = restoreImpact({ box: 'database', svc: 'subscriptions', ns: 'subscriptions', snapshot: 's1', consumers: 'none' });
+    expect(once.match(/subscriptions/g), 'U40: the service is named once').toHaveLength(1);
+    expect(restoreImpact({ box: '', svc: 'pay', ns: '', at: '2026-12-14T11:30:00Z' })).toContain(`the data from the moment ${localStamp('2026-12-14T11:30:00Z')} replaces the data pay reads.`);
   });
   it('lists where the version that has it runs, one row per environment (C9, C16)', () => {
     expect(runsIn({ envs: ['test', 'prod'], blocked: { prod: 'x' } })).toEqual(['test']);
@@ -216,5 +218,15 @@ describe('cold test 14 C9: a box arrives with the newest version', () => {
     expect(arrivesWords('1.10.0')).toBe('it comes with 1.10.0');
     expect(storeStatus({ policy: null, restore: ['snapshot'], environment: 'prod', notDelivered: { version: '1.10.0', added: '1.9.0', running: '1.8.0' } } as never).status).toBe('not in prod yet (added in 1.9.0, it comes with 1.10.0)');
     expect(statusLine({ status: '', envs: [{ env: 'prod', status: '', tone: 'wait', arrives: '1.10.0', added: '1.9.0' }] })).toBe('not in prod yet (added in 1.9.0, it comes with 1.10.0)');
+  });
+});
+
+// U06 (RC06): a box whose backups succeed runs, so it never reads Can't tell beside them
+import { boxWord } from './databox.ts';
+describe('boxWord', () => {
+  it('reads the provider first, then what the backups prove', () => {
+    expect(boxWord('Ready', null)).toEqual(['ok', 'Ready']);
+    expect(boxWord('', { runs: [{ status: 'succeeded' }] } as never)).toEqual(['ok', 'Running: its backups succeed']);
+    expect(boxWord('', { runs: [{ status: 'failed' }] } as never)).toEqual(['unknown', "Can't tell"]);
   });
 });

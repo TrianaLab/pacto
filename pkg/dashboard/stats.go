@@ -76,11 +76,12 @@ func (s *Server) registerStatsOperations(api huma.API) {
 }
 
 type statsInput struct {
-	Window         string    `query:"window" enum:"7d,30d,90d" default:"30d" doc:"How far back the answer looks: daily buckets for 7d, weekly for 30d and 90d"`
+	Window         string    `query:"window" enum:"7d,30d,90d,month" default:"30d" doc:"How far back the answer looks: daily buckets for 7d, weekly for 30d, 90d and month; month is the calendar month to date, from its first day in UTC"`
 	ServicesOffset int       `query:"servicesOffset" minimum:"0" default:"0" doc:"First service row to return"`
 	ServicesLimit  int       `query:"servicesLimit" minimum:"1" maximum:"100" default:"25" doc:"Service rows to return"`
 	Scope          string    `query:"scope" enum:"me,teams,fleet" doc:"Narrows the records to the services of the person looking (me), of their teams (teams) or keeps the whole fleet (fleet). A scope that cannot be resolved answers the fleet with a SCOPE_UNRESOLVED limitation"`
 	Teams          string    `query:"teams" doc:"With scope=teams: comma-separated canonical owner keys the reader chose; never reported as membership"`
+	Service        string    `query:"service" maxLength:"253" doc:"Only the records of the service with exactly this name, as Metrics narrowed to one service counts them; coverage records name no service and are left out"`
 	Since          time.Time `query:"since" doc:"Narrows the window to the records at or after this time, UTC: a range brushed on the window; never widens it"`
 	Until          time.Time `query:"until" doc:"Narrows the window to the records before this time, UTC; never widens it"`
 }
@@ -92,7 +93,7 @@ type statsInput struct {
 type statsScopeInput struct{ Scope, Teams string }
 
 type statsRecordsInput struct {
-	Window      string    `query:"window" enum:"7d,30d,90d" default:"30d" doc:"How far back the answer looks"`
+	Window      string    `query:"window" enum:"7d,30d,90d,month" default:"30d" doc:"How far back the answer looks; month is the calendar month to date, from its first day in UTC"`
 	Metric      string    `query:"metric" enum:"breaking,protected,changes,clear,blocked,unverified,held,failed,rolledBack,verificationFailed,leadTime,coverage" required:"true" doc:"The number whose records to list"`
 	Environment string    `query:"environment" maxLength:"253" doc:"Only the records that count under this environment; coverage ignores it"`
 	Service     string    `query:"service" maxLength:"253" doc:"Only the records of the service with exactly this name, as a service page lists its recent runs; coverage records name no service and are left out"`
@@ -244,8 +245,15 @@ type statsRead struct {
 	scopeLim *fleet.Limitation
 }
 
+// statsMonth is the window of the calendar month to date.
+const statsMonth = "month"
+
 func (s *Server) readStats(ctx context.Context, window string, sc statsScopeInput) (*statsRead, error) {
 	now := s.now().UTC()
+	if window == statsMonth { // the calendar month to date (unified audit round 1, U14): from its first day, UTC
+		// ponytail: at the very first instant of a month the window is empty and answers 422 for that instant
+		window = time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC).Format(time.DateOnly)
+	}
 	w, err := stats.ParseWindow(window, "", now)
 	if err != nil {
 		return nil, huma.Error422UnprocessableEntity(err.Error())
@@ -416,6 +424,9 @@ func (s *Server) getStats(ctx context.Context, in *statsInput) (*statsOutput, er
 		return nil, err
 	}
 	r.window = narrowWindow(r.window, in.Since, in.Until)
+	if in.Service != "" { // Metrics of one service (unified audit round 1, U14)
+		r.set.Entries = slices.DeleteFunc(slices.Clone(r.set.Entries), func(e stats.Entry) bool { return e.Record.Service != in.Service })
+	}
 	st := stats.Aggregate(r.set, stats.Query{Window: r.window, By: "service"}, r.scope, r.now)
 	st.Registry = s.opts.StatsRegistry
 	out := &statsOutput{}

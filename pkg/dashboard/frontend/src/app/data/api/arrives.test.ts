@@ -224,7 +224,7 @@ describe('the arrives-with routes (M10)', () => {
     expect(Object.fromEntries(Object.entries(host).map(([k, x]) => [k, x.v]))).toEqual({ registry: 'ghcr.io/o', 'dashboard.mcp.enabled': true, 'delivery.flux.enabled': true });
     const fm = fieldMap(SCHEMA);
     const rc = fm.get('replicaCount')!;
-    expect(setShow({}, valueAt('replicaCount', rc, undefined, host))).toBe('unknown');
+    expect(setShow({}, valueAt('replicaCount', rc, undefined, host))).toBe('unknown: Pacto could not read it from the installation');
     const decl = { kind: 'settings', name: 'pacto-settings', ref: 'r/pacto-settings:settings-2@sha256:b', signer: 'alice', values: { profile: 'platform', delivery: { breakGlass: { windowMinutes: 60 } } } };
     expect(versionOf(decl)).toBe('2');
     expect(valueAt('profile', fm.get('profile'), decl, host)).toMatchObject({ v: 'platform', src: 'declared' });
@@ -256,7 +256,7 @@ describe('the arrives-with routes (M10)', () => {
     const row = document.body.querySelector('#set-agents .src-i')!;
     expect(row.querySelector('b')!.textContent).toBe('reviewers');
     expect(row.querySelector('[data-aglevel]')!.textContent).toBe('can draft changes in dev; a person approves each one');
-    expect(row.textContent).toContain('sa:agents:reviewer · signed by oidc:alice');
+    expect(row.textContent).toContain('sa:agents:reviewer · signed by alice');
     unmount(app);
     document.body.innerHTML = '';
     api.blockPlan.mockResolvedValue({ kind: 'agent-access', name: 'reviewers', declarations: 'identities: []', intentDigest: 'sha256:a', changed: ['tools'], refusals: [] });
@@ -307,7 +307,7 @@ describe('the arrives-with routes (M10)', () => {
     }
     session.data = null;
     const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings/agents'), inst: null, audit: null, clusters: null, decl: { ...declOf(true), agents } } }); flushSync();
-    expect(document.body.querySelector('[data-add-agent]')!.getAttribute('href')).toContain('back=%23%2Fsettings%2Fagents');
+    expect(document.body.querySelector('[data-add-agent="read"]')!.getAttribute('href')).toContain('mode=read');
     unmount(app); document.body.innerHTML = '';
     const flow = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=agent&step=1'), map: null, clusters: null } }); flushSync();
     expect([...document.body.querySelectorAll('.crumb a, nav[aria-label="Breadcrumb"] a')].map((a) => a.textContent)).toEqual(['Settings', 'Agents']);
@@ -377,7 +377,7 @@ describe('the arrives-with routes (M10)', () => {
     ui.dialog = null; unmount(code);
     const none = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings/advanced'), inst: null, audit: null, clusters: null, decl: { schema: SCHEMA, history: [], write: false, agents: null } } }); flushSync();
     expect(b.querySelector('.selfm summary')!.textContent).toContain('No settings version yet');
-    expect(b.querySelector('[data-skey="replicaCount"] .set-ro')!.textContent).toBe('unknown');
+    expect(b.querySelector('[data-skey="replicaCount"] .set-ro')!.textContent).toBe('unknown: Pacto could not read it from the installation');
     unmount(none); document.body.innerHTML = '';
   });
 

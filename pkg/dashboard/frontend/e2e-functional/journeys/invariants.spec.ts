@@ -264,6 +264,8 @@ test.describe('UC-BUILD-WRITE', () => {
     await d.locator('[data-declare-plan]').click();
     await d.getByRole('button', { name: /Declare and sign/ }).click({ timeout: 8000 });
     await signInAgain(page);
-    await expect(page.getByRole('dialog').locator('[data-declare-done]'), 'written by digest').toContainText(/Published \S+@sha256:[0-9a-f]{12}/, { timeout: 10_000 });
+    // written by digest: the result reads in words and its Audit log link carries the digest (U31: never a raw sha256 in copy)
+    await expect(page.getByRole('dialog').locator('[data-declare-done]')).toContainText(/Published \S+/, { timeout: 10_000 });
+    await expect(page.getByRole('dialog').locator('[data-cf-audit]'), 'written by digest').toHaveAttribute('href', /sha256(%3A|:)[0-9a-f]{12}/);
   });
 });

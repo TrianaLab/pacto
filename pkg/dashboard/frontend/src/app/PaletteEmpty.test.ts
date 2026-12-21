@@ -21,3 +21,12 @@ it('says it is searching while the search waits, then No match without an unrela
   expect(e).toContain('a service such as orders');
   expect(e).not.toContain('approve');
 });
+
+// U16: a no-match always offers a way forward
+it('a no-match offers the Audit log, the settings and the Glossary for what was typed', () => {
+  palette.query = () => {}; palette.items = []; palette.examples = {};
+  app = mount(Palette, { target: document.body }); flushSync();
+  type('zzz qq');
+  const f = document.querySelector('[data-sp-forward]')!;
+  expect([...f.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['#/audit?q=zzz%20qq', '#/settings?q=zzz%20qq', '#/glossary']);
+});

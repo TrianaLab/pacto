@@ -95,7 +95,7 @@ test.describe('UC-BACKUP', () => {
     const d = page.locator('[role=dialog]');
     await expect(d).toContainText('Restore database (subscriptions, ', { timeout: 20_000 });
     // the backups to pick from are the box's own succeeded runs
-    await expect(d.locator('select[data-opf=snap] option').first()).toHaveText(/postgresql|velero|CNPG|Velero/i, { timeout: 10_000 });
+    await expect(d.locator('select[data-opf=snap] option').first()).toHaveText(/database backup|volume snapshot/i, { timeout: 10_000 }); // the box's own kind first (U40)
     await d.locator('input[data-opf=from][value=pitr]').check(); clicks++;
     const t = new Date((await page.evaluate(() => Date.now())) - 864e5); t.setMinutes(0, 0, 0); // a day before the demo's clock (one fixed epoch, C5), never the runner's
     const pad = (n: number) => String(n).padStart(2, '0');

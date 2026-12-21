@@ -10,11 +10,15 @@ const messageOf = (e: unknown) => (e instanceof Error ? e.message : e == null ? 
 
 // whyText is the sentence a failed call reads as (flow audit B3): a chunk that did not load or a network failure reads as
 // one plain sentence, and no message ever shows an address (a chunk URL, an API path).
+// It never guesses a cause it did not check (unified audit round 1, U25): a page that knows whether Pacto was updated or
+// the connection dropped draws Failure (failureOf below) instead.
 const CHUNK = /dynamically imported module|Importing a module script failed|error loading dynamically imported module|Unable to preload CSS/i;
+export const DROPPED_TEXT = `${NO_ANSWER}: the connection dropped. Check it and try again.`;
+const NETWORK = /^(TypeError: )?(Failed to fetch|NetworkError|Load failed)/i;
 export const whyText = (e: unknown) => {
   const m = messageOf(e);
-  if (CHUNK.test(m)) return 'This part of the dashboard did not load, perhaps because the dashboard was updated. Reload the page.';
-  if (/^(TypeError: )?(Failed to fetch|NetworkError|Load failed)/i.test(m)) return `${NO_ANSWER}. Check the connection and try again.`;
+  if (CHUNK.test(m)) return 'This part of the dashboard did not load. Try again.';
+  if (NETWORK.test(m)) return DROPPED_TEXT;
   return m.replace(/\b(?:https?:\/\/|\/)[^\s"')]*\.(?:js|css|mjs)\b\S*/g, '').replace(/\s{2,}/g, ' ').trim() || NO_ANSWER;
 };
 
@@ -29,3 +33,17 @@ export const refusalOf = (e: unknown): Refusal => e instanceof ApiError
 // (needsPersonWhy, one source in Go), never the codes themselves (cold test 5, C13). Empty when a plan needs no person.
 export const personLine = (p?: { needsPerson?: string[] | null; needsPersonWhy?: string } | null): string =>
   p?.needsPerson?.length ? `Only a person approves this${p.needsPersonWhy ? `: ${p.needsPersonWhy.replace(/\.$/, '')}` : ''}.` : '';
+
+// Failure is the one shape of a failed load (unified audit round 1, U25, RC23): its real cause in one sentence and the one
+// action that fixes it, whose label matches the sentence. kit/LoadError.svelte draws it on every page.
+//   updated  Pacto was updated: Reload gets the new version
+//   dropped  the connection dropped: Try again
+//   failed   anything else, in plain words: Try again
+export type Failure = { kind: 'updated' | 'dropped' | 'failed'; text: string; act: 'Reload' | 'Try again' };
+export const UPDATED_TEXT = 'Pacto was updated while this page was open. Reload to use the new version.';
+// failureOf: what a failure is, when the caller already knows whether the server is reachable and the chunk is gone
+export function failureOf(e: unknown, chunk: 'updated' | 'dropped' | null = null): Failure {
+  if (chunk === 'updated') return { kind: 'updated', text: UPDATED_TEXT, act: 'Reload' };
+  if (chunk === 'dropped' || (NETWORK.test(messageOf(e)) && !CHUNK.test(messageOf(e)))) return { kind: 'dropped', text: DROPPED_TEXT, act: 'Try again' };
+  return { kind: 'failed', text: whyText(e).replace(/^./, (c) => c.toUpperCase()), act: 'Try again' };
+}

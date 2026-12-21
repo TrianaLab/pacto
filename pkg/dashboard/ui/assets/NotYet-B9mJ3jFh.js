@@ -1,1 +1,0 @@
-import{dc as e}from"./index-CfQkm0TB.js";import{t}from"./NotFound-D8-px4xn.js";var n=e({default:()=>r});function r(e){t(e,{kind:`Page`})}export{n,r as t};

@@ -35,11 +35,14 @@
   const isReq = (o: Off) => o.prov === 'declared' && o.requestable;
   const req = $derived(catalog.req ?? { offerings: O.filter(isReq), total: O.filter(isReq).length });
   const can = $derived(req.offerings.map((o) => withFacts(o, facts[o.key])));
-  const cannot = $derived(O.filter((o) => !isReq(o)));
-  // every declared offering you cannot request, past the one page read here, and what Pacto found: the fold counts them all
-  const cannotN = $derived(catalog.req ? Math.max(cannot.length, catalog.offTotal - catalog.req.total + catalog.inferredOff) : cannot.length);
-  const G = $derived(catalog.golden.filter((g) => g.prov === 'declared'));
   const fcat = $derived(route.query.get('cat') ?? ''), ffam = $derived(route.query.get('fam') ?? '');
+  // the category and family the page filters by apply to Not available too (U37, RC32: one filter state for the page)
+  const inFilter = (o: Off) => (!fcat || o.cat === fcat) && (!ffam || o.fam === ffam);
+  const cannot = $derived(O.filter((o) => !isReq(o) && inFilter(o)));
+  // every declared offering you cannot request, past the one page read here, and what Pacto found: the fold counts them
+  // all; under a filter the fold counts what the filter keeps
+  const cannotN = $derived(catalog.req && !fcat && !ffam ? Math.max(cannot.length, catalog.offTotal - catalog.req.total + catalog.inferredOff) : cannot.length);
+  const G = $derived(catalog.golden.filter((g) => g.prov === 'declared'));
   // one filter row: the categories, then the families of the chosen one (or the family an address already names)
   const cats = $derived(facetsOf(catalog.ifaces ?? null).cats);
   const fams = $derived(fcat || ffam ? facetsOf((catalog.ifaces ?? []).filter((i) => !fcat || i.cat === fcat)).fams : []);
