@@ -147,4 +147,9 @@ describe('untilServed', () => {
     expect(await untilServed('service', 'payments-batch', 'demo.pacto.local/payments-batch:2.0.0', undefined, 1)).toBe(false);
     spy.mockRestore();
   });
+  it('reads a block back by its digest, whether the list names it with its tag or without', async () => {
+    const list = async () => ({ blocks: [{ name: 'payments-stack', ref: 'demo.pacto.local/payments-stack@sha256:ab12' }] }) as never;
+    expect(await untilServed('offering', 'payments-stack', 'oci://demo.pacto.local/payments-stack:0.1.0@sha256:ab12', list, 1)).toBe(true);
+    expect(await untilServed('offering', 'payments-stack', 'oci://demo.pacto.local/payments-stack:0.1.0@sha256:cd34', list, 1)).toBe(false);
+  });
 });

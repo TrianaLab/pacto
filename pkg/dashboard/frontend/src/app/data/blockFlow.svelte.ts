@@ -23,6 +23,9 @@ const bare = (r: string) => r.replace(/^oci:\/\//, '');
 // lists a block of that name (a kind the index does not hold), cannot be waited on and counts as served. false: the store
 // answered without the change in time, and the result says so (unconfirmed) instead of Published.
 // ponytail: polls 8 times 250 ms apart (2 s); a store slower than that reads as not confirmed yet
+// one artifact named two ways (repository:tag@digest and repository@digest) is the same reference: the digest decides
+const digestOf = (ref: string) => ref.match(/sha256:[0-9a-f]+$/)?.[0] ?? '';
+const sameRef = (a: string, b: string) => bare(a) === bare(b) || (!!digestOf(a) && digestOf(a) === digestOf(b));
 const verOf = (ref: string) => bare(ref).match(/:([^:@/]+)(?:@|$)/)?.[1] ?? '';
 const svcServed = async (name: string, ref: string) => {
   const d = await Promise.resolve().then(() => api.fleetEntityDetail('service', name)).catch(() => null);
@@ -42,7 +45,7 @@ export async function untilServed(kind: string, name: string, ref: string, read 
       else {
         const l = await Promise.resolve().then(() => read({ kind, q: name, pageSize: 50 })).catch(() => null);
         const mine = (l?.blocks ?? []).filter((b) => b.name === name);
-        if (!l || !mine.length || mine.some((b) => bare(b.ref) === bare(ref))) return true;
+        if (!l || !mine.length || mine.some((b) => sameRef(b.ref, ref))) return true;
       }
       await new Promise((ok) => setTimeout(ok, wait));
     }
