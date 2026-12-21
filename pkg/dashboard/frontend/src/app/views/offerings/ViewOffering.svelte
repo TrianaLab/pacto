@@ -24,6 +24,8 @@
   import Sw from '../../kit/Sw.svelte';
   import AuditSection from '../../kit/AuditSection.svelte';
   import KdHist from './KdHist.svelte';
+  import Versions from '../changes/Versions.svelte';
+  import { versionsOf } from '../../data/api/changes.ts';
   import SetupPanel from '../../kit/SetupPanel.svelte';
   import Impl from './Impl.svelte';
   import { labelOf } from '../../kit/SchemaForm.svelte';
@@ -92,6 +94,7 @@
     <section class="card off-gone" aria-labelledby="og-h" data-arrives="510-S10"><h2 class="h4" id="og-h">Fields the next <Term k="producer" text="producer" /> version drops</h2><p class="more">Which fields the next version drops is unknown until a next version is published: Pacto then compares it with the installed one. Requests keep working on the installed version.</p></section>
     {#if ref}<SetupPanel {ref} tool={name} />{/if}{/if}
   {:else if tab === 'history'}
+    {#if prov}<Versions what="{name} versions" used="in use by a service" note="The version of what runs. The interface it implements keeps its own version, on How it is built." rows={versionsOf((prov.versions?.items ?? []).map((x) => ({ key: x.revision.key, v: x.version || x.revision.version || x.revision.label })), (prov.versions?.items ?? []).filter((x) => x.inUse).map((x) => ({ v: x.version || x.revision.version || x.revision.label, env: '' })))} href={(v) => detailHref('svc', prov.service.label) + '/v/' + encodeURIComponent(v)} />{/if}
     <AuditSection page={page!.audit} objs={[name]} ref="offering/{name}" />
     <KdHist kind="offering" id={name} source={prov?.consume?.ref} />
   {:else}
