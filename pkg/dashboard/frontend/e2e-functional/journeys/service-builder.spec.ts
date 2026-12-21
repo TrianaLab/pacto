@@ -160,7 +160,8 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(picker.locator('[data-cb-choice="postgresql"]')).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(picker).toHaveCount(0);
-    await expect(view(page).locator('[data-cf-review] ~ [data-act-why]')).not.toContainText('goes on nothing yet');
+    // attached, nothing is loose and its host is set, so Review and publish opens (cold test 15 C5)
+    await expect(view(page).locator('[data-cf-review]')).toBeEnabled();
     // the rename the attach makes is said, never silent
     await expect(page.locator('#toast')).toContainText('Renamed certificate to postgresql-certificate');
     // cold test 15 B1 and C5: attached with the internal issuer, it takes the name the app already reaches postgresql by
@@ -171,6 +172,10 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('[data-sf-live="host"]')).toHaveCount(0);
     await expect(view(page).locator('[data-cb-missing]:has-text("host")')).toHaveCount(0);
     await expect(view(page).locator('[data-cb-usehost]'), 'nothing left to suggest').toHaveCount(0);
+    // and the plan agrees with the form: no surface refuses the host the panel suggested (cold test 15 B1)
+    await view(page).locator('[data-cf-review]').click();
+    await expect(page.locator('[data-cf-drawer] [data-cf-verdict="ok"], [data-cf-drawer] [data-cf-verdict="warn"]'), 'planned with no refusal').toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('[data-cf-drawer]')).not.toContainText(/outside the installation's allowed domains|HostNeedsDnsRecord|DNS record/);
   });
 
   test('[UC-SERVICE-BUILD] edge: cold test 13 M1 each block placed lands inside the stage with its label, even past the zoom floor', async ({ page }) => {
@@ -650,6 +655,10 @@ test.describe('UC-SERVICE-BUILD', () => {
     await view(page).locator('[data-cb-choice="postgresql"]').click();
     // cold test 12 C3: once on the database it takes the one naming rule, <target>-<kind>, which the promoter prefixes with the service
     await named(page, `postgresql-certificate`).click();
+    // cold test 15 C5: the host is applied on attach; emptied, the review blocks and names it
+    const host = view(page).locator('.cb-side input[name="p.host"]');
+    await expect(host).toHaveValue('postgresql');
+    await host.fill(''); await host.press('Tab');
     await expect(view(page).locator('[data-cb-missing]'), 'the empty required fields are named').toContainText(/host/);
     await expect(view(page).locator('.cb-side fieldset.ci-envv'), 'the form shows them').toContainText(/Host/);
     await expect(view(page).locator('[data-cb-preview]'), 'Preview cannot work yet and says why').toBeDisabled();
