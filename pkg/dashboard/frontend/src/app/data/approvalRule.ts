@@ -44,4 +44,8 @@ export async function approversOf(teams: readonly string[], me = ''): Promise<Ap
 }
 // Ask them, in the product (cold test 11 B4): the request already waits in each approver's To decide; the link to its
 // decision is copied so it can be sent, and the toast says both. Never a mail client that may not open.
+// cold test 16 C8: the loop is closed before anyone clicks: the request already waits on each approver's Home, and the
+// action names the one person it asks (Ask Sam), else them
+export const askWaits = (people: readonly Approver[]) => `It already waits on ${people.length === 1 ? `${people[0].name}'s` : 'their'} Home, under To decide.`;
+export const askLabel = (people: readonly Approver[]) => `Ask ${people.length === 1 ? people[0].name : 'them'}`;
 export const askSaid = (people: readonly Approver[]) => `Link copied. The request waits in To decide for ${people.map((p) => p.name).join(' and ')}: send them the link.`;

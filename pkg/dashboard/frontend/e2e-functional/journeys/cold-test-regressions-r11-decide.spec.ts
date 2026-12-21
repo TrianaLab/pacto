@@ -51,6 +51,9 @@ test.describe('cold test round 11, decisions, people and counts', () => {
     // Ask them on the record: in-product feedback, never a silent mail client
     await page.evaluate((h) => { location.hash = h!; }, href);
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
+    // cold test 16 C8: before any click it says the request already waits on Lena's Home, and Ask names her
+    await expect(view(page).locator('[data-ask-waits]')).toContainText("It already waits on Lena's Home, under To decide.");
+    await expect(view(page).locator('[data-ask-them]')).toHaveText('Ask Lena');
     await view(page).locator('[data-ask-them]').click();
     await expect(page.locator('#toast')).toContainText('Link copied. The request waits in To decide for Lena', { timeout: 10_000 });
     // Lena, switched to in the same tab, finds it waiting for her and approves it
