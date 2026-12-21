@@ -1762,7 +1762,7 @@ pre.code[data-hl] { padding-inline-start: 3.6em; white-space: pre-wrap; word-bre
 .iso-leg .edges svg { flex: none; } .iso-leg .edges .flw { animation: none; }
 .iso-leg-x { position: sticky; inset-block-start: 0; float: right; }
 .iso-leg ul.side { grid-template-columns: 1fr; margin-block-end: var(--sp-2); } .iso-leg .side li { grid-template-columns: auto 1fr; justify-items: start; text-align: start; column-gap: var(--sp-2); } .iso-leg .side li small { grid-column: 2; }
-.iso-note { position: absolute; inset-block-end: 8px; inset-inline-start: var(--sp-3); z-index: var(--z-raised); max-inline-size: calc(100% - 80px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0; font-size: var(--text-xs); color: var(--c-text-3); background: var(--iso-note-bg); padding: var(--iso-2) var(--iso-gap-6); border-radius: var(--radius-xs); pointer-events: none; }
+.iso-note { position: absolute; inset-block-end: 8px; inset-inline-start: var(--sp-3); z-index: var(--z-raised); max-inline-size: calc(100% - 80px); white-space: normal; overflow-wrap: break-word; margin: 0; font-size: var(--text-xs); color: var(--c-text-3); background: var(--iso-note-bg); padding: var(--iso-2) var(--iso-gap-6); border-radius: var(--radius-xs); pointer-events: none; }
 @media (max-width: 640px) { .iso-note { display: none; } .iso-fig { block-size: 70vh; } }
 /* labels that would touch something wait for hover; below a readable size every label waits */
 .iso-svg .pl.hide, .iso-svg .lb.hide { display: none; }

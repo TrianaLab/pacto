@@ -210,6 +210,8 @@
     on(window, 'pointerup', () => { if (drag?.moved) { dragging = false; noclick = true; setTimeout(() => (noclick = false)); } drag = null; });
     on(host, 'pointerover', (e: PointerEvent) => { const g = (e.target as Element).closest<SVGElement>('.iso-n[data-i]'); if (!g) return; const n = sc.nodes[+g.dataset.i!]; hot = n.id ?? null; if (edit) { if (!mv && !link) tipBy(g, n); } else tipAt(n, e.clientX, e.clientY); });
     on(host, 'pointermove', (e: PointerEvent) => { const g = (e.target as Element).closest<SVGElement>('.iso-n[data-i]'); if (g && !drag?.moved && !edit) tipAt(sc.nodes[+g.dataset.i!], e.clientX, e.clientY); });
+    // cold test 16 M3: a hover card never stays open once the pointer leaves the drawing
+    on(host, 'pointerleave', () => { tip = null; hot = null; });
     on(host, 'pointerout', (e: PointerEvent) => { if ((e.target as Element).closest('.iso-n') && !(e.relatedTarget as Element | null)?.closest?.('.iso-n')) { tip = null; hot = null; } });
     // a model that takes keyboard focus outside the visible drawing pans into its middle first, so focus is never off
     // screen; a pointer press never pans, or the drawing moves under the cursor and the click lands elsewhere

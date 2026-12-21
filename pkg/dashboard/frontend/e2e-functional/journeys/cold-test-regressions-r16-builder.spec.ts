@@ -88,4 +88,14 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('[data-cb-msg]')).toContainText(`calling ${SVC} as Pacto saw it`);
     await expect(view(page).locator('[name="svc.owner"]')).toHaveValue('payments');
   });
+
+  test('[UC-SERVICE-BUILD] edge: r16 M3 the drawing\'s caption is never cut off, and a hover card closes once the pointer leaves the drawing', async ({ page }) => {
+    await open(page, BUILD); await ready(page);
+    const note = room(page).locator('.iso-note');
+    if (await note.isVisible()) expect(await note.evaluate((e) => e.scrollWidth <= e.clientWidth + 1), 'the caption wraps, never ends in …').toBe(true);
+    await named(page, SVC).hover();
+    await expect(room(page).locator('.iso-tip')).toBeVisible();
+    await view(page).locator('.cb-side').hover();
+    await expect(room(page).locator('.iso-tip')).toBeHidden();
+  });
 });
