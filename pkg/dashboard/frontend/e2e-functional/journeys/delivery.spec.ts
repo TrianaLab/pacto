@@ -312,7 +312,7 @@ test.describe('UC-APPROVE rebuilt', () => {
       await dialog(page).locator('[data-dclose]').last().click();
     }
   });
-  // J1: Home -> node -> Open payments-service -> Approve <version> into <environment> -> Approve -> confirm -> See in Audit log, 6 clicks or
+  // J1: Home -> node -> Open payments-service -> Approve <version> into <environment> -> confirm -> See in Audit log, 6 clicks or
   // fewer; then the service reads Rolling out to prod and no longer asks, Home reads one fewer, To decide one fewer and the
   // Stage's history names it
   test('[UC-APPROVE] happy: J1, approving payments-service 2.2.0 into prod from Home takes 6 clicks and reads everywhere', async ({ page }) => {
@@ -325,19 +325,16 @@ test.describe('UC-APPROVE rebuilt', () => {
     const at = await nodeAt(page, 'payments-service');
     await page.mouse.click(at.x, at.y); // 1
     await view(page).getByRole('link', { name: 'Open payments-service' }).first().click(); // 2
-    await view(page).getByRole('link', { name: /^Approve .+ into \S+$/ }).click(); // 3
-    await expect(title(page)).toHaveText('payments-service 2.2.0 to prod');
-    await expect(view(page)).toContainText('Waiting for you because prod needs a person from team payments-leads to approve.');
-    await view(page).locator('.ph [data-act^="approve:"]').click(); // 4
+    // cold test 15 (r14 M14): the service header's Approve is a button that opens the confirm dialog at once
+    await view(page).getByRole('button', { name: /^Approve .+ into \S+$/ }).click(); // 3
     await expect(dialog(page).locator('[data-check]').first(), 'the confirm step lists the decision\'s gates').toBeVisible();
     await acceptGates(dialog(page));
-    await dialog(page).locator('.btn.primary').click(); // 5
+    await dialog(page).locator('.btn.primary').click(); // 4
     await expect(page.locator('#toast')).toContainText(/Approved by [^.]+\. Takes effect in \d+ s, even if you leave/);
-    const link = view(page).getByRole('link', { name: 'See in Audit log' });
-    await expect(link).toHaveAttribute('href', /#\/audit\?q=payments-service/);
     // the decision is signed when the undo window ends; the demo keeps it in memory, so the rest moves inside the page
     await expect(page.locator('#toast')).toContainText(/Signed( as|:)/, { timeout: 25_000 });
-    await link.click(); // 6
+    // approved from the service's header, the Audit log is one click away in the side bar; the newest record is this one
+    await page.locator('a[data-route="audit"]').click(); // 5
     await expect(view(page).locator('.aud-e').first()).toContainText(/approved payments-service 2\.2\.0[\s\S]*prod/, { timeout: 20_000 });
     const go = async (h: string) => { await page.evaluate((x) => { location.hash = x; }, h); await settled(page); };
     // the approved change verifies in prod for a while (the demo's verify window): the service reads it rolling out
