@@ -28,7 +28,10 @@ export async function publishSet(s: FlowState, ps: Planned[], then?: (done: Bloc
     // a change set is said published once the store serves each block it published, as a single publish is, so the
     // pages read after it (the service's Uses) show it at once (cold test 1, B2)
     // (each service it changed; a retire or another kind is said at once, as before)
-    const svc = (s.steps.steps ?? []).filter((x) => x.status === 'published' && x.kind === 'service' && x.name && x.ref);
+    // a service the set published twice (a combined offering's blocks, then its golden path) reads back its last revision:
+    // the earlier one is never the newest again
+    const all = (s.steps.steps ?? []).filter((x) => x.status === 'published' && x.kind === 'service' && x.name && x.ref);
+    const svc = all.filter((x, i) => !all.slice(i + 1).some((y) => y.name === x.name));
     const served = await Promise.all(svc.map((x) => untilServed('service', x.name!, x.ref!)));
     s.unconfirmed = svc.filter((_, i) => !served[i]).map((x) => x.ref!);
     s.published = published(s.steps);
