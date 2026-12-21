@@ -34,6 +34,7 @@
   import { soft, cached, ask, forget } from '../../data/core.ts';
   import { keepPreview, keptPreview, dropPreview, discardPreview, discardHeld, previewStatus, previewPublished, previewPhase, resourceWord } from '../../data/previews.ts';
   import { loadIso, serviceNames, teamDomain, type ServiceModel, type ServiceNames } from '../../data/api/entity.ts';
+  import { focusField } from '../../kit/post.ts';
   import { boxesOf, portsOf, boxHref, gatewayFacts, declaredOf, storesOf, runPlate, type Store, type BoxRun } from '../../data/api/databox.ts';
   import PublicAddress from './PublicAddress.svelte';
   import LogView from '../../kit/LogView.svelte';
@@ -392,7 +393,7 @@
   $effect(() => { const f = qp.get('focus'); if (!f) return; untrack(() => { const n = c.nodes.find((x) => x.name === f); if (n) sel = n.id; }); });
   // Fix on an invalid contract opens the block its first error is about with that field selected (cold test 11 B2): the
   // field's input in the block's form, or its public address
-  $effect(() => { const k = qp.get('field'), f = qp.get('focus'); if (!k || !f || !sel || once.has(`field:${f}.${k}`)) return; untrack(() => { once.add(`field:${f}.${k}`); setTimeout(() => { const side = document.querySelector('.cb-side'); const el = side?.querySelector<HTMLElement>(`[name="p.${CSS.escape(k)}"]`) ?? (k === 'host' ? side?.querySelector<HTMLElement>('[data-cb-addr] input') : null); el?.scrollIntoView({ block: 'center' }); el?.focus(); }, 300); }); });
+  $effect(() => { const k = qp.get('field'), f = qp.get('focus'); if (!k || !f || !sel || once.has(`field:${f}.${k}`)) return; untrack(() => { once.add(`field:${f}.${k}`); void focusField(() => { const side = document.querySelector('.cb-side'); return side?.querySelector<HTMLElement>(`[name="p.${CSS.escape(k)}"]`) ?? (k === 'host' ? side?.querySelector<HTMLElement>('[data-cb-addr] input') : null); }); }); });
   // The doors that open the builder with something to do (one flow for every way to add to a service):
   //   ?add=<offering>   Offerings > Request, and a service page's Add: that offering added to the service, once
   //   ?find=<words>     Add a database: the Add list searched for it
@@ -1021,13 +1022,16 @@
   const hostOf = (n: CNode) => { const o = offs.find((x) => x.n === n.offering), t = o?.tune.find((x) => x.k === 'host'); const on = c.edges.find((e) => e.kind === 'attach' && e.from === n.id); const tn = on && on.to !== 'env' ? node(c, on.to) : undefined; return t && tn ? hostSuggest(c, tn, scope, [...new Set((t.p?.allowedList === 'domains' ? t.p.allowed ?? [] : []).flatMap((a) => a.values))]) : ''; };
   // the configurations of an offering this service has (or a new one no service claims yet): what a field naming one picks from
   const depNames = (dep: string) => c.nodes.filter((n) => n.kind === 'offering' && n.offering === dep && (!ownerOf(c, n.id) || ownerOf(c, n.id) === me?.id)).map((n) => n.name);
+  // cold test 15 C6: whether a field that names another block offers Add one, the one rule every form of a block reads,
+  // published or new (a published database's Backup bucket offered only Not set before)
+  const depAddable = (dep: string) => can && !!selN && !selN.values?.gateway && palette.some((p) => p.offering === dep && !p.muted);
   // a field naming a configuration the service lacks: add one, and the field names it (cold test 3, C8)
   function addDep(n: CNode, k: string, dep: string) {
     const item = palette.find((p) => p.offering === dep), at = c.nodes.length;
     if (!item) return;
     place(item);
     const d = c.nodes[at];
-    if (d) { edit(() => { n.values = { ...(n.values ?? {}), [k]: d.name }; }); say(`Placed ${d.name}: ${n.name} uses it as ${labelOf(k).toLowerCase()}. Its settings are on the right.`); }
+    if (d) { edit(() => { n.values = { ...(n.values ?? {}), [k]: d.name }; }); say(`Placed ${d.name}, attached to ${n.name} as its ${labelOf(k).toLowerCase()}. Its settings are on the right.`); }
   }
   const formOf = (o: Off, n?: CNode) => { let sc = inputSchemaOf(o.tune); for (const [k, v] of Object.entries(n ? recOf(n) : {})) { const ks = k.split('.'); let m: JsonSchema | undefined = sc; for (const x of ks.slice(0, -1)) m = m?.properties?.[x]; const f = m?.properties?.[ks.at(-1)!]; if (f) m!.properties![ks.at(-1)!] = { ...f, 'x-pacto-recommended': v }; } const hs = n ? hostOf(n) : ''; if (hs && sc.properties?.host) sc.properties.host = { ...sc.properties.host, examples: [hs] }; if (o.fam === 'route') sc = withGateways(sc, gws) as JsonSchema; if (n?.values?.gateway && sc.properties?.host) { const { host: _h, ...rest } = sc.properties; void _h; sc = { ...sc, properties: rest, required: (sc.required ?? []).filter((k) => k !== 'host') }; } sc = withDependencies(sc, o.tune, depNames) as JsonSchema; if (n) sc = withAttached(sc, o.tune, (dep) => node(c, c.edges.find((x) => x.kind === 'attach' && x.to === n.id && node(c, x.from)?.offering === dep)?.from ?? '')?.name ?? '') as JsonSchema; const loc = o.tune.find((t) => /storageLocation$/i.test(t.k)); if (loc) { const ks = loc.k.split('.'); let m = sc; for (const k of ks.slice(0, -1)) m = m.properties![k]; m.properties![ks.at(-1)!] = { ...m.properties![ks.at(-1)!], enum: storageLocations(o), default: storageLocations(o)[0] }; } return sc; };
   // the form checks its values as they are typed (POST /api/block/check), so the review never says OK over an error
@@ -1040,7 +1044,7 @@
 
 <!-- cold test 13 M5: what each attach action adds on the block, from its offering's catalog summary (one rule for every attachable) -->
 {#snippet attachWhy(n: CNode)}{@const why = attachActs(n).map((a) => [a, palette.find((p) => p.offering === a)?.sum ?? ''] as const).filter(([, w]) => w)}{#if why.length}<ul class="more cb-attachwhy">{#each why as [a, w] (a)}<li data-cb-attachwhy={a}>{a} on {n.name}: {w}</li>{/each}</ul>{/if}{/snippet}
-{#snippet depAdd(k: string, f: JsonSchema)}{@const dep = f['x-pacto-dependency']}{#if dep && !f.enum?.length && can && selN && !selN.values?.gateway && palette.some((p) => p.offering === dep && !p.muted)}<p class="more" data-cb-nodep={dep}>{scope} has no {dep} yet. <button type="button" class="linkb" data-cb-adddep={dep} onclick={() => addDep(selN!, k, dep)}>Add one</button></p>{/if}{/snippet}
+{#snippet depAdd(k: string, f: JsonSchema)}{@const dep = f['x-pacto-dependency']}{#if dep && !f.enum?.length && depAddable(dep)}<p class="more" data-cb-nodep={dep}>{scope} has no {dep} yet. <button type="button" class="linkb" data-cb-adddep={dep} onclick={() => addDep(selN!, k, dep)}>Add one</button></p>{/if}{/snippet}
 <!-- Build > A service, level 1 (the three doors): its page of its own names its level; the service page's Edit has its own trail -->
 {#if !embedded}<Crumb parts={[['Build', '#/build'], [doorOf('service').t]]} level={1} />{/if}
 <div class="cb-root" bind:this={appEl} style="--cb-top: {top}px">
@@ -1161,7 +1165,7 @@
         {:else if selN.pub && selOff}<p class="more" data-cb-runs>{boxRuns(selN)}.{selOff.tune.length ? ' Changing a value writes it again when you publish.' : ''}</p>
           {@const bk0 = backupOf(selN)}{#if bk0}<p class="more" data-cb-backed>Backed up by {bk0.name}.</p>{@const own = node(c, ownerOf(c, selN.id) ?? '')?.name}{#if own}<p><a class="linkb more" href={boxHref(own, selN.name)} data-cb-mark title="Its backups, back up now and restore are on its own page">{marks[selN.id]?.text ?? 'Its backups'}</a></p>{/if}
           {:else if backupKind(selN) && can}<button type="button" class="btn sm" data-cb-addbackup="1" onclick={() => addBackup(selN)}>Back up this database</button>{/if}{#if can}{#each attachActs(selN) as a (a)}<button type="button" class="btn sm cb-attachact" data-cb-attachact={a} title="Adds {a} on {selN.name}" onclick={() => attachTo(a, selN)}>Add {a}</button>{/each}{@render attachWhy(selN)}{/if}
-          {#if !selOff.tune.length}<p class="more" data-cb-nosettings>{NO_SETTINGS}</p>{:else}<SchemaForm schema={formOf(selOff, selN)} vals={selN.values ?? {}} check={checkOf(selOff)} onset={() => edit(() => { selN.values = { ...(selN.values ?? {}) }; selN.changed = true; })} unchecked="Pacto checks these values when it plans the change." eager />{/if}
+          {#if !selOff.tune.length}<p class="more" data-cb-nosettings>{NO_SETTINGS}</p>{:else}<SchemaForm schema={formOf(selOff, selN)} vals={selN.values ?? {}} check={checkOf(selOff)} onset={() => edit(() => { selN.values = { ...(selN.values ?? {}) }; selN.changed = true; })} unchecked="Pacto checks these values when it plans the change." after={depAdd} eager addable={depAddable} adddep={(k, dep) => selN && addDep(selN, k, dep)} />{/if}
         {:else if selN.pub}<p class="more" data-cb-runs>{runWords({ pub: true, running: !!liveOf(selN) })}.</p>
         {:else}<label class="cb-f">Name <input value={selN.name} data-cb-name-input aria-invalid={nameErr ? 'true' : undefined} aria-describedby="cb-name-err" oninput={(e) => { nameErr = nameWhy(e.currentTarget.value); }} onchange={(e) => rename(selN, e.currentTarget.value)} /></label>
           {#if nameErr}<p class="ferr" id="cb-name-err" role="alert" data-cb-name-err>{nameErr} {selN.name} keeps its name until then.</p>{/if}
@@ -1175,7 +1179,7 @@
             {:else if backupKind(selN) && can}<button type="button" class="btn sm" data-cb-addbackup="1" onclick={() => addBackup(selN)}>Back up this database</button>{/if}{#if can}{#each attachActs(selN) as a (a)}<button type="button" class="btn sm cb-attachact" data-cb-attachact={a} title="Adds {a} on {selN.name}" onclick={() => attachTo(a, selN)}>Add {a}</button>{/each}{@render attachWhy(selN)}{/if}
             {@const yg = unplaced.has(selN.id) ? '' : youGet(selOff, selN.values ?? {})}{#if yg}<p class="more" data-cb-youget>{Object.keys(selN.values ?? {}).length ? 'As set below, you get' : 'By default you get'} {yg}. Change any of it below.</p>{/if}
             {@const hs = hostOf(selN)}{#if hs}{@const tn = node(c, c.edges.find((e) => e.kind === 'attach' && e.from === selN.id)?.to ?? '')?.name ?? ''}<p class="more" data-cb-hostwhy>The host is the name the app reaches {tn} by: the certificate is valid for that name only, under a domain your platform allows. {inCluster(selN.values?.host || hs) ? `${selN.values?.host || hs} resolves inside the cluster, so it needs no DNS record.` : dnsWords(selN.values?.host || hs, tn)}</p>{/if}{#if hs && !selN.values?.host && can}<p class="more cb-usehost"><span>Suggested: <code class="mono">{hs}</code></span> <button type="button" class="btn sm" data-cb-usehost={hs} onclick={() => edit(() => { selN.values = { ...(selN.values ?? {}), host: hs }; })} title="Use the host {hs}">Use this host</button></p>{/if}
-            {#if !selOff.tune.length}<p class="more" data-cb-nosettings>{NO_SETTINGS}</p>{:else if unplaced.has(selN.id)}<p class="more" data-cb-settingslater>Its settings follow from what it goes on: attach it first, and Pacto suggests them for that block.</p>{:else}<SchemaForm schema={formOf(selOff, selN)} vals={selN.values ?? {}} check={checkOf(selOff)} onset={() => edit(() => { selN.values = { ...(selN.values ?? {}) }; })} unchecked="Pacto checks these values when it plans the change." after={depAdd} eager addable={(dep) => can && !!selN && !selN.values?.gateway && palette.some((p) => p.offering === dep && !p.muted)} adddep={(k, dep) => selN && addDep(selN, k, dep)} />{/if}
+            {#if !selOff.tune.length}<p class="more" data-cb-nosettings>{NO_SETTINGS}</p>{:else if unplaced.has(selN.id)}<p class="more" data-cb-settingslater>Its settings follow from what it goes on: attach it first, and Pacto suggests them for that block.</p>{:else}<SchemaForm schema={formOf(selOff, selN)} vals={selN.values ?? {}} check={checkOf(selOff)} onset={() => edit(() => { selN.values = { ...(selN.values ?? {}) }; })} unchecked="Pacto checks these values when it plans the change." after={depAdd} eager addable={depAddable} adddep={(k, dep) => selN && addDep(selN, k, dep)} />{/if}
             {@const iss = issuersOf(selOff)}{#if iss.length > 1}<ul class="more cb-issuers" data-cb-issuers aria-label="The issuers you can pick">{#each iss as i (i)}<li><span class="mono">{i}</span>: {issuerHint(i)}</li>{/each}</ul>{/if}
           {/if}
         {/if}

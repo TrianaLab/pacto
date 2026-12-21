@@ -334,7 +334,10 @@ export async function storesOf(service: string): Promise<Store[] | null> {
   // yet" for a backup the page lists in another environment
   const dlv = await readEnvironments({ service }).catch(() => null);
   const envs = [...new Set((dlv?.environments ?? []).filter((m) => m.service === service).map((m) => m.environment).filter(Boolean))] as string[];
-  return Promise.all(cfgs.filter((c) => DATA.includes(fams.get(c.offering) ?? '')).map(async (c): Promise<Store> => {
+  // cold test 15 C6: a data block another one names (a database's backup bucket) is an attachment of it, listed on its row
+  // ("with bucket") and never as a store of its own
+  const attachedTo = new Set(cfgs.filter((c) => DATA.includes(fams.get(c.offering) ?? '')).flatMap((c) => c.uses));
+  return Promise.all(cfgs.filter((c) => DATA.includes(fams.get(c.offering) ?? '') && !attachedTo.has(c.name)).map(async (c): Promise<Store> => {
     // ponytail: one backups read per store and environment, and one offering-detail read per store; a per-service read if stores grow many
     const [per, st] = await Promise.all([Promise.all((envs.length ? envs : ['']).map((e) => api.fleetBackups(service, c.name, e).catch(() => null))), requestStatus(c.offering, service).catch(() => null)]);
     const phases = (st?.provisioning ?? []).filter((p) => !p.entry || p.entry === c.name);

@@ -68,3 +68,21 @@ describe('pitDefault', () => {
     expect(pitDefault(recoveryOf(null), [])).toEqual({ value: '', backup: '' });
   });
 });
+
+// cold test 15 C6: a bucket a database records its changes in is an attachment of it, never a Data row of its own
+describe('an attached bucket', () => {
+  afterEach(() => { vi.restoreAllMocks(); forget(); });
+  it('lists on the database it is attached to', async () => {
+    forget();
+    vi.spyOn(api, 'fleetEntities').mockImplementation(async (q?: { kinds?: readonly string[] | null; q?: string | null }) => (q?.kinds?.[0] === 'service' ? { entities: [{ label: 'pw', key: 'svc-pw' }] }
+      : { entities: [{ label: 'postgresql', key: 'off-pg', family: 'relational' }, { label: 'bucket', key: 'off-bk', family: 'object' }] }) as never);
+    vi.spyOn(api, 'fleetEntityDetail').mockImplementation(async (k: string) => (k === 'service' ? { entity: { kind: 'service' }, service: { publishedRevision: { key: 'rev-pw' } } }
+      : k === 'offering' ? { entity: { kind: 'offering' }, offering: { consumers: { items: [] } } }
+      : { entity: { kind: 'revision' }, revision: { configurations: { items: [{ name: 'postgresql', ref: 'oci://r/postgresql:17@sha256:1', values: { items: [{ key: 'backupBucket', value: 'archive' }] } }, { name: 'archive', ref: 'oci://r/bucket:1@sha256:2' }] } } }) as never);
+    vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environments: [{ service: 'pw', environment: 'test' }] } as never);
+    vi.spyOn(api, 'fleetBackups').mockResolvedValue({ policy: null, restore: [], runs: [] } as never);
+    const stores = await storesOf('pw');
+    expect(stores!.map((s) => s.name)).toEqual(['postgresql']);
+    expect(stores![0].attached).toEqual([{ name: 'archive', offering: 'bucket' }]);
+  });
+});

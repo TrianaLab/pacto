@@ -2,7 +2,7 @@
 // are a way in, a prompt beside every unwired action, and a data-act button that confirms with the server's plan.
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
-import { enhanceSelects, enhanceDatalists, markProblems, problemFor, problems, isoEnts, decorateAP, decorate, eqActions, installPost } from './post.ts';
+import { enhanceSelects, enhanceDatalists, markProblems, problemFor, problems, isoEnts, decorateAP, decorate, eqActions, installPost, focusField } from './post.ts';
 import { actions, openAct, toastAct, undoAct, installActing } from './acting.ts';
 import { ui, prompts, closeDialog } from '../ui.svelte.ts';
 import Frame from '../Frame.svelte';
@@ -234,5 +234,32 @@ describe('side-by-side cards', () => {
     for (const a of document.querySelectorAll<HTMLElement>('.actions')) Object.defineProperty(a, 'offsetHeight', { value: +a.dataset.h! });
     eqActions();
     expect([...document.querySelectorAll<HTMLElement>('.actions')].map((a) => a.style.minBlockSize)).toEqual(['80px', '80px']);
+  });
+});
+
+// cold test 15 C6: a deep link focuses its field: a folded field opens, a dropdown is reached through its combobox, and a
+// field drawn later is waited for
+describe('focusField', () => {
+  afterEach(() => { document.body.innerHTML = ''; });
+  it('opens the fold and focuses the dropdown a select is drawn as', async () => {
+    document.body.innerHTML = '<details><summary>More</summary><label>Bucket <select name="p.b"><option>Not set</option></select></label></details>';
+    enhanceSelects(document.body);
+    const got = await focusField(() => document.querySelector<HTMLElement>('[name="p.b"]'));
+    expect(document.querySelector('details')!.open).toBe(true);
+    expect(got).toBe(document.activeElement);
+    expect(got!.matches('.dd-btn')).toBe(true);
+  });
+  it('waits for a field drawn later, and gives up on one never drawn', async () => {
+    vi.useFakeTimers();
+    try {
+      const p = focusField(() => document.querySelector<HTMLElement>('input[name=late]'));
+      vi.advanceTimersByTime(200);
+      document.body.innerHTML = '<input name="late">';
+      vi.advanceTimersByTime(100);
+      expect(await p).toBe(document.querySelector('input[name=late]'));
+      const none = focusField(() => null, 2);
+      vi.advanceTimersByTime(300);
+      expect(await none).toBeNull();
+    } finally { vi.useRealTimers(); }
   });
 });

@@ -227,3 +227,20 @@ export function installPost() {
   document.addEventListener('click', onmark, true); document.addEventListener('keydown', onmarkkey);
   return () => { mo.disconnect(); removeEventListener('hashchange', onhash); document.removeEventListener('pointerdown', ondown, true); removeEventListener('resize', onresize); document.removeEventListener('scroll', onscroll, true); document.removeEventListener('click', onmark, true); document.removeEventListener('keydown', onmarkkey); };
 }
+// cold test 15 C6: a deep link to a field puts the person on it: the field is found once it is drawn (tries every 100 ms,
+// up to max), a fold around it opens, a select the page draws as a dropdown is reached through its combobox, and it scrolls
+// into view and takes the focus. Every deep link to a field reads this one rule. Resolves the element focused, or null.
+export function focusField(find: () => HTMLElement | null | undefined, max = 30): Promise<HTMLElement | null> {
+  return new Promise((done) => {
+    let n = 0;
+    const go = () => {
+      const el = find();
+      if (!el) { if (++n < max) setTimeout(go, 100); else done(null); return; }
+      for (let d = el.closest('details'); d; d = d.parentElement?.closest('details') ?? null) d.open = true;
+      const t = el.matches('.dd-native') ? el.nextElementSibling?.querySelector<HTMLElement>('.dd-btn') ?? el : el;
+      t.scrollIntoView?.({ block: 'center' }); t.focus();
+      done(t);
+    };
+    go();
+  });
+}
