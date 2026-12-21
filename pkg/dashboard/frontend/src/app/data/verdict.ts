@@ -155,30 +155,34 @@ export function verdict(s: { kind: Verdict['kind']; name: string; items?: AttIte
 }
 
 // One count rule for the release checks on a step (#600 M16 phase 5): the ladder strip, its popover, Build's diamond, the
-// Stage and the service all say it through this. A check is the platform's when the platform map names its gate block or
-// every Stage on the step runs it (the floor every service gets); a check only some of the step's Stages run is one their
-// services added. The read counts that over the whole step (Gate.platform), so a page narrowed to one service or team says
-// the step's count; a gate the read did not mark (a draft's) falls back to the Stages here, the most any of its checks runs
-// on (the contract check runs on every Stage). Soak and verify judge a release after it lands, so they are no release
-// check: they are listed apart (after) and never counted.
+// Stage and the service all say it through this. A check is the platform's when the platform map's YAML declares its gate
+// block on the step; any other is one the services' Stages added, however many Stages run it (unified audit round 1, U11:
+// one rule, so the counts match the YAML plus the Stages). The read marks it (Gate.platform); a gate it did not mark falls
+// back to whether it names a block. Soak and verify judge a release after it lands, so they are no release check: they are
+// listed apart (after) and never counted.
 export type CheckCount = { platform: number; services: number; text: string; said: string };
 export const AFTER_RELEASE = ['soak', 'verify'];
 export function splitChecks<G extends { type?: string; block?: string; stages?: number; platform?: boolean }>(gs: readonly G[]): { platform: G[]; services: G[]; after: G[] } {
   const pre = gs.filter((g) => !AFTER_RELEASE.includes(g.type ?? ''));
-  const all = Math.max(0, ...pre.map((g) => g.stages ?? 0));
-  const svc = (g: G) => (g.platform === undefined ? !g.block && (g.stages ?? 0) < all : !g.platform);
-  return { platform: pre.filter((g) => !svc(g)), services: pre.filter(svc), after: gs.filter((g) => AFTER_RELEASE.includes(g.type ?? '')) };
+  const svc = (g: G) => !(g.platform ?? !!g.block);
+  // one gate per name, as changeGates draws its rows (cold test 7 C1: "6 platform checks + 1" over 6 rows): two gate types
+  // a change reads as one gate (waves and an error budget, both Progressive rollout) are one row, the platform's first, so
+  // each list is what its count says (U11: drawn = counted)
+  const seen = new Set<string>();
+  const once = (g: G) => { const n = gateName(g.type ?? ''); if (seen.has(n)) return false; seen.add(n); return true; };
+  const platform = pre.filter((g) => !svc(g)).filter(once);
+  return { platform, services: pre.filter(svc).filter(once), after: gs.filter((g) => AFTER_RELEASE.includes(g.type ?? '')) };
 }
 export function checkCount(gs: readonly { type?: string; block?: string; stages?: number; platform?: boolean }[]): CheckCount {
-  const sp = splitChecks(gs);
-  // one gate per name, as changeGates draws its rows (cold test 7 C1: "6 platform checks + 1" over 6 rows): two gate
-  // types a change reads as one gate (waves and an error budget, both Progressive rollout) count once, the platform's first
-  const names = new Set(sp.platform.map((g) => gateName(g.type ?? '')));
-  const platform = names.size, services = new Set(sp.services.map((g) => gateName(g.type ?? '')).filter((n) => !names.has(n))).size;
+  const { platform: p, services: v } = splitChecks(gs);
+  const platform = p.length, services = v.length;
   // cold test 8: the step's mark is the one number of checks, never "6 +1"; said names the split
   return { platform, services, text: `${platform + services}`,
-    said: `${platform} platform ${platform === 1 ? 'gate' : 'gates'}${services ? ` + ${services} added by services` : ''}` };
+    said: platform || !services ? `${platform} platform ${platform === 1 ? 'gate' : 'gates'}${services ? ` + ${services} added by services` : ''}` : `${services} ${services === 1 ? 'gate' : 'gates'} added by services` };
 }
+// A step's mark on the platform map (U11): ◆ the gates the platform map declares, ◇ those services added on their Stages,
+// each drawn only when there is one, so the mark says what the step's card lists under each heading
+export const diamonds = (c: CheckCount): string => [c.platform || !c.services ? `◆ ${c.platform}` : '', c.services ? `◇ ${c.services}` : ''].filter(Boolean).join(' ');
 
 // The gates that apply to a change (cold test 4 C3, cold test 5 C6): the one list the decision page, its confirm step, the
 // service page's ladder strip and the Stage draw, counted by checkCount. The step's gates as the map reads them, release
@@ -256,7 +260,7 @@ export function gatesSaid(cs: readonly Check[]): string {
     ...(fail.length ? [`${fail.length} ${fail.length === 1 ? 'does' : 'do'} not pass (${names(fail)})`] : []),
     ...(wait.length ? [`${wait.length === 1 ? 'one waits' : `${wait.length} wait`} for a person`] : []),
     ...(unk.length ? [`${unk.length} Pacto cannot tell`] : []),
-    ...(notRun.length ? [`${notRun.length} not run yet`] : []),
+    ...(notRun.length ? [`${notRun.length} ${notRun.length === 1 ? 'has' : 'have'} not run yet`] : []),
     ...(acc.length ? [`${acc.length} accepted${acc[0].by ? ' by ' + acc[0].by : ''} (${names(acc)})`] : []),
   ];
   if (!parts.length) return `${n} ${n === 1 ? 'check passes' : 'checks pass'}`;
