@@ -35,3 +35,9 @@ export function human(v: string): string {
   if (/^(?:oidc|github|email|user|agent):|^system:serviceaccount:/.test(t)) return identity(t);
   return digest(operationName(t));
 }
+
+// humanText: the same rules over a sentence (a server's summary or reason): each code, prefixed identity, operation name
+// and digest inside it reads in words, so a cause never shows INTERFACE_PROTOCOL_MISMATCH or oidc: (the cause renderer)
+export const humanText = (s: string): string => digest(actorWord(s
+  .replace(/\b[A-Z][A-Z0-9]+(?:_[A-Z0-9]+){1,}\b/g, (m) => lower(m))
+  .replace(/\b[a-z][\w-]*-(?:restart|pause|freeze|resume|unfreeze|scale-override|rotate-secret)-\d+(?:-[a-z-]+)?\b/g, operationName)));

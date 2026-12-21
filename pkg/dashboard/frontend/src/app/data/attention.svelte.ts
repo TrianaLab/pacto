@@ -242,7 +242,7 @@ export function draftsOf(l: BlockDraftList | null, hrefOf: (d: Draft) => string)
   }));
 }
 
-// a blocked Stage's wait: the failing check names the dimension and the words ("Readiness 50 of 80: Problem")
+// a blocked Stage's wait: the failing check names the dimension and the words ("Readiness 50, minimum 80: Problem")
 export type BlockedRead = { row: { service: string; environment: string; candidateVersion?: string }; p: { candidate?: string; versions?: Record<string, string>; plan?: { verdicts?: GateVerdict[] | null } | null } };
 export function waitsOf(blocked: BlockedRead[]): AttInput['waits'] {
   return blocked.flatMap(({ row: r, p }) => {
