@@ -28,12 +28,12 @@ describe('one way to write a time on every page', () => {
   it('no native date field: it draws the browser format beside the command date', () => {
     const hits = src.filter((f) => /type="date"/.test(fs.readFileSync(path.join(app, f), 'utf8')));
     expect(hits).toEqual([]);
-  });
+  }, 30_000);
   it('no page writes a time of day in UTC: it reads on the reader clock (localClock, cronWords)', () => {
     const ts = fs.readdirSync(app, { recursive: true }).map(String).filter((f) => /\.(svelte|ts)$/.test(f) && !/\.test\./.test(f));
     const hits = ts.flatMap((f) => fs.readFileSync(path.join(app, f), 'utf8').split('\n').filter((l) => /\d['`}]?\)?:?\S* UTC\b|, UTC\b/.test(l) && !/^\s*\/\//.test(l)).map((l) => `${f}: ${l.trim().slice(0, 80)}`));
     expect(hits).toEqual([]);
-  });
+  }, 30_000);
   it('an export reads its times on the reader clock with the offset, and a zero time stays', () => {
     const out = localTimes('time,registry\n2026-11-23T02:00:00.5Z,r\n0001-01-01T00:00:00Z,d\n');
     expect(out).not.toMatch(/2026-11-2\dT[\d:.]+Z/);

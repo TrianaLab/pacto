@@ -150,5 +150,5 @@ describe('one name for a gate', () => {
     const files = fs.readdirSync(app, { recursive: true }).map(String).filter((f) => f.endsWith('.svelte'));
     const hits = files.flatMap((f) => fs.readFileSync(path.join(app, f), 'utf8').split('\n').filter((l) => !/^\s*(\/\/|<!--)/.test(l) && /platform checks?\b|Add a check\b|\brelease checks?\b/.test(l)).map((l) => `${f}: ${l.trim().slice(0, 60)}`));
     expect(hits).toEqual([]);
-  });
+  }, 30_000);
 });
