@@ -2938,12 +2938,18 @@ func buildRelationships(snap *FleetSnapshot, cat *externalcatalog.Catalog) {
 	}
 	sort.Slice(revKeys, func(i, j int) bool { return revKeys[i] < revKeys[j] })
 
+	// Each revision's edges are kept apart and joined once at the end: a
+	// Relationship is large, and appending them one revision at a time
+	// copied the whole fleet's edges over and over as the slice grew.
+	rels, tmpl := [][]Relationship{snap.Relationships}, [][]Relationship{snap.templateEdges}
+	snap.offeringProviders = offeringProviders(snap)
+	defer func() { snap.offeringProviders = nil }()
 	for _, rk := range revKeys {
 		rev := snap.Revisions[rk]
 		if rev.Contract == nil {
 			continue
 		}
-		edges := append(revisionDependencyEdges(snap, cat, rk, rev), revisionReferenceEdges(snap, rk, rev)...)
+		edges := slices.Concat(revisionDependencyEdges(snap, cat, rk, rev), revisionReferenceEdges(snap, rk, rev))
 		if triedOnly(snap, rev) {
 			for i := range edges {
 				edges[i].tried = true
@@ -2962,11 +2968,12 @@ func buildRelationships(snap *FleetSnapshot, cat *externalcatalog.Catalog) {
 		// A golden path consumes nothing: every edge of every one of its
 		// revisions stays out of Relationships, routed by the service.
 		if snap.Services[rev.ServiceKey].Template {
-			snap.templateEdges = append(snap.templateEdges, edges...)
+			tmpl = append(tmpl, edges)
 		} else {
-			snap.Relationships = append(snap.Relationships, edges...)
+			rels = append(rels, edges)
 		}
 	}
+	snap.Relationships, snap.templateEdges = slices.Concat(rels...), slices.Concat(tmpl...)
 }
 
 // observedInput pairs a raw observed edge with the id of the source that
@@ -3723,17 +3730,18 @@ func resolveDepService(snap *FleetSnapshot, fromDomain string, dep contract.Depe
 // or more than one is. An offering lives in the platform's repository, which is
 // rarely its consumer's domain, so a dependency on its provider resolves by
 // that repository, never by a name in another domain.
-//
-// ponytail: a scan of the services per unresolved oci:// dependency; index
-// the offering providers by repository if a large fleet shows it.
 func offeringProviderAt(snap *FleetSnapshot, dep contract.Dependency) ServiceKey {
 	repo := ociRepository(dep.Ref)
 	if repo == "" {
 		return ""
 	}
+	byName := snap.offeringProviders
+	if byName == nil { // outside buildRelationships, which indexes them once
+		byName = offeringProviders(snap)
+	}
 	var found []ServiceKey
-	for k, s := range snap.Services {
-		if s.Offering != "" && s.Name == dep.Name && publishedAt(snap, k, repo) {
+	for _, k := range byName[dep.Name] {
+		if publishedAt(snap, k, repo) {
 			found = append(found, k)
 		}
 	}
@@ -3741,6 +3749,17 @@ func offeringProviderAt(snap *FleetSnapshot, dep contract.Dependency) ServiceKey
 		return "" // none, or two services claim one repository: neither is more right
 	}
 	return found[0]
+}
+
+// offeringProviders are the services that provide an offering, by name.
+func offeringProviders(snap *FleetSnapshot) map[string][]ServiceKey {
+	out := map[string][]ServiceKey{}
+	for k, s := range snap.Services {
+		if s.Offering != "" {
+			out[s.Name] = append(out[s.Name], k)
+		}
+	}
+	return out
 }
 
 // derivedNameReason says why a dependency whose name was derived from ref did
