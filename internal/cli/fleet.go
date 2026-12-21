@@ -42,10 +42,6 @@ func newFleetCommand(svc *app.Service, v *viper.Viper, d deps, rec *runRecorder)
 	}
 	// Source flags are shared by every subcommand.
 	addFleetSourceFlags(cmd.PersistentFlags())
-	// --registry reads <registry>/pacto-index, as pacto mcp --registry does
-	// (cold test r15 M20): one rule for where a registry's fleet is read.
-	cmd.PersistentFlags().String("registry", "", "the registry your services are published to, as host/path such as ghcr.io/acme: with no --index, the fleet reads every service <registry>/pacto-index lists")
-	_ = cmd.PersistentFlags().SetAnnotation("registry", fleetRegistryIndex, []string{"true"})
 
 	cmd.AddCommand(newFleetSearchCommand(svc, v))
 	cmd.AddCommand(newFleetGetCommand(svc, v, d))
@@ -111,6 +107,11 @@ func addFleetSourceFlags(f *pflag.FlagSet) {
 	shared.Var(new(indexFlag), "index", "organization index, as <registry>/pacto-index with no tag or digest: pacto impact and pacto ci read the consumers of a change from it "+
 		"(default <registry>/pacto-index from the provider reference; skipped when --root names the consumers) and pacto ci --publish writes its entries there; "+
 		"every other fleet command reads every service it lists as a published revision; none reads none")
+	// --registry reads <registry>/pacto-index, as pacto mcp --registry does
+	// (cold test r15 M20): one rule for where a registry's fleet is read. A
+	// command with a --registry of its own (pacto ci, pacto mcp) keeps it.
+	shared.String("registry", "", "the registry your services are published to, as host/path such as ghcr.io/acme: with no --index, the fleet reads every service <registry>/pacto-index lists")
+	_ = shared.SetAnnotation("registry", fleetRegistryIndex, []string{"true"})
 	shared.Duration("check-budget", 0, "how long the signature and owner checks of the registry revisions may take in one read, and the vulnerability evidence reads after them, each before what is left reads unknown (0 = 20s)")
 	f.AddFlagSet(shared)
 }
@@ -125,7 +126,7 @@ func fleetFlagNames() []string {
 	return []string{
 		"local", "root", "target-state", "tf-state", "evidence-url", "mira-source", "backstage-url", "opencost", "traces", "oci",
 		"cache", "k8s", "context", "namespace", "freshness", "adapter-silence", "external-catalog", "detected", "fingerprints",
-		"target-snapshot", "delivery-trust", "index", "discover", "trusted-root", "check-budget",
+		"target-snapshot", "delivery-trust", "index", "discover", "trusted-root", "registry", "check-budget",
 	}
 }
 
