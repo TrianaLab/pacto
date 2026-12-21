@@ -41,7 +41,11 @@ func TestFleetFlagNamesMatchDeclaredFlags(t *testing.T) {
 		}
 	}
 	n := 0
-	root.PersistentFlags().VisitAll(func(*pflag.Flag) { n++ })
+	root.PersistentFlags().VisitAll(func(f *pflag.Flag) {
+		if f.Name != "registry" { // pacto fleet's own: it names the index, not a source flag other commands share
+			n++
+		}
+	})
 	if n != len(fleetFlagNames()) {
 		t.Errorf("newFleetCommand declares %d persistent flags, fleetFlagNames lists %d", n, len(fleetFlagNames()))
 	}
