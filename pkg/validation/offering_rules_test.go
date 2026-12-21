@@ -2,7 +2,9 @@ package validation
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -379,5 +381,59 @@ func TestAllowedRefusalsJudgeEachConfiguration(t *testing.T) {
 	}
 	if ns := AllowedUnread(ok, refsOf(ok), map[string]bool{}); ns != nil {
 		t.Errorf("an unchanged value: %+v", ns)
+	}
+}
+
+// TestHostRuleFixture (cold test r15 B1): the one host rule decides every
+// case of the fixture the dashboard's hostError reads too, so the form and
+// the plan never disagree on a host.
+func TestHostRuleFixture(t *testing.T) {
+	b, err := os.ReadFile("testdata/host-rule.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fx struct {
+		Domains []string
+		Cases   []struct {
+			Host, Issuer string
+			OK           bool
+		}
+	}
+	if err := json.Unmarshal(b, &fx); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range fx.Cases {
+		if got := HostAllowedFor(c.Host, c.Issuer, fx.Domains); got != c.OK {
+			t.Errorf("HostAllowedFor(%q, %q) = %v, want %v", c.Host, c.Issuer, got, c.OK)
+		}
+	}
+}
+
+// TestHostRuleReadsTheSiblingIssuer: a certificate signed by an internal
+// issuer may name the Service the app reaches; a public one may not, and
+// its refusal says only the domains.
+func TestHostRuleReadsTheSiblingIssuer(t *testing.T) {
+	lists := &AllowedLists{Domains: []string{"apps.acme.io"}, Issuers: []string{"internal-ca", "public-ca"}}
+	doc := decodeSchema(t, `{"type":"object","properties":{"host":{"type":"string","x-pacto-allowed":"domains"},"issuer":{"type":"string","x-pacto-allowed":"issuers"}}}`)
+	if f := checkOfferingRules(doc, map[string]any{"host": "postgresql", "issuer": "internal-ca"}, nil, lists); f != nil {
+		t.Fatalf("internal-ca refused an in-cluster host: %+v", f)
+	}
+	f := checkOfferingRules(doc, map[string]any{"host": "postgresql", "issuer": "public-ca"}, nil, lists)
+	if len(f) != 1 || f[0].Code != refusal.HostNotAllowed || strings.Contains(f[0].Next, "inside the cluster") {
+		t.Fatalf("public-ca: %+v", f)
+	}
+	f = checkOfferingRules(doc, map[string]any{"host": "x.example.com", "issuer": "internal-ca"}, nil, lists)
+	if len(f) != 1 || !strings.HasPrefix(f[0].Next, "use a name inside the cluster") {
+		t.Fatalf("internal-ca outside: %+v", f)
+	}
+}
+
+// TestHostRuleReadsTheIssuerSetOnce: an environment's host reads the issuer
+// its values leave to the values set once.
+func TestHostRuleReadsTheIssuerSetOnce(t *testing.T) {
+	lists := &AllowedLists{Domains: []string{"apps.acme.io"}, Issuers: []string{"internal-ca"}}
+	doc := decodeSchema(t, `{"type":"object","additionalProperties":false,"properties":{"host":{"type":"string","x-pacto-allowed":"domains","x-pacto-tier":"tunable"},"issuer":{"type":"string","x-pacto-allowed":"issuers"}}}`)
+	if got := BlockFindings(doc, map[string]any{"host": "a.apps.acme.io", "issuer": "internal-ca"}, map[string]map[string]any{"prod": {"host": "postgresql"}}, nil, lists); len(got) != 0 {
+		t.Fatalf("%+v", got)
 	}
 }

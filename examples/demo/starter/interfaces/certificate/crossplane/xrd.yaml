@@ -20,7 +20,7 @@ spec:
       schema:
         openAPIV3Schema:
           type: object
-          description: A TLS certificate for one host under the installation's allowed domains.
+          description: A TLS certificate for one host under the installation's allowed domains, or inside the cluster for an internal issuer.
           properties:
             spec:
               type: object
@@ -28,8 +28,8 @@ spec:
               properties:
                 host:
                   type: string
-                  description: The host the certificate names, set once.
-                  pattern: "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)+$"
+                  description: The host the certificate names, under the installation's allowed domains or, for an issuer trusted only inside the platform, a name inside the cluster, set once.
+                  pattern: "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$"
                   maxLength: 253
                   x-kubernetes-validations:
                     - {rule: self == oldSelf, message: host is set once}
