@@ -1070,10 +1070,11 @@ steps:
   # the use edge from checkout to obs-platform, which the observability
   # offering's slot makes: the dashboard's fleet reads only what a Pacto
   # resource names, so reference-only Pacto resources name the observability
-  # and lgtm offerings (the impact step passes them as roots for the same
-  # reason), applied as break-glass since they ship in no published service. Allow is a demo journey only: its fresh sign-in needs a signing
-  # client, a Fulcio that trusts it and a Dex the browser reaches, none of
-  # which this profile runs.
+  # and lgtm offerings and the interfaces they select (the impact step passes
+  # the offerings as roots for the same reason), applied as break-glass since
+  # they ship in no published service. Allow is a demo journey only: its
+  # fresh sign-in needs a signing client, a Fulcio that trusts it and a Dex
+  # the browser reaches, none of which this profile runs.
   - name: dashboard
     title: the live dashboard folds obs-platform's parts under one box and names checkout under Sends here
     context: {step: dashboard}
@@ -1083,6 +1084,14 @@ steps:
         as: break-glass
       - apply: {template: reference-pacto}
         with: {name: ref-lgtm, ns: "${APP_NS}", ref: "${ref:lgtm}"}
+        as: break-glass
+      # an offering's slots live in the interface it selects, which the fleet
+      # reads only when it holds that interface's revision too
+      - apply: {template: reference-pacto}
+        with: {name: ref-observability-interface, ns: "${APP_NS}", ref: "oci://${REG_HOST}/${CATALOG_ORG}/interfaces/observability:1.1.0"}
+        as: break-glass
+      - apply: {template: reference-pacto}
+        with: {name: ref-lgtm-interface, ns: "${APP_NS}", ref: "oci://${REG_HOST}/${CATALOG_ORG}/interfaces/lgtm:1.0.0"}
         as: break-glass
       - run: [kubectl, -n, "${NS}", rollout, status, deployment/pacto-dashboard, --timeout=180s]
         because: the dashboard is Ready
@@ -1094,8 +1103,11 @@ steps:
         because: the pacto-viewer token signs in to the dashboard
       # The dashboard rebuilds its fleet on an interval: obs-platform names
       # checkout under sendsHere once the offering's revision is read.
+      # obs-platform's detail answers the check; checkout's configurations come
+      # last, so a wait that fails shows how the dashboard read its use.
+      - write: {path: "${WORK}/sends-here.sh", content: "detail() { k=$$(curl -fsS -H \"Cookie: __Host-pacto-session=$$1\" \"$$2/api/fleet/entities?kinds=service&name=$$3\" | jq -r '.entities[0].key | @uri'); curl -fsS -H \"Cookie: __Host-pacto-session=$$1\" \"$$2/api/fleet/entities/service?key=$$k\"; }\no=$$(detail \"$$1\" \"$$2\" obs-platform)\nc=$$(detail \"$$1\" \"$$2\" checkout)\njq -cn --argjson o \"$$o\" --argjson c \"$$c\" '{service: {sendsHere: $$o.service.sendsHere}, checkout: {keys: ($$c.service | keys), configurations: $$c.service.configurations}}'\n"}
       - platformJQ:
-          run: [sh, -c, 'k=$$(curl -fsS -H "Cookie: __Host-pacto-session=$$0" "$$1/api/fleet/entities?kinds=service&name=obs-platform" | jq -r ".entities[0].key | @uri"); curl -fsS -H "Cookie: __Host-pacto-session=$$0" "$$1/api/fleet/entities/service?key=$$k"', "${SESSION}", "http://127.0.0.1:${LOCAL_DASH_PORT}"]
+          run: [sh, "${WORK}/sends-here.sh", "${SESSION}", "http://127.0.0.1:${LOCAL_DASH_PORT}"]
           filter: '[.service.sendsHere[]?.service] | any(test("checkout"))'
           wait: 300s
         because: the dashboard names checkout among the services that send to obs-platform
