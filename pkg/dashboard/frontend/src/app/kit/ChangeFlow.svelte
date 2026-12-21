@@ -70,7 +70,7 @@
   const diff = $derived(plans.some((p) => bases[p.name ?? '']) ? plans.filter((p) => p.declarations).map((p) => (bases[p.name ?? ''] ? `${p.name}: what changes against the published file\n${lineDiff(bases[p.name ?? ''], p.declarations!) || '  (no change to the file)'}` : p.declarations)).join('\n---\n') : '');
   let whole = $state(false);
   const step = $derived(flow.published.length ? 2 : flow.plans.length || flow.busy || flow.errs.length ? 1 : 0);
-  const res = $derived(flow.published[0] ? resultOf(flow.published[0]) : null);
+  const res = $derived(flow.published[0] ? resultOf(flow.published[0], flow.unconfirmed.includes(flow.published[0].ref)) : null);
   // what the host says beside a publish about where it keeps the change: the browser demo has no server, so boot.js keeps
   // the writes in this browser and says so (cold test 3 B1); nothing on a real installation
   const kept = (window as unknown as { __pactoKeepsWrites?: string }).__pactoKeepsWrites || '';

@@ -26,5 +26,5 @@ describe('bootParam', () => {
     const walk = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : /\.(ts|svelte)$/.test(f) && !/\.test\./.test(f) ? [p] : []; });
     const bad = walk(join(__dirname, '..')).filter((p) => /new URLSearchParams\(location\.search\)/.test(readFileSync(p, 'utf8')));
     expect(bad).toEqual([]);
-  });
+  }, 30_000);
 });

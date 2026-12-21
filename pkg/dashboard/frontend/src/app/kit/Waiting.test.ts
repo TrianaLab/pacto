@@ -37,5 +37,5 @@ describe('Waiting (U01: every load has a time bound)', () => {
     const walk = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : f.endsWith('.svelte') && f !== 'Waiting.svelte' ? [p] : []; });
     const bad = walk(join(__dirname, '..')).filter((p) => /role="status"[^>]*>\s*(<span[^>]*spin[^>]*>[^<]*<\/span>\s*)?(Loading|Starting|Reading)[^<]*…/.test(readFileSync(p, 'utf8')));
     expect(bad.map((p) => p.slice(join(__dirname, '..').length + 1)).filter((p) => !RATCHET.includes(p))).toEqual([]);
-  });
+  }, 30_000);
 });

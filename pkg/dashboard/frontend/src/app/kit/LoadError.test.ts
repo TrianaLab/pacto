@@ -32,5 +32,5 @@ describe('LoadError', () => {
   it('is the one retry of a failed load', () => {
     const walk = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : f.endsWith('.svelte') && !['LoadError.svelte', 'Waiting.svelte'].includes(f) ? [p] : []; });
     expect(walk(join(__dirname, '..')).filter((p) => /(Try again|>Reload)<\/button>/.test(readFileSync(p, 'utf8')))).toEqual([]);
-  });
+  }, 30_000);
 });

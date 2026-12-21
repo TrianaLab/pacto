@@ -469,3 +469,45 @@ func TestDemoRequestReadyFollowsDelivery(t *testing.T) {
 		t.Errorf("prod runs %s too: Ready in %v, want prod and test", v, got)
 	}
 }
+
+// TestDemoOwnerEditReachesEveryView (unified audit round 1, U03): an edit of a
+// service a person publishes, such as a new owner, is its next revision, which
+// the service page and the Audit log read; it is never a reference the tab
+// answers without writing it.
+func TestDemoOwnerEditReachesEveryView(t *testing.T) {
+	const svc = "fee-calculator"
+	h, _ := reachDemo(t)
+	v := publishChange(t, h, dashboard.BlockChangeInput{Kind: string(block.KindService), Name: svc, Edit: map[string]any{"service.owner.team": "billing"}})
+	after := serviceDetail(t, h, svc)
+	if after.PublishedRevision == nil || after.PublishedRevision.Version != v {
+		t.Fatalf("the service page reads %+v, want the published %s", after.PublishedRevision, v)
+	}
+	if n := audited(t, h, svc, v); n != 1 {
+		t.Errorf("the Audit log holds %d publishes of %s %s, want 1", n, svc, v)
+	}
+}
+
+// TestDemoTabKeepsWhatItDoesNotFold (U03): a publish of a kind the tab does
+// not fold is kept as the newest block of its kind, so the block list reads
+// it back.
+func TestDemoTabKeepsWhatItDoesNotFold(t *testing.T) {
+	tab := &tabPublished{}
+	p := block.Plan{Change: block.Change{Kind: block.KindGoldenPath, Registry: "registry.example/gp/", Version: "1.0.0"}, Name: "springboot-service", Declarations: []byte("kind: golden-path\n")}
+	ref := tab.keep(p, "alice@example.com")
+	if ref.Repo != "registry.example/gp/springboot-service" || ref.Version != "1.0.0" || ref.Digest == "" {
+		t.Errorf("ref %+v", ref)
+	}
+	got := tab.list(block.ListQuery{Kind: block.KindGoldenPath})
+	if len(got) != 1 || got[0].Name != "springboot-service" || got[0].Provenance.Signer != "oidc:alice@example.com" {
+		t.Errorf("the block list reads %+v", got)
+	}
+	if b, ok := tab.resolve(context.Background(), ref); !ok || b.Name != "springboot-service" {
+		t.Errorf("resolve %v %+v", ok, b)
+	}
+	if r := (*tabPublished)(nil).keep(p, "x"); r.Repo != ref.Repo {
+		t.Errorf("a nil tab answers %+v", r)
+	}
+	if r := tab.keep(block.Plan{Change: block.Change{Kind: block.KindOffering}, Name: "cache"}, "x"); r.Repo != demoProducerRegistry+"/cache" {
+		t.Errorf("no registry answers %+v", r)
+	}
+}
