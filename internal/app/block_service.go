@@ -41,7 +41,7 @@ func editBeforeItExists(c block.Change) *refusal.Refusal {
 	return refusal.New(refusal.ArgumentInvalid, "edit", "a new service takes edit fields once it exists, never beside start: "+
 		"write its folder with pacto init "+name+" and plan the edit on it as service/./"+name+", or publish the new service first (the same plan without edit) and plan the edit as service/"+name).
 		WithCLI("pacto init " + name + ", then pacto block plan service/./" + name + " --set ...").
-		WithMCP(`pacto_create {"name":"` + name + `"}, then pacto_block_plan {"kind":"service","name":"./` + name + `","edit":{...}}`)
+		WithMCP(`pacto_block_plan {"kind":"service","name":"` + name + `","start":<the same start>} with no edit, then pacto_block_publish, then pacto_block_plan {"kind":"service","name":"` + name + `","edit":{...}}`)
 }
 
 // Plan plans c through the engine its start or edit names.

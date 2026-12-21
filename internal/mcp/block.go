@@ -1175,8 +1175,46 @@ func blockPublish(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode
 	if err != nil {
 		return nil, nil, err
 	}
-	r, err := jsonResult(publishedAnswer(ctx, ref, p.Change.Name, a.OnBehalfOf))
+	ans := publishedAnswer(ctx, ref, p.Change.Name, a.OnBehalfOf)
+	if ans["checkout"] == nil {
+		b.acceptAnswer(ctx, req, ans, []block.Plan{p}, func(files string) string { return "pacto block publish " + files })
+	}
+	r, err := jsonResult(ans)
 	return r, nil, err
+}
+
+// acceptAnswer adds to ans, the answer of a write that drafted plans ps in
+// the registry, the one command the person runs to accept them
+// (acceptCommand) and what follows (next), so every draft-writing answer
+// says how it is accepted (cold test r15 C20): the engine's own command
+// when it named one, else, on a server that keeps pending drafts, each
+// plan kept as one (pacto block drafts lists it) and published with
+// pacto block publish --pending, else person over the plans the answer
+// carries, saved as plan-<i+1>.json.
+func (b *BlockMode) acceptAnswer(ctx context.Context, req *mcpsdk.CallToolRequest, ans map[string]any, ps []block.Plan, person func(files string) string) {
+	cmd, _ := ans["acceptCommand"].(string)
+	if cmd == "" && b.Pending != nil && !b.Drafts {
+		var cmds []string
+		var kept []map[string]any
+		for _, p := range ps {
+			k, err := b.keepPending(ctx, req, p)
+			if err != nil {
+				cmds = nil
+				ans["pendingUnstored"] = "the drafts were not kept as pending drafts (" + err.Error() + "), so pacto block drafts does not list them"
+				break
+			}
+			cmds, kept = append(cmds, k["publish"].(string)), append(kept, k)
+		}
+		if cmds != nil {
+			cmd, ans["pending"] = strings.Join(cmds, " && "), kept
+		}
+	}
+	if cmd == "" {
+		cmd = "save plans[i] of this answer as plan-<i+1>.json, then run " + person(planFlags(len(ps)))
+		ans["plans"] = planDocs(ps)
+	}
+	ans["acceptCommand"] = cmd
+	ans["next"] = "nothing is published until the person runs acceptCommand, signed as them; " + block.RuleDeliver
 }
 
 // publishedAnswer is what an agent's publish of ref wrote: a draft outside a
@@ -1241,7 +1279,11 @@ func blockPublishSet(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockM
 		return nil, nil, err
 	}
 	ans := map[string]any{"changeSet": set, "steps": block.Drafted(steps), "draft": true, "onBehalfOf": a.OnBehalfOf}
-	return setResult(ans, failed, a.digestArg, ps, func(files string) string { return "pacto block publish " + files + " --change-set " + set })
+	person := func(files string) string { return "pacto block publish " + files + " --change-set " + set }
+	if failed == nil {
+		b.acceptAnswer(ctx, req, ans, ps, person)
+	}
+	return setResult(ans, failed, a.digestArg, ps, person)
 }
 
 // firstFailure is publish recording in *failed the first error a step of a
@@ -1413,17 +1455,26 @@ func prepareDecision(p block.Plan, preview bool) string {
 func (b *BlockMode) heldAnswer(ctx context.Context, req *mcpsdk.CallToolRequest, p block.Plan, preview bool) (*mcpsdk.CallToolResult, error) {
 	ans := map[string]any{"written": false, "needsPerson": p.NeedsPerson, "prepareDecision": prepareDecision(p, preview), "plans": planDocs([]block.Plan{p})}
 	if b.Pending != nil && !b.Drafts { // a draft server stored the plan when it answered it
-		author, source := callerOf(ctx, req)
-		d, err := b.Pending.Put(ctx, blockdraft.Draft{Kind: p.Kind, Name: p.Name, Change: p.Change, IntentDigest: p.IntentDigest,
-			Author: author, AuthorSource: source, ActorClass: ActorAgent})
-		if err != nil {
+		if kept, err := b.keepPending(ctx, req, p); err != nil {
 			ans["pendingUnstored"] = "the plan was not kept as a pending draft (" + err.Error() + "): it lasts as long as this session"
 		} else {
-			ans["pending"] = map[string]any{"id": d.ID, "repository": b.Pending.Repository, "expiresAt": d.ExpiresAt,
-				"publish": "pacto block publish --pending " + d.ID + " --registry " + b.Pending.Registry}
+			ans["pending"] = kept
 		}
 	}
 	return jsonResult(ans)
+}
+
+// keepPending keeps plan p as a pending draft of the caller, the record
+// pacto block drafts lists and pacto block publish --pending publishes.
+func (b *BlockMode) keepPending(ctx context.Context, req *mcpsdk.CallToolRequest, p block.Plan) (map[string]any, error) {
+	author, source := callerOf(ctx, req)
+	d, err := b.Pending.Put(ctx, blockdraft.Draft{Kind: p.Kind, Name: p.Name, Change: p.Change, IntentDigest: p.IntentDigest,
+		Author: author, AuthorSource: source, ActorClass: ActorAgent})
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"id": d.ID, "repository": b.Pending.Repository, "expiresAt": d.ExpiresAt,
+		"publish": "pacto block publish --pending " + d.ID + " --registry " + b.Pending.Registry}, nil
 }
 
 // inView is ctx carrying the caller's view of the fleet (ViewSnapshot),

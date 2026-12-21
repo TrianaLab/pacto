@@ -1000,6 +1000,14 @@ func (k *Kernel) Get(ctx context.Context, r Ref) (Block, SetupIndex, error) {
 	return b, idx, nil
 }
 
+// UnpinnedNextCLI and UnpinnedNextMCP are the next step of a reference with
+// no digest: the listing, whose every row is pinned, or kind/name, which
+// reads the newest.
+const (
+	UnpinnedNextCLI = "pacto block list --kind <kind> --registry <registry> answers each block pinned to its digest, or pacto block get <kind>/<name> --registry <registry> reads the newest"
+	UnpinnedNextMCP = `pacto_block_list {"kind":"<kind>"} answers each block pinned to its digest, or pacto_block_get {"ref":"<kind>/<name>"} reads the newest`
+)
+
 // resolve reads the block r pins: a reference with no digest is
 // BlockRefNotPinned and an unreadable one RegistryUnreadable, unless the
 // registry answered a refusal of its own. The bare name of a whole-document
@@ -1013,7 +1021,10 @@ func (k *Kernel) resolve(ctx context.Context, r Ref) (Block, *refusal.Refusal) {
 		return Block{}, noRegistry()
 	}
 	if r.Digest == "" {
-		return Block{}, refusal.New(refusal.BlockRefNotPinned, r.String(), r.String()+" names no digest, so what it resolves to may change")
+		// Never back to pacto block get (cold test r15 M17): the listing
+		// answers each block's pinned reference.
+		return Block{}, refusal.New(refusal.BlockRefNotPinned, r.String(), r.String()+" names no digest, so what it resolves to may change").
+			WithCLI(UnpinnedNextCLI).WithMCP(UnpinnedNextMCP)
 	}
 	b, err := k.o.Registry.Resolve(ctx, r)
 	if err == nil {

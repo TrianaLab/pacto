@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -29,7 +30,10 @@ func (p *seenPlanner) Publish(ctx context.Context, pl block.Plan, a block.Approv
 // TestBlockPublishAnswersAcceptCommand: a draft the engine names an accept
 // command for answers that exact command in acceptCommand, a declaration's
 // and an acceptance's alike; a write that names none answers no
-// acceptCommand, never a guessed one.
+// acceptCommand guessed from the engine: it answers the person's own
+// publish of the plans it carries, or, on a server that keeps pending
+// drafts, pacto block publish --pending of the one it kept (cold test r15
+// C20). Every draft-writing answer carries acceptCommand and next.
 func TestBlockPublishAnswersAcceptCommand(t *testing.T) {
 	const declare = "pacto block publish service --start workload:orders --registry reg.io/acme --from-draft draft-1"
 	const accept = "pacto block publish service/oci://reg.io/acme/orders --from-draft reg.io/acme/orders:pacto-accept-draft-1"
@@ -39,7 +43,7 @@ func TestBlockPublishAnswersAcceptCommand(t *testing.T) {
 	}{
 		"declaration": {&seenPlanner{declared: &app.DeclareResult{Plan: app.DeclarePlan{AcceptCLI: declare}}}, declare},
 		"acceptance":  {&seenPlanner{accepted: &app.AcceptResult{AcceptCLI: accept}}, accept},
-		"none":        {&seenPlanner{}, nil},
+		"none":        {&seenPlanner{}, "save plans[i] of this answer as plan-<i+1>.json, then run pacto block publish --plan plan-1.json"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: tc.pl}})
@@ -51,7 +55,7 @@ func TestBlockPublishAnswersAcceptCommand(t *testing.T) {
 			server := newBareServer("test", mcpsdk.ServerOptions{})
 			registerBlockTools(server, &BlockMode{Kernel: k, Writes: true, Caller: caller}, plans)
 			m := blockAnswer(t, blockCall(t, catalogSession(t, server), "pacto_block_publish", map[string]any{"intent_digest": "sha256:orders", "on_behalf_of": "ana"}))
-			if m["written"] != true || m["acceptCommand"] != tc.want {
+			if m["written"] != true || m["acceptCommand"] != tc.want || m["next"] == nil || (name == "none") != (m["plans"] != nil) {
 				t.Fatalf("%v", m)
 			}
 		})
@@ -93,5 +97,34 @@ func TestAgentHelpNamesTheMissingSteps(t *testing.T) {
 	}
 	if ctx := AgentContext(func(string) bool { return true }); !strings.Contains(ctx, block.ChangeChain) || !strings.Contains(ctx, block.RuleImpact) {
 		t.Error("the agent context lacks the chain from a plan to what runs")
+	}
+}
+
+// TestBlockPublishKeepsPendingDraft: on a server that keeps pending drafts
+// an agent's draft is kept as one, so pacto block drafts lists it, and its
+// acceptCommand publishes it (cold test r15 C20, M20).
+func TestBlockPublishKeepsPendingDraft(t *testing.T) {
+	fail := false
+	st := draftStore(t, func(r *http.Request) bool { return fail && r.Method != http.MethodGet && r.Method != http.MethodHead })
+	k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: &seenPlanner{}}})
+	plans := &blockPlans{plans: map[string]block.Plan{}}
+	plans.put("local", block.Plan{Kind: block.KindService, Name: "orders", IntentDigest: "sha256:orders"})
+	caller := func(ctx context.Context, _ block.Change, _ block.Approval) (context.Context, error) {
+		return app.WithBlockCaller(ctx, app.BlockCaller{Seen: &app.BlockSeen{}}), nil
+	}
+	server := newBareServer("test", mcpsdk.ServerOptions{})
+	registerBlockTools(server, &BlockMode{Kernel: k, Writes: true, Caller: caller, Pending: st}, plans)
+	m := blockAnswer(t, blockCall(t, catalogSession(t, server), "pacto_block_publish", map[string]any{"intent_digest": "sha256:orders", "on_behalf_of": "ana"}))
+	ds, err := st.List(t.Context())
+	if err != nil || len(ds) != 1 || m["acceptCommand"] != "pacto block publish --pending "+ds[0].ID+" --registry "+st.Registry || m["pending"] == nil {
+		t.Fatalf("%v %+v %v", m, ds, err)
+	}
+	// a store that cannot keep it says so, and the person publishes the plan
+	// the answer carries instead
+	fail = true
+	plans.put("local", block.Plan{Kind: block.KindService, Name: "billing", IntentDigest: "sha256:billing"})
+	m = blockAnswer(t, blockCall(t, catalogSession(t, server), "pacto_block_publish", map[string]any{"intent_digest": "sha256:billing", "on_behalf_of": "ana"}))
+	if m["pendingUnstored"] == nil || m["plans"] == nil || !strings.HasPrefix(m["acceptCommand"].(string), "save plans[i]") {
+		t.Fatalf("%v", m)
 	}
 }

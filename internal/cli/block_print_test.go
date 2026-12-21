@@ -3,7 +3,6 @@ package cli
 import (
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -49,17 +48,13 @@ func TestBlockPrintsDrafts(t *testing.T) {
 	}
 	buf.Reset()
 	pv := block.Preview{ID: "p1", Environment: "preview-p1", Steps: []block.PublishStep{{Status: block.StepDrafted, Kind: block.KindService, Name: "pay", Ref: "oci://reg.example/acme/pay:draft-3"}}}
-	if err := printPreview(cmd, viper.New(), "text", pv, 2*time.Hour); err != nil ||
-		!strings.Contains(buf.String(), "drafted only: the environment preview-p1 starts once a person publishes these drafts") || strings.Contains(buf.String(), "read it with") {
+	if err := printPreview(cmd, viper.New(), "text", pv); err != nil ||
+		!strings.Contains(buf.String(), "drafted only: the environment preview-p1 does not exist yet and no address answers; it starts once a person publishes these drafts") || strings.Contains(buf.String(), "until") || strings.Contains(buf.String(), "read it with") {
 		t.Fatal(err, buf.String())
-	}
-	// cold test 15 M19: a drafted preview has not started, so no end counted from now
-	if !strings.Contains(buf.String(), "environment preview-p1, not started yet; it lives 2h0m0s from when it starts") || strings.Contains(buf.String(), " until ") {
-		t.Fatal(buf.String())
 	}
 	buf.Reset()
 	pv.Steps[0].Status, pv.Steps[0].Ref, pv.Expires = block.StepPublished, "oci://reg.example/acme/pay:1.0.0-preview.p1", "2026-12-21T14:00:00Z"
-	if err := printPreview(cmd, viper.New(), "text", pv, 2*time.Hour); err != nil || !strings.Contains(buf.String(), "environment preview-p1 until 2026-12-21T14:00:00Z") {
+	if err := printPreview(cmd, viper.New(), "text", pv); err != nil || !strings.Contains(buf.String(), "environment preview-p1 until 2026-12-21T14:00:00Z") {
 		t.Fatal(err, buf.String())
 	}
 }

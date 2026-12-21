@@ -320,15 +320,25 @@ func (q *Query) meta() Meta {
 type NotFoundError struct {
 	Kind string
 	ID   string
+	// Why, CLI and MCP, when set, say why the identity is absent and the
+	// next step, in place of searching the fleet.
+	Why, CLI, MCP string
 }
 
 func (e *NotFoundError) Error() string {
-	return fmt.Sprintf("%s %q not found in the fleet snapshot", e.Kind, e.ID)
+	msg := fmt.Sprintf("%s %q not found in the fleet snapshot", e.Kind, e.ID)
+	if e.Why != "" {
+		msg += ": " + e.Why
+	}
+	return msg
 }
 
 // Unwrap is the refusal every surface answers for e: NotFound at its kind,
-// whose next step searches the fleet.
+// whose next step searches the fleet unless e names its own.
 func (e *NotFoundError) Unwrap() error {
+	if e.CLI != "" {
+		return refusal.New(refusal.NotFound, e.Kind, e.Error()).WithCLI(e.CLI).WithMCP(e.MCP)
+	}
 	return refusal.New(refusal.NotFound, e.Kind, e.Error()).WithCLI("pacto fleet search").WithMCP("pacto_fleet_search")
 }
 
