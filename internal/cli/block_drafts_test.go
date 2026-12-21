@@ -229,3 +229,29 @@ func TestAgentDraftAcceptedByAPerson(t *testing.T) {
 	text, _ = callText(t, session, "pacto_block_drafts", map[string]any{})
 	expect(t, strings.Contains(text, `"drafts":[]`), "a published draft is still listed: %s", text)
 }
+
+// TestBlockPreviewPending: a pending preview draft an agent wrote is listed
+// as a preview, and pacto block preview --pending starts it signed by the
+// person, after which it is no longer pending; a draft a person publishes is
+// no preview to start (cold test r16 C22).
+func TestBlockPreviewPending(t *testing.T) {
+	noKube(t)
+	t.Setenv("PACTO_AGENT", "")
+	reg, s := draftsRegistry(t, nil)
+	w := &blockWorld{}
+	d, err := s.Put(t.Context(), blockdraft.Draft{Kind: block.KindService, Name: "invoices", IntentDigest: "sha256:i", Author: "bot", AuthorSource: "local",
+		ActorClass: "agent", Preview: "preview-ab", Change: block.Change{Kind: block.KindService, Name: "invoices", Registry: "r/acme", Edit: &block.Edit{Set: map[string]any{"summary": "s"}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, _, err := w.run(t, "drafts", "--registry", reg)
+	expect(t, err == nil && strings.Contains(out, d.ID+"\tservice/invoices (preview preview-ab: pacto block preview --pending "+d.ID+")"), "%v %q", err, out)
+	oci := []string{"--offering", "oci://r/vcluster@sha256:ab", "--compatibility", "^2.0.0"}
+	out, _, err = w.run(t, append([]string{"preview", "--pending", d.ID, "--registry", reg}, oci...)...)
+	expect(t, err == nil && strings.Contains(out, "0 published service/invoices"), "%v %q", err, out)
+	_, err = s.Get(t.Context(), d.ID)
+	expect(t, isCode(err, refusal.NotFound), "a started preview draft is still pending: %v", err)
+	pg := pgDraft(t, s, "bot")
+	_, _, err = w.run(t, append([]string{"preview", "--pending", pg.ID, "--registry", reg}, oci...)...)
+	expect(t, isCode(err, refusal.ArgumentInvalid) && strings.Contains(err.Error(), "pacto block publish --pending "+pg.ID), "a publish draft previewed: %v", err)
+}

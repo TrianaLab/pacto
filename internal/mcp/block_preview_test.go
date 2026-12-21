@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"errors"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -341,5 +342,41 @@ func TestBlockPreviewRefusesACheckout(t *testing.T) {
 	}
 	if p, ok := plans.get("local", "sha256:reviewed"); !ok || p.Change.Edit.Set["add_environments"] != nil {
 		t.Fatalf("the reviewed plan moved: %+v", p)
+	}
+}
+
+// TestBlockPreviewKeepsPendingDrafts: on a server that keeps pending drafts
+// an agent's preview keeps each reviewed plan as a pending preview draft,
+// so pacto block drafts lists it and --withdraw removes it, and its
+// acceptCommand starts it with pacto block preview --pending (cold test r16
+// C22); a store that cannot keep one says so and carries the plans.
+func TestBlockPreviewKeepsPendingDrafts(t *testing.T) {
+	fail := false
+	st := draftStore(t, func(r *http.Request) bool { return fail && r.Method != http.MethodGet && r.Method != http.MethodHead })
+	pl := &previewPlanner{}
+	k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: pl}})
+	plans := &blockPlans{plans: map[string]block.Plan{}}
+	plans.put("local", block.Plan{Kind: block.KindService, Name: "orders", IntentDigest: "sha256:orders",
+		Change: block.Change{Kind: block.KindService, Name: "orders", Edit: &block.Edit{Set: map[string]any{"summary": "s"}}}})
+	server := newBareServer("test", mcpsdk.ServerOptions{})
+	registerBlockTools(server, &BlockMode{Kernel: k, Writes: true, view: previewView(t), Pending: st}, plans)
+	s := catalogSession(t, server)
+	args := map[string]any{"intent_digest": "sha256:orders", "change_set": "canvas-1", "on_behalf_of": "ana", "preview": map[string]any{}}
+	m := blockAnswer(t, blockCall(t, s, "pacto_block_publish", args))
+	ds, err := st.List(t.Context())
+	if err != nil || len(ds) != 1 || ds[0].Preview != m["environment"] || m["plans"] != nil ||
+		m["acceptCommand"] != "pacto block preview --pending "+ds[0].ID+" --registry "+st.Registry+" --change-set canvas-1" {
+		t.Fatalf("%v %+v %v", m, ds, err)
+	}
+	if kept := m["pending"].([]any)[0].(map[string]any); kept["start"] != "pacto block preview --pending "+ds[0].ID+" --registry "+st.Registry {
+		t.Fatalf("%v", kept)
+	}
+	fail = true
+	plans.put("local", block.Plan{Kind: block.KindService, Name: "billing", IntentDigest: "sha256:billing",
+		Change: block.Change{Kind: block.KindService, Name: "billing", Edit: &block.Edit{Set: map[string]any{"summary": "s"}}}})
+	args["intent_digest"] = "sha256:billing"
+	m = blockAnswer(t, blockCall(t, s, "pacto_block_publish", args))
+	if m["pendingUnstored"] == nil || m["plans"] == nil || !strings.HasPrefix(m["acceptCommand"].(string), "save plans[i]") {
+		t.Fatalf("%v", m)
 	}
 }
