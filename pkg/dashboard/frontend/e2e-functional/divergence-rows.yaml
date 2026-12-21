@@ -115,6 +115,8 @@ rows:
     places:
       - { at: '#/sources', find: 'more clusters? found' }
       - { at: '#/clusters', find: '^Add a cluster$' } # the Clusters list offers it; a Crossplane producer (?goal=producer) is no cluster
+      - { at: '#/build?goal=cluster' } # the platform door's goal (U42)
+      - { at: '#/build/path', find: '^Add a cluster$' } # Also on the platform
   - id: D16
     action: Accept a found offering or catalog
     home: '^#/build/offer/[^/?]+\?(.*&)?accept=1'

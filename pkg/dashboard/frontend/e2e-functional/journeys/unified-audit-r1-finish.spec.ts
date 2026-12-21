@@ -137,3 +137,27 @@ test.describe('UC-ENVIRONMENTS', () => {
     await expect(view(page).locator('[data-gr-holds]')).toContainText(/hold/);
   });
 });
+
+test.describe('UC-ADD-CLUSTER', () => {
+  test('[UC-ADD-CLUSTER] edge: U42 ?goal=producer stays behind the catalog door on its level-5 row, and Add a cluster is the platform door\'s', async ({ page }) => {
+    await open(page, '#/build/new?goal=producer');
+    await expect(page).toHaveURL(/#\/build\/catalog\?import=producer/);
+    await expect(view(page).locator('li[data-bk-focus="1"][data-bk-ref-kind="producer"]')).toBeVisible();
+    await expect(view(page).locator('nav.crumb, .crumb').first()).toContainText('A producer');
+    await open(page, '#/build/path');
+    await view(page).locator('[data-bk-plane-go="cluster"]').click();
+    await expect(page).toHaveURL(/#\/sources\/add-cluster/);
+  });
+});
+
+test.describe('UC-SETTINGS', () => {
+  test('[UC-SETTINGS] edge: U15 one control gives an agent read-only access, and who may not reads who can', async ({ page }) => {
+    await open(page, '#/settings/agents', { as: 'pat' });
+    const give = view(page).locator('[data-add-agent="read"]');
+    await expect(give).toHaveText('Give an agent read-only access');
+    await give.click();
+    await expect(page).toHaveURL(/goal=agent.*mode=read|mode=read.*goal=agent/);
+    await open(page, '#/settings/agents', { as: 'val' });
+    await expect(view(page).locator('[data-add-agent-denied]')).toContainText('Who can do this');
+  });
+});

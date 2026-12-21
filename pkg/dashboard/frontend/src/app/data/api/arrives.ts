@@ -40,6 +40,8 @@ export const CF_GOALS: [goal: string, label: string, what: string, kind: string]
   ['golden-path', 'Save as a golden path', 'a ready service new ones start from, with the offerings it needs', 'golden-path'],
   ['agent', 'Let agents act', 'what agents may read or do, and who approves', 'agent-access'],
   ['source', 'Connect a data source', 'a cluster, registry, CI or delivery system Pacto reads', 'source'],
+  // a cluster joins the platform where Stages run: the platform door's (unified audit round 1, U42)
+  ['cluster', 'Add a cluster', 'a cluster that joins the hub, where Stages run', 'cluster'],
   // every other kind of the catalog has its one entry here too (#600 M15l D3); each starts by importing it
   ['interface', 'Add an interface', 'what services ask for, the same on every platform, imported exactly as published', 'interface'],
   ['adapter', 'Add an adapter', 'how this platform implements an interface, imported exactly as published', 'adapter'],

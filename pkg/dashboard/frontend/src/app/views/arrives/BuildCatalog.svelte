@@ -36,17 +36,18 @@
     ['catalog', 'A whole catalog', "another installation's signed offerings and golden paths"],
   ];
   const imp = $derived(route.query.get('import') ?? '');
-  // an import the address names opens once: that kind's dialog opens, or its link takes focus; a producer installs on
-  // Sources, so ?import=producer goes there in place (unified audit round 1, U42: it never stops on the catalog)
+  // an import the address names opens once: that kind's dialog opens, or its row comes into view with its link focused;
+  // a producer stays behind the catalog door on its level-5 row (unified audit round 1, U42): Install a producer goes on
   let opened = '';
-  $effect(() => { if (imp && imp !== opened) { opened = imp; requestAnimationFrame(() => { const el = document.querySelector<HTMLElement>(`[data-bk-import="${imp}"] button, [data-bk-import="${imp}"] a`); if (el?.tagName === 'BUTTON') el.click(); else if (el?.tagName === 'A' && imp === 'producer') location.replace((el as HTMLAnchorElement).href); else el?.focus(); }); } });
+  $effect(() => { if (imp && imp !== opened) { opened = imp; requestAnimationFrame(() => { const el = document.querySelector<HTMLElement>(`[data-bk-import="${imp}"] button, [data-bk-import="${imp}"] a`); if (el?.tagName === 'BUTTON') el.click(); else { el?.closest('li')?.scrollIntoView?.({ block: 'center' }); el?.focus({ preventScroll: true }); } }); } });
   // ?open=<section> (an old Golden paths address, an anchor) scrolls to that part of the page
   $effect(() => { const o = route.query.get('open'); if (o && cat) requestAnimationFrame(() => document.getElementById(o)?.scrollIntoView?.({ block: 'start' })); });
   let map = $state<PlatformMap>(null);
   void readMap().then((m) => (map = m));
 </script>
 
-<Crumb parts={[['Build', '#/build'], [door.t]]} level={2} />
+<!-- a goal that starts on one level of the catalog names it in the breadcrumb (U42): ?import=producer is level 5 -->
+<Crumb parts={imp === 'producer' ? [['Build', '#/build'], [door.t, '#/build/catalog'], ['A producer']] : [['Build', '#/build'], [door.t]]} level={imp === 'producer' ? 5 : 2} />
 <PageHeader title={door.t}>{#snippet actions()}<a class="btn primary" data-bk-newo="1" href={cfHref('offer', 1)}>Offer to teams</a><a class="btn" data-bk-newg="1" href={cfHref('golden-path', 1)}>Save as a golden path</a>{/snippet}</PageHeader>
 <p class="purpose">What teams can use. Open an offering to see how it is made.</p>
 {#if !cat}<div class="empty"><b>Pacto could not read the catalog</b>Its offerings and golden paths are unknown, not none.</div>
@@ -62,7 +63,7 @@
     <details class="md"><summary>Starter catalog <span class="more">{starters.length}</span></summary><ul class="rows">{#each starters as x (x.name)}<li data-bk-starter={x.name}><span class="t1">{x.name} {x.version}</span><span class="s more">{STARTER_SRC[x.name] ?? 'in the starter catalog Pacto ships'}</span><span class="r"><a class="btn sm" href="{cfHref('offer', 1)}&use={encodeURIComponent(x.name)}">Start from it</a></span></li>{:else}<li class="more">Every starter is offered already.</li>{/each}</ul></details></section>
   <section class="sec" id="add-ref" aria-labelledby="bk-ar"><h2 id="bk-ar" class="h4">Add to the catalog from a reference</h2>
     <p class="more">Paste where another installation published it. Pacto copies it into your registry by digest and checks who signed it.</p>
-      <ul class="rows">{#each REFS as [k, t, w] (k)}<li data-bk-ref-kind={k}><span class="t1">{t}</span><span class="s more">{w}</span><span class="r" data-bk-import={k}>{#if k === 'catalog'}<ImportCatalog />{:else if k === 'producer'}<a class="btn" href="#/sources?focus=src:crossplane&install=1">Install a producer</a>{:else}<ImportCanonical kind={k as 'interface' | 'adapter'} />{/if}</span></li>{/each}</ul></section>
+      <ul class="rows">{#each REFS as [k, t, w] (k)}<li data-bk-ref-kind={k} data-bk-focus={imp === k ? '1' : undefined}><span class="t1">{t}</span><span class="s more">{w}</span><span class="r" data-bk-import={k}>{#if k === 'catalog'}<ImportCatalog />{:else if k === 'producer'}<a class="btn" href="#/sources?focus=src:crossplane&install=1">Install a producer</a>{:else}<ImportCanonical kind={k as 'interface' | 'adapter'} />{/if}</span></li>{/each}</ul></section>
   <!-- cold test 11 C24: every interface with the adapters that build it, the list Build > Advanced opens (never a loop back) -->
   <section class="sec" id="adapters" aria-labelledby="bk-ad"><h2 id="bk-ad" class="h4">Interfaces and adapters <span class="more">{ifaces?.length ?? 0}</span></h2>
     <p class="more">An interface (level 3) is the fields a team fills; an adapter (level 4) is how this platform builds it.</p>

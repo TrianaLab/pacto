@@ -352,10 +352,10 @@ test.describe('UC-SETTINGS', () => {
     await btn(view(page), /^Revoke agent access /).click({ timeout: 3000 }); await expect(dlg(page)).toBeVisible({ timeout: 3000 });
     // a person outside team platform sees agent access read-only (flow audit C1); team platform adds one
     await open(page, '#/settings/agents', { as: 'alice' });
-    await expect(view(page).getByRole('link', { name: /Add agent/ })).toHaveCount(0);
+    await expect(view(page).getByRole('link', { name: /Give an agent read-only access/ })).toHaveCount(0);
     await expect.poll(async () => ((await view(page).innerText()).match(/view only|your changes go to them/gi) ?? []).length, 'one permission sentence').toBe(1);
     await open(page, '#/settings/agents', { as: 'pat' });
-    await navigates(page, () => view(page).getByRole('link', { name: /Add agent/ }).first().click({ timeout: 3000 }));
+    await navigates(page, () => view(page).getByRole('link', { name: /Give an agent read-only access/ }).first().click({ timeout: 3000 }));
     await expect(view(page).locator('.crumb'), 'the agent flow is a page of Settings (flow audit C2)').toContainText('Settings');
     // emergency access: Settings keeps only the on/off rule; a request and its open grants live on a Stage (#600 M16)
     await open(page, '#/settings/safety');

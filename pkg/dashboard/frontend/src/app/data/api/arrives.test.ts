@@ -299,7 +299,7 @@ describe('the arrives-with routes (M10)', () => {
     }
     session.data = null;
     const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings/agents'), inst: null, audit: null, clusters: null, decl: { ...declOf(true), agents } } }); flushSync();
-    expect(document.body.querySelector('[data-add-agent]')!.getAttribute('href')).toContain('back=%23%2Fsettings%2Fagents');
+    expect(document.body.querySelector('[data-add-agent="read"]')!.getAttribute('href')).toContain('mode=read');
     unmount(app); document.body.innerHTML = '';
     const flow = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=agent&step=1'), map: null, clusters: null } }); flushSync();
     expect([...document.body.querySelectorAll('.crumb a, nav[aria-label="Breadcrumb"] a')].map((a) => a.textContent)).toEqual(['Settings', 'Agents']);
