@@ -600,7 +600,7 @@ export type DecisionM = {
   // log does not answer (unknown, never none); absent before it is read
   refused?: Refused[] | null;
   // a done step's handover to the next one (handoverOf); absent while it waits or when nothing waits after it
-  next?: { text: string; href: string } | null;
+  next?: { text: string; href: string; label?: string } | null;
 };
 export type Refused = { who: string; at: string; code: string };
 const RESULT: Record<string, string> = { Pass: '✓ passed', Fail: '✕ failed', Unknown: '? unknown' };

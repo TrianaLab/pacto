@@ -457,12 +457,18 @@ describe('a decision and a Stage', () => {
     // the next step's operation can carry the same name in another namespace: the address names both
     const inbox = { held: [{ namespace: 'pay', name: 'payments-promote-2', service: 'payments-service', stage: 'pay-prod', toVersion: '1.5.0', readOnly: false }, { namespace: 'prod', name: 'payments-promote-2', service: 'payments-service', stage: 'pay-prod', toVersion: '1.5.0', readOnly: false }] } as unknown as DeliveryInbox;
     const next = handoverOf(done, inbox, () => 'prod');
-    expect(next).toEqual({ text: 'Test is done; prod now needs your approval', href: '#/delivery/decisions/prod/payments-promote-2', env: 'prod', sub: 'waits for your approval' });
+    expect(next).toEqual({ text: 'Test is done; prod now needs your approval', href: '#/delivery/decisions/prod/payments-promote-2', env: 'prod', sub: 'waits for your approval', label: 'Open the next decision' });
     // cold test 12 M1: the prod box reads what the heading says
     expect(withHandover([{ name: 'test', sub: 'runs here', state: 'ok' }, { name: 'prod', sub: 'next, after its gate', state: 'pending' }], next)).toEqual([{ name: 'test', sub: 'runs here', state: 'ok' }, { name: 'prod', sub: 'waits for your approval', state: 'wait' }]);
     expect(withHandover([{ name: 'prod', sub: '', state: 'pending' }], null)).toEqual([{ name: 'prod', sub: '', state: 'pending' }]);
     expect(handoverOf({ ...done, st: 'waiting' }, inbox, () => 'prod')).toBeNull();
     expect(handoverOf(done, { held: [] } as unknown as DeliveryInbox, () => 'prod')).toBeNull();
+    // cold test 15 C3: an approved step still moving hands over too: to the next decision when one waits, else to the next
+    // environment's Stage, so the page after Approve always links onward
+    const moving = { ...done, st: 'moving' as const, where: [{ name: 'test' }, { name: 'prod' }] };
+    expect(handoverOf(moving, inbox, () => 'prod')?.text).toBe('Test is moving to 1.5.0; prod now needs your approval');
+    expect(handoverOf(moving, { held: [] } as unknown as DeliveryInbox, () => 'prod')).toEqual({ text: 'Test is moving to 1.5.0; prod comes next, after its gate', href: '#/stages/payments-service/prod', env: 'prod', sub: 'next, after its gate', label: 'Open the Stage payments-service in prod' });
+    expect(handoverOf({ ...moving, where: [{ name: 'test' }] }, { held: [] } as unknown as DeliveryInbox, () => 'prod')).toBeNull();
   });
 
   it('plans an undo from the server and says when there is nothing to undo', async () => {

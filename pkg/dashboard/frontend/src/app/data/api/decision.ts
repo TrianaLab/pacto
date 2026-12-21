@@ -134,19 +134,23 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   };
 }
 // handoverOf: a done step hands over to the next one (cold test 4 C2): the waiting decision of the same service and version
-// in another environment, in words from the data ("Test is done; prod now needs your approval"); null when none waits
-export function handoverOf(D: Pick<DecisionM, 'st' | 'svc' | 'ver' | 'env' | 'ns' | 'name'>, inbox: Pick<DeliveryInbox, 'held'> | null, envOf: (h: Held) => string): { text: string; href: string; env: string; sub: string } | null {
-  if (D.st !== 'done' || !D.ver) return null;
+// in another environment, in words from the data ("Test is done; prod now needs your approval"). Cold test 15 C3: an approved
+// step that is still moving hands over too, so the page after Approve always says what comes next: the next decision when
+// one waits, else the next environment's Stage, which the version reaches after its gate. null when nothing comes next.
+export function handoverOf(D: Pick<DecisionM, 'st' | 'svc' | 'ver' | 'env' | 'ns' | 'name'> & { where?: readonly Pick<Station, 'name'>[] }, inbox: Pick<DeliveryInbox, 'held'> | null, envOf: (h: Held) => string): { text: string; href: string; env: string; sub: string; label: string } | null {
+  if ((D.st !== 'done' && D.st !== 'moving') || !D.ver) return null;
+  const Env = `${D.env.charAt(0).toUpperCase()}${D.env.slice(1)} ${D.st === 'done' ? 'is done' : `is moving to ${D.ver}`}`;
   const hs = (inbox?.held ?? []).filter((h) => h.service === D.svc && h.toVersion === D.ver && !(h.namespace === D.ns && h.name === D.name));
   const h = hs.find((x) => !x.readOnly) ?? hs[0];
-  if (!h) return null;
-  return { text: `${D.env.charAt(0).toUpperCase()}${D.env.slice(1)} is done; ${envOf(h)} now needs ${h.readOnly ? 'a person\'s approval' : 'your approval'}`, href: decisionHref(h.namespace, h.name),
-    env: envOf(h), sub: h.readOnly ? 'waits for a person to approve' : 'waits for your approval' };
+  if (h) return { text: `${Env}; ${envOf(h)} now needs ${h.readOnly ? 'a person\'s approval' : 'your approval'}`, href: decisionHref(h.namespace, h.name), env: envOf(h), sub: h.readOnly ? 'waits for a person to approve' : 'waits for your approval', label: 'Open the next decision' };
+  const w = D.where ?? [], i = w.findIndex((s) => s.name === D.env), nx = i >= 0 ? w[i + 1]?.name : '';
+  if (D.st !== 'moving' || !nx) return null;
+  return { text: `${Env}; ${nx} comes next, after its gate`, href: `#/stages/${encodeURIComponent(D.svc)}/${encodeURIComponent(nx)}`, env: nx, sub: 'next, after its gate', label: `Open the Stage ${D.svc} in ${nx}` };
 }
 // withHandover: the next environment's box reads the same state as the heading above it (cold test 12 M1: never "next, after
 // its gate" under "prod now needs your approval")
 export const withHandover = (where: Station[], next: { env: string; sub: string } | null): Station[] =>
-  next ? where.map((s) => (s.name === next.env ? { ...s, sub: next.sub, state: 'wait' } : s)) : where;
+  next ? where.map((s) => (s.name === next.env ? { ...s, sub: next.sub, state: next.sub.startsWith('waits') ? 'wait' : s.state } : s)) : where;
 // ponytail: History pages of 200 Stages, at most 10 (2000 Stages); a decision past them reads as not found
 // gone: the operation as its history entry recorded it, for a cluster that deleted the object once it concluded (a
 // withdrawn request's finalizer concludes it Cancelled, then the apiserver deletes it): its decision page still reads it
