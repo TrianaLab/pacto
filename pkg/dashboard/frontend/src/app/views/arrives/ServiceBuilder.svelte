@@ -29,7 +29,8 @@
   import { live } from '../../data/live.svelte.ts';
   import { api, type BlockChangeBody, type BlockPreview } from '../../../lib/api.ts';
   type PreviewState = Awaited<ReturnType<typeof api.blockPreviewState>>;
-  import { plural, withQ, q, andList, localStamp, offWhy, stepDownHref } from '../../kit/kit.ts';
+  import { plural, withQ, q, andList, localStamp, offWhy, stepDownHref, ownerChoices, ownerLossWords } from '../../kit/kit.ts';
+  import { readTeams } from '../../data/api/fleet.ts';
   import StepDown from './StepDown.svelte';
   import { inputSchemaOf, withEntries, catalogWithFacts, usersOf, configsOf, checkValues, requestResultHref, type Catalog, type Off } from '../../data/api/offerings.ts';
   import { soft, cached, ask, forget } from '../../data/core.ts';
@@ -1024,6 +1025,9 @@
   const setPorts = (n: CNode, ps: Port[]) => edit(() => { n.ports = ps; });
   // a service's own fields in the shared SchemaForm (cold test 5 C12): what the form shows, set again when another block is
   // selected or Undo replaces the drawing
+  // U04: the owner is picked from the teams Pacto knows, and a pick that takes away the person's own right says so
+  let teams = $state<string[] | null>(null);
+  $effect(() => void readTeams().then((x) => (teams = x), () => {}));
   let svcV = $state<Record<string, string>>({});
   $effect.pre(() => { const n = selN, b = n?.base; if (n?.kind === 'service') untrack(() => { svcV = { ...(isNewN(n) ? { name: n.name } : {}), owner: n.owner ?? b?.owner ?? owners[n.name] ?? '', domain: n.domain ?? b?.domain ?? '' }; }); });
   function setOwn(n: CNode, k: string, raw: string) {
@@ -1210,7 +1214,8 @@
         {:else if selN.kind === 'service' && (selN.id === me?.id || !selN.pub)}{@const fresh = isNewN(selN)}
           <!-- a service's own fields: the same details panel and the same shared form as every other block (cold test 5 C12) -->
           {#if selN.pub}<p class="more" data-cb-runs>{runWords({ pub: true, running: !!liveOf(selN) })}. Change its fields below, add what it needs from the list on the left, connect it by dragging, and select a connection or a block to change it.</p>{/if}
-          {#key selN.id + (fresh ? ':new' : '')}<SchemaForm schema={serviceSchema(fresh, !fresh || selN.start?.k === 'scratch')} vals={svcV} check={null} unchecked="Review and publish checks these with the rest of the change." name={(k) => 'svc.' + k} onset={(k, v) => setOwn(selN, k, v)} />{/key}
+          {#key selN.id + (fresh ? ':new' : '')}<SchemaForm schema={serviceSchema(fresh, !fresh || selN.start?.k === 'scratch', ownerChoices(teams, svcV.owner))} vals={svcV} check={null} unchecked="Review and publish checks these with the rest of the change." name={(k) => 'svc.' + k} onset={(k, v) => setOwn(selN, k, v)} />{/key}
+          {@const lost = ownerLossWords(selN.name, fresh ? '' : selN.base?.owner ?? owners[selN.name] ?? '', svcV.owner ?? '', canChange)}{#if lost}<p class="callout warn" role="note" data-cb-owner-lost>{lost}</p>{/if}
           {#if nameErr}<p class="ferr" id="cb-name-err" role="alert" data-cb-name-err>{nameErr} {selN.name} keeps its name until then.</p>{/if}
             {#if selN.start?.k === 'workload'}<label class="cb-f">Workload <input value={selN.start.workload} placeholder="namespace/kind/name" data-cb-workload onchange={(e) => edit(() => { (selN.start as { workload: string }).workload = e.currentTarget.value.trim(); })} /></label>{/if}
             {#if selN.start?.k === 'repo'}<label class="cb-f">Folder <input value={selN.start.dir} placeholder="path/to/service" data-cb-dir onchange={(e) => edit(() => { (selN.start as { dir: string }).dir = e.currentTarget.value.trim(); })} /></label>{/if}

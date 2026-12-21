@@ -380,9 +380,10 @@ function ownItems(s: CNode): ChangeItem[] {
 const NAME_RULE = '^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$';
 // (each marked tunable: the form's "set once, the same in every environment" speaks of an offering's values, never of these)
 const T = { type: 'string', 'x-pacto-tier': 'tunable' } as const;
-export const serviceSchema = (isNewSvc: boolean, domain = true): JsonSchema => ({ type: 'object', required: isNewSvc ? ['name', 'owner'] : ['owner'], properties: {
+// teams: the teams the owner is picked from (U04, kit ownerChoices), null when unread
+export const serviceSchema = (isNewSvc: boolean, domain = true, teams: readonly string[] | null = null): JsonSchema => ({ type: 'object', required: isNewSvc ? ['name', 'owner'] : ['owner'], properties: {
   ...(isNewSvc ? { name: { ...T, pattern: NAME_RULE, description: 'What every page and the registry call it. It cannot change once it is published' } } : {}),
-  owner: { ...T, pattern: NAME_RULE, examples: ['payments'], description: 'The team that answers for it: its people approve what changes it' },
+  owner: { ...T, ...(teams?.length ? { enum: [...teams] } : { pattern: NAME_RULE, examples: ['payments'] }), description: 'The team that answers for it: its people approve what changes it' },
   ...(domain ? { domain: { ...T, pattern: `^(${NAME_RULE.slice(1, -1)})?$`, examples: ['payments'], description: 'The business area it belongs to. Home groups services by it, and a call to a service of the same domain needs no address' } } : {}),
 } });
 // r4 C16: what a service picker takes when focus leaves it: the exact name, else the only name that contains what was typed

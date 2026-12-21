@@ -239,4 +239,10 @@ export const capture = (el: Element | undefined | null, id: number) => { try { e
 
 // A service list row's owner label names a team, unless its owners disagree ('2 owners claim it') or only contacts are
 // declared: those labels are no team to open or message.
+// U04, the one owner rule every owner field reads: pick from the teams Pacto knows (teams: null when unread, so the field
+// takes a team name by its pattern) and warn when the pick takes away the person's own right to change it (from: the owner
+// it has now, '' for a new one; may: whether the person may change what a team owns, session canChange)
+export const ownerChoices = (teams: readonly string[] | null, cur = ''): string[] | null => (teams ? [...new Set([...teams, ...(cur ? [cur] : [])])].sort() : null);
+export const ownerLossWords = (what: string, from: string, to: string, may: (team: string) => boolean) =>
+  to && to !== from && !may(to) && (!from || may(from)) ? `Handing ${what} to ${to} takes away your right to change it: once it is published, only people of ${to} change it, and you can only propose changes to them.` : '';
 export const isTeamLabel = (l: string | undefined): l is string => !!l && !/^\d+ owners claim it$|^declared by contacts only$/.test(l);
