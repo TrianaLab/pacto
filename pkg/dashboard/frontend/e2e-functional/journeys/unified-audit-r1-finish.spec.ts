@@ -183,3 +183,13 @@ test.describe('UC-APPROVE', () => {
     await expect(view(page).getByRole('button', { name: /^(Approve|Reject)$/ })).toHaveCount(0);
   });
 });
+
+test.describe('UC-EXTERNAL', () => {
+  test('[UC-EXTERNAL] edge: U31 Take ownership reviews in the drawer every publish uses, with its steps named as ChangeFlow names them', async ({ page }) => {
+    await open(page, '#/externals/stripe');
+    await view(page).locator('[data-declare^="external:"]').first().click();
+    const d = page.locator('[role=dialog].apdrawer');
+    await expect(d, 'a slide panel, never a centred modal').toBeVisible();
+    await expect(d.locator('.cf-steps li')).toHaveText(['Edit', 'Review and publish', 'Result']);
+  });
+});
