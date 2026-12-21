@@ -57,8 +57,9 @@
     if (k === 'port') return port;
     if (/^(dbname|database|db)$/.test(k)) return db;
     if (/^(user|username)$/.test(k)) return 'app';
-    if (/password|secret|token/.test(k)) return 'a generated password';
-    if (/^(uri|url|dsn)$/.test(k)) return `${offering}://app:…@${cfgName || offering}${port ? ':' + port : ''}${/postgres|mysql|maria/.test(offering) ? '/' + db : ''}`;
+    // cold test 16 M5: a generated value reads as one, never as a literal
+    if (/password|secret|token/.test(k)) return '<generated, hidden>';
+    if (/^(uri|url|dsn)$/.test(k)) return `${offering}://app:<password>@${cfgName || offering}${port ? ':' + port : ''}${/postgres|mysql|maria/.test(offering) ? '/' + db : ''}`;
     return '';
   }
   // what a certificate on the claimed block gives the app: the TLS variables and the snippet that adds them with the mount
