@@ -98,7 +98,7 @@ rewrite offering grpc-route:1.0.0
 copy template http-postgres:1.3.1
 copy template worker-queue:2.1.0
 copy template agent-service:2.1.0
-copy template shared-gateway:1.1.0
+copy template shared-gateway:1.2.0
 ImageConfig pacto-catalog-starter-catalog <host>/upstream/catalog/ -> <host>/startercatalogplan/
 Configuration postgresql crossplane/postgresql
 Configuration bucket crossplane/bucket
