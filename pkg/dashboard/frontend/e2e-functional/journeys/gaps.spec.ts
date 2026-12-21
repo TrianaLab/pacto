@@ -462,7 +462,7 @@ test.describe('UC-BUILD-WRITE', () => {
     // an environment is the create mode of its panel, a gate a check on a step: both end at the one Review and publish
     ['an environment', async (page, plans) => { await open(page, '#/build/path?focus=new:env', { as: 'pat' }); await view(page).locator('[data-envc-name]').fill('perf-e2e'); await view(page).locator('[data-envc-add]').click({ timeout: 3000 }); await page.locator('[data-bk-bar] [data-cf-review]').click(); await planned(page, plans, /^(Publish|Send for approval)/); }],
     ['a gate', async (page, plans) => { await open(page, '#/build/path', { as: 'pat' }); await view(page).locator('[data-mgate$=">prod-us"]').first().click({ timeout: 3000 }); const card = view(page).locator('.mt-card'); await card.locator('select[data-gsel]').first().evaluate((x: HTMLSelectElement) => { x.value = 'runtime'; x.dispatchEvent(new Event('change', { bubbles: true })); }); await card.locator('[data-gadd]').first().click({ timeout: 3000 }); await card.locator('[data-gr-save]').click({ timeout: 3000 }); await page.locator('[data-bk-bar] [data-cf-review]').click(); await planned(page, plans, /^(Publish|Send for approval)/); }],
-    ['an agent access', async (page, plans) => { await open(page, '#/build/new?goal=agent&step=1'); await cont(page, 2); await fld(view(page), /^Agent identities/).fill('system:serviceaccount:agents:e2e'); await cont(page, 1); await planned(page, plans, /^Publish agents-read-only$/); }],
+    ['an agent access', async (page, plans) => { await open(page, '#/build/new?goal=agent&step=1', { as: 'pat' }); /* agent access is the platform team's: who is off it proposes it */ await cont(page, 2); await fld(view(page), /^Agent identities/).fill('system:serviceaccount:agents:e2e'); await cont(page, 1); await planned(page, plans, /^Publish agents-read-only$/); }],
     ['a ladder', async (page, plans) => { await open(page, `#/build/path?focus=${encodeURIComponent('ladder:test>prod')}`, { as: 'pat' }); await view(page).getByRole('button', { name: /^Move .* later$/ }).and(view(page).locator(':enabled')).first().click({ timeout: 3000 }); await page.locator('[data-bk-bar] [data-cf-review]').click(); await planned(page, plans, /^(Publish|Send for approval)/); }],
   ];
   // the block flow publishes the plan reviewed, then the page reads again at once (pacto:refresh), never only on the poll
@@ -508,12 +508,13 @@ test.describe('UC-BUILD-WRITE', () => {
   }
   for (const [what, walk] of walks) {
     test(`[UC-BUILD-WRITE] edge: creating ${what} plans through /api/block/plan before it publishes`, async ({ page }) => {
-      // the demo serves the API inside the tab (no network request): count the plans at its engine's entry point too
+      // the demo serves the API inside the tab (no network request): count the plans at its engine's entry point too; a
+      // person off the platform team plans a proposal (POST /api/block/drafts/ask/plan, kit/propose.ts)
       await page.addInitScript(() => {
         let real: ((...a: unknown[]) => unknown) | undefined; const w = window as unknown as { __plans?: number };
-        Object.defineProperty(window, '__pactoServe', { configurable: true, get: () => real && ((m: string, p: string, ...r: unknown[]) => { if (/^\/api\/block\/plan\b/.test(p)) w.__plans = (w.__plans || 0) + 1; return real!(m, p, ...r); }), set: (f) => { real = f; } });
+        Object.defineProperty(window, '__pactoServe', { configurable: true, get: () => real && ((m: string, p: string, ...r: unknown[]) => { if (/^\/api\/block\/(drafts\/ask\/)?plan\b/.test(p)) w.__plans = (w.__plans || 0) + 1; return real!(m, p, ...r); }), set: (f) => { real = f; } });
       });
-      let netPlans = 0; page.on('request', (q) => { if (/\/api\/block\/plan\b/.test(q.url())) netPlans++; });
+      let netPlans = 0; page.on('request', (q) => { if (/\/api\/block\/(drafts\/ask\/)?plan\b/.test(q.url())) netPlans++; });
       await walk(page, async () => netPlans + (await page.evaluate(() => (window as unknown as { __plans?: number }).__plans || 0)));
     });
   }

@@ -146,7 +146,7 @@ test.describe('CRUD: interfaces and adapters', () => {
     });
     test(`[UC-INTERFACES] edge: Delete on an ${kind} names what uses it before anything publishes`, async ({ page }) => {
       await open(page, hash, { as: 'pat' });
-      await view(page).locator(`[data-canon="${kind}"] button[aria-label="More actions"]`).first().click();
+      await view(page).locator(`[data-canon="${kind}"] button[aria-label^="More actions"]`).first().click();
       // the menu holds the lifecycle ends and the way to the audit trail
       await expect(page.locator(`[data-del^="retire-${kind}:"]:visible`), `Retire ${kind} is in the menu`).toHaveCount(1);
       await expect(page.getByRole('link', { name: 'Show in Audit log' }).filter({ visible: true })).toHaveCount(1);

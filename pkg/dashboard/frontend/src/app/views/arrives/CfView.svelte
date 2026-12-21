@@ -92,7 +92,9 @@
   // say a step 1 mistake
   const gated = $derived(builds && step > 1 && (!d.pick || errs.some((e) => e.step === 1)) && !(useIt && !useIt.key));
   const at = $derived(gated ? 1 : step);
-  $effect(() => { if (gated) history.replaceState(null, '', cfHref(k, 1) + '&why=first'); });
+  // a real navigation, so the route reads step 1 too: a replaced history entry left it at the later step, and a pick then
+  // jumped straight to that step with its mistakes showing
+  $effect(() => { if (gated) location.replace(cfHref(k, 1) + '&why=first'); });
   // a mistake shows once its step was tried or its field touched, and never before its step: a later step's field (the
   // owner of a first publish) is not an error of the pick (path coverage, root cause 3)
   const shows = (e: { f: string; step: number }) => (touched[e.f] || tried[e.step]) && e.step <= at;
@@ -203,7 +205,7 @@
     <CfOther goal="agent" {kind} step={at} {map} bind:rail={other} />
   {:else if at === 1}
     <h2 id="cf-h" tabindex="-1">{k === 'offer' ? 'What do you want to offer?' : 'What should a new service start from?'}</h2><p class="more">Pick {andList(tabs.map((t) => TAB_SAYS[t]))}.</p>
-    {#if d.pick}<section class="cf-picked" aria-labelledby="cf-ph"><h3 class="h4" id="cf-ph">{d.pick.id} <span class="more">picked</span></h3>{#if d.pick.src === 'run'}<p class="callout info">Pacto will adopt {d.pick.id} as it runs today: nothing restarts, current values become the defaults.</p>{/if}
+    {#if d.pick}<section class="cf-picked" aria-labelledby="cf-ph"><h3 class="h4" id="cf-ph" tabindex="-1">{d.pick.id} <span class="more">picked</span></h3>{#if d.pick.src === 'run'}<p class="callout info">Pacto will adopt {d.pick.id} as it runs today: nothing restarts, current values become the defaults.</p>{/if}
       <label class="fld"><span>Name teams see</span><input data-cff="name" bind:value={d.name} oninput={() => (touched.name = true)} autocomplete="off" spellcheck="false" aria-describedby="cf-e-name" aria-invalid={fe('name') ? 'true' : undefined}><small data-cfstat="name">{errs.some((e) => e.f === 'name') || taken !== false ? '' : '✓ free in the catalog'}</small></label>{@render ferr('name')}{#if taken}<p class="more"><a href={k === 'offer' ? `#/build/offer/${encodeURIComponent(d.name)}` : `#/build/golden-paths/${encodeURIComponent(d.name)}`} data-cfedit="1">Open {d.name} in Build and change it there</a></p>{/if}</section>{/if}
     <div class="cf-tabs" role="tablist" aria-label="Start from">
       {#if tabs.includes('found')}<button type="button" role="tab" data-cftab="found" aria-selected={d.tab === 'found'} onclick={() => (d.tab = 'found')}>Found<span class="cf-tl">{' '}in your clusters</span> <span class="more">{found.length}</span></button>{/if}{#if tabs.includes('starter')}<button type="button" role="tab" data-cftab="starter" aria-selected={d.tab === 'starter'} onclick={() => (d.tab = 'starter')}>Starters <span class="more">{starters.length}</span></button>{/if}{#if tabs.includes('iface')}<button type="button" role="tab" data-cftab="iface" aria-selected={d.tab === 'iface'} onclick={() => (d.tab = 'iface')}>Interface <span class="more">{ifacePicks.length}</span></button>{/if}{#if tabs.includes('own')}<button type="button" role="tab" data-cftab="own" aria-selected={d.tab === 'own'} onclick={() => (d.tab = 'own')}>Your own</button>{/if}
@@ -223,7 +225,7 @@
         <p class="more" data-cfgpown="1">A golden path starts from a template: a starter repository, kept in a portal such as Backstage, with the files and settings every new service begins with. Point to one your portal holds.</p>
         <label class="fld"><span>Where the template lives</span><input data-cff="gpRef" data-cfownref="1" bind:value={d.ownRef} placeholder="default/springboot-service" autocomplete="off" spellcheck="false" aria-describedby="cf-e-own"></label>
         <p class="more" id="cf-own-r">A template your catalog holds, as namespace/name: Pacto reads it when it plans.</p>
-        <div class="actions"><Act class="btn" data-cfuseown="1" why={d.ownRef.trim() ? '' : 'Type where the template is first.'} onclick={() => pick(cfOwnPick(d.ownRef.trim()))}>Continue with this template</Act></div>
+        <div class="actions"><Act class="btn" data-cfuseown="1" why={d.ownRef.trim() ? '' : 'Type where the template is first.'} onclick={() => { pick(cfOwnPick(d.ownRef.trim())); requestAnimationFrame(() => document.getElementById('cf-ph')?.focus()); }}>Continue with this template</Act></div>
         <p class="more" data-cfgpcombine="1"><a href={COMBINE.h}>Start from what you built</a>: the blocks one of your services uses, as one golden path new services start from.</p>
         <p class="more" data-cfgpnone="1">No template yet? {#if tabs.includes('starter')}<button type="button" class="linkb" data-cfgpgo="starter" onclick={() => (d.tab = 'starter')}>Start from a starter</button> Pacto ships, or {/if}<a href="#/sources/connect?step=1" data-cfgpgo="portal">{tabs.includes('starter') ? 'connect' : 'Connect'} your portal</a> so Pacto finds its templates. <a href="https://pacto.run/latest/golden-paths/" target="_blank" rel="noopener">How golden paths work</a></p>
       {:else if d.tab === 'iface' && k === 'offer'}

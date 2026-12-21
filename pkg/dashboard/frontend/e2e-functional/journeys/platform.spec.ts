@@ -35,7 +35,8 @@ test.describe('UC-ENVIRONMENTS', () => {
   test('[UC-ENVIRONMENTS] edge: reordering an environment changes the ladder and removing one asks first', async ({ page }) => {
     await open(page, '#/build/path?focus=' + encodeURIComponent('ladder:test>prod-eu>prod-us'));
     {
-      const mv = view(page).getByRole('button', { name: /^Move .* later$/ }).first();
+      // a move that would make a loop with another ladder is disabled and says why (edTryPath): take one that is not
+      const mv = view(page).getByRole('button', { name: /^Move .* (later|earlier)$/ }).and(page.locator(':enabled')).first();
       await expect(mv).toBeEnabled({ timeout: 3000 });
       const before = await view(page).innerText(); await mv.click();
       await expect.poll(() => view(page).innerText()).not.toBe(before);

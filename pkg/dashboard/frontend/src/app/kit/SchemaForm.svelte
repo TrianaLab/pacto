@@ -317,7 +317,10 @@
   $effect(() => { const g = given; if (!check) untrack(() => { refusals = g; judged = flat(valuesOf(schema, vals)); }); });
   // a refusal at one of this form's fields shows there; one at none of them shows above the fields, in the form of the values
   // set once (an environment's form shows only its own)
-  const at = (k: string) => ((judged[k] ?? '') === String(vals[k] ?? '').trim() ? (refusals ?? []).filter((r) => r.path === prefix + k && shown(r)) : []);
+  // a required field with no value and no default is said at once once the form shows its mistakes (touched): the check's
+  // answer says the same a moment later, so the mistake is on screen from the first frame rather than landing mid-click
+  const missing = (k: string): Refusal[] => { const l = all.find((x) => x.k === k); return touched && check && l?.required && l.s.default === undefined && !String(vals[k] ?? '').trim() ? [{ code: 'ParameterRequired', path: prefix + k, message: `${prefix + k} is required by this offering and has no value` }] : []; };
+  const at = (k: string) => { const rs = (judged[k] ?? '') === String(vals[k] ?? '').trim() ? (refusals ?? []).filter((r) => r.path === prefix + k && shown(r)) : []; return rs.length ? rs : missing(k); };
   const keys = $derived(new Set(all.map((l) => prefix + l.k)));
   const loose = $derived((refusals ?? []).filter((r) => shown(r) && !keys.has(r.path) && (env || atPath ? r.path.startsWith(prefix) : !r.path.startsWith('environments['))));
   const eid = (k: string) => 'sf-e-' + (env ? env + '-' : '') + k.replace(/\W+/g, '-');
