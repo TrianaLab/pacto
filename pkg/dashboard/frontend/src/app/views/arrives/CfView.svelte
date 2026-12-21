@@ -89,7 +89,9 @@
   // say a step 1 mistake
   const gated = $derived(builds && step > 1 && (!d.pick || errs.some((e) => e.step === 1)) && !(useIt && !useIt.key));
   const at = $derived(gated ? 1 : step);
-  $effect(() => { if (gated) history.replaceState(null, '', cfHref(k, 1) + '&why=first'); });
+  // a real navigation, so the route reads step 1 too: a replaced history entry left it at the later step, and a pick then
+  // jumped straight to that step with its mistakes showing
+  $effect(() => { if (gated) location.replace(cfHref(k, 1) + '&why=first'); });
   // a mistake shows once its step was tried or its field touched, and never before its step: a later step's field (the
   // owner of a first publish) is not an error of the pick (path coverage, root cause 3)
   const shows = (e: { f: string; step: number }) => (touched[e.f] || tried[e.step]) && e.step <= at;

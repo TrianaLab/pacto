@@ -71,7 +71,9 @@
   const published = $derived(flow.published.map((x) => x.ref).join(', '));
   // the draft lives in the session until it is published: then it is forgotten, so the next flow starts empty
   $effect(() => { const snap = $state.snapshot(d); try { if (published) sessionStorage.removeItem(KEY(goal)); else sessionStorage.setItem(KEY(goal), JSON.stringify(snap)); } catch { /* storage off: the draft lives for this page */ } });
-  const preview = () => flow.preview();
+  // Plan again numbers each plan, so a plan that comes back the same still shows it ran again
+  let plannedAt = $state(''), planN = $state(0);
+  const preview = () => flow.preview().finally(() => { plannedAt = new Date().toLocaleTimeString(); planN++; });
   const publish = () => flow.publish();
   const sig = $derived(JSON.stringify(changes));
   let planned = '';
@@ -121,7 +123,7 @@
 {:else}
   <h2 id="cf-h" tabindex="-1">Review and publish</h2>
   <section class="cf-rev"><h3 class="h4">What happens</h3><p>{what}</p></section>
-  <section class="cf-rev"><h3 class="h4">Plan</h3>{#if busy && !plans.length}<p class="more" role="status">Pacto is planning {d.name}…</p>{:else if decls}<details class="cf-adv"><summary>Show the declarations the plan publishes</summary><!-- svelte-ignore a11y_no_noninteractive_tabindex --><pre class="code cf-code-pre" tabindex="0">{decls}</pre></details>{#if d.edit}{@const ch = plans.flatMap((p) => p.plan?.changed ?? [])}<p class="more" data-cfchanged="1">{plans.length ? ch.length ? `Changes ${ch.join(', ')}` : 'No change against the published gate' : ''}</p>{/if}{:else if !pErrs.length}<p class="more">{errs.length ? 'Fix the draft first: Pacto plans it once it is complete.' : 'Pacto plans the draft when you open this step.'}</p>{/if}<Act class="btn sm" data-cfplan="1" {busy} why={errs[0] ? `Fix this first: ${errs[0].msg}` : ""} onclick={preview}>Plan again</Act></section>
+  <section class="cf-rev"><h3 class="h4">Plan</h3>{#if busy && !plans.length}<p class="more" role="status">Pacto is planning {d.name}…</p>{:else if decls}<details class="cf-adv"><summary>Show the declarations the plan publishes</summary><!-- svelte-ignore a11y_no_noninteractive_tabindex --><pre class="code cf-code-pre" tabindex="0">{decls}</pre></details>{#if d.edit}{@const ch = plans.flatMap((p) => p.plan?.changed ?? [])}<p class="more" data-cfchanged="1">{plans.length ? ch.length ? `Changes ${ch.join(', ')}` : 'No change against the published gate' : ''}</p>{/if}{:else if !pErrs.length}<p class="more">{errs.length ? 'Fix the draft first: Pacto plans it once it is complete.' : 'Pacto plans the draft when you open this step.'}</p>{/if}<Act class="btn sm" data-cfplan="1" {busy} why={errs[0] ? `Fix this first: ${errs[0].msg}` : ""} onclick={preview}>Plan again</Act>{#if plannedAt && !busy}<span class="more" role="status" data-cfplanned> Plan {planN}, made at {plannedAt}.</span>{/if}</section>
   <section class="cf-rev"><h3 class="h4">Impact</h3><p>No running service changes.</p></section>
   {#if errs.length || pErrs.length}<div class="cf-block" id="cf-blk">{#each errs as e (e.f)}<p>{e.msg}<span class="cf-code" data-code={e.code}></span> <a href={href(e.step)}>Go to step {e.step}</a></p>{/each}{#each pErrs as e, i (i)}<p>{e.message}<span class="cf-code" data-code={e.code}></span></p>{/each}</div>{/if}
   <div class="cf-nav"><span class="cf-nav-l"><a class="btn" href={href(3)}>Back to where and who</a></span><span class="cf-nav-r"><AgentPrompt {spec} /><button type="button" class="btn primary" data-cfpublish="1" disabled={!canPublish} aria-describedby={errs.length || pErrs.length ? 'cf-blk' : undefined} onclick={publish}>{d.mode === 'propose' ? 'Request approval' : `Publish ${d.name || kind}`}</button></span></div>
