@@ -47,9 +47,12 @@ export const asOfText = (iso?: string) => (iso ? localStamp(iso) : '');
 // reader's clock (localStamp), so one label names the zone of them all
 export const tzLabel = () => { try { const tz = Intl.DateTimeFormat().resolvedOptions().timeZone; const s = new Intl.DateTimeFormat('en-US', { timeZoneName: 'short' }).formatToParts(new Date()).find((x) => x.type === 'timeZoneName')?.value; return tz ? `${tz}${s && s !== tz ? ` (${s})` : ''}` : 'your time zone'; } catch { return 'your time zone'; } };
 // hh:mm on the reader's clock
-export const localTime = (t: number) => localStamp(new Date(t).toISOString()).slice(11, 16);
+// a time in milliseconds as localStamp writes it; a time that is no number (a record with no valid time) writes nothing,
+// never a thrown RangeError that blanks the page
+export const localStampAt = (t: number) => (Number.isFinite(t) ? localStamp(new Date(t).toISOString()) : '');
+export const localTime = (t: number) => localStampAt(t).slice(11, 16);
 // the day of a time on the reader's clock, "YYYY-MM-DD", as localStamp writes it
-export const localDay = (t: number) => localStamp(new Date(t).toISOString()).slice(0, 10);
+export const localDay = (t: number) => localStampAt(t).slice(0, 10);
 export const localStamp = (iso?: string) => { const t = Date.parse(iso ?? ''); return Number.isNaN(t) ? (iso ?? '') : new Date(t - new Date(t).getTimezoneOffset() * 6e4).toISOString().slice(0, 16).replace('T', ' '); };
 // money is an amount in its currency code, cents only under 10 (the reader's locale)
 export const money = (v: number, cur: string) => new Intl.NumberFormat(undefined, { style: 'currency', currency: cur, currencyDisplay: 'code', maximumFractionDigits: v < 10 ? 2 : 0 }).format(v);

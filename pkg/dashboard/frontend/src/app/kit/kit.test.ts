@@ -173,6 +173,7 @@ describe('localStamp: the one way every page writes a time (r5 B3, M10)', () => 
     expect(asOfText(t.toISOString())).toBe('2026-11-09 13:11');
     expect([localDay(t.getTime()), localTime(t.getTime())]).toEqual(['2026-11-09', '13:11']);
     expect(asOfText('')).toBe('');
+    expect([localDay(NaN), localTime(NaN)], 'a record with no valid time writes nothing and throws nothing').toEqual(['', '']);
   });
 });
 

@@ -3,7 +3,7 @@
   // selector over it. The per-day counts are the server's buckets for the filters (every filter but time).
   import Fig from '../../kit/Fig.svelte';
   import Rsel from '../../kit/Rsel.svelte';
-  import { fmt, withQ, plural, tzLabel, localStamp } from '../../kit/kit.ts';
+  import { fmt, withQ, plural, tzLabel, localStampAt } from '../../kit/kit.ts';
   import { actGroup, AUD_GROUPS, audIso, type AuditPage } from './ops.ts';
   let { page, lo, hi, rangeTxt }: { page: AuditPage; lo: number; hi: number; rangeTxt: string } = $props();
   const W = 1000, H = 120;
@@ -19,7 +19,7 @@
   const n = $derived(B.length * 4);
   const SIX = 6 * 36e5;
   const cl = (i: number) => Math.max(0, Math.min(n - 1, i));
-  const f = (t: number) => localStamp(new Date(t).toISOString()); // the one time format (cold test 15 M3)
+  const f = localStampAt; // the one time format (cold test 15 M3)
   const stack = (col: number[]) => { let y = H; return col.map((c) => { const h2 = (c / max) * (H - 6); y -= h2; return { c, y, h2 }; }); };
 </script>
 
