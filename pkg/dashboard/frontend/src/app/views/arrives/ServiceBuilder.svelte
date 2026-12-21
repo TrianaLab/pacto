@@ -761,6 +761,18 @@
     const start: Start = k === 'workload' ? { k, workload: '' } : k === 'repo' ? { k, dir: '' } : k === 'external' ? { k, identity: '' } : { k: 'scratch' };
     addService(start, uniqName(c, k === 'external' ? 'external' : `${actor().teams[0] ? actor().teams[0] + '-' : ''}new-service`));
   }
+  // U10: ?adopt=<namespace/kind/name> declares a workload Pacto found, seeded with the proposed contract the door passes:
+  // its name, its proposed owner (owner) and the services it was seen calling (uses, comma separated), once per address
+  let adopted = '';
+  $effect(() => { const ad = qp.get('adopt') ?? ''; if (!ad || !read || !can || me || scope || adopted === ad) return; untrack(() => { adopted = ad; adoptWorkload(ad, qp.get('name') ?? '', qp.get('owner') ?? '', (qp.get('uses') ?? '').split(',').map((x) => x.trim()).filter(Boolean)); }); });
+  function adoptWorkload(workload: string, name: string, owner: string, uses: string[]) {
+    const n = addService({ k: 'workload', workload }, uniqName(c, name || workload.split('/').pop() || 'new-service'));
+    edit(() => {
+      if (owner) n.owner = owner;
+      for (const u of uses) { const t = c.nodes.find((x) => x.kind === 'service' && x.name === u) ?? addNode(c, { kind: 'service', name: u, pub: true }); connect(c, n.id, t.id, P); }
+    });
+    say(`Describing ${workload} as ${n.name}${owner ? `, owned by ${owner} as proposed` : ''}${uses.length ? `, calling ${andList(uses)} as Pacto saw it` : ''}. Check each, then review and publish.`);
+  }
   function onDrop(e: DragEvent, onto: string, g: [number, number]) {
     const key = e.dataTransfer?.getData('text/x-pacto-palette') ?? ''; dragOff = '';
     const it = palette.find((p) => p.key === key); if (!it) return;
