@@ -7,6 +7,7 @@ import { api, type AuditQuery } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
 import { scopeQuery } from './home.ts';
+import { isoStamp } from '../../kit/kit.ts';
 
 type S = components['schemas'];
 export type Stats = S['StatsAnswer'];
@@ -91,7 +92,11 @@ export async function readAuditPage(query: AuditQuery, page: number): Promise<{ 
 export const AUD_WIDE = 1000;
 export const readAuditWide = (query: AuditQuery) => readAudit(query, undefined, AUD_WIDE);
 export const verifyAudit = (e: AuditEvent) => api.auditVerify({ registry: e.registry, repository: e.repository, digest: e.digest, verdict: e.verdict });
-export const exportAudit = (query: AuditQuery, format: 'ndjson' | 'csv') => api.auditExport(query, format);
+// an export's times on the reader's clock with their offset, as every time on the page reads (unified audit round 1, U39,
+// RC34): the server writes UTC, and a file read beside the page would disagree by the reader's offset. A zero time
+// (0001-01-01, a dangling referrer's) stays as it is; verify parses either form.
+export const localTimes = (text: string) => text.replace(/\b(?!0001-)\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z\b/g, (t) => isoStamp(t));
+export const exportAudit = async (query: AuditQuery, format: 'ndjson' | 'csv') => { const r = await api.auditExport(query, format); return { ...r, text: localTimes(r.text) }; };
 
 // The Cost lens: actual spend by one dimension (fleet-cost), one figure per currency, never summed across currencies.
 export type Cost = S['Fleet.CostResult'];

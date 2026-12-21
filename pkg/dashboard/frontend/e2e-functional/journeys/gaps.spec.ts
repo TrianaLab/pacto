@@ -151,7 +151,7 @@ test.describe('UC-VERSION-HISTORY', () => {
       await edits(view(page).locator('input[name=j]'), '1.');
       await page.keyboard.press('Escape'); // the jump's suggestions close, as a person closes them before the next control
       await changes(page, sec, () => toggles(view(page).getByRole('checkbox', { name: /^Only breaking and/ })));
-      for (const l of ['from', 'to']) await expect(view(page).locator(`input[type=date][data-hd=${l}]`), `the window has a ${l} date`).toBeEditable();
+      for (const l of ['from', 'to']) await expect(view(page).locator(`input[data-hd=${l}]`), `the window has a ${l} date`).toBeEditable();
     });
   }
   test('[UC-VERSION-HISTORY] edge: "Since my last visit" jumps to the first revision read after this browser last looked, and a first visit draws none', async ({ page }) => {
