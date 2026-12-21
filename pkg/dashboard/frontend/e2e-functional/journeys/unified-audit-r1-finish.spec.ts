@@ -197,7 +197,7 @@ test.describe('UC-EXTERNAL', () => {
 test.describe('UC-HOME', () => {
   test('[UC-HOME] edge: U13 and U36 a count names its scope and its partial sources, and a team page lists what waits on the team', async ({ page }) => {
     await open(page, '#/');
-    await expect(view(page).locator('#ov-ext summary')).toContainText(/in this view, \d+ in the fleet|outside system/);
+    await expect(view(page).locator('#ov-ext > summary').first()).toContainText(/in this view, \d+ in the fleet|outside system/);
     const sub = view(page).locator('#kpi-sub');
     if (await sub.getAttribute('data-kpi-partial')) await expect(sub).toContainText(/from the sources that answered|unknown/);
     await open(page, '#/teams/payments');
