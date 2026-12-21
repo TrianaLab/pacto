@@ -417,6 +417,13 @@ export function statusLine(s: Pick<Store, 'status' | 'envs'>, order: readonly st
 export const waitsIn = (stores: readonly Store[] | null): Record<string, string> =>
   Object.fromEntries((stores ?? []).flatMap((s) => (s.askedIn ?? []).map((e) => [e, `a restore of ${s.name}`] as const)));
 // The offerings the Data section lists (M11, cold test 3): each store's and everything attached to it. Uses lists the rest.
+// U08: the offerings among those a service claims that hold data, by the family rule storesOf reads, so the Data section
+// lists a claimed database the current revision names no configuration of, never "no database" beside it under Uses
+export async function dataClaims(offerings: readonly string[]): Promise<Set<string>> {
+  const { familyOf } = await import('./offerings.ts');
+  const fs = await Promise.all([...new Set(offerings)].map(async (o) => [o, await familyOf(o, true).catch(() => '')] as const));
+  return new Set(fs.filter(([, f]) => DATA.includes(f ?? '')).map(([o]) => o));
+}
 export const dataOfferings = (stores: readonly Store[]) => new Set(stores.flatMap((s) => [s.offering, ...(s.backup ? [s.backup.offering] : []), ...(s.attached ?? []).map((a) => a.offering)]));
 // cold test 14 C5, 15: the one rule for a box that keeps no backup is the server's (fleet keepsNoBackup): its offering keeps
 // backups, no backup policy is attached and it records its changes in no bucket. The Backups answer says it (noBackup) and
