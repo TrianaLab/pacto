@@ -8,6 +8,7 @@
   import { fmt, withQ, pathOf } from './kit.ts';
   import { kindWord, actWord, AUD_SIGS, type AuditEvent, type AuditPage } from '../data/api/audit.ts';
   import { AUD_RANGES } from '../data/api/ops.ts';
+  import { identity } from './human.ts';
   // events: the ones read, whose environments Where offers; pageKey: the list's page, reset by a new filter
   // extra: what the page adds under More filters (the Audit log's Chain view link)
   let { page, q, events, pageKey = 'ap', extra }: { page: AuditPage; q: URLSearchParams; events: AuditEvent[]; pageKey?: string; extra?: Snippet } = $props();
@@ -15,7 +16,7 @@
   const F = $derived(page.facets);
   const opts = (L: { value: string; count: number }[] | null | undefined, l = (v: string) => v): Opt[] => (L ?? []).map((x) => [x.value, l(x.value), fmt(x.count)]);
   const group = (a: string) => (a.startsWith('agent:') ? 'Agents' : /^(repo|project_path):/.test(a) ? 'CI identities' : a.includes('@') ? 'People' : 'Other identities');
-  const who = $derived(['People', 'Agents', 'CI identities', 'Other identities'].map((g): [string, Opt[]] => [g, opts((F?.actors ?? []).filter((x) => group(x.value) === g))]));
+  const who = $derived(['People', 'Agents', 'CI identities', 'Other identities'].map((g): [string, Opt[]] => [g, opts((F?.actors ?? []).filter((x) => group(x.value) === g), identity)]));
   // Where: the environments the events read name, and any the address selects (the server counts no environment facet)
   const where = $derived.by((): Opt[] => { const sel = (q.get('env') || '').split(',').filter(Boolean); return [...new Set([...events.map((e) => e.environment ?? '').filter(Boolean), ...sel])].map((v) => [v, v, '']); });
   const down = $derived((page.registries ?? []).filter((r) => r.state === 'unknown'));
@@ -40,4 +41,4 @@
     <Lbx id="af-type" key="type" label="Object" multi ph="Find an object type" groups={[['', opts(F?.kinds, kindWord)]]} />
     <Lbx id="af-act" key="act" label="Action" multi ph="Find an action" groups={[['', opts(F?.actions, actWord)]]} />
     <Lbx id="af-obj" key="obj" label="Service or block" multi ph="Find a service or block" groups={[['', opts(F?.objects)]]} />
-  </div>{@render extra?.()}</details></div><LbxChips items={[['actor', 'who'], ['env', 'where'], ['reg', 'registry'], ['sig', 'signature'], ['type', 'object', kindWord], ['act', 'action', actWord], ['obj', 'service or block']]} />
+  </div>{@render extra?.()}</details></div><LbxChips items={[['actor', 'who', identity], ['env', 'where'], ['reg', 'registry'], ['sig', 'signature'], ['type', 'object', kindWord], ['act', 'action', actWord], ['obj', 'service or block']]} />

@@ -95,7 +95,8 @@
   const at = $derived(gated || gatedAt === step ? 1 : step);
   $effect(() => { if (gated) { gatedAt = step; history.replaceState(null, '', cfHref(k, 1) + '&why=first'); } });
   // the address of that redirect says why it landed here (?why=first): step 1 keeps the note until something is picked
-  const backed = $derived(at === 1 && !d.pick && (gated || gatedAt === step || q().get('why') === 'first'));
+  // why is read first, every time, so the address check (data/urlParams.ts) never calls it a name this page ignores
+  const backed = $derived.by(() => { const why = q().get('why') === 'first'; return at === 1 && !d.pick && (gated || gatedAt === step || why); });
   // a mistake shows once its step was tried or its field touched, and never before its step: a later step's field (the
   // owner of a first publish) is not an error of the pick (path coverage, root cause 3)
   const shows = (e: { f: string; step: number }) => (touched[e.f] || tried[e.step]) && e.step <= at;
@@ -200,7 +201,7 @@
     <div class="actions">{#if k === 'offer'}<a class="btn primary" href="#/offerings">See it in the catalog</a>{:else}<a class="btn primary" href="#/build">Back to your platform</a>{/if}<button type="button" class="btn" data-cffresh="1" onclick={fresh}>Start another {kind}</button></div></section>
 {:else}
   <CfStepper goal={k} step={at} />
-  {#if gated || backed}<p class="callout info cf-gatenote" role="status">{k === 'offer' ? 'Pick what to offer first: the choices, where it is available and the review follow from it.' : 'Pick a template first: the choices and the review follow from it.'}</p>{/if}
+  {#if backed || gated}<p class="callout info cf-gatenote" role="status">{k === 'offer' ? 'Pick what to offer first: the choices, where it is available and the review follow from it.' : 'Pick a template first: the choices and the review follow from it.'}</p>{/if}
   {#if !builds}
     <CfOther goal="agent" {kind} step={at} {map} bind:rail={other} />
   {:else if at === 1}
@@ -222,7 +223,7 @@
           <p class="more cf-ask">Not sure? Ask an agent <AgentPrompt spec={ownSpec} /></p></section>
       {:else if d.tab === 'own'}
         <p class="more" data-cfgpown="1">A golden path starts from a template: a starter repository, kept in a portal such as Backstage, with the files and settings every new service begins with. Point to one your portal holds.</p>
-        <label class="fld"><span>Where the template lives</span><input data-cff="gpRef" data-cfownref="1" bind:value={d.ownRef} placeholder="default/springboot-service" autocomplete="off" spellcheck="false" aria-describedby="cf-e-own"></label>
+        <label class="fld"><span>Where the template lives</span><input data-cff="gpRef" data-cfownref="1" bind:value={d.ownRef} placeholder="default/springboot-service" autocomplete="off" spellcheck="false" aria-describedby="cf-own-r"></label>
         <p class="more" id="cf-own-r">A template your catalog holds, as namespace/name: Pacto reads it when it plans.</p>
         <div class="actions"><Act class="btn" data-cfuseown="1" why={d.ownRef.trim() ? '' : 'Type where the template is first.'} onclick={() => { pick(cfOwnPick(d.ownRef.trim())); requestAnimationFrame(() => document.getElementById('cf-ph')?.focus()); }}>Continue with this template</Act></div>
         <p class="more" data-cfgpnone="1">No template yet? {#if tabs.includes('starter')}<button type="button" class="linkb" data-cfgpgo="starter" onclick={() => (d.tab = 'starter')}>Start from a starter</button> Pacto ships, or {/if}<a href="#/sources/connect?step=1" data-cfgpgo="portal">{tabs.includes('starter') ? 'connect' : 'Connect'} your portal</a> so Pacto finds its templates. <a href="https://pacto.run/latest/golden-paths/" target="_blank" rel="noopener">How golden paths work</a></p>
