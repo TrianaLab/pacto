@@ -286,9 +286,9 @@ func writeBudgets(b *strings.Builder) {
 	fmt.Fprintf(b, "\n## Small answers\n\n"+
 		"- Every read answers summary first within %d bytes (%s); detail full raises the cap to %d bytes and still pages.\n"+
 		"- An answer that hits its cap carries capped, whose rest names the call that returns the rest.\n"+
-		"- Every list pages with cursor and page_size (default %d, at most %d) in a stable order; pass nextCursor with the same arguments. "+
-		"A cursor whose snapshot is gone is refused with %s: start again without it.\n",
-		d.AnswerBytes, d.AnswerBytesMeasures, d.FullAnswerBytes, d.PageSize, d.MaxPageSize, refusal.CursorExpired)
+		"- Every list pages with cursor and page_size in a stable order: a fleet list at most %d per page (default %d), pacto_block_list at most %d; "+
+		"pass nextCursor with the same arguments. A cursor whose snapshot is gone is refused with %s: start again without it.\n",
+		d.AnswerBytes, d.AnswerBytesMeasures, d.FullAnswerBytes, d.MaxPageSize, d.PageSize, block.MaxListPage, refusal.CursorExpired)
 }
 
 const agentContextWrites = `

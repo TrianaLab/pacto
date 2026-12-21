@@ -209,8 +209,17 @@ Building is choosing how deep to go: level 1 is the service, level 2 an offering
   Offer infrastructure to teams as an offering (level 2, offering):
     pacto block plan offering/&lt;name&gt; --implements &lt;interface&gt; --registry &lt;registry&gt;
 
+  Change the adapter or platform values an offering's consumers get, by default or per environment (level 2, offering):
+    pacto block plan offering/&lt;name&gt; --set adapter=<adapter ref> --set adapterValues.&lt;field&gt;=&lt;value&gt; --set adapters.&lt;env&gt;.ref=<adapter ref> --registry &lt;registry&gt;
+
+  Make an offering available in an environment, or take it away (level 2, offering):
+    pacto block plan ladder/&lt;name&gt; --set 'environments.&lt;env&gt;.offerings=["&lt;offering&gt;"]' --registry &lt;registry&gt;
+
   Define an interface (level 3, interface):
-    pacto block plan interface/&lt;name&gt; --registry &lt;registry&gt;
+    pacto block plan interface/&lt;name&gt; --start scratch --registry &lt;registry&gt;
+
+  Add a field the teams fill to an interface, with the default a consumer gets (level 3, interface):
+    pacto block plan interface/&lt;name&gt; --set 'core.properties.&lt;field&gt;={"type":"integer","default":&lt;value&gt;,"x-pacto-tier":"tunable"}' --registry &lt;registry&gt;
 
   Change or add an adapter (level 4, adapter):
     pacto block plan adapter/&lt;name&gt; --implements &lt;interface&gt; --registry &lt;registry&gt;
@@ -218,11 +227,17 @@ Building is choosing how deep to go: level 1 is the service, level 2 an offering
   Install a producer and limit its scope (level 5, producer and scope):
     pacto block plan producer/&lt;name&gt; --values-json '{"package":"<ref@digest>","install":[{"member":"&lt;cluster&gt;"}]}'
 
+  Limit the cloud accounts an offering's claims reach (level 5, producer and scope):
+    pacto block plan offering/&lt;name&gt; --set 'allowedAccounts=["&lt;account&gt;"]' --registry &lt;registry&gt;
+
   Add an environment from an offering (platform plane):
     pacto block plan environment-offering/&lt;name&gt; --registry &lt;registry&gt;
 
   Change a Stage, its gates or its approvals (platform plane):
     pacto block plan stage/&lt;name&gt; --registry &lt;registry&gt;
+
+  Read the schema of a Stage, a policy or the platform map before you write one (platform plane):
+    pacto block get stage --detail input_schema
 
 ```
 pacto block [flags]

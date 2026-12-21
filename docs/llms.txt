@@ -69,12 +69,17 @@ Building is choosing how deep to go: level 1 is the service, level 2 an offering
 - Declare a temporary environment the service keeps (level 1, service): pacto_block_plan {kind: service, name, edit: {add_environments: [{name, lifetime: temporary, expires, offering: {ref, compatibility}}]}}. CLI: pacto block plan service/<name> --set 'add_environments=[{"name":"pr-1","lifetime":"temporary","expires":"<time>","offering":{"ref":"<environment offering>","compatibility":"<range>"}}]'
 - Publish a planned change (level 1, service): pacto_block_publish {intent_digest}. CLI: pacto block publish --plan plan.json
 - Deliver a version to an environment (level 1, service): pacto_delivery_operation_plan, then pacto_delivery_operation_propose. CLI: pacto delivery plan --stage <stage> --to <version>
-- Offer infrastructure to teams as an offering (level 2, offering): pacto_block_plan {kind: offering, name, ...}. CLI: pacto block plan offering/<name> --implements <interface> --registry <registry>
-- Define an interface (level 3, interface): pacto_block_plan {kind: interface, name, ...}. CLI: pacto block plan interface/<name> --registry <registry>
+- Offer infrastructure to teams as an offering (level 2, offering): pacto_block_plan {kind: offering, name, edit: {implements: <interface ref>, adapter: <adapter ref>}}. CLI: pacto block plan offering/<name> --implements <interface> --registry <registry>
+- Change the adapter or platform values an offering's consumers get, by default or per environment (level 2, offering): pacto_block_plan {kind: offering, name, edit: {adapter: <adapter ref>, "adapterValues.<field>": <value>, "adapters.<env>.ref": <adapter ref>}}; a value set once is every consumer's default, adapters.<env> overrides it in one environment. CLI: pacto block plan offering/<name> --set adapter=<adapter ref> --set adapterValues.<field>=<value> --set adapters.<env>.ref=<adapter ref> --registry <registry>
+- Make an offering available in an environment, or take it away (level 2, offering): pacto_block_plan {kind: ladder, name, edit: {"environments.<env>.offerings": [<offering>]}}; the platform map lists, per environment, the offerings its services may use. CLI: pacto block plan ladder/<name> --set 'environments.<env>.offerings=["<offering>"]' --registry <registry>
+- Define an interface (level 3, interface): pacto_block_plan {kind: interface, name, start: {scratch: {}}, edit: {...}}. CLI: pacto block plan interface/<name> --start scratch --registry <registry>
+- Add a field the teams fill to an interface, with the default a consumer gets (level 3, interface): pacto_block_plan {kind: interface, name, edit: {"core.properties.<field>": {type, default, "x-pacto-tier": tunable or contract}}}; a field needs a default or a core.required entry, and its tier says whether it may differ per environment. CLI: pacto block plan interface/<name> --set 'core.properties.<field>={"type":"integer","default":<value>,"x-pacto-tier":"tunable"}' --registry <registry>
 - Change or add an adapter (level 4, adapter): pacto_block_plan {kind: adapter, name, ...}. CLI: pacto block plan adapter/<name> --implements <interface> --registry <registry>
 - Install a producer and limit its scope (level 5, producer and scope): pacto_block_plan {kind: producer, name, values: {package, install}}. CLI: pacto block plan producer/<name> --values-json '{"package":"<ref@digest>","install":[{"member":"<cluster>"}]}'
+- Limit the cloud accounts an offering's claims reach (level 5, producer and scope): pacto_block_plan {kind: offering, name, edit: {allowedAccounts: [<account>]}}; each account is one the cloud identity of the offering's producer names (pacto_block_get {ref: producer/<name>, detail: install}). CLI: pacto block plan offering/<name> --set 'allowedAccounts=["<account>"]' --registry <registry>
 - Add an environment from an offering (platform plane): pacto_block_plan {kind: environment-offering, name}. CLI: pacto block plan environment-offering/<name> --registry <registry>
-- Change a Stage, its gates or its approvals (platform plane): pacto_block_plan {kind: stage, name, ...}. CLI: pacto block plan stage/<name> --registry <registry>
+- Change a Stage, its gates or its approvals (platform plane): pacto_block_plan {kind: stage, name, values: {...}}. CLI: pacto block plan stage/<name> --registry <registry>
+- Read the schema of a Stage, a policy or the platform map before you write one (platform plane): pacto_block_get {ref: stage, detail: input_schema} (or ref policy, ladder). CLI: pacto block get stage --detail input_schema
 
 ## Block kinds
 
@@ -122,7 +127,7 @@ Each prompt leads you through one flow over the tools this server serves; a step
 
 - Every read answers summary first within 8192 bytes (encoded CallToolResult: text plus structured content); detail full raises the cap to 65536 bytes and still pages.
 - An answer that hits its cap carries capped, whose rest names the call that returns the rest.
-- Every list pages with cursor and page_size (default 50, at most 500) in a stable order; pass nextCursor with the same arguments. A cursor whose snapshot is gone is refused with CursorExpired: start again without it.
+- Every list pages with cursor and page_size in a stable order: a fleet list at most 500 per page (default 50), pacto_block_list at most 50; pass nextCursor with the same arguments. A cursor whose snapshot is gone is refused with CursorExpired: start again without it.
 
 ## Writes
 
