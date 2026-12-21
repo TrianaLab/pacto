@@ -66,6 +66,19 @@ describe('PageHeader', () => {
       expect(document.querySelector('.asof-t')?.textContent).toBe(asOfText('2026-12-08T12:30:00Z'));
     } finally { live.asOf = ''; }
   });
+  // cold test 16 C7: the browser demo's fixed clock is said to be demo data, and a real host says nothing more
+  it('says demo data beside the as-of in the browser demo only', () => {
+    app = mount(PageHeader, { target: document.body, props: { title: 'payments', asOf: '2026-11-09T12:00:00Z' } });
+    flushSync();
+    expect(document.querySelector('[data-asof-demo]')).toBeNull();
+    unmount(app); document.body.innerHTML = '';
+    (window as unknown as { __pactoReady?: unknown }).__pactoReady = Promise.resolve();
+    try {
+      app = mount(PageHeader, { target: document.body, props: { title: 'payments', asOf: '2026-11-09T12:00:00Z' } });
+      flushSync();
+      expect(document.querySelector('.asoflbl')?.textContent).toBe(`as of ${asOfText('2026-11-09T12:00:00Z')}, demo data`);
+    } finally { delete (window as unknown as { __pactoReady?: unknown }).__pactoReady; }
+  });
   it('leaves the title unfocusable and draws no empty action group by default', () => {
     app = mount(PageHeader, { target: document.body, props: { title: 'Home' } });
     flushSync();

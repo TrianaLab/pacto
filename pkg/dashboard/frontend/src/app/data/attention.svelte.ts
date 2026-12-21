@@ -286,8 +286,18 @@ export async function readInput(sq: Sq, label: string): Promise<AttInput> {
 
 // ── the store: the current scope's answer, and what this tab acted on ──
 // acted keys leave every surface in the same render: the store derives from them synchronously
-export const att = $state<{ input: AttInput | null; acted: string[]; sk: string }>({ input: null, acted: [], sk: '' });
-export function markActed(key: string) { if (!att.acted.includes(key)) att.acted = [...att.acted, key]; }
+// change: what the last change of the count added and removed, in words (cold test 16 C14: the badge went 27, 28, 27, 29
+// with no word); '' before the count first changes in a scope
+export const att = $state<{ input: AttInput | null; acted: string[]; sk: string; change: string }>({ input: null, acted: [], sk: '', change: '' });
+// countChange: what joined and what left the to-do count between two answers of one scope, by title
+export function countChange(was: readonly AttItem[], now: readonly AttItem[]): string {
+  const add = now.filter((x) => !was.some((y) => y.key === x.key)), gone = was.filter((x) => !now.some((y) => y.key === x.key));
+  if (!add.length && !gone.length) return '';
+  const said = (xs: AttItem[]) => xs.slice(0, 3).map((x) => x.title).join('; ') + (xs.length > 3 ? `; ${xs.length - 3} more` : '');
+  return [add.length ? `${add.length} added: ${said(add)}` : '', gone.length ? `${gone.length} done or gone: ${said(gone)}` : ''].filter(Boolean).join('. ');
+}
+const itemsOf = (i: AttInput | null) => (i ? attentionOf({ ...i, acted: new Set(att.acted) })?.items ?? [] : []);
+export function markActed(key: string) { if (!att.acted.includes(key)) { const was = itemsOf(att.input); att.acted = [...att.acted, key]; att.change = countChange(was, itemsOf(att.input)) || att.change; } }
 export function unmarkActed(key: string) { att.acted = att.acted.filter((k) => k !== key); }
 // the current scope's attention; null while unread, and for agents
 export function attention(): Attention | null { return att.input && attentionOf({ ...att.input, acted: new Set(att.acted) }); }
@@ -331,7 +341,8 @@ export async function loadAttention(sq: Sq, label: string) {
   const note = newTodoNote(att.input && att.sk === sk ? todos(att.input) : null, now, shownTodos());
   seeTodos(now.map((x) => x.key));
   if (note) toast(note, { ms: 6000, href: '#/' });
-  att.input = input; att.sk = sk;
+  const ch = att.input && att.sk === sk ? countChange(itemsOf(att.input), itemsOf(input)) : '';
+  att.input = input; att.change = att.sk === sk ? ch || att.change : ''; att.sk = sk;
 }
 // refreshAttention reads the attention of the scope attScope names, once the session's teams are known
 export async function refreshAttention() {
