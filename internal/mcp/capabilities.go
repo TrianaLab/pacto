@@ -26,6 +26,10 @@ type capabilitiesAnswer struct {
 	Modes     []string           `json:"modes"`
 	Authoring []string           `json:"authoring"`
 	Fleet     bool               `json:"fleet"`
+	// FleetSource says how the fleet was turned on and what it reads, so a
+	// fleet the person never passed --fleet for is no surprise (cold test
+	// r15 M21).
+	FleetSource string `json:"fleetSource,omitempty"`
 	Impact    bool               `json:"impact"`
 	Observed  bool               `json:"observed"`
 	Delivery  bool               `json:"delivery"`
@@ -155,6 +159,7 @@ func capabilities(ctx context.Context, req *mcpsdk.CallToolRequest, a Authoring,
 		}
 		out.Modes = append(out.Modes, "fleet")
 		out.Fleet, out.Impact, out.Observed = true, f.Opts.Impact != nil, q.HasObserved()
+		out.FleetSource = fleetSource(f)
 		fleetInstallation(ctx, f.Opts, &in)
 	}
 	var writes []string
@@ -183,6 +188,18 @@ func capabilities(ctx context.Context, req *mcpsdk.CallToolRequest, a Authoring,
 	served := servedBy(a, m)
 	out.Tasks, out.ToolFamilies = tasksServed(func(t string) bool { return served(t) || slices.Contains(out.Authoring, t) }), ToolFamilyModes()
 	return out, nil
+}
+
+// fleetSource is how the fleet f was turned on and the index it reads.
+func fleetSource(f *FleetMode) string {
+	s := "--fleet"
+	if f.TurnedOnBy != "" {
+		s = f.TurnedOnBy + ", which turns on the fleet reads without --fleet"
+	}
+	if f.Index != "" {
+		s += "; it reads every service the organization index " + f.Index + " lists"
+	}
+	return s
 }
 
 // deliveryCapabilities fills in what the delivery mode d adds to out and in,

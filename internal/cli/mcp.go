@@ -194,7 +194,7 @@ func newMCPCommand(svc *app.Service, version string, d deps) *cobra.Command {
 	cmd.Flags().String("sign-key", "", "over stdio: the key file pacto_block_publish signs the agent's drafts, previews, extends and discards with, recorded in no transparency log; "+
 		"a key names no person, so it writes drafts a person accepts and never publishes")
 	cmd.Flags().String("registry", "", "the installation's registry, as host/path such as ghcr.io/acme: pacto_block_list, pacto_block_get and pacto_block_plan read it when a call names none, "+
-		"and pacto_capabilities reports it; over HTTP a plan reads only it")
+		"and pacto_capabilities reports it; over HTTP a plan reads only it. Without --fleet it turns the fleet reads on, reading <registry>/pacto-index unless --index names another, as pacto_capabilities fleetSource says")
 	cmd.Flags().String("delivery-namespace", delivery.PolicyNamespace, "in --delivery mode: "+"namespace Pacto delivery runs in, whose published identity policy (agent, break-glass and human groups, team prefix) says who is an agent and who may answer")
 	cmd.Flags().String("delivery-trust", "", "the trust config delivery records (in --delivery mode), the golden paths pacto_block_plan creates from and the target snapshots (the owner policy declaration plans read included) "+
 		"pacto_impact and --target-snapshot read are verified with (a PEM public key or a YAML trust config: the recorder's key for records, the operator's advertised installation key "+
@@ -524,7 +524,7 @@ func buildFleetMode(cmd *cobra.Command, svc *app.Service, d deps) (*pactomcp.Fle
 	transport, _ := cmd.Flags().GetString("transport")
 	// The Audit log reads the repositories --oci names, as pacto fleet audit does.
 	audit, _ := dashboardAudit(cmd.Context(), fopts.OCIRefs, "", provenanceVerdict(fopts.Provenance), nil)
-	return &pactomcp.FleetMode{Src: src, Live: liveFleet(fopts), Refresh: fleetRefreshInterval, Opts: pactomcp.FleetOptions{
+	return &pactomcp.FleetMode{Src: src, Live: liveFleet(fopts), Refresh: fleetRefreshInterval, TurnedOnBy: cmd.Annotations[fleetTurnedOnBy], Index: fopts.ReadIndex, Opts: pactomcp.FleetOptions{
 		Audit: audit,
 		// Under a view the new revision is never added: the rebuild would read
 		// the unrestricted sources.
@@ -615,6 +615,10 @@ var errReviewNeedsFleet = errors.New("--review needs --fleet: only the fleet too
 // them, or --registry, serves the fleet reads without --fleet.
 var fleetSourceFlags = []string{"target-state", "tf-state", "evidence-url", "mira-source", "backstage-url", "opencost", "traces", "oci", "cache", "k8s", "context", "detected", "target-snapshot", "discover", "index"}
 
+// fleetTurnedOnBy is the annotation impliedFleet records the flag that
+// turned on --fleet under.
+const fleetTurnedOnBy = "pacto.fleet.turnedOnBy"
+
 // impliedFleet turns on --fleet when the server is told where a fleet is
 // (cold test 6, B5): a registry or a fleet source means the agent's flow reads
 // it, so a server given one never answers that pacto_fleet_get is not served.
@@ -630,7 +634,16 @@ func impliedFleet(cmd *cobra.Command, publishMode bool) {
 	}
 	r, _ := f.GetString("registry")
 	if !f.Changed("fleet") && (r != "" || slices.ContainsFunc(fleetSourceFlags, f.Changed)) {
+		by := "--registry"
+		if i := slices.IndexFunc(fleetSourceFlags, f.Changed); i >= 0 {
+			by = "--" + fleetSourceFlags[i]
+		}
 		_ = f.Set("fleet", "true") // a bool flag always takes "true"
+		// pacto_capabilities says which flag turned it on (cold test r15 M21)
+		if cmd.Annotations == nil {
+			cmd.Annotations = map[string]string{}
+		}
+		cmd.Annotations[fleetTurnedOnBy] = by
 	}
 	if on, _ := f.GetBool("fleet"); on && r != "" && !f.Changed("index") {
 		_ = f.Set("index", pactomcp.IndexOf(r)) // a bad registry fails where the block tools read it

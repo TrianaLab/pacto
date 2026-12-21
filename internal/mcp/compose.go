@@ -66,6 +66,11 @@ type FleetMode struct {
 	// Refresh is how often a live server reads Src while an agent
 	// subscribes; zero is 30 seconds.
 	Refresh time.Duration
+	// TurnedOnBy is the flag that turned the fleet on without --fleet
+	// (--registry or a fleet source), "" for --fleet itself; Index is the
+	// organization index it reads, "" for none. pacto_capabilities says
+	// both (cold test r15 M21).
+	TurnedOnBy, Index string
 }
 
 // DeliveryMode serves the delivery tools for one caller. Writes registers

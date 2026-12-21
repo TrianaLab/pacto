@@ -48,6 +48,7 @@ import (
 	"github.com/trianalab/pacto/v5/cmd/gencatalogpack/catalogsrc"
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/internal/cli"
+	pactomcp "github.com/trianalab/pacto/v5/internal/mcp"
 	"github.com/trianalab/pacto/v5/pkg/adapterkit"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/catalogpack"
@@ -127,10 +128,11 @@ Use it from another shell:
   export PACTO_INSECURE_REGISTRIES=%[1]s PACTO_DELIVERY_TRUST=%[5]s KUBECONFIG=%[6]s
   pacto block list --registry %[2]s --kind offering
   pacto block list --registry %[2]s --kind service
-  pacto mcp --registry %[2]s --delivery-trust %[5]s --sign-key %[7]s
+  %[8]s --delivery-trust %[5]s --sign-key %[7]s
 
 PACTO_DELIVERY_TRUST trusts the catalog's and the installation's golden
-paths, and KUBECONFIG names no cluster, so nothing reads one.
+paths, and KUBECONFIG names no cluster, so nothing reads one: the MCP server
+serves the fleet reads and the block tools, and no --delivery.
 Publish with the installation key: --sign-key %[3]s
 
 An agent drafts and previews with its own key, %[7]s: a key names
@@ -139,7 +141,15 @@ above signs pacto_block_publish's drafts and previews with it; on the CLI:
   pacto block publish --plan plan.json --draft --sign-key %[7]s --rekor-url "" --registry %[2]s
   pacto block preview --plan plan.json --draft --sign-key %[7]s --rekor-url "" --registry %[2]s
 The registry forgets everything when this command stops (Ctrl+C).
-`, s.host, s.registry, s.installKey, s.installPub, s.trust, filepath.Join(filepath.Dir(s.trust), "no-cluster"), s.agentKey)
+`, s.host, s.registry, s.installKey, s.installPub, s.trust, filepath.Join(filepath.Dir(s.trust), "no-cluster"), s.agentKey, mcpCommand(s.registry))
+}
+
+// mcpCommand is the pacto mcp the seed prints, every flag explicit (cold
+// test r15 M21): pacto_capabilities then reports the fleet this command
+// passed, with the index it reads. It is the restart command less
+// --delivery, since the seed has no cluster.
+func mcpCommand(registry string) string {
+	return strings.Replace(pactomcp.RestartCommand(registry), " --delivery", "", 1)
 }
 
 // trustConfig is the trust config whose template keys are the catalog's

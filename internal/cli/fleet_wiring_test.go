@@ -976,8 +976,8 @@ func TestMCPFleetSourceServesTheFleet(t *testing.T) {
 			t.Fatal(err)
 		}
 		impliedFleet(mcp, false)
-		if on, _ := mcp.Flags().GetBool("fleet"); !on {
-			t.Errorf("%v: --fleet stays off", args)
+		if on, _ := mcp.Flags().GetBool("fleet"); !on || mcp.Annotations[fleetTurnedOnBy] != args[0] {
+			t.Errorf("%v: --fleet stays off, or the flag that turned it on is not recorded: %v", args, mcp.Annotations)
 		}
 	}
 	cmd := NewRootCommand(app.NewService(nil, nil), VersionInfo{Version: "test"})

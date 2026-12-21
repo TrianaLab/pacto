@@ -364,3 +364,18 @@ func TestNoLadderWriteTool(t *testing.T) {
 		t.Fatalf("the inbox and environments reads describe the installation ladder: %d tools do", mentions)
 	}
 }
+
+// TestCapabilitiesSaysWhatTurnedTheFleetOn (cold test r15 M21): a fleet the
+// person never passed --fleet for says which flag turned it on and the
+// index it reads; one --fleet turned on says so.
+func TestCapabilitiesSaysWhatTurnedTheFleetOn(t *testing.T) {
+	m := composedModes(t, false)
+	m.Fleet.TurnedOnBy, m.Fleet.Index = "--registry", "reg.io/acme/pacto-index"
+	if got := capabilitiesOf(t, Authoring{}, m)["fleetSource"]; got != "--registry, which turns on the fleet reads without --fleet; it reads every service the organization index reg.io/acme/pacto-index lists" {
+		t.Fatalf("%v", got)
+	}
+	m.Fleet.TurnedOnBy, m.Fleet.Index = "", ""
+	if got := capabilitiesOf(t, Authoring{}, m)["fleetSource"]; got != "--fleet" {
+		t.Fatalf("%v", got)
+	}
+}
