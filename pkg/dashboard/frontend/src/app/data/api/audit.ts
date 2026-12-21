@@ -1,6 +1,6 @@
 // The Audit log vocabulary and the one read of an object's events (frontend-01): what an event is in words, when, who,
 // where its object lives and its signature, shared by the Audit log page and every page's Audit log section.
-import { identity, operationName } from '../../kit/human.ts';
+import { identity, operationName, dayTwo, opPast } from '../../kit/human.ts';
 import { api } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
@@ -18,7 +18,9 @@ const ACT_WORDS: Record<string, string> = { held: 'waiting', sbomAttached: 'SBOM
 // A change made outside a plan (the change recorder, io.pacto.action outsidePlan<Outcome>): its outcome in plain words.
 const OUTSIDE_PLAN: Record<string, string> = { outsidePlanAttempted: 'tried a change', outsidePlanApplied: 'changed', outsidePlanNotRecorded: 'made changes Pacto could not record on', outsidePlanDelayed: 'made changes not yet recorded on' };
 export const outsidePlan = (a?: string) => !!a && a.startsWith('outsidePlan');
-export const actWord = (a?: string) => (a ? ACT_WORDS[a] ?? OUTSIDE_PLAN[a] ?? (outsidePlan(a) ? 'changed' : a) : 'stored');
+export const actWord = (a?: string) => (a ? ACT_WORDS[a] ?? OUTSIDE_PLAN[a] ?? (opPast(a) || (outsidePlan(a) ? 'changed' : a)) : 'stored');
+// audKind: what an event is, in words: a decision record whose action is a day-2 operation is an operation record (U12)
+export const audKind = (e: { kind: string; action?: string }) => (/vnd\.pacto\.decision/.test(e.kind) && dayTwo(e.action) ? 'operation' : kindWord(e.kind));
 // Where an event happened: its environment and the cluster it was seen on, when it names them.
 export const audWhere = (e: { environment?: string; cluster?: string }) => [e.environment, e.cluster && e.cluster !== e.environment ? `on ${e.cluster}` : ''].filter(Boolean).join(' ');
 // The version an event names: its first tag, without the action a record of the same version may append to keep its tag

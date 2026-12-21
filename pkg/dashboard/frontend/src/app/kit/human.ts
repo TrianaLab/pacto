@@ -10,6 +10,16 @@ const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 // brand names that look like a code stay as written
 const BRAND = new Set(['GitHub', 'GitLab', 'JavaScript', 'TypeScript', 'PagerDuty', 'OpenTelemetry', 'OpenCost', 'PostgreSQL', 'MySQL', 'MongoDB', 'CloudNativePG']);
 
+// The day-2 operations (unified audit round 1, U12, RC11): a restart, freeze, scale or secret rotation is an operation
+// record, never a promotion. dayTwo names one by its type (a full type or its last segment) as a noun ('Restart') and in
+// the past tense ('restarted'), or null for a promotion, a rollback or an autonomy change; every row, record page and
+// Timeline reads it from here.
+const PAST: Record<string, string> = { restart: 'restarted', pause: 'froze', freeze: 'froze', resume: 'unfroze', unfreeze: 'unfroze', 'scale-override': 'scaled', 'rotate-secret': 'rotated the secret of', backup: 'backed up', restore: 'restored' };
+export const dayTwo = (type?: string): { noun: string; past: string } | null => { const k = (type ?? '').split('/').pop() ?? ''; return PAST[k] ? { noun: OPS[k], past: PAST[k] } : null; };
+// opPast: an action an Audit log row names in the past tense: a day-2 operation, a promotion or a rollback ('' for any
+// other action)
+export const opPast = (a?: string): string => dayTwo(a)?.past ?? ({ promote: 'promoted', rollback: 'rolled back' } as Record<string, string>)[a ?? ''] ?? '';
+
 // identity: oidc:<email> reads the email, agent:refunds-agent reads refunds-agent (agent), a Kubernetes
 // service account reads its name (agent), and "x on behalf of y" keeps both
 export const identity = (who: string): string => actorWord(who);
