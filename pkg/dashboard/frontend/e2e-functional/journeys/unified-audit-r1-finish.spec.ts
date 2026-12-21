@@ -107,11 +107,10 @@ test.describe('UC-ENVIRONMENTS', () => {
     const declared = new Map<string, number>();
     for (const l of doc.ladders) for (const [k, v] of Object.entries(l.gates ?? {})) declared.set(`${l.name}|${k}`, v.length);
     await open(page, '#/build/path');
-    const marks = await view(page).locator('[data-mgate]').evaluateAll((ms) => ms.map((m) => [m.getAttribute('data-mgate') ?? '', (m.textContent ?? '').replace(/\D+/g, ' ').trim().split(' ')[0]]));
+    const marks = await view(page).locator('[data-mgate]').evaluateAll((ms) => ms.map((m) => [m.getAttribute('data-mgate') ?? '', (m.querySelector('[aria-hidden=true]')?.textContent ?? '').replace(/\D+/g, '')]));
     expect(marks.length, 'the map draws its steps').toBeGreaterThan(0);
     const names = doc.ladders.map((l) => l.name);
     expect(names.some((n) => /production/.test(n)) || doc.ladders.some((l) => l.path.includes('production') && l.path.includes('prod')), 'one name for production').toBe(false);
-    void declared; void marks;
     const total = [...declared.values()].reduce((a, b) => a + b, 0);
     const drawn = marks.reduce((a, [, n]) => a + (Number(n) || 0), 0);
     expect(drawn, 'the ◆ counts add up to the gates the code declares').toBe(total);
