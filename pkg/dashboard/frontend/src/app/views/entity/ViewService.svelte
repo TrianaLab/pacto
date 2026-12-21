@@ -3,7 +3,7 @@
   import DataStores from './DataStores.svelte';
   import { prereqsOf, blocksOfRevision, answersIn } from '../../data/prereq.ts';
   import LogView from '../../kit/LogView.svelte';
-  import { storesOf, dataOfferings, dataSummary, type Store } from '../../data/api/databox.ts';
+  import { storesOf, dataOfferings, dataSummary, waitsIn, type Store } from '../../data/api/databox.ts';
   import PendingDrafts from '../../kit/PendingDrafts.svelte';
   import { gateName } from '../../kit/vocab.ts';
   // viewService (#600 M16 phase 7): the EntityPage shell with the tabs Overview | Changes | History | Cost. Overview answers
@@ -216,7 +216,7 @@
 {#if tab === 'overview'}
 <Strip4 name={m.name} status={m.status} headline={false} />
 <PendingDrafts kind="service" name={m.name} />
-<SvcLadder {m} title="Where it runs" />
+<SvcLadder {m} title="Where it runs" waits={waitsIn(Array.isArray(stores) ? stores : null)} />
 <!-- cold test 12 C12, 13 B6: the Data section always sits here, near the top beside where it runs, whatever it holds and
      however the reads land, so it never moves between loads -->
 <!-- cold test 14 C10: a shared gateway holding no data shows no data empty state -->

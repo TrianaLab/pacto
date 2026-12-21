@@ -314,7 +314,7 @@ const DATA = ['relational', 'keyValue', 'object', 'queue', 'volume', 'block'];
 // arrives: the version it first arrives in, set where that version does not run yet; asked: the restores asked for and not
 // done yet in any environment (cold test 13 M4)
 // noBackupIn: the environments where it keeps no backup (keepsNoBackup), the one record its warnings read (cold test 14 C5)
-export type Store = { name: string; offering: string; status: string; tone: 'ok' | 'warn' | 'err' | 'wait'; noBackupIn?: string[]; backed: boolean; backup?: { name: string; offering: string } | null; attached?: { name: string; offering: string }[]; live?: string; kind?: string; envs?: { env: string; status: string; tone: Store['tone']; arrives?: string; added?: string; run?: BoxRun }[]; asked?: number };
+export type Store = { name: string; offering: string; status: string; tone: 'ok' | 'warn' | 'err' | 'wait'; noBackupIn?: string[]; backed: boolean; backup?: { name: string; offering: string } | null; attached?: { name: string; offering: string }[]; live?: string; kind?: string; envs?: { env: string; status: string; tone: Store['tone']; arrives?: string; added?: string; run?: BoxRun }[]; asked?: number; askedIn?: string[] };
 // the word a data offering's family reads as
 const KIND_WORD: Record<string, string> = { relational: 'database', keyValue: 'cache', object: 'bucket', queue: 'queue', volume: 'volume', block: 'volume' };
 export const kindWord = (family: string) => KIND_WORD[family] ?? 'data store';
@@ -357,7 +357,7 @@ export async function storesOf(service: string): Promise<Store[] | null> {
     const worst = byEnv.length ? byEnv.reduce<Store['tone']>((w, e) => (TONE_RANK[e.tone] < TONE_RANK[w] ? e.tone : w), 'ok') : toneOf(live, bs);
     return { name: c.name, offering: c.offering, kind: kindWord(fams.get(c.offering) ?? ''), backed: per.some(showsBackups), backup: b?.policy ? { name: b.policy.configuration, offering: b.policy.offering } : null,
       attached: cfgs.filter((x) => c.uses.includes(x.name)).map((x) => ({ name: x.name, offering: x.offering })), live, status: [live, bs.status].filter(Boolean).join(' · ') || 'no report yet', tone: worst, envs: byEnv,
-      asked: per.flatMap((x) => x?.pending ?? []).filter((x) => x.type !== 'backup').length, noBackupIn: envs.filter((_, i) => keepsNoBackup(per[i])) };
+      asked: per.flatMap((x) => x?.pending ?? []).filter((x) => x.type !== 'backup').length, askedIn: envs.filter((_, i) => (per[i]?.pending ?? []).some((x) => x.type !== 'backup')), noBackupIn: envs.filter((_, i) => keepsNoBackup(per[i])) };
   }));
 }
 // The backup status of a box across the environments it runs in (cold test 12 C8): the newest backup any of them took
@@ -399,6 +399,10 @@ export function statusLine(s: Pick<Store, 'status' | 'envs'>, order: readonly st
   const words = [...groups].map(([k, en]) => (k === '\0' ? `not in ${andList(en)} yet` : k === NO_REPORT ? `${NO_REPORT} from ${andList(en)}` : `${k} in ${andList(en)}`));
   return `${words.join(', ')}${nd ? ` (${arrivesWords(nd.arrives!, nd.added)})` : ''}`;
 }
+// cold test 15 M7: what waits in each environment for a person, named from the stores' records: a restore of a box asked
+// for there. The Stage's waiting line reads it when the Stage names no version that waits.
+export const waitsIn = (stores: readonly Store[] | null): Record<string, string> =>
+  Object.fromEntries((stores ?? []).flatMap((s) => (s.askedIn ?? []).map((e) => [e, `a restore of ${s.name}`] as const)));
 // The offerings the Data section lists (M11, cold test 3): each store's and everything attached to it. Uses lists the rest.
 export const dataOfferings = (stores: readonly Store[]) => new Set(stores.flatMap((s) => [s.offering, ...(s.backup ? [s.backup.offering] : []), ...(s.attached ?? []).map((a) => a.offering)]));
 // cold test 14 C5, 15: the one rule for a box that keeps no backup is the server's (fleet keepsNoBackup): its offering keeps

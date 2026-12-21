@@ -86,3 +86,18 @@ describe('an attached bucket', () => {
     expect(stores![0].attached).toEqual([{ name: 'archive', offering: 'bucket' }]);
   });
 });
+
+// cold test 15 M7: a waiting line names what waits (a restore) and the person, never a lowercase login
+describe('what waits', () => {
+  it('names a restore asked for in an environment', async () => {
+    const { waitsIn } = await import('./databox.ts');
+    expect(waitsIn([{ name: 'postgresql', offering: 'postgresql', status: '', tone: 'ok', backed: true, askedIn: ['test'] }])).toEqual({ test: 'a restore of postgresql' });
+    expect(waitsIn(null)).toEqual({});
+  });
+  it('names a person as the header does', async () => {
+    const { personWord } = await import('../../kit/kit.ts');
+    expect(personWord('alice@example.com', 'sam@example.com')).toBe('Alice');
+    expect(personWord('alice@example.com', 'alice@example.com')).toBe('you');
+    expect(personWord('', 'x')).toBe('');
+  });
+});
