@@ -20,9 +20,10 @@ export type Mode =
   | { kind: 'missing'; section: string }
   // the blast emphasis: a highlighted item's service and its direct neighbours (node keys); the rest is context
   | { kind: 'blast'; nodes: ReadonlySet<string> }
-  // the Security lens: services by their highest open vulnerability; Pacto reads no vulnerability source yet,
-  // so every service is Unknown (hatched), never clean, and an external system is not judged
-  | { kind: 'security' }
+  // the Security lens (unified audit round 1, U37): carriers are the services whose running revision carries an open
+  // advisory, as the overview reads them, drawn red with the rest as grey context; null when no vulnerability evidence
+  // was read, so every service is Unknown (hatched), never clean. An external system is not judged
+  | { kind: 'security'; carriers: ReadonlySet<string> | null }
   | null;
 
 /** An edge's difference as the gap kind it is. */
@@ -46,7 +47,7 @@ export function nodeEmphasis(n: MapNode, m: Mode): boolean {
   if (m.kind === 'problems') return isProblem(n.severity);
   if (m.kind === 'gaps') return !!n.match && m.gaps.has(n.match as GapKind);
   if (m.kind === 'blast') return m.nodes.has(n.key);
-  if (m.kind === 'security') return !n.external;
+  if (m.kind === 'security') return !n.external && (!m.carriers || m.carriers.has(n.name));
   // An unjudged service (no completeness) is not complete, nor known to miss anything.
   const missing = n.missing ?? [];
   return m.section === 'any' ? missing.length > 0 : missing.includes(m.section);
@@ -79,7 +80,7 @@ export function groupEmphasis(g: MapGroup, m: Mode): boolean {
 /** groupModeLine is the line a group bubble shows under its count in a mode, or null. */
 export function groupModeLine(g: MapGroup, m: Mode): string | null {
   if (!m || m.kind === 'blast') return null;
-  if (m.kind === 'security') return 'vulnerabilities unknown';
+  if (m.kind === 'security') return m.carriers ? null : 'vulnerabilities unknown';
   if (m.kind === 'problems') return `${formatCount(g.attention.errors + g.attention.warnings)} problems`;
   if (m.kind === 'gaps') return countOf(gapCount(g.match, m.gaps), 'gap');
   return g.percentComplete == null ? 'not judged' : `${g.percentComplete}% complete`;

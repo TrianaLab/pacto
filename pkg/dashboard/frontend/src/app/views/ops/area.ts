@@ -83,10 +83,10 @@ export const pages = [
       const query = auditQuery(p);
       const chain = p.get('view') === 'chain';
       const focus = (p.get('focus') || '').replace(/^ev:/, '');
-      const [{ page }, wide] = await Promise.all([readAuditPage(query, chain ? 1 : pageParam('ap', Infinity, p)), chain || focus ? readAuditWide(query) : null]);
+      const [{ page }, wide, teams] = await Promise.all([readAuditPage(query, chain ? 1 : pageParam('ap', Infinity, p)), chain || focus ? readAuditWide(query) : null, readTeams()]);
       // a zoomed event outside the filtered view is looked up by its digest
       const ev = focus ? (wide?.events?.find((e) => e.digest === focus) ?? (await readAudit({ match: focus })).events?.find((e) => e.digest === focus) ?? null) : null;
-      return { page, wide, ev, nearest: page.total ? null : await nearestOf(query) };
+      return { page, wide, ev, teams: teams ?? [], nearest: page.total ? null : await nearestOf(query) };
     },
   }),
   page({ match: at('sources', (s) => !s || s === 'touched' || s === 'clusters' || s === 'repositories'), view: SrcHub, load: async () => { const [src, evidence] = await Promise.all([readSources(), readEvidence()]); return { src: { ...src, evidence } }; } }),

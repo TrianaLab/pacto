@@ -14680,7 +14680,7 @@ export interface components {
         SegmentGate: {
             /** @description The gate block the published platform map names for this gate on this step; empty for a gate only the Stages' delivery declarations set */
             block?: string;
-            /** @description The platform's check on this step: the platform map names its gate block, or every Stage the caller may read on this step runs it, whatever service or team the read narrows to; false is a check only some services added */
+            /** @description The platform's check on this step: the published platform map names its gate block; false is a check only the Stages' delivery declarations add (added by the services), however many Stages run it */
             platform: boolean;
             /** @description The rule, in words */
             rule: string;
@@ -15803,6 +15803,10 @@ export interface operations {
                 until?: string;
                 /** @description A digest, or name@version, the events contain */
                 match?: string;
+                /** @description Narrows the events to the services of the person looking (me), of their teams (teams) or keeps the whole fleet (fleet), as every scoped page reads Showing; a scope that cannot be resolved keeps the whole fleet */
+                scope?: "me" | "teams" | "fleet";
+                /** @description With scope=teams: comma-separated canonical owner keys the reader chose; never reported as membership */
+                teams?: string;
                 /** @description Events per page */
                 limit?: number;
                 /** @description The next cursor of the previous page */
@@ -15868,6 +15872,10 @@ export interface operations {
                 until?: string;
                 /** @description A digest, or name@version, the events contain */
                 match?: string;
+                /** @description Narrows the events to the services of the person looking (me), of their teams (teams) or keeps the whole fleet (fleet), as every scoped page reads Showing; a scope that cannot be resolved keeps the whole fleet */
+                scope?: "me" | "teams" | "fleet";
+                /** @description With scope=teams: comma-separated canonical owner keys the reader chose; never reported as membership */
+                teams?: string;
                 /** @description Export format */
                 format?: "ndjson" | "csv";
             };

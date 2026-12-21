@@ -13,6 +13,7 @@
   import AudCard from './AudCard.svelte';
   import AudChain from './AudChain.svelte';
   import AudSaved from './AudSaved.svelte';
+  import ShowChip from '../home/ShowChip.svelte';
   import { fmt, plural, withQ, localTime, localStamp, tzLabel } from '../../kit/kit.ts';
   import { ago } from './ops.ts';
   import { toast, openDialog, closeDialog } from '../../ui.svelte.ts';
@@ -23,7 +24,8 @@
 
   // nearest: when nothing matches, the newest event with the time window (and then the person) dropped, so the empty state
   // says where the nearest one is ('Nearest: last prod change 3 days ago')
-  let { page, wide, ev, route, nearest = null }: { page: AuditPage; wide: AuditPage | null; ev: AuditEvent | null; route: Route; nearest?: { e: AuditEvent; what: string } | null } = $props();
+  // teams: the teams Showing offers, the one scope selector every scoped page has (U37)
+  let { page, wide, ev, route, teams = [], nearest = null }: { page: AuditPage; wide: AuditPage | null; ev: AuditEvent | null; route: Route; teams?: string[]; nearest?: { e: AuditEvent; what: string } | null } = $props();
   const wq = $derived.by(() => { void route; return (b: string, o: Record<string, string>) => withQ(b, o); });
   const p = $derived(route.query);
   const sel = (k: string) => (p.get(k) || '').split(',').filter(Boolean);
@@ -108,7 +110,8 @@
 {#snippet shown()}{#if chainV && !unk}<AudChain events={wide?.events ?? []} more={!!wide?.next} {route} />{:else}{@render stream()}{/if}{/snippet}
 
 <svelte:window onresize={zoomUnder} onkeydown={(e) => zoomOutKey(e, !!ev)} />
-<PageHeader title="Audit log" n="Who changed what, where and when." asOf={page.asOf} {code} {actions} /><p class="actions aud-sv"><label class="fld"><span class="visually-hidden">Name of the saved view</span><input data-aud-name placeholder={autoName} bind:value={vname} autocomplete="off" spellcheck="false" onkeydown={(e) => e.key === 'Enter' && save()}></label><button type="button" class="btn" data-aud-save="1" onclick={save}>Save this view</button></p><AudSaved views={saved} onrename={rename} onremove={unsave} />
+{#snippet mid()}<ShowChip {teams} row={false} />{/snippet}
+<PageHeader title="Audit log" n="Who changed what, where and when." asOf={page.asOf} {code} {actions} {mid} /><p class="actions aud-sv"><label class="fld"><span class="visually-hidden">Name of the saved view</span><input data-aud-name placeholder={autoName} bind:value={vname} autocomplete="off" spellcheck="false" onkeydown={(e) => e.key === 'Enter' && save()}></label><button type="button" class="btn" data-aud-save="1" onclick={save}>Save this view</button></p><AudSaved views={saved} onrename={rename} onremove={unsave} />
 <AudStrip {page} {lo} {hi} {rangeTxt} />
 <TimelineFilters {page} q={p} events={page.events ?? []}>{#snippet extra()}<p class="more aud-chainl"><a href={wq('#/audit', { view: chainV ? '' : 'chain', focus: '', ap: '', cp: '' })} data-aud-chain="1">{chainV ? 'Back to the list' : 'Chain view'}</a> {chainV ? '' : 'the signature chain of every object, for auditors'}</p>{/snippet}</TimelineFilters><div class="aud-f">{#if range === 'custom'}<span class="aud-cust"><label class="fld"><span>From</span><input type="datetime-local" data-f="from" value={audIso(new Date(lo))} onchange={(e) => setF('from', e.currentTarget.value)}></label><label class="fld"><span>To</span><input type="datetime-local" data-f="to" value={audIso(new Date(Math.min(hi, Date.now())))} onchange={(e) => setF('to', e.currentTarget.value)}></label></span>{/if}</div>
 <p class="more aud-comp" title={regs.map((r) => `${r.registry}: ${r.state === 'read' ? `${fmt(r.events)} events` : 'Unknown'}`).join('\n')}>Reading {regs.length - down.length} of {plural(regs.length, 'registry', 'registries')}{#each down as d (d.registry)}{' · '}<span>{d.registry} · Unknown{d.asOf ? `: unreachable since ${localStamp(d.asOf).slice(11, 16)}` : ''}; its events are not counted</span>{/each}</p>

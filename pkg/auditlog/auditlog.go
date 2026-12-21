@@ -95,6 +95,9 @@ type Filter struct {
 	// Environments keeps the events about these environments
 	// (io.pacto.environment); an event that names none never passes it.
 	Environments []string
+	// Within keeps the events whose object it admits: the Showing filter's
+	// services (a team's); nil keeps every event. Like Match it is no facet.
+	Within       func(object string) bool
 	Since, Until time.Time
 	Match        string
 	Limit        int
@@ -335,7 +338,8 @@ func (f Filter) fails(sets [nFilters]map[string]bool, e *ociindex.Entry, danglin
 // refuses reports whether Match, the repository list or the environment list
 // refuses e.
 func (f Filter) refuses(e *ociindex.Entry) bool {
-	return !f.matches(e) || (len(f.Repositories) > 0 && !slices.Contains(f.Repositories, e.Repository)) || (len(f.Environments) > 0 && !slices.Contains(f.Environments, e.Environment))
+	return !f.matches(e) || (len(f.Repositories) > 0 && !slices.Contains(f.Repositories, e.Repository)) || (len(f.Environments) > 0 && !slices.Contains(f.Environments, e.Environment)) ||
+		(f.Within != nil && !f.Within(e.Object))
 }
 
 func (f Filter) matches(e *ociindex.Entry) bool {
