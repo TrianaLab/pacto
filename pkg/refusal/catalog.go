@@ -684,7 +684,7 @@ var catalog = []Entry{
 	{Code: WouldDenyObservedFlow, Family: FamilyApply, Meaning: "Pacto checked the calls it observed against the connections the contracts declare and one is undeclared, so the default-deny NetworkPolicy would deny it", Next: "declare the dependency in the caller's contract (connect it in the service builder), or stop the call before default deny is on", MCP: "pacto_block_plan"},
 
 	// provision
-	{Code: OfferingNotAccepted, Family: FamilyProvision, Meaning: "Pacto checked that the offering is accepted and in the dependency's range, and it is inferred, refused or outside it", Next: "pacto fleet offerings", MCP: "pacto_fleet_search"},
+	{Code: OfferingNotAccepted, Family: FamilyProvision, Meaning: "Pacto checked that the offering is accepted and in the dependency's range, and it is inferred, refused or outside it", Next: "pacto block list --kind offering", MCP: `pacto_block_list {"kind":"offering"}`},
 	{Code: DestructiveNeedsPerson, Family: FamilyProvision, Meaning: "Pacto checked the provision change and it deletes, replaces or shrinks a stateful offering, which only a person decides", Next: "a person approves: pacto delivery approve <operation>", MCP: explain, Person: true},
 	{Code: ProviderCannotSatisfy, Family: FamilyProvision, Meaning: "Pacto checked that the offering meets what the dependency requires of it, and it does not", Next: "pick an offering that meets the requirement", MCP: "pacto_fleet_search"},
 	{Code: ProvisionTooLarge, Family: FamilyProvision, Meaning: "Pacto checked the size of the provision plan and it asks for more changes in one environment than one plan carries", Next: "split the change across versions", MCP: explain},

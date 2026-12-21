@@ -652,7 +652,7 @@ func TestEditBeforeItExists(t *testing.T) {
 	set := &block.Edit{Set: map[string]any{"summary": "x"}}
 	_, err := pl.Plan(t.Context(), block.Change{Kind: block.KindService, Name: "pay", Start: &block.Start{Scratch: &block.Scratch{}}, Edit: set})
 	r, _ := refusal.As(err)
-	if r == nil || r.CLI != "pacto init pay, then pacto block plan service/./pay --set ..." || !strings.Contains(r.MCP, `pacto_create {"name":"pay"}`) || !strings.Contains(r.Message, "publish the new service first") {
+	if r == nil || r.CLI != "pacto init pay, then pacto block plan service/./pay --set ..." || !strings.Contains(r.MCP, `pacto_block_plan {"kind":"service","name":"pay","start":`) || !strings.Contains(r.Message, "publish the new service first") {
 		t.Fatalf("%+v", r)
 	}
 	accept := &block.Edit{Set: map[string]any{"summary": "x"}, Accept: []block.AcceptRange{{}}}
