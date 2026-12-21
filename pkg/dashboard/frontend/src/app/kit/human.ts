@@ -26,7 +26,15 @@ export const identity = (who: string): string => actorWord(who);
 
 // operationName: a day-2 operation's generated name (payments-restart-50-restart, payments-freeze-42-freeze) reads
 // "Restart of payments"; any other name stays as it is
+// A member cluster's records name it by its target-snapshot source, targets-<uid> (a cluster approval): they read as the
+// cluster's name where a clusters read named it, else as a member cluster, never the raw uid (U24)
+const CLUSTER_SRC = /^targets-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
+const clusterNames = new Map<string, string>();
+export const nameClusters = (cs: readonly { uid?: string; name?: string }[]) => { for (const c of cs) if (c.uid && c.name) clusterNames.set(c.uid, c.name); };
+export const isClusterSource = (name: string) => CLUSTER_SRC.test(name);
 export function operationName(name: string): string {
+  const cl = name.match(CLUSTER_SRC);
+  if (cl) return clusterNames.has(cl[1]) ? `cluster ${clusterNames.get(cl[1])}` : 'a member cluster';
   const m = name.match(/^(.+?)-(restart|pause|freeze|resume|unfreeze|scale-override|rotate-secret|promote|rollback|backup|restore)-\d+(?:-[a-z-]+)?$/);
   return m ? `${OPS[m[2]]} of ${m[1]}` : name;
 }
