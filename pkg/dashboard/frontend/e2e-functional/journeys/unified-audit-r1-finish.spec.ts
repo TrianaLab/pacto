@@ -1,7 +1,7 @@
 // Unified audit round 1, the items lanes 1 and 3 left: one regression journey per finding, each over the shared rule
 // that fixes its class (docs/superpowers/plans/2026-12-21-unified-audit-round-1.md).
 import fs from 'fs';
-import yaml from 'js-yaml';
+import * as yaml from 'js-yaml';
 import { test, expect, open, view } from './lib';
 
 test.describe('UC-AUDIT', () => {
