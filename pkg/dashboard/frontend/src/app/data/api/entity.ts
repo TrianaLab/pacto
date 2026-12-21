@@ -908,8 +908,12 @@ export const evidenceOf = (kinds: string[]): string[] => [...EVIDENCE.filter(([,
 // srcs are the data sources that report the cluster (fleet-providers' meta), null when Pacto could not read them.
 export type ClusterSrc = { id: string; label: string; kind: string; status: string; lastSuccessfulSync: string };
 export type ClusterModel = { kind: 'cluster'; name: string; state: string; status: string; role: string; asOf: string; environments: string[]; services: { name: string; state: string }[]; servicesTotal: number; meta: Meta; code: CodeSpec | null; aud: Aud; srcs: ClusterSrc[] | null;
+  // found: what runs here that no contract describes (unified audit round 1, U10, RC09), each with its one declare door; null: unread
+  found: { name: string; what: string }[] | null; foundTotal: number;
   // a member's join: its uid, the key it joined with and the registry its record lives in, for the person-signed decisions
   join?: { uid: string; keyID: string; repo: string; canApprove: boolean } };
+// a found workload's label (k8s:<cluster>/<namespace>/<Kind>/<name>) reads as its name and what it is, where
+export const foundOf = (es: readonly { label: string; secondary?: string; scope?: string }[]) => es.map((e) => { const p = e.label.split('/'); return { name: p.at(-1) ?? e.label, what: [e.secondary || p.at(-2), e.scope || p.at(-3)].filter(Boolean).join(' in ') }; });
 export async function loadCluster(name: string) {
   const joins = await readClusters().catch(() => null);
   name ||= joins?.hub?.name ?? ''; // no name: the hub
@@ -917,15 +921,17 @@ export async function loadCluster(name: string) {
   const c = joins?.clusters?.find((x) => x.name === name || x.uid === name);
   if (!hub && !c) return { name, candidates: [] };
   const uid = hub ? joins!.hub!.uid : c!.uid;
-  const [ents, prov] = await Promise.all([
+  const [ents, prov, found] = await Promise.all([
     cached(`ents:cluster:${uid}`, () => api.fleetEntities({ kinds: ['service'], cluster: uid, limit: 50 } as never)).catch(() => null),
+    cached(`ents:cluster-found:${uid}`, () => api.fleetEntities({ kinds: ['service'], cluster: uid, declaration: 'inferred', limit: 50 } as never)).catch(() => null),
     cached('providers', () => api.fleetProviders()).catch(() => null),
   ]);
   const srcs = prov ? (prov.meta.sources ?? []).filter((x) => x.cluster?.id === uid).map((x) => ({ id: x.id, label: x.cluster?.name ? x.id.replace(x.cluster.id, x.cluster.name) : x.id, kind: x.kind, status: x.status, lastSuccessfulSync: x.lastSuccessfulSync ?? '' })) : null;
   const model: ClusterModel = {
     kind: 'cluster', name, role: hub ? 'hub' : 'member', state: hub ? 'approved' : c!.state ?? 'unknown', status: hub ? 'available' : c!.status ?? 'unknown',
     asOf: (hub ? joins!.asOf : c!.snapshotAsOf) ?? '', environments: hub ? [] : (c!.environments ?? []).map((e) => e.name ?? ''),
-    services: (ents?.entities ?? []).map((e) => ({ name: e.label, state: complianceTone(e.status) })), servicesTotal: ents?.total ?? 0, meta: metaOf(ents?.meta),
+    services: (ents?.entities ?? []).map((e) => ({ name: e.label, state: complianceTone(e.status) })), servicesTotal: ents?.total ?? 0,
+    found: found ? foundOf(found.entities ?? []) : null, foundTotal: found?.total ?? 0, meta: metaOf(ents?.meta),
     code: entityCode('cluster', name, `pacto fleet get cluster:${name}`, [['kind', 'Cluster'], ['name', name], ['role', hub ? 'hub' : 'member'], ['services', ents?.total ?? 0]]), aud: await audAbout((ents?.entities ?? []).map((e) => e.label), name), srcs,
     ...(hub ? {} : { join: { uid, keyID: c!.keyID ?? '', repo: joins?.repository ?? '', canApprove: !!joins?.canApprove } }),
   };

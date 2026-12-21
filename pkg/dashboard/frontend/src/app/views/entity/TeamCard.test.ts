@@ -25,3 +25,9 @@ it('says why the deciding team decides an offering in dispute', async () => {
   const agreed = { owner: 'payments', prov: 'declared' } as never;
   expect(deciderSaid(offeringOwner(agreed), offeringDecides(agreed) || undefined)).toMatch(/contract names that team/);
 });
+
+// U10 (RC09): a cluster page lists what runs there that no contract describes, each by its name and what it is
+it('reads a found workload label as its name and what it is, where', async () => {
+  const { foundOf } = await import('../../data/api/entity.ts');
+  expect(foundOf([{ label: 'k8s:5b0c6c3e/shop/Deployment/legacy-billing', secondary: 'Deployment', scope: 'shop' }, { label: 'ledger-sync' }])).toEqual([{ name: 'legacy-billing', what: 'Deployment in shop' }, { name: 'ledger-sync', what: '' }]);
+});
