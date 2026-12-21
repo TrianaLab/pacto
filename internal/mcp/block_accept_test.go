@@ -104,7 +104,8 @@ func TestAgentHelpNamesTheMissingSteps(t *testing.T) {
 // an agent's draft is kept as one, so pacto block drafts lists it, and its
 // acceptCommand publishes it (cold test r15 C20, M20).
 func TestBlockPublishKeepsPendingDraft(t *testing.T) {
-	st := draftStore(t, func(*http.Request) bool { return false })
+	fail := false
+	st := draftStore(t, func(r *http.Request) bool { return fail && r.Method != http.MethodGet && r.Method != http.MethodHead })
 	k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: &seenPlanner{}}})
 	plans := &blockPlans{plans: map[string]block.Plan{}}
 	plans.put("local", block.Plan{Kind: block.KindService, Name: "orders", IntentDigest: "sha256:orders"})
@@ -117,5 +118,13 @@ func TestBlockPublishKeepsPendingDraft(t *testing.T) {
 	ds, err := st.List(t.Context())
 	if err != nil || len(ds) != 1 || m["acceptCommand"] != "pacto block publish --pending "+ds[0].ID+" --registry "+st.Registry || m["pending"] == nil {
 		t.Fatalf("%v %+v %v", m, ds, err)
+	}
+	// a store that cannot keep it says so, and the person publishes the plan
+	// the answer carries instead
+	fail = true
+	plans.put("local", block.Plan{Kind: block.KindService, Name: "billing", IntentDigest: "sha256:billing"})
+	m = blockAnswer(t, blockCall(t, catalogSession(t, server), "pacto_block_publish", map[string]any{"intent_digest": "sha256:billing", "on_behalf_of": "ana"}))
+	if m["pendingUnstored"] == nil || m["plans"] == nil || !strings.HasPrefix(m["acceptCommand"].(string), "save plans[i]") {
+		t.Fatalf("%v", m)
 	}
 }
