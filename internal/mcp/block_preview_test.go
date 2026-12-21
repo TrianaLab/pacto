@@ -43,12 +43,14 @@ func (p *previewPlanner) Publish(_ context.Context, pl block.Plan, _ block.Appro
 }
 
 // routeContract is a service whose route serves orders.example.com.
-const routeContract = "pactoVersion: \"2.6\"\nservice: {name: orders, version: 1.0.0}\nconfigurations:\n  - {name: web, ref: oci://r/http-route:1.0.0, values: {host: orders.example.com}, required: true}\n"
+const routeContract = "pactoVersion: \"2.6\"\nservice: {name: orders, version: 1.0.0}\nconfigurations:\n  - {name: web, ref: oci://r/http-route:1.0.0, values: {host: orders.example.com, visibility: public}, required: true}\n"
 
 // TestAppURL: the first route of a plan's contract gives the address; a
-// contract with none, or none that parses, gives none.
+// contract with none, or none that parses, gives none, and a certificate's
+// host is no route (unified audit U19).
 func TestAppURL(t *testing.T) {
-	for decl, want := range map[string]string{routeContract: "http://orders.example.com/", "pactoVersion: \"2.6\"\nservice: {name: a, version: 1.0.0}\n": "", "": "", "{: [": ""} {
+	cert := "pactoVersion: \"2.6\"\nservice: {name: orders, version: 1.0.0}\nconfigurations:\n  - {name: tls, ref: oci://r/certificate:1.0.0, values: {host: postgresql, issuer: internal-ca}}\n" + routeContract[strings.Index(routeContract, "  - {name: web"):]
+	for decl, want := range map[string]string{routeContract: "http://orders.example.com/", cert: "http://orders.example.com/", "pactoVersion: \"2.6\"\nservice: {name: a, version: 1.0.0}\n": "", "": "", "{: [": ""} {
 		if got := appURL(block.Plan{Declarations: []byte(decl)}); got != want {
 			t.Errorf("%q: %q", decl, got)
 		}
