@@ -109,9 +109,13 @@ export function valueAt(key: string, f: Field | undefined, decl: BlockView | und
   return host[key] ?? null;
 }
 
+// setShow: a row's value in words (unified audit round 1, U15, RC14): never a raw JSON blob (a rule reads as the person
+// or name it matches) and never a bare "unknown" (it says why)
+const ruleWord = (y: unknown): unknown => (y && typeof y === 'object' && !Array.isArray(y) ? (() => { const o = y as Record<string, unknown>; return typeof o.subject === 'string' ? o.subject.replace(/^\^|\$$/g, '').replace(/\\(.)/g, '$1') : String(o.name ?? o.id ?? Object.values(o).filter((v) => typeof v === 'string').join(' ')); })() : y);
 export const setShow = (it: Pick<SetItem, 'labels' | 'unit'>, x: SetValue | null): string => {
-  if (!x || x.v === undefined) return 'unknown';
-  const s = show(Array.isArray(x.v) ? x.v.map((y) => it.labels?.[String(y)] ?? y) : typeof x.v === 'string' ? it.labels?.[x.v] ?? x.v : x.v);
+  if (!x) return 'unknown: Pacto could not read it from the installation';
+  if (x.v === undefined) return x.src === 'chart default' ? 'unknown: the chart names no default for it' : 'unknown: Pacto could not read it from the installation';
+  const s = show(Array.isArray(x.v) ? x.v.map((y) => it.labels?.[String(y)] ?? ruleWord(y)) : typeof x.v === 'string' ? it.labels?.[x.v] ?? x.v : x.v);
   return s + (it.unit && typeof x.v === 'number' ? ' ' + it.unit : '');
 };
 

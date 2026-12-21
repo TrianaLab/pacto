@@ -36,9 +36,10 @@
     ['catalog', 'A whole catalog', "another installation's signed offerings and golden paths"],
   ];
   const imp = $derived(route.query.get('import') ?? '');
-  // an import the address names opens once: that kind's dialog opens, or its link takes focus
+  // an import the address names opens once: that kind's dialog opens, or its link takes focus; a producer installs on
+  // Sources, so ?import=producer goes there in place (unified audit round 1, U42: it never stops on the catalog)
   let opened = '';
-  $effect(() => { if (imp && imp !== opened) { opened = imp; requestAnimationFrame(() => { const el = document.querySelector<HTMLElement>(`[data-bk-import="${imp}"] button, [data-bk-import="${imp}"] a`); if (el?.tagName === 'BUTTON') el.click(); else el?.focus(); }); } });
+  $effect(() => { if (imp && imp !== opened) { opened = imp; requestAnimationFrame(() => { const el = document.querySelector<HTMLElement>(`[data-bk-import="${imp}"] button, [data-bk-import="${imp}"] a`); if (el?.tagName === 'BUTTON') el.click(); else if (el?.tagName === 'A' && imp === 'producer') location.replace((el as HTMLAnchorElement).href); else el?.focus(); }); } });
   // ?open=<section> (an old Golden paths address, an anchor) scrolls to that part of the page
   $effect(() => { const o = route.query.get('open'); if (o && cat) requestAnimationFrame(() => document.getElementById(o)?.scrollIntoView?.({ block: 'start' })); });
   let map = $state<PlatformMap>(null);
