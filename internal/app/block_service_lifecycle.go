@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"maps"
 	"path"
@@ -13,7 +14,7 @@ import (
 // planLifecycle drafts the next version of the service, offering or golden
 // path c names from the newest version its repository holds (LifecycleDraft).
 func planLifecycle(ctx context.Context, s *Service, c block.Change) (block.Plan, error) {
-	g, repo := blockRegistry{s}, path.Join(c.Registry, c.Name)
+	g, repo := blockRegistry{s}, cmp.Or(s.blockRepo(ctx, c, ""), path.Join(c.Registry, c.Name))
 	head, err := g.Head(ctx, repo)
 	if err != nil {
 		return block.Plan{}, refusal.New(refusal.RegistryUnreadable, repo, "reading "+repo+": "+err.Error())
