@@ -326,7 +326,7 @@ func EnvironmentValueNames(c *contract.Contract, bundleFS fs.FS) map[string]bool
 		return out
 	}
 	for _, env := range c.Environments {
-		_, values, _ := contract.ReadEnvironmentValues(bundleFS, env) // a file-less environment gives none
+		_, values, _ := readEnvironmentValues(bundleFS, env) // a file-less environment gives none
 		for name := range values {
 			out[name] = true
 		}

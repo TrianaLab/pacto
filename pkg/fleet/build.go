@@ -17,6 +17,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -450,15 +452,18 @@ type readRevision struct {
 // the caller folds from them is the same at any parallelism.
 func readRevisions(raws []RawRevision, source string, now time.Time) []readRevision {
 	out := make([]readRevision, len(raws))
-	var g errgroup.Group
-	g.SetLimit(runtime.GOMAXPROCS(0))
-	for j := range raws {
-		g.Go(func() error {
-			out[j].rev, out[j].lims = revisionFrom(raws[j], source, now)
-			return nil
+	// One worker per CPU, each taking the next revision, so a fleet of
+	// 10,000 revisions starts a handful of goroutines, never 10,000.
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	for range runtime.GOMAXPROCS(0) {
+		wg.Go(func() {
+			for j := int(next.Add(1)) - 1; j < len(raws); j = int(next.Add(1)) - 1 {
+				out[j].rev, out[j].lims = revisionFrom(raws[j], source, now)
+			}
 		})
 	}
-	_ = g.Wait() // every func returns nil
+	wg.Wait()
 	return out
 }
 
