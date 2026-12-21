@@ -312,11 +312,26 @@
   // The audit's loading and error states on any route (unified audit round 1, U44): ?state=loading holds every read for
   // ?delay= ms (15000 by default, past the page's load bound) and ?state=error fails every read as a dropped connection.
   // A narrower ?statepath= (a regular expression over the API path) plays the state on the reads it matches only.
+  // ?state=empty answers every read as an organization with nothing in it yet: each list in the answer empty and each
+  // count zero, so every route draws its empty state; who is looking, the session and the engine's health stay as they are.
   var playState = bootParam("state");
-  var statePath = new RegExp(bootParam("statepath") || "^/api/");
-  function played(path, serve) {
-    if (!playState || !statePath.test(path)) { return Promise.resolve(serve()); }
+  var statePath = new RegExp(bootParam("statepath") || (playState === "empty" ? "^/api/(?!me$|session|auth|capabilities|health)" : "^/api/"));
+  function emptied(v) {
+    if (Array.isArray(v)) { return []; }
+    if (typeof v === "number") { return 0; }
+    // a share of nothing is unknown, never 0%: a percent, ratio or rate over no records reads null
+    if (v && typeof v === "object") { var o = {}; Object.keys(v).forEach(function (k) { o[k] = typeof v[k] === "number" && /percent|ratio|rate/i.test(k) ? null : emptied(v[k]); }); return o; }
+    return v;
+  }
+  function played(path, serve, method) {
+    if (!playState || !statePath.test(path) || (playState === "empty" && method !== "GET")) { return Promise.resolve(serve()); }
     if (playState === "error") { return Promise.reject(new TypeError("Failed to fetch")); }
+    if (playState === "empty") {
+      return Promise.resolve(serve()).then(function (res) {
+        if (!res || !/json/.test(res.contentType || "application/json")) { return res; }
+        try { return Object.assign({}, res, { body: JSON.stringify(emptied(JSON.parse(res.body))) }); } catch (e) { return res; }
+      });
+    }
     var ms = Number(bootParam("delay")) || 15000;
     return new Promise(function (r) { setTimeout(r, ms); }).then(serve);
   }
@@ -363,7 +378,7 @@
       .then(function (body) {
         var b = body && body.length ? body : null;
         var keptId = known ? keptNow : keep(b);
-        return played(u.pathname, function () { return window.__pactoServe(method, u.pathname + u.search, b, headers); }).then(function (res) {
+        return played(u.pathname, function () { return window.__pactoServe(method, u.pathname + u.search, b, headers); }, method).then(function (res) {
           var hold = /^\/api\/holds\/([^/]+)$/.exec(u.pathname);
           if (hold && res) { settleHold(decodeURIComponent(hold[1]), method, res); return res; }
           if (write && res && res.status === 202 && headers["x-pacto-hold"]) {
