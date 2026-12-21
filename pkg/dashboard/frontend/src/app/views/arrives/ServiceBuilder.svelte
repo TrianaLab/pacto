@@ -720,7 +720,8 @@
     // on it; added any other way it asks what it goes on, the compatible blocks on the drawing the most likely first
     // (rankedTargets), so a click never puts it somewhere nobody chose. Anything else is used by the service this builder edits.
     const att = attachable(o.n, P), ts = att ? rankedTargets(c, o.n, P, offs, selBefore, n!.id, me?.id) : me ? [me.id] : [];
-    const target = onto || (!att && ts.length === 1 ? ts[0] : '');
+    // U52: a question with one answer is never asked: an attachable with one block it goes on attaches to it, and says so
+    const target = onto || (ts.length === 1 ? ts[0] : '');
     if (target && att) { from = n!.id; join(target, '', true, true); }
     else if (att && ts.length) { say(`Placed ${n!.name}. What does it go on?`); choices = { from: n!.id, ids: ts, fold: true }; }
     else if (target) { from = target; join(n!.id, '', true, true); sel = ''; }
