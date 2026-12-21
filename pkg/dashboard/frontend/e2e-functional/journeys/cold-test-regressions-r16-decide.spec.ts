@@ -62,4 +62,15 @@ test.describe('cold test round 16: change summary and decisions', () => {
     const item = page.locator('[data-att] .mq-main').filter({ hasText: `payments-webhooks ${ver} to prod` }).first();
     await expect(item.locator('[data-change-sum]'), 'Home says the same').toHaveText(`${want.join('. ')}.`, { timeout: 30_000 });
   });
+
+  test('[UC-HOME] edge: r16 M13 Offerings and the catalog count offerings from one selector and say what each number counts', async ({ page }) => {
+    await open(page, '#/offerings');
+    const said = view(page).locator('[data-off-counts]');
+    await expect(said).toContainText(/^You can add /, { timeout: 30_000 });
+    const a = (await said.innerText()).trim();
+    await open(page, '#/build/catalog');
+    await expect(view(page).locator('[data-off-counts]'), 'the catalog says the same sentence').toHaveText(a, { timeout: 30_000 });
+    const all = a.match(/of the (\d+) offerings|all (\d+) offerings/)!;
+    await expect(view(page).locator('#bk-of .more')).toHaveText(all[1] ?? all[2]);
+  });
 });
