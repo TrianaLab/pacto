@@ -5,7 +5,7 @@
   import Term from '../../kit/Term.svelte';
   import { withQ, short } from '../../kit/kit.ts';
   import { verifyAudit } from '../../data/api/ops.ts';
-  import { audWhen, actorShort, audKind, audObjHref, audSigOf, audRetireOf, audSupersededBy, type AuditEvent, actWord, audVer } from './ops.ts';
+  import { audWhen, actorShort, audKind, kindWord, audObjHref, audSigOf, audRetireOf, audSupersededBy, type AuditEvent, actWord, audVer } from './ops.ts';
   let { e, wide, chainZ }: { e: AuditEvent; wide: AuditEvent[]; chainZ: boolean } = $props();
   const ver = (x: AuditEvent) => audVer(x) || short(x.digest);
   const name = (x: AuditEvent) => x.object || x.repository;
