@@ -1195,6 +1195,9 @@ body.fs .shell, body.fs.nav-c .shell { grid-template-columns: minmax(0, 1fr); ba
 .bk-n { margin-block-start: var(--sp-2); font-weight: var(--weight-semibold); }
 .bk-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); }
 .bk-bar { position: sticky; bottom: 0; z-index: var(--z-sticky); margin-block-start: var(--sp-4); padding: var(--sp-2) var(--sp-4); background: var(--c-surface); border-top: 1px solid var(--c-border-strong); box-shadow: var(--shadow-md); }
+/* the page reserves the sticky bar's height, so a control scrolled or tabbed into view never sits under it (unified audit round 1, U32) */
+html:has(.bk-bar) { scroll-padding-block-end: calc(var(--sp-8) * 2); }
+main:has(.bk-bar) .envcr { padding-block-end: var(--sp-8); }
 .bk-bar .cf-steps { display: none; }
 .bk-bar > :first-child > .actions, .bk-bar .bk-n { display: inline-flex; align-items: center; gap: var(--sp-2); margin: 0; }
 .mt-pair { inline-size: fit-content; block-size: fit-content; display: inline-flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-1); border-radius: var(--radius-sm); }

@@ -233,7 +233,10 @@ export const REQUEST_STATES = ['Requested', 'Approved', 'Creating', 'Ready'] as 
 // cold test 12 C13: the step follows delivery: a published version no environment runs yet, with nothing created, waits at
 // Approved (its approval into an environment), never at Creating
 export function requestAt(draft: boolean, published: boolean, st: RequestStatus | null, undelivered = false): number {
-  if (st?.provisioning.some((p) => p.phase === 'Ready')) return 3;
+  // a resource that is Ready reads Ready only for a version that is delivered: while the version asking for it waits for
+  // delivery, a Ready resource belongs to an earlier version (unified audit round 1, U06: never Ready to use for an
+  // undelivered, unapproved version)
+  if (!undelivered && st?.provisioning.some((p) => p.phase === 'Ready')) return 3;
   if (draft && !st?.uses) return 0;
   if (!(published || st?.uses)) return 0;
   return undelivered && !st?.provisioning.length ? 1 : 2;
