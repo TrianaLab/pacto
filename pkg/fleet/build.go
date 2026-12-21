@@ -207,6 +207,7 @@ func Build(ctx context.Context, opts BuildOptions, sources ...Source) (*FleetSna
 	foldInferredTemplates(snap, templates)
 	attachInferredProviders(snap, cat)
 	linkExternalClaims(snap)
+	linkExternalVendors(snap)
 	finalizeExternals(snap)
 	reconcileDeclared(snap, undeclaredOnly)
 	matchProvisioning(snap)

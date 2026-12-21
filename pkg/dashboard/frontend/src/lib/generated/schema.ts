@@ -7922,6 +7922,8 @@ export interface components {
              * @description Every declaration across every revision of every consumer, plus each observed or inferred source
              */
             sourcesTotal: number;
+            /** @description The contract whose owner is this external system's vendor (owner team external/<identity>): the system is run outside the organization, not unclaimed by mistake; absent when no contract names it so. It grants no review right */
+            vendor?: components["schemas"]["Fleet.ExternalVendor"];
         };
         "Fleet.ExternalSource": {
             /** @description The declared dependency name */
@@ -7951,6 +7953,12 @@ export interface components {
             target?: string;
             /** @description The free-text version the dependency declares */
             version?: string;
+        };
+        "Fleet.ExternalVendor": {
+            /** @description The owner the contract names, external/<identity> */
+            owner: string;
+            /** @description The service whose contract names it; absent when you may not read that service */
+            service?: string;
         };
         "Fleet.FederatedService": {
             domain?: string;

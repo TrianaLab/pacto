@@ -29,3 +29,27 @@ test.describe('UC-AUDIT', () => {
     await expect.poll(() => page.evaluate(() => location.hash), 'Escape applies the tick').toContain('env=');
   });
 });
+
+test.describe('UC-BACKUP', () => {
+  test('[UC-BACKUP] edge: U40 a restore impact names the service once', async ({ page }) => {
+    await open(page, '#/services/subscriptions/data/database');
+    await view(page).locator('[data-db-backups] [data-db-restore]').click();
+    const kv = page.locator('[role=dialog] .kv dd').first();
+    await expect(kv).toContainText('Restoring database', { timeout: 20_000 });
+    expect(((await kv.textContent()) ?? '').match(/subscriptions/g), 'the service once').toHaveLength(1);
+  });
+});
+
+
+test.describe('UC-OWNERS', () => {
+  test('[UC-OWNERS] edge: U43 Stripe reads Run by its vendor beside the vendor owner external/stripe, which links back to it', async ({ page }) => {
+    await open(page, '#/externals/stripe');
+    await expect(view(page).locator('[data-ext-vendor]')).toHaveText('Run by its vendor');
+    await expect(view(page).locator('.ph .tag.dash'), 'never Unclaimed beside its vendor').toHaveCount(0);
+    await open(page, '#/teams/external%2Fstripe');
+    const n = view(page).locator('[data-owner-vendor]');
+    await expect(n).toContainText('vendor of an outside system');
+    await n.locator('a').click();
+    await expect(page).toHaveURL(/#\/externals\/stripe/);
+  });
+});

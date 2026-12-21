@@ -468,7 +468,7 @@ describe('the entity pages', () => {
   });
 
   it('external: consumers as the server sees them, unclaimed when nobody owns it', () => {
-    const m = { kind: 'external', name: 'stripe', label: 'Stripe', cls: 'vendor-api', meta, consumers: [{ name: 'payments-service', prov: 'declared', state: 'ok' }], owner: '', sources: [], change: null, code };
+    const m = { kind: 'external', name: 'stripe', label: 'Stripe', cls: 'vendor-api', meta, consumers: [{ name: 'payments-service', prov: 'declared', state: 'ok' }], owner: '', vendor: null, sources: [], change: null, code };
     app = mount(ViewExternal, { target: document.body, props: { m: m as never } });
     flushSync();
     expect(text('h1')).toBe('Stripe');
@@ -476,8 +476,16 @@ describe('the entity pages', () => {
     expect(text('figure .fa, figure details p.fa')).toContain('1 service call it. Nobody has claimed it');
     expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
   });
+  it('external: U43 a contract owned by the vendor reads Run by its vendor, never Unclaimed, and claims nothing', () => {
+    const m = { kind: 'external', name: 'stripe', label: 'Stripe', cls: 'vendor-api', meta, consumers: [], owner: '', vendor: { owner: 'external/stripe', service: 'stripe-api' }, sources: [], change: null, code };
+    app = mount(ViewExternal, { target: document.body, props: { m: m as never } });
+    flushSync();
+    expect(text('.ph [data-ext-vendor]')).toBe('Run by its vendor');
+    expect(document.querySelector('.ph .tag.dash')).toBeNull();
+    expect(text('figure .fa, figure details p.fa')).toContain('the contract of stripe-api names external/stripe as its owner');
+  });
   it('external: says Pacto cannot check it yet and offers no operation or retirement, owned or not', () => {
-    const m = { kind: 'external', name: 'stripe', label: 'Stripe', cls: 'vendor-api', meta, consumers: [{ name: 'payments-service', prov: 'declared', state: 'ok' }], owner: 'payments', sources: [], change: null, code };
+    const m = { kind: 'external', name: 'stripe', label: 'Stripe', cls: 'vendor-api', meta, consumers: [{ name: 'payments-service', prov: 'declared', state: 'ok' }], owner: 'payments', vendor: null, sources: [], change: null, code };
     app = mount(ViewExternal, { target: document.body, props: { m: m as never } });
     flushSync();
     expect(text('.ph-verdict')).toBe("Pacto can't check this yet: no contract validation, no runtime signal.");
@@ -718,7 +726,7 @@ describe('the frame on every entity page', () => {
   });
 
   it('external: an unclaimed system offers Take ownership', () => {
-    const m = { kind: 'external', name: 'stripe', label: 'Stripe', cls: 'vendor-api', meta, consumers: [], owner: '', sources: [], change: null, code };
+    const m = { kind: 'external', name: 'stripe', label: 'Stripe', cls: 'vendor-api', meta, consumers: [], owner: '', vendor: null, sources: [], change: null, code };
     app = mount(ViewExternal, { target: document.body, props: { m: m as never } });
     flushSync();
     expect(document.querySelector('[data-declare="external:stripe"]')!.textContent).toBe('Take ownership');

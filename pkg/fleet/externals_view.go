@@ -136,6 +136,9 @@ func restrictExternal(out *FleetSnapshot, rec *ExternalRecord, visible func(clus
 	}
 	r.Provider = withoutSurface(rec.Provider)
 	r.Claim = restrictClaim(out, rec.Claim)
+	if v := rec.Vendor; v != nil && out.Services[v.Service] == nil {
+		r.Vendor = &ExternalVendor{Owner: v.Owner} // the vendor stays; the service out's viewer may not read does not
+	}
 	finalizeExternal(&r)
 	return &r
 }

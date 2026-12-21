@@ -24,6 +24,8 @@
   import { ownerKey } from '../../kit/scope.ts';
   import { live } from '../../../lib/live.svelte.ts';
   let { m }: { m: OwnerModel } = $props();
+  // the outside system an owner external/<identity> is the vendor of (fleet ExternalVendor, U43)
+  const vendorOf = $derived(m.name.startsWith('external/') ? m.name.slice('external/'.length) : '');
   // the team's to-do count: the attention query with this team as the scope, the number Home shows with it selected
   let tin = $state<AttInput | null>(null);
   const tk = $derived(m.key.includes(':') ? m.key : ownerKey(m.name));
@@ -61,7 +63,10 @@
 </script>
 
 <Crumb parts={[[m.name]]} />
-<PageHeader title={m.name} asOf={m.meta.asOf} code={m.code} owner={m.name} verdict={problemsSaid(m.err, m.warn)}>{#snippet sub()}{plural(m.servicesTotal, 'service')}{#each m.domains as d, i (d)}{i ? ', ' : ' · '}<a href={detailHref('dom', d)}>{d}</a>{/each}{/snippet}</PageHeader>
+<!-- an owner team external/<identity> is the vendor of an outside system, no team here (U43): it names the system and is no
+     owner a change goes to -->
+<PageHeader title={m.name} asOf={m.meta.asOf} code={m.code} owner={vendorOf ? undefined : m.name} verdict={problemsSaid(m.err, m.warn)}>{#snippet sub()}{plural(m.servicesTotal, 'service')}{#each m.domains as d, i (d)}{i ? ', ' : ' · '}<a href={detailHref('dom', d)}>{d}</a>{/each}{/snippet}</PageHeader>
+{#if vendorOf}<p class="notice" data-owner-vendor>{m.name} is the vendor of an outside system, not a team here: nobody in your organization is on it and no change goes to it. <a href={detailHref('ext', vendorOf)}>Open the outside system {vendorOf}</a></p>{/if}
 <div class="ownergrid"><TeamCard team={m.name} ans={m.team} /></div>
 <TodoRail model={T} of={{ name: m.name, keep: () => true }}>{#snippet drawing()}<Fig cls="fig-fleet" question="What does {m.name} run?" answer="Its services and how they call each other; select one to open it."><FleetMap scope={{ scope: 'teams', teams: tk }} queue={false} /></Fig>{/snippet}</TodoRail>
 <details class="fold" id="o-more" use:keptFold={{ key: 'o-more', open: p.get('more') === '1' }}><summary><b>More details</b><span class="more">who relies on it, every service it owns, repositories, offerings, Stages and its Audit log</span></summary><div class="fold-b">
