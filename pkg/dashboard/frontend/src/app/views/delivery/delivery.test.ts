@@ -250,7 +250,7 @@ describe('the Delivery data layer', () => {
     vi.spyOn(api, 'fleetEntities').mockImplementation(async (q?: { kinds?: readonly string[] | null }) => (q?.kinds?.[0] === 'service' ? { entities: [{ label: 'payments-service', key: 'svc-ps' }] } : { entities: [{ label: 'postgresql', key: 'off-pg', family: 'relational' }] }) as never);
     vi.spyOn(api, 'fleetEntityDetail').mockImplementation(async (k: string) => (k === 'service' ? { entity: { kind: 'service' }, service: { publishedRevision: { key: 'rev-ps' } } } : k === 'offering' ? { entity: { kind: 'offering' }, offering: { consumers: { items: [{ consumer: { label: 'payments-service' }, provisioning: [{ entry: 'postgresql', environment: 'prod', phase: 'Ready' }] }] } } } : { entity: { kind: 'revision' }, revision: { configurations: { items: [{ name: 'postgresql', ref: 'oci://r/postgresql:17@sha256:1' }] } } }) as never);
     vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environments: [{ service: 'payments-service', environment: 'prod' }] } as never);
-    vi.spyOn(api, 'fleetBackups').mockResolvedValue({ policy: null, restore: ['snapshot'], runs: [], environment: 'prod' } as never);
+    vi.spyOn(api, 'fleetBackups').mockResolvedValue({ policy: null, restore: ['snapshot'], runs: [], environment: 'prod', noBackup: true } as never);
     const sp = await decisionPlan('approve:pay/payments-promote-2', async () => OP);
     const { storesOf, backupFindings, dataSummary } = await import('../../data/api/databox.ts');
     const stores = await storesOf('payments-service');

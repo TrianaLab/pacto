@@ -6472,6 +6472,8 @@ export interface components {
             environment?: string;
             /** @description The namespace the runs were read in */
             namespace?: string;
+            /** @description True when the data box keeps no backup: its offering keeps backups, no backup policy is attached and it records its changes in no bucket. The service's NoBackup attention item reads the same rule */
+            noBackup?: boolean;
             /** @description Set when the version running in the environment does not have the data box yet: the newest version adds it and is not delivered there. No run or range is read */
             notDelivered?: components["schemas"]["Fleet.BackupsNotDelivered"];
             /** @description The restores and backups of the data box asked for and not done yet, newest first, from their operation records */

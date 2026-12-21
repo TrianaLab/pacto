@@ -390,10 +390,11 @@ export function statusLine(s: Pick<Store, 'status' | 'envs'>, order: readonly st
 }
 // The offerings the Data section lists (M11, cold test 3): each store's and everything attached to it. Uses lists the rest.
 export const dataOfferings = (stores: readonly Store[]) => new Set(stores.flatMap((s) => [s.offering, ...(s.backup ? [s.backup.offering] : []), ...(s.attached ?? []).map((a) => a.offering)]));
-// cold test 14 C5: the one rule for a box that keeps no backup in an environment: its offering keeps backups, no backup
-// policy is attached and it keeps no continuous log. It holds for a box whose version has not arrived there yet too (its
-// policy is read from the newest version), so an approval that brings it there warns before it lands.
-export const keepsNoBackup = (b: Backups | null) => !!b?.restore?.length && !b.policy && !b.range?.continuous;
+// cold test 14 C5, 15: the one rule for a box that keeps no backup is the server's (fleet keepsNoBackup): its offering keeps
+// backups, no backup policy is attached and it records its changes in no bucket. The Backups answer says it (noBackup) and
+// the service's NoBackup item on the Fix list reads the same rule. It holds for a box whose version has not arrived there
+// yet too (it reads the newest version), so an approval that brings it there warns before it lands.
+export const keepsNoBackup = (b: Backups | null) => !!b?.noBackup;
 // The warnings a missing backup raises in an environment (cold test 14 C5), from the stores' one record (noBackupIn): the
 // Data section's row, the header and the approve dialog say the same sentence and link to the same fix.
 // env: one environment (the approve dialog's), '' for every environment it lacks one in (the Data section's row)
@@ -440,7 +441,7 @@ export function storeStatus(b: Backups | null, now = new Date()): Pick<Store, 's
   // the recovery record speaks first (cold test 11 B3): a box with its own write-ahead log is never "no backup"
   // cold test 12 C7: "no backup" only for a box whose offering says it keeps backups (x-pacto-restore); a cache that keeps
   // none says nothing about backups
-  if (!b.policy) { const rv = recoveryOf(b.range, now); return rv.kind === 'moments' ? { status: rv.summary, tone: rv.empty ? 'wait' : 'ok' } : b.restore?.length ? { status: 'no backup', tone: 'warn' } : { status: '', tone: 'ok' }; }
+  if (!b.policy) { const rv = recoveryOf(b.range, now); return rv.kind === 'moments' ? { status: rv.summary, tone: rv.empty ? 'wait' : 'ok' } : keepsNoBackup(b) ? { status: 'no backup', tone: 'warn' } : { status: '', tone: 'ok' }; }
   // a Back up now asked for is a run on its way (cold test 11 C10), never "no run yet"
   if (!r) return b.pending?.some((p) => p.type === 'backup') ? { status: 'backup asked for, not done yet', tone: 'wait' } : { status: 'backup policy, no run yet', tone: 'wait' };
   return r.status === 'succeeded' ? { status: `backed up ${localStamp(r.at)}`, tone: 'ok' } : { status: 'last backup failed', tone: 'err' };
