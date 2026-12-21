@@ -59,7 +59,9 @@ await Promise.all((W).map((v0) => [v0]).map(([[name, start, seed, first]]) => sl
     if (ENV.REAL && /goal=agent/.test(h0) && /step=3/.test(h0)) { const id = p.locator('.cf-form input:visible').first(); if (await id.count() && !(await id.inputValue())) { await id.fill('oidc:agent@acme.example'); await id.press('Tab'); } }
     if (!ENV.REAL && /goal=offer/.test(h0) && /step=3/.test(h0) && !(await p.locator('[data-cfenv]:checked').count())) { await p.click('[data-cfenv="staging"]'); await p.waitForTimeout(300); } /* an offering needs one environment */
     { const si = p.locator('#pacto-signin button.primary'); if (await si.isVisible().catch(() => false)) { await si.click(); await p.waitForTimeout(800); continue; } } // a sign-in that opened late is answered first
-    let el = null; for (const s of PRIMARY) { const l = p.locator(s).filter({ visible: true }).first(); if (await l.count()) { el = l; break; } }
+    // a plan still in flight keeps Publish disabled: wait up to 15 s for a primary before calling the flow stuck
+    const primary = async () => { for (const s of PRIMARY) { const l = p.locator(s).filter({ visible: true }).first(); if (await l.count()) return l; } return null; };
+    let el = await primary(); for (let w = 0; !el && w < 30; w++) { await p.waitForTimeout(500); if (await isDone(h0)) break; el = await primary(); } // a publish that lands meanwhile is the flow's end, not a link to follow
     if (!el) { if (!(await isDone(h0))) stuck = `no primary action at ${h0}`; break; } // a flow that reached its answer has no primary left
     const label = (await el.textContent()).trim().slice(0, 40); await el.click(); await p.waitForTimeout(450);
     // a confirm or the simulated sign-in may open after a slow plan: wait up to 3 s for one before the next step
@@ -70,7 +72,7 @@ await Promise.all((W).map((v0) => [v0]).map(([[name, start, seed, first]]) => sl
     const h1 = await p.evaluate(() => location.hash); const sig1 = (await sigOf()).split('|').slice(1).join('|');
     if (h1 === h0 && sig1 === sig0) { stuck = `"${label}" did not advance at ${h0}`; break; } path.push(h1 === h0 ? `${h1} (in place: ${label})` : h1); }
   const end = await p.evaluate(() => location.hash); const done = await isDone(end);
-  ok(!stuck && done && !errs.length, `${name}: ${path.length - 1} steps → ${end}${stuck ? ' · ' + stuck : ''}${errs.length ? ' · errors ' + errs.join(' | ') : ''}`);
+  ok(!stuck && done && !errs.length, `${name}: ${path.length - 1} steps → ${end}${stuck ? ' · ' + stuck + ' · path ' + path.join(' > ') : ''}${errs.length ? ' · errors ' + errs.join(' | ') : ''}`);
   } catch (e) { ok(false, `${name}: crashed ${e.message.split('\n')[0]}`); } await p.context().close(); }))); /* parallel, four at a time: each iteration has its own page */
 // delete: the ⋯ menu's lifecycle dialog confirms and leaves a status with undo, on Build's page of the offering (Offerings only consumes)
 { const p = await (await (async () => { const c = await b.newContext({ viewport: { width: 1440, height: 900 } }); await memServe(c); return c; })()).newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.setDefaultTimeout(8000); try { await open(p, BASE + '&as=pat' + (ENV.REAL ? real('#/build/offer/dns-record') : '#/build/offer/dns-record')); /* pat (team platform) may delete an offering */ await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(700);

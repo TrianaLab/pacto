@@ -4,6 +4,7 @@
 // checks every value against the schema (the platform map Code in Build > Advanced says so, and the plan refuses a bad one with
 // its code at Review and publish).
 import { pageKit } from './kit.mjs';
+import { freeName } from './env.mjs';
 const { open, ok, done } = await pageKit();
 const p = await open(1440, 1000);
 const note = async (r) => { await p.go(r); return { t: await p.locator('#app .schema-src').first().innerText().catch(() => ''), href: await p.locator('#app .schema-src a').first().getAttribute('href').catch(() => '') }; };
@@ -16,8 +17,9 @@ for (const [r, what] of [['#/settings/advanced', "Pacto's settings schema"], ['#
 const free = [];
 for (const g of ['offer', 'golden-path', 'agent']) for (const s of [1, 2, 3]) { await p.go(`#/build/new?goal=${g}&step=${s}`); if (await p.locator('#app [data-peadd], #app button:has-text("Add parameter")').count()) free.push(`${g} step ${s}`); }
 ok(!free.length, `no create step offers a free-form "Add parameter"${free.length ? ': ' + free.join(', ') : ''}`);
-// every starter of the demo is in its catalog already (its card opens its page), so the offering starts from its interface
-await p.go('#/build/new?goal=offer&step=1'); await p.click('[data-cftab="iface"]'); await p.locator('[data-cfpick="iface|postgresql"]').first().click(); await p.waitForTimeout(150);
+// every starter of the demo is in its catalog already (its card opens its page), so the offering starts from its interface,
+// under a name the catalog does not hold (the interface's own name is the starter's)
+await p.go('#/build/new?goal=offer&step=1'); await p.click('[data-cftab="iface"]'); await p.locator('[data-cfpick="iface|postgresql"]').first().click(); await freeName(p); /* its name is the starter's, already in the catalog */
 await p.evaluate(() => { location.hash = '#/build/new?goal=offer&step=2'; }); await p.waitForFunction(() => document.querySelector('.cf-form')?.dataset.cfstep === '2', null, { timeout: 10000 }).catch(() => {});
 ok(/The plan reads the choices from what you picked|The plan closes each one with its values/.test(await p.locator('.cf-form').innerText()), 'an offering\'s choices come from the item, and the plan closes each one with its values');
 await p.go('#/build/advanced'); const ct = await p.locator('#cv-errs').innerText();

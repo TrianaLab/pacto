@@ -47,3 +47,14 @@ export async function signInAgain(p, timeout = 5000) {
   const s = p.locator('#pacto-signin button.primary');
   if (await s.waitFor({ state: 'visible', timeout }).then(() => true, () => false)) await s.click();
 }
+// freeName(page): on a create flow's step 1, once Pacto answers whether the picked name is declared, a name already in
+// the catalog gets a free one (the flow holds step 1 while step 1 refuses the pick): the walk goes on with a name the
+// catalog does not hold yet. Returns the name the draft carries.
+export async function freeName(p) {
+  await p.waitForSelector('.cf-form[data-cfdeclared]', { timeout: 10000 }).catch(() => {});
+  const f = p.locator('[data-cff="name"]');
+  if ((await p.getAttribute('.cf-form', 'data-cfdeclared').catch(() => null)) !== 'true') return f.inputValue().catch(() => '');
+  const n = ((await f.inputValue()) + '-new').slice(0, 63); await f.fill(n); await f.press('Tab');
+  await p.waitForSelector('.cf-form[data-cfdeclared="false"]', { timeout: 10000 }).catch(() => {});
+  return n;
+}

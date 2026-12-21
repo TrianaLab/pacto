@@ -449,6 +449,7 @@ window.__vqaLayoutCats = function (add, vis, srOnly, desc, only) {
       for (let i = 0; i < K.length; i++) for (let j = i + 1; j < K.length; j++) { if (!T[i] || !T[j]) continue; const A = ink(K[i]), B = ink(K[j]); if (!A || !B) continue; const g = gapOf(A, B); if (!g) continue;
         const up = g.ax === 'y' && B.top < A.top ? K[j] : K[i]; const need = g.ax === 'y' && (up.matches(FIELD) || up.querySelector(FIELD)) ? 12 : 8; if (g.g >= need - 0.5) continue;
         if (Math.abs(g.g) <= 1 && facingBorder(K[i], K[j], g.ax)) continue;
+        if (g.ax === 'y' && B.top < A.top && (cs(K[i]).position === 'sticky' || cs(K[j]).position === 'sticky')) continue; /* a stuck sticky bar (a drawer's Close) sits where the scroll puts it, above content that comes before it and scrolls under it: no gap of the layout */
         seen.add(pairKey(K[i], K[j])); add('too-close', K[i], `${Math.max(0, Math.round(g.g))}px from ${desc(K[j])} ${g.ax === 'x' ? 'beside' : 'above or below'} it in ${desc(p).split(' "')[0]} (needs ${need}px)`); } }
     for (const c of document.querySelectorAll(FIELD)) { if (!vis(c) || srOnly(c) || c.closest(SKIP + ', ' + JOINED)) continue;
       let f = c; while (f.parentElement && f.parentElement !== document.body && f.parentElement.querySelectorAll(FIELD).length === 1 && !f.parentElement.matches('form, dialog, [role=dialog], main, #app, section')) f = f.parentElement;

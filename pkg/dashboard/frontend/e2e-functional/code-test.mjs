@@ -5,6 +5,7 @@
 // shows and planned as written, and a line Pacto cannot read is refused at that line. Settings'
 // Code is the settings declaration, focusable, with Copy.
 import { pageKit } from './kit.mjs';
+import { freeName } from './env.mjs';
 const { open, ok, done } = await pageKit();
 const clip = async (p) => p.evaluate(() => navigator.clipboard.readText().catch(() => ''));
 // every starter of the demo is in its catalog already (its card opens its page): an offering from an interface instead
@@ -14,7 +15,7 @@ for (const [w, h] of [[1440, 900], [390, 844]]) {
   for (const [name, tab, pick] of CF) {
     try {
       await p.go('#/build/new?goal=offer&step=1'); await p.evaluate(() => sessionStorage.clear()); await p.go('#/build/new?goal=offer&step=1');
-      await p.click(`[data-cftab="${tab}"]`); await p.locator(`[data-cfpick="${pick}"]`).first().click(); await p.waitForTimeout(200);
+      await p.click(`[data-cftab="${tab}"]`); await p.locator(`[data-cfpick="${pick}"]`).first().click(); await freeName(p); /* the interface's name is its starter's, already in the catalog */
       await p.evaluate(() => { location.hash = '#/build/new?goal=offer&step=2'; }); await p.waitForFunction(() => document.querySelector('.cf-form')?.dataset.cfstep === '2' || !!document.querySelector('[data-cff="version"]'), null, { timeout: 10000 }).catch(() => {});
       const ver = p.locator('[data-cff="version"]'); await ver.fill('9.9.9'); await ver.press('Tab'); await p.waitForTimeout(250);
       await p.locator('#app [data-code], #app .code-btn').filter({ visible: true }).first().click(); const code = p.locator('#dlg-root pre.codeview').first(); await code.waitFor({ timeout: 8000 });
