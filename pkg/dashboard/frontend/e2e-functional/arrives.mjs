@@ -7,7 +7,7 @@ import * as ENV from './env.mjs';
 
 export async function arrivesGate(job) {
   if (!ENV.REAL) return;
-  const yaml = (await import(ENV.NM + 'js-yaml/index.js')).default;
+  const yaml = await import(ENV.NM + 'js-yaml/dist/js-yaml.mjs');
   const row = yaml.load(fs.readFileSync(new URL('./jobs.yaml', import.meta.url), 'utf8')).jobs.find((j) => j.job === job);
   const A = row?.arrives; if (!A) return;
   const { chromium } = await import(ENV.NM + 'playwright/index.mjs');

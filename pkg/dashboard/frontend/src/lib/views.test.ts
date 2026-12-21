@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-// @ts-expect-error js-yaml ships no type declarations
 import { load } from 'js-yaml';
 import { AREAS } from '../app/router.ts';
 import { navKey } from '../app/ui.svelte.ts';

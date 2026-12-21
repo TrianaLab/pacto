@@ -5,7 +5,7 @@
 // more than its baseline (the fix batch of the baseline file lowers the count to 0 and deletes the entry).
 import fs from 'fs';
 import path from 'path';
-import yaml from 'js-yaml';
+import * as yaml from 'js-yaml';
 import * as ENV from './env.mjs';
 
 export const KD = yaml.load(fs.readFileSync(path.join(ENV.HERE, 'known-defects.yaml'), 'utf8')) || {};

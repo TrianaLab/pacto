@@ -14,7 +14,7 @@
 // Output: ART/divergence.txt (every entry and place with what it opened), one line per finding, the expected-red verdict.
 import fs from 'fs';
 import path from 'path';
-import yaml from 'js-yaml';
+import * as yaml from 'js-yaml';
 import * as ENV from './env.mjs';
 import { browser, pool, finish, routes, FLOW } from './paths-lib.mjs';
 
