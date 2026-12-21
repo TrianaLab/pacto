@@ -84,6 +84,15 @@ func PreviewID(reviewed []Plan, set string) string {
 	})
 }
 
+// PreviewChangeSet is the change set of a preview started at now with no
+// change set named, made from the start and what runs (the intents): the same
+// start replayed (a host that replays its writes) names the same change set,
+// and so the same preview (PreviewID).
+func PreviewChangeSet(intents []string, now time.Time) string {
+	h := sha256.Sum256([]byte(now.UTC().Format(time.RFC3339Nano) + "\n" + strings.Join(intents, "\n")))
+	return "cs-" + hex.EncodeToString(h[:8])
+}
+
 // semverID is the first id next makes that a semver pre-release identifier
 // takes: one of digits alone with a leading zero ("01503642") is not.
 func semverID(next func() string) string {

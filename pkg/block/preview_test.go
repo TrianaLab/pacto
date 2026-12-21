@@ -57,6 +57,11 @@ func TestPreviewEntry(t *testing.T) {
 	if PreviewID(a, "cs-2") == id || PreviewID([]Plan{{IntentDigest: "sha256:b"}}, "cs-1") == id {
 		t.Fatal("another change set or other plans name the same preview")
 	}
+	// a start with no change set named takes one from the start and the intents: a replay names the same one
+	if cs := PreviewChangeSet([]string{"sha256:a"}, previewNow); cs != PreviewChangeSet([]string{"sha256:a"}, previewNow) || !strings.HasPrefix(cs, "cs-") ||
+		cs == PreviewChangeSet([]string{"sha256:a"}, previewNow.Add(time.Second)) {
+		t.Fatal(cs)
+	}
 }
 
 // TestSemverIDDrawsAgain: an id of digits alone with a leading zero is no
