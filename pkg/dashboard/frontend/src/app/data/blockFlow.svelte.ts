@@ -128,7 +128,9 @@ export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal, o: {
         for (const p of ps) out.push(await api.blockPublish({ ...p.c, intentDigest: p.plan!.intentDigest! }));
         // a draft changes nothing yet; a publish is said once the store serves it
         // ponytail: a removal is said at once, as before; its read-back (the object gone from every view) is the removal flow's
-        const gone = (c: BlockChangeBody) => c.action === 'delete' || c.action === 'retire';
+        // a delete or retire leaves nothing to read back, and an exception record refers to the revision it covers without
+        // publishing a new one (acceptVulnerability): neither can be waited on in the service's revisions
+        const gone = (c: BlockChangeBody) => c.action === 'delete' || c.action === 'retire' || 'acceptVulnerability' in (c as object);
         const served = await Promise.all(out.map((r, i) => (r.draft || !ps[i].c.name || gone(ps[i].c) ? true : untilServed(ps[i].c.kind, ps[i].c.name!, r.ref))));
         s.unconfirmed = out.filter((_, i) => !served[i]).map((r) => r.ref);
         forget(); window.dispatchEvent(new Event('pacto:refresh'));
