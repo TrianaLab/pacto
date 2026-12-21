@@ -13,7 +13,7 @@ describe('boxRun', () => {
     expect(boxRun('test', ['Provisioning']).words).toBe('Creating');
     expect(boxRun('test', ['Deleting']).words).toBe('Deleting');
     expect(boxRun('test', ['']), 'a report with no phase is no report, never Can\'t tell').toEqual({ phase: 'unreported', tone: 'wait', words: NO_REPORT });
-    expect(boxRun('prod', ['Ready'], { version: '1.9.0' }), 'the version that has it does not run there yet').toEqual({ phase: 'arrives', tone: 'wait', words: 'not in prod yet (it arrives with 1.9.0)' });
+    expect(boxRun('prod', ['Ready'], { version: '1.9.0' }), 'the version that has it does not run there yet').toEqual({ phase: 'arrives', tone: 'wait', words: 'not in prod yet (it comes in 1.9.0)' });
   });
   it('draws a Ready block as running and any other as what it waits for', () => {
     expect(runPlate(boxRun('test', ['Ready']))).toMatchObject({ state: 'ok', kl: '', live: 'Ready' });
@@ -49,7 +49,7 @@ describe('every surface reads one BoxRun', () => {
         // the drawing says the same words: the plate's tooltip, and its kind line until it is Ready
         expect(runPlate(page).stw.toLowerCase()).toBe(section.words.toLowerCase());
       }
-      expect(statusLine(stores![0], ['test', 'prod']), 'the header line names prod as the page does').toContain('not in prod yet (it arrives with 1.9.0)');
+      expect(statusLine(stores![0], ['test', 'prod']), 'the header line names prod as the page does').toContain('not in prod yet (it comes in 1.9.0)');
       expect(runsOf(box!).find((r) => r.env === 'prod')!.run.phase).toBe('arrives');
     });
   }

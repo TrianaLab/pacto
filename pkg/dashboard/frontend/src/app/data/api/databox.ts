@@ -380,13 +380,13 @@ export function dataSummary(stores: readonly Store[] | null, order: readonly str
 // cold test 14 C5: the tone of a store from where its provider says it stands (lw) and its backup status (s): Ready is
 // green; a failed or missing backup speaks over it, a backup still on its way never does
 export const storeTone = (lw: string, s: Pick<Store, 'status' | 'tone'>): Store['tone'] => (lw === 'Problem' || s.tone === 'err' ? 'err' : s.tone === 'warn' ? 'warn' : lw === 'Creating' ? 'wait' : lw === 'Ready' ? 'ok' : s.status ? s.tone : 'wait');
-// cold test 14 C9: the version a box arrives with is the newest (a newer publish replaces one that waits), and the one it
+// cold test 14 C9: the version a box comes in is the newest (never "arrives with", which the copy lint holds as stub copy) (a newer publish replaces one that waits), and the one it
 // was added in is said apart when older; every status line of a box says it this way
-export const arrivesWords = (version: string, added?: string) => (added && added !== version ? `added in ${added}, it arrives with ${version}` : `it arrives with ${version}`);
+export const arrivesWords = (version: string, added?: string) => (added && added !== version ? `added in ${added}, it comes in ${version}` : `it comes in ${version}`);
 // worst first: what a list of tones reads as
 const TONE_RANK = { err: 0, warn: 1, wait: 2, ok: 3 } as const;
 // Where a store stands, in one line (cold test 13 C5): each environment in ladder order (order), said once, and the
-// version it first arrives in where that version does not run yet ("Ready in test, not in prod yet (it arrives with
+// version it first arrives in where that version does not run yet ("Ready in test, not in prod yet (it comes in
 // 1.9.0)"). The header and the Data section both say it this way, so they never disagree.
 export function statusLine(s: Pick<Store, 'status' | 'envs'>, order: readonly string[] = []): string {
   const at = (e: string) => { const i = order.indexOf(e); return i < 0 ? order.length : i; };

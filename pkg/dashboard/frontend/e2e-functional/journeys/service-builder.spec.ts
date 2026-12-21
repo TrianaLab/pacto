@@ -762,7 +762,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     // M11: the database and its backup are listed once, together, under Data; Uses lists neither
     await open(page, `#/services/${SVC}`);
     const row = view(page).locator('[data-svc-box="postgresql"]');
-    await expect(row.locator('[data-svc-box-status]'), 'the Data row says the version is not delivered').toContainText(/not in \w+ yet \(it arrives with /, { timeout: 20_000 });
+    await expect(row.locator('[data-svc-box-status]'), 'the Data row says the version is not delivered').toContainText(/not in \w+ yet \(it comes in /, { timeout: 20_000 });
     await expect(row, 'with its backup').toContainText(/with \S*backup/);
     await expect(view(page).locator('#svc-infra a[href="#/offerings/postgresql"], #svc-infra a[href="#/offerings/backup"]'), 'Uses lists no data store or backup').toHaveCount(0);
     // B3: no Back up now or Restore on a database nothing runs yet; the page names the version to deliver and links to its Stage
