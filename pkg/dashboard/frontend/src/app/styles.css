@@ -196,7 +196,7 @@ body.me-mode #mini { } body.me-mode #mini:not(#\#):not(#\#):not(#\#) { display: 
 
 /* the one toast (cold test 5, C8): in the top bar between the search and the menu on the right (Frame sets the band), so it
    never covers a page, the builder's drawing, its action bar or its side panel; never narrower than a sentence */
-#toast { position: fixed; inset-block-start: calc(var(--story-bar, 0px) + var(--sp-2)); inset-inline-end: var(--toast-r, var(--sp-4)); min-inline-size: min(300px, calc(100vw - 32px)); z-index: var(--z-toast); padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-sm); background: var(--c-surface-raised); border: 1px solid var(--c-border-strong); box-shadow: var(--shadow-md); font-size: var(--text-sm); }
+#toast { position: fixed; inset-block-start: calc(var(--story-bar, 0px) + var(--navbar-h) + var(--sp-2)); inset-inline-end: var(--toast-r, var(--sp-4)); min-inline-size: min(300px, calc(100vw - 32px)); z-index: var(--z-toast); padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-sm); background: var(--c-surface-raised); border: 1px solid var(--c-border-strong); box-shadow: var(--shadow-md); font-size: var(--text-sm); }
 #mock-switcher { position: fixed; inset-inline-start: 10px; inset-block-end: 10px; z-index: var(--z-mock); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; max-inline-size: calc(100vw - 32px); background: var(--c-raw-h111827); color: var(--c-raw-hfff); padding: 8px 10px; border-radius: var(--radius-10); font: 13px system-ui; box-shadow: var(--shadow-0-4px-16px-rgba-0-0-0-25); } #mock-switcher:not(#\#):not(#\#):not(#\#) { max-inline-size: 212px; }
 #mock-switcher button { border: 1px solid var(--c-raw-h334155); background: none; color: var(--c-raw-hc7d2fe); border-radius: var(--radius-sm); padding: 2px 8px; cursor: pointer; font: inherit; }
 #mock-switcher button[aria-pressed="true"] { background: var(--c-raw-h4f46e5); color: var(--c-raw-hfff); border-color: var(--c-raw-h4f46e5); }
@@ -804,7 +804,8 @@ a.mst { text-decoration: none; color: var(--c-text); } a.mst:hover { border-colo
 #dlg-root .dlg h2 { margin: 0; font: 700 1.3rem var(--font-display); } #dlg-root .drawer-bg { z-index: var(--z-dialog-bg); }
 #toast { display: flex; gap: 10px; align-items: center; max-inline-size: min(560px, calc(100vw - var(--toast-l, 16px) - var(--toast-r, 16px))); overflow-wrap: break-word; } /* a long reason wraps at words, never runs off the screen */
 #toast > .btn { flex: none; white-space: nowrap; } /* the reason wraps, Undo stays one word on one line */
-#toast[data-below] { inset-block-start: calc(var(--story-bar, 0px) + var(--navbar-h) + var(--sp-2)); inset-inline: var(--sp-4); max-inline-size: none; } /* a top bar with no room for it */
+#toast[data-below] { inset-inline: var(--sp-4); max-inline-size: none; } /* a top bar with no room for it */
+/* cold test 15 M2: every toast stands below the top bar, never over the person's menu */
 /* a toast never covers an open drawer's controls (cold test 2: a Home to-do note sat on Publish): it stands left of the
    drawer at the bottom, or below the top bar where the drawer takes the whole width */
 body:has(.drawer) #toast { inset-block: auto var(--sp-4); inset-inline: var(--sp-4) calc(min(620px, 100vw) + var(--sp-4)); max-inline-size: none; }

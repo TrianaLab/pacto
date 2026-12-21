@@ -3,10 +3,15 @@
   export const REFRESH_MS = 5000;
   // how long the page follows an operation it wrote before it leaves it to its record
   export const FOLLOW_MS = 120000;
+  // where an operation the page follows stands: its record just showed (seen), it showed and left or a newer run landed (done)
+  export const followed = (seen: boolean, here: boolean, grew: boolean): 'seen' | 'done' | '' => (here && !seen ? 'seen' : (seen && !here) || grew ? 'done' : '');
+  // cold test 15 M2: the toast once it is done, replacing the one that said it is running
+  export const doneWords = (type: string, box: string, env: string) => `${type === 'backup' ? 'Backup' : 'Restore'} of ${box}${env ? ` in ${env}` : ''} is done.`;
 </script>
 
 <script lang="ts">
   import { untrack } from 'svelte';
+  import { toast } from '../../ui.svelte.ts';
   import { approvalLine, teamsOf } from '../../data/approvalRule.ts';
   // #/services/<service>/data/<configuration>, a data box's page (#452 Lane M item 9): one configuration of a service
   // that holds state (PostgreSQL, a bucket, a volume). Its Backups section shows only when a backup policy is attached to
@@ -85,7 +90,8 @@
   $effect(() => {
     const w = written; if (!w) return;
     const here = asked.some((x) => x.name === w.name), grew = (b?.runs?.length ?? 0) > w.runs;
-    untrack(() => { if (here && !w.seen) written = { ...w, seen: true }; else if ((w.seen && !here) || grew) written = null; });
+    // cold test 15 M2: once it is done its toast says so, replacing the one that said it is running
+    untrack(() => { const f = followed(w.seen, here, grew); if (f === 'seen') written = { ...w, seen: true }; else if (f === 'done') { written = null; toast(doneWords(w.type, name, picked || env), 5000); } });
   });
   const sent = $derived(written && !written.seen && !asked.some((x) => x.name === written!.name) ? written : null);
   const moving = $derived(!!written || asked.length > 0 || live.some((p) => p.phase === 'Provisioning' || p.phase === 'Requested' || p.phase === 'Deleting'));

@@ -167,3 +167,15 @@ describe('cold test 14 C7: Back up now updates the page live', () => {
     } finally { vi.useRealTimers(); }
   });
 });
+
+describe('cold test 15 M2: a followed operation ends its running toast', () => {
+  it('says it is done once its record left or a new run landed', async () => {
+    const { followed, doneWords } = await import('./ViewDataBox.svelte');
+    expect(followed(false, true, false)).toBe('seen');
+    expect(followed(true, false, false)).toBe('done');
+    expect(followed(false, false, true)).toBe('done');
+    expect(followed(true, true, false)).toBe('');
+    expect(doneWords('backup', 'postgresql', 'test')).toBe('Backup of postgresql in test is done.');
+    expect(doneWords('restore', 'postgresql', '')).toBe('Restore of postgresql is done.');
+  });
+});
