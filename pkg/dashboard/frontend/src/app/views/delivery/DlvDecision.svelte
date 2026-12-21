@@ -17,7 +17,7 @@
   import { promptOf, decSpec } from '../../kit/prompts.ts';
   import type { CodeSpec } from '../../ui.svelte.ts';
   import { toYaml, rejectNotes, type DecisionM } from '../../data/api/delivery.ts';
-  import { provisionGroups, configTitles } from '../../data/api/entity.ts';
+  import { provisionGroups, configTitles } from '../../data/api/composed.ts';
   import { andList, plural } from '../../kit/kit.ts';
   let { D, id, team = '' }: { D: DecisionM | null; id: string; team?: string } = $props();
   const cmd = $derived(D ? D.cmd ?? `pacto delivery get ${D.name} -n ${D.ns}` : '');

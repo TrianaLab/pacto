@@ -13,7 +13,8 @@ const proposed = vi.hoisted(() => ({ calls: [] as unknown[] }));
 vi.mock('../../kit/propose.ts', () => ({ propose: vi.fn(async (cs: unknown[]) => { proposed.calls.push(...cs); return ''; }) }));
 
 const { servingServices, accessOf, askForAccess, accessAsks, keyLabel } = await import('./access.ts');
-const { stackOf, provisionGroups } = await import('./entity.ts');
+const { stackOf } = await import('./entity.ts');
+const { provisionGroups } = await import('./composed.ts');
 
 afterEach(() => { vi.restoreAllMocks(); forget(); proposed.calls = []; });
 
