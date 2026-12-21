@@ -116,7 +116,7 @@ func (s *Server) registerBlockPreview(api huma.API, w BlockWriter) {
 // preview checks every reviewed change of in still plans to its intent
 // digest, then runs them in a preview (block.RunPreview) through w.
 func (s *Server) preview(ctx context.Context, w BlockWriter, in BlockPreviewInput) (*blockPreviewOutput, error) {
-	set := cmp.Or(in.ChangeSet, block.NewChangeSet())
+	set := cmp.Or(in.ChangeSet, block.ChangeSetAt(s.now()))
 	subjects, reviewed, err := s.decodeSet(ctx, in.Changes, set)
 	if err != nil {
 		return nil, err

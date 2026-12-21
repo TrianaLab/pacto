@@ -229,3 +229,38 @@ func TestAgentDraftAcceptedByAPerson(t *testing.T) {
 	text, _ = callText(t, session, "pacto_block_drafts", map[string]any{})
 	expect(t, strings.Contains(text, `"drafts":[]`), "a published draft is still listed: %s", text)
 }
+
+// TestBlockPreviewPending: a pending draft an agent kept for a preview is
+// listed with the environment it names, and a person starts it with
+// pacto block preview --pending under the agent's change set: the
+// environment is the one the agent's answer named, the person's own login
+// signs and the draft stays pending for the publish that follows (cold test
+// r16 C22). --pending with --draft is refused; --on-behalf-of names the
+// person a drafted preview is for (r16 M15).
+func TestBlockPreviewPending(t *testing.T) {
+	noKube(t)
+	t.Setenv("PACTO_AGENT", "")
+	reg, s := draftsRegistry(t, nil)
+	want := block.PreviewEnvironment(block.PreviewID([]block.Plan{{IntentDigest: "sha256:i"}}, "cs-agent"))
+	d, err := s.Put(t.Context(), blockdraft.Draft{Kind: block.KindService, Name: "invoices", IntentDigest: "sha256:i", Author: "bot",
+		AuthorSource: "reviewed", ActorClass: "agent", Preview: want, Change: block.Change{Kind: block.KindService, Name: "invoices", Edit: &block.Edit{Set: map[string]any{"summary": "s"}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := &blockWorld{}
+	out, _, err := w.run(t, "drafts", "--registry", reg)
+	expect(t, err == nil && strings.Contains(out, d.ID+"\tservice/invoices\tby bot (agent)") && strings.Contains(out, "\tpreview "+want+"\n"), "%v %q", err, out)
+	oci := []string{"--offering", "oci://r/vcluster@sha256:ab", "--compatibility", "^2.0.0"}
+	_, _, err = w.run(t, append([]string{"preview", "--pending", d.ID, "--registry", reg, "--draft"}, oci...)...)
+	expect(t, err == errPendingAndDraft, "--pending with --draft: %v", err)
+	out, _, err = w.run(t, append([]string{"preview", "--pending", d.ID, "--registry", reg, "--change-set", "cs-agent", "-o", "json"}, oci...)...)
+	var pv block.Preview
+	expect(t, err == nil && json.Unmarshal([]byte(out), &pv) == nil && pv.Environment == want && !w.approval.Agent, "%v %s", err, out)
+	_, err = s.Get(t.Context(), d.ID)
+	expect(t, err == nil, "a previewed draft waits for its publish: %v", err)
+	_, _, err = w.run(t, append([]string{"preview", "--pending", "nope", "--registry", reg}, oci...)...)
+	expect(t, isCode(err, refusal.NotFound), "a missing pending draft: %v", err)
+	edit := writeFile(t, "edit.json", `{"kind":"service","name":"invoices","change":{"Kind":"service","Name":"invoices","Edit":{"Set":{"summary":"s"}}},"intentDigest":"sha256:i"}`)
+	_, _, err = w.run(t, append([]string{"preview", "--plan", edit, "--draft", "--on-behalf-of", "ana"}, oci...)...)
+	expect(t, err == nil && w.approval.Agent && w.approval.OnBehalfOf == "ana", "--on-behalf-of: %v %+v", err, w.approval)
+}

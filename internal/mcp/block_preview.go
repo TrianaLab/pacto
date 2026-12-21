@@ -96,12 +96,38 @@ func blockPreview(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode
 	ans := map[string]any{"preview": pv, "environment": pv.Environment, "draft": true, "onBehalfOf": a.OnBehalfOf, "acceptCommand": accept,
 		"next": block.DraftedPreviewNote(pv) + ": they run acceptCommand"}
 	ans["plans"] = planDocs(ps)
+	if failed == nil {
+		b.keepPreviewPending(ctx, req, ans, ps, pv.Environment, func(flags string) string { return a.Preview.command(flags, b.Pending.Registry, approval.ChangeSet) })
+	}
 	if url != "" && !pv.DraftedOnly() {
 		ans["url"] = url
 	}
 	return setResult(ans, failed, a.digestArg, ps, func(files string) string {
 		return a.Preview.command(files, cmp.Or(ps[0].Change.Registry, b.Registry), approval.ChangeSet)
 	})
+}
+
+// keepPreviewPending keeps each reviewed plan of a drafted preview as a
+// pending draft that names its environment, on a server that keeps pending
+// drafts (cold test r16 C22), as a drafted publish's plans are kept
+// (acceptAnswer): pacto_block_drafts and pacto block drafts list them,
+// withdraw removes them, and acceptCommand starts the preview from them
+// (pacto block preview --pending), whose change set names the same
+// environment (block.PreviewID).
+func (b *BlockMode) keepPreviewPending(ctx context.Context, req *mcpsdk.CallToolRequest, ans map[string]any, ps []block.Plan, environment string, person func(flags string) string) {
+	if b.Pending == nil || b.Drafts {
+		return
+	}
+	flags, kept := make([]string, 0, len(ps)), make([]map[string]any, 0, len(ps))
+	for _, p := range ps {
+		k, err := b.keepPending(ctx, req, p, environment)
+		if err != nil {
+			ans["pendingUnstored"] = "the drafts were not kept as pending drafts (" + err.Error() + "), so pacto block drafts does not list them"
+			return
+		}
+		flags, kept = append(flags, "--pending "+k["id"].(string)), append(kept, k)
+	}
+	ans["pending"], ans["acceptCommand"] = kept, person(strings.Join(flags, " "))
 }
 
 // command is the pacto block preview a person runs for this preview over

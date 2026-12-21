@@ -201,6 +201,7 @@ describe('SchemaForm', () => {
     expect([opts('method'), opts('region'), opts('tls')]).toEqual([['a', 'b'], ['Choose one', 'eu', 'us'], ['Not set', 'on', 'off']]);
   });
   it('M6: says a cron schedule in words, with its time zone, next to the field', () => {
+    const tz = vi.spyOn(Date.prototype, 'getTimezoneOffset').mockReturnValue(0); // a reader on UTC (cold test 16 C7 words the rest)
     expect(cronWords('0 2 * * *')).toBe('Every day at 02:00 UTC');
     expect(cronWords('30 3 * * 0')).toBe('Every Sunday at 03:30 UTC');
     expect(cronWords('0 4 1 * *')).toBe('On day 1 of every month at 04:00 UTC');
@@ -211,6 +212,7 @@ describe('SchemaForm', () => {
     expect(cronWords('nonsense')).toBe('');
     const el = show({ schema: { type: 'object', properties: { schedule: { type: 'string', default: '0 2 * * *' } } }, vals: held({}), check: null });
     expect(el.querySelector('[data-sf-cron="schedule"]')!.textContent).toBe('Every day at 02:00 UTC');
+    tz.mockRestore();
   });
 
   it('C4: an installation list is a choice; a host is checked against the allowed domains as it is typed', async () => {

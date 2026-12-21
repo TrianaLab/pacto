@@ -58,7 +58,7 @@ it('r4 C4: names each variable in code with one example value', async () => {
   // cold test 8 C5: the variable as the process reads it, its full example and the Secret key it comes from
   // cold test 11 C3: NAME=example, exactly as the container sees it
   expect(li).toEqual(['uri=postgresql://app:…@postgresql:5432/postgresqlfrom the Secret key uri', 'host=postgresqlfrom the Secret key host', 'port=5432from the Secret key port',
-    'dbname=postgresqlfrom the Secret key dbname', 'user=appfrom the Secret key user', 'password=a generated passwordfrom the Secret key password']);
+    'dbname=postgresqlfrom the Secret key dbname', 'user=appfrom the Secret key user', 'password=<generated, hidden>from the Secret key password']);
   expect(document.querySelector('[data-cb-conn-vars] code')?.textContent).toBe('uri=postgresql://app:…@postgresql:5432/postgresql');
 });
 

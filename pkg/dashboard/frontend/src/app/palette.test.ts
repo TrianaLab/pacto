@@ -118,8 +118,9 @@ describe('cold test 1: a service\'s commands (B4, B5)', () => {
   it('finds Change, Add a database and Preview a change for the service, each opening its builder', () => {
     expect(titles('change payments')).toContain('Change payments-webhooks');
     expect(titles('database')).toContain('Add a database to payments-webhooks');
-    expect(titles('preview')).toEqual(expect.arrayContaining(['Preview a change', 'Preview a change to payments-webhooks']));
-    expect(titles('temporary')).toContain('Preview a change to payments-webhooks');
+    // unified audit U19: the palette names the action as the builder's button does
+    expect(titles('preview')).toEqual(expect.arrayContaining(['Try in a temporary environment', 'Try in a temporary environment: payments-webhooks']));
+    expect(titles('temporary')).toContain('Try in a temporary environment: payments-webhooks');
     expect(svcCommands('payments-webhooks')[1].h).toBe('#/services/payments-webhooks?edit=1&find=database');
   });
   it('M22 (cold test 3): deliver and promote find the service\'s delivery under the product\'s own verbs', () => {
@@ -149,7 +150,7 @@ describe('cold test 1: a service\'s commands (B4, B5)', () => {
 describe('svcCommands and restoreTarget', () => {
   it('offers Change, Add and Preview only on a service the person may change', () => {
     expect(svcCommands('gw', false).map((x) => x.t)).toEqual(['Deliver gw']);
-    expect(svcCommands('mine').map((x) => x.t)).toEqual(['Change mine', 'Add a database to mine', 'Preview a change to mine', 'Deliver mine']);
+    expect(svcCommands('mine').map((x) => x.t)).toEqual(['Change mine', 'Add a database to mine', 'Try in a temporary environment: mine', 'Deliver mine']);
   });
   it('reads the service a restore search names', () => {
     expect(restoreTarget('restore payments-webhooks')).toBe('payments-webhooks');

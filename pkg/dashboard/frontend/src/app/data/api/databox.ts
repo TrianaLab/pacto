@@ -313,19 +313,27 @@ export const recoveryWords = (r: Recovery | null | undefined, now?: Date) => rec
 // consumers: who reads the service, as the dialog counts them ("3 consumers"), told they see the data as it was then
 // pick: a point in time is chosen and no valid moment is typed yet, so it says "the moment you pick", never a backup or
 // a moment the record refuses (cold test 12 C11)
-export function restoreImpact(o: { box: string; svc: string; ns: string; tns?: string; snapshot?: string; at?: string; consumers?: string; pick?: boolean }): string {
+// cold test 16 M4: the data is said by the environment it lives in (where), never a namespace; a copy restored apart names
+// the namespace it goes to, the one thing a person types there
+export function restoreImpact(o: { box: string; svc: string; ns: string; where?: string; tns?: string; snapshot?: string; at?: string; consumers?: string; pick?: boolean }): string {
   // cold test 13 C14: nothing picked yet reads "the backup you pick", never a newest backup that may not exist
   const from = o.snapshot ? `backup ${o.snapshot}` : o.at ? `the moment ${localStamp(o.at)}` : o.pick ? 'the moment you pick' : 'the backup you pick';
   const box = o.box || 'the data';
-  if (o.tns && o.tns !== o.ns) return `A copy of ${box} from ${from} is restored into the new namespace ${o.tns}; what ${o.svc} reads in ${o.ns || 'its namespace'} is not touched.`;
+  const where = o.where || 'its environment';
+  if (o.tns && o.tns !== o.ns) return `A copy of ${box} from ${from} is restored apart, into ${o.tns}; what ${o.svc} reads in ${where} is not touched.`;
   // cold test 14 C8: a service nobody reads says so, never "its 0 consumers" (consumers 'none')
   const sees = o.consumers === 'none' ? `, so ${o.svc} sees the data as it was then; it has no consumers` : o.consumers ? `, so ${o.svc} and its ${o.consumers.replace(/^its /, '')} see the data as it was then` : '';
-  return `Restoring ${box} from ${from} replaces the data ${o.svc} reads in ${o.ns || 'its namespace'}${sees}. The current data is snapshotted before anything changes, so you can go back to it.`;
+  return `Restoring ${box} from ${from} replaces the data ${o.svc} reads in ${where}${sees}. The current data is snapshotted before anything changes, so you can go back to it.`;
 }
 // What holds a backup, in words (cold test 12 C11): every list of runs and the restore dialog say it this way, never as
 // Kind.group; an unknown kind reads as a backup
 const BACKUP_KIND: Record<string, string> = { VolumeSnapshot: 'volume snapshot', 'Backup.velero.io': 'objects backup', 'Backup.postgresql.cnpg.io': 'database backup' };
 export const backupKind = (kind?: string) => (kind ? BACKUP_KIND[kind] ?? 'backup' : 'backup');
+// unified audit U40: a restore starts from the backup that holds the box itself: the database's own backup, then a
+// snapshot of its volume, and a namespace-wide objects backup last; newest first within each. The one order the restore
+// list and its default read, so a database never defaults to a Velero backup of everything around it.
+const BACKUP_FIT: Record<string, number> = { 'Backup.postgresql.cnpg.io': 0, VolumeSnapshot: 1, 'Backup.velero.io': 2 };
+export const byFit = <T extends { kind?: string }>(runs: readonly T[]): T[] => runs.map((r, i) => [r, i] as const).sort(([a, i], [b, j]) => (BACKUP_FIT[a.kind ?? ''] ?? 1) - (BACKUP_FIT[b.kind ?? ''] ?? 1) || i - j).map(([r]) => r);
 // Why Back up now or Restore cannot act on a box yet, '' when it can (cold test 12 C9): the one availability check the
 // data page's buttons, the palette's Restore and the dialog all read, so every entry point gives the same reason. where:
 // the environments it runs in; env: the one chosen ('' when none is: Pacto never picks one for a destructive action);

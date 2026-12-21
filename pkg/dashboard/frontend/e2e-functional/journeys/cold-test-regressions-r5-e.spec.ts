@@ -166,7 +166,7 @@ test.describe('cold test round 5, lane F', () => {
     await page.locator('#sq').fill('edge-gateway');
     await expect(page.locator('#sres [role=option]').filter({ hasText: 'edge-gateway' }).first()).toBeVisible({ timeout: 15_000 });
     await page.waitForTimeout(800);
-    await expect(page.locator('#sres [role=option]').filter({ hasText: /^(Change|Add a database to|Preview a change to) edge-gateway/ }), 'bookings owns it').toHaveCount(0);
+    await expect(page.locator('#sres [role=option]').filter({ hasText: /^(Change|Add a database to) edge-gateway|^Try in a temporary environment: edge-gateway/ }), 'bookings owns it').toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(page.locator('#sq')).toHaveCount(0);
     await expect(page, 'Escape opens no edit mode').not.toHaveURL(/edit=1/);

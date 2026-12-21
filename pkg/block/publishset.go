@@ -3,12 +3,14 @@ package block
 import (
 	"cmp"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
@@ -38,6 +40,15 @@ func NewChangeSet() string {
 	b := make([]byte, 8)
 	_, _ = rand.Read(b) // crypto/rand never fails on supported platforms
 	return "cs-" + hex.EncodeToString(b)
+}
+
+// ChangeSetAt is the change set of a start at now that names none: cs- and
+// 16 hex digits of the instant, so a host that replays its writes on a fixed
+// clock (the demo) names the same change set, and so the same preview
+// (PreviewID), while a live clock names a new one each time.
+func ChangeSetAt(now time.Time) string {
+	h := sha256.Sum256([]byte(now.UTC().Format(time.RFC3339Nano)))
+	return "cs-" + hex.EncodeToString(h[:8])
 }
 
 // publishOrder is the order an ordered publish writes kinds in: what others

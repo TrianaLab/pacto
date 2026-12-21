@@ -57,7 +57,7 @@
     if (k === 'port') return port;
     if (/^(dbname|database|db)$/.test(k)) return db;
     if (/^(user|username)$/.test(k)) return 'app';
-    if (/password|secret|token/.test(k)) return 'a generated password';
+    if (/password|secret|token/.test(k)) return '<generated, hidden>'; // cold test 16 M5: never read as a literal value
     if (/^(uri|url|dsn)$/.test(k)) return `${offering}://app:…@${cfgName || offering}${port ? ':' + port : ''}${/postgres|mysql|maria/.test(offering) ? '/' + db : ''}`;
     return '';
   }

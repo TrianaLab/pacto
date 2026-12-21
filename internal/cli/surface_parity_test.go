@@ -829,6 +829,8 @@ func blockRows() []surfaceRow {
 			{"", "pacto_block_publish.extend_minutes", pv + "/extend body.minutes", "the CLI's --ttl gives an extend its new lifetime"},
 			{"", "", pv + "/extend body.changeSet", whySet},
 			{"block preview --registry", "", "", "the CLI names the registry it reads the offering's fleet from; MCP and the dashboard read the caller's view"},
+			{"block preview --pending", "", "", "person only: a person starts the preview an agent kept as pending drafts, signed as them; MCP callers are agents"},
+			{"block preview --on-behalf-of", "", "", "with --draft, the person a drafted preview is for, as pacto_block_publish names them"},
 			{"block preview --output", "", "", whyOutput},
 			{"block preview --trust-file", "", "", whyTrustFile},
 			{"block plan --interface", "", "", whyInterface},

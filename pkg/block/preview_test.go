@@ -3,6 +3,7 @@ package block
 import (
 	"errors"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -45,15 +46,16 @@ func TestPreviewEntry(t *testing.T) {
 			t.Errorf("%+v: %v", bad, err)
 		}
 	}
-	// the id is made once from what runs and when it started: the same start names the same preview (r5 B3), any
-	// other start or other plans another one
+	// the id is made from what runs and the change set: the same change set names the same preview however late it
+	// starts (r5 B3, r16 C21: an agent's draft names the environment the person's accept starts), another change set or
+	// other plans another one
 	a := []Plan{{IntentDigest: "sha256:a"}}
-	id := PreviewID(a, previewNow)
-	if !previewID.MatchString(id) || len(id) != 8 || PreviewEnvironment(id) != "preview-"+id || PreviewID(a, previewNow) != id {
+	id := PreviewID(a, "cs-1")
+	if !previewID.MatchString(id) || len(id) != 8 || PreviewEnvironment(id) != "preview-"+id || PreviewID(a, "cs-1") != id {
 		t.Fatal(id)
 	}
-	if PreviewID(a, previewNow.Add(time.Millisecond)) == id || PreviewID([]Plan{{IntentDigest: "sha256:b"}}, previewNow) == id {
-		t.Fatal("another start or other plans name the same preview")
+	if PreviewID(a, "cs-2") == id || PreviewID([]Plan{{IntentDigest: "sha256:b"}}, "cs-1") == id {
+		t.Fatal("another change set or other plans name the same preview")
 	}
 }
 
@@ -64,10 +66,10 @@ func TestSemverIDDrawsAgain(t *testing.T) {
 	if id := semverID(func() string { d := draws[0]; draws = draws[1:]; return d }); id != "0150364a" {
 		t.Errorf("got %s, want the second draw", id)
 	}
-	// start times whose first hash is such an id are hashed again (one in
+	// change sets whose first hash is such an id are hashed again (one in
 	// about 400): every id names a valid preview version
 	for i := range 4000 {
-		id := PreviewID(nil, previewNow.Add(time.Duration(i)*time.Second))
+		id := PreviewID(nil, strconv.Itoa(i))
 		if _, err := semver.Parse(PreviewVersion("1.0.0", "", id, false), semver.Strict); err != nil {
 			t.Fatal(err)
 		}

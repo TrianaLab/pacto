@@ -51,6 +51,8 @@ previewed.
 // previewArgs are pacto block preview's own flags.
 type previewArgs struct {
 	plans, discard       []string
+	pending              []string
+	onBehalfOf           string
 	extend               []string
 	offering, compatible string
 	values, changeSet    string
@@ -80,6 +82,11 @@ again without the environment.
 is published again with the later expires as <version>-preview.<id>.<n>,
 which supersedes it, and the environment stays. A later end needs no person.
 
+--pending reads the reviewed plans from the pending drafts an agent kept
+for the preview (pacto block drafts lists them, with the environment each
+names); pass the --change-set the agent's answer names, so the environment
+is the one it drafted.
+
 --draft writes every step as a draft a person accepts, signed by
 --sign-key or an ambient OIDC token instead of your login, outside any
 checkout: nothing provisions until a person publishes it.
@@ -103,6 +110,8 @@ checkout: nothing provisions until a person publishes it.
 	}
 	f := cmd.Flags()
 	f.StringArrayVar(&p.plans, "plan", nil, planFileUsage+"; repeat it for more")
+	f.StringArrayVar(&p.pending, "pending", nil, "the id of a pending draft an agent kept for this preview (pacto block drafts), stored under --registry; repeat it for more")
+	f.StringVar(&p.onBehalfOf, "on-behalf-of", "", "with --draft, the person the drafts are written for")
 	f.StringArrayVar(&p.discard, "discard", nil, "end a preview: a revision it published, oci://repo:version@digest; repeat it for more")
 	f.StringArrayVar(&p.extend, "extend", nil, "extend a preview to --ttl from now: a revision it published, oci://repo:version@digest; repeat it for more")
 	f.StringVar(&p.offering, "offering", "", "the environment offering, by name in the registry's fleet or as an oci:// reference; vcluster when unset")
@@ -121,12 +130,15 @@ checkout: nothing provisions until a person publishes it.
 // run starts a preview of the --plan files, or discards the --discard
 // revisions, through the kernel, one publish per step.
 func (p previewArgs) run(cmd *cobra.Command, svc *app.Service, v *viper.Viper, d deps, a *blockArgs) error {
-	if n := min(len(p.plans), 1) + min(len(p.discard), 1) + min(len(p.extend), 1); n != 1 {
-		return refusal.New(refusal.ArgumentInvalid, "--plan", "pass one of the reviewed plans to preview (--plan), the revisions of a preview to discard (--discard) or to extend (--extend)")
+	if n := min(len(p.plans)+len(p.pending), 1) + min(len(p.discard), 1) + min(len(p.extend), 1); n != 1 {
+		return refusal.New(refusal.ArgumentInvalid, "--plan", "pass one of the reviewed plans to preview (--plan or --pending), the revisions of a preview to discard (--discard) or to extend (--extend)")
+	}
+	if len(p.pending) > 0 && p.draft {
+		return errPendingAndDraft
 	}
 	set := cmp.Or(p.changeSet, block.NewChangeSet())
 	k := d.blockKernel(svc)
-	approval := block.Approval{ChangeSet: set, Agent: p.draft}
+	approval := block.Approval{ChangeSet: set, Agent: p.draft, OnBehalfOf: p.onBehalfOf}
 	ctxFor := func(c block.Change) (context.Context, error) {
 		bc, err := a.caller(cmd, svc, d, c)
 		return app.WithBlockCaller(cmd.Context(), bc), err
@@ -158,7 +170,7 @@ func (p previewArgs) run(cmd *cobra.Command, svc *app.Service, v *viper.Viper, d
 		}
 		return printPublishSet(cmd, v, a.output, set, x.Expires, x.Steps)
 	}
-	reviewed := make([]block.Plan, len(p.plans))
+	reviewed := make([]block.Plan, len(p.plans), len(p.plans)+len(p.pending))
 	for i, f := range p.plans {
 		pl, err := a.publishPlan(f, nil)
 		if err == nil && pl.IntentDigest == "" {
@@ -168,6 +180,14 @@ func (p previewArgs) run(cmd *cobra.Command, svc *app.Service, v *viper.Viper, d
 			return err
 		}
 		reviewed[i] = pl
+	}
+	// a pending draft an agent kept for this preview (cold test r16 C22) is its reviewed plan, as publish --pending reads it
+	for _, id := range p.pending {
+		pl, _, err := pendingPlan(cmd.Context(), a.req.Registry, id)
+		if err != nil {
+			return err
+		}
+		reviewed = append(reviewed, pl)
 	}
 	if err := block.CheckPreviewable(reviewed); err != nil {
 		return err

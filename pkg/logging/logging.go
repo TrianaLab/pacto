@@ -27,6 +27,19 @@ const LevelAudit = slog.Level(16)
 // dedicated JSON handler that is always on. Every line passes through
 // [redact], so no credential reaches a log.
 func New(w io.Writer, verbose bool) *slog.Logger {
+	return newLogger(w, verbose, func(w io.Writer, o *slog.HandlerOptions) slog.Handler { return slog.NewJSONHandler(w, o) })
+}
+
+// NewText is [New] for a command whose output a person reads as text
+// (cold test r15 M19, r16 M18): its audit records are still always on, but
+// written as one text line (level=AUDIT msg=... key=value), the form its
+// other records take, so no raw JSON line lands among the text output.
+// A server and a command printing JSON keep [New].
+func NewText(w io.Writer, verbose bool) *slog.Logger {
+	return newLogger(w, verbose, func(w io.Writer, o *slog.HandlerOptions) slog.Handler { return slog.NewTextHandler(w, o) })
+}
+
+func newLogger(w io.Writer, verbose bool, audit func(io.Writer, *slog.HandlerOptions) slog.Handler) *slog.Logger {
 	level := slog.LevelWarn
 	if verbose {
 		level = slog.LevelDebug
@@ -34,7 +47,7 @@ func New(w io.Writer, verbose bool) *slog.Logger {
 	lw := &lockedWriter{w: w}
 	return slog.New(split{
 		text:  slog.NewTextHandler(lw, &slog.HandlerOptions{Level: level, ReplaceAttr: redact}),
-		audit: slog.NewJSONHandler(lw, &slog.HandlerOptions{Level: LevelAudit, ReplaceAttr: auditAttr}),
+		audit: audit(lw, &slog.HandlerOptions{Level: LevelAudit, ReplaceAttr: auditAttr}),
 	})
 }
 
