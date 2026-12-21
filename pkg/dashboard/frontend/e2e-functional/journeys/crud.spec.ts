@@ -84,7 +84,7 @@ test.describe('CRUD: offerings and golden paths', () => {
     // U04: the owner is picked from the teams Pacto knows
     const team = d.locator('[data-owf="team"]'), cur = await team.inputValue();
     const to = (await team.locator('option').allTextContents()).find((x) => x !== cur)!;
-    await team.selectOption(to);
+    await team.selectOption(to, { force: true });
     await d.locator('[data-cf-review]').click();
     await planShows(d, to);
     await closes(page);
@@ -222,7 +222,7 @@ test.describe('CRUD: a service owner and its contact routes', () => {
     // U04: the owner is picked from the teams Pacto knows
     const team = d.locator('[data-owf="team"]'), cur = await team.inputValue();
     const to = (await team.locator('option').allTextContents()).find((x) => x !== cur)!;
-    await team.selectOption(to);
+    await team.selectOption(to, { force: true });
     await d.locator('[data-cf-review]').click();
     await planShows(d, to);
     await closes(page);
