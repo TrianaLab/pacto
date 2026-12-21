@@ -429,6 +429,7 @@ window.__vqaLayoutCats = function (add, vis, srOnly, desc, only) {
     if (REPL.test(el.localName) || painted(el)) u = U(null, el.getBoundingClientRect());
     else for (const n of el.childNodes) { if (n.nodeType === 3) { if (n.data.trim()) for (const r of textRects(n)) u = U(u, r); } else if (n.nodeType === 1 && vis(n) && cs(n).position !== 'fixed' && !srOnly(n)) { const r = ink(n); if (r) u = U(u, r); } }
     if (u && cs(el).overflowX !== 'visible') { const b = el.getBoundingClientRect(); u = { left: Math.max(u.left, b.left), top: u.top, right: Math.min(u.right, b.right), bottom: u.bottom }; } /* text an ellipsis cuts ends at its box, not where the hidden text would run */
+    if (u && cs(el).overflowY !== 'visible') { const b = el.getBoundingClientRect(); u = { ...u, top: Math.max(u.top, b.top), bottom: Math.min(u.bottom, b.bottom) }; if (u.bottom <= u.top) u = null; } /* a scroll box shows its content only inside its box: what scrolls past its edge is no ink beside its neighbours */
     inkC.set(el, u); return u; };
   const hasText = (el) => (el.innerText || '').replace(/[^\p{L}\p{N}]/gu, '').length > 0;
   const gapOf = (A, B) => { const dx = Math.max(B.left - A.right, A.left - B.right), dy = Math.max(B.top - A.bottom, A.top - B.bottom); return dy < -1 && dx >= -1 ? { g: dx, ax: 'x' } : dx < -1 && dy >= -1 ? { g: dy, ax: 'y' } : null; }; // side by side, or one above the other; overlaps and corners are not gaps
