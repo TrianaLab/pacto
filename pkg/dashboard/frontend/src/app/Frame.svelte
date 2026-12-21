@@ -96,7 +96,8 @@
     void ui.toast; void ui.act; void band; const el = toastEl, t = topEl;
     if (!el || !t || !toastOn) return;
     tall = false;
-    void tick().then(() => { tall = el.offsetHeight > t.offsetHeight - 8; });
+    // one line (about 50 px) fits the 56 px bar, a second line does not
+    void tick().then(() => { tall = el.offsetHeight > t.offsetHeight; });
   });
   // a toast closes as soon as what it is about changes
   $effect(() => { if (ui.toast && !toastLive()) clearToast(); });
