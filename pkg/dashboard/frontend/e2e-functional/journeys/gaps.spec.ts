@@ -112,7 +112,8 @@ test.describe('UC-DECLARE', () => {
 test.describe('UC-SERVICE-LIFECYCLE', () => {
   test('[UC-SERVICE-LIFECYCLE] edge: Delete claim shows the deletion policy of a stateful claim and can be cancelled', async ({ page }) => {
     await open(page, `#/services/${SVC}`);
-    await expect(view(page).locator('#svc-infra [data-claim]').first(), 'Uses lists its claims').toBeVisible();
+    // its postgresql claim names no configuration in the current revision, so Data lists it, not Uses (U08)
+    await expect(view(page).locator('#svc-infra [data-claim], [data-svc-claimed]').first(), 'Uses or Data lists its claims').toBeVisible();
     { await act(page, /^Remove request/); await expect(dlg(page)).toBeVisible({ timeout: 3000 }); }
     await expect(dlg(page), 'a stateful claim says its data stays (deletionPolicy: Orphan)').toContainText(/deletionPolicy: Orphan/, { timeout: 3000 });
     // delDialog dismisses with Close
