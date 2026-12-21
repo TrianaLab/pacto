@@ -28,7 +28,7 @@
   import Impl from './Impl.svelte';
   import type { DelItem } from '../../kit/del.ts';
   import { settingsWords, type Implementation } from '../../data/api/canonical.ts';
-  import { plural, withQ, detailHref, asOfText, complianceTone, money, pageParam } from '../../kit/kit.ts';
+  import { plural, withQ, detailHref, asOfText, complianceTone, money, pageParam, stepDownCrumb } from '../../kit/kit.ts';
   import { copyText, type CodeSpec } from '../../ui.svelte.ts';
   import { offeringCode, offeringOwner, requestHref, usedByText, withFacts, worksIn, worksInText, type OfferingPage } from '../../data/api/offerings.ts';
   import { starterNote } from '../../data/api/arrives.ts';
@@ -76,7 +76,7 @@
 {#if !o}
   <NotFound kind="Offering" {name} back={edit ? ['The catalog', '#/build/catalog'] : ['Offerings', '#/offerings']} />
 {:else}
-  <Crumb parts={edit ? [['Build', '#/build'], ['The catalog', '#/build/catalog'], [name]] : [['Offerings', '#/offerings'], [name]]} level={edit ? 2 : undefined} />
+  <Crumb parts={edit ? [['Build', '#/build'], ...stepDownCrumb(route.query), [name]] : [['Offerings', '#/offerings'], [name]]} level={edit ? 2 : undefined} />
   <PageHeader title={name} hClass={inferred ? 'inferred-h' : undefined} owner={inferred ? undefined : offeringOwner(o)} claims={inferred ? undefined : o.owners} verdict={inferred ? 'Not available to request until a person accepts it.' : d ? `${usedByText(o, mine)}.` : undefined} {code} dels={edit?.dels ?? []} tabs={{ items: [['Overview', withQ(base, { tab: '' }), null, 'overview'], ['How it is built', withQ(base, { tab: 'built' }), null, 'built'], ['History', withQ(base, { tab: 'history' }), null, 'history']], cur: tab }}>{#snippet status()}<PubChip {o} />{/snippet}{#snippet sub()}offering{/snippet}{#snippet primary()}{#if edit}{@render edit.primary?.()}{:else if !inferred}<a class="btn primary" href={requestHref(name, route.query.get('for') ?? route.query.get('svc') ?? '')} data-request={name} title="Adds {name} to one of your services">Request</a>{/if}{/snippet}{#snippet actions()}{#if edit}<a class="btn" href={seeHref} data-see-teams={name}>See it as teams see it</a>{:else if mayEdit}<a class="btn" href={editHref} data-edit-build={name}>{inferred ? 'Offer it in Build' : 'Edit in Build'}</a>{/if}{/snippet}{#snippet more()}{#if !inferred}<a class="ovm-i" href="#/changes?offering={encodeURIComponent(name)}&event=unavailable" title="Who breaks if every provider of {name} goes down at once">Impact if unavailable</a>{/if}{@render edit?.more?.()}{#if ref}<button type="button" class="ovm-i" data-copyref={ref} onclick={() => copyText(ref, 'Reference copied')}>Copy reference</button>{/if}<a class="ovm-i" href={withQ('#/audit', { obj: name })}>Show in Audit log</a>{/snippet}</PageHeader>
   {#if starter}<p class="more" data-starter-note={name}>{starter}</p>{/if}
   {@render edit?.drafts?.()}

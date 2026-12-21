@@ -9,7 +9,7 @@
   import PendingDrafts from '../../kit/PendingDrafts.svelte';
   import MapReview from './MapReview.svelte';
   import { plural } from '../../kit/kit.ts';
-  import { BUILD_DOORS, BUILD_LEVELS } from '../../kit/vocab.ts';
+  import { BUILD_DOORS, BUILD_LEVELS, doorOf } from '../../kit/vocab.ts';
   import type { PlatformMap } from '../../data/api/arrives.ts';
   import { serviceNames, serviceWords } from '../../data/api/entity.ts';
   import { actor } from '../../../lib/session.svelte.ts';
@@ -42,10 +42,11 @@
   const hide = () => { hidden = true; try { localStorage.setItem('pacto-build-start', 'hide'); } catch { /* storage off: hidden for this page */ } };
 </script>
 
-<PageHeader title="Build" />
-<p class="purpose">Each card opens one builder. Edits stay drafts until you publish.</p>
-<!-- cold test 14 M16: what a level is, said once on first view, before any card names one -->
-<p class="more" data-bk-levels-intro>Building is choosing how deep to go, in {BUILD_LEVELS.length} levels. Level 1 is a service and what it uses; each level below changes how what it uses is made, down to {BUILD_LEVELS.at(-1)![1]} at level {BUILD_LEVELS.length}. Stop at the highest level that does what you need.</p>
+<!-- cold test 16 C15: New service first; how Build is organised (its levels) one click away, never the lead -->
+{#snippet primary()}<a class="btn primary" href={doorOf('service').h} data-bk-new="service">New service</a>{/snippet}
+<PageHeader title="Build" {primary} />
+<p class="purpose">Start a new service, or open one of the builders below. Edits stay drafts until you publish.</p>
+<details class="more bk-howorg" data-bk-howorg><summary class="linkb">How Build is organised</summary><p data-bk-levels-intro>Building is choosing how deep to go, in {BUILD_LEVELS.length} levels. Level 1 is a service and what it uses; each level below changes how what it uses is made, down to {BUILD_LEVELS.at(-1)![1]} at level {BUILD_LEVELS.length}. Stop at the highest level that does what you need.</p></details>
 <PendingDrafts build />
 <ul class="bk-jobs" aria-label="What do you want to build?">
   {#each BUILD_DOORS as d (d.id)}<li><a class="card bk-job" href={d.h} data-bk-door={d.id}><b>{d.t}</b>{#if d.id === 'platform' && !published}<span class="tag acc">Start here</span>{/if}<span class="more">{d.says}</span>{#if d.lv}<ul class="more bk-lvs" data-bk-lv={d.id}>{#each BUILD_LEVELS.slice(d.lv[0] - 1, d.lv[1]) as [n, ch], i (n)}<li><b>Level {d.lv[0] + i}, {n}:</b> {ch}</li>{/each}</ul>{/if}<span class="bk-n" data-bk-count={d.id}>{counts[d.id]}</span><span class="btn sm bk-go" data-bk-go={d.id}>Open</span></a></li>{/each}

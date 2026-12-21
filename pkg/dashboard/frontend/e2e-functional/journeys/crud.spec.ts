@@ -81,9 +81,12 @@ test.describe('CRUD: offerings and golden paths', () => {
     await inMore(page, `[data-owedit="golden-path:${GP}"]`);
     const d = dlg(page);
     await expect(d).toContainText(`Change owner ${GP}`);
-    await d.locator('[data-owf="team"]').fill('platform-e2e');
+    // U04: the owner is picked from the teams Pacto knows
+    const team = d.locator('[data-owf="team"]'), cur = await team.inputValue();
+    const to = (await team.locator('option').allTextContents()).find((x) => x !== cur)!;
+    await team.selectOption(to, { force: true });
     await d.locator('[data-cf-review]').click();
-    await planShows(d, 'platform-e2e');
+    await planShows(d, to);
     await closes(page);
   });
   test('[UC-GP-ACCEPT] edge: Delete golden path plans the delete and names who it affects before anything publishes', async ({ page }) => {
@@ -216,9 +219,12 @@ test.describe('CRUD: a service owner and its contact routes', () => {
   test('[UC-OWNERS] happy: Edit owner reassigns the team and plans the service\'s next version', async ({ page }) => {
     const d = await openOwner(page);
     await expect(d, 'the one owner dialog').toContainText('Change owner');
-    await d.locator('[data-owf="team"]').fill('platform-e2e');
+    // U04: the owner is picked from the teams Pacto knows
+    const team = d.locator('[data-owf="team"]'), cur = await team.inputValue();
+    const to = (await team.locator('option').allTextContents()).find((x) => x !== cur)!;
+    await team.selectOption(to, { force: true });
     await d.locator('[data-cf-review]').click();
-    await planShows(d, 'platform-e2e');
+    await planShows(d, to);
     await closes(page);
   });
   test('[UC-OWNERS] happy: + Add a contact route plans the service\'s next version with the new route', async ({ page }) => {

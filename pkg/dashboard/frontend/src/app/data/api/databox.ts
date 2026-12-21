@@ -125,9 +125,9 @@ export async function prereqsAt(service: string, to: string | undefined, envs: r
   return prereqsOf(blocksOfRevision(boxes), { svc: service, envs, gateways: await gatewayEnvs(boxes) });
 }
 // the environments each gateway the boxes route through runs in, as the prerequisite rule reads them (unread: absent)
-export async function gatewayEnvs(boxes: readonly { gateway: string }[]): Promise<Record<string, string[] | undefined>> {
+export async function gatewayEnvs(boxes: readonly { gateway: string }[]): Promise<Record<string, GatewayFacts | undefined>> {
   const gs = [...new Set(boxes.map((b) => b.gateway).filter(Boolean))];
-  return Object.fromEntries(await Promise.all(gs.map(async (g) => [g, (await gatewayFacts(g).catch(() => null))?.envs] as const)));
+  return Object.fromEntries(await Promise.all(gs.map(async (g) => [g, (await gatewayFacts(g).catch(() => null)) ?? undefined] as const)));
 }
 // gateway: the gateway service a route configuration sends its traffic through (its values.gateway), '' for any other
 export async function boxesOf(service: string): Promise<ReturnType<typeof boxesFrom> | null> {
@@ -142,9 +142,10 @@ function boxesFrom(r: RevItems) {
 }
 // A gateway's base domain in each environment it runs in (r5 B4): the part under "*." of a wildcard host its published
 // configurations serve, as each environment's values set it (the service's environment differences), else as set once;
-// '' where none is. owner and envs: its team and the environments its Stages deliver. null when Pacto could not read it.
+// '' where none is. owner and envs: its team and the environments its Stages deliver; certs: the hosts its certificates
+// cover (cold test 16 C1, unread when its revision is). null when Pacto could not read it.
 // Any service reads this way, so where the other end of a connection runs is read by one call.
-export type GatewayFacts = { owner: string; envs: string[]; domains?: Record<string, string> };
+export type GatewayFacts = { owner: string; envs: string[]; domains?: Record<string, string>; certs?: string[] };
 const WILD = /"host(?:name)?":"\*\.([^"]+)"/;
 type Diff = { configuration: string; path: string; values?: Record<string, unknown> };
 export async function gatewayFacts(name: string): Promise<GatewayFacts | null> {
@@ -152,7 +153,7 @@ export async function gatewayFacts(name: string): Promise<GatewayFacts | null> {
   if (!m) return null;
   const envs = m.stages ?? [];
   // a revision Pacto could not read has unknown domains, never none
-  return { owner: m.team, envs, domains: cfgs ? domainsFrom(cfgs, (d as { service?: { placement?: { differences?: Diff[] } } } | null)?.service?.placement?.differences ?? [], envs) : undefined };
+  return { owner: m.team, envs, domains: cfgs ? domainsFrom(cfgs, (d as { service?: { placement?: { differences?: Diff[] } } } | null)?.service?.placement?.differences ?? [], envs) : undefined, ...(cfgs ? { certs: cfgs.filter((x) => x.values.issuer && x.values.host).map((x) => x.values.host) } : {}) };
 }
 // the base domain of each environment from a service's configuration values and its environments' differences: a
 // configuration whose environments disagree on a host reads each environment's own value (arrays compare whole)
@@ -476,6 +477,13 @@ export function statusLine(s: Pick<Store, 'status' | 'envs'>, order: readonly st
 export const waitsIn = (stores: readonly Store[] | null): Record<string, string> =>
   Object.fromEntries((stores ?? []).flatMap((s) => (s.askedIn ?? []).map((e) => [e, `a restore of ${s.name}`] as const)));
 // The offerings the Data section lists (M11, cold test 3): each store's and everything attached to it. Uses lists the rest.
+// U08: the offerings among those a service claims that hold data, by the family rule storesOf reads, so the Data section
+// lists a claimed database the current revision names no configuration of, never "no database" beside it under Uses
+export async function dataClaims(offerings: readonly string[]): Promise<Set<string>> {
+  const { familyOf } = await import('./offerings.ts');
+  const fs = await Promise.all([...new Set(offerings)].map(async (o) => [o, await familyOf(o, true).catch(() => '')] as const));
+  return new Set(fs.filter(([, f]) => DATA.includes(f ?? '')).map(([o]) => o));
+}
 export const dataOfferings = (stores: readonly Store[]) => new Set(stores.flatMap((s) => [s.offering, ...(s.backup ? [s.backup.offering] : []), ...(s.attached ?? []).map((a) => a.offering)]));
 // cold test 14 C5, 15: the one rule for a box that keeps no backup is the server's (fleet keepsNoBackup): its offering keeps
 // backups, no backup policy is attached and it records its changes in no bucket. The Backups answer says it (noBackup) and

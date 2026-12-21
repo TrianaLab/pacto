@@ -57,9 +57,9 @@ it('r4 C4: names each variable in code with one example value', async () => {
   const li = [...document.querySelectorAll('[data-cb-conn-vars] li')].map((x) => x.textContent);
   // cold test 8 C5: the variable as the process reads it, its full example and the Secret key it comes from
   // cold test 11 C3: NAME=example, exactly as the container sees it
-  expect(li).toEqual(['uri=postgresql://app:…@postgresql:5432/postgresqlfrom the Secret key uri', 'host=postgresqlfrom the Secret key host', 'port=5432from the Secret key port',
+  expect(li).toEqual(['uri=postgresql://app:<password>@postgresql:5432/postgresqlfrom the Secret key uri', 'host=postgresqlfrom the Secret key host', 'port=5432from the Secret key port',
     'dbname=postgresqlfrom the Secret key dbname', 'user=appfrom the Secret key user', 'password=<generated, hidden>from the Secret key password']);
-  expect(document.querySelector('[data-cb-conn-vars] code')?.textContent).toBe('uri=postgresql://app:…@postgresql:5432/postgresql');
+  expect(document.querySelector('[data-cb-conn-vars] code')?.textContent).toBe('uri=postgresql://app:<password>@postgresql:5432/postgresql');
 });
 
 it('r4 C4: a certificate lists what changes for the app: the host, the CA file and the client setting', async () => {
@@ -78,22 +78,31 @@ it('cold test 8 C6: a certificate splits what Pacto does from what you change in
   // cold test 12 C2: the connection gains its TLS variables and the workload change is a snippet to copy, mount included
   expect(t.textContent).toContain('POSTGRESQL_TLS_URI=postgresql://app@postgresql.svc.apps.example.io:5432/postgresql?sslmode=verify-full&sslrootcert=/etc/tls/certificate/ca.crt');
   expect(t.textContent).toContain('POSTGRESQL_SSLROOTCERT=/etc/tls/certificate/ca.crt');
-  const snip = t.querySelector('[data-cb-tls-snippet]')?.textContent ?? '';
   // named after its claim as the promoter names it (resourceName), never after the bare block
   await vi.waitFor(() => expect(t.querySelector('[data-cb-tls-snippet]')?.textContent).toMatch(/secretName: \S+-certificate-\S+-tls/));
+  const snip = t.querySelector('[data-cb-tls-snippet]')?.textContent ?? '';
   expect(snip).toContain('mountPath: /etc/tls/certificate');
   expect(t.querySelector('[data-cb-tls-copy]')).not.toBeNull();
   // cold test 12 C3: it says where the host resolves
   expect(t.querySelector('[data-cb-tls-dns]')?.textContent).toContain('Pacto creates no DNS record for postgresql.svc.apps.example.io: until your platform team adds one');
 });
 
-it('cold test 13 C3: the workload snippet mounts one Secret value for every environment, never the one the panel shows', async () => {
+it('cold test 16 B1: one snippet per environment, each with the literal Secret What the app receives names for it', async () => {
   await draw(canvas(true), vi.fn(), false, ['test', 'prod']);
   const t = document.querySelector('[data-cb-conn-tls]')!;
-  await vi.waitFor(() => expect(t.querySelector('[data-cb-tls-snippet]')?.textContent).toMatch(/secretName: \S+-certificate-\$\(ENVIRONMENT\)-\S*tls/));
-  expect(t.querySelector('[data-cb-tls-snippet]')?.textContent).toContain('this snippet applies to every one');
-  // the Pacto does this line still names this environment's own Secret
-  expect(t.querySelector('[data-cb-tls-secret]')?.textContent).toMatch(/-prod-\S*tls$/);
+  await vi.waitFor(() => expect(t.querySelectorAll('[data-cb-tls-env]').length).toBe(2));
+  // it opens on the environment the panel shows, with the same Secret name its Pacto delivers line gives
+  const sec = t.querySelector('[data-cb-tls-secret]')?.textContent ?? '';
+  expect(sec).toMatch(/-prod-\S*tls$/);
+  const pre = () => t.querySelector<HTMLElement>('[data-cb-tls-snippet]')!;
+  expect(pre().dataset.cbTlsSnippet).toBe('prod');
+  expect(pre().textContent).toContain(`secretName: ${sec}`);
+  expect(t.textContent).not.toContain('$(');
+  t.querySelector<HTMLButtonElement>('[data-cb-tls-env="test"]')!.click();
+  flushSync();
+  expect(pre().dataset.cbTlsSnippet).toBe('test');
+  expect(pre().textContent).toMatch(/secretName: \S+-test-\S*tls/);
+  expect(t.querySelector('[data-cb-tls-copy]')?.textContent).toBe('Copy the snippet for test');
 });
 
 it('cold test 11 C3: a new connection reads its keys under names prefixed by its block from the start; a published one keeps its names', async () => {

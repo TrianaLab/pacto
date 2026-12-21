@@ -244,7 +244,7 @@ asymmetry:
   # builder round 10 C25 C26: How it is built has one row per environment or class override, each opening its detail, the
   # accounts its claims may reach and a link to the producer's cloud identity
   - { spec: UC-OFFER-AUTHOR, asserts: "[data-impl-row^=\"test|\"]", match: '^x-request-built extra button:[A-Za-z0-9-]+ # .+$' }
-  - { spec: UC-OFFER-AUTHOR, asserts: 'Cloud accounts its claims may reach', match: '^x-request-built extra link:cloud accounts it may reach$' }
+  - { spec: UC-OFFER-AUTHOR, asserts: 'Level 5, producer and scope: cloud accounts its claims may reach', match: '^x-request-built extra link:cloud accounts it may reach$' }
   - { spec: UC-OFFER-AUTHOR, asserts: '[data-identity-link]', match: "^x-request-built copy link:Producers and cloud identity => link:Each producer's cloud identity$" }
   - { spec: UC-OFFER-AUTHOR, asserts: 'no editor on any #/offerings or #/golden-paths route', match: '^offering missing button:(Change owner|Ask for this change|Ask to (delete|retire) \* \*)( > .+)?$' }
   # an inferred offering under review (?accept=1) opens its Declare dialog over the page: the menu behind it is not drawn

@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { cronWords } from '../../kit/cron.ts'; // cold test 16 C7: the schedule on the reader's clock
-import { toYaml, serviceSchema, pickMatch, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, routeApartCheck, connectWarn, addressesOf, tunable, attachablesOn, svcGroupOrder, workloadSteps, domainCheck, routeStatus, domainWords, templateName, paletteMatch, nameRank, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, NOT_CONNECTED, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, rankedTargets, unconnectedOf, looseOf, titled, unconnectedWords, node, tlsOf, tlsVars, tlsSnippet, tlsSecret, tlsSecretAll, resourceName, attachName, boxRunWords, otherSvcNote, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
+// @ts-expect-error js-yaml ships no type declarations
+import { load } from 'js-yaml';
+import { toYaml, serviceSchema, pickMatch, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, newDrafts, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, routeApartCheck, connectWarn, addressesOf, tunable, attachablesOn, svcGroupOrder, domainCheck, routeStatus, domainWords, templateName, paletteMatch, nameRank, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, NOT_CONNECTED, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, rankedTargets, unconnectedOf, looseOf, titled, unconnectedWords, node, tlsOf, tlsVars, tlsSnippet, tlsSnippets, tlsSecret, resourceName, attachName, boxRunWords, otherSvcNote, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
 import { hostError } from '../../data/prereq.ts';
 import type { Off, Gp } from '../../data/api/offerings.ts';
 import { scene, shapeOf, SHAPE, type INode } from '../../iso/geo.ts';
@@ -243,6 +245,17 @@ describe('the canvas model (#452 Lane M)', () => {
     saveCanvas(null);
   });
 
+  it('U29: with no service named nothing is resumed on its own, and each unfinished new service is offered to continue', () => {
+    localStorage.removeItem('pacto-canvas-draft');
+    const n = loadCanvas('dev', 'refund-notes', 'a');
+    n.nodes.push({ id: 'new:refund-notes', kind: 'service', name: 'refund-notes', start: { k: 'scratch' } } as never); saveCanvas(n);
+    expect(loadCanvas('dev', '', 'a').nodes, 'Build a service opens on Which service?').toEqual([]);
+    expect(newDrafts('a')).toEqual(['refund-notes']);
+    expect(newDrafts('b'), 'another person sees none of it').toEqual([]);
+    expect(loadCanvas('dev', 'refund-notes', 'a').nodes.map((x) => x.name), 'Continue opens it').toEqual(['refund-notes']);
+    localStorage.removeItem('pacto-canvas-draft');
+  });
+
   it('keeps each person\'s draft apart: another person in this browser opens their own, never the first one\'s changes (cold test 8 C3)', () => {
     localStorage.removeItem('pacto-canvas-draft');
     const a = loadCanvas('dev', 'svc', 'alice@example.com'); svc(a, 'cache'); saveCanvas(a);
@@ -268,8 +281,10 @@ describe('the canvas model (#452 Lane M)', () => {
     const other = loadCanvas('dev', 'payments'); svc(other, 'payments'); saveCanvas(other);
     const prod = loadCanvas('prod', 'svc'); expect(prod).toMatchObject({ id: mine.id, env: 'prod' }); saveCanvas(prod);
     expect(loadCanvas('dev', 'svc').nodes.map((x) => x.name), 'the new service is still there').toEqual(['svc']);
-    // Build a service with nothing picked (the page read again, or the person came back) opens the unpublished new service
-    expect(loadCanvas('dev', '')).toMatchObject({ scope: 'svc', id: mine.id });
+    // Build a service with nothing picked (the page read again, or the person came back) asks Which service? and offers the
+    // unpublished new service to continue (U29), never resumes it on its own
+    expect(loadCanvas('dev', '').nodes).toEqual([]);
+    expect(newDrafts()).toEqual(['svc']);
     // renamed, it stays one draft under the same id
     const again = loadCanvas('dev', 'svc'); again.nodes[0].name = 'invoices'; again.scope = 'invoices'; saveCanvas(again);
     expect(loadCanvas('dev', 'svc').nodes, 'no copy under the old name').toEqual([]);
@@ -336,6 +351,9 @@ describe('the canvas model (#452 Lane M)', () => {
   it('cold test 5 M2: each Add list entry says what it is from catalog data, so cache and redis read apart', () => {
     expect(factOf({ n: 'backup' }, PAIRS)).toMatch(/^attaches to /);
     expect(factOf({ n: 'cache', iface: 'cache', owner: 'platform' }, PAIRS)).toBe('The platform creates one for each service that uses it');
+    // U41: beside shared gateways a gateway offering says it makes a new one, never the way to route through a shared one
+    expect(factOf({ n: 'gateway', fam: 'gateway', iface: 'gateway' }, PAIRS, 2)).toBe('Creates a new gateway of your own. To route through a shared one, pick it under Shared gateways');
+    expect(factOf({ n: 'gateway', fam: 'gateway', iface: 'gateway' }, PAIRS)).toBe('The platform creates one for each service that uses it');
     expect(factOf({ n: 'redis', owner: 'infra-data' }, PAIRS)).toBe('Shared: infra-data runs one for every service that uses it');
   });
 
@@ -884,6 +902,12 @@ describe('seedRevision', () => {
     seedRevision(c, c.nodes[0], [{ name: 'db', offering: 'postgresql', uses: [] }, { name: 'x', offering: 'unknown', uses: [] }], [{ name: 'cache', offering: 'cache' }], (o) => o !== 'unknown');
     expect(c.nodes.map((n) => n.id)).toEqual(['stage:svc', 'box:svc:db', 'use:svc:cache']);
   });
+  it('cold test 16 C6: a target and its attachment naming each other are one attachment, and the service still uses the target', () => {
+    const c: Canvas = { env: 'test', scope: 'svc', nodes: [{ id: 'stage:svc', kind: 'service', name: 'svc', pub: true }], edges: [] };
+    seedRevision(c, c.nodes[0], [{ name: 'postgresql', offering: 'postgresql', uses: ['postgresql-certificate'], values: { 'tls.certificate': 'postgresql-certificate' } }, { name: 'postgresql-certificate', offering: 'certificate', uses: ['postgresql'], values: { target: 'postgresql' } }], [], () => true);
+    expect(c.edges.filter((e) => e.kind === 'attach').map((e) => [e.from, e.to])).toEqual([['box:svc:postgresql-certificate', 'box:svc:postgresql']]);
+    expect(connectionsOf(c, 'stage:svc').map((x) => x.text)).toContain('svc uses postgresql');
+  });
   it('r4 C10: a published box carries the values it was published with, a changed one keeps the draft', () => {
     const c: Canvas = { env: 'test', scope: 'svc', nodes: [{ id: 'stage:svc', kind: 'service', name: 'svc', pub: true }, { id: 'box:svc:db', kind: 'offering', name: 'db', offering: 'postgresql', pub: true, changed: true, values: { storage: '20' } }], edges: [] };
     seedRevision(c, c.nodes[0], [{ name: 'r', offering: 'http-route', uses: [], values: { gateway: 'edge', host: 'a.b' } }, { name: 'db', offering: 'postgresql', uses: [], values: { storage: '10' } }], [], () => true);
@@ -894,7 +918,6 @@ describe('seedRevision', () => {
     const c: Canvas = { env: 'test', scope: 'svc', nodes: [{ id: 's', kind: 'service', name: 'svc', pub: true }, { id: 'db', kind: 'offering', name: 'postgresql', offering: 'postgresql', pub: true },
       { id: 'crt', kind: 'offering', name: 'certificate', offering: 'certificate', values: { host: 'pg.apps.example.io' } }],
       edges: [{ id: 'e', kind: 'claim', from: 's', to: 'db', pub: true }, { id: 'a', kind: 'attach', from: 'crt', to: 'db' }] };
-    expect(workloadSteps(c)).toEqual(["You change svc's workload: copy the snippet under What the app receives on svc uses postgresql. It mounts ca.crt of certificate's Secret and sets POSTGRESQL_SSLROOTCERT, so svc connects to pg.apps.example.io and checks its certificate."]);
     // cold test 12 C2: one TLS record for What the app receives and Review: the variables the connection gains and the snippet
     const [t] = tlsOf(c, 'db');
     expect(t).toEqual({ cert: 'certificate', host: 'pg.apps.example.io', issuer: '', mount: '/etc/tls/certificate/ca.crt', app: 'svc', target: 'postgresql', prefix: 'POSTGRESQL_' });
@@ -904,16 +927,13 @@ describe('seedRevision', () => {
     const snip = tlsSnippet(t, vars, await tlsSecret(t, 'test'));
     expect(snip).toContain('secretName: svc-certificate-test-tls');
     expect(snip).toContain('mountPath: /etc/tls/certificate');
-    // cold test 13 C3: the snippet names one Secret value for every environment, never the test one alone
-    const all = await tlsSecretAll(t, ['test', 'prod']);
-    expect(all.value).toBe('svc-certificate-$(ENVIRONMENT)-tls');
-    expect(all.note).toBe('$(ENVIRONMENT) is the environment it runs in (test and prod): each has its own Secret, and this snippet applies to every one');
-    expect(tlsSnippet(t, vars, all.value, all.note)).toContain('secretName: svc-certificate-$(ENVIRONMENT)-tls');
-    expect(tlsSnippet(t, vars, all.value, all.note)).not.toMatch(/secretName: .*-(test|prod)-/);
-    expect((await tlsSecretAll(t, ['test'])).value).toBe('svc-certificate-test-tls');
-    expect(snip, 'the Review step names a variable the snippet sets').toContain(workloadSteps(c)[0].match(/sets (\S+),/)![1]);
+    // cold test 16 B1: one snippet per environment, each with that environment's literal Secret
+    const per = await tlsSnippets(t, vars, ['test', 'prod']);
+    expect(per.map((x) => [x.env, x.secret])).toEqual([['test', 'svc-certificate-test-tls'], ['prod', 'svc-certificate-prod-tls']]);
+    expect(per[1].text).toContain('secretName: svc-certificate-prod-tls');
+    for (const x of per) expect(unexpanded(x.text), 'no $(VAR) where Kubernetes leaves it as typed').toEqual([]);
     c.nodes[2].values = {};
-    expect(workloadSteps(c)).toEqual([]);
+    expect(tlsOf(c, 'db')).toEqual([]);
     // cold test 12 C3: one naming rule for every attachable, so what the promoter names after it reads <service>-<target>-<kind>
     expect(attachName('payments-webhooks', 'postgresql', 'certificate')).toBe('postgresql-certificate');
     expect(attachName('payments-webhooks', 'payments-webhooks', 'certificate')).toBe('certificate');
@@ -1122,5 +1142,23 @@ describe('cold test 14 C2: the Attach question comes from the draft', () => {
     expect(standingPick(['x', 'crt', 'bk'], new Set(), t)).toEqual({ from: 'crt', ids: ['db', 'env'] });
     expect(standingPick(['crt', 'bk'], new Set(['crt']), t)).toEqual({ from: 'bk', ids: ['db'] });
     expect(standingPick(['crt'], new Set(['crt']), t)).toBeNull();
+  });
+});
+
+// cold test 16 B1: Kubernetes expands $(VAR) only in an env entry's value, command and args. The paths of a generated
+// workload snippet that hold one anywhere else, where the pod would read it as typed.
+function unexpanded(yaml: string): string[] {
+  const out: string[] = [];
+  const walk = (v: unknown, path: (string | number)[]) => {
+    if (typeof v === 'string') { if (v.includes('$(')) { const ok = path.includes('command') || path.includes('args') || (path.at(-1) === 'value' && path.at(-3) === 'env'); if (!ok) out.push(path.join('.')); } return; }
+    if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) walk(x, [...path, Array.isArray(v) ? Number(k) : k]);
+  };
+  walk(load(yaml), []);
+  return out;
+}
+describe('cold test 16 B1: every generated snippet', () => {
+  it('the check finds $(VAR) outside env values, command and args', () => {
+    expect(unexpanded('env:\n  - name: A\n    value: "$(B)"\ncommand: ["sh", "$(X)"]\nargs:\n  - $(Y)\n')).toEqual([]);
+    expect(unexpanded('volumes:\n  - name: v\n    secret:\n      secretName: a-$(ENVIRONMENT)-tls\n')).toEqual(['volumes.0.secret.secretName']);
   });
 });

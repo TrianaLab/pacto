@@ -8,11 +8,12 @@
   import AgentPrompt from '../../AgentPrompt.svelte';
   import { openDialog } from '../../ui.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
-  import { plural, isTeamLabel } from '../../kit/kit.ts';
+  import { plural, isTeamLabel, ownerChoices, ownerLossWords } from '../../kit/kit.ts';
+  import { readTeams } from '../../data/api/fleet.ts';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   import ChangeFlow, { type Sentence } from '../../kit/ChangeFlow.svelte';
   import { W } from '../../kit/words.ts';
-  import { changeBlocked } from '../../../lib/session.svelte.ts';
+  import { changeBlocked, canChange } from '../../../lib/session.svelte.ts';
   import { proposalOf } from '../../kit/propose.ts';
   type Contact = { type: string; value: string; purpose: string };
   type Kind = 'service' | 'offering' | 'golden-path' | 'interface' | 'adapter';
@@ -29,6 +30,10 @@
   const prop = $derived(owner ? proposalOf(owner, `this ${what}`) : null);
   const blocked = $derived(owner && !prop ? changeBlocked(owner, `this ${what}`) : '');
   let t = $state(''), dri = $state(''), s = $state('');
+  let teams = $state<string[] | null>(null);
+  $effect(() => void readTeams().then((x) => (teams = x), () => {}));
+  const choices = $derived(ownerChoices(teams, owner));
+  const lost = $derived(ownerLossWords(`this ${what}`, owner, t.trim(), canChange));
   let cs = $state<Contact[]>([]);
   const clean = (l: Contact[]) => l.filter((c) => c.value.trim()).map((c) => ({ type: c.type, value: c.value.trim(), ...(c.purpose ? { purpose: c.purpose } : {}) }));
   // only what changed is set: a team or dri typed, the contact list when it differs (empty drops it), an emptied summary drops it
@@ -62,7 +67,11 @@
 
 {#snippet form()}
   <div class="form">{#if summary !== undefined}<label class="fld"><span>Summary</span><input data-owf="summary" bind:value={s} oninput={changed} placeholder="one line that says what it is for" autocomplete="off"></label>{/if}
-    <label class="fld"><span>Team</span><input data-owf="team" bind:value={t} oninput={changed} placeholder="unchanged" autocomplete="off" spellcheck="false"></label>
+    <!-- U04: the team is picked from the teams Pacto knows (typed by its name only while they are unread), and a pick that
+         takes away the person's own right says so before the plan -->
+    {#if choices}<label class="fld"><span>Team</span><select data-owf="team" bind:value={t} onchange={changed}>{#each choices as x (x)}<option value={x}>{x}</option>{/each}</select></label>
+    {:else}<label class="fld"><span>Team</span><input data-owf="team" bind:value={t} oninput={changed} placeholder="unchanged" autocomplete="off" spellcheck="false"></label>{/if}
+    {#if lost}<p class="callout warn" role="note" data-owf-lost>{lost}</p>{/if}
     <label class="fld"><span>Directly responsible person (optional)</span><input data-owf="dri" bind:value={dri} oninput={changed} placeholder="unchanged" autocomplete="off" spellcheck="false"></label></div>
   <h3 class="h4">Contact routes <span class="more">{listed ? cs.length : 'Pacto does not list them all here: they stay as the contract declares them'}</span></h3>
   {#if listed}<ul class="rows" aria-label="Contact routes">{#each cs as c, i (i)}<li><select data-owc="type:{i}" aria-label="Contact {i + 1} kind" bind:value={c.type} onchange={changed}>{#each TYPES as x (x)}<option value={x}>{x}</option>{/each}</select><input data-owc="value:{i}" aria-label="Contact {i + 1} value" bind:value={c.value} oninput={changed} autocomplete="off" spellcheck="false"><select data-owc="purpose:{i}" aria-label="Contact {i + 1} purpose" bind:value={c.purpose} onchange={changed}>{#each PURPOSES as x (x)}<option value={x}>{x || 'any purpose'}</option>{/each}</select><button type="button" class="btn sm" data-owrm={i} aria-label="Remove contact {i + 1}" onclick={() => { cs.splice(i, 1); changed(); }}>Remove</button></li>{/each}</ul>

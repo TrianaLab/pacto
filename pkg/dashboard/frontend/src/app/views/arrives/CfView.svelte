@@ -164,7 +164,7 @@
 {#snippet fcard(it: CfPick)}<li class="cf-card" class:on={d.pick?.id === it.id && d.pick?.src === it.src}><button type="button" class="cf-card-b" data-cfpick="{it.src}|{it.id}" aria-haspopup={it.key ? 'dialog' : undefined} onclick={() => (it.key ? decl[it.key]?.open() : pick(it))}><b class="cf-card-t">{it.title}</b><span class="cf-card-s">{it.says}</span><span class="cf-card-m" title={it.tag}>{it.tag}</span></button>{#if it.key}<Declare bind:this={decl[it.key]} bare serviceKey={it.key} name={it.title} kind={k === 'offer' ? 'offering' : 'golden path'} auto={named(it)} />{/if}</li>{/snippet}
 {#snippet ferr(f: string)}{@const e = fe(f)}<p class="ferr cf-err" id="cf-e-{f}" hidden={!e}>{#if e}{e.msg} <span class="mono cf-code">{e.code}</span>{/if}</p>{/snippet}
 
-<Crumb parts={[['Build', '#/build'], [door.t, door.h], [label]]} level={k === 'offer' ? 2 : k === 'golden-path' ? 1 : 'platform'} /><PageHeader title={label} code={code ?? other?.code ?? null} />
+<Crumb parts={[['Build', '#/build'], [door.t, door.h], [label]]} level={k === 'offer' || k === 'golden-path' ? 2 : 'platform'} /><PageHeader title={label} code={code ?? other?.code ?? null} />
 <p class="visually-hidden" aria-live="polite" id="cf-live">{published ? 'Published' : `Step ${at} of 4, ${CF_STEPS[at - 1]}`}</p>
 <div class="cf-wrap"><div class="cf cf-form" data-cfstep={published ? 5 : at} data-cfdeclared={taken == null ? undefined : String(taken)}>
 {#if published}

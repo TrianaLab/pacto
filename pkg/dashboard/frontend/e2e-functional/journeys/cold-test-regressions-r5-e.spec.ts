@@ -19,7 +19,7 @@ async function publishedService(page: Page, name: string) {
   await open(page, '#/build/service?env=test');
   await view(page).locator('[data-cb-start="scratch"]').click();
   await view(page).locator('[name="svc.name"]').fill(name); await view(page).locator('[name="svc.name"]').press('Tab');
-  await view(page).locator('[name="svc.owner"]').fill('payments'); await view(page).locator('[name="svc.owner"]').press('Tab');
+  await view(page).locator('[name="svc.owner"]').selectOption('payments', { force: true }); // U04: picked from the known teams
   await view(page).locator('[data-cf-review]').click();
   const d = page.locator('[data-cf-drawer]');
   await expect(d.locator('[data-cf-verdict="ok"], [data-cf-verdict="warn"]')).toBeVisible({ timeout: 20_000 });
@@ -312,7 +312,9 @@ test.describe('cold test round 5, lane F', () => {
 
   test('r5 M13: the empty Build a service header says what to do first', async ({ page }) => {
     await open(page, '#/build/service?env=test');
-    await expect(view(page).locator('[data-cb-envwhy]')).toHaveText('Pick a service, or start a new one, to see what runs there.');
+    // cold test 16 C15: with nothing picked the start choices take the main area and say what to do first
+    await expect(view(page).locator('[data-cb-pickh]')).toHaveText('Which service?');
+    await expect(view(page).locator('.cb-app.cb-picking')).toContainText('Change one that already runs, or start a new one.');
   });
 
   test('r5 M14: the editor has one title, one exit and one highlighted section from either door, and leaving with changes not published asks first', async ({ page }) => {
