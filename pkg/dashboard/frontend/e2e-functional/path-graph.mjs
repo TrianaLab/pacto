@@ -232,9 +232,13 @@ const flows = [...new Set(SEEDS.map((s) => ROUTE(s)))].sort();
 // two of them in one part ran it out of time; every other pair fills the parts after them
 const HEAVY = /^\/(build\/(service|path)|services\/)/;
 const heavy = (f, m) => m.startsWith('settled') && HEAVY.test(f);
-const all0 = MODES.flatMap((m) => flows.map((f) => [f, m]));
+// a heavy flow with many seeds (the builder's ?add=<offering>, one per catalog entry) splits into groups of HEAVY_SEEDS,
+// each a pair of its own: nineteen builder seeds in one part ran it out of time
+const HEAVY_SEEDS = 6;
+const chunks = (xs, n) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
+const all0 = MODES.flatMap((m) => flows.flatMap((f) => { const ss = SEEDS.filter((s) => ROUTE(s) === f); return (heavy(f, m) ? chunks(ss, HEAVY_SEEDS) : [ss]).map((g) => [f, m, g]); }));
 const pairs = [...all0.filter(([f, m]) => heavy(f, m)), ...all0.filter(([f, m]) => !heavy(f, m))];
-const units = pairs.filter((_, i) => i % SN === SH).flatMap(([f, m]) => SEEDS.filter((s) => ROUTE(s) === f).map((s) => [s, m]));
+const units = pairs.filter((_, i) => i % SN === SH).flatMap(([, m, g]) => g.map((s) => [s, m]));
 let walked = 0; const beat = setInterval(() => process.stderr.write(`path-graph: ${walked}/${units.length} walks, ${transitions} transitions\n`), 60000);
 await Promise.all(units.map(([s, m]) => slot(() => { const t0 = Date.now(); process.stderr.write(`path-graph: walk ${s} ${m}\n`); return walk(B, s, m).finally(() => { walked++; process.stderr.write(`path-graph: walked ${s} ${m} in ${Math.round((Date.now() - t0) / 1000)}s\n`); }); })));
 clearInterval(beat);
