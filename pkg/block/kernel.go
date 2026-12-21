@@ -595,7 +595,7 @@ func (k *Kernel) planChange(ctx context.Context, c Change) (Plan, error) {
 		for _, n := range notes {
 			p.NeedsPerson = append(p.NeedsPerson, n.Code)
 		}
-		p.Refusals = slices.Concat(k.schemaRead(ctx, spec, c), edit, k.nameTaken(ctx, c))
+		p.Refusals = slices.Concat(k.schemaRead(ctx, spec, c), edit, UnpinnedEditRefs(c), k.nameTaken(ctx, c))
 	}
 	if len(p.Refusals) > 0 {
 		p.NeedsPerson = anypath.Unique(p.NeedsPerson)
