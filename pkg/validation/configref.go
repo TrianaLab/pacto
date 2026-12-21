@@ -326,7 +326,7 @@ func EnvironmentValueNames(c *contract.Contract, bundleFS fs.FS) map[string]bool
 		return out
 	}
 	for _, env := range c.Environments {
-		_, values, _ := contract.ReadEnvironmentValues(bundleFS, env) // a file-less environment gives none
+		_, values, _ := readEnvironmentValues(bundleFS, env) // a file-less environment gives none
 		for name := range values {
 			out[name] = true
 		}
@@ -342,9 +342,18 @@ func configRefsNotEnforced(c *contract.Contract, bundleFS fs.FS) (ConfigRefs, Va
 	if bundleFS == nil {
 		return nil, res
 	}
-	given := EnvironmentValueNames(c, bundleFS)
+	// The environment files are read only when a ref configuration has no
+	// inline values to warn on: most contracts have none, and a fleet build
+	// validates every revision.
+	var given map[string]bool
 	for i, cfg := range c.Configurations {
-		if cfg.Ref != "" && (len(cfg.Values) > 0 || given[cfg.Name]) {
+		if cfg.Ref == "" {
+			continue
+		}
+		if given == nil && len(cfg.Values) == 0 {
+			given = EnvironmentValueNames(c, bundleFS)
+		}
+		if len(cfg.Values) > 0 || given[cfg.Name] {
 			res.AddWarning(fmt.Sprintf("configurations[%d].ref", i), "CONFIG_REF_NOT_ENFORCED",
 				fmt.Sprintf("values for configuration %s are not checked by local validation: its schema comes from %s; run validate with a resolver to check them", cfg.Name, cfg.Ref))
 		}

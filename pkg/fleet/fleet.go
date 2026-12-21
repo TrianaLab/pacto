@@ -2018,6 +2018,9 @@ type FleetSnapshot struct {
 	// dependents, offering consumers and attention never count it. Readers of a
 	// revision's own references read both lists through declaredEdges.
 	templateEdges []Relationship
+	// offeringProviders indexes the offering providers by name while
+	// buildRelationships resolves dependencies; nil outside it.
+	offeringProviders map[string][]ServiceKey
 
 	// catalog is the external catalog the snapshot was built with (see
 	// [FleetSnapshot.ObservedExternal]); nil means the embedded default.

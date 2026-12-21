@@ -59,6 +59,19 @@ func TestScaleLaddersAreDistinctChains(t *testing.T) {
 	}
 }
 
+// A refold reuses the profile's sources rather than generating the fleet
+// again; another profile makes its own.
+func TestScaleSourcesMadeOncePerProfile(t *testing.T) {
+	s := demoScale{"services": 40, "sources": 1}
+	a, b := s.sources(), s.sources()
+	if len(a) == 0 || a[0] != b[0] {
+		t.Fatal("a second build of the same profile generated its fleet again")
+	}
+	if c := (demoScale{"services": 41, "sources": 1}).sources(); c[0] == a[0] {
+		t.Fatal("another profile read the first profile's fleet")
+	}
+}
+
 func TestScaleSourcesDraftsMembers(t *testing.T) {
 	s := demoScale{"services": 40, "sources": 4, "drafts": 5, "members": 6, "names": 120}
 	if got := len(s.sources()); got != 5 {
