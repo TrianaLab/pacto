@@ -12,6 +12,10 @@ export const SIG: Record<string, Sig> = {
 // sigOf reads a verdict, or an event whose dangling flag outranks its verdict; a verdict it does not know reads unknown.
 export const sigOf = (e?: string | { verdict?: string; dangling?: boolean } | null): Sig => SIG[(typeof e === 'string' ? e : e?.dangling ? 'dangling' : e?.verdict) ?? ''] ?? SIG.unknown;
 
+// The one name of the temporary environment action (unified audit U19): the builder's button, its hints and the search
+// palette say it the same, so a person who reads one finds the other.
+export const TRY_WORD = 'Try in a temporary environment';
+
 // One word per security concept on every page (#600 M15l): an exception is the noun, its date is when it expires and a
 // revision it covers is covered by an exception; a VEX statement is a document you download and commit; the software
 // inventory is the SBOM; a fresh scan is pacto ci scan. vocab.test.ts fails a security page that uses another word.

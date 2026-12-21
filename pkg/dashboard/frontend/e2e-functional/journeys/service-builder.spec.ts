@@ -635,10 +635,10 @@ test.describe('UC-SERVICE-BUILD', () => {
     await open(page, `#/services/${SVC}?edit=1&find=database`);
     await expect(view(page).locator('[data-cb-pq]')).toHaveValue('database');
     await expect(view(page).locator('[data-cb-pal="off:postgresql"]'), 'B5: database finds postgresql').toBeVisible({ timeout: 20_000 });
-    // the palette: Change, Add a database and Preview a change
+    // the palette: Change, Add a database and Try in a temporary environment (U19: the builder's name)
     await open(page, `#/services/${SVC}`);
     await page.locator('#top-search').click();
-    for (const [q, t] of [['change', `Change ${SVC}`], ['database', `Add a database to ${SVC}`], ['preview', `Preview a change to ${SVC}`]]) {
+    for (const [q, t] of [['change', `Change ${SVC}`], ['database', `Add a database to ${SVC}`], ['preview', `Try in a temporary environment: ${SVC}`]]) {
       await page.locator('#sq').fill(q);
       await expect(page.locator('#sres [role=option]').filter({ hasText: t }).first(), q).toBeVisible({ timeout: 10_000 });
     }
