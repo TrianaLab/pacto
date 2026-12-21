@@ -88,10 +88,12 @@
   // a pick whose own step still refuses it (a name already in the catalog) holds the flow there too: the later steps never
   // say a step 1 mistake
   const gated = $derived(builds && step > 1 && (!d.pick || errs.some((e) => e.step === 1)) && !(useIt && !useIt.key));
-  const at = $derived(gated ? 1 : step);
-  // a real navigation, so the route reads step 1 too: a replaced history entry left it at the later step, and a pick then
-  // jumped straight to that step with its mistakes showing
-  $effect(() => { if (gated) location.replace(cfHref(k, 1) + '&why=first'); });
+  // gatedAt: the address step the gate sent back to step 1, kept there until the reader moves on (a pick alone never jumps
+  // ahead to that step); the gate rewrites the address without a reload, so the page reads its data once
+  let gatedAt = $state(-1);
+  $effect(() => { const f = () => (gatedAt = -1); addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); });
+  const at = $derived(gated || gatedAt === step ? 1 : step);
+  $effect(() => { if (gated) { gatedAt = step; history.replaceState(null, '', cfHref(k, 1) + '&why=first'); } });
   // a mistake shows once its step was tried or its field touched, and never before its step: a later step's field (the
   // owner of a first publish) is not an error of the pick (path coverage, root cause 3)
   const shows = (e: { f: string; step: number }) => (touched[e.f] || tried[e.step]) && e.step <= at;
