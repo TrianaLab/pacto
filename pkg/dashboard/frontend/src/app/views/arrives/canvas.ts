@@ -8,7 +8,8 @@ import { requestEdit, type Off, type Gp, type Tune } from '../../data/api/offeri
 import type { Refusal } from '../../data/errors.ts';
 import { andList } from '../../kit/kit.ts';
 import { NO_PIT } from '../../kit/vocab.ts';
-import { hostError, internalIssuer, type PBlock } from '../../data/prereq.ts';
+import { hostError, internalIssuer, tlsRecord, tlsVars, type PBlock, type Tls } from '../../data/prereq.ts';
+export { tlsVars, type Tls };
 import type { BlockChangeBody } from '../../../lib/api.ts';
 import { routeSign, teamWords } from '../../data/changeFlow.ts';
 import { kindOfOffering, nameUnits, type IPlat } from '../../iso/geo.ts';
@@ -470,7 +471,6 @@ export async function resourceName(domain: string, service: string, configuratio
 // What the app receives (its variables and snippet) and by Review (its workload step), so the two never disagree. The
 // certificate issues into the Secret its composition names after its claim (<claim>-tls, tlsSecret); the workload mounts
 // its ca.crt at /etc/tls/<name>; the connection gains <PREFIX>SSLROOTCERT and, where the client takes a URI, <PREFIX>TLS_URI.
-export type Tls = { cert: string; host: string; issuer: string; mount: string; app: string; target: string; prefix: string };
 export const tlsSecret = async (x: Pick<Tls, 'app' | 'cert'>, env: string, domain = '') => `${await resourceName(domain, x.app, x.cert, env)}-tls`;
 // cold test 16 B1: one snippet per environment the service runs in, each mounting that environment's Secret by its literal
 // name from tlsSecret, the resolver What the app receives reads. Kubernetes expands $(VAR) only in env values, command and
@@ -483,15 +483,8 @@ export function tlsOf(c: Canvas, target: string): Tls[] {
   if (!t || !app) return [];
   return c.edges.filter((e) => e.kind === 'attach' && e.to === target).flatMap((e) => {
     const a = node(c, e.from), host = a?.values?.host ?? '';
-    return a && host ? [{ cert: a.name, host, issuer: a.values?.issuer ?? '', mount: `/etc/tls/${a.name}/ca.crt`, app, target: t.name, prefix: envSuggest(t.name, 'x').slice(0, -1) }] : [];
+    return a && host ? [tlsRecord(app, a.name, host, a.values?.issuer ?? '', t.name)] : [];
   });
-}
-// the variables the connection gains: the CA file always, a URI that checks the server where the client takes one
-// (fam: the interface family, relational or keyValue; port and db as the connection's own example reads them)
-export function tlsVars(x: Tls, o: { offering: string; fam: string; port: string; db: string; user?: string }): { name: string; value: string }[] {
-  const at = `${x.host}${o.port ? ':' + o.port : ''}`;
-  const uri = o.fam === 'relational' ? `${o.offering}://${o.user ?? 'app'}@${at}/${o.db}?sslmode=verify-full&sslrootcert=${x.mount}` : o.fam === 'keyValue' ? `rediss://${at}` : '';
-  return [{ name: `${x.prefix}SSLROOTCERT`, value: x.mount }, ...(uri ? [{ name: `${x.prefix}TLS_URI`, value: uri }] : [])];
 }
 // cold test 14 C1: the TLS variable that replaces a plain connection key: an address (uri, url, dsn) by <PREFIX>TLS_URI;
 // '' for a key nothing replaces (the password stays, a host or port the TLS URI carries is kept for apps that build their own)
@@ -502,9 +495,6 @@ export function tlsSnippet(x: Tls, vars: readonly { name: string; value: string 
   return [`# ${x.app}: in the container that connects to ${x.target}`, 'env:', ...vars.flatMap((v) => [`  - name: ${v.name}`, `    value: ${JSON.stringify(v.value)}`]),
     'volumeMounts:', `  - name: ${vol}`, `    mountPath: /etc/tls/${x.cert}`, '    readOnly: true', `# ${x.app}: in the pod`, 'volumes:', `  - name: ${vol}`, '    secret:', `      secretName: ${secret}`, '      items:', '        - key: ca.crt', '          path: ca.crt'].join('\n');
 }
-// Review's workload step for each certificate drawn here: the snippet it points to is the one What the app receives shows
-export const workloadSteps = (c: Canvas): string[] => [...new Set(c.edges.filter((e) => e.kind === 'attach' && !e.pub).map((e) => e.to))].flatMap((t) => tlsOf(c, t)).map((x) =>
-  `You change ${x.app}'s workload: copy the snippet under What the app receives on ${x.app} uses ${x.target}. It mounts ca.crt of ${x.cert}'s Secret and sets ${x.prefix}SSLROOTCERT, so ${x.app} connects to ${x.host} and checks its certificate.`);
 // cold test 12 C3, one naming rule for every attachable: a block attached to another is named <target>-<kind> (on the
 // service itself, its kind alone), so what the promoter generates from it, <service>-<block>-<environment>, reads
 // <service>-<target>-<kind> (a certificate's Secret payments-webhooks-postgresql-certificate-prod-…-tls)
@@ -1073,7 +1063,7 @@ function seedRoute(c: Canvas, svc: CNode, cfg: string, g: string, port: string) 
 // whether a gateway and a service share no environment, once Pacto read where both run
 export const apartOf = (gw: { envs: readonly string[] }, svc: { envs: readonly string[] }) => !!(gw.envs.length && svc.envs.length && !gw.envs.some((e) => svc.envs.includes(e)));
 // What Pacto read of a gateway: its owner team, where its Stages run and its base domain in each (unread: undefined)
-export type GwFacts = { owner: string; envs: readonly string[]; domains?: Readonly<Record<string, string>> };
+export type GwFacts = { owner: string; envs: readonly string[]; domains?: Readonly<Record<string, string>>; certs?: readonly string[] };
 // The one rule of what an environment may set (cold test 11 B2): only a field its offering's schema marks tunable
 // (x-pacto-tier, pkg/validation TierNotTunable, the check the fleet runs on every published revision); a field set
 // once in the contract keeps one value in every environment. Read from catalog data, the same for every block kind.
@@ -1171,7 +1161,7 @@ export function prereqBlocks(c: Canvas, me?: string): PBlock[] {
   const mine = c.nodes.filter((n) => n.kind === 'offering' && (!me || ownerOf(c, n.id) === me || c.edges.some((e) => e.kind === 'attach' && e.from === n.id)));
   return mine.map((n) => {
     const e = c.edges.find((x) => x.kind === 'attach' && x.from === n.id), t = e && e.to !== 'env' ? node(c, e.to) : undefined;
-    return { name: n.name, values: Object.fromEntries(Object.entries(n.values ?? {}).map(([k, v]) => [k, String(v ?? '')])), on: t?.kind === 'offering' ? t.name : '' };
+    return { name: n.name, values: Object.fromEntries(Object.entries(n.values ?? {}).map(([k, v]) => [k, String(v ?? '')])), on: t?.kind === 'offering' ? t.name : '', ...(n.offering ? { offering: n.offering } : {}) };
   });
 }
 // cold test 14 C2: the Attach question the draft keeps asking: the first unattached block (ids, in draft order) not set

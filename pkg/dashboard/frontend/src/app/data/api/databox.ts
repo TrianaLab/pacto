@@ -73,9 +73,9 @@ export async function prereqsAt(service: string, to: string | undefined, envs: r
   return prereqsOf(blocksOfRevision(boxes), { svc: service, envs, gateways: await gatewayEnvs(boxes) });
 }
 // the environments each gateway the boxes route through runs in, as the prerequisite rule reads them (unread: absent)
-export async function gatewayEnvs(boxes: readonly { gateway: string }[]): Promise<Record<string, string[] | undefined>> {
+export async function gatewayEnvs(boxes: readonly { gateway: string }[]): Promise<Record<string, GatewayFacts | undefined>> {
   const gs = [...new Set(boxes.map((b) => b.gateway).filter(Boolean))];
-  return Object.fromEntries(await Promise.all(gs.map(async (g) => [g, (await gatewayFacts(g).catch(() => null))?.envs] as const)));
+  return Object.fromEntries(await Promise.all(gs.map(async (g) => [g, (await gatewayFacts(g).catch(() => null)) ?? undefined] as const)));
 }
 // gateway: the gateway service a route configuration sends its traffic through (its values.gateway), '' for any other
 export async function boxesOf(service: string): Promise<ReturnType<typeof boxesFrom> | null> {
@@ -90,9 +90,10 @@ function boxesFrom(r: RevItems) {
 }
 // A gateway's base domain in each environment it runs in (r5 B4): the part under "*." of a wildcard host its published
 // configurations serve, as each environment's values set it (the service's environment differences), else as set once;
-// '' where none is. owner and envs: its team and the environments its Stages deliver. null when Pacto could not read it.
+// '' where none is. owner and envs: its team and the environments its Stages deliver; certs: the hosts its certificates
+// cover (cold test 16 C1, unread when its revision is). null when Pacto could not read it.
 // Any service reads this way, so where the other end of a connection runs is read by one call.
-export type GatewayFacts = { owner: string; envs: string[]; domains?: Record<string, string> };
+export type GatewayFacts = { owner: string; envs: string[]; domains?: Record<string, string>; certs?: string[] };
 const WILD = /"host(?:name)?":"\*\.([^"]+)"/;
 type Diff = { configuration: string; path: string; values?: Record<string, unknown> };
 export async function gatewayFacts(name: string): Promise<GatewayFacts | null> {
@@ -100,7 +101,7 @@ export async function gatewayFacts(name: string): Promise<GatewayFacts | null> {
   if (!m) return null;
   const envs = m.stages ?? [];
   // a revision Pacto could not read has unknown domains, never none
-  return { owner: m.team, envs, domains: cfgs ? domainsFrom(cfgs, (d as { service?: { placement?: { differences?: Diff[] } } } | null)?.service?.placement?.differences ?? [], envs) : undefined };
+  return { owner: m.team, envs, domains: cfgs ? domainsFrom(cfgs, (d as { service?: { placement?: { differences?: Diff[] } } } | null)?.service?.placement?.differences ?? [], envs) : undefined, ...(cfgs ? { certs: cfgs.filter((x) => x.values.issuer && x.values.host).map((x) => x.values.host) } : {}) };
 }
 // the base domain of each environment from a service's configuration values and its environments' differences: a
 // configuration whose environments disagree on a host reads each environment's own value (arrays compare whole)
