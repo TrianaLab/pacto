@@ -330,4 +330,9 @@ describe('a gate nothing runs', () => {
     });
   }
   it('a gate a Stage runs keeps its state', () => expect(cg([{ type: 'check', state: 'clear', stages: 2 }])[0].tri).toBe('OK'));
+  // the count agrees with its verb (copy-lint agreement): '1 has not run yet', never '1 not run yet'
+  it('the strip counts gates not run with a verb that agrees', () => {
+    expect(gatesSaid(cg([{ type: 'check', state: 'clear', stages: 0 }, { type: 'impact', state: 'clear', stages: 2 }]))).toBe('2 checks: 1 has not run yet, 1 passes');
+    expect(gatesSaid(cg([{ type: 'check', state: 'clear', stages: 0 }, { type: 'impact', state: 'clear', stages: 0 }]))).toBe('2 checks: 2 have not run yet');
+  });
 });

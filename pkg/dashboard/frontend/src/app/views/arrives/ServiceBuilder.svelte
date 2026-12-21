@@ -479,7 +479,9 @@
   const mutedN = $derived(paletteOf(offs, []).filter((p) => p.muted).length);
   let appEl: HTMLElement | undefined = $state();
   let top = $state(240);
-  $effect(() => { if (!appEl) return; const m = () => { top = Math.max(0, appEl!.getBoundingClientRect().top + window.scrollY); }; m(); window.addEventListener('resize', m); return () => window.removeEventListener('resize', m); });
+  // measured again whenever the page above it changes size (a notice that leaves after the first paint), never only on
+  // a window resize, so the builder keeps every pixel below its header
+  $effect(() => { if (!appEl) return; const m = () => { top = Math.max(0, appEl!.getBoundingClientRect().top + window.scrollY); }; m(); window.addEventListener('resize', m); const ro = new ResizeObserver(m); ro.observe(document.body); if (appEl.parentElement) ro.observe(appEl.parentElement); return () => { window.removeEventListener('resize', m); ro.disconnect(); }; });
 
   // ── the room: the shared isometric scene (IsoStage) in its edit mode; models stand on whole cells of the ground ──
   let roomW = $state(1040), roomH = $state(400);
