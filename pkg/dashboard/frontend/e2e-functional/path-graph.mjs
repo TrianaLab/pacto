@@ -158,7 +158,7 @@ async function walk(B, seed, mode) {
     if (fresh) { await p.open(seed, { early }); if (!early && (!start || (await senseKeep(p).catch(() => null))?.fp !== start)) await p.settle(); /* open() settled already: a start that matches needs no second wait */ if (!start) start = (await senseKeep(p)).fp; }
     // each step of the path waits for its control as the edge's own does (a control a late read draws), so a heavy flow's
     // replay never loses its way on a control that was only still drawing
-    for (const a of pth) { let s = await senseKeep(p).catch(() => null); for (let w = 0; w < 8 && !(s && has(s, a)); w++) { await p.waitForTimeout(400); s = await senseKeep(p).catch(() => null); } if (!(await apply(p, a))) return false; await p.quick(); if (slow) await p.settle(); } return true; }; /* slow: the last try lets every step's reads settle, for a runner under load */
+    for (const a of pth) { let s = await senseKeep(p).catch(() => null); for (let w = 0; w < (slow ? 20 : 8) && !(s && has(s, a)); w++) { await p.waitForTimeout(400); s = await senseKeep(p).catch(() => null); } if (!(await apply(p, a))) return false; await p.quick(); if (slow) await p.settle(); } return true; }; /* slow: the last try lets every step's reads settle, for a runner under load */
   // register the edges of a state reached along pth that no walker of this mode owns yet
   const seen = async (s, pth) => { const where = pth.map(desc).join(' > ') || '(start)';
     for (const f of await p.findings()) F(`${where} @ ${s.hash}`, `${f.cat}: ${f.msg}`);
