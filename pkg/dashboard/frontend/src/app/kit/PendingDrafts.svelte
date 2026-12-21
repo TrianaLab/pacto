@@ -13,6 +13,8 @@
   import { localStamp, plural } from './kit.ts';
   import { W } from './words.ts';
   // cold test 13 C26: a draft is named by its title alone, never by its id, which the person has no use for
+  // cold test 15 M13: a draft the person may not publish offers no Review and publish at all, never a disabled one: the line
+  // under it says who decides it and why
   const up = (x: string) => x[0].toUpperCase() + x.slice(1);
   let { kind = '', name = '', build = false, page = '' }: { kind?: string; name?: string; build?: boolean; page?: string } = $props();
   let ans = $state<Awaited<ReturnType<typeof readDrafts>>>(null);
@@ -31,7 +33,7 @@
 </script>
 
 {#if mine.length}<section class="card pend-drafts" aria-labelledby="pd-h-{hid}"><h2 class="h4" id="pd-h-{hid}">{W.pendingDrafts} <span class="more">{mine.length}{ans?.nextCursor ? ' on the first page of drafts' : ''}</span></h2>
-  <ul class="rows">{#each mine as d (d.id)}<li data-draft={d.id}><span class="t1">{draftTitle(d)}</span><span class="r"><button type="button" class="btn sm" data-draft-see={d.id} onclick={() => see(d)}>See the changes</button> <button type="button" class="btn sm primary" data-act="draft-publish:{d.id}" disabled={!!d.notPublishable} aria-describedby={d.notPublishable ? `pd-why-${d.id}` : undefined}>Review and publish</button> <button type="button" class="btn sm" data-act="draft-withdraw:{d.id}">Withdraw</button></span><span class="s">{up(draftCredit(d))} and never applied; a person signs it before {localStamp(d.expiresAt)}</span>{#if d.notPublishable}<span class="s" id="pd-why-{d.id}" data-not-publishable>{up(d.notPublishable)}.</span>{/if}</li>{/each}</ul>
+  <ul class="rows">{#each mine as d (d.id)}<li data-draft={d.id}><span class="t1">{draftTitle(d)}</span><span class="r"><button type="button" class="btn sm" data-draft-see={d.id} onclick={() => see(d)}>See the changes</button> {#if !d.notPublishable}<button type="button" class="btn sm primary" data-act="draft-publish:{d.id}">Review and publish</button> {/if}<button type="button" class="btn sm" data-act="draft-withdraw:{d.id}">Withdraw</button></span><span class="s">{up(draftCredit(d))} and never applied; a person signs it before {localStamp(d.expiresAt)}</span>{#if d.notPublishable}<span class="s" id="pd-why-{d.id}" data-not-publishable>{up(d.notPublishable)}.</span>{/if}</li>{/each}</ul>
   {#if build && mine.length > 8}<p class="more">{plural(mine.length, 'draft')} wait here; Needs you lists them too.</p>{/if}</section>{/if}
 
 {#snippet changes()}<h2 tabindex="-1">{open.title}</h2>

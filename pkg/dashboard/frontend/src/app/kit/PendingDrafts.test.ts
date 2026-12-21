@@ -47,7 +47,9 @@ it('opens what a draft changes, field by field, for the person who proposed it',
   const a = document.createElement('div'); document.body.append(a);
   apps.push(mount(PendingDrafts, { target: a, props: { kind: 'offering', name: 'postgresql' } }));
   await settle();
-  expect(a.querySelector<HTMLButtonElement>('[data-act="draft-publish:d1"]')!.disabled).toBe(true);
+  // cold test 15 M13: no disabled Review and publish: the reason line says who decides it
+  expect(a.querySelector('[data-act="draft-publish:d1"]')).toBeNull();
+  expect(a.querySelector('[data-not-publishable]')!.textContent).toBe('You planned this draft yourself.');
   a.querySelector<HTMLButtonElement>('[data-draft-see="d1"]')!.click();
   await settle();
   expect(ui.dialog).toMatchObject({ kind: 'custom', label: 'Change adapter and allowed accounts of offering postgresql' });
