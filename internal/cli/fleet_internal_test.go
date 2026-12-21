@@ -323,6 +323,30 @@ func TestFleetOptionsReadIndex(t *testing.T) {
 	}
 }
 
+// TestFleetRegistryReadsItsIndex (cold test r15 M20): pacto fleet
+// --registry reads <registry>/pacto-index, as pacto mcp --registry does,
+// unless --index names another; pacto ci's own --registry means something
+// else and reads no index from it.
+func TestFleetRegistryReadsItsIndex(t *testing.T) {
+	for args, want := range map[string]string{"--registry r.example/acme": "r.example/acme/pacto-index",
+		"--registry r.example/acme --index r.example/other/pacto-index": "r.example/other/pacto-index", "": ""} {
+		cmd := newFleetCommand(newTestService(t), viper.New(), deps{}, &runRecorder{})
+		if err := cmd.ParseFlags(strings.Fields(args)); err != nil {
+			t.Fatal(err)
+		}
+		if o := fleetOptions(cmd); o.Index != want {
+			t.Errorf("%q: Index %q, want %q", args, o.Index, want)
+		}
+	}
+	ci, _, _ := NewRootCommand(newTestService(t), VersionInfo{Version: "test"}).Find([]string{"ci"})
+	if err := ci.ParseFlags([]string{"--registry", "r.example/acme"}); err != nil {
+		t.Fatal(err)
+	}
+	if o := fleetOptions(ci); o.Index != "" {
+		t.Errorf("pacto ci --registry read an index: %q", o.Index)
+	}
+}
+
 // TestDiscoverFlagReachesFleetOptions pins --discover on every surface that
 // shares the fleet source flags, and fleetOptions hands each value to
 // Discover; pacto impact and pacto ci declare it and say they ignore it.

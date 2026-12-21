@@ -16,6 +16,7 @@ import (
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/internal/cli"
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
@@ -150,6 +151,7 @@ func TestAgentPersonCommandsExist(t *testing.T) {
 		"pacto block publish --plan plan-1.json --change-set cs",
 	}
 	cmds = append(cmds, strings.Split(block.UnpinnedNextCLI, " or ")...)
+	cmds = append(cmds, fleet.PreviewNotStartedCLI)
 	for _, s := range app.BlockPlanNext(block.Plan{Kind: block.KindService, IntentDigest: "sha256:a", Change: block.Change{Kind: block.KindService, Start: &block.Start{Scratch: &block.Scratch{}}}}) {
 		cmds = append(cmds, s.Command)
 	}

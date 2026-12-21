@@ -125,7 +125,7 @@ func TestEveryMCPNextIsServed(t *testing.T) {
 		}
 	}
 	// next steps built from constants, which the walk reads as a space
-	for _, text := range []string{block.UnpinnedNextMCP} {
+	for _, text := range []string{block.UnpinnedNextMCP, fleet.PreviewNotStartedMCP} {
 		for _, b := range checkMCPNext(tools, text) {
 			t.Errorf("%q: %s", text, b)
 		}

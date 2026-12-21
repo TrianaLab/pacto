@@ -2,6 +2,7 @@ package fleet
 
 import (
 	"cmp"
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -66,6 +67,13 @@ type PreviewState struct {
 	Unread      string              `json:"unread,omitempty" doc:"Why part of the answer is unknown: some sources are partial, stale or unavailable"`
 }
 
+// PreviewNotStartedCLI and PreviewNotStartedMCP are the next step of a
+// preview environment the fleet does not hold (cold test r15 M20).
+const (
+	PreviewNotStartedCLI = "pacto block preview --plan plan-1.json starts it from the plans the preview answer carries"
+	PreviewNotStartedMCP = "pacto_block_publish with preview answers the acceptCommand that starts it"
+)
+
 // PreviewState reads preview environment env at now: a NotFoundError when
 // env is no preview environment or nothing declares it or runs there.
 func (q *Query) PreviewState(env string, now time.Time) (*PreviewState, error) {
@@ -73,6 +81,13 @@ func (q *Query) PreviewState(env string, now time.Time) (*PreviewState, error) {
 		return nil, &NotFoundError{Kind: string(KindEnvironment), ID: env}
 	}
 	d, _, err := q.environmentData(env)
+	var nf *NotFoundError
+	if errors.As(err, &nf) {
+		// a drafted preview has no environment yet (cold test r15 M20)
+		nf.Why = "a preview environment exists once a person publishes its drafts signed as them, so a preview an agent drafted is not here until the person runs the acceptCommand its answer carries"
+		nf.CLI, nf.MCP = PreviewNotStartedCLI, PreviewNotStartedMCP
+		return nil, nf
+	}
 	if err != nil {
 		return nil, err
 	}
