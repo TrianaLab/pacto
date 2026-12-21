@@ -38,7 +38,7 @@
   import PublicAddress from './PublicAddress.svelte';
   import LogView from '../../kit/LogView.svelte';
   import { attention, nextOf, deliverWords } from '../../data/attention.svelte.ts';
-  import { requiredChecks, addressChecks, referenceChecks, versionChecks, nextSteps, defaultsIn, prereqChecks } from './review.ts';
+  import { requiredChecks, addressChecks, referenceChecks, versionChecks, nextSteps, defaultsIn, prereqChecks, backupChecks } from './review.ts';
   import { prereqsOf, inCluster } from '../../data/prereq.ts';
   import { edLoad, edSave, edGraph, edAvail, availIn, mapChanges, mapYaml, edDiff, readMap, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
   import { byEnvOrder } from '../../data/api/delivery.ts';
@@ -315,7 +315,7 @@
   const addrChecks = $derived(addressChecks(c.edges.filter((e) => e.kind === 'route' && !e.pub).map((e) => { const g = node(c, e.to)?.name ?? '', d = gwFacts[g]?.domains; return { name: `The route to ${scope} through ${g}`, lines: addrOf(e, g), noDomain: d ? runsIn.filter((x) => !d[x]) : [] }; })));
   // cold test 14 B3: the one prerequisite rule, as the approve dialog and the service page read it
   const prereqs = $derived(prereqsOf(prereqBlocks(c, c.nodes.find((n) => n.kind === 'service' && n.name === scope)?.id), { svc: scope, envs: runsIn, gateways: Object.fromEntries(Object.entries(gwFacts).map(([g, f]) => [g, f?.envs])) }));
-  const checks = $derived.by(() => [...routeChecks, ...addrChecks, ...prereqChecks(prereqs.filter((p) => p.code !== 'GatewayNotRunning' || !routeChecks.some((r) => r.code === 'RouteServesNoEnvironment'))), ...requiredChecks(c, offs), ...referenceChecks(c, offs), ...versionChecks(c, offs, accepts, scope), ...nextSteps(c, offs, { ver: nextV, envs: runsIn, svc: scope, me: me?.id }), ...(pv ? [{ code: 'preview-open', next: true, text: `The temporary environment ${pv.environment} keeps running until ${pv.expires ? localStamp(pv.expires) : 'its end'}: discard it from the bar once you are done trying the change.` }] : [])]);
+  const checks = $derived.by(() => [...routeChecks, ...addrChecks, ...prereqChecks(prereqs.filter((p) => p.code !== 'GatewayNotRunning' || !routeChecks.some((r) => r.code === 'RouteServesNoEnvironment'))), ...requiredChecks(c, offs), ...referenceChecks(c, offs), ...backupChecks(c, offs, runsIn), ...versionChecks(c, offs, accepts, scope), ...nextSteps(c, offs, { ver: nextV, envs: runsIn, svc: scope, me: me?.id }), ...(pv ? [{ code: 'preview-open', next: true, text: `The temporary environment ${pv.environment} keeps running until ${pv.expires ? localStamp(pv.expires) : 'its end'}: discard it from the bar once you are done trying the change.` }] : [])]);
   // another team's shared gateways the change routes through: Who publishes says why that team does not sign (r5 C4)
   const gateways = $derived([...new Set(routeGws)].flatMap((g) => (gwFacts[g]?.owner && gwFacts[g].owner !== model?.team ? [{ name: g, owner: gwFacts[g].owner }] : [])));
   const callers = $derived((model?.consumers ?? []).map((x) => x.name));

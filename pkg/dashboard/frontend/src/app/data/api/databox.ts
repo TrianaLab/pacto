@@ -41,15 +41,27 @@ const revisionOf = (service: string) => cached(`databox:rev:${service}`, async (
 // cold test 13 C7: the blocks a promotion creates or removes where it lands: the configurations of the revision it moves to
 // (to, a digest) that the one it replaces (from) does not hold, and the other way round. [] when Pacto cannot read them.
 const blockName = (n: string, o: string) => (n === o || !o ? n : `${n} (${o})`);
-export async function effectsOf(service: string, to?: string, from?: string): Promise<string[]> {
+export async function effectsOf(service: string, to?: string, from?: string, env = ''): Promise<string[]> {
   if (!to?.startsWith('sha256:')) return [];
   const rev = (d: string) => cached(`det:revision:${service}@${d}`, () => api.fleetEntityDetail('revision', `${service}@${d}`))
     .then((r) => (r?.entity.kind === 'revision' ? (r as unknown as { revision: RevItems }).revision : null), () => null);
   const [now, was] = await Promise.all([rev(to), from?.startsWith('sha256:') ? rev(from) : null]);
   if (!now) return [];
-  const blocks = (r: RevItems | null) => new Map((r?.configurations?.items ?? []).filter((c) => c.ref).map((c) => [c.name ?? '', offeringOfRef(c.ref ?? '')]));
+  const blocks = (r: RevItems | null) => new Map((r?.configurations?.items ?? []).filter((c) => c.ref).map((c) => {
+    const v = (k: string) => c.values?.items?.find((x) => x.key === k)?.value ?? '';
+    return [c.name ?? '', { offering: offeringOfRef(c.ref ?? ''), gateway: v('gateway'), host: v('host') }];
+  }));
   const a = blocks(now), b = blocks(was);
-  return [...[...a].filter(([n]) => !b.has(n)).map(([n, o]) => `Creates ${blockName(n, o)}`), ...[...b].filter(([n]) => !a.has(n)).map(([n, o]) => `Removes ${blockName(n, o)}`)];
+  // a route's address in env, as that environment's values set it (the service's differences), else the one host it names
+  const routes = env && [...a].some(([n, x]) => x.gateway && !b.has(n)) ? await routesOf(service).catch(() => null) : null;
+  for (const [n, x] of a) x.host = routes?.find((r) => r.route === n)?.byEnv[env] || x.host;
+  return [...[...a].filter(([n]) => !b.has(n)).map(([n, x]) => blockLine(service, 'add', n, x)), ...[...b].filter(([n]) => !a.has(n)).map(([n, x]) => blockLine(service, 'remove', n, x))];
+}
+// One line per block a change adds or removes (cold test 15 C3), what the approve dialog lists under What will happen: a
+// route says the gateway and the address it answers at, never its configuration name; any other block its name and offering
+export function blockLine(svc: string, how: 'add' | 'remove', name: string, b: { offering: string; gateway?: string; host?: string }): string {
+  if (b.gateway) return how === 'add' ? `Routes ${svc} through ${b.gateway}${b.host ? `, answering at https://${b.host}/` : ''}` : `Stops routing ${svc} through ${b.gateway}`;
+  return `${how === 'add' ? 'Creates' : 'Removes'} ${blockName(name, b.offering)}`;
 }
 // cold test 14 B3: the prerequisites of the revision a decision delivers (to, a digest) in env, from the one rule review and
 // the service page read (data/prereq.ts); [] when Pacto cannot read the revision
@@ -379,12 +391,13 @@ export const keepsNoBackup = (b: Backups | null) => !!b?.restore?.length && !b.p
 // The warnings a missing backup raises in an environment (cold test 14 C5), from the stores' one record (noBackupIn): the
 // Data section's row, the header and the approve dialog say the same sentence and link to the same fix.
 // env: one environment (the approve dialog's), '' for every environment it lacks one in (the Data section's row)
+// the one sentence a missing backup says (cold test 15 C3): Review and publish, the Data section and the approve dialog
+export const noBackupSaid = (box: string, envs: readonly string[]) => `${box} keeps no backup in ${andList([...envs])}: if its data is lost there, nothing can bring it back. Add a backup before it runs there.`;
 export type Finding = { code: 'NoBackup'; box: string; envs: string[]; text: string; href: string };
 export function backupFindings(svc: string, stores: readonly Store[] | null, env = ''): Finding[] {
   return (stores ?? []).flatMap((s): Finding[] => {
     const envs = (s.noBackupIn ?? []).filter((e) => !env || e === env);
-    return envs.length ? [{ code: 'NoBackup', box: s.name, envs, href: addBackupHref(svc, s.name, envs[0]),
-      text: `${s.name} keeps no backup in ${andList(envs)}: if its data is lost there, nothing can bring it back. Add a backup before it runs there.` }] : [];
+    return envs.length ? [{ code: 'NoBackup', box: s.name, envs, href: addBackupHref(svc, s.name, envs[0]), text: noBackupSaid(s.name, envs) }] : [];
   });
 }
 // Where a box stands across its environments, worst first: Problem, Creating, Ready; '' when no report names it

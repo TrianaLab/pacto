@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { inRange, versionChecks, requiredChecks, addressChecks, referenceChecks, afterPublish, defaultsIn, nextSteps } from './review.ts';
+import { inRange, versionChecks, requiredChecks, addressChecks, referenceChecks, afterPublish, defaultsIn, nextSteps, backupChecks } from './review.ts';
 import { changeItemsOf, missingOf, attachDefaults, attachesTo, type Canvas } from './canvas.ts';
 import type { Off } from '../../data/api/offerings.ts';
 
@@ -130,5 +130,25 @@ describe('nextSteps (cold test 11 C2)', () => {
       edges: [{ id: 'e1', kind: 'claim', from: 's', to: 'db' }, { id: 'e2', kind: 'claim', from: 's', to: 'crt' }, { id: 'a', kind: 'attach', from: 'crt', to: 'db' }] };
     const [n] = nextSteps(c, [], { ver: '1.2.0', envs: ['test'], svc: 'svc', me: 's' });
     expect(n.text).toBe('After publishing, approve 1.2.0 into test; then svc uses postgresql.');
+  });
+});
+
+// cold test 15 C3: the change summary describes this change alone, and its risks show at Review, before the approval
+describe('the change summary of Review (cold test 15 C3)', () => {
+  const pgRef = { ...pg, tune: [...pg.tune, { k: 'backup', kind: 'any', p: { path: 'backup', dependency: 'backup' } }] } as unknown as Off;
+  it('a gateway change never carries the restore line of a bucket an earlier version set', () => {
+    const c: Canvas = { env: 'test', scope: 'svc', nodes: [{ id: 's', kind: 'service', name: 'svc', pub: true }, { id: 'db', kind: 'offering', name: 'postgresql', offering: 'postgresql', pub: true, values: { backupBucket: 'pg-bucket' } }], edges: [] };
+    expect(nextSteps(c, [], { ver: '1.11.0', envs: ['test'], svc: 'svc', me: 's' })[0].text).toBe('After publishing, approve 1.11.0 into test.');
+    c.nodes[1].changed = true;
+    expect(nextSteps(c, [], { ver: '1.11.0', envs: ['test'], svc: 'svc', me: 's' })[0].text).toContain('any moment');
+  });
+  it('a new block that takes a backup and has none says so, in the approve dialog\'s sentence', () => {
+    const c: Canvas = { env: 'test', scope: 'svc', nodes: [{ id: 's', kind: 'service', name: 'svc', pub: true }, { id: 'db', kind: 'offering', name: 'postgresql', offering: 'postgresql', values: {} }], edges: [{ id: 'e', kind: 'claim', from: 's', to: 'db' }] };
+    expect(backupChecks(c, [pgRef, bk], ['test', 'prod'])).toEqual([{ code: 'NoBackup', text: 'postgresql keeps no backup in test and prod: if its data is lost there, nothing can bring it back. Add a backup before it runs there.', fix: 'Select postgresql and add a backup.' }]);
+    expect(backupChecks(c, [pgRef, bk], []), 'a service that runs nowhere yet').toEqual([]);
+    c.nodes.push({ id: 'b', kind: 'offering', name: 'postgresql-backup', offering: 'backup' }); c.edges.push({ id: 'a', kind: 'attach', from: 'b', to: 'db' });
+    expect(backupChecks(c, [pgRef, bk], ['test'])).toEqual([]);
+    expect(backupChecks({ ...c, edges: [], nodes: [c.nodes[0], { ...c.nodes[1], values: { backup: 'nightly' } }] }, [pgRef, bk], ['test'])).toEqual([]);
+    expect(backupChecks(c, [pg, bk], ['test']), 'an offering that takes no backup').toEqual([]);
   });
 });

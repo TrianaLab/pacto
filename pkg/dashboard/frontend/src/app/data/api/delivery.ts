@@ -834,7 +834,7 @@ export async function decisionPlan(id: string, read = api.deliveryOperation): Pr
   const lands = h && (p.verb === 'approve' || p.verb === 'accept') && isPromote(h.type);
   // cold test 14 C5: a database that keeps no backup where the version lands warns here, from the Data section's one record
   // cold test 14 B3: what the version needs that Pacto does not make, from the one rule review and the service page read
-  const [fx, stores, pre] = lands ? await Promise.all([effectsOf(h.service ?? '', h.to, h.from), storesOf(h.service ?? '').catch(() => null), prereqsAt(h.service ?? '', h.to, [envOfHeld(h)])]) : [[], null, []];
+  const [fx, stores, pre] = lands ? await Promise.all([effectsOf(h.service ?? '', h.to, h.from, envOfHeld(h)), storesOf(h.service ?? '').catch(() => null), prereqsAt(h.service ?? '', h.to, [envOfHeld(h)])]) : [[], null, []];
   const warns = lands ? backupFindings(h.service ?? '', stores, envOfHeld(h)).map(({ text, href }) => ({ text, href })) : [];
   const sp0 = fx.length ? { ...planned, plan: [planned.plan[0], ...fx.map((e) => `${e} in ${envOfHeld(h!)}`), ...planned.plan.slice(1)] } : planned;
   const sp1 = warns.length ? { ...sp0, warns } : sp0;

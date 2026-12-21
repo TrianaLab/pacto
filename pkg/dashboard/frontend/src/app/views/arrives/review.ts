@@ -2,7 +2,7 @@
 // reads, so a required field left empty, a version the service does not accept and what only happens after publishing
 // are said the same way for every block kind.
 import { andList } from '../../kit/kit.ts';
-import { restoreAllows } from '../../data/api/databox.ts';
+import { restoreAllows, noBackupSaid } from '../../data/api/databox.ts';
 import type { Check } from '../../kit/readiness.ts';
 import type { Prereq } from '../../data/prereq.ts';
 import type { Off } from '../../data/api/offerings.ts';
@@ -105,8 +105,9 @@ export function nextSteps(c: Canvas, offs: readonly Off[], o: { ver: string; env
   // a backup is the catalog's backup family (data, never a block name)
   const isBackup = (n: { offering?: string }) => offs.find((x) => x.n === n.offering)?.fam === 'backup';
   const backup = added.some(isBackup);
-  // a database with a backup bucket set returns to any moment (the rule the recovery record reads)
-  const bucket = c.nodes.some((n) => n.kind === 'offering' && typeof n.values?.backupBucket === 'string' && !!n.values.backupBucket);
+  // a database whose backup bucket this change sets returns to any moment (the rule the recovery record reads); the
+  // summary describes this change alone, never a bucket an earlier version set (cold test 15 C3)
+  const bucket = c.nodes.some((n) => n.kind === 'offering' && (!n.pub || n.changed) && typeof n.values?.backupBucket === 'string' && !!n.values.backupBucket);
   // what goes on another block (a certificate on the database) is no block the service uses (cold test 11 C2)
   const onBlock = (n: { id: string }) => c.edges.some((e) => e.kind === 'attach' && e.from === n.id);
   return [{ code: 'PROVISIONING_NONCONFORMANT', next: true, text: afterPublish({ ...o, uses: added.filter((n) => !isBackup(n) && !onBlock(n)).map((n) => n.name), backup, bucket }) }];
@@ -115,3 +116,16 @@ export function nextSteps(c: Canvas, offs: readonly Off[], o: { ver: string; env
 // ── prerequisites (cold test 14 B3): what a block needs that Pacto does not make, from the one rule the approve dialog and
 // the service page read too (data/prereq.ts); each stays a warning until the draft no longer needs it
 export const prereqChecks = (ps: readonly Prereq[]): Check[] => ps.map((p) => ({ code: p.code, text: p.text, fix: p.fix }));
+
+// ── a missing backup (cold test 15 C3): a block this change adds whose offering takes a backup (a field naming a backup,
+// x-pacto-dependency backup) and that none backs up keeps no backup where it will run. Review says it before the publish
+// in the approve dialog's sentence (noBackupSaid), so the risk never first appears at the approval
+export function backupChecks(c: Canvas, offs: readonly Off[], envs: readonly string[]): Check[] {
+  if (!envs.length) return [];
+  return c.nodes.flatMap((n) => {
+    if (n.kind !== 'offering' || n.tmpl || n.pub) return [];
+    const t = offs.find((x) => x.n === n.offering)?.tune.find((x) => x.p?.dependency === 'backup');
+    const backed = !!t && (!!String(n.values?.[t.k] ?? '').trim() || c.edges.some((e) => e.kind === 'attach' && e.to === n.id && offs.find((x) => x.n === node(c, e.from)?.offering)?.fam === 'backup'));
+    return t && !backed ? [{ code: 'NoBackup', text: noBackupSaid(n.name, envs), fix: `Select ${n.name} and add a backup.` }] : [];
+  });
+}
