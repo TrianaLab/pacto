@@ -92,8 +92,9 @@ func TestEveryToolIsServedByItsDocumentedMode(t *testing.T) {
 		"--publish":    NewPublishServer("test", nil, Authoring{}),
 		"--root <ref>": NewCatalogServer("test", cat),
 		"<bundle-ref>": mustNew("test", Authoring{}, composedModes(t, true)),
-		"-t http --fleet --drafts-registry <registry>": mustNew("test", Authoring{Remote: true}, Modes{Transport: "http", Fleet: full.Fleet,
-			Blocks: &BlockMode{Kernel: block.NewKernel(block.Options{}), Plans: true, Drafts: true, Pending: unreachableDrafts(t)}}),
+		// stdio with a registry keeps drafts and serves the drafts tools (cold test r16 M16)
+		"--registry <registry>": mustNew("test", Authoring{}, Modes{Transport: "stdio", Fleet: full.Fleet,
+			Blocks: &BlockMode{Kernel: block.NewKernel(block.Options{}), Writes: true, Pending: unreachableDrafts(t)}}),
 	}
 	servers["--delivery"] = servers["--fleet"]
 	if modeOf("pacto_nope") != "" || callWith("t", nil, "x") != `t {"x":"<ask the person>"}` {

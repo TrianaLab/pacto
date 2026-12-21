@@ -241,7 +241,7 @@ func serverFor(name string) string {
 	case name == "pacto_publish" || name == "pacto_publish_plan":
 		return "pacto mcp --publish"
 	case name == "pacto_block_drafts" || name == "pacto_block_withdraw":
-		return "pacto mcp --transport http --fleet --drafts-registry <registry>"
+		return "pacto mcp --registry <registry> over stdio, or pacto mcp --transport http --fleet --drafts-registry <registry>"
 	case name == "pacto_catalog_revision":
 		return "pacto mcp --root <contract root>"
 	case name == "pacto_skill":
