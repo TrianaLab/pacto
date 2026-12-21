@@ -1,1 +1,0 @@
-import{uc as e}from"./index-BpbrOOtn.js";import{t}from"./NotFound-Ca3N12PC.js";var n=e({default:()=>r});function r(e){t(e,{kind:`Page`})}export{n,r as t};
