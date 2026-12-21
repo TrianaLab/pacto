@@ -44677,11 +44677,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "select:Add a check": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
   "link:Build a *": {
    "kind": "link",
    "eff": "nav"
@@ -44885,11 +44880,6 @@
   "link:Path to production": {
    "kind": "link",
    "eff": "nav"
-  },
-  "select:Add a check": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
   },
   "link:Build a *": {
    "kind": "link",
