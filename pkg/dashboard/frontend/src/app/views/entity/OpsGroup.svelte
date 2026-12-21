@@ -36,6 +36,7 @@
 </script>
 
 <script lang="ts">
+  import { envName } from '../../data/envName.svelte.ts';
   import { whyText } from '../../data/errors.ts';
   import { NOTHING_TO_UNDO } from '../../kit/vocab.ts';
   import { readEnvironments } from '../../data/api/fleet.ts';
@@ -167,7 +168,7 @@
   const actLabel = (o: Op) => (o[0] === 'break-glass' ? 'Send for approval' : asks(o) ? ASK[o[0]] ?? 'Send for approval' : o[1]);
   // cold test 13 C11: a data box's operation names the box first, then its service and environment
   // ("Restore postgresql (payments-webhooks, test)"), never the service as if it were the target
-  const titleOf = (o: Op, where = at) => (box ? `${o[1]} ${o[0] === 'backup' ? box : cfgQ(o) || box} (${[svc, where].filter(Boolean).join(', ')})` : `${o[1]} ${svc}`);
+  const titleOf = (o: Op, where = at) => (box ? `${o[1]} ${o[0] === 'backup' ? box : cfgQ(o) || box} (${[svc, envName(where)].filter(Boolean).join(', ')})` : `${o[1]} ${svc}`);
   // cold test 14 M8: what was asked, as a noun the toasts read ("Backup of postgresql", "Restore of postgresql", "Scale of
   // payments"), never "Back up now of payments-webhooks"
   const what = (o: Op) => (box ? `${o[0] === 'backup' ? 'Backup' : o[1]} of ${o[0] === 'backup' ? box : cfgQ(o) || box}` : `${o[1]} of ${svc}`);

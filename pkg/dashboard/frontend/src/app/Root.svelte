@@ -20,6 +20,10 @@
   $effect(() => {
     if (res.kind === 'redirect') location.replace(res.to);
   });
+  // the platform map's environment names, read once every page can name an environment the way it does (envName, U11);
+  // loaded with the entity data, outside the first paint's chunk
+  let named = false;
+  $effect(() => { if (!gated && session.data && !named) { named = true; void import('./data/api/entity.ts').then((m) => m.platformOrder()); } });
   const overview = $derived(res.kind === 'area' && !res.route.seg.length);
   // a problem mark opens the drill over any page; Home draws its own with the fleet's findings
   const drill = $derived(!overview && !!new URLSearchParams(nav.hash.split('?')[1] || '').get('drill'));

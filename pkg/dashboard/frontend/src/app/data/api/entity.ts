@@ -11,6 +11,7 @@ import { readEnvironments, readClusters } from './fleet.ts';
 import { readCost, type Cost } from './ops.ts';
 import { readAuditAbout } from './audit.ts';
 import { stageFile, isoDlv, envOrderOf, byEnvOrder, type IsoDlv } from './delivery.ts';
+import { envName, knowPlatform } from '../envName.svelte.ts';
 import { api, ApiError, isServiceDetail, isRevisionDetail, isTargetDetail, isOwnerDetail, isDomainDetail, type ServiceEntityDetail, type RevisionEntityDetail, type TargetEntityDetail, type OwnerEntityDetail, type DomainEntityDetail, type NarrowedEntityDetail, type ProductEntityRef, type EntityKind, type ProductAttentionList, type HistoryWindow, type TeamAnswer, type PersonAnswer, type ProductMeta, type AuditPage, type FeedEvent, type ServiceErrorBudgets, type RevisionCompare, type DeliveryEnvironments, type FleetMapFocusAnswer } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { ask, cached } from '../core.ts';
@@ -378,7 +379,7 @@ export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | und
     summary: ref?.summary ?? '', status: withFindings(statusOf(d.entityStatus), problems.list), state: complianceTone(d.entity.status), meta: metaOf(d.meta),
     // each caller with the range it accepts and whether a contract declares the call, a source observed it or both
     consumers: (s.dependents?.items ?? []).map((c) => { const r = rel.find((x) => x.relation === 'dependency' && x.to?.key === key && x.from?.key === c.key); return { name: refName(c), state: complianceTone(c.status), domain: c.businessDomain, compatibility: r?.declaredClaims?.items?.[0]?.compatibility ?? '', recon: r ? (r.expected && r.observed ? 'both' : r.expected ? 'declared' : 'observed') : undefined }; }), hiddenConsumers: s.hiddenDependents ?? 0, deps,
-    targets: (s.deployments?.items ?? []).map((t) => { const p = targetParts(t.key, t.label); return { key: t.key, name: p.name, cluster: p.clusterName, ns: p.ns, state: complianceTone(t.status), comp: t.status ?? 'Unknown', env: t.environment ?? '', version: t.running?.version ?? '', match: t.running?.match ?? '', findings: t.running?.findings ?? 0, first: t.running?.firstFinding ?? '' }; }),
+    targets: (s.deployments?.items ?? []).map((t) => { const p = targetParts(t.key, t.label); return { key: t.key, name: p.name, cluster: p.clusterName, ns: p.ns, state: complianceTone(t.status), comp: t.status ?? 'Unknown', env: envName(t.environment ?? ''), version: t.running?.version ?? '', match: t.running?.match ?? '', findings: t.running?.findings ?? 0, first: t.running?.firstFinding ?? '' }; }),
     completeness: (s.contractCompleteness?.sections ?? []).map((x) => [x.section, x.state]),
     sources: (s.sources?.items ?? []).map((x) => ({ key: x.key, label: x.label || x.key, status: x.status ?? 'unknown' })), capabilities: (s.capabilities?.items ?? []) as string[],
     limitations: (s.limitations?.items ?? []).map((l) => { const x = l as { code?: string; source?: string; message?: string }; return { code: x.code ?? '', source: x.source ?? '', message: x.message ?? '' }; }),
@@ -514,7 +515,7 @@ export function isoModel(d: ServiceEntityDetail, dlv: DeliveryEnvironments | nul
 // in the platform's one environment order (cold test 5 C6)
 export const stagesOf = (dlv: DeliveryEnvironments | null, name: string, platform?: string[]): string[] | null => (dlv ? byEnvOrder([...new Set((dlv.environments ?? []).filter((e) => e.service === name).map((e) => e.environment))], platform ?? envOrderOf(dlv)) : null);
 // platformOrder is the platform's one environment order, from the unscoped environments read every page shares
-export const platformOrder = (): Promise<string[] | undefined> => readEnvironments().then(envOrderOf, () => undefined);
+export const platformOrder = (): Promise<string[] | undefined> => readEnvironments().then((e) => { const o = envOrderOf(e); knowPlatform(o); return o; }, () => undefined);
 // loadIso reads one declared service for an isometric scene (Home's Details, the Stage page); null when it is not one
 export async function loadIso(name: string): Promise<ServiceModel | null> {
   const r = await resolve('service', name).catch(() => null);

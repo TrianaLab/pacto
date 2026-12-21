@@ -15,6 +15,7 @@
   // (?op=restore opens the restore once: the palette's Restore lands here). A box with no policy shows one quiet Add a
   // backup link to the canvas, and nothing else about backups.
   import PageHeader from '../../PageHeader.svelte';
+  import { envName } from '../../data/envName.svelte.ts';
   import Metrics from '../../kit/Metrics.svelte';
   import AuditSection from '../../kit/AuditSection.svelte';
   import Crumb from '../../kit/Crumb.svelte';
@@ -103,7 +104,7 @@
   <PageHeader title={name} />
   <Empty title="No database yet on {svc}" why="{svc} keeps no data called {name}, or Pacto could not read what it keeps. Back up and Restore need a database that is published and delivered." act={owner !== null && canChange(owner) ? { label: 'Add data', href: addDataHref(svc) } : null} data-db-none={name} />
 {:else}
-  <PageHeader title={name} purpose="{box.offering} that {svc} uses{where.length ? `, in ${andList(where)}` : ''}." />
+  <PageHeader title={name} purpose="{box.offering} that {svc} uses{where.length ? `, in ${andList(where.map(envName))}` : ''}." />
   <section class="card db-what" aria-labelledby="db-what-h"><h2 class="h4" id="db-what-h">What it is</h2>
     <p>A <a href="#/offerings/{encodeURIComponent(box.offering)}">{box.offering}</a> that <a href="#/services/{encodeURIComponent(svc)}">{svc}</a> asked for, named {name}.</p>
     {#if live.length}<ul class="rows" data-db-status>{#each live as p, i (i)}{@const w = boxWord(p.phase, b)}<li data-db-env-status={p.environment ?? ''}><span class="t1">{p.environment ? `In ${p.environment}` : 'Status'}</span><span class="r"><span class="g g-{w[0]}" aria-hidden="true">{toneGlyph(w[0])}</span> {w[1]}</span><span class="s">{#if p.secret}{svc} receives its connection details in the Secret <span class="mono">{p.secret}</span>{:else}{svc} receives its connection details once the provider reports it{/if}{p.reason ? ` · ${p.reason}` : ''}</span></li>{/each}</ul>
