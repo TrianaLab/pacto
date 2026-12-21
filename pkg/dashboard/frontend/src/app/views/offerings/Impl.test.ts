@@ -170,7 +170,9 @@ it('lists each check the plan could not pass alone on its own line, with its fie
   document.querySelector<HTMLButtonElement>('[role=dialog] [data-bind-plan]')!.click(); await settle();
   const rows = [...document.querySelectorAll('[role=dialog] [data-plan-check]')];
   expect(rows.map((r) => r.getAttribute('data-plan-check'))).toEqual(['AdapterNotConformant', 'SensitiveEdit']);
-  expect(rows[0].querySelector('.s')!.textContent).toBe('Adapter in prod (adapters.prod.ref) · Next: pacto adapter prove aws-rds');
+  // cold test 15 C13: the line names the field in words; its raw path and a CLI next step stay behind Code
+  expect(rows[0].querySelector('.s')!.textContent).toBe('Adapter in prod');
+  expect(document.querySelector('[role=dialog] [data-check-code="AdapterNotConformant"]')!.textContent).toBe('adapters.prod.ref · pacto adapter prove aws-rds');
   expect(rows[1].querySelector('.t1')!.textContent).toBe('only a person changes how an offering is built.');
   expect(document.querySelector('[role=dialog] [data-plan-checks] + [role=status]')!.textContent).toMatch(/^Pacto could not pass these 2 checks alone: a person decides them\./);
 });

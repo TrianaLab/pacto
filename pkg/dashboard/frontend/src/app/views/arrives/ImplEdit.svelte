@@ -76,6 +76,8 @@
   // server's plan.checks, once each), never one paragraph of every reason; a removed value has its own list below
   const checks = $derived((plan?.checks ?? []).filter((c) => c.code !== 'ParameterNotDeclared'));
   // a binding path in words: 'Adapter in prod' for adapters.prod.ref, a value's label with its environment otherwise
+  // cold test 15 C13: a check's raw path and a CLI next step stay behind Code; the line says the field in words
+  const isCli = (t: string) => /^pacto\s/.test(t.trim());
   const fieldWords = (path: string) => { const e = /^adapters\.([^.]+)\./.exec(path)?.[1]; return `${/(^|\.)(ref|adapter)$/.test(path) ? 'Adapter' : labelOf(path)}${e ? ` in ${e}` : ''}`; };
   let busy = $state(false);
   let done = $state<{ ref: string; draft: boolean; joined?: string } | null>(null);
@@ -163,13 +165,13 @@
   {#each loose as r, i (i)}<p class="callout err" role="alert" data-code={r.code}>{plainRefusal({ code: r.code, path: r.path ?? '', message: r.message }, labelOf)}</p>{/each}
   {#if prop && !done}<p class="callout" data-propose-why>{prop.why}</p>{/if}
   {#if done}<p class="callout ok" role="status" data-bind-done><span class="g g-ok" aria-hidden="true">✓</span> {prop ? proposedSaid(prop, done.joined) : done.draft ? `Saved ${done.ref} as a draft: a person signs it.` : publishedSaid(done.ref)}{#if prop} <a href={draftHref({ kind: 'offering', name })} data-dclose="1" data-see-draft>See it under Pending drafts</a>{/if}</p>
-  {:else if plan}{#if checks.length}<ul class="rows" data-plan-checks aria-label="What a person checks">{#each checks as c (c.code + (c.path ?? ''))}<li data-plan-check={c.code}><span class="g g-warn" aria-hidden="true">▲</span> <span class="t1">{c.message.replace(/\.?$/, '.')}</span><span class="s">{c.path ? `${fieldWords(c.path)} (${c.path})` : ''}{c.path && c.next ? ' · ' : ''}{c.next ? `Next: ${c.next}` : ''}</span></li>{/each}</ul>{/if}
+  {:else if plan}{#if checks.length}<ul class="rows" data-plan-checks aria-label="What a person checks">{#each checks as c (c.code + (c.path ?? ''))}<li data-plan-check={c.code}><span class="g g-warn" aria-hidden="true">▲</span> <span class="t1">{c.message.replace(/\.?$/, '.')}</span><span class="s">{c.path ? fieldWords(c.path) : ''}{c.path && c.next && !isCli(c.next) ? ' · ' : ''}{c.next && !isCli(c.next) ? `Next: ${c.next}` : ''}</span></li>{/each}</ul>{/if}
     <p class="more" role="status">{checks.length ? `Pacto could not pass ${checks.length === 1 ? 'this check' : `these ${checks.length} checks`} alone: a person decides ${checks.length === 1 ? 'it' : 'them'}.` : 'Pacto found no problem with it.'}{plan.impact?.length ? ` It reaches ${plural(plan.impact.length, 'consumer')}.` : ''} {prop ? (mine ? `Sending it adds it to your open draft (${mine}), so one draft holds every change you proposed here and publishing it never undoes another; it waits in team ${prop.team}'s Review.` : `Sending it puts it in team ${prop.team}'s Review; they publish it.`) : 'Publishing signs it as you.'}</p>
     {#if deltas.length}<h3 class="h4">{mine ? 'What your draft changes' : 'What changes'}</h3><Deltas d={deltas} />{/if}
     {#if removed.length}<ul class="rows" data-removed aria-label="Values the plan removes">{#each removed as n (n.path)}{@const e = /^adapters\.([^.]+)\./.exec(n.path ?? '')?.[1]}<li data-removed-path={n.path}><span class="t1">{labelOf(n.path ?? '')}{e ? ` in ${e}` : ''} will be removed</span><span class="s">the adapter bound there does not take it</span></li>{/each}</ul>{/if}
     {#if plan.impact?.length}<ul class="rows">{#each plan.impact as a (a.service)}<li><span class="t1">{a.service}</span><span class="s">{a.why}</span></li>{/each}</ul>{/if}
     {/if}
-  <details class="md"><summary>Code</summary><p class="more mono">{cli}</p>{#if plan && !done}<pre class="code">{planCode(plan)}</pre>{/if}</details>
+  <details class="md"><summary>Code</summary><p class="more mono">{cli}</p>{#each checks.filter((c) => c.path || isCli(c.next ?? '')) as c (c.code + (c.path ?? ''))}<p class="more mono" data-check-code={c.code}>{c.path ?? ''}{c.next && isCli(c.next) ? ` · ${c.next}` : ''}</p>{/each}{#if plan && !done}<pre class="code">{planCode(plan)}</pre>{/if}</details>
   <div class="actions">{#if plan?.intentDigest && !done}<button type="button" class="btn primary" data-bind-pub="1" disabled={busy} onclick={publish}>{prop ? proposeVerb(prop) : `Publish the ${what}`}</button>{:else if !done}<button type="button" class="btn primary" data-bind-plan="1" disabled={busy || (mode === 'adapter' && !env && !ref.trim())} onclick={preview}>Plan the change</button>{/if}<AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button>{#if mode === 'adapter' && !env && !ref.trim()}<span class="more" data-why-disabled>Pick an adapter to plan the change.</span>{/if}</div>
 {/snippet}
 
