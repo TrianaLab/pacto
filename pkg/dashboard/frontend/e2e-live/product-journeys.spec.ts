@@ -4,7 +4,7 @@ import { fixture, entityUrl, surfaceProvides, CAPABILITY_OPERATIONAL_TARGET } fr
 // LIVE PRODUCT ACCEPTANCE in a real browser, against the redesigned dashboard (#600).
 //
 // These journeys run against the operator-managed dashboard in a kind cluster
-// (tests/acceptance/kind/scenarios/operational-graph.yaml; J and K in composable-blocks.yaml) and against the published Compose demo
+// (tests/acceptance/kind/scenarios/operational-graph.yaml; J in composable-blocks.yaml) and against the published Compose demo
 // (tests/acceptance/local/compose-demo.sh browser): real bundles in a registry, real Pacto CRs reconciled by the operator (kind only), a managed observation source and the Evidence Server.
 // The names and keys they address were DISCOVERED by tests/acceptance/kind/productready through the Product API and
 // handed over in PW_FIXTURE: nothing here constructs an identity. A page is opened by name, the way a reader follows a

@@ -76,6 +76,9 @@ test.describe('UC-SERVICE-BUILD ask for access', () => {
     const ask = side.locator(`[data-ask-access="${STACK}"]`).first();
     await expect(ask, 'the plan is refused UseNotAllowed and says who has not allowed whom').toContainText(`${STACK} has not allowed ${SVC} yet`, { timeout: 30_000 });
     await ask.locator('[data-ask-btn]').click();
+    // asking reads the stack's published contract and plans the draft: on a loaded runner that takes a while
+    await expect(ask.locator('[data-ask-sent], [data-ask-failed]')).toBeVisible({ timeout: 60_000 });
+    expect(await ask.locator('[data-ask-failed]').allInnerTexts(), 'the ask is stored').toEqual([]);
     await expect(ask.locator('[data-ask-sent]')).toContainText(`the owner of ${STACK} reviews it`);
     const drafts = (await api(page, 'GET', '/api/block/drafts')).body?.drafts ?? [];
     expect(drafts.filter((x: { kind: string; name?: string; actorClass: string }) => x.kind === 'service' && x.name === STACK && x.actorClass === 'person').length, 'a second person\'s draft on the stack').toBeGreaterThanOrEqual(2);

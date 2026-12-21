@@ -49,9 +49,10 @@
 </script>
 
 <Crumb parts={[['Build', '#/build'], [door.t]]} level={2} />
-<PageHeader title={door.t}>{#snippet actions()}<a class="btn primary" data-bk-newo="1" href={cfHref('offer', 1)}>Offer to teams</a><a class="btn" data-bk-combine="1" href={COMBINE.h} title={COMBINE.ex}>{COMBINE.t}</a><a class="btn" data-bk-newg="1" href={cfHref('golden-path', 1)}>Save as a golden path</a>{/snippet}</PageHeader>
+<PageHeader title={door.t}>{#snippet actions()}<a class="btn primary" data-bk-newo="1" href={cfHref('offer', 1)}>Offer to teams</a><a class="btn" data-bk-newg="1" href={cfHref('golden-path', 1)}>Save as a golden path</a>{/snippet}</PageHeader>
 <p class="purpose">What teams can use. Open an offering to see how it is made.</p>
-<p class="more" data-bk-combine-says>{COMBINE.t}, for example {COMBINE.ex}.</p>
+<!-- the combine door reads as a sentence under the purpose: a third header button wraps and its label sits off center -->
+<p class="more" data-bk-combine-says><a data-bk-combine="1" href={COMBINE.h}>{COMBINE.t}</a>, for example {COMBINE.ex}.</p>
 {#if !cat}<div class="empty"><b>Pacto could not read the catalog</b>Its offerings and golden paths are unknown, not none.</div>
 {:else}
   <section class="sec" aria-labelledby="bk-of"><h2 id="bk-of" class="h4">Offerings <span class="more">{offered.length}</span></h2>

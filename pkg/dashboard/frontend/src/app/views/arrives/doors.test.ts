@@ -65,12 +65,13 @@ it('lands every way to combine blocks on Offer to teams at From blocks you combi
   expect(q?.parentElement?.querySelector('[data-bk-qs-ex]')?.textContent).toBe('a monitoring stack: database, bucket, routes and login in one');
   expect(document.body.textContent).not.toMatch(/\b(composite|part|slot)s?\b/i);
   unmount(app); document.body.innerHTML = '';
-  // the catalog door names it beside Offer to teams and Save as a golden path
+  // the catalog door names it under its purpose, beside Offer to teams and Save as a golden path
   const c = route('#/build/catalog');
   if (c.kind !== 'area') throw new Error('no area');
   app = mount(BuildCatalog, { target: document.body, props: { route: c.route, cat: { offerings: [], golden: [], offTotal: 0, gpTotal: 0 } as never } });
   flushSync(); await tick();
-  expect([...document.querySelectorAll('.btn')].map((x) => x.textContent)).toEqual(expect.arrayContaining(['Offer to teams', 'Combine blocks into one offering', 'Save as a golden path']));
+  expect([...document.querySelectorAll('.btn')].map((x) => x.textContent)).toEqual(expect.arrayContaining(['Offer to teams', 'Save as a golden path']));
+  expect(document.querySelector('[data-bk-combine]')?.textContent).toBe('Combine blocks into one offering');
   expect(document.querySelector('[data-bk-combine]')?.getAttribute('href')).toBe(H);
   expect(document.querySelector('[data-bk-combine-says]')?.textContent).toBe('Combine blocks into one offering, for example a monitoring stack: database, bucket, routes and login in one.');
 });
