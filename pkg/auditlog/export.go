@@ -87,18 +87,28 @@ func ReadExport(r io.Reader) ([]Event, error) {
 		return nil, errors.New("the export is empty")
 	}
 	if bytes.Equal(first, []byte("{")) {
-		var out []Event
-		dec := json.NewDecoder(br)
-		for {
-			var e Event
-			if err := dec.Decode(&e); err == io.EOF {
-				return out, nil
-			} else if err != nil {
-				return nil, fmt.Errorf("row %d: %w", len(out)+1, err)
-			}
-			out = append(out, e)
-		}
+		return readNDJSON(br)
 	}
+	return readCSV(br)
+}
+
+// readNDJSON reads one event a line.
+func readNDJSON(br *bufio.Reader) ([]Event, error) {
+	var out []Event
+	dec := json.NewDecoder(br)
+	for {
+		var e Event
+		if err := dec.Decode(&e); err == io.EOF {
+			return out, nil
+		} else if err != nil {
+			return nil, fmt.Errorf("row %d: %w", len(out)+1, err)
+		}
+		out = append(out, e)
+	}
+}
+
+// readCSV reads the CSV Write wrote, by its header.
+func readCSV(br *bufio.Reader) ([]Event, error) {
 	rows, err := csv.NewReader(br).ReadAll()
 	if err != nil {
 		return nil, err
