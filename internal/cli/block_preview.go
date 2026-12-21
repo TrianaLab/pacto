@@ -54,6 +54,7 @@ type previewArgs struct {
 	extend               []string
 	offering, compatible string
 	values, changeSet    string
+	onBehalfOf           string
 	ttl                  time.Duration
 	draft                bool
 }
@@ -115,6 +116,7 @@ checkout: nothing provisions until a person publishes it.
 	trustFileFlag(f, &a.trustFile)
 	signerFlags(f, &a.req)
 	f.BoolVar(&p.draft, "draft", false, "write each step as a draft a person accepts later, without a person's login: signed only by --sign-key or an ambient OIDC token when one is set")
+	f.StringVar(&p.onBehalfOf, "on-behalf-of", "", "with --draft, the person the drafts are written for, as pacto block publish --draft takes it")
 	return cmd
 }
 
@@ -126,7 +128,7 @@ func (p previewArgs) run(cmd *cobra.Command, svc *app.Service, v *viper.Viper, d
 	}
 	set := cmp.Or(p.changeSet, block.NewChangeSet())
 	k := d.blockKernel(svc)
-	approval := block.Approval{ChangeSet: set, Agent: p.draft}
+	approval := block.Approval{ChangeSet: set, Agent: p.draft, OnBehalfOf: p.onBehalfOf}
 	ctxFor := func(c block.Change) (context.Context, error) {
 		bc, err := a.caller(cmd, svc, d, c)
 		return app.WithBlockCaller(cmd.Context(), bc), err

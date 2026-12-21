@@ -51,6 +51,10 @@ func previewPublishes(t *testing.T, w *blockWorld, edit string, oci []string) {
 	if o := entry["offering"].(map[string]any); o["ref"] != "oci://r/vcluster@sha256:ab" || o["values"].(map[string]any)["target"] != "in-cluster" {
 		t.Fatalf("%+v", entry)
 	}
+	// --on-behalf-of names the person a --draft preview is written for, as publish --draft takes it (cold test r16 M15)
+	if _, _, err = w.run(t, append([]string{"preview", "--plan", edit, "--draft", "--on-behalf-of", "alice"}, oci...)...); err != nil || w.approval.OnBehalfOf != "alice" || !w.approval.Agent {
+		t.Fatalf("--on-behalf-of: %v %+v", err, w.approval)
+	}
 	if out, _, err = w.run(t, append([]string{"preview", "--plan", edit}, oci...)...); err != nil || !strings.Contains(out, "0 published service/invoices oci://") ||
 		!strings.Contains(out, "read it with: pacto fleet get --environment preview-") {
 		t.Fatalf("%v %s", err, out)
