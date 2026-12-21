@@ -123,7 +123,8 @@ rows:
     places:
       - { at: '#/build/offer/s3-bucket?accept=1' }
       - { at: '#/offerings/s3-bucket?accept=1' }
-      - { at: '#/build/offer', find: '^Bring in' }
+      - { at: '#/build/catalog', find: '^Offer it$' } # The catalog's Bring in what you already run (U42: the one place)
+      - { at: '#/build/new?goal=offer&step=1&use=s3-bucket' } # the old Accept address of the create flow, its query kept
   - id: D17
     action: Read events
     na: the shared Timeline component has no marker the demo draws on every place yet; the testers read each place

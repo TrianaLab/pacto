@@ -75,7 +75,7 @@ const ONE: [what: string, sig: RegExp, only: string[]][] = [
   ['an adapter binding', /data-bind-ref=/, ['views/arrives/ImplEdit.svelte']],
   ["an offering's availability outside the Build map", /data-avail-on=/, ['views/arrives/AvailEdit.svelte']],
   ['what a golden path bundles', /dependencies\.\$\{/, ['views/arrives/Bundled.svelte']],
-  // every Accept links to the create flow's Found pick (cfAcceptHref) or opens the dialog in place; both end in Declare
+  // every Accept links to its one accept path (cfAcceptHref): an offering's Build page, a template's Found pick; both end in Declare
   ['accepting a found offering or template (the one Declare dialog)', /offeringAcceptance|accept: g\.key|pacto-accept-(gp|offering)/, ['kit/Declare.svelte']],
   ["a golden path's lifecycle (its Build page only, never the Create a service wizard)", /gpDel\(/, ['views/arrives/BuildGoldenPage.svelte']],
   // only accepted offerings are made available: a starter is imported through the create flow first (D13)
@@ -83,6 +83,12 @@ const ONE: [what: string, sig: RegExp, only: string[]][] = [
   // one Import of each catalog kind: Build > The catalog's Add to the catalog from a reference (D3); every other page links to it
   ['an Import an interface or adapter dialog outside The catalog', /<ImportCanonical\b/, ['views/arrives/BuildCatalog.svelte']],
   ['an Import a catalog dialog outside The catalog', /<ImportCatalog\b/, ['views/arrives/BuildCatalog.svelte']],
+  // unified audit round 1, U42: a found offering (a Crossplane XRD the cluster runs) is accepted on one path, its Build page
+  // behind The catalog door, and the producer that defines such kinds is installed from one place, The catalog's row
+  ['accepting a found offering anywhere but its Build page', /<Declare\b[^>]*kind="offering"/, ['views/arrives/BuildOfferPage.svelte']],
+  ['a producer install link outside The catalog', /src:crossplane&install=1/, ['views/arrives/BuildCatalog.svelte']],
+  // a field's value turned to UTC through isoAt-style parsing only: a half-typed date never throws Invalid time value
+  ['a field value turned to UTC with no check that it is a date', /new Date\(f\.[a-zA-Z]+\)\.toISOString\(\)/, []],
 ];
 describe('one surface per catalog action', () => {
   it('lets only its one component carry each control', () => {
