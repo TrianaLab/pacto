@@ -98,10 +98,10 @@ func TestPublishRefusalsAtTheirArgument(t *testing.T) {
 		}
 		return &publish.Result{Plan: plan}, nil
 	}, Authoring{})
-	const call = `pacto_publish_plan {"path":"svc","registry":"<ask the person>"}`
+	const call = `pacto_publish_plan {"path":"svc","registry":"<host/path>"}`
 	out := callToolOn(t, server, "pacto_publish_plan", map[string]any{"path": "svc"})
 	r := structuredRefusal(t, out)
-	if r == nil || r.Path != "registry" || r.MCP != call || r.CLI != "pass --registry <oci repository>" {
+	if r == nil || r.Path != "registry" || r.MCP != call || r.CLI != "pass --registry <host/path>" {
 		t.Fatalf("refusal %#v", *r)
 	}
 	sc, _ := out.StructuredContent.(map[string]any)
@@ -112,7 +112,7 @@ func TestPublishRefusalsAtTheirArgument(t *testing.T) {
 		t.Fatalf("checks %v", checks)
 	}
 	err = refusal.New(refusal.NoRegistry, "--registry", "no registry to publish to")
-	for tool, want := range map[string]string{"pacto_publish_plan": call, "pacto_publish": `pacto_publish {"registry":"<ask the person>"}`} {
+	for tool, want := range map[string]string{"pacto_publish_plan": call, "pacto_publish": `pacto_publish {"registry":"<host/path>"}`} {
 		args := map[string]any{}
 		if tool == "pacto_publish_plan" {
 			args["path"] = "svc"

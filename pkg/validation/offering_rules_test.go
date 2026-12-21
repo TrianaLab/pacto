@@ -111,7 +111,7 @@ func TestAllowedListUnknownNeverPasses(t *testing.T) {
 		t.Fatalf("%+v", f)
 	}
 	for _, x := range f {
-		if x.Code != refusal.AllowedListUnchecked || !x.note() || !strings.HasPrefix(x.Message, "checked at plan against the allowed") {
+		if x.Code != refusal.AllowedListUnchecked || !x.note() || !strings.HasPrefix(x.Message, "unchecked here: the Stage gate checks it against the allowed") || !strings.Contains(x.Next, "the Stage gate checks") { // the note and its Next name one checker (cold test r16 M17)
 			t.Errorf("%+v", x)
 		}
 	}
@@ -222,7 +222,7 @@ func TestEnvironmentValuesApplyOfferingRules(t *testing.T) {
 		t.Fatalf("environments %+v", env.Errors)
 	}
 	if inline.Status != StagePass || len(inline.Warnings) != 1 || inline.Warnings[0].Code != "ALLOWED_LIST_UNCHECKED" ||
-		!strings.HasPrefix(inline.Warnings[0].Message, "configuration database: host: checked at plan") {
+		!strings.HasPrefix(inline.Warnings[0].Message, "configuration database: host: unchecked here") {
 		t.Fatalf("inline %+v", inline)
 	}
 	c, fsys = offeringConsumer(nil, "{}\n", "database:\n  host: b.apps.acme.io\n")

@@ -662,6 +662,16 @@ func testBlockRegistryListScanCap(t *testing.T, e *idxEnv, k *block.Kernel) {
 	if len(page.Blocks) != 0 || page.Next != "1" || !strings.Contains(page.Partial, "read 1 index entries and none is listed yet") {
 		t.Fatalf("scan cap: %+v", page)
 	}
+	// a cancelled command stops reading, and the name filter runs before a
+	// block is read (unified audit U51)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if page, _ := k.List(ctx, block.ListQuery{Registry: e.ir.host + "/acme/x"}); len(page.Blocks) != 0 || page.Next != "0" || !strings.Contains(page.Partial, "cancelled") {
+		t.Fatalf("cancelled: %+v", page)
+	}
+	if page, _ := k.List(t.Context(), block.ListQuery{Registry: e.ir.host + "/acme/x", Q: "ledg"}); len(page.Blocks) != 1 || page.Blocks[0].Name != "ledger" {
+		t.Fatalf("named: %+v", page)
+	}
 }
 
 // testBlockRegistryIndexMissing: an absent index is refused with how to
@@ -987,6 +997,10 @@ func TestBlockRegistryListRefusesWhatItCannotRead(t *testing.T) {
 	k := NewService(nil, nil).BlockKernel()
 	if _, err := k.List(t.Context(), block.ListQuery{Kind: block.KindOffering}); refusalOf(t, err).Code != refusal.NoRegistry || refusalOf(t, err).Path != "registry" {
 		t.Fatalf("no registry: %v", err)
+	}
+	// the next command keeps the caller's filters and the one registry placeholder (unified audit U20)
+	if _, err := k.List(t.Context(), block.ListQuery{Kind: block.KindOffering, Q: "postgres"}); refusalOf(t, err).CLI != "pacto block list --registry <host/path> --kind offering --q postgres" {
+		t.Fatalf("no registry: %+v", refusalOf(t, err))
 	}
 	if _, err := k.List(t.Context(), block.ListQuery{Registry: "127.0.0.1:1/acme"}); refusalOf(t, err).Code != refusal.RegistryUnreadable {
 		t.Fatalf("an unreachable registry: %v", err)

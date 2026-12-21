@@ -134,3 +134,22 @@ func TestFleetEntitiesOfferingPublishers(t *testing.T) {
 		t.Errorf("publishers = %v", got)
 	}
 }
+
+// TestMCPFleetEntitiesNoneConsumable: an empty consumable list's next is
+// the listing that shows the catalog, the call pkg/fleet's NoneConsumable
+// names on every surface, and both name a served tool (cold test r16 C23).
+func TestMCPFleetEntitiesNoneConsumable(t *testing.T) {
+	q := consumableFleet(t)
+	res := callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false, nil, nil), map[string]any{"consumable": true, "text": "no-such-offering"})
+	var out struct {
+		fleet.EntityList
+		Next string `json:"next"`
+	}
+	decode(t, res, &out)
+	if out.Total != 0 || out.Next != fleet.NoneConsumableNextMCP {
+		t.Fatalf("%+v", out)
+	}
+	for _, b := range checkMCPNext(toolRegistry(t), fleet.NoneConsumable+" "+out.Next) {
+		t.Error(b)
+	}
+}

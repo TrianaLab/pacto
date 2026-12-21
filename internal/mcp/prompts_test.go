@@ -284,7 +284,8 @@ func TestAgentContextNamesEveryRegisteredTool(t *testing.T) {
 		}
 	}
 	for _, want := range []string{"declared in a contract, observed at runtime or", "Unknown is never positive", "plan, impact, confirm or sign, result",
-		string(fleet.TopicClusters), "CursorExpired", "PlanStale", "- call: ", "Operate through Pacto; use the cluster directly only for break-glass", flowOfferingsURI} {
+		string(fleet.TopicClusters), "CursorExpired", "PlanStale", "- call: ", "Operate through Pacto; use the cluster directly only for break-glass", flowOfferingsURI,
+		"- " + refusalsURI + ": "} { // the refusal catalog is a resource the context names (unified audit U53)
 		if !strings.Contains(text, want) {
 			t.Errorf("the agent context lacks %q", want)
 		}
@@ -563,5 +564,16 @@ func TestPromoteRequiresImpactBeforePropose(t *testing.T) {
 	got := requiredCalls(flowPrompts[1].meta(map[string]string{"service": "orders", "stage": "prod"}, func(string) bool { return true })[stepsMetaKey].([]stepCall))
 	if i, j := slices.Index(got, "pacto_impact"), slices.Index(got, "pacto_delivery_operation_propose"); i < 0 || j < i {
 		t.Errorf("promote requires %v", got)
+	}
+}
+
+// TestServerForIsTheRestartCommand: a prompt names the one restart command
+// initialize and pacto_capabilities name, for delivery and the fleet alike
+// (unified audit U53).
+func TestServerForIsTheRestartCommand(t *testing.T) {
+	for _, tool := range []string{"pacto_delivery_operation_plan", "pacto_fleet_get"} {
+		if got := serverFor(tool); !strings.HasPrefix(got, RestartCommand("<registry>")) {
+			t.Errorf("%s: %s", tool, got)
+		}
 	}
 }

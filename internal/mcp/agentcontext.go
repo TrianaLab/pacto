@@ -35,7 +35,7 @@ var toolFamilies = []toolFamily{
 	{"Registry writes", "plan first, then write with the plan's intent digest; a person signs what an agent drafts",
 		[]string{"pacto_publish_plan", "pacto_publish"}},
 	{"Building blocks", "list, read, check and test any block, then plan a change (a new contract is kind service with start scratch; a published service changes with kind service and edit set to its contract fields, such as add_environments) and publish its draft " +
-		"with the plan's intent digest (an environment built from an offering is planned with pacto_block_plan as kind environment-offering, named by the environment, and published like any block); publish runs from pacto mcp --transport stdio; over HTTP plan takes every kind against what the registry publishes, in your view of the fleet, and answers a draft that names you as its author, actor class agent, and waits for a person: nothing there publishes or approves it, and a person accepts it in the dashboard or with pacto block publish --plan; a server that stores drafts keeps each one pending in the registry, unsigned, until a person publishes it with their own signature, it is withdrawn or it expires: pacto_block_drafts lists them and pacto_block_withdraw withdraws one you wrote",
+		"with the plan's intent digest (an environment built from an offering is planned with pacto_block_plan as kind environment-offering, named by the environment, and published like any block); publish runs from pacto mcp --transport stdio; over HTTP plan takes every kind against what the registry publishes, in your view of the fleet, and answers a draft that names you as its author, actor class agent, and waits for a person: nothing there publishes or approves it, and a person accepts it in the dashboard or with pacto block publish --plan; a server that stores drafts (pacto mcp --registry over stdio, or -t http --fleet --drafts-registry) keeps each one pending in the registry, unsigned, until a person publishes it with their own signature, it is withdrawn or it expires: pacto_block_drafts lists them and pacto_block_withdraw withdraws one you wrote",
 		[]string{"pacto_block_list", "pacto_block_get", "pacto_block_check", "pacto_block_plan", "pacto_block_publish", "pacto_block_test", "pacto_block_drafts", "pacto_block_withdraw"}},
 	{"Fleet reads", "read the operational graph and change nothing",
 		[]string{"pacto_fleet_entities", "pacto_fleet_entity", "pacto_fleet_explain", "pacto_fleet_attention", "pacto_fleet_search", "pacto_fleet_get",
@@ -59,8 +59,8 @@ var familyModes = map[string]string{"Registry writes": "--publish", "Fleet reads
 
 // toolModes are the tools a server other than their family's serves.
 var toolModes = map[string]string{
-	"pacto_block_drafts":   "-t http --fleet --drafts-registry <registry>",
-	"pacto_block_withdraw": "-t http --fleet --drafts-registry <registry>",
+	"pacto_block_drafts":   "--registry <registry>",
+	"pacto_block_withdraw": "--registry <registry>",
 	"pacto_skill":          "<bundle-ref>",
 }
 
@@ -266,6 +266,9 @@ func writePrompts(b *strings.Builder, s func(string) bool) {
 func writeResources(b *strings.Builder, s func(string) bool) {
 	b.WriteString("\n## Resources\n\n")
 	b.WriteString("- " + agentContextURI + ": this text, for the tools of the server you read it from.\n")
+	if s(refusalsURI) { // the catalog the Refusals section lists codes of (unified audit U53)
+		b.WriteString("- " + refusalsURI + ": every refusal code with what Pacto checked, the next step and the tool to call.\n")
+	}
 	for _, f := range flowResourceDocs {
 		if s(f.uri) {
 			fmt.Fprintf(b, "- %s: %s\n", f.uri, f.about)
@@ -283,9 +286,9 @@ func writeBudgets(b *strings.Builder) {
 	fmt.Fprintf(b, "\n## Small answers\n\n"+
 		"- Every read answers summary first within %d bytes (%s); detail full raises the cap to %d bytes and still pages.\n"+
 		"- An answer that hits its cap carries capped, whose rest names the call that returns the rest.\n"+
-		"- Every list pages with cursor and page_size (default %d, at most %d) in a stable order; pass nextCursor with the same arguments. "+
-		"A cursor whose snapshot is gone is refused with %s: start again without it.\n",
-		d.AnswerBytes, d.AnswerBytesMeasures, d.FullAnswerBytes, d.PageSize, d.MaxPageSize, refusal.CursorExpired)
+		"- Every list pages with cursor and page_size in a stable order: a fleet list at most %d per page (default %d), pacto_block_list at most %d; "+
+		"pass nextCursor with the same arguments. A cursor whose snapshot is gone is refused with %s: start again without it.\n",
+		d.AnswerBytes, d.AnswerBytesMeasures, d.FullAnswerBytes, d.MaxPageSize, d.PageSize, block.MaxListPage, refusal.CursorExpired)
 }
 
 const agentContextWrites = `

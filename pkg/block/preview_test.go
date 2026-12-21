@@ -46,9 +46,9 @@ func TestPreviewEntry(t *testing.T) {
 			t.Errorf("%+v: %v", bad, err)
 		}
 	}
-	// the id is made from what runs and the change set: the same change set names the same preview however late it
-	// starts (r5 B3, r16 C21: an agent's draft names the environment the person's accept starts), another change set or
-	// other plans another one
+	// the id is made from what runs and the change set: the same plans under the same change set name the same
+	// preview, so a drafted preview's environment is the one its acceptCommand starts (r16 C21); another change
+	// set or other plans another one
 	a := []Plan{{IntentDigest: "sha256:a"}}
 	id := PreviewID(a, "cs-1")
 	if !previewID.MatchString(id) || len(id) != 8 || PreviewEnvironment(id) != "preview-"+id || PreviewID(a, "cs-1") != id {
@@ -56,6 +56,11 @@ func TestPreviewEntry(t *testing.T) {
 	}
 	if PreviewID(a, "cs-2") == id || PreviewID([]Plan{{IntentDigest: "sha256:b"}}, "cs-1") == id {
 		t.Fatal("another change set or other plans name the same preview")
+	}
+	// a start with no change set named takes one from the start and the intents: a replay names the same one
+	if cs := PreviewChangeSet([]string{"sha256:a"}, previewNow); cs != PreviewChangeSet([]string{"sha256:a"}, previewNow) || !strings.HasPrefix(cs, "cs-") ||
+		cs == PreviewChangeSet([]string{"sha256:a"}, previewNow.Add(time.Second)) {
+		t.Fatal(cs)
 	}
 }
 

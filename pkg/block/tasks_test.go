@@ -41,3 +41,36 @@ func TestPreviewTaskIsATask(t *testing.T) {
 		t.Fatalf("preview task %+v", p)
 	}
 }
+
+// TestA: a kind reads with its article (unified audit U53).
+func TestA(t *testing.T) {
+	if A(KindOffering) != "an offering" || A(KindInterface) != "an interface" || A(KindAdapter) != "an adapter" || A(KindService) != "a service" {
+		t.Fatal(A(KindOffering), A(KindService))
+	}
+}
+
+// TestEveryLevelHasAnAgentPath (unified audit U21): every abstraction level
+// and the platform plane has a task, and the paths a level needs are in the
+// record: an offering's defaults and availability, an interface field with
+// its default, the cloud accounts of level 5 linked to the producer's
+// identity, and reading a platform document's schema first.
+func TestEveryLevelHasAnAgentPath(t *testing.T) {
+	byLevel := map[int]string{}
+	for _, task := range Tasks() {
+		byLevel[task.Level] += task.Name + " " + task.MCP + "\n"
+	}
+	for level, wants := range map[int][]string{
+		0: {"kind: stage", "detail: input_schema"},
+		1: {"kind: service"},
+		2: {"adapterValues.<field>", "adapters.<env>.ref", "environments.<env>.offerings", "default"},
+		3: {"core.properties.<field>", "default"},
+		4: {"kind: adapter"},
+		5: {"kind: producer", "allowedAccounts", "cloud identity"},
+	} {
+		for _, w := range wants {
+			if !strings.Contains(byLevel[level], w) {
+				t.Errorf("%s has no agent path naming %q:\n%s", LevelName(level), w, byLevel[level])
+			}
+		}
+	}
+}

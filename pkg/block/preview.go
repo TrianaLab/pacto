@@ -62,13 +62,12 @@ const previewEnvironmentsKey = "add_environments"
 // previewExpires is the edit field an extend sets.
 const previewExpires = "set_environment_expires"
 
-// PreviewID is the id of the preview of the reviewed plans under change set
-// set, 8 hex digits: made from what runs and the change set alone (cold
-// test r16 C21), so an agent's drafted preview names the environment the
-// person's run of its acceptCommand (the same --change-set) starts, and a
-// host that replays its writes names the same preview. Every start that
-// passes no change set gets a fresh one (NewChangeSet, or ChangeSetAt on
-// the server's clock), so a new id.
+// PreviewID is the id of the preview of the reviewed plans under change
+// set set, 8 hex digits: made from what runs and the change set alone, so an
+// agent's drafted preview and the person's run of its acceptCommand, which
+// passes the same --change-set, name the same preview and its environment
+// (cold test r16 C21), and a host that replays its writes names it again. A
+// fresh change set (the default) is a fresh preview.
 func PreviewID(reviewed []Plan, set string) string {
 	round := 0
 	return semverID(func() string {
@@ -83,6 +82,15 @@ func PreviewID(reviewed []Plan, set string) string {
 		round++
 		return hex.EncodeToString(h.Sum(nil))[:8]
 	})
+}
+
+// PreviewChangeSet is the change set of a preview started at now with no
+// change set named, made from the start and what runs (the intents): the same
+// start replayed (a host that replays its writes) names the same change set,
+// and so the same preview (PreviewID).
+func PreviewChangeSet(intents []string, now time.Time) string {
+	h := sha256.Sum256([]byte(now.UTC().Format(time.RFC3339Nano) + "\n" + strings.Join(intents, "\n")))
+	return "cs-" + hex.EncodeToString(h[:8])
 }
 
 // semverID is the first id next makes that a semver pre-release identifier

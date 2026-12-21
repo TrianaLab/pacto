@@ -92,12 +92,17 @@ func blockPreview(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode
 	// what an agent writes is a draft: nothing provisions until a person
 	// publishes it (cold test r14 C22), so the answer names no end and no
 	// address, and the lifetime counts from the person's start (r15 M19)
-	accept := "save plans[i] of this answer as plan-<i+1>.json, then run " + a.Preview.command(planFlags(len(ps)), cmp.Or(ps[0].Change.Registry, b.Registry), approval.ChangeSet)
-	ans := map[string]any{"preview": pv, "environment": pv.Environment, "draft": true, "onBehalfOf": a.OnBehalfOf, "acceptCommand": accept,
+	registry := cmp.Or(ps[0].Change.Registry, b.Registry)
+	ans := map[string]any{"preview": pv, "environment": pv.Environment, "draft": true, "onBehalfOf": a.OnBehalfOf,
 		"next": block.DraftedPreviewNote(pv) + ": they run acceptCommand"}
-	ans["plans"] = planDocs(ps)
-	if failed == nil {
-		b.keepPreviewPending(ctx, req, ans, ps, pv.Environment, func(flags string) string { return a.Preview.command(flags, b.Pending.Registry, approval.ChangeSet) })
+	b.keepPreviewPending(ctx, req, ans, ps, pv.Environment)
+	if ans["pending"] != nil {
+		// the person's preview reads the drafts from the store's registry
+		ans["acceptCommand"] = a.Preview.command(ans["pendingFlags"].(string), b.Pending.Registry, approval.ChangeSet)
+		delete(ans, "pendingFlags")
+	} else {
+		ans["acceptCommand"] = "save plans[i] of this answer as plan-<i+1>.json, then run " + a.Preview.command(planFlags(len(ps)), registry, approval.ChangeSet)
+		ans["plans"] = planDocs(ps)
 	}
 	if url != "" && !pv.DraftedOnly() {
 		ans["url"] = url
@@ -107,27 +112,27 @@ func blockPreview(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode
 	})
 }
 
-// keepPreviewPending keeps each reviewed plan of a drafted preview as a
-// pending draft that names its environment, on a server that keeps pending
-// drafts (cold test r16 C22), as a drafted publish's plans are kept
-// (acceptAnswer): pacto_block_drafts and pacto block drafts list them,
-// withdraw removes them, and acceptCommand starts the preview from them
-// (pacto block preview --pending), whose change set names the same
-// environment (block.PreviewID).
-func (b *BlockMode) keepPreviewPending(ctx context.Context, req *mcpsdk.CallToolRequest, ans map[string]any, ps []block.Plan, environment string, person func(flags string) string) {
+// keepPreviewPending keeps each reviewed plan of ps, previewed in
+// environment env, as a pending draft on a server that keeps them, so pacto
+// block drafts lists the preview and --withdraw removes it, as it does a
+// publish draft (cold test r16 C22): ans then holds the drafts (pending) and
+// the --pending flags the person's preview takes (pendingFlags). A store
+// that cannot keep one says so (pendingUnstored) and keeps none.
+func (b *BlockMode) keepPreviewPending(ctx context.Context, req *mcpsdk.CallToolRequest, ans map[string]any, ps []block.Plan, env string) {
 	if b.Pending == nil || b.Drafts {
 		return
 	}
-	flags, kept := make([]string, 0, len(ps)), make([]map[string]any, 0, len(ps))
+	var kept []map[string]any
+	var flags []string
 	for _, p := range ps {
-		k, err := b.keepPending(ctx, req, p, environment)
+		k, err := b.keepPendingPreview(ctx, req, p, env)
 		if err != nil {
-			ans["pendingUnstored"] = "the drafts were not kept as pending drafts (" + err.Error() + "), so pacto block drafts does not list them"
+			ans["pendingUnstored"] = "the preview was not kept as pending drafts (" + err.Error() + "), so pacto block drafts does not list it"
 			return
 		}
-		flags, kept = append(flags, "--pending "+k["id"].(string)), append(kept, k)
+		kept, flags = append(kept, k), append(flags, "--pending "+k["id"].(string))
 	}
-	ans["pending"], ans["acceptCommand"] = kept, person(strings.Join(flags, " "))
+	ans["pending"], ans["pendingFlags"] = kept, strings.Join(flags, " ")
 }
 
 // command is the pacto block preview a person runs for this preview over

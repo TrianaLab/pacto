@@ -1,6 +1,8 @@
 package app
 
 import (
+	"strings"
+
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/wrapgen"
@@ -58,7 +60,7 @@ type BlockPlanStep struct {
 // no intent digest or one that needs a person, whose next step is the
 // decision it prepares.
 func BlockPlanNext(p block.Plan) []BlockPlanStep {
-	if p.IntentDigest == "" || len(p.NeedsPerson) > 0 {
+	if p.IntentDigest == "" {
 		return nil
 	}
 	args := func(preview bool) map[string]any {
@@ -69,12 +71,26 @@ func BlockPlanNext(p block.Plan) []BlockPlanStep {
 		return a
 	}
 	steps := []BlockPlanStep{{Tool: "pacto_block_publish", Arguments: args(false), Command: "pacto block publish --plan plan.json",
-		Why: "publish it: a person runs the command over this plan saved as plan.json; an agent writes a draft the person accepts"}}
+		Why: "publish it: save this answer's plan (kind, name, change and intentDigest) as plan.json, which no tool writes, and a person runs the command; an agent writes a draft the person accepts"}}
+	if len(p.NeedsPerson) > 0 { // the step is the person's (unified audit U49)
+		steps[0].Why = "only a person publishes it (" + strings.Join(codeStrings(p.NeedsPerson), ", ") + ", the notes say where and why): save this answer's plan as plan.json and the person runs the command; " +
+			"an agent's pacto_block_publish writes nothing and keeps the plan for them"
+		return steps
+	}
 	if block.Previewable(p.Change) {
 		steps = append(steps, BlockPlanStep{Tool: "pacto_block_publish", Arguments: args(true), Command: "pacto block preview --plan plan.json",
 			Why: "or try it first in a temporary environment (preview takes offering, values and ttl_minutes); publishing still follows"})
 	}
 	return steps
+}
+
+// codeStrings is codes as strings.
+func codeStrings(codes []refusal.Code) []string {
+	out := make([]string, len(codes))
+	for i, c := range codes {
+		out[i] = string(c)
+	}
+	return out
 }
 
 // BlockPlanView is p as every surface shows it, with the engine's own plan

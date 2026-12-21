@@ -39,22 +39,21 @@ type Draft struct {
 	Name         string       `json:"name,omitempty"`
 	Change       block.Change `json:"change"`
 	IntentDigest string       `json:"intentDigest"`
+	// Preview is the environment of the preview the draft is a reviewed plan
+	// of (preview-<id>), "" for a draft a person publishes: a person starts
+	// it with pacto block preview --pending <id> (cold test r16 C22).
+	Preview string `json:"preview,omitempty"`
 	// BaseDigest is the head of the block's repository the draft was
 	// planned on ("" for a new block): the revision its review diffs
 	// against, and a draft whose block moved since is stale.
 	BaseDigest string `json:"baseDigest,omitempty"`
 	// Author is the caller as the server knew them, AuthorSource how
 	// (reviewed by the apiserver, a verified token subject or local).
-	Author       string `json:"author"`
-	AuthorSource string `json:"authorSource"`
-	ActorClass   string `json:"actorClass"`
-	// Preview is the temporary environment the agent drafted the change to
-	// run in (preview-<id>), "" for a draft to publish: a person starts it
-	// with pacto block preview --pending <id> and the same --change-set,
-	// which names that environment (cold test r16 C22).
-	Preview   string    `json:"preview,omitempty"`
-	CreatedAt time.Time `json:"createdAt"`
-	ExpiresAt time.Time `json:"expiresAt"`
+	Author       string    `json:"author"`
+	AuthorSource string    `json:"authorSource"`
+	ActorClass   string    `json:"actorClass"`
+	CreatedAt    time.Time `json:"createdAt"`
+	ExpiresAt    time.Time `json:"expiresAt"`
 }
 
 // Closed is how a draft left the pending list.

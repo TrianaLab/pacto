@@ -233,7 +233,7 @@ func TestAllowedListUncheckedIsNotAnError(t *testing.T) {
 			notes = append(notes, w.Path+" "+w.Message)
 		}
 	}
-	if !res.Valid || len(notes) != 1 || !strings.HasPrefix(notes[0], "configurations[database].values.host configuration database: host: checked at plan") ||
+	if !res.Valid || len(notes) != 1 || !strings.HasPrefix(notes[0], "configurations[database].values.host configuration database: host: unchecked here") ||
 		!strings.Contains(notes[0], ". Next: nothing to do before publishing") {
 		t.Fatalf("valid=%v notes=%v errors=%+v", res.Valid, notes, res.Errors)
 	}
@@ -245,7 +245,7 @@ func TestAllowedListUncheckedIsNotAnError(t *testing.T) {
 	}
 	if !slices.ContainsFunc(res.Warnings, func(w contract.ValidationWarning) bool {
 		return w.Code == string(refusal.AllowedListUnchecked) && w.Path == "environments[production].database.host" &&
-			strings.HasPrefix(w.Message, "environment production: configuration database: host: checked at plan")
+			strings.HasPrefix(w.Message, "environment production: configuration database: host: unchecked here")
 	}) {
 		t.Fatalf("no environment note: %+v", res.Warnings)
 	}
