@@ -2,6 +2,7 @@
 // through it, so raw machine strings appear only behind Code. Each rule is one family; human() applies the one that
 // matches the whole value and leaves a value that is already words as it is.
 import { actorWord } from '../../lib/format.ts';
+import { localClock } from './kit.ts';
 
 const OPS: Record<string, string> = { restart: 'Restart', pause: 'Freeze', freeze: 'Freeze', resume: 'Unfreeze', unfreeze: 'Unfreeze', 'scale-override': 'Scale', 'rotate-secret': 'Secret rotation', promote: 'Promotion', rollback: 'Roll back', backup: 'Backup', restore: 'Restore' };
 const lower = (s: string) => s.replace(/[_-]+/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().trim();
@@ -37,7 +38,7 @@ export function human(v: string): string {
 }
 
 // humanText: the same rules over a sentence (a server's summary or reason): each code, prefixed identity, operation name
-// and digest inside it reads in words, so a cause never shows INTERFACE_PROTOCOL_MISMATCH or oidc: (the cause renderer)
-export const humanText = (s: string): string => digest(actorWord(s
+// and digest inside it reads in words, and a UTC time of day reads on the reader's clock, so a cause never shows INTERFACE_PROTOCOL_MISMATCH or oidc: (the cause renderer)
+export const humanText = (s: string): string => localClock(digest(actorWord(s
   .replace(/\b[A-Z][A-Z0-9]+(?:_[A-Z0-9]+){1,}\b/g, (m) => lower(m))
-  .replace(/\b[a-z][\w-]*-(?:restart|pause|freeze|resume|unfreeze|scale-override|rotate-secret)-\d+(?:-[a-z-]+)?\b/g, operationName)));
+  .replace(/\b[a-z][\w-]*-(?:restart|pause|freeze|resume|unfreeze|scale-override|rotate-secret)-\d+(?:-[a-z-]+)?\b/g, operationName))));
