@@ -243,7 +243,8 @@ test.describe('UC-SERVICE-BUILD', () => {
     const gates = (await chip.getAttribute('data-gates'))!.split(' '), count = (await chip.getAttribute('data-checks'))!;
     expect(gates.length, 'more than one gate applies').toBeGreaterThan(1);
     await expect(chip, 'its words count the same gates').toContainText(`${gates.length} checks`);
-    await view(page).locator('.ph a.btn.primary', { hasText: /^Approve .+ into / }).click();
+    // cold test 15 (r14 M14): the header's Approve approves; the decision page opens from its address
+    await go(page, (await view(page).locator('.ph [data-svc-decide]').getAttribute('data-href'))!);
     await expect(view(page).locator('h1')).toHaveText(/ to prod$/, { timeout: 20_000 });
     const list = (p: Page) => view(p).locator('.checklist');
     await expect(list(page).locator('[data-check]').first()).toBeVisible({ timeout: 20_000 });
