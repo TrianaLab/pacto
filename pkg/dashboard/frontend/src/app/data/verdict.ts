@@ -71,7 +71,7 @@ export type GateState = 'pass' | 'fail' | 'unknown' | 'waiting' | 'accepted';
 // measured and threshold: the value the gate read and the one it needs, in words ('12%', 'at least 25%')
 // said: the measured gate's sentence ('Only 12% of the error budget remains; this gate needs at least 25%')
 // remedy: what makes it pass, in words (wait, re-check or the linked action); by: who accepted it
-export type Check = { gate: string; label: string; tri: Tri; text: string; cause?: string; wait?: boolean; held?: boolean; step?: boolean; why?: string; state?: GateState; measured?: string; threshold?: string; said?: string; remedy?: string; by?: string };
+export type Check = { gate: string; label: string; tri: Tri; text: string; cause?: string; wait?: boolean; held?: boolean; step?: boolean; why?: string; state?: GateState; measured?: string; threshold?: string; said?: string; remedy?: string; by?: string; notRun?: boolean };
 // the state of a check that predates the record: its tri and wait mark
 export const stateOf = (c: Pick<Check, 'state' | 'tri' | 'wait'>): GateState => c.state ?? (c.wait ? 'waiting' : c.tri === 'OK' ? 'pass' : c.tri === 'Problem' ? 'fail' : 'unknown');
 const TRI_STATE: Record<Tri, GateState> = { OK: 'pass', Problem: 'fail', "Can't tell": 'unknown' };
@@ -188,7 +188,7 @@ export function checkCount(gs: readonly { type?: string; block?: string; stages?
 // is listed only when it does not pass; with no step read (a flat organization) the operation's checks are the list.
 // measured: the value this change's own Stage read for the gate (its error budget left), when it read one
 // min: the readiness minimum this service's contract sets, when read; open: the service's open vulnerabilities, when read
-export type StepGate = { type: string; state: string; rule?: string; measured?: number; min?: number | null; open?: number | null };
+export type StepGate = { type: string; state: string; rule?: string; measured?: number; min?: number | null; open?: number | null; stages?: number };
 // the gate type a release check's gate draws as on a step: the server's gateTypeOfVerdict (pkg/dashboard delivery_ladders.go)
 const VERDICT_TYPE: Record<string, string> = { 'pacto.contract': 'check', 'pacto.impact': 'impact', 'pacto.diff': 'impact', 'pacto.readiness': 'readiness', 'pacto.vulnerabilities': 'vuln',
   'pacto.errorbudget': 'budget', 'pacto.waves': 'waves', 'pacto.autonomy': 'person', 'pacto.runtime': 'verify', 'pacto.suites': 'verify' };
@@ -214,6 +214,9 @@ export function changeGates(gs: readonly StepGate[], vs?: GateVerdict[] | null, 
   const rows = pre.map((g): Check => {
     const label = gateName(g.type), v = own(g.type);
     if (v) return { ...checkOf(v, q, prose, label), gate: g.type };
+    // a gate no Stage on the step runs has never judged anything: it reads not run yet, never OK (unified audit round 1,
+    // U11, RC10), and it holds nothing
+    if (g.stages === 0) return { gate: g.type, label, tri: "Can't tell", state: 'unknown', text: `${label}: not run yet, no Stage on this step runs it`, why: 'not run yet, no Stage on this step runs it', said: 'not run yet', step: true, notRun: true };
     const wait = g.type === 'person' && g.state === 'holding', tri = wait ? "Can't tell" : stateTri(g.state);
     const rule = ruleForChange(g.rule ?? '', g.min);
     // the error budget this change's Stage read reads as its value against the threshold (cold test 9 B1)

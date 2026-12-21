@@ -2,6 +2,7 @@
 // generated SDK instead of its seed. The environments read (P37d) gives the ladders, the gates on each step, the changes
 // moving and the temporary environments; the inbox gives what waits for a person; history and published give the other
 // tabs. Nothing is invented: a figure the host does not answer stays out, an unknown stays unknown.
+import { humanText } from '../../kit/human.ts';
 import { markActed, unmarkActed, canvasHref } from '../attention.svelte.ts';
 import { gateDim, changeGates, gateWords, questionWords, type Check, type CheckCount } from '../verdict.ts';
 import { readEnvironments, readClusters } from './fleet.ts';
@@ -119,7 +120,7 @@ export function clusterLabels(j: ClusterJoinList | null): ClusterLabels {
 // dashboard's own cluster (no cluster named) runs on the hub when the clusters read names it, else in its namespace.
 export function targetOf(r: Row, L: ClusterLabels = null, hub = ''): Target {
   const st: Target['st'] = r.heldUnknown ? 'unknown' : r.frozen || r.failed || r.paused ? 'held' : 'current';
-  const why = r.frozen ? `held: ${r.frozenReason || 'frozen'}` : r.heldUnknown ? 'unknown: never counted as current' : r.failed ? 'held: its last change failed' : r.paused ? 'held: paused' : '';
+  const why = r.frozen ? `held: ${r.frozenReason ? humanText(r.frozenReason).replace(/(:\s*frozen)?:?\s*$/i, '') : 'frozen'}` : r.heldUnknown ? 'unknown: never counted as current' : r.failed ? 'held: its last change failed' : r.paused ? 'held: paused' : '';
   const pl = r.placement; const cl = r.cluster || hub; const labels = cl ? L?.get(cl) : undefined;
   return { name: cl || r.namespace, group: cl ? `cluster ${cl}` : `namespace ${r.namespace}`, st, why, ...(labels ? { labels } : {}), ...(pl ? { place: { provenance: pl.provenance, source: pl.source ?? '', evidence: pl.evidence ?? '', confirmedBy: pl.confirmedBy ?? '' } } : {}) };
 }

@@ -74,7 +74,10 @@
   const after = $derived(splitChecks(into).after);
   // what the next promotion would stop at: every gate on the way in that does not pass now (a person's approval included)
   // a change waiting here for a person always waits for that person, whatever the gates say (flow audit B4)
-  const waitFor = $derived([...(dec && !gates.some((c) => c.wait) ? ["a person's approval"] : []), ...gates.filter((c) => c.tri !== 'OK').map((c) => c.label)]);
+  // a freeze holds every promotion until a person unfreezes the Stage (unified audit round 1, U11, RC10: holds count as
+  // blocking), and a gate nothing runs yet holds nothing
+  const waitFor = $derived([...(S.frozen ? ['the freeze, until a person unfreezes the Stage'] : []), ...(dec && !gates.some((c) => c.wait) ? ["a person's approval"] : []), ...gates.filter((c) => c.tri !== 'OK' && !c.notRun).map((c) => c.label)]);
+  const ran = $derived(gates.filter((c) => !c.notRun).length);
   const notOk = $derived(S.hist.filter((h) => outcomeTone(h.outcome) === 'err').length);
 </script>
 
@@ -88,7 +91,7 @@
 {#if held.length}<p class="more" data-stexc>Waiting on {#each held as id, i (id)}{i ? ', ' : ''}<a href="#/vulnerabilities/{encodeURIComponent(id)}?do=exception">{id}</a>{/each}: open the advisory to add an exception or plan the upgrade.</p>{/if}
 {#if dec}<p class="more" data-st-waits>{dec.ver} waits here for a person{dec.why ? `: ${dec.why}` : ''}</p>{/if}
 {#if svc}<SvcLadder m={svc} here={S.env} />{/if}
-<p class="more" data-next>Next promotion would wait for: {waitFor.length ? waitFor.join(', ') : gates.length ? `nothing: the ${plural(gates.length, 'gate')} on the way in pass` : 'nothing: no gate on the way in'}</p>
+<p class="more" data-next>Next promotion would wait for: {waitFor.length ? waitFor.join(', ') : ran ? `nothing: the ${plural(ran, 'gate')} on the way in ${ran === 1 ? 'passes' : 'pass'}` : 'nothing: no gate on the way in runs yet'}</p>
 {#if S.completeness && S.completeness !== 'complete'}<p class="callout warn" role="note">This answer is {S.completeness}. A target missing here is unknown, not absent.</p>{/if}
 <TodoRail of={{ name: `${S.svc} in ${S.env}`, keep: (x) => x.svc === S.svc && (!x.env || x.env === S.env) }}>{#snippet acts()}
 <!-- operations live here only (#600 M16 phase 7), in the rail beside the model: the service's consumers and the offerings it claims feed their facts -->

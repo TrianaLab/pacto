@@ -315,3 +315,17 @@ describe('a server message reads in words (flow audit B6)', () => {
     expect(c.text).not.toMatch(/minScore/);
   });
 });
+
+// unified audit round 1, U11 (RC10): a gate no Stage on the step runs reads not run yet, never OK, for every gate type
+import { changeGates as cg } from './verdict.ts';
+describe('a gate nothing runs', () => {
+  for (const type of ['check', 'impact', 'readiness', 'vuln', 'budget', 'person']) {
+    it(`${type} with no Stage reads not run yet`, () => {
+      const [c] = cg([{ type, state: 'clear', stages: 0, rule: 'x' }]);
+      expect(c.tri).not.toBe('OK');
+      expect(c.notRun).toBe(true);
+      expect(c.text).toMatch(/not run yet/);
+    });
+  }
+  it('a gate a Stage runs keeps its state', () => expect(cg([{ type: 'check', state: 'clear', stages: 2 }])[0].tri).toBe('OK'));
+});
