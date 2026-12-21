@@ -63,9 +63,8 @@ export const isoStamp = (iso?: string) => {
 };
 // dateOnly: a date a form field and a command both show, written one way (2026-11-23), never the browser's own format
 export const dateOnly = (iso?: string) => localStamp(iso).slice(0, 10);
-// a date field reads YYYY-MM-DD as typed, the way a command writes it: a native date field draws the browser's own format
-// (23/11/2026) beside the command's 2026-11-23 (U39). time.test.ts fails a native date field anywhere in the app.
-export const DATE_PATTERN = '\\d{4}-\\d{2}-\\d{2}';
+// a date field reads YYYY-MM-DD as typed, the way a command writes it (placeholder YYYY-MM-DD): a native date field draws
+// the browser's own format (23/11/2026) beside the command's 2026-11-23 (U39). time.test.ts fails a native date field.
 // asOfText for a server asOf: the same format; no asOf, no text.
 export const asOfText = (iso?: string) => (iso ? localStamp(iso) : '');
 // money is an amount in its currency code, cents only under 10 (the reader's locale)

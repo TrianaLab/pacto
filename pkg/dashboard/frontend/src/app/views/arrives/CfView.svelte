@@ -18,7 +18,7 @@
   import KdHist from '../offerings/KdHist.svelte';
   import AvailEdit from './AvailEdit.svelte';
   import Declare from '../../kit/Declare.svelte';
-  import { plural, fmt, andList } from '../../kit/kit.ts';
+  import { plural, fmt, andList, q } from '../../kit/kit.ts';
   import { personLine } from '../../data/errors.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { actor, PLATFORM } from '../../../lib/session.svelte.ts';
@@ -92,6 +92,8 @@
   // a real navigation, so the route reads step 1 too: a replaced history entry left it at the later step, and a pick then
   // jumped straight to that step with its mistakes showing
   $effect(() => { if (gated) location.replace(cfHref(k, 1) + '&why=first'); });
+  // the address of that redirect says why it landed here (?why=first): step 1 keeps the note until something is picked
+  const backed = $derived(step === 1 && !d.pick && q().get('why') === 'first');
   // a mistake shows once its step was tried or its field touched, and never before its step: a later step's field (the
   // owner of a first publish) is not an error of the pick (path coverage, root cause 3)
   const shows = (e: { f: string; step: number }) => (touched[e.f] || tried[e.step]) && e.step <= at;
@@ -195,7 +197,7 @@
     <div class="actions">{#if k === 'offer'}<a class="btn primary" href="#/offerings">See it in the catalog</a>{:else}<a class="btn primary" href="#/build">Back to your platform</a>{/if}<button type="button" class="btn" data-cffresh="1" onclick={fresh}>Start another {kind}</button></div></section>
 {:else}
   <CfStepper goal={k} step={at} />
-  {#if gated}<p class="callout info cf-gatenote" role="status">{k === 'offer' ? 'Pick what to offer first: the choices, where it is available and the review follow from it.' : 'Pick a template first: the choices and the review follow from it.'}</p>{/if}
+  {#if gated || backed}<p class="callout info cf-gatenote" role="status">{k === 'offer' ? 'Pick what to offer first: the choices, where it is available and the review follow from it.' : 'Pick a template first: the choices and the review follow from it.'}</p>{/if}
   {#if !builds}
     <CfOther goal="agent" {kind} step={at} {map} bind:rail={other} />
   {:else if at === 1}
