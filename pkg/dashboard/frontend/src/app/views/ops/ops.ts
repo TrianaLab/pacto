@@ -24,6 +24,16 @@ export function ago(iso?: string, now = Date.now()): string {
   return s < 3600 ? `${Math.floor(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.floor(s / 86400)} d ago`;
 }
 
+// The change failure rate over a window (unified audit round 1, U14, RC13): promotions that failed or were rolled back, of
+// the promotions in the window, summed over every environment; rate null when the window holds no promotion, so the
+// figure reads "no data in this window", never 0% or a figure from outside it.
+type Ratio = { count: number; of: number };
+export function changeFailure(envs: readonly { failed?: Ratio; rolledBack?: Ratio }[] | null | undefined): { rate: number | null; bad: number; of: number } {
+  const of = (envs ?? []).reduce((n, e) => n + (e.failed?.of ?? 0), 0), bad = (envs ?? []).reduce((n, e) => n + (e.failed?.count ?? 0) + (e.rolledBack?.count ?? 0), 0);
+  return { rate: of ? Math.round((100 * bad) / of) : null, bad, of };
+}
+export const NO_DATA = 'No data in this window';
+
 // A run record's gate verdict as the status word key.
 export const verdictTone = (v?: string) => (v === 'clear' ? 'ok' : v === 'blocked' ? 'err' : 'unknown');
 

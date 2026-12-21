@@ -16,8 +16,10 @@
   // ponytail: a group page passes the services it read (its first page); the figures of a larger group read that page only
   let { service = '', env = '', services = null, label }: { service?: string; env?: string; services?: string[] | null; label: string } = $props();
   const svcs = $derived(services?.join(',') ?? '');
-  const SVC: [Metric, string][] = [['changes', 'changes checked'], ['blocked', 'stopped at the gate'], ['failed', 'promotions failed'], ['rolledBack', 'rolled back']];
-  const ENV: [Metric, string][] = [['held', 'waited on a person'], ['failed', 'promotions failed'], ['rolledBack', 'rolled back']];
+  // deployed: the verified promotions the lead time is measured on, so the figure is the deploy frequency and its records
+  // name each lead time (unified audit round 1, U14: a Stage answers how often it deploys and how long a change takes)
+  const SVC: [Metric, string][] = [['leadTime', 'deployed, each with its lead time'], ['changes', 'changes checked'], ['blocked', 'stopped at the gate'], ['failed', 'promotions failed'], ['rolledBack', 'rolled back']];
+  const ENV: [Metric, string][] = [['leadTime', 'deployed, each with its lead time'], ['held', 'waited on a person'], ['failed', 'promotions failed'], ['rolledBack', 'rolled back']];
   const figs = $derived(env ? ENV : SVC);
   // a group with no services has no records of its own: no strip, rather than the whole fleet's figures
   const on = $derived(frame.caps?.stats !== false && (services == null || services.length > 0));

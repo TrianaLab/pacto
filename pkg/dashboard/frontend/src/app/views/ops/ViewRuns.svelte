@@ -27,7 +27,7 @@
   const rev = (r: RunRecord) => short(r.newRevision || '');
   // the kind and the service; the short revision beside it is Code, never copy
   const runLabel = (r: RunRecord) => [r.type || r.kind, r.service].filter(Boolean).join(' ');
-  const runName = (r: RunRecord) => [runLabel(r), rev(r)].filter(Boolean).join(' ');
+  const runName = (r: RunRecord) => [runLabel(r), rev(r)].filter(Boolean).join(' · ');
   // the classification enum in words: NON_BREAKING reads non-breaking
   const words = (x?: string) => (x ? x.toLowerCase().replace(/_/g, '-') : 'Unknown');
   const actor = (r: RunRecord) => (r.actorClass ? ` · ${r.actorClass}${r.delegated ? ', delegated' : ''}` : '');
@@ -40,12 +40,13 @@
   const close = $derived(wq(pathOf(), { run: '' }));
 </script>
 
-<Crumb parts={[['Metrics', '#/metrics'], ['Run records']]} /><PageHeader title="Run records" n={runs ? plural(runs.total, 'record') : ''} asOf={runs?.asOf} purpose="What Pacto caught, over time." />
+<!-- the way back keeps the window and the Showing the figure was read in (unified audit round 1, U14) -->
+<Crumb parts={[['Metrics', wq('#/metrics', { window: p.get('window') || '', show: p.get('show') || '' })], ['Run records']]} /><PageHeader title="Run records" n={runs ? plural(runs.total, 'record') : ''} asOf={runs?.asOf} purpose="What Pacto caught, over time." />
 <div class="hchips">{#if filt}<a class="fchip" href={wq(pathOf(), { verdict: '', metric: '', rrp: '' })}>{inWords(filt)} ×</a>{/if}{#if weekLabel}<a class="fchip" href={wq(pathOf(), { week: '', rrp: '' })}>{weekLabel} ×</a>{/if}</div>
 {#if !runs}
   <div class="empty" role="status"><b>Run records are unknown</b>This Pacto reads no run records repository.</div>
 {:else}
-  {#snippet row(r: RunRecord)}<li><span class="k"><a href={wq(pathOf(), { run: r.id })} title={r.newRevision || undefined}>{runLabel(r)}{#if r.newRevision} <code class="mono">{rev(r)}</code>{/if}</a></span><span><Sw status={verdictTone(verdict(r))} word={verdict(r) || 'unknown'} /></span><span>{r.outcome || 'outcome unknown'}{actor(r)}</span><span class="more">{localStamp(r.recordedAt)}</span><span class="sub">{sub(r)}{#if r.images?.[0]}{' · '}<Copyable full={r.images[0]} shown="image" />{:else if r.to}{' · '}<Copyable full={r.to} shown="artifact" />{:else if /^sha256:/.test(r.newRevision || '')}{' · '}<Copyable full={r.newRevision!} shown="revision" />{/if}{#if r.ciRunUrl}{' · '}<Copyable full={r.ciRunUrl} shown="CI run" />{/if}</span></li>{/snippet}
+  {#snippet row(r: RunRecord)}<li><span class="k"><a href={wq(pathOf(), { run: r.id })} title={r.newRevision || undefined}>{runLabel(r)}{#if r.newRevision}{' · '}<code class="mono">{rev(r)}</code>{/if}</a></span><span><Sw status={verdictTone(verdict(r))} word={verdict(r) || 'unknown'} /></span><span>{r.outcome || 'outcome unknown'}{actor(r)}</span><span class="more">{localStamp(r.recordedAt)}</span><span class="sub">{sub(r)}{#if r.images?.[0]}{' · '}<Copyable full={r.images[0]} shown="image" />{:else if r.to}{' · '}<Copyable full={r.to} shown="artifact" />{:else if /^sha256:/.test(r.newRevision || '')}{' · '}<Copyable full={r.newRevision!} shown="revision" />{/if}{#if r.ciRunUrl}{' · '}<Copyable full={r.ciRunUrl} shown="CI run" />{/if}</span></li>{/snippet}
   <Fig question="Which runs make up this figure?" answer="Each record is signed by the recorder: what ran, the gate verdict, the consumers it judged and the images it shipped.">
     {#if R.length}<PagedList items={R} {row} key="rrp" per={RUN_PER} total={runs.total} label="run records" />{:else}<p class="empty">No run record makes up this figure.</p>{/if}
   </Fig>

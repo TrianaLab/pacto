@@ -13,10 +13,10 @@
   import ShowChip from '../home/ShowChip.svelte';
   import HomeFigs from './HomeFigs.svelte';
   import type { FleetMapAnswer } from '../../../lib/api.ts';
-  import { fmt, withQ, pathOf, detailHref } from '../../kit/kit.ts';
+  import { fmt, plural, withQ, pathOf, detailHref } from '../../kit/kit.ts';
   import type { Route } from '../../router.ts';
   import { matchOfCoverage } from '../../../lib/fleetHeadline.ts';
-  import { bucketLabels, hours, trendOf, type Stats } from './ops.ts';
+  import { bucketLabels, hours, trendOf, changeFailure, NO_DATA, type Stats } from './ops.ts';
   import type { Cost } from '../../data/api/ops.ts';
 
   // promoted: the promotions the Audit log counts over the same window (its histogram's total), null when unread
@@ -77,6 +77,7 @@
   const ttpAns = $derived.by(() => { const p50 = ttpG?.leadTime.p50Seconds, p90 = ttpG?.leadTime.p90Seconds; if (p50 == null) return 'Unknown: no promotion reached prod with a publish record.'; const a = hours(p50), b = p90 != null ? hours(p90) : null; return b != null && b !== a ? `Typical ${a} h, slowest 10% ${b} h, per week.` : `Typical ${a} h, per week.`; });
   // match and completeness now, each with what it reads (completeness with its fraction, so the two agree)
   const covAns = $derived(`Match ${M?.percent != null ? M.percent + '%' : U} · completeness ${full(C) != null ? full(C) + '%' : U}${C ? `, ${fmt(C.fullyDescribed)} of ${fmt(C.judged)} fully described` : ''}.`);
+  const cfr = $derived(changeFailure(T?.environments));
   const TABS = $derived<[string, string, null, string][]>([['Speed and safety', wq(pathOf(), { lens: '' }), null, 'speed'], ['Cost', wq(pathOf(), { lens: 'cost' }), null, 'cost']]);
   const WINS = [['7', 'Last 7 days'], ['30', 'Last 30 days'], ['90', 'Last 90 days']];
   // a drill into the run records keeps the page's Showing, so the records are the ones the bar counts
@@ -97,7 +98,8 @@
   {:else}
     <!-- Speed and safety (maintainer, 2026-12-14): three key figures, then every chart in a two-column grid, none folded -->
     <div class="kpis met-kpis">
-      <div class="kpi" id="m-ttp"><div class="l">Time to prod</div><div class="v">{ttpG?.leadTime.p50Seconds != null ? `${hours(ttpG.leadTime.p50Seconds)} h` : U}</div><div class="s"><b data-trend={trend.tone}>{trend.word}</b></div></div>
+      <div class="kpi" id="m-ttp"><div class="l">Time to prod</div><div class="v">{promoted === 0 ? NO_DATA : ttpG?.leadTime.p50Seconds != null ? `${hours(ttpG.leadTime.p50Seconds)} h` : U}</div><div class="s">{#if promoted === 0}no promotion in the last {w} days{:else}<b data-trend={trend.tone}>{trend.word}</b>{/if}</div></div>
+      <div class="kpi" id="m-cfr"><div class="l">Change failure rate</div><div class="v" data-cfr={cfr.rate ?? ''}>{!T ? U : cfr.rate == null ? NO_DATA : `${cfr.rate}%`}</div><div class="s">{#if T && cfr.of}{fmt(cfr.bad)} of {plural(cfr.of, 'promotion')} failed or rolled back · <a href={runsHref({ window: w, metric: 'failed' })}>see which</a>{:else if T}no promotion in the last {w} days{:else}Pacto read no promotion{/if}</div></div>
       <div class="kpi" id="m-stop"><div class="l">Changes stopped</div><div class="v">{T ? fmt(T.gates.blocked) : U}</div><div class="s">{T ? `before they reached ${fmt(T.consumersProtected.count)} consumers` : 'Pacto read no gate verdict'}</div></div>
       <div class="kpi" id="m-prom"><div class="l">Promotions</div><div class="v">{#if promoted != null}<b data-promoted={promoted}>{fmt(promoted)}</b>{:else}{U}{/if}</div><div class="s">{#if promoted != null}in the last {w} days · <a href="#/audit?act=promoted&range={w}d">See them in the Audit log</a>{:else}the Audit log did not answer{/if}</div></div>
     </div>
