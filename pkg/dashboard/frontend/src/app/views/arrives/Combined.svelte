@@ -7,6 +7,7 @@
   // your own). Arrived with nothing selected (the Build home card, the palette, a golden path's Your own), it says how to
   // select and opens the builder.
   import ChangeFlow, { type Sentence } from '../../kit/ChangeFlow.svelte';
+  import Waiting from '../../kit/Waiting.svelte';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   import { catalogWithFacts, withEntries, type Off } from '../../data/api/offerings.ts';
   import { actor } from '../../../lib/session.svelte.ts';
@@ -56,7 +57,7 @@
 {:else}
   <section aria-labelledby="cf-h" data-cmb-from={got.from}>
     <h2 id="cf-h" tabindex="-1">From blocks you combined</h2>
-    {#if !words}<p class="more" role="status">Reading the catalog…</p>
+    {#if !words}<Waiting say="Reading the catalog…" />
     {:else}
       <p data-cmb-blocks>From {got.from}: {andList(words.blocks)}.</p>
       <ul class="rows" aria-label="What it is made of">
