@@ -8,7 +8,7 @@ vi.mock('./offerings.ts', () => ({
   usersOf: vi.fn(async (k: string) => (k === 'off:telemetry' ? [{ n: 'obs-platform', st: 'ok' }, { n: 'obs-payments', st: 'ok' }] : [{ n: 'shop', st: 'ok' }])),
 }));
 const published = vi.hoisted(() => ({ text: '' }));
-vi.mock('../deltaWords.ts', async (orig) => ({ ...(await orig<typeof import('../deltaWords.ts')>()), publishedOf: vi.fn(async () => published.text) }));
+vi.mock('./composed.ts', async (orig) => ({ ...(await orig<typeof import('./composed.ts')>()), contractOf: vi.fn(async () => published.text) }));
 const proposed = vi.hoisted(() => ({ calls: [] as unknown[] }));
 vi.mock('../../kit/propose.ts', () => ({ propose: vi.fn(async (cs: unknown[]) => { proposed.calls.push(...cs); return ''; }) }));
 
@@ -37,7 +37,7 @@ it('reads a UseNotAllowed next step and asks for access with the whole configura
 it('finds the asks for access on a service: a pending draft adding an entry for a service that sends here and is not admitted', async () => {
   const sends = [{ service: 'payments/cart', via: 'observability.backend', admitted: false }, { service: 'payments/refunds', via: 'observability.backend', admitted: true }];
   const drafts = [{ id: 'd1', kind: 'service', name: 'obs-platform', notPublishable: 'you planned it yourself' }, { id: 'd2', kind: 'service', name: 'other' }] as never;
-  vi.spyOn(api, 'blockDraftPlan').mockResolvedValue({ kind: 'service', name: 'obs-platform', base: 'configurations:\n  - name: lgtm\n    values:\n      ingest:\n        allow:\n          - payments/refunds\n', declarations: 'configurations:\n  - name: lgtm\n    values:\n      ingest:\n        allow:\n          - payments/refunds\n          - payments/cart\n' } as never);
+  vi.spyOn(api, 'blockDraftPlan').mockResolvedValue({ kind: 'service', name: 'obs-platform', changes: [{ key: 'configurations.lgtm.values.ingest.allow', from: 'payments/refunds', to: 'payments/refunds, payments/cart' }] } as never);
   expect(await accessAsks('obs-platform', sends, drafts)).toEqual([{ id: 'd1', entry: 'payments/cart', notPublishable: 'you planned it yourself' }]);
   expect(await accessAsks('obs-platform', [], drafts)).toEqual([]);
   expect(keyLabel('payments/cart')).toBe('payments/cart');

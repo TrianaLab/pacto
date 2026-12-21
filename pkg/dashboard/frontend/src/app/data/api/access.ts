@@ -6,7 +6,7 @@
 import { api, type BlockDraftList } from '../../../lib/api.ts';
 import { cached } from '../core.ts';
 import { catalog, usersOf } from './offerings.ts';
-import { publishedOf, planDeltas } from '../deltaWords.ts';
+import { planDeltas } from '../changeFlow.ts';
 import { parseYaml } from '../../yaml.ts';
 import { propose } from '../../kit/propose.ts';
 import type { SendsHere } from './entity.ts';
@@ -58,7 +58,7 @@ export function accessOf(next: AccessNext | undefined): { named: string; cfg: st
 export async function askForAccess(next: AccessNext): Promise<string> {
   const a = accessOf(next);
   if (!a) throw new Error('the refusal names no allow entry to ask for');
-  const text = (await publishedOf('service', a.named)) || (await (await import('./composed.ts')).contractOf(a.named));
+  const text = await (await import('./composed.ts')).contractOf(a.named);
   const doc = text ? (parseYaml(text) as { configurations?: { name: string; ref?: string; configuration?: string; required?: boolean; values?: Record<string, unknown> }[] }) : null;
   const cfg = doc?.configurations?.find((c) => c.name === a.cfg);
   if (!cfg) throw new Error(`Pacto could not read the configuration ${a.cfg} of ${a.named}`);
