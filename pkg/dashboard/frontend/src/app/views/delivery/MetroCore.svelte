@@ -45,7 +45,16 @@
   const ladIn = (id: string) => G.lads.filter((l) => l.path.includes(id));
   // lines of many ladders stay at most 42px apart in all, so 40 ladders run as one band beside their stations
   const offY = (k: number) => (k - (n - 1) / 2) * Math.min(7, 42 / Math.max(1, n - 1));
-  const seg1 = (k: number, a: string, b: string) => { if (!Y.pos[a] || !Y.pos[b]) return ''; const x1 = xp(a) * 10, x2 = xp(b) * 10, y1 = yp(a) + offY(k), y2 = yp(b) + offY(k), xm = (x1 + x2) / 2; return `M${x1},${y1} C${xm},${y1} ${xm},${y2} ${x2},${y2}`; };
+  // a step that skips a column runs along the gap between two rows, never through the stations of the columns it skips
+  // (unified audit round 1, U11: main was drawn through prod-eu): it leaves its column, follows the row gap and comes back
+  const seg1 = (k: number, a: string, b: string) => {
+    if (!Y.pos[a] || !Y.pos[b]) return '';
+    const x1 = xp(a) * 10, x2 = xp(b) * 10, y1 = yp(a) + offY(k), y2 = yp(b) + offY(k), xm = (x1 + x2) / 2;
+    if (Y.pos[b].c - Y.pos[a].c <= 1) return `M${x1},${y1} C${xm},${y1} ${xm},${y2} ${x2},${y2}`;
+    const ra = Y.pos[a].r, rb = Y.pos[b].r, r = ra === rb ? (ra + 1 < Y.rows ? ra : ra - 1) : Math.min(ra, rb);
+    const yg = (r < 0 ? geo.rowY[0] - 48 : (geo.rowY[r] + geo.rowY[r + 1]) / 2) + offY(k), w = 500 / C, xa = x1 + w, xb = x2 - w;
+    return `M${x1},${y1} C${x1 + w * 0.7},${y1} ${x1 + w * 0.3},${yg} ${xa},${yg} L${xb},${yg} C${x2 - w * 0.3},${yg} ${x2 - w * 0.7},${y2} ${x2},${y2}`;
+  };
   const segs = (l: L, k: number) => l.path.slice(1).map((b, i) => ({ a: l.path[i], b, d: seg1(k, l.path[i], b) })).filter((s) => s.d);
   // markers: one per ladder per segment, first estimated on its own line; mtPlace then places each one for real (first = the
   // step's first ladder, which also carries the step's chip)

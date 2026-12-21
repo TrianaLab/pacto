@@ -24,7 +24,7 @@
   import { promptOf } from '../../kit/prompts.ts';
   import { LEXICON, doorOf, BUILD_GOALS } from '../../kit/vocab.ts';
   import { mFocus, mFHref, mUp } from '../delivery/delivery.ts';
-  import { edLoad, edSave, edGraph, edNewLadder, availIn as availOf, edAvail, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
+  import { edLoad, edSave, edGraph, edNewLadder, availIn as availOf, edAvail, declaredGates, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
   import type { Catalog } from '../../data/api/offerings.ts';
   import { ladderHrefOf, type Ladder, type Rung } from '../../data/api/delivery.ts';
   import type { DeliveryInbox } from '../../../lib/api.ts';
@@ -100,7 +100,7 @@
 {:else if !M.rungs.length}<div class="empty"><b>No environment yet</b>Add the first one with New environment.</div>
 {:else}
   {#snippet station(r: Rung, ls: Ladder[])}<button type="button" class="mt-sb" data-mst={r.id}><b>{r.name}</b><span class="more">{plural(ls.length, 'ladder')} · {plural(r.svcs?.length ?? 0, 'Stage')}</span></button>{/snippet}
-  {#snippet marker(l: Ladder, k: number, a: string, b: string, pos: string, first: boolean, mseg: string)}{@const gs = gatesAt(l, a, b)}{@const cc = checkCount(gs)}{@const i = l.path.indexOf(b)}<span class="mt-gate mt-pair l{k % 6}" data-mseg={mseg} data-edge="{a}>{b}" style={pos}>{#if !actor().agent}<a class="ld-plus" href={mFHref(`ins:${l.id}:${i}`)} data-mins="{l.id}|{i}" title="Add an environment between {nmOf(a)} and {nmOf(b)} on {l.name}"><span aria-hidden="true">+</span><span class="visually-hidden">Add an environment between {nmOf(a)} and {nmOf(b)} on {l.name}</span></a>{/if}<a class="mt-dia" href={mFHref(`env:${b}/gate:${l.id}:${a}>${b}`)} data-mgate="{l.id}:{a}>{b}" title="{l.name}: {cc.said} from {nmOf(a)} to {nmOf(b)}"><span aria-hidden="true">◆ {cc.text}</span><span class="visually-hidden">{cc.said} on {l.name}, {nmOf(a)} to {nmOf(b)}</span></a></span>{/snippet}
+  {#snippet marker(l: Ladder, k: number, a: string, b: string, pos: string, first: boolean, mseg: string)}{@const gs = declaredGates(l, gatesAt(l, a, b))}{@const cc = checkCount(gs)}{@const i = l.path.indexOf(b)}<span class="mt-gate mt-pair l{k % 6}" data-mseg={mseg} data-edge="{a}>{b}" style={pos}>{#if !actor().agent}<a class="ld-plus" href={mFHref(`ins:${l.id}:${i}`)} data-mins="{l.id}|{i}" title="Add an environment between {nmOf(a)} and {nmOf(b)} on {l.name}"><span aria-hidden="true">+</span><span class="visually-hidden">Add an environment between {nmOf(a)} and {nmOf(b)} on {l.name}</span></a>{/if}<a class="mt-dia" href={mFHref(`env:${b}/gate:${l.id}:${a}>${b}`)} data-mgate="{l.id}:{a}>{b}" title="{l.name}: {cc.said} from {nmOf(a)} to {nmOf(b)}"><span aria-hidden="true">◆ {cc.text}</span><span class="visually-hidden">{cc.said} on {l.name}, {nmOf(a)} to {nmOf(b)}</span></a></span>{/snippet}
   {#snippet card(f: NonNullable<typeof F>)}{@const r = f.env ? M!.rungs.find((x) => x.id === f.env) : null}{@const l = f.ladder ? M!.ladders.find((x) => x.id === f.ladder) : null}{@const gseg = f.gate ? gateSeg(f.gate) : null}{@const gb = f.a.startsWith('gb:') ? map!.gates.find((x) => x.type === f.a.slice(3)) : null}
     <section class="mt-card" aria-labelledby="mtc-h"><a class="btn sm mt-close" href={mFHref(mUp(f))} data-mup="1" aria-label="Back to the map">← Map</a>
     {#if f.a.startsWith('ins:')}{@const ins = insOf(f.a)}<EnvCreate {map} draft={d} {onedit} lid={ins.lid} at={ins.at} />

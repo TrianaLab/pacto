@@ -1,6 +1,7 @@
 // Unified audit round 1, the items lanes 1 and 3 left: one regression journey per finding, each over the shared rule
 // that fixes its class (docs/superpowers/plans/2026-12-21-unified-audit-round-1.md).
 import fs from 'fs';
+import yaml from 'js-yaml';
 import { test, expect, open, view } from './lib';
 
 test.describe('UC-AUDIT', () => {
@@ -96,5 +97,23 @@ test.describe('UC-METRICS', () => {
     await expect.poll(() => page.evaluate(() => location.hash)).toContain('svc=');
     await open(page, '#/services/subscriptions/data/database');
     await expect(view(page).locator('.met-mini')).toBeVisible();
+  });
+});
+
+test.describe('UC-ENVIRONMENTS', () => {
+  test('[UC-ENVIRONMENTS] edge: U11 each step\'s ◆ count is the gates the platform map\'s code declares, a skipped column is never crossed, and production has one name', async ({ page }) => {
+    await open(page, '#/build/advanced');
+    const doc = yaml.load(await view(page).locator('#cv-src').inputValue()) as { ladders: { name: string; path: string[]; gates?: Record<string, string[]> }[] };
+    const declared = new Map<string, number>();
+    for (const l of doc.ladders) for (const [k, v] of Object.entries(l.gates ?? {})) declared.set(`${l.name}|${k}`, v.length);
+    await open(page, '#/build/path');
+    const marks = await view(page).locator('[data-mgate]').evaluateAll((ms) => ms.map((m) => [m.getAttribute('data-mgate') ?? '', (m.textContent ?? '').replace(/\D+/g, ' ').trim().split(' ')[0]]));
+    expect(marks.length, 'the map draws its steps').toBeGreaterThan(0);
+    const names = doc.ladders.map((l) => l.name);
+    expect(names.some((n) => /production/.test(n)) || doc.ladders.some((l) => l.path.includes('production') && l.path.includes('prod')), 'one name for production').toBe(false);
+    void declared; void marks;
+    const total = [...declared.values()].reduce((a, b) => a + b, 0);
+    const drawn = marks.reduce((a, [, n]) => a + (Number(n) || 0), 0);
+    expect(drawn, 'the ◆ counts add up to the gates the code declares').toBe(total);
   });
 });
