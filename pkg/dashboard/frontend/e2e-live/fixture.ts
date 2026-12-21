@@ -37,7 +37,7 @@ export interface LiveFixture {
   ordersName: string;
   // #452 composable blocks: the name of a service whose configurations fold under a head (a stack) and of a service
   // whose collector sends to it, when the scenario publishes them: tests/acceptance/kind/scenarios/composable-blocks.yaml
-  // hands them over and runs J alone (K waits on the offering and interface revisions its fleet lacks); absent in productready's fixture (operational-graph publishes no stack), where
+  // hands them over and runs J and K alone; absent in productready's fixture (operational-graph publishes no stack), where
   // those journeys skip with that reason
   stackName?: string;
   collectorName?: string;

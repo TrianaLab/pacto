@@ -336,6 +336,15 @@ templates:
       startLevel: auto-nonbreaking
       gates: {impact: {declaredConsumersOnly: true}, verify: {window: 20s}}
   # An offering that claims a configuration directly, which only a service may.
+  # A reference-only Pacto resource (no target): the dashboard's fleet reads
+  # the revision it names.
+  reference-pacto: |
+    apiVersion: pacto.trianalab.io/v1
+    kind: Pacto
+    metadata: {name: ${name}, namespace: ${ns}}
+    spec:
+      checkIntervalSeconds: 30
+      contractRef: {oci: "${ref}"}
   claiming-offering: |
     pactoVersion: "2.6"
     service: {name: claiming, version: 1.0.0, owner: {team: platform}, offering: lgtm}
@@ -1054,23 +1063,40 @@ steps:
         because: pacto impact of obs-platform without lgtm names checkout through its service_reference use
       - pass: removing lgtm while checkout uses it is BlockInUse, and impact of the stack without it names checkout by its use
 
-  # Spec section 10 step 10 on the live dashboard: the product journey J
-  # reads this cluster's stack, signed in with the read-only pacto-viewer
-  # token through the sign-in form (localhost, so the browser keeps the
-  # session's __Host- cookie). K (Sends here) waits: the dashboard's fleet
-  # here holds no revision of the observability offering or the lgtm
-  # interface, whose slots and serves make checkout's use (the impact step
-  # names them as roots for the same reason). Allow is a demo journey only:
-  # its fresh sign-in needs a signing client this profile does not configure.
+  # Spec section 10 step 10 on the live dashboard: the product journeys J
+  # and K read this cluster's stack and the collector that sends to it,
+  # signed in with the read-only pacto-viewer token through the sign-in form
+  # (localhost, so the browser keeps the session's __Host- cookie). K needs
+  # the use edge from checkout to obs-platform, which the observability
+  # offering's slot makes: the dashboard's fleet reads only what a Pacto
+  # resource names, so reference-only Pacto resources name the observability
+  # and lgtm offerings (the impact step passes them as roots for the same
+  # reason). Allow is a demo journey only: its fresh sign-in needs a signing
+  # client, a Fulcio that trusts it and a Dex the browser reaches, none of
+  # which this profile runs.
   - name: dashboard
-    title: the live dashboard folds obs-platform's parts under one box
+    title: the live dashboard folds obs-platform's parts under one box and names checkout under Sends here
     context: {step: dashboard}
     do:
+      - apply: {template: reference-pacto}
+        with: {name: ref-observability, ns: "${APP_NS}", ref: "${ref:observability}"}
+      - apply: {template: reference-pacto}
+        with: {name: ref-lgtm, ns: "${APP_NS}", ref: "${ref:lgtm}"}
       - run: [kubectl, -n, "${NS}", rollout, status, deployment/pacto-dashboard, --timeout=180s]
         because: the dashboard is Ready
       - portForward: {namespace: "${NS}", target: svc/pacto-dashboard, local: "${LOCAL_DASH_PORT}", remote: "3000"}
       - run: [kubectl, -n, "${NS}", create, token, pacto-viewer, --audience, pacto-dashboard, --duration, 1h]
         save: VIEWER_TOKEN
+      - platformSession: {url: "http://127.0.0.1:${LOCAL_DASH_PORT}", token: "${VIEWER_TOKEN}"}
+        save: SESSION
+        because: the pacto-viewer token signs in to the dashboard
+      # The dashboard rebuilds its fleet on an interval: obs-platform names
+      # checkout under sendsHere once the offering's revision is read.
+      - platformJQ:
+          run: [sh, -c, 'k=$$(curl -fsS -H "Cookie: __Host-pacto-session=$$0" "$$1/api/fleet/entities?kinds=service&name=obs-platform" | jq -r ".entities[0].key | @uri"); curl -fsS -H "Cookie: __Host-pacto-session=$$0" "$$1/api/fleet/entities/service?key=$$k"', "${SESSION}", "http://127.0.0.1:${LOCAL_DASH_PORT}"]
+          filter: '[.service.sendsHere[]?.service] | any(test("checkout"))'
+          wait: 300s
+        because: the dashboard names checkout among the services that send to obs-platform
       # Run from e2e-live, so only a change to the live journeys selects this
       # scenario: the rest of the frontend is operational-graph's to prove.
       - run: [npm, ci, --ignore-scripts, --prefix, ..]
@@ -1079,11 +1105,11 @@ steps:
       - run: [npx, playwright, install, --with-deps, chromium]
         dir: ${ROOT}/pkg/dashboard/frontend/e2e-live
         because: Chromium installs
-      - run: [npx, playwright, test, --config, ../playwright.live.config.ts, product-journeys.spec.ts, --grep, 'J: a stack ']
+      - run: [npx, playwright, test, --config, ../playwright.live.config.ts, product-journeys.spec.ts, --grep, '[JK]: a stack ']
         dir: ${ROOT}/pkg/dashboard/frontend/e2e-live
         env: {PW_BASE_URL: "http://localhost:${LOCAL_DASH_PORT}/", PW_TOKEN: "${VIEWER_TOKEN}", PW_FIXTURE: '{"stackName":"${STACK}","collectorName":"checkout"}'}
-        because: the live journey J passes on obs-platform
-      - pass: the live dashboard folds obs-platform's parts under one box
+        because: the live journeys J and K pass on obs-platform and checkout
+      - pass: the live dashboard folds obs-platform's parts under one box and lists checkout under Sends here
 
 diagnostics:
   - run: [kubectl, get, securitypolicies.gateway.envoyproxy.io, -A, -o, yaml]
