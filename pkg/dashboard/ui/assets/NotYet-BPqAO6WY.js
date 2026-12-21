@@ -1,0 +1,1 @@
+import{oc as e}from"./index-BF_nBBTM.js";import{t}from"./NotFound-BjODuN4Y.js";var n=e({default:()=>r});function r(e){t(e,{kind:`Page`})}export{n,r as t};

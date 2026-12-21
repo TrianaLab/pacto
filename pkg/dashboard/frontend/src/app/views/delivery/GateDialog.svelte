@@ -24,7 +24,7 @@
   import type { Gate, Rung } from '../../data/api/delivery.ts';
   import { ageWords, vulnRuleWords } from '../../data/api/vulns.ts';
   import { readMap, edLoad, edSave, edDiff, gateEdit, gateLift, slugName, type EditRule } from '../../data/api/arrives.ts';
-  import { checkKinds, effectiveOf, approversOf, edCheck, NEW_RULE } from '../../data/api/build.ts';
+  import { checkKinds, effectiveOf, approversOf, edCheck, NEW_RULE, ruleErr } from '../../data/api/build.ts';
   import { splitChecks, checkCount } from '../../data/verdict.ts';
   import GateRule from './GateRule.svelte';
   // ro: read-only (Delivery, a service or a Stage page): who owns the gate, what waits there now and Edit in Path to production
@@ -87,6 +87,8 @@
   const editGate = () => { if (!ed || !G) return; const rule = $state.snapshot(ed.rule) as EditRule; if (rule.t === 'approval' && !rule.who) rule.who = approversOf(G, G.block ? full?.bvals?.[G.block] : undefined).join(', '); editing = { name: ed.name, lid: lad || stepLid(), seg: r ? `${from || stepFrom()}>${r.id}` : '', rule }; };
   const liftGate = () => { if (!lift || !r) return; const lid = lad || stepLid(); editing = { lid, seg: `${from || stepFrom(lid)}>${r.id}`, rule: $state.snapshot(lift.rule) as EditRule }; };
   const stepFrom = (lid = lad || stepLid()) => { const l = L.find((x) => x.id === lid); const i = l && r ? l.path.indexOf(r.id) : -1; return l && i > 0 ? l.path[i - 1] : ''; };
+  // prevent, do not report: a rule that lacks a value says which, and Add to draft waits for it
+  const lacks = $derived(editing ? ruleErr(editing.rule) : '');
   const save = () => { const e = editing; if (!e || !full) return; edit((x) => edCheck(full!, x, e.lid, e.seg, e.rule, e.name), `${gateName(e.rule.t)} is set in this draft.`); if (!err) editing = null; };
   const stepLid = () => (r && G ? L.find((l) => l.path.some((x, i) => i && x === r.id && (!from || l.path[i - 1] === from) && l.gates[`${l.path[i - 1]}>${x}`]?.some((y) => y.type === G.type)))?.id ?? '' : '');
   // Remove: the gate leaves each step it is on (this step, or the one picked under Where it is used) in the draft
@@ -110,7 +112,7 @@
 {#snippet head()}{#if G}<Gico k={G.type} /> {from && G.type !== 'readiness' ? gateName(G.type) : G.label === G.type ? gateName(G.type) : G.label} <span class="more">{r ? `${from ? `${nm(from)} → ` : 'into '}${r.name}` : `gate · ${gateName(G.type)}`}</span>{:else}Gates on the way into {r?.name ?? ''} <span class="more">from {nm(from)}</span>{/if}{/snippet}
 {#snippet roLine()}A gate is a check a change must pass on this step. {G && !G.block ? `Set by ${ownerOf(G)}` : 'Owned by team platform'}. Waiting here now: {waitHere.map((t) => `${t.svc} ${t.ver}`).join(', ') || 'nothing'}. <a href={PATH_HREF} data-gpath="1" onclick={() => closeDialog()}>Edit in Path to production</a>{/snippet}
 {#snippet review()}{#if err}<Refusal r={{ code: err[0], message: err[1] }} />{/if}<p class="more" role="status">{said}{#if said && pending} The unsaved changes bar reviews and publishes it.{/if}</p>{/snippet}
-{#snippet ruleEd(id: string)}{#if editing}<div class="gr-ed" data-gr-ed={id}><GateRule bind:r={editing.rule} {id} /><div class="actions"><button type="button" class="btn primary" data-gr-save={id} onclick={save}>Add to draft</button><button type="button" class="btn" onclick={() => (editing = null)}>Cancel</button></div></div>{/if}{/snippet}
+{#snippet ruleEd(id: string)}{#if editing}<div class="gr-ed" data-gr-ed={id}><GateRule bind:r={editing.rule} {id} /><div class="actions"><button type="button" class="btn primary" data-gr-save={id} disabled={!!lacks} title={lacks || undefined} onclick={save}>Add to draft</button><button type="button" class="btn" onclick={() => (editing = null)}>Cancel</button></div></div>{/if}{/snippet}
 {#if place === 'card'}<h3 class="h4 mt-ch lm-dh" id="mtc-h" tabindex="-1">{@render head()}</h3>{:else}<h2 tabindex="-1" class="lm-dh">{@render head()}</h2>{/if}
 {#if !G && r}
   {#each stepLads as l (l.id)}{@const gs = gatesOn(l)}{@const key = `${l.id}|${seg}`}{@const sp = splitChecks(gs)}{@const kinds = checkKinds(gs)}{@const cc = checkCount(gs)}

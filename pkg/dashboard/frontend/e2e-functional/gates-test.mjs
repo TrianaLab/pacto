@@ -38,8 +38,7 @@ if (ENV.REAL) {
   await setSel('.mt-card [data-gsel]', 'progressive'); await p.locator('.mt-card [data-gadd]').first().click(); await p.waitForTimeout(300);
   const wv = p.locator('.mt-card [data-grule="progressive"] input').first(); await wv.fill('50,10'); await p.waitForTimeout(300);
   ok(/rising percentages/.test(await p.locator('.mt-card [data-grule-need]').innerText().catch(() => '')), 'an invalid rule value is refused at the rule, in words');
-  await p.locator('.mt-card [data-gr-save]').click(); await p.waitForTimeout(300);
-  ok((await p.locator('.mt-card [role=alert][data-code]').count()) === 1 && !(await p.locator('.bk-bar').count()), `adding it is refused with its code and the draft keeps nothing (${(await p.locator('.mt-card [role=alert]').innerText().catch(() => '')).slice(0, 80)})`);
+  { const sv = p.locator('.mt-card [data-gr-save]'); ok((await sv.isDisabled()) && /rising percentages/.test((await sv.getAttribute('title')) || '') && !(await p.locator('.bk-bar').count()), 'adding it waits, disabled with the rule\'s reason, and the draft keeps nothing (prevent, do not report)'); }
   await wv.fill('10,50,100'); await p.waitForTimeout(200); await p.locator('.mt-card [data-gr-save]').click(); await p.waitForTimeout(400);
   { const ct = await p.locator('.mt-card').innerText(); ok(/is set in this draft/.test(ct) && (await p.locator('.bk-bar').count()) === 1, `a valid rule value goes into the draft, and the unsaved changes bar counts it (${ct.replace(/\s+/g, ' ').slice(-120)})`); }
   await p.evaluate(() => sessionStorage.clear());
