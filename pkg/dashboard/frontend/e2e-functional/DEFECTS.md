@@ -8,6 +8,7 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | id | area | defect | found by |
 |----|------|--------|----------|
 | D-301 | Delivery | A decision that stops waiting (approved, or replaced by a newer version: the demo's promoter moves search-indexer on every few seconds) turns its link from Delivery's Moving now (every Delivery tab) into 'Decision not found'; the page should say it no longer waits and link its record in the Audit log | crawl (delivery-stages link-target), #600 M16 13b-3 |
+| D-302 | Delivery | The ladder map's station counts read "1 need a look": a count of one with a plural verb (unified audit round 1, U48). The copy lint's agreement rule (lane 1) catches it; the station label is lane 3's (views/delivery/LmMap.svelte). | copy-lint agreement |
 
 ## Blind audit 2026-12-03 (M12c)
 

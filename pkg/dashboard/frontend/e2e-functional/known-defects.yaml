@@ -350,6 +350,7 @@ asymmetry:
 # console[]   match: a regex over a journey's page or console error; defect: its DEFECTS.md row (journeys/lib.ts guard)
 console:
 lint:
+  - { defect: D-302, finding: delivery-302, match: '^#/delivery lint:agreement$', got: '1 need a look' }
   # ---- M12c: generated from one full journey run (copy lint where each journey ends); one entry per rule ----
 # ---- the path-coverage detectors (unified audit plan, amendment 2026-12-17: every path is covered), red on their first
 # run: the fix batch works from the baseline file, which lists every finding by root cause ----
