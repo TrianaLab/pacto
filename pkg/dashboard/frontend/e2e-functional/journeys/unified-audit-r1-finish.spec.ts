@@ -216,3 +216,13 @@ test.describe('UC-SECURITY-LENS', () => {
     if (cat) { await open(page, cat); const n = Number(await view(page).locator('[data-not-available]').getAttribute('data-not-available').catch(() => '0')); expect(n, 'a filter never grows Not available').toBeLessThanOrEqual(all); }
   });
 });
+
+test.describe('UC-SERVICE', () => {
+  test('[UC-SERVICE] edge: U26 a page names an address parameter it ignored and opens itself without it', async ({ page }) => {
+    await open(page, '#/services/payments-service?nosuchparam=1');
+    const n = view(page).locator('[data-unknown-params]');
+    await expect(n).toHaveAttribute('data-unknown-params', 'nosuchparam', { timeout: 10_000 });
+    await n.locator('a').click();
+    await expect(page).not.toHaveURL(/nosuchparam/);
+  });
+});
