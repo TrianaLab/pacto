@@ -101,3 +101,21 @@ func CanonicalBackupsUndeliveredTwice(t testing.TB) *fleet.Collection {
 	col.Revisions = append(col.Revisions, next)
 	return col
 }
+
+// CanonicalBucketRef is the ref of the bucket offering CanonicalBackupsBucket
+// adds: an offering of family object, the kind a database records its
+// changes in for a point-in-time restore.
+const CanonicalBucketRef = "oci://registry.acme.io/catalog/bucket@sha256:abababababababababababababababababababababababababababababababab"
+
+// CanonicalBackupsBucket is CanonicalBackups with a bucket offering
+// (CanonicalBucketRef, family object); $BU in configs stands for its ref.
+func CanonicalBackupsBucket(t testing.TB, configs string) *fleet.Collection {
+	t.Helper()
+	col := CanonicalBackups(t, strings.ReplaceAll(configs, "$BU", CanonicalBucketRef))
+	repo, dgst, _ := strings.Cut(contract.TrimOCIScheme(CanonicalBucketRef), "@")
+	b := mapBundle(t, "pactoVersion: \"2.6\"\nservice: {name: bucket, version: 1.0.0, offering: bucket, owner: {team: platform}}\ninterface:\n  apiVersion: catalog.pacto.trianalab.io/v1\n"+
+		"  kind: Bucket\n  xrd: crossplane/xrd.yaml\n  category: storage\n  family: object\n  outputs: {status: [{path: phase, required: true}]}\n  conditions: [Ready]\n  creates: [{group: s3.aws.upbound.io}]\n"+
+		"configurations:\n  - {name: provisioning, schema: core.json, required: true}\n", fstest.MapFS{"core.json": {Data: []byte(`{"type":"object"}`)}})
+	col.Revisions = append(col.Revisions, fleet.RawRevision{Bundle: b, Domain: path.Dir(repo), RequestedRef: CanonicalBucketRef, ResolvedRef: CanonicalBucketRef, Digest: dgst, FetchedAt: col.Revisions[0].FetchedAt})
+	return col
+}

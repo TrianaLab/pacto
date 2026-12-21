@@ -16,6 +16,9 @@ export const addDataHref = (svc: string) => `#/services/${encodeURIComponent(svc
 export const domainName = (d?: string | null) => d || 'no domain group';
 export const plural = (n: number, one: string, many?: string) => `${fmt(n)} ${n === 1 ? one : many || one + 's'}`;
 // a list in words, without a serial comma: 'a, b and c'
+// cold test 15 M7: a person named in a line (who asked, who decides): you when it is the person signed in, else the name
+// before the @, capitalised as the header names a person ("Alice"), never a lowercase login beside "Alice" in the header
+export const personWord = (id = '', me = '') => (!id ? '' : me && id.toLowerCase() === me.toLowerCase() ? 'you' : ((n) => n.charAt(0).toUpperCase() + n.slice(1))(id.replace(/@.*$/, '')));
 export const andList = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
 // orList: the same list as alternatives, 'retire, deprecate or remove'
 export const orList = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} or ${xs.at(-1)}`);

@@ -7,11 +7,11 @@ import { localStamp } from '../../kit/kit.ts';
 describe('storeStatus', () => {
   const policy = { offering: 'backup', configuration: 'nightly' };
   it('says a box the running version lacks is published and not delivered', () => {
-    expect(storeStatus({ policy, environment: 'test', notDelivered: { version: '1.9.0', running: '1.8.0' }, runs: [] } as never)).toEqual({ status: 'not in test yet (it arrives with 1.9.0)', tone: 'wait' });
+    expect(storeStatus({ policy, environment: 'test', notDelivered: { version: '1.9.0', running: '1.8.0' }, runs: [] } as never)).toEqual({ status: 'not in test yet (it comes in 1.9.0)', tone: 'wait' });
   });
   it('words the backup of a box that runs', () => {
     expect(storeStatus(null), 'unread: unknown, never "no backup"').toEqual({ status: '', tone: 'wait' });
-    expect(storeStatus({ policy: null, restore: ['snapshot'], runs: [] } as never), 'cold test 14 C5: a missing backup warns').toEqual({ status: 'no backup', tone: 'warn' });
+    expect(storeStatus({ policy: null, restore: ['snapshot'], runs: [], noBackup: true } as never), 'cold test 14 C5: a missing backup warns').toEqual({ status: 'no backup', tone: 'warn' });
     expect(storeStatus({ policy: null, restore: [], runs: [] } as never), 'cold test 12 C7: a cache that keeps no backup says nothing of one').toEqual({ status: '', tone: 'ok' });
     expect(storeStatus({ policy, runs: [] } as never)).toEqual({ status: 'backup policy, no run yet', tone: 'wait' });
     expect(storeStatus({ policy, runs: [], pending: [{ type: 'backup' }] } as never), 'a backup asked for is on its way').toEqual({ status: 'backup asked for, not done yet', tone: 'wait' });
@@ -186,11 +186,9 @@ describe('cold test 14 C5: one status-to-icon map, and a missing backup is a war
     expect(storeTone('', { status: '', tone: 'wait' })).toBe('wait');
   });
   it('a box keeps no backup when its offering keeps backups and nothing is attached, even before its version arrives', () => {
-    expect(keepsNoBackup({ policy: null, restore: ['snapshot'] } as never)).toBe(true);
-    expect(keepsNoBackup({ policy: null, restore: ['snapshot'], notDelivered: { version: '1.9.0', running: '1.8.0' } } as never)).toBe(true);
-    expect(keepsNoBackup({ policy: { configuration: 'b' }, restore: ['snapshot'] } as never)).toBe(false);
-    expect(keepsNoBackup({ policy: null, restore: ['pointInTime'], range: { continuous: true } } as never)).toBe(false);
-    expect(keepsNoBackup({ policy: null, restore: [] } as never), 'a cache that keeps none').toBe(false);
+    expect(keepsNoBackup({ policy: null, restore: ['snapshot'], noBackup: true } as never), 'the server\'s one rule decides').toBe(true);
+    expect(keepsNoBackup({ policy: null, restore: ['snapshot'], noBackup: true, notDelivered: { version: '1.9.0', running: '1.8.0' } } as never)).toBe(true);
+    expect(keepsNoBackup({ policy: null, restore: ['snapshot'] } as never), 'a bucket or a policy keeps it off').toBe(false);
     expect(keepsNoBackup(null), 'unread is unknown').toBe(false);
   });
   it('one finding per store names every environment, or the one asked for', () => {
@@ -212,9 +210,9 @@ describe('cold test 14 M8: one backup reads as one moment', () => {
 describe('cold test 14 C9: a box arrives with the newest version', () => {
   it('names the version it was added in apart, on the store status and its line', async () => {
     const { arrivesWords, statusLine } = await import('./databox.ts');
-    expect(arrivesWords('1.10.0', '1.9.0')).toBe('added in 1.9.0, it arrives with 1.10.0');
-    expect(arrivesWords('1.10.0')).toBe('it arrives with 1.10.0');
-    expect(storeStatus({ policy: null, restore: ['snapshot'], environment: 'prod', notDelivered: { version: '1.10.0', added: '1.9.0', running: '1.8.0' } } as never).status).toBe('not in prod yet (added in 1.9.0, it arrives with 1.10.0)');
-    expect(statusLine({ status: '', envs: [{ env: 'prod', status: '', tone: 'wait', arrives: '1.10.0', added: '1.9.0' }] })).toBe('not in prod yet (added in 1.9.0, it arrives with 1.10.0)');
+    expect(arrivesWords('1.10.0', '1.9.0')).toBe('added in 1.9.0, it comes in 1.10.0');
+    expect(arrivesWords('1.10.0')).toBe('it comes in 1.10.0');
+    expect(storeStatus({ policy: null, restore: ['snapshot'], environment: 'prod', notDelivered: { version: '1.10.0', added: '1.9.0', running: '1.8.0' } } as never).status).toBe('not in prod yet (added in 1.9.0, it comes in 1.10.0)');
+    expect(statusLine({ status: '', envs: [{ env: 'prod', status: '', tone: 'wait', arrives: '1.10.0', added: '1.9.0' }] })).toBe('not in prod yet (added in 1.9.0, it comes in 1.10.0)');
   });
 });

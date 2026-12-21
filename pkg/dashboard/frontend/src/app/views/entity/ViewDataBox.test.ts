@@ -65,7 +65,7 @@ describe('a data box\'s page', () => {
     expect(t.querySelector<HTMLButtonElement>('[data-db-restore]')!.disabled, 'test, where it runs, restores').toBe(false);
   });
   it('cold test 10 C9: one status row per environment, however many reports name it', () => {
-    const t = page({}, ['test'], { status: { uses: true, owner: 'team platform', provisioning: [
+    const t = page({}, ['test', 'prod'], { status: { uses: true, owner: 'team platform', provisioning: [
       { environment: 'test', phase: 'Ready', secret: 'a', entry: 'database' }, { environment: 'test', phase: 'Ready', secret: 'a', entry: 'database' }, { environment: 'prod', phase: 'Provisioning', entry: 'database' }] } });
     expect([...t.querySelectorAll('[data-db-env-status]')].map((r) => r.getAttribute('data-db-env-status'))).toEqual(['test', 'prod']);
   });
@@ -78,9 +78,14 @@ describe('a data box\'s page', () => {
     expect(t.querySelectorAll('[data-db-env-status]'), 'only its own configuration').toHaveLength(1);
     expect(t.querySelector('[data-db-attached]')!.textContent).toBe('Attached to it: tls (certificate).');
   });
-  it('r4 C12: with no report, says what stays unknown until the provider reports', () => {
+  it('r4 C12, cold test 15 C2: with no report, says so where it is delivered, from the one rule the Data section reads', () => {
     const t = page({}, ['test'], { status: { uses: true, owner: 'team platform', provisioning: [] } });
-    expect(t.querySelector('[data-db-status-none]')!.textContent).toContain('whether it is ready');
+    const row = t.querySelector('[data-db-env-status="test"]')!;
+    expect(row.getAttribute('data-db-run-phase')).toBe('unreported');
+    expect(row.textContent).toMatch(/No report yet.*payments receives its connection details once its provider reports it/);
+    expect(row.textContent, 'never Can\'t tell beside Ready on another surface').not.toContain("Can't tell");
+    apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = '';
+    expect(page({}, [], { status: { uses: true, owner: 'team platform', provisioning: [] } }).querySelector('[data-db-status-none]')!.textContent, 'delivered nowhere').toContain('whether it is ready');
   });
   it('cold test 11 B3: reads the recovery record: a database created minutes ago offers no week, and one with its own log and no policy offers Add a backup', () => {
     const range = { from: '2026-12-14T11:55:00Z', to: '2026-12-14T12:00:00Z', continuous: true, since: 'created', days: 7 };
@@ -99,7 +104,7 @@ describe('a data box\'s page', () => {
   it('cold test 12 B3: a request that ended without running stays listed with how and why it ended', () => {
     const t = page({ ended: [{ namespace: 'prod', name: 'pw-restore-3', type: 'restore', phase: 'Concluded', by: 'alice@example.com', created: '2026-12-14T12:04:00Z', outcome: 'Superseded', reason: 'a newer restore replaces it', finished: '2026-12-14T12:10:00Z' }] }, ['prod']);
     const li = t.querySelector('[data-db-ended-op="Superseded"]')!;
-    expect(li.textContent).toMatch(/^– Restore asked for by alice at .+ replaced at .+: a newer restore replaces it$/);
+    expect(li.textContent).toMatch(/^– Restore asked for by Alice at .+ replaced at .+: a newer restore replaces it$/);
     expect(li.querySelector('a')!.getAttribute('href')).toContain('pw-restore-3');
   });
   it('cold test 12 C8: says what a restore can start from as the record has it, and links a point in time it cannot do to its fix', () => {
@@ -118,7 +123,7 @@ describe('a data box\'s page', () => {
       const seen = vi.fn(); window.addEventListener('pacto:refresh', seen);
       const t = page({ pending: [{ namespace: 'prod', name: 'pw-backup', type: 'backup', phase: 'Running', by: 'alice@example.com', created: '2026-12-14T12:00:00Z' }] }, ['prod']);
       const run = t.querySelector('[data-db-run="pending"]')!;
-      expect(run.textContent).toContain('Back up now by alice, running');
+      expect(run.textContent).toContain('Back up now by Alice, running');
       expect(t.textContent, 'a pending backup is a run').not.toContain('No run yet');
       expect(t.querySelector('[data-db-asked]'), 'restores stay apart').toBeNull();
       vi.advanceTimersByTime(REFRESH_MS);
@@ -160,5 +165,17 @@ describe('cold test 14 C7: Back up now updates the page live', () => {
       expect(seen, 'and stops reading').not.toHaveBeenCalled();
       window.removeEventListener('pacto:refresh', seen);
     } finally { vi.useRealTimers(); }
+  });
+});
+
+describe('cold test 15 M2: a followed operation ends its running toast', () => {
+  it('says it is done once its record left or a new run landed', async () => {
+    const { followed, doneWords } = await import('./ViewDataBox.svelte');
+    expect(followed(false, true, false)).toBe('seen');
+    expect(followed(true, false, false)).toBe('done');
+    expect(followed(false, false, true)).toBe('done');
+    expect(followed(true, true, false)).toBe('');
+    expect(doneWords('backup', 'postgresql', 'test')).toBe('Backup of postgresql in test is done.');
+    expect(doneWords('restore', 'postgresql', '')).toBe('Restore of postgresql is done.');
   });
 });

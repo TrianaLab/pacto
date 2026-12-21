@@ -184,7 +184,7 @@ func (p previewArgs) run(cmd *cobra.Command, svc *app.Service, v *viper.Viper, d
 	if err != nil {
 		return err
 	}
-	return printPreview(cmd, v, a.output, pv)
+	return printPreview(cmd, v, a.output, pv, p.ttl)
 }
 
 // environmentOffering is the offering --offering names: an oci://
@@ -207,8 +207,10 @@ func (p previewArgs) environmentOffering(ctx context.Context, svc *app.Service, 
 }
 
 // printPreview prints a preview: its environment, its end and each step,
-// and fails when a step failed.
-func printPreview(cmd *cobra.Command, v *viper.Viper, output string, pv block.Preview) error {
+// and fails when a step failed. A preview whose steps were only drafted
+// has not started, so it says how long it lives once it does (ttl), never
+// an end counted from now (cold test 15 M19).
+func printPreview(cmd *cobra.Command, v *viper.Viper, output string, pv block.Preview, ttl time.Duration) error {
 	var err error
 	pv.Steps = block.DraftTagged(pv.Steps, publish.DraftPrefix)
 	if i := slices.IndexFunc(pv.Steps, func(s block.PublishStep) bool { return s.Status == block.StepFailed }); i >= 0 {
@@ -218,11 +220,16 @@ func printPreview(cmd *cobra.Command, v *viper.Viper, output string, pv block.Pr
 		return printJSONExit(cmd, pv, err)
 	}
 	w := cmd.OutOrStdout()
-	_, _ = fmt.Fprintf(w, "preview %s: environment %s until %s, change set %s\n", pv.ID, pv.Environment, pv.Expires, pv.ChangeSet)
+	drafted := slices.ContainsFunc(pv.Steps, func(s block.PublishStep) bool { return s.Status == block.StepDrafted })
+	if drafted {
+		_, _ = fmt.Fprintf(w, "preview %s: environment %s, not started yet; it lives %s from when it starts, change set %s\n", pv.ID, pv.Environment, ttl, pv.ChangeSet)
+	} else {
+		_, _ = fmt.Fprintf(w, "preview %s: environment %s until %s, change set %s\n", pv.ID, pv.Environment, pv.Expires, pv.ChangeSet)
+	}
 	for i, s := range pv.Steps {
 		_, _ = fmt.Fprintf(w, "%d %s %s/%s %s\n", i, s.Status, s.Kind, s.Name, cmp.Or(s.Ref, s.Error))
 	}
-	if slices.ContainsFunc(pv.Steps, func(s block.PublishStep) bool { return s.Status == block.StepDrafted }) {
+	if drafted {
 		_, _ = fmt.Fprintf(w, "drafted only: the environment %s starts once a person publishes these drafts signed as them: pacto block preview with the same --plan files\n", pv.Environment)
 		return err
 	}

@@ -140,6 +140,8 @@ func TestEveryAdoptionAttentionCodeSetsNextAction(t *testing.T) {
 // preAdoptionCodes are the attention codes on main before #508 that carry no
 // action, each with the reason. Edit codes are in editCodes.
 var preAdoptionCodes = map[string]string{
+	// its edit-contract action is pinned by TestNoBackupIsOneRule: the fixture it needs (testutil.CanonicalBackupsBucket) imports this package
+	string(refusal.NoBackup):                    "attaching a backup is a contract edit; TestNoBackupIsOneRule pins the action",
 	"NON_COMPLIANT":                             "a person reads the findings",
 	CodeVulnerabilityOpen:                       "a dependency upgrade, a VEX statement or a signed exception answers it; no contract edit does",
 	"STALE_EVIDENCE":                            "the evidence source is refreshed, never the contract",
@@ -182,6 +184,7 @@ var selectorCodes = map[string]string{
 	"finding.CodeWrapWouldChangeWorkload": string(finding.CodeWrapWouldChangeWorkload),
 	"finding.CodeWrapValuesUnobservable":  string(finding.CodeWrapValuesUnobservable),
 	"refusal.ApplierOverlap":              string(refusal.ApplierOverlap),
+	"refusal.NoBackup":                    string(refusal.NoBackup),
 }
 
 // attentionCodes walks the production files of dir and returns every code

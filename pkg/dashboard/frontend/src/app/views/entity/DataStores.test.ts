@@ -29,7 +29,7 @@ describe('DataStores', () => {
     const t = document.createElement('div'); document.body.append(t);
     apps.push(mount(DataStores, { target: t, props: { svc: 'pw', given: [store], order: ['test', 'prod'] } }));
     flushSync();
-    const line = 'Ready, backed up 2026-12-14 13:02 in test, not in prod yet (it arrives with 1.9.0)';
+    const line = 'Ready, backed up 2026-12-14 13:02 in test, not in prod yet (it comes in 1.9.0)';
     expect(statusLine(store, ['test', 'prod'])).toBe(line);
     expect(t.querySelector('[data-svc-box-status]')!.textContent!.trim()).toBe(`✓ ${line}`);
     // the header reads the same formatter: the two surfaces agree
@@ -59,5 +59,14 @@ describe('DataStores', () => {
     apps.push(mount(DataStores, { target: t, props: { svc: 'pw', given: 'unread' } }));
     flushSync();
     expect(t.querySelector('[data-svc-data-unread]')).not.toBeNull();
+  });
+});
+
+describe('DataStores empty', () => {
+  it('cold test 15 M8: the empty state promises the steps Add data takes, never a database and its backup at once', () => {
+    const t = document.createElement('div'); document.body.append(t);
+    apps.push(mount(DataStores, { target: t, props: { svc: 'pw', add: true, given: [] } }));
+    flushSync();
+    expect(t.querySelector('[data-svc-nodata]')!.textContent).toBe('This service has no database yet. Add one with Add data, then attach a backup to it.');
   });
 });

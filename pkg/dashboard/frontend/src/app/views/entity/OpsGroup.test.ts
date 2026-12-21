@@ -351,6 +351,15 @@ describe('a data box\'s restore and backup dialogs', () => {
     expect(d.querySelector('input[data-opf=pitr]')).not.toBeNull();
     expect(d.querySelector('select[data-opf=snap]'), 'A point in time hides the backup list').toBeNull();
   });
+  it('cold test 15 C7: a point in time starts at the last backup inside the window and says so, never at now', async () => {
+    const { open } = await box([{ name: 'db-0200', kind: 'Backup.postgresql.cnpg.io', at: '2026-12-04T02:00:00Z', status: 'succeeded' }]);
+    const d = await open('restore');
+    d.querySelector<HTMLInputElement>('input[value=pitr]')!.click(); flushSync();
+    const at = d.querySelector<HTMLInputElement>('input[data-opf=pitr]')!;
+    expect(at.value).toBe(localStamp('2026-12-04T02:00:00Z').replace(' ', 'T'));
+    expect(at.value).not.toBe(at.max);
+    expect(d.querySelector('[data-pit-window]')!.textContent, 'the window and where it starts').toMatch(/^You can return to any moment from .+ to now, .+ It starts at the last backup, taken at 2026-12-04 \d\d:00\.$/);
+  });
   it('r5 M5: a backup list Pacto could not read says why, never reading forever', async () => {
     const { open } = await box([]);
     vi.spyOn(api, 'fleetBackups').mockRejectedValue(new Error('the backups source did not answer'));
@@ -385,6 +394,9 @@ describe('a data box\'s restore and backup dialogs', () => {
     expect(d.querySelector<HTMLInputElement>('input[value=pitr]')!.disabled).toBe(true);
     expect(d.querySelector<HTMLButtonElement>('.dlg-foot .btn.primary')!.disabled).toBe(true);
     expect(d.querySelector('[data-why-disabled]')!.textContent).toMatch(/no backup to restore from/);
+    // cold test 15 M5: with nothing to restore from, no empty Backup list or namespace field is drawn to be cut off
+    expect(d.querySelector('select[data-opf=snap]')).toBeNull();
+    expect(d.querySelector('[data-op-tns]')).toBeNull();
   });
 
   it('speaks plain words: no installation level, operation type, gate or cluster object, and the time with its timezone (C6)', async () => {
@@ -426,7 +438,7 @@ describe('a data box\'s restore and backup dialogs', () => {
     const d = await open('restore');
     d.querySelector<HTMLInputElement>('input[value=pitr]')!.click(); flushSync();
     const at = d.querySelector<HTMLInputElement>('input[data-opf=pitr]')!;
-    expect(at.value, 'cold test 13 C11: switching to a point in time starts at the latest moment').toBe(at.max);
+    expect(at.value, 'cold test 15 C7 (was 13 C11): switching to a point in time starts at the last backup, a valid moment').toBe(localStamp('2026-12-04T02:00:00Z').replace(' ', 'T'));
     const type = (v: string) => { at.value = v; at.dispatchEvent(new Event('input')); flushSync(); };
     type('');
     expect(d.querySelector('.kv')!.textContent, 'no moment yet: the moment you pick, never the newest backup').toContain('from the moment you pick');

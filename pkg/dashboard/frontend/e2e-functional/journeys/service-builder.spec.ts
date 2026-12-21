@@ -762,7 +762,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     // M11: the database and its backup are listed once, together, under Data; Uses lists neither
     await open(page, `#/services/${SVC}`);
     const row = view(page).locator('[data-svc-box="postgresql"]');
-    await expect(row.locator('[data-svc-box-status]'), 'the Data row says the version is not delivered').toContainText(/not in \w+ yet \(it arrives with /, { timeout: 20_000 });
+    await expect(row.locator('[data-svc-box-status]'), 'the Data row says the version is not delivered').toContainText(/not in \w+ yet \(it comes in /, { timeout: 20_000 });
     await expect(row, 'with its backup').toContainText(/with \S*backup/);
     await expect(view(page).locator('#svc-infra a[href="#/offerings/postgresql"], #svc-infra a[href="#/offerings/backup"]'), 'Uses lists no data store or backup').toHaveCount(0);
     // B3: no Back up now or Restore on a database nothing runs yet; the page names the version to deliver and links to its Stage
@@ -916,9 +916,9 @@ test.describe('UC-SERVICE-BUILD', () => {
 
   test('[UC-SERVICE-BUILD] happy: C7 the service page offers Try a change in a temporary environment, which opens this builder with its Try button; M6 a backup schedule reads in words', async ({ page }) => {
     await open(page, `#/services/${SVC}`);
-    // C10: Try in a temporary environment is a primary action beside Change, never under More
+    // C10: Change and try… is a primary action beside Change, never under More; cold test 15 C10: it says a change comes first
     const t = page.locator('main .view.on .ph-actions [data-svc-change] + [data-svc-try]');
-    await expect(t).toHaveText('Try in a temporary environment');
+    await expect(t).toHaveText('Change and try…');
     await expect(t).toHaveAttribute('data-href', `#/services/${SVC}?edit=1&try=1`);
     await t.click();
     await ready(page);

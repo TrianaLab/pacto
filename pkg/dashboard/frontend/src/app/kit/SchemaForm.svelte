@@ -211,7 +211,8 @@
     const s = l.s, t = typeOf(s), unit = unitOf(l.k);
     const desc = FIELD_HELP[l.k.split('.').pop() ?? ''] ?? plainKeys((s.description ?? '').replace(/,? set once(?=[.;]|$)/i, ''), labelOf, keys).trim();
     // cold test 14 M11: a cron field whose description already gives its example says no second one
-    const allows = s.enum?.length || t === 'boolean' || (isCron(l.k, s) && /cron/i.test(desc)) ? '' : allowsOf(s);
+    // cold test 15 C6: a field that names another block is picked from a list, so it says no typing rule
+    const allows = s.enum?.length || s['x-pacto-dependency'] || t === 'boolean' || (isCron(l.k, s) && /cron/i.test(desc)) ? '' : allowsOf(s);
     const own = desc ? (/[.!?]$/.test(desc) ? desc : desc + '.')
       : t === 'boolean' ? 'Turn it on, or leave it off.'
       : s.enum?.length ? 'Pick one of the choices in the list.'

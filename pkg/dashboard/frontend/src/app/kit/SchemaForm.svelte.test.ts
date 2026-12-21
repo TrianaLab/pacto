@@ -373,6 +373,9 @@ describe('cold test 14 C6: one glossary phrase for backups', () => {
     const h = helpOf({ k: 'backupBucket', s, required: false } as never, '', []);
     expect(h).toContain(BACKUP_GLOSSARY);
     expect(h).not.toContain('keeps no backup');
+    // cold test 15 C6: picked from a list of blocks, so no rule about typing it
+    const dep = { type: 'string', pattern: '^[a-z0-9-]{1,63}$', 'x-pacto-dependency': 'bucket' } as JsonSchema;
+    expect(helpOf({ k: 'backupBucket', s: dep, required: false } as never, '', [])).not.toMatch(/Allows|characters/);
     expect(helpOf({ k: 'backupRetentionDays', s: { type: 'integer', description: 'How many days of backups and write-ahead log are kept' }, required: false } as never, '', [])).not.toContain('write-ahead');
   });
 });
