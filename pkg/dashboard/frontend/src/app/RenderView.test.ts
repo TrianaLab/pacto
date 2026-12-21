@@ -100,7 +100,8 @@ describe('RenderView', () => {
     AREAS.audit = one(async () => { throw new Error('forbidden'); });
     app = mount(RenderView, { target: document.body, props: { res: route('#/audit') } });
     await settle();
-    expect(document.querySelector('.empty[role=alert] b')?.textContent).toBe('This page could not load. Forbidden');
+    expect(document.querySelector('[data-page-error] b')?.textContent).toBe('This page could not load.');
+    expect(document.querySelector('[data-load-error]')?.textContent).toBe('Forbidden Try again');
   });
 
   it('marks the page region busy while the page\'s data reads', async () => {
