@@ -261,14 +261,17 @@ export const recoveryWords = (r: Recovery | null | undefined, now?: Date) => rec
 // consumers: who reads the service, as the dialog counts them ("3 consumers"), told they see the data as it was then
 // pick: a point in time is chosen and no valid moment is typed yet, so it says "the moment you pick", never a backup or
 // a moment the record refuses (cold test 12 C11)
-export function restoreImpact(o: { box: string; svc: string; ns: string; tns?: string; snapshot?: string; at?: string; consumers?: string; pick?: boolean }): string {
+// cold test 16 M4: the data is said by the environment it lives in (where), never a namespace; a copy restored apart names
+// the namespace it goes to, the one thing a person types there
+export function restoreImpact(o: { box: string; svc: string; ns: string; where?: string; tns?: string; snapshot?: string; at?: string; consumers?: string; pick?: boolean }): string {
   // cold test 13 C14: nothing picked yet reads "the backup you pick", never a newest backup that may not exist
   const from = o.snapshot ? `backup ${o.snapshot}` : o.at ? `the moment ${localStamp(o.at)}` : o.pick ? 'the moment you pick' : 'the backup you pick';
   const box = o.box || 'the data';
-  if (o.tns && o.tns !== o.ns) return `A copy of ${box} from ${from} is restored into the new namespace ${o.tns}; what ${o.svc} reads in ${o.ns || 'its namespace'} is not touched.`;
+  const where = o.where || 'its environment';
+  if (o.tns && o.tns !== o.ns) return `A copy of ${box} from ${from} is restored apart, into ${o.tns}; what ${o.svc} reads in ${where} is not touched.`;
   // cold test 14 C8: a service nobody reads says so, never "its 0 consumers" (consumers 'none')
   const sees = o.consumers === 'none' ? `, so ${o.svc} sees the data as it was then; it has no consumers` : o.consumers ? `, so ${o.svc} and its ${o.consumers.replace(/^its /, '')} see the data as it was then` : '';
-  return `Restoring ${box} from ${from} replaces the data ${o.svc} reads in ${o.ns || 'its namespace'}${sees}. The current data is snapshotted before anything changes, so you can go back to it.`;
+  return `Restoring ${box} from ${from} replaces the data ${o.svc} reads in ${where}${sees}. The current data is snapshotted before anything changes, so you can go back to it.`;
 }
 // What holds a backup, in words (cold test 12 C11): every list of runs and the restore dialog say it this way, never as
 // Kind.group; an unknown kind reads as a backup

@@ -162,11 +162,13 @@ describe('the data box rules', () => {
     expect(showsBackups({ restore: ['pointInTime'], policy: null, runs: [], range: null } as never)).toBe(false);
   });
   it('words a restore from its target and mode, with no raw kinds (cold test 11 C11)', () => {
-    expect(restoreImpact({ box: 'db', svc: 'pay', ns: 'prod', snapshot: 's1' })).toBe('Restoring db from backup s1 replaces the data pay reads in prod. The current data is snapshotted before anything changes, so you can go back to it.');
-    expect(restoreImpact({ box: 'db', svc: 'pay', ns: 'prod', snapshot: 's1', consumers: '3 consumers' })).toContain('replaces the data pay reads in prod, so pay and its 3 consumers see the data as it was then.');
+    expect(restoreImpact({ box: 'db', svc: 'pay', ns: 'pay-prod', where: 'prod', snapshot: 's1' })).toBe('Restoring db from backup s1 replaces the data pay reads in prod. The current data is snapshotted before anything changes, so you can go back to it.');
+    expect(restoreImpact({ box: 'db', svc: 'pay', ns: 'pay-prod', where: 'prod', snapshot: 's1', consumers: '3 consumers' })).toContain('replaces the data pay reads in prod, so pay and its 3 consumers see the data as it was then.');
     expect(restoreImpact({ box: 'db', svc: 'pay', ns: 'prod', consumers: 'its consumers' })).toContain('so pay and its consumers see');
-    expect(restoreImpact({ box: 'db', svc: 'pay', ns: 'prod', tns: 'prod-copy' })).toBe('A copy of db from the backup you pick is restored into the new namespace prod-copy; what pay reads in prod is not touched.');
-    expect(restoreImpact({ box: '', svc: 'pay', ns: '', at: '2026-12-14T11:30:00Z' })).toContain(`the data from the moment ${localStamp('2026-12-14T11:30:00Z')} replaces the data pay reads in its namespace`);
+    expect(restoreImpact({ box: 'db', svc: 'pay', ns: 'pay-prod', where: 'prod', tns: 'prod-copy' })).toBe('A copy of db from the backup you pick is restored apart, into prod-copy; what pay reads in prod is not touched.');
+    expect(restoreImpact({ box: '', svc: 'pay', ns: '', at: '2026-12-14T11:30:00Z' })).toContain(`the data from the moment ${localStamp('2026-12-14T11:30:00Z')} replaces the data pay reads in its environment`);
+    // cold test 16 M4: the sentence names the environment, never the namespace
+    expect(restoreImpact({ box: 'db', svc: 'pay', ns: 'pay-prod', where: 'prod' })).not.toContain('pay-prod');
   });
   it('lists where the version that has it runs, one row per environment (C9, C16)', () => {
     expect(runsIn({ envs: ['test', 'prod'], blocked: { prod: 'x' } })).toEqual(['test']);
