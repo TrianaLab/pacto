@@ -877,3 +877,14 @@ describe('askedOf (demo people: who asked sees it waiting)', () => {
     expect(rows[0].href).toBe('#/delivery/decisions/subscriptions/subscriptions-restore-4');
   });
 });
+
+// cold test 15 M7 (r14 C9): what waits on a Stage is named from its decision record: a promotion by its version, any other
+// request by what it is and who asked
+it('names what waits on a Stage from its decision record', async () => {
+  const { setHeld, waitSubject } = await import('../../data/api/delivery.ts');
+  setHeld([{ namespace: 'pay', name: 'r1', type: 'delivery.pacto.trianalab.io/restore', actor: 'system:serviceaccount:agents:pay-agent' }, { namespace: 'pay', name: 'p1', type: 'delivery.pacto.trianalab.io/promote', toVersion: '1.9.0' }] as never);
+  expect(waitSubject({ namespace: 'pay', heldOperation: 'r1', candidateVersion: '1.9.0' })).toBe('the restore asked by pay-agent (agent)');
+  expect(waitSubject({ namespace: 'pay', heldOperation: 'p1', candidateVersion: '1.9.0' })).toBe('1.9.0');
+  expect(waitSubject({ namespace: 'pay', heldOperation: 'gone' })).toBe('');
+  setHeld([]);
+});
