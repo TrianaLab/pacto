@@ -174,8 +174,10 @@
   }
   // an existing service placed from the list: drawn live, a neighbour once it is connected
   function placeService(name: string) {
-    const id = `stage:${name}`;
-    if (!c.nodes.some((n) => n.id === id)) edit(() => { c.nodes.push({ id, kind: 'service', name, start: { k: 'existing' }, pub: true }); });
+    const id = `stage:${name}`, had = c.nodes.some((n) => n.id === id);
+    if (!had) edit(() => { c.nodes.push({ id, kind: 'service', name, start: { k: 'existing' }, pub: true }); });
+    // placed already: its panel takes the focus, so asking again lands on it
+    if (had) setTimeout(() => sideEl?.querySelector<HTMLElement>('button, a[href], input:not([disabled])')?.focus(), 50);
     const n = node(c, id)!; if (gws.includes(name)) n.gateway = true; markGateway(n); sel = id;
     say(`Placed ${name}. Drag from ${scope} onto it to call it${n.gateway ? ' or route through it' : ''}.`);
   }
@@ -387,7 +389,11 @@
   // marked, not refused: Fill in … (data-cb-missing) says what it needs with the way forward, and the values the builder
   // placed count as proposed, not as the person's, until the person types
   const missKeysOf = (n: CNode) => missingOf(c, offs, true).find((x) => x.node.id === n.id)?.keys ?? [];
-  const saidHere = (r: Refusal) => r.code === 'ParameterRequired' && (!!blocked && (r.message === blocked.message || r.message.endsWith(': ' + blocked.message)) || [...missKeys].some((k) => (r.path ?? '').endsWith(k) || r.message.includes(`values.${k} is required`)));
+  // (a refusal with no path is the drawing's own check, blockedOf, which Your changes names with Select while one stands)
+  // a new service's start names what it reads (an external system's name, the workload it adopts) in its own field, with
+  // its example as the placeholder: the plan's refusal of that empty field is the field's hint, said again with no way on
+  const startEmpty = (r: Refusal) => { const n = node(c, sel); const st = n?.start as { k?: string; identity?: string; workload?: string } | undefined; return (r.path === 'start.external.identity' && st?.k === 'external' && !st.identity) || (r.path === 'start.workload' && st?.k === 'workload' && !st.workload); };
+  const saidHere = (r: Refusal) => startEmpty(r) || r.code === 'ParameterRequired' && (!!blocked && (!r.path || r.message === blocked.message || r.message.endsWith(': ' + blocked.message)) || [...missKeys].some((k) => (r.path ?? '').endsWith(k) || r.message.includes(`values.${k} is required`)));
   // the field of the block's panel a refusal names: a start's workload, folder or identity, or one of its values
   const fieldOf = (r: Refusal) => { const p = r.path ?? ''; const st = p.match(/^start\.(workload|scratch\.dir|external\.identity)$/); if (st) return `[data-cb-${({ workload: 'workload', 'scratch.dir': 'dir', 'external.identity': 'identity' } as Record<string, string>)[st[1]]}]`;
     const v = p.match(/^values\.(.+)$/); return v ? `[name="p.${CSS.escape(v[1])}"]` : ''; };
