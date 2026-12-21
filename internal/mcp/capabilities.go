@@ -23,17 +23,17 @@ const capabilitiesInstructions = "Call pacto_capabilities to learn which modes t
 // observed and delivery mean what they mean on the dashboard's
 // /api/capabilities.
 type capabilitiesAnswer struct {
-	Modes     []string           `json:"modes"`
-	Authoring []string           `json:"authoring"`
-	Fleet     bool               `json:"fleet"`
+	Modes     []string `json:"modes"`
+	Authoring []string `json:"authoring"`
+	Fleet     bool     `json:"fleet"`
 	// FleetSource says how the fleet was turned on and what it reads, so a
 	// fleet the person never passed --fleet for is no surprise (cold test
 	// r15 M21).
-	FleetSource string `json:"fleetSource,omitempty"`
-	Impact    bool               `json:"impact"`
-	Observed  bool               `json:"observed"`
-	Delivery  bool               `json:"delivery"`
-	Caller    capabilitiesCaller `json:"caller"`
+	FleetSource string             `json:"fleetSource,omitempty"`
+	Impact      bool               `json:"impact"`
+	Observed    bool               `json:"observed"`
+	Delivery    bool               `json:"delivery"`
+	Caller      capabilitiesCaller `json:"caller"`
 	// Writes says whether this server exposes a write tool to the caller,
 	// and WritesReason which ones, or why none (flow audit B14);
 	// Caller.ProposesDelivery is whether the caller may propose and cancel
