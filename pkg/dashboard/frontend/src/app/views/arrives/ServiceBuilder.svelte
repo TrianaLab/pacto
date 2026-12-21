@@ -39,7 +39,7 @@
   import LogView from '../../kit/LogView.svelte';
   import { attention, nextOf, deliverWords } from '../../data/attention.svelte.ts';
   import { requiredChecks, addressChecks, referenceChecks, versionChecks, nextSteps, defaultsIn, prereqChecks } from './review.ts';
-  import { prereqsOf, inCluster } from '../../data/prereq.ts';
+  import { prereqsOf, inCluster, internalIssuer, resolvedBy, blocksOfRevision, type PBlock } from '../../data/prereq.ts';
   import { edLoad, edSave, edGraph, edAvail, availIn, mapChanges, mapYaml, edDiff, readMap, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
   import { byEnvOrder } from '../../data/api/delivery.ts';
   import { uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, connect, changesOf, loadCanvas, saveCanvas, paletteOf, nameRank, svcGroupOrder, markPublished, gpRef, codeOf, loadPos, savePos, scopeLayout, freeCell, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, blockedOf, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, withAttached, versionOf, templateName, serviceSchema, pickMatch, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, looseOf, titled, kindSaid, dnsWords, attachName, boxRunWords, otherSvcNote, workloadSteps, attachDefaults, gatewayNote, routeApartCheck, connectWarn, routeWords, addressesOf, tunable, domainCheck, type GwFacts, type Where, issuerHint, defaultIssuer, blockCodeOf, prereqBlocks, standingPick, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
@@ -315,7 +315,11 @@
   const addrChecks = $derived(addressChecks(c.edges.filter((e) => e.kind === 'route' && !e.pub).map((e) => { const g = node(c, e.to)?.name ?? '', d = gwFacts[g]?.domains; return { name: `The route to ${scope} through ${g}`, lines: addrOf(e, g), noDomain: d ? runsIn.filter((x) => !d[x]) : [] }; })));
   // cold test 14 B3: the one prerequisite rule, as the approve dialog and the service page read it
   const prereqs = $derived(prereqsOf(prereqBlocks(c, c.nodes.find((n) => n.kind === 'service' && n.name === scope)?.id), { svc: scope, envs: runsIn, gateways: Object.fromEntries(Object.entries(gwFacts).map(([g, f]) => [g, f?.envs])) }));
-  const checks = $derived.by(() => [...routeChecks, ...addrChecks, ...prereqChecks(prereqs.filter((p) => p.code !== 'GatewayNotRunning' || !routeChecks.some((r) => r.code === 'RouteServesNoEnvironment'))), ...requiredChecks(c, offs), ...referenceChecks(c, offs), ...versionChecks(c, offs, accepts, scope), ...nextSteps(c, offs, { ver: nextV, envs: runsIn, svc: scope, me: me?.id }), ...(pv ? [{ code: 'preview-open', next: true, text: `The temporary environment ${pv.environment} keeps running until ${pv.expires ? localStamp(pv.expires) : 'its end'}: discard it from the bar once you are done trying the change.` }] : [])]);
+  // cold test 15 C1: what the published version needs, so Review says what this change resolves beside what stays open
+  let pubBlocks = $state<PBlock[]>([]);
+  $effect(() => { const s = scope; untrack(() => { pubBlocks = []; if (s) void boxesOf(s).then((b) => { if (scope === s && b) pubBlocks = blocksOfRevision(b); }, () => {}); }); });
+  const resolved = $derived(resolvedBy(prereqsOf(pubBlocks, { svc: scope, envs: runsIn, gateways: Object.fromEntries(Object.entries(gwFacts).map(([g, f]) => [g, f?.envs])), delivered: true }), prereqs));
+  const checks = $derived.by(() => [...routeChecks, ...addrChecks, ...prereqChecks([...prereqs.filter((p) => p.code !== 'GatewayNotRunning' || !routeChecks.some((r) => r.code === 'RouteServesNoEnvironment')), ...resolved]), ...requiredChecks(c, offs), ...referenceChecks(c, offs), ...versionChecks(c, offs, accepts, scope), ...nextSteps(c, offs, { ver: nextV, envs: runsIn, svc: scope, me: me?.id }), ...(pv ? [{ code: 'preview-open', next: true, text: `The temporary environment ${pv.environment} keeps running until ${pv.expires ? localStamp(pv.expires) : 'its end'}: discard it from the bar once you are done trying the change.` }] : [])]);
   // another team's shared gateways the change routes through: Who publishes says why that team does not sign (r5 C4)
   const gateways = $derived([...new Set(routeGws)].flatMap((g) => (gwFacts[g]?.owner && gwFacts[g].owner !== model?.team ? [{ name: g, owner: gwFacts[g].owner }] : [])));
   const callers = $derived((model?.consumers ?? []).map((x) => x.name));
@@ -575,7 +579,7 @@
     const r = connect(c, a, to, P, port);
     if ('why' in r) { say(r.why); if (r.options) choices = { from: a, ids: r.options }; return; }
     const was = node(c, r.from)?.name ?? '';
-    if (r.kind === 'attach') { nameAttached(r.from, r.to); presetIssuer(r.from, r.to); presetTarget(r.from); }
+    if (r.kind === 'attach') { nameAttached(r.from, r.to); presetIssuer(r.from, r.to); presetTarget(r.from); presetHost(r.from); }
     // cold test 13 C1: a rename the attach makes is said, never silent
     const renamed = r.kind === 'attach' && was && node(c, r.from)?.name !== was ? ` Renamed ${was} to ${node(c, r.from)?.name}, after what it goes on.` : '';
     if (!fold) { undo.push(before); edits++; }
@@ -614,6 +618,11 @@
   }
   // the values the target an attachable goes on recommends (attachDefaults, cold test 5 C5), over the catalog default only
   const recOf = (n: CNode) => { const e = c.edges.find((x) => x.kind === 'attach' && x.from === n.id); const t = e && e.to !== 'env' ? node(c, e.to) : undefined; return attachDefaults(offs.find((x) => x.n === n.offering), offs.find((x) => x.n === t?.offering)); };
+  // cold test 15 C5: the host the one host rule suggests is applied on attach, so publish never waits on a second click
+  function presetHost(from: string) {
+    const a = node(c, from), h = a ? hostOf(a) : '';
+    if (a && h && !a.values?.host) a.values = { ...(a.values ?? {}), host: h };
+  }
   function presetTarget(from: string) {
     const a = node(c, from), o = offs.find((x) => x.n === a?.offering); if (!a || !o) return;
     const set = Object.entries(recOf(a)).filter(([k]) => { const v = a.values?.[k] ?? ''; return !v || v === (o.tune.find((t) => t.k === k)?.def ?? ''); });
@@ -1051,7 +1060,7 @@
   // the schema the side panel's form draws: a route's gateway picks from the shared gateways, a storage location from
   // the backup's locations
   // C4: the host a certificate on a block names, suggested from that block and the installation's allowed domains
-  const hostOf = (n: CNode) => { const o = offs.find((x) => x.n === n.offering), t = o?.tune.find((x) => x.k === 'host'); const on = c.edges.find((e) => e.kind === 'attach' && e.from === n.id); const tn = on && on.to !== 'env' ? node(c, on.to) : undefined; return t && tn ? hostSuggest(c, tn, scope, [...new Set((t.p?.allowedList === 'domains' ? t.p.allowed ?? [] : []).flatMap((a) => a.values))]) : ''; };
+  const hostOf = (n: CNode) => { const o = offs.find((x) => x.n === n.offering), t = o?.tune.find((x) => x.k === 'host'); const on = c.edges.find((e) => e.kind === 'attach' && e.from === n.id); const tn = on && on.to !== 'env' ? node(c, on.to) : undefined; return t && tn ? hostSuggest(c, tn, scope, [...new Set((t.p?.allowedList === 'domains' ? t.p.allowed ?? [] : []).flatMap((a) => a.values))], String(n.values?.issuer ?? '')) : ''; };
   // the configurations of an offering this service has (or a new one no service claims yet): what a field naming one picks from
   const depNames = (dep: string) => c.nodes.filter((n) => n.kind === 'offering' && n.offering === dep && (!ownerOf(c, n.id) || ownerOf(c, n.id) === me?.id)).map((n) => n.name);
   // a field naming a configuration the service lacks: add one, and the field names it (cold test 3, C8)
@@ -1209,7 +1218,7 @@
             {@const bk = backupOf(selN)}{#if bk}<p class="more" data-cb-backed>Backed up by {bk.name}, once published.</p>
             {:else if backupKind(selN) && can}<button type="button" class="btn sm" data-cb-addbackup="1" onclick={() => addBackup(selN)}>Back up this database</button>{/if}{#if can}{#each attachActs(selN) as a (a)}<button type="button" class="btn sm cb-attachact" data-cb-attachact={a} title="Adds {a} on {selN.name}" onclick={() => attachTo(a, selN)}>Add {a}</button>{/each}{@render attachWhy(selN)}{/if}
             {@const yg = unplaced.has(selN.id) ? '' : youGet(selOff, selN.values ?? {})}{#if yg}<p class="more" data-cb-youget>{Object.keys(selN.values ?? {}).length ? 'As set below, you get' : 'By default you get'} {yg}. Change any of it below.</p>{/if}
-            {@const hs = hostOf(selN)}{#if hs}{@const tn = node(c, c.edges.find((e) => e.kind === 'attach' && e.from === selN.id)?.to ?? '')?.name ?? ''}<p class="more" data-cb-hostwhy>The host is the name the app reaches {tn} by: the certificate is valid for that name only, under a domain your platform allows. {inCluster(selN.values?.host || hs) ? `${selN.values?.host || hs} resolves inside the cluster, so it needs no DNS record.` : dnsWords(selN.values?.host || hs, tn)}</p>{/if}{#if hs && !selN.values?.host && can}<p class="more cb-usehost"><span>Suggested: <code class="mono">{hs}</code></span> <button type="button" class="btn sm" data-cb-usehost={hs} onclick={() => edit(() => { selN.values = { ...(selN.values ?? {}), host: hs }; })} title="Use the host {hs}">Use this host</button></p>{/if}
+            {@const hs = hostOf(selN)}{#if hs}{@const tn = node(c, c.edges.find((e) => e.kind === 'attach' && e.from === selN.id)?.to ?? '')?.name ?? ''}{@const iss0 = String(selN.values?.issuer ?? '')}<p class="more" data-cb-hostwhy>The host is the name the app reaches {tn} by: the certificate is valid for that name only, {internalIssuer(iss0) ? `under a domain your platform allows or, since ${iss0} is trusted only inside the platform, a name inside the cluster` : 'under a domain your platform allows'}. {inCluster(selN.values?.host || hs) ? `${selN.values?.host || hs} resolves inside the cluster, so it needs no DNS record.` : dnsWords(selN.values?.host || hs, tn)}</p>{/if}{#if hs && selN.values?.host !== hs && can}<p class="more cb-usehost"><span>Suggested: <code class="mono">{hs}</code>{inCluster(hs) ? ', which needs no DNS record' : ''}</span> <button type="button" class="btn sm" data-cb-usehost={hs} onclick={() => edit(() => { selN.values = { ...(selN.values ?? {}), host: hs }; })} title="Use the host {hs}">Use {hs}</button></p>{/if}
             {#if !selOff.tune.length}<p class="more" data-cb-nosettings>{NO_SETTINGS}</p>{:else if unplaced.has(selN.id)}<p class="more" data-cb-settingslater>Its settings follow from what it goes on: attach it first, and Pacto suggests them for that block.</p>{:else}<SchemaForm schema={formOf(selOff, selN)} vals={selN.values ?? {}} check={checkOf(selOff)} onset={() => edit(() => { selN.values = { ...(selN.values ?? {}) }; })} unchecked="Pacto checks these values when it plans the change." after={depAdd} eager addable={(dep) => can && !!selN && !selN.values?.gateway && palette.some((p) => p.offering === dep && !p.muted)} adddep={(k, dep) => selN && addDep(selN, k, dep)} />{/if}
             {@const iss = issuersOf(selOff)}{#if iss.length > 1}<ul class="more cb-issuers" data-cb-issuers aria-label="The issuers you can pick">{#each iss as i (i)}<li><span class="mono">{i}</span>: {issuerHint(i)}</li>{/each}</ul>{/if}
           {/if}

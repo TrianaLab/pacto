@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { toYaml, serviceSchema, pickMatch, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, routeApartCheck, connectWarn, addressesOf, tunable, attachablesOn, svcGroupOrder, workloadSteps, domainCheck, routeStatus, domainWords, templateName, paletteMatch, nameRank, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, NOT_CONNECTED, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, rankedTargets, unconnectedOf, looseOf, titled, unconnectedWords, node, tlsOf, tlsVars, tlsSnippet, tlsSecret, tlsSecretAll, resourceName, attachName, boxRunWords, otherSvcNote, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
+import { hostError } from '../../data/prereq.ts';
 import type { Off, Gp } from '../../data/api/offerings.ts';
 import { scene, shapeOf, SHAPE, type INode } from '../../iso/geo.ts';
 
@@ -648,9 +649,25 @@ describe('the canvas model (#452 Lane M)', () => {
     const a = svc(c, 'payments-webhooks'), db = offering(c, 'postgresql'), route = addNode(c, { kind: 'offering', name: 'web', offering: 'http-route', values: { host: 'pay.example.com' } });
     expect(hostSuggest(c, route, 'payments-webhooks', []), 'a route: its own host').toBe('pay.example.com');
     expect(hostSuggest(c, db, 'payments-webhooks', ['example.com', 'example.org'])).toBe('postgresql.payments-webhooks.example.com');
-    expect(hostSuggest(c, db, 'payments-webhooks', ['*.apps.example.com'])).toBe('postgresql.payments-webhooks.apps.example.com');
+    // cold test 15 B1: a wildcard entry allows no host under it at plan, so nothing is suggested under it
+    expect(hostSuggest(c, db, 'payments-webhooks', ['*.apps.example.com'])).toBe('');
     expect(hostSuggest(c, db, 'payments-webhooks', []), 'no domain known: no guess').toBe('');
     expect(hostSuggest(c, a, 'payments-webhooks', ['example.com'])).toBe('payments-webhooks.example.com');
+  });
+
+  it('cold test 15 B1: an internal issuer gets the name the app reaches, and every suggestion passes the one host rule', () => {
+    const c = empty();
+    const a = svc(c, 'payments-webhooks'), db = offering(c, 'postgresql'), route = addNode(c, { kind: 'offering', name: 'web', offering: 'http-route', values: { host: 'pay.example.com' } });
+    const ds = ['apps.example.io', 'shop.example.com'];
+    expect(hostSuggest(c, db, 'payments-webhooks', ds, 'internal-ca'), 'POSTGRESQL_HOST, no DNS').toBe('postgresql');
+    expect(hostSuggest(c, db, 'payments-webhooks', ds, 'public-ca')).toBe('postgresql.payments-webhooks.apps.example.io');
+    expect(hostSuggest(c, route, 'payments-webhooks', ds, 'public-ca'), 'a route host outside the domains is never offered').toBe('web.payments-webhooks.apps.example.io');
+    for (const issuer of ['internal-ca', 'public-ca', 'letsencrypt', ''])
+      for (const t of [a, db, route])
+        for (const d of [ds, ['example.com'], ['*.apps.example.com']]) {
+          const h = hostSuggest(c, t, 'payments-webhooks', d, issuer);
+          if (h) expect(hostError(h, issuer, d), `${t.name} ${issuer} ${h}`).toBe('');
+        }
   });
 
   it('C5: an attachable is drawn under what it attaches to, never as a dependency of the service', () => {

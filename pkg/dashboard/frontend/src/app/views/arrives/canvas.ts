@@ -8,7 +8,7 @@ import { requestEdit, type Off, type Gp, type Tune } from '../../data/api/offeri
 import type { Refusal } from '../../data/errors.ts';
 import { andList } from '../../kit/kit.ts';
 import { NO_PIT } from '../../kit/vocab.ts';
-import type { PBlock } from '../../data/prereq.ts';
+import { hostError, internalIssuer, type PBlock } from '../../data/prereq.ts';
 import type { BlockChangeBody } from '../../../lib/api.ts';
 import { routeSign, teamWords } from '../../data/changeFlow.ts';
 import { kindOfOffering, nameUnits, type IPlat } from '../../iso/geo.ts';
@@ -1001,12 +1001,15 @@ export function youGet(o: Pick<Off, 'tune'>, vals: Readonly<Record<string, unkno
 // cold test 13 C4, the one DNS sentence for a certificate's host, read where the host is suggested and where the connection
 // shows it: Pacto creates no record, so TLS to it fails until someone adds one, and who does
 export const dnsWords = (host: string, target: string) => `Pacto creates no DNS record for ${host}: until your platform team adds one that points it at ${target}, the app cannot reach ${target} by that name and TLS fails. Ask them before you deliver.`;
-export function hostSuggest(c: Canvas, target: CNode, scope: string, domains: readonly string[]): string {
+// cold test 15 B1: every suggestion passes the one host rule (data/prereq.ts hostError) before it is shown, so Pacto never
+// offers a host its own check refuses. An issuer trusted only inside the platform gets the name the app already reaches the
+// target by (the Service, POSTGRESQL_HOST), which needs no DNS record; any other issuer a host under an allowed domain.
+export function hostSuggest(c: Canvas, target: CNode, scope: string, domains: readonly string[], issuer = ''): string {
   const own = Object.entries(target.values ?? {}).find(([k, v]) => /(^|\.)host$/.test(k) && v)?.[1];
-  if (own) return own;
   const d = domains[0]?.replace(/^\*\./, '');
-  if (!d) return '';
-  return target.kind === 'service' ? `${target.name}.${d}` : `${target.name}.${scope}.${d}`;
+  const outside = d ? (target.kind === 'service' ? `${target.name}.${d}` : `${target.name}.${scope}.${d}`) : '';
+  // no domain known reads as a list not read, so a target's own host is still offered (the plan judges it)
+  return [own, internalIssuer(issuer) ? target.name : '', outside].find((h) => !!h && !hostError(h, issuer, domains.length ? domains : undefined)) ?? '';
 }
 // C5: the connections the drawing draws: a claim on a block that goes on another (a certificate on the database) is
 // drawn as that attachment only, so it never reads as something the service calls or uses

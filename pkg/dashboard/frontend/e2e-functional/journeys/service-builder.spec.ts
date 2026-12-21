@@ -163,10 +163,14 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('[data-cf-review] ~ [data-act-why]')).not.toContainText('goes on nothing yet');
     // the rename the attach makes is said, never silent
     await expect(page.locator('#toast')).toContainText('Renamed certificate to postgresql-certificate');
-    // attached, its host is suggested with the plain DNS warning: Pacto creates no record, the platform team adds it
+    // cold test 15 B1 and C5: attached with the internal issuer, it takes the name the app already reaches postgresql by
+    // (POSTGRESQL_HOST) at once, which needs no DNS record, and the form's own check accepts it
     await named(page, 'postgresql-certificate').click();
-    await expect(view(page).locator('[data-cb-hostwhy]')).toContainText('Pacto creates no DNS record');
-    await expect(view(page).locator('[data-cb-missing]')).toContainText(/host/);
+    await expect(view(page).locator('[data-cb-hostwhy]')).toContainText('postgresql resolves inside the cluster, so it needs no DNS record');
+    await expect(view(page).locator('.cb-side input[name="p.host"]')).toHaveValue('postgresql');
+    await expect(view(page).locator('[data-sf-live="host"]')).toHaveCount(0);
+    await expect(view(page).locator('[data-cb-missing]:has-text("host")')).toHaveCount(0);
+    await expect(view(page).locator('[data-cb-usehost]'), 'nothing left to suggest').toHaveCount(0);
   });
 
   test('[UC-SERVICE-BUILD] edge: cold test 13 M1 each block placed lands inside the stage with its label, even past the zoom floor', async ({ page }) => {
@@ -581,7 +585,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('[data-cb-conn-how]')).toContainText('environment variable');
     // B5: it leads with what the app gets; renaming is a secondary action with no placeholder that reads as a value, its
     // bulk button one short line
-    await expect(view(page).locator('[data-cb-conn-gets]')).toHaveText(/^Your app gets \d+ environment variables, named exactly as the container sees them/);
+    await expect(view(page).locator('[data-cb-conn-gets]')).toHaveText(/^Your app reads \d+ environment variables, named exactly as the container sees them/);
     // cold test 11 C3: NAME=example as the container sees it, prefixed by its block from the start
     await expect(view(page).locator('[data-cb-conn-vars] li code').first(), 'r4 C4: each variable in code').toHaveText(/^POSTGRESQL_[A-Z_]+=.+$/);
     // Pacto names each variable by its configuration already (POSTGRESQL_URI), so renaming stays folded until asked for

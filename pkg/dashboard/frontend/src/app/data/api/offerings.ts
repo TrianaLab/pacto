@@ -124,7 +124,7 @@ export function inputSchemaOf(tune: readonly Tune[]): JsonSchema {
     const leaf: JsonSchema = {
       type: p?.type || (t.kind === 'range' ? 'number' : 'string'),
       ...(t.vals && p?.type !== 'boolean' ? { enum: t.vals } : al && p?.allowedList !== 'domains' ? { enum: al } : {}),
-      ...(al && p?.allowedList === 'domains' ? { 'x-pacto-allowed': 'domains', 'x-pacto-domains': al } : {}),
+      ...(al && p?.allowedList === 'domains' ? { 'x-pacto-allowed': 'domains', 'x-pacto-domains': al } : p?.allowedList ? { 'x-pacto-allowed': p.allowedList } : {}),
       ...(p?.minimum != null ? { minimum: p.minimum } : {}), ...(p?.maximum != null ? { maximum: p.maximum } : {}),
       ...(p?.exclusiveMinimum != null ? { exclusiveMinimum: p.exclusiveMinimum } : {}), ...(p?.exclusiveMaximum != null ? { exclusiveMaximum: p.exclusiveMaximum } : {}),
       ...(t.def != null ? { default: t.def } : {}), ...(p?.sensitive ? { writeOnly: true } : {}), ...(p?.tier === 'tunable' || !p ? { 'x-pacto-tier': 'tunable' } : {}),
