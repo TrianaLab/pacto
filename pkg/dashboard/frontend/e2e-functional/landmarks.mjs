@@ -6,7 +6,7 @@ import * as ENV from './env.mjs';
 import fs from 'fs';
 const NM = ENV.NM;
 const { chromium } = await import(NM + 'playwright/index.mjs');
-const yaml = (await import(NM + 'js-yaml/index.js')).default;
+const yaml = await import(NM + 'js-yaml/dist/js-yaml.mjs');
 const { memServe } = await import('./serve-mem.mjs');
 const map = yaml.load(fs.readFileSync(new URL('./route-map.yaml', import.meta.url).pathname, 'utf8'));
 const BASE = `${ENV.PAGE}?live=0`;

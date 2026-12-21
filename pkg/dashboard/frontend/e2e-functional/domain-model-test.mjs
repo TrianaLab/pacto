@@ -9,7 +9,7 @@ import * as ENV from './env.mjs';
 import { real } from './names.mjs';
 import { badValue, codeEnumHits } from './domain-model-lib.mjs';
 const { chromium } = await import(ENV.NM + 'playwright/index.mjs');
-const yaml = (await import(ENV.NM + 'js-yaml/index.js')).default;
+const yaml = await import(ENV.NM + 'js-yaml/dist/js-yaml.mjs');
 const { memServe } = await import('./serve-mem.mjs');
 const { REAL_ROUTES } = await import('./vqa-routes.mjs');
 const MODEL = yaml.load(fs.readFileSync(new URL('./domain-model.yaml', import.meta.url), 'utf8'));

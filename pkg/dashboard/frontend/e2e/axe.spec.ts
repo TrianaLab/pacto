@@ -2,7 +2,6 @@ import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-// @ts-expect-error js-yaml ships no type declarations
 import { load } from 'js-yaml';
 import { appReady, loaded, settle } from './page';
 

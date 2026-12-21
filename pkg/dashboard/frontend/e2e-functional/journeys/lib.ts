@@ -4,7 +4,7 @@ import { expect, test as base, type Page, type Locator } from '@playwright/test'
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import yaml from 'js-yaml';
+import * as yaml from 'js-yaml';
 import { lint, hrefLint } from '../copy-lint.mjs';
 
 export const LIVE = !!process.env.BASE_URL;

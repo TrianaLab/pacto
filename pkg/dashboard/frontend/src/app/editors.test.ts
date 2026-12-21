@@ -5,7 +5,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
-// @ts-expect-error js-yaml ships no type declarations
 import { load } from 'js-yaml';
 
 const APP = __dirname;
