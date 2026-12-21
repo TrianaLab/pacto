@@ -12,7 +12,7 @@ import fs from 'fs';
 import path from 'path';
 import { execFileSync } from 'child_process';
 import { fileURLToPath } from 'url';
-import yaml from 'js-yaml';
+import * as yaml from 'js-yaml';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FE = path.join(HERE, '..');

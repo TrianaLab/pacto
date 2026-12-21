@@ -1,7 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-// @ts-expect-error js-yaml ships no type declarations
 import { load } from 'js-yaml';
 import { loaded, machineFactor } from './page';
 import { overlapCheck } from './iso-overlap';

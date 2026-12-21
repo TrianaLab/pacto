@@ -11,7 +11,7 @@ const gt = async (p, u) => { for (let i = 0; ; i++) { try { return await p.goto(
 // every value against the offering's schema and Publish the request hands the owners the exact change. A check on a route
 // this build does not port (data-port=pending) prints a skip line and never counts as a pass.
 if (ENV.REAL) {
-  const fs = await import('fs'); const yaml = (await import(NM + 'js-yaml/index.js')).default; const { N } = await import('./names.mjs');
+  const fs = await import('fs'); const yaml = await import(NM + 'js-yaml/dist/js-yaml.mjs'); const { N } = await import('./names.mjs');
   const skip = (m) => out.push('skip ' + m); const svc = N.invoices, gp = N['go-http-postgres'];
   const at = async (p, h, sel) => { await gt(p, BASE + h); await p.waitForFunction((s) => document.querySelector(s) || document.querySelector('main [data-port="pending"]'), sel, { timeout: 20000 }).catch(() => {}); return !(await p.locator('main [data-port="pending"]').count()); };
   for (const [w, h] of [[1440, 900], [390, 844]]) { const c = await b.newContext({ viewport: { width: w, height: h } }); await memServe(c); const p = await c.newPage(); p.setDefaultTimeout(8000); p.on('pageerror', (e) => errs.push(e.message)); try {
