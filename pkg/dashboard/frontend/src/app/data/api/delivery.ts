@@ -188,12 +188,13 @@ export function runWord(o: { comp: string; verified: boolean }): string {
   if (o.comp && o.comp !== 'Unknown') return complianceWord(o.comp);
   return o.verified ? 'verified by its Stage' : 'unknown';
 }
-export function isoDlv(env: Env | null, service: string, targets: Placed[] = [], platform?: string[]): IsoDlv {
+// hub: the name of the cluster Pacto runs on, when read, which a Stage that names no cluster runs on
+export function isoDlv(env: Env | null, service: string, targets: Placed[] = [], platform?: string[], hub = ''): IsoDlv {
   const ladders = env ? graphOf(env).ladders : [];
   const order = platform ?? envOrderOf(env);
   const ladderOf = (rows: IsoDlv['rows']) => ladders.find((l) => rows.some((r) => l.path.includes(r.env))) ?? null;
   const rolling = [...new Set((env?.moving ?? []).filter((m) => m.service === service && m.state !== 'waiting').map((m) => m.environment))];
-  const rows = (env?.environments ?? []).filter((r) => r.service === service).map((r) => ({ env: r.environment, cluster: r.cluster || 'this cluster', held: r.failed || r.frozen || r.held > 0, unknown: !!r.heldUnknown, ver: r.version ?? '', wait: r.held > 0 ? waitSubject(r) : '', verified: !!r.verified }));
+  const rows = (env?.environments ?? []).filter((r) => r.service === service).map((r) => ({ env: r.environment, cluster: r.cluster || hub || 'this cluster', held: r.failed || r.frozen || r.held > 0, unknown: !!r.heldUnknown, ver: r.version ?? '', wait: r.held > 0 ? waitSubject(r) : '', verified: !!r.verified }));
   if (rows.length) { const lad = ladderOf(rows); return { ladder: lad && { id: lad.id, name: lad.name, path: lad.path, gates: lad.gates }, rows, order, from: 'stages', why: '', rolling }; }
   const seen = new Set<string>();
   const placed = targets.filter((t) => t.env && !seen.has(t.env + '|' + t.cluster) && !!seen.add(t.env + '|' + t.cluster)).map((t) => ({ env: t.env, cluster: t.cluster, held: false, unknown: false, ver: t.version }));

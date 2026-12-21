@@ -60,6 +60,8 @@
    never hides anything; a district inside a district tints stronger. Kinds keep their pastel on the boxes, states too */
 .iso-p.district .qt { fill: var(--iso-plat-top); fill-opacity: .6; } .iso-p.district:is(.d1, .d2) .qt { fill-opacity: 1; }
 .iso-p.district polygon { stroke: var(--iso-edge); stroke-opacity: .5; stroke-dasharray: 6 4; }
+/* a cluster in an environment (maintainer 2026-12-21): one solid pad on its step, the service standing on it */
+.iso-p.district.cluster .qt { fill: var(--iso-label-bg); fill-opacity: 1; } .iso-p.district.cluster polygon { stroke-opacity: .9; stroke-dasharray: none; }
 /* a signpost: a district's or a step's name on a screen-aligned plate on a post at its front corner, with a chip (a count,
    or what runs on a step), painted after every volume; the plate zooms to its area */
 .iso-sign { cursor: zoom-in; } .iso-sign:focus-visible { outline: none; }
@@ -71,7 +73,7 @@
 /* a plate the layout moved off a volume points back at its model */
 .iso-n .pl .ld, .iso-lds .ld { fill: none; stroke: var(--iso-label-line); stroke-width: 1; stroke-dasharray: 2 2; }
 /* delivery ladder (ladderStack, feedback 7): reached steps lit on the accent the 2D ladder uses for reached rungs, the
-   current step outlined with its "now" flag, steps ahead muted; only problems glow; the track joins the steps in order and
+   current step outlined, steps ahead muted; only problems glow; the track joins the steps in order and
    a gate is a barrier across it, failed in the error tone on the barrier itself */
 .iso-p.rung .qt { fill: var(--iso-plat-top-7); }
 .iso-p.reached .qt { fill: var(--iso-plat-top-20); } .iso-p.reached .ql { fill: var(--iso-plat-l-14); } .iso-p.reached .qr { fill: var(--iso-plat-r-10); }
@@ -88,7 +90,6 @@
 .iso-p .qt, .iso-p polygon, .iso-n use, .iso-p { transition: fill var(--motion-feedback), stroke var(--motion-feedback), opacity var(--motion-feedback), filter var(--motion-feedback); } /* reduced motion zeroes --dur-1 */
 .iso-flag rect { fill: var(--iso-label-bg); stroke: var(--iso-label-line); stroke-width: 1; } .iso-flag .stem { stroke: var(--iso-label-line); stroke-width: 1.2; }
 .iso-svg .iso-flag text { font-family: var(--font-svg); }
-.iso-flag.now rect { fill: var(--c-accent); stroke: var(--c-accent); } .iso-flag.now text { fill: var(--c-on-accent); } .iso-flag.now .stem { stroke: var(--c-accent); }
 .iso-flag[data-href] { cursor: pointer; } .iso-flag[data-href]:is(:hover, :focus-visible) rect { stroke: var(--c-accent); stroke-width: 2; } .iso-flag:focus-visible { outline: none; }
 /* chunking: Stage, cluster and target names wait for hover, focus or the near zoom level; problems always show theirs */
 .iso-svg .pl.q { display: none; } .iso-svg.lod-near .pl.q:not(.hide), .iso-n:is(:hover, :focus-visible) .pl.q { display: inline; }
@@ -112,7 +113,7 @@
 .iso-leg .edges .flw { animation: none; }
 .iso-leg-x { position: sticky; inset-block-start: 0; float: right; }
 .iso-leg ul.side { grid-template-columns: 1fr; margin-block-end: var(--sp-2); } .iso-leg .side li small { grid-column: 2; }
-.iso-note { position: absolute; inset-block-end: 8px; inset-inline-start: var(--sp-3); z-index: var(--z-raised); max-inline-size: calc(100% - 80px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0; font-size: var(--text-xs); color: var(--c-text-3); background: var(--iso-note-bg); padding: var(--iso-2) var(--iso-gap-6); border-radius: var(--radius-xs); pointer-events: none; }
+.iso-note { position: absolute; inset-block-end: 8px; inset-inline-start: var(--sp-3); z-index: var(--z-raised); max-inline-size: calc(100% - 80px); margin: 0; font-size: var(--text-xs); color: var(--c-text-3); background: var(--iso-note-bg); padding: var(--iso-2) var(--iso-gap-6); border-radius: var(--radius-xs); pointer-events: none; }
 @media (max-width: 640px) { .iso-note { display: none; } .iso-fig { block-size: 70vh; } }
 /* labels that would touch something wait for hover; below a readable size every label waits */
 .iso-svg .pl.hide, .iso-svg .lb.hide { display: none; }

@@ -7,9 +7,10 @@ import IsoStage from './IsoStage.svelte';
 import IsoModel from './IsoModel.svelte';
 import IsoMini from './IsoMini.svelte';
 import { readFileSync } from 'node:fs';
-import { scene, fits, grown, resized, scaleIn, EDIT_MIN, ladderStack, sat, shapeOf, SHAPE, plateLines, kindOfOffering, kindCls, M, type INode, type IPlat, type IEdge, type Scene, type StackIn } from './geo.ts';
+import { scene, fits, grown, resized, scaleIn, EDIT_MIN, ladderStack, rowsOf, sat, shapeOf, SHAPE, plateLines, kindOfOffering, kindCls, M, type INode, type IPlat, type IEdge, type Scene, type StackIn } from './geo.ts';
 import { neighbourhood, deliveryRungs, ladderRows, versionRunsIn, stagesScene, ladderScene, focusScene } from './scenes.ts';
-import { isoDlv } from '../data/api/delivery.ts';
+import { isoDlv, type Gate } from '../data/api/delivery.ts';
+import { changeGates } from '../data/verdict.ts';
 import { ringOf } from '../data/api/entity.ts';
 import { canonAll } from '../kit/canon.ts';
 import { measure } from '../kit/focus.ts';
@@ -93,11 +94,10 @@ describe('ladderStack draws the ladder as steps on one track (feedback 7)', () =
     expect(gates.length).toBeGreaterThan(0);
     for (const g of gates) { expect(g.kind).toBe(g.state === 'ok' ? 'gate-open' : 'gate-closed'); expect(g.kl).toMatch(/^gate · (open|closed|failed|state unknown)/); expect(g.focus).not.toBe(false); const y = tr[0].path![0][1]; expect(g.y).toBeCloseTo(y); }
   });
-  it('marks reached, now and ahead, flags now, and folds a fourth cluster into a chip', () => {
+  it('marks reached, now and ahead and folds a fourth cluster into a chip', () => {
     const p = sc().plats.filter((x) => x.cls?.startsWith('rung'));
     expect(p.map((r) => r.cls)).toEqual(['rung reached', 'rung now', 'rung ahead', 'rung ahead']);
-    expect(p[1].flags).toEqual([{ text: 'now · v1.2.0', cls: 'now' }]);
-    expect(p[2].flags?.[0]).toMatchObject({ text: '+2 clusters', href: '#/stages/svc/audit' });
+    expect(p[2].flags).toEqual([expect.objectContaining({ text: '+2 clusters', href: '#/stages/svc/audit' })]);
     expect(build('x', fx['nested-ladder-expanded']).plats.flatMap((r) => r.flags ?? [])).toEqual([]);
   });
   it('makes only problems glow and mutes what is ahead', () => {
@@ -208,7 +208,9 @@ describe('the scenes on real data', () => {
   });
   it('draws a Build ladder with its declared offerings and the services that provide them', () => {
     const sc = ladderScene({ id: 'l', name: 'default', path: ['dev', 'prod'], gates: {}, services: 3 }, [{ id: 'dev', name: 'dev', envs: [{ name: 'eu', st: 'held' }] }], [{ n: 'redis', v: '7', life: 'active', prov: 'declared', src: 'provided by cache-svc' }, { n: 'seen', v: '', life: 'unknown', prov: 'inferred', src: '' }]);
-    expect(sc.nodes.map((n) => n.name)).toEqual(['default', 'eu', 'redis', 'cache-svc']);
+    // the cluster is an area on its step, named once, never a model
+    expect(sc.nodes.map((n) => n.name)).toEqual(['default', 'redis', 'cache-svc']);
+    expect(sc.plats.filter((p) => p.ent === 'cluster:eu').map((p) => p.label)).toEqual(['eu']);
     expect(sc.plats.find((p) => p.label === 'dev')!.state).toBe('attention');
   });
   it('folds a ladder carrying more than seven offerings into six and a "+N more" model that lists the rest', () => {
@@ -712,5 +714,70 @@ describe('cold test 14 M2: the edit camera after a draft change', () => {
     expect(scaleIn(1000, 600, editCamera(1000, 600, [0, 0, 3000, 2000], 1))).toBeCloseTo(EDIT_MIN);
     // a scale below the floor that still shows the drawing whole is kept, never a missing camera
     expect(scaleIn(1000, 600, editCamera(1000, 600, [0, 0, 600, 300], 0.5))).toBeCloseTo(0.5);
+  });
+});
+
+/* ── One drawn object per model entity (maintainer 2026-12-21): a cluster in an environment is one area named once in the
+   drawing, the service one object on it, and the caption says what is happening ── */
+describe('one drawn object per model entity', () => {
+  const cl = (name: string): INode => ({ kind: 'cluster-member', name, state: 'ok' });
+  const rung = (env: string, cs: string[]) => ({ env: { kind: 'environment', name: env, state: 'ok' as const }, clusters: cs.map(cl) });
+  it('rowsOf keeps a cluster on its row from step to step and folds a step past the cap into its chip', () => {
+    const R = rowsOf([rung('dev', ['a', 'b']), rung('test', ['c', 'b']), rung('prod', ['a', 'b', 'c', 'd'])], 3);
+    expect(R.rows.map((r) => r.map((c) => c?.name ?? null))).toEqual([['a', 'b'], ['c', 'b'], ['c', 'b', 'a']]);
+    expect([R.more, R.n]).toEqual([[0, 0, 1], 3]);
+  });
+  it('ladderStack draws one area per cluster and step, names each cluster once and stands one object for the service on it', () => {
+    const nodes: INode[] = [], plats: IPlat[] = [], edges: IEdge[] = [];
+    const svcOn = (env: string, c: string, kind: string): { n: INode; cluster: string } => ({ cluster: c, n: { kind: 'service', name: 'v1', ent: `stand:${env}/${c}`, state: 'ok', sub: `x · ${kind}` } });
+    ladderStack({ add: (o) => { o.id = nodes.length; nodes.push(o); return o; }, plats, edges, expanded: true, ladder: { kind: 'service', name: 'svc', state: 'ok' },
+      rungs: ['test', 'prod'].map((env) => ({ ...rung(env, ['hub']), stages: [svcOn(env, 'hub', 'Stage')], targets: [svcOn(env, 'hub', 'target w')] })) });
+    const areas = plats.filter((p) => p.ent === 'cluster:hub');
+    expect(areas.map((p) => p.label)).toEqual(['hub', '']);
+    expect(nodes.filter((n) => n.kind === 'cluster-member')).toEqual([]);
+    const on = nodes.filter((n) => n.ent?.startsWith('stand:'));
+    expect(on.map((n) => n.ent)).toEqual(['stand:test/hub', 'stand:prod/hub']);
+    expect(on[0].sub).toBe('x · Stage · target w');
+    on.forEach((n, i) => { const a = areas[i]; expect(n.x! > a.x && n.x! < a.x + a.w && n.y! > a.y && n.y! < a.y + a.d && n.z === a.z).toBe(true); });
+  });
+  const hubSvc = (gates: Record<string, Gate[]>) => {
+    const t = (env: string, version: string) => ({ key: `u/${env}/Deployment/payouts`, name: 'payouts', cluster: 'hub-eu-west', ns: env, state: 'ok', comp: 'Compliant', env, version, match: 'exact', findings: 0, first: '' });
+    return svc({ name: 'payouts', version: '1.3.0', targets: [t('test', '1.3.0'), t('prod', '1.2.0')] as never,
+      dlv: { ladder: { id: 'main', name: 'main', path: ['test', 'prod'], gates }, rows: [{ env: 'test', cluster: 'this cluster', held: false, unknown: false, ver: '1.2.0' }, { env: 'prod', cluster: 'this cluster', held: false, unknown: false, ver: '1.2.0' }], from: 'stages', why: '' } });
+  };
+  const gs = [{ type: 'readiness', label: 'readiness', state: 'clear', rule: '', stages: 1 }, { type: 'approval', label: 'approval', state: 'clear', rule: '', stages: 1 }] as never;
+  it('merges a Stage that names no cluster with the one cluster its targets run on, and says what happens in one sentence', () => {
+    const m = hubSvc({ 'test>prod': gs }); const d = deliveryRungs(m, { targets: m.targets })!;
+    expect(d.rungs.map((r) => r.clusters!.map((c) => c.name))).toEqual([['hub-eu-west'], ['hub-eu-west']]);
+    expect(d.rungs.map((r) => r.stages!.map((x) => x.n.name))).toEqual([['v1.3.0'], ['v1.2.0']]);
+    const first = changeGates(gs)[0].label;
+    expect(d.said).toBe(`payouts runs on cluster hub-eu-west: v1.3.0 in test and v1.2.0 in prod, and the ${first} gate and 1 more stand between test and prod.`);
+    const sc = stagesScene({ ...m, state: 'ok' });
+    expect(sc.note!.startsWith(d.said)).toBe(true);
+    expect(sc.note).not.toMatch(/this cluster/);
+    // every drawn object maps to one entity: no entity is two models, none is named twice
+    const L = scene(sc);
+    const ents = L.nodes.map((o) => o.ent);
+    expect(new Set(ents).size).toBe(ents.length);
+    const names = [...L.nodes.filter((o) => o.plate).map((o) => o.ent), ...L.signs.map((g) => g.ent)];
+    expect(new Set(names).size).toBe(names.length);
+    expect(L.signs.filter((g) => g.text === 'hub-eu-west')).toHaveLength(1);
+  });
+  it('names each cluster beside the environment when the environments run on different clusters', () => {
+    const m = hubSvc({}); m.targets[1] = { ...m.targets[1], cluster: 'eu-prod' }; m.dlv!.rows[1] = { ...m.dlv!.rows[1], cluster: 'eu-prod' };
+    expect(deliveryRungs(m)!.said).toBe('payouts runs v1.3.0 in test on hub-eu-west and v1.2.0 in prod on eu-prod.');
+  });
+  it('focusScene draws an entity a side lists twice once, and one both sides list once with a conduit each way', () => {
+    const sc = focusScene({ center: { label: 'pay', tone: 'ok' }, lt: 'Uses', left: [{ label: 'platform', ent: 'dom:platform', sub: '2 dependencies' }, { label: 'repository', sub: 'host' }, { label: 'repository', sub: 'sdk', tone: 'err' }],
+      rt: 'Used by', right: [{ label: 'platform', ent: 'dom:platform', sub: '43 dependencies' }, { label: 'orders', ent: 'dom:orders' }] }, 'domain');
+    expect(sc.nodes.map((n) => [n.name, n.sub])).toEqual([['pay', undefined], ['platform', '2 dependencies'], ['repository', 'host · sdk'], ['orders', undefined]]);
+    expect(sc.nodes.find((n) => n.name === 'repository')!.state).toBe('breaking');
+    const pl = sc.nodes.find((n) => n.name === 'platform')!, me = sc.nodes[0];
+    expect(sc.edges.filter((e) => e.ids === `${pl.id} ${me.id}` || e.ids === `${me.id} ${pl.id}`)).toHaveLength(2);
+  });
+  it('keeps every shown label off the geometry: the step faces and the track', () => {
+    const m = hubSvc({ 'test>prod': gs }); const L = scene(stagesScene({ ...m, state: 'ok' }));
+    const geo = L.occ.filter((o) => o.id === 'g'); expect(geo.length).toBeGreaterThan(0);
+    for (const a of L.occ.filter((o) => !o.id)) for (const g of geo) expect(sat(a.q, g.q)).toBe(false);
   });
 });
