@@ -394,6 +394,9 @@ describe('a data box\'s restore and backup dialogs', () => {
     expect(d.querySelector<HTMLInputElement>('input[value=pitr]')!.disabled).toBe(true);
     expect(d.querySelector<HTMLButtonElement>('.dlg-foot .btn.primary')!.disabled).toBe(true);
     expect(d.querySelector('[data-why-disabled]')!.textContent).toMatch(/no backup to restore from/);
+    // cold test 15 M5: with nothing to restore from, no empty Backup list or namespace field is drawn to be cut off
+    expect(d.querySelector('select[data-opf=snap]')).toBeNull();
+    expect(d.querySelector('[data-op-tns]')).toBeNull();
   });
 
   it('speaks plain words: no installation level, operation type, gate or cluster object, and the time with its timezone (C6)', async () => {
