@@ -7,7 +7,9 @@ const drawn = new Set<HTMLElement>();
 const seen = $state({ v: 0 });
 // where an AgentPrompt may stand (a header, a dialog, a list header that asks about the whole list): one elsewhere is off
 export const AP_SLOT = '.ph, [role=dialog], [data-ask]';
-const counts = (x: HTMLElement) => (x.classList.contains('ap-text') ? !!x.closest(AP_SLOT) : true);
+// an entry counts where a reader can see its place: one inside a hidden header (a full-screen map's) yields to one on show
+const shown = (x: HTMLElement) => x.parentElement?.checkVisibility?.() ?? true;
+const counts = (x: HTMLElement) => shown(x) && (x.classList.contains('ap-text') ? !!x.closest(AP_SLOT) : true);
 const screenOf = (x: Element) => x.closest('[role=dialog]') ?? x.closest('main .view') ?? x.closest('main') ?? document.body;
 
 // register(el) in an $effect: its cleanup unregisters

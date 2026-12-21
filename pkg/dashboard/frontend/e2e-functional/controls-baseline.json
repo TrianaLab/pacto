@@ -1868,21 +1868,17 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:*#-#-# # · *:*:ref:refs/": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:*#-#-# # · *:*:ref:re": {
    "kind": "link",
    "eff": "nav"
   },
-  "link:*#-#-# # · *:*:ref:refs": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "button:Ask for this change": {
+  "button:Ask to remove": {
    "kind": "button",
    "eff": "text+ctl"
+  },
+  "link:*#-#-# # · *:*:ref:ref": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "build-registry@390": {
@@ -1937,10 +1933,6 @@
   "link:Sources# signed versions": {
    "kind": "link",
    "eff": "nav"
-  },
-  "button:Ask for this change": {
-   "kind": "button",
-   "eff": "text+ctl"
   },
   "button:Ask to remove imported * *": {
    "kind": "button",
@@ -2017,15 +2009,15 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:*#-#-# # · *:*:ref:refs/": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:*#-#-# # · *:*:ref:re": {
    "kind": "link",
    "eff": "nav"
   },
-  "link:*#-#-# # · *:*:ref:refs": {
+  "button:Ask to remove": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "link:*#-#-# # · *:*:ref:ref": {
    "kind": "link",
    "eff": "nav"
   }
@@ -6172,15 +6164,15 @@
    "kind": "link",
    "eff": "nav"
   },
-  "button:*# change · # target": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
   "link:◆Approve * # to prodWaiting for a person.": {
    "kind": "link",
    "eff": "nav"
   },
   "link:◆Approve the trust of * in prodWaiting for a per": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:# * # → * to *": {
    "kind": "link",
    "eff": "nav"
   }
@@ -6757,23 +6749,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "button:Copy sha#b#bfdf#c#abb#b#ed#b#d#ee#c#dddae#cc#cb": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#cf#d#b#c#d#a#a#ef#b#a#bbc": {
-   "kind": "button",
-   "eff": "toast"
-  },
   "button:Copy sha#f#e#d#c#a#a#da#df#d#": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#a#e#e#a#ea#af#f#aa#b#a#cece#ba#ee#e": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#ddb#c#af#e#c#e#bb#a#c#a#": {
    "kind": "button",
    "eff": "toast"
   },
@@ -6781,35 +6757,7 @@
    "kind": "button",
    "eff": "toast"
   },
-  "button:Copy sha#de#c#bb#c#d#e#cc#ff#": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#fdc#c#eef#c#e#da#fff#d#bb": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#d#a#d#b#ae#ea#c#c#aa#afe#da#e#a#": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#f#d#fcd#d#a#a#c#de#f#": {
-   "kind": "button",
-   "eff": "toast"
-  },
   "button:Copy sha#f#e#e#b#a#a#eaad#abf#d#d#f#ee#b": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#e#c#e#c#aa#f#ceeaf#ebc#fc#b#f#a": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#cafa#d#d#cdbfd#b#d#e#c#e#": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#a#b#b#e#e#ad#b#f#dd#b#b#cf#e#f#b#": {
    "kind": "button",
    "eff": "toast"
   },
@@ -6818,10 +6766,6 @@
    "eff": "toast"
   },
   "button:Copy sha#df#bbba#da#dd#a#fced#db#c#e#b": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#d#d#bf#e#a#e#a#ab#c#bd#": {
    "kind": "button",
    "eff": "toast"
   },
@@ -6834,6 +6778,54 @@
    "eff": "toast"
   },
   "button:Copy sha#cc#db#b#a#d#d#a#e#c#c#af#d#ae#a": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#b#ce#b#f#e#d#a#b#ec#a#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#a#fcb#ed#f#da#f#c#a#bb#fe#ff": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#fc#d#e#ccb#ee#e#f#f#fb#bc#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#b#c#e#ed#faa#b#e#e#b": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#cf#c#c#c#f#ed#ec#d#f#ad#b#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#c#dba#c#b#fa#b#c#f#a#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#e#c#e#a#d#d#e#a#fd#c#f#c#e#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#a#fb#fe#c#ac#b#b#ff#d#ef#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#c#cdd#b#aaabbb#f#fd#b#d#a#e#f#db#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#a#e#c#bcdf#c#cebfaf#f#a#a#f#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#bde#ef#df#d#eda#d#a#de#b#ae#b#a#f#cf#e": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#f#c#e#be#bbe#ab#e#ee#a#baaa#f#b#c#f#c#": {
    "kind": "button",
    "eff": "toast"
   }
@@ -7040,23 +7032,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "button:Copy sha#b#bfdf#c#abb#b#ed#b#d#ee#c#dddae#cc#cb": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#cf#d#b#c#d#a#a#ef#b#a#bbc": {
-   "kind": "button",
-   "eff": "toast"
-  },
   "button:Copy sha#f#e#d#c#a#a#da#df#d#": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#a#e#e#a#ea#af#f#aa#b#a#cece#ba#ee#e": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#ddb#c#af#e#c#e#bb#a#c#a#": {
    "kind": "button",
    "eff": "toast"
   },
@@ -7064,35 +7040,7 @@
    "kind": "button",
    "eff": "toast"
   },
-  "button:Copy sha#de#c#bb#c#d#e#cc#ff#": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#fdc#c#eef#c#e#da#fff#d#bb": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#d#a#d#b#ae#ea#c#c#aa#afe#da#e#a#": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#f#d#fcd#d#a#a#c#de#f#": {
-   "kind": "button",
-   "eff": "toast"
-  },
   "button:Copy sha#f#e#e#b#a#a#eaad#abf#d#d#f#ee#b": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#e#c#e#c#aa#f#ceeaf#ebc#fc#b#f#a": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#cafa#d#d#cdbfd#b#d#e#c#e#": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#a#b#b#e#e#ad#b#f#dd#b#b#cf#e#f#b#": {
    "kind": "button",
    "eff": "toast"
   },
@@ -7101,10 +7049,6 @@
    "eff": "toast"
   },
   "button:Copy sha#df#bbba#da#dd#a#fced#db#c#e#b": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#d#d#bf#e#a#e#a#ab#c#bd#": {
    "kind": "button",
    "eff": "toast"
   },
@@ -7117,6 +7061,54 @@
    "eff": "toast"
   },
   "button:Copy sha#cc#db#b#a#d#d#a#e#c#c#af#d#ae#a": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#b#ce#b#f#e#d#a#b#ec#a#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#a#fcb#ed#f#da#f#c#a#bb#fe#ff": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#fc#d#e#ccb#ee#e#f#f#fb#bc#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#b#c#e#ed#faa#b#e#e#b": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#cf#c#c#c#f#ed#ec#d#f#ad#b#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#c#dba#c#b#fa#b#c#f#a#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#e#c#e#a#d#d#e#a#fd#c#f#c#e#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#a#fb#fe#c#ac#b#b#ff#d#ef#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#c#cdd#b#aaabbb#f#fd#b#d#a#e#f#db#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#a#e#c#bcdf#c#cebfaf#f#a#a#f#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#bde#ef#df#d#eda#d#a#de#b#ae#b#a#f#cf#e": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#f#c#e#be#bbe#ab#e#ee#a#baaa#f#b#c#f#c#": {
    "kind": "button",
    "eff": "toast"
   }
@@ -11104,33 +11096,6 @@
   }
  },
  "graph@1440": {
-  "button:Ask an agent": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Agent prompt",
-    "buttons": [
-     "Close",
-     "Copy prompt",
-     "Not connected yet? Connect an agent"
-    ],
-    "headings": [
-     "Agent prompt"
-    ]
-   }
-  },
-  "button:Ask an agent > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Ask an agent > button:Copy prompt": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Ask an agent > button:Not connected yet? Connect an agent": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
   "button:Ask an agent > text:Prompt text, editable": {
    "kind": "text",
    "eff": "value",
@@ -11340,33 +11305,6 @@
   }
  },
  "graph@390": {
-  "button:Ask an agent": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Agent prompt",
-    "buttons": [
-     "Close",
-     "Copy prompt",
-     "Not connected yet? Connect an agent"
-    ],
-    "headings": [
-     "Agent prompt"
-    ]
-   }
-  },
-  "button:Ask an agent > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Ask an agent > button:Copy prompt": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Ask an agent > button:Not connected yet? Connect an agent": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
   "button:Ask an agent > text:Prompt text, editable": {
    "kind": "text",
    "eff": "value",
@@ -20653,6 +20591,10 @@
   "button:Withdraw draft > button:Close": {
    "kind": "button",
    "eff": "text+ctl+focus"
+  },
+  "link:How a release attaches its SBOM(opens a new tab)": {
+   "kind": "link",
+   "eff": "external"
   }
  },
  "service-declare@390": {
@@ -20888,6 +20830,10 @@
   "link:Learn moreabout describing a * in the docs (open": {
    "kind": "link",
    "eff": "external"
+  },
+  "link:How a release attaches its SBOM(opens a new tab)": {
+   "kind": "link",
+   "eff": "external"
   }
  },
  "service-inferred@1440": {
@@ -21087,6 +21033,10 @@
   "link:* → legacy-…* → *": {
    "kind": "link",
    "eff": "nav"
+  },
+  "link:How a release attaches its SBOM(opens a new tab)": {
+   "kind": "link",
+   "eff": "external"
   }
  },
  "service-inferred@390": {
@@ -21284,6 +21234,10 @@
    "eff": "text+ctl+scroll"
   },
   "link:Learn moreabout describing a * in the docs (open": {
+   "kind": "link",
+   "eff": "external"
+  },
+  "link:How a release attaches its SBOM(opens a new tab)": {
    "kind": "link",
    "eff": "external"
   }
@@ -32997,7 +32951,7 @@
   },
   "button:Confirm": {
    "kind": "button",
-   "eff": "open+text+ctl+focus",
+   "eff": "open+ctl",
    "opens": {
     "title": "Confirm: add the perf environment",
     "buttons": [
@@ -37862,39 +37816,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "button:Ask an agent to fix all of these > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "button:Ask an agent to fix all of these > button:Copy prompt": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Ask an agent to fix all of these > button:Not connected yet? Connect an agent": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
-  "button:Ask an agent to fix all of these > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Ask an agent to fix all of these": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Agent prompt",
-    "buttons": [
-     "Close",
-     "Copy prompt",
-     "Not connected yet? Connect an agent"
-    ],
-    "headings": [
-     "Agent prompt"
-    ]
-   }
-  },
   "link:Stage * on cluster * # ✕#": {
    "kind": "link",
    "eff": "nav"
@@ -38397,39 +38318,6 @@
   "link:See them in the drawing": {
    "kind": "link",
    "eff": "nav"
-  },
-  "button:Ask an agent to fix all of these > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "button:Ask an agent to fix all of these > button:Copy prompt": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Ask an agent to fix all of these > button:Not connected yet? Connect an agent": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
-  "button:Ask an agent to fix all of these > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Ask an agent to fix all of these": {
-   "kind": "button",
-   "eff": "open+text+ctl+scroll+focus",
-   "opens": {
-    "title": "Agent prompt",
-    "buttons": [
-     "Close",
-     "Copy prompt",
-     "Not connected yet? Connect an agent"
-    ],
-    "headings": [
-     "Agent prompt"
-    ]
-   }
   },
   "link:Stage * on cluster * # ✕#": {
    "kind": "link",
