@@ -104,12 +104,20 @@ async function declaredDiagrams(request: APIRequestContext, path: string) {
   return (await response.text()).match(/<pre class="mermaid">/g)?.length ?? 0;
 }
 
-/** The label text of a rendered diagram, with the injected stylesheet removed. */
+/**
+ * The label text of a rendered diagram, with the injected stylesheet removed.
+ * Each text node is joined with a space: Mermaid 13 puts every wrapped line of a
+ * label in its own node with no whitespace between them, so textContent would
+ * read "Findings +" and "Coverage" as "Findings +Coverage".
+ */
 async function renderedText(svg: Locator) {
   return svg.evaluate(element => {
     const copy = element.cloneNode(true) as Element;
     copy.querySelectorAll('style').forEach(style => style.remove());
-    return (copy.textContent ?? '').replace(/\s+/g, ' ').trim();
+    const walker = document.createTreeWalker(copy, NodeFilter.SHOW_TEXT);
+    const parts: string[] = [];
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) parts.push(node.textContent ?? '');
+    return parts.join(' ').replace(/\s+/g, ' ').trim();
   });
 }
 
