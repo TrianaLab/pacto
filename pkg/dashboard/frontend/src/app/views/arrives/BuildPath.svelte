@@ -80,7 +80,9 @@
   const lgGate = (g: { type: string }, r: Rung, from: string) => {
     const l = M?.ladders.find((x) => x.path.some((y, i) => i && x.path[i - 1] === from && y === r.id)); if (!l) return;
     const h = mFHref(`env:${r.id}/gate:${l.id}:${from}>${r.id}`);
-    if (location.hash !== h) location.hash = h; else document.querySelector<HTMLElement>(`.mt-card [data-gopen="${CSS.escape(l.id)}|${CSS.escape(g.type)}"]`)?.click();
+    // the step is open already: open the gate's own card line, else take the reader to the step's card (a gate that card
+    // does not list, such as a budget, is read there)
+    if (location.hash !== h) location.hash = h; else { const o = document.querySelector<HTMLElement>(`.mt-card [data-gopen="${CSS.escape(l.id)}|${CSS.escape(g.type)}"]`); if (o) o.click(); else document.querySelector<HTMLElement>('.mt-card button, .mt-card a[href]')?.focus(); }
   };
 </script>
 
