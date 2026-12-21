@@ -1,0 +1,1 @@
+import{dc as e}from"./index-uc39-byp.js";import{t}from"./NotFound-CsIrxile.js";var n=e({default:()=>r});function r(e){t(e,{kind:`Page`})}export{n,r as t};
