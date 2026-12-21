@@ -123,3 +123,21 @@ func TestDemoObsAccessDraft(t *testing.T) {
 		t.Fatalf("planned again: %v %q\n%s", err, p.IntentDigest, p.Declarations)
 	}
 }
+
+// TestDemoObsEmptyNeed: obs-trial leaves its head's bucket unset, so the
+// need is empty and names the bucket offering; its telemetry bucket stands
+// beside it to fill it.
+func TestDemoObsEmptyNeed(t *testing.T) {
+	var pay struct {
+		Service struct {
+			Parts struct {
+				Empty []struct{ Configuration, Path, Offering string } `json:"empty"`
+			} `json:"parts"`
+		} `json:"service"`
+	}
+	obsDetail(t, createDemo(t), obsTrial, &pay)
+	e := pay.Service.Parts.Empty
+	if len(e) != 1 || e[0].Configuration != obsHead || e[0].Path != "storage" || e[0].Offering != "bucket" {
+		t.Fatalf("empty %+v", e)
+	}
+}

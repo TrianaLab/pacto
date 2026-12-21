@@ -84,3 +84,24 @@ test.describe('UC-SERVICE-BUILD ask for access', () => {
     expect(drafts.filter((x: { kind: string; name?: string; actorClass: string }) => x.kind === 'service' && x.name === STACK && x.actorClass === 'person').length, 'a second person\'s draft on the stack').toBeGreaterThanOrEqual(2);
   });
 });
+
+// An empty need is a dashed socket one more hop draws; it opens one sheet with Create new and Use <existing>, and Use fills
+// the need in the builder from the service's own configuration of that offering (spec 7.1; obs-trial left its bucket unset).
+test.describe('UC-SERVICE-BUILD fill an empty need', () => {
+  test('[UC-SERVICE-BUILD] happy: the sheet of an empty need fills it with the service\'s telemetry bucket, and the review says so', async ({ page }) => {
+    await open(page, '#/services/obs-trial');
+    const st = scene(page);
+    await st.locator('[data-iso-far]').click();
+    const sock = st.locator('g.iso-n[aria-label*="needs a bucket"]');
+    await expect(sock, 'the empty need is a socket').toHaveCount(1, { timeout: 20_000 });
+    await sock.click();
+    const sheet = st.locator('.iso-side');
+    await expect(sheet.locator('h2')).toHaveText("Fill lgtm's storage: it needs a bucket");
+    await expect(sheet.locator('li a'), 'Create new, then each bucket of the service, nothing else').toHaveText(['Create new', 'Use backups', 'Use telemetry']);
+    await sheet.getByRole('link', { name: 'Use telemetry' }).click();
+    await expect(view(page).locator('.cb-root h1.cb-h1')).toHaveText('Editing obs-trial', { timeout: 30_000 });
+    await expect(view(page).locator('.cb-side [name="p.storage"]'), 'the need takes the bucket').toHaveValue('telemetry', { timeout: 20_000 });
+    await view(page).locator('[data-cf-review]').click();
+    await expect(page.locator('[data-cf-drawer] .cf-sents'), 'the review names the filled need').toContainText(/storage from not set to telemetry/, { timeout: 20_000 });
+  });
+});

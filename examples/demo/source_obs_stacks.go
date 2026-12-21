@@ -24,7 +24,8 @@ import (
 // database with its backup bucket, a telemetry bucket, two routes, two
 // certificates, two DNS records and a login) claiming the platform's
 // offerings; every part reports Ready. obs-payments was created from
-// 1.0.0, so it reads behind its golden path. Two collectors of domain
+// 1.0.0, so it reads behind its golden path. obs-trial, from 1.1.0, leaves
+// its head's bucket unset: an empty need the service page's sheet fills. Two collectors of domain
 // payments send to obs-platform through the observability offering's
 // backend: cart, which its allow list admits, and refunds, which it does
 // not yet; refunds' owner asked for access (seedAccess). The collectors are
@@ -34,11 +35,13 @@ const (
 	obsPath      = "observability-stack"
 	obsPlatform  = "obs-platform"
 	obsPayments  = "obs-payments"
+	obsTrial     = "obs-trial"
 	obsAdmitted  = "cart"
 	obsAsking    = "refunds"
 	obsCollector = "observability"
 	obsHead      = "lgtm"
 	obsGateway   = stackGateway // the shared gateway the stack's routes attach to
+	obsStorage   = "telemetry"  // the bucket a stack's head stores its signals in
 )
 
 // obsParts are the configurations of a stack beside its head, each with
@@ -70,12 +73,17 @@ func obsPin(byRef map[string]*contract.Bundle, name, version string) string {
 }
 
 // obsConfigurations is a stack's configurations: the head with allow as its
-// ingest allow list, then its parts, their hosts under sub.
-func obsConfigurations(byRef map[string]*contract.Bundle, sub string, allow []string) string {
+// ingest allow list and storage as its bucket ("" leaves that need empty),
+// then its parts, their hosts under sub.
+func obsConfigurations(byRef map[string]*contract.Bundle, sub, storage string, allow []string) string {
 	var b strings.Builder
 	b.WriteString("configurations:\n")
 	fmt.Fprintf(&b, "  - name: %s\n    ref: %s\n    configuration: provisioning\n    required: true\n    values:\n", obsHead, obsPin(byRef, "lgtm", "1.0.0"))
-	b.WriteString("      database: grafana-db\n      storage: telemetry\n      ui: {expose: true, route: ui-route, tls: ui-cert, hostname: ui-dns, login: ui-login}\n")
+	b.WriteString("      database: grafana-db\n")
+	if storage != "" {
+		fmt.Fprintf(&b, "      storage: %s\n", storage)
+	}
+	b.WriteString("      ui: {expose: true, route: ui-route, tls: ui-cert, hostname: ui-dns, login: ui-login}\n")
 	fmt.Fprintf(&b, "      ingest: {route: ingest-route, tls: ingest-cert, hostname: ingest-dns, allow: [%s]}\n", strings.Join(allow, ", "))
 	for _, p := range obsParts {
 		fmt.Fprintf(&b, "  - name: %s\n    ref: %s\n    configuration: provisioning\n    required: true\n", p.name, obsPin(byRef, p.offering, p.version))
@@ -99,19 +107,19 @@ func obsHeader(name, version, domain, team, summary string) string {
 	return fmt.Sprintf("pactoVersion: \"%s\"\nservice:\n  name: %s\n  version: %s\n  domain: %s\n  summary: %s\n  owner:\n    team: %s\n", contract.Current(), name, version, domain, summary, team)
 }
 
-// obsRevisions are the golden path's two revisions, the two stacks and the
+// obsRevisions are the golden path's two revisions, the three stacks and the
 // two collectors, each reference pinned by the digest byRef holds.
 func obsRevisions(byRef map[string]*contract.Bundle) []fleet.RawRevision {
 	const state = "state:\n  type: stateful\n  persistence:\n    scope: local\n    durability: persistent\n  dataCriticality: medium\n"
 	pathText := func(version, summary string) string {
-		return obsHeader(obsPath, version, "platform", "platform", summary) + "  template:\n    ladder: default\n" + obsConfigurations(byRef, "obs", nil) + state
+		return obsHeader(obsPath, version, "platform", "platform", summary) + "  template:\n    ladder: default\n" + obsConfigurations(byRef, "obs", obsStorage, nil) + state
 	}
 	old := obsRevision(obsPath, "1.0.0", pathText("1.0.0", "Grafana, Loki, Tempo and Mimir for the services that send to it"))
 	cur := obsRevision(obsPath, "1.1.0", pathText("1.1.0", "Grafana, Loki, Tempo and Mimir for the services that send to it, one tenant each"))
-	stack := func(name, whose string, from fleet.RawRevision, allow []string) fleet.RawRevision {
+	stack := func(name, whose, storage string, from fleet.RawRevision, allow []string) fleet.RawRevision {
 		return obsRevision(name, "1.0.0", obsHeader(name, "1.0.0", "platform", "platform", "The Grafana LGTM stack "+whose+" services send to")+
 			fmt.Sprintf("  origin:\n    ref: %s%s:%s\n    digest: %s\n", demoRegistry, obsPath, from.Bundle.Contract.Service.Version, from.Digest)+
-			obsConfigurations(byRef, name, allow)+state)
+			obsConfigurations(byRef, name, storage, allow)+state)
 	}
 	collector := func(name, summary string) fleet.RawRevision {
 		return obsRevision(name, "1.0.0", obsHeader(name, "1.0.0", "payments", "payments", summary)+"workload: service\n"+
@@ -120,8 +128,11 @@ func obsRevisions(byRef map[string]*contract.Bundle) []fleet.RawRevision {
 			"state:\n  type: stateless\n  persistence:\n    scope: local\n    durability: ephemeral\n  dataCriticality: low\n")
 	}
 	return []fleet.RawRevision{old, cur,
-		stack(obsPlatform, "the platform's", cur, []string{"payments/" + obsAdmitted}),
-		stack(obsPayments, "the payments team's", old, nil),
+		stack(obsPlatform, "the platform's", obsStorage, cur, []string{"payments/" + obsAdmitted}),
+		stack(obsPayments, "the payments team's", obsStorage, old, nil),
+		// obs-trial left its stack's bucket unset: the need is empty (the contract reads Invalid until it is filled), and its
+		// telemetry bucket is there to fill it from the sheet
+		stack(obsTrial, "a trial's", "", cur, nil),
 		collector(obsAdmitted, "Holds a shopper's cart until checkout"),
 		collector(obsAsking, "Pays back a settled order"),
 	}
