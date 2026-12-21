@@ -598,10 +598,14 @@ func auditRows() []surfaceRow {
 	return slices.Concat(
 		alike("fleet audit", "pacto_fleet_audit", "GET /api/audit", "", append(filters, "limit", "cursor")...),
 		[]surfaceRow{{"", "pacto_fleet_audit.page_size", "", "covered by pacto_fleet_audit: agents read it by cursor and page_size; the CLI and dashboard take limit"},
-			{"fleet audit --env", "pacto_fleet_audit.env", "GET /api/audit?environment", "the events about an environment: the dashboard's short env, the API's spelled-out parameter"}},
+			{"fleet audit --env", "pacto_fleet_audit.env", "GET /api/audit?environment", "the events about an environment: the dashboard's short env, the API's spelled-out parameter"},
+			{"", "", "GET /api/audit?scope", whyReaderScope},
+			{"", "", "GET /api/audit?teams", whyReaderScope}},
 		alike("", "", "GET /api/audit/export", whyExport, append(filters, "environment")...),
 		[]surfaceRow{
 			{"fleet audit --format", "", "GET /api/audit/export?format", whyExport},
+			{"", "", "GET /api/audit/export?scope", whyReaderScope},
+			{"", "", "GET /api/audit/export?teams", whyReaderScope},
 			{"fleet audit verify <file>", "", "", "a person re-checks an export file from a terminal; Verify again on #/audit re-reads one event (POST /api/audit/verify)"},
 		},
 		body("", "", "POST /api/audit/verify", "person only: Verify again on #/audit re-reads one event; pacto fleet audit verify re-reads a whole export", "registry", "repository", "digest", "verdict"),
