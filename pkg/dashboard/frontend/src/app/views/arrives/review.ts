@@ -115,7 +115,8 @@ export function nextSteps(c: Canvas, offs: readonly Off[], o: { ver: string; env
 
 // ── prerequisites (cold test 14 B3): what a block needs that Pacto does not make, from the one rule the approve dialog and
 // the service page read too (data/prereq.ts); each stays a warning until the draft no longer needs it
-export const prereqChecks = (ps: readonly Prereq[]): Check[] => ps.map((p) => ({ code: p.code, text: p.text, fix: p.fix }));
+// cold test 15 C1: an open finding is a warning; one this change resolves is said as a step after it, never a warning
+export const prereqChecks = (ps: readonly Prereq[]): Check[] => ps.map((p) => (p.state === 'resolved' ? { code: p.code, next: true, text: `Resolved by this change: ${p.solved}.` } : { code: p.code, text: p.text, fix: p.fix }));
 
 // ── a missing backup (cold test 15 C3): a block this change adds whose offering takes a backup (a field naming a backup,
 // x-pacto-dependency backup) and that none backs up keeps no backup where it will run. Review says it before the publish

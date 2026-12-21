@@ -1,7 +1,8 @@
 <script lang="ts">
   import { decLabel } from '../../kit/words.ts';
   import DataStores from './DataStores.svelte';
-  import { prereqsOf, blocksOfRevision, answersIn } from '../../data/prereq.ts';
+  import { prereqsOf, blocksOfRevision, answersIn, openSaid } from '../../data/prereq.ts';
+  import Prereqs from '../../kit/Prereqs.svelte';
   import LogView from '../../kit/LogView.svelte';
   import { storesOf, dataOfferings, dataSummary, waitsIn, type Store } from '../../data/api/databox.ts';
   import PendingDrafts from '../../kit/PendingDrafts.svelte';
@@ -175,9 +176,10 @@
   // published version runs (nothing answers there before), else the version it waits for
   // cold test 14 B3 and C10: what the published version needs that Pacto does not make, from the one rule review and the
   // approve dialog read (data/prereq.ts); an address answers only where its gateway runs too
-  const prereqs = $derived(prereqsOf(blocksOfRevision(boxes), { svc: m.name, envs: order, gateways: Object.fromEntries(via.map((x) => [x.gateway, gwOf[x.gateway]?.envs])) }));
+  // cold test 15 C1: the words follow the delivery state: a version that runs reads what fails now, never "before you deliver"
+  const prereqs = $derived(prereqsOf(blocksOfRevision(boxes), { svc: m.name, envs: order, gateways: Object.fromEntries(via.map((x) => [x.gateway, gwOf[x.gateway]?.envs])), delivered: !m.undelivered }));
   // cold test 14 B3: a prerequisite still open is said in the verdict, so the page never reads OK over its warning
-  const preSaid = $derived(prereqs.length ? `${prereqs.length > 1 ? `${prereqs.length} things it needs wait` : 'One thing it needs waits'} on someone outside Pacto: see Needs something Pacto does not make.` : '');
+  const preSaid = $derived.by(() => { const o = openSaid(prereqs); return o ? `${o[0].toUpperCase()}${o.slice(1)} ${prereqs.length > 1 ? 'wait' : 'waits'} on someone outside Pacto: see Needs something Pacto does not make.` : ''; });
   const verdict = $derived([m.undelivered && next ? undelivered : [undelivered, next ? next.text : rolling ? [rolling, m.status?.headline].filter(Boolean).join(' ') : m.status?.headline].filter(Boolean).join(' '), preSaid].filter(Boolean).join(' '));
   // cold test 14 B3: each certificate's issued and reachable state once delivered: issued is its claim's phase, reachable is
   // issued with no prerequisite of the rule left open on it
@@ -223,7 +225,7 @@
 {#if !(gw && Array.isArray(stores) && !stores.length)}<DataStores svc={m.name} add={mayEdit} given={stores} {order} />{/if}
 {#if addrs.length}<section class="sec" aria-labelledby="s-addr-h" data-svc-addr><h2 class="h4" id="s-addr-h">Public address</h2><ul class="rows">{#each addrs as a (a.env + a.host)}<li data-svc-addr-env={a.env}><span class="t1">In {a.env}</span><span class="s">{#if a.live}<a href="https://{a.host}/" rel="noopener noreferrer" target="_blank" data-svc-addr-link>https://{a.host}/</a>{:else}<span class="mono">https://{a.host}/</span> answers once {!a.gwRuns ? `${a.gw} runs in ${a.env}` : `${m.name} ${m.version} reaches ${a.env}`}{/if}</span></li>{/each}</ul></section>{/if}
 {#if certs.length}<section class="sec" aria-labelledby="s-cert-h" data-svc-certs><h2 class="h4" id="s-cert-h">Certificates</h2><ul class="rows">{#each certs as x (x.name)}<li data-svc-cert={x.name}><span class="t1">{x.name}</span><span class="r"><Sw status={x.tone} word={x.word} /></span><span class="s">for <code class="mono">{x.host}</code> on {x.on}</span></li>{/each}</ul></section>{/if}
-{#if prereqs.length}<section class="sec" aria-labelledby="s-pre-h" data-svc-prereqs={prereqs.length}><h2 class="h4" id="s-pre-h">Needs something Pacto does not make</h2><ul class="rows">{#each prereqs as x (x.code + x.text)}<li data-code={x.code}><span class="r"><Sw status="warn" word="Warning" /></span><span class="t1">{x.text}</span><span class="s">{x.fix}</span></li>{/each}</ul></section>{/if}
+{#if prereqs.length}<section class="sec" aria-labelledby="s-pre-h" data-svc-prereqs={prereqs.length}><h2 class="h4" id="s-pre-h">Needs something Pacto does not make</h2><Prereqs ps={prereqs} /></section>{/if}
 {#if m.undelivered && next}<NextStep n={next} here="#/services/{enc}" />{/if}
 <TodoRail probs={m.problems} of={{ name: m.name, keep: (x) => x.svc === m.name }}>{#snippet drawing()}<div id="svc-map"><Fig cls="fig-fleet" question="What is around {m.name}, and does every version fit?" {answer}><FleetMap svc={m} scope={scopeQuery()} /></Fig></div>{/snippet}</TodoRail>
 <div class="grid g2 svc-uses">

@@ -43,9 +43,9 @@
 </script>
 
 <PageHeader title="Build" />
-<p class="purpose">Each door opens one builder. Edits stay drafts until you publish.</p>
+<p class="purpose">Each card opens one builder. Edits stay drafts until you publish.</p>
 <!-- cold test 14 M16: what a level is, said once on first view, before any card names one -->
-<p class="more" data-bk-levels-intro>Building is choosing how deep to go, in {BUILD_LEVELS.length} levels. Level 1 is a service and what it uses; each level below changes how what it uses is made, down to {BUILD_LEVELS.at(-1)![0]}. Stop at the highest level that does what you need.</p>
+<p class="more" data-bk-levels-intro>Building is choosing how deep to go, in {BUILD_LEVELS.length} levels. Level 1 is a service and what it uses; each level below changes how what it uses is made, down to {BUILD_LEVELS.at(-1)![1]} at level {BUILD_LEVELS.length}. Stop at the highest level that does what you need.</p>
 <PendingDrafts build />
 <ul class="bk-jobs" aria-label="What do you want to build?">
   {#each BUILD_DOORS as d (d.id)}<li><a class="card bk-job" href={d.h} data-bk-door={d.id}><b>{d.t}</b>{#if d.id === 'platform' && !published}<span class="tag acc">Start here</span>{/if}<span class="more">{d.says}</span>{#if d.lv}<ul class="more bk-lvs" data-bk-lv={d.id}>{#each BUILD_LEVELS.slice(d.lv[0] - 1, d.lv[1]) as [n, ch], i (n)}<li><b>Level {d.lv[0] + i}, {n}:</b> {ch}</li>{/each}</ul>{/if}<span class="bk-n" data-bk-count={d.id}>{counts[d.id]}</span><span class="btn sm bk-go" data-bk-go={d.id}>Open</span></a></li>{/each}

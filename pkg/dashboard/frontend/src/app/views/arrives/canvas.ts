@@ -8,7 +8,7 @@ import { requestEdit, type Off, type Gp, type Tune } from '../../data/api/offeri
 import type { Refusal } from '../../data/errors.ts';
 import { andList } from '../../kit/kit.ts';
 import { NO_PIT } from '../../kit/vocab.ts';
-import type { PBlock } from '../../data/prereq.ts';
+import { hostError, internalIssuer, type PBlock } from '../../data/prereq.ts';
 import type { BlockChangeBody } from '../../../lib/api.ts';
 import { routeSign, teamWords } from '../../data/changeFlow.ts';
 import { kindOfOffering, nameUnits, type IPlat } from '../../iso/geo.ts';
@@ -844,6 +844,9 @@ export function modelOf(n: CNode, offs: readonly Off[]): string {
 // kind line clears the models next to it and above it (cold test 2 C1, C6), and a large neighbourhood stays a compact
 // block instead of one long row in a wide empty drawing (stress.spec.ts at x1000: 7% inked).
 export const CELL = 4;
+export const NOT_CONNECTED = 'Not connected yet';
+// every surface a box of the builder stands on, by side: what calls the service, what it calls, what it uses, the rest
+export const SURFACES = ['What calls it', 'What it calls', 'What it uses', NOT_CONNECTED];
 const STEP = 6;
 const at2 = (r: number, t: number): Pt => ({ x: r + t, y: r - t });
 type Side = { label: string; ids: string[]; sx: number; sy: number };
@@ -860,7 +863,7 @@ function scopeSides(c: Canvas, sid: string): Side[] {
   const flows = [...c.edges.filter((e) => e.kind !== 'attach'), ...viaEdges(c)].map(flowOf), mine = new Set([sid, ...uses]);
   const callers = flows.filter(([s, d]) => mine.has(d) && !mine.has(s)).map(([s]) => s);
   const calls = c.edges.filter((e) => e.from === sid && e.kind === 'dep').map((e) => e.to);
-  const sides = [side('What calls it', callers, -1, -1), side('What it calls', calls, 1, -1), side('What it uses', uses, 1, 1)];
+  const sides = [side(SURFACES[0], callers, -1, -1), side(SURFACES[1], calls, 1, -1), side(SURFACES[2], uses, 1, 1)];
   // what attaches to something already placed stands right after it on its side (first among what it uses, when it goes
   // on the service itself)
   const own = (id: string) => (id === sid ? sides[2] : sides.find((x) => x.ids.includes(id)));
@@ -869,7 +872,7 @@ function scopeSides(c: Canvas, sid: string): Side[] {
     if (!s || placed.has(free) || !node(c, free)) continue;
     s.ids.splice(s.ids.indexOf(anchor) + 1, 0, free); placed.add(free);
   }
-  sides.push(side('Not connected yet', c.nodes.map((n) => n.id), -1, 1));
+  sides.push(side(NOT_CONNECTED, c.nodes.map((n) => n.id), -1, 1));
   return sides.filter((s) => s.ids.length);
 }
 export function scopeLayout(c: Canvas, sid: string): Record<string, Pt> {
@@ -883,27 +886,57 @@ export function scopeLayout(c: Canvas, sid: string): Record<string, Pt> {
   }
   return at;
 }
-// The platforms Tidy up stands each side on, each named for what is on it: it spans the Tidy up places of every model of
-// its side (at), at least as wide as its name, widened away from the service. Moving a model never removes, hides or
-// shrinks its platform (maintainer blocker, 2026-12-17): the platform is drawn from the places, never from where a
-// pointer holds a model, so it stays put for the whole drag and after the drop.
+// The surfaces each side stands on, each named for what is on it, and the one containment rule for every surface: a surface
+// spans where its boxes stand now (at, a box a pointer holds included), at least as wide as its name, widened away from
+// the service. It grows and shrinks with its boxes, live during a drag and after the drop, so a box is never drawn off
+// its surface, and it is never removed while it holds a box (maintainer blockers, 2026-12-17 and 2026-12-20).
 const PAD = 1.3;
-export function scopePlats(c: Canvas, sid: string, at: Record<string, Pt>): IPlat[] {
-  if (!node(c, sid)) return [];
-  return scopeSides(c, sid).flatMap(({ label, ids, sx }) => {
-    const ps = ids.filter((id) => at[id]).map((id) => at[id]);
-    if (!ps.length) return [];
-    const x0 = Math.min(...ps.map((p) => p.x)) - PAD, y0 = Math.min(...ps.map((p) => p.y)) - PAD;
-    const w = Math.max(...ps.map((p) => p.x)) + PAD - x0, d = Math.max(...ps.map((p) => p.y)) + PAD - y0, need = Math.max(w, nameUnits(label));
-    return [{ x: sx < 0 ? x0 - (need - w) : x0, y: y0, w: need, d, label }];
-  });
+type Box = { x: number; y: number; w: number; d: number };
+function rectOf({ label, ids, sx }: Side, at: Record<string, Pt>): IPlat | null {
+  const ps = ids.filter((id) => at[id]).map((id) => at[id]);
+  if (!ps.length) return null;
+  const x0 = Math.min(...ps.map((p) => p.x)) - PAD, y0 = Math.min(...ps.map((p) => p.y)) - PAD;
+  const w = Math.max(...ps.map((p) => p.x)) + PAD - x0, d = Math.max(...ps.map((p) => p.y)) + PAD - y0, need = Math.max(w, nameUnits(label));
+  return { x: sx < 0 ? x0 - (need - w) : x0, y: y0, w: need, d, label };
 }
-// the nearest free cell to p: none of the other models within a cell of it
+export function scopePlats(c: Canvas, sid: string, at: Record<string, Pt>): IPlat[] {
+  return node(c, sid) ? scopeSides(c, sid).flatMap((s) => rectOf(s, at) ?? []) : [];
+}
+const holds = (r: Box, p: Pt) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.d;
+const cross = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.d && b.y < a.y + a.d;
+// the surface a box stands on (its side's name), '' for the service itself
+export const surfaceOf = (c: Canvas, sid: string, id: string) => (node(c, sid) ? scopeSides(c, sid).find((s) => s.ids.includes(id))?.label ?? '' : '');
+// the other surface a box held at p is over, drawn without it: dropping it there moves it to that surface ('' for none)
+export function surfaceAt(c: Canvas, sid: string, at: Record<string, Pt>, id: string, p: Pt): string {
+  if (!node(c, sid)) return '';
+  const rest = { ...at }; delete rest[id];
+  return scopeSides(c, sid).find((s) => !s.ids.includes(id) && rectOf(s, rest) && holds(rectOf(s, rest)!, p))?.label ?? '';
+}
+// where a box dropped at p lands while it keeps its surface: the nearest free cell where its surface, grown or shrunk
+// around it, still crosses no other surface and holds no box of another (a box on no surface lands off every surface)
+export function placeIn(c: Canvas, sid: string, at: Record<string, Pt>, id: string, p: Pt): Pt {
+  const sides = node(c, sid) ? scopeSides(c, sid) : [], own = sides.find((s) => s.ids.includes(id));
+  const rest = sides.filter((s) => s !== own).flatMap((s) => rectOf(s, at) ?? []);
+  const others = Object.entries(at).filter(([k]) => k !== id), strangers = others.filter(([k]) => !own?.ids.includes(k)).map(([, q]) => q);
+  const fits = (q: Pt) => { const r = own ? rectOf(own, { ...at, [id]: q })! : { x: q.x - PAD, y: q.y - PAD, w: 2 * PAD, d: 2 * PAD }; return !rest.some((o) => cross(r, o)) && !(own && strangers.some((o) => holds(r, o))); };
+  return freeCell(p, others.map(([, q]) => q), fits);
+}
+// Moving a box to another surface is the connection that puts it there: what calls the service calls it, what the service
+// calls or uses is connected from it, and Not connected yet leaves every connection of the box. Applied to c (a draft
+// change, so a person confirms it first on a copy); why: it cannot stand there, and c is then left half changed.
+export function moveToSurface(c: Canvas, sid: string, id: string, to: string, pairs: readonly AttachPair[]): Refused | null {
+  const n = node(c, id);
+  if (!n || !node(c, sid) || id === sid) return { why: 'Pick a block other than the service.' };
+  for (const e of c.edges.filter((x) => to === NOT_CONNECTED ? x.from === id || x.to === id : (x.from === id && x.to === sid) || (x.from === sid && x.to === id))) removeEdge(c, e.id);
+  if (to !== NOT_CONNECTED) { const r = to === SURFACES[0] ? connect(c, id, sid, pairs) : connect(c, sid, id, pairs); if ('why' in r) return { why: r.why }; }
+  return surfaceOf(c, sid, id) === to ? null : { why: `${n.name} cannot stand on ${to}: what it is decides its side.` };
+}
+// the nearest free cell to p: none of the other models within a cell of it, and fits it when asked
 // (cold test 3 C11: within three cells a model and its plate touch the other, so a drop there moves on)
-export function freeCell(p: Pt, others: readonly Pt[]): Pt {
+export function freeCell(p: Pt, others: readonly Pt[], fits: (q: Pt) => boolean = () => true): Pt {
   const busy = (q: Pt) => others.some((o) => Math.abs(o.x - q.x) < 3 && Math.abs(o.y - q.y) < 3);
   const r = { x: Math.round(p.x), y: Math.round(p.y) };
-  for (let d = 0; d < 60; d++) for (let dx = -d; dx <= d; dx++) for (const dy of [-d + Math.abs(dx), d - Math.abs(dx)]) { const q = { x: r.x + dx, y: r.y + dy }; if (!busy(q)) return q; }
+  for (let d = 0; d < 60; d++) for (let dx = -d; dx <= d; dx++) for (const dy of [-d + Math.abs(dx), d - Math.abs(dx)]) { const q = { x: r.x + dx, y: r.y + dy }; if (!busy(q) && fits(q)) return q; }
   return r;
 }
 // a route on the ground between two models, around every other model: routeEdge works in pixels, so the ground is scaled
@@ -968,12 +1001,15 @@ export function youGet(o: Pick<Off, 'tune'>, vals: Readonly<Record<string, unkno
 // cold test 13 C4, the one DNS sentence for a certificate's host, read where the host is suggested and where the connection
 // shows it: Pacto creates no record, so TLS to it fails until someone adds one, and who does
 export const dnsWords = (host: string, target: string) => `Pacto creates no DNS record for ${host}: until your platform team adds one that points it at ${target}, the app cannot reach ${target} by that name and TLS fails. Ask them before you deliver.`;
-export function hostSuggest(c: Canvas, target: CNode, scope: string, domains: readonly string[]): string {
+// cold test 15 B1: every suggestion passes the one host rule (data/prereq.ts hostError) before it is shown, so Pacto never
+// offers a host its own check refuses. An issuer trusted only inside the platform gets the name the app already reaches the
+// target by (the Service, POSTGRESQL_HOST), which needs no DNS record; any other issuer a host under an allowed domain.
+export function hostSuggest(c: Canvas, target: CNode, scope: string, domains: readonly string[], issuer = ''): string {
   const own = Object.entries(target.values ?? {}).find(([k, v]) => /(^|\.)host$/.test(k) && v)?.[1];
-  if (own) return own;
   const d = domains[0]?.replace(/^\*\./, '');
-  if (!d) return '';
-  return target.kind === 'service' ? `${target.name}.${d}` : `${target.name}.${scope}.${d}`;
+  const outside = d ? (target.kind === 'service' ? `${target.name}.${d}` : `${target.name}.${scope}.${d}`) : '';
+  // no domain known reads as a list not read, so a target's own host is still offered (the plan judges it)
+  return [own, internalIssuer(issuer) ? target.name : '', outside].find((h) => !!h && !hostError(h, issuer, domains.length ? domains : undefined)) ?? '';
 }
 // C5: the connections the drawing draws: a claim on a block that goes on another (a certificate on the database) is
 // drawn as that attachment only, so it never reads as something the service calls or uses

@@ -10,6 +10,7 @@ import { showParam, scope, SCOPE } from './scope.ts';
 import type { AgentTool, PromptSpec } from '../ui.svelte.ts';
 import type { Check } from '../data/verdict.ts';
 import type { Delta } from '../data/changeFlow.ts';
+import type { Prereq } from '../data/prereq.ts';
 
 export type Svc = { name: string; team?: string; version?: string; consumers?: number; repo?: string };
 export type Payoff = { text: string; origin?: string; score: number };
@@ -30,7 +31,7 @@ export type Decision = { title: string; ev: string; why: string; act?: string; o
 // checks: the release checks the action rests on (kit/Checklist), the same list the page it was opened from draws.
 // deltas: what the change sets, before and after (an agent's draft), drawn first; code: the YAML behind it, behind Code.
 // go: the confirm button's word when the title is a question ('Withdraw this restore request?' confirms with Withdraw)
-export type ActionPlan = { title: string; go?: string; plan: string[]; impact: string; why: string; signed: boolean; done: string; facts?: [string, string][]; refused?: string; checks?: Check[]; deltas?: Delta[]; code?: string; warns?: { text: string; href: string }[]; prereqs?: { code: string; text: string; fix: string }[] };
+export type ActionPlan = { title: string; go?: string; plan: string[]; impact: string; why: string; signed: boolean; done: string; facts?: [string, string][]; refused?: string; checks?: Check[]; deltas?: Delta[]; code?: string; warns?: { text: string; href: string }[]; prereqs?: Prereq[] };
 export type Readiness = { score: number; minScore: number; expires: string; expired?: boolean };
 export type Env = { name: string; lifetime: string; expires?: string; expired?: boolean; owner: { team?: string; dri?: string } };
 

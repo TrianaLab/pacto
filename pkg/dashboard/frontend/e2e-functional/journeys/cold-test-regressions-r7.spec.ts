@@ -3,7 +3,7 @@
 // r7 B1: src/app/data/attention.test.ts (a restore waiting for a person joins To decide, never superseded by a promotion)
 //        and src/app/views/entity/OpsGroup.test.ts (the toast links to the written record; no record, no success toast)
 // r7 B2: src/app/kit/chunkLoad.test.ts (reload once silently, then "Pacto was updated", never the raw text)
-// maintainer: src/app/views/arrives/canvas.test.ts (a platform spans its side's places, never where a pointer holds a box)
+// maintainer: src/app/views/arrives/canvas.test.ts (a platform spans where its boxes stand and is never removed while it holds one)
 import { type Page } from '@playwright/test';
 import { test, expect, view, open, settled, publishes, acceptGates, LIVE } from './lib';
 

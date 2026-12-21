@@ -63,6 +63,7 @@
   // a field's label in plain words, kept in labels.ts so a data module reads it without this component (first-load budget)
   import { labelOf, inSentence } from './labels.ts';
   import { FIELD_HELP } from './vocab.ts';
+  import { hostError, internalIssuer, inCluster } from '../data/prereq.ts';
   export { labelOf, inSentence };
   // a value in words where its name is a code (cold test 3 M15): a cache's eviction policies, and on or off for a switch
   const WORDS: Record<string, string> = { 'allkeys-lru': 'least recently used keys first', 'allkeys-lfu': 'least often used keys first', 'volatile-lru': 'least recently used keys with an expiry first', 'volatile-ttl': 'keys closest to their expiry first', noeviction: 'nothing: writes fail when it is full', true: 'on', false: 'off' };
@@ -106,6 +107,7 @@
     '^([a-z0-9]([-.a-z0-9]*[a-z0-9])?)?$': 'lowercase letters, numbers, dashes and dots, or nothing',
     '^[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$': 'lowercase letters, numbers, dashes and dots, up to 253 characters',
     [`^${DNS}(\\.${DNS})+$`]: 'a domain name, such as api.example.com',
+    [`^${DNS}(\\.${DNS})*$`]: 'a host name, such as api.example.com, or a name inside the cluster, such as postgresql',
     [`^(\\*\\.)?${DNS}(\\.${DNS})+$`]: 'a domain name, such as api.example.com, or a wildcard such as *.example.com',
     '^[a-z0-9_]([-a-z0-9_]*[a-z0-9])?(\\.[a-z0-9_]([-a-z0-9_]*[a-z0-9])?)+$': 'a DNS name, such as _acme.example.com',
     '^[A-Za-z0-9_./-]+$': 'letters, numbers, dots, dashes, underscores and slashes',
@@ -138,14 +140,11 @@
     return parts.filter(Boolean).join('; ');
   }
   // a host closed against the installation's allowed domains (x-pacto-allowed: domains, with the list the fleet read in
-  // x-pacto-domains): one of them or under one, as pkg/validation hostAllowed judges it at plan
-  const orList = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} or ${xs.at(-1)}`);
-  function domainError(s: JsonSchema, v: string): string {
+  // x-pacto-domains), judged by the one host rule pkg/validation HostAllowedFor applies at plan (cold test 15 B1): the
+  // issuer beside it decides whether a name inside the cluster is allowed too
+  function domainError(s: JsonSchema, v: string, issuer: string): string {
     const ds = s['x-pacto-allowed'] === 'domains' ? s['x-pacto-domains'] : undefined;
-    if (!ds) return '';
-    if (!ds.length) return 'This installation allows no domain yet: ask your platform team.';
-    const h = v.toLowerCase().replace(/\.$/, '');
-    return !h.includes('*') && ds.some((d) => { const x = d.toLowerCase().replace(/\.$/, ''); return !!x && (h === x || h.endsWith('.' + x)); }) ? '' : `Use a host under ${orList(ds)}.`;
+    return ds ? hostError(v, issuer, ds) : '';
   }
   // a five-field cron schedule in words, in UTC (the time zone backups run in); '' for one it cannot say plainly
   const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -166,9 +165,12 @@
   }
   const isCron = (k: string, s: JsonSchema) => s.format === 'cron' || /(^|\.)(schedule|cron)$/i.test(k);
   // the inline check as the person types, in plain words; '' when the value reads fine here (the plan judges the rest)
-  export function inlineError(s: JsonSchema, v: string): string {
+  // issuer: the issuer set beside the field (a host's certificate), which the host rule reads
+  export function inlineError(s: JsonSchema, v: string, issuer = ''): string {
     if (v === '') return '';
-    const dom = domainError(s, v); if (dom) return dom;
+    const dom = domainError(s, v, issuer); if (dom) return dom;
+    // a name inside the cluster the rule allows is never refused by an older shape check beside it
+    if (s['x-pacto-allowed'] === 'domains' && internalIssuer(issuer) && inCluster(v)) return '';
     const t = Array.isArray(s.type) ? s.type.find((y) => y !== 'null') : s.type;
     if (t === 'integer' || t === 'number') {
       const n = Number(v), lo = s.minimum ?? s.exclusiveMinimum, hi = s.maximum ?? s.exclusiveMaximum;
@@ -199,10 +201,16 @@
     for (const k of keys) { const leaf = k.split('.').pop()!; if (/[A-Z.]/.test(k) || /[A-Z]/.test(leaf)) out = out.replace(new RegExp(`(?<![\\w.-])${k.replace(/\./g, '\\.')}(?![\\w-])`, 'g'), inSentence(label(k))); }
     return out;
   }
+  // the refusal as the plan said it, for the Code toggle beside the plain words; '' when the words are the same
+  export const rawOf = (r: Refusal, label: (k: string) => string) => (/matching \^|platform\.allowed\./.test(r.message) && plainRefusal(r, label) !== r.message ? r.message : '');
   // a refusal in plain words: its code stays on the element (data-code) for tools, never in the text a person reads
   export function plainRefusal(r: Refusal, label: (k: string) => string): string {
     const keys = [...new Set([...r.message.matchAll(/\b([a-z][a-z0-9]*[A-Z][A-Za-z0-9]*)\b/g)].map((m) => m[1]))];
-    return plainKeys(r.message, label, keys).replace(/a value of type integer/g, 'a whole number').replace(/a value of type number/g, 'a number').replace(/\bat least 1 items\b/g, 'at least 1 item').replace(/>= ?/g, 'at least ').replace(/<= ?/g, 'at most ').replace(/([^.!?])$/, '$1.');
+    // cold test 15 B1: a pattern reads as its shape in words and a chart key as the list it names; the raw text stays
+    // behind Code (rawOf)
+    const msg = r.message.replace(/matching (\^\S*\$)/g, (_, re: string) => `that is ${ruleOf(re) || 'in the form the offering sets'}`)
+      .replace(/platform\.allowed\.([A-Za-z]+)/g, (_, k: string) => `the installation's allowed ${inSentence(labelOf(k))}`);
+    return plainKeys(msg, label, keys).replace(/a value of type integer/g, 'a whole number').replace(/a value of type number/g, 'a number').replace(/\bat least 1 items\b/g, 'at least 1 item').replace(/>= ?/g, 'at least ').replace(/<= ?/g, 'at most ').replace(/([^.!?])$/, '$1.');
   }
   // A field's one line of help (cold test C4): the schema's description with field names in words and without its own
   // "set once" (the tier says that once), what it allows, then the tier; a field the schema leaves undescribed gets a
@@ -262,6 +270,8 @@
   const ADD = ':add'; // the "Add a <kind>" option's value: a colon is never in a block name
   const all = $derived(leaves(schema));
   const keyNames = $derived(all.map((l) => l.k));
+  // the issuer set beside field k (a sibling closed against the installation's issuers), which the host rule reads
+  const issuerBy = (k: string) => { const at = k.includes('.') ? k.slice(0, k.lastIndexOf('.') + 1) : ''; const i = all.find((l) => l.s['x-pacto-allowed'] === 'issuers' && l.k.startsWith(at) && !l.k.slice(at.length).includes('.')); return i ? vals[i.k] ?? '' : ''; };
   // required fields first, then the fields naming another block and the optional ones that hold a value of their own;
   // the other optional fields fold away under More settings (cold test 5 M15). Split once per schema, so a field never
   // jumps out of the fold as it is typed: the values are copied untracked, since reading a key of the untracked proxy
@@ -273,8 +283,9 @@
   const shownKeys = $derived.by(() => { void fieldSet; const a = untrack(() => all), v = untrack(() => ({ ...vals })), req = a.filter((l) => l.required);
     return new Set((req.length ? [...req, ...a.filter((l) => !l.required && own(l, v))] : a).map((l) => l.k)); });
   const split = $derived.by(() => { const shown = all.filter((l) => shownKeys.has(l.k)).sort((a, b) => Number(!!b.required) - Number(!!a.required));
-    const rest = all.filter((l) => !shown.includes(l));
-    return { shown, folded: rest.filter((l) => !isFree(l.s)), adv: rest.filter((l) => isFree(l.s)) }; });
+    const rest = all.filter((l) => !shown.includes(l)), fold = rest.filter((l) => !isFree(l.s));
+    // cold test 15 M11: a fold that would hide one field costs a click for nothing, so that field shows with the others
+    return fold.length === 1 ? { shown: [...shown, ...fold], folded: [], adv: rest.filter((l) => isFree(l.s)) } : { shown, folded: fold, adv: rest.filter((l) => isFree(l.s)) }; });
   // a required field the person has not reached yet is marked, not refused: ParameterRequired shows once they set a value
   // or the form arrived with values (a shared link, Back from Review), never on a fresh form or one the page proposed (catalog-02)
   let touched = $state(untrack(() => eager || (!proposed && Object.values(vals).some((v) => v != null && v !== ''))));
@@ -327,14 +338,14 @@
         {#each rows as x, i (i)}{@const bad = inlineError(s.items ?? {}, x)}<div class="sf-li"><input data-sf-item={l.k} aria-label="{labelOf(l.k)} {i + 1}" value={x} placeholder={exampleOf(l.k, s.items ?? {})} autocomplete="off" spellcheck="false" aria-invalid={bad || er.length ? 'true' : undefined} oninput={(e) => put(rows.map((y, j) => (j === i ? (e.target as HTMLInputElement).value : y)))}><button type="button" class="btn sm" data-sf-remove={l.k} aria-label="Remove {inSentence(labelOf(l.k))} {i + 1}" disabled={rows.length <= 1} onclick={() => put(rows.filter((_, j) => j !== i))}>Remove</button>{#if bad}<p class="ferr" role="alert" data-sf-live={l.k}>{bad}</p>{/if}</div>{/each}
         <button type="button" class="btn sm" data-sf-add={l.k} disabled={s.maxItems != null && rows.length >= s.maxItems} onclick={() => put([...rows, ''])}>Add one</button>
         <small id={eid(l.k)} data-sf-help={l.k}>{helpOf(l, tier, keyNames)}</small>{#if cnt}<p class="ferr" role="alert" data-sf-count={l.k}>{cnt}</p>{/if}</fieldset>
-    {:else}{@const num = t === 'integer' || t === 'number'}{@const unit = unitOf(l.k)}{@const live = inlineError(s, vals[l.k] ?? '')}
+    {:else}{@const num = t === 'integer' || t === 'number'}{@const unit = unitOf(l.k)}{@const live = inlineError(s, vals[l.k] ?? '', issuerBy(l.k))}
       <label class="fld" title={once ? 'set once in the contract' : undefined}><span>{labelOf(l.k)}{unit ? ` (${unit})` : ''}{l.required && s.default === undefined ? ' *' : ''}</span><input name={name(l.k)} aria-required={l.required ? 'true' : undefined} type={num ? 'number' : 'text'} min={num ? lo(s) : undefined} max={num ? hi(s) : undefined} step={t === 'integer' ? 1 : undefined} value={vals[l.k] ?? ''} disabled={once} placeholder={exampleOf(l.k, s)} autocomplete="off" spellcheck="false" aria-invalid={er.length || live ? 'true' : undefined} aria-describedby={eid(l.k)} oninput={(e) => { touched = true; vals[l.k] = (e.target as HTMLInputElement).value; }} onchange={(e) => set(l.k, (e.target as HTMLInputElement).value)}><small id={eid(l.k)} data-sf-help={l.k}>{helpOf(l, tier, keyNames)}</small></label>
       {#if live}<p class="ferr" role="alert" data-sf-live={l.k}>{live}</p>{:else if isCron(l.k, s) && cronWords(vals[l.k] ?? '')}<p class="more" data-sf-cron={l.k}>{cronWords(vals[l.k] ?? '')}</p>{/if}
     {/if}
-    {#each er as r, i (i)}<p class="ferr" role="alert" data-err={l.k} data-code={r.code}>{plainRefusal(r, labelOf)}</p>{/each}{@render after?.(l.k, s)}
+    {#each er as r, i (i)}{@const raw = rawOf(r, labelOf)}<p class="ferr" role="alert" data-err={l.k} data-code={r.code}>{plainRefusal(r, labelOf)}</p>{#if raw}<details class="sf-raw" data-sf-raw={l.k}><summary>Code</summary><code class="mono">{raw}</code></details>{/if}{/each}{@render after?.(l.k, s)}
     </div>
   {/snippet}
   {#each split.shown as l (l.k)}{@render field(l)}{/each}
   {#if split.adv.length}<details class="sf-more" data-sf-adv use:openWhen={split.adv.some((l) => at(l.k).length)}><summary>Advanced, for your platform team <span class="more">{split.adv.length}</span></summary><div>{#each split.adv as l (l.k)}{@render field(l)}{/each}</div></details>{/if}
-  {#if split.folded.length}<details class="sf-more" data-sf-more use:openWhen={split.folded.some((l) => at(l.k).length || !!inlineError(l.s, vals[l.k] ?? ''))}><summary>More settings <span class="more">{split.folded.length}</span></summary><div>{#each split.folded as l (l.k)}{@render field(l)}{/each}</div></details>{/if}
+  {#if split.folded.length}<details class="sf-more" data-sf-more use:openWhen={split.folded.some((l) => at(l.k).length || !!inlineError(l.s, vals[l.k] ?? '', issuerBy(l.k)))}><summary>More settings <span class="more">{split.folded.length}</span></summary><div>{#each split.folded as l (l.k)}{@render field(l)}{/each}</div></details>{/if}
 </fieldset>

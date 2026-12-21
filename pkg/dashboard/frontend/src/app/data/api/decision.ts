@@ -7,6 +7,8 @@ import { readEnvironments } from './fleet.ts';
 import { api, type DeliveryEnvironments, type DeliveryInbox, type DeliveryHistory, type DeliveryOperation, type DeliveryBlame, type DeliveryLifecycle, type DeliveryCaller, type DeliveryTrust, type DeliveryProgress } from '../../../lib/api.ts';
 import { W } from '../../kit/words.ts';
 import { cached } from '../core.ts';
+import { prereqsAt } from './databox.ts';
+import { openSaid } from '../prereq.ts';
 import { actor } from '../../../lib/session.svelte.ts';
 import { localStamp, plural, decisionHref, short } from '../../kit/kit.ts';
 import { T, targetOf, LEVELS, nsOf, envOfHeld, signerOf, ladderId, digestOf, remember, callerNow, heldNow, budgetText, consumerWords, fleetCallers, readCaller, readModel, isRaise, outcomeOf, dlvDone, sendingSaid, stepGatesOf, decisionChecklist, stageFile, toYaml, type DecisionM, type DlvModel, type Promo, type Refused, type StageM, type StageTarget, type Station } from './delivery.ts';
@@ -214,7 +216,10 @@ export async function readDecision(id: string): Promise<DecisionM | null> {
   // a decision that names no consumer says who the fleet sees calling the service (consumerWords)
   const D = D0 && !(A.operation.status.plan?.floor?.consumers?.length || item?.consumers?.length) ? decisionOf(A, model, env, blame, { callers: await fleetCallers(D0.svc), caller: callerNow(), trust, item }) : D0;
   const next = D && handoverOf(D, inbox, envOfHeld);
-  return D && { ...D, refused: await refusedOn(A.operation, D.svc), next, where: withHandover(D.where, next) };
+  // cold test 15 C1: a delivered change says what it still needs outside Pacto beside "verified", from the one rule
+  const sp = A.operation.status, to = sp.plan?.to || sp.pointer?.after || A.operation.spec.params?.to;
+  const open = D?.st === 'done' ? openSaid(await prereqsAt(D.svc, to, [D.env]).catch(() => [])) : '';
+  return D && { ...D, status: open ? D.status.replace(/\.$/, `, ${open}.`) : D.status, refused: await refusedOn(A.operation, D.svc), next, where: withHandover(D.where, next) };
 }
 // The running artifact's lifecycle on one Stage in words: when it arrived, whether it verified here, its newest re-check,
 // whether it was offered downstream and whether it is signed. An answer Pacto could not read stays out.

@@ -9,8 +9,9 @@
 # operator chart's ConfigMap pacto-operator-idp-allowed in
 # pacto-operator-system (the chart installed as release pacto-operator in
 # that namespace) and composes nothing for a host outside the allowed
-# domains, an issuer outside the allowed issuers, a renewBeforeDays not
-# below durationDays (cert-manager refuses such a Certificate) or when the
+# domains (an internal issuer may also name a host inside the cluster),
+# an issuer outside the allowed issuers, a renewBeforeDays not below
+# durationDays (cert-manager refuses such a Certificate) or when the
 # lists cannot be read. It sets condition Composed to False with the
 # reason, and the XR reads Ready False.
 apiVersion: apiextensions.crossplane.io/v1
@@ -56,6 +57,8 @@ spec:
             {{- $d := lower (trimSuffix "." (toString .)) }}
             {{- if and $d (or (eq $host $d) (hasSuffix (printf ".%s" $d) $host)) }}{{ $ok = true }}{{ end }}
             {{- end }}
+            {{- /* pkg/validation HostAllowedFor: an issuer trusted only inside the platform may name a host inside the cluster */}}
+            {{- if and (regexMatch "(?i)internal|private|cluster" (toString $spec.issuer)) (or (not (contains "." $host)) (hasSuffix ".svc" $host) (hasSuffix ".cluster.local" $host)) }}{{ $ok = true }}{{ end }}
             {{- end }}
             {{- if not $ok }}
             {{- $reason = "HostNotAllowed" }}

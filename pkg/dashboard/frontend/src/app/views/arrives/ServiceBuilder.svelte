@@ -40,10 +40,10 @@
   import LogView from '../../kit/LogView.svelte';
   import { attention, nextOf, deliverWords } from '../../data/attention.svelte.ts';
   import { requiredChecks, addressChecks, referenceChecks, versionChecks, nextSteps, defaultsIn, prereqChecks, backupChecks } from './review.ts';
-  import { prereqsOf, inCluster } from '../../data/prereq.ts';
+  import { prereqsOf, inCluster, internalIssuer, resolvedBy, blocksOfRevision, type PBlock } from '../../data/prereq.ts';
   import { edLoad, edSave, edGraph, edAvail, availIn, mapChanges, mapYaml, edDiff, readMap, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
   import { byEnvOrder } from '../../data/api/delivery.ts';
-  import { uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, connect, changesOf, loadCanvas, saveCanvas, paletteOf, nameRank, svcGroupOrder, markPublished, gpRef, codeOf, loadPos, savePos, scopeLayout, freeCell, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, blockedOf, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, withAttached, versionOf, templateName, serviceSchema, pickMatch, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, looseOf, titled, kindSaid, dnsWords, attachName, boxRunWords, otherSvcNote, workloadSteps, attachDefaults, gatewayNote, routeApartCheck, connectWarn, routeWords, addressesOf, tunable, domainCheck, type GwFacts, type Where, issuerHint, defaultIssuer, blockCodeOf, prereqBlocks, standingPick, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
+  import { uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, connect, changesOf, loadCanvas, saveCanvas, paletteOf, nameRank, svcGroupOrder, markPublished, gpRef, codeOf, loadPos, savePos, scopeLayout, freeCell, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, blockedOf, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, withAttached, versionOf, templateName, serviceSchema, pickMatch, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, looseOf, titled, kindSaid, dnsWords, attachName, boxRunWords, otherSvcNote, workloadSteps, attachDefaults, gatewayNote, routeApartCheck, connectWarn, routeWords, addressesOf, tunable, domainCheck, type GwFacts, type Where, issuerHint, defaultIssuer, blockCodeOf, prereqBlocks, standingPick, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
   import { guardLeave, pathOf, type Route } from '../../router.ts';
 
   // svc: the service it edits ('' at Build > Build a service until one is picked or started); embedded: drawn inside the
@@ -316,7 +316,11 @@
   const addrChecks = $derived(addressChecks(c.edges.filter((e) => e.kind === 'route' && !e.pub).map((e) => { const g = node(c, e.to)?.name ?? '', d = gwFacts[g]?.domains; return { name: `The route to ${scope} through ${g}`, lines: addrOf(e, g), noDomain: d ? runsIn.filter((x) => !d[x]) : [] }; })));
   // cold test 14 B3: the one prerequisite rule, as the approve dialog and the service page read it
   const prereqs = $derived(prereqsOf(prereqBlocks(c, c.nodes.find((n) => n.kind === 'service' && n.name === scope)?.id), { svc: scope, envs: runsIn, gateways: Object.fromEntries(Object.entries(gwFacts).map(([g, f]) => [g, f?.envs])) }));
-  const checks = $derived.by(() => [...routeChecks, ...addrChecks, ...prereqChecks(prereqs.filter((p) => p.code !== 'GatewayNotRunning' || !routeChecks.some((r) => r.code === 'RouteServesNoEnvironment'))), ...requiredChecks(c, offs), ...referenceChecks(c, offs), ...backupChecks(c, offs, runsIn), ...versionChecks(c, offs, accepts, scope), ...nextSteps(c, offs, { ver: nextV, envs: runsIn, svc: scope, me: me?.id }), ...(pv ? [{ code: 'preview-open', next: true, text: `The temporary environment ${pv.environment} keeps running until ${pv.expires ? localStamp(pv.expires) : 'its end'}: discard it from the bar once you are done trying the change.` }] : [])]);
+  // cold test 15 C1: what the published version needs, so Review says what this change resolves beside what stays open
+  let pubBlocks = $state<PBlock[]>([]);
+  $effect(() => { const s = scope; untrack(() => { pubBlocks = []; if (s) void boxesOf(s).then((b) => { if (scope === s && b) pubBlocks = blocksOfRevision(b); }, () => {}); }); });
+  const resolved = $derived(resolvedBy(prereqsOf(pubBlocks, { svc: scope, envs: runsIn, gateways: Object.fromEntries(Object.entries(gwFacts).map(([g, f]) => [g, f?.envs])), delivered: true }), prereqs));
+  const checks = $derived.by(() => [...routeChecks, ...addrChecks, ...prereqChecks([...prereqs.filter((p) => p.code !== 'GatewayNotRunning' || !routeChecks.some((r) => r.code === 'RouteServesNoEnvironment')), ...resolved]), ...requiredChecks(c, offs), ...referenceChecks(c, offs), ...backupChecks(c, offs, runsIn), ...versionChecks(c, offs, accepts, scope), ...nextSteps(c, offs, { ver: nextV, envs: runsIn, svc: scope, me: me?.id }), ...(pv ? [{ code: 'preview-open', next: true, text: `The temporary environment ${pv.environment} keeps running until ${pv.expires ? localStamp(pv.expires) : 'its end'}: discard it from the bar once you are done trying the change.` }] : [])]);
   // another team's shared gateways the change routes through: Who publishes says why that team does not sign (r5 C4)
   const gateways = $derived([...new Set(routeGws)].flatMap((g) => (gwFacts[g]?.owner && gwFacts[g].owner !== model?.team ? [{ name: g, owner: gwFacts[g].owner }] : [])));
   const callers = $derived((model?.consumers ?? []).map((x) => x.name));
@@ -522,8 +526,11 @@
       const cls = `${ok === false ? 'breaking' : EDGE_CLS[e.kind]}${e.pub ? '' : ' draft'}${sel === e.id ? ' sel' : ''}`;
       edges.push({ key: e.id, aria: edgeWords(e), cls, ids: `${i} ${j}`, path: routeOf(a, b, pts, routed), label: edgeLabel(e), hover: true });
     }
-    // each side stands on its platform, drawn from Tidy up's places: a drag never hides it
-    return { nodes, plats: scopePlats(c, me?.id ?? '', tidyAt), edges, label: scope ? `${scope} and what it connects to in ${env}` : `Build a service in ${env}`,
+    // each side stands on its surface, which spans where its boxes stand (canvas.ts scopePlats): while a held box is over
+    // another surface, its own keeps the place the box left and the other lights as where a drop moves it
+    const on = Object.fromEntries(laid); if (overSide && dragFrom) on[dragging] = dragFrom;
+    const lit2 = overSide || (moving?.to ?? '');
+    return { nodes, plats: scopePlats(c, me?.id ?? '', on).map((p) => (p.label === lit2 ? { ...p, drop: true } : p)), edges, label: scope ? `${scope} and what it connects to in ${env}` : `Build a service in ${env}`,
       // until a person changes something, every new scene (the service and its neighbours as they are read) is framed whole
       fresh: !edits, keep: true, gen: edits + tidied, focus: laid.has(sel) ? sel : undefined, note: c.nodes.length ? '' : st === 'unknown' ? `Pacto has no contract for ${scope}: open its page to describe it, or pick another service.` : st === 'reading' ? `Reading ${scope}…` : 'Pick a service on the right, or start a new one.' };
   };
@@ -574,7 +581,7 @@
     const r = connect(c, a, to, P, port);
     if ('why' in r) { say(r.why); if (r.options) choices = { from: a, ids: r.options }; return; }
     const was = node(c, r.from)?.name ?? '';
-    if (r.kind === 'attach') { nameAttached(r.from, r.to); presetIssuer(r.from, r.to); presetTarget(r.from); }
+    if (r.kind === 'attach') { nameAttached(r.from, r.to); presetIssuer(r.from, r.to); presetTarget(r.from); presetHost(r.from); }
     // cold test 13 C1: a rename the attach makes is said, never silent
     const renamed = r.kind === 'attach' && was && node(c, r.from)?.name !== was ? ` Renamed ${was} to ${node(c, r.from)?.name}, after what it goes on.` : '';
     if (!fold) { undo.push(before); edits++; }
@@ -613,6 +620,11 @@
   }
   // the values the target an attachable goes on recommends (attachDefaults, cold test 5 C5), over the catalog default only
   const recOf = (n: CNode) => { const e = c.edges.find((x) => x.kind === 'attach' && x.from === n.id); const t = e && e.to !== 'env' ? node(c, e.to) : undefined; return attachDefaults(offs.find((x) => x.n === n.offering), offs.find((x) => x.n === t?.offering)); };
+  // cold test 15 C5: the host the one host rule suggests is applied on attach, so publish never waits on a second click
+  function presetHost(from: string) {
+    const a = node(c, from), h = a ? hostOf(a) : '';
+    if (a && h && !a.values?.host) a.values = { ...(a.values ?? {}), host: h };
+  }
   function presetTarget(from: string) {
     const a = node(c, from), o = offs.find((x) => x.n === a?.offering); if (!a || !o) return;
     const set = Object.entries(recOf(a)).filter(([k]) => { const v = a.values?.[k] ?? ''; return !v || v === (o.tune.find((t) => t.k === k)?.def ?? ''); });
@@ -625,12 +637,48 @@
     if (edAvail(x, r.id, availIn(md, map, cat ?? null, r), offering, true)) { md = x; edSave(x); }
   }
   // moving a model: whole cells, never onto another model; arrows nudge it a cell (Shift: three)
-  const others = (id: string) => [...laid.entries()].filter(([k]) => k !== id).map(([, p]) => p);
+  // the surface it keeps adapts around it (placeIn); a drop on another surface asks to move it there (askMove), and the box
+  // waits where it was until the person confirms
+  let dragFrom: Pt | null = null, overSide = $state('');
   function moveTo(id: string, x: number, y: number, done: boolean) {
-    dragging = done ? '' : id;
-    const p = done ? freeCell({ x, y }, others(id)) : { x, y };
-    pos = { ...pos, [id]: p }; if (done) savePos(who, env, $state.snapshot(pos));
+    if (!done && dragging !== id) dragFrom = laid.get(id) ?? null;
+    const at = Object.fromEntries(laid), p = { x, y }, to = can && me && id !== me.id ? surfaceAt(c, me.id, at, id, p) : '';
+    if (!done) { dragging = id; overSide = to; pos = { ...pos, [id]: p }; return; }
+    const was = dragFrom ?? laid.get(id); dragging = ''; overSide = ''; dragFrom = null;
+    if (to && was) { pos = { ...pos, [id]: was }; askMove(id, to); }
+    else pos = { ...pos, [id]: placeIn(c, me?.id ?? '', at, id, p) };
+    savePos(who, env, $state.snapshot(pos));
   }
+  // ── moving a box to another surface: by a drop on it or by Move to…, one confirm, one draft change Undo takes back ──
+  let moving = $state<{ id: string; to: string; words: string; opts: string[] } | null>(null);
+  let moveEl = $state<HTMLElement>();
+  $effect(() => { if (moving && moveEl) untrack(() => requestAnimationFrame(() => moveEl?.querySelector<HTMLElement>('button')?.focus())); });
+  const edgeSaid = (k: Canvas, e: CEdge) => `${node(k, e.from)?.name} ${EDGE_WORDS[e.kind]} ${e.to === 'env' ? env : node(k, e.to)?.name}`;
+  // the surfaces a box may move to: those the connection that puts it there allows
+  const movesOf = (id: string) => (me ? SURFACES.filter((l) => l !== surfaceOf(c, me!.id, id) && !moveToSurface($state.snapshot(c) as Canvas, me!.id, id, l, P)) : []);
+  function movePick(id: string) {
+    const n = node(c, id), opts = movesOf(id);
+    if (!opts.length) { say(`${n?.name} can stand on no other surface: what it is decides its side.`); return; }
+    moving = { id, to: '', words: '', opts };
+  }
+  function askMove(id: string, to: string) {
+    const n = node(c, id), t = $state.snapshot(c) as Canvas; if (!n || !me) return;
+    const r = moveToSurface(t, me.id, id, to, P);
+    if (r) { moving = null; say(`${n.name} stays on ${surfaceOf(c, me.id, id)}. ${r.why}`); return; }
+    const was = new Set(c.edges.map((e) => e.id)), now = new Set(t.edges.map((e) => e.id));
+    const add = t.edges.filter((e) => !was.has(e.id)).map((e) => edgeSaid(t, e)), drop = c.edges.filter((e) => !now.has(e.id)).map((e) => edgeSaid(c, e));
+    moving = { id, to, opts: [], words: [add.length ? `${andList(add)}.` : '', drop.length ? `No longer: ${andList(drop)}.` : ''].filter(Boolean).join(' ') };
+  }
+  function confirmMove() {
+    const m = moving; moving = null; if (!m || !me) return;
+    const n = node(c, m.id), from = surfaceOf(c, me.id, m.id);
+    edit(() => { moveToSurface(c, me!.id, m.id, m.to, P); });
+    // it takes its place on the surface it joined; Undo takes it back to its place on the one it left
+    const rest = { ...pos }; delete rest[m.id]; pos = rest; savePos(who, env, $state.snapshot(pos));
+    say(`Moved ${n?.name} from ${from} to ${m.to}. ${m.words} It stays a draft until you publish; Undo takes it back.`);
+    if (n?.kind === 'service') { whereAsked.delete(n.name); whereOf(n.name); }
+  }
+  function cancelMove() { const m = moving; moving = null; const n = m && node(c, m.id); if (n && me) say(`Not moved: ${n.name} stays on ${surfaceOf(c, me.id, n.id)}.`); }
   const nudge = (id: string, dx: number, dy: number) => { const p = laid.get(id); if (p) moveTo(id, p.x + dx, p.y + dy, true); };
   function tidy() { pos = {}; kept.clear(); tidied++; savePos(who, env, {}); say(`Tidied up: ${scope || 'the service'} in the middle, what calls it behind, what it uses in front.`); }
   // anyone moves models (view state); who may change the room also connects and drops
@@ -1023,7 +1071,7 @@
   // the schema the side panel's form draws: a route's gateway picks from the shared gateways, a storage location from
   // the backup's locations
   // C4: the host a certificate on a block names, suggested from that block and the installation's allowed domains
-  const hostOf = (n: CNode) => { const o = offs.find((x) => x.n === n.offering), t = o?.tune.find((x) => x.k === 'host'); const on = c.edges.find((e) => e.kind === 'attach' && e.from === n.id); const tn = on && on.to !== 'env' ? node(c, on.to) : undefined; return t && tn ? hostSuggest(c, tn, scope, [...new Set((t.p?.allowedList === 'domains' ? t.p.allowed ?? [] : []).flatMap((a) => a.values))]) : ''; };
+  const hostOf = (n: CNode) => { const o = offs.find((x) => x.n === n.offering), t = o?.tune.find((x) => x.k === 'host'); const on = c.edges.find((e) => e.kind === 'attach' && e.from === n.id); const tn = on && on.to !== 'env' ? node(c, on.to) : undefined; return t && tn ? hostSuggest(c, tn, scope, [...new Set((t.p?.allowedList === 'domains' ? t.p.allowed ?? [] : []).flatMap((a) => a.values))], String(n.values?.issuer ?? '')) : ''; };
   // the configurations of an offering this service has (or a new one no service claims yet): what a field naming one picks from
   const depNames = (dep: string) => c.nodes.filter((n) => n.kind === 'offering' && n.offering === dep && (!ownerOf(c, n.id) || ownerOf(c, n.id) === me?.id)).map((n) => n.name);
   // cold test 15 C6: whether a field that names another block offers Add one, the one rule every form of a block reads,
@@ -1101,6 +1149,8 @@
       {#if !actor().agent}<ChangeFlow {flow} kind="canvas" name={scope || env} home={scope ? svcHref(scope) : hereQ({ env })} {sentences} {what} {bases} version={[bump, scope ? deliverNote : ''].filter(Boolean).join(' ')} ver={nextV} from={fromPv} {checks} {callers} blocked={blocked?.message ?? ''} notes={[...routeNotes, ...workloadSteps(c)]} {after} {gateways} drawer edit={bar} />
       {:else}{@render bar()}{/if}
       <div class="cb-status" data-cb-status>
+        <!-- Move to… and a drop on another surface: one confirm, its draft change in words; Esc or Cancel changes nothing -->
+        {#if moving}{@const mn = node(c, moving.id)}<!-- svelte-ignore a11y_no_noninteractive_element_interactions --><div class="cb-picker" role="group" aria-labelledby="cb-move-h" data-cb-move={moving.to || 'pick'} bind:this={moveEl} onkeydown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); cancelMove(); } }}>{#if moving.to}<b id="cb-move-h">Move {mn?.name} to {moving.to}?</b><span data-cb-movewords>{moving.words} It changes where it stands in {scope}, as a draft until you publish.</span><button type="button" class="btn sm primary" data-cb-moveok onclick={confirmMove}>Move</button>{:else}<b id="cb-move-h">Move {mn?.name} to</b>{#each moving.opts as l (l)}<button type="button" class="btn sm" data-cb-moveopt={l} onclick={() => askMove(moving!.id, l)}>{l}</button>{/each}{/if}<button type="button" class="btn sm" data-cb-movecancel onclick={cancelMove}>Cancel</button></div>{/if}
         <!-- cold test 12 C1: the one Attach to picker, by pointer or keyboard; Esc or Not now leaves the block unattached -->
         {#if asking}{@const a = node(c, asking.from)}<div class="cb-picker" role="group" aria-labelledby="cb-pick-h" data-cb-picker data-cb-picker-standing={choices ? undefined : '1'} bind:this={pickEl}><b id="cb-pick-h">{a && attachable(a.offering, P) ? `Attach ${a.name} to` : `Connect ${a?.name ?? ''} to`}</b>{#each asking.ids as t, i (t)}<button type="button" class="btn sm" class:primary={i === 0} data-cb-choice={node(c, t)?.name ?? t} onclick={() => { const f = !!choices?.fold; from = asking?.from ?? ''; join(t, '', false, f); }}>{choiceName(t)}</button>{/each}<button type="button" class="btn sm" data-cb-pickcancel onclick={() => { if (!choices && asking) notNow = new Set([...notNow, asking.from]); choices = null; say(a ? `${a.name} stays unattached for now: its Attach to… waits under Your changes and on its panel.` : ''); }}>Not now</button></div>{/if}
         {#if flow.published.length && flow.refused}<p class="cb-st-err" data-cb-next="1">{flow.refused.message}. {plural(left, 'change')} left: <button type="button" class="linkb" onclick={nextRound}>publish them</button></p>
@@ -1134,7 +1184,8 @@
     {:else if selEdge}{@const ea = node(c, selEdge.from)}{@const eb = selEdge.to === 'env' ? null : node(c, selEdge.to)}
       <button type="button" class="linkb more" data-cb-back="1" onclick={() => (sel = '')}>‹ Your changes</button>
       <h2 class="h4">{ea?.name} {EDGE_WORDS[selEdge.kind]} {eb?.name ?? env}</h2>
-      <p data-cb-edgewords>{#if selEdge.kind === 'claim'}{ea?.name} uses {titled(eb?.name ?? '', eb?.offering, true)}.{:else if selEdge.kind === 'route'}{ea?.name}'s interface {selEdge.port} is reached through {eb?.name}.{:else if selEdge.kind === 'dep'}{ea?.name} calls {eb?.name}; {ea?.name} restarts on publish.{:else}{ea?.name} is attached to {eb?.name ?? env}.{/if}</p>
+      <!-- cold test 15 M5: the body says what the heading does not: how the connection works, never the heading again -->
+      <p data-cb-edgewords>{#if selEdge.kind === 'claim'}{ea?.name} uses {titled(eb?.name ?? '', eb?.offering, true)}: it reads it through the environment variables listed below.{:else if selEdge.kind === 'route'}Traffic to {ea?.name}'s interface {selEdge.port} arrives through {eb?.name}, at the public address below.{:else if selEdge.kind === 'dep'}Publishing restarts {ea?.name}, so it picks up the address of {eb?.name}.{:else}{ea?.name} goes on {eb?.name ?? env}: it is created and removed with it.{/if}</p>
       {#if selEdge.id.startsWith('tmplc:')}<p class="more" data-cb-tmpl>It comes with the golden path {eb?.tmpl}: the service gets it when you publish.</p>
       {:else if selEdge.pub && (selEdge.kind === 'attach' ? ownerOf(c, selEdge.from) : selEdge.from) !== me?.id}{@const owner = node(c, selEdge.kind === 'attach' ? ownerOf(c, selEdge.from) ?? '' : selEdge.from)}<p class="more" data-cb-theirs>{runWords({ pub: true, running: !!stages[owner?.name ?? ''], undelivered: undeliveredOf(owner?.name) })}. It belongs to {owner?.name}: to change it, <a href={withQ(svcHref(owner?.name ?? ''), { edit: '1', env })} data-cb-open-builder={owner?.name}>edit {owner?.name}</a>.</p>
       {:else if can && selEdge.pub}{@const edgeOwner = (selEdge.kind === 'attach' ? node(c, ownerOf(c, selEdge.from) ?? '') : ea)?.name ?? ''}<p class="more">{runWords({ pub: true, running: !!stages[edgeOwner], undelivered: undeliveredOf(edgeOwner) })}. Detach it and {selEdge.kind === 'attach' ? `${node(c, ownerOf(c, selEdge.from) ?? '')?.name} drops ${ea?.name}` : selEdge.kind === 'dep' ? `${ea?.name} stops calling ${eb?.name}` : `${ea?.name} stops using ${eb?.name}`} when you publish.</p><button type="button" class="btn danger sm" data-cb-rmedge="1" onclick={() => dropEdge(selEdge.id)}>Detach</button>
@@ -1144,7 +1195,7 @@
       {#if selEdge.kind === 'claim' && eb}<ConnectionEnv {c} edge={selEdge} offering={eb.offering ?? ''} fam={offs.find((o) => o.n === eb.offering)?.fam ?? ''} {env} envs={runsIn} domain={ea?.name === scope ? model?.domain ?? '' : ''} disabled={!can} onchange={(m) => edit(() => { const x = c.edges.find((y) => y.id === selEdge.id); if (!x) return; x.env = m; const t = x.pub ? node(c, x.to) : undefined; if (t) t.changed = true; })} />{/if}
     {:else if selN}
       <button type="button" class="linkb more" data-cb-back="1" onclick={() => (sel = '')}>‹ Your changes</button>
-      <h2 class="h4" data-cb-paneltitle>{selN.name}{#if kindSaid(selN.name, kindOf(selN))}<span class="more"> · {kindOf(selN)}</span>{/if}</h2>
+      <h2 class="h4" data-cb-paneltitle>{selN.name}{#if kindSaid(selN.name, kindOf(selN))}<span class="more">{` · ${kindOf(selN)}`}</span>{/if}</h2>
       <div class="cb-tabs" role="tablist">{#each [['settings', 'Settings'], ...(renderOf(selN).length ? [['produces', 'Produces']] : []), ['live', 'Live']] as [k, t] (k)}<button type="button" role="tab" class="chip" aria-selected={tab === k} data-cb-tab={k} onclick={() => (tab = k as typeof tab)}>{t}</button>{/each}</div>
       {#if tab === 'settings'}
         <!-- a required value the block lacks, said as it opens and above its form, published or not (cold test 5 C17) -->
@@ -1182,7 +1233,7 @@
             {@const bk = backupOf(selN)}{#if bk}<p class="more" data-cb-backed>Backed up by {bk.name}, once published.</p>
             {:else if backupKind(selN) && can}<button type="button" class="btn sm" data-cb-addbackup="1" onclick={() => addBackup(selN)}>Back up this database</button>{/if}{#if can}{#each attachActs(selN) as a (a)}<button type="button" class="btn sm cb-attachact" data-cb-attachact={a} title="Adds {a} on {selN.name}" onclick={() => attachTo(a, selN)}>Add {a}</button>{/each}{@render attachWhy(selN)}{/if}
             {@const yg = unplaced.has(selN.id) ? '' : youGet(selOff, selN.values ?? {})}{#if yg}<p class="more" data-cb-youget>{Object.keys(selN.values ?? {}).length ? 'As set below, you get' : 'By default you get'} {yg}. Change any of it below.</p>{/if}
-            {@const hs = hostOf(selN)}{#if hs}{@const tn = node(c, c.edges.find((e) => e.kind === 'attach' && e.from === selN.id)?.to ?? '')?.name ?? ''}<p class="more" data-cb-hostwhy>The host is the name the app reaches {tn} by: the certificate is valid for that name only, under a domain your platform allows. {inCluster(selN.values?.host || hs) ? `${selN.values?.host || hs} resolves inside the cluster, so it needs no DNS record.` : dnsWords(selN.values?.host || hs, tn)}</p>{/if}{#if hs && !selN.values?.host && can}<p class="more cb-usehost"><span>Suggested: <code class="mono">{hs}</code></span> <button type="button" class="btn sm" data-cb-usehost={hs} onclick={() => edit(() => { selN.values = { ...(selN.values ?? {}), host: hs }; })} title="Use the host {hs}">Use this host</button></p>{/if}
+            {@const hs = hostOf(selN)}{#if hs}{@const tn = node(c, c.edges.find((e) => e.kind === 'attach' && e.from === selN.id)?.to ?? '')?.name ?? ''}{@const iss0 = String(selN.values?.issuer ?? '')}<p class="more" data-cb-hostwhy>The host is the name the app reaches {tn} by: the certificate is valid for that name only, {internalIssuer(iss0) ? `under a domain your platform allows or, since ${iss0} is trusted only inside the platform, a name inside the cluster` : 'under a domain your platform allows'}. {inCluster(selN.values?.host || hs) ? `${selN.values?.host || hs} resolves inside the cluster, so it needs no DNS record.` : dnsWords(selN.values?.host || hs, tn)}</p>{/if}{#if hs && selN.values?.host !== hs && can}<p class="more cb-usehost"><span>Suggested: <code class="mono">{hs}</code>{inCluster(hs) ? ', which needs no DNS record' : ''}</span> <button type="button" class="btn sm" data-cb-usehost={hs} onclick={() => edit(() => { selN.values = { ...(selN.values ?? {}), host: hs }; })} title="Use the host {hs}">Use {hs}</button></p>{/if}
             {#if !selOff.tune.length}<p class="more" data-cb-nosettings>{NO_SETTINGS}</p>{:else if unplaced.has(selN.id)}<p class="more" data-cb-settingslater>Its settings follow from what it goes on: attach it first, and Pacto suggests them for that block.</p>{:else}<SchemaForm schema={formOf(selOff, selN)} vals={selN.values ?? {}} check={checkOf(selOff)} onset={() => edit(() => { selN.values = { ...(selN.values ?? {}) }; })} unchecked="Pacto checks these values when it plans the change." after={depAdd} eager addable={depAddable} adddep={(k, dep) => selN && addDep(selN, k, dep)} />{/if}
             {@const iss = issuersOf(selOff)}{#if iss.length > 1}<ul class="more cb-issuers" data-cb-issuers aria-label="The issuers you can pick">{#each iss as i (i)}<li><span class="mono">{i}</span>: {issuerHint(i)}</li>{/each}</ul>{/if}
           {/if}
@@ -1195,7 +1246,7 @@
         <p data-cb-live>{#if selN.tmpl}It comes with the golden path {selN.tmpl}: nothing runs until you publish.{:else if selN.pub}{liveOf(selN) ? `${selN.name}: ${liveOf(selN)} in ${env}` : `${selN.name} is published; nothing runs it in ${env} yet.`}{:else}A draft: nothing runs until you publish.{/if}</p>
       {/if}
       <!-- the block's own code in the shared Code view (C12), then Remove, last in the tab order (M18) -->
-      <p class="cb-blkacts"><CodeBtn code={blockCodeOf(c, selN, changeOf(selN), teamOf(selN))} />{#if can && !selN.pub && !selN.tmpl}<button type="button" class="btn danger sm" data-cb-remove="1" onclick={() => removeBlock(selN)}>Remove</button>{/if}</p>
+      <p class="cb-blkacts"><CodeBtn code={blockCodeOf(c, selN, changeOf(selN), teamOf(selN))} />{#if can && me && selN.id !== me.id}<button type="button" class="btn sm" data-cb-moveto onclick={() => movePick(selN!.id)}>Move to…</button>{/if}{#if can && !selN.pub && !selN.tmpl}<button type="button" class="btn danger sm" data-cb-remove="1" onclick={() => removeBlock(selN)}>Remove</button>{/if}</p>
     {:else}
       <h2 class="h4">Your changes <span class="more">{plural(sentences.length, 'change')}</span></h2>
       {#if items.length}<p class="more" data-cb-author>{c.at ? `Started by ${actor().name || c.by || 'you'} at ${localStamp(c.at)}, kept in this browser.` : 'Found in this browser, started before Pacto recorded who starts a draft. Discard it if it is not yours.'}</p>{/if}

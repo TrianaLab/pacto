@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
-import SchemaForm, { leaves, valuesOf, flat, CHECK_MS, unitOf, labelOf, exampleOf, choicesOf, choiceLabel, allowsOf, inlineError, ruleOf, plainRefusal, cronWords, listError, listOf, type JsonSchema, type Refusal } from './SchemaForm.svelte';
+import SchemaForm, { leaves, valuesOf, flat, CHECK_MS, unitOf, labelOf, exampleOf, choicesOf, choiceLabel, allowsOf, inlineError, ruleOf, plainRefusal, rawOf, cronWords, listError, listOf, type JsonSchema, type Refusal } from './SchemaForm.svelte';
 import rows from './conformance-form.fixtures.json';
 
 // The form column of the conformance table (pkg/block/testdata/conformance.yaml), as POST /api/block/check answered each
@@ -231,6 +231,38 @@ describe('SchemaForm', () => {
     }
     expect(el.querySelector('[data-sf-live="host"]')!.textContent).toBe('Use a host under example.com or apps.example.org.');
     expect(inlineError({ type: 'string', 'x-pacto-allowed': 'domains', 'x-pacto-domains': [] }, 'a.b.c'), 'an empty list allows nothing').toBe('This installation allows no domain yet: ask your platform team.');
+  });
+
+  it('cold test 15 M11: a fold never hides a single field; two or more still fold under More settings', () => {
+    const one = show({ schema: { type: 'object', required: ['owner'], properties: { owner: { type: 'string' }, domain: { type: 'string' } } }, vals: held({}), check: null });
+    expect(one.querySelector('[data-sf-more]'), 'nothing to fold').toBeNull();
+    expect(one.querySelector('input[name="p.domain"]')).not.toBeNull();
+    const two = show({ schema: { type: 'object', required: ['owner'], properties: { owner: { type: 'string' }, domain: { type: 'string' }, tier: { type: 'string' } } }, vals: held({}), check: null });
+    expect(two.querySelector('[data-sf-more] summary')?.textContent).toContain('More settings');
+  });
+
+  it('cold test 15 B1: a refusal says a pattern and a chart key in words, and keeps the raw text behind Code', () => {
+    const r = { code: 'HostNotAllowed', path: 'values.host', message: "values.host is outside this offering's parameters: use a value matching ^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)+$. Next: ask the platform team to add it to platform.allowed.domains" };
+    const words = plainRefusal(r, labelOf);
+    expect(words).not.toMatch(/\^|platform\.allowed/);
+    expect(words).toContain('that is a domain name, such as api.example.com');
+    expect(words).toContain("the installation's allowed domains");
+    expect(rawOf(r, labelOf)).toBe(r.message);
+    expect(rawOf({ ...r, message: 'values.host: use a host under apps.example.io' }, labelOf), 'nothing to hide').toBe('');
+  });
+
+  it('cold test 15 B1: the host field reads the issuer beside it: internal-ca takes the Service name, public-ca the domains', () => {
+    const schema: JsonSchema = { type: 'object', properties: {
+      host: { type: 'string', 'x-pacto-allowed': 'domains', 'x-pacto-domains': ['apps.example.io', 'shop.example.com'], pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$' },
+      issuer: { type: 'string', enum: ['internal-ca', 'public-ca'], 'x-pacto-allowed': 'issuers' } } };
+    const vals = held({ issuer: 'internal-ca', host: 'postgresql' });
+    const el = show({ schema, vals, check: null });
+    expect(el.querySelector('[data-sf-live="host"]'), 'postgresql needs no DNS and is allowed').toBeNull();
+    vals.issuer = 'public-ca'; flushSync();
+    expect(el.querySelector('[data-sf-live="host"]')!.textContent).toBe('Use a host under apps.example.io or shop.example.com.');
+    vals.issuer = 'internal-ca'; vals.host = 'x.evil.com'; flushSync();
+    expect(el.querySelector('[data-sf-live="host"]')!.textContent).toBe('Use a name inside the cluster, such as the Service the app reaches, or a host under apps.example.io or shop.example.com.');
+    expect(el.querySelector('[data-sf-help="host"]')!.textContent, 'the shape in words, never the pattern').not.toContain('^[a-z');
   });
 
   it('finds a unit, a label and an example for any field name', () => {
