@@ -64,12 +64,12 @@ configurations:
       gateway: shared-gateway
       tls: {certificate: ingest-cert}
   - name: ui-cert
-    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/certificate:1.1.0
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/certificate:1.2.0
     configuration: provisioning
     required: true
     values: {host: grafana.obs.example.io, issuer: platform-ca}
   - name: ingest-cert
-    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/certificate:1.1.0
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/certificate:1.2.0
     configuration: provisioning
     required: true
     values: {host: otlp.obs.example.io, issuer: platform-ca}
