@@ -474,7 +474,7 @@ func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListP
 	}
 	if q.Registry == "" {
 		return block.ListPage{}, refusal.New(refusal.NoRegistry, "registry", "no registry was given or configured, so no organization index can be read").
-			WithCLI("pacto block list --registry <host/path>").WithMCP(blockListNext)
+			WithCLI(listCommand(q, refusal.RegistryPlaceholder)).WithMCP(blockListNext)
 	}
 	var page block.ListPage
 	var consumable map[string]bool
@@ -537,7 +537,7 @@ func (g blockRegistry) index(ctx context.Context, registry string) (*indexRead, 
 	rd := g.s.IndexEntries(ctx, indexCandidates("", strings.TrimSuffix(registry, "/")+"/_"))
 	if rd.status == impact.IndexUnavailable && len(rd.entries) == 0 {
 		return nil, refusal.New(refusal.RegistryUnreadable, "registry", "the organization index of "+registry+" could not be read, so its blocks are unknown: "+cmp.Or(rd.note, "the registry did not answer")).
-			WithCLI("pacto block list --registry <host/path>").WithMCP(blockListNext)
+			WithCLI("pacto block list --registry " + registry).WithMCP(blockListNext)
 	}
 	return rd, nil
 }
@@ -551,9 +551,22 @@ func indexMissing(registry string) *refusal.Refusal {
 		WithCLI("pacto block starter --registry " + registry + " --sign-key <installation key>, or ask the platform team which registry holds your blocks")
 }
 
+// listCommand is the pacto block list of q at registry, the caller's own
+// filters kept (unified audit U20).
+func listCommand(q block.ListQuery, registry string) string {
+	cmd := "pacto block list --registry " + registry
+	if q.Kind != "" {
+		cmd += " --kind " + string(q.Kind)
+	}
+	if q.Q != "" {
+		cmd += " --q " + q.Q
+	}
+	return cmd
+}
+
 // blockListNext is the listing a refused registry read is retried with
 // (flow audit C17).
-const blockListNext = `pacto_block_list {"registry":"<host/path>"}`
+const blockListNext = `pacto_block_list {"registry":"` + refusal.RegistryPlaceholder + `"}`
 
 // envOfferingUse is what a page of environment offerings says of them:
 // each is an offering that produces a cluster, which a service names.

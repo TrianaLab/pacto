@@ -268,11 +268,13 @@ pacto block check [dir | oci://ref] [flags]
 
 ### `pacto block drafts`
 
-Lists the pending drafts agents planned over HTTP (the dashboard's /mcp or
-pacto mcp --transport http), newest first: each unsigned, written by its
-author as an agent, never applied. A draft stays pending until a person
-publishes it with their own signature (pacto block publish --pending &lt;id&gt;),
-its author or a person withdraws it (--withdraw &lt;id&gt;), or it expires.
+Lists the pending drafts agents wrote (the dashboard's /mcp, pacto mcp
+--transport http with --drafts-registry, or pacto mcp --registry over stdio),
+newest first: each unsigned, written by its author as an agent, never
+applied. A draft stays pending until a person publishes it with their own
+signature (pacto block publish --pending &lt;id&gt;, or pacto block preview
+--pending &lt;id&gt; for a preview), its author or a person withdraws it
+(--withdraw &lt;id&gt;), or it expires.
 
 A withdraw records who you are as the apiserver says it through your
 kubeconfig, never a local user name: a person withdraws any draft, and an
@@ -880,6 +882,7 @@ pacto block preview [flags]
       --oidc-issuer-url string   OpenID Connect issuer of the Sigstore login (default "https://oauth2.sigstore.dev/auth")
       --on-behalf-of string      with --draft, the person the drafts are written for, as pacto block publish --draft takes it
   -o, --output string            output: text or json (default "text")
+      --pending stringArray      the id of a pending preview draft an agent wrote (pacto block drafts), stored under --registry: start it, signed by you; repeat it for more
       --plan stringArray         a file path: the plan pacto block plan -o json printed, saved with pacto block plan ... -o json > plan.json; repeat it for more
       --registry string          the registry the services are published to, as host/path
       --rekor-url string         Rekor transparency log the signature is recorded in (default "https://rekor.sigstore.dev")
