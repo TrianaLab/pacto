@@ -123,14 +123,17 @@ export function attachTargets(c: Canvas, nid: string, pairs: readonly AttachPair
   return a?.offering ? targetsOf(c, a.offering, pairs, nid) : [];
 }
 // the same for an attachable offering not placed yet (dragged from the palette)
+// a published offering the service only depends on (seedRevision's use: box): it holds no configuration of the service,
+// so nothing attaches to it
+export const dependsOnly = (n: CNode) => !!n.pub && n.id.startsWith('use:');
 export function targetsOf(c: Canvas, offering: string, pairs: readonly AttachPair[], except = ''): string[] {
   const mine = pairs.filter((p) => p.attachable === offering);
-  const out = c.nodes.filter((t) => t.id !== except && mine.some((p) => (t.kind === 'service' ? p.target === 'service' : p.target === t.offering))).map((t) => t.id);
+  const out = c.nodes.filter((t) => t.id !== except && !dependsOnly(t) && mine.some((p) => (t.kind === 'service' ? p.target === 'service' : p.target === t.offering))).map((t) => t.id);
   return mine.some((p) => p.target === 'environment') ? [...out, 'env'] : out;
 }
 // cold test 11 C4 (moldable attachments): each attachable the kernel's attach pairs let go on block n (a service takes
 // the service target) that offered keeps and that is not on n yet, for the block's own actions
-export const attachablesOn = (c: Canvas, n: CNode, pairs: readonly AttachPair[], offered: (a: string) => boolean) =>
+export const attachablesOn = (c: Canvas, n: CNode, pairs: readonly AttachPair[], offered: (a: string) => boolean) => dependsOnly(n) ? [] :
   [...new Set(pairs.filter((p) => p.target === (n.kind === 'service' ? 'service' : n.offering)).map((p) => p.attachable))]
     .filter((a) => offered(a) && !c.edges.some((e) => e.kind === 'attach' && e.to === n.id && node(c, e.from)?.offering === a));
 // the kernel's hint for an attachable: the target a starter catalog recommends, if any
@@ -207,6 +210,7 @@ export function connect(c: Canvas, from: string, to: string, pairs: readonly Att
       else return { why: `${a.name} does not attach to ${b.name}: ${notAccepted(a, b, c, pairs)}. ${b.name} claims none of what it attaches to yet.` };
       b = node(c, to)!;
     }
+    if (b && dependsOnly(b)) return { why: `${a.name} cannot go on ${b.name}: the service only depends on it and holds none of its settings. Add a ${b.offering} of its own to put ${a.name} on.` };
     if (!attachTargets(c, from, pairs).includes(to)) return { why: `${a.name} does not attach to ${b?.name ?? c.env}: ${notAccepted(a, b, c, pairs)}` };
     // the attachment is a value of one service's configurations: the service the target is, or the one that claims it,
     // claims the attachable too

@@ -39,6 +39,17 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(hintOf('postgresql', PAIRS)).toBe('');
   });
 
+  it('nothing attaches to a database the service only depends on: it holds none of its settings', () => {
+    const c = empty();
+    const shop = svc(c, 'shop'), bk = offering(c, 'nightly', 'backup');
+    c.nodes.push({ id: 'use:shop:db', kind: 'offering', name: 'db', offering: 'postgresql', pub: true, values: {} });
+    c.edges.push({ id: 'usec:shop:db', kind: 'claim', from: shop.id, to: 'use:shop:db', pub: true });
+    const dep = node(c, 'use:shop:db')!;
+    expect(attachTargets(c, bk.id, PAIRS)).toEqual(['env']);
+    expect(attachablesOn(c, dep, PAIRS, () => true)).toEqual([]);
+    expect(connect(c, bk.id, dep.id, PAIRS)).toEqual({ why: 'nightly cannot go on db: the service only depends on it and holds none of its settings. Add a postgresql of its own to put nightly on.' });
+  });
+
   it('a certificate on a database becomes a setting of the service that claims it; one on a service is that service\'s own', () => {
     const c = empty();
     const shop = svc(c, 'shop'), db = offering(c, 'orders-db', 'postgresql'), cert = offering(c, 'tls', 'certificate');
