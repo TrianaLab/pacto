@@ -91,12 +91,13 @@ describe('the one attention count', () => {
           const A = s.A!;
           expect(s.badge, `seed ${seed}`).toBe(A.total);
           expect(s.headline, `seed ${seed}`).toBe(A.total);
-          expect(A.decide.length + A.fix.length + A.review.length).toBe(A.total);
+          // a replaced decision stays listed, marked, and counts nothing (cold test 12 C5, 15 C3)
+          expect(A.decide.filter((x) => !x.newer).length + A.fix.length + A.review.length).toBe(A.total);
           expect(s.team, `seed ${seed}: the team page`).toBe(A.total);
           // one subject plus one action is one item, in exactly one group
-          expect(new Set(A.items.map((x) => x.key)).size).toBe(A.total);
+          expect(new Set(A.items.filter((x) => !x.newer).map((x) => x.key)).size).toBe(A.total);
           // Decide is promotions only; Can't tell findings are never to do
-          expect(A.decide.every((x) => x.acts.length === 0 || x.acts[0][1] === 'Approve')).toBe(true);
+          expect(A.decide.every((x) => !!x.newer || x.acts.length === 0 || x.acts[0][1] === 'Approve')).toBe(true);
           expect(A.fix.every((x) => !x.finding || x.finding.tri === 'Problem')).toBe(true);
           // the parts other pages list are parts of Home's
           const keys = new Set(A.items.map((x) => x.key));
@@ -106,7 +107,7 @@ describe('the one attention count', () => {
           // the queue draws every item it shows from the same answer (Fix shows its first three)
           for (const k of s.rows) expect(keys.has(k)).toBe(true);
           // scripted approve, then publish: the acted item leaves every surface in the same render
-          for (const acted of [A.decide.find((x) => x.acts.length), A.review.find((x) => x.key.startsWith('draft:'))]) {
+          for (const acted of [A.decide.find((x) => x.acts.length && !x.newer), A.review.find((x) => x.key.startsWith('draft:'))]) {
             if (!acted) continue;
             const before = s.A!.total;
             markActed(acted.key);
@@ -133,7 +134,9 @@ describe('the one attention count', () => {
     const d = (ver: string, name: string) => ({ key: `prod/${name}`, svc: 'payments-service', ver, env: 'prod', type: PROMOTE, title: '', why: '', href: '', acts: [] as [string, string][] });
     expect(supersede([d('2.2.0', 'a'), d('2.2.1', 'b'), d('2.10.0', 'c')]).map((x) => x.ver)).toEqual(['2.10.0']);
     const A = attentionOf({ agent: false, label: 'the payments team', findings: [], waits: [], decisions: [d('2.2.0', 'a'), d('2.2.1', 'b')], drafts: [], ciGap: null })!;
-    expect(A.decide.map((x) => x.key)).toEqual(['prod/b']);
+    // cold test 15 C3: the older one stays listed, marked replaced by the newer, with no Approve, and counts nothing
+    expect(A.decide.map((x) => [x.key, x.newer ?? ''])).toEqual([['prod/b', ''], ['prod/a', '2.2.1']]);
+    expect(A.total).toBe(1);
   });
 
   it('r4 C1: To decide lists the person\'s own newest change first and marks a decision a newer version replaced', () => {

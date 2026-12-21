@@ -106,7 +106,9 @@ export function attentionOf(i: AttInput): Attention | null {
   // a destructive operation waiting for a person (a restore, cold test 7 B1) is decided in the same To decide list as a
   // promotion, and never superseded by one: only a newer promotion replaces an older promotion
   const isPromo = (d: { type: string }) => d.type === PROMOTE || !d.type;
-  const decs = [...supersede(i.decisions.filter(isPromo)), ...i.decisions.filter((d) => !isPromo(d))];
+  // cold test 15 C3: an older promotion waiting where a newer one now waits stays listed, marked replaced, so it never
+  // vanishes with no word; it counts nothing and offers no Approve (below)
+  const decs = [...i.decisions.filter(isPromo), ...i.decisions.filter((d) => !isPromo(d))];
   const promos = decs.filter(isPromo);
   // a newer version of the same service waiting anywhere replaces an older one: it stays, marked, after the rest (r4 C1)
   const newest = new Map<string, string>();
