@@ -2662,7 +2662,6 @@ pacto export backstage [flags]
       --oci stringArray               registry reference to include as a published-baseline revision (repeatable)
       --opencost stringArray          an OpenCost API whose actual spend joins the snapshot, as name=<name>,url=<url>[,currency=<ISO 4217 code>]; the currency defaults to the one OpenCost reports and the reader token comes from PACTO_OPENCOST_TOKEN (repeatable) (default [])
   -o, --output string                 write the entities to this file instead of standard output
-      --registry string               the registry your services are published to, as host/path such as ghcr.io/acme: with no --index, the fleet reads every service <registry>/pacto-index lists
       --root stringArray              contract root whose whole dependency closure joins the snapshot: a local bundle path or an oci:// reference (repeatable)
       --target-snapshot stringArray   signed target snapshot(s) to read targets from: an oci:// pacto-targets repository, or :cluster-<uid> tags or digests to pin the clusters CI expects (repeatable); pacto impact, pacto ci and pacto_impact on a stdio pacto mcp also take auto (the default: derived from the provider ref) and off
       --target-state stringArray      offline target-state fixture file(s) supplying targets, for demos and tests; production targets arrive as signed EvidenceSets (repeatable)
@@ -3409,7 +3408,6 @@ pacto impact <old> <new> | --running <new> | --unavailable <service> | --removed
       --old-values stringArray          values file to merge into the old contract (can be repeated)
       --opencost stringArray            an OpenCost API whose actual spend joins the snapshot, as name=<name>,url=<url>[,currency=<ISO 4217 code>]; the currency defaults to the one OpenCost reports and the reader token comes from PACTO_OPENCOST_TOKEN (repeatable) (default [])
       --policy stringArray              range policy for a BREAKING change, repeatable: unknown-range=warn|fail and uncontracted=warn|fail:<window> (such as fail:7d); default warn
-      --registry string                 the registry your services are published to, as host/path such as ghcr.io/acme: with no --index, the fleet reads every service <registry>/pacto-index lists
       --regressed string                what happens if <service>@<revision> regressed; an artifact digest reads delivery's recorded failures
       --removed string                  what happens if this service (a fleet service key, or a name only one domain holds) is removed; offering:<name> asks it of every provider of an offering
       --root stringArray                contract root whose whole dependency closure joins the snapshot: a local bundle path or an oci:// reference (repeatable)
