@@ -355,7 +355,7 @@ export function dataSummary(stores: readonly Store[] | null, order: readonly str
 export const storeTone = (lw: string, s: Pick<Store, 'status' | 'tone'>): Store['tone'] => (lw === 'Problem' || s.tone === 'err' ? 'err' : s.tone === 'warn' ? 'warn' : lw === 'Creating' ? 'wait' : lw === 'Ready' ? 'ok' : s.status ? s.tone : 'wait');
 // cold test 14 C9: the version a box arrives with is the newest (a newer publish replaces one that waits), and the one it
 // was added in is said apart when older; every status line of a box says it this way
-export const arrivesWords = (version: string, added?: string) => (added && added !== version ? `added in ${added}, it arrives with ${version}` : `it arrives with ${version}`);
+export const arrivesWords = (version: string, added?: string) => (added && added !== version ? `added in ${added}, it comes with ${version}` : `it comes with ${version}`);
 // worst first: what a list of tones reads as
 const TONE_RANK = { err: 0, warn: 1, wait: 2, ok: 3 } as const;
 // Where a store stands, in one line (cold test 13 C5): each environment in ladder order (order), said once, and the

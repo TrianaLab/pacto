@@ -29,7 +29,7 @@ describe('DataStores', () => {
     const t = document.createElement('div'); document.body.append(t);
     apps.push(mount(DataStores, { target: t, props: { svc: 'pw', given: [store], order: ['test', 'prod'] } }));
     flushSync();
-    const line = 'Ready, backed up 2026-12-14 13:02 in test, not in prod yet (it arrives with 1.9.0)';
+    const line = 'Ready, backed up 2026-12-14 13:02 in test, not in prod yet (it comes with 1.9.0)';
     expect(statusLine(store, ['test', 'prod'])).toBe(line);
     expect(t.querySelector('[data-svc-box-status]')!.textContent!.trim()).toBe(`✓ ${line}`);
     // the header reads the same formatter: the two surfaces agree

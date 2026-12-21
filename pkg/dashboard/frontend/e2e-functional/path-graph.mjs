@@ -158,7 +158,7 @@ async function walk(B, seed, mode) {
     if (fresh) { await p.open(seed, { early }); if (!early && (!start || (await senseKeep(p).catch(() => null))?.fp !== start)) await p.settle(); /* open() settled already: a start that matches needs no second wait */ if (!start) start = (await senseKeep(p)).fp; }
     // each step of the path waits for its control as the edge's own does (a control a late read draws), so a heavy flow's
     // replay never loses its way on a control that was only still drawing
-    for (const a of pth) { let s = await senseKeep(p).catch(() => null); for (let w = 0; w < 8 && !(s && has(s, a)); w++) { await p.waitForTimeout(400); s = await senseKeep(p).catch(() => null); } if (!(await apply(p, a))) return false; await p.quick(); if (slow) await p.settle(); } return true; }; /* slow: the last try lets every step's reads settle, for a runner under load */
+    for (const a of pth) { let s = await senseKeep(p).catch(() => null); for (let w = 0; w < (slow ? 20 : 8) && !(s && has(s, a)); w++) { await p.waitForTimeout(400); s = await senseKeep(p).catch(() => null); } if (!(await apply(p, a))) return false; await p.quick(); if (slow) await p.settle(); } return true; }; /* slow: the last try lets every step's reads settle, for a runner under load */
   // register the edges of a state reached along pth that no walker of this mode owns yet
   const seen = async (s, pth) => { const where = pth.map(desc).join(' > ') || '(start)';
     for (const f of await p.findings()) F(`${where} @ ${s.hash}`, `${f.cat}: ${f.msg}`);
@@ -227,7 +227,12 @@ if (process.env.DRY) { console.log(SEEDS.map((x) => `${x}  (${seeds.get(x)})`).j
 // mode's edges. The pairs run mode by mode, so each part holds flows of every mode: walked flow-first with SN a multiple of
 // the four modes, every part had one mode only, and the settled ones (the whole graph) carried all the work
 const flows = [...new Set(SEEDS.map((s) => ROUTE(s)))].sort();
-const pairs = MODES.flatMap((m) => flows.map((f) => [f, m]));
+// the heavy pairs first, one to a part: a settled walk of the builder or of Path to production takes a thousand edges, and
+// two of them in one part ran it out of time; every other pair fills the parts after them
+const HEAVY = /^\/(build\/(service|path)|services\/)/;
+const heavy = (f, m) => m.startsWith('settled') && HEAVY.test(f);
+const all0 = MODES.flatMap((m) => flows.map((f) => [f, m]));
+const pairs = [...all0.filter(([f, m]) => heavy(f, m)), ...all0.filter(([f, m]) => !heavy(f, m))];
 const units = pairs.filter((_, i) => i % SN === SH).flatMap(([f, m]) => SEEDS.filter((s) => ROUTE(s) === f).map((s) => [s, m]));
 let walked = 0; const beat = setInterval(() => process.stderr.write(`path-graph: ${walked}/${units.length} walks, ${transitions} transitions\n`), 60000);
 await Promise.all(units.map(([s, m]) => slot(() => { const t0 = Date.now(); process.stderr.write(`path-graph: walk ${s} ${m}\n`); return walk(B, s, m).finally(() => { walked++; process.stderr.write(`path-graph: walked ${s} ${m} in ${Math.round((Date.now() - t0) / 1000)}s\n`); }); })));
