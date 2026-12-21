@@ -309,7 +309,7 @@ test.describe('UC-OFFER-ACCEPT', () => {
     const teams = await d.locator('[data-entity-fld="team"] + datalist option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
     expect(teams.length, 'it lists the teams').toBeGreaterThan(1);
     await owner.fill('no-such-team-e2e');
-    await expect(d.locator('[data-code="EntityUnknown"]')).toContainText('No team is called no-such-team-e2e');
+    await expect(d.locator('[data-code="ArgumentInvalid"]')).toContainText('No team is called no-such-team-e2e');
     await expect(d.locator('[data-declare-plan]'), 'nothing is planned for a team that does not exist').toBeDisabled();
     await owner.fill(teams[0]);
     await d.locator('[data-declf="version"]').fill('v1');

@@ -328,4 +328,6 @@ CERTIFICATE_NEVER_SERVED
 STATE_STILL_STATELESS
 HostNeedsDnsRecord
 GatewayNotRunning
+WorkloadNeedsTls
+GatewayCertMissing
 NoBackup

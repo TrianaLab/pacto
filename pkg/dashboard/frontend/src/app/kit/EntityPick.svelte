@@ -24,4 +24,4 @@
 
 <label class="fld" data-entity-fld={kind}><span>{label}</span><input list="{uid}-l" data-entity-pick={kind} {...attrs} bind:value oninput={() => oninput?.()} {placeholder} {disabled} autocomplete="off" spellcheck="false" aria-invalid={why && !disabled ? 'true' : undefined} aria-describedby="{uid}-e">{#if hint}<small>{hint}</small>{/if}</label>
 <datalist id="{uid}-l">{#each vals ?? [] as v (v)}<option value={v}></option>{/each}</datalist>
-<p class="ferr" id="{uid}-e" hidden={!why || disabled} data-code={why ? 'EntityUnknown' : undefined}>{why}{#if why && create}{' '}<a href={create[0]}>{create[1]}</a>{/if}</p>
+<p class="ferr" id="{uid}-e" hidden={!why || disabled} data-code={why ? 'ArgumentInvalid' : undefined}>{why}{#if why && create}{' '}<a href={create[0]}>{create[1]}</a>{/if}</p>
