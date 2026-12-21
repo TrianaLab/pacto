@@ -397,7 +397,7 @@ describe('a data box\'s restore and backup dialogs', () => {
   it('cold test 14 C8: a service nobody reads never says "its 0 consumers"', async () => {
     const { open } = await box([{ name: 'db-0200', kind: 'Backup.postgresql.cnpg.io', at: '2026-12-04T02:00:00Z', status: 'succeeded' }], undefined, { consumers: 0 });
     const d = await open('restore');
-    expect(d.querySelector('.kv')!.textContent).toContain('so payments sees the data as it was then; it has no consumers');
+    expect(d.querySelector('.kv')!.textContent).toContain('so it sees the data as it was then; nothing else reads it');
     expect(d.textContent).not.toContain('0 consumers');
   });
 

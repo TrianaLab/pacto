@@ -23,6 +23,9 @@ export const RULES = [
   ['empty-list', /: \./],
   ['sentence-space', /\b[a-z]{2,}\.[A-Z][a-z]/],
   ['repeated-word', /(?<![\w./:-])([a-z][\w-]{2,}) \1(?![\w-])/i],
+  // one name three times in one sentence ("replaces the data subscriptions reads in subscriptions, so subscriptions sees";
+  // unified audit round 1, U40, RC42): a sentence names a thing once and says it, its or there after
+  ['repeated-name', /(?<![\w-])([a-z][\w-]{5,})(?![\w-])(?:[^.;:!?\u2063]*?(?<![\w-])\1(?![\w-])){2}/i],
   ['uuid', /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-/],
   ['media-type', /application\/vnd\./],
   // a classification enum in prose (NON_BREAKING) has words; a stable catalog code (INTERFACE_ABSENT) is a code the
@@ -84,7 +87,7 @@ export function siblingGaps() {
 if (import.meta.url === `file://${process.argv[1]}`) {
   const hit = (t, r) => lint({ text: t }).some((x) => x.rule === r);
   const cases = [['Repositories arrive with 508-S9', 'stub'], ['see 515-S15', 'story-id'], ['#/golden-paths/[object Object]', 'object'], ['run in <repository>', 'placeholder'],
-    ['1 services', 'plural'], ['payments· 3', 'dot-spacing'], ['Teams that call it: .', 'empty-list'], ['done.Back', 'sentence-space'], ['check check', 'repeated-word'],
+    ['1 services', 'plural'], ['payments· 3', 'dot-spacing'], ['Teams that call it: .', 'empty-list'], ['done.Back', 'sentence-space'], ['check check', 'repeated-word'], ['replaces the data subscriptions reads in subscriptions, so subscriptions sees it', 'repeated-name'],
     ['k8s:5b0c6c3e-7f1a-4c55-9d1e', 'uuid'], ['NON_BREAKING', 'enum'], ['unnamed environment', 'unnamed-env'], ['grafana.example/d/x', 'example-host'], ['in the form ^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$.', 'raw-pattern']];
   for (const [t, r] of cases) if (!hit(t, r)) throw new Error(`${r} misses "${t}"`);
   for (const t of ['2 findings: INTERFACE_ABSENT', '1 status', '2.1 services', 'payments · 3', 'e.g. a', 'v1.2.0', '1 of 3 targets', 'a null value deletes it', 'lowercase letters, numbers and dashes, up to 63 characters', 'preview-e0f134d1 keeps running']) { const r = lint({ text: t }); if (r.length) throw new Error(`false hit on "${t}": ${JSON.stringify(r)}`); }
