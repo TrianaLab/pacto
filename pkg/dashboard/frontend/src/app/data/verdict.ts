@@ -2,6 +2,7 @@
 // decision. Every page that names a finding or a check reads it from here, so a finding has one name and one result
 // everywhere (Home, the service, the Why? drawer, the Stage) and a decision's checklist is the confirm step's checklist.
 // Pure: the data layer hands it what it read.
+import { humanText } from '../kit/human.ts';
 import type { ProductAttentionList } from '../../lib/api.ts';
 import { DIM, FAMILY, itemPk, svcOf } from './api/findings.ts';
 import { GATE_ID, gateName } from '../kit/vocab.ts';
@@ -30,7 +31,7 @@ export const sevOf = (it: Pick<AttItem, 'severity' | 'category'>): 'err' | 'warn
   findingTri(it) !== 'Problem' ? 'unknown' : it.severity === 'error' ? 'err' : 'warn';
 
 // A change the promoter will not move on: the service, the version, where it waits and the dimension that keeps it there.
-// why and href: the failing check in words ('Readiness 50 of 80: Problem') and the Stage it waits at, when the read names them
+// why and href: the failing check in words ('Readiness 50, minimum 80: Problem') and the Stage it waits at, when the read names them
 export type Waits = { svc: string; ver: string; env: string; dim: string; why?: string; href?: string };
 export const keepsText = (w?: Waits | null) => (w ? `Keeps ${w.svc}${w.ver ? ' ' + w.ver : ''} waiting at ${w.env}` : 'Not keeping a release waiting');
 
@@ -50,7 +51,7 @@ export function findingOf(it: AttItem, o: { ownerOf?: (svc: string) => string; w
   const svc = svcOf(it) ?? '';
   const [dim, name] = dimOf(it);
   return {
-    pk: itemPk(it), svc, dim, name, tri: findingTri(it), text: it.summary || it.label || name,
+    pk: itemPk(it), svc, dim, name, tri: findingTri(it), text: humanText(it.summary || it.label || name),
     owner: it.owner || it.entity?.owner || o.ownerOf?.(svc) || '',
     waits: o.waits?.find((w) => w.svc === svc && w.dim === dim) ?? null,
   };
@@ -70,7 +71,7 @@ export type GateState = 'pass' | 'fail' | 'unknown' | 'waiting' | 'accepted';
 // measured and threshold: the value the gate read and the one it needs, in words ('12%', 'at least 25%')
 // said: the measured gate's sentence ('Only 12% of the error budget remains; this gate needs at least 25%')
 // remedy: what makes it pass, in words (wait, re-check or the linked action); by: who accepted it
-export type Check = { gate: string; label: string; tri: Tri; text: string; cause?: string; wait?: boolean; held?: boolean; step?: boolean; why?: string; state?: GateState; measured?: string; threshold?: string; said?: string; remedy?: string; by?: string };
+export type Check = { gate: string; label: string; tri: Tri; text: string; cause?: string; wait?: boolean; held?: boolean; step?: boolean; why?: string; state?: GateState; measured?: string; threshold?: string; said?: string; remedy?: string; by?: string; notRun?: boolean };
 // the state of a check that predates the record: its tri and wait mark
 export const stateOf = (c: Pick<Check, 'state' | 'tri' | 'wait'>): GateState => c.state ?? (c.wait ? 'waiting' : c.tri === 'OK' ? 'pass' : c.tri === 'Problem' ? 'fail' : 'unknown');
 const TRI_STATE: Record<Tri, GateState> = { OK: 'pass', Problem: 'fail', "Can't tell": 'unknown' };
@@ -103,7 +104,7 @@ export const gateLabel = (g: string) => { const w = gateWords(g); return w[0].to
 // cold test 8 C2: in the Approve dialog, never a step of its own)
 const HOLDS = '. You accept it in the Approve dialog';
 // the check's own words (the failed call behind it, its cause, kept beside them for the row's data-cause and title, cold
-// test 10 B4): a readiness check reads its score against this Stage's minimum ("Readiness 50 of 80")
+// test 10 B4): a readiness check reads its score against this Stage's minimum ("Readiness 50, minimum 80")
 export function checkOf(v: GateVerdict, q = '', prose = (m: string) => m, label = gateLabel(v.gate)): Check {
   const tri = checkTri(v.result);
   const c = v.citation;
@@ -116,9 +117,10 @@ export function checkOf(v: GateVerdict, q = '', prose = (m: string) => m, label 
     const { sentence, ...rec } = m;
     return { gate: v.gate, label, ...rec, tri, state: TRI_STATE[tri], ...(v.cause ? { cause: v.cause } : {}), text: `${label}: ${sentence}${tri === "Can't tell" ? HOLDS : ''}`, why: lower(sentence), said: sentence, ...held };
   }
-  // the score against the minimum reads "Readiness 100 of 90", never the gate's name ("Readiness minimum") before it
+  // the score against the minimum reads "Readiness 100, minimum 90", never the gate's name ("Readiness minimum") before it
   const rd = v.gate === 'pacto.readiness' && sc != null && msc != null ? readinessRecord(sc, msc) : null;
-  const head = rd ? `Readiness ${sc} of ${msc}` : label;
+  // U48: "Readiness 100 of 80" read as a fraction; the score and the minimum it is held to are named
+  const head = rd ? `Readiness ${sc}, minimum ${msc}` : label;
   const why = v.message && v.message !== q ? prose(keyWords(v.message)) : tri === "Can't tell" ? (v.message ? prose(keyWords(v.message)) : 'the check gave no reason') : '';
   const rec = rd ? { measured: rd.measured, threshold: rd.threshold, ...(rd.remedy ? { remedy: rd.remedy } : {}) } : {};
   return { gate: v.gate, label, tri, state: TRI_STATE[tri], ...rec, ...(v.cause ? { cause: v.cause } : {}), text: `${head}: ${tri}${why ? ', ' + why : ''}${tri === "Can't tell" ? HOLDS : ''}`, ...(v.message ? { why: prose(keyWords(v.message)) } : {}), ...held };
@@ -175,7 +177,7 @@ export function checkCount(gs: readonly { type?: string; block?: string; stages?
   const platform = names.size, services = new Set(sp.services.map((g) => gateName(g.type ?? '')).filter((n) => !names.has(n))).size;
   // cold test 8: the step's mark is the one number of checks, never "6 +1"; said names the split
   return { platform, services, text: `${platform + services}`,
-    said: `${platform} platform ${platform === 1 ? 'check' : 'checks'}${services ? ` + ${services} added by services` : ''}` };
+    said: `${platform} platform ${platform === 1 ? 'gate' : 'gates'}${services ? ` + ${services} added by services` : ''}` };
 }
 
 // The gates that apply to a change (cold test 4 C3, cold test 5 C6): the one list the decision page, its confirm step, the
@@ -186,7 +188,7 @@ export function checkCount(gs: readonly { type?: string; block?: string; stages?
 // is listed only when it does not pass; with no step read (a flat organization) the operation's checks are the list.
 // measured: the value this change's own Stage read for the gate (its error budget left), when it read one
 // min: the readiness minimum this service's contract sets, when read; open: the service's open vulnerabilities, when read
-export type StepGate = { type: string; state: string; rule?: string; measured?: number; min?: number | null; open?: number | null };
+export type StepGate = { type: string; state: string; rule?: string; measured?: number; min?: number | null; open?: number | null; stages?: number };
 // the gate type a release check's gate draws as on a step: the server's gateTypeOfVerdict (pkg/dashboard delivery_ladders.go)
 const VERDICT_TYPE: Record<string, string> = { 'pacto.contract': 'check', 'pacto.impact': 'impact', 'pacto.diff': 'impact', 'pacto.readiness': 'readiness', 'pacto.vulnerabilities': 'vuln',
   'pacto.errorbudget': 'budget', 'pacto.waves': 'waves', 'pacto.autonomy': 'person', 'pacto.runtime': 'verify', 'pacto.suites': 'verify' };
@@ -212,6 +214,9 @@ export function changeGates(gs: readonly StepGate[], vs?: GateVerdict[] | null, 
   const rows = pre.map((g): Check => {
     const label = gateName(g.type), v = own(g.type);
     if (v) return { ...checkOf(v, q, prose, label), gate: g.type };
+    // a gate no Stage on the step runs has never judged anything: it reads not run yet, never OK (unified audit round 1,
+    // U11, RC10), and it holds nothing
+    if (g.stages === 0) return { gate: g.type, label, tri: "Can't tell", state: 'unknown', text: `${label}: not run yet, no Stage on this step runs it`, why: 'not run yet, no Stage on this step runs it', said: 'not run yet', step: true, notRun: true };
     const wait = g.type === 'person' && g.state === 'holding', tri = wait ? "Can't tell" : stateTri(g.state);
     const rule = ruleForChange(g.rule ?? '', g.min);
     // the error budget this change's Stage read reads as its value against the threshold (cold test 9 B1)
@@ -237,18 +242,21 @@ export function changeGates(gs: readonly StepGate[], vs?: GateVerdict[] | null, 
 // the tone of a change's gates as one mark: a problem holds it, then a person's approval it waits for, then one Pacto
 // cannot tell, else every gate passes
 export const gatesTone = (cs: readonly Check[]): 'warn' | 'wait' | 'unknown' | 'ok' =>
-  cs.some((c) => c.tri === 'Problem') ? 'warn' : cs.some((c) => c.wait) ? 'wait' : cs.some((c) => c.tri !== 'OK') ? 'unknown' : 'ok';
+  cs.some((c) => c.tri === 'Problem') ? 'warn' : cs.some((c) => c.wait) ? 'wait' : cs.some((c) => c.tri !== 'OK' && !c.notRun) ? 'unknown' : 'ok'; // a gate not run yet holds nothing (U11)
 // The gates of a change in words, from their records (cold test 9 B1): a gate that does not pass is named first, then a
 // person's approval it waits for, one Pacto cannot tell and one a person accepted (never counted as a pass). The service's
 // strip, the Next line and the Stage say it this way, so no page says '6 checks pass' over an accepted or failing gate.
 export function gatesSaid(cs: readonly Check[]): string {
-  const by = (st: GateState) => cs.filter((c) => stateOf(c) === st);
-  const fail = by('fail'), wait = by('waiting'), unk = by('unknown'), acc = by('accepted'), pass = by('pass');
+  // a gate no Stage on the step runs yet is not run yet (U11, RC10), never one Pacto cannot tell; the strip names the gates
+  // a person acts on (failing, accepted) and counts the rest, whose names sit in its title, so the chip stays one line
+  const by = (st: GateState) => cs.filter((c) => !c.notRun && stateOf(c) === st);
+  const fail = by('fail'), wait = by('waiting'), unk = by('unknown'), acc = by('accepted'), pass = by('pass'), notRun = cs.filter((c) => c.notRun);
   const n = cs.length, names = (xs: Check[]) => xs.map((c) => c.label).join(', ');
   const parts = [
     ...(fail.length ? [`${fail.length} ${fail.length === 1 ? 'does' : 'do'} not pass (${names(fail)})`] : []),
     ...(wait.length ? [`${wait.length === 1 ? 'one waits' : `${wait.length} wait`} for a person`] : []),
-    ...(unk.length ? [`${unk.length} Pacto cannot tell (${names(unk)})`] : []),
+    ...(unk.length ? [`${unk.length} Pacto cannot tell`] : []),
+    ...(notRun.length ? [`${notRun.length} not run yet`] : []),
     ...(acc.length ? [`${acc.length} accepted${acc[0].by ? ' by ' + acc[0].by : ''} (${names(acc)})`] : []),
   ];
   if (!parts.length) return `${n} ${n === 1 ? 'check passes' : 'checks pass'}`;

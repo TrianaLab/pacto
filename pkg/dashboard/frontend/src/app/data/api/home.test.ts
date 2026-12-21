@@ -161,7 +161,7 @@ describe('home data: the palette index', () => {
     await vi.advanceTimersByTimeAsync(250);
     expect(spy.mock.calls.filter((c) => c[0]?.text), 'one search, once the typing pauses').toEqual([[expect.objectContaining({ text: 'ord' })]]);
     // the palette's commands stay, the hits follow them
-    expect(palette.items.filter((x) => x.k !== 'Action' && x.k !== 'Term').map((x) => [x.k, x.t, x.h])).toEqual([['Service', 'orders', '#/services/orders'], ['Team', 'shop', '#/teams/shop'], ['Stage', 'Stage orders production', '#/stages/orders/production']]);
+    expect(palette.items.filter((x) => x.k !== 'Action' && x.k !== 'Term' && x.k !== 'Setting').map((x) => [x.k, x.t, x.h])).toEqual([['Service', 'orders', '#/services/orders'], ['Team', 'shop', '#/teams/shop'], ['Stage', 'Stage orders production', '#/stages/orders/production']]);
     // and each service the search names brings its commands (cold test 1, B4/B5)
     expect(palette.items.filter((x) => x.k === 'Action').map((x) => x.h)).toEqual([...PAL_ACTIONS.map((x) => x.h), ...svcCommands('orders').map((x) => x.h)]);
     vi.useRealTimers();

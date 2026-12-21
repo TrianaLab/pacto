@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { paletteGroups, marks, PAL_ACTIONS, PAL_TERMS, auditAnswer, TOP, svcCommands, offCommands, asksRestore, restoreTarget, kindLabel } from './palette.ts';
+import { paletteGroups, marks, PAL_ACTIONS, PAL_SETTINGS, PAL_TERMS, auditAnswer, TOP, svcCommands, offCommands, asksRestore, restoreTarget, kindLabel } from './palette.ts';
 import { boxCommands } from './data/api/databox.ts';
 import { paletteItem } from './data/api/home.ts';
 
@@ -148,12 +148,25 @@ describe('cold test 1: a service\'s commands (B4, B5)', () => {
 // names its service besides the verb
 describe('svcCommands and restoreTarget', () => {
   it('offers Change, Add and Preview only on a service the person may change', () => {
-    expect(svcCommands('gw', false).map((x) => x.t)).toEqual(['Deliver gw']);
-    expect(svcCommands('mine').map((x) => x.t)).toEqual(['Change mine', 'Add a database to mine', 'Preview a change to mine', 'Deliver mine']);
+    expect(svcCommands('gw', false).map((x) => x.t)).toEqual(['Runtime of gw', 'Deliver gw']);
+    expect(svcCommands('mine').map((x) => x.t)).toEqual(['Change mine', 'Add a database to mine', 'Add a cache to mine', 'Preview a change to mine', 'Restart mine', 'Freeze mine', 'Unfreeze mine', 'Scale mine', 'Runtime of mine', 'Deliver mine']);
   });
   it('reads the service a restore search names', () => {
     expect(restoreTarget('restore payments-webhooks')).toBe('payments-webhooks');
     expect(restoreTarget('back up orders')).toBe('orders');
+  });
+});
+
+// U16 (RC15): one index holds every entity, command, operation and setting, each found by its label, key and aliases
+describe('unified audit round 1, U16: the palette answers every word a tester tried', () => {
+  it.each([
+    ['vulnerab', 'Security: vulnerabilities across the fleet'], ['security', 'Security: vulnerabilities across the fleet'],
+    ['switch person', 'Switch person'], ['change failure rate', 'Go to Metrics'], ['undeclared', 'Services found running with no contract'],
+    ['break glass', 'Emergency access'], ['restart orders', 'Restart orders'], ['orders runtime', 'Runtime of orders'], ['add cache orders', 'Add a cache to orders'],
+  ])('%s finds %s', (q, want) => {
+    const items = [...PAL_ACTIONS, ...PAL_SETTINGS, ...svcCommands('orders')];
+    const { groups } = paletteGroups(q, items, [], () => []);
+    expect(groups[0]?.list.map((x) => x.t)).toContain(want);
   });
 });
 

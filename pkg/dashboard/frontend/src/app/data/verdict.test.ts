@@ -33,7 +33,7 @@ describe('the verdict source', () => {
 
   it('names a readiness check by this Stage\'s threshold and says why a check cannot tell', () => {
     const [r, u] = checklistOf([{ gate: 'pacto.readiness', result: 'Fail', citation: { score: 50, minScore: 80 } }, { gate: 'pacto.health', result: 'Unknown' }]);
-    expect(r.text).toBe('Readiness 50 of 80: Problem');
+    expect(r.text).toBe('Readiness 50, minimum 80: Problem');
     expect(u.text).toBe("Health: Can't tell, the check gave no reason. You accept it in the Approve dialog");
   });
 
@@ -146,7 +146,7 @@ describe('the gates that apply to a change', () => {
     expect([b.tri, b.step]).toEqual(['Problem', true]);
     expect(gatesTone(changeGates(STEP.slice(0, 2)))).toBe('ok');
     expect(gatesTone(changeGates(STEP, [{ gate: 'pacto.readiness', result: 'Fail', citation: { score: 50, minScore: 75 } }]))).toBe('warn');
-    expect(changeGates(STEP, [{ gate: 'pacto.readiness', result: 'Fail', citation: { score: 50, minScore: 75 } }])[2].text).toBe('Readiness 50 of 75: Problem');
+    expect(changeGates(STEP, [{ gate: 'pacto.readiness', result: 'Fail', citation: { score: 50, minScore: 75 } }])[2].text).toBe('Readiness 50, minimum 75: Problem');
   });
   it('lists a failing check the step draws no gate for, and only the operation\'s checks where no step is read', () => {
     const vs = [{ gate: 'pacto.published', result: 'Fail', message: 'not signed' }, { gate: 'pacto.provisionTarget', result: 'Pass' }];
@@ -314,4 +314,18 @@ describe('a server message reads in words (flow audit B6)', () => {
     expect(c.text).toContain('meets min score 90');
     expect(c.text).not.toMatch(/minScore/);
   });
+});
+
+// unified audit round 1, U11 (RC10): a gate no Stage on the step runs reads not run yet, never OK, for every gate type
+import { changeGates as cg } from './verdict.ts';
+describe('a gate nothing runs', () => {
+  for (const type of ['check', 'impact', 'readiness', 'vuln', 'budget', 'person']) {
+    it(`${type} with no Stage reads not run yet`, () => {
+      const [c] = cg([{ type, state: 'clear', stages: 0, rule: 'x' }]);
+      expect(c.tri).not.toBe('OK');
+      expect(c.notRun).toBe(true);
+      expect(c.text).toMatch(/not run yet/);
+    });
+  }
+  it('a gate a Stage runs keeps its state', () => expect(cg([{ type: 'check', state: 'clear', stages: 2 }])[0].tri).toBe('OK'));
 });

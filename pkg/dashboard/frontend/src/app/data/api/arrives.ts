@@ -40,6 +40,8 @@ export const CF_GOALS: [goal: string, label: string, what: string, kind: string]
   ['golden-path', 'Save as a golden path', 'a ready service new ones start from, with the offerings it needs', 'golden-path'],
   ['agent', 'Let agents act', 'what agents may read or do, and who approves', 'agent-access'],
   ['source', 'Connect a data source', 'a cluster, registry, CI or delivery system Pacto reads', 'source'],
+  // a cluster joins the platform where Stages run: the platform door's (unified audit round 1, U42)
+  ['cluster', 'Add a cluster', 'a cluster that joins the hub, where Stages run', 'cluster'],
   // every other kind of the catalog has its one entry here too (#600 M15l D3); each starts by importing it
   ['interface', 'Add an interface', 'what services ask for, the same on every platform, imported exactly as published', 'interface'],
   ['adapter', 'Add an adapter', 'how this platform implements an interface, imported exactly as published', 'adapter'],
@@ -429,6 +431,9 @@ export const slugName = (v: string) => v.toLowerCase().replace(/[^a-z0-9-]+/g, '
 // The gate block a step names for gate x: the block the published map names (the server's read keeps its own name), the
 // type's name for a gate this draft adds (the block it plans), none for a gate only the Stages set.
 // ponytail: with the map's gate blocks unread the type names stand in, as before the read named them; the plan shows them
+// declaredGates: the gates of a step the platform map declares, the ones its YAML writes (mapDoc), so the map's ◆ count and
+// the code say one number (unified audit round 1, U11, RC10); a gate a service's Stage adds is not the platform's
+export const declaredGates = <G extends { type: string; state: string; block?: string }>(l: { gatesRead?: boolean }, gs: readonly G[]): G[] => gs.filter((x) => !!blockOf(l, x));
 const blockOf = (l: { gatesRead?: boolean }, x: { type: string; state: string; block?: string }) => x.block ?? (x.state.startsWith('draft') || !l.gatesRead ? slugName(x.type) : '');
 // The published entry of an environment in the platform map, without what the draft writes itself: its name, its
 // offerings and its upstreams (the promotion order the ladders' paths give; a published list would contradict a reorder,

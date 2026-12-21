@@ -79,9 +79,11 @@ export const BUILD_DOORS: { id: Door; t: string; says: string; h: string; lv?: [
 export const BUILD_GOALS: Record<string, [door: Door, href: string]> = {
   service: ['service', '#/build/service'],
   environment: ['platform', '#/build/path?focus=new:env'], ladder: ['platform', NEW_LADDER], gate: ['platform', '#/build/path'],
-  source: ['platform', '#/sources/connect?step=1'], agent: ['platform', '#/build/new?goal=agent&step=1'],
+  source: ['platform', '#/sources/connect?step=1'], cluster: ['platform', '#/sources/add-cluster'], agent: ['platform', '#/build/new?goal=agent&step=1'],
   offer: ['catalog', '#/build/new?goal=offer&step=1'], 'golden-path': ['catalog', '#/build/new?goal=golden-path&step=1'],
   interface: ['catalog', '#/build/catalog?import=interface'], adapter: ['catalog', '#/build/catalog?import=adapter'],
+  // a producer is the catalog's level 5: it starts behind the catalog door, on its level-5 row, where Install a producer
+  // goes on to Sources (BuildCatalog, unified audit round 1, U42: a goal never leaves its door before the person acts)
   producer: ['catalog', '#/build/catalog?import=producer'], catalog: ['catalog', '#/build/catalog?import=catalog'],
 };
 export const doorOf = (id: Door) => BUILD_DOORS.find((d) => d.id === id)!;

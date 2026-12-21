@@ -33,22 +33,29 @@
   import { promptOf } from '../../kit/prompts.ts';
   import { copyText } from '../../ui.svelte.ts';
   import { plural, detailHref, pageParam } from '../../kit/kit.ts';
-  import { outcomeTone } from '../../data/api/delivery.ts';
+  import { outcomeTone, runWord } from '../../data/api/delivery.ts';
   import { splitChecks, changeGates, checkCount, type Check } from '../../data/verdict.ts';
   import { decisionChecklist } from '../../data/api/delivery.ts';
   import { api } from '../../../lib/api.ts';
   import Checklist from '../../kit/Checklist.svelte';
   import { advIds } from '../../kit/vocab.ts';
   import type { StageM } from '../../data/api/delivery.ts';
-  import { stagesScene } from '../../iso/scenes.ts';
+  import { stagesScene, ladderRows } from '../../iso/scenes.ts';
   import { envHref, PATH_HREF } from './delivery.ts';
   import { gateName } from '../../kit/vocab.ts';
   import { attention } from '../../data/attention.svelte.ts';
   import { canChange } from '../../../lib/session.svelte.ts';
   import type { ServiceModel } from '../../data/api/entity.ts';
   let { S, svc = null, route }: { S: StageM; svc?: ServiceModel | null; route: Route } = $props();
-  const spec = $derived(promptOf({ kind: 'Stage', name: `${S.svc} · ${S.env}`, goal: `Plan and request the promotion of ${S.svc} to ${S.env}`, ev: [`Running ${S.running || 'a version Pacto cannot name'} in ${S.env}`], codes: [], cmd: `pacto delivery plan --stage ${S.targets[0]?.stage ?? S.svc} -n ${S.targets[0]?.ns ?? 'default'}`, mcp: 'pacto_delivery_operation_plan, pacto_impact', steps: ['Run the impact from what runs to the candidate and list affected consumers.', 'If nothing breaks, request the promotion; the Stage gate and its approvers decide.', 'Never approve your own request or skip a gate.'] }));
-  const focus = $derived<FocusSpec>({ center: { label: `${S.svc} → ${S.env}`, sub: S.life || (S.running ? `${S.running} applied` : 'version unknown'), tone: S.tone }, lt: 'Comes from', rt: 'Placed in',
+  // what runs here, from the one resolved status every view reads (unified audit round 1, U06, RC06): the Stage's own rows,
+  // else the service's ladder row for this environment, so the Stage never says version unknown beside a ladder naming it
+  const running = $derived(S.running || [...new Set((svc?.dlv?.rows ?? []).filter((r) => r.env === S.env && r.ver).map((r) => r.ver))].join(', '));
+  // the header and the ladder's box read one word for what runs here (runWord, U06): the box's rung, when the service's
+  // ladder draws one, so the header never says verified beside a box that says unknown
+  const rung = $derived(svc ? ladderRows(svc)?.rows.find((r) => r.env === S.env) ?? null : null);
+  const headline = $derived(S.found && S.tone === 'ok' && rung ? `Running ${running || 'a version Pacto cannot name'}: ${runWord(rung)}` : S.headline);
+  const spec = $derived(promptOf({ kind: 'Stage', name: `${S.svc} · ${S.env}`, goal: `Plan and request the promotion of ${S.svc} to ${S.env}`, ev: [`Running ${running || 'a version Pacto cannot name'} in ${S.env}`], codes: [], cmd: `pacto delivery plan --stage ${S.targets[0]?.stage ?? S.svc} -n ${S.targets[0]?.ns ?? 'default'}`, mcp: 'pacto_delivery_operation_plan, pacto_impact', steps: ['Run the impact from what runs to the candidate and list affected consumers.', 'If nothing breaks, request the promotion; the Stage gate and its approvers decide.', 'Never approve your own request or skip a gate.'] }));
+  const focus = $derived<FocusSpec>({ center: { label: `${S.svc} → ${S.env}`, sub: S.life || (running ? `${running} applied` : 'version unknown'), tone: S.tone }, lt: 'Comes from', rt: 'Placed in',
     left: S.from ? [{ label: S.from.label, sub: S.from.sub, tone: 'ok', href: S.from.href, edge: { label: 'promotes' } }] : [],
     right: S.targets.map((t) => ({ label: t.label, sub: t.sub, tone: t.tone, edge: { label: t.tone === 'unknown' ? 'unknown' : 'applied', style: t.tone === 'unknown' ? 'dash' : 'solid' } })) });
   const per = 20;
@@ -74,13 +81,16 @@
   const after = $derived(splitChecks(into).after);
   // what the next promotion would stop at: every gate on the way in that does not pass now (a person's approval included)
   // a change waiting here for a person always waits for that person, whatever the gates say (flow audit B4)
-  const waitFor = $derived([...(dec && !gates.some((c) => c.wait) ? ["a person's approval"] : []), ...gates.filter((c) => c.tri !== 'OK').map((c) => c.label)]);
+  // a freeze holds every promotion until a person unfreezes the Stage (unified audit round 1, U11, RC10: holds count as
+  // blocking), and a gate nothing runs yet holds nothing
+  const waitFor = $derived([...(S.frozen ? ['the freeze, until a person unfreezes the Stage'] : []), ...(dec && !gates.some((c) => c.wait) ? ["a person's approval"] : []), ...gates.filter((c) => c.tri !== 'OK' && !c.notRun).map((c) => c.label)]);
+  const ran = $derived(gates.filter((c) => !c.notRun).length);
   const notOk = $derived(S.hist.filter((h) => outcomeTone(h.outcome) === 'err').length);
 </script>
 
 {#if !svc && !S.found && !S.hist.length}<NotFound kind="Stage" name="{S.svc} / {S.env}" back={['Delivery', '#/delivery']} />{:else}
 <Crumb parts={[['Delivery', '#/delivery'], [S.env, envHref(S.env)], [`${S.svc} in ${S.env}`]]} />
-<PageHeader title="{S.svc} in {S.env}" asOf={S.asOf} code={S.code} verdict={S.headline} owner={svc?.team || undefined} ask={spec}>
+<PageHeader title="{S.svc} in {S.env}" asOf={S.asOf} code={S.code} verdict={headline} owner={svc?.team || undefined} ask={spec}>
   {#snippet primary()}{#if dec}<a class="btn primary" href={dec.href} data-st-decide>{decLabel(dec)}</a>{/if}{/snippet}
   {#snippet more()}{#if S.found && (!svc?.team || canChange(svc.team))}<button type="button" class="btn" data-op-open="break-glass" onclick={() => ops?.openOp('break-glass')}>Emergency access</button>{/if}{/snippet}
 </PageHeader>
@@ -88,7 +98,7 @@
 {#if held.length}<p class="more" data-stexc>Waiting on {#each held as id, i (id)}{i ? ', ' : ''}<a href="#/vulnerabilities/{encodeURIComponent(id)}?do=exception">{id}</a>{/each}: open the advisory to add an exception or plan the upgrade.</p>{/if}
 {#if dec}<p class="more" data-st-waits>{dec.ver} waits here for a person{dec.why ? `: ${dec.why}` : ''}</p>{/if}
 {#if svc}<SvcLadder m={svc} here={S.env} />{/if}
-<p class="more" data-next>Next promotion would wait for: {waitFor.length ? waitFor.join(', ') : gates.length ? `nothing: the ${plural(gates.length, 'gate')} on the way in pass` : 'nothing: no gate on the way in'}</p>
+<p class="more" data-next>Next promotion would wait for: {waitFor.length ? waitFor.join(', ') : ran ? `nothing: the ${plural(ran, 'gate')} on the way in ${ran === 1 ? 'passes' : 'pass'}` : 'nothing: no gate on the way in runs yet'}</p>
 {#if S.completeness && S.completeness !== 'complete'}<p class="callout warn" role="note">This answer is {S.completeness}. A target missing here is unknown, not absent.</p>{/if}
 <TodoRail of={{ name: `${S.svc} in ${S.env}`, keep: (x) => x.svc === S.svc && (!x.env || x.env === S.env) }}>{#snippet acts()}
 <!-- operations live here only (#600 M16 phase 7), in the rail beside the model: the service's consumers and the offerings it claims feed their facts -->

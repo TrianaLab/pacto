@@ -75,15 +75,14 @@ describe('Lbx', () => {
     expect(location.hash).toBe('#/delivery?team=prod%2Cdev');
   });
 
-  it('closes on Escape without applying', async () => {
+  it('closes on Escape and keeps what is ticked: closing never discards a choice (U38)', async () => {
     history.replaceState(null, '', '#/delivery');
     put(Lbx, { id: 't', key: 'team', label: 'Team', multi: true, groups });
     $<HTMLButtonElement>('.lbx-btn').click(); await tick();
     $<HTMLElement>('#t-o1').click(); flushSync();
     key($('.lbx-q'), 'Escape'); flushSync();
     expect($('.lbx-pop').hidden).toBe(true);
-    expect($('#t-o1').getAttribute('aria-selected')).toBe('false');
-    expect(location.hash).toBe('#/delivery');
+    expect(location.hash).toBe('#/delivery?team=prod');
   });
 
   it('follows the address: the summary reads the selection', () => {

@@ -17,17 +17,33 @@ const mine = (l: BlockPublished[]) => markMine(l.filter((r) => !r.draft).map((r)
 export const changing = $state({ keys: [] as string[] });
 export const isChanging = (kind: string, name: string) => changing.keys.includes(`${kind}:${name}`);
 const bare = (r: string) => r.replace(/^oci:\/\//, '');
-// served reads the block list until it lists the published reference. A list that cannot be read, or that never lists a
-// block of that name (a kind the index does not hold), cannot be waited on and counts as served.
-// ponytail: polls 8 times 250 ms apart (2 s); a registry index slower than that shows Published before it serves it
+// untilServed reads the store back until it serves the published reference (unified audit round 1, U03: success shows
+// only after the change reads back from the store every view reads). A service reads back from its page's own answer, its
+// newest published revision; any other kind from the block list. A store that cannot be read, or a block list that never
+// lists a block of that name (a kind the index does not hold), cannot be waited on and counts as served. false: the store
+// answered without the change in time, and the result says so (unconfirmed) instead of Published.
+// ponytail: polls 8 times 250 ms apart (2 s); a store slower than that reads as not confirmed yet
+const verOf = (ref: string) => bare(ref).match(/:([^:@/]+)(?:@|$)/)?.[1] ?? '';
+const svcServed = async (name: string, ref: string) => {
+  const d = await Promise.resolve().then(() => api.fleetEntityDetail('service', name)).catch(() => null);
+  if (!d) return true;
+  // a reference that names no version and no digest (an exception record's repository) cannot be matched to a revision:
+  // it cannot be waited on, so it counts as served, as an unreadable store does
+  if (!verOf(ref) && !/sha256:[0-9a-f]+/.test(ref)) return true;
+  const pub = 'service' in d ? d.service?.publishedRevision : undefined;
+  return !!pub && (verOf(ref) ? pub.label?.endsWith(verOf(ref)) || pub.key?.includes(verOf(ref)) : !!ref.match(/sha256:[0-9a-f]+/) && !!pub.key?.includes(ref.match(/sha256:[0-9a-f]+/)![0]));
+};
 export async function untilServed(kind: string, name: string, ref: string, read = api.blockList, wait = 250): Promise<boolean> {
   const key = `${kind}:${name}`;
   changing.keys = [...changing.keys, key];
   try {
     for (let i = 0; i < 8; i++) {
-      const l = await Promise.resolve().then(() => read({ kind, q: name, pageSize: 50 })).catch(() => null);
-      const mine = (l?.blocks ?? []).filter((b) => b.name === name);
-      if (!l || !mine.length || mine.some((b) => bare(b.ref) === bare(ref))) return true;
+      if (kind === 'service' && read === api.blockList) { if (await svcServed(name, ref)) return true; }
+      else {
+        const l = await Promise.resolve().then(() => read({ kind, q: name, pageSize: 50 })).catch(() => null);
+        const mine = (l?.blocks ?? []).filter((b) => b.name === name);
+        if (!l || !mine.length || mine.some((b) => bare(b.ref) === bare(ref))) return true;
+      }
       await new Promise((ok) => setTimeout(ok, wait));
     }
     return false;
@@ -38,7 +54,8 @@ export async function untilServed(kind: string, name: string, ref: string, read 
 export const publishedSaid = (p: BlockPublished) => (p.draft ? draftSaid(p.ref) : said(p.ref));
 
 // what a flow holds; blockSet.ts writes it for an ordered publish
-export type FlowState = { plans: Planned[]; refused: Refusal | null; error: unknown; busy: boolean; published: BlockPublished[]; steps: BlockPublishedSet | null; joined?: string };
+// unconfirmed: the published references the store did not serve back in time (untilServed), which the result says
+export type FlowState = { plans: Planned[]; refused: Refusal | null; error: unknown; busy: boolean; published: BlockPublished[]; steps: BlockPublishedSet | null; joined?: string; unconfirmed?: string[] };
 // error: what the plan call threw (an ApiError carries the refused draft and what uses the block)
 export type Planned = { c: BlockChangeBody; plan: BlockPlan | null; refused: Refusal | null; error?: unknown };
 // changes returns the page's changes now, or the refusal that keeps it from planning (a draft that does not parse).
@@ -51,8 +68,8 @@ export type Planned = { c: BlockChangeBody; plan: BlockPlan | null; refused: Ref
 // team as a draft they review instead, and proposed says which team (cold test 11 B5)
 export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal, o: { named?: boolean; set?: boolean; then?: (done: BlockPublishedSet) => BlockChangeBody[]; propose?: () => string } = {}) {
   let seq = 0;
-  const s: FlowState = $state({ plans: [] as Planned[], refused: null as Refusal | null, error: undefined as unknown, busy: false, published: [] as BlockPublished[], steps: null as BlockPublishedSet | null });
-  const reset = () => { seq++; s.plans = []; s.refused = null; s.error = undefined; s.busy = false; s.published = []; s.steps = null; };
+  const s: FlowState = $state({ plans: [] as Planned[], refused: null as Refusal | null, error: undefined as unknown, busy: false, published: [] as BlockPublished[], steps: null as BlockPublishedSet | null, unconfirmed: [] as string[] });
+  const reset = () => { seq++; s.plans = []; s.refused = null; s.error = undefined; s.busy = false; s.published = []; s.steps = null; s.unconfirmed = []; };
   return {
     get plans() { return s.plans; },
     // the first change's plan, for a page that writes one block
@@ -62,6 +79,8 @@ export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal, o: {
     get error() { return s.error; },
     get busy() { return s.busy; },
     get published() { return s.published; },
+    // the published references the store did not read back in time: the result says so, never Published
+    get unconfirmed() { return s.unconfirmed ?? []; },
     // an ordered publish's answer: the change set and each step's outcome
     get steps() { return s.steps; },
     // the team the change goes to as a proposal ('' when the person publishes it), and once sent, that it went there
@@ -108,7 +127,12 @@ export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal, o: {
       try {
         for (const p of ps) out.push(await api.blockPublish({ ...p.c, intentDigest: p.plan!.intentDigest! }));
         // a draft changes nothing yet; a publish is said once the store serves it
-        await Promise.all(out.map((r, i) => (r.draft || !ps[i].c.name ? true : untilServed(ps[i].c.kind, ps[i].c.name!, r.ref))));
+        // ponytail: a removal is said at once, as before; its read-back (the object gone from every view) is the removal flow's
+        // a delete or retire leaves nothing to read back, and an exception record refers to the revision it covers without
+        // publishing a new one (acceptVulnerability): neither can be waited on in the service's revisions
+        const gone = (c: BlockChangeBody) => c.action === 'delete' || c.action === 'retire' || 'acceptVulnerability' in (c as object);
+        const served = await Promise.all(out.map((r, i) => (r.draft || !ps[i].c.name || gone(ps[i].c) ? true : untilServed(ps[i].c.kind, ps[i].c.name!, r.ref))));
+        s.unconfirmed = out.filter((_, i) => !served[i]).map((r) => r.ref);
         forget(); window.dispatchEvent(new Event('pacto:refresh'));
         s.published = out; mine(out);
         // an edit's toast and its Undo (Undo connect) close once the change is published (cold test 11 m3)

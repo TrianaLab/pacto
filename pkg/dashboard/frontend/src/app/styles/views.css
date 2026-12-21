@@ -604,7 +604,7 @@ legend:not(.visually-hidden) { float: left; inline-size: 100%; padding: 0; margi
 /* the confirm stays at the foot of its dialog: what it confirms scrolls above it, never the button out of sight */
 @media (max-width: 479px) { #dlg-root .dlg { padding-inline: var(--sp-3); } #dlg-root .dlg .actions .btn { padding-inline: var(--sp-2); } } /* a phone gives a dialog's labels the room: a Stage link keeps to one line beside its siblings */
 #dlg-root .dlg { scroll-padding-block-end: calc(var(--sp-4) * 4); } /* a control scrolled into view stops above the sticky last row, never under it */
-#dlg-root .dlg > .dlg-foot, #dlg-root .dlg > .actions:last-child { position: sticky; inset-block-end: calc(-1 * var(--sp-4)); padding-block: var(--sp-2); background: var(--c-surface); border-block-start: 1px solid var(--c-border); }
+#dlg-root .dlg > .dlg-foot, #dlg-root .dlg > .actions:last-child:not(.dlg-end) { position: sticky; inset-block-end: calc(-1 * var(--sp-4)); padding-block: var(--sp-2); background: var(--c-surface); border-block-start: 1px solid var(--c-border); } #dlg-root .dlg > .actions.dlg-end { margin-block-start: var(--sp-3); }
 @media (max-width: 1180px) { .lad { grid-template-columns: repeat(2, minmax(0, 1fr)); } .lad > .rg:not(.tmp):not(.last)::after, .lad > .rg:not(.tmp):not(.last)::before { display: none; } }
 @media (max-width: 900px) { .gates { grid-template-columns: minmax(0, 1fr); } .gates > .rg:not(.tmp):not(.last)::after, .gates > .rg:not(.tmp):not(.last)::before { display: none; } .au > li { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 640px) {
@@ -946,7 +946,7 @@ pre.code { } pre.code:not(#\#):not(#\#):not(#\#) { overflow-x: hidden; }
 .lbx { position: relative; display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); } .lbx-pop { position: absolute; top: calc(100% + 4px); left: 0; z-index: var(--z-sticky); inline-size: min(22rem, 90vw); padding: 8px; border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); background: var(--c-surface); box-shadow: var(--shadow-md); } .lbx-q { inline-size: 100%; } .lbx-all { margin-top: 6px; }
 .lbx-lb { list-style: none; margin: 6px 0 0; padding: 0; max-block-size: 18rem; overflow-y: auto; overflow-x: hidden; } .lbx-lb [role=option] { position: relative; display: flex; align-items: flex-start; gap: 8px; padding: 6px 8px; border-radius: var(--radius-xs); cursor: pointer; overflow-wrap: anywhere; } .lbx-lb [role=option] .lbx-l { flex: 1 1 auto; min-width: 0; } .lbx-lb [role=option].act, .lbx-lb [role=option]:hover { background: var(--c-accent-bg); } .lbx-lb [aria-selected=true] { font-weight: var(--weight-semibold); }
 .lbx-ck { flex: none; inline-size: 14px; block-size: 14px; margin-block-start: var(--sp-1); border: 1px solid var(--c-border-strong); border-radius: var(--radius-xs); } /* on the option's first line however many lines its label wraps to */ [aria-selected=true] > .lbx-ck { display: grid; place-items: center; background: var(--c-accent); border-color: var(--c-accent); color: var(--c-on-accent); } [aria-selected=true] > .lbx-ck::after { content: '✓'; font-size: var(--text-xs); line-height: 1; }
-.lbx-only { display: none; flex: none; font-size: var(--text-xs); color: var(--c-accent-text, var(--c-accent)); text-decoration: underline; } .lbx-lb [role=option]:hover .lbx-only { display: inline; } .lbx-g { padding: 6px 8px 2px; font-size: var(--text-xs); color: var(--c-text-2); }
+.lbx-only { display: none; flex: none; font-size: var(--text-xs); color: var(--c-accent-text, var(--c-accent)); text-decoration: underline; } .lbx-lb [role=option]:hover .lbx-only, .lbx-lb [role=option].act .lbx-only { display: inline; } /* U37: the row the keyboard is on shows it too: Enter there picks only it */ .lbx-g { padding: 6px 8px 2px; font-size: var(--text-xs); color: var(--c-text-2); }
 .lbx-chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: 4px 0; flex-basis: 100%; } .lbx-chip { text-decoration: none; }
 .show-f { margin-left: auto; } .show-f .lbx-pop { left: auto; right: 0; } .show-row { display: flex; justify-content: flex-end; margin: 0 0 var(--sp-2); } .show-clear { font-size: var(--text-sm); }
 .aud-f .lbx-btn { min-block-size: 34px; } .aud-cust { display: inline-flex; flex-wrap: wrap; gap: 8px; }
@@ -1175,8 +1175,8 @@ body.fs .shell, body.fs.nav-c .shell { grid-template-columns: minmax(0, 1fr); ba
 .mq-sum { margin: 0; }
 .home-stopped { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); margin: var(--sp-4) 0 0; padding-block-start: var(--sp-3); border-block-start: 1px solid var(--c-border); color: var(--c-text-2); }
 /* Home's loading skeleton: rows in both columns while the first answers read */
-.home-skel { display: grid; grid-template-columns: minmax(280px, 380px) minmax(0, 1fr); gap: var(--sp-3); } .home-skel > h1, .home-skel > [role=status] { grid-column: 1 / -1; margin: 0; }
-.home-skel > div { display: flex; flex-direction: column; gap: var(--sp-2); }
+.home-skel { display: grid; grid-template-columns: minmax(280px, 380px) minmax(0, 1fr); gap: var(--sp-3); } .home-skel > h1, .home-skel > .waiting { grid-column: 1 / -1; margin: 0; }
+.home-skel > div:not(.waiting) { display: flex; flex-direction: column; gap: var(--sp-2); }
 .home-skel i { display: block; block-size: 44px; border-radius: var(--radius-sm); background: var(--c-surface-raised); animation: skel-pulse 1.4s ease-in-out infinite; }
 .home-skel .skel-map { block-size: 420px; }
 @keyframes skel-pulse { 50% { opacity: .5; } }
@@ -1195,6 +1195,9 @@ body.fs .shell, body.fs.nav-c .shell { grid-template-columns: minmax(0, 1fr); ba
 .bk-n { margin-block-start: var(--sp-2); font-weight: var(--weight-semibold); }
 .bk-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); }
 .bk-bar { position: sticky; bottom: 0; z-index: var(--z-sticky); margin-block-start: var(--sp-4); padding: var(--sp-2) var(--sp-4); background: var(--c-surface); border-top: 1px solid var(--c-border-strong); box-shadow: var(--shadow-md); }
+/* the page reserves the sticky bar's height, so a control scrolled or tabbed into view never sits under it (unified audit round 1, U32) */
+html:has(.bk-bar) { scroll-padding-block-end: calc(var(--sp-8) * 2); }
+main:has(.bk-bar) .envcr { padding-block-end: var(--sp-8); }
 .bk-bar .cf-steps { display: none; }
 .bk-bar > :first-child > .actions, .bk-bar .bk-n { display: inline-flex; align-items: center; gap: var(--sp-2); margin: 0; }
 .mt-pair { inline-size: fit-content; block-size: fit-content; display: inline-flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-1); border-radius: var(--radius-sm); }

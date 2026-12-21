@@ -1717,6 +1717,9 @@ type ExternalRecord struct {
 	Provider *ExternalProvider `json:"provider,omitempty" doc:"The inferred contract published for it under pacto-inferred; never a service, and a range is never checked against it"`
 	// Claim is the declared contract that claims it (see linkExternalClaims).
 	Claim *ExternalClaim `json:"claim,omitempty" doc:"The declared contract that claims this external system; absent while it is unclaimed"`
+	// Vendor is the contract that names the external system's vendor as its
+	// owner (owner.team external/<identity>; see linkExternalVendors).
+	Vendor *ExternalVendor `json:"vendor,omitempty" doc:"The contract whose owner is this external system's vendor (owner team external/<identity>): the system is run outside the organization, not unclaimed by mistake; absent when no contract names it so. It grants no review right"`
 	// Claimants counts the services that each establish a claim on it when
 	// more than one does: then no claim counts and Claim is absent.
 	Claimants int `json:"claimants,omitempty" doc:"How many services claim it when more than one does: no claim counts until all but one are retracted; absent otherwise"`
@@ -1780,6 +1783,15 @@ type ExternalClaim struct {
 	// ownerless says the claiming service has no verified owner, computed on
 	// the full snapshot so a restricted view keeps it for a hidden claimer.
 	ownerless bool
+}
+
+// ExternalVendor links an external system to the contract that names its
+// vendor as the owner: a revision whose owner team is external/<identity>.
+// It is a link, never a claim: nobody inside the organization reviews a
+// change to the system through it (unified audit round 1, U43).
+type ExternalVendor struct {
+	Owner   string     `json:"owner" doc:"The owner the contract names, external/<identity>"`
+	Service ServiceKey `json:"service,omitempty" doc:"The service whose contract names it; absent when you may not read that service"`
 }
 
 // ExternalProvider is the inferred contract of an external system: the

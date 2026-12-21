@@ -33,7 +33,7 @@ test.describe('cold test round 9: gates, delivery and undo', () => {
       await open(next, '#/services/subscriptions/data/database');
       const rec = view(next).locator('[data-db-asked-op="restore"]').first();
       await expect(rec, 'the restore was asked for though the person left').toContainText(/Restore asked for by/, { timeout: 30_000 });
-      await rec.locator('a').click();
+      await rec.locator('a:not([data-db-withdraw])').click();
       await expect(view(next).locator('h1'), 'its record is there').toHaveText('Restore subscriptions in production', { timeout: 30_000 });
     });
   }

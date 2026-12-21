@@ -7922,6 +7922,8 @@ export interface components {
              * @description Every declaration across every revision of every consumer, plus each observed or inferred source
              */
             sourcesTotal: number;
+            /** @description The contract whose owner is this external system's vendor (owner team external/<identity>): the system is run outside the organization, not unclaimed by mistake; absent when no contract names it so. It grants no review right */
+            vendor?: components["schemas"]["Fleet.ExternalVendor"];
         };
         "Fleet.ExternalSource": {
             /** @description The declared dependency name */
@@ -7951,6 +7953,12 @@ export interface components {
             target?: string;
             /** @description The free-text version the dependency declares */
             version?: string;
+        };
+        "Fleet.ExternalVendor": {
+            /** @description The owner the contract names, external/<identity> */
+            owner: string;
+            /** @description The service whose contract names it; absent when you may not read that service */
+            service?: string;
         };
         "Fleet.FederatedService": {
             domain?: string;
@@ -20634,8 +20642,8 @@ export interface operations {
     "get-stats": {
         parameters: {
             query?: {
-                /** @description How far back the answer looks: daily buckets for 7d, weekly for 30d and 90d */
-                window?: "7d" | "30d" | "90d";
+                /** @description How far back the answer looks: daily buckets for 7d, weekly for 30d, 90d and month; month is the calendar month to date, from its first day in UTC */
+                window?: "7d" | "30d" | "90d" | "month";
                 /** @description First service row to return */
                 servicesOffset?: number;
                 /** @description Service rows to return */
@@ -20644,6 +20652,8 @@ export interface operations {
                 scope?: "me" | "teams" | "fleet";
                 /** @description With scope=teams: comma-separated canonical owner keys the reader chose; never reported as membership */
                 teams?: string;
+                /** @description Only the records of the service with exactly this name, as Metrics narrowed to one service counts them; coverage records name no service and are left out */
+                service?: string;
                 /** @description Narrows the window to the records at or after this time, UTC: a range brushed on the window; never widens it */
                 since?: string;
                 /** @description Narrows the window to the records before this time, UTC; never widens it */
@@ -20696,8 +20706,8 @@ export interface operations {
     "get-stats-records": {
         parameters: {
             query: {
-                /** @description How far back the answer looks */
-                window?: "7d" | "30d" | "90d";
+                /** @description How far back the answer looks; month is the calendar month to date, from its first day in UTC */
+                window?: "7d" | "30d" | "90d" | "month";
                 /** @description The number whose records to list */
                 metric: "breaking" | "protected" | "changes" | "clear" | "blocked" | "unverified" | "held" | "failed" | "rolledBack" | "verificationFailed" | "leadTime" | "coverage";
                 /** @description Only the records that count under this environment; coverage ignores it */

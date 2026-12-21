@@ -203,7 +203,7 @@ describe('the one attention count', () => {
 
   it('counts a waiting change once: Decide when a person can approve it, else the Fix that keeps it waiting', () => {
     const readiness = { code: 'X', category: 'readiness', severity: 'error', service: 'chargebacks-service', summary: 'readiness 50 below 80', entity: { key: 'service:chargebacks-service', kind: 'service', label: 'chargebacks-service', owner: 'payments' } } as never;
-    const wait = { svc: 'chargebacks-service', ver: '1.3.0', env: 'prod', dim: 'readiness', why: 'Readiness 50 of 80: Problem', href: '' };
+    const wait = { svc: 'chargebacks-service', ver: '1.3.0', env: 'prod', dim: 'readiness', why: 'Readiness 50, minimum 80: Problem', href: '' };
     const base = { agent: false, label: 'the payments team', findings: [readiness], waits: [wait], decisions: [], drafts: [], ciGap: null };
     const A = attentionOf(base)!;
     expect(A.total).toBe(1);

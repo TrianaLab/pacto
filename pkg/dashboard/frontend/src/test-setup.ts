@@ -65,3 +65,10 @@ if (!('ResizeObserver' in globalThis)) {
 // its assertion; a case that passes its own timeout keeps it (#600 P36e).
 const waitFor = vi.waitFor.bind(vi);
 vi.waitFor = ((callback, options) => waitFor(callback, typeof options === 'number' ? options : { timeout: 4_000, ...options })) as typeof vi.waitFor;
+
+// Every test starts with the session answered (lib/session.svelte.ts canChange): a test of a page reads as the person its
+// session names, or as the one person of a local dashboard when it names none. A test of the moment before the identity
+// loads sets session.loaded to false itself (unified audit round 1, U02: unknown identity counts as restricted).
+import { beforeEach } from 'vitest';
+import { session } from './lib/session.svelte.ts';
+beforeEach(() => { session.loaded = true; });

@@ -1,0 +1,46 @@
+<script module lang="ts">
+  // The one time bound of every load (unified audit round 1, U01, RC01): a load says what it waits for at once, and past
+  // LOAD_BOUND_MS it says it takes longer than usual, names what Pacto still waits for and offers Try again and a way
+  // out. Every loading state draws through this component (Waiting.test.ts holds the class check).
+  export const LOAD_BOUND_MS = 10_000;
+  type W = Window & { __pactoReady?: unknown; __pactoServe?: unknown; __pactoScale?: string };
+  // booting: the browser demo still starts its engine (boot.js: __pactoReady, then __pactoServe)
+  export const booting = () => { const w = window as W; return !!w.__pactoReady && typeof w.__pactoServe !== 'function'; };
+  // grown: the ?scale= the demo was opened with (boot.js __pactoScale), read from the query or the hash
+  export const grown = () => (window as W).__pactoScale ?? '';
+  // waitingFor: what Pacto waits for, in words, the same on every page
+  export function waitingFor(): string {
+    if (!booting()) return 'the answers this page reads';
+    const s = grown();
+    return s ? `the Pacto engine in this tab to build the large fleet you asked for (scale ${s})` : 'the Pacto engine in this tab to start';
+  }
+  // withoutScale: the same address with the large fleet left out, so a person who does not want to wait has a way out
+  export function withoutScale(href = location.href): string {
+    const u = new URL(href);
+    u.searchParams.delete('scale');
+    const [path, q = ''] = u.hash.split('?');
+    const hq = new URLSearchParams(q);
+    hq.delete('scale');
+    u.hash = hq.toString() ? `${path}?${hq}` : path;
+    return u.toString();
+  }
+</script>
+
+<script lang="ts">
+  import { onMount } from 'svelte';
+  // say: the line shown at once; retry: what Try again does once the engine is up (it reloads while the engine starts)
+  let { say, retry, ...rest }: { say: string; retry?: () => void; [k: `data-${string}`]: string | undefined } = $props();
+  let late = $state(false);
+  onMount(() => { const t = setTimeout(() => (late = true), LOAD_BOUND_MS); return () => clearTimeout(t); });
+  const again = () => { if (booting() || !retry) location.reload(); else { late = false; retry(); setTimeout(() => (late = true), LOAD_BOUND_MS); } };
+</script>
+
+<div class="waiting" {...rest}>
+  <p class="more" role="status"><span class="spin" aria-hidden="true">◌</span> {say}</p>
+  {#if late}
+    <p class="callout warn" role="alert" data-waiting-late>This is taking longer than usual. Pacto is still waiting for {waitingFor()}.
+      <button type="button" class="btn sm" onclick={again} data-waiting-retry>Try again</button>
+      {#if grown()}<a class="btn sm" href={withoutScale()} data-waiting-out>Open the usual fleet</a>{:else if location.hash.split('?')[0] !== '#/'}<a class="btn sm" href="#/" data-waiting-out>Go to Home</a>{/if}
+    </p>
+  {/if}
+</div>

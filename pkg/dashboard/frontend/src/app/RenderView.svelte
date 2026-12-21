@@ -13,17 +13,23 @@
   // Home's skeleton (#600 M16 phase 6): its rows in both columns while its area loads and its first answers read, drawn
   // before the area's chunk arrives
   import HomeSkel from './HomeSkel.svelte';
-  import { pageError, chunkOk, UPDATED } from './kit/chunkLoad.ts';
+  import Waiting from './kit/Waiting.svelte';
+  import { pageFailure, chunkOk } from './kit/chunkLoad.ts';
+  import LoadError from './kit/LoadError.svelte';
+  import type { Failure } from './data/errors.ts';
   import { scopeReady } from './data/frame.svelte.ts';
-  // a failed read is one plain sentence (flow audit B3): never a code or a chunk's address
-  import { whyText } from './data/errors.ts';
+  import { unknownParams, without } from './data/urlParams.ts';
 
   let { res }: { res: Resolved } = $props();
+  // the address's parameters this page did not read, said once it has drawn and settled (U26, RC24): never applied silently
+  let ignored = $state<string[]>([]);
+  $effect(() => { void shown; void res; ignored = []; const h = location.hash; const t = setTimeout(() => { if (location.hash === h) ignored = unknownParams(h); }, 1500); return () => clearTimeout(t); });
 
   // the view of the area's first page whose match holds; none: nothing at this address
   let view = $state<Component<any> | null>(null);
   let pageProps = $state<Record<string, unknown>>({});
-  let error = $state('');
+  // a failed read is one plain sentence with its real cause and one action (kit/LoadError.svelte, U25)
+  let error = $state<Failure | null>(null);
   // the key of the address drawn; null until the first page is (Home's key is '')
   let shown = $state<string | null>(null);
   let seq = 0;
@@ -51,16 +57,15 @@
       if (my !== seq) return;
       view = v;
       pageProps = p;
-      error = '';
+      error = null;
       shown = r.key;
       chunkOk();
     } catch (e) {
       if (my !== seq) return;
-      const said = await pageError(e);
+      const f = await pageFailure(e);
       if (my !== seq) return;
-      error = said;
-      if (!error) return; // the page reloads
-      if (error !== UPDATED) error = whyText(e).replace(/^./, (c) => c.toUpperCase());
+      if (!f) return; // the page reloads
+      error = f;
       shown = r.key;
     } finally {
       if (my === seq) {
@@ -72,6 +77,9 @@
       }
     }
   }
+
+  // Try again past the load bound (kit/Waiting.svelte): the read still waiting is dropped and the page reads afresh
+  const retry = () => { if (res.kind !== 'area') return; seq++; running = null; queued = null; void read(res); };
 
   // re-read on every address and every live tick that lands (a held update waits behind the bar and moves no tick)
   $effect(() => {
@@ -101,17 +109,18 @@
 {#if res.kind === 'missing'}
   {#await NotYet() then M}<M.default />{/await}
 {:else if res.kind === 'area' && shown !== res.key && !res.route.seg.length}
-  <HomeSkel />
+  <HomeSkel {retry} />
 {:else if res.kind === 'area' && shown !== res.key}
-  <div class="page-loading" data-page-loading><p class="more" role="status"><span class="spin" aria-hidden="true">◌</span> Loading this page…</p></div>
+  <div class="page-loading" data-page-loading><Waiting say="Loading this page…" {retry} /></div>
 {:else if res.kind === 'area' && shown === res.key}
   {#if error}
-    <div class="empty" role="alert">{#if error === UPDATED}<b>Pacto was updated.</b><button type="button" class="btn sm" onclick={() => location.reload()}>Reload</button>{:else}<b>This page could not load. {error}</b><button type="button" class="btn sm" onclick={() => res.kind === 'area' && read(res)}>Try again</button>{/if}</div>
+    <div class="empty" data-page-error><b>This page could not load.</b><LoadError f={error} {retry} /></div>
   {:else if view}
     {@const View = view}
     <!-- the way back of the one drill-down pattern, above whichever page a figure, an event or a count opened; its
          chunk loads only when the address carries a way back, so it never weighs on the first load -->
     {#if res.route.query.has('from')}{#await import('./kit/DrillBack.svelte') then D}<D.default query={res.route.query} />{/await}{/if}
+    {#if ignored.length}<p class="callout info" role="note" data-unknown-params={ignored.join(',')}>This address names {ignored.join(', ')}, which this page does not read, so Pacto ignored {ignored.length === 1 ? 'it' : 'them'}. <a href={without(location.hash, ignored)}>Open the page without {ignored.length === 1 ? 'it' : 'them'}</a></p>{/if}
     {#key res.key}<View {...pageProps} route={res.route} />{/key}
   {/if}
 {/if}

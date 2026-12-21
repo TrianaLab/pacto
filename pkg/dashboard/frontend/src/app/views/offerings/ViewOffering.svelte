@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { envName } from '../../data/envName.svelte.ts';
   import NotFound from '../../kit/NotFound.svelte';
   import type { Snippet } from 'svelte';
   import { canChange } from '../../../lib/session.svelte.ts';
@@ -24,14 +25,16 @@
   import Sw from '../../kit/Sw.svelte';
   import AuditSection from '../../kit/AuditSection.svelte';
   import KdHist from './KdHist.svelte';
+  import Versions from '../changes/Versions.svelte';
+  import { versionsOf } from '../../data/api/changes.ts';
   import SetupPanel from '../../kit/SetupPanel.svelte';
   import Impl from './Impl.svelte';
   import { labelOf } from '../../kit/SchemaForm.svelte';
   import type { DelItem } from '../../kit/del.ts';
   import { settingsWords, type Implementation } from '../../data/api/canonical.ts';
-  import { plural, withQ, detailHref, asOfText, complianceTone, money, pageParam } from '../../kit/kit.ts';
+  import { plural, withQ, detailHref, asOfText, complianceTone, complianceWord, money, pageParam } from '../../kit/kit.ts';
   import { copyText, type CodeSpec } from '../../ui.svelte.ts';
-  import { offeringCode, offeringOwner, requestHref, usedByText, withFacts, worksIn, worksInText, type OfferingPage } from '../../data/api/offerings.ts';
+  import { offeringCode, offeringOwner, offeringDecides, requestHref, usedByText, withFacts, worksIn, worksInText, type OfferingPage } from '../../data/api/offerings.ts';
   import { starterNote } from '../../data/api/arrives.ts';
   import type { Route } from '../../router.ts';
 
@@ -64,9 +67,9 @@
   const code = $derived<CodeSpec | null>(o?.snippet ? offeringCode(o, page?.decl, `pacto fleet entities --kind offering --text ${o.n}`, 'pacto_fleet_get') : prov?.consume?.yaml ? { title: name, ref: prov.consume.ref ?? '', cmd: `pacto fleet entities --kind offering --text ${name}`, mcp: 'pacto_fleet_get', files: [{ name: 'pacto.yaml', kind: 'what a service adds to its contract', text: prov.consume.yaml }] }
     : page?.record ? { title: name, ref: o?.ref ?? '', cmd: `pacto fleet get ${o?.key ?? name}`, mcp: 'pacto_fleet_get', files: [{ name: 'pacto.yaml', kind: 'the inferred record Pacto read, not accepted', text: page.record }] } : null);
   const ENV_TONE: Record<string, string> = { available: 'ok', unavailable: 'err' };
-  const left = $derived<FocusNode[]>(cs.map((c) => ({ label: c.consumer.label, sub: c.compatibility ? `accepts ${c.compatibility}` : '', tone: complianceTone(c.consumer.status), ent: 'svc:' + c.consumer.label, href: detailHref('svc', c.consumer.label), edge: { label: 'requests' } })));
+  const left = $derived<FocusNode[]>(cs.map((c) => ({ label: c.consumer.label, sub: [c.compatibility ? `accepts ${c.compatibility}` : '', complianceWord(c.consumer.status)].filter(Boolean).join(' · '), tone: complianceTone(c.consumer.status), ent: 'svc:' + c.consumer.label, href: detailHref('svc', c.consumer.label), edge: { label: 'requests' } })));
   // an inferred offering runs nowhere yet: its one node is where Pacto read it from (the producer and its source object)
-  const right = $derived<FocusNode[]>(inferred ? [{ label: o!.pub || 'a producer', sub: o!.xrd ? `XRD ${o!.src}` : o!.src, tone: 'inferred', href: o!.xrd ? '#/sources?focus=src:crossplane' : undefined, edge: { label: 'read from', style: 'dash' } }] : envs.map((e) => ({ label: e.environment || 'no environment named', sub: `${e.reporting} of ${e.targets} reporting${e.state === 'available' ? '' : ' · ' + e.state}`, tone: ENV_TONE[e.state] ?? 'unknown', edge: { label: 'provisions', style: e.state === 'available' ? 'solid' : 'dash' } })));
+  const right = $derived<FocusNode[]>(inferred ? [{ label: o!.pub || 'a producer', sub: o!.xrd ? `XRD ${o!.src}` : o!.src, tone: 'inferred', href: o!.xrd ? '#/sources?focus=src:crossplane' : undefined, edge: { label: 'read from', style: 'dash' } }] : envs.map((e) => ({ label: envName(e.environment) || 'no environment named', sub: `${e.reporting} of ${e.targets} reporting${e.state === 'available' ? '' : ' · ' + e.state}`, tone: ENV_TONE[e.state] ?? 'unknown', edge: { label: 'provisions', style: e.state === 'available' ? 'solid' : 'dash' } })));
   const answer = $derived(!d ? (inferred ? `Nobody requests ${name} yet: it is not consumable until a person accepts it.` : `Pacto could not read who requests ${name}, so its consumers are unknown.`)
     // the services that request it, once each: the count Used by reads (cold test 2, C10)
     : `${plural(o!.consumers, 'service')} ${o!.consumers === 1 ? 'requests' : 'request'} it${o!.hidden ? ` and ${plural(o!.hidden, 'more')} you cannot see` : ''}; resources run in ${plural(envs.length, 'environment')}${d.availability.state === 'available' ? '' : `, availability ${d.availability.state}`}.`);
@@ -81,7 +84,7 @@
   <NotFound kind="Offering" {name} back={edit ? ['The catalog', '#/build/catalog'] : ['Offerings', '#/offerings']} />
 {:else}
   <Crumb parts={edit ? [['Build', '#/build'], ['The catalog', '#/build/catalog'], [name]] : [['Offerings', '#/offerings'], [name]]} level={edit ? 2 : undefined} />
-  <PageHeader title={name} hClass={inferred ? 'inferred-h' : undefined} owner={inferred ? undefined : offeringOwner(o)} claims={inferred ? undefined : o.owners} verdict={inferred ? 'Not available to request until a person accepts it.' : d ? `${usedByText(o, mine)}.` : undefined} {code} dels={edit?.dels ?? []} tabs={{ items: [['Overview', withQ(base, { tab: '' }), null, 'overview'], ['How it is built', withQ(base, { tab: 'built' }), null, 'built'], ['History', withQ(base, { tab: 'history' }), null, 'history']], cur: tab }}>{#snippet status()}<PubChip {o} />{/snippet}{#snippet sub()}offering{/snippet}{#snippet primary()}{#if edit}{@render edit.primary?.()}{:else if !inferred && o.requestable}<a class="btn primary" href={requestHref(name, route.query.get('for') ?? route.query.get('svc') ?? '')} data-request={name} title="Adds {name} to one of your services">Request</a>{:else if !inferred}<a class="btn primary" href={detailHref('team', offeringOwner(o))} data-ask-access={name} title="You cannot request {name} yet: its team {offeringOwner(o)} grants access">Ask for access</a>{/if}{/snippet}{#snippet actions()}{#if edit}<a class="btn" href={seeHref} data-see-teams={name}>See it as teams see it</a>{:else if mayEdit}<a class="btn" href={editHref} data-edit-build={name}>{inferred ? 'Offer it in Build' : 'Edit in Build'}</a>{/if}{/snippet}{#snippet more()}{#if !inferred}<a class="ovm-i" href="#/changes?offering={encodeURIComponent(name)}&event=unavailable" title="Who breaks if every provider of {name} goes down at once">Impact if unavailable</a>{/if}{@render edit?.more?.()}{#if ref}<button type="button" class="ovm-i" data-copyref={ref} onclick={() => copyText(ref, 'Reference copied')}>Copy reference</button>{/if}{/snippet}</PageHeader>
+  <PageHeader title={name} hClass={inferred ? 'inferred-h' : undefined} owner={inferred ? undefined : offeringOwner(o)} claims={inferred ? undefined : o.owners} decides={offeringDecides(o)} verdict={inferred ? 'Not available to request until a person accepts it.' : d ? `${usedByText(o, mine)}.` : undefined} {code} dels={edit?.dels ?? []} tabs={{ items: [['Overview', withQ(base, { tab: '' }), null, 'overview'], ['How it is built', withQ(base, { tab: 'built' }), null, 'built'], ['History', withQ(base, { tab: 'history' }), null, 'history']], cur: tab }}>{#snippet status()}<PubChip {o} />{/snippet}{#snippet sub()}offering{/snippet}{#snippet primary()}{#if edit}{@render edit.primary?.()}{:else if !inferred && o.requestable}<a class="btn primary" href={requestHref(name, route.query.get('for') ?? route.query.get('svc') ?? '')} data-request={name} title="Adds {name} to one of your services">Request</a>{:else if !inferred}<a class="btn primary" href={detailHref('team', offeringOwner(o))} data-ask-access={name} title="You cannot request {name} yet: its team {offeringOwner(o)} grants access">Ask for access</a>{/if}{/snippet}{#snippet actions()}{#if edit}<a class="btn" href={seeHref} data-see-teams={name}>See it as teams see it</a>{:else if mayEdit}<a class="btn" href={editHref} data-edit-build={name}>{inferred ? 'Offer it in Build' : 'Edit in Build'}</a>{/if}{/snippet}{#snippet more()}{#if !inferred}<a class="ovm-i" href="#/changes?offering={encodeURIComponent(name)}&event=unavailable" title="Who breaks if every provider of {name} goes down at once">Impact if unavailable</a>{/if}{@render edit?.more?.()}{#if ref}<button type="button" class="ovm-i" data-copyref={ref} onclick={() => copyText(ref, 'Reference copied')}>Copy reference</button>{/if}{/snippet}</PageHeader>
   {#if starter}<p class="more" data-starter-note={name}>{starter}</p>{/if}
   {@render edit?.drafts?.()}
   {#if tab === 'built'}
@@ -92,6 +95,7 @@
     <section class="card off-gone" aria-labelledby="og-h" data-arrives="510-S10"><h2 class="h4" id="og-h">Fields the next <Term k="producer" text="producer" /> version drops</h2><p class="more">Which fields the next version drops is unknown until a next version is published: Pacto then compares it with the installed one. Requests keep working on the installed version.</p></section>
     {#if ref}<SetupPanel {ref} tool={name} />{/if}{/if}
   {:else if tab === 'history'}
+    {#if prov}<Versions what="{name} versions" used="in use by a service" note="The version of what runs. The interface it implements keeps its own version, on How it is built." rows={versionsOf((prov.versions?.items ?? []).map((x) => ({ key: x.revision.key, v: x.version || x.revision.version || x.revision.label })), (prov.versions?.items ?? []).filter((x) => x.inUse).map((x) => ({ v: x.version || x.revision.version || x.revision.label, env: '' })))} href={(v) => detailHref('svc', prov.service.label) + '/v/' + encodeURIComponent(v)} />{/if}
     <AuditSection page={page!.audit} objs={[name]} ref="offering/{name}" />
     <KdHist kind="offering" id={name} source={prov?.consume?.ref} />
   {:else}

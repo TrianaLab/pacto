@@ -60,3 +60,16 @@ describe('outside a plan', () => {
     expect(audWhere({ environment: 'prod' })).toBe('prod');
   });
 });
+
+// U38 (RC33): a promotion links the approval behind it, and an approval the promotion it let through
+import { sameDecision } from './audit.ts';
+describe('sameDecision', () => {
+  const D = 'application/vnd.pacto.decision.v1+json';
+  const ev = (digest: string, action: string, subject = 'sha256:pub', kind = D, time = '2026-11-23T0' + digest.slice(-1) + ':00:00Z') => ({ digest, action, subject, kind, time });
+  const all = [ev('d3', 'promoted'), ev('d1', 'approved'), ev('d2', 'signed', 'sha256:pub', 'application/vnd.dev.cosign'), ev('d4', 'approved', 'sha256:other')];
+  it('lists the other decisions on the same version, oldest first, and nothing for a non-decision', () => {
+    expect(sameDecision(all[0], all).map((x) => x.digest)).toEqual(['d1']);
+    expect(sameDecision(all[1], all).map((x) => x.digest)).toEqual(['d3']);
+    expect(sameDecision(all[2], all)).toEqual([]);
+  });
+});

@@ -58,8 +58,8 @@ describe('Metrics', () => {
     app = mount(ViewMetrics, { target: document.body, props: { stats: stats as never, route: at('#/metrics') } });
     flushSync();
     const v = [...document.querySelectorAll('.kpi .v')].map((x) => x.textContent);
-    // three key figures: time to prod, changes stopped, promotions
-    expect(v).toEqual(['Unknown', 'Unknown', 'Unknown']);
+    // four key figures: time to prod, change failure rate, changes stopped, promotions
+    expect(v).toEqual(['Unknown', 'Unknown', 'Unknown', 'Unknown']);
     // the bucket without records draws no bar; the one with records links each verdict to its run records
     expect([...document.querySelectorAll('a[href^="#/metrics/runs"]')].map((a) => a.getAttribute('href'))).toEqual(['#/metrics/runs?window=90&week=0&verdict=clear', '#/metrics/runs?window=90&week=0&verdict=blocked', '#/metrics/runs?window=90&week=0&verdict=blocked']);
   });
@@ -353,5 +353,15 @@ describe('Data sources gap sentence (M16 phase 11)', async () => {
     expect(srcTally({ total: 12, down: 3, affects: ['workloads, mesh edges and egress', 'cost per namespace, workload and label'] })).toBe('3 of 12 data sources did not answer, so Pacto may miss workloads, mesh edges and egress and cost per namespace, workload and label');
     expect(srcTally({ total: 12, down: 0 })).toBe('all 12 data sources answer');
     expect(srcTally({ total: 12, down: 3 })).toBe('3 of 12 data sources did not answer');
+  });
+});
+
+// unified audit round 1, U14 (RC13): one change failure rate over the window; an empty window reads no data, never 0%
+import { changeFailure } from './ops.ts';
+describe('change failure rate', () => {
+  it('sums failed and rolled back promotions over every environment, and says nothing for an empty window', () => {
+    expect(changeFailure([{ failed: { count: 1, of: 10 }, rolledBack: { count: 1, of: 9 } }, { failed: { count: 0, of: 10 }, rolledBack: { count: 1, of: 10 } }])).toEqual({ rate: 15, bad: 3, of: 20 });
+    expect(changeFailure([{ failed: { count: 0, of: 0 }, rolledBack: { count: 2, of: 0 } }]).rate).toBeNull();
+    expect(changeFailure(null).rate).toBeNull();
   });
 });

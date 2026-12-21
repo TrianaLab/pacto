@@ -112,6 +112,10 @@ describe('the catalog read', () => {
     expect(worksInText(row([{ environment: 'test' }, { environment: 'prod' }, { environment: 'prod' }]))).toBe('Works in test · prod');
     expect(worksIn({ envs: ['prod'], envsPartial: true })).toBe('prod; elsewhere unknown');
     expect(worksIn({ envs: [], envsPartial: false })).toBe('no environment yet');
+    // U06: a binding that failed its conformance test is no environment it works in
+    expect(worksIn({ bound: { every: true, envs: ['test'], failing: ['test'] } })).toBe('every environment except test, where its adapter failed its conformance test');
+    expect(worksIn({ bound: { every: true, envs: [], failing: [''] } })).toMatch(/^no environment proven/);
+    expect(worksIn({ bound: { every: false, envs: ['test', 'prod'], failing: ['test'] } })).toBe('prod; test failed its conformance test');
     expect(worksInText({}), 'nothing read is unknown, never none').toBe('Where it works is unknown');
   });
 
@@ -224,11 +228,26 @@ describe('the request steps', () => {
     expect(REQUEST_STATES[requestAt(false, true, st, true)]).toBe('Approved');
     expect(REQUEST_STATES[requestAt(false, true, st, false)]).toBe('Creating');
     expect(REQUEST_STATES[requestAt(false, true, { ...st, provisioning: [{ phase: 'Provisioning' }] } as never, true)]).toBe('Creating');
-    expect(REQUEST_STATES[requestAt(false, true, { ...st, provisioning: [{ phase: 'Ready' }] } as never, true)]).toBe('Ready');
+    // a Ready resource of an earlier version never makes an undelivered version's request Ready (unified audit round 1, U06)
+    expect(REQUEST_STATES[requestAt(false, true, { ...st, provisioning: [{ phase: 'Ready' }] } as never, true)]).toBe('Creating');
+    expect(REQUEST_STATES[requestAt(false, true, { ...st, provisioning: [{ phase: 'Ready' }] } as never, false)]).toBe('Ready');
     expect(REQUEST_STATES[requestAt(true, false, { ...st, uses: false }, true)]).toBe('Requested');
   });
   it('lists no connection Secret for a kind that produces none', async () => {
     const { producesSecret } = await import('./offerings.ts');
     expect([producesSecret('backup'), producesSecret('route'), producesSecret('relational')]).toEqual([false, false, true]);
   });
+});
+
+// unified audit round 1, U06 (RC06): a request reads Ready only for a delivered version, for every provisioning shape
+import { requestAt as ra } from './offerings.ts';
+import { describe as d6, it as i6, expect as e6 } from 'vitest';
+d6('a request for an undelivered version', () => {
+  for (const phases of [['Ready'], ['Ready', 'Pending'], [], ['Failed']]) {
+    i6(`with resources ${phases.join(',') || 'none'}`, () => {
+      const st = { uses: true, provisioning: phases.map((phase) => ({ phase, environment: 'test' })), owner: 'team platform' } as never;
+      e6(ra(false, true, st, true)).not.toBe(3);
+      e6(ra(false, true, st, false)).toBe(phases.includes('Ready') ? 3 : 2);
+    });
+  }
 });

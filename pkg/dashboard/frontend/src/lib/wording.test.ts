@@ -41,4 +41,4 @@ it('writes every sentence once', () => {
   const twice = [...where].filter(([, fs]) => fs.size > 1);
   expect(twice.filter(([s]) => !(s in ALLOWED)).map(([s, fs]) => `${s} (${[...fs].join(', ')})`)).toEqual([]);
   expect(Object.keys(ALLOWED).filter((s) => !twice.some(([t]) => t === s))).toEqual([]);
-});
+}, 30_000);

@@ -148,6 +148,7 @@ func main() {
 	d.provisioning(src, snap) // gift-cards' provisioning (source_provisioning.go)
 	d.dataStages(src, byRef)  // the Stages a backup and a restore plan on (source_canvas_stacks.go)
 	d.adoption()              // a declared gate and an OCI switch waiting for a person (source_adoption.go)
+	d.expiredDecision()       // a promotion nobody decided in time, the decision page after it stopped waiting (source_expired.go)
 	// From here on, every operation a person or an agent asks for leaves a record in the Audit log (B5); the seeded
 	// history above already holds what happened before the tab loaded.
 	d.recorded = audit.operation

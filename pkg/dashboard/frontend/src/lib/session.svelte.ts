@@ -47,10 +47,12 @@ export function loginUrl(hash: string, fresh = false): string {
  * service account or a member of pacto:agents when delivery is not served.
  */
 export type Actor = { name: string; agent: boolean; teams: string[] };
+// A group of Pacto's own (pacto-viewers, pacto:agents) names a role, never a team.
+const ROLE_GROUP = /^pacto[-:]/;
 export function actorOf(s: Session | null, c: DeliveryCaller | null = null): Actor {
   const groups = s?.groups ?? [];
   const agent = c ? c.class === 'agent' : !!s?.user?.startsWith('system:serviceaccount:') || groups.includes('pacto:agents');
-  const teams = [...new Set(groups.filter((g) => !g.includes(':')).map((g) => g.replace(/^team-/, '')))];
+  const teams = [...new Set(groups.filter((g) => !g.includes(':') && !ROLE_GROUP.test(g)).map((g) => g.replace(/^team-/, '')))];
   return { name: s?.name || s?.user || '', agent, teams };
 }
 export const actor = (): Actor => actorOf(session.data, session.caller);
@@ -79,13 +81,41 @@ export function canChangeOf(s: Session | null, c: DeliveryCaller | null, owner: 
   if (s?.mode !== 'shared') return true;
   return a.teams.includes(owner.replace(/^team-/, ''));
 }
-export const canChange = (owner: string): boolean => canChangeOf(session.data, session.caller, owner);
+// Until the session answers, who acts is unknown and counts as restricted (unified audit round 1, U02): a page never
+// offers a change, a draft or a decision it may take back once the identity loads.
+export const canChange = (owner: string): boolean => session.loaded && canChangeOf(session.data, session.caller, owner);
+
+/**
+ * The one permission check (unified audit round 1, U02, RC02): what who acts may do with what owner owns, and why, read
+ * by every permission-dependent sentence, action and to-do count.
+ *   change   they change it themselves
+ *   propose  their change goes to the owner as a draft the owner reviews (an agent, or a person on another team)
+ *   view     they read it and change nothing: a signed-in person on no team of a shared dashboard, or anyone while the
+ *            session has not answered yet
+ * why is '' for change; else one sentence a disabled control shows beside it. who names the team that may.
+ */
+export type Access = { may: 'change' | 'propose' | 'view'; why: string; who: string };
+export function accessOf(s: Session | null, c: DeliveryCaller | null, owner: string, loaded = true): Access {
+  const who = owner.replace(/^team-/, '');
+  if (!loaded) return { may: 'view', why: 'Pacto is still reading who you are.', who };
+  if (canChangeOf(s, c, owner)) return { may: 'change', why: '', who };
+  const a = actorOf(s, c);
+  if (!a.agent && !a.teams.length) return { may: 'view', why: `You have view-only access. Team ${who} changes it: ask them.`, who };
+  return { may: 'propose', why: a.agent ? 'Agents propose changes; a person publishes them.' : `Only team ${who} changes it: your change goes to them as a draft they review.`, who };
+}
+export const access = (owner: string): Access => accessOf(session.data, session.caller, owner, session.loaded);
+/** viewOnly: who acts may change nothing anywhere (the shell's one "You have view-only access" line, the to-do counts). */
+export const viewOnlyOf = (s: Session | null, c: DeliveryCaller | null, loaded = true): boolean => accessOf(s, c, '\u0000', loaded).may === 'view';
+export const viewOnly = (): boolean => viewOnlyOf(session.data, session.caller, session.loaded);
 /**
  * Why who acts may not change what owner owns, in words, '' when they may (builder round 10 C23): the one ownership rule
  * every control reads, so a control the person cannot use is disabled with this reason or becomes a request.
  */
-export function changeBlockedOf(s: Session | null, c: DeliveryCaller | null, owner: string, what = 'it'): string {
+export function changeBlockedOf(s: Session | null, c: DeliveryCaller | null, owner: string, what = 'it', loaded = true): string {
+  const a = accessOf(s, c, owner, loaded);
+  if (a.may === 'change') return '';
+  if (a.may === 'view') return a.why.replace(/changes it: ask them/, `changes ${what}: ask them`);
   if (actorOf(s, c).agent) return `Agents propose ${what === 'it' ? 'changes' : `changes to ${what}`}; a person publishes them.`;
-  return canChangeOf(s, c, owner) ? '' : `Only team ${owner.replace(/^team-/, '')} changes ${what}.`;
+  return `Only team ${a.who} changes ${what}.`;
 }
-export const changeBlocked = (owner: string, what?: string): string => changeBlockedOf(session.data, session.caller, owner, what);
+export const changeBlocked = (owner: string, what?: string): string => changeBlockedOf(session.data, session.caller, owner, what, session.loaded);

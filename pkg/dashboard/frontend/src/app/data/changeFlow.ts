@@ -37,11 +37,13 @@ export const publishLabel = (verb: string, o: { n: number; what?: string; name?:
 
 // What the result says once the write answered: a draft waiting for a second signature is never Published.
 // digest: the published artifact's, when the reference names it: the Audit log event the result links to
-export type Result = { state: 'Published' | 'Needs a second signature'; text: string; ref: string; digest: string };
-export function resultOf(p: Pick<BlockPublished, 'ref' | 'draft'>): Result {
+// Not confirmed (unified audit round 1, U03): the write answered but the store every view reads did not serve it back in
+// time, so the result never says Published: it says what Pacto knows and where the change shows once it is served.
+export type Result = { state: 'Published' | 'Needs a second signature' | 'Not confirmed'; text: string; ref: string; digest: string };
+export function resultOf(p: Pick<BlockPublished, 'ref' | 'draft'>, unconfirmed = false): Result {
   const rev = p.ref.replace(/^oci:\/\//, '').replace(/@sha256:.*$/, '');
   const digest = p.ref.match(/sha256:[0-9a-f]+$/)?.[0] ?? '';
-  return p.draft
-    ? { state: 'Needs a second signature', text: `Saved ${rev} as a draft: a second person signs it before it changes anything.`, ref: rev, digest }
-    : { state: 'Published', text: publishedSaid(rev), ref: rev, digest };
+  if (p.draft) return { state: 'Needs a second signature', text: `Saved ${rev} as a draft: a second person signs it before it changes anything.`, ref: rev, digest };
+  if (unconfirmed) return { state: 'Not confirmed', text: `Pacto sent ${rev}, but does not read it back yet, so it may not have published. Open its page in a moment: if the change is not there, publish it again.`, ref: rev, digest };
+  return { state: 'Published', text: publishedSaid(rev), ref: rev, digest };
 }

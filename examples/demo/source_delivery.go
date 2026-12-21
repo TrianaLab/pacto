@@ -568,7 +568,8 @@ func (d *demoDelivery) replay(start time.Time) error {
 }
 
 // storyLadder is the refunds story's environments, in promotion order.
-var storyLadder = []string{"dev", "staging", "production"}
+// prod, the platform map's one name for production (unified audit round 1, U11): never a second production beside it
+var storyLadder = []string{"dev", "staging", story.Prod}
 
 // storyStages adds the refunds story's Stages beside the payments story's:
 // payments-api and refunds-worker each climb dev, staging and production.
@@ -584,7 +585,7 @@ func (d *demoDelivery) storyStages() {
 			if i > 0 {
 				s.Spec.Candidates = delivery.Candidates{UpstreamStage: &delivery.StageRef{Name: svc, Namespace: storyLadder[i-1]}}
 			}
-			s.Spec.Approval.Always = env == "production"
+			s.Spec.Approval.Always = env == story.Prod
 			s.Status.Stream = delivery.Stream{ID: clusterID + "/" + env + "/" + svc, Anchor: "registry.example/story/records@sha256:" + svc + env, RegistryMode: "native"}
 			s.Status.Conditions = []delivery.Condition{{Type: delivery.ConditionRecordStoreReady, Status: "True"}, ready}
 			s.Status.Applier = adoptedApplier(s, d.clock())

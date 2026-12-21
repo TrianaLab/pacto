@@ -1,0 +1,1 @@
+import{yc as e}from"./index-BGXLQBaN.js";import{t}from"./NotFound-BTsj_-bE.js";var n=e({default:()=>r});function r(e){t(e,{kind:`Page`})}export{n,r as t};

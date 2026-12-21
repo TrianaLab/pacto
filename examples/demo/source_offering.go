@@ -580,9 +580,11 @@ func (w demoBlockWriter) Publish(r *http.Request, s *dashboard.DeclareWorkload, 
 // as the service's next revision, read by every page at once (the promoter
 // carries it up the service's Stages, the demo story's chapters 2 and 3); a
 // new offering from the starter catalog or one that implements an interface,
-// listed in Offerings at once (the "Offer something to teams" demo); anything
-// else answers the reference a
-// live host would write.
+// listed in Offerings at once (the "Offer something to teams" demo); any
+// other edit of a service (its owner, its summary) as its next revision too,
+// so the page, every view and the Audit log read it (unified audit round 1,
+// U03); anything else the tab keeps as the newest block of its kind, so the
+// block list reads it back.
 func (w demoBlockWriter) publishAs(who string, now block.Plan) (block.Ref, bool, error) {
 	folds := w.tab != nil && w.tab.onRevision != nil
 	if gone, err := w.retireOwn(now.Change, who); gone || err != nil {
@@ -597,11 +599,19 @@ func (w demoBlockWriter) publishAs(who string, now block.Plan) (block.Ref, bool,
 	case folds && newService(now.Change):
 		return w.foldNew(requestRevision(now, who))(who)
 	case folds && (fix || isRequest(now.Change)):
-		return w.nextRevision(now, who, fix)
+		return w.nextRevision(now, who, !fix)
 	case folds && (startsFromStarter(now.Change) || implementsInterface(now.Change)):
 		return w.foldNew(starterRevision(now, who))(who)
+	case folds && editsService(now):
+		return w.nextRevision(now, who, false)
 	}
-	return block.Ref{Repo: now.Change.Registry + "/" + now.Name, Version: now.Change.Version, Digest: digestOf(string(now.Declarations))}, false, nil
+	return w.tab.keep(now, who), false, nil
+}
+
+// editsService reports whether p is the next revision of a service the fleet
+// holds: an edit whose plan carries the whole contract.
+func editsService(p block.Plan) bool {
+	return p.Change.Kind == block.KindService && p.Change.Start == nil && (p.Change.Action == "" || p.Change.Action == block.ActionEdit) && p.Files[contractFile] != nil
 }
 
 // retireOwn drops from the fleet the tab reads a service version the tab
@@ -628,16 +638,16 @@ func (w demoBlockWriter) foldNew(rev fleet.RawRevision, err error) func(who stri
 	}
 }
 
-// nextRevision folds the service's next revision, a Fix (fix) or a request
-// from Offerings, published by who: the provider creates what a request
-// asks for and the promoter carries every published version up the
-// service's Stages.
-func (w demoBlockWriter) nextRevision(now block.Plan, who string, fix bool) (block.Ref, bool, error) {
+// nextRevision folds the service's next revision, a Fix, an edit or a
+// request from Offerings (request), published by who: the provider creates
+// what a request asks for and the promoter carries every published version
+// up the service's Stages.
+func (w demoBlockWriter) nextRevision(now block.Plan, who string, request bool) (block.Ref, bool, error) {
 	rev, err := requestRevision(now, who)
 	if err == nil {
 		err = w.tab.fold(rev, who)
 	}
-	if err == nil && !fix && w.tab.onRequest != nil {
+	if err == nil && request && w.tab.onRequest != nil {
 		w.tab.onRequest(rev, now.Change)
 	}
 	if err == nil && w.tab.onRelease != nil { // the promoter carries every published version up the service's Stages

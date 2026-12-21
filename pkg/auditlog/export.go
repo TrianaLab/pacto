@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -29,6 +30,11 @@ var ErrExportTooLarge = fmt.Errorf("the filters select more than %d events: narr
 
 // csvHeader is the CSV column order; ReadExport reads it back by name.
 var csvHeader = []string{"time", "registry", "repository", "digest", "subject", "dangling", "kind", "action", "actor", "object", "verdict", "tags"}
+
+// csvWhere are the columns after csvHeader that say where an event happened:
+// its environment and cluster. Write always writes them; ReadExport reads
+// them when present, so an export written before them still verifies.
+var csvWhere = []string{"environment", "cluster"}
 
 // Collect reads every event f selects, past every page, newest first. It
 // refuses more than MaxExport events. The returned page is the first one, for
@@ -61,10 +67,10 @@ func Write(w io.Writer, format string, events []Event) error {
 		return nil
 	case FormatCSV:
 		cw := csv.NewWriter(w)
-		_ = cw.Write(csvHeader) // errors surface in Flush
+		_ = cw.Write(append(slices.Clone(csvHeader), csvWhere...)) // errors surface in Flush
 		for _, e := range events {
 			_ = cw.Write([]string{e.Time.UTC().Format(time.RFC3339Nano), e.Registry, e.Repository, e.Digest, e.Subject, strconv.FormatBool(e.Dangling),
-				e.Kind, e.Action, e.Actor, e.Object, e.Verdict, strings.Join(e.Tags, " ")})
+				e.Kind, e.Action, e.Actor, e.Object, e.Verdict, strings.Join(e.Tags, " "), e.Environment, e.Cluster})
 		}
 		cw.Flush()
 		return cw.Error()
@@ -112,6 +118,12 @@ func ReadExport(r io.Reader) ([]Event, error) {
 		e := Event{Registry: get("registry"), Repository: get("repository"), Digest: get("digest"), Subject: get("subject"),
 			Kind: get("kind"), Action: get("action"), Actor: get("actor"), Object: get("object"), Verdict: get("verdict"), Tags: strings.Fields(get("tags"))}
 		e.Dangling, _ = strconv.ParseBool(get("dangling"))
+		if i, ok := col["environment"]; ok {
+			e.Environment = row[i]
+		}
+		if i, ok := col["cluster"]; ok {
+			e.Cluster = row[i]
+		}
 		if t := get("time"); t != "" && t != (time.Time{}).Format(time.RFC3339Nano) {
 			if e.Time, err = time.Parse(time.RFC3339Nano, t); err != nil {
 				return nil, fmt.Errorf("row %d: %w", n+1, err)

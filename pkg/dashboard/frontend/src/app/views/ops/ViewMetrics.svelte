@@ -13,11 +13,13 @@
   import ShowChip from '../home/ShowChip.svelte';
   import HomeFigs from './HomeFigs.svelte';
   import type { FleetMapAnswer } from '../../../lib/api.ts';
-  import { fmt, withQ, pathOf, detailHref } from '../../kit/kit.ts';
+  import { fmt, plural, withQ, pathOf, detailHref } from '../../kit/kit.ts';
   import type { Route } from '../../router.ts';
   import { matchOfCoverage } from '../../../lib/fleetHeadline.ts';
-  import { bucketLabels, hours, trendOf, type Stats } from './ops.ts';
+  import { bucketLabels, hours, trendOf, changeFailure, NO_DATA, type Stats } from './ops.ts';
   import type { Cost } from '../../data/api/ops.ts';
+  import Lbx from '../../kit/Lbx.svelte';
+  import { windowWords, windowOf, windowSince } from '../../data/api/ops.ts';
 
   // promoted: the promotions the Audit log counts over the same window (its histogram's total), null when unread
   type Groups = NonNullable<FleetMapAnswer['groups']>;
@@ -25,15 +27,18 @@
   let { stats, cost = null, route, teams = [], promoted = null, figs = null }: { stats: Stats | null; cost?: Cost | null; route: Route; teams?: string[]; promoted?: number | null; figs?: Figs | null } = $props();
   const p = $derived(route.query);
   const wq = $derived.by(() => { void route; return (b: string, o: Record<string, string>) => withQ(b, o); });
-  const w = $derived(['7', '30', '90'].includes(p.get('window') || '') ? p.get('window')! : '90');
+  const w = $derived(['7', '30', '90', 'month'].includes(p.get('window') || '') ? p.get('window')! : '90');
   const lensC = $derived(p.get('lens') === 'cost');
 
   const B = $derived(stats?.buckets ?? []);
   const labels = $derived(bucketLabels(B));
   const T = $derived(stats?.totals);
   const cov = $derived(stats?.coverageNow ?? stats?.coverage);
-  const M = $derived(matchOfCoverage(cov?.match));
-  const C = $derived(cov?.contracts);
+  // match and completeness now read the one selector Home and the figure sections below read: the fleet map in the
+  // Showing scope (unified audit round 1, U14: 21% beside 29% came from a fleet-wide coverage record beside a scoped map);
+  // the coverage record is the fallback when the map is unread, and the trend's history
+  const M = $derived(figs?.map?.match?.percent != null ? { percent: figs.map.match.percent } : matchOfCoverage(cov?.match));
+  const C = $derived(figs?.map?.knowledge?.contractCompleteness ?? cov?.contracts);
   const U = 'Unknown';
   type Wk = { _muted?: boolean; i: number; c: number; u: number; b: number; t: number; none: boolean };
   const wk = $derived<Wk[]>(B.map((b, i) => { const g = b.metrics?.gates; const c = g?.clear ?? 0, u = g?.unverified ?? 0, bl = g?.blocked ?? 0; return { i, c, u, b: bl, t: c + u + bl, none: !g }; }));
@@ -77,13 +82,17 @@
   const ttpAns = $derived.by(() => { const p50 = ttpG?.leadTime.p50Seconds, p90 = ttpG?.leadTime.p90Seconds; if (p50 == null) return 'Unknown: no promotion reached prod with a publish record.'; const a = hours(p50), b = p90 != null ? hours(p90) : null; return b != null && b !== a ? `Typical ${a} h, slowest 10% ${b} h, per week.` : `Typical ${a} h, per week.`; });
   // match and completeness now, each with what it reads (completeness with its fraction, so the two agree)
   const covAns = $derived(`Match ${M?.percent != null ? M.percent + '%' : U} · completeness ${full(C) != null ? full(C) + '%' : U}${C ? `, ${fmt(C.fullyDescribed)} of ${fmt(C.judged)} fully described` : ''}.`);
+  const cfr = $derived(changeFailure(T?.environments));
   const TABS = $derived<[string, string, null, string][]>([['Speed and safety', wq(pathOf(), { lens: '' }), null, 'speed'], ['Cost', wq(pathOf(), { lens: 'cost' }), null, 'cost']]);
-  const WINS = [['7', 'Last 7 days'], ['30', 'Last 30 days'], ['90', 'Last 90 days']];
+  // the services Metrics can narrow to: those the window counts, and the one the address names (U14)
+  const svcOpts = $derived([...new Set([...(stats?.services ?? []).map((x) => x.label), ...(p.get('svc') ? [p.get('svc')!] : [])])].sort().map((v): [string, string] => [v, v]));
+  // the Cost lens reads fleet-cost, which counts whole days back only: it offers no This month
+  const WINS = [['7', 'Last 7 days'], ['30', 'Last 30 days'], ['90', 'Last 90 days'], ['month', 'This month']];
   // a drill into the run records keeps the page's Showing, so the records are the ones the bar counts
   const runsHref = (o: Record<string, string | number>) => { const u = new URLSearchParams(Object.entries(o).map(([k, v]) => [k, String(v)])); const sh = p.get('show'); if (sh) u.set('show', sh); return '#/metrics/runs?' + u; };
 </script>
 
-{#snippet winBar()}<div class="bar"><span class="seg" role="group" aria-label="Window">{#each WINS as [v, l] (v)}<a class="segb" href={wq(pathOf(), { window: v })} aria-current={w === v ? 'true' : undefined}>{l}</a>{/each}</span></div>{/snippet}
+{#snippet winBar()}<div class="bar"><span class="seg" role="group" aria-label="Window">{#each WINS.filter(([v]) => !lensC || v !== 'month') as [v, l] (v)}<a class="segb" href={wq(pathOf(), { window: v })} aria-current={w === v ? 'true' : undefined}>{l}</a>{/each}</span>{#if !lensC}<Lbx id="m-svc" key="svc" label="Service" all="Every service" ph="Find a service" groups={[['', svcOpts]]} />{/if}</div>{/snippet}
 
 {#if lensC}
   <!-- fleet-cost answers the spend of the teams Showing names (owner=), over the window you pick -->
@@ -97,19 +106,20 @@
   {:else}
     <!-- Speed and safety (maintainer, 2026-12-14): three key figures, then every chart in a two-column grid, none folded -->
     <div class="kpis met-kpis">
-      <div class="kpi" id="m-ttp"><div class="l">Time to prod</div><div class="v">{ttpG?.leadTime.p50Seconds != null ? `${hours(ttpG.leadTime.p50Seconds)} h` : U}</div><div class="s"><b data-trend={trend.tone}>{trend.word}</b></div></div>
+      <div class="kpi" id="m-ttp"><div class="l">Time to prod</div><div class="v">{promoted === 0 ? NO_DATA : ttpG?.leadTime.p50Seconds != null ? `${hours(ttpG.leadTime.p50Seconds)} h` : U}</div><div class="s">{#if promoted === 0}no promotion {windowWords(w)}{:else}<b data-trend={trend.tone}>{trend.word}</b>{/if}</div></div>
+      <div class="kpi" id="m-cfr"><div class="l">Change failure rate</div><div class="v" data-cfr={cfr.rate ?? ''}>{!T ? U : cfr.rate == null ? NO_DATA : `${cfr.rate}%`}</div><div class="s">{#if T && cfr.of}{fmt(cfr.bad)} of {plural(cfr.of, 'promotion')} failed or rolled back · <a href={runsHref({ window: w, metric: 'failed' })}>see which</a>{:else if T}no promotion {windowWords(w)}{:else}Pacto read no promotion{/if}</div></div>
       <div class="kpi" id="m-stop"><div class="l">Changes stopped</div><div class="v">{T ? fmt(T.gates.blocked) : U}</div><div class="s">{T ? `before they reached ${fmt(T.consumersProtected.count)} consumers` : 'Pacto read no gate verdict'}</div></div>
-      <div class="kpi" id="m-prom"><div class="l">Promotions</div><div class="v">{#if promoted != null}<b data-promoted={promoted}>{fmt(promoted)}</b>{:else}{U}{/if}</div><div class="s">{#if promoted != null}in the last {w} days · <a href="#/audit?act=promoted&range={w}d">See them in the Audit log</a>{:else}the Audit log did not answer{/if}</div></div>
+      <div class="kpi" id="m-prom"><div class="l">Promotions</div><div class="v">{#if promoted != null}<b data-promoted={promoted}>{fmt(promoted)}</b>{:else}{U}{/if}</div><div class="s">{#if promoted != null}{windowWords(w)} · <a href="#/audit?act=promoted&range={w === 'month' ? 'month' : `${w}d`}">See them in the Audit log</a>{:else}the Audit log did not answer{/if}</div></div>
     </div>
     <div class="grid g2 mgrid">
       <Fig question="How long does a change take to reach prod?" answer={ttpAns}>
         {#if ttpPts.some((x) => x != null)}<LineChart id="ttp" series={[{ name: 'Time to prod', col: 'var(--c-accent)', pts: ttpPts }]} {labels} yfmt={(v) => v + ' h'} />{:else}<p class="empty">No promotion reached prod with a publish record in this window, so time to prod is unknown.</p>{/if}
       </Fig>
-      <Fig question="Each change by its newest gate verdict" answer={wsum.t ? `${fmt(wsum.b)} of ${fmt(wsum.t)} changes blocked in the last ${w} days.` : 'No change in this window.'}>
+      <Fig question="Each change by its newest gate verdict" answer={wsum.t ? `${fmt(wsum.b)} of ${fmt(wsum.t)} changes blocked ${windowWords(w)}.` : 'No change in this window.'}>
         <Legend cls="legend2" total={wsum.t} items={[['ok', '✓ Clear', wk.reduce((n, x) => n + x.c, 0)], ['unknown', '? Unverified', wk.reduce((n, x) => n + x.u, 0)], ['err', '✕ Blocked', wsum.b]] as const} key={(x) => x[0]}>{#snippet sample(x)}<i class="sw s-{x[0]}"></i>{/snippet}{#snippet label(x)}{x[1]} <b data-legend-n>{fmt(x[2])}</b>{/snippet}</Legend>
-        <div class="lc-w" bind:clientWidth={vcw}><svg class="fig" viewBox="0 0 {VW} {VH}" width={VW} height={VH} style="display:block;max-inline-size:100%" role="group" aria-label="Changes per bucket by newest gate verdict, last {w} days; each bar opens its run records"><defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="var(--c-surface)" /><line x1="0" y1="0" x2="0" y2="6" stroke="var(--c-neutral)" stroke-width="3" /></pattern></defs>{#each vticks as t (t)}<line x1={VL} x2={VW - VR} y1={vy(t)} y2={vy(t)} stroke="var(--c-border)" /><text x={VL - 6} y={vy(t) + 4} text-anchor="end" font-size="11" fill="var(--c-text-3)">{t}</text>{/each}{#each wk as x (x.i)}{#each KS as [k, fill, lab, vd], j (k)}{@const base = KS.slice(0, j).reduce((a, [kk]) => a + x[kk], 0)}{@const h = (x[k] / vmax) * (VH - VB - 10)}{#if x[k]}<a href={runsHref({ window: w, week: x.i, verdict: vd })} aria-label="{labels[x.i]}: {lab} {x[k]}, open the run records"><rect x={bx(x.i)} y={vy(base + x[k]) + 1} width={bw} height={Math.max(0, h - 2)} {fill} stroke={k === 'u' ? 'var(--c-neutral)' : undefined} stroke-width={k === 'u' ? 1 : undefined} rx={k === 'b' ? 3 : 0} class="vbar"><title>{labels[x.i]}: {lab} {x[k]} of {x.t}. Open the run records</title></rect></a>{/if}{/each}{#if vtick(x.i)}<text x={bx(x.i) + bw / 2} y={VH - 8} text-anchor="middle" font-size="11" fill="var(--c-text-3)">{labels[x.i]}</text>{/if}{/each}{#if wk.length}{@const l = wk[wk.length - 1]}{@const lx = bx(wk.length - 1) + bw + 6}<text x={lx} y={vy(l.c / 2) + 4} font-size="11" fill="var(--c-text-2)">Clear {l.c}</text><text x={lx} y={vy(l.c + l.u / 2) + 4} font-size="11" fill="var(--c-text-2)">Unverified {l.u}</text><text x={lx} y={vy(l.t) - 2} font-size="11" fill="var(--c-text-2)">Blocked {l.b}</text>{/if}</svg></div>
+        <div class="lc-w" bind:clientWidth={vcw}><svg class="fig" viewBox="0 0 {VW} {VH}" width={VW} height={VH} style="display:block;max-inline-size:100%" role="group" aria-label="Changes per bucket by newest gate verdict, {windowWords(w)}; each bar opens its run records"><defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="var(--c-surface)" /><line x1="0" y1="0" x2="0" y2="6" stroke="var(--c-neutral)" stroke-width="3" /></pattern></defs>{#each vticks as t (t)}<line x1={VL} x2={VW - VR} y1={vy(t)} y2={vy(t)} stroke="var(--c-border)" /><text x={VL - 6} y={vy(t) + 4} text-anchor="end" font-size="11" fill="var(--c-text-3)">{t}</text>{/each}{#each wk as x (x.i)}{#each KS as [k, fill, lab, vd], j (k)}{@const base = KS.slice(0, j).reduce((a, [kk]) => a + x[kk], 0)}{@const h = (x[k] / vmax) * (VH - VB - 10)}{#if x[k]}<a href={runsHref({ window: w, week: x.i, verdict: vd })} aria-label="{labels[x.i]}: {lab} {x[k]}, open the run records"><rect x={bx(x.i)} y={vy(base + x[k]) + 1} width={bw} height={Math.max(0, h - 2)} {fill} stroke={k === 'u' ? 'var(--c-neutral)' : undefined} stroke-width={k === 'u' ? 1 : undefined} rx={k === 'b' ? 3 : 0} class="vbar"><title>{labels[x.i]}: {lab} {x[k]} of {x.t}. Open the run records</title></rect></a>{/if}{/each}{#if vtick(x.i)}<text x={bx(x.i) + bw / 2} y={VH - 8} text-anchor="middle" font-size="11" fill="var(--c-text-3)">{labels[x.i]}</text>{/if}{/each}{#if wk.length}{@const l = wk[wk.length - 1]}{@const lx = bx(wk.length - 1) + bw + 6}<text x={lx} y={vy(l.c / 2) + 4} font-size="11" fill="var(--c-text-2)">Clear {l.c}</text><text x={lx} y={vy(l.c + l.u / 2) + 4} font-size="11" fill="var(--c-text-2)">Unverified {l.u}</text><text x={lx} y={vy(l.t) - 2} font-size="11" fill="var(--c-text-2)">Blocked {l.b}</text>{/if}</svg></div>
       </Fig>
-      <Fig question="Which services had the most breaking changes caught?" answer="Top 8 in the last {w} days. Select one to follow it.">
+      <Fig question="Which services had the most breaking changes caught?" answer="Top 8 {windowWords(w)}. Select one to follow it.">
         {#if top.length}<ol class="bars hb">{#each top as s (s.label)}<li data-ent="svc:{s.label}"><a href={detailHref('svc', s.label)}><bdi>{s.label}</bdi></a><span class="bar"><i style="inline-size:{(s.metrics.breakingCaught.distinct / tmax) * 100}%"></i></span><span class="v">{s.metrics.breakingCaught.distinct}</span></li>{/each}</ol>{:else}<p class="empty">No breaking change caught in the last {w} days.</p>{/if}
       </Fig>
       <Fig question="Is the fleet getting easier to check?" answer={covAns}>
@@ -118,7 +128,7 @@
       <Fig question="How long from publish to promotion?" answer="Dot at the median, line to the 90th percentile, in hours.">
         {#if envs.length}<div class="dl">{#each envs as e (e.environment)}{@const p50 = e.leadTime.p50Seconds!}{@const p90 = e.leadTime.p90Seconds!}<div class="dlr" data-ent="cl:{e.environment}"><span>{e.environment}</span><span class="dlt" title="{e.environment}: median {hours(p50)} h, 90th percentile {hours(p90)} h"><i class="ln2" style="left:{(p50 / emax) * 100}%;width:{((p90 - p50) / emax) * 100}%"></i><i class="dot2" style="left:{(p50 / emax) * 100}%"></i></span><span class="more">{hours(p50)} h · {hours(p90)} h</span></div>{/each}<div class="dlr ax"><span></span><span class="dlt axis"><b style="left:0">0</b><b style="left:50%">{hours(emax / 2)}{'\u00a0'}h</b><b style="left:100%">{hours(emax)}{'\u00a0'}h</b></span><span></span></div></div>{:else}<p class="empty">No promotion joined a publish record in this window, so lead time is unknown.</p>{/if}
       </Fig>
-      <Fig question="Changes stopped before they reached consumers" answer={T ? `${fmt(T.gates.blocked)} stopped in the last ${w} days, before they reached ${fmt(T.consumersProtected.count)} consumers; the weeks with a stop.` : 'Unknown: Pacto read no gate verdict.'}>
+      <Fig question="Changes stopped before they reached consumers" answer={T ? `${fmt(T.gates.blocked)} stopped ${windowWords(w)}, before they reached ${fmt(T.consumersProtected.count)} consumers; the weeks with a stop.` : 'Unknown: Pacto read no gate verdict.'}>
         {#if wk.some((x) => x.b)}<ol class="bars hb">{#each wk as x (x.i)}{#if x.b}<li><a href={runsHref({ window: w, week: x.i, verdict: 'blocked' })}>{labels[x.i]}</a><span class="bar"><i style="inline-size:{(x.b / Math.max(1, ...wk.map((y) => y.b))) * 100}%"></i></span><span class="v">{x.b}</span></li>{/if}{/each}</ol>{:else}<p class="empty">No change was stopped in the last {w} days.</p>{/if}
         {#if T?.gates.unverified}<p class="more" data-cant="1">Couldn't check {fmt(T.gates.unverified)}: <a href={runsHref({ window: w, verdict: 'unverified' })}>see which</a></p>{/if}
       </Fig>
@@ -126,5 +136,5 @@
     <Tv n={wk.length}><Table {cols} rows={wk} label="Verdicts per week" /></Tv>
   {/if}
   {#if figs}<HomeFigs map={figs.map} by={figs.by} {stats} {labels} focus={p.get('fig') ?? ''} />{/if}
-  <Cli s="pacto stats --window {w}d" mcp="pacto_stats" />
+  <Cli s="pacto stats --since {windowSince(windowOf(w))}" mcp="pacto_stats" />
 {/if}

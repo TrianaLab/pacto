@@ -21,7 +21,9 @@ const page = (backups: Record<string, unknown>, envs = ['prod'], more: Record<st
 
 describe('a data box\'s page', () => {
   it('says the schedule in words before anything else, and the retention in days', () => {
-    expect(page({}).querySelector('#db-bk-h')!.textContent).toBe('Backups nightly: every day at 02:00 UTC, kept 14 days');
+    const d = new Date(); d.setUTCHours(2, 0, 0, 0);
+    const hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    expect(page({}).querySelector('#db-bk-h')!.textContent).toBe(`Backups nightly: every day at ${hm} your time, kept 14 days`);
   });
   it('offers no Back up now or Restore while the version that adds the box is not delivered, and says what to do', () => {
     const t = page({ environment: 'prod', notDelivered: { version: '1.9.0', running: '1.7.0' } });
@@ -161,4 +163,12 @@ describe('cold test 14 C7: Back up now updates the page live', () => {
       window.removeEventListener('pacto:refresh', seen);
     } finally { vi.useRealTimers(); }
   });
+});
+
+// unified audit round 1, U40 (RC35): a restore offers the box's own kind of backup first, newest first, objects last
+import { restoreRuns } from '../../data/api/databox.ts';
+it('a restore preselects a backup of the box kind, never an objects backup while one exists', () => {
+  const runs = [{ name: 'velero-new', kind: 'Backup.velero.io', taken: '2026-11-09T10:00:00Z' }, { name: 'db-old', kind: 'Backup.postgresql.cnpg.io', taken: '2026-11-07T10:00:00Z' }, { name: 'db-new', kind: 'Backup.postgresql.cnpg.io', taken: '2026-11-08T10:00:00Z' }, { name: 'snap', kind: 'VolumeSnapshot', taken: '2026-11-09T11:00:00Z' }];
+  expect(restoreRuns(runs).map((r) => r.name)).toEqual(['db-new', 'db-old', 'snap', 'velero-new']);
+  expect(restoreRuns([runs[0]]).map((r) => r.name)).toEqual(['velero-new']);
 });

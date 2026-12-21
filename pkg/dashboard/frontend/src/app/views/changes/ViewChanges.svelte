@@ -18,7 +18,8 @@
   import { detailHref, plural, withQ, pathOf, classWords, asOfText, shortHashes, limitWords, short } from '../../kit/kit.ts';
   import type { CodeSpec } from '../../ui.svelte.ts';
   import type { ProductImpact } from '../../../lib/api.ts';
-  import { tallyOf, verdictOf, type Svc, type Rev, type Consumer, type EventKind } from '../../data/api/changes.ts';
+  import { tallyOf, verdictOf, versionsOf, type Svc, type Rev, type Consumer, type EventKind } from '../../data/api/changes.ts';
+  import Versions from './Versions.svelte';
   import { changesLine, changeText, isBreaking, gateOf, svcTabs } from './changes.ts';
   import PendingDrafts from '../../kit/PendingDrafts.svelte';
 
@@ -64,7 +65,6 @@
   const tabbed = $derived(!offering);
   const enc = $derived(encodeURIComponent(svc.name));
   const next = $derived(revs[0] && svc.version && revs[0].v !== svc.version ? revs[0] : null);
-  const older = $derived(revs.filter((r) => r !== next && r.v !== svc.version));
   // the compare's two pickers start on the pair shown, else on the two newest
   const cf = $derived(pair?.[0].v ?? revs[1]?.v ?? ''), ct = $derived(pair?.[1].v ?? revs[0]?.v ?? '');
   // the question the page answers first: what the next version (one not running yet) would break, or that there is none
@@ -97,11 +97,7 @@
 </script>
 
 {#if tabbed}<Crumb parts={[[svc.name, detailHref('svc', svc.name)], ['Changes']]} /><PageHeader title={svc.name} bdi asOf={imp?.meta.asOf} {code} tabs={svcTabs(svc.name, 'changes')} />
-<section class="sec chg-vers" aria-labelledby="chg-v-h"><h2 id="chg-v-h" class="h4">Versions</h2><ul class="rows">
-  <li data-ver="running"><span class="t1">Running now</span><span class="s">{svc.version || 'unknown'} · <a href="#/services/{enc}/contract">View file</a></span></li>
-  <li data-ver="next"><span class="t1">Next</span><span class="s">{#if next}<a href="#/services/{enc}/v/{encodeURIComponent(next.v)}">{next.v}</a>, not running yet{:else}nothing newer than {svc.version || 'what runs'}{/if}</span></li>
-  {#if older.length}<li data-ver="older"><span class="t1">Older</span><span class="s">{#each older.slice(0, 6) as r, i (r.key)}{i ? ' · ' : ''}<a href="#/services/{enc}/v/{encodeURIComponent(r.v)}">{r.v}</a>{/each}{#if older.length > 6} · <a href="#/services/{enc}/contract">{older.length - 6} more in the history</a>{/if}</span></li>{/if}
-</ul></section>
+<Versions rows={versionsOf(revs, svc.running?.length ? svc.running : svc.version ? [{ v: svc.version, env: '' }] : [])} href={(v) => `#/services/${enc}/v/${encodeURIComponent(v)}`} more={`#/services/${enc}/contract`} />
 <PendingDrafts kind="service" name={svc.name} />
 <h2 class="h4" id="chg-next-h">{isNext ? 'What would my next change break?' : 'Who a change would break'}</h2>
 {:else}<Crumb parts={[[svc.name, `#/offerings/${encodeURIComponent(svc.name)}`], ['Impact']]} /><PageHeader title="{svc.name} · Impact" asOf={imp?.meta.asOf} purpose="Who a change would break, before it ships." {code} />{/if}
@@ -110,7 +106,7 @@
 {#if imp}
   <Fig question="Who does {svc.name} {mode ? EVW[mode][1] : `${to} break`}, in every cluster?" answer="Bands run from the change to each verdict, sized by consumers. A cluster Pacto cannot see right now counts as unknown, never as compatible.">
     {#snippet aside()}<details class="md"><summary>What changed ({imp.changes.total}, {imp.changes.breaking} breaking)</summary><pre class="code">{#each changes as c, i (i)}{#if isBreaking(c)}<span class="d">- {changeText(c)}</span>{:else}<span class="a">+ {changeText(c)}</span>{/if}{'\n'}{/each}</pre></details>{/snippet}
-    <div data-live="chg"><div class="gate"><Stamp txt={gate[0]} tone={gate[1]} /><div><b>{mode ? `If ${svc.name}${mode === 'regressed' && rev ? ' ' + rev : ''} ${EVW[mode][2]}, ${plural(total, 'consumer')} ${total === 1 ? 'loses' : 'lose'} a dependency.` : `${to}: ${classWords(imp.gateReason || imp.classification || '')}. ${callers ? `${callers.inc} of ${plural(callers.n, 'caller')} ${callers.inc === 1 ? 'is' : 'are'} incompatible${total > callers.n ? `, and ${plural(total - callers.n, 'more service')} ${total - callers.n === 1 ? 'depends' : 'depend'} on it through them` : ''}` : `${n.inc} of ${total} consumers are incompatible`}${imp.consumers.unseen ? `; ${imp.consumers.unseen} on a cluster Pacto cannot see right now count as unknown` : ''}.`}</b> <span class="more">{mode === 'regressed' ? 'If this revision regressed.' : ev ? (offering ? 'Every provider of the offering at once.' : 'If it goes away.') : 'If this revision is published.'}{imp.meta.completeness === 'partial' ? ' Partial answer: a consumer Pacto cannot see is unknown.' : ''}</span></div></div>
+    <div data-live="chg"><div class="gate"><Stamp txt={gate[0]} tone={gate[1]} /><div><b>{mode ? `If ${svc.name}${mode === 'regressed' && rev ? ' ' + rev : ''} ${EVW[mode][2]}, ${plural(total, 'consumer')} ${total === 1 ? 'loses' : 'lose'} a dependency.` : `${to}: ${classWords(imp.gateReason || imp.classification || '')}. ${callers ? `${callers.inc ? `${callers.inc} of ${plural(callers.n, 'caller')} ${callers.inc === 1 ? 'is' : 'are'} incompatible` : callers.n === 1 ? 'its one caller is compatible' : `none of its ${callers.n} callers is incompatible`}${total > callers.n ? `, and ${plural(total - callers.n, 'more service')} ${total - callers.n === 1 ? 'depends' : 'depend'} on it through them` : ''}` : `${n.inc} of ${total} consumers are incompatible`}${imp.consumers.unseen ? `; ${imp.consumers.unseen} on a cluster Pacto cannot see right now count as unknown` : ''}.`}</b> <span class="more">{mode === 'regressed' ? 'If this revision regressed.' : ev ? (offering ? 'Every provider of the offering at once.' : 'If it goes away.') : proposal ? 'If this proposal is published.' : `If ${to} rolls out where ${fr} runs.`}{imp.meta.completeness === 'partial' ? ' Partial answer: a consumer Pacto cannot see is unknown.' : ''}</span></div></div>
       {#if refusals.length}<div class="chg-ref" data-refusals={refusals.length}><b>Refused{proposal ? `: ${svc.name} ${to}` : ''}.</b>{proposal ? ' Nothing applied.' : ''}<ul class="rows">{#each refusals.slice(0, 3) as x, i (i)}<li><Refusal r={{ ...x, subject: `service:${svc.name}` }} /></li>{/each}</ul>{#if (imp.refusalsTotal ?? refusals.length) > 3}<p class="more">{plural((imp.refusalsTotal ?? refusals.length) - 3, 'more refusal')}: the command below lists every one.</p>{/if}</div>{/if}
       <Sankey left={{ label: mode ? `${svc.name} ${mode}` : `${svc.name} ${to}` }} mids={sk.mids} rights={[{ k: 'inc', label: 'incompatible', tone: 'err', glyph: '✕' }, { k: 'unk', label: 'unknown', tone: 'unknown', glyph: '?' }, { k: 'ok', label: 'compatible', tone: 'ok', glyph: '✓' }]} flows={sk.flows} />
       <div class="vlanes">{#each lanes as [k, l, t, g] (k)}{@const a = items.filter((c) => verdictOf(c, ev) === k)}{@const cap = wide[k] ? a.length : 8}<div class="vlane vl-{t}"><span class="vh"><span class="g g-{t}">{g}</span>{l} <b>{n[k]}</b></span><span class="chips">{#each a.slice(0, cap) as c (c.service.key)}{@const cl = clusterOf(c)}<a class="chipl" href={detailHref('svc', c.service.label)} data-ent="svc:{c.service.label}" title="{cl || 'no known target'} / {c.service.label}, owner {c.owner || 'none'}, confidence {c.confidence}{c.unseen ? ', on a cluster Pacto cannot see right now' : ''}"><span class="more">{cl || 'no target'} /</span>{' '}{c.service.label}</a>{/each}{#if a.length > 8}<button type="button" class="linkb" aria-expanded={!!wide[k]} onclick={() => (wide[k] = !wide[k])}>{wide[k] ? 'Show fewer' : `+${a.length - 8} more`}</button>{/if}{#if n[k] > a.length}<span class="more">{n[k] - a.length} more this answer does not list</span>{/if}</span></div>{/each}</div></div>

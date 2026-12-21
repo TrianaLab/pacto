@@ -3,6 +3,7 @@ package main
 import (
 	"time"
 
+	"github.com/trianalab/pacto/v5/examples/story"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
@@ -33,7 +34,7 @@ func storySources(src *EmbedSource) []fleet.Source {
 		return fleet.RawTarget{Scope: svc, Kind: "Deployment", Name: svc, Service: svc, Digest: digest,
 			ResolvedRef: demoRegistry + svc + "@" + digest, Compliance: fleet.StatusCompliant,
 			Coverage: &fleet.Coverage{Evaluated: 3, Required: 3}, EvidenceAt: &at, ReconciledAt: &at,
-			Labels: map[string]string{"env": "production", "app.kubernetes.io/name": svc, "delivery.pacto.trianalab.io/environment": "production"}}
+			Labels: map[string]string{"env": story.Prod, "app.kubernetes.io/name": svc, "delivery.pacto.trianalab.io/environment": story.Prod}}
 	}
 	return []fleet.Source{
 		fleet.NewMemorySource("k8s-prod-eu", fleet.SourceKindKubernetes, &fleet.Collection{Cluster: eu, Targets: []fleet.RawTarget{

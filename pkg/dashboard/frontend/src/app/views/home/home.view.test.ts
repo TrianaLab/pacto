@@ -316,7 +316,7 @@ describe('Home', () => {
     expect(links['Impact of a change']).toBe('#/externals/stripe/changes');
     expect(links['Open Inbox']).toBe('#/delivery');
     expect(links['Review']).toBe('#/build/catalog?open=bring-in');
-    expect(links['Approve']).toBe('#/sources/add-cluster?how=found&cl=ap-dev');
+    expect(links['Approve']).toBe('#/sources/add-cluster?cl=ap-dev');
     expect(document.querySelector('#below details.md > summary')?.textContent).toBe('More details');
     // the security lens lists only the services whose running revision carries an open advisory: none read is none
     expect(document.querySelectorAll('#ov-needs li.prob-row').length).toBe(0);
@@ -324,7 +324,7 @@ describe('Home', () => {
     expect(both.getAttribute('aria-pressed')).toBe('false');
     both.click();
     expect(location.hash).toBe('#/?lens=security');
-    expect([...document.querySelectorAll('#modebar a')].map((a) => a.textContent)).toContain('Show everything');
+    expect([...document.querySelectorAll('#modebar a')].map((a) => a.textContent)).toContain('Leave the Security lens');
   });
 
   it('lists the repositories with a contract but no CI run under Review in the queue', async () => {

@@ -17,7 +17,7 @@ afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTM
 // the addresses behind each door: a goal's start must sit behind the door it names
 const BEHIND: Record<string, RegExp> = {
   service: /^#\/build\/service(\?|$)/,
-  platform: /^#\/(build\/path|sources\/connect|build\/new\?goal=agent)(\?|&|$)/,
+  platform: /^#\/(build\/path|sources\/connect|sources\/add-cluster|build\/new\?goal=agent)(\?|&|$)/,
   catalog: /^#\/build\/(catalog|new\?goal=(offer|golden-path))(\?|&|$)/,
 };
 
@@ -42,7 +42,7 @@ it('lands every Build word of the palette on a door or a goal start, never a sec
   expect(build.length).toBeGreaterThan(10);
   for (const a of build) expect(starts.has(a.h), `${a.t} → ${a.h}`).toBe(true);
   // the palette keeps the old words: each goal's label or its kind still finds an entry
-  for (const w of ['offer', 'golden path', 'environment', 'ladder', 'gate', 'agent', 'data source', 'interface', 'adapter', 'producer', 'catalog', 'combine', 'bundle'])
+  for (const w of ['offer', 'golden path', 'environment', 'ladder', 'gate', 'agent', 'data source', 'cluster', 'interface', 'adapter', 'producer', 'catalog', 'combine', 'bundle'])
     expect(PAL_ACTIONS.some((a) => `${a.t} ${a.s ?? ''}`.toLowerCase().includes(w)), w).toBe(true);
 });
 

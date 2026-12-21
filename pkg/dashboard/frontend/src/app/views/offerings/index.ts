@@ -6,6 +6,8 @@ import { page, type Route } from '../../router.ts';
 import { pageParam } from '../../kit/kit.ts';
 import { readInterfaces, readCanonical } from '../../data/api/canonical.ts';
 import { readMap } from '../../data/api/arrives.ts';
+// the platform map's environment names, so a resource's environment reads as the platform names it (envName, U11)
+import { platformOrder } from '../../data/api/entity.ts';
 import { requestablePage, catalogWithFacts, goldenPathPage, offeringPage, myServices, requestStatus } from '../../data/api/offerings.ts';
 
 import ViewOfferings from './ViewOfferings.svelte';
@@ -43,6 +45,6 @@ export const pages = [
     match: (r) => offerings(r) && name(r) === 'requests' && !!sub(r), view: ViewRequestResult,
     load: async (r) => { const id = decodeURIComponent(sub(r)), i = id.lastIndexOf('.'); const [svc, off] = i < 0 ? ['', ''] : [id.slice(0, i), id.slice(i + 1)]; return { svc, offering: off, st: svc ? await requestStatus(off, svc) : null }; },
   }),
-  page({ match: offerings, view: ViewOffering, load: async (r) => { const [p, map, mine] = await Promise.all([offeringPage(name(r)), readMap(), myServices()]); return { page: p, map, mine, name: name(r) }; } }),
+  page({ match: offerings, view: ViewOffering, load: async (r) => { const [p, map, mine] = await Promise.all([offeringPage(name(r)), readMap(), myServices(), platformOrder()]); return { page: p, map, mine, name: name(r) }; } }),
   page({ match: () => true, view: ViewGoldenPath, load: async (r) => { const [gp, map] = await Promise.all([goldenPathPage(name(r)), readMap()]); return { gp, map, name: name(r) }; } }),
 ];

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { isChunkError, pageError, UPDATED, DROPPED } from './chunkLoad.ts';
+import { isChunkError, pageFailure } from './chunkLoad.ts';
+import { UPDATED_TEXT, DROPPED_TEXT } from '../data/errors.ts';
 
 describe('chunk load rule (cold test 7, B2)', () => {
   beforeEach(() => sessionStorage.clear());
@@ -13,11 +14,11 @@ describe('chunk load rule (cold test 7, B2)', () => {
     const reload = vi.fn();
     vi.stubGlobal('location', { ...location, reload });
     const e = new TypeError('Failed to fetch dynamically imported module: x.js');
-    expect(await pageError(e)).toBe('');
+    expect(await pageFailure(e)).toBeNull();
     expect(reload).toHaveBeenCalledTimes(1);
-    expect(await pageError(e)).toBe(UPDATED);
+    expect(await pageFailure(e)).toEqual({ kind: 'updated', text: UPDATED_TEXT, act: 'Reload' });
     expect(reload).toHaveBeenCalledTimes(1);
-    expect(await pageError(new Error('boom'))).toBe('boom');
+    expect(await pageFailure(new Error('boom'))).toEqual({ kind: 'failed', text: 'Boom', act: 'Try again' });
     vi.unstubAllGlobals();
   });
   it('keeps the page when the connection dropped: no reload, the page says so', async () => {
@@ -25,8 +26,15 @@ describe('chunk load rule (cold test 7, B2)', () => {
     vi.stubGlobal('location', { ...location, reload });
     vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
     const s = document.createElement('script'); s.type = 'module'; s.src = 'http://x/assets/index-A.js'; document.head.append(s);
-    expect(await pageError(new TypeError('Failed to fetch dynamically imported module: x.js'))).toBe(DROPPED);
+    expect(await pageFailure(new TypeError('Failed to fetch dynamically imported module: x.js'))).toEqual({ kind: 'dropped', text: DROPPED_TEXT, act: 'Try again' });
     expect(reload).not.toHaveBeenCalled();
     s.remove(); vi.unstubAllGlobals();
+  });
+  // U25: a network drop is never blamed on an update, and each failure's action is the one its sentence names
+  it('names the real cause and an action that matches it', async () => {
+    const f = await pageFailure(new TypeError('Failed to fetch'));
+    expect(f).toEqual({ kind: 'dropped', text: DROPPED_TEXT, act: 'Try again' });
+    expect(f!.text).not.toMatch(/updated/i);
+    expect(UPDATED_TEXT).toMatch(/Reload/);
   });
 });

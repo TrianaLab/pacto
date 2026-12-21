@@ -234,14 +234,24 @@ export function restoreImpact(o: { box: string; svc: string; ns: string; tns?: s
   const from = o.snapshot ? `backup ${o.snapshot}` : o.at ? `the moment ${localStamp(o.at)}` : o.pick ? 'the moment you pick' : 'the backup you pick';
   const box = o.box || 'the data';
   if (o.tns && o.tns !== o.ns) return `A copy of ${box} from ${from} is restored into the new namespace ${o.tns}; what ${o.svc} reads in ${o.ns || 'its namespace'} is not touched.`;
-  // cold test 14 C8: a service nobody reads says so, never "its 0 consumers" (consumers 'none')
-  const sees = o.consumers === 'none' ? `, so ${o.svc} sees the data as it was then; it has no consumers` : o.consumers ? `, so ${o.svc} and its ${o.consumers.replace(/^its /, '')} see the data as it was then` : '';
-  return `Restoring ${box} from ${from} replaces the data ${o.svc} reads in ${o.ns || 'its namespace'}${sees}. The current data is snapshotted before anything changes, so you can go back to it.`;
+  // cold test 14 C8: a service nobody reads says so, never "its 0 consumers" (consumers 'none'). U40 (RC35): the service is
+  // named once, and a namespace of the service's own name is not named again ("replaces the data pay reads, so it sees…")
+  const where = o.ns && o.ns !== o.svc ? ` in ${o.ns}` : '';
+  const sees = o.consumers === 'none' ? ', so it sees the data as it was then; it has no consumers' : o.consumers ? `, so it and its ${o.consumers.replace(/^its /, '')} see the data as it was then` : '';
+  return `Restoring ${box} from ${from} replaces the data ${o.svc} reads${where}${sees}. The current data is snapshotted before anything changes, so you can go back to it.`;
 }
 // What holds a backup, in words (cold test 12 C11): every list of runs and the restore dialog say it this way, never as
 // Kind.group; an unknown kind reads as a backup
 const BACKUP_KIND: Record<string, string> = { VolumeSnapshot: 'volume snapshot', 'Backup.velero.io': 'objects backup', 'Backup.postgresql.cnpg.io': 'database backup' };
 export const backupKind = (kind?: string) => (kind ? BACKUP_KIND[kind] ?? 'backup' : 'backup');
+// restoreRuns (unified audit round 1, U40, RC35): the backups a restore of one box offers, the box's own kind first: a
+// database backup, then a volume snapshot, and a namespace's objects backup (Velero) last, newest first within a kind.
+// The dialog preselects the first, so a database restore never starts from an objects backup while one of its own exists.
+const KIND_RANK: Record<string, number> = { 'Backup.postgresql.cnpg.io': 0, VolumeSnapshot: 1, 'Backup.velero.io': 2 };
+export function restoreRuns<R extends { kind?: string; taken?: string }>(runs: readonly R[]): R[] {
+  const rank = (r: R) => KIND_RANK[r.kind ?? ''] ?? 1;
+  return [...runs].sort((a, b) => rank(a) - rank(b) || (b.taken ?? '').localeCompare(a.taken ?? ''));
+}
 // Why Back up now or Restore cannot act on a box yet, '' when it can (cold test 12 C9): the one availability check the
 // data page's buttons, the palette's Restore and the dialog all read, so every entry point gives the same reason. where:
 // the environments it runs in; env: the one chosen ('' when none is: Pacto never picks one for a destructive action);
@@ -395,6 +405,12 @@ export function liveWord(phases: readonly string[]): string {
 }
 // Where a box stands, from the lifecycle its Backups read: published and not delivered where it would run, else its
 // backup policy and newest run
+// boxWord: where a data box stands, from one record (unified audit round 1, U06, RC06): what its provider reports, else
+// what its backups prove: a box whose backups succeed runs, so it never reads Can't tell beside them
+const PHASE_WORD: Record<string, [string, string]> = { Ready: ['ok', 'Ready'], Provisioning: ['wait', 'Creating'], Requested: ['wait', 'Creating'], Failed: ['err', 'Problem'], Deleting: ['wait', 'Deleting'] };
+export function boxWord(phase: string, b: Backups | null): [tone: string, word: string] {
+  return PHASE_WORD[phase] ?? (b?.runs?.some((r) => r.status === 'succeeded') ? ['ok', 'Running: its backups succeed'] : ['unknown', "Can't tell"]);
+}
 export function storeStatus(b: Backups | null, now = new Date()): Pick<Store, 'status' | 'tone'> {
   if (!b) return { status: '', tone: 'wait' }; // unread: unknown, never "no backup"
   const r = b.runs?.[0];

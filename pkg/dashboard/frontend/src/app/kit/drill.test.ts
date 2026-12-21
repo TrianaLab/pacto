@@ -53,9 +53,10 @@ describe('kit Metrics', () => {
     const d = put(Metrics as never, { service: 'pay', env: 'prod', label: 'pay in prod' });
     await settle();
     const figs = [...d.querySelectorAll('.met-strip a')];
-    expect(figs.map((a) => a.textContent)).toEqual(['4 waited on a person', 'Unknown promotions failed', '0 rolled back']);
-    expect(spy.mock.calls.map(([q]) => [q.metric, q.service, q.environment, q.window])).toEqual([['held', 'pay', 'prod', '90d'], ['failed', 'pay', 'prod', '90d'], ['rolledBack', 'pay', 'prod', '90d']]);
-    const q = new URLSearchParams(figs[0].getAttribute('href')!.split('?')[1]);
+    // U14: a Stage answers how often it deploys, each deploy with its lead time
+    expect(figs.map((a) => a.textContent)).toEqual(['0 deployed, each with its lead time', '4 waited on a person', 'Unknown promotions failed', '0 rolled back']);
+    expect(spy.mock.calls.map(([q]) => [q.metric, q.service, q.environment, q.window])).toEqual([['leadTime', 'pay', 'prod', '90d'], ['held', 'pay', 'prod', '90d'], ['failed', 'pay', 'prod', '90d'], ['rolledBack', 'pay', 'prod', '90d']]);
+    const q = new URLSearchParams(figs[1].getAttribute('href')!.split('?')[1]);
     expect(Object.fromEntries(q)).toEqual({ metric: 'held', window: '90', show: 'all', svc: 'pay', env: 'prod', from: '#/stages/pay/prod', fl: 'pay in prod' });
   });
 

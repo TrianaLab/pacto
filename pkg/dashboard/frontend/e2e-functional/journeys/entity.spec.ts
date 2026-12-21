@@ -235,7 +235,7 @@ test.describe('UC-SERVICE', () => {
     await open(page, `#/services/${SVC}`);
     await view(page).locator('nav.tabs a', { hasText: 'Changes' }).click();
     await expect(view(page).locator('#chg-next-h')).toHaveText('What would my next change break?');
-    await expect(view(page).locator('.chg-vers [data-ver="running"]')).toContainText('View file');
+    await expect(view(page).locator('.chg-vers [data-ver="running"]').first(), 'the running version says where it runs (U07)').toContainText('runs in');
     await expect(view(page).locator('#me-queue'), 'no fleet list on a service route').toHaveCount(0);
   });
   test('[UC-SERVICE] happy: Change the owner in 3 clicks or fewer', async ({ page }) => {

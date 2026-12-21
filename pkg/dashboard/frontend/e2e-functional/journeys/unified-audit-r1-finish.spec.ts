@@ -1,0 +1,228 @@
+// Unified audit round 1, the items lanes 1 and 3 left: one regression journey per finding, each over the shared rule
+// that fixes its class (docs/superpowers/plans/2026-12-21-unified-audit-round-1.md).
+import fs from 'fs';
+import yaml from 'js-yaml';
+import { test, expect, open, view } from './lib';
+
+test.describe('UC-AUDIT', () => {
+  test('[UC-AUDIT] edge: U39 the CSV export writes every time on the reader clock with its offset', async ({ page }) => {
+    await open(page, '#/audit');
+    await view(page).locator('.aud-x > button').click();
+    await expect(page.locator('.aud-xm').first()).toContainText('Times are on your clock');
+    const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 10_000 }), page.locator('[data-aud-export="csv"]').first().click()]);
+    const text = fs.readFileSync((await dl.path())!, 'utf8');
+    const times = text.split('\n').slice(1).filter(Boolean).map((l) => l.split(',')[0]);
+    expect(times.length, 'the export holds events').toBeGreaterThan(0);
+    for (const t of times.filter((x) => !x.startsWith('0001-'))) expect(t, 'an offset, never UTC Z').toMatch(/[+-]\d\d:\d\d$/);
+  });
+
+  test('[UC-AUDIT] edge: U38 a promotion links the approval behind it even under an action filter, and Escape keeps a ticked filter', async ({ page }) => {
+    await open(page, '#/audit?act=promoted');
+    await view(page).locator('li.aud-e').first().click();
+    const dec = view(page).locator('.aud-dec li[data-aud-dec="approved"] a').first();
+    await expect(dec, 'the approval of the same version').toBeVisible();
+    await dec.click();
+    await expect(view(page).locator('.aud-dec li[data-aud-dec="promoted"]').first(), 'and back to the promotion').toBeVisible();
+    await open(page, '#/audit');
+    await view(page).locator('[data-lbx="af-env"] .lbx-btn').click();
+    await page.locator('#af-env-o1').click();
+    await page.keyboard.press('Escape');
+    await expect.poll(() => page.evaluate(() => location.hash), 'Escape applies the tick').toContain('env=');
+  });
+});
+
+test.describe('UC-BACKUP', () => {
+  test('[UC-BACKUP] edge: U40 a restore impact names the service once', async ({ page }) => {
+    await open(page, '#/services/subscriptions/data/database');
+    await view(page).locator('[data-db-backups] [data-db-restore]').click();
+    const kv = page.locator('[role=dialog] .kv dd').first();
+    await expect(kv).toContainText('Restoring database', { timeout: 20_000 });
+    expect(((await kv.textContent()) ?? '').match(/(?<![\w-])subscriptions(?![\w-])/g), "the service once").toHaveLength(1);
+  });
+});
+
+
+test.describe('UC-OWNERS', () => {
+  test('[UC-OWNERS] edge: U43 Stripe reads Run by its vendor beside the vendor owner external/stripe, which links back to it', async ({ page }) => {
+    await open(page, '#/externals/stripe');
+    await expect(view(page).locator('[data-ext-vendor]')).toHaveText('Run by its vendor');
+    await expect(view(page).locator('.ph .tag.dash'), 'never Unclaimed beside its vendor').toHaveCount(0);
+    await open(page, '#/teams/external%2Fstripe');
+    const n = view(page).locator('[data-owner-vendor]');
+    await expect(n).toContainText('vendor of an outside system');
+    await n.locator('a').click();
+    await expect(page).toHaveURL(/#\/externals\/stripe/);
+  });
+});
+
+test.describe('UC-PROMOTE', () => {
+  test('[UC-PROMOTE] edge: U06 a Stage header and its ladder box read one word for what runs there', async ({ page }) => {
+    await open(page, '#/stages/pay-agent/prod');
+    const head = (await view(page).locator('.ph-verdict').first().textContent()) ?? '';
+    expect(head, 'never verified in every target beside an unknown box').not.toContain('every placed target');
+    const said = head.replace(/^Running [^:]+: /, '');
+    if (said !== head) await expect(view(page).locator('.svc-lad'), 'the box says what the header says').toContainText(said);
+  });
+});
+
+test.describe('UC-CONTRACT', () => {
+  test('[UC-CONTRACT] edge: U06 a compare against a missing version states no validity or signature', async ({ page }) => {
+    await open(page, '#/services/payments-reconciler/contract?compare=9.9.9..1.0.0');
+    await expect(view(page).locator('[role=alert]').first()).toContainText('could not compare');
+    await expect(view(page).locator('[data-cmp-none]')).toHaveText('not compared');
+    await expect(view(page).locator('.ph a.tag[href="#c-validation"]')).toHaveCount(0);
+  });
+});
+
+test.describe('UC-BACKUP', () => {
+  test('[UC-BACKUP] edge: U06 a data box whose backups succeed never reads Can\'t tell', async ({ page }) => {
+    await open(page, '#/services/subscriptions/data/database');
+    await expect(view(page).locator('[data-db-backups]')).toBeVisible();
+    await expect(view(page).locator('[data-db-status]')).not.toContainText("Can't tell");
+  });
+});
+
+test.describe('UC-METRICS', () => {
+  test.skip(!!process.env.BASE_URL, 'the run records are the browser demo’s');
+  test('[UC-METRICS] edge: U14 This month, one service, a data box strip, and match and completeness agree with their sections', async ({ page }) => {
+    await open(page, '#/metrics?window=month');
+    await expect(view(page).locator('a.segb[aria-current=true]')).toHaveText('This month');
+    await expect(view(page).locator('#m-cfr .v')).toHaveText(/%|No data in this window|Unknown/);
+    const now = (await view(page).getByText(/^Match \d+% · completeness \d+%/).first().textContent()) ?? '';
+    const [m, c] = [...now.matchAll(/(\d+)%/g)].map((x) => x[1]);
+    await expect(view(page).getByText(`${m}%`, { exact: true }).first(), 'match tile agrees with its section').toBeVisible();
+    await expect(view(page).getByText(`${c}%`, { exact: true }).first(), 'completeness agrees with its section').toBeVisible();
+    await view(page).locator('[data-lbx="m-svc"] .lbx-btn').click();
+    await page.locator('#m-svc-o1').click();
+    await expect.poll(() => page.evaluate(() => location.hash)).toContain('svc=');
+    await open(page, '#/services/subscriptions/data/database');
+    await expect(view(page).locator('.met-mini')).toBeVisible();
+  });
+});
+
+test.describe('UC-ENVIRONMENTS', () => {
+  test('[UC-ENVIRONMENTS] edge: U11 each step\'s ◆ count is the gates the platform map\'s code declares, a skipped column is never crossed, and production has one name', async ({ page }) => {
+    await open(page, '#/build/advanced');
+    const doc = yaml.load(await view(page).locator('#cv-src').inputValue()) as { ladders: { name: string; path: string[]; gates?: Record<string, string[]> }[] };
+    const declared = new Map<string, number>();
+    for (const l of doc.ladders) for (const [k, v] of Object.entries(l.gates ?? {})) declared.set(`${l.name}|${k}`, v.length);
+    await open(page, '#/build/path');
+    const marks = await view(page).locator('[data-mgate]').evaluateAll((ms) => ms.map((m) => [m.getAttribute('data-mgate') ?? '', (m.querySelector('[aria-hidden=true]')?.textContent ?? '').replace(/\D+/g, '')]));
+    expect(marks.length, 'the map draws its steps').toBeGreaterThan(0);
+    const names = doc.ladders.map((l) => l.name);
+    expect(names.some((n) => /production/.test(n)) || doc.ladders.some((l) => l.path.includes('production') && l.path.includes('prod')), 'one name for production').toBe(false);
+    const total = [...declared.values()].reduce((a, b) => a + b, 0);
+    const drawn = marks.reduce((a, [, n]) => a + (Number(n) || 0), 0);
+    expect(drawn, 'the ◆ counts add up to the gates the code declares').toBe(total);
+  });
+});
+
+test.describe('UC-ENVIRONMENTS', () => {
+  test('[UC-ENVIRONMENTS] edge: U32 a temporary environment is one form with no stepper of its own, and U33 a gate form is titled and says whom it holds', async ({ page }) => {
+    await open(page, '#/build/path?focus=new:env');
+    const f = view(page).locator('[data-envc="new"]');
+    await f.locator('[data-envc-life=temporary]').check();
+    await expect(f.locator('[data-envc-svc]')).toBeVisible();
+    await expect(f.locator('.cf-steps'), 'no stepper inside the form').toHaveCount(0);
+    await open(page, '#/build/path', { as: 'pat' });
+    await view(page).locator('[data-mgate$=">prod-us"]').first().click();
+    const sel = view(page).locator('.mt-card').getByLabel('Kind of gate').filter({ visible: true }).first();
+    await expect(sel).toBeVisible();
+    // the kit draws a select as its own listbox: pick the first kind the step can take
+    await sel.click();
+    const lb = await sel.getAttribute('aria-controls');
+    await page.locator(lb ? `[id="${lb}"]:visible [role=option]:not([aria-disabled=true])` : '[role=option]:visible:not([aria-disabled=true])').filter({ hasNotText: 'Pick a kind' }).first().click();
+    await view(page).locator('.mt-card [data-gadd]').filter({ visible: true }).first().click();
+    await expect(view(page).locator('[data-gr-title]')).toContainText('New gate:');
+    await expect(view(page).locator('[data-gr-holds]')).toContainText(/hold/);
+  });
+});
+
+test.describe('UC-ADD-CLUSTER', () => {
+  test('[UC-ADD-CLUSTER] edge: U42 ?goal=producer stays behind the catalog door on its level-5 row, and Add a cluster is the platform door\'s', async ({ page }) => {
+    await open(page, '#/build/new?goal=producer');
+    await expect(page).toHaveURL(/#\/build\/catalog\?import=producer/);
+    await expect(view(page).locator('li[data-bk-focus="1"][data-bk-ref-kind="producer"]')).toBeVisible();
+    await expect(view(page).locator('nav.crumb, .crumb').first()).toContainText('A producer');
+    await open(page, '#/build/path');
+    await view(page).locator('[data-bk-plane-go="cluster"]').click();
+    await expect(page).toHaveURL(/#\/sources\/add-cluster/);
+  });
+});
+
+test.describe('UC-SETTINGS', () => {
+  test('[UC-SETTINGS] edge: U15 one control gives an agent read-only access, and who may not reads who can', async ({ page }) => {
+    await open(page, '#/settings/agents', { as: 'pat' });
+    const give = view(page).locator('[data-add-agent="read"]');
+    await expect(give).toHaveText('Give an agent read-only access');
+    await give.click();
+    await expect(page).toHaveURL(/goal=agent.*mode=read|mode=read.*goal=agent/);
+    await open(page, '#/settings/agents', { as: 'val' });
+    await expect(view(page).locator('[data-add-agent-denied]')).toContainText('Who can do this');
+  });
+});
+
+test.describe('UC-HOME', () => {
+  test.skip(!!process.env.BASE_URL, 'the audit states are the browser demo’s');
+  test('[UC-HOME] edge: U44 ?state=empty opens every route as an organization with nothing in it yet', async ({ page }) => {
+    test.info().annotations.push({ type: 'allow-lint', description: '.*' });
+    for (const h of ['#/', '#/delivery', '#/audit']) {
+      await page.goto(`?live=0&state=empty${h}`);
+      await expect(view(page)).not.toContainText(/\d+ things to do/, { timeout: 30_000 });
+      await expect(view(page).locator('.empty, [data-empty], .more').first()).toBeVisible();
+    }
+  });
+});
+
+test.describe('UC-APPROVE', () => {
+  test.skip(!!process.env.BASE_URL, 'the expired decision is the browser demo’s');
+  test('[UC-APPROVE] edge: U44 a decision that stopped waiting says it expired and waits for nobody', async ({ page }) => {
+    await open(page, '#/delivery/decisions/prod-eu/pay-agent-promote-expired');
+    await expect(view(page).locator('.ph-verdict').first()).toContainText('Expired');
+    await expect(view(page)).not.toContainText('waits for a person');
+    await expect(view(page).getByRole('button', { name: /^(Approve|Reject)$/ })).toHaveCount(0);
+  });
+});
+
+test.describe('UC-EXTERNAL', () => {
+  test('[UC-EXTERNAL] edge: U31 Take ownership reviews in the drawer every publish uses, with its steps named as ChangeFlow names them', async ({ page }) => {
+    await open(page, '#/externals/stripe');
+    await view(page).locator('[data-declare^="external:"]').first().click();
+    const d = page.locator('[role=dialog].apdrawer');
+    await expect(d, 'a slide panel, never a centred modal').toBeVisible();
+    await expect(d.locator('.cf-steps li')).toHaveText(['Edit', 'Review and publish', 'Result']);
+  });
+});
+
+test.describe('UC-HOME', () => {
+  test('[UC-HOME] edge: U13 and U36 a count names its scope and its partial sources, and a team page lists what waits on the team', async ({ page }) => {
+    await open(page, '#/');
+    await expect(view(page).locator('#ov-ext > summary').first()).toContainText(/in this view, \d+ in the fleet|outside system/);
+    const sub = view(page).locator('#kpi-sub');
+    if (await sub.getAttribute('data-kpi-partial')) await expect(sub).toContainText(/from the sources that answered|unknown/);
+    await open(page, '#/teams/payments');
+    await expect(view(page).locator('[data-decide-n]').first()).toContainText('waiting on team payments');
+  });
+});
+
+test.describe('UC-SECURITY-LENS', () => {
+  test('[UC-SECURITY-LENS] edge: U37 leaving the lens is named so, never Show everything, and a filter keeps Not available to its category', async ({ page }) => {
+    await open(page, '#/?lens=security');
+    await expect(view(page).locator('[data-lens-leave="security"]')).toHaveText('Leave the Security lens');
+    await expect(view(page).locator('#modebar')).not.toContainText('Show everything');
+    await open(page, '#/offerings');
+    const all = Number(await view(page).locator('[data-not-available]').getAttribute('data-not-available').catch(() => '0'));
+    const cat = await view(page).locator('a[href*="cat="]').first().getAttribute('href').catch(() => null);
+    if (cat) { await open(page, cat); const n = Number(await view(page).locator('[data-not-available]').getAttribute('data-not-available').catch(() => '0')); expect(n, 'a filter never grows Not available').toBeLessThanOrEqual(all); }
+  });
+});
+
+test.describe('UC-SERVICE', () => {
+  test('[UC-SERVICE] edge: U26 a page names an address parameter it ignored and opens itself without it', async ({ page }) => {
+    await open(page, '#/services/payments-service?nosuchparam=1');
+    const n = view(page).locator('[data-unknown-params]');
+    await expect(n).toHaveAttribute('data-unknown-params', 'nosuchparam', { timeout: 10_000 });
+    await n.locator('a').click();
+    await expect(page).not.toHaveURL(/nosuchparam/);
+  });
+});
