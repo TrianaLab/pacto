@@ -161,7 +161,7 @@
     // its interfaces, so a gateway can route one; and which neighbours are gateways. A service just published from a golden
     // path drew none of its own: what the fleet reads is both its published interfaces and its drawing, so publishing
     // leaves no change behind (round 9, D2: the leave guard said "1 change is not published" right after Published)
-    void portsOf(m.name).then((ps) => { const n = node(c, me); if (!n || !ps) return; if (n.base && !n.base.ports?.length) n.base = { ...n.base, ports: ps }; if (!n.ports?.length) n.ports = ps; });
+    void portsOf(m.name).then((ps) => { const n = node(c, me); if (!n || !ps) return; if (n.base && !n.base.ports?.length) n.base = { ...n.base, ports: ps }; if (n.ports === undefined) n.ports = ps; }); // undefined: never read; [] is a person removing the last interface, which a re-read never undoes
     for (const n of c.nodes.filter((x) => x.kind === 'service' && x.pub && x.id !== me)) markGateway(n);
   }
   // the service whose live claims are drawn: ?add= waits for them, so an offering it has already is selected, never added twice
@@ -455,7 +455,7 @@
   // route the service through a shared gateway: the gateway placed and the route drawn to it, the one path ?through= and
   // the Add list's "Route <service> through <gateway>" take (cold test 3, C8)
   function routeThrough(g: string) {
-    const sid = me!.id; void portsOf(me!.name).then((ps) => { const n = node(c, sid); if (!n) return; if (ps && !n.ports?.length) n.ports = ps; placeService(g); const gw = node(c, `stage:${g}`); if (gw) { gw.gateway = true; from = sid; join(gw.id); } });
+    const sid = me!.id; void portsOf(me!.name).then((ps) => { const n = node(c, sid); if (!n) return; if (ps && n.ports === undefined) n.ports = ps; placeService(g); const gw = node(c, `stage:${g}`); if (gw) { gw.gateway = true; from = sid; join(gw.id); } });
   }
   $effect(() => {
     const g = qp.get('gp'); if (!g || me || !cat || once.has('gp:' + g)) return;

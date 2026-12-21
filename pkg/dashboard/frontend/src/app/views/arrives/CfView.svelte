@@ -58,8 +58,9 @@
   const starters = $derived(cfStarters(k));
   // a starter already declared in the catalog cannot be published again from here (NameTaken): its card says so before the
   // pick and opens its page, where Edit changes it (path coverage, root cause 3). Read per starter name, once each.
-  let held = $state<Record<string, boolean>>({});
-  $effect(() => { if (!builds || d.tab !== 'starter') return; const g = k; for (const s of starters) if (untrack(() => !(s.id in held))) { held[s.id] = false; isDeclared(g, s.id).then((v) => { if (v) held[s.id] = true; }, () => {}); } });
+  // null while Pacto reads whether the catalog has it: the card waits, so nobody picks a starter already in the catalog
+  let held = $state<Record<string, boolean | null>>({});
+  $effect(() => { if (!builds || d.tab !== 'starter') return; const g = k; for (const s of starters) if (untrack(() => !(s.id in held))) { held[s.id] = null; isDeclared(g, s.id).then((v) => { held[s.id] = !!v; }, () => { held[s.id] = false; }); } });
   const heldHref = (id: string) => `#/${k === 'offer' ? 'offerings' : 'golden-paths'}/${encodeURIComponent(id)}`;
   // step 1's tabs: only the starts this kind's review plans (cfTabs), so no choice here is refused there (round 9 B4)
   const tabs = $derived(cfTabs(k));
@@ -197,7 +198,7 @@
   const fresh = () => { d = cfNew(k); touched = {}; flow.reset(); planned = ''; location.hash = cfHref(k, 1); };
 </script>
 
-{#snippet scard(it: CfPick)}<li class="cf-card" class:on={d.pick?.id === it.id && d.pick?.src === it.src}>{#if it.src === 'starter' && held[it.id]}<!-- only a starter is held: an interface of the same name builds a new offering --><a class="cf-card-b" data-cfheld={it.id} href={heldHref(it.id)}><b class="cf-card-t">{it.title}</b><span class="cf-card-s">Already in your catalog: open it, and Edit changes it there.</span><span class="cf-card-m" title={it.tag}>{it.tag}</span></a>{:else}<button type="button" class="cf-card-b" data-cfpick="{it.src}|{it.id}" onclick={() => pick(it)}><b class="cf-card-t">{it.title}</b><span class="cf-card-s">{it.says}</span><span class="cf-card-m" title={it.tag}>{it.tag}</span></button>{/if}</li>{/snippet}
+{#snippet scard(it: CfPick)}<li class="cf-card" class:on={d.pick?.id === it.id && d.pick?.src === it.src}>{#if it.src === 'starter' && held[it.id]}<!-- only a starter is held: an interface of the same name builds a new offering --><a class="cf-card-b" data-cfheld={it.id} href={heldHref(it.id)}><b class="cf-card-t">{it.title}</b><span class="cf-card-s">Already in your catalog: open it, and Edit changes it there.</span><span class="cf-card-m" title={it.tag}>{it.tag}</span></a>{:else}<button type="button" class="cf-card-b" data-cfpick="{it.src}|{it.id}" disabled={it.src === 'starter' && held[it.id] === null} aria-busy={it.src === 'starter' && held[it.id] === null ? 'true' : undefined} title={it.src === 'starter' && held[it.id] === null ? 'Pacto is checking whether your catalog has it' : undefined} onclick={() => pick(it)}><b class="cf-card-t">{it.title}</b><span class="cf-card-s">{it.src === 'starter' && held[it.id] === null ? 'Checking whether your catalog has it…' : it.says}</span><span class="cf-card-m" title={it.tag}>{it.tag}</span></button>{/if}</li>{/snippet}
 {#snippet fcard(it: CfPick)}<li class="cf-card" class:on={d.pick?.id === it.id && d.pick?.src === it.src}><button type="button" class="cf-card-b" data-cfpick="{it.src}|{it.id}" aria-haspopup={it.key ? 'dialog' : undefined} onclick={() => (it.key ? decl[it.key]?.open() : pick(it))}><b class="cf-card-t">{it.title}</b><span class="cf-card-s">{it.says}</span><span class="cf-card-m" title={it.tag}>{it.tag}</span></button>{#if it.key}<Declare bind:this={decl[it.key]} bare serviceKey={it.key} name={it.title} kind="golden path" />{/if}</li>{/snippet}
 {#snippet ferr(f: string)}{@const e = fe(f)}<p class="ferr cf-err" id="cf-e-{f}" hidden={!e} data-code={e?.code}>{#if e}{e.msg}{/if}</p>{/snippet}
 
