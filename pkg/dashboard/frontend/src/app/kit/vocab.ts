@@ -82,7 +82,9 @@ export const BUILD_GOALS: Record<string, [door: Door, href: string]> = {
   source: ['platform', '#/sources/connect?step=1'], agent: ['platform', '#/build/new?goal=agent&step=1'],
   offer: ['catalog', '#/build/new?goal=offer&step=1'], 'golden-path': ['catalog', '#/build/new?goal=golden-path&step=1'],
   interface: ['catalog', '#/build/catalog?import=interface'], adapter: ['catalog', '#/build/catalog?import=adapter'],
-  producer: ['catalog', '#/build/catalog?import=producer'], catalog: ['catalog', '#/build/catalog?import=catalog'],
+  // a producer installs per cluster on Sources, and a cluster joins there (unified audit round 1, U42, RC37): neither lands
+  // on the catalog, and every cluster door is #/sources/add-cluster
+  producer: ['catalog', '#/sources?focus=src:crossplane&install=1'], cluster: ['platform', '#/sources/add-cluster'], catalog: ['catalog', '#/build/catalog?import=catalog'],
 };
 export const doorOf = (id: Door) => BUILD_DOORS.find((d) => d.id === id)!;
 // The levels of abstraction, highest first: what each one lets you change. Every Build screen names its level (BuildLevel).
