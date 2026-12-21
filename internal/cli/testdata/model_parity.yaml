@@ -376,7 +376,7 @@ crud:
       mcp: pacto_block_plan
       cli: block plan
       # Change owner plans the golden path's next version with service.summary and service.owner.*, then publishes it as you or saves a draft
-      dashboard: {route: "#/build/golden-paths/<name>", file: views/entity/OwnerEdit.svelte, marker: "data-owf=\"team\""}
+      dashboard: {route: "#/build/golden-paths/<name>", file: views/entity/OwnerEdit.svelte, marker: "'data-owf': 'team'"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-GP-ACCEPT] happy: Edit on a golden path plans its next version with a new owner team"
     delete:
       api: block-plan
