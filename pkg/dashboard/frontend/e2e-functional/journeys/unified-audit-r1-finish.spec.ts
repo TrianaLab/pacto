@@ -8,7 +8,7 @@ test.describe('UC-AUDIT', () => {
     await open(page, '#/audit');
     await view(page).locator('.aud-x > button').click();
     await expect(page.locator('.aud-xm').first()).toContainText('Times are on your clock');
-    const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 10_000 }), page.getByRole('link', { name: 'CSV' }).first().click()]);
+    const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 10_000 }), page.locator('[data-aud-export="csv"]').first().click()]);
     const text = fs.readFileSync((await dl.path())!, 'utf8');
     const times = text.split('\n').slice(1).filter(Boolean).map((l) => l.split(',')[0]);
     expect(times.length, 'the export holds events').toBeGreaterThan(0);
@@ -36,7 +36,7 @@ test.describe('UC-BACKUP', () => {
     await view(page).locator('[data-db-backups] [data-db-restore]').click();
     const kv = page.locator('[role=dialog] .kv dd').first();
     await expect(kv).toContainText('Restoring database', { timeout: 20_000 });
-    expect(((await kv.textContent()) ?? '').match(/subscriptions/g), 'the service once').toHaveLength(1);
+    expect(((await kv.textContent()) ?? '').match(/(?<![\w-])subscriptions(?![\w-])/g), "the service once").toHaveLength(1);
   });
 });
 
