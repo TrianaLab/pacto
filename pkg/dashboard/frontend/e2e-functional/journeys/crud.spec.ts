@@ -149,7 +149,7 @@ test.describe('CRUD: interfaces and adapters', () => {
       await view(page).locator(`[data-canon="${kind}"] button[aria-label^="More actions"]`).first().click();
       // the menu holds the lifecycle ends and the way to the audit trail
       await expect(page.locator(`[data-del^="retire-${kind}:"]:visible`), `Retire ${kind} is in the menu`).toHaveCount(1);
-      await expect(page.getByRole('link', { name: 'Show in Audit log' }).filter({ visible: true })).toHaveCount(1);
+      await expect(page.getByRole('menuitem', { name: 'Show in Audit log' }).filter({ visible: true })).toHaveCount(1);
       await page.locator(`[data-del^="${kind}:"]:visible`).first().click(); // the menu opens over the page
       const d = dlg(page);
       await expect(d).toContainText(`Delete ${kind}`);
