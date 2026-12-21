@@ -8,4 +8,4 @@
   const a = $derived(access(owner));
 </script>
 
-{#if a.may !== 'change'}<span class="more who-can" data-who-can={a.who} data-access={a.may}>{a.may === 'view' && a.why.startsWith('Pacto is still') ? a.why : `Who can do this: team ${a.who}.`} {#if !a.why.startsWith('Pacto is still')}<a href="#/teams/{encodeURIComponent(a.who)}" aria-label={what ? `Ask team ${a.who} to ${what}` : `Ask team ${a.who}`}>Ask them</a>{/if}</span>{/if}
+{#if a.may !== 'change'}<span class="more who-can" data-who-can={a.who} data-access={a.may}>{a.may === 'view' && a.why.startsWith('Pacto is still') ? a.why : `Who can do this: team ${a.who}.`} {#if !a.why.startsWith('Pacto is still')}<a href="#/teams/{encodeURIComponent(a.who)}" aria-label={what ? `Ask them, team ${a.who}, to ${what}` : `Ask them, team ${a.who}`}>Ask them</a>{/if}</span>{/if}

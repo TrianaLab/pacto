@@ -117,7 +117,7 @@ async function apply(p, a) {
       const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(x), 'value').set; set.call(x, v); x.dispatchEvent(new Event('input', { bubbles: true })); x.dispatchEvent(new Event('change', { bubbles: true })); x.dispatchEvent(new Event('blur', { bubbles: true })); } }); return true; }
   if (a.kind === 'signin') { await p.locator('#pacto-signin button.primary').first().click({ timeout: 4000 }); return true; }
   // by its key; else by its data-* identity, when its label names a state that changed since (a pick "Already in your catalog")
-  const h = await p.evaluateHandle(({ key, nth, dk }) => { const st = window.__pgLast; if (!st) return null; const c = st.filter((x) => x.k === key); if (c[nth]) return c[nth].el; const d = dk ? st.filter((x) => x.dk === dk) : []; return d.length === 1 ? d[0].el : null; }, a);
+  const h = await p.evaluateHandle(({ key, nth, dk }) => { const st = window.__pgLast; if (!st) return null; const c = st.filter((x) => x.k === key); if (c[nth]) return c[nth].el; if (nth && c.length) return c[c.length - 1].el; /* a list a live read draws shorter: its last copy of the same control stands in */ const d = dk ? st.filter((x) => x.dk === dk) : []; return d.length === 1 ? d[0].el : null; }, a);
   const el = h.asElement(); if (!el) return false; p.lastEl = el;
   if (a.kind === 'select') { await el.evaluate((s, v) => { s.value = v; s.dispatchEvent(new Event('input', { bubbles: true })); s.dispatchEvent(new Event('change', { bubbles: true })); }, a.opt); return true; }
   await el.scrollIntoViewIfNeeded({ timeout: 2000 }).catch(() => {});
@@ -138,8 +138,9 @@ const EDGES = new Map(); const edgesOf = (mode) => EDGES.get(mode) || EDGES.set(
 const desc = (a) => a.kind === 'fill' ? 'fill empty fields' : a.kind === 'signin' ? 'sign in' : `${a.kind} "${a.label}"${a.opt ? ' = ' + a.opt : ''}${a.nth ? ' #' + (a.nth + 1) : ''}`;
 // the actions of a state: a sign-in alone; else every control (a select: another value than it holds), and one fill when
 // fields are empty. A choice or tab already on is no transition.
-// a state offers action a: a fill or a sign-in always, a control once its nth copy is drawn
-const has = (s, a) => a.kind === 'fill' || a.kind === 'signin' || s.acts.filter((x) => x.key === a.key).length > (a.nth || 0) || (!!a.dk && s.acts.filter((x) => x.dk === a.dk).length === 1);
+// a state offers action a: a fill or a sign-in always, a control once its nth copy is drawn; loose, once any copy is,
+// after the waits, for a live list that draws fewer (apply() then takes its last copy)
+const has = (s, a, loose) => a.kind === 'fill' || a.kind === 'signin' || s.acts.filter((x) => x.key === a.key).length > (loose ? 0 : a.nth || 0) || (!!a.dk && s.acts.filter((x) => x.dk === a.dk).length === 1);
 const actsOf = (s) => { if (s.sign) return [{ kind: 'signin', key: 'signin', nth: 0, label: 'Sign in' }];
   const out = []; for (const a of s.acts) { if (a.kind === 'select') { const o = (a.opts || []).find((v) => v !== a.val); if (o) out.push({ ...a, opt: o }); continue; } if ((a.kind === 'choice' || a.kind === 'tab') && a.on) continue; out.push(a); }
   if (s.fields) out.push({ kind: 'fill', key: 'fill', nth: 0, label: 'fill' }); return out; };
@@ -180,7 +181,7 @@ async function walk(B, seed, mode) {
       let b = null; const offers = (s) => has(s, a);
       // a replay that lost a control on its path gets a fresh document, then a fresh one whose steps each settle; then the
       // edge is unvisited, never left todo
-      for (let t = 0; t < 3 && !b; t++) { if (!(await replay(pth, t > 0, t === 2))) continue; let s = await senseKeep(p); for (let w = 0; w < 8 && !offers(s); w++) { await p.waitForTimeout(400); s = await senseKeep(p); } /* a control a late read draws */ if (offers(s)) b = s; }
+      for (let t = 0; t < 3 && !b; t++) { if (!(await replay(pth, t > 0, t === 2))) continue; let s = await senseKeep(p); for (let w = 0; w < 8 && !offers(s); w++) { await p.waitForTimeout(400); s = await senseKeep(p); } /* a control a late read draws */ if (has(s, a, true)) b = s; }
       if (!b) { e.st = 'unvisited'; e.why = 'the replay did not reach the control'; lines.push(`${seed} | ${tag} | ${w2} | UNVISITED the replay did not reach the control`); return; }
       const e0 = p.errs.length; const url0 = p.url(); const pop0 = p.popups;
       let ok = false; try { ok = await apply(p, a); } catch (err) { ok = null; e.st = 'taken'; lines.push(`${seed} | ${tag} | ${w2} | FAIL click threw ${err.message.split('\n')[0].slice(0, 80)}`); F(`${w2} @ ${b.hash}`, `the click threw ${err.message.split('\n')[0].slice(0, 80)}`); }

@@ -570,7 +570,7 @@ func statsRows() []surfaceRow {
 			{"", "", "GET /api/stats?window", "covered by pacto_stats: the Metrics page picks a 7d, 30d or 90d window that ends now; pacto stats and pacto_stats take since and until"},
 			{"", "", "GET /api/stats?scope", whyReaderScope},
 			{"", "", "GET /api/stats?teams", whyReaderScope},
-			{"", "", "GET /api/stats?service", "covered by pacto_stats.service: Metrics narrowed to one service counts its records, as pacto stats --service lists them"},
+			{"", "", "GET /api/stats?service", "covered by pacto_stats: service narrows Metrics to one service, counting its records, as pacto stats --service lists them"},
 			{"", "", "GET /api/stats/records?scope", whyReaderScope},
 			{"", "", "GET /api/stats/records?teams", whyReaderScope},
 			{"", "", "GET /api/stats/records?services", "covered by pacto_stats: service reads one service's records, and services narrows the records to a group of services, as the Metrics strip of a team, domain or cluster reads its own"},

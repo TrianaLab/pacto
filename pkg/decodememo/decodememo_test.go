@@ -10,7 +10,8 @@ func TestMemoDecodesOncePerContent(t *testing.T) {
 	var m Memo[int]
 	calls := 0
 	decode := func() int { calls++; return calls }
-	if m.Do([]byte("a"), decode) != 1 || m.Do([]byte("a"), decode) != 1 || calls != 1 {
+	first, again := m.Do([]byte("a"), decode), m.Do([]byte("a"), decode)
+	if first != 1 || again != 1 || calls != 1 {
 		t.Fatalf("the same bytes decoded %d times", calls)
 	}
 	if m.Do([]byte("b"), decode) != 2 {

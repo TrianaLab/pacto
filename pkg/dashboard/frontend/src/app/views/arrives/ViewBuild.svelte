@@ -70,7 +70,7 @@
 </script>
 
 <PageHeader title="Build" />
-<p class="purpose">Pick what to build: each card opens one builder. Edits stay drafts until you publish.</p>
+<p class="purpose">Each card opens one builder. Edits stay drafts until you publish.</p>
 <!-- one permission sentence (flow audit C1), said after the page's purpose and before any edit: what a person outside team platform changes here is a request -->
 {#if !actor().agent && !canChange(PLATFORM)}<p class="more" data-build-asks>Team platform reviews what you change in offerings and golden paths. You build and publish your team's services yourself.</p>{/if}
 <!-- cold test 14 M16: what a level is, said once on first view, before any card names one -->

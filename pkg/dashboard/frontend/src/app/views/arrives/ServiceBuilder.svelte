@@ -594,7 +594,9 @@
   let dragOff = $state(''); // the offering of a palette item being dragged
   let msg = $state('');
   // the status wraps in full, never cut (cold test 7 C8)
-  const say = (m: string) => { msg = m; need = ''; fixSel = ''; };
+  const say = (m: string) => { msg = m; need = ''; fixSel = ''; msgAct = null; };
+  // the next step a notice offers inside itself (a move taken back, a move asked again), so no notice ends the way
+  let msgAct = $state<{ label: string; key: string; run: () => void } | null>(null);
   // cold test 8 C12: a section opened in the details panel scrolls itself into view, never opening below the fold
   $effect(() => { const el = sideEl; if (!el) return; const f = (e: Event) => { const d = e.target as HTMLDetailsElement; if (d.open && el.contains(d)) requestAnimationFrame(() => d.scrollIntoView({ block: 'nearest' })); }; el.addEventListener('toggle', f, true); return () => el.removeEventListener('toggle', f, true); });
   // what lights while something is dragged or connected: an attachable's compatible targets, else every other block
@@ -729,10 +731,11 @@
     edit(() => { moveToSurface(c, me!.id, m.id, m.to, P); });
     // it takes its place on the surface it joined; Undo takes it back to its place on the one it left
     const rest = { ...pos }; delete rest[m.id]; pos = rest; savePos(who, env, $state.snapshot(pos));
-    say(`Moved ${n?.name} from ${from} to ${m.to}. ${m.words} It stays a draft until you publish; Undo takes it back.`);
+    say(`Moved ${n?.name} from ${from} to ${m.to}. ${m.words} It stays a draft until you publish.`);
+    msgAct = { label: 'Take it back', key: 'back', run: back };
     if (n?.kind === 'service') { whereAsked.delete(n.name); whereOf(n.name); }
   }
-  function cancelMove() { const m = moving; moving = null; const n = m && node(c, m.id); if (n && me) say(`Not moved: ${n.name} stays on ${surfaceOf(c, me.id, n.id)}.`); }
+  function cancelMove() { const m = moving; moving = null; const n = m && node(c, m.id); if (n && me) { say(`Not moved: ${n.name} stays on ${surfaceOf(c, me.id, n.id)}.`); msgAct = { label: `Move ${n.name}`, key: 'move', run: () => movePick(n.id) }; } }
   const nudge = (id: string, dx: number, dy: number) => { const p = laid.get(id); if (p) moveTo(id, p.x + dx, p.y + dy, true); };
   function tidy() { pos = {}; kept.clear(); tidied++; savePos(who, env, {}); say(`Tidied up: ${scope || 'the service'} in the middle, what calls it behind, what it uses in front.`); }
   // anyone moves models (view state); who may change the room also connects and drops
@@ -1221,7 +1224,7 @@
         {#if asking}{@const a = node(c, asking?.from ?? '')}<div class="cb-picker" role="group" aria-labelledby="cb-pick-h" data-cb-picker data-cb-picker-standing={choices ? undefined : '1'} bind:this={pickEl}><b id="cb-pick-h">{a && attachable(a.offering, P) ? `Attach ${a.name} to` : `Connect ${a?.name ?? ''} to`}</b>{#each asking?.ids ?? [] as t, i (t)}<button type="button" class="btn sm" class:primary={i === 0} data-cb-choice={node(c, t)?.name ?? t} onclick={() => { const f = !!choices?.fold; from = asking?.from ?? ''; join(t, '', false, f); }}>{choiceName(t)}</button>{/each}<button type="button" class="btn sm" data-cb-pickcancel onclick={() => { if (!choices && asking) notNow = new Set([...notNow, asking.from]); choices = null; say(a ? `${a.name} stays unattached for now: its Attach to… waits under Your changes and on its panel.` : ''); }}>Not now</button></div>{/if}
         {#if flow.published.length && flow.refused}<p class="cb-st-err" data-cb-next="1">{flow.refused.message}. {plural(left, 'change')} left: <button type="button" class="linkb" onclick={nextRound}>publish them</button></p>
         {:else if pvErr}<p class="cb-st-err" role="alert" data-cb-pverr data-code={pvErr.code}>{pvErr.message}</p>
-        {:else}{#if tryDoor && !pv && scope && sentences.length && !routed}<p class="more" data-cb-noaddr>The temporary environment will have no address: {scope} has no route in this change. You can still check it through its status and logs.</p>{/if}<p class="more" role="status" aria-live="polite" data-cb-msg>{#if probe.busy}<span>Checking the change… </span>{/if}{msg || tryHint}{#if !msg && pv && phase?.state === 'published'}{' '}<button type="button" class="btn sm" data-cb-pvdiscard-hint onclick={discard}>Discard {pv.environment}</button>{/if}{#if need}{' '}<button type="button" class="btn sm" data-cb-need={need} onclick={() => { pq = need; palOpen = true; reveal(() => pqEl); }}>Find {need} to add</button>{/if}{#if fixSel && node(c, fixSel)}{' '}<button type="button" class="btn sm" data-cb-fixsel={node(c, fixSel)?.name} onclick={() => { sel = fixSel; say(''); }}>Select {node(c, fixSel)?.name}</button>{/if}</p>{/if}
+        {:else}{#if tryDoor && !pv && scope && sentences.length && !routed}<p class="more" data-cb-noaddr>The temporary environment will have no address: {scope} has no route in this change. You can still check it through its status and logs.</p>{/if}<p class="more" role="status" aria-live="polite" data-cb-msg>{#if probe.busy}<span>Checking the change… </span>{/if}{msg || tryHint}{#if !msg && pv && phase?.state === 'published'}{' '}<button type="button" class="btn sm" data-cb-pvdiscard-hint onclick={discard}>Discard {pv.environment}</button>{/if}{#if need}{' '}<button type="button" class="btn sm" data-cb-need={need} onclick={() => { pq = need; palOpen = true; reveal(() => pqEl); }}>Find {need} to add</button>{/if}{#if msgAct}{' '}<button type="button" class="btn sm" data-cb-msgact={msgAct.key} onclick={msgAct.run}>{msgAct.label}</button>{/if}{#if fixSel && node(c, fixSel)}{' '}<button type="button" class="btn sm" data-cb-fixsel={node(c, fixSel)?.name} onclick={() => { sel = fixSel; say(''); }}>Select {node(c, fixSel)?.name}</button>{/if}</p>{/if}
       </div>
     </div>
     {#if published.follow.length && flow.published.length}<p class="more cb-follow" data-cb-follow>{#each published.follow as f, i (f.offering)}{#if i}<span aria-hidden="true">{' · '}</span>{/if}<a href={f.href} data-cb-follow-off={f.offering}>Follow {f.offering} until it is ready</a>{/each}</p>{/if}
