@@ -1192,7 +1192,7 @@ body.fs .shell, body.fs.nav-c .shell { grid-template-columns: minmax(0, 1fr); ba
 .bk-job .bk-lvs { margin: 0; padding-inline-start: var(--sp-3); } .bk-job .bk-lvs b { font-weight: var(--weight-semibold); } /* cold test 13 C22: one plain line per level the door opens */
 .bk-job .bk-go { align-self: flex-start; margin-block-start: var(--sp-2); }
 .bk-offs { list-style: none; margin: 0; padding: 0; } .bk-off { display: flex; flex-direction: column; gap: var(--sp-2); } .bk-off > :nth-child(2) { flex-grow: 1; } /* a card its row stretches keeps its use count at its foot */
-.bk-gp { display: flex; flex-direction: column; } .bk-gp > a:first-child { margin-block-end: auto; } /* a golden path its row stretches keeps what it bundles, needs and its stacks at its foot (an empty chip list draws nothing) */
+.bk-gp { display: flex; flex-direction: column; } .bk-gp > a:first-child { flex-grow: 1; } /* a golden path its row stretches keeps what it bundles, needs and its stacks at its foot (an empty chip list draws nothing) */
 .bk-n { margin-block-start: var(--sp-2); font-weight: var(--weight-semibold); }
 .bk-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); }
 .bk-bar { position: sticky; bottom: 0; z-index: var(--z-sticky); margin-block-start: var(--sp-4); padding: var(--sp-2) var(--sp-4); background: var(--c-surface); border-top: 1px solid var(--c-border-strong); box-shadow: var(--shadow-md); }
