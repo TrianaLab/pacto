@@ -92,6 +92,13 @@ async function at(goal, step, patch = {}) {
       // a golden path takes no starter (round 9 B4) and what Pacto found opens the Declare dialog: a person points to a
       // template their portal holds
       await p.click('[data-cftab="own"]'); await p.fill('[data-cfownref]', 'default/springboot-service'); await p.click('[data-cfuseown]');
+    } else if (pick.tab === 'starter' && pick.id) {
+      // a starter already in the catalog draws as a link to its page once Pacto answers (held), so a click races that
+      // answer: a ?use= link picks it the same way every time, and the name is made free below
+      // (the starter's own id: go() would rename it into the demo's names, names.mjs)
+      await p.goto(`${ENV.PAGE}?live=0&n=${Math.random()}#/build/new?goal=${goal}&use=starter:${encodeURIComponent(pick.id)}&step=1`, { timeout: 30000 }); await ENV.loaded(p, 45000).catch(() => {});
+      await p.waitForFunction(() => document.querySelector('[data-cff="name"]')?.value, null, { timeout: 10000 }).catch(() => {});
+      if (!(await p.inputValue('[data-cff="name"]').catch(() => ''))) return `no starter item ${pick.id} to start from`;
     } else {
       await p.click(`[data-cftab="${pick.tab}"]`).catch(() => {});
       const card = pick.id ? p.locator(`[data-cfpick$="|${pick.id}"]`).first() : p.locator('[data-cfpick]').first();
@@ -99,7 +106,7 @@ async function at(goal, step, patch = {}) {
       await card.click();
     }
     await p.waitForTimeout(150);
-    if (pt.name) await p.fill('[data-cff="name"]', pt.name);
+    if (pt.name) await p.fill('[data-cff="name"]', pt.name); else await ENV.freeName(p); // a starter already in the catalog holds step 1
   } else {
     await p.evaluate(([g, d]) => { sessionStorage.clear(); sessionStorage.setItem('pacto-cf-' + g, JSON.stringify(d)); }, [goal, pt]);
   }
@@ -161,7 +168,9 @@ const CHECK = {
     for (const tab of ['starter']) { // what Pacto found opens the Declare dialog, which takes the item as it runs
       // go first: the first check of a part starts on a blank page, whose sessionStorage is not the app's
       await go('/build/new?goal=offer&step=1'); await p.evaluate(() => sessionStorage.clear()); await p.click(`[data-cftab="${tab}"]`).catch(() => {});
-      const ids = await p.$$eval('[data-cfpick]', (E) => E.map((e) => e.dataset.cfpick));
+      // every starter, held or not (one already in the catalog draws as a link to its page): at() picks it by ?use=
+      await p.waitForSelector('[data-cfpick^="starter|"], [data-cfheld]').catch(() => {});
+      const ids = await p.$$eval('[data-cfpick^="starter|"], [data-cfheld]', (E) => E.map((e) => e.dataset.cfpick || 'starter|' + e.dataset.cfheld));
       for (const id of ids.slice(0, 6)) { const r = await at('offer', 2, { pickItem: { tab, id: id.split('|')[1] } }); if (r) { bad.push(`${id}: ${r}`); continue; } n++;
         const s = await p.evaluate(() => ({ sizes: !!document.querySelector('.cf-form .cf-sizes'), choose: [...document.querySelectorAll('.cf-form .cf-res li')].map((l) => l.textContent.trim()) }));
         if (s.sizes) bad.push(`${id}: a sizes preset the item does not carry`); }
