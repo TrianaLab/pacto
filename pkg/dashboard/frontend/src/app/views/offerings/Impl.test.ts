@@ -158,6 +158,23 @@ it('draws the picked adapter\'s platform fields, sends them at the binding paths
   expect(plan).toHaveBeenLastCalledWith({ kind: 'offering', name: 'postgresql', edit: { 'adapters.prod.ref': null } });
 });
 
+// cold test 15 C14: the adapter choice says what it moves, counted, in the environments it applies in
+it('counts the services an adapter change moves', async () => {
+  vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [{ kind: 'interface', key: 'postgresql', label: 'postgresql', canonical: { adapters: ['acme/aws-rds'], offerings: [] } }] } as never);
+  vi.spyOn(api, 'fleetEntityDetail').mockRejectedValue(new Error('unread'));
+  vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [{ kind: 'adapter', name: 'aws-rds', ref: 'oci://r/aws-rds:2.0.0@sha256:z' }] } as never);
+  vi.spyOn(api, 'blockGet').mockResolvedValue({ kind: 'adapter', name: 'aws-rds', ref: 'x', inputSchema: { type: 'object', properties: {} } } as never);
+  at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } });
+  at(ImplEdit as never, { impl, name: 'postgresql', bind: 'prod', users: 64, envs: ['test', 'prod'] }); await settle();
+  await vi.waitFor(() => expect(document.querySelectorAll('[role=dialog] [data-bind-pick] option').length).toBe(2));
+  const pick = document.querySelector<HTMLSelectElement>('[role=dialog] [data-bind-pick]')!;
+  pick.value = 'oci://r/aws-rds:2.0.0@sha256:z'; pick.dispatchEvent(new Event('change', { bubbles: true })); await settle();
+  expect(document.querySelector('[role=dialog] [data-bind-moves]')!.textContent).toBe('64 services move, in prod.');
+  const { movesSaid } = await import('../../data/api/offerings.ts');
+  expect(movesSaid(1, ['test', 'prod'])).toBe('1 service moves, in test and prod.');
+  expect(movesSaid(0, [])).toBe('No service uses it yet, so nothing moves now.');
+});
+
 // cold test 12 C22, 13 C24: the plan's checks read one line each, with the field and the next step, never one paragraph
 it('lists each check the plan could not pass alone on its own line, with its field path and next step', async () => {
   vi.spyOn(api, 'blockGet').mockResolvedValue({ kind: 'adapter', name: 'aws-rds', ref: 'x', inputSchema: { type: 'object', properties: {} } } as never);

@@ -52,6 +52,9 @@ export function offeringCounts(c: Pick<Catalog, 'offerings' | 'offTotal' | 'req'
 }
 export const offeringCountSaid = (n: { all: number; mine: number }) =>
   `You can add ${n.mine === n.all ? (n.all === 1 ? 'it' : `all ${n.all}`) : `${n.mine} of the ${n.all}`} offering${n.all === 1 ? '' : 's'} the platform offers to your services${n.mine < n.all ? '; the rest are under Not available to you' : ''}.`;
+// cold test 15 C14: what an adapter change moves, counted: "64 services move, in test and prod"; a count Pacto did not read
+// never shows
+export const movesSaid = (users: number, envs: readonly string[]) => (users ? `${users === 1 ? '1 service moves' : `${fmt(users)} services move`}${envs.length ? `, in ${andList([...envs])}` : ''}.` : 'No service uses it yet, so nothing moves now.');
 export type Catalog = {
   offerings: Off[]; offTotal: number; inferredOff: number;
   golden: Gp[]; gpTotal: number;
