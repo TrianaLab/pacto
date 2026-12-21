@@ -59,7 +59,7 @@ export function tlsVars(x: Tls, o: { offering: string; fam?: string; port?: stri
 }
 // the workload change in one sentence, the same words wherever it is listed
 export const tlsChangeWords = (x: Tls, vars: readonly { name: string }[]) =>
-  `${x.app}'s workload mounts ca.crt of ${x.cert}'s Secret at ${x.mount} and reads ${andList(vars.map((v) => v.name))}`;
+  `the workload of ${x.app} mounts ca.crt from the Secret of ${x.cert} at ${x.mount} and reads ${andList(vars.map((v) => v.name))}`;
 // a host a certificate covers: the same name, or one label under its wildcard
 const covers = (cert: string, host: string) => { const c = cert.toLowerCase(), h = host.toLowerCase(); return c === h || (c.startsWith('*.') && h.endsWith(c.slice(1)) && !h.slice(0, -c.length + 1).includes('.')); };
 const isRoute = (b: PBlock | undefined) => !!b && ('gateway' in b.values || 'visibility' in b.values);
@@ -80,9 +80,9 @@ export function prereqsOf(blocks: readonly PBlock[], o: { svc: string; envs: rea
     if (host && issuer && t && !isRoute(t)) {
       const x = tlsRecord(o.svc, b.name, host, issuer, t.name), vs = tlsVars(x, { offering: t.offering || t.name }), own = o.owner || o.svc;
       out.push({ code: 'WorkloadNeedsTls', block: b.name, state: 'open', solved: `${o.svc} no longer connects to ${t.name} over ${b.name}`, team: own, action: 'Copy the workload change', href: detailHref(o.owner ? 'team' : 'svc', own),
-        request: `${tlsChangeWords(x, vs)}: ${vs.map((v) => `${v.name}=${v.value}`).join(', ')}. The snippet for each environment is under What the app receives on ${o.svc} uses ${t.name}.`,
+        request: `Change ${tlsChangeWords(x, vs)}: ${vs.map((v) => `${v.name}=${v.value}`).join(', ')}. The snippet for each environment is under What the app receives on ${o.svc} uses ${t.name}.`,
         text: `Pacto does not edit your workload: until ${tlsChangeWords(x, vs)}, ${o.svc} connects to ${t.name} without checking its certificate. Pacto cannot see the mount yet, so this stays open after you deliver.`,
-        fix: `Copy the snippet under What the app receives on ${o.svc} uses ${t.name}, one for each environment, into ${o.svc}'s workload.` });
+        fix: `Copy the snippet under What the app receives on ${o.svc} uses ${t.name}, one for each environment, into the workload of ${o.svc}.` });
     }
     // a certificate's host on a block reached directly (a route's host is its gateway's DNS)
     if (host && issuer && !inCluster(host) && !isRoute(by.get(b.on ?? ''))) {

@@ -24,7 +24,8 @@ test.describe('UC-SERVICE-BUILD', () => {
     const pick = view(page).locator('[data-cb-choice="postgresql"]');
     if (await pick.count()) await pick.click();
     // the connection's panel: What the app receives
-    await view(page).locator('[data-cb-changes] li', { hasText: /uses a postgresql|Add a postgresql/ }).first().click();
+    await view(page).locator('[data-cb-back]').click();
+    await view(page).locator(`[data-cb-conn="${SVC} uses postgresql"]`).click();
     const tls = view(page).locator('[data-cb-conn-tls]').first();
     await expect(tls).toBeVisible({ timeout: 20_000 });
     const tabs = tls.locator('[data-cb-tls-env]');
@@ -38,8 +39,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     }
     // Review: the workload change is an open to-do naming both TLS variables, never "found no problem"
     await view(page).locator('[data-cf-review]').click();
-    const todo = page.locator('[data-check-code="WorkloadNeedsTls"]').first();
-    await expect(todo).toContainText('POSTGRESQL_SSLROOTCERT and POSTGRESQL_TLS_URI', { timeout: 30_000 });
+    await expect(page.getByText(/Pacto does not edit your workload: until the workload of payments-webhooks mounts .* reads POSTGRESQL_SSLROOTCERT and POSTGRESQL_TLS_URI/), 'an open to-do, never found no problem').toBeVisible({ timeout: 30_000 });
   });
 
   test('[UC-SERVICE-BUILD] edge: U28 a box steps down to how it is made, and the page one level down leads back to the builder', async ({ page }) => {
