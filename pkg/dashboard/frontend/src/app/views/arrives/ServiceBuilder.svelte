@@ -481,7 +481,9 @@
   const mutedN = $derived(paletteOf(offs, []).filter((p) => p.muted).length);
   let appEl: HTMLElement | undefined = $state();
   let top = $state(240);
-  $effect(() => { if (!appEl) return; const m = () => { top = Math.max(0, appEl!.getBoundingClientRect().top + window.scrollY); }; m(); window.addEventListener('resize', m); return () => window.removeEventListener('resize', m); });
+  // where the builder starts, measured again whenever what stands above it changes size (a notice that leaves after the
+  // first frame), so the builder always fills the rest of the window
+  $effect(() => { if (!appEl) return; const m = () => { top = Math.max(0, appEl!.getBoundingClientRect().top + window.scrollY); }; m(); const ro = new ResizeObserver(m); for (let a: Element | null = appEl; a && a !== document.body; a = a.parentElement) for (let e = a.previousElementSibling; e; e = e.previousElementSibling) ro.observe(e); window.addEventListener('resize', m); return () => { ro.disconnect(); window.removeEventListener('resize', m); }; });
 
   // ── the room: the shared isometric scene (IsoStage) in its edit mode; models stand on whole cells of the ground ──
   let roomW = $state(1040), roomH = $state(400);
