@@ -52,7 +52,8 @@
   // top: where the drawing starts below the controls, however they wrap; the Legend and side panels start there too
   let k = $state(1), tx = $state(0), ty = $state(0), top = $state(52);
   // foot: the height the caption under the drawing takes, however it wraps, so the drawing stops above it
-  let foot = $state(34);
+  let foot = $state(34), noteEl = $state<HTMLElement>();
+  $effect(() => { const el = noteEl; if (!el || typeof ResizeObserver === 'undefined') return; const ro = new ResizeObserver(() => { foot = Math.max(34, el.offsetHeight + 16); }); ro.observe(el); return () => ro.disconnect(); });
   let lod = $state('lod-far'); // until the scene is framed (two frames after it draws) its labels and signposts wait, never a moment at a size nobody set
   let dragging = $state(false);
   let hot = $state<number | null>(null);
@@ -297,7 +298,7 @@
   </svg></div>
   <div class="iso-ui tl" bind:this={tlEl}>{#if crumb}<span class="iso-crumb"><button type="button" data-iso-up>{up}</button> › {crumb}</span>{/if}{#if level != null}<span class="seg iso-lv" role="group" aria-label="Level of detail">{#each LVN as l, i (l)}<button type="button" data-iso-lv={i} aria-current={i === level ? 'step' : undefined}>{l}</button>{/each}</span>{/if}{#if sc.far || far}<button type="button" class="btn sm" data-iso-far aria-pressed={far}>{far ? 'Show one hop' : 'Show one more hop'}</button>{/if}<button type="button" class="btn sm" data-iso-leg aria-expanded={leg} bind:this={legBtn}>Legend</button>{@render tools?.()}</div>
   <div class="zoom iso-ui br" role="group" aria-label="Zoom"><button type="button" data-z="1.25" aria-label="Zoom in">+</button><button type="button" data-z="0.8" aria-label="Zoom out">&minus;</button><button type="button" data-z="0" aria-label="Fit" class="iso-fit">fit</button></div>
-  <p class="iso-note" hidden={leg || !!sideList} bind:offsetHeight={null, (h) => (foot = Math.max(34, (h || 0) + 16))}>{sc.note || ''}</p>
+  <p class="iso-note" hidden={leg || !!sideList} bind:this={noteEl}>{sc.note || ''}</p>
   <span class="visually-hidden" aria-live="polite">Zoom {Math.round(k * 100)}%{framedSay ? `. ${framedSay}` : ''}</span>
   <div class="iso-tip" class:sm={!!edit} hidden={!tip} bind:this={tipEl}>{#if tip}{@const n = tip.n}<b>{n.name}</b>{M[n.kind][1]}{n.sub ? ` · ${n.sub}` : ''}<br /><span class="st-l" style="--st:var(--c-{TIPST[n.state]})"><i></i>{n.stw ?? ST_WORD[n.state]}</span>{#if n.act}<br />{n.act}{:else if n.href}<br />Select to open its page{/if}{/if}</div>
   {#if sideList}<section class="iso-leg iso-side" aria-label={sideList.title} tabindex="-1" bind:this={sideEl} style:inset-block-start="{top - 8}px"><button type="button" class="icon-btn iso-leg-x" data-iso-side-x aria-label="Close the list">✕</button><h2>{sideList.title}</h2><ul class="side">{#each sideList.items as it, i (i)}<li><span class="st-l" style="--st:var(--c-{TIPST[it.state]})" title={ST_WORD[it.state]}><i></i></span>{#if it.href}<a href={it.href}>{it.name}</a>{:else}<b>{it.name}</b>{/if}{#if it.sub}<small>{it.sub}</small>{/if}</li>{/each}</ul>{#if sideList.note}<p>{sideList.note}</p>{/if}</section>{/if}
