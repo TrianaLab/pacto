@@ -31,7 +31,11 @@ const COPY = () => {
   for (const r of roots) { const w = document.createTreeWalker(r, NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) { const e = n.parentElement; if (!e || e.closest(skip) || !vis(e)) continue; const t = (n.textContent || '').trim(); if (t) { parts.push(t); if (!e.closest('.mono')) prose.push(t); } }
     for (const h of r.querySelectorAll('h1, h2, h3, [role=dialog] > header, .dlg-h, dialog > h2')) if (vis(h)) heads.push((h as HTMLElement).innerText.trim());
     for (const a of r.querySelectorAll('a[href]')) if (vis(a)) hrefs.push(a.getAttribute('href') || ''); }
-  return { text: parts.join(' \u2063 '), prose: prose.join(' \u2063 '), heads, hrefs, at: location.hash.split('?')[0] || '#/' };
+  // a free-text field that names an entity (an owner team, a cluster, an environment, a service, an offering): every one is
+  // the shared EntityPick, fed from the fleet (maintainer finding, the U04 class), so a typed value that names nothing fails
+  const free: string[] = [];
+  for (const r of roots) for (const i of r.querySelectorAll<HTMLInputElement>('input:not([type]), input[type=text]')) { const l = (i.labels?.[0]?.querySelector('span') ?? i.labels?.[0])?.textContent?.trim() ?? i.getAttribute('aria-label') ?? ''; if (vis(i) && !i.dataset.entityPick && /^(owner( team| \(team\))?|team|cluster|environment|service( that declares it)?|offering)$/i.test(l)) free.push(l); }
+  return { text: parts.join(' \u2063 '), prose: prose.join(' \u2063 '), heads, hrefs, free, at: location.hash.split('?')[0] || '#/' };
 };
 export const test = base.extend<{ guard: void }>({
   guard: [async ({ page }, use) => {
@@ -46,6 +50,7 @@ export const test = base.extend<{ guard: void }>({
     // a test that breaks the page on purpose names the copy it expects (annotation allow-lint: <regex over the key>)
     const allowLint = test.info().annotations.filter((a) => a.type === 'allow-lint').map((a) => new RegExp(a.description || '^$'));
     if (c) {
+      for (const l of c.free) open.push(`${c.at} entity-free-text: ${l}`);
       const hits = [...lint(c), ...[...new Set(c.hrefs)].map((h) => ({ rule: hrefLint(h), sample: h })).filter((h) => h.rule)] as { rule: string; sample: string }[];
       for (const h of hits.filter((x) => !allowLint.some((r) => r.test(`${c.at} lint:${x.rule}`)))) { const key = `${c.at} lint:${h.rule}`; const k = (KD.lint || []).find((x) => new RegExp(x.match).test(key) && (!x.got || new RegExp(x.got).test(h.sample))); if (k) test.info().annotations.push({ type: 'expected-failure', description: `${k.defect}: ${key}: ${h.sample}` }); else open.push(`${key}: ${h.sample}`); }
     }

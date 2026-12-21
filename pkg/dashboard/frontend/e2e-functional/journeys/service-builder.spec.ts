@@ -561,8 +561,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     // built in Build: what Pacto found running, declared and signed (in the same page: the demo's engine keeps what it
     // publishes until a reload)
     const go = async (h: string) => { await page.evaluate((x) => { location.hash = x; }, h); await settled(page); };
-    await go('#/build/new?goal=offer&step=1');
-    await view(page).locator('[data-cfpick="found|s3-bucket"]').click();
+    await go('#/build/offer/s3-bucket?accept=1');
     const d = page.getByRole('dialog');
     await d.locator('[data-declf="owner"]').fill('payments');
     await d.locator('[data-declare-plan]').click();

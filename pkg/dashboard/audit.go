@@ -63,6 +63,8 @@ type AuditFilterParams struct {
 	Since       string   `query:"since" doc:"RFC 3339 time, inclusive"`
 	Until       string   `query:"until" doc:"RFC 3339 time, exclusive"`
 	Match       string   `query:"match" doc:"A digest, or name@version, the events contain"`
+	Scope       string   `query:"scope" enum:"me,teams,fleet" doc:"Narrows the events to the services of the person looking (me), of their teams (teams) or keeps the whole fleet (fleet), as every scoped page reads Showing; a scope that cannot be resolved keeps the whole fleet"`
+	Teams       string   `query:"teams" doc:"With scope=teams: comma-separated canonical owner keys the reader chose; never reported as membership"`
 }
 
 type auditInput struct {
@@ -155,9 +157,42 @@ func serviceNames(q *fleet.Query) map[string]bool {
 	return out
 }
 
+// auditScope narrows f to the services the Showing filter's scope holds
+// (unified audit round 1, U37: the Audit log reads the one scope every page
+// reads): with no scope, no fleet or a scope that cannot be resolved, f is
+// left as it is. An object the fleet holds as no service (a block, settings,
+// a service retired since) belongs to no team the snapshot can name, so it
+// stays, as Metrics keeps the records that name no service.
+func (s *Server) auditScope(ctx context.Context, in AuditFilterParams, f *auditlog.Filter) error {
+	if in.Scope == "" || s.opts.Fleet == nil {
+		return nil
+	}
+	_, view, err := s.fleetQueries(ctx)
+	if err != nil {
+		return err
+	}
+	aud, _, _, err := s.scopeOf(ctx, view, in.Scope, in.Teams)
+	if err != nil || aud == nil {
+		return err
+	}
+	keep, names, other := view.AudienceHas(aud), map[string]bool{}, map[string]bool{}
+	for k, sv := range view.SnapshotForSerialization().Services {
+		if keep(k) {
+			names[sv.Name] = true
+		} else {
+			other[sv.Name] = true
+		}
+	}
+	f.Within = func(o string) bool { return names[o] || !other[o] }
+	return nil
+}
+
 func (s *Server) getAudit(ctx context.Context, in *auditInput) (*auditOutput, error) {
 	f, err := in.filter()
 	if err != nil {
+		return nil, err
+	}
+	if err := s.auditScope(ctx, in.AuditFilterParams, &f); err != nil {
 		return nil, err
 	}
 	f.Limit, f.Cursor = in.Limit, in.Cursor
@@ -175,6 +210,9 @@ func (s *Server) getAudit(ctx context.Context, in *auditInput) (*auditOutput, er
 func (s *Server) exportAudit(ctx context.Context, in *auditExportInput) (*auditExportOutput, error) {
 	f, err := in.filter()
 	if err != nil {
+		return nil, err
+	}
+	if err := s.auditScope(ctx, in.AuditFilterParams, &f); err != nil {
 		return nil, err
 	}
 	visible, err := s.auditVisible(ctx)

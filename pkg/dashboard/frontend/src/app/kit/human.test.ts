@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { human, humanText, identity, operationName, digest } from './human.ts';
+import { human, humanText, identity, operationName, digest, nameClusters } from './human.ts';
 
 // U24 (RC22): one humanizer for codes, enums, keys, ids and identities
 describe('human', () => {
@@ -12,6 +12,13 @@ describe('human', () => {
   ])('%s reads %s', (raw, want) => expect(human(raw)).toBe(want));
   it('keeps both sides of on behalf of', () => expect(identity('agent:refunds-agent on behalf of oidc:alice@example.com')).toBe('refunds-agent (agent) on behalf of alice@example.com'));
   it('leaves a name that is no operation', () => expect(operationName('orders-service')).toBe('orders-service'));
+  // a member cluster's record names it by its target-snapshot source: its name once a clusters read named it, never the uid
+  it('reads a cluster source as the cluster, never its uid', () => {
+    const src = 'targets-c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95';
+    expect(operationName(src)).toBe('a member cluster');
+    nameClusters([{ uid: 'c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95', name: 'us-west' }]);
+    expect(operationName(src)).toBe('cluster us-west');
+  });
   it('shortens a digest', () => expect(digest(`sha256:${'a'.repeat(64)}`)).toBe('sha256:aaaaaaaaaaaa…'));
 });
 

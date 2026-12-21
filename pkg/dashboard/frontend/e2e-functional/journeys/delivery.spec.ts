@@ -305,7 +305,7 @@ test.describe('UC-APPROVE rebuilt', () => {
     const safe = view(page).locator('#st-auto .segb', { hasText: 'Safe changes go on their own' }).first();
     test.skip(await safe.getAttribute('aria-pressed') === 'true', 'already safe changes on their own');
     await safe.click(); // 2
-    await expect(dialog(page)).toContainText(/on its own for non-breaking changes/);
+    await expect(dialog(page)).toContainText(/non-breaking changes on its own/);
     await acceptGates(dialog(page));
     await dialog(page).locator('.btn.primary').click(); // 3
     await expect(page.locator('#toast')).toBeVisible();

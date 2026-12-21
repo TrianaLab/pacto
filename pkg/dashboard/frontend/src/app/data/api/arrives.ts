@@ -60,9 +60,11 @@ export function cfDraftFor<T extends { edit?: string; name?: string }>(stored: T
   if ((stored.edit ?? '') === edit) return stored;
   return (edit ? { name: edit, edit } : {}) as Partial<T>;
 }
-// Accept what Pacto found (#600 M15l D1): one flow, the create flow's Found pick with the item picked, then its version,
-// owner and review; every Accept button (offering and golden path cards and pages, the Build list, Welcome) opens it
-export const cfAcceptHref = (goal: 'offer' | 'golden-path', name: string) => cfHref(goal, 1) + '&use=' + encodeURIComponent(name);
+// Accept what Pacto found (#600 M15l D1): one accept path per kind. A found offering (a Crossplane XRD the cluster runs) is
+// offered on its Build page, behind The catalog door, in the Declare drawer ?accept=1 opens (unified audit round 1, U42);
+// a found template is the create flow's Found pick with the item picked, then its review
+export const offerAcceptHref = (name: string) => `#/build/offer/${encodeURIComponent(name)}?accept=1`;
+export const cfAcceptHref = (goal: 'offer' | 'golden-path', name: string) => (goal === 'offer' ? offerAcceptHref(name) : cfHref(goal, 1) + '&use=' + encodeURIComponent(name));
 export const goalOf = (q: URLSearchParams) => CF_GOALS.find((g) => g[0] === q.get('goal') && CF_FLOWS.includes(g[0]));
 export { NEW_LADDER };
 // the step a create route shows: 1 to 4, anything else is the first
@@ -96,13 +98,13 @@ export function cfLoad(goal: string): CfDraft {
 }
 export const cfSave = (d: CfDraft) => { try { sessionStorage.setItem(CF_KEY, JSON.stringify(d)); } catch { /* storage full or off: the draft lives for this page */ } };
 
-// An inferred offering's card says what it gives (its summary) and where its producer found it
-// ("Crossplane · <cluster>"); where names the cluster each producer reads, by producer.
-export function cfFound(goal: string, cat: FoundCatalog | null, where: Record<string, string> = {}, running: Release[] = []): CfPick[] {
+// What the create flow's Found tab offers to start from: the releases that run (an offering), or the templates a catalog
+// holds (a golden path).
+export function cfFound(goal: string, cat: FoundCatalog | null, running: Release[] = []): CfPick[] {
   if (!cat) return [];
-  const tag = (o: Catalog['offerings'][number]) => { const k = o.pub ? o.pub.charAt(0).toUpperCase() + o.pub.slice(1) : 'Inferred'; const c = where[o.producer ?? '']; return c ? `${k} · ${c}` : o.pub ? `found by ${o.pub}` : 'inferred'; };
-  if (goal === 'offer') return cat.offerings.filter((o) => o.prov === 'inferred' && o.ref).map((o): CfPick => ({ src: 'found', key: o.key, id: o.n, title: o.n, says: o.summary || o.src || 'found running', tag: tag(o), start: { inferred: o.ref }, params: o.tune.map((t) => t.k) }))
-    .concat(running.filter((r) => r.found).map((r) => ({ ...cfRunPick(r), says: `running · ${r.kind === 'helm' ? 'Helm release' : 'Kubernetes objects'} ${r.name} in ${r.ns}`, tag: 'running' })));
+  // an offering Pacto found (an XRD) is brought in from The catalog alone (U42: one place, one accept path); the create
+  // flow's Found lists the releases that run, which it wraps
+  if (goal === 'offer') return running.filter((r) => r.found).map((r) => ({ ...cfRunPick(r), says: `running · ${r.kind === 'helm' ? 'Helm release' : 'Kubernetes objects'} ${r.name} in ${r.ns}`, tag: 'running' }));
   // a template's card says what a new service gets and names the portal it was found in (its source, "Backstage (host)")
   return cat.golden.filter((g) => g.prov === 'inferred' && g.acceptable).map((g): CfPick => ({ src: 'found', key: g.key, id: g.n, title: g.n, says: 'a ready repository with a contract and CI', tag: g.pub ? g.pub.split(' (')[0] : 'inferred', start: { inferred: g.key.replace(/^template:/, '') }, params: [] }));
 }
@@ -431,9 +433,6 @@ export const slugName = (v: string) => v.toLowerCase().replace(/[^a-z0-9-]+/g, '
 // The gate block a step names for gate x: the block the published map names (the server's read keeps its own name), the
 // type's name for a gate this draft adds (the block it plans), none for a gate only the Stages set.
 // ponytail: with the map's gate blocks unread the type names stand in, as before the read named them; the plan shows them
-// declaredGates: the gates of a step the platform map declares, the ones its YAML writes (mapDoc), so the map's ◆ count and
-// the code say one number (unified audit round 1, U11, RC10); a gate a service's Stage adds is not the platform's
-export const declaredGates = <G extends { type: string; state: string; block?: string }>(l: { gatesRead?: boolean }, gs: readonly G[]): G[] => gs.filter((x) => !!blockOf(l, x));
 const blockOf = (l: { gatesRead?: boolean }, x: { type: string; state: string; block?: string }) => x.block ?? (x.state.startsWith('draft') || !l.gatesRead ? slugName(x.type) : '');
 // The published entry of an environment in the platform map, without what the draft writes itself: its name, its
 // offerings and its upstreams (the promotion order the ladders' paths give; a published list would contradict a reorder,
@@ -920,15 +919,12 @@ export async function readCreatePage(r: Route) {
   if (!CF_KINDS.includes(goal[0])) return { ...base, map: await readMap() };
   const offer = goal[0] === 'offer';
   // New offering starts from what Pacto found: it reads that, never the whole catalog
-  const [cat, releases, teams, reg, prov, joins] = await Promise.all([offer ? foundOfferings() : readCatalog(), offer ? readReleases() : null, readTeams(), readRegistry(), offer ? soft(api.fleetProviders()) : null,
-    offer ? soft(readClusters()) : null]);
+  const [cat, releases, teams, reg] = await Promise.all([offer ? foundOfferings() : readCatalog(), offer ? readReleases() : null, readTeams(), readRegistry()]);
   // Where can teams use it? edits the offering's environments on the platform map draft (AvailEdit)
   const map = offer ? await readMap() : null;
-  // the cluster each producer reads, which a found offering's card names: the hub is the control plane
-  const where = Object.fromEntries((prov?.providers ?? []).filter((p) => p.cluster).map((p) => [p.name, p.cluster === joins?.hub?.name ? 'control plane' : p.cluster!]));
   // the registry the block publishes to: the one the Audit log reads
   const registry = reg?.registries.find((x) => x.state === 'read')?.registry ?? '';
-  return { ...base, cat, releases, teams, registry, where, map };
+  return { ...base, cat, releases, teams, registry, map };
 }
 export async function readRegistryPage(r: Route) {
   const registry = await readRegistry();

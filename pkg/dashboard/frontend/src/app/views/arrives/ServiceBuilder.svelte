@@ -117,7 +117,8 @@
   const pickEnvs = $derived([...new Set([...(runsIn.length ? runsIn : envs.map((r) => r.name)), ...(env ? [env] : [])])]);
   // cold test 3 C2: the picker scopes what the drawing shows, never where a change lands, and says so in one sentence
   // r5 M13: before a service is picked there is nothing to deliver yet, so it says what to do first
-  const envWhy = $derived(!scope ? 'Pick a service, or start a new one, to see what runs there.' : runsIn.length > 1 ? `A change you publish reaches ${andList(runsIn)}.` : runsIn.length ? `A change you publish reaches ${runsIn[0]}, where ${scope} runs.` : 'A new service runs nowhere until it is delivered.');
+  // unified audit round 1, U48: a change reaches its environments in promotion order, so the sentence names the order
+  const envWhy = $derived(!scope ? 'Pick a service, or start a new one, to see what runs there.' : runsIn.length > 1 ? `A change you publish reaches ${runsIn[0]} first, then ${andList(runsIn.slice(1))}, each once its gates pass.` : runsIn.length ? `A change you publish reaches ${runsIn[0]}, where ${scope} runs.` : 'A new service runs nowhere until it is delivered.');
   // where this builder is: the service page it is drawn in, else Build a service (a service's builder is its page in Edit,
   // cold test 5 M14; a new one has no page until it is published); the environment picker writes it
   const svcHref = (n: string) => `#/services/${encodeURIComponent(n)}`;

@@ -81,7 +81,7 @@ type SegmentGate struct {
 	Block  string `json:"block,omitempty" doc:"The gate block the published platform map names for this gate on this step; empty for a gate only the Stages' delivery declarations set"`
 	// Platform is counted over the whole step, so a read narrowed to one
 	// service or team says the same count as the fleet's (one count rule).
-	Platform bool `json:"platform" doc:"The platform's check on this step: the platform map names its gate block, or every Stage the caller may read on this step runs it, whatever service or team the read narrows to; false is a check only some services added"`
+	Platform bool `json:"platform" doc:"The platform's check on this step: the published platform map names its gate block; false is a check only the Stages' delivery declarations add (added by the services), however many Stages run it"`
 }
 
 // MovingChange is one change that has not concluded, where it is on its ladder.
@@ -306,12 +306,14 @@ func deliveryLadders(stages []delivery.StageObject, ops []delivery.OperationObje
 }
 
 // markPlatform sets Platform on every gate of ladders: a gate the platform
-// map names, or one every Stage on the step runs, counted on wide, the same
-// step over every Stage the caller may read (the step of the ladder of the
-// same id, else of any ladder; ladders' own when wide has neither). A gate
-// of the wide step that no Stage the read kept runs is listed too, with no
-// Stage and clear (nothing the read kept waits on it), so a read narrowed to
-// a team or a service lists and counts the step's checks as the fleet's does.
+// map names (its YAML declares the gate block on the step) is the platform's;
+// any other is added by the services' Stages, however many run it (unified
+// audit round 1, U11: one rule, so the map's counts match the YAML plus the
+// Stages). A gate of wide, the same step over every Stage the caller may read
+// (the step of the ladder of the same id, else of any ladder; ladders' own
+// when wide has neither), that no Stage the read kept runs is listed too,
+// with no Stage and clear (nothing the read kept waits on it), so a read
+// narrowed to a team or a service lists the step's checks as the fleet's does.
 func markPlatform(ladders, wide []DeliveryLadder) {
 	for i := range ladders {
 		for k := range ladders[i].Segments {
@@ -326,9 +328,7 @@ func markPlatform(ladders, wide []DeliveryLadder) {
 				return cmp.Compare(slices.Index(mapGateOrder, a.Type), slices.Index(mapGateOrder, b.Type))
 			})
 			for g := range seg.Gates {
-				gate := &seg.Gates[g]
-				j := slices.IndexFunc(w.Gates, func(x SegmentGate) bool { return x.Type == gate.Type })
-				gate.Platform = gate.Block != "" || (j >= 0 && w.Stages > 0 && w.Gates[j].Stages >= w.Stages)
+				seg.Gates[g].Platform = seg.Gates[g].Block != ""
 			}
 		}
 	}

@@ -155,6 +155,8 @@
   const pitMin = $derived(rv.min);
   const pitMax = $derived(rv.max);
   // the typed moment is judged as it is typed, by the rule the restore gate refuses by (cold test 12 B1)
+  // a moment the field holds as UTC, '' while it holds none Pacto can read (a half-typed date never throws)
+  const isoAt = (v: string) => { const t = Date.parse(v); return Number.isNaN(t) ? '' : new Date(t).toISOString(); };
   const pitLive = $derived(op?.[0] === 'restore' && f.from === 'pitr' && box && f.pitr ? rv.refusal(new Date(f.pitr)) : '');
   const pitMsg = $derived(box ? pitLive || (!f.pitr ? err.pitr ?? '' : '') : err.pitr ?? '');
   const ptDays = $derived(facts?.pointInTimeDays ?? null);
@@ -186,12 +188,12 @@
     resume: `Promotions of ${svc} into ${at || env} continue from where they waited.`,
     rollback: `${svc} goes back to the previous digest in ${at || env}; the record cites both digests.`,
     promote: `${svc} ${cand?.version || 'its candidate'} replaces what runs in ${at || env} once its gates pass; a consumer the change breaks is asked first.`,
-    restore: restoreImpact({ box: cfgQ(o), svc, consumers: consumers === 0 ? 'none' : cons, ns: stage?.namespace ?? '', tns: f.tns.trim(), snapshot: f.from === 'snapshot' ? f.snap : '', at: f.from === 'pitr' && f.pitr && !pitLive ? new Date(f.pitr).toISOString() : '', pick: f.from === 'pitr' }),
+    restore: restoreImpact({ box: cfgQ(o), svc, consumers: consumers === 0 ? 'none' : cons, ns: stage?.namespace ?? '', tns: f.tns.trim(), snapshot: f.from === 'snapshot' ? f.snap : '', at: f.from === 'pitr' && !pitLive ? isoAt(f.pitr) : '', pick: f.from === 'pitr' }),
     backup: `A backup of ${box || 'the database'} is taken now in ${at || env}, outside its schedule; ${svc} and ${cons} keep running as they are.`,
     'break-glass': `One identity gets elevated access to ${svc}'s namespace in ${at || env} until the window ends; ${cons} ${one ? 'keeps' : 'keep'} being served unless that identity changes ${svc}; every call is recorded.`,
   } as Record<string, string>)[o[0]];
   const extra = (o: Op) => ({
-    restore: (f.from === 'pitr' ? ` --point-in-time ${f.pitr ? new Date(f.pitr).toISOString() : '<time>'}` : f.snap ? ` --snapshot ${f.snap}` : '') + (f.tns.trim() ? ` --target-namespace ${f.tns.trim()}` : ''),
+    restore: (f.from === 'pitr' ? ` --point-in-time ${isoAt(f.pitr) || '<time>'}` : f.snap ? ` --snapshot ${f.snap}` : '') + (f.tns.trim() ? ` --target-namespace ${f.tns.trim()}` : ''),
     'scale-override': ` --replicas ${f.replicas || '<replicas>'} --expires-at ${expiresAt(f.expires)}`,
     'break-glass': ` -n ${stage?.namespace || '<namespace>'} --role ${f.role} --minutes ${BG_MIN[f.dur] ?? 60}`,
     rollback: ` --undoes ${undo?.op.split('/').pop() || '<operation>'}`,
@@ -338,7 +340,7 @@
     namespace: stage!.namespace, stage: stage!.stage, type: o[3], reason: f.reason.trim() || undefined,
     ...(o[0] === 'promote' ? { to: cand?.to, ...(f.behalf.trim() ? { onBehalfOf: f.behalf.trim() } : {}) } : {}),
     ...(o[0] === 'backup' ? { restore: { ...(cfgQ(o) ? { configuration: cfgQ(o) } : {}) } } : {}),
-    ...(o[0] === 'restore' ? { restore: { ...(cfgQ(o) ? { configuration: cfgQ(o) } : {}), ...(f.from === 'pitr' ? (Number.isNaN(+new Date(f.pitr)) ? {} : { pointInTime: new Date(f.pitr).toISOString() }) : f.snap ? { snapshot: f.snap } : {}), ...(f.tns.trim() ? { targetNamespace: f.tns.trim() } : {}) } } : {}),
+    ...(o[0] === 'restore' ? { restore: { ...(cfgQ(o) ? { configuration: cfgQ(o) } : {}), ...(f.from === 'pitr' ? (isoAt(f.pitr) ? { pointInTime: isoAt(f.pitr) } : {}) : f.snap ? { snapshot: f.snap } : {}), ...(f.tns.trim() ? { targetNamespace: f.tns.trim() } : {}) } } : {}),
     ...(params(o) ? { params: params(o) } : {}),
   });
   // The one confirm: Pacto plans the operation (a rollback is the undo the Stage offers for the change it runs),

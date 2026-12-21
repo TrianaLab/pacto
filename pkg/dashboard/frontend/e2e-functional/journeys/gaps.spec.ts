@@ -493,8 +493,8 @@ test.describe('UC-BUILD-WRITE', () => {
   // card opens it, and the dialog shows the server's plan before it signs or saves a draft
   for (const [goal, kind] of [['offer', 'offering'], ['golden-path', 'golden path']]) {
     test(`[UC-BUILD-WRITE] edge: creating from the ${kind} Pacto found opens the Declare dialog with its plan`, async ({ page }) => {
-      await open(page, `#/build/new?goal=${goal}&step=1`);
-      await pickFirst(page);
+      // a found offering is offered from The catalog on its one accept path (U42); a found template from the Found pick
+      if (goal === 'offer') { await open(page, '#/build/catalog', { as: 'pat' }); /* team platform offers what Pacto found (flow audit C1) */ await view(page).locator('[data-bk-accept]').first().click({ timeout: 8000 }); } else { await open(page, `#/build/new?goal=${goal}&step=1`); await pickFirst(page); }
       const d = page.getByRole('dialog');
       await expect(d.getByRole('heading', { level: 2 })).toContainText('Declare');
       const owner = d.locator('[data-declf="owner"]');

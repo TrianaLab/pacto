@@ -266,6 +266,8 @@ func writePrompts(b *strings.Builder, s func(string) bool) {
 func writeResources(b *strings.Builder, s func(string) bool) {
 	b.WriteString("\n## Resources\n\n")
 	b.WriteString("- " + agentContextURI + ": this text, for the tools of the server you read it from.\n")
+	// every server serves the refusal catalog (registerRefusals), which every tool's output schema points at (U53)
+	b.WriteString("- " + refusalsURI + ": every refusal code's meaning, the next CLI step, the MCP tool to call and whether only a person clears it.\n")
 	for _, f := range flowResourceDocs {
 		if s(f.uri) {
 			fmt.Fprintf(b, "- %s: %s\n", f.uri, f.about)

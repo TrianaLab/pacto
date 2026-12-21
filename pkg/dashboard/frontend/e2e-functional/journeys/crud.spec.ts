@@ -36,6 +36,10 @@ const SVC = fx('payments-service');
 const OFFER = 'postgresql';
 const GP = 'http-service';
 
+// otherTeam: a team Pacto reads that is not the field's value now, picked from the owner field's list (one picker, fed
+// from the fleet: a team that does not exist is refused)
+const otherTeam = async (d: Locator) => { const f = d.locator('[data-owf="team"]'); const cur = await f.inputValue(); const vs = await d.locator('[data-entity-fld="team"] + datalist option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value)); const t = vs.find((v) => v !== cur)!; await f.fill(t); return t; };
+
 test.describe('CRUD: offerings and golden paths', () => {
   test('[UC-OFFER-AUTHOR] happy: Edit on an offering plans its next version with the new summary', async ({ page }) => {
     // one ownership rule (builder round 10 C23, cold test 11 B5): alice, outside team platform, proposes the change to it
@@ -84,9 +88,9 @@ test.describe('CRUD: offerings and golden paths', () => {
     await inMore(page, `[data-owedit="golden-path:${GP}"]`);
     const d = dlg(page);
     await expect(d).toContainText(`Change owner ${GP}`);
-    await d.locator('[data-owf="team"]').fill('platform-e2e');
+    const t = await otherTeam(d);
     await d.locator('[data-cf-review]').click();
-    await planShows(d, 'platform-e2e');
+    await planShows(d, t);
     await closes(page);
   });
   test('[UC-GP-ACCEPT] edge: Delete golden path plans the delete and names who it affects before anything publishes', async ({ page }) => {
@@ -219,9 +223,9 @@ test.describe('CRUD: a service owner and its contact routes', () => {
   test('[UC-OWNERS] happy: Edit owner reassigns the team and plans the service\'s next version', async ({ page }) => {
     const d = await openOwner(page);
     await expect(d, 'the one owner dialog').toContainText('Change owner');
-    await d.locator('[data-owf="team"]').fill('platform-e2e');
+    const t = await otherTeam(d);
     await d.locator('[data-cf-review]').click();
-    await planShows(d, 'platform-e2e');
+    await planShows(d, t);
     await closes(page);
   });
   test('[UC-OWNERS] happy: + Add a contact route plans the service\'s next version with the new route', async ({ page }) => {
@@ -732,8 +736,9 @@ test.describe('CRUD: operations (Delivery decisions)', () => {
     const again = view(page).locator('[data-askagain]');
     await expect(again, 'Ask again with changes opens a new request').toBeVisible();
     await again.click();
-    await expect(page, 'the Stage\'s dialog of the same type opens for the new request').toHaveURL(/#\/stages\/payments-worker\/[^?]+\?op=rollback/);
-    await expect(dlg(page)).toContainText('Roll back');
+    // the Stage's dialog of the same type opens for the new request, once: the page consumes ?op, so a reload never reopens it
+    await expect(dlg(page), 'the Stage\'s dialog of the same type opens for the new request').toContainText('Roll back');
+    await expect(page, 'on the Stage\'s page, its ?op consumed').toHaveURL(/#\/stages\/payments-worker\/[^?]+$/);
   });
 });
 

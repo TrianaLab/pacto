@@ -485,7 +485,10 @@ function drawDots(ctx: CanvasRenderingContext2D, s: Scene, a1: number, inView: (
     n++;
     if (p.vis === 2) { ghosts.push(p); continue; }
     if (isDim(s, p)) { dim.push(p); continue; }
-    if (s.mode?.kind === 'security') { unknown.push(p); continue; } // an external system is grey context: not judged
+    // an external system is grey context: not judged; with no evidence read every service is Unknown, else a carrier
+    // of an open advisory is drawn as an error (the rest is dimmed context above)
+    if (s.mode?.kind === 'security' && !s.mode.carriers) { unknown.push(p); continue; }
+    if (s.mode?.kind === 'security') { errors.push(p); const a = fills.get(P.err); if (a) a.push(p); else fills.set(P.err, [p]); continue; }
     if (p.node.inferred) { hollow[0][0].push(p); continue; }
     if (p.node.external) { hollow[1][0].push(p); continue; }
     if (s.lens === 'both' && p.node.match === 'expected-only') { hollow[2][0].push(p); continue; }

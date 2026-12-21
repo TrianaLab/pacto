@@ -112,6 +112,7 @@ Each prompt leads you through one flow over the tools this server serves; a step
 ## Resources
 
 - pacto://agent-context: this text, for the tools of the server you read it from.
+- pacto://refusals: every refusal code's meaning, the next CLI step, the MCP tool to call and whether only a person clears it.
 - pacto://flows/attention: what needs your attention, most severe first (the start of pacto_investigate).
 - pacto://flows/stages: the Stages you may list and what each runs (the start of pacto_promote).
 - pacto://flows/offerings: the offerings you may consume (the start of pacto_create_infrastructure).

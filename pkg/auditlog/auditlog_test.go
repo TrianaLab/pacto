@@ -388,6 +388,20 @@ func TestReadEnvironmentFilterKeepsTheEventsAboutIt(t *testing.T) {
 	}
 }
 
+// Within keeps the events of the objects the Showing scope holds (U37).
+func TestReadWithinKeepsTheScopesObjects(t *testing.T) {
+	f := &fakeRegistry{tags: map[string]map[string]ociindex.Descriptor{"ghcr.io/acme/svc": {
+		"p": desc("p1", "contract", "published", "ci", "payments", "", now.Add(-2*time.Hour)),
+		"o": desc("o1", "contract", "published", "ci", "orders", "", now.Add(-time.Hour)),
+	}}}
+	ix := ociindex.New(f, ociindex.Options{Now: func() time.Time { return now }})
+	_ = ix.SyncAll(t.Context(), []string{"ghcr.io/acme/svc"})
+	p, _ := Reader{Index: ix, Paths: []string{"ghcr.io/acme/svc"}}.Read(Filter{Within: func(o string) bool { return o == "orders" }}, nil)
+	if p.Total != 1 || p.Events[0].Object != "orders" {
+		t.Fatalf("within orders = %+v", p.Events)
+	}
+}
+
 func TestEventCodeFromAnnotation(t *testing.T) {
 	refused := desc("x1", "decision", "refused", "agent:refunds-agent on behalf of alice@acme.io", "payments", "", now.Add(-time.Hour))
 	refused.Annotations[ociindex.AnnCode] = "AgentsMayNotApprove"

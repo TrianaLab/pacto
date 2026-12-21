@@ -212,8 +212,10 @@ export const LEVELS = ['observe', 'advise', 'auto-nonbreaking', 'autonomous'];
 // an autonomy level in words, never the enum
 const LEVEL_W: Record<string, string> = { observe: 'observe only', advise: 'advice only', 'auto-nonbreaking': 'on its own for non-breaking changes', autonomous: 'on its own' };
 export const levelWords = (l: string) => LEVEL_W[l] ?? l;
-// a Stage "goes to" a level by its name: "goes to advise", never "goes to advice only"
-const GOES_W: Record<string, string> = { advise: 'advise' };
+// what a Stage does at a level, as a sentence's verb (unified audit round 1, U47): "payments in prod promotes on its own",
+// never "goes to on its own"
+const DOES_W: Record<string, string> = { observe: 'only observes', advise: 'only advises', 'auto-nonbreaking': 'promotes non-breaking changes on its own', autonomous: 'promotes on its own' };
+const doesWords = (l: string) => DOES_W[l] ?? `moves to ${levelWords(l)}`;
 const onItsOwn = (r: Row) => LEVELS.indexOf(r.level ?? '') >= 2;
 // autoReach on the real read: the last environment of the ladder that every Stage of the service there reaches with no
 // person, counted from the start; an environment with no Stage Pacto can read stops it (unknown is never "on its own").
@@ -482,7 +484,7 @@ export const readRaw = (sq: ReturnType<typeof scopeQuery>) => { return cached(`d
   // the sidebar's
   const [read, inbox, inflight, autonomy, , clusters, decl, drafts] = await Promise.all([readEnvironments(sq), api.deliveryInbox({}).catch(() => null), api.deliveryInflight(sq).catch(() => null), readAutonomy(sq).catch(() => null), readCaller(), readClusters().catch(() => null), cached('dlv:settings', () => api.blockList({ kind: 'settings', pageSize: 1 })).then((l) => l.blocks?.[0]?.ref ?? '', () => ''), readDrafts()]);
   // a preview this browser just started is listed at once, before the fleet snapshot lists it (startedHere)
-  // the previews this tab started load with the read that needs them, outside the first-load budget
+  // (read on demand: the preview flow stays out of the first load, firstLoadBudget)
   const here = await (await import('../previews.ts')).startedHere((read.temporary ?? []).map((t) => t.name));
   const env = here.length ? { ...read, temporary: [...(read.temporary ?? []), ...here] } : read;
   // the board pages its services, so the paused Stages and the production Stages are read over every service: a paused
@@ -713,7 +715,7 @@ export async function raisePlan(id: string, plan = api.deliveryPlan): Promise<Ac
   const p = parseP(id); if (!p) return null;
   const pl = await plan(reqOf(p));
   const refusedTo = pl.predicted === 'Rejected' ? `Pacto predicts a refusal${pl.question ? `: ${pl.question}` : pl.conflicts?.length ? `: ${pl.conflicts.join('; ')}` : ''}. Nothing is asked.` : '';
-  return { refused: refusedTo || undefined, title: `Ask: ${p.stage} goes to ${GOES_W[p.level] ?? levelWords(p.level)}`, plan: pl.next?.length ? pl.next : [`Predicted: ${pl.predicted}`], impact: pl.floor?.consumers?.length ? `${plural(pl.floor.consumers.length, 'consumer')} ${pl.floor.consumers.length === 1 ? 'decides' : 'decide'} the floor: ${pl.floor.consumers.join(', ')}.` : 'No consumer makes the floor.', why: pl.question || 'Anyone who may create an operation in this namespace can request it; the apiserver decides.', signed: true, done: `Asked: ${p.stage} to ${levelWords(p.level)}`, facts: [...(pl.verdicts ?? []).map((v) => [`${cap(gateWords(v.gate))} gate`, `${RESULT[v.result] ?? v.result}${v.message ? ': ' + v.message : ''}`] as [string, string]), ...waveFacts(pl)] };
+  return { refused: refusedTo || undefined, title: `Ask that ${p.stage} ${doesWords(p.level)}`, plan: pl.next?.length ? pl.next : [`Predicted: ${pl.predicted}`], impact: pl.floor?.consumers?.length ? `${plural(pl.floor.consumers.length, 'consumer')} ${pl.floor.consumers.length === 1 ? 'limits' : 'limit'} how far it may go on its own: ${pl.floor.consumers.join(', ')}.` : 'No consumer limits how far it may go on its own.', why: pl.question || 'Anyone who may create an operation in this namespace can request it; the apiserver decides.', signed: true, done: `Asked that ${p.stage} ${doesWords(p.level)}`, facts: [...(pl.verdicts ?? []).map((v) => [`${cap(gateWords(v.gate))} gate`, `${RESULT[v.result] ?? v.result}${v.message ? ': ' + v.message : ''}`] as [string, string]), ...waveFacts(pl)] };
 }
 // Undo inside the window writes nothing; once proposed, the request is withdrawn (delivery-cancel)
 export const raiseConfirm = (id: string, propose = api.deliveryPropose): Done => {
