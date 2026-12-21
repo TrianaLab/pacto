@@ -10,7 +10,8 @@
 // environments, clusters and services): a label plate (a model's name plate, a signpost, a pill, a conduit's label) never
 // covers drawn geometry under it (another model, a step's side face, the track: elementsFromPoint below the plate), and
 // every drawn object (model, area, signpost: IsoStage's data-entity) maps to exactly one model entity: none without one,
-// no entity drawn as two models and no entity named twice. A canvas drawing (the Home fleet map) places its own labels
+// no entity drawn as two models and no area named twice (a cluster's areas on several steps are one entity, each
+// (cluster, environment) area named on its own signpost). A canvas drawing (the Home fleet map) places its own labels
 // clear of its dots (src/lib/fleetMap/render.ts) and is checked by the first part only. Their self-check: a copy of a
 // signpost laid over a model of the Stage scene must fail both.
 import { browser, pool, routes, finish, shardOf } from './paths-lib.mjs';
@@ -79,9 +80,11 @@ const check = (deep = false) => {
     // one drawn object per model entity
     const objs = [...root.querySelectorAll('g.iso-n, g.iso-p, g.iso-sign')];
     for (const o of objs) if (!o.getAttribute('data-entity')) out.push(`drawn object ${desc(o)} "${(o.getAttribute('aria-label') || o.textContent || '').trim().slice(0, 40)}" maps to no model entity`);
-    const count = (sel) => { const m = new Map(); for (const o of root.querySelectorAll(sel)) { const k = o.closest('[data-entity]')?.getAttribute('data-entity'); if (k) m.set(k, [...(m.get(k) || []), (o.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 30)]); } return m; };
+    // a name counts per area: a cluster's areas on several steps share its entity, and each (cluster, environment) area is
+    // named on its own signpost (data-area); two names for one area still fail
+    const count = (sel, area = false) => { const m = new Map(); for (const o of root.querySelectorAll(sel)) { const g = o.closest('[data-entity]'), e = g?.getAttribute('data-entity'), a = area && g.getAttribute('data-area'), k = e && (a ? `${e} (area ${a})` : e); if (k) m.set(k, [...(m.get(k) || []), (o.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 30)]); } return m; };
     for (const [k, v] of count('g.iso-n > use')) if (v.length > 1) out.push(`entity ${k} is drawn as ${v.length} models`);
-    for (const [k, v] of count('g.iso-n > .pl, g.iso-sign')) if (v.length > 1) out.push(`entity ${k} is named ${v.length} times: ${v.map((t) => `"${t}"`).join(', ')}`);
+    for (const [k, v] of count('g.iso-n > .pl, g.iso-sign', true)) if (v.length > 1) out.push(`entity ${k} is named ${v.length} times: ${v.map((t) => `"${t}"`).join(', ')}`);
   }
   st.remove(); window.scrollTo(0, 0); return out;
 };

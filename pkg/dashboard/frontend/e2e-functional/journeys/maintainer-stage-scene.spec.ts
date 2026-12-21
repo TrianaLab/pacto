@@ -29,11 +29,14 @@ test.describe('UC-PROMOTE', () => {
       const st = view(page).locator('.iso-stage');
       const svg = st.locator('svg.iso-svg');
       await expect(svg.locator('g.iso-n').first()).toBeVisible();
-      // one cluster, one name: no "this cluster" beside hub-eu-west, no clump of boxes standing for the cluster
+      // one cluster, named on each of its areas: no "this cluster" beside hub-eu-west, no clump of boxes standing for the
+      // cluster, and each (cluster, environment) area carries its own signpost
       await expect(svg.locator('text', { hasText: 'this cluster' })).toHaveCount(0);
       await expect(svg.locator('use[href="#iso-m-cluster-member"]')).toHaveCount(0);
-      await expect(svg.locator('g.iso-sign', { hasText: 'hub-eu-west' })).toHaveCount(1);
       await expect(svg.locator('g.iso-p.cluster[data-entity="cluster:hub-eu-west"]')).toHaveCount(2);
+      const signs = svg.locator('g.iso-sign[data-entity="cluster:hub-eu-west"]');
+      await expect(signs).toHaveCount(2);
+      expect(new Set(await signs.evaluateAll((gs) => gs.map((g) => g.getAttribute('data-area')))).size).toBe(2);
       // the service is one object on the cluster in each environment, named by what runs there
       const on = svg.locator('g.iso-n[data-entity^="stand:payouts-service/"]');
       await expect(on).toHaveCount(2);

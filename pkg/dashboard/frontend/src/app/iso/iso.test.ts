@@ -208,7 +208,7 @@ describe('the scenes on real data', () => {
   });
   it('draws a Build ladder with its declared offerings and the services that provide them', () => {
     const sc = ladderScene({ id: 'l', name: 'default', path: ['dev', 'prod'], gates: {}, services: 3 }, [{ id: 'dev', name: 'dev', envs: [{ name: 'eu', st: 'held' }] }], [{ n: 'redis', v: '7', life: 'active', prov: 'declared', src: 'provided by cache-svc' }, { n: 'seen', v: '', life: 'unknown', prov: 'inferred', src: '' }]);
-    // the cluster is an area on its step, named once, never a model
+    // the cluster is an area on its step, named on it, never a model
     expect(sc.nodes.map((n) => n.name)).toEqual(['default', 'redis', 'cache-svc']);
     expect(sc.plats.filter((p) => p.ent === 'cluster:eu').map((p) => p.label)).toEqual(['eu']);
     expect(sc.plats.find((p) => p.label === 'dev')!.state).toBe('attention');
@@ -717,8 +717,8 @@ describe('cold test 14 M2: the edit camera after a draft change', () => {
   });
 });
 
-/* ── One drawn object per model entity (maintainer 2026-12-21): a cluster in an environment is one area named once in the
-   drawing, the service one object on it, and the caption says what is happening ── */
+/* ── One drawn object per model entity (maintainer 2026-12-21): a cluster in an environment is one area named on its own
+   signpost, the service one object on it, and the caption says what is happening ── */
 describe('one drawn object per model entity', () => {
   const cl = (name: string): INode => ({ kind: 'cluster-member', name, state: 'ok' });
   const rung = (env: string, cs: string[]) => ({ env: { kind: 'environment', name: env, state: 'ok' as const }, clusters: cs.map(cl) });
@@ -727,13 +727,13 @@ describe('one drawn object per model entity', () => {
     expect(R.rows.map((r) => r.map((c) => c?.name ?? null))).toEqual([['a', 'b'], ['c', 'b'], ['c', 'b', 'a']]);
     expect([R.more, R.n]).toEqual([[0, 0, 1], 3]);
   });
-  it('ladderStack draws one area per cluster and step, names each cluster once and stands one object for the service on it', () => {
+  it('ladderStack draws one area per cluster and step, names each area and stands one object for the service on it', () => {
     const nodes: INode[] = [], plats: IPlat[] = [], edges: IEdge[] = [];
     const svcOn = (env: string, c: string, kind: string): { n: INode; cluster: string } => ({ cluster: c, n: { kind: 'service', name: 'v1', ent: `stand:${env}/${c}`, state: 'ok', sub: `x · ${kind}` } });
     ladderStack({ add: (o) => { o.id = nodes.length; nodes.push(o); return o; }, plats, edges, expanded: true, ladder: { kind: 'service', name: 'svc', state: 'ok' },
       rungs: ['test', 'prod'].map((env) => ({ ...rung(env, ['hub']), stages: [svcOn(env, 'hub', 'Stage')], targets: [svcOn(env, 'hub', 'target w')] })) });
     const areas = plats.filter((p) => p.ent === 'cluster:hub');
-    expect(areas.map((p) => p.label)).toEqual(['hub', '']);
+    expect(areas.map((p) => p.label)).toEqual(['hub', 'hub']);
     expect(nodes.filter((n) => n.kind === 'cluster-member')).toEqual([]);
     const on = nodes.filter((n) => n.ent?.startsWith('stand:'));
     expect(on.map((n) => n.ent)).toEqual(['stand:test/hub', 'stand:prod/hub']);
@@ -755,13 +755,14 @@ describe('one drawn object per model entity', () => {
     const sc = stagesScene({ ...m, state: 'ok' });
     expect(sc.note!.startsWith(d.said)).toBe(true);
     expect(sc.note).not.toMatch(/this cluster/);
-    // every drawn object maps to one entity: no entity is two models, none is named twice
+    // every drawn object maps to one entity: no entity is two models, no model or area is named twice, and each area of
+    // the cluster (one per environment) carries its own name
     const L = scene(sc);
     const ents = L.nodes.map((o) => o.ent);
     expect(new Set(ents).size).toBe(ents.length);
-    const names = [...L.nodes.filter((o) => o.plate).map((o) => o.ent), ...L.signs.map((g) => g.ent)];
+    const names = [...L.nodes.filter((o) => o.plate).map((o) => o.ent), ...L.signs.map((g) => `${g.ent} ${g.area}`)];
     expect(new Set(names).size).toBe(names.length);
-    expect(L.signs.filter((g) => g.text === 'hub-eu-west')).toHaveLength(1);
+    expect(L.signs.filter((g) => g.text === 'hub-eu-west').map((g) => g.ent)).toEqual(['cluster:hub-eu-west', 'cluster:hub-eu-west']);
   });
   it('names each cluster beside the environment when the environments run on different clusters', () => {
     const m = hubSvc({}); m.targets[1] = { ...m.targets[1], cluster: 'eu-prod' }; m.dlv!.rows[1] = { ...m.dlv!.rows[1], cluster: 'eu-prod' };
