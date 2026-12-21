@@ -17,6 +17,9 @@ import { startLive } from './data/live.svelte.ts';
 import { installPalette, installAccept } from './data/api/home.ts';
 import { installDrafts } from './data/api/drafts.ts';
 import { takeSignInLink } from '../lib/signInLink.ts';
+import { trackParams } from './data/urlParams.ts';
+// every read of an address parameter is recorded from the first one on, so a page can say which it ignored (U26)
+trackParams();
 
 // a sign-in link from the chart's NOTES (#token=) leaves the address before the router reads it
 takeSignInLink();
