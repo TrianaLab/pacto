@@ -49,7 +49,7 @@ func TestBlockPrintsDrafts(t *testing.T) {
 	buf.Reset()
 	pv := block.Preview{ID: "p1", Environment: "preview-p1", Steps: []block.PublishStep{{Status: block.StepDrafted, Kind: block.KindService, Name: "pay", Ref: "oci://reg.example/acme/pay:draft-3"}}}
 	if err := printPreview(cmd, viper.New(), "text", pv); err != nil ||
-		!strings.Contains(buf.String(), "drafted only: the environment preview-p1 starts once a person publishes these drafts") || strings.Contains(buf.String(), "read it with") {
+		!strings.Contains(buf.String(), "drafted only: the environment preview-p1 does not exist yet and no address answers; it starts once a person publishes these drafts") || strings.Contains(buf.String(), "until") || strings.Contains(buf.String(), "read it with") {
 		t.Fatal(err, buf.String())
 	}
 }

@@ -2700,14 +2700,19 @@ export interface components {
             changeSet: string;
             /** @description The preview's environment, preview-<id>: read it with pacto fleet get --environment <name> or pacto_fleet_get environment */
             environment: string;
-            /** @description When the promoter retires the environment, RFC 3339 */
-            expires: string;
+            /** @description When the promoter retires the environment, RFC 3339; absent while the preview is drafted only, since its lifetime counts from when a person starts it */
+            expires?: string;
             /** @description The preview's id */
             id: string;
             /** @description The intent digests of the reviewed plans, in the order given: the ordered publish writes them unchanged */
             reviewed: string[] | null;
             /** @description Each previewed revision in publish order; steps[i] runs reviewed change i */
             steps: components["schemas"]["Block.PublishStep"][] | null;
+            /**
+             * Format: int64
+             * @description How long the environment lives once it starts, in minutes
+             */
+            ttlMinutes: number;
         };
         "Block.PublishStep": {
             /** @description The refusal code of a failed block */
