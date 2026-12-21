@@ -900,7 +900,7 @@ export async function readRepository(path: string): Promise<RepositoryEntityDeta
 // Each page's read (the area's pages in views/arrives/index.ts): Build and its pages, Create, the registry,
 // Welcome, Settings, an advisory and a repository.
 export async function readBuildPage() {
-  const [map, cat, prov, caps] = await Promise.all([readMap(), soft(catalogWithFacts()), soft(Promise.resolve().then(() => api.fleetProviders())), soft(Promise.resolve().then(() => api.capabilities()))]);
+  const [map, cat, prov, caps] = await Promise.all([readMap(), soft(catalogWithFacts()), soft(cached('providers', () => Promise.resolve().then(() => api.fleetProviders()))), soft(Promise.resolve().then(() => api.capabilities()))]);
   // nothing read at all (the engine or the server did not answer): the page says why with its Try again, never a blank map
   if (!map && !cat) await readEnv();
   // the integrations the list names: the products Pacto builds on that it detected answering (Flux applies, Crossplane
@@ -918,7 +918,7 @@ export async function readCreatePage(r: Route) {
   if (!CF_KINDS.includes(goal[0])) return { ...base, map: await readMap() };
   const offer = goal[0] === 'offer';
   // New offering starts from what Pacto found: it reads that, never the whole catalog
-  const [cat, releases, teams, reg, prov, joins] = await Promise.all([offer ? foundOfferings() : readCatalog(), offer ? readReleases() : null, readTeams(), readRegistry(), offer ? soft(api.fleetProviders()) : null,
+  const [cat, releases, teams, reg, prov, joins] = await Promise.all([offer ? foundOfferings() : readCatalog(), offer ? readReleases() : null, readTeams(), readRegistry(), offer ? soft(cached('providers', () => Promise.resolve().then(() => api.fleetProviders()))) : null,
     offer ? soft(readClusters()) : null]);
   // Where can teams use it? edits the offering's environments on the platform map draft (AvailEdit)
   const map = offer ? await readMap() : null;

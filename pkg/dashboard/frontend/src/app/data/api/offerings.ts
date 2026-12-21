@@ -511,7 +511,7 @@ export function offeringCode(o: Off, decl: Off['decl'], cmd: string, mcp: string
 export type Engine = { name: string; cluster: string; status: string; inferred: boolean };
 export function engines(): Promise<Engine[] | null> {
   return cached('offerings:engines', async () => {
-    const r: ProvidersResult | null = await api.fleetProviders().catch(() => null);
+    const r: ProvidersResult | null = await cached('providers', () => api.fleetProviders()).catch(() => null);
     if (!r) return null;
     return (r.providers ?? []).filter((p) => (p.usedFor ?? []).some((u) => /^provisioning engine/.test(u))).map((p) => ({ name: p.name, cluster: p.cluster ?? '', status: p.status, inferred: p.provenance === 'inferred' }));
   });
