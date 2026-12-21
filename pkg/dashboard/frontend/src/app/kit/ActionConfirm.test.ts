@@ -27,6 +27,13 @@ describe('the confirm step accepts each gate it cannot tell', () => {
     boxes[0].click(); flushSync();
     expect(btn.disabled).toBe(false);
   });
+  // cold test 15 M6: the gates sit right after What will happen, above the facts, never below the fold behind the footer
+  it('draws the gates before the facts', () => {
+    ui.dialog = { kind: 'x' } as never; const d = document.createElement('div'); document.body.append(d);
+    app = mount(ActionConfirm, { target: d, props: { id: 'approve:payments/op-1', plan: { title: 'Approve: pw', plan: ['moves prod'], checks, facts: [['Signer', 'alice']] } as never } }); flushSync();
+    const gates = d.querySelector('.checklist')!, facts = d.querySelector('.dlg-facts')!;
+    expect(gates.compareDocumentPosition(facts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
   it('asks nothing on a Reject', () => {
     const d = put('hold:payments/op-1');
     expect(d.querySelectorAll('[data-accept-gate]')).toHaveLength(0);
