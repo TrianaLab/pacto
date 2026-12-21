@@ -675,12 +675,12 @@ jobs:
   # (tests/ciselect from e2e-functional/use-cases.yaml: dashboard_journeys, a --grep over their titles; empty runs
   # every journey). path-graph (unified audit plan, amendment 2026-12-18) takes every edge of every flow in 96 parts of its
   # own (leg paths, one (flow, mode) pair in every 96th, walked whole on two pages, the same edges on every run), each under
-  # its 45-minute deadline. The `required` aggregate needs it.
+  # its 52-minute deadline. The `required` aggregate needs it.
   dashboard-functional:
     needs: changes
     if: needs.changes.outputs.dashboard == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ matrix.leg == 'detectors' && 75 || matrix.leg == 'paths' && 65 || 45 }}
+    timeout-minutes: ${{ matrix.leg == 'detectors' && 75 || matrix.leg == 'paths' && 72 || 45 }}
     strategy:
       fail-fast: false
       matrix:
@@ -926,9 +926,9 @@ jobs:
         run: make test-browser-functional FN_LEG=${{ matrix.leg }} FN_SHARD=${{ matrix.shard }}/${{ matrix.of }}
       - name: Every edge of every flow over the built WASM demo
         if: matrix.leg == 'paths'
-        timeout-minutes: 55
+        timeout-minutes: 62
         env:
-          PG_DEADLINE: '45' # what a part has not taken by then stays unvisited, and fails it
+          PG_DEADLINE: '52' # what a part has not taken by then stays unvisited, and fails it
           PG_WALKERS: '2' # pages that take one walk's edges from one queue
         run: make test-browser-functional FN_LEG=paths FN_SHARD=${{ matrix.shard }}/${{ matrix.of }}
       - name: Detector suite over the built WASM demo

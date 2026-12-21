@@ -154,7 +154,7 @@ async function walk(B, seed, mode) {
   const walker = async () => { const p = await B.page({ live }); let start = null;
   const replay = async (pth, fresh0 = false, slow = false) => { let fresh = fresh0 || !start || !SOFT;
     if (!fresh && (await p.writes())) { fresh = true; softMiss++; } /* the last walk wrote to the engine: its registry is no longer the seed's */
-    if (!fresh) { await p.soft(seed); let s0 = await senseKeep(p).catch(() => null); if (s0 && s0.fp !== start) { await p.settle(); s0 = await senseKeep(p).catch(() => null); } if (!s0 || s0.fp !== start) { fresh = true; softMiss++; } else softHit++; }
+    if (!fresh) { await p.soft(seed); let s0 = await senseKeep(p).catch(() => null); if (s0 && s0.fp !== start) { await p.settle(); s0 = await stable(p); } /* a page that reads its data again after the reset: its start once it stands still */ if (!s0 || s0.fp !== start) { if (softMiss < 3) { const a = new Set(start.split('|')), b = new Set((s0?.fp ?? '').split('|')); lines.push(`${seed} | ${tag} | (soft reset) | the start differs: +${[...b].filter((x) => !a.has(x)).slice(0, 4).join(', ')} -${[...a].filter((x) => !b.has(x)).slice(0, 4).join(', ')}`.slice(0, 400)); } fresh = true; softMiss++; } else softHit++; }
     if (fresh) { await p.open(seed, { early }); if (!early && (!start || (await senseKeep(p).catch(() => null))?.fp !== start)) await p.settle(); /* open() settled already: a start that matches needs no second wait */ if (!start) start = (await senseKeep(p)).fp; }
     // each step of the path waits for its control as the edge's own does (a control a late read draws), so a heavy flow's
     // replay never loses its way on a control that was only still drawing
@@ -208,7 +208,7 @@ async function walk(B, seed, mode) {
       else if (pth.length && pth[pth.length - 1].key === a.key && (pth[pth.length - 1].nth || 0) === (a.nth || 0)) outs.push('in place: the same control again, already done');
       else if (a.kind !== 'fold') { outs.push('FAIL nothing happened'); F(`${w2} @ ${b.hash}`, `${a.kind} "${a.label}" did nothing`); }
       lines.push(`${seed} | ${tag} | ${w2} | ${outs.join(' · ') || 'in place'}`); };
-    const ws = [w0, ...(await Promise.all(Array.from({ length: Math.max(0, (+process.env.PG_WALKERS || 2) - 1) }, walker)))]; let next = 0, busy = 0;
+    const ws = [w0, ...(await Promise.all(Array.from({ length: Math.max(0, (+process.env.PG_WALKERS || 2) + (heavy(ROUTE(seed), mode) ? 1 : 0) - 1) }, walker)))]; /* a heavy walk takes one page more */ let next = 0, busy = 0;
     await Promise.all(ws.map(async (w) => { for (;;) { if (next < mine.length) { const e = mine[next++]; busy++; try { await step(w, e); } catch (err) { e.st = 'unvisited'; e.why = 'the walker crashed: ' + err.message.split('\n')[0].slice(0, 80); } busy--; continue; } if (!busy) return; await new Promise((r) => setTimeout(r, 100)); } }));
     for (const w of ws) await w.p.close2();
   } catch (err) { F('(walk)', `${seed} ${tag}: crashed ${err.message.split('\n')[0].slice(0, 120)}`); for (const e of mine) if (e.st === 'todo') { e.st = 'unvisited'; e.why = 'the walk crashed'; } }
