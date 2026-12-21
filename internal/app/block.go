@@ -572,6 +572,10 @@ var maxListScan = 10 * block.MaxListPage
 // reading, never an empty last page with a cursor (cold test r11 C27).
 func (g blockRegistry) listFrom(ctx context.Context, q block.ListQuery, consumable map[string]bool, entries []orgindex.Entry, start int, page *block.ListPage) {
 	for i := start; i < len(entries); i++ {
+		if ctx.Err() != nil { // a cancelled command (Ctrl+C, SIGTERM) stops reading (unified audit U51)
+			page.Next, page.Partial = strconv.Itoa(i), "the listing was cancelled: pass nextCursor to read on"
+			return
+		}
 		if len(page.Blocks) == q.Limit || i-start == maxListScan {
 			page.Next = strconv.Itoa(i)
 			if len(page.Blocks) == 0 {
@@ -581,6 +585,9 @@ func (g blockRegistry) listFrom(ctx context.Context, q block.ListQuery, consumab
 		}
 		r := block.ParseRef(entries[i].Bundle)
 		r.Version = entries[i].Version
+		if !q.Named(entries[i].Name) {
+			continue // the name filter runs before the block is read
+		}
 		if !q.Sees(r.Repo) && !q.Shared(r.Repo) {
 			page.Hidden++ // never pulled: an index entry may name any host
 			continue

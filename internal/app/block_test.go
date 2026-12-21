@@ -662,6 +662,16 @@ func testBlockRegistryListScanCap(t *testing.T, e *idxEnv, k *block.Kernel) {
 	if len(page.Blocks) != 0 || page.Next != "1" || !strings.Contains(page.Partial, "read 1 index entries and none is listed yet") {
 		t.Fatalf("scan cap: %+v", page)
 	}
+	// a cancelled command stops reading, and the name filter runs before a
+	// block is read (unified audit U51)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if page, _ := k.List(ctx, block.ListQuery{Registry: e.ir.host + "/acme/x"}); len(page.Blocks) != 0 || page.Next != "0" || !strings.Contains(page.Partial, "cancelled") {
+		t.Fatalf("cancelled: %+v", page)
+	}
+	if page, _ := k.List(t.Context(), block.ListQuery{Registry: e.ir.host + "/acme/x", Q: "ledg"}); len(page.Blocks) != 1 || page.Blocks[0].Name != "ledger" {
+		t.Fatalf("named: %+v", page)
+	}
 }
 
 // testBlockRegistryIndexMissing: an absent index is refused with how to

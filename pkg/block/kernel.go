@@ -401,6 +401,10 @@ func (q ListQuery) named(name string) bool {
 	return strings.Contains(strings.ToLower(name), strings.ToLower(q.Q))
 }
 
+// Named is named for a lister that filters an entry by its name before it
+// reads the block (unified audit U51).
+func (q ListQuery) Named(name string) bool { return q.named(name) }
+
 // Sees reports whether q's caller may see a block of repo.
 func (q ListQuery) Sees(repo string) bool { return q.Visible == nil || q.Visible[repo] }
 
