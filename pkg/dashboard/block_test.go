@@ -532,14 +532,7 @@ func TestBlockWriteRoutes(t *testing.T) {
 	if p.Declarations != "start: workload\n" || p.IntentDigest != "sha256:i" || p.SignTicket != "ticket" || p.Files["a.json"] != "{}" || p.NeedsPerson[0] != string(refusal.NotAllowed) {
 		t.Fatalf("plan = %+v", p)
 	}
-	// cold test 15 B2: a plain plan says its field changes too; a new block has every field new
-	if len(p.Changes) != 1 || p.Changes[0] != (block.FieldChange{Key: "start", To: "workload"}) {
-		t.Fatalf("changes = %+v", p.Changes)
-	}
-	// each code only a person clears comes with the catalog's words for it, so no page shows a bare code
-	if e, _ := refusal.Lookup(refusal.NotAllowed); p.NeedsPersonWhy != e.Meaning {
-		t.Fatalf("needsPersonWhy = %q", p.NeedsPersonWhy)
-	}
+	checkPlainPlan(t, p)
 	var pub BlockPublished
 	postJSON(t, base+"/api/block/publish", BlockPublishInput{BlockChangeInput: in, IntentDigest: "sha256:i"}, http.StatusOK, &pub)
 	if pub.Ref != "oci://reg.io/acme/pay:draft-1" || !pub.Draft || w.got[0].IntentDigest != "sha256:i" || w.got[0].Change.Edit.Accept[0].Field != "f" ||
@@ -559,6 +552,19 @@ func TestBlockWriteRoutes(t *testing.T) {
 	postJSON(t, base+"/api/block/publish", BlockPublishInput{BlockChangeInput: in, IntentDigest: "sha256:i"}, http.StatusUnprocessableEntity, nil)
 	anon := serveOptions(t, Options{Fleet: fleetOf(fleet.NewQuery(&fleet.FleetSnapshot{})), Auth: viewerAuth(false, AuthState{}), Blocks: k, BlockWrites: w})
 	postJSON(t, anon+"/api/block/plan", in, http.StatusForbidden, nil)
+}
+
+// checkPlainPlan: a plain plan says its field changes too, and a new block
+// has every field new (cold test 15 B2); each code only a person clears
+// comes with the catalog's words for it, so no page shows a bare code.
+func checkPlainPlan(t *testing.T, p BlockPlan) {
+	t.Helper()
+	if len(p.Changes) != 1 || p.Changes[0] != (block.FieldChange{Key: "start", To: "workload"}) {
+		t.Fatalf("changes = %+v", p.Changes)
+	}
+	if e, _ := refusal.Lookup(refusal.NotAllowed); p.NeedsPersonWhy != e.Meaning {
+		t.Fatalf("needsPersonWhy = %q", p.NeedsPersonWhy)
+	}
 }
 
 // TestBlockWriteSubject: a serviceKey reaches the writer as the subject

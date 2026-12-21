@@ -68,28 +68,41 @@ func topKeys(s string) []string {
 		return nil
 	}
 	var keys []string
-	depth, inStr, start := 0, false, -1
+	depth := 0
 	for i := 0; i < len(s); i++ {
-		switch c := s[i]; {
-		case inStr && c == '\\':
-			i++
-		case c == '"' && !inStr:
-			inStr, start = true, i+1
-		case c == '"' && inStr:
-			inStr = false
-			if depth == 1 && strings.HasPrefix(strings.TrimLeft(s[i+1:], " "), ":") {
-				keys = append(keys, s[start:i])
+		switch s[i] {
+		case '"':
+			end := quoteEnd(s, i+1)
+			if end >= len(s) {
+				return keys
 			}
-		case inStr:
-		case c == '{' || c == '[':
+			if depth == 1 && strings.HasPrefix(strings.TrimLeft(s[end+1:], " "), ":") {
+				keys = append(keys, s[i+1:end])
+			}
+			i = end
+		case '{', '[':
 			depth++
-		case c == '}' || c == ']':
+		case '}', ']':
 			if depth--; depth == 0 {
 				return keys
 			}
 		}
 	}
 	return keys
+}
+
+// quoteEnd is the index of the quote that closes the string starting at
+// i, past any escaped character; len(s) when none closes it.
+func quoteEnd(s string, i int) int {
+	for ; i < len(s); i++ {
+		switch s[i] {
+		case '\\':
+			i++
+		case '"':
+			return i
+		}
+	}
+	return len(s)
 }
 
 // checkMCPNext reports each call text names that no server serves, or that
@@ -131,6 +144,21 @@ func TestEveryMCPNextIsServed(t *testing.T) {
 		}
 	}
 	n := 0
+	walkWithMCP(t, func(path, text string) {
+		n++
+		for _, b := range checkMCPNext(tools, text) {
+			t.Errorf("%s: WithMCP %q: %s", path, text, b)
+		}
+	})
+	if n < 20 {
+		t.Fatalf("read %d WithMCP calls: the walk missed the tree", n)
+	}
+}
+
+// walkWithMCP calls visit with the text of every one-argument WithMCP call
+// in the non-test Go files of pkg and internal.
+func walkWithMCP(t *testing.T, visit func(path, text string)) {
+	t.Helper()
 	for _, dir := range []string{"../../pkg", "../../internal"} {
 		_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
@@ -141,26 +169,15 @@ func TestEveryMCPNextIsServed(t *testing.T) {
 				return err
 			}
 			ast.Inspect(f, func(node ast.Node) bool {
-				call, ok := node.(*ast.CallExpr)
-				if !ok {
-					return true
-				}
-				sel, ok := call.Fun.(*ast.SelectorExpr)
-				if !ok || sel.Sel.Name != "WithMCP" || len(call.Args) != 1 {
-					return true
-				}
-				n++
-				text := literalText(call.Args[0])
-				for _, b := range checkMCPNext(tools, text) {
-					t.Errorf("%s: WithMCP %q: %s", path, text, b)
+				if call, ok := node.(*ast.CallExpr); ok {
+					if sel, ok := call.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "WithMCP" && len(call.Args) == 1 {
+						visit(path, literalText(call.Args[0]))
+					}
 				}
 				return true
 			})
 			return nil
 		})
-	}
-	if n < 20 {
-		t.Fatalf("read %d WithMCP calls: the walk missed the tree", n)
 	}
 }
 
