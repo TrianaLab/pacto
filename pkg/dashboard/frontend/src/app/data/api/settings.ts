@@ -54,6 +54,11 @@ export const SETG: SetGroup[] = [
     { key: 'metrics.enabled', label: 'Metrics', help: 'The operator serves Prometheus metrics.' }] },
 ];
 export const SETI = SETG.flatMap((g) => g.items);
+// setWords: everything a setting answers to (U16): its label, its key in words (breakGlass reads break glass) and its
+// help; setMatch is the one matcher the settings search and the palette read
+const keyWords = (k: string) => k.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[._-]+/g, ' ').toLowerCase();
+export const setWords = (it: Pick<SetItem, 'label' | 'key' | 'help'>) => `${it.label} ${it.key} ${keyWords(it.key)} ${it.help}`;
+export const setMatch = (it: Pick<SetItem, 'label' | 'key' | 'help'>, q: string) => { const s = q.trim().toLowerCase(); return !s || s.split(/\s+/).every((w) => setWords(it).toLowerCase().includes(w)); };
 const CURATED = new Set(SETI.map((it) => it.key));
 
 // The schema's fields by key, and the chart keys no group above holds, in the schema's own groups.
