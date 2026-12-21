@@ -13,7 +13,7 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import yaml from 'js-yaml';
+import * as yaml from 'js-yaml';
 import { dropNotInChart } from './chart-scope.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));

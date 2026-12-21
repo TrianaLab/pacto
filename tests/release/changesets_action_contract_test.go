@@ -32,8 +32,8 @@ import (
 // treat as part of the reference — and pairs it with the Changesets CLI major the
 // action drives, since the action and the CLI are two halves of one contract.
 
-// The accepted v2 pin: a full commit, never a tag. changesets/action v2.1.2.
-const changesetsActionPin = "changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51"
+// The accepted v2 pin: a full commit, never a tag. changesets/action v2.2.0.
+const changesetsActionPin = "changesets/action@8e7ff653316c02f4d48119ea3c54515d9625d65a"
 
 // The canonical version command. It is not `changeset version`: the repository's
 // script chains the transaction builder, the plan applier and the version-derived
@@ -44,7 +44,7 @@ const changesetsVersionScript = "release:version:docs"
 // other half of a half-finished migration.
 const changesetsCLIMinMajor = 3
 
-// Every input changesets/action v2.1.1 declares at the pinned commit. A key
+// Every input changesets/action v2.2.0 declares at the pinned commit. A key
 // outside this set is a v1 leftover or a typo, and both are ignored at runtime.
 var changesetsV2Inputs = map[string]bool{
 	"github-token":           true,

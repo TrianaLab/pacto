@@ -19,7 +19,7 @@ const NAME = 'blobstore'; p.setDefaultTimeout(8000);
 // offerings; a block drafted or published in the builder arrives with the platform builder, and the starter offerings
 // jobs.yaml's starters block names ship with the starter catalog, so each is shown.
 if (ENV.REAL) {
-  const yaml = (await import(NM + 'js-yaml/index.js')).default; const { N } = await import('./names.mjs');
+  const yaml = await import(NM + 'js-yaml/dist/js-yaml.mjs'); const { N } = await import('./names.mjs');
   const S = yaml.load(fs.readFileSync(new URL('./jobs.yaml', import.meta.url), 'utf8')).jobs.find((j) => j.job === 'cat-test').starters;
   const svc = N.invoices;
   try {
