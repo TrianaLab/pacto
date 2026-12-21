@@ -387,3 +387,11 @@ func TestFleetSourceArgsRoundTripsDiscover(t *testing.T) {
 		t.Errorf("fleetSourceArgs = %v", got)
 	}
 }
+
+// TestOfferingFromIsReadable (cold test r14 M25): the FROM column prints a
+// registry domain's "/" as it is, never the key's %2F.
+func TestOfferingFromIsReadable(t *testing.T) {
+	if got, _ := newestVersion(&fleet.FleetSnapshot{}, &fleet.ServiceRecord{Key: "reg.io%2Facme/pay"}); got != "reg.io/acme/pay" {
+		t.Fatal(got)
+	}
+}
