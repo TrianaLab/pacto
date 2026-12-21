@@ -105,6 +105,13 @@ export const withQ = (base: string, params: Record<string, string | number | nul
   for (const [k, v] of Object.entries(params)) { if (v === '' || v == null) p.delete(k); else p.set(k, String(v)); }
   const s = p.toString(); return '#' + bp + (s ? '?' + s : '');
 };
+// U28, the one step down: every builder box opens how it is made, the offering's How it is built in Build (levels 2 to
+// 5), carrying the way back (back: the builder's address, from: the service it edits), which that page's breadcrumb draws
+export const stepDownHref = (offering: string, back: string, from: string) => withQ(`#/build/offer/${encodeURIComponent(offering)}`, { tab: 'built', back: back || null, from: from || null });
+export const stepDownCrumb = (q: URLSearchParams): [string, string][] => {
+  const back = q.get('back') ?? '', from = q.get('from') ?? '';
+  return back.startsWith('#/') && from ? [['A service', '#/build/service'], [from, back]] : [['The catalog', '#/build/catalog']];
+};
 // pageParam is the page ?key asks for, a whole number clamped to 1..pages: a missing, non-numeric or out-of-range page
 // reads the nearest page there is, never NaN
 export const clampPage = (v: number, pages: number) => Math.min(Math.max(1, pages), Math.max(1, Math.floor(v) || 1));

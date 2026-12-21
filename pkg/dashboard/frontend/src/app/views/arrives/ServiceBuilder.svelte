@@ -9,7 +9,7 @@
   // gesture is a draft of the block changes the other Build editors plan: Review and publish publishes them as one change
   // set, Preview runs them in a temporary environment first (Extend keeps it longer), and Code shows them as block YAML.
   import { publishSigned } from '../../data/freshSignIn.ts';
-  import { toast } from '../../ui.svelte.ts';
+  import { toast, nav } from '../../ui.svelte.ts';
   import { untrack, tick } from 'svelte';
   import { ladderRows } from '../../iso/scenes.ts';
   import { actor, canChange, PLATFORM, session } from '../../../lib/session.svelte.ts';
@@ -29,7 +29,8 @@
   import { live } from '../../data/live.svelte.ts';
   import { api, type BlockChangeBody, type BlockPreview } from '../../../lib/api.ts';
   type PreviewState = Awaited<ReturnType<typeof api.blockPreviewState>>;
-  import { plural, withQ, q, andList, localStamp, offWhy } from '../../kit/kit.ts';
+  import { plural, withQ, q, andList, localStamp, offWhy, stepDownHref } from '../../kit/kit.ts';
+  import StepDown from './StepDown.svelte';
   import { inputSchemaOf, withEntries, catalogWithFacts, usersOf, configsOf, checkValues, requestResultHref, type Catalog, type Off } from '../../data/api/offerings.ts';
   import { soft, cached, ask, forget } from '../../data/core.ts';
   import { keepPreview, keptPreview, dropPreview, discardPreview, discardHeld, previewStatus, previewPublished, previewPhase, resourceWord } from '../../data/previews.ts';
@@ -1196,6 +1197,8 @@
     {:else if selN}
       <button type="button" class="linkb more" data-cb-back="1" onclick={() => (sel = '')}>‹ Your changes</button>
       <h2 class="h4" data-cb-paneltitle>{selN.name}{#if kindSaid(selN.name, kindOf(selN))}<span class="more">{` · ${kindOf(selN)}`}</span>{/if}</h2>
+      <!-- U28: every box names its level and steps down to how it is made, with the way back to this builder -->
+      {#if selN.kind === 'offering' && selN.offering}<StepDown n={1} what={selN.offering} href={stepDownHref(selN.offering, nav.hash, scope)} />{:else if selN.kind === 'service'}<StepDown n={1} what={selN.name} />{/if}
       <div class="cb-tabs" role="tablist">{#each [['settings', 'Settings'], ...(renderOf(selN).length ? [['produces', 'Produces']] : []), ['live', 'Live']] as [k, t] (k)}<button type="button" role="tab" class="chip" aria-selected={tab === k} data-cb-tab={k} onclick={() => (tab = k as typeof tab)}>{t}</button>{/each}</div>
       {#if tab === 'settings'}
         <!-- a required value the block lacks, said as it opens and above its form, published or not (cold test 5 C17) -->
