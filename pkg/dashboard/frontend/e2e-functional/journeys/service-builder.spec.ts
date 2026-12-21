@@ -916,9 +916,9 @@ test.describe('UC-SERVICE-BUILD', () => {
 
   test('[UC-SERVICE-BUILD] happy: C7 the service page offers Try a change in a temporary environment, which opens this builder with its Try button; M6 a backup schedule reads in words', async ({ page }) => {
     await open(page, `#/services/${SVC}`);
-    // C10: Try in a temporary environment is a primary action beside Change, never under More
+    // C10: Change and try… is a primary action beside Change, never under More; cold test 15 C10: it says a change comes first
     const t = page.locator('main .view.on .ph-actions [data-svc-change] + [data-svc-try]');
-    await expect(t).toHaveText('Try in a temporary environment');
+    await expect(t).toHaveText('Change and try…');
     await expect(t).toHaveAttribute('data-href', `#/services/${SVC}?edit=1&try=1`);
     await t.click();
     await ready(page);
