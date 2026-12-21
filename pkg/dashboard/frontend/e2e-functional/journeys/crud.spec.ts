@@ -38,7 +38,8 @@ const GP = 'http-service';
 
 // otherTeam: a team Pacto reads that is not the field's value now, picked from the owner field's list (one picker, fed
 // from the fleet: a team that does not exist is refused)
-const otherTeam = async (d: Locator) => { const f = d.locator('[data-owf="team"]'); const cur = await f.inputValue(); const vs = await d.locator('[data-entity-fld="team"] + datalist option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value)); const t = vs.find((v) => v !== cur)!; await f.fill(t); return t; };
+// the team field lists the owners once the fleet's read lands (EntityPick reads it when the dialog opens)
+const otherTeam = async (d: Locator) => { const f = d.locator('[data-owf="team"]'); const cur = await f.inputValue(); await expect.poll(() => d.locator('[data-entity-fld="team"] + datalist option').count()).toBeGreaterThan(1); const vs = await d.locator('[data-entity-fld="team"] + datalist option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value)); const t = vs.find((v) => v !== cur)!; await f.fill(t); return t; };
 
 test.describe('CRUD: offerings and golden paths', () => {
   test('[UC-OFFER-AUTHOR] happy: Edit on an offering plans its next version with the new summary', async ({ page }) => {
