@@ -205,7 +205,12 @@ export function changeGates(gs: readonly StepGate[], vs?: GateVerdict[] | null, 
   const own = (t: string) => (vs ?? []).filter((v) => verdictType(v.gate) === t).sort((a, b) => rank(a) - rank(b))[0];
   const rows = pre.map((g): Check => {
     const label = gateName(g.type), v = own(g.type);
-    if (v) return { ...checkOf(v, q, prose, label), gate: g.type };
+    // cold test 15 M6: a check whose record names no value says the rule it was judged by ('Readiness minimum: OK, a
+    // readiness of at least 80'), never a bare OK
+    if (v) {
+      const c = { ...checkOf(v, q, prose, label), gate: g.type }, r = ruleForChange(g.rule ?? '', g.min);
+      return c.measured == null && !c.why && r && c.tri !== "Can't tell" ? { ...c, why: lower(r), text: `${c.text}, ${lower(r)}` } : c;
+    }
     const wait = g.type === 'person' && g.state === 'holding', tri = wait ? "Can't tell" : stateTri(g.state);
     const rule = ruleForChange(g.rule ?? '', g.min);
     // the error budget this change's Stage read reads as its value against the threshold (cold test 9 B1)

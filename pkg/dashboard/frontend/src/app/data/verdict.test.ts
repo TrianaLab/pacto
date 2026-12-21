@@ -137,6 +137,8 @@ describe('the gates that apply to a change', () => {
     expect(cs.length).toBe(checkCount(STEP).platform + checkCount(STEP).services);
     expect(gatesTone(cs)).toBe('wait');
     expect(gatesTone(changeGates(STEP.slice(0, 2)))).toBe('ok');
+    // cold test 15 M6: a passing check whose record names no value says the rule it was judged by, never a bare OK
+    expect(changeGates(STEP, [{ gate: 'pacto.readiness', result: 'Pass' }]).find((c) => c.gate === 'readiness')!.text).toBe('Readiness minimum: OK, this step needs readiness of at least 75');
     expect(gatesTone(changeGates(STEP, [{ gate: 'pacto.readiness', result: 'Fail', citation: { score: 50, minScore: 75 } }]))).toBe('warn');
     expect(changeGates(STEP, [{ gate: 'pacto.readiness', result: 'Fail', citation: { score: 50, minScore: 75 } }])[2].text).toBe('Readiness 50 of 75: Problem');
   });
