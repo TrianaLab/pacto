@@ -110,9 +110,11 @@ test.describe('UC-ENVIRONMENTS', () => {
     // the Stages' gates a release check counts, one per name as the rows draw them (an error budget is Progressive rollout)
     const NAME: Record<string, string> = { budget: 'waves' }, AFTER = ['soak', 'verify'];
     const src = (lid: string, step: string) => {
-      const l = env.ladders.find((x) => x.id === lid)!, [a, b] = step.split('>');
-      const gs = (l.segments.find((x) => x.from === a && x.to === b)?.gates ?? []).filter((g) => !AFTER.includes(g.type));
-      const plat = new Set((doc.ladders.find((x) => x.name === l.name)?.gates?.[step] ?? []).map((n) => gs.find((g) => g.block === n)?.type ?? n).map((t) => NAME[t] ?? t));
+      // a ladder no Stage follows yet is the YAML's alone: its gates are the map's, none added by a service
+      const l = env.ladders.find((x) => x.id === lid), [a, b] = step.split('>');
+      const gs = (l?.segments.find((x) => x.from === a && x.to === b)?.gates ?? []).filter((g) => !AFTER.includes(g.type));
+      const y = doc.ladders.find((x) => (l ? x.name === l.name : x.path.join('>') === lid));
+      const plat = new Set((y?.gates?.[step] ?? []).map((n) => gs.find((g) => g.block === n)?.type ?? n).map((t) => NAME[t] ?? t));
       return { plat: plat.size, svc: new Set(gs.filter((g) => !g.block).map((g) => NAME[g.type] ?? g.type).filter((t) => !plat.has(t))).size };
     };
     await open(page, '#/build/path');
@@ -288,8 +290,30 @@ test.describe('UC-OFFER-ACCEPT', () => {
     await open(page, '#/build/new?goal=offer&step=1');
     await expect(view(page).locator('[data-cf-bringin] a')).toHaveAttribute('href', '#/build/catalog?open=bring-in');
     await expect(view(page).locator('[data-cfpick="found|s3-bucket"]'), 'never listed a second time').toHaveCount(0);
-    await open(page, '#/build/new?goal=offer&step=1&use=s3-bucket&from=palette');
+    await open(page, '#/build/new?goal=offer&step=1&use=s3-bucket&from=palette', { as: 'pat' }); // team platform offers it (flow audit C1)
     await expect(page, 'the old Accept address, its query kept').toHaveURL(/#\/build\/offer\/s3-bucket\?accept=1&from=palette$/);
     await expect(page.getByRole('dialog'), 'the one Declare drawer opens').toBeVisible({ timeout: 10_000 });
+  });
+});
+
+test.describe('UC-OFFER-ACCEPT', () => {
+  // maintainer finding (the U04 class): the Declare dialog's owner is the one entity picker, fed from the fleet: it lists the
+  // teams, starts at your team, refuses one that does not exist, and the version reads semver before anything is planned
+  test('[UC-OFFER-ACCEPT] edge: the Declare owner is picked from the teams Pacto reads and the version reads semver', async ({ page }) => {
+    await open(page, '#/build/offer/gcs-bucket?accept=1', { as: 'pat' });
+    const d = page.getByRole('dialog');
+    const owner = d.locator('[data-declf="owner"]');
+    await expect(owner, 'the one picker').toHaveAttribute('data-entity-pick', 'team');
+    await expect(owner, 'your own team first').not.toHaveValue('');
+    const teams = await d.locator('[data-entity-fld="team"] + datalist option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
+    expect(teams.length, 'it lists the teams').toBeGreaterThan(1);
+    await owner.fill('no-such-team-e2e');
+    await expect(d.locator('[data-code="EntityUnknown"]')).toContainText('No team is called no-such-team-e2e');
+    await expect(d.locator('[data-declare-plan]'), 'nothing is planned for a team that does not exist').toBeDisabled();
+    await owner.fill(teams[0]);
+    await d.locator('[data-declf="version"]').fill('v1');
+    await expect(d.locator('[data-declare-plan]'), 'a version that is not semver waits').toBeDisabled();
+    await d.locator('[data-declf="version"]').fill('1.0.0');
+    await expect(d.locator('[data-declare-plan]')).toBeEnabled();
   });
 });
