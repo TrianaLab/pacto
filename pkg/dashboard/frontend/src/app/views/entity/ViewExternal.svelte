@@ -21,7 +21,7 @@
   const seen = $derived([...new Map(m.sources.map((s) => [`${s.kind} ${s.match}`, s])).values()]);
   const spec = $derived({
     center: { label: m.label, sub: m.cls, tone: 'reference', ent: 'ext:' + m.name },
-    lt: 'Calls it', rt: 'Seen through',
+    lt: 'Calls it', rt: 'Reported by',
     left: m.consumers.map((c) => ({ label: short(c.name), sub: STL[c.state] ?? 'Unknown', tone: c.state, ent: 'svc:' + c.name, href: detailHref('svc', c.name), edge: { label: c.prov === 'declared' ? 'declared' : 'observed only', style: (c.prov === 'declared' ? 'solid' : 'dot') as 'solid' | 'dot' } })),
     right: seen.map((s) => ({ label: s.kind, sub: `${s.match} · ${short(s.service)}`, tone: s.prov === 'inferred' ? 'inferred' : 'ok', edge: { label: 'reports', style: (s.prov === 'inferred' ? 'dash' : 'solid') as 'dash' | 'solid' } })),
   });

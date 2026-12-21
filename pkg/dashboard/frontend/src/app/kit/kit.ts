@@ -200,7 +200,7 @@ export const GLOSS: Record<string, [string, string]> = {
   trust: ['Trust', 'Whether Pacto accepts who signed something: a trusted publisher or signer is one a person on team platform added in Settings.'],
   member: ['Member cluster', 'A cluster that joined this installation: Pacto reads it and its Stages can place versions on it.'],
   reapprove: ['Re-approve', 'Approve a change again after what it depends on moved, such as a newer scan or a new version of the gate.'],
-  seen: ['Seen through', 'The data source that showed Pacto something, such as Argo CD or a cluster: where the fact comes from.'],
+  seen: ['Reported by', 'The data source that showed Pacto something, such as Argo CD or a cluster: where the fact comes from.'],
   door: ['Start', 'How a new service, offering or golden path begins in Build: from scratch, from a golden path or from something already running.'],
 };
 
