@@ -78,3 +78,41 @@ describe('cold test 11 m11: an identity beside the person signed in', () => {
     expect(whoSaidOf('ci-bot', '')).toBe('ci-bot');
   });
 });
+
+// Unified audit round 1, U02 (RC02): one permission check per person and object drives every sentence, action and count
+describe('accessOf', () => {
+  const S = (o: Partial<Session>) => ({ mode: 'shared', signedIn: true, ...o }) as Session;
+  const val = S({ user: 'val@example.com', groups: ['pacto-viewers'] });
+  const alice = S({ user: 'alice@example.com', groups: ['team-payments'] });
+  it('a signed-in person on no team reads every page and changes nothing: a role group is no team', async () => {
+    const { accessOf, viewOnlyOf } = await import('./session.svelte.ts');
+    expect(actorOf(val).teams).toEqual([]);
+    expect(accessOf(val, null, 'payments')).toEqual({ may: 'view', why: 'You have view-only access. Team payments changes it: ask them.', who: 'payments' });
+    expect(viewOnlyOf(val, null)).toBe(true);
+    expect(changeBlockedOf(val, null, 'payments', 'the owner')).toBe('You have view-only access. Team payments changes the owner: ask them.');
+  });
+  it('a person on another team proposes, an agent proposes, the owner team changes', async () => {
+    const { accessOf, viewOnlyOf } = await import('./session.svelte.ts');
+    expect(accessOf(alice, null, 'platform').may).toBe('propose');
+    expect(accessOf(alice, null, 'payments').may).toBe('change');
+    expect(accessOf(S({ user: 'system:serviceaccount:a:b' }), null, 'payments').may).toBe('propose');
+    expect(viewOnlyOf(alice, null)).toBe(false);
+  });
+  it('unknown identity counts as restricted until the session answers', async () => {
+    const { accessOf, viewOnlyOf } = await import('./session.svelte.ts');
+    expect(accessOf(alice, null, 'payments', false)).toEqual({ may: 'view', why: 'Pacto is still reading who you are.', who: 'payments' });
+    expect(viewOnlyOf(null, null, false)).toBe(true);
+  });
+  it('canChange, changeBlocked, access and viewOnly agree for every person and owner', async () => {
+    const m = await import('./session.svelte.ts');
+    const people = [val, alice, S({ user: 'pat@example.com', groups: ['team-platform'] }), S({ user: 'system:serviceaccount:a:b' }), S({ mode: 'local', user: 'me' })];
+    for (const loaded of [true, false]) for (const p of people) for (const owner of ['payments', 'platform', 'team-orders']) {
+      m.session.data = p; m.session.caller = null; m.session.loaded = loaded;
+      const a = m.access(owner);
+      expect(m.canChange(owner)).toBe(a.may === 'change');
+      expect(m.changeBlocked(owner) === '').toBe(a.may === 'change');
+      if (a.may === 'view') expect(m.canChange(owner)).toBe(false);
+    }
+    m.session.data = null; m.session.loaded = true;
+  });
+});

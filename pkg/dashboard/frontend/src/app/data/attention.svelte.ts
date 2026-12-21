@@ -17,6 +17,7 @@ import { plural, decisionHref, andList } from '../kit/kit.ts';
 import { toast } from '../ui.svelte.ts';
 import { GATE_ID } from '../kit/vocab.ts';
 import { draftTitle } from './draftWords.ts';
+import { viewOnly } from '../../lib/session.svelte.ts';
 
 type AttRaw = NonNullable<ProductAttentionList['items']>[number];
 type Held = NonNullable<DeliveryInbox['held']>[number];
@@ -48,6 +49,8 @@ export type Attention = { label: string; items: AttItem[]; decide: AttItem[]; fi
 export type WaitingDecision = { key: string; svc: string; ver: string; env: string; type: string; title: string; why: string; href: string; acts: [string, string][]; by?: string; since?: string };
 export type AttInput = {
   agent: boolean;
+  // who acts may change nothing (lib/session.svelte.ts viewOnly, U02): nothing waits for them to decide or review
+  viewOnly?: boolean;
   // the scope in words, as it reads next to every number ('the payments team', 'all teams')
   label: string;
   // the scope's open findings (the server's attention list, scoped)
@@ -141,7 +144,8 @@ export function attentionOf(i: AttInput): Attention | null {
   for (const x of i.extra ?? []) add(x);
   for (const x of i.previews ?? []) add(x);
   if (i.ciGap?.n) add({ key: 'review:ci', group: 'review', svc: '', title: `Add the CI step to ${plural(i.ciGap.n, 'repository', 'repositories')} with a contract`, why: 'Pacto checks every push once the repository runs it', href: '#/?rf=gap', acts: [] });
-  const items = [...out.values()];
+  // a view-only person is never told a decision or a review waits for them (U02): what they read is the Fix list
+  const items = [...out.values()].filter((x) => !i.viewOnly || x.group === 'fix');
   // a Fix that keeps a release waiting comes first: it is what stops a change on its way to prod
   // To decide, one order for every surface (r4 C1): the person's own changes first (the server's proposer, or a version they
   // published in this tab), a replaced one last; between them a change only a person holds back before one a gate keeps,
@@ -266,7 +270,7 @@ export async function readInput(sq: Sq, label: string, service?: string): Promis
   const temp = raw?.env?.temporary ?? [];
   const previews = temp.some((t) => t.name.startsWith('preview-')) ? await import('./previewTodo.ts').then((m) => m.previewTodos(temp, caller?.user ?? '')) : [];
   return {
-    agent: caller?.class === 'agent', label,
+    agent: caller?.class === 'agent', label, viewOnly: viewOnly(),
     findings: att?.items ?? [],
     waits: waitsOf((raw?.blocked ?? []) as BlockedRead[]),
     decisions: decisionsOf(raw?.inflight ?? null, raw?.inbox ?? null, (ns, st) => raw?.all?.find((r) => r.namespace === ns && r.stage === st)?.environment ?? ''),
