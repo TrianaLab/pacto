@@ -522,8 +522,8 @@ export async function loadService(name: string) {
   const wins = winsOf(ev, { origin: pre.origin, claims: claims.map((c) => c.offering) });
   // what runs: the first target's observed runtime; where it is delivered: its Stages' environments (one read each, cached)
   // each Stage's error budget the promoter last read (null: Pacto could not ask, so unknown, never a pass)
-  const [t0, dlv, runs, budgets, order] = await Promise.all([pre.targets[0] ? detail('target', pre.targets[0].key).catch(() => null) : null, readEnvironments({ service: name }).catch(() => null), recentRuns(name),
-    cached(`budgets:${r.key}`, () => api.fleetServiceBudgets(r.key)).then((b) => b ?? null, () => null), platformOrder()]);
+  const [t0, dlv, runs, budgets, order, cl] = await Promise.all([pre.targets[0] ? detail('target', pre.targets[0].key).catch(() => null) : null, readEnvironments({ service: name }).catch(() => null), recentRuns(name),
+    cached(`budgets:${r.key}`, () => api.fleetServiceBudgets(r.key)).then((b) => b ?? null, () => null), platformOrder(), readClusters().catch(() => null)]);
   // what the service cost over 30 days, read for its owner's services (a failed read is unknown, never zero)
   const owner = d.service.ownership?.owner;
   const cost = await readCost('service', '30d', owner ? [owner] : []).catch(() => null);
@@ -533,7 +533,7 @@ export async function loadService(name: string) {
   const ladders = dlv ? (dlv.ladders ?? []).filter((l) => l.services > 0).map((l) => ({ id: l.id, name: l.name, provenance: l.provenance, source: l.source })) : null;
   // each provider's owner and current version, as the figure names a dependency (one cached read each)
   const provs = await Promise.all(pre.deps.map((x) => (x.key && !x.ext ? detail('service', x.key).catch(() => null) : null)));
-  const sm = serviceModel(d, r.ref, problems, code ?? arrivesCode(name, `pacto fleet get service:${name}`), rev, { claims, aud, wins, observed, stages, dlv: isoDlv(dlv, name, pre.targets, order), ladders, runs, budgets, cost });
+  const sm = serviceModel(d, r.ref, problems, code ?? arrivesCode(name, `pacto fleet get service:${name}`), rev, { claims, aud, wins, observed, stages, dlv: isoDlv(dlv, name, pre.targets, order, cl?.hub?.name ?? ''), ladders, runs, budgets, cost });
   sm.deps = sm.deps.map((x) => { const pd = provs[pre.deps.findIndex((y) => y.key && y.key === x.key)]; return pd && isServiceDetail(pd) ? { ...x, owner: pd.service.ownership?.owner ?? '', version: pd.service.currentRevision?.version ?? '' } : x; });
   return { model: await withRing(sm) };
 }

@@ -207,7 +207,9 @@ export type Flag = { text: string; cls?: string; href?: string; aria?: string };
 // (a step's version that runs there; a district's count otherwise)
 export type IPlat = { x: number; y: number; w: number; d: number; z?: number; h?: number; label: string; count?: number; chip?: string; nameAlways?: boolean; cls?: string; href?: string | null; drill?: string; verb?: string; aria?: string; title?: string; state?: St; out?: boolean; flags?: Flag[];
   // drop: the edit mode's surface a held box would move to, lit as the drop target
-  drop?: boolean };
+  drop?: boolean;
+  // ent: the model entity the area draws (a cluster's districts on several steps share it); absent, the area is its own
+  ent?: string };
 // hover: a label another conduit of the same side already says; it waits for hover, never claiming space
 // key and aria: an edge a person may pick (the canvas's connections), its id and its accessible name
 export type IEdge = { key?: string; aria?: string; path?: number[][]; a?: number[]; b?: number[]; z?: number; cls: string; label?: string; ids?: string; short?: number; from0?: boolean; prefer?: number[]; move?: number; wd?: number; lab?: unknown; hover?: boolean };
@@ -234,16 +236,17 @@ export type Scene = { nodes: INode[]; plats: IPlat[]; edges: IEdge[]; label: str
   focus?: string };
 
 /* ── Scene output: what IsoStage draws ── */
-export type OPlat = { cls: string; drop?: boolean; href?: string; drill?: string; aria?: string; title: string; faces: Shape[] };
+// ent (on every drawn object: area, signpost, model): the model entity it draws, for the one-object-per-entity check
+export type OPlat = { cls: string; drop?: boolean; href?: string; drill?: string; aria?: string; title: string; faces: Shape[]; ent: string };
 // a signpost (feedback 9): a screen-aligned plate on a post at a district's or a step's front corner, its name and a chip;
 // tf places it (and scales it with the labels), zb is the box it zooms to, in SVG units
-export type OSign = { cls: string; tf: string; w: number; h: number; text: string; chip?: { x: number; w: number; text: string }; stem: string; zb: number[]; title: string };
+export type OSign = { cls: string; tf: string; w: number; h: number; text: string; chip?: { x: number; w: number; text: string }; stem: string; zb: number[]; title: string; ent: string };
 export type OFlag = { cls: string; href?: string; aria?: string; x: number; y: number; w: number; h: number; tx: number; ty: number; text: string; stem: string };
 export type OEdge = { key?: string; aria?: string; cls: string; ids: string; d: string; marker: string; wd?: number; mv?: number; lb: { hide: boolean; x: number; y: number; w: number; tx: number; ty: number; text: string; tf?: string } | null };
 // text2: the second line of a long name (plateLines); ky: the baseline of the kind line under the name
 // ld: the leader line from a plate the layout moved off a volume back to its model, in the plate's own units
 export type OPlate = { cls: string; tf: string; w: number; ph: number; text: string; text2?: string; kl?: string; ky?: number; g?: string; gx: number; ld?: string };
-export type ONode = { i: number; n: INode; cls: string; aria: string | null; sel: string | null; tf: string; bdg: { tf: string; g: string } | null; plate: OPlate | null };
+export type ONode = { i: number; n: INode; ent: string; cls: string; aria: string | null; sel: string | null; tf: string; bdg: { tf: string; g: string } | null; plate: OPlate | null };
 // occ: every shown label and model silhouette the collision pass placed (a model's id is 'n<id>'; a label has none)
 // cut: a clip path (nonzero, its holes wound against the outer box) that holds everything but the models and their rings: the connections' hit areas, drawn
 // above the name plates (a click on a line under a plate selects the line), never take a click meant for a model (cold
@@ -278,6 +281,8 @@ const fmt0 = (n: number) => n.toLocaleString('en-US');
    a label that would touch another label, a model or a platform name slides along its conduit or waits for hover. ── */
 // a model's accessible name holds the words its plate shows (axe label-content-name-mismatch): the name as the plate
 // draws it, its second line, its state, and the whole name after them when the plate shortened it
+// the entity a model draws: its own key, else its kind and name (an aggregate "+N more" is its list)
+export const entOf = (n: INode) => n.ent || n.key || (n.more ? `more:${n.more}` : `${M[n.kind]?.[0] ?? n.kind}:${n.name}`);
 const nodeName = (n: INode, shown = n.name) => `${M[n.kind][1]} ${shown}${n.kl ? ' ' + n.kl : ''}, ${ST_WORD[n.state]}${shown !== n.name ? `, full name ${n.name}` : ''}`;
 // ls: how much larger every label draws, so it stays readable in a drawing framed small (cold test 3, M12): each is laid
 // out and checked for collisions at that size (IsoStage asks for it)
@@ -292,6 +297,18 @@ export function scene(sc: Scene, ls = 1): Layout {
     const n = pp.length; const last = cut2(n - 1, n - 2, e.short ?? 0.55); const first = e.from0 === false ? pp[0] : cut2(0, 1, 0.45); pp[n - 1] = last; pp[0] = first;
     return { e, pp, d: 'M' + pp.map((p) => F2(P(p[0], p[1], p[2]))).join('L') };
   }).filter((x): x is NonNullable<typeof x> => !!x);
+  // 0. labels never cover geometry (maintainer 2026-12-21): besides the models (1.), a step's two side faces and the track
+  // are drawn objects a label keeps off (a label that would cover one moves, with a leader back to what it names); the
+  // ground (a district, a step's top) is where a label may stand. Their id 'g' makes a plate move rather than wait for hover
+  if (labels) {
+    const sq = (a: V3[]): Q => a.map((v) => P(v[0], v[1], v[2]));
+    for (const p of plats) if (p.h) { const z0 = (p.z || 0) - p.h, z1 = p.z || 0;
+      occ.add(sq([[p.x, p.y + p.d, z1], [p.x + p.w, p.y + p.d, z1], [p.x + p.w, p.y + p.d, z0], [p.x, p.y + p.d, z0]]), 'g');
+      occ.add(sq([[p.x + p.w, p.y, z1], [p.x + p.w, p.y + p.d, z1], [p.x + p.w, p.y + p.d, z0], [p.x + p.w, p.y, z0]]), 'g'); }
+    for (const { e, pp } of EP) if (e.cls === 'track') for (let k = 1; k < pp.length; k++) { const [a, b] = [P(pp[k - 1][0], pp[k - 1][1], pp[k - 1][2]), P(pp[k][0], pp[k][1], pp[k][2])];
+      const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = ((a[1] - b[1]) / L) * 5, ny = ((b[0] - a[0]) / L) * 5;
+      occ.add([[a[0] + nx, a[1] + ny], [b[0] + nx, b[1] + ny], [b[0] - nx, b[1] - ny], [a[0] - nx, a[1] - ny]], 'g'); }
+  }
   // 1. models occupy their silhouette
   const NQ = nodes.map((n) => { const [sx, sy] = P(n.x ?? 0, n.y ?? 0, n.z || 0); const s = n.scale || 1; const q = rectQ(sx - 0.56 * U * s, sy - 1.15 * U * s, 1.12 * U * s, 1.5 * U * s); vbq.push(q); if (labels) occ.add(q, 'n' + n.id); return { sx, sy, s }; });
   // 2. districts and steps (feedback 9): a district (no h) is a flat patch on the ground, drawn before every step and
@@ -310,21 +327,25 @@ export function scene(sc: Scene, ls = 1): Layout {
     let best: [number, number, Q] | null = null;
     for (const above of flat(p) ? [true, false] : [false, true]) { // a step's name hangs in front of it, clear of what stands on it
       for (const [sx, sy] of at) { const q = rectQ(sx - W / 2, above ? sy - post - H : sy + post, W, H); if (!occ.hit(grow(q, 2))) { best = [sx, sy, q]; break; } } if (best) break; }
-    // a crowded front: the plate stands further out in front of the corner, its post longer (a leader back to the corner)
-    const [cx, cy] = at[0]; for (let v = 1; !best && v <= 12; v++) { const q = rectQ(cx - W / 2, cy + post + v * 0.5 * U, W, H); if (!occ.hit(grow(q, 2))) best = [cx, cy, q]; }
+    // a crowded front: the plate stands in the nearest free space around the corner, in front of it, then beside it, its
+    // post a leader back to the corner
+    const [cx, cy] = at[0]; const RING = [[0, 1], [-1, 0], [1, 0], [-1, 1], [1, 1], [0, -1]];
+    for (let v = 1; !best && v <= 12; v++) for (const [dx, dy] of RING) { const o = v * 0.5 * U; const q = rectQ(dx ? (dx < 0 ? cx - W - o : cx + o) : cx - W / 2, dy > 0 ? cy + post + o : dy < 0 ? cy - post - H - o : cy - H / 2, W, H); if (!occ.hit(grow(q, 2))) { best = [cx, cy, q]; break; } }
     const [sx, sy, q] = best ?? [cx, cy, rectQ(cx - W / 2, cy - post - H, W, H)]; occ.add(q); vbq.push(q);
     const c = [P(p.x, p.y, z), P(p.x + p.w, p.y, z), P(p.x + p.w, p.y + p.d, z), P(p.x, p.y + p.d, z)], [a0, b0, a1, b1] = aabb([...c, ...(flat(p) ? [] : [P(p.x + p.w, p.y + p.d, z - p.h!)])]);
     const top = q[0][1], bot = q[2][1];
     return { cls: `iso-sign${flat(p) ? '' : ' step'}${p.cls ? ' ' + p.cls : ''}${p.state && p.state !== 'ok' ? ' s-' + p.state : ''}`, tf: `translate(${f1(q[0][0])},${f1(top)})${k !== 1 ? ` scale(${+k.toFixed(3)})` : ''}`, w: f1(w), h: SIGN_H, text: full,
-      ...(chip ? { chip: { x: f1(nw + 14), w: f1(cw), text: chip } } : {}), stem: `M${f1(sx)},${f1(sy)}V${f1(sy < top ? top : bot)}`, zb: [a0, b0, a1 - a0, b1 - b0].map(f1), title: `Zoom to ${full}${chip ? ` ${chip}` : ''}${p.title && p.title !== full ? ` · ${p.title}` : ''}` } satisfies OSign; }; // the name carries the chip it shows (axe label-content-name-mismatch)
-  const PS = plats.map((p, i) => [p, i, flat(p) ? depth(p) : Infinity] as const).sort((a, b) => a[2] - b[2] || a[0].x + a[0].y - (b[0].x + b[0].y)).map(([p, , dep]): OPlat => {
+      ...(chip ? { chip: { x: f1(nw + 14), w: f1(cw), text: chip } } : {}), stem: `M${f1(sx)},${f1(sy)}L${f1(Math.min(Math.max(sx, q[0][0]), q[1][0]))},${f1(Math.min(Math.max(sy, top), bot))}`, zb: [a0, b0, a1 - a0, b1 - b0].map(f1), title: `Zoom to ${full}${chip ? ` ${chip}` : ''}${p.title && p.title !== full ? ` · ${p.title}` : ''}` } satisfies Omit<OSign, 'ent'>; }; // the name carries the chip it shows (axe label-content-name-mismatch)
+  // a district standing on a step (a cluster in an environment, z above 0) draws after every step
+  const PS = plats.map((p, i) => [p, i, flat(p) ? (p.z ? 1e6 : 0) + depth(p) : 1e5] as const).sort((a, b) => a[2] - b[2] || a[0].x + a[0].y - (b[0].x + b[0].y)).map(([p, i, dep]): OPlat => {
     const z0 = p.z || 0, h = p.h ?? 0; [[p.x, p.y], [p.x + p.w, p.y], [p.x, p.y + p.d], [p.x + p.w, p.y + p.d]].forEach(([x, y]) => { const [a, b] = P(x, y, z0); const [c, d] = P(x, y, z0 - h); vbq.push(rectQ(a, b, 0.1, 0.1), rectQ(c, d, 0.1, 0.1)); });
     const chip = p.chip ?? (p.count != null ? fmt0(p.count) : ''), full = p.label + (p.chip == null && p.count != null ? ` · ${fmt0(p.count)}` : '');
-    if (p.label && (labels || p.nameAlways)) signs.push(signOf(p, p.label, chip));
+    const ent = p.ent || `area:${i}`;
+    if (p.label && (labels || p.nameAlways)) signs.push({ ...signOf(p, p.label, chip), ent });
     const href = away(p.href);
     const cls = `iso-p${flat(p) ? ` district d${Math.min(dep, 2)}` : ''}${p.out ? ' out' : ''}${p.drill ? ' drill' : ''}${p.cls ? ' ' + p.cls : ''}${href ? ' hit' : ''}${p.state && p.state !== 'ok' ? ' s-' + p.state : ''}`;
     const faces = flat(p) ? [pg([[p.x, p.y, z0], [p.x + p.w, p.y, z0], [p.x + p.w, p.y + p.d, z0], [p.x, p.y + p.d, z0]], 'qt')] : box(p.x, p.y, z0 - h, p.w, p.d, h);
-    return { cls, drop: p.drop, href, drill: p.drill, aria: href ? p.aria || p.label : p.drill ? `${p.verb || 'Open'} ${p.label}${p.count != null ? `: ${p.count}` : ''}` : undefined, title: p.title || full, faces };
+    return { cls, drop: p.drop, href, drill: p.drill, aria: href ? p.aria || p.label : p.drill ? `${p.verb || 'Open'} ${p.label}${p.count != null ? `: ${p.count}` : ''}` : undefined, title: p.title || full, faces, ent };
   });
   // 2b. flags on a platform (the "now" marker, a "+N clusters" chip): a pill above the platform, placed before any plate claims the space
   const FL = plats.flatMap((p) => (p.flags || []).map((f): OFlag => { const z = p.z || 0; const w = tw(f.text, 'flag') + 18, h = 20; let best: [number, number, Q] | null = null;
@@ -368,7 +389,7 @@ export function scene(sc: Scene, ls = 1): Layout {
     const { sx, sy, s } = NQ[i]; const z = n.z || 0; const x = n.x ?? 0, y = n.y ?? 0;
     const sel = n.sel ? pts([[x - .62, y - .62, z + .005], [x + .62, y - .62, z + .005], [x + .62, y + .62, z + .005], [x - .62, y + .62, z + .005]]) : null;
     const g = n.glyph ?? ST_G[n.state]; const bdg = !plate[i] && g && n.badge !== false ? { tf: `translate(${f1(sx + 0.7 * U * s)},${f1(sy - 1.2 * U * s)})`, g } : null;
-    return { i, n, cls: `iso-n s-${n.state}${kindCls(n.kind)}${n.halo ? ' halo' : ''}${n.dim ? ' dim' : ''}`, aria: n.focus === false || (n.href && !away(n.href)) ? null : nodeName(n, plate[i] && plate[i].text + (plate[i].text2 ? (/[-_./]$/.test(plate[i].text) ? '' : ' ') + plate[i].text2 : '')), sel, tf: `translate(${f1(sx)},${f1(sy)})${s !== 1 ? ` scale(${s})` : ''}`, bdg, plate: plate[i] ?? null };
+    return { i, n, ent: entOf(n), cls: `iso-n s-${n.state}${kindCls(n.kind)}${n.halo ? ' halo' : ''}${n.dim ? ' dim' : ''}`, aria: n.focus === false || (n.href && !away(n.href)) ? null : nodeName(n, plate[i] && plate[i].text + (plate[i].text2 ? (/[-_./]$/.test(plate[i].text) ? '' : ' ') + plate[i].text2 : '')), sel, tf: `translate(${f1(sx)},${f1(sy)})${s !== 1 ? ` scale(${s})` : ''}`, bdg, plate: plate[i] ?? null };
   });
   let a = Infinity, b = Infinity, c = -Infinity, dd = -Infinity; for (const q of vbq) { const [x0, y0, x1, y1] = aabb(q); a = Math.min(a, x0); b = Math.min(b, y0); c = Math.max(c, x1); dd = Math.max(dd, y1); }
   if (!vbq.length) { a = b = 0; c = dd = 100; }
@@ -425,44 +446,63 @@ export function inkOf(polys: number[][][], rects: number[][], n = 48) {
 // the bounds the cardinality checks hold every isometric drawing to (e2e/iso-overlap.ts reads them from here)
 export const SHAPE = { aspect: 4, ink: 0.15 };
 
-/* ── Delivery as one nested composition, shared by every scene that draws it (feedback 7): the ladder is a district on
-   the ground, each environment one step on it in promotion order, left to right, named on its signpost with what runs
-   there. A step stands one notch above the one before and nothing else: height encodes the order only, capped low, so no
-   step rises more than one notch above its neighbours. A track runs along the front of every step to the next, rising at
-   the riser with an arrow, so the ladder reads as one route; each gate is a barrier across the track at the end of the step
-   before the one it holds, raised when open, lowered when closed or waiting, lowered in the error tone when failed, and
-   it opens that gate. Each step carries that environment's Stages with the clusters they deliver to right behind them (and
-   the targets running there).
-   now: index of the step the revision stands on (-1: none yet; undefined: no progress drawn), nowLabel its flag.
-   expanded: the Stage page's view of the same ladder: every cluster (no "+N clusters" chip) and every target, stacked
-   behind its cluster; the summary scenes show 3 clusters and one target per cluster. ── */
-// runs: what runs on the step, said on its signpost ('v1.2.0'; '' says nothing is read running; absent, a ladder no
+/* ── Delivery as one nested composition, shared by every scene that draws it (feedback 7, maintainer 2026-12-21): the
+   ladder is a district on the ground, each environment one step on it in promotion order, left to right, named on its
+   signpost. A step stands one notch above the one before and nothing else: height encodes the order only, capped low. A
+   track runs along the front of every step to the next, rising at the riser with an arrow; each gate is a barrier across
+   the track at the end of the step before the one it holds, raised when open, lowered when closed or waiting, lowered in
+   the error tone when failed, and it opens that gate.
+   One drawn object per model entity (the one rule of every drawing of environments, clusters and services): a cluster in
+   an environment is one district on its step, and the cluster is named once in the whole drawing, on its first district
+   (a cluster that serves several steps keeps its row from step to step, so its districts read as one band). The service
+   is one object on that district: its Stage and the targets it runs as there are the same entity (stand), so the first
+   of them is drawn and the rest only add to its tooltip.
+   now: index of the step the revision stands on (-1: none yet; undefined: no progress drawn).
+   expanded: the Stage page's view of the same ladder: every cluster (no "+N clusters" chip); the summary scenes show 3
+   clusters per step. ── */
+// runs: what runs on the step, said on its signpost when no object on the step says it ('v1.2.0'; absent, a ladder no
 // service follows here, says nothing); gate: the gates on the way into the step
 export type Rung = { env: INode; gate?: INode | null; runs?: string; stages?: { n: INode; cluster: string }[]; clusters?: INode[]; targets?: { n: INode; cluster: string }[]; moreHref?: string };
-export type StackIn = { add: (n: INode) => INode; plats: IPlat[]; edges: IEdge[]; x0?: number; y0?: number; ladder: INode; label?: string; agent?: INode | null; rungs: Rung[]; now?: number; nowLabel?: string; expanded?: boolean };
+export type StackIn = { add: (n: INode) => INode; plats: IPlat[]; edges: IEdge[]; x0?: number; y0?: number; ladder: INode; label?: string; agent?: INode | null; rungs: Rung[]; now?: number; expanded?: boolean };
 export const GATE_WORD: Record<St, string> = { ok: 'open', attention: 'closed', unknown: 'state unknown', breaking: 'failed' };
-export function ladderStack({ add, plats, edges, x0 = 0, y0 = 0, ladder, label = 'Ladder', agent, rungs, now, nowLabel, expanded }: StackIn) {
-  const SP = 2.5, PAD = 1.2, IN = 0.35, GW = 1.4, GX = 0.6, MAXC = expanded ? Infinity : 3; // inside a step SP; GW: the end of a step a barrier stands on; GX: the gap the track ramps across
+// rowsOf: each step's shown clusters on rows, a cluster keeping the row it had on the step before when that row is free,
+// so a cluster that serves several steps draws as one band; past max a step folds the rest into its "+N clusters" chip
+export function rowsOf(rungs: Rung[], max: number): { rows: (INode | null)[][]; more: number[]; n: number } {
+  let prev: (INode | null)[] = []; const more: number[] = [];
+  const rows = rungs.map((r) => {
+    const cs = (r.clusters || []).slice(0, max); more.push((r.clusters || []).length - cs.length);
+    const row: (INode | null)[] = []; const rest: INode[] = [];
+    cs.forEach((c) => { const k = prev.findIndex((p) => p?.name === c.name); if (k >= 0 && k < cs.length && !row[k]) row[k] = c; else rest.push(c); });
+    rest.forEach((c) => { let k = 0; while (row[k]) k++; row[k] = c; });
+    for (let k = 0; k < row.length; k++) row[k] ??= null;
+    return (prev = row);
+  });
+  return { rows, more, n: Math.max(0, ...rows.map((r) => r.length)) };
+}
+export function ladderStack({ add, plats, edges, x0 = 0, y0 = 0, ladder, label = 'Ladder', agent, rungs, now, expanded }: StackIn) {
+  const SP = 2.5, PAD = 1.2, IN = 0.35, GW = 1.4, GX = 0.6, MAXC = expanded ? Infinity : 3; // SP: one cluster row; GW: the end of a step a barrier stands on; GX: the gap the track ramps across
   const RISE = Math.min(0.25, 1 / Math.max(1, rungs.length)); // ponytail: one notch per step, the whole ladder at most one unit tall
-  const anyS = rungs.some((r) => r.stages?.length), anyC = rungs.some((r) => r.clusters?.length), anyT = rungs.some((r) => r.targets?.length);
-  const tOf = (r: Rung, c: INode) => (r.targets || []).filter((t) => t.cluster === c.name).slice(0, expanded ? Infinity : 1); // ponytail: one column per cluster; wrap if a cluster ever carries many targets
-  const TN = Math.max(1, ...rungs.flatMap((r) => (r.clusters || []).map((c) => tOf(r, c).length)));
-  const SR = 0, CR = anyS ? 1 : 0, TR = CR + 1; const NR = Math.max(2, (anyS ? 1 : 0) + (anyC ? 1 : 0) + (anyC && anyT ? TN : 0));
+  const C = rowsOf(rungs, MAXC); const NR = Math.max(agent ? 2 : 1, C.n);
   const D = (NR - 1) * SP + 2 * PAD + 1.2, Y = (r: number) => y0 + IN + PAD + r * SP, yT = y0 + IN + D - 0.55; // yT: the track, in front of every row
   const prog = (i: number) => (now === undefined ? '' : i < now ? ' reached' : i === now ? ' now' : ' ahead');
   const at = (n: INode, x: number, r: number, z: number, i?: number) => { const bad = n.state && n.state !== 'ok'; return add(Object.assign(n, { x, y: Y(r), z, kl: n.kind === 'policy' || n.kind === 'ladder' ? n.kl : '', halo: bad || n.halo, quiet: n.quiet ?? !bad, dim: !bad && i !== undefined && prog(i) === ' ahead' })); };
-  const link = (a: INode, b: INode, path?: number[][] | null) => edges.push({ path: (path || [[a.x!, a.y!], [b.x!, b.y!]]).map(([x, y], k, L) => [x, y, (k < L.length - 1 ? a.z! : b.z!) + 0.02]), cls: 'delivers', label: '', ids: `${a.id} ${b.id}` });
+  const link = (a: INode, b: INode) => edges.push({ path: [[a.x!, a.y!, a.z! + 0.02], [b.x!, b.y!, b.z! + 0.02]], cls: 'delivers', label: '', ids: `${a.id} ${b.id}` });
   const head = at(ladder, x0 + IN + PAD, 0, 0); const ag = agent ? at(agent, head.x!, 1, 0) : null;
-  let x = x0 + IN + 2 * PAD + 0.6; let first: INode | null = null; let prev: { x: number; w: number; z: number } | null = null;
+  let x = x0 + IN + 2 * PAD + 0.6; let first: INode | null = null; let prev: { x: number; w: number; z: number } | null = null; const named = new Set<string>();
   rungs.forEach((r, i) => {
-    const z = RISE * (i + 1), e = r.env, gNext = !!rungs[i + 1]?.gate;
-    const st = (r.stages || []).map((s, k) => ({ ...s, n: at(s.n, x + PAD + k * SP, SR, z, i) })); first ||= st[0]?.n ?? null;
-    const shown = (r.clusters || []).slice(0, MAXC), more = (r.clusters || []).length - shown.length; const used = new Set<number>(), cn: Record<string, INode> = {}; let maxc = Math.max(0, st.length - 1);
-    shown.forEach((c) => { let k = st.findIndex((s) => s.cluster === c.name); if (k < 0 || used.has(k)) for (k = 0; used.has(k); k++); used.add(k); maxc = Math.max(maxc, k); cn[c.name] = at(c, x + PAD + k * SP, CR, z, i); });
-    st.forEach((s) => { const c = cn[s.cluster]; if (c) link(s.n, c, s.n.x === c.x ? null : [[s.n.x!, s.n.y!], [s.n.x!, (s.n.y! + c.y!) / 2], [c.x!, (s.n.y! + c.y!) / 2], [c.x!, c.y!]]); });
-    shown.forEach((c) => tOf(r, c).forEach((t, j) => link(cn[c.name], at(t.n, cn[c.name].x!, TR + j, z, i)))); // summary: one target per cluster and step, the rest on the Stage page
-    const w = Math.max(2.4, maxc * SP + 2 * PAD) + (gNext ? GW : 0); const flags: Flag[] = [];
-    if (prog(i) === ' now' && nowLabel) flags.push({ text: nowLabel, cls: 'now' });
+    const z = RISE * (i + 1), e = r.env, gNext = !!rungs[i + 1]?.gate, w = 2 * PAD + (gNext ? GW : 0); let drawn = 0;
+    C.rows[i].forEach((c, k) => { if (!c) return;
+      // the cluster in this environment: one district on the step, named on the first district of that cluster only
+      const once = !named.has(c.name); named.add(c.name);
+      plats.push({ x: x + 0.3, y: Y(k) - PAD + 0.3, w: 2 * PAD - 0.6, d: 2 * PAD - 0.6, z, label: once ? c.name : '', nameAlways: true, cls: 'cluster' + prog(i), href: c.href, state: c.state, ent: `cluster:${c.name}`,
+        aria: `Cluster ${c.name} in ${e.name}${c.href ? ': select to open it' : ''}`, title: `Cluster ${c.name} in ${e.name} · ${c.sub || 'cluster'}` });
+      // the service there: its Stage, else the target it runs as; the rest are the same entity and fold into its tooltip
+      const on = [...(r.stages || []).filter((s) => s.cluster === c.name), ...(r.targets || []).filter((t) => t.cluster === c.name)].map((s) => s.n);
+      if (!on.length) return;
+      const n = on[0], also = [...new Set(on.slice(1).map((o) => o.sub?.split(' · ').at(-1) || o.name))];
+      at(Object.assign(n, { quiet: false, sub: [n.sub, ...also].filter(Boolean).join(' · ') }), x + PAD, k, z, i); first ||= n; drawn++;
+    });
+    const flags: Flag[] = []; const more = C.more[i];
     if (more > 0) flags.push({ text: `+${more} clusters`, href: r.moreHref || '#/clusters', aria: `${more} more clusters in ${e.name}: open them` });
     // the track from the step before: along its front, up the riser with an arrow, onto this step; its gate a barrier across it
     if (prev) {
@@ -470,11 +510,11 @@ export function ladderStack({ add, plats, edges, x0 = 0, y0 = 0, ladder, label =
       if (r.gate) { const g = r.gate, word = GATE_WORD[g.state] ?? GATE_WORD.unknown, nx = now !== undefined && i === now + 1;
         add(Object.assign(g, { kind: g.state === 'ok' ? 'gate-open' : 'gate-closed', x: prev.x + prev.w - GW / 2, y: yT, z: prev.z, kl: `gate · ${word}${nx ? ' · next' : ''}`, halo: g.state !== 'ok', quiet: false, dim: false, focus: true })); }
     }
-    plats.push({ x, y: y0 + IN, w, d: D, z, h: z, label: e.name, chip: r.runs ?? undefined, nameAlways: true, cls: 'rung' + prog(i), href: e.href, state: e.state, flags,
-      aria: `Environment ${e.name}, step ${i + 1} of ${rungs.length}${prog(i) ? ', ' + prog(i).trim() : ''}${e.act ? ': ' + e.act : ''}`, title: `${e.name}${r.runs ? ' · runs ' + r.runs : ''} · ${e.sub || 'environment'}${prog(i) === ' now' && nowLabel ? ' · ' + nowLabel : ''}` });
+    plats.push({ x, y: y0 + IN, w, d: D, z, h: z, label: e.name, chip: drawn ? undefined : r.runs, nameAlways: true, cls: 'rung' + prog(i), href: e.href, state: e.state, flags, ent: `env:${e.name}`,
+      aria: `Environment ${e.name}, step ${i + 1} of ${rungs.length}${prog(i) ? ', ' + prog(i).trim() : ''}${e.act ? ': ' + e.act : ''}`, title: `${e.name}${r.runs ? ' · runs ' + r.runs : ''} · ${e.sub || 'environment'}` });
     prev = { x, w, z }; x += w + GX;
   });
   if (ag && first) link(ag, first);
-  const W = x - GX + IN - x0; plats.push({ x: x0, y: y0, w: W, d: D + 2 * IN, label, chip: `${rungs.length} ${rungs.length === 1 ? 'step' : 'steps'}`, cls: 'base' });
+  const W = x - GX + IN - x0; plats.push({ x: x0, y: y0, w: W, d: D + 2 * IN, label, chip: `${rungs.length} ${rungs.length === 1 ? 'step' : 'steps'}`, cls: 'base', ent: `ladder-area:${label}` });
   return { head, w: W, d: D + 2 * IN };
 }

@@ -226,5 +226,6 @@ describe('boxWord', () => {
     expect(boxWord('Ready', null)).toEqual(['ok', 'Ready']);
     expect(boxWord('', { runs: [{ status: 'succeeded' }] } as never)).toEqual(['ok', 'Running: its backups succeed']);
     expect(boxWord('', { runs: [{ status: 'failed' }] } as never)).toEqual(['unknown', "Can't tell"]);
+    expect(boxWord('', { runs: [{ status: 'failed' }, { status: 'succeeded' }] } as never)).toEqual(['unknown', "Can't tell"]);
   });
 });

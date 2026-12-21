@@ -465,7 +465,10 @@ jobs:
     checks: >-
       on every route with a drawing (Home fleet drawing and its full screen: a canvas whose labels a fillText recorder
       reads; service scene, offering models, builder scene: an svg) at 1280, 1440 and 390, nothing painted later covers a
-      visible label (elementsFromPoint over a grid of its box); it first checks that a box laid over a label fails
+      visible label (elementsFromPoint over a grid of its box); at 1280 and 1440 on every svg drawing, no label plate covers
+      drawn geometry under it (a model, a step's side face, the track) and every drawn object maps to exactly one model
+      entity (none without one, none drawn as two models, none named twice); it first checks that a box laid over a label
+      fails and that a copy of a signpost laid over a model of the Stage scene fails both
     routes: route-map.yaml and extra-routes.yaml (every route with a drawing)
   - job: tab-title
     file: tab-title.mjs

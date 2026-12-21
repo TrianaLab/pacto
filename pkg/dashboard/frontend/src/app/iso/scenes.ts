@@ -3,7 +3,7 @@
 // page), one ladder on Build and a focused entity page's own focus() spec. Each reads what the page already read; a
 // model the API does not answer (a producer, a registry, an agent) is left out, never invented, and a state Pacto cannot
 // read is unknown, never fine.
-import { pack, blocks, nameUnits, ladderStack, kindOfOffering, type Group, type INode, type IPlat, type IEdge, type Scene, type Rung, type St } from './geo.ts';
+import { pack, blocks, nameUnits, ladderStack, kindOfOffering, entOf, type Group, type INode, type IPlat, type IEdge, type Scene, type Rung, type St } from './geo.ts';
 import { detailHref, withQ, complianceTone, plural, domainName, andList } from '../kit/kit.ts';
 import type { FocusSpec, FocusNode } from '../kit/Focus.svelte';
 import type { ServiceModel, RingNode } from '../data/api/entity.ts';
@@ -30,6 +30,14 @@ export type DlvSvc = Pick<ServiceModel, 'name' | 'version' | 'targets' | 'dlv'> 
 const CW: Record<string, number> = { NonCompliant: 0, Warning: 1, Unknown: 2, Compliant: 3 };
 // the environments of a service's ladder in its promotion order (then any it runs in off the ladder), and the gates on the
 // step into each: the ladder's own gates, never one when the rungs come from its targets (no Stage applies a gate)
+// One cluster, one name (maintainer 2026-12-21): a Stage that names no cluster runs where Pacto runs, which the delivery
+// read calls 'this cluster' when it cannot name it; when the targets the service runs as in that environment name exactly
+// one cluster, that is the one, so it is never drawn twice under two names
+export const UNNAMED = 'this cluster';
+export function placedRows(m: DlvSvc) {
+  return (m.dlv?.rows ?? []).map((r) => { if (r.cluster !== UNNAMED) return r; const cs = [...new Set(m.targets.filter((t) => t.env === r.env && t.cluster).map((t) => t.cluster))]; return cs.length === 1 ? { ...r, cluster: cs[0] } : r; });
+}
+const list = (a: string[]) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`);
 function rungEnvs(d: NonNullable<DlvSvc['dlv']>) {
   const path = d.ladder?.path ?? [];
   // the platform's one environment order (cold test 5 C6), else the service's ladder, then the order read
@@ -48,16 +56,16 @@ export type LadRow = { env: string; href: string; stage: boolean; vers: string[]
 const openOf = (m: DlvSvc) => (m.security ? Object.values(m.security.open).reduce((a, b) => a + b, 0) : null);
 export function ladderRows(m: DlvSvc): { from: 'stages' | 'targets'; why: string; ladder: string; rows: LadRow[] } | null {
   const d = m.dlv; if (!d?.rows.length) return null;
-  const { envs, gatesInto } = rungEnvs(d); const viaT = d.from === 'targets';
+  const { envs, gatesInto } = rungEnvs(d); const viaT = d.from === 'targets'; const placed = placedRows(m);
   const rows = envs.map((env, i): LadRow => {
-    const rs = d.rows.filter((r) => r.env === env), ts = m.targets.filter((t) => t.env === env), gs = gatesInto(i);
+    const rs = placed.filter((r) => r.env === env), ts = m.targets.filter((t) => t.env === env), gs = gatesInto(i);
     // the worst compliance of what runs there; no target read there is unknown, never compliant
     const comp = ts.length ? ts.map((t) => t.comp).sort((a, b) => (CW[a] ?? 2) - (CW[b] ?? 2))[0] : 'Unknown';
     return { env, stage: !viaT, href: !viaT ? `#/stages/${enc(m.name)}/${enc(env)}` : ts[0] ? tHref(ts[0].key) : '', vers: [...new Set([...rs.map((r) => r.ver), ...ts.map((t) => t.version)].filter(Boolean))], comp, verified: rs.length > 0 && rs.every((r) => !!r.verified),
       held: rs.some((r) => r.held), unknown: rs.some((r) => r.unknown), wait: rs.find((r) => r.held && r.wait)?.wait ?? '',
       // a change of the service waiting here reads its gates from the one evaluator's record (cold test 10 B1)
       gate: gs.length ? (({ checks }) => ({ checks, count: { ...checkCount(gs), text: String(checks.length), said: gatesSaid(checks) }, tone: gatesTone(checks) }))({ checks: (rs.some((r) => r.held) && gateRecordOf(m.name, env)) || changeGates(gs.map((g) => ({ ...g, open: openOf(m) }))) }) : null,
-      clusters: [...new Set(rs.map((r) => r.cluster))].map((c) => ({ name: c, href: c === 'this cluster' ? '' : detailHref('cl', c) })) };
+      clusters: [...new Set(rs.map((r) => r.cluster))].map((c) => ({ name: c, href: c === UNNAMED ? '' : detailHref('cl', c) })) };
   });
   return { from: d.from, why: d.why, ladder: d.ladder?.name ?? '', rows };
 }
@@ -70,27 +78,40 @@ export const versionRunsIn = (m: DlvSvc, version: string): string[] => (ladderRo
    When no Stage of the service is read, the rungs are where its targets run: no Stage, no gate, each rung its targets. ── */
 export function deliveryRungs(m: DlvSvc, opt: { ver?: string; targets?: ServiceModel['targets'] } = {}) {
   const d = m.dlv; if (!d?.rows.length) return null;
-  const { envs, gatesInto, fromOf } = rungEnvs(d); const viaT = d.from === 'targets';
+  const { envs, gatesInto, fromOf } = rungEnvs(d); const viaT = d.from === 'targets'; const placed = placedRows(m);
   // a cluster reads fine only when a target on it reports its state
-  const clNode = (c: string): INode => { const seen = m.targets.some((t) => t.cluster === c && t.comp !== 'Unknown'); return { kind: 'cluster-member', name: c, state: seen ? 'ok' : 'unknown', sub: seen ? 'cluster member' : 'cluster member: no target on it reports its state', href: c === 'this cluster' ? null : detailHref('cl', c), kl: 'cluster-member' }; };
+  const clNode = (c: string): INode => { const seen = m.targets.some((t) => t.cluster === c && t.comp !== 'Unknown'); return { kind: 'cluster-member', name: c, state: seen ? 'ok' : 'unknown', sub: seen ? 'cluster member' : 'cluster member: no target on it reports its state', href: c === UNNAMED ? null : detailHref('cl', c), kl: 'cluster-member' }; };
+  // what runs on a cluster in an environment: the versions its targets report there, else the version its Stage records
+  const verOn = (env: string, c: string) => { const tv = [...new Set(m.targets.filter((t) => t.env === env && t.cluster === c && t.version).map((t) => t.version))];
+    const v = tv.length ? tv : [...new Set(placed.filter((r) => r.env === env && r.cluster === c && r.ver).map((r) => r.ver))]; return v.length ? `v${v.join(', v')}` : ''; };
+  // the service on one cluster in one environment is one entity (stand), whether its Stage or a target draws it
+  const stand = (env: string, c: string) => `stand:${m.name}/${env}/${c}`;
   const L = ladderRows(m)!.rows;
   const rungs: Rung[] = envs.map((env, i) => {
-    const rows = d.rows.filter((r) => r.env === env); const gs = gatesInto(i); const lr = L[i]; const v = lr.vers.length ? `runs v${lr.vers.join(', v')} · ` : '';
+    const rows = placed.filter((r) => r.env === env); const gs = gatesInto(i); const lr = L[i];
+    const cls = [...new Set(rows.map((r) => r.cluster))]; const vs = [...new Set(cls.map((c) => verOn(env, c)).filter(Boolean))]; const v = vs.length ? `runs ${vs.join(', ')} · ` : '';
     const st: St = viaT ? TC[lr.comp] ?? 'unknown' : rows.some((r) => r.unknown) ? 'unknown' : rows.some((r) => r.held) ? 'attention' : 'ok';
     return {
       env: viaT ? { kind: 'environment', name: env, state: st, sub: `${v}environment its targets report; no Stage delivers it`, href: lr.href || null, act: 'Select to open its target', kl: 'environment' }
         : { kind: 'environment', name: env, state: st, sub: `${v}environment on the platform map`, href: '#/build/path', kl: 'environment' },
-      gate: gateNode(gs, env, i ? fromOf(i) : '', d.ladder?.id ?? ''), runs: lr.vers.length ? `v${lr.vers.join(', v')}` : 'nothing read running',
-      stages: viaT ? [] : rows.map((r) => ({ n: { kind: 'stage', name: rows.length > 1 ? `${env} (${r.cluster})` : env, state: r.unknown ? 'unknown' : r.held ? 'attention' : 'ok', sub: r.held ? 'Stage: a change waits here for a person to decide' : 'Stage', href: `#/stages/${enc(m.name)}/${enc(env)}`, act: 'Select to open this Stage', kl: 'Stage' } as INode, cluster: r.cluster })),
-      clusters: [...new Set(rows.map((r) => r.cluster))].map(clNode), targets: [], moreHref: lr.href || undefined,
+      gate: gateNode(gs, env, i ? fromOf(i) : '', d.ladder?.id ?? ''), runs: vs.length ? vs.join(', ') : 'nothing read running',
+      stages: viaT ? [] : rows.map((r) => ({ n: { kind: 'service', name: verOn(env, r.cluster) || 'nothing read running', ent: stand(env, r.cluster), state: r.unknown ? 'unknown' : r.held ? 'attention' : 'ok', sub: `${m.name} in ${env} on ${r.cluster} · ${r.held ? 'Stage: a change waits here for a person to decide' : 'Stage'}`, href: `#/stages/${enc(m.name)}/${enc(env)}`, act: 'Select to open this Stage', kl: 'Stage' } as INode, cluster: r.cluster })),
+      clusters: cls.map(clNode), targets: [], moreHref: lr.href || undefined,
     };
   });
   (opt.targets || (viaT ? m.targets : [])).forEach((t) => { const r = rungs.find((x) => x.env.name === t.env); if (!r) return; if (!r.clusters!.some((x) => x.name === t.cluster)) r.clusters!.push(clNode(t.cluster));
-    r.targets!.push({ cluster: t.cluster, n: { kind: 'target', name: t.name, state: TC[t.comp] ?? 'unknown', kl: `target · ${t.env}`, sub: `${t.version || 'a version you cannot see'} on ${t.cluster}`, href: tHref(t.key) } }); });
+    r.targets!.push({ cluster: t.cluster, n: { kind: 'service', name: verOn(t.env, t.cluster) || 'a version you cannot see', ent: stand(t.env, t.cluster), state: TC[t.comp] ?? 'unknown', kl: `target · ${t.env}`, sub: `${m.name} in ${t.env} on ${t.cluster} · target ${t.name}`, href: tHref(t.key) } }); });
   // where this revision stands now: the highest rung with a target running it
   const ver = String(opt.ver || m.version).replace(/^v/, '');
   const now = Math.max(-1, ...m.targets.filter((t) => t.version && t.version.replace(/^v/, '') === ver).map((t) => rungs.findIndex((r) => r.env.name === t.env)));
-  return { rungs, now, nowLabel: now < 0 ? '' : `now · v${ver}`, label: d.ladder ? `Ladder ${d.ladder.name}` : 'Ladder', lad: d.ladder };
+  // said: what is happening, in one sentence from the same rungs (the drawing's caption): where it runs, at which version
+  // in each environment, and the gates between them
+  const one = new Set(rungs.flatMap((r) => r.clusters!.map((c) => c.name)));
+  const where = rungs.map((r) => { const cs = r.clusters!.map((c) => c.name); const at = r.runs === 'nothing read running' ? `nothing read running in ${r.env.name}` : `${r.runs} in ${r.env.name}`; return one.size === 1 || !cs.length ? at : `${at} on ${list(cs)}`; });
+  const gated = rungs.flatMap((r, i) => { const cs = i ? changeGates(gatesInto(i)) : []; if (!cs.length) return []; const between = `between ${fromOf(i)} and ${r.env.name}`;
+    return [cs.length > 1 ? `the ${cs[0].label} gate and ${cs.length - 1} more stand ${between}` : `the ${cs[0].label} gate stands ${between}`]; });
+  const said = `${m.name} runs ${one.size === 1 ? `on cluster ${[...one][0]}: ` : ''}${list(where)}${gated.length ? `, and ${list(gated)}` : ''}.`;
+  return { rungs, now, said, label: d.ladder ? `Ladder ${d.ladder.name}` : 'Ladder', lad: d.ladder };
 }
 
 /* ── Service neighbourhood: callers, the service, its dependencies, the offerings it consumes and who provides them,
@@ -133,7 +154,7 @@ export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; 
     // by environment, a model stands in each environment it runs in; its copies after the first are keyed name<TAB>env in
     // at, so each draws its own conduit and a lookup by name finds the first
     const envd = opt.by === 'env' ? shown.flatMap((x): X[] => { const es = x.group ? [] : m.runsIn?.[x.name] ?? []; return es.length ? es.map((group, i) => ({ ...x, group, copy: i > 0 })) : [{ ...x, group: x.group ?? 'Where it runs is not read' }]; }) : shown;
-    const gs = domainGroups(envd, (x) => { const n = sv(x); at.set(x.copy ? `${x.name}\t${x.group}` : x.name, n); return n; }, opt.by === 'team' ? 'team' : 'domain');
+    const gs = domainGroups(envd, (x) => { const n = sv(x, opt.by === 'env' && x.group ? { ent: `${x.external ? 'ext' : 'svc'}:${x.name}@${x.group}` } : {}); at.set(x.copy ? `${x.name}\t${x.group}` : x.name, n); return n; }, opt.by === 'team' ? 'team' : 'domain');
     if (rest.length) {
       const key = `${what}:${nodes.length}`, worst = rest.map(stOf).sort((a, b) => RANK[a] - RANK[b])[0];
       const agg = add({ kind: 'service', name: `+${rest.length.toLocaleString('en-US')} more`, state: worst, sub: `${plural(rest.length, what.replace(/s$/, ''), what)} not drawn`, act: 'Select to list them', href: null, more: key });
@@ -279,7 +300,7 @@ export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; 
   }
   const agg = Object.keys(more).length;
   return { nodes, plats, edges, more, far: !!(m.far && (m.far.callers.length || m.far.callees.length)) || !!(S?.heads.some((h) => h.parts.length) || S?.empty.length), label: `Neighbourhood of ${m.name} as an isometric diagram: ${plural(nodes.length, 'box', 'boxes')}`,
-    note: `Each box is a service, team, offering or environment: ${plural(nodes.length, 'box', 'boxes')} in ${plural(plats.length, 'group')}${agg ? '; select a +N more box to list the rest' : ''}.${hidden ? ' ' + hidden : ''} Drag to pan, scroll or + and − to zoom.${partsNote}` };
+    note: `Each box is a service, team, offering or environment: ${plural(nodes.length, 'box', 'boxes')} in ${plural(plats.length, 'group')}${agg ? '; select a +N more box to list the rest' : ''}.${hidden ? ' ' + hidden : ''}${dl ? ' ' + dl.said : ''} Drag to pan, scroll or + and − to zoom.` };
 }
 
 /* ── One service's Stages (the Stage page): the same ladder the service scenes draw, expanded to every cluster and every
@@ -290,7 +311,7 @@ export function stagesScene(m: DlvSvc & { state: string }): Scene {
   const viaT = m.dlv!.from === 'targets';
   if (!viaT) dl.rungs.forEach((r) => Object.assign(r.env, { href: `#/stages/${enc(m.name)}/${enc(r.env.name)}`, act: 'Select to open this Stage', sub: `Stage ${m.name} → ${r.env.name}` }));
   ladderStack({ add, plats, edges, ...dl, expanded: true, ladder: { kind: 'service', name: m.name, state: toneSt(m.state), sub: `contract v${m.version || '?'}`, href: detailHref('svc', m.name), sel: true } });
-  return { nodes, plats, edges, label: `${m.name} along its Stages`, note: `${m.name}: ${dl.rungs.map((r) => r.env.name).join(', ')}, every cluster and target. ${viaT ? m.dlv!.why + ' Select an environment to open its target.' : 'Select an environment to open its Stage.'}` };
+  return { nodes, plats, edges, label: `${m.name} along its Stages`, note: `${dl.said} ${viaT ? m.dlv!.why + ' Select an environment to open its target.' : 'Select an environment to open its Stage.'}` };
 }
 
 /* ── Build, one ladder (the 2D drill ?focus=ladder:<id>): its environments climb in order, its gates stand on the steps
@@ -354,15 +375,25 @@ export function focusScene(sp: FocusSpec, centerKind?: string | null): Scene {
     more[key] = { title: `${n.toLocaleString('en-US')} more${title ? ' · ' + title.toLowerCase() : ''}`, items: rest.map((x) => ({ name: x.label, href: x.href || (x.ent ? detailHref(x.ent.split(':')[0], x.ent.split(':').slice(1).join(':')) : null), sub: x.sub, state: toneSt(x.tone || 'ok') })), ...(folded ? { note: `${folded.toLocaleString('en-US')} more on the page this drawing is on.` } : {}) };
     return [...shown, { label: `+${n.toLocaleString('en-US')} more`, sub: `${n.toLocaleString('en-US')} not drawn`, tone: 'none', grp: key }];
   };
-  const L = side(sp.left || [], 'more:left', sp.lt), R = side(sp.right || [], 'more:right', sp.rt); const rows = Math.max(L.length, R.length, 1);
+  // one drawn object per entity (maintainer 2026-12-21): an entity a side lists twice is one model, its two lines said
+  // together and its worse tone kept; one both sides list stands on the left with a conduit each way
+  const key = (n: FocusNode) => n.ent || n.label;
+  const once = (list: FocusNode[]) => { const m = new Map<string, FocusNode>(), out: FocusNode[] = [];
+    for (const n of list) { if (n.more) { out.push(n); continue; } const o = m.get(key(n)); if (!o) { const c = { ...n }; m.set(key(n), c); out.push(c); continue; }
+      o.sub = [...new Set([o.sub, n.sub].filter(Boolean))].join(' · '); if (RANK[toneSt(n.tone || 'ok')] < RANK[toneSt(o.tone || 'ok')]) o.tone = n.tone; }
+    return out.filter((n) => n.more || key(n) !== key(sp.center)); };
+  const lAll = once(sp.left || []), lKeys = new Set(lAll.map(key));
+  const rAll = once(sp.right || []), both = rAll.filter((n) => !n.more && lKeys.has(key(n)));
+  const L = side(lAll, 'more:left', sp.lt), R = side(rAll.filter((n) => !both.includes(n)), 'more:right', sp.rt); const rows = Math.max(L.length, R.length, 1);
   // each column as wide as its engraved name, its models on its middle line
   const wOf = (label?: string) => Math.max(2 * PAD, label ? nameUnits(label) : 0), wL = wOf(sp.lt), wC = wOf(sp.center.label), wR = wOf(sp.rt);
   const cy = PAD + ((rows - 1) * SP) / 2; const xL = 0, xC = (L.length ? wL + GAP : 0), xR = xC + wC + GAP;
   const c = add(sp.center, xC + wC / 2, cy, { sel: true, kind: centerKind || kindOf(sp.center) });
   const col = (list: FocusNode[], x0: number, w: number, label?: string) => { if (!list.length) return []; const ns = list.map((n, i) => add(n, x0 + w / 2, PAD + i * SP + (rows - list.length) * SP / 2, n.grp && more[n.grp] ? { more: n.grp, kind: 'service', href: null, act: 'Select to list them' } : {})); plats.push({ x: x0, y: ns[0].y! - PAD, w, d: (list.length - 1) * SP + 2 * PAD + 0.5, label: label || '' }); return ns; };
-  const ln = col(L, xL, wL, sp.lt), rn = col(R, xR, wR, sp.rt); plats.push({ x: xC, y: cy - PAD, w: wC, d: 2 * PAD + 0.5, label: sp.center.label });
+  const ln = col(L, xL, wL, sp.lt), rn = col(R, xR, wR, sp.rt); plats.push({ x: xC, y: cy - PAD, w: wC, d: 2 * PAD + 0.5, label: '', ent: entOf(c) }); // the entity's own area: its plate names it, a signpost would name it twice
   const ecls = (n: FocusNode) => (n.edge?.tone === 'err' || n.tone === 'err' ? 'breaking' : n.edge?.style === 'dash' ? 'other' : null);
   L.forEach((n, i) => { const a = ln[i]; const lane = xL + wL + GAP / 2; edges.push({ path: [[a.x!, a.y!], [lane, a.y!], [lane, c.y!], [c.x!, c.y!]], cls: ecls(n) || 'called', label: i && !ecls(n) ? '' : (n.edge?.label || '').slice(0, 26), ids: `${a.id} ${c.id}` }); });
   R.forEach((n, i) => { const b = rn[i]; const lane = xR - GAP / 2; edges.push({ path: [[c.x!, c.y!], [lane, c.y!], [lane, b.y!], [b.x!, b.y!]], cls: ecls(n) || (/^offering/.test(b.kind) ? 'consumes' : 'calls'), label: i && !ecls(n) ? '' : (n.edge?.label || '').slice(0, 26), ids: `${c.id} ${b.id}` }); });
+  both.forEach((n) => { const i = L.findIndex((x) => key(x) === key(n)); const a = ln[i]; if (!a) return; const lane = xL + wL + GAP / 2 + 0.4; edges.push({ path: [[c.x!, c.y! + 0.4], [lane, c.y! + 0.4], [lane, a.y! + 0.4], [a.x!, a.y! + 0.4]], cls: ecls(n) || 'calls', label: '', ids: `${c.id} ${a.id}` }); });
   return { nodes, plats, edges, more, label: `${sp.center.label} in context, drawn in isometric`, note: `${sp.center.label} in the middle.${sp.lt ? ` Left: ${sp.lt.toLowerCase()}.` : ''}${sp.rt ? ` Right: ${sp.rt.toLowerCase()}.` : ''}${Object.keys(more).length ? ' Select a +N more box to list the rest.' : ''} Hover a box for details, select it to open it.` };
 }

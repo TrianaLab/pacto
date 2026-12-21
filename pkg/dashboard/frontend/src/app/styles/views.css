@@ -120,6 +120,8 @@ body.fs .graph { block-size: max(320px, calc(100dvh - 262px)); }
 .stn > .g { align-self: flex-start; line-height: 1; } /* the state mark leads the station in flow, one gap above its name in every station (list-rhythm) */
 .stn.st-run { border-color: var(--c-accent); } .stn.st-ok { border-color: var(--c-ok-border); } .stn.st-err { border-color: var(--c-err); } .stn.st-warn { border-color: var(--c-warn); } .stn.st-unknown { border-style: dashed; } .stn.st-inferred { border-style: dashed; opacity: .85; }
 .stn.stn-here { border-color: var(--c-accent); }
+/* a gate chip on the ladder says every gate count: on a narrow screen it wraps, never cut where no ellipsis paints */
+.flow .chipl.lad-gate { white-space: normal; }
 .fork { display: inline-flex; flex-direction: column; gap: var(--sp-2); padding-left: 14px; border-left: 2px solid var(--c-text-3); }
 @media (max-width: 640px) { .flow { flex-direction: column; align-items: stretch; } .flow .arrow { flex: 0 0 22px; inline-size: 2px; block-size: 22px; margin: 2px auto; } .flow .arrow::after { right: -4px; top: auto; bottom: -2px; border: 5px solid transparent; border-top: 7px solid var(--c-text-3); border-bottom: 0; } .flow .arrow.dash { border-top: 0; border-left: 2px dashed var(--c-text-3); inline-size: 0; } .stn { max-inline-size: none; } .fork { padding-left: 10px; } }
 .svgfig { display: block; inline-size: 100%; block-size: auto; overflow: visible; }

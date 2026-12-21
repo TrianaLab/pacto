@@ -373,8 +373,9 @@ test.describe('UC-SERVICE-BUILD', () => {
     const fits = await page.evaluate(() => { const row = document.querySelector('.cb-pvrow')!.getBoundingClientRect(); return [...document.querySelectorAll('.cb-pvrow .btn, .cb-pvrow .cb-pvst')].every((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.left >= row.left - 1 && r.right <= row.right + 1 && r.right <= innerWidth; }) && [...document.querySelectorAll('.cb-pvst')].every((e) => e.scrollWidth <= e.clientWidth + 1); });
     expect(fits, 'nothing of the preview is cut off').toBe(true);
     // cold test 12 m2: the drawing keeps its readable height beside a running temporary environment, and the row's command
-    // box shows whole (the room scrolls to it, never a row clipped inside its own scroll)
-    expect(await page.evaluate(() => document.querySelector('.cb-stage')!.getBoundingClientRect().height / innerHeight), 'never a thumbnail').toBeGreaterThan(0.5);
+    // box shows whole (the room scrolls to it, never a row clipped inside its own scroll); cold test 15 M9: the drawing
+    // gives up height to the row down to its floor (.cb-room:has(.cb-pvrow) > .cb-stage, 38dvh), never below it
+    expect(await page.evaluate(() => document.querySelector('.cb-stage')!.getBoundingClientRect().height / innerHeight), 'never a thumbnail').toBeGreaterThanOrEqual(0.38);
     expect(await page.evaluate(() => { const r = document.querySelector('.cb-pvrow')!; return r.scrollHeight <= r.clientHeight + 1; }), 'the command box is never clipped').toBe(true);
     const before = await mins();
     await view(page).locator('[data-cb-extend]').dblclick();

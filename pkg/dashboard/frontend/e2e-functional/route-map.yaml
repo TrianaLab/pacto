@@ -285,7 +285,7 @@ routes:
         heading: h1
         aboveFold: true
       - id: versions
-        heading: h2:Versions
+        heading: h2:Versions…
         aboveFold: true
       - id: who-breaks
         heading: h2:Who a change would break
@@ -492,6 +492,8 @@ routes:
         aboveFold: true
       - id: services
         heading: h2:Services that run here
+      - id: found
+        heading: h2:Found running here, no contract
       - id: metrics
         heading: h2:Metrics last days
       - id: audit-log
@@ -723,6 +725,10 @@ routes:
       - id: backups
         heading: h2:Backups…
         aboveFold: true
+      - id: metrics
+        heading: h2:Metrics last days
+      - id: audit-log
+        heading: h2:Audit log about database of subscriptions
     actions:
       - Restore…
   - id: build-catalog
