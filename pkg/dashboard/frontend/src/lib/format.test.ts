@@ -54,3 +54,17 @@ describe('actorWord', () => {
     expect(actorWord('verified by keyless system:serviceaccount:agents:pay-agent on behalf of dana')).toBe('verified by keyless pay-agent (agent) on behalf of dana');
   });
 });
+
+// r14 M7 done safely: one user formatter, names from the people directory only
+describe('personName and actorWord', () => {
+  it('reads the signed-in person by their name and everyone else in full, with no issuer prefix', async () => {
+    const { personName } = await import('./format.ts');
+    const { session } = await import('./session.svelte.ts');
+    expect(actorWord('approved by oidc:alice@example.com')).toBe('approved by alice@example.com');
+    session.data = { name: 'Alice', user: 'alice@example.com' } as never;
+    expect(actorWord('approved by oidc:alice@example.com and bob@example.com')).toBe('approved by Alice and bob@example.com');
+    expect(personName('ALICE@example.com')).toBe('Alice');
+    expect(personName('alice@northwind.example')).toBe('alice@northwind.example');
+    session.data = null;
+  });
+});

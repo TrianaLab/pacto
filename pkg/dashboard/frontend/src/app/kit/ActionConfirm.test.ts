@@ -47,3 +47,19 @@ describe('the confirm step accepts each gate it cannot tell', () => {
     expect(dlg.scrollTop).toBe(0);
   });
 });
+
+// cold test 16 C2: a dialog taller than the window casts a shadow over its foot while more of it is below, and none at the end
+describe('the shared dialog body says when it scrolls', () => {
+  it('marks more below until the reader reaches the end', () => {
+    const d = put('approve:payments/op-1');
+    const el = d.querySelector<HTMLElement>('.dlg')!;
+    let top = 0;
+    Object.defineProperty(el, 'scrollHeight', { configurable: true, get: () => 966 });
+    Object.defineProperty(el, 'clientHeight', { configurable: true, get: () => 690 });
+    Object.defineProperty(el, 'scrollTop', { configurable: true, get: () => top, set: (v: number) => { top = v; } });
+    el.dispatchEvent(new Event('scroll'));
+    expect(el.hasAttribute('data-more-below')).toBe(true);
+    top = 276; el.dispatchEvent(new Event('scroll'));
+    expect(el.hasAttribute('data-more-below')).toBe(false);
+  });
+});

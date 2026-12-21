@@ -33,6 +33,8 @@ export type AttItem = {
   // a Decide item's version and environment: '2.2.0 is waiting for you at prod'; newer: the newer version of the same
   // service also waiting, which replaces this one (r4 C1)
   ver?: string; env?: string; newer?: string;
+  // a promotion's operation, what its one change summary reads (cold test 16 C2: Home says what it ships and supersedes)
+  move?: Move;
   // a Decide item's proposer and since when it waits, as the server read them (cold test 13 C8: the order To decide reads)
   by?: string; since?: string;
   // a Fix item's delivery consequence: 'Keeps <svc> <v> waiting at <env>' or 'Not keeping a release waiting'
@@ -45,7 +47,8 @@ export type AttItem = {
 export type Attention = { label: string; items: AttItem[]; decide: AttItem[]; fix: AttItem[]; review: AttItem[]; total: number; known: { decide: boolean; fix: boolean } };
 
 // A change waiting at a Stage: the service, version and environment, and the op that asks.
-export type WaitingDecision = { key: string; svc: string; ver: string; env: string; type: string; title: string; why: string; href: string; acts: [string, string][]; by?: string; since?: string };
+export type Move = Pick<Held, 'namespace' | 'name' | 'service' | 'stage' | 'to' | 'from' | 'toVersion' | 'fromVersion'>;
+export type WaitingDecision = { key: string; svc: string; ver: string; env: string; type: string; title: string; why: string; href: string; acts: [string, string][]; by?: string; since?: string; move?: Move };
 export type AttInput = {
   agent: boolean;
   // the scope in words, as it reads next to every number ('the payments team', 'all teams')
@@ -117,7 +120,7 @@ export function attentionOf(i: AttInput): Attention | null {
   // nothing, while its label says which version replaced it
   for (const d of promos) {
     const n = newest.get(d.svc)!, replaced = cmpVer(n, d.ver) > 0;
-    add({ key: d.key, group: 'decide', svc: d.svc, ver: d.ver, env: d.env, title: d.title, why: d.why, href: d.href, acts: replaced ? d.acts.filter(([id]) => !/^(approve|accept):/.test(id)) : d.acts, ...(replaced ? { newer: n } : {}), by: d.by, since: d.since });
+    add({ key: d.key, group: 'decide', svc: d.svc, ver: d.ver, env: d.env, title: d.title, why: d.why, href: d.href, acts: replaced ? d.acts.filter(([id]) => !/^(approve|accept):/.test(id)) : d.acts, ...(replaced ? { newer: n } : {}), by: d.by, since: d.since, ...(d.move && !replaced ? { move: d.move } : {}) });
   }
   // a waiting change is a Decide item when a person can approve it; otherwise it is the Fix of the service that must change
   const decided = new Set(promos.map((d) => `${d.svc}\u0000${d.env}`));
@@ -218,11 +221,12 @@ export function waitWhy(d: Pick<Held, 'question' | 'reason' | 'owners' | 'toVers
 export function decisionsOf(inflight: Pick<DeliveryInflight, 'decisions'> | null, inbox: Pick<DeliveryInbox, 'held'> | null, envOf: EnvOf = (ns) => ns): WaitingDecision[] {
   const mine = new Set((inbox?.held ?? []).filter((h) => !h.readOnly).map((h) => opKey(h.namespace, h.name)));
   const all = new Map<string, WaitingDecision>();
-  const put = (d: Pick<Held, 'namespace' | 'name' | 'service' | 'stage' | 'toVersion' | 'type' | 'question' | 'reason' | 'owners' | 'actor' | 'since'>, may: boolean) => {
+  const put = (d: Pick<Held, 'namespace' | 'name' | 'service' | 'stage' | 'toVersion' | 'type' | 'question' | 'reason' | 'owners' | 'actor' | 'since'> & Partial<Pick<Held, 'to' | 'from' | 'fromVersion'>>, may: boolean) => {
     const k = opKey(d.namespace, d.name); if (all.has(k)) return;
     const env = envOf(d.namespace, d.stage) || d.namespace;
     all.set(k, { key: k, svc: d.service ?? '', ver: verOf(d), env, type: d.type ?? '', title: waitingTitle(d, env), why: waitWhy(d), href: decisionHref(d.namespace, d.name),
-      acts: may ? [[`approve:${k}`, 'Approve'], [`hold:${k}`, 'Reject']] : [], by: d.actor ?? '', since: d.since ?? '' });
+      acts: may ? [[`approve:${k}`, 'Approve'], [`hold:${k}`, 'Reject']] : [], by: d.actor ?? '', since: d.since ?? '',
+      ...(d.to ? { move: { namespace: d.namespace, name: d.name, service: d.service, stage: d.stage, to: d.to, from: d.from, toVersion: d.toVersion, fromVersion: d.fromVersion } } : {}) });
   };
   for (const h of inbox?.held ?? []) if (!h.readOnly) put(h, true);
   for (const d of inflight?.decisions ?? []) if (!d.readOnly) put(d, d.mayDecide || mine.has(opKey(d.namespace, d.name)));

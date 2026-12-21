@@ -104,7 +104,8 @@ describe('a data box\'s page', () => {
   it('cold test 12 B3: a request that ended without running stays listed with how and why it ended', () => {
     const t = page({ ended: [{ namespace: 'prod', name: 'pw-restore-3', type: 'restore', phase: 'Concluded', by: 'alice@example.com', created: '2026-12-14T12:04:00Z', outcome: 'Superseded', reason: 'a newer restore replaces it', finished: '2026-12-14T12:10:00Z' }] }, ['prod']);
     const li = t.querySelector('[data-db-ended-op="Superseded"]')!;
-    expect(li.textContent).toMatch(/^– Restore asked for by Alice at .+ replaced at .+: a newer restore replaces it$/);
+    // r14 M7: a person who is not signed in reads in full, never a name guessed from the identity
+    expect(li.textContent).toMatch(/^– Restore asked for by alice@example\.com at .+ replaced at .+: a newer restore replaces it$/);
     expect(li.querySelector('a')!.getAttribute('href')).toContain('pw-restore-3');
   });
   it('cold test 12 C8: says what a restore can start from as the record has it, and links a point in time it cannot do to its fix', () => {
@@ -123,7 +124,7 @@ describe('a data box\'s page', () => {
       const seen = vi.fn(); window.addEventListener('pacto:refresh', seen);
       const t = page({ pending: [{ namespace: 'prod', name: 'pw-backup', type: 'backup', phase: 'Running', by: 'alice@example.com', created: '2026-12-14T12:00:00Z' }] }, ['prod']);
       const run = t.querySelector('[data-db-run="pending"]')!;
-      expect(run.textContent).toContain('Back up now by Alice, running');
+      expect(run.textContent).toContain('Back up now by alice@example.com, running');
       expect(t.textContent, 'a pending backup is a run').not.toContain('No run yet');
       expect(t.querySelector('[data-db-asked]'), 'restores stay apart').toBeNull();
       vi.advanceTimersByTime(REFRESH_MS);

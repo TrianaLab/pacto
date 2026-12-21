@@ -35,7 +35,7 @@
   import { keepPreview, keptPreview, dropPreview, discardPreview, discardHeld, previewStatus, previewPublished, previewPhase, resourceWord } from '../../data/previews.ts';
   import { loadIso, serviceNames, teamDomain, type ServiceModel, type ServiceNames } from '../../data/api/entity.ts';
   import { focusField } from '../../kit/post.ts';
-  import { boxesOf, portsOf, boxHref, gatewayFacts, declaredOf, storesOf, runPlate, type Store, type BoxRun } from '../../data/api/databox.ts';
+  import { boxesOf, portsOf, boxHref, gatewayFacts, declaredOf, storesOf, runPlate, carriedBetween, carriesLine, type Store, type BoxRun } from '../../data/api/databox.ts';
   import PublicAddress from './PublicAddress.svelte';
   import LogView from '../../kit/LogView.svelte';
   import { attention, nextOf, deliverWords } from '../../data/attention.svelte.ts';
@@ -304,7 +304,10 @@
   // and how it relates to what each environment runs (cold test 3, M8): every environment keeps its own version until it
   // is delivered there
   const runsNow = $derived(model ? andList((ladderRows(model)?.rows ?? []).filter((r) => r.vers.length).map((r) => `${r.env} runs ${andList(r.vers)}`)) : '');
-  const bump = $derived(!nextV ? '' : model?.version && model.version !== nextV ? `${scope} ${nextV} follows ${model.version}, the newest published. ${runsNow ? `${runsNow[0].toUpperCase()}${runsNow.slice(1)}; each keeps its version until ${nextV} is delivered there.` : `Nothing runs ${scope} yet.`}` : `${scope} gets its first version, ${nextV}.`);
+  // cold test 16 C2: an environment that runs an older version than the newest published gets both once delivered, said
+  // by the same rule the approve dialog and the decision page read (carriedBetween, carriesLine)
+  const carried = $derived.by(() => { const rows = model ? ladderRows(model)?.rows ?? [] : []; const pub = [model?.version ?? '', ...rows.flatMap((r) => r.vers)]; return rows.flatMap((r) => { const runs = r.vers[0] ?? '', cs = runs ? carriedBetween(pub, runs, nextV) : []; return cs.length ? [`${carriesLine(r.env, runs, cs).replace(/^Also ships/, `Delivering ${nextV} to ${r.env} also ships`)}.`] : []; }).join(' '); });
+  const bump = $derived(!nextV ? '' : model?.version && model.version !== nextV ? `${scope} ${nextV} follows ${model.version}, the newest published. ${runsNow ? `${runsNow[0].toUpperCase()}${runsNow.slice(1)}; each keeps its version until ${nextV} is delivered there.${carried ? ' ' + carried : ''}` : `Nothing runs ${scope} yet.`}` : `${scope} gets its first version, ${nextV}.`);
   // C9: what Pacto flags after the publish, said in the review: a resource this adds is ready before the version that
   // reads its connection Secret runs anywhere (the same check as the PROVISIONING_NONCONFORMANT finding)
   // the review's findings, the blocking ones first (ChangeFlow sorts): a route that would answer nowhere, then what the

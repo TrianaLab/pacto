@@ -1,3 +1,4 @@
+import { session } from './session.svelte.ts';
 /** Shared formatting/classification helpers used across views. */
 
 /** The badge class a status is drawn in. `reference` shares the info colours. */
@@ -53,4 +54,13 @@ export function countOf(n: number, one: string, many: string = `${one}s`): strin
 /** actorWord: who acted, as a person reads it. Each Kubernetes service account (system:serviceaccount:<ns>:<name>) in
  * the text reads as the agent named <name>; the full identity stays for Details and tooltips. */
 // Pacto's own controllers (pacto-operator-delivery and its siblings) read as Pacto (r4 M12).
-export const actorWord = (who: string): string => who.replace(/system:serviceaccount:[^:\s]+:([^\s,;]+)/g, (_, n: string) => (/^pacto-operator\b/.test(n) ? 'Pacto' : `${n} (agent)`));
+// cold test 14 M7 and 15 C15: one user formatter. A person's display name comes from the people directory, which is the
+// session's (the signed-in person's own name, as the header shows it); every other identity reads in full, never a name
+// guessed from it (alice@northwind.example and alice@example.com are two people). The issuer prefix (oidc:) is no word.
+export const personName = (id: string): string => {
+  const bare = id.replace(/^oidc:/, ''), d = session.data;
+  const me = [d?.user, d?.login, d?.loginName].filter((x): x is string => !!x).map((x) => x.replace(/^oidc:/, '').toLowerCase());
+  return d?.name && me.includes(bare.toLowerCase()) ? d.name : bare;
+};
+export const actorWord = (who: string): string => who.replace(/system:serviceaccount:[^:\s]+:([^\s,;]+)/g, (_, n: string) => (/^pacto-operator\b/.test(n) ? 'Pacto' : `${n} (agent)`))
+  .replace(/(?:\boidc:)?[^\s,;:()]+@[^\s,;()]+/g, (x) => personName(x));

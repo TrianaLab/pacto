@@ -601,6 +601,8 @@ export type DecisionM = {
   refused?: Refused[] | null;
   // a done step's handover to the next one (handoverOf); absent while it waits or when nothing waits after it
   next?: { text: string; href: string; label?: string } | null;
+  // a promotion's operation, what its one change summary reads (cold test 16 C2), before and after Approve alike
+  move?: import('../attention.svelte.ts').Move;
 };
 export type Refused = { who: string; at: string; code: string };
 const RESULT: Record<string, string> = { Pass: '✓ passed', Fail: '✕ failed', Unknown: '? unknown' };
@@ -717,7 +719,7 @@ export const raiseConfirm = (id: string, propose = api.deliveryPropose): Done =>
 // decision asked by an agent, an expired sign-in) shows in the toast.
 // A decision the acting dialog can plan: an inbox row, or the operation a decision page reads.
 // gates: the gates on the step it moves along, as its decision page read them (stepGatesOf)
-type Pending = Pick<Held, 'namespace' | 'name' | 'service' | 'stage'> & Partial<Pick<Held, 'toVersion' | 'to' | 'from' | 'question' | 'reason' | 'consumers' | 'owners' | 'type' | 'actor'>> & { gates?: Gate[]; left?: number };
+type Pending = Pick<Held, 'namespace' | 'name' | 'service' | 'stage'> & Partial<Pick<Held, 'toVersion' | 'fromVersion' | 'to' | 'from' | 'question' | 'reason' | 'consumers' | 'owners' | 'type' | 'actor'>> & { gates?: Gate[]; left?: number };
 let held: Pending[] = [];
 // the decisions held in this session, for decision.ts
 export const heldNow = () => held;
@@ -830,6 +832,22 @@ export function withdrawPlan(A: DeliveryOperation | null): ActionPlan | null {
   return { title: `Withdraw this ${kind} request?`, go: 'Withdraw', plan: ['The request closes and nothing runs', 'Its decision keeps a record, as Withdrawn'], impact: 'Nothing changes where it runs now.',
     why: 'Whoever may delete the operation can withdraw it; the apiserver decides.', signed: true, done: `Withdrawn: the ${kind} request` };
 }
+// cold test 16 C2: the one change summary of a waiting promotion in words (databox.ts changeSummary), from the digests and
+// versions its operation moves between and the decisions its Stage superseded; what the confirm dialog, the decision page
+// and Home list. [] when Pacto cannot read it.
+const sumCache = new Map<string, Promise<string[]>>();
+export function summaryOfHeld(h: Pick<Pending, 'namespace' | 'name' | 'service' | 'stage' | 'to' | 'from' | 'toVersion' | 'fromVersion'>): Promise<string[]> {
+  const k = `${h.namespace}/${h.name}`;
+  if (!sumCache.has(k)) sumCache.set(k, (async () => {
+    const { changeSummary, summaryLines } = await import('./databox.ts');
+    const env = envOfHeld(h);
+    const H = await api.deliveryHistory(h.namespace, h.stage).catch(() => null);
+    const superseded = (H?.histories ?? []).flatMap((x) => x.entries ?? []).filter((e) => e.outcome === 'Superseded' && e.to).map((e) => H?.versions?.[e.to!] ?? '').filter(Boolean);
+    const s = await changeSummary(h.service ?? h.stage, { to: h.to, toVersion: h.toVersion, from: h.from, fromVersion: h.fromVersion, env, superseded });
+    return summaryLines(s, env);
+  })().catch(() => { sumCache.delete(k); return []; }));
+  return sumCache.get(k)!;
+}
 export async function decisionPlan(id: string, read = api.deliveryOperation): Promise<ActionPlan | null> {
   const p = parse(id);
   if (p?.verb === 'withdraw') return withdrawPlan(await read(p.ns, p.name).catch(() => null));
@@ -837,13 +855,13 @@ export async function decisionPlan(id: string, read = api.deliveryOperation): Pr
   const planned = planOf(id, h && !h.consumers?.length && h.service ? await fleetCallers(h.service) : undefined);
   if (!planned || !p) return planned;
   // cold test 13 C7: What will happen lists the infrastructure the version creates or removes where it lands
-  const { effectsOf, storesOf, backupFindings, prereqsAt } = await import('./databox.ts');
+  const { storesOf, backupFindings, prereqsAt } = await import('./databox.ts');
   const lands = h && (p.verb === 'approve' || p.verb === 'accept') && isPromote(h.type);
   // cold test 14 C5: a database that keeps no backup where the version lands warns here, from the Data section's one record
   // cold test 14 B3: what the version needs that Pacto does not make, from the one rule review and the service page read
-  const [fx, stores, pre] = lands ? await Promise.all([effectsOf(h.service ?? '', h.to, h.from, envOfHeld(h)), storesOf(h.service ?? '').catch(() => null), prereqsAt(h.service ?? '', h.to, [envOfHeld(h)])]) : [[], null, []];
+  const [fx, stores, pre] = lands ? await Promise.all([summaryOfHeld(h), storesOf(h.service ?? '').catch(() => null), prereqsAt(h.service ?? '', h.to, [envOfHeld(h)])]) : [[], null, []];
   const warns = lands ? backupFindings(h.service ?? '', stores, envOfHeld(h)).map(({ text, href }) => ({ text, href })) : [];
-  const sp0 = fx.length ? { ...planned, plan: [planned.plan[0], ...fx.map((e) => `${e} in ${envOfHeld(h!)}`), ...planned.plan.slice(1)] } : planned;
+  const sp0 = fx.length ? { ...planned, plan: [planned.plan[0], ...fx, ...planned.plan.slice(1)] } : planned;
   const sp1 = warns.length ? { ...sp0, warns } : sp0;
   const sp = pre.length ? { ...sp1, prereqs: pre } : sp1;
   const cl = decisionChecklist(await read(p.ns, p.name).catch(() => null), h && !isRaise(h.type) ? gatesOfHeld(h) : [], h ? h.left ?? leftOf(h.namespace, h.stage) : null, h ? { svc: h.service ?? h.stage, env: envOfHeld(h) } : undefined);

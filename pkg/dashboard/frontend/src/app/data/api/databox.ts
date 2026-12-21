@@ -5,6 +5,7 @@
 import { api } from '../../../lib/api.ts';
 import { cached } from '../core.ts';
 import { readEnvironments } from './fleet.ts';
+import { historyOf } from './changes.ts';
 import { pageRevision, loadIso, type Revs } from './entity.ts';
 import { withQ, localStamp, plural, andList } from '../../kit/kit.ts';
 import { A } from '../../palette.ts';
@@ -41,12 +42,16 @@ const revisionOf = (service: string) => cached(`databox:rev:${service}`, async (
 // cold test 13 C7: the blocks a promotion creates or removes where it lands: the configurations of the revision it moves to
 // (to, a digest) that the one it replaces (from) does not hold, and the other way round. [] when Pacto cannot read them.
 const blockName = (n: string, o: string) => (n === o || !o ? n : `${n} (${o})`);
-export async function effectsOf(service: string, to?: string, from?: string, env = ''): Promise<string[]> {
+export async function effectsOf(service: string, to?: string, from?: string, env = '', runningKey = ''): Promise<string[]> {
   if (!to?.startsWith('sha256:')) return [];
-  const rev = (d: string) => cached(`det:revision:${service}@${d}`, () => api.fleetEntityDetail('revision', `${service}@${d}`))
+  const rev = (k: string) => cached(`det:revision:${k}`, () => api.fleetEntityDetail('revision', k))
     .then((r) => (r?.entity.kind === 'revision' ? (r as unknown as { revision: RevItems }).revision : null), () => null);
-  const [now, was] = await Promise.all([rev(to), from?.startsWith('sha256:') ? rev(from) : null]);
-  if (!now) return [];
+  // what the target runs now: the revision the change moves from, else the one the fleet sees running there (cold test 16
+  // C2: a digest the fleet does not hold read as "nothing runs there"); something runs there that Pacto cannot read: nothing
+  // is claimed
+  const [now, was0] = await Promise.all([rev(`${service}@${to}`), from?.startsWith('sha256:') ? rev(`${service}@${from}`) : null]);
+  const was = was0 ?? (runningKey ? await rev(runningKey) : null);
+  if (!now || ((from || runningKey) && !was)) return [];
   const blocks = (r: RevItems | null) => new Map((r?.configurations?.items ?? []).filter((c) => c.ref).map((c) => {
     const v = (k: string) => c.values?.items?.find((x) => x.key === k)?.value ?? '';
     return [c.name ?? '', { offering: offeringOfRef(c.ref ?? ''), gateway: v('gateway'), host: v('host') }];
@@ -56,6 +61,39 @@ export async function effectsOf(service: string, to?: string, from?: string, env
   const routes = env && [...a].some(([n, x]) => x.gateway && !b.has(n)) ? await routesOf(service).catch(() => null) : null;
   for (const [n, x] of a) x.host = routes?.find((r) => r.route === n)?.byEnv[env] || x.host;
   return [...[...a].filter(([n]) => !b.has(n)).map(([n, x]) => blockLine(service, 'add', n, x)), ...[...b].filter(([n]) => !a.has(n)).map(([n, x]) => blockLine(service, 'remove', n, x))];
+}
+// cold test 16 C2: the ONE change summary of a promotion, read by the confirm dialog, the decision page (before and after
+// Approve) and Home. It diffs what the TARGET environment runs now against the version being promoted, never against the
+// previous version: what it creates or removes there, every published version in between that ships with it, and the
+// waiting decision it replaced. runs: the version the target runs now, '' when unread.
+export type ChangeSummary = { effects: string[]; carries: string[]; supersedes: string[]; runs: string };
+const semv = (v: string) => (v.match(/^v?(\d+)\.(\d+)\.(\d+)/)?.slice(1).map(Number) ?? null);
+const vcmp = (a: number[], b: number[]) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+// the published versions strictly between the one a target runs and the one promoted, oldest first
+export function carriedBetween(versions: readonly string[], runs: string, to: string): string[] {
+  const r = semv(runs), t = semv(to);
+  if (!r || !t) return [];
+  return [...new Set(versions)].filter((v) => { const x = semv(v); return !!x && vcmp(x, r) > 0 && vcmp(x, t) < 0; }).sort((a, b) => vcmp(semv(a)!, semv(b)!));
+}
+export async function changeSummary(service: string, o: { to?: string; toVersion?: string; from?: string; fromVersion?: string; env: string; superseded?: readonly string[] }): Promise<ChangeSummary> {
+  const h = await historyOf(service).catch(() => null);
+  const running = h?.running?.find((r) => r.environment === o.env);
+  const runs = o.fromVersion || running?.version || '';
+  const versions = (h?.groups ?? []).flatMap((g) => (g.steps ?? []).flatMap((s) => [s.version, s.through].filter((v): v is string => !!v)));
+  const effects = await effectsOf(service, o.to, o.from, o.env, running?.key ?? '');
+  const carries = carriedBetween([...versions, ...(o.superseded ?? [])], runs, o.toVersion ?? '');
+  // a superseded decision counts once it is newer than what runs there (an old one replaced long ago is history)
+  return { effects, carries, supersedes: runs ? carriedBetween(o.superseded ?? [], runs, o.toVersion ?? '') : [], runs };
+}
+// the versions a delivery ships beside the one promoted, in words; Review says it before the publish too
+export const carriesLine = (env: string, runs: string, carries: readonly string[]) => `Also ships ${andList([...carries])}: ${env} runs ${runs}, so ${carries.length === 1 ? 'its changes come' : 'their changes come'} too`;
+// the summary in words, one line each, the same on every surface
+export function summaryLines(s: ChangeSummary, env: string): string[] {
+  return [
+    ...s.effects.map((e) => `${e} in ${env}`),
+    ...(s.carries.length ? [carriesLine(env, s.runs, s.carries)] : []),
+    ...(s.supersedes.length ? [`Supersedes ${andList(s.supersedes)}, which waited for ${env}`] : []),
+  ];
 }
 // One line per block a change adds or removes (cold test 15 C3), what the approve dialog lists under What will happen: a
 // route says the gateway and the address it answers at, never its configuration name; any other block its name and offering

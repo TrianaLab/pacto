@@ -96,7 +96,14 @@ describe('what waits', () => {
   });
   it('names a person as the header does', async () => {
     const { personWord } = await import('../../kit/kit.ts');
-    expect(personWord('alice@example.com', 'sam@example.com')).toBe('Alice');
+    const { session } = await import('../../../lib/session.svelte.ts');
+    // r14 M7 done safely: a name only from the people directory (the session's), never capitalised from the identity
+    expect(personWord('alice@example.com', 'sam@example.com')).toBe('alice@example.com');
+    expect(personWord('oidc:alice@northwind.example', 'sam@example.com')).toBe('alice@northwind.example');
+    session.data = { name: 'Alice', user: 'alice@example.com' } as never;
+    expect(personWord('oidc:alice@example.com', 'sam@example.com')).toBe('Alice');
+    expect(personWord('alice@northwind.example', 'sam@example.com')).toBe('alice@northwind.example');
+    session.data = null;
     expect(personWord('alice@example.com', 'alice@example.com')).toBe('you');
     expect(personWord('', 'x')).toBe('');
   });
