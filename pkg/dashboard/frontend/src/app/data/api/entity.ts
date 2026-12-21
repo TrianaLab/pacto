@@ -921,7 +921,7 @@ export async function loadCluster(name: string) {
   const c = joins?.clusters?.find((x) => x.name === name || x.uid === name);
   if (!hub && !c) return { name, candidates: [] };
   const uid = hub ? joins!.hub!.uid : c!.uid;
-  const [ents, prov, found] = await Promise.all([
+  const [ents, found, prov] = await Promise.all([
     cached(`ents:cluster:${uid}`, () => api.fleetEntities({ kinds: ['service'], cluster: uid, limit: 50 } as never)).catch(() => null),
     cached(`ents:cluster-found:${uid}`, () => api.fleetEntities({ kinds: ['service'], cluster: uid, declaration: 'inferred', limit: 50 } as never)).catch(() => null),
     cached('providers', () => api.fleetProviders()).catch(() => null),
