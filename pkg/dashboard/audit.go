@@ -160,8 +160,9 @@ func serviceNames(q *fleet.Query) map[string]bool {
 // auditScope narrows f to the services the Showing filter's scope holds
 // (unified audit round 1, U37: the Audit log reads the one scope every page
 // reads): with no scope, no fleet or a scope that cannot be resolved, f is
-// left as it is. A platform object (a block, settings) is no team's service,
-// so a team's log leaves it out.
+// left as it is. An object the fleet holds as no service (a block, settings,
+// a service retired since) belongs to no team the snapshot can name, so it
+// stays, as Metrics keeps the records that name no service.
 func (s *Server) auditScope(ctx context.Context, in AuditFilterParams, f *auditlog.Filter) error {
 	if in.Scope == "" || s.opts.Fleet == nil {
 		return nil
@@ -174,13 +175,15 @@ func (s *Server) auditScope(ctx context.Context, in AuditFilterParams, f *auditl
 	if err != nil || aud == nil {
 		return err
 	}
-	keep, names := view.AudienceHas(aud), map[string]bool{}
+	keep, names, other := view.AudienceHas(aud), map[string]bool{}, map[string]bool{}
 	for k, sv := range view.SnapshotForSerialization().Services {
 		if keep(k) {
 			names[sv.Name] = true
+		} else {
+			other[sv.Name] = true
 		}
 	}
-	f.Within = func(o string) bool { return names[o] }
+	f.Within = func(o string) bool { return names[o] || !other[o] }
 	return nil
 }
 
