@@ -334,7 +334,7 @@ it('offers the cloud accounts Pacto knows from its producers', async () => {
   for (const i of dlg.querySelectorAll<HTMLInputElement>('[data-sf-item]')) if (!i.value) expect(i.placeholder).toBe('12-digit account ID');
   // the offering's page names an allowed account by what it is
   const t2 = at(ImplEdit as never, { impl: { ...impl, allowedAccounts: ['210987654321'] }, name: 'postgresql' }); await settle();
-  expect(t2.querySelector('[data-accounts]')!.textContent).toContain('Cloud accounts its claims may reach: 210987654321 (aws on hub).');
+  expect(t2.querySelector('[data-accounts]')!.textContent).toMatch(/(Level 5, producer and scope: c|C)loud accounts its claims may reach: 210987654321 \(aws on hub\)\./);
 });
 
 it('cold test 14 M23: an offering\'s settings read in words and an API kind by its name', async () => {

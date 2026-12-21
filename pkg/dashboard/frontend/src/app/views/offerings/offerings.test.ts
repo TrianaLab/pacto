@@ -6,7 +6,7 @@ const plan = vi.fn();
 const accept = vi.fn();
 const declare = vi.fn();
 const declareAccept = vi.fn();
-const entities = vi.fn();
+const entities = vi.fn().mockResolvedValue({ entities: [] } as never);
 const blockCheck = vi.fn();
 const blockPlan = vi.fn();
 const blockPublish = vi.fn();
@@ -34,7 +34,7 @@ const gp = { contract: 'pactoVersion: "2.4"\n', d: { entity: { kind: 'service', 
 
 describe('the catalog pages', () => {
   let app: ReturnType<typeof mount> | undefined;
-  afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; ui.dialog = null; for (const f of [plan, accept, declare, declareAccept, entities, blockCheck, blockPlan, blockPublish, detailRead, dlvEnvs]) f.mockReset(); });
+  afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; ui.dialog = null; for (const f of [plan, accept, declare, declareAccept, entities, blockCheck, blockPlan, blockPublish, detailRead, dlvEnvs]) f.mockReset(); entities.mockResolvedValue({ entities: [] } as never); }); // the owner picker reads the teams on every page
   const show = (hash: string, props: Record<string, unknown>) => {
     location.hash = hash;
     const r = route(hash);
