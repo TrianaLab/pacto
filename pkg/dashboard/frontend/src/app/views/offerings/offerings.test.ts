@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach, vi } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import Frame from '../../Frame.svelte';
 import { mount, unmount, flushSync, tick } from 'svelte';
 
@@ -35,6 +35,8 @@ const gp = { contract: 'pactoVersion: "2.4"\n', d: { entity: { kind: 'service', 
 describe('the catalog pages', () => {
   let app: ReturnType<typeof mount> | undefined;
   afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; ui.dialog = null; for (const f of [plan, accept, declare, declareAccept, entities, blockCheck, blockPlan, blockPublish, detailRead, dlvEnvs]) f.mockReset(); });
+  // a dialog's team picker reads the owners (EntityPick): an empty fleet unless the test says otherwise
+  beforeEach(() => { entities.mockResolvedValue({ entities: [] }); });
   const show = (hash: string, props: Record<string, unknown>) => {
     location.hash = hash;
     const r = route(hash);

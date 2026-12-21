@@ -28,11 +28,11 @@ const menu = await p.$$eval('.menu-pop [role=menuitem]', (L) => L.map((a) => [a.
 await p.keyboard.press('Escape');
 ok(menu.map((m) => m[0]).join('|') === 'A service|The platform|The catalog' && menu.every(([, d]) => !!d), `oneMenuOfDoors: the Create menu lists the three doors (${menu.map((m) => m[0]).join(', ')})`);
 
-// p1: an offering from what Pacto found, in at most six decisions through the one Declare dialog (M15l services P3): the
-// card opens it, the owner, Plan it, then sign, as the demo signs as a person
+// p1: an offering from what Pacto found, in at most six decisions through the one Declare dialog (M15l services P3): a
+// found offering is accepted on one path, its Build page's drawer (audit round 1, U42), which its shared ?accept=1 address
+// opens; then the owner, Plan it, then sign, as the demo signs as a person
 let decisions = 0; const D = async (f) => { decisions++; await f(); await p.waitForTimeout(250); };
-await fresh('#/build/new?goal=offer&step=1'); await p.waitForSelector('[data-cfpick^="found|"]', { timeout: 15000 }).catch(() => {});
-await D(() => p.locator('[data-cfpick^="found|"]').first().click());
+await fresh('#/build/offer/s3-bucket?accept=1'); await p.waitForSelector('#dlg-root [data-declf="version"]', { timeout: 15000 }).catch(() => {});
 { const dlg = p.locator('#dlg-root'); const ver = await dlg.locator('[data-declf="version"]').inputValue().catch(() => '');
   if (!(await dlg.locator('[data-declf="owner"]').inputValue().catch(() => ''))) await D(() => dlg.locator('[data-declf="owner"]').fill('payments'));
   await D(() => dlg.locator('[data-declare-plan]').click()); await dlg.locator('[data-declare-go]').waitFor({ timeout: 15000 }).catch(() => {});
@@ -79,7 +79,8 @@ ok(prim.every((n) => n <= 1), `one primary button per step (${prim.join('')})`);
 await fresh('#/build/new?goal=golden-path&step=3'); await p.waitForSelector('.cf-gatenote', { timeout: 10000 }).catch(() => {}); ok(/step=1/.test(await p.evaluate(() => location.hash)) && (await p.locator('.cf-gatenote').count()) === 1, 'a later step with nothing picked opens step 1 and says why');
 
 // refusalSentenceFirst
-await fresh('#/build/new?goal=offer&step=1'); await p.click('[data-cftab="starter"]').catch(() => {}); await p.locator('[data-cfpick$="|postgresql"]').first().click(); await p.waitForTimeout(150);
+// a running release Pacto found (the demo's catalog holds every starter already, so each starter is a link to it)
+await fresh('#/build/new?goal=offer&step=1'); await p.locator('[data-cfpick^="run|"]').first().click(); await p.waitForTimeout(150);
 await p.fill('[data-cff="name"]', 'Bad Name'); await p.press('[data-cff="name"]', 'Tab'); await p.waitForTimeout(250); // Continue waits, disabled; the field says why
 const rf = await p.evaluate(() => { const e = document.getElementById('cf-e-name'); return !!e && !e.hidden && /^[A-Z][^.]*\./.test(e.textContent.trim()) && !!e.dataset.code && !e.textContent.includes(e.dataset.code); });
 ok(rf, 'refusalSentenceFirst: a plain sentence at the field, the code kept off the label (flow audit B6)');

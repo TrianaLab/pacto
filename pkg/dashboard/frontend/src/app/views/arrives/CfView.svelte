@@ -95,7 +95,7 @@
   // a first publish names its owner team, and a name already declared is refused: Edit on its page changes it (#600 M15l D2)
   // the owner names a team Pacto reads (EntityPick says which); until it does, its step waits
   let ownerOk = $state(true);
-  const errs = $derived(builds ? [...cfErrs(d, taken === false, taken === true), ...(ownerOk ? [] : [{ f: 'owner', step: 3, code: 'EntityUnknown', msg: 'Pick an owner team Pacto reads.' }])] : []);
+  const errs = $derived(builds ? [...cfErrs(d, taken === false, taken === true), ...(ownerOk ? [] : [{ f: 'owner', step: 3, code: 'ArgumentInvalid', msg: 'Pick an owner team Pacto reads.' }])] : []);
   // a later step with nothing picked opens step 1 and says why, as the gate note does (a ?use= pick lands first)
   // a pick whose own step still refuses it (a name already in the catalog) holds the flow there too: the later steps never
   // say a step 1 mistake
