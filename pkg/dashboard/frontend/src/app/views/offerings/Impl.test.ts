@@ -308,11 +308,16 @@ it('offers the cloud accounts Pacto knows from its producers', async () => {
   const t = at(ImplEdit as never, { impl, name: 'postgresql' });
   t.querySelector<HTMLButtonElement>('[data-accounts-edit]')!.click(); await settle();
   const dlg = document.querySelector('[role=dialog]')!;
-  expect([...dlg.querySelectorAll('[data-add-account]')].map((b) => b.textContent)).toEqual(['Add 123456789012', 'Add 210987654321']);
+  // cold test 16 C19: each account is named by its producer and cluster
+  expect([...dlg.querySelectorAll('[data-add-account]')].map((b) => b.textContent)).toEqual(['Add 123456789012 (aws on m)', 'Add 210987654321 (aws on hub)']);
   dlg.querySelector<HTMLButtonElement>('[data-add-account="210987654321"]')!.click(); await settle();
   expect([...dlg.querySelectorAll<HTMLInputElement>('[data-sf-item]')].map((i) => i.value)).toContain('210987654321');
-  expect([...dlg.querySelectorAll('[data-add-account]')].map((b) => b.textContent)).toEqual(['Add 123456789012']);
-  expect(dlg.querySelector<HTMLInputElement>('[data-sf-item]')?.placeholder ?? '123456789012').toBe('123456789012');
+  expect([...dlg.querySelectorAll('[data-add-account]')].map((b) => b.textContent)).toEqual(['Add 123456789012 (aws on m)']);
+  // a neutral placeholder no real account can equal
+  for (const i of dlg.querySelectorAll<HTMLInputElement>('[data-sf-item]')) if (!i.value) expect(i.placeholder).toBe('12-digit account ID');
+  // the offering's page names an allowed account by what it is
+  const t2 = at(ImplEdit as never, { impl: { ...impl, allowedAccounts: ['210987654321'] }, name: 'postgresql' }); await settle();
+  expect(t2.querySelector('[data-accounts]')!.textContent).toContain('Cloud accounts its claims may reach: 210987654321 (aws on hub).');
 });
 
 it('cold test 14 M23: an offering\'s settings read in words and an API kind by its name', async () => {

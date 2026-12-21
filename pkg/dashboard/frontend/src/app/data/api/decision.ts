@@ -220,22 +220,30 @@ export async function readDecision(id: string): Promise<DecisionM | null> {
   if (!A?.operation) A = at?.gone ?? null;
   if (!at) return null;
   if (!A?.operation) return null;
-  const [blame, trust] = await Promise.all([(A.operation.spec.stage ? api.deliveryBlame(at.ns, A.operation.spec.stage) : Promise.resolve(null)).catch(() => null), cached('dlv:trust', () => api.deliveryTrust({ limit: 1 })).catch(() => null), readCaller()]);
+  // cold test 16 M6 (15 C8): every read the page needs once it has the operation runs at once, never one after another
   const item = inbox?.held?.find((x) => x.namespace === at.ns && x.name === at.name) ?? null;
-  // the change's own Stage row, for its error budget: the first page of environments may not hold it
-  const st0 = A.operation.spec.stage, mine = (r: { namespace?: string; stage?: string }) => r.namespace === at.ns && r.stage === st0;
-  const own = env.environments?.find(mine) ?? (st0 ? (await api.deliveryEnvironments({ service: item?.service || st0, environment: A.environment || undefined }).catch(() => null))?.environments?.find(mine) : undefined);
+  const op = A.operation, st0 = op.spec.stage, mine = (r: { namespace?: string; stage?: string }) => r.namespace === at.ns && r.stage === st0;
+  const svc0 = item?.service || env.environments?.find(mine)?.service || env.moving?.find((m) => m.namespace === at.ns && m.name === at.name)?.service || st0 || '';
+  const sp = op.status, to = sp.plan?.to || sp.pointer?.after || op.spec.params?.to;
+  const named = !!(sp.plan?.floor?.consumers?.length || item?.consumers?.length);
+  const [blame, trust, , own, facts, callers, refused, pre] = await Promise.all([
+    (st0 ? api.deliveryBlame(at.ns, st0) : Promise.resolve(null)).catch(() => null),
+    cached('dlv:trust', () => api.deliveryTrust({ limit: 1 })).catch(() => null),
+    readCaller(),
+    // the change's own Stage row, for its error budget: the first page of environments may not hold it
+    env.environments?.find(mine) ?? (st0 ? api.deliveryEnvironments({ service: item?.service || st0, environment: A.environment || undefined }).then((x) => x?.environments?.find(mine), () => undefined) : Promise.resolve(undefined)),
+    gateFactsOf(svc0, sp.plan?.to || op.spec.params?.to).catch(() => null),
+    // a decision that names no consumer says who the fleet sees calling the service (consumerWords)
+    named ? Promise.resolve(undefined) : fleetCallers(svc0).catch(() => null),
+    refusedOn(op, svc0),
+    // cold test 15 C1: a delivered change says what it still needs outside Pacto beside "verified", from the one rule
+    sp.outcome === 'Succeeded' ? prereqsAt(svc0, to, [A.environment || env.environments?.find(mine)?.environment || at.ns]).catch(() => []) : Promise.resolve([]),
+  ]);
   if (own && !env.environments?.some(mine)) env = { ...env, environments: [...(env.environments ?? []), own] };
-  const svc0 = item?.service || own?.service || A.operation.spec.stage || '';
-  const facts = await gateFactsOf(svc0, A.operation.status.plan?.to || A.operation.spec.params?.to).catch(() => null);
-  const D0 = decisionOf(A, model, env, blame, { caller: callerNow(), trust, item, facts });
-  // a decision that names no consumer says who the fleet sees calling the service (consumerWords)
-  const D = D0 && !(A.operation.status.plan?.floor?.consumers?.length || item?.consumers?.length) ? decisionOf(A, model, env, blame, { callers: await fleetCallers(D0.svc), caller: callerNow(), trust, item, facts }) : D0;
+  const D = decisionOf(A, model, env, blame, { ...(callers !== undefined ? { callers } : {}), caller: callerNow(), trust, item, facts });
   const next = D && handoverOf(D, inbox, envOfHeld);
-  // cold test 15 C1: a delivered change says what it still needs outside Pacto beside "verified", from the one rule
-  const sp = A.operation.status, to = sp.plan?.to || sp.pointer?.after || A.operation.spec.params?.to;
-  const open = D?.st === 'done' ? openSaid(await prereqsAt(D.svc, to, [D.env]).catch(() => [])) : '';
-  return D && { ...D, status: open ? D.status.replace(/\.$/, `, ${open}.`) : D.status, refused: await refusedOn(A.operation, D.svc), next, where: withHandover(D.where, next) };
+  const open = D?.st === 'done' ? openSaid(pre) : '';
+  return D && { ...D, status: open ? D.status.replace(/\.$/, `, ${open}.`) : D.status, refused, next, where: withHandover(D.where, next) };
 }
 // The running artifact's lifecycle on one Stage in words: when it arrived, whether it verified here, its newest re-check,
 // whether it was offered downstream and whether it is signed. An answer Pacto could not read stays out.
