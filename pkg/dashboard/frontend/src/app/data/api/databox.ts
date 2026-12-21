@@ -242,6 +242,14 @@ export function restoreImpact(o: { box: string; svc: string; ns: string; tns?: s
 // Kind.group; an unknown kind reads as a backup
 const BACKUP_KIND: Record<string, string> = { VolumeSnapshot: 'volume snapshot', 'Backup.velero.io': 'objects backup', 'Backup.postgresql.cnpg.io': 'database backup' };
 export const backupKind = (kind?: string) => (kind ? BACKUP_KIND[kind] ?? 'backup' : 'backup');
+// restoreRuns (unified audit round 1, U40, RC35): the backups a restore of one box offers, the box's own kind first: a
+// database backup, then a volume snapshot, and a namespace's objects backup (Velero) last, newest first within a kind.
+// The dialog preselects the first, so a database restore never starts from an objects backup while one of its own exists.
+const KIND_RANK: Record<string, number> = { 'Backup.postgresql.cnpg.io': 0, VolumeSnapshot: 1, 'Backup.velero.io': 2 };
+export function restoreRuns<R extends { kind?: string; taken?: string }>(runs: readonly R[]): R[] {
+  const rank = (r: R) => KIND_RANK[r.kind ?? ''] ?? 1;
+  return [...runs].sort((a, b) => rank(a) - rank(b) || (b.taken ?? '').localeCompare(a.taken ?? ''));
+}
 // Why Back up now or Restore cannot act on a box yet, '' when it can (cold test 12 C9): the one availability check the
 // data page's buttons, the palette's Restore and the dialog all read, so every entry point gives the same reason. where:
 // the environments it runs in; env: the one chosen ('' when none is: Pacto never picks one for a destructive action);

@@ -162,3 +162,11 @@ describe('cold test 14 C7: Back up now updates the page live', () => {
     } finally { vi.useRealTimers(); }
   });
 });
+
+// unified audit round 1, U40 (RC35): a restore offers the box's own kind of backup first, newest first, objects last
+import { restoreRuns } from '../../data/api/databox.ts';
+it('a restore preselects a backup of the box kind, never an objects backup while one exists', () => {
+  const runs = [{ name: 'velero-new', kind: 'Backup.velero.io', taken: '2026-11-09T10:00:00Z' }, { name: 'db-old', kind: 'Backup.postgresql.cnpg.io', taken: '2026-11-07T10:00:00Z' }, { name: 'db-new', kind: 'Backup.postgresql.cnpg.io', taken: '2026-11-08T10:00:00Z' }, { name: 'snap', kind: 'VolumeSnapshot', taken: '2026-11-09T11:00:00Z' }];
+  expect(restoreRuns(runs).map((r) => r.name)).toEqual(['db-new', 'db-old', 'snap', 'velero-new']);
+  expect(restoreRuns([runs[0]]).map((r) => r.name)).toEqual(['velero-new']);
+});

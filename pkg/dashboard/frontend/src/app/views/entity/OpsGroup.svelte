@@ -62,7 +62,7 @@
   import { readCaller } from '../../data/api/delivery.ts';
   import { approvalLine, teamsOf } from '../../data/approvalRule.ts';
   import Approvers from '../../kit/Approvers.svelte';
-  import { restoreChoices, recoveryOf, restoreImpact, bucketHref, opBlocked, NO_PIT, type Recovery, type Backups } from '../../data/api/databox.ts';
+  import { restoreChoices, restoreRuns, recoveryOf, restoreImpact, bucketHref, opBlocked, NO_PIT, type Recovery, type Backups } from '../../data/api/databox.ts';
   import { opCheckLine } from '../../data/opCheck.ts';
   import { toneGlyph } from '../../kit/kit.ts';
   import Fold from '../../kit/Fold.svelte';
@@ -273,8 +273,8 @@
       boxRestore = b.restore ?? [];
       boxRange = b.range ?? null;
       // one option per backup: a run reported twice (two reads of one namespace) is listed once (cold test 14 C8)
-      boxRuns = [...new Map((b.runs ?? []).filter((r) => r.status === 'succeeded').map((r) => [r.name, { name: r.name, kind: r.kind, taken: r.at, status: r.status }] as const)).values()];
-      if (boxRuns.length && !boxRuns.some((r) => r.name === f.snap)) f.snap = boxRuns[0].name;
+      boxRuns = restoreRuns([...new Map((b.runs ?? []).filter((r) => r.status === 'succeeded').map((r) => [r.name, { name: r.name, kind: r.kind, taken: r.at, status: r.status }] as const)).values()]);
+      if (boxRuns.length) f.snap = boxRuns[0].name;
       f.from = restoreChoices(cfg, boxRuns, boxRange).from === 'pitr' ? 'pitr' : 'snapshot';
       if (f.from === 'pitr') pitLatest();
     }, (err: unknown) => { if (seq === boxSeq) boxWhy = `Pacto could not read the backups of ${cfg}: ${err instanceof Error ? err.message : String(err)}`; });
