@@ -103,9 +103,9 @@ type requestDependency struct {
 // configuration of the same name replaced, which is how a request changes
 // the settings of an offering the service already uses), the environments
 // it names added and each environment's values written to the file its
-// entry names. The minor version is raised, and a 2.x pactoVersion below
+// entry names. The minor version is raised past every version taken already, and a 2.x pactoVersion below
 // 2.4 to 2.4, where configuration values arrived.
-func requestDraft(files map[string][]byte, c block.Change, pairs []fleet.AttachPair) (block.Plan, error) {
+func requestDraft(files map[string][]byte, c block.Change, pairs []fleet.AttachPair, taken []string) (block.Plan, error) {
 	bad := func(why string) (block.Plan, error) {
 		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "edit", why)
 	}
@@ -119,7 +119,7 @@ func requestDraft(files map[string][]byte, c block.Change, pairs []fleet.AttachP
 		return bad("the published contract of " + c.Name + " does not parse")
 	}
 	root := doc.Content[0]
-	if err := raiseVersion(root, c.Name); err != nil {
+	if err := raiseVersion(root, c.Name, taken); err != nil {
 		return block.Plan{}, err
 	}
 	if why := applyEntries(root, c.Name, a); why != "" {
@@ -296,13 +296,18 @@ func environmentValues(root *yaml.Node, files map[string][]byte, name string, a 
 }
 
 // raiseVersion raises service.version's minor.
-func raiseVersion(root *yaml.Node, name string) error {
+func raiseVersion(root *yaml.Node, name string, taken []string) error {
 	ver := contract.MapValue(contract.MapValue(root, "service"), "version")
 	v, err := semver.NewVersion(valueOr(ver))
 	if err != nil {
 		return refusal.New(refusal.ArgumentInvalid, "name", "the published contract of "+name+" declares no service.version Pacto can raise")
 	}
-	ver.Value = v.IncMinor().String()
+	// the next minor no revision holds yet: one published and not delivered (taken) is never planned again
+	next := v.IncMinor()
+	for slices.Contains(taken, next.String()) {
+		next = next.IncMinor()
+	}
+	ver.Value = next.String()
 	return nil
 }
 

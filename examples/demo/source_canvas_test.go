@@ -8,6 +8,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
@@ -135,5 +136,20 @@ func TestEveryGoldenPathStartsAValidService(t *testing.T) {
 	}
 	if paths == 0 {
 		t.Fatal("the demo holds no golden path")
+	}
+}
+
+// TestRaiseVersionSkipsTaken: a request plans the next minor no revision holds
+// yet, past one published and not delivered.
+func TestRaiseVersionSkipsTaken(t *testing.T) {
+	var doc yaml.Node
+	if err := yaml.Unmarshal([]byte("service:\n  version: 2.1.0\n"), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if err := raiseVersion(doc.Content[0], "s", []string{"2.2.0"}); err != nil {
+		t.Fatal(err)
+	}
+	if v := contract.MapValue(contract.MapValue(doc.Content[0], "service"), "version").Value; v != "2.3.0" {
+		t.Fatalf("version = %s, want 2.3.0", v)
 	}
 }
