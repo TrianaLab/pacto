@@ -59,7 +59,7 @@ export async function effectsOf(service: string, to?: string, from?: string, env
 }
 // One line per block a change adds or removes (cold test 15 C3), what the approve dialog lists under What will happen: a
 // route says the gateway and the address it answers at, never its configuration name; any other block its name and offering
-export function blockLine(svc: string, how: 'add' | 'remove', name: string, b: { offering: string; gateway?: string; host?: string }): string {
+function blockLine(svc: string, how: 'add' | 'remove', name: string, b: { offering: string; gateway?: string; host?: string }): string {
   if (b.gateway) return how === 'add' ? `Routes ${svc} through ${b.gateway}${b.host ? `, answering at https://${b.host}/` : ''}` : `Stops routing ${svc} through ${b.gateway}`;
   return `${how === 'add' ? 'Creates' : 'Removes'} ${blockName(name, b.offering)}`;
 }
