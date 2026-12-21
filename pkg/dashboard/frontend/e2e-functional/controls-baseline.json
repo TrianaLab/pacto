@@ -23865,13 +23865,13 @@
    "kind": "button",
    "eff": "open+text+ctl+focus",
    "opens": {
-    "title": "Ask: * goes to advise",
+    "title": "Ask that * only advises",
     "buttons": [
      "Ask",
      "Cancel"
     ],
     "headings": [
-     "Ask: * goes to advise",
+     "Ask that * only advises",
      "Autonomy gate",
      "What will happen"
     ]
@@ -23944,13 +23944,13 @@
    "kind": "button",
    "eff": "open+text+ctl+focus",
    "opens": {
-    "title": "Ask: * goes to on its own",
+    "title": "Ask that * promotes on its own",
     "buttons": [
      "Ask",
      "Cancel"
     ],
     "headings": [
-     "Ask: * goes to on its own",
+     "Ask that * promotes on its own",
      "Autonomy gate",
      "What will happen"
     ]
@@ -24391,13 +24391,13 @@
    "kind": "button",
    "eff": "open+text+ctl+scroll+focus",
    "opens": {
-    "title": "Ask: * goes to advise",
+    "title": "Ask that * only advises",
     "buttons": [
      "Ask",
      "Cancel"
     ],
     "headings": [
-     "Ask: * goes to advise",
+     "Ask that * only advises",
      "Autonomy gate",
      "What will happen"
     ]
@@ -24488,13 +24488,13 @@
    "kind": "button",
    "eff": "open+text+ctl+scroll+focus",
    "opens": {
-    "title": "Ask: * goes to on its own",
+    "title": "Ask that * promotes on its own",
     "buttons": [
      "Ask",
      "Cancel"
     ],
     "headings": [
-     "Ask: * goes to on its own",
+     "Ask that * promotes on its own",
      "Autonomy gate",
      "What will happen"
     ]

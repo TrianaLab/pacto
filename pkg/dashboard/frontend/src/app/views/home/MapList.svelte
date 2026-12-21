@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Term from '../../kit/Term.svelte';
   import { envHref } from '../../kit/kit.ts';
   // mapList()/ovGroupSection(): the answer under the map follows the grouping, worst first: domains with the
   // links between them that have problems and the strongest ones, teams or environments (their clusters inside). Every figure is the
@@ -32,7 +33,7 @@
 {#snippet sev(err: number, warn: number)}{#if err}<span class="g g-err" aria-hidden="true">✕</span> {fmt(err)}{/if} {#if warn}<span class="g g-warn" aria-hidden="true">▲</span> {fmt(warn)}{/if}{#if !err && !warn}<span class="g g-ok" aria-hidden="true">✓</span> fine{/if}{/snippet}
 {#snippet row(g: (typeof all)[number])}<li><a class="t1" href={detailHref(K[group], nm(g))} data-ent="{K[group]}:{nm(g)}">{nm(g)}</a><span class="r">{@render sev(g.attention.errors, g.attention.warnings)}</span><span class="s" title={worst(g)}>{worst(g)}</span></li>{/snippet}
 <section id="map-list" aria-labelledby="ml-h" class="card">
-  {#if group === 'env'}<h2 class="h2" id="ml-h">Environments <span class="more">in promotion order · their clusters: {#if clusters}1 hub, {clusters.members} members{:else}unknown{/if} · <a href="#/sources/add-cluster">Add a cluster</a></span></h2><ol class="rows">{#each all.filter((g) => !isSpecial(g)) as g (g.key)}<li><a class="t1" href={envHref(nm(g))} data-env-link={nm(g)} title="Open {nm(g)} on the Delivery map: its panel, gates and placements">{nm(g)}</a><span class="s">{fmt(g.services)} running</span></li>{/each}</ol><p class="more"><a href="#/delivery">Where each change is, on the Delivery map</a></p>
+  {#if group === 'env'}<h2 class="h2" id="ml-h">Environments <span class="more">in promotion order · their clusters: {#if clusters}1 hub, {clusters.members} <Term k="member" text={clusters.members === 1 ? 'member' : 'members'} />{:else}unknown{/if} · <a href="#/sources/add-cluster">Add a cluster</a></span></h2><ol class="rows">{#each all.filter((g) => !isSpecial(g)) as g (g.key)}<li><a class="t1" href={envHref(nm(g))} data-env-link={nm(g)} title="Open {nm(g)} on the Delivery map: its panel, gates and placements">{nm(g)}</a><span class="s">{fmt(g.services)} running</span></li>{/each}</ol><p class="more"><a href="#/delivery">Where each change is, on the Delivery map</a></p>
   {:else if group === 'team'}<h2 class="h2" id="ml-h">Teams by attention <span class="more">{plural(T.length, 'team')}</span></h2>
     {#if none}<p class="ov-unowned"><span class="g g-warn" aria-hidden="true">▲</span> <a href={withQ(pathOf(), { lens: 'unowned' })}>{plural(none, 'service')} declare no owner</a></p>{/if}
     {#each disputes as d (d)}<p class="ov-unowned ov-conflict"><span class="g g-warn" aria-hidden="true">▲</span> {d}</p>{/each}
