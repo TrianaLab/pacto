@@ -131,6 +131,12 @@ func previewPublishesDrafts(t *testing.T, publish func(map[string]any) *mcpsdk.C
 		!strings.Contains(m["next"].(string), "lives 60 minutes from then") {
 		t.Fatalf("drafted: %v", m)
 	}
+	// the drafted environment is the one the person's acceptCommand starts: the CLI runs the same plans under the same
+	// change set, and the id is made from those alone (cold test r16 C21)
+	if want := block.PreviewEnvironment(block.PreviewID([]block.Plan{{IntentDigest: "sha256:orders"}}, "canvas-1")); m["environment"] != want ||
+		!strings.HasSuffix(m["acceptCommand"].(string), "--change-set canvas-1") {
+		t.Fatalf("drafted environment %v, the person's run starts %s: %v", m["environment"], want, m["acceptCommand"])
+	}
 	m = blockAnswer(t, publish(map[string]any{"intent_digests": []any{"sha256:orders"}, "on_behalf_of": "ana",
 		"preview": map[string]any{"offering": "oci://reg.io/acme/eks@sha256:cd", "compatibility": "^1.0.0"}}))
 	if pv, _ = m["preview"].(map[string]any); pv == nil || len(pl.published) != 2 {

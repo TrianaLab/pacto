@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
@@ -25,6 +26,11 @@ func TestCheckChangeSet(t *testing.T) {
 	}
 	if a, b := NewChangeSet(), NewChangeSet(); a == b || !strings.HasPrefix(a, "cs-") {
 		t.Fatal(a, b)
+	}
+	// a change set at an instant is well formed, the same at the same instant and another at another (r16 C21)
+	at := time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
+	if a := ChangeSetAt(at); CheckChangeSet(a) != nil || a != ChangeSetAt(at) || a == ChangeSetAt(at.Add(time.Nanosecond)) || len(a) != len(NewChangeSet()) {
+		t.Fatal(a)
 	}
 }
 
