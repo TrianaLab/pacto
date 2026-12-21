@@ -1539,4 +1539,10 @@ func TestCorrectedCallNamesEveryField(t *testing.T) {
 	for _, b := range checkMCPNext(toolRegistry(t), r.MCP) {
 		t.Error(b)
 	}
+	// a field under no argument goes into a new edit; one under an absent argument opens it; a whole-tool path marks nothing
+	r = callerNext(refusal.New(refusal.ParameterRequired, "region", "x"), map[string]any{"kind": "offering"}, *refusal.New(refusal.ParameterRequired, "values.size", "y"),
+		*refusal.New(refusal.ParameterRequired, "pacto_block_plan", "z"))
+	if r.MCP != `pacto_block_plan {"edit":{"region":"<region>"},"kind":"offering","values":{"size":"<values.size>"}}` || !strings.HasSuffix(r.Message, "; also values.size") {
+		t.Fatalf("%s | %s", r.MCP, r.Message)
+	}
 }

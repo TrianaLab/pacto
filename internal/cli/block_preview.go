@@ -183,17 +183,15 @@ func (p previewArgs) run(cmd *cobra.Command, svc *app.Service, v *viper.Viper, d
 	if err != nil {
 		return err
 	}
-	if err := closeDrafts(cmd.Context(), pv); err != nil {
-		return err
-	}
+	closeDrafts(cmd.Context(), pv)
 	return printPreview(cmd, v, a.output, pv)
 }
 
 // reviewed are the reviewed plans to preview: the --plan files, or the
 // pending preview drafts --pending names, with what closes those drafts
 // once the preview started (nothing for files).
-func (p previewArgs) reviewed(ctx context.Context, a *blockArgs) ([]block.Plan, func(context.Context, block.Preview) error, error) {
-	none := func(context.Context, block.Preview) error { return nil }
+func (p previewArgs) reviewed(ctx context.Context, a *blockArgs) ([]block.Plan, func(context.Context, block.Preview), error) {
+	none := func(context.Context, block.Preview) {}
 	out := make([]block.Plan, 0, len(p.plans)+len(p.pending))
 	for _, f := range p.plans {
 		pl, err := a.publishPlan(f, nil)
@@ -216,13 +214,11 @@ func (p previewArgs) reviewed(ctx context.Context, a *blockArgs) ([]block.Plan, 
 	if store == nil {
 		return out, none, nil
 	}
-	return out, func(ctx context.Context, pv block.Preview) error {
+	return out, func(ctx context.Context, pv block.Preview) {
 		for _, id := range p.pending {
-			if err := store.Close(ctx, id, blockdraft.StatePublished, "the person who started preview "+pv.ID, pv.Environment); err != nil {
-				return err
-			}
+			// ponytail: the preview already runs; a draft a failed close leaves pending expires on its own
+			_ = store.Close(ctx, id, blockdraft.StatePublished, "the person who started preview "+pv.ID, pv.Environment)
 		}
-		return nil
 	}, nil
 }
 
