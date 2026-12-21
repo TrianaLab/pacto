@@ -307,6 +307,13 @@ window.__vqa = function () {
   for (const root of scope) for (const el of root.querySelectorAll('button, a[href], [role=button], [role=tab], [role=menuitem], [role=option], summary')) { if (!el.checkVisibility() || el.closest('[aria-hidden=true], [data-vqa-overlay]')) continue;
     const lb = el.getAttribute('aria-labelledby'); const named = (el.textContent || '').trim() || (el.getAttribute('aria-label') || '').trim() || (el.getAttribute('title') || '').trim() || (lb && lb.split(/\s+/).some((id) => document.getElementById(id)?.textContent.trim())) || [...el.querySelectorAll('img[alt], svg title, svg[aria-label]')].some((x) => (x.getAttribute('alt') || x.getAttribute('aria-label') || x.textContent).trim());
     if (!named) add('no-name', el, 'icon-only control without an accessible name'); }
+  // aria-ref (unified audit round 1, U05 and U46): aria-describedby and aria-labelledby name only ids on the page, and an open
+  // menu button (aria-haspopup=menu, aria-expanded=true) controls a role=menu whose actions are menuitems
+  for (const root of scope) { for (const el of root.querySelectorAll('[aria-describedby], [aria-labelledby]')) { if (!el.checkVisibility() || el.closest('[aria-hidden=true], [data-vqa-overlay]')) continue;
+      for (const a of ['aria-describedby', 'aria-labelledby']) for (const id of (el.getAttribute(a) || '').split(/\s+/).filter(Boolean)) if (!document.getElementById(id)) add('aria-ref', el, `${a} names #${id}, which is not on the page`); }
+    for (const b of root.querySelectorAll('[aria-haspopup=menu][aria-expanded=true]')) { const l = document.getElementById(b.getAttribute('aria-controls') || '') || b.nextElementSibling;
+      if (!l || l.getAttribute('role') !== 'menu') add('aria-ref', b, 'an open menu button controls no role=menu');
+      else if ([...l.querySelectorAll('button, a[href]')].some((x) => x.checkVisibility() && x.getAttribute('role') !== 'menuitem')) add('aria-ref', b, 'an open menu holds an action that is no menuitem'); } }
   // empty-error: an empty state never reads or looks like an error, and an error ([role=alert]) never reads like an empty list
   for (const root of scope) { for (const el of root.querySelectorAll('.empty, [class*="-empty"], [class*="empty-"]')) { if (!el.checkVisibility()) continue; const t = (el.innerText || '').trim();
       if (el.closest('[role=alert]') || /\b(failed|error|couldn.t|could not|unreachable|denied)\b/i.test(t)) add('empty-error', el, `empty state reads like an error: "${t.slice(0, 60)}"`); }
