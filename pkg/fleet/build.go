@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"runtime"
 	"slices"
 	"sort"
 	"strconv"
@@ -437,6 +438,30 @@ type sourceResult struct {
 	err error
 }
 
+// readRevision is what [revisionFrom] read from one raw revision.
+type readRevision struct {
+	rev  *ContractRevision
+	lims []Limitation
+}
+
+// readRevisions reads every raw revision on every CPU: reading one parses
+// and validates its bundle and touches nothing shared, so a large fleet's
+// Build is not bound to one core. The results keep the input order, so what
+// the caller folds from them is the same at any parallelism.
+func readRevisions(raws []RawRevision, source string, now time.Time) []readRevision {
+	out := make([]readRevision, len(raws))
+	var g errgroup.Group
+	g.SetLimit(runtime.GOMAXPROCS(0))
+	for j := range raws {
+		g.Go(func() error {
+			out[j].rev, out[j].lims = revisionFrom(raws[j], source, now)
+			return nil
+		})
+	}
+	_ = g.Wait() // every func returns nil
+	return out
+}
+
 // collectAll runs every source's Collect concurrently with bounded parallelism.
 // Context cancellation is fatal; a source error is captured per-source and
 // classified later.
@@ -509,8 +534,9 @@ func ingestCollection(snap *FleetSnapshot, src Source, col *Collection, now time
 	// disagreement rather than to a source.
 	recordProblems := slices.Clone(clusters.problems[i])
 	refused := contributionRefusals{}
-	for _, raw := range col.Revisions {
-		rev, lims := revisionFrom(raw, src.ID(), now)
+	read := readRevisions(col.Revisions, src.ID(), now)
+	for j, raw := range col.Revisions {
+		rev, lims := read[j].rev, read[j].lims
 		if rev != nil && divertRevision(snap, rev, raw, src.ID(), refused) {
 			// An inferred contract is never a service: it becomes its
 			// external system's provider. A refused contribution is none
@@ -1761,8 +1787,9 @@ func docDigest(fsys fs.FS, path string) string {
 	defer f.Close() //nolint:errcheck // read-only
 	h := sha256.New()
 	// One byte past the bound, exactly like the read, so "at the bound" and "over
-	// it" are distinguished the same way in both places.
-	n, err := io.Copy(h, io.LimitReader(f, MaxDocumentBytes+1))
+	// it" are distinguished the same way in both places. The buffer is small:
+	// io.Copy's own 32 KiB one, once per revision, dominated a large fleet's Build.
+	n, err := io.CopyBuffer(h, io.LimitReader(f, MaxDocumentBytes+1), make([]byte, 4<<10))
 	if err != nil || n > MaxDocumentBytes {
 		return ""
 	}
