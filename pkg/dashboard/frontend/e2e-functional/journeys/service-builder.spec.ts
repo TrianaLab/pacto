@@ -181,12 +181,16 @@ test.describe('UC-SERVICE-BUILD', () => {
   test('[UC-SERVICE-BUILD] edge: cold test 13 M1 each block placed lands inside the stage with its label, even past the zoom floor', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await open(page, BUILD); await ready(page);
+    // cold test 15 M1: inside the part of the stage the controls leave visible, and every label shown, not only the new one
     const inside = async (prefix: string) => {
-      const st = (await room(page).locator('.cb-stage').boundingBox())!;
+      const st = (await room(page).locator('.cb-stage').boundingBox())!, tl = (await room(page).locator('.iso-ui.tl').boundingBox())!;
+      const y0 = Math.max(st.y, tl.y + tl.height);
       for (const part of ['use', '.pl rect']) {
         const b = (await named(page, prefix).locator(part).first().boundingBox())!;
-        expect(b.x >= st.x - 1 && b.y >= st.y - 1 && b.x + b.width <= st.x + st.width + 1 && b.y + b.height <= st.y + st.height + 1, `${prefix}'s ${part} inside the stage`).toBe(true);
+        expect(b.x >= st.x - 1 && b.y >= y0 - 1 && b.x + b.width <= st.x + st.width + 1 && b.y + b.height <= st.y + st.height + 1, `${prefix}'s ${part} inside the stage, below its controls`).toBe(true);
       }
+      for (const b of await room(page).locator('.iso-n .pl:not(.hide) rect').evaluateAll((rs) => rs.map((r) => { const x = r.getBoundingClientRect(); return { x: x.x, y: x.y, w: x.width, h: x.height, t: r.closest('.iso-n')?.getAttribute('aria-label') ?? '' }; })))
+        expect(b.x >= st.x - 1 && b.y >= y0 - 1 && b.x + b.w <= st.x + st.width + 1 && b.y + b.h <= st.y + st.height + 1, `${b.t}'s label inside the stage, below its controls`).toBe(true);
     };
     let placed = 0;
     for (const o of ['postgresql', 'redis', 'bucket', 'mysql', 'kafka', 'rabbitmq']) {
@@ -585,6 +589,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(named(page, 'postgresql'), 'the offering is added').toBeVisible({ timeout: 30_000 });
     await view(page).locator(`[data-cb-conn="${SVC} uses postgresql"]`).click();
     await expect(view(page).locator('[data-cb-edgewords]')).toContainText(`${SVC} uses postgresql`);
+    await expect(view(page).locator('[data-cb-edgewords]'), 'cold test 15 M5: the body says how, never the heading again').toContainText('environment variables listed below');
     // C2: the real Secret name, the keys as environment variables with an example, optional names that read as names
     await expect(view(page).locator('[data-cb-secret]')).not.toContainText('{name}');
     await expect(view(page).locator('[data-cb-conn-how]')).toContainText('environment variable');

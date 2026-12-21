@@ -282,8 +282,9 @@
   const shownKeys = $derived.by(() => { void fieldSet; const a = untrack(() => all), v = untrack(() => ({ ...vals })), req = a.filter((l) => l.required);
     return new Set((req.length ? [...req, ...a.filter((l) => !l.required && own(l, v))] : a).map((l) => l.k)); });
   const split = $derived.by(() => { const shown = all.filter((l) => shownKeys.has(l.k)).sort((a, b) => Number(!!b.required) - Number(!!a.required));
-    const rest = all.filter((l) => !shown.includes(l));
-    return { shown, folded: rest.filter((l) => !isFree(l.s)), adv: rest.filter((l) => isFree(l.s)) }; });
+    const rest = all.filter((l) => !shown.includes(l)), fold = rest.filter((l) => !isFree(l.s));
+    // cold test 15 M11: a fold that would hide one field costs a click for nothing, so that field shows with the others
+    return fold.length === 1 ? { shown: [...shown, ...fold], folded: [], adv: rest.filter((l) => isFree(l.s)) } : { shown, folded: fold, adv: rest.filter((l) => isFree(l.s)) }; });
   // a required field the person has not reached yet is marked, not refused: ParameterRequired shows once they set a value
   // or the form arrived with values (a shared link, Back from Review), never on a fresh form or one the page proposed (catalog-02)
   let touched = $state(untrack(() => eager || (!proposed && Object.values(vals).some((v) => v != null && v !== ''))));

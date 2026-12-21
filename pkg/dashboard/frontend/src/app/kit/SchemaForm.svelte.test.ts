@@ -233,6 +233,14 @@ describe('SchemaForm', () => {
     expect(inlineError({ type: 'string', 'x-pacto-allowed': 'domains', 'x-pacto-domains': [] }, 'a.b.c'), 'an empty list allows nothing').toBe('This installation allows no domain yet: ask your platform team.');
   });
 
+  it('cold test 15 M11: a fold never hides a single field; two or more still fold under More settings', () => {
+    const one = show({ schema: { type: 'object', required: ['owner'], properties: { owner: { type: 'string' }, domain: { type: 'string' } } }, vals: held({}), check: null });
+    expect(one.querySelector('[data-sf-more]'), 'nothing to fold').toBeNull();
+    expect(one.querySelector('input[name="p.domain"]')).not.toBeNull();
+    const two = show({ schema: { type: 'object', required: ['owner'], properties: { owner: { type: 'string' }, domain: { type: 'string' }, tier: { type: 'string' } } }, vals: held({}), check: null });
+    expect(two.querySelector('[data-sf-more] summary')?.textContent).toContain('More settings');
+  });
+
   it('cold test 15 B1: a refusal says a pattern and a chart key in words, and keeps the raw text behind Code', () => {
     const r = { code: 'HostNotAllowed', path: 'values.host', message: "values.host is outside this offering's parameters: use a value matching ^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)+$. Next: ask the platform team to add it to platform.allowed.domains" };
     const words = plainRefusal(r, labelOf);
