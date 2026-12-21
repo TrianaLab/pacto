@@ -122,7 +122,8 @@
       <div class="kf-h"><button type="button" class="kf-f" id="kpi" aria-pressed={gaps} aria-describedby="kpi-sub" onclick={kpiPress}><b class="kf-n" id="kpi-v" data-fig="match">{fM.value}</b> <span class="kf-l">{fM.label}</span></button>{#if mPts}<a class="kf-spark" href={drill(figSection('match'), HOME)} aria-label="The match over the last 90 days, in Metrics"><Spark pts={mPts} tone="var(--c-flow-2)" /></a>{/if}</div>
       <span class="segbar" id="kpi-bar" aria-hidden="true">{#each KSEG as [k, c] (k)}{#if c}<span style="--bg:{c};flex:{f[k]}"></span>{:else}<span class="h" style="flex:{f[k]}"></span>{/if}{/each}</span>
       <Legend cls="keys" items={KSEG} key={(x) => x[0]}>{#snippet sample(x)}{#if x[1]}<i style="--bg:{x[1]}"></i>{:else}<i class="h"></i>{/if}{/snippet}{#snippet label(x)}{x[2]} <b>{fmt(f[x[0]])}</b>{/snippet}</Legend>
-      <span class="kf-sub" id="kpi-sub">{M?.coverage ?? 0}% observed coverage · unknown never counts as matched</span>
+      <!-- a figure over partial sources says so (U13, RC12): never 100% observed beside sources that did not answer, never 0 for unknown -->
+      <span class="kf-sub" id="kpi-sub" data-kpi-partial={M?.completeness === 'partial' || !!sources?.down ? '1' : undefined}>{M?.coverage == null ? 'observed coverage unknown' : `${M.coverage}% observed coverage${M.completeness === 'partial' || sources?.down ? ' from the sources that answered' : ''}`} · unknown never counts as matched</span>
     </div>
     <div class="kf-r" id="cmp-tile">
       <div class="kf-h"><a class="kf-f" href={drill(figSection('complete'), HOME)} data-fig="complete"><b class="kf-n">{fC.value}</b> <span class="kf-l">{fC.label}</span></a>{#if cPts}<a class="kf-spark" href={drill(figSection('complete'), HOME)} aria-label="Contract completeness over the last 90 days, in Metrics"><Spark pts={cPts} tone="var(--c-flow-1)" /></a>{/if}</div>

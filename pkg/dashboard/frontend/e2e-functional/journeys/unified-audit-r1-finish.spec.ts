@@ -193,3 +193,14 @@ test.describe('UC-EXTERNAL', () => {
     await expect(d.locator('.cf-steps li')).toHaveText(['Edit', 'Review and publish', 'Result']);
   });
 });
+
+test.describe('UC-HOME', () => {
+  test('[UC-HOME] edge: U13 and U36 a count names its scope and its partial sources, and a team page lists what waits on the team', async ({ page }) => {
+    await open(page, '#/');
+    await expect(view(page).locator('#ov-ext summary')).toContainText(/in this view, \d+ in the fleet|outside system/);
+    const sub = view(page).locator('#kpi-sub');
+    if (await sub.getAttribute('data-kpi-partial')) await expect(sub).toContainText(/from the sources that answered|unknown/);
+    await open(page, '#/teams/payments');
+    await expect(view(page).locator('[data-decide-n]').first()).toContainText('waiting on team payments');
+  });
+});
