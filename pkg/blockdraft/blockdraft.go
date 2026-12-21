@@ -45,11 +45,16 @@ type Draft struct {
 	BaseDigest string `json:"baseDigest,omitempty"`
 	// Author is the caller as the server knew them, AuthorSource how
 	// (reviewed by the apiserver, a verified token subject or local).
-	Author       string    `json:"author"`
-	AuthorSource string    `json:"authorSource"`
-	ActorClass   string    `json:"actorClass"`
-	CreatedAt    time.Time `json:"createdAt"`
-	ExpiresAt    time.Time `json:"expiresAt"`
+	Author       string `json:"author"`
+	AuthorSource string `json:"authorSource"`
+	ActorClass   string `json:"actorClass"`
+	// Preview is the temporary environment the agent drafted the change to
+	// run in (preview-<id>), "" for a draft to publish: a person starts it
+	// with pacto block preview --pending <id> and the same --change-set,
+	// which names that environment (cold test r16 C22).
+	Preview   string    `json:"preview,omitempty"`
+	CreatedAt time.Time `json:"createdAt"`
+	ExpiresAt time.Time `json:"expiresAt"`
 }
 
 // Closed is how a draft left the pending list.

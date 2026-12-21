@@ -134,7 +134,11 @@ func printDrafts(cmd *cobra.Command, v *viper.Viper, output, repo string, ds []b
 		return nil
 	}
 	for _, d := range ds {
-		_, _ = fmt.Fprintf(w, "%s\t%s/%s\tby %s (%s)\texpires %s\n", d.ID, d.Kind, d.Name, d.Author, d.ActorClass, d.ExpiresAt.Format(time.RFC3339))
+		_, _ = fmt.Fprintf(w, "%s\t%s/%s\tby %s (%s)\texpires %s", d.ID, d.Kind, d.Name, d.Author, d.ActorClass, d.ExpiresAt.Format(time.RFC3339))
+		if d.Preview != "" { // started with pacto block preview --pending (cold test r16 C22)
+			_, _ = fmt.Fprintf(w, "\tpreview %s", d.Preview)
+		}
+		_, _ = fmt.Fprintln(w)
 	}
 	return nil
 }

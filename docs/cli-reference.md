@@ -777,6 +777,11 @@ again without the environment.
 is published again with the later expires as &lt;version&gt;-preview.&lt;id&gt;.&lt;n&gt;,
 which supersedes it, and the environment stays. A later end needs no person.
 
+--pending reads the reviewed plans from the pending drafts an agent kept
+for the preview (pacto block drafts lists them, with the environment each
+names); pass the --change-set the agent's answer names, so the environment
+is the one it drafted.
+
 --draft writes every step as a draft a person accepts, signed by
 --sign-key or an ambient OIDC token instead of your login, outside any
 checkout: nothing provisions until a person publishes it.
@@ -878,7 +883,9 @@ pacto block preview [flags]
       --offering string          the environment offering, by name in the registry's fleet or as an oci:// reference; vcluster when unset
       --oidc-client-id string    OpenID Connect client of the Sigstore login (default "sigstore")
       --oidc-issuer-url string   OpenID Connect issuer of the Sigstore login (default "https://oauth2.sigstore.dev/auth")
+      --on-behalf-of string      with --draft, the person the drafts are written for
   -o, --output string            output: text or json (default "text")
+      --pending stringArray      the id of a pending draft an agent kept for this preview (pacto block drafts), stored under --registry; repeat it for more
       --plan stringArray         a file path: the plan pacto block plan -o json printed, saved with pacto block plan ... -o json > plan.json; repeat it for more
       --registry string          the registry the services are published to, as host/path
       --rekor-url string         Rekor transparency log the signature is recorded in (default "https://rekor.sigstore.dev")

@@ -35,12 +35,13 @@ type draftSummary struct {
 	Author       string     `json:"author"`
 	ActorClass   string     `json:"actorClass"`
 	IntentDigest string     `json:"intentDigest"`
+	Preview      string     `json:"preview,omitempty"`
 	CreatedAt    time.Time  `json:"createdAt"`
 	ExpiresAt    time.Time  `json:"expiresAt"`
 }
 
 func summaryOf(d blockdraft.Draft) draftSummary {
-	return draftSummary{ID: d.ID, Kind: d.Kind, Name: d.Name, Author: d.Author, ActorClass: d.ActorClass, IntentDigest: d.IntentDigest, CreatedAt: d.CreatedAt, ExpiresAt: d.ExpiresAt}
+	return draftSummary{ID: d.ID, Kind: d.Kind, Name: d.Name, Author: d.Author, ActorClass: d.ActorClass, IntentDigest: d.IntentDigest, Preview: d.Preview, CreatedAt: d.CreatedAt, ExpiresAt: d.ExpiresAt}
 }
 
 // storeDraft stores plan p, answered as view's draft, as a pending agent

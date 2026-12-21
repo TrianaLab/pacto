@@ -9,6 +9,7 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
+	draftstore "github.com/trianalab/pacto/v5/pkg/blockdraft/registry"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/envoffering"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
@@ -342,5 +343,49 @@ func TestBlockPreviewRefusesACheckout(t *testing.T) {
 	}
 	if p, ok := plans.get("local", "sha256:reviewed"); !ok || p.Change.Edit.Set["add_environments"] != nil {
 		t.Fatalf("the reviewed plan moved: %+v", p)
+	}
+}
+
+// TestDraftedPreviewIsPending (cold test r16 C22): on a server that keeps
+// pending drafts, an agent's drafted preview keeps each reviewed plan as a
+// pending draft naming its environment, so pacto_block_drafts lists it and
+// pacto_block_withdraw removes it, and acceptCommand starts it from those
+// drafts under the same change set; a store that fails says so and keeps the
+// plan-file command.
+func TestDraftedPreviewIsPending(t *testing.T) {
+	k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: &previewPlanner{}}})
+	session := func(pending *draftstore.Store) *mcpsdk.ClientSession {
+		plans := &blockPlans{plans: map[string]block.Plan{}}
+		plans.put("local", block.Plan{Kind: block.KindService, Name: "orders", IntentDigest: "sha256:orders",
+			Change: block.Change{Kind: block.KindService, Name: "orders", Edit: &block.Edit{Set: map[string]any{"summary": "s"}}}})
+		server := newBareServer("test", mcpsdk.ServerOptions{})
+		registerBlockTools(server, &BlockMode{Kernel: k, Writes: true, view: previewView(t), Pending: pending,
+			Caller: func(ctx context.Context, _ block.Change, _ block.Approval) (context.Context, error) { return ctx, nil }}, plans)
+		registerBlockDrafts(server, &BlockMode{Kernel: k, Pending: pending})
+		return catalogSession(t, server)
+	}
+	args := map[string]any{"intent_digest": "sha256:orders", "change_set": "canvas-1", "on_behalf_of": "ana", "preview": map[string]any{}}
+	st := draftStore(t, nil)
+	s := session(st)
+	m := blockAnswer(t, blockCall(t, s, "pacto_block_publish", args))
+	kept, _ := m["pending"].([]any)
+	if len(kept) != 1 {
+		t.Fatalf("%v", m)
+	}
+	id := kept[0].(map[string]any)["id"].(string)
+	if cmd := m["acceptCommand"].(string); !strings.HasPrefix(cmd, "pacto block preview --pending "+id+" --registry "+st.Registry) || !strings.HasSuffix(cmd, "--change-set canvas-1") {
+		t.Fatalf("%s", cmd)
+	}
+	list := blockAnswer(t, blockCall(t, s, "pacto_block_drafts", map[string]any{}))
+	ds, _ := list["drafts"].([]any)
+	if len(ds) != 1 || ds[0].(map[string]any)["preview"] != m["environment"] {
+		t.Fatalf("%v", list)
+	}
+	if w := blockAnswer(t, blockCall(t, s, "pacto_block_withdraw", map[string]any{"id": id})); w["withdrawn"] != true {
+		t.Fatalf("%v", w)
+	}
+	m = blockAnswer(t, blockCall(t, session(unreachableDrafts(t)), "pacto_block_publish", args))
+	if m["pendingUnstored"] == nil || m["pending"] != nil || !strings.HasPrefix(m["acceptCommand"].(string), "save plans[i]") {
+		t.Fatalf("%v", m)
 	}
 }

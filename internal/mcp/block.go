@@ -1197,7 +1197,7 @@ func (b *BlockMode) acceptAnswer(ctx context.Context, req *mcpsdk.CallToolReques
 		var cmds []string
 		var kept []map[string]any
 		for _, p := range ps {
-			k, err := b.keepPending(ctx, req, p)
+			k, err := b.keepPending(ctx, req, p, "")
 			if err != nil {
 				cmds = nil
 				ans["pendingUnstored"] = "the drafts were not kept as pending drafts (" + err.Error() + "), so pacto block drafts does not list them"
@@ -1455,7 +1455,7 @@ func prepareDecision(p block.Plan, preview bool) string {
 func (b *BlockMode) heldAnswer(ctx context.Context, req *mcpsdk.CallToolRequest, p block.Plan, preview bool) (*mcpsdk.CallToolResult, error) {
 	ans := map[string]any{"written": false, "needsPerson": p.NeedsPerson, "prepareDecision": prepareDecision(p, preview), "plans": planDocs([]block.Plan{p})}
 	if b.Pending != nil && !b.Drafts { // a draft server stored the plan when it answered it
-		if kept, err := b.keepPending(ctx, req, p); err != nil {
+		if kept, err := b.keepPending(ctx, req, p, ""); err != nil {
 			ans["pendingUnstored"] = "the plan was not kept as a pending draft (" + err.Error() + "): it lasts as long as this session"
 		} else {
 			ans["pending"] = kept
@@ -1466,10 +1466,10 @@ func (b *BlockMode) heldAnswer(ctx context.Context, req *mcpsdk.CallToolRequest,
 
 // keepPending keeps plan p as a pending draft of the caller, the record
 // pacto block drafts lists and pacto block publish --pending publishes.
-func (b *BlockMode) keepPending(ctx context.Context, req *mcpsdk.CallToolRequest, p block.Plan) (map[string]any, error) {
+func (b *BlockMode) keepPending(ctx context.Context, req *mcpsdk.CallToolRequest, p block.Plan, preview string) (map[string]any, error) {
 	author, source := callerOf(ctx, req)
 	d, err := b.Pending.Put(ctx, blockdraft.Draft{Kind: p.Kind, Name: p.Name, Change: p.Change, IntentDigest: p.IntentDigest,
-		Author: author, AuthorSource: source, ActorClass: ActorAgent})
+		Author: author, AuthorSource: source, ActorClass: ActorAgent, Preview: preview})
 	if err != nil {
 		return nil, err
 	}
