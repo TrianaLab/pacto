@@ -43,7 +43,7 @@ function rungEnvs(d: NonNullable<DlvSvc['dlv']>) {
    its target when no Stage of the service is read. The same delivery read the isometric rungs and the Stage page draw. ── */
 // gate: the gates that apply to a change on the step into env (changeGates), their one mark and the count rule's count
 // wait: the version that waits there for a decision, when read (cold test 14 C9)
-export type LadRow = { env: string; href: string; stage: boolean; vers: string[]; comp: string; held: boolean; unknown: boolean; wait: string; gate: { checks: Check[]; tone: string; count: CheckCount } | null; clusters: { name: string; href: string }[] };
+export type LadRow = { env: string; href: string; stage: boolean; vers: string[]; comp: string; verified: boolean; held: boolean; unknown: boolean; wait: string; gate: { checks: Check[]; tone: string; count: CheckCount } | null; clusters: { name: string; href: string }[] };
 // the service's open vulnerabilities, null when no source read them (cold test 14 C14: a passing check names them)
 const openOf = (m: DlvSvc) => (m.security ? Object.values(m.security.open).reduce((a, b) => a + b, 0) : null);
 export function ladderRows(m: DlvSvc): { from: 'stages' | 'targets'; why: string; ladder: string; rows: LadRow[] } | null {
@@ -53,7 +53,7 @@ export function ladderRows(m: DlvSvc): { from: 'stages' | 'targets'; why: string
     const rs = d.rows.filter((r) => r.env === env), ts = m.targets.filter((t) => t.env === env), gs = gatesInto(i);
     // the worst compliance of what runs there; no target read there is unknown, never compliant
     const comp = ts.length ? ts.map((t) => t.comp).sort((a, b) => (CW[a] ?? 2) - (CW[b] ?? 2))[0] : 'Unknown';
-    return { env, stage: !viaT, href: !viaT ? `#/stages/${enc(m.name)}/${enc(env)}` : ts[0] ? tHref(ts[0].key) : '', vers: [...new Set([...rs.map((r) => r.ver), ...ts.map((t) => t.version)].filter(Boolean))], comp,
+    return { env, stage: !viaT, href: !viaT ? `#/stages/${enc(m.name)}/${enc(env)}` : ts[0] ? tHref(ts[0].key) : '', vers: [...new Set([...rs.map((r) => r.ver), ...ts.map((t) => t.version)].filter(Boolean))], comp, verified: rs.length > 0 && rs.every((r) => !!r.verified),
       held: rs.some((r) => r.held), unknown: rs.some((r) => r.unknown), wait: rs.find((r) => r.held && r.wait)?.wait ?? '',
       // a change of the service waiting here reads its gates from the one evaluator's record (cold test 10 B1)
       gate: gs.length ? (({ checks }) => ({ checks, count: { ...checkCount(gs), text: String(checks.length), said: gatesSaid(checks) }, tone: gatesTone(checks) }))({ checks: (rs.some((r) => r.held) && gateRecordOf(m.name, env)) || changeGates(gs.map((g) => ({ ...g, open: openOf(m) }))) }) : null,

@@ -33,14 +33,14 @@
   import { promptOf } from '../../kit/prompts.ts';
   import { copyText } from '../../ui.svelte.ts';
   import { plural, detailHref, pageParam } from '../../kit/kit.ts';
-  import { outcomeTone } from '../../data/api/delivery.ts';
+  import { outcomeTone, runWord } from '../../data/api/delivery.ts';
   import { splitChecks, changeGates, checkCount, type Check } from '../../data/verdict.ts';
   import { decisionChecklist } from '../../data/api/delivery.ts';
   import { api } from '../../../lib/api.ts';
   import Checklist from '../../kit/Checklist.svelte';
   import { advIds } from '../../kit/vocab.ts';
   import type { StageM } from '../../data/api/delivery.ts';
-  import { stagesScene } from '../../iso/scenes.ts';
+  import { stagesScene, ladderRows } from '../../iso/scenes.ts';
   import { envHref, PATH_HREF } from './delivery.ts';
   import { gateName } from '../../kit/vocab.ts';
   import { attention } from '../../data/attention.svelte.ts';
@@ -50,6 +50,10 @@
   // what runs here, from the one resolved status every view reads (unified audit round 1, U06, RC06): the Stage's own rows,
   // else the service's ladder row for this environment, so the Stage never says version unknown beside a ladder naming it
   const running = $derived(S.running || [...new Set((svc?.dlv?.rows ?? []).filter((r) => r.env === S.env && r.ver).map((r) => r.ver))].join(', '));
+  // the header and the ladder's box read one word for what runs here (runWord, U06): the box's rung, when the service's
+  // ladder draws one, so the header never says verified beside a box that says unknown
+  const rung = $derived(svc ? ladderRows(svc)?.rows.find((r) => r.env === S.env) ?? null : null);
+  const headline = $derived(S.found && S.tone === 'ok' && rung ? `Running ${running || 'a version Pacto cannot name'}: ${runWord(rung)}` : S.headline);
   const spec = $derived(promptOf({ kind: 'Stage', name: `${S.svc} · ${S.env}`, goal: `Plan and request the promotion of ${S.svc} to ${S.env}`, ev: [`Running ${running || 'a version Pacto cannot name'} in ${S.env}`], codes: [], cmd: `pacto delivery plan --stage ${S.targets[0]?.stage ?? S.svc} -n ${S.targets[0]?.ns ?? 'default'}`, mcp: 'pacto_delivery_operation_plan, pacto_impact', steps: ['Run the impact from what runs to the candidate and list affected consumers.', 'If nothing breaks, request the promotion; the Stage gate and its approvers decide.', 'Never approve your own request or skip a gate.'] }));
   const focus = $derived<FocusSpec>({ center: { label: `${S.svc} → ${S.env}`, sub: S.life || (running ? `${running} applied` : 'version unknown'), tone: S.tone }, lt: 'Comes from', rt: 'Placed in',
     left: S.from ? [{ label: S.from.label, sub: S.from.sub, tone: 'ok', href: S.from.href, edge: { label: 'promotes' } }] : [],
@@ -86,7 +90,7 @@
 
 {#if !svc && !S.found && !S.hist.length}<NotFound kind="Stage" name="{S.svc} / {S.env}" back={['Delivery', '#/delivery']} />{:else}
 <Crumb parts={[['Delivery', '#/delivery'], [S.env, envHref(S.env)], [`${S.svc} in ${S.env}`]]} />
-<PageHeader title="{S.svc} in {S.env}" asOf={S.asOf} code={S.code} verdict={S.headline} owner={svc?.team || undefined} ask={spec}>
+<PageHeader title="{S.svc} in {S.env}" asOf={S.asOf} code={S.code} verdict={headline} owner={svc?.team || undefined} ask={spec}>
   {#snippet primary()}{#if dec}<a class="btn primary" href={dec.href} data-st-decide>{decLabel(dec)}</a>{/if}{/snippet}
   {#snippet more()}{#if S.found && (!svc?.team || canChange(svc.team))}<button type="button" class="btn" data-op-open="break-glass" onclick={() => ops?.openOp('break-glass')}>Emergency access</button>{/if}{/snippet}
 </PageHeader>

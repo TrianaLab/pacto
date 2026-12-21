@@ -21,7 +21,9 @@ const page = (backups: Record<string, unknown>, envs = ['prod'], more: Record<st
 
 describe('a data box\'s page', () => {
   it('says the schedule in words before anything else, and the retention in days', () => {
-    expect(page({}).querySelector('#db-bk-h')!.textContent).toBe('Backups nightly: every day at 02:00 UTC, kept 14 days');
+    const d = new Date(); d.setUTCHours(2, 0, 0, 0);
+    const hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    expect(page({}).querySelector('#db-bk-h')!.textContent).toBe(`Backups nightly: every day at ${hm} your time, kept 14 days`);
   });
   it('offers no Back up now or Restore while the version that adds the box is not delivered, and says what to do', () => {
     const t = page({ environment: 'prod', notDelivered: { version: '1.9.0', running: '1.7.0' } });

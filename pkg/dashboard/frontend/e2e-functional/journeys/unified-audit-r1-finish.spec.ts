@@ -53,3 +53,13 @@ test.describe('UC-OWNERS', () => {
     await expect(page).toHaveURL(/#\/externals\/stripe/);
   });
 });
+
+test.describe('UC-PROMOTE', () => {
+  test('[UC-PROMOTE] edge: U06 a Stage header and its ladder box read one word for what runs there', async ({ page }) => {
+    await open(page, '#/stages/pay-agent/prod');
+    const head = (await view(page).locator('.ph-verdict').first().textContent()) ?? '';
+    expect(head, 'never verified in every target beside an unknown box').not.toContain('every placed target');
+    const said = head.replace(/^Running [^:]+: /, '');
+    if (said !== head) await expect(view(page).locator('.svc-lad'), 'the box says what the header says').toContainText(said);
+  });
+});
