@@ -314,6 +314,11 @@ window.__vqa = function () {
     for (const b of root.querySelectorAll('[aria-haspopup=menu][aria-expanded=true]')) { const l = document.getElementById(b.getAttribute('aria-controls') || '') || b.nextElementSibling;
       if (!l || l.getAttribute('role') !== 'menu') add('aria-ref', b, 'an open menu button controls no role=menu');
       else if ([...l.querySelectorAll('button, a[href]')].some((x) => x.checkVisibility() && x.getAttribute('role') !== 'menuitem')) add('aria-ref', b, 'an open menu holds an action that is no menuitem'); } }
+  // code-btn (unified audit round 1, U35, RC31): a page that shows generated declarations (a YAML fold or a Code view on the
+  // page itself, not in a dialog) carries the Code button in its page header, as every other such page does
+  { const v = document.querySelector('main .view.on') || document.querySelector('#app');
+    const yaml = v && [...v.querySelectorAll('details > summary, pre.code, [data-cf-yaml]')].find((x) => !x.closest('[role=dialog], .drawer, #dlg-root') && (x.tagName !== 'SUMMARY' || /\bYAML\b/.test(x.textContent || '')));
+    if (yaml && !v.querySelector('.ph .code-btn, .ph-actions .code-btn')) add('code-btn', yaml, 'the page shows generated declarations but its header has no Code button'); }
   // empty-error: an empty state never reads or looks like an error, and an error ([role=alert]) never reads like an empty list
   for (const root of scope) { for (const el of root.querySelectorAll('.empty, [class*="-empty"], [class*="empty-"]')) { if (!el.checkVisibility()) continue; const t = (el.innerText || '').trim();
       if (el.closest('[role=alert]') || /\b(failed|error|couldn.t|could not|unreachable|denied)\b/i.test(t)) add('empty-error', el, `empty state reads like an error: "${t.slice(0, 60)}"`); }
