@@ -360,7 +360,7 @@ describe('the neighbourhood scales', () => {
     // Create new first, then exactly the bucket configurations the data names: no part of another offering is offered
     expect(sheet.items.map((x) => x.name)).toEqual(['Create new', 'Use telemetry', 'Use archive']);
     expect(sheet.items[0].href).toBe('#/services/obs-platform?edit=1&add=bucket');
-    expect(sheet.items[1].href).toBe('#/services/obs-platform?edit=1&focus=obs&field=storage');
+    expect(sheet.items[1].href).toBe('#/services/obs-platform?edit=1&focus=obs&field=storage&set=telemetry');
     expect(sheet.items.some((x) => /db|store|route/.test(x.name))).toBe(false);
     // nothing else of that offering: Create new alone
     const none = neighbourhood(svc({ stack: stack({ empty: [{ configuration: 'obs', path: 'storage', offering: 'bucket', existing: [] }] }) }), { far: true });
