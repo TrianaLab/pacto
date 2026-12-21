@@ -161,3 +161,25 @@ test.describe('UC-SETTINGS', () => {
     await expect(view(page).locator('[data-add-agent-denied]')).toContainText('Who can do this');
   });
 });
+
+test.describe('UC-HOME', () => {
+  test.skip(!!process.env.BASE_URL, 'the audit states are the browser demo’s');
+  test('[UC-HOME] edge: U44 ?state=empty opens every route as an organization with nothing in it yet', async ({ page }) => {
+    test.info().annotations.push({ type: 'allow-lint', description: '.*' });
+    for (const h of ['#/', '#/delivery', '#/audit']) {
+      await page.goto(`?live=0&state=empty${h}`);
+      await expect(view(page)).not.toContainText(/\d+ things to do/, { timeout: 30_000 });
+      await expect(view(page).locator('.empty, [data-empty], .more').first()).toBeVisible();
+    }
+  });
+});
+
+test.describe('UC-APPROVE', () => {
+  test.skip(!!process.env.BASE_URL, 'the expired decision is the browser demo’s');
+  test('[UC-APPROVE] edge: U44 a decision that stopped waiting says it expired and waits for nobody', async ({ page }) => {
+    await open(page, '#/delivery/decisions/prod-eu/pay-agent-promote-expired');
+    await expect(view(page).locator('.ph-verdict').first()).toContainText('Expired');
+    await expect(view(page)).not.toContainText('waits for a person');
+    await expect(view(page).getByRole('button', { name: /^(Approve|Reject)$/ })).toHaveCount(0);
+  });
+});

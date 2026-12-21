@@ -810,6 +810,10 @@ export function decisionChecklist(A: DeliveryOperation | null, gs: readonly Gate
   const out = changeGates(ownGates(gs, vs, left), vs, op.status.question || plan?.question || '', (t) => questionWords(t, ver))
     .map((c): Check => {
       if (c.gate === 'person' && approved.length) return { gate: c.gate, label: c.label, tri: 'OK', state: 'pass', by: whoWhen(approved), text: `${c.label}: approved by ${whoWhen(approved)}` };
+      // a decision that stopped waiting (expired, superseded, rejected, cancelled) no longer waits for anyone (U44, U06: one
+      // resolved state): its approval reads who was asked and that nobody decided
+      const over = op.status.phase === 'Concluded' && !approved.length;
+      if (c.gate === 'person' && over) return { ...c, tri: "Can't tell", state: 'unknown', wait: undefined, text: `${c.label}: ${who.length ? `team ${who.join(', ')} was asked; ` : ''}nobody approved before it ${String(op.status.outcome ?? 'ended').toLowerCase() === 'expired' ? 'expired' : 'ended'}` };
       if (c.gate === 'person' && who.length) return { ...c, text: `${c.label}: ${c.tri === 'OK' ? 'OK' : `waits for a person from team ${who.join(', ')}`}` };
       // cold test 9 B1: a gate a person decided past (an unknown accepted, a failing budget approved) reads accepted by them,
       // with what it measured, never as a pass
