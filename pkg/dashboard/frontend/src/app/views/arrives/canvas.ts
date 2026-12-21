@@ -654,11 +654,14 @@ const newId = () => id('cv');
 // loadCanvas: the draft of service scope, shown in env; with no service (Build a service), the newest draft whose service
 // is new and unpublished, else an empty one. Every draft it answers carries its id, which saveCanvas files it under.
 // by: the person opening it; a draft kept before drafts named their person is taken by whoever opens it first
+// U29: with no service named, nothing is resumed on its own: Build a service asks "Which service?" and offers each
+// unfinished new service (newDrafts) to continue
 export function loadCanvas(env: string, scope = '', by = ''): Canvas {
-  const all = Object.values(drafts()).filter((x) => ok(x) && (x.by ?? by) === by).reverse();
-  const d = all.find((x) => (x.scope ?? '') === scope) ?? (scope ? undefined : all.find((x) => x.nodes.some((n) => isNew(n) && n.name === x.scope)));
+  const d = Object.values(drafts()).filter((x) => ok(x) && (x.by ?? by) === by).reverse().find((x) => (x.scope ?? '') === scope);
   return d ? { ...d, env, by, id: d.id ?? newId() } : { id: newId(), env, scope, by, nodes: [], edges: [] };
 }
+// the new services this person left unfinished, newest first, by name
+export const newDrafts = (by = ''): string[] => [...new Set(Object.values(drafts()).filter((x) => ok(x) && (x.by ?? by) === by && x.nodes.some((n) => isNew(n) && n.name === x.scope)).reverse().map((x) => x.scope ?? ''))].filter(Boolean);
 // saveCanvas files c under its id, as the newest draft, with its newest undo steps; a draft with nothing left in it is removed
 // ponytail: the newest 20 undo steps are kept, each a whole drawing; keep diffs if a drawing ever outgrows storage
 export const saveCanvas = (c: Canvas | null, undo: readonly string[] = []) => {

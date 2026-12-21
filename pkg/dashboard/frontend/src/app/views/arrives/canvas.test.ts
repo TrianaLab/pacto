@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 // @ts-expect-error js-yaml ships no type declarations
 import { load } from 'js-yaml';
-import { toYaml, serviceSchema, pickMatch, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, routeApartCheck, connectWarn, addressesOf, tunable, attachablesOn, svcGroupOrder, domainCheck, routeStatus, domainWords, templateName, paletteMatch, nameRank, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, NOT_CONNECTED, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, rankedTargets, unconnectedOf, looseOf, titled, unconnectedWords, node, tlsOf, tlsVars, tlsSnippet, tlsSnippets, tlsSecret, resourceName, attachName, boxRunWords, otherSvcNote, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
+import { toYaml, serviceSchema, pickMatch, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, newDrafts, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, routeApartCheck, connectWarn, addressesOf, tunable, attachablesOn, svcGroupOrder, domainCheck, routeStatus, domainWords, templateName, paletteMatch, nameRank, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, NOT_CONNECTED, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, rankedTargets, unconnectedOf, looseOf, titled, unconnectedWords, node, tlsOf, tlsVars, tlsSnippet, tlsSnippets, tlsSecret, resourceName, attachName, boxRunWords, otherSvcNote, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
 import { hostError } from '../../data/prereq.ts';
 import type { Off, Gp } from '../../data/api/offerings.ts';
 import { scene, shapeOf, SHAPE, type INode } from '../../iso/geo.ts';
@@ -244,6 +244,17 @@ describe('the canvas model (#452 Lane M)', () => {
     saveCanvas(null);
   });
 
+  it('U29: with no service named nothing is resumed on its own, and each unfinished new service is offered to continue', () => {
+    localStorage.removeItem('pacto-canvas-draft');
+    const n = loadCanvas('dev', 'refund-notes', 'a');
+    n.nodes.push({ id: 'new:refund-notes', kind: 'service', name: 'refund-notes', start: { k: 'scratch' } } as never); saveCanvas(n);
+    expect(loadCanvas('dev', '', 'a').nodes, 'Build a service opens on Which service?').toEqual([]);
+    expect(newDrafts('a')).toEqual(['refund-notes']);
+    expect(newDrafts('b'), 'another person sees none of it').toEqual([]);
+    expect(loadCanvas('dev', 'refund-notes', 'a').nodes.map((x) => x.name), 'Continue opens it').toEqual(['refund-notes']);
+    localStorage.removeItem('pacto-canvas-draft');
+  });
+
   it('keeps each person\'s draft apart: another person in this browser opens their own, never the first one\'s changes (cold test 8 C3)', () => {
     localStorage.removeItem('pacto-canvas-draft');
     const a = loadCanvas('dev', 'svc', 'alice@example.com'); svc(a, 'cache'); saveCanvas(a);
@@ -269,8 +280,10 @@ describe('the canvas model (#452 Lane M)', () => {
     const other = loadCanvas('dev', 'payments'); svc(other, 'payments'); saveCanvas(other);
     const prod = loadCanvas('prod', 'svc'); expect(prod).toMatchObject({ id: mine.id, env: 'prod' }); saveCanvas(prod);
     expect(loadCanvas('dev', 'svc').nodes.map((x) => x.name), 'the new service is still there').toEqual(['svc']);
-    // Build a service with nothing picked (the page read again, or the person came back) opens the unpublished new service
-    expect(loadCanvas('dev', '')).toMatchObject({ scope: 'svc', id: mine.id });
+    // Build a service with nothing picked (the page read again, or the person came back) asks Which service? and offers the
+    // unpublished new service to continue (U29), never resumes it on its own
+    expect(loadCanvas('dev', '').nodes).toEqual([]);
+    expect(newDrafts()).toEqual(['svc']);
     // renamed, it stays one draft under the same id
     const again = loadCanvas('dev', 'svc'); again.nodes[0].name = 'invoices'; again.scope = 'invoices'; saveCanvas(again);
     expect(loadCanvas('dev', 'svc').nodes, 'no copy under the old name').toEqual([]);
