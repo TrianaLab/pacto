@@ -7,7 +7,7 @@
   import Copyable from './Copyable.svelte';
   import { withQ, short } from './kit.ts';
   import { eventHref } from './drill.ts';
-  import { audWhen, actorShort, onBehalf, kindWord, audObjHref, audSigOf, proposalHref, type AuditEvent, actWord, audVer, audWhere, outsidePlan } from '../data/api/audit.ts';
+  import { audWhen, actorShort, onBehalf, kindWord, audObjHref, audSigOf, proposalHref, type AuditEvent, actWord, audVer, audWhere, outsidePlan, audObject } from '../data/api/audit.ts';
   // home: where the object lives when the caller knows it (an entity page's Audit log: every event is about that entity)
   // prev: the event before this one on the same object, for before and after
   let { e, mini = false, home = '', prev = null }: { e: AuditEvent; mini?: boolean; home?: string; prev?: AuditEvent | null } = $props();
@@ -18,7 +18,7 @@
   // in the Audit log, so the link never points at the page it is on (D-168); a proposal opens its impact against what runs
   const obj = $derived(proposalHref(e) || home || audObjHref(e));
   const href = $derived(obj.split('?')[0] === location.hash.split('?')[0] ? eventHref(e.digest) : obj);
-  const what = $derived(`${e.object || e.repository}${ver ? ' ' + ver : ''}`);
+  const what = $derived(`${audObject(e)}${ver ? ' ' + ver : ''}`);
   const open = (ev: MouseEvent) => { if (!(ev.target as Element).closest('a, button, details')) location.hash = eventHref(e.digest); };
 </script>
 

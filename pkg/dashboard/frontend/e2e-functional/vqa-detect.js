@@ -397,6 +397,14 @@ window.__vqaPathCats = function (add, vis, srOnly) {
       for (const m of t.match(CODE_RE) || []) if (CODES.has(m) && (inErr || /[a-z][A-Z]/.test(m))) hit.add(m); /* a one-word code (Refused) is a code only inside a refusal */
       if (inErr) { const m = t.trim().match(/\b([A-Z][a-z0-9]+(?:[A-Z][a-z0-9]+)+)[.:]?$/); if (m) hit.add(m[1]); } /* an UpperCamel token followed by nothing human: the end of its text (a kind before a name is a word) */
       for (const m of hit) add('raw-code', pe, `the reader sees the code ${m}${CODES.has(m) ? '' : ' (UpperCamel, not in the catalog)'} as written: "${(pe.closest('p, li, div, section') || pe).textContent.trim().replace(/\s+/g, ' ').slice(0, 90)}"`); } }
+  // raw-id (unified audit round 1, U24, RC22): no visible text shows a finding code (INTERFACE_PROTOCOL_MISMATCH), an
+  // identity's prefix (oidc:, agent:) or a day-2 operation's generated name (payments-restart-50-restart): each reads
+  // through the one humanizer (src/app/kit/human.ts). A name in mono (an environment variable, a key) is a value, not copy.
+  { const SKIP = 'pre, code, kbd, textarea, script, style, svg, .mono, .codeview, .cv, [data-vqa-overlay], #pacto-signin, .visually-hidden, .sr-only';
+    const RAW = [[/\b[A-Z][A-Z0-9]+(?:_[A-Z0-9]+){2,}\b/, 'a code'], [/(?:^|[\s(])(?:oidc|agent):[\w@.-]+/, "an identity's prefix"], [/\b[a-z][\w-]*-(restart|freeze|unfreeze|pause|resume|scale-override|rotate-secret)-\d+-\1\b/, "an operation's generated name"]];
+    const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n = tw.nextNode(); n; n = tw.nextNode()) { const t = n.data; if (!t || t.trim().length < 4) continue; const pe = n.parentElement; if (!pe || pe.closest(SKIP) || !vis(pe) || srOnly(pe)) continue;
+      for (const [re, what] of RAW) { const m = t.match(re); if (m) add('raw-id', pe, `the reader sees ${what} as written, ${m[0].trim()}: "${t.trim().replace(/\s+/g, ' ').slice(0, 90)}"`); } } }
   // dead-end: a notice, empty state, callout or refusal message that says something cannot happen (no, not, none, yet,
   // cannot, unknown, refused...) holds a link or an enabled button that moves the reader forward, inside it or in the
   // actions row right after it. A loading line (… / aria-busy) and a success are no dead ends. Amendment 2026-12-17.

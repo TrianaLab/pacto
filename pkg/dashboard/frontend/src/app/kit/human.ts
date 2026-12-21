@@ -1,0 +1,37 @@
+// The one humanizer (unified audit round 1, U24, RC22): every code, enum, key, id and identity a page shows as text goes
+// through it, so raw machine strings appear only behind Code. Each rule is one family; human() applies the one that
+// matches the whole value and leaves a value that is already words as it is.
+import { actorWord } from '../../lib/format.ts';
+
+const OPS: Record<string, string> = { restart: 'Restart', pause: 'Freeze', freeze: 'Freeze', resume: 'Unfreeze', unfreeze: 'Unfreeze', 'scale-override': 'Scale', 'rotate-secret': 'Secret rotation', promote: 'Promotion', rollback: 'Roll back', backup: 'Backup', restore: 'Restore' };
+const lower = (s: string) => s.replace(/[_-]+/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().trim();
+const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+// brand names that look like a code stay as written
+const BRAND = new Set(['GitHub', 'GitLab', 'JavaScript', 'TypeScript', 'PagerDuty', 'OpenTelemetry', 'OpenCost', 'PostgreSQL', 'MySQL', 'MongoDB', 'CloudNativePG']);
+
+// identity: oidc:<email> reads the email, agent:refunds-agent reads refunds-agent (agent), a Kubernetes
+// service account reads its name (agent), and "x on behalf of y" keeps both
+export const identity = (who: string): string => actorWord(who);
+
+// operationName: a day-2 operation's generated name (payments-restart-50-restart, payments-freeze-42-freeze) reads
+// "Restart of payments"; any other name stays as it is
+export function operationName(name: string): string {
+  const m = name.match(/^(.+?)-(restart|pause|freeze|resume|unfreeze|scale-override|rotate-secret|promote|rollback|backup|restore)-\d+(?:-[a-z-]+)?$/);
+  return m ? `${OPS[m[2]]} of ${m[1]}` : name;
+}
+
+// digest: a content digest reads as its first 12 hexadecimal characters; the full one stays behind Code
+export const digest = (d: string) => d.replace(/\bsha256:([0-9a-f]{12})[0-9a-f]{52}\b/g, 'sha256:$1…');
+
+// human: one value in words. UPPER_SNAKE and UpperCamel codes, camelCase enums and dotted keys read as words; identities,
+// operation names and digests by their rules above; anything else is returned untouched
+export function human(v: string): string {
+  const t = v.trim();
+  if (!t || BRAND.has(t)) return t;
+  if (/^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/.test(t)) return cap(lower(t)); // INTERFACE_PROTOCOL_MISMATCH
+  if (/^[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]+)+$/.test(t)) return cap(lower(t)); // ReadinessBelowMinimum
+  if (/^[a-z][a-z0-9]*(?:[A-Z][a-z0-9]*)+$/.test(t)) return lower(t); // notAffected
+  if (/^[a-z][a-zA-Z0-9]*(?:\.[a-z][a-zA-Z0-9]*)+$/.test(t) && /[A-Z]|^spec\./.test(t)) return lower(t.split('.').slice(-2).filter((x) => x !== 'enabled' && x !== 'spec').join(' ')); // spec.gates.vulnerabilities
+  if (/^(?:oidc|github|email|user|agent):|^system:serviceaccount:/.test(t)) return identity(t);
+  return digest(operationName(t));
+}
