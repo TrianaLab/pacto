@@ -58,9 +58,8 @@ export function countOf(n: number, one: string, many: string = `${one}s`): strin
 // session's (the signed-in person's own name, as the header shows it); every other identity reads in full, never a name
 // guessed from it (alice@northwind.example and alice@example.com are two people). The issuer prefix (oidc:) is no word.
 export const personName = (id: string): string => {
-  const bare = id.replace(/^oidc:/, ''), d = session.data;
-  const me = [d?.user, d?.login, d?.loginName].filter((x): x is string => !!x).map((x) => x.replace(/^oidc:/, '').toLowerCase());
-  return d?.name && me.includes(bare.toLowerCase()) ? d.name : bare;
+  const bare = id.replace(/^oidc:/, ''), d = session.data, me = (d?.user ?? '').replace(/^oidc:/, '').toLowerCase();
+  return d?.name && me && me === bare.toLowerCase() ? d.name : bare;
 };
 export const actorWord = (who: string): string => who.replace(/system:serviceaccount:[^:\s]+:([^\s,;]+)/g, (_, n: string) => (/^pacto-operator\b/.test(n) ? 'Pacto' : `${n} (agent)`))
   .replace(/(?:\boidc:)?[^\s,;:()]+@[^\s,;()]+/g, (x) => personName(x));
