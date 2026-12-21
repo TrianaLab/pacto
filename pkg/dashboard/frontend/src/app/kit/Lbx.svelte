@@ -5,7 +5,7 @@
 
 <script lang="ts">
   // lbx(): one listbox for every filter, searchable, single or multi (checkboxes), the same look everywhere.
-  // Single: choosing applies. Multi: Space or click toggles, "Only this" (mouse) picks one, "Select all matching" takes
+  // Single: choosing applies. Multi: Space or click toggles, "Only this" (a click, or Enter on the row the keyboard is on, where it shows) picks one, "Select all matching" takes
   // every visible match, and Enter, Esc or a click outside applies what is ticked: closing never discards a choice (U38). Values go to the URL as one
   // comma-separated parameter; "Everything" clears it.
   import { tick, type Snippet } from 'svelte';

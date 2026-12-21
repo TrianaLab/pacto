@@ -204,3 +204,15 @@ test.describe('UC-HOME', () => {
     await expect(view(page).locator('[data-decide-n]').first()).toContainText('waiting on team payments');
   });
 });
+
+test.describe('UC-SECURITY-LENS', () => {
+  test('[UC-SECURITY-LENS] edge: U37 leaving the lens is named so, never Show everything, and a filter keeps Not available to its category', async ({ page }) => {
+    await open(page, '#/?lens=security');
+    await expect(view(page).locator('[data-lens-leave="security"]')).toHaveText('Leave the Security lens');
+    await expect(view(page).locator('#modebar')).not.toContainText('Show everything');
+    await open(page, '#/offerings');
+    const all = Number(await view(page).locator('[data-not-available]').getAttribute('data-not-available').catch(() => '0'));
+    const cat = await view(page).locator('a[href*="cat="]').first().getAttribute('href').catch(() => null);
+    if (cat) { await open(page, cat); const n = Number(await view(page).locator('[data-not-available]').getAttribute('data-not-available').catch(() => '0')); expect(n, 'a filter never grows Not available').toBeLessThanOrEqual(all); }
+  });
+});

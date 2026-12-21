@@ -324,7 +324,7 @@ describe('Home', () => {
     expect(both.getAttribute('aria-pressed')).toBe('false');
     both.click();
     expect(location.hash).toBe('#/?lens=security');
-    expect([...document.querySelectorAll('#modebar a')].map((a) => a.textContent)).toContain('Show everything');
+    expect([...document.querySelectorAll('#modebar a')].map((a) => a.textContent)).toContain('Leave the Security lens');
   });
 
   it('lists the repositories with a contract but no CI run under Review in the queue', async () => {
