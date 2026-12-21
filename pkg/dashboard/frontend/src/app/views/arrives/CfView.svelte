@@ -79,10 +79,6 @@
   // (declared through its Declare dialog) gets focus on its card, so every entry point lands on the same draft
   $effect(() => { const it = useIt; if (it && use !== usedFor) { usedFor = use; d.tab = it.src === 'starter' ? 'starter' : 'found'; if (it.key) queueMicrotask(() => document.querySelector<HTMLElement>(`[data-cfpick="${it.src}|${CSS.escape(it.id)}"]`)?.focus()); else if (!(d.pick && named(d.pick))) { touched.name = false; d.name = ''; pick(it); } } });
 
-  // a later step with nothing picked opens step 1 and says why, as the gate note does (a ?use= pick lands first)
-  const gated = $derived(builds && step > 1 && !d.pick && !(useIt && !useIt.key));
-  const at = $derived(gated ? 1 : step);
-  $effect(() => { if (gated) history.replaceState(null, '', cfHref(k, 1) + '&why=first'); });
   // whether the name is already declared, read for the name alone (never the whole catalog); null until it answers or
   // when Pacto could not read it, so neither "free" nor a first publish's owner is claimed on a guess (data-cfdeclared
   // says the answer once it lands, so a check that depends on it waits for it)
@@ -91,6 +87,12 @@
   $effect(() => { const n = d.name, my = ++tseq; taken = null; if (n && builds) isDeclared(k, n).then((v) => { if (my === tseq) taken = v; }, () => {}); });
   // a first publish names its owner team, and a name already declared is refused: Edit on its page changes it (#600 M15l D2)
   const errs = $derived(builds ? cfErrs(d, taken === false, taken === true) : []);
+  // a later step with nothing picked opens step 1 and says why, as the gate note does (a ?use= pick lands first)
+  // a pick whose own step still refuses it (a name already in the catalog) holds the flow there too: the later steps never
+  // say a step 1 mistake
+  const gated = $derived(builds && step > 1 && (!d.pick || errs.some((e) => e.step === 1)) && !(useIt && !useIt.key));
+  const at = $derived(gated ? 1 : step);
+  $effect(() => { if (gated) history.replaceState(null, '', cfHref(k, 1) + '&why=first'); });
   // a mistake shows once its step was tried or its field touched, and never before its step: a later step's field (the
   // owner of a first publish) is not an error of the pick (path coverage, root cause 3)
   const shows = (e: { f: string; step: number }) => (touched[e.f] || tried[e.step]) && e.step <= at;
@@ -128,8 +130,8 @@
   const busy = $derived(flow.busy);
   const published = $derived(flow.published[0] ?? null);
   // Plan again says when the plan it shows was made, so a plan that comes back the same still shows it ran again
-  let plannedAt = $state('');
-  const preview = () => flow.preview().finally(() => { plannedAt = new Date().toLocaleTimeString(); });
+  let plannedAt = $state(''), plans = $state(0);
+  const preview = () => flow.preview().finally(() => { plannedAt = new Date().toLocaleTimeString(); plans++; });
   const publish = () => flow.publish();
   const sig = $derived(JSON.stringify(cfChange(d)));
   let planned = '';
@@ -146,7 +148,7 @@
   // what the plan refused, each at the step and field its path names (cfStepOf): the summary counts them as things to fix,
   // never as checks that wait for choices (round 9 B4)
   const planErrs = $derived(pErrs.map((e) => ({ ...cfStepOf(e.path), code: e.code, msg: e.message })));
-  const railErrs = $derived([...shownErrs.map((e) => ({ ...e, plan: false })), ...planErrs.map((e) => ({ ...e, plan: true }))]);
+  const railErrs = $derived([...shownErrs.map((e) => ({ ...e, plan: false })), ...(at === 4 ? planErrs : []).map((e) => ({ ...e, plan: true }))]); /* the plan is made on Review: a plan answer still landing after the flow left it is no mistake of the step on screen */
 
   const nm = $derived(d.name || '<name>');
   const code = $derived<CodeSpec | null>(builds ? { title: `${k === "golden-path" ? "golden path" : kind} ${d.name || "draft"}`, ref: `pacto block plan ${kind}`, cmd: `pacto block plan ${kind}/${nm}`, mcp: 'pacto_block_plan',
@@ -258,7 +260,7 @@
     <h2 id="cf-h" tabindex="-1">Review and publish</h2>
     <section class="cf-rev"><h3 class="h4">What happens</h3><p>{k === 'offer' ? `Pacto publishes ${nm} ${d.version}, signed by you, to ${registry || 'your registry'}. Teams find it under Offerings. No Git commit.` : `Pacto publishes ${nm} ${d.version}. Services created from it start from ${d.pick?.title ?? 'the template you picked'}.`}{d.pick?.src === 'run' ? ` Teams request ${d.pick.id}; the running release is unchanged.` : ''}</p></section>
     <section class="cf-rev"><h3 class="h4">Test</h3><p>{plan && !pErrs.length ? `Pacto planned ${nm} with no refusal. It renders what one request creates when a team requests it.` : 'Nothing to test yet: Pacto tests the plan once it has no refusal.'}</p><details class="cf-adv cf-checks-d"><summary>Advanced: show the {plural(checks.length, 'check')}</summary><ul class="cf-res">{#each checks as [l, ok] (l)}<li>{ok ? '✓' : '✕'} {l}</li>{/each}</ul></details></section>
-    <section class="cf-rev"><h3 class="h4">Plan</h3>{#if busy && !plan}<p class="more" role="status">Pacto is planning {nm}…</p>{:else if plan?.declarations}<details class="cf-adv"><summary>Show the declarations the plan publishes</summary><!-- svelte-ignore a11y_no_noninteractive_tabindex --><pre class="code cf-code-pre" tabindex="0">{plan.declarations}</pre></details>{#if personLine(plan)}<p class="more">{personLine(plan)}</p>{/if}{:else if !pErrs.length}<p class="more">{errs.length ? 'Fix the draft first: Pacto plans it once it is complete.' : 'Pacto plans the draft when you open this step.'}</p>{/if}<Act class="btn sm" data-cfplan="1" {busy} why={errs[0] ? `Fix this first: ${errs[0].msg}` : ''} onclick={preview}>Plan again</Act>{#if plannedAt && !busy}<span class="more" role="status" data-cfplanned> Planned at {plannedAt}.</span>{/if}</section>
+    <section class="cf-rev"><h3 class="h4">Plan</h3>{#if busy && !plan}<p class="more" role="status">Pacto is planning {nm}…</p>{:else if plan?.declarations}<details class="cf-adv"><summary>Show the declarations the plan publishes</summary><!-- svelte-ignore a11y_no_noninteractive_tabindex --><pre class="code cf-code-pre" tabindex="0">{plan.declarations}</pre></details>{#if personLine(plan)}<p class="more">{personLine(plan)}</p>{/if}{:else if !pErrs.length}<p class="more">{errs.length ? 'Fix the draft first: Pacto plans it once it is complete.' : 'Pacto plans the draft when you open this step.'}</p>{/if}<Act class="btn sm" data-cfplan="1" {busy} why={errs[0] ? `Fix this first: ${errs[0].msg}` : ''} onclick={preview}>Plan again</Act>{#if plannedAt && !busy}<span class="more" role="status" data-cfplanned> Plan {plans}, made at {plannedAt}.</span>{/if}</section>
     <section class="cf-rev"><h3 class="h4">Impact</h3><p>No service uses it yet.</p></section>
     <KdHist kind={kind} id={nm} source={registry ? `${registry}/${nm}` : ''} />
     {#if errs.length || pErrs.length}<div class="cf-block" id="cf-blk">{#each errs as e (e.f)}<p>{e.msg}<span class="cf-code" data-code={e.code}></span>{#if e.step !== at} <a href={cfHref(k, e.step)}>Go to step {e.step}</a>{:else} <button type="button" class="linkb" data-cffix={e.f} onclick={() => document.querySelector<HTMLElement>(`[data-cff="${CSS.escape(e.f)}"]`)?.focus()}>Fix it</button>{/if}</p>{/each}{#each planErrs as e, i (i)}<p data-cfplanerr={e.f || undefined}>{e.msg}<span class="cf-code" data-code={e.code}></span>{#if e.step < 4 && e.step !== at}{' '}<a href={cfHref(k, e.step)}>Go to step {e.step}</a>{:else if e.step === at && e.f}{' '}<button type="button" class="linkb" data-cffix={e.f} onclick={() => document.querySelector<HTMLElement>(`[data-cff="${CSS.escape(e.f)}"]`)?.focus()}>Fix it</button>{/if}</p>{/each}</div>{/if}

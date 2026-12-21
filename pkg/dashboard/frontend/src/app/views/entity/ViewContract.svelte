@@ -13,7 +13,6 @@
   import Table from '../../kit/Table.svelte';
   import Station from '../../kit/Station.svelte';
   import Fold from '../../kit/Fold.svelte';
-  import { actorWord } from '../../../lib/format.ts';
   import Sw from '../../kit/Sw.svelte';
   import Fsegs from './Fsegs.svelte';
   import Filt from './Filt.svelte';
@@ -103,7 +102,8 @@
   {#snippet more()}{#if m.current}<OwnerEdit name={m.name} team={m.team} contacts={m.contacts} truncated={m.contactsTruncated} menu />{/if}{/snippet}
 </PageHeader>
 <Strip4 name={m.name} status={m.status} />
-{#if m.digest || m.prov.sig?.signer || m.pactoVersion}<Fold title="Details" summary={m.prov.sig?.signer ? `signed by ${actorWord(m.prov.sig.signer)}` : m.digest ? 'digest' : 'contract format'}><dl class="kvg">{#if m.pactoVersion}<dt>contract format</dt><dd>Pacto {m.pactoVersion}</dd>{/if}{#if m.digest}<dt>digest</dt><dd><Copyable full={m.digest} /></dd>{/if}{#if m.prov.sig?.signer}<dt>signer</dt><dd><Copyable full={m.prov.sig.signer} /></dd>{/if}</dl></Fold>{/if}
+<!-- the digest and the signer are Provenance's (one Copy per value on the page) -->
+{#if m.pactoVersion}<Fold title="Details" summary="contract format"><dl class="kvg"><dt>contract format</dt><dd>Pacto {m.pactoVersion}</dd></dl></Fold>{/if}
 {#if !m.valid && errs.length}<div class="banner err"><Sw status="err" word="invalid" /> {plural(errs.length, 'error')}. <a href="{withQ(pathOf(), { vfp: '' })}#c-validation">First finding: {errs[0].message}</a></div>{/if}
 {#if m.cmp}<AggDiff name={m.name} cmp={m.cmp} page={pageParam('page', Infinity, p)} />{:else if m.cmpErr}<div class="empty" role="alert"><b>Pacto could not compare {m.cmpErr.a} with {m.cmpErr.b}</b>{m.cmpErr.why}. Pick two versions from the history below, or type one in Compare two revisions.</div>{/if}
 <Fig question="What does {m.name} {m.version} offer, and what does it need?" {answer}>

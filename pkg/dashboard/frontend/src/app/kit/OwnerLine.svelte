@@ -16,10 +16,11 @@
   export type Ask = { label: string; change: BlockChangeBody | (() => BlockChangeBody[]) };
   // line: false draws only the ask, for a page whose header already shows the owner line (PageHeader owner)
   // claims: the teams that claim it when they disagree (an offering's providers): the line names them and asks them to
-  // agree in place of the owner sentence; what: how the sentence names it ('this offering')
+  // agree in place of the owner sentence; what: how the sentence names it ('this offering'); of: the object its ask acts
+  // on when a page draws several ('the adapter cnpg'), so each ask has its own accessible name
   // sm: the Ask button is the small one of a row of small buttons, else the size of the row it stands in; primary: it is
   // the row's one action; onasked: the host shows what the ask said itself (and may drop its draft), so the line does not
-  let { owner, asks = [], line = true, claims = [], what = 'it', sm = true, primary = false, onasked }: { owner: string; asks?: Ask[]; line?: boolean; claims?: string[]; what?: string; sm?: boolean; primary?: boolean; onasked?: (said: string, ok: boolean) => void } = $props();
+  let { owner, asks = [], line = true, claims = [], what = 'it', sm = true, primary = false, onasked, of = '' }: { owner: string; asks?: Ask[]; line?: boolean; claims?: string[]; what?: string; sm?: boolean; primary?: boolean; of?: string; onasked?: (said: string, ok: boolean) => void } = $props();
   const team = $derived(owner.replace(/^team-/, ''));
   let said = $state('');
   let busy = $state(false);
@@ -46,4 +47,4 @@
 {#if claims.length > 1 && line}<span class="owner-line more" data-owner-conflict={claims.join(' ')}><span>{claimHead(claims, what)} {#each claims as c, i (c)}{i ? (i === claims.length - 1 ? ' and ' : ', ') : ''}{#if isTeamClaim(c)}<a href="#/teams/{encodeURIComponent(c)}">{c}</a>{:else}{c}{/if}{/each}. Ask them to agree.{deciderSaid(team)}</span></span>{/if}
 {#if actor().agent}{#if line && claims.length < 2}<span class="owner-line more" data-owner={team}>{AGENTS_PROPOSE}</span>{/if}
 {:else if canChange(owner)}{#if line && claims.length < 2}<span class="owner-line more" data-owner={team}>Owned by team {team}. You can change it.</span>{/if}
-{:else}{#if line && claims.length < 2}<span class="owner-line more" data-owner={team}>{ownerOnlySaid(team)}</span>{/if}{#if asks.length === 1}<button type="button" class="btn{primary ? ' primary' : ''}{sm ? ' sm' : ''}" data-ask="1" disabled={busy} title="{asks[0].label}: the {team} team reviews it" onclick={() => ask(asks[0])}>{askSaid}</button>{:else if asks.length}<MenuButton label={askSaid} btn="sm" data={{ 'data-ask': '1' }}>{#each asks as a (a.label)}<button type="button" class="ovm-i ovm-ask" disabled={busy} onclick={(e) => ask(a, e)}>Ask to {lc(a.label)}</button>{/each}</MenuButton>{/if}{#if said}<span class="more" role="status">{said}</span>{/if}{/if}
+{:else}{#if line && claims.length < 2}<span class="owner-line more" data-owner={team}>{ownerOnlySaid(team)}</span>{/if}{#if asks.length === 1}<button type="button" class="btn{primary ? ' primary' : ''}{sm ? ' sm' : ''}" data-ask="1" aria-label={of ? `${asks[0].label} ${of}` : undefined} disabled={busy} title="{asks[0].label}: the {team} team reviews it" onclick={() => ask(asks[0])}>{askSaid}</button>{:else if asks.length}<MenuButton label={askSaid} aria={of ? `${askSaid} ${of}` : undefined} btn="sm" data={{ 'data-ask': '1' }}>{#each asks as a (a.label)}<button type="button" class="ovm-i ovm-ask" disabled={busy} onclick={(e) => ask(a, e)}>Ask to {lc(a.label)}</button>{/each}</MenuButton>{/if}{#if said}<span class="more" role="status">{said}</span>{/if}{/if}

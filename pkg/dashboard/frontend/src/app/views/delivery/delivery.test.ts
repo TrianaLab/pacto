@@ -565,7 +565,9 @@ describe('Delivery pages', () => {
     // B2 (cold test 3): the key reads the step badges in plain words, and Agent prompt says what it opens
     expect(document.querySelector('.lm-key [data-leg="wait"]')!.textContent).toBe('⧗ 33 changes wait at a step');
     expect(document.querySelector('.lm-key [data-leg="checks"]')!.textContent).toBe('7checks a change passes on a step');
-    expect(document.querySelector('#todo-rail .apb')!.getAttribute('title')).toMatch(/^A prompt for your coding agent: /);
+    // one agent entry per screen: the page header's Ask an agent, so the rail's list header draws none
+    expect(document.querySelector('#todo-rail .apb')).toBeNull();
+    expect(document.querySelectorAll('main .apb').length).toBeLessThanOrEqual(1);
     // the metro map: each environment one station, one legend entry per ladder, the list for phones
     expect([...document.querySelectorAll('.mt-map .mt-st.lm-n')].map((n) => (n as HTMLElement).dataset.env)).toEqual(['dev', 'staging', 'data', 'prod', 'lab']);
     expect([...document.querySelectorAll('.mt-leg .mt-lb')].map((b) => (b as HTMLElement).dataset.mhl)).toEqual(['dev>staging>prod', 'dev>data>prod']);

@@ -398,7 +398,7 @@ window.__vqaPathCats = function (add, vis, srOnly) {
     const fwd = (r) => [...r.querySelectorAll('a[href], button, [role=button], [role=link], summary, input, select, textarea')].some((x) => vis(x) && !x.disabled && x.getAttribute('aria-disabled') !== 'true' && (x.tagName !== 'A' || !/^(#|javascript:)?$/.test(x.getAttribute('href') || '')));
     const seen = []; for (const el of document.querySelectorAll(NOTE)) { if (!vis(el) || srOnly(el) || el.closest('[data-vqa-overlay], #pacto-signin, #toast, svg, [aria-busy=true], [hidden]') || seen.some((s) => s.contains(el))) continue;
       const t = (el.innerText || '').trim().replace(/\s+/g, ' '); if (t.length < 8 || /…$|\.\.\.$/.test(t) || el.matches('.ok, .callout.ok, .g-ok') || !!el.querySelector('.g-ok') || /^✓/.test(t) || !NEG.test(t)) continue; seen.push(el);
-      const next = el.nextElementSibling; if (fwd(el) || (next && vis(next) && next.matches('.actions, .cf-nav, .ph-act, .btns, .row-act') && fwd(next))) continue;
+      const next = el.nextElementSibling; const prev = el.previousElementSibling; /* a field's own error: its field is the way forward */ if (el.matches('.ferr') && prev && vis(prev) && [...(prev.matches('input, select, textarea') ? [prev] : prev.querySelectorAll('input, select, textarea'))].some((x) => !x.disabled && !x.readOnly)) continue; if (fwd(el) || (next && vis(next) && next.matches('.actions, .cf-nav, .ph-act, .btns, .row-act') && fwd(next))) continue;
       add('dead-end', el, `a notice with no way forward: "${t.slice(0, 110)}"`); } }
   return out;
 };
@@ -560,3 +560,25 @@ window.__actions = function (scope = [document.body]) { const out = []; const IG
     const href = el.getAttribute('href'); const target = el.classList.contains('apb') ? '' : [href && href !== '#' ? 'href=' + href : '', data].filter(Boolean).join(' ');
     out.push({ el, label, target, key: el.classList.contains('apb') ? 'agent-prompt' : el.matches('[data-code], .code-btn') ? 'code' : target, list: !!el.closest('li, tr, dd, .cf-card, .card li') || [...el.parentElement.children].filter((x) => x.tagName === el.tagName && x.className === el.className).length >= 3 }); /* an item of a repeated list (chips, rows) */ }
   return out; };
+
+// duplicate-control (maintainer, 2026-12-20: the Audit log showed Ask an agent twice): one screen (the page, or the dialog
+// on top) never draws two visible controls with the same accessible name and the same action. The action is what the
+// control does, not which row it acts on: a link's target, else a button's popup and the names of its data-* attributes
+// (their values name the object). Controls repeated once per row of a list (li, tr, a row or a card) act on their own row
+// and are left out.
+window.__vqaDupCtl = function () {
+  const vis = (x) => x.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) && x.getBoundingClientRect().width > 0 && !x.closest('[aria-hidden=true], [inert], .visually-hidden, .sr-only');
+  const dlgs = [...document.querySelectorAll('#dlg-root [role=dialog], #dlg-root .dlg, dialog[open]')].filter(vis);
+  const root = dlgs.pop() || document.querySelector('main') || document.body;
+  const name = (x) => (x.getAttribute('aria-label') || x.textContent || x.getAttribute('title') || '').trim().replace(/\s+/g, ' ');
+  const act = (x) => x.tagName === 'A' ? 'href=' + (x.getAttribute('href') || '') : ['popup=' + (x.getAttribute('aria-haspopup') || ''), ...[...x.attributes].filter((a) => a.name.startsWith('data-') && !/^data-(v|vqa|tip|sweep|svelte)/.test(a.name)).map((a) => (a.name === 'data-ap-prev' ? a.name : a.name + '=' + a.value)).sort()].join(' '); /* data-ap-prev is one prompt button's instance id, not what it does */
+  const seen = new Map(); const out = [];
+  for (const x of root.querySelectorAll('a[href], button, [role=button], [role=link]')) {
+    if (!vis(x) || x.closest('li, tr, [role=row], [role=listitem], .card, .dcard, svg, canvas')) continue;
+    const n = name(x); if (!n) continue;
+    const k = n + ' | ' + act(x); if (seen.has(k)) { if (seen.get(k) !== true) { out.push({ cat: 'duplicate-control', el: x.tagName.toLowerCase(), msg: `two controls named "${n.slice(0, 60)}" do the same thing (${act(x).slice(0, 80)})` }); seen.set(k, true); } continue; }
+    seen.set(k, x);
+  }
+  return out;
+};
+

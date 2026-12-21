@@ -25,6 +25,7 @@ import { edgeVisible, groupCount, isSpecial, ribbonCount, type Lens, type MapEdg
 import { edgeEmphasis, groupEmphasis, groupModeLine, nodeEmphasis, ribbonEmphasis, type GapKind, type Mode } from './modes';
 import { L1, L2, L3, NODE_R, gapOf, smooth, toScreen, toWorld, type View } from './view';
 import { Occupancy, type Rect } from '../collide.ts';
+import { themeNow, token } from '../theme.ts';
 
 /** Every node of one group read so far, in sunflower order, and the edges between them. */
 export interface GroupPage {
@@ -43,17 +44,16 @@ export interface Palette {
   sans: string; display: string; dark: boolean;
 }
 
-/** readPalette reads the design tokens the canvas draws with. */
+/** readPalette reads the design tokens the canvas draws with, at paint time (theme.ts): never keep its result. */
 export function readPalette(el: Element = document.documentElement): Palette {
-  const cs = getComputedStyle(el);
-  const g = (n: string) => cs.getPropertyValue(n).trim();
+  const g = (n: string) => token(n, el);
   return {
     bg: g('--c-surface'), raised: g('--c-surface-raised'), border: g('--c-border'), borderStrong: g('--c-text-3'),
     text: g('--c-text'), text2: g('--c-text-2'), text3: g('--c-text-3'),
     ok: g('--c-ok'), warn: g('--c-warn'), err: g('--c-err'), info: g('--c-info'), neutral: g('--c-neutral'),
     accent: g('--c-accent'), errBg: g('--c-err-border'),
     sans: g('--font-sans') || 'sans-serif', display: g('--font-display') || 'serif',
-    dark: document.documentElement.dataset.theme === 'dark',
+    dark: themeNow() === 'dark',
   };
 }
 

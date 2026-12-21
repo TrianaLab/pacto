@@ -98,7 +98,7 @@ export async function scanRoutes(cat, { layout = false } = {}) {
   const sizes = layout ? [[1280, 800], [1440, 900], [390, 844]] : [[1440, 900]];
   await Promise.all(R.flatMap((r) => sizes.map(([w, h]) => slot(async () => { const p = await B.page({ w, h });
     try { await p.open(r.hash);
-      const get = () => (layout ? p.evaluate((c) => window.__vqaLayoutCats(null, null, null, null, [c]), cat).catch(() => []) : p.findings());
+      const get = () => (layout ? p.evaluate((c) => window.__vqaLayoutCats(null, null, null, null, [c]), cat).catch(() => []) : cat === 'duplicate-control' ? p.evaluate(() => window.__vqaDupCtl()).catch(() => []) : p.findings());
       const read = async () => { for (const f of await get()) if (f.cat === cat) { const k = `${r.id} ${f.el} ${f.msg.replace(/ as written: ".*$/, '')}`; const kk = layout ? k.replace(/-?\d+(\.\d+)?/g, '#') : k; if (!out.has(kk)) out.set(kk, `${r.id} ${r.hash}${layout ? ' @' + w : ''}: ${f.el} · ${f.msg}`); } }; /* one line per route, element and code: a list's rows say it once */
       await read(); const n = await p.evaluate((sel) => { let k = 0; for (const d of document.querySelectorAll(sel)) { d.setAttribute('open', ''); k++; } return k; }, layout ? 'details:not([open])' : '#app details:not([open])'); if (n) { await p.settle(); await read(); }
       for (const e of p.errs) errs.push(`${r.id}: page error ${e}`);

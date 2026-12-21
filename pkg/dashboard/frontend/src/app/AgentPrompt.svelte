@@ -5,12 +5,15 @@
   // copies the page's prompt instead. The prompt text comes from the server's template set; the button only carries it.
   // Cold test 13 M7 and 14 M14: its accessible name is its name alone, so a search for the page's primary action never
   // finds it first; its goal is its description (title).
+  import { register, wins, AP_SLOT } from './kit/agentEntry.svelte.ts';
   import { openDialog, prompts, apId, type PromptSpec } from './ui.svelte.ts';
   let { spec }: { spec: PromptSpec } = $props();
   const l = 'Ask an agent';
   const id = apId();
   let el = $state<HTMLElement>();
-  const on = $derived(!!el?.closest('.ph, [role=dialog], [data-ask]'));
+  // one agent entry per screen (kit/agentEntry): a page that adds its own beside the header's never shows two
+  $effect(() => (el ? register(el) : undefined));
+  const on = $derived(wins(el, AP_SLOT));
   $effect(() => {
     if (!on) return;
     prompts.set(id, spec);

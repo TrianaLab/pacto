@@ -26,7 +26,8 @@
   // instead, so no destructive item shows to them.
   // flat: the menu sits inside the page header's More (PageHeader dels), so its items are that menu's last rows; who may
   // not remove them asks from the header's owner line instead
-  let { items, extra, sm = false, owner, flat = false }: { items: DelItem[]; extra?: Snippet; sm?: boolean; owner?: string; flat?: boolean } = $props();
+  // of: the object it acts on when a page draws several menus ('the adapter cnpg'), so each has its own accessible name
+  let { items, extra, sm = false, owner, flat = false, of = '' }: { items: DelItem[]; extra?: Snippet; sm?: boolean; owner?: string; flat?: boolean; of?: string } = $props();
   const ownerOf = (l: DelItem[]) => delOwner(l, owner);
   const own = $derived(ownerOf(items));
   // a header that shows the owner line (PageHeader owner) keeps it there: the menu then offers only the ask
@@ -118,6 +119,6 @@
 {/if}{/snippet}
 
 {#if flat}{@render extra?.()}{#if may}{#each items as i (i.key)}<button type="button" class="ovm-i" data-del={i.key} onclick={(e) => pick(e, i)}>{i.label}</button>{/each}{/if}
-{:else if !may}{#if items.length}<OwnerLine owner={own} {asks} line={!headed?.()} {sm} />{/if}{#if extra}<MenuButton label="⋯" aria="More actions">{@render extra()}</MenuButton>{/if}
+{:else if !may}{#if items.length}<OwnerLine owner={own} {asks} line={!headed?.()} {sm} {of} />{/if}{#if extra}<MenuButton label="⋯" aria={of ? `More actions for ${of}` : 'More actions'}>{@render extra()}</MenuButton>{/if}
 {:else if !fold}{#each items as i (i.key)}<button type="button" class="btn {i.short ? 'sm' : sm ? 'ph-del sm' : 'ph-del'}" data-del={i.key} aria-label={i.short ? `${i.short} ${i.name}` : undefined} onclick={() => open(i)}>{i.short ?? i.label}</button>{/each}
-{:else}<MenuButton label="⋯" aria="More actions">{@render extra?.()}{#each items as i (i.key)}<button type="button" class="ovm-i" data-del={i.key} onclick={(e) => pick(e, i)}>{i.label}</button>{/each}</MenuButton>{/if}
+{:else}<MenuButton label="⋯" aria={of ? `More actions for ${of}` : 'More actions'}>{@render extra?.()}{#each items as i (i.key)}<button type="button" class="ovm-i" data-del={i.key} onclick={(e) => pick(e, i)}>{i.label}</button>{/each}</MenuButton>{/if}

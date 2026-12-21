@@ -42923,7 +42923,7 @@
   },
   "button:Move prod earlier": {
    "kind": "button",
-   "eff": "text"
+   "eff": "disabled"
   },
   "button:Move prod later": {
    "kind": "button",
@@ -42935,7 +42935,7 @@
   },
   "button:Move test later": {
    "kind": "button",
-   "eff": "text"
+   "eff": "disabled"
   },
   "button:Platform map (environments in promotion order) m": {
    "kind": "button",
@@ -43257,7 +43257,7 @@
   },
   "button:Move prod earlier": {
    "kind": "button",
-   "eff": "text"
+   "eff": "disabled"
   },
   "button:Move prod later": {
    "kind": "button",
@@ -43269,7 +43269,7 @@
   },
   "button:Move test later": {
    "kind": "button",
-   "eff": "text"
+   "eff": "disabled"
   },
   "button:Platform map (environments in promotion order) m": {
    "kind": "button",
@@ -46396,15 +46396,41 @@
    "opens": {
     "title": "Change owner *",
     "buttons": [
+     "+ Add a contact route",
      "Ask an agent",
      "Close",
-     "Nothing to publish"
+     "Nothing to publish",
+     "Remove contact #"
     ],
     "headings": [
      "Change owner *",
-     "Contact routes Pacto does not list them all here"
+     "Contact routes #"
     ]
    }
+  },
+  "button:Change owner · Only team platform changes this * > select:Contact # kind": {
+   "kind": "select",
+   "eff": "value",
+   "editable": true
+  },
+  "button:Change owner · Only team platform changes this * > text:Contact # value": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Change owner · Only team platform changes this * > select:Contact # purpose": {
+   "kind": "select",
+   "eff": "value",
+   "editable": true
+  },
+  "button:Change owner · Only team platform changes this * > button:Remove contact #": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Change owner · Only team platform changes this * > button:+ Add a contact route": {
+   "kind": "button",
+   "eff": "text+ctl"
   }
  },
  "build-offering@390": {
@@ -46627,17 +46653,43 @@
    "opens": {
     "title": "Change owner *",
     "buttons": [
+     "+ Add a contact route",
      "Ask an agent",
      "Close",
-     "Nothing to publish"
+     "Nothing to publish",
+     "Remove contact #"
     ],
     "headings": [
      "Change owner *",
-     "Contact routes Pacto does not list them all here"
+     "Contact routes #"
     ]
    }
   },
   "button:Ask to retire or delete": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Change owner · Only team platform changes this * > select:Contact # kind": {
+   "kind": "select",
+   "eff": "value",
+   "editable": true
+  },
+  "button:Change owner · Only team platform changes this * > text:Contact # value": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Change owner · Only team platform changes this * > select:Contact # purpose": {
+   "kind": "select",
+   "eff": "value",
+   "editable": true
+  },
+  "button:Change owner · Only team platform changes this * > button:Remove contact #": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Change owner · Only team platform changes this * > button:+ Add a contact route": {
    "kind": "button",
    "eff": "text+ctl"
   }
@@ -47102,15 +47154,41 @@
    "opens": {
     "title": "Change owner *",
     "buttons": [
+     "+ Add a contact route",
      "Ask an agent",
      "Close",
-     "Nothing to publish"
+     "Nothing to publish",
+     "Remove contact #"
     ],
     "headings": [
      "Change owner *",
-     "Contact routes Pacto does not list them all here"
+     "Contact routes #"
     ]
    }
+  },
+  "button:Change owner · Only team platform changes this * > select:Contact # kind": {
+   "kind": "select",
+   "eff": "value",
+   "editable": true
+  },
+  "button:Change owner · Only team platform changes this * > text:Contact # value": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Change owner · Only team platform changes this * > select:Contact # purpose": {
+   "kind": "select",
+   "eff": "value",
+   "editable": true
+  },
+  "button:Change owner · Only team platform changes this * > button:Remove contact #": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Change owner · Only team platform changes this * > button:+ Add a contact route": {
+   "kind": "button",
+   "eff": "text+ctl"
   }
  },
  "x-build-offer-built@390": {
@@ -47289,13 +47367,15 @@
    "opens": {
     "title": "Change owner *",
     "buttons": [
+     "+ Add a contact route",
      "Ask an agent",
      "Close",
-     "Nothing to publish"
+     "Nothing to publish",
+     "Remove contact #"
     ],
     "headings": [
      "Change owner *",
-     "Contact routes Pacto does not list them all here"
+     "Contact routes #"
     ]
    }
   },
@@ -47566,6 +47646,30 @@
   "link:Each producer's cloud identity": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Change owner · Only team platform changes this * > select:Contact # kind": {
+   "kind": "select",
+   "eff": "value",
+   "editable": true
+  },
+  "button:Change owner · Only team platform changes this * > text:Contact # value": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Change owner · Only team platform changes this * > select:Contact # purpose": {
+   "kind": "select",
+   "eff": "value",
+   "editable": true
+  },
+  "button:Change owner · Only team platform changes this * > button:Remove contact #": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Change owner · Only team platform changes this * > button:+ Add a contact route": {
+   "kind": "button",
+   "eff": "text+ctl"
   }
  },
  "x-build-offer-history@1440": {
@@ -47833,19 +47937,45 @@
    "opens": {
     "title": "Change owner *",
     "buttons": [
+     "+ Add a contact route",
      "Ask an agent",
      "Close",
-     "Nothing to publish"
+     "Nothing to publish",
+     "Remove contact #"
     ],
     "headings": [
      "Change owner *",
-     "Contact routes Pacto does not list them all here"
+     "Contact routes #"
     ]
    }
   },
   "button:Copy reference": {
    "kind": "button",
    "eff": "text+ctl+focus+toast"
+  },
+  "button:Change owner · Only team platform changes this * > select:Contact # kind": {
+   "kind": "select",
+   "eff": "value",
+   "editable": true
+  },
+  "button:Change owner · Only team platform changes this * > text:Contact # value": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Change owner · Only team platform changes this * > select:Contact # purpose": {
+   "kind": "select",
+   "eff": "value",
+   "editable": true
+  },
+  "button:Change owner · Only team platform changes this * > button:Remove contact #": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Change owner · Only team platform changes this * > button:+ Add a contact route": {
+   "kind": "button",
+   "eff": "text+ctl"
   }
  },
  "build-golden-path@1440": {
@@ -49144,13 +49274,15 @@
    "opens": {
     "title": "Change owner *",
     "buttons": [
+     "+ Add a contact route",
      "Ask an agent",
      "Close",
-     "Nothing to publish"
+     "Nothing to publish",
+     "Remove contact #"
     ],
     "headings": [
      "Change owner *",
-     "Contact routes Pacto does not list them all here"
+     "Contact routes #"
     ]
    }
   },
@@ -49308,6 +49440,30 @@
   "button:What Pacto writes": {
    "kind": "button",
    "eff": "text+ctl+scroll"
+  },
+  "button:Change owner · Only team platform changes this * > select:Contact # kind": {
+   "kind": "select",
+   "eff": "value",
+   "editable": true
+  },
+  "button:Change owner · Only team platform changes this * > text:Contact # value": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Change owner · Only team platform changes this * > select:Contact # purpose": {
+   "kind": "select",
+   "eff": "value",
+   "editable": true
+  },
+  "button:Change owner · Only team platform changes this * > button:Remove contact #": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Change owner · Only team platform changes this * > button:+ Add a contact route": {
+   "kind": "button",
+   "eff": "text+ctl"
   }
  }
 }
