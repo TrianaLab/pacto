@@ -50,9 +50,11 @@ const check = (deep = false) => {
     if (r.top < 0 || r.bottom > innerHeight) { window.scrollBy(0, r.top - innerHeight / 2); r = box(); }
     const x0 = Math.max(r.left, 0), x1 = Math.min(r.right, innerWidth), y0 = Math.max(r.top, 0), y1 = Math.min(r.bottom, innerHeight); if (x1 - x0 < 2 || y1 - y0 < 2) return;
     const hits = new Map(); let n = 0;
+    // a plate's own lines (a name wrapped onto a second line, its version beside it) are the label, never what covers it
+    const own = under instanceof SVGElement && under.localName !== 'svg' ? under.closest('.pl, .lb, .iso-sign') || under.parentElement : null;
     for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++) { const x = x0 + (x1 - x0) * (0.1 + 0.2 * i), y = y0 + (y1 - y0) * (0.25 + 0.25 * j);
       const stack = document.elementsFromPoint(x, y); const k = stack.findIndex((e) => e === under || under.contains(e)); if (k < 0) continue; n++;
-      for (const e of stack.slice(0, k)) { if (e.contains(under) || fixedOf(e) !== lay || !paints(e, x, y)) continue; hits.set(e, (hits.get(e) || 0) + 1); break; } }
+      for (const e of stack.slice(0, k)) { if (e.contains(under) || (own && own.contains(e)) || fixedOf(e) !== lay || !paints(e, x, y)) continue; hits.set(e, (hits.get(e) || 0) + 1); break; } }
     for (const [e, c] of hits) out.push(`label "${name}" is covered by ${desc(e)} at ${c} of ${n} points`); };
   for (const root of roots) { const host = root.closest('figure') || root.parentElement;
     if (root.localName === 'canvas') { const lay = fixedOf(root);
@@ -93,6 +95,11 @@ const coverGeo = () => { const svg = document.querySelector('svg.iso-svg'); cons
   const c = sign.cloneNode(true); svg.querySelector('.vp').append(c); const inner = c.querySelector(':scope > g'); const b = m.getBoundingClientRect(); const M = svg.querySelector('.vp').getScreenCTM().inverse();
   const p = new DOMPoint(b.left + b.width / 2, b.top + b.height / 2).matrixTransform(M); inner.setAttribute('transform', `translate(${p.x - 20},${p.y - 10})`); };
 
+// twoLine(): a plate's name wrapped onto a second line drawn over the first (the self-check of a plate's own lines): a
+// visible name in a drawing gets a sibling line laid on it; returns the name, which must not come back as covered
+const twoLine = () => { const st = document.createElement('style'); st.textContent = '* { pointer-events: auto !important; }'; document.head.append(st); const hit = (t) => { window.scrollBy({ top: t.getBoundingClientRect().top - innerHeight / 2, behavior: 'instant' }); const r = t.getBoundingClientRect(); return r.width > 10 && document.elementsFromPoint(r.left + r.width / 2, r.top + r.height / 2).some((e) => e === t || t.contains(e)); };
+  const t = [...document.querySelectorAll('svg text')].find((x) => !x.parentElement.closest('text') && x.parentElement.localName !== 'svg' && /\p{L}{3}/u.test(x.textContent || '') && hit(x)); if (!t) return '';
+  const t2 = t.cloneNode(true); const ts = [...t2.querySelectorAll('tspan')]; if (ts.length) for (const n of ts) n.textContent = '2.0.0 2.0.0'; else t2.textContent = '2.0.0 2.0.0'; t.after(t2); return (t.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 20); };
 // cover(): lay a painted box over the first label of the first drawing that has one (the self-check)
 const cover = () => { const root = [...document.querySelectorAll('svg, canvas')].find((s) => !s.parentElement.closest('svg') && s.getBoundingClientRect().width >= 200);
   let r; if (root.localName === 'canvas') { const l = window.__canvasLabels(root).find((x) => /\p{L}\p{L}/u.test(x.text) && x.l > 0 && x.t > 0 && x.r < root.clientWidth && x.b < root.clientHeight); const c = root.getBoundingClientRect(); r = new DOMRect(c.left + l.l, c.top + l.t, l.r - l.l, l.b - l.t); }
@@ -104,6 +111,9 @@ const B = await browser(); const slot = pool(+process.env.WP || (process.env.CI 
 const page = async (w, h) => { const p = await B.page({ w, h }); await p.context().addInitScript(REC); return p; };
 if (SH === 0) for (const h of ['#/services/payments-reconciler', '#/']) { const p = await page(1440, 900);
   try { await p.open(h); await p.evaluate(cover); const f = await p.evaluate(check); if (!f?.length) errs.push(`self-check: a box laid over a label of ${h} is not found`); } catch (e) { errs.push(`self-check ${h}: crashed ${e.message.split('\n')[0]}`); } await p.close2(); }
+if (SH === 0) { const h = '#/services/payments-reconciler/contract', p = await page(1280, 800);
+  try { await p.open(h); const name = await p.evaluate(twoLine); const f = await p.evaluate(check, true) || [];
+    if (!name) errs.push(`self-check: no plate with a name on ${h}`); else if (f.some((m) => m.includes(`label "${name}`) && / is covered by (text|tspan)/.test(m))) errs.push(`self-check: a plate's own second line on ${h} counts as covering it`); } catch (e) { errs.push(`self-check ${h}: crashed ${e.message.split('\n')[0]}`); } await p.close2(); }
 if (SH === 0) { const h = '#/stages/payouts-service/test', p = await page(1440, 900);
   try { await p.open(h); await p.evaluate(coverGeo); const f = await p.evaluate(check, true) || [];
     if (!f.some((m) => / covers .* under it /.test(m))) errs.push(`self-check: a signpost laid over a model of ${h} is not found covering it`);
