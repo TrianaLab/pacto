@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { toYaml, serviceSchema, pickMatch, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, routeApartCheck, connectWarn, addressesOf, tunable, attachablesOn, svcGroupOrder, workloadSteps, domainCheck, routeStatus, domainWords, templateName, paletteMatch, nameRank, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, NOT_CONNECTED, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, rankedTargets, unconnectedOf, looseOf, titled, unconnectedWords, node, tlsOf, tlsVars, tlsSnippet, tlsSecret, tlsSecretAll, resourceName, attachName, boxRunWords, otherSvcNote, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
+// @ts-expect-error js-yaml ships no type declarations
+import { load } from 'js-yaml';
+import { toYaml, serviceSchema, pickMatch, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, routeApartCheck, connectWarn, addressesOf, tunable, attachablesOn, svcGroupOrder, workloadSteps, domainCheck, routeStatus, domainWords, templateName, paletteMatch, nameRank, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, NOT_CONNECTED, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, rankedTargets, unconnectedOf, looseOf, titled, unconnectedWords, node, tlsOf, tlsVars, tlsSnippet, tlsSnippets, tlsSecret, resourceName, attachName, boxRunWords, otherSvcNote, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
 import { hostError } from '../../data/prereq.ts';
 import type { Off, Gp } from '../../data/api/offerings.ts';
 import { scene, shapeOf, SHAPE, type INode } from '../../iso/geo.ts';
@@ -903,13 +905,11 @@ describe('seedRevision', () => {
     const snip = tlsSnippet(t, vars, await tlsSecret(t, 'test'));
     expect(snip).toContain('secretName: svc-certificate-test-tls');
     expect(snip).toContain('mountPath: /etc/tls/certificate');
-    // cold test 13 C3: the snippet names one Secret value for every environment, never the test one alone
-    const all = await tlsSecretAll(t, ['test', 'prod']);
-    expect(all.value).toBe('svc-certificate-$(ENVIRONMENT)-tls');
-    expect(all.note).toBe('$(ENVIRONMENT) is the environment it runs in (test and prod): each has its own Secret, and this snippet applies to every one');
-    expect(tlsSnippet(t, vars, all.value, all.note)).toContain('secretName: svc-certificate-$(ENVIRONMENT)-tls');
-    expect(tlsSnippet(t, vars, all.value, all.note)).not.toMatch(/secretName: .*-(test|prod)-/);
-    expect((await tlsSecretAll(t, ['test'])).value).toBe('svc-certificate-test-tls');
+    // cold test 16 B1: one snippet per environment, each with that environment's literal Secret
+    const per = await tlsSnippets(t, vars, ['test', 'prod']);
+    expect(per.map((x) => [x.env, x.secret])).toEqual([['test', 'svc-certificate-test-tls'], ['prod', 'svc-certificate-prod-tls']]);
+    expect(per[1].text).toContain('secretName: svc-certificate-prod-tls');
+    for (const x of per) expect(unexpanded(x.text), 'no $(VAR) where Kubernetes leaves it as typed').toEqual([]);
     expect(snip, 'the Review step names a variable the snippet sets').toContain(workloadSteps(c)[0].match(/sets (\S+),/)![1]);
     c.nodes[2].values = {};
     expect(workloadSteps(c)).toEqual([]);
@@ -1121,5 +1121,23 @@ describe('cold test 14 C2: the Attach question comes from the draft', () => {
     expect(standingPick(['x', 'crt', 'bk'], new Set(), t)).toEqual({ from: 'crt', ids: ['db', 'env'] });
     expect(standingPick(['crt', 'bk'], new Set(['crt']), t)).toEqual({ from: 'bk', ids: ['db'] });
     expect(standingPick(['crt'], new Set(['crt']), t)).toBeNull();
+  });
+});
+
+// cold test 16 B1: Kubernetes expands $(VAR) only in an env entry's value, command and args. The paths of a generated
+// workload snippet that hold one anywhere else, where the pod would read it as typed.
+function unexpanded(yaml: string): string[] {
+  const out: string[] = [];
+  const walk = (v: unknown, path: (string | number)[]) => {
+    if (typeof v === 'string') { if (v.includes('$(')) { const ok = path.includes('command') || path.includes('args') || (path.at(-1) === 'value' && path.at(-3) === 'env'); if (!ok) out.push(path.join('.')); } return; }
+    if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) walk(x, [...path, Array.isArray(v) ? Number(k) : k]);
+  };
+  walk(load(yaml), []);
+  return out;
+}
+describe('cold test 16 B1: every generated snippet', () => {
+  it('the check finds $(VAR) outside env values, command and args', () => {
+    expect(unexpanded('env:\n  - name: A\n    value: "$(B)"\ncommand: ["sh", "$(X)"]\nargs:\n  - $(Y)\n')).toEqual([]);
+    expect(unexpanded('volumes:\n  - name: v\n    secret:\n      secretName: a-$(ENVIRONMENT)-tls\n')).toEqual(['volumes.0.secret.secretName']);
   });
 });

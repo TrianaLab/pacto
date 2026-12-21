@@ -472,16 +472,11 @@ export async function resourceName(domain: string, service: string, configuratio
 // its ca.crt at /etc/tls/<name>; the connection gains <PREFIX>SSLROOTCERT and, where the client takes a URI, <PREFIX>TLS_URI.
 export type Tls = { cert: string; host: string; issuer: string; mount: string; app: string; target: string; prefix: string };
 export const tlsSecret = async (x: Pick<Tls, 'app' | 'cert'>, env: string, domain = '') => `${await resourceName(domain, x.app, x.cert, env)}-tls`;
-// cold test 13 C3: the Secret the workload snippet mounts, one value for every environment the service runs in. Its name
-// differs between environments only by the environment's own segment, so the snippet writes that segment as
-// $(ENVIRONMENT) and says so; a name cut to a DNS label (hashed with its environment) lists each environment's instead.
-export async function tlsSecretAll(x: Pick<Tls, 'app' | 'cert'>, envs: readonly string[], domain = ''): Promise<{ value: string; note: string }> {
-  const names = await Promise.all(envs.map((e) => tlsSecret(x, e, domain)));
-  if (names.length < 2) return { value: names[0] ?? '', note: '' };
-  const tpl = (e: string, n: string) => n.replace(`-${e}-`, '-$(ENVIRONMENT)-');
-  const one = tpl(envs[0], names[0]);
-  if (one !== names[0] && names.every((n, i) => tpl(envs[i], n) === one)) return { value: one, note: `$(ENVIRONMENT) is the environment it runs in (${andList([...envs])}): each has its own Secret, and this snippet applies to every one` };
-  return { value: names[0], note: `each environment has its own Secret: ${envs.map((e, i) => `${names[i]} in ${e}`).join(', ')}` };
+// cold test 16 B1: one snippet per environment the service runs in, each mounting that environment's Secret by its literal
+// name from tlsSecret, the resolver What the app receives reads. Kubernetes expands $(VAR) only in env values, command and
+// args, so a volume's secretName never carries one.
+export async function tlsSnippets(x: Tls, vars: readonly { name: string; value: string }[], envs: readonly string[], domain = ''): Promise<{ env: string; secret: string; text: string }[]> {
+  return Promise.all(envs.map(async (env) => { const secret = await tlsSecret(x, env, domain); return { env, secret, text: tlsSnippet(x, vars, secret) }; }));
 }
 export function tlsOf(c: Canvas, target: string): Tls[] {
   const t = node(c, target), app = t?.kind === 'offering' ? node(c, ownerOf(c, t.id) ?? '')?.name ?? '' : '';
@@ -502,10 +497,10 @@ export function tlsVars(x: Tls, o: { offering: string; fam: string; port: string
 // '' for a key nothing replaces (the password stays, a host or port the TLS URI carries is kept for apps that build their own)
 export const replacedBy = (key: string, tlsNames: readonly string[]) => (/^(uri|url|dsn)$/i.test(key) ? tlsNames.find((n) => n.endsWith('TLS_URI')) ?? '' : '');
 // the workload change as a snippet to copy: the variables and the ca.crt mount in the container, the Secret's volume in the pod
-export function tlsSnippet(x: Tls, vars: readonly { name: string; value: string }[], secret: string, note = ''): string {
+export function tlsSnippet(x: Tls, vars: readonly { name: string; value: string }[], secret: string): string {
   const vol = `${x.cert}-ca`.slice(0, 63);
   return [`# ${x.app}: in the container that connects to ${x.target}`, 'env:', ...vars.flatMap((v) => [`  - name: ${v.name}`, `    value: ${JSON.stringify(v.value)}`]),
-    'volumeMounts:', `  - name: ${vol}`, `    mountPath: /etc/tls/${x.cert}`, '    readOnly: true', `# ${x.app}: in the pod`, 'volumes:', `  - name: ${vol}`, '    secret:', ...(note ? [`      # ${note}`] : []), `      secretName: ${secret}`, '      items:', '        - key: ca.crt', '          path: ca.crt'].join('\n');
+    'volumeMounts:', `  - name: ${vol}`, `    mountPath: /etc/tls/${x.cert}`, '    readOnly: true', `# ${x.app}: in the pod`, 'volumes:', `  - name: ${vol}`, '    secret:', `      secretName: ${secret}`, '      items:', '        - key: ca.crt', '          path: ca.crt'].join('\n');
 }
 // Review's workload step for each certificate drawn here: the snippet it points to is the one What the app receives shows
 export const workloadSteps = (c: Canvas): string[] => [...new Set(c.edges.filter((e) => e.kind === 'attach' && !e.pub).map((e) => e.to))].flatMap((t) => tlsOf(c, t)).map((x) =>
