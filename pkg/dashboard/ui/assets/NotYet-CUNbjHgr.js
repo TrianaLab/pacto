@@ -1,1 +1,0 @@
-import{hc as e}from"./index-Bc8q3MW2.js";import{t}from"./NotFound-CM201osd.js";var n=e({default:()=>r});function r(e){t(e,{kind:`Page`})}export{n,r as t};
