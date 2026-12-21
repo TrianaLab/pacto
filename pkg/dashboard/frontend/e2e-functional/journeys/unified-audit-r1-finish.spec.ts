@@ -23,7 +23,8 @@ test.describe('UC-AUDIT', () => {
     await expect(dec, 'the approval of the same version').toBeVisible();
     await dec.click();
     await expect(view(page).locator('.aud-dec li[data-aud-dec="promoted"]').first(), 'and back to the promotion').toBeVisible();
-    await open(page, '#/audit');
+    // the whole log (Showing: Everything), so the Where list holds the environments of every team's events
+    await open(page, '#/audit?show=all');
     await view(page).locator('[data-lbx="af-env"] .lbx-btn').click();
     await page.locator('#af-env-o1').click();
     await page.keyboard.press('Escape');
