@@ -143,7 +143,7 @@ func (p previewArgs) run(cmd *cobra.Command, svc *app.Service, v *viper.Viper, d
 	publish := func(_ int, pl block.Plan) (block.Ref, error) {
 		ctx, _ := ctxFor(pl.Change) // plan built the caller of this same change
 		r, err := k.Publish(ctx, pl, approval)
-		auditChangeSet(ctx, pl, r, approval, err)
+		auditChangeSet(ctx, pl, r, approval, err, blockJSON(v, a.output) || v.GetBool("verbose"))
 		return r, err
 	}
 	if len(p.discard) > 0 {

@@ -55,8 +55,9 @@ func previewPublishes(t *testing.T, w *blockWorld, edit string, oci []string) {
 	if _, _, err = w.run(t, append([]string{"preview", "--plan", edit, "--draft", "--on-behalf-of", "alice"}, oci...)...); err != nil || w.approval.OnBehalfOf != "alice" || !w.approval.Agent {
 		t.Fatalf("--on-behalf-of: %v %+v", err, w.approval)
 	}
-	if out, _, err = w.run(t, append([]string{"preview", "--plan", edit}, oci...)...); err != nil || !strings.Contains(out, "0 published service/invoices oci://") ||
-		!strings.Contains(out, "read it with: pacto fleet get --environment preview-") {
+	// text output names the change set itself and carries no raw AUDIT JSON line (cold test r16 M18)
+	if out, errOut, err = w.run(t, append([]string{"preview", "--plan", edit}, oci...)...); err != nil || !strings.Contains(out, "0 published service/invoices oci://") ||
+		!strings.Contains(out, "read it with: pacto fleet get --environment preview-") || strings.Contains(errOut, "AUDIT") {
 		t.Fatalf("%v %s", err, out)
 	}
 }
