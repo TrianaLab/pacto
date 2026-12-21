@@ -277,6 +277,11 @@ export function restoreImpact(o: { box: string; svc: string; ns: string; where?:
 // Kind.group; an unknown kind reads as a backup
 const BACKUP_KIND: Record<string, string> = { VolumeSnapshot: 'volume snapshot', 'Backup.velero.io': 'objects backup', 'Backup.postgresql.cnpg.io': 'database backup' };
 export const backupKind = (kind?: string) => (kind ? BACKUP_KIND[kind] ?? 'backup' : 'backup');
+// unified audit U40: a restore starts from the backup that holds the box itself: the database's own backup, then a
+// snapshot of its volume, and a namespace-wide objects backup last; newest first within each. The one order the restore
+// list and its default read, so a database never defaults to a Velero backup of everything around it.
+const BACKUP_FIT: Record<string, number> = { 'Backup.postgresql.cnpg.io': 0, VolumeSnapshot: 1, 'Backup.velero.io': 2 };
+export const byFit = <T extends { kind?: string }>(runs: readonly T[]): T[] => runs.map((r, i) => [r, i] as const).sort(([a, i], [b, j]) => (BACKUP_FIT[a.kind ?? ''] ?? 1) - (BACKUP_FIT[b.kind ?? ''] ?? 1) || i - j).map(([r]) => r);
 // Why Back up now or Restore cannot act on a box yet, '' when it can (cold test 12 C9): the one availability check the
 // data page's buttons, the palette's Restore and the dialog all read, so every entry point gives the same reason. where:
 // the environments it runs in; env: the one chosen ('' when none is: Pacto never picks one for a destructive action);

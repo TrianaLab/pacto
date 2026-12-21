@@ -30,7 +30,7 @@
     const when = !t ? '' : `${days === 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')} `;
     return `${when}(${backupKind(b.kind)} ${b.name})`;
   };
-  import { backupKind } from '../../data/api/databox.ts';
+  import { backupKind, byFit } from '../../data/api/databox.ts';
   const HOURS: Record<string, number> = { '1h': 1, '4h': 4, '24h': 24 };
   export const expiresAt = (e: string, now = Date.now()) => new Date(now + (HOURS[e] ?? 4) * 36e5).toISOString().replace(/\.\d{3}Z$/, 'Z');
 </script>
@@ -258,7 +258,7 @@
       boxRestore = b.restore ?? [];
       boxRange = b.range ?? null;
       // one option per backup: a run reported twice (two reads of one namespace) is listed once (cold test 14 C8)
-      boxRuns = [...new Map((b.runs ?? []).filter((r) => r.status === 'succeeded').map((r) => [r.name, { name: r.name, kind: r.kind, taken: r.at, status: r.status }] as const)).values()];
+      boxRuns = byFit([...new Map((b.runs ?? []).filter((r) => r.status === 'succeeded').map((r) => [r.name, { name: r.name, kind: r.kind, taken: r.at, status: r.status }] as const)).values()]);
       if (boxRuns.length && !boxRuns.some((r) => r.name === f.snap)) f.snap = boxRuns[0].name;
       f.from = restoreChoices(cfg, boxRuns, boxRange).from === 'pitr' ? 'pitr' : 'snapshot';
       if (f.from === 'pitr') pitLatest();

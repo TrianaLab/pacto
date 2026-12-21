@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { storeTone, keepsNoBackup, backupFindings, storeStatus, dataOfferings, domainsFrom, liveWord, attachmentsOf, dataSummary, restoreChoices, runsIn, perEnvironment, recoveryRefusal, recoveryWords, recoveryOf, timeZone, restoreImpact, showsBackups, backupStatus, boxLabel, kindWord } from './databox.ts';
+import { storeTone, keepsNoBackup, backupFindings, storeStatus, dataOfferings, domainsFrom, liveWord, attachmentsOf, dataSummary, restoreChoices, runsIn, perEnvironment, recoveryRefusal, recoveryWords, recoveryOf, timeZone, restoreImpact, showsBackups, backupStatus, boxLabel, kindWord, byFit } from './databox.ts';
 import { localStamp } from '../../kit/kit.ts';
 
 // The Data row of a service page says where a box stands from the same lifecycle as its page (cold test 3, C3): a box
@@ -160,6 +160,10 @@ describe('the data box rules', () => {
     expect(showsBackups(own)).toBe(true);
     expect(storeStatus(own)).toEqual({ status: `returns to any moment since ${localStamp(log.from)}`, tone: 'ok' });
     expect(showsBackups({ restore: ['pointInTime'], policy: null, runs: [], range: null } as never)).toBe(false);
+  });
+  it('orders backups by how closely they hold the box, newest first within each kind (unified audit U40)', () => {
+    const runs = [{ name: 'ns-daily', kind: 'Backup.velero.io' }, { name: 'snap', kind: 'VolumeSnapshot' }, { name: 'db-2', kind: 'Backup.postgresql.cnpg.io' }, { name: 'db-1', kind: 'Backup.postgresql.cnpg.io' }, { name: 'other' }];
+    expect(byFit(runs).map((r) => r.name)).toEqual(['db-2', 'db-1', 'snap', 'other', 'ns-daily']);
   });
   it('words a restore from its target and mode, with no raw kinds (cold test 11 C11)', () => {
     expect(restoreImpact({ box: 'db', svc: 'pay', ns: 'pay-prod', where: 'prod', snapshot: 's1' })).toBe('Restoring db from backup s1 replaces the data pay reads in prod. The current data is snapshotted before anything changes, so you can go back to it.');
