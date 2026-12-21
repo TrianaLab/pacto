@@ -18,6 +18,7 @@
   import KdHist from '../offerings/KdHist.svelte';
   import AvailEdit from './AvailEdit.svelte';
   import Declare from '../../kit/Declare.svelte';
+  import EntityPick from '../../kit/EntityPick.svelte';
   import { plural, fmt, andList, q } from '../../kit/kit.ts';
   import { personLine } from '../../data/errors.ts';
   import { promptOf } from '../../kit/prompts.ts';
@@ -91,7 +92,9 @@
   let tseq = 0;
   $effect(() => { const n = d.name, my = ++tseq; taken = null; if (n && builds) isDeclared(k, n).then((v) => { if (my === tseq) taken = v; }, () => {}); });
   // a first publish names its owner team, and a name already declared is refused: Edit on its page changes it (#600 M15l D2)
-  const errs = $derived(builds ? cfErrs(d, taken === false, taken === true) : []);
+  // the owner names a team Pacto reads (EntityPick says which); until it does, its step waits
+  let ownerOk = $state(true);
+  const errs = $derived(builds ? [...cfErrs(d, taken === false, taken === true), ...(ownerOk ? [] : [{ f: 'owner', step: 3, code: 'EntityUnknown', msg: 'Pick an owner team Pacto reads.' }])] : []);
   // a later step with nothing picked opens step 1 and says why, as the gate note does (a ?use= pick lands first)
   // a pick whose own step still refuses it (a name already in the catalog) holds the flow there too: the later steps never
   // say a step 1 mistake
@@ -261,7 +264,7 @@
       {:else}<label class="fld"><span>Adapter in every environment</span><select data-cfadapter="default" value={d.adapters?.[''] ?? ''} onchange={(e) => setAdapter('', e.currentTarget.value)} aria-describedby="cf-e-adapter" aria-invalid={fe('adapter') ? 'true' : undefined}><option value="">Pick an adapter</option>{#each ifStart.adapters as a (a.ref)}<option value={a.ref}>{a.label}</option>{/each}</select></label>{@render ferr('adapter')}
         {#if envNames.length}<details class="md cf-envad"><summary>A different adapter in one environment</summary>{#each envNames as e (e)}<label class="fld"><span>In {e}</span><select data-cfadapter={e} value={d.adapters?.[e] ?? ''} onchange={(ev) => setAdapter(e, ev.currentTarget.value)}><option value="">the adapter above</option>{#each ifStart.adapters as a (a.ref)}<option value={a.ref}>{a.label}</option>{/each}</select></label>{/each}</details>{/if}{/if}</section>{/if}
     {#if k === 'offer'}<section class="cf-avail" aria-labelledby="cf-av-h"><h3 class="h4" id="cf-av-h">Environments</h3><AvailEdit name={nm} {map} /></section>{/if}
-    <label class="fld"><span>Owner (team)</span><input list="cf-teams" data-cff="owner" bind:value={d.owner} oninput={() => (touched.owner = true)} placeholder="Type a team" autocomplete="off" aria-describedby="cf-e-owner" aria-invalid={fe('owner') ? 'true' : undefined}><datalist id="cf-teams">{#each teams ?? [] as t (t)}<option value={t}></option>{/each}</datalist><small>{teams ? `The team that owns it. ${k === 'offer' ? 'An offering' : 'A golden path'} published for the first time needs one.` : 'Pacto could not read the teams: type one.'}</small></label>{@render ferr('owner')}
+    <EntityPick kind="team" blank label="Owner (team)" bind:value={d.owner} bind:ok={ownerOk} placeholder="Type a team" attrs={{ 'data-cff': 'owner' }} hint="The team that owns it. {k === 'offer' ? 'An offering' : 'A golden path'} published for the first time needs one." oninput={() => (touched.owner = true)} />{@render ferr('owner')}
   {:else}
     <h2 id="cf-h" tabindex="-1">Review and publish</h2>
     <section class="cf-rev"><h3 class="h4">What happens</h3><p>{k === 'offer' ? `Pacto publishes ${nm} ${d.version}, signed by you, to ${registry || 'your registry'}. Teams find it under Offerings. No Git commit.` : `Pacto publishes ${nm} ${d.version}. Services created from it start from ${d.pick?.title ?? 'the template you picked'}.`}{d.pick?.src === 'run' ? ` Teams request ${d.pick.id}; the running release is unchanged.` : ''}</p></section>
