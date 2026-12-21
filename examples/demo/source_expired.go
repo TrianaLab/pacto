@@ -38,7 +38,7 @@ func (d *demoDelivery) expiredDecision() {
 	c.Metadata.Name, c.Metadata.UID, c.Metadata.CreationTimestamp = expiredDecisionName, "op-"+expiredDecisionName, stamp(asked)
 	c.Status.Times.Started = stamp(asked)
 	c.Status.Approvals = nil
-	c.Status.Reason, c.Status.Message = string(delivery.Expired), "nobody decided within the 72 hours the Stage waits for a person, so it stopped waiting"
+	c.Status.Reason, c.Status.Message = "", "nobody decided within the 72 hours the Stage allows, so it stopped waiting"
 	d.ops = append(d.ops, &c)
 	d.conclude(&c, delivery.Expired, "")
 }

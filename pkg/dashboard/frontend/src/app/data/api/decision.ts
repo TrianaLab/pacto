@@ -106,7 +106,9 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   if (waiting) facts.push(signerOf(more.caller ?? null));
   // which source judges the artifact's signer: the installation's rule, the signed policy or only a person's pin
   if (more.trust) facts.push(['Signer rule', `${RULE_W[more.trust.ruleSource] ?? more.trust.ruleSource}${(more.trust.ruleSource === 'none' || more.trust.ruleSource === 'unknown') && more.trust.noRule ? '. ' + more.trust.noRule : ''}`]);
-  const whyYou = refusal ? REFUSAL[refusal] || `Pacto offers you no decision: ${refusal}.`
+  // a decision that stopped waiting is offered to nobody (U44): it says who was asked, never that you are offered it
+  const whyYou = !waiting && op.status.phase === 'Concluded' && !(op.status.approvals ?? []).length ? `Nobody decides it any more: it ${String(op.status.outcome ?? 'ended').toLowerCase()}${plan?.floor?.owners?.length ? ` while it waited for ${plan.floor.owners.join(', ')}` : ''}.`
+    : refusal ? REFUSAL[refusal] || `Pacto offers you no decision: ${refusal}.`
     : waiting && more.caller?.class === 'agent' ? REFUSAL.AgentsMayNotApprove
     : plan?.floor?.owners?.length ? `One person in each of these teams decides: ${plan.floor.owners.join(', ')}. You are offered the decision because you may answer for one of them.` : 'You may decide it: you did not propose it, and the apiserver allows it.';
   // what holds this change: a failing check of its own (a low error budget its own Stage planned too, said in the record's
