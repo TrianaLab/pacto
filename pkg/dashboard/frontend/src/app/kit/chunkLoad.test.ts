@@ -24,7 +24,7 @@ describe('chunk load rule (cold test 7, B2)', () => {
     const reload = vi.fn();
     vi.stubGlobal('location', { ...location, reload });
     vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
-    const s = document.createElement('script'); s.type = 'module'; s.src = 'http://x/assets/index-A.js'; document.head.append(s);
+    const s = document.createElement('script'); s.type = 'module'; s.src = 'https://x/assets/index-A.js'; document.head.append(s);
     expect(await pageError(new TypeError('Failed to fetch dynamically imported module: x.js'))).toBe(DROPPED);
     expect(reload).not.toHaveBeenCalled();
     s.remove(); vi.unstubAllGlobals();

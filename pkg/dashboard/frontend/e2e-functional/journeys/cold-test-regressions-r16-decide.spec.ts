@@ -37,7 +37,7 @@ test.describe('cold test round 16: change summary and decisions', () => {
 
     // C3: while it moves the headline, the attribution and the main action read one delivery state
     const head = view(page).locator('.ph');
-    await expect(head, 'while it verifies it reads that it moves and who approved it').toContainText(new RegExp(`Moving test to ${ver.replace(/\./g, '\\.')}, approved by `), { timeout: 60_000 });
+    await expect(head, 'while it verifies it reads that it moves and who approved it').toContainText(new RegExp(`Moving test to ${ver.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}, approved by `), { timeout: 60_000 });
     await expect(view(page).locator('[data-dec-line]'), 'never "now running" while it is still verifying').not.toContainText('Now running in test');
     await expect(view(page), 'the person who approved, never "put there by Pacto"').not.toContainText('put there by Pacto');
     await expect(view(page).locator('[data-dec-next]'), 'no action before one can be taken in prod').toHaveCount(0);
