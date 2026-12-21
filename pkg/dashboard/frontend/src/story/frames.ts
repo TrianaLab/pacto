@@ -107,7 +107,13 @@ const waits = () => { const t = verdict()?.textContent ?? ''; return !!facts.pub
 // the service header's Approve once the version waits: a button that opens the confirm dialog (cold test 15, r14 M14)
 const review = () => (onService() && waits() ? q<HTMLElement>('#app .ph [data-svc-decide]') : null);
 // the confirm dialog of a decision, opened from the service header or the decision page
-const confirming = () => !!q('[data-confirm]');
+// the confirm dialog of a decision, opened from the service header or the decision page; opened from the header, the
+// decision it approves is remembered, so the audit frame can open its page where the window hides the side bar
+const confirming = () => {
+  const m = /^#\/delivery\/decisions\/(?:([^/]+)\/)?([^/]+)$/.exec(review()?.dataset.href ?? '');
+  if (m && !facts.op) { facts.decision = m[0]; facts.op = { ns: decodeURIComponent(m[1] ?? ''), name: decodeURIComponent(m[2]) }; }
+  return !!q('[data-confirm]');
+};
 const where = () => q<HTMLElement>('#app section.svc-lad');
 export const approve = () => q<HTMLElement>('#app .ph [data-act^="approve:"]');
 // the reader approved: inside the Undo window the page says the approval sends when it closes (sendingSaid), then the
@@ -115,9 +121,12 @@ export const approve = () => q<HTMLElement>('#app .ph [data-act^="approve:"]');
 // operation runs, verifies and is done; approved from the service header, the toast says it (Approved by, then Signed)
 export const approved = () => /^(Approved by|Your approval sends|Running|Verifying|Done)/.test(verdict()?.textContent?.trim() ?? '') ||
   /^(Approved by|Signed)/.test(q('#toast')?.textContent?.trim() ?? '');
-// the decision page's own link, never the Audit log's own links to itself (Chain view); approved from the service page,
-// the side bar's Audit log
-const auditLink = () => (path().startsWith('/delivery/decisions/') ? q<HTMLElement>(`#app a[href^="#/audit?q=${SERVICE}"]`) : onService() ? q<HTMLElement>('a[data-route="audit"]') : null);
+// the side bar's Audit log where the window shows the side bar (a phone hides it)
+// (a closed drawer keeps it laid out off the screen, so the test is that it stands inside the window)
+const sideAudit = () => { const a = q<HTMLElement>('a[data-route="audit"]'), r = a?.getBoundingClientRect(); return a && r && r.width > 0 && r.left >= 0 && r.right <= innerWidth ? a : null; };
+// the decision page's own link, never the Audit log's own links to itself (Chain view); approved from the service header,
+// the side bar's Audit log, or on a phone the decision page the frame opens
+const auditLink = () => (path().startsWith('/delivery/decisions/') ? q<HTMLElement>(`#app a[href^="#/audit?q=${SERVICE}"]`) : onService() ? sideAudit() : null);
 
 export const bookend = (f: Pick<Frame, 'id' | 'act' | 'world' | 'narration' | 'action'> & { route: string }): Frame => ({
   ...f, detected: '', pace: 'button', route: () => f.route,
@@ -206,7 +215,7 @@ export const FRAMES: Frame[] = [
     id: 'audit', act: 'audit', world: 4, pace: 'hold',
     narration: 'Every change leaves a signed record. Open the Audit log: your publish and your approval are at the top.',
     action: 'See it in the Audit log.', detected: 'Audit log opened',
-    route: () => stay(path().startsWith('/delivery/decisions/') || path() === '/audit' || onService(), facts.decision),
+    route: () => stay(path().startsWith('/delivery/decisions/') || path() === '/audit' || (onService() && !!sideAudit()), facts.decision),
     target: auditLink,
     done: () => path() === '/audit',
     result: () => q<HTMLElement>('#app .aud-e'),
