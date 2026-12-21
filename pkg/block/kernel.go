@@ -854,7 +854,9 @@ func (k *Kernel) checkDraft(ctx context.Context, spec KindSpec, p *Plan) []refus
 		return out
 	}
 	_, person := checkBindings(ctx, k, spec, draft)
-	p.NeedsPerson = append(p.NeedsPerson, person...)
+	for _, n := range person { // every code that needs a person says where and why (unified audit U49)
+		p.NeedsPerson, p.Notes = append(p.NeedsPerson, n.Code), append(p.Notes, n)
+	}
 	return append(out, CheckParams(ctx, k, draft)...)
 }
 
