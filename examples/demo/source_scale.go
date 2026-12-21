@@ -98,9 +98,28 @@ const (
 	scaleFleetSource = "scale-fleet"
 )
 
+// scaleSources is the last profile's sources and what they were made for:
+// every refold of the tab (a story publish, a claim, a delivery) builds the
+// fleet again, and generating 10,000 services each time cost seconds of the
+// x1000 boot. A source's collection is never mutated by a build, so the same
+// sources serve every refold.
+var scaleSources struct {
+	key string
+	out []fleet.Source
+}
+
 // sources are the fleet sources the profile adds: the generated fleet and
-// the extra data sources.
+// the extra data sources, made once per profile and clock.
 func (s demoScale) sources() []fleet.Source {
+	key := fmt.Sprint(map[string]int(s), demoNow().UnixNano())
+	if scaleSources.out == nil || scaleSources.key != key {
+		scaleSources.key, scaleSources.out = key, s.makeSources()
+	}
+	return scaleSources.out
+}
+
+// makeSources makes the sources of [demoScale.sources].
+func (s demoScale) makeSources() []fleet.Source {
 	var out []fleet.Source
 	if n := s["services"]; n > 0 {
 		p := fleetgen.ProfileFor(max(n, 40))
