@@ -350,6 +350,9 @@ describe('the canvas model (#452 Lane M)', () => {
   it('cold test 5 M2: each Add list entry says what it is from catalog data, so cache and redis read apart', () => {
     expect(factOf({ n: 'backup' }, PAIRS)).toMatch(/^attaches to /);
     expect(factOf({ n: 'cache', iface: 'cache', owner: 'platform' }, PAIRS)).toBe('The platform creates one for each service that uses it');
+    // U41: beside shared gateways a gateway offering says it makes a new one, never the way to route through a shared one
+    expect(factOf({ n: 'gateway', fam: 'gateway', iface: 'gateway' }, PAIRS, 2)).toBe('Creates a new gateway of your own. To route through a shared one, pick it under Shared gateways');
+    expect(factOf({ n: 'gateway', fam: 'gateway', iface: 'gateway' }, PAIRS)).toBe('The platform creates one for each service that uses it');
     expect(factOf({ n: 'redis', owner: 'infra-data' }, PAIRS)).toBe('Shared: infra-data runs one for every service that uses it');
   });
 

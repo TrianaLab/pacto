@@ -693,7 +693,10 @@ export function attachTag(offering: string | undefined, pairs: readonly AttachPa
 // cold test 4 C5 / 5 M2: what an Add list entry is, in one line from catalog data: what an attachable goes on; else
 // whether the platform creates one for each service (an offering of a catalog interface) or one runs that every service
 // that uses it shares (a service that offers it, run by its team): cache and redis read apart
-export function factOf(o: Pick<Off, 'n' | 'iface' | 'owner'>, pairs: readonly AttachPair[]): string {
+// U41: one entry per goal: with shared gateways on the list, a gateway offering says it makes a new one of your own, so it
+// never reads as the way to route through a shared one (shared: how many shared gateways the list offers)
+export function factOf(o: Pick<Off, 'n' | 'iface' | 'owner'> & { fam?: string; cat?: string }, pairs: readonly AttachPair[], shared = 0): string {
+  if (shared && offModel(o as Off, o.n) === 'offering-gateway') return 'Creates a new gateway of your own. To route through a shared one, pick it under Shared gateways';
   return attachTag(o.n, pairs) || (o.iface ? 'The platform creates one for each service that uses it' : `Shared: ${o.owner ? `${o.owner} runs` : 'there is'} one for every service that uses it`);
 }
 export function attachTip(offering: string | undefined, pairs: readonly AttachPair[]): string {
