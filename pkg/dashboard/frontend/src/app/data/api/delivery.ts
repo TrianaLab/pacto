@@ -717,7 +717,7 @@ export const raiseConfirm = (id: string, propose = api.deliveryPropose): Done =>
 // decision asked by an agent, an expired sign-in) shows in the toast.
 // A decision the acting dialog can plan: an inbox row, or the operation a decision page reads.
 // gates: the gates on the step it moves along, as its decision page read them (stepGatesOf)
-type Pending = Pick<Held, 'namespace' | 'name' | 'service' | 'stage'> & Partial<Pick<Held, 'toVersion' | 'to' | 'from' | 'question' | 'reason' | 'consumers' | 'owners' | 'type'>> & { gates?: Gate[]; left?: number };
+type Pending = Pick<Held, 'namespace' | 'name' | 'service' | 'stage'> & Partial<Pick<Held, 'toVersion' | 'to' | 'from' | 'question' | 'reason' | 'consumers' | 'owners' | 'type' | 'actor'>> & { gates?: Gate[]; left?: number };
 let held: Pending[] = [];
 // the decisions held in this session, for decision.ts
 export const heldNow = () => held;

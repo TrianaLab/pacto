@@ -100,7 +100,7 @@ export function adapterChoices(iface: string): Promise<AdapterChoice[]> {
   return cached(`canonical:choices:${iface}`, async () => {
     const [c, l] = await Promise.all([readCanonical('interface', iface).catch(() => null), api.blockList({ kind: 'adapter' }).catch(() => null)]);
     const tail = (k: string) => k.slice(k.lastIndexOf('/') + 1);
-    const xs: { name: string; ref: string; version?: string }[] = [];
+    const xs: { name: string; ref: string; version?: string; conf?: string }[] = [];
     // one name per adapter repository: the adapter key its bindings use, else its block's name
     const repo = (r: string) => r.replace(/^oci:\/\//, '').replace(/[:@].*$/, ''), named = new Map<string, string>();
     for (const x of c?.bindings ?? []) if (x.b.ref && x.b.adapter) named.set(repo(x.b.ref), tail(x.b.adapter));
