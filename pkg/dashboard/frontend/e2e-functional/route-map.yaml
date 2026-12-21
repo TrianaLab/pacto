@@ -992,15 +992,19 @@ routes:
         aboveFold: false
       - id: fig-by-team
         heading: h2:By team
+        count: 3 # one per figure: Services, Match and Completeness
         aboveFold: false
       - id: fig-by-environment
         heading: h2:By environment
+        count: 3 # one per figure: Services, Match and Completeness
         aboveFold: false
       - id: fig-by-domain
         heading: h2:By domain
+        count: 3 # one per figure: Services, Match and Completeness
         aboveFold: false
       - id: fig-over-time
         heading: h2:Over time
+        count: 3 # one per figure: Services, Match and Completeness
         aboveFold: false
       - id: fig-match
         heading: h2:Match

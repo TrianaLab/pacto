@@ -7,9 +7,9 @@ const drawn = new Set<HTMLElement>();
 const seen = $state({ v: 0 });
 // where an AgentPrompt may stand (a header, a dialog, a list header that asks about the whole list): one elsewhere is off
 export const AP_SLOT = '.ph, [role=dialog], [data-ask]';
-// an entry counts where a reader can see its place: one inside a hidden header (a full-screen map's) yields to one on show
+// an entry where a reader can see its place wins over one inside a hidden header (a full-screen map's)
 const shown = (x: HTMLElement) => x.parentElement?.checkVisibility?.() ?? true;
-const counts = (x: HTMLElement) => shown(x) && (x.classList.contains('ap-text') ? !!x.closest(AP_SLOT) : true);
+const counts = (x: HTMLElement) => (x.classList.contains('ap-text') ? !!x.closest(AP_SLOT) : true);
 const screenOf = (x: Element) => x.closest('[role=dialog]') ?? x.closest('main .view') ?? x.closest('main') ?? document.body;
 
 // register(el) in an $effect: its cleanup unregisters
@@ -22,5 +22,6 @@ export function wins(el: HTMLElement | undefined, slot = ''): boolean {
   void seen.v;
   if (!el || (slot && !el.closest(slot))) return false;
   const mine = [...drawn].filter((x) => x.isConnected && counts(x) && screenOf(x) === screenOf(el)).sort((a, b) => (a.compareDocumentPosition(b) & 4 ? -1 : 1));
-  return (mine.find((x) => x.closest('.ph')) ?? mine[0]) === el;
+  const pool = mine.some(shown) ? mine.filter(shown) : mine; // a dialog still opening counts as on show
+  return (pool.find((x) => x.closest('.ph')) ?? pool[0]) === el;
 }

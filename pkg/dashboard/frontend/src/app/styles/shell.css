@@ -137,7 +137,7 @@ a { color: var(--c-accent); }
 .view { display: none; } .view.on { display: block; }
 .ph-actions { margin-left: auto; display: flex; flex: none; gap: var(--sp-2); flex-wrap: nowrap; align-items: center; } /* a tall primary must not stretch its neighbours; the actions sit beside the title on one row */
 /* Ask an agent never shrinks under its own label: squeezed beside a wide row of actions, its text ran into the gap (too-close) */
-.ph-actions > .ap { flex-shrink: 0; }
+.ph-actions > .ap, .ph-actions > .ovm { flex-shrink: 0; } /* a menu shrunk below its button lets the button overrun its neighbour */
 .ph-actions > a.btn:not(.primary) { display: inline-block; max-inline-size: 18rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 30px; } /* a long owner or repository name stays one line; titleTruncated adds the full value */
 body.fs .side, body.fs .ph-actions { display: none; } body.fs .shell { grid-template-columns: minmax(0,1fr); }
 html[data-story] .ph-showme { display: none; } /* a running demo stands the page's Show me how aside */ /* the top bar, the header, the map controls and the page padding: full screen is the screen tall, no page scroll */
