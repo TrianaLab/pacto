@@ -1868,14 +1868,6 @@
    "kind": "link",
    "eff": "external"
   },
-  "link:*#-#-# # · agent:* on beha": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:*#-#-# # · agent:* on behalf": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:*#-#-# # · *:*:ref:re": {
    "kind": "link",
    "eff": "nav"
@@ -1885,6 +1877,14 @@
    "eff": "text+ctl"
   },
   "link:*#-#-# # · *:*:ref:ref": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:*#-#-# # · * (agent) on be": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:*#-#-# # · * (agent) on beha": {
    "kind": "link",
    "eff": "nav"
   }
@@ -2465,10 +2465,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
-  "button:Cluster member this cluster, Unknown": {
-   "kind": "button",
-   "eff": "text+ctl+tip"
-  },
   "button:Compare": {
    "kind": "button",
    "eff": "nav+text+ctl"
@@ -2602,14 +2598,6 @@
    "eff": "text+ctl"
   },
   "button:Service *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Stage (a service on its path) prod, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Stage (a service on its path) test, OK": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
@@ -2993,14 +2981,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
-  "button:Cluster member *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Target (where a revision runs) *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
   "button:Zoom to Providers": {
    "kind": "button",
    "eff": "text+ctl"
@@ -3022,14 +3002,6 @@
    "eff": "text+ctl"
   },
   "button:Zoom to Ladder main # steps": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Zoom to test v# · test · runs v# · runs v# · env": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Zoom to prod v# · prod · runs v# · runs v# · env": {
    "kind": "button",
    "eff": "text+ctl"
   },
@@ -3084,6 +3056,38 @@
   "button:Gate, open: the path goes on Contract check +# g": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
+  },
+  "button:Cluster * in test: select to open it": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Cluster * in prod: select to open it": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Service v# OK": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
+  },
+  "button:Zoom to test · test · runs v# · runs v# · enviro": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Zoom to prod · prod · runs v# · runs v# · enviro": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Zoom to * · Cluster * in test · cluster ": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Zoom to this cluster · Cluster this cluster in p": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Zoom to * · Cluster * in prod · cluster member": {
+   "kind": "button",
+   "eff": "text+ctl"
   }
  },
  "compare@390": {
@@ -3745,10 +3749,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
-  "button:Cluster member this cluster, Unknown": {
-   "kind": "button",
-   "eff": "text+ctl+tip"
-  },
   "button:Compare": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
@@ -3882,14 +3882,6 @@
    "eff": "text+ctl"
   },
   "button:Service *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Stage (a service on its path) prod, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Stage (a service on its path) test, OK": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
@@ -4125,8 +4117,9 @@
   },
   "text:From": {
    "kind": "text",
-   "eff": "none",
-   "editable": false
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   },
   "text:Search": {
    "kind": "text",
@@ -4166,8 +4159,9 @@
   },
   "text:to": {
    "kind": "text",
-   "eff": "none",
-   "editable": false
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   },
   "toggle:Only breaking and *": {
    "kind": "toggle",
@@ -4255,14 +4249,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
-  "button:Cluster member *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Target (where a revision runs) *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
   "button:Zoom to Providers": {
    "kind": "button",
    "eff": "text+ctl"
@@ -4284,14 +4270,6 @@
    "eff": "text+ctl"
   },
   "button:Zoom to Ladder main # steps": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Zoom to test v# · test · runs v# · runs v# · env": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Zoom to prod v# · prod · runs v# · runs v# · env": {
    "kind": "button",
    "eff": "text+ctl"
   },
@@ -4354,6 +4332,38 @@
   "button:Gate, open: the path goes on Contract check +# g": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
+  },
+  "button:Cluster * in test: select to open it": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Cluster * in prod: select to open it": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Service v# OK": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
+  },
+  "button:Zoom to test · test · runs v# · runs v# · enviro": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Zoom to prod · prod · runs v# · runs v# · enviro": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Zoom to * · Cluster * in test · cluster ": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Zoom to this cluster · Cluster this cluster in p": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Zoom to * · Cluster * in prod · cluster member": {
+   "kind": "button",
+   "eff": "text+ctl"
   }
  },
  "contract@390": {
@@ -9322,10 +9332,6 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Domain (drawn as a raised *) * # dependencies": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
   "button:Domain (drawn as a raised *) * # dependencies,": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
@@ -9483,14 +9489,6 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:Zoom to *": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Zoom to Calls": {
-   "kind": "button",
-   "eff": "text"
-  },
   "link:# changes checked": {
    "kind": "link",
    "eff": "nav"
@@ -9507,21 +9505,33 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:* *-#-provision": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "button:Copy sha#f#af#bc#def#fda#c#e#ecdab#b#f": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "link:Show signature * of * *": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "button:Chain and command": {
    "kind": "button",
    "eff": "text+ctl+scroll"
+  },
+  "link:# deployed, each with its lead time": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Copy sha#a#d#ec#fb#c#fd#e#cac#afd#f#dce#a#d#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:*@#published · #-#-# #*": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:* (agent)sha#a#d#ec#fb#…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:* (agent)sha#c#…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:* (agent)sha#a#ff#ab#f…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
   }
  },
  "domain@390": {
@@ -9874,10 +9884,6 @@
    "kind": "button",
    "eff": "text+ctl+tip"
   },
-  "button:Repository repository sdk, Unknown": {
-   "kind": "button",
-   "eff": "text+ctl+tip"
-  },
   "button:Service * Not judged, OK": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
@@ -10028,10 +10034,6 @@
    "eff": "nav+text+ctl+focus"
   },
   "button:Zoom to Calls it": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Zoom to *": {
    "kind": "button",
    "eff": "text+ctl"
   },
@@ -16690,10 +16692,6 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Zoom to *": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
   "button:Zoom to Resources": {
    "kind": "button",
    "eff": "text+ctl"
@@ -18152,10 +18150,6 @@
   "button:Zoom to Member of": {
    "kind": "button",
    "eff": "text"
-  },
-  "button:Zoom to *": {
-   "kind": "button",
-   "eff": "text"
   }
  },
  "person@390": {
@@ -18256,10 +18250,6 @@
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
   "button:Zoom to Member of": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Zoom to *": {
    "kind": "button",
    "eff": "text"
   }
@@ -18515,10 +18505,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
-  "button:Cluster member this cluster, Unknown": {
-   "kind": "button",
-   "eff": "text+ctl+tip"
-  },
   "button:Compare": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
@@ -18668,14 +18654,6 @@
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
   "button:Service *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Stage (a service on its path) prod, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Stage (a service on its path) test, OK": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
@@ -19055,14 +19033,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
-  "button:Cluster member *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Target (where a revision runs) *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
   "button:Zoom to Providers": {
    "kind": "button",
    "eff": "text+ctl"
@@ -19084,14 +19054,6 @@
    "eff": "text+ctl"
   },
   "button:Zoom to Ladder main # steps": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Zoom to test v# · test · runs v# · runs v# · env": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Zoom to prod v# · prod · runs v# · runs v# · env": {
    "kind": "button",
    "eff": "text+ctl"
   },
@@ -19122,6 +19084,38 @@
   "button:Gate, open: the path goes on Contract check +# g": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
+  },
+  "button:Cluster * in test: select to open it": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Cluster * in prod: select to open it": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Service v# OK": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
+  },
+  "button:Zoom to test · test · runs v# · runs v# · enviro": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Zoom to prod · prod · runs v# · runs v# · enviro": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Zoom to * · Cluster * in test · cluster ": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Zoom to this cluster · Cluster this cluster in p": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Zoom to * · Cluster * in prod · cluster member": {
+   "kind": "button",
+   "eff": "text+ctl"
   }
  },
  "revision@390": {
@@ -21121,10 +21115,6 @@
    "editable": true,
    "suggest": 0
   },
-  "button:Cluster member this cluster, *": {
-   "kind": "button",
-   "eff": "text+ctl+tip"
-  },
   "button:Contract completeness# of # sections declared": {
    "kind": "button",
    "eff": "text+ctl"
@@ -21677,10 +21667,6 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Zoom to * v# · * · runs v# · runs v# · env": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
   "link:Add a *, a cache, a certificate or a route to pa": {
    "kind": "link",
    "eff": "nav"
@@ -21769,10 +21755,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
-  "button:Stage (a service on its path) *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
   "button:Gate, open: the path goes on Contract check +# g": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
@@ -21784,6 +21766,28 @@
   "link:✓Created from the golden path * #": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Cluster * in *: select to open it": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Service v# OK": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
+  },
+  "button:Zoom to * · * · runs v# · runs v# · environmen": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Zoom to * · Cluster * in * · cluster ": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Change owner > text:Summary": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "service@390": {
@@ -23725,13 +23729,13 @@
    "kind": "button",
    "eff": "open+text+ctl+focus",
    "opens": {
-    "title": "Ask that * only advises",
+    "title": "Ask: * goes to advise",
     "buttons": [
      "Ask",
      "Cancel"
     ],
     "headings": [
-     "Ask that * only advises",
+     "Ask: * goes to advise",
      "Autonomy gate",
      "What will happen"
     ]
@@ -23748,14 +23752,6 @@
   "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+ctl+scroll"
-  },
-  "button:Cluster member *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Cluster member this cluster, Unknown": {
-   "kind": "button",
-   "eff": "text+ctl+tip"
   },
   "button:Copy * sha#d#da#fcd#a#caa#af#c#": {
    "kind": "button",
@@ -23804,13 +23800,13 @@
    "kind": "button",
    "eff": "open+text+ctl+focus",
    "opens": {
-    "title": "Ask that * promotes on its own",
+    "title": "Ask: * goes to on its own",
     "buttons": [
      "Ask",
      "Cancel"
     ],
     "headings": [
-     "Ask that * promotes on its own",
+     "Ask: * goes to on its own",
      "Autonomy gate",
      "What will happen"
     ]
@@ -24002,10 +23998,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
-  "button:Stage (a service on its *) *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
   "button:Why?": {
    "kind": "button",
    "eff": "text+ctl"
@@ -24160,10 +24152,6 @@
    "eff": "nav+text+ctl+scroll+focus"
   },
   "button:Gate, open: the * goes on Contract check +# gate": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Target (where a revision *) *, OK": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
@@ -24171,10 +24159,6 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Zoom to * v# · * · * v# · Stage * → ": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
   "link:Edit the platform's gates in Path to production": {
    "kind": "link",
    "eff": "nav"
@@ -24244,6 +24228,30 @@
   "button:Freeze > button:Detailswhat Pacto predicts and does next": {
    "kind": "button",
    "eff": "text"
+  },
+  "button:Cluster * in *: select to open it": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Service v# OK": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
+  },
+  "button:Zoom to * · * · * v# · Stage * → *": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Zoom to this cluster · Cluster this cluster in *": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Zoom to * · Cluster * in * · cluster ": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "link:# deployed, each with its lead time": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "stage@390": {
@@ -24251,13 +24259,13 @@
    "kind": "button",
    "eff": "open+text+ctl+scroll+focus",
    "opens": {
-    "title": "Ask that * only advises",
+    "title": "Ask: * goes to advise",
     "buttons": [
      "Ask",
      "Cancel"
     ],
     "headings": [
-     "Ask that * only advises",
+     "Ask: * goes to advise",
      "Autonomy gate",
      "What will happen"
     ]
@@ -24274,14 +24282,6 @@
   "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+ctl+scroll"
-  },
-  "button:Cluster member *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Cluster member this cluster, Unknown": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+tip"
   },
   "button:Copy * sha#d#da#fcd#a#caa#af#c#": {
    "kind": "button",
@@ -24348,13 +24348,13 @@
    "kind": "button",
    "eff": "open+text+ctl+scroll+focus",
    "opens": {
-    "title": "Ask that * promotes on its own",
+    "title": "Ask: * goes to on its own",
     "buttons": [
      "Ask",
      "Cancel"
     ],
     "headings": [
-     "Ask that * promotes on its own",
+     "Ask: * goes to on its own",
      "Autonomy gate",
      "What will happen"
     ]
@@ -24548,11 +24548,7 @@
   },
   "button:Service *, OK": {
    "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Stage (a service on its *) *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
+   "eff": "nav+text+scroll+focus+tip"
   },
   "button:Why?": {
    "kind": "button",
@@ -24715,10 +24711,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
-  "button:Target (where a revision *) *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
   "link:Edit the platform's gates in Path to production": {
    "kind": "link",
    "eff": "nav"
@@ -24762,6 +24754,34 @@
   "button:Freeze > button:Detailswhat Pacto predicts and does next": {
    "kind": "button",
    "eff": "text"
+  },
+  "button:Cluster * in *: select to open it": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Service v# OK": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
+  },
+  "button:Zoom to Ladder main # steps": {
+   "kind": "button",
+   "eff": "text+ctl+scroll"
+  },
+  "button:Zoom to * · * · * v# · Stage * → *": {
+   "kind": "button",
+   "eff": "text+ctl+scroll"
+  },
+  "button:Zoom to this cluster · Cluster this cluster in *": {
+   "kind": "button",
+   "eff": "text+ctl+scroll"
+  },
+  "button:Zoom to * · Cluster * in * · cluster ": {
+   "kind": "button",
+   "eff": "text+ctl+scroll"
+  },
+  "link:# deployed, each with its lead time": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "target@1440": {
@@ -25265,10 +25285,6 @@
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
   "button:Zoom to Revisions that carry it": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Zoom to jsonkit": {
    "kind": "button",
    "eff": "text"
   },
@@ -27369,10 +27385,6 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Cluster member this cluster, Unknown": {
-   "kind": "button",
-   "eff": "text+ctl+tip"
-  },
   "button:Compare": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
@@ -27473,10 +27485,6 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:List the * advisories and the exceptions in forc": {
-   "kind": "button",
-   "eff": "nav+text+ctl"
-  },
   "button:Metadata and extensions# keys": {
    "kind": "button",
    "eff": "text+ctl"
@@ -27518,14 +27526,6 @@
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
   "button:Service *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Stage (a service on its path) prod, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Stage (a service on its path) test, OK": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
@@ -27765,8 +27765,9 @@
   },
   "text:From": {
    "kind": "text",
-   "eff": "none",
-   "editable": false
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   },
   "text:Search": {
    "kind": "text",
@@ -27806,8 +27807,9 @@
   },
   "text:to": {
    "kind": "text",
-   "eff": "none",
-   "editable": false
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   },
   "toggle:Only breaking and *": {
    "kind": "toggle",
@@ -27887,22 +27889,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
-  "button:Cluster member *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Target (where a revision runs) *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Gate, *: the path goes on Contract check +# gate": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Target (where a revision runs) *, Breaking": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
   "button:Zoom to Providers": {
    "kind": "button",
    "eff": "text+ctl"
@@ -27924,14 +27910,6 @@
    "eff": "text+ctl"
   },
   "button:Zoom to platform #": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Zoom to test v# v# · test · runs v# v# · r": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Zoom to prod v# · prod · runs v# · runs v# · env": {
    "kind": "button",
    "eff": "text+ctl"
   },
@@ -27978,6 +27956,38 @@
   "button:More actions": {
    "kind": "button",
    "eff": "text+ctl+focus"
+  },
+  "button:List the open advisories and the exceptions in f": {
+   "kind": "button",
+   "eff": "nav+text+ctl"
+  },
+  "button:Cluster * in test: select to open it": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Cluster * in prod: select to open it": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Service v# OK": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
+  },
+  "button:Gate, open: the path goes on Contract check +# g": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
+  },
+  "button:Zoom to test · test · runs v# · runs v# · enviro": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Zoom to prod · prod · runs v# · runs v# · enviro": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Zoom to * · Cluster * in test · cluster ": {
+   "kind": "button",
+   "eff": "text+ctl"
   }
  },
  "x-contract-2@390": {
@@ -28613,10 +28623,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
-  "button:Cluster member this cluster, Unknown": {
-   "kind": "button",
-   "eff": "text+ctl+tip"
-  },
   "button:Compare": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
@@ -28717,10 +28723,6 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:List the * advisories and the exceptions in forc": {
-   "kind": "button",
-   "eff": "nav+text+ctl"
-  },
   "button:Metadata and extensions# keys": {
    "kind": "button",
    "eff": "text+ctl"
@@ -28754,14 +28756,6 @@
    "eff": "text+ctl"
   },
   "button:Service *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Stage (a service on its path) prod, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Stage (a service on its path) test, OK": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
@@ -28997,8 +28991,9 @@
   },
   "text:From": {
    "kind": "text",
-   "eff": "none",
-   "editable": false
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   },
   "text:Search": {
    "kind": "text",
@@ -29038,8 +29033,9 @@
   },
   "text:to": {
    "kind": "text",
-   "eff": "none",
-   "editable": false
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   },
   "toggle:Only breaking and *": {
    "kind": "toggle",
@@ -29127,18 +29123,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
-  "button:Cluster member *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Target (where a revision runs) *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Gate, *: the path goes on Contract check +# gate": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
   "button:Zoom to Providers": {
    "kind": "button",
    "eff": "text+ctl"
@@ -29160,14 +29144,6 @@
    "eff": "text+ctl"
   },
   "button:Zoom to Ladder main # steps": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Zoom to test v# · test · runs v# · runs v# · env": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Zoom to prod v# · prod · runs v# · runs v# · env": {
    "kind": "button",
    "eff": "text+ctl"
   },
@@ -29223,25 +29199,45 @@
    "kind": "button",
    "eff": "text+ctl+focus"
   },
-  "button:Remove request *": {
+  "button:List the open advisories and the exceptions in f": {
    "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Remove request * * of *",
-    "buttons": [
-     "Agent prompt",
-     "Close",
-     "Remove request *"
-    ],
-    "headings": [
-     "Impact #",
-     "Remove request * * of *"
-    ]
-   }
+   "eff": "nav+text+ctl"
   },
-  "button:Remove request * > button:Ask an agent": {
+  "button:Cluster * in test: select to open it": {
    "kind": "button",
-   "eff": "none"
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Cluster * in prod: select to open it": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Service v# OK": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
+  },
+  "button:Gate, open: the path goes on Contract check +# g": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
+  },
+  "button:Zoom to test · test · runs v# · runs v# · enviro": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Zoom to prod · prod · runs v# · runs v# · enviro": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Zoom to * · Cluster * in test · cluster ": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Zoom to this cluster · Cluster this cluster in p": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Zoom to * · Cluster * in prod · cluster member": {
+   "kind": "button",
+   "eff": "text+ctl"
   }
  },
  "x-contract-dep@390": {
@@ -31302,10 +31298,6 @@
    "kind": "tab",
    "eff": "current"
   },
-  "tab:Starters #": {
-   "kind": "tab",
-   "eff": "text+ctl"
-  },
   "tab:Your own": {
    "kind": "tab",
    "eff": "text+ctl"
@@ -31350,6 +31342,14 @@
   "link:Learn moreabout offerings in the docs (opens a n": {
    "kind": "link",
    "eff": "external"
+  },
+  "link:The *": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:What is a level?": {
+   "kind": "button",
+   "eff": "text"
   }
  },
  "x-gp-step2@390": {
@@ -31752,10 +31752,6 @@
    "kind": "tab",
    "eff": "current"
   },
-  "tab:Starters #": {
-   "kind": "tab",
-   "eff": "text+ctl"
-  },
   "tab:Your own": {
    "kind": "tab",
    "eff": "text+ctl"
@@ -31800,6 +31796,14 @@
   "link:Learn moreabout offerings in the docs (opens a n": {
    "kind": "link",
    "eff": "external"
+  },
+  "link:The *": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:What is a level?": {
+   "kind": "button",
+   "eff": "text"
   }
  },
  "x-gp-step4@390": {
@@ -37184,10 +37188,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+focus"
   },
-  "button:Cluster member this cluster, *": {
-   "kind": "button",
-   "eff": "text+ctl+tip"
-  },
   "button:Contract completeness# of # sections declared": {
    "kind": "button",
    "eff": "text+ctl"
@@ -37304,7 +37304,7 @@
   },
   "button:Show one more hop": {
    "kind": "button",
-   "eff": "text+ctl"
+   "eff": "text"
   },
   "button:Table view": {
    "kind": "button",
@@ -37644,14 +37644,6 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Zoom to * v# v# · * · runs v# v# · r": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Zoom to * v# · * · runs v# · runs v# · env": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
   "button:Copy sha#db#c#acabedb#ef#d#a#f#e#bf#f#": {
    "kind": "button",
    "eff": "text+ctl+toast"
@@ -37705,10 +37697,6 @@
     "headings": []
    }
   },
-  "button:Stage (a service on its path) *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
   "button:Gate, open: the path goes on Contract check +# g": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
@@ -37716,6 +37704,30 @@
   "button:*": {
    "kind": "button",
    "eff": "text"
+  },
+  "button:Cluster * in *: select to open it": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Service v# v# OK": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
+  },
+  "button:Service v# OK": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
+  },
+  "button:Zoom to * · * · runs v# v# · runs v# v#": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Zoom to * · * · runs v# · runs v# · environmen": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Zoom to * · Cluster * in * · cluster ": {
+   "kind": "button",
+   "eff": "text+ctl"
   }
  },
  "x-service-2@390": {
@@ -42252,22 +42264,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
   },
-  "button:Gate into production: approval": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll"
-  },
-  "button:Gate into production: check": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll"
-  },
-  "button:Gate into production: impact": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll"
-  },
-  "button:Gate into production: readiness": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll"
-  },
   "button:Gate into staging: check": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
@@ -42316,10 +42312,6 @@
    "kind": "button",
    "eff": "text+ctl+focus"
   },
-  "button:Why production?": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll"
-  },
   "button:Why staging?": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
@@ -42329,10 +42321,6 @@
    "eff": "nav+text+ctl+scroll"
   },
   "button:dev": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll"
-  },
-  "button:production": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
   },
@@ -42512,7 +42500,7 @@
   },
   "button:pacto": {
    "kind": "button",
-   "eff": "text+focus"
+   "eff": "text+scroll+focus"
   },
   "button:queue": {
    "kind": "button",
@@ -42520,7 +42508,7 @@
   },
   "button:vcluster": {
    "kind": "button",
-   "eff": "text+focus"
+   "eff": "text+scroll+focus"
   },
   "link:Join a cluster": {
    "kind": "link",
@@ -42582,6 +42570,18 @@
   "button:Copy sha#a#fcb#ed#f#da#f#c#a#bb#fe#ff": {
    "kind": "button",
    "eff": "toast"
+  },
+  "link:Add a cluster": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:dev → staging → *: * staging": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:dev → staging → *": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "x-build-ladder@390": {
@@ -42907,10 +42907,6 @@
    "kind": "button",
    "eff": "nav+text+ctl"
   },
-  "button:Cluster member *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
   "button:Definition": {
    "kind": "button",
    "eff": "text+ctl"
@@ -43025,7 +43021,7 @@
   },
   "button:Why test?": {
    "kind": "button",
-   "eff": "nav+text"
+   "eff": "nav+text+ctl"
   },
   "button:Zoom in": {
    "kind": "button",
@@ -43049,7 +43045,7 @@
   },
   "button:test": {
    "kind": "button",
-   "eff": "nav+text"
+   "eff": "nav+text+ctl"
   },
   "link:+ New environment": {
    "kind": "link",
@@ -43230,6 +43226,18 @@
   "link:Add a cluster": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Cluster * in test: select to open it": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Cluster * in prod: select to open it": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Zoom to * · Cluster * in test · cluster ": {
+   "kind": "button",
+   "eff": "text"
   }
  },
  "x-build-gate@390": {

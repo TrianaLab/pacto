@@ -585,7 +585,7 @@ routes:
     actions:
       - Ask an agent
       - '{ } Code'
-      - Review and publish
+      - See the changes
   - id: offering-create
     dashboard: '#/offerings/postgresql/request'
     landmarks:
