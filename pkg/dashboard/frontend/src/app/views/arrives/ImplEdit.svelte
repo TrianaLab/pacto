@@ -24,7 +24,7 @@
   import { knownAccounts } from '../../data/api/identity.ts';
   import { untrack } from 'svelte';
   import CanonEdit from './CanonEdit.svelte';
-  import { adapterChoices, bindingEdit, bindingValues, platformFields, providedBy, scopeWords, type AdapterChoice, type Binding, type Implementation } from '../../data/api/canonical.ts';
+  import { adapterChoices, bindingEdit, bindingValues, platformFields, providedBy, scopeWords, choiceWord, confWords, type AdapterChoice, type Binding, type Implementation } from '../../data/api/canonical.ts';
   import { publishedSaid } from '../../kit/vocab.ts';
   import PlanFields from '../../kit/PlanFields.svelte';
   import SchemaForm, { flat, valuesOf, plainRefusal, labelOf, type JsonSchema } from '../../kit/SchemaForm.svelte';
@@ -134,7 +134,8 @@
   // cold test 14 C16: an adapter's own actions (owner, retire) show once, on the first row that binds it, never per row
   const firstOf = $derived(Object.fromEntries([...providedBy(impl)].reverse().map((a) => [a.adapter, a.key])));
   // an option's words: the adapter and its version, marked current where this environment binds it now
-  const optLabel = (c: AdapterChoice) => `${c.label}${c.ref === cur?.ref ? ' (current)' : ''}`;
+  const optLabel = (c: AdapterChoice) => `${choiceWord(c)}${c.ref === cur?.ref ? ' (current)' : ''}`;
+  const picked = $derived(choices.find((c) => c.ref === ref.trim()));
   const defLabel = $derived(`The default adapter${def ? `, ${choices.find((c) => c.ref === def.ref)?.label ?? def.adapter ?? 'unknown'}` : ''}${env && !cur ? ' (current)' : ''}`);
 </script>
 
@@ -144,6 +145,7 @@
     {#if known.filter((a) => !listed.includes(a)).length}<p class="more" data-known-accounts>Accounts Pacto knows from its producers: {#each known.filter((a) => !listed.includes(a)) as a (a)}<button type="button" class="btn sm" data-add-account={a} onclick={() => addAccount(a)}>Add {a}</button>{' '}{/each}</p>{/if}{/if}
   {:else}<h2 tabindex="-1">Change the adapter of {name}</h2><p class="more" data-bind-scope>{scopeWords(impl, env)}.</p>{#if !done}
     <div class="form"><label class="fld"><span>Adapter</span><select data-bind-pick={env || 'default'} value={choices.some((c) => c.ref === ref) ? ref : ''} data-path={env ? `adapters.${env}.ref` : 'adapter'} onchange={(e) => { ref = e.currentTarget.value; reset(); }}>{#if env}<option value="">{defLabel}</option>{:else}<option value="" disabled>Pick an adapter</option>{/if}{#each choices as c (c.ref)}<option value={c.ref}>{optLabel(c)}</option>{/each}</select></label></div>
+    {#if picked}<p class="more" data-bind-picked>{confWords(picked.conf)}. Every service that uses {name} {env ? `in ${env}` : 'where the default adapter applies'} moves to {picked.label} once this is published{prop ? ' and team ' + prop.team + ' approves it' : ''}.</p>{/if}
     <details class="md"><summary>Use an adapter reference</summary><label class="fld"><span>Adapter reference</span><input data-bind-ref={env || 'default'} bind:value={ref} oninput={reset} placeholder="oci://registry/adapter:1.0.0@sha256:…" autocomplete="off" spellcheck="false"></label></details>
     {#if env && !ref.trim()}<p class="more" data-bind-default>{env} drops its own adapter and uses the default one. The plan removes the values only its own adapter took and lists them.</p>{/if}
     {#if schemaWhy}<p class="more" role="status" data-bind-schema="unread">Pacto could not read this adapter's fields ({schemaWhy}); plan it to see what it needs.</p>{/if}{/if}{/if}

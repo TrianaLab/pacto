@@ -103,7 +103,7 @@ it('opens the one binding editor from a binding row elsewhere, with the interfac
   at(ImplEdit as never, { impl, name: 'postgresql', bind: 'prod' }); await settle();
   // cold test 14 C16: the dialog names the row's own scope, through the one scope formatter
   expect(ui.dialog).toMatchObject({ kind: 'custom', label: 'Change the adapter of postgresql: Override for prod' });
-  await vi.waitFor(() => expect([...document.querySelectorAll('[role=dialog] [data-bind-pick] option')].map((o) => o.textContent)).toEqual(['The default adapter, cloudnativepg', 'aws-rds 2.0.0']));
+  await vi.waitFor(() => expect([...document.querySelectorAll('[role=dialog] [data-bind-pick] option')].map((o) => o.textContent)).toEqual(['The default adapter, cloudnativepg', 'aws-rds 2.0.0 · not proven yet']));
 });
 
 // The conformance table's form column for the offering author's rows (pkg/block/testdata/conformance.yaml, #600 M15r):
