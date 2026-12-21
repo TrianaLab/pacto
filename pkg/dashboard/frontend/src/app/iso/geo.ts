@@ -239,8 +239,9 @@ export type Scene = { nodes: INode[]; plats: IPlat[]; edges: IEdge[]; label: str
 // ent (on every drawn object: area, signpost, model): the model entity it draws, for the one-object-per-entity check
 export type OPlat = { cls: string; drop?: boolean; href?: string; drill?: string; aria?: string; title: string; faces: Shape[]; ent: string };
 // a signpost (feedback 9): a screen-aligned plate on a post at a district's or a step's front corner, its name and a chip;
-// tf places it (and scales it with the labels), zb is the box it zooms to, in SVG units
-export type OSign = { cls: string; tf: string; w: number; h: number; text: string; chip?: { x: number; w: number; text: string }; stem: string; zb: number[]; title: string; ent: string };
+// tf places it (and scales it with the labels), zb is the box it zooms to, in SVG units; area: the index of the area it
+// names (a cluster's areas on several steps share an entity, each is named on its own)
+export type OSign = { cls: string; tf: string; w: number; h: number; text: string; chip?: { x: number; w: number; text: string }; stem: string; zb: number[]; title: string; ent: string; area: number };
 export type OFlag = { cls: string; href?: string; aria?: string; x: number; y: number; w: number; h: number; tx: number; ty: number; text: string; stem: string };
 export type OEdge = { key?: string; aria?: string; cls: string; ids: string; d: string; marker: string; wd?: number; mv?: number; lb: { hide: boolean; x: number; y: number; w: number; tx: number; ty: number; text: string; tf?: string } | null };
 // text2: the second line of a long name (plateLines); ky: the baseline of the kind line under the name
@@ -335,13 +336,13 @@ export function scene(sc: Scene, ls = 1): Layout {
     const c = [P(p.x, p.y, z), P(p.x + p.w, p.y, z), P(p.x + p.w, p.y + p.d, z), P(p.x, p.y + p.d, z)], [a0, b0, a1, b1] = aabb([...c, ...(flat(p) ? [] : [P(p.x + p.w, p.y + p.d, z - p.h!)])]);
     const top = q[0][1], bot = q[2][1];
     return { cls: `iso-sign${flat(p) ? '' : ' step'}${p.cls ? ' ' + p.cls : ''}${p.state && p.state !== 'ok' ? ' s-' + p.state : ''}`, tf: `translate(${f1(q[0][0])},${f1(top)})${k !== 1 ? ` scale(${+k.toFixed(3)})` : ''}`, w: f1(w), h: SIGN_H, text: full,
-      ...(chip ? { chip: { x: f1(nw + 14), w: f1(cw), text: chip } } : {}), stem: `M${f1(sx)},${f1(sy)}L${f1(Math.min(Math.max(sx, q[0][0]), q[1][0]))},${f1(Math.min(Math.max(sy, top), bot))}`, zb: [a0, b0, a1 - a0, b1 - b0].map(f1), title: `Zoom to ${full}${chip ? ` ${chip}` : ''}${p.title && p.title !== full ? ` · ${p.title}` : ''}` } satisfies Omit<OSign, 'ent'>; }; // the name carries the chip it shows (axe label-content-name-mismatch)
+      ...(chip ? { chip: { x: f1(nw + 14), w: f1(cw), text: chip } } : {}), stem: `M${f1(sx)},${f1(sy)}L${f1(Math.min(Math.max(sx, q[0][0]), q[1][0]))},${f1(Math.min(Math.max(sy, top), bot))}`, zb: [a0, b0, a1 - a0, b1 - b0].map(f1), title: `Zoom to ${full}${chip ? ` ${chip}` : ''}${p.title && p.title !== full ? ` · ${p.title}` : ''}` } satisfies Omit<OSign, 'ent' | 'area'>; }; // the name carries the chip it shows (axe label-content-name-mismatch)
   // a district standing on a step (a cluster in an environment, z above 0) draws after every step
   const PS = plats.map((p, i) => [p, i, flat(p) ? (p.z ? 1e6 : 0) + depth(p) : 1e5] as const).sort((a, b) => a[2] - b[2] || a[0].x + a[0].y - (b[0].x + b[0].y)).map(([p, i, dep]): OPlat => {
     const z0 = p.z || 0, h = p.h ?? 0; [[p.x, p.y], [p.x + p.w, p.y], [p.x, p.y + p.d], [p.x + p.w, p.y + p.d]].forEach(([x, y]) => { const [a, b] = P(x, y, z0); const [c, d] = P(x, y, z0 - h); vbq.push(rectQ(a, b, 0.1, 0.1), rectQ(c, d, 0.1, 0.1)); });
     const chip = p.chip ?? (p.count != null ? fmt0(p.count) : ''), full = p.label + (p.chip == null && p.count != null ? ` · ${fmt0(p.count)}` : '');
     const ent = p.ent || `area:${i}`;
-    if (p.label && (labels || p.nameAlways)) signs.push({ ...signOf(p, p.label, chip), ent });
+    if (p.label && (labels || p.nameAlways)) signs.push({ ...signOf(p, p.label, chip), ent, area: i });
     const href = away(p.href);
     const cls = `iso-p${flat(p) ? ` district d${Math.min(dep, 2)}` : ''}${p.out ? ' out' : ''}${p.drill ? ' drill' : ''}${p.cls ? ' ' + p.cls : ''}${href ? ' hit' : ''}${p.state && p.state !== 'ok' ? ' s-' + p.state : ''}`;
     const faces = flat(p) ? [pg([[p.x, p.y, z0], [p.x + p.w, p.y, z0], [p.x + p.w, p.y + p.d, z0], [p.x, p.y + p.d, z0]], 'qt')] : box(p.x, p.y, z0 - h, p.w, p.d, h);
@@ -453,8 +454,9 @@ export const SHAPE = { aspect: 4, ink: 0.15 };
    the track at the end of the step before the one it holds, raised when open, lowered when closed or waiting, lowered in
    the error tone when failed, and it opens that gate.
    One drawn object per model entity (the one rule of every drawing of environments, clusters and services): a cluster in
-   an environment is one district on its step, and the cluster is named once in the whole drawing, on its first district
-   (a cluster that serves several steps keeps its row from step to step, so its districts read as one band). The service
+   an environment is one district on its step, named on its own signpost (each district is a distinct cluster ×
+   environment, so a later one never sits unnamed); a cluster that serves several steps keeps its row from step to step,
+   so its districts read as one band. The service
    is one object on that district: its Stage and the targets it runs as there are the same entity (stand), so the first
    of them is drawn and the rest only add to its tooltip.
    now: index of the step the revision stands on (-1: none yet; undefined: no progress drawn).
@@ -488,13 +490,12 @@ export function ladderStack({ add, plats, edges, x0 = 0, y0 = 0, ladder, label =
   const at = (n: INode, x: number, r: number, z: number, i?: number) => { const bad = n.state && n.state !== 'ok'; return add(Object.assign(n, { x, y: Y(r), z, kl: n.kind === 'policy' || n.kind === 'ladder' ? n.kl : '', halo: bad || n.halo, quiet: n.quiet ?? !bad, dim: !bad && i !== undefined && prog(i) === ' ahead' })); };
   const link = (a: INode, b: INode) => edges.push({ path: [[a.x!, a.y!, a.z! + 0.02], [b.x!, b.y!, b.z! + 0.02]], cls: 'delivers', label: '', ids: `${a.id} ${b.id}` });
   const head = at(ladder, x0 + IN + PAD, 0, 0); const ag = agent ? at(agent, head.x!, 1, 0) : null;
-  let x = x0 + IN + 2 * PAD + 0.6; let first: INode | null = null; let prev: { x: number; w: number; z: number } | null = null; const named = new Set<string>();
+  let x = x0 + IN + 2 * PAD + 0.6; let first: INode | null = null; let prev: { x: number; w: number; z: number } | null = null;
   rungs.forEach((r, i) => {
     const z = RISE * (i + 1), e = r.env, gNext = !!rungs[i + 1]?.gate, w = 2 * PAD + (gNext ? GW : 0); let drawn = 0;
     C.rows[i].forEach((c, k) => { if (!c) return;
-      // the cluster in this environment: one district on the step, named on the first district of that cluster only
-      const once = !named.has(c.name); named.add(c.name);
-      plats.push({ x: x + 0.3, y: Y(k) - PAD + 0.3, w: 2 * PAD - 0.6, d: 2 * PAD - 0.6, z, label: once ? c.name : '', nameAlways: true, cls: 'cluster' + prog(i), href: c.href, state: c.state, ent: `cluster:${c.name}`,
+      // the cluster in this environment: one district on the step, named on its own signpost
+      plats.push({ x: x + 0.3, y: Y(k) - PAD + 0.3, w: 2 * PAD - 0.6, d: 2 * PAD - 0.6, z, label: c.name, nameAlways: true, cls: 'cluster' + prog(i), href: c.href, state: c.state, ent: `cluster:${c.name}`,
         aria: `Cluster ${c.name} in ${e.name}${c.href ? ': select to open it' : ''}`, title: `Cluster ${c.name} in ${e.name} · ${c.sub || 'cluster'}` });
       // the service there: its Stage, else the target it runs as; the rest are the same entity and fold into its tooltip
       const on = [...(r.stages || []).filter((s) => s.cluster === c.name), ...(r.targets || []).filter((t) => t.cluster === c.name)].map((s) => s.n);
