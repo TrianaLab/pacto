@@ -204,7 +204,7 @@ func (k *Kernel) schemaPage(ctx context.Context, spec KindSpec, b Block, field s
 			for i, f := range all {
 				paths[i] = f.Path
 			}
-			return SchemaPage{}, refusal.New(refusal.ParameterNotDeclared, field, "a "+string(b.Kind)+" block "+b.Name+" has no field "+field).
+			return SchemaPage{}, refusal.New(refusal.ParameterNotDeclared, field, A(b.Kind)+" block "+b.Name+" has no field "+field).
 				WithClosest(contract.Closest(field, paths))
 		}
 	}

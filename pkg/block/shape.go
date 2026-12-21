@@ -17,13 +17,13 @@ const segment = `[A-Za-z0-9][A-Za-z0-9_-]*`
 // path the kind's document does not list.
 func shapeOf(spec KindSpec, c Change) *refusal.Refusal {
 	if c.Start != nil && c.Start.AdoptLive && !spec.Live {
-		return refusal.New(refusal.ArgumentInvalid, "start.adopt_live", "a "+string(spec.Kind)+" block keeps no running values to adopt: adopt_live starts a draft of a kind that reads what runs, such as settings")
+		return refusal.New(refusal.ArgumentInvalid, "start.adopt_live", A(spec.Kind)+" block keeps no running values to adopt: adopt_live starts a draft of a kind that reads what runs, such as settings")
 	}
 	if c.Edit == nil {
 		return nil
 	}
 	if len(c.Edit.Reset) > 0 && !spec.Live {
-		return refusal.New(refusal.ArgumentInvalid, "edit.reset", "a "+string(spec.Kind)+" block has no running values to reset: set its values instead")
+		return refusal.New(refusal.ArgumentInvalid, "edit.reset", A(spec.Kind)+" block has no running values to reset: set its values instead")
 	}
 	for _, key := range slices.Sorted(maps.Keys(c.Edit.Set)) {
 		if key == previewEnvironmentsKey && c.Preview != "" {
@@ -39,9 +39,9 @@ func shapeOf(spec KindSpec, c Change) *refusal.Refusal {
 // editPathsWhy names the paths a kind's change sets, or that it sets none.
 func editPathsWhy(spec KindSpec) string {
 	if len(spec.EditPaths) == 0 {
-		return "a " + string(spec.Kind) + " block takes no edit paths: set its values instead"
+		return A(spec.Kind) + " block takes no edit paths: set its values instead"
 	}
-	why := "a " + string(spec.Kind) + " change sets only " + strings.Join(spec.EditPaths, ", ")
+	why := A(spec.Kind) + " change sets only " + strings.Join(spec.EditPaths, ", ")
 	if spec.Kind == KindLadder {
 		why += "; " + ladderGatesKey
 	}

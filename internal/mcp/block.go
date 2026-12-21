@@ -528,8 +528,8 @@ type kindView struct {
 // plannableKinds is what a first page of pacto_block_list says the server
 // plans: every kind with its purpose, none on a server that plans nothing.
 func plannableKinds(b *BlockMode, a blockListArgs) []kindView {
-	if a.Cursor != "" || !b.Writes && !b.Plans {
-		return nil
+	if a.Cursor != "" || a.Kind != "" || !b.Writes && !b.Plans {
+		return nil // said once, on the first page of an unfiltered listing (unified audit U53)
 	}
 	var out []kindView
 	for _, s := range b.Kernel.PlannableKinds() {

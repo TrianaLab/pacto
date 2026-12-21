@@ -108,6 +108,15 @@ func Tasks() []Task {
 	}
 }
 
+// A is kind with its indefinite article, as a sentence names it: an
+// offering, an interface, a service (unified audit U53).
+func A(kind Kind) string {
+	if strings.ContainsRune("aeiou", rune(string(kind)[0])) {
+		return "an " + string(kind)
+	}
+	return "a " + string(kind)
+}
+
 // levelNames are the words each level reads as.
 var levelNames = map[int]string{0: "platform plane", 1: "level 1, service", 2: "level 2, offering", 3: "level 3, interface",
 	4: "level 4, adapter", 5: "level 5, producer and scope"}

@@ -1154,6 +1154,9 @@ func TestBlockKindsListedWithPurposes(t *testing.T) {
 	if got := plannableKinds(&BlockMode{Kernel: k, Writes: true}, blockListArgs{pageArgs: pageArgs{Cursor: "c"}}); got != nil {
 		t.Errorf("later page: %v", got)
 	}
+	if got := plannableKinds(&BlockMode{Kernel: k, Writes: true}, blockListArgs{Kind: "offering"}); got != nil {
+		t.Errorf("a filtered listing repeats the kinds: %v", got) // said once, on an unfiltered first page (unified audit U53)
+	}
 	if got := plannableKinds(&BlockMode{Kernel: k}, blockListArgs{}); got != nil {
 		t.Errorf("read-only server: %v", got)
 	}

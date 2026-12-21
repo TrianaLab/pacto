@@ -41,3 +41,10 @@ func TestPreviewTaskIsATask(t *testing.T) {
 		t.Fatalf("preview task %+v", p)
 	}
 }
+
+// TestA: a kind reads with its article (unified audit U53).
+func TestA(t *testing.T) {
+	if A(KindOffering) != "an offering" || A(KindInterface) != "an interface" || A(KindAdapter) != "an adapter" || A(KindService) != "a service" {
+		t.Fatal(A(KindOffering), A(KindService))
+	}
+}
