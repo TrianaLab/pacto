@@ -215,6 +215,9 @@ export type RequestStatus = { uses: boolean; provisioning: Prov[]; owner: string
 // providers disagree, which the header names as claims until they agree). Cold test 11 C23: Change owner reads it too, so
 // no control of the page names another team; the team that changes it is the one the server lets publish it.
 export const offeringOwner = (o: Pick<Off, 'owner' | 'prov'>): string => (o.prov === 'inferred' ? PLATFORM : o.owner || PLATFORM);
+// offeringDecides: why offeringOwner decides an offering whose providers' owners disagree: its contract's owner, else the
+// platform team, which owns the catalog until one owner is agreed (U43, RC38: one resolved owner, disputes apart)
+export const offeringDecides = (o: Pick<Off, 'owner' | 'prov'>): string => (o.owner && o.prov !== 'inferred' ? '' : 'the platform team owns the catalog until one owner is agreed');
 export const teamOf = (o: Pick<Off, 'owner' | 'owners'>) => (o.owners?.length ? `teams ${andList(o.owners)}` : `team ${o.owner || PLATFORM}`);
 export async function requestStatus(name: string, svc: string): Promise<RequestStatus | null> {
   const o = await offering(name).catch(() => null);

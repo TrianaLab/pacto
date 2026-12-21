@@ -26,7 +26,8 @@ export const isTeamClaim = (c: string) => !c.includes(':') && !c.includes('@');
 export const claimHead = (claims: string[], what = 'it') => `${NUM_WORDS[claims.length] ?? fmt(claims.length)} ${claims.every(isTeamClaim) ? 'teams' : 'owners'} say they own ${what}:`;
 // the team that decides its changes until the claimants agree (cold test 12 C19: one ownership story, the one every
 // control and the propose rule read), with why it is that team (cold test 13 C28); said after 'Ask them to agree.'
-export const deciderSaid = (decider = '') => (decider ? ` Until they do, team ${decider.replace(/^team-/, '')} decides its changes: its published contract names that team as owner.` : '');
+// why: the reason that team decides (unified audit round 1, U43: one resolved owner; a fallback never claims a contract names it)
+export const deciderSaid = (decider = '', why = 'its published contract names that team as owner') => (decider ? ` Until they do, team ${decider.replace(/^team-/, '')} decides its changes: ${why}.` : '');
 // the owner line of a person who may not change it: what they change goes to the owner (kit/propose.ts), never 'view only'
 export const ownerOnlySaid = (team: string) => `Owned by team ${team.replace(/^team-/, '')}. Your changes go to them as drafts they review.`;
 // the verdict sentence of a page over services (a team, a domain, a cluster): the worst state first; no error and no

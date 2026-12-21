@@ -21,7 +21,8 @@
   // on when a page draws several ('the adapter cnpg'), so each ask has its own accessible name
   // sm: the Ask button is the small one of a row of small buttons, else the size of the row it stands in; primary: it is
   // the row's one action; onasked: the host shows what the ask said itself (and may drop its draft), so the line does not
-  let { owner, asks = [], line = true, claims = [], what = 'it', sm = true, primary = false, onasked, of = '' }: { owner: string; asks?: Ask[]; line?: boolean; claims?: string[]; what?: string; sm?: boolean; primary?: boolean; of?: string; onasked?: (said: string, ok: boolean) => void } = $props();
+  // decides: why owner decides while claims disagree ('' keeps the contract's reason)
+  let { owner, asks = [], line = true, claims = [], what = 'it', sm = true, primary = false, onasked, of = '', decides = '' }: { owner: string; asks?: Ask[]; line?: boolean; claims?: string[]; what?: string; sm?: boolean; primary?: boolean; of?: string; decides?: string; onasked?: (said: string, ok: boolean) => void } = $props();
   const team = $derived(owner.replace(/^team-/, ''));
   let said = $state('');
   let busy = $state(false);
@@ -45,7 +46,7 @@
 </script>
 
 <!-- the conflict's sentence is one flex item, so its team links wrap with the words instead of shrinking letter by letter -->
-{#if claims.length > 1 && line}<span class="owner-line more" data-owner-conflict={claims.join(' ')}><span>{claimHead(claims, what)} {#each claims as c, i (c)}{i ? (i === claims.length - 1 ? ' and ' : ', ') : ''}{#if isTeamClaim(c)}<a href="#/teams/{encodeURIComponent(c)}">{c}</a>{:else}{c}{/if}{/each}. Ask them to agree.{deciderSaid(team)}</span></span>{/if}
+{#if claims.length > 1 && line}<span class="owner-line more" data-owner-conflict={claims.join(' ')}><span>{claimHead(claims, what)} {#each claims as c, i (c)}{i ? (i === claims.length - 1 ? ' and ' : ', ') : ''}{#if isTeamClaim(c)}<a href="#/teams/{encodeURIComponent(c)}">{c}</a>{:else}{c}{/if}{/each}. Ask them to agree.{deciderSaid(team, decides || undefined)}</span></span>{/if}
 {#if actor().agent}{#if line && claims.length < 2}<span class="owner-line more" data-owner={team}>{AGENTS_PROPOSE}</span>{/if}
 {:else if access(owner).may === 'view'}{#if line && claims.length < 2}<span class="owner-line more" data-owner={team} data-view-only>Owned by team {team}. {access(owner).why.startsWith('Pacto is still') ? access(owner).why : 'You have view-only access.'}</span>{/if}{#if asks.length}<WhoCan {owner} />{/if}
 {:else if canChange(owner)}{#if line && claims.length < 2}<span class="owner-line more" data-owner={team}>Owned by team {team}. You can change it.</span>{/if}
