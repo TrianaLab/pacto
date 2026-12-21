@@ -124,12 +124,15 @@ test.describe('UC-ENVIRONMENTS', () => {
     await f.locator('[data-envc-life=temporary]').check();
     await expect(f.locator('[data-envc-svc]')).toBeVisible();
     await expect(f.locator('.cf-steps'), 'no stepper inside the form').toHaveCount(0);
-    await open(page, '#/build/path?focus=' + encodeURIComponent('env:prod/gate:test>prod:test>prod'));
-    const sel = view(page).getByLabel('Kind of gate').first();
+    await open(page, '#/build/path', { as: 'pat' });
+    await view(page).locator('[data-mgate$=">prod-us"]').first().click();
+    const sel = view(page).locator('.mt-card').getByLabel('Kind of gate').filter({ visible: true }).first();
     await expect(sel).toBeVisible();
-    const kind = await sel.locator('option:not([disabled]):not([value=""])').first().getAttribute('value');
-    await sel.selectOption(kind!);
-    await view(page).locator('[data-gadd]').first().click();
+    // the kit draws a select as its own listbox: pick the first kind the step can take
+    await sel.click();
+    const lb = await sel.getAttribute('aria-controls');
+    await page.locator(lb ? `[id="${lb}"]:visible [role=option]:not([aria-disabled=true])` : '[role=option]:visible:not([aria-disabled=true])').filter({ hasNotText: 'Pick a kind' }).first().click();
+    await view(page).locator('.mt-card [data-gadd]').filter({ visible: true }).first().click();
     await expect(view(page).locator('[data-gr-title]')).toContainText('New gate:');
     await expect(view(page).locator('[data-gr-holds]')).toContainText(/hold/);
   });
