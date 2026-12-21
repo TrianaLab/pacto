@@ -172,6 +172,9 @@ func TestPreviewStateUnreadAndNotFound(t *testing.T) {
 	// a preview the fleet does not hold says it starts once a person
 	// publishes its drafts, never to search the fleet (cold test r15 M20)
 	_, err := q.PreviewState("preview-zz", fixedNow())
+	if KeyText("reg.io%2Facme/pay") != "reg.io/acme/pay" {
+		t.Error("KeyText")
+	}
 	if r, ok := refusal.As(err); !ok || r.CLI != PreviewNotStartedCLI || r.MCP != PreviewNotStartedMCP || !strings.Contains(r.Message, "acceptCommand") {
 		t.Errorf("%+v", r)
 	}

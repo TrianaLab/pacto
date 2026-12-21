@@ -81,16 +81,12 @@ func (q *Query) PreviewState(env string, now time.Time) (*PreviewState, error) {
 		return nil, &NotFoundError{Kind: string(KindEnvironment), ID: env}
 	}
 	d, _, err := q.environmentData(env)
-	var nf *NotFoundError
-	if errors.As(err, &nf) {
+	if nf := (*NotFoundError)(nil); errors.As(err, &nf) {
 		// a drafted preview has no environment yet (cold test r15 M20)
 		nf.Why = "a preview environment exists once a person publishes its drafts signed as them, so a preview an agent drafted is not here until the person runs the acceptCommand its answer carries"
 		nf.CLI, nf.MCP = PreviewNotStartedCLI, PreviewNotStartedMCP
 		return nil, nf
-	}
-	if err != nil {
-		return nil, err
-	}
+	} // environmentData answers no other error
 	meta := q.environmentMeta(d)
 	// the environment is judged on its own evidence: a partial source
 	// elsewhere in the fleet says so in unread, never holds a preview back
