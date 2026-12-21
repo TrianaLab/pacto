@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"gopkg.in/yaml.v3"
+
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/blockdraft"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
@@ -303,6 +305,8 @@ func TestBlockDraftPlanBase(t *testing.T) {
 	var plan BlockPlan
 	postJSON(t, base+"/api/block/drafts/plan", BlockDraftWithdrawInput{ID: "3"}, http.StatusOK, &plan)
 	expect(t, plan.Base == "service:\n  name: seen\n" && plan.BaseFiles["a.json"] == `{"was":1}` && len(plan.BaseFiles) == 1, "base = %q %v", plan.Base, plan.BaseFiles)
+	// cold test 15 B2: the declarations and each file diff against that revision, field by field
+	expect(t, slices.Equal(plan.Changes, []block.FieldChange{{Key: "service.name", From: "seen"}, {Key: "was", From: "1"}}), "changes = %+v", plan.Changes)
 	st.pending[0].BaseDigest = "sha256:0"
 	var bad map[string]any
 	postJSON(t, base+"/api/block/drafts/plan", BlockDraftWithdrawInput{ID: "3"}, http.StatusUnprocessableEntity, &bad)
@@ -466,6 +470,14 @@ func TestBlockDraftOneStoredObject(t *testing.T) {
 	postJSON(t, base+"/api/block/drafts/ask/plan", BlockChangeInput{Kind: "service", Name: "seen", Edit: map[string]any{"service.owner.dri": "ana"}}, http.StatusOK, &preview)
 	expect(t, preview.Joins != nil && preview.Joins.ID == first.ID && slices.Equal(preview.Joins.Fields, []string{"service.summary"}), "the preview joins %+v", preview.Joins)
 	expect(t, strings.Contains(preview.Declarations, "on aws") && strings.Contains(preview.Declarations, "ana"), "the preview plans the first change too: %q", preview.Declarations)
+	// cold test 15 B2: two changes planned on one draft are both said field by field, against the published revision
+	keys := func(cs []block.FieldChange) (out []string) {
+		for _, c := range cs {
+			out = append(out, c.Key+"="+c.From+">"+c.To)
+		}
+		return out
+	}
+	expect(t, slices.Contains(keys(preview.Changes), "edit.service.summary=>on aws") && slices.Contains(keys(preview.Changes), "edit.service.owner.dri=>ana"), "changes = %v", keys(preview.Changes))
 	postJSON(t, base+"/api/block/drafts/ask", BlockChangeInput{Kind: "service", Name: "seen", Edit: map[string]any{"service.owner.dri": "ana"}}, http.StatusOK, &second)
 	expect(t, second.ID == first.ID && second.Joined == first.ID && len(st.pending) == 1 && len(st.closed) == 0 && slices.Equal(second.Fields, []string{"service.owner.dri", "service.summary"}),
 		"second = %+v pending = %+v closed = %+v", second, st.pending, st.closed)
@@ -489,5 +501,7 @@ func (echoPlanner) Plan(_ context.Context, c block.Change) (block.Plan, error) {
 	if c.Edit != nil {
 		set = c.Edit.Set
 	}
-	return block.Plan{Kind: c.Kind, Name: c.Name, Change: c, IntentDigest: "sha256:ask", Declarations: []byte(fmt.Sprint(set))}, nil
+	doc := map[string]any{"edit": set} // a mapping, so a review diffs it field by field
+	out, _ := yaml.Marshal(doc)
+	return block.Plan{Kind: c.Kind, Name: c.Name, Change: c, IntentDigest: "sha256:ask", Declarations: out}, nil
 }

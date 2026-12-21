@@ -234,11 +234,10 @@ it('previews a second proposal with the first change of the open draft, field by
   const { session } = await import('../../../lib/session.svelte.ts');
   const was = session.data;
   session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
-  const base = 'adapter: oci://r/acme/cloudnativepg:1.1.0@sha256:aa\n';
+  // the server's one field diff (plan.changes), the same the draft's card and its review read
   vi.spyOn(api, 'blockDraftAskPlan').mockResolvedValue({ kind: 'offering', name: 'postgresql', intentDigest: 'sha256:p', refusals: [], declarations: 'version: 1.0.0\n', base: 'version: 1.0.0\n',
-    files: { 'producers.yaml': 'adapter: oci://r/acme/awsRds:1.1.0@sha256:bb\nadapterValues:\n  region: eu-west-1\nallowedAccounts:\n  - "123456789012"\n' }, baseFiles: { 'producers.yaml': base },
+    changes: [{ key: 'adapter', from: 'oci://r/acme/cloudnativepg:1.1.0@sha256:aa', to: 'oci://r/acme/awsRds:1.1.0@sha256:bb' }, { key: 'adapterValues.region', from: '', to: 'eu-west-1' }, { key: 'allowedAccounts', from: '', to: '123456789012' }],
     joins: { id: '1-ask-1', kind: 'offering', name: 'postgresql', fields: ['adapter', 'adapterValues.region'] } } as never);
-  vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [] } as never);
   try {
     at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } });
     const t = at(ImplEdit as never, { impl, name: 'postgresql', owner: 'infra-data' });

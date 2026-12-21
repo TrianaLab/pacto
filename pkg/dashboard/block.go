@@ -310,29 +310,30 @@ func (in BlockChangeInput) change() (block.Change, error) {
 
 // BlockPlan is what a change would publish, written nowhere.
 type BlockPlan struct {
-	Kind           string            `json:"kind"`
-	Name           string            `json:"name,omitempty"`
-	Declarations   string            `json:"declarations,omitempty" doc:"The exact declarations the change would publish"`
-	Files          map[string]string `json:"files,omitempty" doc:"The draft's other files, by path"`
-	NeedsPerson    []string          `json:"needsPerson,omitempty" doc:"The codes only a person clears"`
-	NeedsPersonWhy string            `json:"needsPersonWhy,omitempty" doc:"The refusal catalog's plain words for each code in needsPerson, joined with '; ': what a page shows instead of the codes"`
-	Impact         []block.Affected  `json:"impact,omitempty" doc:"The consumers the change reaches, each with why: those a rebinding moves, those of an offering a brownfield adapter retires with the canonical offering they move to, or each use a refused delete or retire counts"`
-	Changed        []string          `json:"changed,omitempty" doc:"For a document kind such as settings: the dotted keys the change changes"`
-	PersonKeys     []string          `json:"personKeys,omitempty" doc:"For a document kind: the changed keys only a person changes (x-pacto-tier sensitive-person)"`
-	OwnedBy        string            `json:"ownedBy,omitempty" doc:"For settings: the GitOps tool that applies Pacto's release; the settings are still published to OCI and the operator applies them"`
-	GitOpsPath     string            `json:"gitOpsPath,omitempty" doc:"For settings with ownedBy: how that tool reads the chart keys the operator writes from the published declaration"`
-	Level          *BlockLevelChange `json:"level,omitempty" doc:"For settings that change the profile: the write scale it moves along, what the new level adds and what stops"`
-	IntentDigest   string            `json:"intentDigest,omitempty" doc:"What POST /api/block/publish takes, with the same change"`
-	SignTicket     string            `json:"signTicket,omitempty" doc:"Starts the signing login once: /auth/sign?ticket=<signTicket>&return=<page>; present when the publish signs with your fresh login"`
-	Render         []map[string]any  `json:"render,omitempty" doc:"The objects the draft writes at its defaults, every secret value scrubbed"`
-	Refusals       []refusal.Refusal `json:"refusals,omitempty"`
-	Notes          []block.Note      `json:"notes,omitempty" doc:"What the plan found that does not stop it, each with its code and next step, such as RouteServesNoEnvironment for a route whose gateway runs in no environment the service runs in"`
-	NotPublishable string            `json:"notPublishable,omitempty" doc:"Why the caller may not publish this change, in words, from the one permission check POST /api/block/publish runs (cold test 12 B8); absent when they may. A page disables its publish with it"`
-	Checks         []block.Note      `json:"checks,omitempty" doc:"Each check the plan could not pass alone, once: every note, then each code in needsPerson no note explains, with the refusal catalog's words and next step. What a page lists, one line per check with its field path"`
-	Grade          string            `json:"grade,omitempty" enum:"BREAKING,POTENTIAL_BREAKING,NON_BREAKING" doc:"How the declarations grade against the head of the block's repository, with the rules pacto diff applies; absent when nothing was graded"`
-	Base           string            `json:"base,omitempty" doc:"For a pending draft that edits a published block (POST /api/block/drafts/plan, and an ask's preview): the declarations of the revision the draft was planned on, what its review diffs declarations against"`
-	BaseFiles      map[string]string `json:"baseFiles,omitempty" doc:"With base: that revision's other files, by path, for each path files names: what its review diffs files against"`
-	Joins          *BlockDraftView   `json:"joins,omitempty" doc:"For POST /api/block/drafts/ask/plan: your open draft on the same block this change joins, so the plan holds both"`
+	Kind           string              `json:"kind"`
+	Name           string              `json:"name,omitempty"`
+	Declarations   string              `json:"declarations,omitempty" doc:"The exact declarations the change would publish"`
+	Files          map[string]string   `json:"files,omitempty" doc:"The draft's other files, by path"`
+	NeedsPerson    []string            `json:"needsPerson,omitempty" doc:"The codes only a person clears"`
+	NeedsPersonWhy string              `json:"needsPersonWhy,omitempty" doc:"The refusal catalog's plain words for each code in needsPerson, joined with '; ': what a page shows instead of the codes"`
+	Impact         []block.Affected    `json:"impact,omitempty" doc:"The consumers the change reaches, each with why: those a rebinding moves, those of an offering a brownfield adapter retires with the canonical offering they move to, or each use a refused delete or retire counts"`
+	Changed        []string            `json:"changed,omitempty" doc:"For a document kind such as settings: the dotted keys the change changes"`
+	PersonKeys     []string            `json:"personKeys,omitempty" doc:"For a document kind: the changed keys only a person changes (x-pacto-tier sensitive-person)"`
+	OwnedBy        string              `json:"ownedBy,omitempty" doc:"For settings: the GitOps tool that applies Pacto's release; the settings are still published to OCI and the operator applies them"`
+	GitOpsPath     string              `json:"gitOpsPath,omitempty" doc:"For settings with ownedBy: how that tool reads the chart keys the operator writes from the published declaration"`
+	Level          *BlockLevelChange   `json:"level,omitempty" doc:"For settings that change the profile: the write scale it moves along, what the new level adds and what stops"`
+	IntentDigest   string              `json:"intentDigest,omitempty" doc:"What POST /api/block/publish takes, with the same change"`
+	SignTicket     string              `json:"signTicket,omitempty" doc:"Starts the signing login once: /auth/sign?ticket=<signTicket>&return=<page>; present when the publish signs with your fresh login"`
+	Render         []map[string]any    `json:"render,omitempty" doc:"The objects the draft writes at its defaults, every secret value scrubbed"`
+	Refusals       []refusal.Refusal   `json:"refusals,omitempty"`
+	Notes          []block.Note        `json:"notes,omitempty" doc:"What the plan found that does not stop it, each with its code and next step, such as RouteServesNoEnvironment for a route whose gateway runs in no environment the service runs in"`
+	NotPublishable string              `json:"notPublishable,omitempty" doc:"Why the caller may not publish this change, in words, from the one permission check POST /api/block/publish runs (cold test 12 B8); absent when they may. A page disables its publish with it"`
+	Checks         []block.Note        `json:"checks,omitempty" doc:"Each check the plan could not pass alone, once: every note, then each code in needsPerson no note explains, with the refusal catalog's words and next step. What a page lists, one line per check with its field path"`
+	Grade          string              `json:"grade,omitempty" enum:"BREAKING,POTENTIAL_BREAKING,NON_BREAKING" doc:"How the declarations grade against the head of the block's repository, with the rules pacto diff applies; absent when nothing was graded"`
+	Base           string              `json:"base,omitempty" doc:"For a change that edits a published block (a plan, POST /api/block/drafts/plan and an ask's preview): the declarations of the revision it was planned on, its repository head when planned, what its review diffs declarations against"`
+	BaseFiles      map[string]string   `json:"baseFiles,omitempty" doc:"With base: that revision's other files, by path, for each path files names: what its review diffs files against"`
+	Changes        []block.FieldChange `json:"changes,omitempty" doc:"With base: every field the change sets against that revision, by dotted path, before and after in plain text, the declarations first, then each file's fields no earlier one named. The one diff every page, dialog and review shows"`
+	Joins          *BlockDraftView     `json:"joins,omitempty" doc:"For POST /api/block/drafts/ask/plan: your open draft on the same block this change joins, so the plan holds both"`
 }
 
 // BlockLevelChange is a settings change of profile: from and to on the
@@ -480,6 +481,10 @@ func (s *Server) registerBlockWrites(api huma.API, w BlockWriter) {
 		out.NotPublishable = notPublishable(mayPublish(requestFrom(ctx), w, c))
 		if err != nil {
 			return nil, planError(err, &out)
+		}
+		if s.opts.Blocks != nil {
+			// ponytail: a plain plan of a block with no readable published revision shows no diff, as a new block has none
+			_ = s.planBase(ctx, c, p, &out)
 		}
 		return &blockPlanOutput{Body: out}, nil
 	})

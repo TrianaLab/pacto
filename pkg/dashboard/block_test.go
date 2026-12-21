@@ -532,6 +532,10 @@ func TestBlockWriteRoutes(t *testing.T) {
 	if p.Declarations != "start: workload\n" || p.IntentDigest != "sha256:i" || p.SignTicket != "ticket" || p.Files["a.json"] != "{}" || p.NeedsPerson[0] != string(refusal.NotAllowed) {
 		t.Fatalf("plan = %+v", p)
 	}
+	// cold test 15 B2: a plain plan says its field changes too; a new block has every field new
+	if len(p.Changes) != 1 || p.Changes[0] != (block.FieldChange{Key: "start", To: "workload"}) {
+		t.Fatalf("changes = %+v", p.Changes)
+	}
 	// each code only a person clears comes with the catalog's words for it, so no page shows a bare code
 	if e, _ := refusal.Lookup(refusal.NotAllowed); p.NeedsPersonWhy != e.Meaning {
 		t.Fatalf("needsPersonWhy = %q", p.NeedsPersonWhy)

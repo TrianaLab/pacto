@@ -78,20 +78,16 @@ describe('agent drafts in Needs you', () => {
     expect(await actions.confirm('draft-withdraw:draft-3')).toEqual({ receipt: 'service legacy-billing: withdrawn' });
   });
 
-  // every demo draft opens on a non-empty before and after: the seeded agent draft accepts an offering not published yet
-  // (every field is new) and a person's ask edits a published service (only what it changes)
-  it('renders every demo draft as a non-empty before and after', async () => {
+  // cold test 15 B2: the review shows the server's one field diff (plan.changes), worked out from the head the plan read,
+  // so it never reads another revision of its own nor parses YAML; a draft that starts a block has every field new
+  it('renders a draft from the server\'s field changes, never from a revision it reads itself', async () => {
     installDrafts();
-    plan.mockResolvedValueOnce({ kind: 'offering', name: 's3-bucket', intentDigest: 'sha256:d', declarations: 'kind: offering\nname: s3-bucket\nversion: 0.1.0\nowner: team-storage\n' });
-    const seeded = await actions.plan('draft-publish:1-abc');
-    expect(seeded!.deltas!.length).toBeGreaterThan(0);
-    expect(seeded!.deltas).toContainEqual({ key: 'owner', from: '', to: 'team-storage' });
-    blockList.mockResolvedValue({ blocks: [{ name: 'payments-service', kind: 'service', ref: 'oci://r/payments-service:2.2.0' }] });
-    blockGet.mockResolvedValue({ declarations: 'service:\n  name: payments-service\n  size: small\n  retention: 30 days\n' });
-    plan.mockResolvedValueOnce({ kind: 'service', name: 'payments-service', intentDigest: 'sha256:e', declarations: 'service:\n  name: payments-service\n  size: large\n  retention: 90 days\n' });
-    const ask = await actions.plan('draft-publish:2-ask-0');
-    expect(ask!.deltas).toEqual([{ key: 'service.size', from: 'small', to: 'large' }, { key: 'service.retention', from: '30 days', to: '90 days' }]);
-    expect(blockGet).toHaveBeenCalledWith({ ref: 'oci://r/payments-service:2.2.0', detail: 'code' });
+    plan.mockResolvedValueOnce({ kind: 'offering', name: 's3-bucket', intentDigest: 'sha256:d', changes: [{ key: 'owner', from: '', to: 'team-storage' }] });
+    expect((await actions.plan('draft-publish:1-abc'))!.deltas).toEqual([{ key: 'owner', from: '', to: 'team-storage' }]);
+    plan.mockResolvedValueOnce({ kind: 'service', name: 'payments-service', intentDigest: 'sha256:e', declarations: 'service:\n  size: large\n' });
+    expect((await actions.plan('draft-publish:2-ask-0'))!.deltas).toEqual([]);
+    expect(blockList).not.toHaveBeenCalled();
+    expect(blockGet).not.toHaveBeenCalled();
   });
 
   it('never says Published for a publish that waits for a second signature', async () => {
@@ -140,16 +136,16 @@ describe('agent drafts in Needs you', () => {
     expect((await actions.plan('draft-publish:a1'))?.refused).toBe(mine.notPublishable);
   });
 
-  // cold test 12 B5: the review diffs against the revision the draft was planned on, never against an empty document
-  it('shows a one-field draft as exactly one changed field, against the base the server answers', async () => {
+  // cold test 15 B2: the card's See the changes and the reviewer's dialog read one diff, so they always agree
+  it('shows the same field changes on the draft card and in the review dialog', async () => {
     installDrafts();
-    const base = 'pactoVersion: "2.6"\nservice:\n  name: postgresql\n  owner: infra-data\nallowedAccounts: []\n';
-    plan.mockResolvedValue({ kind: 'offering', name: 'postgresql', intentDigest: 'sha256:f', base, declarations: base.replace('allowedAccounts: []', 'allowedAccounts: ["123456789012"]') });
-    const sp = await actions.plan('draft-publish:one');
-    expect(sp!.deltas).toEqual([{ key: 'allowedAccounts', from: '', to: '123456789012' }]);
-    expect(blockGet).not.toHaveBeenCalled();
-    // an offering's adapter lives in its producers file: the file diffs against the same revision
-    plan.mockResolvedValue({ kind: 'offering', name: 'postgresql', intentDigest: 'sha256:g', base, declarations: base, files: { 'producers.yaml': 'adapter: aws\nregion: eu\n' }, baseFiles: { 'producers.yaml': 'adapter: cnpg\nregion: eu\n' } });
-    expect((await actions.plan('draft-publish:two'))!.deltas).toEqual([{ key: 'adapter', from: 'cnpg', to: 'aws' }]);
+    const changes = [{ key: 'adapter', from: 'oci://r/cnpg@sha256:a', to: 'oci://r/rds@sha256:b' }, { key: 'allowedAccounts', from: '', to: '123456789012' }];
+    plan.mockResolvedValue({ kind: 'offering', name: 'postgresql', intentDigest: 'sha256:f', changes, declarations: 'v: 1\n', files: { 'producers.yaml': 'adapter: rds\n' } });
+    const { draftChanges } = await import('./drafts.ts');
+    const card = await draftChanges('one'), sp = (await actions.plan('draft-publish:one'))!;
+    expect(card.deltas).toEqual(changes);
+    expect(sp.deltas).toEqual(changes);
+    // the YAML behind the words, kept behind Code on both
+    expect([card.code, sp.code]).toEqual(['adapter: rds\n', 'adapter: rds\n']);
   });
 });

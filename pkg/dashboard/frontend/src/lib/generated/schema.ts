@@ -2590,6 +2590,14 @@ export interface components {
             };
             resourceQuota?: components["schemas"]["EnvLimitsResourceQuotaStruct"];
         };
+        "Block.FieldChange": {
+            /** @description Its published value, empty when the field is new */
+            from: string;
+            /** @description The field's dotted path */
+            key: string;
+            /** @description Its value after the change, empty when the change removes it */
+            to: string;
+        };
         "Block.FieldDetail": {
             binding?: string;
             default?: unknown;
@@ -3032,7 +3040,7 @@ export interface components {
             name: string;
         };
         BlockPlan: {
-            /** @description For a pending draft that edits a published block (POST /api/block/drafts/plan, and an ask's preview): the declarations of the revision the draft was planned on, what its review diffs declarations against */
+            /** @description For a change that edits a published block (a plan, POST /api/block/drafts/plan and an ask's preview): the declarations of the revision it was planned on, its repository head when planned, what its review diffs declarations against */
             base?: string;
             /** @description With base: that revision's other files, by path, for each path files names: what its review diffs files against */
             baseFiles?: {
@@ -3040,6 +3048,8 @@ export interface components {
             };
             /** @description For a document kind such as settings: the dotted keys the change changes */
             changed?: string[] | null;
+            /** @description With base: every field the change sets against that revision, by dotted path, before and after in plain text, the declarations first, then each file's fields no earlier one named. The one diff every page, dialog and review shows */
+            changes?: components["schemas"]["Block.FieldChange"][] | null;
             /** @description Each check the plan could not pass alone, once: every note, then each code in needsPerson no note explains, with the refusal catalog's words and next step. What a page lists, one line per check with its field path */
             checks?: components["schemas"]["Block.Note"][] | null;
             /** @description The exact declarations the change would publish */
@@ -5728,7 +5738,7 @@ export interface components {
             name: string;
         };
         DeliveryError: {
-            /** @description For a pending draft that edits a published block (POST /api/block/drafts/plan, and an ask's preview): the declarations of the revision the draft was planned on, what its review diffs declarations against */
+            /** @description For a change that edits a published block (a plan, POST /api/block/drafts/plan and an ask's preview): the declarations of the revision it was planned on, its repository head when planned, what its review diffs declarations against */
             base?: string;
             /** @description With base: that revision's other files, by path, for each path files names: what its review diffs files against */
             baseFiles?: {
@@ -5736,6 +5746,8 @@ export interface components {
             };
             /** @description For a document kind such as settings: the dotted keys the change changes */
             changed?: string[] | null;
+            /** @description With base: every field the change sets against that revision, by dotted path, before and after in plain text, the declarations first, then each file's fields no earlier one named. The one diff every page, dialog and review shows */
+            changes?: components["schemas"]["Block.FieldChange"][] | null;
             /** @description Each check the plan could not pass alone, once: every note, then each code in needsPerson no note explains, with the refusal catalog's words and next step. What a page lists, one line per check with its field path */
             checks?: components["schemas"]["Block.Note"][] | null;
             cli: string;

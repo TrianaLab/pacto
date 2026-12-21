@@ -20,8 +20,7 @@
   import { draftHref, draftTitle } from '../../data/api/drafts.ts';
   import { planAs, proposalOf, propose, proposeVerb, proposedSaid } from '../../kit/propose.ts';
   import Deltas from '../../kit/Deltas.svelte';
-  import { planDeltas } from '../../data/deltaWords.ts';
-  import type { Delta } from '../../data/changeFlow.ts';
+  import { planDeltas, planCode, type Delta } from '../../data/changeFlow.ts';
   import { knownAccounts } from '../../data/api/identity.ts';
   import { untrack } from 'svelte';
   import CanonEdit from './CanonEdit.svelte';
@@ -118,7 +117,7 @@
   $effect(() => { const e = bind; if (e) untrack(() => { const v = e === 'default' ? '' : e; open(v, impl.adapters.find((b) => (b.environment ?? '') === v)); }); });
   async function preview() {
     busy = true; reset();
-    try { const p = await planAs({ kind: 'offering', name, edit: $state.snapshot(edit) }, !!prop); refusals = refusalsOf(p, null); if (!refusals.length) { deltas = await planDeltas(p); plan = p; } }
+    try { const p = await planAs({ kind: 'offering', name, edit: $state.snapshot(edit) }, !!prop); refusals = refusalsOf(p, null); if (!refusals.length) { deltas = planDeltas(p); plan = p; } }
     catch (e) { refusals = refusalsOf(null, refusalOf(e)); } finally { busy = false; }
   }
   async function publish() {
@@ -143,7 +142,7 @@
   {#if mode === 'accounts'}<h2 tabindex="-1">Allowed cloud accounts <span class="more">{name}</span></h2>
     {#if !done}<p class="more">List the cloud accounts where {name} may create resources. Leave it empty to allow every account its producers run in.</p>
     {#if known.filter((a) => !listed.includes(a)).length}<p class="more" data-known-accounts>Accounts Pacto knows from its producers: {#each known.filter((a) => !listed.includes(a)) as a (a)}<button type="button" class="btn sm" data-add-account={a} onclick={() => addAccount(a)}>Add {a}</button>{' '}{/each}</p>{/if}{/if}
-  {:else}<h2 tabindex="-1">Change the adapter <span class="more">{name} · {scopeWords(impl, env)}</span></h2>{#if !done}
+  {:else}<h2 tabindex="-1">Change the adapter of {name}</h2><p class="more" data-bind-scope>{scopeWords(impl, env)}.</p>{#if !done}
     <div class="form"><label class="fld"><span>Adapter</span><select data-bind-pick={env || 'default'} value={choices.some((c) => c.ref === ref) ? ref : ''} data-path={env ? `adapters.${env}.ref` : 'adapter'} onchange={(e) => { ref = e.currentTarget.value; reset(); }}>{#if env}<option value="">{defLabel}</option>{:else}<option value="" disabled>Pick an adapter</option>{/if}{#each choices as c (c.ref)}<option value={c.ref}>{optLabel(c)}</option>{/each}</select></label></div>
     <details class="md"><summary>Use an adapter reference</summary><label class="fld"><span>Adapter reference</span><input data-bind-ref={env || 'default'} bind:value={ref} oninput={reset} placeholder="oci://registry/adapter:1.0.0@sha256:…" autocomplete="off" spellcheck="false"></label></details>
     {#if env && !ref.trim()}<p class="more" data-bind-default>{env} drops its own adapter and uses the default one. The plan removes the values only its own adapter took and lists them.</p>{/if}
@@ -160,7 +159,7 @@
     {#if removed.length}<ul class="rows" data-removed aria-label="Values the plan removes">{#each removed as n (n.path)}{@const e = /^adapters\.([^.]+)\./.exec(n.path ?? '')?.[1]}<li data-removed-path={n.path}><span class="t1">{labelOf(n.path ?? '')}{e ? ` in ${e}` : ''} will be removed</span><span class="s">the adapter bound there does not take it</span></li>{/each}</ul>{/if}
     {#if plan.impact?.length}<ul class="rows">{#each plan.impact as a (a.service)}<li><span class="t1">{a.service}</span><span class="s">{a.why}</span></li>{/each}</ul>{/if}
     {/if}
-  <details class="md"><summary>Code</summary><p class="more mono">{cli}</p>{#if plan && !done}<pre class="code">{plan.files?.['producers.yaml'] ?? plan.declarations}</pre>{/if}</details>
+  <details class="md"><summary>Code</summary><p class="more mono">{cli}</p>{#if plan && !done}<pre class="code">{planCode(plan)}</pre>{/if}</details>
   <div class="actions">{#if plan?.intentDigest && !done}<button type="button" class="btn primary" data-bind-pub="1" disabled={busy} onclick={publish}>{prop ? proposeVerb(prop) : `Publish the ${what}`}</button>{:else if !done}<button type="button" class="btn primary" data-bind-plan="1" disabled={busy || (mode === 'adapter' && !env && !ref.trim())} onclick={preview}>Plan the change</button>{/if}<AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button>{#if mode === 'adapter' && !env && !ref.trim()}<span class="more" data-why-disabled>Pick an adapter to plan the change.</span>{/if}</div>
 {/snippet}
 

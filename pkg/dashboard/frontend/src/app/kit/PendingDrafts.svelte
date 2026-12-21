@@ -22,9 +22,9 @@
   const hid = $derived(kind || (build ? 'build' : page.replace(/\W/g, '')));
   // cold test 14 B1: See the changes opens what the draft changes against the published revision, field by field, the same
   // planDeltas the review dialog shows, for the person who proposed it and the one who reviews it alike
-  let open = $state<{ title: string; deltas: Delta[] | null; refused: string }>({ title: '', deltas: null, refused: '' });
+  let open = $state<{ title: string; deltas: Delta[] | null; code: string; refused: string }>({ title: '', deltas: null, code: '', refused: '' });
   function see(d: (typeof mine)[number]) {
-    open = { title: draftTitle(d), deltas: null, refused: '' };
+    open = { title: draftTitle(d), deltas: null, code: '', refused: '' };
     openDialog({ kind: 'custom', label: open.title, body: changes });
     void draftChanges(d.id).then((c) => { if (open.title === draftTitle(d)) open = { ...open, ...c }; });
   }
@@ -39,5 +39,6 @@
   {:else if open.refused}<p class="callout warn" role="status" data-draft-refused>Pacto cannot show what this draft changes: {open.refused}</p>
   {:else if open.deltas?.length}<h3 class="h4">What changes</h3><Deltas d={open.deltas} />
   {:else}<p class="more" role="status">The draft changes nothing against what is published.</p>{/if}
+  {#if open.code}<details class="md" data-draft-code><summary>Code</summary><pre class="code">{open.code}</pre></details>{/if}
   <div class="actions"><button type="button" class="btn" data-dclose="1">Close</button></div>
 {/snippet}

@@ -347,26 +347,44 @@ func (s *Server) draftAuthor(ctx context.Context) (src, class string) {
 // against (cold test 12 B5): the revision d was planned on, which plan p of
 // it read again. A draft whose block was published again since is stale,
 // and an edit of a published block whose base cannot be read is refused
-// rather than compared with an empty document. A draft that starts or
-// removes a block, or changes an installation's own document, has no base
-// revision to compare with.
+// rather than compared with an empty document.
 func (s *Server) draftBase(ctx context.Context, d blockdraft.Draft, p block.Plan, out *BlockPlan) error {
 	if d.BaseDigest != "" && p.BaseDigest != d.BaseDigest {
 		return refusal.New(refusal.PlanStale, "draft", "the "+string(d.Kind)+" was published again since this draft was planned, so it would undo that publish: withdraw it and plan the change again")
 	}
-	if d.Change.Start != nil || (d.Change.Action != "" && d.Change.Action != block.ActionEdit) || slices.Contains(block.WholeDocumentKinds, d.Kind) {
-		return nil // a document kind's plan names the keys it changes (changed)
+	return s.planBase(ctx, d.Change, p, out)
+}
+
+// planBase sets out's base and its field changes against it (cold test 15
+// B2): the revision plan p of change c read as its head, the one source the
+// plan itself was made on, so a plain plan, an ask's preview and a draft's
+// review show one diff. A change that starts a block has no base, so every
+// field its declarations set is new; one that removes a block, or changes an
+// installation's own document, says what it changes otherwise (changed).
+func (s *Server) planBase(ctx context.Context, c block.Change, p block.Plan, out *BlockPlan) error {
+	if (c.Action != "" && c.Action != block.ActionEdit) || slices.Contains(block.WholeDocumentKinds, p.Kind) {
+		return nil
+	}
+	if c.Start != nil { // a new block: every field its declarations set is new
+		out.Changes = block.FieldChanges("declarations", nil, []byte(out.Declarations))
+		return nil
 	}
 	b, err := s.opts.Blocks.Base(ctx, p)
 	if err != nil {
 		return refusal.New(refusal.NotPublished, "draft", "Pacto cannot read the published revision this change edits, so it cannot show what it changes: "+err.Error())
 	}
 	out.Base = block.RedactSecrets(string(b.Declarations()))
-	for path := range out.Files {
+	out.Changes = block.FieldChanges("declarations", []byte(out.Base), []byte(out.Declarations))
+	for _, path := range slices.Sorted(maps.Keys(out.Files)) {
 		if out.BaseFiles == nil {
 			out.BaseFiles = map[string]string{}
 		}
 		out.BaseFiles[path] = block.RedactSecrets(string(b.Files[path]))
+		for _, f := range block.FieldChanges(path, []byte(out.BaseFiles[path]), []byte(out.Files[path])) {
+			if !slices.ContainsFunc(out.Changes, func(x block.FieldChange) bool { return x.Key == f.Key }) {
+				out.Changes = append(out.Changes, f) // the declarations' own file says each field once
+			}
+		}
 	}
 	return nil
 }
