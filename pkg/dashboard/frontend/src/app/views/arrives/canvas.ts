@@ -1047,7 +1047,9 @@ export function seedRevision(c: Canvas, svc: CNode, cfgs: readonly Seed[], deps:
   }
   for (const cfg of cfgs) for (const u of cfg.uses) {
     const a = `box:${svc.name}:${u}`, t = `box:${svc.name}:${cfg.name}`;
-    if (!c.edges.some((x) => x.kind === 'attach' && x.from === a && x.to === t) && c.nodes.some((x) => x.id === a) && c.nodes.some((x) => x.id === t)) c.edges.push({ id: `attach:${svc.name}:${u}:${cfg.name}`, kind: 'attach', from: a, to: t, pub: true });
+    // cold test 16 C6: an attachment is keyed by its unordered pair: a target naming its attachment and the attachment
+    // naming its target are one connection, drawn once in the direction met first, never once each way
+    if (!c.edges.some((x) => x.kind === 'attach' && ((x.from === a && x.to === t) || (x.from === t && x.to === a))) && c.nodes.some((x) => x.id === a) && c.nodes.some((x) => x.id === t)) c.edges.push({ id: `attach:${svc.name}:${u}:${cfg.name}`, kind: 'attach', from: a, to: t, pub: true });
   }
 }
 

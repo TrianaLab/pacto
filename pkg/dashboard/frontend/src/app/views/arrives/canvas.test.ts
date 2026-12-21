@@ -901,6 +901,12 @@ describe('seedRevision', () => {
     seedRevision(c, c.nodes[0], [{ name: 'db', offering: 'postgresql', uses: [] }, { name: 'x', offering: 'unknown', uses: [] }], [{ name: 'cache', offering: 'cache' }], (o) => o !== 'unknown');
     expect(c.nodes.map((n) => n.id)).toEqual(['stage:svc', 'box:svc:db', 'use:svc:cache']);
   });
+  it('cold test 16 C6: a target and its attachment naming each other are one attachment, and the service still uses the target', () => {
+    const c: Canvas = { env: 'test', scope: 'svc', nodes: [{ id: 'stage:svc', kind: 'service', name: 'svc', pub: true }], edges: [] };
+    seedRevision(c, c.nodes[0], [{ name: 'postgresql', offering: 'postgresql', uses: ['postgresql-certificate'], values: { 'tls.certificate': 'postgresql-certificate' } }, { name: 'postgresql-certificate', offering: 'certificate', uses: ['postgresql'], values: { target: 'postgresql' } }], [], () => true);
+    expect(c.edges.filter((e) => e.kind === 'attach').map((e) => [e.from, e.to])).toEqual([['box:svc:postgresql-certificate', 'box:svc:postgresql']]);
+    expect(connectionsOf(c, 'stage:svc').map((x) => x.text)).toContain('svc uses postgresql');
+  });
   it('r4 C10: a published box carries the values it was published with, a changed one keeps the draft', () => {
     const c: Canvas = { env: 'test', scope: 'svc', nodes: [{ id: 'stage:svc', kind: 'service', name: 'svc', pub: true }, { id: 'box:svc:db', kind: 'offering', name: 'db', offering: 'postgresql', pub: true, changed: true, values: { storage: '20' } }], edges: [] };
     seedRevision(c, c.nodes[0], [{ name: 'r', offering: 'http-route', uses: [], values: { gateway: 'edge', host: 'a.b' } }, { name: 'db', offering: 'postgresql', uses: [], values: { storage: '10' } }], [], () => true);

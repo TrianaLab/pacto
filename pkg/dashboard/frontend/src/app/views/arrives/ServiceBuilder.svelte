@@ -1197,7 +1197,7 @@
       <h2 class="h4" data-cb-pickh>{adding ? `Which service gets ${adding}?` : 'Which service?'}</h2>
       <p class="more">{adding ? `Pick the service that uses ${adding}, or start a new one: Pacto adds ${adding} to its draft, and nothing changes until you review and publish.` : 'Change one that already runs, or start a new one.'}</p>
       <!-- U29: an unfinished new service is offered to continue, never resumed on its own -->
-      {#each newDrafts(session.data?.user ?? '') as d (d)}<p><button type="button" class="btn sm" data-cb-resume={d} onclick={() => (scope = d)}>Continue your new service {d}</button></p>{/each}
+      {#each newDrafts(session.data?.user ?? '') as d (d)}<p><button type="button" class="btn sm" data-cb-resume={d} onclick={() => { scope = d; void tick().then(() => { const n = c.nodes.find((x) => x.kind === 'service' && x.name === d); if (n) { sel = n.id; tab = 'settings'; } }); }}>Continue your new service {d}</button></p>{/each}
       <label class="cb-f">A service that exists{#if more}<span class="more"> (type to find one of {plural(fleetNames?.total ?? names.length, 'service')})</span>{/if} <input list="cb-svcs" placeholder="Type its name" data-cb-pick oninput={(e) => { if (onlyName(e.currentTarget.value)) void pickService(e.currentTarget.value); }} onchange={(e) => void pickService(e.currentTarget.value)} /></label>{/if}
       <datalist id="cb-svcs">{#each names as n (n)}<option value={n}>{owners[n] ? `owned by ${owners[n]}` : ''}</option>{/each}</datalist>
       {#if can && !through}<h3 class="h4">Or start a new service</h3>
