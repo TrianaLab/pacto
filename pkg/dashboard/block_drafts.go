@@ -86,19 +86,20 @@ func publishChecked(r *http.Request, w BlockWriter, subject *DeclareWorkload, p 
 
 // BlockDraftView is one pending agent draft.
 type BlockDraftView struct {
-	ID             string    `json:"id" doc:"The draft's id"`
-	Kind           string    `json:"kind" doc:"The block's kind"`
-	Name           string    `json:"name,omitempty" doc:"The block's name"`
-	Author         string    `json:"author" doc:"Who planned the draft, as the server knew them"`
-	AuthorSource   string    `json:"authorSource" enum:"reviewed,token,local" doc:"How the server knew the author: reviewed by the apiserver, a verified token subject or the local user"`
-	ActorClass     string    `json:"actorClass" doc:"agent for an agent's draft, person for a person's ask (POST /api/block/drafts/ask); unsigned and never applied either way"`
-	IntentDigest   string    `json:"intentDigest" doc:"The plan's intent digest: publishing plans the change again and refuses one that moved"`
-	BaseDigest     string    `json:"baseDigest,omitempty" doc:"The head of the block's repository the draft was planned on, absent for a new block: its review diffs against this revision, and a draft whose block moved since is refused as stale"`
-	Fields         []string  `json:"fields,omitempty" doc:"The fields the draft changes, by dotted path, sorted: what its title says it changes"`
-	NotPublishable string    `json:"notPublishable,omitempty" doc:"Why you may not publish this draft, in words: you planned it yourself, or you may not publish this block. Absent when you may, or when this dashboard publishes nothing"`
-	Joined         string    `json:"joined,omitempty" doc:"On an ask: the id of your open draft on the same block this change joined, which now holds both changes (the same id on a store that replaces a draft in place; else that draft is closed and this one holds both)"`
-	CreatedAt      time.Time `json:"createdAt"`
-	ExpiresAt      time.Time `json:"expiresAt" doc:"After it the draft is no longer pending"`
+	ID             string         `json:"id" doc:"The draft's id"`
+	Kind           string         `json:"kind" doc:"The block's kind"`
+	Name           string         `json:"name,omitempty" doc:"The block's name"`
+	Author         string         `json:"author" doc:"Who planned the draft, as the server knew them"`
+	AuthorSource   string         `json:"authorSource" enum:"reviewed,token,local" doc:"How the server knew the author: reviewed by the apiserver, a verified token subject or the local user"`
+	ActorClass     string         `json:"actorClass" doc:"agent for an agent's draft, person for a person's ask (POST /api/block/drafts/ask); unsigned and never applied either way"`
+	IntentDigest   string         `json:"intentDigest" doc:"The plan's intent digest: publishing plans the change again and refuses one that moved"`
+	BaseDigest     string         `json:"baseDigest,omitempty" doc:"The head of the block's repository the draft was planned on, absent for a new block: its review diffs against this revision, and a draft whose block moved since is refused as stale"`
+	Fields         []string       `json:"fields,omitempty" doc:"The fields the draft changes, by dotted path, sorted: what its title says it changes"`
+	Set            map[string]any `json:"set,omitempty" doc:"The values the draft sets, by dotted path: what a page reopening the change starts from, so its dialog shows the pending values"`
+	NotPublishable string         `json:"notPublishable,omitempty" doc:"Why you may not publish this draft, in words: you planned it yourself, or you may not publish this block. Absent when you may, or when this dashboard publishes nothing"`
+	Joined         string         `json:"joined,omitempty" doc:"On an ask: the id of your open draft on the same block this change joined, which now holds both changes (the same id on a store that replaces a draft in place; else that draft is closed and this one holds both)"`
+	CreatedAt      time.Time      `json:"createdAt"`
+	ExpiresAt      time.Time      `json:"expiresAt" doc:"After it the draft is no longer pending"`
 }
 
 // BlockDraftList is one page of the pending drafts the viewer sees.
@@ -144,7 +145,15 @@ type blockDraftClosedOutput struct{ Body BlockDraftClosed }
 
 func draftView(d blockdraft.Draft) BlockDraftView {
 	return BlockDraftView{ID: d.ID, Kind: string(d.Kind), Name: d.Name, Author: d.Author, AuthorSource: d.AuthorSource, ActorClass: d.ActorClass,
-		IntentDigest: d.IntentDigest, BaseDigest: d.BaseDigest, Fields: changedFields(d.Change), CreatedAt: d.CreatedAt, ExpiresAt: d.ExpiresAt}
+		IntentDigest: d.IntentDigest, BaseDigest: d.BaseDigest, Fields: changedFields(d.Change), Set: setOf(d.Change), CreatedAt: d.CreatedAt, ExpiresAt: d.ExpiresAt}
+}
+
+// setOf is the values change c sets by dotted path, nil when it sets none.
+func setOf(c block.Change) map[string]any {
+	if c.Edit == nil || len(c.Edit.Set) == 0 {
+		return nil
+	}
+	return c.Edit.Set
 }
 
 // changedFields are the dotted paths change c sets or resets, sorted, then

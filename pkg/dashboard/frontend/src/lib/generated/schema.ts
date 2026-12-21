@@ -2989,6 +2989,10 @@ export interface components {
             name?: string;
             /** @description Why you may not publish this draft, in words: you planned it yourself, or you may not publish this block. Absent when you may, or when this dashboard publishes nothing */
             notPublishable?: string;
+            /** @description The values the draft sets, by dotted path: what a page reopening the change starts from, so its dialog shows the pending values */
+            set?: {
+                [key: string]: unknown;
+            };
         };
         BlockDraftWithdrawInput: {
             /** @description The draft's id */

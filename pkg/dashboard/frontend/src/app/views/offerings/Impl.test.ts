@@ -252,6 +252,28 @@ it('previews a second proposal with the first change of the open draft, field by
   } finally { session.data = was; vi.restoreAllMocks(); }
 });
 
+// cold test 15 C16: the person's open draft is the stored object the views read: the accounts line and the row it changes say
+// pending in your draft, and the dialog reopened starts from the values the draft holds
+it('reads the open draft: pending badges and a dialog that starts from its values', async () => {
+  const { session } = await import('../../../lib/session.svelte.ts');
+  const was = session.data;
+  session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
+  (await import('../../data/core.ts')).forget();
+  vi.spyOn(api, 'blockDrafts').mockResolvedValue({ drafts: [{ id: 'd1', kind: 'offering', name: 'postgresql', author: 'alice@example.com', authorSource: 'reviewed', actorClass: 'person', intentDigest: 'sha256:a', createdAt: '', expiresAt: '',
+    fields: ['adapter', 'allowedAccounts'], set: { allowedAccounts: ['123456789012'] }, notPublishable: 'you planned this draft yourself' }], hidden: 0, asOf: '' } as never);
+  try {
+    at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } });
+    const t = at(ImplEdit as never, { impl, name: 'postgresql', owner: 'infra-data' });
+    for (let i = 0; i < 4; i++) await settle();
+    expect(t.querySelector('#off-accounts [data-pending-draft]')).not.toBeNull();
+    expect(t.querySelectorAll('[data-impl-row] [data-pending-draft]').length).toBe(1);
+    t.querySelector<HTMLButtonElement>('[data-accounts-edit]')!.click(); flushSync();
+    const dlg = document.querySelector('[role=dialog]')!;
+    expect(dlg.querySelector('[data-draft-start]')!.textContent).toContain('Change adapter and allowed accounts of offering postgresql');
+    expect([...dlg.querySelectorAll<HTMLInputElement>('input')].map((i) => i.value)).toContain('123456789012');
+  } finally { session.data = was; vi.restoreAllMocks(); }
+});
+
 // builder round 10 C26: one row per environment override, each box opening its detail, the status in plain words
 it('draws one row per environment override whose boxes open their detail, with the proof in plain words', () => {
   const t = at(Impl as never, { impl: { ...impl, adapters: [impl.adapters[0], { ...impl.adapters[0], environment: 'test', at: 'adapters.test.ref', ref: 'oci://r/cnpg@sha256:b', version: '1.1.1' }, { ...impl.adapters[1], conformance: { state: 'notConformant', reason: 'render or live leg failed' }, values: { region: 'eu-west-1' } }] }, name: 'postgresql' });

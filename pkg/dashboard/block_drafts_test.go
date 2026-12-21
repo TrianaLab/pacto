@@ -469,6 +469,8 @@ func TestBlockDraftOneStoredObject(t *testing.T) {
 	postJSON(t, base+"/api/block/drafts/ask", BlockChangeInput{Kind: "service", Name: "seen", Edit: map[string]any{"service.summary": "on aws"}}, http.StatusOK, &first)
 	postJSON(t, base+"/api/block/drafts/ask/plan", BlockChangeInput{Kind: "service", Name: "seen", Edit: map[string]any{"service.owner.dri": "ana"}}, http.StatusOK, &preview)
 	expect(t, preview.Joins != nil && preview.Joins.ID == first.ID && slices.Equal(preview.Joins.Fields, []string{"service.summary"}), "the preview joins %+v", preview.Joins)
+	// cold test 15 C16: the draft says the values it sets, so a dialog reopening the change starts from them
+	expect(t, first.Set["service.summary"] == "on aws", "set = %v", first.Set)
 	expect(t, strings.Contains(preview.Declarations, "on aws") && strings.Contains(preview.Declarations, "ana"), "the preview plans the first change too: %q", preview.Declarations)
 	// cold test 15 B2: two changes planned on one draft are both said field by field, against the published revision
 	keys := func(cs []block.FieldChange) (out []string) {
