@@ -27,3 +27,19 @@ describe('LogView', () => {
     expect((await show()).querySelector('[data-logs-why]')!.textContent).toContain('down');
   });
 });
+
+// cold test 15 C11: a temporary environment's logs leave out lines from before it started
+describe('sinceLines', () => {
+  it('drops lines stamped before the start and keeps unstamped ones', async () => {
+    const { sinceLines } = await import('./LogView.svelte');
+    const l = ['2026-11-09T11:55:00Z INFO starting', 'a line with no stamp', '2026-11-09T13:04:00Z INFO GET /healthz 200'];
+    expect(sinceLines(l, '2026-11-09T13:03:00Z')).toEqual({ lines: [l[1], l[2]], dropped: 1 });
+    expect(sinceLines(l, '')).toEqual({ lines: l, dropped: 0 });
+  });
+  it('says what it left out', async () => {
+    vi.spyOn(api, 'deliveryLogs').mockResolvedValue({ pods: [{ pod: 'web-0', lines: ['2026-11-09T11:55:00Z INFO starting', '2026-11-09T11:56:00Z INFO up'] }] } as never);
+    const t = document.createElement('div'); document.body.append(t); apps.push(mount(LogView, { target: t, props: { ns: 'preview-1', svc: 'web', since: '2026-11-09T13:03:00Z' } })); await settle();
+    expect(t.textContent).toContain('Pod web-0: nothing written since the environment started. 2 lines from before the environment started are left out');
+    expect(t.querySelector('[data-logs-pod]')).toBeNull();
+  });
+});
