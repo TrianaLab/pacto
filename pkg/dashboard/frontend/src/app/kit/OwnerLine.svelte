@@ -6,7 +6,8 @@
   // (POST /api/block/drafts/ask, through kit/propose.ts), which waits in the Review group of a person who may publish it.
   import type { BlockChangeBody } from '../../lib/api.ts';
   import { propose, proposedSaid } from './propose.ts';
-  import { actor, canChange } from '../../lib/session.svelte.ts';
+  import { actor, canChange, access } from '../../lib/session.svelte.ts';
+  import WhoCan from './WhoCan.svelte';
   import { refusalOf } from '../data/errors.ts';
   import { AGENTS_PROPOSE } from './agentGuard.ts';
   import { claimHead, deciderSaid, isTeamClaim, orList, ownerOnlySaid } from './kit.ts';
@@ -46,5 +47,6 @@
 <!-- the conflict's sentence is one flex item, so its team links wrap with the words instead of shrinking letter by letter -->
 {#if claims.length > 1 && line}<span class="owner-line more" data-owner-conflict={claims.join(' ')}><span>{claimHead(claims, what)} {#each claims as c, i (c)}{i ? (i === claims.length - 1 ? ' and ' : ', ') : ''}{#if isTeamClaim(c)}<a href="#/teams/{encodeURIComponent(c)}">{c}</a>{:else}{c}{/if}{/each}. Ask them to agree.{deciderSaid(team)}</span></span>{/if}
 {#if actor().agent}{#if line && claims.length < 2}<span class="owner-line more" data-owner={team}>{AGENTS_PROPOSE}</span>{/if}
+{:else if access(owner).may === 'view'}{#if line && claims.length < 2}<span class="owner-line more" data-owner={team} data-view-only>Owned by team {team}. {access(owner).why.startsWith('Pacto is still') ? access(owner).why : 'You have view-only access.'}</span>{/if}{#if asks.length}<WhoCan {owner} />{/if}
 {:else if canChange(owner)}{#if line && claims.length < 2}<span class="owner-line more" data-owner={team}>Owned by team {team}. You can change it.</span>{/if}
 {:else}{#if line && claims.length < 2}<span class="owner-line more" data-owner={team}>{ownerOnlySaid(team)}</span>{/if}{#if asks.length === 1}<button type="button" class="btn{primary ? ' primary' : ''}{sm ? ' sm' : ''}" data-ask="1" aria-label={of ? `${asks[0].label} ${of}` : undefined} disabled={busy} title="{asks[0].label}: the {team} team reviews it" onclick={() => ask(asks[0])}>{askSaid}</button>{:else if asks.length}<MenuButton label={askSaid} aria={of ? `${askSaid} ${of}` : undefined} btn="sm" data={{ 'data-ask': '1' }}>{#each asks as a (a.label)}<button type="button" class="ovm-i ovm-ask" disabled={busy} onclick={(e) => ask(a, e)}>Ask to {lc(a.label)}</button>{/each}</MenuButton>{/if}{#if said}<span class="more" role="status">{said}</span>{/if}{/if}

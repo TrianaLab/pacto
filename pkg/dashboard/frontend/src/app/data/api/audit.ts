@@ -1,6 +1,6 @@
 // The Audit log vocabulary and the one read of an object's events (frontend-01): what an event is in words, when, who,
 // where its object lives and its signature, shared by the Audit log page and every page's Audit log section.
-import { actorWord } from '../../../lib/format.ts';
+import { identity, operationName } from '../../kit/human.ts';
 import { api } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
@@ -27,8 +27,11 @@ const ACT_SUFFIX = /^(\d+\.\d+\.\d+)-(?:refused|requested|signed|approved|reject
 export const audVer = (e: { tags?: string[] | null }) => (e.tags?.[0] ?? '').replace(ACT_SUFFIX, '$1');
 // When, on the reader's clock, written as every page writes a time (localStamp, cold test 5 M10).
 export const audWhen = (t: string) => localStamp(t);
-export const actorShort = (a?: string) => actorWord((a || 'unknown').replace(/ on behalf of .*/, ''));
-export const onBehalf = (a?: string) => (a && / on behalf of /.test(a) ? a.split(' on behalf of ')[1] : '');
+// who did it and on whose behalf, through the one humanizer (kit/human.ts identity, U24): never oidc: or agent: prefixes
+export const actorShort = (a?: string) => identity((a || 'unknown').replace(/ on behalf of .*/, ''));
+export const onBehalf = (a?: string) => (a && / on behalf of /.test(a) ? identity(a.split(' on behalf of ')[1]) : '');
+// what an event is about, in words: a day-2 operation's generated name reads "Restart of payments" (U24)
+export const audObject = (e: { object?: string; repository: string }) => operationName(e.object || e.repository);
 // Where an event's object lives on the dashboard: a contract's page, an offering, the settings, a data source, else the
 // service it is about.
 export function audObjHref(e: AuditEvent): string {

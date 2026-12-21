@@ -6,7 +6,10 @@ window.__vqa = function () {
   const REP = []; window.__vqaReports = REP; // report-only categories (*-report) never fail a check; vqa.mjs lists them
   // a pending category (window.__vqaPending) reports in every job and fails only in the jobs that own it; the preview-1
   // fix batch emptied the default, so raw-code, dead-end and the layout rules fail in every job
-  const PEND = new Set(window.__vqaPending ?? []);
+  // raw-id and code-btn (unified audit round 1, lane 1) report until lane 3 adopts the humanizer and the Code button on its
+  // last views (the Settings version chip, Build > Registry's signers, the drill's code row, a producer's declaration on
+  // Sources); the lane that clears the last hit empties this default and both categories fail in every job
+  const PEND = new Set(window.__vqaPending ?? ['raw-id', 'code-btn']);
   const add = (cat, el, msg) => { const d = desc(el); const k = cat + '|' + d + '|' + msg.replace(/\d+/g, '#'); if (seenKey.has(k)) return; seenKey.add(k); (/-report$/.test(cat) || PEND.has(cat) ? REP : F).push({ cat, el: d, msg }); };
   const desc = (el) => { if (!el || el.nodeType !== 1) return '?'; const c = (typeof el.className === 'string' ? el.className : el.getAttribute('class') || '').trim().split(/\s+/).filter(Boolean).slice(0, 3).join('.'); let host = el.parentElement; let hp = ''; for (let i = 0; host && i < 3; i++, host = host.parentElement) { const hc = (typeof host.className === 'string' ? host.className : host.getAttribute('class') || '').trim().split(/\s+/)[0]; if (host.id || hc) { hp = (host.id ? '#' + host.id : '.' + hc) + ' > '; break; } } const t = (el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40); return `${hp}${el.tagName.toLowerCase()}${el.id ? '#' + el.id : ''}${c ? '.' + c : ''} "${t}"`; };
   const de = document.documentElement; const vw = de.clientWidth;
@@ -307,6 +310,22 @@ window.__vqa = function () {
   for (const root of scope) for (const el of root.querySelectorAll('button, a[href], [role=button], [role=tab], [role=menuitem], [role=option], summary')) { if (!el.checkVisibility() || el.closest('[aria-hidden=true], [data-vqa-overlay]')) continue;
     const lb = el.getAttribute('aria-labelledby'); const named = (el.textContent || '').trim() || (el.getAttribute('aria-label') || '').trim() || (el.getAttribute('title') || '').trim() || (lb && lb.split(/\s+/).some((id) => document.getElementById(id)?.textContent.trim())) || [...el.querySelectorAll('img[alt], svg title, svg[aria-label]')].some((x) => (x.getAttribute('alt') || x.getAttribute('aria-label') || x.textContent).trim());
     if (!named) add('no-name', el, 'icon-only control without an accessible name'); }
+  // aria-ref (unified audit round 1, U05 and U46): aria-describedby and aria-labelledby name only ids on the page, and an open
+  // menu button (aria-haspopup=menu, aria-expanded=true) controls a role=menu whose actions are menuitems
+  for (const root of scope) { for (const el of root.querySelectorAll('[aria-describedby], [aria-labelledby]')) { if (!el.checkVisibility() || el.closest('[aria-hidden=true], [data-vqa-overlay]')) continue;
+      for (const a of ['aria-describedby', 'aria-labelledby']) for (const id of (el.getAttribute(a) || '').split(/\s+/).filter(Boolean)) if (!document.getElementById(id)) add('aria-ref', el, `${a} names #${id}, which is not on the page`); }
+    for (const b of root.querySelectorAll('[aria-haspopup=menu][aria-expanded=true]')) { const l = document.getElementById(b.getAttribute('aria-controls') || '') || b.nextElementSibling;
+      if (!l || l.getAttribute('role') !== 'menu') add('aria-ref', b, 'an open menu button controls no role=menu');
+      else if ([...l.querySelectorAll('button, a[href]')].some((x) => x.checkVisibility() && x.getAttribute('role') !== 'menuitem')) add('aria-ref', b, 'an open menu holds an action that is no menuitem'); } }
+  // code-btn (unified audit round 1, U35, RC31): a page that shows generated declarations (a YAML fold or a Code view on the
+  // page itself, not in a dialog) carries the Code button in its page header, as every other such page does
+  { const v = document.querySelector('main .view.on') || document.querySelector('#app');
+    const yaml = v && [...v.querySelectorAll('details > summary, pre.code, [data-cf-yaml]')].find((x) => !x.closest('[role=dialog], .drawer, #dlg-root') && (x.tagName !== 'SUMMARY' || /\bYAML\b/.test(x.textContent || '')));
+    if (yaml && !v.querySelector('.ph .code-btn, .ph-actions .code-btn')) add('code-btn', yaml, 'the page shows generated declarations but its header has no Code button'); }
+  // state-mix (U47, RC41): a control that is the current choice never draws as disabled (greyed): selected and disabled
+  // are distinct states
+  for (const root of scope) for (const el of root.querySelectorAll('button:is([aria-pressed=true],[aria-checked=true],[aria-current]):not([aria-current=false])')) { if (!el.checkVisibility()) continue;
+    if (parseFloat(getComputedStyle(el).opacity) < 0.9) add('state-mix', el, 'the current choice draws greyed like a disabled control'); }
   // empty-error: an empty state never reads or looks like an error, and an error ([role=alert]) never reads like an empty list
   for (const root of scope) { for (const el of root.querySelectorAll('.empty, [class*="-empty"], [class*="empty-"]')) { if (!el.checkVisibility()) continue; const t = (el.innerText || '').trim();
       if (el.closest('[role=alert]') || /\b(failed|error|couldn.t|could not|unreachable|denied)\b/i.test(t)) add('empty-error', el, `empty state reads like an error: "${t.slice(0, 60)}"`); }
@@ -390,6 +409,14 @@ window.__vqaPathCats = function (add, vis, srOnly) {
       for (const m of t.match(CODE_RE) || []) if (CODES.has(m) && (inErr || /[a-z][A-Z]/.test(m))) hit.add(m); /* a one-word code (Refused) is a code only inside a refusal */
       if (inErr) { const m = t.trim().match(/\b([A-Z][a-z0-9]+(?:[A-Z][a-z0-9]+)+)[.:]?$/); if (m) hit.add(m[1]); } /* an UpperCamel token followed by nothing human: the end of its text (a kind before a name is a word) */
       for (const m of hit) add('raw-code', pe, `the reader sees the code ${m}${CODES.has(m) ? '' : ' (UpperCamel, not in the catalog)'} as written: "${(pe.closest('p, li, div, section') || pe).textContent.trim().replace(/\s+/g, ' ').slice(0, 90)}"`); } }
+  // raw-id (unified audit round 1, U24, RC22): no visible text shows a finding code (INTERFACE_PROTOCOL_MISMATCH), an
+  // identity's prefix (oidc:, agent:) or a day-2 operation's generated name (payments-restart-50-restart): each reads
+  // through the one humanizer (src/app/kit/human.ts). A name in mono (an environment variable, a key) is a value, not copy.
+  { const SKIP = 'pre, code, kbd, textarea, script, style, svg, .mono, .codeview, .cv, [data-vqa-overlay], #pacto-signin, .visually-hidden, .sr-only';
+    const RAW = [[/\b[A-Z][A-Z0-9]+(?:_[A-Z0-9]+){2,}\b/, 'a code'], [/(?:^|[\s(])(?:oidc|agent):[\w@.-]+/, "an identity's prefix"], [/\b[a-z][\w-]*-(restart|freeze|unfreeze|pause|resume|scale-override|rotate-secret)-\d+-\1\b/, "an operation's generated name"]];
+    const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n = tw.nextNode(); n; n = tw.nextNode()) { const t = n.data; if (!t || t.trim().length < 4) continue; const pe = n.parentElement; if (!pe || pe.closest(SKIP) || !vis(pe) || srOnly(pe)) continue;
+      for (const [re, what] of RAW) { const m = t.match(re); if (m) add('raw-id', pe, `the reader sees ${what} as written, ${m[0].trim()}: "${t.trim().replace(/\s+/g, ' ').slice(0, 90)}"`); } } }
   // dead-end: a notice, empty state, callout or refusal message that says something cannot happen (no, not, none, yet,
   // cannot, unknown, refused...) holds a link or an enabled button that moves the reader forward, inside it or in the
   // actions row right after it. A loading line (… / aria-busy) and a success are no dead ends. Amendment 2026-12-17.
@@ -581,4 +608,3 @@ window.__vqaDupCtl = function () {
   }
   return out;
 };
-

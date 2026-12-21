@@ -47,6 +47,21 @@ export const tzLabel = () => { try { const tz = Intl.DateTimeFormat().resolvedOp
 export const localTime = (t: number) => localStamp(new Date(t).toISOString()).slice(11, 16);
 export const localStamp = (iso?: string) => { const t = Date.parse(iso ?? ''); return Number.isNaN(t) ? (iso ?? '') : new Date(t - new Date(t).getTimezoneOffset() * 6e4).toISOString().slice(0, 16).replace('T', ' '); };
 export const when = localStamp;
+// localClock: a time of day a server writes in UTC inside a sentence ("every day at 02:00 UTC") reads on the reader's clock,
+// as every other time does (unified audit round 1, U39, RC34): "every day at 03:00"; the zone label names it once
+export const localClock = (text: string, at = new Date()) => text.replace(/\b([01]?\d|2[0-3]):([0-5]\d) ?UTC\b/g, (_, h: string, m: string) => {
+  const d = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate(), +h, +m));
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+});
+// isoStamp: a time in an export (a CSV, a copied command): ISO 8601 on the reader's clock with its offset, so the file
+// states its zone (2026-11-23T03:00:00+01:00)
+export const isoStamp = (iso?: string) => {
+  const t = Date.parse(iso ?? ''); if (Number.isNaN(t)) return iso ?? '';
+  const off = -new Date(t).getTimezoneOffset(), sign = off < 0 ? '-' : '+', a = Math.abs(off);
+  return `${new Date(t + off * 6e4).toISOString().slice(0, 19)}${sign}${String(Math.floor(a / 60)).padStart(2, '0')}:${String(a % 60).padStart(2, '0')}`;
+};
+// dateOnly: a date a form field and a command both show, written one way (2026-11-23), never the browser's own format
+export const dateOnly = (iso?: string) => localStamp(iso).slice(0, 10);
 // asOfText for a server asOf: the same format; no asOf, no text.
 export const asOfText = (iso?: string) => (iso ? localStamp(iso) : '');
 // money is an amount in its currency code, cents only under 10 (the reader's locale)
@@ -177,6 +192,12 @@ export const GLOSS: Record<string, [string, string]> = {
   owner: ['Owner (team)', 'The team that owns a service or a block. Who signed a version is shown apart, as signed by.'],
   render: ['Render', 'Turn a request into the resources that run: a claim for postgresql becomes a database instance, with only what the offering allows.'],
   xrd: ['XRD', 'Composite resource definition: the Crossplane type an offering is published as.'],
+  // the words testers met unexplained (unified audit round 1, U48)
+  trust: ['Trust', 'Whether Pacto accepts who signed something: a trusted publisher or signer is one a person on team platform added in Settings.'],
+  member: ['Member cluster', 'A cluster that joined this installation: Pacto reads it and its Stages can place versions on it.'],
+  reapprove: ['Re-approve', 'Approve a change again after what it depends on moved, such as a newer scan or a new version of the gate.'],
+  seen: ['Seen through', 'The data source that showed Pacto something, such as Argo CD or a cluster: where the fact comes from.'],
+  door: ['Start', 'How a new service, offering or golden path begins in Build: from scratch, from a golden path or from something already running.'],
 };
 
 // The Glossary dialog's entries: the lexicon first (its words are the visible ones), then every other term of GLOSS

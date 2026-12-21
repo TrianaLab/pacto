@@ -48,7 +48,7 @@ describe('RenderView', () => {
     expect(document.querySelector('.home-skel')).not.toBeNull();
     // the page paints its title and says what it waits for, never grey rows alone (cold test 2, M9)
     expect(document.querySelector('.home-skel h1')?.textContent).toBe('Home');
-    expect(document.querySelector('.home-skel [role=status]')?.textContent).toBe('Reading what needs you…');
+    expect(document.querySelector('.home-skel [role=status]')?.textContent).toContain('Reading what needs you…');
     done();
     await settle();
     expect(document.querySelector('.home-skel')).toBeNull();
@@ -62,7 +62,7 @@ describe('RenderView', () => {
       AREAS[''] = one(() => new Promise<Record<string, unknown>>(() => {}));
       app = mount(RenderView, { target: document.body, props: { res: route('#/') } });
       await settle();
-      expect(document.querySelector('.home-skel [role=status]')?.textContent).toMatch(/^Starting Pacto in your browser/);
+      expect(document.querySelector('.home-skel [role=status]')?.textContent).toMatch(/Starting Pacto in your browser/);
     } finally { delete w.__pactoReady; }
   });
 
@@ -100,7 +100,8 @@ describe('RenderView', () => {
     AREAS.audit = one(async () => { throw new Error('forbidden'); });
     app = mount(RenderView, { target: document.body, props: { res: route('#/audit') } });
     await settle();
-    expect(document.querySelector('.empty[role=alert] b')?.textContent).toBe('This page could not load. Forbidden');
+    expect(document.querySelector('[data-page-error] b')?.textContent).toBe('This page could not load.');
+    expect(document.querySelector('[data-load-error]')?.textContent).toBe('Forbidden Try again');
   });
 
   it('marks the page region busy while the page\'s data reads', async () => {

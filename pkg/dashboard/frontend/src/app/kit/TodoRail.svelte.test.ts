@@ -60,7 +60,7 @@ describe('TodoRail', () => {
   it('leads each item with its action, offers one small button, the first row\'s primary, and folds Fix after three', () => {
     const svcs = ['a', 'b', 'c', 'd', 'e'];
     const findings = svcs.map((s) => ({ code: 'READINESS_BELOW_MINIMUM', category: 'readiness', severity: 'warning', service: s, summary: 'Readiness is below its minimum', reason: 'readiness scores 50, below its minimum of 80', entity: { key: `service:${s}`, label: s, owner: 'payments' } })) as never;
-    const waits = [{ svc: 'e', ver: '1.3.0', env: 'prod', dim: 'readiness', why: 'Readiness 50 of 80: Problem', href: '#/stages/e/prod' }];
+    const waits = [{ svc: 'e', ver: '1.3.0', env: 'prod', dim: 'readiness', why: 'Readiness 50, minimum 80: Problem', href: '#/stages/e/prod' }];
     const decisions = [{ key: 'prod/op', svc: 'pay', ver: '2.2.0', env: 'prod', type: 'delivery.pacto.trianalab.io/promote', title: 'Approve pay 2.2.0 to prod', why: 'every caller accepts it', href: '#/delivery/decisions/op', acts: [['approve:prod/op', 'Approve'], ['hold:prod/op', 'Reject']] as [string, string][] }];
     const app = mount(TodoRail, { target: document.body, props: { probs: [], model: attentionOf(input([], { findings, waits, decisions })) } });
     flushSync();

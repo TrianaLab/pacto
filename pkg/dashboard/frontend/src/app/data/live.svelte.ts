@@ -8,12 +8,13 @@ import { live, observe, editing } from '../../lib/live.svelte.ts';
 import { setSnapshot, forget } from './core.ts';
 import { frame, fromOverview, loadInbox, loadFrame } from './frame.svelte.ts';
 import { isOffline } from '../router.ts';
+import { bootParam } from './bootParam.ts';
 
 export { live, editing };
 export const POLL_FAST = 2000;
 export const POLL_NORMAL = 10000;
 
-export const poll = $state({ paused: new URLSearchParams(location.search).get('live') === '0', discovering: false });
+export const poll = $state({ paused: bootParam('live') === '0', discovering: false });
 
 let timer: ReturnType<typeof setTimeout> | undefined;
 let busy = false;

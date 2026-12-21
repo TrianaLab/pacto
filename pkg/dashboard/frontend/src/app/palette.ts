@@ -2,6 +2,7 @@
 import type { PaletteItem } from './ui.svelte.ts';
 import { BUILD_GOALS as G, doorOf } from './kit/vocab.ts';
 import { GLOSSARY, addDataHref } from './kit/kit.ts';
+import { SETI, setWords } from './data/api/settings.ts';
 
 export type Group = { g: string; list: PaletteItem[]; n: number };
 
@@ -27,10 +28,14 @@ export const PAL_ACTIONS: PaletteItem[] = [
   // a change of a service you have not named yet: Build a service asks which (cold test 1, B4/B5). Restore has no
   // command of its own: it is an action on a backed-up data box, so the search lists those boxes (databox.ts boxCommands)
   A('Preview a change', '#/build/service', 'preview temporary environment try a change before it ships change a service edit'),
+  // the lenses and lists Home draws (unified audit round 1, U16): each is a command, so a search for what it shows lands on it
+  A('Security: vulnerabilities across the fleet', '#/?show=all&lens=security', 'security vulnerabilities vulnerability cve cves advisories advisory exceptions vex scan', 2),
+  A('Services found running with no contract', '#/?show=all&lens=inferred', 'undeclared uncontracted found running inferred no contract discovered workloads'),
+  A('Switch person', 'menu:user', 'switch person change user sign in as another persona who am i'),
   A('Home grouped by domain', '#/?group=domain', 'services domains map list', 1), A('Home grouped by team', '#/?group=team', 'owners teams who owns what', 1), A('Home grouped by environment', '#/?group=env', 'environments clusters hub members', 1),
   A('Open settings', '#/settings', 'installation parameters, chart values, Helm, OIDC, agents, break glass, emergency access'), A('Go to Home', '#/', 'home my work overview start page', 1),
   A('Home: everything', '#/?show=all', 'overview fleet map platform'),
-  A('Go to Delivery', '#/delivery', 'inbox approve decisions waiting confirm promote restart freeze unfreeze roll back stage'), A('Go to Metrics', '#/metrics', 'stats verdicts lead time cost run records'),
+  A('Go to Delivery', '#/delivery', 'inbox approve decisions waiting confirm promote restart freeze unfreeze roll back stage'), A('Go to Metrics', '#/metrics', 'stats verdicts lead time cost run records change failure rate deploy frequency deployment frequency dora time to restore mttr'),
   A('Open the audit log', '#/audit', 'registry artifacts signatures history'), A('Open the data sources', '#/sources', 'connect clusters providers coverage registry share export starter catalog'), A('Open the glossary', 'gloss:', 'words terms meaning what does mean'),
   A('Show everything on Home', 'scope:fleet'), A('Show my team on Home', 'scope:me', 'my work what needs you queue decide fix review'),
   A('Switch theme', 'theme', 'dark light mode'), A('Show keyboard shortcuts', 'help', 'keys'),
@@ -43,7 +48,12 @@ export const PAL_ACTIONS: PaletteItem[] = [
 export function svcCommands(n: string, may = true): PaletteItem[] {
   const e = encodeURIComponent(n), b = `#/services/${e}?edit=1`;
   return [...(may ? [A(`Change ${n}`, b, 'change edit modify update try a change'), A(`Add a database to ${n}`, addDataHref(n), 'add data database resource postgres postgresql cache queue bucket request offering'),
-    A(`Preview a change to ${n}`, b, 'preview temporary environment try a change before it ships')] : []),
+    A(`Add a cache to ${n}`, addDataHref(n).replace('find=database', 'find=cache'), 'add cache redis memcached valkey'),
+    A(`Preview a change to ${n}`, b, 'preview temporary environment try a change before it ships'),
+    // its day-2 operations (U16): each opens on its page with the operation's own confirm (views/entity OpsGroup ?op=)
+    ...([['restart', 'Restart'], ['pause', 'Freeze'], ['resume', 'Unfreeze'], ['scale-override', 'Scale']] as const).map(([op, v]) => A(`${v} ${n}`, `#/services/${e}?op=${op}`, `${v.toLowerCase()} ${op} operation day 2 day-2`))] : []),
+    // what runs and whether it matches its contract
+    A(`Runtime of ${n}`, `#/services/${e}`, 'runtime conforms conformance readiness what runs pods running'),
     // its delivery under the product's verbs (cold test 3 M22): its page names what runs where and holds the decision waiting
     A(`Deliver ${n}`, `#/services/${e}`, 'deliver promote release ship approve')];
 }
@@ -58,6 +68,8 @@ export const restoreTarget = (text: string) => text.replace(RESTORE_RE, ' ').rep
 
 // Every glossary word as a result (#600 M16 phase 3): its word and its old names find it ('rung' finds Step), never
 // its sentence, so a name in an example does not pull the word in; it opens the Glossary on that word.
+// Every setting as a result (U16): its label, its key in words and its help find it, and it opens Settings filtered to it
+export const PAL_SETTINGS: PaletteItem[] = SETI.map((it) => ({ k: 'Setting', t: it.label, s: it.help, h: `#/settings?q=${encodeURIComponent(it.label)}`, kw: setWords(it) }));
 export const PAL_TERMS: PaletteItem[] = GLOSSARY.map((e) => ({ k: 'Term', t: e.t, s: 'Glossary: ' + e.d, h: 'gloss:' + e.k, kw: [e.k, ...e.aka].join(' ') }));
 
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
@@ -103,11 +115,11 @@ const personOf = (input: string): PaletteItem | null => {
 // The right column of every result (flow audit M5): the kind, in the lexicon's words, the same for every row; a command
 // has none, and a glossary word shows its line there (the answer in place). What a result says about itself (s) is its
 // tooltip.
-const KIND_WORDS: Record<string, string> = { Action: '', Term: 'Glossary', 'Inferred service': 'Found running', Advisory: 'Vulnerability' };
+const KIND_WORDS: Record<string, string> = { Action: '', Term: 'Glossary', Setting: 'Setting', 'Inferred service': 'Found running', Advisory: 'Vulnerability' };
 export const kindLabel = (k: string) => KIND_WORDS[k] ?? k;
 
 // Which kind stands for a name several kinds share: the concept's main page first.
-const KIND_RANK = ['Service', 'Offering', 'Golden path', 'Team', 'Person', 'Domain', 'External system', 'Inferred service', 'Stage', 'Environment', 'Ladder', 'Cluster', 'Repository', 'Interface', 'Adapter', 'Advisory', 'Contract', 'Action', 'Term'];
+const KIND_RANK = ['Service', 'Offering', 'Golden path', 'Team', 'Person', 'Domain', 'External system', 'Inferred service', 'Stage', 'Environment', 'Ladder', 'Cluster', 'Repository', 'Interface', 'Adapter', 'Advisory', 'Contract', 'Action', 'Setting', 'Term'];
 const rank = (k: string) => { const i = KIND_RANK.indexOf(k); return i < 0 ? KIND_RANK.length : i; };
 // One concept, several kinds: an offering and the interface and adapters behind it, a service and its contract. Any
 // other kind is its own concept, so a team and a domain that share a name stay two results.

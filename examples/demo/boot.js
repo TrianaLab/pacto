@@ -8,6 +8,15 @@
   "use strict";
 
 
+  // bootParam reads a boot switch (scale, org, cluster, as, live) from the address's query or, when a person put it after
+  // the hash (#/?scale=1000), from the hash's query (unified audit round 1, U01): both forms open the same demo.
+  function bootParam(name) {
+    var q = new URLSearchParams(window.location.search);
+    if (q.has(name)) { return q.get(name); }
+    var h = window.location.hash, i = h.indexOf("?");
+    return i < 0 ? null : new URLSearchParams(h.slice(i + 1)).get(name);
+  }
+
   // Story mode: ?story (the demo menu, or one demo with ?story=<id>), a ?frame deep link, or a bare URL in a tab a
   // story was running in (it resumes that frame) opens the demo story (story.js mounts it) as alice. Any other bare URL
   // opens the dashboard itself, signed in as alice (cold test C9: a signed-in person lands on the dashboard, never on a
@@ -24,7 +33,7 @@
   // A page's "Show me how" (PageHeader.svelte) opens the demo of its user story: the bare address with ?story, which the
   // story starts at its first step (#600 M16 phase 12b). A page opened with live reads paused (?live=0, the functional
   // suites' fixed capture) offers none, so no control there leaves the page it is checking.
-  if (new URLSearchParams(window.location.search).get("live") !== "0") {
+  if (bootParam("live") !== "0") {
     window.__pactoShowMe = function (id) { window.location.assign(window.location.pathname + "?story=" + encodeURIComponent(id)); };
   }
   // story.js reads it: the dashboard lands a bare address on #/ before the story mounts.
@@ -159,12 +168,17 @@
   var engineURL = new URL("engine.js" + new URL(scriptURL).search, scriptURL);
   engineURL.searchParams.set("shift", String(shift)); // the worker runs on the tab's fixed-epoch clock
   // The page's ?cluster=observe opens the second demo cluster, which runs profile observe.
-  var cluster = new URLSearchParams(window.location.search).get("cluster");
+  var cluster = bootParam("cluster");
   if (cluster) { engineURL.searchParams.set("cluster", cluster); }
-  var org = new URLSearchParams(window.location.search).get("org"); // large or flat: Delivery's organization profile
+  var org = bootParam("org"); // large or flat: Delivery's organization profile
   if (org) { engineURL.searchParams.set("org", org); }
-  var scale = new URLSearchParams(window.location.search).get("scale"); // the cardinality multiplier (source_scale.go)
+  // ?fixture=long opens the long-names fixture: a generated fleet whose names reach the schema's 63 characters (the
+  // audit's long-names state, source_scale.go names), the same as ?scale=services:40,names:120.
+  var FIXTURES = { long: "services:40,names:120" };
+  var scale = bootParam("scale") || FIXTURES[bootParam("fixture")] || null; // the cardinality multiplier (source_scale.go)
   if (scale) { engineURL.searchParams.set("scale", scale); }
+  // the page's loading notice names the large fleet it waits for and offers the usual one (kit/Waiting.svelte)
+  window.__pactoScale = scale || "";
   // The story boots the engine before the agent's requests (engine.js, __pactoStoryStart); it starts over by design, so
   // only the dashboard hands over the kept start (engine.js, __pactoStart).
   if (storyMode) { engineURL.searchParams.set("story", "0"); } else { engineURL.searchParams.set("start", String(keptStart())); }
@@ -228,7 +242,7 @@
           // The person a reader picked stays picked across reloads (pacto.as); ?as= and the story pick their own.
           var kept = null;
           try { kept = window.localStorage.getItem("pacto.as"); } catch (e) { /* private mode: alice */ }
-          var asked = new URLSearchParams(window.location.search).get("as");
+          var asked = bootParam("as");
           var as = storyMode ? "alice" : asked || kept || "alice";
           // __pactoSetPersona(name, fresh) switches who the tab acts as and resolves to "" or the reason the engine
           // refused; the page reads again as that person (pacto:identity). __pactoAs names who it acts as now.
@@ -295,6 +309,18 @@
     return pathname.indexOf("/api/") === 0 || pathname === "/health" || pathname === "/metrics";
   }
 
+  // The audit's loading and error states on any route (unified audit round 1, U44): ?state=loading holds every read for
+  // ?delay= ms (15000 by default, past the page's load bound) and ?state=error fails every read as a dropped connection.
+  // A narrower ?statepath= (a regular expression over the API path) plays the state on the reads it matches only.
+  var playState = bootParam("state");
+  var statePath = new RegExp(bootParam("statepath") || "^/api/");
+  function played(path, serve) {
+    if (!playState || !statePath.test(path)) { return Promise.resolve(serve()); }
+    if (playState === "error") { return Promise.reject(new TypeError("Failed to fetch")); }
+    var ms = Number(bootParam("delay")) || 15000;
+    return new Promise(function (r) { setTimeout(r, ms); }).then(serve);
+  }
+
   window.fetch = function (input, init) {
     init = init || {};
     var isRequest = typeof Request !== "undefined" && input instanceof Request;
@@ -337,7 +363,7 @@
       .then(function (body) {
         var b = body && body.length ? body : null;
         var keptId = known ? keptNow : keep(b);
-        return Promise.resolve(window.__pactoServe(method, u.pathname + u.search, b, headers)).then(function (res) {
+        return played(u.pathname, function () { return window.__pactoServe(method, u.pathname + u.search, b, headers); }).then(function (res) {
           var hold = /^\/api\/holds\/([^/]+)$/.exec(u.pathname);
           if (hold && res) { settleHold(decodeURIComponent(hold[1]), method, res); return res; }
           if (write && res && res.status === 202 && headers["x-pacto-hold"]) {

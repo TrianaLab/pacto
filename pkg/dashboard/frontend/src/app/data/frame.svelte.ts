@@ -4,8 +4,9 @@
 import { api, type ProductOverview, type Session, type MeAnswer } from '../../lib/api.ts';
 import type { components } from '../../lib/generated/schema';
 import { scope } from '../kit/scope.ts';
+import { bootParam } from './bootParam.ts';
 import { promptCtx } from '../kit/prompts.ts';
-import { session as auth } from '../../lib/session.svelte.ts';
+import { session as auth, viewOnly } from '../../lib/session.svelte.ts';
 
 type Caps = components['schemas']['CapabilitiesOutputBody'];
 
@@ -48,6 +49,8 @@ export function portalOf(c: Caps | null): { name: string; host: string } | null 
 // The installation level (observe, govern or platform) from the chart profile a person declared, by the rule of
 // block.LevelOf: platform (idp until the rename) is platform, hardened is observe, any other profile govern. Unknown
 // (no line) when the host has not read the profile (metrics-19).
+// LEVEL_SAID: what each Pacto mode does, beside its name wherever the mode shows (U02: "Pacto mode: govern" unexplained)
+export const LEVEL_SAID: Record<string, string> = { observe: 'Pacto reads and checks', govern: 'Pacto also gates promotions and checks conformance', platform: 'Pacto also serves offerings and installs producers' };
 export function levelOf(c: Caps | null) {
   const p = c?.installation?.profile?.value;
   if (!p?.length) return '';
@@ -78,7 +81,7 @@ export let scopeReady: Promise<void> = Promise.resolve();
 // picked, across reloads. An address that names a person (?as=) and a running story pick their own and are not saved.
 type PersonHost = { __pactoPeople?: [string, string, string][]; __pactoAs?: string; __pactoSetPersona?: (n: string, fresh: boolean) => Promise<string> };
 export const PERSON_KEY = 'pacto-person';
-const pinned = () => new URLSearchParams(location.search).has('as') || document.documentElement.hasAttribute('data-story');
+const pinned = () => bootParam('as') !== null || document.documentElement.hasAttribute('data-story');
 let restored = false;
 export async function restorePerson() {
   if (restored) return;
@@ -125,7 +128,8 @@ export async function loadFrame() {
 
 // The Delivery count: decisions waiting for this person, over every page. Not served, or not readable: no count.
 export async function loadInbox() {
-  if (frame.caps?.delivery !== true) {
+  // a view-only person decides nothing, so nothing waits for them (U02)
+  if (frame.caps?.delivery !== true || viewOnly()) {
     frame.inbox = null;
     return;
   }

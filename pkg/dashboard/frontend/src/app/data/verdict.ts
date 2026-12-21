@@ -2,6 +2,7 @@
 // decision. Every page that names a finding or a check reads it from here, so a finding has one name and one result
 // everywhere (Home, the service, the Why? drawer, the Stage) and a decision's checklist is the confirm step's checklist.
 // Pure: the data layer hands it what it read.
+import { humanText } from '../kit/human.ts';
 import type { ProductAttentionList } from '../../lib/api.ts';
 import { DIM, FAMILY, itemPk, svcOf } from './api/findings.ts';
 import { GATE_ID, gateName } from '../kit/vocab.ts';
@@ -30,7 +31,7 @@ export const sevOf = (it: Pick<AttItem, 'severity' | 'category'>): 'err' | 'warn
   findingTri(it) !== 'Problem' ? 'unknown' : it.severity === 'error' ? 'err' : 'warn';
 
 // A change the promoter will not move on: the service, the version, where it waits and the dimension that keeps it there.
-// why and href: the failing check in words ('Readiness 50 of 80: Problem') and the Stage it waits at, when the read names them
+// why and href: the failing check in words ('Readiness 50, minimum 80: Problem') and the Stage it waits at, when the read names them
 export type Waits = { svc: string; ver: string; env: string; dim: string; why?: string; href?: string };
 export const keepsText = (w?: Waits | null) => (w ? `Keeps ${w.svc}${w.ver ? ' ' + w.ver : ''} waiting at ${w.env}` : 'Not keeping a release waiting');
 
@@ -50,7 +51,7 @@ export function findingOf(it: AttItem, o: { ownerOf?: (svc: string) => string; w
   const svc = svcOf(it) ?? '';
   const [dim, name] = dimOf(it);
   return {
-    pk: itemPk(it), svc, dim, name, tri: findingTri(it), text: it.summary || it.label || name,
+    pk: itemPk(it), svc, dim, name, tri: findingTri(it), text: humanText(it.summary || it.label || name),
     owner: it.owner || it.entity?.owner || o.ownerOf?.(svc) || '',
     waits: o.waits?.find((w) => w.svc === svc && w.dim === dim) ?? null,
   };
@@ -103,7 +104,7 @@ export const gateLabel = (g: string) => { const w = gateWords(g); return w[0].to
 // cold test 8 C2: in the Approve dialog, never a step of its own)
 const HOLDS = '. You accept it in the Approve dialog';
 // the check's own words (the failed call behind it, its cause, kept beside them for the row's data-cause and title, cold
-// test 10 B4): a readiness check reads its score against this Stage's minimum ("Readiness 50 of 80")
+// test 10 B4): a readiness check reads its score against this Stage's minimum ("Readiness 50, minimum 80")
 export function checkOf(v: GateVerdict, q = '', prose = (m: string) => m, label = gateLabel(v.gate)): Check {
   const tri = checkTri(v.result);
   const c = v.citation;
@@ -116,9 +117,10 @@ export function checkOf(v: GateVerdict, q = '', prose = (m: string) => m, label 
     const { sentence, ...rec } = m;
     return { gate: v.gate, label, ...rec, tri, state: TRI_STATE[tri], ...(v.cause ? { cause: v.cause } : {}), text: `${label}: ${sentence}${tri === "Can't tell" ? HOLDS : ''}`, why: lower(sentence), said: sentence, ...held };
   }
-  // the score against the minimum reads "Readiness 100 of 90", never the gate's name ("Readiness minimum") before it
+  // the score against the minimum reads "Readiness 100, minimum 90", never the gate's name ("Readiness minimum") before it
   const rd = v.gate === 'pacto.readiness' && sc != null && msc != null ? readinessRecord(sc, msc) : null;
-  const head = rd ? `Readiness ${sc} of ${msc}` : label;
+  // U48: "Readiness 100 of 80" read as a fraction; the score and the minimum it is held to are named
+  const head = rd ? `Readiness ${sc}, minimum ${msc}` : label;
   const why = v.message && v.message !== q ? prose(keyWords(v.message)) : tri === "Can't tell" ? (v.message ? prose(keyWords(v.message)) : 'the check gave no reason') : '';
   const rec = rd ? { measured: rd.measured, threshold: rd.threshold, ...(rd.remedy ? { remedy: rd.remedy } : {}) } : {};
   return { gate: v.gate, label, tri, state: TRI_STATE[tri], ...rec, ...(v.cause ? { cause: v.cause } : {}), text: `${head}: ${tri}${why ? ', ' + why : ''}${tri === "Can't tell" ? HOLDS : ''}`, ...(v.message ? { why: prose(keyWords(v.message)) } : {}), ...held };

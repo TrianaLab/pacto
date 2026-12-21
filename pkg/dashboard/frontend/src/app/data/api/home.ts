@@ -354,7 +354,7 @@ export async function placeItems(text: string): Promise<PaletteItem[]> {
 const palMod = () => import('../../palette.ts');
 export function installPalette(wait = 200) {
   palette.items = [];
-  const base = palMod().then((P) => { palette.items = [...P.PAL_ACTIONS, ...P.PAL_TERMS, ...palette.items]; });
+  const base = palMod().then((P) => { palette.items = [...P.PAL_ACTIONS, ...P.PAL_SETTINGS, ...P.PAL_TERMS, ...palette.items]; });
   palette.run = (h: string) => { if (h.startsWith('act:')) void openAct(h.slice(4)); };
   void api.deliveryInflight({}).then((inf) => palDecisions((inf.decisions ?? []).map((d) => ({ title: d.question || promoteTitle(d), outcome: decisionAction(d.type), mayDecide: d.mayDecide, act: `approve:${d.namespace}/${d.name}` })))).catch(() => {});
   palette.query = (text: string) => {

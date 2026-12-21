@@ -28,7 +28,9 @@ export async function publishSet(s: FlowState, ps: Planned[], then?: (done: Bloc
     // a change set is said published once the store serves each block it published, as a single publish is, so the
     // pages read after it (the service's Uses) show it at once (cold test 1, B2)
     // (each service it changed; a retire or another kind is said at once, as before)
-    await Promise.all((s.steps.steps ?? []).filter((x) => x.status === 'published' && x.kind === 'service' && x.name && x.ref).map((x) => untilServed('service', x.name!, x.ref!)));
+    const svc = (s.steps.steps ?? []).filter((x) => x.status === 'published' && x.kind === 'service' && x.name && x.ref);
+    const served = await Promise.all(svc.map((x) => untilServed('service', x.name!, x.ref!)));
+    s.unconfirmed = svc.filter((_, i) => !served[i]).map((x) => x.ref!);
     s.published = published(s.steps);
     forget(); window.dispatchEvent(new Event('pacto:refresh'));
     return !s.refused;

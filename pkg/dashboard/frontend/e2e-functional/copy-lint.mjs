@@ -17,6 +17,8 @@ export const RULES = [
   // a count of one with a plural noun ("1 services"); words that end in s in the singular are allowed, and a 1 that ends
   // a name (preview-e0f134d1) is no count
   ['plural', /(?<![\w.,:/-])1 (?!(?:[a-z]*ss|status|is|was|has|its|this|plus|yes|us|series|analysis|basis|always|across|unless|perhaps|ms|bus|gas|news|axis|alias|chassis|lens|canvas|focus|corpus|campus|bonus|virus|census|nexus|thus|kubernetes|aws|dns|https?|tls|cors|sbs|os)\b)([a-z]{2,}s)\b/],
+  // a count of one with a plural verb ("1 need a look"; unified audit round 1, U48: copy is grammatical)
+  ['agreement', /(?<![\w.,:/-])1 (?:[a-z]+ )?(?:need|have|are|were|wait|run|call|use|depend|fail|pass)\b(?! to\b)/],
   ['dot-spacing', /[^\s(·]·|·[^\s)·]/],
   ['empty-list', /: \./],
   ['sentence-space', /\b[a-z]{2,}\.[A-Z][a-z]/],
