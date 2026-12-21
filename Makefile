@@ -61,11 +61,12 @@ test:
 	go test -race ./... -v
 
 # The fleet map's time and byte budgets (Review note N5 of the 509-S12 plan),
-# every dashboard read a page sends (#600 P34) and every agent read's row of
-# pkg/fleet/budgets.json, over MCP and its CLI twin: without the race detector
-# or coverage, so the times are the product's. 3000 services always; 10000
-# with PACTO_SCALE_FULL=1.
+# every dashboard read a page sends (#600 P34), every agent read's row of
+# pkg/fleet/budgets.json, over MCP and its CLI twin, and the snapshot build
+# itself: without the race detector or coverage, so the times are the
+# product's. 3000 services always; 10000 with PACTO_SCALE_FULL=1.
 test-fleet-budgets:
+	CGO_ENABLED=0 go test ./pkg/fleet -run TestBuildBudget -count=1 -v
 	CGO_ENABLED=0 go test ./pkg/dashboard -run 'TestFleetMapBudget|TestFleetRelatedBudget|TestScopedReadsWithinBudget|TestFeedBudget|TestHistoryBudget|TestCompareBudget|TestTeamBudget|TestEveryDashboardReadHasABudgetRow|TestDashboardReadsWithinBudget' -count=1 -v
 	CGO_ENABLED=0 go test ./internal/mcp -run TestAgentBudget -count=1 -v
 	CGO_ENABLED=0 go test ./internal/cli -run TestAgentBudgetCLI -count=1 -v -timeout 30m
