@@ -319,6 +319,10 @@ window.__vqa = function () {
   { const v = document.querySelector('main .view.on') || document.querySelector('#app');
     const yaml = v && [...v.querySelectorAll('details > summary, pre.code, [data-cf-yaml]')].find((x) => !x.closest('[role=dialog], .drawer, #dlg-root') && (x.tagName !== 'SUMMARY' || /\bYAML\b/.test(x.textContent || '')));
     if (yaml && !v.querySelector('.ph .code-btn, .ph-actions .code-btn')) add('code-btn', yaml, 'the page shows generated declarations but its header has no Code button'); }
+  // state-mix (U47, RC41): a control that is the current choice never draws as disabled (greyed): selected and disabled
+  // are distinct states
+  for (const root of scope) for (const el of root.querySelectorAll('button:is([aria-pressed=true],[aria-checked=true],[aria-current]):not([aria-current=false])')) { if (!el.checkVisibility()) continue;
+    if (parseFloat(getComputedStyle(el).opacity) < 0.9) add('state-mix', el, 'the current choice draws greyed like a disabled control'); }
   // empty-error: an empty state never reads or looks like an error, and an error ([role=alert]) never reads like an empty list
   for (const root of scope) { for (const el of root.querySelectorAll('.empty, [class*="-empty"], [class*="empty-"]')) { if (!el.checkVisibility()) continue; const t = (el.innerText || '').trim();
       if (el.closest('[role=alert]') || /\b(failed|error|couldn.t|could not|unreachable|denied)\b/i.test(t)) add('empty-error', el, `empty state reads like an error: "${t.slice(0, 60)}"`); }
