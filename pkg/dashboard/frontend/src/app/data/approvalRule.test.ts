@@ -30,7 +30,8 @@ describe('the approval rule in words', () => {
     team();
     const who = await approversOf(['payments'], 'alice@example.com');
     expect(who).toEqual([{ name: 'sam@example.com', email: 'sam@example.com' }]);
-    expect(askSaid(who)).toBe('Link copied. The request waits in To decide for sam@example.com: send them the link.');
+    expect(askSaid(who)).toBe('Link copied. The request waits in To decide for sam@example.com, on their Home, until someone decides: send them the link.');
+    expect(askSaid(who, '2026-12-21 18:00')).toBe('Link copied. The request waits in To decide for sam@example.com, on their Home, until 2026-12-21 18:00, when it expires if nobody decides: send them the link.');
   });
   it('reads the approvers from the people directory Switch person uses when the host has one (cold test 11 B4)', async () => {
     const fleet = team();
@@ -51,13 +52,13 @@ describe('the approval rule in words', () => {
     app = mount(DlvDecision, { target: d, props: { D, id: 'hooks-restore-1' } });
     await settle();
     expect(d.querySelector('[data-rule]')!.textContent).toBe('Someone in team payments other than you approves.');
-    expect(d.querySelector('[data-approvers]')!.textContent).toMatch(/^Who can approve: sam@example\.com\. Ask them$/);
+    expect(d.querySelector('[data-approvers]')!.textContent).toMatch(/^Who can approve: sam@example\.com\. Ask sam@example\.com$/);
     // Ask them never opens a mail client: it copies the decision link and says where the request waits
     const write = vi.fn(async () => {}); Object.assign(navigator, { clipboard: { writeText: write } });
     d.querySelector<HTMLButtonElement>('[data-ask-them]')!.click();
     await settle();
     expect(write).toHaveBeenCalledWith(expect.stringMatching(/hooks-restore-1/));
-    expect(ui.toast).toBe('Link copied. The request waits in To decide for sam@example.com: send them the link.');
+    expect(ui.toast).toBe('Link copied. The request waits in To decide for sam@example.com, on their Home, until someone decides: send them the link.');
     expect(d.textContent).not.toMatch(/agents may prepare/);
   });
 });

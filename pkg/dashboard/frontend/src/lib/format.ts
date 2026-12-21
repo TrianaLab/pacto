@@ -57,9 +57,13 @@ export function countOf(n: number, one: string, many: string = `${one}s`): strin
 // cold test 14 M7 and 15 C15: one user formatter. A person's display name comes from the people directory, which is the
 // session's (the signed-in person's own name, as the header shows it); every other identity reads in full, never a name
 // guessed from it (alice@northwind.example and alice@example.com are two people). The issuer prefix (oidc:) is no word.
+// A host's own people directory (__pactoPeople) names the people it lists.
 export const personName = (id: string): string => {
-  const bare = id.replace(/^oidc:/, ''), d = session.data, me = (d?.user ?? '').replace(/^oidc:/, '').toLowerCase();
-  return d?.name && me && me === bare.toLowerCase() ? d.name : bare;
+  const bare = id.replace(/^oidc:/, ''), low = bare.toLowerCase(), d = session.data, me = (d?.user ?? '').replace(/^oidc:/, '').toLowerCase();
+  if (d?.name && me && me === low) return d.name;
+  // a host that signs people in itself publishes its people directory ([id, name, who, email, teams], the demo's Switch person)
+  const dir = (globalThis as unknown as { __pactoPeople?: [string, string, string, string?][] }).__pactoPeople ?? [];
+  return dir.find(([pid, , , email]) => pid.toLowerCase() === low || email?.toLowerCase() === low)?.[1] ?? bare;
 };
 export const actorWord = (who: string): string => who.replace(/system:serviceaccount:[^:\s]+:([^\s,;]+)/g, (_, n: string) => (/^pacto-operator\b/.test(n) ? 'Pacto' : `${n} (agent)`))
   .replace(/(?:\boidc:)?[^\s,;:()]+@[^\s,;()]+/g, (x) => personName(x));

@@ -66,5 +66,9 @@ describe('personName and actorWord', () => {
     expect(personName('ALICE@example.com')).toBe('Alice');
     expect(personName('alice@northwind.example')).toBe('alice@northwind.example');
     session.data = null;
+    // a host's people directory names the people it lists, by id or email
+    (globalThis as unknown as { __pactoPeople?: unknown }).__pactoPeople = [['sam', 'Sam', 'payments lead', 'sam@example.com', ['payments']]];
+    try { expect(actorWord('approved by oidc:sam@example.com')).toBe('approved by Sam'); expect(personName('dana@example.com')).toBe('dana@example.com'); }
+    finally { delete (globalThis as unknown as { __pactoPeople?: unknown }).__pactoPeople; }
   });
 });
