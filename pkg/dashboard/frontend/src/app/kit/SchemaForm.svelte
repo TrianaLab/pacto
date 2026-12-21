@@ -63,6 +63,7 @@
   // a field's label in plain words, kept in labels.ts so a data module reads it without this component (first-load budget)
   import { labelOf, inSentence } from './labels.ts';
   import { FIELD_HELP } from './vocab.ts';
+  import { cronAt } from './cron.ts';
   import { hostError, internalIssuer, inCluster } from '../data/prereq.ts';
   export { labelOf, inSentence };
   // a value in words where its name is a code (cold test 3 M15): a cache's eviction policies, and on or off for a switch
@@ -146,16 +147,16 @@
     const ds = s['x-pacto-allowed'] === 'domains' ? s['x-pacto-domains'] : undefined;
     return ds ? hostError(v, issuer, ds) : '';
   }
-  // a five-field cron schedule in words, in UTC (the time zone backups run in); '' for one it cannot say plainly
-  const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  // a five-field cron schedule in words: backups run in UTC, said on the reader's clock beside it; '' for one it cannot say plainly
   export function cronWords(c: string): string {
     const f = c.trim().split(/\s+/);
     if (f.length !== 5) return '';
-    const [mi, h, dom, mon, dow] = f, num = (x: string) => /^\d+$/.test(x), hh = (x: string) => x.padStart(2, '0');
-    const at = num(mi) && num(h) ? `at ${hh(h)}:${hh(mi)} UTC` : '';
+    const [mi, h, dom, mon, dow] = f, num = (x: string) => /^\d+$/.test(x);
+    // cold test 16 C7: on the reader's clock with UTC beside it, the one rule kit/cron.ts says a schedule with
+    const at = num(mi) && num(h) ? cronAt(+h, +mi).at : '';
     if (mon !== '*') return '';
     if (at && dom === '*' && dow === '*') return `Every day ${at}`;
-    if (at && dom === '*' && num(dow) && +dow <= 7) return `Every ${DAYS[+dow % 7]} ${at}`;
+    if (at && dom === '*' && num(dow) && +dow <= 7) { const w = cronAt(+h, +mi, +dow % 7); return `Every ${w.day} ${w.at}`; }
     if (at && num(dom) && dow === '*') return `On day ${dom} of every month ${at}`;
     if (dom !== '*' || dow !== '*') return '';
     if (num(mi) && h === '*') return `Every hour at ${mi} minutes past, UTC`;

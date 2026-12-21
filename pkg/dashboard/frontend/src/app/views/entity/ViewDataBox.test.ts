@@ -2,6 +2,7 @@
 // box the version running in the environment does not have yet offers no Back up now or Restore: it says which version to
 // deliver first and links to where delivery happens.
 import { describe, it, expect, afterEach, vi } from 'vitest';
+import { cronWords } from '../../kit/cron.ts'; // cold test 16 C7: the schedule on the reader's clock
 import { mount, unmount, flushSync } from 'svelte';
 import { att } from '../../data/attention.svelte.ts';
 import ViewDataBox, { REFRESH_MS } from './ViewDataBox.svelte';
@@ -21,7 +22,7 @@ const page = (backups: Record<string, unknown>, envs = ['prod'], more: Record<st
 
 describe('a data box\'s page', () => {
   it('says the schedule in words before anything else, and the retention in days', () => {
-    expect(page({}).querySelector('#db-bk-h')!.textContent).toBe('Backups nightly: every day at 02:00 UTC, kept 14 days');
+    expect(page({}).querySelector('#db-bk-h')!.textContent).toBe(`Backups nightly: ${cronWords('0 2 * * *')}, kept 14 days`);
   });
   it('offers no Back up now or Restore while the version that adds the box is not delivered, and says what to do', () => {
     const t = page({ environment: 'prod', notDelivered: { version: '1.9.0', running: '1.7.0' } });

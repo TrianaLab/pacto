@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
+import { cronWords } from '../../kit/cron.ts'; // cold test 16 C7: the schedule on the reader's clock
 import { toYaml, serviceSchema, pickMatch, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, routeApartCheck, connectWarn, addressesOf, tunable, attachablesOn, svcGroupOrder, workloadSteps, domainCheck, routeStatus, domainWords, templateName, paletteMatch, nameRank, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, NOT_CONNECTED, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, rankedTargets, unconnectedOf, looseOf, titled, unconnectedWords, node, tlsOf, tlsVars, tlsSnippet, tlsSecret, tlsSecretAll, resourceName, attachName, boxRunWords, otherSvcNote, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
 import { hostError } from '../../data/prereq.ts';
 import type { Off, Gp } from '../../data/api/offerings.ts';
@@ -595,9 +596,9 @@ describe('the canvas model (#452 Lane M)', () => {
       { k: 'retentionDays', kind: 'range', def: '30' },
       { k: 'schedule', kind: 'any', def: '0 2 * * *' },
     ] as never });
-    expect(youGet(bk)).toBe('a backup every day at 02:00 UTC, method volume snapshots, retention 30 days');
+    expect(youGet(bk)).toBe(`a backup ${cronWords('0 2 * * *')}, method volume snapshots, retention 30 days`);
     // cold test 10 C11: the method picked speaks over the default, so the intro never says volume snapshots beside the database's own
-    expect(youGet(bk, { method: 'databaseNative', extensions: {} })).toBe("a backup every day at 02:00 UTC, method the database's own backups, retention 30 days");
+    expect(youGet(bk, { method: 'databaseNative', extensions: {} })).toBe(`a backup ${cronWords('0 2 * * *')}, method the database's own backups, retention 30 days`);
     expect(youGet(off('x', 'y', { tune: [] }))).toBe('');
   });
 
