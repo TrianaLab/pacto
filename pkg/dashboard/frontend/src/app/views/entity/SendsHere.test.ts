@@ -33,7 +33,7 @@ it('says who sends here, where each runs and its tenant, eight at a time with "+
 
 it('lists each ask for access with Allow, the drafts\' own publish, and draws nothing when nobody sends or asks', async () => {
   vi.spyOn(api, 'blockDrafts').mockResolvedValue({ drafts: [{ id: 'd1', kind: 'service', name: 'obs-platform', author: 'ana', actorClass: 'person', authorSource: 'token', createdAt: '', expiresAt: '' }] } as never);
-  vi.spyOn(api, 'blockDraftPlan').mockResolvedValue({ kind: 'service', name: 'obs-platform', base: 'configurations:\n  - name: lgtm\n    values:\n      ingest:\n        allow: []\n', declarations: 'configurations:\n  - name: lgtm\n    values:\n      ingest:\n        allow:\n          - payments/refunds\n' } as never);
+  vi.spyOn(api, 'blockDraftPlan').mockResolvedValue({ kind: 'service', name: 'obs-platform', changes: [{ key: 'configurations.lgtm.values.ingest.allow', from: '', to: 'payments/refunds' }] } as never);
   const el = show({ svc: 'obs-platform', sends: [{ service: 'payments/refunds', via: 'observability.backend', admitted: false }] });
   await settle();
   const ask = el.querySelector('[data-ask="payments/refunds"]')!;
