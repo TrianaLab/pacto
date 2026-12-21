@@ -139,3 +139,16 @@ describe('the vulnerability gate verdicts', () => {
     expect(a.textContent).toBe('CVE-2026-48213: add an exception');
   });
 });
+
+// U33 (RC29): a gate has one name on every page that adds, edits or counts one; its object is never a platform check, a
+// release check or a check to add
+import fs from 'fs';
+import path from 'path';
+describe('one name for a gate', () => {
+  it('no page that builds the path calls the object a check', () => {
+    const app = path.join(__dirname, '..', '..');
+    const files = fs.readdirSync(app, { recursive: true }).map(String).filter((f) => f.endsWith('.svelte'));
+    const hits = files.flatMap((f) => fs.readFileSync(path.join(app, f), 'utf8').split('\n').filter((l) => !/^\s*(\/\/|<!--)/.test(l) && /platform checks?\b|Add a check\b|\brelease checks?\b/.test(l)).map((l) => `${f}: ${l.trim().slice(0, 60)}`));
+    expect(hits).toEqual([]);
+  });
+});

@@ -177,7 +177,7 @@ export function checkCount(gs: readonly { type?: string; block?: string; stages?
   const platform = names.size, services = new Set(sp.services.map((g) => gateName(g.type ?? '')).filter((n) => !names.has(n))).size;
   // cold test 8: the step's mark is the one number of checks, never "6 +1"; said names the split
   return { platform, services, text: `${platform + services}`,
-    said: `${platform} platform ${platform === 1 ? 'check' : 'checks'}${services ? ` + ${services} added by services` : ''}` };
+    said: `${platform} platform ${platform === 1 ? 'gate' : 'gates'}${services ? ` + ${services} added by services` : ''}` };
 }
 
 // The gates that apply to a change (cold test 4 C3, cold test 5 C6): the one list the decision page, its confirm step, the

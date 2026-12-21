@@ -116,3 +116,21 @@ test.describe('UC-ENVIRONMENTS', () => {
     expect(drawn, 'the ◆ counts add up to the gates the code declares').toBe(total);
   });
 });
+
+test.describe('UC-ENVIRONMENTS', () => {
+  test('[UC-ENVIRONMENTS] edge: U32 a temporary environment is one form with no stepper of its own, and U33 a gate form is titled and says whom it holds', async ({ page }) => {
+    await open(page, '#/build/path?focus=new:env');
+    const f = view(page).locator('[data-envc="new"]');
+    await f.locator('[data-envc-life=temporary]').check();
+    await expect(f.locator('[data-envc-svc]')).toBeVisible();
+    await expect(f.locator('.cf-steps'), 'no stepper inside the form').toHaveCount(0);
+    await open(page, '#/build/path?focus=' + encodeURIComponent('env:prod/gate:test>prod:test>prod'));
+    const sel = view(page).getByLabel('Kind of gate').first();
+    await expect(sel).toBeVisible();
+    const kind = await sel.locator('option:not([disabled]):not([value=""])').first().getAttribute('value');
+    await sel.selectOption(kind!);
+    await view(page).locator('[data-gadd]').first().click();
+    await expect(view(page).locator('[data-gr-title]')).toContainText('New gate:');
+    await expect(view(page).locator('[data-gr-holds]')).toContainText(/hold/);
+  });
+});

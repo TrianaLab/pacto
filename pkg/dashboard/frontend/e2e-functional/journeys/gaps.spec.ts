@@ -437,7 +437,7 @@ test.describe('UC-BUILD-WRITE', () => {
     await expect(view(page)).toContainText('Environments are where services run');
     await view(page).locator('[data-mgate$=">prod-us"]').first().click();
     const card = view(page).locator('.mt-card');
-    await selects(card.getByLabel('Add a check').filter({ visible: true }).first());
+    await selects(card.getByLabel('Kind of gate').filter({ visible: true }).first());
     await changes(page, card, () => card.locator('[data-gadd]').first().click({ timeout: 3000 }));
     await open(page, '#/build/path', { as: 'pat' });
     await changes(page, view(page), () => view(page).locator('[data-mins]').first().click({ timeout: 3000 }));

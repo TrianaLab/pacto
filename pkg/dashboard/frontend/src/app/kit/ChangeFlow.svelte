@@ -36,8 +36,8 @@
   // next: a step that only happens after publishing, listed under Next step and never lowering the verdict (readiness.ts)
   export type Check = Finding;
   // gateways: the shared gateways the change routes through, each with its owner: Who publishes says why their team need not sign
-  type Props = { flow: Flow; kind: string; name: string; home: string; sentences: Sentence[]; edit: Snippet; request?: boolean; drawer?: boolean; commit?: string; next?: string; what?: string; version?: string; ver?: string; from?: From | null; bases?: Record<string, string>; checks?: Check[]; callers?: string[]; blocked?: string; notes?: string[]; after?: { text: string; href: string; act: string } | null; gateways?: { name: string; owner: string }[] };
-  let { flow, kind, name, home, sentences, edit, request = false, drawer = false, commit = '', next = '', what = '', version = '', ver = '', from = null, bases = {}, checks = [], callers = [], blocked = '', notes = [], after = null, gateways = [] }: Props = $props();
+  type Props = { flow: Flow; kind: string; name: string; home: string; sentences: Sentence[]; edit: Snippet; request?: boolean; drawer?: boolean; commit?: string; next?: string; what?: string; version?: string; ver?: string; from?: From | null; bases?: Record<string, string>; checks?: Check[]; callers?: string[]; blocked?: string; notes?: string[]; after?: { text: string; href: string; act: string } | null; steps?: boolean; gateways?: { name: string; owner: string }[] };
+  let { flow, kind, name, home, sentences, edit, request = false, drawer = false, commit = '', next = '', what = '', version = '', ver = '', from = null, bases = {}, checks = [], callers = [], blocked = '', notes = [], after = null, gateways = [], steps = true }: Props = $props();
   // the one verdict (readiness.ts): the worst finding sets it, each finding once, a next step listed apart
   const ready = $derived(readiness(checks));
   // minor 6 (cold test 11): every review has the same sections, Next step included: the steps the checks name, else the
@@ -99,7 +99,9 @@
   <div class="actions">{#if n && !commit}<Act class="btn primary" data-cf-publish="1" busy={!stops && !(useFrom && from) && !flow.ready} why={offWhy([stops, 'Fix the problems above first.'], [!flow.proposeTo && denied, denied], [useFrom && from && !from.ready, 'It waits until the preview is ready.'])} onclick={() => (useFrom && from ? from.publish() : flow.publish())}>{publishLabel(verb, { n, what, name, ver })}</Act>{/if}<button type="button" class="btn" data-cf-keep="1" onclick={() => flow.reset()}>Keep editing</button></div>
 {/snippet}
 
-<ol class="del-steps cf-steps" aria-label="Change">{#each commit ? ['Edit', rev] : ['Edit', rev, 'Result'] as s, i (s)}<li aria-current={i === step ? 'step' : undefined}>{s}</li>{/each}</ol>
+<!-- steps false: a flow that is one part of a larger form (the new environment form, U32) draws no stepper of its own;
+     its review opens in the drawer -->
+{#if steps}<ol class="del-steps cf-steps" aria-label="Change">{#each commit ? ['Edit', rev] : ['Edit', rev, 'Result'] as s, i (s)}<li aria-current={i === step ? 'step' : undefined}>{s}</li>{/each}</ol>{/if}
 {#if res && flow.proposed}
   <div class="cf-result" role="status" data-cf-result="Proposed"><p class="callout ok"><span class="g g-ok" aria-hidden="true">✓</span> {proposedSaid({ team: flow.proposed }, flow.joined)}</p>
     <p class="actions"><a class="btn" href="#/delivery" data-cf-review-link="1">See it in Delivery</a></p></div>

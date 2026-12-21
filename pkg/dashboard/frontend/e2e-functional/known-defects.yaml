@@ -96,7 +96,7 @@ asymmetry:
   # (Ask to retire, deprecate or remove: builder round 10 C24)
   - { spec: UC-AGENT, asserts: 'Ask for this change', match: '^(service|x-service-2) (copy button:Ask to .+ => button:(Ask for this change|Ask to [a-z, ]+) > button:Ask to .+|missing button:Ask (to .+|\* this change)|extra button:Ask to [a-z, ]+)$' }
   # cold test 8: a step's checks read one total; the platform's and the services' split stays in its words
-  - { spec: UC-PROMOTE, asserts: 'a step reads one check total', match: '^[a-z0-9-]+ copy button:# \+# # platform checks \+ # added by services int => button:# # platform checks \+ # added by services into \*$' }
+  - { spec: UC-PROMOTE, asserts: 'a step reads one check total', match: '^[a-z0-9-]+ copy button:# \+# # platform gates \+ # added by services int => button:# # platform checks \+ # added by services into \*$' }
   # cold test 8 C2: the Approve and Reject dialogs name the Environment the change enters, where the Stage row was
   - { spec: UC-APPROVE, asserts: 'the dialog has an Environment row', match: '^[a-z0-9-]+ missing button:(Approve|Reject) > opens-heading:Stage$' }
   # ---- builder cold test round 6 (cold-test-regressions-r6.spec.ts) ----
