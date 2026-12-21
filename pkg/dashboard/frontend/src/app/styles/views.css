@@ -1175,8 +1175,8 @@ body.fs .shell, body.fs.nav-c .shell { grid-template-columns: minmax(0, 1fr); ba
 .mq-sum { margin: 0; }
 .home-stopped { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); margin: var(--sp-4) 0 0; padding-block-start: var(--sp-3); border-block-start: 1px solid var(--c-border); color: var(--c-text-2); }
 /* Home's loading skeleton: rows in both columns while the first answers read */
-.home-skel { display: grid; grid-template-columns: minmax(280px, 380px) minmax(0, 1fr); gap: var(--sp-3); } .home-skel > h1, .home-skel > [role=status] { grid-column: 1 / -1; margin: 0; }
-.home-skel > div { display: flex; flex-direction: column; gap: var(--sp-2); }
+.home-skel { display: grid; grid-template-columns: minmax(280px, 380px) minmax(0, 1fr); gap: var(--sp-3); } .home-skel > h1, .home-skel > .waiting { grid-column: 1 / -1; margin: 0; }
+.home-skel > div:not(.waiting) { display: flex; flex-direction: column; gap: var(--sp-2); }
 .home-skel i { display: block; block-size: 44px; border-radius: var(--radius-sm); background: var(--c-surface-raised); animation: skel-pulse 1.4s ease-in-out infinite; }
 .home-skel .skel-map { block-size: 420px; }
 @keyframes skel-pulse { 50% { opacity: .5; } }

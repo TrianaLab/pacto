@@ -4,6 +4,7 @@
 import { api, type ProductOverview, type Session, type MeAnswer } from '../../lib/api.ts';
 import type { components } from '../../lib/generated/schema';
 import { scope } from '../kit/scope.ts';
+import { bootParam } from './bootParam.ts';
 import { promptCtx } from '../kit/prompts.ts';
 import { session as auth } from '../../lib/session.svelte.ts';
 
@@ -78,7 +79,7 @@ export let scopeReady: Promise<void> = Promise.resolve();
 // picked, across reloads. An address that names a person (?as=) and a running story pick their own and are not saved.
 type PersonHost = { __pactoPeople?: [string, string, string][]; __pactoAs?: string; __pactoSetPersona?: (n: string, fresh: boolean) => Promise<string> };
 export const PERSON_KEY = 'pacto-person';
-const pinned = () => new URLSearchParams(location.search).has('as') || document.documentElement.hasAttribute('data-story');
+const pinned = () => bootParam('as') !== null || document.documentElement.hasAttribute('data-story');
 let restored = false;
 export async function restorePerson() {
   if (restored) return;

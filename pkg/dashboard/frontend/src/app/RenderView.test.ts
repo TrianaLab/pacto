@@ -48,7 +48,7 @@ describe('RenderView', () => {
     expect(document.querySelector('.home-skel')).not.toBeNull();
     // the page paints its title and says what it waits for, never grey rows alone (cold test 2, M9)
     expect(document.querySelector('.home-skel h1')?.textContent).toBe('Home');
-    expect(document.querySelector('.home-skel [role=status]')?.textContent).toBe('Reading what needs you…');
+    expect(document.querySelector('.home-skel [role=status]')?.textContent).toContain('Reading what needs you…');
     done();
     await settle();
     expect(document.querySelector('.home-skel')).toBeNull();
@@ -62,7 +62,7 @@ describe('RenderView', () => {
       AREAS[''] = one(() => new Promise<Record<string, unknown>>(() => {}));
       app = mount(RenderView, { target: document.body, props: { res: route('#/') } });
       await settle();
-      expect(document.querySelector('.home-skel [role=status]')?.textContent).toMatch(/^Starting Pacto in your browser/);
+      expect(document.querySelector('.home-skel [role=status]')?.textContent).toMatch(/Starting Pacto in your browser/);
     } finally { delete w.__pactoReady; }
   });
 

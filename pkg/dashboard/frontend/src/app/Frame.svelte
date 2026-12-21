@@ -5,6 +5,8 @@
   import type { Snippet } from 'svelte';
   import { hostPeople } from './data/approvalRule.ts';
   import { setTheme } from '../lib/theme.ts';
+  import { bootParam } from './data/bootParam.ts';
+  import Waiting from './kit/Waiting.svelte';
   import { ui, nav, prompts, palette, copyText, openSearch, closeSearch, closeDialog, openDialog, navKey, pathOf, toast, toastLive, clearToast, themeOf, THEME_KEY, type AgentTool, type PromptSpec, type SignInReq } from './ui.svelte.ts';
   import Dialog from './Dialog.svelte';
   import { leaveAsk } from './router.ts';
@@ -53,7 +55,7 @@
   // Theme (ui.svelte.ts themeOf, flow audit M1): the person's choice, else the system's setting, followed live until
   // they pick; public/theme.js applied the same rule before first paint.
   const os = matchMedia?.('(prefers-color-scheme: dark)');
-  let theme = $state(themeOf(localStorage.getItem(THEME_KEY), new URLSearchParams(location.search).get('theme'), document.documentElement.dataset.theme === 'dark'));
+  let theme = $state(themeOf(localStorage.getItem(THEME_KEY), bootParam('theme'), document.documentElement.dataset.theme === 'dark'));
   $effect(() => setTheme(theme));
   $effect(() => {
     if (!os?.addEventListener) return;
@@ -324,6 +326,6 @@
   {:else if d.kind === 'act'}{#await import('./kit/ActionConfirm.svelte') then M}<M.default id={d.id} plan={d.plan} />{/await}
   {:else if d.kind === 'signin'}{#await import('./SignInDialog.svelte') then M}<M.default req={d.req} under={d.under} />{/await}
   {:else}<Dialog label={d.label} slide={d.slide}>{@render d.body()}</Dialog>{/if}
-{/if}{#if ui.signin}{@const s = ui.signin}{#await import('./SignInDialog.svelte') then M}<M.default req={s.req} under={null} host={s.host} />{/await}{/if}</div><div id="search">{#if ui.palette}{#await Palette()}<!-- typing before the palette's chunk lands is kept (flow audit B3) --><div class="spal spal2" role="dialog" aria-modal="true" aria-label="Search and commands"><div class="sp-in"><!-- svelte-ignore a11y_autofocus --><input id="sq-wait" type="search" aria-label="Search or run a command" autocomplete="off" spellcheck="false" autofocus bind:value={palette.typed}></div><p class="sp-empty" role="status">Loading search…</p></div>{:then P}<P.default />{/await}{/if}</div>
+{/if}{#if ui.signin}{@const s = ui.signin}{#await import('./SignInDialog.svelte') then M}<M.default req={s.req} under={null} host={s.host} />{/await}{/if}</div><div id="search">{#if ui.palette}{#await Palette()}<!-- typing before the palette's chunk lands is kept (flow audit B3) --><div class="spal spal2" role="dialog" aria-modal="true" aria-label="Search and commands"><div class="sp-in"><!-- svelte-ignore a11y_autofocus --><input id="sq-wait" type="search" aria-label="Search or run a command" autocomplete="off" spellcheck="false" autofocus bind:value={palette.typed}></div><Waiting say="Loading search…" /></div>{:then P}<P.default />{/await}{/if}</div>
 <div role="region" aria-label="Notifications"><div id="toast" hidden={!toastOn} data-below={(toastOn && below) || undefined} style={toastOn ? band : undefined} role="status">{#if ui.act}<ToastAct msg={ui.act.msg} id={ui.act.id} />{:else if toastLive()}{#if ui.tx.href}<a href={ui.tx.href} data-toast-link onclick={clearToast}>{ui.toast}</a>{:else}{ui.toast}{/if}{#if ui.tx.act}<button type="button" class="btn sm" data-toast-act onclick={() => { const run = ui.tx.act?.[1]; clearToast(); run?.(); }}>{ui.tx.act[0]}</button><button type="button" class="btn sm" data-toast-close aria-label="Dismiss" title="Dismiss" onclick={clearToast}>×</button>{/if}{/if}</div></div>
 <div id="live-sum" class="visually-hidden" aria-live="polite" role="status">{live.announced}</div>

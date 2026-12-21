@@ -13,6 +13,7 @@
   // Home's skeleton (#600 M16 phase 6): its rows in both columns while its area loads and its first answers read, drawn
   // before the area's chunk arrives
   import HomeSkel from './HomeSkel.svelte';
+  import Waiting from './kit/Waiting.svelte';
   import { pageError, chunkOk, UPDATED } from './kit/chunkLoad.ts';
   import { scopeReady } from './data/frame.svelte.ts';
   // a failed read is one plain sentence (flow audit B3): never a code or a chunk's address
@@ -73,6 +74,9 @@
     }
   }
 
+  // Try again past the load bound (kit/Waiting.svelte): the read still waiting is dropped and the page reads afresh
+  const retry = () => { if (res.kind !== 'area') return; seq++; running = null; queued = null; void read(res); };
+
   // re-read on every address and every live tick that lands (a held update waits behind the bar and moves no tick)
   $effect(() => {
     void live.tick;
@@ -101,9 +105,9 @@
 {#if res.kind === 'missing'}
   {#await NotYet() then M}<M.default />{/await}
 {:else if res.kind === 'area' && shown !== res.key && !res.route.seg.length}
-  <HomeSkel />
+  <HomeSkel {retry} />
 {:else if res.kind === 'area' && shown !== res.key}
-  <div class="page-loading" data-page-loading><p class="more" role="status"><span class="spin" aria-hidden="true">◌</span> Loading this page…</p></div>
+  <div class="page-loading" data-page-loading><Waiting say="Loading this page…" {retry} /></div>
 {:else if res.kind === 'area' && shown === res.key}
   {#if error}
     <div class="empty" role="alert">{#if error === UPDATED}<b>Pacto was updated.</b><button type="button" class="btn sm" onclick={() => location.reload()}>Reload</button>{:else}<b>This page could not load. {error}</b><button type="button" class="btn sm" onclick={() => res.kind === 'area' && read(res)}>Try again</button>{/if}</div>

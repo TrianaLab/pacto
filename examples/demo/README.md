@@ -142,6 +142,23 @@ The collections are `services` (up to 10000), `clusters`, `versions`, `names`,
 bases and caps). `?fleet=N` is an older form, kept for the legacy browser
 specs: it swaps the demo story for a generated fleet of N services.
 
+Every switch works in the query (`?scale=1000#/`) and after the hash
+(`#/?scale=1000`). A load that runs past 10 seconds says what Pacto still waits
+for and offers Try again and the usual fleet.
+
+## Audit states
+
+Each state an audit plays opens on any route from the address:
+
+| State | Address |
+|---|---|
+| Large | `?scale=1000` |
+| Long names (63 characters) | `?fixture=long` |
+| Loading (every read held 15 s) | `?state=loading`, with `&delay=` in milliseconds |
+| Error (every read fails as a dropped connection) | `?state=error` |
+| One read only | add `&statepath=` with a regular expression over the API path |
+| View only | `?as=val` |
+
 ## Explore the contracts on the CLI
 
 The demo contracts are published at `ghcr.io/trianalab/pacto/<service>`, so these

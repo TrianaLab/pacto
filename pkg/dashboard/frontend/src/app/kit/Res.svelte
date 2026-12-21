@@ -7,13 +7,14 @@
   //   ready    the answer
   import type { Snippet } from 'svelte';
   import Empty from './Empty.svelte';
+  import Waiting from './Waiting.svelte';
   import { whyText } from '../data/errors.ts';
   import type { ResState } from './resource.svelte.ts';
   type R = { readonly state: ResState; readonly value: T | undefined; readonly error: unknown; retry?: () => void };
   let { r, waits, empty, children }: { r: R; waits: string; empty?: string | Snippet; children: Snippet<[T]> } = $props();
 </script>
 
-{#if r.state === 'loading'}<p class="more" role="status" aria-busy="true" data-res="loading"><span class="spin" aria-hidden="true">◌</span> Reading {waits}…</p>
+{#if r.state === 'loading'}<Waiting say="Reading {waits}…" retry={r.retry} data-res="loading" />
 {:else if r.state === 'error'}<p class="callout err" role="alert" data-res="error">{whyText(r.error)}{#if r.retry}{' '}<button type="button" class="btn sm" onclick={() => r.retry?.()}>Try again</button>{/if}</p>
 {:else if r.state === 'empty'}{#if typeof empty === 'string'}<Empty title={empty} data-res="empty" />{:else if empty}{@render empty()}{/if}
 {:else}{@render children(r.value as T)}{#if r.state === 'partial'}<p class="more" data-res="partial">Some data sources did not answer, so this may be incomplete.</p>{/if}{/if}
