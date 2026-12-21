@@ -617,7 +617,7 @@ describe('the frame on every entity page', () => {
     const b = btns();
     // cold test 3 C10: one name for adding a resource (Add resource), and Try in a temporary environment beside Change
     expect(b).not.toContain('Request a resource');
-    expect(document.querySelector('.ph-actions [data-svc-change] + [data-svc-try]')?.textContent).toBe('Try in a temporary environment');
+    expect(document.querySelector('.ph-actions [data-svc-change] + [data-svc-try]')?.textContent, 'cold test 15 C10: a change comes first').toBe('Change and try…');
     expect(document.querySelector('[data-svc-try]')?.tagName).toBe('BUTTON');
     expect(document.querySelector('[data-svc-try]')?.getAttribute('data-href')).toBe('#/services/payments-service?edit=1&try=1');
     for (const a of ['View file', 'Retire version 2.1.0', 'Deprecate service', 'Remove request postgresql', 'Remove request objectstore', 'Rescan in CI', 'Previous page', 'Next page']) expect(b).toContain(a);

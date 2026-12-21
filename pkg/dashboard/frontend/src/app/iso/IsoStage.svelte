@@ -204,7 +204,7 @@
       if (!mv) return; const { s } = unit(); const dsx = (e.clientX - mv.x) / (s * k), dsy = (e.clientY - mv.y) / (s * k);
       if (!mv.moved && Math.hypot(dsx, dsy) * s * k < 4) return; mv.moved = true; touch(); tip = null; const [dx, dy] = Pinv(dsx, dsy);
       mv.lx = Math.round(mv.nx + dx); mv.ly = Math.round(mv.ny + dy); edit?.move(mv.n, mv.lx, mv.ly, false);
-      over = edit?.connect ? under(e, mv.n) : null; overPlat = over == null ? platAt(e) : null;
+      over = edit?.connect ? under(e, mv.n) : null; overPlat = null; // the scene lights the surface a drop moves it to (IPlat drop)
     });
     on(window, 'pointerup', (e: PointerEvent) => {
       over = null; overPlat = null;
@@ -268,9 +268,9 @@
     <IsoDefs />
     <g class="vp" transform="translate({f1(tx)},{f1(ty)}) scale({k.toFixed(3)})">
       {#each L.plats as p, i (i)}
-        {#if p.href}<g class={p.cls} class:drop={overPlat === i} data-pi={edit ? i : undefined} data-href={p.href} tabindex="0" role="link" aria-label={p.aria}><title>{p.title}</title><Shapes list={p.faces} /></g>
-        {:else if p.drill}<g class={p.cls} class:drop={overPlat === i} data-pi={edit ? i : undefined} data-drill={p.drill} tabindex="0" role="button" aria-label={p.aria}><title>{p.title}</title><Shapes list={p.faces} /></g>
-        {:else}<g class={p.cls} class:drop={overPlat === i} data-pi={edit ? i : undefined}><title>{p.title}</title><Shapes list={p.faces} /></g>{/if}
+        {#if p.href}<g class={p.cls} class:drop={overPlat === i || p.drop} data-pi={edit ? i : undefined} data-href={p.href} tabindex="0" role="link" aria-label={p.aria}><title>{p.title}</title><Shapes list={p.faces} /></g>
+        {:else if p.drill}<g class={p.cls} class:drop={overPlat === i || p.drop} data-pi={edit ? i : undefined} data-drill={p.drill} tabindex="0" role="button" aria-label={p.aria}><title>{p.title}</title><Shapes list={p.faces} /></g>
+        {:else}<g class={p.cls} class:drop={overPlat === i || p.drop} data-pi={edit ? i : undefined}><title>{p.title}</title><Shapes list={p.faces} /></g>{/if}
       {/each}
       {#each L.edges as e, i (i)}<g class="iso-e {e.cls}" class:hot={isHot(e.ids)} data-e={e.ids} data-key={e.key} tabindex={e.key ? 0 : undefined} role={e.key ? 'button' : undefined} aria-label={e.aria}>{#if e.key}<path class="hit" d={e.d} />{/if}<path class="ch" d={e.d} /><path class="flw" d={e.d} marker-end="url(#iso-a-{e.marker})" style={e.wd ? `stroke-width:${e.wd}` : undefined} />{#if e.mv}<circle class="mv" r="3.2"><animateMotion dur="{e.mv}s" repeatCount="indefinite" path={e.d} /></circle>{/if}</g>{/each}
       <!-- the leader lines of the name plates always shown, before the conduit labels, so no leader draws over a label; a plate

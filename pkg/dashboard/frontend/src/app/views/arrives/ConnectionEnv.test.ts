@@ -27,7 +27,7 @@ async function draw(c: Canvas, onchange = vi.fn(), disabled = false, envs: strin
 
 it('B5: leads with what the app gets and renames as a secondary, editable action on a published connection', async () => {
   const on = await draw(canvas());
-  expect(document.querySelector('[data-cb-conn-gets]')?.textContent).toBe('Your app gets 6 environment variables, named exactly as the container sees them, each with an example value:');
+  expect(document.querySelector('[data-cb-conn-gets]')?.textContent).toBe('Your app reads 6 environment variables, named exactly as the container sees them.');
   const fold = document.querySelector<HTMLDetailsElement>('details[data-cb-rename]')!;
   expect(fold.open).toBe(false);
   const ins = [...document.querySelectorAll<HTMLInputElement>('[data-cb-envmap]')];
@@ -73,8 +73,8 @@ it('r4 C4: a certificate lists what changes for the app: the host, the CA file a
 it('cold test 8 C6: a certificate splits what Pacto does from what you change in the workload, from this connection\'s values', async () => {
   await draw(canvas(true));
   const t = document.querySelector('[data-cb-conn-tls]')!;
-  expect(t.querySelector('[data-cb-tls-pacto]')?.textContent).toBe('Pacto does this');
-  expect(t.querySelector('[data-cb-tls-you]')?.textContent).toBe('You change your workload');
+  expect(t.querySelector('[data-cb-tls-pacto]')?.textContent).toBe('Pacto delivers');
+  expect(t.querySelector('[data-cb-tls-you]')?.textContent).toBe('You change');
   // cold test 12 C2: the connection gains its TLS variables and the workload change is a snippet to copy, mount included
   expect(t.textContent).toContain('POSTGRESQL_TLS_URI=postgresql://app@postgresql.svc.apps.example.io:5432/postgresql?sslmode=verify-full&sslrootcert=/etc/tls/certificate/ca.crt');
   expect(t.textContent).toContain('POSTGRESQL_SSLROOTCERT=/etc/tls/certificate/ca.crt');
@@ -109,7 +109,9 @@ it('cold test 14 C1: with a certificate on, the plain address is marked replaced
   await draw(canvas(true));
   const uri = document.querySelector('[data-cb-conn-vars] li[data-cb-var-replaced]');
   expect(uri?.getAttribute('data-cb-var-replaced')).toBe('POSTGRESQL_TLS_URI');
-  expect(uri?.textContent).toContain('replaced by POSTGRESQL_TLS_URI');
+  expect(uri?.textContent).toContain('your app switches to POSTGRESQL_TLS_URI: see You change');
+  // cold test 15 C4: the heading counts every variable drawn, split by who sets it
+  expect(document.querySelector('[data-cb-conn-gets]')?.textContent).toBe(`Your app reads ${document.querySelectorAll('.cb-vars li').length} environment variables, named exactly as the container sees them: Pacto delivers ${document.querySelectorAll('[data-cb-conn-vars] li').length} and you add 2.`);
   expect(document.querySelector('[data-cb-tls-switch]')?.textContent).toBe('Switch your app from uri to POSTGRESQL_TLS_URI: the plain variable connects without TLS.');
   // a public host needs DNS, so the panel never promises encryption on publish alone
   expect(document.querySelector('[data-cb-conn-tls]')?.textContent).not.toContain('Once you publish');

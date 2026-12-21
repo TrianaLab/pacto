@@ -74,7 +74,8 @@ func (k *Kernel) gateways(ctx context.Context, p Plan) gatewayRead {
 			out.notes = append(out.notes, *n)
 		}
 		out.pins[name] = digest
-		out.impact = append(out.impact, Affected{Service: name, Why: "gateway " + name + " serves route " + cfg.Name + " of " + p.Name + "; the plan pins it at " + digest})
+		// in words, never a configuration name or a digest (cold test 15 C3): the pin is the intent digest's
+		out.impact = append(out.impact, Affected{Service: name, Why: "sends traffic to " + p.Name + " on this route; it does not change itself"})
 		if cfg.Values["visibility"] == "public" && tls == "" {
 			out.refusals = append(out.refusals, *publicRouteWithoutTLS(cfg.Name, name, gwCfg, owner))
 		}

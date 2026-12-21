@@ -1,6 +1,7 @@
 package block
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/trianalab/pacto/v5/pkg/refusal"
@@ -39,11 +40,22 @@ func TestStateStillStateless(t *testing.T) {
 	if n := notes(svc(stateless, "oci://reg.io/acme/missing:1.0.0@sha256:x")); len(n) != 0 {
 		t.Errorf("an offering that does not resolve: %+v", n)
 	}
+	if !strings.Contains(n[0].Message, "which 1.0.0, a major, already allows") || !strings.Contains(n[0].Next, "next major") {
+		t.Errorf("the note names the breaking major (cold test r15 M18): %+v", n[0])
+	}
+}
+
+// TestStateNoteParts: an offering plan is never noted, Warns sorts the
+// warning codes, and the note's major and name read as said.
+func TestStateNoteParts(t *testing.T) {
 	if (&Kernel{}).stateStillStateless(t.Context(), Plan{Kind: KindOffering}) != nil {
 		t.Error("an offering plan")
 	}
 	if refusal.Warns(refusal.AllowedListUnchecked) || !refusal.Warns(refusal.AttachmentNotAccepted) {
 		t.Error("Warns")
+	}
+	if got := majorAfter("1.9.0"); !strings.Contains(got, "publish as 2.0.0 instead of 1.9.0") || majorAfter("x") != "" {
+		t.Errorf("majorAfter: %q", got)
 	}
 	if cmpName(Block{Kind: KindOffering}) != "offering" {
 		t.Error("cmpName")

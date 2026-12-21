@@ -214,16 +214,21 @@ func printPreview(cmd *cobra.Command, v *viper.Viper, output string, pv block.Pr
 	if i := slices.IndexFunc(pv.Steps, func(s block.PublishStep) bool { return s.Status == block.StepFailed }); i >= 0 {
 		err = fmt.Errorf("%s/%s failed: %s: discard what published with --discard, then preview again", pv.Steps[i].Kind, pv.Steps[i].Name, pv.Steps[i].Error)
 	}
+	pv = pv.AsAnswered()
 	if blockJSON(v, output) {
 		return printJSONExit(cmd, pv, err)
 	}
 	w := cmd.OutOrStdout()
-	_, _ = fmt.Fprintf(w, "preview %s: environment %s until %s, change set %s\n", pv.ID, pv.Environment, pv.Expires, pv.ChangeSet)
+	if pv.DraftedOnly() {
+		_, _ = fmt.Fprintf(w, "preview %s: environment %s, change set %s\n", pv.ID, pv.Environment, pv.ChangeSet)
+	} else {
+		_, _ = fmt.Fprintf(w, "preview %s: environment %s until %s, change set %s\n", pv.ID, pv.Environment, pv.Expires, pv.ChangeSet)
+	}
 	for i, s := range pv.Steps {
 		_, _ = fmt.Fprintf(w, "%d %s %s/%s %s\n", i, s.Status, s.Kind, s.Name, cmp.Or(s.Ref, s.Error))
 	}
-	if slices.ContainsFunc(pv.Steps, func(s block.PublishStep) bool { return s.Status == block.StepDrafted }) {
-		_, _ = fmt.Fprintf(w, "drafted only: the environment %s starts once a person publishes these drafts signed as them: pacto block preview with the same --plan files\n", pv.Environment)
+	if pv.DraftedOnly() {
+		_, _ = fmt.Fprintf(w, "%s: pacto block preview with the same --plan files\n", block.DraftedPreviewNote(pv))
 		return err
 	}
 	_, _ = fmt.Fprintf(w, "read it with: pacto fleet get --environment %s\n", pv.Environment)

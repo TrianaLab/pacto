@@ -8,8 +8,8 @@
   "properties": {
     "host": {
       "type": "string",
-      "description": "The host the certificate names, under one of the installation's allowed domains. An environment may set its own, as it sets the host of the route the certificate serves.",
-      "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)+$",
+      "description": "The host the certificate names: under one of the installation's allowed domains or, for an issuer trusted only inside the platform, a name inside the cluster such as the Service the app reaches, which needs no DNS record. An environment may set its own, as it sets the host of the route the certificate serves.",
+      "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$",
       "maxLength": 253,
       "x-pacto-allowed": "domains",
       "x-pacto-tier": "tunable"

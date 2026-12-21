@@ -16,6 +16,9 @@ export const addDataHref = (svc: string) => `#/services/${encodeURIComponent(svc
 export const domainName = (d?: string | null) => d || 'no domain group';
 export const plural = (n: number, one: string, many?: string) => `${fmt(n)} ${n === 1 ? one : many || one + 's'}`;
 // a list in words, without a serial comma: 'a, b and c'
+// cold test 15 M7: a person named in a line (who asked, who decides): you when it is the person signed in, else the name
+// before the @, capitalised as the header names a person ("Alice"), never a lowercase login beside "Alice" in the header
+export const personWord = (id = '', me = '') => (!id ? '' : me && id.toLowerCase() === me.toLowerCase() ? 'you' : ((n) => n.charAt(0).toUpperCase() + n.slice(1))(id.replace(/@.*$/, '')));
 export const andList = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
 // orList: the same list as alternatives, 'retire, deprecate or remove'
 export const orList = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} or ${xs.at(-1)}`);
@@ -45,7 +48,12 @@ export const classWords = (s: string) => s.replace(/\b(?:NON_BREAKING|POTENTIAL_
 // reader's clock (localStamp), so one label names the zone of them all
 export const tzLabel = () => { try { const tz = Intl.DateTimeFormat().resolvedOptions().timeZone; const s = new Intl.DateTimeFormat('en-US', { timeZoneName: 'short' }).formatToParts(new Date()).find((x) => x.type === 'timeZoneName')?.value; return tz ? `${tz}${s && s !== tz ? ` (${s})` : ''}` : 'your time zone'; } catch { return 'your time zone'; } };
 // hh:mm on the reader's clock
-export const localTime = (t: number) => localStamp(new Date(t).toISOString()).slice(11, 16);
+// a time in milliseconds as localStamp writes it; a time that is no number (a record with no valid time) writes nothing,
+// never a thrown RangeError that blanks the page
+export const localStampAt = (t: number) => (Number.isFinite(t) ? localStamp(new Date(t).toISOString()) : '');
+export const localTime = (t: number) => localStampAt(t).slice(11, 16);
+// the day of a time on the reader's clock, "YYYY-MM-DD", as localStamp writes it
+export const localDay = (t: number) => localStampAt(t).slice(0, 10);
 export const localStamp = (iso?: string) => { const t = Date.parse(iso ?? ''); return Number.isNaN(t) ? (iso ?? '') : new Date(t - new Date(t).getTimezoneOffset() * 6e4).toISOString().slice(0, 16).replace('T', ' '); };
 export const when = localStamp;
 // localClock: a time of day a server writes in UTC inside a sentence ("every day at 02:00 UTC") reads on the reader's clock,

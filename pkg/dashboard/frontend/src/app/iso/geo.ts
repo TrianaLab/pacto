@@ -205,7 +205,9 @@ export type Flag = { text: string; cls?: string; href?: string; aria?: string };
 // A platform with no h is a district (feedback 9): a flat patch on the ground with a dashed outline, its name on a
 // signpost; one with h is a step that stands h tall (a ladder's environment). chip: what the signpost says after the name
 // (a step's version that runs there; a district's count otherwise)
-export type IPlat = { x: number; y: number; w: number; d: number; z?: number; h?: number; label: string; count?: number; chip?: string; nameAlways?: boolean; cls?: string; href?: string | null; drill?: string; verb?: string; aria?: string; title?: string; state?: St; out?: boolean; flags?: Flag[] };
+export type IPlat = { x: number; y: number; w: number; d: number; z?: number; h?: number; label: string; count?: number; chip?: string; nameAlways?: boolean; cls?: string; href?: string | null; drill?: string; verb?: string; aria?: string; title?: string; state?: St; out?: boolean; flags?: Flag[];
+  // drop: the edit mode's surface a held box would move to, lit as the drop target
+  drop?: boolean };
 // hover: a label another conduit of the same side already says; it waits for hover, never claiming space
 // key and aria: an edge a person may pick (the canvas's connections), its id and its accessible name
 export type IEdge = { key?: string; aria?: string; path?: number[][]; a?: number[]; b?: number[]; z?: number; cls: string; label?: string; ids?: string; short?: number; from0?: boolean; prefer?: number[]; move?: number; wd?: number; lab?: unknown; hover?: boolean };
@@ -232,7 +234,7 @@ export type Scene = { nodes: INode[]; plats: IPlat[]; edges: IEdge[]; label: str
   focus?: string };
 
 /* ── Scene output: what IsoStage draws ── */
-export type OPlat = { cls: string; href?: string; drill?: string; aria?: string; title: string; faces: Shape[] };
+export type OPlat = { cls: string; drop?: boolean; href?: string; drill?: string; aria?: string; title: string; faces: Shape[] };
 // a signpost (feedback 9): a screen-aligned plate on a post at a district's or a step's front corner, its name and a chip;
 // tf places it (and scales it with the labels), zb is the box it zooms to, in SVG units
 export type OSign = { cls: string; tf: string; w: number; h: number; text: string; chip?: { x: number; w: number; text: string }; stem: string; zb: number[]; title: string };
@@ -322,7 +324,7 @@ export function scene(sc: Scene, ls = 1): Layout {
     const href = away(p.href);
     const cls = `iso-p${flat(p) ? ` district d${Math.min(dep, 2)}` : ''}${p.out ? ' out' : ''}${p.drill ? ' drill' : ''}${p.cls ? ' ' + p.cls : ''}${href ? ' hit' : ''}${p.state && p.state !== 'ok' ? ' s-' + p.state : ''}`;
     const faces = flat(p) ? [pg([[p.x, p.y, z0], [p.x + p.w, p.y, z0], [p.x + p.w, p.y + p.d, z0], [p.x, p.y + p.d, z0]], 'qt')] : box(p.x, p.y, z0 - h, p.w, p.d, h);
-    return { cls, href, drill: p.drill, aria: href ? p.aria || p.label : p.drill ? `${p.verb || 'Open'} ${p.label}${p.count != null ? `: ${p.count}` : ''}` : undefined, title: p.title || full, faces };
+    return { cls, drop: p.drop, href, drill: p.drill, aria: href ? p.aria || p.label : p.drill ? `${p.verb || 'Open'} ${p.label}${p.count != null ? `: ${p.count}` : ''}` : undefined, title: p.title || full, faces };
   });
   // 2b. flags on a platform (the "now" marker, a "+N clusters" chip): a pill above the platform, placed before any plate claims the space
   const FL = plats.flatMap((p) => (p.flags || []).map((f): OFlag => { const z = p.z || 0; const w = tw(f.text, 'flag') + 18, h = 20; let best: [number, number, Q] | null = null;

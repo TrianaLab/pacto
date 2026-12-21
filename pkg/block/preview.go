@@ -311,10 +311,36 @@ func previewEdit(ref Ref, set func(env string) map[string]any) (Change, error) {
 type Preview struct {
 	ID          string        `json:"id" doc:"The preview's id"`
 	Environment string        `json:"environment" doc:"The preview's environment, preview-<id>: read it with pacto fleet get --environment <name> or pacto_fleet_get environment"`
-	Expires     string        `json:"expires" doc:"When the promoter retires the environment, RFC 3339"`
+	Expires     string        `json:"expires,omitempty" doc:"When the promoter retires the environment, RFC 3339; absent while the preview is drafted only, since its lifetime counts from when a person starts it"`
+	TTLMinutes  int           `json:"ttlMinutes" doc:"How long the environment lives once it starts, in minutes"`
 	ChangeSet   string        `json:"changeSet" doc:"The change set every preview publish names"`
 	Steps       []PublishStep `json:"steps" doc:"Each previewed revision in publish order; steps[i] runs reviewed change i"`
 	Reviewed    []string      `json:"reviewed" doc:"The intent digests of the reviewed plans, in the order given: the ordered publish writes them unchanged"`
+}
+
+// DraftedOnly reports whether pv only drafted its steps, as an agent's
+// preview does: no step published, so no environment runs yet.
+func (pv Preview) DraftedOnly() bool {
+	return slices.ContainsFunc(pv.Steps, func(s PublishStep) bool { return s.Status == StepDrafted }) &&
+		!slices.ContainsFunc(pv.Steps, func(s PublishStep) bool { return s.Status == StepPublished })
+}
+
+// AsAnswered is pv as every surface answers it (cold test r15 M19): a
+// preview that only drafted its steps has no end yet, since its lifetime
+// counts from when a person starts it, so its expiry is dropped.
+func (pv Preview) AsAnswered() Preview {
+	if pv.DraftedOnly() {
+		pv.Expires = ""
+	}
+	return pv
+}
+
+// DraftedPreviewNote is the one sentence every surface says of a preview
+// that only drafted its steps: nothing runs, no address answers and the
+// lifetime starts once a person publishes.
+func DraftedPreviewNote(pv Preview) string {
+	return "drafted only: the environment " + pv.Environment + " does not exist yet and no address answers; it starts once a person publishes these drafts signed as them, and lives " +
+		strconv.Itoa(pv.TTLMinutes) + " minutes from then"
 }
 
 // RunPreview starts a preview of the reviewed plans in an environment
@@ -330,7 +356,8 @@ func RunPreview(reviewed []Plan, o contract.EnvironmentOffering, ttl time.Durati
 		return Preview{}, err
 	}
 	changes := make([]Change, len(reviewed))
-	pv := Preview{ID: id, Environment: PreviewEnvironment(id), Expires: entry["expires"].(string), ChangeSet: set, Reviewed: make([]string, len(reviewed))}
+	pv := Preview{ID: id, Environment: PreviewEnvironment(id), Expires: entry["expires"].(string), TTLMinutes: int(cmp.Or(ttl, PreviewDefaultTTL) / time.Minute),
+		ChangeSet: set, Reviewed: make([]string, len(reviewed))}
 	for i, p := range reviewed {
 		changes[i], pv.Reviewed[i] = p.Change, p.IntentDigest
 	}

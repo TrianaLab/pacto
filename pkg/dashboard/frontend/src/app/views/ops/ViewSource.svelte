@@ -14,7 +14,7 @@
   import Copyable from '../../kit/Copyable.svelte';
   import PagedList from '../../kit/PagedList.svelte';
   import AuditSection from '../../kit/AuditSection.svelte';
-  import { asOfText, fmt, plural, q } from '../../kit/kit.ts';
+  import { asOfText, fmt, plural, q, localTime } from '../../kit/kit.ts';
   import { sourceOf, sourceCode, sourceEditHref, sourceDel } from './ops.ts';
   import type { DelItem } from '../../kit/del.ts';
   import type { readSources } from '../../data/api/ops.ts';
@@ -28,7 +28,7 @@
   const tone = $derived(s?.status === 'available' ? 'ok' : s?.status === 'unavailable' ? 'unknown' : 'warn');
   const read = $derived(s?.lastSuccessfulSync ? asOfText(s.lastSuccessfulSync) : 'never');
   // the fold's summary reads the time of day; the date is in the fold
-  const readAt = $derived(s?.lastSuccessfulSync ? new Date(s.lastSuccessfulSync).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false }) : 'never');
+  const readAt = $derived(s?.lastSuccessfulSync ? localTime(Date.parse(s.lastSuccessfulSync)) : 'never');
   const nsN = $derived(s ? s.namespacesTotal || (s.namespaces ?? []).length : 0);
   const left = $derived<FocusNode[]>(S?.rows.length ? S.rows.map((r) => ({ label: r.name, sub: 'detected system', tone: 'inferred', edge: { label: 'reads', style: 'dash' } })) : [{ label: s?.cluster?.name || s?.ref || s?.kind || id, sub: s?.cluster ? 'cluster' : 'what it reads', tone: 'inferred', edge: { label: 'reads', style: 'dash' } }]);
   // Edit and Disconnect (#600 M13c2): the next version of the source block, or its delete; the kernel refuses one a

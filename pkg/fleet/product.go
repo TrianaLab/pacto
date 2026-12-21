@@ -1746,6 +1746,7 @@ func (q *Query) gatherAttention() []AttentionItem {
 	items = append(items, q.unresolvedAttention()...)
 	items = append(items, q.lifecycleAttention()...)
 	items = append(items, q.provisioningAttention()...)
+	items = append(items, q.backupAttention()...)
 	items = append(items, q.knowledgeAttention()...)
 	items = append(items, q.inferredProviderAttention()...)
 	items = append(items, q.externalChangedAttention()...)

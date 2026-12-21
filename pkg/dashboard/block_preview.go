@@ -148,7 +148,7 @@ func (s *Server) preview(ctx context.Context, w BlockWriter, in BlockPreviewInpu
 	if err != nil {
 		return nil, blockError(err)
 	}
-	return &blockPreviewOutput{Body: pv}, nil
+	return &blockPreviewOutput{Body: pv.AsAnswered()}, nil
 }
 
 // previewOffering is the offering in names: its ref as given, else the one

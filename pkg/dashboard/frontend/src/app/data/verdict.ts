@@ -213,7 +213,12 @@ export function changeGates(gs: readonly StepGate[], vs?: GateVerdict[] | null, 
   const own = (t: string) => (vs ?? []).filter((v) => verdictType(v.gate) === t).sort((a, b) => rank(a) - rank(b))[0];
   const rows = pre.map((g): Check => {
     const label = gateName(g.type), v = own(g.type);
-    if (v) return { ...checkOf(v, q, prose, label), gate: g.type };
+    // cold test 15 M6: a check whose record names no value says the rule it was judged by ('Readiness minimum: OK, a
+    // readiness of at least 80'), never a bare OK
+    if (v) {
+      const c = { ...checkOf(v, q, prose, label), gate: g.type }, r = ruleForChange(g.rule ?? '', g.min);
+      return c.measured == null && !c.why && r && c.tri !== "Can't tell" ? { ...c, why: lower(r), text: `${c.text}, ${lower(r)}` } : c;
+    }
     // a gate no Stage on the step runs has never judged anything: it reads not run yet, never OK (unified audit round 1,
     // U11, RC10), and it holds nothing
     if (g.stages === 0) return { gate: g.type, label, tri: "Can't tell", state: 'unknown', text: `${label}: not run yet, no Stage on this step runs it`, why: 'not run yet, no Stage on this step runs it', said: 'not run yet', step: true, notRun: true };

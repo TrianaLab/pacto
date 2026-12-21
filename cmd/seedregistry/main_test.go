@@ -49,6 +49,10 @@ func checkUsage(t *testing.T, usage string) {
 		t.Errorf("%v\n%s", err, out.String())
 	}
 	checkCommandsParse(t, usage)
+	// the MCP command names the fleet and the index it reads (cold test r15 M21)
+	if !strings.Contains(usage, "pacto mcp --fleet --index "+m[1]+"/pacto-index --registry "+m[1]+" ") || strings.Contains(usage, "--delivery ") {
+		t.Errorf("the usage's pacto mcp is not explicit:\n%s", usage)
+	}
 	if raw, err := os.ReadFile(trust[1]); err != nil || strings.Count(string(raw), "role: template") != 2 {
 		t.Errorf("trust config: %s %v", raw, err)
 	}

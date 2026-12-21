@@ -499,6 +499,23 @@ func TestCompositionsEnforceAllowedLists(t *testing.T) {
 	}
 }
 
+// TestCertificateInClusterHostNeedsAnInternalIssuer (cold test r15 B1): an
+// issuer trusted only inside the platform may name the Service the app
+// reaches, which needs no DNS record; a public issuer keeps the allowed
+// domains, as pkg/validation HostAllowedFor judges at plan.
+func TestCertificateInClusterHostNeedsAnInternalIssuer(t *testing.T) {
+	t.Parallel()
+	l := lists([]string{"apps.acme.io"}, []string{"internal-ca", "public-ca"}, []string{"corp"})
+	for _, host := range []string{"postgresql", "postgresql.team-a.svc"} {
+		r := render(t, renderCase{pkg: "certificate", composition: "issued", xr: certificateXR(host, "internal-ca"), required: []string{l}})
+		cert := r.composed["Certificate"]
+		if cert == nil || cert["spec"].(map[string]any)["dnsNames"].([]any)[0] != host {
+			t.Fatalf("internal-ca %s composed %v", host, r.composed)
+		}
+		render(t, renderCase{pkg: "certificate", composition: "issued", xr: certificateXR(host, "public-ca"), required: []string{l}}).refused(t, "HostNotAllowed")
+	}
+}
+
 // TestOIDCSecretCopyRestrictedToAllowedNamespaces: the client secret is
 // copied only into a namespace the identity provider's entry lists, so a
 // raw OIDCAuth elsewhere cannot use Crossplane's access to read it.

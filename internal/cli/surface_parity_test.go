@@ -160,6 +160,7 @@ func fleetRows() []surfaceRow {
 		},
 		alike("fleet neighborhood", "pacto_fleet_neighborhood", "GET /api/fleet/neighborhood", "", "depth", "direction", "max-edges", "max-nodes", "views"),
 		alike("fleet map", "pacto_fleet_map", "GET /api/fleet/map", "", "group-by"),
+		alike("fleet", "", "", "pacto fleet --registry names the organization index the snapshot reads, as pacto mcp --registry does at server start; the dashboard reads its installation's", "registry"),
 		[]surfaceRow{
 			{"fleet map --group", "pacto_fleet_map.group", "GET /api/fleet/map/nodes?group", ""},
 			{"fleet map --offset", "pacto_fleet_map.offset", "GET /api/fleet/map/nodes?offset", ""},
@@ -1180,7 +1181,7 @@ func surfaceMCPServer(t *testing.T) *mcpsdk.Server {
 	t.Helper()
 	q := fleet.NewQuery(&fleet.FleetSnapshot{})
 	svc := app.NewService(nil, nil)
-	blocks := mcpBlocks(newMCPCommand(svc, "v", defaultDeps()), svc, defaultDeps())
+	blocks := mcpBlocks(newMCPCommand(svc, "v", defaultDeps()), svc, defaultDeps(), nil)
 	// The drafts tools an HTTP server that stores drafts serves; opening the
 	// store dials nothing.
 	blocks.Pending, _ = draftstore.Open("reg.invalid/acme", nil, nil)

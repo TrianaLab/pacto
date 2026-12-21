@@ -376,3 +376,17 @@ func TestDraftedSteps(t *testing.T) {
 		t.Fatalf("%+v %+v", out, in)
 	}
 }
+
+// TestPreviewAsAnswered (cold test r15 M19): a preview that only drafted
+// its steps answers no end, since its lifetime counts from the person's
+// start; one that published keeps it.
+func TestPreviewAsAnswered(t *testing.T) {
+	pv := Preview{Environment: "preview-a", Expires: "2026-12-21T12:00:00Z", TTLMinutes: 60, Steps: []PublishStep{{Status: StepDrafted}}}
+	if got := pv.AsAnswered(); got.Expires != "" || !got.DraftedOnly() || !strings.Contains(DraftedPreviewNote(got), "lives 60 minutes from then") {
+		t.Fatalf("%+v", got)
+	}
+	pv.Steps = []PublishStep{{Status: StepPublished}}
+	if got := pv.AsAnswered(); got.Expires == "" || got.DraftedOnly() {
+		t.Fatalf("%+v", got)
+	}
+}

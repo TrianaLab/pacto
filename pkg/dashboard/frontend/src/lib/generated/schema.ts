@@ -2590,6 +2590,14 @@ export interface components {
             };
             resourceQuota?: components["schemas"]["EnvLimitsResourceQuotaStruct"];
         };
+        "Block.FieldChange": {
+            /** @description Its published value, empty when the field is new */
+            from: string;
+            /** @description The field's dotted path */
+            key: string;
+            /** @description Its value after the change, empty when the change removes it */
+            to: string;
+        };
         "Block.FieldDetail": {
             binding?: string;
             default?: unknown;
@@ -2700,14 +2708,19 @@ export interface components {
             changeSet: string;
             /** @description The preview's environment, preview-<id>: read it with pacto fleet get --environment <name> or pacto_fleet_get environment */
             environment: string;
-            /** @description When the promoter retires the environment, RFC 3339 */
-            expires: string;
+            /** @description When the promoter retires the environment, RFC 3339; absent while the preview is drafted only, since its lifetime counts from when a person starts it */
+            expires?: string;
             /** @description The preview's id */
             id: string;
             /** @description The intent digests of the reviewed plans, in the order given: the ordered publish writes them unchanged */
             reviewed: string[] | null;
             /** @description Each previewed revision in publish order; steps[i] runs reviewed change i */
             steps: components["schemas"]["Block.PublishStep"][] | null;
+            /**
+             * Format: int64
+             * @description How long the environment lives once it starts, in minutes
+             */
+            ttlMinutes: number;
         };
         "Block.PublishStep": {
             /** @description The refusal code of a failed block */
@@ -2981,6 +2994,10 @@ export interface components {
             name?: string;
             /** @description Why you may not publish this draft, in words: you planned it yourself, or you may not publish this block. Absent when you may, or when this dashboard publishes nothing */
             notPublishable?: string;
+            /** @description The values the draft sets, by dotted path: what a page reopening the change starts from, so its dialog shows the pending values */
+            set?: {
+                [key: string]: unknown;
+            };
         };
         BlockDraftWithdrawInput: {
             /** @description The draft's id */
@@ -3032,7 +3049,7 @@ export interface components {
             name: string;
         };
         BlockPlan: {
-            /** @description For a pending draft that edits a published block (POST /api/block/drafts/plan, and an ask's preview): the declarations of the revision the draft was planned on, what its review diffs declarations against */
+            /** @description For a change that edits a published block (a plan, POST /api/block/drafts/plan and an ask's preview): the declarations of the revision it was planned on, its repository head when planned, what its review diffs declarations against */
             base?: string;
             /** @description With base: that revision's other files, by path, for each path files names: what its review diffs files against */
             baseFiles?: {
@@ -3040,6 +3057,8 @@ export interface components {
             };
             /** @description For a document kind such as settings: the dotted keys the change changes */
             changed?: string[] | null;
+            /** @description With base: every field the change sets against that revision, by dotted path, before and after in plain text, the declarations first, then each file's fields no earlier one named. The one diff every page, dialog and review shows */
+            changes?: components["schemas"]["Block.FieldChange"][] | null;
             /** @description Each check the plan could not pass alone, once: every note, then each code in needsPerson no note explains, with the refusal catalog's words and next step. What a page lists, one line per check with its field path */
             checks?: components["schemas"]["Block.Note"][] | null;
             /** @description The exact declarations the change would publish */
@@ -5728,7 +5747,7 @@ export interface components {
             name: string;
         };
         DeliveryError: {
-            /** @description For a pending draft that edits a published block (POST /api/block/drafts/plan, and an ask's preview): the declarations of the revision the draft was planned on, what its review diffs declarations against */
+            /** @description For a change that edits a published block (a plan, POST /api/block/drafts/plan and an ask's preview): the declarations of the revision it was planned on, its repository head when planned, what its review diffs declarations against */
             base?: string;
             /** @description With base: that revision's other files, by path, for each path files names: what its review diffs files against */
             baseFiles?: {
@@ -5736,6 +5755,8 @@ export interface components {
             };
             /** @description For a document kind such as settings: the dotted keys the change changes */
             changed?: string[] | null;
+            /** @description With base: every field the change sets against that revision, by dotted path, before and after in plain text, the declarations first, then each file's fields no earlier one named. The one diff every page, dialog and review shows */
+            changes?: components["schemas"]["Block.FieldChange"][] | null;
             /** @description Each check the plan could not pass alone, once: every note, then each code in needsPerson no note explains, with the refusal catalog's words and next step. What a page lists, one line per check with its field path */
             checks?: components["schemas"]["Block.Note"][] | null;
             cli: string;
@@ -6472,6 +6493,8 @@ export interface components {
             environment?: string;
             /** @description The namespace the runs were read in */
             namespace?: string;
+            /** @description True when the data box keeps no backup: its offering keeps backups, no backup policy is attached and it records its changes in no bucket. The service's NoBackup attention item reads the same rule */
+            noBackup?: boolean;
             /** @description Set when the version running in the environment does not have the data box yet: the newest version adds it and is not delivered there. No run or range is read */
             notDelivered?: components["schemas"]["Fleet.BackupsNotDelivered"];
             /** @description The restores and backups of the data box asked for and not done yet, newest first, from their operation records */

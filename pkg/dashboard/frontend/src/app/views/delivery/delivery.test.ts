@@ -251,7 +251,7 @@ describe('the Delivery data layer', () => {
     vi.spyOn(api, 'fleetEntities').mockImplementation(async (q?: { kinds?: readonly string[] | null }) => (q?.kinds?.[0] === 'service' ? { entities: [{ label: 'payments-service', key: 'svc-ps' }] } : { entities: [{ label: 'postgresql', key: 'off-pg', family: 'relational' }] }) as never);
     vi.spyOn(api, 'fleetEntityDetail').mockImplementation(async (k: string) => (k === 'service' ? { entity: { kind: 'service' }, service: { publishedRevision: { key: 'rev-ps' } } } : k === 'offering' ? { entity: { kind: 'offering' }, offering: { consumers: { items: [{ consumer: { label: 'payments-service' }, provisioning: [{ entry: 'postgresql', environment: 'prod', phase: 'Ready' }] }] } } } : { entity: { kind: 'revision' }, revision: { configurations: { items: [{ name: 'postgresql', ref: 'oci://r/postgresql:17@sha256:1' }] } } }) as never);
     vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environments: [{ service: 'payments-service', environment: 'prod' }] } as never);
-    vi.spyOn(api, 'fleetBackups').mockResolvedValue({ policy: null, restore: ['snapshot'], runs: [], environment: 'prod' } as never);
+    vi.spyOn(api, 'fleetBackups').mockResolvedValue({ policy: null, restore: ['snapshot'], runs: [], environment: 'prod', noBackup: true } as never);
     const sp = await decisionPlan('approve:pay/payments-promote-2', async () => OP);
     const { storesOf, backupFindings, dataSummary } = await import('../../data/api/databox.ts');
     const stores = await storesOf('payments-service');
@@ -458,12 +458,18 @@ describe('a decision and a Stage', () => {
     // the next step's operation can carry the same name in another namespace: the address names both
     const inbox = { held: [{ namespace: 'pay', name: 'payments-promote-2', service: 'payments-service', stage: 'pay-prod', toVersion: '1.5.0', readOnly: false }, { namespace: 'prod', name: 'payments-promote-2', service: 'payments-service', stage: 'pay-prod', toVersion: '1.5.0', readOnly: false }] } as unknown as DeliveryInbox;
     const next = handoverOf(done, inbox, () => 'prod');
-    expect(next).toEqual({ text: 'Test is done; prod now needs your approval', href: '#/delivery/decisions/prod/payments-promote-2', env: 'prod', sub: 'waits for your approval' });
+    expect(next).toEqual({ text: 'Test is done; prod now needs your approval', href: '#/delivery/decisions/prod/payments-promote-2', env: 'prod', sub: 'waits for your approval', label: 'Open the next decision' });
     // cold test 12 M1: the prod box reads what the heading says
     expect(withHandover([{ name: 'test', sub: 'runs here', state: 'ok' }, { name: 'prod', sub: 'next, after its gate', state: 'pending' }], next)).toEqual([{ name: 'test', sub: 'runs here', state: 'ok' }, { name: 'prod', sub: 'waits for your approval', state: 'wait' }]);
     expect(withHandover([{ name: 'prod', sub: '', state: 'pending' }], null)).toEqual([{ name: 'prod', sub: '', state: 'pending' }]);
     expect(handoverOf({ ...done, st: 'waiting' }, inbox, () => 'prod')).toBeNull();
     expect(handoverOf(done, { held: [] } as unknown as DeliveryInbox, () => 'prod')).toBeNull();
+    // cold test 15 C3: an approved step still moving hands over too: to the next decision when one waits, else to the next
+    // environment's Stage, so the page after Approve always links onward
+    const moving = { ...done, st: 'moving' as const, where: [{ name: 'test' }, { name: 'prod' }] };
+    expect(handoverOf(moving, inbox, () => 'prod')?.text).toBe('Test is moving to 1.5.0; prod now needs your approval');
+    expect(handoverOf(moving, { held: [] } as unknown as DeliveryInbox, () => 'prod')).toEqual({ text: 'Test is moving to 1.5.0; prod comes next, after its gate', href: '#/stages/payments-service/prod', env: 'prod', sub: 'next, after its gate', label: 'Open the Stage payments-service in prod' });
+    expect(handoverOf({ ...moving, where: [{ name: 'test' }] }, { held: [] } as unknown as DeliveryInbox, () => 'prod')).toBeNull();
   });
 
   it('plans an undo from the server and says when there is nothing to undo', async () => {
@@ -920,4 +926,15 @@ describe('askedOf (demo people: who asked sees it waiting)', () => {
     ]);
     expect(rows[0].href).toBe('#/delivery/decisions/subscriptions/subscriptions-restore-4');
   });
+});
+
+// cold test 15 M7 (r14 C9): what waits on a Stage is named from its decision record: a promotion by its version, any other
+// request by what it is and who asked
+it('names what waits on a Stage from its decision record', async () => {
+  const { setHeld, waitSubject } = await import('../../data/api/delivery.ts');
+  setHeld([{ namespace: 'pay', name: 'r1', type: 'delivery.pacto.trianalab.io/restore', actor: 'system:serviceaccount:agents:pay-agent' }, { namespace: 'pay', name: 'p1', type: 'delivery.pacto.trianalab.io/promote', toVersion: '1.9.0' }] as never);
+  expect(waitSubject({ namespace: 'pay', heldOperation: 'r1', candidateVersion: '1.9.0' })).toBe('the restore asked by pay-agent (agent)');
+  expect(waitSubject({ namespace: 'pay', heldOperation: 'p1', candidateVersion: '1.9.0' })).toBe('1.9.0');
+  expect(waitSubject({ namespace: 'pay', heldOperation: 'gone' })).toBe('');
+  setHeld([]);
 });

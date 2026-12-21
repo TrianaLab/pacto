@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { cronWords } from '../../kit/cron.ts';
-import { toYaml, serviceSchema, pickMatch, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, routeApartCheck, connectWarn, addressesOf, tunable, attachablesOn, svcGroupOrder, workloadSteps, domainCheck, routeStatus, domainWords, templateName, paletteMatch, nameRank, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, rankedTargets, unconnectedOf, looseOf, titled, unconnectedWords, node, tlsOf, tlsVars, tlsSnippet, tlsSecret, tlsSecretAll, resourceName, attachName, boxRunWords, otherSvcNote, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
+import { toYaml, serviceSchema, pickMatch, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, routeApartCheck, connectWarn, addressesOf, tunable, attachablesOn, svcGroupOrder, workloadSteps, domainCheck, routeStatus, domainWords, templateName, paletteMatch, nameRank, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, NOT_CONNECTED, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, rankedTargets, unconnectedOf, looseOf, titled, unconnectedWords, node, tlsOf, tlsVars, tlsSnippet, tlsSecret, tlsSecretAll, resourceName, attachName, boxRunWords, otherSvcNote, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
+import { hostError } from '../../data/prereq.ts';
 import type { Off, Gp } from '../../data/api/offerings.ts';
 import { scene, shapeOf, SHAPE, type INode } from '../../iso/geo.ts';
 
@@ -650,9 +651,25 @@ describe('the canvas model (#452 Lane M)', () => {
     const a = svc(c, 'payments-webhooks'), db = offering(c, 'postgresql'), route = addNode(c, { kind: 'offering', name: 'web', offering: 'http-route', values: { host: 'pay.example.com' } });
     expect(hostSuggest(c, route, 'payments-webhooks', []), 'a route: its own host').toBe('pay.example.com');
     expect(hostSuggest(c, db, 'payments-webhooks', ['example.com', 'example.org'])).toBe('postgresql.payments-webhooks.example.com');
-    expect(hostSuggest(c, db, 'payments-webhooks', ['*.apps.example.com'])).toBe('postgresql.payments-webhooks.apps.example.com');
+    // cold test 15 B1: a wildcard entry allows no host under it at plan, so nothing is suggested under it
+    expect(hostSuggest(c, db, 'payments-webhooks', ['*.apps.example.com'])).toBe('');
     expect(hostSuggest(c, db, 'payments-webhooks', []), 'no domain known: no guess').toBe('');
     expect(hostSuggest(c, a, 'payments-webhooks', ['example.com'])).toBe('payments-webhooks.example.com');
+  });
+
+  it('cold test 15 B1: an internal issuer gets the name the app reaches, and every suggestion passes the one host rule', () => {
+    const c = empty();
+    const a = svc(c, 'payments-webhooks'), db = offering(c, 'postgresql'), route = addNode(c, { kind: 'offering', name: 'web', offering: 'http-route', values: { host: 'pay.example.com' } });
+    const ds = ['apps.example.io', 'shop.example.com'];
+    expect(hostSuggest(c, db, 'payments-webhooks', ds, 'internal-ca'), 'POSTGRESQL_HOST, no DNS').toBe('postgresql');
+    expect(hostSuggest(c, db, 'payments-webhooks', ds, 'public-ca')).toBe('postgresql.payments-webhooks.apps.example.io');
+    expect(hostSuggest(c, route, 'payments-webhooks', ds, 'public-ca'), 'a route host outside the domains is never offered').toBe('web.payments-webhooks.apps.example.io');
+    for (const issuer of ['internal-ca', 'public-ca', 'letsencrypt', ''])
+      for (const t of [a, db, route])
+        for (const d of [ds, ['example.com'], ['*.apps.example.com']]) {
+          const h = hostSuggest(c, t, 'payments-webhooks', d, issuer);
+          if (h) expect(hostError(h, issuer, d), `${t.name} ${issuer} ${h}`).toBe('');
+        }
   });
 
   it('C5: an attachable is drawn under what it attaches to, never as a dependency of the service', () => {
@@ -751,15 +768,93 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(scopePlats(c, a.id, at).map((p) => p.label)).toEqual(['What it uses']);
   });
 
-  it('a platform spans the places of its side, so moving a model never removes or shrinks it (maintainer blocker)', () => {
+  it('a platform spans the places of its side, never removed while it holds a box (maintainer blocker)', () => {
     const c = empty(), a = svc(c, 'a'), b = svc(c, 'b'), d = svc(c, 'd');
     edge(connect(c, b.id, a.id, PAIRS)); edge(connect(c, d.id, a.id, PAIRS));
     const at = scopeLayout(c, a.id);
-    const on = (p: { x: number; y: number; w: number; d: number }, q: { x: number; y: number }) => q.x > p.x && q.x < p.x + p.w && q.y > p.y && q.y < p.y + p.d;
     const [all] = scopePlats(c, a.id, at);
     expect(on(all, at[b.id]) && on(all, at[d.id]), 'both callers on one platform').toBe(true);
     expect(on(all, at[a.id]), 'the service stands off it').toBe(false);
     expect(scopePlats.length, 'no argument for where a pointer holds a model').toBe(3);
+  });
+});
+
+// The surface adapts (maintainer, 2026-12-20): one containment rule for every surface. A surface grows and shrinks to hold
+// its boxes, live and after the drop; a drop on another surface is a move there, a draft change confirmed first.
+const on = (p: { x: number; y: number; w: number; d: number }, q: { x: number; y: number }) => q.x > p.x && q.x < p.x + p.w && q.y > p.y && q.y < p.y + p.d;
+const cross = (p: { x: number; y: number; w: number; d: number }, q: { x: number; y: number; w: number; d: number }) => p.x < q.x + q.w && q.x < p.x + p.w && p.y < q.y + q.d && q.y < p.y + p.d;
+describe('the surface adapts to its boxes (#452 Lane M)', () => {
+  // a service with many callers, what it calls and what it uses, every name long
+  const big = () => {
+    const c = empty(), a = svc(c, 'payments-webhooks-ingest-and-reconciliation-service');
+    const callers = Array.from({ length: 12 }, (_, i) => svc(c, `checkout-frontend-with-a-very-long-name-${i}`));
+    callers.forEach((x) => edge(connect(c, x.id, a.id, PAIRS)));
+    const calls = Array.from({ length: 9 }, (_, i) => svc(c, `ledger-and-settlement-backend-number-${i}`));
+    calls.forEach((x) => edge(connect(c, a.id, x.id, PAIRS)));
+    const db = offering(c, 'orders-database-primary-with-replicas', 'postgresql'); edge(connect(c, a.id, db.id, PAIRS));
+    const lone = offering(c, 'a-cache-nobody-uses-yet-with-a-long-name', 'postgresql');
+    return { c, a, callers, calls, db, lone };
+  };
+  const plat = (c: Canvas, sid: string, at: Record<string, { x: number; y: number }>, label: string) => scopePlats(c, sid, at).find((p) => p.label === label)!;
+
+  it('every box stands on its surface and no two surfaces cross, however many boxes and however long their names', () => {
+    const { c, a } = big(), at = scopeLayout(c, a.id), ps = scopePlats(c, a.id, at);
+    for (const n of c.nodes) if (n.id !== a.id) expect(on(plat(c, a.id, at, surfaceOf(c, a.id, n.id)), at[n.id]), n.name).toBe(true);
+    for (const p of ps) for (const q of ps) if (p !== q) expect(cross(p, q), `${p.label} / ${q.label}`).toBe(false);
+  });
+
+  it('a box held toward the edge grows its surface live, and the surface shrinks back when it returns', () => {
+    const { c, a, callers } = big(), at = scopeLayout(c, a.id), x = callers[0], was = plat(c, a.id, at, SURFACES[0]);
+    const held = { ...at, [x.id]: { x: was.x - 6, y: at[x.id].y } }, grown = plat(c, a.id, held, SURFACES[0]);
+    expect(on(grown, held[x.id]), 'the box stays inside while it is held').toBe(true);
+    expect(grown.w, 'it grew').toBeGreaterThan(was.w);
+    expect(plat(c, a.id, at, SURFACES[0]), 'back at its place, the surface is as it was').toEqual(was);
+  });
+
+  it('a surface whose only box is dragged far away follows it and is never removed', () => {
+    const c = empty(), a = svc(c, 'a'), b = svc(c, 'b'); edge(connect(c, b.id, a.id, PAIRS));
+    const at = { ...scopeLayout(c, a.id), [b.id]: { x: -40, y: -40 } }, p = plat(c, a.id, at, SURFACES[0]);
+    expect(p && on(p, at[b.id])).toBe(true);
+  });
+
+  it('a drop that keeps the surface lands where its surface, resized, crosses no other surface and holds no other box', () => {
+    const { c, a, callers } = big(), at = scopeLayout(c, a.id), x = callers[3];
+    for (const target of [{ x: 0, y: 0 }, { x: 4, y: -4 }, { x: 4, y: 4 }, { x: -4, y: 4 }, { x: -30, y: -2 }, { x: 2, y: -40 }]) {
+      const q = placeIn(c, a.id, at, x.id, target), now = { ...at, [x.id]: q }, own = plat(c, a.id, now, SURFACES[0]);
+      expect(on(own, q), `dropped at ${JSON.stringify(target)}: inside its surface`).toBe(true);
+      for (const o of scopePlats(c, a.id, now)) if (o.label !== SURFACES[0]) expect(cross(own, o), `${JSON.stringify(target)}: off ${o.label}`).toBe(false);
+      for (const n of c.nodes) if (surfaceOf(c, a.id, n.id) !== SURFACES[0] && n.id !== x.id) expect(on(own, now[n.id]), `${JSON.stringify(target)}: ${n.name} not on it`).toBe(false);
+    }
+  });
+
+  it('the service itself lands off every surface', () => {
+    const { c, a } = big(), at = scopeLayout(c, a.id), callers = plat(c, a.id, at, SURFACES[0]);
+    const q = placeIn(c, a.id, at, a.id, { x: callers.x + 2, y: callers.y + 2 });
+    for (const p of scopePlats(c, a.id, at)) expect(on(p, q), p.label).toBe(false);
+  });
+
+  it('a box held over another surface is over it; over its own or the open ground it is over none', () => {
+    const { c, a, callers, lone } = big(), at = scopeLayout(c, a.id), uses = plat(c, a.id, at, SURFACES[2]);
+    expect(surfaceAt(c, a.id, at, lone.id, { x: uses.x + 1, y: uses.y + 1 })).toBe(SURFACES[2]);
+    expect(surfaceAt(c, a.id, at, callers[0].id, at[callers[1].id]), 'its own surface').toBe('');
+    expect(surfaceAt(c, a.id, at, callers[0].id, { x: 200, y: 200 }), 'open ground').toBe('');
+  });
+
+  it('a move to another surface is the connection that puts it there, and one it cannot stand on is refused', () => {
+    const { c, a, callers, lone, db } = big();
+    const t = structuredClone(c);
+    expect(moveToSurface(t, a.id, lone.id, SURFACES[2], PAIRS)).toBeNull();
+    expect(surfaceOf(t, a.id, lone.id), 'the cache is used now').toBe(SURFACES[2]);
+    expect(t.edges.some((e) => e.kind === 'claim' && e.from === a.id && e.to === lone.id)).toBe(true);
+    const u = structuredClone(c);
+    expect(moveToSurface(u, a.id, callers[0].id, SURFACES[1], PAIRS)).toBeNull();
+    expect(u.edges.some((e) => e.from === callers[0].id && e.to === a.id), 'it no longer calls the service').toBe(false);
+    expect(u.edges.some((e) => e.kind === 'dep' && e.from === a.id && e.to === callers[0].id), 'the service calls it').toBe(true);
+    const v = structuredClone(c);
+    expect(moveToSurface(v, a.id, db.id, NOT_CONNECTED, PAIRS)).toBeNull();
+    expect(v.edges.some((e) => e.from === db.id || e.to === db.id)).toBe(false);
+    expect(moveToSurface(structuredClone(c), a.id, db.id, SURFACES[0], PAIRS)?.why, 'a database calls nothing').toBeTruthy();
+    expect(c.edges.length, 'the drawing itself never changed').toBe(t.edges.length - 1);
   });
 });
 

@@ -79,18 +79,20 @@ export function readCanonical(kind: 'interface' | 'adapter', name: string): Prom
 // The adapters an offering may bind for an interface (#600 M15l D6), as the binding editor offers them: each adapter the
 // interface names, with the reference of its newest block, and every other reference a binding of it already uses.
 // Empty when Pacto could not read them: the editor then takes a reference typed by hand.
-export type AdapterChoice = { label: string; ref: string; version: string };
+// conf: its conformance where the offering binds it, the same state its How it is built row reads ('' when none binds it)
+export type AdapterChoice = { label: string; ref: string; version: string; conf?: string };
 // the version a reference names (repo:1.1.0@sha256:…), '' when it names none
 export const refVersion = (ref: string) => /:([^:@/]+)@sha256:/.exec(ref)?.[1] ?? '';
 // choicesOf (builder round 10 C21): one entry per adapter identity, its digest, labelled with its name and version, in
 // name then version order; a reference seen twice (a block and a binding of it) is one entry, and two versions of one
 // adapter are two entries that say which is which
-export function choicesOf(xs: readonly { name: string; ref: string; version?: string }[]): AdapterChoice[] {
+export function choicesOf(xs: readonly { name: string; ref: string; version?: string; conf?: string }[]): AdapterChoice[] {
   const digest = (r: string) => r.slice(r.indexOf('@sha256:') + 1) || r;
   const by = new Map<string, AdapterChoice>();
   for (const x of xs) {
-    const v = x.version || refVersion(x.ref), k = digest(x.ref), had = by.get(k);
-    if (!had || (!had.version && v)) by.set(k, { label: v ? `${x.name} ${v}` : x.name, ref: had?.ref ?? x.ref, version: v });
+    const v = x.version || refVersion(x.ref), k = digest(x.ref), had = by.get(k), conf = x.conf || had?.conf;
+    if (!had || (!had.version && v)) by.set(k, { label: v ? `${x.name} ${v}` : x.name, ref: had?.ref ?? x.ref, version: v, ...(conf ? { conf } : {}) });
+    else if (conf && !had.conf) had.conf = conf;
   }
   return [...by.values()].sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
 }
@@ -98,12 +100,12 @@ export function adapterChoices(iface: string): Promise<AdapterChoice[]> {
   return cached(`canonical:choices:${iface}`, async () => {
     const [c, l] = await Promise.all([readCanonical('interface', iface).catch(() => null), api.blockList({ kind: 'adapter' }).catch(() => null)]);
     const tail = (k: string) => k.slice(k.lastIndexOf('/') + 1);
-    const xs: { name: string; ref: string; version?: string }[] = [];
+    const xs: { name: string; ref: string; version?: string; conf?: string }[] = [];
     // one name per adapter repository: the adapter key its bindings use, else its block's name
     const repo = (r: string) => r.replace(/^oci:\/\//, '').replace(/[:@].*$/, ''), named = new Map<string, string>();
     for (const x of c?.bindings ?? []) if (x.b.ref && x.b.adapter) named.set(repo(x.b.ref), tail(x.b.adapter));
     for (const k of c?.facts.adapters ?? []) { const b = (l?.blocks ?? []).find((x) => x.name === tail(k)); if (b) xs.push({ name: named.get(repo(b.ref)) ?? tail(k), ref: b.ref }); }
-    for (const x of c?.bindings ?? []) if (x.b.ref) xs.push({ name: named.get(repo(x.b.ref)) ?? x.b.ref, ref: x.b.ref, version: x.b.version });
+    for (const x of c?.bindings ?? []) if (x.b.ref) xs.push({ name: named.get(repo(x.b.ref)) ?? x.b.ref, ref: x.b.ref, version: x.b.version, conf: x.b.conformance?.state });
     return choicesOf(xs);
   }).catch(() => []);
 }
@@ -184,4 +186,7 @@ export function providedBy(impl: Pick<Implementation, 'adapters'>): Provided[] {
 }
 
 // confWords: a binding's conformance in plain words, never the kit's own (builder round 10 C26: "render or live leg failed")
+// choiceWord (cold test 15 C14, r14 C17): an adapter option in the dropdown says whether it is proven, in the How it is built
+// row's words, so a non-conformant one is never offered as if it were fine
+export const choiceWord = (c: Pick<AdapterChoice, 'label' | 'conf'>): string => `${c.label} · ${({ conformant: 'proven', notConformant: 'not proven: its test failed' } as Record<string, string>)[c.conf ?? ''] ?? 'not proven yet'}`;
 export const confWords = (s?: string): string => ({ conformant: 'Proven to provide the interface', notConformant: 'Not proven: its conformance test failed' } as Record<string, string>)[s ?? ''] ?? 'Not proven yet: Pacto reads no conformance proof for it';

@@ -98,7 +98,7 @@ func ToolFamilyModes() string {
 		parts[i] = f.name + " (" + mode + ")"
 	}
 	return "Agent tool families and the server that serves them: " + strings.Join(parts, ", ") +
-		". One server does a whole change: " + RestartCommand("<registry>") + "."
+		". --registry or any fleet source flag turns on --fleet, as pacto_capabilities fleetSource says. One server does a whole change: " + RestartCommand("<registry>") + "."
 }
 
 // remoteOnlyAbsent are the tools a server over HTTP never registers: they

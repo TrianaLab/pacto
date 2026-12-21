@@ -70,4 +70,8 @@ it('cold test 14 M16 and M14: says what a level is before any card names one, an
   expect(intro.compareDocumentPosition(document.querySelector('[data-bk-lv]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect([...document.querySelectorAll('[data-bk-go]')].every((b) => !b.closest('[aria-hidden="true"]'))).toBe(true);
   expect(document.querySelector('[data-bk-door="platform"]')?.textContent).toContain('It sits apart from the levels');
+  // cold test 15 M5: the intro says what the deepest level changes, in words, and never says door or ladders
+  expect(intro.textContent).toContain('down to what creates the resources and where it may act at level 5');
+  expect(document.querySelector('.purpose')?.textContent).not.toMatch(/door/);
+  expect(document.querySelector('[data-bk-door="platform"] > .more')?.textContent).not.toContain('ladders');
 });

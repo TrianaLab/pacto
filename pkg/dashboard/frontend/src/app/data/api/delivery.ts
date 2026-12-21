@@ -194,7 +194,7 @@ export function isoDlv(env: Env | null, service: string, targets: Placed[] = [],
   const order = platform ?? envOrderOf(env);
   const ladderOf = (rows: IsoDlv['rows']) => ladders.find((l) => rows.some((r) => l.path.includes(r.env))) ?? null;
   const rolling = [...new Set((env?.moving ?? []).filter((m) => m.service === service && m.state !== 'waiting').map((m) => m.environment))];
-  const rows = (env?.environments ?? []).filter((r) => r.service === service).map((r) => ({ env: r.environment, cluster: r.cluster || 'this cluster', held: r.failed || r.frozen || r.held > 0, unknown: !!r.heldUnknown, ver: r.version ?? '', wait: r.held > 0 ? r.candidateVersion ?? '' : '', verified: !!r.verified }));
+  const rows = (env?.environments ?? []).filter((r) => r.service === service).map((r) => ({ env: r.environment, cluster: r.cluster || 'this cluster', held: r.failed || r.frozen || r.held > 0, unknown: !!r.heldUnknown, ver: r.version ?? '', wait: r.held > 0 ? waitSubject(r) : '', verified: !!r.verified }));
   if (rows.length) { const lad = ladderOf(rows); return { ladder: lad && { id: lad.id, name: lad.name, path: lad.path, gates: lad.gates }, rows, order, from: 'stages', why: '', rolling }; }
   const seen = new Set<string>();
   const placed = targets.filter((t) => t.env && !seen.has(t.env + '|' + t.cluster) && !!seen.add(t.env + '|' + t.cluster)).map((t) => ({ env: t.env, cluster: t.cluster, held: false, unknown: false, ver: t.version }));
@@ -608,7 +608,7 @@ export type DecisionM = {
   // log does not answer (unknown, never none); absent before it is read
   refused?: Refused[] | null;
   // a done step's handover to the next one (handoverOf); absent while it waits or when nothing waits after it
-  next?: { text: string; href: string } | null;
+  next?: { text: string; href: string; label?: string } | null;
 };
 export type Refused = { who: string; at: string; code: string };
 const RESULT: Record<string, string> = { Pass: '✓ passed', Fail: '✕ failed', Unknown: '? unknown' };
@@ -725,10 +725,17 @@ export const raiseConfirm = (id: string, propose = api.deliveryPropose): Done =>
 // decision asked by an agent, an expired sign-in) shows in the toast.
 // A decision the acting dialog can plan: an inbox row, or the operation a decision page reads.
 // gates: the gates on the step it moves along, as its decision page read them (stepGatesOf)
-type Pending = Pick<Held, 'namespace' | 'name' | 'service' | 'stage'> & Partial<Pick<Held, 'toVersion' | 'to' | 'from' | 'question' | 'reason' | 'consumers' | 'owners' | 'type'>> & { gates?: Gate[]; left?: number };
+type Pending = Pick<Held, 'namespace' | 'name' | 'service' | 'stage'> & Partial<Pick<Held, 'toVersion' | 'to' | 'from' | 'question' | 'reason' | 'consumers' | 'owners' | 'type' | 'actor'>> & { gates?: Gate[]; left?: number };
 let held: Pending[] = [];
 // the decisions held in this session, for decision.ts
 export const heldNow = () => held;
+// what waits on a Stage, named from its decision record (cold test 14 C9, 15 M7): a promotion by the version it brings, any
+// other request by what it is and who asked ('the restore asked by Alice'); '' when the record is not read
+export function waitSubject(r: { namespace?: string; heldOperation?: string; candidateVersion?: string }): string {
+  const h = held.find((x) => x.namespace === r.namespace && x.name === r.heldOperation);
+  if (!h || !h.type || isPromote(h.type)) return r.candidateVersion ?? h?.toVersion ?? '';
+  return `the ${requestWord(h.type)}${h.actor ? ` asked by ${actorWord(h.actor)}` : ''}`;
+}
 // a new inbox read keeps the step gates and the Stage's error budget a decision page read for a change (cold test 10 B1:
 // dropping them sent the confirm dialog to a second reading of the gates)
 export const setHeld = (h: Pending[]) => { const was = new Map(held.map((x) => [`${x.namespace}/${x.name}`, x])); held = h.map((x) => { const w = was.get(`${x.namespace}/${x.name}`); return w && !x.gates ? { ...x, ...(w.gates ? { gates: w.gates } : {}), ...(w.left != null ? { left: w.left } : {}) } : x; }); };
@@ -846,7 +853,7 @@ export async function decisionPlan(id: string, read = api.deliveryOperation): Pr
   const lands = h && (p.verb === 'approve' || p.verb === 'accept') && isPromote(h.type);
   // cold test 14 C5: a database that keeps no backup where the version lands warns here, from the Data section's one record
   // cold test 14 B3: what the version needs that Pacto does not make, from the one rule review and the service page read
-  const [fx, stores, pre] = lands ? await Promise.all([effectsOf(h.service ?? '', h.to, h.from), storesOf(h.service ?? '').catch(() => null), prereqsAt(h.service ?? '', h.to, [envOfHeld(h)])]) : [[], null, []];
+  const [fx, stores, pre] = lands ? await Promise.all([effectsOf(h.service ?? '', h.to, h.from, envOfHeld(h)), storesOf(h.service ?? '').catch(() => null), prereqsAt(h.service ?? '', h.to, [envOfHeld(h)])]) : [[], null, []];
   const warns = lands ? backupFindings(h.service ?? '', stores, envOfHeld(h)).map(({ text, href }) => ({ text, href })) : [];
   const sp0 = fx.length ? { ...planned, plan: [planned.plan[0], ...fx.map((e) => `${e} in ${envOfHeld(h!)}`), ...planned.plan.slice(1)] } : planned;
   const sp1 = warns.length ? { ...sp0, warns } : sp0;
