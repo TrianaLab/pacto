@@ -335,8 +335,9 @@ type BlockPlan struct {
 	NotPublishable string              `json:"notPublishable,omitempty" doc:"Why the caller may not publish this change, in words, from the one permission check POST /api/block/publish runs (cold test 12 B8); absent when they may. A page disables its publish with it"`
 	Checks         []block.Note        `json:"checks,omitempty" doc:"Each check the plan could not pass alone, once: every note, then each code in needsPerson no note explains, with the refusal catalog's words and next step. What a page lists, one line per check with its field path"`
 	Grade          string              `json:"grade,omitempty" enum:"BREAKING,POTENTIAL_BREAKING,NON_BREAKING" doc:"How the declarations grade against the head of the block's repository, with the rules pacto diff applies; absent when nothing was graded"`
-	Base           string              `json:"base,omitempty" doc:"For a pending draft that edits a published block (POST /api/block/drafts/plan, and an ask's preview): the declarations of the revision the draft was planned on, what its review diffs declarations against"`
+	Base           string              `json:"base,omitempty" doc:"For a change that edits a published block (a plan, POST /api/block/drafts/plan and an ask's preview): the declarations of the revision it was planned on, its repository head when planned, what its review diffs declarations against"`
 	BaseFiles      map[string]string   `json:"baseFiles,omitempty" doc:"With base: that revision's other files, by path, for each path files names: what its review diffs files against"`
+	Changes        []block.FieldChange `json:"changes,omitempty" doc:"With base: every field the change sets against that revision, by dotted path, before and after in plain text, the declarations first, then each file's fields no earlier one named. The one diff every page, dialog and review shows"`
 	Joins          *BlockDraftView     `json:"joins,omitempty" doc:"For POST /api/block/drafts/ask/plan: your open draft on the same block this change joins, so the plan holds both"`
 	Parts          map[string][]string `json:"parts,omitempty" doc:"For a service: each head configuration with the parts its needs name, sorted"`
 	Slots          []block.EmptySlot   `json:"slots,omitempty" doc:"For a service: each required need a configuration leaves unset, with the offering it needs and the call that fills it"`
@@ -487,6 +488,10 @@ func (s *Server) registerBlockWrites(api huma.API, w BlockWriter) {
 		out.NotPublishable = notPublishable(mayPublish(requestFrom(ctx), w, c))
 		if err != nil {
 			return nil, planError(err, &out)
+		}
+		if s.opts.Blocks != nil {
+			// ponytail: a plain plan of a block with no readable published revision shows no diff, as a new block has none
+			_ = s.planBase(ctx, c, p, &out)
 		}
 		return &blockPlanOutput{Body: out}, nil
 	})

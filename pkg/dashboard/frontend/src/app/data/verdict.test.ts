@@ -145,6 +145,8 @@ describe('the gates that apply to a change', () => {
     const [b] = changeGates([{ type: 'budget', state: 'holding', rule: 'At least 25% of the error budget remains', stages: 2 }] as never);
     expect([b.tri, b.step]).toEqual(['Problem', true]);
     expect(gatesTone(changeGates(STEP.slice(0, 2)))).toBe('ok');
+    // cold test 15 M6: a passing check whose record names no value says the rule it was judged by, never a bare OK
+    expect(changeGates(STEP, [{ gate: 'pacto.readiness', result: 'Pass' }]).find((c) => c.gate === 'readiness')!.text).toBe('Readiness minimum: OK, this step needs readiness of at least 75');
     expect(gatesTone(changeGates(STEP, [{ gate: 'pacto.readiness', result: 'Fail', citation: { score: 50, minScore: 75 } }]))).toBe('warn');
     expect(changeGates(STEP, [{ gate: 'pacto.readiness', result: 'Fail', citation: { score: 50, minScore: 75 } }])[2].text).toBe('Readiness 50, minimum 75: Problem');
   });

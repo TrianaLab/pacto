@@ -3,6 +3,7 @@ package fleet
 import (
 	"context"
 	"errors"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"strings"
 	"testing"
 	"time"
@@ -167,6 +168,15 @@ func TestPreviewStateUnreadAndNotFound(t *testing.T) {
 		if _, err := q.PreviewState(env, fixedNow()); !errors.As(err, &nf) {
 			t.Errorf("%s: %v", env, err)
 		}
+	}
+	// a preview the fleet does not hold says it starts once a person
+	// publishes its drafts, never to search the fleet (cold test r15 M20)
+	_, err := q.PreviewState("preview-zz", fixedNow())
+	if KeyText("reg.io%2Facme/pay") != "reg.io/acme/pay" {
+		t.Error("KeyText")
+	}
+	if r, ok := refusal.As(err); !ok || r.CLI != PreviewNotStartedCLI || r.MCP != PreviewNotStartedMCP || !strings.Contains(r.Message, "acceptCommand") {
+		t.Errorf("%+v", r)
 	}
 }
 

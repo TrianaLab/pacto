@@ -121,8 +121,15 @@ func previewPublishesDrafts(t *testing.T, publish func(map[string]any) *mcpsdk.C
 	entry, _ := got.Edit.Set["add_environments"].([]any)
 	if pv["changeSet"] != "canvas-1" || pv["environment"] != "preview-"+got.Preview || len(entry) != 1 ||
 		entry[0].(map[string]any)["offering"].(map[string]any)["ref"] != "oci://reg.io/acme/vcluster@sha256:ab" || m["draft"] != true ||
-		m["environment"] != pv["environment"] || m["url"] != "http://orders.example.com/" {
+		m["environment"] != pv["environment"] {
 		t.Fatalf("%v %+v", m, got)
+	}
+	// a drafted preview runs nothing yet: no end, no address, and the person
+	// starts it with acceptCommand (cold test r15 M19, C20)
+	if _, ok := pv["expires"]; ok || m["url"] != nil || pv["ttlMinutes"] != float64(60) ||
+		!strings.HasPrefix(m["acceptCommand"].(string), "save plans[i] of this answer as plan-<i+1>.json, then run pacto block preview --plan plan-1.json") ||
+		!strings.Contains(m["next"].(string), "lives 60 minutes from then") {
+		t.Fatalf("drafted: %v", m)
 	}
 	m = blockAnswer(t, publish(map[string]any{"intent_digests": []any{"sha256:orders"}, "on_behalf_of": "ana",
 		"preview": map[string]any{"offering": "oci://reg.io/acme/eks@sha256:cd", "compatibility": "^1.0.0"}}))

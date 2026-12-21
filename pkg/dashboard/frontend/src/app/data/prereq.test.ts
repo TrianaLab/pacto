@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { prereqsOf, blocksOfRevision, answersIn, inCluster } from './prereq.ts';
+import { prereqsOf, blocksOfRevision, answersIn, inCluster, resolvedBy, openSaid } from './prereq.ts';
 import { prereqBlocks, type Canvas } from '../views/arrives/canvas.ts';
 import { prereqChecks } from '../views/arrives/review.ts';
 import { readiness } from '../kit/readiness.ts';
@@ -44,5 +44,39 @@ describe('the one prerequisite rule (cold test 14 B3, C10)', () => {
     expect(answersIn(ps, 'web', 'test')).toBe(false);
     expect(answersIn(ps, 'web', 'prod')).toBe(true);
     expect(prereqsOf(blocksOfRevision(revision), { svc: 'pay', envs: ['test'] }).map((p) => p.code)).toEqual(['HostNeedsDnsRecord']);
+  });
+});
+
+// cold test 15 B1: the dashboard's host rule decides every case of the fixture pkg/validation's HostAllowedFor reads too
+import fixture from '../../../../../validation/testdata/host-rule.json';
+import { hostError } from './prereq.ts';
+describe('the one host rule agrees with the plan (cold test 15 B1)', () => {
+  for (const x of fixture.cases) it(`${x.host} signed by ${x.issuer || 'no issuer'}: ${x.ok ? 'allowed' : 'refused'}`, () => {
+    expect(hostError(x.host, x.issuer, fixture.domains) === '').toBe(x.ok);
+  });
+  it('a fix Pacto suggests passes the rule, and none is offered once the certificate runs', () => {
+    const draft = prereqsOf(blocksOfRevision(revision), o).find((p) => p.code === 'HostNeedsDnsRecord')!;
+    expect(draft.use).toEqual({ block: 'postgresql-certificate', host: 'postgresql' });
+    expect(hostError(draft.use!.host, 'internal-ca', fixture.domains)).toBe('');
+    expect(draft.fix).toContain('or use postgresql');
+    expect(draft).toMatchObject({ state: 'open', team: 'platform', action: 'Request the DNS record from platform', href: '#/teams/platform' });
+    const live = prereqsOf(blocksOfRevision(revision), { ...o, delivered: true }).find((p) => p.code === 'HostNeedsDnsRecord')!;
+    expect(live.use).toBeUndefined();
+    expect(live.fix).not.toContain('before you deliver');
+    // a public issuer is never told to use a name inside the cluster
+    const pub = revision.map((b) => (b.name === 'postgresql-certificate' ? { ...b, values: { ...b.values, issuer: 'public-ca' } } : b));
+    const p = prereqsOf(blocksOfRevision(pub), o).find((x) => x.code === 'HostNeedsDnsRecord')!;
+    expect(p.use).toBeUndefined();
+    expect(p.fix).not.toContain('inside the cluster');
+  });
+  it('a draft that drops a finding resolves it, and the count says only what stays open', () => {
+    const before = prereqsOf(blocksOfRevision(revision), o);
+    const local = revision.map((b) => (b.name === 'postgresql-certificate' ? { ...b, values: { ...b.values, host: 'postgresql' } } : b));
+    const after = prereqsOf(blocksOfRevision(local), o);
+    const res = resolvedBy(before, after);
+    expect(res.map((p) => [p.code, p.state])).toEqual([['HostNeedsDnsRecord', 'resolved']]);
+    expect(openSaid([...after, ...res])).toBe('1 open prerequisite');
+    expect(openSaid(before)).toBe('2 open prerequisites');
+    expect(openSaid([])).toBe('');
   });
 });

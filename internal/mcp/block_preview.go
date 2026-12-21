@@ -88,12 +88,15 @@ func blockPreview(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode
 		return nil, nil, err
 	}
 	pv.Steps = block.Drafted(pv.Steps)
-	ans := map[string]any{"preview": pv, "environment": pv.Environment, "draft": true, "onBehalfOf": a.OnBehalfOf,
-		// what an agent writes is a draft: nothing provisions until a person publishes it (cold test r14 C22)
-		"next": "the environment " + pv.Environment + " starts only once a person publishes these drafts signed as them: they save plans[i] of this answer as plan-<i+1>.json and run " +
-			a.Preview.command(planFlags(len(ps)), cmp.Or(ps[0].Change.Registry, b.Registry), approval.ChangeSet)}
+	pv = pv.AsAnswered()
+	// what an agent writes is a draft: nothing provisions until a person
+	// publishes it (cold test r14 C22), so the answer names no end and no
+	// address, and the lifetime counts from the person's start (r15 M19)
+	accept := "save plans[i] of this answer as plan-<i+1>.json, then run " + a.Preview.command(planFlags(len(ps)), cmp.Or(ps[0].Change.Registry, b.Registry), approval.ChangeSet)
+	ans := map[string]any{"preview": pv, "environment": pv.Environment, "draft": true, "onBehalfOf": a.OnBehalfOf, "acceptCommand": accept,
+		"next": block.DraftedPreviewNote(pv) + ": they run acceptCommand"}
 	ans["plans"] = planDocs(ps)
-	if url != "" {
+	if url != "" && !pv.DraftedOnly() {
 		ans["url"] = url
 	}
 	return setResult(ans, failed, a.digestArg, ps, func(files string) string {

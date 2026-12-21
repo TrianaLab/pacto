@@ -65,11 +65,17 @@ func (f RuleFinding) note() bool {
 // [dependencyFindings]), in key order. refs are the consumer's
 // configurations, resolved; lists those of the target installation.
 // x-pacto-refusal is read where violations are coded (see [refusalCode]).
-func checkOfferingRules(doc, values any, refs ConfigRefs, lists *AllowedLists) []RuleFinding {
+// base, when given, are the values set once: an environment's set reads a
+// sibling it leaves out (the issuer beside its host) there.
+func checkOfferingRules(doc, values any, refs ConfigRefs, lists *AllowedLists, base ...any) []RuleFinding {
 	var out []RuleFinding
 	eachRuleField(doc, values, nil, func(node map[string]any, at []string, v any) {
 		if list, ok := schemax.Allowed(node); ok {
-			out = append(out, allowedFindings(list, at, v, lists, writeOnlyAt(doc, at))...)
+			issuer := siblingIssuer(doc, values, at)
+			for _, b := range base {
+				issuer = cmp.Or(issuer, siblingIssuer(doc, b, at))
+			}
+			out = append(out, allowedFindings(list, at, v, lists, writeOnlyAt(doc, at), issuer)...)
 		}
 		if slug, ok := schemax.Dependency(node); ok {
 			out = append(out, dependencyFindings(slug, at, v, refs)...)
@@ -129,7 +135,7 @@ var allowedUncheckedNext = func() string { e, _ := refusal.Lookup(refusal.Allowe
 // the installation list named list: nothing when the list holds it, the
 // list's code when it does not (the value left out when secret), and a
 // note when no list was read. A value that is no string is the schema's.
-func allowedFindings(list string, at []string, v any, lists *AllowedLists, secret bool) []RuleFinding {
+func allowedFindings(list string, at []string, v any, lists *AllowedLists, secret bool, issuer string) []RuleFinding {
 	s, isString := v.(string)
 	if !isString {
 		return nil
@@ -143,7 +149,7 @@ func allowedFindings(list string, at []string, v any, lists *AllowedLists, secre
 	allowed := lists.Named(list)
 	ok := slices.Contains(allowed, s)
 	if list == schemax.AllowedDomains {
-		ok = hostAllowed(s, allowed)
+		ok = HostAllowedFor(s, issuer, allowed)
 	}
 	if ok {
 		return nil
@@ -157,6 +163,9 @@ func allowedFindings(list string, at []string, v any, lists *AllowedLists, secre
 		named = strings.Join(allowed, ", ")
 		next = rule.allowedText + named + ", or " + next
 	}
+	if list == schemax.AllowedDomains && InternalIssuer(issuer) {
+		next = "use a name inside the cluster, such as the Service the app reaches, or " + next
+	}
 	return []RuleFinding{{Code: rule.code, Path: at, Message: what + " is outside the installation's allowed " + rule.label + " (" + named + ")", Next: next}}
 }
 
@@ -164,6 +173,45 @@ func allowedFindings(list string, at []string, v any, lists *AllowedLists, secre
 // input schema and the form read it.
 func AllowedHostsSentence(domains []string) string {
 	return "The installation allows hosts under " + strings.Join(domains, ", ") + "."
+}
+
+// InternalIssuer reports whether issuer signs certificates trusted only
+// inside the platform, read from its name: the dashboard's issuerHint
+// reads the same words (internal, private, cluster).
+// ponytail: the installation's allowed list names issuers without a kind,
+// so the name decides; give each allowed issuer a kind in the installation
+// list when a name says nothing.
+func InternalIssuer(issuer string) bool {
+	i := strings.ToLower(issuer)
+	return strings.Contains(i, "internal") || strings.Contains(i, "private") || strings.Contains(i, "cluster")
+}
+
+// InClusterHost reports whether the cluster resolves host on its own: a
+// bare Service name, or a name under svc or cluster.local.
+func InClusterHost(host string) bool {
+	h := strings.ToLower(strings.TrimSuffix(host, "."))
+	return h != "" && !strings.Contains(h, "*") && (!strings.Contains(h, ".") ||
+		strings.HasSuffix(h, ".svc") || strings.HasSuffix(h, ".cluster.local"))
+}
+
+// HostAllowedFor is the one host rule (cold test r15 B1): a host under the
+// allowed domains, or, for a certificate signed by an internal issuer, a
+// name inside the cluster, which needs no DNS record. Every surface that
+// suggests a host checks it against this rule first.
+func HostAllowedFor(host, issuer string, domains []string) bool {
+	return hostAllowed(host, domains) || InternalIssuer(issuer) && InClusterHost(host)
+}
+
+// siblingIssuer is the issuer set beside the field at at: the string value
+// of a sibling field closed against the installation's issuers, "" when
+// none is set.
+func siblingIssuer(doc, values any, at []string) string {
+	for _, v := range AllowedValues(doc, values, schemax.AllowedIssuers) {
+		if slices.Equal(v.Path[:len(v.Path)-1], at[:len(at)-1]) {
+			return v.Value
+		}
+	}
+	return ""
 }
 
 // hostAllowed reports whether host is one of domains or under one,

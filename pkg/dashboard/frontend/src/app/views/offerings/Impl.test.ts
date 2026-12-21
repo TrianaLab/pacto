@@ -104,7 +104,7 @@ it('opens the one binding editor from a binding row elsewhere, with the interfac
   at(ImplEdit as never, { impl, name: 'postgresql', bind: 'prod' }); await settle();
   // cold test 14 C16: the dialog names the row's own scope, through the one scope formatter
   expect(ui.dialog).toMatchObject({ kind: 'custom', label: 'Change the adapter of postgresql: Override for prod' });
-  await vi.waitFor(() => expect([...document.querySelectorAll('[role=dialog] [data-bind-pick] option')].map((o) => o.textContent)).toEqual(['The default adapter, cloudnativepg', 'aws-rds 2.0.0']));
+  await vi.waitFor(() => expect([...document.querySelectorAll('[role=dialog] [data-bind-pick] option')].map((o) => o.textContent)).toEqual(['The default adapter, cloudnativepg', 'aws-rds 2.0.0 · not proven yet']));
 });
 
 // The conformance table's form column for the offering author's rows (pkg/block/testdata/conformance.yaml, #600 M15r):
@@ -180,7 +180,9 @@ it('lists each check the plan could not pass alone on its own line, with its fie
   document.querySelector<HTMLButtonElement>('[role=dialog] [data-bind-plan]')!.click(); await settle();
   const rows = [...document.querySelectorAll('[role=dialog] [data-plan-check]')];
   expect(rows.map((r) => r.getAttribute('data-plan-check'))).toEqual(['AdapterNotConformant', 'SensitiveEdit']);
-  expect(rows[0].querySelector('.s')!.textContent).toBe('Adapter in prod (adapters.prod.ref) · Next: pacto adapter prove aws-rds');
+  // cold test 15 C13: the line names the field in words; its raw path and a CLI next step stay behind Code
+  expect(rows[0].querySelector('.s')!.textContent).toBe('Adapter in prod');
+  expect(document.querySelector('[role=dialog] [data-check-code="AdapterNotConformant"]')!.textContent).toBe('adapters.prod.ref · pacto adapter prove aws-rds');
   expect(rows[1].querySelector('.t1')!.textContent).toBe('only a person changes how an offering is built.');
   expect(document.querySelector('[role=dialog] [data-plan-checks] + [role=status]')!.textContent).toMatch(/^Pacto could not pass these 2 checks alone: a person decides them\./);
 });
@@ -244,11 +246,10 @@ it('previews a second proposal with the first change of the open draft, field by
   const { session } = await import('../../../lib/session.svelte.ts');
   const was = session.data;
   session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
-  const base = 'adapter: oci://r/acme/cloudnativepg:1.1.0@sha256:aa\n';
+  // the server's one field diff (plan.changes), the same the draft's card and its review read
   vi.spyOn(api, 'blockDraftAskPlan').mockResolvedValue({ kind: 'offering', name: 'postgresql', intentDigest: 'sha256:p', refusals: [], declarations: 'version: 1.0.0\n', base: 'version: 1.0.0\n',
-    files: { 'producers.yaml': 'adapter: oci://r/acme/awsRds:1.1.0@sha256:bb\nadapterValues:\n  region: eu-west-1\nallowedAccounts:\n  - "123456789012"\n' }, baseFiles: { 'producers.yaml': base },
+    changes: [{ key: 'adapter', from: 'oci://r/acme/cloudnativepg:1.1.0@sha256:aa', to: 'oci://r/acme/awsRds:1.1.0@sha256:bb' }, { key: 'adapterValues.region', from: '', to: 'eu-west-1' }, { key: 'allowedAccounts', from: '', to: '123456789012' }],
     joins: { id: '1-ask-1', kind: 'offering', name: 'postgresql', fields: ['adapter', 'adapterValues.region'] } } as never);
-  vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [] } as never);
   try {
     at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } });
     const t = at(ImplEdit as never, { impl, name: 'postgresql', owner: 'infra-data' });
@@ -260,6 +261,28 @@ it('previews a second proposal with the first change of the open draft, field by
     expect(lines).toEqual(['Default adapter: cloudnativepg 1.1.0 → awsRds 1.1.0', 'Region, default adapter: not set → eu-west-1', 'Allowed cloud accounts: not set → 123456789012']);
     expect(dlg.textContent).toContain('your open draft (Change adapter and adapter values of offering postgresql)');
     expect(dlg.textContent).not.toContain('1-ask-1');
+  } finally { session.data = was; vi.restoreAllMocks(); }
+});
+
+// cold test 15 C16: the person's open draft is the stored object the views read: the accounts line and the row it changes say
+// pending in your draft, and the dialog reopened starts from the values the draft holds
+it('reads the open draft: pending badges and a dialog that starts from its values', async () => {
+  const { session } = await import('../../../lib/session.svelte.ts');
+  const was = session.data;
+  session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
+  (await import('../../data/core.ts')).forget();
+  vi.spyOn(api, 'blockDrafts').mockResolvedValue({ drafts: [{ id: 'd1', kind: 'offering', name: 'postgresql', author: 'alice@example.com', authorSource: 'reviewed', actorClass: 'person', intentDigest: 'sha256:a', createdAt: '', expiresAt: '',
+    fields: ['adapter', 'allowedAccounts'], set: { allowedAccounts: ['123456789012'] }, notPublishable: 'you planned this draft yourself' }], hidden: 0, asOf: '' } as never);
+  try {
+    at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } });
+    const t = at(ImplEdit as never, { impl, name: 'postgresql', owner: 'infra-data' });
+    for (let i = 0; i < 4; i++) await settle();
+    expect(t.querySelector('#off-accounts [data-pending-draft]')).not.toBeNull();
+    expect(t.querySelectorAll('[data-impl-row] [data-pending-draft]').length).toBe(1);
+    t.querySelector<HTMLButtonElement>('[data-accounts-edit]')!.click(); flushSync();
+    const dlg = document.querySelector('[role=dialog]')!;
+    expect(dlg.querySelector('[data-draft-start]')!.textContent).toContain('Change adapter and allowed accounts of offering postgresql');
+    expect([...dlg.querySelectorAll<HTMLInputElement>('input')].map((i) => i.value)).toContain('123456789012');
   } finally { session.data = was; vi.restoreAllMocks(); }
 });
 

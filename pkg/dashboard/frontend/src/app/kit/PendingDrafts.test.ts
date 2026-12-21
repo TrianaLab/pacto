@@ -48,7 +48,7 @@ it('names an agent author as the agent, never its raw service account', async ()
 it('opens what a draft changes, field by field, for the person who proposed it', async () => {
   const mineDraft = { ...d('d1', 'offering', 'postgresql'), actorClass: 'person', author: 'alice', notPublishable: 'you planned this draft yourself', fields: ['adapter', 'allowedAccounts'] };
   vi.spyOn(api, 'blockDrafts').mockResolvedValue({ ...list, drafts: [mineDraft] } as never);
-  vi.spyOn(api, 'blockDraftPlan').mockResolvedValue({ kind: 'offering', name: 'postgresql', declarations: 'v: 1\n', base: 'v: 1\n', files: { 'producers.yaml': 'adapter: oci://r/awsRds:1.1.0@sha256:b\nallowedAccounts:\n  - "123456789012"\n' }, baseFiles: { 'producers.yaml': 'adapter: oci://r/cloudnativepg:1.1.0@sha256:a\n' } } as never);
+  vi.spyOn(api, 'blockDraftPlan').mockResolvedValue({ kind: 'offering', name: 'postgresql', declarations: 'v: 1\n', base: 'v: 1\n', changes: [{ key: 'adapter', from: 'oci://r/cloudnativepg:1.1.0@sha256:a', to: 'oci://r/awsRds:1.1.0@sha256:b' }, { key: 'allowedAccounts', from: '', to: '123456789012' }], files: { 'producers.yaml': 'adapter: oci://r/awsRds:1.1.0@sha256:b\n' } } as never);
   const { ui } = await import('../ui.svelte.ts');
   const Frame = (await import('../Frame.svelte')).default;
   const f = document.createElement('div'); document.body.append(f);
@@ -56,12 +56,18 @@ it('opens what a draft changes, field by field, for the person who proposed it',
   const a = document.createElement('div'); document.body.append(a);
   apps.push(mount(PendingDrafts, { target: a, props: { kind: 'offering', name: 'postgresql' } }));
   await settle();
-  expect(a.querySelector<HTMLButtonElement>('[data-act="draft-publish:d1"]')!.disabled).toBe(true);
+  // cold test 15 M13: no disabled Review and publish: the reason line says who decides it
+  expect(a.querySelector('[data-act="draft-publish:d1"]')).toBeNull();
+  expect(a.querySelector('[data-not-publishable]')!.textContent).toBe('You planned this draft yourself.');
   a.querySelector<HTMLButtonElement>('[data-draft-see="d1"]')!.click();
   await settle();
   expect(ui.dialog).toMatchObject({ kind: 'custom', label: 'Change adapter and allowed accounts of offering postgresql' });
   expect(api.blockDraftPlan).toHaveBeenCalledWith('d1');
-  // the words load with the dialog (data/deltaWords.ts is not on the first load)
   const lines = () => [...document.querySelectorAll('[role=dialog] [data-delta]')].map((l) => l.textContent!.replace(/\s+/g, ' ').trim());
   await vi.waitFor(() => expect(lines()).toEqual(['Default adapter: cloudnativepg 1.1.0 → awsRds 1.1.0', 'Allowed cloud accounts: not set → 123456789012']));
+  // cold test 15 M14: each line is one inline run, so the row's flex gap never puts a space before its colon
+  expect([...document.querySelectorAll('[role=dialog] [data-delta]')].every((l) => l.children.length === 1)).toBe(true);
+  // the YAML stays behind Code (cold test 15 B2)
+  expect(document.querySelector('[role=dialog] [data-draft-code] pre')!.textContent).toBe('adapter: oci://r/awsRds:1.1.0@sha256:b\n');
+  expect(document.querySelector<HTMLDetailsElement>('[role=dialog] [data-draft-code]')!.open).toBe(false);
 });

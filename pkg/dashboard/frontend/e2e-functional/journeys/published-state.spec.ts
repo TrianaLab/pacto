@@ -50,7 +50,10 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(v.locator('.ph-verdict'), 'the header says the version is published, not delivered yet').toContainText(`${to} is published, not delivered yet`);
     // said once (cold test 11 m1): Where it runs adds no second copy
     await expect(v.getByText(`${to} is published, not delivered yet`), 'the page says it once').toHaveCount(1);
-    await expect(v.locator('[data-st-decide], .ph a.btn.primary').first(), 'and offers the decision that delivers it').toHaveText(/^Approve .+ into \S+$/);
+    await expect(v.locator('[data-st-decide], .ph .btn.primary').first(), 'and offers the decision that delivers it').toHaveText(/^Approve .+ into \S+$/);
+    // cold test 15 (r14 M14): the header's Approve is a button that approves, never a link styled as one
+    const hd = v.locator('.ph [data-svc-decide]');
+    if (await hd.count()) await expect(hd).toHaveAttribute('data-act', /^(approve|accept):/);
 
     await go(page, `#/audit?q=${SVC}`);
     await expect(view(page), 'the Audit log holds the publish').toContainText(to, { timeout: 15_000 });

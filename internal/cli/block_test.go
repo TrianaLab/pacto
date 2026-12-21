@@ -655,7 +655,9 @@ func TestBlockGet(t *testing.T) {
 	if out, _, err = w.run(t, "get", ref, "--detail", "input_schema"); err != nil || !json.Valid([]byte(out)) || !strings.Contains(out, `"properties"`) {
 		t.Fatalf("input_schema: %v %s", err, out)
 	}
-	if _, _, err = w.run(t, "get", "oci://r/acme/offerings/pg:1.0.0"); !isCode(err, refusal.BlockRefNotPinned) {
+	_, _, err = w.run(t, "get", "oci://r/acme/offerings/pg:1.0.0")
+	// its next step is the listing, never pacto block get again (cold test r15 M17)
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.BlockRefNotPinned || !strings.HasPrefix(r.CLI, "pacto block list") || !strings.HasPrefix(r.MCP, "pacto_block_list") {
 		t.Fatal(err)
 	}
 }

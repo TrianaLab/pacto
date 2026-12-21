@@ -110,7 +110,7 @@ func TestUseResolvesAGatewayAcrossServices(t *testing.T) {
 	reg := gatewayRegistry()
 	p, err := planRoute(t, reg, routeService("edge-gw", "public"))
 	if err != nil || p.FactsDigest == "" || len(p.Impact) != 1 || p.Impact[0].Service != "edge-gw" ||
-		!strings.HasSuffix(p.Impact[0].Why, "pins it at sha256:edge-gw") {
+		p.Impact[0].Why != "sends traffic to orders on this route; it does not change itself" {
 		t.Fatalf("%+v %v", p, err)
 	}
 	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: contractPlanner{decl: routeService("edge-gw", "public")}}, Registry: reg})

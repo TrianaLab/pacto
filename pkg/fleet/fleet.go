@@ -342,6 +342,11 @@ func escapeKeyPart(s string) string {
 	return strings.ReplaceAll(s, "/", "%2F")
 }
 
+// KeyText is key as a person reads it, its escaping undone (a registry
+// domain's "/" is %2F in a key): text output prints it, never the key
+// itself, and a name typed back from it still matches (matchEntityName).
+func KeyText(key string) string { return unescapeKeyPart(key) }
+
 // unescapeKeyPart reverses escapeKeyPart. "/" is decoded before "%" so that an
 // escaped literal "%2F" (encoded as "%252F") round-trips correctly.
 func unescapeKeyPart(s string) string {

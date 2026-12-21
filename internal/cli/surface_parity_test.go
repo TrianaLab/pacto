@@ -160,6 +160,7 @@ func fleetRows() []surfaceRow {
 		},
 		alike("fleet neighborhood", "pacto_fleet_neighborhood", "GET /api/fleet/neighborhood", "", "depth", "direction", "max-edges", "max-nodes", "views"),
 		alike("fleet map", "pacto_fleet_map", "GET /api/fleet/map", "", "group-by"),
+		alike("fleet", "", "", "pacto fleet --registry names the organization index the snapshot reads, as pacto mcp --registry does at server start; the dashboard reads its installation's", "registry"),
 		[]surfaceRow{
 			{"fleet map --group", "pacto_fleet_map.group", "GET /api/fleet/map/nodes?group", ""},
 			{"fleet map --offset", "pacto_fleet_map.offset", "GET /api/fleet/map/nodes?offset", ""},
@@ -569,6 +570,7 @@ func statsRows() []surfaceRow {
 			{"", "", "GET /api/stats?window", "covered by pacto_stats: the Metrics page picks a 7d, 30d or 90d window that ends now; pacto stats and pacto_stats take since and until"},
 			{"", "", "GET /api/stats?scope", whyReaderScope},
 			{"", "", "GET /api/stats?teams", whyReaderScope},
+			{"", "", "GET /api/stats?service", "covered by pacto_stats.service: Metrics narrowed to one service counts its records, as pacto stats --service lists them"},
 			{"", "", "GET /api/stats/records?scope", whyReaderScope},
 			{"", "", "GET /api/stats/records?teams", whyReaderScope},
 			{"", "", "GET /api/stats/records?services", "covered by pacto_stats: service reads one service's records, and services narrows the records to a group of services, as the Metrics strip of a team, domain or cluster reads its own"},
@@ -1180,7 +1182,7 @@ func surfaceMCPServer(t *testing.T) *mcpsdk.Server {
 	t.Helper()
 	q := fleet.NewQuery(&fleet.FleetSnapshot{})
 	svc := app.NewService(nil, nil)
-	blocks := mcpBlocks(newMCPCommand(svc, "v", defaultDeps()), svc, defaultDeps())
+	blocks := mcpBlocks(newMCPCommand(svc, "v", defaultDeps()), svc, defaultDeps(), nil)
 	// The drafts tools an HTTP server that stores drafts serves; opening the
 	// store dials nothing.
 	blocks.Pending, _ = draftstore.Open("reg.invalid/acme", nil, nil)

@@ -74,7 +74,7 @@
 <!-- one permission sentence (flow audit C1), said after the page's purpose and before any edit: what a person outside team platform changes here is a request -->
 {#if !actor().agent && !canChange(PLATFORM)}<p class="more" data-build-asks>Team platform reviews what you change in offerings and golden paths. You build and publish your team's services yourself.</p>{/if}
 <!-- cold test 14 M16: what a level is, said once on first view, before any card names one -->
-<p class="more" data-bk-levels-intro>Building is choosing how deep to go, in {BUILD_LEVELS.length} levels. Level 1 is a service and what it uses; each level below changes how what it uses is made, down to {BUILD_LEVELS.at(-1)![0]}. Stop at the highest level that does what you need.</p>
+<p class="more" data-bk-levels-intro>Building is choosing how deep to go, in {BUILD_LEVELS.length} levels. Level 1 is a service and what it uses; each level below changes how what it uses is made, down to {BUILD_LEVELS.at(-1)![1]} at level {BUILD_LEVELS.length}. Stop at the highest level that does what you need.</p>
 <PendingDrafts build />
 <svg class="bk-defs" width="0" height="0" aria-hidden="true" focusable="false"><IsoDefs /></svg>
 {#if mineD.length}<section class="bk-cont" aria-labelledby="bk-cont-h"><h2 class="h4" id="bk-cont-h">Continue where you left off</h2>

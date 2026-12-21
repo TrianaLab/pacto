@@ -14,7 +14,7 @@ entries:
   - {name: bucket, kind: interface, path: interfaces/bucket, version: 1.0.0}
   - {name: queue, kind: interface, path: interfaces/queue, version: 1.1.0}
   - {name: cache, kind: interface, path: interfaces/cache, version: 1.1.1}
-  - {name: certificate, kind: interface, path: interfaces/certificate, version: 1.1.0}
+  - {name: certificate, kind: interface, path: interfaces/certificate, version: 1.2.0}
   - {name: dns-record, kind: interface, path: interfaces/dns-record, version: 1.2.0}
   - {name: http-route, kind: interface, path: interfaces/http-route, version: 1.2.0}
   - {name: oidc-auth, kind: interface, path: interfaces/oidc-auth, version: 1.1.0}
@@ -34,7 +34,7 @@ entries:
   - {name: bucket-seaweedfs, kind: adapter, path: adapters/bucket/seaweedfs, version: 1.1.0, interface: bucket, adapter: seaweedfs}
   - {name: queue-nats-jetstream, kind: adapter, path: adapters/queue/nats-jetstream, version: 1.1.0, interface: queue, adapter: natsJetstream}
   - {name: cache-valkey, kind: adapter, path: adapters/cache/valkey, version: 1.1.1, interface: cache, adapter: valkey}
-  - {name: certificate-cert-manager, kind: adapter, path: adapters/certificate/cert-manager, version: 1.1.0, interface: certificate, adapter: certManager}
+  - {name: certificate-cert-manager, kind: adapter, path: adapters/certificate/cert-manager, version: 1.2.0, interface: certificate, adapter: certManager}
   - {name: dns-record-external-dns, kind: adapter, path: adapters/dns-record/external-dns, version: 1.2.0, interface: dns-record, adapter: externalDns}
   - {name: http-route-gateway-api, kind: adapter, path: adapters/http-route/gateway-api, version: 1.2.0, interface: http-route, adapter: gatewayApi}
   - {name: oidc-auth-envoy-gateway, kind: adapter, path: adapters/oidc-auth/envoy-gateway, version: 1.1.0, interface: oidc-auth, adapter: envoyGateway}
@@ -54,7 +54,7 @@ entries:
   - {name: bucket, kind: offering, path: offerings/bucket, version: 2.1.0}
   - {name: queue, kind: offering, path: offerings/queue, version: 2.1.0}
   - {name: http-route, kind: offering, path: offerings/http-route, version: 2.2.0}
-  - {name: certificate, kind: offering, path: offerings/certificate, version: 2.1.0}
+  - {name: certificate, kind: offering, path: offerings/certificate, version: 2.2.0}
   - {name: oidc-auth, kind: offering, path: offerings/oidc-auth, version: 2.1.0}
   - {name: dns-record, kind: offering, path: offerings/dns-record, version: 2.2.0}
   - {name: vcluster, kind: offering, path: offerings/vcluster, version: 2.0.0}
@@ -71,13 +71,13 @@ entries:
   - {name: http-postgres, kind: template, path: templates/http-postgres, version: 1.3.1}
   - {name: worker-queue, kind: template, path: templates/worker-queue, version: 2.1.0}
   - {name: agent-service, kind: template, path: templates/agent-service, version: 2.1.0}
-  - {name: shared-gateway, kind: template, path: templates/shared-gateway, version: 1.1.0}
+  - {name: shared-gateway, kind: template, path: templates/shared-gateway, version: 1.2.0}
   - {name: observability-stack, kind: template, path: templates/observability-stack, version: 1.0.0}
   - {name: postgresql, kind: package, path: crossplane/postgresql, version: 2.1.0}
   - {name: bucket, kind: package, path: crossplane/bucket, version: 2.0.0}
   - {name: queue, kind: package, path: crossplane/queue, version: 2.0.0}
   - {name: http-route, kind: package, path: crossplane/http-route, version: 2.2.0}
-  - {name: certificate, kind: package, path: crossplane/certificate, version: 2.1.0}
+  - {name: certificate, kind: package, path: crossplane/certificate, version: 2.2.0}
   - {name: oidc-auth, kind: package, path: crossplane/oidc-auth, version: 2.0.0}
   - {name: dns-record, kind: package, path: crossplane/dns-record, version: 2.2.0}
   - {name: vcluster, kind: package, path: crossplane/vcluster, version: 2.0.0}
@@ -99,7 +99,7 @@ entries:
   - {name: bucket-seaweedfs, kind: package, path: adapters/bucket/seaweedfs/crossplane, version: 1.1.0}
   - {name: queue-nats-jetstream, kind: package, path: adapters/queue/nats-jetstream/crossplane, version: 1.0.0}
   - {name: cache-valkey, kind: package, path: adapters/cache/valkey/crossplane, version: 1.1.0}
-  - {name: certificate-cert-manager, kind: package, path: adapters/certificate/cert-manager/crossplane, version: 1.1.0}
+  - {name: certificate-cert-manager, kind: package, path: adapters/certificate/cert-manager/crossplane, version: 1.2.0}
   - {name: dns-record-external-dns, kind: package, path: adapters/dns-record/external-dns/crossplane, version: 1.2.0}
   - {name: http-route-gateway-api, kind: package, path: adapters/http-route/gateway-api/crossplane, version: 1.2.0}
   - {name: oidc-auth-envoy-gateway, kind: package, path: adapters/oidc-auth/envoy-gateway/crossplane, version: 1.0.0}

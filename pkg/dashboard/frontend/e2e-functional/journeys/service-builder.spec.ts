@@ -160,24 +160,37 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(picker.locator('[data-cb-choice="postgresql"]')).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(picker).toHaveCount(0);
-    await expect(view(page).locator('[data-cf-review] ~ [data-act-why]')).not.toContainText('goes on nothing yet');
+    // attached, nothing is loose and its host is set, so Review and publish opens (cold test 15 C5)
+    await expect(view(page).locator('[data-cf-review]')).toBeEnabled();
     // the rename the attach makes is said, never silent
     await expect(page.locator('#toast')).toContainText('Renamed certificate to postgresql-certificate');
-    // attached, its host is suggested with the plain DNS warning: Pacto creates no record, the platform team adds it
+    // cold test 15 B1 and C5: attached with the internal issuer, it takes the name the app already reaches postgresql by
+    // (POSTGRESQL_HOST) at once, which needs no DNS record, and the form's own check accepts it
     await named(page, 'postgresql-certificate').click();
-    await expect(view(page).locator('[data-cb-hostwhy]')).toContainText('Pacto creates no DNS record');
-    await expect(view(page).locator('[data-cb-missing]')).toContainText(/host/);
+    await expect(view(page).locator('[data-cb-hostwhy]')).toContainText('postgresql resolves inside the cluster, so it needs no DNS record');
+    await expect(view(page).locator('.cb-side input[name="p.host"]')).toHaveValue('postgresql');
+    await expect(view(page).locator('[data-sf-live="host"]')).toHaveCount(0);
+    await expect(view(page).locator('[data-cb-missing]:has-text("host")')).toHaveCount(0);
+    await expect(view(page).locator('[data-cb-usehost]'), 'nothing left to suggest').toHaveCount(0);
+    // and the plan agrees with the form: no surface refuses the host the panel suggested (cold test 15 B1)
+    await view(page).locator('[data-cf-review]').click();
+    await expect(page.locator('[data-cf-drawer] [data-cf-verdict="ok"], [data-cf-drawer] [data-cf-verdict="warn"]'), 'planned with no refusal').toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('[data-cf-drawer]')).not.toContainText(/outside the installation's allowed domains|HostNeedsDnsRecord|DNS record/);
   });
 
   test('[UC-SERVICE-BUILD] edge: cold test 13 M1 each block placed lands inside the stage with its label, even past the zoom floor', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await open(page, BUILD); await ready(page);
+    // cold test 15 M1: inside the part of the stage the controls leave visible, and every label shown, not only the new one
     const inside = async (prefix: string) => {
-      const st = (await room(page).locator('.cb-stage').boundingBox())!;
+      const st = (await room(page).locator('.cb-stage').boundingBox())!, tl = (await room(page).locator('.iso-ui.tl').boundingBox())!;
+      const y0 = Math.max(st.y, tl.y + tl.height);
       for (const part of ['use', '.pl rect']) {
         const b = (await named(page, prefix).locator(part).first().boundingBox())!;
-        expect(b.x >= st.x - 1 && b.y >= st.y - 1 && b.x + b.width <= st.x + st.width + 1 && b.y + b.height <= st.y + st.height + 1, `${prefix}'s ${part} inside the stage`).toBe(true);
+        expect(b.x >= st.x - 1 && b.y >= y0 - 1 && b.x + b.width <= st.x + st.width + 1 && b.y + b.height <= st.y + st.height + 1, `${prefix}'s ${part} inside the stage, below its controls`).toBe(true);
       }
+      for (const b of await room(page).locator('.iso-n .pl:not(.hide) rect').evaluateAll((rs) => rs.map((r) => { const x = r.getBoundingClientRect(); return { x: x.x, y: x.y, w: x.width, h: x.height, t: r.closest('.iso-n')?.getAttribute('aria-label') ?? '' }; })))
+        expect(b.x >= st.x - 1 && b.y >= y0 - 1 && b.x + b.w <= st.x + st.width + 1 && b.y + b.h <= st.y + st.height + 1, `${b.t}'s label inside the stage, below its controls`).toBe(true);
     };
     let placed = 0;
     for (const o of ['postgresql', 'redis', 'bucket', 'mysql', 'kafka', 'rabbitmq']) {
@@ -218,7 +231,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     // the route's login names an oidc-auth configuration the service does not have: the field offers to add one
     await expect(side.locator('[data-cb-nodep="oidc-auth"]')).toContainText(`${SVC} has no oidc-auth yet`);
     await side.locator('[data-cb-adddep="oidc-auth"]').click();
-    await expect(view(page).locator('[data-cb-msg]')).toContainText('uses it as policy');
+    await expect(view(page).locator('[data-cb-msg]')).toContainText('attached to http-route as its policy');
     await named(page, 'http-route').click();
     await expect(side.locator('select[name="p.auth.policy"]'), 'the field picks from the ones that exist').toHaveValue('oidc-auth');
     // picking the shared gateway draws it next to the route, the route's line ending there
@@ -576,12 +589,13 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(named(page, 'postgresql'), 'the offering is added').toBeVisible({ timeout: 30_000 });
     await view(page).locator(`[data-cb-conn="${SVC} uses postgresql"]`).click();
     await expect(view(page).locator('[data-cb-edgewords]')).toContainText(`${SVC} uses postgresql`);
+    await expect(view(page).locator('[data-cb-edgewords]'), 'cold test 15 M5: the body says how, never the heading again').toContainText('environment variables listed below');
     // C2: the real Secret name, the keys as environment variables with an example, optional names that read as names
     await expect(view(page).locator('[data-cb-secret]')).not.toContainText('{name}');
     await expect(view(page).locator('[data-cb-conn-how]')).toContainText('environment variable');
     // B5: it leads with what the app gets; renaming is a secondary action with no placeholder that reads as a value, its
     // bulk button one short line
-    await expect(view(page).locator('[data-cb-conn-gets]')).toHaveText(/^Your app gets \d+ environment variables, named exactly as the container sees them/);
+    await expect(view(page).locator('[data-cb-conn-gets]')).toHaveText(/^Your app reads \d+ environment variables, named exactly as the container sees them/);
     // cold test 11 C3: NAME=example as the container sees it, prefixed by its block from the start
     await expect(view(page).locator('[data-cb-conn-vars] li code').first(), 'r4 C4: each variable in code').toHaveText(/^POSTGRESQL_[A-Z_]+=.+$/);
     // Pacto names each variable by its configuration already (POSTGRESQL_URI), so renaming stays folded until asked for
@@ -646,6 +660,10 @@ test.describe('UC-SERVICE-BUILD', () => {
     await view(page).locator('[data-cb-choice="postgresql"]').click();
     // cold test 12 C3: once on the database it takes the one naming rule, <target>-<kind>, which the promoter prefixes with the service
     await named(page, `postgresql-certificate`).click();
+    // cold test 15 C5: the host is applied on attach; emptied, the review blocks and names it
+    const host = view(page).locator('.cb-side input[name="p.host"]');
+    await expect(host).toHaveValue('postgresql');
+    await host.fill(''); await host.press('Tab');
     await expect(view(page).locator('[data-cb-missing]'), 'the empty required fields are named').toContainText(/host/);
     await expect(view(page).locator('.cb-side fieldset.ci-envv'), 'the form shows them').toContainText(/Host/);
     await expect(view(page).locator('[data-cb-preview]'), 'Preview cannot work yet and says why').toBeDisabled();
@@ -762,7 +780,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     // M11: the database and its backup are listed once, together, under Data; Uses lists neither
     await open(page, `#/services/${SVC}`);
     const row = view(page).locator('[data-svc-box="postgresql"]');
-    await expect(row.locator('[data-svc-box-status]'), 'the Data row says the version is not delivered').toContainText(/not in \w+ yet \(it comes with /, { timeout: 20_000 });
+    await expect(row.locator('[data-svc-box-status]'), 'the Data row says the version is not delivered').toContainText(/not in \w[\w, ]* yet \(it comes with /, { timeout: 20_000 });
     await expect(row, 'with its backup').toContainText(/with \S*backup/);
     await expect(view(page).locator('#svc-infra a[href="#/offerings/postgresql"], #svc-infra a[href="#/offerings/backup"]'), 'Uses lists no data store or backup').toHaveCount(0);
     // B3: no Back up now or Restore on a database nothing runs yet; the page names the version to deliver and links to its Stage
@@ -916,9 +934,9 @@ test.describe('UC-SERVICE-BUILD', () => {
 
   test('[UC-SERVICE-BUILD] happy: C7 the service page offers Try a change in a temporary environment, which opens this builder with its Try button; M6 a backup schedule reads in words', async ({ page }) => {
     await open(page, `#/services/${SVC}`);
-    // C10: Try in a temporary environment is a primary action beside Change, never under More
+    // C10: Change and try… is a primary action beside Change, never under More; cold test 15 C10: it says a change comes first
     const t = page.locator('main .view.on .ph-actions [data-svc-change] + [data-svc-try]');
-    await expect(t).toHaveText('Try in a temporary environment');
+    await expect(t).toHaveText('Change and try…');
     await expect(t).toHaveAttribute('data-href', `#/services/${SVC}?edit=1&try=1`);
     await t.click();
     await ready(page);

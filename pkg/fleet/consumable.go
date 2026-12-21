@@ -519,7 +519,8 @@ var consumableExclusions = []struct{ reason, why, fix, code string }{
 	{ConsumableExcludedNotPublished, "no registry repository to reference", "publish the provider to a registry", ""},
 	{ConsumableExcludedNothingToConsume, "its newest revision declares nothing a consumer references (no workload, interface, required configuration or policy)",
 		"declare a workload, an interface, a required configuration or a policy", ""},
-	{ConsumableExcludedNotAccepted, "not accepted", "a person declares the offering with a verified signature the installation signer policy allows, or an installation publisher rule covers its signer", ""},
+	{ConsumableExcludedNotAccepted, "not accepted", "a person declares the offering with a verified signature the installation signer policy allows, or an installation publisher rule covers its signer; " +
+		"pacto block list --kind offering (pacto_block_list {\"kind\":\"offering\"}) lists the catalog whatever its acceptance, and a provision of one not accepted is refused " + string(refusal.OfferingNotAccepted), ""},
 	{ConsumableExcludedSchemaOpen, "an open parameter schema", "a person closes it and accepts again", ""},
 	{ConsumableExcludedSchemaComposed, "a parameter schema composed with allOf, anyOf or oneOf",
 		"list its fields under properties, and each oneOf or anyOf choice as a const or an enum", ""},

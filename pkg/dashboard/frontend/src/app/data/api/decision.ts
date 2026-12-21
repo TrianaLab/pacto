@@ -8,6 +8,8 @@ import { readEnvironments } from './fleet.ts';
 import { api, type DeliveryEnvironments, type DeliveryInbox, type DeliveryHistory, type DeliveryOperation, type DeliveryBlame, type DeliveryLifecycle, type DeliveryCaller, type DeliveryTrust, type DeliveryProgress } from '../../../lib/api.ts';
 import { W } from '../../kit/words.ts';
 import { cached } from '../core.ts';
+import { prereqsAt } from './databox.ts';
+import { openSaid } from '../prereq.ts';
 import { actor } from '../../../lib/session.svelte.ts';
 import { localStamp, plural, decisionHref, short } from '../../kit/kit.ts';
 import { T, targetOf, LEVELS, nsOf, envOfHeld, signerOf, ladderId, digestOf, remember, callerNow, heldNow, budgetText, consumerWords, fleetCallers, readCaller, readModel, isRaise, outcomeOf, dlvDone, sendingSaid, stepGatesOf, decisionChecklist, stageFile, toYaml, type DecisionM, type DlvModel, type Promo, type Refused, type StageM, type StageTarget, type Station } from './delivery.ts';
@@ -98,7 +100,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   const checks = d2 ? [] : decisionChecklist(A, gates, left, { svc, env: where0 });
   if (plan?.floor?.owners?.length) facts.push(['Approvals', `${(s.approvedTeams ?? []).length} of ${plural(plan.floor.owners.length, 'team')}: ${plan.floor.owners.join(', ')}`]);
   // the promoter's own proposal reads as Pacto's, after the step before passed
-  facts.push([d2 ? 'Asked by' : 'Proposed by', s.actorClass === 'controller' || /:pacto-operator-delivery$/.test(op.spec.actor.user) ? `Pacto after ${lad?.path[(lad?.path.indexOf(where0) ?? 0) - 1] ?? 'the step before'} passed` : actorWord(`${op.spec.actor.user}${op.spec.onBehalfOf ? ' on behalf of ' + op.spec.onBehalfOf.user : ''}`)]);
+  facts.push([d2 ? 'Asked by' : 'Proposed by', s.actorClass === 'controller' || /:pacto-operator-delivery$/.test(op.spec.actor.user) ? (((prev) => (prev ? `Pacto, once ${prev} passed its gates` : 'Pacto, when the version was published'))(lad?.path[(lad?.path.indexOf(where0) ?? 0) - 1])) : actorWord(`${op.spec.actor.user}${op.spec.onBehalfOf ? ' on behalf of ' + op.spec.onBehalfOf.user : ''}`)]);
   // what runs there by its version, and who put it there in words (r4 M12); the digest stays in Details and the Code view
   if (blame) facts.push(['Running now', `${row?.version || A.versions?.[blame.digest] || short(blame.digest) || 'unknown'}${blame.change?.actor ? ', put there by ' + actorWord(blame.change.actor) : ''}`]);
   const refusal = waiting && !may.has('approve') && !may.has('accept-unknown') ? A.decisionRefusal || '' : '';
@@ -142,19 +144,23 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   };
 }
 // handoverOf: a done step hands over to the next one (cold test 4 C2): the waiting decision of the same service and version
-// in another environment, in words from the data ("Test is done; prod now needs your approval"); null when none waits
-export function handoverOf(D: Pick<DecisionM, 'st' | 'svc' | 'ver' | 'env' | 'ns' | 'name'>, inbox: Pick<DeliveryInbox, 'held'> | null, envOf: (h: Held) => string): { text: string; href: string; env: string; sub: string } | null {
-  if (D.st !== 'done' || !D.ver) return null;
+// in another environment, in words from the data ("Test is done; prod now needs your approval"). Cold test 15 C3: an approved
+// step that is still moving hands over too, so the page after Approve always says what comes next: the next decision when
+// one waits, else the next environment's Stage, which the version reaches after its gate. null when nothing comes next.
+export function handoverOf(D: Pick<DecisionM, 'st' | 'svc' | 'ver' | 'env' | 'ns' | 'name'> & { where?: readonly Pick<Station, 'name'>[] }, inbox: Pick<DeliveryInbox, 'held'> | null, envOf: (h: Held) => string): { text: string; href: string; env: string; sub: string; label: string } | null {
+  if ((D.st !== 'done' && D.st !== 'moving') || !D.ver) return null;
+  const Env = `${D.env.charAt(0).toUpperCase()}${D.env.slice(1)} ${D.st === 'done' ? 'is done' : `is moving to ${D.ver}`}`;
   const hs = (inbox?.held ?? []).filter((h) => h.service === D.svc && h.toVersion === D.ver && !(h.namespace === D.ns && h.name === D.name));
   const h = hs.find((x) => !x.readOnly) ?? hs[0];
-  if (!h) return null;
-  return { text: `${D.env.charAt(0).toUpperCase()}${D.env.slice(1)} is done; ${envOf(h)} now needs ${h.readOnly ? 'a person\'s approval' : 'your approval'}`, href: decisionHref(h.namespace, h.name),
-    env: envOf(h), sub: h.readOnly ? 'waits for a person to approve' : 'waits for your approval' };
+  if (h) return { text: `${Env}; ${envOf(h)} now needs ${h.readOnly ? 'a person\'s approval' : 'your approval'}`, href: decisionHref(h.namespace, h.name), env: envOf(h), sub: h.readOnly ? 'waits for a person to approve' : 'waits for your approval', label: 'Open the next decision' };
+  const w = D.where ?? [], i = w.findIndex((s) => s.name === D.env), nx = i >= 0 ? w[i + 1]?.name : '';
+  if (D.st !== 'moving' || !nx) return null;
+  return { text: `${Env}; ${nx} comes next, after its gate`, href: `#/stages/${encodeURIComponent(D.svc)}/${encodeURIComponent(nx)}`, env: nx, sub: 'next, after its gate', label: `Open the Stage ${D.svc} in ${nx}` };
 }
 // withHandover: the next environment's box reads the same state as the heading above it (cold test 12 M1: never "next, after
 // its gate" under "prod now needs your approval")
 export const withHandover = (where: Station[], next: { env: string; sub: string } | null): Station[] =>
-  next ? where.map((s) => (s.name === next.env ? { ...s, sub: next.sub, state: 'wait' } : s)) : where;
+  next ? where.map((s) => (s.name === next.env ? { ...s, sub: next.sub, state: next.sub.startsWith('waits') ? 'wait' : s.state } : s)) : where;
 // ponytail: History pages of 200 Stages, at most 10 (2000 Stages); a decision past them reads as not found
 // gone: the operation as its history entry recorded it, for a cluster that deleted the object once it concluded (a
 // withdrawn request's finalizer concludes it Cancelled, then the apiserver deletes it): its decision page still reads it
@@ -218,7 +224,10 @@ export async function readDecision(id: string): Promise<DecisionM | null> {
   // a decision that names no consumer says who the fleet sees calling the service (consumerWords)
   const D = D0 && !(A.operation.status.plan?.floor?.consumers?.length || item?.consumers?.length) ? decisionOf(A, model, env, blame, { callers: await fleetCallers(D0.svc), caller: callerNow(), trust, item }) : D0;
   const next = D && handoverOf(D, inbox, envOfHeld);
-  return D && { ...D, refused: await refusedOn(A.operation, D.svc), next, where: withHandover(D.where, next) };
+  // cold test 15 C1: a delivered change says what it still needs outside Pacto beside "verified", from the one rule
+  const sp = A.operation.status, to = sp.plan?.to || sp.pointer?.after || A.operation.spec.params?.to;
+  const open = D?.st === 'done' ? openSaid(await prereqsAt(D.svc, to, [D.env]).catch(() => [])) : '';
+  return D && { ...D, status: open ? D.status.replace(/\.$/, `, ${open}.`) : D.status, refused: await refusedOn(A.operation, D.svc), next, where: withHandover(D.where, next) };
 }
 // The running artifact's lifecycle on one Stage in words: when it arrived, whether it verified here, its newest re-check,
 // whether it was offered downstream and whether it is signed. An answer Pacto could not read stays out.

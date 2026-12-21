@@ -129,22 +129,18 @@ test.describe('the demo story', () => {
     await held(page, 'publish', 'prod');
     // 3: the service names approving 2.2.1 into prod as its next step once the promoter brings it there (nextOf); 2.2.0 waits no more.
     await expect(app(page).locator('.ph-verdict')).toHaveText('Next: approve 2.2.1 into prod.', { timeout: T });
-    await app(page).locator('.ph a.btn.primary', { hasText: /^Approve .+ into / }).click();
-    await expect(app(page).locator('h1')).toHaveText(`${SERVICE} 2.2.1 to prod`, { timeout: T });
-    await expect(app(page).locator('.ph-verdict')).toHaveText('Waiting for you because prod needs a person from team payments-leads to approve.');
+    // the header's Approve is a button that opens the confirm dialog (cold test 15, r14 M14)
+    await app(page).locator('.ph [data-svc-decide]', { hasText: /^Approve .+ into / }).click();
+    await page.locator('[data-confirm]').waitFor({ timeout: T });
     await held(page, 'prod', 'approve');
     // 4: the reader approves, through the confirm step.
-    await app(page).locator('.ph [data-act^="approve:"]').click({ timeout: T });
-    await page.locator('[data-confirm]').waitFor({ timeout: T });
     for (const b of await page.locator('[data-accept-gate]').all()) await b.check(); // the reader accepts each unknown gate first
     await page.locator('[data-confirm]').click({ timeout: T });
-    await expect(app(page).locator('.ph-verdict')).toHaveText('Your approval sends when the Undo window closes; nothing is signed yet.', { timeout: T });
-    // the approval is written when the 10 s Undo window closes: the operation runs from then on
-    await expect(app(page).locator('.ph-verdict')).toHaveText(/^(Running|Verifying|Done)\b/, { timeout: T });
+    await expect(page.locator('#toast')).toContainText(/Approved by [^.]+\. Takes effect in \d+ s/, { timeout: T });
     await held(page, 'approve', 'audit');
-    // 5: the Audit log about payments-service, the reader's approval and publish at the top.
-    await app(page).locator(`a[href^="#/audit?q=${SERVICE}"]`).first().click({ timeout: T });
-    await expect.poll(() => new URL(page.url()).hash, { timeout: T }).toMatch(/^#\/audit\?/);
+    // 5: approved from the service page, the side bar opens the Audit log, the reader's approval and publish at the top.
+    await page.locator('a[data-route="audit"]').click({ timeout: T });
+    await expect.poll(() => new URL(page.url()).hash, { timeout: T }).toMatch(/^#\/audit/);
     await expect(app(page).locator('.aud-e').first()).toContainText(/approved payments-service 2\.2\.1[\s\S]*prod/, { timeout: T });
     await held(page, 'audit', 'explore');
     const end = page.getByTestId('story-ending');
@@ -303,6 +299,8 @@ test.describe('the demo story, for every reader', () => {
     await page.goto('/?frame=prod');
     await coach(page).getByRole('button', { name: 'Skip' }).click({ timeout: T });
     await expect(next(page)).toBeVisible({ timeout: T });
+    // the Skip opened the confirm dialog from the service header: Cancel closes it
+    await page.locator('#dlg-root [data-dclose]').last().click({ timeout: T });
     // The palette: arrows move its options and Escape closes it, never the story.
     await page.locator('#top-search').click();
     const box = page.locator('#search input[role="combobox"]');

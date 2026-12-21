@@ -1283,6 +1283,10 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 @media (max-width: 600px) { .cb-tip { position: fixed; inset-block-start: auto; inset-inline: var(--sp-4); inline-size: auto; max-inline-size: none; } } /* on a phone the tip spans the screen under its button, never past its edge */
 .cb-menu { position: absolute; inset-block-start: calc(100% + var(--sp-1)); inset-inline-start: 0; z-index: var(--z-dropdown); inline-size: max-content; max-inline-size: 340px; margin: 0; padding: var(--sp-2); display: flex; flex-direction: column; gap: var(--sp-2); font-size: var(--text-sm); box-shadow: var(--shadow-md); }
 .cb-envp { display: inline-flex; align-items: center; gap: var(--sp-2); } .cb-envp select { min-block-size: 32px; }
+/* cold test 15 M10: a long environment name (a temporary environment's) truncates in the picker; the service name never wraps */
+.cb-head > .cb-h1 { white-space: nowrap; flex: none; }
+@media (max-width: 600px) { .cb-head > .cb-h1 { white-space: normal; flex: 1 1 100%; } }
+.cb-envp { flex: 0 1 auto; min-inline-size: 0; } .cb-envp > .more { white-space: nowrap; } .cb-envp .dd { min-inline-size: 8ch; max-inline-size: 24ch; }
 .cb-app { flex: 1 1 auto; min-block-size: 0; display: grid; grid-template-columns: minmax(180px, 210px) minmax(0, 1fr) minmax(250px, 300px); gap: var(--sp-2); }
 .cb-app.np { grid-template-columns: minmax(0, 1fr) minmax(250px, 300px); }
 .cb-app.ns { grid-template-columns: minmax(180px, 210px) minmax(0, 1fr); }
@@ -1308,6 +1312,9 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 .iso-port { opacity: 0; } .iso-n:is(:hover, :focus-visible, .halo, :has(.selg)) .iso-port { opacity: 1; }
 .cb-stage { position: relative; flex: 1 1 auto; min-block-size: min(55dvh, 100%); overflow: hidden; border-radius: var(--radius-sm); } /* cold test 6, C12: the drawing keeps most of the height; the bar below scrolls */
 .cb-room > * { flex-shrink: 0; } .cb-room > .cb-stage { flex-shrink: 1; }
+/* cold test 15 M9: with a temporary environment's row open the drawing gives up height, so the row's text fits in the card
+   and the drawing never scrolls away under it */
+.cb-room:has(.cb-pvrow) > .cb-stage { min-block-size: min(38dvh, 100%); }
 .cb-stage > .iso-stage { position: absolute; inset: 0; }
 /* the canvas's edit mode of the shared scene: a connection not near the selection waits for hover, its stubs stay faint */
 .iso-e.far { opacity: 0; } .iso-e.far.hot { opacity: 1; }

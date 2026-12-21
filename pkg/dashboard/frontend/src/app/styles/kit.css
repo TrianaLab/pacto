@@ -228,7 +228,8 @@ ul.rows.card { padding: 2px var(--sp-4); }
 #dlg-root .dlg { position: fixed; z-index: var(--z-dialog); top: 12vh; left: 50%; transform: translateX(-50%); inline-size: min(560px, calc(100vw - 24px)); max-block-size: calc(88vh - 12px); overflow: auto; padding: var(--sp-4); background: var(--c-surface); border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); box-shadow: var(--shadow-md); display: flex; flex-direction: column; gap: 10px; }
 #dlg-root .dlg h2 { margin: 0; font: var(--weight-semibold) var(--text-lg)/var(--lh-ui) var(--font-display); letter-spacing: var(--track-title); } /* a long reason wraps at words, never runs off the screen */
 #toast > .btn { flex: none; white-space: nowrap; } /* the reason wraps, Undo stays one word on one line */
-#toast[data-below] { inset-block-start: calc(var(--story-bar, 0px) + var(--navbar-h) + var(--sp-2)); inset-inline: var(--sp-4); max-inline-size: none; } /* a top bar with no room for it */
+/* a top bar with no room for it, or a toast that would grow out of the bar onto the person's menu (cold test 15 M2): below the bar */
+#toast[data-below] { inset-block-start: calc(var(--story-bar, 0px) + var(--navbar-h) + var(--sp-2)); inset-inline: var(--sp-4); max-inline-size: none; }
 /* a toast never covers an open drawer's controls (cold test 2: a Home to-do note sat on Publish): it stands left of the
    drawer at the bottom, or below the top bar where the drawer takes the whole width */
 body:has(.drawer) #toast { inset-block: auto var(--sp-4); inset-inline: var(--sp-4) calc(min(620px, 100vw) + var(--sp-4)); max-inline-size: none; }

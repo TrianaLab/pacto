@@ -590,22 +590,37 @@ func (w demoBlockWriter) publishAs(who string, now block.Plan) (block.Ref, bool,
 	if gone, err := w.retireOwn(now.Change, who); gone || err != nil {
 		return block.Ref{Repo: now.Change.Registry + "/" + now.Change.Name, Version: now.Change.Version}, false, err
 	}
-	fix := fixesRange(now.Change)
-	switch {
-	case w.tab.stores(now):
+	if w.tab.stores(now) {
 		return w.tab.publish(now, who), false, nil
-	case folds && now.Change.Preview != "":
-		return w.previewRevision(now, who)
-	case folds && newService(now.Change):
-		return w.foldNew(requestRevision(now, who))(who)
-	case folds && (fix || isRequest(now.Change)):
-		return w.nextRevision(now, who, !fix)
-	case folds && (startsFromStarter(now.Change) || implementsInterface(now.Change)):
-		return w.foldNew(starterRevision(now, who))(who)
-	case folds && editsService(now):
-		return w.nextRevision(now, who, false)
+	}
+	if folds {
+		if ref, draft, ok, err := w.publishFolded(who, now); ok {
+			return ref, draft, err
+		}
 	}
 	return w.tab.keep(now, who), false, nil
+}
+
+// publishFolded publishes now as a revision the fleet the tab reads folds
+// (a preview, a new service, a request or range fix, a starter or interface
+// offering, a service edit); ok is false for any other change.
+func (w demoBlockWriter) publishFolded(who string, now block.Plan) (ref block.Ref, draft, ok bool, err error) {
+	fix := fixesRange(now.Change)
+	switch {
+	case now.Change.Preview != "":
+		ref, draft, err = w.previewRevision(now, who)
+	case newService(now.Change):
+		ref, draft, err = w.foldNew(requestRevision(now, who))(who)
+	case fix || isRequest(now.Change):
+		ref, draft, err = w.nextRevision(now, who, !fix)
+	case startsFromStarter(now.Change) || implementsInterface(now.Change):
+		ref, draft, err = w.foldNew(starterRevision(now, who))(who)
+	case editsService(now):
+		ref, draft, err = w.nextRevision(now, who, false)
+	default:
+		return block.Ref{}, false, false, nil
+	}
+	return ref, draft, true, err
 }
 
 // editsService reports whether p is the next revision of a service the fleet

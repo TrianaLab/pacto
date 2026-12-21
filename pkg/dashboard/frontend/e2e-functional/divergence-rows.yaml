@@ -50,7 +50,7 @@ rows:
     action: Try a change in a temporary environment
     home: '[?&]edit=1|^#/build/service/'
     places:
-      - { at: '#/services/payments-service', find: '^Try in a temporary environment$' }
+      - { at: '#/services/payments-service', find: '^(Change and try…|Try in a temporary environment)$' }
       - { at: '#/build/service/payments-webhooks?env=test', find: '^Try' }
   - id: D6
     action: Publish

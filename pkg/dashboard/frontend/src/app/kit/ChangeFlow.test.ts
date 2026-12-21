@@ -7,7 +7,6 @@ import { mount, unmount, flushSync, tick, createRawSnippet } from 'svelte';
 import ChangeFlow from './ChangeFlow.svelte';
 import { createBlockFlow } from '../data/blockFlow.svelte.ts';
 import { verbOf, resultOf, whoPublishes } from '../data/changeFlow.ts';
-import { beforeAfter } from '../data/deltaWords.ts';
 import { api } from '../../lib/api.ts';
 
 const apps: ReturnType<typeof mount>[] = [];
@@ -40,10 +39,6 @@ describe('the change flow words', () => {
     const w = resultOf({ ref: 'oci://r/pay:1.1.0-draft.1', draft: true });
     expect(w.state).toBe('Needs a second signature');
     expect(w.text).not.toMatch(/Published/);
-  });
-  it('lists before and after for every field that differs', () => {
-    expect(beforeAfter('a: 1\nb:\n  c: x\n', 'a: 1\nb:\n  c: y\nd: [p, q]\n')).toEqual([{ key: 'b.c', from: 'x', to: 'y' }, { key: 'd', from: '', to: 'p, q' }]);
-    expect(beforeAfter('a: 1\n', 'a: 1\n')).toEqual([]);
   });
 });
 

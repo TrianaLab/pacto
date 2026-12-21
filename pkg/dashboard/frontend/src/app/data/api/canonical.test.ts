@@ -86,11 +86,18 @@ describe('choicesOf (builder round 10 C21)', () => {
       { name: 'cloudnativepg', ref: `oci://r/cnpg${d('1')}`, version: '1.1.0' },
       { name: 'cloudnativepg', ref: `oci://r/cnpg${d('2')}`, version: '1.1.1' },
       { name: 'awsRds', ref: `oci://r/rds${d('3')}` },
+      { name: 'cloudnativepg', ref: `oci://r/cnpg${d('2')}`, version: '1.1.1', conf: 'notConformant' },
     ])).toEqual([
       { label: 'awsRds', ref: `oci://r/rds${d('3')}`, version: '' },
       { label: 'cloudnativepg 1.1.0', ref: `oci://r/cnpg:1.1.0${d('1')}`, version: '1.1.0' },
-      { label: 'cloudnativepg 1.1.1', ref: `oci://r/cnpg${d('2')}`, version: '1.1.1' },
+      { label: 'cloudnativepg 1.1.1', ref: `oci://r/cnpg${d('2')}`, version: '1.1.1', conf: 'notConformant' },
     ]);
+  });
+  // cold test 15 C14: an option says whether it is proven, so a non-conformant adapter is never offered as fine
+  it('labels each option with its conformance', async () => {
+    const { choiceWord } = await import('./canonical.ts');
+    expect([choiceWord({ label: 'cnpg 1.1.1', conf: 'notConformant' }), choiceWord({ label: 'cnpg 1.1.0', conf: 'conformant' }), choiceWord({ label: 'awsRds' })])
+      .toEqual(['cnpg 1.1.1 · not proven: its test failed', 'cnpg 1.1.0 · proven', 'awsRds · not proven yet']);
   });
 });
 

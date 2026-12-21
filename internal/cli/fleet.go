@@ -27,6 +27,10 @@ import (
 // cross-service operational view. It is deliberately distinct from `pacto graph`
 // (which is single-root: one service's transitive dependency tree). Fleet
 // commands operate over a snapshot composed from many sources.
+// fleetRegistryIndex marks the --registry whose organization index the
+// fleet reads when --index names none.
+const fleetRegistryIndex = "pacto.fleet.registryIndex"
+
 func newFleetCommand(svc *app.Service, v *viper.Viper, d deps, rec *runRecorder) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "fleet",
@@ -38,6 +42,10 @@ func newFleetCommand(svc *app.Service, v *viper.Viper, d deps, rec *runRecorder)
 	}
 	// Source flags are shared by every subcommand.
 	addFleetSourceFlags(cmd.PersistentFlags())
+	// --registry reads <registry>/pacto-index, as pacto mcp --registry does
+	// (cold test r15 M20): one rule for where a registry's fleet is read.
+	cmd.PersistentFlags().String("registry", "", "the registry your services are published to, as host/path such as ghcr.io/acme: with no --index, the fleet reads every service <registry>/pacto-index lists")
+	_ = cmd.PersistentFlags().SetAnnotation("registry", fleetRegistryIndex, []string{"true"})
 
 	cmd.AddCommand(newFleetSearchCommand(svc, v))
 	cmd.AddCommand(newFleetGetCommand(svc, v, d))
@@ -238,6 +246,9 @@ func fleetOptions(cmd *cobra.Command) app.FleetOptions {
 	fingerprints, _ := cmd.Flags().GetString("fingerprints")
 	snapshots, _ := cmd.Flags().GetStringArray("target-snapshot")
 	index, _ := cmd.Flags().GetString("index")
+	if f := cmd.Flags().Lookup("registry"); index == "" && f != nil && f.Annotations[fleetRegistryIndex] != nil && f.Value.String() != "" {
+		index = pactomcp.IndexOf(f.Value.String())
+	}
 	discover, _ := cmd.Flags().GetStringArray("discover")
 	prov := app.NewProvenanceChecker()
 	prov.Trust = publisherTrust(cmd, fleetDeps(), detected)

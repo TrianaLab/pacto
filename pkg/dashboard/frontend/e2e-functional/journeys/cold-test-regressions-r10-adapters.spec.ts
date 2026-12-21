@@ -23,7 +23,8 @@ test.describe('cold test round 10, adapters and cloud accounts', () => {
     await expect(dlg.locator('[data-bind-pick="prod"] option', { hasText: '(current)' })).toHaveCount(1);
     const opts = await dlg.locator('[data-bind-pick="prod"] option').allTextContents();
     expect(new Set(opts).size).toBe(opts.length);
-    expect(opts).toContain('awsRds 1.1.0 (current)');
+    // cold test 15 C14: each option says whether it is proven
+    expect(opts.some((o) => /^awsRds 1\.1\.0 · (proven|not proven yet|not proven: its test failed) \(current\)$/.test(o)), opts.join(' | ')).toBe(true);
     // switch to cloudnativepg: the RDS values are removed and listed, never a refusal
     const cnpg = await dlg.locator('[data-bind-pick="prod"] option').filter({ hasText: /cloudnativepg/ }).first().getAttribute('value');
     await dlg.locator('[data-bind-pick="prod"]').selectOption(cnpg!, { force: true });

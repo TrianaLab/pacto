@@ -48,7 +48,8 @@ test.describe('cold test round 9: gates, delivery and undo', () => {
     // the strip says every gate's result from its record, never "6 checks pass" over a failing or accepted one
     await expect(chip).toContainText(new RegExp(`^.*${n} checks?(:| pass)`));
     const strip = (await chip.textContent()) ?? '';
-    await view(page).locator('.ph a.btn.primary', { hasText: /^Approve .+ into / }).click();
+    // cold test 15 (r14 M14): the header's Approve approves; the decision page opens from its address
+    await open(page, (await view(page).locator('.ph [data-svc-decide]').getAttribute('data-href'))!);
     await expect(view(page).locator('h1')).toHaveText(/ to prod$/, { timeout: 20_000 });
     const list = view(page).locator('.checklist');
     await expect(list.locator('[data-check]').first()).toBeVisible({ timeout: 20_000 });

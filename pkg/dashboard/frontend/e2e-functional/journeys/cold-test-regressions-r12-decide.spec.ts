@@ -55,7 +55,8 @@ test.describe('cold test round 12, drafts, permissions and decisions', () => {
     await expect(rows.first()).toContainText('Change adapters and allowed accounts of offering postgresql');
     await expect(rows.first()).toContainText('Proposed by alice@example.com');
     await expect(rows.first()).not.toContainText('agent');
-    await expect(rows.first().locator('[data-act^="draft-publish:"]')).toBeDisabled();
+    // cold test 15 M13: no disabled Review and publish for her own draft; the line says why
+    await expect(rows.first().locator('[data-act^="draft-publish:"]')).toHaveCount(0);
     await expect(rows.first().locator('[data-not-publishable]')).toContainText('You planned this draft yourself');
     // cold test 14 B1 and B2: the proposer opens the draft and reads both changes; its id never shows
     const id = (await rows.first().getAttribute('data-draft'))!;

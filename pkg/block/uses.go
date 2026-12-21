@@ -218,10 +218,12 @@ func (k *Kernel) use(ctx context.Context, p Plan, c *contract.Contract, cfg cont
 		return
 	}
 	out.pins[v] = got.digest
-	out.impact = append(out.impact, Affected{Service: u.Service, Why: u.Service + " serves " + s.Serves + " to configuration " + cfg.Name + " of " + p.Name + "; the plan pins it at " + got.digest})
 	if got.iface.Family != familyGateway {
+		out.impact = append(out.impact, Affected{Service: u.Service, Why: u.Service + " serves " + s.Serves + " to configuration " + cfg.Name + " of " + p.Name + "; the plan pins it at " + got.digest})
 		return
 	}
+	// a gateway's impact in words, never a configuration name or a digest (cold test 15 C3): the pin is the intent digest's
+	out.impact = append(out.impact, Affected{Service: u.Service, Why: "sends traffic to " + p.Name + " on this route; it does not change itself"})
 	owner := got.provider.Service.Owner.Team
 	if n := k.routeApart(ctx, p, cfg.Name, u.Service, owner, at); n != nil {
 		out.notes = append(out.notes, *n)

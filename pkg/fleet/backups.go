@@ -49,6 +49,9 @@ type BackupsView struct {
 	Runs          []BackupRun   `json:"runs" doc:"The backup runs of the data box, newest first, at most 20"`
 	Range         *BackupRange  `json:"range" doc:"The range a restore can return to; null when no backup is kept"`
 	Unread        string        `json:"unread,omitempty" doc:"Why Pacto cannot tell the runs or the restores"`
+	// NoBackup is the one rule for a box that keeps no backup
+	// (keepsNoBackup), which the service's NoBackup attention item reads too.
+	NoBackup bool `json:"noBackup,omitempty" doc:"True when the data box keeps no backup: its offering keeps backups, no backup policy is attached and it records its changes in no bucket. The service's NoBackup attention item reads the same rule"`
 	// NotDelivered is set when the version running in Environment lacks
 	// the data box: no run, range or action belongs to it there yet.
 	NotDelivered *BackupsNotDelivered `json:"notDelivered,omitempty" doc:"Set when the version running in the environment does not have the data box yet: the newest version adds it and is not delivered there. No run or range is read"`
@@ -162,6 +165,7 @@ func (q *Query) Backups(ctx context.Context, bq BackupsQuery, read BackupReader,
 		return v, nil
 	}
 	v.Restore = append(v.Restore, schemax.Restores(box)...)
+	v.NoBackup = q.keepsNoBackup(rev, bq.Configuration)
 	// a box with no policy is read only when it can keep its own log
 	if len(v.Restore) == 0 || v.Policy == nil && !slices.Contains(v.Restore, schemax.RestorePointInTime) {
 		return v, nil

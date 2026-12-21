@@ -104,14 +104,29 @@ export const decisionHref = (ns: string, name: string) => `#/delivery/decisions/
 export const verdict = () => q<HTMLElement>('#app .ph-verdict');
 // the verdict says the version waits, or names the next step after a publish (the shared nextOf rule): approve it into prod
 const waits = () => { const t = verdict()?.textContent ?? ''; return !!facts.published && (t.includes(`${facts.published} is waiting`) || t.includes(`approve ${facts.published} into`)); };
-const review = () => (onService() && waits() ? q<HTMLElement>('#app .ph a.btn.primary[href^="#/delivery/decisions/"]') : null);
+// the service header's Approve once the version waits: a button that opens the confirm dialog (cold test 15, r14 M14)
+const review = () => (onService() && waits() ? q<HTMLElement>('#app .ph [data-svc-decide]') : null);
+// the confirm dialog of a decision, opened from the service header or the decision page
+// the confirm dialog of a decision, opened from the service header or the decision page; opened from the header, the
+// decision it approves is remembered, so the audit frame can open its page where the window hides the side bar
+const confirming = () => {
+  const m = /^#\/delivery\/decisions\/(?:([^/]+)\/)?([^/]+)$/.exec(review()?.dataset.href ?? '');
+  if (m && !facts.op) { facts.decision = m[0]; facts.op = { ns: decodeURIComponent(m[1] ?? ''), name: decodeURIComponent(m[2]) }; }
+  return !!q('[data-confirm]');
+};
 const where = () => q<HTMLElement>('#app section.svc-lad');
 export const approve = () => q<HTMLElement>('#app .ph [data-act^="approve:"]');
 // the reader approved: inside the Undo window the page says the approval sends when it closes (sendingSaid), then the
 // operation runs, verifies and is done
-export const approved = () => /^(Approved by|Your approval sends|Running|Verifying|Done)/.test(verdict()?.textContent?.trim() ?? '');
-// the decision page's own link, never the Audit log's own links to itself (Chain view)
-const auditLink = () => (path().startsWith('/delivery/decisions/') ? q<HTMLElement>(`#app a[href^="#/audit?q=${SERVICE}"]`) : null);
+// operation runs, verifies and is done; approved from the service header, the toast says it (Approved by, then Signed)
+export const approved = () => /^(Approved by|Your approval sends|Running|Verifying|Done)/.test(verdict()?.textContent?.trim() ?? '') ||
+  /^(Approved by|Signed)/.test(q('#toast')?.textContent?.trim() ?? '');
+// the side bar's Audit log where the window shows the side bar (a phone hides it)
+// (a closed drawer keeps it laid out off the screen, so the test is that it stands inside the window)
+const sideAudit = () => { const a = q<HTMLElement>('a[data-route="audit"]'), r = a?.getBoundingClientRect(); return a && r && r.width > 0 && r.left >= 0 && r.right <= innerWidth ? a : null; };
+// the decision page's own link, never the Audit log's own links to itself (Chain view); approved from the service header,
+// the side bar's Audit log, or on a phone the decision page the frame opens
+const auditLink = () => (path().startsWith('/delivery/decisions/') ? q<HTMLElement>(`#app a[href^="#/audit?q=${SERVICE}"]`) : onService() ? sideAudit() : null);
 
 export const bookend = (f: Pick<Frame, 'id' | 'act' | 'world' | 'narration' | 'action'> & { route: string }): Frame => ({
   ...f, detected: '', pace: 'button', route: () => f.route,
@@ -159,13 +174,14 @@ export const FRAMES: Frame[] = [
   },
   {
     id: 'prod', act: 'prod', world: 2, pace: 'hold',
-    narration: 'The promoter takes 2.2.1 through test, then stops at prod, where a person of team payments-leads approves. It replaces 2.2.0, which waited there. Open the decision once it waits.',
-    action: 'Open the decision.', detected: 'decision opened',
+    narration: 'The promoter takes 2.2.1 through test, then stops at prod, where a person of team payments-leads approves. It replaces 2.2.0, which waited there. Approve it from the page header once it waits.',
+    action: 'Open Approve.', detected: 'Approve opened',
     route: () => stay(onService(), SVC),
     // the header the whole step: its verdict, then Review the decision beside it once it waits (no scroll down and back)
     target: () => review() ?? (onService() ? verdict() : null) ?? where(),
-    done: () => path().startsWith('/delivery/decisions/') && !!facts.published && !!q('#app h1')?.textContent?.includes(facts.published),
-    result: verdict,
+    done: () => !!facts.published && (confirming() || (path().startsWith('/delivery/decisions/') && !!q('#app h1')?.textContent?.includes(facts.published))),
+    // opened from the header, what it opened is the confirm dialog over the page
+    result: () => q<HTMLElement>('#dlg-root .dlg h2') ?? verdict(),
     async skip() {
       // ponytail: 30 s; the demo's promoter puts the version at prod in about 5 to 15 s
       await until(() => review() || facts.decision, 300);
@@ -179,9 +195,9 @@ export const FRAMES: Frame[] = [
   },
   {
     id: 'approve', act: 'approve', world: 3, pace: 'hold', thumb: 'Approve 2.2.1',
-    narration: 'The decision says why 2.2.1 waits and lists the gates it passed. You are on team payments-leads, so you decide. Approve it.',
+    narration: 'Approve says why 2.2.1 waits and lists the gates it passed. You are on team payments-leads, so you decide. Approve it.',
     action: 'Approve 2.2.1.', detected: '2.2.1 approved',
-    route: () => stay(path().startsWith('/delivery/decisions/'), facts.decision),
+    route: () => stay(path().startsWith('/delivery/decisions/') || confirming() || approved(), facts.decision),
     // Approve, then its confirmation
     target: () => q<HTMLElement>('[data-accept-gate]:not(:checked)') ?? q<HTMLElement>('[data-confirm]') ?? approve(), // an unknown gate is accepted first (cold test 7 C1)
     done: approved,
@@ -202,7 +218,7 @@ export const FRAMES: Frame[] = [
     id: 'audit', act: 'audit', world: 4, pace: 'hold',
     narration: 'Every change leaves a signed record. Open the Audit log: your publish and your approval are at the top.',
     action: 'See it in the Audit log.', detected: 'Audit log opened',
-    route: () => stay(path().startsWith('/delivery/decisions/') || path() === '/audit', facts.decision),
+    route: () => stay(path().startsWith('/delivery/decisions/') || path() === '/audit' || (onService() && !!sideAudit()), facts.decision),
     target: auditLink,
     done: () => path() === '/audit',
     result: () => q<HTMLElement>('#app .aud-e'),
