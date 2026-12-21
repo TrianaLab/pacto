@@ -249,7 +249,7 @@ test.describe('UC-EXPLAIN-CAUSE', () => {
     await draws(page, '#/?drill=checks%3Aorders-service%3Aruntime');
     // the runtime drill lists the failing checks of the service's own targets, each in words with "<CODE> in <env>" under it
     const checks = page.locator('.drill .focusd a.fn[href*="df="]');
-    await expect(checks.filter({ hasText: /[A-Z_]+ in / }).first(), 'the drill names a failing check').toBeVisible({ timeout: 10000 });
+    await expect(checks.filter({ hasText: /[A-Z][a-z]+(?: [a-z]+)+ in [a-z]/ }).first(), 'the drill names a failing check').toBeVisible({ timeout: 10000 });
     // the first check's cause is open on arrival; selecting another check's mark opens its cause instead
     const why = page.locator('.drill .dcause .dc-why');
     await expect(why).toBeInViewport();
@@ -501,7 +501,7 @@ test.describe('UC-BUILD-WRITE', () => {
       if (await owner.count()) await owner.fill('payments');
       // an offering takes its owner and version first; a golden path plans as the dialog opens
       if (goal === 'offer') await d.locator('[data-declare-plan]').click({ timeout: 3000 });
-      await expect(d, 'the server\'s plan before any write').toContainText('What will happen', { timeout: 8000 });
+      await expect(d, 'the server\'s plan before any write').toContainText('What changes', { timeout: 8000 });
       await expect(d.locator('[data-declare-go]'), 'the plan can be signed or saved as a draft').toBeEnabled();
       await expect(view(page).locator('[data-cff="name"]'), 'nothing walks the four steps').toHaveCount(0);
     });
@@ -523,7 +523,7 @@ test.describe('UC-BUILD-WRITE', () => {
 // ---- Path to production: reorder, insert, remove, follow a rule; code in Advanced ----
 test.describe('UC-ENVIRONMENTS', () => {
   test('[UC-ENVIRONMENTS] edge: environments reorder, add, remove, follow a rule and group, field by field', async ({ page }) => {
-    await open(page, `#/build/path?focus=${encodeURIComponent('ladder:dev>staging>production')}`, { as: 'pat' });
+    await open(page, `#/build/path?focus=${encodeURIComponent('ladder:dev>staging>prod')}`, { as: 'pat' });
     const v = view(page);
     await expect(v.locator('.ladp')).toBeVisible();
     await changes(page, v, () => v.getByRole('button', { name: /^Move .* later$/ }).and(v.locator(':enabled')).first().click({ timeout: 3000 }));

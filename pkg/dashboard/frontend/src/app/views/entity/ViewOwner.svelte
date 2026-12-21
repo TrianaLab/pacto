@@ -31,7 +31,6 @@
   const tk = $derived(m.key.includes(':') ? m.key : ownerKey(m.name));
   $effect(() => { void live.tick; const k = tk; let gone = false; readInput({ scope: 'teams', teams: k }, teamLabel([m.name])).then((i) => { if (!gone) tin = i; }, () => {}); return () => { gone = true; }; });
   const T = $derived(tin && attentionOf({ ...tin, acted: new Set(attStore.acted) }));
-  const svcSet = $derived(new Set(m.services.map((x) => x.name)));
   // the Problems fold never repeats a problem the to do rail shows
   const rest = $derived.by(() => { const shown = new Set((T?.fix ?? []).flatMap((x) => (x.finding ? [x.finding.pk] : []))); return m.problems.filter((x) => !shown.has(x.pk)); });
   // the fold's count is the problems beyond the to do list, of the team's total the server answered (never a page's length)
@@ -69,8 +68,8 @@
 <PageHeader title={m.name} asOf={m.meta.asOf} code={m.code} owner={vendorOf ? undefined : m.name} verdict={problemsSaid(m.err, m.warn)}>{#snippet sub()}{plural(m.servicesTotal, 'service')}{#each m.domains as d, i (d)}{i ? ', ' : ' · '}<a href={detailHref('dom', d)}>{d}</a>{/each}{/snippet}</PageHeader>
 {#if vendorOf}<p class="notice" data-owner-vendor>{m.name} is the vendor of an outside system, not a team here: nobody in your organization is on it and no change goes to it. <a href={detailHref('ext', vendorOf)}>Open the outside system {vendorOf}</a></p>{/if}
 <div class="ownergrid"><TeamCard team={m.name} ans={m.team} /></div>
-<!-- the team's slice (U36): what waits on the team, its own services' items, never the reader's own list -->
-<TodoRail model={T} of={{ name: m.name, on: `team ${m.name}`, keep: (x) => !x.svc || svcSet.has(x.svc) }}>{#snippet drawing()}<Fig cls="fig-fleet" question="What does {m.name} run?" answer="Its services and how they call each other; select one to open it."><FleetMap scope={{ scope: 'teams', teams: tk }} queue={false} /></Fig>{/snippet}</TodoRail>
+<!-- the team's slice (U36): the attention query read with this team as its scope, said as what waits on the team -->
+<TodoRail model={T} of={{ name: m.name, on: `team ${m.name}`, keep: () => true }}>{#snippet drawing()}<Fig cls="fig-fleet" question="What does {m.name} run?" answer="Its services and how they call each other; select one to open it."><FleetMap scope={{ scope: 'teams', teams: tk }} queue={false} /></Fig>{/snippet}</TodoRail>
 <details class="fold" id="o-more" use:keptFold={{ key: 'o-more', open: p.get('more') === '1' }}><summary><b>More details</b><span class="more">who relies on it, every service it owns, repositories, offerings, Stages and its Audit log</span></summary><div class="fold-b">
 <Fig question="Who relies on {m.name}, and whom does it rely on?" answer="Arrows carry the number of dependencies between teams. Select a team to open it."><Focus {spec} /></Fig>
 <section class="sec"><h2>Every service it owns</h2>

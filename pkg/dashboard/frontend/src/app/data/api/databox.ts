@@ -237,7 +237,7 @@ export function restoreImpact(o: { box: string; svc: string; ns: string; tns?: s
   // cold test 14 C8: a service nobody reads says so, never "its 0 consumers" (consumers 'none'). U40 (RC35): the service is
   // named once, and a namespace of the service's own name is not named again ("replaces the data pay reads, so it sees…")
   const where = o.ns && o.ns !== o.svc ? ` in ${o.ns}` : '';
-  const sees = o.consumers === 'none' ? ', so it sees the data as it was then; nothing else reads it' : o.consumers ? `, so it and its ${o.consumers.replace(/^its /, '')} see the data as it was then` : '';
+  const sees = o.consumers === 'none' ? ', so it sees the data as it was then; it has no consumers' : o.consumers ? `, so it and its ${o.consumers.replace(/^its /, '')} see the data as it was then` : '';
   return `Restoring ${box} from ${from} replaces the data ${o.svc} reads${where}${sees}. The current data is snapshotted before anything changes, so you can go back to it.`;
 }
 // What holds a backup, in words (cold test 12 C11): every list of runs and the restore dialog say it this way, never as

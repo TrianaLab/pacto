@@ -187,7 +187,7 @@ export type Placed = { env: string; cluster: string; version: string };
 // Stage verified it, and never "verified" for a version no target reports
 export function runWord(o: { comp: string; verified: boolean }): string {
   if (o.comp && o.comp !== 'Unknown') return complianceWord(o.comp);
-  return o.verified ? 'verified by its Stage, no target reports it yet' : 'unknown';
+  return o.verified ? 'verified by its Stage' : 'unknown';
 }
 export function isoDlv(env: Env | null, service: string, targets: Placed[] = [], platform?: string[]): IsoDlv {
   const ladders = env ? graphOf(env).ladders : [];
