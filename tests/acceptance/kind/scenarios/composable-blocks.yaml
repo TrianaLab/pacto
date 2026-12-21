@@ -1071,7 +1071,7 @@ steps:
   # offering's slot makes: the dashboard's fleet reads only what a Pacto
   # resource names, so reference-only Pacto resources name the observability
   # and lgtm offerings (the impact step passes them as roots for the same
-  # reason). Allow is a demo journey only: its fresh sign-in needs a signing
+  # reason), applied as break-glass since they ship in no published service. Allow is a demo journey only: its fresh sign-in needs a signing
   # client, a Fulcio that trusts it and a Dex the browser reaches, none of
   # which this profile runs.
   - name: dashboard
@@ -1080,8 +1080,10 @@ steps:
     do:
       - apply: {template: reference-pacto}
         with: {name: ref-observability, ns: "${APP_NS}", ref: "${ref:observability}"}
+        as: break-glass
       - apply: {template: reference-pacto}
         with: {name: ref-lgtm, ns: "${APP_NS}", ref: "${ref:lgtm}"}
+        as: break-glass
       - run: [kubectl, -n, "${NS}", rollout, status, deployment/pacto-dashboard, --timeout=180s]
         because: the dashboard is Ready
       - portForward: {namespace: "${NS}", target: svc/pacto-dashboard, local: "${LOCAL_DASH_PORT}", remote: "3000"}
