@@ -15,13 +15,20 @@ export type StatsRecords = S['StatsRecordsAnswer'];
 export type RunRecord = S['Runrecord.Record'];
 export type AuditPage = S['Auditlog.Page'];
 export type AuditEvent = S['Auditlog.Event'];
-export type Window = '7d' | '30d' | '90d';
+export type Window = '7d' | '30d' | '90d' | 'month';
 
-export const WINDOWS = ['7', '30', '90'] as const;
-export const windowOf = (w: string | null): Window => (WINDOWS.includes((w || '') as never) ? (`${w}d` as Window) : '90d');
+// the windows Metrics offers, by the address's ?window=: a number of days back, or month, the calendar month to date
+// (unified audit round 1, U14: "this month's change failure rate"); the server reads month from its first day in UTC
+export const WINDOWS = ['7', '30', '90', 'month'] as const;
+export const windowOf = (w: string | null): Window => (w === 'month' ? 'month' : WINDOWS.includes((w || '') as never) ? (`${w}d` as Window) : '90d');
+// the window in words inside a sentence ("in the last 30 days", "this month")
+export const windowWords = (w: string) => (w === 'month' ? 'this month' : `in the last ${w} days`);
+// the same window as pacto stats takes it (--since)
+export const windowSince = (w: Window, now = new Date()) => (w === 'month' ? `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}-01` : w);
 
 // Metrics follow the address's Showing, as Home does: your team by default, the teams you chose, or the whole fleet
-export const readStats = (window: Window) => { const sq = scopeQuery(); return cached(`stats:${window}:${sq.scope ?? ''}:${sq.teams ?? ''}`, () => api.stats({ window, ...sq })); };
+// service: Metrics of one service (?svc=, unified audit round 1, U14)
+export const readStats = (window: Window, service = '') => { const sq = scopeQuery(); return cached(`stats:${window}:${sq.scope ?? ''}:${sq.teams ?? ''}:${service}`, () => api.stats({ window, ...sq, ...(service ? { service } : {}) })); };
 
 // The run records behind one figure: a gate verdict (clear, unverified, blocked) or any other stats metric, narrowed to
 // one bucket of the window when week names it. Paged on the server, 25 to a page
@@ -50,7 +57,7 @@ export const readObjFigure = (metric: Metric, service: string, environment: stri
 // with a cursor. A filter the address names (reg, type, act, actor, obj, sig) maps onto the API's parameter.
 export const AUD_PER = 25;
 export const AUD_KEYS: [mock: string, api: keyof AuditQuery][] = [['reg', 'registry'], ['type', 'kind'], ['act', 'action'], ['actor', 'actor'], ['obj', 'object'], ['sig', 'verdict'], ['env', 'environment']];
-export const AUD_RANGES: [string, string, number][] = [['1h', 'Last hour', 36e5], ['24h', 'Last 24 hours', 864e5], ['yesterday', 'Yesterday', 0], ['7d', 'Last 7 days', 7 * 864e5], ['30d', 'Last 30 days', 30 * 864e5], ['90d', 'Last 90 days', 90 * 864e5], ['custom', 'Custom…', 0]];
+export const AUD_RANGES: [string, string, number][] = [['1h', 'Last hour', 36e5], ['24h', 'Last 24 hours', 864e5], ['yesterday', 'Yesterday', 0], ['7d', 'Last 7 days', 7 * 864e5], ['30d', 'Last 30 days', 30 * 864e5], ['90d', 'Last 90 days', 90 * 864e5], ['month', 'This month', 0], ['custom', 'Custom…', 0]];
 export function auditQuery(p: URLSearchParams, now = Date.now()): AuditQuery {
   const query: AuditQuery = {};
   for (const [k, a] of AUD_KEYS) {
@@ -62,6 +69,8 @@ export function auditQuery(p: URLSearchParams, now = Date.now()): AuditQuery {
   if (R?.[2]) query.since = new Date(now - R[2]).toISOString();
   // Yesterday: the whole local day before today
   if (range === 'yesterday') { const d = new Date(now); d.setHours(0, 0, 0, 0); query.until = d.toISOString(); d.setDate(d.getDate() - 1); query.since = d.toISOString(); }
+  // This month: from the month's first day in UTC, as Metrics' month window reads it, so the two count one number (U14)
+  if (range === 'month') { const d = new Date(now); query.since = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)).toISOString(); }
   if (range === 'custom') {
     // the From and To fields read on the reader's clock as every time on the page (U39): 2026-11-23T03:00 is local
     const iso = (s: string | null) => { const t = s ? Date.parse(s) : NaN; return Number.isNaN(t) ? undefined : new Date(t).toISOString(); };

@@ -261,6 +261,32 @@ func TestStatsWindowEnum(t *testing.T) {
 	}
 }
 
+// U14: month is the calendar month to date, from its first day in UTC, on the figures and on their records.
+func TestStatsWindowMonth(t *testing.T) {
+	srv := statsServer(t, Options{Stats: fixedSet(standardSet())})
+	b, _ := getStatsBody(t, srv, "?window=month")
+	start := time.Date(statsNowAt.Year(), statsNowAt.Month(), 1, 0, 0, 0, 0, time.UTC)
+	if !b.Window.Since.Equal(start) || !b.Window.Until.Equal(statsNowAt) {
+		t.Fatalf("month window = %+v, want %v to now", b.Window, start)
+	}
+	if code, _ := fetch(t, srv, "/api/stats/records?metric=breaking&window=month"); code != http.StatusOK {
+		t.Fatalf("records over month = %d", code)
+	}
+}
+
+// U14: Metrics of one service counts that service's records alone, coverage left out.
+func TestStatsOneService(t *testing.T) {
+	b, _ := getStatsBody(t, statsServer(t, Options{Stats: fixedSet(standardSet())}), "?service=orders")
+	if b.Runs != 2 || b.Coverage != nil {
+		t.Fatalf("orders: runs %d, coverage %+v; want its 2 runs and no coverage", b.Runs, b.Coverage)
+	}
+	for _, g := range b.Groups {
+		if g.Key != "orders" {
+			t.Fatalf("group %q outside the service", g.Key)
+		}
+	}
+}
+
 func TestStatsBucketsDailyForSevenDays(t *testing.T) {
 	b, _ := getStatsBody(t, statsServer(t, Options{Stats: fixedSet(standardSet())}), "?window=7d")
 	if len(b.Buckets) != 7 {

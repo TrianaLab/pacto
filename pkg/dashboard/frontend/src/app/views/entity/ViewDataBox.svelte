@@ -15,6 +15,8 @@
   // (?op=restore opens the restore once: the palette's Restore lands here). A box with no policy shows one quiet Add a
   // backup link to the canvas, and nothing else about backups.
   import PageHeader from '../../PageHeader.svelte';
+  import Metrics from '../../kit/Metrics.svelte';
+  import AuditSection from '../../kit/AuditSection.svelte';
   import Crumb from '../../kit/Crumb.svelte';
   import OpsGroup, { OP_WRITTEN } from './OpsGroup.svelte';
   import Act from '../../kit/Act.svelte';
@@ -121,4 +123,7 @@
     </section>
   {:else if b?.unread}<p class="more" data-db-unread>Pacto could not read the backups of {name}: {b.unread}</p>
   {:else}<p class="more" data-db-nopolicy><a href={addBackupHref(svc, name, env)} data-db-addbackup="1">Add a backup</a></p>{/if}
+  <!-- the same Metrics and Audit log sections every view embeds (unified audit round 1, U14, RC13): its service's records
+       in its environment, each opening Metrics or the Audit log filtered to it -->
+  <Metrics service={svc} {env} label="{name} of {svc}" /><AuditSection objs={[svc]} {env} ref="data/{svc}/{name}" label="{name} of {svc}" read />
 {/if}

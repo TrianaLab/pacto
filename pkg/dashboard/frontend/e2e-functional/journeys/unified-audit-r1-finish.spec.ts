@@ -80,3 +80,21 @@ test.describe('UC-BACKUP', () => {
     await expect(view(page).locator('[data-db-status]')).not.toContainText("Can't tell");
   });
 });
+
+test.describe('UC-METRICS', () => {
+  test.skip(!!process.env.BASE_URL, 'the run records are the browser demo’s');
+  test('[UC-METRICS] edge: U14 This month, one service, a data box strip, and match and completeness agree with their sections', async ({ page }) => {
+    await open(page, '#/metrics?window=month');
+    await expect(view(page).locator('a.segb[aria-current=true]')).toHaveText('This month');
+    await expect(view(page).locator('#m-cfr .v')).toHaveText(/%|No data in this window|Unknown/);
+    const now = (await view(page).getByText(/^Match \d+% · completeness \d+%/).first().textContent()) ?? '';
+    const [m, c] = [...now.matchAll(/(\d+)%/g)].map((x) => x[1]);
+    await expect(view(page).getByText(`${m}%`, { exact: true }).first(), 'match tile agrees with its section').toBeVisible();
+    await expect(view(page).getByText(`${c}%`, { exact: true }).first(), 'completeness agrees with its section').toBeVisible();
+    await view(page).locator('[data-lbx="m-svc"] .lbx-btn').click();
+    await page.locator('#m-svc-o1').click();
+    await expect.poll(() => page.evaluate(() => location.hash)).toContain('svc=');
+    await open(page, '#/services/subscriptions/data/database');
+    await expect(view(page).locator('.met-mini')).toBeVisible();
+  });
+});

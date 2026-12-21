@@ -71,8 +71,8 @@ export const pages = [
       const figsP = Promise.all([grp('team'), grp('environment'), grp('domain')]).then(([team, environment, domain]) => ({ map: domain ?? team ?? environment, by: { team: team?.groups ?? null, environment: environment?.groups ?? null, domain: domain?.groups ?? null } }));
       if (!statsOn()) return { stats: null, figs: await figsP };
       // the promotions the Audit log counts over the same window, so Metrics and the Audit log histogram say one number
-      const days = { '7d': 7, '30d': 30, '90d': 90 }[windowOf(p.get('window'))] ?? 90;
-      const [stats, teams, promoted] = await Promise.all([readStats(windowOf(p.get('window'))), readTeams(), readAudit(auditQuery(new URLSearchParams({ act: 'promoted', range: `${days}d` })), undefined, 1).then((a) => a.total, () => null)]);
+      const win = windowOf(p.get('window')), days = win === 'month' ? 'month' : win;
+      const [stats, teams, promoted] = await Promise.all([readStats(windowOf(p.get('window')), p.get('svc') || ''), readTeams(), readAudit(auditQuery(new URLSearchParams({ act: 'promoted', range: days })), undefined, 1).then((a) => a.total, () => null)]);
       return { stats, teams: teams ?? [], promoted, figs: await figsP };
     },
   }),
