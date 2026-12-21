@@ -149,6 +149,7 @@ func TestAgentPersonCommandsExist(t *testing.T) {
 		"pacto block preview --discard oci://r/a:1@sha256:9 --change-set cs",
 		"pacto block preview --extend oci://r/a:1@sha256:9 --ttl 60m --change-set cs",
 		"pacto block publish --plan plan-1.json --change-set cs",
+		"pacto block preview --pending 1-a --registry r --change-set cs",
 	}
 	cmds = append(cmds, strings.Split(block.UnpinnedNextCLI, " or ")...)
 	cmds = append(cmds, fleet.PreviewNotStartedCLI)

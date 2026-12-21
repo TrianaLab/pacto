@@ -209,8 +209,17 @@ Building is choosing how deep to go: level 1 is the service, level 2 an offering
   Offer infrastructure to teams as an offering (level 2, offering):
     pacto block plan offering/&lt;name&gt; --implements &lt;interface&gt; --registry &lt;registry&gt;
 
+  Change the adapter or platform values an offering's consumers get, by default or per environment (level 2, offering):
+    pacto block plan offering/&lt;name&gt; --set adapter=<adapter ref> --set adapterValues.&lt;field&gt;=&lt;value&gt; --set adapters.&lt;env&gt;.ref=<adapter ref> --registry &lt;registry&gt;
+
+  Make an offering available in an environment, or take it away (level 2, offering):
+    pacto block plan ladder/&lt;name&gt; --set 'environments.&lt;env&gt;.offerings=["&lt;offering&gt;"]' --registry &lt;registry&gt;
+
   Define an interface (level 3, interface):
-    pacto block plan interface/&lt;name&gt; --registry &lt;registry&gt;
+    pacto block plan interface/&lt;name&gt; --start scratch --registry &lt;registry&gt;
+
+  Add a field the teams fill to an interface, with the default a consumer gets (level 3, interface):
+    pacto block plan interface/&lt;name&gt; --set 'core.properties.&lt;field&gt;={"type":"integer","default":&lt;value&gt;,"x-pacto-tier":"tunable"}' --registry &lt;registry&gt;
 
   Change or add an adapter (level 4, adapter):
     pacto block plan adapter/&lt;name&gt; --implements &lt;interface&gt; --registry &lt;registry&gt;
@@ -218,11 +227,17 @@ Building is choosing how deep to go: level 1 is the service, level 2 an offering
   Install a producer and limit its scope (level 5, producer and scope):
     pacto block plan producer/&lt;name&gt; --values-json '{"package":"<ref@digest>","install":[{"member":"&lt;cluster&gt;"}]}'
 
+  Limit the cloud accounts an offering's claims reach (level 5, producer and scope):
+    pacto block plan offering/&lt;name&gt; --set 'allowedAccounts=["&lt;account&gt;"]' --registry &lt;registry&gt;
+
   Add an environment from an offering (platform plane):
     pacto block plan environment-offering/&lt;name&gt; --registry &lt;registry&gt;
 
   Change a Stage, its gates or its approvals (platform plane):
     pacto block plan stage/&lt;name&gt; --registry &lt;registry&gt;
+
+  Read the schema of a Stage, a policy or the platform map before you write one (platform plane):
+    pacto block get stage --detail input_schema
 
 ```
 pacto block [flags]
@@ -268,11 +283,13 @@ pacto block check [dir | oci://ref] [flags]
 
 ### `pacto block drafts`
 
-Lists the pending drafts agents planned over HTTP (the dashboard's /mcp or
-pacto mcp --transport http), newest first: each unsigned, written by its
-author as an agent, never applied. A draft stays pending until a person
-publishes it with their own signature (pacto block publish --pending &lt;id&gt;),
-its author or a person withdraws it (--withdraw &lt;id&gt;), or it expires.
+Lists the pending drafts agents wrote (the dashboard's /mcp, pacto mcp
+--transport http with --drafts-registry, or pacto mcp --registry over stdio),
+newest first: each unsigned, written by its author as an agent, never
+applied. A draft stays pending until a person publishes it with their own
+signature (pacto block publish --pending &lt;id&gt;, or pacto block preview
+--pending &lt;id&gt; for a preview), its author or a person withdraws it
+(--withdraw &lt;id&gt;), or it expires.
 
 A withdraw records who you are as the apiserver says it through your
 kubeconfig, never a local user name: a person withdraws any draft, and an
@@ -878,7 +895,9 @@ pacto block preview [flags]
       --offering string          the environment offering, by name in the registry's fleet or as an oci:// reference; vcluster when unset
       --oidc-client-id string    OpenID Connect client of the Sigstore login (default "sigstore")
       --oidc-issuer-url string   OpenID Connect issuer of the Sigstore login (default "https://oauth2.sigstore.dev/auth")
+      --on-behalf-of string      with --draft, the person the drafts are written for, as pacto block publish --draft takes it
   -o, --output string            output: text or json (default "text")
+      --pending stringArray      the id of a pending preview draft an agent wrote (pacto block drafts), stored under --registry: start it, signed by you; repeat it for more
       --plan stringArray         a file path: the plan pacto block plan -o json printed, saved with pacto block plan ... -o json > plan.json; repeat it for more
       --registry string          the registry the services are published to, as host/path
       --rekor-url string         Rekor transparency log the signature is recorded in (default "https://rekor.sigstore.dev")
@@ -3797,7 +3816,7 @@ pacto mcp [bundle-ref] [flags]
       --delivery-trust string                the trust config delivery records (in --delivery mode), the golden paths pacto_block_plan creates from and the target snapshots (the owner policy declaration plans read included) pacto_impact and --target-snapshot read are verified with (a PEM public key or a YAML trust config: the recorder's key for records, the operator's advertised installation key for a target snapshot, which verifies only under a key scoped to its cluster: streams ["<uid>/*/*"]; default $PACTO_DELIVERY_TRUST)
       --detected string                      add what the operator detected as inferred rows, and the workloads it linked to a published contract as targets: k8s:<namespace>/<name> of its <release>-detected ConfigMap, or a file holding the same JSON (linked.json beside it holds the linked workloads)
       --discover stringArray                 registry whose golden paths and offerings join the snapshot, as <registry>[/<path>] with no tag or digest: listed from <registry>/pacto-index, then _catalog (repeatable; pacto impact and pacto ci ignore it)
-      --drafts-registry string               over stdio: keep each publish or preview that needs a person as a pending draft in <registry>/pacto-drafts (default --registry), so it outlives the session; over HTTP with --fleet: store each draft pacto_block_plan answers as pending in <registry>/pacto-drafts, unsigned, written with this machine's registry credentials, and serve pacto_block_drafts and pacto_block_withdraw; a person publishes one with pacto block publish --pending
+      --drafts-registry string               over stdio: keep each draft an agent writes, and each publish or preview that needs a person, as a pending draft in <registry>/pacto-drafts (default --registry), so it outlives the session, and serve pacto_block_drafts and pacto_block_withdraw; over HTTP with --fleet: store each draft pacto_block_plan answers as pending in <registry>/pacto-drafts, unsigned, written with this machine's registry credentials, and serve pacto_block_drafts and pacto_block_withdraw; a person publishes one with pacto block publish --pending
       --drafts-ttl duration                  with --drafts-registry: how long a draft stays pending before it expires, at most 744h (default 168h0m0s)
       --evidence-url stringArray             base URL of an Evidence Server to consume its read-only operational-graph contribution over HTTP (repeatable)
       --exchange-audience string             with --fleet or --delivery over HTTP with --auth-issuer: the audience to exchange for, one the apiserver accepts (default "pacto-cli")

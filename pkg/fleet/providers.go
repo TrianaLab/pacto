@@ -125,6 +125,9 @@ const (
 	// only in revisions that do not validate: no offering row reads from it,
 	// so the offering list is partial instead of silently shorter.
 	LimitationOfferingInvalid = "OFFERING_INVALID"
+	// LimitationNoneConsumable says a consumable list holds nothing, and
+	// which listing shows the catalog (NoneConsumable).
+	LimitationNoneConsumable = "NO_OFFERING_CONSUMABLE"
 )
 
 // Limitation codes of a registry discovery source: why the golden paths and

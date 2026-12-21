@@ -15,7 +15,7 @@
   import { plural } from '../../kit/kit.ts';
   import { doorOf } from '../../kit/vocab.ts';
   import { cfHref, cfAcceptHref, STARTER, STARTER_SRC, STARTER_LABEL, fromStarter, readMap, readBundles, type Bundle, type PlatformMap } from '../../data/api/arrives.ts';
-  import type { Catalog } from '../../data/api/offerings.ts';
+  import { offeringCounts, offeringCountSaid, type Catalog } from '../../data/api/offerings.ts';
   import type { Iface } from '../../data/api/canonical.ts';
   import type { Route } from '../../router.ts';
 
@@ -52,7 +52,7 @@
 <p class="purpose">What teams can use. Open an offering to see how it is made.</p>
 {#if !cat}<div class="empty"><b>Pacto could not read the catalog</b>Its offerings and golden paths are unknown, not none.</div>
 {:else}
-  <section class="sec" aria-labelledby="bk-of"><h2 id="bk-of" class="h4">Offerings <span class="more">{offered.length}</span></h2>
+  <section class="sec" aria-labelledby="bk-of"><h2 id="bk-of" class="h4">Offerings <span class="more">{offeringCounts(cat).all}</span></h2><p class="more" data-off-counts>{offeringCountSaid(offeringCounts(cat))}</p>
     <ul class="cards bk-offs" aria-label="Offerings">{#each offered as o (o.key)}<li class="card bk-off" data-bk-off={o.n}><a href="#/build/offer/{encodeURIComponent(o.n)}"><b>{o.n}</b></a><span class="more">{fromStarter(o) ? `from the ${STARTER_LABEL}` : o.summary || o.src || `published by ${o.pub || 'your platform team'}`}</span><span class="more">Used by {plural(o.consumers, 'service')}</span></li>{:else}<li class="more">No offering yet: Offer to teams starts one.</li>{/each}</ul>
     {#if cat.offTotal > offered.length}<p class="more"><a href="#/offerings">All {plural(cat.offTotal, 'offering')}</a></p>{/if}</section>
   <section class="sec" id="golden" aria-labelledby="bk-gp"><h2 id="bk-gp" class="h4">Golden paths <span class="more">{golden.length}</span></h2><p class="more">A golden path is a ready service, with the offerings it needs, that new services start from.</p>

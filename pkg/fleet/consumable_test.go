@@ -122,6 +122,10 @@ func TestConsumablePublisherRuleAccepted(t *testing.T) {
 func TestConsumableOperatorSignatureNeverAccepts(t *testing.T) {
 	l := consumableList(t, csmFleet(t, nil, csmRev("pg", "17.0.0", "postgresql", csmProv(SignatureUnverified, SignatureSourceOperator))))
 	wantExcluded(t, l, LimitationOfferingNotAccepted, "postgresql", "operator", CompletenessComplete)
+	// every offering left out: the list names the listing that shows the catalog (cold test r16 C23)
+	if lims := csmLimitations(l, LimitationNoneConsumable); len(lims) != 1 || lims[0].Message != NoneConsumable {
+		t.Errorf("no listing named: %+v", l.Meta.Limitations)
+	}
 }
 
 func TestConsumableInferredRuleIsUnknownAndPartial(t *testing.T) {

@@ -75,7 +75,7 @@ func TestBindingSwitchDropsUndeclaredValues(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(p.Notes) != 0 || !strings.Contains(string(p.Files[producer.OfferingFile]), "zone") {
+	if slices.ContainsFunc(p.Notes, func(n block.Note) bool { return n.Code != refusal.BindingNeedsPerson }) || !strings.Contains(string(p.Files[producer.OfferingFile]), "zone") {
 		t.Fatalf("a value the edit sets stays: %+v", p.Notes)
 	}
 	p.Change = c
@@ -91,7 +91,7 @@ func TestBindingSwitchDropsUndeclaredValues(t *testing.T) {
 	}
 	// a value edit is no switch: nothing is dropped
 	same, err := pl.Plan(ctx, bindingChange("pg", map[string]any{"adapterValues.zone": "b"}))
-	if err != nil || len(same.Notes) != 0 {
+	if err != nil || slices.ContainsFunc(same.Notes, func(n block.Note) bool { return n.Code != refusal.BindingNeedsPerson }) {
 		t.Fatalf("%v %+v", err, same.Notes)
 	}
 }

@@ -39,6 +39,10 @@ type Draft struct {
 	Name         string       `json:"name,omitempty"`
 	Change       block.Change `json:"change"`
 	IntentDigest string       `json:"intentDigest"`
+	// Preview is the environment of the preview the draft is a reviewed plan
+	// of (preview-<id>), "" for a draft a person publishes: a person starts
+	// it with pacto block preview --pending <id> (cold test r16 C22).
+	Preview string `json:"preview,omitempty"`
 	// BaseDigest is the head of the block's repository the draft was
 	// planned on ("" for a new block): the revision its review diffs
 	// against, and a draft whose block moved since is stale.

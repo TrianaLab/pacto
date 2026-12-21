@@ -168,6 +168,23 @@ it('draws the picked adapter\'s platform fields, sends them at the binding paths
   expect(plan).toHaveBeenLastCalledWith({ kind: 'offering', name: 'postgresql', edit: { 'adapters.prod.ref': null } });
 });
 
+// cold test 15 C14: the adapter choice says what it moves, counted, in the environments it applies in
+it('counts the services an adapter change moves', async () => {
+  vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [{ kind: 'interface', key: 'postgresql', label: 'postgresql', canonical: { adapters: ['acme/aws-rds'], offerings: [] } }] } as never);
+  vi.spyOn(api, 'fleetEntityDetail').mockRejectedValue(new Error('unread'));
+  vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [{ kind: 'adapter', name: 'aws-rds', ref: 'oci://r/aws-rds:2.0.0@sha256:z' }] } as never);
+  vi.spyOn(api, 'blockGet').mockResolvedValue({ kind: 'adapter', name: 'aws-rds', ref: 'x', inputSchema: { type: 'object', properties: {} } } as never);
+  at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } });
+  at(ImplEdit as never, { impl, name: 'postgresql', bind: 'prod', users: 64, envs: ['test', 'prod'] }); await settle();
+  await vi.waitFor(() => expect(document.querySelectorAll('[role=dialog] [data-bind-pick] option').length).toBe(2));
+  const pick = document.querySelector<HTMLSelectElement>('[role=dialog] [data-bind-pick]')!;
+  pick.value = 'oci://r/aws-rds:2.0.0@sha256:z'; pick.dispatchEvent(new Event('change', { bubbles: true })); await settle();
+  expect(document.querySelector('[role=dialog] [data-bind-moves]')!.textContent).toBe('64 services move, in prod.');
+  const { movesSaid } = await import('../../data/api/offerings.ts');
+  expect(movesSaid(1, ['test', 'prod'])).toBe('1 service moves, in test and prod.');
+  expect(movesSaid(0, [])).toBe('No service uses it yet, so nothing moves now.');
+});
+
 // cold test 12 C22, 13 C24: the plan's checks read one line each, with the field and the next step, never one paragraph
 it('lists each check the plan could not pass alone on its own line, with its field path and next step', async () => {
   vi.spyOn(api, 'blockGet').mockResolvedValue({ kind: 'adapter', name: 'aws-rds', ref: 'x', inputSchema: { type: 'object', properties: {} } } as never);
@@ -192,7 +209,7 @@ it('plans the cloud accounts the offering\'s claims may reach, beside Change ada
   const plan = vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'offering', declarations: '', refusals: [{ code: 'ParameterOutOfRange', path: 'allowedAccounts[0]', message: '"x" is no cloud account' }] } as never);
   at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } });
   const t = at(ImplEdit as never, { impl: { ...impl, allowedAccounts: ['123456789012'] }, name: 'postgresql' });
-  expect(t.querySelector('[data-accounts]')!.textContent).toContain('Cloud accounts its claims may reach: 123456789012.');
+  expect(t.querySelector('[data-accounts]')!.textContent).toContain('Level 5, producer and scope: cloud accounts its claims may reach: 123456789012.');
   t.querySelector<HTMLButtonElement>('[data-accounts-edit]')!.click(); await settle();
   const items = () => [...document.querySelectorAll<HTMLInputElement>('[role=dialog] [data-sf-item="allowedAccounts"]')];
   expect(items().map((i) => i.value)).toEqual(['123456789012']);
@@ -318,11 +335,16 @@ it('offers the cloud accounts Pacto knows from its producers', async () => {
   const t = at(ImplEdit as never, { impl, name: 'postgresql' });
   t.querySelector<HTMLButtonElement>('[data-accounts-edit]')!.click(); await settle();
   const dlg = document.querySelector('[role=dialog]')!;
-  expect([...dlg.querySelectorAll('[data-add-account]')].map((b) => b.textContent)).toEqual(['Add 123456789012', 'Add 210987654321']);
+  // cold test 16 C19: each account is named by its producer and cluster
+  expect([...dlg.querySelectorAll('[data-add-account]')].map((b) => b.textContent)).toEqual(['Add 123456789012 (aws on m)', 'Add 210987654321 (aws on hub)']);
   dlg.querySelector<HTMLButtonElement>('[data-add-account="210987654321"]')!.click(); await settle();
   expect([...dlg.querySelectorAll<HTMLInputElement>('[data-sf-item]')].map((i) => i.value)).toContain('210987654321');
-  expect([...dlg.querySelectorAll('[data-add-account]')].map((b) => b.textContent)).toEqual(['Add 123456789012']);
-  expect(dlg.querySelector<HTMLInputElement>('[data-sf-item]')?.placeholder ?? '123456789012').toBe('123456789012');
+  expect([...dlg.querySelectorAll('[data-add-account]')].map((b) => b.textContent)).toEqual(['Add 123456789012 (aws on m)']);
+  // a neutral placeholder no real account can equal
+  for (const i of dlg.querySelectorAll<HTMLInputElement>('[data-sf-item]')) if (!i.value) expect(i.placeholder).toBe('12-digit account ID');
+  // the offering's page names an allowed account by what it is
+  const t2 = at(ImplEdit as never, { impl: { ...impl, allowedAccounts: ['210987654321'] }, name: 'postgresql' }); await settle();
+  expect(t2.querySelector('[data-accounts]')!.textContent).toMatch(/(Level 5, producer and scope: c|C)loud accounts its claims may reach: 210987654321 \(aws on hub\)\./);
 });
 
 it('cold test 14 M23: an offering\'s settings read in words and an API kind by its name', async () => {

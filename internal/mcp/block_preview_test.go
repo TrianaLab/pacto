@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"errors"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -42,12 +43,14 @@ func (p *previewPlanner) Publish(_ context.Context, pl block.Plan, _ block.Appro
 }
 
 // routeContract is a service whose route serves orders.example.com.
-const routeContract = "pactoVersion: \"2.6\"\nservice: {name: orders, version: 1.0.0}\nconfigurations:\n  - {name: web, ref: oci://r/http-route:1.0.0, values: {host: orders.example.com}, required: true}\n"
+const routeContract = "pactoVersion: \"2.6\"\nservice: {name: orders, version: 1.0.0}\nconfigurations:\n  - {name: web, ref: oci://r/http-route:1.0.0, values: {host: orders.example.com, visibility: public}, required: true}\n"
 
 // TestAppURL: the first route of a plan's contract gives the address; a
-// contract with none, or none that parses, gives none.
+// contract with none, or none that parses, gives none, and a certificate's
+// host is no route (unified audit U19).
 func TestAppURL(t *testing.T) {
-	for decl, want := range map[string]string{routeContract: "http://orders.example.com/", "pactoVersion: \"2.6\"\nservice: {name: a, version: 1.0.0}\n": "", "": "", "{: [": ""} {
+	cert := "pactoVersion: \"2.6\"\nservice: {name: orders, version: 1.0.0}\nconfigurations:\n  - {name: tls, ref: oci://r/certificate:1.0.0, values: {host: postgresql, issuer: internal-ca}}\n" + routeContract[strings.Index(routeContract, "  - {name: web"):]
+	for decl, want := range map[string]string{routeContract: "http://orders.example.com/", cert: "http://orders.example.com/", "pactoVersion: \"2.6\"\nservice: {name: a, version: 1.0.0}\n": "", "": "", "{: [": ""} {
 		if got := appURL(block.Plan{Declarations: []byte(decl)}); got != want {
 			t.Errorf("%q: %q", decl, got)
 		}
@@ -130,6 +133,11 @@ func previewPublishesDrafts(t *testing.T, publish func(map[string]any) *mcpsdk.C
 		!strings.HasPrefix(m["acceptCommand"].(string), "save plans[i] of this answer as plan-<i+1>.json, then run pacto block preview --plan plan-1.json") ||
 		!strings.Contains(m["next"].(string), "lives 60 minutes from then") {
 		t.Fatalf("drafted: %v", m)
+	}
+	// the environment the draft names is the one its acceptCommand starts: the id comes from the plans and the
+	// change set the command passes (cold test r16 C21)
+	if pv["id"] != block.PreviewID([]block.Plan{{IntentDigest: "sha256:orders"}}, "canvas-1") || !strings.HasSuffix(m["acceptCommand"].(string), " --change-set canvas-1") {
+		t.Fatalf("the drafted environment is not the accepted one: %v", m)
 	}
 	m = blockAnswer(t, publish(map[string]any{"intent_digests": []any{"sha256:orders"}, "on_behalf_of": "ana",
 		"preview": map[string]any{"offering": "oci://reg.io/acme/eks@sha256:cd", "compatibility": "^1.0.0"}}))
@@ -336,5 +344,41 @@ func TestBlockPreviewRefusesACheckout(t *testing.T) {
 	}
 	if p, ok := plans.get("local", "sha256:reviewed"); !ok || p.Change.Edit.Set["add_environments"] != nil {
 		t.Fatalf("the reviewed plan moved: %+v", p)
+	}
+}
+
+// TestBlockPreviewKeepsPendingDrafts: on a server that keeps pending drafts
+// an agent's preview keeps each reviewed plan as a pending preview draft,
+// so pacto block drafts lists it and --withdraw removes it, and its
+// acceptCommand starts it with pacto block preview --pending (cold test r16
+// C22); a store that cannot keep one says so and carries the plans.
+func TestBlockPreviewKeepsPendingDrafts(t *testing.T) {
+	fail := false
+	st := draftStore(t, func(r *http.Request) bool { return fail && r.Method != http.MethodGet && r.Method != http.MethodHead })
+	pl := &previewPlanner{}
+	k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: pl}})
+	plans := &blockPlans{plans: map[string]block.Plan{}}
+	plans.put("local", block.Plan{Kind: block.KindService, Name: "orders", IntentDigest: "sha256:orders",
+		Change: block.Change{Kind: block.KindService, Name: "orders", Edit: &block.Edit{Set: map[string]any{"summary": "s"}}}})
+	server := newBareServer("test", mcpsdk.ServerOptions{})
+	registerBlockTools(server, &BlockMode{Kernel: k, Writes: true, view: previewView(t), Pending: st}, plans)
+	s := catalogSession(t, server)
+	args := map[string]any{"intent_digest": "sha256:orders", "change_set": "canvas-1", "on_behalf_of": "ana", "preview": map[string]any{}}
+	m := blockAnswer(t, blockCall(t, s, "pacto_block_publish", args))
+	ds, err := st.List(t.Context())
+	if err != nil || len(ds) != 1 || ds[0].Preview != m["environment"] || m["plans"] != nil ||
+		m["acceptCommand"] != "pacto block preview --pending "+ds[0].ID+" --registry "+st.Registry+" --change-set canvas-1" {
+		t.Fatalf("%v %+v %v", m, ds, err)
+	}
+	if kept := m["pending"].([]any)[0].(map[string]any); kept["start"] != "pacto block preview --pending "+ds[0].ID+" --registry "+st.Registry {
+		t.Fatalf("%v", kept)
+	}
+	fail = true
+	plans.put("local", block.Plan{Kind: block.KindService, Name: "billing", IntentDigest: "sha256:billing",
+		Change: block.Change{Kind: block.KindService, Name: "billing", Edit: &block.Edit{Set: map[string]any{"summary": "s"}}}})
+	args["intent_digest"] = "sha256:billing"
+	m = blockAnswer(t, blockCall(t, s, "pacto_block_publish", args))
+	if m["pendingUnstored"] == nil || m["plans"] == nil || !strings.HasPrefix(m["acceptCommand"].(string), "save plans[i]") {
+		t.Fatalf("%v", m)
 	}
 }

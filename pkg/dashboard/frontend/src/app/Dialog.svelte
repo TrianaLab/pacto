@@ -10,6 +10,15 @@
     (el.querySelector<HTMLElement>('h2') ?? el.querySelector<HTMLElement>('[autofocus]') ?? el).focus({ preventScroll: true });
     el.scrollTop = 0;
   });
+  // cold test 16 C2: more below the fold casts a shadow over the dialog's foot (styles.css), so a body that scrolls says so
+  const below = () => el.toggleAttribute('data-more-below', el.scrollTop + el.clientHeight < el.scrollHeight - 2);
+  $effect(() => {
+    below();
+    const ro = new ResizeObserver(below), mo = new MutationObserver(below);
+    ro.observe(el); mo.observe(el, { childList: true, subtree: true });
+    el.addEventListener('scroll', below, { passive: true });
+    return () => { ro.disconnect(); mo.disconnect(); el.removeEventListener('scroll', below); };
+  });
   // cold test 12 C21: a result that appears (a plan's answer, a refusal, a done line: role status or alert) scrolls into
   // view, so it never lands below the fold of a dialog taller than the window; the actions stay at its foot (styles.css)
   $effect(() => {

@@ -1,6 +1,6 @@
 // The redesigned command palette (paletteIndex filtering, ranking and grouping, palMark), without the DOM.
 import type { PaletteItem } from './ui.svelte.ts';
-import { BUILD_GOALS as G, doorOf } from './kit/vocab.ts';
+import { BUILD_GOALS as G, doorOf, TRY_WORD } from './kit/vocab.ts';
 import { GLOSSARY, addDataHref } from './kit/kit.ts';
 import { SETI, setWords } from './data/api/settings.ts';
 
@@ -27,7 +27,7 @@ export const PAL_ACTIONS: PaletteItem[] = [
   A('Request an offering for a service', '#/offerings?tab=add', 'use offering claim request infrastructure database', 1),
   // a change of a service you have not named yet: Build a service asks which (cold test 1, B4/B5). Restore has no
   // command of its own: it is an action on a backed-up data box, so the search lists those boxes (databox.ts boxCommands)
-  A('Preview a change', '#/build/service', 'preview temporary environment try a change before it ships change a service edit'),
+  A(TRY_WORD, '#/build/service', 'preview a change temporary environment try a change before it ships change a service edit'),
   // the lenses and lists Home draws (unified audit round 1, U16): each is a command, so a search for what it shows lands on it
   A('Security: vulnerabilities across the fleet', '#/?show=all&lens=security', 'security vulnerabilities vulnerability cve cves advisories advisory exceptions vex scan', 2),
   A('Services found running with no contract', '#/?show=all&lens=inferred', 'undeclared uncontracted found running inferred no contract discovered workloads'),
@@ -49,7 +49,7 @@ export function svcCommands(n: string, may = true): PaletteItem[] {
   const e = encodeURIComponent(n), b = `#/services/${e}?edit=1`;
   return [...(may ? [A(`Change ${n}`, b, 'change edit modify update try a change'), A(`Add a database to ${n}`, addDataHref(n), 'add data database resource postgres postgresql cache queue bucket request offering'),
     A(`Add a cache to ${n}`, addDataHref(n).replace('find=database', 'find=cache'), 'add cache redis memcached valkey'),
-    A(`Preview a change to ${n}`, b, 'preview temporary environment try a change before it ships'),
+    A(`${TRY_WORD}: ${n}`, b, 'preview a change temporary environment try a change before it ships'),
     // its day-2 operations (U16): each opens on its page with the operation's own confirm (views/entity OpsGroup ?op=)
     ...([['restart', 'Restart'], ['pause', 'Freeze'], ['resume', 'Unfreeze'], ['scale-override', 'Scale']] as const).map(([op, v]) => A(`${v} ${n}`, `#/services/${e}?op=${op}`, `${v.toLowerCase()} ${op} operation day 2 day-2`))] : []),
     // what runs and whether it matches its contract

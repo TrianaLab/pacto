@@ -70,3 +70,15 @@ describe('DataStores empty', () => {
     expect(t.querySelector('[data-svc-nodata]')!.textContent).toBe('This service has no database yet. Add one with Add data, then attach a backup to it.');
   });
 });
+
+describe('DataStores claimed (U08)', () => {
+  it('a claimed database the current revision names no configuration of is listed under Data, never "no database"', () => {
+    const t = document.createElement('div'); document.body.append(t);
+    apps.push(mount(DataStores, { target: t, props: { svc: 'fee', add: true, given: [], claimed: [{ offering: 'postgresql', provider: 'postgresql', phase: 'unknown', required: true, compatibility: '', version: '17.2.0' }] } }));
+    flushSync();
+    expect(t.querySelector('[data-svc-nodata]')).toBeNull();
+    expect(t.querySelector('[data-svc-data]')!.getAttribute('data-svc-data')).toBe('1');
+    const li = t.querySelector('[data-svc-claimed="postgresql"]')!;
+    expect(li.textContent).toBe('postgresql○ Claimed, not createdfee claims postgresql (postgresql 17.2.0), and its current revision names no configuration of it, so Pacto creates and backs up nothing for it. Add it with Add data.');
+  });
+});

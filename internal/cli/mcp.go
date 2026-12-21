@@ -181,7 +181,7 @@ func newMCPCommand(svc *app.Service, version string, d deps) *cobra.Command {
 	cmd.Flags().String("feedback-registry", "", "publish each pacto_feedback report as an unsigned run record to this stats repository, holding the message's length and a keyed digest, never the message; "+
 		"no environment variable sets it. Without it or --feedback-file a report lands in the server's audit log only")
 	cmd.Flags().String("feedback-file", "", "write each pacto_feedback report as a run record to this file, for pacto stats publish, replacing the report it holds")
-	cmd.Flags().String("drafts-registry", "", "over stdio: keep each publish or preview that needs a person as a pending draft in <registry>/pacto-drafts (default --registry), so it outlives the session; "+
+	cmd.Flags().String("drafts-registry", "", "over stdio: keep each draft an agent writes, and each publish or preview that needs a person, as a pending draft in <registry>/pacto-drafts (default --registry), so it outlives the session, and serve pacto_block_drafts and pacto_block_withdraw; "+
 		"over HTTP with --fleet: store each draft pacto_block_plan answers as pending in <registry>/pacto-drafts, unsigned, "+
 		"written with this machine's registry credentials, and serve pacto_block_drafts and pacto_block_withdraw; a person publishes one with pacto block publish --pending")
 	cmd.Flags().Duration("drafts-ttl", blockdraft.DefaultTTL, "with --drafts-registry: how long a draft stays pending before it expires, at most 744h")

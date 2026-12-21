@@ -5,7 +5,8 @@
 import { api } from '../../../lib/api.ts';
 import { cached } from '../core.ts';
 import { readEnvironments } from './fleet.ts';
-import { pageRevision, loadIso, type Revs } from './entity.ts';
+import { historyOf } from './changes.ts';
+import { pageRevision, loadIso, securityOf, type Revs } from './entity.ts';
 import { withQ, localStamp, plural, andList } from '../../kit/kit.ts';
 import { A } from '../../palette.ts';
 import { NO_PIT } from '../../kit/vocab.ts';
@@ -41,12 +42,16 @@ const revisionOf = (service: string) => cached(`databox:rev:${service}`, async (
 // cold test 13 C7: the blocks a promotion creates or removes where it lands: the configurations of the revision it moves to
 // (to, a digest) that the one it replaces (from) does not hold, and the other way round. [] when Pacto cannot read them.
 const blockName = (n: string, o: string) => (n === o || !o ? n : `${n} (${o})`);
-export async function effectsOf(service: string, to?: string, from?: string, env = ''): Promise<string[]> {
+export async function effectsOf(service: string, to?: string, from?: string, env = '', runningKey = ''): Promise<string[]> {
   if (!to?.startsWith('sha256:')) return [];
-  const rev = (d: string) => cached(`det:revision:${service}@${d}`, () => api.fleetEntityDetail('revision', `${service}@${d}`))
+  const rev = (k: string) => cached(`det:revision:${k}`, () => api.fleetEntityDetail('revision', k))
     .then((r) => (r?.entity.kind === 'revision' ? (r as unknown as { revision: RevItems }).revision : null), () => null);
-  const [now, was] = await Promise.all([rev(to), from?.startsWith('sha256:') ? rev(from) : null]);
-  if (!now) return [];
+  // what the target runs now: the revision the change moves from, else the one the fleet sees running there (cold test 16
+  // C2: a digest the fleet does not hold read as "nothing runs there"); something runs there that Pacto cannot read: nothing
+  // is claimed
+  const [now, was0] = await Promise.all([rev(`${service}@${to}`), from?.startsWith('sha256:') ? rev(`${service}@${from}`) : null]);
+  const was = was0 ?? (runningKey ? await rev(runningKey) : null);
+  if (!now || ((from || runningKey) && !was)) return [];
   const blocks = (r: RevItems | null) => new Map((r?.configurations?.items ?? []).filter((c) => c.ref).map((c) => {
     const v = (k: string) => c.values?.items?.find((x) => x.key === k)?.value ?? '';
     return [c.name ?? '', { offering: offeringOfRef(c.ref ?? ''), gateway: v('gateway'), host: v('host') }];
@@ -56,6 +61,53 @@ export async function effectsOf(service: string, to?: string, from?: string, env
   const routes = env && [...a].some(([n, x]) => x.gateway && !b.has(n)) ? await routesOf(service).catch(() => null) : null;
   for (const [n, x] of a) x.host = routes?.find((r) => r.route === n)?.byEnv[env] || x.host;
   return [...[...a].filter(([n]) => !b.has(n)).map(([n, x]) => blockLine(service, 'add', n, x)), ...[...b].filter(([n]) => !a.has(n)).map(([n, x]) => blockLine(service, 'remove', n, x))];
+}
+// cold test 16 C4: what one gate renderer (verdict.ts changeGates) needs to say a gate's value against its threshold: the
+// readiness the version declares and the minimum it sets (its revision), and the open vulnerabilities the service page
+// lists (securityOf, the same record), so the gate and the service never disagree. Each is absent when unread.
+export type GateFacts = { min?: number | null; has?: number | null; openBy?: Record<string, number> | null };
+export async function gateFactsOf(service: string, to?: string): Promise<GateFacts> {
+  const [r, d] = await Promise.all([
+    to?.startsWith('sha256:') ? cached(`det:revision:${service}@${to}`, () => api.fleetEntityDetail('revision', `${service}@${to}`)).then((x) => (x?.entity.kind === 'revision' ? (x as unknown as { revision: { readiness?: { score?: number; minScore?: number } } }).revision : null), () => null) : null,
+    serviceOf(service).catch(() => null),
+  ]);
+  const sec = d?.entity.kind === 'service' ? securityOf((d as unknown as { service: Parameters<typeof securityOf>[0] }).service) : null;
+  return { min: r?.readiness?.minScore ?? null, has: r?.readiness?.score ?? null, openBy: sec ? { ...sec.open } : null };
+}
+export const withFacts = <G extends { type: string }>(gs: readonly G[], f: GateFacts | null | undefined): G[] =>
+  !f ? [...gs] : gs.map((g) => (g.type === 'readiness' ? { ...g, min: f.min ?? (g as { min?: number | null }).min ?? null, has: f.has } : g.type === 'vuln' ? { ...g, openBy: f.openBy } : g));
+// cold test 16 C2: the ONE change summary of a promotion, read by the confirm dialog, the decision page (before and after
+// Approve) and Home. It diffs what the TARGET environment runs now against the version being promoted, never against the
+// previous version: what it creates or removes there, every published version in between that ships with it, and the
+// waiting decision it replaced. runs: the version the target runs now, '' when unread.
+export type ChangeSummary = { effects: string[]; carries: string[]; supersedes: string[]; runs: string };
+const semv = (v: string) => (v.match(/^v?(\d+)\.(\d+)\.(\d+)/)?.slice(1).map(Number) ?? null);
+const vcmp = (a: number[], b: number[]) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+// the published versions strictly between the one a target runs and the one promoted, oldest first
+export function carriedBetween(versions: readonly string[], runs: string, to: string): string[] {
+  const r = semv(runs), t = semv(to);
+  if (!r || !t) return [];
+  return [...new Set(versions)].filter((v) => { const x = semv(v); return !!x && vcmp(x, r) > 0 && vcmp(x, t) < 0; }).sort((a, b) => vcmp(semv(a)!, semv(b)!));
+}
+export async function changeSummary(service: string, o: { to?: string; toVersion?: string; from?: string; fromVersion?: string; env: string; superseded?: readonly string[] }): Promise<ChangeSummary> {
+  const h = await historyOf(service).catch(() => null);
+  const running = h?.running?.find((r) => r.environment === o.env);
+  const runs = o.fromVersion || running?.version || '';
+  const versions = (h?.groups ?? []).flatMap((g) => (g.steps ?? []).flatMap((s) => [s.version, s.through].filter((v): v is string => !!v)));
+  const effects = await effectsOf(service, o.to, o.from, o.env, running?.key ?? '');
+  const carries = carriedBetween([...versions, ...(o.superseded ?? [])], runs, o.toVersion ?? '');
+  // a superseded decision counts once it is newer than what runs there (an old one replaced long ago is history)
+  return { effects, carries, supersedes: runs ? carriedBetween(o.superseded ?? [], runs, o.toVersion ?? '') : [], runs };
+}
+// the versions a delivery ships beside the one promoted, in words; Review says it before the publish too
+export const carriesLine = (env: string, runs: string, carries: readonly string[]) => `Also ships ${andList([...carries])}: ${env} runs ${runs}, so ${carries.length === 1 ? 'its changes come' : 'their changes come'} too`;
+// the summary in words, one line each, the same on every surface
+export function summaryLines(s: ChangeSummary, env: string): string[] {
+  return [
+    ...s.effects.map((e) => `${e} in ${env}`),
+    ...(s.carries.length ? [carriesLine(env, s.runs, s.carries)] : []),
+    ...(s.supersedes.length ? [`Supersedes ${andList(s.supersedes)}, which waited for ${env}`] : []),
+  ];
 }
 // One line per block a change adds or removes (cold test 15 C3), what the approve dialog lists under What will happen: a
 // route says the gateway and the address it answers at, never its configuration name; any other block its name and offering
@@ -73,9 +125,9 @@ export async function prereqsAt(service: string, to: string | undefined, envs: r
   return prereqsOf(blocksOfRevision(boxes), { svc: service, envs, gateways: await gatewayEnvs(boxes) });
 }
 // the environments each gateway the boxes route through runs in, as the prerequisite rule reads them (unread: absent)
-export async function gatewayEnvs(boxes: readonly { gateway: string }[]): Promise<Record<string, string[] | undefined>> {
+export async function gatewayEnvs(boxes: readonly { gateway: string }[]): Promise<Record<string, GatewayFacts | undefined>> {
   const gs = [...new Set(boxes.map((b) => b.gateway).filter(Boolean))];
-  return Object.fromEntries(await Promise.all(gs.map(async (g) => [g, (await gatewayFacts(g).catch(() => null))?.envs] as const)));
+  return Object.fromEntries(await Promise.all(gs.map(async (g) => [g, (await gatewayFacts(g).catch(() => null)) ?? undefined] as const)));
 }
 // gateway: the gateway service a route configuration sends its traffic through (its values.gateway), '' for any other
 export async function boxesOf(service: string): Promise<ReturnType<typeof boxesFrom> | null> {
@@ -90,9 +142,10 @@ function boxesFrom(r: RevItems) {
 }
 // A gateway's base domain in each environment it runs in (r5 B4): the part under "*." of a wildcard host its published
 // configurations serve, as each environment's values set it (the service's environment differences), else as set once;
-// '' where none is. owner and envs: its team and the environments its Stages deliver. null when Pacto could not read it.
+// '' where none is. owner and envs: its team and the environments its Stages deliver; certs: the hosts its certificates
+// cover (cold test 16 C1, unread when its revision is). null when Pacto could not read it.
 // Any service reads this way, so where the other end of a connection runs is read by one call.
-export type GatewayFacts = { owner: string; envs: string[]; domains?: Record<string, string> };
+export type GatewayFacts = { owner: string; envs: string[]; domains?: Record<string, string>; certs?: string[] };
 const WILD = /"host(?:name)?":"\*\.([^"]+)"/;
 type Diff = { configuration: string; path: string; values?: Record<string, unknown> };
 export async function gatewayFacts(name: string): Promise<GatewayFacts | null> {
@@ -100,7 +153,7 @@ export async function gatewayFacts(name: string): Promise<GatewayFacts | null> {
   if (!m) return null;
   const envs = m.stages ?? [];
   // a revision Pacto could not read has unknown domains, never none
-  return { owner: m.team, envs, domains: cfgs ? domainsFrom(cfgs, (d as { service?: { placement?: { differences?: Diff[] } } } | null)?.service?.placement?.differences ?? [], envs) : undefined };
+  return { owner: m.team, envs, domains: cfgs ? domainsFrom(cfgs, (d as { service?: { placement?: { differences?: Diff[] } } } | null)?.service?.placement?.differences ?? [], envs) : undefined, ...(cfgs ? { certs: cfgs.filter((x) => x.values.issuer && x.values.host).map((x) => x.values.host) } : {}) };
 }
 // the base domain of each environment from a service's configuration values and its environments' differences: a
 // configuration whose environments disagree on a host reads each environment's own value (arrays compare whole)
@@ -261,14 +314,18 @@ export const recoveryWords = (r: Recovery | null | undefined, now?: Date) => rec
 // consumers: who reads the service, as the dialog counts them ("3 consumers"), told they see the data as it was then
 // pick: a point in time is chosen and no valid moment is typed yet, so it says "the moment you pick", never a backup or
 // a moment the record refuses (cold test 12 C11)
-export function restoreImpact(o: { box: string; svc: string; ns: string; tns?: string; snapshot?: string; at?: string; consumers?: string; pick?: boolean }): string {
+// cold test 16 M4: the data is said by the environment it lives in (where), never a namespace; a copy restored apart names
+// the namespace it goes to, the one thing a person types there
+export function restoreImpact(o: { box: string; svc: string; ns: string; where?: string; tns?: string; snapshot?: string; at?: string; consumers?: string; pick?: boolean }): string {
   // cold test 13 C14: nothing picked yet reads "the backup you pick", never a newest backup that may not exist
   const from = o.snapshot ? `backup ${o.snapshot}` : o.at ? `the moment ${localStamp(o.at)}` : o.pick ? 'the moment you pick' : 'the backup you pick';
   const box = o.box || 'the data';
-  if (o.tns && o.tns !== o.ns) return `A copy of ${box} from ${from} is restored into the new namespace ${o.tns}; what ${o.svc} reads in ${o.ns || 'its namespace'} is not touched.`;
+  const env = o.where || 'its environment';
+  if (o.tns && o.tns !== o.ns) return `A copy of ${box} from ${from} is restored apart, into ${o.tns}; what ${o.svc} reads in ${env} is not touched.`;
   // cold test 14 C8: a service nobody reads says so, never "its 0 consumers" (consumers 'none'). U40 (RC35): the service is
-  // named once, and a namespace of the service's own name is not named again ("replaces the data pay reads, so it sees…")
-  const where = o.ns && o.ns !== o.svc ? ` in ${o.ns}` : '';
+  // named once, and an environment of the service's own name is not named again ("replaces the data pay reads, so it sees…").
+  // Cold test 16 M4: the sentence names the environment, never the namespace
+  const where = o.where && o.where !== o.svc ? ` in ${o.where}` : '';
   const sees = o.consumers === 'none' ? ', so it sees the data as it was then; it has no consumers' : o.consumers ? `, so it and its ${o.consumers.replace(/^its /, '')} see the data as it was then` : '';
   return `Restoring ${box} from ${from} replaces the data ${o.svc} reads${where}${sees}. The current data is snapshotted before anything changes, so you can go back to it.`;
 }
@@ -426,6 +483,13 @@ export function statusLine(s: Pick<Store, 'status' | 'envs'>, order: readonly st
 export const waitsIn = (stores: readonly Store[] | null): Record<string, string> =>
   Object.fromEntries((stores ?? []).flatMap((s) => (s.askedIn ?? []).map((e) => [e, `a restore of ${s.name}`] as const)));
 // The offerings the Data section lists (M11, cold test 3): each store's and everything attached to it. Uses lists the rest.
+// U08: the offerings among those a service claims that hold data, by the family rule storesOf reads, so the Data section
+// lists a claimed database the current revision names no configuration of, never "no database" beside it under Uses
+export async function dataClaims(offerings: readonly string[]): Promise<Set<string>> {
+  const { familyOf } = await import('./offerings.ts');
+  const fs = await Promise.all([...new Set(offerings)].map(async (o) => [o, await familyOf(o, true).catch(() => '')] as const));
+  return new Set(fs.filter(([, f]) => DATA.includes(f ?? '')).map(([o]) => o));
+}
 export const dataOfferings = (stores: readonly Store[]) => new Set(stores.flatMap((s) => [s.offering, ...(s.backup ? [s.backup.offering] : []), ...(s.attached ?? []).map((a) => a.offering)]));
 // cold test 14 C5, 15: the one rule for a box that keeps no backup is the server's (fleet keepsNoBackup): its offering keeps
 // backups, no backup policy is attached and it records its changes in no bucket. The Backups answer says it (noBackup) and

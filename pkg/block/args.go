@@ -2,8 +2,11 @@ package block
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
+	"errors"
 	"path"
+	"reflect"
 
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
@@ -75,6 +78,24 @@ type startArgs struct {
 // StartKeys are the keys a start takes, as the tool documents them.
 const StartKeys = "scratch {dir} or {interfaces: [{name, port, protocol}], domain}, workload, inferred, wrap, golden_path, catalog, import, external {identity, offering, interfaces}, upgrade_origin {to}, revision {digest} or adopt_live (true)"
 
+// jsonWhy is a decoding error of the argument arg in plain words, never Go's
+// own (a struct type, a Go field name): a value of the wrong JSON type names
+// the field and the type it takes (unified audit U20).
+func jsonWhy(arg string, err error) string {
+	var te *json.UnmarshalTypeError
+	if !errors.As(err, &te) {
+		return err.Error()
+	}
+	field := arg
+	if te.Field != "" {
+		field += "." + te.Field
+	}
+	want := map[reflect.Kind]string{reflect.Struct: "an object", reflect.Map: "an object", reflect.Slice: "a list", reflect.String: "a string",
+		reflect.Bool: "true or false", reflect.Pointer: "an object"}[te.Type.Kind()]
+	return field + " is " + cmp.Or(map[string]string{"string": "a string", "number": "a number", "bool": "true or false", "array": "a list", "object": "an object"}[te.Value], te.Value) +
+		", and it takes " + cmp.Or(want, "a "+te.Type.Kind().String())
+}
+
 // startOf is the kernel start raw names: nil for none, a refusal for an
 // unknown key or more than one start.
 func startOf(raw json.RawMessage) (*Start, error) {
@@ -85,7 +106,7 @@ func startOf(raw json.RawMessage) (*Start, error) {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&a); err != nil {
-		return nil, refusal.New(refusal.ArgumentInvalid, "start", "start takes one of "+StartKeys+": "+err.Error())
+		return nil, refusal.New(refusal.ArgumentInvalid, "start", "start takes one of "+StartKeys+": "+jsonWhy("start", err))
 	}
 	ref := func(s *string) *Ref {
 		if s == nil {

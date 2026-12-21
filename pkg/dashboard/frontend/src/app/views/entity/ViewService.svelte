@@ -4,7 +4,7 @@
   import { prereqsOf, blocksOfRevision, answersIn, openSaid } from '../../data/prereq.ts';
   import Prereqs from '../../kit/Prereqs.svelte';
   import LogView from '../../kit/LogView.svelte';
-  import { storesOf, dataOfferings, dataSummary, waitsIn, type Store } from '../../data/api/databox.ts';
+  import { storesOf, dataOfferings, dataSummary, waitsIn, dataClaims, type Store } from '../../data/api/databox.ts';
   import PendingDrafts from '../../kit/PendingDrafts.svelte';
   import { gateName } from '../../kit/vocab.ts';
   // viewService (#600 M16 phase 7): the EntityPage shell with the tabs Overview | Changes | History | Cost. Overview answers
@@ -107,6 +107,10 @@
   const readStores = (n: string) => storesOf(n).catch(() => storesOf(n)).then((r) => r ?? 'unread', () => 'unread' as const);
   $effect(() => { const n = m.name; stores = null; void readStores(n).then((r) => { if (n === m.name) stores = r; }); });
   const data = $derived(Array.isArray(stores) ? dataOfferings(stores) : new Set<string>());
+  // U08: a data offering it claims with no configuration in the current revision is listed under Data too, never under Uses
+  let dataClaimed = $state(new Set<string>());
+  $effect(() => { const os = m.claims.map((c) => c.offering); void dataClaims(os).then((x) => (dataClaimed = x), () => {}); });
+  const loose = $derived(Array.isArray(stores) ? m.claims.filter((c) => dataClaimed.has(c.offering) && !data.has(c.offering)) : []);
   // cold test 13 C5: its environments in ladder order, the order the header and the Data section list them in
   const order = $derived(ladderRows(m)?.rows.map((r) => r.env) ?? []);
   const dataSaid = $derived(dataSummary(Array.isArray(stores) ? stores : null, order));
@@ -119,7 +123,7 @@
     // provider reports nothing, or Pacto reads no version of the dependency to check its range against
     const claimWhy = m.undelivered ? `${m.undelivered} is not delivered yet, so nothing reports on it` : 'its provider reports nothing on it yet';
     // an attachment shows on its target (r4 C12): never a use of its own, its name beside what it attaches to
-    const cl = m.claims.filter((c) => !data.has(c.offering) && !attOn.has(c.offering)).map((c): Use => { const rs = m.deps.find((d) => d.name === c.provider)?.rangeStatus, t = toneOf(c.provider, rs === 'out-of-range' ? rs : '') ?? PH[c.phase] ?? ['unknown', "Can't tell"]; const w = attTo.get(c.offering); return { claim: true, name: c.offering, href: detailHref('off', c.offering), what: [c.version ? `${c.provider} ${c.version}` : c.provider, c.compatibility ? `accepts ${c.compatibility}` : '', w?.length ? `with ${w.join(', ')}` : '', t[0] === 'unknown' ? claimWhy : ''].filter(Boolean).join(' · '), tone: t[0], word: t[1] }; });
+    const cl = m.claims.filter((c) => !data.has(c.offering) && !attOn.has(c.offering) && !loose.includes(c)).map((c): Use => { const rs = m.deps.find((d) => d.name === c.provider)?.rangeStatus, t = toneOf(c.provider, rs === 'out-of-range' ? rs : '') ?? PH[c.phase] ?? ['unknown', "Can't tell"]; const w = attTo.get(c.offering); return { claim: true, name: c.offering, href: detailHref('off', c.offering), what: [c.version ? `${c.provider} ${c.version}` : c.provider, c.compatibility ? `accepts ${c.compatibility}` : '', w?.length ? `with ${w.join(', ')}` : '', t[0] === 'unknown' ? claimWhy : ''].filter(Boolean).join(' · '), tone: t[0], word: t[1] }; });
     const ds = m.deps.filter((d) => !d.offering && !prov.has(d.name)).map((d): Use => { const t = toneOf(d.name) ?? ['unknown', "Can't tell"]; return { name: d.name, href: detailHref(d.ext ? 'ext' : 'svc', d.name), what: [d.ext ? 'external system' : '', d.compatibility ? `accepts ${d.compatibility}` : d.unresolved ? 'no service of that name' : '', t[0] === 'unknown' && !d.unresolved ? `Pacto reads no version of ${d.name} to check the range against` : ''].filter(Boolean).join(' · '), tone: t[0], word: t[1] }; });
     // r4 C11: a route says which of the service's environments it serves and where people open it, never a bare tick
     // cold test 10 C16: where the version that has the route runs, each environment's declared address and the interface in
@@ -131,7 +135,7 @@
 
   // cold test 14 M6: what it uses that is listed under Data instead, named beside the Uses count so the two add up to what
   // the drawing counts
-  const dataNames = $derived(Array.isArray(stores) ? m.claims.filter((c) => data.has(c.offering)).map((c) => c.offering) : []);
+  const dataNames = $derived(Array.isArray(stores) ? m.claims.filter((c) => data.has(c.offering) || loose.includes(c)).map((c) => c.offering) : []);
   const tf = $derived(p.get('tgf') || ''), tc = $derived(p.get('tgc') || '');
   const Ts = $derived(m.targets.filter((t) => (!tf || t.comp === tf) && (!tc || t.cluster === tc)).sort((a, b) => (ORDER as readonly string[]).indexOf(TT(a.comp)) - (ORDER as readonly string[]).indexOf(TT(b.comp))));
   const clusters = $derived([...new Set(m.targets.map((t) => t.cluster))]);
@@ -180,9 +184,12 @@
   // cold test 14 B3 and C10: what the published version needs that Pacto does not make, from the one rule review and the
   // approve dialog read (data/prereq.ts); an address answers only where its gateway runs too
   // cold test 15 C1: the words follow the delivery state: a version that runs reads what fails now, never "before you deliver"
-  const prereqs = $derived(prereqsOf(blocksOfRevision(boxes), { svc: m.name, envs: order, gateways: Object.fromEntries(via.map((x) => [x.gateway, gwOf[x.gateway]?.envs])), delivered: !m.undelivered }));
+  const prereqs = $derived(prereqsOf(blocksOfRevision(boxes), { svc: m.name, envs: order, gateways: Object.fromEntries(via.map((x) => [x.gateway, gwOf[x.gateway]])), owner: m.team, delivered: !m.undelivered }));
   // cold test 14 B3: a prerequisite still open is said in the verdict, so the page never reads OK over its warning
-  const preSaid = $derived.by(() => { const o = openSaid(prereqs); return o ? `${o[0].toUpperCase()}${o.slice(1)} ${prereqs.length > 1 ? 'wait' : 'waits'} on someone outside Pacto: see Needs something Pacto does not make.` : ''; });
+  // cold test 16 C1: compliant with a to-do still open reads "Compliant, 1 open to-do" in the verdict and on the runtime
+  // mark, until the finding resolves (runtime evidence shows the change), never a plain OK
+  const preSaid = $derived.by(() => { const o = openSaid(prereqs); return o ? `${m.status?.worst === 'ok' ? `Compliant, ${o}` : `${o[0].toUpperCase()}${o.slice(1)}`}: see Needs something Pacto does not make.` : ''; });
+  const status4 = $derived(m.status && preSaid && m.status.dims.runtime.s === 'ok' ? { ...m.status, dims: { ...m.status.dims, runtime: { s: 'warn' as const, r: preSaid } } } : m.status);
   const verdict = $derived([m.undelivered && next ? undelivered : [undelivered, next ? next.text : rolling ? [rolling, m.status?.headline].filter(Boolean).join(' ') : m.status?.headline].filter(Boolean).join(' '), preSaid].filter(Boolean).join(' '));
   // cold test 14 B3: each certificate's issued and reachable state once delivered: issued is its claim's phase, reachable is
   // issued with no prerequisite of the rule left open on it
@@ -218,13 +225,13 @@
 <Crumb parts={tab === 'overview' ? [[m.name]] : [[m.name, `#/services/${enc}`], [tab === 'history' ? 'History' : 'Cost']]} />
 <PageHeader title={m.name} bdi asOf={m.meta.asOf} code={m.code} {verdict} owner={m.team || undefined} {dels} delOwner={m.team || undefined} tabs={svcTabs(m.name, tab)}>{#snippet sub()}{#if gw}<span class="chip" data-svc-gw="1" title="Other services route their traffic through {m.name}">shared gateway</span> · {#if gwOf[m.name]?.domains && domainWords(gwOf[m.name].domains!)}<span data-svc-basedomain>{domainWords(gwOf[m.name].domains!)}</span> · {/if}{/if}{#if m.contacts.length}<ContactLinks links={m.contacts.map(contactLink)} /> · {/if}{#if m.domain}domain group <a href={detailHref('dom', m.domain)}>{m.domain}</a>{:else}{domainName()}{/if}{#if dataSaid} · <button type="button" class="linkb" data-svc-datasum={dataSaid.tone} title="Open its Data section" onclick={() => document.getElementById('s-data-h')?.scrollIntoView({ block: 'start' })}><span class="g g-{dataSaid.tone}" aria-hidden="true">{toneGlyph(dataSaid.tone)}</span> data: {dataSaid.text}</button>{/if}{/snippet}{#snippet actions()}{#if m.template}<a class="btn primary" href={withQ('#/build/service', { gp: m.name })} data-svc-usetmpl="1" title="Start a new service from {m.name} in Build a service">Use this template</a>{/if}{#if gw}<button type="button" class="btn" data-svc-through="1" title="Pick a service, then its builder opens with the route through {m.name} added" onclick={openRoute}>Route a service through this gateway</button><dialog class="svc-route" bind:this={routeDlg} aria-labelledby="svc-route-h" data-svc-route><h2 id="svc-route-h" class="h4">Route a service through {m.name}</h2><p class="more">Pick the service whose traffic {m.name} receives. Its builder opens with the route added; nothing changes until you review and publish it.</p><form method="dialog" onsubmit={(e) => { if (!routeNames.includes(routeTo.trim())) { e.preventDefault(); return; } location.hash = routeHref(routeTo.trim()); }}><label class="cb-f">The service to route <input list="svc-route-names" placeholder="Type its name" data-svc-route-pick bind:value={routeTo} /></label><datalist id="svc-route-names">{#each routeNames as n (n)}<option value={n}></option>{/each}</datalist><p class="actions"><button type="submit" class="btn primary" data-svc-routego disabled={!routeNames.includes(routeTo.trim())}>{routeNames.includes(routeTo.trim()) ? `Route ${routeTo.trim()} through ${m.name}` : 'Pick a service first'}</button> <button type="button" class="btn" onclick={() => routeDlg?.close()}>Cancel</button></p></form></dialog>{/if}{#if mayEdit}<button type="button" class={`btn${dec || fix1?.raw ? '' : ' primary'}`} onclick={() => (location.hash = changeHref)} data-href={changeHref} data-svc-edit="1" data-svc-change="1" title="Add a database, a backup or a route, connect it to other services, try it in a preview and publish it">Change</button><button type="button" class="btn" onclick={() => (location.hash = tryHref)} data-href={tryHref} data-svc-try="1" data-svc-preview={pv0?.environment} title={pv0 ? 'Open the builder on the temporary environment that runs your change' : 'Open the builder: make a change and run it in a temporary environment before you publish it'}>{pv0 ? `Temporary environment ${pv0.ready === null ? 'state unknown' : pv0.phase?.word ?? (pv0.ready ? 'ready' : 'starting')}${pvs.length > 1 ? ` (${pvs.length - 1} more)` : ''}` : 'Change and try…'}</button>{/if}{/snippet}{#snippet primary()}{#if dec?.acts[0]}<button type="button" class="btn primary" data-act={dec.acts[0][0]} data-href={dec.href} data-svc-decide>{decLabel(dec)}</button>{:else if dec}<a class="btn" href={dec.href} data-href={dec.href} data-svc-decide>Open the decision</a>{:else if fixes.length > 1}<a class="btn primary" href="#svc-todo" data-svc-fixes={fixes.length}>See the {fixes.length} to fix</a>{:else if fix1?.raw}<FixFlow it={fix1.raw} />{/if}{/snippet}{#snippet more()}{#if mayEdit}<OwnerEdit name={m.name} team={m.team} contacts={m.contacts} truncated={m.contactsTruncated} summary={m.summary} menu />{/if}{#if m.version}<a class="ovm-i" href="#/services/{enc}/contract">View file</a>{/if}{/snippet}</PageHeader>
 {#if tab === 'overview'}
-<Strip4 name={m.name} status={m.status} headline={false} />
+<Strip4 name={m.name} status={status4} headline={false} />
 <PendingDrafts kind="service" name={m.name} />
 <SvcLadder {m} title="Where it runs" waits={waitsIn(Array.isArray(stores) ? stores : null)} />
 <!-- cold test 12 C12, 13 B6: the Data section always sits here, near the top beside where it runs, whatever it holds and
      however the reads land, so it never moves between loads -->
 <!-- cold test 14 C10: a shared gateway holding no data shows no data empty state -->
-{#if !(gw && Array.isArray(stores) && !stores.length)}<DataStores svc={m.name} add={mayEdit} given={stores} {order} />{/if}
+{#if !(gw && Array.isArray(stores) && !stores.length)}<DataStores svc={m.name} add={mayEdit} given={stores} {order} claimed={loose} />{/if}
 {#if addrs.length}<section class="sec" aria-labelledby="s-addr-h" data-svc-addr><h2 class="h4" id="s-addr-h">Public address</h2><ul class="rows">{#each addrs as a (a.env + a.host)}<li data-svc-addr-env={a.env}><span class="t1">In {a.env}</span><span class="s">{#if a.live}<a href="https://{a.host}/" rel="noopener noreferrer" target="_blank" data-svc-addr-link>https://{a.host}/</a>{:else}<span class="mono">https://{a.host}/</span> answers once {!a.gwRuns ? `${a.gw} runs in ${a.env}` : `${m.name} ${m.version} reaches ${a.env}`}{/if}</span></li>{/each}</ul></section>{/if}
 {#if certs.length}<section class="sec" aria-labelledby="s-cert-h" data-svc-certs><h2 class="h4" id="s-cert-h">Certificates</h2><ul class="rows">{#each certs as x (x.name)}<li data-svc-cert={x.name}><span class="t1">{x.name}</span><span class="r"><Sw status={x.tone} word={x.word} /></span><span class="s">for <code class="mono">{x.host}</code> on {x.on}</span></li>{/each}</ul></section>{/if}
 {#if prereqs.length}<section class="sec" aria-labelledby="s-pre-h" data-svc-prereqs={prereqs.length}><h2 class="h4" id="s-pre-h">Needs something Pacto does not make</h2><Prereqs ps={prereqs} /></section>{/if}

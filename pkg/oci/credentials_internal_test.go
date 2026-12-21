@@ -194,3 +194,47 @@ func TestGhKeychain_GhError(t *testing.T) {
 		t.Error("expected Anonymous when gh returns error")
 	}
 }
+
+// hostCounter counts its Resolve calls and answers auth.
+type hostCounter struct {
+	n    *int
+	auth authn.Authenticator
+}
+
+func (c hostCounter) Resolve(authn.Resource) (authn.Authenticator, error) {
+	*c.n++
+	return c.auth, nil
+}
+
+// TestPactoKeychainReadsEachHostOnce: a host's credentials are read once
+// and kept, and a loopback registry runs no helper (unified audit U51).
+func TestPactoKeychainReadsEachHostOnce(t *testing.T) {
+	var plain, helper int
+	user := authn.FromConfig(authn.AuthConfig{Username: "u", Password: "p"})
+	kc := &PactoKeychain{sources: []namedKeychain{{name: "plain", kc: hostCounter{&plain, authn.Anonymous}},
+		{name: "helper", kc: hostCounter{&helper, user}, helper: true}}}
+	remote, _ := name.NewRegistry("ghcr.io")
+	for range 5 {
+		if a, err := kc.Resolve(remote); err != nil || a != user {
+			t.Fatal(a, err)
+		}
+		if c, err := kc.Candidates(remote); err != nil || len(c) != 1 || c[0].Name != "helper" {
+			t.Fatal(c, err)
+		}
+	}
+	if plain != 2 || helper != 2 {
+		t.Fatalf("ghcr.io read %d and %d times, want once per lookup kind", plain, helper)
+	}
+	for _, host := range []string{"127.0.0.1:5055", "localhost:5000", "[::1]:5000"} {
+		local, _ := name.NewRegistry(host, name.Insecure)
+		if a, err := kc.Resolve(local); err != nil || a != authn.Anonymous {
+			t.Fatal(host, a, err)
+		}
+		if c, err := kc.Candidates(local); err != nil || len(c) != 0 {
+			t.Fatal(host, c, err)
+		}
+	}
+	if helper != 2 {
+		t.Fatalf("a loopback registry ran the helper: %d", helper)
+	}
+}

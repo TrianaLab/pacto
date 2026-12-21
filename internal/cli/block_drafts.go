@@ -53,11 +53,13 @@ func newBlockDraftsCommand(v *viper.Viper, d deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "drafts",
 		Short: "List the pending agent drafts, or withdraw one",
-		Long: `Lists the pending drafts agents planned over HTTP (the dashboard's /mcp or
-pacto mcp --transport http), newest first: each unsigned, written by its
-author as an agent, never applied. A draft stays pending until a person
-publishes it with their own signature (pacto block publish --pending <id>),
-its author or a person withdraws it (--withdraw <id>), or it expires.
+		Long: `Lists the pending drafts agents wrote (the dashboard's /mcp, pacto mcp
+--transport http with --drafts-registry, or pacto mcp --registry over stdio),
+newest first: each unsigned, written by its author as an agent, never
+applied. A draft stays pending until a person publishes it with their own
+signature (pacto block publish --pending <id>, or pacto block preview
+--pending <id> for a preview), its author or a person withdraws it
+(--withdraw <id>), or it expires.
 
 A withdraw records who you are as the apiserver says it through your
 kubeconfig, never a local user name: a person withdraws any draft, and an
@@ -134,7 +136,11 @@ func printDrafts(cmd *cobra.Command, v *viper.Viper, output, repo string, ds []b
 		return nil
 	}
 	for _, d := range ds {
-		_, _ = fmt.Fprintf(w, "%s\t%s/%s\tby %s (%s)\texpires %s\n", d.ID, d.Kind, d.Name, d.Author, d.ActorClass, d.ExpiresAt.Format(time.RFC3339))
+		what := string(d.Kind) + "/" + d.Name
+		if d.Preview != "" {
+			what += " (preview " + d.Preview + ": pacto block preview --pending " + d.ID + ")"
+		}
+		_, _ = fmt.Fprintf(w, "%s\t%s\tby %s (%s)\texpires %s\n", d.ID, what, d.Author, d.ActorClass, d.ExpiresAt.Format(time.RFC3339))
 	}
 	return nil
 }
@@ -148,5 +154,20 @@ func pendingPlan(ctx context.Context, registry, id string) (block.Plan, *draftst
 		return block.Plan{}, nil, err
 	}
 	d, err := s.Get(ctx, id)
+	return block.Plan{Kind: d.Kind, Name: d.Name, Change: d.Change, IntentDigest: d.IntentDigest}, s, err
+}
+
+// pendingPreview is the reviewed plan of the pending preview draft id,
+// with what pendingPlan answers; a draft of no preview is refused, since a
+// person publishes it (pacto block publish --pending).
+func pendingPreview(ctx context.Context, registry, id string) (block.Plan, *draftstore.Store, error) {
+	s, err := openDrafts(registry)
+	if err != nil {
+		return block.Plan{}, nil, err
+	}
+	d, err := s.Get(ctx, id)
+	if err == nil && d.Preview == "" {
+		err = refusal.New(refusal.ArgumentInvalid, "--pending", id+" is a draft a person publishes, not a preview: pacto block publish --pending "+id+" --registry "+registry)
+	}
 	return block.Plan{Kind: d.Kind, Name: d.Name, Change: d.Change, IntentDigest: d.IntentDigest}, s, err
 }

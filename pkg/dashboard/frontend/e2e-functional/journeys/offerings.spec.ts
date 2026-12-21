@@ -183,7 +183,7 @@ test.describe('UC-GP-CREATE', () => {
     await expect(side.locator('[name="svc.name"]')).toBeVisible({ timeout: 30_000 });
     await side.locator('[name="svc.name"]').fill(name); await side.locator('[name="svc.name"]').press('Tab');
     const owner = side.locator('[name="svc.owner"]');
-    if (await owner.count() && !(await owner.inputValue())) { await owner.fill('payments'); await owner.press('Tab'); }
+    if (await owner.count() && !(await owner.inputValue())) await owner.selectOption('payments', { force: true });
     await click(view(page).locator('[data-cf-review]'));
     const d = page.locator('[data-cf-drawer]');
     await expect(d.locator('[data-cf-verdict="ok"], [data-cf-verdict="warn"]')).toBeVisible({ timeout: 20_000 });

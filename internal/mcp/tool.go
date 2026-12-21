@@ -237,6 +237,11 @@ const askPerson = "<ask the person>"
 // step.
 func sameCall(r *refusal.Refusal, t *mcpsdk.Tool, args map[string]any) *refusal.Refusal {
 	arg := argOf(r.Path)
+	if reg, ok := args["registry"].(string); ok && reg != "" && strings.Contains(r.MCP, refusal.RegistryPlaceholder) {
+		c := *r // the caller named a registry: its next step names it too
+		c.MCP = strings.ReplaceAll(c.MCP, refusal.RegistryPlaceholder, reg)
+		r = &c
+	}
 	if args[arg] != nil || !takes(t, arg) {
 		return r
 	}
@@ -257,6 +262,9 @@ func callWith(tool string, args map[string]any, arg string) string {
 		call = map[string]any{}
 	}
 	call[arg] = askPerson
+	if arg == "registry" {
+		call[arg] = refusal.RegistryPlaceholder // the one placeholder of a registry on every surface
+	}
 	var b strings.Builder
 	enc := json.NewEncoder(&b)
 	enc.SetEscapeHTML(false) // the placeholder reads as written

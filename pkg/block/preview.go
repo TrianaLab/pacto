@@ -62,15 +62,17 @@ const previewEnvironmentsKey = "add_environments"
 // previewExpires is the edit field an extend sets.
 const previewExpires = "set_environment_expires"
 
-// PreviewID is the id of the preview of the reviewed plans started at now,
-// 8 hex digits: made once from what runs and when it started, so the same
-// start read or run again (a host that replays its writes) names the same
-// preview, and its environment, revisions and end never change.
-func PreviewID(reviewed []Plan, now time.Time) string {
+// PreviewID is the id of the preview of the reviewed plans under change
+// set set, 8 hex digits: made from what runs and the change set alone, so an
+// agent's drafted preview and the person's run of its acceptCommand, which
+// passes the same --change-set, name the same preview and its environment
+// (cold test r16 C21), and a host that replays its writes names it again. A
+// fresh change set (the default) is a fresh preview.
+func PreviewID(reviewed []Plan, set string) string {
 	round := 0
 	return semverID(func() string {
 		h := sha256.New()
-		h.Write([]byte(now.UTC().Format(time.RFC3339Nano)))
+		h.Write([]byte(set))
 		for _, p := range reviewed {
 			h.Write([]byte("\n" + p.IntentDigest))
 		}
@@ -80,6 +82,15 @@ func PreviewID(reviewed []Plan, now time.Time) string {
 		round++
 		return hex.EncodeToString(h.Sum(nil))[:8]
 	})
+}
+
+// PreviewChangeSet is the change set of a preview started at now with no
+// change set named, made from the start and what runs (the intents): the same
+// start replayed (a host that replays its writes) names the same change set,
+// and so the same preview (PreviewID).
+func PreviewChangeSet(intents []string, now time.Time) string {
+	h := sha256.Sum256([]byte(now.UTC().Format(time.RFC3339Nano) + "\n" + strings.Join(intents, "\n")))
+	return "cs-" + hex.EncodeToString(h[:8])
 }
 
 // semverID is the first id next makes that a semver pre-release identifier
@@ -350,7 +361,7 @@ func DraftedPreviewNote(pv Preview) string {
 // first failure stops the rest.
 func RunPreview(reviewed []Plan, o contract.EnvironmentOffering, ttl time.Duration, set string, now time.Time,
 	plan func(i int, c Change) (Plan, error), publish func(i int, p Plan) (Ref, error)) (Preview, error) {
-	id := PreviewID(reviewed, now)
+	id := PreviewID(reviewed, set)
 	entry, err := PreviewEntry(id, o, ttl, now)
 	if err != nil {
 		return Preview{}, err

@@ -1154,6 +1154,9 @@ func TestBlockKindsListedWithPurposes(t *testing.T) {
 	if got := plannableKinds(&BlockMode{Kernel: k, Writes: true}, blockListArgs{pageArgs: pageArgs{Cursor: "c"}}); got != nil {
 		t.Errorf("later page: %v", got)
 	}
+	if got := plannableKinds(&BlockMode{Kernel: k, Writes: true}, blockListArgs{Kind: "offering"}); got != nil {
+		t.Errorf("a filtered listing repeats the kinds: %v", got) // said once, on an unfiltered first page (unified audit U53)
+	}
 	if got := plannableKinds(&BlockMode{Kernel: k}, blockListArgs{}); got != nil {
 		t.Errorf("read-only server: %v", got)
 	}
@@ -1511,5 +1514,35 @@ func TestBlockPublishCheckoutDraft(t *testing.T) {
 	m, _ := res.StructuredContent.(map[string]any)
 	if res.IsError || m["draft"] != true || m["checkout"] != "./pay" || m["draftDir"] != "/cache/pacto/checkout-drafts/pay-1" || !strings.Contains(fmt.Sprint(m["next"]), "plan.json") {
 		t.Fatalf("%v %s", m, contentText(res))
+	}
+}
+
+// TestCorrectedCallNamesEveryField: a field refusal's next step is the
+// caller's own call with every field of that code marked, never the
+// refused call again or a tool that does not fix it (unified audit U20).
+func TestCorrectedCallNamesEveryField(t *testing.T) {
+	args := map[string]any{"kind": "offering", "name": "postgresql", "edit": map[string]any{"adapter": "oci://a@sha256:1"}}
+	first := refusal.New(refusal.ParameterRequired, "adapterValues.region", "adapterValues.region is required")
+	r := callerNext(first, args, *first, *refusal.New(refusal.ParameterRequired, "adapterValues.subnetGroup", "x"), *refusal.New(refusal.ArgumentInvalid, "name", "y"))
+	if r.MCP != `pacto_block_plan {"edit":{"adapter":"oci://a@sha256:1","adapterValues.region":"<adapterValues.region>","adapterValues.subnetGroup":"<adapterValues.subnetGroup>"},"kind":"offering","name":"postgresql"}` ||
+		!strings.HasSuffix(r.Message, "; also adapterValues.subnetGroup") || args["edit"].(map[string]any)["adapterValues.region"] != nil {
+		t.Fatalf("%s | %s", r.MCP, r.Message)
+	}
+	bad := refusal.New(refusal.ArgumentInvalid, "start", "start takes one of ...")
+	if r = callerNext(bad, map[string]any{"kind": "service", "start": map[string]any{"scratch": "bogus"}}); r.MCP != `pacto_block_plan {"kind":"service","start":"<a valid start>"}` {
+		t.Fatalf("%s", r.MCP)
+	}
+	nested := refusal.New(refusal.ArgumentInvalid, "edit.core.properties.x", "z")
+	if r = callerNext(nested, map[string]any{"kind": "interface", "edit": map[string]any{"core.properties.x": 1}}); r.MCP != `pacto_block_plan {"edit":{"core.properties.x":"<a valid edit.core.properties.x>"},"kind":"interface"}` {
+		t.Fatalf("%s", r.MCP)
+	}
+	for _, b := range checkMCPNext(toolRegistry(t), r.MCP) {
+		t.Error(b)
+	}
+	// a field under no argument goes into a new edit; one under an absent argument opens it; a whole-tool path marks nothing
+	r = callerNext(refusal.New(refusal.ParameterRequired, "region", "x"), map[string]any{"kind": "offering"}, *refusal.New(refusal.ParameterRequired, "values.size", "y"),
+		*refusal.New(refusal.ParameterRequired, "pacto_block_plan", "z"))
+	if r.MCP != `pacto_block_plan {"edit":{"region":"<region>"},"kind":"offering","values":{"size":"<values.size>"}}` || !strings.HasSuffix(r.Message, "; also values.size") {
+		t.Fatalf("%s | %s", r.MCP, r.Message)
 	}
 }

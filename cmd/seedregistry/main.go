@@ -120,7 +120,9 @@ type seeded struct {
 
 // usage is the environment and the commands that use the seeded registry.
 func (s seeded) usage() string {
-	return fmt.Sprintf(`The starter catalog is imported into %[2]s, beside the services
+	return fmt.Sprintf(`Ready: the registry serves on %[1]s.
+
+The starter catalog is imported into %[2]s, beside the services
 payments-webhooks (team payments) and edge-gateway (team bookings), the
 shared gateway that pacto block plan --help's worked example routes through.
 
@@ -133,7 +135,9 @@ Use it from another shell:
 PACTO_DELIVERY_TRUST trusts the catalog's and the installation's golden
 paths, and KUBECONFIG names no cluster, so nothing reads one: the MCP server
 serves the fleet reads and the block tools, and no --delivery.
-Publish with the installation key: --sign-key %[3]s
+The installation key, %[3]s, signed the import and
+the two services. Like every key it names no person, so a publish signed
+with it writes a draft too; only a person's login publishes.
 
 An agent drafts and previews with its own key, %[7]s: a key names
 no person, so everything it signs is a draft a person accepts. pacto mcp

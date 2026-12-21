@@ -49,7 +49,7 @@ body.me-mode #mini { } body.me-mode #mini:not(#\#):not(#\#):not(#\#) { display: 
 
 /* the one toast (cold test 5, C8): in the top bar between the search and the menu on the right (Frame sets the band), so it
    never covers a page, the builder's drawing, its action bar or its side panel; never narrower than a sentence */
-#toast { position: fixed; inset-block-start: calc(var(--story-bar, 0px) + var(--sp-2)); inset-inline-end: var(--toast-r, var(--sp-4)); min-inline-size: min(300px, calc(100vw - 32px)); z-index: var(--z-toast); padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-sm); background: var(--c-surface-raised); border: 1px solid var(--c-border-strong); box-shadow: var(--shadow-md); font-size: var(--text-sm); }
+#toast { position: fixed; inset-block-start: calc(var(--story-bar, 0px) + var(--toast-t, var(--sp-2))); inset-inline-end: var(--toast-r, var(--sp-4)); min-inline-size: min(300px, calc(100vw - 32px)); z-index: var(--z-toast); padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-sm); background: var(--c-surface-raised); border: 1px solid var(--c-border-strong); box-shadow: var(--shadow-md); font-size: var(--text-sm); }
 #mock-switcher { position: fixed; inset-inline-start: 10px; inset-block-end: 10px; z-index: var(--z-mock); display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); max-inline-size: calc(100vw - 32px); background: var(--c-raw-h111827); color: var(--c-raw-hfff); padding: 8px 10px; border-radius: var(--radius-10); font: 13px system-ui; box-shadow: var(--shadow-0-4px-16px-rgba-0-0-0-25); } #mock-switcher:not(#\#):not(#\#):not(#\#) { max-inline-size: 212px; }
 #mock-switcher button { border: 1px solid var(--c-raw-h334155); background: none; color: var(--c-raw-hc7d2fe); border-radius: var(--radius-sm); padding: 2px 8px; cursor: pointer; font: inherit; }
 #mock-switcher button[aria-pressed="true"] { background: var(--c-raw-h4f46e5); color: var(--c-raw-hfff); border-color: var(--c-raw-h4f46e5); }
@@ -607,6 +607,7 @@ legend:not(.visually-hidden) { float: left; inline-size: 100%; padding: 0; margi
 @media (max-width: 479px) { #dlg-root .dlg { padding-inline: var(--sp-3); } #dlg-root .dlg .actions .btn { padding-inline: var(--sp-2); } } /* a phone gives a dialog's labels the room: a Stage link keeps to one line beside its siblings */
 #dlg-root .dlg { scroll-padding-block-end: calc(var(--sp-4) * 4); } /* a control scrolled into view stops above the sticky last row, never under it */
 #dlg-root .dlg > .dlg-foot, #dlg-root .dlg > .actions:last-child:not(.dlg-end) { position: sticky; inset-block-end: calc(-1 * var(--sp-4)); padding-block: var(--sp-2); background: var(--c-surface); border-block-start: 1px solid var(--c-border); } #dlg-root .dlg > .actions.dlg-end { margin-block-start: var(--sp-3); }
+:root { --shadow-above: 0 -10px 10px -8px rgba(0,0,0,.28); } #dlg-root .dlg[data-more-below] > .dlg-foot, #dlg-root .dlg[data-more-below] > .actions:last-child:not(.dlg-end) { box-shadow: var(--shadow-above); } /* cold test 16 C2: a dialog taller than the window shows a shadow over its foot while more of it is below, so a scrolling body is never a silent one */
 @media (max-width: 1180px) { .lad { grid-template-columns: repeat(2, minmax(0, 1fr)); } .lad > .rg:not(.tmp):not(.last)::after, .lad > .rg:not(.tmp):not(.last)::before { display: none; } }
 @media (max-width: 900px) { .gates { grid-template-columns: minmax(0, 1fr); } .gates > .rg:not(.tmp):not(.last)::after, .gates > .rg:not(.tmp):not(.last)::before { display: none; } .au > li { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 640px) {
@@ -1228,7 +1229,7 @@ main:has(.bk-bar) .envcr { padding-block-end: var(--sp-8); }
 /* a page's own actions at the top of the rail beside its model (TodoRail acts) */
 .mq-page { display: flex; flex-direction: column; gap: var(--sp-3); } .mq-page section > :is(h2, h3) { margin: 0 0 var(--sp-2); }
 /* cold test 8 C5: a variable row keeps its name, example and key together; a long example wraps inside itself */
-.cb-vars li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2); }
+.cb-vars li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2); } .cb-vars code { overflow-wrap: anywhere; min-inline-size: 0; } /* cold test 16 M5: a long URI wraps, never cut off */
 .cb-ex { overflow-wrap: anywhere; }
 
 /* ── The canvas of Build (#452 Lane M): palette, room and details beside the metro strip of environments ── */
@@ -1296,6 +1297,7 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 .cb-app.np { grid-template-columns: minmax(0, 1fr) minmax(250px, 300px); }
 .cb-app.ns { grid-template-columns: minmax(180px, 210px) minmax(0, 1fr); }
 .cb-app.np.ns { grid-template-columns: minmax(0, 1fr); }
+.cb-app.cb-picking { grid-template-columns: minmax(0, 1fr); } .cb-app.cb-picking > :not(.cb-side) { display: none; } .cb-app.cb-picking .cb-side { justify-self: center; inline-size: min(100%, 44rem); font-size: var(--text-base); }
 .cb-pal, .cb-side { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-2); min-block-size: 0; font-size: var(--text-sm); }
 .cb-pal { overflow: hidden; }
 .cb-side { overflow: auto; align-self: start; max-block-size: 100%; } /* as tall as what it holds, never an empty column */
@@ -1360,6 +1362,8 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 .cb-pvrow { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-1) 0 0; border-top: 1px solid var(--c-border); font-size: var(--text-sm); } .cb-pvrow > * { inline-size: 100%; min-inline-size: 0; margin: 0; overflow-wrap: anywhere; } .cb-pvhead { position: sticky; inset-block-start: 0; z-index: var(--z-base); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); padding-block: var(--sp-1); background: var(--c-surface); border-block-end: 1px solid var(--c-border); } .cb-app.cb-wait { filter: grayscale(1); cursor: progress; } .cb-app.cb-wait * { pointer-events: none; }
 .cb-pvst { flex: 1 1 260px; min-inline-size: 0; margin: 0; overflow-wrap: anywhere; }
 .cb-pvacts { display: flex; flex-wrap: wrap; gap: var(--sp-2); flex: none; }
+/* cold test 16 C13: status and logs open in a docked area inside the room, so they never push the drawing's toolbar away */
+.cb-pvres { max-block-size: 40dvh; overflow: auto; }
 .cb-pvsaid { flex: none; margin: 0; color: var(--c-ok); }
 .cb-follow { margin: 0; font-size: var(--text-sm); }
 .cb-startl .cb-pi .more { max-inline-size: none; white-space: normal; }

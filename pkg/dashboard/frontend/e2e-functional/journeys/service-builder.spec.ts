@@ -451,7 +451,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await c.click(gp);
     await expect(view(page).locator('h1'), 'the new service is the one it builds').toHaveText(/^Editing /);
     await view(page).locator('[name="svc.name"]').fill('e2e-gp-svc'); await view(page).locator('[name="svc.name"]').press('Tab');
-    await view(page).locator('[name="svc.owner"]').fill('payments'); await view(page).locator('[name="svc.owner"]').press('Tab');
+    await view(page).locator('[name="svc.owner"]').selectOption('payments', { force: true }); // U04: picked from the known teams
     await expect(view(page).locator('h1')).toHaveText('Editing e2e-gp-svc');
     await c.click(view(page).locator('[data-cf-review]'));
     const d = page.locator('[data-cf-drawer]');
@@ -470,6 +470,8 @@ test.describe('UC-SERVICE-BUILD', () => {
     const back = await page.evaluate(() => location.hash);
     await page.evaluate(() => { location.hash = '#/'; }); await settled(page);
     await page.evaluate((h) => { location.hash = h; }, back);
+    // U29: Build a service asks Which service? and offers the unfinished new one to continue, never resuming it on its own
+    await view(page).locator('[data-cb-resume="payments-new-service"]').click();
     await expect(view(page).locator('h1')).toHaveText('Editing payments-new-service', { timeout: 30_000 });
     await expect(view(page).locator('[data-cb-reading]'), 'the controls say they are not ready yet').toHaveCount(0, { timeout: 60_000 });
     await expect(view(page).locator('.cb-app')).not.toHaveClass(/cb-wait/);
@@ -500,7 +502,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await open(page, `#/build/service?env=${ENV}`);
     await view(page).locator('[data-cb-start="scratch"]').click();
     await view(page).locator('[name="svc.name"]').fill(NAME); await view(page).locator('[name="svc.name"]').press('Tab');
-    await view(page).locator('[name="svc.owner"]').fill('payments'); await view(page).locator('[name="svc.owner"]').press('Tab');
+    await view(page).locator('[name="svc.owner"]').selectOption('payments', { force: true }); // U04: picked from the known teams
     await view(page).locator('[data-cf-review]').click();
     const d = page.locator('[data-cf-drawer]');
     await expect(d.locator('[data-cf-verdict="ok"], [data-cf-verdict="warn"]')).toBeVisible({ timeout: 20_000 });
@@ -635,10 +637,10 @@ test.describe('UC-SERVICE-BUILD', () => {
     await open(page, `#/services/${SVC}?edit=1&find=database`);
     await expect(view(page).locator('[data-cb-pq]')).toHaveValue('database');
     await expect(view(page).locator('[data-cb-pal="off:postgresql"]'), 'B5: database finds postgresql').toBeVisible({ timeout: 20_000 });
-    // the palette: Change, Add a database and Preview a change
+    // the palette: Change, Add a database and Try in a temporary environment (U19: the builder's name)
     await open(page, `#/services/${SVC}`);
     await page.locator('#top-search').click();
-    for (const [q, t] of [['change', `Change ${SVC}`], ['database', `Add a database to ${SVC}`], ['preview', `Preview a change to ${SVC}`]]) {
+    for (const [q, t] of [['change', `Change ${SVC}`], ['database', `Add a database to ${SVC}`], ['preview', `Try in a temporary environment: ${SVC}`]]) {
       await page.locator('#sq').fill(q);
       await expect(page.locator('#sres [role=option]').filter({ hasText: t }).first(), q).toBeVisible({ timeout: 10_000 });
     }

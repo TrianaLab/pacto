@@ -17,7 +17,7 @@
   import { readAuditAbout } from '../../data/api/audit.ts';
   import { latest } from '../../kit/resource.svelte.ts';
   import { plural } from '../../kit/kit.ts';
-  import { BUILD_DOORS, BUILD_GOALS, BUILD_LEVELS } from '../../kit/vocab.ts';
+  import { BUILD_DOORS, BUILD_GOALS, BUILD_LEVELS, doorOf } from '../../kit/vocab.ts';
   import type { PlatformMap } from '../../data/api/arrives.ts';
   import { serviceNames, serviceWords } from '../../data/api/entity.ts';
   import { actor, canChange, PLATFORM } from '../../../lib/session.svelte.ts';
@@ -69,12 +69,13 @@
   const hide = () => { hidden = true; try { localStorage.setItem('pacto-build-start', 'hide'); } catch { /* storage off: hidden for this page */ } };
 </script>
 
-<PageHeader title="Build" />
-<p class="purpose">Each card opens one builder. Edits stay drafts until you publish.</p>
+<!-- cold test 16 C15: New service first; how Build is organised (its levels) one click away, never the lead -->
+{#snippet primary()}<a class="btn primary" href={doorOf('service').h} data-bk-new="service">New service</a>{/snippet}
+<PageHeader title="Build" {primary} />
+<p class="purpose">Start a new service, or open one of the builders below. Edits stay drafts until you publish.</p>
 <!-- one permission sentence (flow audit C1), said after the page's purpose and before any edit: what a person outside team platform changes here is a request -->
 {#if !actor().agent && !canChange(PLATFORM)}<p class="more" data-build-asks>Team platform reviews what you change in offerings and golden paths. You build and publish your team's services yourself.</p>{/if}
-<!-- cold test 14 M16: what a level is, said once on first view, before any card names one -->
-<p class="more" data-bk-levels-intro>Building is choosing how deep to go, in {BUILD_LEVELS.length} levels. Level 1 is a service and what it uses; each level below changes how what it uses is made, down to {BUILD_LEVELS.at(-1)![1]} at level {BUILD_LEVELS.length}. Stop at the highest level that does what you need.</p>
+<details class="more bk-howorg" data-bk-howorg><summary class="linkb">How Build is organised</summary><p data-bk-levels-intro>Building is choosing how deep to go, in {BUILD_LEVELS.length} levels. Level 1 is a service and what it uses; each level below changes how what it uses is made, down to {BUILD_LEVELS.at(-1)![1]} at level {BUILD_LEVELS.length}. Stop at the highest level that does what you need.</p></details>
 <PendingDrafts build />
 <svg class="bk-defs" width="0" height="0" aria-hidden="true" focusable="false"><IsoDefs /></svg>
 {#if mineD.length}<section class="bk-cont" aria-labelledby="bk-cont-h"><h2 class="h4" id="bk-cont-h">Continue where you left off</h2>

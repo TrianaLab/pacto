@@ -251,3 +251,15 @@ d6('a request for an undelivered version', () => {
     });
   }
 });
+
+// cold test 15 M15 and 16 M13: Offerings and the catalog count from one selector and say the unit and the scope
+describe('offering counts', () => {
+  it('counts every offering and the ones the reader may add, in one sentence both pages show', async () => {
+    const { offeringCounts, offeringCountSaid } = await import('./offerings.ts');
+    const o = (requestable: boolean, prov = 'declared') => ({ prov, requestable }) as never;
+    const n = offeringCounts({ offerings: [o(true), o(false), o(true, 'inferred')], offTotal: 25, req: { offerings: [], total: 18 } as never });
+    expect(n).toEqual({ all: 25, mine: 18 });
+    expect(offeringCountSaid(n)).toBe('You can add 18 of the 25 offerings the platform offers to your services; the rest are under Not available to you.');
+    expect(offeringCountSaid(offeringCounts({ offerings: [o(true), o(true)], offTotal: 2 }))).toBe('You can add all 2 offerings the platform offers to your services.');
+  });
+});

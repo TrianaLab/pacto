@@ -528,8 +528,8 @@ type kindView struct {
 // plannableKinds is what a first page of pacto_block_list says the server
 // plans: every kind with its purpose, none on a server that plans nothing.
 func plannableKinds(b *BlockMode, a blockListArgs) []kindView {
-	if a.Cursor != "" || !b.Writes && !b.Plans {
-		return nil
+	if a.Cursor != "" || a.Kind != "" || !b.Writes && !b.Plans {
+		return nil // said once, on the first page of an unfiltered listing (unified audit U53)
 	}
 	var out []kindView
 	for _, s := range b.Kernel.PlannableKinds() {
@@ -990,7 +990,7 @@ func blockPlan(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode, p
 		if refused, ok = refusal.As(err); !ok {
 			return nil, nil, err
 		}
-		refused = callerNext(refused, callArgs(req))
+		refused = callerNext(refused, callArgs(req), p.Refusals...)
 		answer = func(m map[string]any) *mcpsdk.CallToolResult { return refusalResult(refused, m) }
 	} else if p.IntentDigest != "" {
 		plans.put(user, p)
@@ -1041,13 +1041,16 @@ var planArgs = []string{"kind", "name", "action", "registry", "version", "owner"
 // path names, with a pacto_block_plan next step built from the caller's own
 // arguments plus that argument when they lack it, never a template that
 // ignores them (flow audit B16).
-func callerNext(r *refusal.Refusal, args map[string]any) *refusal.Refusal {
+func callerNext(r *refusal.Refusal, args map[string]any, also ...refusal.Refusal) *refusal.Refusal {
 	c := *r
 	arg := strings.ReplaceAll(strings.TrimPrefix(c.Path, "--"), "-", "_")
 	if !strings.HasPrefix(c.Path, "--") || !slices.Contains(planArgs, arg) {
 		arg = ""
 	} else {
 		c.Path = arg
+	}
+	if fieldCodes[c.Code] && !strings.HasPrefix(c.MCP, "pacto_block_plan {") {
+		return correctedCall(&c, args, also)
 	}
 	if !strings.HasPrefix(c.MCP, "pacto_block_plan ") || c.Subject != "" && c.Subject != args["name"] {
 		return &c // a next step about another block, such as the gateway a route goes through, is its own call
@@ -1062,6 +1065,90 @@ func callerNext(r *refusal.Refusal, args map[string]any) *refusal.Refusal {
 	_ = enc.Encode(call)     //nolint:errchkjson // decoded JSON always re-encodes
 	c.MCP = "pacto_block_plan " + strings.TrimSpace(b.String())
 	return &c
+}
+
+// fieldCodes are the refusals about one field of the call, whose catalog
+// next step names no call ("the same tool with a valid argument",
+// pacto_check): their next step is the caller's own call with that field
+// marked, never the refused call again (unified audit U20).
+var fieldCodes = map[refusal.Code]bool{refusal.ArgumentInvalid: true, refusal.ParameterRequired: true}
+
+// correctedCall is r with its next step the caller's call args with the
+// field r's path names marked, and every other field of the same code in
+// also (the plan's other refusals) marked too, so one answer names every
+// missing value (unified audit U20): a field the call left out reads
+// "<field>", one it gave reads "<a valid field>". A field under no
+// argument of the call is a key of edit, as edit sets fields by path.
+func correctedCall(r *refusal.Refusal, args map[string]any, also []refusal.Refusal) *refusal.Refusal {
+	c := *r
+	call := deepClone(args)
+	var more []string
+	for i, f := range append([]refusal.Refusal{*r}, also...) {
+		if f.Code != r.Code || f.Path == "" || i > 0 && f.Path == r.Path {
+			continue
+		}
+		if markField(call, f.Path) && i > 0 {
+			more = append(more, f.Path)
+		}
+	}
+	if len(more) > 0 {
+		c.Message += "; also " + strings.Join(more, ", ")
+	}
+	var b strings.Builder
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false) // <field> reads as itself
+	_ = enc.Encode(call)     //nolint:errchkjson // decoded JSON always re-encodes
+	c.MCP = "pacto_block_plan " + strings.TrimSpace(b.String())
+	return &c
+}
+
+// markField sets the field path names in call to its placeholder; false
+// when path names a whole tool (no field).
+func markField(call map[string]any, path string) bool {
+	if strings.HasPrefix(path, "pacto_") {
+		return false
+	}
+	segs := strings.Split(path, ".")
+	m := call
+	if _, top := call[segs[0]]; !top && !slices.Contains(planArgs, segs[0]) {
+		edit, _ := call["edit"].(map[string]any)
+		if edit == nil {
+			edit = map[string]any{}
+			call["edit"] = edit
+		}
+		m, segs = edit, []string{path}
+	}
+	for len(segs) > 1 {
+		if whole := strings.Join(segs, "."); m[whole] != nil {
+			segs = []string{whole} // a key that holds the rest of the path whole, as edit's
+			break
+		}
+		next, ok := m[segs[0]].(map[string]any)
+		if !ok {
+			next = map[string]any{}
+			m[segs[0]] = next
+		}
+		m, segs = next, segs[1:]
+	}
+	last := segs[len(segs)-1]
+	if _, given := m[last]; given {
+		m[last] = "<a valid " + path + ">"
+	} else {
+		m[last] = "<" + path + ">"
+	}
+	return true
+}
+
+// deepClone is a copy of m whose nested mappings are copies too.
+func deepClone(m map[string]any) map[string]any {
+	out := make(map[string]any, len(m))
+	for k, v := range m {
+		if sub, ok := v.(map[string]any); ok {
+			v = deepClone(sub)
+		}
+		out[k] = v
+	}
+	return out
 }
 
 // asDraft makes view the draft of plan p a draft server
@@ -1467,11 +1554,21 @@ func (b *BlockMode) heldAnswer(ctx context.Context, req *mcpsdk.CallToolRequest,
 // keepPending keeps plan p as a pending draft of the caller, the record
 // pacto block drafts lists and pacto block publish --pending publishes.
 func (b *BlockMode) keepPending(ctx context.Context, req *mcpsdk.CallToolRequest, p block.Plan) (map[string]any, error) {
+	return b.keepPendingPreview(ctx, req, p, "")
+}
+
+// keepPendingPreview is keepPending of a reviewed plan of the preview whose
+// environment is preview ("" for none).
+func (b *BlockMode) keepPendingPreview(ctx context.Context, req *mcpsdk.CallToolRequest, p block.Plan, preview string) (map[string]any, error) {
 	author, source := callerOf(ctx, req)
 	d, err := b.Pending.Put(ctx, blockdraft.Draft{Kind: p.Kind, Name: p.Name, Change: p.Change, IntentDigest: p.IntentDigest,
-		Author: author, AuthorSource: source, ActorClass: ActorAgent})
+		Author: author, AuthorSource: source, ActorClass: ActorAgent, Preview: preview})
 	if err != nil {
 		return nil, err
+	}
+	if preview != "" {
+		return map[string]any{"id": d.ID, "repository": b.Pending.Repository, "expiresAt": d.ExpiresAt, "preview": preview,
+			"start": "pacto block preview --pending " + d.ID + " --registry " + b.Pending.Registry}, nil
 	}
 	return map[string]any{"id": d.ID, "repository": b.Pending.Repository, "expiresAt": d.ExpiresAt,
 		"publish": "pacto block publish --pending " + d.ID + " --registry " + b.Pending.Registry}, nil

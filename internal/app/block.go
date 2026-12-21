@@ -474,7 +474,7 @@ func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListP
 	}
 	if q.Registry == "" {
 		return block.ListPage{}, refusal.New(refusal.NoRegistry, "registry", "no registry was given or configured, so no organization index can be read").
-			WithCLI("pacto block list --registry <host/path>").WithMCP(blockListNext)
+			WithCLI(listCommand(q, refusal.RegistryPlaceholder)).WithMCP(blockListNext)
 	}
 	var page block.ListPage
 	var consumable map[string]bool
@@ -537,7 +537,7 @@ func (g blockRegistry) index(ctx context.Context, registry string) (*indexRead, 
 	rd := g.s.IndexEntries(ctx, indexCandidates("", strings.TrimSuffix(registry, "/")+"/_"))
 	if rd.status == impact.IndexUnavailable && len(rd.entries) == 0 {
 		return nil, refusal.New(refusal.RegistryUnreadable, "registry", "the organization index of "+registry+" could not be read, so its blocks are unknown: "+cmp.Or(rd.note, "the registry did not answer")).
-			WithCLI("pacto block list --registry <host/path>").WithMCP(blockListNext)
+			WithCLI("pacto block list --registry " + registry).WithMCP(blockListNext)
 	}
 	return rd, nil
 }
@@ -551,9 +551,22 @@ func indexMissing(registry string) *refusal.Refusal {
 		WithCLI("pacto block starter --registry " + registry + " --sign-key <installation key>, or ask the platform team which registry holds your blocks")
 }
 
+// listCommand is the pacto block list of q at registry, the caller's own
+// filters kept (unified audit U20).
+func listCommand(q block.ListQuery, registry string) string {
+	cmd := "pacto block list --registry " + registry
+	if q.Kind != "" {
+		cmd += " --kind " + string(q.Kind)
+	}
+	if q.Q != "" {
+		cmd += " --q " + q.Q
+	}
+	return cmd
+}
+
 // blockListNext is the listing a refused registry read is retried with
 // (flow audit C17).
-const blockListNext = `pacto_block_list {"registry":"<host/path>"}`
+const blockListNext = `pacto_block_list {"registry":"` + refusal.RegistryPlaceholder + `"}`
 
 // envOfferingUse is what a page of environment offerings says of them:
 // each is an offering that produces a cluster, which a service names.
@@ -572,6 +585,10 @@ var maxListScan = 10 * block.MaxListPage
 // reading, never an empty last page with a cursor (cold test r11 C27).
 func (g blockRegistry) listFrom(ctx context.Context, q block.ListQuery, consumable map[string]bool, entries []orgindex.Entry, start int, page *block.ListPage) {
 	for i := start; i < len(entries); i++ {
+		if ctx.Err() != nil { // a cancelled command (Ctrl+C, SIGTERM) stops reading (unified audit U51)
+			page.Next, page.Partial = strconv.Itoa(i), "the listing was cancelled: pass nextCursor to read on"
+			return
+		}
 		if len(page.Blocks) == q.Limit || i-start == maxListScan {
 			page.Next = strconv.Itoa(i)
 			if len(page.Blocks) == 0 {
@@ -581,6 +598,9 @@ func (g blockRegistry) listFrom(ctx context.Context, q block.ListQuery, consumab
 		}
 		r := block.ParseRef(entries[i].Bundle)
 		r.Version = entries[i].Version
+		if !q.Named(entries[i].Name) {
+			continue // the name filter runs before the block is read
+		}
 		if !q.Sees(r.Repo) && !q.Shared(r.Repo) {
 			page.Hidden++ // never pulled: an index entry may name any host
 			continue

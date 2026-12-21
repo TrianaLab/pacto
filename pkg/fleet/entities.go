@@ -342,6 +342,9 @@ func (q *Query) Entities(f EntityFilter) (*EntityList, error) {
 		var lims []Limitation
 		filtered, lims = q.consumableRows(filtered, offerings, q.installationLists(f.Installations))
 		derived = append(derived, lims...)
+		if len(filtered) == 0 && len(lims) > 0 { // offerings exist and every one is left out
+			derived = append(derived, Limitation{Code: LimitationNoneConsumable, Message: NoneConsumable})
+		}
 	}
 	sortEntityRefs(filtered)
 	sortEntityList(filtered, f.Sort)

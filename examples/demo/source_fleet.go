@@ -10,6 +10,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/examples/story"
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/dashboard"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/detect"
 	"github.com/trianalab/pacto/v5/pkg/evidence"
@@ -87,6 +88,16 @@ func writeNow() time.Time {
 // the engine's counter stands elsewhere in a new engine, and a link to the record, its decision and the address a
 // person reloads all name it (a submitted restore was "not found" after a reload, cold test 7 B1). Empty between writes.
 var writeName string
+
+// heldAt is the time a write made at ms runs at: a write the Undo window holds (dashboard.Holding) runs once its window
+// ends, so a replay stamps it then, as the tab's own run did, and a backup it starts keeps its name and time after a
+// reload (cold test r16 C7: "-1209" became "-1208"). ms of 0 or less stays now.
+func heldAt(ms int64, held bool) int64 {
+	if held && ms > 0 {
+		return ms + dashboard.HoldWindow.Milliseconds()
+	}
+	return ms
+}
 
 // atWrite runs fn as the write made at ms, Unix milliseconds (0 or less: now). The engine serves one request at a time.
 func atWrite(ms int64, fn func()) {

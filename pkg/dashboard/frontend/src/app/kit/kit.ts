@@ -2,6 +2,7 @@
 // builders share. Same names and bodies, typed; markup lives in the kit's components.
 import { pathOf, nav } from '../ui.svelte.ts';
 import { LEXICON, ALIASES } from './vocab.ts';
+import { personName } from '../../lib/format.ts';
 
 export { pathOf };
 export type State = 'err' | 'warn' | 'unknown' | 'ok' | 'reference' | 'inferred' | 'external';
@@ -17,8 +18,9 @@ export const domainName = (d?: string | null) => d || 'no domain group';
 export const plural = (n: number, one: string, many?: string) => `${fmt(n)} ${n === 1 ? one : many || one + 's'}`;
 // a list in words, without a serial comma: 'a, b and c'
 // cold test 15 M7: a person named in a line (who asked, who decides): you when it is the person signed in, else the name
-// before the @, capitalised as the header names a person ("Alice"), never a lowercase login beside "Alice" in the header
-export const personWord = (id = '', me = '') => (!id ? '' : me && id.toLowerCase() === me.toLowerCase() ? 'you' : ((n) => n.charAt(0).toUpperCase() + n.slice(1))(id.replace(/@.*$/, '')));
+// cold test 16 (r14 M7 done safely): the name comes from the one user formatter (personName, the people directory), never
+// capitalised from the identity, so two people who share a login before the @ never read as one
+export const personWord = (id = '', me = '') => (!id ? '' : me && id.replace(/^oidc:/, '').toLowerCase() === me.replace(/^oidc:/, '').toLowerCase() ? 'you' : personName(id));
 export const andList = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
 // orList: the same list as alternatives, 'retire, deprecate or remove'
 export const orList = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} or ${xs.at(-1)}`);
@@ -125,6 +127,13 @@ export const withQ = (base: string, params: Record<string, string | number | nul
   if (bp === pathOf() && i >= 0) for (const [k, v] of new URLSearchParams(b.slice(i + 1))) p.set(k, v);
   for (const [k, v] of Object.entries(params)) { if (v === '' || v == null) p.delete(k); else p.set(k, String(v)); }
   const s = p.toString(); return '#' + bp + (s ? '?' + s : '');
+};
+// U28, the one step down: every builder box opens how it is made, the offering's How it is built in Build (levels 2 to
+// 5), carrying the way back (back: the builder's address, from: the service it edits), which that page's breadcrumb draws
+export const stepDownHref = (offering: string, back: string, from: string) => withQ(`#/build/offer/${encodeURIComponent(offering)}`, { tab: 'built', back: back || null, from: from || null });
+export const stepDownCrumb = (q: URLSearchParams): [string, string][] => {
+  const back = q.get('back') ?? '', from = q.get('from') ?? '';
+  return back.startsWith('#/') && from ? [['A service', '#/build/service'], [from, back]] : [['The catalog', '#/build/catalog']];
 };
 // pageParam is the page ?key asks for, a whole number clamped to 1..pages: a missing, non-numeric or out-of-range page
 // reads the nearest page there is, never NaN
@@ -259,4 +268,10 @@ export const capture = (el: Element | undefined | null, id: number) => { try { e
 
 // A service list row's owner label names a team, unless its owners disagree ('2 owners claim it') or only contacts are
 // declared: those labels are no team to open or message.
+// U04, the one owner rule every owner field reads: pick from the teams Pacto knows (teams: null when unread, so the field
+// takes a team name by its pattern) and warn when the pick takes away the person's own right to change it (from: the owner
+// it has now, '' for a new one; may: whether the person may change what a team owns, session canChange)
+export const ownerChoices = (teams: readonly string[] | null, cur = ''): string[] | null => (teams ? [...new Set([...teams, ...(cur ? [cur] : [])])].sort() : null);
+export const ownerLossWords = (what: string, from: string, to: string, may: (team: string) => boolean) =>
+  to && to !== from && !may(to) && (!from || may(from)) ? `Handing ${what} to ${to} takes away your right to change it: once it is published, only people of ${to} change it, and you can only propose changes to them.` : '';
 export const isTeamLabel = (l: string | undefined): l is string => !!l && !/^\d+ owners claim it$|^declared by contacts only$/.test(l);
