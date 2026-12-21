@@ -1,6 +1,7 @@
 package block
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/trianalab/pacto/v5/pkg/refusal"
@@ -44,6 +45,12 @@ func TestStateStillStateless(t *testing.T) {
 	}
 	if refusal.Warns(refusal.AllowedListUnchecked) || !refusal.Warns(refusal.AttachmentNotAccepted) {
 		t.Error("Warns")
+	}
+	if !strings.Contains(n[0].Message, "which 1.0.0, a major, already allows") || !strings.Contains(n[0].Next, "next major") {
+		t.Errorf("the note names the breaking major (cold test r15 M18): %+v", n[0])
+	}
+	if got := majorAfter("1.9.0"); !strings.Contains(got, "publish as 2.0.0 instead of 1.9.0") || majorAfter("x") != "" {
+		t.Errorf("majorAfter: %q", got)
 	}
 	if cmpName(Block{Kind: KindOffering}) != "offering" {
 		t.Error("cmpName")
