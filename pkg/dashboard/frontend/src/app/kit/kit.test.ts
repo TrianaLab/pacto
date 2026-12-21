@@ -4,7 +4,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { mount, unmount, flushSync, createRawSnippet, type Component } from 'svelte';
 import fixtures from './kit.fixtures.json';
-import { localStamp } from './kit.ts';
+import { localStamp, asOfText, localDay, localTime } from './kit.ts';
 import { lineDiff } from './lineDiff.ts';
 import St from './St.svelte';
 import Pv from './Pv.svelte';
@@ -166,6 +166,13 @@ describe('localStamp: the one way every page writes a time (r5 B3, M10)', () => 
     expect(localStamp(new Date(2026, 11, 16, 8, 5).toISOString())).toBe('2026-12-16 08:05');
     expect(localStamp('')).toBe('');
     expect(localStamp('soon')).toBe('soon');
+  });
+  // cold test 15 M3: the header's as-of, a day and a time of day are cut from the same stamp, never another format
+  it('is the format of the as-of, the day and the time of day too', () => {
+    const t = new Date(2026, 10, 9, 13, 11);
+    expect(asOfText(t.toISOString())).toBe('2026-11-09 13:11');
+    expect([localDay(t.getTime()), localTime(t.getTime())]).toEqual(['2026-11-09', '13:11']);
+    expect(asOfText('')).toBe('');
   });
 });
 

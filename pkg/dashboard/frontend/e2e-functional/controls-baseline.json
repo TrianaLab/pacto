@@ -2011,7 +2011,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
-  "button:Service member channel as of Dec # # # OK": {
+  "button:Service member channel as of #-#-# # OK": {
    "kind": "button",
    "eff": "tip"
   },
@@ -2193,7 +2193,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
-  "button:Service member channel as of Dec # # # OK": {
+  "button:Service member channel as of #-#-# # OK": {
    "kind": "button",
    "eff": "tip"
   },

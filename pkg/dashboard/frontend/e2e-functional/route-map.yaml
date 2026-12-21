@@ -548,7 +548,7 @@ routes:
         heading: h2:Who uses postgresql, and where do its resources run?
         aboveFold: true
       - id: cost
-        heading: h2:Cost last days · from OpenCost · as of {mon}
+        heading: h2:Cost last days · from OpenCost · as of
         aboveFold: false
     actions:
       - Request
@@ -565,7 +565,7 @@ routes:
         heading: h2:Who uses postgresql, and where do its resources run?
         aboveFold: true
       - id: cost
-        heading: h2:Cost last days · from OpenCost · as of {mon}
+        heading: h2:Cost last days · from OpenCost · as of
         aboveFold: false
     actions:
       - Change owner

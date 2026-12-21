@@ -13,7 +13,7 @@
   import AudCard from './AudCard.svelte';
   import AudChain from './AudChain.svelte';
   import AudSaved from './AudSaved.svelte';
-  import { fmt, plural, withQ, localTime, localStamp } from '../../kit/kit.ts';
+  import { fmt, plural, withQ, localTime, localStamp, localDay } from '../../kit/kit.ts';
   import { ago } from './ops.ts';
   import { toast, openDialog, closeDialog } from '../../ui.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
@@ -42,7 +42,7 @@
   const lo = $derived(q2.since ? Date.parse(q2.since) : span[0]);
   const hi = $derived(q2.until ? Date.parse(q2.until) : span[1]);
   // every time on the page is on the reader's clock, as each row's (cold test 11 C9)
-  const day = (t: number) => new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const day = localDay; // the one date format (cold test 15 M3)
   const rangeTxt = $derived(!lo ? 'all time' : hi - lo < 864e5 ? `${day(lo)} ${localTime(lo)} – ${q2.until ? localTime(hi) : 'now'}` : `${day(lo)} – ${day(q2.until ? hi : Date.now())}`);
 
   const ags = (k: string, flag: string) => (sel(k).length ? ` --${flag} ${sel(k).join(',')}` : '');
