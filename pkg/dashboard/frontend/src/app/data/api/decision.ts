@@ -7,7 +7,7 @@ import { readEnvironments } from './fleet.ts';
 import { api, type DeliveryEnvironments, type DeliveryInbox, type DeliveryHistory, type DeliveryOperation, type DeliveryBlame, type DeliveryLifecycle, type DeliveryCaller, type DeliveryTrust, type DeliveryProgress } from '../../../lib/api.ts';
 import { W } from '../../kit/words.ts';
 import { cached } from '../core.ts';
-import { prereqsAt } from './databox.ts';
+import { prereqsAt, gateFactsOf, withFacts, type GateFacts } from './databox.ts';
 import { openSaid } from '../prereq.ts';
 import { actor } from '../../../lib/session.svelte.ts';
 import { localStamp, plural, decisionHref, short } from '../../kit/kit.ts';
@@ -40,7 +40,7 @@ export function locate(id: string, env: Env, inbox: DeliveryInbox | null): { ns:
 }
 // which source judges a signer, in words (the read's ruleSource)
 const RULE_W: Record<string, string> = { rule: 'the installation\'s publisher rule', policy: 'the signed publisher policy', none: 'none: only a person\'s pin accepts a signer', unknown: 'unknown: Pacto could not read the publisher trust config' };
-export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: DeliveryBlame | null, more: { callers?: string[] | null; caller?: DeliveryCaller | null; trust?: DeliveryTrust | null; item?: Pick<Held, 'consumers'> | null } = {}): DecisionM {
+export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: DeliveryBlame | null, more: { callers?: string[] | null; caller?: DeliveryCaller | null; trust?: DeliveryTrust | null; item?: Pick<Held, 'consumers'> | null; facts?: GateFacts | null } = {}): DecisionM {
   const op = A.operation!;
   const ns = op.metadata.namespace ?? '', name = op.metadata.name ?? '', s = op.status, plan = s.plan;
   const row = env.environments?.find((r) => r.namespace === ns && r.stage === op.spec.stage);
@@ -96,7 +96,8 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   // promoter read its budget (another service's low budget on the same step never holds this one)
   const left = row?.errorBudget?.remaining;
   // the one gate evaluator (decisionChecklist) judges the step's gates for this change, as its confirm dialog does
-  const gates = stepGatesOf(M.ladders, where0, mv?.ladder);
+  // cold test 16 C4: with the service's readiness and open vulnerabilities, so each gate says its value against its threshold
+  const gates = withFacts(stepGatesOf(M.ladders, where0, mv?.ladder), more.facts);
   const checks = decisionChecklist(A, gates, left, { svc, env: where0 });
   if (plan?.floor?.owners?.length) facts.push(['Approvals', `${(s.approvedTeams ?? []).length} of ${plural(plan.floor.owners.length, 'team')}: ${plan.floor.owners.join(', ')}`]);
   // the promoter's own proposal reads as Pacto's, after the step before passed
@@ -225,9 +226,11 @@ export async function readDecision(id: string): Promise<DecisionM | null> {
   const st0 = A.operation.spec.stage, mine = (r: { namespace?: string; stage?: string }) => r.namespace === at.ns && r.stage === st0;
   const own = env.environments?.find(mine) ?? (st0 ? (await api.deliveryEnvironments({ service: item?.service || st0, environment: A.environment || undefined }).catch(() => null))?.environments?.find(mine) : undefined);
   if (own && !env.environments?.some(mine)) env = { ...env, environments: [...(env.environments ?? []), own] };
-  const D0 = decisionOf(A, model, env, blame, { caller: callerNow(), trust, item });
+  const svc0 = item?.service || own?.service || A.operation.spec.stage || '';
+  const facts = await gateFactsOf(svc0, A.operation.status.plan?.to || A.operation.spec.params?.to).catch(() => null);
+  const D0 = decisionOf(A, model, env, blame, { caller: callerNow(), trust, item, facts });
   // a decision that names no consumer says who the fleet sees calling the service (consumerWords)
-  const D = D0 && !(A.operation.status.plan?.floor?.consumers?.length || item?.consumers?.length) ? decisionOf(A, model, env, blame, { callers: await fleetCallers(D0.svc), caller: callerNow(), trust, item }) : D0;
+  const D = D0 && !(A.operation.status.plan?.floor?.consumers?.length || item?.consumers?.length) ? decisionOf(A, model, env, blame, { callers: await fleetCallers(D0.svc), caller: callerNow(), trust, item, facts }) : D0;
   const next = D && handoverOf(D, inbox, envOfHeld);
   // cold test 15 C1: a delivered change says what it still needs outside Pacto beside "verified", from the one rule
   const sp = A.operation.status, to = sp.plan?.to || sp.pointer?.after || A.operation.spec.params?.to;

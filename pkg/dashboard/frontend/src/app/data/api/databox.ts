@@ -6,7 +6,7 @@ import { api } from '../../../lib/api.ts';
 import { cached } from '../core.ts';
 import { readEnvironments } from './fleet.ts';
 import { historyOf } from './changes.ts';
-import { pageRevision, loadIso, type Revs } from './entity.ts';
+import { pageRevision, loadIso, securityOf, type Revs } from './entity.ts';
 import { withQ, localStamp, plural, andList } from '../../kit/kit.ts';
 import { A } from '../../palette.ts';
 import { NO_PIT } from '../../kit/vocab.ts';
@@ -62,6 +62,20 @@ export async function effectsOf(service: string, to?: string, from?: string, env
   for (const [n, x] of a) x.host = routes?.find((r) => r.route === n)?.byEnv[env] || x.host;
   return [...[...a].filter(([n]) => !b.has(n)).map(([n, x]) => blockLine(service, 'add', n, x)), ...[...b].filter(([n]) => !a.has(n)).map(([n, x]) => blockLine(service, 'remove', n, x))];
 }
+// cold test 16 C4: what one gate renderer (verdict.ts changeGates) needs to say a gate's value against its threshold: the
+// readiness the version declares and the minimum it sets (its revision), and the open vulnerabilities the service page
+// lists (securityOf, the same record), so the gate and the service never disagree. Each is absent when unread.
+export type GateFacts = { min?: number | null; has?: number | null; openBy?: Record<string, number> | null };
+export async function gateFactsOf(service: string, to?: string): Promise<GateFacts> {
+  const [r, d] = await Promise.all([
+    to?.startsWith('sha256:') ? cached(`det:revision:${service}@${to}`, () => api.fleetEntityDetail('revision', `${service}@${to}`)).then((x) => (x?.entity.kind === 'revision' ? (x as unknown as { revision: { readiness?: { score?: number; minScore?: number } } }).revision : null), () => null) : null,
+    serviceOf(service).catch(() => null),
+  ]);
+  const sec = d?.entity.kind === 'service' ? securityOf((d as unknown as { service: Parameters<typeof securityOf>[0] }).service) : null;
+  return { min: r?.readiness?.minScore ?? null, has: r?.readiness?.score ?? null, openBy: sec ? { ...sec.open } : null };
+}
+export const withFacts = <G extends { type: string }>(gs: readonly G[], f: GateFacts | null | undefined): G[] =>
+  !f ? [...gs] : gs.map((g) => (g.type === 'readiness' ? { ...g, min: f.min ?? (g as { min?: number | null }).min ?? null, has: f.has } : g.type === 'vuln' ? { ...g, openBy: f.openBy } : g));
 // cold test 16 C2: the ONE change summary of a promotion, read by the confirm dialog, the decision page (before and after
 // Approve) and Home. It diffs what the TARGET environment runs now against the version being promoted, never against the
 // previous version: what it creates or removes there, every published version in between that ships with it, and the

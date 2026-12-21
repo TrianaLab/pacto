@@ -385,7 +385,7 @@ describe('a decision and a Stage', () => {
   it('folds the cause of a verdict that could not complete a call into its proof', () => {
     const verdicts = [{ gate: 'health', phase: 'verify', result: 'Unknown', message: "reading spans from Mira: the call failed; the verdict's cause says why", cause: 'dial tcp 10.0.0.1:5000: connect: connection refused' }];
     const D = decisionOf({ ...OP, explanation: { summary: 'waits for a person', verdicts } } as unknown as DeliveryOperation, modelOf(ENV, INBOX), ENV, null);
-    expect(D.checks!.map((c) => c.text), 'the words stay plain (cold test 10 B4)').toContain("Health: Can't tell, reading spans from Mira: the call failed; the verdict's cause says why. You accept it in the Approve dialog");
+    expect(D.checks!.map((c) => c.text), 'the words stay plain (cold test 10 B4)').toContain("Health: Can't tell, reading spans from Mira: the call failed; the verdict's cause says why. The approver accepts it in the Approve dialog");
     expect(D.checks!.find((c) => c.gate === 'health')?.cause, 'the failed call is kept beside them').toBe('dial tcp 10.0.0.1:5000: connect: connection refused');
   });
 
@@ -394,7 +394,7 @@ describe('a decision and a Stage', () => {
     expect(D.title).toBe('payments-service 1.5.0 to prod');
     expect(D.waits).toBe('Waiting for you because prod needs a person from team payments to approve.');
     expect(D.where.map((s) => [s.name, s.state])).toEqual([['dev', 'ok'], ['staging', 'ok'], ['prod', 'wait']]);
-    expect(D.checks!.map((c) => c.text)).toContain("Readiness: Can't tell, the check gave no reason. You accept it in the Approve dialog"); // the gate's id in words, never pacto.readiness, and never a bare unknown (delivery-28)
+    expect(D.checks!.map((c) => c.text)).toContain("Readiness: Can't tell, the check gave no reason. The approver accepts it in the Approve dialog"); // the gate's id in words, never pacto.readiness, and never a bare unknown (delivery-28)
     expect(D.facts).toContainEqual(['Proposed by', 'bob']);
     expect(D.acts.map((a) => a[1])).toEqual(['Approve', 'Reject']);
     expect(D.withdraw).toBe('withdraw:pay/payments-promote-2');

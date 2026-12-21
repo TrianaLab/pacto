@@ -855,7 +855,7 @@ export async function decisionPlan(id: string, read = api.deliveryOperation): Pr
   const planned = planOf(id, h && !h.consumers?.length && h.service ? await fleetCallers(h.service) : undefined);
   if (!planned || !p) return planned;
   // cold test 13 C7: What will happen lists the infrastructure the version creates or removes where it lands
-  const { storesOf, backupFindings, prereqsAt } = await import('./databox.ts');
+  const { storesOf, backupFindings, prereqsAt, gateFactsOf, withFacts } = await import('./databox.ts');
   const lands = h && (p.verb === 'approve' || p.verb === 'accept') && isPromote(h.type);
   // cold test 14 C5: a database that keeps no backup where the version lands warns here, from the Data section's one record
   // cold test 14 B3: what the version needs that Pacto does not make, from the one rule review and the service page read
@@ -864,7 +864,9 @@ export async function decisionPlan(id: string, read = api.deliveryOperation): Pr
   const sp0 = fx.length ? { ...planned, plan: [planned.plan[0], ...fx, ...planned.plan.slice(1)] } : planned;
   const sp1 = warns.length ? { ...sp0, warns } : sp0;
   const sp = pre.length ? { ...sp1, prereqs: pre } : sp1;
-  const cl = decisionChecklist(await read(p.ns, p.name).catch(() => null), h && !isRaise(h.type) ? gatesOfHeld(h) : [], h ? h.left ?? leftOf(h.namespace, h.stage) : null, h ? { svc: h.service ?? h.stage, env: envOfHeld(h) } : undefined);
+  // cold test 16 C4: the gates the decision page reads, with the same readiness and vulnerability facts
+  const facts = h && !isRaise(h.type) ? await gateFactsOf(h.service ?? h.stage, h.to).catch(() => null) : null;
+  const cl = decisionChecklist(await read(p.ns, p.name).catch(() => null), h && !isRaise(h.type) ? withFacts(gatesOfHeld(h), facts) : [], h ? h.left ?? leftOf(h.namespace, h.stage) : null, h ? { svc: h.service ?? h.stage, env: envOfHeld(h) } : undefined);
   // the operation's checks replace a raise's readiness fact, so the confirm step lists what the decision page lists
   return cl.length ? { ...sp, facts: (sp.facts ?? []).filter(([k]) => !k.endsWith(' gate')), checks: cl } : sp;
 }

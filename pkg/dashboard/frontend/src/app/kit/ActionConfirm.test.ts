@@ -8,7 +8,7 @@ import { ui } from '../ui.svelte.ts';
 let app: ReturnType<typeof mount> | undefined;
 afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
 const checks = [
-  { gate: 'waves', label: 'Progressive rollout', tri: "Can't tell", text: "Progressive rollout: Can't tell, at least 25% of the error budget remains. You accept it in the Approve dialog", why: 'at least 25% of the error budget remains' },
+  { gate: 'waves', label: 'Progressive rollout', tri: "Can't tell", text: "Progressive rollout: Can't tell, at least 25% of the error budget remains. The approver accepts it in the Approve dialog", why: 'at least 25% of the error budget remains' },
   { gate: 'check', label: 'Contract', tri: 'OK', text: 'Contract: OK' },
   { gate: 'person', label: 'Approval', tri: "Can't tell", text: 'Approval: waits for a person', wait: true },
 ];
