@@ -9,6 +9,7 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // writePattern is the pattern every write prompt states.
@@ -348,6 +349,9 @@ func findOfferingsStep(offerings string, s served) flowStep {
 	if s("pacto_fleet_entities") {
 		f = s.do("Find the offerings: call pacto_fleet_entities with consumable true"+eachOf("text", offerings)+". "+
 			"Each row's consumable lists the providers with version, digest, parameters and a snippet. A partial answer means a missing offering is unknown.", "pacto_fleet_entities")
+		if s("pacto_block_list") { // cold test r17 C24: an empty consumable list is no dead end
+			f.text += " When it lists none, call " + fleet.NoneConsumableNextMCP + ": it lists every offering the catalog holds, whatever its acceptance, and the plan checks the one you pick."
+		}
 	}
 	if !s("pacto_block_get") {
 		f.text += " An installation that imported the starter catalog offers " + block.StarterOfferings + "."

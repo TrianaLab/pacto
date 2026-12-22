@@ -1,8 +1,10 @@
 package fleet
 
 import (
+	"fmt"
 	"slices"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -137,6 +139,7 @@ func boundSources(ss []SourceState) ([]SourceState, bool) {
 // whole answer, not one entity, so the cap never drops them: past the cap
 // they take the last kept places, in order.
 func BoundLimitations(ls []Limitation) ([]Limitation, bool) {
+	ls = foldOwnerBlocked(ls)
 	if len(ls) <= MaxMetaLimitations {
 		return ls, false
 	}
@@ -155,6 +158,37 @@ func BoundLimitations(ls []Limitation) ([]Limitation, bool) {
 		kept = append(kept, l)
 	}
 	return kept, true
+}
+
+// foldOwnerBlocked folds the per-service owner limitations of ls
+// (ownerBlockedLimitations), when more than maxConsumableNames services
+// share one code, into one limitation in place of the first: the count of
+// services and some of their names (cold test r17 C24). One per service
+// floods an answer and hides every other limitation.
+func foldOwnerBlocked(ls []Limitation) []Limitation {
+	why := map[string]string{
+		LimitationOwnerDeclarationUnverified: "set an owner the owner rule could not check",
+		LimitationOwnerDeclarationRefused:    "set an owner their signer may not set",
+	}
+	names := map[string][]string{}
+	for _, l := range ls {
+		if name, _, ok := strings.Cut(l.Message, ": "); ok && why[l.Code] != "" && l.Source == "fleet" {
+			names[l.Code] = append(names[l.Code], name)
+		}
+	}
+	out, folded := make([]Limitation, 0, len(ls)), map[string]bool{}
+	for _, l := range ls {
+		n := names[l.Code]
+		switch {
+		case len(n) <= maxConsumableNames || l.Source != "fleet" || !strings.Contains(l.Message, ": "):
+			out = append(out, l)
+		case !folded[l.Code]:
+			uniq := slices.Compact(slices.Sorted(slices.Values(n)))
+			l.Message = fmt.Sprintf("%d services have registry revisions that %s, so that owner is not used: %s", len(uniq), why[l.Code], someNamesOf(uniq, ", "))
+			out, folded[l.Code] = append(out, l), true
+		}
+	}
+	return out
 }
 
 // keptPastCap says whether l is about the whole answer and survives the cap.
