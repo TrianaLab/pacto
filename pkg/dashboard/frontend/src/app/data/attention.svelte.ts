@@ -192,7 +192,8 @@ export function nextOf(A: Attention | null, svc: string, ver = '', envs?: readon
   // a version's next step is a promotion: an operation with no version (a restore) is decided, never "next"
   const d = (A?.decide ?? []).filter((x) => x.svc === svc && !!x.ver && !x.newer && (!ver || x.ver === ver))[0]; // a replaced decision is never next
   if (d) return { text: `Next: ${d.acts.length ? 'approve' : 'a person approves'} ${d.ver || ver} into ${d.env}.`, href: d.href, act: d.acts.length ? `Approve ${d.ver || ver} into ${d.env}` : `See ${d.ver || ver} at ${d.env}` };
-  if (envs && !envs.length) return { text: `Next: choose where ${svc} runs. ${deliverWords(envs)}`, href: '#/build/path', act: `Choose where ${svc} runs` };
+  // cold test 17 M4: the next step says what to do, never Review's "Publishing does not deliver it" a second time
+  if (envs && !envs.length) return { text: `Next: choose where ${svc} runs. It runs nowhere until you do, and each place you choose waits for an approval.`, href: '#/build/path', act: `Choose where ${svc} runs` };
   if (!ver) return null;
   return { text: `Next: deliver ${ver}. ${deliverWords(null).replace(/\.$/, '')}, which shows up on ${svc}'s page and in Delivery.`, href: `#/services/${encodeURIComponent(svc)}`, act: `Follow ${ver} to production` };
 }

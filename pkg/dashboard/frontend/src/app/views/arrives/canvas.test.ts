@@ -476,6 +476,9 @@ describe('the canvas model (#452 Lane M)', () => {
   it('B3/C5: reads the version a plan publishes; C2: fills in the Secret name', () => {
     expect(versionOf('pactoVersion: "2.4"\nservice:\n  name: a\n  version: 1.9.0\n  owner: team\n')).toBe('1.9.0');
     expect(versionOf('')).toBe('');
+    // cold test 16 M10: a new service's plan writes service as a flow mapping, and its publish button names the version
+    expect(versionOf('pactoVersion: "2.6"\nservice: {name: zz-new, version: 0.1.0, owner: {team: payments}}\n')).toBe('0.1.0');
+    expect(versionOf('service: {name: a, owner: {team: t}}\n')).toBe('');
     expect(versionOf('service:\n  owner: t\nother:\n  version: 9\n')).toBe('');
     expect(versionOf('service:\n' + '\t\t\n'.repeat(50000) + 'x')).toBe('');
     expect(secretName('{name}-app', 'orders-db')).toBe('orders-db-app');

@@ -625,6 +625,8 @@ export function withAttached(s: Sch, tune: readonly Tune[], attached: (offering:
 export function versionOf(decl: string): string {
   let inService = false;
   for (const line of decl.split('\n')) {
+    // cold test 16 M10: a new service's plan writes service as one flow mapping ({name: x, version: 0.1.0, ...})
+    if (line.startsWith('service:') && line.includes('{')) { const m = /[{,]\s*version:\s*["']?([^\s"',}]+)/.exec(line); if (m) return m[1]; continue; }
     if (/^service:\s*$/.test(line)) { inService = true; continue; }
     if (!inService) continue;
     if (!/^[ \t]/.test(line)) { if (line.trim()) inService = false; continue; }
