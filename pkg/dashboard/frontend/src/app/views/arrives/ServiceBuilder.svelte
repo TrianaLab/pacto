@@ -444,7 +444,7 @@
   $effect(() => { const f = qp.get('focus'); const n = f ? c.nodes.find((x) => x.name === f) : undefined; if (!n || focused.has(f!)) return; untrack(() => { focused.add(f!); sel = n.id; }); });
   // Fix on an invalid contract opens the block its first error is about with that field selected (cold test 11 B2): the
   // field's input in the block's form, or its public address
-  $effect(() => { const k = qp.get('field'), f = qp.get('focus'); if (!k || !f || !sel || once.has(`field:${f}.${k}`)) return; untrack(() => { once.add(`field:${f}.${k}`); void focusField(() => { const side = document.querySelector('.cb-side'); return side?.querySelector<HTMLElement>(`[name="p.${CSS.escape(k)}"]`) ?? (k === 'host' ? side?.querySelector<HTMLElement>('[data-cb-addr] input') : null); }); }); });
+  $effect(() => { const k = qp.get('field'), f = qp.get('focus'); if (!k || !f || !sel || once.has(`field:${f}.${k}`)) return; untrack(() => { once.add(`field:${f}.${k}`); void focusField(() => { const side = document.querySelector('.cb-side'); return side?.querySelector<HTMLElement>(`[name="p.${CSS.escape(k)}"]`) ?? (k === 'host' ? side?.querySelector<HTMLElement>('[data-cb-addr] input') : null); }, 100); }); }); /* a deep link waits up to 10 s for the field: a block's form draws once its offering's entries are read, later on a busy host */
   // The doors that open the builder with something to do (one flow for every way to add to a service):
   //   ?add=<offering>   Offerings > Request, and a service page's Add: that offering added to the service, once
   //   ?find=<words>     Add a database: the Add list searched for it
