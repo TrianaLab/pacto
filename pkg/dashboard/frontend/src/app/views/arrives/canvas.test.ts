@@ -3,6 +3,7 @@ import { cronWords } from '../../kit/cron.ts'; // cold test 16 C7: the schedule 
 import { load } from 'js-yaml';
 import { toYaml, serviceSchema, pickMatch, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, newDrafts, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, routeApartCheck, connectWarn, addressesOf, tunable, attachablesOn, svcGroupOrder, domainCheck, routeStatus, domainWords, templateName, paletteMatch, nameRank, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, NOT_CONNECTED, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, rankedTargets, unconnectedOf, looseOf, titled, unconnectedWords, node, tlsOf, tlsVars, tlsSnippet, tlsSnippets, tlsSecret, resourceName, attachName, boxRunWords, otherSvcNote, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
 import { hostError } from '../../data/prereq.ts';
+import { NO_PIT } from '../../kit/vocab.ts';
 import type { Off, Gp } from '../../data/api/offerings.ts';
 import { scene, shapeOf, SHAPE, type INode } from '../../iso/geo.ts';
 
@@ -629,7 +630,8 @@ describe('the canvas model (#452 Lane M)', () => {
       { k: 'note', kind: 'any' },
     ] as never });
     // C7 (cold test 3): the database's own retention is said once as what it is, the write-ahead log, and what a backup adds
-    expect(youGet(pg)).toBe('class small, storage 10 GiB, version 16, point-in-time restore needs a backup bucket: it returns to any moment, where a restore returns only to a finished backup, and no bucket is set yet');
+    // R18-45 / R18-53: lane s's one NO_PIT sentence, said as no blocker
+    expect(youGet(pg)).toBe(`class small, storage 10 GiB, version 16, ${NO_PIT} (this does not stop you publishing)`);
     // cold test 11 B3: the log is promised only with the bucket it is archived in
     expect(youGet(pg, { backupBucket: 'archive' })).toBe('class small, storage 10 GiB, version 16, its changes recorded in archive for 7 days, so it can return to any moment up to 7 days back (a backup block adds scheduled copies kept elsewhere)');
     // a backup's schedule in words first, never raw cron, and its method by the label its schema gives (cold test 11 C16)

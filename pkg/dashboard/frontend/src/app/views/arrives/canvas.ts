@@ -64,8 +64,8 @@ export type Canvas = { id?: string; env: string; scope?: string; by?: string; at
 // one pair the kernel answers: the attachable offering lands on target (an offering name, service or environment) at input
 export type AttachPair = { attachable: string; target: string; input: string; environments?: string[] | null; hint?: boolean };
 
-const NAME = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/;
-export const validName = (n: string) => n.length <= 63 && NAME.test(n);
+// V04: the one name rule every form reads (kit/validation.ts), so the builder's Name field and the title it drives agree
+export { validName } from '../../kit/validation.ts';
 // a name no node of the canvas has yet: base, else base-2, base-3, ...
 export function uniqName(c: Canvas, base: string): string {
   const b = (base.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '') || 'block').slice(0, 56);
@@ -1054,7 +1054,7 @@ export function youGet(o: Pick<Off, 'tune'>, vals: Readonly<Record<string, unkno
     if (/Millis$/.test(leaf) && Number.isFinite(Number(v))) return `${Number(v) / 1000} CPU`; // a sentence says 0.5 CPU, the form's unit note reads 1000 = one CPU
     // cold test 11 B3: the write-ahead log is archived only into a backup bucket, the rule the recovery record reads
     // (delivery.ListContinuousLogs): without one the words never promise a moment it cannot return to
-    if (leaf === 'backupRetentionDays') return bucket ? `its changes recorded in ${bucket} for ${v} days, so it can return to any moment up to ${v} days back (a backup block adds scheduled copies kept elsewhere)` : NO_PIT; // cold test 13 C14, 14 C6: never "no backup" beside an attached backup
+    if (leaf === 'backupRetentionDays') return bucket ? `its changes recorded in ${bucket} for ${v} days, so it can return to any moment up to ${v} days back (a backup block adds scheduled copies kept elsewhere)` : `${NO_PIT} (this does not stop you publishing)`; // R18-45 / R18-53: lane s's NO_PIT sentence, said as no blocker; cold test 13 C14, 14 C6: never "no backup" beside an attached backup
     const label = o.tune.find((t) => t.k === k)?.p?.labels?.[v];
     return `${inSentence(labelOf(k))} ${label ? inSentence(label) : valueWords(v)}${unitOf(k) ? ` ${unitOf(k)}` : ''}`;
   }).join(', ');
