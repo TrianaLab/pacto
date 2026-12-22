@@ -48,7 +48,7 @@
   import { prereqsOf, inCluster, internalIssuer, resolvedBy, blocksOfRevision, type PBlock } from '../../data/prereq.ts';
   import { edLoad, edSave, edGraph, edAvail, availIn, mapChanges, mapYaml, edDiff, readMap, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
   import { byEnvOrder } from '../../data/api/delivery.ts';
-  import { uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, dependsOnly, connect, changesOf, loadCanvas, newDrafts, saveCanvas, paletteOf, NOT_OFFERED, nameRank, svcGroupOrder, markPublished, gpRef, codeOf, loadPos, savePos, scopeLayout, freeCell, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, blockedOf, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, withAttached, versionOf, templateName, serviceSchema, pickMatch, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, looseOf, titled, kindSaid, dnsWords, attachName, boxRunWords, otherSvcNote, attachDefaults, gatewayNote, routeApartCheck, connectWarn, routeWords, addressesOf, tunable, domainCheck, type GwFacts, type Where, issuerHint, defaultIssuer, blockCodeOf, prereqBlocks, standingPick, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
+  import { uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, dependsOnly, connect, changesOf, loadCanvas, newDrafts, saveCanvas, paletteOf, nameRank, svcGroupOrder, markPublished, gpRef, codeOf, loadPos, savePos, scopeLayout, freeCell, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, blockedOf, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, withAttached, versionOf, templateName, serviceSchema, pickMatch, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, looseOf, titled, kindSaid, dnsWords, attachName, boxRunWords, otherSvcNote, attachDefaults, gatewayNote, routeApartCheck, connectWarn, routeWords, addressesOf, tunable, domainCheck, type GwFacts, type Where, issuerHint, defaultIssuer, blockCodeOf, prereqBlocks, standingPick, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
   import { guardLeave, pathOf, type Route } from '../../router.ts';
 
   // svc: the service it edits ('' at Build > Build a service until one is picked or started); embedded: drawn inside the
@@ -756,7 +756,7 @@
   let startMenu = $state(false);
   let helpOn = $state(false);
   function place(item: PaletteItem, onto = '') {
-    if (item.muted) { say(`${item.label} is ${item.muted}${item.muted === NOT_OFFERED ? ': a service names nothing from it, so it adds no change here' : ': accept it in Build first'}.`); return; }
+    if (item.muted) { say(`${item.label} is ${item.muted}: accept it in Build first.`); return; }
     if (item.gp) { startFrom(item.gp); return; }
     const o = offs.find((x) => x.n === item.offering);
     if (!o) return;

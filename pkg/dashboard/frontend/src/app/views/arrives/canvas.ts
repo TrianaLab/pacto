@@ -684,11 +684,8 @@ export const saveCanvas = (c: Canvas | null, undo: readonly string[] = []) => {
 // model: the isometric model the item stands as on the room, drawn beside its name
 // sum: its one-line summary, the words its Offerings card shows (cold test 2 M1)
 export type PaletteItem = { key: string; label: string; group: string; model: string; offering?: string; gp?: Gp; muted?: string; words?: string; sum?: string };
-// a declared offering no provider offers for a service to consume (no consume snippet: an environment offering, which an
-// environment runs on, or one whose provider is not read): placing it would publish no change, so the list mutes it
-export const NOT_OFFERED = 'not offered for a service to use';
 export function paletteOf(offs: readonly Off[], gps: readonly Gp[]): PaletteItem[] {
-  const out: PaletteItem[] = offs.map((o) => { const model = offModel(o, o.n), group = groupOf(o); return { key: `off:${o.n}`, label: o.n, sum: o.summary, group, model, offering: o.n, words: [o.n, group, o.fam, o.cat, o.summary, SYN[model], SYN[o.n]].filter(Boolean).join(' ').toLowerCase(), ...(o.prov === 'inferred' ? { muted: 'not offered yet' } : !o.requestable ? { muted: NOT_OFFERED } : {}) }; });
+  const out: PaletteItem[] = offs.map((o) => { const model = offModel(o, o.n), group = groupOf(o); return { key: `off:${o.n}`, label: o.n, sum: o.summary, group, model, offering: o.n, words: [o.n, group, o.fam, o.cat, o.summary, SYN[model], SYN[o.n]].filter(Boolean).join(' ').toLowerCase(), ...(o.prov === 'inferred' ? { muted: 'not offered yet' } : {}) }; });
   for (const g of gps) out.push({ key: `gp:${g.n}`, label: g.n, sum: g.summary, group: 'Golden paths', model: 'service', gp: g, ...(g.prov === 'inferred' ? { muted: 'not accepted yet' } : {}) });
   return out.sort((a, b) => a.group.localeCompare(b.group) || a.label.localeCompare(b.label));
 }
