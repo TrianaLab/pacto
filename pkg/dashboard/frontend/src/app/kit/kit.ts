@@ -296,6 +296,6 @@ export const isTeamLabel = (l: string | undefined): l is string => !!l && !/^\d+
 export function askedToFix(who: string | undefined): string {
   if (!who) return 'Its contract names no owner yet, so anyone who may change it can fix it.';
   if (isTeamLabel(who)) return `The ${who} team is asked to fix it.`;
-  const n = who.match(/^(\d+) owners claim it$/)?.[1];
+  const n = (who as string).match(/^(\d+) owners claim it$/)?.[1];
   return n ? `${n} teams claim it and disagree, so any of them can fix it; settling the owner comes first.` : 'Only contacts are named, no team, so anyone who may change it can fix it.';
 }
