@@ -639,7 +639,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await open(page, `#/services/${SVC}`);
     await expect(view(page).locator('[data-svc-nodata]'), 'an empty Data section says so').toHaveText(/This service has no database yet/, { timeout: 20_000 });
     await expect(view(page).locator('[data-svc-data-add]')).toHaveAttribute('href', `#/services/${SVC}?edit=1&find=database`);
-    await expect(view(page).locator('#s-uses-h [data-svc-addres]')).toHaveText('Add resource');
+    await expect(view(page).locator('#s-uses-h [data-svc-addres]')).toHaveText('Add a dependency');
     await expect(view(page).getByText(`Edit what ${SVC} uses`), 'no second entry point under the drawing').toHaveCount(0);
     await view(page).locator('[data-svc-change]').click();
     await expect(view(page).locator('.cb-root')).toBeVisible();
@@ -950,7 +950,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await open(page, `#/services/${SVC}`);
     // C10: Change and try… is a primary action beside Change, never under More; cold test 15 C10: it says a change comes first
     const t = page.locator('main .view.on .ph-actions [data-svc-change] + [data-svc-try]');
-    await expect(t).toHaveText('Change and try…');
+    await expect(t).toHaveText('Try a change first'); // V29b: said apart from Change
     await expect(t).toHaveAttribute('data-href', `#/services/${SVC}?edit=1&try=1`);
     await t.click();
     await ready(page);

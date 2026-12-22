@@ -597,7 +597,7 @@ describe('the frame on every entity page', () => {
     // cold test 13 B6: Uses waits for the one read that sorts the blocks; Data sits above, in the one place every load draws it
     expect(document.querySelector('[data-svc-uses-reading]')?.textContent).toBe('Reading what payments-service uses…');
     await vi.waitFor(() => expect(document.querySelector('[data-svc-uses-reading]')).toBeNull());
-    expect(heads().slice(0, 5)).toEqual(['Data Add data', 'To do', 'What is around payments-service, and does every version fit?', 'Uses 3 Add resource', 'Is called by 1']);
+    expect(heads().slice(0, 5)).toEqual(['Data Add a data store', 'To do', 'What is around payments-service, and does every version fit?', 'Uses 3 Add a dependency', 'Is called by 1']);
     // r4 M18: the callers and the link to the drawing never sit side by side in one line
     expect(document.querySelector('.svc-by a[href="#svc-map"]')).toBeNull();
     expect(document.querySelector('[data-svc-seemap]')?.textContent).toBe('See them in the drawing');
@@ -617,7 +617,7 @@ describe('the frame on every entity page', () => {
     const b = btns();
     // cold test 3 C10: one name for adding a resource (Add resource), and Try in a temporary environment beside Change
     expect(b).not.toContain('Request a resource');
-    expect(document.querySelector('.ph-actions [data-svc-change] + [data-svc-try]')?.textContent, 'cold test 15 C10: a change comes first').toBe('Change and try…');
+    expect(document.querySelector('.ph-actions [data-svc-change] + [data-svc-try]')?.textContent, 'cold test 15 C10: a change comes first').toBe('Try a change first');
     expect(document.querySelector('[data-svc-try]')?.tagName).toBe('BUTTON');
     expect(document.querySelector('[data-svc-try]')?.getAttribute('data-href')).toBe('#/services/payments-service?edit=1&try=1');
     for (const a of ['View file', 'Retire version 2.1.0', 'Deprecate service', 'Remove request postgresql', 'Remove request objectstore', 'Rescan in CI', 'Previous page', 'Next page']) expect(b).toContain(a);
