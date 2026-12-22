@@ -1,0 +1,1 @@
+import{xo as e}from"./index-DvjdFfSO.js";import{t}from"./NotFound-KSkm_Sz2.js";var n=e({default:()=>r});function r(e){t(e,{kind:`Page`})}export{n,r as t};
