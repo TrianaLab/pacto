@@ -893,6 +893,9 @@
   const PV_START = 'pacto:pv-start:';
   const pvSince = $derived.by(() => { try { return pv ? localStorage.getItem(PV_START + pv.environment) ?? '' : ''; } catch { return ''; } });
   let pvErr = $state<Refusal | null>(null);
+  // a try the contract refuses at one block's values ("configuration <name>: …") opens that block's settings: the notice
+  // names the way forward, never a dead end
+  const pvFix = $derived.by(() => { const m = pvErr?.message.match(/\bconfiguration ([\w.-]+):/); return m ? c.nodes.find((x) => x.name === m[1]) : undefined; });
   let pvBusy = $state(false);
   let pvState = $state('');
   // Draft shows what you are building; Preview shows the same boxes live in the preview's temporary environment
@@ -1230,7 +1233,7 @@
         <!-- cold test 12 C1: the one Attach to picker, by pointer or keyboard; Esc or Not now leaves the block unattached -->
         {#if asking}{@const a = node(c, asking?.from ?? '')}<div class="cb-picker" role="group" aria-labelledby="cb-pick-h" data-cb-picker data-cb-picker-standing={choices ? undefined : '1'} bind:this={pickEl}><b id="cb-pick-h">{a && attachable(a.offering, P) ? `Attach ${a.name} to` : `Connect ${a?.name ?? ''} to`}</b>{#each asking?.ids ?? [] as t, i (t)}<button type="button" class="btn sm" class:primary={i === 0} data-cb-choice={node(c, t)?.name ?? t} onclick={() => { const f = !!choices?.fold; from = asking?.from ?? ''; join(t, '', false, f); }}>{choiceName(t)}</button>{/each}<button type="button" class="btn sm" data-cb-pickcancel onclick={() => { if (!choices && asking) notNow = new Set([...notNow, asking.from]); choices = null; say(a ? `${a.name} stays unattached for now: its Attach to… waits under Your changes and on its panel.` : ''); }}>Not now</button></div>{/if}
         {#if flow.published.length && flow.refused}<p class="cb-st-err" data-cb-next="1">{flow.refused.message}. {plural(left, 'change')} left: <button type="button" class="linkb" onclick={nextRound}>publish them</button></p>
-        {:else if pvErr}<p class="cb-st-err" role="alert" data-cb-pverr data-code={pvErr.code}>{pvErr.message}</p>
+        {:else if pvErr}<p class="cb-st-err" role="alert" data-cb-pverr data-code={pvErr.code}>{pvErr.message}{#if pvFix}{@const n = pvFix}{' '}<button type="button" class="linkb" data-cb-pvfix onclick={() => { sel = n.id; tab = 'settings'; pvErr = null; }}>Change {n.name}</button>{/if}</p>
         {:else}{#if tryDoor && !pv && scope && sentences.length && !routed}<p class="more" data-cb-noaddr>The temporary environment will have no address: {scope} has no route in this change. You can still check it through its status and logs.</p>{/if}<p class="more" role="status" aria-live="polite" data-cb-msg>{#if probe.busy}<span>Checking the change… </span>{/if}{msg || tryHint}{#if !msg && pv && phase?.state === 'published'}{' '}<button type="button" class="btn sm" data-cb-pvdiscard-hint onclick={discard}>Discard {pv.environment}</button>{/if}{#if need}{' '}<button type="button" class="btn sm" data-cb-need={need} onclick={() => { pq = need; palOpen = true; reveal(() => pqEl); }}>Find {need} to add</button>{/if}{#if msgAct}{' '}<button type="button" class="btn sm" data-cb-msgact={msgAct.key} onclick={msgAct.run}>{msgAct.label}</button>{/if}{#if fixSel && node(c, fixSel)}{' '}<button type="button" class="btn sm" data-cb-fixsel={node(c, fixSel)?.name} onclick={() => { sel = fixSel; say(''); }}>Select {node(c, fixSel)?.name}</button>{/if}</p>{/if}
       </div>
     </div>
