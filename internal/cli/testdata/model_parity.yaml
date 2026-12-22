@@ -305,7 +305,7 @@ crud:
       api: fleet-create-service
       mcp: pacto_block_plan
       cli: block plan
-      dashboard: {route: "#/build/service?gp=<name>", file: views/arrives/ServiceBuilder.svelte, marker: "if (gp) startFrom(gp)"}
+      dashboard: {route: "#/build/service?gp=<name>", file: views/arrives/ServiceBuilder.svelte, marker: "if (gp) { startFrom(gp);"}
       journey: "e2e-functional/journeys/audit.spec.ts: [UC-GP-CREATE] happy: publish from the golden path"
     read:
       api: fleet-service-detail
@@ -1153,7 +1153,7 @@ crud:
       api: fleet-create-service
       mcp: pacto_block_publish
       cli: publish
-      dashboard: {route: "#/build/service?gp=<name>", file: views/arrives/ServiceBuilder.svelte, marker: "if (gp) startFrom(gp)"}
+      dashboard: {route: "#/build/service?gp=<name>", file: views/arrives/ServiceBuilder.svelte, marker: "if (gp) { startFrom(gp);"}
       journey: "e2e-functional/journeys/audit.spec.ts: [UC-GP-CREATE] happy: publish from the golden path"
     read:
       api: delivery-published

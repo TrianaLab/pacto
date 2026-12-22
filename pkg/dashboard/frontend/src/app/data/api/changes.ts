@@ -197,3 +197,12 @@ export const compareToken = (x: string) => {
   const run = /^running in (.+)$/.exec(s);
   return run ? `running:${run[1]}` : s === 'last breaking' ? 'last-breaking' : s === 'first version' ? 'first' : s;
 };
+
+// A service's one versions list for its Overview (unified audit round 2, V07, RC06): its revisions and what each target
+// runs, read as the Changes page reads them; null when Pacto cannot resolve the service.
+export async function serviceVersions(name: string): Promise<VerRow[] | null> {
+  const s = await resolve('service', name).catch(() => null);
+  if (!s || s === 'ambiguous') return null;
+  const revs = await revisionsOf(s).catch(() => [] as Rev[]);
+  return versionsOf(revs, s.running?.length ? s.running : s.version ? [{ v: s.version, env: '' }] : []);
+}

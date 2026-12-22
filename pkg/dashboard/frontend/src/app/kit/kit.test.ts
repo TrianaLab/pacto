@@ -185,3 +185,39 @@ describe('lineDiff', () => {
     expect(lineDiff(was, was)).toBe('');
   });
 });
+
+// V44 detector: a state glyph is drawn once, never as the kit glyph followed by the same glyph in the text ("✓ ✓ Published")
+import { readFileSync as rf, readdirSync as rd, statSync as stt } from 'node:fs';
+import { join as jn } from 'node:path';
+it('no glyph is doubled by its text', () => {
+  const files = (d: string): string[] => rd(d).flatMap((f) => { const p = jn(d, f); return stt(p).isDirectory() ? files(p) : p.endsWith('.svelte') ? [p] : []; });
+  const bad = files('src/app').flatMap((f) => [...rf(f, 'utf8').matchAll(/>([✓✕▲⧗])<\/span>\s*(?:<[^>]+>\s*)*\1/g)].map((m) => `${f}: ${m[0].slice(0, 60)}`));
+  expect(bad).toEqual([]);
+});
+
+// V39b: an opened panel scrolls into view and takes focus
+import { reveal } from './post.ts';
+it('reveal brings an opened panel into view and focuses it', async () => {
+  const el = document.createElement('section'); document.body.append(el);
+  let seen = false; el.scrollIntoView = () => { seen = true; };
+  reveal(el);
+  await new Promise((r) => requestAnimationFrame(() => r(null)));
+  expect(seen).toBe(true);
+  expect(document.activeElement).toBe(el);
+  el.remove();
+});
+
+// V03 (RC02): a page with no draft control promises no draft
+import { ownerOnlySaid } from './kit.ts';
+it('the owner line promises drafts only where a draft control exists', () => {
+  expect(ownerOnlySaid('team-platform')).toContain('drafts they review');
+  expect(ownerOnlySaid('team-platform', false)).toBe('Owned by team platform. Only they change it.');
+});
+
+// V38 (RC42): one glossary record: every key once (a duplicate crashes the Glossary), and the terms testers met unexplained
+import { GLOSSARY as GLOSS_ALL } from './kit.ts';
+it('the glossary holds each term once and explains applier, WAL, member, re-approve and canvas', () => {
+  const ks = GLOSS_ALL.map((e) => e.k);
+  expect(ks.length).toBe(new Set(ks).size);
+  for (const t of ['applier', 'wal archive', 'member cluster', 're-approve', 'canvas']) expect(GLOSS_ALL.some((e) => e.t.toLowerCase() === t), t).toBe(true);
+});

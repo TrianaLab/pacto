@@ -39,6 +39,7 @@ config.yaml
 # Node (Changesets release tooling)
 /node_modules/
 release/units/*/node_modules/
+/pkg/dashboard/node_modules/
 
 # Generated bundle artifacts (created by make targets / pacto generate)
 pactos/pacto-dashboard/interfaces/openapi.json

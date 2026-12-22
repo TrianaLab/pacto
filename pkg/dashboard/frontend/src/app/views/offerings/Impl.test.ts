@@ -180,19 +180,34 @@ it('counts the services an adapter change moves', async () => {
   const pick = document.querySelector<HTMLSelectElement>('[role=dialog] [data-bind-pick]')!;
   pick.value = 'oci://r/aws-rds:2.0.0@sha256:z'; pick.dispatchEvent(new Event('change', { bubbles: true })); await settle();
   // cold test 17 C16: a count over every environment never sits beside a narrower scope
-  expect(document.querySelector('[role=dialog] [data-bind-moves]')!.textContent).toBe('64 services use it; those that run in prod move. Plan the change to count them.');
+  expect(document.querySelector('[role=dialog] [data-bind-moves]')!.textContent).toBe('64 services use it; those that run in prod move, and the plan lists each.');
   const { movesSaid } = await import('../../data/api/offerings.ts');
   expect(movesSaid(1, ['test', 'prod'])).toBe('1 service moves, in test and prod.');
   expect(movesSaid(0, [])).toBe('No service uses it yet, so nothing moves now.');
-  expect(movesSaid(68, ['dev', 'staging'], ['dev', 'staging', 'test', 'prod'])).toBe('68 services use it; those that run in dev and staging move. Plan the change to count them.');
+  expect(movesSaid(68, ['dev', 'staging'], ['dev', 'staging', 'test', 'prod'])).toBe('68 services use it; those that run in dev and staging move, and the plan lists each.');
   expect(movesSaid(68, ['test', 'prod'], ['test', 'prod'])).toBe('68 services move, in test and prod.');
+});
+
+// cold test 18 R18-10 (RC05): Plan stays off while a required field of the picked adapter is empty and says which
+it('keeps Plan off and names the empty required fields of the picked adapter', async () => {
+  vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [{ kind: 'interface', key: 'postgresql', label: 'postgresql', canonical: { adapters: ['acme/aws-rds'], offerings: [] } }] } as never);
+  vi.spyOn(api, 'fleetEntityDetail').mockRejectedValue(new Error('unread'));
+  vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [{ kind: 'adapter', name: 'aws-rds', ref: 'oci://r/aws-rds:2.0.0@sha256:z' }] } as never);
+  vi.spyOn(api, 'blockGet').mockResolvedValue({ kind: 'adapter', name: 'aws-rds', ref: 'x', inputSchema: { type: 'object', required: ['region', 'subnetGroup'], properties: { region: { type: 'string', 'x-pacto-owner': 'platform' }, subnetGroup: { type: 'string', 'x-pacto-owner': 'platform' } } } } as never);
+  at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } });
+  at(ImplEdit as never, { impl, name: 'postgresql', bind: 'prod', users: 64, envs: ['test', 'prod'] }); await settle();
+  await vi.waitFor(() => expect(document.querySelectorAll('[role=dialog] [data-bind-pick] option').length).toBe(2));
+  const pick = document.querySelector<HTMLSelectElement>('[role=dialog] [data-bind-pick]')!;
+  pick.value = 'oci://r/aws-rds:2.0.0@sha256:z'; pick.dispatchEvent(new Event('change', { bubbles: true })); await settle();
+  await vi.waitFor(() => expect(document.querySelector('[role=dialog] [data-why-disabled]')?.textContent).toMatch(/^Fill in .*region.* and .*subnet group.* to plan the change\.$/i));
+  expect(document.querySelector<HTMLButtonElement>('[role=dialog] [data-bind-plan]')!.disabled).toBe(true);
 });
 
 // cold test 12 C22, 13 C24: the plan's checks read one line each, with the field and the next step, never one paragraph
 it('lists each check the plan could not pass alone on its own line, with its field path and next step', async () => {
   vi.spyOn(api, 'blockGet').mockResolvedValue({ kind: 'adapter', name: 'aws-rds', ref: 'x', inputSchema: { type: 'object', properties: {} } } as never);
   vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'offering', declarations: '', intentDigest: 'sha256:b', refusals: [], files: {},
-    checks: [{ code: 'AdapterNotConformant', path: 'adapters.prod.ref', message: 'Pacto could not prove aws-rds conforms', next: 'pacto adapter prove aws-rds' }, { code: 'SensitiveEdit', message: 'only a person changes how an offering is built' }],
+    checks: [{ code: 'AdapterNotConformant', path: 'adapters.prod.ref', message: 'Pacto could not prove aws-rds conforms', next: 'pacto adapter prove aws-rds' }, { code: 'SensitiveEdit', message: 'only a person changes how an offering is built' }, { code: 'CertificateUnattached', message: 'CERTIFICATE_UNATTACHED raw', next: 'attach it', person: 'A person checks that the certificate is attached to a gateway' }],
     notes: [{ code: 'ParameterNotDeclared', path: 'adapters.prod.values.subnetGroup', message: 'm' }] } as never);
   at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } });
   const t = at(ImplEdit as never, { impl, name: 'postgresql' });
@@ -206,12 +221,15 @@ it('lists each check the plan could not pass alone on its own line, with its fie
   expect(plan.disabled).toBe(false);
   plan.click(); await settle();
   const rows = [...document.querySelectorAll('[role=dialog] [data-plan-check]')];
-  expect(rows.map((r) => r.getAttribute('data-plan-check'))).toEqual(['AdapterNotConformant', 'SensitiveEdit']);
+  expect(rows.map((r) => r.getAttribute('data-plan-check'))).toEqual(['AdapterNotConformant', 'SensitiveEdit', 'CertificateUnattached']);
   // cold test 15 C13: the line names the field in words; its raw path and a CLI next step stay behind Code
   expect(rows[0].querySelector('.s')!.textContent).toBe('Adapter in prod');
   expect(document.querySelector('[role=dialog] [data-check-code="AdapterNotConformant"]')!.textContent).toBe('adapters.prod.ref · pacto adapter prove aws-rds');
   expect(rows[1].querySelector('.t1')!.textContent).toBe('only a person changes how an offering is built.');
-  expect(document.querySelector('[role=dialog] [data-plan-checks] + [role=status]')!.textContent).toMatch(/^Pacto could not pass these 2 checks alone: a person decides them\./);
+  // R18-11: a check with the server's person sentence reads that sentence, and no second Next beside it
+  expect(rows[2].querySelector('.t1')!.textContent).toBe('A person checks that the certificate is attached to a gateway.');
+  expect(rows[2].querySelector('.s')!.textContent).toBe('');
+  expect(document.querySelector('[role=dialog] [data-plan-checks] + [role=status]')!.textContent).toMatch(/^Pacto could not pass these 3 checks alone: a person decides them\./);
 });
 
 // builder round 10 B7: Allowed cloud accounts beside Change adapter, a list editor planned at allowedAccounts
@@ -261,6 +279,8 @@ it('turns every How it is built editor into a proposal, its action named, with t
     expect(ask).toHaveBeenCalledWith(expect.objectContaining({ kind: 'offering', name: 'postgresql' }));
     expect(pub).not.toHaveBeenCalled();
     expect(dlg.querySelector('[data-bind-done]')!.textContent).toContain("Proposed. It waits in team infra-data's Review.");
+    // cold test 18 R18-21: sentences never run together (a full stop followed at once by the next sentence)
+    expect(dlg.textContent!.replace(/\b(?:e\.g|i\.e)\./g, '')).not.toMatch(/[a-z)]\.[A-Z0-9]/);
     // cold test 14 M21: once sent, the dialog is no longer editable and links to the draft
     expect(dlg.querySelectorAll('input, select, [data-bind-plan], [data-bind-pub]')).toHaveLength(0);
     expect(dlg.querySelector('[data-see-draft]')!.getAttribute('href')).toBe('#/build/offer/postgresql');
@@ -276,7 +296,7 @@ it('previews a second proposal with the first change of the open draft, field by
   // the server's one field diff (plan.changes), the same the draft's card and its review read
   vi.spyOn(api, 'blockDraftAskPlan').mockResolvedValue({ kind: 'offering', name: 'postgresql', intentDigest: 'sha256:p', refusals: [], declarations: 'version: 1.0.0\n', base: 'version: 1.0.0\n',
     changes: [{ key: 'adapter', from: 'oci://r/acme/cloudnativepg:1.1.0@sha256:aa', to: 'oci://r/acme/awsRds:1.1.0@sha256:bb' }, { key: 'adapterValues.region', from: '', to: 'eu-west-1' }, { key: 'allowedAccounts', from: '', to: '123456789012' }],
-    joins: { id: '1-ask-1', kind: 'offering', name: 'postgresql', fields: ['adapter', 'adapterValues.region'] } } as never);
+    joins: { id: '1-ask-1', kind: 'offering', name: 'postgresql', fields: ['adapter', 'adapterValues.region'], baseDigest: 'sha256:1' } } as never);
   try {
     at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } });
     const t = at(ImplEdit as never, { impl, name: 'postgresql', owner: 'infra-data' });
@@ -299,13 +319,15 @@ it('reads the open draft: pending badges and a dialog that starts from its value
   session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
   (await import('../../data/core.ts')).forget();
   vi.spyOn(api, 'blockDrafts').mockResolvedValue({ drafts: [{ id: 'd1', kind: 'offering', name: 'postgresql', author: 'alice@example.com', authorSource: 'reviewed', actorClass: 'person', intentDigest: 'sha256:a', createdAt: '', expiresAt: '',
-    fields: ['adapter', 'allowedAccounts'], set: { allowedAccounts: ['123456789012'] }, notPublishable: 'you planned this draft yourself' }], hidden: 0, asOf: '' } as never);
+    fields: ['adapter', 'allowedAccounts'], baseDigest: 'sha256:1', set: { allowedAccounts: ['123456789012'], adapter: 'oci://r/aws-rds:2.0.0@sha256:z' }, notPublishable: 'you planned this draft yourself' }], hidden: 0, asOf: '' } as never);
   try {
     at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } });
     const t = at(ImplEdit as never, { impl, name: 'postgresql', owner: 'infra-data' });
     for (let i = 0; i < 4; i++) await settle();
     expect(t.querySelector('#off-accounts [data-pending-draft]')).not.toBeNull();
     expect(t.querySelectorAll('[data-impl-row] [data-pending-draft]').length).toBe(1);
+    // cold test 18 R18-18: the pill sits on the adapter the draft changes and says from and to
+    expect(t.querySelector('[data-impl-row] [data-pending-draft]')!.textContent).toMatch(/ → aws-rds.*, pending in your draft$/);
     t.querySelector<HTMLButtonElement>('[data-accounts-edit]')!.click(); flushSync();
     const dlg = document.querySelector('[role=dialog]')!;
     expect(dlg.querySelector('[data-draft-start]')!.textContent).toContain('Change adapter and allowed accounts of offering postgresql');
@@ -334,7 +356,9 @@ it('labels each binding row default or override and shows an adapter\'s own acti
   const t = at(ImplEdit as never, { impl: { ...impl, adapters: [impl.adapters[0], { ...impl.adapters[0], environment: 'test', at: 'adapters.test.ref' }, impl.adapters[1]] }, name: 'postgresql' });
   for (let i = 0; i < 4; i++) await settle();
   expect([...t.querySelectorAll('[data-bind-edit]')].map((b) => b.textContent)).toEqual(['Change the default adapter', 'Change the override for test', 'Change the override for prod']);
-  expect([...t.querySelectorAll('[data-canon="adapter"]')].map((c) => c.closest('[data-bind-at]')!.getAttribute('data-bind-at'))).toEqual(['||cloudnativepg', 'prod||aws-rds']);
+  // cold test 18 R18-17: an adapter's own actions sit once in its row's detail, never beside the lane's status and Change
+  expect([...t.querySelectorAll('[data-canon="adapter"]')].map((c) => c.closest('[data-impl-row]')!.getAttribute('data-impl-row'))).toEqual(['||cloudnativepg', 'prod||aws-rds']);
+  expect(t.querySelectorAll('[data-bind-at] [data-canon]')).toHaveLength(0);
 });
 
 // cold test 14 C18: Allowed cloud accounts offers the accounts Pacto knows from its producers, with a realistic example

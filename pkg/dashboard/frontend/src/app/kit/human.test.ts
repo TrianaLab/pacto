@@ -29,3 +29,28 @@ describe('humanText (the cause renderer, U23)', () => {
     expect(humanText('Readiness below 80')).toBe('Readiness below 80');
   });
 });
+
+// V24 (RC22) and R18-38: raw identities, keys and refusal codes the round-2 testers saw read in words
+import { opAsk } from './human.ts';
+import { refusalSaid, refusalLine } from '../data/refusal.ts';
+import { MACHINE } from './vocab.ts';
+describe('V24: the forms the testers saw read in words', () => {
+  it('a CI identity, an outside system key and a decision type', () => {
+    expect(human('repo:acme/payments:ref:refs/heads/main')).toBe('acme/payments (main)');
+    expect(human('external/stripe')).toBe('stripe (outside system)');
+    expect(human('natsJetstream')).toBe('nats jetstream');
+    expect(human('notAffected')).toBe('not affected');
+    expect(opAsk('delivery.pacto.trianalab.io/trust', 'audit-log')).toBe('a new signer for audit-log');
+    expect(opAsk('delivery.pacto.trianalab.io/adopt', 'stripe')).toBe('adopting stripe');
+    expect(opAsk('delivery.pacto.trianalab.io/restore', 'pay')).toBe('the restore of pay');
+  });
+  it('a switched-off setting names the setting and where it is turned on; no command or key in the line', () => {
+    const s = refusalSaid({ code: 'NotPermitted', message: 'break glass is not permitted (delivery.breakGlass.enabled)' });
+    expect(s.cause + s.next.text).not.toMatch(/breakGlass|NotPermitted|break glass/);
+    expect(s.next.text).toContain('Emergency access');
+    expect(s.next.href).toBe('#/settings?q=Emergency%20access');
+    const line = refusalLine({ code: 'SomethingOdd', message: 'odd', cli: 'pacto block plan x' });
+    expect(line).not.toMatch(/Do it from a terminal|pacto block/);
+    for (const [rule, re] of MACHINE) expect(re.test(s.cause + ' ' + s.next.text), rule).toBe(false);
+  });
+});

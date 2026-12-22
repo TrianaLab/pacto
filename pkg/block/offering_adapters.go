@@ -3,7 +3,6 @@ package block
 import (
 	"context"
 	"maps"
-	"path"
 	"slices"
 	"strings"
 
@@ -150,12 +149,21 @@ func (k *Kernel) proofsAt(ctx context.Context, rep adapterkit.Report, ref, at st
 	if k.o.AdapterProofs != nil {
 		p = k.o.AdapterProofs(ctx, ref)
 	}
-	next := "pacto block test adapter/" + path.Base(ParseRef(ref).Repo)
+	// The test of the adapter by the very reference the binding pins,
+	// never a bare name the registry resolves elsewhere (unified audit V20).
+	pinned := ref
+	if !strings.HasPrefix(pinned, contract.OCIScheme) {
+		pinned = contract.OCIScheme + pinned
+	}
+	next := "pacto block test " + pinned
 	held, unknown, refused := p.Judge(rep, true)
 	switch {
 	case refused != "":
-		return refusal.New(refusal.AdapterNotConformant, at, ref+": "+refused).WithCLI(next), nil
+		return refusal.New(refusal.AdapterNotConformant, at, ref+": "+refused).WithCLI(next).WithMCP(`pacto_block_test {"ref":"` + pinned + `"}`), nil
 	case unknown != "":
+		if strings.Contains(unknown, "--trust-file") {
+			next += " --trust-file <file>" // the proofs read once the trust list does
+		}
 		return nil, &Note{Code: refusal.AdapterNotConformant, Path: at, Next: next, Message: ref + ": " + unknown}
 	}
 	if self, _, _ := p.Judge(rep, false); held && !self {

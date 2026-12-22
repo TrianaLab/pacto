@@ -14,7 +14,8 @@ it('a box says what its level changes, offers How is this made? and what the lev
   const href = stepDownHref('postgresql', '#/services/pay?edit=1&env=test', 'pay');
   app = mount(StepDown, { target: document.body, props: { n: 1, what: 'postgresql', href } }); flushSync();
   const p = document.querySelector('[data-cb-stepdown="1"]')!;
-  expect(p.textContent).toBe(`The service: ${BUILD_LEVELS[0][1]}. How is this made? One level down, the offering: ${BUILD_LEVELS[1][1]}.`);
+  expect(p.textContent).toBe(`The service: ${BUILD_LEVELS[0][1]}. One level down, the offering: ${BUILD_LEVELS[1][1]}. Open the offering`);
+  expect(p.lastElementChild!.matches('[data-cb-stepdown-go]'), 'R18-16: the button follows the sentence, never inside it').toBe(true);
   expect(p.textContent).not.toMatch(/Level \d/);
   const a = p.querySelector<HTMLAnchorElement>('[data-cb-stepdown-go]')!;
   expect(a.getAttribute('href')).toBe('#/build/offer/postgresql?tab=built&back=%23%2Fservices%2Fpay%3Fedit%3D1%26env%3Dtest&from=pay');
@@ -48,7 +49,7 @@ it('the trail runs from the service stepped down from, through the offering, to 
 
 it('a block a service uses says what this screen sets, never that it is the service', () => {
   app = mount(StepDown, { target: document.body, props: { n: 1, what: 'postgresql', href: '#/x', lead: 'Here you set how pay uses postgresql.' } }); flushSync();
-  expect(document.querySelector('[data-cb-stepdown]')!.textContent).toBe(`Here you set how pay uses postgresql. How is this made? One level down, the offering: ${BUILD_LEVELS[1][1]}.`);
+  expect(document.querySelector('[data-cb-stepdown]')!.textContent).toBe(`Here you set how pay uses postgresql. One level down, the offering: ${BUILD_LEVELS[1][1]}. Open the offering`);
 });
 
 it('a service box says where to step down from, with no link of its own', () => {
@@ -66,4 +67,17 @@ it('the breadcrumb tag names the level in plain words, never a number or What is
   app = mount(BuildLevel, { target: document.body, props: { n: 'platform' } }); flushSync();
   expect(document.querySelector('[data-bk-level]')!.textContent).toBe('Here: the platform');
   expect(document.querySelector('details, summary')).toBeNull();
+});
+
+// R18-19 detector: a door's own list page (the catalog) names no level: "Here: the offering" only where one object is shown
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+it('no list page of a Build door claims a level of one object', () => {
+  const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? files(p) : p.endsWith('.svelte') ? [p] : []; });
+  const bad: string[] = [];
+  for (const f of files('src/app')) for (const m of readFileSync(f, 'utf8').matchAll(/<Crumb parts=\{(.*?)\} level=\{(.*?)\} \/>/g)) {
+    // the trail ends at the door itself ([door.t]): a list of many objects, so its level is none (or the plane)
+    if (/\[door\.t\]\]$/.test(m[1].trim()) && /(?:^|:\s*)[2-5]\s*$/.test(m[2].trim())) bad.push(`${f}: ${m[0].slice(0, 120)}`);
+  }
+  expect(bad).toEqual([]);
 });

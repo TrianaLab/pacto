@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/Masterminds/semver/v3"
+	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v5/pkg/adapterkit"
 	"github.com/trianalab/pacto/v5/pkg/block"
@@ -51,6 +52,9 @@ func (p demoServicePlanner) Plan(ctx context.Context, c block.Change) (block.Pla
 	}
 	if pl, ok, err := demoNewService(c, p.q()); ok {
 		return pl, err
+	}
+	if c.Start == nil && envChange(c) {
+		return p.planEnvironments(c)
 	}
 	if c.Start != nil || !block.LifecycleChange(c) {
 		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "start", "the tab plans the lifecycle of a published service, or a request from Offerings; declare an inferred service from its page")
@@ -375,3 +379,71 @@ func (p demoContractEdits) Publish(ctx context.Context, pl block.Plan, a block.A
 	}
 	return p.Planner.Publish(ctx, pl, a)
 }
+
+// envChange reports whether c only adds environments or moves a temporary
+// one's expiry: what New environment (temporary) and its Change plan
+// (audit r2 V05, RC47: every form sends an intent the planner accepts).
+func envChange(c block.Change) bool {
+	if c.Edit == nil || len(c.Edit.Set) == 0 {
+		return false
+	}
+	for k := range c.Edit.Set {
+		if k != "add_environments" && k != "set_environment_expires" {
+			return false
+		}
+	}
+	return true
+}
+
+// planEnvironments plans environment change c on the service's newest
+// published revision: the entries add_environments names appended, or the
+// expiry set_environment_expires names moved, at the next patch and at
+// pactoVersion 2.6 or newer (an environment with no values file).
+func (p demoServicePlanner) planEnvironments(c block.Change) (block.Plan, error) {
+	raw := p.current(c)
+	if raw == nil {
+		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "name", "the fleet shows no published revision of "+c.Name+" to change")
+	}
+	var doc struct {
+		PactoVersion string `yaml:"pactoVersion"`
+		Service      struct {
+			Version string `yaml:"version"`
+		} `yaml:"service"`
+		Environments []any `yaml:"environments"`
+	}
+	if err := yaml.Unmarshal(raw, &doc); err != nil {
+		return block.Plan{}, err
+	}
+	envs := doc.Environments
+	for _, a := range asList(c.Edit.Set["add_environments"]) {
+		m, _ := a.(map[string]any)
+		name, _ := m["name"].(string)
+		if slices.ContainsFunc(envs, func(e any) bool { x, _ := e.(map[string]any); return x["name"] == name }) {
+			return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "add_environments", fmt.Sprintf("environment %q is already declared", name))
+		}
+		entry := maps.Clone(m)
+		delete(entry, "noFile")
+		envs = append(envs, entry)
+	}
+	for _, x := range asList(c.Edit.Set["set_environment_expires"]) {
+		m, _ := x.(map[string]any)
+		for _, e := range envs {
+			if em, _ := e.(map[string]any); em["name"] == m["name"] {
+				em["expires"] = m["expires"]
+			}
+		}
+	}
+	v, err := semver.NewVersion(doc.Service.Version)
+	if err != nil {
+		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "name", doc.Service.Version+" is no version Pacto can raise")
+	}
+	raw, _ = producer.SetYAML(raw, []string{"environments"}, envs)
+	raw, _ = producer.SetYAML(raw, []string{"service", "version"}, v.IncPatch().String())
+	if contract.Older(doc.PactoVersion, "2.6") {
+		raw, _ = producer.SetYAML(raw, []string{"pactoVersion"}, "2.6")
+	}
+	return p.untaken(block.Plan{Name: c.Name, Declarations: raw}, c)
+}
+
+// asList is v as a list, nil when it is none.
+func asList(v any) []any { l, _ := v.([]any); return l }

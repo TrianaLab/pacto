@@ -248,6 +248,11 @@ func TestBlockPreviewPending(t *testing.T) {
 	expect(t, err == nil && strings.Contains(out, d.ID+"\tservice/invoices (preview preview-ab)") &&
 		strings.Contains(out, "  accept: "+blockdraft.AcceptCommand(reg, d)+"\n"), "%v %q", err, out)
 	oci := []string{"--offering", "oci://r/vcluster@sha256:ab", "--compatibility", "^2.0.0"}
+	// publish --pending refuses a preview draft and names its own accept
+	// command, the one pacto block drafts printed (cold test r18 R18-7)
+	_, _, err = w.run(t, "publish", "--pending", d.ID, "--registry", reg)
+	r, _ := refusal.As(err)
+	expect(t, r != nil && r.Code == refusal.ArgumentInvalid && r.CLI == blockdraft.AcceptCommand(reg, d), "a preview draft published: %v", err)
 	out, _, err = w.run(t, append([]string{"preview", "--pending", d.ID, "--registry", reg}, oci...)...)
 	expect(t, err == nil && strings.Contains(out, "0 published service/invoices"), "%v %q", err, out)
 	_, err = s.Get(t.Context(), d.ID)
@@ -259,7 +264,8 @@ func TestBlockPreviewPending(t *testing.T) {
 	expect(t, isCode(err, refusal.ArgumentInvalid), "a plan with no intent beside a pending preview: %v", err)
 	pg := pgDraft(t, s, "bot")
 	_, _, err = w.run(t, append([]string{"preview", "--pending", pg.ID, "--registry", reg}, oci...)...)
-	expect(t, isCode(err, refusal.ArgumentInvalid) && strings.Contains(err.Error(), "pacto block publish --pending "+pg.ID), "a publish draft previewed: %v", err)
+	r, _ = refusal.As(err)
+	expect(t, isCode(err, refusal.ArgumentInvalid) && strings.Contains(r.CLI, "pacto block publish --pending "+pg.ID), "a publish draft previewed: %v", err)
 }
 
 // TestBlockDraftKeptPending: an agent's publish --draft and preview --draft

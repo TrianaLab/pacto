@@ -6,6 +6,7 @@
 // gateway value is a route through a shared gateway, whatever their offerings are called.
 import { andList, detailHref } from '../kit/kit.ts';
 import { teamWords } from './changeFlow.ts';
+import { copyRaw, toast } from '../ui.svelte.ts';
 
 // name: the block (configuration) name; values: its values as strings; on: the block it goes on ('' or absent: none)
 // offering: the offering it is made from (absent: its name says it), which names the client settings TLS turns on
@@ -171,3 +172,11 @@ export const answersIn = (ps: readonly Prereq[], route: string, env: string) => 
 // (hosts: each route's address per environment, by configuration name, where its environments differ)
 export const blocksOfRevision = (cfgs: readonly { name: string; values: Readonly<Record<string, string>>; uses: readonly string[]; offering?: string }[], hosts: Readonly<Record<string, Readonly<Record<string, string>>>> = {}): PBlock[] =>
   cfgs.map((x) => ({ name: x.name, values: x.values, on: cfgs.find((t) => t.uses.includes(x.name))?.name ?? '', ...(x.offering ? { offering: x.offering } : {}), ...(hosts[x.name] && Object.keys(hosts[x.name]).length ? { hosts: hosts[x.name] } : {}) }));
+
+// askTeam (R18-59, RC02: a denied action names who can act and how to reach them): the one Ask of a prerequisite, on every
+// surface (the service page, the approve dialog, the builder's review). It copies the request and says where it goes: the
+// toast links the team's page, where their contacts and members are, never a bare 'send it to' with nowhere to send it.
+export async function askTeam(p: Pick<Prereq, 'request' | 'who' | 'href'>) {
+  const ok = await copyRaw(p.request);
+  toast(`${ok ? 'Request copied' : 'Copy failed'}. Reach ${p.who} through their page, which lists their contacts`, { href: p.href, ms: 10000 });
+}

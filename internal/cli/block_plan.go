@@ -447,6 +447,7 @@ func (a *blockArgs) caller(cmd *cobra.Command, svc *app.Service, d deps, c block
 	if c.Start.Name() == "workload" {
 		req.Accept = a.accept
 	}
+	req.Fleet = registryFleet(cmd.Context(), svc, c, req.Registry)
 	bc, err := blockCallerFor(cmd.Context(), svc, req, c, a.runTrust, cmd.ErrOrStderr())
 	if err == nil && c.Kind == block.KindAdoption {
 		bc.Delivery, _, err = deliveryClient(cmd, d)
@@ -471,6 +472,23 @@ func (a *blockArgs) caller(cmd *cobra.Command, svc *app.Service, d deps, c block
 	}
 	bc.Accept = acc
 	return bc, nil
+}
+
+// registryFleet is the fleet an edit of a published service reads its
+// impact from: the organization index of the registry it is published to,
+// as pacto mcp --fleet --index <registry>/pacto-index reads it, so the CLI
+// and pacto_block_plan answer one impact (unified audit V21). nil for any
+// other change, with no registry, or when the index does not read (the
+// impact is then unknown, and the plan says which command answers it).
+func registryFleet(ctx context.Context, svc *app.Service, c block.Change, registry string) *fleet.FleetSnapshot {
+	if c.Kind != block.KindService || c.Start != nil || registry == "" || svc.BundleStore == nil {
+		return nil
+	}
+	snap, err := svc.Fleet(ctx, app.FleetOptions{ReadIndex: pactomcp.IndexOf(registry)})
+	if err != nil {
+		return nil
+	}
+	return snap
 }
 
 // trustFileFlag registers --trust-file on f, into *path.
@@ -824,11 +842,34 @@ func printEnginePlan(w io.Writer, p block.Plan, seen *app.BlockSeen) {
 		_, _ = fmt.Fprintf(w, "needs a person: %s\n", code)
 	}
 	printNotes(w, p.Notes)
+	if rev, ok := p.Detail.(pactomcp.RevisionEdit); ok {
+		printEditImpact(w, rev)
+	}
 	for _, a := range p.Impact {
 		_, _ = fmt.Fprintf(w, "reaches: %s: %s\n", a.Service, a.Why)
 	}
 	if p.IntentDigest != "" {
 		_, _ = fmt.Fprintf(w, "intent: %s\n", p.IntentDigest)
+	}
+}
+
+// printEditImpact prints who an edit of a published service affects, as
+// pacto_block_plan answers it in detail.impact, or why that is unknown and
+// the command that answers it (unified audit V21).
+func printEditImpact(w io.Writer, rev pactomcp.RevisionEdit) {
+	if i := rev.Impact; i != nil {
+		_, _ = fmt.Fprintf(w, "impact: %s %s -> %s: %d consumers affected (%s answer); gate %s: %s\n", i.Classification, i.OldVersion, i.NewVersion,
+			i.Affected, i.Completeness, i.Gate, i.GateReason)
+		for _, l := range i.Limitations {
+			_, _ = fmt.Fprintf(w, "  limitation %s\n", l)
+		}
+		return
+	}
+	if rev.ImpactUnknown != "" {
+		_, _ = fmt.Fprintf(w, "impact unknown: %s\n", rev.ImpactUnknown)
+		if rev.ImpactNext != nil {
+			_, _ = fmt.Fprintf(w, "  run: %s\n", rev.ImpactNext.CLI)
+		}
 	}
 }
 
@@ -903,7 +944,9 @@ until --until and --from-draft an acceptance draft an agent wrote.
 
 --pending publishes a pending draft, signed by you, whichever surface wrote
 it (pacto mcp, the dashboard's /mcp or --draft here); once published, the
-draft leaves the pending list.`,
+draft leaves the pending list. A preview draft is started with pacto block
+preview --pending instead, as pacto block drafts prints it; publish refuses
+one and names that command.`,
 		Example: `  # Publish the plan you reviewed
   pacto block publish offering/postgresql --start inferred:ghcr.io/acme/pacto-inferred/xrd/services:g1 --registry ghcr.io/acme/offerings --version 1.0.0 --owner team-platform --intent sha256:...
 

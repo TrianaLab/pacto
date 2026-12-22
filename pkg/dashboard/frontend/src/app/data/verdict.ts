@@ -329,23 +329,42 @@ export function changeGates(gs: readonly StepGate[], vs?: GateVerdict[] | null, 
 // the tone of a change's gates as one mark: a problem holds it, then a person's approval it waits for, then one Pacto
 // cannot tell, else every gate passes
 export const gatesTone = (cs: readonly Check[]): 'warn' | 'wait' | 'unknown' | 'ok' =>
-  cs.some((c) => c.tri === 'Problem') ? 'warn' : cs.some((c) => c.wait) ? 'wait' : cs.some((c) => c.tri !== 'OK' && !c.notRun) ? 'unknown' : 'ok'; // a gate not run yet holds nothing (U11)
+  cs.some((c) => c.tri === 'Problem') ? 'warn' : cs.some((c) => c.wait) ? 'wait' : cs.some((c) => c.tri !== 'OK' || c.notRun) ? 'unknown' : 'ok'; // a gate not run yet is pending, never a pass mark (V19)
+// What a next promotion would wait for (unified audit round 2, V19, RC10): every hold with its reason, a freeze first,
+// then a person's approval a change waits for, then each gate that does not pass now. A gate on the step that has not run
+// yet is pending, never a pass: it is listed as "not run yet". A gate this change's own Stage does not run (not run here)
+// holds nothing. The Stage's line, its strip and every next-promotion sentence read this one list.
+export function waitsFor(cs: readonly Check[], o: { frozen?: boolean; decision?: boolean } = {}): string[] {
+  return [
+    ...(o.frozen ? ['the freeze, until a person unfreezes the Stage'] : []),
+    ...(o.decision && !cs.some((c) => c.wait) ? ["a person's approval"] : []),
+    ...cs.filter((c) => c.notRun || (c.tri !== 'OK' && stateOf(c) !== 'none')).map((c) => (c.notRun ? `${c.label} (not run yet)` : c.label)),
+  ];
+}
+// the next-promotion sentence from waitsFor: "nothing" only when every gate that runs here passes, and it says how many
+export function nextPromotionSaid(cs: readonly Check[], o: { frozen?: boolean; decision?: boolean } = {}): string {
+  const w = waitsFor(cs, o);
+  if (w.length) return `Next promotion would wait for: ${w.length < 2 ? w[0] : `${w.slice(0, -1).join(', ')} and ${w.at(-1)}`}`;
+  const pass = cs.filter((c) => stateOf(c) === 'pass').length;
+  return `Next promotion would wait for: nothing${pass ? `: the ${pass === 1 ? 'gate' : `${pass} gates`} on the way in ${pass === 1 ? 'passes' : 'pass'}` : ': no gate on the way in'}`;
+}
 // The gates of a change in words, from their records (cold test 9 B1): a gate that does not pass is named first, then a
 // person's approval it waits for, one Pacto cannot tell and one a person accepted (never counted as a pass). The service's
 // strip, the Next line and the Stage say it this way, so no page says '6 checks pass' over an accepted or failing gate.
-export function gatesSaid(cs: readonly Check[]): string {
+// short: the pill's form (cold test 18, R18-43), counts with no gate names, so the ladder keeps one row; its title holds the full form
+export function gatesSaid(cs: readonly Check[], short = false): string {
   // a gate no Stage on the step runs yet is not run yet (U11, RC10), never one Pacto cannot tell; the strip names the gates
   // a person acts on (failing, accepted) and counts the rest, whose names sit in its title, so the chip stays one line
   const by = (st: GateState) => cs.filter((c) => !c.notRun && stateOf(c) === st);
   const fail = by('fail'), wait = by('waiting'), unk = by('unknown'), acc = by('accepted'), pass = by('pass'), none = by('none'), notRun = cs.filter((c) => c.notRun);
-  const n = cs.length, names = (xs: Check[]) => xs.map((c) => c.label).join(', ');
+  const n = cs.length, names = (xs: Check[]) => xs.map((c) => c.label).join(', '), nm = (xs: Check[]) => (short ? '' : ` (${names(xs)})`);
   const parts = [
-    ...(fail.length ? [`${fail.length === 1 ? 'one does' : `${fail.length} do`} not pass (${names(fail)})`] : []),
+    ...(fail.length ? [`${fail.length === 1 ? 'one does' : `${fail.length} do`} not pass${nm(fail)}`] : []),
     ...(wait.length ? [`${wait.length === 1 ? 'one waits' : `${wait.length} wait`} for a person`] : []),
     ...(unk.length ? [`${unk.length} Pacto cannot tell`] : []),
     ...(notRun.length ? [`${notRun.length === 1 ? 'one has' : `${notRun.length} have`} not run yet`] : []),
-    ...(acc.length ? [`${acc.length} accepted${acc[0].by ? ' by ' + acc[0].by : ''} (${names(acc)})`] : []),
-    ...(none.length ? [`${none.length === 1 ? 'one is' : `${none.length} are`} not run here (${names(none)})`] : []),
+    ...(acc.length ? [`${acc.length} accepted${acc[0].by && !short ? ' by ' + acc[0].by : ''}${nm(acc)}`] : []),
+    ...(none.length ? [`${none.length === 1 ? 'one is' : `${none.length} are`} not run here${nm(none)}`] : []),
   ];
   if (!parts.length) return `${n} ${n === 1 ? 'check passes' : 'checks pass'}`;
   return `${n} ${n === 1 ? 'check' : 'checks'}: ${[...parts, ...(pass.length ? [pass.length === 1 ? 'one passes' : `${pass.length} pass`] : [])].join(', ')}`;

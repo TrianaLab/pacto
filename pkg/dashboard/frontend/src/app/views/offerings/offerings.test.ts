@@ -274,13 +274,13 @@ describe('the catalog pages', () => {
     expect(document.querySelector('[data-edit-build]')?.getAttribute('href')).toBe('#/build/offer/postgresql');
     expect(document.querySelector('[data-del], [data-owedit], [data-bind-edit]')).toBeNull();
     expect(document.querySelector('[data-avail]')?.textContent).toBe('production');
-    expect([...document.querySelectorAll('h2')].map((h) => h.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Who uses postgresql, and where do its resources run?', expect.stringMatching(/^Cost last 30 days/)]);
+    expect([...document.querySelectorAll('h2')].map((h) => h.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['postgresql versions 0 versions', 'Who uses postgresql, and where do its resources run?', expect.stringMatching(/^Cost last 30 days/)]);
+    // V07: the one versions list sits on the Overview
+    expect(document.querySelector('.chg-vers')).not.toBeNull();
     expect(document.querySelector('.cost-sec .r')?.textContent).toContain('Unknown');
     unmount(app!); app = undefined; document.body.innerHTML = '';
     show('#/offerings/postgresql?tab=history', { page: page() });
-    expect([...document.querySelectorAll('h2')].map((h) => h.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['postgresql versions 0 versions', 'Audit log 12 events about postgresql, newest 3', 'History and what Pacto writes offering/postgresql']);
-    // U07: an offering has the one versions list services have
-    expect(document.querySelector('.chg-vers')).not.toBeNull();
+    expect([...document.querySelectorAll('h2')].map((h) => h.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Audit log 12 events about postgresql, newest 3', 'History and what Pacto writes offering/postgresql']);
     unmount(app!); app = undefined; document.body.innerHTML = '';
     show('#/offerings/postgresql?tab=built', { page: page() });
     expect(document.querySelector('.off-gone')?.getAttribute('data-arrives')).toBe('510-S10');
@@ -331,7 +331,7 @@ describe('the catalog pages', () => {
     expect(seen.map((x) => x[0])).toEqual([[...head, 'postgresql'], [...head, 'postgresql', 'Interface'], [...head, 'postgresql', 'Interface', 'Adapter'], [...head, 'postgresql', 'Interface', 'Adapter', 'Producer and scope']]);
     expect(seen.map((x) => x[1])).toEqual(['Here: the offering', 'Here: the interface', 'Here: the adapter', 'Here: the producer and scope']);
     expect(seen.map((x) => x[3])).toEqual([go(3), go(4), go(5), null]);
-    expect(seen[0][2]).toContain('How is this made? One level down, the interface');
+    expect(seen[0][2]).toContain('One level down, the interface');
     expect(seen[3][2]).toContain('The deepest level.');
   });
 

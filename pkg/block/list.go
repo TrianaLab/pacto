@@ -296,7 +296,11 @@ func (k *Kernel) RefOf(ctx context.Context, registry, arg string) (Ref, error) {
 			if page.Partial != "" {
 				msg += " (read in part: " + page.Partial + ")"
 			}
-			return Ref{}, refusal.New(refusal.NotFound, arg, msg)
+			// The next step lists what this kind holds there, never the
+			// delivery status a cluster answers (unified audit V20).
+			reg := cmp.Or(registry, refusal.RegistryPlaceholder)
+			return Ref{}, refusal.New(refusal.NotFound, arg, msg+": list the "+kind+" blocks it holds").
+				WithCLI("pacto block list --kind " + kind + " --registry " + reg).WithMCP(`pacto_block_list {"kind":"` + kind + `"}`)
 		}
 		q.Cursor = page.Next
 	}

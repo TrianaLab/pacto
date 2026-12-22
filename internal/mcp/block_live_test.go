@@ -28,7 +28,7 @@ func TestBlockTestLive(t *testing.T) {
 	live := func(ctx context.Context) (context.Context, error) { return ctx, nil }
 	stdio := catalogSession(t, mustNew("test", Authoring{}, Modes{Blocks: &BlockMode{Kernel: k, Live: live}}))
 	rep := blockAnswer(t, blockCall(t, stdio, "pacto_block_test", map[string]any{"ref": pgRef, "live": true, "binding": "postgresql@staging", "namespace": "team-shop"}))
-	if lv, _ := rep["Live"].(map[string]any); lv["result"] != adapterkit.ResultPassed || got.Binding != "postgresql@staging" || got.Namespace != "team-shop" {
+	if lv, _ := rep["live"].(map[string]any); lv["result"] != adapterkit.ResultPassed || got.Binding != "postgresql@staging" || got.Namespace != "team-shop" {
 		t.Fatalf("stdio live: %v %+v", rep, got)
 	}
 	http := catalogSession(t, mustNew("test", Authoring{}, Modes{Blocks: &BlockMode{Kernel: k}}))

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"os"
@@ -10,9 +11,11 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/internal/cli"
+	"github.com/trianalab/pacto/v5/internal/testutil"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
@@ -67,6 +70,7 @@ func checkUsage(t *testing.T, usage string) {
 		}
 	}
 	checkWorkedExample(t, m[1], out.String())
+	checkTaskExamples(t, m[1])
 	agentKey := regexp.MustCompile(`--sign-key (\S+agent\.key)`).FindStringSubmatch(usage)
 	if agentKey == nil {
 		t.Fatalf("the usage names no agent key:\n%s", usage)
@@ -213,7 +217,7 @@ func checkWorkedExample(t *testing.T, registry, offerings string) {
 	}
 	example := strings.NewReplacer("<registry>", registry, "<postgresql>", refOf("postgresql"), "<backup>", refOf("backup"),
 		"<http-route>", refOf("http-route"), "<location>", "acme-backups", "<host>", "pay.apps.example.io").Replace(block.ServiceEditCLIExample)
-	args := shellWords(strings.TrimPrefix(example, "pacto "))
+	args := testutil.ShellWords(strings.TrimPrefix(example, "pacto "))
 	var out bytes.Buffer
 	if err := pacto(t.Context(), &out, args...); err != nil || !strings.Contains(out.String(), "intent: sha256:") ||
 		!strings.Contains(out.String(), "note ALLOWED_LIST_UNCHECKED at configurations.web.values.host: no installation list was read here") || !strings.Contains(out.String(), "  because ") {
@@ -241,37 +245,10 @@ func checkMissingGateway(t *testing.T, registry, example, route string) {
 	}
 	planned := strings.Replace(example, "edge-gateway", "no-such-gateway", 1)
 	out.Reset()
-	err := pacto(t.Context(), &out, shellWords(strings.TrimPrefix(planned, "pacto "))...)
+	err := pacto(t.Context(), &out, testutil.ShellWords(strings.TrimPrefix(planned, "pacto "))...)
 	if r, ok := refusal.As(err); !ok || r.Code != refusal.GatewayUnknown || !strings.Contains(r.CLI, "--start golden-path:"+registry+"/shared-gateway@sha256:") {
 		t.Errorf("plan and validate disagree on the missing gateway: %v\n%s", err, out.String())
 	}
-}
-
-// shellWords splits s as a POSIX shell does for the help's examples:
-// fields apart by blanks, a single-quoted run kept whole, a backslash at a
-// line's end joining lines.
-func shellWords(s string) []string {
-	var out []string
-	var b strings.Builder
-	in, quoted := false, false
-	for _, r := range strings.ReplaceAll(s, "\\\n", " ") {
-		switch {
-		case r == '\'':
-			quoted, in = !quoted, true
-		case !quoted && (r == ' ' || r == '\n'):
-			if in {
-				out, in = append(out, b.String()), false
-				b.Reset()
-			}
-		default:
-			b.WriteRune(r)
-			in = true
-		}
-	}
-	if in {
-		out = append(out, b.String())
-	}
-	return out
 }
 
 func TestSeedServesTheStarterCatalog(t *testing.T) {
@@ -333,5 +310,84 @@ func TestSeedRefusesAKeysFile(t *testing.T) {
 func TestPushServicesNeedsTheRegistry(t *testing.T) {
 	if err := pushServices(t.Context(), "127.0.0.1:1/acme", t.TempDir()+"/k", t.TempDir()); err == nil {
 		t.Fatal("published to no registry")
+	}
+}
+
+// TestHelpOpensWithTheSeedCommand (cold test r18 R18-9): --help opens with
+// the one line that seeds a registry, whose flags are the command's own,
+// and exits cleanly.
+func TestHelpOpensWithTheSeedCommand(t *testing.T) {
+	var out bytes.Buffer
+	stdout = &out
+	defer func() { stdout = os.Stdout }()
+	code := 0
+	exit = func(c int) { code = c }
+	defer func() { exit = os.Exit }()
+	os.Args = []string{"seedregistry", "--help"}
+	main()
+	lines := strings.Split(out.String(), "\n")
+	if code != 0 || len(lines) < 2 || strings.TrimSpace(lines[1]) != SeedCommand {
+		t.Fatalf("exit %d, help:\n%s", code, out.String())
+	}
+	for _, f := range testutil.ShellWords(SeedCommand)[3:] {
+		if name, ok := strings.CutPrefix(f, "--"); ok && !strings.Contains(out.String(), "  -"+name+" ") {
+			t.Errorf("the seed command's %s is no flag:\n%s", f, out.String())
+		}
+	}
+}
+
+// taskNotRun are the tasks whose command a seeded registry cannot run, each
+// with why: they write with a person's login or read a cluster. Their
+// commands still parse (checkTaskExamples).
+var taskNotRun = map[string]string{
+	"Preview a change in a temporary environment":                                   "it writes, signed by a person's login",
+	"Publish a planned change":                                                      "it writes, signed by a person's login",
+	"Deliver a version to an environment":                                           "it reads the hub's Stages",
+	"Install a producer and limit its scope":                                        "it resolves the members on the hub",
+	"Add an environment from an offering":                                           "it plans the environment a service's accepted revision declares",
+	"Read the schema of a Stage, a policy or the platform map before you write one": "",
+}
+
+// checkTaskExamples (unified audit V20, RC18): every task line pacto --help
+// prints, its placeholders filled from the seeded registry, runs as
+// written and plans with no refusal; a task taskNotRun names parses.
+func checkTaskExamples(t *testing.T, registry string) {
+	t.Helper()
+	sd := seedCLI{t: t, registry: registry}
+	ref := func(kind, name string) string { return "oci://" + sd.refOf(kind, name) }
+	fill := strings.NewReplacer("<registry>", registry, "<team>", "payments", "<offering>", ref("offering", "postgresql"),
+		"<http-route>", ref("offering", "http-route"), "<host>", "pay.apps.example.io", "<gateway service>", ExampleGateway,
+		"<certificate>", ref("offering", "certificate"), "<route or empty>", "", "<backup>", ref("offering", "backup"), "<database>", "db",
+		"<time>", time.Now().Add(48*time.Hour).UTC().Format(time.RFC3339), "<environment offering>", ref("offering", "vcluster"), "<range>", "^2.0.0",
+		"<interface ref>", ref("interface", "postgresql"), "<env>", "staging", "<field>", "maxConnections", "<account>", "123456789012",
+		"<offering name>", "postgresql", "<category>", "database", "<family>", "relational", "<key>", "uri", "<api group>", "example.io")
+	names := map[string]string{"Create a service": "fresh-svc", "Add a backup": ExampleDatabaseService, "Offer infrastructure to teams as an offering": "pg2",
+		"Make an offering available in an environment, or take it away": SeedLadder, "Define an interface": "kv", "Add a field the teams fill to an interface, with the default a consumer gets": "postgresql",
+		"Change or add an adapter": "pg-custom", "Change a Stage, its gates or its approvals": SeedStage, "Compose several offerings into one": ExampleService}
+	values := map[string]string{"Add a database, a cache, a bucket or a queue": `{"class":"small","version":"17"}`, "Compose several offerings into one": `{"class":"small","version":"17"}`,
+		"Add a TLS certificate": `{"host":"pay.apps.example.io","issuer":"letsencrypt"}`, "Add a backup": `{"schedule":"0 2 * * *","storageLocation":"acme-backups"}`}
+	for _, task := range block.Tasks() {
+		name := cmp.Or(names[task.Name], ExampleService)
+		if task.Level >= 2 && task.Level <= 5 && names[task.Name] == "" {
+			name = "postgresql"
+		}
+		line := fill.Replace(task.CLI)
+		if strings.Contains(line, "<platform field>") {
+			// aws-rds, whose network fields the platform owns, by default; cloudnativepg in staging
+			line = strings.NewReplacer("--set adapter=<adapter ref>", "--set adapter="+ref("adapter", "postgresql-aws-rds"),
+				"--set adapterValues.<platform field>=<value>", `--set adapterValues.region=eu-west-1 --set adapterValues.subnetGroup=db-subnets --set 'adapterValues.securityGroups=["sg-0123456789abcdef0"]'`).Replace(line)
+		}
+		line = strings.NewReplacer("<name>", name, "{...}", values[task.Name], "<value>", "100", "<adapter ref>", ref("adapter", "postgresql-cloudnativepg")).Replace(line)
+		if why, skip := taskNotRun[task.Name]; skip && why != "" {
+			checkCommandsParse(t, line)
+			continue
+		}
+		if strings.Contains(strings.ReplaceAll(line, "<-", ""), "<") {
+			t.Errorf("%s: a placeholder is left: %s", task.Name, line)
+		}
+		var out bytes.Buffer
+		if err := pacto(t.Context(), &out, testutil.ShellWords(strings.TrimPrefix(line, "pacto "))...); err != nil {
+			t.Errorf("%s: the help's command does not run as written:\n%s\n%v\n%s", task.Name, line, err, out.String())
+		}
 	}
 }

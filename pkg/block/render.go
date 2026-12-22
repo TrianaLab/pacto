@@ -63,8 +63,10 @@ type LiveTest struct {
 // when it expires, why none was started (Why, when nothing could tell) or
 // the refusals that stopped it.
 type SandboxResult struct {
-	Operation, Expires, Why string
-	Refusals                []refusal.Refusal
+	Operation string            `json:"operation,omitempty"`
+	Expires   string            `json:"expires,omitempty"`
+	Why       string            `json:"why,omitempty"`
+	Refusals  []refusal.Refusal `json:"refusals,omitempty"`
 }
 
 // SandboxTTL is how long a sandbox instance lives.

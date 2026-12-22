@@ -79,6 +79,16 @@
   // a POST changes nothing.
   var WRITES = /^\/api\/(block\/(publish(\/set)?|preview(\/discard|\/extend)?|drafts\/(ask|publish|withdraw))|delivery\/(ladder\/confirmation|operations(\/.*)?)|fleet\/(accept\/execute|declare\/accept|services\/accept|clusters\/[^/]+\/approval))$/;
   function keptBuild() { return new URL(scriptURL).search; }
+  // ?reset (round 2 housekeeping, before round 3): the demo starts over in this browser: every kept write (a publish, an
+  // approver, a draft, a backup or restore request, an autonomy hold) and the kept start are dropped, then the page loads
+  // again without the switch, so a tester's leftovers never reach the next round
+  if (bootParam("reset") !== null) {
+    try { window.localStorage.removeItem(KEPT); window.localStorage.removeItem("pacto-todos-shown"); window.sessionStorage.clear(); } catch (e) { /* storage off: nothing was kept */ }
+    var ru = new URL(window.location.href); ru.searchParams.delete("reset");
+    var rh = ru.hash.split("?"); var rq = new URLSearchParams(rh[1] || ""); rq.delete("reset"); ru.hash = rq.toString() ? rh[0] + "?" + rq : rh[0];
+    window.location.replace(ru.toString());
+    return;
+  }
   function kept() {
     try {
       var v = JSON.parse(window.localStorage.getItem(KEPT) || "null");
@@ -179,6 +189,12 @@
   if (scale) { engineURL.searchParams.set("scale", scale); }
   // the page's loading notice names the large fleet it waits for and offers the usual one (kit/Waiting.svelte)
   window.__pactoScale = scale || "";
+  // V33: a scale asked after the page booted (#/?show=payments&scale=1000 typed into a running tab) rebuilds the engine at
+  // that scale, on every scope: the engine only reads it at boot. Links that drop the switch keep the fleet as it is.
+  window.addEventListener("hashchange", function () {
+    var now = bootParam("scale") || FIXTURES[bootParam("fixture")] || "";
+    if (now && now !== window.__pactoScale) { window.location.reload(); }
+  });
   // The story boots the engine before the agent's requests (engine.js, __pactoStoryStart); it starts over by design, so
   // only the dashboard hands over the kept start (engine.js, __pactoStart).
   if (storyMode) { engineURL.searchParams.set("story", "0"); } else { engineURL.searchParams.set("start", String(keptStart())); }

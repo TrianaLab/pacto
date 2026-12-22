@@ -64,6 +64,42 @@ type Entry struct {
 	// meant (a certificate never served, a route that answers nowhere),
 	// beside the notes that only say what was not checked.
 	Warning bool
+	// Sentence is what a person reads in the dashboard: what the code
+	// means for them and what they do next, in plain words with no command,
+	// key or raw reference. {subject} is the block the note names (aws-rds
+	// 1.1.0). Empty reads the note's own words (PersonSentence).
+	Sentence string
+}
+
+// PersonSentence is the sentence a person reads for a note or refusal of
+// code c whose words are message (unified audit R18-11): the entry's
+// Sentence with {subject} the block message names before its first colon,
+// capitalised and ending in a period; "" for a code with no sentence of its
+// own, whose surface reads message (an answer never carries it twice).
+func PersonSentence(c Code, message string) string {
+	e, _ := Lookup(c)
+	if e.Sentence == "" {
+		return ""
+	}
+	subject, rest, ok := strings.Cut(message, ": ")
+	if !ok || !strings.ContainsAny(subject, "0123456789") || strings.Count(subject, " ") > 2 {
+		subject, rest = "", message
+	}
+	_ = rest
+	text := strings.TrimSpace(strings.ReplaceAll(e.Sentence, "{subject}", cmpOr(subject, "this block")))
+	text = strings.ToUpper(text[:1]) + text[1:]
+	if !strings.HasSuffix(text, ".") {
+		text += "."
+	}
+	return text
+}
+
+// cmpOr is a, or b when a is empty.
+func cmpOr(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
 }
 
 // Warns reports whether a note of code c warns: a refusal code, or an info
@@ -86,6 +122,10 @@ type Refusal struct {
 	Closest string `json:"closest,omitempty"`
 	CLI     string `json:"cli"`
 	MCP     string `json:"mcp,omitempty"`
+	// Corrected marks CLI and MCP as one corrected call built from the
+	// caller's own arguments (pkg/block CallOf), which every surface
+	// renders as it is (unified audit RC18).
+	Corrected bool `json:"-"`
 	// bare is Message without the cause WithCause appended; caused marks it
 	// set. Served answers bare and fixed words for the cause.
 	bare   string
@@ -116,17 +156,12 @@ func (r *Refusal) Error() string {
 // Catalog is every entry, in catalog order (a copy).
 func Catalog() []Entry { return slices.Clone(catalog) }
 
-// CodeSchema is the JSON Schema of a refusal code: the catalog's codes as an
-// enum, in catalog order, notes (family info) left out.
-func CodeSchema() map[string]any {
-	var codes []string
-	for _, e := range catalog {
-		if e.Family != FamilyInfo {
-			codes = append(codes, string(e.Code))
-		}
-	}
-	return map[string]any{"type": "string", "enum": codes,
-		"description": "a code from " + CatalogVersion + "; meanings at pacto://refusals and docs/refusal-reference.md"}
+// CodeRefSchema is the JSON Schema of a refusal code as every tool's
+// output schema carries it: a string whose codes and meanings
+// pacto://refusals serves once, never the whole enum on every tool (cold
+// test r18 R18-8: 31 copies of the enum were most of tools/list).
+func CodeRefSchema() map[string]any {
+	return map[string]any{"type": "string", "description": "a code from " + CatalogVersion + "; every code, its meaning and next step at pacto://refusals"}
 }
 
 // MeaningsDocument is the catalog as one document: per code its family, the

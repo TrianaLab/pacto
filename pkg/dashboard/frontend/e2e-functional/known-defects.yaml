@@ -85,7 +85,7 @@ asymmetry:
   # the catalog door (#/build/catalog) is a page the baseline predates: its controls are asserted by the UC-OFFER-AUTHOR journeys
   - { spec: UC-OFFER-AUTHOR, asserts: 'data-bk-door="catalog"', match: '^build-catalog (extra|missing) ' }
   # U28: every block of the builder and every level of an offering's How it is built steps down one level in place
-  - { spec: UC-SERVICE-BUILD, asserts: 'data-cb-stepdown-go', match: '^[a-z0-9-]+ extra link:How is this made\?$' }
+  - { spec: UC-SERVICE-BUILD, asserts: 'data-cb-stepdown-go', match: '^[a-z0-9-]+ extra link:Open the [a-z ]+$' }
   - { spec: UC-CONNECT-SOURCE, asserts: 'data-bk-plane-go="agent"', match: '^(build-path|x-build-[a-z]+) extra link:(Connect a data source|Agent permissions)$' }
   # a golden path's planner takes no starter catalog start (round 9 B4): its wizard has no Starters tab and no link to one
   - { spec: UC-GP-CREATE, asserts: 'data-cftab', match: '^x-gp-step\d missing (tab:Starters #|button:Start from a starter)$' }

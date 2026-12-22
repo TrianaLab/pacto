@@ -105,11 +105,11 @@ func addServiceTool[A any](s *mcpsdk.Server, t *mcpsdk.Tool, h mcpsdk.ToolHandle
 }
 
 // refusalSchema is the JSON Schema of a refusal, its code one of the
-// catalog's.
+// catalog's, which pacto://refusals lists.
 func refusalSchema() map[string]any {
 	str := map[string]any{"type": "string"}
 	return map[string]any{"type": "object", "required": []string{"code", "path", "message", "cli"}, "properties": map[string]any{
-		"code": refusal.CodeSchema(), "subject": str, "path": str, "message": str, "closest": str, "cli": str, "mcp": str}}
+		"code": refusal.CodeRefSchema(), "subject": str, "path": str, "message": str, "closest": str, "cli": str, "mcp": str}}
 }
 
 // toolOutputSchema is a Pacto tool's output schema when it declares none:

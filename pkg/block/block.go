@@ -187,15 +187,19 @@ type Output struct{ Kind, Name string }
 // required unless Optional. Observed is the detection that observed a
 // producer Pacto never installs.
 type Requirement struct {
-	Kind, Name, Ref, Readiness, Provider string
-	Optional                             bool
-	Observed                             string
+	Kind      string `json:"kind"`
+	Name      string `json:"name"`
+	Ref       string `json:"ref,omitempty"`
+	Readiness string `json:"readiness,omitempty"`
+	Provider  string `json:"provider,omitempty"`
+	Optional  bool   `json:"optional,omitempty"`
+	Observed  string `json:"observed,omitempty"`
 	// Cost is what a producer says its instances cost: CostNone, or "" when
 	// it says nothing, which is a cost.
-	Cost string
+	Cost string `json:"cost,omitempty"`
 	// Environments are the environments a producer makes the offering in
 	// (DM-11), none when it makes it in every one.
-	Environments []string
+	Environments []string `json:"environments,omitempty"`
 }
 
 // The requirement kinds the kernel reads beyond slots.

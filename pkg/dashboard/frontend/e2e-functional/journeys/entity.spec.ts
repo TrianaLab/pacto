@@ -92,7 +92,8 @@ test.describe('UC-SERVICE-LIFECYCLE one path', () => {
         await dialog(page).locator('[data-del-back]').click();
       }
       await expect(dialog(page).getByRole('button', { name: 'Ask an agent', exact: true }).and(page.locator('[title*="Prepare this deletion"]')), `${sel} hands over to an agent`).toBeVisible();
-      await expect(dialog(page).locator('summary', { hasText: /^Code$/ }), 'the lifecycle dialog shows its declaration as Code').toBeVisible();
+      // a refusal inside the dialog keeps its own command behind its own Code (V24); the declaration's Code is the dialog's
+      await expect(dialog(page).locator('summary:not([data-refusal-code] summary)', { hasText: /^Code$/ }), 'the lifecycle dialog shows its declaration as Code').toBeVisible();
       await dialog(page).getByRole('button', { name: 'Close' }).click(); await expect(dialog(page)).toHaveCount(0);
     }
   });
@@ -235,6 +236,8 @@ test.describe('UC-SERVICE', () => {
     await open(page, `#/services/${SVC}`);
     await view(page).locator('nav.tabs a', { hasText: 'Changes' }).click();
     await expect(view(page).locator('#chg-next-h')).toHaveText('What would my next change break?');
+    // V07: the versions list sits on the Overview, the running version saying where it runs
+    await open(page, `#/services/${SVC}`);
     await expect(view(page).locator('.chg-vers [data-ver="running"]').first(), 'the running version says where it runs (U07)').toContainText('runs in');
     await expect(view(page).locator('#me-queue'), 'no fleet list on a service route').toHaveCount(0);
   });
@@ -509,7 +512,10 @@ test.describe('UC-AUTHOR', () => {
   test('[UC-AUTHOR] edge: the contract of an inferred service says it has none yet', async ({ page }) => {
     await draws(page, '#/services/legacy-billing/contract');
     await expect(view(page)).toContainText(/has no contract yet/);
-    await expect(ctl(page, 'Describe it in a contract')).toHaveAttribute('href', /#\/build\/service\?adopt=legacy-billing$/);
+    // V15 (RC09): the one declare door is the inferred service's page, which seeds the builder with the proposed contract
+    await expect(ctl(page, 'Describe it in a contract')).toHaveAttribute('href', /#\/services\/legacy-billing$/);
+    await ctl(page, 'Describe it in a contract').click();
+    await expect(page.locator('[data-declare-door]')).toHaveAttribute('href', /adopt=[^&]+%2Flegacy-billing&name=legacy-billing.*&uses=/);
   });
 });
 

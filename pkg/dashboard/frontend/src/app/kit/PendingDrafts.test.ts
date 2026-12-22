@@ -46,7 +46,7 @@ it('names an agent author as the agent, never its raw service account', async ()
 // cold test 14 B1: the proposer opens their own draft (Review and publish is not theirs) and reads what it changes against
 // the published revision, field by field, through the same planDeltas the reviewer's dialog shows
 it('opens what a draft changes, field by field, for the person who proposed it', async () => {
-  const mineDraft = { ...d('d1', 'offering', 'postgresql'), actorClass: 'person', author: 'alice', notPublishable: 'you planned this draft yourself', fields: ['adapter', 'allowedAccounts'] };
+  const mineDraft = { ...d('d1', 'offering', 'postgresql'), actorClass: 'person', author: 'alice', notPublishable: 'you planned this draft yourself', fields: ['adapter', 'allowedAccounts'], baseDigest: 'sha256:1' };
   vi.spyOn(api, 'blockDrafts').mockResolvedValue({ ...list, drafts: [mineDraft] } as never);
   vi.spyOn(api, 'blockDraftPlan').mockResolvedValue({ kind: 'offering', name: 'postgresql', declarations: 'v: 1\n', base: 'v: 1\n', changes: [{ key: 'adapter', from: 'oci://r/cloudnativepg:1.1.0@sha256:a', to: 'oci://r/awsRds:1.1.0@sha256:b' }, { key: 'allowedAccounts', from: '', to: '123456789012' }], files: { 'producers.yaml': 'adapter: oci://r/awsRds:1.1.0@sha256:b\n' } } as never);
   const { ui } = await import('../ui.svelte.ts');

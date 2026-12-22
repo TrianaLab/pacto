@@ -89,8 +89,9 @@ func UnpinnedEditRefs(c Change) []refusal.Refusal {
 		}
 		for _, ref := range registryRefs(c.Edit.Set[key]) {
 			if _, digest, _ := registryRef(ref); digest == "" {
+				cli, mcp := UnpinnedNext(ParseRef(ref))
 				out = append(out, *refusal.New(refusal.BlockRefNotPinned, "edit."+key, ref+" names no sha256 digest, so what it names may change: "+
-					"pin it with the ref pacto_block_list answers (oci://<repository>:<version>@sha256:<digest>)").WithCLI(UnpinnedNextCLI).WithMCP(UnpinnedNextMCP))
+					"pin it with the ref pacto_block_list answers (oci://<repository>:<version>@sha256:<digest>)").WithCLI(cli).WithMCP(mcp))
 			}
 		}
 	}

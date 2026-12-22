@@ -20,6 +20,11 @@ export const dayTwo = (type?: string): { noun: string; past: string } | null => 
 // other action)
 export const opPast = (a?: string): string => dayTwo(a)?.past ?? ({ promote: 'promoted', rollback: 'rolled back' } as Record<string, string>)[a ?? ''] ?? '';
 
+// opTitle (V24, R18-38): what a waiting decision of a type that is no promotion asks, in words: 'Approve a new signer for
+// audit-log in prod', never 'Approve the trust of' or 'the adopt of'
+const OP_ASK: Record<string, (s: string) => string> = { trust: (s) => `a new signer for ${s}`, adopt: (s) => `adopting ${s}`, adoption: (s) => `adopting ${s}` };
+export const opAsk = (type: string, svc: string): string => { const k = type.split('/').pop() ?? ''; return OP_ASK[k]?.(svc) ?? `the ${(dayTwo(k)?.noun ?? lower(k)).toLowerCase()} of ${svc}`; };
+
 // identity: oidc:<email> reads the email, agent:refunds-agent reads refunds-agent (agent), a Kubernetes
 // service account reads its name (agent), and "x on behalf of y" keeps both
 export const identity = (who: string): string => actorWord(who);
@@ -52,6 +57,11 @@ export function human(v: string): string {
   if (/^[a-z][a-z0-9]*(?:[A-Z][a-z0-9]*)+$/.test(t)) return lower(t); // notAffected
   if (/^[a-z][a-zA-Z0-9]*(?:\.[a-z][a-zA-Z0-9]*)+$/.test(t) && /[A-Z]|^spec\./.test(t)) return lower(t.split('.').slice(-2).filter((x) => x !== 'enabled' && x !== 'spec').join(' ')); // spec.gates.vulnerabilities
   if (/^(?:oidc|github|email|user|agent):|^system:serviceaccount:/.test(t)) return identity(t);
+  // V24: a CI identity (repo:acme/payments:ref:refs/heads/main) reads as its repository and branch; an outside system's
+  // key (external/stripe) as its name
+  const ci = t.match(/^repo:([^:]+):ref:(?:refs\/(?:heads|tags)\/)?(.+)$/);
+  if (ci) return `${ci[1]} (${ci[2]})`;
+  if (/^external\/[^/\s]+$/.test(t)) return `${t.slice(9)} (outside system)`;
   return digest(operationName(t));
 }
 

@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"path"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -578,6 +580,10 @@ func (k *Kernel) plannerFor(c Change) (Planner, KindSpec, error) {
 // digest, which Publish compares.
 func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 	p, err := k.planChange(ctx, c)
+	corrected(c, &p, err)
+	for i, n := range p.Notes {
+		p.Notes[i] = Readable(n) // every note, refused plan or not, reads the same on every surface
+	}
 	if len(p.Refusals) > 0 || err != nil {
 		// A refused plan is nothing to publish, so it carries no intent
 		// digest a publish could name (cold test r13 B2).
@@ -631,12 +637,55 @@ func (k *Kernel) planChange(ctx context.Context, c Change) (Plan, error) {
 	k.producerImpact(ctx, &planned)
 	k.routesBehind(ctx, &planned)
 	k.consumersMoved(ctx, &planned)
+	k.adaptersFollow(ctx, &planned)
 	if !removes(c) {
 		if refused := k.checkPlanned(ctx, spec, &planned); len(refused) > 0 {
 			return planned, &refused[0]
 		}
 	}
 	return planned, k.seal(ctx, spec, &planned)
+}
+
+// adaptersFollow notes, on an interface change that edits its core, the
+// adapters the registry lists that implement the interface: each must
+// follow the new core before an offering binds the new version (unified
+// audit V21). A listing that does not read names none and says so.
+func (k *Kernel) adaptersFollow(ctx context.Context, p *Plan) {
+	if p.Kind != KindInterface || p.Change.Start != nil || removes(p.Change) || len(p.Diff.Changes) == 0 || p.Change.Edit == nil {
+		return
+	}
+	core := false
+	for key := range p.Change.Edit.Set {
+		core = core || strings.HasPrefix(key, "core")
+	}
+	if !core {
+		return
+	}
+	e, _ := refusal.Lookup(refusal.AdaptersMustFollow)
+	var names []string
+	q := ListQuery{Kind: KindAdapter, Registry: p.Change.Registry, Limit: MaxListPage}
+	for {
+		page, err := k.List(ctx, q)
+		if err != nil {
+			p.Notes = append(p.Notes, Note{Code: e.Code, Path: "core", Next: e.Next,
+				Message: "the adapters that implement " + p.Name + " could not be listed (" + err.Error() + "), so which must follow this core change is unknown"})
+			return
+		}
+		for _, b := range page.Blocks {
+			if slices.ContainsFunc(b.Requires, func(r Requirement) bool { return r.Kind == string(KindInterface) && r.Name == p.Name }) {
+				names = append(names, b.Name+" "+b.Version)
+			}
+		}
+		if page.Next == "" {
+			break
+		}
+		q.Cursor = page.Next
+	}
+	if len(names) == 0 {
+		return
+	}
+	p.Notes = append(p.Notes, Note{Code: e.Code, Path: "core", Next: e.Next,
+		Message: "the core of " + p.Name + " changes, so the adapters that implement it must follow before an offering binds the new version: " + strings.Join(names, ", ")})
 }
 
 // checkPlanned runs the checks a plan that adds or changes something gets
@@ -791,8 +840,68 @@ func (k *Kernel) producersOf(ctx context.Context, p *Plan) []refusal.Refusal {
 			files["producers/"+q.Name+"/"+name] = data
 		}
 	}
+	if len(b.AllowedAccounts) > 0 && Touches(p.Change, "allowedAccounts") {
+		p.Notes = append(p.Notes, k.accountNotes(ctx, b, reqs)...)
+	}
 	inv, refused := producer.Inventory(files, k.chartFiles(ctx))
 	return slices.Concat(out, refused, producer.Allowed(inv, b))
+}
+
+// accountNotes judge the allowedAccounts restriction of binding b against
+// the accounts its producers run as on each member, direct or behind an
+// adapter it binds (cold test r18 R18-14, unified audit V21): an account
+// it leaves out is ACCOUNT_EXCLUDED, naming the producer, the member and
+// the environments that bind it; none read is ACCOUNTS_UNCHECKED, never
+// silence.
+func (k *Kernel) accountNotes(ctx context.Context, b producer.Binding, reqs []Requirement) []Note {
+	var producers []Requirement
+	for _, q := range reqs {
+		switch {
+		case q.Kind == RequirementProducer:
+			producers = append(producers, q)
+		case q.Kind == string(KindAdapter) && q.Ref != "":
+			a, r := k.resolve(ctx, ParseRef(contract.TrimOCIScheme(q.Ref)))
+			if r != nil {
+				continue
+			}
+			for _, pq := range a.Requires {
+				if pq.Kind == RequirementProducer {
+					pq.Environments = q.Environments
+					producers = append(producers, pq)
+				}
+			}
+		}
+	}
+	var notes []Note
+	read := false
+	seen := map[string]bool{}
+	for _, q := range producers {
+		got, _ := k.producerRule(ctx, q)
+		d, err := producer.Parse(got.Files[producer.File])
+		if err != nil {
+			continue
+		}
+		for _, id := range d.Spec.Identity {
+			acct := producer.Account(id)
+			if acct == "" {
+				continue
+			}
+			read = true
+			if b.Allows(acct) || seen[acct+id.Member] {
+				continue
+			}
+			seen[acct+id.Member] = true
+			where := cmp.Or(strings.Join(q.Environments, ", "), "every environment that binds it")
+			e, _ := refusal.Lookup(refusal.AccountExcluded)
+			notes = append(notes, Note{Code: e.Code, Path: "allowedAccounts", Next: e.Next,
+				Message: "account " + acct + ", which producer " + d.Name + " runs as on member " + id.Member + " (" + where + "), is left out: claims there lose access to it"})
+		}
+	}
+	if !read {
+		e, _ := refusal.Lookup(refusal.AccountsUnchecked)
+		notes = append(notes, Note{Code: e.Code, Path: "allowedAccounts", Next: e.Next, Message: e.Meaning})
+	}
+	return notes
 }
 
 // availabilityUnread is the producers gate's verdict when the environments
@@ -869,10 +978,38 @@ func (k *Kernel) checkDraft(ctx context.Context, spec KindSpec, p *Plan) []refus
 		return out
 	}
 	_, person := checkBindings(ctx, k, spec, draft)
-	for _, n := range person { // every code that needs a person says where and why (unified audit U49)
+	for _, n := range k.touched(ctx, spec, *p, draft, person) { // every code that needs a person says where and why (unified audit U49)
 		p.NeedsPerson, p.Notes = append(p.NeedsPerson, n.Code), append(p.Notes, n)
 	}
 	return append(out, CheckParams(ctx, k, draft)...)
+}
+
+// touched is the notes of draft, the block plan p would publish, that are
+// about what p changes: a parameter the published head declares the same
+// way, setting the same field, was cleared when the head was published, so
+// it needs no person again (unified audit V21, cold test r18 R18-12). A new
+// block, or a head that does not read, keeps every note.
+func (k *Kernel) touched(ctx context.Context, spec KindSpec, p Plan, draft Block, notes []Note) []Note {
+	head, r := k.head(ctx, p.Change)
+	if r != nil || head == "" || len(notes) == 0 {
+		return notes
+	}
+	base, r := k.resolve(ctx, Ref{Repo: repoOf(p.Change.Kind, p.Change.Registry, p.Change.Name), Digest: head})
+	if r != nil {
+		return notes
+	}
+	_, was := checkBindings(ctx, k, spec, base)
+	nodes := map[string]map[string]any{}
+	for _, q := range leafParams(base.Params) {
+		nodes["parameters."+q.path] = q.node
+	}
+	now := map[string]map[string]any{}
+	for _, q := range leafParams(draft.Params) {
+		now["parameters."+q.path] = q.node
+	}
+	return slices.DeleteFunc(slices.Clone(notes), func(n Note) bool {
+		return slices.Contains(was, n) && reflect.DeepEqual(nodes[n.Path], now[n.Path])
+	})
 }
 
 // checkEdit is [Checked] over the values c's edit gives the block they
@@ -1021,13 +1158,28 @@ func (k *Kernel) Get(ctx context.Context, r Ref) (Block, SetupIndex, error) {
 	return b, idx, nil
 }
 
-// UnpinnedNextCLI and UnpinnedNextMCP are the next step of a reference with
-// no digest: the listing, whose every row is pinned, or kind/name, which
-// reads the newest.
-const (
-	UnpinnedNextCLI = "pacto block list --kind <kind> --registry <registry> answers each block pinned to its digest, or pacto block get <kind>/<name> --registry <registry> reads the newest"
-	UnpinnedNextMCP = `pacto_block_list {"kind":"<kind>"} answers each block pinned to its digest, or pacto_block_get {"ref":"<kind>/<name>"} reads the newest`
-)
+// UnpinnedNext is the next step of the reference r with no digest, built
+// from r itself (unified audit V20): the listing of its name, every row
+// pinned, and the read of its newest by kind/name; the registry stays a
+// placeholder only where r names none.
+func UnpinnedNext(r Ref) (cli, mcp string) {
+	repo := strings.TrimPrefix(r.Repo, contract.OCIScheme)
+	name, kind := path.Base(repo), path.Dir(repo)
+	registry := refusal.RegistryPlaceholder
+	if strings.Contains(kind, ".") || strings.Contains(kind, ":") { // a registry path, as host/path names it
+		registry, kind = kind, ""
+	}
+	if !slices.ContainsFunc(Kinds(), func(s KindSpec) bool { return string(s.Kind) == kind }) {
+		kind = ""
+	}
+	cli = "pacto block list --q " + name + " --registry " + registry
+	mcp = `pacto_block_list {"q":"` + name + `"}`
+	if kind != "" {
+		cli = "pacto block get " + kind + "/" + name + " --registry " + registry + ", which reads the newest, or " + cli
+		mcp = `pacto_block_get {"ref":"` + kind + "/" + name + `"}, which reads the newest, or ` + mcp
+	}
+	return cli + " (every row pinned to its digest)", mcp
+}
 
 // resolve reads the block r pins: a reference with no digest is
 // BlockRefNotPinned and an unreadable one RegistryUnreadable, unless the
@@ -1044,8 +1196,9 @@ func (k *Kernel) resolve(ctx context.Context, r Ref) (Block, *refusal.Refusal) {
 	if r.Digest == "" {
 		// Never back to pacto block get (cold test r15 M17): the listing
 		// answers each block's pinned reference.
+		cli, mcp := UnpinnedNext(r)
 		return Block{}, refusal.New(refusal.BlockRefNotPinned, r.String(), r.String()+" names no digest, so what it resolves to may change").
-			WithCLI(UnpinnedNextCLI).WithMCP(UnpinnedNextMCP)
+			WithCLI(cli).WithMCP(mcp)
 	}
 	b, err := k.o.Registry.Resolve(ctx, r)
 	if err == nil {

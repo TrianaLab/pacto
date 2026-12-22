@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"path"
 	"strings"
@@ -55,8 +56,28 @@ func demoNewService(c block.Change, q *fleet.Query) (p block.Plan, ok bool, err 
 		files[ref] = []byte(spec)
 		text += fmt.Sprintf("  - {name: %s, type: %s, ref: %s, port: %d}\n", f.Name, typ, ref, f.Port)
 	}
+	text += templateConfigurations(s, q)
 	files[contractFile] = []byte(text)
 	return block.Plan{Name: c.Name, Declarations: files[contractFile], Files: files, IntentDigest: filesDigest(files)}, true, nil
+}
+
+// templateConfigurations is the configurations section a golden path start
+// brings: the golden path's own, as the declare engine renders them into the
+// created service (RC08, unified audit round 2 V14: the builder draws them,
+// so its Review and publish carry them too); "" for any other start.
+func templateConfigurations(s *block.Start, q *fleet.Query) string {
+	if s.GoldenPath == nil {
+		return ""
+	}
+	rev := goldenPathRevision(q, *s.GoldenPath)
+	if rev == nil || rev.Contract == nil || len(rev.Contract.Configurations) == 0 {
+		return ""
+	}
+	b, err := json.Marshal(rev.Contract.Configurations) // JSON is YAML: one flow line, keys quoted
+	if err != nil {
+		return ""
+	}
+	return "configurations: " + string(b) + "\n"
 }
 
 // goldenPathDomain puts a golden path's service in its owner team's one

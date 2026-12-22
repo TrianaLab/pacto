@@ -472,10 +472,10 @@ func TestBlockWritesFail(t *testing.T) {
 // report for the block, and a block that cannot be read fails check 1.
 func TestBlockTestAnswersTheReport(t *testing.T) {
 	s := blockServer(t, false, &echoPlanner{}, pgBlock(t))
-	if m := blockAnswer(t, blockCall(t, s, "pacto_block_test", map[string]any{"ref": pgRef})); m["Verdict"] == nil {
+	if m := blockAnswer(t, blockCall(t, s, "pacto_block_test", map[string]any{"ref": pgRef})); m["verdict"] == nil {
 		t.Fatalf("%v", m)
 	}
-	if m := blockAnswer(t, blockCall(t, s, "pacto_block_test", map[string]any{"ref": "oci://reg.io/acme/gone:1@sha256:x"})); m["Verdict"] != block.VerdictFailed {
+	if m := blockAnswer(t, blockCall(t, s, "pacto_block_test", map[string]any{"ref": "oci://reg.io/acme/gone:1@sha256:x"})); m["verdict"] != block.VerdictFailed {
 		t.Fatalf("%v", m)
 	}
 }
@@ -889,11 +889,11 @@ func TestBlockTestDraftSandbox(t *testing.T) {
 	s := catalogSession(t, mustNew("test", Authoring{}, Modes{Blocks: &BlockMode{Kernel: k, Writes: true, Sandbox: sandbox}}))
 	plan := blockAnswer(t, blockCall(t, s, "pacto_block_plan", map[string]any{"kind": "service", "name": "orders", "start": map[string]any{"scratch": map[string]any{}}}))
 	rep := blockAnswer(t, blockCall(t, s, "pacto_block_test", map[string]any{"intent_digest": plan["intentDigest"]}))
-	if rep["Verdict"] == nil || rep["Ref"] == nil {
+	if rep["verdict"] == nil || rep["ref"] == nil {
 		t.Fatalf("draft: %v", rep)
 	}
 	rep = blockAnswer(t, blockCall(t, s, "pacto_block_test", map[string]any{"ref": pgRef, "sandbox": true, "stage": "team-a/dev", "class": "small"}))
-	if sb, _ := rep["Sandbox"].(map[string]any); sb["Operation"] != "sandbox-postgresql" || landed != "team-a/dev:small" {
+	if sb, _ := rep["sandbox"].(map[string]any); sb["operation"] != "sandbox-postgresql" || landed != "team-a/dev:small" {
 		t.Fatalf("sandbox: %v landed %q", rep, landed)
 	}
 	paid := blockServer(t, false, &echoPlanner{}, pgBlock(t))
@@ -921,7 +921,7 @@ func TestBlockTestDraftSandbox(t *testing.T) {
 	k2 := block.NewKernel(block.Options{Registry: &fakeBlocks{blocks: []block.Block{pgBlock(t)}}, Sandbox: stageSandbox{&landed}})
 	s2 := catalogSession(t, mustNew("test", Authoring{}, Modes{Blocks: &BlockMode{Kernel: k2, Sandbox: sandbox}}))
 	rep = blockAnswer(t, blockCall(t, s2, "pacto_block_test", map[string]any{"ref": pgRef, "sandbox": true, "stage": "team-a/dev"}))
-	if sb, _ := rep["Sandbox"].(map[string]any); sb == nil || sb["Operation"] != "" || sb["Refusals"] == nil {
+	if sb, _ := rep["sandbox"].(map[string]any); sb == nil || sb["operation"] != nil || sb["refusals"] == nil {
 		t.Errorf("a sandbox that may cost money: %v", rep)
 	}
 }
@@ -1336,14 +1336,15 @@ func TestRefusalNamesOnlyServedTools(t *testing.T) {
 }
 
 // TestRefusalNamesServedAlternative (agent-infra refusals on kind): a remote
-// server serves no pacto_check, so a refusal whose catalog step is
-// pacto_check names the blocks server's own check instead of no step.
+// server serves no pacto_check, so a parameter refusal whose catalog step is
+// pacto_check names a served step instead: the caller's own pacto_block_plan
+// call with the field set (unified audit V20).
 func TestRefusalNamesServedAlternative(t *testing.T) {
 	k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: &echoPlanner{err: refusal.New(refusal.ParameterOutOfRange, "size", "99")}}, Registry: &fakeBlocks{}})
 	s := catalogSession(t, mustNew("test", Authoring{Remote: true}, Modes{Transport: "http", Blocks: &BlockMode{Kernel: k, Writes: true}}))
 	res := blockCall(t, s, "pacto_block_plan", map[string]any{"kind": "service", "name": "payments-webhooks", "registry": "reg.io/acme"})
-	if r := structuredRefusal(t, res); r == nil || r.MCP != "pacto_block_check" {
-		t.Errorf("want the pacto_block_check step, got %+v", r)
+	if r := structuredRefusal(t, res); r == nil || !strings.HasPrefix(r.MCP, `pacto_block_plan {"edit":{"size":"<value>"},"kind":"service"`) {
+		t.Errorf("want the corrected pacto_block_plan step, got %+v", *r)
 	}
 }
 

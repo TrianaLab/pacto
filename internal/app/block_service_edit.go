@@ -76,12 +76,42 @@ func planRevisionEdit(ctx context.Context, s *Service, c block.Change) (block.Pl
 	}
 	notes = append(notes, s.unplacedNotes(ctx, cmp.Or(c.Registry, BlockCallerOf(ctx).Declare.Registry), d)...)
 	notes = append(notes, s.unreadListNotes(ctx, d)...)
+	notes = append(notes, unattachedNotes(c)...)
 	if d.checkout != "" {
 		notes = append(notes, block.Note{Code: refusal.PlannedOnCheckout, Path: "name", Message: "planned on the checkout " + d.checkout +
 			" at version " + d.version + ": a person's publish writes the change into the folder (an agent, a key or an ambient token writes a draft outside it); nothing is pushed until pacto publish " + d.checkout, Next: "pacto publish " + d.checkout})
 	}
 	return block.Plan{Name: path.Base(d.repo), Declarations: d.files[DefaultContractPath], Files: d.files, Diff: d.diff,
 		Detail: d.detail, IntentDigest: filesDigest(d.files), NeedsPerson: person, Notes: notes}, nil
+}
+
+// unattachedNotes say, of each attachment c makes to the service itself
+// (an empty target), that no field of the contract records it, so the
+// planned declarations carry no trace of it and nothing serves the
+// certificate unless the app does (cold test r18 R18-1). Each names the
+// caller's own call attached to a route instead.
+func unattachedNotes(c block.Change) []block.Note {
+	var notes []block.Note
+	for i, raw := range asAnyList(c.Edit.Set[block.AttachPath]) {
+		a, _ := raw.(map[string]any)
+		attachable, _ := a["attachable"].(string)
+		if target, _ := a["target"].(string); target != "" || attachable == "" {
+			continue
+		}
+		e, _ := refusal.Lookup(refusal.CertificateUnattached)
+		call := block.CallOf(c, map[string]any{fmt.Sprintf("%s[%d].target", block.AttachPath, i): "<route>"})
+		notes = append(notes, block.Note{Code: e.Code, Path: fmt.Sprintf("edit.%s[%d].target", block.AttachPath, i),
+			Message: attachable + " is attached to the service itself, which no field of the contract records, so the planned declarations do not show it: " +
+				"nothing serves it unless the app mounts its Secret and serves TLS",
+			Next: e.Next, Command: call.CLI})
+	}
+	return notes
+}
+
+// asAnyList is v as a list, nil when it is none.
+func asAnyList(v any) []any {
+	l, _ := v.([]any)
+	return l
 }
 
 // unreadListNotes say, when the caller read no installation lists, that
@@ -523,6 +553,9 @@ func (s *Service) revisionDraftWith(ctx context.Context, c block.Change, edit fi
 	if d.files, d.detail, err = edit(path.Base(d.repo), adapterkit.FilesOf(b.FS)); err != nil {
 		return d, err
 	}
+	if r, ok := d.detail.(interface{ AtRegistry(string) any }); ok {
+		d.detail = r.AtRegistry(path.Dir(d.repo)) // an unknown impact names the step that answers it
+	}
 	nc, err := s.allowedValues(ctx, d.repo, d.files)
 	if err != nil {
 		return d, err
@@ -543,18 +576,35 @@ func (s *Service) revisionDraftWith(ctx context.Context, c block.Change, edit fi
 // d's grade needs over newest, else the smallest version the suggested bump
 // allows (a minor when the edit adds something).
 func (d *revisionDraft) raise(newest string, set any) error {
-	need := diff.RequiredBump(d.diff.Classification, newest)
-	if v, ok := set.(string); ok {
-		if err := diff.CheckBump(newest, v, need); err != nil {
-			return refusal.New(refusal.VersionBumpRequired, "edit.version", err.Error())
-		}
-		d.version = v
-		return nil
+	v, err := EditVersion(&d.diff, newest, set)
+	if err != nil {
+		return err
 	}
-	d.version, _ = diff.Floor(newest, diff.SuggestedBump(&d.diff, newest)) // newest passed semver.Filter, so it parses
-	// The edited contract parsed, so its service is a mapping producer.SetYAML sets.
-	d.files[DefaultContractPath], _ = producer.SetYAML(d.files[DefaultContractPath], []string{"service", "version"}, d.version)
+	d.version = v
+	if _, ok := set.(string); !ok {
+		// The edited contract parsed, so its service is a mapping producer.SetYAML sets.
+		d.files[DefaultContractPath], _ = producer.SetYAML(d.files[DefaultContractPath], []string{"service", "version"}, d.version)
+	}
 	return nil
+}
+
+// EditVersion is the version an edit of a published revision publishes at,
+// the one rule the plan's declarations and its impact both read (unified
+// audit V21): set, the version the edit sets, checked against the bump the
+// change d needs over newest, else the smallest version the suggested bump
+// allows (a minor when the edit adds something).
+func EditVersion(d *diff.Result, newest string, set any) (string, error) {
+	if v, ok := set.(string); ok {
+		if err := diff.CheckBump(newest, v, diff.RequiredBump(d.Classification, newest)); err != nil {
+			return "", refusal.New(refusal.VersionBumpRequired, "edit.version", err.Error())
+		}
+		return v, nil
+	}
+	v, err := diff.Floor(newest, diff.SuggestedBump(d, newest))
+	if err != nil {
+		return newest, nil //nolint:nilerr // an unparseable published version keeps its own
+	}
+	return v, nil
 }
 
 // revisionUnread is why the newest published revision of repo was not

@@ -36,9 +36,14 @@ export const grown = (w: number, h: number, cur: readonly number[], v: readonly 
 // where it was (cur, px per unit) while the drawing fits at it, so a publish never shrinks or blows up the drawing; else
 // the largest scale that shows it whole, up to 1.1x, never below EDIT_MIN (then centred where the drawing grew,
 // keepScale), so labels stay readable
+// R18-44 / R18-65 (RC39, fit to bounds): a drawing that fits whole at FIT_MIN or larger is shown whole, so a block just
+// added never stands cut off at the stage's edge ('NNECTED YET'); only one too large for FIT_MIN keeps EDIT_MIN and moves
+// (with the same 8% margin as every fit, so the stage's controls on top never cover a label)
+export const FIT_MIN = 0.75;
 export function editCamera(w: number, h: number, v: readonly number[], cur = 0): number[] {
-  const fit0 = scaleIn(w, h, v), keep = cur > 0 && cur <= fit0, f = keep ? cur : Math.max(Math.min(1.1, fit0 * 0.92), Math.min(EDIT_MIN, fit0));
-  const floor = !keep && f < EDIT_MIN ? grown(w, h, [v[0], v[1], w / EDIT_MIN, h / EDIT_MIN], v) : null;
+  const fit0 = scaleIn(w, h, v), keep = cur > 0 && cur <= fit0, f0 = keep ? cur : Math.max(Math.min(1.1, fit0 * 0.92), Math.min(EDIT_MIN, fit0));
+  const f = !keep && f0 < EDIT_MIN && fit0 * 0.92 >= FIT_MIN ? fit0 * 0.92 : f0;
+  const floor = !keep && f < EDIT_MIN && fit0 * 0.92 < FIT_MIN ? grown(w, h, [v[0], v[1], w / EDIT_MIN, h / EDIT_MIN], v) : null;
   return floor ?? [v[0] + v[2] / 2 - w / f / 2, v[1] + v[3] / 2 - h / f / 2, w / f, h / f];
 }
 // resized: a stage that changes size keeps the scale s it was framed at; a scene the camera showed whole stays whole,
@@ -152,14 +157,32 @@ export const EDGE_COL: Record<string, string> = { calls: 'var(--c-accent)', call
 export type St = 'ok' | 'attention' | 'unknown' | 'breaking';
 export const ST_WORD: Record<St, string> = { ok: 'OK', attention: 'Problem', unknown: 'Unknown', breaking: 'Breaking' };
 export const ST_G: Partial<Record<St, string>> = { attention: '▲', unknown: '?', breaking: '✕' };
-const cut = (s: string, n = 22) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
-// a model's name on its plate: one line, or two broken after the last '-', '_', '.', '/' or space that keeps the first
-// within n (#600 M15r), so a long name reads whole instead of ending in an ellipsis; past two lines the second is cut
+// RC40 (unified audit round 2 V43, cold test 18 R18-36), the one mark list: every mark a drawing puts on a block or its
+// plate, with the words its tooltip and the Legend say. The Legend renders exactly this list (IsoStage; kit/Legend takes
+// it too, re-exported by scenes.ts), and iso.test.ts fails a glyph a drawing draws that this list does not explain. edit: shown only while editing.
+export type Mark = { k: string; g: string; text: string; edit?: boolean };
+export const MARKS: readonly Mark[] = [
+  { k: 'port', g: '◯', text: 'Ring at a block\'s corner: drag it onto another block to connect them', edit: true },
+  { k: 'attention', g: '▲', text: 'Problem: select the block to see what needs a look' },
+  { k: 'unknown', g: '?', text: 'Unknown: Pacto cannot read its state yet' },
+  { k: 'breaking', g: '✕', text: 'Breaking, refused or failed: select the block to see why' },
+  { k: 'wait', g: '⧗', text: 'Published, not running here yet' },
+  { k: 'backup-ok', g: '✓', text: 'Its newest backup succeeded' },
+  { k: 'sel', g: '◇', text: 'Outline on the ground: the block you selected' },
+];
+export const markOf = (g: string) => MARKS.find((m) => m.g === g);
+// a model's name on its plate: one line, or two broken after a '-', '_', '.', '/' or space (#600 M15r), so a long name
+// reads whole instead of ending in an ellipsis. RC39 (unified audit round 2 V39a): a token never breaks mid-string: a
+// line holds whole tokens up to n (a single longer token stands whole, the plate widens), and what two lines cannot hold
+// folds into '…' after the last whole token, never 'fee-calcul'
+export const tokensOf = (s: string) => s.match(/[^-_./ ]+[-_./ ]*|[-_./ ]+/g) ?? [s];
 export function plateLines(s: string, n = 22): [string] | [string, string] {
   if (s.length <= n) return [s];
-  let k = -1; for (let i = Math.min(n, s.length - 1) - 1; i > 0 && k < 0; i--) if ('-_./ '.includes(s[i])) k = i + 1;
-  if (k < 0) k = n;
-  return [s.slice(0, k).trimEnd(), cut(s.slice(k).trimStart(), n)];
+  const t = tokensOf(s), fill = (from: number) => { let i = from, l = ''; while (i < t.length && (!l || (l + t[i]).trimEnd().length <= n)) l += t[i++]; return [l, i] as const; };
+  const [a, i] = fill(0);
+  if (i >= t.length) return [a.trimEnd()];
+  const [b, j] = fill(i);
+  return [a.trimEnd(), j >= t.length ? b.trimEnd() : `${b.replace(/[-_./ ]+$/, '')}…`];
 }
 // the model of an offering (#600 M16 phase 13c): its interface family (catalog/starter/interfaces) matched whole first,
 // then a whole word of its name as the fallback, so 'author-api' is no identity and 'pay-agent' no sandbox; a neutral

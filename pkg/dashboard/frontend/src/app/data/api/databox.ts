@@ -114,7 +114,7 @@ export function summaryLines(s: ChangeSummary, env: string): string[] {
   return [
     ...s.effects.map((e) => `${e} in ${env}`),
     ...(s.carries.length ? [carriesLine(env, s.runs, s.carries)] : []),
-    ...(s.supersedes.length ? [`Supersedes ${andList(s.supersedes)}, which waited for ${env}`] : []),
+    ...(s.supersedes.length ? [`Approving it also closes the waiting ${andList(s.supersedes)} decision for ${env}`] : []),
   ];
 }
 // One line per block a change adds or removes (cold test 15 C3), what the approve dialog lists under What will happen: a
@@ -142,7 +142,7 @@ export const prereqsAt = (service: string, to: string | undefined, envs: readonl
 // empty, so "verified" never sits beside "no report yet"; [] when nothing waits (or Pacto read none of it)
 export async function waitingIn(service: string, env: string): Promise<{ name: string; why: string }[]> {
   const [stores, boxes, m] = await Promise.all([storesOf(service).catch(() => null), boxesOf(service).catch(() => null), loadIso(service).catch(() => null)]);
-  const data = (stores ?? []).flatMap((x) => { const r = x.envs?.find((e) => e.env === env); return r && r.run?.phase !== 'Ready' ? [{ name: x.name, why: r.run?.words || r.status || NO_REPORT }] : []; });
+  const data = (stores ?? []).flatMap((x) => { const r = x.envs?.find((e) => e.env === env); return r && r.run?.phase !== 'Ready' && r.tone !== 'ok' ? [{ name: x.name, why: r.run?.words || r.status || NO_REPORT }] : []; }); // a backup that succeeded there proves it runs (R18-54)
   const certs = (boxes ?? []).filter((b) => b.values.host && b.values.issuer).flatMap((b) => { const ph = m?.claims.find((c) => c.offering === b.offering)?.phase ?? ''; return ph === 'ready' ? [] : [{ name: b.name, why: ph === 'failed' ? 'not issued: a problem' : ph ? 'being issued' : 'not issued yet' }]; });
   return [...data, ...certs];
 }
@@ -465,7 +465,10 @@ export async function storesOf(service: string): Promise<Store[] | null> {
       const nd = nds[e];
       if (nd) return { env: e, status: '', tone: 'wait' as const, arrives: nd.version, ...(nd.added ? { added: nd.added } : {}), run };
       const s = storeStatus(per[i]);
-      return { env: e, status: [run.words, s.status].filter(Boolean).join(', '), tone: toneOf(run.phase === 'unreported' ? '' : run.phase, s), run };
+      // cold test 18 R18-54/55 (RC06): with no provider report, a box under a backup policy reads by its backup, one short
+      // phrase ("backed up 13:09", "no backup yet"), never "no report yet" chained beside it
+      const backedUp = run.phase === 'unreported' && !!per[i]?.policy && !!s.status;
+      return { env: e, status: backedUp ? s.status : [run.words, s.status].filter(Boolean).join(', '), tone: toneOf(run.phase === 'unreported' ? '' : run.phase, s), run };
     });
     const worst = byEnv.length ? byEnv.reduce<Store['tone']>((w, e) => (TONE_RANK[e.tone] < TONE_RANK[w] ? e.tone : w), 'ok') : toneOf(live, bs);
     return { name: c.name, offering: c.offering, kind: kindWord(fams.get(c.offering) ?? ''), backed: per.some(showsBackups), backup: b?.policy ? { name: b.policy.configuration, offering: b.policy.offering } : null,
@@ -586,7 +589,7 @@ export function storeStatus(b: Backups | null, now = new Date()): Pick<Store, 's
   // none says nothing about backups
   if (!b.policy) { const rv = recoveryOf(b.range, now); return rv.kind === 'moments' ? { status: rv.summary, tone: rv.empty ? 'wait' : 'ok' } : keepsNoBackup(b) ? { status: 'no backup', tone: 'warn' } : { status: '', tone: 'ok' }; }
   // a Back up now asked for is a run on its way (cold test 11 C10), never "no run yet"
-  if (!r) return b.pending?.some((p) => p.type === 'backup') ? { status: 'backup asked for, not done yet', tone: 'wait' } : { status: 'backup policy, no run yet', tone: 'wait' };
+  if (!r) return b.pending?.some((p) => p.type === 'backup') ? { status: 'backup asked for, not done yet', tone: 'wait' } : { status: 'no backup yet', tone: 'wait' };
   return r.status === 'succeeded' ? { status: `backed up ${localStamp(r.at)}`, tone: 'ok' } : { status: 'last backup failed', tone: 'err' };
 }
 // The services whose data a backup policy covers, by the backup offerings' users (at most max), for the palette's

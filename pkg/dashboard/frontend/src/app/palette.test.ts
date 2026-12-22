@@ -189,3 +189,24 @@ describe('flow audit C10 and M5', () => {
     expect([kindLabel('Team'), kindLabel('Action'), kindLabel('Inferred service'), kindLabel('Advisory')]).toEqual(['Team', '', 'Found running', 'Vulnerability']);
   });
 });
+
+// V25 (RC15): one index answers the words people type, and every search input's no-match offers the next step
+describe('V25: the palette answers the words people use', () => {
+  const all = [...PAL_ACTIONS, ...PAL_SETTINGS, ...PAL_TERMS];
+  const first = (q: string) => paletteGroups(q, all, [], () => []).groups[0]?.list[0]?.t ?? '';
+  it('finds unowned, unclaimed, add a cache and break glass, and ranks a command before a setting', () => {
+    expect(first('unowned')).toBe('Services with no owner');
+    expect(first('unclaimed')).toBe('Services with no owner');
+    expect(first('add a cache')).toBe('Add a cache to a service');
+    expect(first('argo')).toBe('Connect a data source');
+    expect(paletteGroups('break glass', all, [], () => []).groups[0].list.some((r) => r.k === 'Setting' && /Emergency access/.test(r.t))).toBe(true);
+  });
+  it('the settings search reads the palette\'s own setting matcher, and every search input offers NoMatch', async () => {
+    const { readFileSync } = await import('node:fs');
+    const set = readFileSync('src/app/views/arrives/ViewSettings.svelte', 'utf8');
+    expect(set).toMatch(/const hit = \(it: SetItem\) => setMatch\(it, find\)/);
+    for (const f of ['src/app/views/arrives/ViewSettings.svelte', 'src/app/GlossaryDialog.svelte', 'src/app/views/home/OvFolds.svelte']) expect(readFileSync(f, 'utf8'), f).toContain('<NoMatch');
+    const { setMatch, SETI } = await import('./data/api/settings.ts');
+    expect(SETI.filter((it) => setMatch(it, 'break glass')).length).toBeGreaterThan(0);
+  });
+});

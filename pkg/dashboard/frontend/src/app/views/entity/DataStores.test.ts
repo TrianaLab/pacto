@@ -19,7 +19,7 @@ describe('DataStores', () => {
     for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r));
     flushSync();
     const links = [...t.querySelectorAll('[data-svc-box] a')].map((a) => [a.textContent, a.getAttribute('href')]);
-    expect(links).toEqual([['postgresql', '#/services/pw/data/postgresql'], ['the postgresql offering', '#/offerings/postgresql']]);
+    expect(links).toEqual([['postgresql', '#/services/pw/data/postgresql'], ['the postgresql offering', '#/offerings/postgresql'], ['its request', '#/offerings/requests/pw.postgresql']]); // V17: the request's one page
     expect(t.querySelector('[data-svc-data-add]')!.className).toBe('linkb'); // one style with Uses' Add resource, a link: actions live in the rail
   });
   it('cold test 13 C5: one line per store in ladder order, said as the header says it, with the version it arrives in and the restores asked for', async () => {

@@ -39,3 +39,20 @@ describe('Waiting (U01: every load has a time bound)', () => {
     expect(bad.map((p) => p.slice(join(__dirname, '..').length + 1)).filter((p) => !RATCHET.includes(p))).toEqual([]);
   }, 30_000);
 });
+
+// R18-23 V33: the skeleton says "first visit" only on a first visit
+import HomeSkel from '../HomeSkel.svelte';
+it('says "the first visit" only before the engine first answered in this browser', async () => {
+  const { mount: m, unmount: u } = await import('svelte');
+  const w = window as unknown as { __pactoReady?: unknown; __pactoServe?: unknown };
+  w.__pactoReady = Promise.resolve(); delete w.__pactoServe;
+  localStorage.removeItem('pacto-engine-started');
+  let a = m(HomeSkel, { target: document.body });
+  expect(document.body.textContent).toContain('the first visit');
+  u(a); document.body.innerHTML = '';
+  localStorage.setItem('pacto-engine-started', '1');
+  a = m(HomeSkel, { target: document.body });
+  expect(document.body.textContent).toContain('Starting Pacto in your browser');
+  expect(document.body.textContent).not.toContain('first visit');
+  u(a); document.body.innerHTML = ''; delete w.__pactoReady; localStorage.removeItem('pacto-engine-started');
+});

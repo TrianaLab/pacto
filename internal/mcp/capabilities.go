@@ -165,6 +165,8 @@ func capabilities(ctx context.Context, req *mcpsdk.CallToolRequest, a Authoring,
 	var writes []string
 	if d := m.Delivery; d != nil {
 		writes = deliveryCapabilities(ctx, d, &out, &in)
+	} else if m.DeliveryUnserved != "" {
+		out.DeliveryReason = m.DeliveryUnserved
 	}
 	if b := m.Bundle; b != nil {
 		out.Modes = append(out.Modes, "bundle")

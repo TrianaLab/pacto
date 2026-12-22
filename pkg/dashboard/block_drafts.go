@@ -368,13 +368,16 @@ func (s *Server) draftBase(ctx context.Context, d blockdraft.Draft, p block.Plan
 // B2): the revision plan p of change c read as its head, the one source the
 // plan itself was made on, so a plain plan, an ask's preview and a draft's
 // review show one diff. A change that starts a block has no base, so every
-// field its declarations set is new; one that removes a block, or changes an
+// field its declarations set is new, and so is one planned on no published
+// revision; one that removes a block, or changes an
 // installation's own document, says what it changes otherwise (changed).
 func (s *Server) planBase(ctx context.Context, c block.Change, p block.Plan, out *BlockPlan) error {
 	if (c.Action != "" && c.Action != block.ActionEdit) || slices.Contains(block.WholeDocumentKinds, p.Kind) {
 		return nil
 	}
-	if c.Start != nil { // a new block: every field its declarations set is new
+	// a new block, started or planned on no published revision (audit r2 V05, RC47: a plan with no
+	// published base is a create): every field its declarations set is new
+	if c.Start != nil || p.BaseDigest == "" {
 		out.Changes = block.FieldChanges("declarations", nil, []byte(out.Declarations))
 		return nil
 	}

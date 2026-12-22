@@ -87,7 +87,7 @@
   }
   const leave = (e: Event) => { const el = (e.target as Element).closest?.('[data-tok], [data-gate], .lm-nb[data-envd]'); if (el && !el.contains((e as MouseEvent).relatedTarget as Node)) pv = ''; };
   // the map's key: the mark, then what it means (kit/Legend)
-  const LM_KEY = [['run', '→', 'moving'], ['wait', '⧗ 3', '3 changes wait at a step'], ['checks', '', 'checks a change passes on a step'], ['warn', '▲', 'stopped'], ['auto', '', 'on its own'], ['got', '', 'has it'], ['unknown', '', 'unknown']] as const;
+  const LM_KEY = [['run', '→', 'moving'], ['wait', '⧗\u00a03', '3 changes wait at a step'], ['checks', '', 'checks a change passes on a step'], ['warn', '▲', 'stopped'], ['auto', '', 'on its own'], ['got', '', 'has it'], ['unknown', '', 'unknown']] as const;
 </script>
 
 {#snippet panel()}{#if open?.kind === 'gate'}<GateDialog {X} g={open.g} r={open.r} from={open.from} ro />{:else if open?.kind === 'tok'}<TokDialog {X} t={open.t} needs={M.needs} />{:else if open?.kind === 'env'}<EnvPanel {X} id={open.id} first={open.why ? 'definition' : 'live'} temp={M.temp} {ongate} ro />{/if}{/snippet}

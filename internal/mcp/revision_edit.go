@@ -12,8 +12,10 @@ import (
 
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/diff"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/impact"
+	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
@@ -28,7 +30,28 @@ type RevisionEdit struct {
 	// ImpactUnknown says why Impact is absent: who the edit affects is
 	// unknown, never none.
 	ImpactUnknown string `json:"impactUnknown,omitempty"`
-	Executor      string `json:"executor,omitempty"`
+	// ImpactNext is the command and the tool call that answer an unknown
+	// impact, built from the registry the edit names (unified audit V21).
+	ImpactNext *ImpactNext `json:"impactNext,omitempty"`
+	Executor   string      `json:"executor,omitempty"`
+}
+
+// ImpactNext answers an unknown impact: CLI reads the organization index
+// the impact needs (and says why it does not read), MCP the server that
+// reads it.
+type ImpactNext struct {
+	CLI string `json:"cli"`
+	MCP string `json:"mcp"`
+}
+
+// AtRegistry is r with the step that answers its unknown impact for an
+// edit published to registry; r itself when the impact is known.
+func (r RevisionEdit) AtRegistry(registry string) any {
+	if r.ImpactUnknown != "" && registry != "" {
+		r.ImpactNext = &ImpactNext{CLI: "pacto block list --registry " + registry + " --kind service",
+			MCP: "ask the person to restart this server as pacto mcp --fleet --index " + IndexOf(registry) + " --registry " + registry + ", then plan again"}
+	}
+	return r
 }
 
 // ImpactFunc analyses req over the fleet snapshot snap.
@@ -58,6 +81,7 @@ func RevisionEditor(validate Validator, analyse ImpactFunc) app.ContractEditor {
 					domain = v.Service.Domain
 				}
 				var res *impact.Result
+				atEditVersion(ctx, oldDir, newDir, set["version"])
 				res, impactErr = analyse(ctx, snap, ImpactRequest{OldRef: oldDir, NewRef: newDir, Domain: domain, NewDirName: filepath.Base(dir)})
 				return res, impactErr
 			}
@@ -75,6 +99,31 @@ func RevisionEditor(validate Validator, analyse ImpactFunc) app.ContractEditor {
 			out.ImpactUnknown = noSnapshot
 		}
 		return out, nil
+	}
+}
+
+// atEditVersion sets the version of the edited contract staged in newDir
+// to the one the plan publishes (app.EditVersion over the revision in
+// oldDir), so the impact names the version the plan declares, never the
+// unraised one (unified audit V21). A contract that does not read stays as
+// staged: the impact then says what it read.
+func atEditVersion(ctx context.Context, oldDir, newDir string, set any) {
+	oldRaw, err1 := os.ReadFile(filepath.Join(oldDir, "pacto.yaml"))
+	newRaw, err2 := os.ReadFile(filepath.Join(newDir, "pacto.yaml"))
+	if err1 != nil || err2 != nil {
+		return
+	}
+	from, err1 := contract.Parse(bytes.NewReader(oldRaw))
+	to, err2 := contract.Parse(bytes.NewReader(newRaw))
+	if err1 != nil || err2 != nil {
+		return
+	}
+	v, err := app.EditVersion(diff.Compare(ctx, from, to, os.DirFS(oldDir), os.DirFS(newDir)), from.Service.Version, set)
+	if err != nil || v == to.Service.Version {
+		return
+	}
+	if raw, err := producer.SetYAML(newRaw, []string{"service", "version"}, v); err == nil {
+		_ = os.WriteFile(filepath.Join(newDir, "pacto.yaml"), raw, 0o600) // the stage is this edit's own temporary folder
 	}
 }
 

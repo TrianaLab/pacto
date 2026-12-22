@@ -31,3 +31,19 @@ describe('validation', () => {
     expect(document.getElementById(b.getAttribute('aria-describedby')!)?.textContent).toBe(`${NAME_RULE}.`);
   });
 });
+
+// Round 2 V04: exact names, real dates, messages at the right moment, a suggestion that typing never appends to
+import { taken, takenWhy, dateWhy, shown, valueOr } from './validation.ts';
+import { it as it2, expect as ex2 } from 'vitest';
+it2('V04: the shared rules match exactly, read real dates and wait for the person to finish typing', () => {
+  ex2(taken('staging2', ['staging', 'prod'])).toBe(false);
+  ex2(takenWhy('Staging', ['staging'], 'environment name')).toBe('Staging is taken: choose another environment name.');
+  ex2(dateWhy('next week')).toContain('YYYY-MM-DD');
+  ex2(dateWhy('2027-02-30')).toContain('no date');
+  ex2(dateWhy('2026-01-01', { future: true, today: '2026-12-22' })).toBe('Choose a date after today.');
+  ex2(dateWhy('2027-01-31', { future: true, today: '2026-12-22' })).toBe('');
+  ex2(shown('No team is called bil.', {})).toBe('');
+  ex2(shown('No team is called bil.', { touched: true })).toBe('No team is called bil.');
+  ex2(valueOr('', 'eu-staging')).toBe('eu-staging');
+  ex2(valueOr('payments-asia-1', 'eu-staging')).toBe('payments-asia-1');
+});

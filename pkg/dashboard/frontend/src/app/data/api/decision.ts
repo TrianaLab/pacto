@@ -260,8 +260,10 @@ export async function readDecision(id: string): Promise<DecisionM | null> {
 // cold test 17 C2: a done delivery reads "verified" only once everything it creates reports ready; until then its status
 // says what it waits on in place of the verification word ("Done: … moved into prod, delivered, waiting for postgresql to
 // report (no report yet).")
+// cold test 18 R18-26b: "Done" never sits beside "waiting": until everything reports, the line starts "Delivered" and says
+// what it waits on ("Delivered at 13:09: … moved into prod; waiting for cache to report (no report yet).")
 export function deliveredStatus(status: string, waiting: string): string {
-  return waiting ? status.replace(/(, (verified|unverified))?\.$/i, `, ${waiting}.`) : status;
+  return waiting ? status.replace(/^Done\b/, 'Delivered').replace(/(, (verified|unverified))?\.$/i, `; ${waiting.replace(/^delivered, /, '')}.`) : status;
 }
 // The running artifact's lifecycle on one Stage in words: when it arrived, whether it verified here, its newest re-check,
 // whether it was offered downstream and whether it is signed. An answer Pacto could not read stays out.

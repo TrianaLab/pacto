@@ -3,7 +3,7 @@
   // pan (drag, arrows), a hover and focus tooltip, a click acts (opens a page, drills, picks). Labels show only where they
   // are big enough to read (lod-far below 0.5 px per SVG unit, every plate from 1.1). The Legend scrolls on its own
   // (wheel, trackpad, touch and keys) and never moves the scene behind it.
-  import { scene, fits, grown, resized, scaleIn, editCamera, EDIT_MIN, M, ST_WORD, P, Pinv, type Scene, type INode, type St, type IsoEdit } from './geo.ts';
+  import { scene, fits, grown, resized, scaleIn, editCamera, EDIT_MIN, M, MARKS, ST_WORD, P, Pinv, type Scene, type INode, type St, type IsoEdit } from './geo.ts';
   import { untrack, type Snippet } from 'svelte';
   import IsoDefs from './IsoDefs.svelte';
   import IsoMini from './IsoMini.svelte';
@@ -113,7 +113,7 @@
   let gen0: number | undefined;
   $effect(() => {
     const v = L.vb, settled = edit && framed && !sc.fresh, g = sc.gen;
-    if (edit && settled && g !== gen0 && gen0 !== undefined && svgEl) { gen0 = g; const sr = svgEl.getBoundingClientRect(); untrack(() => { touched = false; tip = null; vb = editCamera(sr.width, sr.height, v, scale); fit(); scale = scaleOf(vb); if (!fits(vb, v)) keepFocus(); }); return; }
+    if (edit && settled && g !== gen0 && gen0 !== undefined && svgEl) { gen0 = g; const sr = svgEl.getBoundingClientRect(); untrack(() => { touched = false; tip = null; const hh = Math.max(1, sr.height - top), cam = editCamera(sr.width, hh, v, scale), s = scaleIn(sr.width, hh, cam); vb = [cam[0], cam[1] - top / s, cam[2], cam[3] + top / s]; /* R18-44/65: framed below the stage's controls, so none covers a label */ fit(); scale = scaleOf(vb); if (!fits(vb, v)) keepFocus(); }); return; }
     gen0 = g;
     if (touched || (settled && fits(untrack(() => vb), v))) return;
     if (settled && svgEl && scale) { const sr = svgEl.getBoundingClientRect(), g = grown(sr.width, sr.height, untrack(() => vb), v); if (g) { vb = g; scale = scaleIn(sr.width, sr.height, g); return; } }
@@ -333,5 +333,7 @@
     <h3>States</h3><Legend cls="states" items={['ok', 'attention', 'unknown', 'breaking'] as const} key={(x) => x}>{#snippet sample(x)}<IsoMini kind="service" st={x} />{/snippet}{#snippet label(x)}{ST_WORD[x]}{/snippet}</Legend>
     <h3>Relations</h3><Legend cls="edges" items={ISO_EDGES} key={(x) => x[0]}>{#snippet sample(x)}<svg class="iso-e {x[0]}" width="34" height="8"><path class="flw" d="M2 4H32" /></svg>{/snippet}{#snippet label(x)}{x[1]}{/snippet}</Legend>
     {#if areas.length}<h3>Areas</h3><Legend cls="areas" items={areas} key={(x) => x[0]}>{#snippet sample(x)}{#if x[0] === 'iso-flag'}<svg class="iso-flag" width="34" height="18"><rect x="2" y="3" width="30" height="12" rx="6" /></svg>{:else}<svg width="34" height="20"><g class="iso-p {x[0] === 'rung' ? 'rung' : 'district'}{x[0] === 'cluster' ? ' cluster' : ''}">{#if x[0] === 'rung'}<polygon class="ql" points="2,9 17,16 17,19 2,12" /><polygon class="qr" points="17,16 32,9 32,12 17,19" />{/if}<polygon class="qt" points="17,2 32,9 17,16 2,9" /></g></svg>{/if}{/snippet}{#snippet label(x)}{x[1]}{/snippet}</Legend>{/if}
+    <!-- RC40: every mark on a block, from the one mark list (scenes.ts MARKS) -->
+    <h3>Marks</h3><Legend cls="marks" items={MARKS.filter((m) => !m.edit || edit)} key={(x) => x.k}>{#snippet sample(x)}<span class="g g-{x.k === 'breaking' ? 'err' : x.k === 'backup-ok' ? 'ok' : 'unknown'}" aria-hidden="true">{x.g}</span>{/snippet}{#snippet label(x)}{x.text}{/snippet}</Legend>
     {#each fam as [f, ks] (f)}<h3>{f}</h3><Legend cls="kinds" items={ks} key={(x) => x[0]}>{#snippet sample(x)}<IsoMini kind={x[0]} />{/snippet}{#snippet label(x)}<b>{x[1][0]}</b> <small>{x[1][1]}</small>{/snippet}</Legend>{/each}</section>{/if}
 </div>
