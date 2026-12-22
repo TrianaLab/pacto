@@ -46,6 +46,11 @@ func TestPreviewEntry(t *testing.T) {
 			t.Errorf("%+v: %v", bad, err)
 		}
 	}
+}
+
+// TestPreviewIDNamesThePreview: the id is made from what runs and the change
+// set, and a start with no change set takes one from its start and intents.
+func TestPreviewIDNamesThePreview(t *testing.T) {
 	// the id is made from what runs and the change set: the same plans under the same change set name the same
 	// preview, so a drafted preview's environment is the one its acceptCommand starts (r16 C21); another change
 	// set or other plans another one
