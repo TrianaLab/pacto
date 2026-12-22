@@ -1914,9 +1914,9 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 /* cold test 15 M10: a long environment name (a temporary environment's) truncates in the picker; the service name never wraps */
 .cb-head > .cb-h1 { white-space: nowrap; flex: none; }
 @media (max-width: 600px) { .cb-head > .cb-h1 { white-space: normal; flex: 1 1 100%; } }
-/* cold test 17 M6: the picker and the header's buttons keep their size (the temporary environment's whole id, Code on one
-   line); the sentence about what the drawing shows takes its own line under them */
-.cb-envp select { flex: none; } .cb-head:has(> [data-cb-envwhy]) { flex-wrap: wrap; } .cb-head > .btn, .cb-head > button { flex: none; white-space: nowrap; } .cb-head > [data-cb-envwhy] { order: 1; flex: 1 1 100%; }
+/* cold test 17 M6: with a temporary environment running, the picker keeps its whole value and Code its one line; the
+   sentence beside them wraps instead, so the header stays one row */
+.cb-envp select { flex: none; } .cb-head > .btn, .cb-head > button { flex: none; white-space: nowrap; } .cb-head > [data-cb-envwhy] { flex: 1 1 12rem; min-inline-size: 0; }
 .cb-envp { flex: none; min-inline-size: 0; } .cb-envp > .more { white-space: nowrap; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; } /* a narrow header shortens the words, never the picker */ .cb-envp .dd { min-inline-size: 8ch; max-inline-size: 34ch; }
 .cb-app { flex: 1 1 auto; min-block-size: 0; display: grid; grid-template-columns: minmax(180px, 210px) minmax(0, 1fr) minmax(250px, 300px); gap: var(--sp-2); }
 .cb-app.np { grid-template-columns: minmax(0, 1fr) minmax(250px, 300px); }

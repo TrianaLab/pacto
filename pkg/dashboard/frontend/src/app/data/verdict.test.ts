@@ -289,7 +289,7 @@ describe('cold test 9 B1: every gate result is one record', () => {
   it('says a failing gate and a person\'s approval apart', () => {
     const cs = [{ gate: 'budget', label: 'Progressive rollout', tri: 'Problem' as const, text: '' }, { gate: 'person', label: 'Approval', tri: "Can't tell" as const, text: '', wait: true }, { gate: 'check', label: 'Contract check', tri: 'OK' as const, text: '' }];
     expect(cs.map(stateOf)).toEqual(['fail', 'waiting', 'pass']);
-    expect(gatesSaid(cs)).toBe('3 checks: 1 does not pass (Progressive rollout), one waits for a person, one passes');
+    expect(gatesSaid(cs)).toBe('3 checks: one does not pass (Progressive rollout), one waits for a person, one passes');
     expect(gatesSaid([cs[2]])).toBe('1 check passes');
   });
 });

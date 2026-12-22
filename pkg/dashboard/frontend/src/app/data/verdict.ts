@@ -321,7 +321,7 @@ export function gatesSaid(cs: readonly Check[]): string {
   const fail = by('fail'), wait = by('waiting'), unk = by('unknown'), acc = by('accepted'), pass = by('pass'), none = by('none');
   const n = cs.length, names = (xs: Check[]) => xs.map((c) => c.label).join(', ');
   const parts = [
-    ...(fail.length ? [`${fail.length} ${fail.length === 1 ? 'does' : 'do'} not pass (${names(fail)})`] : []),
+    ...(fail.length ? [`${fail.length === 1 ? 'one does' : `${fail.length} do`} not pass (${names(fail)})`] : []),
     ...(wait.length ? [`${wait.length === 1 ? 'one waits' : `${wait.length} wait`} for a person`] : []),
     ...(unk.length ? [`${unk.length} Pacto cannot tell (${names(unk)})`] : []),
     ...(acc.length ? [`${acc.length} accepted${acc[0].by ? ' by ' + acc[0].by : ''} (${names(acc)})`] : []),

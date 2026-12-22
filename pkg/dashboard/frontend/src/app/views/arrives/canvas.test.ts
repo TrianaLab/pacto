@@ -1170,7 +1170,7 @@ import { routeStatus as rs17 } from './canvas.ts';
 describe('cold test 17 B2: the route row reads its open findings', () => {
   it('says the combined status with the findings, and the plain route only once none is open', () => {
     const gw = { name: 'edge-gateway', owner: 'bookings', envs: ['test', 'prod'] };
-    expect(rs17('its api interface', gw, ['test'], 'a.b', 'route configured, edge-gateway not running in test yet, address does not answer')).toEqual({ tone: 'warn', word: 'Not answering yet', what: 'routes its api interface through it: route configured, edge-gateway not running in test yet, address does not answer' });
+    expect(rs17('its api interface', gw, ['test'], 'a.b', 'route configured, edge-gateway not running in test yet, address does not answer')).toEqual({ tone: 'warn', word: 'Not answering yet', what: 'routes its api interface through it at https://a.b/: serves test; route configured, edge-gateway not running in test yet, address does not answer' });
     expect(rs17('its api interface', gw, ['test'], 'a.b').tone).toBe('ok');
   });
 });

@@ -1128,12 +1128,13 @@ export function gatewayNote(gw: { name: string; owner: string; envs: readonly st
 // has the route runs (cold test 10 C16); host: its address, one for every environment or each environment's own
 // said: the route's open prerequisites in one combined status (data/prereq.ts routeSaid): the row never reads OK over them
 export function routeStatus(route: string, gw: ({ name: string } & GwFacts) | undefined, envs: readonly string[], host: string | readonly { env: string; host: string }[], said = ''): { tone: string; word: string; what: string } {
-  if (said && gw && envs.some((e) => gw.envs.includes(e))) return { tone: 'warn', word: 'Not answering yet', what: `routes ${route} through it: ${said}` };
   if (!gw || !envs.length || !gw.envs.length) return { tone: 'unknown', word: "Can't tell", what: `routes ${route} through it; Pacto has not read where both run` };
   const serves = envs.filter((e) => gw.envs.includes(e)), not = envs.filter((e) => !serves.includes(e));
   if (!serves.length) return { tone: 'err', word: 'Serves nothing', what: `routes ${route} through it, which runs only in ${andList([...gw.envs])}: it serves none of ${andList([...envs])}` };
   const hs = typeof host === 'string' ? (host ? serves.map((env) => ({ env, host })) : []) : host.filter((h) => h.host && serves.includes(h.env));
   const at = !hs.length ? '' : new Set(hs.map((h) => h.host)).size === 1 ? ` at https://${hs[0].host}/` : ` at ${andList(hs.map((h) => `https://${h.host}/ in ${h.env}`))}`;
+  // cold test 17 B2 with r4 C11: an open finding is said in the one combined status, after where the route serves
+  if (said) return { tone: 'warn', word: 'Not answering yet', what: `routes ${route} through it${at}: serves ${andList(serves)}; ${said}` };
   return { tone: not.length ? 'warn' : 'ok', word: not.length ? `Serves ${andList(serves)} only` : 'Route', what: `routes ${route} through it${at}: serves ${andList(serves)}${not.length ? `, not ${andList(not)}, where ${gw.name} does not run` : ''}` };
 }
 // a gateway's base domain in words, as its page says it: one when every environment shares it, else each environment's

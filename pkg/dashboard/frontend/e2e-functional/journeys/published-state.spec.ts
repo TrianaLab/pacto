@@ -114,7 +114,8 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('[data-st-waits]'), 'the Stage says it waits for a person').toContainText(`${to} waits here for a person`, { timeout: 45_000 });
     await expect(view(page).locator('[data-op-open="rollback"]'), 'Roll back is never the primary button').not.toHaveClass(/primary/);
     await view(page).locator('[data-st-decide]').click();
-    await expect(view(page), 'the decision says why it waits').toContainText('a person approves every change', { timeout: 15_000 });
+    // cold test 17 B1: a gate whose own value blocks is said first; the approval row still names who it waits for
+    await expect(view(page), 'the decision says why it waits').toContainText('waits for a person from team payments', { timeout: 15_000 });
     await go(page, '#/delivery');
     const row = view(page).locator('#todo-rail .mq-i', { hasText: `${S} ${to} to prod` });
     await expect(row, 'To decide lists it').toBeVisible({ timeout: 15_000 });
