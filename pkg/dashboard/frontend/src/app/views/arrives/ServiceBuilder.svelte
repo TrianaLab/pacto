@@ -683,7 +683,7 @@
     keep(); flow.reset(); queuePlan();
     const yg = r.kind === 'claim' ? youGet(offs.find((o) => o.n === node(c, r.to)?.offering) ?? { tune: [] }, node(c, r.to)?.values ?? {}) : '';
     say(`${node(c, r.from)?.name} ${EDGE_WORDS[r.kind]} ${r.to === 'env' ? env : node(c, r.to)?.name}, once you publish.${renamed}${yg ? ` By default you get ${yg}.` : ''}${r.kind === 'claim' ? quiet ? ' Select it under Connections to see what the app receives.' : ' The settings on the right show what the app receives.' : ''}`);
-    if (!quiet) { sel = r.id; selE(); }
+    if (!quiet) { sel = r.id; selE(); } else if (r.kind === 'claim') msgAct = { label: 'Select it', key: 'sel', run: () => { sel = r.id; selE(); } }; // the words name a way forward: the connection, one click away
     // said in the one toast for as long as the connection stands; one the builder made itself offers Undo connect
     const mark = fold ? -1 : undo.length;
     toast(`Connected: ${node(c, r.from)?.name} ${EDGE_WORDS[r.kind]} ${r.to === 'env' ? env : node(c, r.to)?.name}.${renamed}`, { ms: 6000, about: () => c.edges.some((e) => e.id === r.id), act: quiet ? ['Undo connect', () => undoConnect(r.id, mark)] : undefined });

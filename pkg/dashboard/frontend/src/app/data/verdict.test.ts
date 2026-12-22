@@ -342,7 +342,7 @@ describe('the vulnerability gate is one evaluation record', () => {
   it('reads a gate this change\'s own Stage does not run as not run, never as a pass', () => {
     const [c] = changeGates([{ type: 'vuln', state: 'clear', rule: 'the Stage of this change runs no vulnerability check', here: false, vuln: { version: '1.9.0', status: 'scanned', open: { critical: 1 } } }] as never);
     expect([c.state, c.text]).toEqual(['none', 'Vulnerability check: not run here, the Stage of this change runs no vulnerability check; 1 critical open in 1.9.0']);
-    expect(gatesSaid([c])).toBe('1 check: 1 not run here (Vulnerability check)');
+    expect(gatesSaid([c])).toBe('1 check: one is not run here (Vulnerability check)');
   });
   it('the property: a gate never renders OK when its own observed value meets its blocking threshold, across every gate kind', () => {
     // a deterministic pseudo-random walk over every measured gate kind, with and without the promoter's verdict
