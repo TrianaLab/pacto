@@ -251,7 +251,7 @@ func isCode(err error, code refusal.Code) bool {
 // r11, lane agent), and -o json answers the plan document.
 func planNamesPreviewAndJSON(t *testing.T, w *blockWorld) {
 	t.Helper()
-	if out, _, err := w.run(t, "plan", "service/pg", "--start", "scratch"); err != nil || !strings.HasSuffix(out, "or try it first in a temporary environment: save this plan with -o json as plan.json and run pacto block preview --plan plan.json\n") {
+	if out, _, err := w.run(t, "plan", "service/pg", "--start", "scratch"); err != nil || !strings.HasSuffix(out, "or try it first in a temporary environment: save this plan with -o json as plan.json and run pacto block preview --plan plan.json --values '"+block.PreviewValuesJSON+"'\n") {
 		t.Fatalf("%v %q", err, out)
 	}
 	out, _, err := w.run(t, "plan", "offering/pg", "--start", "inferred:r/x:1", "-o", "json")

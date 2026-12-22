@@ -36,7 +36,7 @@ const findOffering = "find it with pacto_block_list {kind: offering, q: <kind>} 
 
 // previewTask tries a change in a temporary environment.
 var previewTask = Task{Name: "Preview a change in a temporary environment", Level: 1,
-	CLI:  "pacto block preview --plan plan.json --ttl 4h",
+	CLI:  "pacto block preview --plan plan.json --ttl 4h --values '" + PreviewValuesJSON + "'",
 	MCP:  "pacto_block_publish {intent_digest, preview: {offering: vcluster, values: {class: vcluster-small}}}",
 	Tool: "pacto_block_publish"}
 

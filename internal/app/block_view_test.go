@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -27,10 +28,13 @@ func TestRedactedChange(t *testing.T) {
 
 // TestBlockPlanNext: a change a preview runs is followed by publish and
 // preview, any other by publish alone, and a plan with no digest or one that needs
-// a person by nothing; the plan view carries the same steps.
+// a person by nothing; the plan view carries the same steps. The preview
+// step names the values vcluster requires (its class has no default), so
+// it runs as suggested (cold test r18 R18-3).
 func TestBlockPlanNext(t *testing.T) {
 	svc := block.Plan{Kind: block.KindService, IntentDigest: "sha256:a", Change: block.Change{Kind: block.KindService, Start: &block.Start{Scratch: &block.Scratch{}}}}
-	if n := BlockPlanNext(svc); len(n) != 2 || n[1].Command != "pacto block preview --plan plan.json" || n[1].Arguments["preview"] == nil || n[0].Arguments["intent_digest"] != "sha256:a" {
+	if n := BlockPlanNext(svc); len(n) != 2 || n[1].Command != "pacto block preview --plan plan.json --values '"+block.PreviewValuesJSON+"'" ||
+		fmt.Sprint(n[1].Arguments["preview"]) != "map[values:map[class:vcluster-small]]" || n[0].Arguments["intent_digest"] != "sha256:a" {
 		t.Fatalf("%+v", n)
 	}
 	if n := BlockPlanNext(block.Plan{Kind: block.KindOffering, IntentDigest: "sha256:b", Change: block.Change{Kind: block.KindOffering}}); len(n) != 1 {
