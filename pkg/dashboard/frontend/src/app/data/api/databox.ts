@@ -142,7 +142,7 @@ export const prereqsAt = (service: string, to: string | undefined, envs: readonl
 // empty, so "verified" never sits beside "no report yet"; [] when nothing waits (or Pacto read none of it)
 export async function waitingIn(service: string, env: string): Promise<{ name: string; why: string }[]> {
   const [stores, boxes, m] = await Promise.all([storesOf(service).catch(() => null), boxesOf(service).catch(() => null), loadIso(service).catch(() => null)]);
-  const data = (stores ?? []).flatMap((x) => { const r = x.envs?.find((e) => e.env === env); return r && r.run?.phase !== 'Ready' ? [{ name: x.name, why: r.run?.words || r.status || NO_REPORT }] : []; });
+  const data = (stores ?? []).flatMap((x) => { const r = x.envs?.find((e) => e.env === env); return r && r.run?.phase !== 'Ready' && r.tone !== 'ok' ? [{ name: x.name, why: r.run?.words || r.status || NO_REPORT }] : []; }); // a backup that succeeded there proves it runs (R18-54)
   const certs = (boxes ?? []).filter((b) => b.values.host && b.values.issuer).flatMap((b) => { const ph = m?.claims.find((c) => c.offering === b.offering)?.phase ?? ''; return ph === 'ready' ? [] : [{ name: b.name, why: ph === 'failed' ? 'not issued: a problem' : ph ? 'being issued' : 'not issued yet' }]; });
   return [...data, ...certs];
 }
