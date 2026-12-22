@@ -120,7 +120,7 @@ func TestUnpinnedEditRefs(t *testing.T) {
 	if len(got) != 2 || got[0].Path != "edit.dependencies.cache" || got[0].Code != refusal.BlockRefNotPinned || got[1].Path != "edit.list" {
 		t.Fatalf("%+v", got)
 	}
-	for _, c := range []Change{{Kind: KindService, Edit: gp.Edit}, {Kind: KindOffering, Edit: &Edit{Set: map[string]any{"adapter": "oci://r/a:1"}}}, {Kind: KindGoldenPath}} {
+	for _, c := range []Change{{Kind: KindService, Edit: gp.Edit}, {Kind: KindOffering, Edit: &Edit{Set: map[string]any{"adapter": "oci://r/a:1", "implements": "oci://r/i:1"}}}, {Kind: KindGoldenPath}} {
 		if got := UnpinnedEditRefs(c); got != nil {
 			t.Errorf("%s: %+v", c.Kind, got)
 		}
