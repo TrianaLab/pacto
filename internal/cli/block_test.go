@@ -32,6 +32,8 @@ type fakePlanner struct {
 	planned, published *block.Change
 	approval           *block.Approval
 	refuse             error
+	// keyOnly drafts every write, as a key or an ambient token signs it.
+	keyOnly bool
 }
 
 func (f fakePlanner) Plan(_ context.Context, c block.Change) (block.Plan, error) {
@@ -45,7 +47,7 @@ func (f fakePlanner) Plan(_ context.Context, c block.Change) (block.Plan, error)
 
 func (f fakePlanner) Publish(_ context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
 	*f.published, *f.approval = p.Change, a
-	if a.Agent { // an agent's write is a draft, as the engine tags it
+	if a.Agent || f.keyOnly { // an agent's write, or a key's, is a draft, as the engine tags it
 		return block.Ref{Repo: "r/acme/" + p.Change.Name, Version: "draft-1", Digest: "sha256:d"}, nil
 	}
 	return block.Ref{Repo: "r/acme/" + p.Change.Name, Version: "1.0.0", Digest: "sha256:d"}, nil
@@ -95,6 +97,8 @@ type blockWorld struct {
 	inventory          block.Inventory
 	// dyn, when set, is the cluster the delivery client reaches.
 	dyn dynamic.Interface
+	// keyOnly signs as a key does: every write is a draft.
+	keyOnly bool
 }
 
 func (w *blockWorld) deps() deps {
@@ -103,7 +107,7 @@ func (w *blockWorld) deps() deps {
 		d.newDynamic = func() (dynamic.Interface, error) { return w.dyn, nil }
 	}
 	d.blockKernel = func(*app.Service) *block.Kernel {
-		p := fakePlanner{planned: &w.planned, published: &w.published, approval: &w.approval, refuse: w.refuse}
+		p := fakePlanner{planned: &w.planned, published: &w.published, approval: &w.approval, refuse: w.refuse, keyOnly: w.keyOnly}
 		return block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: p, block.KindOffering: p, block.KindGoldenPath: p,
 			block.KindSettings: p, block.KindPolicy: p, block.KindAgentAccess: p, block.KindLadder: p},
 			Registry: fakeRegistry{}, Sandbox: w.sandbox, Inventory: w.inventory, Facts: func(context.Context) block.Facts {
