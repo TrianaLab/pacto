@@ -6,6 +6,7 @@
   import Dialog from './Dialog.svelte';
   import { GLOSSARY, glossaryEntry } from './kit/kit.ts';
   import { openDialog } from './ui.svelte.ts';
+  import NoMatch from './kit/NoMatch.svelte';
   const DOCS = 'https://pacto.run/latest/glossary/';
   let { term = '' }: { term?: string } = $props();
   const on = $derived(term ? glossaryEntry(term)?.k ?? '' : '');
@@ -29,5 +30,5 @@
 
 <Dialog label="Glossary" slide><h2 tabindex="-1">Glossary</h2><p class="more">Every word the dashboard uses, in one line. <a href={DOCS} target="_blank" rel="noopener">The full glossary in the docs</a></p>
   <label class="visually-hidden" for="gloss-q">Find a word</label><input id="gloss-q" type="search" placeholder="Find a word, such as ladder" autocomplete="off" bind:value={q}>
-  <dl class="gloss">{#each shown as e (e.k)}<div id="g-{e.k}" class:on={e.k === on}><dt>{e.t}</dt><dd>{e.d}</dd></div>{:else}<p class="more">No word matches “{q}”.</p>{/each}</dl>
+  <dl class="gloss">{#each shown as e (e.k)}<div id="g-{e.k}" class:on={e.k === on}><dt>{e.t}</dt><dd>{e.d}</dd></div>{:else}<NoMatch {q} where="word" />{/each}</dl>
   <div class="actions"><button type="button" class="btn" onclick={() => openDialog({ kind: 'help' })}>Keyboard shortcuts</button><button type="button" class="btn" data-dclose="1">Close</button></div></Dialog>

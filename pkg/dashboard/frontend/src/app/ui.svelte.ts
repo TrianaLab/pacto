@@ -87,6 +87,12 @@ export function openSearch() {
   if (!ui.palette) { palette.typed = ''; palette.enter = false; }
   ui.palette = true;
 }
+// searchFor (V25, RC15): every search input's no-match opens the one palette on what was typed, so a word one list does
+// not know is searched everywhere (services, teams, commands, settings and the glossary), never a dead end
+export function searchFor(q: string) {
+  openSearch();
+  palette.typed = q; palette.query(q);
+}
 export function closeSearch() {
   if (!ui.palette) return;
   ui.palette = false;
