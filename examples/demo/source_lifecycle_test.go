@@ -216,6 +216,16 @@ func TestDemoRequestRefusesSecond(t *testing.T) {
 	}
 }
 
+// TestDemoRequestDetach: the builder's Detach of a configuration a service
+// uses plans in the tab as its next version without it.
+func TestDemoRequestDetach(t *testing.T) {
+	w, _ := newDemoRequestWriter(t)
+	p, _, err := w.Plan(nil, nil, block.Change{Kind: block.KindService, Name: "gift-cards", Edit: &block.Edit{Set: map[string]any{"remove_configuration_refs": []any{"database"}}}})
+	if d := string(p.Declarations); err != nil || strings.Contains(d, "name: database") {
+		t.Fatalf("plan: %s %v", d, err)
+	}
+}
+
 // TestDemoRequestOwnFields (cold test 5 C12): the builder's edit of a
 // service's own fields (owner, domain and interfaces) plans in the tab as
 // pacto_edit plans it.

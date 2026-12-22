@@ -30,8 +30,8 @@ import (
 var requestKeys = []string{"add_dependencies", "remove_configuration_refs", "add_configuration_refs", "add_environments", "set_environment_values", "attach",
 	"owner", "domain", "add_interfaces", "remove_interfaces"}
 
-// isRequest says c is a request: it sets only requestKeys, and adds a
-// configuration or a dependency.
+// isRequest says c is a request: it sets only requestKeys, and adds or
+// removes a configuration (the builder's Detach) or adds a dependency.
 func isRequest(c block.Change) bool {
 	if c.Start != nil || c.Edit == nil || len(c.Edit.Set) == 0 {
 		return false
@@ -41,7 +41,7 @@ func isRequest(c block.Change) bool {
 			return false
 		}
 	}
-	return c.Edit.Set["add_configuration_refs"] != nil || c.Edit.Set["add_dependencies"] != nil || c.Edit.Set["attach"] != nil || ownFields(c)
+	return c.Edit.Set["add_configuration_refs"] != nil || c.Edit.Set["remove_configuration_refs"] != nil || c.Edit.Set["add_dependencies"] != nil || c.Edit.Set["attach"] != nil || ownFields(c)
 }
 
 // ownFields says c sets a service's own fields, as the builder's details
