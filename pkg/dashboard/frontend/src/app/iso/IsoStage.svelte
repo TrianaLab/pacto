@@ -36,6 +36,8 @@
   // cold test 3 M12: a drawing framed small draws its labels larger, so a name reads at least LABEL_PX on screen (a plate's
   // name is 12 units); past LS_MAX, or once labels hide (lod-far), they stay their own size. The edit mode keeps its floor
   // (EDIT_MIN) instead.
+  // a touch screen draws each signpost 4 units taller, so a finger target is at least 24px (a 20-unit plate at scale 1)
+  const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   const LABEL_PX = 12, LS_MAX = 2; // 2: at the lod-far edge (0.5 px per unit) a 12-unit name still reads 12px
   let ls = $state(1);
   // a label is measured in whatever face is loaded: once a web font arrives, every label is measured and laid out again
@@ -126,9 +128,19 @@
         const c = keptCam(ck()); fit(); if (c) { ({ k, tx, ty } = c); apply(); }
         if (edit) scale = scaleOf(vb);
         else { const s1 = scaleOf(vb), want = s1 < 0.5 ? 1 : Math.min(LS_MAX, Math.max(1, LABEL_PX / (12 * s1))); if (want > ls + 0.01 || want < ls - 0.15) ls = want; }
+        requestAnimationFrame(clearZoom);
       });
     });
   });
+  // the framed drawing leaves the zoom stack's corner clear: a signpost or a plate that lands under it (a cluster's
+  // signpost at the drawing's far corner) widens the frame by twice the overlap, so it moves left past the stack, once per framing
+  function clearZoom() {
+    if (!svgEl || k !== 1 || tx || ty) return;
+    const z = host.querySelector<HTMLElement>(':scope > .zoom'); if (!z) return;
+    const zr = z.getBoundingClientRect(); let o = 0;
+    for (const el of svgEl.querySelectorAll('.iso-sign rect:not(.chip), .pl > rect:first-child')) { const b = el.getBoundingClientRect(); if (b.width && b.bottom > zr.top - 4 && b.top < zr.bottom + 4 && b.right > zr.left - 4 && b.left < zr.right) o = Math.max(o, b.right - zr.left + 8); }
+    if (o > 0) { const { s } = unit(); vb = [vb[0], vb[1], vb[2] + (2 * o) / s, vb[3]]; }
+  }
   function zoomAt(f: number, cx?: number, cy?: number) {
     const { r, s, ox, oy } = unit(); const ux = cx == null ? vb[0] + vb[2] / 2 : (cx - r.left - ox) / s + vb[0]; const uy = cy == null ? vb[1] + vb[3] / 2 : (cy - r.top - oy) / s + vb[1];
     const k2 = Math.min(8, Math.max(0.4, k * f)); touch(); framedSay = '';
@@ -296,7 +308,7 @@
       <!-- the signposts after every volume (feedback 7 and 9): a district's or a step's name is never hidden; the plate zooms to it -->
       <!-- every signpost's post under every signpost: a post that runs past another sign never paints over its name -->
       <g class="iso-stems">{#each L.signs as g, i (i)}<path class="stem" d={g.stem} />{/each}</g>
-      {#each L.signs as g, i (i)}<g class={g.cls} data-zoom={i} data-entity={g.ent} data-area={g.area} tabindex="0" role="button" aria-label={g.title}><title>{g.title}</title><g transform={g.tf}><rect class="hit" y="-4" width={g.w} height={g.h + 8} /><rect width={g.w} height={g.h} rx="4" /><text x="8" y="14">{g.text}</text>{#if g.chip}<rect class="chip" x={g.chip.x} y="3" width={g.chip.w} height="14" rx="7" /><text class="chip" x={g.chip.x + 6} y="14">{` ${g.chip.text}`}</text>{/if}</g></g>{/each}
+      {#each L.signs as g, i (i)}<g class={g.cls} data-zoom={i} data-entity={g.ent} data-area={g.area} tabindex="0" role="button" aria-label={g.title}><title>{g.title}</title><g transform={g.tf}><rect y={coarse ? -2 : undefined} width={g.w} height={coarse ? g.h + 4 : g.h} rx="4" /><text x="8" y="14">{g.text}</text>{#if g.chip}<rect class="chip" x={g.chip.x} y="3" width={g.chip.w} height="14" rx="7" /><text class="chip" x={g.chip.x + 6} y="14">{` ${g.chip.text}`}</text>{/if}</g></g>{/each}
       {#each L.flags as f, i (i)}{#if f.href}<g class={f.cls} data-href={f.href} tabindex="0" role="link" aria-label={f.aria}><rect x={f.x} y={f.y} width={f.w} height={f.h} rx="10" /><text x={f.tx} y={f.ty}>{f.text}</text><path class="stem" d={f.stem} /></g>{:else}<g class={f.cls}><rect x={f.x} y={f.y} width={f.w} height={f.h} rx="10" /><text x={f.tx} y={f.ty}>{f.text}</text><path class="stem" d={f.stem} /></g>{/if}{/each}
     </g>
   </svg></div>
