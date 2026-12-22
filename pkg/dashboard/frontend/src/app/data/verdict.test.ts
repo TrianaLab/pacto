@@ -413,3 +413,27 @@ describe('a held restore never counts in the release gates', () => {
     expect(gateRecordOf('ledger', 'prod')).toBeNull();
   });
 });
+
+// unified audit round 2, V19 (RC10): a gate that has not run is pending and holds the next promotion; the next line says
+// "nothing" only when every gate that runs here passes. Property: over every mix of gate states, "nothing" never sits
+// above a gate that has not run or does not pass, and each such gate is named.
+describe('the next-promotion line (V19)', async () => {
+  const { waitsFor, nextPromotionSaid, changeGates } = await import('./verdict.ts');
+  const STATES = ['clear', 'holding', 'unknown', 'notrun', 'nothere'] as const;
+  const gate = (type: string, st: (typeof STATES)[number]) => (st === 'notrun' ? { type, state: 'clear', stages: 0 } : st === 'nothere' ? { type, state: 'clear', here: false, rule: 'the Stage of this change runs no check' } : { type, state: st });
+  const types = ['readiness', 'person', 'check'];
+  it('never says nothing while a gate has not run or does not pass', () => {
+    for (const a of STATES) for (const b of STATES) for (const c of STATES) {
+      const cs = changeGates([gate(types[0], a), gate(types[1], b), gate(types[2], c)] as never);
+      const said = nextPromotionSaid(cs);
+      const holds = cs.filter((x) => x.notRun || (x.tri !== 'OK' && x.state !== 'none'));
+      if (holds.length) { expect(said).not.toMatch(/nothing/); for (const h of holds) expect(said).toContain(h.label); }
+      else expect(said).toMatch(/nothing/);
+      expect(waitsFor(cs).length).toBe(holds.length);
+    }
+  });
+  it('names a freeze and a waiting decision first', () => {
+    expect(waitsFor([], { frozen: true, decision: true })).toEqual(['the freeze, until a person unfreezes the Stage', "a person's approval"]);
+    expect(nextPromotionSaid(changeGates([{ type: 'person', state: 'clear', stages: 0 }] as never))).toMatch(/not run yet/);
+  });
+});
