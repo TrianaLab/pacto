@@ -160,7 +160,7 @@ describe('the one attention count', () => {
   });
 
   it('r12 C4 C18: Review lists only the drafts the person may publish, each titled by what it changes', () => {
-    const d = (id: string, o: object) => ({ id, kind: 'offering', name: 'postgresql', author: 'alice@example.com', authorSource: 'reviewed', actorClass: 'person', intentDigest: '', createdAt: '', expiresAt: '', fields: ['allowedAccounts'], ...o });
+    const d = (id: string, o: object) => ({ id, kind: 'offering', name: 'postgresql', author: 'alice@example.com', authorSource: 'reviewed', actorClass: 'person', intentDigest: '', createdAt: '', expiresAt: '', fields: ['allowedAccounts'], baseDigest: 'sha256:1', ...o });
     const r = draftsOf({ drafts: [d('a', { notPublishable: 'you planned this draft yourself' }), d('b', {})] } as never, () => '#');
     expect(r.map((x) => [x.key, x.title])).toEqual([['draft:b', 'Sign off: Change allowed accounts of offering postgresql']]);
   });

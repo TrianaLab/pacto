@@ -329,7 +329,7 @@ export function changeGates(gs: readonly StepGate[], vs?: GateVerdict[] | null, 
 // the tone of a change's gates as one mark: a problem holds it, then a person's approval it waits for, then one Pacto
 // cannot tell, else every gate passes
 export const gatesTone = (cs: readonly Check[]): 'warn' | 'wait' | 'unknown' | 'ok' =>
-  cs.some((c) => c.tri === 'Problem') ? 'warn' : cs.some((c) => c.wait) ? 'wait' : cs.some((c) => c.tri !== 'OK' && !c.notRun) ? 'unknown' : 'ok'; // a gate not run yet holds nothing (U11)
+  cs.some((c) => c.tri === 'Problem') ? 'warn' : cs.some((c) => c.wait) ? 'wait' : cs.some((c) => c.tri !== 'OK' || c.notRun) ? 'unknown' : 'ok'; // a gate not run yet is pending, never a pass mark (V19)
 // What a next promotion would wait for (unified audit round 2, V19, RC10): every hold with its reason, a freeze first,
 // then a person's approval a change waits for, then each gate that does not pass now. A gate on the step that has not run
 // yet is pending, never a pass: it is listed as "not run yet". A gate this change's own Stage does not run (not run here)

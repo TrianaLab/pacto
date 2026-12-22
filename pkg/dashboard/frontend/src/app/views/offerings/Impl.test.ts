@@ -276,7 +276,7 @@ it('previews a second proposal with the first change of the open draft, field by
   // the server's one field diff (plan.changes), the same the draft's card and its review read
   vi.spyOn(api, 'blockDraftAskPlan').mockResolvedValue({ kind: 'offering', name: 'postgresql', intentDigest: 'sha256:p', refusals: [], declarations: 'version: 1.0.0\n', base: 'version: 1.0.0\n',
     changes: [{ key: 'adapter', from: 'oci://r/acme/cloudnativepg:1.1.0@sha256:aa', to: 'oci://r/acme/awsRds:1.1.0@sha256:bb' }, { key: 'adapterValues.region', from: '', to: 'eu-west-1' }, { key: 'allowedAccounts', from: '', to: '123456789012' }],
-    joins: { id: '1-ask-1', kind: 'offering', name: 'postgresql', fields: ['adapter', 'adapterValues.region'] } } as never);
+    joins: { id: '1-ask-1', kind: 'offering', name: 'postgresql', fields: ['adapter', 'adapterValues.region'], baseDigest: 'sha256:1' } } as never);
   try {
     at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } });
     const t = at(ImplEdit as never, { impl, name: 'postgresql', owner: 'infra-data' });
@@ -299,7 +299,7 @@ it('reads the open draft: pending badges and a dialog that starts from its value
   session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
   (await import('../../data/core.ts')).forget();
   vi.spyOn(api, 'blockDrafts').mockResolvedValue({ drafts: [{ id: 'd1', kind: 'offering', name: 'postgresql', author: 'alice@example.com', authorSource: 'reviewed', actorClass: 'person', intentDigest: 'sha256:a', createdAt: '', expiresAt: '',
-    fields: ['adapter', 'allowedAccounts'], set: { allowedAccounts: ['123456789012'] }, notPublishable: 'you planned this draft yourself' }], hidden: 0, asOf: '' } as never);
+    fields: ['adapter', 'allowedAccounts'], baseDigest: 'sha256:1', set: { allowedAccounts: ['123456789012'] }, notPublishable: 'you planned this draft yourself' }], hidden: 0, asOf: '' } as never);
   try {
     at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } });
     const t = at(ImplEdit as never, { impl, name: 'postgresql', owner: 'infra-data' });
