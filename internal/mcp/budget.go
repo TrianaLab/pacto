@@ -224,8 +224,8 @@ func fitPage[A any](ctx context.Context, req *mcpsdk.CallToolRequest, a A, h mcp
 // pageOf is a list answer's page: the key of the top-level array that
 // holds its count items (the largest top-level array when it says no
 // count), how many items it holds and the bytes each costs on the wire, in
-// its text and its structured content. An answer that says no total, at the
-// top or in its page, is no list page: key "".
+// its text and its structured content. An answer that says no total (nor
+// totalKnown), at the top or in its page, is no list page: key "".
 func pageOf(res *mcpsdk.CallToolResult) (key string, items, perItem int) {
 	var m map[string]json.RawMessage
 	_ = json.Unmarshal([]byte(contentText(res)), &m)
@@ -233,7 +233,9 @@ func pageOf(res *mcpsdk.CallToolResult) (key string, items, perItem int) {
 		Total *int `json:"total"`
 	}
 	_ = json.Unmarshal(m["page"], &page) // a delivery list says its total in page
-	if _, ok := m["total"]; !ok && page.Total == nil {
+	_, total := m["total"]
+	_, known := m["totalKnown"] // a live list says whether it knows a total, never a null one
+	if !total && !known && page.Total == nil {
 		return "", 0, 0
 	}
 	count := -1

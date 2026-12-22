@@ -810,7 +810,7 @@ func TestBlockTest(t *testing.T) {
 	if !isCode(err, refusal.RegistryUnreadable) || !strings.Contains(out, ": failed\n") || !strings.Contains(out, "RegistryUnreadable") {
 		t.Fatalf("%v %q", err, out)
 	}
-	if out, _, err = w.run(t, "test", ref, "-o", "json"); err != nil || !strings.Contains(out, `"Verdict": "incomplete"`) {
+	if out, _, err = w.run(t, "test", ref, "-o", "json"); err != nil || !strings.Contains(out, `"verdict": "incomplete"`) {
 		t.Fatalf("%v %s", err, out)
 	}
 }
