@@ -828,7 +828,7 @@ body:has(.drawer) #toast { inset-block: auto var(--sp-4); inset-inline: var(--sp
 @media (min-width: 1024px) { .shell { grid-template-columns: minmax(12rem, 14.5rem) minmax(0, 1fr); } }
 @media (min-width: 1024px) { .shell { background: linear-gradient(90deg, var(--c-surface) 0 14.5rem, transparent 14.5rem); } }
 .s4 { flex-wrap: wrap; } .s4w { margin-left: auto; }
-.s4r { flex-basis: 100%; color: var(--c-text-2); font-size: var(--text-xs); overflow-wrap: anywhere; }
+.s4r { flex-basis: 100%; color: var(--c-text-2); font-size: var(--text-xs); line-height: 1.35; overflow-wrap: anywhere; }
 /* My work variants */
 .hero { padding: var(--sp-4) var(--sp-5); border: 1px solid var(--c-border-strong); border-left: 6px solid var(--c-ok); border-radius: var(--radius-sm); background: var(--c-surface); display: flex; flex-direction: column; gap: 8px; }
 .hero.h-err { border-left-color: var(--c-err); } .hero.h-warn { border-left-color: var(--c-warn); }
@@ -1467,6 +1467,9 @@ pre.code { } pre.code:not(#\#):not(#\#):not(#\#) { overflow-x: hidden; }
 .mt-wrap.zoomed .mt-zoomc { position: relative; overflow: hidden; border-radius: var(--radius-sm); background: var(--c-surface-inset, transparent); } .mt-wrap.zoomed .mt-map { position: absolute; left: 0; right: 0; top: 0; }
 .mt-map.z { transform-origin: var(--zx) var(--zy); transform: translate(calc(50% - var(--zx)), calc(var(--zh) / 2 - var(--zy))) scale(var(--zs)); transition: transform .35s ease; } .mt-map.z.z0 { transform: none; } .mt-wrap.zoomed .mt-st.under > *, .mt-wrap.zoomed .mt-st.fz > *, .mt-wrap.zl .mt-st > *, .mt-wrap.zoomed .mt-gate, .mt-wrap.zoomed .mt-mk { visibility: hidden; } /* under the card the focused item is shown unscaled; the context keeps lines and neighbours */ .mt-map.z .mt-st:not(.off) { opacity: 1; } .mt-wrap.zoomed .mt-ovm, .mt-wrap.zoomed .mt-map .mp-ref { visibility: hidden; } .mt-wrap.zoomed .mt-zoomc { cursor: zoom-out; } .mt-wrap.zoomed .mt-card, .mt-wrap.zoomed .mt-st { cursor: auto; } .mt-wrap.zoomed .mt-sb { cursor: pointer; }
 .todo-wrap { display: grid; gap: var(--sp-3); margin-block: var(--sp-3); }
+/* an entity page's to do rail keeps the page's one gap above it, like every section, so its heading stays above the fold at
+   1280x800 now each status tile says its reason (cold test 17 C3) */
+.todo-wrap:has(> .mq-of) { margin-block-start: 0; }
 /* one place for the to do rail on every page (#600 M16 phase 13d): beside the main drawing, above it when narrow */
 .mapwrap.has-q, body.me-mode .mapwrap.has-q, .todo-wrap { grid-template-columns: minmax(300px, 400px) minmax(0, 1fr); align-items: start; } .todo-draw { min-inline-size: 0; } .todo-draw > :first-child { margin-block-start: 0; } @media (max-width: 1180px) { .mapwrap.has-q, body.me-mode .mapwrap.has-q, .todo-wrap { grid-template-columns: minmax(0, 1fr); } body.fs .mapwrap.has-q > .fv-main { order: -1; } } /* the one fleet view: the problems beside the drawing; on a narrow full screen the drawing first */
 @media (max-width: 1559px) { .todo-wrap.todo-wide { grid-template-columns: minmax(0, 1fr); } } /* the ladders need 820px to draw their map, so Delivery's To decide sits beside them only on a screen that leaves them that */
