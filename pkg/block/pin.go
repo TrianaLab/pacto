@@ -77,15 +77,15 @@ func UnpinnedOfferings(c *contract.Contract, refs validation.ConfigRefs, f Facts
 // edit writes into a block with no digest, at its edit path: one rule for
 // every kind whose own planner does not judge it (unified audit U50). A
 // service's references keep their profile rule (UnpinnedOfferings), and an
-// offering's adapters the binding's check.
+// offering's interface and adapters the binding's check.
 func UnpinnedEditRefs(c Change) []refusal.Refusal {
 	if c.Edit == nil || c.Kind == KindService {
 		return nil
 	}
 	var out []refusal.Refusal
 	for _, key := range slices.Sorted(maps.Keys(c.Edit.Set)) {
-		if c.Kind == KindOffering && strings.HasPrefix(key, "adapter") {
-			continue // the binding's own check judges the adapters it binds (OfferingRefNotPinned)
+		if c.Kind == KindOffering && (strings.HasPrefix(key, "adapter") || key == "implements") {
+			continue // the binding's own check judges the interface and the adapters it binds (OfferingRefNotPinned)
 		}
 		for _, ref := range registryRefs(c.Edit.Set[key]) {
 			if _, digest, _ := registryRef(ref); digest == "" {
