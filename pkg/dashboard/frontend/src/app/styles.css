@@ -1913,7 +1913,7 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 /* cold test 15 M10: a long environment name (a temporary environment's) truncates in the picker; the service name never wraps */
 .cb-head > .cb-h1 { white-space: nowrap; flex: none; }
 @media (max-width: 600px) { .cb-head > .cb-h1 { white-space: normal; flex: 1 1 100%; } }
-.cb-envp { flex: 0 1 auto; min-inline-size: 0; } .cb-envp > .more { white-space: nowrap; } .cb-envp .dd { min-inline-size: 8ch; max-inline-size: 24ch; }
+.cb-envp { flex: 0 1 auto; min-inline-size: 0; } .cb-envp > .more { white-space: nowrap; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; } /* a narrow header shortens the words, never the picker */ .cb-envp .dd { min-inline-size: 8ch; max-inline-size: 24ch; }
 .cb-app { flex: 1 1 auto; min-block-size: 0; display: grid; grid-template-columns: minmax(180px, 210px) minmax(0, 1fr) minmax(250px, 300px); gap: var(--sp-2); }
 .cb-app.np { grid-template-columns: minmax(0, 1fr) minmax(250px, 300px); }
 .cb-app.ns { grid-template-columns: minmax(180px, 210px) minmax(0, 1fr); }
