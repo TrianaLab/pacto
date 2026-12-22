@@ -8,7 +8,7 @@ import { ladderRows } from '../iso/scenes.ts';
 import { problemsOf, drillItems } from './api/home.ts';
 import { toProblem } from './api/entity.ts';
 import { attentionOf, waitsOf } from './attention.svelte.ts';
-import { decisionPlan, decisionChecklist, modelOf, setHeld } from './api/delivery.ts';
+import { decisionPlan, decisionChecklist, modelOf, setHeld, gateRecordOf } from './api/delivery.ts';
 import { decisionOf } from './api/decision.ts';
 import { DIM, FAMILY, keyName, svcOf } from './api/findings.ts';
 
@@ -183,13 +183,14 @@ describe('gates say their value against their threshold on the page and in its c
     const env = { asOf: '2026-12-11T10:00:00Z', completeness: 'complete', environments: [], moving: [], ladders: [{ id: 'web', name: 'web', colour: 0, stations: ['test', 'prod'], services: 1, provenance: 'declared', source: 'stages', segments: [seg] }] } as never;
     const A = { operation: op, actions: ['approve'], environment: 'prod' } as never;
     vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [{ kind: 'service', key: 'pay', label: 'pay' }] } as never);
-    vi.spyOn(api, 'fleetEntityDetail').mockImplementation(async (k: string) => (k === 'revision' ? { entity: { kind: 'revision' }, revision: { readiness: { score: 85, minScore: 75 } } } : { entity: { kind: 'service' }, service: { security: { newest: { revision: { version: '1.9.1' }, security: { status: 'scanned', packages: 1, open: { critical: 0, high: 1, medium: 0, low: 0, unknown: 0 }, findings: [] } } } } }) as never);
+    // cold test 17 B1: the promoted version (1.9.1) carries one high; the version the service runs (1.8.0) carries a critical
+    vi.spyOn(api, 'fleetEntityDetail').mockImplementation(async (k: string) => (k === 'revision' ? { entity: { kind: 'revision' }, revision: { version: '1.9.1', readiness: { score: 85, minScore: 75 }, security: { status: 'scanned', open: { critical: 0, high: 1, medium: 0, low: 0, unknown: 0 } } } } : { entity: { kind: 'service' }, service: { security: { running: [{ revision: { version: '1.8.0' }, security: { status: 'scanned', packages: 1, open: { critical: 1, high: 0, medium: 0, low: 0, unknown: 0 }, findings: [] } }] } } }) as never);
     const { gateFactsOf } = await import('./api/databox.ts');
     const facts = await gateFactsOf('pay', 'sha256:abc');
     const D = decisionOf(A, modelOf(env, null), env, null, { facts });
     const said = D.checks!.map((c) => c.text);
     expect(said).toContain('Readiness minimum: OK, needs 75, has 85');
-    expect(said).toContain('Vulnerability check: OK, 1 high open, blocks only on critical');
+    expect(said).toContain('Vulnerability check: OK, no open vulnerability at or above critical in the signed scan of 1.9.1, no older than 168h; 1 critical open in 1.8.0, not in 1.9.1');
     const sp = await decisionPlan('approve:prod/pay-1-9-1', async () => A);
     expect(sp!.checks!.map((c) => c.text)).toEqual(said);
     vi.restoreAllMocks();
@@ -276,9 +277,9 @@ describe('cold test 9 B1: every gate result is one record', () => {
     const op = (verdicts: object[]) => ({ operation: { metadata: { namespace: 'prod', name: 'hooks-1' }, spec: { type: 'delivery.pacto.trianalab.io/promote', stage: 'hooks', actor: { user: 'promoter' } }, status: { phase: 'Held', plan: { toVersion: '1.9.0', verdicts } } }, actions: ['approve'], environment: 'prod' }) as never;
     const M = modelOf(env, null);
     const mine = decisionOf(op([{ gate: 'pacto.contract', result: 'Pass' }]), M, env, null);
-    // the gate stays in the list the service's strip counts, and it passes for this change
+    // the gate stays in the list the service's strip counts; cold test 17 B1: it reads not run here, never a pass
     expect(mine.checks!.map((c) => c.gate)).toEqual(['check', 'budget', 'person']);
-    expect(mine.checks!.find((c) => c.gate === 'budget')).toMatchObject({ tri: 'OK', state: 'pass' });
+    expect(mine.checks!.find((c) => c.gate === 'budget')).toMatchObject({ tri: 'OK', state: 'none' });
     expect(mine.waits).not.toMatch(/does not pass/);
     // its own Stage planned the budget: the verdict holds it, in the record's words, with its remedy
     const held = decisionOf(op([{ gate: 'pacto.errorbudget', result: 'Fail', citation: { code: 'ErrorBudgetLow', min: '25', remaining: '12' } }]), M, env, null);
@@ -290,13 +291,13 @@ describe('cold test 9 B1: every gate result is one record', () => {
     const b = cs.find((c) => c.gate === 'budget')!;
     expect(b.state).toBe('accepted');
     expect(b.text).toMatch(/Only 12% of the error budget remains; this gate needs at least 25%, accepted by /);
-    expect(gatesSaid(cs)).toMatch(/^2 checks: 1 accepted by .+ \(.+\), 1 passes$/);
+    expect(gatesSaid(cs)).toMatch(/^2 checks: 1 accepted by .+ \(.+\), one passes$/);
     expect(gatesSaid(cs)).not.toMatch(/2 checks pass/);
   });
   it('says a failing gate and a person\'s approval apart', () => {
     const cs = [{ gate: 'budget', label: 'Progressive rollout', tri: 'Problem' as const, text: '' }, { gate: 'person', label: 'Approval', tri: "Can't tell" as const, text: '', wait: true }, { gate: 'check', label: 'Contract check', tri: 'OK' as const, text: '' }];
     expect(cs.map(stateOf)).toEqual(['fail', 'waiting', 'pass']);
-    expect(gatesSaid(cs)).toBe('3 checks: 1 does not pass (Progressive rollout), one waits for a person, 1 passes');
+    expect(gatesSaid(cs)).toBe('3 checks: one does not pass (Progressive rollout), one waits for a person, one passes');
     expect(gatesSaid([cs[2]])).toBe('1 check passes');
   });
 });
@@ -314,19 +315,53 @@ describe('cold test 11 C22: a change reads its own gate threshold', () => {
   });
 });
 
-// cold test 14 C14: a vulnerability check that passes while the service has open findings says they are below its threshold
-describe('a passing vulnerability check names the open findings it lets through', () => {
-  it('says they are below the critical threshold, and says nothing when there are none or none were read', () => {
-    const [c] = changeGates([{ type: 'vuln', state: 'clear', open: 2 }] as never);
-    expect(c.text).toBe('Vulnerability check: OK, 2 open, blocks only on critical');
-    // cold test 16 C4: by severity, against the threshold its rule names
-    expect(changeGates([{ type: 'vuln', state: 'clear', rule: 'No open vulnerability at or above critical in a signed scan', openBy: { high: 1, low: 2 } }] as never)[0].text).toBe('Vulnerability check: OK, 1 high and 2 low open, blocks only on critical');
-    // a readiness gate says what the step needs against what the service has
-    expect(changeGates([{ type: 'readiness', state: 'clear', rule: 'The declared readiness meets its minimum score of 80 to 90, by Stage', min: 80, has: 85 }] as never)[0].text).toBe('Readiness minimum: OK, needs 80, has 85');
-    // a known effect is a definite yes, and the role that accepts it is named
-    expect(changeGates([], [{ gate: 'pacto.destructive', result: 'Unknown', message: 'It replaces the data in test' }] as never)[0].text).toBe('Destructive: yes, it replaces the data in test. The approver accepts it in the Approve dialog');
-    expect(changeGates([{ type: 'vuln', state: 'clear', open: 0 }] as never)[0].text).toBe('Vulnerability check: OK');
-    expect(changeGates([{ type: 'vuln', state: 'clear' }] as never)[0].text).toBe('Vulnerability check: OK');
+// cold test 17 B1: the vulnerability gate reads one evaluation record: the promoter's verdict for this change, else the signed
+// evidence of the version it promotes. It never says OK over an open finding at or above its threshold in that version.
+describe('the vulnerability gate is one evaluation record', () => {
+  const R = 'No open vulnerability at or above critical in a signed scan no older than 168h';
+  it('fails on a critical in the promoted version, says when a critical is in another version, and never passes a stale or unsigned scan', () => {
+    const at = (vuln: object) => changeGates([{ type: 'vuln', state: 'clear', rule: R, vuln }] as never)[0];
+    const f = at({ version: '1.9.0', status: 'scanned', open: { critical: 1 } });
+    expect([f.tri, f.state, f.text]).toEqual(['Problem', 'fail', 'Vulnerability check: Problem, 1 open at or above critical in 1.9.0; this gate blocks at critical']);
+    expect(at({ version: '1.9.0', status: 'scanned', open: { high: 2 }, other: { version: '1.8.0', open: { critical: 1 } } }).text).toBe('Vulnerability check: OK, no open vulnerability at or above critical in the signed scan of 1.9.0, no older than 168h; 1 critical open in 1.8.0, not in 1.9.0');
+    expect(at({ version: '1.9.0', status: 'unknown', reason: 'scanTooOld', open: {} }).text).toBe("Vulnerability check: Can't tell, Pacto cannot clear 1.9.0: its newest signed scan is older than the gate allows; this gate needs a signed scan no older than 168h with none at or above critical. The approver accepts it in the Approve dialog");
+    expect(at({ version: '1.9.0', status: 'unknown', reason: 'evidenceUnsigned', open: {} }).tri).toBe("Can't tell");
+    // an unknown severity meets every threshold
+    expect(at({ version: '1.9.0', status: 'scanned', open: { unknown: 1 } }).tri).toBe('Problem');
+    // with no facts read it says the rule alone, never a count from another version
+    expect(changeGates([{ type: 'vuln', state: 'clear', rule: R }] as never)[0].text).toBe(`Vulnerability check: OK, ${R[0].toLowerCase()}${R.slice(1)}`);
+  });
+  it('renders the promoter\'s verdict as stored, before and after approval', () => {
+    const v = { gate: 'pacto.vulnerabilities', result: 'Fail', message: '2 vulnerabilities at or above high: CVE-1, CVE-2', citation: { minSeverity: 'high', maxScanAge: '72h', ids: 'CVE-1,CVE-2' } };
+    const [c] = changeGates([{ type: 'vuln', state: 'clear', rule: R, vuln: { version: '2.0.0', status: 'scanned', open: {} } }] as never, [v] as never);
+    expect(c.text).toBe('Vulnerability check: Problem, 2 open at or above high in 2.0.0 (CVE-1, CVE-2); this gate blocks at high');
+    expect(checkOf({ gate: 'pacto.vulnerabilities', result: 'Unknown', message: 'image x: scan too old', citation: { code: 'ScanTooOld', minSeverity: 'critical', maxScanAge: '168h' } }).tri).toBe("Can't tell");
+    const ok = checkOf({ gate: 'pacto.vulnerabilities', result: 'Pass', citation: { minSeverity: 'critical', maxScanAge: '168h' } }, '', undefined, undefined, { version: '1.9.0', other: { version: '1.8.0', open: { critical: 1 } } });
+    expect(ok.text).toBe('Vulnerability check: OK, no open vulnerability at or above critical in the signed scan of 1.9.0, no older than 168h; 1 critical open in 1.8.0, not in 1.9.0');
+  });
+  it('reads a gate this change\'s own Stage does not run as not run, never as a pass', () => {
+    const [c] = changeGates([{ type: 'vuln', state: 'clear', rule: 'the Stage of this change runs no vulnerability check', here: false, vuln: { version: '1.9.0', status: 'scanned', open: { critical: 1 } } }] as never);
+    expect([c.state, c.text]).toEqual(['none', 'Vulnerability check: not run here, the Stage of this change runs no vulnerability check; 1 critical open in 1.9.0']);
+    expect(gatesSaid([c])).toBe('1 check: 1 not run here (Vulnerability check)');
+  });
+  it('the property: a gate never renders OK when its own observed value meets its blocking threshold, across every gate kind', () => {
+    // a deterministic pseudo-random walk over every measured gate kind, with and without the promoter's verdict
+    let seed = 17; const rnd = (n: number) => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) % n);
+    const sevs = ['critical', 'high', 'medium', 'low'] as const;
+    for (let i = 0; i < 400; i++) {
+      const min = sevs[rnd(4)], open = Object.fromEntries([...sevs, 'unknown'].map((k) => [k, rnd(3) ? 0 : rnd(3)]));
+      const lim = sevs.indexOf(min), blocked = Object.entries(open).some(([k, n]) => n > 0 && (k === 'unknown' || sevs.indexOf(k as never) <= lim));
+      const state = ['clear', 'holding', 'unknown'][rnd(3)], result = ['Pass', 'Fail', 'Unknown'][rnd(3)];
+      const vr = `No open vulnerability at or above ${min} in a signed scan no older than 168h`;
+      const vulnRow = changeGates([{ type: 'vuln', state, rule: vr, vuln: { version: '1.0.0', status: 'scanned', open } }] as never)[0];
+      if (blocked) expect(vulnRow.tri, JSON.stringify({ min, open, state })).not.toBe('OK');
+      const has = rnd(100), need = rnd(100);
+      const rd = changeGates([{ type: 'readiness', state, rule: `The declared readiness meets its minimum score of ${need}`, min: need, has }] as never, rnd(2) ? [{ gate: 'pacto.readiness', result }] as never : [])[0];
+      if (has < need) expect(rd.tri, JSON.stringify({ has, need, state, result })).not.toBe('OK');
+      const left = rnd(100), bmin = rnd(100);
+      const bd = checkOf({ gate: 'pacto.errorbudget', result, citation: { remaining: left, min: bmin } });
+      if (result !== 'Unknown' && left < bmin) expect(bd.tri, JSON.stringify({ left, bmin, result })).not.toBe('OK');
+    }
   });
 });
 
@@ -360,9 +395,21 @@ describe('a gate nothing runs', () => {
     });
   }
   it('a gate a Stage runs keeps its state', () => expect(cg([{ type: 'check', state: 'clear', stages: 2 }])[0].tri).toBe('OK'));
-  // the count agrees with its verb (copy-lint agreement): '1 has not run yet', never '1 not run yet'
+  // the count agrees with its verb (copy-lint agreement): 'one has not run yet', never '1 not run yet'
   it('the strip counts gates not run with a verb that agrees', () => {
-    expect(gatesSaid(cg([{ type: 'check', state: 'clear', stages: 0 }, { type: 'impact', state: 'clear', stages: 2 }]))).toBe('2 checks: 1 has not run yet, 1 passes');
+    expect(gatesSaid(cg([{ type: 'check', state: 'clear', stages: 0 }, { type: 'impact', state: 'clear', stages: 2 }]))).toBe('2 checks: one has not run yet, one passes');
     expect(gatesSaid(cg([{ type: 'check', state: 'clear', stages: 0 }, { type: 'impact', state: 'clear', stages: 0 }]))).toBe('2 checks: 2 have not run yet');
+  });
+});
+
+// cold test 17 C9: a data operation is judged by its own checks alone: a held restore never reads as the release pipeline
+// waiting, on its page or on the service's strip
+describe('a held restore never counts in the release gates', () => {
+  it('lists only its own checks and leaves no gate record for the strip', () => {
+    const STEP = [{ type: 'check', state: 'clear', rule: 'The contract check passes', label: '', stages: 1 }, { type: 'person', state: 'holding', rule: 'A person approves', label: '', stages: 1 }];
+    const op = { operation: { metadata: { namespace: 'prod', name: 'pg-restore-1' }, spec: { type: 'delivery.pacto.trianalab.io/restore', stage: 'pay', actor: { user: 'alice' } }, status: { phase: 'Held', plan: { verdicts: [{ gate: 'pacto.destructive', result: 'Unknown', message: 'It replaces the data in prod' }] } } } } as never;
+    const cs = decisionChecklist(op, STEP, null, { svc: 'ledger', env: 'prod' });
+    expect(cs.map((c) => c.gate)).toEqual(['pacto.destructive']);
+    expect(gateRecordOf('ledger', 'prod')).toBeNull();
   });
 });

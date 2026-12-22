@@ -205,7 +205,7 @@ ul.rows.card { padding: 2px var(--sp-4); }
 .sw { display: inline-block; inline-size: 10px; block-size: 10px; border-radius: var(--radius-2); }
 .pp { display: inline-flex; gap: var(--sp-2); flex-wrap: wrap; }
 /* ── Control and calm ── */
-.strip4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-2); }
+.strip4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-2); align-items: start; } /* a tile sizes to its reason, so a fine tile beside a long reason never stands half empty */
 .s4 { display: flex; align-items: center; gap: var(--sp-2); padding: 8px 10px; border: 1px solid var(--c-border); border-left: 4px solid var(--c-ok); border-radius: var(--radius-sm); background: var(--c-surface); min-width: 0; font-size: var(--text-sm); }
 .s4-err { border-left-color: var(--c-err); } .s4-warn { border-left-color: var(--c-warn); } .s4-unknown { border-left-color: var(--c-neutral); border-left-style: dashed; }
 .s4n { color: var(--c-text-2); } .s4w { margin-left: auto; font-weight: var(--weight-semibold); white-space: nowrap; }
@@ -233,6 +233,7 @@ ul.rows.card { padding: 2px var(--sp-4); }
 /* a toast never covers an open drawer's controls (cold test 2: a Home to-do note sat on Publish): it stands left of the
    drawer at the bottom, or below the top bar where the drawer takes the whole width */
 body:has(.drawer) #toast { inset-block: auto var(--sp-4); inset-inline: var(--sp-4) calc(min(620px, 100vw) + var(--sp-4)); max-inline-size: none; }
+.s4r { flex-basis: 100%; color: var(--c-text-2); font-size: var(--text-xs); line-height: var(--lh-tight); overflow-wrap: anywhere; }
 @media (max-width: 900px) { body:has(.drawer) #toast { inset-inline: var(--sp-4); inset-block: calc(var(--navbar-h) + var(--sp-2)) auto; } }
 .term { font-style: normal; border-bottom: 1px dotted var(--c-text-3); cursor: help; } .term:focus-visible { outline: var(--focus-ring); }
 #gloss-tip { position: fixed; z-index: var(--z-tooltip); max-inline-size: 300px; padding: 8px 10px; background: var(--c-surface-raised); border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); box-shadow: var(--shadow-md); font-size: var(--text-xs); color: var(--c-text-2); } #gloss-tip b { color: var(--c-text); }

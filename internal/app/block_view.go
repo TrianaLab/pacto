@@ -78,7 +78,7 @@ func BlockPlanNext(p block.Plan) []BlockPlanStep {
 		return a
 	}
 	steps := []BlockPlanStep{{Tool: "pacto_block_publish", Arguments: args(false), Command: "pacto block publish --plan plan.json",
-		Why: "publish it: save this answer's plan (kind, name, change and intentDigest) as plan.json, which no tool writes, and a person runs the command; an agent writes a draft the person accepts"}}
+		Why: "publish it: a person runs the command over plan.json, which pacto block plan -o json > plan.json writes (from an MCP answer, save its kind, name, change and intentDigest as plan.json); an agent writes a draft the person accepts"}}
 	if len(p.NeedsPerson) > 0 { // the step is the person's (unified audit U49)
 		steps[0].Why = "only a person publishes it (" + strings.Join(codeStrings(p.NeedsPerson), ", ") + ", the notes say where and why): save this answer's plan as plan.json and the person runs the command; " +
 			"an agent's pacto_block_publish writes nothing and keeps the plan for them"

@@ -41,12 +41,13 @@ async function surfaces(A: never) {
 }
 
 describe('cold test 10 B1: one gate evaluator for the page, the dialog, the strip and the record', () => {
-  it('a step gate only another Stage runs passes everywhere for this change, and no surface says it does not pass', async () => {
+  it('a step gate only another Stage runs reads not run here everywhere for this change, never a pass, and no surface says it does not pass', async () => {
     const { page, dialog, lad } = await surfaces(op([{ gate: 'pacto.contract', result: 'Pass' }]));
     const p = rows(page);
     const b = p.find(([g]) => g === 'budget')!;
-    expect(b.slice(0, 2)).toEqual(['budget', 'pass']);
-    expect(b[2]).toMatch(/^Progressive rollout.*: OK, the Stage of this change sets no error budget gate$/);
+    // cold test 17 B1: a gate this change's own Stage does not run is never drawn as a pass
+    expect(b.slice(0, 2)).toEqual(['budget', 'none']);
+    expect(b[2]).toMatch(/^Progressive rollout.*: not run here, the Stage of this change sets no error budget gate$/);
     expect(rows(dialog)).toEqual(p);
     expect(dialog.querySelector('[data-gates-said]')!.textContent).toBe(page.querySelector('[data-gates-said]')!.textContent);
     const chip = lad.querySelector('.lad-gate')!;
@@ -144,5 +145,16 @@ describe('U12: every day-2 operation reads as an operation, never a promotion', 
   it('a promotion stays a decision', () => {
     expect(actWord('promote')).toBe('promoted');
     expect(audKind({ kind: 'application/vnd.pacto.decision.v1+json', action: 'approved' })).toBe('decision');
+  });
+});
+
+// cold test 17 C3: an environment card reads the open to-dos the runtime tile counts, so it never says plain compliant
+// beside a tile that names a finding
+describe('the ladder cards read the one finding list', () => {
+  it('says the open to-dos beside the compliance of an environment, and nothing where none is open', async () => {
+    const d = put(SvcLadder, { m: { name: 'hooks', version: '1.9.0', targets: [], dlv: { ladder: { id: 'web', name: 'web', path: ['test', 'prod'], gates: {} }, rows: [{ env: 'test', cluster: 'c', held: false, unknown: false, ver: '1.9.0' }, { env: 'prod', cluster: 'c', held: false, unknown: false, ver: '1.8.0' }], from: 'stages', why: '' } }, todos: { test: '1 open to-do' } });
+    await settle();
+    expect(d.querySelector('[data-rung="test"]')!.textContent).toContain(', 1 open to-do');
+    expect(d.querySelector('[data-rung="prod"]')!.textContent).not.toContain('open to-do');
   });
 });

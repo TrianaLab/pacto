@@ -31,6 +31,7 @@ const (
 	NotAllowed                 Code = "NotAllowed"
 	ReviewFailed               Code = "ReviewFailed"
 	AcceptNothingProposed      Code = "AcceptNothingProposed"
+	NothingToChange            Code = "NothingToChange"
 	FieldNotAcceptable         Code = "FieldNotAcceptable"
 	BreakNotAnnounced          Code = "BreakNotAnnounced"
 	NotPublished               Code = "NotPublished"
@@ -605,6 +606,7 @@ var catalog = []Entry{
 	{Code: NotAllowed, Family: FamilyWrite, Meaning: "Pacto checked that the caller may make this change and the cluster says they may not", Next: "ask a person who may update the workload to run the command", MCP: declareDryRun},
 	{Code: ReviewFailed, Family: FamilyWrite, Meaning: "Pacto checked who the caller is with the cluster and the review failed", Next: "sign in again, then retry", MCP: declareDryRun},
 	{Code: AcceptNothingProposed, Family: FamilyWrite, Meaning: "Pacto checked the draft for proposed changes and found none to accept", Next: nextDeclare, MCP: declareDryRun},
+	{Code: NothingToChange, Family: FamilyWrite, Meaning: "Pacto checked the edit against the published version and it changes nothing, so it plans no new version", Next: "set a value that differs from the published one; the published version stays as it is", MCP: "pacto_block_get"},
 	{Code: FieldNotAcceptable, Family: FamilyWrite, Meaning: "Pacto checked the fields of the request and one is not accepted for this subject", Next: "drop the field and plan again", MCP: declareDryRun},
 	{Code: BreakNotAnnounced, Family: FamilyWrite, Meaning: "Pacto checked whether the accepted change breaks consumers and the break is not announced", Next: "pacto block plan service/<service> --break <provider>@<version> --from <provider checkout>", MCP: acceptDryRun},
 	{Code: NotPublished, Family: FamilyWrite, Meaning: "Pacto checked the registry for the published version and found none", Next: "pacto publish", MCP: "pacto_publish_plan"},

@@ -149,7 +149,7 @@ test.describe('UC-OFFER-AUTHOR', () => {
     await open(page, '#/build');
     await view(page).locator('[data-bk-door="catalog"]').click();
     await expect(page).toHaveURL(/#\/build\/catalog$/);
-    await expect(view(page).locator('[data-bk-level="2"]'), 'the catalog names its level').toContainText('Level 2: offering');
+    await expect(view(page).locator('[data-bk-level="2"]'), 'the catalog names its level').toHaveText('Here: the offering');
     await ctl(page, 'Offer to teams').click();
     await expect(page).toHaveURL(/#\/build\/new/);
     await open(page, '#/build/new?goal=offer&step=2');

@@ -284,12 +284,14 @@ pacto block check [dir | oci://ref] [flags]
 ### `pacto block drafts`
 
 Lists the pending drafts agents wrote (the dashboard's /mcp, pacto mcp
---transport http with --drafts-registry, or pacto mcp --registry over stdio),
-newest first: each unsigned, written by its author as an agent, never
-applied. A draft stays pending until a person publishes it with their own
-signature (pacto block publish --pending &lt;id&gt;, or pacto block preview
---pending &lt;id&gt; for a preview), its author or a person withdraws it
-(--withdraw &lt;id&gt;), or it expires.
+--transport http with --drafts-registry, pacto mcp --registry over stdio,
+or pacto block publish and preview --draft), newest first: each unsigned,
+written by its author as an agent, never applied, and each naming the one
+command a person accepts it with (accept): pacto block publish --pending &lt;id&gt; --registry &lt;registry&gt;,
+or for a preview pacto block preview --pending &lt;id&gt; --registry &lt;registry&gt;
+with the preview's own flags. A draft stays pending until a person accepts
+it, signed as them, its author or a person withdraws it (--withdraw &lt;id&gt;),
+or it expires.
 
 A withdraw records who you are as the apiserver says it through your
 kubeconfig, never a local user name: a person withdraws any draft, and an
@@ -804,7 +806,10 @@ which supersedes it, and the environment stays. A later end needs no person.
 
 --draft writes every step as a draft a person accepts, signed by
 --sign-key or an ambient OIDC token instead of your login, outside any
-checkout: nothing provisions until a person publishes it.
+checkout, and keeps the preview pending under --registry (pacto block
+drafts lists it): nothing provisions until a person runs the one command it
+prints, pacto block preview --pending &lt;id&gt; --registry &lt;registry&gt;
+with the preview's flags.
 
 Temporary environments: there are three ways to get one.
   - pacto block preview --plan (pacto_block_publish with preview over MCP)
@@ -925,8 +930,10 @@ refuses a plan that moved since it was reviewed. Without --intent or --plan
 it prints the plan, then publishes it. Only a person's interactive Sigstore
 login (a browser, or a device code with --device) signs a published version
 or an acceptance record; a key, an ambient OIDC token or --draft writes a
-draft a person accepts with --from-draft. No Git access is needed; --pr
-opens a pull request with your own Git token after the bundle is written.
+draft, keeps it pending under --registry (pacto block drafts lists it) and
+prints the one command a person accepts it with: pacto block publish --pending &lt;id&gt; --registry &lt;registry&gt;.
+No Git access is needed; --pr opens a pull request with your own Git token
+after the bundle is written.
 
 With no start, the change accepts on the service the name names (its bundle
 repository oci://host/path, or its checkout): --proposed accepts every range
@@ -934,9 +941,9 @@ the newest published version proposes, --accept one field, --break a break a
 provider announces, --accept-vulnerability an exception for one vulnerability
 until --until and --from-draft an acceptance draft an agent wrote.
 
---pending publishes a pending draft an agent planned over HTTP (pacto block
-drafts lists them), signed by you; once written, the draft leaves the
-pending list.
+--pending publishes a pending draft, signed by you, whichever surface wrote
+it (pacto mcp, the dashboard's /mcp or --draft here); once published, the
+draft leaves the pending list.
 
 ```
 pacto block publish [<kind>[/<name>]] [flags]
@@ -954,7 +961,7 @@ pacto block publish [<kind>[/<name>]] [flags]
   # Publish the settings plan an agent prepared, signed by you
   pacto block publish settings --values settings.yaml --registry ghcr.io/acme --intent sha256:...
 
-  # Accept a draft an agent wrote for a workload
+  # Accept the acceptance draft an agent wrote for a workload
   pacto block publish service --start workload:invoices --registry ghcr.io/acme --from-draft draft-3
 
   # Claim the external system stripe for team-platform
@@ -991,7 +998,7 @@ pacto block publish [<kind>[/<name>]] [flags]
       --detected string                     with inferred: on an offering, the detection whose installation key verifies the ref; with golden-path, the detection whose allowed lists the values are checked against; with environment-offering, the detection whose ProviderConfigs judge the targets; with settings, the detection whose operator Deployment tells whether a GitOps tool applies the release: k8s:<namespace>/<name> or a file
       --device[=true|false]                 log in with a device code instead of a browser
       --dir string                          with workload: or inferred: on an offering, a folder to declare instead of a new draft; with upgrade-origin:, the service's working tree (default: the current folder)
-      --draft[=true|false]                  write a draft a person accepts later, without a person's login: signed only by --sign-key or an ambient OIDC token when one is set
+      --draft[=true|false]                  write a draft a person accepts later, without a person's login, kept pending under --registry: signed only by --sign-key or an ambient OIDC token when one is set
       --environment-values stringArray      an environment's values as <environment>=<file>; repeat it for more
       --folder string                       with workload:, the folder of the repository the contract lives in (default: the folder a source names, else the root)
       --from string                         with --break, the provider's checkout or oci:// ref to read an unpublished break from
@@ -1014,7 +1021,7 @@ pacto block publish [<kind>[/<name>]] [flags]
   -o, --output string                       output: text, yaml (the declarations alone) or json (default "text")
       --overlay string                      with import:, a JSON Schema file that narrows the imported block's parameters; it may only refuse more
       --owner string                        the team that owns the block; required on an offering's first acceptance and on a claim
-      --pending string                      the id of a pending draft an agent planned (pacto block drafts), stored under --registry
+      --pending string                      the id of a pending draft an agent wrote (pacto block drafts), stored under --registry
       --plan stringArray                    a file path: the plan pacto block plan -o json printed, saved with pacto block plan ... -o json > plan.json; repeat it to publish several in dependency order under one --change-set
       --pr[=true|false]                     with workload:, open a pull request with your own Git token after the bundle is written
       --proposed[=true|false]               with no start, accept every dependency range the service's newest published version proposes

@@ -69,7 +69,8 @@ test.describe('cold test round 16: change summary and decisions', () => {
     await expect(said).toContainText(/^You can add /, { timeout: 30_000 });
     const a = (await said.innerText()).trim();
     await open(page, '#/build/catalog');
-    await expect(view(page).locator('[data-off-counts]'), 'the catalog says the same sentence').toHaveText(a, { timeout: 30_000 });
+    // the same counts from the one selector; the catalog names the page its Not available to you section is on (r17 M9)
+    await expect(view(page).locator('[data-off-counts]'), 'the catalog says the same sentence').toHaveText(a.replace(/Not available to you\.$/, 'Not available to you on Offerings.'), { timeout: 30_000 });
     const all = a.match(/of the (\d+) offerings|all (\d+) offerings/)!;
     await expect(view(page).locator('#bk-of .more')).toHaveText(all[1] ?? all[2]);
   });

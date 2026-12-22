@@ -30,16 +30,17 @@
   import SetupPanel from '../../kit/SetupPanel.svelte';
   import Impl from './Impl.svelte';
   import { labelOf } from '../../kit/SchemaForm.svelte';
+  import StepDown from '../../kit/StepDown.svelte';
   import type { DelItem } from '../../kit/del.ts';
-  import { settingsWords, type Implementation } from '../../data/api/canonical.ts';
-  import { plural, withQ, detailHref, asOfText, complianceTone, complianceWord, money, pageParam, stepDownCrumb } from '../../kit/kit.ts';
+  import { settingsWords, providedBy, type Implementation } from '../../data/api/canonical.ts';
+  import { plural, withQ, detailHref, asOfText, complianceTone, complianceWord, money, pageParam, stepDownCrumb, stepDownHref, levelOf } from '../../kit/kit.ts';
   import { copyText, type CodeSpec } from '../../ui.svelte.ts';
   import { blockRows, offeringCode, offeringOwner, offeringDecides, requestHref, usedByText, withFacts, worksIn, worksInText, type OfferingPage } from '../../data/api/offerings.ts';
   import { starterNote } from '../../data/api/arrives.ts';
   import type { Route } from '../../router.ts';
 
   // Build's editors, drawn in this shell's places (absent on the Offerings page)
-  type Edit = { dels: DelItem[]; primary?: Snippet; more?: Snippet; drafts?: Snippet; impl?: Snippet<[Implementation, string]>; avail?: Snippet; todo?: Snippet<[Snippet]> };
+  type Edit = { dels: DelItem[]; primary?: Snippet; more?: Snippet; drafts?: Snippet; impl?: Snippet<[Implementation, string, number]>; avail?: Snippet; todo?: Snippet<[Snippet]> };
   let { page, name, route, mine = null, edit = null }: { page: OfferingPage | null; name: string; route: Route; mine?: Set<string> | null; edit?: Edit | null } = $props();
   const tab = $derived(route.query.get('tab') === 'built' ? 'built' : route.query.get('tab') === 'history' ? 'history' : 'overview');
   const seeHref = $derived(`#/offerings/${encodeURIComponent(name)}`), editHref = $derived(`#/build/offer/${encodeURIComponent(name)}`);
@@ -79,18 +80,25 @@
   const pageN = $derived(pageParam('page', Infinity, route.query));
   // what it needs and serves, from block get's summary: the same rows its card reads
   const rows = $derived(blockRows(page?.block));
+  // U28: Build's How it is built is levels 2 to 5 in place, one at a time (?lv=): the trail, the level's tag and its step
+  // down read the one level of the address
+  const lv = $derived(edit && tab === 'built' ? levelOf(route.query) : 2);
+  const back = $derived(route.query.get('back') ?? ''), from = $derived(route.query.get('from') ?? '');
+  const impl0 = $derived(page?.d?.entity.implementation);
+  const lvWhat = $derived(lv === 2 ? name : lv === 3 ? impl0?.interface.name ?? '' : lv === 4 ? (impl0 ? providedBy(impl0)[0]?.adapter ?? '' : '') : '');
 
 </script>
 
 {#if !o}
   <NotFound kind="Offering" {name} back={edit ? ['The catalog', '#/build/catalog'] : ['Offerings', '#/offerings']} />
 {:else}
-  <Crumb parts={edit ? [['Build', '#/build'], ...stepDownCrumb(route.query), [name]] : [['Offerings', '#/offerings'], [name]]} level={edit ? 2 : undefined} />
+  <Crumb parts={edit ? [['Build', '#/build'], ...stepDownCrumb(route.query, name)] : [['Offerings', '#/offerings'], [name]]} level={edit ? lv : undefined} />
+  {#if edit && tab === 'built' && !inferred && impl0}<!-- the level shown and its step down stay in view while its part is scrolled to --><div class="lv-bar" data-lv-bar={lv}><StepDown n={lv} what={lvWhat} href={lv < 5 ? stepDownHref(name, back, from, lv + 1) : ''} /></div>{/if}
   <PageHeader title={name} hClass={inferred ? 'inferred-h' : undefined} owner={inferred ? undefined : offeringOwner(o)} claims={inferred ? undefined : o.owners} decides={offeringDecides(o)} verdict={inferred ? 'Not available to request until a person accepts it.' : d ? `${usedByText(o, mine)}.` : undefined} {code} dels={edit?.dels ?? []} tabs={{ items: [['Overview', withQ(base, { tab: '' }), null, 'overview'], ['How it is built', withQ(base, { tab: 'built' }), null, 'built'], ['History', withQ(base, { tab: 'history' }), null, 'history']], cur: tab }}>{#snippet status()}<PubChip {o} />{/snippet}{#snippet sub()}offering{/snippet}{#snippet primary()}{#if edit}{@render edit.primary?.()}{:else if !inferred && o.requestable}<a class="btn primary" href={requestHref(name, route.query.get('for') ?? route.query.get('svc') ?? '')} data-request={name} title="Adds {name} to one of your services">Request</a>{:else if !inferred}<a class="btn primary" href={detailHref('team', offeringOwner(o))} data-ask-access={name} title="You cannot request {name} yet: its team {offeringOwner(o)} grants access">Ask for access</a>{/if}{/snippet}{#snippet actions()}{#if edit}<a class="btn" href={seeHref} data-see-teams={name}>See it as teams see it</a>{:else if mayEdit}<a class="btn" href={editHref} data-edit-build={name}>{inferred ? 'Offer it in Build' : 'Edit in Build'}</a>{/if}{/snippet}{#snippet more()}{#if !inferred}<a class="ovm-i" href="#/changes?offering={encodeURIComponent(name)}&event=unavailable" title="Who breaks if every provider of {name} goes down at once">Impact if unavailable</a>{/if}{@render edit?.more?.()}{#if ref}<button type="button" class="ovm-i" data-copyref={ref} onclick={() => copyText(ref, 'Reference copied')}>Copy reference</button>{/if}{/snippet}</PageHeader>
   {#if starter}<p class="more" data-starter-note={name}>{starter}</p>{/if}
   {@render edit?.drafts?.()}
   {#if tab === 'built'}
-    {#if page?.d?.entity.implementation}{@const impl = page.d.entity.implementation}{@const asks = o.tune.map((t) => labelOf(t.k).toLowerCase()).join(', ')}{#if edit?.impl}{@render edit.impl(impl, asks)}{:else}<Impl {impl} {name} {asks} />{/if}
+    {#if page?.d?.entity.implementation}{@const impl = page.d.entity.implementation}{@const asks = o.tune.map((t) => labelOf(t.k).toLowerCase()).join(', ')}{#if edit?.impl}{@render edit.impl(impl, asks, lv)}{:else}<Impl {impl} {name} {asks} />{/if}
     {:else}<p class="more" data-impl-none="1">{inferred ? `${name} was found running: how it is built is known once a person accepts it.` : `${name} implements no interface Pacto holds, so what teams ask for is its own parameters.`}</p>{/if}
     {#if engine}<p class="more off-who">Pacto creates the request; {engine.name}'s <Term k="producer" text="producer" /> creates the resource with its own cloud identity, limited to what this offering allows: the <a href="#off-accounts" data-accounts-link>cloud accounts it may reach</a>{edit ? ', which you change here' : ''}. <a href="#/sources?focus=src:crossplane&offering={encodeURIComponent(name)}" data-identity-link>Each producer's cloud identity</a></p>{/if}
     {#if !inferred}{#if edit?.avail}{@render edit.avail()}{:else}<p class="more" data-works-in={name}>{o ? worksInText(o) : 'Where it works is unknown'}.</p>{/if}
@@ -114,3 +122,7 @@
     {#if !inferred}<section class="sec cost-sec" aria-labelledby="cost-h-{name}"><h2 class="h4" id="cost-h-{name}">Cost <span class="more">last 30 days · from OpenCost{d ? ' · as of ' + asOfText(page?.cost?.meta?.asOf || d.availability.asOf || page?.d?.meta.asOf) : ''}</span></h2><ul class="rows">{#each costAm as a (a.currency)}<li><span class="t1">Resources of {name}{costAm.length > 1 ? ' in ' + a.currency : ''}</span><span class="r">{money(a.amount, a.currency)}</span><span class="s">from OpenCost on {costSrc(a.currency)}{page?.cost?.meta?.asOf ? ' · as of ' + asOfText(page.cost.meta.asOf) : ''}</span></li>{:else}{#each envs as e (e.environment)}<li><span class="t1">{e.environment || 'no environment named'} · {plural(e.targets, 'target')}</span><span class="r"><Sw status="unknown" word="Unknown" /></span><span class="s">OpenCost has no price for it</span></li>{/each}{/each}</ul><p class="more">{costAm.length ? 'A figure OpenCost does not report stays Unknown' : 'Every figure is Unknown until OpenCost prices it'}, and Pacto never estimates one. Managed services stay Unknown until <a href="#/settings">Cloud costs</a> is configured.</p></section>{/if}
   {/if}
 {/if}
+
+<style>
+  .lv-bar { position: sticky; inset-block-start: calc(var(--navbar-h) + var(--story-bar, 0px)); z-index: var(--z-sticky); background: var(--c-bg); padding-block: var(--sp-1); }
+</style>

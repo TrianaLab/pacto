@@ -235,7 +235,7 @@ async function walk(B, seed, mode) {
       else if (pth.length && pth[pth.length - 1].key === a.key && (pth[pth.length - 1].nth || 0) === (a.nth || 0)) outs.push('in place: the same control again, already done');
       else if (a.kind !== 'fold') { outs.push('FAIL nothing happened'); F(`${w2} @ ${b.hash}`, `${a.kind} "${a.label}" did nothing`); }
       e.out = outs.join(' · ') || 'in place'; lines.push(`${seed} | ${tag} | ${w2} | ${e.out}`); };
-    const ws = [w0, ...(await Promise.all(Array.from({ length: Math.max(0, (+process.env.PG_WALKERS || 2) + (heavy(ROUTE(seed), mode) ? 1 : 0) - 1) }, walker)))]; /* a heavy walk takes one page more */ let next = 0, busy = 0;
+    const ws = [w0, ...(await Promise.all(Array.from({ length: Math.max(0, (+process.env.PG_WALKERS || 2) + (heavy(ROUTE(seed), mode) ? 2 : 0) - 1) }, walker)))]; /* a heavy walk takes two pages more: a builder walk with its preview and catalog branches ran past the deadline on three */ let next = 0, busy = 0;
     // a walker that stands on a state takes that state's next edge first (no replay); every other edge in queue order
     const take = (w) => { if (w.here) { const j = mine.findIndex((x, i) => i >= next && !x.claimed && PK(x.path) === w.here); if (j >= 0) { mine[j].claimed = true; return mine[j]; } } while (next < mine.length && mine[next].claimed) next++; return next < mine.length ? mine[next++] : null; };
     await Promise.all(ws.map(async (w) => { for (;;) { const e = take(w); if (e) { busy++; try { await step(w, e); } catch (err) { e.st = 'unvisited'; e.why = 'the walker crashed: ' + err.message.split('\n')[0].slice(0, 80); } busy--; continue; } if (!busy) return; await new Promise((r) => setTimeout(r, 100)); } }));

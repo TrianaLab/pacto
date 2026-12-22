@@ -199,7 +199,9 @@ describe('the one attention count', () => {
     const A = attentionOf({ agent: false, label: 'x', findings: [], waits: [], decisions: [], drafts: [], ciGap: null })!;
     const n = nextOf(A, 'new-svc', '0.1.0', [])!;
     expect(n.act).toBe('Choose where new-svc runs');
-    expect(n.text).toContain('runs nowhere until you choose where');
+    expect(n.text).toBe('Next: choose where new-svc runs. It runs nowhere until you do, and each place you choose waits for an approval.');
+    // cold test 17 M4: Review says "Publishing does not deliver it" once; the next step never repeats it
+    expect(n.text).not.toContain('Publishing does not deliver');
     expect(nextOf(A, 'new-svc', '', [])!.href, 'with no version too: a reload keeps it').toBe('#/build/path');
     expect(nextOf(A, 'pay', '', ['test']), 'it runs somewhere and nothing waits').toBeNull();
   });

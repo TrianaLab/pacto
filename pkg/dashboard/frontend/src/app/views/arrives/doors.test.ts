@@ -10,7 +10,6 @@ import { route } from '../../router.ts';
 import ViewBuild from './ViewBuild.svelte';
 import CreateMenu from './CreateMenu.svelte';
 import BuildCatalog from './BuildCatalog.svelte';
-import BuildLevel from '../../kit/BuildLevel.svelte';
 
 let app: ReturnType<typeof mount> | undefined;
 afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
@@ -94,8 +93,8 @@ it('draws the three doors on Build, each with its level and count, and no second
   expect(doors.map((d) => [d.dataset.bkDoor, d.getAttribute('href'), d.querySelector('b')?.textContent])).toEqual([
     ['service', '#/build/service', 'A service'], ['platform', '#/build/path', 'The platform'], ['catalog', '#/build/catalog', 'The catalog']]);
   // cold test 13 C22: each door names every level it opens with that level's one line, from the shared glossary
-  expect(document.querySelector('[data-bk-lv="service"]')?.textContent).toBe(`Level 1, service: ${BUILD_LEVELS[0][1]}`);
-  expect([...document.querySelectorAll('[data-bk-lv="catalog"] li')].map((x) => x.textContent)).toEqual(BUILD_LEVELS.slice(1).map(([n, ch], i) => `Level ${i + 2}, ${n}: ${ch}`));
+  expect(document.querySelector('[data-bk-lv="service"]')?.textContent).toBe(`The service: ${BUILD_LEVELS[0][1]}`);
+  expect([...document.querySelectorAll('[data-bk-lv="catalog"] li')].map((x) => x.textContent)).toEqual(BUILD_LEVELS.slice(1).map(([n, ch]) => `The ${n}: ${ch}`));
   expect(document.querySelector('[data-bk-lv="platform"]')).toBeNull();
   expect([...document.querySelectorAll('.bk-job > .more')].map((x) => x.textContent).join(' ')).not.toMatch(/down to producer|Levels 2 to 5/);
   expect(document.querySelector('[data-bk-count="catalog"]')?.textContent).toBe('3 offerings declared · 2 golden paths');
@@ -108,24 +107,6 @@ it('opens a Create menu of the three doors, and nothing that leaves Build (flow 
   (document.querySelector('[data-createm]') as HTMLButtonElement).click();
   flushSync(); await tick();
   expect([...document.querySelectorAll('[role=menuitem]')].map((x) => x.getAttribute('href'))).toEqual(['#/build/service', '#/build/path', '#/build/catalog']);
-});
-
-it('names a level and the one below it, the deepest and the platform plane', () => {
-  app = mount(BuildLevel, { target: document.body, props: { n: 2 } });
-  flushSync();
-  // cold test 11 C15: a short label; what the level is sits behind What is a level?
-  expect(document.querySelector('[data-bk-level] b')?.textContent).toBe('Level 2: offering');
-  expect(document.querySelector('[data-bk-level] summary')?.textContent).toBe('What is a level?');
-  expect(document.querySelector('[data-bk-lvwhy]')?.textContent).toBe(`Building is choosing how deep to go, in 5 levels. Level 2, the offering: ${BUILD_LEVELS[1][1]}. One level down, the interface: ${BUILD_LEVELS[2][1]}.`);
-  unmount(app);
-  app = mount(BuildLevel, { target: document.body, props: { n: 5 } });
-  flushSync();
-  expect(document.querySelector('[data-bk-level]')?.textContent).toContain('The deepest level.');
-  unmount(app);
-  app = mount(BuildLevel, { target: document.body, props: { n: 'platform' } });
-  flushSync();
-  expect(document.querySelector('[data-bk-level] b')?.textContent).toBe('The platform');
-  expect(document.querySelector('[data-bk-lvwhy]')?.textContent).toBe('The platform is where and under which rules every level runs, apart from the 5 levels.');
 });
 
 // the palette keys its rows by address: a door that is also a goal's start is one entry, so no group lists an address twice

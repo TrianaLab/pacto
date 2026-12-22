@@ -245,7 +245,8 @@ func TestBlockPreviewPending(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, _, err := w.run(t, "drafts", "--registry", reg)
-	expect(t, err == nil && strings.Contains(out, d.ID+"\tservice/invoices (preview preview-ab: pacto block preview --pending "+d.ID+")"), "%v %q", err, out)
+	expect(t, err == nil && strings.Contains(out, d.ID+"\tservice/invoices (preview preview-ab)") &&
+		strings.Contains(out, "  accept: "+blockdraft.AcceptCommand(reg, d)+"\n"), "%v %q", err, out)
 	oci := []string{"--offering", "oci://r/vcluster@sha256:ab", "--compatibility", "^2.0.0"}
 	out, _, err = w.run(t, append([]string{"preview", "--pending", d.ID, "--registry", reg}, oci...)...)
 	expect(t, err == nil && strings.Contains(out, "0 published service/invoices"), "%v %q", err, out)
@@ -259,4 +260,91 @@ func TestBlockPreviewPending(t *testing.T) {
 	pg := pgDraft(t, s, "bot")
 	_, _, err = w.run(t, append([]string{"preview", "--pending", pg.ID, "--registry", reg}, oci...)...)
 	expect(t, isCode(err, refusal.ArgumentInvalid) && strings.Contains(err.Error(), "pacto block publish --pending "+pg.ID), "a publish draft previewed: %v", err)
+}
+
+// TestBlockDraftKeptPending: an agent's publish --draft and preview --draft
+// keep what they drafted in the pending-draft store pacto mcp keeps its
+// drafts in (cold test r17 C21): pacto block drafts lists each with the one
+// command a person accepts it with, the very command the write printed, and
+// running that command publishes it and closes it. A person's key that
+// only drafts a pending draft again leaves it pending.
+func TestBlockDraftKeptPending(t *testing.T) {
+	noKube(t)
+	t.Setenv("PACTO_AGENT", "")
+	reg, s := draftsRegistry(t, nil)
+	w := &blockWorld{}
+	out, _, err := w.run(t, "publish", "offering/pg", "--start", "inferred:r/x:1", "--intent", "sha256:i", "--draft", "--on-behalf-of", "ana", "--registry", reg)
+	ds, lerr := s.List(t.Context())
+	expect(t, err == nil && lerr == nil && len(ds) == 1 && ds[0].ActorClass == "agent" && ds[0].Name == "pg", "%v %v %+v", err, lerr, ds)
+	accept := blockdraft.AcceptCommand(reg, ds[0])
+	expect(t, strings.Contains(out, "kept pending as "+ds[0].ID+" (pacto block drafts lists it)\n  Next: a person runs "+accept+"\n"), "%q", out)
+	list, _, err := w.run(t, "drafts", "--registry", reg)
+	expect(t, err == nil && strings.Contains(list, "  accept: "+accept+"\n"), "the listing and the write name different commands: %v %q", err, list)
+	js, _, err := w.run(t, "publish", "offering/pg", "--start", "inferred:r/x:1", "--intent", "sha256:i", "--draft", "--on-behalf-of", "ana", "--registry", reg, "-o", "json")
+	expect(t, err == nil && strings.Contains(js, `"acceptCommand": "pacto block publish --pending `), "%v %s", err, js)
+
+	// a key that only drafts the pending draft again leaves it pending, under the same command
+	w.keyOnly = true
+	out, _, err = w.run(t, strings.Fields(strings.TrimPrefix(accept, "pacto block "))...)
+	_, gerr := s.Get(t.Context(), ds[0].ID)
+	expect(t, err == nil && gerr == nil && strings.Contains(out, "  Next: a person runs "+accept+"\n"), "%v %v %q", err, gerr, out)
+	w.keyOnly = false
+
+	// the next step: the person runs the accept command, which publishes and closes the draft
+	out, _, err = w.run(t, strings.Fields(strings.TrimPrefix(accept, "pacto block "))...)
+	expect(t, err == nil && out == "published oci://r/acme/pg:1.0.0@sha256:d\n", "%v %q", err, out)
+	_, err = s.Get(t.Context(), ds[0].ID)
+	expect(t, isCode(err, refusal.NotFound), "an accepted draft is still pending: %v", err)
+}
+
+// TestBlockPreviewDraftKeptPending: preview --draft and a publish of several
+// plans keep their drafts like TestBlockDraftKeptPending's publish (cold test
+// r17 C21, M14): a preview draft's accept command carries the preview's own
+// flags, and a key that only drafts it again leaves it pending.
+func TestBlockPreviewDraftKeptPending(t *testing.T) {
+	noKube(t)
+	t.Setenv("PACTO_AGENT", "")
+	reg, s := draftsRegistry(t, nil)
+	w := &blockWorld{}
+	// a preview --draft keeps one draft per reviewed plan, started with the preview's own flags
+	edit := writeFile(t, "edit.json", `{"kind":"service","name":"invoices","intentDigest":"sha256:i","change":{"Kind":"service","Name":"invoices","Registry":"r/acme","Edit":{"Set":{"summary":"s"}}}}`)
+	oci := []string{"--offering", "oci://r/vcluster@sha256:ab", "--compatibility", "^2.0.0"}
+	out, _, err := w.run(t, append([]string{"preview", "--plan", edit, "--draft", "--on-behalf-of", "ana", "--registry", reg, "--change-set", "cs-1"}, oci...)...)
+	ds, _ := s.List(t.Context())
+	expect(t, err == nil && len(ds) == 1 && strings.HasPrefix(ds[0].Preview, "preview-"), "%v %q %+v", err, out, ds)
+	accept := blockdraft.AcceptCommand(reg, ds[0])
+	expect(t, strings.Contains(accept, " --offering oci://r/vcluster@sha256:ab --compatibility '^2.0.0' --ttl ") && strings.HasSuffix(accept, " --change-set cs-1") &&
+		strings.Contains(out, "  Next: a person runs "+accept+"\n"), "%q %q", accept, out)
+	// started by a key that only drafts, the preview stays pending under the same command
+	out, _, err = w.run(t, append([]string{"preview", "--pending", ds[0].ID, "--registry", reg, "--draft"}, oci...)...)
+	_, gerr := s.Get(t.Context(), ds[0].ID)
+	expect(t, err == nil && gerr == nil && strings.Contains(out, "  Next: a person runs pacto block preview --pending "+ds[0].ID+" --registry "+reg), "%v %v %q", err, gerr, out)
+
+	// several plans drafted under one change set keep one draft each, accepted in order
+	out, _, err = w.run(t, "publish", "--plan", edit, "--plan", edit, "--draft", "--registry", reg)
+	expect(t, err == nil && strings.Contains(out, "kept pending as ") && strings.Contains(out, " && pacto block publish --pending "), "%v %q", err, out)
+}
+
+// TestBlockDraftUnstored: a store that refuses the draft keeps none and the
+// write says why, pointing at the plan file instead.
+func TestBlockDraftUnstored(t *testing.T) {
+	noKube(t)
+	t.Setenv("PACTO_AGENT", "")
+	down := true
+	reg, _ := draftsRegistry(t, &down)
+	w := &blockWorld{}
+	out, _, err := w.run(t, "publish", "offering/pg", "--start", "inferred:r/x:1", "--intent", "sha256:i", "--draft", "--registry", reg)
+	expect(t, err == nil && strings.Contains(out, "pacto block publish --plan plan.json (not kept as a pending draft: "), "%v %q", err, out)
+}
+
+// TestTrustUnreadNextNamesRealFlags (unified audit U20): the next step of
+// an unread trust list names flags the commands it names really take.
+func TestTrustUnreadNextNamesRealFlags(t *testing.T) {
+	root := newRootCommand(app.NewService(nil, nil), VersionInfo{Version: "dev"}, deps{})
+	for cmd, flag := range map[string]string{"block plan": "trust-file", "mcp": "detected"} {
+		c, _, err := root.Find(strings.Fields(cmd))
+		if err != nil || c.Flags().Lookup(flag) == nil || !strings.Contains(block.TrustUnreadNext, "--"+flag) {
+			t.Errorf("pacto %s --%s: %v", cmd, flag, err)
+		}
+	}
 }

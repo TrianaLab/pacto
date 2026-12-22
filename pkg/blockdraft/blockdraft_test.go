@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
@@ -121,5 +122,27 @@ func TestOpen(t *testing.T) {
 	}
 	if Open(ds, "alice", block.KindService, "postgresql") != nil || Open(ds, "alice", block.KindSettings, "") != nil {
 		t.Fatal("found a draft on another block")
+	}
+}
+
+// TestAcceptCommand: every draft names its one accept command: a publish
+// draft publishes with --pending, one preview's drafts start together with
+// the preview's own flags (cold test r17 C21 and M14).
+func TestAcceptCommand(t *testing.T) {
+	if got := AcceptCommand("r/acme"); got != "" {
+		t.Fatalf("no drafts: %q", got)
+	}
+	if got := AcceptCommand("r/acme", Draft{ID: "a"}, Draft{ID: "b"}); got != "pacto block publish --pending a --registry r/acme && pacto block publish --pending b --registry r/acme" {
+		t.Fatal(got)
+	}
+	flags := PreviewFlags("vcluster", "^2.0.0", map[string]any{"class": "vcluster-small"}, 2*time.Hour, "cs-1")
+	if flags != ` --offering vcluster --compatibility '^2.0.0' --values '{"class":"vcluster-small"}' --ttl 120m --change-set cs-1` {
+		t.Fatal(flags)
+	}
+	if got := AcceptCommand("r/acme", Draft{ID: "a", Preview: "preview-x", PreviewFlags: flags}, Draft{ID: "b", Preview: "preview-x"}); got != "pacto block preview --pending a --pending b --registry r/acme"+flags {
+		t.Fatal(got)
+	}
+	if PreviewFlags("", "", nil, 0, "") != "" {
+		t.Fatal("no flags")
 	}
 }

@@ -8,7 +8,7 @@ import { requestEdit, type Off, type Gp, type Tune } from '../../data/api/offeri
 import type { Refusal } from '../../data/errors.ts';
 import { andList } from '../../kit/kit.ts';
 import { NO_PIT } from '../../kit/vocab.ts';
-import { hostError, internalIssuer, tlsRecord, tlsVars, type PBlock, type Tls } from '../../data/prereq.ts';
+import { hostFor, hostError, internalIssuer, tlsRecord, tlsVars, type PBlock, type Tls } from '../../data/prereq.ts';
 export { tlsVars, type Tls };
 import type { BlockChangeBody } from '../../../lib/api.ts';
 import { routeSign, teamWords } from '../../data/changeFlow.ts';
@@ -636,6 +636,8 @@ export function withAttached(s: Sch, tune: readonly Tune[], attached: (offering:
 export function versionOf(decl: string): string {
   let inService = false;
   for (const line of decl.split('\n')) {
+    // cold test 16 M10: a new service's plan writes service as one flow mapping ({name: x, version: 0.1.0, ...})
+    if (line.startsWith('service:') && line.includes('{')) { const m = /[{,]\s*version:\s*["']?([^\s"',}]+)/.exec(line); if (m) return m[1]; continue; }
     if (/^service:\s*$/.test(line)) { inService = true; continue; }
     if (!inService) continue;
     if (!/^[ \t]/.test(line)) { if (line.trim()) inService = false; continue; }
@@ -1083,7 +1085,7 @@ function seedRoute(c: Canvas, svc: CNode, cfg: string, g: string, port: string) 
 // whether a gateway and a service share no environment, once Pacto read where both run
 export const apartOf = (gw: { envs: readonly string[] }, svc: { envs: readonly string[] }) => !!(gw.envs.length && svc.envs.length && !gw.envs.some((e) => svc.envs.includes(e)));
 // What Pacto read of a gateway: its owner team, where its Stages run and its base domain in each (unread: undefined)
-export type GwFacts = { owner: string; envs: readonly string[]; domains?: Readonly<Record<string, string>>; certs?: readonly string[] };
+export type GwFacts = { owner: string; envs: readonly string[]; running?: readonly string[]; domains?: Readonly<Record<string, string>>; certs?: readonly string[] };
 // The one rule of what an environment may set (cold test 11 B2): only a field its offering's schema marks tunable
 // (x-pacto-tier, pkg/validation TierNotTunable, the check the fleet runs on every published revision); a field set
 // once in the contract keeps one value in every environment. Read from catalog data, the same for every block kind.
@@ -1091,7 +1093,7 @@ export const tunable = (o: { tune: readonly { k: string; p?: { tier?: string } }
 // The host rule: <service>.<env>.<base> where the host may differ per environment, so no two environments share one; a
 // base domain that already names the environment (test.apps.example.io) is not named twice. A host set once in the
 // contract is <service>.<base>, the same in every environment. '' with no base domain.
-export const hostFor = (label: string, env: string, base: string, perEnv = true) => (!base ? '' : !perEnv || base.split('.').includes(env) ? `${label}.${base}` : `${label}.${env}.${base}`);
+export { hostFor };
 // r5 B4: the public address of a block named label in each environment the service runs in: the one set apart for it,
 // else the host rule under the gateway's base domain there ('' when the gateway has none or it is unread). perEnv false
 // (the host is set once in the contract): every environment lists the one address, the first one set or built.
@@ -1135,12 +1137,15 @@ export function gatewayNote(gw: { name: string; owner: string; envs: readonly st
 // gateway runs in too, its public address, and the ones it does not serve and why; Can't tell until Pacto read both
 // route: what it routes, in words (its interface, never the generated configuration name); envs: where the version that
 // has the route runs (cold test 10 C16); host: its address, one for every environment or each environment's own
-export function routeStatus(route: string, gw: ({ name: string } & GwFacts) | undefined, envs: readonly string[], host: string | readonly { env: string; host: string }[]): { tone: string; word: string; what: string } {
+// said: the route's open prerequisites in one combined status (data/prereq.ts routeSaid): the row never reads OK over them
+export function routeStatus(route: string, gw: ({ name: string } & GwFacts) | undefined, envs: readonly string[], host: string | readonly { env: string; host: string }[], said = ''): { tone: string; word: string; what: string } {
   if (!gw || !envs.length || !gw.envs.length) return { tone: 'unknown', word: "Can't tell", what: `routes ${route} through it; Pacto has not read where both run` };
   const serves = envs.filter((e) => gw.envs.includes(e)), not = envs.filter((e) => !serves.includes(e));
   if (!serves.length) return { tone: 'err', word: 'Serves nothing', what: `routes ${route} through it, which runs only in ${andList([...gw.envs])}: it serves none of ${andList([...envs])}` };
   const hs = typeof host === 'string' ? (host ? serves.map((env) => ({ env, host })) : []) : host.filter((h) => h.host && serves.includes(h.env));
   const at = !hs.length ? '' : new Set(hs.map((h) => h.host)).size === 1 ? ` at https://${hs[0].host}/` : ` at ${andList(hs.map((h) => `https://${h.host}/ in ${h.env}`))}`;
+  // cold test 17 B2 with r4 C11: an open finding is said in the one combined status, after where the route serves
+  if (said) return { tone: 'warn', word: 'Not answering yet', what: `routes ${route} through it${at}: serves ${andList(serves)}; ${said}` };
   return { tone: not.length ? 'warn' : 'ok', word: not.length ? `Serves ${andList(serves)} only` : 'Route', what: `routes ${route} through it${at}: serves ${andList(serves)}${not.length ? `, not ${andList(not)}, where ${gw.name} does not run` : ''}` };
 }
 // a gateway's base domain in words, as its page says it: one when every environment shares it, else each environment's
@@ -1177,12 +1182,23 @@ export const scopeState = (scope: string, drawn: boolean, read: 'pending' | 'fou
   !scope ? 'pick' : read === 'missing' && (had.found || (!drawn && had.drawn)) ? 'gone' : drawn ? 'here' : read === 'missing' ? 'unknown' : 'reading';
 // cold test 14 B3: the blocks of the service the builder edits as the one prerequisite rule reads them (data/prereq.ts):
 // each block it uses, with what it goes on by name, the same shape a published revision gives (blocksOfRevision)
-export function prereqBlocks(c: Canvas, me?: string): PBlock[] {
+// the configuration a route connection publishes as (http-route or grpc-route, by its interface's protocol)
+export const routeCfg = (c: Canvas, e: CEdge) => e.cfg ?? `${node(c, e.from)?.ports?.find((p) => p.name === e.port)?.protocol === 'grpc' ? 'grpc-route' : 'http-route'}-${node(c, e.to)?.name ?? ''}-${e.port}`;
+// cold test 17 B2: a route connection to a shared gateway is a block too, named as it publishes (the http-route or grpc-route
+// configuration), so Review checks its gateway, certificate and DNS as the service page does once it is published.
+// hosts: each environment's address of a block or route connection (absent: its host value everywhere)
+export function prereqBlocks(c: Canvas, me?: string, hosts?: (x: CNode | CEdge) => Record<string, string> | undefined): PBlock[] {
   const mine = c.nodes.filter((n) => n.kind === 'offering' && (!me || ownerOf(c, n.id) === me || c.edges.some((e) => e.kind === 'attach' && e.from === n.id)));
-  return mine.map((n) => {
+  const hs = (x: CNode | CEdge) => { const h = hosts?.(x); return h && Object.values(h).some(Boolean) ? { hosts: h } : {}; };
+  return [...mine.map((n) => {
     const e = c.edges.find((x) => x.kind === 'attach' && x.from === n.id), t = e && e.to !== 'env' ? node(c, e.to) : undefined;
-    return { name: n.name, values: Object.fromEntries(Object.entries(n.values ?? {}).map(([k, v]) => [k, String(v ?? '')])), on: t?.kind === 'offering' ? t.name : '', ...(n.offering ? { offering: n.offering } : {}) };
-  });
+    return { name: n.name, values: Object.fromEntries(Object.entries(n.values ?? {}).map(([k, v]) => [k, String(v ?? '')])), on: t?.kind === 'offering' ? t.name : '', ...(n.offering ? { offering: n.offering } : {}), ...hs(n) };
+  }), ...c.edges.filter((e) => e.kind === 'route' && (!me || e.from === me)).flatMap((e) => {
+    const s = node(c, e.from), g = node(c, e.to);
+    if (!s || !g) return [];
+    const route = s.ports?.find((p) => p.name === e.port)?.protocol === 'grpc' ? 'grpc-route' : 'http-route', h = hosts?.(e);
+    return [{ name: routeCfg(c, e), values: { gateway: g.name, visibility: 'public', interface: e.port ?? '', host: Object.values(h ?? {}).find(Boolean) ?? '' }, on: '', offering: route, ...hs(e) }];
+  })];
 }
 // cold test 14 C2: the Attach question the draft keeps asking: the first unattached block (ids, in draft order) not set
 // aside, with the targets it may go on; null when none is left or none has a target on the drawing

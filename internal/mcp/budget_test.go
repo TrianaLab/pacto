@@ -543,3 +543,35 @@ func TestFitAnswerKeepsWarningsAndNext(t *testing.T) {
 		t.Errorf("omitted = %v", omitted)
 	}
 }
+
+func m0(res *mcpsdk.CallToolResult) map[string]any { m, _ := decodeAnswer(res); return m }
+
+// TestFitAnswerDropsNeverEmpties (cold test r17 C23): a capped plan never
+// answers a part it left out as empty, which reads as "affects nobody" or
+// "changes nothing": the part is absent and omitted names it; its impact is
+// never left out.
+func TestFitAnswerDropsNeverEmpties(t *testing.T) {
+	big := strings.Repeat("x", 3000)
+	ans := map[string]any{
+		"kind":         "service",
+		"impact":       []any{map[string]any{"service": "edge-gateway", "why": big}},
+		"changes":      []any{map[string]any{"path": "configurations.web", "after": big}},
+		"declarations": big,
+		"change":       map[string]any{"kind": "service", "edit": map[string]any{"set": map[string]any{"add_configuration_refs": []any{big}}}},
+	}
+	res, _ := jsonResult(ans)
+	got, omitted := fitAnswer(res, 3500, "")
+	// an edit emptied by what was left out is absent too, never "set": {}
+	if c, _ := m0(got)["change"].(map[string]any); c["edit"] != nil || c["kind"] != "service" || omitted["change.edit.set.add_configuration_refs"] == 0 {
+		t.Fatalf("change = %v, omitted %v", c, omitted)
+	}
+	m, _ := decodeAnswer(got)
+	if impact, _ := m["impact"].([]any); len(impact) != 1 {
+		t.Fatalf("impact capped: %v", m["impact"])
+	}
+	for _, k := range []string{"changes", "declarations"} {
+		if _, there := m[k]; there || omitted[k] == 0 {
+			t.Errorf("%s answered %v, omitted %v", k, m[k], omitted)
+		}
+	}
+}

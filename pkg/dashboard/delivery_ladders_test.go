@@ -126,14 +126,14 @@ func TestSegmentGatesOnePerTypeWithState(t *testing.T) {
 	newer := ladderStage("fraud", "prod", "test")
 	newer.Status.Level = ""
 	ops := []delivery.OperationObject{
-		{Metadata: delivery.ObjectMeta{Namespace: "prod", Name: "p1"}, Spec: delivery.OperationSpec{Stage: "payments"},
+		{Metadata: delivery.ObjectMeta{Namespace: "prod", Name: "p1"}, Spec: delivery.OperationSpec{Type: delivery.TypePromote, Stage: "payments"},
 			Status: delivery.OperationStatus{Phase: delivery.PhaseHeld, Verdicts: []delivery.Verdict{{Gate: delivery.GateImpact, Result: delivery.Fail},
 				{Gate: delivery.GateContract, Result: delivery.Pass}, {Gate: delivery.GatePublished, Result: delivery.Fail}}}},
-		{Metadata: delivery.ObjectMeta{Namespace: "prod", Name: "p2"}, Spec: delivery.OperationSpec{Stage: "payments"},
+		{Metadata: delivery.ObjectMeta{Namespace: "prod", Name: "p2"}, Spec: delivery.OperationSpec{Type: delivery.TypePromote, Stage: "payments"},
 			Status: delivery.OperationStatus{Phase: delivery.PhaseVerifying, Verdicts: []delivery.Verdict{{Gate: "errors", Result: delivery.Unknown},
 				{Gate: delivery.GateImpact, Result: delivery.Unknown}}}},
-		{Metadata: delivery.ObjectMeta{Namespace: "prod", Name: "o1"}, Spec: delivery.OperationSpec{Stage: "orders"}, Status: delivery.OperationStatus{Phase: delivery.PhaseHeld}},
-		{Metadata: delivery.ObjectMeta{Namespace: "prod", Name: "old"}, Spec: delivery.OperationSpec{Stage: "orders"},
+		{Metadata: delivery.ObjectMeta{Namespace: "prod", Name: "o1"}, Spec: delivery.OperationSpec{Type: delivery.TypePromote, Stage: "orders"}, Status: delivery.OperationStatus{Phase: delivery.PhaseHeld}},
+		{Metadata: delivery.ObjectMeta{Namespace: "prod", Name: "old"}, Spec: delivery.OperationSpec{Type: delivery.TypePromote, Stage: "orders"},
 			Status: delivery.OperationStatus{Phase: delivery.PhaseConcluded, Verdicts: []delivery.Verdict{{Gate: delivery.GateContract, Result: delivery.Fail}}}},
 	}
 	seg := segmentOf("test", "prod", []*delivery.StageObject{&strict, &loose, &newer}, []string{"prod"}, operationsByStage(ops), nil)
@@ -310,7 +310,7 @@ func TestSegmentWavesAndBudget(t *testing.T) {
 	st.Spec.Environment = "prod"
 	st.Spec.Gates.Waves = &delivery.WavesGate{Waves: 3}
 	st.Spec.Gates.ErrorBudget = &delivery.ErrorBudgetGate{Min: 25}
-	ops := []delivery.OperationObject{{Metadata: delivery.ObjectMeta{Namespace: "prod", Name: "p1"}, Spec: delivery.OperationSpec{Stage: "payments"},
+	ops := []delivery.OperationObject{{Metadata: delivery.ObjectMeta{Namespace: "prod", Name: "p1"}, Spec: delivery.OperationSpec{Type: delivery.TypePromote, Stage: "payments"},
 		Status: delivery.OperationStatus{Phase: delivery.PhaseHeld, Verdicts: []delivery.Verdict{{Gate: delivery.GateWaves, Result: delivery.Fail}, {Gate: delivery.GateErrorBudget, Result: delivery.Unknown}}}}}
 	got := map[string]SegmentGate{}
 	for _, g := range segmentOf("test", "prod", []*delivery.StageObject{&st}, nil, operationsByStage(ops), nil).Gates {
@@ -320,4 +320,27 @@ func TestSegmentWavesAndBudget(t *testing.T) {
 	expect(t, got[GateTypeBudget].State == GateUnknown && got[GateTypeBudget].Rule == "At least 25% of the error budget remains", "budget: %+v", got[GateTypeBudget])
 	_, person := got[GateTypePerson]
 	expect(t, person, "a held change the gates explain still shows the person gate of an observing Stage: %+v", got)
+}
+
+// TestSegmentIgnoresOneOffRequests: a held restore waits for a person on its
+// Stage, but it moves no version, so the step's release gates never read it
+// as waiting (cold test 17 C9).
+func TestSegmentIgnoresOneOffRequests(t *testing.T) {
+	st := delivery.StageObject{Metadata: delivery.ObjectMeta{Namespace: "prod", Name: "payments"}}
+	st.Spec.Environment = "prod"
+	st.Spec.Approval.Always = true
+	held := func(typ string) []delivery.OperationObject {
+		return []delivery.OperationObject{{Metadata: delivery.ObjectMeta{Namespace: "prod", Name: "r1"}, Spec: delivery.OperationSpec{Type: typ, Stage: "payments"},
+			Status: delivery.OperationStatus{Phase: delivery.PhaseHeld}}}
+	}
+	person := func(ops []delivery.OperationObject) string {
+		for _, g := range segmentOf("test", "prod", []*delivery.StageObject{&st}, nil, operationsByStage(ops), nil).Gates {
+			if g.Type == GateTypePerson {
+				return g.State
+			}
+		}
+		return ""
+	}
+	expect(t, person(held(delivery.TypeRestore)) == GateClear, "a held restore: %s", person(held(delivery.TypeRestore)))
+	expect(t, person(held(delivery.TypePromote)) == GateHolding, "a held promotion: %s", person(held(delivery.TypePromote)))
 }

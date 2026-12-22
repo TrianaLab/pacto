@@ -437,8 +437,13 @@ func readinessRuleOf(lo, hi, undeclared int) string {
 
 // judge marks in states, by gate type, what o's verdicts say: a Fail holds,
 // an Unknown is unknown; a held change none of whose verdicts failed or is
-// unknown waits on a person.
+// unknown waits on a person. Only a change that moves a version passes a
+// step's release gates: a held restore, backup or any other one-off request
+// is never counted as the step waiting (cold test 17 C9).
 func judge(states map[string]string, o *delivery.OperationObject) {
+	if _, release := promotionVerbs[o.Spec.Type]; !release {
+		return
+	}
 	attributed := false
 	for _, v := range o.Status.Verdicts {
 		t := gateTypeOfVerdict(v.Gate)

@@ -32,6 +32,8 @@ type fakePlanner struct {
 	planned, published *block.Change
 	approval           *block.Approval
 	refuse             error
+	// keyOnly drafts every write, as a key or an ambient token signs it.
+	keyOnly bool
 }
 
 func (f fakePlanner) Plan(_ context.Context, c block.Change) (block.Plan, error) {
@@ -45,6 +47,9 @@ func (f fakePlanner) Plan(_ context.Context, c block.Change) (block.Plan, error)
 
 func (f fakePlanner) Publish(_ context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
 	*f.published, *f.approval = p.Change, a
+	if a.Agent || f.keyOnly { // an agent's write, or a key's, is a draft, as the engine tags it
+		return block.Ref{Repo: "r/acme/" + p.Change.Name, Version: "draft-1", Digest: "sha256:d"}, nil
+	}
 	return block.Ref{Repo: "r/acme/" + p.Change.Name, Version: "1.0.0", Digest: "sha256:d"}, nil
 }
 
@@ -92,6 +97,8 @@ type blockWorld struct {
 	inventory          block.Inventory
 	// dyn, when set, is the cluster the delivery client reaches.
 	dyn dynamic.Interface
+	// keyOnly signs as a key does: every write is a draft.
+	keyOnly bool
 }
 
 func (w *blockWorld) deps() deps {
@@ -100,7 +107,7 @@ func (w *blockWorld) deps() deps {
 		d.newDynamic = func() (dynamic.Interface, error) { return w.dyn, nil }
 	}
 	d.blockKernel = func(*app.Service) *block.Kernel {
-		p := fakePlanner{planned: &w.planned, published: &w.published, approval: &w.approval, refuse: w.refuse}
+		p := fakePlanner{planned: &w.planned, published: &w.published, approval: &w.approval, refuse: w.refuse, keyOnly: w.keyOnly}
 		return block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: p, block.KindOffering: p, block.KindGoldenPath: p,
 			block.KindSettings: p, block.KindPolicy: p, block.KindAgentAccess: p, block.KindLadder: p},
 			Registry: fakeRegistry{}, Sandbox: w.sandbox, Inventory: w.inventory, Facts: func(context.Context) block.Facts {
@@ -321,7 +328,9 @@ func TestBlockPublish(t *testing.T) {
 	noKube(t)
 	w := &blockWorld{}
 	out, _, err := w.run(t, "publish", "offering/pg", "--start", "inferred:r/x:1", "--intent", "sha256:i", "--draft", "--on-behalf-of", "ana")
-	if err != nil || out != "published oci://r/acme/pg:1.0.0@sha256:d\n" || w.published.Name != "pg" || !w.approval.Agent || w.approval.OnBehalfOf != "ana" {
+	// with no registry to keep the draft pending under, the plan file is the route and the line says why (cold test r17 C21)
+	if err != nil || !strings.HasPrefix(out, "wrote the draft oci://r/acme/pg:draft-1@sha256:d;") || !strings.Contains(out, "pacto block publish --plan plan.json (not kept as a pending draft: ") ||
+		w.published.Name != "pg" || !w.approval.Agent || w.approval.OnBehalfOf != "ana" {
 		t.Fatalf("%v %q %+v", err, out, w.approval)
 	}
 	// Without an intent it plans, prints the plan, then publishes it.
@@ -373,25 +382,25 @@ func TestBlockPublishPrintsTheEngineResult(t *testing.T) {
 	cmd.SetOut(&buf)
 	res := &app.DeclareResult{Plan: app.DeclarePlan{Service: "invoices", AcceptCLI: "pacto block plan service --start workload:invoices --from-draft draft-1"}, Executed: true, Draft: true,
 		Tag: "draft-1", Published: "r/invoices@sha256:d"}
-	if err := printBlockPublished(cmd, viper.New(), "text", block.Ref{}, &app.BlockSeen{Declared: res}, nil); err != nil ||
+	if err := printBlockPublished(cmd, viper.New(), "text", block.Ref{}, &app.BlockSeen{Declared: res}, pendingKept{}, nil); err != nil ||
 		buf.String() != "wrote draft-1 (r/invoices@sha256:d): a person accepts it with pacto block plan service --start workload:invoices --from-draft draft-1\n" {
 		t.Fatal(err, buf.String())
 	}
 	buf.Reset()
-	if err := printBlockPublished(cmd, viper.New(), "text", block.Ref{}, &app.BlockSeen{}, nil); err != nil || buf.String() != "published \n" {
+	if err := printBlockPublished(cmd, viper.New(), "text", block.Ref{}, &app.BlockSeen{}, pendingKept{}, nil); err != nil || buf.String() != "published \n" {
 		t.Fatal(err, buf.String())
 	}
 	buf.Reset()
 	cat := &app.BlockSeen{Catalog: []app.CatalogPublished{{Name: "pg", Action: "copy", Target: "r/pg:1.0.0@sha256:a", Index: "not indexed in r/pacto-index: denied"}}}
-	if err := printBlockPublished(cmd, viper.New(), "text", block.Ref{}, cat, nil); err != nil || buf.String() != "copy pg: r/pg:1.0.0@sha256:a\n  not indexed in r/pacto-index: denied\n" {
+	if err := printBlockPublished(cmd, viper.New(), "text", block.Ref{}, cat, pendingKept{}, nil); err != nil || buf.String() != "copy pg: r/pg:1.0.0@sha256:a\n  not indexed in r/pacto-index: denied\n" {
 		t.Fatal(err, buf.String())
 	}
 	buf.Reset()
-	if err := printBlockPublished(cmd, viper.New(), "json", block.Ref{}, cat, nil); err != nil || strings.Contains(buf.String(), `"ref"`) || !strings.Contains(buf.String(), `"target": "r/pg:1.0.0@sha256:a"`) {
+	if err := printBlockPublished(cmd, viper.New(), "json", block.Ref{}, cat, pendingKept{}, nil); err != nil || strings.Contains(buf.String(), `"ref"`) || !strings.Contains(buf.String(), `"target": "r/pg:1.0.0@sha256:a"`) {
 		t.Fatal(err, buf.String())
 	}
 	want := errors.New("refused")
-	if err := printBlockPublished(cmd, viper.New(), "text", block.Ref{}, &app.BlockSeen{}, want); !errors.Is(err, want) {
+	if err := printBlockPublished(cmd, viper.New(), "text", block.Ref{}, &app.BlockSeen{}, pendingKept{}, want); !errors.Is(err, want) {
 		t.Fatal(err)
 	}
 }

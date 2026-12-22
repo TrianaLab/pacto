@@ -81,7 +81,8 @@ test.describe('cold test round 7', () => {
     }
     await go(page, '#/services/payments-webhooks/data/postgresql?env=prod');
     const b = view(page).locator('[data-db-backups]');
-    await expect(b.locator('[data-db-restore]')).toBeEnabled({ timeout: 60_000 });
+    // cold test 17 M5: with nothing to restore from yet, Restore is shown disabled with its reason
+    await expect(b.locator('[data-db-restore]')).toBeVisible({ timeout: 60_000 });
     // cold test 11 B3: a database created minutes ago keeps no write-ahead log and has no backup yet, so it returns to no
     // earlier moment: back it up first, and the finished backup becomes what the restore starts from (cold test 11 C10)
     await b.locator('[data-db-backup-now]').click();
@@ -89,6 +90,7 @@ test.describe('cold test round 7', () => {
     await expect(bk).toContainText(/Back up now \S+ \(payments-webhooks, prod\)/, { timeout: 20_000 });
     await bk.getByRole('button', { name: /^(Back up now|Ask for a backup)$/ }).click();
     await expect(b.locator('[data-db-run="succeeded"]').first(), 'the finished backup is a run').toBeVisible({ timeout: 90_000 });
+    await expect(b.locator('[data-db-restore]'), 'the finished backup is what Restore starts from').toBeEnabled({ timeout: 30_000 });
     await b.locator('[data-db-restore]').click();
     const dl = page.locator('[role=dialog]');
     await expect(dl).toContainText('Restore postgresql (payments-webhooks, prod)', { timeout: 20_000 });

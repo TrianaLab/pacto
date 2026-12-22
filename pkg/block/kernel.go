@@ -25,10 +25,10 @@ import (
 // or, with no folder, Interfaces are the interfaces the new service
 // exposes, each with only its port and protocol.
 type Scratch struct {
-	Dir        string
-	Interfaces []InlineInterface
+	Dir        string            `json:"dir,omitempty"`
+	Interfaces []InlineInterface `json:"interfaces,omitempty"`
 	// Domain is the business domain a new service starts in, "" for none.
-	Domain string
+	Domain string `json:"domain,omitempty"`
 }
 
 // InlineInterface is one interface a new service or an external system
@@ -44,53 +44,60 @@ type InlineInterface struct {
 // the values a person chose to expose: a Helm release (Kind "helm": Chart,
 // ChartVersion, Repository, Values) or plain objects (Kind "objects").
 type WrapSource struct {
-	Kind, Name, Namespace           string
-	Chart, ChartVersion, Repository string
-	Values                          map[string]any
-	Objects                         []map[string]any
-	Choices                         []WrapChoice
+	Kind         string           `json:"kind"`
+	Name         string           `json:"name,omitempty"`
+	Namespace    string           `json:"namespace,omitempty"`
+	Chart        string           `json:"chart,omitempty"`
+	ChartVersion string           `json:"chartVersion,omitempty"`
+	Repository   string           `json:"repository,omitempty"`
+	Values       map[string]any   `json:"values,omitempty"`
+	Objects      []map[string]any `json:"objects,omitempty"`
+	Choices      []WrapChoice     `json:"choices,omitempty"`
 }
 
 // WrapChoice is one running value a person exposes as a parameter: its
 // dotted path, its tier, its bounds and whether it is sensitive.
 type WrapChoice struct {
-	Path, Tier       string
-	Minimum, Maximum *float64
-	Enum             []any
-	Sensitive        bool
+	Path      string   `json:"path"`
+	Tier      string   `json:"tier,omitempty"`
+	Minimum   *float64 `json:"minimum,omitempty"`
+	Maximum   *float64 `json:"maximum,omitempty"`
+	Enum      []any    `json:"enum,omitempty"`
+	Sensitive bool     `json:"sensitive,omitempty"`
 }
 
 // ExternalRef is an external system a service block claims: its identity,
 // the offering it is meant to join and the interfaces it exposes.
 type ExternalRef struct {
-	Identity, Offering string
-	Interfaces         []InlineInterface
+	Identity   string            `json:"identity"`
+	Offering   string            `json:"offering,omitempty"`
+	Interfaces []InlineInterface `json:"interfaces,omitempty"`
 }
 
 // Start is where a block's first draft comes from; exactly one is set.
 type Start struct {
-	Scratch       *Scratch
-	Workload      *string
-	Inferred      *Ref
-	Wrap          *WrapSource
-	GoldenPath    *Ref
-	Catalog       *Ref
-	Import        *Ref
-	External      *ExternalRef
-	UpgradeOrigin *Ref
-	Revision      *Ref
+	Scratch       *Scratch     `json:"scratch,omitempty"`
+	Workload      *string      `json:"workload,omitempty"`
+	Inferred      *Ref         `json:"inferred,omitempty"`
+	Wrap          *WrapSource  `json:"wrap,omitempty"`
+	GoldenPath    *Ref         `json:"goldenPath,omitempty"`
+	Catalog       *Ref         `json:"catalog,omitempty"`
+	Import        *Ref         `json:"import,omitempty"`
+	External      *ExternalRef `json:"external,omitempty"`
+	UpgradeOrigin *Ref         `json:"upgradeOrigin,omitempty"`
+	Revision      *Ref         `json:"revision,omitempty"`
 	// AdoptLive starts the draft from the running values of what the kind
 	// declares (its live settings), for a kind whose row says Live.
-	AdoptLive bool
+	AdoptLive bool `json:"adoptLive,omitempty"`
 	// Skeleton is the language a golden-path start creates the service
 	// in, among the path's skeletons; empty picks the only one.
-	Skeleton string
+	Skeleton string `json:"skeleton,omitempty"`
 	// Variables are the values of the golden path's template variables a
 	// golden-path start renders, checked against its variables schema.
-	Variables map[string]any
+	Variables map[string]any `json:"variables,omitempty"`
 	// Without are the offerings the golden path requests that a
 	// golden-path start leaves out of the service it creates.
-	Without []string
+	Without []string `json:"without,omitempty"`
 }
 
 // Name is the start's name as the CLI types it (workload, golden-path),
@@ -125,7 +132,10 @@ const (
 // AcceptRange is one dependency range a service accepts: Field names the
 // dependency (every proposed range when empty) and Range the range when it
 // differs from the proposed one.
-type AcceptRange struct{ Field, Range string }
+type AcceptRange struct {
+	Field string `json:"field,omitempty"`
+	Range string `json:"range,omitempty"`
+}
 
 // AcceptVulnerability is one vulnerability a service owner accepts for
 // the service's newest published version: its id, the last day it is
@@ -143,40 +153,45 @@ type AcceptVulnerability struct {
 // service consumes), the ranges or the vulnerability it accepts and an
 // overlay.
 type Edit struct {
-	Values       map[string]any
-	Environments map[string]map[string]any
-	Accept       []AcceptRange
-	Overlay      []byte
-	Block        *Ref
+	Values       map[string]any            `json:"values,omitempty"`
+	Environments map[string]map[string]any `json:"environments,omitempty"`
+	Accept       []AcceptRange             `json:"accept,omitempty"`
+	Overlay      []byte                    `json:"overlay,omitempty"`
+	Block        *Ref                      `json:"block,omitempty"`
 	// Set sets fields of the kind's document by dotted path (a ladder's
 	// environments.<env>.offerings), each path one the kind's row lists in
 	// EditPaths; Reset drops the keys back to their defaults, for a kind
 	// whose row says Live.
-	Set   map[string]any
-	Reset []string
+	Set   map[string]any `json:"set,omitempty"`
+	Reset []string       `json:"reset,omitempty"`
 	// Vulnerability is an accept edit's exception for one vulnerability.
-	Vulnerability *AcceptVulnerability
+	Vulnerability *AcceptVulnerability `json:"vulnerability,omitempty"`
 }
 
 // Change is one change to a block: its kind and name, the registry it is
 // published under, the version and owner a person sets, where its draft
 // starts or what edit it makes, for whom an agent runs it and the surface
 // that drew it.
+// Its JSON keys are camelCase, as every other answer's (unified audit
+// U53); a plan file saved with Go-cased keys still reads, since JSON keys
+// match without regard to case.
 type Change struct {
-	Kind           Kind
-	Name, Registry string
-	Version, Owner string
-	Action         Action
-	Start          *Start
-	Edit           *Edit
-	OnBehalfOf     string
+	Kind       Kind   `json:"kind"`
+	Name       string `json:"name,omitempty"`
+	Registry   string `json:"registry,omitempty"`
+	Version    string `json:"version,omitempty"`
+	Owner      string `json:"owner,omitempty"`
+	Action     Action `json:"action,omitempty"`
+	Start      *Start `json:"start,omitempty"`
+	Edit       *Edit  `json:"edit,omitempty"`
+	OnBehalfOf string `json:"onBehalfOf,omitempty"`
 	// Origin is the surface that drew the change, OriginCanvas or "": an
 	// environment a canvas ladder change adds denies by default.
-	Origin string
+	Origin string `json:"origin,omitempty"`
 	// Preview, on a service edit or a new service, is the preview the
 	// revision runs in: it publishes as a prerelease of that preview
 	// (PreviewVersion), with the preview's environment its edit adds.
-	Preview string
+	Preview string `json:"preview,omitempty"`
 }
 
 // OriginCanvas is the Origin of a change the dashboard's canvas drew.

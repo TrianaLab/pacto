@@ -48,4 +48,5 @@ export async function approversOf(teams: readonly string[], me = ''): Promise<Ap
 // says how long it can wait, and the action names the people it asks (Ask Sam), else them
 export const askWaits = (people: readonly Approver[]) => `It already waits on ${people.length === 1 ? `${people[0].name}'s` : 'their'} Home, under To decide.`;
 export const askSaid = (people: readonly Approver[], until = '') => `Link copied. The request waits in To decide for ${people.map((p) => p.name).join(' and ')}, on their Home${until ? `, until ${until}, when it expires if nobody decides` : ', until someone decides'}: send them the link.`;
-export const askLabel = (people: readonly Approver[]) => (people.length && people.length <= 2 ? `Ask ${people.map((p) => p.name).join(' or ')}` : 'Ask them');
+// cold test 17: the request is already on the approver's Home, so the button says the one thing it does: copy the link
+export const askLabel = (people: readonly Approver[]) => (people.length && people.length <= 2 ? `Copy the link for ${people.map((p) => p.name).join(' or ')}` : 'Copy the link for them');

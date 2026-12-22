@@ -403,7 +403,8 @@ func (si *starterImport) binding(t *testing.T, at string) producer.Binding {
 // TestStarterBindingGate: once imported, every starter offering binds its
 // default adapters through the binding plan with no refusal: each copy is
 // conformant, proven by the vendor and pinned in the organization's
-// registry. Binding production to the imported awsRds adapter needs its
+// registry. Rebinding the adapters the import already binds changes nothing,
+// so it is NothingToChange. Binding production to the imported awsRds adapter needs its
 // platform values (ParameterRequired without them) and publishes the
 // offering's next patch with the override.
 func TestStarterBindingGate(t *testing.T) {
@@ -419,6 +420,15 @@ func TestStarterBindingGate(t *testing.T) {
 			set[at] = ref
 		}
 		p, err := k.PlanChange(ctx, block.Change{Kind: block.KindOffering, Name: e.Name, Registry: si.registry, Edit: &block.Edit{Set: set}})
+		if refused(err, refusal.NothingToChange) {
+			// the import already binds these adapters: the kernel judged the edit's refs and plans no version that changes nothing
+			for at, ref := range set {
+				if !strings.Contains(ref.(string), si.registry+"/adapters/") {
+					t.Errorf("%s binds %s to %s, no adapter of %s", e.Name, at, ref, si.registry)
+				}
+			}
+			continue
+		}
 		if err != nil {
 			t.Errorf("%s: %v", e.Name, err)
 			continue

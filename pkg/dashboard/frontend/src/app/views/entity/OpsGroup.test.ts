@@ -352,10 +352,11 @@ describe('the Operations row follows the Stage', () => {
 describe('backupLabel', () => {
   it("names a backup as the Snapshot options do", () => {
     const now = new Date(2026, 11, 6, 9, 0);
-    expect(backupLabel({ name: 'p-data-0600', kind: 'VolumeSnapshot', taken: new Date(2026, 11, 6, 6, 0).toISOString() }, now)).toBe('today 06:00 (volume snapshot p-data-0600)');
-    expect(backupLabel({ name: 'p-daily', kind: 'Backup.velero.io', taken: new Date(2026, 11, 5, 6, 0).toISOString() }, now)).toBe('yesterday 06:00 (objects backup p-daily)');
-    expect(backupLabel({ name: 'p-base', kind: 'Backup.postgresql.cnpg.io', taken: new Date(2026, 11, 3, 6, 0).toISOString() }, now)).toBe('3 days ago 06:00 (database backup p-base)');
-    expect(backupLabel({ name: 'x', kind: 'Other' }, now)).toBe('(backup x)');
+    expect(backupLabel({ name: 'p-data-0600', kind: 'VolumeSnapshot', taken: new Date(2026, 11, 6, 6, 0).toISOString() }, now)).toBe('today 06:00 (volume snapshot)');
+    expect(backupLabel({ name: 'p-daily', kind: 'Backup.velero.io', taken: new Date(2026, 11, 5, 6, 0).toISOString() }, now)).toBe('yesterday 06:00 (objects backup)');
+    expect(backupLabel({ name: 'p-base', kind: 'Backup.postgresql.cnpg.io', taken: new Date(2026, 11, 3, 6, 0).toISOString() }, now)).toBe('3 days ago 06:00 (database backup)');
+    expect(backupLabel({ name: 'p-base', kind: 'Backup.postgresql.cnpg.io', taken: new Date(2026, 11, 3, 6, 0).toISOString() }, now, 'prod'), 'cold test 17 M5: when and where').toBe('3 days ago 06:00 in prod (database backup)');
+    expect(backupLabel({ name: 'x', kind: 'Other' }, now)).toBe('(backup)');
   });
 });
 

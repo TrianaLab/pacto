@@ -530,6 +530,7 @@ test.describe('UC-HOME rebuilt', () => {
     await q.locator('#mq-fix ~ .mq-more button[aria-expanded]').click();
     const range = q.locator('#mq-fix ~ ol .mq-i', { hasText: /: accept \S+ \d/ }).first();
     test.skip(!(await range.count()), 'no range finding in this fleet');
+    await expect(range.locator('[data-fix]'), 'cold test 17 C3: the Fix button says what it fixes').toHaveText(/^Fix the range of \S+$/);
     await range.locator('[data-fix]').click();
     const d = dialog(page);
     await expect(d.locator('[data-fix-line]'), 'the line as the contract holds it').toContainText(/dependencies:\n\s+- name: \S+\n\s+compatibility: /);

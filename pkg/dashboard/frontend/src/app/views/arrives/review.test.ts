@@ -81,10 +81,10 @@ describe('an attachable takes the values its target recommends (r5 C5, M1)', () 
 
 describe('the next step after publishing (r5 C2)', () => {
   it('says only what is true for the blocks in the change', () => {
-    expect(afterPublish({ ver: '1.9.0', envs: ['test', 'prod'], svc: 'pw', uses: ['postgresql'], backup: true })).toBe('After publishing, approve 1.9.0 into test, then prod; then pw uses postgresql, backups start, a restore can return to one of its backups; point-in-time restore needs a backup bucket.');
+    expect(afterPublish({ ver: '1.9.0', envs: ['test', 'prod'], svc: 'pw', uses: ['postgresql'], backup: true })).toBe('After publishing, approve 1.9.0 into test, then prod; then pw uses postgresql, backups start, a restore can return to one of its backups; point-in-time restore needs a backup bucket: it returns to any moment, where a restore returns only to a finished backup, and no bucket is set yet.');
     expect(afterPublish({ ver: '1.9.0', envs: ['test'], svc: 'pw', uses: ['cache'], backup: false })).toBe('After publishing, approve 1.9.0 into test; then pw uses cache.');
     // cold test 11 C20: a service with no environment runs nowhere until someone chooses where
-    expect(afterPublish({ ver: '0.1.0', envs: [], svc: 'pw', uses: [], backup: true })).toBe('After publishing, pw runs nowhere until you choose where; deliver 0.1.0 there, then backups start, a restore can return to one of its backups; point-in-time restore needs a backup bucket.');
+    expect(afterPublish({ ver: '0.1.0', envs: [], svc: 'pw', uses: [], backup: true })).toBe('After publishing, pw runs nowhere until you choose where; deliver 0.1.0 there, then backups start, a restore can return to one of its backups; point-in-time restore needs a backup bucket: it returns to any moment, where a restore returns only to a finished backup, and no bucket is set yet.');
     expect(afterPublish({ ver: '1.9.0', envs: ['test'], svc: 'pw', uses: [], backup: true, bucket: true }), 'cold test 13 C14: with a bucket, any moment').toBe('After publishing, approve 1.9.0 into test; then backups start, a restore can return to one of its backups or to any moment since the bucket was set.');
     expect(afterPublish({ ver: '1.9.0', envs: ['test'], svc: 'pw', uses: [], backup: false, bucket: true })).toBe('After publishing, approve 1.9.0 into test; then a restore can return to any moment from then on.');
     expect(afterPublish({ ver: '1.9.0', envs: ['test'], svc: 'pw', uses: [], backup: false })).toBe('After publishing, approve 1.9.0 into test.');
@@ -146,6 +146,8 @@ describe('the change summary of Review (cold test 15 C3)', () => {
     const c: Canvas = { env: 'test', scope: 'svc', nodes: [{ id: 's', kind: 'service', name: 'svc', pub: true }, { id: 'db', kind: 'offering', name: 'postgresql', offering: 'postgresql', values: {} }], edges: [{ id: 'e', kind: 'claim', from: 's', to: 'db' }] };
     expect(backupChecks(c, [pgRef, bk], ['test', 'prod'])).toEqual([{ code: 'NoBackup', text: 'postgresql keeps no backup in test and prod: if its data is lost there, nothing can bring it back. Add a backup before it runs there.', fix: 'Select postgresql and add a backup.' }]);
     expect(backupChecks(c, [pgRef, bk], []), 'a service that runs nowhere yet').toEqual([]);
+    // cold test 17 M3: on a published service the finding carries the approve dialog's Add a backup, as a link it opens
+    expect(backupChecks(c, [pgRef, bk], ['test', 'prod'], 'pay')[0]).toMatchObject({ fix: 'Add a backup to postgresql', href: '#/services/pay?edit=1&env=test&focus=postgresql' });
     c.nodes.push({ id: 'b', kind: 'offering', name: 'postgresql-backup', offering: 'backup' }); c.edges.push({ id: 'a', kind: 'attach', from: 'b', to: 'db' });
     expect(backupChecks(c, [pgRef, bk], ['test'])).toEqual([]);
     expect(backupChecks({ ...c, edges: [], nodes: [c.nodes[0], { ...c.nodes[1], values: { backup: 'nightly' } }] }, [pgRef, bk], ['test'])).toEqual([]);

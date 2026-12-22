@@ -206,7 +206,8 @@ export function lexiconLint(c: PageCopy): { rule: string; sample: string }[] {
 // cold test 14 C6: the one glossary phrase for backups and a return to a moment, said the same way on every surface (the
 // field help, the data page, the restore dialog, the builder and the review)
 export const BACKUP_GLOSSARY = 'Scheduled backups need no bucket. Point-in-time restore needs a backup bucket.';
-export const NO_PIT = 'point-in-time restore needs a backup bucket';
+// cold test 17 C8: said with the difference and whether one is set, never as a bare requirement
+export const NO_PIT = 'point-in-time restore needs a backup bucket: it returns to any moment, where a restore returns only to a finished backup, and no bucket is set yet';
 // the help of a field whose schema words contradict the glossary ("without it the database keeps no backup" beside an
 // attached backup), keyed by its field name: the form says these instead
 export const FIELD_HELP: Record<string, string> = {

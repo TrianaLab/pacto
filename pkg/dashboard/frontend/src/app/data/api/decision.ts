@@ -8,7 +8,7 @@ import { readEnvironments } from './fleet.ts';
 import { api, type DeliveryEnvironments, type DeliveryInbox, type DeliveryHistory, type DeliveryOperation, type DeliveryBlame, type DeliveryLifecycle, type DeliveryCaller, type DeliveryTrust, type DeliveryProgress } from '../../../lib/api.ts';
 import { W } from '../../kit/words.ts';
 import { ask, cached } from '../core.ts';
-import { prereqsAt, gateFactsOf, withFacts, type GateFacts } from './databox.ts';
+import { prereqsAt, gateFactsOf, withFacts, waitingIn, waitingSaid, type GateFacts } from './databox.ts';
 import { openSaid } from '../prereq.ts';
 import { actor } from '../../../lib/session.svelte.ts';
 import { localStamp, plural, decisionHref, short } from '../../kit/kit.ts';
@@ -91,9 +91,10 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   const where = oneOff ? [] : path.map((r, k): Station => ({ name: r, sub: r === where0 ? here : k === ri + 1 ? 'next, after its gate' : '', state: r === where0 ? (gone ? 'pending' : st === 'failed' ? 'err' : st === 'done' ? 'ok' : waiting ? 'wait' : 'run') : k < ri ? 'ok' : 'pending' }));
   const consumers = plan?.floor?.consumers?.length ? plan.floor.consumers : more.item?.consumers ?? [];
   const cw = consumerWords(raise, consumers.length || more.callers === undefined ? consumers : more.callers);
-  // the figure answers in the map's words; the server's own
-  // explanation is the first fact
-  const long = prose(A.explanation?.summary || s.message || '');
+  // the figure answers in the map's words; the operation's own message is the first fact. cold test 17 C4: the server's
+  // one-line summary ('delivery.pacto.trianalab.io/promote on Stage x, sha256:a -> sha256:b') is the API's, kept in the
+  // Code view, never a fact a person reads
+  const long = prose(s.message || '');
   const facts: [string, string][] = [...(long ? [['Why', long] as [string, string]] : []), ['Consumers', cw.fact]];
   const q = s.question || plan?.question || '';
   // the step's error budget gate reads the worst Stage on the step; this change's own Stage answers for it when the
@@ -234,7 +235,7 @@ export async function readDecision(id: string): Promise<DecisionM | null> {
   const svc0 = item?.service || env.environments?.find(mine)?.service || env.moving?.find((m) => m.namespace === at.ns && m.name === at.name)?.service || st0 || '';
   const sp = op.status, to = sp.plan?.to || sp.pointer?.after || op.spec.params?.to;
   const named = !!(sp.plan?.floor?.consumers?.length || item?.consumers?.length);
-  const [blame, trust, , own, facts, callers, refused, pre] = await Promise.all([
+  const [blame, trust, , own, facts, callers, refused, pre, waits] = await Promise.all([
     (st0 ? api.deliveryBlame(at.ns, st0) : Promise.resolve(null)).catch(() => null),
     cached('dlv:trust', () => api.deliveryTrust({ limit: 1 })).catch(() => null),
     readCaller(),
@@ -245,13 +246,22 @@ export async function readDecision(id: string): Promise<DecisionM | null> {
     named ? Promise.resolve(undefined) : fleetCallers(svc0).catch(() => null),
     refusedOn(op, svc0),
     // cold test 15 C1: a delivered change says what it still needs outside Pacto beside "verified", from the one rule
-    sp.outcome === 'Succeeded' ? prereqsAt(svc0, to, [A.environment || env.environments?.find(mine)?.environment || at.ns]).catch(() => []) : Promise.resolve([]),
+    sp.outcome === 'Succeeded' ? prereqsAt(svc0, to, [A.environment || env.environments?.find(mine)?.environment || at.ns], true).catch(() => []) : Promise.resolve([]),
+    // cold test 17 C2: what it created that has not reported Ready there yet, so "verified" waits for it
+    sp.outcome === 'Succeeded' && /\/(promote|override)$/.test(op.spec.type ?? '') ? waitingIn(svc0, A.environment || env.environments?.find(mine)?.environment || '').catch(() => []) : Promise.resolve([]),
   ]);
   if (own && !env.environments?.some(mine)) env = { ...env, environments: [...(env.environments ?? []), own] };
   const D = decisionOf(A, model, env, blame, { ...(callers !== undefined ? { callers } : {}), caller: callerNow(), trust, item, facts });
   const next = D && handoverOf(D, inbox, envOfHeld);
   const open = D?.st === 'done' ? openSaid(pre) : '';
-  return D && { ...D, status: open ? D.status.replace(/\.$/, `, ${open}.`) : D.status, refused, next, where: withHandover(D.where, next) };
+  const status = D?.st === 'done' ? deliveredStatus(D.status, waitingSaid(waits)) : D?.status ?? '';
+  return D && { ...D, status: open ? status.replace(/\.$/, `, ${open}.`) : status, refused, next, where: withHandover(D.where, next) };
+}
+// cold test 17 C2: a done delivery reads "verified" only once everything it creates reports ready; until then its status
+// says what it waits on in place of the verification word ("Done: … moved into prod, delivered, waiting for postgresql to
+// report (no report yet).")
+export function deliveredStatus(status: string, waiting: string): string {
+  return waiting ? status.replace(/(, (verified|unverified))?\.$/i, `, ${waiting}.`) : status;
 }
 // The running artifact's lifecycle on one Stage in words: when it arrived, whether it verified here, its newest re-check,
 // whether it was offered downstream and whether it is signed. An answer Pacto could not read stays out.

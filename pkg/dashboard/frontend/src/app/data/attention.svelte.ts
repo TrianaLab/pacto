@@ -82,6 +82,12 @@ const PROMOTE = 'delivery.pacto.trianalab.io/promote';
 // semver order of two versions; a version that is no semver sorts as lower
 const vparts = (v: string) => (v.match(/^v?(\d+)\.(\d+)\.(\d+)/)?.slice(1).map(Number) ?? [-1, -1, -1]);
 export const cmpVer = (a: string, b: string) => { const x = vparts(a), y = vparts(b); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i]; return 0; };
+// cold test 17 C4: what a replaced decision says, the one line the To decide list and every Home item read: the newer
+// version carries its changes, so nobody approves the older one first
+// the one count rule of the to-do list (cold test 17 C16, U13 U36): a replaced decision is listed and marked but never counted,
+// so the badge, Home's lead, To decide's count and the Decide + Fix + Review sum always add up
+export const counted = (x: { newer?: string }) => !x.newer;
+export const replacedSaid = (newer: string) => `Replaced by ${newer}, which ships its changes too: no separate approval needed`;
 // supersede keeps the newest waiting change per service and environment: a newer version replaces an older one
 export function supersede<T extends { svc: string; env: string; ver: string }>(list: T[]): T[] {
   const best = new Map<string, T>();
@@ -160,7 +166,7 @@ export function attentionOf(i: AttInput): Attention | null {
   const rank = (x: AttItem) => (own(x) ? 0 : 100) + (x.newer ? 50 : 0) + (x.why.startsWith('Waiting for a person') ? 0 : 2) + (/prod/.test(x.env ?? '') ? 0 : 1);
   const decide = items.filter((x) => x.group === 'decide').sort((a, b) => rank(a) - rank(b) || (b.since ?? '').localeCompare(a.since ?? '')), review = items.filter((x) => x.group === 'review');
   const fix = items.filter((x) => x.group === 'fix').sort((a, b) => +(b.keeps !== keepsText(null)) - +(a.keeps !== keepsText(null)));
-  return { label: i.label, items: [...decide, ...fix, ...review], decide, fix, review, total: items.filter((x) => !x.newer).length, known: i.known ?? { decide: true, fix: true } };
+  return { label: i.label, items: [...decide, ...fix, ...review], decide, fix, review, total: items.filter(counted).length, known: i.known ?? { decide: true, fix: true } };
 }
 
 // deliverHref: where a link that delivers a version goes (r4 C1): the decision waiting for that version, in that
@@ -196,7 +202,8 @@ export function nextOf(A: Attention | null, svc: string, ver = '', envs?: readon
   // a version's next step is a promotion: an operation with no version (a restore) is decided, never "next"
   const d = (A?.decide ?? []).filter((x) => x.svc === svc && !!x.ver && !x.newer && (!ver || x.ver === ver))[0]; // a replaced decision is never next
   if (d) return { text: `Next: ${d.acts.length ? 'approve' : 'a person approves'} ${d.ver || ver} into ${d.env}.`, href: d.href, act: d.acts.length ? `Approve ${d.ver || ver} into ${d.env}` : `See ${d.ver || ver} at ${d.env}` };
-  if (envs && !envs.length) return { text: `Next: choose where ${svc} runs. ${deliverWords(envs)}`, href: '#/build/path', act: `Choose where ${svc} runs` };
+  // cold test 17 M4: the next step says what to do, never Review's "Publishing does not deliver it" a second time
+  if (envs && !envs.length) return { text: `Next: choose where ${svc} runs. It runs nowhere until you do, and each place you choose waits for an approval.`, href: '#/build/path', act: `Choose where ${svc} runs` };
   if (!ver) return null;
   return { text: `Next: deliver ${ver}. ${deliverWords(null).replace(/\.$/, '')}, which shows up on ${svc}'s page and in Delivery.`, href: `#/services/${encodeURIComponent(svc)}`, act: `Follow ${ver} to production` };
 }

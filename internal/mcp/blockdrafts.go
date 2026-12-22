@@ -54,7 +54,7 @@ func (b *BlockMode) storeDraft(ctx context.Context, p block.Plan, view *blockPla
 	}
 	view.Draft.ID, view.Draft.ExpiresAt = d.ID, &d.ExpiresAt
 	view.Draft.Accept = "the draft is pending in " + b.Pending.Repository + " until " + d.ExpiresAt.Format(time.RFC3339) + ", unsigned and never applied: " +
-		"a person reviews it and runs pacto block publish --pending " + d.ID + " --registry " + b.Pending.Registry + ", which plans it again and signs it as them, " +
+		"a person reviews it and runs " + blockdraft.AcceptCommand(b.Pending.Registry, d) + ", which plans it again and signs it as them, " +
 		"or withdraws it with pacto block drafts --withdraw " + d.ID + "; you withdraw it with pacto_block_withdraw"
 	return nil
 }
