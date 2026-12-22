@@ -268,12 +268,13 @@ test.describe('UC-SERVICE-BUILD', () => {
     const svg = view(page).locator('.iso-stage svg.iso-svg').first();
     await expect(svg.locator('.iso-n .pl').first()).toBeAttached({ timeout: 30_000 });
     await page.waitForTimeout(600);
-    // a model's name and a platform's name at least 11.5 px, a kind line and a line's label at least 10 px
-    const sizes = await svg.evaluate((s) => [...s.querySelectorAll<SVGTextElement>('.iso-n .pl:not(.hide) > text, .iso-e .lb:not(.hide) text, .iso-p text')]
+    // a model's name and a platform's name at least 11.5 px, a kind line and a line's label at least 10 px, once the
+    // drawing settles (its label scale follows the framing a frame or two later, later on a busy machine)
+    const read = () => svg.evaluate((s) => [...s.querySelectorAll<SVGTextElement>('.iso-n .pl:not(.hide) > text, .iso-e .lb:not(.hide) text, .iso-p text')]
       .filter((t) => { const c = getComputedStyle(t); return c.display !== 'none' && c.visibility !== 'hidden' && t.getBoundingClientRect().width > 0; })
       .map((t) => { const m = t.getScreenCTM()!; return { t: t.textContent, min: t.matches('.k, .lb text') ? 10 : 11.5, px: Math.round(parseFloat(getComputedStyle(t).fontSize) * Math.hypot(m.c, m.d) * 10) / 10 }; }));
-    expect(sizes.length, 'labels show').toBeGreaterThan(0);
-    expect(sizes.filter((x) => x.px < x.min), 'none smaller').toEqual([]);
+    expect((await read()).length, 'labels show').toBeGreaterThan(0);
+    await expect.poll(async () => (await read()).filter((x) => x.px < x.min), { message: 'none smaller', timeout: 8_000 }).toEqual([]);
   });
 
   test('[UC-SERVICE-BUILD] happy: detach a connection that runs today, see it in the changes, and undo it', async ({ page }) => {
