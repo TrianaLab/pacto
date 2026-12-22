@@ -213,6 +213,8 @@ func start(src Source, choices []Choice) (*wrap, bool) {
 		return w.fail(finding.CodeParameterOutOfRange, "kind", "the source kind must be helm or objects")
 	case len(choices) > maxChoices:
 		return w.fail(codeProvisionTooLarge, "choices", fmt.Sprintf("at most %d values may be exposed", maxChoices))
+	case src.Kind == KindObjects && len(src.Objects) == 0: // nothing to compose, so nothing would make what a consumer asks for
+		return w.fail(finding.CodeParameterOutOfRange, "objects", "an objects source carries the objects it wraps, as read: none came with "+src.Namespace+"/"+src.Name)
 	case len(src.Objects) > maxObjects:
 		return w.fail(codeProvisionTooLarge, "objects", fmt.Sprintf("at most %d objects may be wrapped", maxObjects))
 	}

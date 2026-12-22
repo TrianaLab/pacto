@@ -188,8 +188,11 @@ export function releasesOf(rows: { scope?: string; secondary?: string; label: st
 }
 // ponytail: every group is named after the hub; read the member from the group key's cluster id once members run them
 // total: how many inferred services Pacto reads in all, so the picker says when it holds only the first 500
+// The dashboard wraps a Helm release by its name alone (observed as it runs); a group of plain objects needs its objects as
+// read, which no read here carries, so the create flow offers Helm releases only (pacto block plan --start wrap:<file>
+// wraps a group of objects)
 export const readReleases = (): Promise<(Release[] & { total?: number }) | null> => soft(cached('arr:releases', () => Promise.all([api.fleetEntities({ kinds: ['service'], declaration: 'inferred', limit: 500 }), soft(readClusters())])
-  .then(([l, j]) => Object.assign(releasesOf((l.entities ?? []) as never, () => j?.hub?.name || 'this cluster'), { total: (l.total ?? 0) > (l.entities ?? []).length ? l.total : undefined }))));
+  .then(([l, j]) => Object.assign(releasesOf((l.entities ?? []) as never, () => j?.hub?.name || 'this cluster').filter((r) => r.kind === 'helm'), { total: (l.total ?? 0) > (l.entities ?? []).length ? l.total : undefined }))));
 
 // The mistakes a draft has, each with the step that fixes it: the same rules the kernel refuses with, so the flow says
 // them before a plan does.

@@ -19,6 +19,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/finding"
 	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
 	"github.com/trianalab/pacto/v5/pkg/validation"
@@ -550,6 +551,15 @@ func TestWrapBoundsChargedFirst(t *testing.T) {
 		if len(f) != 1 || f[0].Code != codeProvisionTooLarge || d.Files != nil {
 			t.Errorf("findings = %v", codes(f))
 		}
+	}
+}
+
+// TestWrapObjectsNeedObjects: an objects source that carries no objects
+// drafts nothing and says so, never an offering that composes nothing.
+func TestWrapObjectsNeedObjects(t *testing.T) {
+	d, f := Generate(Source{Kind: KindObjects, Name: "web", Namespace: "shop"}, nil)
+	if len(f) != 1 || f[0].Code != finding.CodeParameterOutOfRange || f[0].Path != "objects" || d.Files != nil {
+		t.Errorf("findings = %v", f)
 	}
 }
 
