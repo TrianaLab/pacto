@@ -74,4 +74,16 @@ test.describe('UC-SERVICE-BUILD combine', () => {
     await page.keyboard.press('Escape');
     await expect(view(page).locator('[data-cb-msg]')).toContainText('Nothing selected to combine');
   });
+
+  // the combine hint makes the Add list taller: on a short window the header keeps its own height, so its line never
+  // crowds the builder below it (too-close, header.cb-head 8px from div.cb-app at 1280)
+  test('[UC-SERVICE-BUILD] edge: on a short window the combine hint never squeezes the builder\'s header', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 600 });
+    await open(page, `#/build/service/${SVC}?env=${ENV}`);
+    await expect(view(page).locator('[data-cb-combine-hint]')).toBeVisible({ timeout: 30_000 });
+    const head = view(page).locator('.cb-head');
+    expect(await head.evaluate((h) => h.scrollHeight - h.clientHeight), 'the header holds its content').toBeLessThanOrEqual(1);
+    const gap = await view(page).locator('.cb-app').evaluate((a, hb) => a.getBoundingClientRect().top - hb, await head.evaluate((h) => h.getBoundingClientRect().bottom));
+    expect(gap, 'the gap to the builder').toBeGreaterThanOrEqual(12);
+  });
 });

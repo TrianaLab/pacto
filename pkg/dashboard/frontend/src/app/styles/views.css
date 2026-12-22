@@ -1277,7 +1277,7 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 .cb-startl .cb-pi { flex-direction: column; align-items: flex-start; gap: 0; text-align: start; }
 .cb-palh { margin: 0; font-size: var(--text-base); overflow-wrap: anywhere; }
 .svc-editl { margin: var(--sp-2) 0 0; }
-.cb-head { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--sp-2); min-block-size: 40px; }
+.cb-head { flex: none; display: flex; flex-wrap: nowrap; align-items: center; gap: var(--sp-2); min-block-size: 40px; }
 .cb-h1 { margin: 0; font: 700 var(--text-lg) var(--font-display); }
 .cb-hsp { flex: 1 1 auto; }
 /* on a phone the tools wrap under Legend: a spacer there would push them off the content edge */
