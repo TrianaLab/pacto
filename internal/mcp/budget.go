@@ -343,8 +343,27 @@ func fitAnswer(res *mcpsdk.CallToolResult, limit int, page string) (*mcpsdk.Call
 	if len(omitted) == 0 {
 		return res, nil
 	}
+	pruneEmptied(m, "", omitted)
 	r, _ := jsonResult(m) //nolint:errcheck // decoded JSON always re-encodes
 	return r, omitted
+}
+
+// pruneEmptied drops from m, the object at path, each object that holds
+// nothing left once fitAnswer dropped what omitted names under it, so a
+// capped answer never reads "set": {} as an empty edit (cold test r17
+// C23); the parts omitted names still say what it held.
+func pruneEmptied(m map[string]any, path string, omitted map[string]int) {
+	for k, child := range m {
+		sub, ok := child.(map[string]any)
+		if !ok {
+			continue
+		}
+		p := strings.TrimPrefix(path+"."+k, ".")
+		pruneEmptied(sub, p, omitted)
+		if len(sub) == 0 && slices.ContainsFunc(slices.Collect(maps.Keys(omitted)), func(o string) bool { return strings.HasPrefix(o, p+".") }) {
+			delete(m, k)
+		}
+	}
 }
 
 // dropRank is when fitAnswer leaves out the part at path (cold test r14
