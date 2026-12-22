@@ -71,4 +71,24 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(gets.locator('[data-cb-conn-tls] [data-cb-tls-you]'), 'the manual step shows at attach, never only on reopening the connection').toBeVisible({ timeout: 20_000 });
     await expect(gets.locator('[data-cb-tls-vars]')).toContainText('Pacto does not edit your workload');
   });
+
+  test('[UC-SERVICE-BUILD] edge: r17 M2 a click on a block\'s name selects the block, never the connection drawn under it', async ({ page }) => {
+    await open(page, BUILD); await ready(page);
+    await pal(page, 'postgresql');
+    for (const n of [SVC, 'postgresql']) {
+      const b = await named(page, n).locator('g.pl rect').first().boundingBox();
+      if (!b) throw new Error(`no name drawn on ${n}`);
+      await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+      await expect(view(page).locator('[data-cb-paneltitle]')).toContainText(n);
+      await view(page).locator('[data-cb-back]').click();
+    }
+  });
+
+  test('[UC-SERVICE-BUILD] edge: r17 C14 a published service keeps its lifecycle action in the builder, the same item its page\'s More reads', async ({ page }) => {
+    await open(page, BUILD); await ready(page);
+    await named(page, SVC).click();
+    const act = view(page).locator(`.cb-blkacts [data-del^="retire:${SVC}@"]`);
+    await expect(act).toBeVisible({ timeout: 20_000 });
+    await expect(act).toHaveText(/^(Remove service|Retire version \S+)$/);
+  });
 });
