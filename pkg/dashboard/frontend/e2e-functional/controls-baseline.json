@@ -6522,10 +6522,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:* #": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:History": {
    "kind": "link",
    "eff": "current"
@@ -6543,10 +6539,6 @@
    "eff": "nav"
   },
   "link:Show signature * of *": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Show signature * of * #": {
    "kind": "link",
    "eff": "nav"
   },
@@ -6700,6 +6692,22 @@
   "button:Copy sha#ec#b#de#c#ebd#c#ec#df#f#a": {
    "kind": "button",
    "eff": "toast"
+  },
+  "link:*-#": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Show signature * of *-#": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:*-# #": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Show signature * of *-# #": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "delivery-history@390": {
@@ -27420,6 +27428,10 @@
   "button:Draw the services that carry an open advisory in": {
    "kind": "button",
    "eff": "nav+text+ctl"
+  },
+  "button:Zoom to * · Cluster * in prod · cluster ": {
+   "kind": "button",
+   "eff": "text+ctl"
   }
  },
  "x-contract-2@390": {
