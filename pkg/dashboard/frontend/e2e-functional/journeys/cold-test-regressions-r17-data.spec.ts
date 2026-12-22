@@ -68,4 +68,23 @@ test.describe('cold test round 17: outside prerequisites, verification and data'
     await view(page).locator('[data-cf-review]').click();
     await expect(page.locator('[data-cf-drawer]')).toContainText('Pacto does not edit your workload', { timeout: 30_000 });
   });
+
+  test('[UC-SERVICE-BUILD] edge: r17 M6 with a temporary environment running, the editor header keeps the picker whole and Code on one line at 1280', async ({ page }) => {
+    test.setTimeout(240_000);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await open(page, `#/services/${SVC}?edit=1`); await ready(page);
+    await view(page).locator('[data-cb-pq]').fill('cache'); await view(page).locator('[data-cb-pal^="off:cache"]').first().click();
+    await view(page).locator('[data-cb-preview]').click();
+    const pv = view(page).locator('[data-cb-pv]');
+    await expect(pv.or(view(page).locator('[data-cb-pverr]')).first()).toBeVisible({ timeout: 30_000 });
+    test.skip(!(await pv.count()), 'the host refused the preview');
+    await expect(view(page).locator('[data-cb-envsel] option[data-cb-envsel-pv]')).toHaveCount(1, { timeout: 60_000 });
+    // the picker (drawn as the shared dropdown) shows its chosen text whole: nothing in it is cut off
+    const picker = view(page).locator('.cb-head .cb-envp');
+    await expect(picker).toContainText('(temporary)', { timeout: 20_000 });
+    expect(await picker.evaluate((p) => [...p.querySelectorAll('*')].filter((e) => getComputedStyle(e).display !== 'none' && e.scrollWidth > e.clientWidth + 1 && e.clientWidth > 0 && e.tagName !== 'SELECT').map((e) => e.className)), 'the picker names the whole id').toEqual([]);
+    const [code, done] = await Promise.all([view(page).locator('.cb-head .code-btn').boundingBox(), view(page).locator('[data-cb-done]').boundingBox()]);
+    expect(Math.abs(code!.height - done!.height), 'Code stays on one line').toBeLessThan(4);
+    expect(Math.abs(code!.y - done!.y)).toBeLessThan(4);
+  });
 });
