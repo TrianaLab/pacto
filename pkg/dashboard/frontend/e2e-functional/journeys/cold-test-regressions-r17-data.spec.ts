@@ -23,7 +23,7 @@ test.describe('cold test round 17: outside prerequisites, verification and data'
     await expect(d).toContainText('TLS fails for payments-webhooks.prod.apps.example.io in prod');
     await expect(d).toContainText('TLS fails for payments-webhooks.test.apps.example.io in test');
     await expect(d).toContainText('no target reports it running there yet');
-    await expect(d).toContainText('Ask team bookings');
+    await expect(d.locator('[data-cf-act="GatewayNotRunning"]'), 'M3: the finding\'s action is a button in Review too').toHaveText('Ask team bookings');
     // the next step: publish, then the service page reads the same findings
     await publishes(page, d.locator('[data-cf-publish]'));
     await expect(view(page).locator('[data-cf-result="Published"]')).toBeVisible({ timeout: 30_000 });

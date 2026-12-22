@@ -3,7 +3,8 @@
 // A finding (check) is what Pacto would flag: block when the change cannot work as drawn (a problem), else a warning.
 // next: something that only happens after publishing (deliver the version): listed as a next step, never a finding,
 // so it never lowers the verdict.
-export type Check = { code: string; text: string; fix?: string; block?: boolean; href?: string; act?: string; next?: boolean };
+// run: the finding's own action (cold test 17 M3), drawn as a button labelled act wherever the finding is listed
+export type Check = { code: string; text: string; fix?: string; block?: boolean; href?: string; act?: string; next?: boolean; run?: () => void };
 export type Readiness = { state: 'blocked' | 'warn' | 'ok'; text: string; findings: Check[]; next: Check[] };
 
 // errs: the refusals the plan answered, each a problem

@@ -144,6 +144,11 @@ describe('cold test 17 B2: an outside prerequisite is checked for every environm
       expect(readiness(prereqChecks(all)).text, code).not.toContain('found no problem');
     }
   });
+  it('cold test 17 M3: an open finding carries its action into Review, as the page draws it', () => {
+    const c = prereqChecks(review)[0];
+    expect(c.act).toBe('Ask team bookings');
+    expect(typeof c.run).toBe('function');
+  });
   it('a dependency row says one combined status, per environment too', () => {
     expect(routeSaid(review, 'http-route-edge-gateway-api')).toBe('route configured, no certificate of edge-gateway covers pay.test.apps.example.io, no certificate of edge-gateway covers pay.prod.apps.example.io, edge-gateway not running in test and prod yet, address does not answer');
     expect(routeSaid(review, 'http-route-edge-gateway-api', 'prod')).not.toContain('pay.test');
