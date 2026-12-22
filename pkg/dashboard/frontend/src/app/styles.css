@@ -130,7 +130,7 @@ button.tile[aria-pressed="true"] { border-color: var(--c-accent); box-shadow: va
 .chk { display: inline-flex; align-items: center; gap: var(--sp-2); cursor: pointer; }
 .chk input { accent-color: var(--c-accent); inline-size: 16px; block-size: 16px; }
 /* layout-complete on any element it lands on (button, a, summary, label): the label sits centred in its box */
-:root { --btn-gap: 6px; --btn-lh: 1.25; }
+:root { --btn-gap: 6px; --btn-lh: 1.25; --lh-tight: 1.35; }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--btn-gap); box-sizing: border-box; vertical-align: middle; line-height: var(--btn-lh); list-style: none; text-align: center; min-height: 32px; padding: 0 var(--sp-3); border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); background: var(--c-surface); color: var(--c-text-2); font-size: var(--text-sm); cursor: pointer; }
 .btn::-webkit-details-marker { display: none; } .btn::marker { content: ''; }
 .btn:hover { background: var(--c-surface-hover); }
@@ -828,7 +828,7 @@ body:has(.drawer) #toast { inset-block: auto var(--sp-4); inset-inline: var(--sp
 @media (min-width: 1024px) { .shell { grid-template-columns: minmax(12rem, 14.5rem) minmax(0, 1fr); } }
 @media (min-width: 1024px) { .shell { background: linear-gradient(90deg, var(--c-surface) 0 14.5rem, transparent 14.5rem); } }
 .s4 { flex-wrap: wrap; } .s4w { margin-left: auto; }
-.s4r { flex-basis: 100%; color: var(--c-text-2); font-size: var(--text-xs); line-height: 1.35; overflow-wrap: anywhere; }
+.s4r { flex-basis: 100%; color: var(--c-text-2); font-size: var(--text-xs); line-height: var(--lh-tight); overflow-wrap: anywhere; }
 /* My work variants */
 .hero { padding: var(--sp-4) var(--sp-5); border: 1px solid var(--c-border-strong); border-left: 6px solid var(--c-ok); border-radius: var(--radius-sm); background: var(--c-surface); display: flex; flex-direction: column; gap: 8px; }
 .hero.h-err { border-left-color: var(--c-err); } .hero.h-warn { border-left-color: var(--c-warn); }
