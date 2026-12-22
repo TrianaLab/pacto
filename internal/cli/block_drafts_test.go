@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -296,20 +295,29 @@ func TestBlockDraftKeptPending(t *testing.T) {
 	expect(t, err == nil && out == "published oci://r/acme/pg:1.0.0@sha256:d\n", "%v %q", err, out)
 	_, err = s.Get(t.Context(), ds[0].ID)
 	expect(t, isCode(err, refusal.NotFound), "an accepted draft is still pending: %v", err)
+}
 
+// TestBlockPreviewDraftKeptPending: preview --draft and a publish of several
+// plans keep their drafts like TestBlockDraftKeptPending's publish (cold test
+// r17 C21, M14): a preview draft's accept command carries the preview's own
+// flags, and a key that only drafts it again leaves it pending.
+func TestBlockPreviewDraftKeptPending(t *testing.T) {
+	noKube(t)
+	t.Setenv("PACTO_AGENT", "")
+	reg, s := draftsRegistry(t, nil)
+	w := &blockWorld{}
 	// a preview --draft keeps one draft per reviewed plan, started with the preview's own flags
 	edit := writeFile(t, "edit.json", `{"kind":"service","name":"invoices","intentDigest":"sha256:i","change":{"Kind":"service","Name":"invoices","Registry":"r/acme","Edit":{"Set":{"summary":"s"}}}}`)
 	oci := []string{"--offering", "oci://r/vcluster@sha256:ab", "--compatibility", "^2.0.0"}
-	out, _, err = w.run(t, append([]string{"preview", "--plan", edit, "--draft", "--on-behalf-of", "ana", "--registry", reg, "--change-set", "cs-1"}, oci...)...)
-	ds, _ = s.List(t.Context())
-	ds = slices.DeleteFunc(ds, func(d blockdraft.Draft) bool { return d.Preview == "" }) // the json publish above left its own draft
+	out, _, err := w.run(t, append([]string{"preview", "--plan", edit, "--draft", "--on-behalf-of", "ana", "--registry", reg, "--change-set", "cs-1"}, oci...)...)
+	ds, _ := s.List(t.Context())
 	expect(t, err == nil && len(ds) == 1 && strings.HasPrefix(ds[0].Preview, "preview-"), "%v %q %+v", err, out, ds)
-	accept = blockdraft.AcceptCommand(reg, ds[0])
+	accept := blockdraft.AcceptCommand(reg, ds[0])
 	expect(t, strings.Contains(accept, " --offering oci://r/vcluster@sha256:ab --compatibility '^2.0.0' --ttl ") && strings.HasSuffix(accept, " --change-set cs-1") &&
 		strings.Contains(out, "  Next: a person runs "+accept+"\n"), "%q %q", accept, out)
 	// started by a key that only drafts, the preview stays pending under the same command
 	out, _, err = w.run(t, append([]string{"preview", "--pending", ds[0].ID, "--registry", reg, "--draft"}, oci...)...)
-	_, gerr = s.Get(t.Context(), ds[0].ID)
+	_, gerr := s.Get(t.Context(), ds[0].ID)
 	expect(t, err == nil && gerr == nil && strings.Contains(out, "  Next: a person runs pacto block preview --pending "+ds[0].ID+" --registry "+reg), "%v %v %q", err, gerr, out)
 
 	// several plans drafted under one change set keep one draft each, accepted in order

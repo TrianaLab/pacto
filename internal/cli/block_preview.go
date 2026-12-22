@@ -186,20 +186,27 @@ func (p previewArgs) run(cmd *cobra.Command, svc *app.Service, v *viper.Viper, d
 	if err != nil {
 		return err
 	}
-	var kept pendingKept
 	registry, flags := cmp.Or(a.req.Registry, reviewed[0].Change.Registry), blockdraft.PreviewFlags(p.offering, p.compatible, o.Values, p.ttl, set)
+	return printPreview(cmd, v, a.output, pv, p.kept(cmd.Context(), registry, flags, reviewed, pv, closeDrafts))
+}
+
+// kept is what stays pending once the preview pv started: nothing when a
+// person published it (its drafts close), the --pending drafts again when a
+// key or a token drafted it once more, else the reviewed plans as new drafts.
+func (p previewArgs) kept(ctx context.Context, registry, flags string, reviewed []block.Plan, pv block.Preview, closeDrafts func(context.Context, block.Preview)) pendingKept {
+	var kept pendingKept
 	switch {
 	case !draftedOnly(pv):
-		closeDrafts(cmd.Context(), pv)
+		closeDrafts(ctx, pv)
 	case len(p.pending) > 0: // drafted again by a key or a token: the drafts stay pending for a person
 		for _, id := range p.pending {
 			kept.Drafts = append(kept.Drafts, blockdraft.Draft{ID: id, Preview: pv.Environment, PreviewFlags: flags})
 		}
 		kept.Command = blockdraft.AcceptCommand(registry, kept.Drafts...)
 	default:
-		kept = keepPending(cmd.Context(), registry, reviewed, pv.Environment, flags)
+		kept = keepPending(ctx, registry, reviewed, pv.Environment, flags)
 	}
-	return printPreview(cmd, v, a.output, pv, kept)
+	return kept
 }
 
 // reviewed are the reviewed plans to preview: the --plan files, or the

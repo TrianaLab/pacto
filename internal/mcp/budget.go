@@ -315,10 +315,7 @@ func fitAnswer(res *mcpsdk.CallToolResult, limit int, page string) (*mcpsdk.Call
 	var parts []answerPart
 	textSize := sizeOf(m, "", &parts)
 	envelope := answerBytes(res) - 2*textSize
-	parts = slices.DeleteFunc(parts, func(p answerPart) bool {
-		top := !strings.Contains(p.path, ".")
-		return p.path == page || p.path == "next" || p.path == "impact" || strings.HasSuffix(p.path, "limitations") || strings.HasPrefix(p.path, "firstRisks.") || (top && !p.isArray)
-	})
+	parts = slices.DeleteFunc(parts, func(p answerPart) bool { return alwaysKept(p, page) })
 	parts = append(keepWarnings(m, parts), declarationsPart(m)...)
 	slices.SortFunc(parts, func(x, y answerPart) int {
 		return cmp.Or(cmp.Compare(dropRank(x.path), dropRank(y.path)), cmp.Compare(y.size, x.size), strings.Compare(x.path, y.path))
@@ -346,6 +343,14 @@ func fitAnswer(res *mcpsdk.CallToolResult, limit int, page string) (*mcpsdk.Call
 	pruneEmptied(m, "", omitted)
 	r, _ := jsonResult(m) //nolint:errcheck // decoded JSON always re-encodes
 	return r, omitted
+}
+
+// alwaysKept reports whether fitAnswer never leaves p out: the page array,
+// the next steps, a plan's impact, every limitations list, an overview's
+// firstRisks and the scalar fields of a top-level object.
+func alwaysKept(p answerPart, page string) bool {
+	top := !strings.Contains(p.path, ".")
+	return p.path == page || p.path == "next" || p.path == "impact" || strings.HasSuffix(p.path, "limitations") || strings.HasPrefix(p.path, "firstRisks.") || (top && !p.isArray)
 }
 
 // pruneEmptied drops from m, the object at path, each object that holds

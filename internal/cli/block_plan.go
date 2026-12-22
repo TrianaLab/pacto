@@ -994,15 +994,21 @@ func (a *blockArgs) publish(cmd *cobra.Command, svc *app.Service, v *viper.Viper
 	if err == nil {
 		err = a.afterPublish(cmd.Context(), pr, bc, r)
 	}
-	var kept pendingKept
-	switch registry := cmp.Or(a.req.Registry, p.Change.Registry); {
+	return printBlockPublished(cmd, v, a.output, r, bc.Seen, a.keptAfter(cmd.Context(), p, r, err), err)
+}
+
+// keptAfter is what stays pending once publishing p wrote r: nothing unless
+// r is a draft, the --pending draft again when a key or a token drafted it
+// once more, else p as a new draft.
+func (a *blockArgs) keptAfter(ctx context.Context, p block.Plan, r block.Ref, err error) pendingKept {
+	registry := cmp.Or(a.req.Registry, p.Change.Registry)
+	switch {
 	case err != nil || !strings.HasPrefix(r.Version, publish.DraftPrefix):
+		return pendingKept{}
 	case a.pending != nil:
-		kept = pendingKept{Drafts: []blockdraft.Draft{*a.pending}, Command: blockdraft.AcceptCommand(registry, *a.pending)}
-	default:
-		kept = keepPending(cmd.Context(), registry, []block.Plan{p}, "", "")
+		return pendingKept{Drafts: []blockdraft.Draft{*a.pending}, Command: blockdraft.AcceptCommand(registry, *a.pending)}
 	}
-	return printBlockPublished(cmd, v, a.output, r, bc.Seen, kept, err)
+	return keepPending(ctx, registry, []block.Plan{p}, "", "")
 }
 
 // auditChangeSet writes the audit record of a publish that names a change
