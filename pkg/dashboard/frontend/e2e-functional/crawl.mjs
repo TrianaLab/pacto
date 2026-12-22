@@ -260,6 +260,9 @@ async function crawlRoute(ctx, r, vp) {
     api = 0; let dl = false, pop = false; const ondl = () => (dl = true), onpop = () => (pop = true); p.on('download', ondl); ctx.on('page', onpop);
     await p.evaluate(() => window.__ctl.arm());
     try {
+      // a suggestion field or a dropdown left open by the control before covers what is below it: a reader moving on to
+      // another control leaves it first (blur closes its popup), as the select branch does
+      await el.evaluate((x) => { const a = document.activeElement; if (a instanceof HTMLElement && a.getAttribute('role') === 'combobox' && !a.contains(x) && !x.contains(a)) a.blur(); }).catch(() => {});
       if (c.kind === 'text') {
         const before = await el.evaluate((x) => x.value ?? x.textContent);
         rec.editable = false;
