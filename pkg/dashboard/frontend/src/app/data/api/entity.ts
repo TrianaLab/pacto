@@ -10,8 +10,11 @@ import { sevOf } from '../verdict.ts';
 import { readEnvironments, readClusters } from './fleet.ts';
 import { readCost, type Cost } from './ops.ts';
 import { readAuditAbout } from './audit.ts';
-import { stageFile, isoDlv, envOrderOf, byEnvOrder, type IsoDlv } from './delivery.ts';
+import type { IsoDlv } from './delivery.ts';
+import { envOrderOf, byEnvOrder } from './envOrder.ts';
 import { envName, knowPlatform } from '../envName.svelte.ts';
+// the delivery reads load with the page that draws a service's Stages, never with the first page load (TestFirstLoadBudget)
+const dlvMod = () => import('./delivery.ts');
 import { api, ApiError, isServiceDetail, isRevisionDetail, isTargetDetail, isOwnerDetail, isDomainDetail, type ServiceEntityDetail, type RevisionEntityDetail, type TargetEntityDetail, type OwnerEntityDetail, type DomainEntityDetail, type NarrowedEntityDetail, type ProductEntityRef, type EntityKind, type ProductAttentionList, type HistoryWindow, type TeamAnswer, type PersonAnswer, type ProductMeta, type AuditPage, type FeedEvent, type ServiceErrorBudgets, type RevisionCompare, type DeliveryEnvironments, type FleetMapFocusAnswer } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { ask, cached } from '../core.ts';
@@ -51,14 +54,12 @@ export async function resolve(kind: EntityKind, seg: string, o: { withRef?: bool
   return hits.length ? { candidates: hits } : null;
 }
 
+// nullIf404 reads a 404 as "not found" (null) and rethrows anything else. Inside a cached ask it keeps not found for the
+// snapshot, so every reader of the same entity asks once; a failure is still forgotten and asked again.
+const nullIf404 = (e: unknown): null => { if (e instanceof ApiError && e.status === 404) return null; throw e; };
 // detail reads one entity's answer; a 404 is "not found" (null), anything else is the page's error.
-export async function detail(kind: EntityKind, key: string): Promise<NarrowedEntityDetail | null> {
-  try {
-    return await cached(`det:${kind}:${key}`, () => api.fleetEntityDetail(kind, key));
-  } catch (e) {
-    if (e instanceof ApiError && e.status === 404) return null;
-    throw e;
-  }
+export function detail(kind: EntityKind, key: string): Promise<NarrowedEntityDetail | null> {
+  return cached(`det:${kind}:${key}`, () => api.fleetEntityDetail(kind, key).catch(nullIf404));
 }
 
 // ── one truth: the status strip ──────────────────────────────────────────────
@@ -497,6 +498,7 @@ export async function loadService(name: string) {
   const ladders = dlv ? (dlv.ladders ?? []).filter((l) => l.services > 0).map((l) => ({ id: l.id, name: l.name, provenance: l.provenance, source: l.source })) : null;
   // each provider's owner and current version, as the figure names a dependency (one cached read each)
   const provs = await Promise.all(pre.deps.map((x) => (x.key && !x.ext ? detail('service', x.key).catch(() => null) : null)));
+  const { isoDlv } = await dlvMod();
   const sm = serviceModel(d, r.ref, problems, code ?? arrivesCode(name, `pacto fleet get service:${name}`), rev, { claims, aud, wins, observed, stages, dlv: isoDlv(dlv, name, pre.targets, order, cl?.hub?.name ?? ''), ladders, runs, budgets, cost });
   sm.deps = sm.deps.map((x) => { const pd = provs[pre.deps.findIndex((y) => y.key && y.key === x.key)]; return pd && isServiceDetail(pd) ? { ...x, owner: pd.service.ownership?.owner ?? '', version: pd.service.currentRevision?.version ?? '' } : x; });
   return { model: await withRing(sm) };
@@ -505,7 +507,8 @@ export async function loadService(name: string) {
 // The service as the isometric neighbourhood draws it (#600 M15e), from reads its page already made: its detail and its
 // delivery read. The offerings it consumes are its dependencies on an offering; whether each claim is ready is not read
 // here, so it is unknown.
-export function isoModel(d: ServiceEntityDetail, dlv: DeliveryEnvironments | null, order?: string[]): ServiceModel {
+export async function isoModel(d: ServiceEntityDetail, dlv: DeliveryEnvironments | null, order?: string[]): Promise<ServiceModel> {
+  const { isoDlv } = await dlvMod();
   const pre = serviceModel(d, undefined, { list: [], total: 0 }, arrivesCode('', ''));
   const claims = pre.deps.filter((x) => x.offering && !x.unresolved).map((x) => ({ offering: x.offering!, provider: x.name, phase: 'unknown', required: x.required, compatibility: x.compatibility }));
   return { ...pre, claims, stages: stagesOf(dlv, pre.name, order), dlv: isoDlv(dlv, pre.name, pre.targets, order) };
@@ -523,7 +526,7 @@ export async function loadIso(name: string): Promise<ServiceModel | null> {
   const d = await detail('service', r.key).catch(() => null);
   if (!d || !isServiceDetail(d) || d.entity.declaration === 'inferred') return null;
   const [dlv, order] = await Promise.all([readEnvironments({ service: name }).catch(() => null), platformOrder()]);
-  return withRing(isoModel(d, dlv, order));
+  return withRing(await isoModel(d, dlv, order));
 }
 
 // A model with no contract is still a model (#600 M15n3): an inferred service or an external system draws its
@@ -564,7 +567,7 @@ export async function serviceCode(name: string, key: string): Promise<CodeSpec |
   const [code, dlv, rev] = await Promise.all([codeFor(name, cur, cmd).catch(() => arrivesCode(name, cmd)), readEnvironments({ service: name }).catch(() => null), cur ? detail('revision', cur).catch(() => null) : null]);
   const deployments = d.service.deployments?.items ?? [];
   const id = rev && isRevisionDetail(rev) ? (rev.revision as { identity?: { requestedRef?: string; resolvedRef?: string } }).identity : undefined;
-  return withDrift(withStageFiles(withPactoCR(code, name, id?.requestedRef || id?.resolvedRef || '', deployments[0]?.key), name, dlv), deployments);
+  return withDrift(await withStageFiles(withPactoCR(code, name, id?.requestedRef || id?.resolvedRef || '', deployments[0]?.key), name, dlv), deployments);
 }
 
 // The service.yaml: the Pacto resource the operator reconciles for the service, its contract by the reference
@@ -596,7 +599,8 @@ async function withDrift(code: CodeSpec, deployments: { key: string; label?: str
   return { ...code, files: [{ ...f0, diff }, ...code.files.slice(1)] };
 }
 
-function withStageFiles(code: CodeSpec, name: string, dlv: Awaited<ReturnType<typeof api.deliveryEnvironments>> | null): CodeSpec {
+async function withStageFiles(code: CodeSpec, name: string, dlv: Awaited<ReturnType<typeof api.deliveryEnvironments>> | null): Promise<CodeSpec> {
+  const { stageFile } = await dlvMod();
   return { ...code, files: [...code.files, ...(dlv?.environments ?? []).filter((e, i, A) => e.service === name && A.findIndex((x) => x.service === name && x.environment === e.environment) === i).slice(0, 2).map((e) => ({ ...stageFile(name, e), name: `stage-${e.environment}.yaml` }))] };
 }
 
@@ -738,7 +742,7 @@ export async function loadContract(name: string, version?: string) {
   // the Code view of a contract is titled by the service and carries the whole bundle
   const ifaceRefs = (d.revision.interfaces?.items ?? []).map((i) => (i as { ref?: string }).ref ?? '').filter((x) => x && !/^[a-z]+:\/\//.test(x));
   const [code0, dlv] = await Promise.all([codeFor(name, revKey, `pacto fleet get revision:${name}@${d.revision.version ?? ''}`, ifaceRefs), readEnvironments({ service: name }).catch(() => null)]);
-  const code = await withDrift(withStageFiles(code0, name, dlv), svc?.deployments?.items ?? []);
+  const code = await withDrift(await withStageFiles(code0, name, dlv), svc?.deployments?.items ?? []);
   // field provenance describes the current revision only; an earlier revision's is unknown
   const ver = d.revision.version ?? '';
   const [aud, order] = await Promise.all([audAbout([name], `${name} ${ver}`.trim(), ver ? `${name}@${ver}` : undefined), platformOrder()]);
@@ -746,7 +750,7 @@ export async function loadContract(name: string, version?: string) {
   // the current revision reads the same observed workload as the service page: its targets' kinds, when no target
   // matches this revision's digest exactly
   const observed = cm.observed.length || !cm.current ? cm.observed : [...new Set((svc?.deployments?.items ?? []).map((t) => targetParts(t.key, t.label).kind).filter(Boolean))];
-  return { model: { ...cm, observed, consumers: svc?.dependents?.total ?? 0, svc: s && isServiceDetail(s) ? isoModel(s, dlv, order) : null } };
+  return { model: { ...cm, observed, consumers: svc?.dependents?.total ?? 0, svc: s && isServiceDetail(s) ? await isoModel(s, dlv, order) : null } };
 }
 
 // ── target ───────────────────────────────────────────────────────────────────

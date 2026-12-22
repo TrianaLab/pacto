@@ -87,25 +87,31 @@
   // the User menu: who you are, Switch person, Theme, Pacto mode, Connect an agent, Glossary and Sign out
   let menuOpen = $state(false);
   // the toast's band in the top bar, between the search and the menu on the right; below the bar where it has no room
-  let topEl = $state<HTMLElement>(), band = $state(''), below = $state(false);
+  let topEl = $state<HTMLElement>(), band = $state(''), below = $state(false), searchL = 0;
   $effect(() => {
     const t = topEl; if (!t) return;
-    const fit = () => { const s = t.querySelector('#top-search')?.getBoundingClientRect(), r = t.querySelector('.top-r')?.getBoundingClientRect(); if (!s || !r) return; below = r.left - s.right - 24 < 300; band = `--toast-l: ${Math.round(s.right + 12)}px; --toast-r: ${Math.round(innerWidth - r.left + 12)}px`; };
+    const fit = () => { const s = t.querySelector('#top-search')?.getBoundingClientRect(), r = t.querySelector('.top-r')?.getBoundingClientRect(); if (!s || !r) return; searchL = Math.round(s.left); below = r.left - s.right - 24 < 300; band = `--toast-l: ${Math.round(s.right + 12)}px; --toast-r: ${Math.round(innerWidth - r.left + 12)}px`; };
     const ro = new ResizeObserver(fit); ro.observe(t); for (const x of t.children) ro.observe(x); fit();
     return () => ro.disconnect();
   });
   const toastOn = $derived(toastLive() || !!ui.act);
   // cold test 15 M2: a toast that wraps taller than the top bar would cover the person's menu, so it stands below the bar;
   // one that fits on the bar stays there, clear of the builder's drawing (cold test 5 C8). Measured in the band each time
-  // its words change
-  let toastEl = $state<HTMLElement>(), tall = $state(false), toastTop = $state('');
+  // its words change; one that wraps in the band first takes the search's place too, for as long as it shows, so a narrow
+  // window keeps it on the bar instead of over the page
+  let toastEl = $state<HTMLElement>(), tall = $state(false), toastTop = $state(''), toastWide = $state('');
   $effect(() => {
     void ui.toast; void ui.act; void band; const el = toastEl, t = topEl;
     if (!el || !t || !toastOn) return;
-    tall = false; toastTop = '';
+    tall = false; toastTop = ''; toastWide = '';
     // one line (about 50 px) fits the 56 px bar when centred in it, so its foot never crosses the bar's edge onto the page
     // below; a second line does not fit and stands below the bar
-    void tick().then(() => { const room = t.offsetHeight - el.offsetHeight; tall = room < 4; toastTop = tall ? '' : `--toast-t: ${Math.floor(room / 2)}px`; });
+    void tick().then(async () => {
+      let room = t.offsetHeight - el.offsetHeight;
+      if (room < 0 && searchL) { toastWide = `--toast-l: ${searchL}px`; await tick(); room = t.offsetHeight - el.offsetHeight; }
+      tall = room < 0; if (tall) toastWide = '';
+      toastTop = tall ? '' : `--toast-t: ${Math.floor(room / 2)}px`;
+    });
   });
   // a toast closes as soon as what it is about changes
   $effect(() => { if (ui.toast && !toastLive()) clearToast(); });
@@ -342,5 +348,5 @@
   {:else if d.kind === 'signin'}{#await import('./SignInDialog.svelte') then M}<M.default req={d.req} under={d.under} />{/await}
   {:else}<Dialog label={d.label} slide={d.slide}>{@render d.body()}</Dialog>{/if}
 {/if}{#if ui.signin}{@const s = ui.signin}{#await import('./SignInDialog.svelte') then M}<M.default req={s.req} under={null} host={s.host} />{/await}{/if}</div><div id="search">{#if ui.palette}{#await Palette()}<!-- typing before the palette's chunk lands is kept (flow audit B3) --><div class="spal spal2" role="dialog" aria-modal="true" aria-label="Search and commands"><div class="sp-in"><!-- svelte-ignore a11y_autofocus --><input id="sq-wait" type="search" aria-label="Search or run a command" autocomplete="off" spellcheck="false" autofocus bind:value={palette.typed}></div><Waiting say="Loading search…" /></div>{:then P}<P.default />{/await}{/if}</div>
-<div role="region" aria-label="Notifications"><div id="toast" bind:this={toastEl} hidden={!toastOn} data-below={(toastOn && (below || tall)) || undefined} style={toastOn ? [band, toastTop].filter(Boolean).join('; ') : undefined} role="status">{#if ui.act}<ToastAct msg={ui.act.msg} id={ui.act.id} />{:else if toastLive()}{#if ui.tx.href}<a href={ui.tx.href} data-toast-link onclick={clearToast}>{ui.toast}</a>{:else}{ui.toast}{/if}{#if ui.tx.act}<button type="button" class="btn sm" data-toast-act onclick={() => { const run = ui.tx.act?.[1]; clearToast(); run?.(); }}>{ui.tx.act[0]}</button><button type="button" class="btn sm" data-toast-close aria-label="Dismiss" title="Dismiss" onclick={clearToast}>×</button>{/if}{/if}</div></div>
+<div role="region" aria-label="Notifications"><div id="toast" bind:this={toastEl} hidden={!toastOn} data-below={(toastOn && (below || tall)) || undefined} style={toastOn ? [band, toastWide, toastTop].filter(Boolean).join('; ') : undefined} role="status">{#if ui.act}<ToastAct msg={ui.act.msg} id={ui.act.id} />{:else if toastLive()}{#if ui.tx.href}<a href={ui.tx.href} data-toast-link onclick={clearToast}>{ui.toast}</a>{:else}{ui.toast}{/if}{#if ui.tx.act}<button type="button" class="btn sm" data-toast-act onclick={() => { const run = ui.tx.act?.[1]; clearToast(); run?.(); }}>{ui.tx.act[0]}</button><button type="button" class="btn sm" data-toast-close aria-label="Dismiss" title="Dismiss" onclick={clearToast}>×</button>{/if}{/if}</div></div>
 <div id="live-sum" class="visually-hidden" aria-live="polite" role="status">{live.announced}</div>

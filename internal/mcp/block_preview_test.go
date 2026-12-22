@@ -127,6 +127,18 @@ func previewPublishesDrafts(t *testing.T, publish func(map[string]any) *mcpsdk.C
 		m["environment"] != pv["environment"] {
 		t.Fatalf("%v %+v", m, got)
 	}
+	previewDraftRunsNothing(t, m, pv)
+	m = blockAnswer(t, publish(map[string]any{"intent_digests": []any{"sha256:orders"}, "on_behalf_of": "ana",
+		"preview": map[string]any{"offering": "oci://reg.io/acme/eks@sha256:cd", "compatibility": "^1.0.0"}}))
+	if pv, _ = m["preview"].(map[string]any); pv == nil || len(pl.published) != 2 {
+		t.Fatalf("%v", m)
+	}
+}
+
+// previewDraftRunsNothing: a drafted preview names the environment its
+// acceptCommand starts and runs nothing until then.
+func previewDraftRunsNothing(t *testing.T, m, pv map[string]any) {
+	t.Helper()
 	// a drafted preview runs nothing yet: no end, no address, and the person
 	// starts it with acceptCommand (cold test r15 M19, C20)
 	if _, ok := pv["expires"]; ok || m["url"] != nil || pv["ttlMinutes"] != float64(60) ||
@@ -145,11 +157,6 @@ func previewDraftAccepts(t *testing.T, publish func(map[string]any) *mcpsdk.Call
 	// change set the command passes (cold test r16 C21)
 	if pv["id"] != block.PreviewID([]block.Plan{{IntentDigest: "sha256:orders"}}, "canvas-1") || !strings.HasSuffix(m["acceptCommand"].(string), " --change-set canvas-1") {
 		t.Fatalf("the drafted environment is not the accepted one: %v", m)
-	}
-	m = blockAnswer(t, publish(map[string]any{"intent_digests": []any{"sha256:orders"}, "on_behalf_of": "ana",
-		"preview": map[string]any{"offering": "oci://reg.io/acme/eks@sha256:cd", "compatibility": "^1.0.0"}}))
-	if pv, _ = m["preview"].(map[string]any); pv == nil || len(pl.published) != 2 {
-		t.Fatalf("%v", m)
 	}
 }
 

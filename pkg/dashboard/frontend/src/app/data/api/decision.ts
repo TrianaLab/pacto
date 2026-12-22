@@ -7,12 +7,12 @@ import { approvalLine, teamsOf } from '../approvalRule.ts';
 import { readEnvironments } from './fleet.ts';
 import { api, type DeliveryEnvironments, type DeliveryInbox, type DeliveryHistory, type DeliveryOperation, type DeliveryBlame, type DeliveryLifecycle, type DeliveryCaller, type DeliveryTrust, type DeliveryProgress } from '../../../lib/api.ts';
 import { W } from '../../kit/words.ts';
-import { cached } from '../core.ts';
+import { ask, cached } from '../core.ts';
 import { prereqsAt, gateFactsOf, withFacts, type GateFacts } from './databox.ts';
 import { openSaid } from '../prereq.ts';
 import { actor } from '../../../lib/session.svelte.ts';
 import { localStamp, plural, decisionHref, short } from '../../kit/kit.ts';
-import { T, targetOf, LEVELS, nsOf, envOfHeld, signerOf, ladderId, digestOf, remember, callerNow, heldNow, budgetText, consumerWords, fleetCallers, readCaller, readModel, isRaise, outcomeOf, dlvDone, sendingSaid, stepGatesOf, decisionChecklist, stageFile, toYaml, readStageHistory, type DecisionM, type DlvModel, type Promo, type Refused, type StageM, type StageTarget, type Station } from './delivery.ts';
+import { T, targetOf, LEVELS, nsOf, envOfHeld, signerOf, ladderId, digestOf, remember, callerNow, heldNow, budgetText, consumerWords, fleetCallers, readCaller, readModel, isRaise, outcomeOf, dlvDone, sendingSaid, stepGatesOf, decisionChecklist, stageFile, toYaml, type DecisionM, type DlvModel, type Promo, type Refused, type StageM, type StageTarget, type Station } from './delivery.ts';
 
 type Env = DeliveryEnvironments;
 type Held = NonNullable<DeliveryInbox['held']>[number];
@@ -295,7 +295,7 @@ export async function readStage(svc: string, envName: string): Promise<StageM> {
   const rows = (env.environments ?? []).filter((r) => r.service === svc && r.environment === envName);
   const r0 = rows[0], ver = r0?.version;
   const [H, life, progress] = r0 ? await Promise.all([
-    readStageHistory(r0.namespace, r0.stage).catch(() => null),
+    ask('deliveryHistory', r0.namespace, r0.stage).catch(() => null),
     ver ? api.deliveryLifecycle({ service: svc, version: ver }).catch(() => null) : null,
     api.deliveryProgress(r0.namespace, r0.stage).catch(() => null),
   ]) : [null, null, null];

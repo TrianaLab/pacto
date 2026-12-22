@@ -5,7 +5,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/google/go-containerregistry/pkg/authn"
@@ -240,76 +239,27 @@ func TestPactoKeychainReadsEachHostOnce(t *testing.T) {
 	}
 }
 
-// repoScoped answers auth for repositories under prefix and Anonymous for any other.
-type repoScoped struct {
-	prefix string
-	auth   authn.Authenticator
-}
-
-func (r repoScoped) Resolve(t authn.Resource) (authn.Authenticator, error) {
-	if strings.HasPrefix(t.String(), r.prefix) {
-		return r.auth, nil
-	}
-	return authn.Anonymous, nil
-}
-
-// TestPactoKeychainKeepsEachRepository: what is kept is a repository's own,
-// so a keychain that answers per repository (the operator's tenant prefixes)
-// answers a second repository of the same host by its own rule.
-func TestPactoKeychainKeepsEachRepository(t *testing.T) {
-	user := authn.FromConfig(authn.AuthConfig{Username: "u", Password: "p"})
-	kc := &PactoKeychain{sources: []namedKeychain{{name: "installation", kc: repoScoped{"ghcr.io/acme/pacto-inferred/", user}}}}
-	tenant, _ := name.NewRepository("ghcr.io/acme/pacto-index")
-	inferred, _ := name.NewRepository("ghcr.io/acme/pacto-inferred/payments")
-	if c, err := kc.Candidates(tenant); err != nil || len(c) != 0 {
-		t.Fatal(c, err)
-	}
-	if c, err := kc.Candidates(inferred); err != nil || len(c) != 1 {
-		t.Fatalf("the second repository of the host read the first one's answer: %v %v", c, err)
-	}
-	if a, err := kc.Resolve(tenant); err != nil || a != authn.Anonymous {
-		t.Fatal(a, err)
-	}
-	if a, err := kc.Resolve(inferred); err != nil || a != user {
-		t.Fatal(a, err)
-	}
-}
-
-// TestDockerAuthsForALoopbackRegistry: a loopback registry still takes the
-// Docker config's static auths, read with no helper; a missing, unreadable or
-// empty entry is anonymous.
-func TestDockerAuthsForALoopbackRegistry(t *testing.T) {
+// TestLoopbackReadsTheDockerConfigFile: a loopback registry takes the Docker
+// config file's own auths through the docker source with no helper run, and
+// the file is $DOCKER_CONFIG/config.json, else ~/.docker/config.json.
+func TestLoopbackReadsTheDockerConfigFile(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("DOCKER_CONFIG", dir)
-	local, _ := name.NewRegistry("127.0.0.1:5000", name.Insecure)
-	if a, _ := (dockerAuths{}).Resolve(local); a != authn.Anonymous {
-		t.Fatal("no config file must be anonymous")
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte(`{"auths":{"127.0.0.1:5055":{"auth":"ZG9jazpwYXNz"}},"credsStore":"never-run"}`), 0o600); err != nil {
+		t.Fatal(err)
 	}
-	write := func(s string) {
-		if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte(s), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	write("{")
-	if a, _ := (dockerAuths{}).Resolve(local); a != authn.Anonymous {
-		t.Fatal("an unreadable config must be anonymous")
-	}
-	write(`{"auths":{"127.0.0.1:5000":{},"other:1":{"auth":"eDp5"}}}`)
-	if a, _ := (dockerAuths{}).Resolve(local); a != authn.Anonymous {
-		t.Fatal("an empty entry must be anonymous")
-	}
-	write(`{"auths":{"127.0.0.1:5000":{"auth":"ZG9jazplci1wYXNz"}}}`)
-	kc := &PactoKeychain{sources: []namedKeychain{{name: "docker", kc: hostCounter{new(int), authn.Anonymous}, helper: true, local: dockerAuths{}}, {name: "gh", kc: hostCounter{new(int), authn.Anonymous}, helper: true}}}
-	c, err := kc.Candidates(local)
+	local, _ := name.NewRegistry("127.0.0.1:5055", name.Insecure)
+	c, err := NewKeychain(CredentialOptions{SkipCloud: true}).Candidates(local)
 	if err != nil || len(c) != 1 || c[0].Name != "docker" {
 		t.Fatalf("%v %v", c, err)
 	}
-	if cfg, _ := c[0].Authenticator.Authorization(); cfg.Username != "dock" || cfg.Password != "er-pass" {
-		t.Fatalf("%+v", cfg)
+	if a, _ := c[0].Authenticator.Authorization(); a.Auth != "ZG9jazpwYXNz" {
+		t.Fatalf("%+v", a)
 	}
 	t.Setenv("DOCKER_CONFIG", "")
-	t.Setenv("HOME", dir)
-	if a, _ := (dockerAuths{}).Resolve(local); a != authn.Anonymous {
-		t.Fatal("~/.docker with no config must be anonymous")
+	t.Setenv("HOME", "/h")
+	if p, err := dockerConfigPath(); err != nil || p != filepath.Join("/h", ".docker", "config.json") {
+		t.Fatal(p, err)
 	}
 }

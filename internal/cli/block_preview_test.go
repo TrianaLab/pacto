@@ -51,12 +51,12 @@ func previewPublishes(t *testing.T, w *blockWorld, edit string, oci []string) {
 	if o := entry["offering"].(map[string]any); o["ref"] != "oci://r/vcluster@sha256:ab" || o["values"].(map[string]any)["target"] != "in-cluster" {
 		t.Fatalf("%+v", entry)
 	}
-	previewDraftsAndText(t, w, edit, oci)
+	previewPublishesDraftAndText(t, w, edit, oci)
 }
 
-// previewDraftsAndText: --on-behalf-of names the person a --draft preview is
-// written for, and text output names the change set with no raw AUDIT line.
-func previewDraftsAndText(t *testing.T, w *blockWorld, edit string, oci []string) {
+// previewPublishesDraftAndText: --draft --on-behalf-of names the person and
+// text output names the change set with no raw audit line.
+func previewPublishesDraftAndText(t *testing.T, w *blockWorld, edit string, oci []string) {
 	t.Helper()
 	// --on-behalf-of names the person a --draft preview is written for, as publish --draft takes it (cold test r16 M15)
 	if _, _, err := w.run(t, append([]string{"preview", "--plan", edit, "--draft", "--on-behalf-of", "alice"}, oci...)...); err != nil || w.approval.OnBehalfOf != "alice" || !w.approval.Agent {

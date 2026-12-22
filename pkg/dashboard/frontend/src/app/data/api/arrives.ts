@@ -419,7 +419,7 @@ export function readBundles(key: string): Promise<Bundle[] | null> {
     // the detail reads entity.ts detail() keeps (det:<kind>:<key>): a page that shows both reads each once
     const d = await cached(`det:service:${key}`, () => api.fleetEntityDetail('service', key));
     const rev = isServiceDetail(d) ? d.service.currentRevision?.key : undefined;
-    const r = rev ? await cached(`det:revision:${rev}`, () => api.fleetEntityDetail('revision', rev)) : null;
+    const r = rev ? await detail('revision', rev) : null;
     if (r?.entity.kind !== 'revision') return null;
     return ((r as RevisionEntityDetail).revision.dependencies?.items ?? []).flatMap((x) => (x.to?.offering ? [{ offering: x.to.offering, dep: x.to.label ?? x.to.key }] : []));
   })()));
