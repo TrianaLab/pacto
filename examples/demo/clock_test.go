@@ -47,3 +47,14 @@ func TestDemoScaleAskedAfterBootReloads(t *testing.T) {
 		t.Fatal("boot.js ignores a scale asked after boot: a hashchange naming a new scale must reload the engine")
 	}
 }
+
+// Round 2 housekeeping: ?reset starts the demo over in a browser, dropping every kept write before the next round.
+func TestDemoResetDropsKeptWrites(t *testing.T) {
+	b, err := os.ReadFile("boot.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !regexp.MustCompile(`bootParam\("reset"\) !== null\)[\s\S]{0,120}removeItem\(KEPT\)[\s\S]{0,400}location\.replace`).Match(b) {
+		t.Fatal("boot.js has no ?reset that drops the kept writes and reloads without the switch")
+	}
+}
