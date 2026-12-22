@@ -465,7 +465,10 @@ export async function storesOf(service: string): Promise<Store[] | null> {
       const nd = nds[e];
       if (nd) return { env: e, status: '', tone: 'wait' as const, arrives: nd.version, ...(nd.added ? { added: nd.added } : {}), run };
       const s = storeStatus(per[i]);
-      return { env: e, status: [run.words, s.status].filter(Boolean).join(', '), tone: toneOf(run.phase === 'unreported' ? '' : run.phase, s), run };
+      // cold test 18 R18-54/55 (RC06): with no provider report, a box under a backup policy reads by its backup, one short
+      // phrase ("backed up 13:09", "no backup yet"), never "no report yet" chained beside it
+      const backedUp = run.phase === 'unreported' && !!per[i]?.policy && !!s.status;
+      return { env: e, status: backedUp ? s.status : [run.words, s.status].filter(Boolean).join(', '), tone: toneOf(run.phase === 'unreported' ? '' : run.phase, s), run };
     });
     const worst = byEnv.length ? byEnv.reduce<Store['tone']>((w, e) => (TONE_RANK[e.tone] < TONE_RANK[w] ? e.tone : w), 'ok') : toneOf(live, bs);
     return { name: c.name, offering: c.offering, kind: kindWord(fams.get(c.offering) ?? ''), backed: per.some(showsBackups), backup: b?.policy ? { name: b.policy.configuration, offering: b.policy.offering } : null,
@@ -586,7 +589,7 @@ export function storeStatus(b: Backups | null, now = new Date()): Pick<Store, 's
   // none says nothing about backups
   if (!b.policy) { const rv = recoveryOf(b.range, now); return rv.kind === 'moments' ? { status: rv.summary, tone: rv.empty ? 'wait' : 'ok' } : keepsNoBackup(b) ? { status: 'no backup', tone: 'warn' } : { status: '', tone: 'ok' }; }
   // a Back up now asked for is a run on its way (cold test 11 C10), never "no run yet"
-  if (!r) return b.pending?.some((p) => p.type === 'backup') ? { status: 'backup asked for, not done yet', tone: 'wait' } : { status: 'backup policy, no run yet', tone: 'wait' };
+  if (!r) return b.pending?.some((p) => p.type === 'backup') ? { status: 'backup asked for, not done yet', tone: 'wait' } : { status: 'no backup yet', tone: 'wait' };
   return r.status === 'succeeded' ? { status: `backed up ${localStamp(r.at)}`, tone: 'ok' } : { status: 'last backup failed', tone: 'err' };
 }
 // The services whose data a backup policy covers, by the backup offerings' users (at most max), for the palette's

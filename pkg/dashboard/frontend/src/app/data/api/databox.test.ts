@@ -13,7 +13,7 @@ describe('storeStatus', () => {
     expect(storeStatus(null), 'unread: unknown, never "no backup"').toEqual({ status: '', tone: 'wait' });
     expect(storeStatus({ policy: null, restore: ['snapshot'], runs: [], noBackup: true } as never), 'cold test 14 C5: a missing backup warns').toEqual({ status: 'no backup', tone: 'warn' });
     expect(storeStatus({ policy: null, restore: [], runs: [] } as never), 'cold test 12 C7: a cache that keeps no backup says nothing of one').toEqual({ status: '', tone: 'ok' });
-    expect(storeStatus({ policy, runs: [] } as never)).toEqual({ status: 'backup policy, no run yet', tone: 'wait' });
+    expect(storeStatus({ policy, runs: [] } as never)).toEqual({ status: 'no backup yet', tone: 'wait' });
     expect(storeStatus({ policy, runs: [], pending: [{ type: 'backup' }] } as never), 'a backup asked for is on its way').toEqual({ status: 'backup asked for, not done yet', tone: 'wait' });
     expect(storeStatus({ policy, runs: [{ status: 'failed' }] } as never)).toEqual({ status: 'last backup failed', tone: 'err' });
     expect(storeStatus({ policy, runs: [{ status: 'succeeded', at: '2026-12-14T02:00:00Z' }] } as never).tone).toBe('ok');
@@ -29,7 +29,7 @@ describe('backupStatus', () => {
     expect(backupStatus([['test', none], ['prod', done('2026-12-14T13:02:00Z')]])).toEqual({ status: `backed up ${localStamp('2026-12-14T13:02:00Z')} in prod`, tone: 'ok' });
     expect(backupStatus([['test', done('2026-12-14T10:00:00Z')], ['prod', done('2026-12-14T13:02:00Z')]]).status).toContain('in prod');
     expect(backupStatus([['test', none], ['prod', { policy, runs: [{ status: 'failed' }] } as never]])).toEqual({ status: 'last backup failed in prod', tone: 'err' });
-    expect(backupStatus([['', none]])).toEqual({ status: 'backup policy, no run yet', tone: 'wait' });
+    expect(backupStatus([['', none]])).toEqual({ status: 'no backup yet', tone: 'wait' });
     expect(backupStatus([])).toEqual({ status: '', tone: 'wait' });
   });
   it('names a box once in a label, never "postgresql postgresql" (cold test 12 C9)', () => {
@@ -186,7 +186,7 @@ describe('the data box rules', () => {
 describe('cold test 14 C5: one status-to-icon map, and a missing backup is a warning', () => {
   it('Ready is green, a missing or failed backup speaks over it, a backup on its way never does', () => {
     expect(storeTone('Ready', { status: 'no backup', tone: 'warn' })).toBe('warn');
-    expect(storeTone('Ready', { status: 'backup policy, no run yet', tone: 'wait' })).toBe('ok');
+    expect(storeTone('Ready', { status: 'no backup yet', tone: 'wait' })).toBe('ok');
     expect(storeTone('Ready', { status: '', tone: 'ok' })).toBe('ok');
     expect(storeTone('Ready', { status: 'last backup failed', tone: 'err' })).toBe('err');
     expect(storeTone('Problem', { status: '', tone: 'ok' })).toBe('err');
