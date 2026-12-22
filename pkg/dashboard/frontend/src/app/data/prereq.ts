@@ -58,6 +58,9 @@ export function tlsVars(x: Tls, o: { offering: string; fam?: string; port?: stri
   return [{ name: `${x.prefix}SSLROOTCERT`, value: x.mount }, ...(uri ? [{ name: `${x.prefix}TLS_URI`, value: uri }] : [])];
 }
 // the workload change in one sentence, the same words wherever it is listed
+// a sentence split around the environment variable names it holds (POSTGRESQL_TLS_URI): the odd parts are names, drawn as
+// code so a reader sees a name to type, never a code to decode
+export const envParts = (t: string) => t.split(/\b([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)\b/);
 export const tlsChangeWords = (x: Tls, vars: readonly { name: string }[]) =>
   `the workload of ${x.app} mounts ca.crt from the Secret of ${x.cert} at ${x.mount} and reads ${andList(vars.map((v) => v.name))}`;
 // a host a certificate covers: the same name, or one label under its wildcard

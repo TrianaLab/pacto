@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { prereqsOf, blocksOfRevision, answersIn, inCluster, resolvedBy, openSaid } from './prereq.ts';
+import { prereqsOf, blocksOfRevision, answersIn, inCluster, resolvedBy, openSaid, envParts } from './prereq.ts';
 import { prereqBlocks, type Canvas } from '../views/arrives/canvas.ts';
 import { prereqChecks } from '../views/arrives/review.ts';
 import { readiness } from '../kit/readiness.ts';
@@ -103,5 +103,12 @@ describe('cold test 16 C1: a manual or outside prerequisite is one finding every
     expect(answersIn(ok, 'web', 'prod')).toBe(true);
     // a wildcard covers one label only
     expect(prereqsOf(blocksOfRevision(revision), gw(['*.example.io'])).some((p) => p.code === 'GatewayCertMissing')).toBe(true);
+  });
+});
+
+describe('envParts', () => {
+  it('splits a sentence around the environment variable names it holds', () => {
+    expect(envParts('reads POSTGRESQL_SSLROOTCERT and CACHE_TLS_URI now')).toEqual(['reads ', 'POSTGRESQL_SSLROOTCERT', ' and ', 'CACHE_TLS_URI', ' now']);
+    expect(envParts('no names, TLS or ca.crt')).toEqual(['no names, TLS or ca.crt']);
   });
 });
