@@ -302,7 +302,9 @@ for (const m of fs.readFileSync(path.join(HERE, '..', 'route-map.yaml'), 'utf8')
 const SUGGEST_DEFECT: Record<string, string> = {};
 // the extra crawl routes (x-*) are the crawler's: it checks their suggestions against the baseline
 const SUGGESTS = Object.entries(MOCK).filter(([rk]) => rk.endsWith('@1440') && !rk.startsWith('x-')).flatMap(([rk, cs]) => Object.entries(cs).filter(([k, c]) => c.suggest && !k.includes(' > ')).map(([k]) => [rk.split('@')[0], k] as [string, string]));
-const input = (page: Page, key: string) => { const l = key.slice(5); return /^(a|b|svc|j)$/.test(l) ? view(page).locator(`input[name=${l}]`).first() : l === 'Search' ? page.locator('#q') : view(page).getByPlaceholder(new RegExp('^' + l.replaceAll('*', '.*'))).or(view(page).getByLabel(new RegExp('^' + l.replaceAll('*', '.*')))).first(); };
+const input = (page: Page, key: string) => { const l = key.slice(5); return /^(a|b|svc|j)$/.test(l) ? view(page).locator(`input[name=${l}]`).first() : l === 'Search' ? page.locator('#q') : field(page).getByPlaceholder(new RegExp('^' + l.replaceAll('*', '.*'))).or(field(page).getByLabel(new RegExp('^' + l.replaceAll('*', '.*')))).first(); };
+// a field of the page, or of the dialog its address opens (offering-accept's ?accept=1 opens Declare over the page)
+const field = (page: Page) => page.locator('#dlg-root .dlg').or(view(page));
 test.describe('UC-SEARCH-SUGGEST', () => {
   for (const [r, key] of SUGGESTS) {
     test(`[UC-SEARCH-SUGGEST] happy: ${r} ${key} suggests matches for a prefix`, async ({ page }) => {
