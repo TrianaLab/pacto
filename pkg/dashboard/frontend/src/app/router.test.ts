@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { guardLeave, leaveAsk, route, pageKey, viewKey, appHref, AREAS, REDIRECTS, type Area } from './router.ts';
+import { guardLeave, leaveAsk, route, pageKey, viewKey, appHref, AREAS, REDIRECTS, foldsNav, FOLD_W, type Area } from './router.ts';
 import { navKey } from './ui.svelte.ts';
 
 const PORTED = { ...AREAS };
@@ -232,4 +232,27 @@ import { it as itR, expect as exR } from 'vitest';
 itR('V34: Delivery\'s old Stages and autonomy tabs redirect to the platform path', () => {
   exR(route('#/delivery/stages')).toEqual({ kind: 'redirect', to: '#/build/path' });
   exR(route('#/delivery/autonomy')).toEqual({ kind: 'redirect', to: '#/build/path' });
+});
+
+// lane s V44 R18-34 hand-off: one sidebar-fold rule, read by the Frame and the builder's help, so the help never promises a
+// fold New service does not do
+describe('the sidebar-fold rule', () => {
+  it('folds only while editing an existing service on a narrow screen', () => {
+    for (const w of [390, 1100, FOLD_W - 1]) {
+      expect(foldsNav('#/services/pay?edit=1', w)).toBe(true);
+      expect(foldsNav('#/services/pay?tab=x&edit=1', w)).toBe(true);
+      expect(foldsNav('#/build/service', w)).toBe(false);
+      expect(foldsNav('#/build/service?gp=web', w)).toBe(false);
+      expect(foldsNav('#/services/pay', w)).toBe(false);
+    }
+    expect(foldsNav('#/services/pay?edit=1', FOLD_W)).toBe(false);
+  });
+  it('every surface reads the shared rule: no copy of the regex or the width, the help says the fold only when embedded', () => {
+    const rd = (f: string) => readFileSync(join(__dirname, f), 'utf8');
+    const frame = rd('Frame.svelte'), sb = rd('views/arrives/ServiceBuilder.svelte');
+    expect(frame).toContain('foldsNav(nav.hash, innerWidth)');
+    expect(frame).not.toMatch(/edit=1\(&\|\$\)/);
+    expect(sb).not.toMatch(/narrower than 1600/);
+    expect(sb).toMatch(/\{embedded \? ` On a screen narrower than \$\{FOLD_W\} pixels the sidebar folds/);
+  });
 });

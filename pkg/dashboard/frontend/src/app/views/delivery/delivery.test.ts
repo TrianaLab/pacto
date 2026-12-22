@@ -985,3 +985,15 @@ describe('the Stage route check (V13)', async () => {
     expect(stageExists({ found: true, hist: [], env: 'nowhere' }, null)).toBe(true);
   });
 });
+
+// V03 lane s hand-off: the Stage page's Who approves is its only draft control and it is read-only to who may not change the
+// service, so the owner line's draft promise follows the same permission check
+describe('the Stage owner line (V03)', () => {
+  it('promises drafts only to who may change the service', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const src = readFileSync(join(__dirname, 'ViewStage.svelte'), 'utf8');
+    expect(src).toMatch(/const may = \$derived\(!svc\?\.team \|\| canChange\(svc\.team\)\)/);
+    expect(src).toMatch(/<PageHeader title="\{S\.svc\} in \{S\.env\}"[^>]*drafts=\{may\}/);
+  });
+});

@@ -6,6 +6,10 @@ import { frame } from './data/frame.svelte.ts';
 import { BUILD_GOALS } from './kit/vocab.ts';
 
 export type Route = { path: string; seg: string[]; query: URLSearchParams };
+// The one sidebar-fold rule (cold test 6 C12, V44 R18-34), read by the Frame and by the builder's help: editing an existing
+// service below FOLD_W folds the sidebar to icons so the drawing keeps its width; New service never folds it.
+export const FOLD_W = 1600;
+export const foldsNav = (hash: string, width: number): boolean => /^#\/services\/[^?]+\?(.*&)?edit=1(&|$)/.test(hash) && width < FOLD_W;
 // A page of an area (frontend-12): the addresses it answers (match), the read that fills its props before it renders
 // (load; absent: it reads nothing) and its view, which gets what load read and the route. page() checks the read
 // against the view's props: a read that lacks a prop the view needs does not compile.

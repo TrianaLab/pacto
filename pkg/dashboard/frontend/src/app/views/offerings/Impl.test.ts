@@ -207,7 +207,7 @@ it('keeps Plan off and names the empty required fields of the picked adapter', a
 it('lists each check the plan could not pass alone on its own line, with its field path and next step', async () => {
   vi.spyOn(api, 'blockGet').mockResolvedValue({ kind: 'adapter', name: 'aws-rds', ref: 'x', inputSchema: { type: 'object', properties: {} } } as never);
   vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'offering', declarations: '', intentDigest: 'sha256:b', refusals: [], files: {},
-    checks: [{ code: 'AdapterNotConformant', path: 'adapters.prod.ref', message: 'Pacto could not prove aws-rds conforms', next: 'pacto adapter prove aws-rds' }, { code: 'SensitiveEdit', message: 'only a person changes how an offering is built' }],
+    checks: [{ code: 'AdapterNotConformant', path: 'adapters.prod.ref', message: 'Pacto could not prove aws-rds conforms', next: 'pacto adapter prove aws-rds' }, { code: 'SensitiveEdit', message: 'only a person changes how an offering is built' }, { code: 'CertificateUnattached', message: 'CERTIFICATE_UNATTACHED raw', next: 'attach it', person: 'A person checks that the certificate is attached to a gateway' }],
     notes: [{ code: 'ParameterNotDeclared', path: 'adapters.prod.values.subnetGroup', message: 'm' }] } as never);
   at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } });
   const t = at(ImplEdit as never, { impl, name: 'postgresql' });
@@ -221,12 +221,15 @@ it('lists each check the plan could not pass alone on its own line, with its fie
   expect(plan.disabled).toBe(false);
   plan.click(); await settle();
   const rows = [...document.querySelectorAll('[role=dialog] [data-plan-check]')];
-  expect(rows.map((r) => r.getAttribute('data-plan-check'))).toEqual(['AdapterNotConformant', 'SensitiveEdit']);
+  expect(rows.map((r) => r.getAttribute('data-plan-check'))).toEqual(['AdapterNotConformant', 'SensitiveEdit', 'CertificateUnattached']);
   // cold test 15 C13: the line names the field in words; its raw path and a CLI next step stay behind Code
   expect(rows[0].querySelector('.s')!.textContent).toBe('Adapter in prod');
   expect(document.querySelector('[role=dialog] [data-check-code="AdapterNotConformant"]')!.textContent).toBe('adapters.prod.ref · pacto adapter prove aws-rds');
   expect(rows[1].querySelector('.t1')!.textContent).toBe('only a person changes how an offering is built.');
-  expect(document.querySelector('[role=dialog] [data-plan-checks] + [role=status]')!.textContent).toMatch(/^Pacto could not pass these 2 checks alone: a person decides them\./);
+  // R18-11: a check with the server's person sentence reads that sentence, and no second Next beside it
+  expect(rows[2].querySelector('.t1')!.textContent).toBe('A person checks that the certificate is attached to a gateway.');
+  expect(rows[2].querySelector('.s')!.textContent).toBe('');
+  expect(document.querySelector('[role=dialog] [data-plan-checks] + [role=status]')!.textContent).toMatch(/^Pacto could not pass these 3 checks alone: a person decides them\./);
 });
 
 // builder round 10 B7: Allowed cloud accounts beside Change adapter, a list editor planned at allowedAccounts
