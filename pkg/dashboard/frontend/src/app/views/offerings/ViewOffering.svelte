@@ -26,16 +26,17 @@
   import KdHist from './KdHist.svelte';
   import SetupPanel from '../../kit/SetupPanel.svelte';
   import Impl from './Impl.svelte';
+  import StepDown from '../../kit/StepDown.svelte';
   import type { DelItem } from '../../kit/del.ts';
-  import { settingsWords, type Implementation } from '../../data/api/canonical.ts';
-  import { plural, withQ, detailHref, asOfText, complianceTone, money, pageParam, stepDownCrumb } from '../../kit/kit.ts';
+  import { settingsWords, providedBy, type Implementation } from '../../data/api/canonical.ts';
+  import { plural, withQ, detailHref, asOfText, complianceTone, money, pageParam, stepDownCrumb, stepDownHref, levelOf } from '../../kit/kit.ts';
   import { copyText, type CodeSpec } from '../../ui.svelte.ts';
   import { offeringCode, offeringOwner, requestHref, usedByText, withFacts, worksIn, worksInText, type OfferingPage } from '../../data/api/offerings.ts';
   import { starterNote } from '../../data/api/arrives.ts';
   import type { Route } from '../../router.ts';
 
   // Build's editors, drawn in this shell's places (absent on the Offerings page)
-  type Edit = { dels: DelItem[]; primary?: Snippet; more?: Snippet; drafts?: Snippet; impl?: Snippet<[Implementation, string]>; avail?: Snippet; todo?: Snippet<[Snippet]> };
+  type Edit = { dels: DelItem[]; primary?: Snippet; more?: Snippet; drafts?: Snippet; impl?: Snippet<[Implementation, string, number]>; avail?: Snippet; todo?: Snippet<[Snippet]> };
   let { page, name, route, mine = null, edit = null }: { page: OfferingPage | null; name: string; route: Route; mine?: Set<string> | null; edit?: Edit | null } = $props();
   const tab = $derived(route.query.get('tab') === 'built' ? 'built' : route.query.get('tab') === 'history' ? 'history' : 'overview');
   const seeHref = $derived(`#/offerings/${encodeURIComponent(name)}`), editHref = $derived(`#/build/offer/${encodeURIComponent(name)}`);
@@ -70,18 +71,25 @@
   const mayEdit = $derived(!!o && canChange(offeringOwner(o)));
   const starter = $derived(o ? starterNote(o) : '');
   const pageN = $derived(pageParam('page', Infinity, route.query));
+  // U28: Build's How it is built is levels 2 to 5 in place, one at a time (?lv=): the trail, the level's tag and its step
+  // down read the one level of the address
+  const lv = $derived(edit && tab === 'built' ? levelOf(route.query) : 2);
+  const back = $derived(route.query.get('back') ?? ''), from = $derived(route.query.get('from') ?? '');
+  const impl0 = $derived(page?.d?.entity.implementation);
+  const lvWhat = $derived(lv === 2 ? name : lv === 3 ? impl0?.interface.name ?? '' : lv === 4 ? (impl0 ? providedBy(impl0)[0]?.adapter ?? '' : '') : '');
 
 </script>
 
 {#if !o}
   <NotFound kind="Offering" {name} back={edit ? ['The catalog', '#/build/catalog'] : ['Offerings', '#/offerings']} />
 {:else}
-  <Crumb parts={edit ? [['Build', '#/build'], ...stepDownCrumb(route.query), [name]] : [['Offerings', '#/offerings'], [name]]} level={edit ? 2 : undefined} />
+  <Crumb parts={edit ? [['Build', '#/build'], ...stepDownCrumb(route.query, name)] : [['Offerings', '#/offerings'], [name]]} level={edit ? lv : undefined} />
+  {#if edit && tab === 'built' && !inferred && impl0}<StepDown n={lv} what={lvWhat} href={lv < 5 ? stepDownHref(name, back, from, lv + 1) : ''} />{/if}
   <PageHeader title={name} hClass={inferred ? 'inferred-h' : undefined} owner={inferred ? undefined : offeringOwner(o)} claims={inferred ? undefined : o.owners} verdict={inferred ? 'Not available to request until a person accepts it.' : d ? `${usedByText(o, mine)}.` : undefined} {code} dels={edit?.dels ?? []} tabs={{ items: [['Overview', withQ(base, { tab: '' }), null, 'overview'], ['How it is built', withQ(base, { tab: 'built' }), null, 'built'], ['History', withQ(base, { tab: 'history' }), null, 'history']], cur: tab }}>{#snippet status()}<PubChip {o} />{/snippet}{#snippet sub()}offering{/snippet}{#snippet primary()}{#if edit}{@render edit.primary?.()}{:else if !inferred}<a class="btn primary" href={requestHref(name, route.query.get('for') ?? route.query.get('svc') ?? '')} data-request={name} title="Adds {name} to one of your services">Request</a>{/if}{/snippet}{#snippet actions()}{#if edit}<a class="btn" href={seeHref} data-see-teams={name}>See it as teams see it</a>{:else if mayEdit}<a class="btn" href={editHref} data-edit-build={name}>{inferred ? 'Offer it in Build' : 'Edit in Build'}</a>{/if}{/snippet}{#snippet more()}{#if !inferred}<a class="ovm-i" href="#/changes?offering={encodeURIComponent(name)}&event=unavailable" title="Who breaks if every provider of {name} goes down at once">Impact if unavailable</a>{/if}{@render edit?.more?.()}{#if ref}<button type="button" class="ovm-i" data-copyref={ref} onclick={() => copyText(ref, 'Reference copied')}>Copy reference</button>{/if}<a class="ovm-i" href={withQ('#/audit', { obj: name })}>Show in Audit log</a>{/snippet}</PageHeader>
   {#if starter}<p class="more" data-starter-note={name}>{starter}</p>{/if}
   {@render edit?.drafts?.()}
   {#if tab === 'built'}
-    {#if page?.d?.entity.implementation}{@const impl = page.d.entity.implementation}{@const asks = o.tune.map((t) => t.k).join(', ')}{#if edit?.impl}{@render edit.impl(impl, asks)}{:else}<Impl {impl} {name} {asks} />{/if}
+    {#if page?.d?.entity.implementation}{@const impl = page.d.entity.implementation}{@const asks = o.tune.map((t) => t.k).join(', ')}{#if edit?.impl}{@render edit.impl(impl, asks, lv)}{:else}<Impl {impl} {name} {asks} />{/if}
     {:else}<p class="more" data-impl-none="1">{inferred ? `${name} was found running: how it is built is known once a person accepts it.` : `${name} implements no interface Pacto holds, so what teams ask for is its own parameters.`}</p>{/if}
     {#if engine}<p class="more off-who">Pacto creates the request; {engine.name}'s <Term k="producer" text="producer" /> creates the resource with its own cloud identity, limited to what this offering allows: the <a href="#off-accounts" data-accounts-link>cloud accounts it may reach</a>{edit ? ', which you change here' : ''}. <a href="#/sources?focus=src:crossplane&offering={encodeURIComponent(name)}" data-identity-link>Each producer's cloud identity</a></p>{/if}
     {#if !inferred}{#if edit?.avail}{@render edit.avail()}{:else}<p class="more" data-works-in={name}>{o ? worksInText(o) : 'Where it works is unknown'}.</p>{/if}

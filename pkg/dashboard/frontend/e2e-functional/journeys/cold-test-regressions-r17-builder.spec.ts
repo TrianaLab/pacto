@@ -1,0 +1,58 @@
+// Cold test round 17 and unified audit round 1 (U28), the builder lane: every block of the service builder steps down,
+// by one gesture (How is this made?, or H on the block), in place to its offering, its interface, its adapter and its
+// producer and scope, each level named in plain words with the trail back to the service, and the same editors Offerings
+// > Build reaches.
+import { type Page } from '@playwright/test';
+import { test, expect, open, view, settled, LIVE } from './lib';
+
+const SVC = 'payments-webhooks', ENV = 'test';
+const BUILD = `#/build/service/${SVC}?env=${ENV}`;
+const room = (page: Page) => view(page).locator('.cb-room');
+const named = (page: Page, n: string) => room(page).locator(`.iso-n:is([data-name="${n}"], [data-name="${n}-2"])`).last();
+const ready = async (page: Page) => { await expect(named(page, SVC)).toBeVisible({ timeout: 30_000 }); };
+const pal = async (page: Page, offering: string) => { await view(page).locator('[data-cb-pq]').fill(offering); await view(page).locator(`[data-cb-pal="off:${offering}"]`).click(); await view(page).locator('[data-cb-pq]').fill(''); };
+// the editors of each level, the ones Offerings > Build reaches on the offering's How it is built
+const EDITOR: Record<number, string> = { 3: '[data-lv-part="3"] [data-canon="interface"]', 4: '[data-lv-part="4"] [data-bind-edit]', 5: '[data-lv-part="5"] [data-accounts-edit]' };
+
+test.describe('UC-SERVICE-BUILD', () => {
+  test.skip(LIVE, 'the builder journeys draw into the browser demo\'s tab');
+  test.beforeEach(async ({ page }) => { await page.addInitScript(() => { if (!sessionStorage.getItem('r17')) { localStorage.removeItem('pacto-canvas-draft'); sessionStorage.setItem('r17', '1'); } }); });
+
+  test('[UC-SERVICE-BUILD] happy: U28 from a block of the service builder, How is this made? reaches levels 2 to 5 in place, each named in plain words, and the trail leads back', async ({ page }) => {
+    await open(page, BUILD); await ready(page);
+    await pal(page, 'postgresql');
+    await named(page, 'postgresql').click();
+    const step = view(page).locator('[data-cb-stepdown="1"]');
+    await expect(step).toContainText('The service:');
+    await expect(step).toContainText('One level down, the offering');
+    await expect(step, 'no level number (round 17 C7)').not.toContainText(/Level \d/);
+    await step.locator('[data-cb-stepdown-go]').click(); await settled(page);
+    const want: [number, string][] = [[2, 'offering'], [3, 'interface'], [4, 'adapter'], [5, 'producer and scope']];
+    for (const [n, word] of want) {
+      await expect(view(page).locator(`.crumb [data-bk-level="${n}"]`)).toHaveText(`Here: the ${word}`, { timeout: 30_000 });
+      await expect(view(page).locator('.crumb a', { hasText: SVC }), 'the trail leads back to the service').toBeVisible();
+      const here = view(page).locator(`[data-cb-stepdown="${n}"]`);
+      await expect(here).toContainText(`The ${word}:`);
+      if (n > 2) {
+        await expect(view(page).locator(`[data-lv-part="${n}"]`)).toHaveClass(/lv-on/);
+        await expect(view(page).locator(EDITOR[n]).first(), `level ${n} has its one editor in place`).toBeVisible();
+      }
+      if (n < 5) { await expect(here).toContainText(`One level down, the ${want[n - 1][1]}`); await here.locator('[data-cb-stepdown-go]').click(); await settled(page); }
+      else await expect(here).toContainText('The deepest level.');
+    }
+    await view(page).locator('.crumb a', { hasText: SVC }).click(); await settled(page);
+    await ready(page);
+  });
+
+  test('[UC-SERVICE-BUILD] edge: U28 the keyboard path, H on a focused block, opens the same level as How is this made?', async ({ page }) => {
+    await open(page, BUILD); await ready(page);
+    await pal(page, 'postgresql');
+    await named(page, 'postgresql').click();
+    const href = await view(page).locator('[data-cb-stepdown-go]').getAttribute('href');
+    await named(page, 'postgresql').focus();
+    await expect(room(page).locator('.iso-tip')).toContainText('Press H for how it is made');
+    await page.keyboard.press('h'); await settled(page);
+    expect(await page.evaluate(() => location.hash)).toBe(href);
+    await expect(view(page).locator('.crumb [data-bk-level="2"]')).toBeVisible({ timeout: 30_000 });
+  });
+});

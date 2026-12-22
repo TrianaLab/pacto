@@ -32,7 +32,7 @@
   type PreviewState = Awaited<ReturnType<typeof api.blockPreviewState>>;
   import { plural, withQ, q, andList, localStamp, offWhy, stepDownHref, ownerChoices, ownerLossWords } from '../../kit/kit.ts';
   import { readTeams } from '../../data/api/fleet.ts';
-  import StepDown from './StepDown.svelte';
+  import StepDown from '../../kit/StepDown.svelte';
   import { inputSchemaOf, withEntries, catalogWithFacts, usersOf, configsOf, checkValues, requestResultHref, type Catalog, type Off } from '../../data/api/offerings.ts';
   import { soft, cached, ask, forget } from '../../data/core.ts';
   import { keepPreview, keptPreview, dropPreview, discardPreview, discardHeld, previewStatus, previewPublished, previewPhase, resourceWord } from '../../data/previews.ts';
@@ -521,7 +521,7 @@
       const url = mode === 'preview' ? boxOf(n)?.url : undefined;
       const rp = refusedOf(n).length ? undefined : runOf(n), pl = rp && runPlate(rp);
       return { key: id, kind: modelOf(n, offs), name: n.name, x: p.x, y: p.y, state: pvSt(n) ?? (marks[n.id] && !marks[n.id].ok ? 'attention' : pl ? pl.state : ST[stOf(n)]), glyph: pvSt(n) || (marks[n.id] && !marks[n.id].ok) ? undefined : pl ? pl.glyph : GLYPH[stOf(n)], stw: pvSt(n) || (marks[n.id] && !marks[n.id].ok) ? undefined : pl ? pl.stw : STW[stOf(n)], kl: klOf(n), sub: teamOf(n) || undefined,
-        act: url ? `Open app: ${url}` : from && from !== id ? (lit?.has(id) ? 'Select to connect it here' : 'This does not take that connection') : n.kind === 'service' && n.id !== me?.id ? `Select it to see how it connects to ${scope}` : 'Select to change it. Drag its ring onto another block to connect them',
+        act: url ? `Open app: ${url}` : from && from !== id ? (lit?.has(id) ? 'Select to connect it here' : 'This does not take that connection') : n.kind === 'service' && n.id !== me?.id ? `Select it to see how it connects to ${scope}` : `Select to change it. Drag its ring onto another block to connect them${madeHref(n) ? '. Press H for how it is made' : ''}`,
         sel: sel === id || from === id, halo: !!lit?.has(id), dim: !!lit && !lit.has(id) && from !== id };
     });
     const pts = ids.map((id) => laid.get(id)!);
@@ -808,11 +808,15 @@
 
   // ── keyboard: Enter on a block starts a connection, Tab walks the lit targets, Enter joins, Esc cancels, Delete removes ──
   // arrows move along the ground's axes, a cell a press (Shift: three)
+  // U28: where a block's How is it made? opens, one level down ('' for a service, made of the blocks it uses)
+  const madeHref = (n?: CNode) => (n?.kind === 'offering' && n.offering ? stepDownHref(n.offering, nav.hash, scope) : '');
   function key(e: KeyboardEvent, nid: string): boolean {
     const step = e.shiftKey ? 3 : 1, arrows: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
     if (arrows[e.key]) { nudge(nid, ...arrows[e.key]); return true; }
     if (e.key === 'Enter' || e.key === ' ') { if (from && from !== nid) join(nid); else if (!from) { from = nid; sel = nid; say(`Connecting from ${node(c, nid)?.name}: Tab to a lit block and press Enter, Esc cancels.`); } return true; }
     if (e.key === 'Escape' && from) { from = ''; say('Cancelled.'); return true; }
+    // U28: H on a block steps down to how it is made, the keyboard path of its panel's How is it made?
+    if ((e.key === 'h' || e.key === 'H') && !e.altKey && !e.metaKey && !e.ctrlKey) { const h = madeHref(node(c, nid)); if (h) { location.hash = h; return true; } }
     // Delete on a focused block points at it: the one rule for what is selected removes it (selKey)
     if (e.key === 'Delete' || e.key === 'Backspace') sel = nid;
     return false;
@@ -1228,7 +1232,7 @@
       <button type="button" class="linkb more" data-cb-back="1" onclick={() => (sel = '')}>‹ Your changes</button>
       <h2 class="h4" data-cb-paneltitle>{selN.name}{#if kindSaid(selN.name, kindOf(selN))}<span class="more">{` · ${kindOf(selN)}`}</span>{/if}</h2>
       <!-- U28: every box names its level and steps down to how it is made, with the way back to this builder -->
-      {#if selN.kind === 'offering' && selN.offering}<StepDown n={1} what={selN.offering} href={stepDownHref(selN.offering, nav.hash, scope)} />{:else if selN.kind === 'service'}<StepDown n={1} what={selN.name} />{/if}
+      <StepDown n={1} what={selN.kind === 'offering' && selN.offering ? selN.offering : selN.name} href={madeHref(selN)} />
       <div class="cb-tabs" role="tablist">{#each [['settings', 'Settings'], ...(renderOf(selN).length ? [['produces', 'Produces']] : []), ['live', 'Live']] as [k, t] (k)}<button type="button" role="tab" class="chip" aria-selected={tab === k} data-cb-tab={k} onclick={() => (tab = k as typeof tab)}>{t}</button>{/each}</div>
       {#if tab === 'settings'}
         <!-- a required value the block lacks, said as it opens and above its form, published or not (cold test 5 C17) -->

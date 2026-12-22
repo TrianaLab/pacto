@@ -199,7 +199,7 @@ it('plans the cloud accounts the offering\'s claims may reach, beside Change ada
   const plan = vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'offering', declarations: '', refusals: [{ code: 'ParameterOutOfRange', path: 'allowedAccounts[0]', message: '"x" is no cloud account' }] } as never);
   at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } });
   const t = at(ImplEdit as never, { impl: { ...impl, allowedAccounts: ['123456789012'] }, name: 'postgresql' });
-  expect(t.querySelector('[data-accounts]')!.textContent).toContain('Level 5, producer and scope: cloud accounts its claims may reach: 123456789012.');
+  expect(t.querySelector('[data-accounts]')!.textContent).toContain('Producer and scope: cloud accounts its claims may reach: 123456789012.');
   t.querySelector<HTMLButtonElement>('[data-accounts-edit]')!.click(); await settle();
   const items = () => [...document.querySelectorAll<HTMLInputElement>('[role=dialog] [data-sf-item="allowedAccounts"]')];
   expect(items().map((i) => i.value)).toEqual(['123456789012']);
@@ -334,7 +334,7 @@ it('offers the cloud accounts Pacto knows from its producers', async () => {
   for (const i of dlg.querySelectorAll<HTMLInputElement>('[data-sf-item]')) if (!i.value) expect(i.placeholder).toBe('12-digit account ID');
   // the offering's page names an allowed account by what it is
   const t2 = at(ImplEdit as never, { impl: { ...impl, allowedAccounts: ['210987654321'] }, name: 'postgresql' }); await settle();
-  expect(t2.querySelector('[data-accounts]')!.textContent).toMatch(/(Level 5, producer and scope: c|C)loud accounts its claims may reach: 210987654321 \(aws on hub\)\./);
+  expect(t2.querySelector('[data-accounts]')!.textContent).toMatch(/(Producer and scope: c|C)loud accounts its claims may reach: 210987654321 \(aws on hub\)\./);
 });
 
 it('cold test 14 M23: an offering\'s settings read in words and an API kind by its name', async () => {
