@@ -1328,6 +1328,11 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 /* cold test 17 C10: the drawing keeps a readable height (a percentage of an indefinite height resolved to nothing, so it
    shrank to a thumbnail); the row under it scrolls with the card and never inside its own box (cold test 12 m2) */
 .cb-room:has(.cb-pvrow) > .cb-stage { min-block-size: 52dvh; }
+/* R18-27 (RC39): with a temporary environment open the room no longer scrolls the drawing away: the drawing keeps its
+   readable height with its tools (Legend, Draft / Temporary environment) pinned on top, and the environment's status and
+   logs scroll in a region of their own under it */
+.cb-room:has(.cb-pvrow) { overflow: hidden; } .cb-room > .cb-pvrow { flex-shrink: 1; min-block-size: 0; max-block-size: 38dvh; overflow-y: auto; }
+@media (max-width: 1100px) { .cb-room:has(.cb-pvrow) { overflow: visible; } .cb-room > .cb-pvrow { max-block-size: none; } }
 .cb-stage > .iso-stage { position: absolute; inset: 0; }
 /* the canvas's edit mode of the shared scene: a connection not near the selection waits for hover, its stubs stay faint */
 .iso-e.far { opacity: 0; } .iso-e.far.hot { opacity: 1; }

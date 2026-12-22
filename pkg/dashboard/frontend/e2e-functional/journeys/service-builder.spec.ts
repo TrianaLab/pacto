@@ -348,9 +348,10 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(bar.or(view(page).locator('[data-cb-pverr]')).first(), 'the preview starts, or its refusal names its code').toBeVisible({ timeout: 20_000 });
     test.skip(!(await bar.count()), 'the host refused the preview');
     await expect(view(page).locator('[data-cb-mode="preview"]'), 'the drawing shows the preview').toHaveAttribute('aria-pressed', 'true');
-    // C10, cold test 17 C10: the Try button becomes the verb Open temporary environment, and the Draft / Temporary environment switch says what it does
+    // RC17 (unified audit round 2 V29a, cold test 18 R18-24): the Try button leaves, and the temporary environment's row
+    // owns its one entry; no second Open sits in the bar doing nothing visible
     await expect(view(page).locator('[data-cb-preview]')).toHaveCount(0);
-    await expect(view(page).locator('[data-cb-preview-open]')).toHaveText('Open temporary environment');
+    await expect(view(page).getByRole('button', { name: 'Open temporary environment' })).toHaveCount(0);
     await expect(view(page).locator('[data-cb-modewhy]')).toContainText('Draft shows what you are changing');
     await expect(bar, 'the preview becomes ready').toHaveAttribute('data-cb-pv', 'ready', { timeout: 30_000 });
     await expect(bar).toContainText(/left/);
@@ -361,6 +362,8 @@ test.describe('UC-SERVICE-BUILD', () => {
       await view(page).locator('[data-cb-openstatus]').click();
       await expect(view(page).locator('[data-cb-pvstatus] [data-cb-pvres]').first(), 'each resource with its state').toBeVisible();
       await expect(view(page).locator('[data-cb-noapp]'), 'and why it has no address').toBeVisible();
+      // R18-30: each block it uses says what the app receives there and whether it is ready, from the connection record
+      await expect(view(page).locator('[data-cb-pvconn="postgresql"]')).toContainText('the app receives', { timeout: 20_000 });
       // cold test 13 C16: it is tried from its logs, read in the panel, never only through kubectl
       await expect(view(page).locator('[data-logs-pod]').first(), 'its newest log lines').toContainText('GET /healthz 200', { timeout: 20_000 });
       await view(page).locator('[data-cb-openstatus]').click();
