@@ -296,7 +296,7 @@
       <!-- the signposts after every volume (feedback 7 and 9): a district's or a step's name is never hidden; the plate zooms to it -->
       <!-- every signpost's post under every signpost: a post that runs past another sign never paints over its name -->
       <g class="iso-stems">{#each L.signs as g, i (i)}<path class="stem" d={g.stem} />{/each}</g>
-      {#each L.signs as g, i (i)}<g class={g.cls} data-zoom={i} data-entity={g.ent} data-area={g.area} tabindex="0" role="button" aria-label={g.title}><title>{g.title}</title><g transform={g.tf}><rect width={g.w} height={g.h} rx="4" /><text x="8" y="14">{g.text}</text>{#if g.chip}<rect class="chip" x={g.chip.x} y="3" width={g.chip.w} height="14" rx="7" /><text class="chip" x={g.chip.x + 6} y="14">{` ${g.chip.text}`}</text>{/if}</g></g>{/each}
+      {#each L.signs as g, i (i)}<g class={g.cls} data-zoom={i} data-entity={g.ent} data-area={g.area} tabindex="0" role="button" aria-label={g.title}><title>{g.title}</title><g transform={g.tf}><rect class="hit" y="-4" width={g.w} height={g.h + 8} /><rect width={g.w} height={g.h} rx="4" /><text x="8" y="14">{g.text}</text>{#if g.chip}<rect class="chip" x={g.chip.x} y="3" width={g.chip.w} height="14" rx="7" /><text class="chip" x={g.chip.x + 6} y="14">{` ${g.chip.text}`}</text>{/if}</g></g>{/each}
       {#each L.flags as f, i (i)}{#if f.href}<g class={f.cls} data-href={f.href} tabindex="0" role="link" aria-label={f.aria}><rect x={f.x} y={f.y} width={f.w} height={f.h} rx="10" /><text x={f.tx} y={f.ty}>{f.text}</text><path class="stem" d={f.stem} /></g>{:else}<g class={f.cls}><rect x={f.x} y={f.y} width={f.w} height={f.h} rx="10" /><text x={f.tx} y={f.ty}>{f.text}</text><path class="stem" d={f.stem} /></g>{/if}{/each}
     </g>
   </svg></div>

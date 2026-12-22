@@ -67,8 +67,10 @@
 .iso-sign { cursor: zoom-in; } .iso-sign:focus-visible { outline: none; }
 .iso-sign rect { fill: var(--iso-label-bg); stroke: var(--iso-label-line); stroke-width: 1; } .iso-stems .stem { fill: none; stroke: var(--iso-label-line); stroke-width: 1.2; }
 .iso-sign text { font: var(--weight-medium) var(--iso-fs-12) var(--font-svg); fill: var(--c-text); }
+/* a signpost is 20 units tall: on a touch screen an unpainted band around it makes the finger target at least 24px */
+.iso-sign rect.hit { display: none; fill: transparent; stroke: none; } @media (pointer: coarse) { .iso-sign rect.hit { display: inline; } }
 .iso-sign rect.chip { fill: var(--iso-chan); stroke: none; } .iso-sign text.chip { font-size: var(--iso-fs-105); fill: var(--c-text-2); }
-.iso-sign:is(:hover, :focus-visible) rect:not(.chip), .iso-sign.now rect:not(.chip) { stroke: var(--c-accent); stroke-width: 2; }
+.iso-sign:is(:hover, :focus-visible) rect:not(.chip, .hit), .iso-sign.now rect:not(.chip, .hit) { stroke: var(--c-accent); stroke-width: 2; }
 .iso-sign.ahead text { fill: var(--c-text-3); } .iso-sign.s-attention rect:not(.chip) { stroke: var(--c-warn); } .iso-sign.s-breaking rect:not(.chip) { stroke: var(--c-err); }
 /* a plate the layout moved off a volume points back at its model */
 .iso-n .pl .ld, .iso-lds .ld { fill: none; stroke: var(--iso-label-line); stroke-width: 1; stroke-dasharray: 2 2; }
