@@ -1554,24 +1554,21 @@ func (b *BlockMode) heldAnswer(ctx context.Context, req *mcpsdk.CallToolRequest,
 // keepPending keeps plan p as a pending draft of the caller, the record
 // pacto block drafts lists and pacto block publish --pending publishes.
 func (b *BlockMode) keepPending(ctx context.Context, req *mcpsdk.CallToolRequest, p block.Plan) (map[string]any, error) {
-	return b.keepPendingPreview(ctx, req, p, "")
-}
-
-// keepPendingPreview is keepPending of a reviewed plan of the preview whose
-// environment is preview ("" for none).
-func (b *BlockMode) keepPendingPreview(ctx context.Context, req *mcpsdk.CallToolRequest, p block.Plan, preview string) (map[string]any, error) {
-	author, source := callerOf(ctx, req)
-	d, err := b.Pending.Put(ctx, blockdraft.Draft{Kind: p.Kind, Name: p.Name, Change: p.Change, IntentDigest: p.IntentDigest,
-		Author: author, AuthorSource: source, ActorClass: ActorAgent, Preview: preview})
+	d, err := b.putPending(ctx, req, p, "", "")
 	if err != nil {
 		return nil, err
 	}
-	if preview != "" {
-		return map[string]any{"id": d.ID, "repository": b.Pending.Repository, "expiresAt": d.ExpiresAt, "preview": preview,
-			"start": "pacto block preview --pending " + d.ID + " --registry " + b.Pending.Registry}, nil
-	}
 	return map[string]any{"id": d.ID, "repository": b.Pending.Repository, "expiresAt": d.ExpiresAt,
-		"publish": "pacto block publish --pending " + d.ID + " --registry " + b.Pending.Registry}, nil
+		"publish": blockdraft.AcceptCommand(b.Pending.Registry, d)}, nil
+}
+
+// putPending stores plan p as a pending draft of the caller, a reviewed
+// plan of the preview whose environment is preview ("" for none) started
+// with flags (blockdraft.PreviewFlags).
+func (b *BlockMode) putPending(ctx context.Context, req *mcpsdk.CallToolRequest, p block.Plan, preview, flags string) (blockdraft.Draft, error) {
+	author, source := callerOf(ctx, req)
+	return b.Pending.Put(ctx, blockdraft.Draft{Kind: p.Kind, Name: p.Name, Change: p.Change, IntentDigest: p.IntentDigest,
+		Author: author, AuthorSource: source, ActorClass: ActorAgent, Preview: preview, PreviewFlags: flags})
 }
 
 // inView is ctx carrying the caller's view of the fleet (ViewSnapshot),
