@@ -114,7 +114,7 @@ export function summaryLines(s: ChangeSummary, env: string): string[] {
   return [
     ...s.effects.map((e) => `${e} in ${env}`),
     ...(s.carries.length ? [carriesLine(env, s.runs, s.carries)] : []),
-    ...(s.supersedes.length ? [`Supersedes ${andList(s.supersedes)}, which waited for ${env}`] : []),
+    ...(s.supersedes.length ? [`Approving it also closes the waiting ${andList(s.supersedes)} decision for ${env}`] : []),
   ];
 }
 // One line per block a change adds or removes (cold test 15 C3), what the approve dialog lists under What will happen: a
