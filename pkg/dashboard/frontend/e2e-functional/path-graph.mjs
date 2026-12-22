@@ -240,7 +240,7 @@ const heavy = (f, m) => m.startsWith('settled') && HEAVY.test(f);
 // a heavy flow with many seeds (the builder's ?add=<offering>, one per catalog entry) splits into groups of HEAVY_SEEDS,
 // each a pair of its own: nineteen builder seeds in one part ran it out of time, and six with the merged builder's
 // offerings ran close to it
-const HEAVY_SEEDS = 4;
+const HEAVY_SEEDS = 2;
 const chunks = (xs, n) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
 const all0 = MODES.flatMap((m) => flows.flatMap((f) => { const ss = SEEDS.filter((s) => ROUTE(s) === f); return (heavy(f, m) ? chunks(ss, HEAVY_SEEDS) : [ss]).map((g) => [f, m, g]); }));
 const pairs = [...all0.filter(([f, m]) => heavy(f, m)), ...all0.filter(([f, m]) => !heavy(f, m))];
