@@ -1,0 +1,38 @@
+// RC40 (unified audit round 2 V43), the accessible-name lint: every button and link in the app's templates has a name a
+// screen reader says: words of its own, a component that draws its words, an aria-label, aria-labelledby or a title. An
+// icon alone (an SVG, an isometric model, a lone glyph such as ✕ or −) is no name. Static, over every .svelte file, so a
+// control added anywhere without a name fails here before any browser runs.
+import { it, expect } from 'vitest';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+
+export function unnamedControls(src: string): string[] {
+  const s = src.replace(/<!--[\s\S]*?-->/g, '');
+  const out: string[] = [];
+  for (const m of s.matchAll(/<(button|a)\b((?:[^>{]|\{[^}]*\})*)>([\s\S]*?)<\/\1>/g)) {
+    const [, tag, attrs, body] = m;
+    if (/aria-label(ledby)?=|\btitle=|\{\.\.\./.test(attrs)) continue;
+    // a component draws its own words (an isometric model draws only a picture)
+    if (/<[A-Z]/.test(body.replace(/<IsoMini[\s\S]*?\/>/g, ''))) continue;
+    const text = body.replace(/<title>[\s\S]*?<\/title>/g, 'T').replace(/<(svg|IsoMini)[\s\S]*?(<\/\1>|\/>)/g, '').replace(/<[^>]+>/g, '').trim();
+    if (!text || /^[^\p{L}\p{N}{]{1,3}$/u.test(text)) out.push(`<${tag}${attrs.slice(0, 100)}>`);
+  }
+  return out;
+}
+
+it('the lint itself: an icon-only control fails, a named one passes', () => {
+  expect(unnamedControls('<button type="button"><svg><path d="M0 0" /></svg></button>')).toHaveLength(1);
+  expect(unnamedControls('<button type="button">✕</button>')).toHaveLength(1);
+  expect(unnamedControls('<a href="#/x"><IsoMini kind="service" /></a>')).toHaveLength(1);
+  expect(unnamedControls('<button type="button" aria-label="Close the legend">✕</button>')).toEqual([]);
+  expect(unnamedControls('<button type="button">{label}</button><a href="#"><Sw word="valid" /></a><button>Search</button>')).toEqual([]);
+});
+
+it('every button and link in the app has an accessible name', () => {
+  const files: string[] = [];
+  const walk = (d: string) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (p.endsWith('.svelte')) files.push(p); } };
+  walk(`${process.cwd()}/src`);
+  expect(files.length).toBeGreaterThan(100);
+  const bad = files.flatMap((f) => unnamedControls(readFileSync(f, 'utf8')).map((c) => `${f.slice(process.cwd().length + 1)}: ${c}`));
+  expect(bad).toEqual([]);
+});

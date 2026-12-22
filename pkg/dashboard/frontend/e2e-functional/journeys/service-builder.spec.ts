@@ -135,28 +135,14 @@ test.describe('UC-SERVICE-BUILD', () => {
     const picker = view(page).locator('[data-cb-picker]');
     await expect(picker).toContainText('Attach certificate to');
     await expect(picker.locator('[data-cb-choice]').first(), 'the likeliest first').toHaveAttribute('data-cb-choice', 'postgresql');
-    // Not now leaves it unattached: the panel and the review say the same one instruction
+    // V30 / R18-44 (unified audit round 2): it asks before anything is placed, so Not now adds nothing and no orphan block
+    // waits on the drawing
     await picker.locator('[data-cb-pickcancel]').click();
-    await expect(view(page).locator('[data-cf-review]')).toBeDisabled();
-    await expect(view(page).locator('[data-cf-review] ~ [data-act-why]')).toContainText('certificate goes on nothing yet: attach it to postgresql');
-    // cold test 13 C1: whether it is attached is read from the draft, never from the moment it was placed: leave and come
-    // back (a reload of the draft) and Your changes still lists it once, with its one Attach to
-    const back = await page.evaluate(() => location.hash);
-    await page.evaluate(() => { location.hash = '#/'; }); await settled(page);
-    await page.evaluate((h) => { location.hash = h; }, back); await ready(page);
-    const row = view(page).locator('[data-cb-changes] li', { hasText: 'certificate goes on nothing yet' });
-    await expect(row).toHaveCount(1, { timeout: 20_000 });
-    await expect(row.locator('[data-cb-attachpick]'), 'one Attach to on its row').toHaveCount(1);
-    await expect(view(page).locator('.cb-side').getByText('goes on nothing yet'), 'said once in Your changes').toHaveCount(1);
-    // a click on the item selects the block: its panel says the same sentence and carries the same one action
-    await row.locator('[data-cb-item]').click();
-    await expect(view(page).locator('[data-cb-attaches]')).toContainText('certificate goes on nothing yet: attach it to postgresql');
-    await expect(view(page).locator('[data-cb-attachpick]')).toHaveCount(1);
-    // cold test 13 C4: the target first; its host and issuer are not asked for until it goes on something
-    await expect(view(page).locator('[data-cb-missing]')).toHaveCount(0);
-    await expect(view(page).locator('[data-cb-settingslater]')).toBeVisible();
-    // Attach to opens the same picker, which works by keyboard: the likeliest choice has the focus, Enter attaches
-    await view(page).locator('[data-cb-attachpick]').click();
+    await expect(picker).toHaveCount(0);
+    await expect(view(page).locator('[data-cb-msg]')).toContainText('Nothing was added');
+    await expect(view(page).locator('[data-cb-changes] li', { hasText: 'certificate' })).toHaveCount(0);
+    // asked again, the picker works by keyboard: the likeliest choice has the focus, Enter places it there
+    await pal(page, 'certificate');
     await expect(picker.locator('[data-cb-choice="postgresql"]')).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(picker).toHaveCount(0);
@@ -362,9 +348,10 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(bar.or(view(page).locator('[data-cb-pverr]')).first(), 'the preview starts, or its refusal names its code').toBeVisible({ timeout: 20_000 });
     test.skip(!(await bar.count()), 'the host refused the preview');
     await expect(view(page).locator('[data-cb-mode="preview"]'), 'the drawing shows the preview').toHaveAttribute('aria-pressed', 'true');
-    // C10, cold test 17 C10: the Try button becomes the verb Open temporary environment, and the Draft / Temporary environment switch says what it does
+    // RC17 (unified audit round 2 V29a, cold test 18 R18-24): the Try button leaves, and the temporary environment's row
+    // owns its one entry; no second Open sits in the bar doing nothing visible
     await expect(view(page).locator('[data-cb-preview]')).toHaveCount(0);
-    await expect(view(page).locator('[data-cb-preview-open]')).toHaveText('Open temporary environment');
+    await expect(view(page).getByRole('button', { name: 'Open temporary environment' })).toHaveCount(0);
     await expect(view(page).locator('[data-cb-modewhy]')).toContainText('Draft shows what you are changing');
     await expect(bar, 'the preview becomes ready').toHaveAttribute('data-cb-pv', 'ready', { timeout: 30_000 });
     await expect(bar).toContainText(/left/);
@@ -375,6 +362,8 @@ test.describe('UC-SERVICE-BUILD', () => {
       await view(page).locator('[data-cb-openstatus]').click();
       await expect(view(page).locator('[data-cb-pvstatus] [data-cb-pvres]').first(), 'each resource with its state').toBeVisible();
       await expect(view(page).locator('[data-cb-noapp]'), 'and why it has no address').toBeVisible();
+      // R18-30: each block it uses says what the app receives there and whether it is ready, from the connection record
+      await expect(view(page).locator('[data-cb-pvconn="postgresql"]')).toContainText('the app receives', { timeout: 20_000 });
       // cold test 13 C16: it is tried from its logs, read in the panel, never only through kubectl
       await expect(view(page).locator('[data-logs-pod]').first(), 'its newest log lines').toContainText('GET /healthz 200', { timeout: 20_000 });
       await view(page).locator('[data-cb-openstatus]').click();
@@ -388,7 +377,9 @@ test.describe('UC-SERVICE-BUILD', () => {
     // box shows whole (the room scrolls to it, never a row clipped inside its own scroll); cold test 15 M9: the drawing
     // gives up height to the row down to its floor (.cb-room:has(.cb-pvrow) > .cb-stage, 38dvh), never below it
     expect(await page.evaluate(() => document.querySelector('.cb-stage')!.getBoundingClientRect().height / innerHeight), 'never a thumbnail').toBeGreaterThanOrEqual(0.38);
-    expect(await page.evaluate(() => { const r = document.querySelector('.cb-pvrow')!; return r.scrollHeight <= r.clientHeight + 1; }), 'the command box is never clipped').toBe(true);
+    // R18-27 (cold test 18, supersedes 12 m2's room scroll): the room never scrolls the drawing and its tools away; the
+    // temporary environment's status and logs scroll in a region of their own under it
+    expect(await page.evaluate(() => { const r = document.querySelector('.cb-room')!; return r.scrollHeight <= r.clientHeight + 1; }), 'the room keeps the drawing and its tools in view').toBe(true);
     const before = await mins();
     await view(page).locator('[data-cb-extend]').dblclick();
     await expect(view(page).locator('[data-cb-pvsaid]'), 'the new end is confirmed').toContainText('Extended: it now ends at', { timeout: 20_000 });

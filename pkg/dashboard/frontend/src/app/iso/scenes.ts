@@ -11,6 +11,9 @@ import { byEnvOrder, gateRecordOf, type Gate } from '../data/api/delivery.ts';
 import { checkCount, changeGates, gatesTone, gatesSaid, type Check, type CheckCount } from '../data/verdict.ts';
 
 const enc = encodeURIComponent;
+
+// RC40: the one mark list lives with the drawing's geometry (geo.ts MARKS), read by every Legend
+export { MARKS, markOf, type Mark } from './geo.ts';
 // the page tones (kit.ts) as the four isometric states; anything unrecognised is unknown
 const TONE: Record<string, St> = { err: 'breaking', warn: 'attention', unknown: 'unknown', inferred: 'unknown', none: 'unknown', ok: 'ok', reference: 'ok' };
 export const toneSt = (t?: string): St => TONE[t ?? ''] ?? 'unknown';

@@ -13,9 +13,10 @@ import (
 // TestOfferingSummariesInPlainWords: an offering's summary is the first line a
 // newcomer reads on its card in the builder's Add list and on Offerings, so it
 // says what the service gets, never which tool provides it (cold test 3 M1);
-// the adapter names the tool. The cache says when to pick it (M3).
+// the adapter names the tool, and the summary never says "adapter" or "binds" (builder cold test 18, R18-45: jargon a
+// newcomer does not know). The cache says when to pick it (M3).
 func TestOfferingSummariesInPlainWords(t *testing.T) {
-	jargon := regexp.MustCompile(`(?i)velero|\bcsi\b|external-dns|cert-manager|gateway api|valkey|nats|jetstream|kserve|gvisor|kata|openbao|external secrets|opentelemetry operator|\botlp\b|seaweedfs`)
+	jargon := regexp.MustCompile(`(?i)velero|\bcsi\b|external-dns|cert-manager|gateway api|valkey|nats|jetstream|kserve|gvisor|kata|openbao|external secrets|opentelemetry operator|\botlp\b|seaweedfs|\badapter\b|\bbinds?\b`)
 	summary := regexp.MustCompile(`(?m)^  summary: (.+)$`)
 	for _, e := range entries(source(t), catalogpack.KindOffering) {
 		b, err := os.ReadFile(filepath.Join(tree, e.Path, "pacto.yaml"))

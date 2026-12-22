@@ -9,6 +9,7 @@
   import { node, secretName, envSuggest, tlsOf, tlsVars, tlsSnippets, tlsSecret, dnsWords, replacedBy, type Canvas, type CEdge } from './canvas.ts';
   import { copyText } from '../../ui.svelte.ts';
   import { inCluster, portOf } from '../../data/prereq.ts';
+  import { tokensOf } from '../../iso/geo.ts';
 
   // fam: the offering's interface family (relational, keyValue), which names the client setting a certificate turns on
   // domain: the consuming service's business domain, which the promoter's names carry (resourceName)
@@ -78,6 +79,10 @@
   }
 </script>
 
+<!-- R18-47 (RC39): a long value or path breaks only after a '/', '_', '-' or '.' (geo.ts tokensOf, the drawings' one token
+     rule), never mid-word: '/etc/tls/postgresql-certificate/ca.crt', never 'postgr | esql' -->
+{#snippet tok(v: string)}{#each tokensOf(v) as t, i (i)}{t}<wbr />{/each}{/snippet}
+
 <h4 class="h4">What the app receives</h4>
 {#if why}<p class="more" data-cb-conn-unread>Pacto could not read what {offering} gives the app here: {why}</p>
 {:else if !conn}<p class="more">Reading what {offering} gives the app…</p>
@@ -89,7 +94,7 @@
   <p data-cb-conn-gets>Your app reads {total} environment {total > 1 ? 'variables' : 'variable'}, named exactly as the container sees them{tlsVarsAll.length ? `: Pacto delivers ${gets.length} and you add ${tlsVarsAll.length}` : ''}.</p>
   <p class="h4" data-cb-conn-pacto>Pacto delivers</p>
   <!-- cold test 8 C5: each row is the variable as the process reads it, its full example and the Secret key it comes from -->
-  <ul class="rows cb-vars" data-cb-conn-vars aria-label="Environment variables Pacto delivers">{#each conn.keys as k, i (k.key)}{@const ex = example(k.key)}<li data-cb-var-replaced={repl(k.key) || undefined}><code class="mono" title="The environment variable exactly as the container sees it">{gets[i]}={ex || '…'}</code><span class="more">from the Secret key <code class="mono">{k.key}</code>{#if repl(k.key)}; your app switches to <code class="mono">{repl(k.key)}</code>: see You change{/if}</span></li>{/each}</ul>
+  <ul class="rows cb-vars" data-cb-conn-vars aria-label="Environment variables Pacto delivers">{#each conn.keys as k, i (k.key)}{@const ex = example(k.key)}<li data-cb-var-replaced={repl(k.key) || undefined}><code class="mono" title="The environment variable exactly as the container sees it">{@render tok(`${gets[i]}=${ex || '…'}`)}</code><span class="more">from the Secret key <code class="mono">{k.key}</code>{#if repl(k.key)}; your app switches to <code class="mono">{repl(k.key)}</code>: see You change{/if}</span></li>{/each}</ul>
   <p class="more" data-cb-conn-how>Each arrives as an environment variable in every container of the workload, read from the Secret <span class="mono" data-cb-secret>{secret}</span> in {env}. Every environment has its own Secret with its own values; the variable names stay the same in each.</p>
   <!-- cold test 8 C6: what the certificate changes, from this connection's own values, split into what Pacto does and what
        the person changes in the workload, each with its snippet -->
@@ -101,8 +106,8 @@
       <li>The certificate for <code class="mono">{t.host}</code>{t.issuer ? `, signed by ${t.issuer}` : ''}, in the Secret <code class="mono" data-cb-tls-secret>{sec}</code> in {env}. Its key <code class="mono">ca.crt</code> is the CA file the app trusts.</li></ul>
     <p class="h4" data-cb-tls-you>You change</p>
     {#if switches.length}<p data-cb-tls-switch>Switch your app from {#each switches as x, i (x.from)}{i ? ' and ' : ''}<code class="mono">{x.from}</code> to <code class="mono">{x.to}</code>{/each}: the plain {switches.length > 1 ? 'variables connect' : 'variable connects'} without TLS.</p>{/if}
-    <p class="more" data-cb-tls-vars>Pacto does not edit your workload: add these {vs.length} {vs.length > 1 ? 'variables' : 'variable'} and the <code class="mono">ca.crt</code> mount at <code class="mono">{t.mount}</code> with the snippet below.{ss.length > 1 ? ' Each environment has its own Secret, so copy the snippet of each environment into its workload.' : ''} The password stays in its own variable.</p>
-    <ul class="rows cb-vars" aria-label="TLS variables you add">{#each vs as v (v.name)}<li><code class="mono">{v.name}={v.value}</code></li>{/each}</ul>
+    <p class="more" data-cb-tls-vars>Pacto does not edit your workload: add these {vs.length} {vs.length > 1 ? 'variables' : 'variable'} and the <code class="mono">ca.crt</code> mount at <code class="mono">{@render tok(t.mount)}</code> with the snippet below.{ss.length > 1 ? ' Each environment has its own Secret, so copy the snippet of each environment into its workload.' : ''} The password stays in its own variable.</p>
+    <ul class="rows cb-vars" aria-label="TLS variables you add">{#each vs as v (v.name)}<li><code class="mono">{@render tok(`${v.name}=${v.value}`)}</code></li>{/each}</ul>
     {#if ss.length > 1}<div class="seg" role="tablist" aria-label="Snippet for each environment" data-cb-tls-envs>{#each ss as x (x.env)}<button type="button" role="tab" aria-selected={x === cur} data-cb-tls-env={x.env} onclick={() => (snipEnv = x.env)}>{x.env}</button>{/each}</div>{/if}
     {#if cur}<pre class="code cb-snip" role={ss.length > 1 ? 'tabpanel' : undefined} data-cb-tls-snippet={cur.env}>{cur.text}</pre><p><button type="button" class="btn sm" data-cb-tls-copy onclick={() => copyText(cur.text, `Copied the workload snippet for ${cur.env}`)}>Copy the snippet{ss.length > 1 ? ` for ${cur.env}` : ''}</button></p>{/if}</div>{/each}
   <details class="cb-rename" data-cb-rename open={!!Object.keys(edge.env ?? {}).length}><summary>Use other variable names</summary>

@@ -4,7 +4,7 @@ service:
   version: 17.2.0
   domain: platform
   offering: postgresql
-  summary: Primary relational database for transactional data, on the adapter the platform binds per environment
+  summary: Primary relational database for transactional data; the platform picks where it runs in each environment
   implements:
     ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/postgresql@sha256:76410d568d706f20473ae3936a7c752ab88cccb2a2273382ae5698272455d285
   owner:
