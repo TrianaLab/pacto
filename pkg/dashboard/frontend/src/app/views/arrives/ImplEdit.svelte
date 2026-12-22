@@ -14,7 +14,7 @@
   import AgentPrompt from '../../AgentPrompt.svelte';
   import { openDialog } from '../../ui.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
-  import { plural } from '../../kit/kit.ts';
+  import { plural, andList } from '../../kit/kit.ts';
   import { forget } from '../../data/core.ts';
   import { api, type BlockPlan } from '../../../lib/api.ts';
   import { changeBlocked, PLATFORM, session } from '../../../lib/session.svelte.ts';
@@ -31,7 +31,8 @@
   import { adapterChoices, bindingEdit, bindingValues, platformFields, providedBy, scopeWords, choiceWord, confWords, type AdapterChoice, type Binding, type Implementation } from '../../data/api/canonical.ts';
   import { publishedSaid } from '../../kit/vocab.ts';
   import PlanFields from '../../kit/PlanFields.svelte';
-  import SchemaForm, { flat, valuesOf, labelOf, type JsonSchema } from '../../kit/SchemaForm.svelte';
+  import SchemaForm, { flat, valuesOf, labelOf, leaves, type JsonSchema } from '../../kit/SchemaForm.svelte';
+  import { validation } from '../../kit/validation.ts';
   import { planFields, filled, unfielded, refusalsOf } from '../../kit/planFields.ts';
   import type { Refusal } from '../../data/errors.ts';
 
@@ -71,6 +72,13 @@
   const listed = $derived((valuesOf(ACCOUNTS, vals).allowedAccounts as string[] | undefined) ?? []);
   const addAccount = (a: string) => { vals = flat({ allowedAccounts: [...listed.filter(Boolean), a] }); plan = null; };
   const form = $derived(mode === 'accounts' ? ACCOUNTS : schema);
+  // cold test 18 R18-10 (RC05): one validation result drives Plan: it stays off while a required field of the picked
+  // adapter is empty, says which beside it, and the form marks each empty one at once (eager)
+  const missing = $derived(mode === 'adapter' && schema ? leaves(schema).filter((l) => l.required && !String(vals[l.k] ?? '').trim()).map((l) => labelOf(l.k)) : []);
+  const check = $derived(validation([
+    ['adapter', mode === 'adapter' && !env && !ref.trim(), 'Pick an adapter to plan the change.'],
+    ['values', missing.length, `Fill in ${andList(missing)} to plan the change.`],
+  ]));
   const drawn = $derived(mode === 'accounts' ? ['allowedAccounts'] : [env ? `adapters.${env}.ref` : 'adapter', ...Object.keys(schema?.properties ?? {}).map((k) => at + k)]);
   const fields = $derived(planFields(refusals, drawn, extra));
   // a refusal at one of the form's fields shows there (SchemaForm given, an item's index read as its list); the rest above,
@@ -171,7 +179,7 @@
     <details class="md"><summary>Use an adapter reference</summary><label class="fld"><span>Adapter reference</span><input data-bind-ref={env || 'default'} bind:value={ref} oninput={reset} placeholder="oci://registry/adapter:1.0.0@sha256:…" autocomplete="off" spellcheck="false"></label></details>
     {#if env && !ref.trim()}<p class="more" data-bind-default>{env} drops its own adapter and uses the default one. The plan removes the values only its own adapter took and lists them.</p>{/if}
     {#if schemaWhy}<p class="more" role="status" data-bind-schema="unread">Pacto could not read this adapter's fields ({schemaWhy}); plan it to see what it needs.</p>{/if}{/if}{/if}
-  {#if done}{:else if form && Object.keys(form.properties ?? {}).length}<SchemaForm schema={form} bind:vals check={null} unchecked="" at={mode === 'accounts' ? '' : at} {given} name={(k) => 'b.' + k} onset={() => { plan = null; }} />
+  {#if done}{:else if form && Object.keys(form.properties ?? {}).length}<SchemaForm schema={form} bind:vals eager={mode === 'adapter'} check={null} unchecked="" at={mode === 'accounts' ? '' : at} {given} name={(k) => 'b.' + k} onset={() => { plan = null; }} />
   {:else if mode === 'adapter' && schema}<p class="more" data-bind-nofields>This adapter takes no platform values.</p>{/if}
   {#if !done}<PlanFields {fields} bind:values={extra} onchange={() => { plan = null; }} />{/if}
   {#each loose as r, i (i)}<RefusalNote {r} />{/each}
@@ -184,7 +192,7 @@
     {#if plan.impact?.length}<ul class="rows">{#each plan.impact as a (a.service)}<li><span class="t1">{a.service}</span><span class="s">{a.why}</span></li>{/each}</ul>{/if}
     {/if}
   <details class="md"><summary>Code</summary><p class="more mono">{cli}</p>{#each checks.filter((c) => c.path || isCli(c.next ?? '')) as c (c.code + (c.path ?? ''))}<p class="more mono" data-check-code={c.code}>{c.path ?? ''}{c.next && isCli(c.next) ? ` · ${c.next}` : ''}</p>{/each}{#if plan && !done}<pre class="code">{planCode(plan)}</pre>{/if}</details>
-  <div class="actions">{#if plan?.intentDigest && !done}<button type="button" class="btn primary" data-bind-pub="1" disabled={busy} onclick={publish}>{prop ? proposeVerb(prop) : `Publish the ${what}`}</button>{:else if !done}<button type="button" class="btn primary" data-bind-plan="1" disabled={busy || (mode === 'adapter' && !env && !ref.trim()) || unchanged} onclick={preview}>Plan the change</button>{/if}<AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button>{#if mode === 'adapter' && !env && !ref.trim()}<span class="more" data-why-disabled>Pick an adapter to plan the change.</span>{:else if unchanged && !done}<span class="more" data-why-disabled>This is what {name} binds now: pick another adapter or change a value to plan a change.</span>{/if}</div>
+  <div class="actions">{#if plan?.intentDigest && !done}<button type="button" class="btn primary" data-bind-pub="1" disabled={busy} onclick={publish}>{prop ? proposeVerb(prop) : `Publish the ${what}`}</button>{:else if !done}<button type="button" class="btn primary" data-bind-plan="1" disabled={busy || !check.ok || unchanged} onclick={preview}>Plan the change</button>{/if}<AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button>{#if !check.ok && !done}<span class="more" data-why-disabled>{check.why}</span>{:else if unchanged && !done}<span class="more" data-why-disabled>This is what {name} binds now: pick another adapter or change a value to plan a change.</span>{/if}</div>
 {/snippet}
 
 <Impl {impl} {name} {asks} {lv} pending={myDraft?.fields ?? []}>

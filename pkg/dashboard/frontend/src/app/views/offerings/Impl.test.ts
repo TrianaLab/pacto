@@ -188,6 +188,21 @@ it('counts the services an adapter change moves', async () => {
   expect(movesSaid(68, ['test', 'prod'], ['test', 'prod'])).toBe('68 services move, in test and prod.');
 });
 
+// cold test 18 R18-10 (RC05): Plan stays off while a required field of the picked adapter is empty and says which
+it('keeps Plan off and names the empty required fields of the picked adapter', async () => {
+  vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [{ kind: 'interface', key: 'postgresql', label: 'postgresql', canonical: { adapters: ['acme/aws-rds'], offerings: [] } }] } as never);
+  vi.spyOn(api, 'fleetEntityDetail').mockRejectedValue(new Error('unread'));
+  vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [{ kind: 'adapter', name: 'aws-rds', ref: 'oci://r/aws-rds:2.0.0@sha256:z' }] } as never);
+  vi.spyOn(api, 'blockGet').mockResolvedValue({ kind: 'adapter', name: 'aws-rds', ref: 'x', inputSchema: { type: 'object', required: ['region', 'subnetGroup'], properties: { region: { type: 'string', 'x-pacto-owner': 'platform' }, subnetGroup: { type: 'string', 'x-pacto-owner': 'platform' } } } } as never);
+  at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } });
+  at(ImplEdit as never, { impl, name: 'postgresql', bind: 'prod', users: 64, envs: ['test', 'prod'] }); await settle();
+  await vi.waitFor(() => expect(document.querySelectorAll('[role=dialog] [data-bind-pick] option').length).toBe(2));
+  const pick = document.querySelector<HTMLSelectElement>('[role=dialog] [data-bind-pick]')!;
+  pick.value = 'oci://r/aws-rds:2.0.0@sha256:z'; pick.dispatchEvent(new Event('change', { bubbles: true })); await settle();
+  await vi.waitFor(() => expect(document.querySelector('[role=dialog] [data-why-disabled]')?.textContent).toMatch(/^Fill in .*region.* and .*subnet group.* to plan the change\.$/i));
+  expect(document.querySelector<HTMLButtonElement>('[role=dialog] [data-bind-plan]')!.disabled).toBe(true);
+});
+
 // cold test 12 C22, 13 C24: the plan's checks read one line each, with the field and the next step, never one paragraph
 it('lists each check the plan could not pass alone on its own line, with its field path and next step', async () => {
   vi.spyOn(api, 'blockGet').mockResolvedValue({ kind: 'adapter', name: 'aws-rds', ref: 'x', inputSchema: { type: 'object', properties: {} } } as never);

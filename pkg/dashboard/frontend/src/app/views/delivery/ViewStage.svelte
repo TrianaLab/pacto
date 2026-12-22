@@ -83,7 +83,7 @@
   // a change waiting here for a person always waits for that person, whatever the gates say (flow audit B4)
   // a freeze holds every promotion until a person unfreezes the Stage (unified audit round 1, U11, RC10: holds count as
   // blocking), and a gate nothing runs yet holds nothing
-  const nextSaid = $derived(nextPromotionSaid(gates, { frozen: S.frozen, decision: !!dec }));
+  const nextSaid = $derived(nextPromotionSaid(gates, { frozen: !!S.frozen, decision: !!dec }));
   const notOk = $derived(S.hist.filter((h) => outcomeTone(h.outcome) === 'err').length);
 </script>
 
