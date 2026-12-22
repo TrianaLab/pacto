@@ -1,7 +1,7 @@
 <script lang="ts">
   import { decLabel } from '../../kit/words.ts';
   import DataStores from './DataStores.svelte';
-  import { prereqsOf, blocksOfRevision, answersIn, openSaid } from '../../data/prereq.ts';
+  import { answersIn, openSaid, routeSaid, waitsOn, type Prereq } from '../../data/prereq.ts';
   import Prereqs from '../../kit/Prereqs.svelte';
   import LogView from '../../kit/LogView.svelte';
   import { storesOf, dataOfferings, dataSummary, waitsIn, dataClaims, type Store } from '../../data/api/databox.ts';
@@ -57,10 +57,11 @@
   import { attention, todoOf, nextOf } from '../../data/attention.svelte.ts';
   import NextStep from '../../kit/NextStep.svelte';
   import { fixLineOf } from '../../data/fix.ts';
-  import { boxesOf, routesOf, attachmentsOf, gatewayFacts, type GatewayFacts, type RouteFacts } from '../../data/api/databox.ts';
+  import { boxesOf, routesOf, attachmentsOf, gatewayFacts, prereqsFor, type GatewayFacts, type RouteFacts } from '../../data/api/databox.ts';
   import { routeStatus, domainWords } from '../arrives/canvas.ts';
   import { previewsOf } from '../../data/previews.ts';
   import { untrack } from 'svelte';
+  import { live } from '../../data/live.svelte.ts';
   let { m }: { m: ServiceModel } = $props();
   const p = $derived(q());
   // this service's part of the one attention answer: '2 of the payments team's 21'
@@ -126,7 +127,7 @@
     // cold test 10 C16: where the version that has the route runs, each environment's declared address and the interface in
     // words; a route of a version not delivered anywhere yet says so
     const runs = versionRunsIn(m, m.version);
-    const rt = via.filter((r) => !ds.some((d) => d.name === r.gateway)).map((r): Use => { const what = r.iface ? `its ${r.iface} interface` : 'its traffic'; return { name: r.gateway, href: detailHref('svc', r.gateway), ...(m.undelivered && !runs.length ? { tone: 'wait', word: 'Not delivered', what: `routes ${what} through it once ${m.undelivered} is delivered` } : routeStatus(what, gwOf[r.gateway] ? { name: r.gateway, ...gwOf[r.gateway] } : undefined, runs, runs.map((env) => ({ env, host: r.byEnv[env] || r.host })))) }; });
+    const rt = via.filter((r) => !ds.some((d) => d.name === r.gateway)).map((r): Use => { const what = r.iface ? `its ${r.iface} interface` : 'its traffic'; return { name: r.gateway, href: detailHref('svc', r.gateway), ...(m.undelivered && !runs.length ? { tone: 'wait', word: 'Not delivered', what: `routes ${what} through it once ${m.undelivered} is delivered${routeSaid(prereqs, r.route) ? `; even then: ${routeSaid(prereqs, r.route)}` : ''}` } : routeStatus(what, gwOf[r.gateway] ? { name: r.gateway, ...gwOf[r.gateway] } : undefined, runs, runs.map((env) => ({ env, host: r.byEnv[env] || r.host })), routeSaid(prereqs, r.route))) }; });
     return [...cl, ...ds, ...rt];
   });
 
@@ -181,14 +182,16 @@
   // cold test 14 B3 and C10: what the published version needs that Pacto does not make, from the one rule review and the
   // approve dialog read (data/prereq.ts); an address answers only where its gateway runs too
   // cold test 15 C1: the words follow the delivery state: a version that runs reads what fails now, never "before you deliver"
-  const prereqs = $derived(prereqsOf(blocksOfRevision(boxes), { svc: m.name, envs: order, gateways: Object.fromEntries(via.map((x) => [x.gateway, gwOf[x.gateway]])), owner: m.team, delivered: !m.undelivered }));
+  // cold test 17 B2: the same loader the approve dialog and the decision page read (prereqsFor), read again on every write
+  let prereqs = $state<Prereq[]>([]);
+  // (a read that answers after the page left or moved on is dropped: on, never the page's props read after it unmounts)
+  $effect(() => { const n = m.name, envs = [...order], delivered = !m.undelivered; let on = true; void live.tick; untrack(() => void prereqsFor(n, { envs, delivered }).then((x) => { if (on) prereqs = x; }, () => {})); return () => { on = false; }; });
   // cold test 14 B3: a prerequisite still open is said in the verdict, so the page never reads OK over its warning
   // cold test 16 C1: compliant with a to-do still open reads "Compliant, 1 open to-do" in the verdict and on the runtime
   // mark, until the finding resolves (runtime evidence shows the change), never a plain OK
-  const preSaid = $derived.by(() => { const o = openSaid(prereqs); return o ? `${m.status?.worst === 'ok' ? `Compliant, ${o}` : `${o[0].toUpperCase()}${o.slice(1)}`}: see Needs something Pacto does not make.` : ''; });
-  // cold test 17 C3: the open to-dos are their own sentence and a link to the section that lists them, never text run into
-  // the sentence before ("…1.5.0 1 open to-do")
-  const preTodo = $derived(preSaid ? { text: preSaid, section: 's-pre-h' } : null);
+  // cold test 17 C3: the tile names the top finding, and the count is its own sentence, a control to the section
+  const preSaid = $derived.by(() => { const o = openSaid(prereqs), top = prereqs.find((p) => p.state === 'open'); return o && top ? `${m.status?.worst === 'ok' ? `Compliant, ${o}` : `${o[0].toUpperCase()}${o.slice(1)}`}: ${top.short}` : ''; });
+  const preTodo = $derived(preSaid ? { text: `${preSaid}.`, to: 's-pre-h' } : undefined);
   const status4 = $derived(m.status && preSaid && m.status.dims.runtime.s === 'ok' ? { ...m.status, dims: { ...m.status.dims, runtime: { s: 'warn' as const, r: preSaid } } } : m.status);
   // each part of the verdict is a sentence of its own, ended once, so two never run together
   const sentences = (xs: (string | undefined)[]) => xs.map((x) => (x ?? '').trim()).filter(Boolean).map((x) => (/[.!?:]$/.test(x) ? x : x + '.')).join(' ');
@@ -196,11 +199,11 @@
   // cold test 14 B3: each certificate's issued and reachable state once delivered: issued is its claim's phase, reachable is
   // issued with no prerequisite of the rule left open on it
   const certs = $derived(boxes.filter((b) => b.values.host && b.values.issuer).map((b) => {
-    const ph = m.claims.find((c) => c.offering === b.offering)?.phase ?? '', open = prereqs.some((p) => p.block === b.name);
-    const [tone, word] = ph === 'ready' ? (open ? ['warn', 'Issued, not reachable yet'] : ['ok', 'Issued and reachable']) : ph === 'failed' ? ['err', 'Not issued: a problem'] : ph ? ['warn', 'Being issued'] : ['unknown', m.undelivered ? `Not issued yet: ${m.undelivered} is not delivered` : 'Not issued yet: nothing reports on it'];
+    const ph = m.claims.find((c) => c.offering === b.offering)?.phase ?? '', open = prereqs.some((p) => p.block === b.name && p.state === 'open');
+    const [tone, word] = ph === 'ready' ? (open ? ['warn', `Issued, not reachable yet: ${prereqs.filter((p) => p.block === b.name && p.state === 'open').map((p) => p.short).join(', ')}`] : ['ok', 'Issued and reachable']) : ph === 'failed' ? ['err', 'Not issued: a problem'] : ph ? ['warn', 'Being issued'] : ['unknown', m.undelivered ? `Not issued yet: ${m.undelivered} is not delivered` : 'Not issued yet: nothing reports on it'];
     return { name: b.name, host: b.values.host, on: boxes.find((t) => t.uses.includes(b.name))?.name ?? m.name, tone, word };
   }));
-  const addrs = $derived((ladderRows(m)?.rows ?? []).flatMap((r) => via.map((x) => ({ env: r.env, gw: x.gateway, host: x.byEnv[r.env] || (x.host.startsWith('*') ? '' : x.host), runs: r.vers.includes(m.version), gwRuns: answersIn(prereqs, x.route, r.env) }))).filter((a) => a.host).map((a) => ({ ...a, live: a.runs && a.gwRuns })));
+  const addrs = $derived((ladderRows(m)?.rows ?? []).flatMap((r) => via.map((x) => ({ env: r.env, gw: x.gateway, host: x.byEnv[r.env] || (x.host.startsWith('*') ? '' : x.host), runs: r.vers.includes(m.version), gwRuns: answersIn(prereqs, x.route, r.env), waits: waitsOn(prereqs, x.route, r.env) }))).filter((a) => a.host).map((a) => ({ ...a, live: a.runs && a.gwRuns })));
   // cold test 13 C16: its logs in each environment it runs in (ladder order), read in the page when the person picks one
   const logNs = $derived([...new Map(m.targets.filter((t) => t.env && t.ns).sort((a, b) => order.indexOf(a.env) - order.indexOf(b.env)).map((t) => [t.env, { env: t.env, ns: t.ns }] as const)).values()]);
   let logAt = $state('');
@@ -230,14 +233,14 @@
 {#if tab === 'overview'}
 <Strip4 name={m.name} status={status4} headline={false} />
 <PendingDrafts kind="service" name={m.name} />
-<SvcLadder {m} title="Where it runs" waits={waitsIn(Array.isArray(stores) ? stores : null)} />
+<SvcLadder {m} title="Where it runs" waits={waitsIn(Array.isArray(stores) ? stores : null)} todos={Object.fromEntries(versionRunsIn(m, m.version).flatMap((e) => { const o = openSaid(prereqs.filter((p) => !p.env || p.env.split(',').includes(e))); return o ? [[e, o]] : []; }))} />
 <!-- cold test 12 C12, 13 B6: the Data section always sits here, near the top beside where it runs, whatever it holds and
      however the reads land, so it never moves between loads -->
 <!-- cold test 14 C10: a shared gateway holding no data shows no data empty state -->
 {#if !(gw && Array.isArray(stores) && !stores.length)}<DataStores svc={m.name} add={mayEdit} given={stores} {order} claimed={loose} />{/if}
-{#if addrs.length}<section class="sec" aria-labelledby="s-addr-h" data-svc-addr><h2 class="h4" id="s-addr-h">Public address</h2><ul class="rows">{#each addrs as a (a.env + a.host)}<li data-svc-addr-env={a.env}><span class="t1">In {a.env}</span><span class="s">{#if a.live}<a href="https://{a.host}/" rel="noopener noreferrer" target="_blank" data-svc-addr-link>https://{a.host}/</a>{:else}<span class="mono">https://{a.host}/</span> answers once {!a.gwRuns ? `${a.gw} runs in ${a.env}` : `${m.name} ${m.version} reaches ${a.env}`}{/if}</span></li>{/each}</ul></section>{/if}
+{#if addrs.length}<section class="sec" aria-labelledby="s-addr-h" data-svc-addr><h2 class="h4" id="s-addr-h">Public address</h2><ul class="rows">{#each addrs as a (a.env + a.host)}<li data-svc-addr-env={a.env}><span class="t1">In {a.env}</span><span class="s">{#if a.live}<a href="https://{a.host}/" rel="noopener noreferrer" target="_blank" data-svc-addr-link>https://{a.host}/</a>{:else}<span class="mono">https://{a.host}/</span> {!a.gwRuns ? `does not answer yet: ${a.waits}` : `answers once ${m.name} ${m.version} reaches ${a.env}`}{/if}</span></li>{/each}</ul></section>{/if}
 {#if certs.length}<section class="sec" aria-labelledby="s-cert-h" data-svc-certs><h2 class="h4" id="s-cert-h">Certificates</h2><ul class="rows">{#each certs as x (x.name)}<li data-svc-cert={x.name}><span class="t1">{x.name}</span><span class="r"><Sw status={x.tone} word={x.word} /></span><span class="s">for <code class="mono">{x.host}</code> on {x.on}</span></li>{/each}</ul></section>{/if}
-{#if prereqs.length}<section class="sec" aria-labelledby="s-pre-h" data-svc-prereqs={prereqs.length}><h2 class="h4" id="s-pre-h">Needs something Pacto does not make</h2><Prereqs ps={prereqs} /></section>{/if}
+{#if prereqs.length}<section class="sec" aria-labelledby="s-pre-h" data-svc-prereqs={prereqs.length}><h2 class="h4" id="s-pre-h" tabindex="-1">Needs something Pacto does not make</h2><Prereqs ps={prereqs} /></section>{/if}
 {#if m.undelivered && next}<NextStep n={next} here="#/services/{enc}" />{/if}
 <TodoRail probs={m.problems} of={{ name: m.name, keep: (x) => x.svc === m.name }}>{#snippet drawing()}<div id="svc-map"><Fig cls="fig-fleet" question="What is around {m.name}, and does every version fit?" {answer}><FleetMap svc={m} scope={scopeQuery()} /></Fig></div>{/snippet}</TodoRail>
 <div class="grid g2 svc-uses">

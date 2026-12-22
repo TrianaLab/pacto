@@ -172,7 +172,8 @@ export function isoDlv(env: Env | null, service: string, targets: Placed[] = [],
   const order = platform ?? envOrderOf(env);
   const ladderOf = (rows: IsoDlv['rows']) => ladders.find((l) => rows.some((r) => l.path.includes(r.env))) ?? null;
   const rolling = [...new Set((env?.moving ?? []).filter((m) => m.service === service && m.state !== 'waiting').map((m) => m.environment))];
-  const rows = (env?.environments ?? []).filter((r) => r.service === service).map((r) => ({ env: r.environment, cluster: r.cluster || 'this cluster', held: r.failed || r.frozen || r.held > 0, unknown: !!r.heldUnknown, ver: r.version ?? '', wait: r.held > 0 ? waitSubject(r) : '' }));
+  // cold test 17 C9: a data operation that waits (a restore) has its own slot (the ladder's waits), never the release gate's
+  const rows = (env?.environments ?? []).filter((r) => r.service === service).map((r) => { const rel = r.held > 0 && heldIsRelease(r); return { env: r.environment, cluster: r.cluster || 'this cluster', held: r.failed || r.frozen || rel, unknown: !!r.heldUnknown, ver: r.version ?? '', wait: rel ? waitSubject(r) : '' }; });
   if (rows.length) { const lad = ladderOf(rows); return { ladder: lad && { id: lad.id, name: lad.name, path: lad.path, gates: lad.gates }, rows, order, from: 'stages', why: '', rolling }; }
   const seen = new Set<string>();
   const placed = targets.filter((t) => t.env && !seen.has(t.env + '|' + t.cluster) && !!seen.add(t.env + '|' + t.cluster)).map((t) => ({ env: t.env, cluster: t.cluster, held: false, unknown: false, ver: t.version }));
@@ -711,6 +712,11 @@ let held: Pending[] = [];
 export const heldNow = () => held;
 // what waits on a Stage, named from its decision record (cold test 14 C9, 15 M7): a promotion by the version it brings, any
 // other request by what it is and who asked ('the restore asked by Alice'); '' when the record is not read
+// whether what waits on a Stage is a release (a promotion, or nothing Pacto can name), not a one-off data operation
+export function heldIsRelease(r: { namespace?: string; heldOperation?: string }): boolean {
+  const h = held.find((x) => x.namespace === r.namespace && x.name === r.heldOperation);
+  return !h || !h.type || isPromote(h.type);
+}
 export function waitSubject(r: { namespace?: string; heldOperation?: string; candidateVersion?: string }): string {
   const h = held.find((x) => x.namespace === r.namespace && x.name === r.heldOperation);
   if (!h || !h.type || isPromote(h.type)) return r.candidateVersion ?? h?.toVersion ?? '';

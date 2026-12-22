@@ -606,7 +606,7 @@ describe('the canvas model (#452 Lane M)', () => {
       { k: 'note', kind: 'any' },
     ] as never });
     // C7 (cold test 3): the database's own retention is said once as what it is, the write-ahead log, and what a backup adds
-    expect(youGet(pg)).toBe('class small, storage 10 GiB, version 16, point-in-time restore needs a backup bucket');
+    expect(youGet(pg)).toBe('class small, storage 10 GiB, version 16, point-in-time restore needs a backup bucket: it returns to any moment, where a restore returns only to a finished backup, and no bucket is set yet');
     // cold test 11 B3: the log is promised only with the bucket it is archived in
     expect(youGet(pg, { backupBucket: 'archive' })).toBe('class small, storage 10 GiB, version 16, its changes recorded in archive for 7 days, so it can return to any moment up to 7 days back (a backup block adds scheduled copies kept elsewhere)');
     // a backup's schedule in words first, never raw cron, and its method by the label its schema gives (cold test 11 C16)
@@ -1162,5 +1162,15 @@ describe('cold test 16 B1: every generated snippet', () => {
   it('the check finds $(VAR) outside env values, command and args', () => {
     expect(unexpanded('env:\n  - name: A\n    value: "$(B)"\ncommand: ["sh", "$(X)"]\nargs:\n  - $(Y)\n')).toEqual([]);
     expect(unexpanded('volumes:\n  - name: v\n    secret:\n      secretName: a-$(ENVIRONMENT)-tls\n')).toEqual(['volumes.0.secret.secretName']);
+  });
+});
+
+// cold test 17 B2: a dependency row on a route shows one combined status, never a green check over an open finding
+import { routeStatus as rs17 } from './canvas.ts';
+describe('cold test 17 B2: the route row reads its open findings', () => {
+  it('says the combined status with the findings, and the plain route only once none is open', () => {
+    const gw = { name: 'edge-gateway', owner: 'bookings', envs: ['test', 'prod'] };
+    expect(rs17('its api interface', gw, ['test'], 'a.b', 'route configured, edge-gateway not running in test yet, address does not answer')).toEqual({ tone: 'warn', word: 'Not answering yet', what: 'routes its api interface through it: route configured, edge-gateway not running in test yet, address does not answer' });
+    expect(rs17('its api interface', gw, ['test'], 'a.b').tone).toBe('ok');
   });
 });

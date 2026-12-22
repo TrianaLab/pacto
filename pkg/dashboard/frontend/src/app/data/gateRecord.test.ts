@@ -122,3 +122,14 @@ describe('cold test 10 C10: a one-off operation is no promotion', () => {
     expect(decisionOf(op([]), modelOf(ENV, null), ENV, null).where.map((s) => s.name)).toEqual(['test', 'prod']);
   });
 });
+
+// cold test 17 C3: an environment card reads the open to-dos the runtime tile counts, so it never says plain compliant
+// beside a tile that names a finding
+describe('the ladder cards read the one finding list', () => {
+  it('says the open to-dos beside the compliance of an environment, and nothing where none is open', async () => {
+    const d = put(SvcLadder, { m: { name: 'hooks', version: '1.9.0', targets: [], dlv: { ladder: { id: 'web', name: 'web', path: ['test', 'prod'], gates: {} }, rows: [{ env: 'test', cluster: 'c', held: false, unknown: false, ver: '1.9.0' }, { env: 'prod', cluster: 'c', held: false, unknown: false, ver: '1.8.0' }], from: 'stages', why: '' } }, todos: { test: '1 open to-do' } });
+    await settle();
+    expect(d.querySelector('[data-rung="test"]')!.textContent).toContain(', 1 open to-do');
+    expect(d.querySelector('[data-rung="prod"]')!.textContent).not.toContain('open to-do');
+  });
+});

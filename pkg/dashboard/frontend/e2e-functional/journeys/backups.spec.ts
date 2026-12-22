@@ -95,7 +95,7 @@ test.describe('UC-BACKUP', () => {
     const d = page.locator('[role=dialog]');
     await expect(d).toContainText('Restore database (subscriptions, ', { timeout: 20_000 });
     // the backups to pick from are the box's own succeeded runs, the database backup that holds the box itself first (U40)
-    await expect(d.locator('select[data-opf=snap] option').first()).toHaveText(/\(database backup /, { timeout: 10_000 });
+    await expect(d.locator('select[data-opf=snap] option').first()).toHaveText(/\(database backup\)/, { timeout: 10_000 });
     await d.locator('input[data-opf=from][value=pitr]').check(); clicks++;
     const t = new Date((await page.evaluate(() => Date.now())) - 864e5); t.setMinutes(0, 0, 0); // the demo runs on its own fixed clock
     const pad = (n: number) => String(n).padStart(2, '0');

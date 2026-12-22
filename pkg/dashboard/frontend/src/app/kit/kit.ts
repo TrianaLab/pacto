@@ -3,6 +3,7 @@
 import { pathOf, nav } from '../ui.svelte.ts';
 import { LEXICON, ALIASES } from './vocab.ts';
 import { personName } from '../../lib/format.ts';
+import { noteShown } from '../../lib/live.svelte.ts';
 
 export { pathOf };
 export type State = 'err' | 'warn' | 'unknown' | 'ok' | 'reference' | 'inferred' | 'external';
@@ -42,7 +43,7 @@ export const srcKind = (id: string) => id.replace(/-[0-9a-f]{8}-[0-9a-f]{4}-[0-9
 const CLASS_WORDS: Record<string, string> = { BREAKING: 'breaking', POTENTIAL_BREAKING: 'potentially breaking', NON_BREAKING: 'non-breaking' };
 export const classWords = (s: string) => s.replace(/\b(?:NON_BREAKING|POTENTIAL_BREAKING|BREAKING)\b/g, (m) => CLASS_WORDS[m]);
 // asOfText for a server asOf, as every other time reads (localStamp, cold test 15 M3): "2026-11-22 09:40"; no asOf, no text.
-export const asOfText = (iso?: string) => (iso ? localStamp(iso) : '');
+export const asOfText = (iso?: string) => (iso ? stampOf(iso) : '');
 // A time as the reader's clock reads it, "YYYY-MM-DD HH:MM" on 24 hours, like the header's as-of: the one way every page
 // writes a time (cold test 5 B3, M10: the builder, Delivery and the Audit log); what is no time comes back as is.
 // the reader's time zone, named once beside a list of times (cold test 11 C9): every time the dashboard writes is on the
@@ -55,7 +56,10 @@ export const localStampAt = (t: number) => (Number.isFinite(t) ? localStamp(new 
 export const localTime = (t: number) => localStampAt(t).slice(11, 16);
 // the day of a time on the reader's clock, "YYYY-MM-DD", as localStamp writes it
 export const localDay = (t: number) => localStampAt(t).slice(0, 10);
-export const localStamp = (iso?: string) => { const t = Date.parse(iso ?? ''); return Number.isNaN(t) ? (iso ?? '') : new Date(t - new Date(t).getTimezoneOffset() * 6e4).toISOString().slice(0, 16).replace('T', ' '); };
+// (cold test 17 C2: each time it writes is a record the page shows, which its as-of never trails: noteShown)
+export const localStamp = (iso?: string) => { const t = Date.parse(iso ?? ''); if (!Number.isNaN(t)) noteShown(t); return stampOf(iso); };
+// the same text, noting nothing: the as-of itself is no record
+const stampOf = (iso?: string) => { const t = Date.parse(iso ?? ''); return Number.isNaN(t) ? (iso ?? '') : new Date(t - new Date(t).getTimezoneOffset() * 6e4).toISOString().slice(0, 16).replace('T', ' '); };
 // money is an amount in its currency code, cents only under 10 (the reader's locale)
 export const money = (v: number, cur: string) => new Intl.NumberFormat(undefined, { style: 'currency', currency: cur, currencyDisplay: 'code', maximumFractionDigits: v < 10 ? 2 : 0 }).format(v);
 export const compact = (n: number) => (n > 999 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'K' : String(n));
