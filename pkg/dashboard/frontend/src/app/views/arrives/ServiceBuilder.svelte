@@ -406,7 +406,9 @@
   // ── live refusals: the same plans, read again 400 ms after each change, mark the blocks they refuse ──
   const probe = createBlockFlow(changes, { named: true });
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const queuePlan = () => { clearTimeout(timer); timer = setTimeout(() => { if (sentences.length) void probe.preview(); else probe.reset(); }, 400); };
+  // stale: an edit queued a new check, so the last check's answers are about a draft that is gone and never show meanwhile
+  let stale = $state(false);
+  const queuePlan = () => { clearTimeout(timer); stale = true; timer = setTimeout(() => { stale = false; if (sentences.length) void probe.preview(); else probe.reset(); }, 400); };
   // a required value the block's panel already asks for (Fill in …, data-cb-missing) and the changes name (blocked): the
   // plan's refusal of the same value says it again with no way forward, so it shows only where the builder cannot see it
   const missKeys = $derived(new Set(missingOf(c, offs, true).flatMap((x) => x.keys)));
@@ -1388,7 +1390,7 @@
         <ul class="rows" data-cb-conns>{#each cs as x (x.id)}{@const k = c.edges.find((e) => e.id === x.id)?.kind}<li><button type="button" class="linkb" data-cb-conn={x.text} onclick={() => { sel = x.id; selE(); }}>{x.text}</button><small class="more cb-connw">{k === 'claim' ? 'Select it to see what the app receives' : 'Select it to see it or remove it'}</small></li>{/each}</ul>{/if}{/if}
       {#if blocked && !items.some((x) => x.text === blocked.message)}{@const bn = (pairs ? looseOf(c, pairs, offs)[0]?.node : undefined) ?? missingOf(c, offs)[0]?.node}<p class="callout warn" role="status" data-cb-blocked>{blocked.message}{#if bn} <button type="button" class="btn sm" data-cb-blockedgo onclick={() => pickItem(bn.id)}>Select {bn.name}</button>{/if}</p>{/if}
       {#if items.length && runsIn.length && !runsIn.some((e) => /prod/.test(e)) && c.edges.some((e) => !e.pub && e.kind === 'claim')}<p class="more" data-cb-noprod>{scope} runs in {runsIn.join(' and ')} only: what it gets reaches prod once {scope} runs there.</p>{/if}
-      {@const perrs = probe.errs.filter((r) => r.message !== blocked?.message && !saidHere(r))}{#if perrs.length}<ul class="rows" role={perrs.some((r) => r.code !== 'Reading') ? 'alert' : 'status'}>{#each perrs as r (r.code + r.message)}<li>{#if r.code === 'Reading'}<span class="g g-wait spin" aria-hidden="true">⧗</span> Checking… {r.message}{:else}<span data-code={r.code}>{plainRefusal({ code: r.code, path: r.path ?? '', message: r.message }, labelOf)}</span>{/if}</li>{/each}</ul>{/if}
+      {@const perrs = stale ? [] : probe.errs.filter((r) => r.message !== blocked?.message && !saidHere(r))}{#if perrs.length}<ul class="rows" role={perrs.some((r) => r.code !== 'Reading') ? 'alert' : 'status'}>{#each perrs as r (r.code + r.message)}<li>{#if r.code === 'Reading'}<span class="g g-wait spin" aria-hidden="true">⧗</span> Checking… {r.message}{:else}<span data-code={r.code}>{plainRefusal({ code: r.code, path: r.path ?? '', message: r.message }, labelOf)}</span>{/if}</li>{/each}</ul>{/if}
     {/if}
   </aside>{/if}
 </div>
