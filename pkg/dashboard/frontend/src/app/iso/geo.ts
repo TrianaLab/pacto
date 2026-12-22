@@ -155,6 +155,20 @@ export const EDGE_COL: Record<string, string> = { calls: 'var(--c-accent)', call
 export type St = 'ok' | 'attention' | 'unknown' | 'breaking';
 export const ST_WORD: Record<St, string> = { ok: 'OK', attention: 'Problem', unknown: 'Unknown', breaking: 'Breaking' };
 export const ST_G: Partial<Record<St, string>> = { attention: '▲', unknown: '?', breaking: '✕' };
+// RC40 (unified audit round 2 V43, cold test 18 R18-36), the one mark list: every mark a drawing puts on a block or its
+// plate, with the words its tooltip and the Legend say. The Legend renders exactly this list (IsoStage; kit/Legend takes
+// it too, re-exported by scenes.ts), and iso.test.ts fails a glyph a drawing draws that this list does not explain. edit: shown only while editing.
+export type Mark = { k: string; g: string; text: string; edit?: boolean };
+export const MARKS: readonly Mark[] = [
+  { k: 'port', g: '◯', text: 'Ring at a block\'s corner: drag it onto another block to connect them', edit: true },
+  { k: 'attention', g: '▲', text: 'Problem: select the block to see what needs a look' },
+  { k: 'unknown', g: '?', text: 'Unknown: Pacto cannot read its state yet' },
+  { k: 'breaking', g: '✕', text: 'Breaking, refused or failed: select the block to see why' },
+  { k: 'wait', g: '⧗', text: 'Published, not running here yet' },
+  { k: 'backup-ok', g: '✓', text: 'Its newest backup succeeded' },
+  { k: 'sel', g: '◇', text: 'Outline on the ground: the block you selected' },
+];
+export const markOf = (g: string) => MARKS.find((m) => m.g === g);
 // a model's name on its plate: one line, or two broken after a '-', '_', '.', '/' or space (#600 M15r), so a long name
 // reads whole instead of ending in an ellipsis. RC39 (unified audit round 2 V39a): a token never breaks mid-string: a
 // line holds whole tokens up to n (a single longer token stands whole, the plate widens), and what two lines cannot hold

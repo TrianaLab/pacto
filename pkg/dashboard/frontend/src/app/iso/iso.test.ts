@@ -809,3 +809,20 @@ describe('RC39 plate labels never break a token', () => {
     }
   });
 });
+
+// RC40 (unified audit round 2 V43, R18-36): every glyph a drawing draws on a block or plate is in the one mark list the
+// Legend renders, so no ring or icon goes unexplained
+describe('RC40 one mark list', () => {
+  it('explains every state glyph, the builder glyphs and the backup marks', async () => {
+    const { MARKS, ST_G } = await import('./geo.ts');
+    const { readFileSync } = await import('node:fs');
+    const gs = new Set(MARKS.map((m) => m.g));
+    for (const g of Object.values(ST_G)) expect(gs, `state glyph ${g}`).toContain(g);
+    // every literal glyph the builder and the data boxes put on a plate
+    const src = ['views/arrives/ServiceBuilder.svelte', 'data/api/databox.ts'].map((f) => readFileSync(`${process.cwd()}/src/app/${f}`, 'utf8')).join('\n');
+    for (const g of new Set(src.match(/[⧗✓✕▲]/g) ?? [])) expect(gs, `glyph ${g} drawn by the builder`).toContain(g);
+    // and the Legend renders the list itself, with the edit-only ring while editing
+    expect(readFileSync(`${process.cwd()}/src/app/iso/IsoStage.svelte`, 'utf8')).toMatch(/<h3>Marks<\/h3><Legend cls="marks" items=\{MARKS\.filter/);
+    expect(MARKS.find((m) => m.k === 'port')?.edit).toBe(true);
+  });
+});

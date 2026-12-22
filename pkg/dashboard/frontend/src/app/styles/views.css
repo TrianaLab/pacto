@@ -1308,6 +1308,9 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 .cb-side { overflow: auto; align-self: start; max-block-size: 100%; } /* as tall as what it holds, never an empty column */
 .cb-plist { flex: 1 1 auto; min-block-size: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--sp-2); }
 .cb-grp > summary { cursor: pointer; margin: 0; padding: var(--sp-1) 0; }
+/* R18-68 (RC25/RC39): Add-list groups open independently, and each open group's heading sticks at the top of the list,
+   below the search box, never half-hidden under it */
+.cb-grp[open] > summary { position: sticky; inset-block-start: 0; z-index: var(--z-base); background: var(--c-surface); }
 .cb-hint { margin: 0; }
 .cb-room { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-1); min-inline-size: 0; min-block-size: 0; overflow: hidden auto; } /* the drawing keeps its height; what runs under it (a preview's row) scrolls into view (cold test 6, C12) */
 /* the panel toggles say their state with a check, never the accent: one highlighted item in the toolbar (cold test 3 M19) */
