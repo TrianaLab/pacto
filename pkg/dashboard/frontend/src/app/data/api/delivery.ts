@@ -653,6 +653,13 @@ export const ladderHrefOf = (l: NonNullable<DeliveryInbox['ladder']>) => `#/deli
 export type StageTarget = { label: string; sub: string; tone: string; ns: string; stage: string; level: string; up: string; down: string };
 // one line of a Stage's history: rollback is true on the change that put ver back (the version it rolled back to)
 export type Promo = { _muted?: boolean; ver: string; rollback: boolean; outcome: Outcome; by: string; date: string; rec: string };
+// The Stage route check (unified audit round 2, V13, RC11): a Stage exists when Pacto read it, when it has a recorded
+// promotion, or when the service's delivery places it at that environment (a row there or a step of its ladder). An
+// address naming an environment the service never reaches (#/stages/payments/nowhere) is not found, never a full Stage
+// with operations. The Stage page and every surface that offers a Stage operation read this one check.
+export function stageExists(S: Pick<StageM, 'found' | 'hist' | 'env'>, svc: { dlv?: { rows: { env: string }[]; ladder?: { path: string[] } | null } | null } | null): boolean {
+  return !!S.found || S.hist.length > 0 || !!svc?.dlv?.rows.some((r) => r.env === S.env) || !!svc?.dlv?.ladder?.path.includes(S.env);
+}
 export type StageM = {
   svc: string; env: string; asOf: string; completeness: string; running: string; tone: string; headline: string;
   // frozen: a person froze the Stage (nothing promotes into it until Unfreeze); null when Pacto reads no Stage

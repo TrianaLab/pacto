@@ -972,3 +972,16 @@ it('keeps a waiting restore out of the release gate of the Stage it waits on', a
   expect(isoDlv(env('p1'), 'pay').rows[0]).toMatchObject({ held: true, wait: '1.9.0' });
   setHeld([]);
 });
+
+// unified audit round 2, V13 (RC11): the Stage route check: an environment the service never reaches is not found
+describe('the Stage route check (V13)', async () => {
+  const { stageExists } = await import('../../data/api/delivery.ts');
+  const svc = { dlv: { rows: [{ env: 'test' }, { env: 'prod' }], ladder: { path: ['test', 'staging', 'prod'] } } };
+  it('finds a Stage Pacto read, a recorded one or one the service delivery places, never another', () => {
+    expect(stageExists({ found: false, hist: [], env: 'nowhere' }, svc)).toBe(false);
+    expect(stageExists({ found: false, hist: [], env: 'nowhere' }, null)).toBe(false);
+    expect(stageExists({ found: false, hist: [], env: 'prod' }, svc)).toBe(true);
+    expect(stageExists({ found: false, hist: [], env: 'staging' }, svc)).toBe(true);
+    expect(stageExists({ found: true, hist: [], env: 'nowhere' }, null)).toBe(true);
+  });
+});

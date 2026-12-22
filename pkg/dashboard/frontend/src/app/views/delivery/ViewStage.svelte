@@ -35,7 +35,7 @@
   import { plural, detailHref, pageParam } from '../../kit/kit.ts';
   import { outcomeTone, runWord } from '../../data/api/delivery.ts';
   import { splitChecks, changeGates, checkCount, nextPromotionSaid, type Check } from '../../data/verdict.ts';
-  import { decisionChecklist } from '../../data/api/delivery.ts';
+  import { decisionChecklist, stageExists } from '../../data/api/delivery.ts';
   import { api } from '../../../lib/api.ts';
   import Checklist from '../../kit/Checklist.svelte';
   import { advIds } from '../../kit/vocab.ts';
@@ -87,7 +87,7 @@
   const notOk = $derived(S.hist.filter((h) => outcomeTone(h.outcome) === 'err').length);
 </script>
 
-{#if !svc && !S.found && !S.hist.length}<NotFound kind="Stage" name="{S.svc} / {S.env}" back={['Delivery', '#/delivery']} />{:else}
+{#if !stageExists(S, svc)}<NotFound kind="Stage" name="{S.svc} / {S.env}" back={['Delivery', '#/delivery']} />{:else}
 <Crumb parts={[['Delivery', '#/delivery'], [S.env, envHref(S.env)], [`${S.svc} in ${S.env}`]]} />
 <PageHeader title="{S.svc} in {S.env}" asOf={S.asOf} code={S.code} verdict={headline} owner={svc?.team || undefined} ask={spec}>
   {#snippet primary()}{#if dec}<a class="btn primary" href={dec.href} data-st-decide>{decLabel(dec)}</a>{/if}{/snippet}
