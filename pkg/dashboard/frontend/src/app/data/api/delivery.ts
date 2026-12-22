@@ -851,12 +851,15 @@ export function withdrawPlan(A: DeliveryOperation | null): ActionPlan | null {
 // versions its operation moves between and the decisions its Stage superseded; what the confirm dialog, the decision page
 // and Home list. [] when Pacto cannot read it.
 const sumCache = new Map<string, Promise<string[]>>();
+// one Stage's history, read once per snapshot: the change summaries of every decision waiting on it and the Stage page
+// share it (a page with two decisions on one Stage asked it twice)
+export const readStageHistory = (ns: string, stage: string) => cached(`dlv:hist:${ns}/${stage}`, () => api.deliveryHistory(ns, stage));
 export function summaryOfHeld(h: Pick<Pending, 'namespace' | 'name' | 'service' | 'stage' | 'to' | 'from' | 'toVersion' | 'fromVersion'>): Promise<string[]> {
   const k = `${h.namespace}/${h.name}`;
   if (!sumCache.has(k)) sumCache.set(k, (async () => {
     const { changeSummary, summaryLines } = await import('./databox.ts');
     const env = envOfHeld(h);
-    const H = await api.deliveryHistory(h.namespace, h.stage).catch(() => null);
+    const H = await readStageHistory(h.namespace, h.stage).catch(() => null);
     const superseded = (H?.histories ?? []).flatMap((x) => x.entries ?? []).filter((e) => e.outcome === 'Superseded' && e.to).map((e) => H?.versions?.[e.to!] ?? '').filter(Boolean);
     const s = await changeSummary(h.service ?? h.stage, { to: h.to, toVersion: h.toVersion, from: h.from, fromVersion: h.fromVersion, env, superseded });
     return summaryLines(s, env);
