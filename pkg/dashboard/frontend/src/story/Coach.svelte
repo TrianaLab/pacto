@@ -34,13 +34,12 @@
 
 <style>
   .sx-coach {
-    display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4);
+    display: flex; align-items: center; gap: var(--sp-4);
     padding: var(--sp-3) var(--sp-4);
     background: var(--c-surface-raised); color: var(--c-text);
     border: 1px solid var(--c-border); border-radius: var(--radius-md); box-shadow: var(--shadow-md);
   }
-  /* a coach squeezed beside a dialog puts its Next under the sentence, never the sentence into one word per line */
-  .sx-sentence { flex: 1 1 18rem; margin: 0; font-size: var(--text-sm); }
+  .sx-sentence { flex: 1; margin: 0; font-size: var(--text-sm); }
   .sx-sentence:focus { outline: none; }
   .sx-sentence:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 2px; }
   .sx-side { display: inline-flex; align-items: center; gap: var(--sp-2); flex: none; }
