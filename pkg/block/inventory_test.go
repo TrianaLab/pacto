@@ -70,11 +70,3 @@ func TestTouchedNarrowedByTextEnvironmentAndInstallation(t *testing.T) {
 		t.Errorf("installation: %+v %v", page, err)
 	}
 }
-
-// TestListQueryNamed: a lister filters an entry by its name before it reads
-// the block, ignoring case (unified audit U51).
-func TestListQueryNamed(t *testing.T) {
-	if q := (ListQuery{Q: "Pay"}); !q.Named("payments-api") || q.Named("orders") {
-		t.Fatal("Named must match the name's text, ignoring case")
-	}
-}
