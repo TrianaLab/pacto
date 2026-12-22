@@ -351,7 +351,9 @@ it('labels each binding row default or override and shows an adapter\'s own acti
   const t = at(ImplEdit as never, { impl: { ...impl, adapters: [impl.adapters[0], { ...impl.adapters[0], environment: 'test', at: 'adapters.test.ref' }, impl.adapters[1]] }, name: 'postgresql' });
   for (let i = 0; i < 4; i++) await settle();
   expect([...t.querySelectorAll('[data-bind-edit]')].map((b) => b.textContent)).toEqual(['Change the default adapter', 'Change the override for test', 'Change the override for prod']);
-  expect([...t.querySelectorAll('[data-canon="adapter"]')].map((c) => c.closest('[data-bind-at]')!.getAttribute('data-bind-at'))).toEqual(['||cloudnativepg', 'prod||aws-rds']);
+  // cold test 18 R18-17: an adapter's own actions sit once in its row's detail, never beside the lane's status and Change
+  expect([...t.querySelectorAll('[data-canon="adapter"]')].map((c) => c.closest('[data-impl-row]')!.getAttribute('data-impl-row'))).toEqual(['||cloudnativepg', 'prod||aws-rds']);
+  expect(t.querySelectorAll('[data-bind-at] [data-canon]')).toHaveLength(0);
 });
 
 // cold test 14 C18: Allowed cloud accounts offers the accounts Pacto knows from its producers, with a realistic example
