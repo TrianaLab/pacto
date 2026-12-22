@@ -34,6 +34,8 @@ describe('the Audit log vocabulary', () => {
     expect(audObjHref(ev('application/vnd.dev.sigstore.bundle.v0.3+json', 'x', 'acme/pacto-settings'))).toBe('#/audit?view=chain&focus=sha256%3Ad');
     expect(audObjHref(ev('application/vnd.pacto.bundle.v1+tar', ''))).toBe('#/audit');
     expect(audObjHref(ev('application/vnd.pacto.conformance.v1+json', 'vc-pr-482', 'platform/clusters/vc-pr-482')), 'a cluster is no service').toBe('#/audit?view=chain&focus=sha256%3Ad');
+    const mesh = 'mesh-9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34';
+    expect(audObjHref(ev('application/vnd.pacto.decision.v1+json', mesh, 'platform/sources/' + mesh)), 'a member\'s source is no service').toBe(`#/sources/${mesh}`);
   });
   it('opens a proposed contract on its service\'s Changes by reference, and nothing else', () => {
     const p = { ...(ev('application/vnd.pacto.bundle.v1+tar', 'payments-api', 'acme/payments-api') as object), action: 'proposed' } as never;

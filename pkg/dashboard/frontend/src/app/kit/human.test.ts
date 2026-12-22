@@ -18,6 +18,9 @@ describe('human', () => {
     expect(operationName(src)).toBe('a member cluster');
     nameClusters([{ uid: 'c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95', name: 'us-west' }]);
     expect(operationName(src)).toBe('cluster us-west');
+    // any other source the member reports through reads as that cluster's, never its uid
+    expect(operationName('mesh-c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95')).toBe('the mesh source of cluster us-west');
+    expect(operationName('traces-00000000-5e1b-4a73-9c4d-8b2f6e0a1d95')).toBe('the traces source of a member cluster');
   });
   it('shortens a digest', () => expect(digest(`sha256:${'a'.repeat(64)}`)).toBe('sha256:aaaaaaaaaaaa…'));
 });

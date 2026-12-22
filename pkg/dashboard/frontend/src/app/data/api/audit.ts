@@ -1,6 +1,6 @@
 // The Audit log vocabulary and the one read of an object's events (frontend-01): what an event is in words, when, who,
 // where its object lives and its signature, shared by the Audit log page and every page's Audit log section.
-import { identity, operationName, dayTwo, opPast, isClusterSource } from '../../kit/human.ts';
+import { identity, operationName, dayTwo, opPast, isClusterSource, isMemberSource } from '../../kit/human.ts';
 import { api } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
@@ -54,6 +54,8 @@ export function audObjHref(e: AuditEvent): string {
   if (/(^|\/)clusters\/[^/]+$/.test(e.repository)) return withQ('#/audit', { view: 'chain', focus: e.digest });
   if (/vnd\.pacto\.source/.test(e.kind)) return `#/sources/${o}`;
   if (isClusterSource(e.object)) return '#/sources/clusters';
+  // any other source a member cluster reports through has its own source page, never a service's
+  if (isMemberSource(e.object)) return `#/sources/${o}`;
   return `#/services/${o}`;
 }
 // A proposed contract (a draft no fleet source names yet: no subject, a bundle) opens on its service's Changes, compared
