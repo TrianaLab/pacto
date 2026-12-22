@@ -573,6 +573,8 @@ describe('Delivery pages', () => {
       await settle();
       expect([...document.querySelectorAll('#todo-rail .mq-t')].map((a) => a.textContent)).toEqual(['payments-webhooks 1.9.0', 'payments-service 2.2.0', 'payments-webhooks 1.8.0']);
       expect(document.querySelector('#todo-rail [data-newer]')!.textContent).toBe('Replaced by 1.9.0, which ships its changes too: no separate approval needed');
+      // cold test 17 C16: the replaced decision is listed and never counted, so the count agrees with the badge
+      expect(document.querySelector('#todo-rail #mq-n')!.textContent).toBe('2');
     } finally { att.input = null; }
   });
 
