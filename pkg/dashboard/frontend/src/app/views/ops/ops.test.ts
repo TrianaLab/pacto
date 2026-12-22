@@ -284,6 +284,10 @@ describe('Source page', async () => {
     expect(sourceName('argocd', q('ep=https://argocd.hub.acme.io'))).toBe('argocd');
     expect(sourceName('k8s', q(''), 'eu-prod')).toBe('k8s-eu-prod');
     expect(sourceName('k8s', q('name=mine'), 'eu-prod')).toBe('mine');
+    // audit r2 V05: a second Argo CD is a new instance, never an edit of the first
+    expect(sourceName('argocd', q(''), '', ['argocd'])).toBe('argocd-2');
+    expect(sourceName('argocd', q(''), '', ['argocd', 'argocd-2'])).toBe('argocd-3');
+    expect(sourceName('argocd', q('name=argocd'), '', ['argocd'])).toBe('argocd');
   });
 });
 

@@ -191,9 +191,19 @@ export function sourceQueryOf(kind: string, v: Record<string, unknown>, p: URLSe
 }
 // The instance's name: the one the address names, else k8s-<member> for a cluster, else the
 // first label of the endpoint's host, else the kind's type (a slug Pacto checks).
-export const sourceName = (kind: string, p: URLSearchParams, member = '') => (p.get('name')
-  || (kind === 'k8s' ? `k8s-${p.get('scl') || member}` : (p.get('ep') ?? '').match(/\/\/([^./:]+)/)?.[1]?.replace(/[^a-z0-9-]/gi, '').toLowerCase())
-  || SRC_DOC[kind]?.type || kind).trim();
+// A new connection (no name in the address) never takes the name of a source already connected (taken): that
+// would plan an edit of the other instance (audit r2 V05, RC47); it gets the next free -2, -3, ...
+export function sourceName(kind: string, p: URLSearchParams, member = '', taken: Iterable<string> = []): string {
+  const named = p.get('name');
+  const base = (named
+    || (kind === 'k8s' ? `k8s-${p.get('scl') || member}` : (p.get('ep') ?? '').match(/\/\/([^./:]+)/)?.[1]?.replace(/[^a-z0-9-]/gi, '').toLowerCase())
+    || SRC_DOC[kind]?.type || kind).trim();
+  const t = new Set(taken);
+  if (named || !t.has(base)) return base;
+  let i = 2;
+  while (t.has(`${base}-${i}`)) i++;
+  return `${base}-${i}`;
+}
 // The SRC_FOUND: what Pacto detected around the installation (inferred provider rows) of a kind no connected
 // source reads yet, with the cluster it was found in.
 const FOUND_KIND: [RegExp, string][] = [[/argo/i, 'argocd'], [/flux/i, 'flux'], [/backstage/i, 'backstage'], [/crossplane/i, 'crossplane'], [/terraform|tfstate/i, 'tfstate'], [/tempo|jaeger|otel|opentelemetry|zipkin/i, 'traces']];
