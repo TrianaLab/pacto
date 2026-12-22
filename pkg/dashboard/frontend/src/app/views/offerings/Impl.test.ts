@@ -180,11 +180,11 @@ it('counts the services an adapter change moves', async () => {
   const pick = document.querySelector<HTMLSelectElement>('[role=dialog] [data-bind-pick]')!;
   pick.value = 'oci://r/aws-rds:2.0.0@sha256:z'; pick.dispatchEvent(new Event('change', { bubbles: true })); await settle();
   // cold test 17 C16: a count over every environment never sits beside a narrower scope
-  expect(document.querySelector('[role=dialog] [data-bind-moves]')!.textContent).toBe('64 services use it; those that run in prod move. Plan the change to count them.');
+  expect(document.querySelector('[role=dialog] [data-bind-moves]')!.textContent).toBe('64 services use it; those that run in prod move, and the plan lists each.');
   const { movesSaid } = await import('../../data/api/offerings.ts');
   expect(movesSaid(1, ['test', 'prod'])).toBe('1 service moves, in test and prod.');
   expect(movesSaid(0, [])).toBe('No service uses it yet, so nothing moves now.');
-  expect(movesSaid(68, ['dev', 'staging'], ['dev', 'staging', 'test', 'prod'])).toBe('68 services use it; those that run in dev and staging move. Plan the change to count them.');
+  expect(movesSaid(68, ['dev', 'staging'], ['dev', 'staging', 'test', 'prod'])).toBe('68 services use it; those that run in dev and staging move, and the plan lists each.');
   expect(movesSaid(68, ['test', 'prod'], ['test', 'prod'])).toBe('68 services move, in test and prod.');
 });
 
@@ -261,6 +261,8 @@ it('turns every How it is built editor into a proposal, its action named, with t
     expect(ask).toHaveBeenCalledWith(expect.objectContaining({ kind: 'offering', name: 'postgresql' }));
     expect(pub).not.toHaveBeenCalled();
     expect(dlg.querySelector('[data-bind-done]')!.textContent).toContain("Proposed. It waits in team infra-data's Review.");
+    // cold test 18 R18-21: sentences never run together (a full stop followed at once by the next sentence)
+    expect(dlg.textContent!.replace(/\b(?:e\.g|i\.e)\./g, '')).not.toMatch(/[a-z)]\.[A-Z0-9]/);
     // cold test 14 M21: once sent, the dialog is no longer editable and links to the draft
     expect(dlg.querySelectorAll('input, select, [data-bind-plan], [data-bind-pub]')).toHaveLength(0);
     expect(dlg.querySelector('[data-see-draft]')!.getAttribute('href')).toBe('#/build/offer/postgresql');
