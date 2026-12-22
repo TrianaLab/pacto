@@ -194,3 +194,15 @@ it('no glyph is doubled by its text', () => {
   const bad = files('src/app').flatMap((f) => [...rf(f, 'utf8').matchAll(/>([✓✕▲⧗])<\/span>\s*(?:<[^>]+>\s*)*\1/g)].map((m) => `${f}: ${m[0].slice(0, 60)}`));
   expect(bad).toEqual([]);
 });
+
+// V39b: an opened panel scrolls into view and takes focus
+import { reveal } from './post.ts';
+it('reveal brings an opened panel into view and focuses it', async () => {
+  const el = document.createElement('section'); document.body.append(el);
+  let seen = false; el.scrollIntoView = () => { seen = true; };
+  reveal(el);
+  await new Promise((r) => requestAnimationFrame(() => r(null)));
+  expect(seen).toBe(true);
+  expect(document.activeElement).toBe(el);
+  el.remove();
+});

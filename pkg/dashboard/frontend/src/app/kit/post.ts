@@ -218,3 +218,16 @@ export function focusField(find: () => HTMLElement | null | undefined, max = 30)
     go();
   });
 }
+
+// reveal (V39b, RC39): a panel that opens on a person's click (a focus panel, a details box) scrolls into view and takes
+// focus, so it never opens below the fold unseen. Use as an attachment: <section {@attach reveal}>. Its heading takes focus
+// when it has one (tabindex -1), else the panel.
+export function reveal(el: HTMLElement) {
+  const f = requestAnimationFrame(() => {
+    el.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+    const h = el.querySelector<HTMLElement>('h2[tabindex], h3[tabindex], [data-reveal-focus]');
+    if (!el.hasAttribute('tabindex') && !h) el.setAttribute('tabindex', '-1');
+    (h ?? el).focus({ preventScroll: true });
+  });
+  return () => cancelAnimationFrame(f);
+}
