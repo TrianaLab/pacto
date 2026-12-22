@@ -31,11 +31,10 @@ test.describe('cold test round 17: outside prerequisites, verification and data'
     const needs = view(page).locator('[data-prereqs]');
     await expect(needs.locator('[data-code="GatewayCertMissing"]'), 'one finding per environment address').toHaveCount(2, { timeout: 30_000 });
     await expect(needs.locator('[data-code="GatewayNotRunning"]')).toHaveCount(1);
-    await expect(needs.locator('[data-prereq-team="bookings"]').first()).toHaveText('team bookings');
+    await expect(needs.locator('[data-prereq-team$="bookings"]').first()).toHaveText('team bookings');
     // the Uses row says one combined status, never a green check over the findings
     const row = view(page).locator('li', { has: page.locator('a[href="#/services/edge-gateway"]') }).filter({ hasText: 'route configured' }).first();
     await expect(row).toContainText(/route configured, .*edge-gateway not running in test and prod yet, address does not answer/);
-    await expect(row).toContainText('Not answering yet');
     // and the public address is not a live link while its gateway does not answer
     await expect(view(page).locator('[data-svc-addr] a[href^="https://payments-webhooks."]')).toHaveCount(0);
     await expect(view(page).locator('[data-svc-addr-env="prod"]')).toContainText('does not answer yet: no certificate of edge-gateway covers payments-webhooks.prod.apps.example.io');

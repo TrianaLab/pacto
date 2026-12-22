@@ -127,7 +127,7 @@
     // cold test 10 C16: where the version that has the route runs, each environment's declared address and the interface in
     // words; a route of a version not delivered anywhere yet says so
     const runs = versionRunsIn(m, m.version);
-    const rt = via.filter((r) => !ds.some((d) => d.name === r.gateway)).map((r): Use => { const what = r.iface ? `its ${r.iface} interface` : 'its traffic'; return { name: r.gateway, href: detailHref('svc', r.gateway), ...(m.undelivered && !runs.length ? { tone: 'wait', word: 'Not delivered', what: `routes ${what} through it once ${m.undelivered} is delivered` } : routeStatus(what, gwOf[r.gateway] ? { name: r.gateway, ...gwOf[r.gateway] } : undefined, runs, runs.map((env) => ({ env, host: r.byEnv[env] || r.host })), routeSaid(prereqs, r.route))) }; });
+    const rt = via.filter((r) => !ds.some((d) => d.name === r.gateway)).map((r): Use => { const what = r.iface ? `its ${r.iface} interface` : 'its traffic'; return { name: r.gateway, href: detailHref('svc', r.gateway), ...(m.undelivered && !runs.length ? { tone: 'wait', word: 'Not delivered', what: `routes ${what} through it once ${m.undelivered} is delivered${routeSaid(prereqs, r.route) ? `; even then: ${routeSaid(prereqs, r.route)}` : ''}` } : routeStatus(what, gwOf[r.gateway] ? { name: r.gateway, ...gwOf[r.gateway] } : undefined, runs, runs.map((env) => ({ env, host: r.byEnv[env] || r.host })), routeSaid(prereqs, r.route))) }; });
     return [...cl, ...ds, ...rt];
   });
 
