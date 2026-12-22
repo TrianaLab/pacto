@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/google/go-containerregistry/pkg/authn"
@@ -236,5 +237,40 @@ func TestPactoKeychainReadsEachHostOnce(t *testing.T) {
 	}
 	if helper != 2 {
 		t.Fatalf("a loopback registry ran the helper: %d", helper)
+	}
+}
+
+// repoScoped answers auth for repositories under prefix and Anonymous for any other.
+type repoScoped struct {
+	prefix string
+	auth   authn.Authenticator
+}
+
+func (r repoScoped) Resolve(t authn.Resource) (authn.Authenticator, error) {
+	if strings.HasPrefix(t.String(), r.prefix) {
+		return r.auth, nil
+	}
+	return authn.Anonymous, nil
+}
+
+// TestPactoKeychainKeepsEachRepository: what is kept is a repository's own,
+// so a keychain that answers per repository (the operator's tenant prefixes)
+// answers a second repository of the same host by its own rule.
+func TestPactoKeychainKeepsEachRepository(t *testing.T) {
+	user := authn.FromConfig(authn.AuthConfig{Username: "u", Password: "p"})
+	kc := &PactoKeychain{sources: []namedKeychain{{name: "installation", kc: repoScoped{"ghcr.io/acme/pacto-inferred/", user}}}}
+	tenant, _ := name.NewRepository("ghcr.io/acme/pacto-index")
+	inferred, _ := name.NewRepository("ghcr.io/acme/pacto-inferred/payments")
+	if c, err := kc.Candidates(tenant); err != nil || len(c) != 0 {
+		t.Fatal(c, err)
+	}
+	if c, err := kc.Candidates(inferred); err != nil || len(c) != 1 {
+		t.Fatalf("the second repository of the host read the first one's answer: %v %v", c, err)
+	}
+	if a, err := kc.Resolve(tenant); err != nil || a != authn.Anonymous {
+		t.Fatal(a, err)
+	}
+	if a, err := kc.Resolve(inferred); err != nil || a != user {
+		t.Fatal(a, err)
 	}
 }

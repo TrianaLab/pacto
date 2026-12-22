@@ -91,7 +91,7 @@ type namedKeychain struct {
 
 // PactoKeychain resolves credentials across ordered named sources and supports
 // falling through to the next source when the registry rejects the current one.
-// It reads each registry host's credentials once and keeps them (unified
+// It reads each registry repository's credentials once and keeps them (unified
 // audit U51: a block list called a Docker credential helper about 29 times
 // per block), and never runs a helper for a loopback registry.
 // ponytail: kept for the keychain's life (one command or one server); a
@@ -131,7 +131,7 @@ func loopback(host string) bool {
 // Resolve returns the first non-anonymous authenticator, preserving back-compat
 // with go-containerregistry's remote.WithAuthFromKeychain callers.
 func (k *PactoKeychain) Resolve(target authn.Resource) (authn.Authenticator, error) {
-	key := target.RegistryStr()
+	key := target.String() // a repository's own: a keychain may answer per repository (the operator's tenant prefixes)
 	k.mu.Lock()
 	auth, ok := k.resolved[key]
 	k.mu.Unlock()
@@ -167,7 +167,7 @@ func (k *PactoKeychain) Prepend(name string, kc authn.Keychain) *PactoKeychain {
 // Candidates returns all non-anonymous credential sources for the target,
 // in priority order, each tagged with its source name.
 func (k *PactoKeychain) Candidates(target authn.Resource) ([]CredSource, error) {
-	key := target.RegistryStr()
+	key := target.String() // a repository's own: a keychain may answer per repository (the operator's tenant prefixes)
 	k.mu.Lock()
 	cands, ok := k.cands[key]
 	k.mu.Unlock()
