@@ -141,15 +141,18 @@ macros:
     - run: [kubectl, -n, "${NS}", get, configmap, "${DETECTED}", -o, 'jsonpath={.data.detected\.json}']
       cluster: member
       save: {var: BEFORE, path: '{.installation.lastPush.at}|{.installation.lastPush.ref}|{.installation.lastPush.error}'}
-  # pushed-since: the member pushed its snapshot again since BEFORE.
+  # pushed-since: the member pushed its snapshot again since BEFORE, and the
+  # push landed: a failed attempt also moves lastPush (with its error) and
+  # leaves the previous snapshot in the registry. A failed attempt is retried
+  # on the next tick (TargetSnapshotInterval, 5m), so the wait outlasts one.
   pushed-since:
     - wait:
-        timeout: 180s
+        timeout: 330s
         check:
           all:
             - run: [kubectl, -n, "${NS}", get, configmap, "${DETECTED}", -o, 'jsonpath={.data.detected\.json}']
               cluster: member
-              expect: {json: [{path: '{.installation.lastPush.ref}', matches: 'pacto-targets:cluster-'}]}
+              expect: {json: [{path: '{.installation.lastPush.ref}', matches: 'pacto-targets:cluster-'}, {path: '{.installation.lastPush.error}', empty: true}]}
             - not:
                 run: [kubectl, -n, "${NS}", get, configmap, "${DETECTED}", -o, 'jsonpath={.data.detected\.json}']
                 cluster: member
@@ -175,16 +178,18 @@ macros:
       cluster: member
       save: {var: KEY, path: '{.installation.snapshotKey}'}
   # stop-member, start-member: the member operator scaled to 0, and back to 1.
+  # Stopped means no operator pod is left: status.replicas leaves out a
+  # terminating pod, which still holds the leader lease and its key.
   stop-member:
     - run: [kubectl, -n, "${NS}", scale, deploy/pacto-operator, --replicas=0]
       cluster: member
     - wait:
         timeout: 120s
         check:
-          get: {kind: deploy, name: pacto-operator, namespace: "${NS}"}
+          get: {kind: pods, namespace: "${NS}", selector: control-plane=controller-manager}
           cluster: member
-          expect: {json: [{path: '{.status.replicas}', matches: '^0?$'}]}
-          because: the member operator stops
+          expect: {json: [{path: '{.items[*].metadata.name}', empty: true}]}
+          because: the member operator stops and its pod is gone
   start-member:
     - run: [kubectl, -n, "${NS}", scale, deploy/pacto-operator, --replicas=1]
       cluster: member
@@ -448,6 +453,11 @@ steps:
                 cluster: member
                 expect: {json: [{path: '{.installation.snapshotKeyID}', equals: "${K1}"}]}
           because: the member drops key sha256:${K1} once its key Secret went
+      # joinsign reads the registry, not the detection: wait until the hub
+      # reads the snapshot signed by the new key.
+      - use: keys
+      - use: row
+        with: {row: 'pending\|[^|\n]*\|${KEY_ID}\|', what: "pending under the new key sha256:${KEY_ID}"}
       - use: stop-member
       - joinSign:
           person: swap
@@ -481,6 +491,8 @@ steps:
         cluster: member
         expect: {json: [{path: '{.installation.snapshotKeyID}', equals: "${K1}"}]}
         because: the restored member publishes sha256:${K1}
+      - use: row
+        with: {row: 'pending\|[^|\n]*\|${K1}\|', what: "pending under the restored key sha256:${K1}"}
       - pass: a swapped snapshot is refused with ClusterKeyMismatch and no join stream exists; the member publishes sha256:${K1} again
 
   - name: approve
