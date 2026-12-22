@@ -23,7 +23,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await pal(page, 'postgresql');
     await named(page, 'postgresql').click();
     const step = view(page).locator('[data-cb-stepdown="1"]');
-    await expect(step).toContainText('The service:');
+    await expect(step).toContainText(`Here you set how ${SVC} uses postgresql.`);
     await expect(step).toContainText('One level down, the offering');
     await expect(step, 'no level number (round 17 C7)').not.toContainText(/Level \d/);
     await step.locator('[data-cb-stepdown-go]').click(); await settled(page);

@@ -46,6 +46,11 @@ it('the trail runs from the service stepped down from, through the offering, to 
   expect(stepDownCrumb(new URLSearchParams(''))).toEqual([['The catalog', '#/build/catalog']]);
 });
 
+it('a block a service uses says what this screen sets, never that it is the service', () => {
+  app = mount(StepDown, { target: document.body, props: { n: 1, what: 'postgresql', href: '#/x', lead: 'Here you set how pay uses postgresql.' } }); flushSync();
+  expect(document.querySelector('[data-cb-stepdown]')!.textContent).toBe(`Here you set how pay uses postgresql. How is this made? One level down, the offering: ${BUILD_LEVELS[1][1]}.`);
+});
+
 it('a service box says where to step down from, with no link of its own', () => {
   app = mount(StepDown, { target: document.body, props: { n: 1, what: 'pay' } }); flushSync();
   expect(document.querySelector('[data-cb-stepdown]')!.textContent).toBe(`The service: ${BUILD_LEVELS[0][1]}. Select a block pay uses to see how it is made.`);
