@@ -2,6 +2,8 @@ package mcp
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 
@@ -122,6 +124,27 @@ func TestEveryToolIsServedByItsDocumentedMode(t *testing.T) {
 	}
 }
 
+// TestOwnServersServeWhatHelpSays (unified audit V23): pacto mcp --publish
+// and --root serve exactly the tools pacto --help says they serve, and the
+// help never claims them for "every pacto mcp over stdio".
+func TestOwnServersServeWhatHelpSays(t *testing.T) {
+	cat, _ := platformCatalog(t)
+	servers := map[string]*mcpsdk.Server{"--publish": NewPublishServer("test", nil, Authoring{}), "--root <ref>": NewCatalogServer("test", cat)}
+	text := ToolFamilyModes()
+	for _, o := range ownServers {
+		got := slices.Sorted(maps.Keys(listTools(t, servers[o.mode])))
+		if want := slices.Sorted(slices.Values(o.tools)); !slices.Equal(got, want) {
+			t.Errorf("pacto mcp %s serves %v, help says %v", o.mode, got, want)
+		}
+		if !strings.Contains(text, "pacto mcp "+o.mode+" serves "+o.serves) {
+			t.Errorf("help does not say what pacto mcp %s serves:\n%s", o.mode, text)
+		}
+	}
+	if strings.Contains(text, "(every pacto mcp over stdio)") || strings.Contains(text, "(every pacto mcp over stdio;") {
+		t.Errorf("help claims the servers of their own for every stdio server:\n%s", text)
+	}
+}
+
 // TestCapabilitiesAnswersTasks: pacto_capabilities lists every builder
 // task with whether this server serves its tool, and the tool families.
 func TestCapabilitiesAnswersTasks(t *testing.T) {
@@ -180,5 +203,17 @@ func TestEmptyFleetAnswersSayWhichSourcesRead(t *testing.T) {
 		if !strings.Contains(EmptyFleetHint, flag) {
 			t.Errorf("the hint names no %s", flag)
 		}
+	}
+}
+
+// TestCapabilitiesNamesWhyDeliveryIsUnserved (unified audit V23): a server
+// started with --delivery and no cluster to read answers delivery false
+// with the kubeconfig's cause as deliveryReason.
+func TestCapabilitiesNamesWhyDeliveryIsUnserved(t *testing.T) {
+	m := defaultModes()
+	m.DeliveryUnserved = "--delivery serves no delivery tools, since the kubeconfig names no cluster to read (no configuration)"
+	got := capabilitiesOf(t, Authoring{}, m)
+	if got["delivery"] != false || got["deliveryReason"] != m.DeliveryUnserved {
+		t.Fatalf("delivery %v, reason %v", got["delivery"], got["deliveryReason"])
 	}
 }

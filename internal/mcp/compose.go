@@ -39,6 +39,11 @@ type Modes struct {
 	// callers (a fleet-only server), so installation does not read it as
 	// absent.
 	DeliveryHidden bool
+	// DeliveryUnserved, when set, is why a server started with --delivery
+	// serves no delivery tools (no cluster to read, with the kubeconfig's
+	// error): pacto_capabilities answers it as deliveryReason (unified
+	// audit V23).
+	DeliveryUnserved string
 	// State is what every server of this process shares (the snapshots
 	// cursors read); nil builds one for this server alone.
 	State *AgentState
