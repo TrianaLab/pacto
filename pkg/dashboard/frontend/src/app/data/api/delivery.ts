@@ -831,7 +831,7 @@ export function decisionChecklist(A: DeliveryOperation | null, gs: readonly Gate
       if (!c.wait && past.length) return { ...c, tri: 'OK', state: 'accepted', by: whoWhen(past), remedy: undefined, text: `${c.label}: ${c.tri === 'Problem' ? (c.why ? c.why[0].toUpperCase() + c.why.slice(1) : 'it did not pass') : 'Pacto could not tell'}, accepted by ${whoWhen(past)}` };
       return c;
     });
-  if (at && movesVersion(op.spec.type)) { const k = `${at.svc}\n${at.env}`; if (op.status.phase === 'Held' && !op.status.outcome) gateRec.set(k, out); else gateRec.delete(k); }
+  if (at && movesVersion(op.spec.type)) { const k = `${at.svc}\n${at.env}`; if ((op.status.phase === 'Held' && !op.status.outcome) || op.status.outcome === 'Succeeded') gateRec.set(k, out); else gateRec.delete(k); } // a delivered change keeps its record (R18-25)
   return out;
 }
 // cold test 10 B3: Withdraw has its own plan, read from the operation itself, so it plans whatever request it is (a
