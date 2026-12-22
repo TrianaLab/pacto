@@ -185,3 +185,12 @@ describe('lineDiff', () => {
     expect(lineDiff(was, was)).toBe('');
   });
 });
+
+// V44 detector: a state glyph is drawn once, never as the kit glyph followed by the same glyph in the text ("✓ ✓ Published")
+import { readFileSync as rf, readdirSync as rd, statSync as stt } from 'node:fs';
+import { join as jn } from 'node:path';
+it('no glyph is doubled by its text', () => {
+  const files = (d: string): string[] => rd(d).flatMap((f) => { const p = jn(d, f); return stt(p).isDirectory() ? files(p) : p.endsWith('.svelte') ? [p] : []; });
+  const bad = files('src/app').flatMap((f) => [...rf(f, 'utf8').matchAll(/>([✓✕▲⧗])<\/span>\s*(?:<[^>]+>\s*)*\1/g)].map((m) => `${f}: ${m[0].slice(0, 60)}`));
+  expect(bad).toEqual([]);
+});
