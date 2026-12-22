@@ -19,6 +19,7 @@ import { GATE_ID } from '../kit/vocab.ts';
 import { draftTitle } from './draftWords.ts';
 import { opAsk } from '../kit/human.ts';
 import { viewOnly } from '../../lib/session.svelte.ts';
+import { scope, ownerKey } from '../kit/scope.ts';
 
 type AttRaw = NonNullable<ProductAttentionList['items']>[number];
 type Held = NonNullable<DeliveryInbox['held']>[number];
@@ -48,7 +49,9 @@ export type AttItem = {
 // known: a group whose read failed is unknown, never empty: the list says so instead of 'Nothing to decide'
 // pending: the promotions this tab approved that sit in their undo window (R18-39): done for supersede and for the count,
 // and the next step reads them as on their way
-export type Attention = { label: string; items: AttItem[]; decide: AttItem[]; fix: AttItem[]; review: AttItem[]; total: number; known: { decide: boolean; fix: boolean }; pending?: AttItem[] };
+// empty: the scope holds no service (a team nobody is called, or one with nothing yet, V09): every surface draws the shared
+// empty state with Show your team, never another scope's to-dos
+export type Attention = { label: string; items: AttItem[]; decide: AttItem[]; fix: AttItem[]; review: AttItem[]; total: number; known: { decide: boolean; fix: boolean }; pending?: AttItem[]; empty?: boolean };
 
 // A change waiting at a Stage: the service, version and environment, and the op that asks.
 export type Move = Pick<Held, 'namespace' | 'name' | 'service' | 'stage' | 'to' | 'from' | 'toVersion' | 'fromVersion'>;
@@ -82,6 +85,8 @@ export type AttInput = {
   // the newest version each service has on its way anywhere (a Stage's candidate, R18-39): an older waiting promotion is
   // replaced even once the newer one's own decision has left the list (signed, or in its undo window)
   newest?: Readonly<Record<string, string>>;
+  // the scope holds no service (V09): nothing is listed or counted for it
+  empty?: boolean;
 };
 // newestOf: per service, the highest candidate version any Stage row names
 export function newestOf(rows: readonly { service?: string; candidateVersion?: string }[]): Record<string, string> {
@@ -123,6 +128,7 @@ export function actionOf(it: AttRaw): string {
 // attentionOf is the attention query over what the data layer read. Agents get no count: null.
 export function attentionOf(i: AttInput): Attention | null {
   if (i.agent) return null;
+  if (i.empty) return { label: i.label, items: [], decide: [], fix: [], review: [], total: 0, known: i.known ?? { decide: true, fix: true }, pending: [], empty: true };
   const acted = i.acted ?? new Set<string>();
   const out = new Map<string, AttItem>();
   const add = (it: AttItem) => { if (!acted.has(it.key) && !out.has(it.key)) out.set(it.key, it); };
@@ -288,12 +294,17 @@ export function waitsOf(blocked: BlockedRead[]): AttInput['waits'] {
 export async function readInput(sq: Sq, label: string, service?: string): Promise<AttInput> {
   const sk = `${sq.scope ?? ''}:${sq.teams ?? ''}`;
   const [{ readRaw, readCaller }, { draftHref }] = await Promise.all([import('./api/delivery.ts'), import('./api/drafts.ts')]);
-  const [caller, att, raw, drafts, gap] = await Promise.all([
+  // V09 RC32: a team scope reads whether it holds any service; the person's own inbox joins only their own scope, so another
+  // team's page never lists their decisions
+  const team = sq.scope === 'teams' && !service ? sq.teams ?? '' : '';
+  const own = !team || scope.teams.some((t) => ownerKey(t) === team || t === team);
+  const [caller, att, raw, drafts, gap, held] = await Promise.all([
     readCaller(),
     soft(service ? cached(`attention:svc:${service}`, () => api.fleetAttention({ service, limit: 500 })) : cached(`attention:${sk}`, () => api.fleetAttention({ ...sq, limit: 500 }))),
     soft(readRaw(sq)),
     soft(cached('attention:drafts', () => api.blockDrafts({}))),
     service ? null : soft(cached(`attention:ci:${sk}`, () => api.fleetEntities({ kinds: ['repository'], viewScope: sq.scope, teams: sq.teams, noCi: true, limit: 8 }))),
+    team && !own ? soft(cached(`attention:held:${sk}`, () => api.fleetEntities({ kinds: ['service'], viewScope: sq.scope, teams: sq.teams, limit: 1 }))) : null,
   ]);
   // the preview to-dos load only once a preview runs, so the first load carries none of them
   const temp = raw?.env?.temporary ?? [];
@@ -302,7 +313,8 @@ export async function readInput(sq: Sq, label: string, service?: string): Promis
     agent: caller?.class === 'agent', label, viewOnly: viewOnly(),
     findings: att?.items ?? [],
     waits: waitsOf((raw?.blocked ?? []) as BlockedRead[]),
-    decisions: decisionsOf(raw?.inflight ?? null, raw?.inbox ?? null, (ns, st) => raw?.all?.find((r) => r.namespace === ns && r.stage === st)?.environment ?? ''),
+    empty: !!held && !held.total,
+    decisions: decisionsOf(raw?.inflight ?? null, own ? raw?.inbox ?? null : null, (ns, st) => raw?.all?.find((r) => r.namespace === ns && r.stage === st)?.environment ?? ''),
     drafts: draftsOf(drafts, draftHref),
     extra: raw?.inbox?.ladder?.canConfirm && raw.inbox.ladder.proposal?.length && !raw.inbox.ladder.unread
       ? [{ key: `ladder:${raw.inbox.ladder.proposalDigest}`, group: 'review', svc: '', title: `Confirm the new environment ${raw.inbox.ladder.proposal.map((r) => r.name).join(', ')}`, why: 'One signed confirmation adds it', href: '#/delivery', acts: [[`ladder:${raw.inbox.ladder.proposalDigest}`, 'Confirm']] }] : [],

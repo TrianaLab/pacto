@@ -214,6 +214,12 @@ describe('the one attention count', () => {
     expect(nextOf(C, 'pay')!.act).toBe('Approve 1.9.0 into prod');
   });
 
+  it('V09: a scope that holds no service lists and counts nothing, never another scope\'s to-dos', () => {
+    const dec = { key: 'p/a', svc: 'pay', ver: '1.9.0', env: 'prod', type: PROMOTE, title: 'Approve pay 1.9.0 to prod', why: '', href: '#/d', acts: [['approve:p/a', 'Approve']] as [string, string][] };
+    const A = attentionOf({ agent: false, label: 'the nosuchteam team', findings: [], waits: [], decisions: [dec], drafts: [], ciGap: null, empty: true })!;
+    expect([A.total, A.items.length, A.empty]).toEqual([0, 0, true]);
+  });
+
   it('cold test 14 C13: a service that runs nowhere gets choosing where as its next step, never a delivery to production', () => {
     const A = attentionOf({ agent: false, label: 'x', findings: [], waits: [], decisions: [], drafts: [], ciGap: null })!;
     const n = nextOf(A, 'new-svc', '0.1.0', [])!;
