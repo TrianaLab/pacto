@@ -45756,7 +45756,7 @@
   },
   "button:Change the default * > button:Plan the change": {
    "kind": "button",
-   "eff": "focus"
+   "eff": "disabled"
   },
   "button:Change the default * > button:Ask an agent": {
    "kind": "button",
@@ -45866,7 +45866,7 @@
   },
   "button:Change the override for prod > button:Plan the change": {
    "kind": "button",
-   "eff": "text+focus"
+   "eff": "disabled"
   },
   "button:Change the override for prod > button:Ask an agent": {
    "kind": "button",
@@ -45912,7 +45912,7 @@
   },
   "button:Change the override for test > button:Plan the change": {
    "kind": "button",
-   "eff": "text+focus"
+   "eff": "disabled"
   },
   "button:Change the override for test > button:Ask an agent": {
    "kind": "button",
@@ -46343,7 +46343,7 @@
   },
   "button:Change the default * > button:Plan the change": {
    "kind": "button",
-   "eff": "focus"
+   "eff": "disabled"
   },
   "button:Change the default * > button:Ask an agent": {
    "kind": "button",
@@ -46453,7 +46453,7 @@
   },
   "button:Change the override for prod > button:Plan the change": {
    "kind": "button",
-   "eff": "text+focus"
+   "eff": "disabled"
   },
   "button:Change the override for prod > button:Ask an agent": {
    "kind": "button",
@@ -46499,7 +46499,7 @@
   },
   "button:Change the override for test > button:Plan the change": {
    "kind": "button",
-   "eff": "text+focus"
+   "eff": "disabled"
   },
   "button:Change the override for test > button:Ask an agent": {
    "kind": "button",
