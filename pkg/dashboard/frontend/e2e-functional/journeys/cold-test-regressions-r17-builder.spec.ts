@@ -49,6 +49,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await pal(page, 'postgresql');
     await named(page, 'postgresql').click();
     const href = await view(page).locator('[data-cb-stepdown-go]').getAttribute('href');
+    await view(page).locator('[data-cb-pq]').focus(); // keyboard focus arrives on the block afresh
     await named(page, 'postgresql').focus();
     await expect(room(page).locator('.iso-tip')).toContainText('Press H for how it is made');
     await page.keyboard.press('h'); await settled(page);
