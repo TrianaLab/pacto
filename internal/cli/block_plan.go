@@ -944,7 +944,9 @@ until --until and --from-draft an acceptance draft an agent wrote.
 
 --pending publishes a pending draft, signed by you, whichever surface wrote
 it (pacto mcp, the dashboard's /mcp or --draft here); once published, the
-draft leaves the pending list.`,
+draft leaves the pending list. A preview draft is started with pacto block
+preview --pending instead, as pacto block drafts prints it; publish refuses
+one and names that command.`,
 		Example: `  # Publish the plan you reviewed
   pacto block publish offering/postgresql --start inferred:ghcr.io/acme/pacto-inferred/xrd/services:g1 --registry ghcr.io/acme/offerings --version 1.0.0 --owner team-platform --intent sha256:...
 

@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
@@ -137,11 +136,7 @@ func printDrafts(cmd *cobra.Command, v *viper.Viper, output, registry, repo stri
 	}
 	rows := make([]row, len(ds))
 	for i, d := range ds {
-		group := []blockdraft.Draft{d}
-		if d.Preview != "" {
-			group = slices.DeleteFunc(slices.Clone(ds), func(o blockdraft.Draft) bool { return o.Preview != d.Preview })
-		}
-		rows[i] = row{d, blockdraft.AcceptCommand(registry, group...)}
+		rows[i] = row{d, blockdraft.AcceptCommandOf(registry, d, ds)}
 	}
 	if blockJSON(v, output) {
 		return printJSON(cmd, struct {
@@ -229,6 +224,13 @@ func pendingPlan(ctx context.Context, registry, id string) (block.Plan, *draftst
 		return block.Plan{}, nil, err
 	}
 	d, err := s.Get(ctx, id)
+	if err == nil && d.Preview != "" {
+		// A preview draft starts with pacto block preview, never publish
+		// (cold test r18 R18-7): the next step is its own accept command.
+		all, _ := s.List(ctx)
+		accept := blockdraft.AcceptCommandOf(registry, d, all)
+		err = refusal.New(refusal.ArgumentInvalid, "--pending", id+" is a preview draft: a person starts it with pacto block preview --pending, not publish").WithCLI(accept)
+	}
 	return block.Plan{Kind: d.Kind, Name: d.Name, Change: d.Change, IntentDigest: d.IntentDigest}, s, err
 }
 
@@ -242,7 +244,7 @@ func pendingPreview(ctx context.Context, registry, id string) (block.Plan, *draf
 	}
 	d, err := s.Get(ctx, id)
 	if err == nil && d.Preview == "" {
-		err = refusal.New(refusal.ArgumentInvalid, "--pending", id+" is a draft a person publishes, not a preview: "+blockdraft.AcceptCommand(registry, d))
+		err = refusal.New(refusal.ArgumentInvalid, "--pending", id+" is a draft a person publishes, not a preview").WithCLI(blockdraft.AcceptCommand(registry, d))
 	}
 	return block.Plan{Kind: d.Kind, Name: d.Name, Change: d.Change, IntentDigest: d.IntentDigest}, s, err
 }
