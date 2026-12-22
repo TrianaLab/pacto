@@ -1287,7 +1287,7 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 .cb-menu { position: absolute; inset-block-start: calc(100% + var(--sp-1)); inset-inline-start: 0; z-index: var(--z-dropdown); inline-size: max-content; max-inline-size: 340px; margin: 0; padding: var(--sp-2); display: flex; flex-direction: column; gap: var(--sp-2); font-size: var(--text-sm); box-shadow: var(--shadow-md); }
 .cb-envp { display: inline-flex; align-items: center; gap: var(--sp-2); } .cb-envp select { min-block-size: 32px; }
 /* cold test 15 M10: a long environment name (a temporary environment's) truncates in the picker; the service name never wraps */
-.cb-head > .cb-h1 { white-space: nowrap; flex: none; }
+.cb-head > .cb-h1 { white-space: nowrap; flex: none; } .cb-head > :is(.learn, .bk-level) { white-space: nowrap; flex: none; } /* the level and Learn more stay one line each; the sentence beside the picker is what wraps */
 @media (max-width: 600px) { .cb-head > .cb-h1 { white-space: normal; flex: 1 1 100%; } }
 .cb-envp { flex: 0 1 auto; min-inline-size: min-content; } .cb-envp > .more { white-space: nowrap; } .cb-envp .dd { min-inline-size: 8ch; max-inline-size: 24ch; }
 /* the picker keeps its label and value whole; the sentence beside it (the promotion order, U48) is what wraps */
@@ -1399,4 +1399,4 @@ body.fs #v-overview, body.fs #v-overview > .page { block-size: 100%; box-sizing:
 .svc-route { inline-size: min(560px, calc(100vw - 24px)); padding: var(--sp-4); color: var(--c-text); background: var(--c-surface); border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); box-shadow: var(--shadow-md); }
 /* the accounts a producer runs in, offered one button each beside the sentence: a long account id and its producer wrap
    inside the button on a phone, never past the dialog's edge */
-#dlg-root [data-known-accounts] { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1); } #dlg-root [data-known-accounts] .btn { white-space: normal; overflow-wrap: anywhere; max-inline-size: 100%; text-align: start; }
+#dlg-root [data-known-accounts] { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2); } #dlg-root [data-known-accounts] .btn { white-space: normal; overflow-wrap: anywhere; max-inline-size: 100%; text-align: start; }
