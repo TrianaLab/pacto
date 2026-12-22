@@ -127,6 +127,9 @@ html[data-story] .drawer { inset-block-end: var(--story-dock, 0px); } html[data-
 .drawer header h2 { margin: 0; font: var(--weight-semibold) var(--text-md)/var(--lh-ui) var(--font-display); overflow-wrap: anywhere; min-width: 0; }
 .drawer header .icon-btn { margin-left: auto; }
 .drawer .body { overflow: auto; padding: var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-3); }
+/* R18-49: an open drawer scrolls on its own; the page behind it holds still */
+html:has(.drawer) { overflow: hidden; } .drawer .body { flex: 1 1 auto; min-block-size: 0; overscroll-behavior: contain; }
+.cf-version { color: var(--c-text); font-size: var(--text-sm); } /* R18-49: the version explanation reads at body contrast */
 .drawer footer { margin-top: auto; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); border-top: 1px solid var(--c-border); }
 .drawer footer > .code-btn { margin-inline-end: auto; } .drawer footer > .danger:last-child { margin-inline-start: auto; } /* Code on the left, the destructive action on the right */
 .drawer .body > .actions:last-child { position: sticky; inset-block-end: calc(-1 * var(--sp-4)); padding-block: var(--sp-3); background: var(--c-surface); border-top: 1px solid var(--c-border); } /* cold test 5 C18: a drawer's actions stay at its bottom, in view */

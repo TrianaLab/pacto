@@ -43,7 +43,7 @@ describe('toast', () => {
 // R18-48 R18-66 detector: no toast rule spans the page under the top bar, where the page header's title and buttons are
 import { readFileSync } from 'node:fs';
 it('the toast never spans the full width over the page header', () => {
-  const css = ['styles/kit.css', 'styles/views.css'].map((f) => readFileSync(new URL(f, import.meta.url), 'utf8')).join('\n');
+  const css = ['styles/kit.css', 'styles/views.css'].map((f) => readFileSync('src/app/' + f, 'utf8')).join('\n');
   const rules = [...css.matchAll(/(#toast[^{,]*)\{([^}]*)\}/g)];
   expect(rules.length).toBeGreaterThan(2);
   for (const [, sel, body] of rules) {
