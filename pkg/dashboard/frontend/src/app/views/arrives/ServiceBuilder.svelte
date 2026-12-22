@@ -1012,7 +1012,7 @@
   const bodyOf = (x: object) => JSON.stringify({ ...x, intentDigest: undefined });
   // read off the draft itself, never off a review's plans, which exist only once Review and publish opens (r4 M19)
   // Try runs the service changes of the drawing (preview): a drawing with none, such as a service a golden path starts, says so
-  const tryable = $derived.by(() => { let cs: BlockChangeBody[] | Refusal; try { cs = changes(); } catch { return true; } return !Array.isArray(cs) || cs.some((x) => x.kind === 'service'); });
+  const tryable = $derived.by(() => { let cs: BlockChangeBody[] | Refusal; try { cs = changes(); } catch { return true; } return !Array.isArray(cs) || cs.some((x) => x.kind === 'service' && !(x as { start?: { external?: unknown } }).start?.external); }); // an external system runs nothing to try (preview: Nothing to try)
   const draftNow = $derived.by((): string[] => { let cs: BlockChangeBody[] | Refusal; try { cs = changes(); } catch { return []; } return Array.isArray(cs) ? cs.filter((x) => x.kind === 'service').map(bodyOf).sort() : []; });
   const sameAsPv = $derived.by(() => { const now = draftNow, was = pvChanges.map(bodyOf).sort(); return now.length === was.length && now.every((x, i) => x === was[i]); });
   // C7: one ship action: the review offers what the preview runs as the other thing to publish, never a button of its own
