@@ -44,7 +44,7 @@
   import { G, STL, ORDER, plural, detailHref, q, withQ, asOfText, complianceTone as TT, complianceWord, contactLink, andList, domainName, toneGlyph } from '../../kit/kit.ts';
   import { svcTabs } from '../changes/changes.ts';
   import { fixAllSpec, promptOf } from '../../kit/prompts.ts';
-  import { type ServiceModel, envCounts, useTone, callersOf, serviceNames } from '../../data/api/entity.ts';
+  import { type ServiceModel, envCounts, useTone, callersOf, serviceNames, certWord } from '../../data/api/entity.ts';
   import FleetMap from '../../map/FleetMap.svelte';
   import ServiceBuilder from '../arrives/ServiceBuilder.svelte';
   import { canChange } from '../../../lib/session.svelte.ts';
@@ -194,7 +194,8 @@
   // cold test 17 C3: the tile names the top finding, and the count is its own sentence, a control to the section
   const preSaid = $derived.by(() => { const o = openSaid(prereqs), top = prereqs.find((p) => p.state === 'open'); return o && top ? `${m.status?.worst === 'ok' ? `Compliant, ${o}` : `${o[0].toUpperCase()}${o.slice(1)}`}: ${top.short}` : ''; });
   const preTodo = $derived(preSaid ? { text: `${preSaid}.`, to: 's-pre-h' } : undefined);
-  const status4 = $derived(m.status && preSaid && m.status.dims.runtime.s === 'ok' ? { ...m.status, dims: { ...m.status.dims, runtime: { s: 'warn' as const, r: preSaid } } } : m.status);
+  // cold test 18 R18-42: an undelivered revision raises no runtime problem: nothing of it runs yet
+  const status4 = $derived(m.status && preSaid && !m.undelivered && m.status.dims.runtime.s === 'ok' ? { ...m.status, dims: { ...m.status.dims, runtime: { s: 'warn' as const, r: preSaid } } } : m.status);
   // each part of the verdict is a sentence of its own, ended once, so two never run together
   const sentences = (xs: (string | undefined)[]) => xs.map((x) => (x ?? '').trim()).filter(Boolean).map((x) => (/[.!?:]$/.test(x) ? x : x + '.')).join(' ');
   const verdict = $derived(sentences(m.undelivered && next ? [undelivered] : [undelivered, ...(next ? [next.text] : rolling ? [rolling, m.status?.headline] : [m.status?.headline])]));
@@ -202,7 +203,7 @@
   // issued with no prerequisite of the rule left open on it
   const certs = $derived(boxes.filter((b) => b.values.host && b.values.issuer).map((b) => {
     const ph = m.claims.find((c) => c.offering === b.offering)?.phase ?? '', open = prereqs.some((p) => p.block === b.name && p.state === 'open');
-    const [tone, word] = ph === 'ready' ? (open ? ['warn', `Issued, not reachable yet: ${prereqs.filter((p) => p.block === b.name && p.state === 'open').map((p) => p.short).join(', ')}`] : ['ok', 'Issued and reachable']) : ph === 'failed' ? ['err', 'Not issued: a problem'] : ph ? ['warn', 'Being issued'] : ['unknown', m.undelivered ? `Not issued yet: ${m.undelivered} is not delivered` : 'Not issued yet: nothing reports on it'];
+    const [tone, word] = certWord(ph, open ? prereqs.filter((p) => p.block === b.name && p.state === 'open').map((p) => p.short).join(', ') : '', m.undelivered ?? '');
     return { name: b.name, host: b.values.host, on: boxes.find((t) => t.uses.includes(b.name))?.name ?? m.name, tone, word };
   }));
   const addrs = $derived((ladderRows(m)?.rows ?? []).flatMap((r) => via.map((x) => ({ env: r.env, gw: x.gateway, host: x.byEnv[r.env] || (x.host.startsWith('*') ? '' : x.host), runs: r.vers.includes(m.version), gwRuns: answersIn(prereqs, x.route, r.env), waits: waitsOn(prereqs, x.route, r.env) }))).filter((a) => a.host).map((a) => ({ ...a, live: a.runs && a.gwRuns })));

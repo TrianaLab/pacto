@@ -824,3 +824,14 @@ describe('the declare door (V15)', async () => {
     expect([q.get('adopt'), q.get('name'), q.get('owner'), q.get('uses')]).toEqual(['billing/Deployment/legacy-billing', 'legacy-billing', 'billing-ops', 'ledger,fx']);
   });
 });
+
+// cold test 18 R18-42 (RC06): a certificate of a revision not delivered yet reads so, never Being issued
+describe('a certificate on the service page (R18-42)', async () => {
+  const { certWord } = await import('./entity.ts');
+  it('reads not delivered yet before any delivery, then issued', () => {
+    expect(certWord('provisioning', '', '1.9.0')).toEqual(['unknown', 'Not delivered yet: comes in 1.9.0']);
+    expect(certWord('provisioning', '', '')).toEqual(['warn', 'Being issued']);
+    expect(certWord('ready', 'edge-gateway runs in prod', '')).toEqual(['warn', 'Issued, not reachable yet: edge-gateway runs in prod']);
+    expect(certWord('', '', '')).toEqual(['unknown', 'Not issued yet: nothing reports on it']);
+  });
+});
