@@ -183,22 +183,23 @@ Building is choosing how deep to go: level 1 is the service, level 2 an offering
     pacto block plan service/&lt;name&gt; --start scratch --owner &lt;team&gt; --registry &lt;registry&gt;
 
   Add a database, a cache, a bucket or a queue (level 1, service):
-    pacto block plan service/&lt;name&gt; --set 'add_configuration_refs=[{"name":"db","ref":"&lt;offering&gt;","values":{...}}]'
+    pacto block plan service/&lt;name&gt; --set 'add_configuration_refs=[{"name":"db","ref":"&lt;offering&gt;","values":{...}}]' --registry &lt;registry&gt;
 
   Add a route, a public or internal address (level 1, service):
-    pacto block plan service/&lt;name&gt; --set 'add_configuration_refs=[{"name":"web","ref":"&lt;http-route&gt;","values":{"host":"&lt;host&gt;","visibility":"public","gateway":"<gateway service>"}}]'
+    pacto block plan service/&lt;name&gt; --set 'add_configuration_refs=[{"name":"web","ref":"&lt;http-route&gt;","values":{"host":"&lt;host&gt;","visibility":"public","gateway":"<gateway service>"}}]' --registry &lt;registry&gt;
 
   Add a TLS certificate (level 1, service):
-    pacto block plan service/&lt;name&gt; --set 'add_configuration_refs=[{"name":"tls","ref":"&lt;certificate&gt;","values":{...}}]' --attach tls=<route or empty>
+    pacto block plan service/&lt;name&gt; --set 'add_configuration_refs=[{"name":"tls","ref":"&lt;certificate&gt;","values":{...}}]' --attach tls=<route or empty> --registry &lt;registry&gt;
+    Note: a route through a shared gateway uses the gateway's certificate; attach to the service only if the app serves TLS.
 
   Add a backup (level 1, service):
-    pacto block plan service/&lt;name&gt; --set 'add_configuration_refs=[{"name":"nightly","ref":"&lt;backup&gt;","values":{...}}]' --attach nightly=&lt;database&gt;
+    pacto block plan service/&lt;name&gt; --set 'add_configuration_refs=[{"name":"nightly","ref":"&lt;backup&gt;","values":{...}}]' --attach nightly=&lt;database&gt; --registry &lt;registry&gt;
 
   Preview a change in a temporary environment (level 1, service):
-    pacto block preview --plan plan.json --ttl 4h
+    pacto block preview --plan plan.json --ttl 4h --values '{"class":"vcluster-small"}'
 
   Declare a temporary environment the service keeps (level 1, service):
-    pacto block plan service/&lt;name&gt; --set 'add_environments=[{"name":"pr-1","lifetime":"temporary","expires":"&lt;time&gt;","offering":{"ref":"<environment offering>","compatibility":"&lt;range&gt;"}}]'
+    pacto block plan service/&lt;name&gt; --set 'add_environments=[{"name":"pr-1","lifetime":"temporary","expires":"&lt;time&gt;","offering":{"ref":"<environment offering>","compatibility":"&lt;range&gt;","values":{"class":"vcluster-small"}}}]' --registry &lt;registry&gt;
 
   Publish a planned change (level 1, service):
     pacto block publish --plan plan.json
@@ -207,25 +208,25 @@ Building is choosing how deep to go: level 1 is the service, level 2 an offering
     pacto delivery plan --stage &lt;stage&gt; --to &lt;version&gt;
 
   Offer infrastructure to teams as an offering (level 2, offering):
-    pacto block plan offering/&lt;name&gt; --implements &lt;interface&gt; --registry &lt;registry&gt;
+    pacto block plan offering/&lt;name&gt; --implements <interface ref> --set adapter=<adapter ref> --registry &lt;registry&gt;
 
   Change the adapter or platform values an offering's consumers get, by default or per environment (level 2, offering):
-    pacto block plan offering/&lt;name&gt; --set adapter=<adapter ref> --set adapterValues.&lt;field&gt;=&lt;value&gt; --set adapters.&lt;env&gt;.ref=<adapter ref> --registry &lt;registry&gt;
+    pacto block plan offering/&lt;name&gt; --set adapter=<adapter ref> --set adapterValues.<platform field>=&lt;value&gt; --set adapters.&lt;env&gt;.ref=<adapter ref> --registry &lt;registry&gt;
 
   Make an offering available in an environment, or take it away (level 2, offering):
-    pacto block plan ladder/&lt;name&gt; --set 'environments.&lt;env&gt;.offerings=["&lt;offering&gt;"]' --registry &lt;registry&gt;
+    pacto block plan ladder/&lt;name&gt; --set 'environments.&lt;env&gt;.offerings=["<offering name>"]' --registry &lt;registry&gt;
 
   Define an interface (level 3, interface):
-    pacto block plan interface/&lt;name&gt; --start scratch --registry &lt;registry&gt;
+    pacto block plan interface/&lt;name&gt; --start scratch --set interface.category=&lt;category&gt; --set interface.family=&lt;family&gt; --set 'interface.outputs={"keys":["&lt;key&gt;"]}' --set 'interface.conditions=["Ready"]' --set 'interface.creates=[{"group":"<api group>"}]' --registry &lt;registry&gt;
 
   Add a field the teams fill to an interface, with the default a consumer gets (level 3, interface):
     pacto block plan interface/&lt;name&gt; --set 'core.properties.&lt;field&gt;={"type":"integer","default":&lt;value&gt;,"x-pacto-tier":"tunable"}' --registry &lt;registry&gt;
 
   Change or add an adapter (level 4, adapter):
-    pacto block plan adapter/&lt;name&gt; --implements &lt;interface&gt; --registry &lt;registry&gt;
+    pacto block plan adapter/&lt;name&gt; --start scratch --implements <interface ref> --registry &lt;registry&gt;
 
   Install a producer and limit its scope (level 5, producer and scope):
-    pacto block plan producer/&lt;name&gt; --values-json '{"package":"<ref@digest>","install":[{"member":"&lt;cluster&gt;"}]}'
+    pacto block plan producer/&lt;name&gt; --values-json '{"package":"<ref@digest>","install":[{"member":"&lt;cluster&gt;"}]}' --registry &lt;registry&gt;
 
   Limit the cloud accounts an offering's claims reach (level 5, producer and scope):
     pacto block plan offering/&lt;name&gt; --set 'allowedAccounts=["&lt;account&gt;"]' --registry &lt;registry&gt;
@@ -234,7 +235,7 @@ Building is choosing how deep to go: level 1 is the service, level 2 an offering
     pacto block plan environment-offering/&lt;name&gt; --registry &lt;registry&gt;
 
   Change a Stage, its gates or its approvals (platform plane):
-    pacto block plan stage/&lt;name&gt; --registry &lt;registry&gt;
+    pacto block plan stage/&lt;name&gt; --set 'spec.gates.vulnerabilities.minSeverity=critical' --registry &lt;registry&gt;
 
   Read the schema of a Stage, a policy or the platform map before you write one (platform plane):
     pacto block get stage --detail input_schema
@@ -935,7 +936,9 @@ until --until and --from-draft an acceptance draft an agent wrote.
 
 --pending publishes a pending draft, signed by you, whichever surface wrote
 it (pacto mcp, the dashboard's /mcp or --draft here); once published, the
-draft leaves the pending list.
+draft leaves the pending list. A preview draft is started with pacto block
+preview --pending instead, as pacto block drafts prints it; publish refuses
+one and names that command.
 
 ```
 pacto block publish [<kind>[/<name>]] [flags]

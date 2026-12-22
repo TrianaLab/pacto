@@ -1050,7 +1050,7 @@ func callerNext(r *refusal.Refusal, args map[string]any, also ...refusal.Refusal
 	} else {
 		c.Path = arg
 	}
-	if e, _ := refusal.Lookup(c.Code); e.Family == refusal.FamilyParameters && c.CLI != e.Next && strings.HasPrefix(c.MCP, "pacto_block_plan {") {
+	if c.Corrected {
 		return &c // the kernel built the one corrected call, CLI and MCP alike (block.CallOf)
 	}
 	if fieldCodes[c.Code] && !strings.HasPrefix(c.MCP, "pacto_block_plan {") {

@@ -377,6 +377,9 @@ func pruneEmptied(m map[string]any, path string, omitted map[string]int) {
 // reads in full with detail full, then the rest largest first. The notes
 // (keepNotes) and the next steps are never left out.
 func dropRank(path string) int {
+	if strings.HasSuffix(path, ".notes") {
+		return 3 // a nested plan's notes go last, as the plan's own never go (keepNotes)
+	}
 	switch top, _, _ := strings.Cut(path, "."); top {
 	case "change":
 		return 0

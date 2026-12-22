@@ -309,10 +309,19 @@ kind's own document, with no registry.`,
   pacto block get settings --detail schema`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if done, err := g.readDetail(cmd, v, svc, d, args[0]); done || err != nil {
+			k := d.blockKernel(svc)
+			ref := args[0]
+			if registry != "" && !strings.Contains(ref, "@") {
+				// A detail of kind/name reads its newest published version,
+				// as the block itself does, never a refusal that names this
+				// very call again (unified audit V20).
+				if r, err := k.RefOf(cmd.Context(), registry, ref); err == nil && r.Digest != "" {
+					ref = r.String()
+				}
+			}
+			if done, err := g.readDetail(cmd, v, svc, d, ref); done || err != nil {
 				return err
 			}
-			k := d.blockKernel(svc)
 			r, err := k.RefOf(cmd.Context(), registry, args[0])
 			if err != nil {
 				return err

@@ -86,6 +86,10 @@ type Refusal struct {
 	Closest string `json:"closest,omitempty"`
 	CLI     string `json:"cli"`
 	MCP     string `json:"mcp,omitempty"`
+	// Corrected marks CLI and MCP as one corrected call built from the
+	// caller's own arguments (pkg/block CallOf), which every surface
+	// renders as it is (unified audit RC18).
+	Corrected bool `json:"-"`
 	// bare is Message without the cause WithCause appended; caused marks it
 	// set. Served answers bare and fixed words for the cause.
 	bare   string

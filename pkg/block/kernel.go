@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"path"
 	"reflect"
 	"slices"
 	"strings"
@@ -1051,13 +1052,28 @@ func (k *Kernel) Get(ctx context.Context, r Ref) (Block, SetupIndex, error) {
 	return b, idx, nil
 }
 
-// UnpinnedNextCLI and UnpinnedNextMCP are the next step of a reference with
-// no digest: the listing, whose every row is pinned, or kind/name, which
-// reads the newest.
-const (
-	UnpinnedNextCLI = "pacto block list --kind <kind> --registry <registry> answers each block pinned to its digest, or pacto block get <kind>/<name> --registry <registry> reads the newest"
-	UnpinnedNextMCP = `pacto_block_list {"kind":"<kind>"} answers each block pinned to its digest, or pacto_block_get {"ref":"<kind>/<name>"} reads the newest`
-)
+// UnpinnedNext is the next step of the reference r with no digest, built
+// from r itself (unified audit V20): the listing of its name, every row
+// pinned, and the read of its newest by kind/name; the registry stays a
+// placeholder only where r names none.
+func UnpinnedNext(r Ref) (cli, mcp string) {
+	repo := strings.TrimPrefix(r.Repo, contract.OCIScheme)
+	name, kind := path.Base(repo), path.Dir(repo)
+	registry := refusal.RegistryPlaceholder
+	if strings.Contains(kind, ".") || strings.Contains(kind, ":") { // a registry path, as host/path names it
+		registry, kind = kind, ""
+	}
+	if !slices.ContainsFunc(Kinds(), func(s KindSpec) bool { return string(s.Kind) == kind }) {
+		kind = ""
+	}
+	cli = "pacto block list --q " + name + " --registry " + registry
+	mcp = `pacto_block_list {"q":"` + name + `"}`
+	if kind != "" {
+		cli = "pacto block get " + kind + "/" + name + " --registry " + registry + ", which reads the newest, or " + cli
+		mcp = `pacto_block_get {"ref":"` + kind + "/" + name + `"}, which reads the newest, or ` + mcp
+	}
+	return cli + " (every row pinned to its digest)", mcp
+}
 
 // resolve reads the block r pins: a reference with no digest is
 // BlockRefNotPinned and an unreadable one RegistryUnreadable, unless the
@@ -1074,8 +1090,9 @@ func (k *Kernel) resolve(ctx context.Context, r Ref) (Block, *refusal.Refusal) {
 	if r.Digest == "" {
 		// Never back to pacto block get (cold test r15 M17): the listing
 		// answers each block's pinned reference.
+		cli, mcp := UnpinnedNext(r)
 		return Block{}, refusal.New(refusal.BlockRefNotPinned, r.String(), r.String()+" names no digest, so what it resolves to may change").
-			WithCLI(UnpinnedNextCLI).WithMCP(UnpinnedNextMCP)
+			WithCLI(cli).WithMCP(mcp)
 	}
 	b, err := k.o.Registry.Resolve(ctx, r)
 	if err == nil {

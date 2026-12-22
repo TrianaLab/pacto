@@ -35,6 +35,21 @@ func CallOf(c Change, set map[string]any) Call {
 // part of the change: values.<field> into the values, environments.<env>.
 // <field> into that environment's, any other path into the edit's set.
 func withSet(c Change, set map[string]any) Change {
+	for path, v := range set {
+		s, _ := v.(string)
+		switch strings.TrimPrefix(path, "--") {
+		case "owner":
+			c.Owner = s
+		case "version":
+			c.Version = s
+		case "registry":
+			c.Registry = s
+		default:
+			continue
+		}
+		set = maps.Clone(set)
+		delete(set, path)
+	}
 	if len(set) == 0 {
 		return c
 	}
@@ -373,16 +388,30 @@ func refOfMap(m map[string]any) string {
 	return Ref{Repo: repo, Version: version, Digest: digest}.String()
 }
 
+// changeFields are the paths a refusal names for a field of the change
+// itself, as the CLI flag or the argument, with the placeholder a
+// corrected call puts there.
+var changeFields = map[string]string{"owner": "<team>", "version": "<version>", "registry": refusal.RegistryPlaceholder}
+
 // correctable reports whether the next step of r is still its catalog's
 // generic one and r names a field of the change: a parameter value, an
-// edit path or a value of an environment, which a corrected call sets.
+// edit path or a value of an environment, or the owner, version or
+// registry of the change, which a corrected call sets.
 func correctable(r *refusal.Refusal) bool {
 	e, ok := refusal.Lookup(r.Code)
-	if !ok || r.CLI != e.Next || r.Path == "" || strings.Contains(r.Path, "://") || strings.HasPrefix(r.Path, "--") ||
+	_, field := changeFields[strings.TrimPrefix(r.Path, "--")]
+	// A change field's next step that is still a template (pacto block plan
+	// golden-path --owner <team>) is corrected too: the caller's call holds
+	// what the template leaves out.
+	template := field && strings.HasPrefix(r.CLI, "pacto block plan ") && strings.Contains(r.CLI, "<")
+	if !ok || r.CLI != e.Next && !template || r.Path == "" || strings.Contains(r.Path, "://") ||
 		strings.HasSuffix(r.Path, ".yaml") || strings.HasSuffix(r.Path, ".json") { // a file, never a field a call sets
 		return false
 	}
-	return e.Family == refusal.FamilyParameters
+	if field {
+		return true
+	}
+	return e.Family == refusal.FamilyParameters && !strings.HasPrefix(r.Path, "--")
 }
 
 // corrected sets the next step of every refusal of p (and err) that a
@@ -395,6 +424,11 @@ func corrected(c Change, p *Plan, err error) {
 			// ponytail: the value checker words every document as an
 			// offering's; name the kind planned here instead (unified audit V20).
 			r.Message = strings.ReplaceAll(r.Message, "this offering", "this "+string(c.Kind))
+		}
+		if c.Registry != "" && !r.Corrected {
+			// the registry the caller named, never the placeholder (unified audit V20)
+			r.CLI = strings.ReplaceAll(r.CLI, refusal.RegistryPlaceholder, c.Registry)
+			r.MCP = strings.ReplaceAll(r.MCP, refusal.RegistryPlaceholder, c.Registry)
 		}
 		if !correctable(r) {
 			return
@@ -411,6 +445,9 @@ func corrected(c Change, p *Plan, err error) {
 				continue
 			}
 			v := any(ValuePlaceholder)
+			if p, field := changeFields[strings.TrimPrefix(o.Path, "--")]; field {
+				v = p
+			}
 			if o.Closest != "" && !strings.ContainsAny(o.Closest, ",; ") {
 				v = o.Closest
 			}
@@ -423,7 +460,7 @@ func corrected(c Change, p *Plan, err error) {
 			r.Message += "; also " + strings.Join(more, ", ")
 		}
 		call := CallOf(c, set)
-		r.CLI, r.MCP = call.CLI, call.MCP
+		r.CLI, r.MCP, r.Corrected = call.CLI, call.MCP, true
 	}
 	for i := range p.Refusals {
 		fix(&p.Refusals[i])
