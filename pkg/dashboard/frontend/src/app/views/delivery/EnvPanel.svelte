@@ -1,9 +1,6 @@
 <script lang="ts">
-  import { DAY2, ON_BOX } from '../entity/OpsGroup.svelte';
-  import { andList as andL } from '../../kit/kit.ts';
-  // the Stage's operations in words, from the one Stage operation list (unified audit round 2, V13, RC11), never a promise
-  // of one no Stage has
-  const STAGE_OPS = andL(DAY2.filter(([id]) => !ON_BOX.includes(id) && id !== 'resume' && id !== 'break-glass').map(([, l]) => l.toLowerCase())).replace(/ and ([^,]+)$/, ' or $1');
+  // the Stage's operations in words, from the one Stage operation list (V13, RC11)
+  import { STAGE_OPS_SAID as STAGE_OPS } from '../../data/api/ops.ts';
   import { canChange, PLATFORM } from '../../../lib/session.svelte.ts';
   // One environment, seen and edited in one place (#600 M15i). Path to production's stations, Delivery's map,
   // its temporary-environments chip and a service's ladder rungs all open this panel; first only picks which part opens
