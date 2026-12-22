@@ -1397,3 +1397,6 @@ body.fs #v-overview, body.fs #v-overview > .page { block-size: 100%; box-sizing:
 .bk-lvhelp[open] .bk-lvwhy { display: block; max-inline-size: 28rem; padding: var(--sp-2); background: var(--c-surface-raised); border: 1px solid var(--c-border); border-radius: var(--radius-sm); text-align: start; }
 /* cold test 14 C11: the route picker, a native modal dialog in the page's dialog look (ViewService) */
 .svc-route { inline-size: min(560px, calc(100vw - 24px)); padding: var(--sp-4); color: var(--c-text); background: var(--c-surface); border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); box-shadow: var(--shadow-md); }
+/* the accounts a producer runs in, offered one button each beside the sentence: a long account id and its producer wrap
+   inside the button on a phone, never past the dialog's edge */
+#dlg-root [data-known-accounts] { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1); } #dlg-root [data-known-accounts] .btn { white-space: normal; overflow-wrap: anywhere; max-inline-size: 100%; text-align: start; }
