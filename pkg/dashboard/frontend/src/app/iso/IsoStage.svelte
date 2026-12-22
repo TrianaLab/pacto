@@ -129,18 +129,21 @@
         const c = keptCam(ck()); fit(); if (c) { ({ k, tx, ty } = c); apply(); }
         if (edit) scale = scaleOf(vb);
         else { const s1 = scaleOf(vb), want = s1 < 0.5 ? 1 : Math.min(LS_MAX, Math.max(1, LABEL_PX / (12 * s1))); if (want > ls + 0.01 || want < ls - 0.15) ls = want; }
-        requestAnimationFrame(clearZoom);
+        requestAnimationFrame(() => clearZoom());
       });
     });
   });
   // the framed drawing leaves the zoom stack's corner clear: a signpost or a plate that lands under it (a cluster's
-  // signpost at the drawing's far corner) widens the frame by twice the overlap, so it moves left past the stack, once per framing
-  function clearZoom() {
+  // signpost at the drawing's far corner) widens the frame by twice the overlap, so it moves left past the stack; it looks
+  // again on the next frame until the corner is clear (a frame its height bounds widens without moving at first), and
+  // again whenever the stage resizes under the framed drawing (the note under it wrapping once the data lands)
+  $effect(() => { const el = svgEl; if (edit || !el || typeof ResizeObserver === 'undefined') return; const ro = new ResizeObserver(() => requestAnimationFrame(() => clearZoom())); ro.observe(el); return () => ro.disconnect(); });
+  function clearZoom(n = 0) {
     if (!svgEl || k !== 1 || tx || ty) return;
     const z = host.querySelector<HTMLElement>(':scope > .zoom'); if (!z) return;
     const zr = z.getBoundingClientRect(); let o = 0;
     for (const el of svgEl.querySelectorAll('.iso-sign rect:not(.chip), .pl > rect:first-child')) { const b = el.getBoundingClientRect(); if (b.width && b.bottom > zr.top - 4 && b.top < zr.bottom + 4 && b.right > zr.left - 4 && b.left < zr.right) o = Math.max(o, b.right - zr.left + 8); }
-    if (o > 0) { const { s } = unit(); vb = [vb[0], vb[1], vb[2] + (2 * o) / s, vb[3]]; }
+    if (o > 0) { const { r, s } = unit(); const w = Math.max(vb[2], r.width / s); /* the width the stage shows: wider than the frame when its height bounds it */ vb = [vb[0] - (w - vb[2]) / 2, vb[1], w + (2 * o) / s, vb[3]]; if (n < 6) requestAnimationFrame(() => clearZoom(n + 1)); }
   }
   function zoomAt(f: number, cx?: number, cy?: number) {
     const { r, s, ox, oy } = unit(); const ux = cx == null ? vb[0] + vb[2] / 2 : (cx - r.left - ox) / s + vb[0]; const uy = cy == null ? vb[1] + vb[3] / 2 : (cy - r.top - oy) / s + vb[1];
