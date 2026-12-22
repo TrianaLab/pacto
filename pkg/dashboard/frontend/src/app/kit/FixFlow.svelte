@@ -35,4 +35,5 @@
   <div class="actions"><AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
 {/snippet}
 
-{#if line}<button type="button" class="btn sm{primary ? ' primary' : ''}" data-fix={itemPk(it)} onclick={open}>Fix</button>{/if}
+<!-- cold test 17 C3: the button says what it fixes, and its title the finding it answers -->
+{#if line}<button type="button" class="btn sm{primary ? ' primary' : ''}" data-fix={itemPk(it)} title={it.reason || it.summary || undefined} onclick={open}>Fix the range of {line.dep}</button>{/if}

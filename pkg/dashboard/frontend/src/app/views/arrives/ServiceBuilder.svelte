@@ -21,6 +21,7 @@
   import BuildLevel from '../../kit/BuildLevel.svelte';
   import { doorOf, TRY_WORD } from '../../kit/vocab.ts';
   import ConnectionEnv from './ConnectionEnv.svelte';
+  import Prereqs from '../../kit/Prereqs.svelte';
   import IsoStage from '../../iso/IsoStage.svelte';
   import IsoMini from '../../iso/IsoMini.svelte';
   import type { Scene, INode, IEdge, IsoEdit, St } from '../../iso/geo.ts';
@@ -46,7 +47,7 @@
   import { prereqsOf, inCluster, internalIssuer, resolvedBy, blocksOfRevision, type PBlock } from '../../data/prereq.ts';
   import { edLoad, edSave, edGraph, edAvail, availIn, mapChanges, mapYaml, edDiff, readMap, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
   import { byEnvOrder } from '../../data/api/delivery.ts';
-  import { uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, connect, changesOf, loadCanvas, newDrafts, saveCanvas, paletteOf, nameRank, svcGroupOrder, markPublished, gpRef, codeOf, loadPos, savePos, scopeLayout, freeCell, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, blockedOf, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, withAttached, versionOf, templateName, serviceSchema, pickMatch, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, looseOf, titled, kindSaid, dnsWords, attachName, boxRunWords, otherSvcNote, attachDefaults, gatewayNote, routeApartCheck, connectWarn, routeWords, addressesOf, tunable, domainCheck, type GwFacts, type Where, issuerHint, defaultIssuer, blockCodeOf, prereqBlocks, standingPick, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
+  import { routeCfg, uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, connect, changesOf, loadCanvas, newDrafts, saveCanvas, paletteOf, nameRank, svcGroupOrder, markPublished, gpRef, codeOf, loadPos, savePos, scopeLayout, freeCell, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, blockedOf, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, withAttached, versionOf, templateName, serviceSchema, pickMatch, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, looseOf, titled, kindSaid, dnsWords, attachName, boxRunWords, otherSvcNote, attachDefaults, gatewayNote, routeApartCheck, connectWarn, routeWords, addressesOf, tunable, domainCheck, type GwFacts, type Where, issuerHint, defaultIssuer, blockCodeOf, prereqBlocks, standingPick, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
   import { guardLeave, pathOf, type Route } from '../../router.ts';
 
   // svc: the service it edits ('' at Build > Build a service until one is picked or started); embedded: drawn inside the
@@ -1224,6 +1225,8 @@
       {:else if can && selEdge.pub}{@const edgeOwner = (selEdge.kind === 'attach' ? node(c, ownerOf(c, selEdge.from) ?? '') : ea)?.name ?? ''}<p class="more">{runWords({ pub: true, running: !!stages[edgeOwner], undelivered: undeliveredOf(edgeOwner) })}. Detach it and {selEdge.kind === 'attach' ? `${node(c, ownerOf(c, selEdge.from) ?? '')?.name} drops ${ea?.name}` : selEdge.kind === 'dep' ? `${ea?.name} stops calling ${eb?.name}` : `${ea?.name} stops using ${eb?.name}`} when you publish.</p><button type="button" class="btn danger sm" data-cb-rmedge="1" onclick={() => dropEdge(selEdge.id)}>Detach</button>
       {:else if can}<button type="button" class="btn danger sm" data-cb-rmedge="1" onclick={() => dropEdge(selEdge.id)}>Remove connection</button>{/if}
       <!-- what it runs and Detach first, then what the app receives: the status is never below the fold (cold test 2 M4) -->
+      <!-- cold test 17 B2: what the route waits on outside Pacto, the same findings Review and the service page list -->
+      {#if selEdge.kind === 'route'}{@const mine = prereqs.filter((p) => p.block === routeCfg(c, selEdge))}{#if mine.length}<div data-cb-edge-prereqs><h3 class="h4">Needs something Pacto does not make</h3><Prereqs ps={mine} /></div>{/if}{/if}
       {#if selEdge.kind === 'route' && eb && !selEdge.pub}<PublicAddress lines={addrOf(selEdge, eb.name)} one={!tunable(offOfAddr(selEdge), 'host')} gw={eb.name} facts={gwFacts[eb.name]} disabled={!can} onset={(e, h) => setAddr(selEdge, eb.name, e, h)} />{/if}
       {#if selEdge.kind === 'claim' && eb}<ConnectionEnv {c} edge={selEdge} offering={eb.offering ?? ''} fam={offs.find((o) => o.n === eb.offering)?.fam ?? ''} {env} envs={runsIn} domain={ea?.name === scope ? model?.domain ?? '' : ''} disabled={!can} onchange={(m) => edit(() => { const x = c.edges.find((y) => y.id === selEdge.id); if (!x) return; x.env = m; const t = x.pub ? node(c, x.to) : undefined; if (t) t.changed = true; })} />{/if}
     {:else if selN}
@@ -1231,6 +1234,9 @@
       <h2 class="h4" data-cb-paneltitle>{selN.name}{#if kindSaid(selN.name, kindOf(selN))}<span class="more">{` · ${kindOf(selN)}`}</span>{/if}</h2>
       <!-- U28: every box names its level and steps down to how it is made, with the way back to this builder -->
       {#if selN.kind === 'offering' && selN.offering}<StepDown n={1} what={selN.offering} href={stepDownHref(selN.offering, nav.hash, scope)} />{:else if selN.kind === 'service'}<StepDown n={1} what={selN.name} />{/if}
+      <!-- cold test 17 C1: right after attaching, what changes for the app (what Pacto delivers, what you add) as the open
+           to-do the service page and Review list too, until runtime shows the change -->
+      {@const mine = prereqs.filter((p) => p.block === selN.name)}{#if mine.length}<div data-cb-appchanges><h3 class="h4">{mine.some((p) => p.code === 'WorkloadNeedsTls') ? 'What changes for your app' : 'Needs something Pacto does not make'}</h3>{#if mine.some((p) => p.code === 'WorkloadNeedsTls')}<p class="more" data-cb-appchanges-pacto>Pacto delivers the certificate in its Secret in every environment. You add the change below to the workload: it stays an open to-do on {scope}'s page until Pacto sees it.</p>{/if}<Prereqs ps={mine} /></div>{/if}
       <div class="cb-tabs" role="tablist">{#each [['settings', 'Settings'], ...(renderOf(selN).length ? [['produces', 'Produces']] : []), ['live', 'Live']] as [k, t] (k)}<button type="button" role="tab" class="chip" aria-selected={tab === k} data-cb-tab={k} onclick={() => (tab = k as typeof tab)}>{t}</button>{/each}</div>
       {#if tab === 'settings'}
         <!-- a required value the block lacks, said as it opens and above its form, published or not (cold test 5 C17) -->

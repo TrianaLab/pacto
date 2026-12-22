@@ -142,9 +142,12 @@ export const resolvedBy = (before: readonly Prereq[], after: readonly Prereq[]):
 // cold test 17 B2: the one combined status a dependency row shows for route block `route` (env: one environment, '' all):
 // "route configured, edge-gateway not running in test yet, address does not answer"; '' when nothing stays open on it
 export function routeSaid(ps: readonly Prereq[], route: string, env = ''): string {
-  const open = ps.filter((p) => p.state === 'open' && p.block === route && (!env || !p.env || p.env.split(',').includes(env)));
-  return open.length ? `route configured, ${[...new Set(open.map((p) => p.short))].join(', ')}, address does not answer` : '';
+  const w = waitsOn(ps, route, env);
+  return w ? `route configured, ${w}, address does not answer` : '';
 }
+// what an address of route block `route` waits on in env, in a few words each ('' when nothing stays open on it)
+export const waitsOn = (ps: readonly Prereq[], route: string, env = '') =>
+  [...new Set(ps.filter((p) => p.state === 'open' && p.block === route && (!env || !p.env || p.env.split(',').includes(env))).map((p) => p.short))].join(', ');
 // the count a result line carries: "1 open to-do", '' with none
 export const openSaid = (ps: readonly Prereq[]) => { const n = ps.filter((p) => p.state === 'open').length; return n ? `${n} open to-do${n > 1 ? 's' : ''}` : ''; };
 // cold test 16 C1: whether the address of route block `route` answers in env, read by every live link: only once nothing

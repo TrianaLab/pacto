@@ -189,4 +189,17 @@ describe('PageHeader, a DelMenu inside More (#600 M16 phase 4)', () => {
     expect(lines()).toEqual(['Owned by team platform. Your changes go to them as drafts they review.']);
     expect(document.querySelector('[data-ask]')).not.toBeNull();
   });
+
+  it('cold test 17 C3: an open to-do count is its own sentence after the verdict, a control that moves to the section it counts', () => {
+    document.body.innerHTML = '<h2 id="s-pre-h" tabindex="-1">Needs</h2>';
+    const t = document.createElement('div'); document.body.append(t);
+    const scroll = vi.fn(); Element.prototype.scrollIntoView = scroll;
+    const app = mount(PageHeader, { target: t, props: { title: 'pay', verdict: 'Runs 1.5.0.', todo: { text: 'Compliant, 1 open to-do: no DNS record for a.b yet.', to: 's-pre-h' } } }); flushSync();
+    const b = t.querySelector<HTMLButtonElement>('[data-ph-todo]')!;
+    expect(t.querySelector('.ph-line')?.textContent).toBe('Runs 1.5.0. Compliant, 1 open to-do: no DNS record for a.b yet.');
+    b.click();
+    expect(scroll).toHaveBeenCalled();
+    expect(document.activeElement?.id).toBe('s-pre-h');
+    unmount(app);
+  });
 });

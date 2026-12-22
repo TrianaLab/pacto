@@ -1168,6 +1168,8 @@ export const scopeState = (scope: string, drawn: boolean, read: 'pending' | 'fou
   !scope ? 'pick' : read === 'missing' && (had.found || (!drawn && had.drawn)) ? 'gone' : drawn ? 'here' : read === 'missing' ? 'unknown' : 'reading';
 // cold test 14 B3: the blocks of the service the builder edits as the one prerequisite rule reads them (data/prereq.ts):
 // each block it uses, with what it goes on by name, the same shape a published revision gives (blocksOfRevision)
+// the configuration a route connection publishes as (http-route or grpc-route, by its interface's protocol)
+export const routeCfg = (c: Canvas, e: CEdge) => e.cfg ?? `${node(c, e.from)?.ports?.find((p) => p.name === e.port)?.protocol === 'grpc' ? 'grpc-route' : 'http-route'}-${node(c, e.to)?.name ?? ''}-${e.port}`;
 // cold test 17 B2: a route connection to a shared gateway is a block too, named as it publishes (the http-route or grpc-route
 // configuration), so Review checks its gateway, certificate and DNS as the service page does once it is published.
 // hosts: each environment's address of a block or route connection (absent: its host value everywhere)
@@ -1181,7 +1183,7 @@ export function prereqBlocks(c: Canvas, me?: string, hosts?: (x: CNode | CEdge) 
     const s = node(c, e.from), g = node(c, e.to);
     if (!s || !g) return [];
     const route = s.ports?.find((p) => p.name === e.port)?.protocol === 'grpc' ? 'grpc-route' : 'http-route', h = hosts?.(e);
-    return [{ name: e.cfg ?? `${route}-${g.name}-${e.port}`, values: { gateway: g.name, visibility: 'public', interface: e.port ?? '', host: Object.values(h ?? {}).find(Boolean) ?? '' }, on: '', offering: route, ...hs(e) }];
+    return [{ name: routeCfg(c, e), values: { gateway: g.name, visibility: 'public', interface: e.port ?? '', host: Object.values(h ?? {}).find(Boolean) ?? '' }, on: '', offering: route, ...hs(e) }];
   })];
 }
 // cold test 14 C2: the Attach question the draft keeps asking: the first unattached block (ids, in draft order) not set

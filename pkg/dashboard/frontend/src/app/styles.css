@@ -828,6 +828,7 @@ body:has(.drawer) #toast { inset-block: auto var(--sp-4); inset-inline: var(--sp
 @media (min-width: 1024px) { .shell { grid-template-columns: minmax(12rem, 14.5rem) minmax(0, 1fr); } }
 @media (min-width: 1024px) { .shell { background: linear-gradient(90deg, var(--c-surface) 0 14.5rem, transparent 14.5rem); } }
 .s4 { flex-wrap: wrap; } .s4w { margin-left: auto; }
+.s4r { flex-basis: 100%; color: var(--c-text-2); font-size: var(--text-xs); overflow-wrap: anywhere; }
 /* My work variants */
 .hero { padding: var(--sp-4) var(--sp-5); border: 1px solid var(--c-border-strong); border-left: 6px solid var(--c-ok); border-radius: var(--radius-sm); background: var(--c-surface); display: flex; flex-direction: column; gap: 8px; }
 .hero.h-err { border-left-color: var(--c-err); } .hero.h-warn { border-left-color: var(--c-warn); }

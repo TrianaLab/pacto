@@ -7,7 +7,7 @@ import { readEnvironments } from './fleet.ts';
 import { api, type DeliveryEnvironments, type DeliveryInbox, type DeliveryHistory, type DeliveryOperation, type DeliveryBlame, type DeliveryLifecycle, type DeliveryCaller, type DeliveryTrust, type DeliveryProgress } from '../../../lib/api.ts';
 import { W } from '../../kit/words.ts';
 import { ask, cached } from '../core.ts';
-import { prereqsAt, gateFactsOf, withFacts, type GateFacts } from './databox.ts';
+import { prereqsAt, gateFactsOf, withFacts, waitingIn, waitingSaid, type GateFacts } from './databox.ts';
 import { openSaid } from '../prereq.ts';
 import { actor } from '../../../lib/session.svelte.ts';
 import { localStamp, plural, decisionHref, short } from '../../kit/kit.ts';
@@ -226,7 +226,7 @@ export async function readDecision(id: string): Promise<DecisionM | null> {
   const svc0 = item?.service || env.environments?.find(mine)?.service || env.moving?.find((m) => m.namespace === at.ns && m.name === at.name)?.service || st0 || '';
   const sp = op.status, to = sp.plan?.to || sp.pointer?.after || op.spec.params?.to;
   const named = !!(sp.plan?.floor?.consumers?.length || item?.consumers?.length);
-  const [blame, trust, , own, facts, callers, refused, pre] = await Promise.all([
+  const [blame, trust, , own, facts, callers, refused, pre, waits] = await Promise.all([
     (st0 ? api.deliveryBlame(at.ns, st0) : Promise.resolve(null)).catch(() => null),
     cached('dlv:trust', () => api.deliveryTrust({ limit: 1 })).catch(() => null),
     readCaller(),
@@ -238,12 +238,21 @@ export async function readDecision(id: string): Promise<DecisionM | null> {
     refusedOn(op, svc0),
     // cold test 15 C1: a delivered change says what it still needs outside Pacto beside "verified", from the one rule
     sp.outcome === 'Succeeded' ? prereqsAt(svc0, to, [A.environment || env.environments?.find(mine)?.environment || at.ns], true).catch(() => []) : Promise.resolve([]),
+    // cold test 17 C2: what it created that has not reported Ready there yet, so "verified" waits for it
+    sp.outcome === 'Succeeded' && /\/(promote|override)$/.test(op.spec.type ?? '') ? waitingIn(svc0, A.environment || env.environments?.find(mine)?.environment || '').catch(() => []) : Promise.resolve([]),
   ]);
   if (own && !env.environments?.some(mine)) env = { ...env, environments: [...(env.environments ?? []), own] };
   const D = decisionOf(A, model, env, blame, { ...(callers !== undefined ? { callers } : {}), caller: callerNow(), trust, item, facts });
   const next = D && handoverOf(D, inbox, envOfHeld);
   const open = D?.st === 'done' ? openSaid(pre) : '';
-  return D && { ...D, status: open ? D.status.replace(/\.$/, `, ${open}.`) : D.status, refused, next, where: withHandover(D.where, next) };
+  const status = D?.st === 'done' ? deliveredStatus(D.status, waitingSaid(waits)) : D?.status ?? '';
+  return D && { ...D, status: open ? status.replace(/\.$/, `, ${open}.`) : status, refused, next, where: withHandover(D.where, next) };
+}
+// cold test 17 C2: a done delivery reads "verified" only once everything it creates reports ready; until then its status
+// says what it waits on in place of the verification word ("Done: … moved into prod, delivered, waiting for postgresql to
+// report (no report yet).")
+export function deliveredStatus(status: string, waiting: string): string {
+  return waiting ? status.replace(/(, (verified|unverified))?\.$/i, `, ${waiting}.`) : status;
 }
 // The running artifact's lifecycle on one Stage in words: when it arrived, whether it verified here, its newest re-check,
 // whether it was offered downstream and whether it is signed. An answer Pacto could not read stays out.

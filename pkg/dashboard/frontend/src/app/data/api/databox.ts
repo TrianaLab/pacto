@@ -130,6 +130,18 @@ export async function prereqsFor(service: string, o: { to?: string; envs: readon
 }
 // (the approve dialog before a delivery; delivered: the decision page once it delivered)
 export const prereqsAt = (service: string, to: string | undefined, envs: readonly string[], delivered = false): Promise<Prereq[]> => (to?.startsWith('sha256:') ? prereqsFor(service, { to, envs, delivered }) : Promise.resolve([]));
+// cold test 17 C2: what a delivery to env still waits on: each data block of the service that does not report Ready there
+// and each certificate not issued yet, with the reason in a few words. A delivery reads as verified only once this is
+// empty, so "verified" never sits beside "no report yet"; [] when nothing waits (or Pacto read none of it)
+export async function waitingIn(service: string, env: string): Promise<{ name: string; why: string }[]> {
+  const [stores, boxes, m] = await Promise.all([storesOf(service).catch(() => null), boxesOf(service).catch(() => null), loadIso(service).catch(() => null)]);
+  const data = (stores ?? []).flatMap((x) => { const r = x.envs?.find((e) => e.env === env); return r && r.run?.phase !== 'Ready' ? [{ name: x.name, why: r.run?.words || r.status || NO_REPORT }] : []; });
+  const certs = (boxes ?? []).filter((b) => b.values.host && b.values.issuer).flatMap((b) => { const ph = m?.claims.find((c) => c.offering === b.offering)?.phase ?? ''; return ph === 'ready' ? [] : [{ name: b.name, why: ph === 'failed' ? 'not issued: a problem' : ph ? 'being issued' : 'not issued yet' }]; });
+  return [...data, ...certs];
+}
+// the words of a delivery that landed while some of what it creates has not reported: "delivered, waiting for postgresql to
+// report (no report yet)"; '' when nothing waits
+export const waitingSaid = (ws: readonly { name: string; why: string }[]) => (ws.length ? `delivered, waiting for ${andList(ws.map((w) => w.name))} to report (${andList([...new Set(ws.map((w) => `${ws.length > 1 ? w.name + ': ' : ''}${w.why}`))])})` : '');
 // the environments each gateway the boxes route through runs in, as the prerequisite rule reads them (unread: absent)
 export async function gatewayEnvs(boxes: readonly { gateway: string }[]): Promise<Record<string, GatewayFacts | undefined>> {
   const gs = [...new Set(boxes.map((b) => b.gateway).filter(Boolean))];
