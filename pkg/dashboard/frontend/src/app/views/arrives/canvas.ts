@@ -551,10 +551,16 @@ export function missingOf(c: Canvas, offs: readonly Off[], all = false): { node:
     return keys.length ? [{ node: n, keys }] : [];
   });
 }
-export function blockedOf(c: Canvas, offs: readonly Off[], pairs?: readonly AttachPair[]): Refusal | null {
+// reading: the offerings whose consume entries are still being read, never judged before they land
+export function blockedOf(c: Canvas, offs: readonly Off[], pairs?: readonly AttachPair[], reading: readonly string[] = []): Refusal | null {
   const loose = pairs ? looseOf(c, pairs, offs) : [];
   // what an attachable goes on is a required value: a loose one is refused as the kernel refuses a missing parameter
   if (loose.length) return { code: 'ParameterRequired', message: loose[0].text };
+  // a block whose offering gives a service no configuration to name (no consume entries, no snippet: an environment
+  // offering, which an environment runs on, or one no provider offers yet) would publish no change at all, so Review and
+  // publish says what to do instead of doing nothing
+  const bare = c.edges.filter((e) => e.kind === 'claim' && !e.pub).map((e) => node(c, e.to)).find((t) => { const o = t && offs.find((x) => x.n === t.offering); if (!t || t.kind !== 'offering' || !o || reading.includes(o.n)) return false; const r = requestEdit(o, {}); return !r.add_configuration_refs && !r.add_dependencies && !o.snippet?.ref; });
+  if (bare) return { code: 'ArgumentInvalid', message: `Remove ${bare.name} before you publish: it gives a service no configuration to name` };
   const m = missingOf(c, offs);
   if (!m.length) return null;
   return { code: 'ParameterRequired', message: m.map((x) => `${x.node.name} needs its ${andList(x.keys.map((k) => inSentence(labelOf(k))))}`).join('; ') + `: select ${m.length > 1 ? 'each' : 'it'} and fill ${m.length > 1 || m[0].keys.length > 1 ? 'them' : 'it'} in.` };

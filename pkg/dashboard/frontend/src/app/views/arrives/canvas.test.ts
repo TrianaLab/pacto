@@ -415,6 +415,17 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(defaultsOf(pg)).toEqual({ class: 'small', version: '17' });
   });
 
+  it('a block whose offering gives a service nothing to name blocks the review and says to remove it, once its entries are read', () => {
+    const env = off('environment-cloud', 'environment', { snippet: undefined, tune: [], requestable: false });
+    const c = empty();
+    const shop = addNode(c, { kind: 'service', name: 'shop' });
+    const n = addNode(c, { kind: 'offering', name: 'environment-cloud', offering: 'environment-cloud', values: {} });
+    c.edges.push({ id: 'cl-env', kind: 'claim', from: shop.id, to: n.id });
+    expect(blockedOf(c, [env])?.message).toMatch(/^Remove environment-cloud before you publish/);
+    expect(blockedOf(c, [env], undefined, ['environment-cloud']), 'still being read').toBeNull();
+    expect(blockedOf(c, [off('environment-cloud', 'x')])).toBeNull();
+  });
+
   it('B1/B6: a draft block with an empty required field blocks the review and names the fields; a route through a gateway takes the gateway\'s', () => {
     const cert = off('certificate', 'certificate', { tune: [{ k: 'host', kind: 'any', p: { required: true } as never }, { k: 'issuer', kind: 'any', p: { required: true } as never }, { k: 'durationDays', kind: 'range', def: '90' }] });
     const route = off('http-route', 'route', { tune: [{ k: 'host', kind: 'any', def: 'x.example.com', p: { required: true } as never }, { k: 'tls.certificate', kind: 'any', p: { required: true } as never }, { k: 'gateway', kind: 'any' }] });
