@@ -642,8 +642,10 @@ steps:
       - run: [kubectl, -n, "${NS}", rollout, status, deploy/pacto-operator, --timeout=180s]
         cluster: member
         because: the member operator rolls out
+      # Published means a push that landed: a failed attempt also sets
+      # lastPush, with its error, and is retried on the next 5m tick.
       - wait:
-          timeout: 180s
+          timeout: 330s
           check:
             run: [kubectl, -n, "${NS}", get, configmap, "${DETECTED}", -o, 'jsonpath={.data.detected\.json}']
             cluster: member
@@ -651,6 +653,7 @@ steps:
               json:
                 - {path: '{.cluster}', equals: "${M_UID}"}
                 - {path: '{.installation.lastPush.ref}', matches: 'pacto-targets:cluster-'}
+                - {path: '{.installation.lastPush.error}', empty: true}
             because: the member publishes its snapshot
       - run: [kubectl, -n, "${NS}", get, configmap, "${DETECTED}", -o, 'jsonpath={.data.detected\.json}']
         cluster: member

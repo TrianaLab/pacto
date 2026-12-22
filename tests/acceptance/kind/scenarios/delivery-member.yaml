@@ -487,12 +487,14 @@ steps:
   - name: join
     title: "CLAIM 1: the member joins, naming its recorder key, its Stage stream and the requests it takes"
     do:
+      # Published means a push that landed: a failed attempt also sets
+      # lastPush, with its error, and is retried on the next 5m tick.
       - wait:
-          timeout: 180s
+          timeout: 330s
           check:
             run: [kubectl, -n, "${NS}", get, configmap, "${DETECTED}", -o, 'jsonpath={.data.detected\.json}']
             cluster: member
-            expect: {json: [{path: '{.installation.lastPush.ref}', matches: 'pacto-targets:cluster-'}]}
+            expect: {json: [{path: '{.installation.lastPush.ref}', matches: 'pacto-targets:cluster-'}, {path: '{.installation.lastPush.error}', empty: true}]}
             because: the member publishes its snapshot
       - run: [kubectl, -n, "${NS}", get, configmap, "${DETECTED}", -o, 'jsonpath={.data.detected\.json}']
         cluster: member
