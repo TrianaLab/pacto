@@ -220,6 +220,15 @@ describe('the one attention count', () => {
     expect([A.total, A.items.length, A.empty]).toEqual([0, 0, true]);
   });
 
+  it('V03: a view-only person is counted nothing and never told a decision waits for them', () => {
+    const dec = { key: 'p/a', svc: 'pay', ver: '1.9.0', env: 'prod', type: PROMOTE, title: 't', why: '', href: '#/d', acts: [['approve:p/a', 'Approve']] as [string, string][] };
+    const f = { code: 'X', category: 'readiness', severity: 'error', service: 'pay', summary: 'low', entity: { key: 'service:pay', kind: 'service', label: 'pay', owner: 'payments' } };
+    const A = attentionOf({ agent: false, viewOnly: true, label: 'x', findings: [f as never], waits: [], decisions: [dec], drafts: [], ciGap: null })!;
+    expect(A.total).toBe(0);
+    expect(A.decide).toEqual([]);
+    expect(A.viewOnly).toBe(true);
+  });
+
   it('cold test 14 C13: a service that runs nowhere gets choosing where as its next step, never a delivery to production', () => {
     const A = attentionOf({ agent: false, label: 'x', findings: [], waits: [], decisions: [], drafts: [], ciGap: null })!;
     const n = nextOf(A, 'new-svc', '0.1.0', [])!;

@@ -206,3 +206,10 @@ it('reveal brings an opened panel into view and focuses it', async () => {
   expect(document.activeElement).toBe(el);
   el.remove();
 });
+
+// V03 (RC02): a page with no draft control promises no draft
+import { ownerOnlySaid } from './kit.ts';
+it('the owner line promises drafts only where a draft control exists', () => {
+  expect(ownerOnlySaid('team-platform')).toContain('drafts they review');
+  expect(ownerOnlySaid('team-platform', false)).toBe('Owned by team platform. Only they change it.');
+});

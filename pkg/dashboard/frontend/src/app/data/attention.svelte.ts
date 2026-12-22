@@ -51,7 +51,7 @@ export type AttItem = {
 // and the next step reads them as on their way
 // empty: the scope holds no service (a team nobody is called, or one with nothing yet, V09): every surface draws the shared
 // empty state with Show your team, never another scope's to-dos
-export type Attention = { label: string; items: AttItem[]; decide: AttItem[]; fix: AttItem[]; review: AttItem[]; total: number; known: { decide: boolean; fix: boolean }; pending?: AttItem[]; empty?: boolean };
+export type Attention = { label: string; items: AttItem[]; decide: AttItem[]; fix: AttItem[]; review: AttItem[]; total: number; known: { decide: boolean; fix: boolean }; pending?: AttItem[]; empty?: boolean; viewOnly?: boolean };
 
 // A change waiting at a Stage: the service, version and environment, and the op that asks.
 export type Move = Pick<Held, 'namespace' | 'name' | 'service' | 'stage' | 'to' | 'from' | 'toVersion' | 'fromVersion'>;
@@ -185,7 +185,9 @@ export function attentionOf(i: AttInput): Attention | null {
   const decide = items.filter((x) => x.group === 'decide').sort((a, b) => rank(a) - rank(b) || (b.since ?? '').localeCompare(a.since ?? '')), review = items.filter((x) => x.group === 'review');
   const fix = items.filter((x) => x.group === 'fix').sort((a, b) => +(b.keeps !== keepsText(null)) - +(a.keeps !== keepsText(null)));
   const pending = promos.filter((d) => acted.has(d.key) && !(cmpVer(newest.get(d.svc)!, d.ver) > 0)).map((d): AttItem => ({ key: d.key, group: 'decide', svc: d.svc, ver: d.ver, env: d.env, title: d.title, why: d.why, href: d.href, acts: [] }));
-  return { label: i.label, items: [...decide, ...fix, ...review], decide, fix, review, total: items.filter(counted).length, known: i.known ?? { decide: true, fix: true }, pending };
+  // V03 RC02: a view-only person acts on nothing, so nothing counts for them (the badge and Home's lead read 0); the Fix items
+  // stay listed as what their owners fix
+  return { label: i.label, items: [...decide, ...fix, ...review], decide, fix, review, total: i.viewOnly ? 0 : items.filter(counted).length, known: i.known ?? { decide: true, fix: true }, pending, ...(i.viewOnly ? { viewOnly: true } : {}) };
 }
 
 // deliverHref: where a link that delivers a version goes (r4 C1): the decision waiting for that version, in that
