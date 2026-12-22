@@ -523,6 +523,9 @@ func (s *Service) revisionDraftWith(ctx context.Context, c block.Change, edit fi
 	if d.files, d.detail, err = edit(path.Base(d.repo), adapterkit.FilesOf(b.FS)); err != nil {
 		return d, err
 	}
+	if r, ok := d.detail.(interface{ AtRegistry(string) any }); ok {
+		d.detail = r.AtRegistry(path.Dir(d.repo)) // an unknown impact names the step that answers it
+	}
 	nc, err := s.allowedValues(ctx, d.repo, d.files)
 	if err != nil {
 		return d, err
@@ -543,18 +546,35 @@ func (s *Service) revisionDraftWith(ctx context.Context, c block.Change, edit fi
 // d's grade needs over newest, else the smallest version the suggested bump
 // allows (a minor when the edit adds something).
 func (d *revisionDraft) raise(newest string, set any) error {
-	need := diff.RequiredBump(d.diff.Classification, newest)
-	if v, ok := set.(string); ok {
-		if err := diff.CheckBump(newest, v, need); err != nil {
-			return refusal.New(refusal.VersionBumpRequired, "edit.version", err.Error())
-		}
-		d.version = v
-		return nil
+	v, err := EditVersion(&d.diff, newest, set)
+	if err != nil {
+		return err
 	}
-	d.version, _ = diff.Floor(newest, diff.SuggestedBump(&d.diff, newest)) // newest passed semver.Filter, so it parses
-	// The edited contract parsed, so its service is a mapping producer.SetYAML sets.
-	d.files[DefaultContractPath], _ = producer.SetYAML(d.files[DefaultContractPath], []string{"service", "version"}, d.version)
+	d.version = v
+	if _, ok := set.(string); !ok {
+		// The edited contract parsed, so its service is a mapping producer.SetYAML sets.
+		d.files[DefaultContractPath], _ = producer.SetYAML(d.files[DefaultContractPath], []string{"service", "version"}, d.version)
+	}
 	return nil
+}
+
+// EditVersion is the version an edit of a published revision publishes at,
+// the one rule the plan's declarations and its impact both read (unified
+// audit V21): set, the version the edit sets, checked against the bump the
+// change d needs over newest, else the smallest version the suggested bump
+// allows (a minor when the edit adds something).
+func EditVersion(d *diff.Result, newest string, set any) (string, error) {
+	if v, ok := set.(string); ok {
+		if err := diff.CheckBump(newest, v, diff.RequiredBump(d.Classification, newest)); err != nil {
+			return "", refusal.New(refusal.VersionBumpRequired, "edit.version", err.Error())
+		}
+		return v, nil
+	}
+	v, err := diff.Floor(newest, diff.SuggestedBump(d, newest))
+	if err != nil {
+		return newest, nil //nolint:nilerr // an unparseable published version keeps its own
+	}
+	return v, nil
 }
 
 // revisionUnread is why the newest published revision of repo was not
