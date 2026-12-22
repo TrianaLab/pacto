@@ -328,7 +328,7 @@
   // cold test 15 C1: what the published version needs, so Review says what this change resolves beside what stays open
   // (cold test 17 B2: the published version's findings from the one loader the service page reads, prereqsFor)
   let pubPre = $state<Prereq[]>([]);
-  $effect(() => { const s = scope, envs = [...runsIn]; void live.tick; untrack(() => { pubPre = []; if (s) void prereqsFor(s, { envs, delivered: true }).then((x) => { if (scope === s) pubPre = x; }, () => {}); }); });
+  $effect(() => { const s = scope, envs = [...runsIn]; let on = true; void live.tick; untrack(() => { pubPre = []; if (s) void prereqsFor(s, { envs, delivered: true }).then((x) => { if (on) pubPre = x; }, () => {}); }); return () => { on = false; }; });
   const resolved = $derived(resolvedBy(pubPre, prereqs));
   const checks = $derived.by(() => [...routeChecks, ...addrChecks, ...prereqChecks([...prereqs.filter((p) => p.code !== 'GatewayNotRunning' || !routeChecks.some((r) => r.code === 'RouteServesNoEnvironment')), ...resolved]), ...requiredChecks(c, offs), ...referenceChecks(c, offs), ...backupChecks(c, offs, runsIn), ...versionChecks(c, offs, accepts, scope), ...nextSteps(c, offs, { ver: nextV, envs: runsIn, svc: scope, me: me?.id }), ...(pv ? [{ code: 'preview-open', next: true, text: `The temporary environment ${pv.environment} keeps running until ${pv.expires ? localStamp(pv.expires) : 'its end'}: discard it from the bar once you are done trying the change.` }] : [])]);
   // another team's shared gateways the change routes through: Who publishes says why that team does not sign (r5 C4)

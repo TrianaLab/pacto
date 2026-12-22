@@ -184,7 +184,8 @@
   // cold test 15 C1: the words follow the delivery state: a version that runs reads what fails now, never "before you deliver"
   // cold test 17 B2: the same loader the approve dialog and the decision page read (prereqsFor), read again on every write
   let prereqs = $state<Prereq[]>([]);
-  $effect(() => { const n = m.name, envs = [...order], delivered = !m.undelivered; void live.tick; untrack(() => void prereqsFor(n, { envs, delivered }).then((x) => { if (n === m.name) prereqs = x; }, () => {})); });
+  // (a read that answers after the page left or moved on is dropped: on, never the page's props read after it unmounts)
+  $effect(() => { const n = m.name, envs = [...order], delivered = !m.undelivered; let on = true; void live.tick; untrack(() => void prereqsFor(n, { envs, delivered }).then((x) => { if (on) prereqs = x; }, () => {})); return () => { on = false; }; });
   // cold test 14 B3: a prerequisite still open is said in the verdict, so the page never reads OK over its warning
   // cold test 16 C1: compliant with a to-do still open reads "Compliant, 1 open to-do" in the verdict and on the runtime
   // mark, until the finding resolves (runtime evidence shows the change), never a plain OK
