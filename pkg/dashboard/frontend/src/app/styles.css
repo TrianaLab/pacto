@@ -1945,7 +1945,7 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 /* cold test 17 C10: the drawing keeps a readable height (a percentage of an indefinite height resolved to nothing, so it
    shrank to a thumbnail) and stays docked at the top of the card while the row and its logs scroll under it, so they never
    push the drawing and its Legend away; the row itself never scrolls inside its own box (cold test 12 m2) */
-.cb-room:has(.cb-pvrow) > .cb-stage { min-block-size: 52dvh; position: sticky; inset-block-start: 0; z-index: 1; background: var(--c-surface); }
+.cb-room:has(.cb-pvrow) > .cb-stage { min-block-size: 52dvh; position: sticky; inset-block-start: 0; z-index: var(--z-base); background: var(--c-surface); }
 .cb-stage > .iso-stage { position: absolute; inset: 0; }
 /* the canvas's edit mode of the shared scene: a connection not near the selection waits for hover, its stubs stay faint */
 .iso-e.far { opacity: 0; } .iso-e.far.hot { opacity: 1; }

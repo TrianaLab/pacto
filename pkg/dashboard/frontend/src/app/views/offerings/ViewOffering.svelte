@@ -113,5 +113,5 @@
 {/if}
 
 <style>
-  .lv-bar { position: sticky; inset-block-start: 0; z-index: 2; background: var(--c-bg); padding-block: var(--sp-1); }
+  .lv-bar { position: sticky; inset-block-start: calc(var(--navbar-h) + var(--story-bar, 0px)); z-index: var(--z-sticky); background: var(--c-bg); padding-block: var(--sp-1); }
 </style>
