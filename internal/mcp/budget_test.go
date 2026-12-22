@@ -505,10 +505,10 @@ func TestCappedNext(t *testing.T) {
 	}
 }
 
-// TestFitAnswerKeepsWarningsAndNext (cold test r14 C20): a capped plan
-// leaves out the echoed change, then the declarations and files, then the
-// notes that only say what was not checked; its warnings and next steps
-// survive.
+// TestFitAnswerKeepsWarningsAndNext (cold test r14 C20, r18 R18-5): a
+// capped plan leaves out the echoed change, then the declarations and
+// files; every note and next step survives, so the CLI and MCP list the
+// same notes.
 func TestFitAnswerKeepsWarningsAndNext(t *testing.T) {
 	big := strings.Repeat("x", 3000)
 	ans := map[string]any{
@@ -526,16 +526,19 @@ func TestFitAnswerKeepsWarningsAndNext(t *testing.T) {
 	got, omitted := fitAnswer(res, 2500, "")
 	m, _ := decodeAnswer(got)
 	notes, _ := m["notes"].([]any)
-	if len(notes) != 1 || notes[0].(map[string]any)["code"] != string(refusal.CertificateNeverServed) {
+	if len(notes) != 2 || notes[1].(map[string]any)["code"] != string(refusal.CertificateNeverServed) {
 		t.Errorf("notes = %v", m["notes"])
 	}
 	if next, _ := m["next"].([]any); len(next) != 1 {
 		t.Errorf("next = %v", m["next"])
 	}
-	for _, k := range []string{"change.Edit.Set.add_configuration_refs", "declarations", "files", "notes"} {
+	for _, k := range []string{"change.Edit.Set.add_configuration_refs", "declarations", "files"} {
 		if _, ok := omitted[k]; !ok {
 			t.Errorf("omitted lacks %s: %v", k, omitted)
 		}
+	}
+	if _, ok := omitted["notes"]; ok {
+		t.Errorf("a note was left out: %v", omitted)
 	}
 	// A smaller answer gives up the echo alone.
 	res, _ = jsonResult(map[string]any{"change": map[string]any{"x": []any{big}}, "declarations": strings.Repeat("d", 500), "notes": ans["notes"]})
