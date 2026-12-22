@@ -135,6 +135,9 @@ export const LEXICON = {
   version: ['version', 'The software version, such as payments-service 2.2.0.'],
   revision: ['revision', 'One published edit of a block. Shown only on a result step and in History.'],
   history: ['History', "The Audit log filtered to one object, on that object's page."],
+  // round 2 V38 (RC42): the terms the testers met with no explanation, each one record the screens and the glossary read
+  applier: ['applier', 'The tool that applies a published change to a cluster, such as Argo CD or Flux.'],
+  wal: ['WAL archive', "A database's record of every change, kept in its backup bucket, so a restore can return to any moment."],
 } as const satisfies Record<string, readonly [string, string]>;
 
 // The words people search the glossary with that are not the lexicon's own (#600 M16 phase 3): each lands on the
@@ -144,6 +147,7 @@ export const ALIASES: Record<string, keyof typeof LEXICON> = {
   hold: 'waiting', held: 'waiting', blocked: 'waiting', inbox: 'todo', 'needs you': 'todo', attention: 'todo', autonomy: 'whoApproves', approver: 'whoApproves',
   level: 'pactoMode', mode: 'pactoMode', inferred: 'foundRunning', unmanaged: 'foundRunning', consumer: 'usedBy', dependency: 'uses', caller: 'calledBy',
   unknown: 'cantTell', pause: 'freeze', resume: 'unfreeze',
+  policy: 'gate', 'argo cd': 'applier', flux: 'applier', 'write-ahead log': 'wal', 'point in time': 'wal',
 };
 
 // The words the lexicon replaces (#600 M16 phase 2). platform-words.test.ts snapshots this list, so removing a ban shows

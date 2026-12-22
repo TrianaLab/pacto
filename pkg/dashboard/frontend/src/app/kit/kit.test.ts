@@ -213,3 +213,11 @@ it('the owner line promises drafts only where a draft control exists', () => {
   expect(ownerOnlySaid('team-platform')).toContain('drafts they review');
   expect(ownerOnlySaid('team-platform', false)).toBe('Owned by team platform. Only they change it.');
 });
+
+// V38 (RC42): one glossary record: every key once (a duplicate crashes the Glossary), and the terms testers met unexplained
+import { GLOSSARY as GL } from './kit.ts';
+it('the glossary holds each term once and explains applier, WAL, member, re-approve and canvas', () => {
+  const ks = GL.map((e) => e.k);
+  expect(ks.length).toBe(new Set(ks).size);
+  for (const t of ['applier', 'wal archive', 'member cluster', 're-approve', 'canvas']) expect(GL.some((e) => e.t.toLowerCase() === t), t).toBe(true);
+});
