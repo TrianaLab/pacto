@@ -82,11 +82,13 @@ type CredSource struct {
 
 // namedKeychain pairs a keychain with a human-readable source name; helper
 // marks a source that runs another program (gh, a Docker credential helper,
-// a cloud SDK).
+// a cloud SDK), and local is what a helper source answers for a loopback
+// registry with no program run (nil: nothing).
 type namedKeychain struct {
 	name   string
 	kc     authn.Keychain
 	helper bool
+	local  authn.Keychain
 }
 
 // PactoKeychain resolves credentials across ordered named sources and supports
@@ -103,17 +105,20 @@ type PactoKeychain struct {
 	cands    map[string][]CredSource
 }
 
-// sourcesFor are the sources tried for target: every source, less the
-// helpers for a loopback registry (a local registry is anonymous, or takes
-// the env or pacto login credentials).
+// sourcesFor are the sources tried for target: every source, and for a
+// loopback registry each helper replaced by its local answer (the Docker
+// config file's own auths) or left out.
 func (k *PactoKeychain) sourcesFor(target authn.Resource) []namedKeychain {
 	if !loopback(target.RegistryStr()) {
 		return k.sources
 	}
 	out := make([]namedKeychain, 0, len(k.sources))
 	for _, s := range k.sources {
-		if !s.helper {
+		switch {
+		case !s.helper:
 			out = append(out, s)
+		case s.local != nil:
+			out = append(out, namedKeychain{name: s.name, kc: s.local})
 		}
 	}
 	return out
@@ -211,9 +216,9 @@ func NewKeychain(opts CredentialOptions) *PactoKeychain {
 		sources = append(sources, namedKeychain{name: "env user/pass", kc: staticKeychain{auth: &authn.AuthConfig{Username: opts.Username, Password: opts.Password}}})
 	}
 
-	sources = append(sources, namedKeychain{name: "pacto login", kc: &pactoConfigKeychain{}})
+	sources = append(sources, namedKeychain{name: "pacto login", kc: fileKeychain{path: PactoConfigPath}})
 	sources = append(sources, namedKeychain{name: "gh", kc: &ghKeychain{execCommandFn: exec.Command}, helper: true})
-	sources = append(sources, namedKeychain{name: "docker", kc: authn.DefaultKeychain, helper: true})
+	sources = append(sources, namedKeychain{name: "docker", kc: authn.DefaultKeychain, helper: true, local: fileKeychain{path: dockerConfigPath}})
 	if !opts.SkipCloud {
 		sources = append(sources, cloudSources()...)
 	}
@@ -230,8 +235,19 @@ func (k staticKeychain) Resolve(_ authn.Resource) (authn.Authenticator, error) {
 	return authn.FromConfig(*k.auth), nil
 }
 
-// pactoConfigKeychain reads credentials from pacto's dedicated config file.
-type pactoConfigKeychain struct{}
+// fileKeychain reads the auths of a config.json: pacto's own (PactoConfigPath)
+// or Docker's (dockerConfigPath, read with no credential helper run).
+type fileKeychain struct{ path func() (string, error) }
+
+// dockerConfigPath is the Docker config file: $DOCKER_CONFIG/config.json,
+// else ~/.docker/config.json.
+func dockerConfigPath() (string, error) {
+	if dir := os.Getenv("DOCKER_CONFIG"); dir != "" {
+		return filepath.Join(dir, "config.json"), nil
+	}
+	home, err := os.UserHomeDir()
+	return filepath.Join(home, ".docker", "config.json"), err
+}
 
 // PactoConfig represents the structure of pacto's config.json file.
 type PactoConfig struct {
@@ -243,8 +259,8 @@ type PactoAuth struct {
 	Auth string `json:"auth"`
 }
 
-func (k *pactoConfigKeychain) Resolve(target authn.Resource) (authn.Authenticator, error) {
-	cfgPath, err := PactoConfigPath()
+func (k fileKeychain) Resolve(target authn.Resource) (authn.Authenticator, error) {
+	cfgPath, err := k.path()
 	if err != nil {
 		return authn.Anonymous, nil
 	}
@@ -289,7 +305,7 @@ func SetCredential(registry, username, password string) error {
 	if cfg.Auths == nil {
 		cfg.Auths = map[string]PactoAuth{}
 	}
-	// Base64 "username:password", the Docker convention [pactoConfigKeychain]
+	// Base64 "username:password", the Docker convention [fileKeychain]
 	// hands straight to authn on the read side.
 	cfg.Auths[registry] = PactoAuth{
 		Auth: base64.StdEncoding.EncodeToString([]byte(username + ":" + password)),

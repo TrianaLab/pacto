@@ -238,3 +238,28 @@ func TestPactoKeychainReadsEachHostOnce(t *testing.T) {
 		t.Fatalf("a loopback registry ran the helper: %d", helper)
 	}
 }
+
+// TestLoopbackReadsTheDockerConfigFile: a loopback registry takes the Docker
+// config file's own auths through the docker source with no helper run, and
+// the file is $DOCKER_CONFIG/config.json, else ~/.docker/config.json.
+func TestLoopbackReadsTheDockerConfigFile(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("DOCKER_CONFIG", dir)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte(`{"auths":{"127.0.0.1:5055":{"auth":"ZG9jazpwYXNz"}},"credsStore":"never-run"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	local, _ := name.NewRegistry("127.0.0.1:5055", name.Insecure)
+	c, err := NewKeychain(CredentialOptions{SkipCloud: true}).Candidates(local)
+	if err != nil || len(c) != 1 || c[0].Name != "docker" {
+		t.Fatalf("%v %v", c, err)
+	}
+	if a, _ := c[0].Authenticator.Authorization(); a.Auth != "ZG9jazpwYXNz" {
+		t.Fatalf("%+v", a)
+	}
+	t.Setenv("DOCKER_CONFIG", "")
+	t.Setenv("HOME", "/h")
+	if p, err := dockerConfigPath(); err != nil || p != filepath.Join("/h", ".docker", "config.json") {
+		t.Fatal(p, err)
+	}
+}
