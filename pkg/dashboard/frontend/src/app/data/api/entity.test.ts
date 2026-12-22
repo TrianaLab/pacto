@@ -451,7 +451,7 @@ describe('the entity pages', () => {
     // Found running is titled by its workload name and its one primary is Describe it in a contract (#600 M16 phase 7); a
     // range kept unknown is a problem mark that opens the gap; with no draft to review there is no Declare on the page (D3)
     const prim = document.querySelector<HTMLAnchorElement>('.ph-actions a.btn.primary')!;
-    expect([prim.textContent, prim.getAttribute('href')]).toEqual(['Describe it in a contract', '#/build/service?adopt=legacy-billing']);
+    expect([prim.textContent, prim.getAttribute('href')]).toEqual(['Describe it in a contract', '#/build/service?adopt=shop%2FDeployment%2Flegacy-billing&name=legacy-billing&uses=ledger%2Cpayments-service']);
     expect(document.querySelectorAll('[data-drill="gap:legacy-billing"]')).toHaveLength(1);
     expect(document.querySelector('[data-declare-fold]')).toBeNull();
   });
@@ -661,7 +661,7 @@ describe('the frame on every entity page', () => {
     app = mount(EntityPage, { target: document.body, props: { noun: 'service', name: 'legacy-billing', model: { kind: 'nocontract', name: 'legacy-billing' } } });
     flushSync();
     expect(text('h1')).toBe('legacy-billing has no contract yet');
-    expect(document.querySelector<HTMLAnchorElement>('.empty a.btn')!.getAttribute('href'), 'the builder adopts it (D3)').toBe('#/build/service?adopt=legacy-billing');
+    expect(document.querySelector<HTMLAnchorElement>('.empty a.btn')!.getAttribute('href'), 'the one declare door, on its page (V15)').toBe('#/services/legacy-billing');
   });
 
   it('inferred: drafts open with Accept and Withdraw draft; Security says the SBOM is unknown and offers Describe it in a contract', async () => {
@@ -807,5 +807,20 @@ describe('serviceWords (builder round 10 C18)', () => {
     expect(serviceWords(sn, ['team-payments'])).toBe('2 your team can change · 3 in the fleet');
     expect(serviceWords(sn, [])).toBe('3 services to change');
     expect(serviceWords({ ...sn, more: true, total: 11061 }, [])).toBe('11,061 services to change');
+  });
+});
+
+// unified audit round 2, V15 (RC09): the declare door carries the proposed contract: workload, name, owner and every
+// dependency Pacto saw, never a blank seed
+describe('the declare door (V15)', async () => {
+  const { declareHref } = await import('./entity.ts');
+  it('seeds the builder with the proposed owner and dependencies', () => {
+    const h = declareHref({ name: 'legacy-billing', key: 'k8s:' + encodeURIComponent('uid-1/billing/Deployment/legacy-billing'), fields: [
+      { path: 'owner.team', accept: 'service.owner', value: 'billing-ops', source: 'label', accepted: true },
+      { path: 'dependencies.ledger', accept: 'ledger', value: '^1.0.0', source: 'observed 1.2.0', accepted: true },
+      { path: 'dependencies.fx', accept: 'fx', value: '*', source: 'no version observed', accepted: false }] });
+    const q = new URLSearchParams(h.split('?')[1]);
+    expect(h.startsWith('#/build/service?')).toBe(true);
+    expect([q.get('adopt'), q.get('name'), q.get('owner'), q.get('uses')]).toEqual(['billing/Deployment/legacy-billing', 'legacy-billing', 'billing-ops', 'ledger,fx']);
   });
 });

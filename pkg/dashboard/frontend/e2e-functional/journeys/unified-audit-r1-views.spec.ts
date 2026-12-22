@@ -80,6 +80,7 @@ test.describe('UC-DECLARE', () => {
     await open(page, '#/clusters/hub-eu-west');
     const sec = view(page).locator('#cl-found');
     await expect(sec).toBeVisible();
-    await expect(sec.locator('a[href^="#/build/service?adopt="]').first()).toBeVisible();
+    // V15 (RC09): each door opens the found service's page, where the one seeded declare flow starts
+    await expect(sec.locator('a[aria-label^="Describe "][href^="#/services/"]').first()).toBeVisible();
   });
 });
