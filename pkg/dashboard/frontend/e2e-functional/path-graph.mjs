@@ -90,7 +90,11 @@ const SENSE = () => {
     return near ? near.textContent.trim() : ''; };
   const els = [...root.querySelectorAll('button, a[href], select, summary, input[type=radio], input[type=checkbox], [role=tab], [role=radio], [role=checkbox], [role=switch], [role=option]')].filter((x) => vis(x) && !x.closest(SKIP) && !(x.tagName === 'A' && /^(https?:|mailto:)/.test(x.getAttribute('href') || '')) && !(x.getAttribute('aria-current') && x.getAttribute('aria-current') !== 'false') && !(x.tagName === 'A' && x.getAttribute('href') === location.hash) /* the step, tab or object the reader is on */ && !/^(Copy|Download|Fit|Zoom|Show the|Hide the|Ask an agent)/i.test(label(x)));
   const seen = new Map(); const acts = []; const gids = new Map();
-  for (const x of els) { const k = kindOf(x); const key = (k + '|' + named(x, k, labelFull(x)).slice(0, 50) + '|' + named(x, k, data(x))).replace(/\d+/g, '#'); /* counts load late: a key never holds one */ const nth = seen.get(key) || 0; seen.set(key, nth + 1);
+  // Services to call (the builder palette's [data-cb-palsvc] rows, the fleet's services): one control, a copy per service,
+  // keyed alike, so the walk takes it as one edge whose copies all place a service the same way onto the same state
+  // signature (route and control kinds), as the crawl folds such rows into <data rows>; paths.txt says how many folded
+  const ALIKE = (x) => x.matches('[data-cb-palsvc]:not([data-cb-gw])') ? 'a service to call (one of the fleet\'s services)' : '';
+  for (const x of els) { const k = kindOf(x); const key = (k + '|' + (ALIKE(x) || named(x, k, labelFull(x)).slice(0, 50)) + '|' + (ALIKE(x) ? '' : named(x, k, data(x)))).replace(/\d+/g, '#'); /* counts load late: a key never holds one */ const nth = seen.get(key) || 0; seen.set(key, nth + 1);
     // a group of alike choices: the same parent and the same tag and class
     const grp = k === 'choice' || k === 'tab' ? (x.closest('[role=radiogroup], [role=tablist], ul, .cf-cards, .cf-own2, fieldset') || x.parentElement) : null;
     acts.push({ key, nth, dk: data(x) ? k + '|' + data(x) : '', kind: k, label: label(x), dis: dis(x), on: on(x), why: dis(x) ? why(x) : '', href: x.getAttribute('href') || '', grp: grp ? (gids.get(grp) ?? gids.set(grp, gids.size).get(grp)) : -1, opts: k === 'select' ? [...x.options].filter((o) => o.value && !o.disabled).map((o) => o.value) : null, val: k === 'select' ? x.value : '' }); }
@@ -152,6 +156,7 @@ async function walk(B, seed, mode) {
   const live = mode.endsWith('1'); const early = mode.startsWith('early'); const tag = `${live ? 'live' : 'live=0'} ${early ? 'early' : 'settled'}`;
   const E = edgesOf(mode); const mine = []; let states = 0; let softMiss = 0; let softHit = 0; let reused = 0;
   const PK = (pth) => pth.map(desc).join(' > '); // a path's key: where a walker's page stands
+  const sigCount = new Map(); // how often each state signature brought controls not seen at it before
   const F = (where, what) => { const [pth, hash = ''] = where.split(' @ '); const own = /^(raw-code|dead-end): /.test(what); const k = `${tag} | ${ROUTE(hash)} | ${own ? '' : pth.split(' > ').pop() + ' | '}${what}`;
     if (!FAILS.has(k)) FAILS.set(k, `${k} | via ${seed} ${pth}`); };
   const SOFT = !early; // before the data settles is a cold start: a fresh document every time
@@ -169,7 +174,14 @@ async function walk(B, seed, mode) {
   const seen = async (s, pth) => { const where = pth.map(desc).join(' > ') || '(start)';
     for (const f of await p.findings()) F(`${where} @ ${s.hash}`, `${f.cat}: ${f.msg}`);
     if (s.done) return; let n = 0;
-    for (const a of actsOf(s)) { const k = `${s.sig} :: ${a.key}`; if (E.has(k)) continue; const e = { k, sig: s.sig, hash: s.hash, path: pth, a, st: 'todo', seed }; E.set(k, e); mine.push(e); n++; }
+    // a state signature is the route and the chosen control kinds, never their values: one that keeps bringing controls of
+    // its own past SIG_BOUND times is a value leaking into the controls' keys or a loop, and fails loudly with the seed and
+    // the path named instead of running out the clock (its new controls stop being registered)
+    const sc = (sigCount.get(s.sig) || 0) + 1; sigCount.set(s.sig, sc);
+    if (sc > SIG_BOUND) { if (sc === SIG_BOUND + 1) F(`${where} @ ${s.hash}`, `the state ${s.sig} brought new controls ${SIG_BOUND} times on the walk of ${seed}: a value leaks into its controls' keys, or the walk loops`); return; }
+    for (const a of actsOf(s)) { const k = `${s.sig} :: ${a.key}`; if (E.has(k)) continue; const e = { k, sig: s.sig, hash: s.hash, path: pth, a, st: 'todo', seed }; E.set(k, e); mine.push(e); n++;
+      // an alike control (one key, a copy per data row): its last copy is taken too, and the two must reach one signature
+      const copies = s.acts.filter((x) => x.key === a.key).length; if (/\|a service to call /.test(a.key) && copies > 1) { const l = { ...e, k: k + ' :: last', a: { ...a, nth: copies - 1 }, alike: { of: e, copies } }; E.set(l.k, l); mine.push(l); } }
     if (n) states++; };
   return { p, replay, seen, here: null }; };
   const w0 = await walker();
@@ -218,12 +230,16 @@ async function walk(B, seed, mode) {
       // was judged on the state before, and doing nothing more is its answer
       else if (pth.length && pth[pth.length - 1].key === a.key && (pth[pth.length - 1].nth || 0) === (a.nth || 0)) outs.push('in place: the same control again, already done');
       else if (a.kind !== 'fold') { outs.push('FAIL nothing happened'); F(`${w2} @ ${b.hash}`, `${a.kind} "${a.label}" did nothing`); }
-      lines.push(`${seed} | ${tag} | ${w2} | ${outs.join(' · ') || 'in place'}`); };
+      e.out = outs.join(' · ') || 'in place'; lines.push(`${seed} | ${tag} | ${w2} | ${e.out}`); };
     const ws = [w0, ...(await Promise.all(Array.from({ length: Math.max(0, (+process.env.PG_WALKERS || 2) + (heavy(ROUTE(seed), mode) ? 1 : 0) - 1) }, walker)))]; /* a heavy walk takes one page more */ let next = 0, busy = 0;
     // a walker that stands on a state takes that state's next edge first (no replay); every other edge in queue order
     const take = (w) => { if (w.here) { const j = mine.findIndex((x, i) => i >= next && !x.claimed && PK(x.path) === w.here); if (j >= 0) { mine[j].claimed = true; return mine[j]; } } while (next < mine.length && mine[next].claimed) next++; return next < mine.length ? mine[next++] : null; };
     await Promise.all(ws.map(async (w) => { for (;;) { const e = take(w); if (e) { busy++; try { await step(w, e); } catch (err) { e.st = 'unvisited'; e.why = 'the walker crashed: ' + err.message.split('\n')[0].slice(0, 80); } busy--; continue; } if (!busy) return; await new Promise((r) => setTimeout(r, 100)); } }));
     for (const w of ws) await w.p.close2();
+    // the proof that an alike control's copies are one edge: its first and its last copy reach the same signature
+    for (const l of mine.filter((x) => x.alike)) { const f = l.alike.of, same = f.out && l.out && f.out.replace(/ #\d+/g, '') === l.out.replace(/ #\d+/g, '');
+      lines.push(`${seed} | ${tag} | (alike) | ${l.a.label}: ${l.alike.copies} copies at ${l.sig}, the first and the last ${same ? 'reach the same signature: one edge' : `differ (${f.out} / ${l.out})`}`);
+      if (!same && f.st === 'taken' && l.st === 'taken') F(`(alike) @ ${l.hash}`, `the copies of "${l.a.label}" reach different states, so they are not one edge`); }
   } catch (err) { F('(walk)', `${seed} ${tag}: crashed ${err.message.split('\n')[0].slice(0, 120)}`); for (const e of mine) if (e.st === 'todo') { e.st = 'unvisited'; e.why = 'the walk crashed'; } }
   lines.push(`${seed} | ${tag} | (summary) | ${mine.length} edges on ${states} states · soft resets ${softHit} reached the start, ${softMiss} did not (a fresh document instead) · ${reused} edges taken where the page stood, with no replay`);
   await w0.p.close2().catch(() => {});
@@ -248,6 +264,8 @@ const heavy = (f, m) => m.startsWith('settled') && HEAVY.test(f);
 // each a pair of its own: nineteen builder seeds in one part ran it out of time, and six with the merged builder's
 // offerings ran close to it
 const HEAVY_SEEDS = 2;
+// the most times one state signature may bring new controls on one walk (a builder seed's 213 states spread over about 25)
+const SIG_BOUND = +process.env.PG_SIG_BOUND || 60;
 const chunks = (xs, n) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
 const all0 = MODES.flatMap((m) => flows.flatMap((f) => { const ss = SEEDS.filter((s) => ROUTE(s) === f); return (heavy(f, m) ? chunks(ss, HEAVY_SEEDS) : [ss]).map((g) => [f, m, g]); }));
 const pairs = [...all0.filter(([f, m]) => heavy(f, m)), ...all0.filter(([f, m]) => !heavy(f, m))];
