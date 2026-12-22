@@ -12,7 +12,7 @@ import { A } from '../../palette.ts';
 import { NO_PIT } from '../../kit/vocab.ts';
 import type { PaletteItem } from '../../ui.svelte.ts';
 import type { RequestStatus } from './offerings.ts';
-import { prereqsOf, blocksOfRevision, type Prereq } from '../prereq.ts';
+import { prereqsOf, blocksOfRevision, hostsByRule, type Prereq } from '../prereq.ts';
 
 export type Backups = Awaited<ReturnType<typeof api.fleetBackups>>;
 // env: the environment the page acts in (the one asked for, else the first where it runs); blocked: each environment where
@@ -125,8 +125,9 @@ export async function prereqsFor(service: string, o: { to?: string; envs: readon
   const rev = o.to?.startsWith('sha256:') ? revDetail(`${service}@${o.to}`).then((x) => (x?.entity.kind === 'revision' ? (x as unknown as { revision: RevItems }).revision : null), () => null) : o.to ? Promise.resolve(null) : revisionOf(service);
   const [r, d, m] = await Promise.all([rev, serviceOf(service).catch(() => null), loadIso(service).catch(() => null)]);
   if (!r) return [];
-  const boxes = boxesFrom(r), hosts = Object.fromEntries(routeHosts(boxes, diffsOf(d)).map((x) => [x.route, x.byEnv]));
-  return prereqsOf(blocksOfRevision(boxes, hosts), { svc: service, envs: o.envs, gateways: await gatewayEnvs(boxes), ...(m?.team ? { owner: m.team } : {}), ...(o.delivered ? { delivered: true } : {}) });
+  const boxes = boxesFrom(r), gateways = await gatewayEnvs(boxes);
+  const hosts = Object.fromEntries(byRule(service, routeHosts(boxes, diffsOf(d)), gateways, o.envs).map((x) => [x.route, x.byEnv]));
+  return prereqsOf(blocksOfRevision(boxes, hosts), { svc: service, envs: o.envs, gateways, ...(m?.team ? { owner: m.team } : {}), ...(o.delivered ? { delivered: true } : {}) });
 }
 // (the approve dialog before a delivery; delivered: the decision page once it delivered)
 export const prereqsAt = (service: string, to: string | undefined, envs: readonly string[], delivered = false): Promise<Prereq[]> => (to?.startsWith('sha256:') ? prereqsFor(service, { to, envs, delivered }) : Promise.resolve([]));
@@ -189,8 +190,13 @@ export function domainsFrom(cfgs: readonly { name: string; values: Record<string
 export type RouteFacts = { gateway: string; route: string; iface: string; host: string; byEnv: Record<string, string> };
 export async function routesOf(service: string): Promise<RouteFacts[] | null> {
   const [cfgs, d] = await Promise.all([boxesOf(service), serviceOf(service).catch(() => null)]);
-  return cfgs ? routeHosts(cfgs, diffsOf(d)) : null;
+  return cfgs ? byRule(service, routeHosts(cfgs, diffsOf(d)), await gatewayEnvs(cfgs)) : null;
 }
+// cold test 17 B2: each route's address in every environment its gateway has a base domain in, the host rule filling what
+// the differences of a revision not delivered yet do not show (hostsByRule), so the service page, the approve dialog and
+// Review name the same address per environment
+const byRule = (service: string, rs: RouteFacts[], gws: Readonly<Record<string, GatewayFacts | undefined>>, envs?: readonly string[]): RouteFacts[] =>
+  rs.map((x) => { const ds = gws[x.gateway]?.domains; return { ...x, byEnv: hostsByRule(service, x.host, envs ?? Object.keys(ds ?? {}), ds, x.byEnv) }; });
 const diffsOf = (d: unknown): Diff[] => (d as { service?: { placement?: { differences?: Diff[] } } } | null)?.service?.placement?.differences ?? [];
 // each route configuration's gateway and its address in every environment whose values differ (the placement differences)
 function routeHosts(cfgs: readonly { name: string; gateway: string; values: Record<string, string> }[], diffs: readonly Diff[]): RouteFacts[] {

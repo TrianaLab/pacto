@@ -8,7 +8,7 @@ import { requestEdit, type Off, type Gp, type Tune } from '../../data/api/offeri
 import type { Refusal } from '../../data/errors.ts';
 import { andList } from '../../kit/kit.ts';
 import { NO_PIT } from '../../kit/vocab.ts';
-import { hostError, internalIssuer, tlsRecord, tlsVars, type PBlock, type Tls } from '../../data/prereq.ts';
+import { hostFor, hostError, internalIssuer, tlsRecord, tlsVars, type PBlock, type Tls } from '../../data/prereq.ts';
 export { tlsVars, type Tls };
 import type { BlockChangeBody } from '../../../lib/api.ts';
 import { routeSign, teamWords } from '../../data/changeFlow.ts';
@@ -1080,7 +1080,7 @@ export const tunable = (o: { tune: readonly { k: string; p?: { tier?: string } }
 // The host rule: <service>.<env>.<base> where the host may differ per environment, so no two environments share one; a
 // base domain that already names the environment (test.apps.example.io) is not named twice. A host set once in the
 // contract is <service>.<base>, the same in every environment. '' with no base domain.
-export const hostFor = (label: string, env: string, base: string, perEnv = true) => (!base ? '' : !perEnv || base.split('.').includes(env) ? `${label}.${base}` : `${label}.${env}.${base}`);
+export { hostFor };
 // r5 B4: the public address of a block named label in each environment the service runs in: the one set apart for it,
 // else the host rule under the gateway's base domain there ('' when the gateway has none or it is unread). perEnv false
 // (the host is set once in the contract): every environment lists the one address, the first one set or built.

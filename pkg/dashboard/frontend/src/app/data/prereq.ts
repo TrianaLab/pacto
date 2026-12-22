@@ -136,6 +136,17 @@ function prereqsRaw(blocks: readonly PBlock[], o: Parameters<typeof prereqsOf>[1
       text: `${addr} answers in ${andList(miss)} only once ${gw} runs there: ${not}.`, fix: `${ask} to ${placed.length === miss.length ? 'start' : 'deliver'} ${gw} in ${andList(miss)}.` }] : out;
   });
 }
+// the host rule under a gateway's base domain (the builder's addresses read it too): <label>.<env>.<base>, or <label>.<base>
+// where the base already names the environment or the host is set once (perEnv false); '' with no base domain
+export const hostFor = (label: string, env: string, base: string, perEnv = true) => (!base ? '' : !perEnv || base.split('.').includes(env) ? `${label}.${base}` : `${label}.${env}.${base}`);
+// each environment's address of a route whose host follows the host rule in one environment and that names no other:
+// the builder wrote the others by the same rule into their values files, which a revision not delivered yet does not show
+// (ponytail: read the revision's own values files once the API returns them for a revision that is not delivered)
+export function hostsByRule(label: string, host: string, envs: readonly string[], domains: Readonly<Record<string, string>> | undefined, own: Readonly<Record<string, string>> = {}): Record<string, string> {
+  if (!domains || !host || envs.every((e) => own[e])) return { ...own };
+  if (!envs.some((e) => hostFor(label, e, domains[e] ?? '') === host)) return { ...own };
+  return Object.fromEntries(envs.map((e) => [e, own[e] || hostFor(label, e, domains[e] ?? '') || host]));
+}
 // the findings of before that after no longer has, resolved: what a draft fixes, said beside what stays open
 export const resolvedBy = (before: readonly Prereq[], after: readonly Prereq[]): Prereq[] =>
   before.filter((p) => !after.some((q) => q.id === p.id)).map((p) => ({ ...p, state: 'resolved' as const }));

@@ -39,12 +39,12 @@
   import { keepPreview, keptPreview, dropPreview, discardPreview, discardHeld, previewStatus, previewPublished, previewPhase, resourceWord } from '../../data/previews.ts';
   import { loadIso, serviceNames, teamDomain, type ServiceModel, type ServiceNames } from '../../data/api/entity.ts';
   import { focusField } from '../../kit/post.ts';
-  import { boxesOf, portsOf, boxHref, gatewayFacts, declaredOf, storesOf, runPlate, carriedBetween, carriesLine, type Store, type BoxRun } from '../../data/api/databox.ts';
+  import { boxesOf, prereqsFor, portsOf, boxHref, gatewayFacts, declaredOf, storesOf, runPlate, carriedBetween, carriesLine, type Store, type BoxRun } from '../../data/api/databox.ts';
   import PublicAddress from './PublicAddress.svelte';
   import LogView from '../../kit/LogView.svelte';
   import { attention, nextOf, deliverWords } from '../../data/attention.svelte.ts';
   import { requiredChecks, addressChecks, referenceChecks, versionChecks, nextSteps, defaultsIn, prereqChecks, backupChecks } from './review.ts';
-  import { prereqsOf, inCluster, internalIssuer, resolvedBy, blocksOfRevision, type PBlock } from '../../data/prereq.ts';
+  import { prereqsOf, inCluster, internalIssuer, resolvedBy, type Prereq } from '../../data/prereq.ts';
   import { edLoad, edSave, edGraph, edAvail, availIn, mapChanges, mapYaml, edDiff, readMap, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
   import { byEnvOrder } from '../../data/api/delivery.ts';
   import { routeCfg, uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, connect, changesOf, loadCanvas, newDrafts, saveCanvas, paletteOf, nameRank, svcGroupOrder, markPublished, gpRef, codeOf, loadPos, savePos, scopeLayout, freeCell, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, blockedOf, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, withAttached, versionOf, templateName, serviceSchema, pickMatch, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, looseOf, titled, kindSaid, dnsWords, attachName, boxRunWords, otherSvcNote, attachDefaults, gatewayNote, routeApartCheck, connectWarn, routeWords, addressesOf, tunable, domainCheck, type GwFacts, type Where, issuerHint, defaultIssuer, blockCodeOf, prereqBlocks, standingPick, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
@@ -326,9 +326,10 @@
   const gwOfX = (x: CNode | CEdge) => (x.kind === 'route' ? node(c, x.to)?.name ?? '' : x.kind === 'offering' ? String(x.values?.gateway ?? '') : '');
   const prereqs = $derived(prereqsOf(prereqBlocks(c, c.nodes.find((n) => n.kind === 'service' && n.name === scope)?.id, (x) => (gwOfX(x) ? Object.fromEntries(addrOf(x, gwOfX(x)).map((a) => [a.env, a.host])) : undefined)), { svc: scope, envs: runsIn, gateways: gwFacts, owner: model?.team }));
   // cold test 15 C1: what the published version needs, so Review says what this change resolves beside what stays open
-  let pubBlocks = $state<PBlock[]>([]);
-  $effect(() => { const s = scope; untrack(() => { pubBlocks = []; if (s) void boxesOf(s).then((b) => { if (scope === s && b) pubBlocks = blocksOfRevision(b); }, () => {}); }); });
-  const resolved = $derived(resolvedBy(prereqsOf(pubBlocks, { svc: scope, envs: runsIn, gateways: gwFacts, owner: model?.team, delivered: true }), prereqs));
+  // (cold test 17 B2: the published version's findings from the one loader the service page reads, prereqsFor)
+  let pubPre = $state<Prereq[]>([]);
+  $effect(() => { const s = scope, envs = [...runsIn]; void live.tick; untrack(() => { pubPre = []; if (s) void prereqsFor(s, { envs, delivered: true }).then((x) => { if (scope === s) pubPre = x; }, () => {}); }); });
+  const resolved = $derived(resolvedBy(pubPre, prereqs));
   const checks = $derived.by(() => [...routeChecks, ...addrChecks, ...prereqChecks([...prereqs.filter((p) => p.code !== 'GatewayNotRunning' || !routeChecks.some((r) => r.code === 'RouteServesNoEnvironment')), ...resolved]), ...requiredChecks(c, offs), ...referenceChecks(c, offs), ...backupChecks(c, offs, runsIn), ...versionChecks(c, offs, accepts, scope), ...nextSteps(c, offs, { ver: nextV, envs: runsIn, svc: scope, me: me?.id }), ...(pv ? [{ code: 'preview-open', next: true, text: `The temporary environment ${pv.environment} keeps running until ${pv.expires ? localStamp(pv.expires) : 'its end'}: discard it from the bar once you are done trying the change.` }] : [])]);
   // another team's shared gateways the change routes through: Who publishes says why that team does not sign (r5 C4)
   const gateways = $derived([...new Set(routeGws)].flatMap((g) => (gwFacts[g]?.owner && gwFacts[g].owner !== model?.team ? [{ name: g, owner: gwFacts[g].owner }] : [])));
@@ -1196,6 +1197,9 @@
     </div>{/if}
   </section>
 
+  <!-- cold test 17 B2 and C1: what a block or a connection needs outside Pacto, the findings Review and the service page list;
+       right after a certificate is attached, what changes for the app (what Pacto delivers, what you add) as an open to-do -->
+  {#snippet findings(mine: Prereq[])}{#if mine.length}{@const tls = mine.some((p) => p.code === 'WorkloadNeedsTls')}<div data-cb-appchanges><h3 class="h4">{tls ? 'What changes for your app' : 'Needs something Pacto does not make'}</h3>{#if tls}<p class="more" data-cb-appchanges-pacto>Pacto delivers the certificate in its Secret in every environment. You add the change below to the workload: it stays an open to-do on {scope}'s page until Pacto sees it.</p>{/if}<Prereqs ps={mine} /></div>{/if}{/snippet}
   {#if sideOpen}<aside class="cb-side card" aria-label="Details" bind:this={sideEl}>
     {#if scope && !me}<p class="more" role="status">{st === 'unknown' ? `Pacto has no contract for ${scope}. Open its page to describe it, or pick another service at Build a service.` : `Reading ${scope}…`}</p>
     {:else if !me}
@@ -1226,7 +1230,7 @@
       {:else if can}<button type="button" class="btn danger sm" data-cb-rmedge="1" onclick={() => dropEdge(selEdge.id)}>Remove connection</button>{/if}
       <!-- what it runs and Detach first, then what the app receives: the status is never below the fold (cold test 2 M4) -->
       <!-- cold test 17 B2: what the route waits on outside Pacto, the same findings Review and the service page list -->
-      {#if selEdge.kind === 'route'}{@const mine = prereqs.filter((p) => p.block === routeCfg(c, selEdge))}{#if mine.length}<div data-cb-edge-prereqs><h3 class="h4">Needs something Pacto does not make</h3><Prereqs ps={mine} /></div>{/if}{/if}
+      {@render findings(prereqs.filter((p) => p.block === (selEdge.kind === 'route' ? routeCfg(c, selEdge) : selEdge.kind === 'attach' ? node(c, selEdge.from)?.name : '')))}
       {#if selEdge.kind === 'route' && eb && !selEdge.pub}<PublicAddress lines={addrOf(selEdge, eb.name)} one={!tunable(offOfAddr(selEdge), 'host')} gw={eb.name} facts={gwFacts[eb.name]} disabled={!can} onset={(e, h) => setAddr(selEdge, eb.name, e, h)} />{/if}
       {#if selEdge.kind === 'claim' && eb}<ConnectionEnv {c} edge={selEdge} offering={eb.offering ?? ''} fam={offs.find((o) => o.n === eb.offering)?.fam ?? ''} {env} envs={runsIn} domain={ea?.name === scope ? model?.domain ?? '' : ''} disabled={!can} onchange={(m) => edit(() => { const x = c.edges.find((y) => y.id === selEdge.id); if (!x) return; x.env = m; const t = x.pub ? node(c, x.to) : undefined; if (t) t.changed = true; })} />{/if}
     {:else if selN}
@@ -1236,7 +1240,7 @@
       {#if selN.kind === 'offering' && selN.offering}<StepDown n={1} what={selN.offering} href={stepDownHref(selN.offering, nav.hash, scope)} />{:else if selN.kind === 'service'}<StepDown n={1} what={selN.name} />{/if}
       <!-- cold test 17 C1: right after attaching, what changes for the app (what Pacto delivers, what you add) as the open
            to-do the service page and Review list too, until runtime shows the change -->
-      {@const mine = prereqs.filter((p) => p.block === selN.name)}{#if mine.length}<div data-cb-appchanges><h3 class="h4">{mine.some((p) => p.code === 'WorkloadNeedsTls') ? 'What changes for your app' : 'Needs something Pacto does not make'}</h3>{#if mine.some((p) => p.code === 'WorkloadNeedsTls')}<p class="more" data-cb-appchanges-pacto>Pacto delivers the certificate in its Secret in every environment. You add the change below to the workload: it stays an open to-do on {scope}'s page until Pacto sees it.</p>{/if}<Prereqs ps={mine} /></div>{/if}
+      {@render findings(prereqs.filter((p) => p.block === selN.name))}
       <div class="cb-tabs" role="tablist">{#each [['settings', 'Settings'], ...(renderOf(selN).length ? [['produces', 'Produces']] : []), ['live', 'Live']] as [k, t] (k)}<button type="button" role="tab" class="chip" aria-selected={tab === k} data-cb-tab={k} onclick={() => (tab = k as typeof tab)}>{t}</button>{/each}</div>
       {#if tab === 'settings'}
         <!-- a required value the block lacks, said as it opens and above its form, published or not (cold test 5 C17) -->

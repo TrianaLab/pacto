@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { prereqsOf, blocksOfRevision, answersIn, inCluster, resolvedBy, openSaid, routeSaid } from './prereq.ts';
+import { prereqsOf, blocksOfRevision, answersIn, inCluster, resolvedBy, openSaid, routeSaid, hostsByRule } from './prereq.ts';
 import { prereqBlocks, type Canvas } from '../views/arrives/canvas.ts';
 import { prereqChecks } from '../views/arrives/review.ts';
 import { readiness } from '../kit/readiness.ts';
@@ -152,5 +152,15 @@ describe('cold test 17 B2: an outside prerequisite is checked for every environm
   it('a gateway\'s own certificate is served by the gateway, so it asks no workload change of it', () => {
     const own = prereqsOf(blocksOfRevision([{ name: 'gateway', values: { domain: '*.apps.example.io', 'tls.certificate': 'gateway-tls' }, uses: ['gateway-tls'], offering: 'gateway' } as Box, { name: 'gateway-tls', values: { host: 'bookings.apps.example.io', issuer: 'public-ca' }, uses: [] }]), { svc: 'edge-gateway', envs: ['prod'], owner: 'bookings' });
     expect(own.map((p) => p.code)).toEqual(['HostNeedsDnsRecord']);
+  });
+});
+
+describe('cold test 17 B2: a route published and not delivered yet names each environment\'s own address', () => {
+  it('fills the environments its values files set by the host rule, and keeps a host set apart or one that follows no rule', () => {
+    const ds = { test: 'apps.example.io', prod: 'apps.example.io' };
+    expect(hostsByRule('pay', 'pay.test.apps.example.io', ['test', 'prod'], ds)).toEqual({ test: 'pay.test.apps.example.io', prod: 'pay.prod.apps.example.io' });
+    expect(hostsByRule('pay', 'pay.test.apps.example.io', ['test', 'prod'], ds, { prod: 'shop.example.com' })).toEqual({ test: 'pay.test.apps.example.io', prod: 'shop.example.com' });
+    expect(hostsByRule('pay', 'pay.example.com', ['test', 'prod'], ds)).toEqual({});
+    expect(hostsByRule('pay', 'pay.test.apps.example.io', ['test', 'prod'], undefined)).toEqual({});
   });
 });
