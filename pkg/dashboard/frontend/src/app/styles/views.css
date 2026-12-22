@@ -1270,7 +1270,7 @@ main:has(.bk-bar) .envcr { padding-block-end: var(--sp-8); }
 main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 /* the breadcrumb (with its level) keeps --sp-2 above the builder (too-close) */
 .page:has(.cb-root) { gap: var(--sp-2); }
-.cb-root { display: flex; flex-direction: column; gap: var(--sp-3); block-size: calc(100dvh - var(--cb-top) - var(--sp-1)); min-block-size: 0; }
+.cb-root { display: flex; flex-direction: column; gap: var(--sp-4); /* 12px clear of the header even where its wrapped level line runs a few px past it (CI fonts) */ block-size: calc(100dvh - var(--cb-top) - var(--sp-1)); min-block-size: 0; }
 /* the builder's start list (Build a service with no service yet) and the service page's Edit link */
 .cb-startl { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
 .cb-startl .cb-pi { flex-direction: column; align-items: flex-start; gap: 0; text-align: start; }
