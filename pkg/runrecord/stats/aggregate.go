@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/delivery"
@@ -220,8 +221,32 @@ func feedbackOf(entries []Entry) *Feedback {
 // Aggregate totals set for q at now, as sc lets the caller see it. It does
 // no I/O.
 func Aggregate(set RecordSet, q Query, sc Scope, now time.Time) *Stats {
+	return Prepare(set, sc, now).Aggregate(q)
+}
+
+// Prepared is a record set read for one caller at one instant: the
+// visibility pass and the history index, which no window changes, run once
+// per service filter and are shared by every Aggregate and LeadTimesIn on
+// it. A page of per-week buckets would otherwise repeat them per bucket. It
+// is not safe for concurrent use.
+type Prepared struct {
+	set RecordSet
+	sc  Scope
+	now time.Time
+	vis map[string]*visible
+}
+
+// Prepare reads set for sc at now; see [Prepared].
+func Prepare(set RecordSet, sc Scope, now time.Time) *Prepared {
+	return &Prepared{set: set, sc: sc, now: now, vis: map[string]*visible{}}
+}
+
+// Aggregate is [Aggregate] over p's set, scope and instant.
+func (p *Prepared) Aggregate(q Query) *Stats {
+	set, sc, now := p.set, p.sc, p.now
+	v := p.visible(q.Service)
 	st := &Stats{AsOf: now.UTC(), Window: q.Window, Provenance: Provenance, By: q.By, Truncated: set.Truncated}
-	sel := selectRecords(set, q, sc, now)
+	sel := v.in(q)
 	st.Skipped, st.Hidden = sel.skipped, Hidden{Present: sel.outside}
 	if !sc.homeUnknown() {
 		st.Hidden.OtherClusters = sel.otherClusters
@@ -231,7 +256,7 @@ func Aggregate(set RecordSet, q Query, sc Scope, now time.Time) *Stats {
 	entries, feedback := splitKind(entries, runrecord.KindFeedback)
 	st.Runs, st.Coverage, st.Feedback = len(entries), newestCoverage(coverage, q.Window.Until), feedbackOf(feedback)
 	if len(entries) > 0 {
-		h := indexHistory(sel.history)
+		h := v.index()
 		m, changes := metricsOf(entries, h)
 		m.ByActor = byActor(entries)
 		st.Totals, st.DistinctChanges = &m, changes
@@ -268,14 +293,40 @@ type selection struct {
 }
 
 func selectRecords(set RecordSet, q Query, sc Scope, now time.Time) selection {
-	visible, skipped, outside, coverage, otherAll := visibleEntries(set.Entries, set.Skipped, q.Service, sc)
-	// Only those the query asks about count: in the window, of its kinds and
-	// service, once per record id as retries count once.
-	other := len(dedupe(selectEntries(otherAll, q)))
-	current, future := notFuture(visible, now)
+	return Prepare(set, sc, now).visible(q.Service).in(q)
+}
+
+// visible is what a caller sees of a set for one service filter, before any
+// window: the records not dated in the future, the other clusters' records
+// and the counts, plus the history index built from them on first use.
+type visible struct {
+	history, other   []Entry
+	skipped          Skipped
+	future           int
+	outside, covered bool
+	index            func() historyIndex
+}
+
+// visible is p's visibility pass for service, run once.
+func (p *Prepared) visible(service string) *visible {
+	if v := p.vis[service]; v != nil {
+		return v
+	}
+	seen, skipped, outside, coverage, other := visibleEntries(p.set.Entries, p.set.Skipped, service, p.sc)
+	current, future := notFuture(seen, p.now)
 	skipped.Malformed += future
-	coverage = coverage || sc.Restricted && set.CoverageAnchor
-	return selection{history: current, inWindow: dedupe(selectEntries(current, q)), skipped: skipped, future: future, outside: outside, otherClusters: other, coverageHidden: coverage}
+	v := &visible{history: current, other: other, skipped: skipped, future: future, outside: outside,
+		covered: coverage || p.sc.Restricted && p.set.CoverageAnchor}
+	v.index = sync.OnceValue(func() historyIndex { return indexHistory(current) })
+	p.vis[service] = v
+	return v
+}
+
+// in is v cut to q: only those the query asks about count, in the window, of
+// its kinds and service, once per record id as retries count once.
+func (v *visible) in(q Query) selection {
+	return selection{history: v.history, inWindow: dedupe(selectEntries(v.history, q)), skipped: v.skipped, future: v.future,
+		outside: v.outside, otherClusters: len(dedupe(selectEntries(v.other, q))), coverageHidden: v.covered}
 }
 
 // metricsOf is the CI and delivery numbers of entries and their distinct

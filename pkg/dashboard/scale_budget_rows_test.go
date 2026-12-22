@@ -10,7 +10,7 @@ import (
 
 // httpBudget is one dashboard read's row, in the shape of 510-S10's budget
 // table (surface http): the operation, its answer bound in bytes and its
-// median time at 3000 and 10000 generated services, in ms. path builds the
+// fastest time (of 7) at 3000 and 10000 generated services, in ms. path builds the
 // request a page sends over the fleet the test generates.
 type httpBudget struct {
 	read            string

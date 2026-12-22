@@ -240,6 +240,9 @@ type statsRead struct {
 	// not be resolved, why the answer covers the fleet.
 	vs       *fleet.ViewScope
 	scopeLim *fleet.Limitation
+	// prep shares the visibility pass and history index across the
+	// answer's window and per-week buckets.
+	prep *stats.Prepared
 }
 
 func (s *Server) readStats(ctx context.Context, window string, sc statsScopeInput) (*statsRead, error) {
@@ -286,6 +289,7 @@ func (s *Server) readStats(ctx context.Context, window string, sc statsScopeInpu
 			r.set = narrowRecords(r.set, r.view, r.view.AudienceHas(aud))
 		}
 	}
+	r.prep = stats.Prepare(r.set, r.scope, r.now)
 	return r, nil
 }
 
@@ -365,7 +369,7 @@ func environmentsBy(r *statsRead) (StatsEnvironmentsBy, *fleet.Limitation) {
 	out := StatsEnvironmentsBy{}
 	var partial *fleet.Limitation
 	for _, by := range []string{"owner", "domain"} {
-		st := stats.Aggregate(r.set, stats.Query{Window: r.window, By: by}, r.scope, r.now)
+		st := r.prep.Aggregate(stats.Query{Window: r.window, By: by})
 		groups := []StatsEnvironmentGroup{}
 		for _, g := range st.Groups {
 			envs := g.Metrics.Environments
@@ -414,7 +418,7 @@ func (s *Server) getStats(ctx context.Context, in *statsInput) (*statsOutput, er
 		return nil, err
 	}
 	r.window = narrowWindow(r.window, in.Since, in.Until)
-	st := stats.Aggregate(r.set, stats.Query{Window: r.window, By: "service"}, r.scope, r.now)
+	st := r.prep.Aggregate(stats.Query{Window: r.window, By: "service"})
 	st.Registry = s.opts.StatsRegistry
 	out := &statsOutput{}
 	links := newStatsLinks(r.view)
@@ -428,7 +432,7 @@ func (s *Server) getStats(ctx context.Context, in *statsInput) (*statsOutput, er
 	st.By, st.Groups = "", nil
 	out.Body.Buckets = []StatsBucket{}
 	for _, b := range statsBuckets(r.window) {
-		bs := stats.Aggregate(r.set, stats.Query{Window: stats.Window{Since: b.Since, Until: b.Until}}, r.scope, r.now)
+		bs := r.prep.Aggregate(stats.Query{Window: stats.Window{Since: b.Since, Until: b.Until}})
 		b.Metrics, b.Coverage = bs.Totals, bs.Coverage
 		out.Body.Buckets = append(out.Body.Buckets, b)
 	}
@@ -471,7 +475,7 @@ func (s *Server) getStatsRecords(ctx context.Context, in *statsRecordsInput) (*s
 	if in.Service != "" {
 		recs = slices.DeleteFunc(recs, func(rec runrecord.Record) bool { return rec.Service != in.Service })
 	}
-	st := stats.Aggregate(r.set, q, r.scope, r.now)
+	st := r.prep.Aggregate(q)
 	out := &statsRecordsOutput{}
 	b := &out.Body
 	b.AsOf, b.Window, b.Registry, b.Provenance = st.AsOf, st.Window, s.opts.StatsRegistry, st.Provenance
@@ -671,12 +675,12 @@ func leadTimeGroups(r *statsRead, envs []StatsEnvironment, buckets []StatsBucket
 	if len(out) == 0 {
 		return out
 	}
-	window := stats.LeadTimesIn(r.set, stats.Query{Window: r.window}, r.scope, r.now, members)
+	window := r.prep.LeadTimesIn(stats.Query{Window: r.window}, members)
 	for i := range out {
 		out[i].LeadTime = window[out[i].Key]
 	}
 	for _, b := range buckets {
-		in := stats.LeadTimesIn(r.set, stats.Query{Window: stats.Window{Since: b.Since, Until: b.Until}}, r.scope, r.now, members)
+		in := r.prep.LeadTimesIn(stats.Query{Window: stats.Window{Since: b.Since, Until: b.Until}}, members)
 		for i := range out {
 			out[i].Buckets = append(out[i].Buckets, in[out[i].Key])
 		}

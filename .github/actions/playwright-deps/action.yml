@@ -1,0 +1,103 @@
+name: Playwright system libraries
+description: Install the Ubuntu packages Playwright's browsers need, from a cache of their .debs, with a bounded and mirror-falling-back download on a miss
+
+# Why this exists: merge-queue run 51125550160 lost three dashboard-e2e shards
+# to `Playwright system libraries` timing out after 10 minutes, and the
+# dashboard-functional legs saw the Ubuntu mirror at 18.6 kB/s. `playwright
+# install --with-deps` runs `apt-get update` and downloads from the runner's
+# one mirror every time, and apt's own timeouts never fire on a trickle.
+#
+# Here the packages come from an actions/cache of their .debs, keyed on the
+# runner image and the Playwright version, and install with --no-download:
+# no network at all on a hit, and none when the image already has them. On a
+# miss every network call has a hard bound and the download moves to the next
+# mirror; the install itself stays offline, so no timeout ever kills dpkg.
+# Callers then run `playwright install <browsers>` without --with-deps.
+
+inputs:
+  browsers:
+    description: The Playwright browsers whose system libraries to install, space separated
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: List the packages
+      id: list
+      shell: bash
+      working-directory: pkg/dashboard/frontend
+      env:
+        BROWSERS: ${{ inputs.browsers }}
+      run: |
+        [ -d node_modules/@playwright/test ] || npm ci --ignore-scripts
+        # install-deps --dry-run prints its apt-get command without running it.
+        # shellcheck disable=SC2086 # BROWSERS is a word list
+        pkgs=$(npx playwright install-deps --dry-run $BROWSERS | grep -o -- '--no-install-recommends.*' | cut -d' ' -f2- | tr -d "\"'")
+        [ -n "$pkgs" ] || { echo "::error::playwright install-deps --dry-run listed no packages"; exit 1; }
+        # The hosted runner's image (machine env, not the env context): a new
+        # image can ship other package versions, so it gets its own cache.
+        {
+          echo "packages=$pkgs"
+          echo "version=$(npx playwright --version | awk '{print $2}')"
+          echo "browsers=${BROWSERS// /-}"
+          echo "image=${ImageOS:-unknown}-${ImageVersion:-unknown}"
+        } >> "$GITHUB_OUTPUT"
+    - name: Restore the packages
+      id: cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/apt-archives
+        key: playwright-apt-${{ steps.list.outputs.image }}-${{ steps.list.outputs.version }}-${{ steps.list.outputs.browsers }}
+    - name: Install the packages
+      id: install
+      shell: bash
+      env:
+        PKGS: ${{ steps.list.outputs.packages }}
+      run: |
+        # shellcheck disable=SC2086 # PKGS and sources are word lists
+        archives="$HOME/apt-archives"
+        mkdir -p "$archives/partial"
+        # apt reads and keeps the .debs in the cached directory, retries, and
+        # gives up on a connection that stops answering.
+        sudo tee /etc/apt/apt.conf.d/99playwright-deps >/dev/null <<EOF
+        Dir::Cache::Archives "$archives";
+        Binary::apt::APT::Keep-Downloaded-Packages "true";
+        Acquire::Retries "3";
+        Acquire::http::Timeout "20";
+        Acquire::https::Timeout "20";
+        EOF
+        offline() { sudo apt-get install -y -qq --no-install-recommends --no-download $PKGS; }
+        if offline; then
+          echo "installed from the image and the cache, no download"
+          exit 0
+        fi
+        # A miss: download, bounded per try (a trickling mirror never trips
+        # apt's timeouts), from the runner's mirror, then two others. Killing
+        # apt-get update or --download-only leaves no dpkg lock behind.
+        sources=$(ls /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources 2>/dev/null || true)
+        for mirror in "" http://archive.ubuntu.com/ubuntu/ http://mirrors.edge.kernel.org/ubuntu/; do
+          if [ -n "$mirror" ]; then
+            echo "switching the Ubuntu archive to $mirror"
+            sudo sed -i -E "s#https?://[a-z0-9.-]*(archive\.ubuntu\.com|mirrors\.edge\.kernel\.org)/ubuntu/?#${mirror}#g" $sources
+          fi
+          # A third-party list the image carries may fail; the download is the test.
+          sudo timeout 90 apt-get update -qq || echo "apt-get update incomplete"
+          if sudo timeout 180 apt-get install -y -qq --no-install-recommends --download-only $PKGS; then
+            sudo chown -R "$(id -u):$(id -g)" "$archives"
+            echo "downloaded=true" >> "$GITHUB_OUTPUT"
+            offline
+            exit 0
+          fi
+          echo "the download from ${mirror:-the runner mirror} failed or stalled"
+        done
+        exit 1
+    # Saved as soon as it is complete, not at the end of the job, so a later
+    # failing test still leaves the next run a warm cache. Parallel shards
+    # race for the one key; losing that race is harmless.
+    - name: Save the packages
+      if: steps.install.outputs.downloaded == 'true'
+      continue-on-error: true
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/apt-archives
+        key: ${{ steps.cache.outputs.cache-primary-key }}

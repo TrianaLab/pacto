@@ -1350,7 +1350,7 @@ pass "the external start wrote a key-signed draft-1 for stripe, and the draft cl
 browser_journeys() { # BASE FIXTURE
 	( cd "$ROOT/pkg/dashboard/frontend" &&
 		npm ci --ignore-scripts >/dev/null 2>&1 &&
-		npx playwright install --with-deps chromium >/dev/null 2>&1 &&
+		npx playwright install chromium >/dev/null 2>&1 &&
 		PW_BASE_URL="$1/" PW_FIXTURE="$(cat "$2")" \
 			npx playwright test --config playwright.live.config.ts )
 }

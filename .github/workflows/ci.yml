@@ -551,7 +551,7 @@ jobs:
     needs: changes
     if: (needs.changes.outputs.dashboard == 'true' || needs.changes.outputs.all == 'true') && needs.changes.outputs.dashboard_e2e != '[]'
     runs-on: ubuntu-latest
-    timeout-minutes: 100 # the x1000 stress shard boots the story grown to 5000 services; 10 more for the Playwright system libraries
+    timeout-minutes: 105 # the x1000 stress shard boots the story grown to 5000 services; 15 more for the Playwright system libraries at worst
     strategy:
       fail-fast: false
       matrix:
@@ -568,37 +568,17 @@ jobs:
           node-version: '22'
           cache: 'npm'
           cache-dependency-path: pkg/dashboard/frontend/package-lock.json
-      # The .debs install-deps downloads, kept between runs so a slow mirror
-      # costs one run, not every run. Keyed on the lockfile that pins
-      # Playwright, so a Playwright bump fetches its own library set.
-      - name: Restore the Playwright system library packages
-        if: matrix.leg != 'layout'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/apt-archives
-          key: playwright-apt-${{ runner.os }}-${{ hashFiles('pkg/dashboard/frontend/package-lock.json') }}
-      # WebKit's system libraries (about 190 MB from the Ubuntu mirror) on their
-      # own 10-minute bound with retries: a stalled mirror fails here instead
-      # of eating the browser acceptance's 35. test-browser's
-      # --with-deps then finds them installed.
+      # WebKit's and Chromium's system libraries (about 190 MB from the Ubuntu
+      # mirror), from a cache of their .debs with a bounded, mirror-falling-back
+      # download on a miss (.github/actions/playwright-deps): a stalled mirror
+      # fails here, at worst in 3 tries of 4.5 minutes, instead of eating the
+      # browser acceptance's 80. test-browser installs the browsers only.
       - name: Playwright system libraries
         if: matrix.leg != 'layout'
-        timeout-minutes: 10
-        run: |
-          # apt downloads into, and keeps, the cached directory.
-          mkdir -p "$HOME/apt-archives/partial"
-          printf 'Dir::Cache::Archives "%s";\nBinary::apt::APT::Keep-Downloaded-Packages "true";\n' "$HOME/apt-archives" |
-            sudo tee /etc/apt/apt.conf.d/99playwright-apt-cache >/dev/null
-          cd pkg/dashboard/frontend && npm ci --ignore-scripts
-          # No per-try timeout: killing npx leaves its apt-get holding the dpkg
-          # lock. A failed try waits for any apt-get to finish before the next.
-          for try in 1 2 3; do
-            # apt writes the packages as root; the cache saves them as the runner.
-            npx playwright install-deps chromium webkit && { sudo chown -R "$(id -u):$(id -g)" "$HOME/apt-archives"; exit 0; }
-            echo "attempt $try failed; retrying"
-            while pgrep -x apt-get >/dev/null || pgrep -x dpkg >/dev/null; do sleep 5; done
-          done
-          exit 1
+        timeout-minutes: 15
+        uses: ./.github/actions/playwright-deps
+        with:
+          browsers: chromium webkit
       - name: Deterministic browser acceptance over the built WASM demo
         timeout-minutes: 80
         env:
@@ -650,6 +630,14 @@ jobs:
           node-version: '22'
           cache: 'npm'
           cache-dependency-path: pkg/dashboard/frontend/package-lock.json
+      # Chromium's system libraries for the legs that open a browser (the
+      # gate leg does not), cached; see .github/actions/playwright-deps.
+      - name: Playwright system libraries
+        if: matrix.leg != 'gate'
+        timeout-minutes: 15
+        uses: ./.github/actions/playwright-deps
+        with:
+          browsers: chromium
       - name: Functional checks over the built WASM demo
         if: matrix.leg != 'detectors'
         timeout-minutes: 35
@@ -813,7 +801,7 @@ jobs:
     needs: [changes, delivery-images]
     if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.kind_groups != '[]' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 270
+    timeout-minutes: 285 # 15 of them for the Playwright system libraries at worst
     strategy:
       fail-fast: false
       matrix:
@@ -830,6 +818,13 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '22'
+      # Chromium's system libraries for operational-graph's browser step,
+      # cached; see .github/actions/playwright-deps.
+      - name: Playwright system libraries
+        timeout-minutes: 15
+        uses: ./.github/actions/playwright-deps
+        with:
+          browsers: chromium
       - uses: oras-project/setup-oras@7aaaa39a92a58d993bf61fb110ec1fe52ce4b965 # v2
       # package-cache: no Crossplane in any cluster fetches a pinned package
       # from xpkg.crossplane.io (kind-run.sh seeds the cache); render-images:
@@ -1063,6 +1058,13 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '22'
+      # Chromium's system libraries for that leg, cached; see
+      # .github/actions/playwright-deps.
+      - name: Playwright system libraries
+        timeout-minutes: 15
+        uses: ./.github/actions/playwright-deps
+        with:
+          browsers: chromium
       # A Compose that owns this artifact type. The runner's own version is not a
       # thing this repository controls, and the floor the demo declares
       # (scenario.ComposeMinVersion) is what the harness enforces against it.
