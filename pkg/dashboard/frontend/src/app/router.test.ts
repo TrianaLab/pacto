@@ -226,3 +226,10 @@ describe('guardLeave', () => {
     expect(leaveAsk('#/delivery')).toBe('');
   });
 });
+
+// V34: an old tab address lands on the page that answers it now, never a silent Now
+import { it as itR, expect as exR } from 'vitest';
+itR('V34: Delivery\'s old Stages and autonomy tabs redirect to the platform path', () => {
+  exR(route('#/delivery/stages')).toEqual({ kind: 'redirect', to: '#/build/path' });
+  exR(route('#/delivery/autonomy')).toEqual({ kind: 'redirect', to: '#/build/path' });
+});
