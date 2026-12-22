@@ -108,7 +108,7 @@ describe('the resource state (B3)', () => {
   });
   it('whyText never shows an address or a chunk failure', () => {
     expect(whyText(new TypeError('Failed to fetch'))).toBe('Pacto did not answer: the connection dropped. Check it and try again.');
-    expect(whyText(new Error('Importing a module script failed.'))).toMatch(/^This part of the dashboard did not load/);
+    expect(whyText(new Error('Importing a module script failed.'))).toMatch(/^A part of this page did not load/);
     expect(whyText(new Error('no such draft'))).toBe('no such draft');
   });
 });
