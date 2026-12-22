@@ -238,12 +238,19 @@ const flows = [...new Set(SEEDS.map((s) => ROUTE(s)))].sort();
 const HEAVY = /^\/(build\/(service|path)|services\/)/;
 const heavy = (f, m) => m.startsWith('settled') && HEAVY.test(f);
 // a heavy flow with many seeds (the builder's ?add=<offering>, one per catalog entry) splits into groups of HEAVY_SEEDS,
-// each a pair of its own: nineteen builder seeds in one part ran it out of time
-const HEAVY_SEEDS = 6;
+// each a pair of its own: nineteen builder seeds in one part ran it out of time, and six with the merged builder's
+// offerings ran close to it
+const HEAVY_SEEDS = 4;
 const chunks = (xs, n) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
 const all0 = MODES.flatMap((m) => flows.flatMap((f) => { const ss = SEEDS.filter((s) => ROUTE(s) === f); return (heavy(f, m) ? chunks(ss, HEAVY_SEEDS) : [ss]).map((g) => [f, m, g]); }));
 const pairs = [...all0.filter(([f, m]) => heavy(f, m)), ...all0.filter(([f, m]) => !heavy(f, m))];
-const units = pairs.filter((_, i) => i % SN === SH).flatMap(([, m, g]) => g.map((s) => [s, m]));
+// a heavy pair walks alone in its part: a light pair beside it ran a builder part past its deadline; the light pairs fill
+// the parts no heavy pair holds (every SN-th pair when there are more heavy pairs than parts)
+const H = all0.filter(([f, m]) => heavy(f, m)).length;
+// the light pairs fill the parts no heavy pair holds, by seed count (the most seeds first, each to the least loaded part)
+const lightOf = (sh) => { const load = Array(SN - H).fill(0), at = new Map(); pairs.slice(H).map((p, i) => [p, i]).sort((x, y) => y[0][2].length - x[0][2].length || x[1] - y[1]).forEach(([p, i]) => { const k = load.indexOf(Math.min(...load)); load[k] += p[2].length; at.set(i, k); }); return pairs.slice(H).filter((_, i) => at.get(i) === sh - H); };
+const mine = SN > H ? (SH < H ? [pairs[SH]] : lightOf(SH)) : pairs.filter((_, i) => i % SN === SH);
+const units = mine.flatMap(([, m, g]) => g.map((s) => [s, m]));
 let walked = 0; const beat = setInterval(() => process.stderr.write(`path-graph: ${walked}/${units.length} walks, ${transitions} transitions\n`), 60000);
 await Promise.all(units.map(([s, m]) => slot(() => { const t0 = Date.now(); process.stderr.write(`path-graph: walk ${s} ${m}\n`); return walk(B, s, m).finally(() => { walked++; process.stderr.write(`path-graph: walked ${s} ${m} in ${Math.round((Date.now() - t0) / 1000)}s\n`); }); })));
 clearInterval(beat);
