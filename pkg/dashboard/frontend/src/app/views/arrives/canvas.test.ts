@@ -426,6 +426,14 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(blockedOf(c, [off('environment-cloud', 'x')])).toBeNull();
   });
 
+  it('a new service from a running workload blocks the review until it names the workload', () => {
+    const c = empty();
+    const n = addNode(c, { kind: 'service', name: 'shop', start: { k: 'workload', workload: '' } });
+    expect(blockedOf(c, [])?.message).toMatch(/^shop needs the workload it adopts/);
+    n.start = { k: 'workload', workload: 'shop/Deployment/web' };
+    expect(blockedOf(c, [])).toBeNull();
+  });
+
   it('B1/B6: a draft block with an empty required field blocks the review and names the fields; a route through a gateway takes the gateway\'s', () => {
     const cert = off('certificate', 'certificate', { tune: [{ k: 'host', kind: 'any', p: { required: true } as never }, { k: 'issuer', kind: 'any', p: { required: true } as never }, { k: 'durationDays', kind: 'range', def: '90' }] });
     const route = off('http-route', 'route', { tune: [{ k: 'host', kind: 'any', def: 'x.example.com', p: { required: true } as never }, { k: 'tls.certificate', kind: 'any', p: { required: true } as never }, { k: 'gateway', kind: 'any' }] });

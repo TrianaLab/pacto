@@ -556,6 +556,9 @@ export function blockedOf(c: Canvas, offs: readonly Off[], pairs?: readonly Atta
   const loose = pairs ? looseOf(c, pairs, offs) : [];
   // what an attachable goes on is a required value: a loose one is refused as the kernel refuses a missing parameter
   if (loose.length) return { code: 'ParameterRequired', message: loose[0].text };
+  // a service started from a running workload names that workload before it plans (the kernel's own refusal, said first)
+  const wl = c.nodes.find((n) => n.kind === 'service' && isNew(n) && n.start?.k === 'workload' && !n.start.workload.trim());
+  if (wl) return { code: 'ParameterRequired', message: `${wl.name} needs the workload it adopts: select it and type it under Workload as namespace/kind/name, such as shop/Deployment/legacy-billing.` };
   // a block whose offering gives a service no configuration to name (no consume entries, no snippet: an environment
   // offering, which an environment runs on, or one no provider offers yet) would publish no change at all, so Review and
   // publish says what to do instead of doing nothing
