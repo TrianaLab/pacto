@@ -785,7 +785,8 @@ export const paletteMatch = (it: PaletteItem, q: string) => q.trim().toLowerCase
 const GROUP: Record<string, string> = { network: 'Traffic', networking: 'Traffic', security: 'Security', identity: 'Security', database: 'Data', cache: 'Data', messaging: 'Data', storage: 'Data', data: 'Data', observability: 'Operations', platform: 'Platform', compute: 'Platform', ai: 'AI' };
 // an offering's group: its interface's category, else what its name says it is (a catalog entry with no interface yet)
 const BY_NAME: [RegExp, string][] = [[/postgres|mysql|database|db$|redis|cache|messag|queue|kafka|nats|object|bucket|store|backup/, 'Data'], [/route|gateway|dns|ingress/, 'Traffic'], [/secur|scan|policy|secret|cert|auth|identity/, 'Security'], [/observ|metric|log|trace/, 'Operations'], [/model|agent|ai/, 'AI']];
-const groupOf = (o: Off) => GROUP[o.cat ?? ''] ?? BY_NAME.find(([re]) => re.test(o.n))?.[1] ?? 'Platform';
+// RC25 (V30): the one category of a catalog block, which the Add list groups by and ViewOfferings reads too (lane v)
+export const groupOf = (o: Pick<Off, 'n' | 'cat'>) => GROUP[o.cat ?? ''] ?? BY_NAME.find(([re]) => re.test(o.n))?.[1] ?? 'Platform';
 
 // A block change as block-style YAML for the Code view: mappings and lists indented two spaces, a string quoted only
 // when YAML would read it as something else.
