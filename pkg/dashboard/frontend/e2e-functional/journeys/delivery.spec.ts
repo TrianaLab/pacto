@@ -63,7 +63,7 @@ test.describe('UC-PROMOTE', () => {
     await expect(view(page).getByRole('button', { name: /^Gate into \S+: readiness \d+(–\d+)?$/ }).first(), 'Gate into <env>: readiness #').toBeVisible();
   });
   test('[UC-PROMOTE] edge: planning a promotion into an unknown environment or without a namespace is refused', async ({ page }) => {
-    await open(page, '#/delivery/stages');
+    await open(page, '#/delivery');
     const noNs = await api(page, 'POST', '/api/delivery/plan', { type: 'promote', service: 'payments-service', to: 'prod-us' });
     expect(noNs.status, JSON.stringify(noNs.body).slice(0, 200)).toBeGreaterThanOrEqual(400);
     const unknown = await api(page, 'POST', '/api/delivery/plan', { namespace: NS, type: 'promote', service: 'payments-service', stage: 'no-such-stage-e2e', to: 'no-such-env-e2e' });
@@ -161,7 +161,7 @@ test.describe('UC-DAY2-OP', () => {
 
 test.describe('UC-AUTONOMY', () => {
   test('[UC-AUTONOMY] happy: autonomy and trust read per ladder step', async ({ page }) => {
-    await open(page, '#/delivery/autonomy');
+    await open(page, '#/delivery');
     await expect(view(page).locator('#lm-h')).toContainText('Ladders');
     const a = await api(page, 'GET', '/api/delivery/autonomy');
     expect(a.status).toBe(200);
@@ -171,7 +171,7 @@ test.describe('UC-AUTONOMY', () => {
     await expect(dialog(page)).not.toContainText('On its own');
   });
   test('[UC-AUTONOMY] edge: trust for an unknown namespace answers empty or refused, never invented', async ({ page }) => {
-    await open(page, '#/delivery/autonomy');
+    await open(page, '#/delivery');
     const r = await api(page, 'GET', '/api/delivery/trust?namespace=no-such-ns-e2e');
     expect(r.status === 200 ? JSON.stringify(r.body) : 'refused').not.toMatch(/no-such-ns-e2e.*approved/);
   });

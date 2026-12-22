@@ -92,7 +92,8 @@ test.describe('UC-SERVICE-LIFECYCLE one path', () => {
         await dialog(page).locator('[data-del-back]').click();
       }
       await expect(dialog(page).getByRole('button', { name: 'Ask an agent', exact: true }).and(page.locator('[title*="Prepare this deletion"]')), `${sel} hands over to an agent`).toBeVisible();
-      await expect(dialog(page).locator('summary', { hasText: /^Code$/ }), 'the lifecycle dialog shows its declaration as Code').toBeVisible();
+      // a refusal inside the dialog keeps its own command behind its own Code (V24); the declaration's Code is the dialog's
+      await expect(dialog(page).locator('summary:not([data-refusal-code] summary)', { hasText: /^Code$/ }), 'the lifecycle dialog shows its declaration as Code').toBeVisible();
       await dialog(page).getByRole('button', { name: 'Close' }).click(); await expect(dialog(page)).toHaveCount(0);
     }
   });
