@@ -21,7 +21,7 @@
   // is marked, scrolled into view and focused, and at 4 the first adapter's detail opens
   let { impl, name, asks = '', act, foot, none, accounts, pending = [], lv = 2 }: { impl: Implementation; name: string; asks?: string; act?: Snippet<[Provided]>; foot?: Snippet; none?: Snippet; accounts?: Snippet; pending?: string[]; lv?: number } = $props();
   let root = $state<HTMLElement>();
-  $effect(() => { const n = lv; if (n < 3 || !root) return; const el = root.querySelector<HTMLElement>(`[data-lv-part="${n}"]`); if (!el) return; if (n === 4) { const d = el.querySelector('details'); if (d) d.open = true; } el.scrollIntoView?.({ block: 'center' }); el.focus({ preventScroll: true }); });
+  $effect(() => { const n = lv; if (n < 3 || !root) return; const el = root.querySelector<HTMLElement>(`[data-lv-part="${n}"]`); if (!el) return; if (n === 4) { const d = el.querySelector('details'); if (d) d.open = true; } el.scrollIntoView?.({ block: "center" }); el.focus({ preventScroll: true }); });
   // cold test 15 C16: the paths the person's open draft changes (its fields): a row or the accounts it touches says so
   const pendingAt = (env: string) => pending.some((p) => (env ? p.startsWith(`adapters.${env}.`) : p === 'adapter' || p.startsWith('adapterValues.')));
   const accs = $derived(impl.allowedAccounts ?? []);
