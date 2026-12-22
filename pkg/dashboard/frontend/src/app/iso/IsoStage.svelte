@@ -113,7 +113,7 @@
   let gen0: number | undefined;
   $effect(() => {
     const v = L.vb, settled = edit && framed && !sc.fresh, g = sc.gen;
-    if (edit && settled && g !== gen0 && gen0 !== undefined && svgEl) { gen0 = g; const sr = svgEl.getBoundingClientRect(); untrack(() => { touched = false; tip = null; vb = editCamera(sr.width, sr.height, v, scale); fit(); scale = scaleOf(vb); if (!fits(vb, v)) keepFocus(); }); return; }
+    if (edit && settled && g !== gen0 && gen0 !== undefined && svgEl) { gen0 = g; const sr = svgEl.getBoundingClientRect(); untrack(() => { touched = false; tip = null; const hh = Math.max(1, sr.height - top), cam = editCamera(sr.width, hh, v, scale), s = scaleIn(sr.width, hh, cam); vb = [cam[0], cam[1] - top / s, cam[2], cam[3] + top / s]; /* R18-44/65: framed below the stage's controls, so none covers a label */ fit(); scale = scaleOf(vb); if (!fits(vb, v)) keepFocus(); }); return; }
     gen0 = g;
     if (touched || (settled && fits(untrack(() => vb), v))) return;
     if (settled && svgEl && scale) { const sr = svgEl.getBoundingClientRect(), g = grown(sr.width, sr.height, untrack(() => vb), v); if (g) { vb = g; scale = scaleIn(sr.width, sr.height, g); return; } }

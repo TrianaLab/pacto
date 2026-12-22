@@ -1194,9 +1194,9 @@ export function backupLine(b: Pick<CNode, 'name' | 'values'>, target = ''): stri
 // R18-63 (RC25): a shared gateway's Add-list entry says who runs it, why one team runs it for everyone and which hosts its
 // certificate covers, from its fleet record (gwFacts), so a newcomer is not surprised that one team holds the company's gateway
 export function sharedGwLine(name: string, gw: Partial<GwFacts> | undefined, svc: string): string {
-  const who = gw?.owner ? `run by ${gw.owner} for every team, so one team keeps its address and certificate` : 'shared by every team';
-  const certs = gw?.certs?.length ? `; its certificate covers ${andList([...gw.certs])}` : '';
-  return `Shared gateway ${who}${certs}. Routes ${svc || 'the service'} through ${name}`;
+  const who = gw?.owner ? `run by ${gw.owner} so every team's routes share one address and certificate` : 'every team\'s routes share';
+  const certs = gw?.certs?.length ? ` (it covers ${andList([...gw.certs])})` : '';
+  return `shared gateway, ${who}${certs}: routes ${svc || 'the service'} through it`;
 }
 export function gatewayNote(gw: { name: string; owner: string; envs: readonly string[] }, svc: { name: string; envs: readonly string[] }, sign = true): string {
   const who = !sign ? '' : gw.owner ? routeSign(gw) : `${gw.name} has no owner Pacto can read; nobody needs to sign the route`;

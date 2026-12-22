@@ -7,7 +7,7 @@ import { restoreAllows, noBackupSaid, addBackupHref } from '../../data/api/datab
 import type { Check } from '../../kit/readiness.ts';
 import type { Prereq } from '../../data/prereq.ts';
 import type { Off } from '../../data/api/offerings.ts';
-import { defaultsOf, missingOf, node, ownerOf, type Canvas } from './canvas.ts';
+import { defaultsOf, missingOf, modelOf, node, ownerOf, type Canvas } from './canvas.ts';
 import { labelOf, inSentence } from '../../kit/SchemaForm.svelte';
 
 // ── versions against the ranges a service accepts (r5 C19) ──
@@ -120,12 +120,14 @@ export function nextSteps(c: Canvas, offs: readonly Off[], o: { ver: string; env
 // one action that shows what the app must read, so "found no problem" never precedes that Fix item.
 // show: selects the connection whose "What the app receives" lists the keys
 export const SECRET_UNREAD = 'Workload does not read its connection Secret';
+const DATA_MODELS = new Set(['offering-database', 'offering-cache', 'offering-queue', 'offering-bucket']);
 export function secretChecks(c: Canvas, offs: readonly Off[], svc: string, me?: string, show?: (edge: string) => void): Check[] {
   const fam = (o?: string) => offs.find((x) => x.n === o)?.fam ?? '';
   return c.edges.filter((e) => !e.pub && e.kind === 'claim' && e.from === me).flatMap((e) => {
     const n = node(c, e.to);
-    // an attachment (a certificate, a backup) gives the app no connection of its own: the block it goes on does
-    if (!n?.offering || n.tmpl || fam(n.offering) === 'backup' || c.edges.some((a) => a.kind === 'attach' && a.from === n.id)) return [];
+    // only a block that holds data (a database, cache, queue or bucket: the catalog's model of it) gives the app a
+    // connection Secret; a route, a certificate or a backup gives none of its own
+    if (!n?.offering || n.tmpl || fam(n.offering) === 'backup' || !DATA_MODELS.has(modelOf(n, offs)) || c.edges.some((a) => a.kind === 'attach' && a.from === n.id)) return [];
     return [{ code: 'PROVISIONING_NONCONFORMANT', text: `${svc}'s workload must read ${n.name}'s connection Secret. Until a version of ${svc} that reads it runs, Pacto flags "${SECRET_UNREAD}" on ${svc}.`,
       fix: `Make ${svc} read the keys of ${n.name}'s Secret, or map them to the names it reads.`, act: 'Show what the app must read', ...(show ? { run: () => show(e.id) } : {}) }];
   });

@@ -38,10 +38,12 @@ export const grown = (w: number, h: number, cur: readonly number[], v: readonly 
 // keepScale), so labels stay readable
 // R18-44 / R18-65 (RC39, fit to bounds): a drawing that fits whole at FIT_MIN or larger is shown whole, so a block just
 // added never stands cut off at the stage's edge ('NNECTED YET'); only one too large for FIT_MIN keeps EDIT_MIN and moves
-export const FIT_MIN = 0.8;
+// (with the same 8% margin as every fit, so the stage's controls on top never cover a label)
+export const FIT_MIN = 0.75;
 export function editCamera(w: number, h: number, v: readonly number[], cur = 0): number[] {
-  const fit0 = scaleIn(w, h, v), keep = cur > 0 && cur <= fit0, f = keep ? cur : Math.max(Math.min(1.1, fit0 * 0.92), Math.min(EDIT_MIN, fit0));
-  const floor = !keep && f < FIT_MIN ? grown(w, h, [v[0], v[1], w / EDIT_MIN, h / EDIT_MIN], v) : null;
+  const fit0 = scaleIn(w, h, v), keep = cur > 0 && cur <= fit0, f0 = keep ? cur : Math.max(Math.min(1.1, fit0 * 0.92), Math.min(EDIT_MIN, fit0));
+  const f = !keep && f0 < EDIT_MIN && fit0 * 0.92 >= FIT_MIN ? fit0 * 0.92 : f0;
+  const floor = !keep && f < EDIT_MIN && fit0 * 0.92 < FIT_MIN ? grown(w, h, [v[0], v[1], w / EDIT_MIN, h / EDIT_MIN], v) : null;
   return floor ?? [v[0] + v[2] / 2 - w / f / 2, v[1] + v[3] / 2 - h / f / 2, w / f, h / f];
 }
 // resized: a stage that changes size keeps the scale s it was framed at; a scene the camera showed whole stays whole,

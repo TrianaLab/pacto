@@ -377,7 +377,9 @@ test.describe('UC-SERVICE-BUILD', () => {
     // box shows whole (the room scrolls to it, never a row clipped inside its own scroll); cold test 15 M9: the drawing
     // gives up height to the row down to its floor (.cb-room:has(.cb-pvrow) > .cb-stage, 38dvh), never below it
     expect(await page.evaluate(() => document.querySelector('.cb-stage')!.getBoundingClientRect().height / innerHeight), 'never a thumbnail').toBeGreaterThanOrEqual(0.38);
-    expect(await page.evaluate(() => { const r = document.querySelector('.cb-pvrow')!; return r.scrollHeight <= r.clientHeight + 1; }), 'the command box is never clipped').toBe(true);
+    // R18-27 (cold test 18, supersedes 12 m2's room scroll): the room never scrolls the drawing and its tools away; the
+    // temporary environment's status and logs scroll in a region of their own under it
+    expect(await page.evaluate(() => { const r = document.querySelector('.cb-room')!; return r.scrollHeight <= r.clientHeight + 1; }), 'the room keeps the drawing and its tools in view').toBe(true);
     const before = await mins();
     await view(page).locator('[data-cb-extend]').dblclick();
     await expect(view(page).locator('[data-cb-pvsaid]'), 'the new end is confirmed').toContainText('Extended: it now ends at', { timeout: 20_000 });

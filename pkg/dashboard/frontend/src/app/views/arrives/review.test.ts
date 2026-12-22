@@ -171,6 +171,9 @@ describe('the connection Secret the app must read (R18-26a)', () => {
     expect(cs.map((x) => x.text)).toEqual([`pay's workload must read cache's connection Secret. Until a version of pay that reads it runs, Pacto flags "${SECRET_UNREAD}" on pay.`]);
     expect(cs[0].block, 'a warning, never a stop').toBeFalsy();
     cs[0].run?.(); expect(shown).toBe('e1');
+    // a route gives the app no connection Secret of its own
+    const r: Canvas = { env: 'dev', nodes: [{ id: 's', kind: 'service', name: 'pay', pub: true }, { id: 'rt', kind: 'offering', name: 'http-route', offering: 'http-route' }], edges: [{ id: 'e', kind: 'claim', from: 's', to: 'rt' }] };
+    expect(secretChecks(r, [route], 'pay', 's')).toEqual([]);
   });
   it('names the finding exactly as the fleet raises it (pkg/finding words)', () => {
     expect(readFileSync(`${process.cwd()}/../../finding/words.go`, 'utf8')).toContain(`"PROVISIONING_NONCONFORMANT|${SECRET_UNREAD}"`);
