@@ -3048,6 +3048,10 @@
   "button:Draw the services that carry an open advisory in": {
    "kind": "button",
    "eff": "nav+text+ctl"
+  },
+  "button:Zoom to * · Cluster * in prod · cluster ": {
+   "kind": "button",
+   "eff": "text+ctl"
   }
  },
  "compare@390": {
@@ -4316,6 +4320,10 @@
   "button:Draw the services that carry an open advisory in": {
    "kind": "button",
    "eff": "nav+text+ctl"
+  },
+  "button:Zoom to * · Cluster * in prod · cluster ": {
+   "kind": "button",
+   "eff": "text+ctl"
   }
  },
  "contract@390": {
@@ -18740,6 +18748,10 @@
   "button:Draw the services that carry an open advisory in": {
    "kind": "button",
    "eff": "nav+text+ctl"
+  },
+  "button:Zoom to * · Cluster * in prod · cluster ": {
+   "kind": "button",
+   "eff": "text+ctl"
   }
  },
  "revision@390": {
@@ -25023,11 +25035,11 @@
   },
   "button:Schema": {
    "kind": "button",
-   "eff": "tip"
+   "eff": "text+ctl+tip"
   },
   "button:digest": {
    "kind": "button",
-   "eff": "tip"
+   "eff": "text+ctl+tip"
   },
   "button:{ } Code": {
    "kind": "button",
@@ -25139,11 +25151,11 @@
   },
   "button:Schema": {
    "kind": "button",
-   "eff": "tip"
+   "eff": "text+ctl+tip"
   },
   "button:digest": {
    "kind": "button",
-   "eff": "tip"
+   "eff": "text+ctl+tip"
   },
   "button:{ } Code": {
    "kind": "button",
@@ -28648,6 +28660,10 @@
   "button:Draw the services that carry an open advisory in": {
    "kind": "button",
    "eff": "nav+text+ctl"
+  },
+  "button:Zoom to * · Cluster * in prod · cluster ": {
+   "kind": "button",
+   "eff": "text+ctl"
   }
  },
  "x-contract-dep@390": {
@@ -39416,14 +39432,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:promotedagent:claudesha#b#d#ff…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:*#f#e#…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
   "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
@@ -39536,6 +39544,26 @@
   "button:Copy sha#b#d#b#b#bab#d#fb#c#e#db#cdd#a#a": {
    "kind": "button",
    "eff": "toast"
+  },
+  "link:New *": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:How Build is organised": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "link:# deployed, each with its lead time": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:promotedclaude (*)sha#b#d#ff…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:approvedAlicesha#f#e#…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
   }
  },
  "build@390": {
@@ -39599,14 +39627,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:promotedagent:claudesha#b#d#ff…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:*#f#e#…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
   "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
@@ -39719,6 +39739,26 @@
   "button:Copy sha#b#d#b#b#bab#d#fb#c#e#db#cdd#a#a": {
    "kind": "button",
    "eff": "toast"
+  },
+  "link:New *": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:How Build is organised": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "link:# deployed, each with its lead time": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:promotedclaude (*)sha#b#d#ff…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:approvedAlicesha#f#e#…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
   }
  },
  "build-path@1440": {
@@ -41473,7 +41513,7 @@
  "x-build-env@1440": {
   "button:*": {
    "kind": "button",
-   "eff": "text+scroll+focus"
+   "eff": "text+focus"
   },
   "button:+ New ladder": {
    "kind": "button",
@@ -41755,7 +41795,7 @@
   },
   "button:backup": {
    "kind": "button",
-   "eff": "text+scroll+focus"
+   "eff": "text+focus"
   },
   "button:bucket": {
    "kind": "button",
@@ -41779,7 +41819,7 @@
   },
   "button:observability": {
    "kind": "button",
-   "eff": "text+focus"
+   "eff": "text+scroll+focus"
   },
   "button:pacto": {
    "kind": "button",
@@ -42525,6 +42565,10 @@
   "button:Zoom to * · Cluster * in test · cluster ": {
    "kind": "button",
    "eff": "text"
+  },
+  "button:Zoom to * · Cluster * in prod · cluster ": {
+   "kind": "button",
+   "eff": "text"
   }
  },
  "x-build-gate@390": {
@@ -43015,10 +43059,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:*@check-#published · #-#-# #*": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
   "button:*@check-#published · #-#-# #*#e": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
@@ -43075,6 +43115,10 @@
   "link:on the way into prod in ladder dev → staging → p": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:*@check-#published · #-#-# #Alicesha#afd#da": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
   }
  },
  "x-build-list@1440": {
@@ -43918,7 +43962,7 @@
   },
   "button:Vulnerability check": {
    "kind": "button",
-   "eff": "text+ctl+focus"
+   "eff": "text+ctl+scroll+focus"
   },
   "button:Why *?": {
    "kind": "button",
@@ -44027,7 +44071,7 @@
   },
   "button:Progressive rollout (waves and error budget)": {
    "kind": "button",
-   "eff": "text+ctl+scroll+focus"
+   "eff": "text+ctl+focus"
   },
   "link:Add a cluster": {
    "kind": "link",
@@ -44832,17 +44876,17 @@
    "kind": "button",
    "eff": "open+text+ctl+focus",
    "opens": {
-    "title": "Back up now database (*, production)",
+    "title": "Back up now database (*, *)",
     "buttons": [
      "Ask an agent",
      "Back up now",
      "Cancel"
     ],
     "headings": [
-     "Back up now database (*, production)",
+     "Back up now database (*, *)",
      "Checks",
      "Stage",
-     "how it runs",
+     "how it *",
      "impact",
      "recorded",
      "who approves"
@@ -44874,9 +44918,9 @@
   },
   "button:Restore…": {
    "kind": "button",
-   "eff": "open+text+focus",
+   "eff": "open+text+ctl+focus",
    "opens": {
-    "title": "Restore database (*, production)",
+    "title": "Restore database (*, *)",
     "buttons": [
      "Ask an agent",
      "Ask for restore",
@@ -44884,9 +44928,9 @@
     ],
     "headings": [
      "Checks",
-     "Restore database (*, production)",
+     "Restore database (*, *)",
      "Stage",
-     "how it runs",
+     "how it *",
      "impact",
      "recorded",
      "who approves"
@@ -44897,10 +44941,6 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:Restore… > button:Restore into another namespace instead": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
   "button:Restore… > button:Detailswhat Pacto predicts and does next": {
    "kind": "button",
    "eff": "text"
@@ -44908,6 +44948,38 @@
   "button:Restore… > button:Ask for restore": {
    "kind": "button",
    "eff": "text+ctl+focus+toast"
+  },
+  "button:Restore… > button:Restore a separate copy instead": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "link:# deployed, each with its lead time": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:# waited on a person": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:# promotions *": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:# rolled back": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Open in Audit log": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Command": {
+   "kind": "button",
+   "eff": "text+ctl+scroll"
+  },
+  "button:The same as on this page, as a terminal command ": {
+   "kind": "button",
+   "eff": "text+scroll"
   }
  },
  "service-data-box@390": {
@@ -44985,17 +45057,17 @@
    "kind": "button",
    "eff": "open+text+ctl+focus",
    "opens": {
-    "title": "Back up now database (*, production)",
+    "title": "Back up now database (*, *)",
     "buttons": [
      "Ask an agent",
      "Back up now",
      "Cancel"
     ],
     "headings": [
-     "Back up now database (*, production)",
+     "Back up now database (*, *)",
      "Checks",
      "Stage",
-     "how it runs",
+     "how it *",
      "impact",
      "recorded",
      "who approves"
@@ -45027,9 +45099,9 @@
   },
   "button:Restore…": {
    "kind": "button",
-   "eff": "open+text+focus",
+   "eff": "open+text+ctl+focus",
    "opens": {
-    "title": "Restore database (*, production)",
+    "title": "Restore database (*, *)",
     "buttons": [
      "Ask an agent",
      "Ask for restore",
@@ -45037,9 +45109,9 @@
     ],
     "headings": [
      "Checks",
-     "Restore database (*, production)",
+     "Restore database (*, *)",
      "Stage",
-     "how it runs",
+     "how it *",
      "impact",
      "recorded",
      "who approves"
@@ -45050,10 +45122,6 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:Restore… > button:Restore into another namespace instead": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
   "button:Restore… > button:Detailswhat Pacto predicts and does next": {
    "kind": "button",
    "eff": "text"
@@ -45061,6 +45129,38 @@
   "button:Restore… > button:Ask for restore": {
    "kind": "button",
    "eff": "text+ctl+focus+toast"
+  },
+  "button:Restore… > button:Restore a separate copy instead": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "link:# deployed, each with its lead time": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:# waited on a person": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:# promotions *": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:# rolled back": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Open in Audit log": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Command": {
+   "kind": "button",
+   "eff": "text+ctl+scroll"
+  },
+  "button:The same as on this page, as a terminal command ": {
+   "kind": "button",
+   "eff": "text+scroll"
   }
  },
  "build-offering@1440": {
@@ -45807,7 +45907,7 @@
    "kind": "text",
    "eff": "value",
    "editable": true,
-   "suggest": 0
+   "suggest": 3
   },
   "button:Change owner > text:Directly responsible person (optional)": {
    "kind": "text",
@@ -45959,10 +46059,6 @@
    "editable": true,
    "suggest": 0
   },
-  "button:Change allowed cloud accounts > button:Add #": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
   "button:Change allowed cloud accounts > button:Remove allowed accounts #": {
    "kind": "button",
    "eff": "disabled"
@@ -45993,7 +46089,7 @@
    "opens": {
     "title": "Allowed cloud accounts *",
     "buttons": [
-     "Add #",
+     "Add # (* on *)",
      "Add one",
      "Ask an agent",
      "Close",
@@ -46027,7 +46123,7 @@
    "kind": "text",
    "eff": "value",
    "editable": true,
-   "suggest": 0
+   "suggest": 6
   },
   "button:Change owner · Only team platform changes this * > text:Directly responsible person (optional)": {
    "kind": "text",
@@ -46150,6 +46246,10 @@
     "buttons": [],
     "headings": []
    }
+  },
+  "button:Change allowed cloud accounts > button:Add # (* on *)": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
   }
  },
  "x-build-offer-built@390": {
@@ -46298,7 +46398,7 @@
    "kind": "text",
    "eff": "value",
    "editable": true,
-   "suggest": 0
+   "suggest": 6
   },
   "button:Change owner · Only team platform changes this * > text:Directly responsible person (optional)": {
    "kind": "text",
@@ -46398,7 +46498,7 @@
    "kind": "text",
    "eff": "value",
    "editable": true,
-   "suggest": 0
+   "suggest": 3
   },
   "button:Change owner > text:Directly responsible person (optional)": {
    "kind": "text",
@@ -46550,10 +46650,6 @@
    "editable": true,
    "suggest": 0
   },
-  "button:Change allowed cloud accounts > button:Add #": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
   "button:Change allowed cloud accounts > button:Remove allowed accounts #": {
    "kind": "button",
    "eff": "disabled"
@@ -46584,7 +46680,7 @@
    "opens": {
     "title": "Allowed cloud accounts *",
     "buttons": [
-     "Add #",
+     "Add # (* on *)",
      "Add one",
      "Ask an agent",
      "Close",
@@ -46647,6 +46743,10 @@
   "button:More actions for the interface *": {
    "kind": "button",
    "eff": "text+ctl+scroll"
+  },
+  "button:Change allowed cloud accounts > button:Add # (* on *)": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
   }
  },
  "x-build-offer-history@1440": {
@@ -48045,11 +48145,11 @@
   },
   "button:Service * service · not running here yet, Unknow": {
    "kind": "button",
-   "eff": "text+ctl"
+   "eff": "text+ctl+tip"
   },
   "button:Database postgresql, OK": {
    "kind": "button",
-   "eff": "text+ctl"
+   "eff": "text"
   },
   "button:Zoom to What calls it": {
    "kind": "button",
@@ -48118,6 +48218,10 @@
   "button:* uses postgresql": {
    "kind": "button",
    "eff": "text+ctl+focus"
+  },
+  "button:AI #": {
+   "kind": "button",
+   "eff": "text+ctl"
   }
  },
  "service-edit@390": {
