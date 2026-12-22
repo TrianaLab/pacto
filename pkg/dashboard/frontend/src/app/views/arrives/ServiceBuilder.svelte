@@ -415,7 +415,12 @@
   const saidHere = (r: Refusal) => startEmpty(r) || r.code === 'ParameterRequired' && (!!blocked && (!r.path || r.message === blocked.message || r.message.endsWith(': ' + blocked.message)) || [...missKeys].some((k) => (r.path ?? '').endsWith(k) || r.message.includes(`values.${k} is required`)));
   // the field of the block's panel a refusal names: a start's workload, folder or identity, or one of its values
   const fieldOf = (r: Refusal) => { const p = r.path ?? ''; const st = p.match(/^start\.(workload|scratch\.dir|external\.identity)$/); if (st) return `[data-cb-${({ workload: 'workload', 'scratch.dir': 'dir', 'external.identity': 'identity' } as Record<string, string>)[st[1]]}]`;
-    const v = p.match(/^values\.(.+)$/); return v ? `[name="p.${CSS.escape(v[1])}"]` : ''; };
+    const v = p.match(/^values\.(.+)$/); if (v) return `[name="p.${CSS.escape(v[1])}"]`;
+    // a block's values the contract refuses ("configuration <name>: egressCIDRs.0 …", or "… at /egressCIDRs/0: …" from a
+    // schema with no parameters): the field of that key, or the first input of its list
+    const at = r.message.match(/\bconfiguration [\w.-]+(?: at \/([^:\s]*):|: ([A-Za-z_][\w.]*))/); const segs = at ? (at[1] !== undefined ? at[1].split('/') : at[2].split('.')) : [];
+    const k = CSS.escape(segs.filter((x) => x && !/^\d+$/.test(x)).join('.'));
+    return k ? `:is(input, select, textarea)[name="p.${k}"], [name="p.${k}"] :is(input, select, textarea)` : ''; };
   const refusedOf = (n: CNode): Refusal[] => probe.plans.filter((p) => p.c.name === n.name || (p.c.name === (n.kind === 'offering' ? node(c, ownerOf(c, n.id) ?? '')?.name : ''))).flatMap((p) => [...(p.refused ? [p.refused] : []), ...(p.plan?.refusals ?? [])]).filter((r) => (n.kind === 'service' || r.message.includes(n.name)) && !saidHere(r));
 
   const teamOf = (n: CNode) => n.owner || owners[n.name] || '';
@@ -895,7 +900,7 @@
   let pvErr = $state<Refusal | null>(null);
   // a try the contract refuses at one block's values ("configuration <name>: …") opens that block's settings: the notice
   // names the way forward, never a dead end
-  const pvFix = $derived.by(() => { const m = pvErr?.message.match(/\bconfiguration ([\w.-]+):/); return m ? c.nodes.find((x) => x.name === m[1]) : undefined; });
+  const pvFix = $derived.by(() => { const m = pvErr?.message.match(/\bconfiguration ([\w.-]+)(?: at [^:]*)?:/); return m ? c.nodes.find((x) => x.name === m[1]) : undefined; });
   let pvBusy = $state(false);
   let pvState = $state('');
   // Draft shows what you are building; Preview shows the same boxes live in the preview's temporary environment
