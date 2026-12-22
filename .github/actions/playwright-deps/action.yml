@@ -98,9 +98,12 @@ runs:
           # A third-party list the image carries may fail; the download is the test.
           sudo timeout 90 apt-get update -qq || echo "apt-get update incomplete"
           if sudo timeout 180 apt-get install -y -qq --no-install-recommends --download-only $PKGS; then
+            offline
+            # apt leaves its lock and partial/ root-only, which tar cannot
+            # read; the cache keeps the .debs alone, owned by the runner.
+            sudo rm -rf "$archives/lock" "$archives/partial"
             sudo chown -R "$(id -u):$(id -g)" "$archives"
             echo "downloaded=true" >> "$GITHUB_OUTPUT"
-            offline
             exit 0
           fi
           echo "the download from ${mirror:-the runner mirror} failed or stalled"
