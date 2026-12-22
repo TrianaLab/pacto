@@ -154,3 +154,32 @@ describe('the change summary of Review (cold test 15 C3)', () => {
     expect(backupChecks(c, [pg, bk], ['test']), 'an offering that takes no backup').toEqual([]);
   });
 });
+
+// R18-26a (RC05 one preflight): Review says before the publish what the fleet flags after it, in the server's words
+import { secretChecks, SECRET_UNREAD } from './review.ts';
+import { readFileSync } from 'node:fs';
+describe('the connection Secret the app must read (R18-26a)', () => {
+  it('warns for every data block the change adds, never for an attachment, a backup or what is published', () => {
+    const c: Canvas = { env: 'dev', nodes: [
+      { id: 's', kind: 'service', name: 'pay', pub: true }, { id: 'db', kind: 'offering', name: 'cache', offering: 'cache' },
+      { id: 'b', kind: 'offering', name: 'backup', offering: 'backup' }, { id: 'old', kind: 'offering', name: 'pg', offering: 'postgresql', pub: true },
+      { id: 'crt', kind: 'offering', name: 'cert', offering: 'certificate' }],
+    edges: [{ id: 'e1', kind: 'claim', from: 's', to: 'db' }, { id: 'e2', kind: 'claim', from: 's', to: 'b' }, { id: 'e3', kind: 'claim', from: 's', to: 'old', pub: true },
+      { id: 'e4', kind: 'claim', from: 's', to: 'crt' }, { id: 'a1', kind: 'attach', from: 'crt', to: 'old' }] };
+    let shown = '';
+    const cs = secretChecks(c, [bk, { n: 'cache', fam: 'keyValue', tune: [] } as unknown as Off], 'pay', 's', (id) => (shown = id));
+    expect(cs.map((x) => x.text)).toEqual([`pay's workload must read cache's connection Secret. Until a version of pay that reads it runs, Pacto flags "${SECRET_UNREAD}" on pay.`]);
+    expect(cs[0].block, 'a warning, never a stop').toBeFalsy();
+    cs[0].run?.(); expect(shown).toBe('e1');
+  });
+  it('names the finding exactly as the fleet raises it (pkg/finding words)', () => {
+    expect(readFileSync(`${process.cwd()}/../../finding/words.go`, 'utf8')).toContain(`"PROVISIONING_NONCONFORMANT|${SECRET_UNREAD}"`);
+  });
+});
+
+// R18-59: Review's action for an open prerequisite is the record's own action, the words kit/Prereqs shows on the page
+import { prereqChecks } from './review.ts';
+it('R18-59: Review asks the owning team in the words the service page uses (kit/Prereqs reads x.action)', () => {
+  const p = { id: 'x', code: 'HostNeedsDnsRecord', block: 'route', text: 't', fix: 'f', state: 'open', action: 'Ask team-net for the DNS record', request: 'r', who: 'team-net' } as never;
+  expect(prereqChecks([p])[0].act).toBe('Ask team-net for the DNS record');
+});
