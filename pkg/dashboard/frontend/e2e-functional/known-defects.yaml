@@ -84,8 +84,8 @@ asymmetry:
   - { spec: UC-OFFER-AUTHOR, asserts: 'data-bk-door="catalog"', match: '^(build-goal-offer|x-offer-step[34]|x-gp-step[234]) extra link:<data rows>$' }
   # the catalog door (#/build/catalog) is a page the baseline predates: its controls are asserted by the UC-OFFER-AUTHOR journeys
   - { spec: UC-OFFER-AUTHOR, asserts: 'data-bk-door="catalog"', match: '^build-catalog (extra|missing) ' }
-  # cold test 11 C15: a create flow's level is a short label with its help behind What is a level?
-  - { spec: UC-OFFER-AUTHOR, asserts: 'data-bk-level="2"', match: '^[a-z0-9-]+ extra button:What is a level\?$' }
+  # U28: every block of the builder and every level of an offering's How it is built steps down one level in place
+  - { spec: UC-SERVICE-BUILD, asserts: 'data-cb-stepdown-go', match: '^[a-z0-9-]+ extra link:How is this made\?$' }
   - { spec: UC-CONNECT-SOURCE, asserts: 'data-bk-plane-go="agent"', match: '^(build-path|x-build-[a-z]+) extra link:(Connect a data source|Agent permissions)$' }
   # a golden path's planner takes no starter catalog start (round 9 B4): its wizard has no Starters tab and no link to one
   - { spec: UC-GP-CREATE, asserts: 'data-cftab', match: '^x-gp-step\d missing (tab:Starters #|button:Start from a starter)$' }
@@ -119,6 +119,8 @@ asymmetry:
   - { spec: UC-BACKUP, asserts: 'data-db-', match: '^service-data-box extra ' }
   # ---- M16 13d/13e: the team page draws its slice of the one to do rail beside a narrower drawing; its Problems fold
   # counts every problem and never repeats a rail item, so Message owner lives on Home's Problems (UC-ASK-OWNER) ----
+  # cold test 17 C3: a range finding's Fix names what it fixes ("Fix the range of postgresql"), where the baseline reads a bare Fix
+  - { spec: UC-HOME, asserts: 'cold test 17 C3: the Fix button says what it fixes', match: '^[a-z0-9-]+ (missing button:Fix|extra button:Fix the range of [^>]+?|copy button:Fix => button:Fix the range of [^>]+?)( > .+)?$' }
   - { spec: UC-OWNERS, asserts: 'the team page draws its to do rail beside its drawing', match: '^owner extra button:(Approve|Confirm|Fix|Ask an agent|Show # more|Show all #)( > .+)?$' }
   # a found-running service draws what Pacto saw beside the rail (#452): a source's long edge line is cut narrower
   - { spec: UC-DECLARE, asserts: 'What did Pacto see, and what would a contract say?', match: '^service-(declare|inferred) (missing|copy|extra) link:(\*|<env>) → .*legac.*$' }
@@ -273,7 +275,7 @@ asymmetry:
   # builder round 10 C25 C26: How it is built has one row per environment or class override, each opening its detail, the
   # accounts its claims may reach and a link to the producer's cloud identity
   - { spec: UC-OFFER-AUTHOR, asserts: "[data-impl-row^=\"test|\"]", match: '^x-request-built extra button:[A-Za-z0-9-]+ # .+$' }
-  - { spec: UC-OFFER-AUTHOR, asserts: 'Level 5, producer and scope: cloud accounts its claims may reach', match: '^x-request-built extra link:cloud accounts it may reach$' }
+  - { spec: UC-OFFER-AUTHOR, asserts: 'Producer and scope: cloud accounts its claims may reach', match: '^x-request-built extra link:cloud accounts it may reach$' }
   - { spec: UC-OFFER-AUTHOR, asserts: '[data-identity-link]', match: "^x-request-built copy link:Producers and cloud identity => link:Each producer's cloud identity$" }
   - { spec: UC-OFFER-AUTHOR, asserts: 'no editor on any #/offerings or #/golden-paths route', match: '^offering missing button:(Change owner|Ask for this change|Ask to (delete|retire) \* \*)( > .+)?$' }
   # an inferred offering under review (?accept=1) opens its Declare dialog over the page: the menu behind it is not drawn

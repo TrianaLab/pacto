@@ -14,7 +14,7 @@ const centre = async (page: Page, prefix: string) => { const b = (await named(pa
 const lineHits = (page: Page) => page.evaluate(() => {
   const out: { key: string; x: number; y: number; top: string }[] = [];
   const svg = document.querySelector('.cb-stage svg.iso-svg')!.getBoundingClientRect();
-  const off = [...document.querySelectorAll('.cb-stage .iso-n use, .cb-stage .iso-port')].map((e) => e.getBoundingClientRect());
+  const off = [...document.querySelectorAll('.cb-stage .iso-n use, .cb-stage .iso-port, .cb-stage .iso-n g.pl rect')].map((e) => e.getBoundingClientRect());
   for (const g of document.querySelectorAll<SVGGElement>('.cb-stage g.iso-e[data-key][tabindex]')) {
     const p = g.querySelector('path.flw') as SVGPathElement, m = p.getScreenCTM(); if (!m) continue;
     const L = p.getTotalLength();
@@ -34,7 +34,7 @@ test.describe('cold test round 5, lane C', () => {
   test.skip(LIVE, 'the builder journeys draft in the browser demo\'s tab');
   test.beforeEach(async ({ page }) => { await page.addInitScript(() => sessionStorage.removeItem('pacto-canvas-draft')); });
 
-  test('r5 B5: a click on a connection selects it even under a name plate; Delete removes only it and Escape clears the selection', async ({ page }) => {
+  test('r5 B5: a click on a connection selects it anywhere off the blocks and their names (r17 M2); Delete removes only it and Escape clears the selection', async ({ page }) => {
     await open(page, BUILD); await ready(page);
     await pal(page, 'redis');
     const hits = await lineHits(page);

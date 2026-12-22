@@ -309,6 +309,32 @@ describe('the catalog pages', () => {
     expect([...document.querySelectorAll('.ovm-l .ovm-i')].map((x) => x.textContent)).toEqual(['Impact if unavailable', 'Change owner', 'Copy reference', 'Retire offering', 'Delete offering']);
   });
 
+  // U28: from a builder box, How is this made? steps down in place, one level at a time, to the interface, the adapter and
+  // the producer and scope of the offering, each named in plain words with the trail back to the service
+  it('steps down from the offering to its interface, adapter and producer and scope in place, with the trail back to the service', async () => {
+    const impl = { interface: { ref: 'oci://r/postgresql:1.0.0', name: 'postgresql', read: true, version: '1.0.0' }, adapters: [{ adapter: 'cloudnativepg', at: 'adapter', ref: 'oci://r/cnpg@sha256:a', conformance: { state: 'conformant' } }], resources: { total: 0, items: [] }, portability: { portable: 0, nonPortable: 0, items: [] } };
+    const d = { ...detail, entity: { ...detail.entity, implementation: impl } };
+    const back = '#/services/pay?edit=1&env=test';
+    const go = (lv: number) => `#/build/offer/postgresql?tab=built${lv > 2 ? `&lv=${lv}` : ''}&back=${encodeURIComponent(back)}&from=pay`;
+    const seen: [string[], string | null, string, string | null][] = [];
+    for (const lv of [2, 3, 4, 5]) {
+      show(go(lv), { page: page({}, d) });
+      await settle();
+      const trail = [...document.querySelectorAll('.crumb a, .crumb span[aria-current]')].map((x) => x.textContent ?? '');
+      seen.push([trail, document.querySelector('.crumb [data-bk-level]')?.textContent ?? null, document.querySelector('[data-cb-stepdown]')?.textContent ?? '', document.querySelector('[data-cb-stepdown-go]')?.getAttribute('href') ?? null]);
+      if (lv > 2) expect(document.querySelector(`[data-lv-part="${lv}"]`)?.classList.contains('lv-on'), `level ${lv} marks its part`).toBe(true);
+      if (lv === 4) expect(document.querySelector<HTMLDetailsElement>('[data-impl-adapters] details')?.open, 'the adapter opens its detail').toBe(true);
+      expect(document.body.textContent, 'no level number').not.toMatch(/Level \d/);
+      unmount(app!); app = undefined; document.body.innerHTML = '';
+    }
+    const head = ['Build', 'A service', 'pay'];
+    expect(seen.map((x) => x[0])).toEqual([[...head, 'postgresql'], [...head, 'postgresql', 'Interface'], [...head, 'postgresql', 'Interface', 'Adapter'], [...head, 'postgresql', 'Interface', 'Adapter', 'Producer and scope']]);
+    expect(seen.map((x) => x[1])).toEqual(['Here: the offering', 'Here: the interface', 'Here: the adapter', 'Here: the producer and scope']);
+    expect(seen.map((x) => x[3])).toEqual([go(3), go(4), go(5), null]);
+    expect(seen[0][2]).toContain('How is this made? One level down, the interface');
+    expect(seen[3][2]).toContain('The deepest level.');
+  });
+
   it('opens Delete with what uses the offering, plans it through the kernel and publishes the plan reviewed; a refusal shows its code', async () => {
     show('#/build/offer/postgresql', { page: page() });
     await vi.waitFor(() => expect(document.querySelector('[data-del]')).not.toBeNull()); // More loads its removals with the page

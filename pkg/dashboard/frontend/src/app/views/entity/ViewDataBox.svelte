@@ -60,7 +60,8 @@
   const nd = $derived(b?.notDelivered ?? null);
   const ndEnv = $derived(b?.environment || env);
   // cold test 12 C9: Back up now and Restore wait for the one availability check every entry point reads (opBlocked)
-  const blockOf = (op: 'restore' | 'backup') => (box ? opBlocked({ svc, box: name, where: where.length ? where : box.envs, env: picked || (where.length ? '' : ndEnv), backups: b, op }) : '');
+  // cold test 17 M5: Restore… with nothing to restore from is disabled with that reason, never a dialog with no choice
+  const blockOf = (op: 'restore' | 'backup') => (box ? opBlocked({ svc, box: name, where: where.length ? where : box.envs, env: picked || (where.length ? '' : ndEnv), backups: b, op }) || (op === 'restore' && b && !choice.from ? choice.why : '') : '');
   // cold test 12 B1 and C8: what a restore can start from, read from the one recovery record and the backups it lists
   const rv = $derived(recoveryOf(b?.range));
   const kept = $derived((b?.runs ?? []).filter((r) => r.status === 'succeeded').length);

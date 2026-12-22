@@ -536,9 +536,18 @@ person_publishes_pending() {
   out="$(person_publish --pending "$1")" || fail "$PERSON_B could not publish the agent's pending draft $1: $out"
   ref="$(jq -r '.ref // empty' <<<"$out")"
   [ -n "$ref" ] || fail "publishing the pending draft $1 wrote nothing: $out"
+  echo "$ref" > "$HS/PUBLISHED"
+  # A contract signed with an ambient OIDC token, as this run's person signs,
+  # is a draft again: the pending draft stays pending, its accept command
+  # unchanged, until a person's own login publishes it.
+  if [[ "$ref" == *:draft-* ]]; then
+    jq -e --arg id "$1" '(.pending // []) | index($id)' <<<"$out" >/dev/null \
+      || fail "the pending draft $1 was drafted again but is no longer pending: $out"
+    pass "$PERSON_B's ambient token drafted the agent's pending draft $1 again: $ref; it stays pending for a person's login"
+    return
+  fi
   ! reg "$PACTO" block drafts --registry "$REG_HOST/acme" -o json 2>/dev/null | jq -e --arg id "$1" 'any(.drafts[]; .id == $id)' >/dev/null \
     || fail "the published draft $1 is still pending"
-  echo "$ref" > "$HS/PUBLISHED"
   pass "$PERSON_B published the agent's pending draft $1 with their own signature: $ref; it is no longer pending"
 }
 

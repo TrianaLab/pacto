@@ -645,6 +645,9 @@ legend:not(.visually-hidden) { float: left; inline-size: 100%; padding: 0; margi
 #ctx > * { min-width: 0; overflow-wrap: anywhere; } #ctx > *:not(#\#):not(#\#):not(#\#) { flex: 0 1 auto; }
 pre, pre.code, pre.code * { word-break: break-word; } pre:not(#\#):not(#\#):not(#\#), pre.code:not(#\#):not(#\#):not(#\#), pre.code *:not(#\#):not(#\#):not(#\#) { white-space: break-spaces; overflow-wrap: anywhere; }
 pre.code { } pre.code:not(#\#):not(#\#):not(#\#) { overflow-x: hidden; }
+/* an entity page's to do rail keeps the page's one gap above it, like every section, so its heading stays above the fold at
+   1280x800 now each status tile says its reason (cold test 17 C3) */
+.todo-wrap:has(> .mq-of) { margin-block-start: 0; }
 .tw { } .tw:not(#\#):not(#\#):not(#\#) { overflow-x: visible; }
 .tw table { inline-size: 100%; table-layout: fixed; }
 .tw td, .tw th { overflow-wrap: anywhere; } .tw td:not(#\#):not(#\#):not(#\#), .tw th:not(#\#):not(#\#):not(#\#) { white-space: normal; }
@@ -1285,11 +1288,14 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 .cb-helpw:hover .cb-tip, .cb-tip.on { display: block; }
 @media (max-width: 600px) { .cb-tip { position: fixed; inset-block-start: auto; inset-inline: var(--sp-4); inline-size: auto; max-inline-size: none; } } /* on a phone the tip spans the screen under its button, never past its edge */
 .cb-menu { position: absolute; inset-block-start: calc(100% + var(--sp-1)); inset-inline-start: 0; z-index: var(--z-dropdown); inline-size: max-content; max-inline-size: 340px; margin: 0; padding: var(--sp-2); display: flex; flex-direction: column; gap: var(--sp-2); font-size: var(--text-sm); box-shadow: var(--shadow-md); }
-.cb-envp { display: inline-flex; align-items: center; gap: var(--sp-2); } .cb-envp select { min-block-size: 32px; }
+.cb-envp { display: inline-flex; align-items: center; gap: var(--sp-2); } .cb-envp select { min-block-size: 32px; max-inline-size: none; }
 /* cold test 15 M10: a long environment name (a temporary environment's) truncates in the picker; the service name never wraps */
 .cb-head > .cb-h1 { white-space: nowrap; flex: none; } .cb-head > :is(.learn, .bk-level) { white-space: nowrap; flex: none; } /* the level and Learn more stay one line each; the sentence beside the picker is what wraps */
 @media (max-width: 600px) { .cb-head > .cb-h1 { white-space: normal; flex: 1 1 100%; } }
-.cb-envp { flex: 0 1 auto; min-inline-size: 0; } .cb-envp > .more { white-space: nowrap; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; } .cb-envp > :not(.more) { flex: none; } /* a narrow header shortens the picker's words (their title keeps them), never the picker or its value */ .cb-envp .dd { min-inline-size: 8ch; max-inline-size: 24ch; }
+/* cold test 17 M6: with a temporary environment running, the picker keeps its whole value and Code its one line; the
+   sentence beside them wraps instead, so the header stays one row */
+.cb-envp select { flex: none; } .cb-head > .btn, .cb-head > button { flex: none; white-space: nowrap; } .cb-head > [data-cb-envwhy] { flex: 1 1 12rem; min-inline-size: 0; }
+.cb-envp { flex: none; min-inline-size: 0; } .cb-envp > .more { white-space: nowrap; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; } .cb-envp > :not(.more) { flex: none; } /* a narrow header shortens the picker's words (their title keeps them), never the picker or its value */ .cb-envp .dd { min-inline-size: 8ch; max-inline-size: 34ch; }
 /* the picker keeps its label and value whole; the sentence beside it (the promotion order, U48) is what wraps */
 .cb-head > [data-cb-envwhy] { flex: 0 1 auto; min-inline-size: 0; }
 .cb-app { flex: 1 1 auto; min-block-size: 0; display: grid; grid-template-columns: minmax(180px, 210px) minmax(0, 1fr) minmax(250px, 300px); gap: var(--sp-2); }
@@ -1309,7 +1315,6 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 /* the check sits in its own padding, so the label stays centred in the content box */
 .cb-tools .cb-tg[aria-pressed="true"] { position: relative; padding-inline-start: var(--sp-5); }
 .cb-blkacts { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: var(--sp-2) 0 0; }
-.cb-pvbadge { font-size: var(--text-sm); color: var(--c-text-2); }
 .cb-issuers { margin: 0; padding-inline-start: var(--sp-4); }
 .cb-rename > summary { cursor: pointer; }
 .cb-tools { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-inline-size: 0; } .cb-tools .btn { white-space: nowrap; }
@@ -1320,7 +1325,9 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 .cb-room > * { flex-shrink: 0; } .cb-room > .cb-stage { flex-shrink: 1; }
 /* cold test 15 M9: with a temporary environment's row open the drawing gives up height, so the row's text fits in the card
    and the drawing never scrolls away under it */
-.cb-room:has(.cb-pvrow) > .cb-stage { min-block-size: min(38dvh, 100%); }
+/* cold test 17 C10: the drawing keeps a readable height (a percentage of an indefinite height resolved to nothing, so it
+   shrank to a thumbnail); the row under it scrolls with the card and never inside its own box (cold test 12 m2) */
+.cb-room:has(.cb-pvrow) > .cb-stage { min-block-size: 52dvh; }
 .cb-stage > .iso-stage { position: absolute; inset: 0; }
 /* the canvas's edit mode of the shared scene: a connection not near the selection waits for hover, its stubs stay faint */
 .iso-e.far { opacity: 0; } .iso-e.far.hot { opacity: 1; }

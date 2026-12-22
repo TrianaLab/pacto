@@ -151,7 +151,7 @@ steps:
         expect:
           json:
             - {path: '{.drafts[?(@.author=="Pacto")].kind}', equals: offering}
-            - {path: '{.drafts[?(@.author=="Pacto")].change.Start.Catalog.Repo}', matches: '^\S*starter-catalog$'}
+            - {path: '{.drafts[?(@.author=="Pacto")].change.start.catalog.repo}', matches: '^\S*starter-catalog$'}
         because: the newer catalog is one pending draft by Pacto
       - check:
           tags: demo/pacto-starter-catalog

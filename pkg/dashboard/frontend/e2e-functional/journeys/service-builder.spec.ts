@@ -362,9 +362,9 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(bar.or(view(page).locator('[data-cb-pverr]')).first(), 'the preview starts, or its refusal names its code').toBeVisible({ timeout: 20_000 });
     test.skip(!(await bar.count()), 'the host refused the preview');
     await expect(view(page).locator('[data-cb-mode="preview"]'), 'the drawing shows the preview').toHaveAttribute('aria-pressed', 'true');
-    // C10: the Try button is now the running preview's status, and the Draft / Temporary environment switch says what it does
+    // C10, cold test 17 C10: the Try button becomes the verb Open temporary environment, and the Draft / Temporary environment switch says what it does
     await expect(view(page).locator('[data-cb-preview]')).toHaveCount(0);
-    await expect(view(page).locator('[data-cb-preview-status]')).toContainText('Temporary environment');
+    await expect(view(page).locator('[data-cb-preview-open]')).toHaveText('Open temporary environment');
     await expect(view(page).locator('[data-cb-modewhy]')).toContainText('Draft shows what you are changing');
     await expect(bar, 'the preview becomes ready').toHaveAttribute('data-cb-pv', 'ready', { timeout: 30_000 });
     await expect(bar).toContainText(/left/);

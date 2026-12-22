@@ -573,7 +573,9 @@ describe('Delivery pages', () => {
       app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), route: route('/delivery') } });
       await settle();
       expect([...document.querySelectorAll('#todo-rail .mq-t')].map((a) => a.textContent)).toEqual(['payments-webhooks 1.9.0', 'payments-service 2.2.0', 'payments-webhooks 1.8.0']);
-      expect(document.querySelector('#todo-rail [data-newer]')!.textContent).toBe('Replaced by 1.9.0, a newer version');
+      expect(document.querySelector('#todo-rail [data-newer]')!.textContent).toBe('Replaced by 1.9.0, which ships its changes too: no separate approval needed');
+      // cold test 17 C16: the replaced decision is listed and never counted, so the count agrees with the badge
+      expect(document.querySelector('#todo-rail #mq-n')!.textContent).toBe('2');
     } finally { att.input = null; }
   });
 
@@ -956,5 +958,17 @@ it('names what waits on a Stage from its decision record', async () => {
   expect(waitSubject({ namespace: 'pay', heldOperation: 'r1', candidateVersion: '1.9.0' })).toBe('the restore asked by pay-agent (agent)');
   expect(waitSubject({ namespace: 'pay', heldOperation: 'p1', candidateVersion: '1.9.0' })).toBe('1.9.0');
   expect(waitSubject({ namespace: 'pay', heldOperation: 'gone' })).toBe('');
+  setHeld([]);
+});
+
+// cold test 17 C9: a restore that waits for a person has its own slot: the release gate before that environment neither
+// counts it nor reads as held, while a promotion that waits still does
+it('keeps a waiting restore out of the release gate of the Stage it waits on', async () => {
+  const { setHeld, isoDlv } = await import('../../data/api/delivery.ts');
+  setHeld([{ namespace: 'pay', name: 'r1', type: 'delivery.pacto.trianalab.io/restore' }, { namespace: 'pay', name: 'p1', type: 'delivery.pacto.trianalab.io/promote', toVersion: '1.9.0' }] as never);
+  const row = (op: string) => ({ namespace: 'pay', service: 'pay', environment: 'prod', stage: 'pay-prod', version: '1.9.0', held: 1, heldOperation: op });
+  const env = (op: string) => ({ environments: [row(op)], moving: [], ladders: [] }) as never;
+  expect(isoDlv(env('r1'), 'pay').rows[0]).toMatchObject({ held: false, wait: '' });
+  expect(isoDlv(env('p1'), 'pay').rows[0]).toMatchObject({ held: true, wait: '1.9.0' });
   setHeld([]);
 });

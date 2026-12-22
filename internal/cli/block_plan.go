@@ -65,6 +65,9 @@ type blockArgs struct {
 	// published, when set, runs once publish wrote r (or found the
 	// declaration unchanged), before it prints: --pending closes the draft.
 	published func(r block.Ref) error
+	// pending, with --pending, is the draft published: a write that only
+	// drafts again leaves it pending, its accept command unchanged.
+	pending *blockdraft.Draft
 	// runTrust is whom the person trusts for this run on an import or a
 	// catalog start; its key is also the golden-path start's template keys.
 	runTrust app.RunTrust
@@ -887,8 +890,10 @@ refuses a plan that moved since it was reviewed. Without --intent or --plan
 it prints the plan, then publishes it. Only a person's interactive Sigstore
 login (a browser, or a device code with --device) signs a published version
 or an acceptance record; a key, an ambient OIDC token or --draft writes a
-draft a person accepts with --from-draft. No Git access is needed; --pr
-opens a pull request with your own Git token after the bundle is written.
+draft, keeps it pending under --registry (pacto block drafts lists it) and
+prints the one command a person accepts it with: ` + blockdraft.AcceptCommand("<registry>", blockdraft.Draft{ID: "<id>"}) + `.
+No Git access is needed; --pr opens a pull request with your own Git token
+after the bundle is written.
 
 With no start, the change accepts on the service the name names (its bundle
 repository oci://host/path, or its checkout): --proposed accepts every range
@@ -896,9 +901,9 @@ the newest published version proposes, --accept one field, --break a break a
 provider announces, --accept-vulnerability an exception for one vulnerability
 until --until and --from-draft an acceptance draft an agent wrote.
 
---pending publishes a pending draft an agent planned over HTTP (pacto block
-drafts lists them), signed by you; once written, the draft leaves the
-pending list.`,
+--pending publishes a pending draft, signed by you, whichever surface wrote
+it (pacto mcp, the dashboard's /mcp or --draft here); once published, the
+draft leaves the pending list.`,
 		Example: `  # Publish the plan you reviewed
   pacto block publish offering/postgresql --start inferred:ghcr.io/acme/pacto-inferred/xrd/services:g1 --registry ghcr.io/acme/offerings --version 1.0.0 --owner team-platform --intent sha256:...
 
@@ -908,7 +913,7 @@ pending list.`,
   # Publish the settings plan an agent prepared, signed by you
   pacto block publish settings --values settings.yaml --registry ghcr.io/acme --intent sha256:...
 
-  # Accept a draft an agent wrote for a workload
+  # Accept the acceptance draft an agent wrote for a workload
   pacto block publish service --start workload:invoices --registry ghcr.io/acme --from-draft draft-3
 
   # Claim the external system stripe for team-platform
@@ -949,11 +954,11 @@ pending list.`,
 	f.StringArrayVar(&planFiles, "plan", nil, planFileUsage+"; repeat it to publish several in dependency order under one --change-set")
 	f.IntVar(&resumeFrom, "resume-from", 0, "with several --plan, the step to resume from: the failed step of the previous run")
 	f.StringVar(&approval.ChangeSet, "change-set", "", "the change set the publish belongs to, named in its audit record; with several --plan, a fresh one when unset")
-	f.StringVar(&pending, "pending", "", "the id of a pending draft an agent planned (pacto block drafts), stored under --registry")
+	f.StringVar(&pending, "pending", "", "the id of a pending draft an agent wrote (pacto block drafts), stored under --registry")
 	f.StringVar(&a.req.IntentDigest, "intent", "", "the intent digest of the plan you reviewed: a different plan is refused")
 	f.StringVar(&a.adopt.kind, "kind", "", "with adoption/<name>: the kind of the object, as the plan named it")
 	f.StringVar(&a.adopt.step, "step", "", "with adoption/<name>: the step, as the plan named it")
-	f.BoolVar(&approval.Agent, "draft", false, "write a draft a person accepts later, without a person's login: signed only by --sign-key or an ambient OIDC token when one is set")
+	f.BoolVar(&approval.Agent, "draft", false, "write a draft a person accepts later, without a person's login, kept pending under --registry: signed only by --sign-key or an ambient OIDC token when one is set")
 	f.StringVar(&approval.OnBehalfOf, "on-behalf-of", "", "with --draft, the person the draft is written for")
 	return cmd
 }
@@ -989,7 +994,21 @@ func (a *blockArgs) publish(cmd *cobra.Command, svc *app.Service, v *viper.Viper
 	if err == nil {
 		err = a.afterPublish(cmd.Context(), pr, bc, r)
 	}
-	return printBlockPublished(cmd, v, a.output, r, bc.Seen, err)
+	return printBlockPublished(cmd, v, a.output, r, bc.Seen, a.keptAfter(cmd.Context(), p, r, err), err)
+}
+
+// keptAfter is what stays pending once publishing p wrote r: nothing unless
+// r is a draft, the --pending draft again when a key or a token drafted it
+// once more, else p as a new draft.
+func (a *blockArgs) keptAfter(ctx context.Context, p block.Plan, r block.Ref, err error) pendingKept {
+	registry := cmp.Or(a.req.Registry, p.Change.Registry)
+	switch {
+	case err != nil || !strings.HasPrefix(r.Version, publish.DraftPrefix):
+		return pendingKept{}
+	case a.pending != nil:
+		return pendingKept{Drafts: []blockdraft.Draft{*a.pending}, Command: blockdraft.AcceptCommand(registry, *a.pending)}
+	}
+	return keepPending(ctx, registry, []block.Plan{p}, "", "")
 }
 
 // auditChangeSet writes the audit record of a publish that names a change
@@ -1036,12 +1055,16 @@ func (a *blockArgs) publishSet(cmd *cobra.Command, svc *app.Service, v *viper.Vi
 	if err != nil {
 		return err
 	}
-	return printPublishSet(cmd, v, a.output, approval.ChangeSet, "", steps)
+	var kept pendingKept
+	if tagged := block.DraftTagged(steps, publish.DraftPrefix); !slices.ContainsFunc(tagged, func(s block.PublishStep) bool { return s.Status != block.StepDrafted }) {
+		kept = keepPending(cmd.Context(), cmp.Or(a.req.Registry, plans[0].Change.Registry), plans, "", "")
+	}
+	return printPublishSet(cmd, v, a.output, approval.ChangeSet, "", steps, kept)
 }
 
 // printPublishSet prints each step of an ordered publish, and fails when
 // one failed, naming the step a retry resumes from.
-func printPublishSet(cmd *cobra.Command, v *viper.Viper, output, changeSet, expires string, steps []block.PublishStep) error {
+func printPublishSet(cmd *cobra.Command, v *viper.Viper, output, changeSet, expires string, steps []block.PublishStep, kept pendingKept) error {
 	var err error
 	steps = block.DraftTagged(steps, publish.DraftPrefix)
 	if i := slices.IndexFunc(steps, func(s block.PublishStep) bool { return s.Status == block.StepFailed }); i >= 0 {
@@ -1052,7 +1075,10 @@ func printPublishSet(cmd *cobra.Command, v *viper.Viper, output, changeSet, expi
 			ChangeSet string              `json:"changeSet"`
 			Expires   string              `json:"expires,omitempty"`
 			Steps     []block.PublishStep `json:"steps"`
-		}{changeSet, expires, steps}, err)
+			Pending   []string            `json:"pending,omitempty"`
+			Accept    string              `json:"acceptCommand,omitempty"`
+			Unstored  string              `json:"pendingUnstored,omitempty"`
+		}{changeSet, expires, steps, kept.ids(), kept.Command, kept.Unstored}, err)
 	}
 	w := cmd.OutOrStdout()
 	_, _ = fmt.Fprintf(w, "change set %s\n", changeSet)
@@ -1061,6 +1087,9 @@ func printPublishSet(cmd *cobra.Command, v *viper.Viper, output, changeSet, expi
 	}
 	for i, s := range steps {
 		_, _ = fmt.Fprintf(w, "%d %s %s/%s %s\n", i, s.Status, s.Kind, s.Name, cmp.Or(s.Ref, s.Error))
+	}
+	if len(kept.Drafts)+len(kept.Unstored) > 0 {
+		_, _ = fmt.Fprintln(w, kept.next("pacto block publish with the same --plan files"))
 	}
 	return err
 }
@@ -1091,7 +1120,11 @@ func (a *blockArgs) publishPending(cmd *cobra.Command, svc *app.Service, v *vipe
 	if err != nil {
 		return err
 	}
+	a.pending = &blockdraft.Draft{ID: id}
 	a.published = func(r block.Ref) error {
+		if strings.HasPrefix(r.Version, publish.DraftPrefix) {
+			return nil // a key or an ambient token drafted it again: it stays pending for a person
+		}
 		return s.Close(cmd.Context(), id, blockdraft.StatePublished, "the signer of "+refText(r), refText(r))
 	}
 	return a.publish(cmd, svc, v, d, p, approval)
@@ -1117,7 +1150,7 @@ func (a *blockArgs) publishPlan(planFile string, args []string) (block.Plan, err
 // printBlockPublished prints what was written: the engine's own result
 // (the published version, the acceptance record, or the draft and the
 // command a person accepts it with), else the reference.
-func printBlockPublished(cmd *cobra.Command, v *viper.Viper, output string, r block.Ref, seen *app.BlockSeen, err error) error {
+func printBlockPublished(cmd *cobra.Command, v *viper.Viper, output string, r block.Ref, seen *app.BlockSeen, kept pendingKept, err error) error {
 	res, acc := seen.Declared, seen.Accepted
 	if blockJSON(v, output) {
 		rf, _ := refusal.As(err)
@@ -1130,8 +1163,11 @@ func printBlockPublished(cmd *cobra.Command, v *viper.Viper, output string, r bl
 			Result   *app.DeclareResult     `json:"result,omitempty"`
 			Accepted *app.AcceptResult      `json:"accepted,omitempty"`
 			Catalog  []app.CatalogPublished `json:"catalog,omitempty"`
+			Pending  []string               `json:"pending,omitempty"`
+			Accept   string                 `json:"acceptCommand,omitempty"`
+			Unstored string                 `json:"pendingUnstored,omitempty"`
 			Refusal  *refusal.Refusal       `json:"refusal,omitempty"`
-		}{refText(r), checkoutOf(r), draft, checkoutNext(r), res, acc, seen.Catalog, rf}, err)
+		}{refText(r), checkoutOf(r), draft, checkoutNext(r), res, acc, seen.Catalog, kept.ids(), kept.Command, kept.Unstored, rf}, err)
 	}
 	w := cmd.OutOrStdout()
 	for _, c := range seen.Catalog {
@@ -1151,7 +1187,7 @@ func printBlockPublished(cmd *cobra.Command, v *viper.Viper, output string, r bl
 	case err == nil && checkoutOf(r) != "":
 		_, _ = fmt.Fprintf(w, "wrote the change into %s at version %s; nothing is pushed yet\n  Next: %s\n", r.Repo, r.Version, checkoutNext(r))
 	case err == nil && strings.HasPrefix(r.Version, publish.DraftPrefix):
-		_, _ = fmt.Fprintf(w, "wrote the draft %s; nothing is published: a key, an ambient token or --draft names no person\n  Next: a person publishes the same plan signed as them: pacto block publish --plan plan.json\n", refText(r))
+		_, _ = fmt.Fprintf(w, "wrote the draft %s; nothing is published: a key, an ambient token or --draft names no person\n%s\n", refText(r), kept.next("pacto block publish --plan plan.json"))
 	case err == nil:
 		_, _ = fmt.Fprintf(w, "published %s\n", refText(r))
 	}

@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"regexp"
 	"strings"
 	"testing"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/blockdraft"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/envoffering"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
@@ -358,7 +360,7 @@ func TestBlockPreviewRefusesACheckout(t *testing.T) {
 // an agent's preview keeps each reviewed plan as a pending preview draft,
 // so pacto block drafts lists it and --withdraw removes it, and its
 // acceptCommand starts it with pacto block preview --pending (cold test r16
-// C22); a store that cannot keep one says so and carries the plans.
+// C22), the one start command every surface names (r17 M14); a store that cannot keep one says so and carries the plans.
 func TestBlockPreviewKeepsPendingDrafts(t *testing.T) {
 	fail := false
 	st := draftStore(t, func(r *http.Request) bool { return fail && r.Method != http.MethodGet && r.Method != http.MethodHead })
@@ -377,7 +379,9 @@ func TestBlockPreviewKeepsPendingDrafts(t *testing.T) {
 		m["acceptCommand"] != "pacto block preview --pending "+ds[0].ID+" --registry "+st.Registry+" --change-set canvas-1" {
 		t.Fatalf("%v %+v %v", m, ds, err)
 	}
-	if kept := m["pending"].([]any)[0].(map[string]any); kept["start"] != "pacto block preview --pending "+ds[0].ID+" --registry "+st.Registry {
+	// one start command per draft (cold test r17 M14): the draft's start is
+	// the acceptCommand, the same command the stored draft names
+	if kept := m["pending"].([]any)[0].(map[string]any); kept["start"] != m["acceptCommand"] || blockdraft.AcceptCommand(st.Registry, ds[0]) != m["acceptCommand"] {
 		t.Fatalf("%v", kept)
 	}
 	fail = true
@@ -387,5 +391,17 @@ func TestBlockPreviewKeepsPendingDrafts(t *testing.T) {
 	m = blockAnswer(t, blockCall(t, s, "pacto_block_publish", args))
 	if m["pendingUnstored"] == nil || m["plans"] == nil || !strings.HasPrefix(m["acceptCommand"].(string), "save plans[i]") {
 		t.Fatalf("%v", m)
+	}
+}
+
+// TestAcceptAnswerNextReadsAsSentences (cold test r17 M4): the next step of
+// a draft-writing answer joins its rule as a sentence of its own, never
+// pasted mid-sentence after a semicolon.
+func TestAcceptAnswerNextReadsAsSentences(t *testing.T) {
+	ans := map[string]any{}
+	(&BlockMode{}).acceptAnswer(t.Context(), nil, ans, []block.Plan{{Kind: block.KindService, Name: "orders"}}, func(files string) string { return "pacto block publish " + files })
+	next, _ := ans["next"].(string)
+	if regexp.MustCompile(`; [A-Z]`).MatchString(next) || !strings.Contains(next, "signed as them. "+block.RuleDeliver) {
+		t.Fatalf("%q", next)
 	}
 }

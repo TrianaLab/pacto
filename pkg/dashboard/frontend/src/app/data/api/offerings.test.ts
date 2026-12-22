@@ -260,6 +260,7 @@ describe('offering counts', () => {
     const n = offeringCounts({ offerings: [o(true), o(false), o(true, 'inferred')], offTotal: 25, req: { offerings: [], total: 18 } as never });
     expect(n).toEqual({ all: 25, mine: 18 });
     expect(offeringCountSaid(n)).toBe('You can add 18 of the 25 offerings the platform offers to your services; the rest are under Not available to you.');
+    expect(offeringCountSaid(n, false), 'a page without the fold says where it is').toBe('You can add 18 of the 25 offerings the platform offers to your services; the rest are under Not available to you on Offerings.');
     expect(offeringCountSaid(offeringCounts({ offerings: [o(true), o(true)], offTotal: 2 }))).toBe('You can add all 2 offerings the platform offers to your services.');
   });
 });
