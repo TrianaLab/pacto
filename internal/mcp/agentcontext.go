@@ -237,6 +237,9 @@ func writeTasks(b *strings.Builder) {
 	b.WriteString("\n## What you can build\n\n" + block.TaskIndexIntro + "\n\n")
 	for _, t := range block.Tasks() {
 		fmt.Fprintf(b, "- %s (%s): %s. CLI: %s\n", t.Name, block.LevelName(t.Level), t.MCP, t.CLI)
+		if t.Caveat != "" {
+			fmt.Fprintf(b, "  Note: %s.\n", t.Caveat)
+		}
 	}
 }
 

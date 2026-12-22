@@ -308,3 +308,26 @@ func TestPushServicesNeedsTheRegistry(t *testing.T) {
 		t.Fatal("published to no registry")
 	}
 }
+
+// TestHelpOpensWithTheSeedCommand (cold test r18 R18-9): --help opens with
+// the one line that seeds a registry, whose flags are the command's own,
+// and exits cleanly.
+func TestHelpOpensWithTheSeedCommand(t *testing.T) {
+	var out bytes.Buffer
+	stdout = &out
+	defer func() { stdout = os.Stdout }()
+	code := 0
+	exit = func(c int) { code = c }
+	defer func() { exit = os.Exit }()
+	os.Args = []string{"seedregistry", "--help"}
+	main()
+	lines := strings.Split(out.String(), "\n")
+	if code != 0 || len(lines) < 2 || strings.TrimSpace(lines[1]) != SeedCommand {
+		t.Fatalf("exit %d, help:\n%s", code, out.String())
+	}
+	for _, f := range block.ShellWords(SeedCommand)[3:] {
+		if name, ok := strings.CutPrefix(f, "--"); ok && !strings.Contains(out.String(), "  -"+name+" ") {
+			t.Errorf("the seed command's %s is no flag:\n%s", f, out.String())
+		}
+	}
+}

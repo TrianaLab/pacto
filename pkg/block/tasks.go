@@ -28,6 +28,9 @@ type Task struct {
 	// Mode is the pacto mcp flag a server needs to serve Tool, "" for
 	// every stdio server.
 	Mode string `json:"mode,omitempty"`
+	// Caveat is what a reader must know before doing the task from its
+	// short line alone, rendered beside the command on every surface.
+	Caveat string `json:"caveat,omitempty"`
 }
 
 // findOffering is how a task that uses an offering finds it in the
@@ -63,7 +66,7 @@ func Tasks() []Task {
 		{Name: "Add a TLS certificate", Level: 1,
 			CLI:  "pacto block plan service/<name> --set 'add_configuration_refs=[{\"name\":\"tls\",\"ref\":\"<certificate>\",\"values\":{...}}]' --attach tls=<route or empty>",
 			MCP:  findOffering + "then pacto_block_plan {kind: service, name, edit: {add_configuration_refs: [{name: tls, ref, values}], attach: [{attachable: tls, target: <route or \"\">}]}}",
-			Tool: "pacto_block_plan"},
+			Tool: "pacto_block_plan", Caveat: TLSCaveat},
 		{Name: "Add a backup", Level: 1,
 			CLI:  "pacto block plan service/<name> --set 'add_configuration_refs=[{\"name\":\"nightly\",\"ref\":\"<backup>\",\"values\":{...}}]' --attach nightly=<database>",
 			MCP:  findOffering + "then pacto_block_plan {kind: service, name, edit: {add_configuration_refs: [...], attach: [{attachable: nightly, target: <database>}]}}",
@@ -128,6 +131,10 @@ func Tasks() []Task {
 	}
 }
 
+// TLSCaveat is the certificate task's caveat (cold test r18 R18-2): a
+// route through a shared gateway is served the gateway's certificate.
+const TLSCaveat = "a route through a shared gateway uses the gateway's certificate; attach to the service only if the app serves TLS"
+
 // A is kind with its indefinite article, as a sentence names it: an
 // offering, an interface, a service (unified audit U53).
 func A(kind Kind) string {
@@ -156,6 +163,9 @@ func TaskIndexCLI() string {
 	b.WriteString(TaskIndexIntro + "\n")
 	for _, t := range Tasks() {
 		fmt.Fprintf(&b, "\n  %s (%s):\n    %s\n", t.Name, LevelName(t.Level), t.CLI)
+		if t.Caveat != "" {
+			fmt.Fprintf(&b, "    Note: %s.\n", t.Caveat)
+		}
 	}
 	return b.String()
 }
@@ -165,7 +175,11 @@ func TaskIndexCLI() string {
 func TaskIndexMCP() string {
 	parts := make([]string, 0, len(Tasks()))
 	for _, t := range Tasks() {
-		parts = append(parts, t.Name+": "+t.MCP)
+		part := t.Name + ": " + t.MCP
+		if t.Caveat != "" {
+			part += " (" + t.Caveat + ")"
+		}
+		parts = append(parts, part)
 	}
 	return "What you can build, by task: " + strings.Join(parts, "; ") + "."
 }

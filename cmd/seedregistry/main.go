@@ -61,6 +61,11 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/signing"
 )
 
+// SeedCommand is the one line that seeds a registry, every flag at its
+// default, as --help opens with it so a brief can quote it (cold test r18
+// R18-9).
+const SeedCommand = "go run ./cmd/seedregistry --addr 127.0.0.1:5055 --org acme --dir catalog/starter"
+
 // packVersion is the version the seeded starter catalog is pushed at.
 const packVersion = "1.0.0"
 
@@ -81,9 +86,17 @@ func main() {
 	fs.StringVar(&o.org, "org", "acme", "the organization path the starter catalog is imported under")
 	fs.StringVar(&o.dir, "dir", "catalog/starter", "the starter catalog source tree")
 	fs.StringVar(&o.keys, "keys", "", "where the vendor and installation keys and the built catalog are written (default: pacto-seed under the temporary directory)")
+	fs.SetOutput(stdout)
+	fs.Usage = func() {
+		_, _ = fmt.Fprintf(stdout, "Seed a local registry with the starter catalog, from the repository root:\n  %s\n\nIt prints the environment and every command that uses it, then serves until Ctrl+C.\n\nFlags:\n", SeedCommand)
+		fs.PrintDefaults()
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	err := fs.Parse(os.Args[1:])
+	if errors.Is(err, flag.ErrHelp) {
+		return // --help printed the usage
+	}
 	if err == nil {
 		err = run(ctx, o, stdout)
 	}

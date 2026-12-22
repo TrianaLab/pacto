@@ -42,6 +42,10 @@ func TestEveryBuilderTaskIsReachable(t *testing.T) {
 		if !strings.Contains(ctxText, "- "+task.Name+" (") || !strings.Contains(ctxText, task.CLI) {
 			t.Errorf("the agent context does not name %q with its CLI", task.Name)
 		}
+		// a task's caveat is read on every surface that names it (cold test r18 R18-2)
+		if task.Caveat != "" && (!strings.Contains(instr, task.Caveat) || !strings.Contains(ctxText, task.Caveat) || !strings.Contains(block.TaskIndexCLI(), task.Caveat)) {
+			t.Errorf("%s: its caveat is missing from a surface", task.Name)
+		}
 	}
 	for _, want := range []string{"route", "certificate", "temporary environment"} {
 		if !strings.Contains(strings.ToLower(block.TaskIndexMCP()), want) {
