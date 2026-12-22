@@ -42,10 +42,13 @@ const revisionOf = (service: string) => cached(`databox:rev:${service}`, async (
 // cold test 13 C7: the blocks a promotion creates or removes where it lands: the configurations of the revision it moves to
 // (to, a digest) that the one it replaces (from) does not hold, and the other way round. [] when Pacto cannot read them.
 const blockName = (n: string, o: string) => (n === o || !o ? n : `${n} (${o})`);
+// one revision's items, read once per snapshot by every reader of a decision (its effects, its gate facts, its
+// prerequisites): a revision Pacto cannot read is kept as unread (null), so the next reader never asks it again
+const revItemsAt = <T = RevItems>(k: string): Promise<T | null> => cached(`rev:items:${k}`, () => api.fleetEntityDetail('revision', k)
+  .then((r) => (r?.entity.kind === 'revision' ? (r as unknown as { revision: T }).revision : null), () => null));
 export async function effectsOf(service: string, to?: string, from?: string, env = '', runningKey = ''): Promise<string[]> {
   if (!to?.startsWith('sha256:')) return [];
-  const rev = (k: string) => cached(`det:revision:${k}`, () => api.fleetEntityDetail('revision', k))
-    .then((r) => (r?.entity.kind === 'revision' ? (r as unknown as { revision: RevItems }).revision : null), () => null);
+  const rev = (k: string) => revItemsAt(k);
   // what the target runs now: the revision the change moves from, else the one the fleet sees running there (cold test 16
   // C2: a digest the fleet does not hold read as "nothing runs there"); something runs there that Pacto cannot read: nothing
   // is claimed
@@ -68,7 +71,7 @@ export async function effectsOf(service: string, to?: string, from?: string, env
 export type GateFacts = { min?: number | null; has?: number | null; openBy?: Record<string, number> | null };
 export async function gateFactsOf(service: string, to?: string): Promise<GateFacts> {
   const [r, d] = await Promise.all([
-    to?.startsWith('sha256:') ? cached(`det:revision:${service}@${to}`, () => api.fleetEntityDetail('revision', `${service}@${to}`)).then((x) => (x?.entity.kind === 'revision' ? (x as unknown as { revision: { readiness?: { score?: number; minScore?: number } } }).revision : null), () => null) : null,
+    to?.startsWith('sha256:') ? revItemsAt<{ readiness?: { score?: number; minScore?: number } }>(`${service}@${to}`) : null,
     serviceOf(service).catch(() => null),
   ]);
   const sec = d?.entity.kind === 'service' ? securityOf((d as unknown as { service: Parameters<typeof securityOf>[0] }).service) : null;
@@ -119,7 +122,7 @@ function blockLine(svc: string, how: 'add' | 'remove', name: string, b: { offeri
 // the service page read (data/prereq.ts); [] when Pacto cannot read the revision
 export async function prereqsAt(service: string, to: string | undefined, envs: readonly string[]): Promise<Prereq[]> {
   if (!to?.startsWith('sha256:')) return [];
-  const r = await cached(`det:revision:${service}@${to}`, () => api.fleetEntityDetail('revision', `${service}@${to}`)).then((x) => (x?.entity.kind === 'revision' ? (x as unknown as { revision: RevItems }).revision : null), () => null);
+  const r = await revItemsAt(`${service}@${to}`);
   if (!r) return [];
   const boxes = boxesFrom(r);
   return prereqsOf(blocksOfRevision(boxes), { svc: service, envs, gateways: await gatewayEnvs(boxes) });
