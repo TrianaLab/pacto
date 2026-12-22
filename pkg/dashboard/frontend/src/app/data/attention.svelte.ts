@@ -17,6 +17,7 @@ import { plural, decisionHref, andList, askedToFix } from '../kit/kit.ts';
 import { toast } from '../ui.svelte.ts';
 import { GATE_ID } from '../kit/vocab.ts';
 import { draftTitle } from './draftWords.ts';
+import { opAsk } from '../kit/human.ts';
 import { viewOnly } from '../../lib/session.svelte.ts';
 
 type AttRaw = NonNullable<ProductAttentionList['items']>[number];
@@ -231,7 +232,7 @@ const opKey = (ns: string, name: string) => `${ns}/${name}`;
 // envOf: the environment the delivery read names for a Stage (namespace, stage); the Stage's namespace when it names none
 export type EnvOf = (ns: string, stage: string) => string;
 const waitingTitle = (d: Pick<Held, 'service' | 'toVersion' | 'type'>, env: string) =>
-  (d.type === PROMOTE || !d.type ? `Approve ${d.service ?? ''} ${d.toVersion ?? ''} to ${env}` : `Approve the ${d.type.split('/').pop()} of ${d.service ?? ''}${d.toVersion ? ' ' + d.toVersion : ''} in ${env}`).replace(/\s+/g, ' ').trim();
+  (d.type === PROMOTE || !d.type ? `Approve ${d.service ?? ''} ${d.toVersion ?? ''} to ${env}` : `Approve ${opAsk(d.type, `${d.service ?? ''}${d.toVersion ? ' ' + d.toVersion : ''}`)} in ${env}`).replace(/\s+/g, ' ').trim();
 
 // waitWhy: why a change waits, in one short line. A check that keeps it names the check in words ('Error budget: 12%
 // left'); a change only a person may move on says so, whether an agent raised it, and who is asked.

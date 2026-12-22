@@ -33,7 +33,7 @@ export const PAL_ACTIONS: PaletteItem[] = [
   A('Services found running with no contract', '#/?show=all&lens=inferred', 'undeclared uncontracted found running inferred no contract discovered workloads'),
   // V25: the words people use for a service nobody owns, and for adding a cache before naming the service
   A('Services with no owner', '#/?show=all&lens=unowned', 'unowned unclaimed no owner ownerless orphan orphaned nobody owns take ownership claim'),
-  A('Add a cache to a service', '#/build/service?find=cache', 'add cache redis valkey memcached'), A('Add a database to a service', '#/build/service?find=database', 'add database postgres postgresql mysql data'),
+  A('Add a cache to a service', '#/offerings?cat=cache', 'add cache redis valkey memcached request'), A('Add a database to a service', '#/offerings?cat=database', 'add database postgres postgresql mysql data request'),
   A('Switch person', 'menu:user', 'switch person change user sign in as another persona who am i'),
   A('Home grouped by domain', '#/?group=domain', 'services domains map list', 1), A('Home grouped by team', '#/?group=team', 'owners teams who owns what', 1), A('Home grouped by environment', '#/?group=env', 'environments clusters hub members', 1),
   A('Open settings', '#/settings', 'installation parameters, chart values, Helm, OIDC, agents, break glass, emergency access'), A('Go to Home', '#/', 'home my work overview start page', 1),
