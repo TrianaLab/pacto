@@ -14,6 +14,15 @@ describe('PageHeader', () => {
   let app: ReturnType<typeof mount> | undefined;
   afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
 
+  it('cold test 17 C3: the open to-dos are a sentence of their own after the verdict, and a link to the section that lists them', () => {
+    const sec = document.createElement('h2'); sec.id = 's-pre-h'; const into = vi.fn(); sec.scrollIntoView = into; document.body.append(sec);
+    app = mount(PageHeader, { target: document.body, props: { title: 'hooks', verdict: 'Runs 1.5.0.', todo: { text: 'Compliant, 1 open to-do: see Needs something Pacto does not make.', section: 's-pre-h' } } });
+    flushSync();
+    expect(document.querySelector('.ph-verdict')!.textContent).toBe('Runs 1.5.0. Compliant, 1 open to-do: see Needs something Pacto does not make.');
+    document.querySelector<HTMLButtonElement>('[data-ph-todo="s-pre-h"]')!.click();
+    expect(into).toHaveBeenCalled();
+  });
+
   it('Show me how opens help for this page in place, and the guided demo only on request (cold test minor 8)', async () => {
     const { nav } = await import('./ui.svelte.ts');
     const host = vi.fn();
