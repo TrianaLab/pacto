@@ -64,12 +64,17 @@ test.describe('UC-SERVICE-BUILD', () => {
     await pal(page, 'certificate');
     const pick = view(page).locator('[data-cb-choice="postgresql"]');
     if (await pick.count()) await pick.click();
-    await named(page, 'certificate').click();
+    // the panel that opens right after attaching, and the certificate's own panel, both draw the one list
     const gets = view(page).locator('[data-cb-appgets="postgresql"]');
-    await expect(gets).toHaveAttribute('open', '');
-    await expect(gets.locator('[data-cb-conn-pacto]')).toBeVisible({ timeout: 20_000 });
-    await expect(gets.locator('[data-cb-conn-tls] [data-cb-tls-you]'), 'the manual step shows at attach, never only on reopening the connection').toBeVisible({ timeout: 20_000 });
-    await expect(gets.locator('[data-cb-tls-vars]')).toContainText('Pacto does not edit your workload');
+    const says = async () => {
+      await expect(gets).toHaveAttribute('open', '');
+      await expect(gets.locator('[data-cb-conn-pacto]')).toBeVisible({ timeout: 20_000 });
+      await expect(gets.locator('[data-cb-conn-tls] [data-cb-tls-you]'), 'the manual step shows at attach, never only on reopening the connection').toBeVisible({ timeout: 20_000 });
+      await expect(gets.locator('[data-cb-tls-vars]')).toContainText('Pacto does not edit your workload');
+    };
+    await says();
+    await named(page, 'postgresql-certificate').click();
+    await says();
   });
 
   test('[UC-SERVICE-BUILD] edge: r17 M2 a click on a block\'s name selects the block, never the connection drawn under it', async ({ page }) => {
@@ -90,5 +95,25 @@ test.describe('UC-SERVICE-BUILD', () => {
     const act = view(page).locator(`.cb-blkacts [data-del^="retire:${SVC}@"]`);
     await expect(act).toBeVisible({ timeout: 20_000 });
     await expect(act).toHaveText(/^(Remove service|Retire version \S+)$/);
+  });
+
+  // U28 goal divergence: "change how the database is made" has two entries, the service builder's step down and Build >
+  // The catalog; both land on the one Build page of the offering with the same editors, never a second editor
+  test('[UC-SERVICE-BUILD] edge: U28 changing how the database is made from the service builder lands where Build > The catalog does, with the same editors', async ({ page }) => {
+    // the editors drawn once the page settles: the interface's and adapter's own actions read their records when they mount
+    const read = () => view(page).locator('[data-impl] [data-bind-edit], [data-impl] [data-accounts-edit], [data-impl] [data-canon]').evaluateAll((l) => l.map((e) => [...e.attributes].filter((a) => /^data-(bind-edit|accounts-edit|canon)$/.test(a.name)).map((a) => `${a.name}=${a.value}`).join(' ')).sort());
+    const editors = async () => { await expect(view(page).locator('[data-impl]')).toBeVisible({ timeout: 30_000 }); let was: string[] = [], now = await read(); for (let i = 0; i < 20 && JSON.stringify(was) !== JSON.stringify(now); i++) { await page.waitForTimeout(750); was = now; now = await read(); } return now; };
+    const path = () => page.evaluate(() => location.hash.split('?')[0]);
+    await open(page, '#/services/subscriptions?edit=1&focus=database');
+    const go = view(page).locator('[data-cb-stepdown-go]');
+    await expect(go).toBeVisible({ timeout: 30_000 });
+    const off = await go.getAttribute('data-cb-stepdown-go');
+    await go.click(); await settled(page);
+    const fromBuilder = [await path(), await editors()];
+    await open(page, '#/build/catalog');
+    await view(page).locator(`[data-bk-off="${off}"] a`).click(); await settled(page);
+    await view(page).locator('.tabs a', { hasText: 'How it is built' }).click(); await settled(page);
+    expect([await path(), await editors()]).toEqual(fromBuilder);
+    expect(fromBuilder[0]).toBe(`#/build/offer/${off}`);
   });
 });

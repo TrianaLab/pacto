@@ -1943,11 +1943,9 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 /* cold test 15 M9: with a temporary environment's row open the drawing gives up height, so the row's text fits in the card
    and the drawing never scrolls away under it */
 /* cold test 17 C10: the drawing keeps a readable height (a percentage of an indefinite height resolved to nothing, so it
-   shrank to a thumbnail), and the row docks under the bar with its own scroll, so its logs never push the drawing and its
-   Legend off the card */
-.cb-room:has(.cb-pvrow) { overflow: hidden; }
-.cb-room:has(.cb-pvrow) > .cb-stage { min-block-size: 46dvh; }
-.cb-room > .cb-pvrow { flex: 1 1 0; min-block-size: 8rem; overflow: hidden auto; }
+   shrank to a thumbnail) and stays docked at the top of the card while the row and its logs scroll under it, so they never
+   push the drawing and its Legend away; the row itself never scrolls inside its own box (cold test 12 m2) */
+.cb-room:has(.cb-pvrow) > .cb-stage { min-block-size: 52dvh; position: sticky; inset-block-start: 0; z-index: 1; background: var(--c-surface); }
 .cb-stage > .iso-stage { position: absolute; inset: 0; }
 /* the canvas's edit mode of the shared scene: a connection not near the selection waits for hover, its stubs stay faint */
 .iso-e.far { opacity: 0; } .iso-e.far.hot { opacity: 1; }
