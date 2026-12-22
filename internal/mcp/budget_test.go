@@ -543,3 +543,28 @@ func TestFitAnswerKeepsWarningsAndNext(t *testing.T) {
 		t.Errorf("omitted = %v", omitted)
 	}
 }
+
+// TestFitAnswerDropsNeverEmpties (cold test r17 C23): a capped plan never
+// answers a part it left out as empty, which reads as "affects nobody" or
+// "changes nothing": the part is absent and omitted names it; its impact is
+// never left out.
+func TestFitAnswerDropsNeverEmpties(t *testing.T) {
+	big := strings.Repeat("x", 3000)
+	ans := map[string]any{
+		"kind":         "service",
+		"impact":       []any{map[string]any{"service": "edge-gateway", "why": big}},
+		"changes":      []any{map[string]any{"path": "configurations.web", "after": big}},
+		"declarations": big,
+	}
+	res, _ := jsonResult(ans)
+	got, omitted := fitAnswer(res, 3500, "")
+	m, _ := decodeAnswer(got)
+	if impact, _ := m["impact"].([]any); len(impact) != 1 {
+		t.Fatalf("impact capped: %v", m["impact"])
+	}
+	for _, k := range []string{"changes", "declarations"} {
+		if _, there := m[k]; there || omitted[k] == 0 {
+			t.Errorf("%s answered %v, omitted %v", k, m[k], omitted)
+		}
+	}
+}

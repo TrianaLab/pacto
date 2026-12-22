@@ -299,8 +299,10 @@ func cappedReserve(omitted map[string]int) int {
 
 // fitAnswer is res with its largest parts left out, largest first, until it
 // fits within limit with room for capped: an object field holding an array
-// or an object answers it empty, and omitted names it with the items or
-// keys it held. The top-level objects (meta, the entity asked for) keep
+// or an object is dropped, never answered empty, which reads as none (cold
+// test r17 C23), and omitted names it with the items or keys it held. A
+// plan's impact is never left out: who a change reaches always answers. The
+// top-level objects (meta, the entity asked for) keep
 // their scalar fields, so asOf, completeness and identity always answer;
 // every limitations list is kept whole, so what the view hid or could not
 // read always answers too; in a list the page array is kept; an overview's
@@ -315,7 +317,7 @@ func fitAnswer(res *mcpsdk.CallToolResult, limit int, page string) (*mcpsdk.Call
 	envelope := answerBytes(res) - 2*textSize
 	parts = slices.DeleteFunc(parts, func(p answerPart) bool {
 		top := !strings.Contains(p.path, ".")
-		return p.path == page || p.path == "next" || strings.HasSuffix(p.path, "limitations") || strings.HasPrefix(p.path, "firstRisks.") || (top && !p.isArray)
+		return p.path == page || p.path == "next" || p.path == "impact" || strings.HasSuffix(p.path, "limitations") || strings.HasPrefix(p.path, "firstRisks.") || (top && !p.isArray)
 	})
 	parts = append(keepWarnings(m, parts), declarationsPart(m)...)
 	slices.SortFunc(parts, func(x, y answerPart) int {
@@ -391,7 +393,7 @@ func declarationsPart(m map[string]any) []answerPart {
 	if !ok || d == "" {
 		return nil
 	}
-	return []answerPart{{path: "declarations", size: scalarSize(d), empty: func() int { m["declarations"] = ""; return 1 }}}
+	return []answerPart{{path: "declarations", size: scalarSize(d), empty: func() int { delete(m, "declarations"); return 1 }}}
 }
 
 // The order fitItem leaves out the fields of the one item of a list page
@@ -499,9 +501,9 @@ func itemParts(v any, path string, parts *[]answerPart) {
 			p := path + "." + k
 			switch c := child.(type) {
 			case map[string]any:
-				*parts = append(*parts, answerPart{path: p, size: sizeOf(c, "", nil), value: c, empty: func() int { v[k] = map[string]any{}; return len(c) }})
+				*parts = append(*parts, answerPart{path: p, size: sizeOf(c, "", nil), value: c, empty: func() int { delete(v, k); return len(c) }})
 			case []any:
-				*parts = append(*parts, answerPart{path: p, size: sizeOf(c, "", nil), value: c, isArray: true, empty: func() int { v[k] = []any{}; return len(c) }})
+				*parts = append(*parts, answerPart{path: p, size: sizeOf(c, "", nil), value: c, isArray: true, empty: func() int { delete(v, k); return len(c) }})
 			}
 			itemParts(child, p, parts)
 		}
@@ -575,9 +577,9 @@ func sizeOf(v any, path string, parts *[]answerPart) int {
 			}
 			switch c := child.(type) {
 			case map[string]any:
-				*parts = append(*parts, answerPart{path: p, size: cs, empty: func() int { v[k] = map[string]any{}; return len(c) }})
+				*parts = append(*parts, answerPart{path: p, size: cs, empty: func() int { delete(v, k); return len(c) }})
 			case []any:
-				*parts = append(*parts, answerPart{path: p, size: cs, isArray: true, empty: func() int { v[k] = []any{}; return len(c) }})
+				*parts = append(*parts, answerPart{path: p, size: cs, isArray: true, empty: func() int { delete(v, k); return len(c) }})
 			}
 		}
 		return size
