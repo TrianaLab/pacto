@@ -1070,8 +1070,10 @@ steps:
   # the use edge from checkout to obs-platform, which the observability
   # offering's slot makes: the dashboard's fleet reads only what a Pacto
   # resource names, so reference-only Pacto resources name the observability
-  # and lgtm offerings and the interfaces they select (the impact step passes
-  # the offerings as roots for the same reason), applied as break-glass since
+  # and lgtm offerings, the interfaces they select and checkout itself (its
+  # deploy artifact is an empty kustomization, so no Pacto resource ships
+  # with it; the impact step passes the same roots for the same reason),
+  # applied as break-glass since
   # they ship in no published service. Allow is a demo journey only: its
   # fresh sign-in needs a signing client, a Fulcio that trusts it and a Dex
   # the browser reaches, none of which this profile runs.
@@ -1092,6 +1094,10 @@ steps:
         as: break-glass
       - apply: {template: reference-pacto}
         with: {name: ref-lgtm-interface, ns: "${APP_NS}", ref: "oci://${REG_HOST}/${CATALOG_ORG}/interfaces/lgtm:1.0.0"}
+        as: break-glass
+      # checkout's newest revision holds the use the stack's Sends here lists
+      - apply: {template: reference-pacto}
+        with: {name: ref-checkout, ns: "${OTHER_NS}", ref: "${C_checkout_1.0.1}"}
         as: break-glass
       - run: [kubectl, -n, "${NS}", rollout, status, deployment/pacto-dashboard, --timeout=180s]
         because: the dashboard is Ready
