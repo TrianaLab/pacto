@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -578,6 +579,7 @@ func (k *Kernel) plannerFor(c Change) (Planner, KindSpec, error) {
 // digest, which Publish compares.
 func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 	p, err := k.planChange(ctx, c)
+	corrected(c, &p, err)
 	if len(p.Refusals) > 0 || err != nil {
 		// A refused plan is nothing to publish, so it carries no intent
 		// digest a publish could name (cold test r13 B2).
@@ -869,10 +871,38 @@ func (k *Kernel) checkDraft(ctx context.Context, spec KindSpec, p *Plan) []refus
 		return out
 	}
 	_, person := checkBindings(ctx, k, spec, draft)
-	for _, n := range person { // every code that needs a person says where and why (unified audit U49)
+	for _, n := range k.touched(ctx, spec, *p, draft, person) { // every code that needs a person says where and why (unified audit U49)
 		p.NeedsPerson, p.Notes = append(p.NeedsPerson, n.Code), append(p.Notes, n)
 	}
 	return append(out, CheckParams(ctx, k, draft)...)
+}
+
+// touched is the notes of draft, the block plan p would publish, that are
+// about what p changes: a parameter the published head declares the same
+// way, setting the same field, was cleared when the head was published, so
+// it needs no person again (unified audit V21, cold test r18 R18-12). A new
+// block, or a head that does not read, keeps every note.
+func (k *Kernel) touched(ctx context.Context, spec KindSpec, p Plan, draft Block, notes []Note) []Note {
+	head, r := k.head(ctx, p.Change)
+	if r != nil || head == "" || len(notes) == 0 {
+		return notes
+	}
+	base, r := k.resolve(ctx, Ref{Repo: repoOf(p.Change.Kind, p.Change.Registry, p.Change.Name), Digest: head})
+	if r != nil {
+		return notes
+	}
+	_, was := checkBindings(ctx, k, spec, base)
+	nodes := map[string]map[string]any{}
+	for _, q := range leafParams(base.Params) {
+		nodes["parameters."+q.path] = q.node
+	}
+	now := map[string]map[string]any{}
+	for _, q := range leafParams(draft.Params) {
+		now["parameters."+q.path] = q.node
+	}
+	return slices.DeleteFunc(slices.Clone(notes), func(n Note) bool {
+		return slices.Contains(was, n) && reflect.DeepEqual(nodes[n.Path], now[n.Path])
+	})
 }
 
 // checkEdit is [Checked] over the values c's edit gives the block they

@@ -213,7 +213,7 @@ func checkWorkedExample(t *testing.T, registry, offerings string) {
 	}
 	example := strings.NewReplacer("<registry>", registry, "<postgresql>", refOf("postgresql"), "<backup>", refOf("backup"),
 		"<http-route>", refOf("http-route"), "<location>", "acme-backups", "<host>", "pay.apps.example.io").Replace(block.ServiceEditCLIExample)
-	args := shellWords(strings.TrimPrefix(example, "pacto "))
+	args := block.ShellWords(strings.TrimPrefix(example, "pacto "))
 	var out bytes.Buffer
 	if err := pacto(t.Context(), &out, args...); err != nil || !strings.Contains(out.String(), "intent: sha256:") ||
 		!strings.Contains(out.String(), "note ALLOWED_LIST_UNCHECKED at configurations.web.values.host: no installation list was read here") || !strings.Contains(out.String(), "  because ") {
@@ -241,37 +241,10 @@ func checkMissingGateway(t *testing.T, registry, example, route string) {
 	}
 	planned := strings.Replace(example, "edge-gateway", "no-such-gateway", 1)
 	out.Reset()
-	err := pacto(t.Context(), &out, shellWords(strings.TrimPrefix(planned, "pacto "))...)
+	err := pacto(t.Context(), &out, block.ShellWords(strings.TrimPrefix(planned, "pacto "))...)
 	if r, ok := refusal.As(err); !ok || r.Code != refusal.GatewayUnknown || !strings.Contains(r.CLI, "--start golden-path:"+registry+"/shared-gateway@sha256:") {
 		t.Errorf("plan and validate disagree on the missing gateway: %v\n%s", err, out.String())
 	}
-}
-
-// shellWords splits s as a POSIX shell does for the help's examples:
-// fields apart by blanks, a single-quoted run kept whole, a backslash at a
-// line's end joining lines.
-func shellWords(s string) []string {
-	var out []string
-	var b strings.Builder
-	in, quoted := false, false
-	for _, r := range strings.ReplaceAll(s, "\\\n", " ") {
-		switch {
-		case r == '\'':
-			quoted, in = !quoted, true
-		case !quoted && (r == ' ' || r == '\n'):
-			if in {
-				out, in = append(out, b.String()), false
-				b.Reset()
-			}
-		default:
-			b.WriteRune(r)
-			in = true
-		}
-	}
-	if in {
-		out = append(out, b.String())
-	}
-	return out
 }
 
 func TestSeedServesTheStarterCatalog(t *testing.T) {

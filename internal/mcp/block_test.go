@@ -1336,14 +1336,15 @@ func TestRefusalNamesOnlyServedTools(t *testing.T) {
 }
 
 // TestRefusalNamesServedAlternative (agent-infra refusals on kind): a remote
-// server serves no pacto_check, so a refusal whose catalog step is
-// pacto_check names the blocks server's own check instead of no step.
+// server serves no pacto_check, so a parameter refusal whose catalog step is
+// pacto_check names a served step instead: the caller's own pacto_block_plan
+// call with the field set (unified audit V20).
 func TestRefusalNamesServedAlternative(t *testing.T) {
 	k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: &echoPlanner{err: refusal.New(refusal.ParameterOutOfRange, "size", "99")}}, Registry: &fakeBlocks{}})
 	s := catalogSession(t, mustNew("test", Authoring{Remote: true}, Modes{Transport: "http", Blocks: &BlockMode{Kernel: k, Writes: true}}))
 	res := blockCall(t, s, "pacto_block_plan", map[string]any{"kind": "service", "name": "payments-webhooks", "registry": "reg.io/acme"})
-	if r := structuredRefusal(t, res); r == nil || r.MCP != "pacto_block_check" {
-		t.Errorf("want the pacto_block_check step, got %+v", r)
+	if r := structuredRefusal(t, res); r == nil || !strings.HasPrefix(r.MCP, `pacto_block_plan {"edit":{"size":"<value>"},"kind":"service"`) {
+		t.Errorf("want the corrected pacto_block_plan step, got %+v", *r)
 	}
 }
 
