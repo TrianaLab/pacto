@@ -29,6 +29,13 @@ test.describe('UC-INTERFACES', () => {
     await expect(b.locator('.g-ok').first(), 'and one conforms').toBeVisible();
     await expect(impl.locator('[data-portability]'), 'a consumer that asks for the offering is tied to it').toContainText('tied to');
     await impl.locator('[data-bind-edit="test"]').click();
+    // cold test 16 C17 and 17 C18: the dialog opens on what test binds now, with Plan off until a value differs
+    await expect(dialog(page).locator('[data-bind-plan]')).toBeDisabled();
+    await expect(dialog(page).locator('[data-why-disabled]')).toContainText('binds now: pick another adapter or change a value');
+    const pick = dialog(page).locator('[data-bind-pick]');
+    await expect.poll(() => pick.locator('option').count()).toBeGreaterThan(1);
+    const other = await pick.evaluate((s: HTMLSelectElement) => [...s.options].find((o) => !o.disabled && o.value !== s.value)!.value);
+    await pick.selectOption(other, { force: true });
     await dialog(page).locator('[data-bind-plan]').click();
     // cold test 12 C22, 13 C24: what a person decides is one line per check, never "no problem" over a list of reasons
     await expect(dialog(page).locator('[role=status]'), 'Pacto plans the binding before anyone signs it').toContainText(/Pacto could not pass (this check|these \d+ checks) alone|Pacto found no problem with it/);
