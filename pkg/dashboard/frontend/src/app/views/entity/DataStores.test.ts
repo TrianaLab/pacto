@@ -82,3 +82,13 @@ describe('DataStores claimed (U08)', () => {
     expect(li.textContent).toBe('postgresql○ Claimed, not createdfee claims postgresql (postgresql 17.2.0), and its current revision names no configuration of it, so Pacto creates and backs up nothing for it. Add it with Add data.');
   });
 });
+
+describe('DataStores claimed twice', () => {
+  it('two claims of one offering both list, never a duplicate key that stops the page', () => {
+    const t = document.createElement('div'); document.body.append(t);
+    const c = { offering: 'postgresql', provider: 'postgresql', phase: 'unknown', required: true, compatibility: '' };
+    apps.push(mount(DataStores, { target: t, props: { svc: 'tix', given: [], claimed: [{ ...c, version: '17.2.0' }, { ...c, version: '16.4.0' }] } }));
+    flushSync();
+    expect(t.querySelector('[data-svc-data]')!.getAttribute('data-svc-data')).toBe('2');
+  });
+});
