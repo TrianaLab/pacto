@@ -215,9 +215,9 @@ it('the owner line promises drafts only where a draft control exists', () => {
 });
 
 // V38 (RC42): one glossary record: every key once (a duplicate crashes the Glossary), and the terms testers met unexplained
-import { GLOSSARY as GL } from './kit.ts';
+import { GLOSSARY as GLOSS_ALL } from './kit.ts';
 it('the glossary holds each term once and explains applier, WAL, member, re-approve and canvas', () => {
-  const ks = GL.map((e) => e.k);
+  const ks = GLOSS_ALL.map((e) => e.k);
   expect(ks.length).toBe(new Set(ks).size);
-  for (const t of ['applier', 'wal archive', 'member cluster', 're-approve', 'canvas']) expect(GL.some((e) => e.t.toLowerCase() === t), t).toBe(true);
+  for (const t of ['applier', 'wal archive', 'member cluster', 're-approve', 'canvas']) expect(GLOSS_ALL.some((e) => e.t.toLowerCase() === t), t).toBe(true);
 });
