@@ -504,8 +504,9 @@ steps:
       - platformSession: {url: "${DASH}", token: "${TOKEN}"}
         save: SESSION
         because: the pacto-viewer token signs in to the dashboard
-      # A row's key: MCP's budget may empty the row's inferredOffering facts
-      # to fit one row, never its scalars.
+      # A row's key: MCP's budget may drop the row's inferredOffering facts
+      # to fit one row, never its scalars, so MCP's rows are read by kind (the
+      # call asks for inferred offerings only).
       # Same round, as the bash compared them: the dashboard's keys and MCP's
       # keys are read together, so neither can pass on a stale reading.
       - wait:
@@ -523,7 +524,7 @@ steps:
                     token: ${TOKEN}
                     tool: pacto_fleet_entities
                     args: '{"kind":"offering","declaration":"inferred"}'
-                    jq: '[.. | objects | select(.inferredOffering? != null) | .key] | unique'
+                    jq: '[.entities[]? | select(.kind == "offering") | .key] | unique'
                 expect: {equals: "${DASH_KEYS}"}
             because: GET /api/fleet/entities lists the inferred offering xpostgres and pacto_fleet_entities lists the same inferred offerings in the same round
       - pass: "GET /api/fleet/entities and pacto_fleet_entities list the same inferred offerings: ${DASH_KEYS}"
