@@ -143,7 +143,7 @@ test.describe('cold-test regressions', () => {
     await expect(bar).toHaveAttribute('data-cb-pv', 'ready', { timeout: 30_000 });
     await view(page).locator('[data-cb-discard]').click();
     await expect(view(page).locator('[data-cb-msg]')).toContainText('discarded: nothing runs there now', { timeout: 20_000 });
-    await go(page, `#/services/${SVC}/changes`);
+    await go(page, `#/services/${SVC}`);
     await expect(view(page).locator('.chg-vers li[data-ver]').first(), 'the versions list draws (U07: a version reads running or published)').toBeVisible({ timeout: 20_000 });
     await expect(view(page), 'only real versions: no preview prerelease anywhere on Changes').not.toContainText(/-preview\.|\.discarded/);
   });

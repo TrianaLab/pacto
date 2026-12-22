@@ -4,7 +4,7 @@ import { test, expect, open, view, LIVE } from './lib';
 
 test.describe('UC-VERSION-HISTORY', () => {
   test('[UC-VERSION-HISTORY] edge: U07 a service lists every version once, sorted by semantic version, each saying where it runs', async ({ page }) => {
-    await open(page, '#/services/payments-reconciler/changes');
+    await open(page, '#/services/payments-reconciler'); // V07: on the Overview
     const rows = view(page).locator('.chg-vers li[data-v]');
     await expect(rows.first()).toBeVisible();
     const vs = await rows.evaluateAll((ls) => ls.map((l) => l.getAttribute('data-v') ?? ''));
