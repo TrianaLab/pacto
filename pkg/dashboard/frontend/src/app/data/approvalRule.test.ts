@@ -53,7 +53,7 @@ describe('the approval rule in words', () => {
     await settle();
     expect(d.querySelector('[data-rule]')!.textContent).toBe('Someone in team payments other than you approves.');
     // cold test 16 C8: it says the request already waits on the approver's Home, and Ask names the one approver
-    expect(d.querySelector('[data-approvers]')!.textContent).toBe("Who can approve: sam@example.com. It already waits on sam@example.com's Home, under To decide. Ask sam@example.com");
+    expect(d.querySelector('[data-approvers]')!.textContent).toBe("Who can approve: sam@example.com. It already waits on sam@example.com's Home, under To decide. Copy the link for sam@example.com");
     // Ask them never opens a mail client: it copies the decision link and says where the request waits
     const write = vi.fn(async () => {}); Object.assign(navigator, { clipboard: { writeText: write } });
     d.querySelector<HTMLButtonElement>('[data-ask-them]')!.click();
