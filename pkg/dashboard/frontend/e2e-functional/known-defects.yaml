@@ -28,8 +28,6 @@ crawler:
   # a restore into another namespace is the rare option, folded under Restore into another namespace instead (r14 C8): the
   # crawler opens the dialog and never the fold, so the field it calls New namespace stays out of its reach
   - { spec: UC-BACKUP, asserts: 'the rare option starts folded', match: '^service-data-box@(1440|390) button:Restore… > text:Into namespace.*$', got: 'missing' }
-  # U04: Change owner picks the team from the teams Pacto knows, a select where the baseline had a text field
-  - { spec: UC-OWNERS, asserts: 'data-owf="team"', match: '^[a-z0-9@-]+@(1440|390) button:Change owner > text:Team$', got: 'missing' }
   # a connection that runs behind a box in the builder's drawing is selected from Connections beside it, the list every
   # connection is in (service-builder.spec.ts UC-SERVICE-BUILD selects them there)
   - { spec: UC-SERVICE-BUILD, asserts: 'data-cb-conn', match: '^(service-edit|build-service-one)@(1440|390) button:Connection: .+$', got: 'covered by' }
@@ -181,8 +179,6 @@ asymmetry:
   # M15l: Change owner is the one owner dialog of every kind with service.owner, on its page, its contract page, its team's
   # service cards and a claimed external system
   - { spec: UC-OWNERS, asserts: 'Change owner', match: '^[a-z0-9@-]+ extra button:Change owner( > .+)?$' }
-  # U04: Change owner picks the team from the teams Pacto knows, a select where the baseline had a text field
-  - { spec: UC-OWNERS, asserts: 'data-owf="team"', match: '^[a-z0-9@-]+ missing button:Change owner > text:Team$' }
   - { spec: UC-DECLARE, asserts: 'data-draftedit', match: '^(service-declare|service-inferred) extra button:Edit$' }
   # ---- M15a: an agent's pending draft in Needs you (the demo seeds one), Review and publish or Withdraw ----
   - { spec: UC-AGENT-DRAFTS, asserts: 'draft-publish:', match: '^(delivery|delivery-stages|delivery-autonomy|x-delivery-env) extra button:Review and publish( > .+)?$' }
