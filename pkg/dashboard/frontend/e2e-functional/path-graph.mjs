@@ -177,9 +177,11 @@ async function walk(B, seed, mode) {
     // a state signature is the route and the chosen control kinds, never their values: one that keeps bringing controls of
     // its own past SIG_BOUND times is a value leaking into the controls' keys or a loop, and fails loudly with the seed and
     // the path named instead of running out the clock (its new controls stop being registered)
+    // a state whose controls are all known already brought nothing: only a state that brings an edge no walker owns counts
+    const fresh = actsOf(s).filter((a) => !E.has(`${s.sig} :: ${a.key}`)); if (!fresh.length) return;
     const sc = (sigCount.get(s.sig) || 0) + 1; sigCount.set(s.sig, sc);
     if (sc > SIG_BOUND) { if (sc === SIG_BOUND + 1) F(`${where} @ ${s.hash}`, `the state ${s.sig} brought new controls ${SIG_BOUND} times on the walk of ${seed}: a value leaks into its controls' keys, or the walk loops`); return; }
-    for (const a of actsOf(s)) { const k = `${s.sig} :: ${a.key}`; if (E.has(k)) continue; const e = { k, sig: s.sig, hash: s.hash, path: pth, a, st: 'todo', seed }; E.set(k, e); mine.push(e); n++;
+    for (const a of fresh) { const k = `${s.sig} :: ${a.key}`; if (E.has(k)) continue; const e = { k, sig: s.sig, hash: s.hash, path: pth, a, st: 'todo', seed }; E.set(k, e); mine.push(e); n++;
       // an alike control (one key, a copy per data row): its last copy is taken too, and the two must reach one signature
       const copies = s.acts.filter((x) => x.key === a.key).length; if (/\|a service to call /.test(a.key) && copies > 1) { const l = { ...e, k: k + ' :: last', a: { ...a, nth: copies - 1 }, alike: { of: e, copies } }; E.set(l.k, l); mine.push(l); } }
     if (n) states++; };
