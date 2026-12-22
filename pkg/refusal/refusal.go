@@ -64,6 +64,42 @@ type Entry struct {
 	// meant (a certificate never served, a route that answers nowhere),
 	// beside the notes that only say what was not checked.
 	Warning bool
+	// Sentence is what a person reads in the dashboard: what the code
+	// means for them and what they do next, in plain words with no command,
+	// key or raw reference. {subject} is the block the note names (aws-rds
+	// 1.1.0). Empty reads the note's own words (PersonSentence).
+	Sentence string
+}
+
+// PersonSentence is the sentence a person reads for a note or refusal of
+// code c whose words are message (unified audit R18-11): the entry's
+// Sentence with {subject} the block message names before its first colon,
+// capitalised and ending in a period; "" for a code with no sentence of its
+// own, whose surface reads message (an answer never carries it twice).
+func PersonSentence(c Code, message string) string {
+	e, _ := Lookup(c)
+	if e.Sentence == "" {
+		return ""
+	}
+	subject, rest, ok := strings.Cut(message, ": ")
+	if !ok || !strings.ContainsAny(subject, "0123456789") || strings.Count(subject, " ") > 2 {
+		subject, rest = "", message
+	}
+	_ = rest
+	text := strings.TrimSpace(strings.ReplaceAll(e.Sentence, "{subject}", cmpOr(subject, "this block")))
+	text = strings.ToUpper(text[:1]) + text[1:]
+	if !strings.HasSuffix(text, ".") {
+		text += "."
+	}
+	return text
+}
+
+// cmpOr is a, or b when a is empty.
+func cmpOr(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
 }
 
 // Warns reports whether a note of code c warns: a refusal code, or an info

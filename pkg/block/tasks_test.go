@@ -74,3 +74,26 @@ func TestEveryLevelHasAnAgentPath(t *testing.T) {
 		}
 	}
 }
+
+// TestEveryLevelAndGoalHasATask (unified audit V22, RC19): every level the
+// builder names, the platform plane included, and every goal of the
+// abstraction-level amendment (composition among them) has a task, so no
+// level or goal is missing from the help, the capabilities and the MCP
+// instructions that render the task record.
+func TestEveryLevelAndGoalHasATask(t *testing.T) {
+	levels := map[int]bool{}
+	for _, task := range Tasks() {
+		levels[task.Level] = true
+	}
+	for level := range levelNames {
+		if !levels[level] {
+			t.Errorf("no task at %s", LevelName(level))
+		}
+	}
+	for _, goal := range []string{"Create a service", "Offer infrastructure", "Compose several offerings", "Define an interface", "Change or add an adapter",
+		"Install a producer", "Limit the cloud accounts", "Change a Stage", "Make an offering available"} {
+		if !strings.Contains(TaskIndexCLI(), goal) {
+			t.Errorf("no task for the goal %q", goal)
+		}
+	}
+}

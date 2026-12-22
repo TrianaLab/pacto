@@ -362,8 +362,8 @@ func checkTaskExamples(t *testing.T, registry string) {
 		"<offering name>", "postgresql", "<category>", "database", "<family>", "relational", "<key>", "uri", "<api group>", "example.io")
 	names := map[string]string{"Create a service": "fresh-svc", "Add a backup": ExampleDatabaseService, "Offer infrastructure to teams as an offering": "pg2",
 		"Make an offering available in an environment, or take it away": SeedLadder, "Define an interface": "kv", "Add a field the teams fill to an interface, with the default a consumer gets": "postgresql",
-		"Change or add an adapter": "pg-custom", "Change a Stage, its gates or its approvals": SeedStage}
-	values := map[string]string{"Add a database, a cache, a bucket or a queue": `{"class":"small","version":"17"}`,
+		"Change or add an adapter": "pg-custom", "Change a Stage, its gates or its approvals": SeedStage, "Compose several offerings into one": ExampleService}
+	values := map[string]string{"Add a database, a cache, a bucket or a queue": `{"class":"small","version":"17"}`, "Compose several offerings into one": `{"class":"small","version":"17"}`,
 		"Add a TLS certificate": `{"host":"pay.apps.example.io","issuer":"letsencrypt"}`, "Add a backup": `{"schedule":"0 2 * * *","storageLocation":"acme-backups"}`}
 	for _, task := range block.Tasks() {
 		name := cmp.Or(names[task.Name], ExampleService)

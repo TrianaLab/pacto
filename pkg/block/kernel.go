@@ -581,6 +581,9 @@ func (k *Kernel) plannerFor(c Change) (Planner, KindSpec, error) {
 func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 	p, err := k.planChange(ctx, c)
 	corrected(c, &p, err)
+	for i, n := range p.Notes {
+		p.Notes[i] = Readable(n) // every note, refused plan or not, reads the same on every surface
+	}
 	if len(p.Refusals) > 0 || err != nil {
 		// A refused plan is nothing to publish, so it carries no intent
 		// digest a publish could name (cold test r13 B2).

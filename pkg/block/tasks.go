@@ -92,6 +92,11 @@ func Tasks() []Task {
 			CLI:  "pacto block plan offering/<name> --set adapter=<adapter ref> --set adapterValues.<platform field>=<value> --set adapters.<env>.ref=<adapter ref> --registry <registry>",
 			MCP:  "pacto_block_plan {kind: offering, name, edit: {adapter: <adapter ref>, \"adapterValues.<field>\": <value>, \"adapters.<env>.ref\": <adapter ref>}}; a value set once is every consumer's default, adapters.<env> overrides it in one environment",
 			Tool: "pacto_block_plan"},
+		{Name: "Compose several offerings into one", Level: 2,
+			CLI:    "pacto block plan service/<name> --set 'add_configuration_refs=[{\"name\":\"db\",\"ref\":\"<offering>\",\"values\":{...}}]' --registry <registry>",
+			MCP:    findOffering + "then pacto_block_plan {kind: service, name, edit: {add_configuration_refs: [one entry per offering]}}",
+			Tool:   "pacto_block_plan",
+			Caveat: ComposeCaveat},
 		{Name: "Make an offering available in an environment, or take it away", Level: 2,
 			CLI:  "pacto block plan ladder/<name> --set 'environments.<env>.offerings=[\"<offering name>\"]' --registry <registry>",
 			MCP:  "pacto_block_plan {kind: ladder, name, edit: {\"environments.<env>.offerings\": [<offering name>]}}; the platform map lists, per environment, the offerings its services may use",
@@ -130,6 +135,11 @@ func Tasks() []Task {
 			Tool: "pacto_block_get"},
 	}
 }
+
+// ComposeCaveat says composition is not in this release (unified audit
+// V22): an offering made of other offerings cannot be published yet, so a
+// service names each offering it uses, one configuration each.
+const ComposeCaveat = "an offering made of other offerings is not in this release yet; until it is, add each offering to the service, one configuration entry each"
 
 // TLSCaveat is the certificate task's caveat (cold test r18 R18-2): a
 // route through a shared gateway is served the gateway's certificate.

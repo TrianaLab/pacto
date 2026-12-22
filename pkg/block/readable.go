@@ -4,6 +4,8 @@ import (
 	"path"
 	"regexp"
 	"strings"
+
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // pinnedRefRE finds a block reference pinned by digest in a note's words:
@@ -19,6 +21,7 @@ func Readable(n Note) Note {
 	if strings.HasPrefix(n.Next, "pacto ") {
 		n.Command, n.Next = n.Next, ""
 	}
+	n.Person = refusal.PersonSentence(n.Code, n.Message)
 	return n
 }
 

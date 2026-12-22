@@ -213,6 +213,10 @@ Building is choosing how deep to go: level 1 is the service, level 2 an offering
   Change the adapter or platform values an offering's consumers get, by default or per environment (level 2, offering):
     pacto block plan offering/&lt;name&gt; --set adapter=<adapter ref> --set adapterValues.<platform field>=&lt;value&gt; --set adapters.&lt;env&gt;.ref=<adapter ref> --registry &lt;registry&gt;
 
+  Compose several offerings into one (level 2, offering):
+    pacto block plan service/&lt;name&gt; --set 'add_configuration_refs=[{"name":"db","ref":"&lt;offering&gt;","values":{...}}]' --registry &lt;registry&gt;
+    Note: an offering made of other offerings is not in this release yet; until it is, add each offering to the service, one configuration entry each.
+
   Make an offering available in an environment, or take it away (level 2, offering):
     pacto block plan ladder/&lt;name&gt; --set 'environments.&lt;env&gt;.offerings=["<offering name>"]' --registry &lt;registry&gt;
 
