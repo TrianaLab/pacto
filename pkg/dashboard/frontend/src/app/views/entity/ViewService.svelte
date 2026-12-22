@@ -231,7 +231,7 @@
 {#if tab === 'overview'}
 <Strip4 name={m.name} status={status4} headline={false} />
 <PendingDrafts kind="service" name={m.name} />
-<SvcLadder {m} title="Where it runs" waits={waitsIn(Array.isArray(stores) ? stores : null)} />
+<SvcLadder {m} title="Where it runs" waits={waitsIn(Array.isArray(stores) ? stores : null)} todos={Object.fromEntries(versionRunsIn(m, m.version).flatMap((e) => { const o = openSaid(prereqs.filter((p) => !p.env || p.env.split(',').includes(e))); return o ? [[e, o]] : []; }))} />
 <!-- cold test 12 C12, 13 B6: the Data section always sits here, near the top beside where it runs, whatever it holds and
      however the reads land, so it never moves between loads -->
 <!-- cold test 14 C10: a shared gateway holding no data shows no data empty state -->
