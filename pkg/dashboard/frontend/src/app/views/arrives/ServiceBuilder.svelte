@@ -476,7 +476,8 @@
   });
   // the service is named after the found one, its workload what Pacto read for it (D3)
   $effect(() => {
-    const a = qp.get('adopt'); if (!a || me || !read || once.has('adopt:' + a)) return;
+    // a found service's name; a namespace/kind/name is the workload door's (U10, adoptWorkload below)
+    const a = qp.get('adopt'); if (!a || a.includes('/') || me || !read || once.has('adopt:' + a)) return;
     untrack(() => { once.add('adopt:' + a); drop('adopt'); void workloadOf(a).then((w) => { const n = addService({ k: 'workload', workload: w }, uniqName(c, a)); if (!w) say(`Started ${n.name}. Pacto cannot tell which workload ${a} runs: type it under Workload on the right as namespace/kind/name.`); }); });
   });
 
@@ -814,7 +815,7 @@
   // U10: ?adopt=<namespace/kind/name> declares a workload Pacto found, seeded with the proposed contract the door passes:
   // its name, its proposed owner (owner) and the services it was seen calling (uses, comma separated), once per address
   let adopted = '';
-  $effect(() => { const ad = qp.get('adopt') ?? ''; if (!ad || !read || !can || me || scope || adopted === ad) return; untrack(() => { adopted = ad; adoptWorkload(ad, qp.get('name') ?? '', qp.get('owner') ?? '', (qp.get('uses') ?? '').split(',').map((x) => x.trim()).filter(Boolean)); }); });
+  $effect(() => { const ad = qp.get('adopt') ?? ''; if (!ad.includes('/') || !read || !can || me || scope || adopted === ad) return; untrack(() => { adopted = ad; adoptWorkload(ad, qp.get('name') ?? '', qp.get('owner') ?? '', (qp.get('uses') ?? '').split(',').map((x) => x.trim()).filter(Boolean)); }); });
   function adoptWorkload(workload: string, name: string, owner: string, uses: string[]) {
     const n = addService({ k: 'workload', workload }, uniqName(c, name || workload.split('/').pop() || 'new-service'));
     edit(() => {
