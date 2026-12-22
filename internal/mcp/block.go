@@ -1301,7 +1301,7 @@ func (b *BlockMode) acceptAnswer(ctx context.Context, req *mcpsdk.CallToolReques
 		ans["plans"] = planDocs(ps)
 	}
 	ans["acceptCommand"] = cmd
-	ans["next"] = "nothing is published until the person runs acceptCommand, signed as them; " + block.RuleDeliver
+	ans["next"] = "nothing is published until the person runs acceptCommand, signed as them. " + block.RuleDeliver
 }
 
 // publishedAnswer is what an agent's publish of ref wrote: a draft outside a

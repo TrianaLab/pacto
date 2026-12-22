@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -390,5 +391,17 @@ func TestBlockPreviewKeepsPendingDrafts(t *testing.T) {
 	m = blockAnswer(t, blockCall(t, s, "pacto_block_publish", args))
 	if m["pendingUnstored"] == nil || m["plans"] == nil || !strings.HasPrefix(m["acceptCommand"].(string), "save plans[i]") {
 		t.Fatalf("%v", m)
+	}
+}
+
+// TestAcceptAnswerNextReadsAsSentences (cold test r17 M4): the next step of
+// a draft-writing answer joins its rule as a sentence of its own, never
+// pasted mid-sentence after a semicolon.
+func TestAcceptAnswerNextReadsAsSentences(t *testing.T) {
+	ans := map[string]any{}
+	(&BlockMode{}).acceptAnswer(t.Context(), nil, ans, []block.Plan{{Kind: block.KindService, Name: "orders"}}, func(files string) string { return "pacto block publish " + files })
+	next, _ := ans["next"].(string)
+	if regexp.MustCompile(`; [A-Z]`).MatchString(next) || !strings.Contains(next, "signed as them. "+block.RuleDeliver) {
+		t.Fatalf("%q", next)
 	}
 }
