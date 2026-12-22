@@ -299,10 +299,11 @@ describe('the canvas model (#452 Lane M)', () => {
     const again = loadCanvas('dev', 'svc'); again.nodes[0].name = 'invoices'; again.scope = 'invoices'; saveCanvas(again);
     expect(loadCanvas('dev', 'svc').nodes, 'no copy under the old name').toEqual([]);
     expect(loadCanvas('dev', 'invoices').id).toBe(mine.id);
-    // once published, Build a service starts empty again; the draft of the service stays with it
+    // once published, Build a service starts empty again, and the draft is cleared (RC46, V02): the service's page
+    // draws what is published, with no draft left to continue
     const pub = loadCanvas('dev', 'invoices'); markPublished(pub, []); saveCanvas(pub);
     expect(loadCanvas('dev', '').nodes).toEqual([]);
-    expect(loadCanvas('dev', 'invoices').nodes).toHaveLength(1);
+    expect(loadCanvas('dev', 'invoices').nodes).toEqual([]);
     // removed, it ends
     saveCanvas({ ...pub, nodes: [], edges: [] });
     expect(loadCanvas('dev', 'invoices').nodes).toEqual([]);
@@ -1194,5 +1195,77 @@ describe('cold test 17 B2: the route row reads its open findings', () => {
     const gw = { name: 'edge-gateway', owner: 'bookings', envs: ['test', 'prod'] };
     expect(rs17('its api interface', gw, ['test'], 'a.b', 'route configured, edge-gateway not running in test yet, address does not answer')).toEqual({ tone: 'warn', word: 'Not answering yet', what: 'routes its api interface through it at https://a.b/: serves test; route configured, edge-gateway not running in test yet, address does not answer' });
     expect(rs17('its api interface', gw, ['test'], 'a.b').tone).toBe('ok');
+  });
+});
+
+// RC46 (unified audit round 2 V02): a draft is keyed to the revision it edits, cleared on publish, re-based over a newer
+// published version, refused in a tab another tab published it from, and never left behind by a door's untouched start
+import { pendingOf, draftMoved, seqOf, rebase, waitingDraft, templateFiles } from './canvas.ts';
+describe('RC46 draft keyed to its base revision (V02)', () => {
+  beforeEach(() => localStorage.removeItem('pacto-canvas-draft'));
+  it('clears the draft once publishing leaves nothing unpublished, and keeps it while something is', () => {
+    const c = loadCanvas('dev', 'pay', 'a'); const s = svc(c, 'pay'); const o = offering(c, 'cache');
+    c.edges.push({ id: 'e1', kind: 'claim', from: s.id, to: o.id });
+    expect(pendingOf(c)).toBe(true);
+    saveCanvas(c);
+    expect(waitingDraft('pay', 'a'), 'the service page sees it').toMatchObject({ changes: 3 });
+    markPublished(c, []);
+    expect(pendingOf(c), 'everything published').toBe(false);
+    saveCanvas(c);
+    expect(localStorage.getItem('pacto-canvas-draft'), 'publishing clears the draft').toBeNull();
+    expect(waitingDraft('pay', 'a')).toBeNull();
+  });
+  it('a stale tab is refused: the draft another tab published or changed is never published twice', () => {
+    const c = loadCanvas('dev', 'pay', 'a'); svc(c, 'pay');
+    const mine = saveCanvas(c);
+    expect(seqOf(c.id)).toBe(mine);
+    expect(draftMoved(c, mine), 'the tab that kept it last plans it').toBe('');
+    // another tab changes it
+    const other = loadCanvas('dev', 'pay', 'a'); offering(other, 'redis'); saveCanvas(other);
+    expect(draftMoved(c, mine)).toMatch(/changed in another tab/);
+    // another tab publishes it: the stored draft is gone
+    other.nodes = other.nodes.filter((n) => n.kind === 'service'); markPublished(other, []); saveCanvas(other);
+    expect(draftMoved(c, mine)).toMatch(/published or discarded in another tab/);
+  });
+  it('a door\'s start the person never changed is no draft: a visit leaves none behind and offers none to continue', () => {
+    const c = loadCanvas('dev', '', 'a'); addNode(c, { kind: 'service', name: 'payments-http-service', start: { k: 'golden-path', ref: 'oci://r/http-service', gp: 'http-service' } }); c.scope = 'payments-http-service';
+    c.untouched = true; saveCanvas(c);
+    expect(localStorage.getItem('pacto-canvas-draft')).toBeNull();
+    expect(newDrafts('a')).toEqual([]);
+    delete c.untouched; saveCanvas(c);
+    expect(newDrafts('a'), 'the first change of the person keeps it').toEqual(['payments-http-service']);
+  });
+  it('re-bases on a newer published version: fields the person did not change follow it, theirs stay, nothing is invented', () => {
+    const c = loadCanvas('dev', 'pay', 'a');
+    const n = svc(c, 'pay', { pub: true, owner: 'team-a', domain: 'payments', ports: [], base: { owner: 'team-a', domain: 'payments', ports: [] } });
+    expect(rebase(c, 'pay', '1.0.0', {}), 'the first read only records the base').toBe(false);
+    expect(c.rev).toBe('1.0.0');
+    n.domain = 'billing';
+    expect(rebase(c, 'pay', '1.1.0', { owner: 'team-b', domain: 'checkout', ports: [{ name: 'api', port: 8080, protocol: 'http' }] })).toBe(true);
+    expect(n.owner, 'unchanged: follows the newest').toBe('team-b');
+    expect(n.domain, 'changed by the person: stays theirs').toBe('billing');
+    // a golden path's draft drew no interface: the published api is followed, never "stops offering api"
+    expect(n.ports).toEqual([{ name: 'api', port: 8080, protocol: 'http' }]);
+    expect(changeItemsOf(c).map((x) => x.text).join(' ')).not.toMatch(/stops offering/);
+  });
+});
+
+// RC08 (unified audit round 2 V14): one golden-path expansion read by the drawing and the Code view
+describe('RC08 golden-path expansion (V14)', () => {
+  it('the drawing and Code list the same interfaces and configurations the golden path brings', () => {
+    const c = empty();
+    const s = addNode(c, { kind: 'service', name: 'payments-http-service', owner: 'payments', start: { k: 'golden-path', ref: 'oci://r/http-service', gp: 'http-service' }, ports: [{ name: 'api', port: 8080, protocol: 'http' }] });
+    c.nodes.push({ id: 'tmpl:db', kind: 'offering', name: 'database', offering: 'postgresql', pub: true, tmpl: 'http-service', values: { size: 'small' } });
+    c.edges.push({ id: 'tmplc:db', kind: 'claim', from: s.id, to: 'tmpl:db', pub: true });
+    const f = templateFiles(c);
+    expect(f).toHaveLength(1);
+    expect(f[0].kind).toMatch(/golden path http-service/);
+    const doc = load(f[0].text) as { configurations: { name: string; offering: string }[]; interfaces: { name: string }[] };
+    // every template block the drawing shows is in the generated contract, and nothing else
+    expect(doc.configurations.map((x) => x.name)).toEqual(c.nodes.filter((n) => n.tmpl).map((n) => n.name));
+    expect(doc.interfaces.map((x) => x.name)).toEqual(['api']);
+    const k = codeOf('payments-http-service', changesOf(c, [], {}).now, f);
+    expect(k.files.map((x) => x.name)).toContain('payments-http-service/pacto.yaml');
+    expect(templateFiles(empty())).toEqual([]);
   });
 });

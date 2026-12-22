@@ -51,7 +51,7 @@
   import { prereqsOf, inCluster, internalIssuer, resolvedBy, type Prereq } from '../../data/prereq.ts';
   import { edLoad, edSave, edGraph, edAvail, availIn, mapChanges, mapYaml, edDiff, readMap, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
   import { byEnvOrder } from '../../data/api/delivery.ts';
-  import { routeCfg, uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, dependsOnly, connect, changesOf, loadCanvas, newDrafts, saveCanvas, paletteOf, nameRank, svcGroupOrder, markPublished, gpRef, codeOf, loadPos, savePos, scopeLayout, freeCell, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, blockedOf, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, withAttached, versionOf, templateName, serviceSchema, pickMatch, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, looseOf, titled, kindSaid, dnsWords, attachName, boxRunWords, otherSvcNote, attachDefaults, gatewayNote, routeApartCheck, connectWarn, routeWords, addressesOf, tunable, domainCheck, type GwFacts, type Where, issuerHint, defaultIssuer, blockCodeOf, prereqBlocks, standingPick, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
+  import { routeCfg, uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, dependsOnly, connect, changesOf, loadCanvas, newDrafts, saveCanvas, templateFiles, seqOf, draftMoved, rebase, sameJson, paletteOf, nameRank, svcGroupOrder, markPublished, gpRef, codeOf, loadPos, savePos, scopeLayout, freeCell, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, blockedOf, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, withAttached, versionOf, templateName, serviceSchema, pickMatch, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, looseOf, titled, kindSaid, dnsWords, attachName, boxRunWords, otherSvcNote, attachDefaults, gatewayNote, routeApartCheck, connectWarn, routeWords, addressesOf, tunable, domainCheck, type GwFacts, type Where, issuerHint, defaultIssuer, blockCodeOf, prereqBlocks, standingPick, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
   import { guardLeave, pathOf, type Route } from '../../router.ts';
 
   // svc: the service it edits ('' at Build > Build a service until one is picked or started); embedded: drawn inside the
@@ -139,6 +139,8 @@
   // saved: the canvas as last loaded or kept, the state an edit is measured against (a settings form writes its value
   // in place before it calls edit, so the state just before f already holds the change)
   let saved = '';
+  // the stamp this tab last kept the draft under: another tab that published or changed it leaves another (draftMoved)
+  let seq = '';
   const can = $derived(!actor().agent);
   // undo: reactive, so Undo says "Nothing to undo yet." exactly while the stack is empty (kit/Act)
   const undo = $state<string[]>([]);
@@ -151,7 +153,7 @@
   // shows, never which draft it is (cold test 5 B1)
   // its undo steps come back with it (cold test 6, C4)
   // each person opens their own: a switch of person opens theirs (cold test 8 C3)
-  $effect.pre(() => { const e = env, s = scope, u = session.data?.user ?? ''; untrack(() => { if (!c.id || (c.scope ?? '') !== s || (c.by ?? '') !== u) { const d = loadCanvas(e, s, u); undo.length = 0; undo.push(...(d.undo ?? [])); delete d.undo; c = d; saved = JSON.stringify(d); edits = 0; if (!s && c.scope) scope = c.scope; if (c.nodes.some((n) => !n.pub) || c.edges.some((x) => !x.pub)) setTimeout(() => queuePlan()); } else if (c.env !== e) c.env = e; }); });
+  $effect.pre(() => { const e = env, s = scope, u = session.data?.user ?? ''; untrack(() => { if (!c.id || (c.scope ?? '') !== s || (c.by ?? '') !== u) { const d = loadCanvas(e, s, u); seq = seqOf(d.id); undo.length = 0; undo.push(...(d.undo ?? [])); delete d.undo; c = d; saved = JSON.stringify(d); edits = 0; if (!s && c.scope) scope = c.scope; if (c.nodes.some((n) => !n.pub) || c.edges.some((x) => !x.pub)) setTimeout(() => queuePlan()); } else if (c.env !== e) c.env = e; }); });
   // the service and its neighbours, drawn live: it, what calls it and what it calls (from its page's read), and what it
   // uses and what attaches to each (from its current revision)
   // (once the catalog is read: a claim is drawn as the offering the catalog names)
@@ -167,10 +169,13 @@
     // what its published revision says of its own fields, which an edit of them is planned against (cold test 5 C12)
     // ponytail: read once per drawing; a publish here moves it (markPublished), a change made elsewhere shows on reopening
     const meN = node(c, me)!; if (!meN.base) meN.base = { owner: m.team || undefined, domain: m.domain || undefined };
+    // RC46: the draft edits the newest published version; one published since it started (another tab, person or agent)
+    // re-bases it, and says so
+    if (m.version && rebase(c, m.name, m.version, { owner: m.team || undefined, domain: m.domain || undefined })) { say(`${m.name} ${m.version} was published since this draft started: your changes now apply to ${m.version}.`); keep(); }
     // its interfaces, so a gateway can route one; and which neighbours are gateways. A service just published from a golden
     // path drew none of its own: what the fleet reads is both its published interfaces and its drawing, so publishing
     // leaves no change behind (round 9, D2: the leave guard said "1 change is not published" right after Published)
-    void portsOf(m.name).then((ps) => { const n = node(c, me); if (!n || !ps) return; if (n.base && !n.base.ports?.length) n.base = { ...n.base, ports: ps }; if (n.ports === undefined) n.ports = ps; }); // undefined: never read; [] is a person removing the last interface, which a re-read never undoes
+    void portsOf(m.name).then((ps) => { const n = node(c, me); if (!n || !ps) return; if (n.base) { const followed = n.ports === undefined || sameJson(n.ports, n.base.ports ?? []); n.base = { ...n.base, ports: ps }; if (followed) n.ports = ps; } else if (n.ports === undefined) n.ports = ps; }); // undefined: never read; [] a person changed (it differs from the published) is theirs, which a re-read never undoes; ports they never changed follow the published ones (V02: a golden path's draft never invents "stops offering api")
     for (const n of c.nodes.filter((x) => x.kind === 'service' && x.pub && x.id !== me)) markGateway(n);
   }
   // the service whose live claims are drawn: ?add= waits for them, so an offering it has already is selected, never added twice
@@ -226,10 +231,10 @@
   }
   // the draft is kept with its undo steps, so a reload undoes what the person did before it (cold test 6, C4)
   // cold test 8 C3: the first change files who started the draft and when, so work found in this browser names its author
-  const keep = () => { if (!c.at && (c.nodes.length || c.edges.length)) c.at = new Date().toISOString(); const s = $state.snapshot(c) as Canvas; saved = JSON.stringify(s); saveCanvas(s, undo); };
+  const keep = () => { if (!c.at && (c.nodes.length || c.edges.length)) c.at = new Date().toISOString(); const s = $state.snapshot(c) as Canvas; saved = JSON.stringify(s); seq = saveCanvas(s, undo); };
   // cold test 8 M18: each new edit replaces the status line ("Draft discarded" never outlives the next change)
   // an edit that changes nothing leaves no Undo step (builder round 10 C15: Undo stood enabled with no change made)
-  const edit = (f: () => void) => { const at = JSON.stringify($state.snapshot(c)); f(); const now = JSON.stringify($state.snapshot(c)); const before = now === at && saved ? saved : at; if (now === before) return; undo.push(before); if (undo.length > 100) undo.shift(); edits++; say(''); keep(); flow.reset(); queuePlan(); };
+  const edit = (f: () => void) => { const at = JSON.stringify($state.snapshot(c)); f(); const now = JSON.stringify($state.snapshot(c)); const before = now === at && saved ? saved : at; if (now === before) return; if (c.untouched) { delete c.untouched; drop('gp'); } undo.push(before); if (undo.length > 100) undo.shift(); edits++; say(''); keep(); flow.reset(); queuePlan(); };
   // cold test 8 C18: an undo is a layout change too, so the drawing frames it again (Scene.gen)
   // Undo is enabled only when it changes the drawing (cold test 11 m8: it looked enabled with 0 changes): a history entry
   // equal to what is drawn now takes nothing back (back skips it); after Discard draft the entry is the draft, so Undo brings
@@ -255,6 +260,8 @@
   // a draft restored before the catalog is read waits for it too: planned then, its claims would drop out (cold test 6, B1)
   const reading = $derived(c.edges.filter((e) => !e.pub && e.kind === 'claim').map((e) => node(c, e.to)?.offering ?? '').filter((o) => !!o && (!read || (!!cat?.offerings.some((x) => x.n === o) && !rich[o]))));
   function changes(): BlockChangeBody[] | Refusal {
+    // V02: a tab never publishes a draft another tab published or changed since this one kept it
+    const moved = draftMoved($state.snapshot(c) as Canvas, seq); if (moved) return { code: 'DraftMoved', message: moved };
     if (reading.length) return { code: 'Reading', message: `Pacto is reading what ${andList(reading)} ${reading.length > 1 ? 'bring' : 'brings'} to the service` };
     // a route planned before Pacto read its gateway's base domains would publish with no host
     if (gwReading.length) return { code: 'Reading', message: `Pacto is reading where ${andList(gwReading)} ${gwReading.length > 1 ? 'answer' : 'answers'}` };
@@ -356,7 +363,7 @@
   // never asks
   // (U28: a step down to how a block is made keeps the draft and leads back here, so it never asks either)
   const stays = (to: string) => (pathOf(to) === pathOf(here) && (!embedded || new URLSearchParams(to.split('?')[1] ?? '').get('edit') === '1')) || (!!scope && new URLSearchParams(to.split('?')[1] ?? '').get('from') === scope && pathOf(to).startsWith('/build/offer/'));
-  $effect(() => untrack(() => guardLeave((to) => (sentences.length && !stays(to) ? `${plural(sentences.length, 'change')} to ${scope || 'the service'} ${sentences.length === 1 ? 'is' : 'are'} not published. If you leave, ${sentences.length === 1 ? 'it stays' : 'they stay'} as a draft in this browser until you publish or undo ${sentences.length === 1 ? 'it' : 'them'}.` : ''))));
+  $effect(() => untrack(() => guardLeave((to) => (sentences.length && !c.untouched && !stays(to) ? `${plural(sentences.length, 'change')} to ${scope || 'the service'} ${sentences.length === 1 ? 'is' : 'are'} not published. If you leave, ${sentences.length === 1 ? 'it stays' : 'they stay'} as a draft in this browser until you publish or undo ${sentences.length === 1 ? 'it' : 'them'}.` : ''))));
   const blocked = $derived(blockedOf(c, offs, pairs ?? undefined, reading));
   // cold test 13 C4: an attachable that goes on nothing yet asks for its target first; its host and issuer follow from it
   const looseBy = $derived(new Map((pairs ? looseOf(c, pairs, offs) : []).map((l) => [l.node.id, l])));
@@ -369,7 +376,7 @@
   const left = $derived(changesOf(c, offs, refs, where).now.length);
   // the Code view: the draft's changes as YAML with the CLI and MCP calls, kept current while it is open
   const code = $state(codeOf('', []));
-  $effect(() => { let cs: BlockChangeBody[] = []; try { const x = changesOf(c, offs, refs, where); cs = [...x.now, ...x.later]; } catch { /* a draft that does not plan shows none */ } Object.assign(code, codeOf(scope || 'a service', cs)); });
+  $effect(() => { let cs: BlockChangeBody[] = []; try { const x = changesOf(c, offs, refs, where); cs = [...x.now, ...x.later]; } catch { /* a draft that does not plan shows none */ } Object.assign(code, codeOf(scope || 'a service', cs, templateFiles(c))); });
   // after a publish: what it published is drawn live; the services it created get their edges in the next round
   let doneSet = '';
   $effect(() => {
@@ -382,7 +389,7 @@
     const claimed = c.edges.filter((e) => !e.pub && e.kind === 'claim' && e.from === me?.id).map((e) => node(c, e.to)?.offering ?? '').filter(Boolean);
     // the live check planned the draft before it was published: planned again now it would refuse what is already there
     // cold test 12 m5: what is published is no step Undo takes back, so Undo is disabled with 0 changes after a publish
-    untrack(() => { clearTimeout(timer); probe.reset(); markPublished(c, flow.refused ? c.nodes.filter((n) => made.includes(n.name)).map((n) => n.id) : []); undo.length = 0; if (mapDirty) { edSave(null); md = map ? edLoad(map) : null; } keep(); published = publishedWords(flow.steps?.steps ?? [], claimed); say(published.text); });
+    untrack(() => { clearTimeout(timer); probe.reset(); markPublished(c, flow.refused ? c.nodes.filter((n) => made.includes(n.name)).map((n) => n.id) : []); undo.length = 0; if (mapDirty) { edSave(null); md = map ? edLoad(map) : null; } published = publishedWords(flow.steps?.steps ?? [], claimed); if (published.ver) c.rev = published.ver; keep(); say(published.text); });
   });
   // what a publish says: each service and the version it published, whether a running preview keeps running, and a
   // link that follows each offering it asked for to Ready
@@ -433,6 +440,11 @@
   const kindOf = (n: CNode) => (n.kind === 'service' ? (n.gateway ? 'gateway service' : n.start?.k === 'external' ? 'external system' : 'service') : n.offering ?? '');
   // the service this builder edits, as a node (absent until it is picked or started)
   const me = $derived(c.nodes.find((n) => n.kind === 'service' && n.name === scope));
+  // R18-35 (RC08, one draft): a new service's name as it is typed, before the field is left: the title and its label on
+  // the drawing read it live
+  const typed = (n: CNode) => (n.id === sel && n.kind === 'service' && isNewN(n) && svcV.name && validName(svcV.name) ? svcV.name : n.name);
+  // V14: the golden path a new service starts from, named in the header while it is a draft
+  const gpOf = $derived(me && isNewN(me) && me.start?.k === 'golden-path' ? me.start.gp : '');
   $effect(() => { if (me && !had.drawn) untrack(() => { had.drawn = true; }); });
   const st = $derived(scopeState(scope, !!me, asked, had));
   // a service that disappears (removed here, or deleted) leaves the builder at Build a service, saying so
@@ -488,7 +500,9 @@
   }
   $effect(() => {
     const g = qp.get('gp'); if (!g || me || !cat || once.has('gp:' + g)) return;
-    untrack(() => { once.add('gp:' + g); drop('gp'); const gp = cat!.golden.find((x) => x.n === g); if (gp) startFrom(gp); else say(`No golden path is called ${g}.`); });
+    // V02: the start is no draft until the person changes it, so a visit leaves none behind; ?gp= stays in the address
+    // until then (V14: a reload starts the same golden path again, and the header names it)
+    untrack(() => { once.add('gp:' + g); const gp = cat!.golden.find((x) => x.n === g); if (gp) { startFrom(gp); c.untouched = true; keep(); } else { drop('gp'); say(`No golden path is called ${g}.`); } });
   });
   // the service is named after the found one, its workload what Pacto read for it (D3)
   $effect(() => {
@@ -571,7 +585,7 @@
       const n = node(c, id)!, p = laid.get(id)!;
       const url = mode === 'preview' ? boxOf(n)?.url : undefined;
       const rp = refusedOf(n).length ? undefined : runOf(n), pl = rp && runPlate(rp);
-      return { key: id, kind: modelOf(n, offs), name: n.name, x: p.x, y: p.y, state: pvSt(n) ?? (marks[n.id] && !marks[n.id].ok ? 'attention' : pl ? pl.state : ST[stOf(n)]), glyph: pvSt(n) || (marks[n.id] && !marks[n.id].ok) ? undefined : pl ? pl.glyph : GLYPH[stOf(n)], stw: pvSt(n) || (marks[n.id] && !marks[n.id].ok) ? undefined : pl ? pl.stw : STW[stOf(n)], kl: klOf(n), sub: teamOf(n) || undefined,
+      return { key: id, kind: modelOf(n, offs), name: typed(n), x: p.x, y: p.y, state: pvSt(n) ?? (marks[n.id] && !marks[n.id].ok ? 'attention' : pl ? pl.state : ST[stOf(n)]), glyph: pvSt(n) || (marks[n.id] && !marks[n.id].ok) ? undefined : pl ? pl.glyph : GLYPH[stOf(n)], stw: pvSt(n) || (marks[n.id] && !marks[n.id].ok) ? undefined : pl ? pl.stw : STW[stOf(n)], kl: klOf(n), sub: teamOf(n) || undefined,
         act: url ? `Open app: ${url}` : from && from !== id ? (lit?.has(id) ? 'Select to connect it here' : 'This does not take that connection') : n.kind === 'service' && n.id !== me?.id ? `Select it to see how it connects to ${scope}` : `Select to change it. Drag its ring onto another block to connect them${madeHref(n) ? '. Press H for how it is made' : ''}`,
         sel: sel === id || from === id, halo: !!lit?.has(id), dim: !!lit && !lit.has(id) && from !== id };
     });
@@ -817,7 +831,7 @@
       for (const cfg of cfgs ?? []) {
         const nid = `tmpl:${n.id}:${cfg.name}`;
         if (!node(c, n.id) || c.nodes.some((x) => x.id === nid)) continue;
-        c.nodes.push({ id: nid, kind: 'offering', name: cfg.name, offering: cfg.offering, pub: true, tmpl: g.n });
+        c.nodes.push({ id: nid, kind: 'offering', name: cfg.name, offering: cfg.offering, pub: true, tmpl: g.n, values: { ...(cfg.values ?? {}) } });
         c.edges.push({ id: `tmplc:${n.id}:${cfg.name}`, kind: 'claim', from: n.id, to: nid, pub: true });
       }
       keep();
@@ -1213,11 +1227,11 @@
 {#if !embedded}<Crumb parts={[['Build', '#/build'], [doorOf('service').t]]} level={1} />{/if}
 <div class="cb-root" bind:this={appEl} style="--cb-top: {top}px">
 <header class="cb-head">
-  <h1 class="cb-h1">{scope ? `Editing ${scope}` : through ? `Route a service through ${through}` : 'Build a service'}</h1><LearnMore r={LEVELS.service} />{#if embedded}<!-- U27: opened from Build or the service page, the builder still names its level --><BuildLevel n={1} />{/if}<span class="cb-helpw"><button type="button" class="cb-help" aria-label="What is this?" aria-describedby="cb-help-t" aria-expanded={helpOn} data-cb-help onclick={() => (helpOn = !helpOn)} onblur={() => (helpOn = false)}>?</button><span class="card cb-tip" class:on={helpOn} role="tooltip" id="cb-help-t">{scope ? `${scope} in the middle, what calls it behind, what it uses in front, what it calls to its right.` : 'Pick a service to change, or start a new one.'} Add what it needs from the list on the left and connect blocks by dragging one onto another. Nothing changes until you publish: Review and publish lists every change first, and Try in a temporary environment runs it where you can open it first. The wheel scrolls the page; hold Ctrl or ⌘ with it, or use + and −, to zoom the drawing. On a screen narrower than 1600 pixels the sidebar folds to icons while you edit, so the drawing keeps its width: press [ to open it again.</span></span>
+  <h1 class="cb-h1">{scope ? `Editing ${me ? typed(me) : scope}${gpOf ? `, from the golden path ${gpOf}` : ''}` : through ? `Route a service through ${through}` : 'Build a service'}</h1><LearnMore r={LEVELS.service} />{#if embedded}<!-- U27: opened from Build or the service page, the builder still names its level --><BuildLevel n={1} />{/if}<span class="cb-helpw"><button type="button" class="cb-help" aria-label="What is this?" aria-describedby="cb-help-t" aria-expanded={helpOn} data-cb-help onclick={() => (helpOn = !helpOn)} onblur={() => (helpOn = false)}>?</button><span class="card cb-tip" class:on={helpOn} role="tooltip" id="cb-help-t">{scope ? `${scope} in the middle, what calls it behind, what it uses in front, what it calls to its right.` : 'Pick a service to change, or start a new one.'} Add what it needs from the list on the left and connect blocks by dragging one onto another. Nothing changes until you publish: Review and publish lists every change first, and Try in a temporary environment runs it where you can open it first. The wheel scrolls the page; hold Ctrl or ⌘ with it, or use + and −, to zoom the drawing. On a screen narrower than 1600 pixels the sidebar folds to icons while you edit, so the drawing keeps its width: press [ to open it again.</span></span>
   {#if envs.length && (me || scope)}<label class="cb-envp"><span class="more" title="Showing what runs in">Showing what runs in</span><select data-cb-envsel aria-label="Showing what runs in" value={pv && mode === 'preview' ? `pv:${pv.environment}` : env} onchange={(e) => { const v = e.currentTarget.value; if (v.startsWith('pv:')) { mode = 'preview'; return; } mode = 'draft'; if (v !== env) location.hash = hereQ({ env: v }); }}>{#each pickEnvs as r (r)}<option value={r}>{r}</option>{/each}{#if pv}<!-- cold test 13 C19: the temporary environment is one entry of the picker, so the header never says test while the canvas shows it --><option value="pv:{pv.environment}" data-cb-envsel-pv>{pv.environment} (temporary)</option>{/if}</select></label><!-- cold test 17 M6: one sentence at a time, so the header never runs past its row --><span class="more" data-cb-envwhy>{pv && mode === 'preview' ? `The drawing shows the temporary environment ${pv.environment}.` : envWhy}</span>{/if}
   <span class="cb-hsp"></span>
   <!-- one exit, whichever door opened it (cold test 5 M14): the service's page, or Build for a service not published yet -->
-  {#if scope}<a class="btn sm" href={embedded || names.includes(scope) ? svcHref(scope) : '#/build'} data-cb-done="1" title="Leave editing; what you changed stays as a draft in this tab">Done</a>{/if}
+  {#if scope}<a class="btn sm" href={embedded || names.includes(scope) ? svcHref(scope) : '#/build'} data-cb-done="1" title="Leave editing; what you changed stays as a draft in this browser">Done</a>{/if}
   <CodeBtn {code} />
 </header>
 

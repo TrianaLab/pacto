@@ -56,7 +56,11 @@ export type Gone = { kind: CEdge['kind']; from: string; name: string };
 // undo: the draft's undo steps, kept with it in this browser (cold test 6, C4); the builder holds them apart from the drawing
 // by: the person whose draft it is (their user), so another person signed in to this browser never finds it as theirs
 // at: when the draft started (cold test 8 C3)
-export type Canvas = { id?: string; env: string; scope?: string; by?: string; at?: string; nodes: CNode[]; edges: CEdge[]; gone?: Gone[]; undo?: string[] };
+// rev: the published version of scope the draft edits (RC46, unified audit round 2 V02): '' for a new service; a newer
+// published version re-bases it (rebase) before it plans
+// untouched: started by a door (a golden path's Use this template) and not changed by the person yet: never kept, so a
+// visit leaves no draft behind (V02)
+export type Canvas = { id?: string; env: string; scope?: string; by?: string; at?: string; rev?: string; untouched?: boolean; nodes: CNode[]; edges: CEdge[]; gone?: Gone[]; undo?: string[] };
 // one pair the kernel answers: the attachable offering lands on target (an offering name, service or environment) at input
 export type AttachPair = { attachable: string; target: string; input: string; environments?: string[] | null; hint?: boolean };
 
@@ -660,7 +664,8 @@ export const templateName = (c: Canvas, gp: string, team: string) => uniqName(c,
 // person's (cold test 4's blocks that appear without a click, cold test 8 C3): another person signed in to this browser
 // opens their own, so nothing lands in their Your changes that they did not add.
 const KEY = 'pacto-canvas-draft';
-type Drafts = Record<string, Canvas>;
+// seq: the stamp of the save that wrote it, so a tab finds out another tab published or changed its draft (draftMoved)
+type Drafts = Record<string, Canvas & { seq?: string }>;
 const drafts = (): Drafts => { try { const d = JSON.parse(localStorage.getItem(KEY) || '{}'); return d && typeof d === 'object' && !Array.isArray(d.nodes) ? d : {}; } catch { return {}; } };
 const ok = (d: Canvas | undefined): d is Canvas => !!d && Array.isArray(d.nodes) && Array.isArray(d.edges);
 const newId = () => id('cv');
@@ -671,21 +676,62 @@ const newId = () => id('cv');
 // unfinished new service (newDrafts) to continue
 export function loadCanvas(env: string, scope = '', by = ''): Canvas {
   const d = Object.values(drafts()).filter((x) => ok(x) && (x.by ?? by) === by).reverse().find((x) => (x.scope ?? '') === scope);
-  return d ? { ...d, env, by, id: d.id ?? newId() } : { id: newId(), env, scope, by, nodes: [], edges: [] };
+  if (!d) return { id: newId(), env, scope, by, nodes: [], edges: [] };
+  const r: Canvas & { seq?: string } = { ...d, env, by, id: d.id ?? newId() };
+  delete r.seq;
+  return r;
 }
 // the new services this person left unfinished, newest first, by name
 export const newDrafts = (by = ''): string[] => [...new Set(Object.values(drafts()).filter((x) => ok(x) && (x.by ?? by) === by && x.nodes.some((n) => isNew(n) && n.name === x.scope)).reverse().map((x) => x.scope ?? ''))].filter(Boolean);
-// saveCanvas files c under its id, as the newest draft, with its newest undo steps; a draft with nothing left in it is removed
+// RC46 (unified audit round 2 V02), the one draft rule: a draft is what is not published yet. A drawing whose every
+// block, connection and service field is the published one holds no draft: publishing clears it, and only then
+export const sameJson = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+const fieldsMoved = (n: CNode) => n.kind === 'service' && !!n.pub && !!n.base && (!sameJson(n.owner ?? n.base.owner, n.base.owner) || !sameJson(n.domain ?? n.base.domain, n.base.domain) || (n.ports !== undefined && n.base.ports !== undefined && !sameJson(n.ports, n.base.ports)));
+export const pendingOf = (c: Canvas) => c.nodes.some((n) => !n.pub || n.changed || fieldsMoved(n)) || c.edges.some((e) => !e.pub) || !!c.gone?.length;
+// saveCanvas files c under its id, as the newest draft, with its newest undo steps; a draft with nothing unpublished left
+// in it, and one a door started that the person has not changed yet, is removed. It answers the stamp it wrote.
 // ponytail: the newest 20 undo steps are kept, each a whole drawing; keep diffs if a drawing ever outgrows storage
-export const saveCanvas = (c: Canvas | null, undo: readonly string[] = []) => {
-  if (!c) return;
+export const saveCanvas = (c: Canvas | null, undo: readonly string[] = []): string => {
+  if (!c) return '';
+  const seq = id('s');
   try {
     const all = drafts(), id = c.id ?? `${c.env}\n${c.scope ?? ''}`;
     delete all[id];
-    if (c.nodes.length || c.edges.length) all[id] = { ...c, id, ...(undo.length ? { undo: undo.slice(-20) } : {}) };
+    if (pendingOf(c) && !c.untouched) all[id] = { ...c, id, seq, ...(undo.length ? { undo: undo.slice(-20) } : {}) };
     if (Object.keys(all).length) localStorage.setItem(KEY, JSON.stringify(all)); else localStorage.removeItem(KEY);
   } catch { /* storage off: the draft lives in the page */ }
+  return seq;
 };
+// the stamp of the stored draft id ('' when none is stored)
+export const seqOf = (id = '') => drafts()[id]?.seq ?? '';
+// V02: a stale tab never publishes a draft another tab published or changed since this tab last kept it: the stored copy
+// is gone, or carries another stamp. A draft this tab never kept (a door's untouched start) has nothing to compare.
+export function draftMoved(c: Canvas, seq: string): string {
+  if (!seq || !pendingOf(c)) return '';
+  try { const st = seqOf(c.id); if (st === seq) return ''; return st ? 'This draft was changed in another tab or window since you opened it here. Reload to continue from the newest copy.' : 'This draft was published or discarded in another tab or window since you opened it here. Reload to see what is published now.'; } catch { return ''; }
+}
+// V02: a draft of a published service re-bases on a newer published version (another person, tab or agent published
+// since it started): every service field the person did not change follows the newest version; what they changed stays
+// theirs and plans against the newest. Answers whether it moved.
+export function rebase(c: Canvas, svc: string, rev: string, now: { owner?: string; domain?: string; ports?: Port[] }): boolean {
+  const n = c.nodes.find((x) => x.kind === 'service' && x.name === svc);
+  if (!rev || c.rev === rev) return false;
+  const moved = !!c.rev;
+  c.rev = rev;
+  if (!n?.base) return moved;
+  for (const k of ['owner', 'domain', 'ports'] as const) {
+    if (now[k] === undefined) continue;
+    if (n[k] === undefined || sameJson(n[k], n.base[k])) (n as Record<string, unknown>)[k] = now[k];
+    (n.base as Record<string, unknown>)[k] = now[k];
+  }
+  return moved;
+}
+// V02: the draft waiting for service svc in this browser, for its page: when it started and how many blocks and
+// connections it changes; null when none waits
+export function waitingDraft(svc: string, by = ''): { at?: string; changes: number } | null {
+  const d = Object.values(drafts()).find((x) => ok(x) && (x.by ?? by) === by && x.scope === svc && pendingOf(x));
+  return d ? { at: d.at, changes: d.nodes.filter((n) => !n.pub || n.changed || fieldsMoved(n)).length + d.edges.filter((e) => !e.pub).length + (d.gone?.length ?? 0) } : null;
+}
 
 // the palette: every catalog offering (declared ones placeable, found ones shown as not offered yet), every golden path as
 // a start, sorted by group and name
@@ -752,13 +798,24 @@ export function toYaml(v: unknown, ind = ''): string {
 
 // The canvas draft as the Code view shows it: each change as YAML, and the CLI and MCP calls that plan and publish the
 // same set
-export function codeOf(name: string, cs: readonly BlockChangeBody[]): { title: string; ref: string; cmd: string; mcp: string; files: { name: string; kind: string; text: string }[] } {
-  const files = cs.map((c, i) => ({ name: `${String(i + 1).padStart(2, '0')}-${c.kind}-${c.name ?? 'block'}.yaml`, kind: `${c.kind} change`, text: toYaml(c) }));
+// made: the files a start generates beside its change (templateFiles), listed after the changes
+export function codeOf(name: string, cs: readonly BlockChangeBody[], made: readonly { name: string; kind: string; text: string }[] = []): { title: string; ref: string; cmd: string; mcp: string; files: { name: string; kind: string; text: string }[] } {
+  const files = [...cs.map((c, i) => ({ name: `${String(i + 1).padStart(2, '0')}-${c.kind}-${c.name ?? 'block'}.yaml`, kind: `${c.kind} change`, text: toYaml(c) })), ...made];
   const plans = cs.map((c, i) => `pacto block plan ${c.kind}/${c.name}${c.start ? ` --start '${JSON.stringify(c.start)}'` : ''}${c.edit ? ` --set '${JSON.stringify(c.edit)}'` : ''} -o json > plan-${i + 1}.json`);
   const cmd = cs.length ? [...plans, `pacto block publish ${cs.map((_, i) => `--plan plan-${i + 1}.json`).join(' ')} --change-set <id>`].join('\n') : 'pacto block plan <kind>/<name>';
   // cold test 8 C22: the agent call is the same object as the YAML, laid out to read, never one line cut off
   const mcp = cs.length ? `${cs.map((c) => `pacto_block_plan ${JSON.stringify(c, null, 2)}`).join('\n')}\npacto_block_publish {"intent_digests": [...], "change_set": "<id>"}` : 'pacto_block_plan';
   return { title: `Build ${name}`, ref: '', cmd, mcp, files: files.length ? files : [{ name: 'changes.yaml', kind: 'draft', text: '# No changes yet: every change you make to the service appears here as its block change.' }] };
+}
+
+// RC08 (unified audit round 2 V14), the one golden-path expansion: a new service started from a golden path is drawn
+// with what the template brings (its interfaces and configurations, expanded into the draft once by the start), and the
+// Code view lists the same as the contract the start generates, so the drawing, Code, Review and publish name one set
+export function templateFiles(c: Canvas): { name: string; kind: string; text: string }[] {
+  return c.nodes.filter((n) => isNew(n) && n.start?.k === 'golden-path').map((n) => {
+    const gp = (n.start as { gp: string }).gp, cfgs = c.nodes.filter((x) => x.tmpl && ownerOf(c, x.id) === n.id);
+    return { name: `${n.name}/pacto.yaml`, kind: `generated by the golden path ${gp}`, text: toYaml({ service: { name: n.name, ...(n.owner ? { owner: { team: n.owner } } : {}), origin: gp }, interfaces: (n.ports ?? []).map((p) => ({ name: p.name, port: p.port, protocol: p.protocol })), configurations: cfgs.map((x) => ({ name: x.name, offering: x.offering ?? '', ...(x.values && Object.keys(x.values).length ? { values: x.values } : {}) })) }) };
+  });
 }
 
 // The selected block's own code (cold test 3 C12): its definition as the builder holds it, then the change its service
@@ -815,7 +872,7 @@ const crosses = (a: Pt, b: Pt, c: Pt, d: Pt) => {
 const penalty = (ps: Pt[], soft: Soft) => ps.reduce((n, p, i) => i ? n + (soft.rects ?? []).filter((r) => segHits(ps[i - 1], p, r, 0)).length + (soft.paths ?? []).reduce((m, q) => m + q.filter((x, j) => j > 0 && crosses(ps[i - 1], p, q[j - 1], x)).length, 0) : 0, 0);
 export function routeEdge(a: Rect, b: Rect, obstacles: readonly Rect[], soft: Soft = {}): Pt[] {
   const same = (r: Rect, q: Rect) => r.x === q.x && r.y === q.y && r.w === q.w && r.h === q.h;
-  const obs = obstacles.filter((r) => !same(r, a) && !same(r, b));
+  const obs = obstacles.filter((r) => !sameJson(r, a) && !sameJson(r, b));
   const ac = { x: a.x + a.w / 2, y: a.y + a.h / 2 }, bc = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
   const horiz = Math.abs(bc.x - ac.x) >= Math.abs(bc.y - ac.y) && (b.x > a.x + a.w || a.x > b.x + b.w);
   const cands: Pt[][] = [];
