@@ -1412,10 +1412,6 @@
    "kind": "button",
    "eff": "none"
   },
-  "button:* · Kubernetes objects * in repor": {
-   "kind": "button",
-   "eff": "none"
-  },
   "button:Continue to choices": {
    "kind": "button",
    "eff": "disabled"
@@ -1547,10 +1543,6 @@
  },
  "build-goal-offer@390": {
   "button:* · Helm release * in dat": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:* · Kubernetes objects * in repor": {
    "kind": "button",
    "eff": "none"
   },
@@ -34438,10 +34430,6 @@
    "kind": "button",
    "eff": "none"
   },
-  "button:* · Kubernetes objects * in repor": {
-   "kind": "button",
-   "eff": "none"
-  },
   "button:Continue to choices": {
    "kind": "button",
    "eff": "disabled"
@@ -34573,10 +34561,6 @@
  },
  "x-offer-step3@390": {
   "button:* · Helm release * in dat": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:* · Kubernetes objects * in repor": {
    "kind": "button",
    "eff": "none"
   },
@@ -34739,10 +34723,6 @@
    "kind": "button",
    "eff": "none"
   },
-  "button:* · Kubernetes objects * in repor": {
-   "kind": "button",
-   "eff": "none"
-  },
   "button:Continue to choices": {
    "kind": "button",
    "eff": "disabled"
@@ -34874,10 +34854,6 @@
  },
  "x-offer-step4@390": {
   "button:* · Helm release * in dat": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:* · Kubernetes objects * in repor": {
    "kind": "button",
    "eff": "none"
   },
