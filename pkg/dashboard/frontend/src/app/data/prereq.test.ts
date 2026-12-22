@@ -176,3 +176,15 @@ describe('cold test 17 B2: a route published and not delivered yet names each en
     expect(hostsByRule('pay', 'pay.test.apps.example.io', ['test', 'prod'], undefined)).toEqual({});
   });
 });
+
+// R18-59: Ask team X never stops at a copy: it says how to reach the team and links their page, on every surface
+import { askTeam } from './prereq.ts';
+import { ui } from '../ui.svelte.ts';
+import { readFileSync } from 'node:fs';
+it('Ask names the team and links where to reach them; no surface copies a request on its own', async () => {
+  Object.assign(navigator, { clipboard: { writeText: async () => {} } });
+  await askTeam({ request: 'please add a DNS record', who: 'team bookings', href: '#/teams/bookings' });
+  expect(ui.toast).toContain('Reach team bookings through their page');
+  expect(ui.tx.href).toBe('#/teams/bookings');
+  for (const f of ['src/app/kit/Prereqs.svelte', 'src/app/views/arrives/review.ts']) expect(readFileSync(f, 'utf8'), f).not.toMatch(/send it to \$\{/);
+});
