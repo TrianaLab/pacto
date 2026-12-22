@@ -192,6 +192,8 @@ describe('ChangeFlow', () => {
     expect(q('[data-tri="OK"]')).toBeNull();
     expect(q('[data-cf-check]')!.getAttribute('data-cf-check'), 'the blocking finding first').toBe('RouteServesNoEnvironment');
     expect(q<HTMLAnchorElement>('[data-cf-fix="RouteServesNoEnvironment"]')!.getAttribute('href'), 'its fix is a link').toBe('#/services/gw');
+    // cold test 17 M3: a finding's action renders as a button, as the approve dialog's Add a backup does
+    expect(q('[data-cf-fix="RouteServesNoEnvironment"]')!.classList.contains('btn')).toBe(true);
     expect(q<HTMLButtonElement>('[data-cf-publish]')!.disabled).toBe(true);
     expect(q(`[id="${q('[data-cf-publish]')!.getAttribute('aria-describedby')}"]`)!.textContent, 'its reason beside it (kit/Act)').toBe('Fix the problems above first.');
   });

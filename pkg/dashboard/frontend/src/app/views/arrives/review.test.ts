@@ -146,6 +146,8 @@ describe('the change summary of Review (cold test 15 C3)', () => {
     const c: Canvas = { env: 'test', scope: 'svc', nodes: [{ id: 's', kind: 'service', name: 'svc', pub: true }, { id: 'db', kind: 'offering', name: 'postgresql', offering: 'postgresql', values: {} }], edges: [{ id: 'e', kind: 'claim', from: 's', to: 'db' }] };
     expect(backupChecks(c, [pgRef, bk], ['test', 'prod'])).toEqual([{ code: 'NoBackup', text: 'postgresql keeps no backup in test and prod: if its data is lost there, nothing can bring it back. Add a backup before it runs there.', fix: 'Select postgresql and add a backup.' }]);
     expect(backupChecks(c, [pgRef, bk], []), 'a service that runs nowhere yet').toEqual([]);
+    // cold test 17 M3: on a published service the finding carries the approve dialog's Add a backup, as a link it opens
+    expect(backupChecks(c, [pgRef, bk], ['test', 'prod'], 'pay')[0]).toMatchObject({ fix: 'Add a backup to postgresql', href: '#/services/pay?edit=1&env=test&focus=postgresql' });
     c.nodes.push({ id: 'b', kind: 'offering', name: 'postgresql-backup', offering: 'backup' }); c.edges.push({ id: 'a', kind: 'attach', from: 'b', to: 'db' });
     expect(backupChecks(c, [pgRef, bk], ['test'])).toEqual([]);
     expect(backupChecks({ ...c, edges: [], nodes: [c.nodes[0], { ...c.nodes[1], values: { backup: 'nightly' } }] }, [pgRef, bk], ['test'])).toEqual([]);

@@ -2,7 +2,7 @@
 // reads, so a required field left empty, a version the service does not accept and what only happens after publishing
 // are said the same way for every block kind.
 import { andList } from '../../kit/kit.ts';
-import { restoreAllows, noBackupSaid } from '../../data/api/databox.ts';
+import { restoreAllows, noBackupSaid, addBackupHref } from '../../data/api/databox.ts';
 import type { Check } from '../../kit/readiness.ts';
 import type { Prereq } from '../../data/prereq.ts';
 import type { Off } from '../../data/api/offerings.ts';
@@ -121,12 +121,14 @@ export const prereqChecks = (ps: readonly Prereq[]): Check[] => ps.map((p) => (p
 // ── a missing backup (cold test 15 C3): a block this change adds whose offering takes a backup (a field naming a backup,
 // x-pacto-dependency backup) and that none backs up keeps no backup where it will run. Review says it before the publish
 // in the approve dialog's sentence (noBackupSaid), so the risk never first appears at the approval
-export function backupChecks(c: Canvas, offs: readonly Off[], envs: readonly string[]): Check[] {
+// cold test 17 M3: the finding carries its action once, the approve dialog's Add a backup, so Review offers it as a button
+// too (svc: the service the builder edits, '' for one not published yet, whose box is selected on the drawing instead)
+export function backupChecks(c: Canvas, offs: readonly Off[], envs: readonly string[], svc = ''): Check[] {
   if (!envs.length) return [];
   return c.nodes.flatMap((n) => {
     if (n.kind !== 'offering' || n.tmpl || n.pub) return [];
     const t = offs.find((x) => x.n === n.offering)?.tune.find((x) => x.p?.dependency === 'backup');
     const backed = !!t && (!!String(n.values?.[t.k] ?? '').trim() || c.edges.some((e) => e.kind === 'attach' && e.to === n.id && offs.find((x) => x.n === node(c, e.from)?.offering)?.fam === 'backup'));
-    return t && !backed ? [{ code: 'NoBackup', text: noBackupSaid(n.name, envs), fix: `Select ${n.name} and add a backup.` }] : [];
+    return t && !backed ? [{ code: 'NoBackup', text: noBackupSaid(n.name, envs), ...(svc ? { fix: `Add a backup to ${n.name}`, href: addBackupHref(svc, n.name, envs[0]) } : { fix: `Select ${n.name} and add a backup.` }) }] : [];
   });
 }
