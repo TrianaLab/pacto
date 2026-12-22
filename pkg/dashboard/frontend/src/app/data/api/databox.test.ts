@@ -235,3 +235,15 @@ describe('boxWord', () => {
     expect(boxWord('', { runs: [{ status: 'failed' }, { status: 'succeeded' }] } as never)).toEqual(['unknown', "Can't tell"]);
   });
 });
+
+// cold test 18 R18-26b: a delivered change that waits on a report never reads Done
+describe('the done line of a delivery that waits (R18-26b)', () => {
+  it('starts Delivered and names what it waits on', async () => {
+    const { deliveredStatus } = await import('./decision.ts');
+    const { waitingSaid } = await import('./databox.ts');
+    const said = deliveredStatus('Done at 13:09: pay 1.9.0 moved into prod, verified.', waitingSaid([{ name: 'cache', why: 'no report yet' }]));
+    expect(said).toBe('Delivered at 13:09: pay 1.9.0 moved into prod; waiting for cache to report (no report yet).');
+    expect(said).not.toMatch(/Done/);
+    expect(deliveredStatus('Done at 13:09: pay 1.9.0 moved into prod, verified.', '')).toMatch(/^Done/);
+  });
+});
