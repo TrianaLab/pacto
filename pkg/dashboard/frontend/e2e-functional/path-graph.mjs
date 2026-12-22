@@ -96,7 +96,7 @@ const SENSE = () => {
   // keyed alike, so the walk takes it as one edge whose copies all place a service the same way onto the same state
   // signature (route and control kinds), as the crawl folds such rows into <data rows>; paths.txt says how many folded
   const ALIKE = (x) => x.matches('[data-cb-palsvc]:not([data-cb-gw])') ? 'a service to call (one of the fleet\'s services)' : '';
-  for (const x of els) { const k = kindOf(x); const key = (k + '|' + (ALIKE(x) || named(x, k, labelFull(x)).slice(0, 50)) + '|' + (ALIKE(x) ? '' : named(x, k, data(x)))).replace(/\d+/g, '#'); /* counts load late: a key never holds one */ const nth = seen.get(key) || 0; seen.set(key, nth + 1);
+  for (const x of els) { const k = kindOf(x); const key = (k + '|' + (ALIKE(x) || named(x, k, labelFull(x)).slice(0, 50)) + '|' + (ALIKE(x) ? '' : named(x, k, data(x)))).replace(/\b(?=[0-9a-f]*\d)[0-9a-f]{6,}\b/g, '#').replace(/\d+/g, '#'); /* counts load late, and a generated name's hex suffix (preview-c23245b3) is new on every run: a key never holds one */ const nth = seen.get(key) || 0; seen.set(key, nth + 1);
     // a group of alike choices: the same parent and the same tag and class
     const grp = k === 'choice' || k === 'tab' ? (x.closest('[role=radiogroup], [role=tablist], ul, .cf-cards, .cf-own2, fieldset') || x.parentElement) : null;
     acts.push({ key, nth, dk: data(x) ? k + '|' + data(x) : '', kind: k, label: label(x), dis: dis(x), on: on(x), why: dis(x) ? why(x) : '', href: x.getAttribute('href') || '', grp: grp ? (gids.get(grp) ?? gids.set(grp, gids.size).get(grp)) : -1, opts: k === 'select' ? [...x.options].filter((o) => o.value && !o.disabled).map((o) => o.value) : null, val: k === 'select' ? x.value : '' }); }
