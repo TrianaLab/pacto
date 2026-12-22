@@ -273,7 +273,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     const read = () => svg.evaluate((s) => [...s.querySelectorAll<SVGTextElement>('.iso-n .pl:not(.hide) > text, .iso-e .lb:not(.hide) text, .iso-p text')]
       .filter((t) => { const c = getComputedStyle(t); return c.display !== 'none' && c.visibility !== 'hidden' && t.getBoundingClientRect().width > 0; })
       .map((t) => { const m = t.getScreenCTM()!; return { t: t.textContent, min: t.matches('.k, .lb text') ? 10 : 11.5, px: Math.round(parseFloat(getComputedStyle(t).fontSize) * Math.hypot(m.c, m.d) * 10) / 10 }; }));
-    expect((await read()).length, 'labels show').toBeGreaterThan(0);
+    await expect.poll(async () => (await read()).length, { message: 'labels show', timeout: 15_000 }).toBeGreaterThan(0);
     await expect.poll(async () => (await read()).filter((x) => x.px < x.min), { message: 'none smaller', timeout: 8_000 }).toEqual([]);
   });
 
