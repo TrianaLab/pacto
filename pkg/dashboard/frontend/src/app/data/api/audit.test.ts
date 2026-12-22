@@ -1,7 +1,7 @@
 // The Audit log vocabulary is one table (frontend-01): every kind Pacto stores reads as one word and links one page, the
 // way the Audit log page says it; the catalog's copy got settings and data-source events wrong.
 import { describe, it, expect } from 'vitest';
-import { kindWord, audObjHref, audWhen, proposalHref, audVer } from './audit.ts';
+import { kindWord, audObjHref, audWhen, proposalHref, audVer, audObject } from './audit.ts';
 
 const ev = (kind: string, object = 'x', repository = 'r') => ({ kind, object, repository, digest: 'sha256:d', time: '2026-12-08T10:00:00Z', registry: 'reg' }) as never;
 describe('the Audit log vocabulary', () => {
@@ -74,5 +74,11 @@ describe('sameDecision', () => {
     expect(sameDecision(all[0], all).map((x) => x.digest)).toEqual(['d1']);
     expect(sameDecision(all[1], all).map((x) => x.digest)).toEqual(['d3']);
     expect(sameDecision(all[2], all)).toEqual([]);
+  });
+});
+
+describe('audObject', () => {
+  it('names a cluster UUID in an object by its first 8 hex', () => {
+    expect(audObject({ object: 'catalog-9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34', repository: '' })).toBe('catalog-9f1c4e2a');
   });
 });

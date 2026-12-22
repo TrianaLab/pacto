@@ -466,7 +466,7 @@ body.me-mode #v-overview .ph h1 { font-size: var(--text-lg); }
 /* a narrow list (a phone, a side rail) keeps the row's words their width: its actions (Fix the range of payments) go under
    them, never beside them */
 .mq-l { container-type: inline-size; }
-@container (max-width: 460px) { .mq-i { grid-template-columns: minmax(0, 1fr); } .mq-acts { justify-content: flex-start; } }
+@container (max-width: 360px) { .mq-i { grid-template-columns: minmax(0, 1fr); } .mq-acts { justify-content: flex-start; } }
 .mq-acts .btn.sm { min-block-size: 32px; }
 .mq-more { margin: 4px 0 0; }
 .mq-done summary { cursor: pointer; color: var(--c-text-2); font-size: var(--text-sm); min-block-size: 32px; display: flex; align-items: center; gap: var(--sp-2); inline-size: fit-content; }
