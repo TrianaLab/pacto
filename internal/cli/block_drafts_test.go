@@ -305,3 +305,15 @@ func TestBlockDraftKeptPending(t *testing.T) {
 	_, gerr := s.Get(t.Context(), ds[0].ID)
 	expect(t, err == nil && gerr == nil && strings.Contains(out, "  Next: a person runs pacto block preview --pending "+ds[0].ID+" --registry "+reg), "%v %v %q", err, gerr, out)
 }
+
+// TestTrustUnreadNextNamesRealFlags (unified audit U20): the next step of
+// an unread trust list names flags the commands it names really take.
+func TestTrustUnreadNextNamesRealFlags(t *testing.T) {
+	root := newRootCommand(app.NewService(nil, nil), VersionInfo{Version: "dev"}, deps{})
+	for cmd, flag := range map[string]string{"block plan": "trust-file", "mcp": "detected"} {
+		c, _, err := root.Find(strings.Fields(cmd))
+		if err != nil || c.Flags().Lookup(flag) == nil || !strings.Contains(block.TrustUnreadNext, "--"+flag) {
+			t.Errorf("pacto %s --%s: %v", cmd, flag, err)
+		}
+	}
+}
