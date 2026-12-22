@@ -166,6 +166,8 @@
   // an option's words: the adapter and its version, marked current where this environment binds it now
   const optLabel = (c: AdapterChoice) => `${choiceWord(c)}${c.ref === cur?.ref ? ' (current)' : ''}`;
   const picked = $derived(choices.find((c) => c.ref === ref.trim()));
+  // the adapter the open draft moves env to, in words (R18-18)
+  const pendingTo = (e: string) => { const r = String(drafted(e ? `adapters.${e}.ref` : 'adapter') ?? ''); return r ? (choices.find((c) => c.ref === r)?.label ?? (r.split('/').pop() ?? '').split(/[:@]/)[0]) : ''; };
   const defLabel = $derived(`The default adapter${def ? `, ${choices.find((c) => c.ref === def.ref)?.label ?? def.adapter ?? 'unknown'}` : ''}${env && !cur ? ' (current)' : ''}`);
 </script>
 
@@ -195,7 +197,7 @@
   <div class="actions">{#if plan?.intentDigest && !done}<button type="button" class="btn primary" data-bind-pub="1" disabled={busy} onclick={publish}>{prop ? proposeVerb(prop) : `Publish the ${what}`}</button>{:else if !done}<button type="button" class="btn primary" data-bind-plan="1" disabled={busy || !check.ok || unchanged} onclick={preview}>Plan the change</button>{/if}<AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button>{#if !check.ok && !done}<span class="more" data-why-disabled>{check.why}</span>{:else if unchanged && !done}<span class="more" data-why-disabled>This is what {name} binds now: pick another adapter or change a value to plan a change.</span>{/if}</div>
 {/snippet}
 
-<Impl {impl} {name} {asks} {lv} pending={myDraft?.fields ?? []}>
+<Impl {impl} {name} {asks} {lv} pending={myDraft?.fields ?? []} {pendingTo}>
   {#snippet act(a)}<span class="mt-acts" role="group" aria-label="Actions on {a.adapter ?? 'this binding'}">{#each a.envs as e (e)}{@const l = e ? `Change the override for ${e}` : 'Change the default adapter'}<button type="button" class="btn sm" data-bind-edit={e || 'default'} data-propose={prop ? '1' : undefined} disabled={!!blocked} title={blocked || undefined} onclick={() => open(e, impl.adapters.find((b) => (b.environment ?? '') === e && !b.class))}>{l}</button>{' '}{/each}</span>{/snippet}
   {#snippet detail(a)}{#if a.adapter && firstOf[a.adapter] === a.key}<CanonEdit kind="adapter" name={a.adapter} />{/if}{/snippet}
   {#snippet none()}<button type="button" class="btn sm" data-bind-edit="default" data-propose={prop ? '1' : undefined} disabled={!!blocked} title={blocked || undefined} onclick={() => open('')}>Change adapter</button>{/snippet}

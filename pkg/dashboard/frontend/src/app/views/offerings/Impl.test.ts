@@ -316,13 +316,15 @@ it('reads the open draft: pending badges and a dialog that starts from its value
   session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
   (await import('../../data/core.ts')).forget();
   vi.spyOn(api, 'blockDrafts').mockResolvedValue({ drafts: [{ id: 'd1', kind: 'offering', name: 'postgresql', author: 'alice@example.com', authorSource: 'reviewed', actorClass: 'person', intentDigest: 'sha256:a', createdAt: '', expiresAt: '',
-    fields: ['adapter', 'allowedAccounts'], baseDigest: 'sha256:1', set: { allowedAccounts: ['123456789012'] }, notPublishable: 'you planned this draft yourself' }], hidden: 0, asOf: '' } as never);
+    fields: ['adapter', 'allowedAccounts'], baseDigest: 'sha256:1', set: { allowedAccounts: ['123456789012'], adapter: 'oci://r/aws-rds:2.0.0@sha256:z' }, notPublishable: 'you planned this draft yourself' }], hidden: 0, asOf: '' } as never);
   try {
     at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } });
     const t = at(ImplEdit as never, { impl, name: 'postgresql', owner: 'infra-data' });
     for (let i = 0; i < 4; i++) await settle();
     expect(t.querySelector('#off-accounts [data-pending-draft]')).not.toBeNull();
     expect(t.querySelectorAll('[data-impl-row] [data-pending-draft]').length).toBe(1);
+    // cold test 18 R18-18: the pill sits on the adapter the draft changes and says from and to
+    expect(t.querySelector('[data-impl-row] [data-pending-draft]')!.textContent).toMatch(/ → aws-rds.*, pending in your draft$/);
     t.querySelector<HTMLButtonElement>('[data-accounts-edit]')!.click(); flushSync();
     const dlg = document.querySelector('[role=dialog]')!;
     expect(dlg.querySelector('[data-draft-start]')!.textContent).toContain('Change adapter and allowed accounts of offering postgresql');
