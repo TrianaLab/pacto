@@ -808,6 +808,9 @@
 
   // ── keyboard: Enter on a block starts a connection, Tab walks the lit targets, Enter joins, Esc cancels, Delete removes ──
   // arrows move along the ground's axes, a cell a press (Shift: three)
+  // the claims a block attached to what the service uses changes: each claim of the block it is attached to
+  // (an attach is one unordered pair: either end may be stored first)
+  const attachedClaims = (n: CNode) => (n.kind === 'offering' && attachable(n.offering, P) ? c.edges.filter((a) => a.kind === 'attach' && (a.from === n.id || a.to === n.id)).map((a) => (a.from === n.id ? a.to : a.from)) : []).flatMap((t) => c.edges.filter((e) => e.kind === 'claim' && e.to === t));
   // U28: where a block's How is it made? opens, one level down ('' for a service, made of the blocks it uses)
   const madeHref = (n?: CNode) => (n?.kind === 'offering' && n.offering ? stepDownHref(n.offering, nav.hash, scope) : '');
   function key(e: KeyboardEvent, nid: string): boolean {
@@ -1127,6 +1130,8 @@
 
 <!-- cold test 13 M5: what each attach action adds on the block, from its offering's catalog summary (one rule for every attachable) -->
 {#snippet attachWhy(n: CNode)}{@const why = attachActs(n).map((a) => [a, palette.find((p) => p.offering === a)?.sum ?? ''] as const).filter(([, w]) => w)}{#if why.length}<ul class="more cb-attachwhy">{#each why as [a, w] (a)}<li data-cb-attachwhy={a}>{a} on {n.name}: {w}</li>{/each}</ul>{/if}{/snippet}
+<!-- What the app receives over one claim: the one list (ConnectionEnv) a connection's panel and an attached block's panel draw -->
+{#snippet appGets(e: CEdge)}{@const t = node(c, e.to)}{@const f = node(c, e.from)}{#if t}<ConnectionEnv {c} edge={e} offering={t.offering ?? ''} fam={offs.find((o) => o.n === t.offering)?.fam ?? ''} {env} envs={runsIn} domain={f?.name === scope ? model?.domain ?? '' : ''} disabled={!can} onchange={(m) => edit(() => { const x = c.edges.find((y) => y.id === e.id); if (!x) return; x.env = m; const tt = x.pub ? node(c, x.to) : undefined; if (tt) tt.changed = true; })} />{/if}{/snippet}
 {#snippet depAdd(k: string, f: JsonSchema)}{@const dep = f['x-pacto-dependency']}{#if dep && !f.enum?.length && depAddable(dep)}<p class="more" data-cb-nodep={dep}>{scope} has no {dep} yet. <button type="button" class="linkb" data-cb-adddep={dep} onclick={() => addDep(selN!, k, dep)}>Add one</button></p>{/if}{/snippet}
 <!-- Build > A service, level 1 (the three doors): its page of its own names its level; the service page's Edit has its own trail -->
 {#if !embedded}<Crumb parts={[['Build', '#/build'], [doorOf('service').t]]} level={1} />{/if}
@@ -1227,12 +1232,15 @@
       {:else if can}<button type="button" class="btn danger sm" data-cb-rmedge="1" onclick={() => dropEdge(selEdge.id)}>Remove connection</button>{/if}
       <!-- what it runs and Detach first, then what the app receives: the status is never below the fold (cold test 2 M4) -->
       {#if selEdge.kind === 'route' && eb && !selEdge.pub}<PublicAddress lines={addrOf(selEdge, eb.name)} one={!tunable(offOfAddr(selEdge), 'host')} gw={eb.name} facts={gwFacts[eb.name]} disabled={!can} onset={(e, h) => setAddr(selEdge, eb.name, e, h)} />{/if}
-      {#if selEdge.kind === 'claim' && eb}<ConnectionEnv {c} edge={selEdge} offering={eb.offering ?? ''} fam={offs.find((o) => o.n === eb.offering)?.fam ?? ''} {env} envs={runsIn} domain={ea?.name === scope ? model?.domain ?? '' : ''} disabled={!can} onchange={(m) => edit(() => { const x = c.edges.find((y) => y.id === selEdge.id); if (!x) return; x.env = m; const t = x.pub ? node(c, x.to) : undefined; if (t) t.changed = true; })} />{/if}
+      {#if selEdge.kind === 'claim' && eb}{@render appGets(selEdge)}{/if}
     {:else if selN}
       <button type="button" class="linkb more" data-cb-back="1" onclick={() => (sel = '')}>‹ Your changes</button>
       <h2 class="h4" data-cb-paneltitle>{selN.name}{#if kindSaid(selN.name, kindOf(selN))}<span class="more">{` · ${kindOf(selN)}`}</span>{/if}</h2>
       <!-- U28: every box names its level and steps down to how it is made, with the way back to this builder -->
       <StepDown n={1} what={selN.kind === 'offering' && selN.offering ? selN.offering : selN.name} href={madeHref(selN)} lead={madeHref(selN) ? `Here you set how ${scope || 'the service'} uses ${selN.name}.` : ''} />
+      <!-- cold test 17 C1: a block attached to what a service uses (a certificate on its database) changes what the app receives;
+           its panel draws that connection's one list, what Pacto delivers and what you add, as soon as it is attached -->
+      {#each attachedClaims(selN) as ce (ce.id)}<details class="cb-appgets" data-cb-appgets={node(c, ce.to)?.name} open={!selN.pub}><summary class="h4">What changes for your app</summary>{@render appGets(ce)}</details>{/each}
       <div class="cb-tabs" role="tablist">{#each [['settings', 'Settings'], ...(renderOf(selN).length ? [['produces', 'Produces']] : []), ['live', 'Live']] as [k, t] (k)}<button type="button" role="tab" class="chip" aria-selected={tab === k} data-cb-tab={k} onclick={() => (tab = k as typeof tab)}>{t}</button>{/each}</div>
       {#if tab === 'settings'}
         <!-- a required value the block lacks, said as it opens and above its form, published or not (cold test 5 C17) -->

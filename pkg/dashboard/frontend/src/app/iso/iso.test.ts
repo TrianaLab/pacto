@@ -403,7 +403,8 @@ describe('labels at a minimum size (cold test 3, M12)', () => {
     const L = scene(crowd());
     expect(L.nodes.filter((n) => !n.plate || n.plate.cls.includes('hide')), 'every name drawn').toEqual([]);
     expect(scene({ ...crowd(), keep: false }).nodes.some((n) => n.plate?.cls.includes('hide')), 'elsewhere a crowded name waits for hover').toBe(true);
-    expect(L.cut.match(/M/g)!.length, 'the hit areas\' clip holds a hole for each model and its ring').toBe(1 + 2 * 4);
+    // cold test 17 M2: and for each name it draws, so a conduit's hit area never takes a click on a block's name
+    expect(L.cut.match(/M/g)!.length, 'the hit areas\' clip holds a hole for each model, its ring and its plate').toBe(1 + 3 * 4);
   });
 });
 

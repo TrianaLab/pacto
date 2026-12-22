@@ -56,4 +56,19 @@ test.describe('UC-SERVICE-BUILD', () => {
     expect(await page.evaluate(() => location.hash)).toBe(href);
     await expect(view(page).locator('.crumb [data-bk-level="2"]')).toBeVisible({ timeout: 30_000 });
   });
+
+  test('[UC-SERVICE-BUILD] edge: r17 C1 a certificate attached to the database shows, right away in its own panel, what changes for the app: what Pacto delivers and what you add', async ({ page }) => {
+    await open(page, BUILD); await ready(page);
+    await pal(page, 'postgresql');
+    await named(page, 'postgresql').click();
+    await pal(page, 'certificate');
+    const pick = view(page).locator('[data-cb-choice="postgresql"]');
+    if (await pick.count()) await pick.click();
+    await named(page, 'certificate').click();
+    const gets = view(page).locator('[data-cb-appgets="postgresql"]');
+    await expect(gets).toHaveAttribute('open', '');
+    await expect(gets.locator('[data-cb-conn-pacto]')).toBeVisible({ timeout: 20_000 });
+    await expect(gets.locator('[data-cb-conn-tls] [data-cb-tls-you]'), 'the manual step shows at attach, never only on reopening the connection').toBeVisible({ timeout: 20_000 });
+    await expect(gets.locator('[data-cb-tls-vars]')).toContainText('Pacto does not edit your workload');
+  });
 });
