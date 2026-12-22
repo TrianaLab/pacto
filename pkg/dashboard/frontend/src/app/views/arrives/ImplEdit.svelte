@@ -39,7 +39,8 @@
   // through the one ownership rule (changeBlocked): who may not change it sees each control disabled with the reason
   // users: how many services use the offering, null when unread; envs: the environments it is available in (cold test 15
   // C14: the adapter choice says what it moves)
-  let { impl, name, bind = '', asks = '', owner = PLATFORM, users = null, envs = [] }: { impl: Implementation; name: string; bind?: string | null; asks?: string; owner?: string; users?: number | null; envs?: string[] } = $props();
+  // lv: the level the page shows in place (U28), 2 to 5
+  let { impl, name, bind = '', asks = '', owner = PLATFORM, users = null, envs = [], lv = 2 }: { impl: Implementation; name: string; bind?: string | null; asks?: string; owner?: string; users?: number | null; envs?: string[]; lv?: number } = $props();
   // the environments a binding applies in: its own, else every available one with no adapter of its own
   const appliesIn = (e: string) => (e ? [e] : envs.filter((x) => !impl.adapters.some((b) => b.environment === x)));
   // cold test 11 B5: who may not change it proposes the change instead (kit/propose.ts); only an agent sees them disabled.
@@ -185,7 +186,7 @@
   <div class="actions">{#if plan?.intentDigest && !done}<button type="button" class="btn primary" data-bind-pub="1" disabled={busy} onclick={publish}>{prop ? proposeVerb(prop) : `Publish the ${what}`}</button>{:else if !done}<button type="button" class="btn primary" data-bind-plan="1" disabled={busy || (mode === 'adapter' && !env && !ref.trim()) || unchanged} onclick={preview}>Plan the change</button>{/if}<AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button>{#if mode === 'adapter' && !env && !ref.trim()}<span class="more" data-why-disabled>Pick an adapter to plan the change.</span>{:else if unchanged && !done}<span class="more" data-why-disabled>This is what {name} binds now: pick another adapter or change a value to plan a change.</span>{/if}</div>
 {/snippet}
 
-<Impl {impl} {name} {asks} pending={myDraft?.fields ?? []}>
+<Impl {impl} {name} {asks} {lv} pending={myDraft?.fields ?? []}>
   {#snippet act(a)}<span class="mt-acts" role="group" aria-label="Actions on {a.adapter ?? 'this binding'}">{#each a.envs as e (e)}{@const l = e ? `Change the override for ${e}` : 'Change the default adapter'}<button type="button" class="btn sm" data-bind-edit={e || 'default'} data-propose={prop ? '1' : undefined} disabled={!!blocked} title={blocked || undefined} onclick={() => open(e, impl.adapters.find((b) => (b.environment ?? '') === e && !b.class))}>{l}</button>{' '}{/each}{#if a.adapter && firstOf[a.adapter] === a.key}<CanonEdit kind="adapter" name={a.adapter} />{/if}</span>{/snippet}
   {#snippet none()}<button type="button" class="btn sm" data-bind-edit="default" data-propose={prop ? '1' : undefined} disabled={!!blocked} title={blocked || undefined} onclick={() => open('')}>Change adapter</button>{/snippet}
   {#snippet accounts()}<button type="button" class="btn sm" data-accounts-edit="1" data-propose={prop ? '1' : undefined} disabled={!!blocked} title={blocked || undefined} onclick={openAccounts}>Change allowed cloud accounts</button>{/snippet}

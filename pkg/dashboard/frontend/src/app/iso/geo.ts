@@ -305,12 +305,12 @@ export function scene(sc: Scene, ls = 1): Layout {
   // keep (cold test 5 C15): a plate that would touch moves up, then beside its model, by its own size; past those it draws
   // where it is, never hidden
   const NUDGE = [[0, -1], [-0.6, -1], [0.6, -1], [0, -2], [-1.1, 0], [1.1, 0]];
-  const plate: Record<number, OPlate> = {}; for (const i of order) { const n = nodes[i]; if (!labels || n.plate === false) continue; const { sx, sy, s } = NQ[i];
+  const plate: Record<number, OPlate> = {}; const plq: Q[] = []; for (const i of order) { const n = nodes[i]; if (!labels || n.plate === false) continue; const { sx, sy, s } = NQ[i];
     const NL = plateLines(n.name); const w = Math.max(...NL.map((l) => tw(l, 'name')), tw(n.kl || '', 'kl')) + ((n.glyph ?? ST_G[n.state]) ? 32 : 18); const ph = 19 + (NL.length - 1) * 13 + (n.kl ? 13 : 0);
     let px = sx - (w * ls) / 2, top = sy - (1.15 * U + 6) * s - ph * ls, q = rectQ(px, top, w * ls, ph * ls);
     let hide = occ.hit(grow(q, 2), 'n' + n.id);
     if (hide && sc.keep) { const at = NUDGE.map(([dx, dy]) => [px + dx * (w * ls + 4), top + dy * (ph * ls + 4)]).find(([x, y]) => !occ.hit(grow(rectQ(x, y, w * ls, ph * ls), 2), 'n' + n.id)); if (at) { [px, top] = at; q = rectQ(px, top, w * ls, ph * ls); } hide = false; }
-    if (!hide) { occ.add(q); vbq.push(q); }
+    if (!hide) { occ.add(q); vbq.push(q); plq.push(q); }
     plate[i] = { cls: `pl${hide ? ' hide' : ''}${n.quiet ? ' q' : ''}`, tf: `translate(${f1(px)},${f1(top)})${ls !== 1 ? ` scale(${+ls.toFixed(3)})` : ''}`, w: f1(w), ph, text: NL[0], ...(NL[1] ? { text2: NL[1] } : {}), kl: n.kl || undefined, ...(n.kl ? { ky: 27 + (NL.length - 1) * 13 } : {}), g: n.glyph ?? ST_G[n.state], gx: f1(w - 11) }; }
   // 4. edge labels slide along their conduit to the first free spot
   const ED = EP.map(({ e, pp, d }): OEdge => {
@@ -336,9 +336,10 @@ export function scene(sc: Scene, ls = 1): Layout {
   let a = Infinity, b = Infinity, c = -Infinity, dd = -Infinity; for (const q of vbq) { const [x0, y0, x1, y1] = aabb(q); a = Math.min(a, x0); b = Math.min(b, y0); c = Math.max(c, x1); dd = Math.max(dd, y1); }
   if (!vbq.length) { a = b = 0; c = dd = 100; }
   const pad = 28; const vb = [a - pad, b - pad, c - a + 2 * pad, dd - b + 2 * pad].map(f1);
-  // the hit areas' clip: the whole drawing less each model's silhouette and its ring (IsoStage draws the ring here)
+  // the hit areas' clip: the whole drawing less each model's silhouette, its ring (IsoStage draws the ring here) and its
+  // plate (cold test 17 M2: a conduit's hit area over a block's name took the click meant for the block)
   const hole = (x: number, y: number, w: number, h: number) => `M${f1(x)},${f1(y)}h${f1(w)}v${f1(h)}h${f1(-w)}Z`;
-  const cut = `M${f1(a - 1e4)},${f1(b - 1e4)}H${f1(c + 1e4)}V${f1(dd + 1e4)}H${f1(a - 1e4)}Z` + nodes.map((n, i) => { const { sx, sy, s } = NQ[i]; const [rx, ry] = P((n.x ?? 0) + 0.55, (n.y ?? 0) - 0.55, 0.3); return hole(sx - 0.56 * U * s, sy - 1.15 * U * s, 1.12 * U * s, 1.5 * U * s) + hole(rx - 13, ry - 13, 26, 26); }).join('');
+  const cut = `M${f1(a - 1e4)},${f1(b - 1e4)}H${f1(c + 1e4)}V${f1(dd + 1e4)}H${f1(a - 1e4)}Z` + nodes.map((n, i) => { const { sx, sy, s } = NQ[i]; const [rx, ry] = P((n.x ?? 0) + 0.55, (n.y ?? 0) - 0.55, 0.3); return hole(sx - 0.56 * U * s, sy - 1.15 * U * s, 1.12 * U * s, 1.5 * U * s) + hole(rx - 13, ry - 13, 26, 26); }).join('') + plq.map((q) => { const [x0, y0, x1, y1] = aabb(q); return hole(x0, y0, x1 - x0, y1 - y0); }).join('');
   return { vb, plats: PS, edges: ED, nodes: ND, flags: FL, occ: occ.all, cut };
 }
 

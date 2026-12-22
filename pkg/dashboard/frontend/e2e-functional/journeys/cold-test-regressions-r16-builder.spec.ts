@@ -1,7 +1,6 @@
 // Cold test round 16 and unified audit round 1, the builder lane: a certificate's workload snippet has one tab per
-// environment with its literal Secret (B1) and is an open to-do on Review (C1), every box steps down one level with a
-// breadcrumb back (U28), Build leads with New service (C15), Build a service asks Which service? before resuming a draft
-// (U29) and ?adopt= seeds a found workload with its proposed owner and calls (U10).
+// environment with its literal Secret (B1) and is an open to-do on Review (C1), Build leads with New service (C15), Build a
+// service asks Which service? before resuming a draft (U29) and ?adopt= seeds a found workload with its proposed owner and calls (U10).
 import { type Page } from '@playwright/test';
 import { test, expect, open, view, settled, LIVE } from './lib';
 
@@ -40,24 +39,6 @@ test.describe('UC-SERVICE-BUILD', () => {
     // Review: the workload change is an open to-do naming both TLS variables, never "found no problem"
     await view(page).locator('[data-cf-review]').click();
     await expect(page.getByText(/Pacto does not edit your workload: until the workload of payments-webhooks mounts .* reads POSTGRESQL_SSLROOTCERT and POSTGRESQL_TLS_URI/), 'an open to-do, never found no problem').toBeVisible({ timeout: 30_000 });
-  });
-
-  test('[UC-SERVICE-BUILD] edge: U28 a box steps down to how it is made, and the page one level down leads back to the builder', async ({ page }) => {
-    await open(page, BUILD); await ready(page);
-    await pal(page, 'postgresql');
-    await named(page, 'postgresql').click();
-    const step = view(page).locator('[data-cb-stepdown="1"]');
-    await expect(step).toContainText('Level 1: service.');
-    await expect(step).toContainText('One level down, the offering');
-    await step.locator('[data-cb-stepdown-go]').click();
-    await settled(page);
-    await expect(view(page).locator('.crumb [data-bk-level="2"]')).toBeVisible({ timeout: 30_000 });
-    // levels 3 to 5 are named where they are changed
-    await expect(view(page).locator('[data-accounts]')).toContainText('Level 5, producer and scope', { timeout: 30_000 });
-    const back = view(page).locator('.crumb a', { hasText: SVC });
-    await expect(back).toBeVisible();
-    await back.click(); await settled(page);
-    await ready(page);
   });
 
   test('[UC-SERVICE-BUILD] edge: r16 C15 Build leads with New service and an empty builder shows the starts in the main area', async ({ page }) => {

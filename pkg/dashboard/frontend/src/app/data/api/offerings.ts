@@ -50,8 +50,10 @@ export function offeringCounts(c: Pick<Catalog, 'offerings' | 'offTotal' | 'req'
   const declared = c.offerings.filter((o) => o.prov === 'declared');
   return { all: Math.max(c.offTotal, declared.length), mine: c.req?.total ?? declared.filter((o) => o.requestable).length };
 }
-export const offeringCountSaid = (n: { all: number; mine: number }) =>
-  `You can add ${n.mine === n.all ? (n.all === 1 ? 'it' : `all ${n.all}`) : `${n.mine} of the ${n.all}`} offering${n.all === 1 ? '' : 's'} the platform offers to your services${n.mine < n.all ? '; the rest are under Not available to you' : ''}.`;
+// (here: the page draws the Not available to you fold; cold test 17 M9: Build > The catalog named a section it lacks, so
+// elsewhere the sentence says where that section is)
+export const offeringCountSaid = (n: { all: number; mine: number }, here = true) =>
+  `You can add ${n.mine === n.all ? (n.all === 1 ? 'it' : `all ${n.all}`) : `${n.mine} of the ${n.all}`} offering${n.all === 1 ? '' : 's'} the platform offers to your services${n.mine < n.all ? `; the rest are under Not available to you${here ? '' : ' on Offerings'}` : ''}.`;
 // cold test 15 C14: what an adapter change moves, counted: "64 services move, in test and prod"; a count Pacto did not read
 // never shows
 // cold test 17 C16: the count is over the scope the dialog states: with every environment in scope, every user moves; with

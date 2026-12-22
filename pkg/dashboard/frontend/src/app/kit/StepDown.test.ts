@@ -1,0 +1,69 @@
+// U28 (unified audit round 1): every builder box and every level of an offering's How it is built says what its level
+// changes in plain words and steps down one level in place, with the way back on the breadcrumb.
+import { it, expect, afterEach } from 'vitest';
+import { mount, unmount, flushSync } from 'svelte';
+import StepDown from './StepDown.svelte';
+import BuildLevel from './BuildLevel.svelte';
+import { stepDownHref, stepDownCrumb, levelOf, levelName } from './kit.ts';
+import { BUILD_LEVELS } from './vocab.ts';
+
+let app: ReturnType<typeof mount> | undefined;
+afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
+
+it('a box says what its level changes, offers How is this made? and what the level below changes, with no level number', () => {
+  const href = stepDownHref('postgresql', '#/services/pay?edit=1&env=test', 'pay');
+  app = mount(StepDown, { target: document.body, props: { n: 1, what: 'postgresql', href } }); flushSync();
+  const p = document.querySelector('[data-cb-stepdown="1"]')!;
+  expect(p.textContent).toBe(`The service: ${BUILD_LEVELS[0][1]}. How is this made? One level down, the offering: ${BUILD_LEVELS[1][1]}.`);
+  expect(p.textContent).not.toMatch(/Level \d/);
+  const a = p.querySelector<HTMLAnchorElement>('[data-cb-stepdown-go]')!;
+  expect(a.getAttribute('href')).toBe('#/build/offer/postgresql?tab=built&back=%23%2Fservices%2Fpay%3Fedit%3D1%26env%3Dtest&from=pay');
+  expect(a.getAttribute('aria-describedby')).toBe('cb-stepdown-1');
+});
+
+it('each level below the offering is one address of the same page, and the deepest has no step down', () => {
+  for (const n of [3, 4, 5]) expect(new URLSearchParams(stepDownHref('pg', '#/services/pay?edit=1', 'pay', n).split('?')[1]).get('lv')).toBe(String(n));
+  expect(stepDownHref('pg', '', '', 9)).toContain('lv=5');
+  expect(levelOf(new URLSearchParams('lv=4'))).toBe(4);
+  expect(levelOf(new URLSearchParams('lv=x'))).toBe(2);
+  expect(levelOf(new URLSearchParams('lv=1'))).toBe(2);
+  expect(levelOf(new URLSearchParams('lv=8'))).toBe(5);
+  app = mount(StepDown, { target: document.body, props: { n: 5, what: '' } }); flushSync();
+  expect(document.querySelector('[data-cb-stepdown="5"]')!.textContent).toBe(`The producer and scope: ${BUILD_LEVELS[4][1]}. The deepest level.`);
+  expect(document.querySelector('[data-cb-stepdown-go]')).toBeNull();
+});
+
+it('the trail runs from the service stepped down from, through the offering, to the level shown, each earlier level a link back', () => {
+  const q = (n: number) => new URLSearchParams(stepDownHref('postgresql', '#/services/pay?edit=1', 'pay', n).split('?')[1]);
+  expect(stepDownCrumb(q(2))).toEqual([['A service', '#/build/service'], ['pay', '#/services/pay?edit=1']]);
+  expect(stepDownCrumb(q(2), 'postgresql')).toEqual([['A service', '#/build/service'], ['pay', '#/services/pay?edit=1'], ['postgresql', '']]);
+  expect(stepDownCrumb(q(5), 'postgresql')).toEqual([['A service', '#/build/service'], ['pay', '#/services/pay?edit=1'],
+    ['postgresql', stepDownHref('postgresql', '#/services/pay?edit=1', 'pay', 2)], [levelName(3), stepDownHref('postgresql', '#/services/pay?edit=1', 'pay', 3)],
+    [levelName(4), stepDownHref('postgresql', '#/services/pay?edit=1', 'pay', 4)], ['Producer and scope', '']]);
+  // only an address inside the app leads back, and a page reached from the catalog leads back there
+  expect(stepDownCrumb(new URLSearchParams('back=https://evil.example&from=pay'))).toEqual([['The catalog', '#/build/catalog']]);
+  expect(stepDownCrumb(new URLSearchParams('tab=built&lv=3&back=https://evil.example&from=pay'), 'pg')).toEqual([['The catalog', '#/build/catalog'], ['pg', '#/build/offer/pg?tab=built'], ['Interface', '']]);
+  expect(stepDownCrumb(new URLSearchParams(''))).toEqual([['The catalog', '#/build/catalog']]);
+});
+
+it('a block a service uses says what this screen sets, never that it is the service', () => {
+  app = mount(StepDown, { target: document.body, props: { n: 1, what: 'postgresql', href: '#/x', lead: 'Here you set how pay uses postgresql.' } }); flushSync();
+  expect(document.querySelector('[data-cb-stepdown]')!.textContent).toBe(`Here you set how pay uses postgresql. How is this made? One level down, the offering: ${BUILD_LEVELS[1][1]}.`);
+});
+
+it('a service box says where to step down from, with no link of its own', () => {
+  app = mount(StepDown, { target: document.body, props: { n: 1, what: 'pay' } }); flushSync();
+  expect(document.querySelector('[data-cb-stepdown]')!.textContent).toBe(`The service: ${BUILD_LEVELS[0][1]}. Select a block pay uses to see how it is made.`);
+  expect(document.querySelector('[data-cb-stepdown-go]')).toBeNull();
+});
+
+it('the breadcrumb tag names the level in plain words, never a number or What is a level?', () => {
+  for (const n of [1, 2, 3, 4, 5] as const) {
+    app = mount(BuildLevel, { target: document.body, props: { n } }); flushSync();
+    expect(document.querySelector(`[data-bk-level="${n}"]`)!.textContent).toBe(`Here: the ${BUILD_LEVELS[n - 1][0]}`);
+    unmount(app); app = undefined;
+  }
+  app = mount(BuildLevel, { target: document.body, props: { n: 'platform' } }); flushSync();
+  expect(document.querySelector('[data-bk-level]')!.textContent).toBe('Here: the platform');
+  expect(document.querySelector('details, summary')).toBeNull();
+});
