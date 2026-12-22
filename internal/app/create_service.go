@@ -25,7 +25,6 @@ import (
 
 	"github.com/trianalab/pacto/v5/internal/discover"
 	"github.com/trianalab/pacto/v5/internal/pactify"
-	"github.com/trianalab/pacto/v5/internal/shellquote"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
@@ -33,6 +32,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/oci"
 	"github.com/trianalab/pacto/v5/pkg/orgindex"
 	"github.com/trianalab/pacto/v5/pkg/semver"
+	"github.com/trianalab/pacto/v5/pkg/shellquote"
 	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
