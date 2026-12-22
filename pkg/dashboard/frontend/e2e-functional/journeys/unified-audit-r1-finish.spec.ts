@@ -2,7 +2,7 @@
 // that fixes its class (docs/superpowers/plans/2026-12-21-unified-audit-round-1.md).
 import fs from 'fs';
 import * as yaml from 'js-yaml';
-import { test, expect, open, view } from './lib';
+import { test, expect, open, view, api } from './lib';
 
 test.describe('UC-AUDIT', () => {
   test('[UC-AUDIT] edge: U39 the CSV export writes every time on the reader clock with its offset', async ({ page }) => {
@@ -23,7 +23,8 @@ test.describe('UC-AUDIT', () => {
     await expect(dec, 'the approval of the same version').toBeVisible();
     await dec.click();
     await expect(view(page).locator('.aud-dec li[data-aud-dec="promoted"]').first(), 'and back to the promotion').toBeVisible();
-    await open(page, '#/audit');
+    // the whole log (Showing: Everything), so the Where list holds the environments of every team's events
+    await open(page, '#/audit?show=all');
     await view(page).locator('[data-lbx="af-env"] .lbx-btn').click();
     await page.locator('#af-env-o1').click();
     await page.keyboard.press('Escape');
@@ -101,19 +102,39 @@ test.describe('UC-METRICS', () => {
 });
 
 test.describe('UC-ENVIRONMENTS', () => {
-  test('[UC-ENVIRONMENTS] edge: U11 each step\'s ◆ count is the gates the platform map\'s code declares, a skipped column is never crossed, and production has one name', async ({ page }) => {
+  // U11: one rule for every step's gates. ◆ the gates the platform map's YAML declares, ◇ the gates the services' Stages
+  // add; each step's card lists exactly those, and both match the YAML plus the Stages (the environments read)
+  test('[UC-ENVIRONMENTS] edge: U11 every step draws its platform gates and the gates services added, drawn = counted = YAML plus Stages', async ({ page }) => {
     await open(page, '#/build/advanced');
     const doc = yaml.load(await view(page).locator('#cv-src').inputValue()) as { ladders: { name: string; path: string[]; gates?: Record<string, string[]> }[] };
-    const declared = new Map<string, number>();
-    for (const l of doc.ladders) for (const [k, v] of Object.entries(l.gates ?? {})) declared.set(`${l.name}|${k}`, v.length);
+    const env = (await api(page, 'GET', '/api/delivery/environments')).body as { ladders: { id: string; name: string; segments: { from: string; to: string; gates: { type: string; block?: string }[] }[] }[] };
+    // the Stages' gates a release check counts, one per name as the rows draw them (an error budget is Progressive rollout)
+    const NAME: Record<string, string> = { budget: 'waves' }, AFTER = ['soak', 'verify'];
+    const src = (lid: string, step: string) => {
+      // a ladder no Stage follows yet is the YAML's alone: its gates are the map's, none added by a service
+      const l = env.ladders.find((x) => x.id === lid), [a, b] = step.split('>');
+      const gs = (l?.segments.find((x) => x.from === a && x.to === b)?.gates ?? []).filter((g) => !AFTER.includes(g.type));
+      const y = doc.ladders.find((x) => (l ? x.name === l.name : x.path.join('>') === lid));
+      const plat = new Set((y?.gates?.[step] ?? []).map((n) => gs.find((g) => g.block === n)?.type ?? n).map((t) => NAME[t] ?? t));
+      return { plat: plat.size, svc: new Set(gs.filter((g) => !g.block).map((g) => NAME[g.type] ?? g.type).filter((t) => !plat.has(t))).size };
+    };
     await open(page, '#/build/path');
-    const marks = await view(page).locator('[data-mgate]').evaluateAll((ms) => ms.map((m) => [m.getAttribute('data-mgate') ?? '', (m.querySelector('[aria-hidden=true]')?.textContent ?? '').replace(/\D+/g, '')]));
+    const marks = await view(page).locator('[data-mgate] [data-mplat]').evaluateAll((ms) => ms.map((m) => [m.closest('[data-mgate]')!.getAttribute('data-mgate')!, Number(m.getAttribute('data-mplat')), Number(m.getAttribute('data-msvc')), m.textContent ?? ''] as const));
     expect(marks.length, 'the map draws its steps').toBeGreaterThan(0);
+    expect(marks.some(([id, , svc]) => !id.startsWith('test>prod:') && svc > 0), 'a ladder the YAML gives no gates still draws the gates its Stages add').toBe(true);
+    for (const [id, plat, svc, text] of marks) {
+      const i = id.lastIndexOf(':'), lid = id.slice(0, i), step = id.slice(i + 1);
+      expect({ plat, svc }, `${id}: counted = the YAML plus the Stages`).toEqual(src(lid, step));
+      expect(text, `${id}: the mark draws each kind`).toBe([plat || !svc ? `◆ ${plat}` : '', svc ? `◇ ${svc}` : ''].filter(Boolean).join(' '));
+      await view(page).locator(`[data-mgate="${id}"]`).click();
+      const card = view(page).locator('.mt-card');
+      await expect(card.locator(`[data-gplat="${lid}"]`), `${id}: its card`).toBeVisible();
+      expect(await card.locator(`[data-gplat="${lid}"] > li:not(.more)`).count(), `${id}: drawn platform gates`).toBe(plat);
+      expect(await card.locator(`[data-gsvc="${lid}"] > li`).count(), `${id}: drawn gates added by services`).toBe(svc);
+      await card.locator('[data-mup]').click();
+    }
     const names = doc.ladders.map((l) => l.name);
     expect(names.some((n) => /production/.test(n)) || doc.ladders.some((l) => l.path.includes('production') && l.path.includes('prod')), 'one name for production').toBe(false);
-    const total = [...declared.values()].reduce((a, b) => a + b, 0);
-    const drawn = marks.reduce((a, [, n]) => a + (Number(n) || 0), 0);
-    expect(drawn, 'the ◆ counts add up to the gates the code declares').toBe(total);
   });
 });
 
@@ -224,5 +245,76 @@ test.describe('UC-SERVICE', () => {
     await expect(n).toHaveAttribute('data-unknown-params', 'nosuchparam', { timeout: 10_000 });
     await n.locator('a').click();
     await expect(page).not.toHaveURL(/nosuchparam/);
+  });
+});
+
+test.describe('UC-AUDIT', () => {
+  // U37: the Audit log reads the one Showing scope every scoped page reads, through the same selector
+  test('[UC-AUDIT] edge: U37 the Audit log reads the Showing scope: a team\'s log holds the events of its services', async ({ page }) => {
+    await open(page, '#/audit?show=all');
+    await expect(view(page).locator('.show-f .show-btn'), 'the one scope selector').toBeVisible();
+    const total = (h: string) => Number((h.match(/^([\d,]+) event/)?.[1] ?? '0').replace(/,/g, ''));
+    const all = total(await view(page).locator('#aud-h').innerText());
+    expect(all, 'the whole log').toBeGreaterThan(0);
+    const owners = (await api(page, 'GET', '/api/fleet/entities?kinds=owner&limit=10')).body as { entities?: { label: string }[] };
+    let narrower = false;
+    for (const t of (owners.entities ?? []).map((o) => o.label).filter(Boolean).slice(0, 6)) {
+      await open(page, `#/audit?show=${encodeURIComponent(t)}`);
+      await expect(view(page).locator('.show-f .show-btn')).toContainText(t);
+      const n = total(await view(page).locator('#aud-h').innerText());
+      const want = (await api(page, 'GET', `/api/audit?limit=1&scope=teams&teams=${encodeURIComponent('team:' + t)}`)).body as { total: number };
+      expect(n, `${t}: the page counts what the API counts for the team`).toBe(want.total);
+      expect(n, `${t}: never more than the whole log`).toBeLessThanOrEqual(all);
+      if (n < all) narrower = true;
+    }
+    expect(narrower, 'a team\'s log is narrower than the whole log').toBe(true);
+  });
+});
+
+test.describe('UC-SECURITY-LENS', () => {
+  test('[UC-SECURITY-LENS] edge: U37 the Security lens recolours the map: the services carrying an open advisory are drawn red', async ({ page }) => {
+    await open(page, '#/?show=all&lens=security');
+    const cv = view(page).locator('canvas#cv');
+    await expect(cv).toHaveAttribute('data-sec', /^\d+$/, { timeout: 15_000 });
+    expect(Number(await cv.getAttribute('data-sec')), 'carriers drawn').toBeGreaterThan(0);
+    await expect(cv).toHaveAttribute('aria-label', /Security lens: the \d+ services? that carry an open advisory are drawn red/);
+    await expect(view(page).locator('#modebar')).not.toContainText('does not colour');
+  });
+});
+
+test.describe('UC-OFFER-ACCEPT', () => {
+  // U42: a found offering (a Crossplane XRD) is listed in one place, The catalog's Bring in what you already run, and
+  // accepted on one path, its Build page's drawer; the create flow's old Accept address lands there with its query kept
+  test('[UC-OFFER-ACCEPT] edge: U42 a found XRD is brought in from The catalog and accepted on its Build page alone', async ({ page }) => {
+    await open(page, '#/build/catalog');
+    await expect(view(page).locator('[data-bk-accept="s3-bucket"]')).toHaveAttribute('href', '#/build/offer/s3-bucket?accept=1');
+    await open(page, '#/build/new?goal=offer&step=1');
+    await expect(view(page).locator('[data-cf-bringin] a')).toHaveAttribute('href', '#/build/catalog?open=bring-in');
+    await expect(view(page).locator('[data-cfpick="found|s3-bucket"]'), 'never listed a second time').toHaveCount(0);
+    await open(page, '#/build/new?goal=offer&step=1&use=s3-bucket&from=palette', { as: 'pat' }); // team platform offers it (flow audit C1)
+    await expect(page, 'the old Accept address, its query kept').toHaveURL(/#\/build\/offer\/s3-bucket\?accept=1&from=palette$/);
+    await expect(page.getByRole('dialog'), 'the one Declare drawer opens').toBeVisible({ timeout: 10_000 });
+  });
+});
+
+test.describe('UC-OFFER-ACCEPT', () => {
+  // maintainer finding (the U04 class): the Declare dialog's owner is the one entity picker, fed from the fleet: it lists the
+  // teams, starts at your team, refuses one that does not exist, and the version reads semver before anything is planned
+  test('[UC-OFFER-ACCEPT] edge: the Declare owner is picked from the teams Pacto reads and the version reads semver', async ({ page }) => {
+    await open(page, '#/build/offer/gcs-bucket?accept=1', { as: 'pat' });
+    const d = page.getByRole('dialog');
+    const owner = d.locator('[data-declf="owner"]');
+    await expect(owner, 'the one picker').toHaveAttribute('data-entity-pick', 'team');
+    await expect(owner, 'your own team first').not.toHaveValue('');
+    const teams = await d.locator('[data-entity-fld="team"] + datalist option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
+    expect(teams.length, 'it lists the teams').toBeGreaterThan(1);
+    await owner.fill('no-such-team-e2e');
+    await expect(d.locator('[data-code="ArgumentInvalid"]')).toContainText('No team is called no-such-team-e2e');
+    await expect(d.locator('[data-declare-plan]'), 'nothing is planned for a team that does not exist').toBeDisabled();
+    await owner.fill(teams[0]);
+    await d.locator('[data-declf="version"]').fill('v1');
+    await expect(d.locator('[data-declare-plan]'), 'a version that is not semver waits').toBeDisabled();
+    await d.locator('[data-declf="version"]').fill('1.0.0');
+    await expect(d.locator('[data-declare-plan]')).toBeEnabled();
   });
 });

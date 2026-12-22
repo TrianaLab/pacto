@@ -503,7 +503,7 @@ func (s *Service) revisionDraftWith(ctx context.Context, c block.Change, edit fi
 		return s.checkoutDraft(ctx, c, dir, edit)
 	}
 	caller := BlockCallerOf(ctx)
-	d := revisionDraft{repo: subjectRepo(c, caller.Declare.Registry)}
+	d := revisionDraft{repo: s.blockRepo(ctx, c, caller.Declare.Registry)}
 	if d.repo == "" {
 		return d, refusal.New(refusal.NoRegistry, "--registry", "an edited revision is published to your registry: pass --registry <host/path>")
 	}
@@ -571,6 +571,29 @@ func revisionUnread(repo string, err error) error {
 			WithMCP(`pacto_block_list {"registry":"` + reg + `","q":"` + name + `"}`)
 	}
 	return refusal.New(refusal.RegistryUnreadable, repo, err.Error())
+}
+
+// blockRepo is the repository of the published block c changes: its
+// subjectRepo, except that an interface or adapter named bare is the one the
+// organization index lists by that name under <registry>/interfaces/ or
+// <registry>/adapters/, where a catalog import puts it, so an interface
+// never resolves to the offering of the same name at <registry>/<name>
+// (unified audit U22). One the index does not list there keeps
+// <registry>/<name>, where a scratch interface is published.
+func (s *Service) blockRepo(ctx context.Context, c block.Change, registry string) string {
+	repo := subjectRepo(c, registry)
+	under := map[block.Kind]string{block.KindInterface: "/interfaces/", block.KindAdapter: "/adapters/"}[c.Kind]
+	if repo == "" || under == "" || strings.HasPrefix(c.Name, contract.OCIScheme) {
+		return repo
+	}
+	prefix := path.Dir(repo) + under
+	rd := s.IndexEntries(ctx, indexCandidates("", path.Dir(repo)+"/_"))
+	for _, e := range rd.entries {
+		if r, _, _ := strings.Cut(e.Bundle, "@"); e.Name == c.Name && strings.HasPrefix(r, prefix) {
+			return r
+		}
+	}
+	return repo
 }
 
 // subjectRepo is the repository of the service c names: an oci://

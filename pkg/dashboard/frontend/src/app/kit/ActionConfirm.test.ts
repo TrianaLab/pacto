@@ -8,7 +8,7 @@ import { ui } from '../ui.svelte.ts';
 let app: ReturnType<typeof mount> | undefined;
 afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
 const checks = [
-  { gate: 'waves', label: 'Progressive rollout', tri: "Can't tell", text: "Progressive rollout: Can't tell, at least 25% of the error budget remains. You accept it in the Approve dialog", why: 'at least 25% of the error budget remains' },
+  { gate: 'waves', label: 'Progressive rollout', tri: "Can't tell", text: "Progressive rollout: Can't tell, at least 25% of the error budget remains. The approver accepts it in the Approve dialog", why: 'at least 25% of the error budget remains' },
   { gate: 'check', label: 'Contract', tri: 'OK', text: 'Contract: OK' },
   { gate: 'person', label: 'Approval', tri: "Can't tell", text: 'Approval: waits for a person', wait: true },
 ];
@@ -45,5 +45,21 @@ describe('the confirm step accepts each gate it cannot tell', () => {
     const dlg = d.querySelector<HTMLElement>('[role=dialog]')!;
     expect(document.activeElement).toBe(dlg.querySelector('h2'));
     expect(dlg.scrollTop).toBe(0);
+  });
+});
+
+// cold test 16 C2: a dialog taller than the window casts a shadow over its foot while more of it is below, and none at the end
+describe('the shared dialog body says when it scrolls', () => {
+  it('marks more below until the reader reaches the end', () => {
+    const d = put('approve:payments/op-1');
+    const el = d.querySelector<HTMLElement>('.dlg')!;
+    let top = 0;
+    Object.defineProperty(el, 'scrollHeight', { configurable: true, get: () => 966 });
+    Object.defineProperty(el, 'clientHeight', { configurable: true, get: () => 690 });
+    Object.defineProperty(el, 'scrollTop', { configurable: true, get: () => top, set: (v: number) => { top = v; } });
+    el.dispatchEvent(new Event('scroll'));
+    expect(el.hasAttribute('data-more-below')).toBe(true);
+    top = 276; el.dispatchEvent(new Event('scroll'));
+    expect(el.hasAttribute('data-more-below')).toBe(false);
   });
 });

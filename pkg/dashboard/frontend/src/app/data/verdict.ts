@@ -102,7 +102,9 @@ export const questionWords = (q: string, ver = '') => q.replace(/sha256:[0-9a-f]
 export const gateLabel = (g: string) => { const w = gateWords(g); return w[0].toUpperCase() + w.slice(1); };
 // a check Pacto cannot tell holds the change until a person accepts it: every Can't tell says where (cold test 6 C1,
 // cold test 8 C2: in the Approve dialog, never a step of its own)
-const HOLDS = '. You accept it in the Approve dialog';
+// cold test 16 C4: the text names the role that accepts, so a reader who may not approve is never sent to a dialog they
+// cannot open
+const HOLDS = '. The approver accepts it in the Approve dialog';
 // the check's own words (the failed call behind it, its cause, kept beside them for the row's data-cause and title, cold
 // test 10 B4): a readiness check reads its score against this Stage's minimum ("Readiness 50, minimum 80")
 export function checkOf(v: GateVerdict, q = '', prose = (m: string) => m, label = gateLabel(v.gate)): Check {
@@ -123,6 +125,9 @@ export function checkOf(v: GateVerdict, q = '', prose = (m: string) => m, label 
   const head = rd ? `Readiness ${sc}, minimum ${msc}` : label;
   const why = v.message && v.message !== q ? prose(keyWords(v.message)) : tri === "Can't tell" ? (v.message ? prose(keyWords(v.message)) : 'the check gave no reason') : '';
   const rec = rd ? { measured: rd.measured, threshold: rd.threshold, ...(rd.remedy ? { remedy: rd.remedy } : {}) } : {};
+  // cold test 16 C4: a known effect is a definite yes, never Can't tell: a restore replaces data, said as such, and the
+  // approver accepts it
+  if (v.gate === 'pacto.destructive' && v.result !== 'Pass' && v.result !== 'Fail') return { gate: v.gate, label, tri, state: TRI_STATE[tri], text: `${label}: yes, ${lower(v.message ? prose(keyWords(v.message)) : 'it replaces data')}${HOLDS}`, why: v.message ? prose(keyWords(v.message)) : 'it replaces data' };
   return { gate: v.gate, label, tri, state: TRI_STATE[tri], ...rec, ...(v.cause ? { cause: v.cause } : {}), text: `${head}: ${tri}${why ? ', ' + why : ''}${tri === "Can't tell" ? HOLDS : ''}`, ...(v.message ? { why: prose(keyWords(v.message)) } : {}), ...held };
 }
 // The checklist of a decision: the decision page and its confirm step both draw exactly this list.
@@ -155,30 +160,34 @@ export function verdict(s: { kind: Verdict['kind']; name: string; items?: AttIte
 }
 
 // One count rule for the release checks on a step (#600 M16 phase 5): the ladder strip, its popover, Build's diamond, the
-// Stage and the service all say it through this. A check is the platform's when the platform map names its gate block or
-// every Stage on the step runs it (the floor every service gets); a check only some of the step's Stages run is one their
-// services added. The read counts that over the whole step (Gate.platform), so a page narrowed to one service or team says
-// the step's count; a gate the read did not mark (a draft's) falls back to the Stages here, the most any of its checks runs
-// on (the contract check runs on every Stage). Soak and verify judge a release after it lands, so they are no release
-// check: they are listed apart (after) and never counted.
+// Stage and the service all say it through this. A check is the platform's when the platform map's YAML declares its gate
+// block on the step; any other is one the services' Stages added, however many Stages run it (unified audit round 1, U11:
+// one rule, so the counts match the YAML plus the Stages). The read marks it (Gate.platform); a gate it did not mark falls
+// back to whether it names a block. Soak and verify judge a release after it lands, so they are no release check: they are
+// listed apart (after) and never counted.
 export type CheckCount = { platform: number; services: number; text: string; said: string };
 export const AFTER_RELEASE = ['soak', 'verify'];
 export function splitChecks<G extends { type?: string; block?: string; stages?: number; platform?: boolean }>(gs: readonly G[]): { platform: G[]; services: G[]; after: G[] } {
   const pre = gs.filter((g) => !AFTER_RELEASE.includes(g.type ?? ''));
-  const all = Math.max(0, ...pre.map((g) => g.stages ?? 0));
-  const svc = (g: G) => (g.platform === undefined ? !g.block && (g.stages ?? 0) < all : !g.platform);
-  return { platform: pre.filter((g) => !svc(g)), services: pre.filter(svc), after: gs.filter((g) => AFTER_RELEASE.includes(g.type ?? '')) };
+  const svc = (g: G) => !(g.platform ?? !!g.block);
+  // one gate per name, as changeGates draws its rows (cold test 7 C1: "6 platform checks + 1" over 6 rows): two gate types
+  // a change reads as one gate (waves and an error budget, both Progressive rollout) are one row, the platform's first, so
+  // each list is what its count says (U11: drawn = counted)
+  const seen = new Set<string>();
+  const once = (g: G) => { const n = gateName(g.type ?? ''); if (seen.has(n)) return false; seen.add(n); return true; };
+  const platform = pre.filter((g) => !svc(g)).filter(once);
+  return { platform, services: pre.filter(svc).filter(once), after: gs.filter((g) => AFTER_RELEASE.includes(g.type ?? '')) };
 }
 export function checkCount(gs: readonly { type?: string; block?: string; stages?: number; platform?: boolean }[]): CheckCount {
-  const sp = splitChecks(gs);
-  // one gate per name, as changeGates draws its rows (cold test 7 C1: "6 platform checks + 1" over 6 rows): two gate
-  // types a change reads as one gate (waves and an error budget, both Progressive rollout) count once, the platform's first
-  const names = new Set(sp.platform.map((g) => gateName(g.type ?? '')));
-  const platform = names.size, services = new Set(sp.services.map((g) => gateName(g.type ?? '')).filter((n) => !names.has(n))).size;
+  const { platform: p, services: v } = splitChecks(gs);
+  const platform = p.length, services = v.length;
   // cold test 8: the step's mark is the one number of checks, never "6 +1"; said names the split
   return { platform, services, text: `${platform + services}`,
-    said: `${platform} platform ${platform === 1 ? 'gate' : 'gates'}${services ? ` + ${services} added by services` : ''}` };
+    said: platform || !services ? `${platform} platform ${platform === 1 ? 'gate' : 'gates'}${services ? ` + ${services} added by services` : ''}` : `${services} ${services === 1 ? 'gate' : 'gates'} added by services` };
 }
+// A step's mark on the platform map (U11): ◆ the gates the platform map declares, ◇ those services added on their Stages,
+// each drawn only when there is one, so the mark says what the step's card lists under each heading
+export const diamonds = (c: CheckCount): string => [c.platform || !c.services ? `◆ ${c.platform}` : '', c.services ? `◇ ${c.services}` : ''].filter(Boolean).join(' ');
 
 // The gates that apply to a change (cold test 4 C3, cold test 5 C6): the one list the decision page, its confirm step, the
 // service page's ladder strip and the Stage draw, counted by checkCount. The step's gates as the map reads them, release
@@ -188,12 +197,14 @@ export function checkCount(gs: readonly { type?: string; block?: string; stages?
 // is listed only when it does not pass; with no step read (a flat organization) the operation's checks are the list.
 // measured: the value this change's own Stage read for the gate (its error budget left), when it read one
 // min: the readiness minimum this service's contract sets, when read; open: the service's open vulnerabilities, when read
-export type StepGate = { type: string; state: string; rule?: string; measured?: number; min?: number | null; open?: number | null; stages?: number };
+// has: the readiness this service's version declares, when read; openBy: its open vulnerabilities by severity, when read
+export type StepGate = { type: string; state: string; rule?: string; measured?: number; min?: number | null; open?: number | null; stages?: number; has?: number | null; openBy?: Partial<Record<'critical' | 'high' | 'medium' | 'low' | 'unknown', number>> | null };
 // the gate type a release check's gate draws as on a step: the server's gateTypeOfVerdict (pkg/dashboard delivery_ladders.go)
 const VERDICT_TYPE: Record<string, string> = { 'pacto.contract': 'check', 'pacto.impact': 'impact', 'pacto.diff': 'impact', 'pacto.readiness': 'readiness', 'pacto.vulnerabilities': 'vuln',
   'pacto.errorbudget': 'budget', 'pacto.waves': 'waves', 'pacto.autonomy': 'person', 'pacto.runtime': 'verify', 'pacto.suites': 'verify' };
 const verdictType = (g: string) => VERDICT_TYPE[g] ?? (g.startsWith('pacto.') ? '' : 'verify');
 const lower = (x: string) => x[0].toLowerCase() + x.slice(1);
+const andWords = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
 // A step's gate rule is the fleet's ("(on 4 of 28 Stages)", "unknown on the 10 whose contract declares no readiness"): a
 // change is one service at one Stage, so its gate reads the rule alone (cold test 6, C1)
 // cold test 11 C22: a step whose Stages declare different minimums ("of 80 to 90, by Stage") reads, for one change, as
@@ -217,7 +228,8 @@ export function changeGates(gs: readonly StepGate[], vs?: GateVerdict[] | null, 
     // readiness of at least 80'), never a bare OK
     if (v) {
       const c = { ...checkOf(v, q, prose, label), gate: g.type }, r = ruleForChange(g.rule ?? '', g.min);
-      return c.measured == null && !c.why && r && c.tri !== "Can't tell" ? { ...c, why: lower(r), text: `${c.text}, ${lower(r)}` } : c;
+      const facts = g.type === 'readiness' && g.min != null && g.has != null ? `needs ${g.min}, has ${g.has}` : '';
+      return c.measured == null && !c.why && (facts || r) && c.tri !== "Can't tell" ? { ...c, why: facts || lower(r), text: `${c.text}, ${facts || lower(r)}` } : c;
     }
     // a gate no Stage on the step runs has never judged anything: it reads not run yet, never OK (unified audit round 1,
     // U11, RC10), and it holds nothing
@@ -231,9 +243,14 @@ export function changeGates(gs: readonly StepGate[], vs?: GateVerdict[] | null, 
       const { sentence, ...rec } = budgetRecord(g.measured ?? null, min);
       return { gate: g.type, label, ...rec, text: `${label}: ${sentence}${rec.tri === "Can't tell" ? HOLDS : ''}`, why: lower(sentence), said: sentence, step: true };
     }
-    // cold test 14 C14: a vulnerability check that passes while the service has open findings says why they do not block it
-    const below = g.type === 'vuln' && tri === 'OK' && g.open ? `${g.open === 1 ? 'its open vulnerability is' : `its ${g.open} open vulnerabilities are`} below the critical threshold` : '';
-    const why = [below, rule ? lower(rule) : ''].filter(Boolean).join('; ');
+    // cold test 14 C14 and 16 C4: one gate renderer shows the value, the threshold and why it passed: a vulnerability check
+    // that passes while the service has open findings says what is open and what it blocks on ("1 high open, blocks only on
+    // critical"); a readiness check what the step needs against what the service has ("needs 80, has 85")
+    const sev = (['critical', 'high', 'medium', 'low', 'unknown'] as const).filter((k) => g.openBy?.[k]);
+    const at = rule.match(/at or above (\w+)/)?.[1] ?? 'critical';
+    const below = g.type === 'vuln' && tri === 'OK' && (sev.length || g.open) ? `${sev.length ? andWords(sev.map((k) => `${g.openBy![k]} ${k}`)) : `${g.open}`} open, blocks only on ${at}` : '';
+    const rdy = g.type === 'readiness' && g.min != null && g.has != null ? `needs ${g.min}, has ${g.has}` : '';
+    const why = (below || rdy ? [below || rdy] : [rule ? lower(rule) : '']).filter(Boolean).join('; ');
     return { gate: g.type, label, tri, state: wait ? 'waiting' : TRI_STATE[tri], text: `${label}: ${wait ? 'waits for a person' : tri}${why ? ', ' + why : ''}${!wait && tri === "Can't tell" ? HOLDS : ''}`, step: true, ...(wait ? { wait } : {}), ...(why ? { why } : {}) };
   });
   const drawn = new Set(pre.map((g) => g.type));

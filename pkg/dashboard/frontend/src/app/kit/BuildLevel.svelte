@@ -6,12 +6,13 @@
   // The words come from BUILD_LEVELS alone.
   import { BUILD_LEVELS } from './vocab.ts';
 
-  let { n }: { n: number | 'platform' } = $props();
+  // compact: the label alone, where the screen's own help says the rest (the builder's head, beside its ? and Learn more)
+  let { n, compact = false }: { n: number | 'platform'; compact?: boolean } = $props();
   const here = $derived(typeof n === 'number' ? BUILD_LEVELS[n - 1] : null);
   const down = $derived(typeof n === 'number' ? BUILD_LEVELS[n] : null);
 </script>
 
-<span class="bk-level" data-bk-level={n}><b>{#if here}Level {n}: {here[0]}{:else}The platform{/if}</b> <details class="bk-lvhelp"><summary class="linkb">What is a level?</summary><span class="bk-lvwhy" data-bk-lvwhy>{#if here}Building is choosing how deep to go, in {BUILD_LEVELS.length} levels. Level {n}, the {here[0]}: {here[1]}.{#if down} One level down, the {down[0]}: {down[1]}.{:else} The deepest level.{/if}{:else}The platform is where and under which rules every level runs, apart from the {BUILD_LEVELS.length} levels.{/if}</span></details></span>
+<span class="bk-level" data-bk-level={n}><b>{#if here}Level {n}: {here[0]}{:else}The platform{/if}</b>{#if !compact} <details class="bk-lvhelp"><summary class="linkb">What is a level?</summary><span class="bk-lvwhy" data-bk-lvwhy>{#if here}Building is choosing how deep to go, in {BUILD_LEVELS.length} levels. Level {n}, the {here[0]}: {here[1]}.{#if down} One level down, the {down[0]}: {down[1]}.{:else} The deepest level.{/if}{:else}The platform is where and under which rules every level runs, apart from the {BUILD_LEVELS.length} levels.{/if}</span></details>{/if}</span>
 
 <style>
   .bk-level { position: relative; }

@@ -44,7 +44,7 @@ func pvFleet(t *testing.T, extra ...Source) *Query {
 	shop := pvRev("shop", time.Hour, func(c *contract.Contract) {
 		c.Environments = append(c.Environments, contract.Environment{Name: "staging", Lifetime: contract.EnvironmentPersistent})
 		c.Configurations = []contract.Configuration{
-			{Name: "web", Ref: "oci://" + acme + "/http-route@" + testDigest(acme, "http-route", "1.0.0"), Values: map[string]any{"host": "shop.example.com", "tls": map[string]any{"certificate": "c"}, "path": "/app"}},
+			{Name: "web", Ref: "oci://" + acme + "/http-route@" + testDigest(acme, "http-route", "1.0.0"), Values: map[string]any{"host": "shop.example.com", "visibility": "public", "tls": map[string]any{"certificate": "c"}, "path": "/app"}},
 			{Name: "db", Ref: "oci://" + acme + "/postgresql@" + testDigest(acme, "postgresql", "1.0.0")},
 			{Name: "cache", Ref: "oci://" + acme + "/postgresql@" + testDigest(acme, "postgresql", "1.0.0")},
 			{Name: "cfg", Schema: "s.json"},
@@ -254,8 +254,12 @@ func TestPreviewHelpers(t *testing.T) {
 			t.Errorf("%s: %s", phase, got)
 		}
 	}
-	if b := offeringBox("shop", contract.Configuration{Name: "web", Values: map[string]any{"host": "a.example"}}, ProvisioningStatus{Phase: "Ready", Stale: true}); b.State != BoxUnknown || b.URL != "http://a.example/" {
+	if b := offeringBox("shop", contract.Configuration{Name: "web", Values: map[string]any{"host": "a.example", "gateway": "edge"}}, ProvisioningStatus{Phase: "Ready", Stale: true}); b.State != BoxUnknown || b.URL != "http://a.example/" {
 		t.Errorf("stale route %+v", b)
+	}
+	// a certificate declares a host too, and it is no address of the app (unified audit U19)
+	if RouteURL(map[string]any{"host": "postgresql.example", "issuer": "internal-ca"}) != "" {
+		t.Error("a certificate's host read as the app's address")
 	}
 	if RouteURL(nil) != "" {
 		t.Error("no host has an address")

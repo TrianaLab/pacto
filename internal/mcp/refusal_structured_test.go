@@ -717,9 +717,14 @@ func TestRefusalNextStepIsTheSameCall(t *testing.T) {
 	}
 	for _, asResult := range []bool{false, true} {
 		got := call(`{"kind":"service","name":"payments-webhooks"}`, refusal.New(refusal.NoRegistry, "--registry", "pass --registry"), asResult)
-		if got.MCP != `pacto_block_plan {"kind":"service","name":"payments-webhooks","registry":"<ask the person>"}` {
+		if got.MCP != `pacto_block_plan {"kind":"service","name":"payments-webhooks","registry":"<host/path>"}` { // one registry placeholder on every surface (unified audit U20)
 			t.Fatalf("as result %v: %q", asResult, got.MCP)
 		}
+	}
+	// a registry the caller named fills the registry placeholder of its next step (unified audit U20)
+	if got := call(`{"kind":"stage","registry":"r.io/acme"}`, refusal.New(refusal.RegistryUnreadable, "r.io/acme/pacto-stages", "down"), false); got.MCP != `pacto_block_list {"registry":"r.io/acme"}` ||
+		got.CLI != "pacto block list --registry <host/path>, which reads the registry: check its address and your credentials, then call again" {
+		t.Fatalf("%+v", got)
 	}
 	if got := call(`{"kind":"service","registry":null}`, refusal.New(refusal.ArgumentInvalid, "--on-behalf-of", "m"), false); got.MCP != `pacto_block_plan {"kind":"service","on_behalf_of":"<ask the person>","registry":null}` {
 		t.Fatalf("a flag with dashes: %q", got.MCP)

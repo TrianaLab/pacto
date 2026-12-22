@@ -190,6 +190,10 @@ func New(code Code, path, message string) *Refusal {
 	return &Refusal{Code: code, Path: path, Message: message, CLI: e.Next, MCP: e.MCP}
 }
 
+// RegistryPlaceholder is the one placeholder every surface puts where a
+// registry goes, a CLI flag and an MCP argument alike (unified audit U20).
+const RegistryPlaceholder = "<host/path>"
+
 // DeliveryAbsentMessage is the one sentence every surface (the dashboard,
 // the CLI, every delivery tool and pacto_capabilities) gives for a cluster
 // that does not serve delivery (cold test 10, C27).

@@ -1,5 +1,5 @@
 // The one scope store (#600 M2; flow audit B2): Me, My teams or Everything, kept in the address as ?show= on the pages
-// that scope (Home, Delivery, Metrics, Me). Which teams are "mine" is the data layer's answer (the session's teams from
+// that scope (Home, Delivery, Metrics, the Audit log, Me). Which teams are "mine" is the data layer's answer (the session's teams from
 // /api/me); with none, the scope is the whole fleet. keys are the same teams as canonical owner keys, which the API reads.
 // The rules every lane follows:
 //   - every query reads the scope through data/api/home.ts scopeQuery(), never ?show= directly;
@@ -12,7 +12,8 @@ export { scope };
 // ownerKey is the owner key a team label in ?show= names: a label that is already a key stays as it is
 export const ownerKey = (label: string) => (scope.keys.find((k) => k.slice(k.indexOf(':') + 1) === label) ?? (/^(team|dri):/.test(label) ? label : `team:${label}`));
 
-const SHOW_PAGES = ['', 'delivery', 'metrics', 'me'];
+// the Audit log reads Showing as every other page does (unified audit round 1, U37: one scope selector)
+const SHOW_PAGES = ['', 'delivery', 'metrics', 'audit', 'me'];
 // Home's map lens shares ?show= (both, expected, observed); a lens value is never a team, so it never scopes the page
 export const LENS_SHOW = new Set(['both', 'expected', 'observed']);
 export const showParam = () => { void nav.hash; const v = new URLSearchParams(location.hash.split('?')[1] || '').get('show') || ''; return LENS_SHOW.has(v) ? '' : v; };

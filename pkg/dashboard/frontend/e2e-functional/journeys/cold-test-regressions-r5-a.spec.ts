@@ -133,7 +133,9 @@ test.describe('cold test round 5, lane A', () => {
     // cold test 12 C16: what it runs is said in the temporary environment's name, never the service's environments
     await expect(view(page).locator('[data-cb-pvruns]')).toContainText(/ in preview-[a-z0-9]+/);
     await expect(view(page).locator('[data-cb-pvruns]')).not.toContainText(/ in (test|prod)\b/);
-    // r8 M14: the status and logs command shows under its sentence, never folded away
+    // cold test 16 C12 (supersedes r8 M14): terminal commands wait under Details, and open there with their sentence
+    await expect(view(page).locator('[data-cb-pvcli]')).toBeHidden();
+    await view(page).locator('[data-cb-pvdetails] > summary').click();
     await expect(view(page).locator('[data-cb-pvcli]')).toContainText(/pacto fleet entity environment preview-[a-z0-9]+/);
     await expect(view(page).locator('[data-cb-pvstale]'), 'it runs the draft').toHaveCount(0);
     // Undo takes the change out of the draft: the preview says it no longer runs what the drawing shows

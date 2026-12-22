@@ -22,8 +22,16 @@ describe('fleet map modes', () => {
     expect(ribbonEmphasis({ from: 0, to: 1, total: 4, problems: 2 }, m)).toBe(2);
   });
 
-  it('the Security lens judges every service Unknown and leaves external systems as context, since no vulnerability source is read', () => {
-    const m: Mode = { kind: 'security' };
+  it('the Security lens emphasises the services that carry an open advisory and dims the rest (U37)', () => {
+    const m: Mode = { kind: 'security', carriers: new Set(['pay']) };
+    expect(nodeEmphasis(node({ name: 'pay' }), m)).toBe(true);
+    expect(nodeEmphasis(node({ name: 'other' }), m)).toBe(false);
+    expect(nodeEmphasis(node({ name: 'pay', external: true }), m)).toBe(false);
+    expect(groupModeLine(mapAnswer().groups![0], m)).toBe(null);
+  });
+
+  it('the Security lens judges every service Unknown and leaves external systems as context when no vulnerability evidence is read', () => {
+    const m: Mode = { kind: 'security', carriers: null };
     expect(nodeEmphasis(node({}), m)).toBe(true);
     expect(nodeEmphasis(node({ inferred: true }), m)).toBe(true);
     expect(nodeEmphasis(node({ external: true }), m)).toBe(false);

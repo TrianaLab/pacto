@@ -95,7 +95,7 @@ func (p documentPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 func (p documentPlanner) plan(ctx context.Context, c block.Change, was map[string]any) (block.Plan, error) {
 	e := c.Edit
 	if c.Start != nil || e == nil || e.Values == nil || e.Block != nil || e.Environments != nil || e.Accept != nil {
-		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "values", "a "+string(p.kind)+" plan takes its whole document as values, nothing else")
+		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "values", block.A(p.kind)+" plan takes its whole document as values, nothing else")
 	}
 	doc := block.DocumentOf(p.kind)
 	changed := block.ChangedKeys(was, e.Values)

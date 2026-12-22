@@ -235,13 +235,13 @@ const askRestart = "you cannot restart your own server, so ask the person to res
 func serverFor(name string) string {
 	switch {
 	case strings.HasPrefix(name, "pacto_delivery_"):
-		return "pacto mcp --delivery"
+		return RestartCommand("<registry>") // the one restart command initialize and every prompt name (unified audit U53)
 	case strings.HasPrefix(name, changesURI):
 		return "pacto mcp --fleet over a live source (a cluster, an Evidence Server or a registry)"
 	case name == "pacto_publish" || name == "pacto_publish_plan":
 		return "pacto mcp --publish"
 	case name == "pacto_block_drafts" || name == "pacto_block_withdraw":
-		return "pacto mcp --transport http --fleet --drafts-registry <registry>"
+		return "pacto mcp --registry <registry> over stdio, or pacto mcp --transport http --fleet --drafts-registry <registry>"
 	case name == "pacto_catalog_revision":
 		return "pacto mcp --root <contract root>"
 	case name == "pacto_skill":
@@ -249,7 +249,7 @@ func serverFor(name string) string {
 	case name == "pacto_edit" || name == "pacto_check" || strings.HasPrefix(name, "pacto_block_"):
 		return "pacto mcp --transport stdio"
 	}
-	return "pacto mcp --fleet --index <registry>/pacto-index (add --k8s to read what the cluster runs)"
+	return RestartCommand("<registry>") + " (add --k8s to read what the cluster runs)"
 }
 
 // whereServed says how to reach a server that serves name.

@@ -25,7 +25,7 @@ vi.mock('../../../lib/api.ts', async (importOriginal) => ({ ...(await importOrig
 import { setValuesOf, setShow, setYaml, valueAt, diffOf, versionOf, fieldMap, restOf, SETI, SETG, type SetDecl } from './settings.ts';
 import SCHEMA from '../../../../../../block/schema/settings.schema.json';
 const SETG_N = SETG.length;
-import { onSteps, cfGoalHref, ladderChange, STARTER, cfStarters, starterGroups, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, stepOf, goalOf, mapOf, mapYaml, mapDoc, availOf, rulesOf, gateBlocksOf, followsWords, selMatch, cfFound, cfChartPick, releasesOf, cfErrs, cfNew, cfIfaces, cfChange, cfYaml, cfTabs, cfStepOf, cfOwnPick, starterNote, edRenameEnv, edRunsOn, edPlacements, type EdDraft, edRetireEnv, edDeleteEnv, edAddEnv, reposOf, splitOfferings, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap, edDropGate, gateEdit, readBundles } from './arrives.ts';
+import { onSteps, cfGoalHref, ladderChange, STARTER, cfStarters, starterGroups, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, stepOf, goalOf, mapOf, mapYaml, mapDoc, availOf, rulesOf, gateBlocksOf, followsWords, selMatch, cfFound, cfAcceptHref, cfChartPick, releasesOf, cfErrs, cfNew, cfIfaces, cfChange, cfYaml, cfTabs, cfStepOf, cfOwnPick, starterNote, edRenameEnv, edRunsOn, edPlacements, type EdDraft, edRetireEnv, edDeleteEnv, edAddEnv, reposOf, splitOfferings, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap, edDropGate, gateEdit, readBundles } from './arrives.ts';
 import { ApiError } from '../../../lib/api.ts';
 import BLOCK_STARTS from '../../../lib/generated/block-starts.json';
 import { ui } from '../../ui.svelte.ts';
@@ -508,8 +508,8 @@ describe('the arrives-with routes (M10)', () => {
     expect(rows).toContain('certificate');
     expect(rows).not.toContain('postgresql');
     expect(document.body.querySelector('[data-bk-starter="cache"] a.btn')?.getAttribute('href')).toBe('#/build/new?goal=offer&step=1&use=cache');
-    // a found XRD is accepted one way only (flow audit C2, D16): the offer flow, started from it
-    expect(document.body.querySelector('[data-bk-accept="xbucket"]')?.getAttribute('href')).toBe('#/build/new?goal=offer&step=1&use=xbucket');
+    // a found XRD is accepted one way only (flow audit C2, D16; U42): its Build page's drawer, behind The catalog door
+    expect(document.body.querySelector('[data-bk-accept="xbucket"]')?.getAttribute('href')).toBe('#/build/offer/xbucket?accept=1');
     unmount(app);
     sessionStorage.clear();
     const cf = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=1&use=cache'), cat: CAT, releases: [], teams: [] } });
@@ -560,7 +560,9 @@ describe('the arrives-with routes (M10)', () => {
     expect(document.body.querySelector('[data-bk-level]')?.getAttribute('data-bk-level')).toBe('2');
     (document.body.querySelector('[data-cftab="own"]') as HTMLButtonElement).click(); flushSync();
     (document.body.querySelector('[data-cfownmode="build"]') as HTMLButtonElement).click(); flushSync();
-    expect([...document.body.querySelectorAll('[data-cfbuild] [data-cfpick]')].map((x) => x.getAttribute('data-cfpick'))).toEqual(['found|xbucket']);
+    // what the clusters can create is brought in from The catalog, never listed a second time here (U42)
+    expect(document.body.querySelectorAll('[data-cfbuild] [data-cfpick]')).toHaveLength(0);
+    expect(document.body.querySelector('[data-cfbuild] [data-cfbuildgo="bring-in"]')?.getAttribute('href')).toBe('#/build/catalog?open=bring-in');
     unmount(cf); sessionStorage.clear();
     // nothing the clusters can create: install a producer, never a dead end
     const none = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=1'), cat: { ...CAT, offerings: CAT.offerings.map((o) => ({ ...o, xrd: false })) }, releases: [], teams: [] } });
@@ -568,7 +570,7 @@ describe('the arrives-with routes (M10)', () => {
     (document.body.querySelector('[data-cftab="own"]') as HTMLButtonElement).click(); flushSync();
     (document.body.querySelector('[data-cfownmode="build"]') as HTMLButtonElement).click(); flushSync();
     expect(document.body.querySelector('[data-cfbuild] [data-cfpick]')).toBeNull();
-    expect(document.body.querySelector('[data-cfbuildgo="producer"]')?.getAttribute('href')).toBe('#/sources?focus=src:crossplane&install=1');
+    expect(document.body.querySelector('[data-cfbuildgo="producer"]')?.getAttribute('href')).toBe('#/build/catalog?import=producer');
     unmount(none); sessionStorage.clear();
     const gp = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=golden-path&step=1'), cat: CAT, releases: [], teams: [] } });
     flushSync();
@@ -583,12 +585,12 @@ describe('the arrives-with routes (M10)', () => {
   });
 
   it('lists what Pacto found as the start the kernel plans, and parses running releases', () => {
-    expect(cfFound('offer', CAT as never)).toMatchObject([{ id: 'xbucket', start: { inferred: 'ghcr.io/acme/xbucket@sha256:aa' }, params: ['class'] }]);
+    // a found offering (an XRD) is brought in from The catalog alone, on its Build page (U42): the create flow lists none
+    expect(cfFound('offer', CAT as never)).toEqual([]);
+    expect(cfAcceptHref('offer', 'xbucket')).toBe('#/build/offer/xbucket?accept=1');
+    expect(cfAcceptHref('golden-path', 'springboot')).toBe('#/build/new?goal=golden-path&step=1&use=springboot');
     expect(cfFound('golden-path', CAT as never)).toMatchObject([{ id: 'springboot', start: { inferred: 'default/springboot' } }]);
     expect(cfFound('offer', null)).toEqual([]);
-    // a found offering says what it gives and where its producer found it (D-91)
-    const x = { offerings: [{ ...(CAT as { offerings: object[] }).offerings.find((o) => (o as { n: string }).n === 'xbucket'), producer: 'crossplane-1', pub: 'crossplane', summary: 'S3 bucket' }], golden: [] };
-    expect(cfFound('offer', x as never, { 'crossplane-1': 'production' })).toMatchObject([{ says: 'S3 bucket', tag: 'Crossplane · production' }]);
     // a plain Helm release or a labelled group that serves is found; a GitOps group, a batch job or a lone workload is only Not listed
     const rel = releasesOf([
       { label: 'redis-master', scope: 'cache-ns', secondary: 'StatefulSet', group: { rule: 'helm', namespace: 'cache-ns', name: 'redis', key: 'helm/cache-ns/redis' } },
@@ -598,11 +600,10 @@ describe('the arrives-with routes (M10)', () => {
       { label: 'k8s:x/shop/Deployment/lone', scope: 'shop', secondary: 'Deployment' },
     ], () => 'hub');
     expect(rel.map((r) => [r.name, r.kind, r.found])).toEqual([['redis', 'helm', true], ['reports-api', 'objects', true], ['exporter', 'helm', false], ['shop', 'objects', false], ['lone', 'objects', false]]);
-    expect(cfFound('offer', CAT as never, {}, rel).slice(1).map((x) => [x.title, x.says, x.tag, x.start])).toEqual([
+    expect(cfFound('offer', CAT as never, rel).map((x) => [x.title, x.says, x.tag, x.start])).toEqual([
       ['redis', 'running · Helm release redis in cache-ns', 'running', { wrap: { kind: 'helm', name: 'redis', namespace: 'cache-ns' } }],
       ['reports-api', 'running · Kubernetes objects reports-api in reports', 'running', { wrap: { kind: 'objects', name: 'reports-api', namespace: 'reports' } }]]);
     expect(cfErrs(cfNew('offer')).map((e) => e.code)).toEqual(['ArgumentInvalid']);
-    expect(cfErrs({ ...cfNew('offer'), pick: cfFound('offer', CAT as never)[0] }).map((e) => e.code)).toEqual(['NameInvalid']);
   });
 
   it('reads the catalog, the releases and the teams for a create goal the kernel plans', async () => {
@@ -612,7 +613,6 @@ describe('the arrives-with routes (M10)', () => {
     api.fleetClusters.mockResolvedValue({ hub: { name: 'hub', uid: 'h' }, clusters: [], ...meta });
     const p = await loadAt(pages, at('#/build/new?goal=offer&step=1'));
     expect(p.registry).toBe('ghcr.io/acme');
-    expect(p.where).toEqual({ 'crossplane-1': 'production', 'crossplane-2': 'control plane' });
     expect(p.releases).toEqual([{ cluster: 'hub', ns: 'shop', name: 'redis', kind: 'helm', found: true }]);
     expect(p.teams).toEqual(['payments']);
     resetCore(); // a cluster joined: a new snapshot, so one shared clusters read answers again
@@ -712,7 +712,8 @@ describe('the arrives-with routes (M10)', () => {
   });
 
   it('declares what Pacto inferred in the one Declare dialog, never the four steps (M15l services P3)', () => {
-    for (const [goal, id, kind] of [['offer', 'xbucket', 'offering'], ['golden-path', 'springboot', 'golden path']]) {
+    // a found offering is declared on its Build page (U42); a found template from the create flow's Found pick
+    for (const [goal, id, kind] of [['golden-path', 'springboot', 'golden path']]) {
       sessionStorage.clear(); ui.dialog = null;
       const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at(`#/build/new?goal=${goal}&step=1`), cat: CAT, releases: [], teams: ['payments'] } });
       flushSync();
@@ -779,7 +780,7 @@ describe('the arrives-with routes (M10)', () => {
   });
 
   it('shows the refusal a plan answers and keeps Publish off', async () => {
-    sessionStorage.setItem('pacto-cf', JSON.stringify({ ...cfNew('offer'), name: 'xbucket', owner: 'payments', pick: cfFound('offer', CAT as never, {}, [{ cluster: 'hub', ns: 'data', name: 'xbucket', kind: 'helm', found: true }])[1] }));
+    sessionStorage.setItem('pacto-cf', JSON.stringify({ ...cfNew('offer'), name: 'xbucket', owner: 'payments', pick: cfFound('offer', CAT as never, [{ cluster: 'hub', ns: 'data', name: 'xbucket', kind: 'helm', found: true }])[0] }));
     api.blockPlan.mockRejectedValue(new ApiError(422, 'xbucket 0.1.0 is not above the newest', 'VersionConflict'));
     const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=4'), cat: CAT, releases: [], teams: [] } });
     await vi.waitFor(() => expect(document.body.querySelector('#cf-blk [data-code]')?.getAttribute('data-code')).toBe('VersionConflict'));
@@ -788,18 +789,15 @@ describe('the arrives-with routes (M10)', () => {
     unmount(app);
   });
 
-  it('opens the one accept flow on the found tab with Declare open over an older pick, and refuses a name already declared (#600 M15l D1, D2, D14)', async () => {
+  it('sends a found offering\'s old Accept address to its one accept path, and refuses a name already declared (#600 M15l D1, D2, D14; U42)', async () => {
     sessionStorage.setItem('pacto-cf', JSON.stringify({ ...cfNew('offer'), name: 'cache', pick: cfStarters('offer').find((x) => x.id === 'cache'), tab: 'starter' }));
     ui.dialog = null;
-    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=1&use=xbucket'), cat: CAT, releases: [], teams: [] } });
+    location.hash = '#/build/new?goal=offer&step=1&use=xbucket&from=palette';
+    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=1&use=xbucket&from=palette'), cat: CAT, releases: [], teams: [] } });
     flushSync();
-    expect(document.body.querySelector('[data-cftab="found"]')?.getAttribute('aria-selected')).toBe('true');
-    // the use= link opens the picker on its card (path coverage G1, G6); its Declare opens from the card
-    await vi.waitFor(() => expect(document.activeElement?.getAttribute('data-cfpick')).toBe('found|xbucket'));
+    // the old Accept address of a found offering lands on its one accept path, its other query kept (U42)
+    await vi.waitFor(() => expect(location.hash).toBe('#/build/offer/xbucket?accept=1&from=palette'));
     expect(ui.dialog).toBeNull();
-    (document.activeElement as HTMLButtonElement).click();
-    await vi.waitFor(() => expect(ui.dialog).toMatchObject({ kind: 'custom', label: 'Declare xbucket' }));
-    ui.dialog = null;
     // one path to review: nothing publishes with defaults past the version and owner steps
     expect(document.body.querySelector('[data-cfquick]')).toBeNull();
     unmount(app);

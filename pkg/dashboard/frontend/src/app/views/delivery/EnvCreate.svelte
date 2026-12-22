@@ -11,8 +11,8 @@
   // service's next version (add_environments) through the one ChangeFlow. edit: the same form for a temporary environment
   // that exists (EnvPanel's Change), its name and service fixed, planning set_environment_expires.
   import ChangeFlow, { type Sentence } from '../../kit/ChangeFlow.svelte';
+  import EntityPick from '../../kit/EntityPick.svelte';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
-  import { serviceNames } from '../../data/api/entity.ts';
   import { readClusterNames, edAddEnvFrom, edSave, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
   import { envNameCheck, edInsertStep } from '../../data/api/build.ts';
   import { mFHref } from './delivery.ts';
@@ -25,10 +25,9 @@
   const local = (iso = '') => { const d = iso ? new Date(iso) : null; return d && !isNaN(+d) ? new Date(+d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16) : ''; };
   let life = $state<'persistent' | 'temporary'>(untrack(() => (edit ? 'temporary' : 'persistent')));
   let svc = $state(untrack(() => edit?.service ?? '')), exp = $state(untrack(() => local(edit?.expires))), team = $state(untrack(() => edit?.owner ?? ''));
-  // the services to name, read once a temporary environment is asked for (null: unread, so any name is planned and checked there)
-  let svcs = $state<string[] | null>(null), asked = false;
-  $effect(() => { if (life === 'temporary' && !asked) { asked = true; serviceNames().then((x) => (svcs = x?.names ?? null), () => (svcs = null)); } });
-  const tmpErr = $derived<[string, string] | null>(life !== 'temporary' ? null : !svc.trim() ? ['ParameterRequired', 'Name the service that declares it.'] : svcs && svcs.length && !svcs.includes(svc.trim()) ? ['NotFound', `No service ${svc.trim()} is in the catalog.`] : !exp ? ['ParameterRequired', 'Pick when it expires.'] : +new Date(exp) <= Date.now() ? ['ParameterOutOfRange', 'Pick a moment in the future.'] : team.trim() && !/^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(team.trim()) ? ['ParameterInvalid', 'A team name is lowercase letters, digits and dashes.'] : null);
+  // the service and owner fields name what the fleet holds (EntityPick); ok is false while one names nothing Pacto reads
+  let svcOk = $state(true), teamOk = $state(true);
+  const tmpErr = $derived<[string, string] | null>(life !== 'temporary' ? null : !svc.trim() ? ['ParameterRequired', 'Name the service that declares it.'] : !svcOk ? ['NotFound', `No service ${svc.trim()} is in the catalog.`] : !exp ? ['ParameterRequired', 'Pick when it expires.'] : +new Date(exp) <= Date.now() ? ['ParameterOutOfRange', 'Pick a moment in the future.'] : !teamOk ? ['NotFound', `No team ${team.trim()} is one Pacto reads.`]: team.trim() && !/^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(team.trim()) ? ['ParameterInvalid', 'A team name is lowercase letters, digits and dashes.'] : null);
   const tName = $derived.by(() => edit?.name ?? name.trim());
   const iso = $derived(exp ? new Date(exp).toISOString().replace(/\.\d{3}Z$/, 'Z') : '');
   const flow = createBlockFlow(() => (life !== 'temporary' || tmpErr || !tName ? [] : [{ kind: 'service', name: svc.trim(), edit: edit
@@ -68,10 +67,9 @@
 </script>
 
 {#snippet tmpFields()}
-  <label class="fld"><span>Service that declares it</span><input data-envc-svc="1" list="envc-svcs" bind:value={svc} oninput={() => flow.reset()} disabled={!!edit} autocomplete="off" spellcheck="false"><small>A temporary environment is a field of this service's contract.</small></label>
-  <datalist id="envc-svcs">{#each svcs ?? [] as n (n)}<option value={n}></option>{/each}</datalist>
+  <EntityPick kind="service" label="Service that declares it" bind:value={svc} bind:ok={svcOk} disabled={!!edit} hint="A temporary environment is a field of this service's contract." attrs={{ 'data-envc-svc': '1' }} oninput={() => flow.reset()} />
   <label class="fld"><span>Expires</span><input type="datetime-local" data-envc-exp="1" bind:value={exp} oninput={() => flow.reset()}><small>Pacto removes what runs in it at this time, in your time zone.</small></label>
-  <label class="fld"><span>Owner team</span><input data-envc-owner="1" bind:value={team} oninput={() => flow.reset()} disabled={!!edit} placeholder={edit ? 'the service owner' : 'leave empty for the service owner'} autocomplete="off" spellcheck="false"></label>
+  <EntityPick kind="team" blank label="Owner team" bind:value={team} bind:ok={teamOk} disabled={!!edit} placeholder={edit ? 'the service owner' : 'leave empty for the service owner'} attrs={{ 'data-envc-owner': '1' }} oninput={() => flow.reset()} />
   {#if tmpErr && (svc || exp || edit)}<p class="ferr" role="alert" data-code={tmpErr[0]}>{tmpErr[1]}</p>{/if}
 {/snippet}
 {#if edit}<div class="envp envcr" data-envc="edit">

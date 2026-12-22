@@ -39,7 +39,19 @@ describe('sinceLines', () => {
   it('says what it left out', async () => {
     vi.spyOn(api, 'deliveryLogs').mockResolvedValue({ pods: [{ pod: 'web-0', lines: ['2026-11-09T11:55:00Z INFO starting', '2026-11-09T11:56:00Z INFO up'] }] } as never);
     const t = document.createElement('div'); document.body.append(t); apps.push(mount(LogView, { target: t, props: { ns: 'preview-1', svc: 'web', since: '2026-11-09T13:03:00Z' } })); await settle();
+    // cold test 16 C13: the note never counts, since the newest lines move on every read
     expect(t.textContent).toContain('Pod web-0: nothing written since the environment started. 2 lines from before the environment started are left out');
     expect(t.querySelector('[data-logs-pod]')).toBeNull();
+  });
+});
+
+// cold test 16 C7: a stamp reads on the reader's clock, as every other time does; a line with no stamp stays
+describe('localLine', () => {
+  it('writes the stamp as localStamp with seconds', async () => {
+    const { localLine } = await import('./LogView.svelte');
+    const { localStamp } = await import('./kit.ts');
+    expect(localLine('2026-11-09T12:01:07Z INFO up')).toBe(`${localStamp('2026-11-09T12:01:07Z')}:07 INFO up`);
+    expect(localLine('no stamp here')).toBe('no stamp here');
+    expect(localLine('2026-13-99Tbad x')).toBe('2026-13-99Tbad x');
   });
 });

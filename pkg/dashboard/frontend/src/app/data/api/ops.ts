@@ -79,7 +79,8 @@ export function auditQuery(p: URLSearchParams, now = Date.now()): AuditQuery {
   }
   const s = (p.get('q') || '').trim();
   if (s) query.match = s;
-  return query;
+  // the Showing filter of the page at the address (U37): the Audit log, its export and Metrics' promotions read one scope
+  return { ...query, ...scopeQuery() };
 }
 export const readAudit = (query: AuditQuery, cursor?: string, limit = AUD_PER) => {
   const q2 = { ...query, limit, ...(cursor ? { cursor } : {}) };

@@ -381,7 +381,7 @@ func serve(_ js.Value, args []js.Value) any {
 			defer func() { writeName = "" }()
 		}
 	}
-	atWrite(at, func() { handler.ServeHTTP(rec, req) })
+	atWrite(heldAt(at, req.Header.Get("X-Pacto-Hold") != ""), func() { handler.ServeHTTP(rec, req) })
 
 	res := rec.Result()
 	out, _ := io.ReadAll(res.Body)

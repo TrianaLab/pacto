@@ -97,10 +97,11 @@ func checkPromptHints(t *testing.T, s *mcpsdk.ClientSession, served map[string]b
 }
 
 // TestWhereServedNamesEachServer: every tool family says which pacto mcp
-// serves it.
+// serves it; the fleet and delivery families name the one restart command
+// that serves both.
 func TestWhereServedNamesEachServer(t *testing.T) {
 	for name, want := range map[string]string{"pacto_skill": "pacto mcp <bundle-ref>", "pacto_catalog_revision": "pacto mcp --root", "pacto_publish": "pacto mcp --publish",
-		"pacto_block_drafts": "--drafts-registry", "pacto_delivery_get": "pacto mcp --delivery", "pacto_fleet_get": "pacto mcp --fleet --index"} {
+		"pacto_block_drafts": "--drafts-registry", "pacto_delivery_get": "pacto mcp --fleet --delivery --index", "pacto_fleet_get": "pacto mcp --fleet --delivery --index"} {
 		if got := whereServed(name); !strings.Contains(got, want) {
 			t.Errorf("%s: %q", name, got)
 		}

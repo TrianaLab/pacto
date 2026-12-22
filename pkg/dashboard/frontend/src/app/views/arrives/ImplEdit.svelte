@@ -24,7 +24,8 @@
   import { planAs, proposalOf, propose, proposeVerb, proposedSaid } from '../../kit/propose.ts';
   import Deltas from '../../kit/Deltas.svelte';
   import { planDeltas, planCode, type Delta } from '../../data/changeFlow.ts';
-  import { knownAccounts } from '../../data/api/identity.ts';
+  import { knownAccounts, type KnownAccount } from '../../data/api/identity.ts';
+  import { movesSaid } from '../../data/api/offerings.ts';
   import { untrack } from 'svelte';
   import CanonEdit from './CanonEdit.svelte';
   import { adapterChoices, bindingEdit, bindingValues, platformFields, providedBy, scopeWords, choiceWord, confWords, type AdapterChoice, type Binding, type Implementation } from '../../data/api/canonical.ts';
@@ -37,7 +38,11 @@
   // bind: the environment a binding row elsewhere (an interface or adapter page) opened this editor on, 'default' for every
   // environment (#600 M15l D6): the one binding editor, whichever page the row is on. owner: the offering's owner, read
   // through the one ownership rule (changeBlocked): who may not change it sees each control disabled with the reason
-  let { impl, name, bind = '', asks = '', owner = PLATFORM }: { impl: Implementation; name: string; bind?: string | null; asks?: string; owner?: string } = $props();
+  // users: how many services use the offering, null when unread; envs: the environments it is available in (cold test 15
+  // C14: the adapter choice says what it moves)
+  let { impl, name, bind = '', asks = '', owner = PLATFORM, users = null, envs = [] }: { impl: Implementation; name: string; bind?: string | null; asks?: string; owner?: string; users?: number | null; envs?: string[] } = $props();
+  // the environments a binding applies in: its own, else every available one with no adapter of its own
+  const appliesIn = (e: string) => (e ? [e] : envs.filter((x) => !impl.adapters.some((b) => b.environment === x)));
   // cold test 11 B5: who may not change it proposes the change instead (kit/propose.ts); only an agent sees them disabled.
   // Cold test 12 C23: each control keeps its action's name; the propose rule changes only what it does
   const prop = $derived(proposalOf(owner || PLATFORM, 'how this offering is built'));
@@ -58,9 +63,10 @@
   const cur = $derived(impl.adapters.find((b) => (b.environment ?? '') === env && !b.class));
   const def = $derived(impl.adapters.find((b) => !b.environment && !b.class));
   const at = $derived(env ? `adapters.${env}.values.` : 'adapterValues.');
-  // cold test 14 C18: a realistic example, never a slug, and the accounts Pacto already knows from the producers offered below
-  const ACCOUNTS: JsonSchema = { type: 'object', properties: { allowedAccounts: { type: 'array', maxItems: 32, items: { type: 'string', pattern: '^[a-z0-9][-a-z0-9]{4,61}[a-z0-9]$', examples: ['123456789012'] }, description: 'An AWS account ID such as 123456789012, a GCP project ID or an Azure subscription ID. Empty allows every account its producers\' identities name.' } } };
-  let known = $state<string[]>([]);
+  // cold test 14 C18 and 16 C19: a neutral placeholder that no real account can equal, and the accounts Pacto already knows
+  // from the producers offered below, each named by its producer and cluster
+  const ACCOUNTS: JsonSchema = { type: 'object', properties: { allowedAccounts: { type: 'array', maxItems: 32, items: { type: 'string', pattern: '^[a-z0-9][-a-z0-9]{4,61}[a-z0-9]$', examples: ['12-digit account ID'] }, description: 'A 12-digit AWS account ID, a GCP project ID or an Azure subscription ID. Empty allows every account its producers\' identities name.' } } };
+  let known = $state<KnownAccount[]>([]);
   const listed = $derived((valuesOf(ACCOUNTS, vals).allowedAccounts as string[] | undefined) ?? []);
   const addAccount = (a: string) => { vals = flat({ allowedAccounts: [...listed.filter(Boolean), a] }); plan = null; };
   const form = $derived(mode === 'accounts' ? ACCOUNTS : schema);
@@ -153,10 +159,10 @@
 {#snippet dlg()}
   {#if mode === 'accounts'}<h2 tabindex="-1">Allowed cloud accounts <span class="more">{name}</span></h2>{#if myDraft && !done}<p class="more" data-draft-start>It starts from your open draft ({draftTitle(myDraft)}), which waits for review.</p>{/if}
     {#if !done}<p class="more">List the cloud accounts where {name} may create resources. Leave it empty to allow every account its producers run in.</p>
-    {#if known.filter((a) => !listed.includes(a)).length}<p class="more" data-known-accounts>Accounts Pacto knows from its producers: {#each known.filter((a) => !listed.includes(a)) as a (a)}<button type="button" class="btn sm" data-add-account={a} onclick={() => addAccount(a)}>Add {a}</button>{' '}{/each}</p>{/if}{/if}
+    {#if known.filter((a) => !listed.includes(a.id)).length}<p class="more" data-known-accounts>Accounts Pacto knows from its producers: {#each known.filter((a) => !listed.includes(a.id)) as a (a.id)}<button type="button" class="btn sm" data-add-account={a.id} onclick={() => addAccount(a.id)}>Add {a.id} <span class="more">({a.of})</span></button>{' '}{/each}</p>{/if}{/if}
   {:else}<h2 tabindex="-1">Change the adapter of {name}</h2>{#if myDraft && !done}<p class="more" data-draft-start>It starts from your open draft ({draftTitle(myDraft)}), which waits for review.</p>{/if}<p class="more" data-bind-scope>{scopeWords(impl, env)}.</p>{#if !done}
     <div class="form"><label class="fld"><span>Adapter</span><select data-bind-pick={env || 'default'} value={choices.some((c) => c.ref === ref) ? ref : ''} data-path={env ? `adapters.${env}.ref` : 'adapter'} onchange={(e) => { ref = e.currentTarget.value; reset(); }}>{#if env}<option value="">{defLabel}</option>{:else}<option value="" disabled>Pick an adapter</option>{/if}{#each choices as c (c.ref)}<option value={c.ref}>{optLabel(c)}</option>{/each}</select></label></div>
-    {#if picked}<p class="more" data-bind-picked>{confWords(picked.conf)}. Every service that uses {name} {env ? `in ${env}` : 'where the default adapter applies'} moves to {picked.label} once this is published{prop ? ' and team ' + prop.team + ' approves it' : ''}.</p>{/if}
+    {#if picked}<p class="more" data-bind-picked>{confWords(picked.conf)}. Every service that uses {name} {env ? `in ${env}` : 'where the default adapter applies'} moves to {picked.label} once this is published{prop ? ' and team ' + prop.team + ' approves it' : ''}.{#if users != null} <span data-bind-moves>{movesSaid(users, appliesIn(env))}</span>{/if}</p>{/if}
     <details class="md"><summary>Use an adapter reference</summary><label class="fld"><span>Adapter reference</span><input data-bind-ref={env || 'default'} bind:value={ref} oninput={reset} placeholder="oci://registry/adapter:1.0.0@sha256:…" autocomplete="off" spellcheck="false"></label></details>
     {#if env && !ref.trim()}<p class="more" data-bind-default>{env} drops its own adapter and uses the default one. The plan removes the values only its own adapter took and lists them.</p>{/if}
     {#if schemaWhy}<p class="more" role="status" data-bind-schema="unread">Pacto could not read this adapter's fields ({schemaWhy}); plan it to see what it needs.</p>{/if}{/if}{/if}

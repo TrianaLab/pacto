@@ -99,7 +99,7 @@ button.tile[aria-pressed="true"] { border-color: var(--c-accent); box-shadow: va
 .seg { display: inline-flex; border: 1px solid var(--c-field-line); border-radius: var(--radius-sm); overflow: hidden; }
 .seg button { min-height: 32px; padding: 0 var(--sp-3); border: 0; background: var(--c-surface-raised); color: var(--c-text-2); font: var(--weight-medium) var(--text-sm)/var(--btn-lh) var(--font-ui); white-space: nowrap; cursor: pointer; }
 .seg button + button { border-left: 1px solid var(--c-field-line); } .seg > button { flex-shrink: 0; } /* a narrow row wraps instead of squeezing labels off centre */
-.seg button[aria-pressed="true"] { background: var(--c-accent-bg); color: var(--c-accent-ink); }
+.seg button[aria-pressed="true"], .seg button[aria-selected="true"] { background: var(--c-accent-bg); color: var(--c-accent-ink); }
 .chk { display: inline-flex; align-items: center; gap: var(--sp-2); cursor: pointer; }
 .chk input { accent-color: var(--c-accent); inline-size: 16px; block-size: 16px; }
 /* layout-complete on any element it lands on (button, a, summary, label): the label sits centred in its box */

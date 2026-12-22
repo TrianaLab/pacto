@@ -33,6 +33,7 @@ describe('the Audit log vocabulary', () => {
   it('links a settings referrer to its record and an event with no object to the log', () => {
     expect(audObjHref(ev('application/vnd.dev.sigstore.bundle.v0.3+json', 'x', 'acme/pacto-settings'))).toBe('#/audit?view=chain&focus=sha256%3Ad');
     expect(audObjHref(ev('application/vnd.pacto.bundle.v1+tar', ''))).toBe('#/audit');
+    expect(audObjHref(ev('application/vnd.pacto.conformance.v1+json', 'vc-pr-482', 'platform/clusters/vc-pr-482')), 'a cluster is no service').toBe('#/audit?view=chain&focus=sha256%3Ad');
   });
   it('opens a proposed contract on its service\'s Changes by reference, and nothing else', () => {
     const p = { ...(ev('application/vnd.pacto.bundle.v1+tar', 'payments-api', 'acme/payments-api') as object), action: 'proposed' } as never;

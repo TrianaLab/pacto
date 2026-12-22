@@ -143,7 +143,7 @@ func allowedFindings(list string, at []string, v any, lists *AllowedLists, secre
 	rule := allowedRules[list]
 	if lists == nil {
 		return []RuleFinding{{Code: refusal.AllowedListUnchecked, Path: at,
-			Message: "checked at plan against the allowed " + rule.label + " of the installation its environment targets",
+			Message: "unchecked here: the Stage gate checks it against the allowed " + rule.label + " of the installation each environment targets",
 			Next:    allowedUncheckedNext}}
 	}
 	allowed := lists.Named(list)

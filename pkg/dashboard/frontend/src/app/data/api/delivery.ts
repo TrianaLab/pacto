@@ -12,8 +12,9 @@ import { actions, windowed, type Done } from '../../kit/acting.ts';
 import type { ActionPlan } from '../../kit/prompts.ts';
 import { toast, toastLive, ui, openDialog, type CodeSpec } from '../../ui.svelte.ts';
 import { scopeQuery } from './home.ts';
-import { cached, forget } from '../core.ts';
+import { ask, cached, forget } from '../core.ts';
 import { loadInbox } from '../frame.svelte.ts';
+import { envOrder, envOrderOf } from './envOrder.ts';
 import { live } from '../../../lib/live.svelte.ts';
 import { session, actor } from '../../../lib/session.svelte.ts';
 import { localStamp, localTime, plural, decisionHref, short, complianceWord } from '../../kit/kit.ts';
@@ -124,22 +125,7 @@ export function targetOf(r: Row, L: ClusterLabels = null, hub = ''): Target {
   return { name: cl || r.namespace, group: cl ? `cluster ${cl}` : `namespace ${r.namespace}`, st, why, ...(labels ? { labels } : {}), ...(pl ? { place: { provenance: pl.provenance, source: pl.source ?? '', evidence: pl.evidence ?? '', confirmedBy: pl.confirmedBy ?? '' } } : {}) };
 }
 
-// envOrder is the platform's one environment order, which every list of environments follows (cold test 5 C6). Each
-// environment stands at its place along its ladder (the first at 0, the last at 1), so parallel ladders line up from
-// first to last step instead of one ladder after another; at the same place a longer ladder's environment comes first,
-// then the order the platform lists them. One no ladder passes through goes last. byEnvOrder sorts any list of
-// environment names by it, a name the order does not know last, in the order given.
-// ponytail: an environment on several ladders takes its latest place; a graph rank replaces this if ladders branch.
-export function envOrder(ladders: { path: string[] }[], more: string[] = []): string[] {
-  const ids = [...new Set([...ladders.flatMap((l) => l.path), ...more].filter(Boolean))];
-  const at = new Map<string, [number, number]>();
-  for (const l of ladders) l.path.forEach((e, i) => { const p = l.path.length > 1 ? i / (l.path.length - 1) : 0; const o = at.get(e); if (!o || p > o[0]) at.set(e, [p, -l.path.length]); });
-  const key = (e: string) => at.get(e) ?? [2, 0];
-  return [...ids].sort((a, b) => key(a)[0] - key(b)[0] || key(a)[1] - key(b)[1]);
-}
-// envOrderOf is envOrder on one environments read (its ladders' stations, then the environments it lists)
-export const envOrderOf = (env: Pick<Env, 'ladders' | 'environments'> | null): string[] => envOrder((env?.ladders ?? []).map((l) => ({ path: l.stations ?? [] })), (env?.environments ?? []).map((r) => r.environment));
-export const byEnvOrder = (names: string[], order: string[]): string[] => { const at = (e: string) => { const i = order.indexOf(e); return i < 0 ? order.length : i; }; return [...names].sort((a, b) => at(a) - at(b)); };
+export { envOrder, envOrderOf, byEnvOrder } from './envOrder.ts';
 
 // The environment graph: every ladder's stations in order, then any environment no ladder passes through.
 export function graphOf(env: Env, L: ClusterLabels = null, hub = ''): { rungs: Rung[]; ladders: Ladder[] } {
@@ -212,8 +198,10 @@ export const LEVELS = ['observe', 'advise', 'auto-nonbreaking', 'autonomous'];
 // an autonomy level in words, never the enum
 const LEVEL_W: Record<string, string> = { observe: 'observe only', advise: 'advice only', 'auto-nonbreaking': 'on its own for non-breaking changes', autonomous: 'on its own' };
 export const levelWords = (l: string) => LEVEL_W[l] ?? l;
-// a Stage "goes to" a level by its name: "goes to advise", never "goes to advice only"
-const GOES_W: Record<string, string> = { advise: 'advise' };
+// what a Stage does at a level, as a sentence's verb (unified audit round 1, U47): "payments in prod promotes on its own",
+// never "goes to on its own"
+const DOES_W: Record<string, string> = { observe: 'only observes', advise: 'only advises', 'auto-nonbreaking': 'promotes non-breaking changes on its own', autonomous: 'promotes on its own' };
+const doesWords = (l: string) => DOES_W[l] ?? `moves to ${levelWords(l)}`;
 const onItsOwn = (r: Row) => LEVELS.indexOf(r.level ?? '') >= 2;
 // autoReach on the real read: the last environment of the ladder that every Stage of the service there reaches with no
 // person, counted from the start; an environment with no Stage Pacto can read stops it (unknown is never "on its own").
@@ -482,7 +470,7 @@ export const readRaw = (sq: ReturnType<typeof scopeQuery>) => { return cached(`d
   // the sidebar's
   const [read, inbox, inflight, autonomy, , clusters, decl, drafts] = await Promise.all([readEnvironments(sq), api.deliveryInbox({}).catch(() => null), api.deliveryInflight(sq).catch(() => null), readAutonomy(sq).catch(() => null), readCaller(), readClusters().catch(() => null), cached('dlv:settings', () => api.blockList({ kind: 'settings', pageSize: 1 })).then((l) => l.blocks?.[0]?.ref ?? '', () => ''), readDrafts()]);
   // a preview this browser just started is listed at once, before the fleet snapshot lists it (startedHere)
-  // the previews this tab started load with the read that needs them, outside the first-load budget
+  // (read on demand: the preview flow stays out of the first load, firstLoadBudget)
   const here = await (await import('../previews.ts')).startedHere((read.temporary ?? []).map((t) => t.name));
   const env = here.length ? { ...read, temporary: [...(read.temporary ?? []), ...here] } : read;
   // the board pages its services, so the paused Stages and the production Stages are read over every service: a paused
@@ -610,6 +598,8 @@ export type DecisionM = {
   refused?: Refused[] | null;
   // a done step's handover to the next one (handoverOf); absent while it waits or when nothing waits after it
   next?: { text: string; href: string; label?: string } | null;
+  // a promotion's operation, what its one change summary reads (cold test 16 C2), before and after Approve alike
+  move?: import('../attention.svelte.ts').Move;
 };
 export type Refused = { who: string; at: string; code: string };
 const RESULT: Record<string, string> = { Pass: '✓ passed', Fail: '✕ failed', Unknown: '? unknown' };
@@ -713,7 +703,7 @@ export async function raisePlan(id: string, plan = api.deliveryPlan): Promise<Ac
   const p = parseP(id); if (!p) return null;
   const pl = await plan(reqOf(p));
   const refusedTo = pl.predicted === 'Rejected' ? `Pacto predicts a refusal${pl.question ? `: ${pl.question}` : pl.conflicts?.length ? `: ${pl.conflicts.join('; ')}` : ''}. Nothing is asked.` : '';
-  return { refused: refusedTo || undefined, title: `Ask: ${p.stage} goes to ${GOES_W[p.level] ?? levelWords(p.level)}`, plan: pl.next?.length ? pl.next : [`Predicted: ${pl.predicted}`], impact: pl.floor?.consumers?.length ? `${plural(pl.floor.consumers.length, 'consumer')} ${pl.floor.consumers.length === 1 ? 'decides' : 'decide'} the floor: ${pl.floor.consumers.join(', ')}.` : 'No consumer makes the floor.', why: pl.question || 'Anyone who may create an operation in this namespace can request it; the apiserver decides.', signed: true, done: `Asked: ${p.stage} to ${levelWords(p.level)}`, facts: [...(pl.verdicts ?? []).map((v) => [`${cap(gateWords(v.gate))} gate`, `${RESULT[v.result] ?? v.result}${v.message ? ': ' + v.message : ''}`] as [string, string]), ...waveFacts(pl)] };
+  return { refused: refusedTo || undefined, title: `Ask that ${p.stage} ${doesWords(p.level)}`, plan: pl.next?.length ? pl.next : [`Predicted: ${pl.predicted}`], impact: pl.floor?.consumers?.length ? `${plural(pl.floor.consumers.length, 'consumer')} ${pl.floor.consumers.length === 1 ? 'limits' : 'limit'} how far it may go on its own: ${pl.floor.consumers.join(', ')}.` : 'No consumer limits how far it may go on its own.', why: pl.question || 'Anyone who may create an operation in this namespace can request it; the apiserver decides.', signed: true, done: `Asked that ${p.stage} ${doesWords(p.level)}`, facts: [...(pl.verdicts ?? []).map((v) => [`${cap(gateWords(v.gate))} gate`, `${RESULT[v.result] ?? v.result}${v.message ? ': ' + v.message : ''}`] as [string, string]), ...waveFacts(pl)] };
 }
 // Undo inside the window writes nothing; once proposed, the request is withdrawn (delivery-cancel)
 export const raiseConfirm = (id: string, propose = api.deliveryPropose): Done => {
@@ -726,7 +716,7 @@ export const raiseConfirm = (id: string, propose = api.deliveryPropose): Done =>
 // decision asked by an agent, an expired sign-in) shows in the toast.
 // A decision the acting dialog can plan: an inbox row, or the operation a decision page reads.
 // gates: the gates on the step it moves along, as its decision page read them (stepGatesOf)
-type Pending = Pick<Held, 'namespace' | 'name' | 'service' | 'stage'> & Partial<Pick<Held, 'toVersion' | 'to' | 'from' | 'question' | 'reason' | 'consumers' | 'owners' | 'type' | 'actor'>> & { gates?: Gate[]; left?: number };
+type Pending = Pick<Held, 'namespace' | 'name' | 'service' | 'stage'> & Partial<Pick<Held, 'toVersion' | 'fromVersion' | 'to' | 'from' | 'question' | 'reason' | 'consumers' | 'owners' | 'type' | 'actor'>> & { gates?: Gate[]; left?: number };
 let held: Pending[] = [];
 // the decisions held in this session, for decision.ts
 export const heldNow = () => held;
@@ -843,6 +833,22 @@ export function withdrawPlan(A: DeliveryOperation | null): ActionPlan | null {
   return { title: `Withdraw this ${kind} request?`, go: 'Withdraw', plan: ['The request closes and nothing runs', 'Its decision keeps a record, as Withdrawn'], impact: 'Nothing changes where it runs now.',
     why: 'Whoever may delete the operation can withdraw it; the apiserver decides.', signed: true, done: `Withdrawn: the ${kind} request` };
 }
+// cold test 16 C2: the one change summary of a waiting promotion in words (databox.ts changeSummary), from the digests and
+// versions its operation moves between and the decisions its Stage superseded; what the confirm dialog, the decision page
+// and Home list. [] when Pacto cannot read it.
+const sumCache = new Map<string, Promise<string[]>>();
+export function summaryOfHeld(h: Pick<Pending, 'namespace' | 'name' | 'service' | 'stage' | 'to' | 'from' | 'toVersion' | 'fromVersion'>): Promise<string[]> {
+  const k = `${h.namespace}/${h.name}`;
+  if (!sumCache.has(k)) sumCache.set(k, (async () => {
+    const { changeSummary, summaryLines } = await import('./databox.ts');
+    const env = envOfHeld(h);
+    const H = await ask('deliveryHistory', h.namespace, h.stage).catch(() => null); // one read per Stage, however many requests wait there
+    const superseded = (H?.histories ?? []).flatMap((x) => x.entries ?? []).filter((e) => e.outcome === 'Superseded' && e.to).map((e) => H?.versions?.[e.to!] ?? '').filter(Boolean);
+    const s = await changeSummary(h.service ?? h.stage, { to: h.to, toVersion: h.toVersion, from: h.from, fromVersion: h.fromVersion, env, superseded });
+    return summaryLines(s, env);
+  })().catch(() => { sumCache.delete(k); return []; }));
+  return sumCache.get(k)!;
+}
 export async function decisionPlan(id: string, read = api.deliveryOperation): Promise<ActionPlan | null> {
   const p = parse(id);
   if (p?.verb === 'withdraw') return withdrawPlan(await read(p.ns, p.name).catch(() => null));
@@ -850,16 +856,18 @@ export async function decisionPlan(id: string, read = api.deliveryOperation): Pr
   const planned = planOf(id, h && !h.consumers?.length && h.service ? await fleetCallers(h.service) : undefined);
   if (!planned || !p) return planned;
   // cold test 13 C7: What will happen lists the infrastructure the version creates or removes where it lands
-  const { effectsOf, storesOf, backupFindings, prereqsAt } = await import('./databox.ts');
+  const { storesOf, backupFindings, prereqsAt, gateFactsOf, withFacts } = await import('./databox.ts');
   const lands = h && (p.verb === 'approve' || p.verb === 'accept') && isPromote(h.type);
   // cold test 14 C5: a database that keeps no backup where the version lands warns here, from the Data section's one record
   // cold test 14 B3: what the version needs that Pacto does not make, from the one rule review and the service page read
-  const [fx, stores, pre] = lands ? await Promise.all([effectsOf(h.service ?? '', h.to, h.from, envOfHeld(h)), storesOf(h.service ?? '').catch(() => null), prereqsAt(h.service ?? '', h.to, [envOfHeld(h)])]) : [[], null, []];
+  const [fx, stores, pre] = lands ? await Promise.all([summaryOfHeld(h), storesOf(h.service ?? '').catch(() => null), prereqsAt(h.service ?? '', h.to, [envOfHeld(h)])]) : [[], null, []];
   const warns = lands ? backupFindings(h.service ?? '', stores, envOfHeld(h)).map(({ text, href }) => ({ text, href })) : [];
-  const sp0 = fx.length ? { ...planned, plan: [planned.plan[0], ...fx.map((e) => `${e} in ${envOfHeld(h!)}`), ...planned.plan.slice(1)] } : planned;
+  const sp0 = fx.length ? { ...planned, plan: [planned.plan[0], ...fx, ...planned.plan.slice(1)] } : planned;
   const sp1 = warns.length ? { ...sp0, warns } : sp0;
   const sp = pre.length ? { ...sp1, prereqs: pre } : sp1;
-  const cl = decisionChecklist(await read(p.ns, p.name).catch(() => null), h && !isRaise(h.type) ? gatesOfHeld(h) : [], h ? h.left ?? leftOf(h.namespace, h.stage) : null, h ? { svc: h.service ?? h.stage, env: envOfHeld(h) } : undefined);
+  // cold test 16 C4: the gates the decision page reads, with the same readiness and vulnerability facts
+  const facts = h && !isRaise(h.type) ? await gateFactsOf(h.service ?? h.stage, h.to).catch(() => null) : null;
+  const cl = decisionChecklist(await read(p.ns, p.name).catch(() => null), h && !isRaise(h.type) ? withFacts(gatesOfHeld(h), facts) : [], h ? h.left ?? leftOf(h.namespace, h.stage) : null, h ? { svc: h.service ?? h.stage, env: envOfHeld(h) } : undefined);
   // the operation's checks replace a raise's readiness fact, so the confirm step lists what the decision page lists
   return cl.length ? { ...sp, facts: (sp.facts ?? []).filter(([k]) => !k.endsWith(' gate')), checks: cl } : sp;
 }

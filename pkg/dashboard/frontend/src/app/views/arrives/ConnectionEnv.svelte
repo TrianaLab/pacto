@@ -6,9 +6,9 @@
   import { untrack } from 'svelte';
   import { api } from '../../../lib/api.ts';
   import { refusalOf } from '../../data/errors.ts';
-  import { node, secretName, envSuggest, tlsOf, tlsVars, tlsSnippet, tlsSecret, tlsSecretAll, dnsWords, replacedBy, type Canvas, type CEdge } from './canvas.ts';
+  import { node, secretName, envSuggest, tlsOf, tlsVars, tlsSnippets, tlsSecret, dnsWords, replacedBy, type Canvas, type CEdge } from './canvas.ts';
   import { copyText } from '../../ui.svelte.ts';
-  import { inCluster } from '../../data/prereq.ts';
+  import { inCluster, portOf } from '../../data/prereq.ts';
 
   // fam: the offering's interface family (relational, keyValue), which names the client setting a certificate turns on
   // domain: the consuming service's business domain, which the promoter's names carry (resourceName)
@@ -42,14 +42,14 @@
   // each certificate's Secret in this environment, named after its claim as the promoter names it
   let secrets = $state<Record<string, string>>({});
   $effect(() => { const ts = tls, e = env, d = domain; void Promise.all(ts.map(async (t) => [t.cert, await tlsSecret(t, e, d)] as const)).then((xs) => { secrets = Object.fromEntries(xs); }); });
-  // and the one value the snippet mounts in every environment, never the one environment this panel shows
-  let snipSec = $state<Record<string, { value: string; note: string }>>({});
-  $effect(() => { const ts = tls, es = envs.length ? envs : [env], d = domain; void Promise.all(ts.map(async (t) => [t.cert, await tlsSecretAll(t, es, d)] as const)).then((xs) => { snipSec = Object.fromEntries(xs); }); });
+  // cold test 16 B1: one snippet per environment, each with that environment's literal Secret (tlsSnippets reads tlsSecret,
+  // the resolver of the line above), on a tab per environment that opens on the one this panel shows
+  let snips = $state<Record<string, Awaited<ReturnType<typeof tlsSnippets>>>>({});
+  let snipEnv = $state('');
+  $effect(() => { const ts = tls, es = envs.length ? envs : [env], d = domain; void Promise.all(ts.map(async (t) => [t.cert, await tlsSnippets(t, varsOf(t), es, d)] as const)).then((xs) => { snips = Object.fromEntries(xs); }); });
   // one example value for each key, so the app's author knows what arrives (cold test 4 C4); a key this does not know
   // gets none rather than a made-up one
-  // ponytail: by the key's name; an example in the offering's outputs when a catalog declares one
-  const PORTS: [RegExp, string][] = [[/postgres/, '5432'], [/mysql|maria/, '3306'], [/redis|valkey|cache/, '6379'], [/kafka/, '9092'], [/nats/, '4222'], [/rabbit|amqp/, '5672']];
-  const port = $derived(PORTS.find(([re]) => re.test(offering))?.[1] ?? '');
+  const port = $derived(portOf(offering));
   const db = $derived((cfgName || offering).replace(/-/g, '_'));
   function example(key: string): string {
     const k = key.toLowerCase();
@@ -57,8 +57,9 @@
     if (k === 'port') return port;
     if (/^(dbname|database|db)$/.test(k)) return db;
     if (/^(user|username)$/.test(k)) return 'app';
-    if (/password|secret|token/.test(k)) return 'a generated password';
-    if (/^(uri|url|dsn)$/.test(k)) return `${offering}://app:…@${cfgName || offering}${port ? ':' + port : ''}${/postgres|mysql|maria/.test(offering) ? '/' + db : ''}`;
+    // cold test 16 M5: a generated value reads as one, never as a literal
+    if (/password|secret|token/.test(k)) return '<generated, hidden>';
+    if (/^(uri|url|dsn)$/.test(k)) return `${offering}://app:<password>@${cfgName || offering}${port ? ':' + port : ''}${/postgres|mysql|maria/.test(offering) ? '/' + db : ''}`;
     return '';
   }
   // what a certificate on the claimed block gives the app: the TLS variables and the snippet that adds them with the mount
@@ -94,15 +95,16 @@
        the person changes in the workload, each with its snippet -->
   <!-- cold test 8 C6, 12 C2 and C3: what the certificate changes, from the one TLS record: what Pacto does, the variables
        the connection gains, where the host resolves, and the workload change as a snippet to copy -->
-  {#each tls as t (t.cert)}{@const vs = varsOf(t)}{@const sec = secrets[t.cert] ?? `${t.cert}'s Secret`}{@const ss = snipSec[t.cert]}{@const snip = tlsSnippet(t, vs, ss?.value || sec, ss?.note ?? '')}<div class="callout info" data-cb-conn-tls><p>{t.cert} protects this connection for <code class="mono">{t.host}</code>. {inCluster(t.host) ? 'Once you deliver, the connection is encrypted.' : 'The connection is encrypted only once its DNS record exists: see below.'}</p>
+  {#each tls as t (t.cert)}{@const vs = varsOf(t)}{@const sec = secrets[t.cert] ?? `${t.cert}'s Secret`}{@const ss = snips[t.cert] ?? []}{@const cur = ss.find((x) => x.env === (snipEnv || env)) ?? ss[0]}<div class="callout info" data-cb-conn-tls><p>{t.cert} protects this connection for <code class="mono">{t.host}</code>. {inCluster(t.host) ? 'Once you deliver, the connection is encrypted.' : 'The connection is encrypted only once its DNS record exists: see below.'}</p>
     <p class="more" data-cb-tls-dns>The host is the name the certificate is valid for. {inCluster(t.host) ? `${t.host} resolves inside the cluster, so it needs no DNS record.` : dnsWords(t.host, t.target)}</p>
     <p class="h4" data-cb-tls-pacto>Pacto delivers</p><ul>
       <li>The certificate for <code class="mono">{t.host}</code>{t.issuer ? `, signed by ${t.issuer}` : ''}, in the Secret <code class="mono" data-cb-tls-secret>{sec}</code> in {env}. Its key <code class="mono">ca.crt</code> is the CA file the app trusts.</li></ul>
     <p class="h4" data-cb-tls-you>You change</p>
     {#if switches.length}<p data-cb-tls-switch>Switch your app from {#each switches as x, i (x.from)}{i ? ' and ' : ''}<code class="mono">{x.from}</code> to <code class="mono">{x.to}</code>{/each}: the plain {switches.length > 1 ? 'variables connect' : 'variable connects'} without TLS.</p>{/if}
-    <p class="more" data-cb-tls-vars>Pacto does not edit your workload: add these {vs.length} {vs.length > 1 ? 'variables' : 'variable'} and the <code class="mono">ca.crt</code> mount at <code class="mono">{t.mount}</code> with the snippet below{ss?.note ? `; ${ss.note}` : ''}. The password stays in its own variable.</p>
+    <p class="more" data-cb-tls-vars>Pacto does not edit your workload: add these {vs.length} {vs.length > 1 ? 'variables' : 'variable'} and the <code class="mono">ca.crt</code> mount at <code class="mono">{t.mount}</code> with the snippet below.{ss.length > 1 ? ' Each environment has its own Secret, so copy the snippet of each environment into its workload.' : ''} The password stays in its own variable.</p>
     <ul class="rows cb-vars" aria-label="TLS variables you add">{#each vs as v (v.name)}<li><code class="mono">{v.name}={v.value}</code></li>{/each}</ul>
-    <pre class="code cb-snip" data-cb-tls-snippet>{snip}</pre><p><button type="button" class="btn sm" data-cb-tls-copy onclick={() => copyText(snip, 'Copied the workload snippet')}>Copy the snippet</button></p></div>{/each}
+    {#if ss.length > 1}<div class="seg" role="tablist" aria-label="Snippet for each environment" data-cb-tls-envs>{#each ss as x (x.env)}<button type="button" role="tab" aria-selected={x === cur} data-cb-tls-env={x.env} onclick={() => (snipEnv = x.env)}>{x.env}</button>{/each}</div>{/if}
+    {#if cur}<pre class="code cb-snip" role={ss.length > 1 ? 'tabpanel' : undefined} data-cb-tls-snippet={cur.env}>{cur.text}</pre><p><button type="button" class="btn sm" data-cb-tls-copy onclick={() => copyText(cur.text, `Copied the workload snippet for ${cur.env}`)}>Copy the snippet{ss.length > 1 ? ` for ${cur.env}` : ''}</button></p>{/if}</div>{/each}
   <details class="cb-rename" data-cb-rename open={!!Object.keys(edge.env ?? {}).length}><summary>Use other variable names</summary>
     <p class="more" data-cb-rename-why>{disabled ? 'Only a person who may change this service renames them.' : 'Only when your app reads a key under a different variable; leave a field empty to keep its name.'}</p>
     {#if todo.length && !disabled}<p><button type="button" class="btn sm" data-cb-envsuggest="1" onclick={useAll}>Use {prefix}* names</button></p>{:else if prefix && !todo.length && (conn.keys ?? []).length}<p class="more" data-cb-envsuggest-done>Every key already has its own name.</p>{/if}

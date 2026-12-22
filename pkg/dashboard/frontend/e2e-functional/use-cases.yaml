@@ -44,7 +44,7 @@ usecases:
     title: Request an offering for a service, with edited parameter values, a plan preview and refusals for bad values
     kind: write
     routes: [offerings, offering, offering-create]
-    actions: [Request, Nothing to publish]
+    actions: [Request, From scratch…]
     sections: ['Offerings:', 'Create infrastructure', 'Parameter values', 'Producer-first', 'Schema-aware authoring', 'Expose the UI', 'Several instances of one kind']
     ops: [fleet-providers, fleet-entities]
     cli: [pacto block plan]
@@ -55,7 +55,7 @@ usecases:
     title: Review an inferred offering (a Crossplane XRD the cluster runs) and accept it with a signature
     kind: write
     routes: [offering-accept]
-    actions: [Review and publish]
+    actions: [See the changes]
     sections: ['Wrap as an offering', 'Touched by Pacto']
     ops: [fleet-accept, fleet-accept-execute]
     cli: [pacto block plan, pacto block publish]

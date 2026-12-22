@@ -226,3 +226,12 @@ func TestImportedCatalogsUnread(t *testing.T) {
 		t.Fatal("a catalog whose name is no string is refused")
 	}
 }
+
+// TestListQueryNamed: a lister filters an entry by its name before it reads
+// the block, ignoring case (unified audit U51).
+func TestListQueryNamed(t *testing.T) {
+	q := ListQuery{Q: "Pay"}
+	if !q.Named("payments-api") || q.Named("orders") {
+		t.Fatal("Named does not match the name by its text, ignoring case")
+	}
+}

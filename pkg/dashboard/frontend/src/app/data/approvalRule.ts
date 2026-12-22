@@ -4,7 +4,6 @@
 // (OwnChange) and, for an agent's request, never the agent or the person it acts for.
 import { api } from '../../lib/api.ts';
 import { cached } from './core.ts';
-import { resolve } from './api/entity.ts';
 
 // the teams a change is asked of: the plan's floor, else the promoter's question ("… Asked of: payments, payments-leads")
 export function teamsOf(owners?: readonly string[] | null, question = ''): string[] {
@@ -35,7 +34,8 @@ export async function approversOf(teams: readonly string[], me = ''): Promise<Ap
   if (dir.length) return dir.filter(([id, , , email, ts]) => id !== me && email !== me && (ts ?? []).some((t) => teams.includes(t))).map(([id, name, , email]) => ({ name, email, id }));
   const seen = new Map<string, Approver>();
   for (const t of teams) {
-    const r = await resolve('owner', t).catch(() => null);
+    // the entity layer loads with the first ask: the frame reads hostPeople from here, and stays out of it (first-load budget)
+    const r = await import('./api/entity.ts').then((e) => e.resolve('owner', t)).catch(() => null);
     const key = r && !('candidates' in r) ? r.key : t;
     const team = await cached(`team:${key}`, () => api.fleetTeam(key)).catch(() => null);
     for (const m of team?.members ?? []) if (m.identity !== me && m.email !== me) seen.set(m.identity, { name: m.identity, ...(m.email ? { email: m.email } : {}) });
@@ -44,4 +44,8 @@ export async function approversOf(teams: readonly string[], me = ''): Promise<Ap
 }
 // Ask them, in the product (cold test 11 B4): the request already waits in each approver's To decide; the link to its
 // decision is copied so it can be sent, and the toast says both. Never a mail client that may not open.
-export const askSaid = (people: readonly Approver[]) => `Link copied. The request waits in To decide for ${people.map((p) => p.name).join(' and ')}: send them the link.`;
+// cold test 16 C8: the loop is closed before anyone clicks: the request already waits on each approver's Home, the toast
+// says how long it can wait, and the action names the people it asks (Ask Sam), else them
+export const askWaits = (people: readonly Approver[]) => `It already waits on ${people.length === 1 ? `${people[0].name}'s` : 'their'} Home, under To decide.`;
+export const askSaid = (people: readonly Approver[], until = '') => `Link copied. The request waits in To decide for ${people.map((p) => p.name).join(' and ')}, on their Home${until ? `, until ${until}, when it expires if nobody decides` : ', until someone decides'}: send them the link.`;
+export const askLabel = (people: readonly Approver[]) => (people.length && people.length <= 2 ? `Ask ${people.map((p) => p.name).join(' or ')}` : 'Ask them');

@@ -1,3 +1,4 @@
+import { session } from '../../../lib/session.svelte.ts';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { forget } from '../../data/core.ts';
 import { mount, unmount, flushSync, tick } from 'svelte';
@@ -385,7 +386,7 @@ describe('a decision and a Stage', () => {
   it('folds the cause of a verdict that could not complete a call into its proof', () => {
     const verdicts = [{ gate: 'health', phase: 'verify', result: 'Unknown', message: "reading spans from Mira: the call failed; the verdict's cause says why", cause: 'dial tcp 10.0.0.1:5000: connect: connection refused' }];
     const D = decisionOf({ ...OP, explanation: { summary: 'waits for a person', verdicts } } as unknown as DeliveryOperation, modelOf(ENV, INBOX), ENV, null);
-    expect(D.checks!.map((c) => c.text), 'the words stay plain (cold test 10 B4)').toContain("Health: Can't tell, reading spans from Mira: the call failed; the verdict's cause says why. You accept it in the Approve dialog");
+    expect(D.checks!.map((c) => c.text), 'the words stay plain (cold test 10 B4)').toContain("Health: Can't tell, reading spans from Mira: the call failed; the verdict's cause says why. The approver accepts it in the Approve dialog");
     expect(D.checks!.find((c) => c.gate === 'health')?.cause, 'the failed call is kept beside them').toBe('dial tcp 10.0.0.1:5000: connect: connection refused');
   });
 
@@ -394,7 +395,7 @@ describe('a decision and a Stage', () => {
     expect(D.title).toBe('payments-service 1.5.0 to prod');
     expect(D.waits).toBe('Waiting for you because prod needs a person from team payments to approve.');
     expect(D.where.map((s) => [s.name, s.state])).toEqual([['dev', 'ok'], ['staging', 'ok'], ['prod', 'wait']]);
-    expect(D.checks!.map((c) => c.text)).toContain("Readiness: Can't tell, the check gave no reason. You accept it in the Approve dialog"); // the gate's id in words, never pacto.readiness, and never a bare unknown (delivery-28)
+    expect(D.checks!.map((c) => c.text)).toContain("Readiness: Can't tell, the check gave no reason. The approver accepts it in the Approve dialog"); // the gate's id in words, never pacto.readiness, and never a bare unknown (delivery-28)
     expect(D.facts).toContainEqual(['Proposed by', 'bob']);
     expect(D.acts.map((a) => a[1])).toEqual(['Approve', 'Reject']);
     expect(D.withdraw).toBe('withdraw:pay/payments-promote-2');
@@ -453,6 +454,24 @@ describe('a decision and a Stage', () => {
     expect(D.facts).toContainEqual(['Running now', '1.5.0, put there by Pacto']);
   });
 
+  // cold test 16 C3: one delivery-state record: while it moves, the headline, the attribution and the line agree on who
+  // approved it and that it is still on its way
+  it('reads a moving change as moving, approved by the person, never as running and put there by Pacto', () => {
+    const moving = { ...OP, actions: [], operation: { ...OPO, status: { ...OPO.status, phase: 'Verifying', question: '', approvals: [{ by: 'oidc:alice@example.com', decision: 'approve' }] } } } as unknown as DeliveryOperation;
+    const blame = { digest: 'sha256:f42680967ff6aa', completeness: 'partial', change: { actor: 'system:serviceaccount:pacto-system:pacto-operator-delivery' } } as never;
+    session.data = { name: 'Alice', user: 'alice@example.com' } as never;
+    const D = decisionOf(moving, modelOf(ENV, INBOX), ENV, blame);
+    expect(D.st).toBe('moving');
+    expect(D.status).toMatch(/^Moving prod to 1\.5\.0, approved by Alice\.$/);
+    expect(D.why).toBe(D.status.replace(/\.$/, ''));
+    expect(D.facts.find(([k]) => k === 'Running now')?.[1]).toMatch(/^1\.5\.0 is arriving, approved by Alice$/);
+    expect(JSON.stringify(D.facts)).not.toContain('put there by Pacto');
+    // done, the change that put it there names who approved it
+    const done = { ...moving, operation: { ...moving.operation, status: { ...moving.operation!.status, phase: 'Concluded', outcome: 'Succeeded' } } } as unknown as DeliveryOperation;
+    const blame2 = { digest: 'sha256:f42680967ff6aa', completeness: 'partial', change: { actor: 'system:serviceaccount:pacto-system:pacto-operator-delivery', approvals: [{ by: 'oidc:alice@example.com', decision: 'approve' }] } } as never;
+    expect(decisionOf(done, modelOf(ENV, INBOX), ENV, blame2).facts.find(([k]) => k === 'Running now')?.[1]).toMatch(/approved by Alice$/);
+    session.data = null;
+  });
   it('a done step hands over to the next one in words from the data (cold test 4 C2)', () => {
     const done = { ...decisionOf(OP, modelOf(ENV, INBOX), ENV, null), st: 'done' as const, env: 'test', svc: 'payments-service', ver: '1.5.0' };
     // the next step's operation can carry the same name in another namespace: the address names both
@@ -464,11 +483,12 @@ describe('a decision and a Stage', () => {
     expect(withHandover([{ name: 'prod', sub: '', state: 'pending' }], null)).toEqual([{ name: 'prod', sub: '', state: 'pending' }]);
     expect(handoverOf({ ...done, st: 'waiting' }, inbox, () => 'prod')).toBeNull();
     expect(handoverOf(done, { held: [] } as unknown as DeliveryInbox, () => 'prod')).toBeNull();
-    // cold test 15 C3: an approved step still moving hands over too: to the next decision when one waits, else to the next
-    // environment's Stage, so the page after Approve always links onward
+    // cold test 15 C3: an approved step still moving hands over too: to the next decision when one waits, else it says where
+    // the version goes next
     const moving = { ...done, st: 'moving' as const, where: [{ name: 'test' }, { name: 'prod' }] };
     expect(handoverOf(moving, inbox, () => 'prod')?.text).toBe('Test is moving to 1.5.0; prod now needs your approval');
-    expect(handoverOf(moving, { held: [] } as unknown as DeliveryInbox, () => 'prod')).toEqual({ text: 'Test is moving to 1.5.0; prod comes next, after its gate', href: '#/stages/payments-service/prod', env: 'prod', sub: 'next, after its gate', label: 'Open the Stage payments-service in prod' });
+    // cold test 16 C3: nothing can be done in prod yet, so no action is offered until one is actionable
+    expect(handoverOf(moving, { held: [] } as unknown as DeliveryInbox, () => 'prod')).toEqual({ text: 'Test is moving to 1.5.0; prod comes next, after its gate', href: '', env: 'prod', sub: 'next, after its gate', label: '' });
     expect(handoverOf({ ...moving, where: [{ name: 'test' }] }, { held: [] } as unknown as DeliveryInbox, () => 'prod')).toBeNull();
   });
 

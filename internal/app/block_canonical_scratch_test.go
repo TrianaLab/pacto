@@ -71,7 +71,7 @@ func TestScratchAdapterSetsItsMapping(t *testing.T) {
 	k := NewService(nil, nil).BlockKernel()
 	p, err := k.PlanChange(t.Context(), block.Change{Kind: block.KindAdapter, Name: "object-store-minio", Owner: "platform",
 		Start: &block.Start{Scratch: &block.Scratch{}}, Edit: &block.Edit{Set: map[string]any{
-			"implements": "oci://reg.io/acme/object-store:1.0.0", "producer": "oci://reg.io/acme/crossplane/object-store-minio:1.0.0",
+			"implements": "oci://reg.io/acme/object-store:1.0.0@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "producer": "oci://reg.io/acme/crossplane/object-store-minio:1.0.0@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 			"target":          map[string]any{"apiVersion": "catalog.pacto.trianalab.io/v1", "kind": "ObjectStore"},
 			"classes.default": "object-store-minio", "outputs.keyMap.accessKey": "access-key"}}})
 	if err != nil {
@@ -80,5 +80,11 @@ func TestScratchAdapterSetsItsMapping(t *testing.T) {
 	prod, decl := string(p.Files[block.ProducersFile]), string(p.Files[DefaultContractPath])
 	if !strings.Contains(prod, "kind: ObjectStore") || !strings.Contains(prod, "accessKey: access-key") || !strings.Contains(decl, "ref: oci://reg.io/acme/object-store:1.0.0") {
 		t.Fatalf("%s\n%s", prod, decl)
+	}
+	// a reference written with no digest is refused at its edit path (unified audit U50)
+	_, err = k.PlanChange(t.Context(), block.Change{Kind: block.KindAdapter, Name: "object-store-minio", Owner: "platform",
+		Start: &block.Start{Scratch: &block.Scratch{}}, Edit: &block.Edit{Set: map[string]any{"implements": "oci://reg.io/acme/object-store:1.0.0"}}})
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.BlockRefNotPinned || r.Path != "edit.implements" {
+		t.Fatalf("%v", err)
 	}
 }

@@ -45,3 +45,15 @@ it('shows a refusal with its code and offers nothing to publish', async () => {
   expect(q('[data-refusal]').textContent).toContain('Nobody you trust signed it.');
   expect(document.querySelector('[role=dialog] [data-icpub]')).toBeNull();
 });
+
+it('says beside the field that a value names no OCI reference, and plans nothing', async () => {
+  const plan = vi.spyOn(api, 'blockPlan');
+  mountIt(); await settle();
+  set(q<HTMLInputElement>('[data-icref]'), 'walk-x');
+  expect(q('[data-icref-err]').textContent).toContain('registry and repository');
+  expect(q<HTMLButtonElement>('[data-icplan]').disabled).toBe(true);
+  set(q<HTMLInputElement>('[data-icref]'), 'localhost:5000/adapters/x:1.0.0');
+  expect(document.querySelector('[role=dialog] [data-icref-err]')).toBeNull();
+  expect(q<HTMLButtonElement>('[data-icplan]').disabled).toBe(false);
+  expect(plan).not.toHaveBeenCalled();
+});

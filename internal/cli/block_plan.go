@@ -1011,7 +1011,7 @@ func (a *blockArgs) publish(cmd *cobra.Command, svc *app.Service, v *viper.Viper
 	var r block.Ref
 	if dp := bc.Seen.DeclarePlan; dp == nil || dp.Unchanged == "" {
 		r, err = k.Publish(ctx, p, approval)
-		auditChangeSet(ctx, p, r, approval, err)
+		auditChangeSet(ctx, p, r, approval, err, blockJSON(v, a.output) || v.GetBool("verbose"))
 	}
 	if err == nil {
 		err = a.afterPublish(cmd.Context(), pr, bc, r)
@@ -1021,9 +1021,12 @@ func (a *blockArgs) publish(cmd *cobra.Command, svc *app.Service, v *viper.Viper
 
 // auditChangeSet writes the audit record of a publish that names a change
 // set, once it wrote r: a person who groups a terminal publish with others
-// asks for the record the dashboard and MCP write of every publish.
-func auditChangeSet(ctx context.Context, p block.Plan, r block.Ref, approval block.Approval, err error) {
-	if err == nil && approval.ChangeSet != "" {
+// asks for the record the dashboard and MCP write of every publish. The
+// record is a JSON line for a reader of JSON (asJSON, or --verbose); text
+// output already names the change set and what was written, so it carries
+// no raw JSON line (cold test r16 M18).
+func auditChangeSet(ctx context.Context, p block.Plan, r block.Ref, approval block.Approval, err error, asJSON bool) {
+	if err == nil && approval.ChangeSet != "" && asJSON {
 		auditBlock(ctx, "cli", approval.OnBehalfOf, p.Change, r, approval.ChangeSet)
 	}
 }
@@ -1054,7 +1057,7 @@ func (a *blockArgs) publishSet(cmd *cobra.Command, svc *app.Service, v *viper.Vi
 		bc.Declare.Draft = bc.Declare.Draft || approval.Agent
 		ctx := app.WithBlockCaller(cmd.Context(), bc)
 		r, err := k.Publish(ctx, p, approval)
-		auditChangeSet(ctx, p, r, approval, err)
+		auditChangeSet(ctx, p, r, approval, err, blockJSON(v, a.output) || v.GetBool("verbose"))
 		return r, err
 	})
 	if err != nil {

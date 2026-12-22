@@ -288,10 +288,16 @@ func offeringBox(service string, cfg contract.Configuration, p ProvisioningStatu
 
 // RouteURL is the address a route's configuration values serve: https
 // with a certificate, else http, at its host and path (/ when it sets
-// none); empty when they declare no host.
+// none); empty when they declare no host or are no route. A route names a
+// gateway or a visibility, as the builder tells one (data/prereq.ts
+// isRoute): a certificate also declares a host, and its host is no
+// address of the app (unified audit U19: Open app opened the database
+// certificate's host).
 func RouteURL(values map[string]any) string {
 	host, _ := values["host"].(string)
-	if host == "" {
+	_, gw := values["gateway"]
+	_, vis := values["visibility"]
+	if host == "" || !gw && !vis {
 		return ""
 	}
 	scheme, path := "http://", "/"

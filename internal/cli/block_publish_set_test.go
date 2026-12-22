@@ -33,8 +33,20 @@ func TestBlockPublishSet(t *testing.T) {
 		t.Fatalf("a caller that cannot be built published: %v %s", err, out)
 	}
 	publishSetRefuses(t, w, svcFile)
-	_, errOut, err := w.run(t, "publish", "offering/pg", "--start", "inferred:r/x:1", "--intent", "sha256:i", "--change-set", "canvas-3")
-	if err != nil || !strings.Contains(errOut, `"changeSet":"canvas-3"`) || !strings.Contains(errOut, `"via":"cli"`) {
+	publishSetAudits(t, w)
+}
+
+// publishSetAudits: --verbose keeps the audit record as a text line in text
+// output, and text output carries no raw audit JSON line.
+func publishSetAudits(t *testing.T, w *blockWorld) {
+	t.Helper()
+	_, errOut, err := w.run(t, "publish", "offering/pg", "--start", "inferred:r/x:1", "--intent", "sha256:i", "--change-set", "canvas-3", "--verbose")
+	// --verbose keeps the record, as a text line in text output (cold test r16 M18)
+	if err != nil || !strings.Contains(errOut, "level=AUDIT") || !strings.Contains(errOut, "changeSet=canvas-3") || !strings.Contains(errOut, "via=cli") {
+		t.Fatalf("%v %s", err, errOut)
+	}
+	// text output carries no raw audit JSON line (cold test r16 M18)
+	if _, errOut, err = w.run(t, "publish", "offering/pg", "--start", "inferred:r/x:1", "--intent", "sha256:i", "--change-set", "canvas-4"); err != nil || strings.Contains(errOut, "AUDIT") {
 		t.Fatalf("%v %s", err, errOut)
 	}
 }

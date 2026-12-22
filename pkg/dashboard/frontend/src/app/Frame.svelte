@@ -32,6 +32,8 @@
     attention?: number | null;
     // the scope the attention count is for, in words ('the payments team')
     attLabel?: string;
+    // what the count's last change added and removed, in words (cold test 16 C14), on the badge's title and its label
+    attChange?: string;
     sources?: { current: number; total: number; down?: number } | null;
     overview?: boolean;
     agents?: () => { tools: AgentTool[]; page?: PromptSpec };
@@ -39,7 +41,7 @@
     children?: Snippet;
   };
   let {
-    version = '', user, level = '', attention = null, attLabel = '', sources = null, overview = false,
+    version = '', user, level = '', attention = null, attLabel = '', attChange = '', sources = null, overview = false,
     agents = () => ({ tools: agtFor(pathOf().split('/').filter(Boolean)), page: promptOf(pageSpec()) }), home, children,
   }: Props = $props();
 
@@ -85,24 +87,31 @@
   // the User menu: who you are, Switch person, Theme, Pacto mode, Connect an agent, Glossary and Sign out
   let menuOpen = $state(false);
   // the toast's band in the top bar, between the search and the menu on the right; below the bar where it has no room
-  let topEl = $state<HTMLElement>(), band = $state(''), below = $state(false);
+  let topEl = $state<HTMLElement>(), band = $state(''), below = $state(false), searchL = 0;
   $effect(() => {
     const t = topEl; if (!t) return;
-    const fit = () => { const s = t.querySelector('#top-search')?.getBoundingClientRect(), r = t.querySelector('.top-r')?.getBoundingClientRect(); if (!s || !r) return; below = r.left - s.right - 24 < 300; band = `--toast-l: ${Math.round(s.right + 12)}px; --toast-r: ${Math.round(innerWidth - r.left + 12)}px`; };
+    const fit = () => { const s = t.querySelector('#top-search')?.getBoundingClientRect(), r = t.querySelector('.top-r')?.getBoundingClientRect(); if (!s || !r) return; searchL = Math.round(s.left); below = r.left - s.right - 24 < 300; band = `--toast-l: ${Math.round(s.right + 12)}px; --toast-r: ${Math.round(innerWidth - r.left + 12)}px`; };
     const ro = new ResizeObserver(fit); ro.observe(t); for (const x of t.children) ro.observe(x); fit();
     return () => ro.disconnect();
   });
   const toastOn = $derived(toastLive() || !!ui.act);
   // cold test 15 M2: a toast that wraps taller than the top bar would cover the person's menu, so it stands below the bar;
   // one that fits on the bar stays there, clear of the builder's drawing (cold test 5 C8). Measured in the band each time
-  // its words change
-  let toastEl = $state<HTMLElement>(), tall = $state(false);
+  // its words change; one that wraps in the band first takes the search's place too, for as long as it shows, so a narrow
+  // window keeps it on the bar instead of over the page
+  let toastEl = $state<HTMLElement>(), tall = $state(false), toastTop = $state(''), toastWide = $state('');
   $effect(() => {
     void ui.toast; void ui.act; void band; const el = toastEl, t = topEl;
     if (!el || !t || !toastOn) return;
-    tall = false;
-    // one line (about 50 px) fits the 56 px bar, a second line does not
-    void tick().then(() => { tall = el.offsetHeight > t.offsetHeight; });
+    tall = false; toastTop = ''; toastWide = '';
+    // one line (about 50 px) fits the 56 px bar when centred in it, so its foot never crosses the bar's edge onto the page
+    // below; a second line does not fit and stands below the bar
+    void tick().then(async () => {
+      let room = t.offsetHeight - el.offsetHeight;
+      if (room < 0 && searchL) { toastWide = `--toast-l: ${searchL}px`; await tick(); room = t.offsetHeight - el.offsetHeight; }
+      tall = room < 0; if (tall) toastWide = '';
+      toastTop = tall ? '' : `--toast-t: ${Math.floor(room / 2)}px`;
+    });
   });
   // a toast closes as soon as what it is about changes
   $effect(() => { if (ui.toast && !toastLive()) clearToast(); });
@@ -305,7 +314,7 @@
   <nav class="side" id="side" aria-label="Dashboard">
     <button type="button" class="side-col side-top" id="nav-col" aria-controls="side" aria-expanded={!navC} title="{navC ? 'Expand' : 'Collapse'} the sidebar ( [ )" data-tip={navC ? 'Expand the sidebar' : ''} onclick={() => setNavC(!navC)}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 10l-2 2 2 2"/></svg><span class="nl">{navC ? 'Expand the sidebar' : 'Collapse'}</span></button>
     <div role="group" aria-labelledby="nav-g-work"><p class="side-h" id="nav-g-work">Your work</p>
-    <a data-tip="Home" href="#/" data-route="home" aria-label={attention != null ? `Home, ${attention} ${attention === 1 ? 'thing' : 'things'} to do${attLabel ? ` for ${attLabel}` : ''}` : undefined} aria-current={cur('home')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11 12 4l9 7v9H3z"/></svg><span class="nl">Home</span>{#if attention != null}{' '}<span class="count" id="nav-att" aria-hidden="true">{attention}</span>{/if}</a>
+    <a data-tip="Home" href="#/" data-route="home" aria-label={attention != null ? `Home, ${attention} ${attention === 1 ? 'thing' : 'things'} to do${attLabel ? ` for ${attLabel}` : ''}${attChange ? `. Last change: ${attChange}` : ''}` : undefined} title={attention != null && attChange ? `${attention} to do. Last change: ${attChange}` : undefined} aria-current={cur('home')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11 12 4l9 7v9H3z"/></svg><span class="nl">Home</span>{#if attention != null}{' '}<span class="count" id="nav-att" aria-hidden="true">{attention}</span>{/if}</a>
     <a data-tip="Delivery" href="#/delivery" data-route="delivery" aria-current={cur('delivery')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18V4h-4v5h-5v5H7v4H3z"/></svg><span class="nl">Delivery</span></a>
     <a data-tip="Offerings" href="#/offerings" data-route="offerings" aria-current={cur('offerings')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></svg><span class="nl">Offerings</span></a>
     </div>
@@ -339,5 +348,5 @@
   {:else if d.kind === 'signin'}{#await import('./SignInDialog.svelte') then M}<M.default req={d.req} under={d.under} />{/await}
   {:else}<Dialog label={d.label} slide={d.slide}>{@render d.body()}</Dialog>{/if}
 {/if}{#if ui.signin}{@const s = ui.signin}{#await import('./SignInDialog.svelte') then M}<M.default req={s.req} under={null} host={s.host} />{/await}{/if}</div><div id="search">{#if ui.palette}{#await Palette()}<!-- typing before the palette's chunk lands is kept (flow audit B3) --><div class="spal spal2" role="dialog" aria-modal="true" aria-label="Search and commands"><div class="sp-in"><!-- svelte-ignore a11y_autofocus --><input id="sq-wait" type="search" aria-label="Search or run a command" autocomplete="off" spellcheck="false" autofocus bind:value={palette.typed}></div><Waiting say="Loading search…" /></div>{:then P}<P.default />{/await}{/if}</div>
-<div role="region" aria-label="Notifications"><div id="toast" bind:this={toastEl} hidden={!toastOn} data-below={(toastOn && (below || tall)) || undefined} style={toastOn ? band : undefined} role="status">{#if ui.act}<ToastAct msg={ui.act.msg} id={ui.act.id} />{:else if toastLive()}{#if ui.tx.href}<a href={ui.tx.href} data-toast-link onclick={clearToast}>{ui.toast}</a>{:else}{ui.toast}{/if}{#if ui.tx.act}<button type="button" class="btn sm" data-toast-act onclick={() => { const run = ui.tx.act?.[1]; clearToast(); run?.(); }}>{ui.tx.act[0]}</button><button type="button" class="btn sm" data-toast-close aria-label="Dismiss" title="Dismiss" onclick={clearToast}>×</button>{/if}{/if}</div></div>
+<div role="region" aria-label="Notifications"><div id="toast" bind:this={toastEl} hidden={!toastOn} data-below={(toastOn && (below || tall)) || undefined} style={toastOn ? [band, toastWide, toastTop].filter(Boolean).join('; ') : undefined} role="status">{#if ui.act}<ToastAct msg={ui.act.msg} id={ui.act.id} />{:else if toastLive()}{#if ui.tx.href}<a href={ui.tx.href} data-toast-link onclick={clearToast}>{ui.toast}</a>{:else}{ui.toast}{/if}{#if ui.tx.act}<button type="button" class="btn sm" data-toast-act onclick={() => { const run = ui.tx.act?.[1]; clearToast(); run?.(); }}>{ui.tx.act[0]}</button><button type="button" class="btn sm" data-toast-close aria-label="Dismiss" title="Dismiss" onclick={clearToast}>×</button>{/if}{/if}</div></div>
 <div id="live-sum" class="visually-hidden" aria-live="polite" role="status">{live.announced}</div>

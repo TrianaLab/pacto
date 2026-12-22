@@ -1,6 +1,7 @@
 // The verdict source (#600 M16 phase 1, test b): every finding has one name and one result on every page that names it,
 // a failing check never reads Can't tell, and a decision's checklist is its confirm step's checklist.
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import { api } from '../../lib/api.ts';
 import { checkTri, stateTri, findingTri, findingOf, sevOf, keepsText, checklistOf, verdict, changeGates, gatesTone, checkCount, checkOf, budgetRecord, gatesSaid, stateOf } from './verdict.ts';
 import { acceptLine } from '../kit/prompts.ts';
 import { ladderRows } from '../iso/scenes.ts';
@@ -34,7 +35,7 @@ describe('the verdict source', () => {
   it('names a readiness check by this Stage\'s threshold and says why a check cannot tell', () => {
     const [r, u] = checklistOf([{ gate: 'pacto.readiness', result: 'Fail', citation: { score: 50, minScore: 80 } }, { gate: 'pacto.health', result: 'Unknown' }]);
     expect(r.text).toBe('Readiness 50, minimum 80: Problem');
-    expect(u.text).toBe("Health: Can't tell, the check gave no reason. You accept it in the Approve dialog");
+    expect(u.text).toBe("Health: Can't tell, the check gave no reason. The approver accepts it in the Approve dialog");
   });
 
   it('marks stale and unknown evidence Can\'t tell, never a problem, and info never a problem', () => {
@@ -119,7 +120,7 @@ describe('the verdict source', () => {
     expect(sp!.checks).toEqual(D.checks);
     expect(sp!.facts!.some(([k]) => k.endsWith(' gate'))).toBe(false);
     // a digest in a check's words reads as the version it names, on both
-    expect(D.checks![1].text).toBe("Impact: Can't tell, 2.2.0 is new. You accept it in the Approve dialog");
+    expect(D.checks![1].text).toBe("Impact: Can't tell, 2.2.0 is new. The approver accepts it in the Approve dialog");
   });
 });
 
@@ -136,7 +137,7 @@ describe('the gates that apply to a change', () => {
     // soak judges a release after it lands: no release check, as the count rule says
     expect(cs.map((c) => c.gate)).toEqual(['check', 'impact', 'readiness', 'person']);
     expect(cs.map((c) => c.text)).toEqual(['Contract check: OK, the contract check passes', 'Impact check: OK, every declared consumer accepts 1.9.0',
-      "Readiness minimum: Can't tell, this step needs readiness of at least 75. You accept it in the Approve dialog", 'Approval: waits for a person, a person from team payments approves']);
+      "Readiness minimum: Can't tell, this step needs readiness of at least 75. The approver accepts it in the Approve dialog", 'Approval: waits for a person, a person from team payments approves']);
     expect(cs.map((c) => c.tri)).toEqual(['OK', 'OK', "Can't tell", "Can't tell"]);
     expect(cs[3].wait, 'a person\'s approval waits, never a problem').toBe(true);
     expect(cs.length).toBe(checkCount(STEP).platform + checkCount(STEP).services);
@@ -169,6 +170,29 @@ describe('the gates that apply to a change', () => {
     expect(sp!.checks).toEqual(D.checks);
     const svc = { name: 'pay', version: '1.9.0', targets: [], dlv: { ladder: { id: 'web', name: 'web', path: ['test', 'prod'], gates: M.ladders[0].gates }, rows: [{ env: 'test', cluster: 'c', held: false, unknown: false, ver: '1.9.0' }, { env: 'prod', cluster: 'c', held: true, unknown: false, ver: '1.8.0' }], from: 'stages' as const, why: '' } };
     expect(ladderRows(svc as never)!.rows[1].gate!.checks.map((c) => c.label)).toEqual(D.checks!.map((c) => c.label));
+  });
+});
+
+// cold test 16 C4: one gate renderer: the page and its confirm step read the same readiness and vulnerability facts, so
+// each gate says its value against its threshold, and the vulnerability gate agrees with the service's own list
+describe('gates say their value against their threshold on the page and in its confirm step', () => {
+  it('reads "needs 75, has 85" and the open vulnerabilities on both', async () => {
+    const STEP2 = [{ type: 'readiness', state: 'clear', rule: 'The declared readiness meets its minimum score of 75', label: '', stages: 1 }, { type: 'vuln', state: 'clear', rule: 'No open vulnerability at or above critical in a signed scan no older than 168h', label: '', stages: 1 }, { type: 'person', state: 'holding', rule: 'A person approves', label: '', stages: 1 }];
+    const seg = { from: 'test', to: 'prod', stages: 1, gates: STEP2 };
+    const op = { metadata: { namespace: 'prod', name: 'pay-1-9-1' }, spec: { type: 'delivery.pacto.trianalab.io/promote', stage: 'pay', actor: { user: 'promoter' }, params: { to: 'sha256:abc' } }, status: { phase: 'Held', question: 'Promote?', plan: { toVersion: '1.9.1', to: 'sha256:abc' } } };
+    const env = { asOf: '2026-12-11T10:00:00Z', completeness: 'complete', environments: [], moving: [], ladders: [{ id: 'web', name: 'web', colour: 0, stations: ['test', 'prod'], services: 1, provenance: 'declared', source: 'stages', segments: [seg] }] } as never;
+    const A = { operation: op, actions: ['approve'], environment: 'prod' } as never;
+    vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [{ kind: 'service', key: 'pay', label: 'pay' }] } as never);
+    vi.spyOn(api, 'fleetEntityDetail').mockImplementation(async (k: string) => (k === 'revision' ? { entity: { kind: 'revision' }, revision: { readiness: { score: 85, minScore: 75 } } } : { entity: { kind: 'service' }, service: { security: { newest: { revision: { version: '1.9.1' }, security: { status: 'scanned', packages: 1, open: { critical: 0, high: 1, medium: 0, low: 0, unknown: 0 }, findings: [] } } } } }) as never);
+    const { gateFactsOf } = await import('./api/databox.ts');
+    const facts = await gateFactsOf('pay', 'sha256:abc');
+    const D = decisionOf(A, modelOf(env, null), env, null, { facts });
+    const said = D.checks!.map((c) => c.text);
+    expect(said).toContain('Readiness minimum: OK, needs 75, has 85');
+    expect(said).toContain('Vulnerability check: OK, 1 high open, blocks only on critical');
+    const sp = await decisionPlan('approve:prod/pay-1-9-1', async () => A);
+    expect(sp!.checks!.map((c) => c.text)).toEqual(said);
+    vi.restoreAllMocks();
   });
 });
 
@@ -206,7 +230,7 @@ describe('a change\'s gate lines (cold test 6, C1)', () => {
     const cs = changeGates([{ type: 'waves', state: 'unknown', rule: 'in 3 waves' }, { type: 'budget', state: 'unknown', rule: 'at least 20%' }] as never);
     const roll = cs.filter((c) => c.label === cs[0].label);
     expect(roll).toHaveLength(1);
-    for (const c of cs.filter((x) => x.tri === "Can't tell" && !x.wait)) expect(c.text).toContain('You accept it in the Approve dialog');
+    for (const c of cs.filter((x) => x.tri === "Can't tell" && !x.wait)) expect(c.text).toContain('The approver accepts it in the Approve dialog');
   });
 });
 
@@ -294,7 +318,13 @@ describe('cold test 11 C22: a change reads its own gate threshold', () => {
 describe('a passing vulnerability check names the open findings it lets through', () => {
   it('says they are below the critical threshold, and says nothing when there are none or none were read', () => {
     const [c] = changeGates([{ type: 'vuln', state: 'clear', open: 2 }] as never);
-    expect(c.text).toBe('Vulnerability check: OK, its 2 open vulnerabilities are below the critical threshold');
+    expect(c.text).toBe('Vulnerability check: OK, 2 open, blocks only on critical');
+    // cold test 16 C4: by severity, against the threshold its rule names
+    expect(changeGates([{ type: 'vuln', state: 'clear', rule: 'No open vulnerability at or above critical in a signed scan', openBy: { high: 1, low: 2 } }] as never)[0].text).toBe('Vulnerability check: OK, 1 high and 2 low open, blocks only on critical');
+    // a readiness gate says what the step needs against what the service has
+    expect(changeGates([{ type: 'readiness', state: 'clear', rule: 'The declared readiness meets its minimum score of 80 to 90, by Stage', min: 80, has: 85 }] as never)[0].text).toBe('Readiness minimum: OK, needs 80, has 85');
+    // a known effect is a definite yes, and the role that accepts it is named
+    expect(changeGates([], [{ gate: 'pacto.destructive', result: 'Unknown', message: 'It replaces the data in test' }] as never)[0].text).toBe('Destructive: yes, it replaces the data in test. The approver accepts it in the Approve dialog');
     expect(changeGates([{ type: 'vuln', state: 'clear', open: 0 }] as never)[0].text).toBe('Vulnerability check: OK');
     expect(changeGates([{ type: 'vuln', state: 'clear' }] as never)[0].text).toBe('Vulnerability check: OK');
   });

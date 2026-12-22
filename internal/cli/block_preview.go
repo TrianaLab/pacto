@@ -14,6 +14,8 @@ import (
 
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/blockdraft"
+	draftstore "github.com/trianalab/pacto/v5/pkg/blockdraft/registry"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/publish"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
@@ -51,9 +53,11 @@ previewed.
 // previewArgs are pacto block preview's own flags.
 type previewArgs struct {
 	plans, discard       []string
+	pending              []string
 	extend               []string
 	offering, compatible string
 	values, changeSet    string
+	onBehalfOf           string
 	ttl                  time.Duration
 	draft                bool
 }
@@ -103,6 +107,7 @@ checkout: nothing provisions until a person publishes it.
 	}
 	f := cmd.Flags()
 	f.StringArrayVar(&p.plans, "plan", nil, planFileUsage+"; repeat it for more")
+	f.StringArrayVar(&p.pending, "pending", nil, "the id of a pending preview draft an agent wrote (pacto block drafts), stored under --registry: start it, signed by you; repeat it for more")
 	f.StringArrayVar(&p.discard, "discard", nil, "end a preview: a revision it published, oci://repo:version@digest; repeat it for more")
 	f.StringArrayVar(&p.extend, "extend", nil, "extend a preview to --ttl from now: a revision it published, oci://repo:version@digest; repeat it for more")
 	f.StringVar(&p.offering, "offering", "", "the environment offering, by name in the registry's fleet or as an oci:// reference; vcluster when unset")
@@ -115,18 +120,19 @@ checkout: nothing provisions until a person publishes it.
 	trustFileFlag(f, &a.trustFile)
 	signerFlags(f, &a.req)
 	f.BoolVar(&p.draft, "draft", false, "write each step as a draft a person accepts later, without a person's login: signed only by --sign-key or an ambient OIDC token when one is set")
+	f.StringVar(&p.onBehalfOf, "on-behalf-of", "", "with --draft, the person the drafts are written for, as pacto block publish --draft takes it")
 	return cmd
 }
 
 // run starts a preview of the --plan files, or discards the --discard
 // revisions, through the kernel, one publish per step.
 func (p previewArgs) run(cmd *cobra.Command, svc *app.Service, v *viper.Viper, d deps, a *blockArgs) error {
-	if n := min(len(p.plans), 1) + min(len(p.discard), 1) + min(len(p.extend), 1); n != 1 {
-		return refusal.New(refusal.ArgumentInvalid, "--plan", "pass one of the reviewed plans to preview (--plan), the revisions of a preview to discard (--discard) or to extend (--extend)")
+	if n := min(len(p.plans), 1) + min(len(p.pending), 1) + min(len(p.discard), 1) + min(len(p.extend), 1); n != 1 {
+		return refusal.New(refusal.ArgumentInvalid, "--plan", "pass one of the reviewed plans to preview (--plan), the pending preview drafts to start (--pending), the revisions of a preview to discard (--discard) or to extend (--extend)")
 	}
 	set := cmp.Or(p.changeSet, block.NewChangeSet())
 	k := d.blockKernel(svc)
-	approval := block.Approval{ChangeSet: set, Agent: p.draft}
+	approval := block.Approval{ChangeSet: set, Agent: p.draft, OnBehalfOf: p.onBehalfOf}
 	ctxFor := func(c block.Change) (context.Context, error) {
 		bc, err := a.caller(cmd, svc, d, c)
 		return app.WithBlockCaller(cmd.Context(), bc), err
@@ -141,7 +147,7 @@ func (p previewArgs) run(cmd *cobra.Command, svc *app.Service, v *viper.Viper, d
 	publish := func(_ int, pl block.Plan) (block.Ref, error) {
 		ctx, _ := ctxFor(pl.Change) // plan built the caller of this same change
 		r, err := k.Publish(ctx, pl, approval)
-		auditChangeSet(ctx, pl, r, approval, err)
+		auditChangeSet(ctx, pl, r, approval, err, blockJSON(v, a.output) || v.GetBool("verbose"))
 		return r, err
 	}
 	if len(p.discard) > 0 {
@@ -158,16 +164,9 @@ func (p previewArgs) run(cmd *cobra.Command, svc *app.Service, v *viper.Viper, d
 		}
 		return printPublishSet(cmd, v, a.output, set, x.Expires, x.Steps)
 	}
-	reviewed := make([]block.Plan, len(p.plans))
-	for i, f := range p.plans {
-		pl, err := a.publishPlan(f, nil)
-		if err == nil && pl.IntentDigest == "" {
-			err = refusal.New(refusal.ArgumentInvalid, "--plan", f+" holds no intent digest: save the plan pacto block plan -o json printed")
-		}
-		if err != nil {
-			return err
-		}
-		reviewed[i] = pl
+	reviewed, closeDrafts, err := p.reviewed(cmd.Context(), a)
+	if err != nil {
+		return err
 	}
 	if err := block.CheckPreviewable(reviewed); err != nil {
 		return err
@@ -184,7 +183,43 @@ func (p previewArgs) run(cmd *cobra.Command, svc *app.Service, v *viper.Viper, d
 	if err != nil {
 		return err
 	}
+	closeDrafts(cmd.Context(), pv)
 	return printPreview(cmd, v, a.output, pv)
+}
+
+// reviewed are the reviewed plans to preview: the --plan files, or the
+// pending preview drafts --pending names, with what closes those drafts
+// once the preview started (nothing for files).
+func (p previewArgs) reviewed(ctx context.Context, a *blockArgs) ([]block.Plan, func(context.Context, block.Preview), error) {
+	none := func(context.Context, block.Preview) {}
+	out := make([]block.Plan, 0, len(p.plans)+len(p.pending))
+	for _, f := range p.plans {
+		pl, err := a.publishPlan(f, nil)
+		if err == nil && pl.IntentDigest == "" {
+			err = refusal.New(refusal.ArgumentInvalid, "--plan", f+" holds no intent digest: save the plan pacto block plan -o json printed")
+		}
+		if err != nil {
+			return nil, none, err
+		}
+		out = append(out, pl)
+	}
+	var store *draftstore.Store
+	for _, id := range p.pending {
+		pl, s, err := pendingPreview(ctx, a.req.Registry, id)
+		if err != nil {
+			return nil, none, err
+		}
+		out, store = append(out, pl), s
+	}
+	if store == nil {
+		return out, none, nil
+	}
+	return out, func(ctx context.Context, pv block.Preview) {
+		for _, id := range p.pending {
+			// ponytail: the preview already runs; a draft a failed close leaves pending expires on its own
+			_ = store.Close(ctx, id, blockdraft.StatePublished, "the person who started preview "+pv.ID, pv.Environment)
+		}
+	}, nil
 }
 
 // environmentOffering is the offering --offering names: an oci://

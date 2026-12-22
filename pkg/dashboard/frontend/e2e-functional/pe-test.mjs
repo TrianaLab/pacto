@@ -25,8 +25,9 @@ for (const [name, tab, pick] of [['running release', 'found', 'run|postgres-lega
 try {
   await p.go('#/build/new?goal=offer&step=1'); await p.click('[data-cftab="found"]'); await p.fill('[data-cfq]', 'nosuchthing'); await p.waitForTimeout(300);
   ok(/Nothing matches\. Try "Not listed\?"/.test(await p.locator('.cf-form').innerText()), 'search: nothing found says so and points to "Not listed?"');
-  await p.fill('[data-cfq]', 'bucket'); await p.waitForTimeout(300); const v = await p.locator('[data-cfpick]:visible').evaluateAll((e) => e.map((x) => x.dataset.cfpick));
-  ok(v.includes('found|s3-bucket') && v.includes('found|gcs-bucket') && v.every((x) => /bucket/.test(x)), `search filters what Pacto found (${v.join(', ')} for bucket)`);
+  // Found lists the releases running that nothing offers yet; a found offering is brought in from The catalog (U42)
+  await p.fill('[data-cfq]', 'postgres'); await p.waitForTimeout(300); const v = await p.locator('[data-cfpick]:visible').evaluateAll((e) => e.map((x) => x.dataset.cfpick));
+  ok(v.includes('run|postgres-legacy') && v.every((x) => /postgres/.test(x)), `search filters what Pacto found (${v.join(', ')} for postgres)`);
   await p.fill('[data-cfq]', ''); await p.click('[data-cftab="own"]'); await p.click('[data-cfownmode="have"]'); await p.waitForTimeout(300);
   ok((await p.locator('[data-cfownref]').count()) === 1 && /the plan checks the chart and where it comes from/.test(await p.locator('.cf-form').innerText()), 'your own: a chart you have is read from its reference, and the plan checks it');
   await p.click('[data-cfownmode="build"]'); await p.waitForTimeout(300);

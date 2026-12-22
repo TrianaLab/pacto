@@ -49,6 +49,11 @@ func checkUsage(t *testing.T, usage string) {
 		t.Errorf("%v\n%s", err, out.String())
 	}
 	checkCommandsParse(t, usage)
+	// the first line says the registry is ready (unified audit U44), and no
+	// line says a key publishes, which only a person's login does (cold test r16 M14)
+	if !strings.HasPrefix(usage, "Ready: the registry serves on ") || strings.Contains(usage, "Publish with the installation key") {
+		t.Errorf("the usage's ready line or key wording:\n%s", usage)
+	}
 	// the MCP command names the fleet and the index it reads (cold test r15 M21)
 	if !strings.Contains(usage, "pacto mcp --fleet --index "+m[1]+"/pacto-index --registry "+m[1]+" ") || strings.Contains(usage, "--delivery ") {
 		t.Errorf("the usage's pacto mcp is not explicit:\n%s", usage)

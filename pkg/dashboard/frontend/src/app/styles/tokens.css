@@ -95,6 +95,7 @@
   --c-edge: #5a5246;
   --line-0: #9e4a24; --line-1: #0f766e; --line-2: #b45309; --line-3: #be185d; --line-4: #4d7c0f; --line-5: #5442a6;
   --shadow-md: 0 6px 18px rgba(60, 45, 25, .12);
+  --shadow-above: 0 -10px 10px -8px rgba(0, 0, 0, .28);  /* a sticky foot with more of its dialog below */
   --shadow-ink: 0 1px 0 #e4dccb;                       /* panels and floating chips */
   --shadow-btn: 0 1px 0 #d8ccb5;                       /* buttons */
   /* iso: neutral faces (a part with no kind class), platforms, the grid */

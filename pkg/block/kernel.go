@@ -410,6 +410,10 @@ func (q ListQuery) named(name string) bool {
 	return strings.Contains(strings.ToLower(name), strings.ToLower(q.Q))
 }
 
+// Named is named for a lister that filters an entry by its name before it
+// reads the block (unified audit U51).
+func (q ListQuery) Named(name string) bool { return q.named(name) }
+
 // Sees reports whether q's caller may see a block of repo.
 func (q ListQuery) Sees(repo string) bool { return q.Visible == nil || q.Visible[repo] }
 
@@ -600,7 +604,7 @@ func (k *Kernel) planChange(ctx context.Context, c Change) (Plan, error) {
 		for _, n := range notes {
 			p.NeedsPerson = append(p.NeedsPerson, n.Code)
 		}
-		p.Refusals = slices.Concat(k.schemaRead(ctx, spec, c), edit, k.nameTaken(ctx, c))
+		p.Refusals = slices.Concat(k.schemaRead(ctx, spec, c), edit, UnpinnedEditRefs(c), k.nameTaken(ctx, c))
 	}
 	if len(p.Refusals) > 0 {
 		p.NeedsPerson = anypath.Unique(p.NeedsPerson)
@@ -861,7 +865,9 @@ func (k *Kernel) checkDraft(ctx context.Context, spec KindSpec, p *Plan) []refus
 		return out
 	}
 	_, person := checkBindings(ctx, k, spec, draft)
-	p.NeedsPerson = append(p.NeedsPerson, person...)
+	for _, n := range person { // every code that needs a person says where and why (unified audit U49)
+		p.NeedsPerson, p.Notes = append(p.NeedsPerson, n.Code), append(p.Notes, n)
+	}
 	return append(out, CheckParams(ctx, k, draft)...)
 }
 

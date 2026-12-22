@@ -22,11 +22,11 @@
   },
   "button:Next page": {
    "kind": "button",
-   "eff": "nav+text+ctl+scroll"
+   "eff": "nav+text+ctl"
   },
   "button:Next problem (j)": {
    "kind": "button",
-   "eff": "text+ctl+scroll+focus"
+   "eff": "disabled"
   },
   "button:Object: Everything ▾": {
    "kind": "button",
@@ -34,7 +34,7 @@
   },
   "button:Previous (k)": {
    "kind": "button",
-   "eff": "text+ctl+scroll+focus"
+   "eff": "disabled"
   },
   "button:Previous page": {
    "kind": "button",
@@ -172,185 +172,29 @@
    "kind": "link",
    "eff": "external"
   },
-  "button:missing subjectsha#f#d#b#…✕ the subject is not i": {
-   "kind": "button",
-   "eff": "nav+text+ctl+focus"
-  },
-  "button:subject hidden by the filterssha#fcd#cfc#fa#…it ": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:*#a#c#b#e#c…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:subject hidden by the filterssha#e#e#…it exists;": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:*#ac#b#be#…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:subject hidden by the filterssha#c#a#b#…it exist": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:*#c#f#c#a#c…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:subject hidden by the filterssha#bb#b#a#a#…it ex": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:*#cbd#e#b#…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:*#f#e#…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:subject hidden by the filterssha#d#a#f#…it exist": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:subject hidden by the filterssha#a#b#d#…it exist": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:*#feaec#acbe#…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:subject hidden by the filterssha#a#cfc#…it exist": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
   "button:Export": {
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:*#d#c#cc#ae#…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+focus"
-  },
-  "button:subject hidden by the filterssha#aad#c#…it exist": {
-   "kind": "button",
-   "eff": "nav+text+ctl+focus"
-  },
-  "button:*#adf#a#dc#c…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:subject hidden by the filterssha#aa#be#b#…it exi": {
-   "kind": "button",
-   "eff": "nav+text+ctl+focus"
-  },
-  "button:*#f#e#b…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:subject hidden by the filterssha#bf#ab#ed#f…it e": {
-   "kind": "button",
-   "eff": "nav+text+ctl+focus"
-  },
-  "button:*#eb#c#ce#…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:*#b#ce#…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:subject hidden by the filterssha#cb#bec#…it exis": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:*#e#eab#…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:subject hidden by the filterssha#b#da#dc#…it exi": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:*#c#adbf#…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:subject hidden by the filterssha#ba#e#…it exists": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:subject hidden by the filterssha#d#e#…it exists;": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:subject hidden by the filterssha#b#eee#c#f#…it e": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:*#f#b#a#fa…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:subject hidden by the filterssha#d#aadfaa#ca…it ": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:*#e#c#e#a#…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
   "button:subject hidden by the filterssha#a#ca#…it exists": {
    "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
+   "eff": "nav+text+ctl+focus"
   },
   "button:subject hidden by the filterssha#da#cbbbd#…it ex": {
    "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
+   "eff": "nav+text+ctl+focus"
   },
   "button:*#ee#d#cd#…": {
    "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
+   "eff": "nav+text+ctl+focus"
   },
   "button:subject hidden by the filterssha#c#f#c#…it exist": {
    "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
+   "eff": "nav+text+ctl+focus"
   },
   "button:*#a#fb#…": {
    "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:*#cd#f#d#b#b…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:subject hidden by the filterssha#ca#c#…it exists": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:*#e#d#d#…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:subject hidden by the filterssha#ca#c…it exists;": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:*#f#eba#…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:subject hidden by the filterssha#d#f#c#bc…it exi": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:*#ac#a#d#d…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
+   "eff": "nav+text+ctl+focus"
   },
   "text:Name of the saved *": {
    "kind": "text",
@@ -358,23 +202,163 @@
    "editable": true,
    "suggest": 0
   },
-  "button:approvedclaude (agent)sha#c#deb#…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:approvedclaude (agent)sha#c#d…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:approvedclaude (agent)sha#d#a#bc…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
   "button:approvedclaude (agent)sha#e#dab#…": {
    "kind": "button",
+   "eff": "nav+text+ctl+focus"
+  },
+  "button:Showing: payments (your team) ▾": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:subject hidden by the filterssha#e#a#f#c…it exis": {
+   "kind": "button",
+   "eff": "nav+text+ctl+focus"
+  },
+  "button:*#ad#c#…": {
+   "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:approvedclaude (agent)sha#f#e#e…": {
+  "button:subject hidden by the filterssha#e#eb#cc#…it exi": {
+   "kind": "button",
+   "eff": "nav+text+ctl+focus"
+  },
+  "button:approvedclaude (agent)sha#bc#b#b#ca#…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:subject hidden by the filterssha#ed#ee#e#…it exi": {
+   "kind": "button",
+   "eff": "nav+text+ctl+focus"
+  },
+  "button:*#e#b#a#bfa#…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:subject hidden by the filterssha#ca#b#de#d#d…it ": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:*#b#b#e#…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:subject hidden by the filterssha#aa#cb#b…it exis": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:*#e#c#d#d#d…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:subject hidden by the filterssha#bc#cd#…it exist": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:*#fe#…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:subject hidden by the filterssha#e#a#…it exists;": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:*#c#f#a#e#d…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:subject hidden by the filterssha#a#e#c#fcb#…it e": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:*#a#fbc#e#…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:subject hidden by the filterssha#f#b#…it exists;": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:*#bd#f#fc…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:subject hidden by the filterssha#ee#b…it exists;": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:*#ec#f#c#a#…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:subject hidden by the filterssha#e#cac#f#…it exi": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:*#f#cc#d#…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:subject hidden by the filterssha#ef#c#ac#…it exi": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:approvedclaude (agent)sha#a#aad#bc…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:subject hidden by the filterssha#e#…it exists; ": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:*#ebd#c#…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:subject hidden by the filterssha#aaf#b#da#…it ex": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:*#d#cbfa#…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:subject hidden by the filterssha#fe#e#bc#d#…it e": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:approvedclaude (agent)sha#b#b#c#…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:subject hidden by the filterssha#c#d#b#…it exist": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:*#e#c#da#e#…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:subject hidden by the filterssha#d#dc#e#d#…it ex": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:*#e#bb#d#…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:subject hidden by the filterssha#c#ebca#aae…it e": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:*#f#a#e#c#…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:subject hidden by the filterssha#ba#a#f#f…it exi": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:*#ce#ea#…": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   }
@@ -410,7 +394,7 @@
   },
   "button:Next problem (j)": {
    "kind": "button",
-   "eff": "text+ctl+scroll+focus"
+   "eff": "disabled"
   },
   "button:Object: Everything ▾": {
    "kind": "button",
@@ -418,7 +402,7 @@
   },
   "button:Previous (k)": {
    "kind": "button",
-   "eff": "text+ctl+scroll+focus"
+   "eff": "disabled"
   },
   "button:Previous page": {
    "kind": "button",
@@ -556,134 +540,6 @@
    "kind": "link",
    "eff": "external"
   },
-  "button:missing subjectsha#f#d#b#…✕ the subject is not i": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:subject hidden by the filterssha#fcd#cfc#fa#…it ": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:*#a#c#b#e#c…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:subject hidden by the filterssha#e#e#…it exists;": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:*#ac#b#be#…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:subject hidden by the filterssha#c#a#b#…it exist": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:*#c#f#c#a#c…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:subject hidden by the filterssha#bb#b#a#a#…it ex": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:*#cbd#e#b#…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:*#f#e#…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:subject hidden by the filterssha#d#a#f#…it exist": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:subject hidden by the filterssha#a#b#d#…it exist": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:*#feaec#acbe#…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:subject hidden by the filterssha#a#cfc#…it exist": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:*#d#c#cc#ae#…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:subject hidden by the filterssha#aad#c#…it exist": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:*#adf#a#dc#c…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:subject hidden by the filterssha#aa#be#b#…it exi": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:*#f#e#b…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:subject hidden by the filterssha#bf#ab#ed#f…it e": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:*#eb#c#ce#…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:*#b#ce#…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:subject hidden by the filterssha#cb#bec#…it exis": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:*#e#eab#…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:subject hidden by the filterssha#b#da#dc#…it exi": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:*#c#adbf#…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:subject hidden by the filterssha#ba#e#…it exists": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:subject hidden by the filterssha#d#e#…it exists;": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:subject hidden by the filterssha#b#eee#c#f#…it e": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:*#f#b#a#fa…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:subject hidden by the filterssha#d#aadfaa#ca…it ": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:*#e#c#e#a#…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
   "button:subject hidden by the filterssha#a#ca#…it exists": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
@@ -704,57 +560,169 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:*#cd#f#d#b#b…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:subject hidden by the filterssha#ca#c#…it exists": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:*#e#d#d#…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:subject hidden by the filterssha#ca#c…it exists;": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:*#f#eba#…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:subject hidden by the filterssha#d#f#c#bc…it exi": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:*#ac#a#d#d…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
   "text:Name of the saved *": {
    "kind": "text",
    "eff": "value",
    "editable": true,
    "suggest": 0
   },
-  "button:approvedclaude (agent)sha#c#deb#…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:approvedclaude (agent)sha#c#d…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:approvedclaude (agent)sha#d#a#bc…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
   "button:approvedclaude (agent)sha#e#dab#…": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:approvedclaude (agent)sha#f#e#e…": {
+  "button:Showing: payments (your team) ▾": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:subject hidden by the filterssha#e#a#f#c…it exis": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:*#ad#c#…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:subject hidden by the filterssha#e#eb#cc#…it exi": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:approvedclaude (agent)sha#bc#b#b#ca#…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:subject hidden by the filterssha#ed#ee#e#…it exi": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:*#e#b#a#bfa#…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:subject hidden by the filterssha#ca#b#de#d#d…it ": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:*#b#b#e#…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:subject hidden by the filterssha#aa#cb#b…it exis": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:*#e#c#d#d#d…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:subject hidden by the filterssha#bc#cd#…it exist": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:*#fe#…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:subject hidden by the filterssha#e#a#…it exists;": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:*#c#f#a#e#d…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:subject hidden by the filterssha#a#e#c#fcb#…it e": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:*#a#fbc#e#…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:subject hidden by the filterssha#f#b#…it exists;": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:*#bd#f#fc…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:subject hidden by the filterssha#ee#b…it exists;": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:*#ec#f#c#a#…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:subject hidden by the filterssha#e#cac#f#…it exi": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:*#f#cc#d#…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:subject hidden by the filterssha#ef#c#ac#…it exi": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:approvedclaude (agent)sha#a#aad#bc…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:subject hidden by the filterssha#e#…it exists; ": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:*#ebd#c#…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:subject hidden by the filterssha#aaf#b#da#…it ex": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:*#d#cbfa#…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:subject hidden by the filterssha#fe#e#bc#d#…it e": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:approvedclaude (agent)sha#b#b#c#…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:subject hidden by the filterssha#c#d#b#…it exist": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:*#e#c#da#e#…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:subject hidden by the filterssha#d#dc#e#d#…it ex": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:*#e#bb#d#…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:subject hidden by the filterssha#c#ebca#aae…it e": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:*#f#a#e#c#…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:subject hidden by the filterssha#ba#a#f#f…it exi": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:*#ce#ea#…": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   }
@@ -772,23 +740,7 @@
    "kind": "button",
    "eff": "download+toast"
   },
-  "button:Copy sha#a#d#ec#fb#c#fd#e#cac#afd#f#dce#a#d#": {
-   "kind": "button",
-   "eff": "text+ctl+toast"
-  },
-  "button:Copy sha#a#ff#ab#faa#f#a#f#d#b#fb#adaadf#e#": {
-   "kind": "button",
-   "eff": "text+ctl+toast"
-  },
   "button:Copy sha#aa#e#c#db#acde#de#acaf#e#": {
-   "kind": "button",
-   "eff": "text+ctl+toast"
-  },
-  "button:Copy sha#ac#b#be#fa#c#e#bfd#f#f#e#b#b#bf": {
-   "kind": "button",
-   "eff": "text+ctl+toast"
-  },
-  "button:Copy sha#acab#f#a#f#ed#f#a#db#fb#": {
    "kind": "button",
    "eff": "text+ctl+toast"
   },
@@ -797,22 +749,6 @@
    "eff": "text+ctl+toast"
   },
   "button:Copy sha#be#a#e#d#d#e#a#d": {
-   "kind": "button",
-   "eff": "text+ctl+toast"
-  },
-  "button:Copy sha#c#b#de#ff#dbcaa#e#a#fafc": {
-   "kind": "button",
-   "eff": "text+ctl+toast"
-  },
-  "button:Copy sha#c#e#a#c#baca#c#e#cabc#c#f#a#d#": {
-   "kind": "button",
-   "eff": "text+ctl+toast"
-  },
-  "button:Copy sha#c#e#ad#d#bdf#ff#f#e#ab#af#": {
-   "kind": "button",
-   "eff": "text+ctl+toast"
-  },
-  "button:Copy sha#cbb#af#c#b#f#e#d#bd#e#c#e": {
    "kind": "button",
    "eff": "text+ctl+toast"
   },
@@ -825,14 +761,6 @@
    "eff": "text+ctl+toast"
   },
   "button:Copy sha#e#ca#f#a#c#c#b#fbb#d#c#f#": {
-   "kind": "button",
-   "eff": "text+ctl+toast"
-  },
-  "button:Copy sha#f#c#d#ac#ec#fd#f#fd#f#f#df#f": {
-   "kind": "button",
-   "eff": "text+ctl+toast"
-  },
-  "button:Copy sha#fcda#b#d#ad#aa#b#f#e#ac#e#e#": {
    "kind": "button",
    "eff": "text+ctl+toast"
   },
@@ -927,27 +855,11 @@
    "kind": "button",
    "eff": "tip"
   },
-  "link:*": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:* #": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:* *-#": {
    "kind": "link",
    "eff": "nav"
   },
   "link:Chain *": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Show signature * of *": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Show signature * of * #": {
    "kind": "link",
    "eff": "nav"
   },
@@ -1024,22 +936,6 @@
    "kind": "link",
    "eff": "external"
   },
-  "link:* *-#-provision": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "button:Copy sha#f#af#bc#def#fda#c#e#ecdab#b#f": {
-   "kind": "button",
-   "eff": "text+ctl+toast"
-  },
-  "link:Show signature * of * *": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "button:Copy sha#f#e#d#c#a#a#da#df#d#": {
-   "kind": "button",
-   "eff": "text+ctl+toast"
-  },
   "button:Export": {
    "kind": "button",
    "eff": "text+ctl"
@@ -1049,14 +945,6 @@
    "eff": "value",
    "editable": true,
    "suggest": 0
-  },
-  "button:Copy sha#b#ce#b#f#e#d#a#b#ec#a#": {
-   "kind": "button",
-   "eff": "text+ctl+toast"
-  },
-  "button:Copy sha#a#fcb#ed#f#da#f#c#a#bb#fe#ff": {
-   "kind": "button",
-   "eff": "text+ctl+toast"
   },
   "link:readiness readiness-#": {
    "kind": "link",
@@ -1083,6 +971,98 @@
    "eff": "text+ctl+toast"
   },
   "button:Copy sha#c#a#f#fc#d#f#f#ba#dc#bac#c#c": {
+   "kind": "button",
+   "eff": "text+ctl+toast"
+  },
+  "button:Showing: payments (your team) ▾": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Copy sha#ff#c#ce#bd#be#d#ad#fa#f#b#": {
+   "kind": "button",
+   "eff": "text+ctl+toast"
+  },
+  "link:verify verify-#": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Copy sha#f#cd#a#ffadf#bf#baa#a#fccdf#b#": {
+   "kind": "button",
+   "eff": "text+ctl+toast"
+  },
+  "link:Show signature * of verify verify-#": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Copy sha#df#e#da#c#e#f#a#bb#e#dad#b#a#a#d": {
+   "kind": "button",
+   "eff": "text+ctl+toast"
+  },
+  "button:Copy sha#c#a#d#e#a#e#a#d#e#b#ea#": {
+   "kind": "button",
+   "eff": "text+ctl+toast"
+  },
+  "button:Copy sha#fe#e#f#ecadee#ea#b#a#e#ffe#": {
+   "kind": "button",
+   "eff": "text+ctl+toast"
+  },
+  "link:soak soak-#": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Copy sha#ea#bfdc#e#b#d#e#bc#b#a#c#fda#": {
+   "kind": "button",
+   "eff": "text+ctl+toast"
+  },
+  "link:Show signature * of soak soak-#": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:check check-#": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Copy sha#ef#d#e#caef#db#a#d#bb#f#fd#f": {
+   "kind": "button",
+   "eff": "text+ctl+toast"
+  },
+  "link:Show signature * of check check-#": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:test test-#": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Copy sha#a#c#e#e#a#b#ca#b#e#aefe#d": {
+   "kind": "button",
+   "eff": "text+ctl+toast"
+  },
+  "link:Show signature * of test test-#": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Copy sha#ce#d#d#a#aa#f#dda#bb#a#d#ce#af#a#": {
+   "kind": "button",
+   "eff": "text+ctl+toast"
+  },
+  "button:Copy sha#afd#da#f#bc#ca#ab#eea#e#f#d#": {
+   "kind": "button",
+   "eff": "text+ctl+toast"
+  },
+  "button:Copy sha#c#a#f#b#f#ce#f#de#dc#fed#a#df#b": {
+   "kind": "button",
+   "eff": "text+ctl+toast"
+  },
+  "button:Copy sha#ce#ead#f#e#fe#f#e#b#e#daab#": {
+   "kind": "button",
+   "eff": "text+ctl+toast"
+  },
+  "button:Copy sha#e#f#eec#fc#e#d#bc#e#b#f#bf#a#": {
+   "kind": "button",
+   "eff": "text+ctl+toast"
+  },
+  "button:Copy sha#c#afad#d#ab#d#c#bc#a#fc#c#c": {
    "kind": "button",
    "eff": "text+ctl+toast"
   }
@@ -1100,23 +1080,7 @@
    "kind": "button",
    "eff": "download+toast"
   },
-  "button:Copy sha#a#d#ec#fb#c#fd#e#cac#afd#f#dce#a#d#": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+toast"
-  },
-  "button:Copy sha#a#ff#ab#faa#f#a#f#d#b#fb#adaadf#e#": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+toast"
-  },
   "button:Copy sha#aa#e#c#db#acde#de#acaf#e#": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+toast"
-  },
-  "button:Copy sha#ac#b#be#fa#c#e#bfd#f#f#e#b#b#bf": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+toast"
-  },
-  "button:Copy sha#acab#f#a#f#ed#f#a#db#fb#": {
    "kind": "button",
    "eff": "text+ctl+scroll+toast"
   },
@@ -1125,22 +1089,6 @@
    "eff": "text+ctl+scroll+toast"
   },
   "button:Copy sha#be#a#e#d#d#e#a#d": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+toast"
-  },
-  "button:Copy sha#c#b#de#ff#dbcaa#e#a#fafc": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+toast"
-  },
-  "button:Copy sha#c#e#a#c#baca#c#e#cabc#c#f#a#d#": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+toast"
-  },
-  "button:Copy sha#c#e#ad#d#bdf#ff#f#e#ab#af#": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+toast"
-  },
-  "button:Copy sha#cbb#af#c#b#f#e#d#bd#e#c#e": {
    "kind": "button",
    "eff": "text+ctl+scroll+toast"
   },
@@ -1153,14 +1101,6 @@
    "eff": "text+ctl+scroll+toast"
   },
   "button:Copy sha#e#ca#f#a#c#c#b#fbb#d#c#f#": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+toast"
-  },
-  "button:Copy sha#f#c#d#ac#ec#fd#f#fd#f#f#df#f": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+toast"
-  },
-  "button:Copy sha#fcda#b#d#ad#aa#b#f#e#ac#e#e#": {
    "kind": "button",
    "eff": "text+ctl+scroll+toast"
   },
@@ -1259,27 +1199,11 @@
    "kind": "button",
    "eff": "tip"
   },
-  "link:*": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:* #": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:* *-#": {
    "kind": "link",
    "eff": "nav"
   },
   "link:Chain *": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Show signature * of *": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Show signature * of * #": {
    "kind": "link",
    "eff": "nav"
   },
@@ -1356,35 +1280,11 @@
    "kind": "link",
    "eff": "external"
   },
-  "link:* *-#-provision": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "button:Copy sha#f#af#bc#def#fda#c#e#ecdab#b#f": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+toast"
-  },
-  "link:Show signature * of * *": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "button:Copy sha#f#e#d#c#a#a#da#df#d#": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+toast"
-  },
   "text:Name of the saved *": {
    "kind": "text",
    "eff": "value",
    "editable": true,
    "suggest": 0
-  },
-  "button:Copy sha#b#ce#b#f#e#d#a#b#ec#a#": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+toast"
-  },
-  "button:Copy sha#a#fcb#ed#f#da#f#c#a#bb#fe#ff": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+toast"
   },
   "link:readiness readiness-#": {
    "kind": "link",
@@ -1413,30 +1313,102 @@
   "button:Copy sha#c#a#f#fc#d#f#f#ba#dc#bac#c#c": {
    "kind": "button",
    "eff": "text+ctl+scroll+toast"
+  },
+  "button:Showing: payments (your team) ▾": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Copy sha#ff#c#ce#bd#be#d#ad#fa#f#b#": {
+   "kind": "button",
+   "eff": "text+ctl+scroll+toast"
+  },
+  "link:verify verify-#": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Copy sha#f#cd#a#ffadf#bf#baa#a#fccdf#b#": {
+   "kind": "button",
+   "eff": "text+ctl+scroll+toast"
+  },
+  "link:Show signature * of verify verify-#": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Copy sha#df#e#da#c#e#f#a#bb#e#dad#b#a#a#d": {
+   "kind": "button",
+   "eff": "text+ctl+scroll+toast"
+  },
+  "button:Copy sha#c#a#d#e#a#e#a#d#e#b#ea#": {
+   "kind": "button",
+   "eff": "text+ctl+scroll+toast"
+  },
+  "button:Copy sha#fe#e#f#ecadee#ea#b#a#e#ffe#": {
+   "kind": "button",
+   "eff": "text+ctl+scroll+toast"
+  },
+  "link:soak soak-#": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Copy sha#ea#bfdc#e#b#d#e#bc#b#a#c#fda#": {
+   "kind": "button",
+   "eff": "text+ctl+scroll+toast"
+  },
+  "link:Show signature * of soak soak-#": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:check check-#": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Copy sha#ef#d#e#caef#db#a#d#bb#f#fd#f": {
+   "kind": "button",
+   "eff": "text+ctl+scroll+toast"
+  },
+  "link:Show signature * of check check-#": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:test test-#": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Copy sha#a#c#e#e#a#b#ca#b#e#aefe#d": {
+   "kind": "button",
+   "eff": "text+ctl+scroll+toast"
+  },
+  "link:Show signature * of test test-#": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Copy sha#ce#d#d#a#aa#f#dda#bb#a#d#ce#af#a#": {
+   "kind": "button",
+   "eff": "text+ctl+scroll+toast"
+  },
+  "button:Copy sha#afd#da#f#bc#ca#ab#eea#e#f#d#": {
+   "kind": "button",
+   "eff": "text+ctl+scroll+toast"
+  },
+  "button:Copy sha#c#a#f#b#f#ce#f#de#dc#fed#a#df#b": {
+   "kind": "button",
+   "eff": "text+ctl+scroll+toast"
+  },
+  "button:Copy sha#ce#ead#f#e#fe#f#e#b#e#daab#": {
+   "kind": "button",
+   "eff": "text+ctl+scroll+toast"
+  },
+  "button:Copy sha#e#f#eec#fc#e#d#bc#e#b#f#bf#a#": {
+   "kind": "button",
+   "eff": "text+ctl+scroll+toast"
+  },
+  "button:Copy sha#c#afad#d#ab#d#c#bc#a#fc#c#c": {
+   "kind": "button",
+   "eff": "text+ctl+scroll+toast"
   }
  },
  "build-goal-offer@1440": {
-  "button:* PostgreSQL with backupsCrossplane · control ": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:* bucket and service accountCrossplane · control": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:* queue and its policyCrossplane · control plane": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:* replication groupCrossplane · control": {
-   "kind": "button",
-   "eff": "none"
-  },
   "button:* · Helm release * in dat": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:* · Kubernetes objects * in repor": {
    "kind": "button",
    "eff": "none"
   },
@@ -1453,10 +1425,6 @@
    "eff": "none"
   },
   "button:redisrunning · Helm release redis in *": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:s#-bucketS# bucket, policy and IAM roleCrossplan": {
    "kind": "button",
    "eff": "none"
   },
@@ -1567,30 +1535,14 @@
   "button:What is a level?": {
    "kind": "button",
    "eff": "text"
+  },
+  "link:Bring in what you already run": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "build-goal-offer@390": {
-  "button:* PostgreSQL with backupsCrossplane · control ": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:* bucket and service accountCrossplane · control": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:* queue and its policyCrossplane · control plane": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:* replication groupCrossplane · control": {
-   "kind": "button",
-   "eff": "none"
-  },
   "button:* · Helm release * in dat": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:* · Kubernetes objects * in repor": {
    "kind": "button",
    "eff": "none"
   },
@@ -1635,10 +1587,6 @@
    "kind": "button",
    "eff": "none"
   },
-  "button:s#-bucketS# bucket, policy and IAM roleCrossplan": {
-   "kind": "button",
-   "eff": "none"
-  },
   "button:{ } Code": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
@@ -1746,6 +1694,10 @@
   "button:What is a level?": {
    "kind": "button",
    "eff": "text"
+  },
+  "link:Bring in what you already run": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "build-registry@1440": {
@@ -1868,14 +1820,6 @@
    "kind": "link",
    "eff": "external"
   },
-  "link:*#-#-# # · agent:* on beha": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:*#-#-# # · agent:* on behalf": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:*#-#-# # · *:*:ref:re": {
    "kind": "link",
    "eff": "nav"
@@ -1885,6 +1829,14 @@
    "eff": "text+ctl"
   },
   "link:*#-#-# # · *:*:ref:ref": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:*#-#-# # · * (agent) on be": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:*#-#-# # · * (agent) on beha": {
    "kind": "link",
    "eff": "nav"
   }
@@ -2009,14 +1961,6 @@
    "kind": "link",
    "eff": "external"
   },
-  "link:*#-#-# # · agent:* on beha": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:*#-#-# # · agent:* on behalf": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:*#-#-# # · *:*:ref:re": {
    "kind": "link",
    "eff": "nav"
@@ -2026,6 +1970,14 @@
    "eff": "text+ctl"
   },
   "link:*#-#-# # · *:*:ref:ref": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:*#-#-# # · * (agent) on be": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:*#-#-# # · * (agent) on beha": {
    "kind": "link",
    "eff": "nav"
   }
@@ -2465,10 +2417,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
-  "button:Cluster member this cluster, Unknown": {
-   "kind": "button",
-   "eff": "text+ctl+tip"
-  },
   "button:Compare": {
    "kind": "button",
    "eff": "nav+text+ctl"
@@ -2602,14 +2550,6 @@
    "eff": "text+ctl"
   },
   "button:Service *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Stage (a service on its path) prod, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Stage (a service on its path) test, OK": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
@@ -2993,14 +2933,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
-  "button:Cluster member *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Target (where a revision runs) *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
   "button:Zoom to Providers": {
    "kind": "button",
    "eff": "text+ctl"
@@ -3022,14 +2954,6 @@
    "eff": "text+ctl"
   },
   "button:Zoom to Ladder main # steps": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Zoom to test v# · test · runs v# · runs v# · env": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Zoom to prod v# · prod · runs v# · runs v# · env": {
    "kind": "button",
    "eff": "text+ctl"
   },
@@ -3077,13 +3001,49 @@
    "kind": "button",
    "eff": "text+ctl+focus"
   },
-  "button:List the open advisories and the exceptions in f": {
-   "kind": "button",
-   "eff": "nav+text+ctl"
-  },
   "button:Gate, open: the path goes on Contract check +# g": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
+  },
+  "button:Cluster * in test: select to open it": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Cluster * in prod: select to open it": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Service v# OK": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
+  },
+  "button:Zoom to test · test · runs v# · runs v# · enviro": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Zoom to prod · prod · runs v# · runs v# · enviro": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Zoom to * · Cluster * in test · cluster ": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Zoom to this cluster · Cluster this cluster in p": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Zoom to * · Cluster * in prod · cluster member": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Draw the services that carry an open advisory in": {
+   "kind": "button",
+   "eff": "nav+text+ctl"
+  },
+  "button:Zoom to * · Cluster * in prod · cluster ": {
+   "kind": "button",
+   "eff": "text+ctl"
   }
  },
  "compare@390": {
@@ -3123,10 +3083,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
-  "button:Cluster member this cluster, Unknown": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+tip"
-  },
   "button:Compare": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
@@ -3260,14 +3216,6 @@
    "eff": "text+ctl+scroll"
   },
   "button:Service *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Stage (a service on its path) prod, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Stage (a service on its path) test, OK": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
@@ -3651,14 +3599,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
-  "button:Cluster member *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Target (where a revision runs) *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
   "link:Running in prod vs latest": {
    "kind": "link",
    "eff": "nav"
@@ -3703,11 +3643,23 @@
    "kind": "button",
    "eff": "text+ctl+focus"
   },
-  "button:List the open advisories and the exceptions in f": {
+  "button:Gate, open: the path goes on Contract check +# g": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
+  },
+  "button:Draw the services that carry an open advisory in": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
   },
-  "button:Gate, open: the path goes on Contract check +# g": {
+  "button:Cluster * in test: select to open it": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Cluster * in prod: select to open it": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Service v# OK": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   }
@@ -3744,10 +3696,6 @@
   "button:Cache * offering, Unknown": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Cluster member this cluster, Unknown": {
-   "kind": "button",
-   "eff": "text+ctl+tip"
   },
   "button:Compare": {
    "kind": "button",
@@ -3882,14 +3830,6 @@
    "eff": "text+ctl"
   },
   "button:Service *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Stage (a service on its path) prod, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Stage (a service on its path) test, OK": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
@@ -4125,8 +4065,9 @@
   },
   "text:From": {
    "kind": "text",
-   "eff": "none",
-   "editable": false
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   },
   "text:Search": {
    "kind": "text",
@@ -4166,8 +4107,9 @@
   },
   "text:to": {
    "kind": "text",
-   "eff": "none",
-   "editable": false
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   },
   "toggle:Only breaking and *": {
    "kind": "toggle",
@@ -4255,14 +4197,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
-  "button:Cluster member *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Target (where a revision runs) *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
   "button:Zoom to Providers": {
    "kind": "button",
    "eff": "text+ctl"
@@ -4284,14 +4218,6 @@
    "eff": "text+ctl"
   },
   "button:Zoom to Ladder main # steps": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Zoom to test v# · test · runs v# · runs v# · env": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Zoom to prod v# · prod · runs v# · runs v# · env": {
    "kind": "button",
    "eff": "text+ctl"
   },
@@ -4347,13 +4273,49 @@
    "kind": "button",
    "eff": "text+ctl+focus"
   },
-  "button:List the open advisories and the exceptions in f": {
-   "kind": "button",
-   "eff": "nav+text+ctl"
-  },
   "button:Gate, open: the path goes on Contract check +# g": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
+  },
+  "button:Cluster * in test: select to open it": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Cluster * in prod: select to open it": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Service v# OK": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
+  },
+  "button:Zoom to test · test · runs v# · runs v# · enviro": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Zoom to prod · prod · runs v# · runs v# · enviro": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Zoom to * · Cluster * in test · cluster ": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Zoom to this cluster · Cluster this cluster in p": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Zoom to * · Cluster * in prod · cluster member": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Draw the services that carry an open advisory in": {
+   "kind": "button",
+   "eff": "nav+text+ctl"
+  },
+  "button:Zoom to * · Cluster * in prod · cluster ": {
+   "kind": "button",
+   "eff": "text+ctl"
   }
  },
  "contract@390": {
@@ -4388,10 +4350,6 @@
   "button:Cache * offering, Unknown": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Cluster member this cluster, Unknown": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+tip"
   },
   "button:Compare": {
    "kind": "button",
@@ -4526,14 +4484,6 @@
    "eff": "text+ctl+scroll"
   },
   "button:Service *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Stage (a service on its path) prod, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Stage (a service on its path) test, OK": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
@@ -4769,8 +4719,9 @@
   },
   "text:From": {
    "kind": "text",
-   "eff": "none",
-   "editable": false
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   },
   "text:Search": {
    "kind": "text",
@@ -4810,8 +4761,9 @@
   },
   "text:to": {
    "kind": "text",
-   "eff": "none",
-   "editable": false
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   },
   "toggle:Only breaking and *": {
    "kind": "toggle",
@@ -4899,14 +4851,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
-  "button:Cluster member *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Target (where a revision runs) *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
   "link:#x › # revision · #-#-# – #-#-#Collapse": {
    "kind": "link",
    "eff": "nav"
@@ -4959,11 +4903,23 @@
    "kind": "button",
    "eff": "text+ctl+focus"
   },
-  "button:List the open advisories and the exceptions in f": {
+  "button:Gate, open: the path goes on Contract check +# g": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
+  },
+  "button:Draw the services that carry an open advisory in": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
   },
-  "button:Gate, open: the path goes on Contract check +# g": {
+  "button:Cluster * in test: select to open it": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Cluster * in prod: select to open it": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Service v# OK": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   }
@@ -5794,7 +5750,7 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:# # platform gates + # added by services into *": {
+  "button:# # gates added by services into *": {
    "kind": "button",
    "eff": "text+ctl"
   }
@@ -5817,10 +5773,6 @@
    "eff": "nav+text+ctl+focus"
   },
   "button:Open the * → * ladder": {
-   "kind": "button",
-   "eff": "nav+text+ctl+focus"
-  },
-  "button:Open the dev → staging → production ladder": {
    "kind": "button",
    "eff": "nav+text+ctl+focus"
   },
@@ -6036,10 +5988,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "button:production# changes · # targets": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
   "button:Temporary > button:Ask an agent": {
    "kind": "button",
    "eff": "none"
@@ -6084,9 +6032,13 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:# * # → * to *": {
-   "kind": "link",
-   "eff": "nav"
+  "button:Open the dev → staging → * ladder": {
+   "kind": "button",
+   "eff": "nav+text+focus"
+  },
+  "button:*# change · # target": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
   }
  },
  "delivery-decision@1440": {
@@ -6468,22 +6420,6 @@
    "kind": "button",
    "eff": "text+scroll"
   },
-  "button:Copy sha#a#ff#ab#faa#f#a#f#d#b#fb#adaadf#e#": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#ac#b#be#fa#c#e#bfd#f#f#e#b#b#bf": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#c#b#de#ff#dbcaa#e#a#fafc": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#c#e#a#c#baca#c#e#cabc#c#f#a#d#": {
-   "kind": "button",
-   "eff": "toast"
-  },
   "button:Details": {
    "kind": "button",
    "eff": "text+ctl"
@@ -6578,10 +6514,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:* #": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:History": {
    "kind": "link",
    "eff": "current"
@@ -6599,10 +6531,6 @@
    "eff": "nav"
   },
   "link:Show signature * of *": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Show signature * of * #": {
    "kind": "link",
    "eff": "nav"
   },
@@ -6649,63 +6577,7 @@
    "kind": "link",
    "eff": "external"
   },
-  "link:* *-#-provision": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "button:Copy sha#f#af#bc#def#fda#c#e#ecdab#b#f": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "link:Show signature * of * *": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "button:Copy sha#f#e#d#c#a#a#da#df#d#": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#a#dfa#d#e#c#fc#fa#d#e#d#b#bc#bced#": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#f#e#e#b#a#a#eaad#abf#d#d#f#ee#b": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#b#c#b#cb#e#b#fab#e#d#dfb#f#e#d#d#a": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#df#bbba#da#dd#a#fced#db#c#e#b": {
-   "kind": "button",
-   "eff": "toast"
-  },
   "button:Copy sha#c#caaee#d#cef#f#e#d#ad#a#f#e#bb#e#": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#ac#a#d#dd#dbb#a#ce#efa#d#a#f": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#cc#db#b#a#d#d#a#e#c#c#af#d#ae#a": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#b#ce#b#f#e#d#a#b#ec#a#": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#a#fcb#ed#f#da#f#c#a#bb#fe#ff": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#fc#d#e#ccb#ee#e#f#f#fb#bc#": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#b#c#e#ed#faa#b#e#e#b": {
    "kind": "button",
    "eff": "toast"
   },
@@ -6713,19 +6585,7 @@
    "kind": "button",
    "eff": "toast"
   },
-  "button:Copy sha#c#dba#c#b#fa#b#c#f#a#": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#e#c#e#a#d#d#e#a#fd#c#f#c#e#": {
-   "kind": "button",
-   "eff": "toast"
-  },
   "button:Copy sha#a#fb#fe#c#ac#b#b#ff#d#ef#": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#c#cdd#b#aaabbb#f#fd#b#d#a#e#f#db#": {
    "kind": "button",
    "eff": "toast"
   },
@@ -6737,9 +6597,109 @@
    "kind": "button",
    "eff": "toast"
   },
-  "button:Copy sha#f#c#e#be#bbe#ab#e#ee#a#baaa#f#b#c#f#c#": {
+  "button:Copy sha#e#b#a#bfa#f#ba#af#e#c#fe#cea#f": {
    "kind": "button",
    "eff": "toast"
+  },
+  "button:Copy sha#fe#eeb#bb#a#d#b#e#b#d#e#e#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#bd#f#fce#b#fa#bb#e#ea#aa#d#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#bfce#d#d#fc#c#c#dfd#a#a#d#ee#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#c#d#caefbe#c#b#c#e#f#c#fa#b#c#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#f#beeef#c#cecc#d#e#e#b#c#d#c#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#a#f#fc#c#d#db#a#f#e#dc#c#af#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#a#aad#bcd#f#b#cc#d#e#d#c#a#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#e#bb#d#e#fb#eabe#d#e#c#b#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#ee#d#cd#ea#ca#cec#d#d#baf#deb#f#a": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#b#b#c#e#ebdb#a#db#ee#c#d#c#ac": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#ce#ea#d#e#ef#cab#b#dba#f#db": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#ce#faabbb#e#bec#a#b#c#a#d#fe#c#f#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#f#a#de#a#ee#fa#c#bcb#bf#e#c": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#fe#a#be#e#d#dd#f#a#a#b#d#ec": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#f#a#e#cf#fb#c#cf#d#a#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#c#fde#a#f#a#fb#d#b#b#bba#ccd": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#e#b#f#f#e#f#f#d#d#cece#e#c#cfe#e#b": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "link:cluster *": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Copy sha#bb#fda#b#bf#e#c#bfdfc#cccae#b#f#e#ee#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "link:Show signature * of cluster *": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Copy sha#ec#b#de#c#ebd#c#ec#df#f#a": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "link:*-#": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Show signature * of *-#": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:*-# #": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Show signature * of *-# #": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "delivery-history@390": {
@@ -6751,22 +6711,6 @@
    "kind": "button",
    "eff": "text+scroll"
   },
-  "button:Copy sha#a#ff#ab#faa#f#a#f#d#b#fb#adaadf#e#": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#ac#b#be#fa#c#e#bfd#f#f#e#b#b#bf": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#c#b#de#ff#dbcaa#e#a#fafc": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#c#e#a#c#baca#c#e#cabc#c#f#a#d#": {
-   "kind": "button",
-   "eff": "toast"
-  },
   "button:Details": {
    "kind": "button",
    "eff": "text+ctl"
@@ -6932,63 +6876,7 @@
    "kind": "link",
    "eff": "external"
   },
-  "link:* *-#-provision": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "button:Copy sha#f#af#bc#def#fda#c#e#ecdab#b#f": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "link:Show signature * of * *": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "button:Copy sha#f#e#d#c#a#a#da#df#d#": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#a#dfa#d#e#c#fc#fa#d#e#d#b#bc#bced#": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#f#e#e#b#a#a#eaad#abf#d#d#f#ee#b": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#b#c#b#cb#e#b#fab#e#d#dfb#f#e#d#d#a": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#df#bbba#da#dd#a#fced#db#c#e#b": {
-   "kind": "button",
-   "eff": "toast"
-  },
   "button:Copy sha#c#caaee#d#cef#f#e#d#ad#a#f#e#bb#e#": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#ac#a#d#dd#dbb#a#ce#efa#d#a#f": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#cc#db#b#a#d#d#a#e#c#c#af#d#ae#a": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#b#ce#b#f#e#d#a#b#ec#a#": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#a#fcb#ed#f#da#f#c#a#bb#fe#ff": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#fc#d#e#ccb#ee#e#f#f#fb#bc#": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#b#c#e#ed#faa#b#e#e#b": {
    "kind": "button",
    "eff": "toast"
   },
@@ -6996,19 +6884,7 @@
    "kind": "button",
    "eff": "toast"
   },
-  "button:Copy sha#c#dba#c#b#fa#b#c#f#a#": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#e#c#e#a#d#d#e#a#fd#c#f#c#e#": {
-   "kind": "button",
-   "eff": "toast"
-  },
   "button:Copy sha#a#fb#fe#c#ac#b#b#ff#d#ef#": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#c#cdd#b#aaabbb#f#fd#b#d#a#e#f#db#": {
    "kind": "button",
    "eff": "toast"
   },
@@ -7020,7 +6896,91 @@
    "kind": "button",
    "eff": "toast"
   },
-  "button:Copy sha#f#c#e#be#bbe#ab#e#ee#a#baaa#f#b#c#f#c#": {
+  "button:Copy sha#e#b#a#bfa#f#ba#af#e#c#fe#cea#f": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#fe#eeb#bb#a#d#b#e#b#d#e#e#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#bd#f#fce#b#fa#bb#e#ea#aa#d#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#bfce#d#d#fc#c#c#dfd#a#a#d#ee#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#c#d#caefbe#c#b#c#e#f#c#fa#b#c#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#f#beeef#c#cecc#d#e#e#b#c#d#c#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#a#f#fc#c#d#db#a#f#e#dc#c#af#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#a#aad#bcd#f#b#cc#d#e#d#c#a#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#e#bb#d#e#fb#eabe#d#e#c#b#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#ee#d#cd#ea#ca#cec#d#d#baf#deb#f#a": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#b#b#c#e#ebdb#a#db#ee#c#d#c#ac": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#ce#ea#d#e#ef#cab#b#dba#f#db": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#ce#faabbb#e#bec#a#b#c#a#d#fe#c#f#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#f#a#de#a#ee#fa#c#bcb#bf#e#c": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#fe#a#be#e#d#dd#f#a#a#b#d#ec": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#f#a#e#cf#fb#c#cf#d#a#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#c#fde#a#f#a#fb#d#b#b#bba#ccd": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#e#b#f#f#e#f#f#d#d#cece#e#c#cfe#e#b": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "link:cluster *": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Copy sha#bb#fda#b#bf#e#c#bfdfc#cccae#b#f#e#ee#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "link:Show signature * of cluster *": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Copy sha#ec#b#de#c#ebd#c#ec#df#f#a": {
    "kind": "button",
    "eff": "toast"
   }
@@ -8117,7 +8077,7 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:# # platform gates + # added by services into *": {
+  "button:# # gates added by services into *": {
    "kind": "button",
    "eff": "text+ctl"
   }
@@ -9034,7 +8994,7 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:# # platform gates + # added by services into *": {
+  "button:# # gates added by services into *": {
    "kind": "button",
    "eff": "text+ctl"
   }
@@ -9322,10 +9282,6 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Domain (drawn as a raised *) * # dependencies": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
   "button:Domain (drawn as a raised *) * # dependencies,": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
@@ -9483,14 +9439,6 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:Zoom to *": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Zoom to Calls": {
-   "kind": "button",
-   "eff": "text"
-  },
   "link:# changes checked": {
    "kind": "link",
    "eff": "nav"
@@ -9507,21 +9455,33 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:* *-#-provision": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "button:Copy sha#f#af#bc#def#fda#c#e#ecdab#b#f": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "link:Show signature * of * *": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "button:Chain and command": {
    "kind": "button",
    "eff": "text+ctl+scroll"
+  },
+  "link:# deployed, each with its lead time": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Copy sha#a#d#ec#fb#c#fd#e#cac#afd#f#dce#a#d#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:*@#published · #-#-# #*": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:* (agent)sha#a#d#ec#fb#…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:* (agent)sha#c#…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:* (agent)sha#a#ff#ab#f…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
   }
  },
  "domain@390": {
@@ -9874,10 +9834,6 @@
    "kind": "button",
    "eff": "text+ctl+tip"
   },
-  "button:Repository repository sdk, Unknown": {
-   "kind": "button",
-   "eff": "text+ctl+tip"
-  },
   "button:Service * Not judged, OK": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
@@ -9916,7 +9872,7 @@
    "kind": "text",
    "eff": "value",
    "editable": true,
-   "suggest": 0
+   "suggest": 3
   },
   "button:Why?": {
    "kind": "button",
@@ -10031,10 +9987,6 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Zoom to *": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
   "link:Who this change reaches": {
    "kind": "link",
    "eff": "nav"
@@ -10077,10 +10029,6 @@
    "kind": "button",
    "eff": "text+ctl+scroll+tip"
   },
-  "button:Repository repository sdk, Unknown": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+tip"
-  },
   "button:Service * Not judged, OK": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
@@ -10119,7 +10067,7 @@
    "kind": "text",
    "eff": "value",
    "editable": true,
-   "suggest": 0
+   "suggest": 3
   },
   "button:Why?": {
    "kind": "button",
@@ -10983,10 +10931,6 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:List the open advisories and the exceptions in f": {
-   "kind": "button",
-   "eff": "nav+text+ctl"
-  },
   "button:Names": {
    "kind": "button",
    "eff": "current"
@@ -11141,6 +11085,10 @@
      "Agent prompt"
     ]
    }
+  },
+  "button:Draw the services that carry an open advisory in": {
+   "kind": "button",
+   "eff": "nav+text+ctl"
   }
  },
  "graph@390": {
@@ -11218,10 +11166,6 @@
   "button:Legend": {
    "kind": "button",
    "eff": "text"
-  },
-  "button:List the open advisories and the exceptions in f": {
-   "kind": "button",
-   "eff": "nav+text+ctl"
   },
   "button:Names": {
    "kind": "button",
@@ -11373,6 +11317,10 @@
      "Agent prompt"
     ]
    }
+  },
+  "button:Draw the services that carry an open advisory in": {
+   "kind": "button",
+   "eff": "nav+text+ctl"
   }
  },
  "home-env@1440": {
@@ -11485,10 +11433,6 @@
   "button:Legend": {
    "kind": "button",
    "eff": "text"
-  },
-  "button:List the open advisories and the exceptions in f": {
-   "kind": "button",
-   "eff": "nav+text+ctl"
   },
   "button:Names": {
    "kind": "button",
@@ -11763,6 +11707,14 @@
   "button:External systems# outside system in this view, #": {
    "kind": "button",
    "eff": "text+ctl"
+  },
+  "button:Draw the services that carry an open advisory in": {
+   "kind": "button",
+   "eff": "nav+text+ctl"
+  },
+  "button:members": {
+   "kind": "button",
+   "eff": "tip"
   }
  },
  "home-env@390": {
@@ -11875,10 +11827,6 @@
   "button:Legend": {
    "kind": "button",
    "eff": "text"
-  },
-  "button:List the open advisories and the exceptions in f": {
-   "kind": "button",
-   "eff": "nav+text+ctl"
   },
   "button:Names": {
    "kind": "button",
@@ -12153,6 +12101,14 @@
   "button:External systems# outside system in this view, #": {
    "kind": "button",
    "eff": "text+ctl"
+  },
+  "button:Draw the services that carry an open advisory in": {
+   "kind": "button",
+   "eff": "nav+text+ctl"
+  },
+  "button:members": {
+   "kind": "button",
+   "eff": "tip"
   }
  },
  "home-drill@1440": {
@@ -12464,10 +12420,6 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:List the open advisories and the exceptions in f": {
-   "kind": "button",
-   "eff": "nav+text+ctl"
-  },
   "button:Names": {
    "kind": "button",
    "eff": "text"
@@ -12729,6 +12681,10 @@
   "button:External systems# outside system in this view, #": {
    "kind": "button",
    "eff": "text+ctl"
+  },
+  "button:Draw the services that carry an open advisory in": {
+   "kind": "button",
+   "eff": "nav+text+ctl"
   }
  },
  "home-externals@390": {
@@ -12841,10 +12797,6 @@
   "button:Legend": {
    "kind": "button",
    "eff": "text"
-  },
-  "button:List the open advisories and the exceptions in f": {
-   "kind": "button",
-   "eff": "nav+text+ctl"
   },
   "button:Names": {
    "kind": "button",
@@ -13103,6 +13055,10 @@
   "button:External systems# outside system in this view, #": {
    "kind": "button",
    "eff": "text+ctl"
+  },
+  "button:Draw the services that carry an open advisory in": {
+   "kind": "button",
+   "eff": "nav+text+ctl"
   }
  },
  "home-security@1440": {
@@ -13209,10 +13165,6 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:List the open advisories and the exceptions in f": {
-   "kind": "button",
-   "eff": "current"
-  },
   "button:More details": {
    "kind": "button",
    "eff": "text+ctl+scroll"
@@ -13321,10 +13273,6 @@
   "button:✕ * Runs a version with an open vulnerabilit": {
    "kind": "button",
    "eff": "nav+text+ctl+focus"
-  },
-  "canvas:Fleet map grouped by *. The list beside the map ": {
-   "kind": "canvas",
-   "eff": "text+ctl+tip"
   },
   "link:*": {
    "kind": "link",
@@ -13569,6 +13517,14 @@
   "button:⌕Listfine * over # services in the fleet": {
    "kind": "button",
    "eff": "text+ctl"
+  },
+  "button:Draw the services that carry an open advisory in": {
+   "kind": "button",
+   "eff": "current"
+  },
+  "canvas:Fleet map grouped by *. Security *: the # servic": {
+   "kind": "canvas",
+   "eff": "text+ctl+tip"
   }
  },
  "home-security@390": {
@@ -13675,10 +13631,6 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:List the open advisories and the exceptions in f": {
-   "kind": "button",
-   "eff": "current"
-  },
   "button:More details": {
    "kind": "button",
    "eff": "text+ctl+scroll"
@@ -13693,7 +13645,7 @@
   },
   "button:Only *": {
    "kind": "button",
-   "eff": "nav"
+   "eff": "nav+text"
   },
   "button:Only what Pacto sees running and calling: observ": {
    "kind": "button",
@@ -13701,7 +13653,7 @@
   },
   "button:Only what contracts declare": {
    "kind": "button",
-   "eff": "nav+text"
+   "eff": "nav"
   },
   "button:Page #": {
    "kind": "button",
@@ -13787,10 +13739,6 @@
   "button:✕ * Runs a version with an open vulnerabilit": {
    "kind": "button",
    "eff": "nav+text+ctl+focus"
-  },
-  "canvas:Fleet map grouped by *. The list beside the map ": {
-   "kind": "canvas",
-   "eff": "text+ctl+tip"
   },
   "link:*": {
    "kind": "link",
@@ -14035,6 +13983,14 @@
   "button:⌕Listfine * over # services in the fleet": {
    "kind": "button",
    "eff": "text+ctl"
+  },
+  "button:Draw the services that carry an open advisory in": {
+   "kind": "button",
+   "eff": "current"
+  },
+  "canvas:Fleet map grouped by *. Security *: the # servic": {
+   "kind": "canvas",
+   "eff": "text+ctl+tip"
   }
  },
  "home-team@1440": {
@@ -14147,10 +14103,6 @@
   "button:Legend": {
    "kind": "button",
    "eff": "text"
-  },
-  "button:List the open advisories and the exceptions in f": {
-   "kind": "button",
-   "eff": "nav+text+ctl"
   },
   "button:Names": {
    "kind": "button",
@@ -14409,6 +14361,10 @@
   "button:External systems# outside system in this view, #": {
    "kind": "button",
    "eff": "text+ctl"
+  },
+  "button:Draw the services that carry an open advisory in": {
+   "kind": "button",
+   "eff": "nav+text+ctl"
   }
  },
  "home-team@390": {
@@ -14521,10 +14477,6 @@
   "button:Legend": {
    "kind": "button",
    "eff": "text"
-  },
-  "button:List the open advisories and the exceptions in f": {
-   "kind": "button",
-   "eff": "nav+text+ctl"
   },
   "button:Names": {
    "kind": "button",
@@ -14783,6 +14735,10 @@
   "button:External systems# outside system in this view, #": {
    "kind": "button",
    "eff": "text+ctl"
+  },
+  "button:Draw the services that carry an open advisory in": {
+   "kind": "button",
+   "eff": "nav+text+ctl"
   }
  },
  "home@1440": {
@@ -14895,10 +14851,6 @@
   "button:Legend": {
    "kind": "button",
    "eff": "text"
-  },
-  "button:List the open advisories and the exceptions in f": {
-   "kind": "button",
-   "eff": "nav+text+ctl"
   },
   "button:Names": {
    "kind": "button",
@@ -15161,6 +15113,10 @@
   "button:External systems# outside system in this view, #": {
    "kind": "button",
    "eff": "text+ctl"
+  },
+  "button:Draw the services that carry an open advisory in": {
+   "kind": "button",
+   "eff": "nav+text+ctl"
   }
  },
  "home@390": {
@@ -15273,10 +15229,6 @@
   "button:Legend": {
    "kind": "button",
    "eff": "text"
-  },
-  "button:List the open advisories and the exceptions in f": {
-   "kind": "button",
-   "eff": "nav+text+ctl"
   },
   "button:Names": {
    "kind": "button",
@@ -15535,6 +15487,10 @@
   "button:External systems# outside system in this view, #": {
    "kind": "button",
    "eff": "text+ctl"
+  },
+  "button:Draw the services that carry an open advisory in": {
+   "kind": "button",
+   "eff": "nav+text+ctl"
   }
  },
  "metrics-runs@1440": {
@@ -16134,15 +16090,11 @@
   }
  },
  "offering-accept@1440": {
-  "button:Copy reference": {
-   "kind": "button",
-   "eff": "text+ctl+focus+toast"
-  },
   "text:Owner": {
    "kind": "text",
    "eff": "value",
    "editable": true,
-   "suggest": 0
+   "suggest": 3
   },
   "text:Version": {
    "kind": "text",
@@ -16150,162 +16102,13 @@
    "editable": true,
    "suggest": 0
   },
-  "link:Build": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:See it as teams see it": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "button:Ask an agent > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "button:Ask an agent > button:Copy prompt": {
+  "button:Plan it": {
    "kind": "button",
-   "eff": "toast"
+   "eff": "text+focus"
   },
-  "button:Ask an agent > button:Not connected yet? Connect an agent": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
-  "button:Ask an agent > button:Close": {
+  "button:Close": {
    "kind": "button",
    "eff": "text+ctl+focus"
-  },
-  "button:Ask an agent": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Agent prompt",
-    "buttons": [
-     "Close",
-     "Copy prompt",
-     "Not connected yet? Connect an agent"
-    ],
-    "headings": [
-     "Agent prompt"
-    ]
-   }
-  },
-  "button:{ } Code > button:Copy": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:{ } Code > button:Download *": {
-   "kind": "button",
-   "eff": "download+toast"
-  },
-  "button:{ } Code > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:{ } Code": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Code: *",
-    "buttons": [
-     "Close",
-     "Copy",
-     "Download *"
-    ],
-    "headings": [
-     "Code: *"
-    ]
-   }
-  },
-  "link:Learn moreabout offerings in the docs (opens a n": {
-   "kind": "link",
-   "eff": "external"
-  },
-  "link:Overview": {
-   "kind": "link",
-   "eff": "current"
-  },
-  "link:How it is *": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:History": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "button:Withdraw > button:Cancel": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:Withdraw": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Withdraw: offering *",
-    "buttons": [
-     "Cancel",
-     "Withdraw"
-    ],
-    "headings": [
-     "What will happen",
-     "Withdraw: offering *"
-    ]
-   }
-  },
-  "button:Why?": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "link:crossplaneXRD * *": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "button:⌕Search / table view # rows": {
-   "kind": "button",
-   "eff": "text+ctl+scroll"
-  },
-  "button:What a service may set# parameter; anything else": {
-   "kind": "button",
-   "eff": "text+ctl+scroll"
-  },
-  "button:More actions": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "link:The *": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "button:What is a level?": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:See the changes > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:See the changes": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "offering *",
-    "buttons": [
-     "Close"
-    ],
-    "headings": [
-     "What changes",
-     "offering *"
-    ]
-   }
-  },
-  "button:Withdraw > button:Withdraw": {
-   "kind": "button",
-   "eff": "text+ctl+focus+toast"
-  },
-  "button:See the changes > button:Code": {
-   "kind": "button",
-   "eff": "text"
   }
  },
  "offering-accept@390": {
@@ -16313,7 +16116,7 @@
    "kind": "text",
    "eff": "value",
    "editable": true,
-   "suggest": 0
+   "suggest": 3
   },
   "text:Version": {
    "kind": "text",
@@ -16321,166 +16124,13 @@
    "editable": true,
    "suggest": 0
   },
-  "link:Build": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:See it as teams see it": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "button:Ask an agent > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "button:Ask an agent > button:Copy prompt": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Ask an agent > button:Not connected yet? Connect an agent": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
-  "button:Ask an agent > button:Close": {
+  "button:Plan it": {
    "kind": "button",
    "eff": "text+ctl+focus"
   },
-  "button:Ask an agent": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Agent prompt",
-    "buttons": [
-     "Close",
-     "Copy prompt",
-     "Not connected yet? Connect an agent"
-    ],
-    "headings": [
-     "Agent prompt"
-    ]
-   }
-  },
-  "button:More actions": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Copy reference": {
-   "kind": "button",
-   "eff": "text+ctl+focus+toast"
-  },
-  "button:{ } Code > button:Copy": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:{ } Code > button:Download *": {
-   "kind": "button",
-   "eff": "download+toast"
-  },
-  "button:{ } Code > button:Close": {
+  "button:Close": {
    "kind": "button",
    "eff": "text+ctl+focus"
-  },
-  "button:{ } Code": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Code: *",
-    "buttons": [
-     "Close",
-     "Copy",
-     "Download *"
-    ],
-    "headings": [
-     "Code: *"
-    ]
-   }
-  },
-  "link:Learn moreabout offerings in the docs (opens a n": {
-   "kind": "link",
-   "eff": "external"
-  },
-  "link:Overview": {
-   "kind": "link",
-   "eff": "current"
-  },
-  "link:How it is *": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:History": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "button:Withdraw > button:Cancel": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:Withdraw": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Withdraw: offering *",
-    "buttons": [
-     "Cancel",
-     "Withdraw"
-    ],
-    "headings": [
-     "What will happen",
-     "Withdraw: offering *"
-    ]
-   }
-  },
-  "button:Why?": {
-   "kind": "button",
-   "eff": "text+ctl+scroll"
-  },
-  "link:crossplaneread fromread fromcrossplane · XRD *": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "button:⌕Search / table view # rows": {
-   "kind": "button",
-   "eff": "text+ctl+scroll"
-  },
-  "button:What a service may set# parameter; anything else": {
-   "kind": "button",
-   "eff": "text+ctl+scroll"
-  },
-  "link:The *": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "button:What is a level?": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:See the changes > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:See the changes": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "offering *",
-    "buttons": [
-     "Close"
-    ],
-    "headings": [
-     "What changes",
-     "offering *"
-    ]
-   }
-  },
-  "button:Withdraw > button:Withdraw": {
-   "kind": "button",
-   "eff": "text+ctl+focus+toast"
-  },
-  "button:See the changes > button:Code": {
-   "kind": "button",
-   "eff": "text"
   }
  },
  "offering-create@1440": {
@@ -16737,10 +16387,6 @@
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
   "button:Zoom to Requested by": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Zoom to *": {
    "kind": "button",
    "eff": "text+ctl"
   },
@@ -17139,18 +16785,6 @@
    "kind": "button",
    "eff": "text+scroll"
   },
-  "button:Change owner > text:Directly responsible person (optional)": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "button:Change owner > text:Team": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
   "button:Delivery# Stages · # waiting": {
    "kind": "button",
    "eff": "text+ctl"
@@ -17182,10 +16816,6 @@
   "button:Legend": {
    "kind": "button",
    "eff": "text"
-  },
-  "button:List the open advisories and the exceptions in f": {
-   "kind": "button",
-   "eff": "nav"
   },
   "button:More detailswho relies on it, every service it o": {
    "kind": "button",
@@ -17614,24 +17244,20 @@
   "button:*#cf#c#c…": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Draw the services that carry an open advisory in": {
+   "kind": "button",
+   "eff": "nav"
+  },
+  "link:# deployed, each with its lead time": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "owner@390": {
   "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
-  },
-  "button:Change owner > text:Directly responsible person (optional)": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "button:Change owner > text:Team": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
   },
   "button:Delivery# Stages · # waiting": {
    "kind": "button",
@@ -17664,10 +17290,6 @@
   "button:Legend": {
    "kind": "button",
    "eff": "text"
-  },
-  "button:List the open advisories and the exceptions in f": {
-   "kind": "button",
-   "eff": "nav"
   },
   "button:More detailswho relies on it, every service it o": {
    "kind": "button",
@@ -18096,6 +17718,14 @@
   "button:*#cf#c#c…": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Draw the services that carry an open advisory in": {
+   "kind": "button",
+   "eff": "nav"
+  },
+  "link:# deployed, each with its lead time": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "person@1440": {
@@ -18202,10 +17832,6 @@
   "button:Zoom to Member of": {
    "kind": "button",
    "eff": "text"
-  },
-  "button:Zoom to *": {
-   "kind": "button",
-   "eff": "text"
   }
  },
  "person@390": {
@@ -18306,10 +17932,6 @@
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
   "button:Zoom to Member of": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Zoom to *": {
    "kind": "button",
    "eff": "text"
   }
@@ -18565,10 +18187,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
-  "button:Cluster member this cluster, Unknown": {
-   "kind": "button",
-   "eff": "text+ctl+tip"
-  },
   "button:Compare": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
@@ -18718,14 +18336,6 @@
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
   "button:Service *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Stage (a service on its path) prod, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Stage (a service on its path) test, OK": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
@@ -19105,14 +18715,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
-  "button:Cluster member *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Target (where a revision runs) *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
   "button:Zoom to Providers": {
    "kind": "button",
    "eff": "text+ctl"
@@ -19137,14 +18739,6 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Zoom to test v# · test · runs v# · runs v# · env": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Zoom to prod v# · prod · runs v# · runs v# · env": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
   "link:Running in prod vs latest": {
    "kind": "link",
    "eff": "nav"
@@ -19165,13 +18759,49 @@
    "kind": "button",
    "eff": "text+ctl+focus"
   },
-  "button:List the open advisories and the exceptions in f": {
-   "kind": "button",
-   "eff": "nav+text+ctl"
-  },
   "button:Gate, open: the path goes on Contract check +# g": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
+  },
+  "button:Cluster * in test: select to open it": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Cluster * in prod: select to open it": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Service v# OK": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
+  },
+  "button:Zoom to test · test · runs v# · runs v# · enviro": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Zoom to prod · prod · runs v# · runs v# · enviro": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Zoom to * · Cluster * in test · cluster ": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Zoom to this cluster · Cluster this cluster in p": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Zoom to * · Cluster * in prod · cluster member": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Draw the services that carry an open advisory in": {
+   "kind": "button",
+   "eff": "nav+text+ctl"
+  },
+  "button:Zoom to * · Cluster * in prod · cluster ": {
+   "kind": "button",
+   "eff": "text+ctl"
   }
  },
  "revision@390": {
@@ -19210,10 +18840,6 @@
   "button:Cache * offering, Unknown": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Cluster member this cluster, Unknown": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+tip"
   },
   "button:Compare": {
    "kind": "button",
@@ -19364,14 +18990,6 @@
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
   "button:Service *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Stage (a service on its path) prod, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Stage (a service on its path) test, OK": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
@@ -19751,14 +19369,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
-  "button:Cluster member *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Target (where a revision runs) *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
   "link:Running in prod vs latest": {
    "kind": "link",
    "eff": "nav"
@@ -19779,11 +19389,23 @@
    "kind": "button",
    "eff": "text+ctl+focus"
   },
-  "button:List the open advisories and the exceptions in f": {
+  "button:Gate, open: the path goes on Contract check +# g": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
+  },
+  "button:Draw the services that carry an open advisory in": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
   },
-  "button:Gate, open: the path goes on Contract check +# g": {
+  "button:Cluster * in test: select to open it": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Cluster * in prod: select to open it": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Service v# OK": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   }
@@ -20281,38 +19903,6 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Emergency access > select:For": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "button:Emergency access > text:Reason": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "button:Rotate secret > toggle:Restart the # consumers that read it after the r": {
-   "kind": "toggle",
-   "eff": "value",
-   "editable": true
-  },
-  "button:Scale > select:Reverts after": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "button:Scale > text:Reason": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "button:Scale > text:ReplicasFrom # to # the contract allows # to #; ": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true
-  },
   "button:SecurityUnknown: no SBOM": {
    "kind": "button",
    "eff": "text+ctl+scroll"
@@ -20462,15 +20052,15 @@
    "kind": "link",
    "eff": "external"
   },
-  "link:WorkloadDeployment *…Deployment *": {
+  "link:WorkloadDeployment *…Deployment shop/*": {
    "kind": "link",
    "eff": "nav"
   },
-  "link:k#* → *…* → ": {
+  "link:k#* → legacy…* → legac": {
    "kind": "link",
    "eff": "nav"
   },
-  "link:* → *…* → *": {
+  "link:* → legacy-…* → *": {
    "kind": "link",
    "eff": "nav"
   }
@@ -20520,41 +20110,9 @@
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
-  "button:Emergency access > select:For": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "button:Emergency access > text:Reason": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
   "button:More actions": {
    "kind": "button",
    "eff": "text+ctl"
-  },
-  "button:Rotate secret > toggle:Restart the # consumers that read it after the r": {
-   "kind": "toggle",
-   "eff": "value",
-   "editable": true
-  },
-  "button:Scale > select:Reverts after": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "button:Scale > text:Reason": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "button:Scale > text:ReplicasFrom # to # the contract allows # to #; ": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true
   },
   "button:SecurityUnknown: no SBOM": {
    "kind": "button",
@@ -20759,38 +20317,6 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Emergency access > select:For": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "button:Emergency access > text:Reason": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "button:Rotate secret > toggle:Restart the # consumers that read it after the r": {
-   "kind": "toggle",
-   "eff": "value",
-   "editable": true
-  },
-  "button:Scale > select:Reverts after": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "button:Scale > text:Reason": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "button:Scale > text:ReplicasFrom # to # the contract allows # to #; ": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true
-  },
   "button:SecurityUnknown: no SBOM": {
    "kind": "button",
    "eff": "text+ctl+scroll"
@@ -20900,21 +20426,21 @@
    "kind": "link",
    "eff": "external"
   },
-  "link:WorkloadDeployment *…Deployment shop/*": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:k#* → legacy…* → legac": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:* → legacy-…* → *": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:How a release attaches its SBOM(opens a new tab)": {
    "kind": "link",
    "eff": "external"
+  },
+  "link:WorkloadDeployment *…Deployment *": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:k#* → *…* → ": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:* → *…* → *": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "service-inferred@390": {
@@ -20961,38 +20487,6 @@
   "button:Edit": {
    "kind": "button",
    "eff": "text+ctl"
-  },
-  "button:Emergency access > select:For": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "button:Emergency access > text:Reason": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "button:Rotate secret > toggle:Restart the # consumers that read it after the r": {
-   "kind": "toggle",
-   "eff": "value",
-   "editable": true
-  },
-  "button:Scale > select:Reverts after": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "button:Scale > text:Reason": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "button:Scale > text:ReplicasFrom # to # the contract allows # to #; ": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true
   },
   "button:SecurityUnknown: no SBOM": {
    "kind": "button",
@@ -21169,11 +20663,7 @@
    "kind": "text",
    "eff": "value",
    "editable": true,
-   "suggest": 0
-  },
-  "button:Cluster member this cluster, *": {
-   "kind": "button",
-   "eff": "text+ctl+tip"
+   "suggest": 3
   },
   "button:Contract completeness# of # sections declared": {
    "kind": "button",
@@ -21235,12 +20725,6 @@
    "kind": "button",
    "eff": "nav+text"
   },
-  "button:Environment * > text:Find a target or environment in *": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
   "button:Environments# observed · # declared": {
    "kind": "button",
    "eff": "text+ctl"
@@ -21293,10 +20777,6 @@
   "button:Legend": {
    "kind": "button",
    "eff": "text+ctl"
-  },
-  "button:List the open advisories and the exceptions in f": {
-   "kind": "button",
-   "eff": "nav+text+ctl"
   },
   "button:More detailsfindings, targets, environments, sec": {
    "kind": "button",
@@ -21727,10 +21207,6 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Zoom to * v# · * · runs v# · runs v# · env": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
   "link:Add a *, a cache, a certificate or a route to pa": {
    "kind": "link",
    "eff": "nav"
@@ -21819,10 +21295,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
-  "button:Stage (a service on its path) *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
   "button:Gate, open: the path goes on Contract check +# g": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
@@ -21834,6 +21306,32 @@
   "link:✓Created from the golden path * #": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Cluster * in *: select to open it": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Service v# OK": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
+  },
+  "button:Zoom to * · * · runs v# · runs v# · environmen": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Zoom to * · Cluster * in * · cluster ": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Change owner > text:Summary": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Draw the services that carry an open advisory in": {
+   "kind": "button",
+   "eff": "nav+text+ctl"
   }
  },
  "service@390": {
@@ -21905,11 +21403,7 @@
    "kind": "text",
    "eff": "value",
    "editable": true,
-   "suggest": 0
-  },
-  "button:Cluster member this cluster, *": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+tip"
+   "suggest": 3
   },
   "button:Contract completeness# of # sections declared": {
    "kind": "button",
@@ -21971,12 +21465,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
   },
-  "button:Environment * > text:Find a target or environment in *": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
   "button:Environments# observed · # declared": {
    "kind": "button",
    "eff": "text+ctl+scroll"
@@ -22029,10 +21517,6 @@
   "button:Legend": {
    "kind": "button",
    "eff": "text+ctl+scroll"
-  },
-  "button:List the open advisories and the exceptions in f": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll"
   },
   "button:More actions": {
    "kind": "button",
@@ -22503,10 +21987,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
-  "button:Stage (a service on its path) *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
   "button:Gate, open: the path goes on Contract check +# g": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
@@ -22518,6 +21998,24 @@
   "link:✓Created from the golden path * #": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Change owner > text:Summary": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Draw the services that carry an open advisory in": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll"
+  },
+  "button:Cluster * in *: select to open it": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Service v# OK": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
   }
  },
  "settings@1440": {
@@ -22602,36 +22100,13 @@
    "kind": "link",
    "eff": "nav"
   },
-  "text:Add to Default approvers": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
   "text:Find a setting": {
    "kind": "text",
    "eff": "value",
    "editable": true,
    "suggest": 0
   },
-  "text:OIDC issuer": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "text:Public badges": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
   "toggle:Expose the UI off: * only": {
-   "kind": "toggle",
-   "eff": "value",
-   "editable": true
-  },
-  "toggle:Off": {
    "kind": "toggle",
    "eff": "value",
    "editable": true
@@ -22681,19 +22156,19 @@
    "kind": "button",
    "eff": "text+ctl+focus"
   },
-  "link:Ask team * to change OIDC issuer": {
+  "link:Ask them, team *, to change OIDC issuer": {
    "kind": "link",
    "eff": "nav"
   },
-  "link:Ask team * to change Default approvers": {
+  "link:Ask them, team *, to change Default approvers": {
    "kind": "link",
    "eff": "nav"
   },
-  "link:Ask team * to change Every service names an owne": {
+  "link:Ask them, team *, to change Every service names ": {
    "kind": "link",
    "eff": "nav"
   },
-  "link:Ask team * to change Public badges": {
+  "link:Ask them, team *, to change Public badges": {
    "kind": "link",
    "eff": "nav"
   }
@@ -22780,36 +22255,13 @@
    "kind": "link",
    "eff": "nav"
   },
-  "text:Add to Default approvers": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
   "text:Find a setting": {
    "kind": "text",
    "eff": "value",
    "editable": true,
    "suggest": 0
   },
-  "text:OIDC issuer": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "text:Public badges": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
   "toggle:Expose the UI off: * only": {
-   "kind": "toggle",
-   "eff": "value",
-   "editable": true
-  },
-  "toggle:Off": {
    "kind": "toggle",
    "eff": "value",
    "editable": true
@@ -22859,19 +22311,19 @@
    "kind": "button",
    "eff": "text+ctl+focus"
   },
-  "link:Ask team * to change OIDC issuer": {
+  "link:Ask them, team *, to change OIDC issuer": {
    "kind": "link",
    "eff": "nav"
   },
-  "link:Ask team * to change Default approvers": {
+  "link:Ask them, team *, to change Default approvers": {
    "kind": "link",
    "eff": "nav"
   },
-  "link:Ask team * to change Every service names an owne": {
+  "link:Ask them, team *, to change Every service names ": {
    "kind": "link",
    "eff": "nav"
   },
-  "link:Ask team * to change Public badges": {
+  "link:Ask them, team *, to change Public badges": {
    "kind": "link",
    "eff": "nav"
   }
@@ -23051,10 +22503,6 @@
    "eff": "external"
   },
   "button:Zoom to Reads *": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Zoom to *": {
    "kind": "button",
    "eff": "text"
   },
@@ -23775,21 +23223,17 @@
    "kind": "button",
    "eff": "open+text+ctl+focus",
    "opens": {
-    "title": "Ask: * goes to advise",
+    "title": "Ask that * only advises",
     "buttons": [
-     "Ask",
+     "Ask that * only advises",
      "Cancel"
     ],
     "headings": [
-     "Ask: * goes to advise",
+     "Ask that * only advises",
      "Autonomy gate",
      "What will happen"
     ]
    }
-  },
-  "button:A person approves every change > button:Ask": {
-   "kind": "button",
-   "eff": "text+ctl+focus+toast"
   },
   "button:A person approves every change > button:Cancel": {
    "kind": "button",
@@ -23798,14 +23242,6 @@
   "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+ctl+scroll"
-  },
-  "button:Cluster member *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Cluster member this cluster, Unknown": {
-   "kind": "button",
-   "eff": "text+ctl+tip"
   },
   "button:Copy * sha#d#da#fcd#a#caa#af#c#": {
    "kind": "button",
@@ -23844,31 +23280,21 @@
    "eff": "value",
    "editable": true
   },
-  "button:Environment * > text:Find a target or environment in *": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
   "button:Everything goes on its own": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
    "opens": {
-    "title": "Ask: * goes to on its own",
+    "title": "Ask that * promotes on its own",
     "buttons": [
-     "Ask",
+     "Ask that * promotes on its own",
      "Cancel"
     ],
     "headings": [
-     "Ask: * goes to on its own",
+     "Ask that * promotes on its own",
      "Autonomy gate",
      "What will happen"
     ]
    }
-  },
-  "button:Everything goes on its own > button:Ask": {
-   "kind": "button",
-   "eff": "text+ctl+focus+toast"
   },
   "button:Everything goes on its own > button:Cancel": {
    "kind": "button",
@@ -24052,10 +23478,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
-  "button:Stage (a service on its *) *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
   "button:Why?": {
    "kind": "button",
    "eff": "text+ctl"
@@ -24210,10 +23632,6 @@
    "eff": "nav+text+ctl+scroll+focus"
   },
   "button:Gate, open: the * goes on Contract check +# gate": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Target (where a revision *) *, OK": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
@@ -24221,10 +23639,6 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Zoom to * v# · * · * v# · Stage * → ": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
   "link:Edit the platform's gates in Path to production": {
    "kind": "link",
    "eff": "nav"
@@ -24294,6 +23708,38 @@
   "button:Freeze > button:Detailswhat Pacto predicts and does next": {
    "kind": "button",
    "eff": "text"
+  },
+  "button:Cluster * in *: select to open it": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Service v# OK": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
+  },
+  "button:Zoom to * · * · * v# · Stage * → *": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Zoom to this cluster · Cluster this cluster in *": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Zoom to * · Cluster * in * · cluster ": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "link:# deployed, each with its lead time": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:A person approves every change > button:Ask that * only advises": {
+   "kind": "button",
+   "eff": "text+ctl+focus+toast"
+  },
+  "button:Everything goes on its own > button:Ask that * promotes on its own": {
+   "kind": "button",
+   "eff": "text+ctl+focus+toast"
   }
  },
  "stage@390": {
@@ -24301,21 +23747,17 @@
    "kind": "button",
    "eff": "open+text+ctl+scroll+focus",
    "opens": {
-    "title": "Ask: * goes to advise",
+    "title": "Ask that * only advises",
     "buttons": [
-     "Ask",
+     "Ask that * only advises",
      "Cancel"
     ],
     "headings": [
-     "Ask: * goes to advise",
+     "Ask that * only advises",
      "Autonomy gate",
      "What will happen"
     ]
    }
-  },
-  "button:A person approves every change > button:Ask": {
-   "kind": "button",
-   "eff": "text+ctl+focus+toast"
   },
   "button:A person approves every change > button:Cancel": {
    "kind": "button",
@@ -24324,14 +23766,6 @@
   "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+ctl+scroll"
-  },
-  "button:Cluster member *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Cluster member this cluster, Unknown": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+tip"
   },
   "button:Copy * sha#d#da#fcd#a#caa#af#c#": {
    "kind": "button",
@@ -24388,31 +23822,21 @@
    "editable": true,
    "suggest": 0
   },
-  "button:Environment * > text:Find a target or environment in *": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
   "button:Everything goes on its own": {
    "kind": "button",
    "eff": "open+text+ctl+scroll+focus",
    "opens": {
-    "title": "Ask: * goes to on its own",
+    "title": "Ask that * promotes on its own",
     "buttons": [
-     "Ask",
+     "Ask that * promotes on its own",
      "Cancel"
     ],
     "headings": [
-     "Ask: * goes to on its own",
+     "Ask that * promotes on its own",
      "Autonomy gate",
      "What will happen"
     ]
    }
-  },
-  "button:Everything goes on its own > button:Ask": {
-   "kind": "button",
-   "eff": "text+ctl+focus+toast"
   },
   "button:Everything goes on its own > button:Cancel": {
    "kind": "button",
@@ -24600,10 +24024,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
-  "button:Stage (a service on its *) *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
   "button:Why?": {
    "kind": "button",
    "eff": "text+ctl+scroll"
@@ -24765,10 +24185,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
-  "button:Target (where a revision *) *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
   "link:Edit the platform's gates in Path to production": {
    "kind": "link",
    "eff": "nav"
@@ -24812,6 +24228,42 @@
   "button:Freeze > button:Detailswhat Pacto predicts and does next": {
    "kind": "button",
    "eff": "text"
+  },
+  "button:Cluster * in *: select to open it": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Service v# OK": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
+  },
+  "button:Zoom to Ladder main # steps": {
+   "kind": "button",
+   "eff": "text+ctl+scroll"
+  },
+  "button:Zoom to * · * · * v# · Stage * → *": {
+   "kind": "button",
+   "eff": "text+ctl+scroll"
+  },
+  "button:Zoom to this cluster · Cluster this cluster in *": {
+   "kind": "button",
+   "eff": "text+ctl+scroll"
+  },
+  "button:Zoom to * · Cluster * in * · cluster ": {
+   "kind": "button",
+   "eff": "text+ctl+scroll"
+  },
+  "link:# deployed, each with its lead time": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:A person approves every change > button:Ask that * only advises": {
+   "kind": "button",
+   "eff": "text+ctl+focus+toast"
+  },
+  "button:Everything goes on its own > button:Ask that * promotes on its own": {
+   "kind": "button",
+   "eff": "text+ctl+focus+toast"
   }
  },
  "target@1440": {
@@ -25318,10 +24770,6 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:Zoom to jsonkit": {
-   "kind": "button",
-   "eff": "text"
-  },
   "button:Zoom to Who depends on them (#)": {
    "kind": "button",
    "eff": "text"
@@ -25637,11 +25085,11 @@
   },
   "button:Schema": {
    "kind": "button",
-   "eff": "tip"
+   "eff": "text+ctl+tip"
   },
   "button:digest": {
    "kind": "button",
-   "eff": "tip"
+   "eff": "text+ctl+tip"
   },
   "button:{ } Code": {
    "kind": "button",
@@ -25753,11 +25201,11 @@
   },
   "button:Schema": {
    "kind": "button",
-   "eff": "tip"
+   "eff": "text+ctl+tip"
   },
   "button:digest": {
    "kind": "button",
-   "eff": "tip"
+   "eff": "text+ctl+tip"
   },
   "button:{ } Code": {
    "kind": "button",
@@ -27419,10 +26867,6 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Cluster member this cluster, Unknown": {
-   "kind": "button",
-   "eff": "text+ctl+tip"
-  },
   "button:Compare": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
@@ -27523,10 +26967,6 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:List the * advisories and the exceptions in forc": {
-   "kind": "button",
-   "eff": "nav+text+ctl"
-  },
   "button:Metadata and extensions# keys": {
    "kind": "button",
    "eff": "text+ctl"
@@ -27568,14 +27008,6 @@
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
   "button:Service *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Stage (a service on its path) prod, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Stage (a service on its path) test, OK": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
@@ -27815,8 +27247,9 @@
   },
   "text:From": {
    "kind": "text",
-   "eff": "none",
-   "editable": false
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   },
   "text:Search": {
    "kind": "text",
@@ -27856,8 +27289,9 @@
   },
   "text:to": {
    "kind": "text",
-   "eff": "none",
-   "editable": false
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   },
   "toggle:Only breaking and *": {
    "kind": "toggle",
@@ -27937,22 +27371,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
-  "button:Cluster member *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Target (where a revision runs) *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Gate, *: the path goes on Contract check +# gate": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Target (where a revision runs) *, Breaking": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
   "button:Zoom to Providers": {
    "kind": "button",
    "eff": "text+ctl"
@@ -27974,14 +27392,6 @@
    "eff": "text+ctl"
   },
   "button:Zoom to platform #": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Zoom to test v# v# · test · runs v# v# · r": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Zoom to prod v# · prod · runs v# · runs v# · env": {
    "kind": "button",
    "eff": "text+ctl"
   },
@@ -28028,6 +27438,42 @@
   "button:More actions": {
    "kind": "button",
    "eff": "text+ctl+focus"
+  },
+  "button:Cluster * in test: select to open it": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Cluster * in prod: select to open it": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Service v# OK": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
+  },
+  "button:Gate, open: the path goes on Contract check +# g": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
+  },
+  "button:Zoom to test · test · runs v# · runs v# · enviro": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Zoom to prod · prod · runs v# · runs v# · enviro": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Zoom to * · Cluster * in test · cluster ": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Draw the services that carry an open advisory in": {
+   "kind": "button",
+   "eff": "nav+text+ctl"
+  },
+  "button:Zoom to * · Cluster * in prod · cluster ": {
+   "kind": "button",
+   "eff": "text+ctl"
   }
  },
  "x-contract-2@390": {
@@ -28050,10 +27496,6 @@
   "button:Announced breaks#": {
    "kind": "button",
    "eff": "text+ctl+scroll"
-  },
-  "button:Cluster member this cluster, Unknown": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+tip"
   },
   "button:Compare": {
    "kind": "button",
@@ -28155,10 +27597,6 @@
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
-  "button:List the * advisories and the exceptions in forc": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll"
-  },
   "button:Metadata and extensions# keys": {
    "kind": "button",
    "eff": "text+ctl+scroll"
@@ -28200,14 +27638,6 @@
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
   "button:Service *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Stage (a service on its path) prod, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Stage (a service on its path) test, OK": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
@@ -28451,8 +27881,9 @@
   },
   "text:From": {
    "kind": "text",
-   "eff": "none",
-   "editable": false
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   },
   "text:Search": {
    "kind": "text",
@@ -28492,8 +27923,9 @@
   },
   "text:to": {
    "kind": "text",
-   "eff": "none",
-   "editable": false
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   },
   "toggle:Only breaking and *": {
    "kind": "toggle",
@@ -28569,22 +28001,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
-  "button:Cluster member *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Target (where a revision runs) *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Gate, *: the path goes on Contract check +# gate": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Target (where a revision runs) *, Breaking": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
   "link:Running in prod vs latest": {
    "kind": "link",
    "eff": "nav"
@@ -28628,6 +28044,26 @@
   "button:More actions": {
    "kind": "button",
    "eff": "text+ctl+focus"
+  },
+  "button:Draw the services that carry an open advisory in": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll"
+  },
+  "button:Cluster * in test: select to open it": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Cluster * in prod: select to open it": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Service v# OK": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
+  },
+  "button:Gate, open: the path goes on Contract check +# g": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
   }
  },
  "x-contract-dep@1440": {
@@ -28662,10 +28098,6 @@
   "button:Cache * offering, Unknown": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Cluster member this cluster, Unknown": {
-   "kind": "button",
-   "eff": "text+ctl+tip"
   },
   "button:Compare": {
    "kind": "button",
@@ -28767,10 +28199,6 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:List the * advisories and the exceptions in forc": {
-   "kind": "button",
-   "eff": "nav+text+ctl"
-  },
   "button:Metadata and extensions# keys": {
    "kind": "button",
    "eff": "text+ctl"
@@ -28804,14 +28232,6 @@
    "eff": "text+ctl"
   },
   "button:Service *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Stage (a service on its path) prod, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Stage (a service on its path) test, OK": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
@@ -29047,8 +28467,9 @@
   },
   "text:From": {
    "kind": "text",
-   "eff": "none",
-   "editable": false
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   },
   "text:Search": {
    "kind": "text",
@@ -29088,8 +28509,9 @@
   },
   "text:to": {
    "kind": "text",
-   "eff": "none",
-   "editable": false
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   },
   "toggle:Only breaking and *": {
    "kind": "toggle",
@@ -29177,18 +28599,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
-  "button:Cluster member *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Target (where a revision runs) *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Gate, *: the path goes on Contract check +# gate": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
   "button:Zoom to Providers": {
    "kind": "button",
    "eff": "text+ctl"
@@ -29210,14 +28620,6 @@
    "eff": "text+ctl"
   },
   "button:Zoom to Ladder main # steps": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Zoom to test v# · test · runs v# · runs v# · env": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Zoom to prod v# · prod · runs v# · runs v# · env": {
    "kind": "button",
    "eff": "text+ctl"
   },
@@ -29273,25 +28675,49 @@
    "kind": "button",
    "eff": "text+ctl+focus"
   },
-  "button:Remove request *": {
+  "button:Cluster * in test: select to open it": {
    "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Remove request * * of *",
-    "buttons": [
-     "Agent prompt",
-     "Close",
-     "Remove request *"
-    ],
-    "headings": [
-     "Impact #",
-     "Remove request * * of *"
-    ]
-   }
+   "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:Remove request * > button:Ask an agent": {
+  "button:Cluster * in prod: select to open it": {
    "kind": "button",
-   "eff": "none"
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Service v# OK": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
+  },
+  "button:Gate, open: the path goes on Contract check +# g": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
+  },
+  "button:Zoom to test · test · runs v# · runs v# · enviro": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Zoom to prod · prod · runs v# · runs v# · enviro": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Zoom to * · Cluster * in test · cluster ": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Zoom to this cluster · Cluster this cluster in p": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Zoom to * · Cluster * in prod · cluster member": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Draw the services that carry an open advisory in": {
+   "kind": "button",
+   "eff": "nav+text+ctl"
+  },
+  "button:Zoom to * · Cluster * in prod · cluster ": {
+   "kind": "button",
+   "eff": "text+ctl"
   }
  },
  "x-contract-dep@390": {
@@ -29326,10 +28752,6 @@
   "button:Cache * offering, Unknown": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Cluster member this cluster, Unknown": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+tip"
   },
   "button:Compare": {
    "kind": "button",
@@ -29431,10 +28853,6 @@
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
-  "button:List the * advisories and the exceptions in forc": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll"
-  },
   "button:Metadata and extensions# keys": {
    "kind": "button",
    "eff": "text+ctl+scroll"
@@ -29468,14 +28886,6 @@
    "eff": "text+ctl+scroll"
   },
   "button:Service *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Stage (a service on its path) prod, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Stage (a service on its path) test, OK": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
@@ -29711,8 +29121,9 @@
   },
   "text:From": {
    "kind": "text",
-   "eff": "none",
-   "editable": false
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   },
   "text:Search": {
    "kind": "text",
@@ -29752,8 +29163,9 @@
   },
   "text:to": {
    "kind": "text",
-   "eff": "none",
-   "editable": false
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   },
   "toggle:Only breaking and *": {
    "kind": "toggle",
@@ -29841,18 +29253,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
-  "button:Cluster member *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Target (where a revision runs) *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Gate, *: the path goes on Contract check +# gate": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
   "link:#x › # revision · #-#-# – #-#-#Collapse": {
    "kind": "link",
    "eff": "nav"
@@ -29905,25 +29305,25 @@
    "kind": "button",
    "eff": "text+ctl+focus"
   },
-  "button:Remove request *": {
+  "button:Draw the services that carry an open advisory in": {
    "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Remove request * * of *",
-    "buttons": [
-     "Agent prompt",
-     "Close",
-     "Remove request *"
-    ],
-    "headings": [
-     "Impact #",
-     "Remove request * * of *"
-    ]
-   }
+   "eff": "nav+text+ctl+scroll"
   },
-  "button:Remove request * > button:Ask an agent": {
+  "button:Cluster * in test: select to open it": {
    "kind": "button",
-   "eff": "none"
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Cluster * in prod: select to open it": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Service v# OK": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
+  },
+  "button:Gate, open: the path goes on Contract check +# g": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
   }
  },
  "x-delivery-env@1440": {
@@ -30550,11 +29950,10 @@
      "Vulnerability check"
     ],
     "headings": [
-     "Added by services",
      "After release",
      "Gates on the way into * * *",
-     "Platform checks",
-     "main # platform checks. Owned by team platform."
+     "Platform gates",
+     "main # platform gates. Owned by team platform."
     ]
    }
   },
@@ -31239,11 +30638,10 @@
      "Vulnerability check"
     ],
     "headings": [
-     "Added by services",
      "After release",
      "Gates on the way into * * *",
-     "Platform checks",
-     "main # platform checks. Owned by team platform."
+     "Platform gates",
+     "main # platform gates. Owned by team platform."
     ]
    }
   },
@@ -31352,10 +30750,6 @@
    "kind": "tab",
    "eff": "current"
   },
-  "tab:Starters #": {
-   "kind": "tab",
-   "eff": "text+ctl"
-  },
   "tab:Your own": {
    "kind": "tab",
    "eff": "text+ctl"
@@ -31400,6 +30794,14 @@
   "link:Learn moreabout offerings in the docs (opens a n": {
    "kind": "link",
    "eff": "external"
+  },
+  "link:The *": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:What is a level?": {
+   "kind": "button",
+   "eff": "text"
   }
  },
  "x-gp-step2@390": {
@@ -31802,10 +31204,6 @@
    "kind": "tab",
    "eff": "current"
   },
-  "tab:Starters #": {
-   "kind": "tab",
-   "eff": "text+ctl"
-  },
   "tab:Your own": {
    "kind": "tab",
    "eff": "text+ctl"
@@ -31850,6 +31248,14 @@
   "link:Learn moreabout offerings in the docs (opens a n": {
    "kind": "link",
    "eff": "external"
+  },
+  "link:The *": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:What is a level?": {
+   "kind": "button",
+   "eff": "text"
   }
  },
  "x-gp-step4@390": {
@@ -32083,10 +31489,6 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:List the open advisories and the exceptions in f": {
-   "kind": "button",
-   "eff": "nav+text+ctl"
-  },
   "button:More details": {
    "kind": "button",
    "eff": "text+ctl+scroll"
@@ -32101,11 +31503,11 @@
   },
   "button:Only *": {
    "kind": "button",
-   "eff": "nav"
+   "eff": "nav+text"
   },
   "button:Only what Pacto sees running and calling: observ": {
    "kind": "button",
-   "eff": "nav"
+   "eff": "nav+text"
   },
   "button:Only what contracts declare": {
    "kind": "button",
@@ -32398,6 +31800,10 @@
   "link:See what Pacto found in your clusters": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Draw the services that carry an open advisory in": {
+   "kind": "button",
+   "eff": "nav+text+ctl"
   }
  },
  "x-home-inferred@390": {
@@ -32504,10 +31910,6 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:List the open advisories and the exceptions in f": {
-   "kind": "button",
-   "eff": "nav+text+ctl"
-  },
   "button:More details": {
    "kind": "button",
    "eff": "text+ctl+scroll"
@@ -32522,15 +31924,15 @@
   },
   "button:Only *": {
    "kind": "button",
-   "eff": "nav+text"
+   "eff": "nav"
   },
   "button:Only what Pacto sees running and calling: observ": {
    "kind": "button",
-   "eff": "nav+text"
+   "eff": "nav"
   },
   "button:Only what contracts declare": {
    "kind": "button",
-   "eff": "nav+text"
+   "eff": "nav"
   },
   "button:Page #": {
    "kind": "button",
@@ -32819,6 +32221,10 @@
   "link:See what Pacto found in your clusters": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Draw the services that carry an open advisory in": {
+   "kind": "button",
+   "eff": "nav+text+ctl"
   }
  },
  "x-home-scope-team@1440": {
@@ -32935,10 +32341,6 @@
   "button:Legend": {
    "kind": "button",
    "eff": "text"
-  },
-  "button:List the open advisories and the exceptions in f": {
-   "kind": "button",
-   "eff": "nav+text+ctl"
   },
   "button:Names": {
    "kind": "button",
@@ -33197,6 +32599,10 @@
   "button:External systems# outside system in this view, #": {
    "kind": "button",
    "eff": "text+ctl"
+  },
+  "button:Draw the services that carry an open advisory in": {
+   "kind": "button",
+   "eff": "nav+text+ctl"
   }
  },
  "x-home-scope-team@390": {
@@ -33313,10 +32719,6 @@
   "button:Legend": {
    "kind": "button",
    "eff": "text"
-  },
-  "button:List the open advisories and the exceptions in f": {
-   "kind": "button",
-   "eff": "nav+text+ctl"
   },
   "button:Names": {
    "kind": "button",
@@ -33575,6 +32977,10 @@
   "button:External systems# outside system in this view, #": {
    "kind": "button",
    "eff": "text+ctl"
+  },
+  "button:Draw the services that carry an open advisory in": {
+   "kind": "button",
+   "eff": "nav+text+ctl"
   }
  },
  "x-home-scope@1440": {
@@ -33691,10 +33097,6 @@
   "button:Legend": {
    "kind": "button",
    "eff": "text"
-  },
-  "button:List the open advisories and the exceptions in f": {
-   "kind": "button",
-   "eff": "nav+text+ctl"
   },
   "button:Names": {
    "kind": "button",
@@ -33957,6 +33359,10 @@
   "button:External systems# outside system in this view, #": {
    "kind": "button",
    "eff": "text+ctl"
+  },
+  "button:Draw the services that carry an open advisory in": {
+   "kind": "button",
+   "eff": "nav+text+ctl"
   }
  },
  "x-home-scope@390": {
@@ -34073,10 +33479,6 @@
   "button:Legend": {
    "kind": "button",
    "eff": "text"
-  },
-  "button:List the open advisories and the exceptions in f": {
-   "kind": "button",
-   "eff": "nav+text+ctl"
   },
   "button:Names": {
    "kind": "button",
@@ -34335,6 +33737,10 @@
   "button:External systems# outside system in this view, #": {
    "kind": "button",
    "eff": "text+ctl"
+  },
+  "button:Draw the services that carry an open advisory in": {
+   "kind": "button",
+   "eff": "nav+text+ctl"
   }
  },
  "x-metrics-cost@1440": {
@@ -35070,27 +34476,7 @@
   }
  },
  "x-offer-step3@1440": {
-  "button:* PostgreSQL with backupsCrossplane · control ": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:* bucket and service accountCrossplane · control": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:* queue and its policyCrossplane · control plane": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:* replication groupCrossplane · control": {
-   "kind": "button",
-   "eff": "none"
-  },
   "button:* · Helm release * in dat": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:* · Kubernetes objects * in repor": {
    "kind": "button",
    "eff": "none"
   },
@@ -35107,10 +34493,6 @@
    "eff": "none"
   },
   "button:redisrunning · Helm release redis in *": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:s#-bucketS# bucket, policy and IAM roleCrossplan": {
    "kind": "button",
    "eff": "none"
   },
@@ -35167,7 +34549,7 @@
   },
   "tab:Your own": {
    "kind": "tab",
-   "eff": "text+ctl"
+   "eff": "text+ctl+scroll"
   },
   "text:Search": {
    "kind": "text",
@@ -35213,30 +34595,22 @@
   "tab:Interface #": {
    "kind": "tab",
    "eff": "text"
+  },
+  "link:The *": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:What is a level?": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "link:Bring in what you already run": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "x-offer-step3@390": {
-  "button:* PostgreSQL with backupsCrossplane · control ": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:* bucket and service accountCrossplane · control": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:* queue and its policyCrossplane · control plane": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:* replication groupCrossplane · control": {
-   "kind": "button",
-   "eff": "none"
-  },
   "button:* · Helm release * in dat": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:* · Kubernetes objects * in repor": {
    "kind": "button",
    "eff": "none"
   },
@@ -35278,10 +34652,6 @@
    "eff": "text+ctl+focus"
   },
   "button:redisrunning · Helm release redis in *": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:s#-bucketS# bucket, policy and IAM roleCrossplan": {
    "kind": "button",
    "eff": "none"
   },
@@ -35392,30 +34762,14 @@
   "button:What is a level?": {
    "kind": "button",
    "eff": "text"
+  },
+  "link:Bring in what you already run": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "x-offer-step4@1440": {
-  "button:* PostgreSQL with backupsCrossplane · control ": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:* bucket and service accountCrossplane · control": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:* queue and its policyCrossplane · control plane": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:* replication groupCrossplane · control": {
-   "kind": "button",
-   "eff": "none"
-  },
   "button:* · Helm release * in dat": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:* · Kubernetes objects * in repor": {
    "kind": "button",
    "eff": "none"
   },
@@ -35432,10 +34786,6 @@
    "eff": "none"
   },
   "button:redisrunning · Helm release redis in *": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:s#-bucketS# bucket, policy and IAM roleCrossplan": {
    "kind": "button",
    "eff": "none"
   },
@@ -35546,30 +34896,14 @@
   "button:What is a level?": {
    "kind": "button",
    "eff": "text"
+  },
+  "link:Bring in what you already run": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "x-offer-step4@390": {
-  "button:* PostgreSQL with backupsCrossplane · control ": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:* bucket and service accountCrossplane · control": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:* queue and its policyCrossplane · control plane": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:* replication groupCrossplane · control": {
-   "kind": "button",
-   "eff": "none"
-  },
   "button:* · Helm release * in dat": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:* · Kubernetes objects * in repor": {
    "kind": "button",
    "eff": "none"
   },
@@ -35611,10 +34945,6 @@
    "eff": "text+ctl+focus"
   },
   "button:redisrunning · Helm release redis in *": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:s#-bucketS# bucket, policy and IAM roleCrossplan": {
    "kind": "button",
    "eff": "none"
   },
@@ -35725,6 +35055,10 @@
   "button:What is a level?": {
    "kind": "button",
    "eff": "text"
+  },
+  "link:Bring in what you already run": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "x-offerings-cat@1440": {
@@ -37234,10 +36568,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+focus"
   },
-  "button:Cluster member this cluster, *": {
-   "kind": "button",
-   "eff": "text+ctl+tip"
-  },
   "button:Contract completeness# of # sections declared": {
    "kind": "button",
    "eff": "text+ctl"
@@ -37266,12 +36596,6 @@
    "kind": "button",
    "eff": "nav+text+ctl"
   },
-  "button:Environment * > text:Find a target or environment in *": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
   "button:Environments# observed · # declared": {
    "kind": "button",
    "eff": "text+ctl"
@@ -37295,10 +36619,6 @@
   "button:Legend": {
    "kind": "button",
    "eff": "text+ctl"
-  },
-  "button:List the open advisories and the exceptions in f": {
-   "kind": "button",
-   "eff": "nav+text"
   },
   "button:More detailsfindings, targets, environments, sec": {
    "kind": "button",
@@ -37354,7 +36674,7 @@
   },
   "button:Show one more hop": {
    "kind": "button",
-   "eff": "text+ctl"
+   "eff": "text"
   },
   "button:Table view": {
    "kind": "button",
@@ -37694,14 +37014,6 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Zoom to * v# v# · * · runs v# v# · r": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Zoom to * v# · * · runs v# · runs v# · env": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
   "button:Copy sha#db#c#acabedb#ef#d#a#f#e#bf#f#": {
    "kind": "button",
    "eff": "text+ctl+toast"
@@ -37755,10 +37067,6 @@
     "headings": []
    }
   },
-  "button:Stage (a service on its path) *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
   "button:Gate, open: the path goes on Contract check +# g": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
@@ -37766,6 +37074,34 @@
   "button:*": {
    "kind": "button",
    "eff": "text"
+  },
+  "button:Cluster * in *: select to open it": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Service v# v# OK": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
+  },
+  "button:Service v# OK": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
+  },
+  "button:Zoom to * · * · runs v# v# · runs v# v#": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Zoom to * · * · runs v# · runs v# · environmen": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Zoom to * · Cluster * in * · cluster ": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Draw the services that carry an open advisory in": {
+   "kind": "button",
+   "eff": "nav+text"
   }
  },
  "x-service-2@390": {
@@ -37776,10 +37112,6 @@
   "button:? Health: * / * / *: Pacto c": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:Cluster member this cluster, *": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+tip"
   },
   "button:Contract completeness# of # sections declared": {
    "kind": "button",
@@ -37809,12 +37141,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
   },
-  "button:Environment * > text:Find a target or environment in *": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
   "button:Environments# observed · # declared": {
    "kind": "button",
    "eff": "text+ctl+scroll"
@@ -37838,10 +37164,6 @@
   "button:Legend": {
    "kind": "button",
    "eff": "text+ctl+scroll"
-  },
-  "button:List the open advisories and the exceptions in f": {
-   "kind": "button",
-   "eff": "nav+text+scroll"
   },
   "button:More actions": {
    "kind": "button",
@@ -38233,10 +37555,6 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Stage (a service on its path) *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
   "button:Gate, open: the path goes on Contract check +# g": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
@@ -38244,6 +37562,22 @@
   "button:*": {
    "kind": "button",
    "eff": "text+scroll"
+  },
+  "button:Draw the services that carry an open advisory in": {
+   "kind": "button",
+   "eff": "nav+text+scroll"
+  },
+  "button:Cluster * in *: select to open it": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Service v# v# OK": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
+  },
+  "button:Service v# OK": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
   }
  },
  "x-settings-breakglass@1440": {
@@ -38328,36 +37662,13 @@
    "kind": "link",
    "eff": "nav"
   },
-  "text:Add to Default approvers": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
   "text:Find a setting": {
    "kind": "text",
    "eff": "value",
    "editable": true,
    "suggest": 0
   },
-  "text:OIDC issuer": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "text:Public badges": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
   "toggle:Expose the UI off: * only": {
-   "kind": "toggle",
-   "eff": "value",
-   "editable": true
-  },
-  "toggle:Off": {
    "kind": "toggle",
    "eff": "value",
    "editable": true
@@ -38407,19 +37718,19 @@
    "kind": "button",
    "eff": "text+ctl+focus"
   },
-  "link:Ask team * to change OIDC issuer": {
+  "link:Ask them, team *, to change OIDC issuer": {
    "kind": "link",
    "eff": "nav"
   },
-  "link:Ask team * to change Default approvers": {
+  "link:Ask them, team *, to change Default approvers": {
    "kind": "link",
    "eff": "nav"
   },
-  "link:Ask team * to change Every service names an owne": {
+  "link:Ask them, team *, to change Every service names ": {
    "kind": "link",
    "eff": "nav"
   },
-  "link:Ask team * to change Public badges": {
+  "link:Ask them, team *, to change Public badges": {
    "kind": "link",
    "eff": "nav"
   }
@@ -40159,14 +39470,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:promotedagent:claudesha#b#d#ff…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:*#f#e#…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
   "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
@@ -40279,6 +39582,26 @@
   "button:Copy sha#b#d#b#b#bab#d#fb#c#e#db#cdd#a#a": {
    "kind": "button",
    "eff": "toast"
+  },
+  "link:New *": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:How Build is organised": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "link:# deployed, each with its lead time": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:promotedclaude (*)sha#b#d#ff…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:approvedAlicesha#f#e#…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
   },
   "link:Combine blocks into one offering": {
    "kind": "link",
@@ -40346,14 +39669,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:promotedagent:claudesha#b#d#ff…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:*#f#e#…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
   "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
@@ -40466,6 +39781,26 @@
   "button:Copy sha#b#d#b#b#bab#d#fb#c#e#db#cdd#a#a": {
    "kind": "button",
    "eff": "toast"
+  },
+  "link:New *": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:How Build is organised": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "link:# deployed, each with its lead time": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:promotedclaude (*)sha#b#d#ff…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:approvedAlicesha#f#e#…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
   },
   "link:Combine blocks into one offering": {
    "kind": "link",
@@ -41901,22 +41236,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
   },
-  "button:Gate into production: approval": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll"
-  },
-  "button:Gate into production: check": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll"
-  },
-  "button:Gate into production: impact": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll"
-  },
-  "button:Gate into production: readiness": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll"
-  },
   "button:Gate into staging: check": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
@@ -41965,10 +41284,6 @@
    "kind": "button",
    "eff": "text+ctl+focus"
   },
-  "button:Why production?": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll"
-  },
   "button:Why staging?": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
@@ -41978,10 +41293,6 @@
    "eff": "nav+text+ctl+scroll"
   },
   "button:dev": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll"
-  },
-  "button:production": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
   },
@@ -42153,7 +41464,7 @@
   },
   "button:model": {
    "kind": "button",
-   "eff": "text+focus"
+   "eff": "text+scroll+focus"
   },
   "button:observability": {
    "kind": "button",
@@ -42169,7 +41480,7 @@
   },
   "button:vcluster": {
    "kind": "button",
-   "eff": "text+focus"
+   "eff": "text+scroll+focus"
   },
   "link:Join a cluster": {
    "kind": "link",
@@ -42231,6 +41542,18 @@
   "button:Copy sha#a#fcb#ed#f#da#f#c#a#bb#fe#ff": {
    "kind": "button",
    "eff": "toast"
+  },
+  "link:Add a cluster": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:dev → staging → *: * staging": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:dev → staging → *": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "x-build-env@1440": {
@@ -42310,22 +41633,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
   },
-  "button:Gate into production: approval": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll"
-  },
-  "button:Gate into production: check": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll"
-  },
-  "button:Gate into production: impact": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll"
-  },
-  "button:Gate into production: readiness": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll"
-  },
   "button:Gate into staging: check": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
@@ -42374,10 +41681,6 @@
    "kind": "button",
    "eff": "text+ctl+focus"
   },
-  "button:Why production?": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll"
-  },
   "button:Why staging?": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
@@ -42387,10 +41690,6 @@
    "eff": "nav+text+ctl+scroll"
   },
   "button:dev": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll"
-  },
-  "button:production": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
   },
@@ -42558,7 +41857,7 @@
   },
   "button:gateway": {
    "kind": "button",
-   "eff": "text+focus"
+   "eff": "text+scroll+focus"
   },
   "button:model": {
    "kind": "button",
@@ -42566,7 +41865,7 @@
   },
   "button:observability": {
    "kind": "button",
-   "eff": "text+focus"
+   "eff": "text+scroll+focus"
   },
   "button:pacto": {
    "kind": "button",
@@ -42578,7 +41877,7 @@
   },
   "button:vcluster": {
    "kind": "button",
-   "eff": "text+focus"
+   "eff": "text+scroll+focus"
   },
   "link:Join a cluster": {
    "kind": "link",
@@ -42640,6 +41939,18 @@
   "button:Copy sha#a#fcb#ed#f#da#f#c#a#bb#fe#ff": {
    "kind": "button",
    "eff": "toast"
+  },
+  "link:Add a cluster": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:dev → staging → *: * staging": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:dev → staging → *": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "x-build-ladder@390": {
@@ -42650,10 +41961,6 @@
   "button:+ New ladder": {
    "kind": "button",
    "eff": "nav+text+ctl"
-  },
-  "button:Cluster member *, OK": {
-   "kind": "button",
-   "eff": "nav+text+scroll+focus+tip"
   },
   "button:Definition": {
    "kind": "button",
@@ -42954,6 +42261,14 @@
   "link:Add a cluster": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Cluster * in test: select to open it": {
+   "kind": "button",
+   "eff": "nav+text+scroll+focus"
+  },
+  "button:Cluster * in prod: select to open it": {
+   "kind": "button",
+   "eff": "nav+text+scroll+focus"
   }
  },
  "x-build-ladder@1440": {
@@ -42964,10 +42279,6 @@
   "button:+ New ladder": {
    "kind": "button",
    "eff": "nav+text+ctl"
-  },
-  "button:Cluster member *, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
   },
   "button:Definition": {
    "kind": "button",
@@ -43083,7 +42394,7 @@
   },
   "button:Why test?": {
    "kind": "button",
-   "eff": "nav+text"
+   "eff": "nav+text+ctl"
   },
   "button:Zoom in": {
    "kind": "button",
@@ -43107,7 +42418,7 @@
   },
   "button:test": {
    "kind": "button",
-   "eff": "nav+text"
+   "eff": "nav+text+ctl"
   },
   "link:+ New environment": {
    "kind": "link",
@@ -43288,6 +42599,22 @@
   "link:Add a cluster": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Cluster * in test: select to open it": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Cluster * in prod: select to open it": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Zoom to * · Cluster * in test · cluster ": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Zoom to * · Cluster * in prod · cluster ": {
+   "kind": "button",
+   "eff": "text"
   }
  },
  "x-build-gate@390": {
@@ -43778,10 +43105,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:*@check-#published · #-#-# #*": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
   "button:*@check-#published · #-#-# #*#e": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
@@ -43838,6 +43161,10 @@
   "link:on the way into prod in ladder dev → staging → p": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:*@check-#published · #-#-# #Alicesha#afd#da": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
   }
  },
  "x-build-list@1440": {
@@ -44605,7 +43932,7 @@
  "x-build-step@390": {
   "button:*": {
    "kind": "button",
-   "eff": "nav+text+ctl"
+   "eff": "nav+text"
   },
   "button:+ New ladder": {
    "kind": "button",
@@ -44657,7 +43984,7 @@
   },
   "button:Gate into *: vulnerabilities": {
    "kind": "button",
-   "eff": "text+ctl"
+   "eff": "text+ctl+scroll"
   },
   "button:Gate into *: waves": {
    "kind": "button",
@@ -44681,11 +44008,11 @@
   },
   "button:Vulnerability check": {
    "kind": "button",
-   "eff": "text+ctl+focus"
+   "eff": "text+ctl+scroll+focus"
   },
   "button:Why *?": {
    "kind": "button",
-   "eff": "nav+text+ctl+scroll"
+   "eff": "nav+text+scroll"
   },
   "button:Why dev?": {
    "kind": "button",
@@ -44809,7 +44136,7 @@
  "x-build-step@1440": {
   "button:*": {
    "kind": "button",
-   "eff": "nav+text+ctl"
+   "eff": "nav+text"
   },
   "button:+ New ladder": {
    "kind": "button",
@@ -44845,7 +44172,7 @@
   },
   "button:Gate into *: readiness": {
    "kind": "button",
-   "eff": "nav+text+ctl+scroll"
+   "eff": "nav+text+ctl"
   },
   "button:Gate into *: readiness #": {
    "kind": "button",
@@ -44889,7 +44216,7 @@
   },
   "button:Why *?": {
    "kind": "button",
-   "eff": "nav+text+ctl"
+   "eff": "nav+text"
   },
   "button:Why dev?": {
    "kind": "button",
@@ -45595,17 +44922,17 @@
    "kind": "button",
    "eff": "open+text+ctl+focus",
    "opens": {
-    "title": "Back up now database (*, production)",
+    "title": "Back up now database (*, *)",
     "buttons": [
      "Ask an agent",
      "Back up now",
      "Cancel"
     ],
     "headings": [
-     "Back up now database (*, production)",
+     "Back up now database (*, *)",
      "Checks",
      "Stage",
-     "how it runs",
+     "how it *",
      "impact",
      "recorded",
      "who approves"
@@ -45637,9 +44964,9 @@
   },
   "button:Restore…": {
    "kind": "button",
-   "eff": "open+text+focus",
+   "eff": "open+text+ctl+focus",
    "opens": {
-    "title": "Restore database (*, production)",
+    "title": "Restore database (*, *)",
     "buttons": [
      "Ask an agent",
      "Ask for restore",
@@ -45647,9 +44974,9 @@
     ],
     "headings": [
      "Checks",
-     "Restore database (*, production)",
+     "Restore database (*, *)",
      "Stage",
-     "how it runs",
+     "how it *",
      "impact",
      "recorded",
      "who approves"
@@ -45660,10 +44987,6 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:Restore… > button:Restore into another namespace instead": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
   "button:Restore… > button:Detailswhat Pacto predicts and does next": {
    "kind": "button",
    "eff": "text"
@@ -45671,6 +44994,38 @@
   "button:Restore… > button:Ask for restore": {
    "kind": "button",
    "eff": "text+ctl+focus+toast"
+  },
+  "button:Restore… > button:Restore a separate copy instead": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "link:# deployed, each with its lead time": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:# waited on a person": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:# promotions *": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:# rolled back": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Open in Audit log": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Command": {
+   "kind": "button",
+   "eff": "text+ctl+scroll"
+  },
+  "button:The same as on this page, as a terminal command ": {
+   "kind": "button",
+   "eff": "text+scroll"
   }
  },
  "service-data-box@390": {
@@ -45748,17 +45103,17 @@
    "kind": "button",
    "eff": "open+text+ctl+focus",
    "opens": {
-    "title": "Back up now database (*, production)",
+    "title": "Back up now database (*, *)",
     "buttons": [
      "Ask an agent",
      "Back up now",
      "Cancel"
     ],
     "headings": [
-     "Back up now database (*, production)",
+     "Back up now database (*, *)",
      "Checks",
      "Stage",
-     "how it runs",
+     "how it *",
      "impact",
      "recorded",
      "who approves"
@@ -45790,9 +45145,9 @@
   },
   "button:Restore…": {
    "kind": "button",
-   "eff": "open+text+focus",
+   "eff": "open+text+ctl+focus",
    "opens": {
-    "title": "Restore database (*, production)",
+    "title": "Restore database (*, *)",
     "buttons": [
      "Ask an agent",
      "Ask for restore",
@@ -45800,9 +45155,9 @@
     ],
     "headings": [
      "Checks",
-     "Restore database (*, production)",
+     "Restore database (*, *)",
      "Stage",
-     "how it runs",
+     "how it *",
      "impact",
      "recorded",
      "who approves"
@@ -45813,10 +45168,6 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:Restore… > button:Restore into another namespace instead": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
   "button:Restore… > button:Detailswhat Pacto predicts and does next": {
    "kind": "button",
    "eff": "text"
@@ -45824,6 +45175,38 @@
   "button:Restore… > button:Ask for restore": {
    "kind": "button",
    "eff": "text+ctl+focus+toast"
+  },
+  "button:Restore… > button:Restore a separate copy instead": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "link:# deployed, each with its lead time": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:# waited on a person": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:# promotions *": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:# rolled back": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Open in Audit log": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Command": {
+   "kind": "button",
+   "eff": "text+ctl+scroll"
+  },
+  "button:The same as on this page, as a terminal command ": {
+   "kind": "button",
+   "eff": "text+scroll"
   }
  },
  "build-offering@1440": {
@@ -46570,7 +45953,7 @@
    "kind": "text",
    "eff": "value",
    "editable": true,
-   "suggest": 0
+   "suggest": 3
   },
   "button:Change owner > text:Directly responsible person (optional)": {
    "kind": "text",
@@ -46722,10 +46105,6 @@
    "editable": true,
    "suggest": 0
   },
-  "button:Change allowed cloud accounts > button:Add #": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
   "button:Change allowed cloud accounts > button:Remove allowed accounts #": {
    "kind": "button",
    "eff": "disabled"
@@ -46756,7 +46135,7 @@
    "opens": {
     "title": "Allowed cloud accounts *",
     "buttons": [
-     "Add #",
+     "Add # (* on *)",
      "Add one",
      "Ask an agent",
      "Close",
@@ -46790,7 +46169,7 @@
    "kind": "text",
    "eff": "value",
    "editable": true,
-   "suggest": 0
+   "suggest": 6
   },
   "button:Change owner · Only team platform changes this * > text:Directly responsible person (optional)": {
    "kind": "text",
@@ -46913,6 +46292,10 @@
     "buttons": [],
     "headings": []
    }
+  },
+  "button:Change allowed cloud accounts > button:Add # (* on *)": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
   }
  },
  "x-build-offer-built@390": {
@@ -47061,7 +46444,7 @@
    "kind": "text",
    "eff": "value",
    "editable": true,
-   "suggest": 0
+   "suggest": 6
   },
   "button:Change owner · Only team platform changes this * > text:Directly responsible person (optional)": {
    "kind": "text",
@@ -47161,7 +46544,7 @@
    "kind": "text",
    "eff": "value",
    "editable": true,
-   "suggest": 0
+   "suggest": 3
   },
   "button:Change owner > text:Directly responsible person (optional)": {
    "kind": "text",
@@ -47313,10 +46696,6 @@
    "editable": true,
    "suggest": 0
   },
-  "button:Change allowed cloud accounts > button:Add #": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
   "button:Change allowed cloud accounts > button:Remove allowed accounts #": {
    "kind": "button",
    "eff": "disabled"
@@ -47347,7 +46726,7 @@
    "opens": {
     "title": "Allowed cloud accounts *",
     "buttons": [
-     "Add #",
+     "Add # (* on *)",
      "Add one",
      "Ask an agent",
      "Close",
@@ -47410,6 +46789,10 @@
   "button:More actions for the interface *": {
    "kind": "button",
    "eff": "text+ctl+scroll"
+  },
+  "button:Change allowed cloud accounts > button:Add # (* on *)": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
   }
  },
  "x-build-offer-history@1440": {
@@ -48705,7 +48088,7 @@
   },
   "button:What is this?": {
    "kind": "button",
-   "eff": "text+ctl+tip"
+   "eff": "tip"
   },
   "link:Leave editing; what you changed stays as a draft": {
    "kind": "link",
@@ -48725,7 +48108,7 @@
   },
   "button:{ } Code": {
    "kind": "button",
-   "eff": "open+text+focus",
+   "eff": "open+text+ctl+focus",
    "opens": {
     "title": "Code: Build *",
     "buttons": [
@@ -48737,6 +48120,154 @@
      "Code: Build *"
     ]
    }
+  },
+  "select:Showing what runs in": {
+   "kind": "select",
+   "eff": "value",
+   "editable": true
+  },
+  "text:Search what you can add": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Isolated sandboxes that run an agent's code, rea": {
+   "kind": "button",
+   "eff": "text+ctl+toast"
+  },
+  "button:* model endpoints, run on the platform or fr": {
+   "kind": "button",
+   "eff": "text+ctl+toast"
+  },
+  "button:Data #": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Operations #": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Platform #": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Security #": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Traffic #": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Shared gateways #": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Services to call #": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "toggle:Show not offered here (#)": {
+   "kind": "toggle",
+   "eff": "value",
+   "editable": true
+  },
+  "link:Offer something new": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Service receipts service, OK": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Service * service, OK": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Service * service · not running here yet, Unk": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Service * service · not running here yet, Unknow": {
+   "kind": "button",
+   "eff": "text+ctl+tip"
+  },
+  "button:Database postgresql, OK": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Zoom to What calls it": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Zoom to What it calls": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Zoom to What it uses": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Legend": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Show or hide the list of what you can add": {
+   "kind": "button",
+   "eff": "current"
+  },
+  "button:Put every block back in its place": {
+   "kind": "button",
+   "eff": "disabled"
+  },
+  "button:Show or hide the details of what you select": {
+   "kind": "button",
+   "eff": "current"
+  },
+  "button:Zoom in": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Zoom out": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Fit": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Undo": {
+   "kind": "button",
+   "eff": "disabled"
+  },
+  "button:Pacto runs the change in a temporary environment": {
+   "kind": "button",
+   "eff": "disabled"
+  },
+  "button:Nothing to publish": {
+   "kind": "button",
+   "eff": "disabled"
+  },
+  "link:Next: approve # into *.": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:* calls *": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:receipts calls *": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:* uses postgresql": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:AI #": {
+   "kind": "button",
+   "eff": "text+ctl"
   }
  },
  "service-edit@390": {

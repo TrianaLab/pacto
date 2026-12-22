@@ -38,11 +38,13 @@
   // the page shows between the controls and the drawing (Home's mode bar and summary). store: the shared fleet store (a
   // test passes its own)
   // queue: false on a page that counts its own to do (a team page, #600 M16 phase 11): the drawing without the list beside it
-  type Props = { store?: FleetMapStore; scope?: MapScope; items?: Item[] | null; done?: { t: string; at: string }[] | null; fs?: boolean; svc?: ServiceModel | null; revision?: Rev | null; gaps?: ReadonlySet<GapKind> | null; head?: Snippet; rail?: Snippet; queue?: boolean };
+  type Props = { store?: FleetMapStore; scope?: MapScope; items?: Item[] | null; done?: { t: string; at: string }[] | null; fs?: boolean; svc?: ServiceModel | null; revision?: Rev | null; gaps?: ReadonlySet<GapKind> | null; carriers?: string[] | null; head?: Snippet; rail?: Snippet; queue?: boolean };
   // revision: the contract-revision page's revision of svc (#600 M15r): the focus on svc draws that revision, its state and the
   // targets that run it, so the revision page uses this one view instead of a neighbourhood of its own
   type Rev = { ver: string; state: St; targets: ServiceModel['targets']; note?: string };
-  let { store = fleetStore, scope = {}, items = null, done = null, fs = false, svc = null, revision = null, gaps = null, head, rail, queue = true }: Props = $props();
+  let { store = fleetStore, scope = {}, items = null, done = null, fs = false, svc = null, revision = null, gaps = null, carriers = null, head, rail, queue = true }: Props = $props();
+  // carriers: the services carrying an open advisory (Home's overview), which the Security lens draws red (U37); null unread
+  const carrierSet = $derived(carriers ? new Set(carriers) : null);
 
   const p = $derived(q());
   const group = $derived(groupOf(p));
@@ -178,7 +180,7 @@
     const subj = hiName ? placed.find((pn) => nameOf(pn.node) === hiName) : undefined;
     const blast = subj ? new Set([subj, ...neighbours(subj).out, ...neighbours(subj).inc].map((pn) => pn.node.key)) : null;
     const t0 = performance.now();
-    render(ctx, { groups: a.groups ?? [], ribbons: a.ribbons ?? [], nodes: placed, edges, view: cam.view, w: vp.w, h: vp.h, dpr: devicePixelRatio || 1, palette: P, lens, groupBy, hoverGroup, reserved: reserved(), mode: gaps ? { kind: 'gaps', gaps } : sec ? { kind: 'security' } : only ? { kind: 'problems' } : blast ? { kind: 'blast', nodes: blast } : undefined });
+    render(ctx, { groups: a.groups ?? [], ribbons: a.ribbons ?? [], nodes: placed, edges, view: cam.view, w: vp.w, h: vp.h, dpr: devicePixelRatio || 1, palette: P, lens, groupBy, hoverGroup, reserved: reserved(), mode: gaps ? { kind: 'gaps', gaps } : sec ? { kind: 'security', carriers: carrierSet } : only ? { kind: 'problems' } : blast ? { kind: 'blast', nodes: blast } : undefined });
     // the first paint of the fleet, for the scale spec (stress.spec.ts reads the measure)
     if (!drawnOnce) { drawnOnce = true; performance.measure?.('fleetmap:first-draw', { start: t0 }); }
     // the group under the middle of the canvas once services are drawn
@@ -304,7 +306,7 @@
     if (g) { flown = k; flyToGroup(g); }
   }
   $effect(() => { void pick; if (store.answer) untrack(flyToPick); });
-  $effect(() => { void lens; void only; void gaps; void sec; void inf; request(); });
+  $effect(() => { void lens; void only; void gaps; void sec; void carrierSet; void inf; request(); });
   // full screen on or off fits the fleet again; the first run keeps a camera the reader left on this page
   let fsRun = 0;
   $effect(() => { void fs; const first = !fsRun++; requestAnimationFrame(() => { resize(); if (!(first && keptCam(mapKey()))) fit(); }); });
@@ -385,7 +387,7 @@
     <span class="seg" role="group" aria-labelledby="lens-k" id="seg-lens">
       <button type="button" data-v="both" aria-pressed={lens === 'both' && !scoped} title="What contracts declare and what runs, with the differences marked" onclick={() => go({ layer: '', show: '' })}>Both</button><button type="button" data-v="expected" aria-pressed={lens === 'expected'} title="Only what contracts declare" onclick={() => layerGo('expected')}>Expected</button><button type="button" data-v="observed" aria-pressed={lens === 'observed'} title="Only what Pacto sees running and calling: observed and inferred" onclick={() => layerGo('observed')}>Observed</button>
     </span></span>
-  <button type="button" class="btn" id="only-problems" aria-pressed={only} onclick={() => go({ only: only ? '' : '1' })}>Only problems</button><button type="button" class="btn" id="sec-lens" aria-pressed={sec} title="List the open advisories and the exceptions in force; the map does not colour services by vulnerability" onclick={() => go({ lens: sec ? '' : 'security', only: '' })}>Security</button>
+  <button type="button" class="btn" id="only-problems" aria-pressed={only} onclick={() => go({ only: only ? '' : '1' })}>Only problems</button><button type="button" class="btn" id="sec-lens" aria-pressed={sec} title="Draw the services that carry an open advisory in red, and list the open advisories and the exceptions in force" onclick={() => go({ lens: sec ? '' : 'security', only: '' })}>Security</button>
   <label class="chk"><input type="checkbox" id="show-inf" checked={inf} onchange={(e) => go({ inf: e.currentTarget.checked ? '' : '0' })}> <span id="inf-label">Show inferred ({fmt(answer?.totals?.inferred ?? 0)})</span></label>
   <details class="map-leg" id="map-leg"><summary>Legend</summary><Legend cls="rows" aria="What the drawing's marks mean" items={LEGEND} key={(x) => x.k}>{#snippet sample(x)}{#if x.g}<span class="g g-{x.g}">{G[x.g]}</span>{:else}<svg width="28" height="8"><line x1="1" y1="4" x2="27" y2="4" stroke="currentColor" stroke-width="2" stroke-dasharray={EDGE_DASH[x.k as keyof typeof EDGE_DASH].join(' ') || undefined} /></svg>{/if}{/snippet}{#snippet label(x)}{x.l}{/snippet}</Legend></details>
   <button type="button" class="btn" id="table-view" aria-pressed={tableV} onclick={() => go({ table: tableV ? '' : '1', tp: '', tq: '' })}>Table view</button>
@@ -401,7 +403,7 @@
   <div class="graph" data-tour="fleet-map" hidden={tableV}>
     {#if !svc}
       <!-- svelte-ignore a11y_no_interactive_element_to_noninteractive_role -->
-      <canvas id="cv" tabindex={S ? -1 : 0} role="img" aria-roledescription="dependency map" aria-hidden={S ? 'true' : undefined} aria-label="Fleet map grouped by {groupBy}. The list beside the map holds the problems it draws. Select a service to see what is around it in 3D. Plus and minus zoom, arrow keys pan, 0 fits the fleet." bind:this={cv} onpointerdown={down} onpointermove={move} onpointerup={upPtr} onpointerleave={() => { tip = null; if (hoverGroup) { hoverGroup = null; request(); } }} onwheel={wheel} onkeydown={key}></canvas>
+      <canvas id="cv" tabindex={S ? -1 : 0} role="img" aria-roledescription="dependency map" aria-hidden={S ? 'true' : undefined} data-sec={sec ? (carrierSet ? carrierSet.size : 'unknown') : undefined} aria-label="Fleet map grouped by {groupBy}.{sec ? (carrierSet ? ` Security lens: the ${countOf(carrierSet.size, 'service')} that carry an open advisory are drawn red.` : ' Security lens: no vulnerability evidence is read, so every service is Unknown.') : ''} The list beside the map holds the problems it draws. Select a service to see what is around it in 3D. Plus and minus zoom, arrow keys pan, 0 fits the fleet." bind:this={cv} onpointerdown={down} onpointermove={move} onpointerup={upPtr} onpointerleave={() => { tip = null; if (hoverGroup) { hoverGroup = null; request(); } }} onwheel={wheel} onkeydown={key}></canvas>
       {#if !S}
         <div class="hud">
           <nav class="crumbs" id="crumbs" aria-label="Where you are">{#if crumbs.length || away || pick}<button type="button" onclick={() => { if (pick) go({ [group]: '' }); fit(true); }}>Whole fleet</button>{#each crumbs as c (c)}<span class="sep" aria-hidden="true">›</span><bdi aria-current="location">{c}</bdi>{/each}{:else}<bdi>Whole fleet</bdi>{/if}</nav>

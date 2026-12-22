@@ -54,7 +54,10 @@ func (pl bindingPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 		return block.Plan{}, err
 	}
 	p := block.Plan{Name: c.Name, Declarations: d.files[DefaultContractPath], Files: d.files, IntentDigest: filesDigest(d.files)}
-	p.NeedsPerson = pl.person(ctx, c, d)
+	if p.NeedsPerson = pl.person(ctx, c, d); len(p.NeedsPerson) > 0 { // where and why (unified audit U49)
+		p.Notes = append(p.Notes, block.Note{Code: refusal.BindingNeedsPerson, Path: producer.OfferingFile,
+			Message: "the binding adds an adapter target the offering never wrote, or changes what an environment that hosts production binds: " + block.PersonPublishes})
+	}
 	p.Notes = append(p.Notes, d.dropped...)
 	pl.impact(ctx, c, d, &p)
 	return p, nil

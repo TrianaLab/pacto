@@ -6,7 +6,7 @@
   import { nav } from './ui.svelte.ts';
   import { route, DRILL } from './router.ts';
   import { frame } from './data/frame.svelte.ts';
-  import { attention, refreshAttention } from './data/attention.svelte.ts';
+  import { attention, refreshAttention, att } from './data/attention.svelte.ts';
   import { live } from '../lib/live.svelte.ts';
   import SignIn from './SignIn.svelte';
   import { session, hostSignsIn } from '../lib/session.svelte.ts';
@@ -30,7 +30,7 @@
 </script>
 
 {#if gated}<SignIn />{:else}
-<Frame version={frame.version} user={frame.user} level={frame.level} attention={frame.unreachable ? null : attention()?.total ?? null} attLabel={attention()?.label ?? ''} sources={frame.sources} {overview}>
+<Frame version={frame.version} user={frame.user} level={frame.level} attention={frame.unreachable ? null : attention()?.total ?? null} attLabel={attention()?.label ?? ''} attChange={att.change} sources={frame.sources} {overview}>
   {#snippet home()}{#if overview}<RenderView {res} />{/if}{/snippet}
   {#snippet children()}{#if !overview}<RenderView {res} />{#if drill}{#await DRILL() then D}<D.default />{/await}{/if}{/if}{/snippet}
 </Frame>

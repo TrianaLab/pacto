@@ -5,7 +5,10 @@
   import { asOfText } from './kit.ts';
   import { live } from '../../lib/live.svelte.ts';
   let { asOf }: { asOf?: string } = $props();
+  // cold test 16 C7 (15 M4): the browser demo runs on a fixed story clock, so its time is said to be demo data, never read
+  // as today's
+  const demo = !!(window as unknown as { __pactoReady?: unknown }).__pactoReady;
   const t = $derived(asOfText([asOf, live.asOf].filter(Boolean).sort((a, b) => Date.parse(b!) - Date.parse(a!))[0]));
 </script>
 
-{#if t}{' '}<span class="asoflbl">as of <span class="asof-t">{t}</span></span>{/if}
+{#if t}{' '}<span class="asoflbl">as of <span class="asof-t">{t}</span>{#if demo}<span class="asof-demo" data-asof-demo title="The demo runs on a fixed clock: its times are the demo's, not today's">, demo data</span>{/if}</span>{/if}

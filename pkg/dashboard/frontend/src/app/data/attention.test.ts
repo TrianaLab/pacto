@@ -268,3 +268,15 @@ describe('deliverWords', () => {
     expect(deliverWords(null)).toBe('Publishing does not deliver it: it then waits for an approval into each environment.');
   });
 });
+
+// cold test 16 C14: the Home badge moved 27, 28, 27, 29 with no word; each change of the count says what joined and what left
+describe('the count says what changed', () => {
+  it('names what was added and what is done or gone, by title', async () => {
+    const { countChange } = await import('./attention.svelte.ts');
+    const x = (key: string, title: string) => ({ key, title }) as never;
+    expect(countChange([x('a', 'Approve pay 1.8.0 to prod')], [x('a', 'Approve pay 1.8.0 to prod')])).toBe('');
+    expect(countChange([x('a', 'Approve pay 1.8.0 to prod')], [x('b', 'Approve pay 1.9.0 to prod'), x('p', 'Discard the temporary environment')]))
+      .toBe('2 added: Approve pay 1.9.0 to prod; Discard the temporary environment. 1 done or gone: Approve pay 1.8.0 to prod');
+    expect(countChange([], [x('1', 'a'), x('2', 'b'), x('3', 'c'), x('4', 'd'), x('5', 'e')])).toBe('5 added: a; b; c; 2 more');
+  });
+});

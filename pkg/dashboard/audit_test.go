@@ -136,6 +136,42 @@ func TestAuditRestrictedViewerSeesNoHiddenService(t *testing.T) {
 	}
 }
 
+// TestAuditReadsTheShowingScope is U37: the Audit log and its export read
+// the one scope every page reads, so a team's log leaves out the events of
+// other teams' services (an object that is no service, the postgresql
+// offering, stays), and a scope that cannot be resolved keeps the whole log.
+func TestAuditReadsTheShowingScope(t *testing.T) {
+	opts := Options{Audit: auditReader(t), Fleet: fleetOf(statsFleetQuery(t, false))}
+	if p := auditPage(t, opts, "?scope=teams&teams=team:t"); p.Total != 3 {
+		t.Fatalf("team t's log = %+v", p)
+	}
+	if p := auditPage(t, opts, "?scope=teams&teams=team:nobody"); p.Total != 1 || p.Events[0].Object != "postgresql" || p.Hidden != 0 {
+		t.Fatalf("a team with no service = %+v", p)
+	}
+	if p := auditPage(t, opts, "?scope=me"); p.Total != 3 {
+		t.Fatalf("an unresolved scope keeps the log: %+v", p)
+	}
+	if p := auditPage(t, Options{Audit: auditReader(t)}, "?scope=teams&teams=team:t"); p.Total != 3 {
+		t.Fatalf("with no fleet the scope keeps the log: %+v", p)
+	}
+	srv := statsServer(t, opts)
+	if code, raw := fetch(t, srv, "/api/audit/export?format=csv&scope=teams&teams=team:nobody"); code != http.StatusOK || strings.Contains(raw, "orders") {
+		t.Fatalf("another team's export = %d %s", code, raw)
+	}
+	if code, raw := fetch(t, srv, "/api/audit/export?format=csv&scope=teams&teams=team:t"); code != http.StatusOK || !strings.Contains(raw, "orders") {
+		t.Fatalf("team export = %d %s", code, raw)
+	}
+	for _, path := range []string{"/api/audit?scope=teams&teams=bad", "/api/audit/export?scope=teams&teams=bad"} {
+		if code, _ := fetch(t, srv, path); code != http.StatusBadRequest {
+			t.Fatalf("%s = %d, want 400", path, code)
+		}
+	}
+	broken := func(context.Context) (*fleet.Query, error) { return nil, errors.New("down") }
+	if code, _ := fetch(t, statsServer(t, Options{Audit: auditReader(t), Fleet: broken}), "/api/audit?scope=teams&teams=team:t"); code != http.StatusServiceUnavailable {
+		t.Fatalf("scope with no snapshot = %d, want 503", code)
+	}
+}
+
 func mustJSON(t *testing.T, v any) string {
 	t.Helper()
 	b, err := json.Marshal(v)

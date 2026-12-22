@@ -30,8 +30,8 @@ import (
 var requestKeys = []string{"add_dependencies", "remove_configuration_refs", "add_configuration_refs", "add_environments", "set_environment_values", "attach",
 	"owner", "domain", "add_interfaces", "remove_interfaces", "template"}
 
-// isRequest says c is a request: it sets only requestKeys, and adds a
-// configuration or a dependency.
+// isRequest says c is a request: it sets only requestKeys, and adds or
+// removes a configuration (the builder's Detach) or adds a dependency.
 func isRequest(c block.Change) bool {
 	if c.Start != nil || c.Edit == nil || len(c.Edit.Set) == 0 {
 		return false
@@ -41,7 +41,7 @@ func isRequest(c block.Change) bool {
 			return false
 		}
 	}
-	return c.Edit.Set["add_configuration_refs"] != nil || c.Edit.Set["add_dependencies"] != nil || c.Edit.Set["attach"] != nil || ownFields(c)
+	return c.Edit.Set["add_configuration_refs"] != nil || c.Edit.Set["remove_configuration_refs"] != nil || c.Edit.Set["add_dependencies"] != nil || c.Edit.Set["attach"] != nil || ownFields(c)
 }
 
 // ownFields says c sets a service's own fields, as the builder's details
@@ -289,6 +289,23 @@ func setValue(m *yaml.Node, segs []string, v string) {
 // to the file its entry in root names, or why one cannot be.
 func environmentValues(root *yaml.Node, files map[string][]byte, name string, a requestArgs) (map[string][]byte, string) {
 	out := maps.Clone(files)
+	// a configuration the change removes leaves every environment's values
+	// file too: values for a configuration the contract no longer declares
+	// make it invalid
+	for _, e := range seqOf(root, "environments").Content {
+		file := valueOf(e, "file")
+		vals := map[string]any{}
+		if file == "" || yaml.Unmarshal(out[file], &vals) != nil || vals == nil {
+			continue
+		}
+		n := len(vals)
+		for _, c := range a.RemoveConfigurationRefs {
+			delete(vals, c)
+		}
+		if len(vals) != n {
+			out[file], _ = yaml.Marshal(vals) // decoded values always encode
+		}
+	}
 	for _, v := range a.SetEnvironmentValues {
 		file := valueOf(named(seqOf(root, "environments"), v.Environment), "file")
 		if file == "" {

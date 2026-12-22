@@ -36,8 +36,13 @@ func TestBlockPlanNext(t *testing.T) {
 	if n := BlockPlanNext(block.Plan{Kind: block.KindOffering, IntentDigest: "sha256:b", Change: block.Change{Kind: block.KindOffering}}); len(n) != 1 {
 		t.Fatalf("%+v", n)
 	}
-	if BlockPlanNext(block.Plan{Kind: block.KindService}) != nil || BlockPlanNext(block.Plan{Kind: block.KindService, IntentDigest: "sha256:c", NeedsPerson: []refusal.Code{refusal.DestructiveNeedsPerson}}) != nil {
-		t.Fatal("no digest or a person's decision has no next step")
+	if BlockPlanNext(block.Plan{Kind: block.KindService}) != nil {
+		t.Fatal("no digest has no next step")
+	}
+	// a plan only a person publishes says so as its one next step, naming the codes (unified audit U49)
+	if n := BlockPlanNext(block.Plan{Kind: block.KindOffering, IntentDigest: "sha256:c", NeedsPerson: []refusal.Code{refusal.ParameterPrivileged}}); len(n) != 1 ||
+		!strings.HasPrefix(n[0].Why, "only a person publishes it (ParameterPrivileged") || n[0].Command != "pacto block publish --plan plan.json" {
+		t.Fatalf("%+v", n)
 	}
 	if v := BlockPlanView(svc, nil); len(v.Next) != 2 {
 		t.Fatalf("%+v", v.Next)

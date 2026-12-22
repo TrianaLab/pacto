@@ -15,7 +15,7 @@
   import { facetsOf, groupsOf, famLabel } from '../../data/api/canonical.ts';
   import IsoModel from '../../iso/IsoModel.svelte';
   import { kindOfOffering } from '../../iso/geo.ts';
-  import { factsOf, withFacts, offeringRowsOf, goldenRowsOf, rowsWhenSeen, worksInText, requestHref, usedByText, teamOf, LIMIT, type Catalog, type Facts, type Off } from '../../data/api/offerings.ts';
+  import { offeringCounts, offeringCountSaid, factsOf, withFacts, offeringRowsOf, goldenRowsOf, rowsWhenSeen, worksInText, requestHref, usedByText, teamOf, LIMIT, type Catalog, type Facts, type Off } from '../../data/api/offerings.ts';
   import { PLATFORM } from '../../../lib/session.svelte.ts';
   import { fromStarter, STARTER_LABEL } from '../../data/api/arrives.ts';
   import { startHref, type Route } from '../../router.ts';
@@ -72,6 +72,7 @@
 <!-- the way to offer something sits under the purpose, where a platform team looks first (cold test 9, C18); each tab names
      its own kind (flow audit M8: Start a new service once showed the offerings one) -->
 {#if tab === 'start'}<p class="more off-foot" data-foot="start">To offer a golden path to other teams, go to Build: <a href="#/build/catalog?open=golden">Manage golden paths in Build</a></p>{:else}<p class="more off-foot" data-foot="add">To offer something to other teams, go to Build: <a href="#/build/catalog">Manage offerings in Build</a></p>{/if}
+<p class="more" data-off-counts>{offeringCountSaid(offeringCounts(catalog))}</p>
 <Tabs items={[['Add to a service', withQ('#/offerings', { tab: '' }), req.total, 'add'], ['Start a new service', withQ('#/offerings', { tab: 'start' }), G.length, 'start']]} cur={tab} />
 {#if svc && tab === 'add'}<p class="callout" role="status" data-adding-to={svc}>Adding to <b>{svc}</b>: pick an offering, then Request. <a href={withQ('#/offerings', { for: '', svc: '' })}>Browse without a service</a></p>{/if}
 {#if catalog.partial}<p class="more" data-partial="1" title={catalog.limits.join('; ')}>Pacto could not read every source, so an item missing here is unknown. <a href="#/sources">See which sources did not answer</a>, or ask your platform team.</p>{/if}

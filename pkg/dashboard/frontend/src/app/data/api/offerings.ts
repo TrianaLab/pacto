@@ -46,6 +46,17 @@ export type Off = {
   _muted?: boolean;
 };
 export type Gp = { n: string; key: string; v: string; prov: 'declared' | 'inferred'; pub: string; sig: string; created: number; summary?: string; shape?: 'http' | 'worker' | 'agent'; url?: string; acceptable?: boolean; _muted?: boolean };
+// cold test 15 M15 and 16 M13: Offerings said 18 while the catalog said 25. One count per set, read by both pages: every
+// offering the platform offers (all) and the ones this reader may add to a service (mine), said with its unit and scope
+export function offeringCounts(c: Pick<Catalog, 'offerings' | 'offTotal' | 'req'>): { all: number; mine: number } {
+  const declared = c.offerings.filter((o) => o.prov === 'declared');
+  return { all: Math.max(c.offTotal, declared.length), mine: c.req?.total ?? declared.filter((o) => o.requestable).length };
+}
+export const offeringCountSaid = (n: { all: number; mine: number }) =>
+  `You can add ${n.mine === n.all ? (n.all === 1 ? 'it' : `all ${n.all}`) : `${n.mine} of the ${n.all}`} offering${n.all === 1 ? '' : 's'} the platform offers to your services${n.mine < n.all ? '; the rest are under Not available to you' : ''}.`;
+// cold test 15 C14: what an adapter change moves, counted: "64 services move, in test and prod"; a count Pacto did not read
+// never shows
+export const movesSaid = (users: number, envs: readonly string[]) => (users ? `${users === 1 ? '1 service moves' : `${fmt(users)} services move`}${envs.length ? `, in ${andList([...envs])}` : ''}.` : 'No service uses it yet, so nothing moves now.');
 export type Catalog = {
   offerings: Off[]; offTotal: number; inferredOff: number;
   golden: Gp[]; gpTotal: number;

@@ -8,7 +8,8 @@ import { requestEdit, type Off, type Gp, type Tune } from '../../data/api/offeri
 import type { Refusal } from '../../data/errors.ts';
 import { andList } from '../../kit/kit.ts';
 import { NO_PIT } from '../../kit/vocab.ts';
-import { hostError, internalIssuer, type PBlock } from '../../data/prereq.ts';
+import { hostError, internalIssuer, tlsRecord, tlsVars, type PBlock, type Tls } from '../../data/prereq.ts';
+export { tlsVars, type Tls };
 import type { BlockChangeBody } from '../../../lib/api.ts';
 import { routeSign, teamWords } from '../../data/changeFlow.ts';
 import { kindOfOffering, nameUnits, type IPlat } from '../../iso/geo.ts';
@@ -384,9 +385,10 @@ function ownItems(s: CNode): ChangeItem[] {
 const NAME_RULE = '^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$';
 // (each marked tunable: the form's "set once, the same in every environment" speaks of an offering's values, never of these)
 const T = { type: 'string', 'x-pacto-tier': 'tunable' } as const;
-export const serviceSchema = (isNewSvc: boolean, domain = true): JsonSchema => ({ type: 'object', required: isNewSvc ? ['name', 'owner'] : ['owner'], properties: {
+// teams: the teams the owner is picked from (U04, kit ownerChoices), null when unread
+export const serviceSchema = (isNewSvc: boolean, domain = true, teams: readonly string[] | null = null): JsonSchema => ({ type: 'object', required: isNewSvc ? ['name', 'owner'] : ['owner'], properties: {
   ...(isNewSvc ? { name: { ...T, pattern: NAME_RULE, description: 'What every page and the registry call it. It cannot change once it is published' } } : {}),
-  owner: { ...T, pattern: NAME_RULE, examples: ['payments'], description: 'The team that answers for it: its people approve what changes it' },
+  owner: { ...T, ...(teams?.length ? { enum: [...teams] } : { pattern: NAME_RULE, examples: ['payments'] }), description: 'The team that answers for it: its people approve what changes it' },
   ...(domain ? { domain: { ...T, pattern: `^(${NAME_RULE.slice(1, -1)})?$`, examples: ['payments'], description: 'The business area it belongs to. Home groups services by it, and a call to a service of the same domain needs no address' } } : {}),
 } });
 // r4 C16: what a service picker takes when focus leaves it: the exact name, else the only name that contains what was typed
@@ -475,46 +477,30 @@ export async function resourceName(domain: string, service: string, configuratio
 // What the app receives (its variables and snippet) and by Review (its workload step), so the two never disagree. The
 // certificate issues into the Secret its composition names after its claim (<claim>-tls, tlsSecret); the workload mounts
 // its ca.crt at /etc/tls/<name>; the connection gains <PREFIX>SSLROOTCERT and, where the client takes a URI, <PREFIX>TLS_URI.
-export type Tls = { cert: string; host: string; issuer: string; mount: string; app: string; target: string; prefix: string };
 export const tlsSecret = async (x: Pick<Tls, 'app' | 'cert'>, env: string, domain = '') => `${await resourceName(domain, x.app, x.cert, env)}-tls`;
-// cold test 13 C3: the Secret the workload snippet mounts, one value for every environment the service runs in. Its name
-// differs between environments only by the environment's own segment, so the snippet writes that segment as
-// $(ENVIRONMENT) and says so; a name cut to a DNS label (hashed with its environment) lists each environment's instead.
-export async function tlsSecretAll(x: Pick<Tls, 'app' | 'cert'>, envs: readonly string[], domain = ''): Promise<{ value: string; note: string }> {
-  const names = await Promise.all(envs.map((e) => tlsSecret(x, e, domain)));
-  if (names.length < 2) return { value: names[0] ?? '', note: '' };
-  const tpl = (e: string, n: string) => n.replace(`-${e}-`, '-$(ENVIRONMENT)-');
-  const one = tpl(envs[0], names[0]);
-  if (one !== names[0] && names.every((n, i) => tpl(envs[i], n) === one)) return { value: one, note: `$(ENVIRONMENT) is the environment it runs in (${andList([...envs])}): each has its own Secret, and this snippet applies to every one` };
-  return { value: names[0], note: `each environment has its own Secret: ${envs.map((e, i) => `${names[i]} in ${e}`).join(', ')}` };
+// cold test 16 B1: one snippet per environment the service runs in, each mounting that environment's Secret by its literal
+// name from tlsSecret, the resolver What the app receives reads. Kubernetes expands $(VAR) only in env values, command and
+// args, so a volume's secretName never carries one.
+export async function tlsSnippets(x: Tls, vars: readonly { name: string; value: string }[], envs: readonly string[], domain = ''): Promise<{ env: string; secret: string; text: string }[]> {
+  return Promise.all(envs.map(async (env) => { const secret = await tlsSecret(x, env, domain); return { env, secret, text: tlsSnippet(x, vars, secret) }; }));
 }
 export function tlsOf(c: Canvas, target: string): Tls[] {
   const t = node(c, target), app = t?.kind === 'offering' ? node(c, ownerOf(c, t.id) ?? '')?.name ?? '' : '';
   if (!t || !app) return [];
   return c.edges.filter((e) => e.kind === 'attach' && e.to === target).flatMap((e) => {
     const a = node(c, e.from), host = a?.values?.host ?? '';
-    return a && host ? [{ cert: a.name, host, issuer: a.values?.issuer ?? '', mount: `/etc/tls/${a.name}/ca.crt`, app, target: t.name, prefix: envSuggest(t.name, 'x').slice(0, -1) }] : [];
+    return a && host ? [tlsRecord(app, a.name, host, a.values?.issuer ?? '', t.name)] : [];
   });
-}
-// the variables the connection gains: the CA file always, a URI that checks the server where the client takes one
-// (fam: the interface family, relational or keyValue; port and db as the connection's own example reads them)
-export function tlsVars(x: Tls, o: { offering: string; fam: string; port: string; db: string; user?: string }): { name: string; value: string }[] {
-  const at = `${x.host}${o.port ? ':' + o.port : ''}`;
-  const uri = o.fam === 'relational' ? `${o.offering}://${o.user ?? 'app'}@${at}/${o.db}?sslmode=verify-full&sslrootcert=${x.mount}` : o.fam === 'keyValue' ? `rediss://${at}` : '';
-  return [{ name: `${x.prefix}SSLROOTCERT`, value: x.mount }, ...(uri ? [{ name: `${x.prefix}TLS_URI`, value: uri }] : [])];
 }
 // cold test 14 C1: the TLS variable that replaces a plain connection key: an address (uri, url, dsn) by <PREFIX>TLS_URI;
 // '' for a key nothing replaces (the password stays, a host or port the TLS URI carries is kept for apps that build their own)
 export const replacedBy = (key: string, tlsNames: readonly string[]) => (/^(uri|url|dsn)$/i.test(key) ? tlsNames.find((n) => n.endsWith('TLS_URI')) ?? '' : '');
 // the workload change as a snippet to copy: the variables and the ca.crt mount in the container, the Secret's volume in the pod
-export function tlsSnippet(x: Tls, vars: readonly { name: string; value: string }[], secret: string, note = ''): string {
+export function tlsSnippet(x: Tls, vars: readonly { name: string; value: string }[], secret: string): string {
   const vol = `${x.cert}-ca`.slice(0, 63);
   return [`# ${x.app}: in the container that connects to ${x.target}`, 'env:', ...vars.flatMap((v) => [`  - name: ${v.name}`, `    value: ${JSON.stringify(v.value)}`]),
-    'volumeMounts:', `  - name: ${vol}`, `    mountPath: /etc/tls/${x.cert}`, '    readOnly: true', `# ${x.app}: in the pod`, 'volumes:', `  - name: ${vol}`, '    secret:', ...(note ? [`      # ${note}`] : []), `      secretName: ${secret}`, '      items:', '        - key: ca.crt', '          path: ca.crt'].join('\n');
+    'volumeMounts:', `  - name: ${vol}`, `    mountPath: /etc/tls/${x.cert}`, '    readOnly: true', `# ${x.app}: in the pod`, 'volumes:', `  - name: ${vol}`, '    secret:', `      secretName: ${secret}`, '      items:', '        - key: ca.crt', '          path: ca.crt'].join('\n');
 }
-// Review's workload step for each certificate drawn here: the snippet it points to is the one What the app receives shows
-export const workloadSteps = (c: Canvas): string[] => [...new Set(c.edges.filter((e) => e.kind === 'attach' && !e.pub).map((e) => e.to))].flatMap((t) => tlsOf(c, t)).map((x) =>
-  `You change ${x.app}'s workload: copy the snippet under What the app receives on ${x.app} uses ${x.target}. It mounts ca.crt of ${x.cert}'s Secret and sets ${x.prefix}SSLROOTCERT, so ${x.app} connects to ${x.host} and checks its certificate.`);
 // cold test 12 C3, one naming rule for every attachable: a block attached to another is named <target>-<kind> (on the
 // service itself, its kind alone), so what the promoter generates from it, <service>-<block>-<environment>, reads
 // <service>-<target>-<kind> (a certificate's Secret payments-webhooks-postgresql-certificate-prod-…-tls)
@@ -565,10 +551,16 @@ export function missingOf(c: Canvas, offs: readonly Off[], all = false): { node:
     return keys.length ? [{ node: n, keys }] : [];
   });
 }
-export function blockedOf(c: Canvas, offs: readonly Off[], pairs?: readonly AttachPair[]): Refusal | null {
+// reading: the offerings whose consume entries are still being read, never judged before they land
+export function blockedOf(c: Canvas, offs: readonly Off[], pairs?: readonly AttachPair[], reading: readonly string[] = []): Refusal | null {
   const loose = pairs ? looseOf(c, pairs, offs) : [];
   // what an attachable goes on is a required value: a loose one is refused as the kernel refuses a missing parameter
   if (loose.length) return { code: 'ParameterRequired', message: loose[0].text };
+  // a block whose offering gives a service no configuration to name (no consume entries, no snippet: an environment
+  // offering, which an environment runs on, or one no provider offers yet) would publish no change at all, so Review and
+  // publish says what to do instead of doing nothing
+  const bare = c.edges.filter((e) => e.kind === 'claim' && !e.pub).map((e) => node(c, e.to)).find((t) => { const o = t && offs.find((x) => x.n === t.offering); if (!t || t.kind !== 'offering' || !o || reading.includes(o.n)) return false; const r = requestEdit(o, {}); return !r.add_configuration_refs && !r.add_dependencies && !o.snippet?.ref; });
+  if (bare) return { code: 'ArgumentInvalid', message: `Remove ${bare.name} before you publish: it gives a service no configuration to name` };
   const m = missingOf(c, offs);
   if (!m.length) return null;
   return { code: 'ParameterRequired', message: m.map((x) => `${x.node.name} needs its ${andList(x.keys.map((k) => inSentence(labelOf(k))))}`).join('; ') + `: select ${m.length > 1 ? 'each' : 'it'} and fill ${m.length > 1 || m[0].keys.length > 1 ? 'them' : 'it'} in.` };
@@ -673,11 +665,14 @@ const newId = () => id('cv');
 // loadCanvas: the draft of service scope, shown in env; with no service (Build a service), the newest draft whose service
 // is new and unpublished, else an empty one. Every draft it answers carries its id, which saveCanvas files it under.
 // by: the person opening it; a draft kept before drafts named their person is taken by whoever opens it first
+// U29: with no service named, nothing is resumed on its own: Build a service asks "Which service?" and offers each
+// unfinished new service (newDrafts) to continue
 export function loadCanvas(env: string, scope = '', by = ''): Canvas {
-  const all = Object.values(drafts()).filter((x) => ok(x) && (x.by ?? by) === by).reverse();
-  const d = all.find((x) => (x.scope ?? '') === scope) ?? (scope ? undefined : all.find((x) => x.nodes.some((n) => isNew(n) && n.name === x.scope)));
+  const d = Object.values(drafts()).filter((x) => ok(x) && (x.by ?? by) === by).reverse().find((x) => (x.scope ?? '') === scope);
   return d ? { ...d, env, by, id: d.id ?? newId() } : { id: newId(), env, scope, by, nodes: [], edges: [] };
 }
+// the new services this person left unfinished, newest first, by name
+export const newDrafts = (by = ''): string[] => [...new Set(Object.values(drafts()).filter((x) => ok(x) && (x.by ?? by) === by && x.nodes.some((n) => isNew(n) && n.name === x.scope)).reverse().map((x) => x.scope ?? ''))].filter(Boolean);
 // saveCanvas files c under its id, as the newest draft, with its newest undo steps; a draft with nothing left in it is removed
 // ponytail: the newest 20 undo steps are kept, each a whole drawing; keep diffs if a drawing ever outgrows storage
 export const saveCanvas = (c: Canvas | null, undo: readonly string[] = []) => {
@@ -709,7 +704,10 @@ export function attachTag(offering: string | undefined, pairs: readonly AttachPa
 // cold test 4 C5 / 5 M2: what an Add list entry is, in one line from catalog data: what an attachable goes on; else
 // whether the platform creates one for each service (an offering of a catalog interface) or one runs that every service
 // that uses it shares (a service that offers it, run by its team): cache and redis read apart
-export function factOf(o: Pick<Off, 'n' | 'iface' | 'owner'>, pairs: readonly AttachPair[]): string {
+// U41: one entry per goal: with shared gateways on the list, a gateway offering says it makes a new one of your own, so it
+// never reads as the way to route through a shared one (shared: how many shared gateways the list offers)
+export function factOf(o: Pick<Off, 'n' | 'iface' | 'owner'> & { fam?: string; cat?: string }, pairs: readonly AttachPair[], shared = 0): string {
+  if (shared && offModel(o as Off, o.n) === 'offering-gateway') return 'Creates a new gateway of your own. To route through a shared one, pick it under Shared gateways';
   return attachTag(o.n, pairs) || (o.iface ? 'The platform creates one for each service that uses it' : `Shared: ${o.owner ? `${o.owner} runs` : 'there is'} one for every service that uses it`);
 }
 export function attachTip(offering: string | undefined, pairs: readonly AttachPair[]): string {
@@ -1060,7 +1058,9 @@ export function seedRevision(c: Canvas, svc: CNode, cfgs: readonly Seed[], deps:
   }
   for (const cfg of cfgs) for (const u of cfg.uses) {
     const a = `box:${svc.name}:${u}`, t = `box:${svc.name}:${cfg.name}`;
-    if (!c.edges.some((x) => x.kind === 'attach' && x.from === a && x.to === t) && c.nodes.some((x) => x.id === a) && c.nodes.some((x) => x.id === t)) c.edges.push({ id: `attach:${svc.name}:${u}:${cfg.name}`, kind: 'attach', from: a, to: t, pub: true });
+    // cold test 16 C6: an attachment is keyed by its unordered pair: a target naming its attachment and the attachment
+    // naming its target are one connection, drawn once in the direction met first, never once each way
+    if (!c.edges.some((x) => x.kind === 'attach' && ((x.from === a && x.to === t) || (x.from === t && x.to === a))) && c.nodes.some((x) => x.id === a) && c.nodes.some((x) => x.id === t)) c.edges.push({ id: `attach:${svc.name}:${u}:${cfg.name}`, kind: 'attach', from: a, to: t, pub: true });
   }
 }
 
@@ -1083,7 +1083,7 @@ function seedRoute(c: Canvas, svc: CNode, cfg: string, g: string, port: string) 
 // whether a gateway and a service share no environment, once Pacto read where both run
 export const apartOf = (gw: { envs: readonly string[] }, svc: { envs: readonly string[] }) => !!(gw.envs.length && svc.envs.length && !gw.envs.some((e) => svc.envs.includes(e)));
 // What Pacto read of a gateway: its owner team, where its Stages run and its base domain in each (unread: undefined)
-export type GwFacts = { owner: string; envs: readonly string[]; domains?: Readonly<Record<string, string>> };
+export type GwFacts = { owner: string; envs: readonly string[]; domains?: Readonly<Record<string, string>>; certs?: readonly string[] };
 // The one rule of what an environment may set (cold test 11 B2): only a field its offering's schema marks tunable
 // (x-pacto-tier, pkg/validation TierNotTunable, the check the fleet runs on every published revision); a field set
 // once in the contract keeps one value in every environment. Read from catalog data, the same for every block kind.
@@ -1181,7 +1181,7 @@ export function prereqBlocks(c: Canvas, me?: string): PBlock[] {
   const mine = c.nodes.filter((n) => n.kind === 'offering' && (!me || ownerOf(c, n.id) === me || c.edges.some((e) => e.kind === 'attach' && e.from === n.id)));
   return mine.map((n) => {
     const e = c.edges.find((x) => x.kind === 'attach' && x.from === n.id), t = e && e.to !== 'env' ? node(c, e.to) : undefined;
-    return { name: n.name, values: Object.fromEntries(Object.entries(n.values ?? {}).map(([k, v]) => [k, String(v ?? '')])), on: t?.kind === 'offering' ? t.name : '' };
+    return { name: n.name, values: Object.fromEntries(Object.entries(n.values ?? {}).map(([k, v]) => [k, String(v ?? '')])), on: t?.kind === 'offering' ? t.name : '', ...(n.offering ? { offering: n.offering } : {}) };
   });
 }
 // cold test 14 C2: the Attach question the draft keeps asking: the first unattached block (ids, in draft order) not set

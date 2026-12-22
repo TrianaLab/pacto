@@ -1158,7 +1158,7 @@ func fleetEntitiesHandler(q *fleet.Query, link bool, installation func(context.C
 		}
 		r, err := jsonResult(withNextCursor(v, pg, nextOf(res.NextOffset), res.NextOffset != nil))
 		if err == nil {
-			r = listExtras(r, q, f.Kinds, res)
+			r = listExtras(r, q, f.Kinds, f.Consumable, res)
 		}
 		return r, nil, err
 	}
@@ -1166,12 +1166,15 @@ func fleetEntitiesHandler(q *fleet.Query, link bool, installation func(context.C
 
 // listExtras adds a list's summary line (repositories) and, on a server that
 // reads only folders and found nothing, the restart that reads a registry.
-func listExtras(r *mcpsdk.CallToolResult, q *fleet.Query, kinds []fleet.EntityKind, res *fleet.EntityList) *mcpsdk.CallToolResult {
+func listExtras(r *mcpsdk.CallToolResult, q *fleet.Query, kinds []fleet.EntityKind, consumable bool, res *fleet.EntityList) *mcpsdk.CallToolResult {
 	if slices.Contains(kinds, fleet.KindRepository) {
 		r = withKey(r, "summary", repositorySummary(res))
 	}
-	if res.Total == 0 && q.ReadsOnlyFolders() {
+	switch {
+	case res.Total == 0 && q.ReadsOnlyFolders():
 		r = withKey(r, "next", noRegistryNext)
+	case res.Total == 0 && consumable:
+		r = withKey(r, "next", fleet.NoneConsumableNextMCP)
 	}
 	return r
 }

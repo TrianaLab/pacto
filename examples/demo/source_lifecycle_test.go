@@ -216,6 +216,27 @@ func TestDemoRequestRefusesSecond(t *testing.T) {
 	}
 }
 
+// TestDemoRequestDetach: the builder's Detach of a configuration a service
+// uses plans in the tab as its next version without it.
+func TestDemoRequestDetach(t *testing.T) {
+	w, _ := newDemoRequestWriter(t)
+	p, _, err := w.Plan(nil, nil, block.Change{Kind: block.KindService, Name: "gift-cards", Edit: &block.Edit{Set: map[string]any{"remove_configuration_refs": []any{"database"}}}})
+	if d := string(p.Declarations); err != nil || strings.Contains(d, "name: database") {
+		t.Fatalf("plan: %s %v", d, err)
+	}
+}
+
+// TestDemoRequestDetachEnvValues: a detached configuration leaves the
+// environment values files with it, so the next version stays valid.
+func TestDemoRequestDetachEnvValues(t *testing.T) {
+	files := map[string][]byte{contractFile: []byte("pactoVersion: \"2.4\"\nservice:\n  name: shop\n  version: 1.0.0\nconfigurations:\n  - name: route\n    ref: oci://r/route:1.0.0\nenvironments:\n  - name: test\n    file: environments/test.yaml\n"),
+		"environments/test.yaml": []byte("route:\n  host: a.example.com\nother:\n  x: 1\n")}
+	p, err := requestDraft(files, block.Change{Kind: block.KindService, Name: "shop", Edit: &block.Edit{Set: map[string]any{"remove_configuration_refs": []any{"route"}}}}, nil, nil)
+	if got := string(p.Files["environments/test.yaml"]); err != nil || strings.Contains(got, "route") || !strings.Contains(got, "other") || strings.Contains(string(p.Declarations), "name: route") {
+		t.Fatalf("plan: %q %s %v", got, p.Declarations, err)
+	}
+}
+
 // TestDemoRequestOwnFields (cold test 5 C12): the builder's edit of a
 // service's own fields (owner, domain and interfaces) plans in the tab as
 // pacto_edit plans it.

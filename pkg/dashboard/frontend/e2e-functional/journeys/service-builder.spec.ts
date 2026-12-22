@@ -262,18 +262,30 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(r).toContainText(/edge-gateway (belongs to .+, who do not need to sign: a route is owned by the service the gateway sends traffic to|has no owner Pacto can read; nobody needs to sign the route)/);
   });
 
+  test('[UC-SERVICE-BUILD] edge: removing a block that goes on nothing leaves no stale refusal of it behind', async ({ page }) => {
+    await open(page, BUILD); await ready(page);
+    await view(page).locator('.cb-pal summary, .cb-pal button').filter({ hasText: /^Data/ }).first().click();
+    await view(page).locator('.cb-pal button').filter({ hasText: /^backup/ }).first().click();
+    await expect(view(page).locator('[data-cb-remove]')).toBeVisible();
+    await page.waitForTimeout(2500); // the check of the draft answers, refusing the loose backup
+    await view(page).locator('[data-cb-remove]').click();
+    // at once: the answer about a block that is gone never shows as an error
+    expect(await view(page).locator('[role=alert]').filter({ hasText: 'goes on nothing yet' }).count()).toBe(0);
+  });
+
   test('[UC-SERVICE-BUILD] edge: M12 the service drawing\'s labels stay readable on screen', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await open(page, `#/services/${SVC}`);
     const svg = view(page).locator('.iso-stage svg.iso-svg').first();
     await expect(svg.locator('.iso-n .pl').first()).toBeAttached({ timeout: 30_000 });
     await page.waitForTimeout(600);
-    // a model's name and a platform's name at least 11.5 px, a kind line and a line's label at least 10 px
-    const sizes = await svg.evaluate((s) => [...s.querySelectorAll<SVGTextElement>('.iso-n .pl:not(.hide) > text, .iso-e .lb:not(.hide) text, .iso-p text')]
+    // a model's name and a platform's name at least 11.5 px, a kind line and a line's label at least 10 px, once the
+    // drawing settles (its label scale follows the framing a frame or two later, later on a busy machine)
+    const read = () => svg.evaluate((s) => [...s.querySelectorAll<SVGTextElement>('.iso-n .pl:not(.hide) > text, .iso-e .lb:not(.hide) text, .iso-p text')]
       .filter((t) => { const c = getComputedStyle(t); return c.display !== 'none' && c.visibility !== 'hidden' && t.getBoundingClientRect().width > 0; })
       .map((t) => { const m = t.getScreenCTM()!; return { t: t.textContent, min: t.matches('.k, .lb text') ? 10 : 11.5, px: Math.round(parseFloat(getComputedStyle(t).fontSize) * Math.hypot(m.c, m.d) * 10) / 10 }; }));
-    expect(sizes.length, 'labels show').toBeGreaterThan(0);
-    expect(sizes.filter((x) => x.px < x.min), 'none smaller').toEqual([]);
+    await expect.poll(async () => (await read()).length, { message: 'labels show', timeout: 15_000 }).toBeGreaterThan(0);
+    await expect.poll(async () => (await read()).filter((x) => x.px < x.min), { message: 'none smaller', timeout: 8_000 }).toEqual([]);
   });
 
   test('[UC-SERVICE-BUILD] happy: detach a connection that runs today, see it in the changes, and undo it', async ({ page }) => {
@@ -451,7 +463,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await c.click(gp);
     await expect(view(page).locator('h1'), 'the new service is the one it builds').toHaveText(/^Editing /);
     await view(page).locator('[name="svc.name"]').fill('e2e-gp-svc'); await view(page).locator('[name="svc.name"]').press('Tab');
-    await view(page).locator('[name="svc.owner"]').fill('payments'); await view(page).locator('[name="svc.owner"]').press('Tab');
+    await view(page).locator('[name="svc.owner"]').selectOption('payments', { force: true }); // U04: picked from the known teams
     await expect(view(page).locator('h1')).toHaveText('Editing e2e-gp-svc');
     await c.click(view(page).locator('[data-cf-review]'));
     const d = page.locator('[data-cf-drawer]');
@@ -470,6 +482,8 @@ test.describe('UC-SERVICE-BUILD', () => {
     const back = await page.evaluate(() => location.hash);
     await page.evaluate(() => { location.hash = '#/'; }); await settled(page);
     await page.evaluate((h) => { location.hash = h; }, back);
+    // U29: Build a service asks Which service? and offers the unfinished new one to continue, never resuming it on its own
+    await view(page).locator('[data-cb-resume="payments-new-service"]').click();
     await expect(view(page).locator('h1')).toHaveText('Editing payments-new-service', { timeout: 30_000 });
     await expect(view(page).locator('[data-cb-reading]'), 'the controls say they are not ready yet').toHaveCount(0, { timeout: 60_000 });
     await expect(view(page).locator('.cb-app')).not.toHaveClass(/cb-wait/);
@@ -500,7 +514,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await open(page, `#/build/service?env=${ENV}`);
     await view(page).locator('[data-cb-start="scratch"]').click();
     await view(page).locator('[name="svc.name"]').fill(NAME); await view(page).locator('[name="svc.name"]').press('Tab');
-    await view(page).locator('[name="svc.owner"]').fill('payments'); await view(page).locator('[name="svc.owner"]').press('Tab');
+    await view(page).locator('[name="svc.owner"]').selectOption('payments', { force: true }); // U04: picked from the known teams
     await view(page).locator('[data-cf-review]').click();
     const d = page.locator('[data-cf-drawer]');
     await expect(d.locator('[data-cf-verdict="ok"], [data-cf-verdict="warn"]')).toBeVisible({ timeout: 20_000 });
@@ -561,8 +575,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     // built in Build: what Pacto found running, declared and signed (in the same page: the demo's engine keeps what it
     // publishes until a reload)
     const go = async (h: string) => { await page.evaluate((x) => { location.hash = x; }, h); await settled(page); };
-    await go('#/build/new?goal=offer&step=1');
-    await view(page).locator('[data-cfpick="found|s3-bucket"]').click();
+    await go('#/build/offer/s3-bucket?accept=1');
     const d = page.getByRole('dialog');
     await d.locator('[data-declf="owner"]').fill('payments');
     await d.locator('[data-declare-plan]').click();
@@ -636,10 +649,10 @@ test.describe('UC-SERVICE-BUILD', () => {
     await open(page, `#/services/${SVC}?edit=1&find=database`);
     await expect(view(page).locator('[data-cb-pq]')).toHaveValue('database');
     await expect(view(page).locator('[data-cb-pal="off:postgresql"]'), 'B5: database finds postgresql').toBeVisible({ timeout: 20_000 });
-    // the palette: Change, Add a database and Preview a change
+    // the palette: Change, Add a database and Try in a temporary environment (U19: the builder's name)
     await open(page, `#/services/${SVC}`);
     await page.locator('#top-search').click();
-    for (const [q, t] of [['change', `Change ${SVC}`], ['database', `Add a database to ${SVC}`], ['preview', `Preview a change to ${SVC}`]]) {
+    for (const [q, t] of [['change', `Change ${SVC}`], ['database', `Add a database to ${SVC}`], ['preview', `Try in a temporary environment: ${SVC}`]]) {
       await page.locator('#sq').fill(q);
       await expect(page.locator('#sres [role=option]').filter({ hasText: t }).first(), q).toBeVisible({ timeout: 10_000 });
     }

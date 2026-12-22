@@ -585,7 +585,7 @@ routes:
     actions:
       - Ask an agent
       - '{ } Code'
-      - Review and publish
+      - See the changes
   - id: offering-create
     dashboard: '#/offerings/postgresql/request'
     landmarks:
@@ -593,10 +593,10 @@ routes:
         heading: h1
         aboveFold: true
       - id: which-service
-        heading: h2:Which service?
+        heading: h2:Which service gets postgresql?
         aboveFold: true
     actions:
-      - Nothing to publish
+      - From scratch…
   - id: golden-path
     dashboard: '#/golden-paths/http-service'
     landmarks:
@@ -684,7 +684,7 @@ routes:
         heading: h2:Which service?
         aboveFold: true
     actions:
-      - Nothing to publish
+      - From scratch…
   - id: build-service-one
     dashboard: '#/build/service/payments-webhooks?env=test'
     landmarks:

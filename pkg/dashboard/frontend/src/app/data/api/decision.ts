@@ -7,8 +7,8 @@ import { approvalLine, teamsOf } from '../approvalRule.ts';
 import { readEnvironments } from './fleet.ts';
 import { api, type DeliveryEnvironments, type DeliveryInbox, type DeliveryHistory, type DeliveryOperation, type DeliveryBlame, type DeliveryLifecycle, type DeliveryCaller, type DeliveryTrust, type DeliveryProgress } from '../../../lib/api.ts';
 import { W } from '../../kit/words.ts';
-import { cached } from '../core.ts';
-import { prereqsAt } from './databox.ts';
+import { ask, cached } from '../core.ts';
+import { prereqsAt, gateFactsOf, withFacts, type GateFacts } from './databox.ts';
 import { openSaid } from '../prereq.ts';
 import { actor } from '../../../lib/session.svelte.ts';
 import { localStamp, plural, decisionHref, short } from '../../kit/kit.ts';
@@ -41,7 +41,7 @@ export function locate(id: string, env: Env, inbox: DeliveryInbox | null): { ns:
 }
 // which source judges a signer, in words (the read's ruleSource)
 const RULE_W: Record<string, string> = { rule: 'the installation\'s publisher rule', policy: 'the signed publisher policy', none: 'none: only a person\'s pin accepts a signer', unknown: 'unknown: Pacto could not read the publisher trust config' };
-export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: DeliveryBlame | null, more: { callers?: string[] | null; caller?: DeliveryCaller | null; trust?: DeliveryTrust | null; item?: Pick<Held, 'consumers'> | null } = {}): DecisionM {
+export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: DeliveryBlame | null, more: { callers?: string[] | null; caller?: DeliveryCaller | null; trust?: DeliveryTrust | null; item?: Pick<Held, 'consumers'> | null; facts?: GateFacts | null } = {}): DecisionM {
   const op = A.operation!;
   const ns = op.metadata.namespace ?? '', name = op.metadata.name ?? '', s = op.status, plan = s.plan;
   const row = env.environments?.find((r) => r.namespace === ns && r.stage === op.spec.stage);
@@ -66,11 +66,15 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   const prose = (t: string) => t.replace(/sha256:[0-9a-f]{6,}/g, ver || 'this artifact');
   const title = raise ? `${svc} promotes automatically into ${where0}` : type === `${T}rollback` ? `Roll ${svc} back${ver ? ' to ' + ver : ''} in ${where0}` : type === `${T}trust` ? `A new signer for ${svc}` : type === `${T}restore` ? `Restore ${svc} in ${where0}` : type === `${T}backup` ? `Back up ${svc} in ${where0}` : d2 ? `${d2.noun} of ${svc} in ${where0}` : `${what} to ${where0}`;
   const mayDecide = may.has('approve') || may.has('accept-unknown');
+  // cold test 16 C3: the ONE delivery-state record the headline, the attribution and the main action read: who approved it
+  // (the person, never the promoter that proposed it), and while it moves "Moving test to 1.9.0, approved by Alice"
+  const approver = [...new Set((s.approvals ?? []).filter((a) => a.decision === 'approve' || a.decision === 'accept-unknown').map((a) => actorWord(a.by)))].join(', ');
+  const movingSaid = `Moving ${where0} to ${ver || svc}${approver ? `, approved by ${approver}` : ''}`;
   const status = waiting ? (mayDecide ? 'Waiting for you.' : 'Waiting for a person.')
     : st === 'done' && d2 ? `Done${s.times?.finished ? ' at ' + localStamp(s.times.finished) : ''}: ${actorWord(op.spec.actor.user)} ${d2.past} ${svc} in ${where0}.`
     : st === 'done' ? `Done${s.times?.finished ? ' at ' + localStamp(s.times.finished) : ''}: ${what} moved into ${where0}${s.verification ? ', ' + s.verification.toLowerCase() : ''}.`
       : gone ? `Withdrawn${s.times?.finished ? ' at ' + localStamp(s.times.finished) : ''}: nothing changed on the Stage.`
-      : st === 'failed' ? `${s.outcome}: ${s.message || s.reason || 'nothing changed on the Stage'}.` : `${s.phase || 'Pending'}: ${s.message || 'Pacto is moving it'}.`;
+      : st === 'failed' ? `${s.outcome}: ${s.message || s.reason || 'nothing changed on the Stage'}.` : `${movingSaid}.`;
   const lad = M.ladders.find((l) => l.id === mv?.ladder) ?? M.ladders.find((l) => l.path.includes(where0));
   const path = lad ? lad.path : [where0];
   const ri = path.indexOf(where0);
@@ -96,13 +100,17 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   // promoter read its budget (another service's low budget on the same step never holds this one)
   const left = row?.errorBudget?.remaining;
   // the one gate evaluator (decisionChecklist) judges the step's gates for this change, as its confirm dialog does
-  const gates = d2 ? [] : stepGatesOf(M.ladders, where0, mv?.ladder);
+  // cold test 16 C4: with the service's readiness and open vulnerabilities, so each gate says its value against its threshold
+  const gates = d2 ? [] : withFacts(stepGatesOf(M.ladders, where0, mv?.ladder), more.facts);
   const checks = d2 ? [] : decisionChecklist(A, gates, left, { svc, env: where0 });
   if (plan?.floor?.owners?.length) facts.push(['Approvals', `${(s.approvedTeams ?? []).length} of ${plural(plan.floor.owners.length, 'team')}: ${plan.floor.owners.join(', ')}`]);
   // the promoter's own proposal reads as Pacto's, after the step before passed
   facts.push([d2 ? 'Asked by' : 'Proposed by', s.actorClass === 'controller' || /:pacto-operator-delivery$/.test(op.spec.actor.user) ? (((prev) => (prev ? `Pacto, once ${prev} passed its gates` : 'Pacto, when the version was published'))(lad?.path[(lad?.path.indexOf(where0) ?? 0) - 1])) : actorWord(`${op.spec.actor.user}${op.spec.onBehalfOf ? ' on behalf of ' + op.spec.onBehalfOf.user : ''}`)]);
   // what runs there by its version, and who put it there in words (r4 M12); the digest stays in Details and the Code view
-  if (blame) facts.push(['Running now', `${row?.version || A.versions?.[blame.digest] || short(blame.digest) || 'unknown'}${blame.change?.actor ? ', put there by ' + actorWord(blame.change.actor) : ''}`]);
+  // cold test 16 C3: put there by the person who approved the change that put it there, else by who proposed it; while this
+  // change still moves, what runs is not settled, so the fact says it arrives (the page's line leaves it out)
+  const blamedBy = (() => { const c = blame?.change; const ap = [...new Set((c?.approvals ?? []).filter((a) => a.decision === 'approve').map((a) => actorWord(a.by)))].join(', '); return ap ? `approved by ${ap}` : c?.actor ? `put there by ${actorWord(c.actor)}` : ''; })();
+  if (blame) facts.push(['Running now', st === 'moving' ? `${ver || 'this version'} is arriving, ${approver ? `approved by ${approver}` : 'not verified yet'}` : `${row?.version || A.versions?.[blame.digest] || short(blame.digest) || 'unknown'}${blamedBy ? ', ' + blamedBy : ''}`]);
   const refusal = waiting && !may.has('approve') && !may.has('accept-unknown') ? A.decisionRefusal || '' : '';
   if (refusal) facts.push(['Your decision', refusal]);
   if (waiting) facts.push(signerOf(more.caller ?? null));
@@ -126,7 +134,9 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
     : mayDecide ? `Waiting for you because ${/did not raise|\bagent\b/i.test(q) ? 'an agent raised it and ' : ''}${where0} needs a person${owners.length ? ` from team ${owners.join(', ')}` : ''} to approve.`
     : `Waiting until ${rule}.`;
   // inside the undo window no second decision is offered
-  if (waiting) remember({ namespace: ns, name, service: svc, stage, toVersion: ver, to: where0, question: s.question || plan?.question, reason: s.reason, consumers, owners: plan?.floor?.owners, type, gates, ...(left != null ? { left } : {}) });
+  // to and from are the digests it moves between (cold test 16 C2: the environment's name here sent the confirm step's change
+  // summary to nothing); the environment is envOfHeld's
+  if (waiting) remember({ namespace: ns, name, service: svc, stage, toVersion: ver, fromVersion: (plan?.from && A.versions?.[plan.from]) || undefined, to: plan?.to || op.spec.params?.to, from: plan?.from || op.spec.params?.from, question: s.question || plan?.question, reason: s.reason, consumers, owners: plan?.floor?.owners, type, gates, ...(left != null ? { left } : {}) });
   const acts: [string, string][] = [];
   if (waiting && may.has('approve')) acts.push([`approve:${key}`, 'Approve']);
   if (waiting && may.has('accept-unknown')) acts.push([`accept:${key}`, 'Accept the unknown']);
@@ -136,18 +146,20 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   const from = plan?.from && A.versions?.[plan.from];
   if (dd === 'approved' || dd === 'rejected') { acts.length = 0; }
   return {
-    ns, name, title, svc, ver, env: where0, stage, asOf: env.asOf, stageHref: (row?.service || mv?.service) && (A.environment || row?.environment || mv?.environment) ? `#/stages/${encodeURIComponent(svc)}/${encodeURIComponent(where0)}` : '', st, status: dd ? `${sendingSaid(({ approved: 'approve', rejected: 'hold', withdrawn: 'withdraw' } as Record<string, string>)[dd])}.` : status, waits: dd ? '' : waits, why: dd ? `${what}: ${sendingSaid(({ approved: 'approve', rejected: 'hold', withdrawn: 'withdraw' } as Record<string, string>)[dd]).replace(/^Y/, 'y')}` : waiting ? `${what} waits for ${mayDecide ? 'your approval' : 'a person to approve it'} to move into ${where0}` : st === 'done' && d2 ? `${svc} ${d2.past.replace(/ of$/, '')} in ${where0}` : st === 'done' ? `${ver || svc} runs in ${where0}` : gone ? `${what} was withdrawn: it stays out of ${where0}` : st === 'failed' ? `${what}: ${(s.outcome || 'failed').toLowerCase()} in ${where0}` : `${what}: ${(s.phase || 'pending').toLowerCase()} into ${where0}`, where,
+    ns, name, title, svc, ver, env: where0, stage, asOf: env.asOf, stageHref: (row?.service || mv?.service) && (A.environment || row?.environment || mv?.environment) ? `#/stages/${encodeURIComponent(svc)}/${encodeURIComponent(where0)}` : '', st, status: dd ? `${sendingSaid(({ approved: 'approve', rejected: 'hold', withdrawn: 'withdraw' } as Record<string, string>)[dd])}.` : status, waits: dd ? '' : waits, why: dd ? `${what}: ${sendingSaid(({ approved: 'approve', rejected: 'hold', withdrawn: 'withdraw' } as Record<string, string>)[dd]).replace(/^Y/, 'y')}` : waiting ? `${what} waits for ${mayDecide ? 'your approval' : 'a person to approve it'} to move into ${where0}` : st === 'done' && d2 ? `${svc} ${d2.past.replace(/ of$/, '')} in ${where0}` : st === 'done' ? `${ver || svc} runs in ${where0}` : gone ? `${what} was withdrawn: it stays out of ${where0}` : st === 'failed' ? `${what}: ${(s.outcome || 'failed').toLowerCase()} in ${where0}` : movingSaid, where,
     plan: !waiting ? [] : [raise ? `${svc} promotes into ${where0} with no person once its gates pass` : oneOff ? `${title} runs once ${rule}` : `${what} moves into ${where0} once ${plan?.floor?.owners?.length ? 'a person in every team asked approves' : 'a person approves'}`, ...(raise && q ? [prose(q)] : []), ...(s.times?.approvalDeadline ? [`If nobody decides by ${localStamp(s.times.approvalDeadline)}, it concludes Expired and nothing changes on the Stage`] : [])],
     impact: raise ? `Future ${where0} promotions of ${svc} run without a person after verification.` : oneOff ? `${title}${target ? ` acts on ${target}` : ''}; no version moves, so its consumers keep calling the version that runs.` : cw.impact,
     facts, checks, ...(gates.length ? { count: checkCount(gates) } : {}), whyYou, refusal, acts, withdraw: may.has('cancel') ? `withdraw:${key}` : '', withdrawn: gone, op, ...(waiting && !mayDecide && !raise ? { asked: { teams, line: rule, me: refusal === 'OwnChange' ? op.spec.actor.user : '' } } : {}),
+    ...(/\/promote$/.test(type) ? { move: { namespace: ns, name, service: svc, stage, to: plan?.to || s.pointer?.after || op.spec.params?.to, from: plan?.from || s.pointer?.before || op.spec.params?.from, toVersion: ver, fromVersion: from || undefined } } : {}),
     breaks: from && ver && from !== ver ? `#/services/${encodeURIComponent(svc)}/contract?compare=${encodeURIComponent(from)}..${encodeURIComponent(ver)}` : '',
   };
 }
 // handoverOf: a done step hands over to the next one (cold test 4 C2): the waiting decision of the same service and version
 // in another environment, in words from the data ("Test is done; prod now needs your approval"). Cold test 15 C3: an approved
 // step that is still moving hands over too, so the page after Approve always says what comes next: the next decision when
-// one waits, else the next environment's Stage, which the version reaches after its gate. null when nothing comes next.
-export function handoverOf(D: Pick<DecisionM, 'st' | 'svc' | 'ver' | 'env' | 'ns' | 'name'> & { where?: readonly Pick<Station, 'name'>[] }, inbox: Pick<DeliveryInbox, 'held'> | null, envOf: (h: Held) => string): { text: string; href: string; env: string; sub: string; label: string } | null {
+// one waits, else where it goes next with no action (cold test 16 C3: an action shows only once it can be taken). null when
+// nothing comes next.
+export function handoverOf(D: Pick<DecisionM, 'st' | 'svc' | 'ver' | 'env' | 'ns' | 'name'> & { where?: readonly Pick<Station, 'name'>[] }, inbox: Pick<DeliveryInbox, 'held'> | null, envOf: (h: Held) => string): { text: string; href: string; env: string; sub: string; label: 'Open the next decision' | '' } | null {
   if ((D.st !== 'done' && D.st !== 'moving') || !D.ver) return null;
   const Env = `${D.env.charAt(0).toUpperCase()}${D.env.slice(1)} ${D.st === 'done' ? 'is done' : `is moving to ${D.ver}`}`;
   const hs = (inbox?.held ?? []).filter((h) => h.service === D.svc && h.toVersion === D.ver && !(h.namespace === D.ns && h.name === D.name));
@@ -155,7 +167,9 @@ export function handoverOf(D: Pick<DecisionM, 'st' | 'svc' | 'ver' | 'env' | 'ns
   if (h) return { text: `${Env}; ${envOf(h)} now needs ${h.readOnly ? 'a person\'s approval' : 'your approval'}`, href: decisionHref(h.namespace, h.name), env: envOf(h), sub: h.readOnly ? 'waits for a person to approve' : 'waits for your approval', label: 'Open the next decision' };
   const w = D.where ?? [], i = w.findIndex((s) => s.name === D.env), nx = i >= 0 ? w[i + 1]?.name : '';
   if (D.st !== 'moving' || !nx) return null;
-  return { text: `${Env}; ${nx} comes next, after its gate`, href: `#/stages/${encodeURIComponent(D.svc)}/${encodeURIComponent(nx)}`, env: nx, sub: 'next, after its gate', label: `Open the Stage ${D.svc} in ${nx}` };
+  // cold test 16 C3: nothing can be done in the next environment yet, so no action is offered: the next action appears once
+  // it is actionable, and it always reads Open the next decision
+  return { text: `${Env}; ${nx} comes next, after its gate`, href: '', env: nx, sub: 'next, after its gate', label: '' };
 }
 // withHandover: the next environment's box reads the same state as the heading above it (cold test 12 M1: never "next, after
 // its gate" under "prod now needs your approval")
@@ -214,20 +228,30 @@ export async function readDecision(id: string): Promise<DecisionM | null> {
   if (!A?.operation) A = at?.gone ?? null;
   if (!at) return null;
   if (!A?.operation) return null;
-  const [blame, trust] = await Promise.all([(A.operation.spec.stage ? api.deliveryBlame(at.ns, A.operation.spec.stage) : Promise.resolve(null)).catch(() => null), cached('dlv:trust', () => api.deliveryTrust({ limit: 1 })).catch(() => null), readCaller()]);
+  // cold test 16 M6 (15 C8): every read the page needs once it has the operation runs at once, never one after another
   const item = inbox?.held?.find((x) => x.namespace === at.ns && x.name === at.name) ?? null;
-  // the change's own Stage row, for its error budget: the first page of environments may not hold it
-  const st0 = A.operation.spec.stage, mine = (r: { namespace?: string; stage?: string }) => r.namespace === at.ns && r.stage === st0;
-  const own = env.environments?.find(mine) ?? (st0 ? (await api.deliveryEnvironments({ service: item?.service || st0, environment: A.environment || undefined }).catch(() => null))?.environments?.find(mine) : undefined);
+  const op = A.operation, st0 = op.spec.stage, mine = (r: { namespace?: string; stage?: string }) => r.namespace === at.ns && r.stage === st0;
+  const svc0 = item?.service || env.environments?.find(mine)?.service || env.moving?.find((m) => m.namespace === at.ns && m.name === at.name)?.service || st0 || '';
+  const sp = op.status, to = sp.plan?.to || sp.pointer?.after || op.spec.params?.to;
+  const named = !!(sp.plan?.floor?.consumers?.length || item?.consumers?.length);
+  const [blame, trust, , own, facts, callers, refused, pre] = await Promise.all([
+    (st0 ? api.deliveryBlame(at.ns, st0) : Promise.resolve(null)).catch(() => null),
+    cached('dlv:trust', () => api.deliveryTrust({ limit: 1 })).catch(() => null),
+    readCaller(),
+    // the change's own Stage row, for its error budget: the first page of environments may not hold it
+    env.environments?.find(mine) ?? (st0 ? api.deliveryEnvironments({ service: item?.service || st0, environment: A.environment || undefined }).then((x) => x?.environments?.find(mine), () => undefined) : Promise.resolve(undefined)),
+    gateFactsOf(svc0, sp.plan?.to || op.spec.params?.to).catch(() => null),
+    // a decision that names no consumer says who the fleet sees calling the service (consumerWords)
+    named ? Promise.resolve(undefined) : fleetCallers(svc0).catch(() => null),
+    refusedOn(op, svc0),
+    // cold test 15 C1: a delivered change says what it still needs outside Pacto beside "verified", from the one rule
+    sp.outcome === 'Succeeded' ? prereqsAt(svc0, to, [A.environment || env.environments?.find(mine)?.environment || at.ns]).catch(() => []) : Promise.resolve([]),
+  ]);
   if (own && !env.environments?.some(mine)) env = { ...env, environments: [...(env.environments ?? []), own] };
-  const D0 = decisionOf(A, model, env, blame, { caller: callerNow(), trust, item });
-  // a decision that names no consumer says who the fleet sees calling the service (consumerWords)
-  const D = D0 && !(A.operation.status.plan?.floor?.consumers?.length || item?.consumers?.length) ? decisionOf(A, model, env, blame, { callers: await fleetCallers(D0.svc), caller: callerNow(), trust, item }) : D0;
+  const D = decisionOf(A, model, env, blame, { ...(callers !== undefined ? { callers } : {}), caller: callerNow(), trust, item, facts });
   const next = D && handoverOf(D, inbox, envOfHeld);
-  // cold test 15 C1: a delivered change says what it still needs outside Pacto beside "verified", from the one rule
-  const sp = A.operation.status, to = sp.plan?.to || sp.pointer?.after || A.operation.spec.params?.to;
-  const open = D?.st === 'done' ? openSaid(await prereqsAt(D.svc, to, [D.env]).catch(() => [])) : '';
-  return D && { ...D, status: open ? D.status.replace(/\.$/, `, ${open}.`) : D.status, refused: await refusedOn(A.operation, D.svc), next, where: withHandover(D.where, next) };
+  const open = D?.st === 'done' ? openSaid(pre) : '';
+  return D && { ...D, status: open ? D.status.replace(/\.$/, `, ${open}.`) : D.status, refused, next, where: withHandover(D.where, next) };
 }
 // The running artifact's lifecycle on one Stage in words: when it arrived, whether it verified here, its newest re-check,
 // whether it was offered downstream and whether it is signed. An answer Pacto could not read stays out.
@@ -271,7 +295,7 @@ export async function readStage(svc: string, envName: string): Promise<StageM> {
   const rows = (env.environments ?? []).filter((r) => r.service === svc && r.environment === envName);
   const r0 = rows[0], ver = r0?.version;
   const [H, life, progress] = r0 ? await Promise.all([
-    api.deliveryHistory(r0.namespace, r0.stage).catch(() => null),
+    ask('deliveryHistory', r0.namespace, r0.stage).catch(() => null),
     ver ? api.deliveryLifecycle({ service: svc, version: ver }).catch(() => null) : null,
     api.deliveryProgress(r0.namespace, r0.stage).catch(() => null),
   ]) : [null, null, null];

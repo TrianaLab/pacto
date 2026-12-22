@@ -530,6 +530,15 @@ var consumableExclusions = []struct{ reason, why, fix, code string }{
 		"switch them to federated identity, or list them in platform.environments.allowStaticCredentials", string(refusal.StaticCredentialsRefused)},
 }
 
+// NoneConsumable is what every surface says of a consumable list that holds
+// nothing, with the listing that does show the catalog (cold test r16 C23).
+const NoneConsumable = "No offering is consumable in this view: pacto block list --kind offering (" + NoneConsumableNextMCP +
+	") lists every offering the catalog holds, whatever its acceptance, and a block plan checks the one you pick"
+
+// NoneConsumableNextMCP is the call an agent makes after an empty
+// consumable list.
+const NoneConsumableNextMCP = `pacto_block_list {"kind":"offering"}`
+
 // maxConsumableNames bounds the offerings a consumable limitation names.
 const maxConsumableNames = 3
 
