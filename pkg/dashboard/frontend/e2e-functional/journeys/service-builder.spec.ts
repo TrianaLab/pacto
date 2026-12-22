@@ -262,6 +262,17 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(r).toContainText(/edge-gateway (belongs to .+, who do not need to sign: a route is owned by the service the gateway sends traffic to|has no owner Pacto can read; nobody needs to sign the route)/);
   });
 
+  test('[UC-SERVICE-BUILD] edge: removing a block that goes on nothing leaves no stale refusal of it behind', async ({ page }) => {
+    await open(page, BUILD); await ready(page);
+    await view(page).locator('.cb-pal summary, .cb-pal button').filter({ hasText: /^Data/ }).first().click();
+    await view(page).locator('.cb-pal button').filter({ hasText: /^backup/ }).first().click();
+    await expect(view(page).locator('[data-cb-remove]')).toBeVisible();
+    await page.waitForTimeout(2500); // the check of the draft answers, refusing the loose backup
+    await view(page).locator('[data-cb-remove]').click();
+    // at once: the answer about a block that is gone never shows as an error
+    expect(await view(page).locator('[role=alert]').filter({ hasText: 'goes on nothing yet' }).count()).toBe(0);
+  });
+
   test('[UC-SERVICE-BUILD] edge: M12 the service drawing\'s labels stay readable on screen', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await open(page, `#/services/${SVC}`);

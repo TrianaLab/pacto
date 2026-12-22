@@ -400,7 +400,8 @@
   // ── live refusals: the same plans, read again 400 ms after each change, mark the blocks they refuse ──
   const probe = createBlockFlow(changes, { named: true });
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const queuePlan = () => { clearTimeout(timer); timer = setTimeout(() => { if (sentences.length) void probe.preview(); else probe.reset(); }, 400); };
+  // an edit makes the last check's answer stale at once (a block it refused may be gone): it clears, and checks again shortly
+  const queuePlan = () => { clearTimeout(timer); probe.reset(); timer = setTimeout(() => { if (sentences.length) void probe.preview(); else probe.reset(); }, 400); };
   // a required value the block's panel already asks for (Fill in …, data-cb-missing) and the changes name (blocked): the
   // plan's refusal of the same value says it again with no way forward, so it shows only where the builder cannot see it
   const missKeys = $derived(new Set(missingOf(c, offs, true).flatMap((x) => x.keys)));
