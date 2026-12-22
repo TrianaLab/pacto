@@ -7,9 +7,9 @@
 pactoVersion: "2.6"
 service:
   name: gateway
-  version: 1.0.0
+  version: 1.0.1
   offering: gateway
-  summary: One shared entry point for outside traffic, which the routes of many services use
+  summary: Makes a gateway of your own, the entry point that outside traffic takes to the services routed through it
   owner:
     team: platform
   implements:

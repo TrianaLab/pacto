@@ -756,7 +756,8 @@ export function attachTag(offering: string | undefined, pairs: readonly AttachPa
 // never reads as the way to route through a shared one (shared: how many shared gateways the list offers)
 export function factOf(o: Pick<Off, 'n' | 'iface' | 'owner'> & { fam?: string; cat?: string }, pairs: readonly AttachPair[], shared = 0): string {
   if (shared && offModel(o as Off, o.n) === 'offering-gateway') return 'Creates a new gateway of your own. To route through a shared one, pick it under Shared gateways';
-  return attachTag(o.n, pairs) || (o.iface ? 'The platform creates one for each service that uses it' : `Shared: ${o.owner ? `${o.owner} runs` : 'there is'} one for every service that uses it`);
+  // R18-32 (RC25): every entry says when to pick it, from the same record, so cache and redis read apart at a glance
+  return attachTag(o.n, pairs) || (o.iface ? 'Pick it when the service needs one of its own: the platform creates one for each service that uses it' : `Pick it to share the one ${o.owner ? `${o.owner} runs` : 'that runs'} with every service that uses it`);
 }
 export function attachTip(offering: string | undefined, pairs: readonly AttachPair[]): string {
   const to = attachesTo(offering, pairs);
@@ -1181,6 +1182,19 @@ export function routeApartCheck(route: string, gw: { name: string; owner: string
 }
 // sign: false where Who publishes already says why the gateway's team does not sign (the builder's review), so the
 // sign-off is said once (cold test 5)
+// R18-56 (RC25): what a backup block is, from its own values: what it backs up, when and for how long, the line its
+// details panel leads with (never the database's environment variables, which belong to the block it backs up)
+export function backupLine(b: Pick<CNode, 'name' | 'values'>, target = ''): string {
+  const s = b.values?.schedule ?? '', w = s ? cronWords(s) : '';
+  return `${b.name}${target ? ` backs up ${target}` : ' backs up nothing yet'}${s ? `, ${w ? w.replace(/^E/, 'e').replace(/^O/, 'o') : `on the schedule ${s} (UTC)`}` : ''}${b.values?.retentionDays ? `, kept ${b.values.retentionDays} days` : ''}`;
+}
+// R18-63 (RC25): a shared gateway's Add-list entry says who runs it, why one team runs it for everyone and which hosts its
+// certificate covers, from its fleet record (gwFacts), so a newcomer is not surprised that one team holds the company's gateway
+export function sharedGwLine(name: string, gw: Partial<GwFacts> | undefined, svc: string): string {
+  const who = gw?.owner ? `run by ${gw.owner} for every team, so one team keeps its address and certificate` : 'shared by every team';
+  const certs = gw?.certs?.length ? `; its certificate covers ${andList([...gw.certs])}` : '';
+  return `Shared gateway ${who}${certs}. Routes ${svc || 'the service'} through ${name}`;
+}
 export function gatewayNote(gw: { name: string; owner: string; envs: readonly string[] }, svc: { name: string; envs: readonly string[] }, sign = true): string {
   const who = !sign ? '' : gw.owner ? routeSign(gw) : `${gw.name} has no owner Pacto can read; nobody needs to sign the route`;
   const apart = apartOf(gw, svc) ? `${gw.name} runs only in ${andList([...gw.envs])} and ${svc.name} in ${andList([...svc.envs])}: the route serves no environment both run in` : '';

@@ -361,11 +361,11 @@ describe('the canvas model (#452 Lane M)', () => {
 
   it('cold test 5 M2: each Add list entry says what it is from catalog data, so cache and redis read apart', () => {
     expect(factOf({ n: 'backup' }, PAIRS)).toMatch(/^attaches to /);
-    expect(factOf({ n: 'cache', iface: 'cache', owner: 'platform' }, PAIRS)).toBe('The platform creates one for each service that uses it');
+    expect(factOf({ n: 'cache', iface: 'cache', owner: 'platform' }, PAIRS)).toBe('Pick it when the service needs one of its own: the platform creates one for each service that uses it');
     // U41: beside shared gateways a gateway offering says it makes a new one, never the way to route through a shared one
     expect(factOf({ n: 'gateway', fam: 'gateway', iface: 'gateway' }, PAIRS, 2)).toBe('Creates a new gateway of your own. To route through a shared one, pick it under Shared gateways');
-    expect(factOf({ n: 'gateway', fam: 'gateway', iface: 'gateway' }, PAIRS)).toBe('The platform creates one for each service that uses it');
-    expect(factOf({ n: 'redis', owner: 'infra-data' }, PAIRS)).toBe('Shared: infra-data runs one for every service that uses it');
+    expect(factOf({ n: 'gateway', fam: 'gateway', iface: 'gateway' }, PAIRS)).toBe('Pick it when the service needs one of its own: the platform creates one for each service that uses it');
+    expect(factOf({ n: 'redis', owner: 'infra-data' }, PAIRS)).toBe('Pick it to share the one infra-data runs with every service that uses it');
   });
 
   it('cold test 5 C3: every block stands by the way traffic flows: a shared gateway, routed to or named by a route, stands with what calls the service', () => {

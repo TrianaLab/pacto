@@ -135,28 +135,14 @@ test.describe('UC-SERVICE-BUILD', () => {
     const picker = view(page).locator('[data-cb-picker]');
     await expect(picker).toContainText('Attach certificate to');
     await expect(picker.locator('[data-cb-choice]').first(), 'the likeliest first').toHaveAttribute('data-cb-choice', 'postgresql');
-    // Not now leaves it unattached: the panel and the review say the same one instruction
+    // V30 / R18-44 (unified audit round 2): it asks before anything is placed, so Not now adds nothing and no orphan block
+    // waits on the drawing
     await picker.locator('[data-cb-pickcancel]').click();
-    await expect(view(page).locator('[data-cf-review]')).toBeDisabled();
-    await expect(view(page).locator('[data-cf-review] ~ [data-act-why]')).toContainText('certificate goes on nothing yet: attach it to postgresql');
-    // cold test 13 C1: whether it is attached is read from the draft, never from the moment it was placed: leave and come
-    // back (a reload of the draft) and Your changes still lists it once, with its one Attach to
-    const back = await page.evaluate(() => location.hash);
-    await page.evaluate(() => { location.hash = '#/'; }); await settled(page);
-    await page.evaluate((h) => { location.hash = h; }, back); await ready(page);
-    const row = view(page).locator('[data-cb-changes] li', { hasText: 'certificate goes on nothing yet' });
-    await expect(row).toHaveCount(1, { timeout: 20_000 });
-    await expect(row.locator('[data-cb-attachpick]'), 'one Attach to on its row').toHaveCount(1);
-    await expect(view(page).locator('.cb-side').getByText('goes on nothing yet'), 'said once in Your changes').toHaveCount(1);
-    // a click on the item selects the block: its panel says the same sentence and carries the same one action
-    await row.locator('[data-cb-item]').click();
-    await expect(view(page).locator('[data-cb-attaches]')).toContainText('certificate goes on nothing yet: attach it to postgresql');
-    await expect(view(page).locator('[data-cb-attachpick]')).toHaveCount(1);
-    // cold test 13 C4: the target first; its host and issuer are not asked for until it goes on something
-    await expect(view(page).locator('[data-cb-missing]')).toHaveCount(0);
-    await expect(view(page).locator('[data-cb-settingslater]')).toBeVisible();
-    // Attach to opens the same picker, which works by keyboard: the likeliest choice has the focus, Enter attaches
-    await view(page).locator('[data-cb-attachpick]').click();
+    await expect(picker).toHaveCount(0);
+    await expect(view(page).locator('[data-cb-msg]')).toContainText('Nothing was added');
+    await expect(view(page).locator('[data-cb-changes] li', { hasText: 'certificate' })).toHaveCount(0);
+    // asked again, the picker works by keyboard: the likeliest choice has the focus, Enter places it there
+    await pal(page, 'certificate');
     await expect(picker.locator('[data-cb-choice="postgresql"]')).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(picker).toHaveCount(0);
