@@ -8,6 +8,7 @@
   // select and opens the builder.
   import ChangeFlow, { type Sentence } from '../../kit/ChangeFlow.svelte';
   import Waiting from '../../kit/Waiting.svelte';
+  import EntityPick from '../../kit/EntityPick.svelte';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   import { catalogWithFacts, withEntries, type Off } from '../../data/api/offerings.ts';
   import { actor } from '../../../lib/session.svelte.ts';
@@ -19,6 +20,7 @@
   let owner = $state(got?.canvas.nodes.find((n) => n.kind === 'service')?.owner || actor().teams[0] || '');
   // what it becomes is asked once, here at publish: offered to teams (a golden path new services start from) or yours
   let offer = $state(true);
+  let ownerOk = $state(true);
   let offs = $state<Off[] | null>(null);
   $effect(() => {
     if (!got) return;
@@ -28,7 +30,8 @@
   const cc = $derived(got ? renamedCanvas(got.canvas, name.trim()) : null);
   const words = $derived(cc && offs ? combinedWords(cc, offs) : null);
   const bad = $derived(!validName(name.trim()) ? 'Name it with lowercase letters, digits and dashes, up to 63 characters.' : !owner.trim() ? 'Name the team that owns it.' : '');
-  const planned = $derived(cc && offs && !bad ? changesOf({ ...cc, nodes: cc.nodes.map((n) => (n.kind === 'service' ? { ...n, owner: owner.trim() } : n)) }, offs, {}) : null);
+  // the owner field says itself when it names no team Pacto reads; until it does, nothing plans
+  const planned = $derived(cc && offs && !bad && ownerOk ? changesOf({ ...cc, nodes: cc.nodes.map((n) => (n.kind === 'service' ? { ...n, owner: owner.trim() } : n)) }, offs, {}) : null);
   const flow = createBlockFlow(() => planned?.now ?? [], { set: true, then: () => (planned?.later ?? []).map((c) => (offer ? { ...c, edit: { ...(c.edit as object), template: {} } } : c)) });
   const sentences = $derived<Sentence[]>(!cc || !words ? [] : [
     { text: `Create ${name.trim()}, owned by ${owner.trim()}, a service that runs no workload` },
@@ -39,7 +42,7 @@
 
 {#snippet form()}<div class="form">
   <label class="fld"><span>Name teams see</span><input data-cmb="name" bind:value={name} oninput={() => flow.reset()} autocomplete="off" spellcheck="false" aria-describedby="cmb-bad"></label>
-  <label class="fld"><span>Owner (team)</span><input data-cmb="owner" bind:value={owner} oninput={() => flow.reset()} autocomplete="off" spellcheck="false"></label>
+  <EntityPick kind="team" label="Owner (team)" bind:value={owner} bind:ok={ownerOk} attrs={{ 'data-cmb': 'owner' }} oninput={() => flow.reset()} />
   <fieldset class="fld" data-cmb="becomes"><legend>What it becomes</legend>
     <label class="chk"><input type="radio" name="cmb-becomes" checked={offer} onchange={() => { offer = true; flow.reset(); }} data-cmb-offer="1"> Offer it to teams: new services start from it, as a golden path</label>
     <label class="chk"><input type="radio" name="cmb-becomes" checked={!offer} onchange={() => { offer = false; flow.reset(); }} data-cmb-offer="0"> Use it yourself: one new service with these blocks</label>
