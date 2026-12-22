@@ -35,7 +35,7 @@
   import { settingsWords, providedBy, type Implementation } from '../../data/api/canonical.ts';
   import { plural, withQ, detailHref, asOfText, complianceTone, complianceWord, money, pageParam, stepDownCrumb, stepDownHref, levelOf } from '../../kit/kit.ts';
   import { copyText, type CodeSpec } from '../../ui.svelte.ts';
-  import { offeringCode, offeringOwner, offeringDecides, requestHref, usedByText, withFacts, worksIn, worksInText, type OfferingPage } from '../../data/api/offerings.ts';
+  import { offeringCode, offeringOwner, offeringDecides, requestHref, requestResultHref, usedByText, withFacts, worksIn, worksInText, type OfferingPage } from '../../data/api/offerings.ts';
   import { starterNote } from '../../data/api/arrives.ts';
   import type { Route } from '../../router.ts';
 
@@ -87,6 +87,9 @@
 
 </script>
 
+<!-- V17 (RC49): each service's request of this offering has one lasting page, linked from every row -->
+{#snippet reqCell(c: (typeof cs)[number])}<a href={requestResultHref(c.consumer.label, name)} data-req-result={c.consumer.label}>Is it ready?</a>{/snippet}
+
 {#if !o}
   <NotFound kind="Offering" {name} back={edit ? ['The catalog', '#/build/catalog'] : ['Offerings', '#/offerings']} />
 {:else}
@@ -114,7 +117,7 @@
     </Fig>{/snippet}
     <!-- Build's page lays its owner's to do rail beside the drawing; the Offerings page draws the drawing alone -->
     {#if edit?.todo && !inferred}{@render edit.todo(fig)}{:else}{@render fig()}{/if}
-    <Tv n={cs.length}><Table label="Used by" page={pageN} rows={cs} cols={[{ l: 'Service', w: '50%', v: (c) => c.consumer.label }, { l: 'Accepts', w: '50%', v: (c) => c.compatibility || 'any version' }]} /></Tv>
+    <Tv n={cs.length}><Table label="Used by" page={pageN} rows={cs} cols={[{ l: 'Service', w: '40%', v: (c) => c.consumer.label }, { l: 'Accepts', w: '30%', v: (c) => c.compatibility || 'any version' }, { l: 'Request', w: '30%', cell: reqCell }]} /></Tv>
     <div class="folds"><Fold title="What a service may set">{#snippet summary()}{plural(o.tune.length, 'parameter')}; anything else is refused{/snippet}<Shape {o} big /></Fold></div>
     {#if !inferred}<section class="sec cost-sec" aria-labelledby="cost-h-{name}"><h2 class="h4" id="cost-h-{name}">Cost <span class="more">last 30 days · from OpenCost{d ? ' · as of ' + asOfText(page?.cost?.meta?.asOf || d.availability.asOf || page?.d?.meta.asOf) : ''}</span></h2><ul class="rows">{#each costAm as a (a.currency)}<li><span class="t1">Resources of {name}{costAm.length > 1 ? ' in ' + a.currency : ''}</span><span class="r">{money(a.amount, a.currency)}</span><span class="s">from OpenCost on {costSrc(a.currency)}{page?.cost?.meta?.asOf ? ' · as of ' + asOfText(page.cost.meta.asOf) : ''}</span></li>{:else}{#each envs as e (e.environment)}<li><span class="t1">{e.environment || 'no environment named'} · {plural(e.targets, 'target')}</span><span class="r"><Sw status="unknown" word="Unknown" /></span><span class="s">OpenCost has no price for it</span></li>{/each}{/each}</ul><p class="more">{costAm.length ? 'A figure OpenCost does not report stays Unknown' : 'Every figure is Unknown until OpenCost prices it'}, and Pacto never estimates one. Managed services stay Unknown until <a href="#/settings">Cloud costs</a> is configured.</p></section>{/if}
   {/if}
