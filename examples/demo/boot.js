@@ -179,6 +179,12 @@
   if (scale) { engineURL.searchParams.set("scale", scale); }
   // the page's loading notice names the large fleet it waits for and offers the usual one (kit/Waiting.svelte)
   window.__pactoScale = scale || "";
+  // V33: a scale asked after the page booted (#/?show=payments&scale=1000 typed into a running tab) rebuilds the engine at
+  // that scale, on every scope: the engine only reads it at boot. Links that drop the switch keep the fleet as it is.
+  window.addEventListener("hashchange", function () {
+    var now = bootParam("scale") || FIXTURES[bootParam("fixture")] || "";
+    if (now && now !== window.__pactoScale) { window.location.reload(); }
+  });
   // The story boots the engine before the agent's requests (engine.js, __pactoStoryStart); it starts over by design, so
   // only the dashboard hands over the kept start (engine.js, __pactoStart).
   if (storyMode) { engineURL.searchParams.set("story", "0"); } else { engineURL.searchParams.set("start", String(keptStart())); }

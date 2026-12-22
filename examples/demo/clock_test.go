@@ -35,3 +35,15 @@ func TestDemoClockIsOneFixedEpoch(t *testing.T) {
 		t.Errorf("engine.js pins its clock at %d, loads wasm_exec.js at %d", pin, load)
 	}
 }
+
+// V33: a scale asked after boot (#/?show=payments&scale=1000 typed into a running tab) applies on every scope: the tab
+// rebuilds its engine at that scale instead of ignoring it.
+func TestDemoScaleAskedAfterBootReloads(t *testing.T) {
+	b, err := os.ReadFile("boot.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !regexp.MustCompile(`addEventListener\("hashchange"[\s\S]{0,200}bootParam\("scale"\)[\s\S]{0,120}location\.reload\(\)`).Match(b) {
+		t.Fatal("boot.js ignores a scale asked after boot: a hashchange naming a new scale must reload the engine")
+	}
+}
