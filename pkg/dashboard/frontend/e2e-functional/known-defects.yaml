@@ -97,6 +97,8 @@ asymmetry:
   - { spec: UC-BACKUP, asserts: 'data-db-', match: '^service-data-box extra ' }
   # ---- M16 13d/13e: the team page draws its slice of the one to do rail beside a narrower drawing; its Problems fold
   # counts every problem and never repeats a rail item, so Message owner lives on Home's Problems (UC-ASK-OWNER) ----
+  # cold test 17 C3: a range finding's Fix names what it fixes ("Fix the range of postgresql"), where the baseline reads a bare Fix
+  - { spec: UC-HOME, asserts: 'cold test 17 C3: the Fix button says what it fixes', match: '^[a-z0-9-]+ (missing button:Fix|extra button:Fix the range of [^>]+?|copy button:Fix => button:Fix the range of [^>]+?)( > .+)?$' }
   - { spec: UC-OWNERS, asserts: 'the team page draws its to do rail beside its drawing', match: '^owner extra button:(Approve|Confirm|Fix|Ask an agent|Show # more|Show all #)( > .+)?$' }
   # a found-running service draws what Pacto saw beside the rail (#452): a source's long edge line is cut narrower
   - { spec: UC-DECLARE, asserts: 'What did Pacto see, and what would a contract say?', match: '^service-(declare|inferred) (missing|copy|extra) link:(\*|<env>) → .*legac.*$' }
