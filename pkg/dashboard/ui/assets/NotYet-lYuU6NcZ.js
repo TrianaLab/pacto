@@ -1,0 +1,1 @@
+import{ko as e}from"./index-DoB46v4K.js";import{t}from"./NotFound-DbonOtRT.js";var n=e({default:()=>r});function r(e){t(e,{kind:`Page`})}export{n,r as t};
