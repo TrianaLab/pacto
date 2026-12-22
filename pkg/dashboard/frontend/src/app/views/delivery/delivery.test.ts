@@ -908,3 +908,15 @@ it('names what waits on a Stage from its decision record', async () => {
   expect(waitSubject({ namespace: 'pay', heldOperation: 'gone' })).toBe('');
   setHeld([]);
 });
+
+// cold test 17 C9: a restore that waits for a person has its own slot: the release gate before that environment neither
+// counts it nor reads as held, while a promotion that waits still does
+it('keeps a waiting restore out of the release gate of the Stage it waits on', async () => {
+  const { setHeld, isoDlv } = await import('../../data/api/delivery.ts');
+  setHeld([{ namespace: 'pay', name: 'r1', type: 'delivery.pacto.trianalab.io/restore' }, { namespace: 'pay', name: 'p1', type: 'delivery.pacto.trianalab.io/promote', toVersion: '1.9.0' }] as never);
+  const row = (op: string) => ({ namespace: 'pay', service: 'pay', environment: 'prod', stage: 'pay-prod', version: '1.9.0', held: 1, heldOperation: op });
+  const env = (op: string) => ({ environments: [row(op)], moving: [], ladders: [] }) as never;
+  expect(isoDlv(env('r1'), 'pay').rows[0]).toMatchObject({ held: false, wait: '' });
+  expect(isoDlv(env('p1'), 'pay').rows[0]).toMatchObject({ held: true, wait: '1.9.0' });
+  setHeld([]);
+});
