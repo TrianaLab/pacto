@@ -9,7 +9,8 @@ description: Install the Ubuntu packages Playwright's browsers need, from a cach
 #
 # Here the packages come from an actions/cache of their .debs, keyed on the
 # runner image and the Playwright version, and install with --no-download:
-# no network at all on a hit, and none when the image already has them. On a
+# no network at all on a hit, and no apt at all when Playwright's dry run
+# finds nothing missing. On a
 # miss every network call has a hard bound and the download moves to the next
 # mirror; the install itself stays offline, so no timeout ever kills dpkg.
 # Callers then run `playwright install <browsers>` without --with-deps.
@@ -30,10 +31,20 @@ runs:
         BROWSERS: ${{ inputs.browsers }}
       run: |
         [ -d node_modules/@playwright/test ] || npm ci --ignore-scripts
-        # install-deps --dry-run prints its apt-get command without running it.
+        # install-deps --dry-run simulates the install against the image's
+        # apt lists and prints the packages missing, one per indented line,
+        # exiting 1, or that none are.
         # shellcheck disable=SC2086 # BROWSERS is a word list
-        pkgs=$(npx playwright install-deps --dry-run $BROWSERS | grep -o -- '--no-install-recommends.*' | cut -d' ' -f2- | tr -d "\"'")
-        [ -n "$pkgs" ] || { echo "::error::playwright install-deps --dry-run listed no packages"; exit 1; }
+        out=$(npx playwright install-deps --dry-run $BROWSERS 2>&1) || true
+        echo "$out"
+        pkgs=""
+        if grep -q '^Missing system dependencies' <<<"$out"; then
+          pkgs=$(sed -n 's/^  \([^ ]*\)$/\1/p' <<<"$out" | tr '\n' ' ')
+          [ -n "${pkgs// /}" ] || { echo "::error::playwright install-deps --dry-run listed no package"; exit 1; }
+        elif ! grep -q 'All system dependencies are installed' <<<"$out"; then
+          echo "::error::playwright install-deps --dry-run said neither what is missing nor that nothing is"
+          exit 1
+        fi
         # The hosted runner's image (machine env, not the env context): a new
         # image can ship other package versions, so it gets its own cache.
         {
@@ -42,14 +53,17 @@ runs:
           echo "browsers=${BROWSERS// /-}"
           echo "image=${ImageOS:-unknown}-${ImageVersion:-unknown}"
         } >> "$GITHUB_OUTPUT"
+    # Nothing missing (Chromium on most images): no apt at all.
     - name: Restore the packages
       id: cache
+      if: steps.list.outputs.packages != ''
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/apt-archives
         key: playwright-apt-${{ steps.list.outputs.image }}-${{ steps.list.outputs.version }}-${{ steps.list.outputs.browsers }}
     - name: Install the packages
       id: install
+      if: steps.list.outputs.packages != ''
       shell: bash
       env:
         PKGS: ${{ steps.list.outputs.packages }}
@@ -74,7 +88,8 @@ runs:
         # A miss: download, bounded per try (a trickling mirror never trips
         # apt's timeouts), from the runner's mirror, then two others. Killing
         # apt-get update or --download-only leaves no dpkg lock behind.
-        sources=$(ls /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources 2>/dev/null || true)
+        # apt-mirrors.txt is the mirror+file list newer images point at.
+        sources=$(ls /etc/apt/apt-mirrors.txt /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources 2>/dev/null || true)
         for mirror in "" http://archive.ubuntu.com/ubuntu/ http://mirrors.edge.kernel.org/ubuntu/; do
           if [ -n "$mirror" ]; then
             echo "switching the Ubuntu archive to $mirror"
