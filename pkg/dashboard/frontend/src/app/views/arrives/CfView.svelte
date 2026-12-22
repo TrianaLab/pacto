@@ -19,7 +19,7 @@
   import AvailEdit from './AvailEdit.svelte';
   import Declare from '../../kit/Declare.svelte';
   import EntityPick from '../../kit/EntityPick.svelte';
-  import { plural, fmt, andList, q } from '../../kit/kit.ts';
+  import { plural, fmt, andList, q, localTime } from '../../kit/kit.ts';
   import { personLine } from '../../data/errors.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { actor, PLATFORM } from '../../../lib/session.svelte.ts';
@@ -147,7 +147,7 @@
   const published = $derived(flow.published[0] ?? null);
   // Plan again says when the plan it shows was made, so a plan that comes back the same still shows it ran again
   let plannedAt = $state(''), plans = $state(0);
-  const preview = () => flow.preview().finally(() => { plannedAt = new Date().toLocaleTimeString(); plans++; });
+  const preview = () => flow.preview().finally(() => { plannedAt = localTime(Date.now()); plans++; });
   const publish = () => flow.publish();
   const sig = $derived(JSON.stringify(cfChange(d)));
   let planned = '';
