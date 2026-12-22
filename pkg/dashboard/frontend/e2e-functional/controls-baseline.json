@@ -16032,10 +16032,6 @@
   }
  },
  "offering-accept@1440": {
-  "button:Copy reference": {
-   "kind": "button",
-   "eff": "text+ctl+focus+toast"
-  },
   "text:Owner": {
    "kind": "text",
    "eff": "value",

@@ -27,6 +27,7 @@ import { fileURLToPath } from 'url';
 import * as yaml from 'js-yaml';
 import { lint, hrefLint, siblingGaps } from './copy-lint.mjs';
 import { dropNotInChart } from './chart-scope.mjs';
+import { UNREACHABLE } from './overlay.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const { chromium } = await import(path.join(HERE, '..', 'node_modules', 'playwright', 'index.mjs'));
@@ -418,7 +419,7 @@ for (const x of results) {
   if (m && (m.eff === 'error' || m.eff === 'none') && (x.err || x.eff === 'none')) continue;
   // a control under an overlay the route itself opens (the drill of home-drill, the accept drawer) is not reachable by
   // design while that overlay is open; a row re-rendered between listing and exercising is not a finding either
-  if (x.err && /covered by .* in #(drill-root|dlg-root)|covered by div\.drawer|vanished before/.test(x.err)) continue;
+  if (x.err && UNREACHABLE.test(x.err)) continue;
   if (x.err) { F(x, 'the control can be exercised', x.err); continue; }
   if (x.eff === 'none') F(x, m ? `an effect (the baseline: ${m.eff})` : 'an observable effect', /text|select|slider|toggle/.test(x.kind) ? 'the value does not change' : 'nothing happened');
   if (m?.suggest && !x.suggest) F(x, 'suggestions when a prefix is typed (the baseline suggests)', 'no suggestions');
