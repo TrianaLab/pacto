@@ -321,7 +321,9 @@
   // and what only happens after publishing is the next step, never a finding (r5 C2)
   const addrChecks = $derived(addressChecks(c.edges.filter((e) => e.kind === 'route' && !e.pub).map((e) => { const g = node(c, e.to)?.name ?? '', d = gwFacts[g]?.domains; return { name: `The route to ${scope} through ${g}`, lines: addrOf(e, g), noDomain: d ? runsIn.filter((x) => !d[x]) : [] }; })));
   // cold test 14 B3: the one prerequisite rule, as the approve dialog and the service page read it
-  const prereqs = $derived(prereqsOf(prereqBlocks(c, c.nodes.find((n) => n.kind === 'service' && n.name === scope)?.id), { svc: scope, envs: runsIn, gateways: gwFacts, owner: model?.team }));
+  // cold test 17 B2: each route (a block that names a gateway, or a route connection) with its address in every environment
+  const gwOfX = (x: CNode | CEdge) => (x.kind === 'route' ? node(c, x.to)?.name ?? '' : x.kind === 'offering' ? String(x.values?.gateway ?? '') : '');
+  const prereqs = $derived(prereqsOf(prereqBlocks(c, c.nodes.find((n) => n.kind === 'service' && n.name === scope)?.id, (x) => (gwOfX(x) ? Object.fromEntries(addrOf(x, gwOfX(x)).map((a) => [a.env, a.host])) : undefined)), { svc: scope, envs: runsIn, gateways: gwFacts, owner: model?.team }));
   // cold test 15 C1: what the published version needs, so Review says what this change resolves beside what stays open
   let pubBlocks = $state<PBlock[]>([]);
   $effect(() => { const s = scope; untrack(() => { pubBlocks = []; if (s) void boxesOf(s).then((b) => { if (scope === s && b) pubBlocks = blocksOfRevision(b); }, () => {}); }); });

@@ -237,7 +237,7 @@ export async function readDecision(id: string): Promise<DecisionM | null> {
     named ? Promise.resolve(undefined) : fleetCallers(svc0).catch(() => null),
     refusedOn(op, svc0),
     // cold test 15 C1: a delivered change says what it still needs outside Pacto beside "verified", from the one rule
-    sp.outcome === 'Succeeded' ? prereqsAt(svc0, to, [A.environment || env.environments?.find(mine)?.environment || at.ns]).catch(() => []) : Promise.resolve([]),
+    sp.outcome === 'Succeeded' ? prereqsAt(svc0, to, [A.environment || env.environments?.find(mine)?.environment || at.ns], true).catch(() => []) : Promise.resolve([]),
   ]);
   if (own && !env.environments?.some(mine)) env = { ...env, environments: [...(env.environments ?? []), own] };
   const D = decisionOf(A, model, env, blame, { ...(callers !== undefined ? { callers } : {}), caller: callerNow(), trust, item, facts });

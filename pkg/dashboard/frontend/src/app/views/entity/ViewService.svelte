@@ -1,7 +1,7 @@
 <script lang="ts">
   import { decLabel } from '../../kit/words.ts';
   import DataStores from './DataStores.svelte';
-  import { prereqsOf, blocksOfRevision, answersIn, openSaid } from '../../data/prereq.ts';
+  import { answersIn, openSaid, routeSaid, type Prereq } from '../../data/prereq.ts';
   import Prereqs from '../../kit/Prereqs.svelte';
   import LogView from '../../kit/LogView.svelte';
   import { storesOf, dataOfferings, dataSummary, waitsIn, dataClaims, type Store } from '../../data/api/databox.ts';
@@ -57,10 +57,11 @@
   import { attention, todoOf, nextOf } from '../../data/attention.svelte.ts';
   import NextStep from '../../kit/NextStep.svelte';
   import { fixLineOf } from '../../data/fix.ts';
-  import { boxesOf, routesOf, attachmentsOf, gatewayFacts, type GatewayFacts, type RouteFacts } from '../../data/api/databox.ts';
+  import { boxesOf, routesOf, attachmentsOf, gatewayFacts, prereqsFor, type GatewayFacts, type RouteFacts } from '../../data/api/databox.ts';
   import { routeStatus, domainWords } from '../arrives/canvas.ts';
   import { previewsOf } from '../../data/previews.ts';
   import { untrack } from 'svelte';
+  import { live } from '../../data/live.svelte.ts';
   let { m }: { m: ServiceModel } = $props();
   const p = $derived(q());
   // this service's part of the one attention answer: '2 of the payments team's 21'
@@ -126,7 +127,7 @@
     // cold test 10 C16: where the version that has the route runs, each environment's declared address and the interface in
     // words; a route of a version not delivered anywhere yet says so
     const runs = versionRunsIn(m, m.version);
-    const rt = via.filter((r) => !ds.some((d) => d.name === r.gateway)).map((r): Use => { const what = r.iface ? `its ${r.iface} interface` : 'its traffic'; return { name: r.gateway, href: detailHref('svc', r.gateway), ...(m.undelivered && !runs.length ? { tone: 'wait', word: 'Not delivered', what: `routes ${what} through it once ${m.undelivered} is delivered` } : routeStatus(what, gwOf[r.gateway] ? { name: r.gateway, ...gwOf[r.gateway] } : undefined, runs, runs.map((env) => ({ env, host: r.byEnv[env] || r.host })))) }; });
+    const rt = via.filter((r) => !ds.some((d) => d.name === r.gateway)).map((r): Use => { const what = r.iface ? `its ${r.iface} interface` : 'its traffic'; return { name: r.gateway, href: detailHref('svc', r.gateway), ...(m.undelivered && !runs.length ? { tone: 'wait', word: 'Not delivered', what: `routes ${what} through it once ${m.undelivered} is delivered` } : routeStatus(what, gwOf[r.gateway] ? { name: r.gateway, ...gwOf[r.gateway] } : undefined, runs, runs.map((env) => ({ env, host: r.byEnv[env] || r.host })), routeSaid(prereqs, r.route))) }; });
     return [...cl, ...ds, ...rt];
   });
 
@@ -181,7 +182,9 @@
   // cold test 14 B3 and C10: what the published version needs that Pacto does not make, from the one rule review and the
   // approve dialog read (data/prereq.ts); an address answers only where its gateway runs too
   // cold test 15 C1: the words follow the delivery state: a version that runs reads what fails now, never "before you deliver"
-  const prereqs = $derived(prereqsOf(blocksOfRevision(boxes), { svc: m.name, envs: order, gateways: Object.fromEntries(via.map((x) => [x.gateway, gwOf[x.gateway]])), owner: m.team, delivered: !m.undelivered }));
+  // cold test 17 B2: the same loader the approve dialog and the decision page read (prereqsFor), read again on every write
+  let prereqs = $state<Prereq[]>([]);
+  $effect(() => { const n = m.name, envs = [...order], delivered = !m.undelivered; void live.tick; untrack(() => void prereqsFor(n, { envs, delivered }).then((x) => { if (n === m.name) prereqs = x; }, () => {})); });
   // cold test 14 B3: a prerequisite still open is said in the verdict, so the page never reads OK over its warning
   // cold test 16 C1: compliant with a to-do still open reads "Compliant, 1 open to-do" in the verdict and on the runtime
   // mark, until the finding resolves (runtime evidence shows the change), never a plain OK
