@@ -8,7 +8,6 @@ import (
 	"io"
 	"os"
 	"reflect"
-	"slices"
 	"strings"
 	"testing"
 
@@ -227,9 +226,9 @@ func TestUnavailableOperationIsInterfaceUnavailable(t *testing.T) {
 }
 
 // TestEveryToolOutputSchemaHasCatalog: every Pacto tool's output schema
-// carries the catalog's codes on refusal.code; generated tools carry none.
+// names the catalog on refusal.code, which pacto://refusals serves once
+// (cold test r18 R18-8); generated tools carry none.
 func TestEveryToolOutputSchemaHasCatalog(t *testing.T) {
-	want := refusal.CodeSchema()["enum"]
 	for world, server := range failingWorld(t) {
 		for name, tl := range listTools(t, server) {
 			if !strings.HasPrefix(name, "pacto_") {
@@ -238,15 +237,15 @@ func TestEveryToolOutputSchemaHasCatalog(t *testing.T) {
 				}
 				continue
 			}
-			if got := codeEnum(t, tl); !slices.Equal(got, want.([]string)) {
-				t.Errorf("%s/%s: %v", world, name, got)
+			if got := codeDescription(t, tl); !strings.Contains(got, refusal.CatalogVersion) || !strings.Contains(got, "pacto://refusals") {
+				t.Errorf("%s/%s: %q", world, name, got)
 			}
 		}
 	}
 }
 
 // codeEnum is refusal.properties.code.enum of tl's output schema.
-func codeEnum(t *testing.T, tl *mcpsdk.Tool) []string {
+func codeDescription(t *testing.T, tl *mcpsdk.Tool) string {
 	t.Helper()
 	b, _ := json.Marshal(tl.OutputSchema)
 	var s struct {
@@ -254,14 +253,14 @@ func codeEnum(t *testing.T, tl *mcpsdk.Tool) []string {
 			Refusal struct {
 				Properties struct {
 					Code struct {
-						Enum []string `json:"enum"`
+						Description string `json:"description"`
 					} `json:"code"`
 				} `json:"properties"`
 			} `json:"refusal"`
 		} `json:"properties"`
 	}
 	_ = json.Unmarshal(b, &s)
-	return s.Properties.Refusal.Properties.Code.Enum
+	return s.Properties.Refusal.Properties.Code.Description
 }
 
 // toolsListCeiling is the most tools/list may weigh on the largest server:

@@ -120,6 +120,14 @@ func (r *Refusal) Error() string {
 // Catalog is every entry, in catalog order (a copy).
 func Catalog() []Entry { return slices.Clone(catalog) }
 
+// CodeRefSchema is the JSON Schema of a refusal code as every tool's
+// output schema carries it: a string whose codes and meanings
+// pacto://refusals serves once, never the whole enum on every tool (cold
+// test r18 R18-8: 31 copies of the enum were most of tools/list).
+func CodeRefSchema() map[string]any {
+	return map[string]any{"type": "string", "description": "a code from " + CatalogVersion + "; every code, its meaning and next step at pacto://refusals"}
+}
+
 // CodeSchema is the JSON Schema of a refusal code: the catalog's codes as an
 // enum, in catalog order, notes (family info) left out.
 func CodeSchema() map[string]any {
