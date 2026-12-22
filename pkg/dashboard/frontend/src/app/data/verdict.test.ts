@@ -451,6 +451,6 @@ describe('the strip after delivery (R18-25, R18-40, R18-43)', () => {
     const svc = { name: 'pay18', version: '1.9.0', targets: [], dlv: { ladder: { id: 'web', name: 'web', path: ['test', 'prod'], gates }, rows: [{ env: 'test', cluster: 'c', held: false, unknown: false, ver: '1.9.0' }, { env: 'prod', cluster: 'c', held: false, unknown: false, ver: '1.9.0' }], from: 'stages' as const, why: '' } };
     const g = ladderRows(svc as never)!.rows[1].gate!;
     expect(gatesSaid(g.checks)).not.toMatch(/checks pass$/);
-    expect(gatesSaid(g.checks, true)).toBe('2 checks: 1 not run here, one passes');
+    expect(gatesSaid(g.checks, true)).toBe('2 checks: one is not run here, one passes');
   });
 });
