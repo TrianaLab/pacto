@@ -57,7 +57,9 @@ const SENSE = () => {
   const root = dlg || document.querySelector('main .view.on') || document.querySelector('main') || document.querySelector('#app');
   // a Chain's blocks and referrers (.ch-blk, .ch-ref) are the Audit log's live records: the newest ones a boot draws are not
   // the next boot's, so their replay cannot reach the same one (the crawl reads them by presence, asym.mjs)
-  const SKIP = '.ph, .crumb, nav[aria-label=Breadcrumb], .crumbs, #side, header.topbar, [data-code], .code-btn, .apb, .ap, .agent-prompt, [download], .mt-map, canvas, svg, .cv, pre, .dd-native, #toast, .ch-blk, .ch-ref';
+  // Which service's Continue your new service (data-cb-resume) offers a draft an earlier branch of the walk left in the
+  // browser: a replay from a clean browser has none (the journeys continue one, cold-test-regressions-r16-builder.spec.ts)
+  const SKIP = '.ph, .crumb, nav[aria-label=Breadcrumb], .crumbs, #side, header.topbar, [data-code], .code-btn, .apb, .ap, .agent-prompt, [download], .mt-map, canvas, svg, .cv, pre, .dd-native, #toast, .ch-blk, .ch-ref, [data-cb-resume]';
   const label = (x) => (x.getAttribute('aria-label') || (x.labels && x.labels[0] && x.labels[0].textContent) || x.textContent || x.getAttribute('title') || x.getAttribute('name') || '').trim().replace(/\s+/g, ' ').slice(0, 50);
   const own = (x) => [...x.attributes].filter((a) => a.name.startsWith('data-') && !/^data-(v|vqa|tip|sweep|dd)/.test(a.name));
   const data = (x) => own(x).map((a) => a.name + '=' + a.value).sort().join(' ');
