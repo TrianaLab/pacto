@@ -105,9 +105,16 @@ export function toast(msg: string, o: number | ToastOpt = {}) {
   ui.act = null;
   ui.toast = msg; ui.tx = tx;
   clearTimeout(toastT);
-  // a toast with an action stays until it is dismissed or what it is about changes (toastLive), never on a timer a person
-  // cannot beat (cold test 6, C13)
-  if (!tx.act) toastT = setTimeout(clearToast, tx.ms ?? 5000); // about 5 s with no action (cold test 7 m2)
+  // about 5 s with no action (cold test 7 m2). R18-29: a toast with an action (Undo connect) lasts its window, 15 s unless it
+  // says, long enough to beat (cold test 6, C13), and closes once the person's next action starts (nextAction)
+  toastT = setTimeout(clearToast, tx.ms ?? (tx.act ? 15000 : 5000));
+}
+// nextAction: a click on a control outside the toast starts the person's next action, which ends a toast's offer (R18-29:
+// 'Undo connect' stayed up through the next two steps). The Frame calls it on every click.
+export function nextAction(target: EventTarget | null) {
+  const el = target instanceof Element ? target : null;
+  if (!ui.toast || !ui.tx.act || !el || el.closest('#toast')) return;
+  if (el.closest('button, a[href], [role=button], input[type=submit]')) clearToast();
 }
 export function clearToast() { clearTimeout(toastT); ui.toast = ''; ui.tx = {}; }
 // toastLive: the toast shows while its message stands and what it is about still holds

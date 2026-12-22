@@ -8,7 +8,7 @@
   import { bootParam } from './data/bootParam.ts';
   import { LEVEL_SAID } from './data/frame.svelte.ts';
   import Waiting from './kit/Waiting.svelte';
-  import { ui, nav, prompts, palette, copyText, openSearch, closeSearch, closeDialog, openDialog, navKey, pathOf, toast, toastLive, clearToast, themeOf, THEME_KEY, type AgentTool, type PromptSpec, type SignInReq } from './ui.svelte.ts';
+  import { ui, nav, prompts, palette, copyText, openSearch, closeSearch, closeDialog, openDialog, navKey, pathOf, toast, toastLive, clearToast, nextAction, themeOf, THEME_KEY, type AgentTool, type PromptSpec, type SignInReq } from './ui.svelte.ts';
   import Dialog from './Dialog.svelte';
   import { leaveAsk } from './router.ts';
   // the palette loads when it opens (Ctrl K, the search box): it stays out of the first load's budget
@@ -259,6 +259,7 @@
   const unloading = (e: BeforeUnloadEvent) => { if (leaveAsk('')) e.preventDefault(); };
   function onclick(e: MouseEvent) {
     const t = e.target as HTMLElement;
+    nextAction(t);
     const a = t.closest<HTMLAnchorElement>('a[href^="#/"]');
     if (a && !e.defaultPrevented && !e.button && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && a.target !== '_blank') {
       const to = a.getAttribute('href')!, why = leaveAsk(to);
