@@ -634,12 +634,55 @@ func (k *Kernel) planChange(ctx context.Context, c Change) (Plan, error) {
 	k.producerImpact(ctx, &planned)
 	k.routesBehind(ctx, &planned)
 	k.consumersMoved(ctx, &planned)
+	k.adaptersFollow(ctx, &planned)
 	if !removes(c) {
 		if refused := k.checkPlanned(ctx, spec, &planned); len(refused) > 0 {
 			return planned, &refused[0]
 		}
 	}
 	return planned, k.seal(ctx, spec, &planned)
+}
+
+// adaptersFollow notes, on an interface change that edits its core, the
+// adapters the registry lists that implement the interface: each must
+// follow the new core before an offering binds the new version (unified
+// audit V21). A listing that does not read names none and says so.
+func (k *Kernel) adaptersFollow(ctx context.Context, p *Plan) {
+	if p.Kind != KindInterface || p.Change.Start != nil || removes(p.Change) || len(p.Diff.Changes) == 0 || p.Change.Edit == nil {
+		return
+	}
+	core := false
+	for key := range p.Change.Edit.Set {
+		core = core || strings.HasPrefix(key, "core")
+	}
+	if !core {
+		return
+	}
+	e, _ := refusal.Lookup(refusal.AdaptersMustFollow)
+	var names []string
+	q := ListQuery{Kind: KindAdapter, Registry: p.Change.Registry, Limit: MaxListPage}
+	for {
+		page, err := k.List(ctx, q)
+		if err != nil {
+			p.Notes = append(p.Notes, Note{Code: e.Code, Path: "core", Next: e.Next,
+				Message: "the adapters that implement " + p.Name + " could not be listed (" + err.Error() + "), so which must follow this core change is unknown"})
+			return
+		}
+		for _, b := range page.Blocks {
+			if slices.ContainsFunc(b.Requires, func(r Requirement) bool { return r.Kind == string(KindInterface) && r.Name == p.Name }) {
+				names = append(names, b.Name+" "+b.Version)
+			}
+		}
+		if page.Next == "" {
+			break
+		}
+		q.Cursor = page.Next
+	}
+	if len(names) == 0 {
+		return
+	}
+	p.Notes = append(p.Notes, Note{Code: e.Code, Path: "core", Next: e.Next,
+		Message: "the core of " + p.Name + " changes, so the adapters that implement it must follow before an offering binds the new version: " + strings.Join(names, ", ")})
 }
 
 // checkPlanned runs the checks a plan that adds or changes something gets
@@ -794,8 +837,68 @@ func (k *Kernel) producersOf(ctx context.Context, p *Plan) []refusal.Refusal {
 			files["producers/"+q.Name+"/"+name] = data
 		}
 	}
+	if len(b.AllowedAccounts) > 0 && Touches(p.Change, "allowedAccounts") {
+		p.Notes = append(p.Notes, k.accountNotes(ctx, b, reqs)...)
+	}
 	inv, refused := producer.Inventory(files, k.chartFiles(ctx))
 	return slices.Concat(out, refused, producer.Allowed(inv, b))
+}
+
+// accountNotes judge the allowedAccounts restriction of binding b against
+// the accounts its producers run as on each member, direct or behind an
+// adapter it binds (cold test r18 R18-14, unified audit V21): an account
+// it leaves out is ACCOUNT_EXCLUDED, naming the producer, the member and
+// the environments that bind it; none read is ACCOUNTS_UNCHECKED, never
+// silence.
+func (k *Kernel) accountNotes(ctx context.Context, b producer.Binding, reqs []Requirement) []Note {
+	var producers []Requirement
+	for _, q := range reqs {
+		switch {
+		case q.Kind == RequirementProducer:
+			producers = append(producers, q)
+		case q.Kind == string(KindAdapter) && q.Ref != "":
+			a, r := k.resolve(ctx, ParseRef(contract.TrimOCIScheme(q.Ref)))
+			if r != nil {
+				continue
+			}
+			for _, pq := range a.Requires {
+				if pq.Kind == RequirementProducer {
+					pq.Environments = q.Environments
+					producers = append(producers, pq)
+				}
+			}
+		}
+	}
+	var notes []Note
+	read := false
+	seen := map[string]bool{}
+	for _, q := range producers {
+		got, _ := k.producerRule(ctx, q)
+		d, err := producer.Parse(got.Files[producer.File])
+		if err != nil {
+			continue
+		}
+		for _, id := range d.Spec.Identity {
+			acct := producer.Account(id)
+			if acct == "" {
+				continue
+			}
+			read = true
+			if b.Allows(acct) || seen[acct+id.Member] {
+				continue
+			}
+			seen[acct+id.Member] = true
+			where := cmp.Or(strings.Join(q.Environments, ", "), "every environment that binds it")
+			e, _ := refusal.Lookup(refusal.AccountExcluded)
+			notes = append(notes, Note{Code: e.Code, Path: "allowedAccounts", Next: e.Next,
+				Message: "account " + acct + ", which producer " + d.Name + " runs as on member " + id.Member + " (" + where + "), is left out: claims there lose access to it"})
+		}
+	}
+	if !read {
+		e, _ := refusal.Lookup(refusal.AccountsUnchecked)
+		notes = append(notes, Note{Code: e.Code, Path: "allowedAccounts", Next: e.Next, Message: e.Meaning})
+	}
+	return notes
 }
 
 // availabilityUnread is the producers gate's verdict when the environments

@@ -530,6 +530,25 @@ const (
 	SecretInBlock Code = "SecretInBlock"
 )
 
+// Plan notes of cold test r18 and unified audit round 2.
+const (
+	// CertificateUnattached: a certificate attached to the service itself,
+	// which no field of the contract records, so the plan's declarations
+	// carry no trace of the attachment (cold test r18 R18-1).
+	CertificateUnattached Code = "CERTIFICATE_UNATTACHED"
+	// AccountExcluded: an offering's allowedAccounts leaves out an account
+	// that a current environment's adapter or producer uses (cold test r18
+	// R18-14, unified audit V21).
+	AccountExcluded Code = "ACCOUNT_EXCLUDED"
+	// AccountsUnchecked: an allowedAccounts restriction whose producers name
+	// no account Pacto could read, so what it leaves out is unknown.
+	AccountsUnchecked Code = "ACCOUNTS_UNCHECKED"
+	// AdaptersMustFollow: an interface change of the core that adapters
+	// implementing it must follow before an offering binds the new version
+	// (unified audit V21).
+	AdaptersMustFollow Code = "ADAPTERS_MUST_FOLLOW"
+)
+
 // Shared next steps and MCP tools.
 const (
 	declareDryRun = `pacto_block_plan {"kind":"service","start":{"workload":"<service>"}}`
@@ -917,4 +936,8 @@ var catalog = []Entry{
 	{Code: WorkloadNeedsTls, Family: FamilyInfo, Warning: true, Meaning: "Pacto checked a certificate on a block the app connects to, and the app's workload must mount its CA and read its TLS variables before the connection verifies it", Next: "apply the workload change the dashboard lists, which mounts the certificate's ca.crt and sets the connection's TLS variables", MCP: "pacto_fleet_get"},
 	{Code: GatewayCertMissing, Family: FamilyInfo, Warning: true, Meaning: "Pacto checked the address a route serves through a shared gateway and no certificate of the gateway covers it, so HTTPS fails for that address", Next: "ask the owner of the gateway for a certificate that covers the address, or serve an address one of its certificates covers", MCP: "pacto_fleet_get"},
 	{Code: NoBackup, Family: FamilyInfo, Warning: true, Meaning: "Pacto checked the database's backups in an environment and it keeps none there: no backup policy and no backup bucket, so its data cannot be restored if it is lost", Next: "attach a backup to the database, or set a backup bucket for point-in-time restore", MCP: "pacto_fleet_get"},
+	{Code: CertificateUnattached, Family: FamilyInfo, Warning: true, Meaning: "Pacto checked where the certificate is attached and it is attached to the service itself, which the contract records nowhere: nothing serves it unless the app mounts its Secret and serves TLS", Next: "attach it to the route that serves the app, or keep it on the service only when the app itself serves TLS", MCP: "pacto_block_plan"},
+	{Code: AccountExcluded, Family: FamilyInfo, Warning: true, Meaning: "Pacto checked the accounts an offering's claims may reach against the accounts its current environments use, and the restriction leaves one out, so that environment's claims lose access to it", Next: "add the account to allowedAccounts, or move that environment to an allowed account first", MCP: "pacto_block_plan"},
+	{Code: AccountsUnchecked, Family: FamilyInfo, Meaning: "Pacto checked the accounts the offering's producers run as in its current environments and read none, so whether allowedAccounts leaves one out is unknown", Next: "check the accounts with the platform team before publishing, or read each producer's identity with pacto block get producer/<name> --detail install", MCP: "pacto_block_get"},
+	{Code: AdaptersMustFollow, Family: FamilyInfo, Warning: true, Meaning: "Pacto checked the adapters that implement the interface, and a change of its core needs each of them to follow before an offering binds the new version", Next: "plan each adapter the note names against the new interface version, then bind it", MCP: "pacto_block_plan"},
 }

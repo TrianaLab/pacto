@@ -76,12 +76,42 @@ func planRevisionEdit(ctx context.Context, s *Service, c block.Change) (block.Pl
 	}
 	notes = append(notes, s.unplacedNotes(ctx, cmp.Or(c.Registry, BlockCallerOf(ctx).Declare.Registry), d)...)
 	notes = append(notes, s.unreadListNotes(ctx, d)...)
+	notes = append(notes, unattachedNotes(c)...)
 	if d.checkout != "" {
 		notes = append(notes, block.Note{Code: refusal.PlannedOnCheckout, Path: "name", Message: "planned on the checkout " + d.checkout +
 			" at version " + d.version + ": a person's publish writes the change into the folder (an agent, a key or an ambient token writes a draft outside it); nothing is pushed until pacto publish " + d.checkout, Next: "pacto publish " + d.checkout})
 	}
 	return block.Plan{Name: path.Base(d.repo), Declarations: d.files[DefaultContractPath], Files: d.files, Diff: d.diff,
 		Detail: d.detail, IntentDigest: filesDigest(d.files), NeedsPerson: person, Notes: notes}, nil
+}
+
+// unattachedNotes say, of each attachment c makes to the service itself
+// (an empty target), that no field of the contract records it, so the
+// planned declarations carry no trace of it and nothing serves the
+// certificate unless the app does (cold test r18 R18-1). Each names the
+// caller's own call attached to a route instead.
+func unattachedNotes(c block.Change) []block.Note {
+	var notes []block.Note
+	for i, raw := range asAnyList(c.Edit.Set[block.AttachPath]) {
+		a, _ := raw.(map[string]any)
+		attachable, _ := a["attachable"].(string)
+		if target, _ := a["target"].(string); target != "" || attachable == "" {
+			continue
+		}
+		e, _ := refusal.Lookup(refusal.CertificateUnattached)
+		call := block.CallOf(c, map[string]any{fmt.Sprintf("%s[%d].target", block.AttachPath, i): "<route>"})
+		notes = append(notes, block.Note{Code: e.Code, Path: fmt.Sprintf("edit.%s[%d].target", block.AttachPath, i),
+			Message: attachable + " is attached to the service itself, which no field of the contract records, so the planned declarations do not show it: " +
+				"nothing serves it unless the app mounts its Secret and serves TLS",
+			Next: e.Next, Command: call.CLI})
+	}
+	return notes
+}
+
+// asAnyList is v as a list, nil when it is none.
+func asAnyList(v any) []any {
+	l, _ := v.([]any)
+	return l
 }
 
 // unreadListNotes say, when the caller read no installation lists, that
