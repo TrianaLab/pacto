@@ -81,7 +81,7 @@ const vparts = (v: string) => (v.match(/^v?(\d+)\.(\d+)\.(\d+)/)?.slice(1).map(N
 export const cmpVer = (a: string, b: string) => { const x = vparts(a), y = vparts(b); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i]; return 0; };
 // cold test 17 C4: what a replaced decision says, the one line the To decide list and every Home item read: the newer
 // version carries its changes, so nobody approves the older one first
-// the one count rule of the to-do list (cold test 17 C16, U13 U36): a replaced decision is listed, marked, and never counted,
+// the one count rule of the to-do list (cold test 17 C16, U13 U36): a replaced decision is listed and marked but never counted,
 // so the badge, Home's lead, To decide's count and the Decide + Fix + Review sum always add up
 export const counted = (x: { newer?: string }) => !x.newer;
 export const replacedSaid = (newer: string) => `Replaced by ${newer}, which ships its changes too: no separate approval needed`;
