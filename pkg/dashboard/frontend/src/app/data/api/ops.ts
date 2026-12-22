@@ -79,9 +79,14 @@ export function auditQuery(p: URLSearchParams, now = Date.now()): AuditQuery {
   }
   const s = (p.get('q') || '').trim();
   if (s) query.match = s;
-  // the Showing filter of the page at the address (U37): the Audit log, its export and Metrics' promotions read one scope
-  return { ...query, ...scopeQuery() };
+  // the Showing filter of the page at the address (U37): the Audit log, its export and Metrics' promotions read one scope;
+  // a drill's object filter replaces the default scope (unified audit round 2, V11, RC33): Open in Audit log from an
+  // object lists that object's events whoever's team they are, unless the address picks a Showing itself
+  return { ...query, ...(scopeLifted(p) ? {} : scopeQuery()) };
 }
+// scopeLifted: the address drills into objects and picks no Showing, so the default scope does not hide their events; the
+// page says so beside its filters
+export const scopeLifted = (p: URLSearchParams) => !!p.get('obj') && !p.get('show');
 export const readAudit = (query: AuditQuery, cursor?: string, limit = AUD_PER) => {
   const q2 = { ...query, limit, ...(cursor ? { cursor } : {}) };
   return cached(`audit:${JSON.stringify(q2)}`, () => api.audit(q2));

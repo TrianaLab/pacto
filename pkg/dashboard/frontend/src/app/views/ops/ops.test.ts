@@ -22,6 +22,19 @@ describe('ops helpers', () => {
     const q = auditQuery(new URLSearchParams('reg=ghcr.io&act=promoted,approved&sig=dangling&range=1h&q=sha256:ab'), Date.parse('2026-11-30T10:00:00Z'));
     expect(q).toEqual({ registry: ['ghcr.io'], action: ['promoted', 'approved'], verdict: ['dangling'], since: '2026-11-30T09:00:00.000Z', match: 'sha256:ab' });
   });
+  // unified audit round 2, V11 (RC33): a drill's object filter replaces the default scope, so Open in Audit log from an
+  // object never lands on 0 events because "my team" hides them; a Showing the address picks still applies
+  it('lifts the default scope for a drill into an object', async () => {
+    const { scope } = await import('../../kit/scope.ts');
+    const was = scope.teams; scope.teams = ['payments'];
+    try {
+      location.hash = '#/audit?obj=postgresql';
+      expect(auditQuery(new URLSearchParams('obj=postgresql')).scope).toBeUndefined();
+      expect(auditQuery(new URLSearchParams('obj=postgresql')).object).toEqual(['postgresql']);
+      location.hash = '#/audit';
+      expect(auditQuery(new URLSearchParams('')).scope).toBe('teams');
+    } finally { scope.teams = was; location.hash = ''; }
+  });
   it('says how long ago', () => expect(ago('2026-11-30T09:00:00Z', Date.parse('2026-11-30T10:00:00Z'))).toBe('1 h ago'));
   it('names a data source event and links it to its source page', () => {
     expect(kindWord('application/vnd.pacto.source.v1+json')).toBe('data source');
