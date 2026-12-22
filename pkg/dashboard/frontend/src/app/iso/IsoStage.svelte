@@ -36,7 +36,7 @@
   // cold test 3 M12: a drawing framed small draws its labels larger, so a name reads at least LABEL_PX on screen (a plate's
   // name is 12 units); past LS_MAX, or once labels hide (lod-far), they stay their own size. The edit mode keeps its floor
   // (EDIT_MIN) instead.
-  const LABEL_PX = 12, LS_MAX = 1.8;
+  const LABEL_PX = 12, LS_MAX = 2; // 2: at the lod-far edge (0.5 px per unit) a 12-unit name still reads 12px
   let ls = $state(1);
   // a label is measured in whatever face is loaded: once a web font arrives, every label is measured and laid out again
   let fontGen = $state(0);
