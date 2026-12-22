@@ -33,6 +33,13 @@ func TestBlockPublishSet(t *testing.T) {
 		t.Fatalf("a caller that cannot be built published: %v %s", err, out)
 	}
 	publishSetRefuses(t, w, svcFile)
+	publishSetAudit(t, w)
+}
+
+// publishSetAudit: --verbose keeps the audit record as a text line, and text
+// output carries no raw audit JSON line (cold test r16 M18).
+func publishSetAudit(t *testing.T, w *blockWorld) {
+	t.Helper()
 	_, errOut, err := w.run(t, "publish", "offering/pg", "--start", "inferred:r/x:1", "--intent", "sha256:i", "--change-set", "canvas-3", "--verbose")
 	// --verbose keeps the record, as a text line in text output (cold test r16 M18)
 	if err != nil || !strings.Contains(errOut, "level=AUDIT") || !strings.Contains(errOut, "changeSet=canvas-3") || !strings.Contains(errOut, "via=cli") {

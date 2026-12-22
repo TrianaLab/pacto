@@ -134,6 +134,13 @@ func previewPublishesDrafts(t *testing.T, publish func(map[string]any) *mcpsdk.C
 		!strings.Contains(m["next"].(string), "lives 60 minutes from then") {
 		t.Fatalf("drafted: %v", m)
 	}
+	previewDraftAccepts(t, publish, pl, m, pv)
+}
+
+// previewDraftAccepts: the environment a draft names is the one its
+// acceptCommand starts, and a preview on an oci:// offering publishes too.
+func previewDraftAccepts(t *testing.T, publish func(map[string]any) *mcpsdk.CallToolResult, pl *previewPlanner, m, pv map[string]any) {
+	t.Helper()
 	// the environment the draft names is the one its acceptCommand starts: the id comes from the plans and the
 	// change set the command passes (cold test r16 C21)
 	if pv["id"] != block.PreviewID([]block.Plan{{IntentDigest: "sha256:orders"}}, "canvas-1") || !strings.HasSuffix(m["acceptCommand"].(string), " --change-set canvas-1") {

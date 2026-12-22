@@ -51,12 +51,19 @@ func previewPublishes(t *testing.T, w *blockWorld, edit string, oci []string) {
 	if o := entry["offering"].(map[string]any); o["ref"] != "oci://r/vcluster@sha256:ab" || o["values"].(map[string]any)["target"] != "in-cluster" {
 		t.Fatalf("%+v", entry)
 	}
+	previewDraftsAndText(t, w, edit, oci)
+}
+
+// previewDraftsAndText: --on-behalf-of names the person a --draft preview is
+// written for, and text output names the change set with no raw AUDIT line.
+func previewDraftsAndText(t *testing.T, w *blockWorld, edit string, oci []string) {
+	t.Helper()
 	// --on-behalf-of names the person a --draft preview is written for, as publish --draft takes it (cold test r16 M15)
-	if _, _, err = w.run(t, append([]string{"preview", "--plan", edit, "--draft", "--on-behalf-of", "alice"}, oci...)...); err != nil || w.approval.OnBehalfOf != "alice" || !w.approval.Agent {
+	if _, _, err := w.run(t, append([]string{"preview", "--plan", edit, "--draft", "--on-behalf-of", "alice"}, oci...)...); err != nil || w.approval.OnBehalfOf != "alice" || !w.approval.Agent {
 		t.Fatalf("--on-behalf-of: %v %+v", err, w.approval)
 	}
 	// text output names the change set itself and carries no raw AUDIT JSON line (cold test r16 M18)
-	if out, errOut, err = w.run(t, append([]string{"preview", "--plan", edit}, oci...)...); err != nil || !strings.Contains(out, "0 published service/invoices oci://") ||
+	if out, errOut, err := w.run(t, append([]string{"preview", "--plan", edit}, oci...)...); err != nil || !strings.Contains(out, "0 published service/invoices oci://") ||
 		!strings.Contains(out, "read it with: pacto fleet get --environment preview-") || strings.Contains(errOut, "AUDIT") {
 		t.Fatalf("%v %s", err, out)
 	}
