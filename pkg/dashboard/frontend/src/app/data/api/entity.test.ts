@@ -451,7 +451,7 @@ describe('the entity pages', () => {
     // Found running is titled by its workload name and its one primary is Describe it in a contract (#600 M16 phase 7); a
     // range kept unknown is a problem mark that opens the gap; with no draft to review there is no Declare on the page (D3)
     const prim = document.querySelector<HTMLAnchorElement>('.ph-actions a.btn.primary')!;
-    expect([prim.textContent, prim.getAttribute('href')]).toEqual(['Describe it in a contract', '#/build/service?adopt=legacy-billing']);
+    expect([prim.textContent, prim.getAttribute('href')]).toEqual(['Describe it in a contract', '#/build/service?adopt=shop%2FDeployment%2Flegacy-billing&name=legacy-billing&uses=ledger%2Cpayments-service']);
     expect(document.querySelectorAll('[data-drill="gap:legacy-billing"]')).toHaveLength(1);
     expect(document.querySelector('[data-declare-fold]')).toBeNull();
   });
@@ -597,7 +597,7 @@ describe('the frame on every entity page', () => {
     // cold test 13 B6: Uses waits for the one read that sorts the blocks; Data sits above, in the one place every load draws it
     expect(document.querySelector('[data-svc-uses-reading]')?.textContent).toBe('Reading what payments-service uses…');
     await vi.waitFor(() => expect(document.querySelector('[data-svc-uses-reading]')).toBeNull());
-    expect(heads().slice(0, 5)).toEqual(['Data Add data', 'To do', 'What is around payments-service, and does every version fit?', 'Uses 3 Add resource', 'Is called by 1']);
+    expect(heads().slice(0, 5)).toEqual(['Data Add a data store', 'To do', 'What is around payments-service, and does every version fit?', 'Uses 3 Add a dependency', 'Is called by 1']);
     // r4 M18: the callers and the link to the drawing never sit side by side in one line
     expect(document.querySelector('.svc-by a[href="#svc-map"]')).toBeNull();
     expect(document.querySelector('[data-svc-seemap]')?.textContent).toBe('See them in the drawing');
@@ -617,7 +617,7 @@ describe('the frame on every entity page', () => {
     const b = btns();
     // cold test 3 C10: one name for adding a resource (Add resource), and Try in a temporary environment beside Change
     expect(b).not.toContain('Request a resource');
-    expect(document.querySelector('.ph-actions [data-svc-change] + [data-svc-try]')?.textContent, 'cold test 15 C10: a change comes first').toBe('Change and try…');
+    expect(document.querySelector('.ph-actions [data-svc-change] + [data-svc-try]')?.textContent, 'cold test 15 C10: a change comes first').toBe('Try a change first');
     expect(document.querySelector('[data-svc-try]')?.tagName).toBe('BUTTON');
     expect(document.querySelector('[data-svc-try]')?.getAttribute('data-href')).toBe('#/services/payments-service?edit=1&try=1');
     for (const a of ['View file', 'Retire version 2.1.0', 'Deprecate service', 'Remove request postgresql', 'Remove request objectstore', 'Rescan in CI', 'Previous page', 'Next page']) expect(b).toContain(a);
@@ -661,7 +661,7 @@ describe('the frame on every entity page', () => {
     app = mount(EntityPage, { target: document.body, props: { noun: 'service', name: 'legacy-billing', model: { kind: 'nocontract', name: 'legacy-billing' } } });
     flushSync();
     expect(text('h1')).toBe('legacy-billing has no contract yet');
-    expect(document.querySelector<HTMLAnchorElement>('.empty a.btn')!.getAttribute('href'), 'the builder adopts it (D3)').toBe('#/build/service?adopt=legacy-billing');
+    expect(document.querySelector<HTMLAnchorElement>('.empty a.btn')!.getAttribute('href'), 'the one declare door, on its page (V15)').toBe('#/services/legacy-billing');
   });
 
   it('inferred: drafts open with Accept and Withdraw draft; Security says the SBOM is unknown and offers Describe it in a contract', async () => {
@@ -807,5 +807,31 @@ describe('serviceWords (builder round 10 C18)', () => {
     expect(serviceWords(sn, ['team-payments'])).toBe('2 your team can change · 3 in the fleet');
     expect(serviceWords(sn, [])).toBe('3 services to change');
     expect(serviceWords({ ...sn, more: true, total: 11061 }, [])).toBe('11,061 services to change');
+  });
+});
+
+// unified audit round 2, V15 (RC09): the declare door carries the proposed contract: workload, name, owner and every
+// dependency Pacto saw, never a blank seed
+describe('the declare door (V15)', async () => {
+  const { declareHref } = await import('./entity.ts');
+  it('seeds the builder with the proposed owner and dependencies', () => {
+    const h = declareHref({ name: 'legacy-billing', key: 'k8s:' + encodeURIComponent('uid-1/billing/Deployment/legacy-billing'), fields: [
+      { path: 'owner.team', accept: 'service.owner', value: 'billing-ops', source: 'label', accepted: true },
+      { path: 'dependencies.ledger', accept: 'ledger', value: '^1.0.0', source: 'observed 1.2.0', accepted: true },
+      { path: 'dependencies.fx', accept: 'fx', value: '*', source: 'no version observed', accepted: false }] });
+    const q = new URLSearchParams(h.split('?')[1]);
+    expect(h.startsWith('#/build/service?')).toBe(true);
+    expect([q.get('adopt'), q.get('name'), q.get('owner'), q.get('uses')]).toEqual(['billing/Deployment/legacy-billing', 'legacy-billing', 'billing-ops', 'ledger,fx']);
+  });
+});
+
+// cold test 18 R18-42 (RC06): a certificate of a revision not delivered yet reads so, never Being issued
+describe('a certificate on the service page (R18-42)', async () => {
+  const { certWord } = await import('./entity.ts');
+  it('reads not delivered yet before any delivery, then issued', () => {
+    expect(certWord('provisioning', '', '1.9.0')).toEqual(['unknown', 'Not delivered yet: comes in 1.9.0']);
+    expect(certWord('provisioning', '', '')).toEqual(['warn', 'Being issued']);
+    expect(certWord('ready', 'edge-gateway runs in prod', '')).toEqual(['warn', 'Issued, not reachable yet: edge-gateway runs in prod']);
+    expect(certWord('', '', '')).toEqual(['unknown', 'Not issued yet: nothing reports on it']);
   });
 });

@@ -4,7 +4,7 @@ import { test, expect, open, view, LIVE } from './lib';
 
 test.describe('UC-VERSION-HISTORY', () => {
   test('[UC-VERSION-HISTORY] edge: U07 a service lists every version once, sorted by semantic version, each saying where it runs', async ({ page }) => {
-    await open(page, '#/services/payments-reconciler/changes');
+    await open(page, '#/services/payments-reconciler'); // V07: on the Overview
     const rows = view(page).locator('.chg-vers li[data-v]');
     await expect(rows.first()).toBeVisible();
     const vs = await rows.evaluateAll((ls) => ls.map((l) => l.getAttribute('data-v') ?? ''));
@@ -80,6 +80,7 @@ test.describe('UC-DECLARE', () => {
     await open(page, '#/clusters/hub-eu-west');
     const sec = view(page).locator('#cl-found');
     await expect(sec).toBeVisible();
-    await expect(sec.locator('a[href^="#/build/service?adopt="]').first()).toBeVisible();
+    // V15 (RC09): each door opens the found service's page, where the one seeded declare flow starts
+    await expect(sec.locator('a[aria-label^="Describe "][href^="#/services/"]').first()).toBeVisible();
   });
 });

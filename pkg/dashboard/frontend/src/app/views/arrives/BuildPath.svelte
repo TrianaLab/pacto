@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ladderCode } from '../delivery/delivery.ts';
   // #/build/path, Path to production (#600 M16 phase 9): the platform map as the metro drawing (MetroCore): stations are
   // environments in shared columns and each ladder is one line through them. On every step a '+' inserts an environment
   // there and the diamond opens the checks on that step; a station opens its environment and a ladder its steps. Those
@@ -90,8 +91,9 @@
   {@const P = offered.filter((o) => !av?.includes(o.n))}{#if !actor().agent}<details class="mp-addto"><summary>Add…</summary><p class="more" role="status">{addMsg}</p><ul class="cv-cl">{#each P as o (o.n)}<li><button type="button" class="apv" aria-disabled={av ? undefined : 'true'} onclick={() => (av ? setAvail(r, o.n, true) : (addMsg = `Not added: which offerings ${r.name} has is unknown.`))}>{o.n}</button></li>{:else}<li class="more">Every offering is already here.</li>{/each}</ul></details>{/if}{/snippet}
 
 <Crumb parts={[['Build', '#/build'], [doorOf('platform').t]]} level="platform" />
-<PageHeader title="Path to production">
-  {#snippet actions()}<a class="btn" data-bk-service="1" href={withQ('#/build/service', { env: F?.env ? (M?.rungs.find((r) => r.id === F.env)?.name ?? '') : '' })}>Build a service</a>{#if !actor().agent}<a class="btn" data-mnewe="1" href={mFHref('new:env')}><span aria-hidden="true">+</span>{' '}New environment</a><button type="button" class="btn" data-mnewl="1" onclick={newLadder}><span aria-hidden="true">+</span>{' '}New ladder</button>{/if}<AgentPrompt {spec} />{/snippet}
+<!-- V41 (RC31): the generated declarations, with the open draft, behind Code in the header -->
+<PageHeader title="Path to production" code={M ? ladderCode(M) : null}>
+  {#snippet actions()}{#if !actor().agent}<a class="btn" data-mnewe="1" href={mFHref('new:env')}><span aria-hidden="true">+</span>{' '}New environment</a><button type="button" class="btn" data-mnewl="1" onclick={newLadder}><span aria-hidden="true">+</span>{' '}New ladder</button>{/if}<AgentPrompt {spec} />{/snippet}
 </PageHeader>
 {#if proposed}<p class="callout info" data-bk-proposed="1">The installation ladder {proposed.names} is proposed. <a href={proposed.href}>Open its decision</a></p>{/if}
 {#if !actor().agent && !canChange(PLATFORM)}<p class="callout warn" data-view-only>View only: team platform publishes the path to production. An edit here stays a draft you can ask them to publish.</p>{/if}

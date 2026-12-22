@@ -235,6 +235,8 @@ test.describe('UC-SERVICE', () => {
     await open(page, `#/services/${SVC}`);
     await view(page).locator('nav.tabs a', { hasText: 'Changes' }).click();
     await expect(view(page).locator('#chg-next-h')).toHaveText('What would my next change break?');
+    // V07: the versions list sits on the Overview, the running version saying where it runs
+    await open(page, `#/services/${SVC}`);
     await expect(view(page).locator('.chg-vers [data-ver="running"]').first(), 'the running version says where it runs (U07)').toContainText('runs in');
     await expect(view(page).locator('#me-queue'), 'no fleet list on a service route').toHaveCount(0);
   });
@@ -509,7 +511,10 @@ test.describe('UC-AUTHOR', () => {
   test('[UC-AUTHOR] edge: the contract of an inferred service says it has none yet', async ({ page }) => {
     await draws(page, '#/services/legacy-billing/contract');
     await expect(view(page)).toContainText(/has no contract yet/);
-    await expect(ctl(page, 'Describe it in a contract')).toHaveAttribute('href', /#\/build\/service\?adopt=legacy-billing$/);
+    // V15 (RC09): the one declare door is the inferred service's page, which seeds the builder with the proposed contract
+    await expect(ctl(page, 'Describe it in a contract')).toHaveAttribute('href', /#\/services\/legacy-billing$/);
+    await ctl(page, 'Describe it in a contract').click();
+    await expect(page.locator('[data-declare-door]')).toHaveAttribute('href', /adopt=[^&]+%2Flegacy-billing&name=legacy-billing.*&uses=/);
   });
 });
 

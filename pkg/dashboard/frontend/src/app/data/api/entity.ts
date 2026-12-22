@@ -221,6 +221,28 @@ export async function workloadOf(name: string): Promise<string> {
   return ns && kind && rest.length ? `${ns}/${kind}/${rest.join('/')}` : '';
 }
 
+// A certificate's state on the service page (cold test 14 B3, 18 R18-42): issued is its claim's phase, reachable is issued
+// with no prerequisite left open (open: what is, in words); an undelivered revision reads "Not delivered yet: comes in X",
+// never Being issued before anything was delivered.
+// ponytail: any undelivered revision reads so; a per-box added-in version if a delivered cert must keep Being issued
+export function certWord(ph: string, open: string, undelivered: string): [tone: string, word: string] {
+  if (ph === 'ready') return open ? ['warn', `Issued, not reachable yet: ${open}`] : ['ok', 'Issued and reachable'];
+  if (ph === 'failed') return ['err', 'Not issued: a problem'];
+  if (undelivered) return ['unknown', `Not delivered yet: comes in ${undelivered}`];
+  return ph ? ['warn', 'Being issued'] : ['unknown', 'Not issued yet: nothing reports on it'];
+}
+// The one declare door (unified audit round 2, V15, RC09): the builder seeded with the proposed contract, its workload,
+// name, the owner team a source proposes and every dependency Pacto saw, never a blank From scratch seed. Every page that
+// knows the inferred service links here; a page that knows only its name opens the inferred page, whose door this is.
+export function declareHref(m: Pick<InferredModel, 'name' | 'key' | 'fields'>): string {
+  const k = m.key.startsWith('k8s:') ? decodeURIComponent(m.key.slice(4)).split('/') : [];
+  const workload = k.length >= 4 ? `${k[1]}/${k[2]}/${k.slice(3).join('/')}` : ''; // k8s:<cluster>/<ns>/<kind>/<name>, as workloadOf reads it
+  if (!workload) return `#/build/service?adopt=${encodeURIComponent(m.name)}`;
+  const owner = m.fields.find((f) => f.path === 'owner.team' && f.accepted)?.value ?? '';
+  const uses = m.fields.filter((f) => f.path.startsWith('dependencies.')).map((f) => f.accept);
+  const q = new URLSearchParams({ adopt: workload, name: m.name, ...(owner ? { owner } : {}), ...(uses.length ? { uses: uses.join(',') } : {}) });
+  return `#/build/service?${q}`;
+}
 // The server's range verdict (satisfied, unsatisfied, unknown) in the page's words, so the glyph and the filter counts agree
 export const rangeOf = (s?: string) => (s === 'satisfied' ? 'in-range' : s === 'unsatisfied' ? 'out-of-range' : 'unknown');
 // owner and version: the provider's owner and current version, read on the service page only

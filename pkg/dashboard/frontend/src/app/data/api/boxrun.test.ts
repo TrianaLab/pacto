@@ -87,6 +87,26 @@ describe('an attached bucket', () => {
   });
 });
 
+// cold test 18 R18-54/55 (RC06): a finished backup is evidence the box runs there: one short phrase per environment,
+// never "no report yet" beside a backup
+describe('a backed-up box with no provider report', () => {
+  afterEach(() => { vi.restoreAllMocks(); forget(); });
+  it('reads backed up, never no report yet, and no backup yet where none ran', async () => {
+    forget();
+    vi.spyOn(api, 'fleetEntities').mockImplementation(async (q?: { kinds?: readonly string[] | null }) => (q?.kinds?.[0] === 'service' ? { entities: [{ label: 'pw', key: 'svc-pw' }] } : { entities: [{ label: 'postgresql', key: 'off-pg', family: 'relational' }] }) as never);
+    vi.spyOn(api, 'fleetEntityDetail').mockImplementation(async (k: string) => (k === 'service' ? { entity: { kind: 'service' }, service: { publishedRevision: { key: 'rev-pw' } } }
+      : k === 'offering' ? { entity: { kind: 'offering' }, offering: { consumers: { items: [] } } }
+      : { entity: { kind: 'revision' }, revision: { configurations: { items: [{ name: 'postgresql', ref: 'oci://r/postgresql:17@sha256:1' }] } } }) as never);
+    vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environments: [{ service: 'pw', environment: 'test' }, { service: 'pw', environment: 'prod' }] } as never);
+    const policy = { configuration: 'nightly', offering: 'backup' };
+    vi.spyOn(api, 'fleetBackups').mockImplementation(async (_s: string, _c: string, e?: string) => ({ environment: e, policy, restore: [], runs: e === 'test' ? [{ status: 'succeeded', at: '2026-11-09T13:09:00Z' }] : [] }) as never);
+    const [st] = (await storesOf('pw'))!;
+    const line = statusLine(st, ['test', 'prod']);
+    expect(line).not.toMatch(/no report yet/);
+    expect(line).toMatch(/^backed up .* in test, no backup yet in prod$/);
+  });
+});
+
 // cold test 15 M7: a waiting line names what waits (a restore) and the person, never a lowercase login
 describe('what waits', () => {
   it('names a restore asked for in an environment', async () => {

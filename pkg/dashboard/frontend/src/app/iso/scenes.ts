@@ -64,8 +64,9 @@ export function ladderRows(m: DlvSvc): { from: 'stages' | 'targets'; why: string
     const comp = ts.length ? ts.map((t) => t.comp).sort((a, b) => (CW[a] ?? 2) - (CW[b] ?? 2))[0] : 'Unknown';
     return { env, stage: !viaT, href: !viaT ? `#/stages/${enc(m.name)}/${enc(env)}` : ts[0] ? tHref(ts[0].key) : '', vers: [...new Set([...rs.map((r) => r.ver), ...ts.map((t) => t.version)].filter(Boolean))], comp, verified: rs.length > 0 && rs.every((r) => !!r.verified),
       held: rs.some((r) => r.held), unknown: rs.some((r) => r.unknown), wait: rs.find((r) => r.held && r.wait)?.wait ?? '',
-      // a change of the service waiting here reads its gates from the one evaluator's record (cold test 10 B1)
-      gate: gs.length ? (({ checks }) => ({ checks, count: { ...checkCount(gs), text: String(checks.length), said: gatesSaid(checks) }, tone: gatesTone(checks) }))({ checks: (rs.some((r) => r.held) && gateRecordOf(m.name, env)) || changeGates(gs) }) : null,
+      // the last change of the service here reads its gates from the one evaluator's record (cold test 10 B1), waiting or
+      // done, so a gate not run here stays counted after delivery (cold test 18, R18-25/40)
+      gate: gs.length ? (({ checks }) => ({ checks, count: { ...checkCount(gs), text: String(checks.length), said: gatesSaid(checks) }, tone: gatesTone(checks) }))({ checks: gateRecordOf(m.name, env) || changeGates(gs) }) : null,
       clusters: [...new Set(rs.map((r) => r.cluster))].map((c) => ({ name: c, href: c === UNNAMED ? '' : detailHref('cl', c) })) };
   });
   return { from: d.from, why: d.why, ladder: d.ladder?.name ?? '', rows };

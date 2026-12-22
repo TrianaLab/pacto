@@ -591,7 +591,7 @@ describe('Delivery pages', () => {
     expect(document.querySelector('#lm-h')!.textContent).toBe('Ladders 2 ladders');
     expect(document.querySelector('.lm-def')!.textContent).toBe('A ladder is the order a change moves through environments. Edit ladders in Build');
     // B2 (cold test 3): the key reads the step badges in plain words, and Agent prompt says what it opens
-    expect(document.querySelector('.lm-key [data-leg="wait"]')!.textContent).toBe('⧗ 33 changes wait at a step');
+    expect(document.querySelector('.lm-key [data-leg="wait"]')!.textContent).toBe('⧗\u00a033 changes wait at a step'); // R18-52: glyph and count never break apart
     expect(document.querySelector('.lm-key [data-leg="checks"]')!.textContent).toBe('7checks a change passes on a step');
     // one agent entry per screen: the page header's Ask an agent, so the rail's list header draws none
     expect(document.querySelector('#todo-rail .apb')).toBeNull();
@@ -971,4 +971,17 @@ it('keeps a waiting restore out of the release gate of the Stage it waits on', a
   expect(isoDlv(env('r1'), 'pay').rows[0]).toMatchObject({ held: false, wait: '' });
   expect(isoDlv(env('p1'), 'pay').rows[0]).toMatchObject({ held: true, wait: '1.9.0' });
   setHeld([]);
+});
+
+// unified audit round 2, V13 (RC11): the Stage route check: an environment the service never reaches is not found
+describe('the Stage route check (V13)', async () => {
+  const { stageExists } = await import('../../data/api/delivery.ts');
+  const svc = { dlv: { rows: [{ env: 'test' }, { env: 'prod' }], ladder: { path: ['test', 'staging', 'prod'] } } };
+  it('finds a Stage Pacto read, a recorded one or one the service delivery places, never another', () => {
+    expect(stageExists({ found: false, hist: [], env: 'nowhere' }, svc)).toBe(false);
+    expect(stageExists({ found: false, hist: [], env: 'nowhere' }, null)).toBe(false);
+    expect(stageExists({ found: false, hist: [], env: 'prod' }, svc)).toBe(true);
+    expect(stageExists({ found: false, hist: [], env: 'staging' }, svc)).toBe(true);
+    expect(stageExists({ found: true, hist: [], env: 'nowhere' }, null)).toBe(true);
+  });
 });

@@ -19,7 +19,7 @@
   import Crumb from '../../kit/Crumb.svelte';
   import type { ProductEntityRef } from '../../../lib/api.ts';
   import type { EntityModel } from '../../data/api/entity.ts';
-  import { appHref, adoptHref } from '../../router.ts';
+  import { appHref } from '../../router.ts';
   type Props = { noun: string; name: string; model?: EntityModel; candidates?: ProductEntityRef[]; missing?: boolean };
   let { noun, name, model, candidates = [], missing }: Props = $props();
   // each answer's view, by its kind: a view whose props do not take its kind's model does not compile
@@ -36,6 +36,6 @@
 
 {#if missing}<NotYet />
 {:else if drawn}<drawn.V m={drawn.m} />
-{:else if model?.kind === 'nocontract'}<Crumb parts={[[name, '#/services/' + encodeURIComponent(name)], ['Contract']]} /><PageHeader title="{name} has no contract yet" /><div class="empty"><b>No contract describes {name}</b>Pacto infers it from what runs. Describe it in a contract to publish its first one.<a class="btn primary" href={adoptHref(name)}>Describe it in a contract</a></div>
+{:else if model?.kind === 'nocontract'}<Crumb parts={[[name, '#/services/' + encodeURIComponent(name)], ['Contract']]} /><PageHeader title="{name} has no contract yet" /><div class="empty"><b>No contract describes {name}</b>Pacto infers it from what runs. Describe it in a contract to publish its first one.<a class="btn primary" href={'#/services/' + encodeURIComponent(name)}>Describe it in a contract</a></div>
 {:else if candidates.length}<Crumb parts={[[name]]} /><PageHeader title="{plural(candidates.length, 'entity', 'entities')} named {name}" /><ul class="rows" aria-label="Entities named {name}">{#each candidates as e (e.key)}<li><a class="t1" href={href(e)}>{e.label}</a><span class="s">{e.secondary ?? e.kind}</span></li>{/each}</ul>
 {:else}<NotFound kind={noun[0].toUpperCase() + noun.slice(1)} {name} />{/if}

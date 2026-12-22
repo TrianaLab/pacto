@@ -14,7 +14,7 @@
   import AgentPrompt from '../../AgentPrompt.svelte';
   import { openDialog } from '../../ui.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
-  import { plural } from '../../kit/kit.ts';
+  import { plural, andList } from '../../kit/kit.ts';
   import { forget } from '../../data/core.ts';
   import { api, type BlockPlan } from '../../../lib/api.ts';
   import { changeBlocked, PLATFORM, session } from '../../../lib/session.svelte.ts';
@@ -31,7 +31,8 @@
   import { adapterChoices, bindingEdit, bindingValues, platformFields, providedBy, scopeWords, choiceWord, confWords, type AdapterChoice, type Binding, type Implementation } from '../../data/api/canonical.ts';
   import { publishedSaid } from '../../kit/vocab.ts';
   import PlanFields from '../../kit/PlanFields.svelte';
-  import SchemaForm, { flat, valuesOf, labelOf, type JsonSchema } from '../../kit/SchemaForm.svelte';
+  import SchemaForm, { flat, valuesOf, labelOf, leaves, type JsonSchema } from '../../kit/SchemaForm.svelte';
+  import { validation } from '../../kit/validation.ts';
   import { planFields, filled, unfielded, refusalsOf } from '../../kit/planFields.ts';
   import type { Refusal } from '../../data/errors.ts';
 
@@ -71,6 +72,13 @@
   const listed = $derived((valuesOf(ACCOUNTS, vals).allowedAccounts as string[] | undefined) ?? []);
   const addAccount = (a: string) => { vals = flat({ allowedAccounts: [...listed.filter(Boolean), a] }); plan = null; };
   const form = $derived(mode === 'accounts' ? ACCOUNTS : schema);
+  // cold test 18 R18-10 (RC05): one validation result drives Plan: it stays off while a required field of the picked
+  // adapter is empty, says which beside it, and the form marks each empty one at once (eager)
+  const missing = $derived(mode === 'adapter' && schema ? leaves(schema).filter((l) => l.required && !String(vals[l.k] ?? '').trim()).map((l) => labelOf(l.k)) : []);
+  const check = $derived(validation([
+    ['adapter', mode === 'adapter' && !env && !ref.trim(), 'Pick an adapter to plan the change.'],
+    ['values', missing.length, `Fill in ${andList(missing)} to plan the change.`],
+  ]));
   const drawn = $derived(mode === 'accounts' ? ['allowedAccounts'] : [env ? `adapters.${env}.ref` : 'adapter', ...Object.keys(schema?.properties ?? {}).map((k) => at + k)]);
   const fields = $derived(planFields(refusals, drawn, extra));
   // a refusal at one of the form's fields shows there (SchemaForm given, an item's index read as its list); the rest above,
@@ -158,6 +166,8 @@
   // an option's words: the adapter and its version, marked current where this environment binds it now
   const optLabel = (c: AdapterChoice) => `${choiceWord(c)}${c.ref === cur?.ref ? ' (current)' : ''}`;
   const picked = $derived(choices.find((c) => c.ref === ref.trim()));
+  // the adapter the open draft moves env to, in words (R18-18)
+  const pendingTo = (e: string) => { const r = String(drafted(e ? `adapters.${e}.ref` : 'adapter') ?? ''); return r ? (choices.find((c) => c.ref === r)?.label ?? (r.split('/').pop() ?? '').split(/[:@]/)[0]) : ''; };
   const defLabel = $derived(`The default adapter${def ? `, ${choices.find((c) => c.ref === def.ref)?.label ?? def.adapter ?? 'unknown'}` : ''}${env && !cur ? ' (current)' : ''}`);
 </script>
 
@@ -167,28 +177,29 @@
     {#if known.filter((a) => !listed.includes(a.id)).length}<p class="more" data-known-accounts>Accounts Pacto knows from its producers: {#each known.filter((a) => !listed.includes(a.id)) as a (a.id)}<button type="button" class="btn sm" data-add-account={a.id} onclick={() => addAccount(a.id)}>Add {a.id} <span class="more">({a.of})</span></button>{' '}{/each}</p>{/if}{/if}
   {:else}<h2 tabindex="-1">Change the adapter of {name}</h2>{#if myDraft && !done}<p class="more" data-draft-start>It starts from your open draft ({draftTitle(myDraft)}), which waits for review.</p>{/if}<p class="more" data-bind-scope>{scopeWords(impl, env)}.</p>{#if !done}
     <div class="form"><label class="fld"><span>Adapter</span><select data-bind-pick={env || 'default'} value={choices.some((c) => c.ref === ref) ? ref : ''} data-path={env ? `adapters.${env}.ref` : 'adapter'} onchange={(e) => { ref = e.currentTarget.value; reset(); }}>{#if env}<option value="">{defLabel}</option>{:else}<option value="" disabled>Pick an adapter</option>{/if}{#each choices as c (c.ref)}<option value={c.ref}>{optLabel(c)}</option>{/each}</select></label></div>
-    {#if picked && unchanged}<p class="more" data-bind-picked>{confWords(picked.conf)}. {name} binds {picked.label} here now.</p>{:else if picked}<p class="more" data-bind-picked>{confWords(picked.conf)}. Every service that uses {name} {env ? `in ${env}` : 'where the default adapter applies'} moves to {picked.label} once this is published{prop ? ' and team ' + prop.team + ' approves it' : ''}.{#if users != null} <span data-bind-moves>{movesSaid(users, appliesIn(env), envs)}</span>{/if}</p>{/if}
+    {#if picked && unchanged}<p class="more" data-bind-picked>{confWords(picked.conf)}. {name} binds {picked.label} here now.</p>{:else if picked}<p class="more" data-bind-picked>{confWords(picked.conf)}. Every service that uses {name} {env ? `in ${env}` : 'where the default adapter applies'} moves to {picked.label} once this is published{prop ? ' and team ' + prop.team + ' approves it' : ''}.{#if users != null}{' '}<span data-bind-moves>{movesSaid(users, appliesIn(env), envs)}</span>{/if}</p>{/if}
     <details class="md"><summary>Use an adapter reference</summary><label class="fld"><span>Adapter reference</span><input data-bind-ref={env || 'default'} bind:value={ref} oninput={reset} placeholder="oci://registry/adapter:1.0.0@sha256:…" autocomplete="off" spellcheck="false"></label></details>
     {#if env && !ref.trim()}<p class="more" data-bind-default>{env} drops its own adapter and uses the default one. The plan removes the values only its own adapter took and lists them.</p>{/if}
     {#if schemaWhy}<p class="more" role="status" data-bind-schema="unread">Pacto could not read this adapter's fields ({schemaWhy}); plan it to see what it needs.</p>{/if}{/if}{/if}
-  {#if done}{:else if form && Object.keys(form.properties ?? {}).length}<SchemaForm schema={form} bind:vals check={null} unchecked="" at={mode === 'accounts' ? '' : at} {given} name={(k) => 'b.' + k} onset={() => { plan = null; }} />
+  {#if done}{:else if form && Object.keys(form.properties ?? {}).length}<SchemaForm schema={form} bind:vals eager={mode === 'adapter'} check={null} unchecked="" at={mode === 'accounts' ? '' : at} {given} name={(k) => 'b.' + k} onset={() => { plan = null; }} />
   {:else if mode === 'adapter' && schema}<p class="more" data-bind-nofields>This adapter takes no platform values.</p>{/if}
   {#if !done}<PlanFields {fields} bind:values={extra} onchange={() => { plan = null; }} />{/if}
   {#each loose as r, i (i)}<RefusalNote {r} />{/each}
   {#if prop && !done}<p class="callout" data-propose-why>{prop.why}</p>{/if}
-  {#if done}<p class="callout ok" role="status" data-bind-done><span class="g g-ok" aria-hidden="true">✓</span> {prop ? proposedSaid(prop, done.joined) : done.draft ? `Saved ${done.ref} as a draft: a person signs it.` : publishedSaid(done.ref)}{#if prop} <a href={draftHref({ kind: 'offering', name })} data-dclose="1" data-see-draft>See it under Pending drafts</a>{/if}</p>
+  {#if done}<p class="callout ok" role="status" data-bind-done><span class="g g-ok" aria-hidden="true">✓</span> {prop ? proposedSaid(prop, done.joined) : done.draft ? `Saved ${done.ref} as a draft: a person signs it.` : publishedSaid(done.ref)}{#if prop}{' '}<a href={draftHref({ kind: 'offering', name })} data-dclose="1" data-see-draft>See it under Pending drafts</a>{/if}</p>
   {:else if plan}{#if checks.length}<ul class="rows" data-plan-checks aria-label="What a person checks">{#each checks as c (c.code + (c.path ?? ''))}<li data-plan-check={c.code}><span class="g g-warn" aria-hidden="true">▲</span> <span class="t1">{c.message.replace(/\.?$/, '.')}</span><span class="s">{c.path ? fieldWords(c.path) : ''}{c.path && c.next && !isCli(c.next) ? ' · ' : ''}{c.next && !isCli(c.next) ? `Next: ${c.next}` : ''}</span></li>{/each}</ul>{/if}
-    <p class="more" role="status">{checks.length ? `Pacto could not pass ${checks.length === 1 ? 'this check' : `these ${checks.length} checks`} alone: a person decides ${checks.length === 1 ? 'it' : 'them'}.` : 'Pacto found no problem with it.'}{plan.impact?.length ? ` It reaches ${plural(plan.impact.length, 'consumer')}.` : ''} {prop ? (mine ? `Sending it adds it to your open draft (${mine}), so one draft holds every change you proposed here and publishing it never undoes another; it waits in team ${prop.team}'s Review.` : `Sending it puts it in team ${prop.team}'s Review; they publish it.`) : 'Publishing signs it as you.'}</p>
+    <p class="more" role="status">{checks.length ? `Pacto could not pass ${checks.length === 1 ? 'this check' : `these ${checks.length} checks`} alone: a person decides ${checks.length === 1 ? 'it' : 'them'}.` : 'Pacto found no problem with it.'}{plan.impact?.length ? ` ${plural(plan.impact.length, 'service')} ${plan.impact.length === 1 ? 'moves' : 'move'}${picked ? ` to ${picked.label}` : ''}.` : ''} {prop ? (mine ? `Sending it adds it to your open draft (${mine}), so one draft holds every change you proposed here and publishing it never undoes another; it waits in team ${prop.team}'s Review.` : `Sending it puts it in team ${prop.team}'s Review; they publish it.`) : 'Publishing signs it as you.'}</p>
     {#if deltas.length}<h3 class="h4">{mine ? 'What your draft changes' : 'What changes'}</h3><Deltas d={deltas} />{/if}
     {#if removed.length}<ul class="rows" data-removed aria-label="Values the plan removes">{#each removed as n (n.path)}{@const e = /^adapters\.([^.]+)\./.exec(n.path ?? '')?.[1]}<li data-removed-path={n.path}><span class="t1">{labelOf(n.path ?? '')}{e ? ` in ${e}` : ''} will be removed</span><span class="s">the adapter bound there does not take it</span></li>{/each}</ul>{/if}
     {#if plan.impact?.length}<ul class="rows">{#each plan.impact as a (a.service)}<li><span class="t1">{a.service}</span><span class="s">{a.why}</span></li>{/each}</ul>{/if}
     {/if}
   <details class="md"><summary>Code</summary><p class="more mono">{cli}</p>{#each checks.filter((c) => c.path || isCli(c.next ?? '')) as c (c.code + (c.path ?? ''))}<p class="more mono" data-check-code={c.code}>{c.path ?? ''}{c.next && isCli(c.next) ? ` · ${c.next}` : ''}</p>{/each}{#if plan && !done}<pre class="code">{planCode(plan)}</pre>{/if}</details>
-  <div class="actions">{#if plan?.intentDigest && !done}<button type="button" class="btn primary" data-bind-pub="1" disabled={busy} onclick={publish}>{prop ? proposeVerb(prop) : `Publish the ${what}`}</button>{:else if !done}<button type="button" class="btn primary" data-bind-plan="1" disabled={busy || (mode === 'adapter' && !env && !ref.trim()) || unchanged} onclick={preview}>Plan the change</button>{/if}<AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button>{#if mode === 'adapter' && !env && !ref.trim()}<span class="more" data-why-disabled>Pick an adapter to plan the change.</span>{:else if unchanged && !done}<span class="more" data-why-disabled>This is what {name} binds now: pick another adapter or change a value to plan a change.</span>{/if}</div>
+  <div class="actions">{#if plan?.intentDigest && !done}<button type="button" class="btn primary" data-bind-pub="1" disabled={busy} onclick={publish}>{prop ? proposeVerb(prop) : `Publish the ${what}`}</button>{:else if !done}<button type="button" class="btn primary" data-bind-plan="1" disabled={busy || !check.ok || unchanged} onclick={preview}>Plan the change</button>{/if}<AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button>{#if !check.ok && !done}<span class="more" data-why-disabled>{check.why}</span>{:else if unchanged && !done}<span class="more" data-why-disabled>This is what {name} binds now: pick another adapter or change a value to plan a change.</span>{/if}</div>
 {/snippet}
 
-<Impl {impl} {name} {asks} {lv} pending={myDraft?.fields ?? []}>
-  {#snippet act(a)}<span class="mt-acts" role="group" aria-label="Actions on {a.adapter ?? 'this binding'}">{#each a.envs as e (e)}{@const l = e ? `Change the override for ${e}` : 'Change the default adapter'}<button type="button" class="btn sm" data-bind-edit={e || 'default'} data-propose={prop ? '1' : undefined} disabled={!!blocked} title={blocked || undefined} onclick={() => open(e, impl.adapters.find((b) => (b.environment ?? '') === e && !b.class))}>{l}</button>{' '}{/each}{#if a.adapter && firstOf[a.adapter] === a.key}<CanonEdit kind="adapter" name={a.adapter} />{/if}</span>{/snippet}
+<Impl {impl} {name} {asks} {lv} pending={myDraft?.fields ?? []} {pendingTo}>
+  {#snippet act(a)}<span class="mt-acts" role="group" aria-label="Actions on {a.adapter ?? 'this binding'}">{#each a.envs as e (e)}{@const l = e ? `Change the override for ${e}` : 'Change the default adapter'}<button type="button" class="btn sm" data-bind-edit={e || 'default'} data-propose={prop ? '1' : undefined} disabled={!!blocked} title={blocked || undefined} onclick={() => open(e, impl.adapters.find((b) => (b.environment ?? '') === e && !b.class))}>{l}</button>{' '}{/each}</span>{/snippet}
+  {#snippet detail(a)}{#if a.adapter && firstOf[a.adapter] === a.key}<CanonEdit kind="adapter" name={a.adapter} />{/if}{/snippet}
   {#snippet none()}<button type="button" class="btn sm" data-bind-edit="default" data-propose={prop ? '1' : undefined} disabled={!!blocked} title={blocked || undefined} onclick={() => open('')}>Change adapter</button>{/snippet}
   {#snippet accounts()}<button type="button" class="btn sm" data-accounts-edit="1" data-propose={prop ? '1' : undefined} disabled={!!blocked} title={blocked || undefined} onclick={openAccounts}>Change allowed cloud accounts</button>{/snippet}
   {#snippet foot()}{#if blocked}<span class="more" data-blocked>{blocked}</span> {/if}{#if prop}<span class="more" data-propose-why>{prop.why}</span> {/if}<CanonEdit kind="interface" name={impl.interface.name} />{/snippet}
