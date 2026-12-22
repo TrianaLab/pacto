@@ -7,6 +7,8 @@ import (
 
 	"github.com/spf13/pflag"
 
+	"github.com/trianalab/pacto/v5/internal/testutil"
+
 	"github.com/trianalab/pacto/v5/pkg/block"
 )
 
@@ -14,7 +16,7 @@ import (
 // command parses it.
 func cliChange(t *testing.T, line string) block.Change {
 	t.Helper()
-	words := block.ShellWords(line)
+	words := testutil.ShellWords(line)
 	if len(words) < 4 || strings.Join(words[:3], " ") != "pacto block plan" {
 		t.Fatalf("no pacto block plan: %q", line)
 	}

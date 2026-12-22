@@ -15,6 +15,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/internal/cli"
+	"github.com/trianalab/pacto/v5/internal/testutil"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
@@ -216,7 +217,7 @@ func checkWorkedExample(t *testing.T, registry, offerings string) {
 	}
 	example := strings.NewReplacer("<registry>", registry, "<postgresql>", refOf("postgresql"), "<backup>", refOf("backup"),
 		"<http-route>", refOf("http-route"), "<location>", "acme-backups", "<host>", "pay.apps.example.io").Replace(block.ServiceEditCLIExample)
-	args := block.ShellWords(strings.TrimPrefix(example, "pacto "))
+	args := testutil.ShellWords(strings.TrimPrefix(example, "pacto "))
 	var out bytes.Buffer
 	if err := pacto(t.Context(), &out, args...); err != nil || !strings.Contains(out.String(), "intent: sha256:") ||
 		!strings.Contains(out.String(), "note ALLOWED_LIST_UNCHECKED at configurations.web.values.host: no installation list was read here") || !strings.Contains(out.String(), "  because ") {
@@ -244,7 +245,7 @@ func checkMissingGateway(t *testing.T, registry, example, route string) {
 	}
 	planned := strings.Replace(example, "edge-gateway", "no-such-gateway", 1)
 	out.Reset()
-	err := pacto(t.Context(), &out, block.ShellWords(strings.TrimPrefix(planned, "pacto "))...)
+	err := pacto(t.Context(), &out, testutil.ShellWords(strings.TrimPrefix(planned, "pacto "))...)
 	if r, ok := refusal.As(err); !ok || r.Code != refusal.GatewayUnknown || !strings.Contains(r.CLI, "--start golden-path:"+registry+"/shared-gateway@sha256:") {
 		t.Errorf("plan and validate disagree on the missing gateway: %v\n%s", err, out.String())
 	}
@@ -328,7 +329,7 @@ func TestHelpOpensWithTheSeedCommand(t *testing.T) {
 	if code != 0 || len(lines) < 2 || strings.TrimSpace(lines[1]) != SeedCommand {
 		t.Fatalf("exit %d, help:\n%s", code, out.String())
 	}
-	for _, f := range block.ShellWords(SeedCommand)[3:] {
+	for _, f := range testutil.ShellWords(SeedCommand)[3:] {
 		if name, ok := strings.CutPrefix(f, "--"); ok && !strings.Contains(out.String(), "  -"+name+" ") {
 			t.Errorf("the seed command's %s is no flag:\n%s", f, out.String())
 		}
@@ -385,7 +386,7 @@ func checkTaskExamples(t *testing.T, registry string) {
 			t.Errorf("%s: a placeholder is left: %s", task.Name, line)
 		}
 		var out bytes.Buffer
-		if err := pacto(t.Context(), &out, block.ShellWords(strings.TrimPrefix(line, "pacto "))...); err != nil {
+		if err := pacto(t.Context(), &out, testutil.ShellWords(strings.TrimPrefix(line, "pacto "))...); err != nil {
 			t.Errorf("%s: the help's command does not run as written:\n%s\n%v\n%s", task.Name, line, err, out.String())
 		}
 	}

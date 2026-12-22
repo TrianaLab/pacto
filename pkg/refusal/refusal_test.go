@@ -121,12 +121,12 @@ func TestCatalogHoldsAmendmentCodes(t *testing.T) {
 	}
 }
 
-func TestCodeSchemaEnumIsCatalog(t *testing.T) {
-	s := CodeSchema()
-	refusals := slices.DeleteFunc(catalogCodes(), func(c string) bool { return slices.Contains(CodesOf(FamilyInfo), Code(c)) })
-	if s["type"] != "string" || !slices.Equal(s["enum"].([]string), refusals) ||
-		!strings.Contains(s["description"].(string), CatalogVersion) {
-		t.Fatalf("CodeSchema = %v", s)
+// TestCodeRefSchemaNamesTheCatalog (cold test r18 R18-8): a tool's
+// refusal code names the catalog and where it is served, never the enum.
+func TestCodeRefSchemaNamesTheCatalog(t *testing.T) {
+	s := CodeRefSchema()
+	if s["type"] != "string" || s["enum"] != nil || !strings.Contains(s["description"].(string), CatalogVersion) || !strings.Contains(s["description"].(string), "pacto://refusals") {
+		t.Fatalf("CodeRefSchema = %v", s)
 	}
 }
 
@@ -208,15 +208,11 @@ func TestMeaningsDocumentCoversCatalog(t *testing.T) {
 	}
 }
 
-// TestInfoCodesNeverRefuse: a note of family info never builds a refusal
-// and no refusal schema lists it.
+// TestInfoCodesNeverRefuse: a note of family info never builds a refusal.
 func TestInfoCodesNeverRefuse(t *testing.T) {
 	saved := catalog
 	t.Cleanup(func() { catalog = saved })
 	catalog = append(slices.Clone(saved), Entry{Code: "SOME_NOTE", Family: FamilyInfo, Meaning: "Pacto checked a list it could not read", Next: "read the list"})
-	if slices.Contains(CodeSchema()["enum"].([]string), "SOME_NOTE") {
-		t.Error("CodeSchema lists a note")
-	}
 	defer func() {
 		if recover() == nil {
 			t.Error("New built a refusal from a note")

@@ -164,19 +164,6 @@ func CodeRefSchema() map[string]any {
 	return map[string]any{"type": "string", "description": "a code from " + CatalogVersion + "; every code, its meaning and next step at pacto://refusals"}
 }
 
-// CodeSchema is the JSON Schema of a refusal code: the catalog's codes as an
-// enum, in catalog order, notes (family info) left out.
-func CodeSchema() map[string]any {
-	var codes []string
-	for _, e := range catalog {
-		if e.Family != FamilyInfo {
-			codes = append(codes, string(e.Code))
-		}
-	}
-	return map[string]any{"type": "string", "enum": codes,
-		"description": "a code from " + CatalogVersion + "; meanings at pacto://refusals and docs/refusal-reference.md"}
-}
-
 // MeaningsDocument is the catalog as one document: per code its family, the
 // check Pacto ran, the next step, the MCP tool and whether only a person
 // clears it. MCP serves it as pacto://refusals.
