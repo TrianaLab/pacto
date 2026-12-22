@@ -400,8 +400,7 @@
   // ── live refusals: the same plans, read again 400 ms after each change, mark the blocks they refuse ──
   const probe = createBlockFlow(changes, { named: true });
   let timer: ReturnType<typeof setTimeout> | undefined;
-  // an edit makes the last check's answer stale at once (a block it refused may be gone): it clears, and checks again shortly
-  const queuePlan = () => { clearTimeout(timer); probe.reset(); timer = setTimeout(() => { if (sentences.length) void probe.preview(); else probe.reset(); }, 400); };
+  const queuePlan = () => { clearTimeout(timer); timer = setTimeout(() => { if (sentences.length) void probe.preview(); else probe.reset(); }, 400); };
   // a required value the block's panel already asks for (Fill in …, data-cb-missing) and the changes name (blocked): the
   // plan's refusal of the same value says it again with no way forward, so it shows only where the builder cannot see it
   const missKeys = $derived(new Set(missingOf(c, offs, true).flatMap((x) => x.keys)));
@@ -880,7 +879,8 @@
   function removeBlock(n: CNode) {
     if (n.pub || n.tmpl) { say(`${n.name} is published, so it stays: select one of its connections and Detach it.`); return; }
     const to = [...new Set(c.edges.filter((e) => e.from === n.id || e.to === n.id).map((e) => (e.from === n.id ? e.to : e.from)).map((id) => (id === 'env' ? env : node(c, id)?.name ?? '')).filter(Boolean))];
-    edit(() => removeNode(c, n.id)); sel = '';
+    // the last check's answer about the block that is gone is stale at once: it clears, and the next check answers anew
+    edit(() => removeNode(c, n.id)); sel = ''; probe.reset();
     say(`Removed ${n.name}${to.length ? ` and its connection${to.length > 1 ? 's' : ''} to ${andList(to)}` : ''}. Undo brings ${to.length ? 'them' : 'it'} back.`);
   }
   function roomKey(e: KeyboardEvent) {
