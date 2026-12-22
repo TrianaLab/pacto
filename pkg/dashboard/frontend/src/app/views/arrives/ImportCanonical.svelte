@@ -23,6 +23,10 @@
   const change = $derived({ kind, ...(name.trim() ? { name: name.trim() } : {}), start: { import: ref.trim() } });
   const cli = $derived(`pacto block plan ${kind}/${name.trim() || '<name>'} --start import:${ref.trim() || '<oci reference>@sha256:<digest>'}`);
   const reset = () => { plan = null; refused = null; done = null; };
+  // an OCI reference names its registry host and repository (ghcr.io/acme/adapters/x, a tag or digest after it): anything
+  // else is said beside the field and never planned (the kernel would only refuse it)
+  const OCI_REF = /^(oci:\/\/)?(localhost|[a-z0-9-]+(\.[a-z0-9-]+)+|[a-z0-9.-]+:\d+)(:\d+)?\/[a-z0-9._/-]+([:@][\w.:-]+)?$/i;
+  const refErr = $derived(ref.trim() && !OCI_REF.test(ref.trim()) ? 'An OCI reference names its registry and repository, such as ghcr.io/acme/adapters/postgresql@sha256:…' : '');
   function open() { ref = ''; name = ''; reset(); openDialog({ kind: 'custom', label: `Import an ${kind}`, body: dlg }); }
   async function preview() {
     busy = true; reset();
@@ -42,13 +46,13 @@
 {#snippet dlg()}
   <h2 tabindex="-1">Import an {kind}{#if iface} <span class="more">of {iface}</span>{/if}</h2>
   <p class="more">Pacto copies another installation's published {kind} into your registry exactly as published, after it checks who signed it and runs its checks here.</p>
-  <div class="form"><label class="fld"><span>OCI reference</span><input data-icref="1" bind:value={ref} oninput={reset} placeholder="ghcr.io/acme/{kind === 'interface' ? 'interfaces/postgresql' : 'adapters/postgresql/aws-rds'}@sha256:…" autocomplete="off" spellcheck="false"></label>
+  <div class="form"><label class="fld"><span>OCI reference</span><input data-icref="1" bind:value={ref} oninput={reset} aria-invalid={refErr ? 'true' : undefined} aria-describedby={refErr ? 'icref-e' : undefined} placeholder="ghcr.io/acme/{kind === 'interface' ? 'interfaces/postgresql' : 'adapters/postgresql/aws-rds'}@sha256:…" autocomplete="off" spellcheck="false"></label>{#if refErr}<p class="ferr" id="icref-e" data-icref-err>{refErr}</p>{/if}
     <label class="fld"><span>Name</span><input data-icname="1" bind:value={name} oninput={reset} placeholder="its repository name" autocomplete="off" spellcheck="false"></label></div>
   {#if refused}<Refusal r={refused} />{/if}
   {#if done}<p class="callout ok" role="status"><span class="g g-ok" aria-hidden="true">✓</span> {done.draft ? `Saved ${done.ref} as a draft: a person accepts it with their own signature.` : publishedSaid(done.ref)}</p>
   {:else if plan}<details class="md" open><summary>What is imported</summary><pre class="code">{plan.declarations}</pre></details><p class="more" role="status">Pacto planned it with no refusal.{personLine(plan) ? ` ${personLine(plan)}` : ''} Publishing writes it as you.</p>{/if}
   <p class="more mono">{cli}</p>
-  <div class="actions">{#if plan?.intentDigest && !done}<button type="button" class="btn primary" data-icpub="1" disabled={busy} onclick={publish}>Import</button>{:else if !done}<button type="button" class="btn primary" data-icplan="1" disabled={busy || !ref.trim()} title={ref.trim() ? undefined : 'Paste the OCI reference above first.'} onclick={preview}>{ref.trim() ? 'Plan the import' : 'Name a reference first'}</button>{/if}<AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
+  <div class="actions">{#if plan?.intentDigest && !done}<button type="button" class="btn primary" data-icpub="1" disabled={busy} onclick={publish}>Import</button>{:else if !done}<button type="button" class="btn primary" data-icplan="1" disabled={busy || !ref.trim() || !!refErr} title={ref.trim() ? (refErr || undefined) : 'Paste the OCI reference above first.'} onclick={preview}>{ref.trim() ? 'Plan the import' : 'Name a reference first'}</button>{/if}<AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
 {/snippet}
 
 <button type="button" class="btn" data-icopen={kind} onclick={open}>Import an {kind}</button>
