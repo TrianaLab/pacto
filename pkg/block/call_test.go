@@ -31,3 +31,20 @@ func TestCorrectedNextIsTheCallersOwnCall(t *testing.T) {
 		t.Errorf("a concrete next was replaced: %+v", p.Refusals[0])
 	}
 }
+
+// TestCorrectedCallFixesTheCallersOwnValue: a refused field inside a value
+// the caller set is fixed in that value, never added as a second path, and
+// a service edit's environments[i] is its add_environments[i].
+func TestCorrectedCallFixesTheCallersOwnValue(t *testing.T) {
+	c := Change{Kind: KindOffering, Name: "pg", Edit: &Edit{Set: map[string]any{"adapterValues.securityGroups": []any{"sg-1"}}}}
+	if got := CallOf(c, map[string]any{"adapterValues.securityGroups.0": "<value>"}); !strings.Contains(got.CLI, `--set 'adapterValues.securityGroups=["<value>"]'`) || strings.Contains(got.CLI, "securityGroups.0") {
+		t.Errorf("%s", got.CLI)
+	}
+	if c.Edit.Set["adapterValues.securityGroups"].([]any)[0] != "sg-1" {
+		t.Error("the caller's change was changed")
+	}
+	svc := Change{Kind: KindService, Name: "pay", Edit: &Edit{Set: map[string]any{"add_environments": []any{map[string]any{"name": "pr-1", "offering": map[string]any{"ref": "x"}}}}}}
+	if got := CallOf(svc, map[string]any{"environments[0].offering.values.class": "<value>"}); !strings.Contains(got.MCP, `"offering":{"ref":"x","values":{"class":"<value>"}}`) {
+		t.Errorf("%s", got.MCP)
+	}
+}

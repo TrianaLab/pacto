@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/refusal"
@@ -69,10 +70,100 @@ func withSet(c Change, set map[string]any) Change {
 		if e.Set == nil {
 			e.Set = map[string]any{}
 		}
-		e.Set[path] = v
+		if !setInside(e.Set, path, v) {
+			e.Set[path] = v
+		}
 	}
 	c.Edit = &e
 	return c
+}
+
+// setInside sets path inside the value of the edit key that holds it, so a
+// corrected call fixes the caller's own value rather than adding a second
+// path beside it: adapterValues.securityGroups.0 inside
+// adapterValues.securityGroups, and a service edit's environments[0].x
+// inside add_environments[0]. False when no key of set holds path.
+func setInside(set map[string]any, path string, v any) bool {
+	steps := pathSteps(path)
+	if len(steps) > 0 && steps[0] == "environments" && set["add_environments"] != nil {
+		steps[0] = "add_environments"
+	}
+	for n := len(steps) - 1; n > 0; n-- {
+		key := strings.Join(steps[:n], ".")
+		if steps[0] == "add_environments" && n == 1 {
+			key = "add_environments"
+		}
+		held, ok := set[key]
+		if !ok {
+			continue
+		}
+		cp := deepCopy(held)
+		if !setAt(&cp, steps[n:], v) {
+			return false
+		}
+		set[key] = cp
+		return true
+	}
+	return false
+}
+
+// pathSteps is path split at dots and list indices: a[0].b is a, 0, b.
+func pathSteps(path string) []string {
+	return strings.FieldsFunc(strings.NewReplacer("[", ".", "]", "").Replace(path), func(r rune) bool { return r == '.' })
+}
+
+// setAt sets the steps below *at to v, making objects on the way; false
+// when a step indexes a list it does not hold.
+func setAt(at *any, steps []string, v any) bool {
+	if len(steps) == 0 {
+		*at = v
+		return true
+	}
+	switch node := (*at).(type) {
+	case []any:
+		i, err := strconv.Atoi(steps[0])
+		if err != nil || i < 0 || i >= len(node) {
+			return false
+		}
+		return setAt(&node[i], steps[1:], v)
+	case map[string]any:
+		next := node[steps[0]]
+		if !setAt(&next, steps[1:], v) {
+			return false
+		}
+		node[steps[0]] = next
+		return true
+	case nil:
+		m := map[string]any{}
+		var next any
+		if !setAt(&next, steps[1:], v) {
+			return false
+		}
+		m[steps[0]] = next
+		*at = m
+		return true
+	}
+	return false
+}
+
+// deepCopy is v, a decoded JSON value, copied so a corrected call never
+// changes the caller's own change.
+func deepCopy(v any) any {
+	switch t := v.(type) {
+	case map[string]any:
+		out := make(map[string]any, len(t))
+		for k, x := range t {
+			out[k] = deepCopy(x)
+		}
+		return out
+	case []any:
+		out := make([]any, len(t))
+		for i, x := range t {
+			out[i] = deepCopy(x)
+		}
+		return out
+	}
+	return v
 }
 
 // setDotted sets the dotted path in m, making the objects on the way.
@@ -287,7 +378,8 @@ func refOfMap(m map[string]any) string {
 // edit path or a value of an environment, which a corrected call sets.
 func correctable(r *refusal.Refusal) bool {
 	e, ok := refusal.Lookup(r.Code)
-	if !ok || r.CLI != e.Next || r.Path == "" || strings.Contains(r.Path, "://") || strings.HasPrefix(r.Path, "--") {
+	if !ok || r.CLI != e.Next || r.Path == "" || strings.Contains(r.Path, "://") || strings.HasPrefix(r.Path, "--") ||
+		strings.HasSuffix(r.Path, ".yaml") || strings.HasSuffix(r.Path, ".json") { // a file, never a field a call sets
 		return false
 	}
 	return e.Family == refusal.FamilyParameters

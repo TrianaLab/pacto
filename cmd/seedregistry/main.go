@@ -129,6 +129,9 @@ func run(ctx context.Context, o opts, w io.Writer) error {
 // the starter catalog was imported into and the key files.
 type seeded struct {
 	host, registry, installKey, installPub, vendorPub, trust, agentKey string
+	// blocksTrust is the blocks trust file (--trust-file): the vendor and
+	// the installation as publishers, the vendor attesting adapters.
+	blocksTrust string
 }
 
 // usage is the environment and the commands that use the seeded registry.
@@ -139,11 +142,19 @@ The starter catalog is imported into %[2]s, beside the services
 payments-webhooks (team payments) and edge-gateway (team bookings), the
 shared gateway that pacto block plan --help's worked example routes through.
 
+It also declares the platform map (ladder %[10]s over staging and
+production, gated by the approval gate %[11]s), the Stage %[12]s and the
+placement %[13]s, so every kind the help plans has a block.
+
 Use it from another shell:
   export PACTO_INSECURE_REGISTRIES=%[1]s PACTO_DELIVERY_TRUST=%[5]s KUBECONFIG=%[6]s
   pacto block list --registry %[2]s --kind offering
   pacto block list --registry %[2]s --kind service
   %[8]s --delivery-trust %[5]s --sign-key %[7]s
+
+The blocks trust file %[9]s trusts the catalog's vendor (who
+attests its adapters' conformance) and the installation as publishers:
+pass it as --trust-file to a pacto block command.
 
 PACTO_DELIVERY_TRUST trusts the catalog's and the installation's golden
 paths, and KUBECONFIG names no cluster, so nothing reads one: the MCP server
@@ -158,7 +169,8 @@ above signs pacto_block_publish's drafts and previews with it; on the CLI:
   pacto block publish --plan plan.json --draft --sign-key %[7]s --rekor-url "" --registry %[2]s
   pacto block preview --plan plan.json --draft --sign-key %[7]s --rekor-url "" --registry %[2]s
 The registry forgets everything when this command stops (Ctrl+C).
-`, s.host, s.registry, s.installKey, s.installPub, s.trust, filepath.Join(filepath.Dir(s.trust), "no-cluster"), s.agentKey, mcpCommand(s.registry))
+`, s.host, s.registry, s.installKey, s.installPub, s.trust, filepath.Join(filepath.Dir(s.trust), "no-cluster"), s.agentKey, mcpCommand(s.registry),
+		s.blocksTrust, SeedLadder, SeedGate, SeedStage, SeedPlacement)
 }
 
 // mcpCommand is the pacto mcp the seed prints, every flag explicit (cold
@@ -222,6 +234,13 @@ func seed(ctx context.Context, host string, o opts) (seeded, error) {
 	if err == nil {
 		err = pushServices(ctx, s.registry, s.installKey, keys)
 	}
+	if err == nil {
+		err = seedPlatform(ctx, s.registry, s.installKey)
+	}
+	if err == nil {
+		s.blocksTrust = filepath.Join(keys, "blocks-trust.yaml")
+		err = writeBlocksTrust(s.blocksTrust, s.vendorPub, s.installPub)
+	}
 	if err != nil {
 		return seeded{}, fmt.Errorf("seeding the starter catalog: %w\n%s", err, out.String())
 	}
@@ -234,6 +253,9 @@ func seed(ctx context.Context, host string, o opts) (seeded, error) {
 const (
 	ExampleService = "payments-webhooks"
 	ExampleGateway = "edge-gateway"
+	// ExampleDatabaseService is a service that already holds a database,
+	// db, the configuration the backup task attaches to.
+	ExampleDatabaseService = "orders"
 )
 
 // exampleServiceYAML is payments-webhooks as published: one http
@@ -300,9 +322,22 @@ func pushServices(ctx context.Context, registry, installKey, dir string) error {
 			gw, err = producer.SetYAML(gw, set.path, set.v)
 		}
 	}
+	var offerings bytes.Buffer
+	if err == nil {
+		err = pacto(ctx, &offerings, "block", "list", "--registry", registry, "--kind", "offering")
+	}
+	pg := ""
+	for _, line := range strings.Split(offerings.String(), "\n") {
+		if f := strings.Fields(line); len(f) == 3 && f[1] == "postgresql" {
+			pg = f[2]
+		}
+	}
+	orders := strings.NewReplacer("payments-webhooks", ExampleDatabaseService, "Receives the payment provider's webhooks", "Takes the shop's orders",
+		"workload: service", "configurations:\n  - name: db\n    ref: oci://"+pg+"\n    required: true\n    values: {class: small, version: \"17\"}\nworkload: service").Replace(exampleServiceYAML)
 	for name, files := range map[string]map[string][]byte{
-		ExampleService: {"pacto.yaml": []byte(exampleServiceYAML), "interfaces/openapi.yaml": []byte(exampleOpenAPI)},
-		ExampleGateway: {"pacto.yaml": gw},
+		ExampleService:         {"pacto.yaml": []byte(exampleServiceYAML), "interfaces/openapi.yaml": []byte(exampleOpenAPI)},
+		ExampleGateway:         {"pacto.yaml": gw},
+		ExampleDatabaseService: {"pacto.yaml": []byte(orders), "interfaces/openapi.yaml": []byte(exampleOpenAPI)},
 	} {
 		at := filepath.Join(dir, "services", name)
 		for rel, data := range files {
@@ -317,6 +352,93 @@ func pushServices(ctx context.Context, registry, installKey, dir string) error {
 		}
 	}
 	return nil
+}
+
+// Platform documents the seed declares beside the catalog, so every kind a
+// help example plans has a block to plan against (unified audit V22): the
+// platform map with its ladder, the approval gate on its production step,
+// the Stage that promotes payments-webhooks to production and the
+// placement of staging.
+const (
+	SeedLadder    = "default"
+	SeedGate      = "approval"
+	SeedStage     = "payments-webhooks-production"
+	SeedPlacement = "staging"
+)
+
+// seedDocs are the seeded documents by kind and name.
+var seedDocs = []struct {
+	kind         block.Kind
+	name, values string
+}{
+	{block.KindPolicy, SeedGate, "type: approval\napprovers: [\"team:platform\"]\n"},
+	{block.KindLadder, SeedLadder, `environments:
+  - name: staging
+    offerings: [postgresql, cache, bucket, queue, http-route, certificate, backup, gateway]
+  - name: production
+    upstreams: [staging]
+    offerings: [postgresql, cache, bucket, queue, http-route, certificate, backup, gateway]
+ladders:
+  - name: default
+    path: [staging, production]
+    gates:
+      staging>production: [approval]
+assignments:
+  - ladder: default
+    default: true
+`},
+	{block.KindStage, SeedStage, `namespace: payments
+spec:
+  service: {name: payments-webhooks}
+  environment: production
+  applyRef: {name: payments-webhooks}
+  gates:
+    vulnerabilities: {minSeverity: high}
+`},
+	{block.KindPlacement, SeedPlacement, "environment: staging\n"},
+}
+
+// seedPlatform declares the seed's platform documents under registry,
+// signed by the installation key.
+func seedPlatform(ctx context.Context, registry, installKey string) error {
+	kp, err := signing.LoadKey(installKey)
+	if err != nil {
+		return err
+	}
+	c := oci.NewClient(oci.NewKeychain(oci.EnvCredentialOptions()), oci.WithInsecureRegistries(oci.EnvInsecureRegistries()...))
+	svc := app.NewService(oci.NewCachedStore(c), &plugin.SubprocessRunner{})
+	for _, d := range seedDocs {
+		if err := svc.SeedDeclaration(ctx, signing.Keyed(kp, ""), d.kind, registry, d.name, d.values); err != nil {
+			return fmt.Errorf("declaring %s %s: %w", d.kind, d.name, err)
+		}
+	}
+	return nil
+}
+
+// writeBlocksTrust writes the blocks trust file pacto block commands read
+// with --trust-file: the catalog's vendor (which attests its adapters'
+// conformance) and the installation as publishers of every kind.
+func writeBlocksTrust(path, vendorPub, installPub string) error {
+	var b strings.Builder
+	b.WriteString("publishers:\n")
+	for _, k := range []struct {
+		pub     string
+		attests bool
+	}{{vendorPub, true}, {installPub, false}} {
+		raw, err := os.ReadFile(k.pub)
+		if err != nil {
+			return err
+		}
+		b.WriteString("  - kinds: [service, offering, golden-path, interface, adapter, producer]\n")
+		if k.attests {
+			b.WriteString("    attests: [adapter]\n")
+		}
+		b.WriteString("    key: |\n")
+		for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+			b.WriteString("      " + line + "\n")
+		}
+	}
+	return os.WriteFile(path, []byte(b.String()), 0o600)
 }
 
 // pacto runs one pacto command in process, wired as cmd/pacto wires it.
