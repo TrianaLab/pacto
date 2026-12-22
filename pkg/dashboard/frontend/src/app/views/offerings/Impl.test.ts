@@ -184,7 +184,14 @@ it('lists each check the plan could not pass alone on its own line, with its fie
   at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } });
   const t = at(ImplEdit as never, { impl, name: 'postgresql' });
   t.querySelector<HTMLButtonElement>('[data-bind-edit="prod"]')!.click(); await settle(); await settle();
-  document.querySelector<HTMLButtonElement>('[role=dialog] [data-bind-plan]')!.click(); await settle();
+  // cold test 16 C17 and 17 C18: the dialog opens on what prod binds now, so Plan is off until a value differs
+  const plan = document.querySelector<HTMLButtonElement>('[role=dialog] [data-bind-plan]')!;
+  expect(plan.disabled).toBe(true);
+  expect(document.querySelector('[role=dialog] [data-why-disabled]')!.textContent).toBe('This is what postgresql binds now: pick another adapter or change a value to plan a change.');
+  const pick = document.querySelector<HTMLSelectElement>('[role=dialog] [data-bind-pick]')!;
+  pick.value = ''; pick.dispatchEvent(new Event('change', { bubbles: true })); await settle();
+  expect(plan.disabled).toBe(false);
+  plan.click(); await settle();
   const rows = [...document.querySelectorAll('[role=dialog] [data-plan-check]')];
   expect(rows.map((r) => r.getAttribute('data-plan-check'))).toEqual(['AdapterNotConformant', 'SensitiveEdit']);
   // cold test 15 C13: the line names the field in words; its raw path and a CLI next step stay behind Code
