@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 // TestScenarioFilesValidate: every committed scenario loads and validates,
@@ -69,4 +71,60 @@ func TestNodeRequirePathsAreAbsolute(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestPublishedMeansLanded: a check that the member published (a
+// lastPush.ref expect) also expects lastPush.error empty. A failed attempt
+// moves lastPush too and leaves the previous snapshot in the registry, so
+// cluster-join approved against a stale key in run 51078868408.
+func TestPublishedMeansLanded(t *testing.T) {
+	files, _ := filepath.Glob("../scenarios/*.yaml")
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var doc yaml.Node
+		if err := yaml.Unmarshal(b, &doc); err != nil {
+			t.Fatalf("%s: %v", f, err)
+		}
+		walkSeqs(&doc, func(seq *yaml.Node) {
+			var ref *yaml.Node
+			landed := false
+			for _, m := range seq.Content {
+				switch path := mapValue(m, "path"); {
+				case strings.Contains(path, ".installation.lastPush.ref") && mapValue(m, "matches") != "":
+					ref = m
+				case strings.Contains(path, ".installation.lastPush.error") && mapValue(m, "empty") == "true":
+					landed = true
+				}
+			}
+			if ref != nil && !landed {
+				t.Errorf("%s:%d: a lastPush.ref expect without {path: '{.installation.lastPush.error}', empty: true}", f, ref.Line)
+			}
+		})
+	}
+}
+
+// walkSeqs calls fn on every sequence node under n.
+func walkSeqs(n *yaml.Node, fn func(*yaml.Node)) {
+	if n.Kind == yaml.SequenceNode {
+		fn(n)
+	}
+	for _, c := range n.Content {
+		walkSeqs(c, fn)
+	}
+}
+
+// mapValue is the scalar value of key in mapping m, empty otherwise.
+func mapValue(m *yaml.Node, key string) string {
+	if m.Kind != yaml.MappingNode {
+		return ""
+	}
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if m.Content[i].Value == key {
+			return m.Content[i+1].Value
+		}
+	}
+	return ""
 }
