@@ -279,6 +279,23 @@ func setValue(m *yaml.Node, segs []string, v string) {
 // to the file its entry in root names, or why one cannot be.
 func environmentValues(root *yaml.Node, files map[string][]byte, name string, a requestArgs) (map[string][]byte, string) {
 	out := maps.Clone(files)
+	// a configuration the change removes leaves every environment's values
+	// file too: values for a configuration the contract no longer declares
+	// make it invalid
+	for _, e := range seqOf(root, "environments").Content {
+		file := valueOf(e, "file")
+		vals := map[string]any{}
+		if file == "" || yaml.Unmarshal(out[file], &vals) != nil || vals == nil {
+			continue
+		}
+		n := len(vals)
+		for _, c := range a.RemoveConfigurationRefs {
+			delete(vals, c)
+		}
+		if len(vals) != n {
+			out[file], _ = yaml.Marshal(vals) // decoded values always encode
+		}
+	}
 	for _, v := range a.SetEnvironmentValues {
 		file := valueOf(named(seqOf(root, "environments"), v.Environment), "file")
 		if file == "" {
