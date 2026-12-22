@@ -195,6 +195,25 @@ describe('the one attention count', () => {
     expect(nextOf(B, 'pay', '1.9.0')!.text).toBe('Next: a person approves 1.9.0 into test.');
   });
 
+  it('R18-39: the next step never offers a version older than one on its way, in the undo window or after it signs', () => {
+    const acts = [['approve:x', 'Approve'], ['hold:x', 'Reject']] as [string, string][];
+    const dec = (ver: string, env: string) => ({ key: `${env}/${ver}`, svc: 'pay', ver, env, type: PROMOTE, title: '', why: '', href: `#/d/${ver}-${env}`, acts });
+    const base = { agent: false, label: 'x', findings: [], waits: [], drafts: [], ciGap: null };
+    // 1.9.0 into test is approved in this tab and sits in its undo window: 1.8.0 into prod stays replaced and is never next
+    const A = attentionOf({ ...base, decisions: [dec('1.8.0', 'prod'), dec('1.9.0', 'test')], acted: new Set(['test/1.9.0']) })!;
+    expect(A.decide.find((x) => x.ver === '1.8.0')!.newer).toBe('1.9.0');
+    const n = nextOf(A, 'pay')!;
+    expect(n.act).toBe('Approving 1.9.0 into test…');
+    expect(n.act + n.text).not.toContain('1.8.0');
+    expect(A.total, 'the pending approval counts once: not at all, it is done').toBe(0);
+    // the approval signed: its decision left the list before 1.9.0's prod decision appears; the Stage candidate still names 1.9.0
+    const B = attentionOf({ ...base, decisions: [dec('1.8.0', 'prod')], newest: { pay: '1.9.0' } })!;
+    expect(nextOf(B, 'pay')?.act ?? '').not.toContain('1.8.0');
+    expect(B.total, 'R18-31: signing moves no count: the replaced 1.8.0 never counts again').toBe(0);
+    const C = attentionOf({ ...base, decisions: [dec('1.8.0', 'prod'), dec('1.9.0', 'prod')], newest: { pay: '1.9.0' } })!;
+    expect(nextOf(C, 'pay')!.act).toBe('Approve 1.9.0 into prod');
+  });
+
   it('cold test 14 C13: a service that runs nowhere gets choosing where as its next step, never a delivery to production', () => {
     const A = attentionOf({ agent: false, label: 'x', findings: [], waits: [], decisions: [], drafts: [], ciGap: null })!;
     const n = nextOf(A, 'new-svc', '0.1.0', [])!;
