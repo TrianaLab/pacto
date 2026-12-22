@@ -33,11 +33,22 @@ async function reachable(): Promise<boolean> {
   return !src || assetReachable(src);
 }
 
+// chunkAt (V33, RC23): what the failed chunk itself answers, so the page reports the real cause: gone (404/410, a redeploy
+// replaced it), here (it answers: the load failed for another reason, Try again), unreached (the request itself fails: a
+// blocked or dropped connection), or unknown when the message names no file
+export async function chunkAt(e: unknown): Promise<'gone' | 'here' | 'unreached' | 'unknown'> {
+  const url = String((e as Error)?.message ?? e ?? '').match(/https?:\/\/[^\s"')]+?\.(?:m?js|css)\b/)?.[0];
+  if (!url) return 'unknown';
+  try { const r = await fetch(url, { method: 'HEAD', cache: 'no-store' }); return r.status === 404 || r.status === 410 ? 'gone' : r.ok ? 'here' : 'unknown'; } catch { return 'unreached'; }
+}
 // pageFailure: the one failure a page shows for a failed load (data/errors.ts Failure): a chunk error is Pacto updated
-// (after the one silent reload) or the connection dropped when the server does not answer at all; null: the page reloads
+// only when the chunk is gone (after the one silent reload); a chunk the connection cannot reach is the connection, and a
+// chunk that is there failed for another reason; null: the page reloads
 export async function pageFailure(e: unknown): Promise<Failure | null> {
   if (!isChunkError(e)) return failureOf(e);
-  if (!(await reachable())) return failureOf(e, 'dropped');
+  const at = await chunkAt(e);
+  if (at === 'here') return failureOf(e);
+  if (at === 'unreached' || !(await reachable())) return failureOf(e, 'dropped');
   return chunkFailed() ? null : failureOf(e, 'updated');
 }
 
@@ -47,6 +58,6 @@ export function installChunkLoad(updated: () => void, dropped: () => void) {
   addEventListener('unhandledrejection', (e) => {
     if (!isChunkError(e.reason)) return;
     e.preventDefault();
-    void reachable().then((up) => { if (!up) dropped(); else if (!chunkFailed()) updated(); });
+    void chunkAt(e.reason).then(async (at) => { if (at === 'here') return; if (at === 'unreached' || !(await reachable())) dropped(); else if (!chunkFailed()) updated(); });
   });
 }
