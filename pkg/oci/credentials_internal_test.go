@@ -274,3 +274,42 @@ func TestPactoKeychainKeepsEachRepository(t *testing.T) {
 		t.Fatal(a, err)
 	}
 }
+
+// TestDockerAuthsForALoopbackRegistry: a loopback registry still takes the
+// Docker config's static auths, read with no helper; a missing, unreadable or
+// empty entry is anonymous.
+func TestDockerAuthsForALoopbackRegistry(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("DOCKER_CONFIG", dir)
+	local, _ := name.NewRegistry("127.0.0.1:5000", name.Insecure)
+	if a, _ := (dockerAuths{}).Resolve(local); a != authn.Anonymous {
+		t.Fatal("no config file must be anonymous")
+	}
+	write := func(s string) {
+		if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte(s), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("{")
+	if a, _ := (dockerAuths{}).Resolve(local); a != authn.Anonymous {
+		t.Fatal("an unreadable config must be anonymous")
+	}
+	write(`{"auths":{"127.0.0.1:5000":{},"other:1":{"auth":"eDp5"}}}`)
+	if a, _ := (dockerAuths{}).Resolve(local); a != authn.Anonymous {
+		t.Fatal("an empty entry must be anonymous")
+	}
+	write(`{"auths":{"127.0.0.1:5000":{"auth":"ZG9jazplci1wYXNz"}}}`)
+	kc := &PactoKeychain{sources: []namedKeychain{{name: "docker", kc: hostCounter{new(int), authn.Anonymous}, helper: true, local: dockerAuths{}}, {name: "gh", kc: hostCounter{new(int), authn.Anonymous}, helper: true}}}
+	c, err := kc.Candidates(local)
+	if err != nil || len(c) != 1 || c[0].Name != "docker" {
+		t.Fatalf("%v %v", c, err)
+	}
+	if cfg, _ := c[0].Authenticator.Authorization(); cfg.Username != "dock" || cfg.Password != "er-pass" {
+		t.Fatalf("%+v", cfg)
+	}
+	t.Setenv("DOCKER_CONFIG", "")
+	t.Setenv("HOME", dir)
+	if a, _ := (dockerAuths{}).Resolve(local); a != authn.Anonymous {
+		t.Fatal("~/.docker with no config must be anonymous")
+	}
+}

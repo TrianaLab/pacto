@@ -82,11 +82,13 @@ type CredSource struct {
 
 // namedKeychain pairs a keychain with a human-readable source name; helper
 // marks a source that runs another program (gh, a Docker credential helper,
-// a cloud SDK).
+// a cloud SDK), and local is what such a source reads for a loopback
+// registry instead, running nothing (nil: nothing).
 type namedKeychain struct {
 	name   string
 	kc     authn.Keychain
 	helper bool
+	local  authn.Keychain
 }
 
 // PactoKeychain resolves credentials across ordered named sources and supports
@@ -112,11 +114,39 @@ func (k *PactoKeychain) sourcesFor(target authn.Resource) []namedKeychain {
 	}
 	out := make([]namedKeychain, 0, len(k.sources))
 	for _, s := range k.sources {
-		if !s.helper {
+		switch {
+		case !s.helper:
 			out = append(out, s)
+		case s.local != nil:
+			out = append(out, namedKeychain{name: s.name, kc: s.local})
 		}
 	}
 	return out
+}
+
+// dockerAuths reads the static credentials of the Docker config's auths
+// ($DOCKER_CONFIG/config.json, else ~/.docker/config.json) and runs no
+// credential helper: what a loopback registry takes from the docker source.
+type dockerAuths struct{}
+
+func (dockerAuths) Resolve(target authn.Resource) (authn.Authenticator, error) {
+	dir := os.Getenv("DOCKER_CONFIG")
+	if dir == "" {
+		home, _ := os.UserHomeDir()
+		dir = filepath.Join(home, ".docker")
+	}
+	var cfg struct {
+		Auths map[string]authn.AuthConfig `json:"auths"`
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "config.json")) //nolint:gosec // the Docker config the user points at
+	if err != nil || json.Unmarshal(raw, &cfg) != nil {
+		return authn.Anonymous, nil
+	}
+	a, ok := cfg.Auths[target.RegistryStr()]
+	if !ok || a == (authn.AuthConfig{}) {
+		return authn.Anonymous, nil
+	}
+	return authn.FromConfig(a), nil
 }
 
 // loopback says host (host[:port]) is this machine.
@@ -213,7 +243,7 @@ func NewKeychain(opts CredentialOptions) *PactoKeychain {
 
 	sources = append(sources, namedKeychain{name: "pacto login", kc: &pactoConfigKeychain{}})
 	sources = append(sources, namedKeychain{name: "gh", kc: &ghKeychain{execCommandFn: exec.Command}, helper: true})
-	sources = append(sources, namedKeychain{name: "docker", kc: authn.DefaultKeychain, helper: true})
+	sources = append(sources, namedKeychain{name: "docker", kc: authn.DefaultKeychain, helper: true, local: dockerAuths{}})
 	if !opts.SkipCloud {
 		sources = append(sources, cloudSources()...)
 	}
