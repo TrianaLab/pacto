@@ -1,7 +1,7 @@
 // One rule for a code chunk that no longer exists (cold test round 7, blocker 2): after a redeploy the old page asks for
 // assets the server replaced. The first failure reloads the page once without asking; a second one in the same tab says
 // that Pacto was updated, with Reload. The raw browser text ("Failed to fetch dynamically imported module …") is never shown.
-import { assetReachable } from '../../lib/transport.ts';
+import { assetReachable, assetStatus } from '../../lib/transport.ts';
 import { failureOf, type Failure } from '../data/errors.ts';
 
 const KEY = 'pacto-chunk-reload';
@@ -39,7 +39,8 @@ async function reachable(): Promise<boolean> {
 export async function chunkAt(e: unknown): Promise<'gone' | 'here' | 'unreached' | 'unknown'> {
   const url = String((e as Error)?.message ?? e ?? '').match(/https?:\/\/[^\s"')]+?\.(?:m?js|css)\b/)?.[0];
   if (!url) return 'unknown';
-  try { const r = await fetch(url, { method: 'HEAD', cache: 'no-store' }); return r.status === 404 || r.status === 410 ? 'gone' : r.ok ? 'here' : 'unknown'; } catch { return 'unreached'; }
+  const st = await assetStatus(url);
+  return !st ? 'unreached' : st === 404 || st === 410 ? 'gone' : st < 300 ? 'here' : 'unknown';
 }
 // pageFailure: the one failure a page shows for a failed load (data/errors.ts Failure): a chunk error is Pacto updated
 // only when the chunk is gone (after the one silent reload); a chunk the connection cannot reach is the connection, and a

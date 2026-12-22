@@ -87,10 +87,10 @@ test.describe('UC-EXPLAIN-CAUSE', () => {
   });
 });
 
-test.describe('UC-DAY', () => {
+test.describe('UC-LEGACY-READS', () => {
   test.skip(LIVE, 'the demo serves the Stages');
 
-  test('[UC-DAY] edge: V34 Delivery\'s old Stages tab lands on the platform path', async ({ page }) => {
+  test('[UC-LEGACY-READS] edge: V34 Delivery\'s old Stages tab lands on the platform path', async ({ page }) => {
     await page.goto('?live=0#/delivery/stages');
     await expect(page).toHaveURL(/#\/build\/path/);
   });
