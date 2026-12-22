@@ -38,7 +38,8 @@ export const audWhen = (t: string) => localStamp(t);
 export const actorShort = (a?: string) => identity((a || 'unknown').replace(/ on behalf of .*/, ''));
 export const onBehalf = (a?: string) => (a && / on behalf of /.test(a) ? identity(a.split(' on behalf of ')[1]) : '');
 // what an event is about, in words: a day-2 operation's generated name reads "Restart of payments" (U24)
-export const audObject = (e: { object?: string; repository: string }) => operationName(e.object || e.repository);
+// a cluster's UUID in an object's name (a data source catalog-<uid>) reads as its first 8 hex, as the cluster commands name it
+export const audObject = (e: { object?: string; repository: string }) => operationName(e.object || e.repository).replace(/\b([0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/g, '$1');
 // Where an event's object lives on the dashboard: a contract's page, an offering, the settings, a data source, else the
 // service it is about.
 export function audObjHref(e: AuditEvent): string {

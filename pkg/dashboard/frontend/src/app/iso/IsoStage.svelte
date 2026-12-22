@@ -134,9 +134,8 @@
     });
   });
   // the framed drawing leaves the zoom stack's corner clear: a signpost or a plate that lands under it (a cluster's
-  // signpost at the drawing's far corner) grows the frame just enough that it moves out past the stack; it looks again on
-  // the next frame until the corner is clear (a label held at a readable size shrinks less than the drawing), and again
-  // whenever the stage resizes under the framed drawing (a new width, or the note under it wrapping once the data lands)
+  // signpost at the drawing's far corner) grows the frame just enough that it moves out past the stack, once per framing,
+  // and again whenever the stage resizes under the framed drawing (a new width, or the note under it wrapping)
   $effect(() => { const el = svgEl; if (edit || !el || typeof ResizeObserver === 'undefined') return; const ro = new ResizeObserver(() => requestAnimationFrame(() => clearZoom())); ro.observe(el); return () => ro.disconnect(); });
   // the label scale follows the framing: a label stays readable on screen however small the frame draws the models
   function relabel() { const s1 = scaleOf(vb), want = s1 < 0.5 ? 1 : Math.min(LS_MAX, Math.max(1, LABEL_PX / (12 * s1))); if (want > ls + 0.01 || want < ls - 0.15) ls = want; }
@@ -150,7 +149,8 @@
     for (const el of svgEl.querySelectorAll('.iso-sign rect:not(.chip), .pl > rect:first-child')) { const b = el.getBoundingClientRect(); if (b.width && b.bottom > zr.top - 4 && b.top < zr.bottom + 4 && b.right > zr.left - 4 && b.left < zr.right) f = Math.max(f, Math.min(zl > 0 ? (b.right - r.left) / zl : Infinity, zt > cy ? (b.bottom - r.top - cy) / (zt - cy) : Infinity)); }
     // the builder (edit) keeps its own floor and focus: there the frame only widens by twice the overlap, once per framing
     if (edit) { let o = 0; for (const el of svgEl.querySelectorAll('.iso-sign rect:not(.chip), .pl > rect:first-child')) { const b = el.getBoundingClientRect(); if (b.width && b.bottom > zr.top - 4 && b.top < zr.bottom + 4 && b.right > zr.left - 4 && b.left < zr.right) o = Math.max(o, b.right - zr.left + 8); } if (o > 0 && !n) vb = [vb[0], vb[1], vb[2] + (2 * o) / s, vb[3]]; return; }
-    if (f > 1 && Number.isFinite(f)) { const w = r.width / s, h = r.height / s, x0 = vb[0] - (w - vb[2]) / 2, yc = vb[1] + vb[3] / 2, g = f * 1.02; /* the whole area the stage shows, so the frame's aspect is the stage's */ vb = [x0, yc - (h * g) / 2, w * g, h * g]; relabel(); if (n < 6) requestAnimationFrame(() => clearZoom(n + 1)); }
+    // at most a fifth smaller in all: past that the labels, held at their readable size, would fall under it (M12)
+    if (f > 1 && Number.isFinite(f)) { const w = r.width / s, h = r.height / s, x0 = vb[0] - (w - vb[2]) / 2, yc = vb[1] + vb[3] / 2, g = Math.min(f * 1.02, 1.2); /* the whole area the stage shows, so the frame's aspect is the stage's */ vb = [x0, yc - (h * g) / 2, w * g, h * g]; relabel(); }
   }
   function zoomAt(f: number, cx?: number, cy?: number) {
     const { r, s, ox, oy } = unit(); const ux = cx == null ? vb[0] + vb[2] / 2 : (cx - r.left - ox) / s + vb[0]; const uy = cy == null ? vb[1] + vb[3] / 2 : (cy - r.top - oy) / s + vb[1];
