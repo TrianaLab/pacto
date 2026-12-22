@@ -58,7 +58,7 @@ export function startLive() {
   // write (a publish, a request, a removal): what they did lands at once, wherever they read (cold test 1 B2). A host whose
   // state moves outside the page (the browser demo's promoter after each step) sends it with detail.host: it lands now too,
   // unless the reader is editing a field, where it waits until they leave it.
-  window.addEventListener('pacto:refresh', (e) => { forceTick(true, !(e as CustomEvent).detail?.host); void loadInbox(); });
+  window.addEventListener('pacto:refresh', (e) => { forceTick(true, !(e as CustomEvent).detail?.host); void loadInbox(); follow(); });
   // pacto:identity is a switch of person (the browser demo's Switch person): who the frame names, their teams and the
   // decisions waiting for them are read again with the new identity, then the page.
   window.addEventListener('pacto:identity', () => { void loadFrame().then(() => forceTick(true)); });
@@ -95,6 +95,21 @@ export function forceTick(changed: boolean, own = false) {
 }
 
 export const stopLive = () => clearTimeout(timer);
+
+// cold test 17 C2: the one refresh every status page subscribes to after a write. A write (the person's own, or a host's
+// move) sets things in motion that report later (a database Ready a minute after its delivery), so the page keeps re-reading
+// every FOLLOW_EVERY ms for FOLLOW_FOR ms after the newest one, and what lands shows without a reload. A paused poll (?live=0,
+// the journeys' still page) does not follow.
+export const FOLLOW_EVERY = 5000, FOLLOW_FOR = 120000;
+let followEnd = 0, followT: ReturnType<typeof setInterval> | undefined;
+export function follow(now = Date.now()) {
+  if (poll.paused) return;
+  followEnd = now + FOLLOW_FOR;
+  followT ??= setInterval(() => {
+    if (Date.now() > followEnd) { clearInterval(followT); followT = undefined; return; }
+    forceTick(true); void loadInbox();
+  }, FOLLOW_EVERY);
+}
 
 // drawsMoves says the view at hash draws delivery moves: Delivery, and Home's Now strip.
 export const drawsMoves = (hash: string) => hash.startsWith('#/delivery') || hash === '' || hash === '#/' || hash.startsWith('#/?');

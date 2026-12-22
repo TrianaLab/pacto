@@ -24,6 +24,7 @@ PullRequestNeedsLocalToken
 NotAllowed
 ReviewFailed
 AcceptNothingProposed
+NothingToChange
 FieldNotAcceptable
 BreakNotAnnounced
 NotPublished

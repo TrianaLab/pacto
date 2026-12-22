@@ -11,7 +11,7 @@ vi.mock('../../lib/api.ts', () => ({
   },
 }));
 
-const { liveTick, forceTick, poll, stopLive, drawsMoves, streamLive, startLive } = await import('./live.svelte.ts');
+const { liveTick, forceTick, poll, stopLive, drawsMoves, streamLive, startLive, follow, FOLLOW_EVERY, FOLLOW_FOR } = await import('./live.svelte.ts');
 const { live, resetLive, applyUpdates } = await import('../../lib/live.svelte.ts');
 const { cached, resetCore } = await import('./core.ts');
 const { frame, loadInbox } = await import('./frame.svelte.ts');
@@ -198,5 +198,24 @@ describe('streamLive', () => {
     poll.paused = true;
     expect(streamLive(ES as never)).toBeNull();
     poll.paused = false;
+  });
+});
+
+describe('cold test 17 C2: one refresh after a write', () => {
+  afterEach(() => { vi.useRealTimers(); poll.paused = false; });
+  it('re-reads the page every few seconds after a write until the follow window ends, never while paused', async () => {
+    vi.useFakeTimers();
+    resetLive(); resetCore(); poll.paused = false;
+    const t0 = live.tick;
+    follow();
+    await vi.advanceTimersByTimeAsync(FOLLOW_EVERY * 3);
+    expect(live.tick - t0, 'three re-reads in three periods').toBe(3);
+    await vi.advanceTimersByTimeAsync(FOLLOW_FOR);
+    const t1 = live.tick;
+    await vi.advanceTimersByTimeAsync(FOLLOW_EVERY * 3);
+    expect(live.tick, 'it stops once the window ends').toBe(t1);
+    poll.paused = true; follow();
+    await vi.advanceTimersByTimeAsync(FOLLOW_EVERY * 3);
+    expect(live.tick, 'a still page does not follow').toBe(t1);
   });
 });

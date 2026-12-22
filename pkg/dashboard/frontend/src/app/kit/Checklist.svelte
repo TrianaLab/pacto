@@ -4,10 +4,10 @@
   // person's approval the change waits for draws ⧗. count: the step's checks under the one count rule (checkCount), said
   // above the list when the page knows the step and no list is drawn: one summary line, counted from the list it sits
   // over, so it never says 6 checks above a list of 7 (cold test 11 C6). cold test 9 B1: each row is the gate's record: its state (an accepted gate
-  // draws its own mark, never ✓), its words and what makes a failing one pass; the summary line says the same (gatesSaid).
+  // draws its own mark, never ✓, and a gate this change's Stage does not run draws ○, cold test 17 B1), its words and what makes a failing one pass; the summary line says the same (gatesSaid).
   import { G } from './kit.ts';
   import { TRI_TONE, stateOf, gatesSaid, type Check, type CheckCount } from '../data/verdict.ts';
   let { checks, count }: { checks: Check[]; count?: CheckCount } = $props();
 </script>
 
-{#if checks.length || count}<div class="checklist"><p class="more" data-checks={checks.length ? String(checks.length) : count?.text} data-gates-said={checks.length ? '' : undefined}>{checks.length ? gatesSaid(checks) : count?.said}</p><ul class="rows" aria-label="Gates">{#each checks as c, i (i + c.gate)}{@const st = stateOf(c)}<li data-check={c.gate} data-tri={c.tri} data-state={st} data-cause={c.cause} title={c.cause ? `Cause: ${c.cause}` : undefined}><span class="g g-{c.wait ? 'wait' : st === 'accepted' ? 'unknown' : TRI_TONE[c.tri]}" aria-hidden="true">{c.wait ? '⧗' : st === 'accepted' ? G.unknown : G[TRI_TONE[c.tri]]}</span> <span class="t1">{c.text}{#if c.remedy && st === 'fail'}<span class="more" data-check-remedy>{'. '}{c.remedy}.</span>{/if}</span></li>{/each}</ul></div>{/if}
+{#if checks.length || count}<div class="checklist"><p class="more" data-checks={checks.length ? String(checks.length) : count?.text} data-gates-said={checks.length ? '' : undefined}>{checks.length ? gatesSaid(checks) : count?.said}</p><ul class="rows" aria-label="Gates">{#each checks as c, i (i + c.gate)}{@const st = stateOf(c)}<li data-check={c.gate} data-tri={c.tri} data-state={st} data-cause={c.cause} title={c.cause ? `Cause: ${c.cause}` : undefined}><span class="g g-{c.wait ? 'wait' : st === 'accepted' || st === 'none' ? 'unknown' : TRI_TONE[c.tri]}" aria-hidden="true">{c.wait ? '⧗' : st === 'accepted' ? G.unknown : st === 'none' ? G.pending : G[TRI_TONE[c.tri]]}</span> <span class="t1">{c.text}{#if c.remedy && st === 'fail'}<span class="more" data-check-remedy>{'. '}{c.remedy}.</span>{/if}</span></li>{/each}</ul></div>{/if}

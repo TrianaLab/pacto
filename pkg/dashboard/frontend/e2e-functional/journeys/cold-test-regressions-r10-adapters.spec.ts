@@ -40,7 +40,7 @@ test.describe('cold test round 10, adapters and cloud accounts', () => {
 
   test('[UC-OFFER-AUTHOR] edge: r10 B7 C25 allowed cloud accounts sit beside Change adapter and the identity link opens the producer', async ({ page }) => {
     await open(page, '#/build/offer/postgresql?tab=built', { as: 'pat' });
-    await expect(view(page).locator('[data-accounts]')).toContainText('Level 5, producer and scope: cloud accounts its claims may reach', { timeout: 30_000 });
+    await expect(view(page).locator('[data-accounts]')).toContainText('Producer and scope: cloud accounts its claims may reach', { timeout: 30_000 });
     await view(page).locator('[data-accounts-edit]').click();
     const dlg = page.locator('[role=dialog]');
     await dlg.locator('[data-sf-item="allowedAccounts"]').first().fill('123456789012');

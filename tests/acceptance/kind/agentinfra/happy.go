@@ -436,8 +436,10 @@ func (h *agentRun) pending(ctx context.Context) error {
 	if err := h.call(ctx, "pacto_block_drafts", map[string]any{}, &list); err != nil {
 		return err
 	}
-	if list.has(keep) {
-		return fmt.Errorf("the published draft %s is still pending", keep)
+	// an ambient token's signature drafts it again (a ":draft-" version):
+	// it stays pending until a person's own login publishes it
+	if drafted := strings.Contains(ref, ":draft-"); list.has(keep) != drafted {
+		return fmt.Errorf("the draft %s after the person's publish %s: pending %t", keep, ref, list.has(keep))
 	}
 	return nil
 }

@@ -378,11 +378,28 @@ func RunPreview(reviewed []Plan, o contract.EnvironmentOffering, ttl time.Durati
 	plans := make([]Plan, len(changes))
 	for i, c := range changes {
 		if plans[i], err = plan(i, c); err != nil {
-			return Preview{}, err
+			return Preview{}, previewValueRefusal(err)
 		}
 	}
 	pv.Steps, err = PublishSet(plans, 0, publish)
 	return pv, err
+}
+
+// previewValueRefusal is err, a preview step's refusal, naming the flag
+// that sets a value of the preview's environment offering the step lacks
+// (cold test r17 M12): --values on the CLI, preview.values over MCP, with
+// the parameter's own key, never a generic "set the parameter".
+func previewValueRefusal(err error) error {
+	r, ok := refusal.As(err)
+	if !ok || r.Code != refusal.ParameterRequired {
+		return err
+	}
+	_, key, found := strings.Cut(r.Path, ".offering.values.")
+	if !found {
+		return err
+	}
+	return r.WithCLI(`pass the preview's --values '{"` + key + `":"<value>"}'`).
+		WithMCP(`pacto_block_publish again with preview.values {"` + key + `": "<value>"}`)
 }
 
 // DiscardPreview ends the previews of refs, revisions preview steps

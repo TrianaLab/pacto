@@ -1,8 +1,9 @@
 // The kit logic (#600, phase M2): the vocabulary, number formats, hash links and layout math its
 // builders share. Same names and bodies, typed; markup lives in the kit's components.
 import { pathOf, nav } from '../ui.svelte.ts';
-import { LEXICON, ALIASES } from './vocab.ts';
+import { LEXICON, ALIASES, BUILD_LEVELS } from './vocab.ts';
 import { personName } from '../../lib/format.ts';
+import { noteShown } from '../../lib/live.svelte.ts';
 
 export { pathOf };
 export type State = 'err' | 'warn' | 'unknown' | 'ok' | 'reference' | 'inferred' | 'external';
@@ -56,7 +57,10 @@ export const localStampAt = (t: number) => (Number.isFinite(t) ? localStamp(new 
 export const localTime = (t: number) => localStampAt(t).slice(11, 16);
 // the day of a time on the reader's clock, "YYYY-MM-DD", as localStamp writes it
 export const localDay = (t: number) => localStampAt(t).slice(0, 10);
-export const localStamp = (iso?: string) => { const t = Date.parse(iso ?? ''); return Number.isNaN(t) ? (iso ?? '') : new Date(t - new Date(t).getTimezoneOffset() * 6e4).toISOString().slice(0, 16).replace('T', ' '); };
+// (cold test 17 C2: each time it writes is a record the page shows, which its as-of never trails: noteShown)
+export const localStamp = (iso?: string) => { const t = Date.parse(iso ?? ''); if (!Number.isNaN(t)) noteShown(t); return stampOf(iso); };
+// the same text, noting nothing: the as-of itself is no record
+const stampOf = (iso?: string) => { const t = Date.parse(iso ?? ''); return Number.isNaN(t) ? (iso ?? '') : new Date(t - new Date(t).getTimezoneOffset() * 6e4).toISOString().slice(0, 16).replace('T', ' '); };
 export const when = localStamp;
 // localClock: a time of day a server writes in UTC inside a sentence ("every day at 02:00 UTC") reads on the reader's clock,
 // as every other time does (unified audit round 1, U39, RC34): "every day at 03:00"; the zone label names it once
@@ -76,7 +80,7 @@ export const dateOnly = (iso?: string) => localStamp(iso).slice(0, 10);
 // a date field reads YYYY-MM-DD as typed, the way a command writes it (placeholder YYYY-MM-DD): a native date field draws
 // the browser's own format (23/11/2026) beside the command's 2026-11-23 (U39). time.test.ts fails a native date field.
 // asOfText for a server asOf: the same format; no asOf, no text.
-export const asOfText = (iso?: string) => (iso ? localStamp(iso) : '');
+export const asOfText = (iso?: string) => (iso ? stampOf(iso) : '');
 // money is an amount in its currency code, cents only under 10 (the reader's locale)
 export const money = (v: number, cur: string) => new Intl.NumberFormat(undefined, { style: 'currency', currency: cur, currencyDisplay: 'code', maximumFractionDigits: v < 10 ? 2 : 0 }).format(v);
 export const compact = (n: number) => (n > 999 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'K' : String(n));
@@ -128,12 +132,24 @@ export const withQ = (base: string, params: Record<string, string | number | nul
   for (const [k, v] of Object.entries(params)) { if (v === '' || v == null) p.delete(k); else p.set(k, String(v)); }
   const s = p.toString(); return '#' + bp + (s ? '?' + s : '');
 };
-// U28, the one step down: every builder box opens how it is made, the offering's How it is built in Build (levels 2 to
-// 5), carrying the way back (back: the builder's address, from: the service it edits), which that page's breadcrumb draws
-export const stepDownHref = (offering: string, back: string, from: string) => withQ(`#/build/offer/${encodeURIComponent(offering)}`, { tab: 'built', back: back || null, from: from || null });
-export const stepDownCrumb = (q: URLSearchParams): [string, string][] => {
+// U28, the one step down: every builder box opens how it is made, in place on the offering's How it is built in Build,
+// one level at a time (lv: 2 the offering, 3 its interface, 4 its adapter, 5 its producer and scope), carrying the way back
+// (back: the builder's address, from: the service it edits), which that page's breadcrumb draws
+// (never the current page's query: a level carries only its own keys, not an open dialog's ?bind= or ?accept=)
+export const stepDownHref = (offering: string, back: string, from: string, lv = 2) => { const p = new URLSearchParams({ tab: 'built' }); if (lv > 2) p.set('lv', String(Math.min(lv, 5))); if (back) p.set('back', back); if (from) p.set('from', from); return `#/build/offer/${encodeURIComponent(offering)}?${p}`; };
+// a level's name as a trail part: Interface, Adapter, Producer and scope
+export const levelName = (n: number) => { const w = BUILD_LEVELS[n - 1]?.[0] ?? ''; return w.charAt(0).toUpperCase() + w.slice(1); };
+// the level a Build page of an offering shows, from its address: 2 (the offering) to 5
+export const levelOf = (q: URLSearchParams) => Math.min(5, Math.max(2, Math.floor(+(q.get('lv') ?? '')) || 2));
+// the trail to the level shown: the service it was stepped down from (else the catalog), the offering, then one part per
+// level below it down to the one shown, each part a link back to its level (the current one has none)
+export const stepDownCrumb = (q: URLSearchParams, offering = ''): [string, string][] => {
   const back = q.get('back') ?? '', from = q.get('from') ?? '';
-  return back.startsWith('#/') && from ? [['A service', '#/build/service'], [from, back]] : [['The catalog', '#/build/catalog']];
+  const head: [string, string][] = back.startsWith('#/') && from ? [['A service', '#/build/service'], [from, back]] : [['The catalog', '#/build/catalog']];
+  if (!offering) return head;
+  const lv = q.get('tab') === 'built' ? levelOf(q) : 2;
+  const to = (n: number) => stepDownHref(offering, back.startsWith('#/') ? back : '', back.startsWith('#/') ? from : '', n);
+  return [...head, ...Array.from({ length: lv - 1 }, (_, i): [string, string] => [i ? levelName(i + 2) : offering, i + 2 < lv ? to(i + 2) : ''])];
 };
 // pageParam is the page ?key asks for, a whole number clamped to 1..pages: a missing, non-numeric or out-of-range page
 // reads the nearest page there is, never NaN

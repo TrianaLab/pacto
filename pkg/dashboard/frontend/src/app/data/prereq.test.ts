@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { prereqsOf, blocksOfRevision, answersIn, inCluster, resolvedBy, openSaid, envParts } from './prereq.ts';
+import { prereqsOf, blocksOfRevision, answersIn, inCluster, resolvedBy, openSaid, envParts, routeSaid, hostsByRule } from './prereq.ts';
 import { prereqBlocks, type Canvas } from '../views/arrives/canvas.ts';
 import { prereqChecks } from '../views/arrives/review.ts';
 import { readiness } from '../kit/readiness.ts';
@@ -96,7 +96,7 @@ describe('cold test 16 C1: a manual or outside prerequisite is one finding every
   it('an address looks live only once its gateway runs there and a gateway certificate covers it', () => {
     const gw = (certs: string[]) => ({ ...o, gateways: { 'edge-gateway': { envs: ['test', 'prod'], certs } } });
     const bare = prereqsOf(blocksOfRevision(revision), gw(['bookings.apps.example.io']));
-    expect(bare.find((p) => p.code === 'GatewayCertMissing')?.text).toBe('https://pay.apps.example.io/ goes through edge-gateway, and its certificates cover only bookings.apps.example.io: TLS fails for pay.apps.example.io until one covers it.');
+    expect(bare.find((p) => p.code === 'GatewayCertMissing')?.text).toBe('https://pay.apps.example.io/ goes through edge-gateway, and its certificates cover only bookings.apps.example.io: TLS fails for pay.apps.example.io in test and prod until one covers it.');
     expect(answersIn(bare, 'web', 'prod')).toBe(false);
     const ok = prereqsOf(blocksOfRevision(revision), gw(['*.apps.example.io']));
     expect(ok.some((p) => p.code === 'GatewayCertMissing')).toBe(false);
@@ -110,5 +110,69 @@ describe('envParts', () => {
   it('splits a sentence around the environment variable names it holds', () => {
     expect(envParts('reads POSTGRESQL_SSLROOTCERT and CACHE_TLS_URI now')).toEqual(['reads ', 'POSTGRESQL_SSLROOTCERT', ' and ', 'CACHE_TLS_URI', ' now']);
     expect(envParts('no names, TLS or ca.crt')).toEqual(['no names, TLS or ca.crt']);
+  });
+});
+
+describe('cold test 17 B2: an outside prerequisite is checked for every environment the change reaches, on every surface', () => {
+  // payments-webhooks routed through edge-gateway by a route connection (the builder) and the http-route it publishes
+  const routed: Canvas = { env: 'test', scope: 'pay', nodes: [
+    { id: 's', kind: 'service', name: 'pay', ports: [{ name: 'api', protocol: 'http', port: 8080 }] } as never,
+    { id: 'g', kind: 'service', name: 'edge-gateway', gateway: true, pub: true } as never,
+  ], edges: [{ id: 'r', kind: 'route', from: 's', to: 'g', port: 'api', hosts: { test: 'pay.test.apps.example.io', prod: 'pay.prod.apps.example.io' } }] };
+  const hosts = (x: { hosts?: Record<string, string> }) => x.hosts;
+  const pub: Box[] = [{ name: 'http-route-edge-gateway-api', values: { host: 'pay.test.apps.example.io', visibility: 'public', gateway: 'edge-gateway', interface: 'api' }, uses: [] }];
+  const byEnv = { 'http-route-edge-gateway-api': { test: 'pay.test.apps.example.io', prod: 'pay.prod.apps.example.io' } };
+  const gw = { owner: 'bookings', envs: ['dev', 'test', 'staging', 'prod'], running: [] as string[], certs: ['bookings.apps.example.io'], domains: { test: 'test.apps.example.io', prod: 'prod.apps.example.io' } };
+  const o17 = { svc: 'pay', envs: ['test', 'prod'], gateways: { 'edge-gateway': gw }, owner: 'payments' };
+  const review = prereqsOf(prereqBlocks(routed, 's', hosts as never), o17), page = prereqsOf(blocksOfRevision(pub, byEnv), o17);
+
+  it('a route connection is a block of the rule, so Review and the service page list the same findings', () => {
+    expect(review).toEqual(page);
+    expect(review.map((p) => [p.code, p.host ?? '', p.env])).toEqual([
+      ['GatewayCertMissing', 'pay.test.apps.example.io', 'test'], ['GatewayCertMissing', 'pay.prod.apps.example.io', 'prod'], ['GatewayNotRunning', '', 'test,prod']]);
+  });
+  it('the certificate to-do names each environment\'s own hostname, never only the first one', () => {
+    expect(review.filter((p) => p.code === 'GatewayCertMissing').map((p) => p.text).join(' ')).toContain('pay.prod.apps.example.io');
+  });
+  it('delivered is not running: a gateway no target reports in an environment is not running there yet, owned by its team', () => {
+    const n = review.find((p) => p.code === 'GatewayNotRunning')!;
+    expect(n.text).toContain('edge-gateway is delivered to test and prod, but no target reports it running there yet');
+    expect(n).toMatchObject({ team: 'bookings', who: 'team bookings', action: 'Ask team bookings', href: '#/teams/bookings' });
+    expect(prereqsOf(blocksOfRevision(pub, byEnv), { ...o17, gateways: { 'edge-gateway': { ...gw, running: ['test', 'prod'], certs: ['*.test.apps.example.io', '*.prod.apps.example.io'] } } })).toEqual([]);
+  });
+  it('a host outside the gateway\'s base domain needs a DNS record from the platform team', () => {
+    const off = prereqsOf(blocksOfRevision([{ ...pub[0], values: { ...pub[0].values, host: 'pay.example.com' } }]), { ...o17, gateways: { 'edge-gateway': { ...gw, running: ['test', 'prod'], certs: ['pay.example.com'] } } });
+    expect(off.map((p) => [p.code, p.env, p.team])).toEqual([['HostNeedsDnsRecord', 'test,prod', 'platform']]);
+  });
+  it('Review never says "found no problem" while any route, certificate or DNS finding is open', () => {
+    for (const code of ['GatewayCertMissing', 'GatewayNotRunning', 'HostNeedsDnsRecord', 'WorkloadNeedsTls'] as const) {
+      const all = [...review, ...prereqsOf(blocksOfRevision(revision), { ...o, owner: 'payments' })].filter((p) => p.code === code);
+      expect(all.length, code).toBeGreaterThan(0);
+      expect(readiness(prereqChecks(all)).text, code).not.toContain('found no problem');
+    }
+  });
+  it('cold test 17 M3: an open finding carries its action into Review, as the page draws it', () => {
+    const c = prereqChecks(review)[0];
+    expect(c.act).toBe('Ask team bookings');
+    expect(typeof c.run).toBe('function');
+  });
+  it('a dependency row says one combined status, per environment too', () => {
+    expect(routeSaid(review, 'http-route-edge-gateway-api')).toBe('route configured, no certificate of edge-gateway covers pay.test.apps.example.io, no certificate of edge-gateway covers pay.prod.apps.example.io, edge-gateway not running in test and prod yet, address does not answer');
+    expect(routeSaid(review, 'http-route-edge-gateway-api', 'prod')).not.toContain('pay.test');
+    expect(routeSaid([], 'x')).toBe('');
+  });
+  it('a gateway\'s own certificate is served by the gateway, so it asks no workload change of it', () => {
+    const own = prereqsOf(blocksOfRevision([{ name: 'gateway', values: { domain: '*.apps.example.io', 'tls.certificate': 'gateway-tls' }, uses: ['gateway-tls'], offering: 'gateway' } as Box, { name: 'gateway-tls', values: { host: 'bookings.apps.example.io', issuer: 'public-ca' }, uses: [] }]), { svc: 'edge-gateway', envs: ['prod'], owner: 'bookings' });
+    expect(own.map((p) => p.code)).toEqual(['HostNeedsDnsRecord']);
+  });
+});
+
+describe('cold test 17 B2: a route published and not delivered yet names each environment\'s own address', () => {
+  it('fills the environments its values files set by the host rule, and keeps a host set apart or one that follows no rule', () => {
+    const ds = { test: 'apps.example.io', prod: 'apps.example.io' };
+    expect(hostsByRule('pay', 'pay.test.apps.example.io', ['test', 'prod'], ds)).toEqual({ test: 'pay.test.apps.example.io', prod: 'pay.prod.apps.example.io' });
+    expect(hostsByRule('pay', 'pay.test.apps.example.io', ['test', 'prod'], ds, { prod: 'shop.example.com' })).toEqual({ test: 'pay.test.apps.example.io', prod: 'shop.example.com' });
+    expect(hostsByRule('pay', 'pay.example.com', ['test', 'prod'], ds)).toEqual({});
+    expect(hostsByRule('pay', 'pay.test.apps.example.io', ['test', 'prod'], undefined)).toEqual({});
   });
 });

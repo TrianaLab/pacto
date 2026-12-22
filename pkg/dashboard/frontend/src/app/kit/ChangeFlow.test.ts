@@ -152,6 +152,14 @@ describe('ChangeFlow', () => {
     expect(d.textContent).not.toMatch(/refusal|is reached/);
   });
 
+  it('cold test 17 C4: the version facts read one a line, never one dense paragraph', async () => {
+    vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'pay', declarations: 'x: 1\n', intentDigest: 'sha256:o', grade: 'NON_BREAKING' } as never);
+    const { q } = put({ sentences: [{ text: 'pay gets a cache' }], version: 'pay 1.9.0 follows 1.8.0, the newest published.\nTest runs 1.8.0 and prod runs 1.7.0.\nDelivering 1.9.0 to prod also ships 1.8.0.' });
+    q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
+    expect(q('[data-cf-version]')!.querySelectorAll('br').length).toBe(2);
+    expect(q('[data-cf-version]')!.textContent).toBe('pay 1.9.0 follows 1.8.0, the newest published. Test runs 1.8.0 and prod runs 1.7.0. Delivering 1.9.0 to prod also ships 1.8.0.');
+  });
+
   it('M11: Nothing to publish looks disabled, never like the primary action', () => {
     const { q } = put({ sentences: [] });
     expect(q('[data-cf-review]')!.classList.contains('primary')).toBe(false);
@@ -201,6 +209,8 @@ describe('ChangeFlow', () => {
     expect(q('[data-tri="OK"]')).toBeNull();
     expect(q('[data-cf-check]')!.getAttribute('data-cf-check'), 'the blocking finding first').toBe('RouteServesNoEnvironment');
     expect(q<HTMLAnchorElement>('[data-cf-fix="RouteServesNoEnvironment"]')!.getAttribute('href'), 'its fix is a link').toBe('#/services/gw');
+    // cold test 17 M3: a finding's action renders as a button, as the approve dialog's Add a backup does
+    expect(q('[data-cf-fix="RouteServesNoEnvironment"]')!.classList.contains('btn')).toBe(true);
     expect(q<HTMLButtonElement>('[data-cf-publish]')!.disabled).toBe(true);
     expect(q(`[id="${q('[data-cf-publish]')!.getAttribute('aria-describedby')}"]`)!.textContent, 'its reason beside it (kit/Act)').toBe('Fix the problems above first.');
   });

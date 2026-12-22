@@ -66,7 +66,8 @@ it('cold test 14 M16 and M14: says what a level is before any card names one, an
   app = mount(ViewBuild, { target: document.body, props: { route: r.route as Route, map: { doc: { x: 1 }, rungs: [], ladders: [] } as never } });
   flushSync();
   const intro = document.querySelector('[data-bk-levels-intro]')!;
-  expect(intro.textContent).toContain('Building is choosing how deep to go, in 5 levels. Level 1 is a service');
+  expect(intro.textContent).toContain('Building is choosing how deep to go. You start at a service');
+  expect(intro.textContent).not.toMatch(/Level \d/);
   // cold test 16 C15: New service leads, and the levels sit behind How Build is organised
   expect(document.querySelector('[data-bk-new="service"]')?.getAttribute('href')).toBe('#/build/service');
   expect(intro.closest('details[data-bk-howorg]')?.querySelector('summary')?.textContent).toBe('How Build is organised');
@@ -74,7 +75,7 @@ it('cold test 14 M16 and M14: says what a level is before any card names one, an
   expect([...document.querySelectorAll('[data-bk-go]')].every((b) => !b.closest('[aria-hidden="true"]'))).toBe(true);
   expect(document.querySelector('[data-bk-door="platform"]')?.textContent).toContain('It sits apart from the levels');
   // cold test 15 M5: the intro says what the deepest level changes, in words, and never says door or ladders
-  expect(intro.textContent).toContain('down to what creates the resources and where it may act at level 5');
+  expect(intro.textContent).toContain('down to what creates the resources and where it may act.');
   expect(document.querySelector('.purpose')?.textContent).not.toMatch(/door/);
   expect(document.querySelector('[data-bk-door="platform"] > .more')?.textContent).not.toContain('ladders');
 });

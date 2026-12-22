@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"cmp"
 	"context"
-	"encoding/json"
 	"strconv"
 	"strings"
 	"time"
@@ -12,6 +11,7 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/blockdraft"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
@@ -95,11 +95,9 @@ func blockPreview(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode
 	registry := cmp.Or(ps[0].Change.Registry, b.Registry)
 	ans := map[string]any{"preview": pv, "environment": pv.Environment, "draft": true, "onBehalfOf": a.OnBehalfOf,
 		"next": block.DraftedPreviewNote(pv) + ": they run acceptCommand"}
-	b.keepPreviewPending(ctx, req, ans, ps, pv.Environment)
-	if ans["pending"] != nil {
-		// the person's preview reads the drafts from the store's registry
-		ans["acceptCommand"] = a.Preview.command(ans["pendingFlags"].(string), b.Pending.Registry, approval.ChangeSet)
-		delete(ans, "pendingFlags")
+	flags := a.Preview.flags(approval.ChangeSet)
+	if cmd := b.keepPreviewPending(ctx, req, ans, ps, pv.Environment, flags); cmd != "" {
+		ans["acceptCommand"] = cmd // the person's preview reads the drafts from the store's registry
 	} else {
 		ans["acceptCommand"] = "save plans[i] of this answer as plan-<i+1>.json, then run " + a.Preview.command(planFlags(len(ps)), registry, approval.ChangeSet)
 		ans["plans"] = planDocs(ps)
@@ -113,26 +111,33 @@ func blockPreview(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode
 }
 
 // keepPreviewPending keeps each reviewed plan of ps, previewed in
-// environment env, as a pending draft on a server that keeps them, so pacto
-// block drafts lists the preview and --withdraw removes it, as it does a
-// publish draft (cold test r16 C22): ans then holds the drafts (pending) and
-// the --pending flags the person's preview takes (pendingFlags). A store
-// that cannot keep one says so (pendingUnstored) and keeps none.
-func (b *BlockMode) keepPreviewPending(ctx context.Context, req *mcpsdk.CallToolRequest, ans map[string]any, ps []block.Plan, env string) {
+// environment env started with flags, as a pending draft on a server that
+// keeps them, so pacto block drafts lists the preview and --withdraw
+// removes it, as it does a publish draft (cold test r16 C22): ans then holds
+// the drafts (pending), each naming the one command that starts the
+// preview (blockdraft.AcceptCommand, cold test r17 M14), which it answers.
+// A store that cannot keep one says so (pendingUnstored), keeps none and
+// answers "".
+func (b *BlockMode) keepPreviewPending(ctx context.Context, req *mcpsdk.CallToolRequest, ans map[string]any, ps []block.Plan, env, flags string) string {
 	if b.Pending == nil || b.Drafts {
-		return
+		return ""
 	}
-	var kept []map[string]any
-	var flags []string
+	ds := make([]blockdraft.Draft, 0, len(ps))
 	for _, p := range ps {
-		k, err := b.keepPendingPreview(ctx, req, p, env)
+		d, err := b.putPending(ctx, req, p, env, flags)
 		if err != nil {
 			ans["pendingUnstored"] = "the preview was not kept as pending drafts (" + err.Error() + "), so pacto block drafts does not list it"
-			return
+			return ""
 		}
-		kept, flags = append(kept, k), append(flags, "--pending "+k["id"].(string))
+		ds = append(ds, d)
 	}
-	ans["pending"], ans["pendingFlags"] = kept, strings.Join(flags, " ")
+	cmd := blockdraft.AcceptCommand(b.Pending.Registry, ds...)
+	kept := make([]map[string]any, len(ds))
+	for i, d := range ds {
+		kept[i] = map[string]any{"id": d.ID, "repository": b.Pending.Repository, "expiresAt": d.ExpiresAt, "preview": env, "start": cmd}
+	}
+	ans["pending"] = kept
+	return cmd
 }
 
 // command is the pacto block preview a person runs for this preview over
@@ -143,20 +148,13 @@ func (a blockPreviewArgs) command(files, registry, set string) string {
 	if registry != "" {
 		cmd += " --registry " + registry
 	}
-	if a.Offering != "" {
-		cmd += " --offering " + a.Offering
-	}
-	if a.Compatibility != "" {
-		cmd += " --compatibility " + shellQuote(a.Compatibility)
-	}
-	if len(a.Values) > 0 {
-		v, _ := json.Marshal(a.Values) // decoded from JSON, so it encodes
-		cmd += " --values " + shellQuote(string(v))
-	}
-	if a.TTLMinutes > 0 {
-		cmd += " --ttl " + strconv.Itoa(a.TTLMinutes) + "m"
-	}
-	return cmd + " --change-set " + set
+	return cmd + a.flags(set)
+}
+
+// flags are the preview's flags beyond its plans and registry, as
+// blockdraft.PreviewFlags renders them for every surface.
+func (a blockPreviewArgs) flags(set string) string {
+	return blockdraft.PreviewFlags(a.Offering, a.Compatibility, a.Values, time.Duration(a.TTLMinutes)*time.Minute, set)
 }
 
 // planFlags are the --plan flags of n reviewed plans saved as plan-1.json
@@ -168,9 +166,6 @@ func planFlags(n int) string {
 	}
 	return strings.Join(files, " ")
 }
-
-// shellQuote is s single-quoted for a POSIX shell.
-func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
 // appURL is the address the first route of plan p's contract serves, empty
 // when it declares none.

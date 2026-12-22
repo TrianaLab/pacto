@@ -8,11 +8,13 @@ import (
 	"fmt"
 	"io/fs"
 	"path"
+	"reflect"
 	"slices"
 	"strings"
 
 	"github.com/Masterminds/semver/v3"
 	v1 "github.com/google/go-containerregistry/pkg/v1"
+	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v5/pkg/adapterkit"
 	"github.com/trianalab/pacto/v5/pkg/block"
@@ -44,6 +46,7 @@ type bindingDraft struct {
 	repo, version, from string
 	files               map[string][]byte
 	old                 []byte       // the producers file of from, nil for new
+	oldContract         []byte       // the contract file of from, nil for new
 	dropped             []block.Note // the values the edit's adapter switch removes
 }
 
@@ -52,6 +55,9 @@ func (pl bindingPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 	d, err := pl.draft(ctx, c)
 	if err != nil {
 		return block.Plan{}, err
+	}
+	if d.unchanged() {
+		return block.Plan{}, refusal.New(refusal.NothingToChange, "edit", d.repo+" "+d.from+" already binds what the edit sets: nothing to publish, and the version stays "+d.from)
 	}
 	p := block.Plan{Name: c.Name, Declarations: d.files[DefaultContractPath], Files: d.files, IntentDigest: filesDigest(d.files)}
 	if p.NeedsPerson = pl.person(ctx, c, d); len(p.NeedsPerson) > 0 { // where and why (unified audit U49)
@@ -161,7 +167,7 @@ func (pl bindingPlanner) current(ctx context.Context, c block.Change, d *binding
 	switch {
 	case err == nil:
 		d.from, d.files = from, adapterkit.FilesOf(b.FS)
-		d.old = d.files[producer.OfferingFile]
+		d.old, d.oldContract = d.files[producer.OfferingFile], d.files[DefaultContractPath]
 	case !errors.As(err, &r) || r.Code != refusal.NotPublished:
 		return refusal.New(refusal.RegistryUnreadable, d.repo, err.Error())
 	case c.Edit.Set[implementsPath] == nil:
@@ -170,6 +176,24 @@ func (pl bindingPlanner) current(ctx context.Context, c block.Change, d *binding
 		d.files = map[string][]byte{}
 	}
 	return nil
+}
+
+// unchanged says the draft edits a published offering and sets nothing it
+// does not already hold: its producers file and its contract, version
+// aside, are the published version's (cold test 16 C17). A no-op is
+// never a new version.
+func (d bindingDraft) unchanged() bool {
+	if d.old == nil || !sameYAML(d.files[producer.OfferingFile], d.old) {
+		return false
+	}
+	at, err := producer.SetYAML(d.files[DefaultContractPath], []string{"service", "version"}, d.from)
+	return err == nil && sameYAML(at, d.oldContract)
+}
+
+// sameYAML says a and b hold the same document, however each is written.
+func sameYAML(a, b []byte) bool {
+	var x, y any
+	return yaml.Unmarshal(a, &x) == nil && yaml.Unmarshal(b, &y) == nil && reflect.DeepEqual(x, y)
 }
 
 // nextPatch is the patch after version, "" for none.

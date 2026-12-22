@@ -86,7 +86,10 @@ which supersedes it, and the environment stays. A later end needs no person.
 
 --draft writes every step as a draft a person accepts, signed by
 --sign-key or an ambient OIDC token instead of your login, outside any
-checkout: nothing provisions until a person publishes it.
+checkout, and keeps the preview pending under --registry (pacto block
+drafts lists it): nothing provisions until a person runs the one command it
+prints, ` + blockdraft.AcceptCommand("<registry>", blockdraft.Draft{ID: "<id>", Preview: "preview-<id>"}) + `
+with the preview's flags.
 
 ` + blockFlowGuide,
 		Example: `  # Preview two reviewed edits on the starter catalog's vcluster for two hours
@@ -155,14 +158,14 @@ func (p previewArgs) run(cmd *cobra.Command, svc *app.Service, v *viper.Viper, d
 		if err != nil {
 			return err
 		}
-		return printPublishSet(cmd, v, a.output, set, "", steps)
+		return printPublishSet(cmd, v, a.output, set, "", steps, pendingKept{})
 	}
 	if len(p.extend) > 0 {
 		x, err := block.ExtendPreview(p.extend, p.ttl, time.Now(), plan, publish)
 		if err != nil {
 			return err
 		}
-		return printPublishSet(cmd, v, a.output, set, x.Expires, x.Steps)
+		return printPublishSet(cmd, v, a.output, set, x.Expires, x.Steps, pendingKept{})
 	}
 	reviewed, closeDrafts, err := p.reviewed(cmd.Context(), a)
 	if err != nil {
@@ -183,8 +186,27 @@ func (p previewArgs) run(cmd *cobra.Command, svc *app.Service, v *viper.Viper, d
 	if err != nil {
 		return err
 	}
-	closeDrafts(cmd.Context(), pv)
-	return printPreview(cmd, v, a.output, pv)
+	registry, flags := cmp.Or(a.req.Registry, reviewed[0].Change.Registry), blockdraft.PreviewFlags(p.offering, p.compatible, o.Values, p.ttl, set)
+	return printPreview(cmd, v, a.output, pv, p.kept(cmd.Context(), registry, flags, reviewed, pv, closeDrafts))
+}
+
+// kept is what stays pending once the preview pv started: nothing when a
+// person published it (its drafts close), the --pending drafts again when a
+// key or a token drafted it once more, else the reviewed plans as new drafts.
+func (p previewArgs) kept(ctx context.Context, registry, flags string, reviewed []block.Plan, pv block.Preview, closeDrafts func(context.Context, block.Preview)) pendingKept {
+	var kept pendingKept
+	switch {
+	case !draftedOnly(pv):
+		closeDrafts(ctx, pv)
+	case len(p.pending) > 0: // drafted again by a key or a token: the drafts stay pending for a person
+		for _, id := range p.pending {
+			kept.Drafts = append(kept.Drafts, blockdraft.Draft{ID: id, Preview: pv.Environment, PreviewFlags: flags})
+		}
+		kept.Command = blockdraft.AcceptCommand(registry, kept.Drafts...)
+	default:
+		kept = keepPending(ctx, registry, reviewed, pv.Environment, flags)
+	}
+	return kept
 }
 
 // reviewed are the reviewed plans to preview: the --plan files, or the
@@ -241,9 +263,16 @@ func (p previewArgs) environmentOffering(ctx context.Context, svc *app.Service, 
 	return o, err
 }
 
+// draftedOnly reports whether preview pv only drafted its steps: a key,
+// an ambient token or --draft signed them.
+func draftedOnly(pv block.Preview) bool {
+	pv.Steps = block.DraftTagged(pv.Steps, publish.DraftPrefix)
+	return pv.DraftedOnly()
+}
+
 // printPreview prints a preview: its environment, its end and each step,
 // and fails when a step failed.
-func printPreview(cmd *cobra.Command, v *viper.Viper, output string, pv block.Preview) error {
+func printPreview(cmd *cobra.Command, v *viper.Viper, output string, pv block.Preview, kept pendingKept) error {
 	var err error
 	pv.Steps = block.DraftTagged(pv.Steps, publish.DraftPrefix)
 	if i := slices.IndexFunc(pv.Steps, func(s block.PublishStep) bool { return s.Status == block.StepFailed }); i >= 0 {
@@ -251,7 +280,12 @@ func printPreview(cmd *cobra.Command, v *viper.Viper, output string, pv block.Pr
 	}
 	pv = pv.AsAnswered()
 	if blockJSON(v, output) {
-		return printJSONExit(cmd, pv, err)
+		return printJSONExit(cmd, struct {
+			block.Preview
+			Pending  []string `json:"pending,omitempty"`
+			Accept   string   `json:"acceptCommand,omitempty"`
+			Unstored string   `json:"pendingUnstored,omitempty"`
+		}{pv, kept.ids(), kept.Command, kept.Unstored}, err)
 	}
 	w := cmd.OutOrStdout()
 	if pv.DraftedOnly() {
@@ -263,7 +297,7 @@ func printPreview(cmd *cobra.Command, v *viper.Viper, output string, pv block.Pr
 		_, _ = fmt.Fprintf(w, "%d %s %s/%s %s\n", i, s.Status, s.Kind, s.Name, cmp.Or(s.Ref, s.Error))
 	}
 	if pv.DraftedOnly() {
-		_, _ = fmt.Fprintf(w, "%s: pacto block preview with the same --plan files\n", block.DraftedPreviewNote(pv))
+		_, _ = fmt.Fprintf(w, "%s\n%s\n", block.DraftedPreviewNote(pv), kept.next("pacto block preview with the same --plan files"))
 		return err
 	}
 	_, _ = fmt.Fprintf(w, "read it with: pacto fleet get --environment %s\n", pv.Environment)

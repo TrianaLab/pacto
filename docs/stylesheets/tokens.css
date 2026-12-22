@@ -137,6 +137,7 @@
 :root, [data-md-color-scheme] {
   --btn-gap: 6px;
   --btn-lh: 1.25;
+  --lh-tight: 1.35;
 }
 :root, [data-md-color-scheme] {
   --iso-lamp-edge: color-mix(in oklab, var(--st, var(--c-ok)) 60%, #000);

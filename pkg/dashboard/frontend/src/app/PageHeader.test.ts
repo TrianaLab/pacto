@@ -24,6 +24,15 @@ describe('PageHeader', () => {
     await vi.waitFor(() => { flushSync(); expect(document.title).toBe('Home - Pacto'); });
   });
 
+  it('cold test 17 C3: the open to-dos are a sentence of their own after the verdict, and a link to the section that lists them', () => {
+    const sec = document.createElement('h2'); sec.id = 's-pre-h'; const into = vi.fn(); sec.scrollIntoView = into; document.body.append(sec);
+    app = mount(PageHeader, { target: document.body, props: { title: 'hooks', verdict: 'Runs 1.5.0.', todo: { text: 'Compliant, 1 open to-do: see Needs something Pacto does not make.', to: 's-pre-h' } } });
+    flushSync();
+    expect(document.querySelector('.ph-line')!.textContent).toBe('Runs 1.5.0. Compliant, 1 open to-do: see Needs something Pacto does not make.');
+    document.querySelector<HTMLButtonElement>('[data-ph-todo="s-pre-h"]')!.click();
+    expect(into).toHaveBeenCalled();
+  });
+
   it('Show me how opens help for this page in place, and the guided demo only on request (cold test minor 8)', async () => {
     const { nav } = await import('./ui.svelte.ts');
     const host = vi.fn();
@@ -198,5 +207,18 @@ describe('PageHeader, a DelMenu inside More (#600 M16 phase 4)', () => {
     expect(document.querySelector('.ph-more')).toBeNull();
     expect(lines()).toEqual(['Owned by team platform. Your changes go to them as drafts they review.']);
     expect(document.querySelector('[data-ask]')).not.toBeNull();
+  });
+
+  it('cold test 17 C3: an open to-do count is its own sentence after the verdict, a control that moves to the section it counts', () => {
+    document.body.innerHTML = '<h2 id="s-pre-h" tabindex="-1">Needs</h2>';
+    const t = document.createElement('div'); document.body.append(t);
+    const scroll = vi.fn(); Element.prototype.scrollIntoView = scroll;
+    const app = mount(PageHeader, { target: t, props: { title: 'pay', verdict: 'Runs 1.5.0.', todo: { text: 'Compliant, 1 open to-do: no DNS record for a.b yet.', to: 's-pre-h' } } }); flushSync();
+    const b = t.querySelector<HTMLButtonElement>('[data-ph-todo]')!;
+    expect(t.querySelector('.ph-line')?.textContent).toBe('Runs 1.5.0. Compliant, 1 open to-do: no DNS record for a.b yet.');
+    b.click();
+    expect(scroll).toHaveBeenCalled();
+    expect(document.activeElement?.id).toBe('s-pre-h');
+    unmount(app);
   });
 });

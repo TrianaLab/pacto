@@ -459,7 +459,7 @@ func TestCreateStepsOutsideOneTurnAreConditional(t *testing.T) {
 		t.Errorf("draft server requires %v", got)
 	}
 	for _, c := range calls[1:] {
-		if want := running; c.Tool == "pacto_block_get" {
+		if want := running; c.Tool == "pacto_block_get" || (c.Tool == "pacto_block_list" && c.When == noneConsumable) {
 			continue
 		} else if c.Tool == "pacto_block_plan" {
 			want = notDeclared
@@ -499,8 +499,8 @@ func TestCreatePublishesAndPromotesBeforeProvision(t *testing.T) {
 		return out[:min(len(out), 10)]
 	}
 	all := func(string) bool { return true }
-	want := []call{{"pacto_fleet_entities", ""}, {"pacto_block_get", needParams}, {"pacto_edit", notDeclared}, {"pacto_impact", afterEdit}, {"pacto_check", checkout},
-		{"pacto_block_plan", noCheckout}, {"pacto_block_publish", tryFirst}, {"pacto_publish", notDeclared}, {"pacto_block_publish", noCheckout}, {"pacto_delivery_operation_plan", notDeclared}}
+	want := []call{{"pacto_fleet_entities", ""}, {"pacto_block_list", noneConsumable}, {"pacto_block_get", needParams}, {"pacto_edit", notDeclared}, {"pacto_impact", afterEdit}, {"pacto_check", checkout},
+		{"pacto_block_plan", noCheckout}, {"pacto_block_publish", tryFirst}, {"pacto_publish", notDeclared}, {"pacto_block_publish", noCheckout}}
 	if got := order(all); !slices.Equal(got, want) {
 		t.Errorf("stdio server: %v, want %v", got, want)
 	}
@@ -516,8 +516,8 @@ func TestCreatePublishesAndPromotesBeforeProvision(t *testing.T) {
 		t.Errorf("a server with no publish tool: %s", text)
 	}
 	drafts := func(name string) bool { return name != "pacto_edit" && name != "pacto_check" }
-	want = []call{{"pacto_fleet_entities", ""}, {"pacto_block_get", needParams}, {"pacto_block_plan", notDeclared}, {"pacto_delivery_operation_plan", running}, {"pacto_delivery_operation_propose", running}}
-	if got := order(drafts)[:5]; !slices.Equal(got, want) {
+	want = []call{{"pacto_fleet_entities", ""}, {"pacto_block_list", noneConsumable}, {"pacto_block_get", needParams}, {"pacto_block_plan", notDeclared}, {"pacto_delivery_operation_plan", running}, {"pacto_delivery_operation_propose", running}}
+	if got := order(drafts)[:6]; !slices.Equal(got, want) {
 		t.Errorf("draft server: %v, want %v", got, want)
 	}
 }
