@@ -59,10 +59,7 @@
   let saved = $state(readSaved());
   // the view's name: what the person types, else one made of its filters (unified audit round 1, U38: Save has a name field)
   const autoName = $derived([...sel('act').map(actWord), ...sel('type').map(kindWord), ...sel('reg'), ...sel('actor'), ...sel('obj'), range === 'custom' ? rangeTxt : AUD_RANGES.find((r) => r[0] === range)?.[1]].filter(Boolean).join(' · ') || 'Everything');
-  let vname = $state('');
-  function save() {
-    const n = vname.trim() || autoName;
-    vname = '';
+  function save(n: string) {
     const h = withQ('#/audit', { focus: '', ap: '' });
     const was = saved.find((v) => v.n === n);
     const put = () => { keep([{ n, h }].concat(saved.filter((v) => v.n !== n)).slice(0, 6)); toast(was ? `Replaced the saved view "${n}" with these filters` : `Saved the view "${n}"`); };
@@ -72,7 +69,8 @@
   let over = $state<{ n: string; put: () => void } | null>(null);
   const keep = (v: typeof saved) => { saved = v; try { localStorage.setItem(SAVE, JSON.stringify(v)); } catch { /* storage off: the views live for this page */ } };
   const rename = (from: string, to: string) => { keep(saved.map((v) => (v.n === from ? { ...v, n: to } : v))); toast(`Renamed the saved view to "${to}"`); };
-  const unsave = (n: string) => { keep(saved.filter((v) => v.n !== n)); toast(`Removed the saved view "${n}"`); };
+  const unsave = (n: string) => keep(saved.filter((v) => v.n !== n));
+  const restore = (v: { n: string; h: string }, at: number) => { const l = saved.filter((x) => x.n !== v.n); l.splice(Math.max(0, at), 0, v); keep(l.slice(0, 6)); };
   async function exp(e: MouseEvent, format: 'ndjson' | 'csv') {
     e.preventDefault();
     try {
@@ -111,7 +109,7 @@
 
 <svelte:window onresize={zoomUnder} onkeydown={(e) => zoomOutKey(e, !!ev)} />
 {#snippet mid()}<ShowChip {teams} row={false} />{/snippet}
-<PageHeader title="Audit log" n="Who changed what, where and when." asOf={page.asOf} {code} {actions} {mid} /><p class="actions aud-sv"><label class="fld"><span class="visually-hidden">Name of the saved view</span><input data-aud-name placeholder={autoName} bind:value={vname} autocomplete="off" spellcheck="false" onkeydown={(e) => e.key === 'Enter' && save()}></label><button type="button" class="btn" data-aud-save="1" onclick={save}>Save this view</button></p><AudSaved views={saved} onrename={rename} onremove={unsave} />
+<PageHeader title="Audit log" n="Who changed what, where and when." asOf={page.asOf} {code} {actions} {mid} /><AudSaved views={saved} auto={autoName} filtered={autoName !== 'Everything' || !!p.get('q') || !!p.get('env') || !!p.get('sig')} onsave={save} onrename={rename} onremove={unsave} onrestore={restore} />
 <AudStrip {page} {lo} {hi} {rangeTxt} />
 <TimelineFilters {page} q={p} events={page.events ?? []}>{#snippet extra()}<p class="more aud-chainl"><a href={wq('#/audit', { view: chainV ? '' : 'chain', focus: '', ap: '', cp: '' })} data-aud-chain="1">{chainV ? 'Back to the list' : 'Chain view'}</a> {chainV ? '' : 'the signature chain of every object, for auditors'}</p>{/snippet}</TimelineFilters>{#if range === 'custom'}<div class="aud-f"><span class="aud-cust"><label class="fld"><span>From</span><input type="datetime-local" data-f="from" value={audIso(new Date(lo))} onchange={(e) => setF('from', e.currentTarget.value)}></label><label class="fld"><span>To</span><input type="datetime-local" data-f="to" value={audIso(new Date(Math.min(hi, Date.now())))} onchange={(e) => setF('to', e.currentTarget.value)}></label></span></div>{/if}
 <p class="more aud-comp" title={regs.map((r) => `${r.registry}: ${r.state === 'read' ? `${fmt(r.events)} events` : 'Unknown'}`).join('\n')}>Reading {regs.length - down.length} of {plural(regs.length, 'registry', 'registries')}{#each down as d (d.registry)}{' · '}<span>{d.registry} · Unknown{d.asOf ? `: unreachable since ${localStamp(d.asOf).slice(11, 16)}` : ''}; its events are not counted</span>{/each}</p>

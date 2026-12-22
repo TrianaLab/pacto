@@ -1,12 +1,17 @@
-// A saved Audit log view renames in place, refuses a name another view holds, and removes (#600 M13c2).
-import { it, expect, vi } from 'vitest';
+// A saved Audit log view renames in place, refuses a name another view holds, and removes (#600 M13c2). Round 2 V18: Save
+// refuses a view with no filter, the name field is labelled, and a removal offers Undo.
+import { it, expect, vi, beforeEach } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import AudSaved from './AudSaved.svelte';
+import { ui } from '../../ui.svelte.ts';
 
-it('renames and removes a saved view', () => {
-  const onrename = vi.fn(), onremove = vi.fn();
-  const app = mount(AudSaved, { target: document.body, props: { views: [{ n: 'promoted', h: '#/audit?act=promoted' }, { n: 'agents', h: '#/audit?actor=agent' }], onrename, onremove } });
-  const q = <T extends Element>(s: string) => document.body.querySelector<T>(s)!;
+const q = <T extends Element>(s: string) => document.body.querySelector<T>(s)!;
+beforeEach(() => { document.body.innerHTML = ''; ui.toast = ''; ui.tx = {}; });
+
+it('renames and removes a saved view, with Undo', () => {
+  const onrename = vi.fn(), onremove = vi.fn(), onrestore = vi.fn();
+  const views = [{ n: 'promoted', h: '#/audit?act=promoted' }, { n: 'agents', h: '#/audit?actor=agent' }];
+  const app = mount(AudSaved, { target: document.body, props: { views, onrename, onremove, onrestore } });
   q<HTMLButtonElement>('[data-savedren="promoted"]').click(); flushSync();
   const input = q<HTMLInputElement>('input[aria-label="Rename the saved view promoted"]');
   input.value = 'agents'; input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); flushSync();
@@ -16,5 +21,26 @@ it('renames and removes a saved view', () => {
   expect(onrename).toHaveBeenCalledWith('promoted', 'prod promotions');
   q<HTMLButtonElement>('[data-savedrm="agents"]').click();
   expect(onremove).toHaveBeenCalledWith('agents');
+  expect(ui.toast).toContain('Removed the saved view "agents"');
+  expect(ui.tx.act?.[0]).toBe('Undo');
+  ui.tx.act![1]();
+  expect(onrestore).toHaveBeenCalledWith(views[1], 1);
   unmount(app);
+});
+
+it('V18: Save refuses a view with no filter, and the name field has a visible label', () => {
+  const onsave = vi.fn();
+  const app = mount(AudSaved, { target: document.body, props: { views: [], auto: 'Everything', filtered: false, onsave } });
+  const label = q('label.fld > span');
+  expect(label.classList.contains('visually-hidden')).toBe(false);
+  expect(label.textContent).toBe('View name');
+  q<HTMLButtonElement>('[data-aud-save]').click(); flushSync();
+  expect(onsave).not.toHaveBeenCalled();
+  expect(q('[data-aud-save]').getAttribute('aria-disabled')).toBe('true');
+  expect(q('#aud-sv-why').textContent).toContain('Choose a filter first');
+  unmount(app);
+  const b = mount(AudSaved, { target: document.body, props: { views: [], auto: 'promoted', filtered: true, onsave } });
+  q<HTMLButtonElement>('[data-aud-save]').click();
+  expect(onsave).toHaveBeenCalledWith('promoted');
+  unmount(b);
 });
