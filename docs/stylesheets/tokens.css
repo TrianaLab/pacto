@@ -217,6 +217,7 @@
   --line-4: #4d7c0f;
   --line-5: #5442a6;
   --shadow-md: 0 6px 18px rgba(60, 45, 25, .12);
+  --shadow-above: 0 -10px 10px -8px rgba(0, 0, 0, .28);
   --shadow-ink: 0 1px 0 #e4dccb;
   --shadow-btn: 0 1px 0 #d8ccb5;
   --iso-top: #fffdf8;
