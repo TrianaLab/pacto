@@ -169,6 +169,7 @@ describe('Frame', () => {
     const shown = async (h2: string) => { flushSync(); await vi.waitFor(() => expect(document.querySelector('#dlg-root #pacto-signin h2')?.textContent).toBe(h2)); };
     window.dispatchEvent(new CustomEvent('pacto:signin', { detail: { hash: '#/delivery', fresh: true } }));
     await shown('Sign in again to sign this change');
+    expect(document.querySelector('#pacto-signin p')!.textContent, 'R18-37: the copy names the action, never "every publish" for a removal').toContain('Pacto signs every signed change');
     expect(document.querySelector('[data-testid="demo-signin-submit"]')!.textContent, 'the name the header shows, never the id').toBe('Sign in again as Alice');
     (document.querySelector('[data-testid="demo-signin-submit"]') as HTMLButtonElement).click();
     flushSync();
