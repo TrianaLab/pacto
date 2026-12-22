@@ -291,3 +291,11 @@ export const ownerChoices = (teams: readonly string[] | null, cur = ''): string[
 export const ownerLossWords = (what: string, from: string, to: string, may: (team: string) => boolean) =>
   to && to !== from && !may(to) && (!from || may(from)) ? `Handing ${what} to ${to} takes away your right to change it: once it is published, only people of ${to} change it, and you can only propose changes to them.` : '';
 export const isTeamLabel = (l: string | undefined): l is string => !!l && !/^\d+ owners claim it$|^declared by contacts only$/.test(l);
+// askedToFix (V16, RC21): who is asked to fix a finding, the one sentence the drill, the to-do list and the service page
+// say. An owner label that is no team ('2 owners claim it', contacts only) never reads as 'the 2 owners claim it team'.
+export function askedToFix(who: string | undefined): string {
+  if (!who) return 'Its contract names no owner yet, so anyone who may change it can fix it.';
+  if (isTeamLabel(who)) return `The ${who} team is asked to fix it.`;
+  const n = who.match(/^(\d+) owners claim it$/)?.[1];
+  return n ? `${n} teams claim it and disagree, so any of them can fix it; settling the owner comes first.` : 'Only contacts are named, no team, so anyone who may change it can fix it.';
+}

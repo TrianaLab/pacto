@@ -13,7 +13,7 @@ import { cached, soft } from './core.ts';
 import { mineSet } from './mine.ts';
 import { findingOf, checkOf, gateDim, keepsText, questionWords, type Waits, type Finding, type GateVerdict } from './verdict.ts';
 import { itemHref } from './api/findings.ts';
-import { plural, decisionHref, andList } from '../kit/kit.ts';
+import { plural, decisionHref, andList, askedToFix } from '../kit/kit.ts';
 import { toast } from '../ui.svelte.ts';
 import { GATE_ID } from '../kit/vocab.ts';
 import { draftTitle } from './draftWords.ts';
@@ -154,7 +154,7 @@ export function attentionOf(i: AttInput): Attention | null {
     const prev = out.get(k);
     // one subject plus one action: two findings of one dimension of one service are one Fix; a waiting one wins
     if (prev) { if (!prev.finding?.waits && f.waits) out.set(k, { ...prev, keeps: keepsText(f.waits), finding: f, raw: it }); continue; }
-    add({ key: k, group: 'fix', svc: f.svc, title: `${f.svc}: ${actionOf(it)}`, why: f.owner ? `The ${f.owner} team is asked to fix it` : '', href: itemHref(it), acts: [], keeps: keepsText(f.waits), finding: f, raw: it });
+    add({ key: k, group: 'fix', svc: f.svc, title: `${f.svc}: ${actionOf(it)}`, why: f.owner ? askedToFix(f.owner).replace(/\.$/, '') : '', href: itemHref(it), acts: [], keeps: keepsText(f.waits), finding: f, raw: it });
   }
   // a waiting change with no open finding of its dimension is its own Fix
   for (const w of waits) {
