@@ -57,37 +57,89 @@ export function findingOf(it: AttItem, o: { ownerOf?: (svc: string) => string; w
 }
 
 // One release check as a checklist row: the gate, its result and the threshold that applies at this exact Stage.
-export type GateVerdict = { gate: string; result: string; message?: string; cause?: string; citation?: { score?: number | string; minScore?: number | string; remaining?: number | string; min?: number | string; code?: string } };
+export type GateVerdict = { gate: string; result: string; message?: string; cause?: string; citation?: { score?: number | string; minScore?: number | string; remaining?: number | string; min?: number | string; code?: string; minSeverity?: string; maxScanAge?: string; ids?: string } };
 // cold test 9 B1: every gate result is one record, and every page that names a gate (the decision page, its confirm step,
 // the service's strip, the Next line and the Stage) draws it from this record, never from words of its own.
 // state: pass, fail or unknown as the gate judged it; waiting for a person's approval; accepted by a person past a gate
 // that did not pass or that Pacto could not read (never a pass)
-export type GateState = 'pass' | 'fail' | 'unknown' | 'waiting' | 'accepted';
+// none: a gate the step runs on other Stages that this change's own Stage does not run (cold test 17 B1): never a pass,
+// never a hold, drawn hollow
+export type GateState = 'pass' | 'fail' | 'unknown' | 'waiting' | 'accepted' | 'none';
 // wait: a person's approval the change waits for, neither a pass nor a problem (drawn ⧗)
 // why: the check's own reason, what the confirm step's accept line says (acceptLine)
 // measured and threshold: the value the gate read and the one it needs, in words ('12%', 'at least 25%')
 // said: the measured gate's sentence ('Only 12% of the error budget remains; this gate needs at least 25%')
 // remedy: what makes it pass, in words (wait, re-check or the linked action); by: who accepted it
-export type Check = { gate: string; label: string; tri: Tri; text: string; cause?: string; wait?: boolean; why?: string; state?: GateState; measured?: string; threshold?: string; said?: string; remedy?: string; by?: string };
+// blocking: the record's own observed value meets the gate's blocking threshold (cold test 17 B1); sealed() makes such a
+// check fail unless a person accepted it, so no surface can draw it OK
+export type Check = { gate: string; label: string; tri: Tri; text: string; cause?: string; wait?: boolean; why?: string; state?: GateState; measured?: string; threshold?: string; said?: string; remedy?: string; by?: string; blocking?: boolean };
 // the state of a check that predates the record: its tri and wait mark
 export const stateOf = (c: Pick<Check, 'state' | 'tri' | 'wait'>): GateState => c.state ?? (c.wait ? 'waiting' : c.tri === 'OK' ? 'pass' : c.tri === 'Problem' ? 'fail' : 'unknown');
 const TRI_STATE: Record<Tri, GateState> = { OK: 'pass', Problem: 'fail', "Can't tell": 'unknown' };
 const num = (x: unknown) => (x == null || x === '' ? null : Number.isFinite(Number(x)) ? Number(x) : null);
 // The error budget gate in the one wording every page uses: 'Only 12% of the error budget remains; this gate needs at
 // least 25%'. An unread budget is unknown, never a pass; the remedy says what makes it pass.
-export function budgetRecord(remaining: number | null, min: number): Pick<Check, 'tri' | 'state' | 'measured' | 'threshold' | 'remedy'> & { sentence: string } {
+export function budgetRecord(remaining: number | null, min: number): Pick<Check, 'tri' | 'state' | 'measured' | 'threshold' | 'remedy' | 'blocking'> & { sentence: string } {
   const threshold = `at least ${min}%`;
   if (remaining == null) return { tri: "Can't tell", state: 'unknown', threshold, sentence: `Pacto cannot read how much of the error budget remains; this gate needs ${threshold}`,
     remedy: 'It passes once a source answers with the budget; until then a person can accept the unknown' };
-  if (remaining < min) return { tri: 'Problem', state: 'fail', measured: `${remaining}%`, threshold, sentence: `Only ${remaining}% of the error budget remains; this gate needs ${threshold}`,
+  if (remaining < min) return { tri: 'Problem', state: 'fail', blocking: true, measured: `${remaining}%`, threshold, sentence: `Only ${remaining}% of the error budget remains; this gate needs ${threshold}`,
     remedy: `It passes on its own once ${threshold} of the budget remains again: Pacto reads it again at every re-check. To move now, a person approves past it` };
   return { tri: 'OK', state: 'pass', measured: `${remaining}%`, threshold, sentence: `${remaining}% of the error budget remains; this gate needs ${threshold}` };
 }
 // a readiness score against its minimum, in the same shape
-function readinessRecord(score: number, min: number): Pick<Check, 'measured' | 'threshold' | 'remedy'> {
+function readinessRecord(score: number, min: number): Pick<Check, 'measured' | 'threshold' | 'remedy' | 'blocking'> {
   const ok = score >= min;
-  return { measured: `${score}`, threshold: `at least ${min}`, ...(ok ? {} : { remedy: 'It passes once the service declares what raises its readiness score: open its Readiness section' }) };
+  return { measured: `${score}`, threshold: `at least ${min}`, ...(ok ? {} : { blocking: true, remedy: 'It passes once the service declares what raises its readiness score: open its Readiness section' }) };
 }
+// cold test 17 B1: the vulnerability gate's ONE evaluation record. Its inputs are stored with the decision and never move:
+// the verdict the promoter wrote for this change (its plan, kept on the operation), else the signed evidence of the exact
+// version being promoted (its revision), never the service's running version. Every surface renders this record before
+// and after approval, so the wording cannot change under a person. A critical in a different version is named as such
+// ('1 critical open in 1.8.0, not in 1.9.0'); a stale or unsigned scan says so and is never a pass; otherwise an open
+// vulnerability at or above the threshold fails the gate.
+export const SEVS = ['critical', 'high', 'medium', 'low', 'unknown'] as const;
+export type Sev = (typeof SEVS)[number];
+export type SevCounts = Partial<Record<Sev, number>>;
+// version: the version the facts are of; status and reason: its scan state (vuln.Summary); open: its open findings by
+// severity; other: the service's running version and its open findings, when it is a different version
+export type VulnFacts = { version?: string; status?: string; reason?: string; open?: SevCounts | null; other?: { version: string; open: SevCounts } | null };
+// the open findings at or above min: an unknown severity meets every threshold (vuln.Severity.AtLeast)
+export const atOrAbove = (open: SevCounts | null | undefined, min: string): number => {
+  const i = SEVS.indexOf(min as Sev);
+  return SEVS.filter((k, j) => k === 'unknown' || (i >= 0 && j <= i)).reduce((a, k) => a + (open?.[k] ?? 0), 0);
+};
+const sevWords = (open: SevCounts) => andWords(SEVS.filter((k) => open[k]).map((k) => `${open[k]} ${k}`));
+// why a scan cannot clear a version, in words (vuln.Summary reason, the refusal codes the promoter cites)
+const SCAN_WHY: Record<string, string> = { scanTooOld: 'its newest signed scan is older than the gate allows', ScanTooOld: 'its newest signed scan is older than the gate allows',
+  evidenceUnsigned: 'its scan is not signed', EvidenceUnsigned: 'its scan is not signed', noSbom: 'it has no signed SBOM', notScanned: 'it has no signed scan',
+  evidenceUnreadable: 'its evidence could not be read', sbomTooLarge: 'its SBOM is too large to read', indexIncomplete: 'its image index is incomplete' };
+export function vulnRecord(o: { min: string; age?: string; verdict?: GateVerdict; facts?: VulnFacts | null; prose?: (m: string) => string }): (Pick<Check, 'tri' | 'state' | 'measured' | 'threshold' | 'remedy' | 'blocking'> & { sentence: string }) | null {
+  const { min, verdict: v, facts: f } = o, ver = f?.version || 'this version', age = o.age ? ` no older than ${o.age}` : '';
+  const threshold = `none at or above ${min}`;
+  const elsewhere = f?.other && f.other.version !== f.version && atOrAbove(f.other.open, min) ? `; ${sevWords(f.other.open)} open in ${f.other.version}, not in ${ver}` : '';
+  const unknown = (why: string) => ({ tri: "Can't tell" as Tri, state: 'unknown' as GateState, threshold, sentence: `Pacto cannot clear ${ver}: ${why}; this gate needs a signed scan${age} with ${threshold}`,
+    remedy: 'It passes once a fresh signed scan of this version is attached; until then a person can accept the unknown' });
+  const failing = (n: number, ids: string) => ({ tri: 'Problem' as Tri, state: 'fail' as GateState, blocking: true, measured: `${n} at or above ${min}`, threshold,
+    sentence: `${n} open at or above ${min} in ${ver}${ids ? ` (${ids})` : ''}; this gate blocks at ${min}`,
+    remedy: 'It passes once a version without them is published, or a signed VEX statement or exception covers them' });
+  const passing = { tri: 'OK' as Tri, state: 'pass' as GateState, measured: `0 at or above ${min}`, threshold, sentence: `no open vulnerability at or above ${min} in the signed scan of ${ver}${age ? ',' + age : ''}${elsewhere}` };
+  if (v) {
+    // the promoter's own verdict for this change is the record: it is what the operation stores
+    if (v.result === 'Fail') { const ids = v.citation?.ids ?? ''; const n = Number(v.message?.match(/(\d+) vulnerabilit/)?.[1] ?? 0) || ids.split(',').filter(Boolean).length || 1; return failing(n, ids.split(',').filter(Boolean).slice(0, 3).join(', ')); }
+    if (v.result === 'Pass') return passing;
+    const code = v.citation?.code ?? '';
+    return unknown(SCAN_WHY[code] ?? (v.message ? lower((o.prose ?? ((m: string) => m))(v.message)) : 'its evidence was not read'));
+  }
+  if (!f || (!f.status && !f.open)) return null;
+  const n = atOrAbove(f.open, min);
+  if (n > 0) return failing(n, '');
+  if (f.status === 'unknown') return unknown(SCAN_WHY[f.reason ?? ''] ?? 'it has no signed scan');
+  return passing;
+}
+// the one rule every gate row passes through (cold test 17 B1): a record whose observed value meets its blocking threshold
+// is never drawn OK, whatever produced it, unless a person accepted it past the gate
+export const sealed = (c: Check): Check => (c.blocking && c.tri === 'OK' && c.state !== 'accepted' ? { ...c, tri: 'Problem', state: 'fail', text: c.text.replace(/: OK\b/, ': Problem') } : c);
 const GATE_DIMS: Record<string, string> = { 'pacto.readiness': 'readiness', 'pacto.runtime': 'runtime', 'pacto.contract': 'contract', 'pacto.health': 'health' };
 export const gateDim = (gate: string) => GATE_DIMS[gate] ?? '';
 // a gate's id in words: pacto.provisionTarget is the "provision target" gate
@@ -104,8 +156,17 @@ export const gateLabel = (g: string) => { const w = gateWords(g); return w[0].to
 const HOLDS = '. The approver accepts it in the Approve dialog';
 // the check's own words (the failed call behind it, its cause, kept beside them for the row's data-cause and title, cold
 // test 10 B4): a readiness check reads its score against this Stage's minimum ("Readiness 50 of 80")
-export function checkOf(v: GateVerdict, q = '', prose = (m: string) => m, label = gateLabel(v.gate)): Check {
+export function checkOf(v: GateVerdict, q = '', prose = (m: string) => m, label = gateLabel(v.gate), vf?: VulnFacts | null): Check { return sealed(checkRec(v, q, prose, label, vf)); }
+function checkRec(v: GateVerdict, q: string, prose: (m: string) => string, label: string, vf?: VulnFacts | null): Check {
   const tri = checkTri(v.result);
+  // cold test 17 B1: the vulnerability gate reads its one evaluation record, the promoter's verdict for this change
+  if (v.gate === 'pacto.vulnerabilities') {
+    const cit = v.citation;
+    const r = vulnRecord({ min: cit?.minSeverity || 'critical', age: cit?.maxScanAge, verdict: v, facts: vf, prose })!;
+    const { sentence, ...rec } = r;
+    const lb = label === gateLabel(v.gate) ? gateName('vuln') : label;
+    return { gate: v.gate, label: lb, ...rec, ...(v.cause ? { cause: v.cause } : {}), text: `${lb}: ${rec.tri}, ${sentence}${rec.tri === "Can't tell" ? HOLDS : ''}`, why: sentence, said: sentence };
+  }
   const c = v.citation;
   // a measured gate reads its value against its threshold in the record's one wording (cold test 9 B1)
   const min = num(c?.min), sc = num(c?.score), msc = num(c?.minScore);
@@ -186,9 +247,10 @@ export function checkCount(gs: readonly { type?: string; block?: string; stages?
 // person's approval it waits for reads as waiting. A release check the step draws no gate for (a check every promote runs)
 // is listed only when it does not pass; with no step read (a flat organization) the operation's checks are the list.
 // measured: the value this change's own Stage read for the gate (its error budget left), when it read one
-// min: the readiness minimum this service's contract sets, when read; open: the service's open vulnerabilities, when read
-// has: the readiness this service's version declares, when read; openBy: its open vulnerabilities by severity, when read
-export type StepGate = { type: string; state: string; rule?: string; measured?: number; min?: number | null; open?: number | null; has?: number | null; openBy?: Partial<Record<'critical' | 'high' | 'medium' | 'low' | 'unknown', number>> | null };
+// min: the readiness minimum this service's contract sets, when read; has: the readiness this service's version declares
+// vuln: the vulnerability facts of the version this change promotes (vulnRecord); here: false when this change's own
+// Stage does not run the gate (another Stage on the step does), its rule then saying so
+export type StepGate = { type: string; state: string; rule?: string; measured?: number; min?: number | null; has?: number | null; vuln?: VulnFacts | null; here?: boolean };
 // the gate type a release check's gate draws as on a step: the server's gateTypeOfVerdict (pkg/dashboard delivery_ladders.go)
 const VERDICT_TYPE: Record<string, string> = { 'pacto.contract': 'check', 'pacto.impact': 'impact', 'pacto.diff': 'impact', 'pacto.readiness': 'readiness', 'pacto.vulnerabilities': 'vuln',
   'pacto.errorbudget': 'budget', 'pacto.waves': 'waves', 'pacto.autonomy': 'person', 'pacto.runtime': 'verify', 'pacto.suites': 'verify' };
@@ -211,31 +273,33 @@ export function changeGates(gs: readonly StepGate[], vs?: GateVerdict[] | null, 
   const rank = (v: GateVerdict) => (v.result === 'Fail' ? 0 : v.result === 'Pass' ? 2 : 1);
   const own = (t: string) => (vs ?? []).filter((v) => verdictType(v.gate) === t).sort((a, b) => rank(a) - rank(b))[0];
   const rows = pre.map((g): Check => {
-    const label = gateName(g.type), v = own(g.type);
+    const label = gateName(g.type), v = own(g.type), rule = ruleForChange(g.rule ?? '', g.min);
+    // cold test 17 B1: a gate this change's own Stage does not run is never a pass: it reads why, hollow
+    if (g.here === false) {
+      const n = g.type === 'vuln' ? atOrAbove(g.vuln?.open, 'critical') : 0;
+      const why = `${lower(rule || 'the Stage of this change does not run it')}${n ? `; ${sevWords(g.vuln!.open!)} open in ${g.vuln?.version || 'this version'}` : ''}`;
+      return { gate: g.type, label, tri: 'OK', state: 'none', text: `${label}: not run here, ${why}`, why };
+    }
+    const rdy = g.type === 'readiness' && g.min != null && g.has != null ? { facts: `needs ${g.min}, has ${g.has}`, blocking: g.has < g.min } : null;
     // cold test 15 M6: a check whose record names no value says the rule it was judged by ('Readiness minimum: OK, a
     // readiness of at least 80'), never a bare OK
     if (v) {
-      const c = { ...checkOf(v, q, prose, label), gate: g.type }, r = ruleForChange(g.rule ?? '', g.min);
-      const facts = g.type === 'readiness' && g.min != null && g.has != null ? `needs ${g.min}, has ${g.has}` : '';
-      return c.measured == null && !c.why && (facts || r) && c.tri !== "Can't tell" ? { ...c, why: facts || lower(r), text: `${c.text}, ${facts || lower(r)}` } : c;
+      const c: Check = { ...checkOf(v, q, prose, label, g.vuln), gate: g.type, ...(rdy?.blocking ? { blocking: true } : {}) };
+      return sealed(c.measured == null && !c.why && (rdy || rule) && c.tri !== "Can't tell" ? { ...c, why: rdy?.facts || lower(rule), text: `${c.text}, ${rdy?.facts || lower(rule)}` } : c);
     }
     const wait = g.type === 'person' && g.state === 'holding', tri = wait ? "Can't tell" : stateTri(g.state);
-    const rule = ruleForChange(g.rule ?? '', g.min);
     // the error budget this change's Stage read reads as its value against the threshold (cold test 9 B1)
     const min = g.type === 'budget' ? num(rule.match(/(\d+)%/)?.[1]) : null;
     if (min != null && g.measured != null) {
       const { sentence, ...rec } = budgetRecord(g.measured ?? null, min);
       return { gate: g.type, label, ...rec, text: `${label}: ${sentence}${rec.tri === "Can't tell" ? HOLDS : ''}`, why: lower(sentence), said: sentence };
     }
-    // cold test 14 C14 and 16 C4: one gate renderer shows the value, the threshold and why it passed: a vulnerability check
-    // that passes while the service has open findings says what is open and what it blocks on ("1 high open, blocks only on
-    // critical"); a readiness check what the step needs against what the service has ("needs 80, has 85")
-    const sev = (['critical', 'high', 'medium', 'low', 'unknown'] as const).filter((k) => g.openBy?.[k]);
-    const at = rule.match(/at or above (\w+)/)?.[1] ?? 'critical';
-    const below = g.type === 'vuln' && tri === 'OK' && (sev.length || g.open) ? `${sev.length ? andWords(sev.map((k) => `${g.openBy![k]} ${k}`)) : `${g.open}`} open, blocks only on ${at}` : '';
-    const rdy = g.type === 'readiness' && g.min != null && g.has != null ? `needs ${g.min}, has ${g.has}` : '';
-    const why = (below || rdy ? [below || rdy] : [rule ? lower(rule) : '']).filter(Boolean).join('; ');
-    return { gate: g.type, label, tri, state: wait ? 'waiting' : TRI_STATE[tri], text: `${label}: ${wait ? 'waits for a person' : tri}${why ? ', ' + why : ''}${!wait && tri === "Can't tell" ? HOLDS : ''}`, ...(wait ? { wait } : {}), ...(why ? { why } : {}) };
+    // cold test 17 B1: before the promoter judged it, the vulnerability gate reads the record of the version it promotes
+    const vr = g.type === 'vuln' ? vulnRecord({ min: rule.match(/at or above (\w+)/)?.[1] ?? 'critical', age: rule.match(/no older than (\S+)/)?.[1], facts: g.vuln }) : null;
+    if (vr) { const { sentence, ...rec } = vr; return sealed({ gate: g.type, label, ...rec, text: `${label}: ${rec.tri}, ${sentence}${rec.tri === "Can't tell" ? HOLDS : ''}`, why: sentence, said: sentence }); }
+    // cold test 16 C4: a readiness check says what the step needs against what the service has ("needs 80, has 85")
+    const why = rdy?.facts || (rule ? lower(rule) : '');
+    return sealed({ gate: g.type, label, tri, state: wait ? 'waiting' : TRI_STATE[tri], text: `${label}: ${wait ? 'waits for a person' : tri}${why ? ', ' + why : ''}${!wait && tri === "Can't tell" ? HOLDS : ''}`, ...(wait ? { wait } : {}), ...(why ? { why } : {}), ...(rdy?.blocking ? { blocking: true } : {}) });
   });
   const drawn = new Set(pre.map((g) => g.type));
   // one line per gate name: two gate types a change reads as one gate (waves and an error budget, both Progressive
@@ -254,13 +318,14 @@ export const gatesTone = (cs: readonly Check[]): 'warn' | 'wait' | 'unknown' | '
 // strip, the Next line and the Stage say it this way, so no page says '6 checks pass' over an accepted or failing gate.
 export function gatesSaid(cs: readonly Check[]): string {
   const by = (st: GateState) => cs.filter((c) => stateOf(c) === st);
-  const fail = by('fail'), wait = by('waiting'), unk = by('unknown'), acc = by('accepted'), pass = by('pass');
+  const fail = by('fail'), wait = by('waiting'), unk = by('unknown'), acc = by('accepted'), pass = by('pass'), none = by('none');
   const n = cs.length, names = (xs: Check[]) => xs.map((c) => c.label).join(', ');
   const parts = [
     ...(fail.length ? [`${fail.length} ${fail.length === 1 ? 'does' : 'do'} not pass (${names(fail)})`] : []),
     ...(wait.length ? [`${wait.length === 1 ? 'one waits' : `${wait.length} wait`} for a person`] : []),
     ...(unk.length ? [`${unk.length} Pacto cannot tell (${names(unk)})`] : []),
     ...(acc.length ? [`${acc.length} accepted${acc[0].by ? ' by ' + acc[0].by : ''} (${names(acc)})`] : []),
+    ...(none.length ? [`${none.length} not run here (${names(none)})`] : []),
   ];
   if (!parts.length) return `${n} ${n === 1 ? 'check passes' : 'checks pass'}`;
   return `${n} ${n === 1 ? 'check' : 'checks'}: ${[...parts, ...(pass.length ? [`${pass.length} ${pass.length === 1 ? 'passes' : 'pass'}`] : [])].join(', ')}`;

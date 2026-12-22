@@ -33,7 +33,7 @@ type Held = NonNullable<DeliveryInbox['held']>[number];
 // block: the gate block the published platform map names for the gate on its step; unset for a gate only Stages set
 // platform: the read counted it the platform's over the whole step (splitChecks); absent on a gate the read did not mark
 // measured: on a decision, the value its own Stage read for the gate (the error budget left)
-export type Gate = { type: string; label: string; state: string; rule: string; stages: number; block?: string; platform?: boolean; measured?: number };
+export type Gate = { type: string; label: string; state: string; rule: string; stages: number; block?: string; platform?: boolean; measured?: number; here?: boolean };
 // One place an environment runs (a cluster, or a namespace on a host with none), worst state first.
 // place: where the read says the service runs there and why (absent where the promoter publishes no installation ladder).
 // labels: the cluster's labels as the hub's GitOps or cluster manager states them (inferred); absent when Pacto read none for it.
@@ -767,15 +767,20 @@ const cap = (x: string) => x[0].toUpperCase() + x.slice(1);
 // the step's gates for this one change: the step's error budget gate reads this change's Stage's own budget; a step gate
 // this change's own plan did not judge (no error budget or waves verdict among the ones the promoter wrote for its Stage)
 // is another Stage's on the step: it stays in the list the service's strip counts, and it never holds this change
-const OWN: Record<string, [string, string]> = { budget: ['pacto.errorbudget', 'the Stage of this change sets no error budget gate'], waves: ['pacto.waves', 'the Stage of this change moves in one wave'] };
-function ownGates(gs: readonly Gate[], vs: readonly { gate: string }[], left?: number | null): Gate[] {
+// cold test 17 B1: the vulnerability gate too: a Stage that opts into it always leaves its verdict in the plan
+const OWN: Record<string, [string, string]> = { budget: ['pacto.errorbudget', 'the Stage of this change sets no error budget gate'], waves: ['pacto.waves', 'the Stage of this change moves in one wave'],
+  vuln: ['pacto.vulnerabilities', 'the Stage of this change runs no vulnerability check'] };
+function ownGates<G extends Gate>(gs: readonly G[], vs: readonly { gate: string }[], left?: number | null): G[] {
   return gs.map((g) => {
     const min = g.type === 'budget' && left != null ? Number(g.rule.match(/(\d+)%/)?.[1]) : NaN;
     if (Number.isFinite(min)) return { ...g, state: left! >= min ? 'clear' : 'holding', measured: left! };
     const own = OWN[g.type];
-    return own && vs.length && !vs.some((v) => v.gate === own[0]) ? { ...g, state: 'clear', rule: own[1] } : g;
+    return own && vs.length && !vs.some((v) => v.gate === own[0]) ? { ...g, state: 'clear', rule: own[1], here: false } : g;
   });
 }
+// cold test 17 C9: only a change that moves a version passes release gates; a restore, a backup or any other one-off
+// operation is judged by its own checks alone, so it never reads as the release pipeline waiting
+export const movesVersion = (type?: string) => /(^|\/)(promote|rollback|override)$/.test(type ?? '');
 // the gate records of the change waiting on each service's step, as the one evaluator last answered them: the service's
 // strip draws these where a change of the service waits, so it says what the decision page and its dialog say
 const gateRec = new Map<string, Check[]>();
@@ -794,7 +799,7 @@ export function decisionChecklist(A: DeliveryOperation | null, gs: readonly Gate
   // no review time was recorded
   const whoWhen = (as: { by: string; authTime?: string; accessAt?: string }[]) => { const at = as[0].accessAt || as[0].authTime; return `${as.map((a) => actorWord(a.by)).join(', ')}${at ? ' at ' + localStamp(at) : ''}`; };
   const approved = said('approve'), accepted = said('accept-unknown');
-  const out = changeGates(ownGates(gs, vs, left), vs, op.status.question || plan?.question || '', (t) => questionWords(t, ver))
+  const out = changeGates(movesVersion(op.spec.type) ? ownGates(gs, vs, left) : [], vs, op.status.question || plan?.question || '', (t) => questionWords(t, ver))
     .map((c): Check => {
       if (c.gate === 'person' && approved.length) return { gate: c.gate, label: c.label, tri: 'OK', state: 'pass', by: whoWhen(approved), text: `${c.label}: approved by ${whoWhen(approved)}` };
       if (c.gate === 'person' && who.length) return { ...c, text: `${c.label}: ${c.tri === 'OK' ? 'OK' : `waits for a person from team ${who.join(', ')}`}` };
@@ -805,7 +810,7 @@ export function decisionChecklist(A: DeliveryOperation | null, gs: readonly Gate
       if (!c.wait && past.length) return { ...c, tri: 'OK', state: 'accepted', by: whoWhen(past), remedy: undefined, text: `${c.label}: ${c.tri === 'Problem' ? (c.why ? c.why[0].toUpperCase() + c.why.slice(1) : 'it did not pass') : 'Pacto could not tell'}, accepted by ${whoWhen(past)}` };
       return c;
     });
-  if (at) { const k = `${at.svc}\n${at.env}`; if (op.status.phase === 'Held' && !op.status.outcome) gateRec.set(k, out); else gateRec.delete(k); }
+  if (at && movesVersion(op.spec.type)) { const k = `${at.svc}\n${at.env}`; if (op.status.phase === 'Held' && !op.status.outcome) gateRec.set(k, out); else gateRec.delete(k); }
   return out;
 }
 // cold test 10 B3: Withdraw has its own plan, read from the operation itself, so it plans whatever request it is (a
