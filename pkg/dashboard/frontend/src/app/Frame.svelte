@@ -100,7 +100,7 @@
     tall = false; toastTop = '';
     // one line (about 50 px) fits the 56 px bar when centred in it, so its foot never crosses the bar's edge onto the page
     // below; a second line does not fit and stands below the bar
-    void tick().then(() => { const room = t.offsetHeight - el.offsetHeight; tall = room < 4; toastTop = tall ? '' : `--toast-t: ${Math.floor(room / 2)}px`; });
+    void tick().then(() => { const room = t.offsetHeight - el.offsetHeight; tall = room < 0; toastTop = tall ? '' : `--toast-t: ${Math.floor(room / 2)}px`; });
   });
   // a toast closes as soon as what it is about changes
   $effect(() => { if (ui.toast && !toastLive()) clearToast(); });
