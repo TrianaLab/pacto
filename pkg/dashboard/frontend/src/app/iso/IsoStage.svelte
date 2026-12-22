@@ -42,7 +42,8 @@
   let ls = $state(1);
   // a label is measured in whatever face is loaded: once a web font arrives, every label is measured and laid out again
   let fontGen = $state(0);
-  $effect(() => { const f = document.fonts; if (!f?.addEventListener) return; const bump = () => fontGen++; f.addEventListener('loadingdone', bump); return () => f.removeEventListener('loadingdone', bump); });
+  // (and once every face is ready: a face that finished loading before this listener was added fires no loadingdone here)
+  $effect(() => { const f = document.fonts; if (!f?.addEventListener) return; let on = true; const bump = () => { if (on) fontGen++; }; f.addEventListener('loadingdone', bump); void f.ready?.then(bump); return () => { on = false; f.removeEventListener('loadingdone', bump); }; });
   const L = $derived.by(() => { void fontGen; return scene(sc, ls); });
   let host: HTMLDivElement;
   let svgEl = $state<SVGSVGElement>();
