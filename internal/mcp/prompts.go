@@ -289,7 +289,7 @@ const (
 	needParams = "you need an offering's parameters, enums or defaults"
 	// noneConsumable is when the find-offerings step reads the catalog
 	// itself: the fleet lists no consumable offering.
-	noneConsumable = "pacto_fleet_entities lists no consumable offering"
+	noneConsumable = "pacto_fleet_entities lists no consumable offering, or cannot judge acceptance (" + fleet.LimitationOfferingAcceptanceUnknown + ")"
 )
 
 // tunableOnly is what every edit step of pacto_create_infrastructure says
@@ -353,7 +353,8 @@ func findOfferingsStep(offerings string, s served) flowStep {
 		f = s.do("Find the offerings: call pacto_fleet_entities with consumable true"+eachOf("text", offerings)+". "+
 			"Each row's consumable lists the providers with version, digest, parameters and a snippet. A partial answer means a missing offering is unknown.", "pacto_fleet_entities")
 		if s("pacto_block_list") { // cold test r17 C24: an empty consumable list is no dead end
-			f.text += " When it lists none, call " + fleet.NoneConsumableNextMCP + ": it lists every offering the catalog holds, whatever its acceptance, and the plan checks the one you pick."
+			f.text += " When it lists none, or its limitations say " + fleet.LimitationOfferingAcceptanceUnknown + " (the fleet could not judge who accepted an offering), call " +
+				fleet.NoneConsumableNextMCP + " in this same step: it lists every offering the catalog holds, whatever its acceptance, and the plan checks the one you pick."
 			f = f.callsWhen(s, "pacto_block_list", noneConsumable)
 		}
 	}
