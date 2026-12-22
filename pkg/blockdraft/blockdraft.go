@@ -11,13 +11,16 @@ package blockdraft
 
 import (
 	"cmp"
+	"encoding/json"
 	"maps"
 	"path"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v5/internal/shellquote"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
@@ -43,6 +46,11 @@ type Draft struct {
 	// of (preview-<id>), "" for a draft a person publishes: a person starts
 	// it with pacto block preview --pending <id> (cold test r16 C22).
 	Preview string `json:"preview,omitempty"`
+	// PreviewFlags are the flags beyond --pending and --registry the
+	// person's pacto block preview takes for a preview draft (its offering,
+	// values, lifetime and change set, PreviewFlags), so the draft names its
+	// one start command (AcceptCommand, cold test r17 M14).
+	PreviewFlags string `json:"previewFlags,omitempty"`
 	// BaseDigest is the head of the block's repository the draft was
 	// planned on ("" for a new block): the revision its review diffs
 	// against, and a draft whose block moved since is stale.
@@ -63,6 +71,54 @@ type Closed struct {
 	By    string    `json:"by"`
 	At    time.Time `json:"at"`
 	Ref   string    `json:"ref,omitempty"`
+}
+
+// AcceptCommand is the one command a person runs to accept the pending
+// drafts ds stored under registry, the same on every surface that wrote or
+// lists them (the CLI, MCP and pacto block drafts, cold test r17 C21 and
+// M14): the drafts of one preview start together with pacto block preview
+// and the flags the preview took; each other draft publishes with pacto
+// block publish --pending.
+func AcceptCommand(registry string, ds ...Draft) string {
+	if len(ds) == 0 {
+		return ""
+	}
+	if ds[0].Preview != "" {
+		cmd := "pacto block preview"
+		for _, d := range ds {
+			cmd += " --pending " + d.ID
+		}
+		return cmd + " --registry " + registry + ds[0].PreviewFlags
+	}
+	cmds := make([]string, len(ds))
+	for i, d := range ds {
+		cmds[i] = "pacto block publish --pending " + d.ID + " --registry " + registry
+	}
+	return strings.Join(cmds, " && ")
+}
+
+// PreviewFlags are the flags of a preview's start beyond --pending and
+// --registry, as pacto block preview takes them: the environment offering
+// and its compatibility, the values it sets, its lifetime and its change set.
+func PreviewFlags(offering, compatibility string, values map[string]any, ttl time.Duration, changeSet string) string {
+	var out string
+	if offering != "" {
+		out += " --offering " + shellquote.Quote(offering)
+	}
+	if compatibility != "" {
+		out += " --compatibility " + shellquote.Quote(compatibility)
+	}
+	if len(values) > 0 {
+		v, _ := json.Marshal(values) // decoded from JSON, so it encodes
+		out += " --values " + shellquote.Quote(string(v))
+	}
+	if ttl > 0 {
+		out += " --ttl " + strconv.Itoa(int(ttl/time.Minute)) + "m"
+	}
+	if changeSet != "" {
+		out += " --change-set " + changeSet
+	}
+	return out
 }
 
 // NotPending is the refusal of a draft id that is not pending.

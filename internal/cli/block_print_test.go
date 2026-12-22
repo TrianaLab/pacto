@@ -27,7 +27,7 @@ func TestBlockPrintsGradeReasonsAndCheckoutDraft(t *testing.T) {
 	}
 	buf.Reset()
 	r := block.Ref{Repo: "/drafts/pay", Version: "checkout-draft"}
-	if err := printBlockPublished(cmd, viper.New(), "text", r, &app.BlockSeen{}, nil); err != nil ||
+	if err := printBlockPublished(cmd, viper.New(), "text", r, &app.BlockSeen{}, pendingKept{}, nil); err != nil ||
 		!strings.Contains(buf.String(), "wrote a draft into /drafts/pay; the checkout is unchanged") || !strings.Contains(buf.String(), "pacto block publish --plan") {
 		t.Fatal(err, buf.String())
 	}
@@ -42,19 +42,19 @@ func TestBlockPrintsDrafts(t *testing.T) {
 	cmd := &cobra.Command{}
 	cmd.SetOut(&buf)
 	r := block.Ref{Repo: "reg.example/acme/pay", Version: "draft-3"}
-	if err := printBlockPublished(cmd, viper.New(), "text", r, &app.BlockSeen{}, nil); err != nil ||
+	if err := printBlockPublished(cmd, viper.New(), "text", r, &app.BlockSeen{}, pendingKept{}, nil); err != nil ||
 		!strings.Contains(buf.String(), "wrote the draft oci://reg.example/acme/pay:draft-3; nothing is published") {
 		t.Fatal(err, buf.String())
 	}
 	buf.Reset()
 	pv := block.Preview{ID: "p1", Environment: "preview-p1", Steps: []block.PublishStep{{Status: block.StepDrafted, Kind: block.KindService, Name: "pay", Ref: "oci://reg.example/acme/pay:draft-3"}}}
-	if err := printPreview(cmd, viper.New(), "text", pv); err != nil ||
+	if err := printPreview(cmd, viper.New(), "text", pv, pendingKept{}); err != nil ||
 		!strings.Contains(buf.String(), "drafted only: the environment preview-p1 does not exist yet and no address answers; it starts once a person publishes these drafts") || strings.Contains(buf.String(), "until") || strings.Contains(buf.String(), "read it with") {
 		t.Fatal(err, buf.String())
 	}
 	buf.Reset()
 	pv.Steps[0].Status, pv.Steps[0].Ref, pv.Expires = block.StepPublished, "oci://reg.example/acme/pay:1.0.0-preview.p1", "2026-12-21T14:00:00Z"
-	if err := printPreview(cmd, viper.New(), "text", pv); err != nil || !strings.Contains(buf.String(), "environment preview-p1 until 2026-12-21T14:00:00Z") {
+	if err := printPreview(cmd, viper.New(), "text", pv, pendingKept{}); err != nil || !strings.Contains(buf.String(), "environment preview-p1 until 2026-12-21T14:00:00Z") {
 		t.Fatal(err, buf.String())
 	}
 }

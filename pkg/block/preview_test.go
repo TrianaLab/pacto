@@ -277,6 +277,16 @@ func TestRunPreviewRefuses(t *testing.T) {
 	if _, err := RunPreview(reviewed, vcluster, 0, "cs-1", previewNow, func(int, Change) (Plan, error) { return Plan{}, boom }, publish); !errors.Is(err, boom) || published != nil {
 		t.Fatalf("a failed plan: %v %v", err, published)
 	}
+	// a value of the environment offering the preview lacks names the flag that sets it (cold test r17 M12)
+	missing := refusal.New(refusal.ParameterRequired, "environments[0].offering.values.class", "values.class is required")
+	_, err := RunPreview(reviewed, vcluster, 0, "cs-1", previewNow, func(int, Change) (Plan, error) { return Plan{}, missing }, publish)
+	if r, _ := refusal.As(err); r == nil || r.CLI != `pass the preview's --values '{"class":"<value>"}'` || !strings.Contains(r.MCP, `preview.values {"class"`) {
+		t.Fatalf("a missing preview value: %+v", r)
+	}
+	other := refusal.New(refusal.ParameterRequired, "configurations.db.values.class", "values.class is required")
+	if _, err := RunPreview(reviewed, vcluster, 0, "cs-1", previewNow, func(int, Change) (Plan, error) { return Plan{}, other }, publish); err != other || other.CLI == "" || strings.Contains(other.CLI, "--values") {
+		t.Fatalf("a service value: %v %q", err, other.CLI)
+	}
 }
 
 func TestRunPreview(t *testing.T) {

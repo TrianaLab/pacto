@@ -227,7 +227,7 @@ func ParseCatalog(v map[string]any) (Catalog, error) {
 // says both.
 const (
 	TrustUnread     = "the trust list could not be read: no --trust-file was passed and no cluster that serves it was reached"
-	TrustUnreadNext = "pass --trust-file <file> (the chart's blocks values), or run where the current kubeconfig context reaches the installation"
+	TrustUnreadNext = "pass --trust-file <file> (the chart's blocks values) to a pacto block command, or --detected k8s:<namespace>/<name> (the installation's detection) to pacto mcp, or run where the current kubeconfig context reaches the installation"
 )
 
 // catalogsUnread is why no catalog of f can be read, "" when they can: an

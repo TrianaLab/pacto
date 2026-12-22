@@ -116,7 +116,11 @@ const (
 )
 
 // Ref is a block's published reference; Digest is set once resolved.
-type Ref struct{ Repo, Version, Digest string }
+type Ref struct {
+	Repo    string `json:"repo"`
+	Version string `json:"version,omitempty"`
+	Digest  string `json:"digest,omitempty"`
+}
 
 // Block is one building block as the kernel reads it.
 type Block struct {
