@@ -16,7 +16,7 @@ export const DROPPED_TEXT = `${NO_ANSWER}: the connection dropped. Check it and 
 const NETWORK = /^(TypeError: )?(Failed to fetch|NetworkError|Load failed)/i;
 export const whyText = (e: unknown) => {
   const m = messageOf(e);
-  if (CHUNK.test(m)) return 'This part of the dashboard did not load. Try again.';
+  if (CHUNK.test(m)) return 'A part of this page did not load: its file did not arrive.'; // V33: the button says Try again, once
   if (NETWORK.test(m)) return DROPPED_TEXT;
   return m.replace(/\b(?:https?:\/\/|\/)[^\s"')]*\.(?:js|css|mjs)\b\S*/g, '').replace(/\s{2,}/g, ' ').trim() || NO_ANSWER;
 };

@@ -19,7 +19,7 @@
   import AvailEdit from './AvailEdit.svelte';
   import Declare from '../../kit/Declare.svelte';
   import EntityPick from '../../kit/EntityPick.svelte';
-  import { plural, fmt, andList, q } from '../../kit/kit.ts';
+  import { plural, fmt, andList, q, localTime } from '../../kit/kit.ts';
   import { personLine } from '../../data/errors.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { actor, PLATFORM } from '../../../lib/session.svelte.ts';
@@ -147,7 +147,7 @@
   const published = $derived(flow.published[0] ?? null);
   // Plan again says when the plan it shows was made, so a plan that comes back the same still shows it ran again
   let plannedAt = $state(''), plans = $state(0);
-  const preview = () => flow.preview().finally(() => { plannedAt = new Date().toLocaleTimeString(); plans++; });
+  const preview = () => flow.preview().finally(() => { plannedAt = localTime(Date.now()); plans++; });
   const publish = () => flow.publish();
   const sig = $derived(JSON.stringify(cfChange(d)));
   let planned = '';
@@ -259,7 +259,7 @@
   {:else if at === 2}
     <h2 id="cf-h" tabindex="-1">{k === 'offer' ? 'What can teams choose?' : 'Which version do you publish?'}</h2>
     {#if d.pick?.params.length}<section aria-labelledby="cf-ch"><h3 class="h4" id="cf-ch">Teams choose</h3><ul class="cf-res">{#each d.pick.params as p (p)}<li>{p}</li>{/each}</ul><p class="more">From {d.pick.title}, as Pacto read it. The plan closes each one with its values.</p></section>
-    {:else}<div class="cf-empty cf-skip"><span class="g g-ok" aria-hidden="true">✓</span><div><b>✓ nothing to choose</b><p class="more">{d.pick?.src === 'run' ? 'Pacto wraps the release with today\'s values as the defaults; the plan lists every value it exposes.' : 'The plan reads the choices from what you picked.'}</p></div></div>{/if}
+    {:else}<div class="cf-empty cf-skip"><span class="g g-ok" aria-hidden="true">✓</span><div><b>Nothing to choose</b><p class="more">{d.pick?.src === 'run' ? 'Pacto wraps the release with today\'s values as the defaults; the plan lists every value it exposes.' : 'The plan reads the choices from what you picked.'}</p></div></div>{/if}
     <label class="fld"><span>Version</span><input data-cff="version" bind:value={d.version} oninput={() => (touched.version = true)} autocomplete="off" spellcheck="false" aria-describedby="cf-e-version" aria-invalid={fe('version') ? 'true' : undefined}><small>MAJOR.MINOR.PATCH, above the newest Pacto holds for {nm}</small></label>{@render ferr('version')}
   {:else if at === 3}
     <h2 id="cf-h" tabindex="-1">{k === 'offer' ? 'Where can teams use it?' : 'Who owns it?'}</h2>

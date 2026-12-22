@@ -27,7 +27,10 @@ export function verbOf(o: { request?: boolean; review?: boolean; agent?: boolean
 // Who publishes, in words: the plan's keys only a person changes are named; its codes (SettingNeedsPerson) never are.
 // gateways: another team's shared gateways the change routes through: the kernel pins the gateway's published version and
 // asks its owner nothing (pkg/block/gateway.go), so the words say why that team does not sign (cold test 5, C4)
-export function whoPublishes(o: { agent?: boolean; plan?: Pick<BlockPlan, 'needsPerson' | 'personKeys'> | null; gateways?: readonly { name: string; owner: string }[] }): string {
+// V03 (RC02): what a view-only person reads beside a publish they may not make, the one sentence every publish surface says
+export const VIEW_ONLY_WHY = 'You have view-only access, so you cannot publish: a person on the owning team publishes it. Ask them from its owner line.';
+export function whoPublishes(o: { agent?: boolean; view?: boolean; plan?: Pick<BlockPlan, 'needsPerson' | 'personKeys'> | null; gateways?: readonly { name: string; owner: string }[] }): string {
+  if (o.view) return 'Not you: a person on the owning team publishes it, since you have view-only access.';
   const keys = [...new Set((o.plan?.personKeys ?? []).filter((k) => !/^[A-Z][A-Za-z]+$/.test(k)))];
   const gw = (o.gateways ?? []).filter((g) => g.owner).map((g) => ` ${routeSign(g)}.`).join('');
   if (!o.agent || (!keys.length && !o.plan?.needsPerson?.length)) return `You. No second person needed.${gw}`;

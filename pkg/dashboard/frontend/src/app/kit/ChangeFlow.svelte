@@ -13,10 +13,10 @@
   import Act from './Act.svelte';
   import { lineDiff } from './lineDiff.ts';
   import { isChanging, type createBlockFlow } from '../data/blockFlow.svelte.ts';
-  import { resultOf, verbOf, whoPublishes, publishLabel } from '../data/changeFlow.ts';
+  import { resultOf, verbOf, whoPublishes, publishLabel, VIEW_ONLY_WHY } from '../data/changeFlow.ts';
   import { refusalLine } from '../data/refusal.ts';
   import { envParts } from '../data/prereq.ts';
-  import { actor } from '../../lib/session.svelte.ts';
+  import { actor, viewOnly } from '../../lib/session.svelte.ts';
   import { proposeVerb, proposedSaid } from './propose.ts';
   import { attention } from '../data/attention.svelte.ts';
   type Flow = ReturnType<typeof createBlockFlow>;
@@ -60,7 +60,8 @@
   // cold test 13 C6: a new version of a service replaces the decision still waiting on an older one: the review says so
   // before Publish, and To decide keeps it listed as replaced, with no Approve (attention.svelte.ts)
   const replaces = $derived(kind === 'service' && !commit ? (attention()?.decide ?? []).filter((x) => x.svc === name && x.ver && !x.newer && x.acts.some(([a]) => /^(approve|accept):/.test(a))) : []);
-  const person = $derived({ agent: actor().agent, plan: { needsPerson: plans.flatMap((p) => p.needsPerson ?? []), personKeys: plans.flatMap((p) => p.personKeys ?? []) } });
+  // V03 RC02: the one permission result reads here too: a view-only person is never told 'Who publishes: You'
+  const person = $derived({ agent: actor().agent, view: viewOnly(), plan: { needsPerson: plans.flatMap((p) => p.needsPerson ?? []), personKeys: plans.flatMap((p) => p.personKeys ?? []) } });
   // a flow that proposes (cold test 11 B5) ends by sending the change to the owning team, never by publishing it
   const proposal = $derived(flow.proposeTo ? { team: flow.proposeTo, why: '' } : null);
   const verb = $derived(proposal ? proposeVerb(proposal) : verbOf({ request, ...person }));
@@ -88,7 +89,7 @@
   {#if !n}<p class="empty" data-cf-empty>Nothing to publish</p>{:else}
   <ol class="rows cf-sents" aria-label="The change">{#each sentences as s, i (i)}<li><span class="t1">{s.text}</span>{#if s.remove}<button type="button" class="btn sm" data-cf-remove={i} onclick={() => drop(s)}>Remove from draft</button>{/if}</li>{/each}</ol>
   <h4 class="h4">What changes</h4>
-  {#if version}<p class="more" data-cf-version>{#each version.split('\n').filter(Boolean) as l, i (i)}{#if i}{' '}<br>{/if}{l}{/each}</p>{/if}{#each notes as x (x)}<p class="more" data-cf-note>{x}</p>{/each}
+  {#if version}<p class="cf-version" data-cf-version>{#each version.split('\n').filter(Boolean) as l, i (i)}{#if i}{' '}<br>{/if}{l}{/each}</p>{/if}{#each notes as x (x)}<p class="more" data-cf-note>{x}</p>{/each}
   <p data-cf-impact>{#if flow.busy && !plans.length}Pacto is planning it…{:else}{reached.length ? `It also affects ${andList(reachedSaid)}.` : callers.length ? `${andList(callers)} ${callers.length === 1 ? `calls ${name}; it needs no change` : `call ${name}; none of them needs a change`}.` : 'No other service is affected.'}{grade ? ` ${grade === 'NON_BREAKING' ? 'Nothing that is published breaks.' : grade === 'BREAKING' ? 'It breaks what is published: the services that use it need a change too.' : 'It may break what is published.'}` : ''}{/if}{#if replaces.length && plans.length} <span data-cf-replaces>Publishing replaces the decision waiting on {andList(replaces.map((x) => `${x.ver} to ${x.env}`))}: it stays listed as replaced, with no Approve.</span>{/if}</p>
   <h4 class="h4">Before you {commit ? 'commit' : 'publish'}</h4>
   <ul class="rows" aria-label="Before you {commit ? 'commit' : 'publish'}" role={flow.errs.some((r) => r.code !== 'Reading') ? 'alert' : undefined}>{#if flow.errs.length}{#each flow.errs as r (r.code + r.message)}{#if r.code === 'Reading'}<li data-tri="Checking" data-cf-checking aria-busy="true"><span class="g g-wait spin" aria-hidden="true">⧗</span> <span class="t1">Checking… {r.message}</span></li>{:else}<li data-tri="Problem"><span class="g g-err" aria-hidden="true">✕</span> <span class="t1">Problem: {refusalLine(r)}</span></li>{/if}{/each}{:else if plans.length}<li data-tri={TRI[ready.state]} data-cf-verdict={ready.state}><span class="g g-{GLYPH[ready.state][0]}" aria-hidden="true">{GLYPH[ready.state][1]}</span> <span class="t1">{ready.text}</span></li>{/if}{#each ready.findings as w (w.text)}<li data-tri={w.block ? 'Problem' : 'Warning'} data-cf-check={w.code}><span class="t1"><span class="g {w.block ? 'g-err' : 'g-warn'}" aria-hidden="true">{w.block ? '✕' : '▲'}</span> {w.block ? 'Problem: ' : ''}{#each envParts(w.text) as p, i (i)}{#if i % 2}<code class="mono">{p}</code>{:else}{p}{/if}{/each}{#if w.fix}{' '}{#if w.href}<a class="btn sm" href={w.href} data-cf-fix={w.code}>{w.fix}</a>{:else}<b>Fix:</b> {w.fix}{/if}{/if}{#if w.run && w.act}{' '}<button type="button" class="btn sm" data-cf-act={w.code} onclick={w.run}>{w.act}</button>{/if}</span></li>{/each}</ul>
@@ -97,7 +98,7 @@
   <p data-cf-who>{commit}</p>{:else}{#if yaml}<details class="md"><summary>Show the change (YAML)</summary>{#if diff}<label class="more"><input type="checkbox" bind:checked={whole} data-cf-whole /> Show the whole file</label>{/if}<pre class="code" data-cf-yaml={diff && !whole ? 'diff' : 'file'}>{diff && !whole ? diff : yaml}</pre></details>{/if}
   {#if from?.same === true}<p class="more" data-cf-same>The temporary environment runs this same change: publishing publishes it, and the temporary environment keeps running until you discard it.</p>{:else if from}<fieldset class="fld" data-cf-from><legend>What to publish</legend><label class="chk"><input type="radio" name="cf-from" checked={!useFrom} onchange={() => (useFrom = false)} /> The change as it is planned now</label><label class="chk"><input type="radio" name="cf-from" checked={useFrom} onchange={() => (useFrom = true)} /> {from.label}</label>{#if from.same != null}<p class="more" data-cf-same>{from.same ? 'Both are the same change: the temporary environment runs what is planned now.' : 'They differ: the drawing changed after the temporary environment started.'}</p>{/if}{#if useFrom}<p class="more">{from.note}</p>{#if from.removes}<p class="callout warn" data-cf-gone>Publishing this removes the temporary environment {from.removes}.</p>{/if}{/if}</fieldset>{/if}
   <h4 class="h4">Who publishes</h4>
-  <p data-cf-who>{proposal ? `Team ${proposal.team}: it waits in their Review, and they publish it.` : whoPublishes({ ...person, gateways })}</p>{#if !person.agent && !proposal}<p class="more" data-cf-signs>{verb} asks you to sign in again: that sign-in signs the change.</p>{/if}{/if}{/if}
+  <p data-cf-who>{proposal ? `Team ${proposal.team}: it waits in their Review, and they publish it.` : whoPublishes({ ...person, gateways })}</p>{#if !person.agent && !person.view && !proposal}<p class="more" data-cf-signs>{verb} asks you to sign in again: that sign-in signs the change.</p>{/if}{/if}{/if}
   <div class="actions">{#if n && !commit}<Act class="btn primary" data-cf-publish="1" busy={!stops && !(useFrom && from) && !flow.ready} why={offWhy([stops, 'Fix the problems above first.'], [!flow.proposeTo && denied, denied], [useFrom && from && !from.ready, 'It waits until the preview is ready.'])} onclick={() => (useFrom && from ? from.publish() : flow.publish())}>{publishLabel(verb, { n, what, name, ver })}</Act>{/if}<button type="button" class="btn" data-cf-keep="1" onclick={() => flow.reset()}>Keep editing</button></div>
 {/snippet}
 
@@ -113,7 +114,7 @@
 {:else if step === 1 && !drawer}{@render review()}
 {:else}{@render edit()}
   <!-- cold test 14 C2: with nothing to publish, the next step the server holds sits in the reason's place, so a reload keeps it -->
-  <div class="actions"><Act class="btn{n ? ' primary' : ''}" data-cf-review="1" busy={flow.busy} whyId="cf-why" whyShared={!n && !!after} why={offWhy([!n, 'Add or change something first.'], [blocked, blocked])} onclick={() => flow.preview()}>{n ? next || `${rev} (${n})` : `Nothing to ${commit ? 'commit' : 'publish'}`}</Act>{#if !n && after}<span class="more" id="cf-why" data-cf-next-standing>Add or change something first. Next: <a href={after.href} data-cf-next="1" title={after.text}>{after.act}</a></span>{/if}</div>
+  <div class="actions"><Act class="btn{n ? ' primary' : ''}" data-cf-review="1" busy={flow.busy} whyId="cf-why" whyShared={!n && !!after} why={offWhy([!n, 'Add or change something first.'], [blocked, blocked], [person.view, VIEW_ONLY_WHY])} onclick={() => flow.preview()}>{n ? next || `${rev} (${n})` : `Nothing to ${commit ? 'commit' : 'publish'}`}</Act>{#if !n && after}<span class="more" id="cf-why" data-cf-next-standing>Add or change something first. Next: <a href={after.href} data-cf-next="1" title={after.text}>{after.act}</a></span>{/if}</div>
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   {#if step === 1 && drawer}<div class="cf-portal" use:toBody><div class="drawer-bg" onclick={() => flow.reset()}></div><div class="drawer" role="dialog" aria-modal="true" aria-label={rev} data-cf-drawer="1"><header><h2>{rev}</h2><button type="button" class="icon-btn" aria-label="Close" onclick={() => flow.reset()}>✕</button></header><div class="body">{@render review()}</div></div></div>{/if}
 {/if}

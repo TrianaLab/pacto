@@ -1,11 +1,10 @@
 // The service builder's review findings (cold test 5, rule a): each is a Check the one readiness verdict (kit/readiness.ts)
 // reads, so a required field left empty, a version the service does not accept and what only happens after publishing
 // are said the same way for every block kind.
-import { copyText } from '../../ui.svelte.ts';
 import { andList } from '../../kit/kit.ts';
 import { restoreAllows, noBackupSaid, addBackupHref } from '../../data/api/databox.ts';
 import type { Check } from '../../kit/readiness.ts';
-import type { Prereq } from '../../data/prereq.ts';
+import { askTeam, type Prereq } from '../../data/prereq.ts';
 import type { Off } from '../../data/api/offerings.ts';
 import { defaultsOf, missingOf, node, ownerOf, type Canvas } from './canvas.ts';
 import { labelOf, inSentence } from '../../kit/SchemaForm.svelte';
@@ -118,7 +117,7 @@ export function nextSteps(c: Canvas, offs: readonly Off[], o: { ver: string; env
 // the service page read too (data/prereq.ts); each stays a warning until the draft no longer needs it
 // cold test 15 C1: an open finding is a warning; one this change resolves is said as a step after it, never a warning
 // cold test 17 M3: an open finding carries its action (copy the request to the owning team), a button in Review as on the page
-export const prereqChecks = (ps: readonly Prereq[]): Check[] => ps.map((p) => (p.state === 'resolved' ? { code: p.code, next: true, text: `Resolved by this change: ${p.solved}.` } : { code: p.code, text: p.text, fix: p.fix, act: p.action, run: () => copyText(p.request, `Request copied: send it to ${p.who}`) }));
+export const prereqChecks = (ps: readonly Prereq[]): Check[] => ps.map((p) => (p.state === 'resolved' ? { code: p.code, next: true, text: `Resolved by this change: ${p.solved}.` } : { code: p.code, text: p.text, fix: p.fix, act: p.action, run: () => askTeam(p) }));
 
 // ── a missing backup (cold test 15 C3): a block this change adds whose offering takes a backup (a field naming a backup,
 // x-pacto-dependency backup) and that none backs up keeps no backup where it will run. Review says it before the publish

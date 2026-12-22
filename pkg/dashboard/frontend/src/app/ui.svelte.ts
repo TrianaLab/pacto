@@ -87,6 +87,12 @@ export function openSearch() {
   if (!ui.palette) { palette.typed = ''; palette.enter = false; }
   ui.palette = true;
 }
+// searchFor (V25, RC15): every search input's no-match opens the one palette on what was typed, so a word one list does
+// not know is searched everywhere (services, teams, commands, settings and the glossary), never a dead end
+export function searchFor(q: string) {
+  openSearch();
+  palette.typed = q; palette.query(q);
+}
 export function closeSearch() {
   if (!ui.palette) return;
   ui.palette = false;
@@ -105,9 +111,16 @@ export function toast(msg: string, o: number | ToastOpt = {}) {
   ui.act = null;
   ui.toast = msg; ui.tx = tx;
   clearTimeout(toastT);
-  // a toast with an action stays until it is dismissed or what it is about changes (toastLive), never on a timer a person
-  // cannot beat (cold test 6, C13)
-  if (!tx.act) toastT = setTimeout(clearToast, tx.ms ?? 5000); // about 5 s with no action (cold test 7 m2)
+  // about 5 s with no action (cold test 7 m2). R18-29: a toast with an action (Undo connect) lasts its window, 15 s unless it
+  // says, long enough to beat (cold test 6, C13), and closes once the person's next action starts (nextAction)
+  toastT = setTimeout(clearToast, tx.ms ?? (tx.act ? 15000 : 5000));
+}
+// nextAction: a click on a control outside the toast starts the person's next action, which ends a toast's offer (R18-29:
+// 'Undo connect' stayed up through the next two steps). The Frame calls it on every click.
+export function nextAction(target: EventTarget | null) {
+  const el = target instanceof Element ? target : null;
+  if (!ui.toast || !ui.tx.act || !el || el.closest('#toast')) return;
+  if (el.closest('button, a[href], [role=button], input[type=submit]')) clearToast();
 }
 export function clearToast() { clearTimeout(toastT); ui.toast = ''; ui.tx = {}; }
 // toastLive: the toast shows while its message stands and what it is about still holds

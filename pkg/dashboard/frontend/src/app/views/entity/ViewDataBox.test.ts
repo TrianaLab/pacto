@@ -104,7 +104,7 @@ describe('a data box\'s page', () => {
     expect(t.querySelector('[data-db-backups] [data-db-addbackup]')!.textContent).toBe('Add a backup');
     apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = '';
     t = page({}, ['prod']);
-    expect(t.querySelector('[data-db-range-none]')!.textContent).toContain('point-in-time restore needs a backup bucket');
+    expect(t.querySelector('[data-db-range-none]')!.textContent).toContain('without a backup bucket');
   });
   it('cold test 12 B3: a request that ended without running stays listed with how and why it ended', () => {
     const t = page({ ended: [{ namespace: 'prod', name: 'pw-restore-3', type: 'restore', phase: 'Concluded', by: 'alice@example.com', created: '2026-12-14T12:04:00Z', outcome: 'Superseded', reason: 'a newer restore replaces it', finished: '2026-12-14T12:10:00Z' }] }, ['prod']);

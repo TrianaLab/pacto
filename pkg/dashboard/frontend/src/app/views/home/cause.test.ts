@@ -94,3 +94,23 @@ describe('causeOf', () => {
     expect(many.facts).toContainEqual(['Advisory', 'CVE-1, high, the worst of 4 open']);
   });
 });
+
+// V16 (RC21): who is asked to fix a finding is one sentence, never 'the 2 owners claim it team'; the drill's next step
+// never links back to the page it is on
+import { askedToFix } from '../../kit/kit.ts';
+import { readFileSync } from 'node:fs';
+describe('V16: owner and next step of a cause', () => {
+  it('names a team, owners who disagree, contacts only or nobody, in words', () => {
+    expect(askedToFix('payments')).toBe('The payments team is asked to fix it.');
+    expect(askedToFix('2 owners claim it')).not.toMatch(/owners claim it team/);
+    expect(askedToFix('2 owners claim it')).toContain('2 teams claim it');
+    expect(askedToFix('declared by contacts only')).toContain('Only contacts');
+    expect(askedToFix('')).toContain('names no owner');
+  });
+  it('every surface says it with askedToFix and the next step is no self-link', () => {
+    for (const f of ['src/app/views/home/DrillCause.svelte', 'src/app/data/attention.svelte.ts']) expect(readFileSync(f, 'utf8'), f).toContain('askedToFix(');
+    const d = readFileSync('src/app/views/home/DrillCause.svelte', 'utf8');
+    expect(d).not.toMatch(/team will be asked/);
+    expect(d).not.toMatch(/'unknown'\}\{#if f0\.at\}/);
+  });
+});

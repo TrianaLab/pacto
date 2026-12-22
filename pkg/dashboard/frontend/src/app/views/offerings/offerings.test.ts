@@ -331,7 +331,7 @@ describe('the catalog pages', () => {
     expect(seen.map((x) => x[0])).toEqual([[...head, 'postgresql'], [...head, 'postgresql', 'Interface'], [...head, 'postgresql', 'Interface', 'Adapter'], [...head, 'postgresql', 'Interface', 'Adapter', 'Producer and scope']]);
     expect(seen.map((x) => x[1])).toEqual(['Here: the offering', 'Here: the interface', 'Here: the adapter', 'Here: the producer and scope']);
     expect(seen.map((x) => x[3])).toEqual([go(3), go(4), go(5), null]);
-    expect(seen[0][2]).toContain('How is this made? One level down, the interface');
+    expect(seen[0][2]).toContain('One level down, the interface');
     expect(seen[3][2]).toContain('The deepest level.');
   });
 

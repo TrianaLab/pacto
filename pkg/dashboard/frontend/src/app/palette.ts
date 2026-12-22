@@ -31,6 +31,9 @@ export const PAL_ACTIONS: PaletteItem[] = [
   // the lenses and lists Home draws (unified audit round 1, U16): each is a command, so a search for what it shows lands on it
   A('Security: vulnerabilities across the fleet', '#/?show=all&lens=security', 'security vulnerabilities vulnerability cve cves advisories advisory exceptions vex scan', 2),
   A('Services found running with no contract', '#/?show=all&lens=inferred', 'undeclared uncontracted found running inferred no contract discovered workloads'),
+  // V25: the words people use for a service nobody owns, and for adding a cache before naming the service
+  A('Services with no owner', '#/?show=all&lens=unowned', 'unowned unclaimed no owner ownerless orphan orphaned nobody owns take ownership claim'),
+  A('Add a cache to a service', '#/offerings?cat=cache', 'add cache redis valkey memcached request'), A('Add a database to a service', '#/offerings?cat=database', 'add database postgres postgresql mysql data request'),
   A('Switch person', 'menu:user', 'switch person change user sign in as another persona who am i'),
   A('Home grouped by domain', '#/?group=domain', 'services domains map list', 1), A('Home grouped by team', '#/?group=team', 'owners teams who owns what', 1), A('Home grouped by environment', '#/?group=env', 'environments clusters hub members', 1),
   A('Open settings', '#/settings', 'installation parameters, chart values, Helm, OIDC, agents, break glass, emergency access'), A('Go to Home', '#/', 'home my work overview start page', 1),
@@ -73,6 +76,7 @@ export const PAL_SETTINGS: PaletteItem[] = SETI.map((it) => ({ k: 'Setting', t: 
 export const PAL_TERMS: PaletteItem[] = GLOSSARY.map((e) => ({ k: 'Term', t: e.t, s: 'Glossary: ' + e.d, h: 'gloss:' + e.k, kw: [e.k, ...e.aka].join(' ') }));
 
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
+const FILLER = new Set(['a', 'an', 'the', 'to', 'for', 'my', 'of', 'please', 'i', 'want', 'how', 'do']);
 // What a typed word matches (cold test minor 7): never inside an address (a URL, a registry path or a digest), so 'try'
 // finds no registry; in a name, anywhere; in what a result says about itself or its keywords, only where a word starts.
 const noAddr = (s: string) => norm(s).replace(/\S*(?::\/\/|\/|@sha256:)\S*/g, ' ');
@@ -134,7 +138,8 @@ export function paletteGroups(input: string, items: PaletteItem[], recent: strin
   let ver: string | null = null;
   const m = s.match(/^(.+?)@(\d+)(\.\d+)?$/);
   if (m) { s = m[1]; ver = m[2]; }
-  const words = s ? s.split(' ') : [];
+  // V25: filler words ('add a cache', 'the payments team') match nothing on their own, so they never empty a search
+  const words = s ? (s.split(' ').filter((w) => !FILLER.has(w)).length ? s.split(' ').filter((w) => !FILLER.has(w)) : s.split(' ')) : [];
   if (!s) {
     const rec = recent.map((h) => all.find((r) => r.h === h)).filter((r): r is PaletteItem => !!r).slice(0, 5);
     return { words, more: [], groups: [{ g: 'Recent', list: rec, n: rec.length }, { g: 'Actions', list: all.filter((r) => r.k === 'Action').slice(0, 6), n: 6 }, { g: 'Services', list: all.filter((r) => r.mine && r.k === 'Service').slice(0, 6), n: 6 }].filter((g) => g.list.length) };
@@ -144,7 +149,9 @@ export function paletteGroups(input: string, items: PaletteItem[], recent: strin
   for (const extra of [auditAnswer(input), personOf(input)]) if (extra) res.unshift(extra);
   // an exact name first; then a name or command whose words start with what was typed, yours first; then a command its
   // keywords find; then a word found inside a name; then a match in what a result says about itself (cold test minor 7)
-  const tier = (r: PaletteItem) => (words.every((w) => atWord(r.t, w)) ? 0 : r.k === 'Action' && words.every((w) => atWord(r.t, w) || atWord(r.kw || '', w)) ? 1 : words.every((w) => inName(r.t, w)) ? 2 : 3);
+  // a setting or a glossary word whose name matches ranks with the commands its keywords find, after them (V25: 'argo'
+  // opens Connect a data source first, the Argo CD setting next)
+  const tier = (r: PaletteItem) => (words.every((w) => atWord(r.t, w)) ? 0 : r.k === 'Action' && words.every((w) => atWord(r.t, w) || atWord(r.kw || '', w)) ? 1 : words.every((w) => inName(r.t, w)) ? 2 : 3) + (r.k === 'Setting' || r.k === 'Term' ? 2 : 0);
   // (cold test 11 B1: an exact name leads even a pinned command, and a result that signs or approves comes after every
   // other match, so a fast Enter never lands on one)
   res.sort((a, b) => (norm(a.t) === s ? 0 : 1) - (norm(b.t) === s ? 0 : 1) || (a.signs ? 1 : 0) - (b.signs ? 1 : 0) || (b.pin || 0) - (a.pin || 0) || tier(a) - tier(b) || (b.mine ? 1 : 0) - (a.mine ? 1 : 0) || (norm(a.t).startsWith(words[0]) ? 0 : 1) - (norm(b.t).startsWith(words[0]) ? 0 : 1) || rank(a.k) - rank(b.k) || a.t.length - b.t.length);
