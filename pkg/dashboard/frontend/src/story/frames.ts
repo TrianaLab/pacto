@@ -204,9 +204,10 @@ export const FRAMES: Frame[] = [
       await goto(facts.decision, () => q('[data-confirm]') || approve());
       if (!q('[data-confirm]')) approve()?.click();
       await until(() => q('[data-confirm]'));
-      document.querySelectorAll<HTMLInputElement>('[data-accept-gate]:not(:checked)').forEach((i) => i.click());
-      // Approve enables once the ticks land (a render later): a click before that does nothing
-      await until(() => !q<HTMLButtonElement>('[data-confirm]')?.disabled);
+      // Approve enables once every gate is ticked (a render later): a gate whose facts are read after the dialog opened
+      // joins the list late, so each try ticks what is still unticked; a click before that does nothing
+      // ponytail: 30 s, like the promoter wait above
+      await until(() => { document.querySelectorAll<HTMLInputElement>('[data-accept-gate]:not(:checked)').forEach((i) => i.click()); return !q<HTMLButtonElement>('[data-confirm]')?.disabled; }, 300);
       q<HTMLElement>('[data-confirm]')?.click();
       await until(approved);
     },
