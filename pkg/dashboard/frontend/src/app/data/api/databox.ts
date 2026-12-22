@@ -28,7 +28,8 @@ export const offeringOfRef = (ref: string) => ref.replace(/^oci:\/\//, '').split
 type RevItems = { configurations?: { items?: { name?: string; ref?: string; values?: { items?: { key?: string; value?: string }[] | null } }[] | null }; interfaces?: { items?: { name?: string; type?: string; port?: number }[] | null }; environments?: { items?: { name: string }[] | null } };
 // the published revision of a service (pageRevision) as the fleet details it; null when Pacto could not read it
 const serviceOf = async (service: string) => {
-  const l = await api.fleetEntities({ kinds: ['service'], name: service, limit: 5 });
+  // one list read per service, however many loaders ask at once (prereqsFor reads it beside revisionOf)
+  const l = await cached(`databox:svc:${service}`, () => api.fleetEntities({ kinds: ['service'], name: service, limit: 5 }));
   const key = l.entities?.find((e) => e.label === service)?.key;
   // the detail reads entity.ts detail() keeps (det:<kind>:<key>): the service page that shows both reads each once
   return key ? cached(`det:service:${key}`, () => api.fleetEntityDetail('service', key)) : null;
