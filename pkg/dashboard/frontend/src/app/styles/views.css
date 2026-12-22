@@ -1289,7 +1289,7 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 /* cold test 15 M10: a long environment name (a temporary environment's) truncates in the picker; the service name never wraps */
 .cb-head > .cb-h1 { white-space: nowrap; flex: none; } .cb-head > :is(.learn, .bk-level) { white-space: nowrap; flex: none; } /* the level and Learn more stay one line each; the sentence beside the picker is what wraps */
 @media (max-width: 600px) { .cb-head > .cb-h1 { white-space: normal; flex: 1 1 100%; } }
-.cb-envp { flex: 0 1 auto; min-inline-size: min-content; } .cb-envp > .more { white-space: nowrap; } .cb-envp .dd { min-inline-size: 8ch; max-inline-size: 24ch; }
+.cb-envp { flex: 0 1 auto; min-inline-size: 0; } .cb-envp > .more { white-space: nowrap; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; } .cb-envp > :not(.more) { flex: none; } /* a narrow header shortens the picker's words (their title keeps them), never the picker or its value */ .cb-envp .dd { min-inline-size: 8ch; max-inline-size: 24ch; }
 /* the picker keeps its label and value whole; the sentence beside it (the promotion order, U48) is what wraps */
 .cb-head > [data-cb-envwhy] { flex: 0 1 auto; min-inline-size: 0; }
 .cb-app { flex: 1 1 auto; min-block-size: 0; display: grid; grid-template-columns: minmax(180px, 210px) minmax(0, 1fr) minmax(250px, 300px); gap: var(--sp-2); }
