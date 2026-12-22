@@ -87,9 +87,10 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   const where = oneOff ? [] : path.map((r, k): Station => ({ name: r, sub: r === where0 ? here : k === ri + 1 ? 'next, after its gate' : '', state: r === where0 ? (gone ? 'pending' : st === 'failed' ? 'err' : st === 'done' ? 'ok' : waiting ? 'wait' : 'run') : k < ri ? 'ok' : 'pending' }));
   const consumers = plan?.floor?.consumers?.length ? plan.floor.consumers : more.item?.consumers ?? [];
   const cw = consumerWords(raise, consumers.length || more.callers === undefined ? consumers : more.callers);
-  // the figure answers in the map's words; the server's own
-  // explanation is the first fact
-  const long = prose(A.explanation?.summary || s.message || '');
+  // the figure answers in the map's words; the operation's own message is the first fact. cold test 17 C4: the server's
+  // one-line summary ('delivery.pacto.trianalab.io/promote on Stage x, sha256:a -> sha256:b') is the API's, kept in the
+  // Code view, never a fact a person reads
+  const long = prose(s.message || '');
   const facts: [string, string][] = [...(long ? [['Why', long] as [string, string]] : []), ['Consumers', cw.fact]];
   const q = s.question || plan?.question || '';
   // the step's error budget gate reads the worst Stage on the step; this change's own Stage answers for it when the

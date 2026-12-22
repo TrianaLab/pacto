@@ -221,7 +221,7 @@ test.describe('cold test round 5, lane F', () => {
     await expect.poll(async () => { await go(page, '#/delivery'); return view(page).locator('#todo-rail .mq-main').first().innerText(); }, { timeout: 60_000 }).toContain(`payments-webhooks ${ver} to test`);
     const more = view(page).locator('#todo-rail').getByRole('button', { name: /^Show \d+ more$/ });
     if (await more.count()) await more.click(); // the replaced one comes last
-    await expect(view(page).locator('#todo-rail .mq-i').filter({ hasText: 'payments-webhooks 1.8.0' }).locator('[data-newer]')).toHaveText(`Replaced by ${ver}, a newer version`);
+    await expect(view(page).locator('#todo-rail .mq-i').filter({ hasText: 'payments-webhooks 1.8.0' }).locator('[data-newer]')).toHaveText(`Replaced by ${ver}, which ships its changes too: no separate approval needed`);
     await view(page).locator('#todo-rail .mq-main').first().click();
     await expect(view(page).locator('h1')).toHaveText(`payments-webhooks ${ver} to test`, { timeout: 20_000 });
     // r4 C2: a step still ahead is pending, never a green check, in plain words

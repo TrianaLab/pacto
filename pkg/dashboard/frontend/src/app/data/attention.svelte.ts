@@ -79,6 +79,9 @@ const PROMOTE = 'delivery.pacto.trianalab.io/promote';
 // semver order of two versions; a version that is no semver sorts as lower
 const vparts = (v: string) => (v.match(/^v?(\d+)\.(\d+)\.(\d+)/)?.slice(1).map(Number) ?? [-1, -1, -1]);
 export const cmpVer = (a: string, b: string) => { const x = vparts(a), y = vparts(b); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i]; return 0; };
+// cold test 17 C4: what a replaced decision says, the one line the To decide list and every Home item read: the newer
+// version carries its changes, so nobody approves the older one first
+export const replacedSaid = (newer: string) => `Replaced by ${newer}, which ships its changes too: no separate approval needed`;
 // supersede keeps the newest waiting change per service and environment: a newer version replaces an older one
 export function supersede<T extends { svc: string; env: string; ver: string }>(list: T[]): T[] {
   const best = new Map<string, T>();
