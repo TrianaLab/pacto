@@ -241,7 +241,7 @@ async function walk(B, seed, mode) {
       lines.push(`${seed} | ${tag} | (alike) | ${l.a.label}: ${l.alike.copies} copies at ${l.sig}, the first and the last ${same ? 'reach the same signature: one edge' : `differ (${f.out} / ${l.out})`}`);
       if (!same && f.st === 'taken' && l.st === 'taken') F(`(alike) @ ${l.hash}`, `the copies of "${l.a.label}" reach different states, so they are not one edge`); }
   } catch (err) { F('(walk)', `${seed} ${tag}: crashed ${err.message.split('\n')[0].slice(0, 120)}`); for (const e of mine) if (e.st === 'todo') { e.st = 'unvisited'; e.why = 'the walk crashed'; } }
-  lines.push(`${seed} | ${tag} | (summary) | ${mine.length} edges on ${states} states · soft resets ${softHit} reached the start, ${softMiss} did not (a fresh document instead) · ${reused} edges taken where the page stood, with no replay`);
+  lines.push(`${seed} | ${tag} | (summary) | ${mine.length} edges on ${states} states · soft resets ${softHit} reached the start, ${softMiss} did not (a fresh document instead) · ${reused} edges taken where the page stood, with no replay · busiest signature brought new controls ${Math.max(0, ...sigCount.values())} times (bound ${SIG_BOUND})`);
   await w0.p.close2().catch(() => {});
 }
 
@@ -264,8 +264,10 @@ const heavy = (f, m) => m.startsWith('settled') && HEAVY.test(f);
 // each a pair of its own: nineteen builder seeds in one part ran it out of time, and six with the merged builder's
 // offerings ran close to it
 const HEAVY_SEEDS = 2;
-// the most times one state signature may bring new controls on one walk (a builder seed's 213 states spread over about 25)
-const SIG_BOUND = +process.env.PG_SIG_BOUND || 60;
+// the most times one state signature may bring new controls on one walk: Path to production's one focus signature
+// (each environment and gate it focuses draws its own controls) passed 60 on a walk that ended in 11 minutes; a runaway
+// signature brings thousands. Each walk's summary in paths.txt says its busiest signature's count
+const SIG_BOUND = +process.env.PG_SIG_BOUND || 300;
 const chunks = (xs, n) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
 const all0 = MODES.flatMap((m) => flows.flatMap((f) => { const ss = SEEDS.filter((s) => ROUTE(s) === f); return (heavy(f, m) ? chunks(ss, HEAVY_SEEDS) : [ss]).map((g) => [f, m, g]); }));
 const pairs = [...all0.filter(([f, m]) => heavy(f, m)), ...all0.filter(([f, m]) => !heavy(f, m))];
