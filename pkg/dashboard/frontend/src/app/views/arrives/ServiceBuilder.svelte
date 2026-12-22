@@ -21,7 +21,7 @@
   import Cli from '../../kit/Cli.svelte';
   import Crumb from '../../kit/Crumb.svelte';
   import BuildLevel from '../../kit/BuildLevel.svelte';
-  import { COMBINE, doorOf, TRY_WORD } from '../../kit/vocab.ts';
+  import { COMBINE, doorOf, TRY_WORD, NO_PIT } from '../../kit/vocab.ts';
   import ConnectionEnv from './ConnectionEnv.svelte';
   import AskAccess from '../../kit/AskAccess.svelte';
   import Prereqs from '../../kit/Prereqs.svelte';
@@ -407,7 +407,9 @@
   // ── live refusals: the same plans, read again 400 ms after each change, mark the blocks they refuse ──
   const probe = createBlockFlow(changes, { named: true });
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const queuePlan = () => { clearTimeout(timer); timer = setTimeout(() => { if (sentences.length) void probe.preview(); else probe.reset(); }, 400); };
+  // stale: an edit queued a new check, so the last check's answers are about a draft that is gone and never show meanwhile
+  let stale = $state(false);
+  const queuePlan = () => { clearTimeout(timer); stale = true; timer = setTimeout(() => { stale = false; if (sentences.length) void probe.preview(); else probe.reset(); }, 400); };
   // a required value the block's panel already asks for (Fill in …, data-cb-missing) and the changes name (blocked): the
   // plan's refusal of the same value says it again with no way forward, so it shows only where the builder cannot see it
   const missKeys = $derived(new Set(missingOf(c, offs, true).flatMap((x) => x.keys)));
@@ -671,7 +673,9 @@
     const renamed = r.kind === 'attach' && was && node(c, r.from)?.name !== was ? ` Renamed ${was} to ${node(c, r.from)?.name}, after what it goes on.` : '';
     if (!fold) { undo.push(before); edits++; }
     keep(); flow.reset(); queuePlan();
-    const yg = r.kind === 'claim' ? youGet(offs.find((o) => o.n === node(c, r.to)?.offering) ?? { tune: [] }, node(c, r.to)?.values ?? {}) : '';
+    // the status line says what the block gives by default; what it lacks (no point-in-time restore without a bucket) is said
+    // in its panel, beside the field that sets it, never as a status with no way forward
+    const yg = r.kind === 'claim' ? youGet(offs.find((o) => o.n === node(c, r.to)?.offering) ?? { tune: [] }, node(c, r.to)?.values ?? {}).replace(`, ${NO_PIT}`, '').replace(`${NO_PIT}, `, '').replace(NO_PIT, '') : '';
     say(`${node(c, r.from)?.name} ${EDGE_WORDS[r.kind]} ${r.to === 'env' ? env : node(c, r.to)?.name}, once you publish.${renamed}${yg ? ` By default you get ${yg}.` : ''}${r.kind === 'claim' ? quiet ? ' Select it under Connections to see what the app receives.' : ' The settings on the right show what the app receives.' : ''}`);
     if (!quiet) { sel = r.id; selE(); } else if (r.kind === 'claim') msgAct = { label: 'Select it', key: 'sel', run: () => { sel = r.id; selE(); } }; // the words name a way forward: the connection, one click away
     // said in the one toast for as long as the connection stands; one the builder made itself offers Undo connect
@@ -1235,7 +1239,7 @@
 <div class="cb-root" bind:this={appEl} style="--cb-top: {top}px">
 <header class="cb-head">
   <h1 class="cb-h1">{scope ? `Editing ${scope}` : through ? `Route a service through ${through}` : 'Build a service'}</h1><LearnMore r={LEVELS.service} />{#if embedded}<!-- U27: opened from Build or the service page, the builder still names its level --><BuildLevel n={1} />{/if}<span class="cb-helpw"><button type="button" class="cb-help" aria-label="What is this?" aria-describedby="cb-help-t" aria-expanded={helpOn} data-cb-help onclick={() => (helpOn = !helpOn)} onblur={() => (helpOn = false)}>?</button><span class="card cb-tip" class:on={helpOn} role="tooltip" id="cb-help-t">{scope ? `${scope} in the middle, what calls it behind, what it uses in front, what it calls to its right.` : 'Pick a service to change, or start a new one.'} Add what it needs from the list on the left and connect blocks by dragging one onto another. Nothing changes until you publish: Review and publish lists every change first, and Try in a temporary environment runs it where you can open it first. The wheel scrolls the page; hold Ctrl or ⌘ with it, or use + and −, to zoom the drawing. On a screen narrower than 1600 pixels the sidebar folds to icons while you edit, so the drawing keeps its width: press [ to open it again.</span></span>
-  {#if envs.length && (me || scope)}<label class="cb-envp"><span class="more" title="Showing what runs in">Showing what runs in</span><select data-cb-envsel aria-label="Showing what runs in" value={pv && mode === 'preview' ? `pv:${pv.environment}` : env} onchange={(e) => { const v = e.currentTarget.value; if (v.startsWith('pv:')) { mode = 'preview'; return; } mode = 'draft'; if (v !== env) location.hash = hereQ({ env: v }); }}>{#each pickEnvs as r (r)}<option value={r}>{r}</option>{/each}{#if pv}<!-- cold test 13 C19: the temporary environment is one entry of the picker, so the header never says test while the canvas shows it --><option value="pv:{pv.environment}" data-cb-envsel-pv>{pv.environment} (temporary)</option>{/if}</select></label><!-- cold test 17 M6: one sentence at a time, so the header never runs past its row --><span class="more" data-cb-envwhy>{pv && mode === 'preview' ? `The drawing shows the temporary environment ${pv.environment}.` : envWhy}</span>{/if}
+  {#if envs.length && (me || scope)}<label class="cb-envp"><span class="more" title="Showing what runs in">Showing what runs in</span><select data-cb-envsel aria-label="Showing what runs in" value={pv && mode === 'preview' ? `pv:${pv.environment}` : env} onchange={(e) => { const v = e.currentTarget.value; if (v.startsWith('pv:')) { mode = 'preview'; return; } mode = 'draft'; if (v !== env) location.hash = hereQ({ env: v }); }}>{#each pickEnvs as r (r)}<option value={r}>{r}</option>{/each}{#if pv}<!-- cold test 13 C19: the temporary environment is one entry of the picker, so the header never says test while the canvas shows it --><option value="pv:{pv.environment}" data-cb-envsel-pv>{pv.environment} (temporary)</option>{/if}</select></label><!-- cold test 17 M6: one sentence at a time, so the header never runs past its row -->{@const ew = pv && mode === 'preview' ? `The drawing shows the temporary environment ${pv.environment}.` : envWhy}<span class="more" data-cb-envwhy title={ew}>{ew}</span>{/if}
   <span class="cb-hsp"></span>
   <!-- one exit, whichever door opened it (cold test 5 M14): the service's page, or Build for a service not published yet -->
   {#if scope}<a class="btn sm" href={embedded || names.includes(scope) ? svcHref(scope) : '#/build'} data-cb-done="1" title="Leave editing; what you changed stays as a draft in this tab">Done</a>{/if}
@@ -1413,7 +1417,7 @@
         <ul class="rows" data-cb-conns>{#each cs as x (x.id)}{@const k = c.edges.find((e) => e.id === x.id)?.kind}<li><button type="button" class="linkb" data-cb-conn={x.text} onclick={() => { sel = x.id; selE(); }}>{x.text}</button><small class="more cb-connw">{k === 'claim' ? 'Select it to see what the app receives' : 'Select it to see it or remove it'}</small></li>{/each}</ul>{/if}{/if}
       {#if blocked && !items.some((x) => x.text === blocked.message)}{@const bn = (pairs ? looseOf(c, pairs, offs)[0]?.node : undefined) ?? missingOf(c, offs)[0]?.node}<p class="callout warn" role="status" data-cb-blocked>{blocked.message}{#if bn} <button type="button" class="btn sm" data-cb-blockedgo onclick={() => pickItem(bn.id)}>Select {bn.name}</button>{/if}</p>{/if}
       {#if items.length && runsIn.length && !runsIn.some((e) => /prod/.test(e)) && c.edges.some((e) => !e.pub && e.kind === 'claim')}<p class="more" data-cb-noprod>{scope} runs in {runsIn.join(' and ')} only: what it gets reaches prod once {scope} runs there.</p>{/if}
-      {@const perrs = probe.errs.filter((r) => r.message !== blocked?.message && !saidHere(r))}{#if perrs.length}<ul class="rows" role={perrs.some((r) => r.code !== 'Reading') ? 'alert' : 'status'}>{#each perrs as r (r.code + r.message)}<li>{#if r.code === 'Reading'}<span class="g g-wait spin" aria-hidden="true">⧗</span> Checking… {r.message}{:else}<span data-code={r.code}>{plainRefusal({ code: r.code, path: r.path ?? '', message: r.message }, labelOf)}</span>{/if}</li>{/each}</ul>{/if}
+      {@const perrs = stale ? [] : probe.errs.filter((r) => r.message !== blocked?.message && !saidHere(r))}{#if perrs.length}<ul class="rows" role={perrs.some((r) => r.code !== 'Reading') ? 'alert' : 'status'}>{#each perrs as r (r.code + r.message)}<li>{#if r.code === 'Reading'}<span class="g g-wait spin" aria-hidden="true">⧗</span> Checking… {r.message}{:else}<span data-code={r.code}>{plainRefusal({ code: r.code, path: r.path ?? '', message: r.message }, labelOf)}</span>{/if}</li>{/each}</ul>{/if}
     {/if}
   </aside>{/if}
 </div>

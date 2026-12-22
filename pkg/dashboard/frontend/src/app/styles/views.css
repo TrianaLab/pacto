@@ -463,6 +463,10 @@ body.me-mode #v-overview .ph h1 { font-size: var(--text-lg); }
 .mq-why { grid-column: 2; font: var(--weight-regular) var(--text-xs)/var(--lh-prose) var(--font-sans); color: var(--c-text-3); overflow-wrap: anywhere; }
 .mq-acts { position: relative; z-index: var(--z-base); display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-2); align-items: center; }
 .mq-i > .mq-main:only-child { grid-column: 1 / -1; }
+/* a narrow list (a phone, a side rail) keeps the row's words their width: its actions (Fix the range of payments) go under
+   them, never beside them */
+.mq-l { container-type: inline-size; }
+@container (max-width: 460px) { .mq-i { grid-template-columns: minmax(0, 1fr); } .mq-acts { justify-content: flex-start; } }
 .mq-acts .btn.sm { min-block-size: 32px; }
 .mq-more { margin: 4px 0 0; }
 .mq-done summary { cursor: pointer; color: var(--c-text-2); font-size: var(--text-sm); min-block-size: 32px; display: flex; align-items: center; gap: var(--sp-2); inline-size: fit-content; }
@@ -1277,7 +1281,7 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 .cb-startl .cb-pi { flex-direction: column; align-items: flex-start; gap: 0; text-align: start; }
 .cb-palh { margin: 0; font-size: var(--text-base); overflow-wrap: anywhere; }
 .svc-editl { margin: var(--sp-2) 0 0; }
-.cb-head { flex: none; display: flex; flex-wrap: nowrap; align-items: center; gap: var(--sp-2); min-block-size: 40px; }
+.cb-head { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--sp-2); min-block-size: 40px; flex: none; } /* never shrunk under its one row by the fixed-height column */
 .cb-h1 { margin: 0; font: 700 var(--text-lg) var(--font-display); }
 .cb-hsp { flex: 1 1 auto; }
 /* on a phone the tools wrap under Legend: a spacer there would push them off the content edge */
@@ -1295,10 +1299,8 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 @media (max-width: 600px) { .cb-head > .cb-h1 { white-space: normal; flex: 1 1 100%; } }
 /* cold test 17 M6: with a temporary environment running, the picker keeps its whole value and Code its one line; the
    sentence beside them wraps instead, so the header stays one row */
-.cb-envp select { flex: none; } .cb-head > .btn, .cb-head > button { flex: none; white-space: nowrap; } .cb-head > [data-cb-envwhy] { flex: 1 1 12rem; min-inline-size: 0; }
+.cb-envp select { flex: none; } .cb-head > .btn, .cb-head > button { flex: none; white-space: nowrap; } .cb-head > [data-cb-envwhy] { flex: 1 1 12rem; min-inline-size: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* one line beside a wide picker value (a temporary environment's name), its whole sentence in its title: never a column one letter wide that pushes the drawing down */
 .cb-envp { flex: none; min-inline-size: 0; } .cb-envp > .more { white-space: nowrap; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; } .cb-envp > :not(.more) { flex: none; } /* a narrow header shortens the picker's words (their title keeps them), never the picker or its value */ .cb-envp .dd { min-inline-size: 8ch; max-inline-size: 34ch; }
-/* the picker keeps its label and value whole; the sentence beside it (the promotion order, U48) is what wraps */
-.cb-head > [data-cb-envwhy] { flex: 0 1 auto; min-inline-size: 0; }
 .cb-app { flex: 1 1 auto; min-block-size: 0; display: grid; grid-template-columns: minmax(180px, 210px) minmax(0, 1fr) minmax(250px, 300px); gap: var(--sp-2); }
 .cb-app.np { grid-template-columns: minmax(0, 1fr) minmax(250px, 300px); }
 .cb-app.ns { grid-template-columns: minmax(180px, 210px) minmax(0, 1fr); }
