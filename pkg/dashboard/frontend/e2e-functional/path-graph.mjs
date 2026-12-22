@@ -114,7 +114,7 @@ const SENSE = () => {
   // fp: the whole concrete state (every control, on or not, and the empty fields), so a soft reset that kept a choice the
   // flow holds in memory is told from a fresh start
   const fp = [hash, ...acts.map((a) => a.key + (a.on ? '*' : '') + (a.dis ? '!' : '') + (a.val ? '=' + a.val : '')), fields.length].join('|');
-  return { hash, fp, sig: [ROUTE(hash), dlg ? 'dialog' : 'page', [...kinds].sort().join('+') || 'nothing chosen'].join(' # '), head, dlg: !!dlg, sign: !!signOn, acts: keep, dropped, nActs: acts.length, fields: fields.length, errors, done, text: [...(root.innerText || '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 0) }; // the text's hash: a line that names another draft keeps its length
+  return { hash, fp, sig: [ROUTE(hash), dlg ? 'dialog' : 'page', [...kinds].sort().join('+') || 'nothing chosen'].join(' # '), head, dlg: !!dlg, sign: !!signOn, acts: keep, dropped, nActs: acts.length, fields: fields.length, errors, check: !!dlg?.querySelector('.del-steps'), done, toast: (document.querySelector('#toast')?.innerText || '').trim().slice(0, 200), text: [...(root.innerText || '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 0) }; // the text's hash: a line that names another draft keeps its length
 };
 const DONE_SRC = `const DONE = (h) => ${DONE_H}.test(h); const ROUTE = ${ROUTE.toString()};`;
 // ---- one action on a page: true when it was applied ----
@@ -223,12 +223,15 @@ async function walk(B, seed, mode) {
       const outs = [];
       if (p.errs.length > e0) { outs.push('FAIL page error ' + p.errs.slice(e0).join(' | ').slice(0, 100)); F(`${w2} @ ${b.hash}`, `page error: ${p.errs.slice(e0).join(' | ').slice(0, 100)}`); }
       if (newErr.length && a.kind === 'fill') outs.push(`validates the filled values: ${newErr[0].slice(0, 80)}`); /* the walker's own values may be refused; a raw code there still fails below */
+      // a removal's dialog opens on its Check step, which plans the removal and says the kernel's answer (VersionInUse names
+      // what still relies on it): that answer is the step's outcome, not an error of the click (kit/DelMenu.svelte)
+      else if (newErr.length && s2.check && !b.check) outs.push(`opens its removal check, which answers: ${newErr[0].slice(0, 80)}`);
       else if (newErr.length) { outs.push(`FAIL shows an error: ${newErr[0]}`); F(`${w2} @ ${b.hash}`, `${a.kind === 'primary' && !b.acts.some((x) => x.on) ? 'primary with nothing chosen ' : ''}shows an error after the click: "${newErr.join(' / ').slice(0, 140)}"`); }
       const left = s2.hash !== b.hash && !FLOW.test(s2.hash);
       if (s2.done) { outs.push(`done at ${s2.hash}`); for (const f of await p.findings()) F(`${w2} @ ${s2.hash}`, `${f.cat}: ${f.msg}`); }
       else if (left) { outs.push(`next: leaves the flow to ${s2.hash}`); for (const f of await p.findings()) F(`${w2} @ ${s2.hash}`, `${f.cat}: ${f.msg}`); }
       else if (s2.sig !== b.sig || s2.acts.some((x) => !b.acts.some((y) => y.key === x.key))) { outs.push(`next: ${s2.sig === b.sig ? 'the same state, more controls' : s2.sig}${s2.dlg ? ` "${s2.head}"` : ''}`); if (early) { for (const f of await p.findings()) F(`${w2} @ ${s2.hash}`, `${f.cat}: ${f.msg}`); } else { await p.settle(); const st = (await stable(p)) || s2; e.settled = `next: ${st.sig}`; await seen(st, [...pth, a]); w.here = PK([...pth, a]); } } /* the state's edges once its reads settled: a control a pending read draws for a moment is no edge */
-      else if (p.url() !== url0 || s2.text !== b.text || s2.fp !== b.fp || s2.dlg !== b.dlg || s2.sign !== b.sign || s2.head !== b.head || moved) /* fp: a control pressed or chosen in place; head: another dialog on top; moved: a Fill in that takes the reader to its field */ { outs.push(s2.sign && !b.sign ? 'next: asks to sign in' : moved && s2.text === b.text && s2.fp === b.fp ? 'in place: the focus moved to the field it names' : 'in place: the view changed'); for (const f of await p.findings()) F(`${w2} @ ${s2.hash}`, `${f.cat}: ${f.msg}`); }
+      else if (p.url() !== url0 || s2.text !== b.text || s2.fp !== b.fp || s2.dlg !== b.dlg || s2.sign !== b.sign || s2.head !== b.head || (s2.toast && s2.toast !== b.toast) || moved) /* fp: a control pressed or chosen in place; head: another dialog on top; moved: a Fill in that takes the reader to its field */ { outs.push(s2.sign && !b.sign ? 'next: asks to sign in' : s2.toast && s2.toast !== b.toast && s2.text === b.text && s2.fp === b.fp ? `in place: says ${s2.toast.slice(0, 60)}` : moved && s2.text === b.text && s2.fp === b.fp ? 'in place: the focus moved to the field it names' : 'in place: the view changed'); for (const f of await p.findings()) F(`${w2} @ ${s2.hash}`, `${f.cat}: ${f.msg}`); }
       else if (p.popups > pop0) outs.push('next: opens a new tab');
       // the control the step before pressed, pressed again (an Edit that is open, a pick already made): its first press
       // was judged on the state before, and doing nothing more is its answer

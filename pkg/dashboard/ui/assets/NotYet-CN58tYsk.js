@@ -1,1 +1,0 @@
-import{Co as e}from"./index-BvefFRu8.js";import{t}from"./NotFound-B-OC51HX.js";var n=e({default:()=>r});function r(e){t(e,{kind:`Page`})}export{n,r as t};

@@ -345,7 +345,7 @@ export function gatesSaid(cs: readonly Check[]): string {
     ...(unk.length ? [`${unk.length} Pacto cannot tell`] : []),
     ...(notRun.length ? [`${notRun.length === 1 ? 'one has' : `${notRun.length} have`} not run yet`] : []),
     ...(acc.length ? [`${acc.length} accepted${acc[0].by ? ' by ' + acc[0].by : ''} (${names(acc)})`] : []),
-    ...(none.length ? [`${none.length} not run here (${names(none)})`] : []),
+    ...(none.length ? [`${none.length === 1 ? 'one is' : `${none.length} are`} not run here (${names(none)})`] : []),
   ];
   if (!parts.length) return `${n} ${n === 1 ? 'check passes' : 'checks pass'}`;
   return `${n} ${n === 1 ? 'check' : 'checks'}: ${[...parts, ...(pass.length ? [pass.length === 1 ? 'one passes' : `${pass.length} pass`] : [])].join(', ')}`;

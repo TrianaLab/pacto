@@ -1532,10 +1532,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "button:What is a level?": {
-   "kind": "button",
-   "eff": "text"
-  },
   "link:Bring in what you already run": {
    "kind": "link",
    "eff": "nav"
@@ -1690,10 +1686,6 @@
   "link:The *": {
    "kind": "link",
    "eff": "nav"
-  },
-  "button:What is a level?": {
-   "kind": "button",
-   "eff": "text"
   },
   "link:Bring in what you already run": {
    "kind": "link",
@@ -30798,10 +30790,6 @@
   "link:The *": {
    "kind": "link",
    "eff": "nav"
-  },
-  "button:What is a level?": {
-   "kind": "button",
-   "eff": "text"
   }
  },
  "x-gp-step2@390": {
@@ -30925,10 +30913,6 @@
   "link:The *": {
    "kind": "link",
    "eff": "nav"
-  },
-  "button:What is a level?": {
-   "kind": "button",
-   "eff": "text"
   }
  },
  "x-gp-step3@1440": {
@@ -31150,10 +31134,6 @@
   "link:The *": {
    "kind": "link",
    "eff": "nav"
-  },
-  "button:What is a level?": {
-   "kind": "button",
-   "eff": "text"
   }
  },
  "x-gp-step4@1440": {
@@ -31252,10 +31232,6 @@
   "link:The *": {
    "kind": "link",
    "eff": "nav"
-  },
-  "button:What is a level?": {
-   "kind": "button",
-   "eff": "text"
   }
  },
  "x-gp-step4@390": {
@@ -31379,10 +31355,6 @@
   "link:The *": {
    "kind": "link",
    "eff": "nav"
-  },
-  "button:What is a level?": {
-   "kind": "button",
-   "eff": "text"
   }
  },
  "x-home-inferred@1440": {
@@ -34600,10 +34572,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "button:What is a level?": {
-   "kind": "button",
-   "eff": "text"
-  },
   "link:Bring in what you already run": {
    "kind": "link",
    "eff": "nav"
@@ -34759,10 +34727,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "button:What is a level?": {
-   "kind": "button",
-   "eff": "text"
-  },
   "link:Bring in what you already run": {
    "kind": "link",
    "eff": "nav"
@@ -34892,10 +34856,6 @@
   "link:The *": {
    "kind": "link",
    "eff": "nav"
-  },
-  "button:What is a level?": {
-   "kind": "button",
-   "eff": "text"
   },
   "link:Bring in what you already run": {
    "kind": "link",
@@ -35051,10 +35011,6 @@
   "link:The *": {
    "kind": "link",
    "eff": "nav"
-  },
-  "button:What is a level?": {
-   "kind": "button",
-   "eff": "text"
   },
   "link:Bring in what you already run": {
    "kind": "link",
@@ -40024,10 +39980,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+focus"
   },
-  "button:What is a level?": {
-   "kind": "button",
-   "eff": "text"
-  },
   "button:Ask an * > text:Prompt text, editable": {
    "kind": "text",
    "eff": "value",
@@ -40294,10 +40246,6 @@
   "link:Learn moreabout ladders and gates in the docs (o": {
    "kind": "link",
    "eff": "external"
-  },
-  "button:What is a level?": {
-   "kind": "button",
-   "eff": "text"
   },
   "button:Ask an * > text:Prompt text, editable": {
    "kind": "text",
@@ -41490,10 +41438,6 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:What is a level?": {
-   "kind": "button",
-   "eff": "text"
-  },
   "button:Ask an * > text:Prompt text, editable": {
    "kind": "text",
    "eff": "value",
@@ -41887,10 +41831,6 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:What is a level?": {
-   "kind": "button",
-   "eff": "text"
-  },
   "button:Ask an * > text:Prompt text, editable": {
    "kind": "text",
    "eff": "value",
@@ -42212,10 +42152,6 @@
   "button:Service +# more offerings, OK": {
    "kind": "button",
    "eff": "text+ctl+focus"
-  },
-  "button:What is a level?": {
-   "kind": "button",
-   "eff": "text"
   },
   "button:Ask an * > text:Prompt text, editable": {
    "kind": "text",
@@ -42551,10 +42487,6 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:What is a level?": {
-   "kind": "button",
-   "eff": "text"
-  },
   "button:Ask an * > text:Prompt text, editable": {
    "kind": "text",
    "eff": "value",
@@ -42838,10 +42770,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:What is a level?": {
-   "kind": "button",
-   "eff": "text"
-  },
   "button:Ask an * > text:Prompt text, editable": {
    "kind": "text",
    "eff": "value",
@@ -43108,10 +43036,6 @@
   "button:*@check-#published · #-#-# #*#e": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:What is a level?": {
-   "kind": "button",
-   "eff": "text"
   },
   "button:Ask an * > text:Prompt text, editable": {
    "kind": "text",
@@ -43649,10 +43573,6 @@
    "eff": "selected",
    "editable": false
   },
-  "button:What is a level?": {
-   "kind": "button",
-   "eff": "text"
-  },
   "button:Ask an * > text:Prompt text, editable": {
    "kind": "text",
    "eff": "value",
@@ -43879,10 +43799,6 @@
    "eff": "selected",
    "editable": false
   },
-  "button:What is a level?": {
-   "kind": "button",
-   "eff": "text"
-  },
   "button:Ask an * > text:Prompt text, editable": {
    "kind": "text",
    "eff": "value",
@@ -44069,10 +43985,6 @@
   "link:Learn moreabout ladders and gates in the docs (o": {
    "kind": "link",
    "eff": "external"
-  },
-  "button:What is a level?": {
-   "kind": "button",
-   "eff": "text"
   },
   "button:Ask an * > text:Prompt text, editable": {
    "kind": "text",
@@ -44273,10 +44185,6 @@
   "link:Learn moreabout ladders and gates in the docs (o": {
    "kind": "link",
    "eff": "external"
-  },
-  "button:What is a level?": {
-   "kind": "button",
-   "eff": "text"
   },
   "button:Ask an * > text:Prompt text, editable": {
    "kind": "text",
@@ -45381,10 +45289,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "button:What is a level?": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
   "button:Ask to retire or delete > button:Ask to retire * *": {
    "kind": "button",
    "eff": "text+ctl+focus"
@@ -45658,10 +45562,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "button:What is a level?": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
   "button:Change owner · Only team platform changes this * > text:Summary": {
    "kind": "text",
    "eff": "value",
@@ -45875,10 +45775,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "button:What is a level?": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
   "button:Ask to retire or delete > button:Ask to retire * *": {
    "kind": "button",
    "eff": "text+focus"
@@ -45918,7 +45814,7 @@
   },
   "button:Change the default * > button:Plan the change": {
    "kind": "button",
-   "eff": "focus"
+   "eff": "disabled"
   },
   "button:Change the default * > button:Ask an agent": {
    "kind": "button",
@@ -46028,7 +45924,7 @@
   },
   "button:Change the override for prod > button:Plan the change": {
    "kind": "button",
-   "eff": "text+focus"
+   "eff": "disabled"
   },
   "button:Change the override for prod > button:Ask an agent": {
    "kind": "button",
@@ -46074,7 +45970,7 @@
   },
   "button:Change the override for test > button:Plan the change": {
    "kind": "button",
-   "eff": "text+focus"
+   "eff": "disabled"
   },
   "button:Change the override for test > button:Ask an agent": {
    "kind": "button",
@@ -46430,10 +46326,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "button:What is a level?": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
   "button:Change owner · Only team platform changes this * > text:Summary": {
    "kind": "text",
    "eff": "value",
@@ -46509,7 +46401,7 @@
   },
   "button:Change the default * > button:Plan the change": {
    "kind": "button",
-   "eff": "focus"
+   "eff": "disabled"
   },
   "button:Change the default * > button:Ask an agent": {
    "kind": "button",
@@ -46619,7 +46511,7 @@
   },
   "button:Change the override for prod > button:Plan the change": {
    "kind": "button",
-   "eff": "text+focus"
+   "eff": "disabled"
   },
   "button:Change the override for prod > button:Ask an agent": {
    "kind": "button",
@@ -46665,7 +46557,7 @@
   },
   "button:Change the override for test > button:Plan the change": {
    "kind": "button",
-   "eff": "text+focus"
+   "eff": "disabled"
   },
   "button:Change the override for test > button:Ask an agent": {
    "kind": "button",
@@ -46943,10 +46835,6 @@
   "link:The *": {
    "kind": "link",
    "eff": "nav"
-  },
-  "button:What is a level?": {
-   "kind": "button",
-   "eff": "text+ctl"
   },
   "button:More actions": {
    "kind": "button",
@@ -47314,10 +47202,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "button:What is a level?": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
   "button:More actions": {
    "kind": "button",
    "eff": "text+ctl"
@@ -47613,10 +47497,6 @@
   "link:The *": {
    "kind": "link",
    "eff": "nav"
-  },
-  "button:What is a level?": {
-   "kind": "button",
-   "eff": "text+ctl"
   },
   "button:More actions": {
    "kind": "button",
@@ -48455,10 +48335,6 @@
   "link:The *": {
    "kind": "link",
    "eff": "nav"
-  },
-  "button:What is a level?": {
-   "kind": "button",
-   "eff": "text+ctl"
   },
   "link:See it as teams see it": {
    "kind": "link",
