@@ -591,7 +591,7 @@ describe('Delivery pages', () => {
     expect(document.querySelector('#lm-h')!.textContent).toBe('Ladders 2 ladders');
     expect(document.querySelector('.lm-def')!.textContent).toBe('A ladder is the order a change moves through environments. Edit ladders in Build');
     // B2 (cold test 3): the key reads the step badges in plain words, and Agent prompt says what it opens
-    expect(document.querySelector('.lm-key [data-leg="wait"]')!.textContent).toBe('⧗ 33 changes wait at a step');
+    expect(document.querySelector('.lm-key [data-leg="wait"]')!.textContent).toBe('⧗\u00a033 changes wait at a step'); // R18-52: glyph and count never break apart
     expect(document.querySelector('.lm-key [data-leg="checks"]')!.textContent).toBe('7checks a change passes on a step');
     // one agent entry per screen: the page header's Ask an agent, so the rail's list header draws none
     expect(document.querySelector('#todo-rail .apb')).toBeNull();
