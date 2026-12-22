@@ -50,14 +50,12 @@ export async function resolve(kind: EntityKind, seg: string, o: { withRef?: bool
   return hits.length ? { candidates: hits } : null;
 }
 
+// nullIf404 reads a 404 as "not found" (null) and rethrows anything else. Inside a cached ask it keeps not found for the
+// snapshot, so every reader of the same entity asks once; a failure is still forgotten and asked again.
+const nullIf404 = (e: unknown): null => { if (e instanceof ApiError && e.status === 404) return null; throw e; };
 // detail reads one entity's answer; a 404 is "not found" (null), anything else is the page's error.
-export async function detail(kind: EntityKind, key: string): Promise<NarrowedEntityDetail | null> {
-  try {
-    return await cached(`det:${kind}:${key}`, () => api.fleetEntityDetail(kind, key));
-  } catch (e) {
-    if (e instanceof ApiError && e.status === 404) return null;
-    throw e;
-  }
+export function detail(kind: EntityKind, key: string): Promise<NarrowedEntityDetail | null> {
+  return cached(`det:${kind}:${key}`, () => api.fleetEntityDetail(kind, key).catch(nullIf404));
 }
 
 // ── one truth: the status strip ──────────────────────────────────────────────

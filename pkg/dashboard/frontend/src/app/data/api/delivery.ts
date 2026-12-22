@@ -12,7 +12,7 @@ import { actions, windowed, type Done } from '../../kit/acting.ts';
 import type { ActionPlan } from '../../kit/prompts.ts';
 import { toast, toastLive, ui, openDialog, type CodeSpec } from '../../ui.svelte.ts';
 import { scopeQuery } from './home.ts';
-import { cached, forget } from '../core.ts';
+import { ask, cached, forget } from '../core.ts';
 import { loadInbox } from '../frame.svelte.ts';
 import { live } from '../../../lib/live.svelte.ts';
 import { session, actor } from '../../../lib/session.svelte.ts';
@@ -841,7 +841,7 @@ export function summaryOfHeld(h: Pick<Pending, 'namespace' | 'name' | 'service' 
   if (!sumCache.has(k)) sumCache.set(k, (async () => {
     const { changeSummary, summaryLines } = await import('./databox.ts');
     const env = envOfHeld(h);
-    const H = await api.deliveryHistory(h.namespace, h.stage).catch(() => null);
+    const H = await ask('deliveryHistory', h.namespace, h.stage).catch(() => null); // one read per Stage, however many requests wait there
     const superseded = (H?.histories ?? []).flatMap((x) => x.entries ?? []).filter((e) => e.outcome === 'Superseded' && e.to).map((e) => H?.versions?.[e.to!] ?? '').filter(Boolean);
     const s = await changeSummary(h.service ?? h.stage, { to: h.to, toVersion: h.toVersion, from: h.from, fromVersion: h.fromVersion, env, superseded });
     return summaryLines(s, env);

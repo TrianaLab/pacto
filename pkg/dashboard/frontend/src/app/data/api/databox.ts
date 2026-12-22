@@ -6,7 +6,7 @@ import { api } from '../../../lib/api.ts';
 import { cached } from '../core.ts';
 import { readEnvironments } from './fleet.ts';
 import { historyOf } from './changes.ts';
-import { pageRevision, loadIso, securityOf, type Revs } from './entity.ts';
+import { pageRevision, loadIso, securityOf, detail, type Revs } from './entity.ts';
 import { withQ, localStamp, plural, andList } from '../../kit/kit.ts';
 import { A } from '../../palette.ts';
 import { NO_PIT } from '../../kit/vocab.ts';
@@ -32,11 +32,13 @@ const serviceOf = async (service: string) => {
   // the detail reads entity.ts detail() keeps (det:<kind>:<key>): the service page that shows both reads each once
   return key ? cached(`det:service:${key}`, () => api.fleetEntityDetail('service', key)) : null;
 };
+// one revision's detail, the read entity.ts detail() keeps; a digest the fleet does not hold is null
+const revDetail = (k: string) => detail('revision', k);
 const revisionOf = (service: string) => cached(`databox:rev:${service}`, async () => {
   const d = await serviceOf(service);
   if (!d) return null;
   const rev = d.entity.kind === 'service' ? pageRevision((d as { service: Revs }).service)?.key : undefined;
-  const r = rev ? await cached(`det:revision:${rev}`, () => api.fleetEntityDetail('revision', rev)) : null;
+  const r = rev ? await revDetail(rev) : null;
   return r?.entity.kind === 'revision' ? (r as unknown as { revision: RevItems }).revision : null;
 }).catch(() => null);
 // cold test 13 C7: the blocks a promotion creates or removes where it lands: the configurations of the revision it moves to
@@ -44,7 +46,7 @@ const revisionOf = (service: string) => cached(`databox:rev:${service}`, async (
 const blockName = (n: string, o: string) => (n === o || !o ? n : `${n} (${o})`);
 export async function effectsOf(service: string, to?: string, from?: string, env = '', runningKey = ''): Promise<string[]> {
   if (!to?.startsWith('sha256:')) return [];
-  const rev = (k: string) => cached(`det:revision:${k}`, () => api.fleetEntityDetail('revision', k))
+  const rev = (k: string) => revDetail(k)
     .then((r) => (r?.entity.kind === 'revision' ? (r as unknown as { revision: RevItems }).revision : null), () => null);
   // what the target runs now: the revision the change moves from, else the one the fleet sees running there (cold test 16
   // C2: a digest the fleet does not hold read as "nothing runs there"); something runs there that Pacto cannot read: nothing
@@ -68,7 +70,7 @@ export async function effectsOf(service: string, to?: string, from?: string, env
 export type GateFacts = { min?: number | null; has?: number | null; openBy?: Record<string, number> | null };
 export async function gateFactsOf(service: string, to?: string): Promise<GateFacts> {
   const [r, d] = await Promise.all([
-    to?.startsWith('sha256:') ? cached(`det:revision:${service}@${to}`, () => api.fleetEntityDetail('revision', `${service}@${to}`)).then((x) => (x?.entity.kind === 'revision' ? (x as unknown as { revision: { readiness?: { score?: number; minScore?: number } } }).revision : null), () => null) : null,
+    to?.startsWith('sha256:') ? revDetail(`${service}@${to}`).then((x) => (x?.entity.kind === 'revision' ? (x as unknown as { revision: { readiness?: { score?: number; minScore?: number } } }).revision : null), () => null) : null,
     serviceOf(service).catch(() => null),
   ]);
   const sec = d?.entity.kind === 'service' ? securityOf((d as unknown as { service: Parameters<typeof securityOf>[0] }).service) : null;
@@ -119,7 +121,7 @@ function blockLine(svc: string, how: 'add' | 'remove', name: string, b: { offeri
 // the service page read (data/prereq.ts); [] when Pacto cannot read the revision
 export async function prereqsAt(service: string, to: string | undefined, envs: readonly string[]): Promise<Prereq[]> {
   if (!to?.startsWith('sha256:')) return [];
-  const r = await cached(`det:revision:${service}@${to}`, () => api.fleetEntityDetail('revision', `${service}@${to}`)).then((x) => (x?.entity.kind === 'revision' ? (x as unknown as { revision: RevItems }).revision : null), () => null);
+  const r = await revDetail(`${service}@${to}`).then((x) => (x?.entity.kind === 'revision' ? (x as unknown as { revision: RevItems }).revision : null), () => null);
   if (!r) return [];
   const boxes = boxesFrom(r);
   return prereqsOf(blocksOfRevision(boxes), { svc: service, envs, gateways: await gatewayEnvs(boxes) });
