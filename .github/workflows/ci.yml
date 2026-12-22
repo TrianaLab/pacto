@@ -43,9 +43,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
-      # tests/ciselect: what this change affects. `all` is true on push, the
+      # tests/ciselect: what this change affects. `all` is true on the
       # schedule, dispatch, the Version PR and a change to this workflow, the
-      # module files, the selection map or the shared helpers.
+      # module files, the selection map or the shared helpers. A push to main
+      # runs only the engine shards, for the coverage upload: the merge queue
+      # already ran every gate on that commit, and the schedule runs everything
+      # nightly. A pull request runs a sample of the heavy suites (kind groups,
+      # dashboard-e2e and dashboard-functional shards); the merge queue runs
+      # the whole selection, so every shard gates every merge.
       all: ${{ steps.select.outputs.all }}
       go_root: ${{ steps.select.outputs.go_root }}
       go_k8s: ${{ steps.select.outputs.go_k8s }}
@@ -55,6 +60,7 @@ jobs:
       vitest_related: ${{ steps.select.outputs.vitest_related }}
       dashboard_e2e: ${{ steps.select.outputs.dashboard_e2e }}
       dashboard_journeys: ${{ steps.select.outputs.dashboard_journeys }}
+      functional: ${{ steps.select.outputs.functional }}
       # Whether this run tests the changesets Version PR, decided once here for
       # pull_request and merge_group alike (a merge_group run has no head_ref).
       # Every Version PR guard below reads it, so none reads head_ref.
@@ -96,10 +102,11 @@ jobs:
             : > "$RUNNER_TEMP/changed"
           fi
           go run ./tests/ciselect < "$RUNNER_TEMP/changed"
-      # Skipped on a targeted dispatch: empty outputs skip every filtered leg.
+      # Skipped on a targeted dispatch and on a push to main: empty outputs skip
+      # every filtered leg.
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
-        if: inputs.scenarios == ''
+        if: inputs.scenarios == '' && github.event_name != 'push'
         with:
           filters: |
             engine:
@@ -611,148 +618,26 @@ jobs:
 
   # The end-to-end checks of every dashboard feature (#600): the use-case coverage gate, the control-effect crawler
   # (every control of every mapped and extra route at 1440 and 390, with its copy, layout, console and link checks,
-  # compared with controls-baseline.json) on 96 shards, each a slice of the routes and widths, about two route widths each
-  # (on 48 shards of two routes, the heaviest routes ran past the 35 minutes), the journey
-  # specs (a happy and an edge path per use case, and the CLI/MCP parity journeys) on 12 with two workers each (on 2, both ran past the 35 minutes; three workers to a runner slowed the engine's boot past a test's 90 s), and the detector suite
+  # compared with controls-baseline.json) on 48 shards, each every 48th route width, so one heavy route's two widths land
+  # on two shards (on 48 shards of whole routes, the heaviest routes ran past the 35 minutes), the journey
+  # specs (a happy and an edge path per use case, and the CLI/MCP parity journeys) on 6 with two workers each (on 2, both ran past the 35 minutes; three workers to a runner slowed the engine's boot past a test's 90 s), and the detector suite
   # (e2e-functional/run.sh: the route landmarks, the domain model, the vqa matrix in its FAST tier of 390 and 1440, axe,
   # the taint and CSP jobs; the full widths and the collapsed-sidebar pass run in layout-full.yml) on 16, one job at a time
   # (on 8 with two jobs at a time, reads on a two-core runner outlasted the jobs' waits). The journeys run the use cases the change can alter
   # (tests/ciselect from e2e-functional/use-cases.yaml: dashboard_journeys, a --grep over their titles; empty runs
-  # every journey). The `required` aggregate needs it.
+  # every journey). The matrix comes from tests/ciselect (functionalLegs): every shard in the merge queue and the
+  # nightly run, a sample on a pull request. The `required` aggregate needs it.
   dashboard-functional:
     needs: changes
-    if: needs.changes.outputs.dashboard == 'true'
+    if: needs.changes.outputs.functional != '[]' && needs.changes.outputs.functional != ''
     runs-on: ubuntu-latest
     timeout-minutes: ${{ matrix.leg == 'detectors' && 75 || 45 }}
     strategy:
       fail-fast: false
+      # Leaves the rest of the Free plan's 20 concurrent jobs to the other legs.
+      max-parallel: 12
       matrix:
-        include:
-          - { leg: gate, shard: 1, of: 1 }
-          - { leg: crawl, shard: 1, of: 96 }
-          - { leg: crawl, shard: 2, of: 96 }
-          - { leg: crawl, shard: 3, of: 96 }
-          - { leg: crawl, shard: 4, of: 96 }
-          - { leg: crawl, shard: 5, of: 96 }
-          - { leg: crawl, shard: 6, of: 96 }
-          - { leg: crawl, shard: 7, of: 96 }
-          - { leg: crawl, shard: 8, of: 96 }
-          - { leg: crawl, shard: 9, of: 96 }
-          - { leg: crawl, shard: 10, of: 96 }
-          - { leg: crawl, shard: 11, of: 96 }
-          - { leg: crawl, shard: 12, of: 96 }
-          - { leg: crawl, shard: 13, of: 96 }
-          - { leg: crawl, shard: 14, of: 96 }
-          - { leg: crawl, shard: 15, of: 96 }
-          - { leg: crawl, shard: 16, of: 96 }
-          - { leg: crawl, shard: 17, of: 96 }
-          - { leg: crawl, shard: 18, of: 96 }
-          - { leg: crawl, shard: 19, of: 96 }
-          - { leg: crawl, shard: 20, of: 96 }
-          - { leg: crawl, shard: 21, of: 96 }
-          - { leg: crawl, shard: 22, of: 96 }
-          - { leg: crawl, shard: 23, of: 96 }
-          - { leg: crawl, shard: 24, of: 96 }
-          - { leg: crawl, shard: 25, of: 96 }
-          - { leg: crawl, shard: 26, of: 96 }
-          - { leg: crawl, shard: 27, of: 96 }
-          - { leg: crawl, shard: 28, of: 96 }
-          - { leg: crawl, shard: 29, of: 96 }
-          - { leg: crawl, shard: 30, of: 96 }
-          - { leg: crawl, shard: 31, of: 96 }
-          - { leg: crawl, shard: 32, of: 96 }
-          - { leg: crawl, shard: 33, of: 96 }
-          - { leg: crawl, shard: 34, of: 96 }
-          - { leg: crawl, shard: 35, of: 96 }
-          - { leg: crawl, shard: 36, of: 96 }
-          - { leg: crawl, shard: 37, of: 96 }
-          - { leg: crawl, shard: 38, of: 96 }
-          - { leg: crawl, shard: 39, of: 96 }
-          - { leg: crawl, shard: 40, of: 96 }
-          - { leg: crawl, shard: 41, of: 96 }
-          - { leg: crawl, shard: 42, of: 96 }
-          - { leg: crawl, shard: 43, of: 96 }
-          - { leg: crawl, shard: 44, of: 96 }
-          - { leg: crawl, shard: 45, of: 96 }
-          - { leg: crawl, shard: 46, of: 96 }
-          - { leg: crawl, shard: 47, of: 96 }
-          - { leg: crawl, shard: 48, of: 96 }
-          - { leg: crawl, shard: 49, of: 96 }
-          - { leg: crawl, shard: 50, of: 96 }
-          - { leg: crawl, shard: 51, of: 96 }
-          - { leg: crawl, shard: 52, of: 96 }
-          - { leg: crawl, shard: 53, of: 96 }
-          - { leg: crawl, shard: 54, of: 96 }
-          - { leg: crawl, shard: 55, of: 96 }
-          - { leg: crawl, shard: 56, of: 96 }
-          - { leg: crawl, shard: 57, of: 96 }
-          - { leg: crawl, shard: 58, of: 96 }
-          - { leg: crawl, shard: 59, of: 96 }
-          - { leg: crawl, shard: 60, of: 96 }
-          - { leg: crawl, shard: 61, of: 96 }
-          - { leg: crawl, shard: 62, of: 96 }
-          - { leg: crawl, shard: 63, of: 96 }
-          - { leg: crawl, shard: 64, of: 96 }
-          - { leg: crawl, shard: 65, of: 96 }
-          - { leg: crawl, shard: 66, of: 96 }
-          - { leg: crawl, shard: 67, of: 96 }
-          - { leg: crawl, shard: 68, of: 96 }
-          - { leg: crawl, shard: 69, of: 96 }
-          - { leg: crawl, shard: 70, of: 96 }
-          - { leg: crawl, shard: 71, of: 96 }
-          - { leg: crawl, shard: 72, of: 96 }
-          - { leg: crawl, shard: 73, of: 96 }
-          - { leg: crawl, shard: 74, of: 96 }
-          - { leg: crawl, shard: 75, of: 96 }
-          - { leg: crawl, shard: 76, of: 96 }
-          - { leg: crawl, shard: 77, of: 96 }
-          - { leg: crawl, shard: 78, of: 96 }
-          - { leg: crawl, shard: 79, of: 96 }
-          - { leg: crawl, shard: 80, of: 96 }
-          - { leg: crawl, shard: 81, of: 96 }
-          - { leg: crawl, shard: 82, of: 96 }
-          - { leg: crawl, shard: 83, of: 96 }
-          - { leg: crawl, shard: 84, of: 96 }
-          - { leg: crawl, shard: 85, of: 96 }
-          - { leg: crawl, shard: 86, of: 96 }
-          - { leg: crawl, shard: 87, of: 96 }
-          - { leg: crawl, shard: 88, of: 96 }
-          - { leg: crawl, shard: 89, of: 96 }
-          - { leg: crawl, shard: 90, of: 96 }
-          - { leg: crawl, shard: 91, of: 96 }
-          - { leg: crawl, shard: 92, of: 96 }
-          - { leg: crawl, shard: 93, of: 96 }
-          - { leg: crawl, shard: 94, of: 96 }
-          - { leg: crawl, shard: 95, of: 96 }
-          - { leg: crawl, shard: 96, of: 96 }
-          - { leg: journeys, shard: 1, of: 12 }
-          - { leg: journeys, shard: 2, of: 12 }
-          - { leg: journeys, shard: 3, of: 12 }
-          - { leg: journeys, shard: 4, of: 12 }
-          - { leg: journeys, shard: 5, of: 12 }
-          - { leg: journeys, shard: 6, of: 12 }
-          - { leg: journeys, shard: 7, of: 12 }
-          - { leg: journeys, shard: 8, of: 12 }
-          - { leg: journeys, shard: 9, of: 12 }
-          - { leg: journeys, shard: 10, of: 12 }
-          - { leg: journeys, shard: 11, of: 12 }
-          - { leg: journeys, shard: 12, of: 12 }
-          - { leg: detectors, shard: 1, of: 16 }
-          - { leg: detectors, shard: 2, of: 16 }
-          - { leg: detectors, shard: 3, of: 16 }
-          - { leg: detectors, shard: 4, of: 16 }
-          - { leg: detectors, shard: 5, of: 16 }
-          - { leg: detectors, shard: 6, of: 16 }
-          - { leg: detectors, shard: 7, of: 16 }
-          - { leg: detectors, shard: 8, of: 16 }
-          - { leg: detectors, shard: 9, of: 16 }
-          - { leg: detectors, shard: 10, of: 16 }
-          - { leg: detectors, shard: 11, of: 16 }
-          - { leg: detectors, shard: 12, of: 16 }
-          - { leg: detectors, shard: 13, of: 16 }
-          - { leg: detectors, shard: 14, of: 16 }
-          - { leg: detectors, shard: 15, of: 16 }
-          - { leg: detectors, shard: 16, of: 16 }
+        include: ${{ fromJSON(needs.changes.outputs.functional) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1363,6 +1248,7 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
+      max-parallel: 4 # two-minute legs: no need to take ten of the 20 concurrent jobs
       matrix:
         template: [http-postgres, worker-queue]
         language: [go, python, java, node, dotnet]

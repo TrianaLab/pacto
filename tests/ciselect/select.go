@@ -23,6 +23,10 @@ var gatesOnly = []string{"tests/architecture", "tests/catalog", "tests/release",
 type event struct {
 	Name      string // GITHUB_EVENT_NAME
 	VersionPR bool   // see versionPR
+	// PR is the pull request's number (GITHUB_REF refs/pull/<n>/merge): it
+	// seeds the sample a pull request runs, so every push to one pull request
+	// runs the same shards and the next pull request runs others.
+	PR int
 }
 
 // versionPR says whether this run tests the changesets Version PR. It is the
@@ -79,6 +83,16 @@ type result struct {
 	// frontend: nil runs every unit test, ["none"] none.
 	VitestRelated []string
 	DashboardE2E  []legShard
+	// Functional is dashboard-functional's matrix (gate, crawl, journeys and
+	// detectors); empty when the change reaches no dashboard input.
+	Functional []legShard
+	// PostMerge is a push to main: the merge queue already ran every gate on
+	// this exact commit, so only the engine shards run, for the coverage
+	// upload.
+	PostMerge bool
+	// Sampled says a pull request runs a sample of its heavy suites
+	// (sample); the merge queue runs them whole.
+	Sampled bool
 	// DashboardJourneys are the use cases whose journeys dashboard-functional
 	// runs: nil runs every journey, an empty list none.
 	DashboardJourneys []string
@@ -87,6 +101,10 @@ type result struct {
 // selectJobs is the whole decision: which jobs, shards and scenarios a set of
 // changed files needs.
 func selectJobs(changed []string, ev event, idx *index, m *selectionMap) result {
+	if ev.Name == "push" {
+		return result{PostMerge: true, Reason: "a push to main: the merge queue ran every gate on this commit; only the engine shards run, for the coverage upload",
+			EngineShards: []string{"app", "rest"}, VitestRelated: []string{"none"}, DashboardE2E: []legShard{}, Functional: []legShard{}}
+	}
 	if r := fullReason(changed, ev, m); r != "" {
 		all := everything(m, r)
 		all.VersionPR = ev.VersionPR
@@ -107,6 +125,10 @@ func selectJobs(changed []string, ev event, idx *index, m *selectionMap) result 
 	r.VitestRelated = vitestRelated(changed, m)
 	r.DashboardE2E = dashboardE2E(changed, idx, m)
 	r.DashboardJourneys = dashboardJourneys(changed, idx, m)
+	r.Functional = []legShard{}
+	if slices.ContainsFunc(changed, func(f string) bool { return matchAny(m.Dashboard.Inputs, f) }) {
+		r.Functional = functional(r.DashboardJourneys)
+	}
 	return r
 }
 
@@ -125,7 +147,7 @@ func targeted(spec string, m *selectionMap) (result, error) {
 	if len(picked) == 0 {
 		return result{}, fmt.Errorf("no kind scenario named; valid scenarios: %s", strings.Join(valid, " "))
 	}
-	r := result{Targeted: true, Reason: "dispatched for kind scenarios " + spec, EngineShards: []string{}, VitestRelated: []string{"none"}, DashboardE2E: []legShard{}}
+	r := result{Targeted: true, Reason: "dispatched for kind scenarios " + spec, EngineShards: []string{}, VitestRelated: []string{"none"}, DashboardE2E: []legShard{}, Functional: []legShard{}}
 	r.KindGroups, r.KindOwn = narrow(picked, m)
 	return r, nil
 }
@@ -148,7 +170,7 @@ func fullReason(changed []string, ev event, m *selectionMap) string {
 }
 
 func everything(m *selectionMap, reason string) result {
-	r := result{All: true, Reason: reason, EngineShards: []string{"app", "rest"}, DashboardE2E: m.Dashboard.E2E}
+	r := result{All: true, Reason: reason, EngineShards: []string{"app", "rest"}, DashboardE2E: m.Dashboard.E2E, Functional: functional(nil)}
 	r.KindGroups = m.Kind.Groups
 	r.KindOwn = m.Kind.Own
 	return r
@@ -410,4 +432,93 @@ func dashboardJourneys(changed []string, idx *index, m *selectionMap) []string {
 	}
 	slices.Sort(ucs)
 	return ucs
+}
+
+// fnLeg is a sharded browser suite over the built demo: Of shards in a full
+// run, PR of them in a pull request's sample.
+type fnLeg struct {
+	Leg    string
+	Of, PR int
+}
+
+// functionalLegs are dashboard-functional's legs, in matrix order. The
+// crawl's slice is every Of-th route width (crawl.mjs), so each of its 48
+// shards is two of the old 96: about 26 minutes at the heaviest, inside the
+// step's 35. Each journeys shard is two of the old 12. The detectors stay on
+// 16, where the heaviest shard already takes 40 minutes.
+var functionalLegs = []fnLeg{{"gate", 1, 1}, {"crawl", 48, 6}, {"journeys", 6, 2}, {"detectors", 16, 2}}
+
+// Pull request samples (sample): at most prKindGroups kind groups and one
+// dashboard-e2e shard per leg.
+const (
+	prKindGroups = 8
+	prE2EPerLeg  = 1
+)
+
+// functional is dashboard-functional's matrix: every shard of every leg, but
+// no journeys when no journey walks what the change alters (journeys "none").
+func functional(journeys []string) []legShard {
+	out := []legShard{}
+	for _, l := range functionalLegs {
+		if l.Leg == "journeys" && journeys != nil && len(journeys) == 0 {
+			continue
+		}
+		for i := 1; i <= l.Of; i++ {
+			out = append(out, legShard{Leg: l.Leg, Shard: i, Of: l.Of})
+		}
+	}
+	return out
+}
+
+// sample cuts a pull request's heavy suites to a deterministic sample: a few
+// shards of each dashboard-functional leg, one dashboard-e2e shard per leg and
+// at most prKindGroups kind groups, spread evenly from an offset the pull
+// request's number picks. The merge queue, the schedule, a dispatch and the
+// Version PR run the whole selection, so every selected shard still gates
+// every merge.
+func sample(r result, ev event) result {
+	if ev.Name != "pull_request" || ev.VersionPR || r.Targeted {
+		return r
+	}
+	r.Sampled = true
+	r.KindGroups = pick(r.KindGroups, prKindGroups, ev.PR)
+	r.DashboardE2E = perLeg(r.DashboardE2E, func(string) int { return prE2EPerLeg }, ev.PR)
+	r.Functional = perLeg(r.Functional, func(leg string) int {
+		i := slices.IndexFunc(functionalLegs, func(l fnLeg) bool { return l.Leg == leg })
+		return functionalLegs[i].PR
+	}, ev.PR)
+	return r
+}
+
+// perLeg picks k(leg) of each leg's shards, keeping the legs in order.
+func perLeg(shards []legShard, k func(string) int, seed int) []legShard {
+	out := []legShard{}
+	for i := 0; i < len(shards); {
+		j := i
+		for j < len(shards) && shards[j].Leg == shards[i].Leg {
+			j++
+		}
+		out = append(out, pick(shards[i:j], k(shards[i].Leg), seed)...)
+		i = j
+	}
+	return out
+}
+
+// pick is k of xs, evenly spaced from the offset seed, in their order; all of
+// xs when k covers them.
+func pick[T any](xs []T, k, seed int) []T {
+	n := len(xs)
+	if k >= n {
+		return xs
+	}
+	idx := make([]int, 0, k)
+	for i := range k {
+		idx = append(idx, (seed+i*n/k)%n)
+	}
+	slices.Sort(idx)
+	out := make([]T, 0, k)
+	for _, i := range idx {
+		out = append(out, xs[i])
+	}
+	return out
 }
