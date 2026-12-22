@@ -511,6 +511,12 @@ const (
 	// GatewayNotRunning: the gateway a route goes through does not run in an
 	// environment the service runs in yet (cold test r14 B3, a dashboard check).
 	GatewayNotRunning Code = "GatewayNotRunning"
+	// WorkloadNeedsTls: a certificate on a block the app connects to that
+	// changes the app's workload (cold test 16 C1, a dashboard check).
+	WorkloadNeedsTls Code = "WorkloadNeedsTls"
+	// GatewayCertMissing: an address through a shared gateway that no
+	// certificate of the gateway covers (cold test 16 C1, a dashboard check).
+	GatewayCertMissing Code = "GatewayCertMissing"
 	// NoBackup: a database that keeps no backup in an environment (cold test
 	// r14 C5, a dashboard check).
 	NoBackup Code = "NoBackup"
@@ -906,5 +912,7 @@ var catalog = []Entry{
 	{Code: StateStillStateless, Family: FamilyInfo, Warning: true, Meaning: "Pacto checked the contract's state against the offerings the change adds and it adds one that keeps data (a database, a bucket or a volume) while state still declares a stateless service with ephemeral durability", Next: "if the service keeps its data there, say so in the same change: edit {\"stores_data\": true, \"data_survives_restart\": true} (--set stores_data=true --set data_survives_restart=true); if it only reads and writes through it, keep state as it is. A state change is breaking, so that edit raises the version to the next major and a consumer whose range stops below it needs a new range", MCP: "pacto_block_plan"},
 	{Code: HostNeedsDnsRecord, Family: FamilyInfo, Warning: true, Meaning: "Pacto checked the host a certificate or a route serves and Pacto creates no DNS record for it, so the address answers only once a DNS record points the host at the gateway", Next: "ask the platform team for a DNS record that points the host at the gateway, or serve a host under the gateway's base domain", MCP: "pacto_fleet_get"},
 	{Code: GatewayNotRunning, Family: FamilyInfo, Warning: true, Meaning: "Pacto checked where the gateway a route goes through runs and it does not run yet in an environment the service runs in, so the route's address does not answer there", Next: "deliver the gateway to that environment first, or route through a gateway that runs there", MCP: "pacto_fleet_get"},
+	{Code: WorkloadNeedsTls, Family: FamilyInfo, Warning: true, Meaning: "Pacto checked a certificate on a block the app connects to, and the app's workload must mount its CA and read its TLS variables before the connection verifies it", Next: "apply the workload change the dashboard lists, which mounts the certificate's ca.crt and sets the connection's TLS variables", MCP: "pacto_fleet_get"},
+	{Code: GatewayCertMissing, Family: FamilyInfo, Warning: true, Meaning: "Pacto checked the address a route serves through a shared gateway and no certificate of the gateway covers it, so HTTPS fails for that address", Next: "ask the owner of the gateway for a certificate that covers the address, or serve an address one of its certificates covers", MCP: "pacto_fleet_get"},
 	{Code: NoBackup, Family: FamilyInfo, Warning: true, Meaning: "Pacto checked the database's backups in an environment and it keeps none there: no backup policy and no backup bucket, so its data cannot be restored if it is lost", Next: "attach a backup to the database, or set a backup bucket for point-in-time restore", MCP: "pacto_fleet_get"},
 }
