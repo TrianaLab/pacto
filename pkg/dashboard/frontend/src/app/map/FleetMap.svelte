@@ -6,6 +6,8 @@
   // service's neighbourhood (scenes.ts neighbourhood). Both share the controls (Search, Group by, Show, Only problems,
   // Security) and the problems beside the drawing, filtered to what it shows: the whole fleet, or the focused service
   // and its neighbours. Controls write the address, so reload, back and share keep the view.
+  import { failureOf } from '../data/errors.ts';
+  import LoadError from '../kit/LoadError.svelte';
   import { onMount, onDestroy, untrack, type Snippet } from 'svelte';
   import IsoStage from '../iso/IsoStage.svelte';
   import QSuggest from './QSuggest.svelte';
@@ -420,7 +422,8 @@
       {/if}
     {/if}
     {#if S}<IsoStage cls="iso-fleet by-state" label="Neighbourhood of {S.name}" up={svc ? 'Home' : 'Whole fleet'} crumb={crumb3} onUp={up} {build}>{#snippet tools()}<button type="button" class="btn sm" id="map-fs" aria-keyshortcuts="f" onclick={toggleFs}>{fs ? '← Exit full screen' : 'Full screen'}</button>{/snippet}</IsoStage>
-    {:else if !answer && store.error}<p class="empty" role="alert">Pacto could not read the fleet: {store.error}</p>{:else if !answer}<p class="empty" role="status" aria-busy="true">Reading the fleet…</p>{/if}
+    {:else if !answer && store.error}<!-- R4-26 (RC24): a failed read is the one LoadError, its cause and Try again -->
+    <div class="empty" role="alert"><b>Pacto could not read the fleet.</b> <LoadError f={failureOf(store.error)} /></div>{:else if !answer}<p class="empty" role="status" aria-busy="true">Reading the fleet…</p>{/if}
     <div class="visually-hidden" aria-live="polite" id="live">{focusLive || (S || svc ? '' : `${LEVEL_NAMES[lv]} level${zoomSaid ? ', ' + zoomSaid : ''}`)}</div>
   </div>
   </div>

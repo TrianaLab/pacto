@@ -6,7 +6,7 @@
   import { untrack } from 'svelte';
   import { live } from '../lib/live.svelte.ts';
   import type { Component } from 'svelte';
-  import type { Resolved, Missing } from './router.ts';
+  import type { Resolved, Missing, Route } from './router.ts';
   import { titleFromPage } from './ui.svelte.ts';
   // Page not found is its own chunk (with PageHeader): the first load carries only what every page needs
   const NotYet = () => import('./NotYet.svelte');
@@ -21,6 +21,12 @@
   import { unknownParams, without, newRead, refusedParams, refuseParam } from './data/urlParams.ts';
   import { badValues } from './router.ts';
   import { human } from './kit/human.ts';
+  import { SECTION_LABEL, navKey } from './ui.svelte.ts';
+  // the page's title and trail while its read failed (R4-26): the object the address names ('Stage payments-service prod'),
+  // else its section
+  const NOUN: Record<string, string> = { services: 'Service', stages: 'Stage', teams: 'Team', people: 'Person', domains: 'Domain', externals: 'External system', clusters: 'Cluster', offerings: 'Offering', 'golden-paths': 'Golden path', vulnerabilities: 'Vulnerability', targets: 'Target', sources: 'Data source', repositories: 'Repository' };
+  const errTitle = (r: Route) => { const [a, ...rest] = r.seg; return a && NOUN[a] && rest.length ? `${NOUN[a]} ${rest.join(' ')}` : SECTION_LABEL[navKey(r.path)] ?? 'This page'; };
+  const errParts = (r: Route): [string, string?][] => (r.seg.length > 1 && NOUN[r.seg[0]] ? [[r.seg.slice(1).join(' ')]] : []);
 
   let { res }: { res: Resolved } = $props();
   // the address's parameters this page did not read, said once it has drawn and settled (U26, RC24): never applied silently
@@ -130,6 +136,8 @@
   {#key res.key}<div class="page-loading" data-page-loading><Waiting say="Loading this page…" {retry} /></div>{/key}
 {:else if res.kind === 'area' && shown === res.key}
   {#if error}
+    <!-- R4-26 (RC24): a page that could not load keeps its trail and its title, so the person still knows where they are -->
+    {#await import('./kit/Crumb.svelte') then C}<C.default parts={errParts(res.route)} />{/await}{#await import('./PageHeader.svelte') then H}<H.default title={errTitle(res.route)} stamp={false} ask={null} />{/await}
     <div class="empty" data-page-error><b>This page could not load.</b><LoadError f={error} {retry} /></div>
   {:else if gone}
     {#await NotFound() then N}<N.default kind={gone.kind} name={gone.name} back={gone.back} add={gone.add} />{/await}

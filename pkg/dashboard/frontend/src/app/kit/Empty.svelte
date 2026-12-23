@@ -7,7 +7,8 @@
   import type { Snippet } from 'svelte';
   import { openSearch } from '../ui.svelte.ts';
   type Act = { label: string; href?: string; onclick?: () => void };
-  let { title, name = '', why = '', act, children, ...rest }: { title: string; name?: string; why?: string; act?: Act | null; children?: Snippet; [k: `data-${string}`]: string | undefined } = $props();
+  // R4-26 (RC24): why is required, so no empty, error or not-found state is drawn without its reason
+  let { title, name = '', why, act, children, ...rest }: { title: string; name?: string; why: string; act?: Act | null; children?: Snippet; [k: `data-${string}`]: string | undefined } = $props();
 </script>
 
 <!-- the title, the reason and the actions are separate words (W30 W39: "delivered.Search Pacto" ran together) -->
