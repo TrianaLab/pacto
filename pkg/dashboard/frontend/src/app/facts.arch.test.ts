@@ -25,7 +25,7 @@ export function offends(f: string, s: string): Rule[] {
   const im = imports(s);
   if (im.some((i) => /(^|\/)data\/api\/|(^|\/)api\/[A-Za-z]+\.ts$/.test(i.from) && !/\/kit\//.test(i.from) || /(^|\/)lib\/api(\.ts)?$/.test(i.from)) || /(^|[^.\w])fetch\(/.test(s.replace(/\/\/.*$/gm, ''))) out.push('raw');
   if (f !== 'kit/acting.ts' && im.some((i) => /lib\/session/.test(i.from) && i.names.some((n) => PERM.includes(n)))) out.push('perm');
-  if (/(localStorage|sessionStorage)\.(get|set|remove)Item\([^)]*draft/i.test(s)) out.push('draft');
+  if (/(localStorage|sessionStorage)\.(get|set|remove)Item\([^)]*draft/i.test(s) || (/(localStorage|sessionStorage)\.setItem\(/.test(s) && /const \w+ = '[^']*draft[^']*';/i.test(s))) out.push('draft');
   if (/'finding'\)\}\s*fail/.test(s)) out.push('tally');
   return out;
 }
@@ -54,6 +54,7 @@ describe('the facts layer: one selector per fact (lane sources, round 5)', () =>
     expect(offends('views/x/A.svelte', "import { canChange } from '../../lib/session.svelte.ts';")).toContain('perm');
     expect(offends('kit/acting.ts', "import { canChange } from '../lib/session.svelte.ts';")).not.toContain('perm');
     expect(offends('views/x/A.svelte', "localStorage.setItem('my-draft', v)")).toContain('draft');
+    expect(offends('views/x/a.ts', "const KEY = 'pacto-canvas-draft';\nlocalStorage.setItem(KEY, v)")).toContain('draft');
     expect(offends('views/x/A.svelte', "{plural(n, 'finding')} fail")).toContain('tally');
     expect(offends('views/x/A.svelte', "import { complianceTally } from '../../data/verdict.ts';")).toEqual([]);
   });
@@ -123,7 +124,7 @@ function ALLOW_LIST(): Record<string, Entry> {
     'views/arrives/ViewRepo.svelte': ['flows', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/arrives/ViewSettings.svelte': ['flows', 'reads the raw client; moves onto the data/ selector of its fact; decides a permission itself; reads the one permission selector (kit/acting.ts)', ['raw', 'perm']],
     'views/arrives/ViewVuln.svelte': ['flows', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
-    'views/arrives/canvas.ts': ['builder', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
+    'views/arrives/canvas.ts': ['builder', 'reads the raw client; moves onto the data/ selector of its fact; keeps the canvas draft outside data/draftStore.ts (draftStore kind canvas, R5-14)', ['raw', 'draft']],
     'views/arrives/index.ts': ['flows', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/arrives/review.ts': ['builder', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/changes/AggDiff.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],

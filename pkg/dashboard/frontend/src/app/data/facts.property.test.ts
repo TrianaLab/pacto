@@ -61,3 +61,26 @@ describe('facts: a change on its way is pending on its object everywhere (RC03, 
     expect(other.pendingOfKind('offering').map((p) => p.name)).toEqual(['pg-small']);
   });
 });
+
+// R5-14 (RC46): for every draft kind the store keeps, removing a draft goes through the one removal (10 s Undo), names a
+// proposal of it that still waits, and Undo puts the draft back whole
+import * as drafts from './draftStore.ts';
+import { removeDraft } from './facts.ts';
+import { ui } from '../ui.svelte.ts';
+import { undoAct } from '../kit/acting.ts';
+describe('facts: a draft is removed only through the one removal (RC46)', () => {
+  beforeEach(() => { localStorage.clear(); resetPending(); ui.act = null; });
+  it.each(Object.keys(drafts.DRAFT_KINDS))('%s: removed with Undo, its waiting proposal named', async (kind) => {
+    drafts.save(kind, 'x', { name: 'x', items: ['a'] }, { rev: 'r1' });
+    const t = drafts.read(kind, 'x')!.target;
+    vi.spyOn(api, 'blockDraftAsk').mockResolvedValue({ id: 'd9', kind: t.kind, name: t.name } as never);
+    vi.spyOn(api, 'blockDrafts').mockResolvedValue({ drafts: [{ id: 'd9', kind: t.kind, name: t.name }] } as never);
+    await write('blockDraftAsk', { kind: t.kind, name: t.name } as never);
+    const said = removeDraft(kind, 'x');
+    expect(drafts.read(kind, 'x')).toBeNull();
+    expect(said).toMatch(/still waits/);
+    expect(ui.act?.msg).toBe(said);
+    await undoAct();
+    expect(drafts.read(kind, 'x')?.value).toEqual({ name: 'x', items: ['a'] });
+  });
+});
