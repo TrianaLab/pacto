@@ -1,4 +1,5 @@
 <script lang="ts">
+  import * as drafts from '../../data/draftStore.ts';
   import { may } from '../../kit/acting.ts';
   import { send } from '../../data/write.ts';
   import { identity } from '../../kit/human.ts';
@@ -169,7 +170,8 @@
   // Let it propose (#600 M16 phase 11): the same edit at the propose level, opened on its review, so publishing it is one click
   const editAgent = (g: BlockView, mode = '') => {
     const v = g.values ?? {};
-    try { sessionStorage.setItem('pacto-cf-agent', JSON.stringify({ name: g.name, edit: g.name, mode: mode || agentLevelOf(v.tools), ids: idsOf(g).join(', '), envs: Array.isArray(v.environments) ? (v.environments as unknown[]).map(String) : [] })); } catch { /* storage off: the form opens with the name alone */ }
+    // the agent access form's draft, in the one draft store (data/draftStore.ts), prefilled with the grant as published
+    drafts.save('wizard', 'agent', { name: g.name, edit: g.name, mode: mode || agentLevelOf(v.tools), ids: idsOf(g).join(', '), envs: Array.isArray(v.environments) ? (v.environments as unknown[]).map(String) : [] });
     location.hash = cfHref('agent', mode ? 4 : 1, { edit: g.name, back: '#/settings/agents' });
   };
   const idsOf = (g: BlockView) => (Array.isArray(g.values?.identities) ? (g.values.identities as unknown[]).map(String) : []);

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import * as drafts from '../../data/draftStore.ts';
   import Act from '../../kit/Act.svelte';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   import { proposalOf } from '../../kit/propose.ts';
@@ -22,7 +23,6 @@
 
   type Draft = { name: string; mode: string; envs: string[]; ids: string; edit: string };
   const DEF: Partial<Draft> = { mode: 'read', name: 'agents-read-only' };
-  const KEY = (g: string) => 'pacto-cf-' + g;
   const fresh = (): Draft => ({ name: '', mode: 'read', envs: [], ids: '', edit: '', ...DEF });
   // An edit names its target and the page it came from in the address (?edit=<name>&back=#/...): a stored draft is used
   // only for the flow the address names, so a new flow never opens as an old edit (#600 M15l).
@@ -32,7 +32,7 @@
   const backLabel = $derived(back.startsWith('#/settings') ? 'Back to Settings' : back.startsWith('#/delivery') ? 'Back to Delivery' : 'Back to your platform');
   // ?mode= (Welcome's "Propose changes") starts a new agent access at that level
   function load(g: string): Draft {
-    let x: Draft; try { x = { ...fresh(), ...cfDraftFor(JSON.parse(sessionStorage.getItem(KEY(g)) || '{}'), addrOf().get('edit') ?? '') }; } catch { x = fresh(); }
+    let x: Draft; try { x = { ...fresh(), ...cfDraftFor(drafts.read<Partial<Draft>>('wizard', g)?.value ?? {}, addrOf().get('edit') ?? '') }; } catch { x = fresh(); }
     const m = addrOf().get('mode');
     if (!x.edit && m && m in AGENT_LEVELS && m !== x.mode) { x.mode = m; if (x.name === DEF.name) x.name = `agents-${m === 'propose' ? 'propose' : 'read-only'}`; }
     return x;
@@ -69,8 +69,8 @@
   const plans = $derived(flow.plans);
   const busy = $derived(flow.busy);
   const published = $derived(flow.published.map((x) => x.ref).join(', '));
-  // the draft lives in the session until it is published: then it is forgotten, so the next flow starts empty
-  $effect(() => { const snap = $state.snapshot(d); try { if (published) sessionStorage.removeItem(KEY(goal)); else sessionStorage.setItem(KEY(goal), JSON.stringify(snap)); } catch { /* storage off: the draft lives for this page */ } });
+  // the draft lives in the one draft store (data/draftStore.ts) until it is published: then it is forgotten, so the next flow starts empty
+  $effect(() => { const snap = $state.snapshot(d); if (published) drafts.clear('wizard', goal); else drafts.save('wizard', goal, snap); });
   // Plan again numbers each plan, so a plan that comes back the same still shows it ran again
   let plannedAt = $state(''), planN = $state(0);
   const preview = () => flow.preview().finally(() => { plannedAt = localTime(Date.now()); planN++; });

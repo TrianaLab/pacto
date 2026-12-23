@@ -12,9 +12,10 @@ import { forget } from '../../data/core.ts';
 import { mapOf, gateLift, type PlatformMap } from '../../data/api/arrives.ts';
 import { SETI } from '../../data/api/settings.ts';
 import { route as resolve, type Route } from '../../router.ts';
+import * as drafts from '../../data/draftStore.ts';
 
 const apps: ReturnType<typeof mount>[] = [];
-afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); ui.dialog = null; document.body.innerHTML = ''; sessionStorage.clear(); forget(); vi.restoreAllMocks(); });
+afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); ui.dialog = null; document.body.innerHTML = ''; (sessionStorage.clear(), localStorage.clear()); forget(); vi.restoreAllMocks(); });
 const settle = async () => { for (let i = 0; i < 8; i++) { await tick(); await Promise.resolve(); await new Promise((r) => setTimeout(r, 0)); } flushSync(); };
 const at = (hash: string) => { const r = resolve(hash); if (r.kind !== 'area') throw new Error(hash); return r.route as Route; };
 const meta = { asOf: '2026-12-05T10:00:00Z', completeness: 'complete' };
@@ -39,7 +40,7 @@ const open = async (type: string, env: typeof ENV = ENV, pol: unknown[] = []) =>
   if (type) { await vi.waitFor(() => expect(g.querySelector(`[data-gopen="web|${type}"]`)).not.toBeNull()); g.querySelector<HTMLButtonElement>(`[data-gopen="web|${type}"]`)!.click(); await settle(); }
   return g.querySelector<HTMLElement>('.mt-card')!;
 };
-const draft = () => JSON.parse(sessionStorage.getItem('pacto-ladder-draft') ?? 'null');
+const draft = () => (drafts.read('platform-map', 'platform')?.value ?? null) as ReturnType<typeof JSON.parse>;
 
 describe('a gate on a step', () => {
   it('opens Edit gate prefilled with its rule and puts the edit in the draft', async () => {
