@@ -747,9 +747,12 @@ export function waitingDraft(svc: string, by = ''): { at?: string; changes: numb
 // a start, sorted by group and name
 // model: the isometric model the item stands as on the room, drawn beside its name
 // sum: its one-line summary, the words its Offerings card shows (cold test 2 M1)
+// R4-04 (RC02): the Add list reads the one availability answer Offerings reads (an offering you may not request folds
+// under Not available to you there), so it never offers what the catalog says you cannot have
+export const NOT_YOURS = 'not available to you: ask its team for access from its Offerings page';
 export type PaletteItem = { key: string; label: string; group: string; model: string; offering?: string; gp?: Gp; muted?: string; words?: string; sum?: string };
 export function paletteOf(offs: readonly Off[], gps: readonly Gp[]): PaletteItem[] {
-  const out: PaletteItem[] = offs.map((o) => { const model = offModel(o, o.n), group = groupOf(o); return { key: `off:${o.n}`, label: o.n, sum: o.summary, group, model, offering: o.n, words: [o.n, group, o.fam, o.cat, o.summary, SYN[model], SYN[o.n]].filter(Boolean).join(' ').toLowerCase(), ...(o.prov === 'inferred' ? { muted: 'not offered yet' } : {}) }; });
+  const out: PaletteItem[] = offs.map((o) => { const model = offModel(o, o.n), group = groupOf(o); return { key: `off:${o.n}`, label: o.n, sum: o.summary, group, model, offering: o.n, words: [o.n, group, o.fam, o.cat, o.summary, SYN[model], SYN[o.n]].filter(Boolean).join(' ').toLowerCase(), ...(o.prov === 'inferred' ? { muted: 'not offered yet' } : o.requestable === false ? { muted: NOT_YOURS } : {}) }; });
   for (const g of gps) out.push({ key: `gp:${g.n}`, label: g.n, sum: g.summary, group: 'Golden paths', model: 'service', gp: g, ...(g.prov === 'inferred' ? { muted: 'not accepted yet' } : {}) });
   return out.sort((a, b) => a.group.localeCompare(b.group) || a.label.localeCompare(b.label));
 }

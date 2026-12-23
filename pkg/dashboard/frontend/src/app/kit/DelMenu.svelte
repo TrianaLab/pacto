@@ -38,8 +38,10 @@
   const mayRemove = (i: DelItem) => { const o = ownerOf([i]); return !o || canChange(o); };
   const asks = $derived(asksOf(items));
   let x = $state<DelItem | null>(null);
-  const flow = createBlockFlow(() => (x?.change ? [x.change] : []));
-  const after = createBlockFlow(() => (x?.then ? [x.then] : []), { named: true });
+  // the removal itself is offered only to whom the one decision lets publish it; anyone else asks through the owner line's
+  // ask (a draft), so these flows never turn into a proposal of their own (R4-04)
+  const flow = createBlockFlow(() => (x?.change ? [x.change] : []), { propose: () => '' });
+  const after = createBlockFlow(() => (x?.then ? [x.then] : []), { named: true, propose: () => '' });
   let actErr = $state<RefusalT | null>(null);
   let acting = $state(false);
   let done = $state('');

@@ -293,7 +293,9 @@
   }
   // one Review and publish: what plans now, then, right after it publishes and in the same change set, the edges of the
   // services it created (their claims, routes and attachments), planned against the revisions it published
-  const flow = createBlockFlow(changes, { named: true, set: true, then: (done) => changesOf(c, offs, { ...refs, ...Object.fromEntries((done.steps ?? []).filter((x) => x.status === 'published' && x.name && x.ref).map((x) => [x.name!, x.ref!])) }, where).later });
+  // R4-04 (RC02): a published service's owner decides who publishes: the page's owner line, Review's Who publishes and the
+  // verb read the one decision (a person on another team sends it to them as a draft)
+  const flow = createBlockFlow(changes, { named: true, set: true, owner: () => (me && node(c, me.id)?.pub ? (node(c, me.id)?.base?.owner ?? owners[me.name] ?? '') : ''), then: (done) => changesOf(c, offs, { ...refs, ...Object.fromEntries((done.steps ?? []).filter((x) => x.status === 'published' && x.name && x.ref).map((x) => [x.name!, x.ref!])) }, where).later });
   // one item an action (an attachment with the claim it brings), each claim with the environments it reaches; once
   // planned, the service's first item says the version it goes to
   // the gateways a drafted route goes through: who owns each and where its Stages run, said with the route (cold test 2, C8)

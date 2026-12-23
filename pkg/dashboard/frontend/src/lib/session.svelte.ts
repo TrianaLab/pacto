@@ -104,6 +104,24 @@ export function accessOf(s: Session | null, c: DeliveryCaller | null, owner: str
   return { may: 'propose', why: a.agent ? 'Agents propose changes; a person publishes them.' : `Only team ${who} changes it: your change goes to them as a draft they review.`, who };
 }
 export const access = (owner: string): Access => accessOf(session.data, session.caller, owner, session.loaded);
+/**
+ * decide (unified audit round 4, R4-04, RC02): the one answer per person, object and change, decided before a flow
+ * starts, that every page sentence, Add list, Review 'Who publishes', verb and done state renders from:
+ *   publish  the person publishes it themselves
+ *   draft    it goes to team who as a draft they review (a person on another team, or an agent)
+ *   denied   the person changes nothing (view-only, or Pacto is still reading who they are): who can act, and the ask
+ * owner: the team that owns the object ('' when Pacto reads none: the server decides, publish). A platform object's
+ * owner is team platform (ownerOfKind).
+ */
+export type Decision = { mode: 'publish' | 'draft' | 'denied'; who: string; why: string };
+export const PLATFORM_KINDS = ['offering', 'golden-path', 'golden path', 'ladder', 'environment', 'gate', 'policy', 'producer', 'cluster', 'source', 'catalog', 'settings', 'adapter', 'interface', 'agent-access', 'placement', 'xrd'] as const;
+export const ownerOfKind = (kind: string, owner = '') => owner || ((PLATFORM_KINDS as readonly string[]).includes(kind) ? PLATFORM : '');
+export function decideOf(s: Session | null, c: DeliveryCaller | null, owner: string, loaded = true): Decision {
+  if (!owner) return { mode: 'publish', who: '', why: '' };
+  const a = accessOf(s, c, owner, loaded);
+  return { mode: a.may === 'change' ? 'publish' : a.may === 'propose' ? 'draft' : 'denied', who: a.who, why: a.why };
+}
+export const decide = (owner: string): Decision => decideOf(session.data, session.caller, owner, session.loaded);
 /** viewOnly: who acts may change nothing anywhere (the shell's one "You have view-only access" line, the to-do counts). */
 export const viewOnlyOf = (s: Session | null, c: DeliveryCaller | null, loaded = true): boolean => accessOf(s, c, '\u0000', loaded).may === 'view';
 export const viewOnly = (): boolean => viewOnlyOf(session.data, session.caller, session.loaded);
