@@ -993,6 +993,13 @@ func TestServiceScratchStartFromFolder(t *testing.T) {
 	if _, err := k.PlanChange(t.Context(), c); refusalOf(t, err).Code != refusal.ArgumentInvalid || !strings.Contains(refusalOf(t, err).Message, "no folder") {
 		t.Fatalf("a missing folder: %v", err)
 	}
+	// a folder init cannot read (an organization catalog that is not pinned) is refused on the folder's path
+	bad := NewService(nil, nil)
+	bad.ExternalCatalogRef = "not a ref"
+	c.Start.Scratch.Dir = dir
+	if _, err := bad.BlockKernel().PlanChange(t.Context(), c); refusalOf(t, err).Code != refusal.ArgumentInvalid || refusalOf(t, err).Path != "start.scratch.dir" {
+		t.Fatalf("an unreadable init: %v", err)
+	}
 }
 
 // TestBlockRegistryListRefusesWhatItCannotRead: a listing with no registry
