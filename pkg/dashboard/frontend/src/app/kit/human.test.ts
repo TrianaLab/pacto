@@ -9,6 +9,8 @@ describe('human', () => {
     ['oidc:alice@example.com', 'alice@example.com'], ['agent:refunds-agent', 'refunds-agent (agent)'], ['system:serviceaccount:agents:pay-agent', 'pay-agent (agent)'],
     ['payments-restart-50-restart', 'Restart of payments'], ['payments-freeze-42-freeze', 'Freeze of payments'],
     ['payments-service', 'payments-service'], ['Already words.', 'Already words.'], ['GitHub', 'GitHub'],
+    // W28 W39: acronyms stay capitals, media types and snake enums read as words
+    ['AWS_RDS', 'AWS RDS'], ['issuerURL', 'issuer URL'], ['application/vnd.oci.image.manifest.v1+json', 'OCI image manifest'], ['not_affected', 'not affected'], ['vendor-api', 'vendor API'],
   ])('%s reads %s', (raw, want) => expect(human(raw)).toBe(want));
   it('keeps both sides of on behalf of', () => expect(identity('agent:refunds-agent on behalf of oidc:alice@example.com')).toBe('refunds-agent (agent) on behalf of alice@example.com'));
   it('leaves a name that is no operation', () => expect(operationName('orders-service')).toBe('orders-service'));
@@ -27,6 +29,9 @@ describe('humanText (the cause renderer, U23)', () => {
     expect(humanText('INTERFACE_PROTOCOL_MISMATCH: api speaks grpc, observed by oidc:carol@x.io after payments-restart-50-restart'))
       .toBe('interface protocol mismatch: api speaks grpc, observed by carol@x.io after Restart of payments');
     expect(humanText('Readiness below 80')).toBe('Readiness below 80');
+    // W28: a camelCase enum mid-sentence and a media type read as words; a path stays
+    expect(humanText('the target is notFound, so its application/vnd.oci.image.manifest.v1+json is missing')).toBe('the target is not found, so its OCI image manifest is missing');
+    expect(humanText('openapi.paths stays')).toBe('openapi.paths stays');
   });
 });
 
