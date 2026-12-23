@@ -250,6 +250,14 @@ export function checkCount(gs: readonly { type?: string; block?: string; stages?
   return { platform, services, text: `${platform + services}`,
     said: platform || !services ? `${platform} platform ${platform === 1 ? 'gate' : 'gates'}${services ? ` + ${services} added by services` : ''}` : `${services} ${services === 1 ? 'gate' : 'gates'} added by services` };
 }
+// stepGates (R6-05, RC10): the one evaluation of a step's gates that every map marker, step fold, environment panel,
+// ladder panel, Stage page and gate dialog draws: the release gates once per name (rows, what count counts), then the
+// gates that judge a release after it lands (after, listed apart and never counted). A drawing that draws rows and after
+// and a heading that says count.text can no longer disagree ("6 platform gates" over 8 chips).
+export function stepGates<G extends { type?: string; block?: string; stages?: number; platform?: boolean }>(gs: readonly G[]): { rows: G[]; after: G[]; count: CheckCount } {
+  const s = splitChecks(gs);
+  return { rows: [...s.platform, ...s.services], after: s.after, count: checkCount(gs) };
+}
 // A step's mark on the platform map (U11): ◆ the gates the platform map declares, ◇ those services added on their Stages,
 // each drawn only when there is one, so the mark says what the step's card lists under each heading
 export const diamonds = (c: CheckCount): string => [c.platform || !c.services ? `◆ ${c.platform}` : '', c.services ? `◇ ${c.services}` : ''].filter(Boolean).join(' ');

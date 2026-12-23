@@ -63,6 +63,8 @@ export function effectiveOf(g: Pick<Gate, 'type' | 'rule' | 'block'>, v?: Record
     case 'waves': { const n = typeof v?.waves === 'number' ? v.waves : Number(g.rule.match(/(\d+) waves/)?.[1] ?? NaN); return Number.isNaN(n) ? 'unknown' : `${n} waves`; }
     case 'budget': { const n = num(g.rule); return n ? `${n}% left` : 'unknown'; }
     case 'soak': return g.rule.match(/\d+\s*\w+/)?.[0] ?? 'unknown';
+    // R6-05: a change window reads its days, hours and time zone, never "on"
+    case 'window': { const days = Array.isArray(v?.days) ? (v.days as string[]).join(', ') : '', hours = typeof v?.hours === 'string' ? v.hours : '', tz = typeof v?.timezone === 'string' ? `(${v.timezone})` : ''; return [days, hours, tz].filter(Boolean).join(' ') || g.rule || 'unknown'; }
     default: return 'on';
   }
 }
