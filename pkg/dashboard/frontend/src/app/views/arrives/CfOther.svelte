@@ -6,7 +6,7 @@
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   import { proposalOf } from '../../kit/propose.ts';
   import { PLATFORM, actor } from '../../../lib/session.svelte.ts';
-  import { api } from '../../../lib/api.ts';
+  import { listBlocks, CF_STEPS, cfHref, cfDraftFor, slugName, type PlatformMap, toYaml } from '../../data/flows/reads.ts';
   // cfStep1..cfStep4 for agent access (#600, M12d): let agents act. Each step draws the fields over what Pacto reads (the
   // environments of the platform map) and Review and publish plans the draft through POST /api/block/plan as its block
   // kind, agent-access. The kernel answers each plan; a refusal is shown with its code, never as a success. Environments
@@ -14,9 +14,7 @@
   import AgentPrompt from '../../AgentPrompt.svelte';
   import { plural, localTime } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
-  import { CF_STEPS, cfHref, cfDraftFor, slugName, type PlatformMap } from '../../data/api/arrives.ts';
   import { AGENT_LEVELS, AGENT_TOOLS, type AgentLevel } from '../../kit/vocab.ts';
-  import { toYaml } from '../../data/api/delivery.ts';
   import type { CodeSpec, PromptSpec } from '../../ui.svelte.ts';
 
   // What the page's rail and Code show for this draft: CfView draws them beside the steps.
@@ -27,7 +25,7 @@
   // of the name this flow makes is added to, never replaced by a second document (R5-30, RC58)
   // ponytail: one page of 100 grants; page through them when an installation holds more
   let grants = $state<{ name: string; ids: string[]; tools: number; values: Record<string, unknown> }[]>([]);
-  void api.blockList({ kind: 'agent-access', pageSize: 100 }).then((l) => { grants = (l.blocks ?? []).map((b) => { const v = (b.values ?? {}) as { identities?: string[]; tools?: string[] }; return { name: b.name, ids: v.identities ?? [], tools: v.tools?.length ?? 0, values: (b.values ?? {}) as Record<string, unknown> }; }); }, () => {});
+  void listBlocks({ kind: 'agent-access', pageSize: 100 }).then((l) => { grants = (l.blocks ?? []).map((b) => { const v = (b.values ?? {}) as { identities?: string[]; tools?: string[] }; return { name: b.name, ids: v.identities ?? [], tools: v.tools?.length ?? 0, values: (b.values ?? {}) as Record<string, unknown> }; }); }, () => {});
 
   type Draft = { name: string; mode: string; envs: string[]; ids: string; edit: string };
   // the name starts as a suggestion that follows the level (agents-read-only, agents-propose), shown as the field's

@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import type { BlockDetail } from '../../lib/api.ts';
+  import { type BlockDetail, readBlock } from '../data/flows/reads.ts';
   // The setup as pacto block get --setup prints it: the steps, the agent prompt and the post-setup check. Copy all gives
   // exactly this text, so the page and the terminal never disagree.
   export const setupText = (d: Pick<BlockDetail, 'steps' | 'agentPrompt' | 'readiness'>) =>
@@ -12,7 +12,6 @@
   // setupPanel() (#600, C0 F14/F18): how to set a block up, one tab per provider its bundle ships steps for,
   // read from GET /api/block/get?detail=setup (the kernel's one setup loader). Steps are shown as text, never as markup.
   // The post-setup check names the readiness claims; whether they hold is unknown until their evidence arrives.
-  import { api } from '../../lib/api.ts';
   import { copyText } from '../ui.svelte.ts';
   import Cli from './Cli.svelte';
   let { ref, tool = '' }: { ref: string; tool?: string } = $props();
@@ -22,7 +21,7 @@
   let failed = $state('');
   $effect(() => {
     const r = ref; provs = null; doc = null; failed = '';
-    api.blockGet({ ref: r }).then((s) => {
+    readBlock({ ref: r }).then((s) => {
       provs = s.setup ?? [];
       let saved = ''; try { saved = localStorage.getItem(PROV_KEY) ?? ''; } catch { /* storage off */ }
       prov = provs.includes(saved) ? saved : provs[0] ?? '';
@@ -31,7 +30,7 @@
   $effect(() => {
     const p = prov; if (!p) return;
     doc = null; failed = '';
-    api.blockGet({ ref, detail: 'setup', provider: p }).then((d) => (doc = d)).catch((e) => (failed = String(e?.message ?? e)));
+    readBlock({ ref, detail: 'setup', provider: p }).then((d) => (doc = d)).catch((e) => (failed = String(e?.message ?? e)));
   });
   const pick = (p: string) => { prov = p; try { localStorage.setItem(PROV_KEY, p); } catch { /* storage off: this page only */ } };
 </script>

@@ -8,11 +8,10 @@
   // interface's and each adapter's own actions through act and foot.
   import type { Snippet } from 'svelte';
   import { detailHref, plural } from '../../kit/kit.ts';
-  import { confOf, confWords, providedBy, kindLabel, type Implementation, type Provided } from '../../data/api/canonical.ts';
+  import { confOf, confWords, providedBy, kindLabel, type Implementation, type Provided, knownAccounts, accountWords, type KnownAccount } from '../../data/flows/reads.ts';
   import Station from '../../kit/Station.svelte';
   // an adapter's name reads in words, as a schema key does (flow audit B6: awsRds once read as a label)
   import { labelOf } from '../../kit/SchemaForm.svelte';
-  import { knownAccounts, accountWords, type KnownAccount } from '../../data/api/identity.ts';
   import { BUILD_LEVELS } from '../../kit/vocab.ts';
   // U28: in Build (act given), each part names its level from the one table in plain words (cold test 17 C7: no level
   // numbers), so levels 3 to 5 are found where they are changed

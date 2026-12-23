@@ -14,12 +14,10 @@
   import Drawer from '../../kit/Drawer.svelte';
   import ShareCatalog from './ShareCatalog.svelte';
   import type { Route } from '../../router.ts';
-  import { kindWord } from '../../data/api/audit.ts';
+  import { kindWord, type Catalog, cfHref, repoPath, type RegistryData, type Repo, type RepoEvents, type Runs } from '../../data/flows/reads.ts';
   import type { DelItem } from '../../kit/del.ts';
-  import type { Catalog } from '../../data/api/offerings.ts';
   import { plural, asOfText, short } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
-  import { cfHref, repoPath, type RegistryData, type Repo, type RepoEvents, type Runs } from '../../data/api/arrives.ts';
 
   let { registry = null, repos = [], cur = null, events = null, ver = null, refs = null, runs = null, cat = null, catalogs = [], route = null }: { route?: Route | null; registry?: RegistryData; repos?: Repo[]; cur?: Repo | null; events?: RepoEvents; ver?: string | null; refs?: RepoEvents; runs?: Runs; cat?: Catalog | null; catalogs?: string[] } = $props();
   // delItems for build/registry: remove each catalog a block was imported from; the kernel answers what

@@ -16,13 +16,11 @@
   import Pager from '../../kit/Pager.svelte';
   import Fsegs from '../entity/Fsegs.svelte';
   import { fmt, plural, withQ, detailHref, pageParam } from '../../kit/kit.ts';
-  import { facetsOf, groupsOf, famLabel } from '../../data/api/canonical.ts';
+  import { facetsOf, groupsOf, famLabel, offeringCounts, offeringCountSaid, factsOf, withFacts, worksInText, requestHref, usedByText, teamOf, LIMIT, type Catalog, type Facts, type Off, fromStarter, STARTER_LABEL } from '../../data/flows/reads.ts';
   import IsoModel from '../../iso/IsoModel.svelte';
   import { kindOfOffering } from '../../iso/geo.ts';
   import { goalHref } from '../../data/goals.ts';
-  import { offeringCounts, offeringCountSaid, factsOf, withFacts, worksInText, requestHref, usedByText, teamOf, LIMIT, type Catalog, type Facts, type Off } from '../../data/api/offerings.ts';
   import { PLATFORM } from '../../../lib/session.svelte.ts';
-  import { fromStarter, STARTER_LABEL } from '../../data/api/arrives.ts';
   import { startHref, type Route } from '../../router.ts';
 
   import { pendingOfKind, pendingSaid, draftsAsked, type AskedDraft } from '../../data/facts.ts';

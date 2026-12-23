@@ -21,10 +21,9 @@
   import { promptOf } from '../../kit/prompts.ts';
   import { withQ, pathOf } from '../../kit/kit.ts';
   import { srcModel, srcFound, SRC_DOC, connectCheck, connectRules, sourceDoc, sourceName, connectCode, sourceQueryOf } from './ops.ts';
-  import { api } from '../../../lib/api.ts';
+  import { listBlocks, planChange, type readSources } from '../../data/flows/reads.ts';
   import { forget } from '../../data/core.ts';
   import { frame } from '../../data/frame.svelte.ts';
-  import type { readSources } from '../../data/api/ops.ts';
   import type { Route } from '../../router.ts';
   import SrcSetup from './SrcSetup.svelte';
   import { validation, form } from '../../kit/validation.ts';
@@ -58,7 +57,7 @@
   const sns = $derived(p.get('sns') || '*');
   // the names of the sources already connected, so a new connection is a new instance (sourceName)
   let taken = $state<string[]>([]);
-  $effect(() => { if (!p.get('edit')) void api.blockList({ kind: 'source' }).then((l) => (taken = (l.blocks ?? []).map((b) => b.name)), () => {}); });
+  $effect(() => { if (!p.get('edit')) void listBlocks({ kind: 'source' }).then((l) => (taken = (l.blocks ?? []).map((b) => b.name)), () => {}); });
   const name = $derived(k ? sourceName(k.id, p, members[0] || '', p.get('edit') ? [] : taken) : '');
   let epRef = $state<{ code: string; message: string } | null>(null);
   let epSeq = 0;
@@ -83,7 +82,7 @@
     // the endpoint's refusal: one at its path, or HostNotAllowed, which the plan may answer as a refused request
     const at = 'values.' + (doc?.ep === 'account' ? 'account' : doc?.ep);
     const mine = (rs: { code: string; path?: string; message: string }[], dig = '') => { if (my !== epSeq) return; choiceDigest = dig; epRef = doc?.ep ? rs.find((x) => x.path === at || x.code === 'HostNotAllowed') ?? null : null; };
-    api.blockPlan(untrack(change)).then((r) => mine(r.refusals ?? [], r.intentDigest ?? ''), (e) => mine([refusalOf(e)]));
+    planChange(untrack(change)).then((r) => mine(r.refusals ?? [], r.intentDigest ?? ''), (e) => mine([refusalOf(e)]));
   });
   const values = $derived(k ? sourceDoc(k.id, p, members[0] || '') : {});
   // Edit opens the source block as published: an endpoint or Secret the address does not carry is read from the newest
@@ -92,7 +91,7 @@
   $effect(() => {
     if (!p.get('edit') || !k || !doc || step !== 2 || filled === k.id + '/' + name) return;
     const want = name, kind = k.id; filled = kind + '/' + want;
-    void api.blockList({ kind: 'source', q: want }).then((l) => {
+    void listBlocks({ kind: 'source', q: want }).then((l) => {
       const v = (l.blocks ?? []).find((b) => b.name === want)?.values as Record<string, unknown> | undefined;
       if (!v || want !== name || kind !== k?.id) return;
       const add = sourceQueryOf(kind, v, p);

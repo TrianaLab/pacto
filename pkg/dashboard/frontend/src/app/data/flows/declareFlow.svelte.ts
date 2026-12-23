@@ -3,11 +3,11 @@
 // publish drawer, fresh sign-in, Who publishes and one Result, projected from the planned declaration. It plans with
 // POST /api/fleet/declare and writes through the one write path (data/write.ts fleetDeclareAccept) exactly the body it
 // planned, so no declare door keeps a modal, a verb or a done state of its own (kit/Declare.svelte draws the fields only).
-import { api, type BlockChangeBody, type BlockPlan, type BlockPublished } from '../../lib/api.ts';
-import { refusalOf, type Refusal } from '../data/errors.ts';
-import { write } from '../data/write.ts';
-import { decide, ownerOfKind } from '../../lib/session.svelte.ts';
-import type { Planned } from '../data/blockFlow.svelte.ts';
+import { api, type BlockChangeBody, type BlockPlan, type BlockPublished } from '../../../lib/api.ts';
+import { refusalOf, type Refusal } from '../errors.ts';
+import { write } from '../write.ts';
+import { decision, ownerOfKind } from './perm.ts';
+import type { Planned } from '../blockFlow.svelte.ts';
 
 type Body = Parameters<typeof api.fleetDeclare>[0];
 export type DraftRef = { tag: string; digest: string };
@@ -29,9 +29,9 @@ export function createDeclareFlow(o: { kind: string; name: string; body: () => B
   // the body the plan was made for: publish sends exactly it, never the fields as they read after the plan
   let planned: Body | null = null;
   let ticket = '', signs = false;
-  // the one permission decision (session decide) over the owner of what it declares: a person off the owning team saves
+  // the one permission decision (data/flows/perm.ts decision) over the owner of what it declares: a person off the owning team saves
   // a draft for that team, and the review says so before Publish
-  const proposeTo = () => { const w = ownerOfKind(kind, o.owner?.() ?? ''); const d = w ? decide(w) : null; return d?.mode === 'draft' ? d.who : ''; };
+  const proposeTo = () => { const w = ownerOfKind(kind, o.owner?.() ?? ''); const d = w ? decision(w, o.name, 'declare') : null; return d?.mode === 'draft' ? d.who : ''; };
   const reset = () => { seq++; s.plans = []; s.refused = null; s.busy = false; s.published = []; s.unconfirmed = []; s.note = ''; planned = null; };
   return {
     get plans() { return s.plans; },
@@ -78,7 +78,7 @@ export function createDeclareFlow(o: { kind: string; name: string; body: () => B
       const team = proposeTo(), mode = signs && !team && !o.supersedes?.() ? 'sign' : 'draft';
       s.busy = true;
       // every publish asks for a fresh sign-in first (data/freshSignIn.ts); a draft for the owning team is signed the same way
-      if (!(await import('../data/freshSignIn.ts').then((m) => m.freshSignIn([{ intentDigest, signTicket: ticket }], 'this declaration'), () => false))) { s.busy = false; return false; }
+      if (!(await import('../freshSignIn.ts').then((m) => m.freshSignIn([{ intentDigest, signTicket: ticket }], 'this declaration'), () => false))) { s.busy = false; return false; }
       try {
         const w = await write('fleetDeclareAccept', { ...planned, intentDigest, mode });
         const r = w.result;

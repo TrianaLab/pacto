@@ -4,11 +4,8 @@
 // path's page (its create address is Build a service, router.ts); each page's load reads what it shows before it renders.
 import { page, type Route } from '../../router.ts';
 import { pageParam } from '../../kit/kit.ts';
-import { readInterfaces, readCanonical } from '../../data/api/canonical.ts';
-import { readMap } from '../../data/api/arrives.ts';
+import { readInterfaces, readCanonical, readMap, platformOrder, requestablePage, catalogWithFacts, goldenPathPage, offeringPage, myServices, requestStatus, myRequests } from '../../data/flows/reads.ts';
 // the platform map's environment names, so a resource's environment reads as the platform names it (envName, U11)
-import { platformOrder } from '../../data/api/entity.ts';
-import { requestablePage, catalogWithFacts, goldenPathPage, offeringPage, myServices, requestStatus, myRequests } from '../../data/api/offerings.ts';
 
 import ViewOfferings from './ViewOfferings.svelte';
 import ViewOffering from './ViewOffering.svelte';

@@ -27,7 +27,7 @@ const PUBLISHES = new RegExp(`(write|send)\\('(${PUB.join('|')})'|create(Block|D
 // is no publish site: it never calls publish and draws no review of its own
 const publishes = (t: string) => PUBLISHES.test(t) && (/(write|send)\('/.test(t) || /\.publish\(|<ChangeFlow/.test(t));
 // the mechanisms themselves: the one write path, the flow, the ordered publish, the proposal and the action registry's plans
-const MECHANISM = ['kit/propose.ts', 'kit/declareFlow.svelte.ts', 'data/blockSet.ts', 'data/blockFlow.svelte.ts', 'data/api/drafts.ts', 'data/api/arrives.ts', 'data/api/home.ts'];
+const MECHANISM = ['kit/propose.ts', 'data/flows/declareFlow.svelte.ts', 'data/blockSet.ts', 'data/blockFlow.svelte.ts', 'data/api/drafts.ts', 'data/api/arrives.ts', 'data/api/home.ts'];
 // views that still publish through a flow of their own (open R5-04 instances), each with the lane that moves it onto
 // ChangeFlow against this test: drop the entry once it renders <ChangeFlow>
 const TO_MOVE: Record<string, string> = {
@@ -78,7 +78,7 @@ describe('P6: every publish opens ChangeFlow (RC50)', () => {
     expect(sites.filter((r) => !MECHANISM.includes(r) && !(r in TO_MOVE) && !src(r).includes('<ChangeFlow')), `${op}: write it through kit/ChangeFlow.svelte`).toEqual([]);
   });
   it('each flow publishes the body it planned', () => {
-    expect(src('kit/declareFlow.svelte.ts')).toMatch(/write\('fleetDeclareAccept', \{ \.\.\.planned, intentDigest, mode \}\)/);
+    expect(src('data/flows/declareFlow.svelte.ts')).toMatch(/write\('fleetDeclareAccept', \{ \.\.\.planned, intentDigest, mode \}\)/);
     expect(src('data/blockFlow.svelte.ts')).toMatch(/write\('blockPublish', \{ \.\.\.p\.c, intentDigest: p\.plan!\.intentDigest! \}\)/);
     // a declare door draws its fields inside ChangeFlow: no modal, verb or done state of its own
     expect(src('kit/Declare.svelte')).toMatch(/<ChangeFlow \{flow\}/);

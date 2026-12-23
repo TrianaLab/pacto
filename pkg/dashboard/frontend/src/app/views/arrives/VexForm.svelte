@@ -9,7 +9,7 @@
   // it is attached to.
   import { human } from '../../kit/human.ts';
   import { toast } from '../../ui.svelte.ts';
-  import { revOf, perService, type AffectedItem } from '../../data/api/vulns.ts';
+  import { revOf, perService, type AffectedItem } from '../../data/flows/reads.ts';
   let { id, items }: { id: string; items: AffectedItem[] } = $props();
   type Mode = 'add' | 'update' | 'withdraw';
   const STATUS: Record<Mode, string[]> = { add: ['not_affected', 'fixed', 'under_investigation', 'affected'], update: ['not_affected', 'fixed', 'under_investigation', 'affected'], withdraw: ['affected', 'under_investigation'] };

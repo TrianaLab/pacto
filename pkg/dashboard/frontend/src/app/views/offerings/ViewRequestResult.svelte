@@ -7,10 +7,8 @@
   import PageHeader from '../../PageHeader.svelte';
   import NotFound from '../../kit/NotFound.svelte';
   import { detailHref, withQ } from '../../kit/kit.ts';
-  import { REQUEST_STATES, requestAt, producesSecret, familyOf, type RequestStatus } from '../../data/api/offerings.ts';
+  import { REQUEST_STATES, requestAt, producesSecret, familyOf, type RequestStatus, boxesOf, routesOf, loadIso } from '../../data/flows/reads.ts';
   import type { Route } from '../../router.ts';
-  import { boxesOf, routesOf } from '../../data/api/databox.ts';
-  import { loadIso } from '../../data/api/entity.ts';
   import { routeWords } from '../arrives/canvas.ts';
 
   let { svc, offering, st, route }: { svc: string; offering: string; st: RequestStatus | null; route: Route } = $props();

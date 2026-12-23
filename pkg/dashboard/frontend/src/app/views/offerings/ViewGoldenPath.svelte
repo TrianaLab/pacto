@@ -2,7 +2,8 @@
   import NotFound from '../../kit/NotFound.svelte';
   import ModelRail from '../../kit/ModelRail.svelte';
   import type { Snippet } from 'svelte';
-  import { PLATFORM, canChange } from '../../../lib/session.svelte.ts';
+  import { PLATFORM } from '../../../lib/session.svelte.ts';
+  import { mayChange } from '../../data/flows/perm.ts';
   import Fold from '../../kit/Fold.svelte';
   import PageHeader from '../../PageHeader.svelte';
   // viewGoldenPath() with what its later wrappers add: what a golden path starts from (the offerings it
@@ -25,8 +26,7 @@
   import { copyText, type CodeSpec } from '../../ui.svelte.ts';
   import { frame } from '../../data/frame.svelte.ts';
   import { W } from '../../kit/words.ts';
-  import { sigOf, type GoldenPathPage, type InferredGoldenPath } from '../../data/api/offerings.ts';
-  import { cfAcceptHref, followsWords, type PlatformMap } from '../../data/api/arrives.ts';
+  import { sigOf, type GoldenPathPage, type InferredGoldenPath, cfAcceptHref, followsWords, type PlatformMap } from '../../data/flows/reads.ts';
   import { startHref } from '../../router.ts';
   import { GP_IS } from '../arrives/arrives.ts';
 
@@ -50,7 +50,7 @@
   const newest = $derived(gp?.audit?.events?.[0]);
   const sig = $derived(sigOf(t?.signature?.status && t.signature.status !== 'unknown' ? t.signature.status : newest && !newest.dangling ? (newest.verdict === 'verified' ? 'verified' : newest.verdict === 'unsigned' ? 'unsigned' : undefined) : undefined));
   const owner = $derived(gp?.d.service.ownership?.owner ?? '');
-  const mayEdit = $derived(canChange(owner || PLATFORM));
+  const mayEdit = $derived(mayChange(owner || PLATFORM));
   const kids = $derived(t?.createdServices?.items ?? []);
   const nKids = $derived(t?.createdServices?.total ?? kids.length);
   const gaps = $derived(t?.unresolvedRequirements?.items ?? []);

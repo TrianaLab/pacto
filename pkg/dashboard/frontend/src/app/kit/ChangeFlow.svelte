@@ -16,10 +16,11 @@
   import { resultOf, verbOf, whoPublishes, publishLabel, planFiles, VIEW_ONLY_WHY } from '../data/changeFlow.ts';
   import { refusalLine } from '../data/refusal.ts';
   import { envParts } from '../data/prereq.ts';
-  import { actor, viewOnly } from '../../lib/session.svelte.ts';
+  import { actor } from '../../lib/session.svelte.ts';
+  import { isViewOnly } from '../data/flows/perm.ts';
   import { proposeVerb, proposedSaid } from './propose.ts';
   import { attention } from '../data/attention.svelte.ts';
-  // the flow ChangeFlow renders: a block flow (data/blockFlow.svelte.ts) or a declaration (kit/declareFlow.svelte.ts), the
+  // the flow ChangeFlow renders: a block flow (data/blockFlow.svelte.ts) or a declaration (data/flows/declareFlow.svelte.ts), the
   // same plan-then-publish lifecycle. whoSays: the flow's own Who publishes when its write is no publish of the person's
   // (a declaration's draft); note: what the write said beside its result (a superseded draft withdrawn)
   type Flow = Pick<ReturnType<typeof createBlockFlow>, 'plans' | 'busy' | 'errs' | 'ready' | 'published' | 'unconfirmed' | 'proposeTo' | 'proposed' | 'joined' | 'reset' | 'preview' | 'publish'> & { whoSays?: string; note?: string; verb?: string };
@@ -70,7 +71,7 @@
   // before Publish, and To decide keeps it listed as replaced, with no Approve (attention.svelte.ts)
   const replaces = $derived(kind === 'service' && !commit ? (attention()?.decide ?? []).filter((x) => x.svc === name && x.ver && !x.newer && x.acts.some(([a]) => /^(approve|accept):/.test(a))) : []);
   // V03 RC02: the one permission result reads here too: a view-only person is never told 'Who publishes: You'
-  const person = $derived({ agent: actor().agent, view: viewOnly(), plan: { needsPerson: plans.flatMap((p) => p.needsPerson ?? []), personKeys: plans.flatMap((p) => p.personKeys ?? []) } });
+  const person = $derived({ agent: actor().agent, view: isViewOnly(), plan: { needsPerson: plans.flatMap((p) => p.needsPerson ?? []), personKeys: plans.flatMap((p) => p.personKeys ?? []) } });
   // a flow that proposes (cold test 11 B5) ends by sending the change to the owning team, never by publishing it
   const proposal = $derived(flow.proposeTo ? { team: flow.proposeTo, why: '' } : null);
   const verb = $derived(proposal ? proposeVerb(proposal) : flow.verb || verbOf({ request, ...person }));

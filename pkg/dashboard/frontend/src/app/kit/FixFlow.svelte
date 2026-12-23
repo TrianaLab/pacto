@@ -8,10 +8,8 @@
   import { openDialog } from '../ui.svelte.ts';
   import { createBlockFlow } from '../data/blockFlow.svelte.ts';
   import { fixLineOf, lineText } from '../data/fix.ts';
-  import { svcOf, itemPk } from '../data/api/findings.ts';
-  import { problemsOf } from '../data/api/home.ts';
+  import { svcOf, itemPk, problemsOf, type ProductAttentionList } from '../data/flows/reads.ts';
   import { probSpec, promptOf } from './prompts.ts';
-  import type { ProductAttentionList } from '../../lib/api.ts';
   type AttRaw = NonNullable<ProductAttentionList['items']>[number];
   let { it, primary = true }: { it: AttRaw; primary?: boolean } = $props();
   const line = $derived(fixLineOf(it));

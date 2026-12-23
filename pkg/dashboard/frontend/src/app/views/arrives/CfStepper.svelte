@@ -1,6 +1,6 @@
 <script lang="ts">
   // cfStepper(): the four steps of every create goal, the current one marked, earlier ones links back.
-  import { CF_STEPS, cfHref } from '../../data/api/arrives.ts';
+  import { CF_STEPS, cfHref } from '../../data/flows/reads.ts';
   let { goal, step }: { goal: string; step: number } = $props();
 </script>
 

@@ -7,7 +7,8 @@
   // platform map draft, and the sticky unsaved changes bar opens its Review and publish. A person without the platform right
   // drafts the same way and the bar asks for the change instead (MapReview); removals stay with who may make them.
   import { untrack } from 'svelte';
-  import { actor, canChange, PLATFORM } from '../../../lib/session.svelte.ts';
+  import { actor, PLATFORM } from '../../../lib/session.svelte.ts';
+  import { mayChange } from '../../data/flows/perm.ts';
   import PageHeader from '../../PageHeader.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import Crumb from '../../kit/Crumb.svelte';
@@ -25,10 +26,7 @@
   import { promptOf } from '../../kit/prompts.ts';
   import { LEXICON, doorOf, BUILD_GOALS } from '../../kit/vocab.ts';
   import { mFocus, mFHref, mUp } from '../delivery/delivery.ts';
-  import { edLoad, edSave, edGraph, edNewLadder, availIn as availOf, edAvail, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
-  import type { Catalog } from '../../data/api/offerings.ts';
-  import { ladderHrefOf, type Ladder, type Rung } from '../../data/api/delivery.ts';
-  import type { DeliveryInbox } from '../../../lib/api.ts';
+  import { edLoad, edSave, edGraph, edNewLadder, availIn as availOf, edAvail, type EdDraft, type PlatformMap, type Catalog, ladderHrefOf, type Ladder, type Rung, type DeliveryInbox } from '../../data/flows/reads.ts';
   import type { Route } from '../../router.ts';
 
   let { route, map = null, cat = null, ladder = null }: { route: Route; map?: PlatformMap; cat?: Catalog | null; ladder?: DeliveryInbox['ladder'] | null } = $props();
@@ -87,7 +85,7 @@
   };
 </script>
 
-{#snippet avail(r: Rung)}{@const av = availIn(r)}<h3 class="h4">Available here <span class="more">{av ? av.length : 'unknown'}</span></h3><ul class="pe-chips">{#each av ?? [] as n2 (n2)}<li class="pe-chip"><a class="apv" href="#/offerings/{encodeURIComponent(n2)}">{n2}</a>{#if canChange(PLATFORM)}<button type="button" aria-label="Remove {n2} from {r.name}" data-avail-rm="{r.id}|{n2}" onclick={() => setAvail(r, n2, false)}>×</button>{/if}</li>{:else}<li class="more">{av ? 'Nothing yet.' : `Which offerings ${r.name} has is unknown: no target reports them and no platform map lists them.`}</li>{/each}</ul>
+{#snippet avail(r: Rung)}{@const av = availIn(r)}<h3 class="h4">Available here <span class="more">{av ? av.length : 'unknown'}</span></h3><ul class="pe-chips">{#each av ?? [] as n2 (n2)}<li class="pe-chip"><a class="apv" href="#/offerings/{encodeURIComponent(n2)}">{n2}</a>{#if mayChange(PLATFORM)}<button type="button" aria-label="Remove {n2} from {r.name}" data-avail-rm="{r.id}|{n2}" onclick={() => setAvail(r, n2, false)}>×</button>{/if}</li>{:else}<li class="more">{av ? 'Nothing yet.' : `Which offerings ${r.name} has is unknown: no target reports them and no platform map lists them.`}</li>{/each}</ul>
   {@const P = offered.filter((o) => !av?.includes(o.n))}{#if !actor().agent}<details class="mp-addto"><summary>Add…</summary><p class="more" role="status">{addMsg}</p><ul class="cv-cl">{#each P as o (o.n)}<li><button type="button" class="apv" aria-disabled={av ? undefined : 'true'} onclick={() => (av ? setAvail(r, o.n, true) : (addMsg = `Not added: which offerings ${r.name} has is unknown.`))}>{o.n}</button></li>{:else}<li class="more">Every offering is already here.</li>{/each}</ul></details>{/if}{/snippet}
 
 <Crumb parts={[['Build', '#/build'], [doorOf('platform').t]]} level="platform" />
@@ -96,7 +94,7 @@
   {#snippet actions()}{#if !actor().agent}<a class="btn" data-mnewe="1" href={mFHref('new:env')}><span aria-hidden="true">+</span>{' '}New environment</a><button type="button" class="btn" data-mnewl="1" onclick={newLadder}><span aria-hidden="true">+</span>{' '}New ladder</button>{/if}<AgentPrompt {spec} />{/snippet}
 </PageHeader>
 {#if proposed}<p class="callout info" data-bk-proposed="1">The installation ladder {proposed.names} is proposed. <a href={proposed.href}>Open its decision</a></p>{/if}
-{#if !actor().agent && !canChange(PLATFORM)}<p class="callout warn" data-view-only>View only: team platform publishes the path to production. An edit here stays a draft you can ask them to publish.</p>{/if}
+{#if !actor().agent && !mayChange(PLATFORM)}<p class="callout warn" data-view-only>View only: team platform publishes the path to production. An edit here stays a draft you can ask them to publish.</p>{/if}
 <p class="purpose" data-bk-def="1">Environments are where services run. A {LEXICON.ladder[0]} is the order a change moves through them. Gates must pass on each step. A Stage is one service in one environment.</p>
 <p class="more bk-plane" data-bk-plane="1">Also on the platform: <a href={BUILD_GOALS.source[1]} data-bk-plane-go="source">Connect a data source</a> · <a href={BUILD_GOALS.cluster[1]} data-bk-plane-go="cluster">Add a cluster</a> · <a href={BUILD_GOALS.agent[1]} data-bk-plane-go="agent">Agent permissions</a></p>
 

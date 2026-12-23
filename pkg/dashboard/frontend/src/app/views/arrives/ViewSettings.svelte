@@ -7,7 +7,8 @@
   import { words } from '../../data/refusal.ts'; // a chart key reads in words under one heading level (flow audit B6)
   const keyTitle = (t: string) => { const w = words(t); return w.charAt(0).toUpperCase() + w.slice(1); };
   import Term from '../../kit/Term.svelte';
-  import { canChange, decide, PLATFORM } from '../../../lib/session.svelte.ts';
+  import { PLATFORM } from '../../../lib/session.svelte.ts';
+  import { mayChange, decision } from '../../data/flows/perm.ts';
   import { W } from '../../kit/words.ts';
   import Fold from '../../kit/Fold.svelte';
   // viewSettings() with its setRow(), setHist(), exportSection(), agentSection(), breakGlass() and
@@ -31,15 +32,12 @@
   import { copyText, toast } from '../../ui.svelte.ts';
   import { actionSpec, confirmAct } from '../../kit/acting.ts';
   import { promptOf } from '../../kit/prompts.ts';
-  import { api } from '../../../lib/api.ts';
   import { changes, mergeEdits, parseInput, show, needsPerson, sensitiveKeysFromSchema, type Field, type Values } from '../../../lib/settings.ts';
-  import { readSettingsDecl, installSettingsActs, cfHref } from '../../data/api/arrives.ts';
+  import { readSettingsDecl, installSettingsActs, cfHref, SETG, SETI, setMatch, setValuesOf, setShow, setYaml, fieldMap, restOf, versionOf, valueAt, diffOf, type SetItem, type SetDecl, type BlockView, ageWords, type VGate } from '../../data/flows/reads.ts';
   installSettingsActs();
-  import { SETG, SETI, setMatch, setValuesOf, setShow, setYaml, fieldMap, restOf, versionOf, valueAt, diffOf, type SetItem, type SetDecl, type BlockView } from '../../data/api/settings.ts';
   import type { components } from '../../../lib/generated/schema';
   import type { AuditPage } from '../ops/ops.ts';
   import type { Route } from '../../router.ts';
-  import { ageWords, type VGate } from '../../data/api/vulns.ts';
   import { agentLevelOf, agentSaid } from '../../kit/vocab.ts';
 
   type Risk = components['schemas']['Fleet.OverviewException'];
@@ -68,9 +66,9 @@
   const grant = $derived(may({ owner: PLATFORM, verb: 'grant', what: 'agent access' }));
   // R4-04 (RC02): the one decision for the settings: team platform publishes them; a person on another team edits them and
   // sends the change to team platform as a draft they review (never only a mailto); a view-only person reads them
-  const dec = $derived(decide(PLATFORM));
+  const dec = $derived(decision(PLATFORM));
   const proposing = $derived(dec.mode === 'draft' && q.get('view') !== 'reader');
-  const viewer = $derived(q.get('view') === 'reader' || !D.write || !canChange(PLATFORM));
+  const viewer = $derived(q.get('view') === 'reader' || !D.write || !mayChange(PLATFORM));
   // the settings form: a person whose change goes to team platform as a draft edits it too (setViewer); the agents keep
   // their own grant decision (grant, below)
   const setViewer = $derived(q.get('view') === 'reader' || dec.mode === 'denied' || (!proposing && viewer));
@@ -188,7 +186,7 @@
   {:else if f.control === 'bool'}<label class="chk set-sw"><input type="checkbox" role="switch" id={id} checked={v === true} aria-describedby="{id}-h" onchange={(e) => set(f, e.currentTarget.checked)}> {v === true ? 'On' : 'Off'}</label>
   {:else if f.control === 'enum' || it.options}<select id={id} aria-label={it.label} aria-describedby="{id}-h" onchange={(e) => set(f, e.currentTarget.value)}>{#if v === undefined || v === null || v === ''}<option value="" selected>{x ? 'not set' : 'unknown'}</option>{/if}{#each it.options ?? f.options as o (o)}<option value={o} selected={String(v) === o}>{it.labels?.[o] ?? o}</option>{/each}</select>
   {:else if f.control === 'number'}<span class="set-num"><input type="number" inputmode="numeric" id={id} value={v ?? ''} aria-label="{it.label}{it.unit ? ' in ' + it.unit : ''}" aria-describedby="{id}-h" onchange={(e) => set(f, e.currentTarget.value)}>{#if it.unit}<span aria-hidden="true">{it.unit}</span>{/if}</span><small>the plan refuses a value out of its range</small>
-  {:else if f.key === APPROVERS}{@const L = Array.isArray(v) ? (v as Rule[]) : []}<span class="set-chipbox"><ul class="pe-chips" aria-label={it.label}>{#each L as r, j (j)}<li class="pe-chip"><span title="{r.name} · {r.issuer}">{who(r)}</span>{#if canChange(PLATFORM)}<button type="button" aria-label="Remove {who(r)}" onclick={() => setRaw(f, L.filter((_, k) => k !== j))}>×</button>{/if}</li>{/each}</ul><span class="pe-add"><input id={id} aria-label="Add to {it.label}" placeholder="Add" autocomplete="off" spellcheck="false" aria-describedby="{id}-c" onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addApprover(f, L, e.currentTarget); } }}><button type="button" class="btn sm" onclick={(e) => addApprover(f, L, (e.currentTarget.previousElementSibling as HTMLInputElement))}>Add to {it.label.toLowerCase()}</button></span><small id="{id}-c">{apErr || 'a person who signs in through the OIDC issuer, by email'}</small></span>
+  {:else if f.key === APPROVERS}{@const L = Array.isArray(v) ? (v as Rule[]) : []}<span class="set-chipbox"><ul class="pe-chips" aria-label={it.label}>{#each L as r, j (j)}<li class="pe-chip"><span title="{r.name} · {r.issuer}">{who(r)}</span>{#if mayChange(PLATFORM)}<button type="button" aria-label="Remove {who(r)}" onclick={() => setRaw(f, L.filter((_, k) => k !== j))}>×</button>{/if}</li>{/each}</ul><span class="pe-add"><input id={id} aria-label="Add to {it.label}" placeholder="Add" autocomplete="off" spellcheck="false" aria-describedby="{id}-c" onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addApprover(f, L, e.currentTarget); } }}><button type="button" class="btn sm" onclick={(e) => addApprover(f, L, (e.currentTarget.previousElementSibling as HTMLInputElement))}>Add to {it.label.toLowerCase()}</button></span><small id="{id}-c">{apErr || 'a person who signs in through the OIDC issuer, by email'}</small></span>
   {:else if f.control === 'text' || f.control === 'list'}<input type="text" id={id} value={f.control === 'list' ? (Array.isArray(v) ? v.join(', ') : '') : (v ?? '')} aria-label={it.label} aria-describedby="{id}-h" spellcheck="false" autocomplete="off" onchange={(e) => set(f, e.currentTarget.value)}>{#if f.control === 'list'}<small>Separate values with commas</small>{/if}
   {:else}<span class="set-ro" id={id} aria-describedby="{id}-h">{setShow(it, x)}</span><small>it changes in the code, under Ask an agent</small>{/if}
 {/snippet}

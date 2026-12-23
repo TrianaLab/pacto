@@ -1,12 +1,12 @@
 <script module lang="ts">
-  export { withdrawDraft, type DraftRef } from './declareFlow.svelte.ts';
+  export { withdrawDraft, type DraftRef } from '../data/flows/declareFlow.svelte.ts';
 </script>
 
 <script lang="ts">
   // Declare (#600 M15l, services P3; R6-12 RC50): the fields of a declaration (an inferred offering, a template a catalog
   // holds, an unowned external system, a service's draft) drawn as the edit step of the one ChangeFlow: Review and publish
   // in the drawer, fresh sign-in, Who publishes and one Result, all projected from the planned declaration
-  // (kit/declareFlow.svelte.ts). A service with no draft to review is declared in the builder's declare mode instead (RC09).
+  // (data/flows/declareFlow.svelte.ts). A service with no draft to review is declared in the builder's declare mode instead (RC09).
   import { untrack } from 'svelte';
   import { ownWant } from './acting.ts';
   import Act from './Act.svelte';
@@ -17,7 +17,7 @@
   import { scope } from './scope.ts';
   import { W } from './words.ts';
   import { declareDoor } from './doors.ts';
-  import { createDeclareFlow, type DraftRef } from './declareFlow.svelte.ts';
+  import { createDeclareFlow, type DraftRef } from '../data/flows/declareFlow.svelte.ts';
   // kind: what the serviceKey names. label: the button (W.declare unless the kind has its own word, Take ownership).
   // auto: open at once (a shared ?accept=1 address). bare: no button of its own; the host calls open().
   type Props = { serviceKey: string; name: string; kind: 'service' | 'offering' | 'golden path' | 'external system'; label?: string; primary?: boolean; auto?: boolean; bare?: boolean; accept?: string[]; fromDraft?: DraftRef | null; supersedes?: DraftRef | null };

@@ -12,9 +12,9 @@
   import { copyText } from '../../ui.svelte.ts';
   import Act from '../../kit/Act.svelte';
   import { validation, nameWhy, shellArg, shown, form } from '../../kit/validation.ts';
-  import { foundClusters, clusterMembers, clusterName as clName } from '../../data/api/ops.ts';
-  import { canChange, decide, PLATFORM } from '../../../lib/session.svelte.ts';
-  import type { readSources } from '../../data/api/ops.ts';
+  import { foundClusters, clusterMembers, clusterName as clName, type readSources } from '../../data/flows/reads.ts';
+  import { PLATFORM } from '../../../lib/session.svelte.ts';
+  import { mayChange, decision } from '../../data/flows/perm.ts';
   import type { Route } from '../../router.ts';
 
   let { src, install, installErr = '', route }: { src: Awaited<ReturnType<typeof readSources>>; install: { argocd: string | null; flux: string | null }; installErr?: string; route: Route } = $props();
@@ -62,11 +62,11 @@
   // R4-13 (RC05): the typed name is kept in the address without navigating, so nothing re-renders under the pointer
   const setName = (e: Event) => { const v = (e.target as HTMLInputElement).value.trim(); typed = v; history.replaceState(history.state, '', wq(pathOf(), { nm: v })); };
   // R4-04 (RC02): who approves the member, from the one decision: the reader, or team platform
-  const approver = $derived(decide(PLATFORM).mode === 'publish' ? 'your approval' : 'approval by a person on team platform');
+  const approver = $derived(decision(PLATFORM).mode === 'publish' ? 'your approval' : 'approval by a person on team platform');
 </script>
 
 <Crumb parts={[['Data sources', '#/sources'], ['Add a cluster']]} /><PageHeader title="Add a cluster" code={code} ask={spec} /><p class="purpose">A member joins through the registry; a person approves it.</p>
-{#if !canChange(PLATFORM)}<p class="callout warn" data-view-only>View only: a person on team platform adds and approves clusters. The commands below show how.</p>{/if}
+{#if !mayChange(PLATFORM)}<p class="callout warn" data-view-only>View only: a person on team platform adds and approves clusters. The commands below show how.</p>{/if}
 <p class="more schema-src"><Term k="schema" /> from the cluster-member block schema · read from the chart values.schema.json by <Term k="digest" text="digest" /> · <a href="https://pacto.run/latest/member-clusters/" target="_blank" rel="noopener">Reference</a></p>
 {#if name}<ol class="del-steps join-life" aria-label="Join lifecycle of {name}">{#each JOIN as l, i (l)}<li aria-current={i + 1 === st ? 'step' : undefined}>{i + 1 <= st ? '✓ ' : ''}{l}</li>{/each}</ol>
   {#if !m}<p class="join-st" role="status"><Sw status="unknown" word="waiting for {name} to call home{cand ? ` (found in ${cand.source})` : ''}" /> <a class="btn primary sm" href={wq(pathOf(), { cl: name })}>Check again</a></p>
@@ -79,7 +79,7 @@
    <!-- R5-12 (RC05): the one validation result gates the command itself: a name the cluster cannot carry draws no command to
         copy and names no cluster calling home; the reason stands once, at the field -->
    {#if v.ok}<p class="more">Run this in the cluster (what happens: the member calls home, then waits for {approver}):</p><!-- svelte-ignore a11y_no_noninteractive_tabindex --><pre class="code" tabindex="0" aria-label="Member install command" data-install-cmd>{helm}</pre><p class="actions"><Act action="local" class="btn sm" data-form-uses data-copy-install onclick={() => copyText(flat(helm), `Copied the install command for ${nm}`)}>Copy</Act></p>{:else}<p class="more" data-install-wait>The install command shows once the cluster has a name it can carry.</p>{/if}{#if !v.ok}{:else if approve}<p class="more">Then approve it as {nm}:</p><pre class="code" aria-label="Approve command">{approve}</pre><p class="actions"><button type="button" class="btn sm" data-copy-approve onclick={() => copyText(approve, `Copied the approve command for ${nm}`)}>Copy</button></p>{:else}<p class="more" data-approve-later>Once {nm} calls home it shows below as pending approval, with its key and the complete approve command.</p>{/if}<details class="bmore"><summary>Or declare it with Argo CD or Flux</summary><p class="more">Apply one in the hub; it installs the Pacto chart on every member Argo CD or Flux manages.</p>{#each [['Argo CD', install.argocd], ['Flux', install.flux]] as [l, y] (l)}{#if y}<!-- svelte-ignore a11y_no_noninteractive_tabindex --><pre class="code" tabindex="0" aria-label="{l} member install">{y}</pre>{/if}{/each}{#each [['Argo CD', 'argocd', install.argocd], ['Flux', 'flux', install.flux]] as [l, k, y] (k)}{#if !y}<p class="empty" role="status">No {l} member install: {installErr || 'Pacto did not answer'}. <a href="#/sources/connect?kind={k}&step=2">Connect {l}</a></p>{/if}{/each}</details>
-   <div class="actions">{#if st < 1 && canChange(PLATFORM)}<Act action="local" class="btn" why={v.ok ? '' : 'Name the cluster first.'} href={wq(pathOf(), { cl: nm })}>I ran it</Act>{/if}</div></section>
+   <div class="actions">{#if st < 1 && mayChange(PLATFORM)}<Act action="local" class="btn" why={v.ok ? '' : 'Name the cluster first.'} href={wq(pathOf(), { cl: nm })}>I ran it</Act>{/if}</div></section>
 </div>
 <section class="card" aria-labelledby="ac-f"><h2 class="h4" id="ac-f">In the fleet</h2><ul class="rows src-insts">{#if CL}<li class="src-i"><span class="t1"><b>{CL.hub.name || 'hub'}</b></span><span class="more">control plane</span></li>{/if}{#each members as c (c.uid)}<li class="src-i"><span class="t1"><b>{clName(c)}</b></span><span class="more">{c.state === 'pending' ? 'pending approval' : c.status !== 'available' ? `member · ${c.status || 'Unknown'}` : (src.providers.meta.clusters ?? []).find((x) => x.id === c.uid)?.link?.channel === 'live' ? 'member · live' : 'member · no live channel'}{(c.environments ?? []).length ? ` · environments ${(c.environments ?? []).map((e) => e.name).join(', ')}` : ''}</span><span class="actions">{#if c.state !== 'pending'}<a class="btn sm" href={detailHref('cl', clName(c))}>Open {clName(c)}</a>{/if}</span></li>{/each}</ul><p class="more">A member with environments placed on it stays until they move.</p></section>
 <Cli s="pacto cluster list --registry {registry}" mcp="pacto_fleet_clusters" />

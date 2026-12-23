@@ -11,7 +11,7 @@
   import { forget } from '../../data/core.ts';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   import ChangeFlow from '../../kit/ChangeFlow.svelte';
-  import { revOf, perService, type AffectedItem } from '../../data/api/vulns.ts';
+  import { revOf, perService, type AffectedItem } from '../../data/flows/reads.ts';
   import { validation, dateWhy, form } from '../../kit/validation.ts';
   let { id, items, asOf, pick = '' }: { id: string; items: AffectedItem[]; asOf: string; pick?: string } = $props();
   type Mode = 'add' | 'update' | 'withdraw';

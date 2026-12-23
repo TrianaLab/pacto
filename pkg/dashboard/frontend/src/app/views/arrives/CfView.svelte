@@ -3,7 +3,7 @@
   import Act from '../../kit/Act.svelte';
   import { plainRefusal, labelOf, leaves, limitsSaid, type JsonSchema } from '../../kit/SchemaForm.svelte';
   import ChangeFlow from '../../kit/ChangeFlow.svelte';
-  import { api } from '../../../lib/api.ts';
+  import { readBlock, isDeclared, type FoundCatalog, readInterfaces, interfaceStart, type Iface, type AdapterChoice, CF_STEPS, CF_KINDS, cfHref, cfKind, cfLoad, cfSave, cfNew, cfFound, cfStarters, cfTabs, cfStepOf, cfIfaces, starterGroups, cfOwnPick, cfChartPick, offerAcceptHref, cfRunPick, cfErrs, cfChange, cfYaml, type CfPick, type Release, type PlatformMap } from '../../data/flows/reads.ts';
   import { cfCollected, collectedSaid } from './arrives.ts';
   import { planFiles } from '../../data/changeFlow.ts';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
@@ -27,9 +27,6 @@
   import { promptOf } from '../../kit/prompts.ts';
   import { actor, PLATFORM } from '../../../lib/session.svelte.ts';
   import type { CodeSpec } from '../../ui.svelte.ts';
-  import { isDeclared, type FoundCatalog } from '../../data/api/offerings.ts';
-  import { readInterfaces, interfaceStart, type Iface, type AdapterChoice } from '../../data/api/canonical.ts';
-  import { CF_STEPS, CF_KINDS, cfHref, cfKind, cfLoad, cfSave, cfNew, cfFound, cfStarters, cfTabs, cfStepOf, cfIfaces, starterGroups, cfOwnPick, cfChartPick, offerAcceptHref, cfRunPick, cfErrs, cfChange, cfYaml, type CfPick, type Release, type PlatformMap } from '../../data/api/arrives.ts';
 
   type Props = { goal: [string, string, string, string]; step: number; use?: string; cat?: FoundCatalog | null; releases?: (Release[] & { total?: number }) | null; teams?: string[] | null; map?: PlatformMap; registry?: string };
   let { goal, step, use = '', cat = null, releases = null, teams = null, map = null, registry = '' }: Props = $props();
@@ -79,7 +76,7 @@
   // (pacto block get <ref> --detail input_schema), each field with its type, default and limits; a pick that names its
   // parameters lists those. undefined while Pacto reads it, null when it could not
   let srcSchema = $state<JsonSchema | null | undefined>(undefined);
-  $effect(() => { const r = d.pick?.src === 'iface' ? d.ifaceRef ?? '' : ''; srcSchema = undefined; if (!r) return; void Promise.resolve().then(() => api.blockGet({ ref: r, detail: 'input_schema' })).then((x) => { if ((d.ifaceRef ?? '') === r) srcSchema = (x.inputSchema ?? null) as JsonSchema | null; }, () => { if ((d.ifaceRef ?? '') === r) srcSchema = null; }); });
+  $effect(() => { const r = d.pick?.src === 'iface' ? d.ifaceRef ?? '' : ''; srcSchema = undefined; if (!r) return; void Promise.resolve().then(() => readBlock({ ref: r, detail: 'input_schema' })).then((x) => { if ((d.ifaceRef ?? '') === r) srcSchema = (x.inputSchema ?? null) as JsonSchema | null; }, () => { if ((d.ifaceRef ?? '') === r) srcSchema = null; }); });
   const choices = $derived<{ k: string; says: string }[]>(d.pick?.params.length ? d.pick.params.map((k2) => ({ k: k2, says: '' })) : srcSchema ? leaves(srcSchema).map((l) => ({ k: l.k, says: [Array.isArray(l.s.type) ? l.s.type.join(' or ') : l.s.type ?? '', l.required ? 'required' : l.s.default !== undefined ? `default ${JSON.stringify(l.s.default)}` : 'optional', limitsSaid(l.s)].filter(Boolean).join(' · ') })) : []);
   const setAdapter = (env: string, ref: string) => { d.adapters = { ...(d.adapters ?? {}), [env]: ref }; touched.adapter = true; flow.reset(); };
   // ?use= starts from what a suggestion or a palette tile named, once per draft: what Pacto found first, then a starter;

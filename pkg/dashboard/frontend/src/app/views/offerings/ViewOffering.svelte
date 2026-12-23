@@ -5,7 +5,7 @@
   import { envName } from '../../data/envName.svelte.ts';
   import NotFound from '../../kit/NotFound.svelte';
   import type { Snippet } from 'svelte';
-  import { canChange } from '../../../lib/session.svelte.ts';
+  import { mayChange } from '../../data/flows/perm.ts';
   import Fold from '../../kit/Fold.svelte';
   import PageHeader from '../../PageHeader.svelte';
   // viewOffering() with what its later wrappers add: who requests the offering and where its resources run,
@@ -30,17 +30,14 @@
   import Metrics from '../../kit/Metrics.svelte';
   import KdHist from './KdHist.svelte';
   import Versions from '../changes/Versions.svelte';
-  import { versionsOf } from '../../data/api/changes.ts';
+  import { versionsOf, settingsWords, providedBy, type Implementation, offeringCode, offeringOwner, offeringDecides, requestHref, requestResultHref, usedByText, withFacts, worksIn, worksInText, runsInEnvs, type OfferingPage, starterNote } from '../../data/flows/reads.ts';
   import SetupPanel from '../../kit/SetupPanel.svelte';
   import Impl from './Impl.svelte';
   import { labelOf } from '../../kit/SchemaForm.svelte';
   import StepDown from '../../kit/StepDown.svelte';
   import type { DelItem } from '../../kit/del.ts';
-  import { settingsWords, providedBy, type Implementation } from '../../data/api/canonical.ts';
   import { plural, withQ, detailHref, asOfText, complianceTone, complianceWord, money, pageParam, stepDownCrumb, stepDownHref, levelOf } from '../../kit/kit.ts';
   import { copyText, type CodeSpec } from '../../ui.svelte.ts';
-  import { offeringCode, offeringOwner, offeringDecides, requestHref, requestResultHref, usedByText, withFacts, worksIn, worksInText, runsInEnvs, type OfferingPage } from '../../data/api/offerings.ts';
-  import { starterNote } from '../../data/api/arrives.ts';
   import type { Route } from '../../router.ts';
 
   // Build's editors, drawn in this shell's places (absent on the Offerings page)
@@ -84,7 +81,7 @@
     return r.unnamed ? `${at}; ${plural(r.unnamed, 'place')} Pacto cannot tie to an environment also ${r.unnamed === 1 ? 'reports' : 'report'} them` : at;
   }
   // who may change it gets one link to Build's page of it; an inferred one is offered by the platform team
-  const mayEdit = $derived(!!o && canChange(offeringOwner(o)));
+  const mayEdit = $derived(!!o && mayChange(offeringOwner(o)));
   const starter = $derived(o ? starterNote(o) : '');
   const pageN = $derived(pageParam('page', Infinity, route.query));
   // U28: Build's How it is built is levels 2 to 5 in place, one at a time (?lv=): the trail, the level's tag and its step

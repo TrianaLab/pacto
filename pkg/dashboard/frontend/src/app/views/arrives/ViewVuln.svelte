@@ -25,12 +25,10 @@
   import AuditSection from '../../kit/AuditSection.svelte';
   import ExceptionForm from './ExceptionForm.svelte';
   import VexForm from './VexForm.svelte';
-  import type { Aud } from '../../data/api/entity.ts';
+  import { type Aud, vCount, vLine, found, perService, gateVerdict, pkgOf, revOf, whereOf, isProd, ageWords, reasonWords, scanAge, type AffectedItem, type VGate, type ProductAffected } from '../../data/flows/reads.ts';
   import { promptOf, promptCtx } from '../../kit/prompts.ts';
   import { plural, withQ, q, G, localStamp, short } from '../../kit/kit.ts';
   import { SECW } from '../../kit/vocab.ts';
-  import { vCount, vLine, found, perService, gateVerdict, pkgOf, revOf, whereOf, isProd, ageWords, reasonWords, scanAge, type AffectedItem, type VGate } from '../../data/api/vulns.ts';
-  import type { ProductAffected } from '../../../lib/api.ts';
   let { id, adv, gates, aud = null }: { id: string; adv: ProductAffected | null; gates: VGate[] | null; aud?: Aud | null } = $props();
   // a crumb never writes the reader's scope (round 3 W11, RC32): the Security lens opens at the scope they have
   const VLENS = '#/?lens=security';
