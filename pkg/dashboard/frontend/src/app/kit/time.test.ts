@@ -26,7 +26,9 @@ describe('one way to write a time on every page', () => {
   const app = path.join(__dirname, '..');
   const src = fs.readdirSync(app, { recursive: true }).map(String).filter((f) => f.endsWith('.svelte'));
   it('no native date field: it draws the browser format beside the command date', () => {
-    const hits = src.filter((f) => /type="date"/.test(fs.readFileSync(path.join(app, f), 'utf8')));
+    // R5-12: an expiry a person picks is a native date field (a calendar, never a plain text box) when the form says the
+    // picked date as YYYY-MM-DD beside it (data-date-iso names the element that does), so the browser's format never stands alone
+    const hits = src.filter((f) => { const t = fs.readFileSync(path.join(app, f), 'utf8'); return /type="date"/.test(t) && !(/type="date"[^>]*data-date-iso="([\w-]+)"/.test(t) && t.includes(`id="${t.match(/data-date-iso="([\w-]+)"/)![1]}"`)); });
     expect(hits).toEqual([]);
   }, 30_000);
   it('no page writes a time of day in UTC: it reads on the reader clock (localClock, cronWords)', () => {

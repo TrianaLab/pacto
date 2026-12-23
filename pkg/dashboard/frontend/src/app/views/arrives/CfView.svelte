@@ -1,14 +1,19 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import Act from '../../kit/Act.svelte';
-  import { plainRefusal, labelOf } from '../../kit/SchemaForm.svelte';
+  import { plainRefusal, labelOf, leaves, type JsonSchema } from '../../kit/SchemaForm.svelte';
+  import ChangeFlow from '../../kit/ChangeFlow.svelte';
+  import { api } from '../../../lib/api.ts';
+  import { cfCollected, collectedSaid } from './arrives.ts';
+  import { planFiles } from '../../data/changeFlow.ts';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   import { proposalOf } from '../../kit/propose.ts';
   // cfView() (#600, M10b): one create goal, its four steps and the rail of what the request creates. An
   // offering and a golden path, the two kinds the kernel plans today, start from a release that runs, a starter, an
   // interface (an offering only: the adapter each environment binds is picked in Where can teams use it) or a
-  // reference you point to (what Pacto inferred, an offering or a template, opens the one Declare dialog), and Review and publish plans the draft through POST /api/block/plan and publishes the plan
-  // you reviewed through POST /api/block/publish. Agent access walks the same four steps in CfOther; environments and gates are edited in Build > Path to production.
+  // reference you point to (a template Pacto found is picked like any other start), and Review and publish is the one
+  // ChangeFlow: it plans the draft through POST /api/block/plan and publishes the plan you reviewed through POST
+  // /api/block/publish, its sentences every value the steps collected with where each is kept (R5-03, R5-04). Agent access walks the same four steps in CfOther; environments and gates are edited in Build > Path to production.
   import PageHeader from '../../PageHeader.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import Crumb from '../../kit/Crumb.svelte';
@@ -17,7 +22,6 @@
   import CfOther, { type CfOtherRail } from './CfOther.svelte';
   import KdHist from '../offerings/KdHist.svelte';
   import AvailEdit from './AvailEdit.svelte';
-  import Declare from '../../kit/Declare.svelte';
   import EntityPick from '../../kit/EntityPick.svelte';
   import { plural, fmt, orList, q, localTime } from '../../kit/kit.ts';
   import { personLine } from '../../data/errors.ts';
@@ -72,19 +76,24 @@
   let ifStart = $state<{ ref: string; adapters: AdapterChoice[] } | null | undefined>(undefined);
   $effect(() => { const p = d.pick; if (p?.src !== 'iface') return; ifStart = undefined; void Promise.resolve(p.id).then(interfaceStart).catch(() => null).then((x) => { if (d.pick?.id !== p.id) return; ifStart = x; d.ifaceRef = x?.ref ?? ''; }); });
   const envNames = $derived([...new Set((map?.rungs ?? []).map((r) => r.name))]);
+  // R5-37 (RC67): the choices step reads the input schema of the source the offering builds from: an interface's core
+  // (pacto block get <ref> --detail input_schema), each field with its type, default and limits; a pick that names its
+  // parameters lists those. undefined while Pacto reads it, null when it could not
+  let srcSchema = $state<JsonSchema | null | undefined>(undefined);
+  $effect(() => { const r = d.pick?.src === 'iface' ? d.ifaceRef ?? '' : ''; srcSchema = undefined; if (!r) return; void Promise.resolve().then(() => api.blockGet({ ref: r, detail: 'input_schema' })).then((x) => { if ((d.ifaceRef ?? '') === r) srcSchema = (x.inputSchema ?? null) as JsonSchema | null; }, () => { if ((d.ifaceRef ?? '') === r) srcSchema = null; }); });
+  const limitsOf = (x: JsonSchema) => [x.enum ? `one of ${x.enum.map(String).join(', ')}` : '', x.minimum != null ? `at least ${x.minimum}` : '', x.maximum != null ? `at most ${x.maximum}` : ''].filter(Boolean).join(', ');
+  const choices = $derived<{ k: string; says: string }[]>(d.pick?.params.length ? d.pick.params.map((k2) => ({ k: k2, says: '' })) : srcSchema ? leaves(srcSchema).map((l) => ({ k: l.k, says: [Array.isArray(l.s.type) ? l.s.type.join(' or ') : l.s.type ?? '', l.required ? 'required' : l.s.default !== undefined ? `default ${JSON.stringify(l.s.default)}` : 'optional', limitsOf(l.s)].filter(Boolean).join(' · ') })) : []);
   const setAdapter = (env: string, ref: string) => { d.adapters = { ...(d.adapters ?? {}), [env]: ref }; touched.adapter = true; flow.reset(); };
   // ?use= starts from what a suggestion or a palette tile named, once per draft: what Pacto found first, then a starter;
   // src:id names one source exactly (run:postgres-legacy, a running release)
   // (every Accept button lands here with ?use=, #600 M15l D1: it replaces an older pick the session kept, once per address)
   const named = (x: CfPick) => x.id === use || `${x.src}:${x.id}` === use;
-  // what Pacto inferred (it carries its fleet key) is declared in the one Declare dialog (M15l services P3), never the four
-  // steps: its card opens it, and an Accept that names it (?use=, D1) opens it at once; anything else is picked
+  // R5-04 (RC50): what Pacto found (a template a portal holds) is picked like any other start and goes through the same four
+  // steps and the one Review and publish; an Accept that names it (?use=, D1) picks it at once
   const useIt = $derived(use ? found.find(named) ?? starters.find(named) : undefined);
-  const decl: Record<string, { open: () => void }> = {};
   let usedFor = '';
-  // a ?use= link opens the picker on its item (path coverage G1, G6): a pick it can take is picked, and an item Pacto found
-  // (declared through its Declare dialog) gets focus on its card, so every entry point lands on the same draft
-  $effect(() => { const it = useIt; if (it && use !== usedFor) { usedFor = use; d.tab = it.src === 'starter' ? 'starter' : 'found'; if (it.key) queueMicrotask(() => document.querySelector<HTMLElement>(`[data-cfpick="${it.src}|${CSS.escape(it.id)}"]`)?.focus()); else if (!(d.pick && named(d.pick))) { touched.name = false; d.name = ''; pick(it); } } });
+  // a ?use= link opens the picker on its item (path coverage G1, G6) and picks it, so every entry point lands on the same draft
+  $effect(() => { const it = useIt; if (it && use !== usedFor) { usedFor = use; d.tab = it.src === 'starter' ? 'starter' : 'found'; if (!(d.pick && named(d.pick))) { touched.name = false; d.name = ''; pick(it); } } });
 
   // whether the name is already declared, read for the name alone (never the whole catalog); null until it answers or
   // when Pacto could not read it, so neither "free" nor a first publish's owner is claimed on a guess (data-cfdeclared
@@ -102,7 +111,7 @@
   // a later step with nothing picked opens step 1 and says why, as the gate note does (a ?use= pick lands first)
   // a pick whose own step still refuses it (a name already in the catalog) holds the flow there too: the later steps never
   // say a step 1 mistake
-  const gated = $derived(builds && step > 1 && (!d.pick || errs.some((e) => e.step === 1)) && !(useIt && !useIt.key));
+  const gated = $derived(builds && step > 1 && (!d.pick || errs.some((e) => e.step === 1)) && !useIt);
   // gatedAt: the address step the gate sent back to step 1, kept there until the reader moves on (a pick alone never jumps
   // ahead to that step); the gate rewrites the address without a reload, so the page reads its data once
   let gatedAt = $state(-1);
@@ -151,14 +160,17 @@
   // Plan again says when the plan it shows was made, so a plan that comes back the same still shows it ran again
   let plannedAt = $state(''), plans = $state(0);
   const preview = () => flow.preview().finally(() => { plannedAt = localTime(Date.now()); plans++; });
-  const publish = () => flow.publish();
   const sig = $derived(JSON.stringify(cfChange(d)));
   let planned = '';
   // a draft that changed since its plan drops that plan, so no refusal of another draft stays on the rail; so does a draft
   // whose mistake showed after its plan (the name answered as already in the catalog once the plan had started)
-  $effect(() => { if (sig === planned && !errs.length) return; if (builds && at === 4 && !errs.length) { planned = sig; void preview(); } else if (planned) { planned = ''; flow.reset(); } });
+  $effect(() => { if (flow.published.length) return; if (sig === planned && !errs.length) return; if (builds && at === 4 && !errs.length) { planned = sig; void preview(); } else if (planned) { planned = ''; flow.reset(); } });
   const pErrs = $derived(flow.errs);
-  const canPublish = $derived(flow.ready);
+  // R5-03 (RC64): the one planned change, every value the steps collected with where it is kept, as the review's sentences
+  const adapterLabel = (ref: string) => ifStart?.adapters.find((a) => a.ref === ref)?.label ?? '';
+  const collected = $derived(builds ? cfCollected(d, { adapterLabel }) : []);
+  const sentences = $derived(collected.map((c) => ({ text: collectedSaid(c) })));
+  const homeOf = $derived(k === 'offer' ? `#/offerings/${encodeURIComponent(d.name)}` : `#/golden-paths/${encodeURIComponent(d.name)}`);
 
   const checks = $derived<[string, boolean][]>(k === 'offer'
     ? [['Name is a name a contract can carry', !errs.some((e) => e.f === 'name')], ['Something makes it' + (d.pick ? `: ${d.pick.id}` : ''), !!d.pick], ['A version above the newest', !errs.some((e) => e.f === 'version')], ['Planned by Pacto with no refusal', !!plan && !pErrs.length]]
@@ -172,7 +184,7 @@
 
   const nm = $derived(d.name || '<name>');
   const code = $derived<CodeSpec | null>(builds ? { title: `${k === "golden-path" ? "golden path" : kind} ${d.name || "draft"}`, ref: '', cmd: `pacto block plan ${kind}/${nm}`, mcp: 'pacto_block_plan',
-    files: [{ name: `${d.name || 'draft'}.yaml`, kind: plan?.declarations ? 'declarations the plan publishes' : 'the change the plan sends', text: cfYaml(d, plan?.declarations) }] } : null);
+    files: [{ name: `${d.name || 'draft'}.yaml`, kind: plan?.declarations ? 'declarations the plan publishes' : 'the change the plan sends', text: cfYaml(d, plan ? planFiles(plan) : undefined) }] } : null);
   const ownSpec = $derived(promptOf({ kind: 'offering (draft)', name: d.name || 'a new offering', goal: 'Help me offer something to teams in Pacto: find out whether it is already packaged and draft the offering', ev: ['I am not a platform engineer; explain each choice in plain words.'], cmd: 'pacto block plan -f draft.yaml', mcp: 'pacto_block_list, then pacto_block_plan',
     steps: ['Ask what teams need and where it should run.', 'Look for a chart or package that already exists (pacto_block_list).', 'Draft the offering and show what one request creates; stop before publishing.'] }));
   // cfSpec: the whole draft, for an agent
@@ -183,7 +195,7 @@
   const pickSay = $derived(`Pick ${orList(tabs.map((t) => TAB_SAYS[t]).filter(Boolean))}.`);
   const kw = $derived(k === 'golden-path' ? 'golden path' : k === 'offer' ? 'offering' : kind);
   const spec = $derived(promptOf({ kind: `${kw} (draft)`, name: d.name || '(unnamed)', goal: `Create the ${kw} ${d.name || '(unnamed)'} in Pacto exactly as drafted below`,
-    ev: [`Context: step ${at} of 4 (${CF_STEPS[at - 1] ?? 'Done'})`, `Draft:\n${cfYaml(d, plan?.declarations).split('\n').map((l) => '  ' + l).join('\n')}`], cmd: `pacto block plan ${kind}/${nm}`, mcp: 'pacto_block_plan, then pacto_block_publish',
+    ev: [`Context: step ${at} of 4 (${CF_STEPS[at - 1] ?? 'Done'})`, `Draft:\n${cfYaml(d, plan ? planFiles(plan) : undefined).split('\n').map((l) => '  ' + l).join('\n')}`], cmd: `pacto block plan ${kind}/${nm}`, mcp: 'pacto_block_plan, then pacto_block_publish',
     steps: ['Run pacto_block_plan with the draft and fix every refusal at its field.', 'Run pacto_block_test and report what one request creates.', 'Stop before pacto_block_publish: a person reviews.'] }));
   // the narrow summary sheet: a modal dialog while open, its first control focused, Escape closes it and Tab stays in
   let other = $state<CfOtherRail | null>(null);
@@ -205,7 +217,17 @@
 </script>
 
 {#snippet scard(it: CfPick)}<li class="cf-card" class:on={d.pick?.id === it.id && d.pick?.src === it.src}>{#if it.src === 'starter' && held[it.id]}<!-- only a starter is held: an interface of the same name builds a new offering --><a class="cf-card-b" data-cfheld={it.id} href={heldHref(it.id)}><b class="cf-card-t">{it.title}</b><span class="cf-card-s">Already in your catalog: open it, and Edit changes it there.</span><span class="cf-card-m" title={it.tag}>{it.tag}</span></a>{:else}<button type="button" class="cf-card-b" data-cfpick="{it.src}|{it.id}" disabled={it.src === 'starter' && held[it.id] === null} aria-busy={it.src === 'starter' && held[it.id] === null ? 'true' : undefined} title={it.src === 'starter' && held[it.id] === null ? 'Pacto is checking whether your catalog has it' : undefined} onclick={() => pick(it)}><b class="cf-card-t">{it.title}</b><span class="cf-card-s">{it.src === 'starter' && held[it.id] === null ? 'Checking whether your catalog has it…' : it.says}</span><span class="cf-card-m" title={it.tag}>{it.tag}</span></button>{/if}</li>{/snippet}
-{#snippet fcard(it: CfPick)}<li class="cf-card" class:on={d.pick?.id === it.id && d.pick?.src === it.src}><button type="button" class="cf-card-b" data-cfpick="{it.src}|{it.id}" aria-haspopup={it.key ? 'dialog' : undefined} onclick={() => (it.key ? decl[it.key]?.open() : pick(it))}><b class="cf-card-t">{it.title}</b><span class="cf-card-s">{it.says}</span><span class="cf-card-m" title={it.tag}>{it.tag}</span></button>{#if it.key}<Declare bind:this={decl[it.key]} bare serviceKey={it.key} name={it.title} kind="golden path" />{/if}</li>{/snippet}
+{#snippet fcard(it: CfPick)}<li class="cf-card" class:on={d.pick?.id === it.id && d.pick?.src === it.src}><button type="button" class="cf-card-b" data-cfpick="{it.src}|{it.id}" onclick={() => pick(it)}><b class="cf-card-t">{it.title}</b><span class="cf-card-s">{it.says}</span><span class="cf-card-m" title={it.tag}>{it.tag}</span></button></li>{/snippet}
+{#snippet step4()}
+  <!-- R5-04 (RC50): step 4 is the one Review and publish (ChangeFlow): the planned change's sentences, what changes, Before
+       you publish, Who publishes and the change as YAML, then a fresh sign-in and the result named from the planned change.
+       A mistake of an earlier step links to it above the review -->
+  {#if !published && (errs.length || planErrs.length)}<div class="cf-block" id="cf-blk">{#each errs as e (e.f)}<p>{e.msg}<span class="cf-code" data-code={e.code}></span>{#if e.step !== at} <a href={cfHref(k, e.step)}>Go to step {e.step}</a>{:else} <button type="button" class="linkb" data-cffix={e.f} onclick={() => goField(e.f)}>Fix it</button>{/if}</p>{/each}{#each planErrs as e, i (i)}<p data-cfplanerr={e.f || undefined}>{e.msg}<span class="cf-code" data-code={e.code}></span>{#if e.step < 4 && e.step !== at}{' '}<a href={cfHref(k, e.step)}>Go to step {e.step}</a>{:else if e.step === at && e.f}{' '}<button type="button" class="linkb" data-cffix={e.f} onclick={() => goField(e.f)}>Fix it</button>{/if}</p>{/each}</div>{/if}
+  <ChangeFlow {flow} kind={kind} name={nm} home={homeOf} {sentences} steps={false} ver={d.version} blocked={errs[0] ? `Fix this first: ${errs[0].msg}` : ''} notes={[k === 'offer' ? `Pacto publishes ${nm} ${d.version}, signed by you, to ${registry || 'your registry'}. Teams find it under Offerings. No Git commit.` : `Pacto publishes ${nm} ${d.version}: services created from it start from ${d.pick?.title ?? 'the template you picked'}.`]} done={k === 'offer' ? `${nm} ${d.version} is in your teams' catalog.` : `${nm} ${d.version} is published: new services can start from it.`} after={{ text: k === 'offer' ? `Teams find ${nm} under Offerings.` : `New services start from ${nm}.`, href: homeOf, act: `Open ${nm}` }}>
+    {#snippet edit()}<KdHist kind={kind} id={nm} source={registry ? `${registry}/${nm}` : ''} />{#if plannedAt && !busy && (plan || pErrs.length)}<p class="more" role="status" data-cfplanned>Plan {plans}, made at {plannedAt}.</p>{/if}<div class="cf-nav"><span class="cf-nav-l"><a class="btn" href={cfHref(k, 3)}>Back to where and who</a></span></div>{/snippet}
+  </ChangeFlow>
+  {#if published}<div class="actions"><button type="button" class="btn" data-cffresh="1" onclick={fresh}>Start another {kind}</button></div>{/if}
+{/snippet}
 {#snippet ferr(f: string)}{@const e = fe(f)}<p class="ferr cf-err" id="cf-e-{f}" hidden={!e} data-code={e?.code}>{#if e}{e.msg}{/if}</p>{/snippet}
 
 <!-- agent access is Settings' (flow audit C2: one agent-access path), so its flow reads as a page of Settings > Agents;
@@ -213,11 +235,9 @@
 <Crumb parts={k === 'agent' ? [['Settings', '#/settings'], ['Agents', '#/settings/agents'], [label]] : [['Build', '#/build'], [door.t, door.h], [label]]} level={k === 'agent' ? undefined : k === 'offer' ? 'offering' : k === 'golden-path' ? 'golden-path' : 'platform'} /><PageHeader title={label} code={code ?? other?.code ?? null} ask={other?.spec ?? spec} />
 <p class="visually-hidden" aria-live="polite" id="cf-live">{published ? 'Published' : `Step ${at} of 4, ${CF_STEPS[at - 1]}`}</p>
 <div class="cf-wrap"><div class="cf cf-form" data-cfstep={published ? 5 : at} data-cfdeclared={taken == null ? undefined : String(taken)}>
-{#if published}
-  <section class="peak" aria-labelledby="cf-h"><h2 id="cf-h" tabindex="-1"><span class="g g-ok" aria-hidden="true">✓</span> {nm} {d.version} {published.draft ? 'waits for a person to accept it' : k === 'offer' ? "is in your teams' catalog" : 'is published'}</h2><p>Written to <code class="mono">{published.ref}</code>.</p>
-    <div class="cf-done"><section><h3 class="h4">Recreate this with an agent</h3><p class="more">The whole draft and the next tool call, for any agent with the Pacto tools.</p><AgentPrompt {spec} /></section><section><h3 class="h4">CLI</h3><pre class="code cf-cli">pacto block publish {kind}/{nm} --intent {plan?.intentDigest}</pre></section><section><h3 class="h4">Code</h3><!-- svelte-ignore a11y_no_noninteractive_tabindex --><pre class="code cf-code-pre" tabindex="0">{cfYaml(d, plan?.declarations)}</pre></section></div>
-    <div class="actions">{#if k === 'offer'}<a class="btn primary" href="#/offerings">See it in the catalog</a>{:else}<a class="btn primary" href="#/build">Back to your platform</a>{/if}<button type="button" class="btn" data-cffresh="1" onclick={fresh}>Start another {kind}</button></div></section>
-{:else}
+<!-- R5-04 (RC50): once published, the result is ChangeFlow's (step4 below), named from the planned change -->
+{#if published}<h2 id="cf-h" tabindex="-1">Result</h2>{/if}
+{#if !published}
   <CfStepper goal={k} step={at} />
   {#if backed || gated}<p class="callout info cf-gatenote" role="status">{k === 'offer' ? 'Pick what to offer first: the choices, where it is available and the review follow from it.' : 'Pick a template first: the choices and the review follow from it.'}</p>{/if}
   {#if !builds}
@@ -264,8 +284,10 @@
     </div>{@render ferr('pick')}
   {:else if at === 2}
     <h2 id="cf-h" tabindex="-1">{k === 'offer' ? 'What can teams choose?' : 'Which version do you publish?'}</h2>
-    {#if d.pick?.params.length}<section aria-labelledby="cf-ch"><h3 class="h4" id="cf-ch">Teams choose</h3><ul class="cf-res">{#each d.pick.params as p (p)}<li>{p}</li>{/each}</ul><p class="more">From {d.pick.title}, as Pacto read it. The plan closes each one with its values.</p></section>
-    {:else}<div class="cf-empty cf-skip"><span class="g g-ok" aria-hidden="true">✓</span><div><b>Nothing to choose</b><p class="more">{d.pick?.src === 'run' ? 'Pacto wraps the release with today\'s values as the defaults; the plan lists every value it exposes.' : 'The plan reads the choices from what you picked.'}</p></div></div>{/if}
+    {#if choices.length}<section aria-labelledby="cf-ch" data-cf-choices={choices.length}><h3 class="h4" id="cf-ch">Teams choose</h3><ul class="cf-res">{#each choices as c (c.k)}<li data-cf-choice={c.k}><b>{c.k}</b>{#if c.says}{' '}<span class="more">{c.says}</span>{/if}</li>{/each}</ul><p class="more">From {d.pick?.title}, as Pacto read it.{#if d.pick?.src === 'iface'} Every offering of the interface asks teams for these fields: a default or a limit is set on the interface itself, one level down. <a href="#/interfaces/{encodeURIComponent(d.pick.id)}" data-cf-iface-go>Change a default or a limit in {d.pick.id}</a>{:else} The plan closes each one with its values.{/if}</p></section>
+    {:else if d.pick?.src === 'iface' && srcSchema === undefined && d.ifaceRef}<p class="more" role="status">Pacto is reading what {d.pick.id} asks teams for…</p>
+    {:else if d.pick?.src === 'iface' && srcSchema === null}<p class="more" data-cf-choices-unknown>Pacto could not read what {d.pick.id} asks teams for: unknown, not none. <a href="#/interfaces/{encodeURIComponent(d.pick.id)}">Open {d.pick.id}</a></p>
+    {:else}<div class="cf-empty cf-skip"><span class="g g-ok" aria-hidden="true">✓</span><div><b>{d.pick?.src === 'iface' ? `${d.pick.id} asks teams for nothing` : 'Choices come with the plan'}</b><p class="more">{d.pick?.src === 'run' ? 'Pacto wraps the release with today\'s values as the defaults; the plan lists every value it exposes.' : d.pick?.src === 'iface' ? 'Its schema holds no field a team fills.' : 'The plan reads the choices from what you picked, and Review and publish lists them.'}</p></div></div>{/if}
     <label class="fld"><span>Version</span><input data-cff="version" bind:value={d.version} oninput={() => (touched.version = true)} autocomplete="off" spellcheck="false" aria-describedby="cf-e-version" aria-invalid={fe('version') ? 'true' : undefined}><small>MAJOR.MINOR.PATCH, above the newest Pacto holds for {nm}</small></label>{@render ferr('version')}
   {:else if at === 3}
     <h2 id="cf-h" tabindex="-1">{k === 'offer' ? 'Where can teams use it?' : 'Who owns it?'}</h2>
@@ -274,27 +296,22 @@
       {:else if !ifStart}<p class="more">No offering Pacto reads implements {d.pick.id} yet, so its pinned reference is unknown. <a href="#/build/catalog?import=interface">Import it</a> by digest first.</p>
       {:else}<label class="fld"><span>Adapter in every environment</span><select data-cfadapter="default" data-cff="adapter" value={d.adapters?.[''] ?? ''} onchange={(e) => setAdapter('', e.currentTarget.value)} aria-describedby="cf-e-adapter" aria-invalid={fe('adapter') ? 'true' : undefined}><option value="">Pick an adapter</option>{#each ifStart.adapters as a (a.ref)}<option value={a.ref}>{a.label}</option>{/each}</select></label>{@render ferr('adapter')}
         {#if envNames.length}<details class="md cf-envad"><summary>A different adapter in one environment</summary>{#each envNames as e (e)}<label class="fld"><span>In {e}</span><select data-cfadapter={e} value={d.adapters?.[e] ?? ''} onchange={(ev) => setAdapter(e, ev.currentTarget.value)}><option value="">the adapter above</option>{#each ifStart.adapters as a (a.ref)}<option value={a.ref}>{a.label}</option>{/each}</select></label>{/each}</details>{/if}{/if}</section>{/if}
-    {#if k === 'offer'}<section class="cf-avail" aria-labelledby="cf-av-h"><h3 class="h4" id="cf-av-h">Environments</h3><AvailEdit name={nm} {map} /></section>{/if}
+    {#if k === 'offer'}<section class="cf-avail" aria-labelledby="cf-av-h"><h3 class="h4" id="cf-av-h">Environments</h3><AvailEdit name={nm} {map} bind:picked={() => d.avail ?? [], (v) => (d.avail = v)} /></section>{/if}
     <EntityPick kind="team" blank label="Owner (team)" bind:value={d.owner} bind:ok={ownerOk} placeholder="Type a team" attrs={{ 'data-cff': 'owner' }} hint="The team that owns it. {k === 'offer' ? 'An offering' : 'A golden path'} published for the first time needs one." oninput={() => (touched.owner = true)} />{@render ferr('owner')}
   {:else}
     <h2 id="cf-h" tabindex="-1">Review and publish</h2>
-    <section class="cf-rev"><h3 class="h4">What happens</h3><p>{k === 'offer' ? `Pacto publishes ${nm} ${d.version}, signed by you, to ${registry || 'your registry'}. Teams find it under Offerings. No Git commit.` : `Pacto publishes ${nm} ${d.version}. Services created from it start from ${d.pick?.title ?? 'the template you picked'}.`}{d.pick?.src === 'run' ? ` Teams request ${d.pick.id}; the running release is unchanged.` : ''}</p></section>
-    <section class="cf-rev"><h3 class="h4">Test</h3><p>{plan && !pErrs.length ? `Pacto planned ${nm} with no refusal. When a team requests it, Pacto builds what one request creates.` : 'Nothing to test yet: Pacto tests the plan once it has no refusal.'}</p><details class="cf-adv cf-checks-d"><summary>Advanced: show the {plural(checks.length, 'check')}</summary><ul class="cf-res">{#each checks as [l, ok] (l)}<li>{ok ? '✓' : '✕'} {l}</li>{/each}</ul></details></section>
-    <section class="cf-rev"><h3 class="h4">Plan</h3>{#if busy && !plan}<p class="more" role="status">Pacto is planning {nm}…</p>{:else if plan?.declarations}<details class="cf-adv"><summary>Show the declarations the plan publishes</summary><!-- svelte-ignore a11y_no_noninteractive_tabindex --><pre class="code cf-code-pre" tabindex="0">{plan.declarations}</pre></details>{#if personLine(plan)}<p class="more">{personLine(plan)}</p>{/if}{:else if !pErrs.length}<p class="more">{errs.length ? 'Fix the draft first: Pacto plans it once it is complete.' : 'Pacto plans the draft when you open this step.'}</p>{/if}<Act action="local" class="btn sm" data-cfplan="1" {busy} why={errs[0] ? `Fix this first: ${errs[0].msg}` : ''} onclick={preview}>Plan again</Act>{#if plannedAt && !busy && (plan || pErrs.length)}<span class="more" role="status" data-cfplanned> Plan {plans}, made at {plannedAt}.</span>{/if}</section>
-    <section class="cf-rev"><h3 class="h4">Impact</h3><p>No service uses it yet.</p></section>
-    <KdHist kind={kind} id={nm} source={registry ? `${registry}/${nm}` : ''} />
-    {#if errs.length || pErrs.length}<div class="cf-block" id="cf-blk">{#each errs as e (e.f)}<p>{e.msg}<span class="cf-code" data-code={e.code}></span>{#if e.step !== at} <a href={cfHref(k, e.step)}>Go to step {e.step}</a>{:else} <button type="button" class="linkb" data-cffix={e.f} onclick={() => goField(e.f)}>Fix it</button>{/if}</p>{/each}{#each planErrs as e, i (i)}<p data-cfplanerr={e.f || undefined}>{e.msg}<span class="cf-code" data-code={e.code}></span>{#if e.step < 4 && e.step !== at}{' '}<a href={cfHref(k, e.step)}>Go to step {e.step}</a>{:else if e.step === at && e.f}{' '}<button type="button" class="linkb" data-cffix={e.f} onclick={() => goField(e.f)}>Fix it</button>{/if}</p>{/each}</div>{/if}
-    <div class="cf-nav"><span class="cf-nav-l"><a class="btn" href={cfHref(k, 3)}>Back to where and who</a></span><span class="cf-nav-r"><span class="more">Version {d.version}</span><button type="button" class="btn primary" data-cfpublish="1" disabled={!canPublish} aria-describedby={errs.length || pErrs.length ? 'cf-blk' : undefined} onclick={publish}>Publish {nm}</button></span></div>
+    {@render step4()}
   {/if}
   {#if builds && at < 4}{@const blk = errs.find((e) => e.step === at && e.f)}<div class="cf-nav"><span class="cf-nav-l">{#if at > 1}<a class="btn" href={cfHref(k, at - 1)}>Back to {CF_STEPS[at - 2].toLowerCase()}</a>{/if}</span><span class="cf-nav-r"><Act action="local" class="btn primary" data-cfnext={at} why={errs.find((e) => e.step === at)?.msg ?? ''} onclick={next}>Continue to {CF_STEPS[at].toLowerCase()}</Act>{#if blk}<!-- audit r3 W04 (RC05): the field the reason names is one click away, never off-screen and unnamed --> <button type="button" class="linkb" data-cf-goto={blk.f} onclick={() => goField(blk.f)}>Go to it</button>{/if}</span></div>{/if}
 {/if}
+{#if published && builds}{@render step4()}{/if}
 </div>
 {#if builds && !published}
   <button type="button" class="cf-sheet-btn" data-cfsheet="1" aria-expanded={sheet} aria-controls="cf-rail" onclick={() => setSheet(true)}>{d.name || kw} · {bad.length ? `${bad.length} to do` : `✓ ${plural(checks.length, 'check')}`}</button>
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions --><aside class="cf-rail" class:open={sheet} id="cf-rail" aria-label="What you are creating" role={sheet ? 'dialog' : undefined} aria-modal={sheet ? 'true' : undefined} bind:this={rail} onkeydown={sheetKey}><button type="button" class="btn sm cf-sheet-x" data-cfsheet="0" onclick={() => setSheet(false)}>Close the summary</button>
     <section class="cf-p"><h2 class="h4">Teams will see</h2><div class="cf-cat"><b>{d.name || (k === 'offer' ? 'Your offering' : 'Your template')}</b> <span class="more">{d.version}</span><p>{d.pick ? d.pick.says : k === 'offer' ? 'Pick what to offer.' : 'Pick a template.'}</p>{#if d.pick?.params.length}<p class="more">Teams choose: {d.pick.params.join(', ')}</p>{/if}</div></section>
     <section class="cf-p"><h2 class="h4">{k === 'offer' ? 'One request creates' : 'A new service gets'}</h2><p class="more">{plan ? 'Pacto builds it when a team requests it; the declarations the plan publishes are under Code.' : d.pick ? 'The plan says it on Review and publish.' : k === 'offer' ? 'Pick what to offer first.' : 'Pick a template first.'}</p></section>
-    <section class="cf-p"><h2 class="h4">Available in</h2><p>{#if k === 'offer'}<span class="more">the environments you pick in Where and who</span>{:else}<span class="more">the ladders its services follow</span>{/if}</p><p class="more">{d.owner ? `owned by ${d.owner}` : `all teams${teams ? ` (${teams.length})` : ''}`}</p></section>
+    <section class="cf-p"><h2 class="h4">Available in</h2><p data-cf-avail>{#if k === 'offer'}{#if d.avail?.length}{d.avail.join(', ')} <span class="more">in your platform map draft</span>{:else}<span class="more">the environments you pick in Where and who</span>{/if}{:else}<span class="more">the ladders its services follow</span>{/if}</p>{#if k === 'offer' && Object.values(d.adapters ?? {}).some(Boolean)}<p class="more" data-cf-adapters>built by {Object.entries(d.adapters ?? {}).filter(([, r]) => r).map(([e, r]) => `${adapterLabel(r) || r}${e ? ` in ${e}` : ''}`).join(', ')}</p>{/if}<p class="more">{d.owner ? `owned by ${d.owner}` : `all teams${teams ? ` (${teams.length})` : ''}`}</p></section>
     <section class="cf-p cf-checks"><h2 class="h4">Checks</h2><p class={railErrs.length ? 'bad' : 'ok'}>{#if railErrs.length}<span class="g g-err" aria-hidden="true">✕</span> {plural(railErrs.length, 'thing')} to fix{:else}<span class="g g-ok" aria-hidden="true">✓</span> {checks.length - bad.length} of {checks.length} pass{bad.length ? `; ${plural(bad.length, 'check')} ${bad.length === 1 ? 'waits' : 'wait'} for your choices` : ''}{/if}</p>{#if railErrs.length}<ul class="cf-res">{#each railErrs as e, i (i)}{@const jump = () => { setSheet(false); if (e.step !== at) location.hash = cfHref(k, e.step); queueMicrotask(() => document.querySelector<HTMLElement>(`[aria-describedby="cf-e-${e.f}"], [data-cftab][aria-selected="true"]`)?.focus()); }}<li>{#if !e.plan}<button type="button" class="linkish" data-cfjump="{e.step}|{e.f}" onclick={jump}>{e.msg}</button>{:else}{e.msg}{#if e.step < 4}{' '}<button type="button" class="linkish" data-cfjump="{e.step}|{e.f}" onclick={jump}>Go to step {e.step}</button>{/if}{/if}</li>{/each}</ul>{/if}</section>
     <!-- Ask an agent draws in a dialog (flow audit C4): the sheet is one only while open; beside the steps the page header's is the page's one -->
     {#if sheet}<div class="cf-rail-a"><AgentPrompt {spec} /><span class="more">The whole draft, for an agent. The same YAML is under Code at the top.</span></div>{/if}
