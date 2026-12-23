@@ -249,7 +249,7 @@ func TestCodesOf(t *testing.T) {
 	}
 	if got := CodesOf(FamilyInfo); !slices.Equal(got, []Code{AllowedListUnchecked, DependencyOfferingUnchecked, SecretValueUnchecked, AvailabilityUnchecked, LimitsUnchecked, ConnectionOutputsUndeclared,
 		WavesMismatch, ExtensionNotPortable, AdapterPartialCoverage, ExtensionNotApplied, OfferingNotPortable, CompositesUnchecked, StageUnread, StageHandWritten, PlacementHandWritten, RouteServesNoEnvironment, VersionOutOfRange, GatewayHasNoBaseDomain, PlannedOnCheckout, DataKept, CertificateNeverServed, StateStillStateless, HostNeedsDnsRecord, GatewayNotRunning, WorkloadNeedsTls, GatewayCertMissing, NoBackup,
-		CertificateUnattached, AccountExcluded, AccountsUnchecked, AdaptersMustFollow}) {
+		CertificateUnattached, AccountExcluded, AccountsUnchecked, AdaptersMustFollow, DraftMoved}) {
 		t.Fatalf("info %v", got)
 	}
 }

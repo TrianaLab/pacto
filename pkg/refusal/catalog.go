@@ -547,6 +547,10 @@ const (
 	// implementing it must follow before an offering binds the new version
 	// (unified audit V21).
 	AdaptersMustFollow Code = "ADAPTERS_MUST_FOLLOW"
+	// DraftMoved: a draft another tab or window changed, published or
+	// discarded since this one opened it (unified audit V02, a dashboard
+	// check).
+	DraftMoved Code = "DraftMoved"
 )
 
 // Shared next steps and MCP tools.
@@ -940,4 +944,5 @@ var catalog = []Entry{
 	{Code: AccountExcluded, Family: FamilyInfo, Warning: true, Meaning: "Pacto checked the accounts an offering's claims may reach against the accounts its current environments use, and the restriction leaves one out, so that environment's claims lose access to it", Next: "add the account to allowedAccounts, or move that environment to an allowed account first", MCP: "pacto_block_plan", Sentence: "An environment uses a cloud account this restriction leaves out, so its databases and other resources lose access. Add that account, or move the environment first"},
 	{Code: AccountsUnchecked, Family: FamilyInfo, Meaning: "Pacto checked the accounts the offering's producers run as in its current environments and read none, so whether allowedAccounts leaves one out is unknown", Next: "check the accounts with the platform team before publishing, or read each producer's identity with pacto block get producer/<name> --detail install", MCP: "pacto_block_get", Sentence: "Pacto could not read which cloud accounts your environments use, so it cannot tell whether this restriction leaves one out. Check the accounts with the platform team before publishing"},
 	{Code: AdaptersMustFollow, Family: FamilyInfo, Warning: true, Meaning: "Pacto checked the adapters that implement the interface, and a change of its core needs each of them to follow before an offering binds the new version", Next: "plan each adapter the note names against the new interface version, then bind it", MCP: "pacto_block_plan", Sentence: "Changing the interface means every adapter that implements it must be updated before offerings use the new version"},
+	{Code: DraftMoved, Family: FamilyInfo, Meaning: "Pacto checked that the draft this tab keeps is still the newest copy, and another tab or window changed, published or discarded it since this one opened it", Next: "reload the page to continue from the newest copy of the draft", MCP: replan},
 }
