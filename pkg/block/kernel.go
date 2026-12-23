@@ -906,9 +906,14 @@ func (k *Kernel) accountNotes(ctx context.Context, b producer.Binding, reqs []Re
 		// The command reads the identity of the producer the binding names,
 		// as the CLI takes it: kind/name with the caller's registry (W24).
 		e, _ := refusal.Lookup(refusal.AccountsUnchecked)
+		// A binding's producer requirement is named for its environment, so
+		// the producer's own name is its repository's last segment.
 		name := "<name>"
 		if len(producers) > 0 {
 			name = producers[0].Name
+			if r := producers[0].Ref; r != "" {
+				name = path.Base(ParseRef(r).Repo)
+			}
 		}
 		notes = append(notes, Note{Code: e.Code, Path: "allowedAccounts", Next: e.Next, Message: e.Meaning,
 			Command: "pacto block get producer/" + name + " --detail install --registry " + cmp.Or(registry, refusal.RegistryPlaceholder)})

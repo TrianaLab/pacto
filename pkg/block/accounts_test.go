@@ -43,6 +43,18 @@ spec:
 		notes[0].Command != "pacto block get producer/<name> --detail install --registry reg.io/acme" {
 		t.Fatalf("none read: %+v", notes)
 	}
+	// a producer named but unread: the command names the producer, never the
+	// environment its requirement is keyed by
+	unread := []Requirement{{Kind: RequirementProducer, Name: "production", Ref: "oci://reg.io/acme/producers/provider-gcp:1.0.0@sha256:z"}}
+	if notes := k.accountNotes(t.Context(), producer.Binding{AllowedAccounts: []string{"1"}}, unread, ""); len(notes) != 1 ||
+		notes[0].Command != "pacto block get producer/provider-gcp --detail install --registry "+refusal.RegistryPlaceholder {
+		t.Fatalf("one unread: %+v", notes)
+	}
+	observed := []Requirement{{Kind: RequirementProducer, Name: "provider-azure"}}
+	if notes := k.accountNotes(t.Context(), producer.Binding{AllowedAccounts: []string{"1"}}, observed, "r"); len(notes) != 1 ||
+		notes[0].Command != "pacto block get producer/provider-azure --detail install --registry r" {
+		t.Fatalf("one observed: %+v", notes)
+	}
 }
 
 // TestAdaptersFollowACoreChange (unified audit V21): an interface change of
