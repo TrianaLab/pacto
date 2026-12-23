@@ -34,8 +34,8 @@ export const audWhere = (e: { environment?: string; cluster?: string }) => [e.en
 // apart from the artifact's ("0.2.0-refused" names 0.2.0; the action already says refused). A prerelease stays.
 const ACT_SUFFIX = /^(\d+\.\d+\.\d+)-(?:refused|requested|signed|approved|rejected|today)(?:-[\w.-]+)?$/;
 // A declaration tagged '<object>-<n>' (a gate or placement document, 'readiness-6') reads as its revision, never the record
-// name (round 3 W10, RC33)
-export const audVer = (e: { tags?: string[] | null; object?: string }) => { const t = (e.tags?.[0] ?? '').replace(ACT_SUFFIX, '$1'); const n = e.object && t.startsWith(e.object + '-') ? t.slice(e.object.length + 1) : ''; return /^\d+$/.test(n) ? `revision ${n}` : t; };
+// name (round 3 W10, RC33); any other tag is a record name ('run-0012-promoted'), never a version, so it reads as none
+export const audVer = (e: { tags?: string[] | null; object?: string }) => { const t = (e.tags?.[0] ?? '').replace(ACT_SUFFIX, '$1'); const n = e.object && t.startsWith(e.object + '-') ? t.slice(e.object.length + 1) : ''; return /^\d+$/.test(n) ? `revision ${n}` : /^v?\d+\.\d+/.test(t) ? t : ''; };
 // When, on the reader's clock, written as every page writes a time (localStamp, cold test 5 M10).
 export const audWhen = (t: string) => localStamp(t);
 // who did it and on whose behalf, through the one humanizer (kit/human.ts identity, U24): never oidc: or agent: prefixes

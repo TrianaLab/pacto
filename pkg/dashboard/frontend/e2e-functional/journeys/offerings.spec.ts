@@ -31,7 +31,7 @@ test.describe('UC-OFFER-REQUEST', () => {
     const choose = view(page).locator('[data-ent="off:agent-sandbox"] details.ocard-ch > summary');
     await expect(choose).toHaveText('What you can choose');
     await choose.click(); await expect(view(page).locator('[data-ent="off:agent-sandbox"] details.ocard-ch .shape')).toBeVisible();
-    await expect(view(page).locator('[data-not-available] > summary')).toHaveText(/^Not available to you \(\d+\)$/);
+    await expect(view(page).locator('[data-not-available] > summary')).toHaveText(/^Not available to you \(\d+\)(, and \d+ Pacto found running)?$/);
     await open(page, '#/build/catalog');
     await expect(view(page).locator('[data-bk-off="agent-sandbox"]'), 'Build names it the same way').toContainText('from the Pacto starter catalog');
   });
@@ -149,7 +149,8 @@ test.describe('UC-OFFER-AUTHOR', () => {
     await open(page, '#/build');
     await view(page).locator('[data-bk-door="catalog"]').click();
     await expect(page).toHaveURL(/#\/build\/catalog$/);
-    await expect(view(page).locator('.crumb [data-bk-level]'), 'R18-19: the catalog list names no level').toHaveCount(0);
+    // RC26 (audit r4 B4) supersedes R18-19: the one route map names the catalog list's level, the offering
+    await expect(view(page).locator('.crumb [data-bk-level]'), 'RC26: the catalog list names its level').toHaveText('Here: the offering');
     await ctl(page, 'Offer to teams').click();
     await expect(page).toHaveURL(/#\/build\/new/);
     await open(page, '#/build/new?goal=offer&step=2');
