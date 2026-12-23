@@ -623,5 +623,13 @@ window.__vqaDupCtl = function () {
     const k = n + ' | ' + act(x); if (seen.has(k)) { if (seen.get(k) !== true) { out.push({ cat: 'duplicate-control', el: x.tagName.toLowerCase(), msg: `two controls named "${n.slice(0, 60)}" do the same thing (${act(x).slice(0, 80)})` }); seen.set(k, true); } continue; }
     seen.set(k, x);
   }
+  // R5-31 (RC63): an "Open <x>" link to the page it is drawn on is one more instruction that does nothing (Take ownership
+  // offered "Open stripe" on stripe's page); the breadcrumb and the sidebar name the page and are not counted
+  const here = location.hash.split('?')[0];
+  for (const x of root.querySelectorAll('a[href^="#/"]')) {
+    if (!vis(x) || x.closest('nav, .crumb, .dcrumb, .side')) continue;
+    const n = name(x);
+    if (/^Open\b/.test(n) && (x.getAttribute('href') || '').split('?')[0] === here) out.push({ cat: 'duplicate-control', el: 'a', msg: `"${n.slice(0, 60)}" opens the page it is on` });
+  }
   return out;
 };
