@@ -277,10 +277,12 @@ func readableCaller(name string) string {
 }
 
 // ReadGap is why snap may miss a use, "" when it is complete or misses only
-// what the caller's permissions hide, which BlockUses counts.
-func ReadGap(snap *FleetSnapshot) string {
-	return gapIgnoring(snap, LimitationHiddenByPermissions)
-}
+// what the caller's permissions hide, which BlockUses counts. An owner claim
+// a revision makes is never one (unified audit RC18): who owns a service
+// says nothing of what it uses, and a fleet read with the owner rule (pacto
+// mcp --fleet) and one read without it (pacto block plan) must answer one
+// use. It is EnvironmentGap: both read the same limitations.
+func ReadGap(snap *FleetSnapshot) string { return EnvironmentGap(snap) }
 
 // EnvironmentGap is why snap may not say whether an environment exists:
 // ReadGap, but an owner claim a revision makes is never one, since who owns

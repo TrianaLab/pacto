@@ -403,7 +403,7 @@ func TestReadGapNamesOnlyWhatMakesItPartial(t *testing.T) {
 	}{
 		"complete":    {fleet.FleetSnapshot{Completeness: fleet.CompletenessComplete, Limitations: []fleet.Limitation{superseded}}, "", ""},
 		"source":      {fleet.FleetSnapshot{Completeness: fleet.CompletenessPartial, Sources: down, Limitations: []fleet.Limitation{superseded, lost}}, "registry down", "registry down"},
-		"owner":       {fleet.FleetSnapshot{Completeness: fleet.CompletenessPartial, Limitations: []fleet.Limitation{superseded, owner}}, "owner unchecked", ""},
+		"owner":       {fleet.FleetSnapshot{Completeness: fleet.CompletenessPartial, Limitations: []fleet.Limitation{superseded, owner}}, "", ""},
 		"hidden":      {fleet.FleetSnapshot{Completeness: fleet.CompletenessPartial, Limitations: []fleet.Limitation{hidden, superseded}}, "", ""},
 		"unexplained": {fleet.FleetSnapshot{Completeness: fleet.CompletenessPartial, Limitations: []fleet.Limitation{superseded}}, "partial", "partial"},
 		"unset":       {fleet.FleetSnapshot{}, "unknown", "unknown"},
