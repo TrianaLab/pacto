@@ -837,13 +837,13 @@ steps:
         save: SANDBOX
       - platformJQ:
           input: ${SANDBOX}
-          filter: .Sandbox.Operation // empty
+          filter: .sandbox.operation // empty
           raw: true
         save: SB_OP
         because: pacto block test --sandbox starts a sandbox Operation
       - platformJQ:
           input: ${SANDBOX}
-          filter: .Sandbox.Expires // empty
+          filter: .sandbox.expires // empty
           raw: true
         save: SB_EXPIRES
         because: pacto block test --sandbox says when the sandbox expires

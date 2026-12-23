@@ -277,11 +277,11 @@ steps:
         because: pacto block test fails no check on team-cache in A
       - platformJQ:
           input: ${REPORT}
-          filter: '[.Checks[] | select(.Verdict == "failed") | .Check] | join(",") == ""'
+          filter: '[.checks[] | select(.verdict == "failed") | .check] | join(",") == ""'
         because: pacto block test fails no check on team-cache
       - platformJQ:
           input: ${REPORT}
-          filter: .Verdict
+          filter: .verdict
           raw: true
         save: A_VERDICT
       - pacto: [block, test, "${A_REF}", --attach, --sign-key, "${KEYS}/a.key", --rekor-url=]
@@ -598,11 +598,11 @@ steps:
         because: pacto block test fails team-cache 1.1.0, which breaks consumers within major 1
       - platformJQ:
           input: ${REPORT11}
-          filter: '[.Checks[] | select(.Check == 7)][0] | .Verdict == "failed" and any(.Refusals[]; .code == "VersionBumpRequired")'
+          filter: '[.checks[] | select(.check == 7)][0] | .verdict == "failed" and any(.refusals[]; .code == "VersionBumpRequired")'
         because: check 7 fails team-cache 1.1.0 with VersionBumpRequired
       - platformJQ:
           input: ${REPORT11}
-          filter: '[.Checks[] | select(.Check == 7)][0].Refusals[0].message'
+          filter: '[.checks[] | select(.check == 7)][0].refusals[0].message'
           raw: true
         save: BUMP
       - pass: "VersionBumpRequired: ${BUMP}"
