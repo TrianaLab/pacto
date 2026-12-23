@@ -34,3 +34,13 @@ describe('copy says each term the one way the glossary does (W29, RC42)', () => 
     expect(bad).toEqual([]);
   });
 });
+
+// R6-29 (RC42): every word Home's headings, lenses and drills name is in the Glossary, defined once
+import { GLOSSARY as GL } from './kit/kit.ts';
+import { it as itG, expect as exG } from 'vitest';
+itG('Home\'s words are each one Glossary entry (R6-29)', () => {
+  for (const w of ['readiness', 'compliance', 'external system', 'data source', 'Stage', 'gate', 'ladder', 'Who approves', 'Found running']) {
+    const hits = GL.filter((e) => e.t.toLowerCase() === w.toLowerCase());
+    exG(hits.length, w).toBe(1);
+  }
+});

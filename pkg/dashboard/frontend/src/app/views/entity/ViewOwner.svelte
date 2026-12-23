@@ -1,7 +1,7 @@
 <script lang="ts">
   // viewOwner (#600 M16 phase 11): the team page is its members, one contact line, its to do rail (the attention
   // model with this team as the scope, the number Home shows for it) beside the 2D drawing of what it runs; who relies on
-  // it, every service it owns, its folds and its Audit log sit under More details.
+  // it, its folds and its Audit log sit under More details; every service it owns is on the page.
   import Crumb from '../../kit/Crumb.svelte';
   import PageHeader from '../../PageHeader.svelte';
   import Pager from '../../kit/Pager.svelte';
@@ -19,11 +19,11 @@
   import TodoRail from '../../kit/TodoRail.svelte';
   import { keptFold } from '../../kit/keep.ts';
   import { plural, problemsSaid, detailHref, q, withQ, pathOf, STL, ORDER, pageParam, decisionHref } from '../../kit/kit.ts';
-  import type { OwnerModel } from '../../data/api/entity.ts';
+  import type { OwnerModel } from '../../data/shell/entity.ts';
   import { att as attStore, attentionOf, readInput, teamLabel, type AttInput } from '../../data/attention.svelte.ts';
   import { ownerKey } from '../../kit/scope.ts';
   import { serviceSeverity } from '../../data/figures.ts';
-  import { svcOf } from '../../data/api/findings.ts';
+  import { svcOf } from '../../data/shell/home.ts';
   import { live } from '../../../lib/live.svelte.ts';
   let { m }: { m: OwnerModel } = $props();
   // the outside system an owner external/<identity> is the vendor of (fleet ExternalVendor, U43)
@@ -78,8 +78,7 @@
 <div class="ownergrid"><TeamCard team={m.name} ans={m.team} /></div>
 <!-- the team's slice (U36): the attention query read with this team as its scope, said as what waits on the team -->
 <TodoRail model={T} of={{ name: m.name, on: `team ${m.name}`, keep: () => true }}>{#snippet drawing()}<Fig cls="fig-fleet" question="What does {m.name} run?" answer="Its services and how they call each other; select one to open it."><FleetMap scope={{ scope: 'teams', teams: tk }} queue={false} /></Fig>{/snippet}</TodoRail>
-<details class="fold" id="o-more" use:keptFold={{ key: 'o-more', open: p.get('more') === '1' }}><summary><b>More details</b><span class="more">who relies on it, every service it owns, repositories, offerings, Stages and its Audit log</span></summary><div class="fold-b">
-<Fig question="Who relies on {m.name}, and whom does it rely on?" answer="Arrows carry the number of dependencies between teams. Select a team to open it."><Focus {spec} /></Fig>
+<!-- R6-40: what the team owns is the page's answer, never hidden under More details -->
 <section class="sec"><h2>Every service it owns</h2>
   <!-- the search and filters show only when the list is longer than one page (flow audit C8: no "Find among 1") -->
   {#if m.servicesTotal > per}  <div class="bar"><input class="tsearch" type="search" placeholder="Find among {plural(m.servicesTotal, 'service')}" value={p.get('tq') || ''} data-f="tq" aria-label="Find a service of {m.name}" onchange={(e) => (location.hash = withQ(pathOf(), { tq: e.currentTarget.value, wpage: '' }))}>
@@ -88,6 +87,8 @@
   {#each groups as [k, a] (k)}<div class="sgroup"><h3>{k} <span class="more">{a.length}{pages > 1 ? ' on this page' : ''}</span></h3><div class="scards">{#each a as v (v.name)}<SvcCard {v} />{/each}</div></div>{:else}<div class="empty"><b>No service matches</b>Clear the search or the filter.</div>{/each}
   <Pager k="wpage" n={list.length} {per} p={page} label="services" unit="" />
   {#if m.servicesTotal > m.services.length}<p class="more">{m.servicesTotal - m.services.length} more services are not on this page of the answer.</p>{/if}</section>
+<details class="fold" id="o-more" use:keptFold={{ key: 'o-more', open: p.get('more') === '1' }}><summary><b>More details</b><span class="more">who relies on it, repositories, offerings, Stages and its Audit log</span></summary><div class="fold-b">
+<Fig question="Who relies on {m.name}, and whom does it rely on?" answer="Arrows carry the number of dependencies between teams. Select a team to open it."><Focus {spec} /></Fig>
 <div class="folds">
   <Fold title="Problems" summary={foldSum} open><ProbRows list={rest} opts={{ label: 'Problems of ' + m.name, max: 7, empty: rest.length < m.problems.length ? 'No other problem: the to do list shows every one.' : 'Nothing this team owns has a problem.' }} /></Fold>
   {#if m.repos}<Fold title="Repositories" summary={plural(m.repos.length, 'repository', 'repositories')}><div class="chips">{#each m.repos as k (k)}<a class="chipl" href="#/repositories/{k}">{k}</a>{/each}</div></Fold>{:else}<Fold title="Repositories" summary="unknown"><p class="more">Pacto could not read the repositories that publish this team's contracts, so they are unknown.</p></Fold>{/if}

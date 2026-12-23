@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { doorHref } from './kit/scope.ts';
   // The command palette (Ctrl or Cmd+K, and "/"): recent first on open; a search shows one result per concept, at most
   // eight, with the rest folded under 'More results (N)'. Navigation runs here; every other command goes to the data
   // layer's palette.run.
@@ -69,7 +70,7 @@
     else if (h.startsWith('scope:')) location.hash = h === 'scope:fleet' ? '#/?show=all' : '#/';
     // R5-19: an action that needs its object asks for it in the search ('freeze ' then the service)
     else if (h.startsWith('ask:')) searchFor(h.slice(4));
-    else if (h.startsWith('#')) location.hash = h;
+    else if (h.startsWith('#')) location.hash = doorHref(h); // R6-20: the one door rule, as every link
     else palette.run(h);
   }
   function pick(i: number, e?: KeyboardEvent | MouseEvent) {

@@ -12,8 +12,10 @@
   import Copyable from '../../kit/Copyable.svelte';
   import Pmk from './Pmk.svelte';
   import { plural, detailHref, q, asOfText, complianceTone as TT, complianceWord, andList } from '../../kit/kit.ts';
-  import { type TargetModel } from '../../data/api/entity.ts';
+  import { type TargetModel } from '../../data/shell/entity.ts';
   import { words } from '../../data/refusal.ts';
+  // R6-15 (RC21): each conformance finding names its concrete fix, the one rule the drill's checks read (data/fix.ts)
+  import { checkStepOf } from '../../data/fix.ts';
   // a finding's code in words, for a label (flow audit B6: the code itself stays on data-code)
   const said = (code: string) => { const w = words(code); return w[0].toUpperCase() + w.slice(1); };
   const SEV: Record<string, number> = { error: 3, err: 3, warning: 2, warn: 2, unknown: 1 };
@@ -46,7 +48,7 @@
 <div class="folds">
   <Fold id="t-find" title="Conformance findings" summary={m.findings.length ? `${plural(m.findings.length, 'finding')} of ${plural(byCode.length, 'kind')}` : 'none'} open>
     <Fsegs key="tfg" opts={byCode.map(([c, n]): [string, string, number] => [c, said(c), n])} />
-    <PagedList items={m.findings.filter((f) => !fg || f.code === fg)} key="tfp" per={10} label="findings">{#snippet row(f)}<li data-code={f.code}><span class="k"><Sw status={f.severity} word={f.severity} /> {said(f.code)}</span><span title={f.path}>{f.path}</span><span style="grid-column:span 2" title={f.message}>{f.message}</span></li>{/snippet}</PagedList>
+    <PagedList items={m.findings.filter((f) => !fg || f.code === fg)} key="tfp" per={10} label="findings">{#snippet row(f)}<li data-code={f.code}><span class="k"><Sw status={f.severity} word={f.severity} /> {said(f.code)}</span><span title={f.path}>{f.path}</span><span style="grid-column:span 2" title={f.message}>{f.message}</span>{#if m.service}{@const st = checkStepOf({ code: f.code, env: m.ns, subject: f.subject }, m.service)}<a style="grid-column:span 2" href={st.href} data-fix={st.flow}>{st.label}</a>{/if}</li>{/snippet}</PagedList>
   </Fold>
   {#if m.coverage}<Fold id="t-cov" title="Coverage" summary="{m.coverage.evaluated} of {m.coverage.required} checks evaluated"><div class="meter" role="img" aria-label="{m.coverage.evaluated} of {m.coverage.required} evaluated"><i class={m.coverage.evaluated < m.coverage.required ? 'low' : ''} style="inline-size:{(m.coverage.evaluated / Math.max(1, m.coverage.required)) * 100}%"></i></div><p class="more">{plural(m.coverage.required - m.coverage.evaluated, 'check')} could not run: no source reports them. Unknown never counts as compliant.</p></Fold>{/if}
   <Fold id="t-rt" title="Observed runtime" summary="{m.tkind} · {replicas ?? 'unknown'} replicas · as of {asOfText(m.evidenceAt)}"><dl class="kvg">{#each m.runtime as r (r.key)}<dt>{r.key}{#if r.key === 'image'} <Pmk prov="observed" />{/if}</dt><dd>{#if r.key === 'image'}<Copyable full={r.value} />{:else}{r.value}{/if}</dd>{/each}<dt>observed</dt><dd>{asOfText(m.evidenceAt)}{m.source ? ` by ${m.source}` : ''}</dd></dl></Fold>

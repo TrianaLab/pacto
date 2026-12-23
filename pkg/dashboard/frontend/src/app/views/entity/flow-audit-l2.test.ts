@@ -32,6 +32,11 @@ describe('flow audit L2: entity pages', () => {
     expect(t.querySelector('[data-code="INTERFACE_PROTOCOL_MISMATCH"]')).not.toBeNull();
     // the drawing's findings node: one node, in the worst finding's tone, that opens the list
     expect(text).toContain('1 finding');
+    // R6-15 (RC21): the finding names its concrete fix and opens it (the rule the drill's checks read), never only its words
+    const fix = t.querySelector<HTMLAnchorElement>('[data-code="INTERFACE_PROTOCOL_MISMATCH"] a[data-fix]');
+    expect(fix, 'the finding links its fix').not.toBeNull();
+    expect(fix!.getAttribute('href')).not.toBe('#/services/orders-service?edit=1');
+    expect(fix!.textContent).not.toMatch(/^Edit the contract of/);
   });
 
   it('B8: the cluster page lists the services its count names', () => {

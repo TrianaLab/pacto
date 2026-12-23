@@ -9,7 +9,7 @@
   import AuditSection from '../../kit/AuditSection.svelte';
   import Metrics from '../../kit/Metrics.svelte';
   import { plural, problemsSaid, detailHref, G } from '../../kit/kit.ts';
-  import type { DomainModel, DomSide } from '../../data/api/entity.ts';
+  import type { DomainModel, DomSide } from '../../data/shell/entity.ts';
   let { m }: { m: DomainModel } = $props();
   const err = $derived(m.services.filter((s) => s.state === 'err'));
   const warn = $derived(m.services.filter((s) => s.state === 'warn').length);

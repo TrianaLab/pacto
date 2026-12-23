@@ -37,3 +37,31 @@ describe('every page that names an object checks it (W30, RC24)', () => {
     expect(m?.back?.[1] ?? '#/').toMatch(/^#\//);
   });
 });
+
+// R6-09 (RC52): an address that names an object is checked against the fleet's name index before its page reads, so a
+// default record is never drawn for a name that does not exist (#/offerings/requests/nope.postgresql)
+import { NAMED, namedBy, missingNamed } from './data/urlParams.ts';
+describe('every route that names an object checks the name index first (R6-09, RC52)', () => {
+  const SAMPLE: Record<string, string> = { [String(NAMED[0][0])]: '/offerings/requests/nope.postgresql' };
+  it.each(NAMED.map(([re]) => [String(re)]))('%s: a name the fleet does not hold is the one NotFound, one it holds draws its page', async (re) => {
+    const path = SAMPLE[re];
+    expect(path, `give ${re} a sample address here`).toBeTruthy();
+    const n = namedBy(path)!;
+    expect(n.name).toBe('nope');
+    const gone = await missingNamed(path, new URLSearchParams(), async () => false);
+    expect(gone?.kind).toBe(n.noun);
+    expect(gone?.name).toBe('nope');
+    expect(gone?.back[1]).toMatch(/^#\//);
+    expect(await missingNamed(path, new URLSearchParams(), async () => true)).toBeNull();
+  });
+  it('a request result opened right after its write reads its own state', async () => {
+    expect(await missingNamed('/offerings/requests/new-svc.postgresql', new URLSearchParams('ref=x'), async () => false)).toBeNull();
+    expect(await missingNamed('/offerings/requests/new-svc.postgresql', new URLSearchParams('draft=1'), async () => false)).toBeNull();
+  });
+  it('RenderView checks the name index before the page reads', () => {
+    const src = readFileSync(join(__dirname, 'RenderView.svelte'), 'utf8');
+    expect(src).toMatch(/const named = await missingNamed\(r\.route\.path, r\.route\.query\);\s*\n\s*const p = named \? \{\} : pg\?\.load/);
+  });
+});
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';

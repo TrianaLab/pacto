@@ -11,12 +11,13 @@
   import { pathOf } from '../../ui.svelte.ts';
   import { svcLink } from '../../kit/selection.ts';
   import { probSpec, promptOf } from '../../kit/prompts.ts';
-  import { problemsOf, itemPk, type DrillFinding } from '../../data/api/home.ts';
-  import { causeOf, sentenceOf, type AttItem } from './cause.ts';
+  import { problemsOf, itemPk, type DrillFinding } from '../../data/shell/home.ts';
+  import { causeOf, sentenceOf, addsNumbers, type AttItem } from './cause.ts';
   import { fixLineOf, nextStepOf, checkStepOf } from '../../data/fix.ts';
-  import { svcOf, findingName } from '../../data/api/findings.ts';
+  import { svcOf, findingName } from '../../data/shell/home.ts';
+  import { teamKey } from '../../data/shell/identity.ts';
   import { withQ } from '../../kit/kit.ts';
-  import type { ProductNeighborhood } from '../../../lib/api.ts';
+  import type { ProductNeighborhood } from '../../data/shell/types.ts';
   type Edge = NonNullable<ProductNeighborhood['edges']>[number];
   type Ref = { label: string };
   // kind: the entity kind of a drill on something that is no service; a source has no callers to name. owner: the team
@@ -36,7 +37,8 @@
   const todo = $derived(attention()?.fix.find((x) => x.finding?.pk === pk));
   // the drill's own subject's owner first (the neighbourhood's focus service): a finding item's owner label can be another
   // entity's ('2 owners claim it' on a target), which made every check read one canned cause (W13)
-  const who = $derived(owner || it.owner || it.entity?.owner);
+  // R6-40 (RC38): the team said by its one identity name (commerce, never 'the commerce-team team')
+  const who = $derived(teamKey(owner || it.owner || it.entity?.owner || '') || undefined);
   // the fix this drill offers in place, if any (W13 RC21): the editor on the field, an Accept range or the Fix flow. A next
   // step never points at a Fix the dialog does not draw; with none, it opens the service's editor (never this page again)
   const accept = $derived(c.verb === 'accept' && pk.startsWith('range'));
@@ -52,12 +54,14 @@
   // a selected check names its own place and observer: the attention item's would describe another target
   const facts = $derived(f0 ? c.facts.filter(([k]) => k !== 'Where' && k !== 'Seen by') : c.facts);
   const why = $derived(f0?.message ? sentenceOf(f0.message) : c.sentence);
+  // the check that keeps the release waiting, unless it only repeats the figures the cause just gave (R6-15)
+  const keepsWhy = $derived(todo?.finding?.waits?.why && addsNumbers(why, todo.finding.waits.why) ? todo.finding.waits.why : '');
 </script>
 
 <section class="dcause sev-{it.severity}" aria-label="Cause: {findingName(it)}">
   <h3>{c.title}</h3>
   <p class="dc-why" title={why}>{why}</p>
-  {#if !kind}<p class="dc-keeps" data-keeps>{todo?.keeps ?? keepsText(null)}{#if todo?.finding?.waits?.why}: <b>{todo.finding.waits.why}</b>{/if}</p>{/if}
+  {#if !kind}<p class="dc-keeps" data-keeps>{todo?.keeps ?? keepsText(null)}{#if keepsWhy}: <b>{keepsWhy}</b>{/if}</p>{/if}
   <p class="dc-owner">{askedToFix(who)}</p>
   <!-- V16: the next step opens the fix (the editor on the field, or the fix flow below), never a link back to this page -->
   {#if nextSay}<p class="dc-next"><b>Next step:</b> <a href={nextTo} data-dc-next data-flow={step.flow}>{nextSay}</a>{#if c.cli && !c.next.includes(c.cli)}{' '}<span class="more">(Ask an agent carries the command)</span>{/if}.</p>{:else}<p class="dc-next more">Pacto names no next step for this finding. {#if fixHere}Fix below changes it, or{:else}<a href={nextTo} data-dc-next>{step.label}</a>, or{/if} Ask an agent shows what can be done.</p>{/if}

@@ -55,7 +55,7 @@ describe('every finding has one cause, owner and next step (W13 RC21)', () => {
 // a next step reads as a person's step; the CLI run it ends on is the agent's (W13: "… and run pacto ci")
 import { personStep } from './cause.ts';
 it('drops the CLI run a next step ends on', () => {
-  expect(personStep('Evidence the runbook check in the contract of chargebacks-service and run pacto ci')).toBe('Evidence the runbook check in the contract of chargebacks-service');
+  expect(personStep('Add evidence for the runbook check to the contract of chargebacks-service and run pacto ci')).toBe('Add evidence for the runbook check to the contract of chargebacks-service');
   expect(personStep('Widen the range, then run `pacto ci`.')).toBe('Widen the range.');
   expect(personStep('Set service.name in the contract.')).toBe('Set service.name in the contract.');
 });
@@ -86,5 +86,20 @@ describe('every conformance check names its own fix (R5-15)', () => {
     expect(n.flow).toBe('drill');
     expect(new URLSearchParams(n.href.split('?')[1]).get('drill')).toBe('checks:orders:runtime');
     expect(n.href).not.toMatch(/edit=1/);
+  });
+});
+
+// R6-15 (RC21) detector: every next step the fleet writes (pkg/**/*.go NextStep) opens on an imperative verb a person acts
+// on, never a noun read as a verb ("Evidence the runbook check"), so the drill's next step reads as an instruction. A new
+// verb joins VERBS; a step that is a command (pacto …) is Ask an agent's and the drill drops it (personStep).
+import { execFileSync } from 'node:child_process';
+describe('every next step opens on a verb (R6-15, RC21)', () => {
+  const VERBS = new Set(['Add', 'Assess', 'Attach', 'Check', 'Confirm', 'Declare', 'Find', 'Give', 'Make', 'Move', 'move', 'Open', 'Publish', 'Raise', 'Refresh', 'Remove', 'Renew', 'Run', 'Ship', 'pacto']);
+  it('pkg NextStep literals', () => {
+    const out = execFileSync('git', ['grep', '-hE', 'NextStep(:| =) +"[A-Za-z]+', '--', 'pkg/**/*.go', ':!*_test.go'], { cwd: join(__dirname, '../../../../../../..'), encoding: 'utf8' });
+    // a, b = "summary", "next step" assigns the step second
+    const first = out.split('\n').filter(Boolean).map((l) => { const lits = [...l.slice(l.indexOf('NextStep')).matchAll(/"([A-Za-z]+)/g)].map((m) => m[1]); return /Summary, \w+\.NextStep =/.test(l) ? lits[1] : lits[0]; });
+    expect(first.length).toBeGreaterThan(10);
+    expect(first.filter((w) => !VERBS.has(w))).toEqual([]);
   });
 });

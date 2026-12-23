@@ -70,3 +70,36 @@ export function resetScope() {
   nav.hash = location.hash;
 }
 addEventListener('pacto:identity', resetScope);
+
+// R6-20 (RC32): the one door to a Home lens, which every door uses (the Home lens links, the palette, a Home card's link),
+// so each lands on the same page state. A lens narrows what Showing shows and never changes it, except the lenses whose
+// objects belong to no team (found running, no owner, not described), which read the whole fleet. On Home the page's
+// other state (grouping, fold, filters) stays; from another page the scope and the grouping the reader left come along
+// (scoped). lens '' leaves the lens.
+export const FLEET_LENSES: ReadonlySet<string> = new Set(['inferred', 'unowned', 'linked']);
+export function lensHref(lens: string, extra: Record<string, string> = {}): string {
+  void nav.hash;
+  const home = pageOf(location.hash) === '';
+  const p = new URLSearchParams(home ? location.hash.split('?')[1] || '' : '');
+  if (lens) p.set('lens', lens); else p.delete('lens');
+  if (FLEET_LENSES.has(lens)) p.set('show', 'all');
+  for (const [k, v] of Object.entries(extra)) if (v) p.set(k, v); else p.delete(k);
+  const s = p.toString();
+  return home ? `#/${s ? '?' + s : ''}` : scoped(`#/${s ? '?' + s : ''}`);
+}
+// doorHref: where an in-app door opens: a Home lens through lensHref, any other address with the reader's scope (scoped)
+export function doorHref(href: string): string {
+  const m = href.match(/^#\/\?(.*)$/);
+  const p = new URLSearchParams(m?.[1] ?? '');
+  const l = p.get('lens');
+  if (!m || !l || !(l in LENSES)) return scoped(href);
+  // a link that names one object in the lens (?exc=, an exception of one service) keeps the scope it names
+  if (p.has('exc') && p.has('show')) return href;
+  p.delete('lens'); p.delete('show');
+  return lensHref(l, Object.fromEntries(p));
+}
+// the lenses of Home's one lens banner (kit/LensBanner.svelte): each lens's name and what it narrows
+export const LENSES: Record<string, [name: string, what: string]> = {
+  security: ['Security', 'services with open vulnerabilities'], unowned: ['No owner', 'services with no owner'], problems: ['Problems', 'services with a problem'],
+  inferred: ['Found running', 'services found running with no contract'], linked: ['Not described', 'what runs with no Pacto object'],
+};

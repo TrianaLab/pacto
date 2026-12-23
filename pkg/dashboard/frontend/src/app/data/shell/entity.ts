@@ -1,0 +1,23 @@
+// The shell lane's entity-page facts (unified audit round 6, lane shell): each entity page's load, its data stores, history and
+// security reads, one selector per fact over the one server read, memoized there per revision (data/core.ts cached).
+export { readTeams, readClusters, readEnvironments } from '../api/fleet.ts';
+export { readDataBox, storesOf, boxHref, statusLine, backupFindings, type Store, dataOfferings, dataSummary, waitsIn, dataClaims, boxesOf, routesOf, attachmentsOf, gatewayFacts, prereqsFor, type GatewayFacts, type RouteFacts } from '../api/databox.ts';
+export { type Claim, loadService, loadContract, loadTarget, loadExternal, loadOwner, loadPerson, loadDomain, loadCluster, type EntityModel, type Prov, type Security, evidenceOf, type ClusterModel, type ContractModel, type ContributedModel, type DomainModel, type DomSide, type ExternalModel, targetParts, declareHref, type InferredModel, type OwnerModel, type PersonModel, type ServiceModel, envCounts, useTone, callersOf, serviceNames, certWord, type TargetModel, type Win } from '../api/entity.ts';
+export { requestResultHref } from '../api/offerings.ts';
+export { compareOf, loadHistory, type HistoryRead, serviceVersions, type VerRow } from '../api/changes.ts';
+export { load } from '../api/offline.ts';
+export { scanAge } from '../api/vulns.ts';
+export { runWord } from '../api/delivery.ts';
+export { kindWord } from '../api/audit.ts';
+
+// serviceChanges: a service's declared changes across its revisions with when each reached a Stage, one read per service
+// and snapshot (views/entity/SvcChangeLog.svelte)
+import { api, isServiceDetail } from '../../../lib/api.ts';
+import { cached } from '../core.ts';
+export type SvcChange = { kind: string; subject?: string; from?: string; to?: string; fields?: string[] | null; change: string; revision: { label?: string; version?: string; key: string }; reached?: { at: string; environment?: string; stage?: string }[] | null };
+export type SvcChanges = { items: SvcChange[]; total: number; times: string; completeness: string };
+export const serviceChanges = (key: string): Promise<SvcChanges> => cached(`svc:chg:${key}`, () => api.fleetEntityDetail('service', key, { reached: true })).then((d) => {
+  if (!isServiceDetail(d)) throw new Error('Pacto read no service detail');
+  const c = d.service.changes;
+  return { items: (c.items ?? []) as SvcChange[], total: c.total, times: c.times, completeness: c.completeness };
+});

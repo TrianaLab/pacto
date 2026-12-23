@@ -18,7 +18,7 @@
   import LoadError from './kit/LoadError.svelte';
   import type { Failure } from './data/errors.ts';
   import { scopeReady } from './data/frame.svelte.ts';
-  import { unknownParams, without, newRead, refusedParams, refuseParam } from './data/urlParams.ts';
+  import { unknownParams, without, newRead, refusedParams, refuseParam, missingNamed } from './data/urlParams.ts';
   import { badValues } from './router.ts';
   import { human } from './kit/human.ts';
   import { SECTION_LABEL, navKey } from './ui.svelte.ts';
@@ -69,10 +69,12 @@
       const pg = pages.find((x) => x.match(r.route));
       // a value the page does not take is said once, never applied silently (W05, RC52)
       for (const [k, ok] of badValues(pg?.values, r.route.query)) refuseParam(k, `it takes ${ok.split(', ').map((x) => human(x)).join(', ')}, so the page shows its default`);
-      const p = pg?.load ? await pg.load(r.route) : {};
+      // R6-09 (RC52): an object the address names that the fleet does not hold is the one NotFound before the page reads
+      const named = await missingNamed(r.route.path, r.route.query);
+      const p = named ? {} : pg?.load ? await pg.load(r.route) : {};
       const v = pg?.view ?? (await NotYet()).default;
-      const miss = pg?.missing?.(p, r.route) ?? null;
-      for (const [k, why] of pg?.refuse?.(p, r.route) ?? []) refuseParam(k, why);
+      const miss = named ?? pg?.missing?.(p, r.route) ?? null;
+      for (const [k, why] of (named ? null : pg?.refuse?.(p, r.route)) ?? []) refuseParam(k, why);
       if (miss) await NotFound();
       if (my !== seq) return;
       view = v;

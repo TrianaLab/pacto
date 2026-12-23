@@ -1,11 +1,11 @@
 <script lang="ts">
   // teamCard (#600 M16 phase 11): who is on the team, who leads it and the team's one contact line ('Chat: #payments',
   // label and value apart). A member's role reads in words; where the membership comes from is the tooltip, never a badge.
-  import { personHref, ROLE_SAID } from '../../data/api/identity.ts';
+  import { personHref, ROLE_SAID } from '../../data/shell/identity.ts';
   import Avatar from './Avatar.svelte';
   import { session } from '../../../lib/session.svelte.ts';
   import { contactLine, asOfText } from '../../kit/kit.ts';
-  import type { TeamAnswer } from '../../../lib/api.ts';
+  import type { TeamAnswer } from '../../data/shell/types.ts';
   let { team, ans }: { team: string; ans: TeamAnswer | null } = $props();
   const ms = $derived(ans?.members ?? []);
   const VIA: Record<string, string> = { 'contract-dri': 'declared in contracts', 'contract-contact': 'declared in contracts', 'owner-policy': 'owner policy', idp: 'identity provider group', backstage: 'Backstage' };

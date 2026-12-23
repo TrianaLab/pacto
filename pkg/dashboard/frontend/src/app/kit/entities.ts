@@ -3,7 +3,7 @@
 // the core cache. null when Pacto could not read them, so a field never rejects a value on a guess.
 import { W } from './words.ts';
 import { ask, soft } from '../data/core.ts';
-import { readTeams, readClusters, readEnvironments } from '../data/delivery.ts';
+import { readTeams, readClusters, readEnvironments } from '../data/shell/entity.ts';
 import { builderHref } from './doors.ts';
 
 export type EntityKind = 'team' | 'cluster' | 'environment' | 'service' | 'offering';

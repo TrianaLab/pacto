@@ -40,6 +40,16 @@ describe('one clock and one duration formatter (W38, RC34)', () => {
     }
     expect(bad).toEqual([]);
   });
+  // R6-33 (RC34): a date, a time or a zone is formatted only in the formatters; reading the reader's zone id to send it as
+  // data (resolvedOptions().timeZone) is no formatting
+  it('no source formats a date, a time or a zone through Intl outside the formatters', () => {
+    const bad: string[] = [];
+    for (const [f, s] of all) {
+      if (FORMATTERS.has(f)) continue;
+      for (const m of s.matchAll(/(?:new )?Intl\.(?:DateTimeFormat|RelativeTimeFormat)\([^)]*\)(\.resolvedOptions\(\)\.timeZone)?/g)) if (!m[1]) bad.push(`${f}: ${m[0]}`);
+    }
+    expect(bad).toEqual([]);
+  });
   // R4-14: a date is written whole beside the times it sits with ("2026-10-19", never "10-19"), and a time of day names
   // its zone (zoneName), never "your time"
   it('no markup cuts a date to month and day, and no copy says "your time"', () => {

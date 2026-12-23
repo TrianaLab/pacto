@@ -136,7 +136,7 @@ const DELETED: [from: string, to: string][] = [
   // Build builds, Offerings consumes (#600 M16 phase 13b-2): an old address that changed an offering lands on its Build page
   // cold test 5 M14: the editor of a service has one address, its page in Edit; Create a service is the builder's one
   // chooser (r4 C15)
-  ['#/build/service/payments?env=test', '#/services/payments?edit=1&env=test'], ['#/build/new?goal=service', '#/build/service'], ['#/build?goal=service', '#/build/service'], ['#/build?goal=environment', '#/build/path?focus=new:env'], ['#/build?goal=source', '#/sources/connect?step=1'],
+  ['#/build/service/payments?env=test', '#/services/payments?edit=1&env=test'], ['#/build/new?goal=service', bh({}, 'build')], ['#/build?goal=service', bh({}, 'build')], ['#/build?goal=environment', '#/build/path?focus=new:env'], ['#/build?goal=source', '#/sources/connect?step=1'],
   ['#/offerings/s3-bucket?accept=1', '#/build/offer/s3-bucket?accept=1'], ['#/offerings/postgresql?bind=prod', '#/build/offer/postgresql?bind=prod&tab=built'],
   // Build has three doors (maintainer, 2026-12-17): Offer something and Golden paths are The catalog, their query kept
   ['#/build/offer', '#/build/catalog'], ['#/build/offer?import=adapter', '#/build/catalog?import=adapter'], ['#/build/golden-paths', '#/build/catalog?open=golden'],
@@ -231,7 +231,7 @@ describe('guardLeave', () => {
 import { it as itR, expect as exR } from 'vitest';
 itR('V34: Delivery\'s old Stages and autonomy tabs redirect to the platform path', () => {
   exR(route('#/delivery/stages')).toEqual({ kind: 'redirect', to: '#/build/path' });
-  exR(route('#/delivery/autonomy')).toEqual({ kind: 'redirect', to: '#/build/path' });
+  exR(route('#/delivery/autonomy')).toEqual({ kind: 'redirect', to: '#/delivery' });
 });
 
 // audit r3 W33 (RC25) detector: one builder layout. The builder folds the sidebar by one rule from every door alike
@@ -253,7 +253,7 @@ describe('the sidebar keeps the shell state', () => {
 import { movedTo } from './router.ts';
 describe('movedTo', () => {
   it('names where an old address went', () => {
-    expect(movedTo('#/delivery/autonomy')).toBe('#/build/path');
+    expect(movedTo('#/delivery/autonomy')).toBe('#/delivery');
     expect(movedTo('#/externals')).toBe('#/?fold=externals');
     expect(movedTo('#/services/x')).toBeNull();
   });
@@ -280,4 +280,40 @@ it('a service tab answers ?tab= and a path alike (R5-34)', () => {
   expect(rt('#/services/orders/cost?show=all')).toEqual({ kind: 'redirect', to: '#/services/orders?show=all&tab=cost' });
   expect(rt('#/services/orders?tab=changes')).toEqual({ kind: 'redirect', to: '#/services/orders/changes' });
   expect(rt('#/services/orders?tab=history').kind).toBe('area');
+});
+
+// R6-09 (RC52) detector: an old address that lands in another area must land on the page that answers the question the
+// old one answered (#/delivery/autonomy asked who approves and landed on Path to production, which never says). Every such
+// redirect declares its question here and the words its target answers it with, found in the target area's sources; a new
+// cross-area redirect without an answer fails, so a stale table cannot send a reader to a page that says nothing about it.
+import { readdirSync as rdR, readFileSync as rfR, statSync as stR } from 'node:fs';
+import { join as jnR } from 'node:path';
+describe('every redirect that leaves its area lands on the page that answers its question (R6-09, RC52)', () => {
+  const ANSWERS: Record<string, [question: string, dir: string, words: RegExp]> = {
+    '/fleet': ['what the fleet holds', 'views/home', /Showing/], '/fleet/graph': ['how services connect', 'views/home', /Showing/],
+    '/fleet/impact': ['what a change breaks', 'views/changes', /break/i], '/fleet/revisions': ['what runs where', 'views/home', /Showing/],
+    '/graph': ['how services connect', 'views/home', /Showing/], '/feed': ['what happened', 'views/ops', /Audit log/],
+    '/welcome': ['where to start', 'views/home', /Showing/], '/glossary': ['what a word means', '.', /GlossaryDialog/],
+    '/vulnerabilities': ['which vulnerabilities affect the fleet', 'views/home', /Security/], '/golden-paths': ['which golden paths can start a service', 'views/offerings', /golden path/i],
+    '/interfaces': ['which interfaces the catalog has', 'views/arrives', /interface/i], '/services': ['which services exist', 'views/home', /domain/i],
+    '/owners': ['which teams own what', 'views/home', /team/i], '/externals': ['which external systems are used', 'views/home', /External/],
+    '/repositories': ['which repositories Pacto reads', 'views/ops', /Repositories/], '/clusters': ['which clusters Pacto reads', 'views/ops', /Clusters/],
+    '/registry': ['where contracts are published', 'views/ops', /registry/i], '/connect': ['how agents connect', 'views/arrives', /agent/i],
+    '/build/environments': ['which environments exist', 'views/arrives', /Path to production/], '/delivery/environments': ['which environments exist', 'views/arrives', /Path to production/],
+    '/delivery/stages': ['which Stages a version moves through', 'views/arrives', /Path to production/],
+    '/delivery/autonomy': ['who approves each Stage', 'views/delivery', /Promotes automatically/],
+    '/golden-paths/x/create': ['how a golden path starts a service', 'views/arrives', /golden path/i],
+    '/offerings/-/create': ['how an offering is added', 'views/offerings', /add/i],
+    '/fleet/externals': ['which external systems are used', 'views/home', /External/], '/fleet/vulnerabilities': ['which vulnerabilities affect the fleet', 'views/home', /Security/],
+    '/owners/x': ['what a team owns', 'views/entity', /Members/], '/build/service/x': ['how a service is edited', 'views/entity', /edit/i],
+  };
+  const src = (d: string): string => { const p = jnR(__dirname, d); return stR(p).isDirectory() ? rdR(p).filter((f) => /\.(svelte|ts)$/.test(f) && !f.endsWith('.test.ts')).map((f) => rfR(jnR(p, f), 'utf8')).join('\n') : rfR(p, 'utf8'); };
+  const head = (p: string) => p.split('/').filter(Boolean)[0] ?? '';
+  const sample = (re: RegExp) => re.source.replace(/^\^|\$$/g, '').replace(/\(\\\/\.\*\)\?/g, '').replace(/\(([a-z-]+)(?:\|[a-z-]+)*\)/g, '$1').replace(/\(\[\^\/\]\+\)|\(\.\+\)/g, 'x').replace(/\(\.\*\)/g, '').replace(/\\\/\?/g, '').replace(/\\\//g, '/').replace(/\?/g, '');
+  const cross = REDIRECTS.map(([re, to]) => [sample(re), to] as const).filter(([from, to]) => head(from) !== head(to.split('?')[0]) && !(head(from) === 'fleet' && /\$\d/.test(to)));
+  it.each(cross)('%s → %s', (from) => {
+    const a = ANSWERS[from];
+    expect(a, `${from}: declare the question it answered and where its target answers it`).toBeTruthy();
+    expect(src(a![1]), `${from} asked ${a![0]}`).toMatch(a![2]);
+  });
 });

@@ -6,7 +6,7 @@
   // server bounds both lists; a longer one says how many it leaves out.
   import { plural, withQ } from '../../kit/kit.ts';
   import { SECW } from '../../kit/vocab.ts';
-  import type { HomeExtra } from '../../data/api/home.ts';
+  import type { HomeExtra } from '../../data/shell/home.ts';
   let { V, base, asOf = '', exc = '' }: { V: NonNullable<HomeExtra['sec']>; base: string; asOf?: string; exc?: string } = $props();
   const SOON = 7;
   const days = (d: string) => Math.ceil((Date.parse(d) - (Date.parse(asOf) || Date.now())) / 864e5);

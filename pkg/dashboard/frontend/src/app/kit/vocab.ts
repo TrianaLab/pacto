@@ -77,14 +77,14 @@ export type Door = 'service' | 'platform' | 'catalog';
 // lv: the levels a door opens, as [first, last] of BUILD_LEVELS (numbered from 1); none for the platform, apart from them.
 // Each card names every level it opens with that level's one line (cold test 13 C22), never a bare range.
 export const BUILD_DOORS: { id: Door; t: string; says: string; h: string; lv?: [number, number] }[] = [
-  { id: 'service', t: NEW_SERVICE_WORD, says: 'Start a new service or change one: what it uses, its data, routes and certificates.', h: builderHref(), lv: [1, 1] },
+  { id: 'service', t: NEW_SERVICE_WORD, says: 'Start a new service or change one: what it uses, its data, routes and certificates.', h: builderHref({}, 'build'), lv: [1, 1] },
   { id: 'platform', t: 'The platform', says: 'Where services run and under which rules: environments, the order a version moves through them (its ladder), gates, data sources and agent permissions. It sits apart from the levels: each of them runs there.', h: '#/build/path' },
   { id: 'catalog', t: 'The catalog', says: 'What teams can use: offer what you built, save it as a golden path or add one from a reference. Go as deep as you need:', h: '#/build/catalog', lv: [2, 5] },
 ];
 // Where each create goal starts, and the door it belongs to: one start per goal, so no goal is reached two ways (the
 // goal-divergence test in arrives.test.ts holds every Build word, menu item and palette command to this table)
 export const BUILD_GOALS: Record<string, [door: Door, href: string]> = {
-  service: ['service', builderHref()],
+  service: ['service', builderHref({}, 'build')],
   environment: ['platform', '#/build/path?focus=new:env'], ladder: ['platform', NEW_LADDER], gate: ['platform', '#/build/path?focus=new:gate'],
   source: ['platform', '#/sources/connect?step=1'], cluster: ['platform', '#/sources/add-cluster'], agent: ['platform', '#/build/new?goal=agent&step=1'],
   offer: ['catalog', '#/build/new?goal=offer&step=1'], 'golden-path': ['catalog', '#/build/new?goal=golden-path&step=1'],
@@ -149,6 +149,11 @@ export const LEXICON = {
   emergencyAccess: ['Emergency access', "Time-boxed elevated access with a reason, a person's approval and an automatic revoke."],
   removeConnection: ['Remove connection', 'Take a connection between two blocks out of a service; neither block is deleted.'],
   apiserver: ['cluster API', "The Kubernetes API of a cluster, which answers whether you may change something there."],
+  // R6-29 (RC42): the words Home's headings and lenses use, each defined once here
+  readiness: ['readiness', 'How ready a service is for production: a score from the checks its contract declares, against its minimum.'],
+  compliance: ['compliance', 'Whether what runs matches its contract: OK, a problem or Can\'t tell when Pacto cannot see enough.'],
+  externalSystem: ['external system', 'A service outside your organization that yours call, such as Stripe. It has no owner here; a team may claim it.'],
+  dataSource: ['data source', 'A place Pacto reads facts from, such as a cluster, Argo CD or a registry. Connect one in Data sources.'],
 } as const satisfies Record<string, readonly [string, string]>;
 
 // The words people search the glossary with that are not the lexicon's own (#600 M16 phase 3): each lands on the

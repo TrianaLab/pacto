@@ -7,7 +7,7 @@
   import OwnerLine from './kit/OwnerLine.svelte';
   import MenuButton from './kit/MenuButton.svelte';
   import { delOwner as delOwnerOf, asksOf, type DelItem } from './kit/del.ts';
-  import { canChange } from '../lib/session.svelte.ts';
+  import { may } from './kit/acting.ts';
   import type { CodeSpec, PromptSpec } from './ui.svelte.ts';
   import AgentPrompt from './AgentPrompt.svelte';
   import { pageSpec, promptOf } from './kit/prompts.ts';
@@ -55,7 +55,7 @@
   };
   let { drafts, title, n, asOf, purpose, code = null, actions, actions2, mid, status, sub, tail, lead, heading, bdi = false, hClass, hId, focusable = false, stamp = true, verdict, todo, owner, claims, decides, primary, ask, more, tabs, dels = [], delOwner: dOwner }: Props = $props();
   const dOwn = $derived(dels.length ? delOwnerOf(dels, dOwner) : '');
-  const mayDel = $derived(!dOwn || canChange(dOwn));
+  const mayDel = $derived(!dOwn || may({ owner: dOwn, verb: 'remove' }).allowed);
   const asks = $derived(mayDel ? [] : asksOf(dels));
   const lineOwner = $derived(owner || (asks.length ? dOwn : ''));
   const what = $derived(subject ? `this ${subject.slice(0, subject.indexOf(':')).replace('-', ' ')}` : 'it');

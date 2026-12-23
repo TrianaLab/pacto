@@ -1,14 +1,14 @@
 <script lang="ts">
   import Cli from '../../kit/Cli.svelte';
   import Versions from '../changes/Versions.svelte';
-  import { serviceVersions, type VerRow } from '../../data/api/changes.ts';
+  import { serviceVersions, type VerRow } from '../../data/shell/entity.ts';
   import { decLabel } from '../../kit/words.ts';
   import DataStores from './DataStores.svelte';
   import { builderHref } from '../../kit/doors.ts';
   import { answersIn, openSaid, routeSaid, waitsOn, type Prereq } from '../../data/prereq.ts';
   import Prereqs from '../../kit/Prereqs.svelte';
   import LogView from '../../kit/LogView.svelte';
-  import { storesOf, dataOfferings, dataSummary, waitsIn, dataClaims, type Store } from '../../data/api/databox.ts';
+  import { storesOf, dataOfferings, dataSummary, waitsIn, dataClaims, type Store } from '../../data/shell/entity.ts';
   import PendingDrafts from '../../kit/PendingDrafts.svelte';
   import { gateName } from '../../kit/vocab.ts';
   // viewService (#600 M16 phase 7): the EntityPage shell with the tabs Overview | Changes | History | Cost. Overview answers
@@ -48,19 +48,19 @@
   import { G, STL, ORDER, plural, detailHref, q, withQ, asOfText, complianceTone as TT, complianceWord, contactLink, andList, domainName, toneGlyph } from '../../kit/kit.ts';
   import { svcTabs } from '../changes/changes.ts';
   import { fixAllSpec, promptOf } from '../../kit/prompts.ts';
-  import { type ServiceModel, envCounts, useTone, callersOf, serviceNames, certWord } from '../../data/api/entity.ts';
+  import { type ServiceModel, envCounts, useTone, callersOf, serviceNames, certWord } from '../../data/shell/entity.ts';
   import FleetMap from '../../map/FleetMap.svelte';
   import ServiceBuilder from '../arrives/ServiceBuilder.svelte';
-  import { canChange } from '../../../lib/session.svelte.ts';
-  import { scopeQuery } from '../../data/api/home.ts';
+  import { may } from '../../kit/acting.ts';
+  import { scopeQuery } from '../../data/shell/home.ts';
   import TodoRail from '../../kit/TodoRail.svelte';
-  import { keyName } from '../../data/api/findings.ts';
+  import { keyName } from '../../data/shell/home.ts';
   import { attention, todoOf, nextOf, att as attStore, attentionOf, readInput, teamLabel, type AttInput } from '../../data/attention.svelte.ts';
   import { ownerKey } from '../../kit/scope.ts';
   import { live } from '../../../lib/live.svelte.ts';
   import NextStep from '../../kit/NextStep.svelte';
   import { fixLineOf } from '../../data/fix.ts';
-  import { boxesOf, routesOf, attachmentsOf, gatewayFacts, prereqsFor, type GatewayFacts, type RouteFacts } from '../../data/api/databox.ts';
+  import { boxesOf, routesOf, attachmentsOf, gatewayFacts, prereqsFor, type GatewayFacts, type RouteFacts } from '../../data/shell/entity.ts';
   import { routeStatus, domainWords } from '../arrives/canvas.ts';
   import { previewsOf } from '../../data/previews.ts';
   import { untrack } from 'svelte';
@@ -79,7 +79,7 @@
   const tab = $derived(p.get('tab') === 'history' ? 'history' : p.get('tab') === 'cost' ? 'cost' : 'overview');
   // Edit: the builder drawn here in place of the scene (?edit=1), for whoever may change the service
   const editing = $derived(p.get('edit') === '1' && tab === 'overview');
-  const mayEdit = $derived(m.state !== 'inferred' && canChange(m.team || ''));
+  const mayEdit = $derived(m.state !== 'inferred' && may({ owner: m.team || '\u0000', verb: 'edit' }).allowed);
   // the verdict sentence and its one primary action: a promotion waiting for a person first, then the first Fix
   const dec = $derived(todo.find((x) => x.group === 'decide'));
   const fixes = $derived(todo.filter((x) => x.group === 'fix' && x.raw && fixLineOf(x.raw)));

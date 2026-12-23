@@ -1,0 +1,37 @@
+// R6-20 (RC32): every door to a Home lens lands on one page state. The Home Security button, the palette's Security and a
+// hand-written link elsewhere each show the same lens, the same Showing and the same count, and the lens banner is the
+// lens's one exit (no "back to your team" while on your team).
+import { test, expect, settled } from './lib';
+
+const stateOf = async (page: import('@playwright/test').Page) => ({
+  lens: await page.locator('#modebar[data-lens]').getAttribute('data-lens'),
+  showing: (await page.locator('.show-btn').first().innerText()).replace(/\s+/g, ' ').trim(),
+  todo: await page.locator('#home-n').textContent().catch(() => null),
+});
+
+test('[UC-SECURITY-LENS] happy: the Home lens link and the palette entry open Security on the same page state', async ({ page }) => {
+  await page.goto('?live=0#/');
+  await settled(page);
+  await page.locator('#ov-needs a', { hasText: 'Security' }).first().click();
+  await settled(page);
+  const viaHome = await stateOf(page);
+  expect(viaHome.lens).toBe('security');
+  await page.goto('?live=0#/metrics');
+  await settled(page);
+  await page.keyboard.press('Control+k');
+  await page.locator('#sq').fill('security vulnerabilities');
+  await page.locator('#sres [role=option]', { hasText: 'Security: vulnerabilities across the fleet' }).first().click();
+  await settled(page);
+  expect(await stateOf(page)).toEqual(viaHome);
+  await expect(page.locator('[data-scope-exit]')).toHaveCount(0);
+  await expect(page.locator('[data-lens-leave="security"]')).toBeVisible();
+});
+
+test('[UC-SECURITY-LENS] edge: leaving the lens keeps the scope the reader chose', async ({ page }) => {
+  await page.goto('?live=0#/?show=all&lens=security');
+  await settled(page);
+  await page.locator('[data-lens-leave="security"]').click();
+  await settled(page);
+  expect(new URLSearchParams(page.url().split('?').pop()!.split('#')[1]?.split('?')[1] ?? '').get('lens')).toBeNull();
+  await expect(page.locator('#modebar[data-lens]')).toHaveCount(0);
+});

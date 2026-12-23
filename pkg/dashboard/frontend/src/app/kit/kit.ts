@@ -5,7 +5,7 @@ import { pathOf, nav } from '../ui.svelte.ts';
 import { HOST_KEYS } from '../data/urlParams.ts';
 import { LEXICON, ALIASES, BUILD_LEVELS } from './vocab.ts';
 import { builderHref } from './doors.ts';
-import { personName } from '../../lib/format.ts';
+import { personName, zoneName } from '../../lib/format.ts';
 import { noteShown } from '../../lib/live.svelte.ts';
 
 export { pathOf };
@@ -56,7 +56,9 @@ export const classWords = (s: string) => s.replace(/\b(?:NON_BREAKING|POTENTIAL_
 // as it is. A relative time ("5 min ago") is never used on its own: it moves on every reload.
 // the reader's time zone, named once beside a list of times (cold test 11 C9): every time the dashboard writes is on the
 // reader's clock (localStamp), so one label names the zone of them all
-export const tzLabel = () => { try { const tz = Intl.DateTimeFormat().resolvedOptions().timeZone; const s = new Intl.DateTimeFormat('en-US', { timeZoneName: 'short' }).formatToParts(new Date()).find((x) => x.type === 'timeZoneName')?.value; return tz ? `${tz}${s && s !== tz ? ` (${s})` : ''}` : 'your time zone'; } catch { return 'your time zone'; } };
+// R6-33 (RC34): one name for the zone wherever a time sits (lib/format.ts zoneName), never Europe/Madrid on one page and
+// GMT+1 on the next
+export const tzLabel = () => zoneName();
 // hh:mm on the reader's clock
 // a time in milliseconds as localStamp writes it; a time that is no number (a record with no valid time) writes nothing,
 // never a thrown RangeError that blanks the page

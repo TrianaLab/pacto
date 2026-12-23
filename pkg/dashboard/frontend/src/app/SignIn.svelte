@@ -3,7 +3,7 @@
   // and the button, which names the identity provider (OIDC unless the dashboard is told its
   // name). Signing in comes back to the page asked for. Where token sign-in is on, a field takes a Kubernetes bearer
   // token too, and a sign-in link from the chart's NOTES (#token=) signs in with the token it carried.
-  import { api } from '../lib/api.ts';
+  import { signInWithToken as signInWith } from './data/shell/session.ts';
   import { session, TOKEN_DOCS, loginUrl } from '../lib/session.svelte.ts';
   import { consumeSignInLink } from '../lib/signInLink.ts';
   import { form, formResult, required } from './kit/validation.ts';
@@ -24,7 +24,7 @@
   let linkExpired = $state(!linkNotice && !!link?.expired);
   if (link && !linkNotice && !link.expired) {
     busy = true;
-    api.signInWithToken(link.token, { link: true })
+    signInWith(link.token, { link: true })
       .then(() => { history.replaceState(null, '', location.pathname + '#/'); location.reload(); })
       .catch((err) => { error = err?.message || String(err); busy = false; });
   }
@@ -35,7 +35,7 @@
     error = '';
     linkExpired = false;
     try {
-      await api.signInWithToken(token);
+      await signInWith(token);
       location.reload();
     } catch (err) {
       error = (err as Error)?.message || String(err);
