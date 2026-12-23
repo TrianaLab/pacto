@@ -70,7 +70,7 @@ func checkUsage(t *testing.T, usage string) {
 		}
 	}
 	checkWorkedExample(t, m[1], out.String())
-	checkTaskExamples(t, m[1])
+	ran := checkTaskExamples(t, m[1])
 	checkEveryKindReads(t, m[1])
 	agentKey := regexp.MustCompile(`--sign-key (\S+agent\.key)`).FindStringSubmatch(usage)
 	if agentKey == nil {
@@ -81,6 +81,10 @@ func checkUsage(t *testing.T, usage string) {
 	t.Setenv("PACTO_DELIVERY_TRUST", trust[1])
 	t.Setenv("KUBECONFIG", regexp.MustCompile(`KUBECONFIG=(\S+)`).FindStringSubmatch(usage)[1])
 	checkAgentDrafts(t, m[1], agentKey[1])
+	cs := mcpSession(t, m[1])
+	checkEveryKindReadsOnBothSurfaces(t, m[1], cs)
+	checkTasksAgreeOnMCP(t, m[1], cs, ran)
+	checkNextStepsRun(t, m[1], cs)
 }
 
 // checkCommandsParse: every command the usage prints parses: its flags are
@@ -352,8 +356,9 @@ var taskNotRun = map[string]string{
 // checkTaskExamples (unified audit V20, RC18): every task line pacto --help
 // prints, its placeholders filled from the seeded registry, runs as
 // written and plans with no refusal; a task taskNotRun names parses.
-func checkTaskExamples(t *testing.T, registry string) {
+func checkTaskExamples(t *testing.T, registry string) map[string]string {
 	t.Helper()
+	ran := map[string]string{}
 	sd := seedCLI{t: t, registry: registry}
 	ref := func(kind, name string) string { return "oci://" + sd.refOf(kind, name) }
 	fill := strings.NewReplacer("<registry>", registry, "<team>", "payments", "<offering>", ref("offering", "postgresql"),
@@ -390,7 +395,9 @@ func checkTaskExamples(t *testing.T, registry string) {
 		if err := pacto(t.Context(), &out, testutil.ShellWords(strings.TrimPrefix(line, "pacto "))...); err != nil {
 			t.Errorf("%s: the help's command does not run as written:\n%s\n%v\n%s", task.Name, line, err, out.String())
 		}
+		ran[task.Name] = line
 	}
+	return ran
 }
 
 // checkEveryKindReads (unified audit W23, W25): every platform-plane block

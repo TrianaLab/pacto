@@ -118,25 +118,11 @@ func newMCPCommand(svc *app.Service, version string, d deps) *cobra.Command {
 			if err := checkMCPTransport(s.transport); err != nil {
 				return err
 			}
-			publishMode, _ := cmd.Flags().GetBool("publish")
-			impliedFleet(cmd, publishMode)
+			if err := checkMCPFlags(cmd, svc, args, s.transport); err != nil {
+				return err
+			}
 			fleetMode, _ := cmd.Flags().GetBool("fleet")
 			deliveryMode, _ := cmd.Flags().GetBool("delivery")
-			// The mode is selected by --root being present, not by the values surviving:
-			// pflag round-trips a repeated flag through CSV, so a lone `--root ""` comes
-			// back as no roots at all. That has to fail, not turn into a different server.
-			if err := checkMCPMode(len(args) > 0, cmd.Flags().Changed("root"), fleetMode, deliveryMode, publishMode); err != nil {
-				return err
-			}
-			if err := checkFleetOnlyFlags(cmd, fleetMode); err != nil {
-				return err
-			}
-			if err := checkFeedbackFlags(cmd, publishMode || cmd.Flags().Changed("root")); err != nil {
-				return err
-			}
-			if err := checkTransportOnly(cmd, svc, s.transport, publishMode); err != nil {
-				return err
-			}
 			if err := mcpRemote(cmd, d, &s); err != nil {
 				return err
 			}
@@ -214,6 +200,45 @@ func newMCPCommand(svc *app.Service, version string, d deps) *cobra.Command {
 
 // newMCPConfigCommand is pacto mcp config: the MCP client configuration for
 // a stdio pacto mcp, or with --url for a served /mcp, read without MCP.
+// checkMCPFlags is every check pacto mcp makes of its flags before it
+// builds a server, with the modes the flags imply set.
+func checkMCPFlags(cmd *cobra.Command, svc *app.Service, args []string, transport string) error {
+	publishMode, _ := cmd.Flags().GetBool("publish")
+	impliedFleet(cmd, publishMode)
+	fleetMode, _ := cmd.Flags().GetBool("fleet")
+	deliveryMode, _ := cmd.Flags().GetBool("delivery")
+	// The mode is selected by --root being present, not by the values surviving:
+	// pflag round-trips a repeated flag through CSV, so a lone `--root ""` comes
+	// back as no roots at all. That has to fail, not turn into a different server.
+	if err := checkMCPMode(len(args) > 0, cmd.Flags().Changed("root"), fleetMode, deliveryMode, publishMode); err != nil {
+		return err
+	}
+	if err := checkFleetOnlyFlags(cmd, fleetMode); err != nil {
+		return err
+	}
+	if err := checkFeedbackFlags(cmd, publishMode || cmd.Flags().Changed("root")); err != nil {
+		return err
+	}
+	return checkTransportOnly(cmd, svc, transport, publishMode)
+}
+
+// MCPServer is the stdio server pacto mcp <args> serves, built and not
+// served: the seed registry's every-surface test calls the same tools an
+// agent calls, against the same registry the CLI reads (unified audit
+// RC18). ctx is the server's lifetime.
+func MCPServer(ctx context.Context, svc *app.Service, args ...string) (*mcpsdk.Server, error) {
+	d := defaultDeps()
+	cmd := newMCPCommand(svc, "dev", d)
+	cmd.SetContext(ctx)
+	if err := cmd.ParseFlags(args); err != nil {
+		return nil, err
+	}
+	if err := checkMCPFlags(cmd, svc, cmd.Flags().Args(), "stdio"); err != nil {
+		return nil, err
+	}
+	return buildMCPServer(cmd, svc, "dev", cmd.Flags().Args(), d)
+}
+
 func newMCPConfigCommand() *cobra.Command {
 	var url, scope string
 	cmd := &cobra.Command{
