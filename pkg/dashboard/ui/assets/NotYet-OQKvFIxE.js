@@ -1,0 +1,1 @@
+import{ko as e}from"./index-DIJUDWMx.js";import{t}from"./NotFound-Dnq8U6PZ.js";var n=e({default:()=>r});function r(e){t(e,{kind:`Page`})}export{n,r as t};
