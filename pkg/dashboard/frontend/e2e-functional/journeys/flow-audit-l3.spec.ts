@@ -34,12 +34,13 @@ test.describe('flow audit L3', () => {
   test('[UC-ADD-CLUSTER] edge: the typed name changes the command at once, Copy copies it and the progress line names the cluster (C14)', async ({ page }) => {
     await open(page, '#/sources/add-cluster?cl=eu-west', { as: 'pat' });
     await expect(view(page).locator('.join-st')).toContainText('eu-west');
-    await view(page).locator('[data-f="nm"]').fill('ap-dev');
-    await expect(view(page).getByLabel('Member install command')).toContainText('--kube-context ap-dev');
+    // a name the fleet does not hold yet (ap-dev already waits for approval in the demo, so it draws no install, R6-27)
+    await view(page).locator('[data-f="nm"]').fill('ap-qa');
+    await expect(view(page).getByLabel('Member install command')).toContainText('--kube-context ap-qa');
     await view(page).locator('[data-copy-install]').click();
     // R7-16 (RC37): one confirmation, on the control that copied (and the screen reader's live region), no toast beside it
     await expect(view(page).locator('[data-copy-install]')).toHaveAttribute('data-copied', '');
-    await expect(page.locator('#copy-live')).toContainText('ap-dev');
+    await expect(page.locator('#copy-live')).toContainText('ap-qa');
   });
 
   test('[UC-ENVIRONMENTS] edge: one environment form asks for the lifetime, and a temporary one names its service, expiry and owner (B10)', async ({ page }) => {
@@ -60,9 +61,9 @@ test.describe('flow audit L3', () => {
     await row.locator('[data-mq-review]').click();
     await settled(page);
     await expect(view(page).locator('[data-reject-note]'), 'no reason box on the page, outside the confirm step').toHaveCount(0);
-    const reject = page.locator('.ph [data-act^="hold:"]').first();
-    test.skip(!(await reject.count()), 'this decision offers no Reject');
-    await reject.click();
+    // the demo's held promote alice may decide (names.mjs), whose Reject opens its confirm step
+    await open(page, '#/delivery/decisions/pay-agent-promote-22');
+    await view(page).getByRole('button', { name: 'Reject' }).first().click();
     const note = dialog(page).locator('[data-reject-note]');
     await note.fill('readiness must reach 80 first');
     await expect(dialog(page).locator('[data-reject-said]')).toContainText('Reason: readiness must reach 80 first');
