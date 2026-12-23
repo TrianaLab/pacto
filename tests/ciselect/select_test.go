@@ -509,8 +509,8 @@ func TestEveryViewIsOnARoute(t *testing.T) {
 // TestDeclarativeScenariosAreSelected: every ci.mk kind target that runs the
 // declarative runner (SCENARIO_RUN) is selected by a change to the runner,
 // by a change to its own scenario file and by a change to its profile, in a
-// ci-e2e-kind group or the delivery job; a YAML scenario CI never starts
-// cannot prove its port of the bash.
+// ci-e2e-kind group or the delivery job (or a workflow of its own, notInMap);
+// a YAML scenario CI never starts cannot prove its port of the bash.
 func TestDeclarativeScenariosAreSelected(t *testing.T) {
 	mk, err := os.ReadFile(filepath.Join(root, "ci.mk"))
 	if err != nil {
@@ -537,6 +537,9 @@ func TestDeclarativeScenariosAreSelected(t *testing.T) {
 	profileRe := regexp.MustCompile(`(?m)^profile: *([a-z0-9-]+)`)
 	for _, tg := range targets {
 		name, file := tg[1], tg[2]
+		if slices.Contains(notInMap, name) {
+			continue // its own workflow runs it
+		}
 		changes := []string{"tests/acceptance/kind/scenario/runner.go", file}
 		if b, err := os.ReadFile(filepath.Join(root, file)); err == nil {
 			if p := profileRe.FindStringSubmatch(string(b)); p != nil {

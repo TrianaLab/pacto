@@ -1,0 +1,68 @@
+# Overlay on values-solo.yaml, DRAFT (C.1 phase A0): Dex as the quickstart
+# runs it, so the fit check measures what Dex costs on a small VM. Token
+# sign-in stays on.
+#
+#   helm install ... -f pacto-operator/values-solo.yaml -f pacto-operator/values-solo-dex.yaml
+
+dex:
+  enabled: true
+  fullnameOverride: pacto-dex
+  # Memory storage needs no access to the Kubernetes API.
+  rbac:
+    create: false
+  # The chart generates this Secret (dashboard.auth.oidc.clientSecretRef below)
+  # at install and keeps it across upgrades. Read the password of the first
+  # user, admin@example.com, with:
+  #   kubectl -n pacto-operator-system get secret pacto-dashboard-oidc \
+  #     -o jsonpath='{.data.admin-password}' | base64 -d
+  envVars:
+    - name: PACTO_DASHBOARD_CLIENT_SECRET
+      valueFrom:
+        secretKeyRef: {name: pacto-dashboard-oidc, key: client-secret}
+    - name: PACTO_ADMIN_PASSWORD_HASH
+      valueFrom:
+        secretKeyRef: {name: pacto-dashboard-oidc, key: admin-password-hash}
+  config:
+    # The dashboard and the browser both reach Dex at this URL: the dashboard
+    # through the Service, the browser through a port-forward and a hosts entry.
+    issuer: http://pacto-dex:5556/dex
+    storage:
+      type: memory
+    web:
+      http: 0.0.0.0:5556
+    oauth2:
+      skipApprovalScreen: true
+      responseTypes: [code]
+    enablePasswordDB: true
+    staticPasswords:
+      - email: admin@example.com
+        username: admin
+        userID: admin
+        hashFromEnv: PACTO_ADMIN_PASSWORD_HASH
+        groups: [pacto:people]
+    staticClients:
+      - id: pacto-dashboard
+        name: Pacto dashboard
+        secretEnv: PACTO_DASHBOARD_CLIENT_SECRET
+        redirectURIs: [http://localhost:3000/auth/callback]
+
+dashboard:
+  auth:
+    oidc:
+      issuerURL: http://pacto-dex:5556/dex
+      clientID: pacto-dashboard
+      clientSecretRef:
+        name: pacto-dashboard-oidc
+        key: client-secret
+      # The dashboard through `kubectl port-forward svc/pacto-dashboard 3000:3000`.
+      redirectURL: http://localhost:3000/auth/callback
+      extraScopes: [offline_access]
+      # The claim mapping an API server that trusts this Dex must use too.
+      usernameClaim: email
+      groupsClaim: groups
+    # Kubernetes trusts only an https issuer it is configured for, which no
+    # chart can set. Until it trusts one, sign in with a token: a person's own
+    # token acts as them and may approve held changes, and the pacto-viewer
+    # link NOTES prints reads the fleet only.
+    tokenSignIn:
+      enabled: true
