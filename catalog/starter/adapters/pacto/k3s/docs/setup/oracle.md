@@ -42,7 +42,7 @@ Commands read on 2026-12-20 from:
    ```
 
 4. Create the network: a VCN, its internet gateway and route, a security
-   list that opens only SSH from this machine's address, and a subnet.
+   list that opens only SSH from this machine's address and a subnet.
 
    ```bash
    S="$HOME/.pacto/bootstrap/${domain}"

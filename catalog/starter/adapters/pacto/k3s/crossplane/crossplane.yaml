@@ -1,5 +1,5 @@
 # The Configuration package of the k3s adapter of the pacto interface: its
-# Composition pacto-helm. It depends on the pacto package, which installs
+# Composition pacto-k3s. It depends on the pacto package, which installs
 # the interface's XRD. Functions are pinned by digest; the comment names the
 # release the digest was read from.
 apiVersion: meta.pkg.crossplane.io/v1
