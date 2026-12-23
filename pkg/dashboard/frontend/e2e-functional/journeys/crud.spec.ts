@@ -766,8 +766,8 @@ test.describe('CRUD: declaration drafts', () => {
     await expect(e, 'the draft is marked for editing').toHaveAttribute('aria-pressed', 'true');
     await expect(view(page), 'Declare supersedes the edited draft').toContainText('Declare saves a new draft that supersedes draft-3');
     await view(page).locator('[data-declare-fold] [data-declare]').click();
-    await page.getByRole('dialog').locator('[data-declare-save]').click({ timeout: 8000 });
-    await expect(page.getByRole('dialog').getByRole('status'), 'the new draft supersedes the one edited').toContainText(/supersedes draft-3|stays open/, { timeout: 15_000 });
+    await page.getByRole('dialog').locator('[data-cf-publish]').click({ timeout: 8000 });
+    await expect(page.getByRole('dialog').locator('[data-cf-result]'), 'the new draft supersedes the one edited').toContainText(/supersedes draft-3|stays open/, { timeout: 15_000 });
   });
 });
 

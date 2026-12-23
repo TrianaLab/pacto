@@ -688,18 +688,18 @@ describe('the frame on every entity page', () => {
     const frame = mount(Frame, { target: fr, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } });
     app = mount(ViewInferred, { target: pg, props: { m: inferredModel(d as never, 'legacy-billing', undefined, declare as never, code, aud(0, 'legacy-billing') as never) } });
     flushSync();
-    expect(document.querySelector('[data-declare-go]'), 'nothing signs or saves on the page itself').toBeNull();
+    expect(document.querySelector('[data-cf-publish]'), 'nothing signs or saves on the page itself').toBeNull();
     document.querySelector<HTMLButtonElement>('[data-draftedit="draft-3"]')!.click(); flushSync();
     expect(document.querySelector('[data-draftedit="draft-3"]')!.getAttribute('aria-pressed')).toBe('true');
     expect(document.body.textContent).toContain('Declare saves a new draft that supersedes draft-3');
     document.querySelector<HTMLButtonElement>('[data-declare="k8s:x/shop/Deployment/legacy-billing"]')!.click(); flushSync();
-    await vi.waitFor(() => expect(document.querySelector('[role=dialog] [data-declare-go]')).toBeTruthy());
+    await vi.waitFor(() => expect(document.querySelector('[role=dialog] [data-cf-publish]')).toBeTruthy());
     expect(declared).toHaveBeenCalledWith({ serviceKey: 'k8s:x/shop/Deployment/legacy-billing', accept: [] });
-    document.querySelector<HTMLButtonElement>('[role=dialog] [data-declare-go]')!.click();
+    document.querySelector<HTMLButtonElement>('[role=dialog] [data-cf-publish]')!.click();
     await vi.waitFor(() => expect(accepted).toHaveBeenCalledTimes(2));
     expect(accepted.mock.calls.map((c) => (c[0] as { mode: string }).mode)).toEqual(['draft', 'withdraw']);
     expect(accepted.mock.calls[1][0]).toMatchObject({ fromDraft: { tag: 'draft-3', digest: 'sha256:d' } });
-    await vi.waitFor(() => expect(document.querySelector('[role=dialog] [role=status]')!.textContent).toContain('It supersedes draft-3, now withdrawn.'));
+    await vi.waitFor(() => expect(document.querySelector('[role=dialog] [data-cf-result]')!.textContent).toContain('It supersedes draft-3, now withdrawn.'));
     // Accept on a draft opens the same dialog, which plans that draft as it opens
     ui.dialog = null; flushSync();
     [...document.querySelectorAll<HTMLButtonElement>('button')].find((x) => x.textContent === 'Accept')!.click();

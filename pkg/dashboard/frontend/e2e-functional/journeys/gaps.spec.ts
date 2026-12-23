@@ -509,9 +509,9 @@ test.describe('UC-BUILD-WRITE', () => {
       const owner = d.locator('[data-declf="owner"]');
       if (await owner.count()) await owner.fill('payments');
       // an offering takes its owner and version first; a golden path plans as the dialog opens
-      if (goal === 'offer') await d.locator('[data-declare-plan]').click({ timeout: 3000 });
+      if (goal === 'offer') await d.locator('[data-cf-review]').click({ timeout: 3000 });
       await expect(d, 'the server\'s plan before any write').toContainText('What changes', { timeout: 8000 });
-      await expect(d.locator('[data-declare-go]'), 'the plan can be signed or saved as a draft').toBeEnabled();
+      await expect(d.locator('[data-cf-publish]'), 'the plan can be published or sent, in the one Review and publish').toBeEnabled();
       await expect(view(page).locator('[data-cff="name"]'), 'nothing walks the four steps').toHaveCount(0);
     });
   }
