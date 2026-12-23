@@ -109,3 +109,5 @@ entries:
   - {name: pacto-helm, kind: package, path: adapters/pacto/helm/crossplane, version: 1.0.0}
   - {name: gateway-gateway-api, kind: package, path: adapters/gateway/gateway-api/crossplane, version: 1.0.0}
   - {name: grpc-route-gateway-api, kind: package, path: adapters/grpc-route/gateway-api/crossplane, version: 1.0.0}
+  - {name: bucket-cloudflare-r2, kind: package, path: adapters/bucket/cloudflare-r2/crossplane, version: 1.0.0}
+  - {name: bucket-cloudflare-r2, kind: adapter, path: adapters/bucket/cloudflare-r2, version: 1.0.0, interface: bucket, adapter: cloudflareR2}
