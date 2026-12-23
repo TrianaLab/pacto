@@ -63,7 +63,7 @@
 </script>
 
 <Crumb parts={[[m.name]]} />
-<PageHeader title={m.name} bdi hClass="inferred-h" asOf={m.meta.asOf} code={m.code} {dels}>{#snippet status()}<span class="st unk"><i></i>Inferred</span>{/snippet}{#snippet sub()}no contract describes it{/snippet}{#snippet primary()}<a class="btn primary" href={declareHref(m)} data-declare-door>Describe it in a contract</a>{/snippet}</PageHeader>
+<PageHeader title={m.name} bdi hClass="inferred-h" asOf={m.meta.asOf} code={m.code} {dels}>{#snippet status()}<span class="st unk"><i></i>Inferred</span>{/snippet}{#snippet sub()}No contract describes it. {/snippet}{#snippet primary()}<a class="btn primary" href={declareHref(m)} data-declare-door>Describe it in a contract</a>{/snippet}</PageHeader>
 <TodoRail of={{ name: m.name, keep: (x) => x.svc === m.name }}>{#snippet acts()}<OpsGroup svc={m.name} consumers={m.consumers} ns={m.key.startsWith('k8s:') ? targetParts(decodeURIComponent(m.key.slice(4))).ns : ''} />{/snippet}{#snippet drawing()}<Fig question="What did Pacto see, and what would a contract say?" answer="{n === 1 ? 'One source points' : `${n} sources point`} at a service nobody declared. Nothing is accepted until a person signs."><Focus {spec} /></Fig>{/snippet}</TodoRail>
 <!-- the declaration's entry is Build a service (D3): this fold reviews a draft, so only Accept or Edit on one opens it -->
 {#if loaded || editing}<Fold data-declare-fold="1" title="Declare this service" summary="publish a contract as yourself, or save a draft for its owner" open>

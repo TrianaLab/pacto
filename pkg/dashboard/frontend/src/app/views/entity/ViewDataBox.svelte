@@ -27,6 +27,8 @@
   import OpsGroup, { OP_WRITTEN } from './OpsGroup.svelte';
   import Act from '../../kit/Act.svelte';
   import Empty from '../../kit/Empty.svelte';
+  import LoadError from '../../kit/LoadError.svelte';
+  import { failureOf } from '../../data/errors.ts';
   import { resolve } from '../../data/api/entity.ts';
   import { attention, deliverHref } from '../../data/attention.svelte.ts';
   import { canChange, session } from '../../../lib/session.svelte.ts';
@@ -125,7 +127,7 @@
     <section class="card db-bk" aria-labelledby="db-bk-h" data-db-backups="1"><h2 class="h4" id="db-bk-h">Backups <span class="more">{heading}</span></h2>
       {#if nd}<p class="callout" data-db-notdelivered>{svc} {nd.version} adds {name}; {ndEnv} runs {svc} {nd.running}, which does not have {name} yet. Back up now and Restore act on what runs. <a href={deliverHref(attention(), svc, nd.version, ndEnv)} data-db-deliver="1">Deliver {nd.version} to {ndEnv} first</a></p>{/if}
       <!-- R5-13 (RC60): runs Pacto could not read are unknown: the section says so and never claims there is no backup -->
-      {#if b!.unread}<p class="callout warn" data-db-unread>Pacto could not read the backups of {name}, so its runs and what it can return to are unknown: {b!.unread}. <button type="button" class="btn sm" onclick={() => window.dispatchEvent(new CustomEvent('pacto:refresh', { detail: { host: true } }))}>Try again</button></p>
+      {#if b!.unread}<LoadError f={failureOf(new Error(`Pacto could not read the backups of ${name}, so its runs and what it can return to are unknown: ${b!.unread}`))} retry={() => window.dispatchEvent(new CustomEvent('pacto:refresh', { detail: { host: true } }))} data-db-unread="1" />
       {:else if b!.range}<p data-db-range>{rv.words}</p>{:else if !nd}<p class="more" data-db-range-none>Nothing to return to yet: no backup has finished, and {NO_PIT}.</p>{/if}
       {#if askedRestores.length}<ul class="rows" data-db-asked aria-label="Asked for, not done yet">{#each askedRestores as x (x.name)}<li data-db-asked-op={x.type}><span class="g g-wait" aria-hidden="true">○</span> <a href={decisionHref(x.namespace, x.name)}>{x.type === 'restore' ? 'Restore' : 'Backup'} asked for{x.by ? ` by ${personWord(x.by, session.data?.user)}` : ''}{x.created ? ` at ${fmtT(x.created)}` : ''}</a> <span class="more">{x.phase === 'Held' ? waitsOn(x) : 'running'}</span>{#if x.phase === 'Held'} <a class="btn sm" data-db-withdraw={x.name} href={decisionHref(x.namespace, x.name)}>Withdraw on its record</a>{/if}</li>{/each}</ul>{/if}
       {#if ended.length}<ul class="rows" data-db-ended aria-label="Asked for, ended without running">{#each ended as x (x.name)}<li data-db-ended-op={x.outcome}><span class="g g-unknown" aria-hidden="true">–</span> <a href={decisionHref(x.namespace, x.name)}>{x.type === 'restore' ? 'Restore' : 'Back up now'} asked for{x.by ? ` by ${personWord(x.by, session.data?.user)}` : ''}{x.created ? ` at ${fmtT(x.created)}` : ''}</a> <span class="more">{ENDED[x.outcome ?? ''] ?? 'ended'}{x.finished ? ` at ${fmtT(x.finished)}` : ''}{x.reason ? `: ${x.reason}` : ''}</span></li>{/each}</ul>{/if}

@@ -19,3 +19,14 @@ it('the per-view Metrics section names metrics only through the registry', () =>
   expect(src).not.toMatch(/\[Metric, string\]\[\] = \[\[/);
   expect(src).toMatch(/metricLabel\(/);
 });
+
+// R5-39: one promotion, never "1 promotions"
+import { metricSaid } from './metrics.ts';
+import { it as itS, expect as exS } from 'vitest';
+itS('says a count of one in the singular', () => {
+  exS(metricSaid('promotions', 1)).toBe('promotion');
+  exS(metricSaid('changes', 1)).toBe('change checked');
+  exS(metricSaid('changeFailures', 1)).toBe('change failure');
+  exS(metricSaid('promotions', 2)).toBe('promotions');
+  exS(metricSaid('leadTime', 1, true)).toBe('typical lead time');
+});
