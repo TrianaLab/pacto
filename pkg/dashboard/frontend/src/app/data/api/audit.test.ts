@@ -103,3 +103,15 @@ itW10('W10: a promotion and the approval it names are one decision, read from ei
   expectW10(sd(pr, [ap, pr, other]).map((x) => x.digest)).toEqual(['sha256:a']);
   expectW10(sd(ap, [ap, pr, other]).map((x) => x.digest)).toEqual(['sha256:p']);
 });
+
+// R4-18 (RC33): every operation type Pacto records418 reads as a verb in a row's sentence, never its bare id
+import { readFileSync as rfs418, readdirSync as rds418 } from 'node:fs';
+import { join as pj418 } from 'node:path';
+import { actWord as aw418 } from './audit.ts';
+import { it as itR418, expect as exR418 } from 'vitest';
+itR418('every delivery operation type reads as a verb', () => {
+  const dir = pj418(__dirname, '../../../../../../../pkg/delivery');
+  const types = [...new Set(rds418(dir).filter((f) => f.endsWith('.go') && !f.endsWith('_test.go')).flatMap((f) => [...rfs418(pj418(dir, f), 'utf8').matchAll(/\bType\w*\s*=\s*"delivery\.pacto\.trianalab\.io\/([a-z-]+)"/g)].map((m) => m[1])))];
+  exR418(types.length).toBeGreaterThan(15);
+  for (const t of types) exR418(aw418(t), t).not.toBe(t);
+});

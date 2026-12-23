@@ -14,7 +14,11 @@ export type AuditEvent = components['schemas']['Auditlog.Event'];
 const KIND_WORDS: [RegExp, string][] = [[/vnd\.pacto\.bundle/, 'contract'], [/vnd\.pacto\.block\.offering/, 'block · offering'], [/vnd\.pacto\.block\.golden/, 'block · golden path'], [/vnd\.pacto\.block\.ladder/, 'block · ladder'], [/vnd\.pacto\.block\.gate/, 'block · gate'], [/vnd\.pacto\.block\./, 'block'], [/vnd\.pacto\.decision/, 'decision'], [/vnd\.pacto\.conformance/, 'evidence'], [/sigstore/, 'signature'], [/vnd\.pacto\.settings/, 'settings'], [/vnd\.pacto\.source/, 'data source'], [/helm/, 'installation chart'], [/cyclonedx|spdx/, 'SBOM'], [/sarif|vnd\.pacto\.scan|vnd\.osv/, 'scan'], [/openvex/, 'VEX statement'], [/vnd\.pacto\.run/, 'run record'], [/image\.(manifest|index)|docker\.distribution/, 'image']];
 export const kindWord = (mt: string) => KIND_WORDS.find(([re]) => re.test(mt))?.[1] ?? mt;
 // The action ids the registry index writes for vulnerability evidence, in its words; any other action reads as written.
-const ACT_WORDS: Record<string, string> = { held: 'waiting', sbomAttached: 'SBOM attached', scanAttached: 'scan attached', vexAttached: 'VEX statement recorded' };
+// R4-18 (RC33): every delivery operation type reads as a verb ("Alice set who approves pay-agent · prod", never
+// "Alice autonomy pay-agent"); audit.test.ts iterates every operation type pkg/delivery declares
+const ACT_WORDS: Record<string, string> = { held: 'waiting', sbomAttached: 'SBOM attached', scanAttached: 'scan attached', vexAttached: 'VEX statement recorded',
+  autonomy: 'set who approves', 'autonomy-ramp': 'raised who approves', trust: 'approved a new signer for', override: 'overrode a gate for', acknowledge: 'acknowledged',
+  provision: 'provisioned', 'delete-data': 'deleted the data of', adopt: 'adopted', release: 'released', 'break-glass': 'took emergency access to', 'unplanned-change': 'recorded an unplanned change to' };
 // A change made outside a plan (the change recorder, io.pacto.action outsidePlan<Outcome>): its outcome in plain words.
 const OUTSIDE_PLAN: Record<string, string> = { outsidePlanAttempted: 'tried a change', outsidePlanApplied: 'changed', outsidePlanNotRecorded: 'made changes Pacto could not record on', outsidePlanDelayed: 'made changes not yet recorded on' };
 export const outsidePlan = (a?: string) => !!a && a.startsWith('outsidePlan');
