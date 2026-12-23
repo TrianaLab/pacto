@@ -664,15 +664,20 @@ func (k *Kernel) adaptersFollow(ctx context.Context, p *Plan) {
 	}
 	e, _ := refusal.Lookup(refusal.AdaptersMustFollow)
 	names, err := k.implementers(ctx, p.Change.Registry, p.Name)
+	registry := cmp.Or(p.Change.Registry, refusal.RegistryPlaceholder)
 	if err != nil {
-		p.Notes = append(p.Notes, Note{Code: e.Code, Path: "core", Next: e.Next,
+		p.Notes = append(p.Notes, Note{Code: e.Code, Path: "core", Next: e.Next, Command: "pacto block list --kind adapter --registry " + registry,
 			Message: "the adapters that implement " + p.Name + " could not be listed (" + err.Error() + "), so which must follow this core change is unknown"})
 		return
 	}
 	if len(names) == 0 {
 		return
 	}
+	// The command plans the first adapter against the interface version
+	// this change publishes (unified audit W24): the note names a command.
+	first, _, _ := strings.Cut(names[0], " ")
 	p.Notes = append(p.Notes, Note{Code: e.Code, Path: "core", Next: e.Next,
+		Command: "pacto block plan adapter/" + first + " --set implements=<the " + p.Name + " ref this change publishes> --registry " + registry,
 		Message: "the core of " + p.Name + " changes, so the adapters that implement it must follow before an offering binds the new version: " + strings.Join(names, ", ")})
 }
 
@@ -841,7 +846,7 @@ func (k *Kernel) producersOf(ctx context.Context, p *Plan) []refusal.Refusal {
 		}
 	}
 	if len(b.AllowedAccounts) > 0 && Touches(p.Change, "allowedAccounts") {
-		p.Notes = append(p.Notes, k.accountNotes(ctx, b, reqs)...)
+		p.Notes = append(p.Notes, k.accountNotes(ctx, b, reqs, p.Change.Registry)...)
 	}
 	inv, refused := producer.Inventory(files, k.chartFiles(ctx))
 	return slices.Concat(out, refused, producer.Allowed(inv, b))
@@ -870,7 +875,7 @@ func (k *Kernel) boundAdapters(ctx context.Context, p *Plan, b producer.Binding,
 // it leaves out is ACCOUNT_EXCLUDED, naming the producer, the member and
 // the environments that bind it; none read is ACCOUNTS_UNCHECKED, never
 // silence.
-func (k *Kernel) accountNotes(ctx context.Context, b producer.Binding, reqs []Requirement) []Note {
+func (k *Kernel) accountNotes(ctx context.Context, b producer.Binding, reqs []Requirement, registry string) []Note {
 	var producers []Requirement
 	for _, q := range reqs {
 		switch {
@@ -915,8 +920,15 @@ func (k *Kernel) accountNotes(ctx context.Context, b producer.Binding, reqs []Re
 		}
 	}
 	if !read {
+		// The command reads the identity of the producer the binding names,
+		// as the CLI takes it: kind/name with the caller's registry (W24).
 		e, _ := refusal.Lookup(refusal.AccountsUnchecked)
-		notes = append(notes, Note{Code: e.Code, Path: "allowedAccounts", Next: e.Next, Message: e.Meaning})
+		name := "<name>"
+		if len(producers) > 0 {
+			name = producers[0].Name
+		}
+		notes = append(notes, Note{Code: e.Code, Path: "allowedAccounts", Next: e.Next, Message: e.Meaning,
+			Command: "pacto block get producer/" + name + " --detail install --registry " + cmp.Or(registry, refusal.RegistryPlaceholder)})
 	}
 	return notes
 }
@@ -1183,7 +1195,9 @@ func UnpinnedNext(r Ref) (cli, mcp string) {
 	repo := strings.TrimPrefix(r.Repo, contract.OCIScheme)
 	name, kind := path.Base(repo), path.Dir(repo)
 	registry := refusal.RegistryPlaceholder
-	if strings.Contains(kind, ".") || strings.Contains(kind, ":") { // a registry path, as host/path names it
+	if kind == "." { // a bare name: no registry and no kind (unified audit W24: never --registry .)
+		kind = ""
+	} else if strings.Contains(kind, ".") || strings.Contains(kind, ":") { // a registry path, as host/path names it
 		registry, kind = kind, ""
 	}
 	if !slices.ContainsFunc(Kinds(), func(s KindSpec) bool { return string(s.Kind) == kind }) {

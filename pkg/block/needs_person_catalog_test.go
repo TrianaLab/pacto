@@ -53,3 +53,14 @@ func TestNeedsPersonCodesArePersonInTheCatalog(t *testing.T) {
 		t.Fatal("no needsPerson code read: the scan no longer matches the source")
 	}
 }
+
+// TestUnpinnedNextNeverNamesADotRegistry: a bare name with no registry
+// leaves the registry placeholder, never --registry . (unified audit W24).
+func TestUnpinnedNextNeverNamesADotRegistry(t *testing.T) {
+	for _, ref := range []string{"producer", "offering/postgresql", "postgresql"} {
+		cli, _ := UnpinnedNext(ParseRef(ref))
+		if strings.Contains(cli, "--registry .") || !strings.Contains(cli, "--registry "+refusal.RegistryPlaceholder) {
+			t.Errorf("%s: %s", ref, cli)
+		}
+	}
+}

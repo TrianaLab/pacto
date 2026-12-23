@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -280,7 +281,11 @@ func (p ladderPlanner) unpublishedOfferings(ctx context.Context, registry string
 				seen[o] = w
 			}
 			if w.code != "" {
-				out = append(out, *refusal.New(w.code, at, w.msg))
+				// Built from the caller's own call (unified audit W24): what the
+				// registry publishes of that name, never a command of another kind.
+				q, _ := json.Marshal(o)
+				out = append(out, *refusal.New(w.code, at, w.msg).WithCLI("pacto block list --kind offering --q " + o + " --registry " + registry).
+					WithMCP(`pacto_block_list {"kind":"offering","q":` + string(q) + `,"registry":"` + registry + `"}`))
 			}
 		}
 	}
