@@ -35,6 +35,7 @@ type bootstrapEnv struct {
 	fail    string // the command that fails, once
 	reads   int
 	recipes map[string]error // a recipe ref that does not verify, with its refusal
+	broken  bool             // the recipe also ships a hetzner setup whose step holds a sh fence
 }
 
 func (e *bootstrapEnv) deps() deps {
@@ -44,12 +45,16 @@ func (e *bootstrapEnv) deps() deps {
 		if err := e.recipes[ref]; err != nil {
 			return block.Block{}, err
 		}
-		return block.Block{Ref: block.Ref{Repo: "reg.io/acme/adapters/recipe", Version: "1.0.0", Digest: "sha256:abc"}, Name: "recipe", Kind: block.KindAdapter,
+		b := block.Block{Ref: block.Ref{Repo: "reg.io/acme/adapters/recipe", Version: "1.0.0", Digest: "sha256:abc"}, Name: "recipe", Kind: block.KindAdapter,
 			Files: map[string][]byte{
 				"docs/setup/generic.md":                []byte(bootstrapSteps),
 				"docs/setup/oracle.md":                 []byte("1. Launch\n\n   ```bash\n   launch\n   ```\n\n## Risks\n\n- Reclaimed when idle.\n"),
 				"configuration/extensions.schema.json": []byte(`{"type":"object","properties":{"region":{"type":"string","default":"eu-1"}}}`),
-			}}, nil
+			}}
+		if e.broken {
+			b.Files["docs/setup/hetzner.md"] = []byte("1. Launch\n\n   ```sh\n   launch\n   ```\n")
+		}
+		return b, nil
 	}
 	d.runShell = func(_ context.Context, shell string, _, _ io.Writer) error {
 		if shell == e.fail {
@@ -305,5 +310,38 @@ func TestBootstrapOraclePlanShowsTheEstimate(t *testing.T) {
 	}
 	if out := run("generic"); !strings.Contains(out, "unknown cost: pacto-k3s/generic") {
 		t.Errorf("generic:\n%s", out)
+	}
+}
+
+// TestBootstrapRefusals: a target the recipe has no steps for, a step it
+// cannot read, a plan file that cannot be written or read and a recipe that
+// does not verify when listing are refused; -o json prints the plan.
+func TestBootstrapRefusals(t *testing.T) {
+	e := &bootstrapEnv{broken: true, recipes: map[string]error{"bad": refusal.New(refusal.BlockSignatureUnverified, "bad", "no signature verifies")}}
+	for name, args := range map[string][]string{
+		"no steps for aws":     {"aws"},
+		"a sh fence":           {"hetzner"},
+		"list with a sh fence": {},
+		"list unverified":      {"--recipe", "bad"},
+		"plan dir missing":     {"generic", "--plan", filepath.Join(t.TempDir(), "absent", "plan.json")},
+		"plan file missing":    {"--apply", filepath.Join(t.TempDir(), "absent.json")},
+	} {
+		if _, err := e.bootstrap(t, tty("y\n"), args...); err == nil {
+			t.Errorf("%s: no error", name)
+		}
+	}
+	out, err := e.bootstrap(t, strings.NewReader(""), "generic", "-o", "json")
+	var p bootstrapPlan
+	if err != nil || json.Unmarshal([]byte(out), &p) != nil || p.Provider != "generic" || len(e.ran) > 0 {
+		t.Fatalf("json: %v\n%s", err, out)
+	}
+}
+
+// TestRunShellStopsAtTheFirstFailingCommand: a step runs under bash -euo
+// pipefail, so a failing command ends it.
+func TestRunShellStopsAtTheFirstFailingCommand(t *testing.T) {
+	var out, errOut bytes.Buffer
+	if err := runShell(t.Context(), "echo one; false; echo two", &out, &errOut); err == nil || out.String() != "one\n" {
+		t.Fatalf("%v %q", err, out.String())
 	}
 }
