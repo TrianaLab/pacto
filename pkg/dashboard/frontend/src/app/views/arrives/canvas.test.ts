@@ -1308,3 +1308,33 @@ describe('Plan the upgrade carries its intent (W13)', () => {
     expect(sb).toMatch(/qp\.get\('upgrade'\)/);
   });
 });
+
+// RC09 (audit r3 W17, B2): a declare start expands once into the one draft, and Review, Code and the drawing read it
+import { expandDeclare } from './canvas.ts';
+describe('RC09 the declare expansion (W17)', () => {
+  const SEED = { name: 'legacy-billing', workload: 'shop/Deployment/legacy-billing', owner: 'billing-ops', deps: ['loyalty-service', 'payments-service', 'postgresql'], observed: ['prod'] };
+  const isOff = (n: string) => OFFS.some((o) => o.n === n);
+  it('carries the owner, the calls, the data store as an offering it uses and where it runs', () => {
+    const c = empty();
+    const me = expandDeclare(c, SEED, isOff, 'payments');
+    expect(me.owner).toBe('billing-ops');
+    expect(me.start).toEqual({ k: 'workload', workload: SEED.workload, observed: ['prod'] });
+    // postgresql is a data store the service uses, never a service it calls
+    expect(c.nodes.filter((n) => n.kind === 'service' && n.id !== me.id).map((n) => n.name)).toEqual(['loyalty-service', 'payments-service']);
+    expect(c.nodes.find((n) => n.name === 'postgresql')).toMatchObject({ kind: 'offering', offering: 'postgresql', pub: true });
+    expect(c.edges.find((e) => e.to === 'use:legacy-billing:postgresql')?.kind).toBe('claim');
+    // Review: owned by the proposed owner, calls named without a restart (a declared workload restarts nothing)
+    const said = sentencesOf(c);
+    expect(said[0]).toBe('Create service legacy-billing from a running workload, owned by billing-ops');
+    expect(said.filter((x) => /calls/.test(x))).toEqual(['legacy-billing calls loyalty-service, right after legacy-billing is created', 'legacy-billing calls payments-service, right after legacy-billing is created']);
+    expect(said.join(' ')).not.toMatch(/restarts|calls postgresql/);
+    // Code: the start names the workload and the owner
+    const { now } = changesOf(c, OFFS, {});
+    expect(now[0]).toMatchObject({ kind: 'service', name: 'legacy-billing', owner: 'billing-ops', start: { workload: SEED.workload } });
+  });
+  it('owns it by the team when no source proposes an owner, and reads the owner back through the canvas', () => {
+    const c = empty();
+    expect(expandDeclare(c, { ...SEED, owner: '' }, isOff, 'payments').owner).toBe('payments');
+    expect(c.nodes[0].owner).toBe('payments');
+  });
+});

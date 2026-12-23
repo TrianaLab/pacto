@@ -6,6 +6,7 @@
 // The dashboard's addresses stay canonical: a segment containing ':' is a key as-is, otherwise it is an exact-name lookup
 // through fleet-entities (a label, a key or the last path step of an inferred workload's key). Two matches open the
 // search list; none is the not-found state. A revision v/<version> resolves through fleet-history's jump.
+import { builderHref } from '../../views/arrives/arrives.ts';
 import { sevOf } from '../verdict.ts';
 import { readEnvironments, readClusters } from './fleet.ts';
 import { readCost, type Cost } from './ops.ts';
@@ -231,17 +232,14 @@ export function certWord(ph: string, open: string, undelivered: string): [tone: 
   if (undelivered) return ['unknown', `Not delivered yet: comes in ${undelivered}`];
   return ph ? ['warn', 'Being issued'] : ['unknown', 'Not issued yet: nothing reports on it'];
 }
-// The one declare door (unified audit round 2, V15, RC09): the builder seeded with the proposed contract, its workload,
-// name, the owner team a source proposes and every dependency Pacto saw, never a blank From scratch seed. Every page that
-// knows the inferred service links here; a page that knows only its name opens the inferred page, whose door this is.
-export function declareHref(m: Pick<InferredModel, 'name' | 'key' | 'fields'>): string {
+// The one declare door (unified audit round 2, V15, RC09): the builder opened on the declare intent with the workload it
+// adopts and its name; the builder reads the full proposed contract once (data/api/build.ts declareSeed: the owner a source
+// proposes, every dependency Pacto saw, the environments it runs in), never a copy of it carried in the address. Every
+// page that knows the inferred service links here; a page that knows only its name opens the inferred page, whose door this is.
+export function declareHref(m: Pick<InferredModel, 'name' | 'key'>): string {
   const k = m.key.startsWith('k8s:') ? decodeURIComponent(m.key.slice(4)).split('/') : [];
   const workload = k.length >= 4 ? `${k[1]}/${k[2]}/${k.slice(3).join('/')}` : ''; // k8s:<cluster>/<ns>/<kind>/<name>, as workloadOf reads it
-  if (!workload) return `#/build/service?adopt=${encodeURIComponent(m.name)}`;
-  const owner = m.fields.find((f) => f.path === 'owner.team' && f.accepted)?.value ?? '';
-  const uses = m.fields.filter((f) => f.path.startsWith('dependencies.')).map((f) => f.accept);
-  const q = new URLSearchParams({ adopt: workload, name: m.name, ...(owner ? { owner } : {}), ...(uses.length ? { uses: uses.join(',') } : {}) });
-  return `#/build/service?${q}`;
+  return builderHref({ adopt: workload || m.name, name: workload ? m.name : '', declare: '1' }, `service:${m.name}`);
 }
 // The server's range verdict (satisfied, unsatisfied, unknown) in the page's words, so the glyph and the filter counts agree
 export const rangeOf = (s?: string) => (s === 'satisfied' ? 'in-range' : s === 'unsatisfied' ? 'out-of-range' : 'unknown');

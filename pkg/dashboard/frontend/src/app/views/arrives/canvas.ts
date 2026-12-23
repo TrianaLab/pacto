@@ -21,7 +21,8 @@ export type Start =
   // doc: the golden path's contract, read once when the start expands it (RC08); every surface reads the draft from it
   | { k: 'golden-path'; ref: string; gp: string; doc?: Record<string, unknown> }
   | { k: 'scratch' }
-  | { k: 'workload'; workload: string }
+  // observed: the environments Pacto saw the workload running in, read once by a declare start (RC09): it already runs there
+  | { k: 'workload'; workload: string; observed?: string[] }
   | { k: 'repo'; dir: string }
   | { k: 'external'; identity: string }
   | { k: 'existing' };
@@ -441,7 +442,8 @@ export function changeItemsOf(c: Canvas, envs: readonly string[] = [], was: Read
     // a new block is its own step (Add ...): its connection says only that the service uses it (cold test 5, C14)
     if (e.kind === 'claim') return t?.kind === 'offering' && !t.pub && !attachable0(c, e.to) ? `${a} uses ${b}${where}${tail}` : `${a} gets ${what(t)}${attachable0(c, e.to) ? '' : where}${tail}`;
     if (e.kind === 'route') return `${a} is reached through ${b} on its ${e.port} interface${tail}`;
-    if (e.kind === 'dep') return `${a} calls ${b} and restarts when you publish${tail}`;
+    // audit r3 W17: a service this publish creates (a declared workload included) restarts nothing: only a published one does
+    if (e.kind === 'dep') return after || isNew(node(c, e.from) ?? ({} as CNode)) ? `${a} calls ${b}${tail}` : `${a} calls ${b} and restarts when you publish${tail}`;
     return e.to === 'env' ? `${node(c, e.from)?.offering ?? a} becomes available in ${b}${tail}` : `${b} gets ${what(node(c, e.from))}${tail}`;
   };
   // cold test 11 C17: one item per thing the person did. A new block and the connection that adds it are one action (its
@@ -1295,3 +1297,25 @@ export function standingPick(ids: Iterable<string>, skip: ReadonlySet<string>, t
 // audit r3 W13: what Plan the upgrade asks of the service the builder opens on, in one sentence every door says the same
 export const upgradeSaid = (svc: string, pkg: string, ver?: string, cve?: string | null) =>
   `Plan the upgrade off ${pkg}: bump ${pkg}${ver ? ` to ${ver}` : ''} in ${svc} and rebuild${cve ? `, which fixes ${cve}` : ''}; the next version you publish here carries it through the same gates.`;
+
+// RC09 (audit r3 W17, B2), the one declare expansion: a declare start (data/api/build.ts declareSeed, read once) becomes the
+// service draft every surface reads, the drawing, Code, the agent line, Review and publish: the workload it adopts with
+// the environments it was seen running in, the owner a source proposes, each service it was seen calling as a call, and
+// each dependency the catalog offers (a data store) as an offering it uses, never as a service it calls.
+// isOffering: whether the catalog offers a name; team: the owner when no source proposes one
+export function expandDeclare(c: Canvas, s: { name: string; workload: string; owner: string; deps: readonly string[]; observed: readonly string[] }, isOffering: (n: string) => boolean, team = ''): CNode {
+  addNode(c, { kind: 'service', name: uniqName(c, s.name), start: { k: 'workload', workload: s.workload, observed: [...s.observed] }, owner: s.owner || team || undefined, ports: [] });
+  // read back through the canvas: on a reactive canvas the node pushed is wrapped, and a write to the original is lost
+  const me = c.nodes[c.nodes.length - 1];
+  for (const d of s.deps) {
+    if (isOffering(d)) {
+      const id = `use:${me.name}:${d}`;
+      if (!c.nodes.some((x) => x.id === id)) { c.nodes.push({ id, kind: 'offering', name: d, offering: d, pub: true, values: {} }); c.edges.push({ id: `usec:${me.name}:${d}`, kind: 'claim', from: me.id, to: id, pub: true }); }
+      continue;
+    }
+    const sid = `stage:${d}`;
+    if (!c.nodes.some((x) => x.id === sid)) c.nodes.push({ id: sid, kind: 'service', name: d, start: { k: 'existing' }, pub: true });
+    if (!c.edges.some((e) => e.kind === 'dep' && e.from === me.id && e.to === sid)) c.edges.push({ id: id('e'), kind: 'dep', from: me.id, to: sid });
+  }
+  return me;
+}

@@ -451,7 +451,7 @@ describe('the entity pages', () => {
     // Found running is titled by its workload name and its one primary is Describe it in a contract (#600 M16 phase 7); a
     // range kept unknown is a problem mark that opens the gap; with no draft to review there is no Declare on the page (D3)
     const prim = document.querySelector<HTMLAnchorElement>('.ph-actions a.btn.primary')!;
-    expect([prim.textContent, prim.getAttribute('href')]).toEqual(['Describe it in a contract', '#/build/service?adopt=shop%2FDeployment%2Flegacy-billing&name=legacy-billing&uses=ledger%2Cpayments-service']);
+    expect([prim.textContent, prim.getAttribute('href')]).toEqual(['Describe it in a contract', '#/build/service?adopt=shop%2FDeployment%2Flegacy-billing&name=legacy-billing&declare=1&from=service%3Alegacy-billing']);
     expect(document.querySelectorAll('[data-drill="gap:legacy-billing"]')).toHaveLength(1);
     expect(document.querySelector('[data-declare-fold]')).toBeNull();
   });
@@ -810,18 +810,15 @@ describe('serviceWords (builder round 10 C18)', () => {
   });
 });
 
-// unified audit round 2, V15 (RC09): the declare door carries the proposed contract: workload, name, owner and every
-// dependency Pacto saw, never a blank seed
-describe('the declare door (V15)', async () => {
+// unified audit round 2, V15, audit r3 W17 (RC09): the declare door opens the builder on the declare intent with the
+// workload and name, and returns to the service; the builder reads the proposed contract once (declareSeed)
+describe('the declare door (V15, W17)', async () => {
   const { declareHref } = await import('./entity.ts');
-  it('seeds the builder with the proposed owner and dependencies', () => {
-    const h = declareHref({ name: 'legacy-billing', key: 'k8s:' + encodeURIComponent('uid-1/billing/Deployment/legacy-billing'), fields: [
-      { path: 'owner.team', accept: 'service.owner', value: 'billing-ops', source: 'label', accepted: true },
-      { path: 'dependencies.ledger', accept: 'ledger', value: '^1.0.0', source: 'observed 1.2.0', accepted: true },
-      { path: 'dependencies.fx', accept: 'fx', value: '*', source: 'no version observed', accepted: false }] });
+  it('opens the declare flow on the workload it adopts', () => {
+    const h = declareHref({ name: 'legacy-billing', key: 'k8s:' + encodeURIComponent('uid-1/billing/Deployment/legacy-billing') });
     const q = new URLSearchParams(h.split('?')[1]);
     expect(h.startsWith('#/build/service?')).toBe(true);
-    expect([q.get('adopt'), q.get('name'), q.get('owner'), q.get('uses')]).toEqual(['billing/Deployment/legacy-billing', 'legacy-billing', 'billing-ops', 'ledger,fx']);
+    expect([q.get('adopt'), q.get('name'), q.get('declare'), q.get('from')]).toEqual(['billing/Deployment/legacy-billing', 'legacy-billing', '1', 'service:legacy-billing']);
   });
 });
 
