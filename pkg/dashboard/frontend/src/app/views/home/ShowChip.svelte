@@ -12,6 +12,10 @@
   const sh = $derived((nav.hash, lbxSel('show').filter((v) => !LENS_SHOW.has(v))));
   const mine = $derived(scope.teams);
   const cur = $derived(sh.length ? sh : mine.slice(0, 1));
+  // R4-20 (RC32): the one exit back to your own scope clears the Showing and the lens together, and your own team alone
+  // is no place to go back from
+  const lensOn = $derived((nav.hash, new URLSearchParams(nav.hash.split('?')[1] ?? '').get('lens') ?? ''));
+  const away = $derived(!!lensOn || (sh.length > 0 && !(sh.length === 1 && mine.includes(sh[0]))));
   // showRefocus: the clear link goes away, so focus lands on the filter it reset
   const refocus = () => requestAnimationFrame(() => document.querySelector<HTMLElement>('.show-f .show-btn')?.focus());
   const groups = $derived([['Your teams', mine.map((t) => [t, t])], ['Other teams', teams.filter((t) => !mine.includes(t)).sort().map((t) => [t, t])]] as [string, [string, string][]][]);
@@ -19,6 +23,6 @@
 
 {#snippet chip()}<Lbx id="show" key="show" label="Showing" multi allV="all" sel={cur} {groups} cls="show-f" btnCls="show-btn" popCls="show-pop" qCls="show-q" ph="Find a team">
   {#snippet sum()}Showing: <b>{(nav.hash, showCur())}</b>{/snippet}
-  {#snippet after()}{#if sh.length}<a class="show-clear" href={withQ(pathOf(), { show: '' })} onclick={refocus} data-scope-exit>· back to your team</a>{/if}{#if sh.length > 1}<LbxChips items={[['show', 'showing', (v: string) => v.replace(/^inst:/, '')]]} />{/if}{/snippet}
+  {#snippet after()}{#if away}{' · '}<a class="show-clear" href={withQ(pathOf(), { show: '', lens: '' })} onclick={refocus} data-scope-exit>back to your team</a>{/if}{#if sh.length > 1}<LbxChips items={[['show', 'showing', (v: string) => v.replace(/^inst:/, '')]]} />{/if}{/snippet}
 </Lbx>{/snippet}
 {#if row}<div class="show-row" id="show-row">{@render chip()}</div>{:else}{@render chip()}{/if}
