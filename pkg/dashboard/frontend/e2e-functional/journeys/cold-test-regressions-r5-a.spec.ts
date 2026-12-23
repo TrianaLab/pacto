@@ -29,7 +29,8 @@ test.describe('cold test round 5, lane A', () => {
     expect.soft(await warns(page), 'nothing to lose: leaving asks nothing').toBe(false);
     await addCache(page);
     await expect(bar(page)).toHaveAttribute('data-cb-bar', '1');
-    expect.soft(await warns(page), 'an unpublished change: leaving asks first').toBe(true);
+    // R4-03: once the draft is kept in this browser a reload or a closed tab loses nothing, so leaving asks nothing
+    await expect.poll(() => warns(page), 'the kept draft: a reload asks nothing').toBe(false);
     await page.reload(); await settled(page); await ready(page);
     await expect(bar(page), 'the draft came back after a reload').toHaveAttribute('data-cb-bar', '1', { timeout: 20_000 });
     // the testers' reload: the same address in a new tab (or the browser opened again), the publishes kept, the draft too
@@ -251,18 +252,18 @@ test.describe('cold test round 5, lane A', () => {
 
   test('r5 C14: Undo connect removes only the auto-made connection', async ({ page }) => {
     await go(page, EDIT); await ready(page);
-    await view(page).locator('[data-cb-pq]').fill('redis'); await view(page).locator('[data-cb-pal="off:redis"]').click(); await view(page).locator('[data-cb-pq]').fill('');
+    await view(page).locator('[data-cb-pq]').fill('cache'); await view(page).locator('[data-cb-pal="off:cache"]').click(); await view(page).locator('[data-cb-pq]').fill('');
     const list = view(page).locator('[data-cb-changes] li');
     // one change the person sees: the block with the connection it implies (cold test 11 C17)
-    await expect(list).toHaveText([new RegExp(`^Add a redis .* for ${SVC}`)]);
+    await expect(list).toHaveText([new RegExp(`^Add a cache (.* )?for ${SVC}`)]);
     await page.locator('#toast [data-toast-act]', { hasText: 'Undo connect' }).click();
-    await expect(list, 'the block stays, unconnected').toHaveText([/^No service uses redis yet: use it in /]);
-    await expect(view(page).locator('.cb-room .iso-n[data-name="redis"]')).toBeVisible();
-    await expect(view(page).locator(`[data-cb-conn="${SVC} uses redis"]`)).toHaveCount(0);
+    await expect(list, 'the block stays, unconnected').toHaveText([/^No service uses cache yet: use it in /]);
+    await expect(view(page).locator('.cb-room .iso-n[data-name="cache"]')).toBeVisible();
+    await expect(view(page).locator(`[data-cb-conn="${SVC} uses cache"]`)).toHaveCount(0);
     // then one Undo removes the block
     await view(page).locator('[data-cb-undo]').click();
     await expect(bar(page)).toHaveAttribute('data-cb-bar', '0');
-    await expect(view(page).locator('.cb-room .iso-n[data-name="redis"]')).toHaveCount(0);
+    await expect(view(page).locator('.cb-room .iso-n[data-name="cache"]')).toHaveCount(0);
   });
 
   test('r10 B9, C8: the temporary environment is ready before publish and after every reload, its lines run full width, its actions stay in view and the first Discard ends it', async ({ page }) => {

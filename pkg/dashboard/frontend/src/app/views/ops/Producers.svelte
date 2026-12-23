@@ -27,6 +27,7 @@
   import { promptOf } from '../../kit/prompts.ts';
   import { forget } from '../../data/core.ts';
   import { audAbout, type Aud } from '../../data/api/entity.ts';
+  import { readSources, crossplaneBare } from '../../data/api/ops.ts';
   import { api, type BlockList, type BlockPlan } from '../../../lib/api.ts';
   import type { components } from '../../../lib/generated/schema.ts';
   type Detail = components['schemas']['Block.InstallDetail'];
@@ -37,7 +38,11 @@
   // identity scrolled to
   // code: every producer declaration as published, for the page header's Code button (unified audit round 1, RC31): a
   // page never shows generated declarations inline beside a header without it
-  let { bare = [], offering = '', code = $bindable(null) }: { bare?: string[]; offering?: string; code?: CodeSpec | null } = $props();
+  let { bare: bareIn, offering = '', code = $bindable(null) }: { bare?: string[]; offering?: string; code?: CodeSpec | null } = $props();
+  // a page that does not pass them (Build > The catalog, their one home) reads them from the one selector
+  let bareRead = $state<string[]>([]);
+  $effect(() => { if (!bareIn) void readSources().then(crossplaneBare, () => []).then((b) => (bareRead = b)); });
+  const bare = $derived(bareIn ?? bareRead);
   let page = $state<BlockList | null | undefined>(undefined);
   let err = $state('');
   // each producer's install detail by name; null: Pacto could not read it, so its clusters are unknown

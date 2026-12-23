@@ -37,59 +37,73 @@ func TestEverySurfaceReadsTheOneTaskRecord(t *testing.T) {
 	fleetOnly.Delivery, fleetOnly.Bundle, fleetOnly.Fleet.Opts.Clusters, fleetOnly.Transport = nil, nil, nil, "stdio"
 	full := composedModes(t, true)
 	full.Bundle, full.Transport = nil, "stdio"
-	ctx := context.Background()
 	for name, m := range map[string]Modes{"default": defaultModes(), "fleet": fleetOnly, "full": full} {
-		srv := mustNew("test", Authoring{}, m)
-		s := catalogSession(t, srv)
-		listed := map[string]bool{}
-		var descs []string
-		for tool, err := range s.Tools(ctx, nil) {
-			if err != nil {
-				t.Fatal(err)
-			}
-			listed[tool.Name] = true
-			descs = append(descs, tool.Description)
-		}
-		var caps struct {
-			Tasks []struct {
-				Task   string `json:"task"`
-				Tool   string `json:"tool"`
-				Served bool   `json:"servedHere"`
-			} `json:"tasks"`
-		}
-		capText := resultText(t, callToolOn(t, srv, "pacto_capabilities", map[string]any{}))
-		if err := json.Unmarshal([]byte(capText), &caps); err != nil {
-			t.Fatal(err)
-		}
-		instr := s.InitializeResult().Instructions
-		rr, err := s.ReadResource(ctx, &mcpsdk.ReadResourceParams{URI: agentContextURI})
-		if err != nil {
-			t.Fatal(err)
-		}
-		ac := rr.Contents[0].Text
-		for _, c := range caps.Tasks {
-			if c.Served != listed[c.Tool] {
-				t.Errorf("%s: capabilities says %q servedHere=%v, tools/list lists %s: %v", name, c.Task, c.Served, c.Tool, listed[c.Tool])
-			}
-			if marked := strings.Contains(instr, c.Task+notServedHere+": "); marked == c.Served {
-				t.Errorf("%s: the instructions mark %q not served = %v, capabilities servedHere = %v", name, c.Task, marked, c.Served)
-			}
-			if marked := strings.Contains(ac, "- "+c.Task+notServedHere+" ("); marked == c.Served {
-				t.Errorf("%s: the agent context marks %q not served = %v, capabilities servedHere = %v", name, c.Task, marked, c.Served)
-			}
-		}
-		for surface, text := range map[string]string{"instructions": instr, "agent context": ac, "tools/list": strings.Join(descs, "\n")} {
-			if miss := unhinted(text, text, listed); len(miss) > 0 {
-				t.Errorf("%s: the %s name %v with no reason they are not listed", name, surface, miss)
-			}
-			if d := doubled(text); d != "" {
-				t.Errorf("%s: the %s repeat a word: %q", name, surface, d)
-			}
-		}
+		checkSurfacesReadOneRecord(t, name, m)
 	}
 	if d := doubled(block.TaskIndexCLI() + "\n" + ToolFamilyModes()); d != "" {
 		t.Errorf("pacto --help repeats a word: %q", d)
 	}
+	checkCaveatsKeepTheirSurface(t)
+}
+
+// checkSurfacesReadOneRecord checks one composition's capabilities,
+// instructions, agent context and tools/list against each other.
+func checkSurfacesReadOneRecord(t *testing.T, name string, m Modes) {
+	t.Helper()
+	ctx := context.Background()
+	srv := mustNew("test", Authoring{}, m)
+	s := catalogSession(t, srv)
+	listed := map[string]bool{}
+	var descs []string
+	for tool, err := range s.Tools(ctx, nil) {
+		if err != nil {
+			t.Fatal(err)
+		}
+		listed[tool.Name] = true
+		descs = append(descs, tool.Description)
+	}
+	var caps struct {
+		Tasks []struct {
+			Task   string `json:"task"`
+			Tool   string `json:"tool"`
+			Served bool   `json:"servedHere"`
+		} `json:"tasks"`
+	}
+	capText := resultText(t, callToolOn(t, srv, "pacto_capabilities", map[string]any{}))
+	if err := json.Unmarshal([]byte(capText), &caps); err != nil {
+		t.Fatal(err)
+	}
+	instr := s.InitializeResult().Instructions
+	rr, err := s.ReadResource(ctx, &mcpsdk.ReadResourceParams{URI: agentContextURI})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ac := rr.Contents[0].Text
+	for _, c := range caps.Tasks {
+		if c.Served != listed[c.Tool] {
+			t.Errorf("%s: capabilities says %q servedHere=%v, tools/list lists %s: %v", name, c.Task, c.Served, c.Tool, listed[c.Tool])
+		}
+		if marked := strings.Contains(instr, c.Task+notServedHere+": "); marked == c.Served {
+			t.Errorf("%s: the instructions mark %q not served = %v, capabilities servedHere = %v", name, c.Task, marked, c.Served)
+		}
+		if marked := strings.Contains(ac, "- "+c.Task+notServedHere+" ("); marked == c.Served {
+			t.Errorf("%s: the agent context marks %q not served = %v, capabilities servedHere = %v", name, c.Task, marked, c.Served)
+		}
+	}
+	for surface, text := range map[string]string{"instructions": instr, "agent context": ac, "tools/list": strings.Join(descs, "\n")} {
+		if miss := unhinted(text, text, listed); len(miss) > 0 {
+			t.Errorf("%s: the %s name %v with no reason they are not listed", name, surface, miss)
+		}
+		if d := doubled(text); d != "" {
+			t.Errorf("%s: the %s repeat a word: %q", name, surface, d)
+		}
+	}
+}
+
+// checkCaveatsKeepTheirSurface checks no task caveat gives one surface the
+// other's fields.
+func checkCaveatsKeepTheirSurface(t *testing.T) {
+	t.Helper()
 	flag, arg := regexp.MustCompile(`--[a-z]`), regexp.MustCompile(`\b[a-z]+_[a-z_]+\b`)
 	for _, task := range block.Tasks() {
 		if c := task.CaveatFor(true); flag.MatchString(c) {

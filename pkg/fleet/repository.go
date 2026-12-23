@@ -671,6 +671,12 @@ func (q *Query) joinRuns() runJoin {
 			byName[q.snap.Services[sk].Name] = append(byName[q.snap.Services[sk].Name], k)
 		}
 	}
+	// every run of one repository places the same way: the suffix scan over every repository runs once per
+	// repository named, never once per run (the x100 stress leg drew a repository page past its budget)
+	m := runMatcher{idx: idx, lower: make(map[string]string, len(idx)), byRepository: map[string]string{}}
+	for k := range idx {
+		m.lower[k] = strings.ToLower(k)
+	}
 	for _, runs := range q.runs.Runs {
 		for _, r := range runs {
 			if r.Kind == "publish" && r.BundleDigest != "" {
@@ -678,7 +684,7 @@ func (q *Query) joinRuns() runJoin {
 					j.published[publishKey(r.Service, r.BundleDigest)] = r
 				}
 			}
-			key, by := joinRun(idx, r, byName, namesakes)
+			key, by := m.joinRun(r, byName, namesakes)
 			switch {
 			case key == "":
 				j.unmatched++
@@ -696,35 +702,70 @@ func (q *Query) joinRuns() runJoin {
 	return j
 }
 
+// runMatcher places runs on the repositories of idx, remembering where each
+// repository a run names lands (byRepository) and each folded key in lower
+// case (lower; computed on demand when absent).
+type runMatcher struct {
+	idx          map[string]*repositoryEntry
+	lower        map[string]string
+	byRepository map[string]string
+}
+
 // joinRun is the folded key of the repository r belongs to and how it was
 // joined: the repository it names (a URL or key exactly, an owner/repo path
 // by the one key that ends with it), else, when it names none or an
 // ambiguous path, its service's only repository when one service carries
 // its name. A named repository no key matches is unmatched: a run never
 // creates a repository.
-func joinRun(idx map[string]*repositoryEntry, r CIRun, byName map[string][]string, namesakes map[string]int) (string, string) {
+func (m *runMatcher) joinRun(r CIRun, byName map[string][]string, namesakes map[string]int) (string, string) {
 	if r.Repository != "" {
-		want := foldRepositoryKey(RepositoryKey(r.Repository))
-		if idx[want] != nil {
-			return want, JoinedByRepository
-		}
-		var hits []string
-		for k := range idx {
-			if strings.HasSuffix(strings.ToLower(k), "/"+strings.ToLower(want)) {
-				hits = append(hits, k)
-			}
-		}
-		switch len(hits) {
-		case 0:
+		switch k := m.repository(r.Repository); k {
+		case "":
 			return "", ""
-		case 1:
-			return hits[0], JoinedByRepository
+		case ambiguousRepository:
+			// more than one repository ends in it: the service's name decides, as below
+		default:
+			return k, JoinedByRepository
 		}
 	}
 	if repos := byName[r.Service]; namesakes[r.Service] == 1 && len(repos) == 1 {
 		return repos[0], JoinedByService
 	}
 	return "", ""
+}
+
+// ambiguousRepository is what runMatcher.repository answers for a name more
+// than one repository ends in.
+const ambiguousRepository = "\x00ambiguous"
+
+// repository is the one repository the run's repository names, by its key or
+// a unique suffix of it; "" when none does, ambiguousRepository when more
+// than one does.
+func (m *runMatcher) repository(name string) string {
+	if k, ok := m.byRepository[name]; ok {
+		return k
+	}
+	want := foldRepositoryKey(RepositoryKey(name))
+	k := ""
+	if m.idx[want] != nil {
+		k = want
+	} else {
+		suffix, n := "/"+strings.ToLower(want), 0
+		for key := range m.idx {
+			low, ok := m.lower[key]
+			if !ok {
+				low = strings.ToLower(key)
+			}
+			if strings.HasSuffix(low, suffix) {
+				k, n = key, n+1
+			}
+		}
+		if n > 1 {
+			k = ambiguousRepository
+		}
+	}
+	m.byRepository[name] = k
+	return k
 }
 
 // planOf is the last plan of the repository whose folded key is key:

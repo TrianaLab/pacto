@@ -36,43 +36,43 @@ test.describe('cold test round 5, lane C', () => {
 
   test('r5 B5: a click on a connection selects it anywhere off the blocks and their names (r17 M2); Delete removes only it and Escape clears the selection', async ({ page }) => {
     await open(page, BUILD); await ready(page);
-    await pal(page, 'redis');
+    await pal(page, 'cache');
     const hits = await lineHits(page);
     expect(hits.length, 'the connections are drawn').toBeGreaterThan(10);
     expect(hits.filter((h) => h.top !== 'edge').map((h) => `${h.key} at ${Math.round(h.x)},${Math.round(h.y)}: ${h.top}`), 'a line takes a click everywhere off the models').toEqual([]);
-    const key = (await room(page).locator('g.iso-e[data-key][tabindex]').evaluateAll((gs) => gs.map((g) => [g.getAttribute('data-key'), g.getAttribute('aria-label')])) as string[][]).find(([, a]) => a === `Connection: ${SVC} uses redis`)![0];
+    const key = (await room(page).locator('g.iso-e[data-key][tabindex]').evaluateAll((gs) => gs.map((g) => [g.getAttribute('data-key'), g.getAttribute('aria-label')])) as string[][]).find(([, a]) => a === `Connection: ${SVC} uses cache`)![0];
     const at = hits.filter((h) => h.key === key);
     await page.mouse.click(at[Math.floor(at.length / 2)].x, at[Math.floor(at.length / 2)].y);
-    await expect(view(page).locator('[data-cb-edgewords]'), 'the connection is selected').toContainText(`${SVC} uses redis`);
+    await expect(view(page).locator('[data-cb-edgewords]'), 'the connection is selected').toContainText(`${SVC} uses cache`);
     // the focus stays where it was (nothing on the drawing): Delete still removes what is selected
     await view(page).locator('.cb-side h2').click();
     await page.keyboard.press('Delete');
-    await expect(view(page).locator(`[data-cb-conn="${SVC} uses redis"]`), 'the connection is gone').toHaveCount(0);
-    await expect(named(page, 'redis'), 'the block stays').toBeVisible();
-    await named(page, 'redis').locator('use').click();
-    await expect(view(page).locator('.cb-side h2')).toContainText('redis');
+    await expect(view(page).locator(`[data-cb-conn="${SVC} uses cache"]`), 'the connection is gone').toHaveCount(0);
+    await expect(named(page, 'cache'), 'the block stays').toBeVisible();
+    await named(page, 'cache').locator('use').click();
+    await expect(view(page).locator('.cb-side h2')).toContainText('cache');
     await page.keyboard.press('Escape');
     await expect(view(page).locator('.cb-side h2').first(), 'Escape clears the selection').toContainText('Your changes');
   });
 
   test('r5 B5: removing a block with connections says so and one Undo brings both back', async ({ page }) => {
     await open(page, BUILD); await ready(page);
-    await pal(page, 'redis');
-    await named(page, 'redis').locator('use').click();
+    await pal(page, 'cache');
+    await named(page, 'cache').locator('use').click();
     await page.keyboard.press('Delete');
-    await expect(named(page, 'redis')).toHaveCount(0);
-    await expect(view(page).locator('[data-cb-msg]')).toContainText(/Removed redis and its connection to payments-webhooks.*Undo/);
+    await expect(named(page, 'cache')).toHaveCount(0);
+    await expect(view(page).locator('[data-cb-msg]')).toContainText(/Removed cache and its connection to payments-webhooks.*Undo/);
     await view(page).locator('[data-cb-undo]').click();
-    await expect(named(page, 'redis')).toBeVisible();
-    await expect(view(page).locator(`[data-cb-conn="${SVC} uses redis"]`), 'the connection is back with the block').toHaveCount(1);
+    await expect(named(page, 'cache')).toBeVisible();
+    await expect(view(page).locator(`[data-cb-conn="${SVC} uses cache"]`), 'the connection is back with the block').toHaveCount(1);
   });
 
   test('r5 M11: while a block is dragged the block under the pointer lights up', async ({ page }) => {
     await open(page, BUILD); await ready(page);
-    await pal(page, 'redis');
-    await view(page).locator(`[data-cb-conn="${SVC} uses redis"]`).click();
+    await pal(page, 'cache');
+    await view(page).locator(`[data-cb-conn="${SVC} uses cache"]`).click();
     await view(page).getByRole('button', { name: 'Remove connection' }).click();
-    const r = await centre(page, 'redis');
+    const r = await centre(page, 'cache');
     await page.mouse.move(r.x, r.y); await page.mouse.down();
     const s = await centre(page, SVC);
     await page.mouse.move(s.x, s.y, { steps: 6 }); await page.mouse.move(s.x + 1, s.y + 1);
@@ -103,7 +103,7 @@ test.describe('cold test round 5, lane C', () => {
     await pal(page, 'postgresql');
     await page.waitForTimeout(400);
     const where = () => room(page).locator('.iso-n[data-key]').evaluateAll((gs) => Object.fromEntries(gs.map((g) => [g.getAttribute('data-key'), g.querySelector('use')!.getAttribute('transform')])));
-    await pal(page, 'redis');
+    await pal(page, 'cache');
     await page.waitForTimeout(400);
     const before = await where();
     // removing the block placed first leaves every other one where it stood (it never moves up into the free place)
@@ -117,7 +117,7 @@ test.describe('cold test round 5, lane C', () => {
     // every name is drawn (never hidden for want of room, at a low zoom or when something is selected)
     const hidden = () => room(page).locator('.iso-n[data-key]').evaluateAll((gs) => gs.filter((g) => { const p = g.querySelector('.pl'); return !p || getComputedStyle(p).display === 'none'; }).map((g) => g.getAttribute('data-name')));
     expect(await hidden(), 'every block shows its name').toEqual([]);
-    await named(page, 'redis').locator('use').click();
+    await named(page, 'cache').locator('use').click();
     expect(await hidden(), 'with a block selected too').toEqual([]);
     await view(page).locator('[data-cb-pq]').fill('ca');
     expect(await hidden(), 'while the Add list is searched').toEqual([]);
@@ -136,10 +136,10 @@ test.describe('cold test round 5, lane C', () => {
     const svg = room(page).locator('svg.iso-svg');
     const drop = async (offering: string, x: number, y: number) => { await view(page).locator('[data-cb-pq]').fill(offering); const r = (await svg.boundingBox())!; await view(page).locator(`[data-cb-pal="off:${offering}"]`).dragTo(svg, { targetPosition: { x: x - r.x, y: y - r.y } }); await expect(named(page, offering)).toBeVisible(); };
     const w = await centre(page, 'payments-worker'), z = (await room(page).locator('[data-z="1.25"]').boundingBox())!;
-    await drop('redis', w.x + 30, w.y + 70);
+    await drop('cache', w.x + 30, w.y + 70);
     await drop('postgresql', z.x - 60, z.y + 20);
     await page.waitForTimeout(400);
-    for (const n of ['redis', 'postgresql']) {
+    for (const n of ['cache', 'postgresql']) {
       const plate = named(page, n).locator('.pl');
       await expect(plate, `${n} shows its name`).toBeVisible();
       const [p, ui] = [(await plate.boundingBox())!, (await room(page).locator('.zoom').boundingBox())!];
