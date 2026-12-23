@@ -36,13 +36,17 @@ const svcServed = async (name: string, ref: string) => {
 export async function untilServed(kind: string, name: string, ref: string, read = api.blockList, wait = 250): Promise<boolean> {
   const key = `${kind}:${name}`;
   changing.keys = [...changing.keys, key];
+  // whether the block list holds the kind at all: a list that holds blocks of the kind but not this one has not served it
+  // yet (W01 RC03: "Published event-queue" showed while no view listed it); a kind the list holds nothing of cannot be waited on
+  let indexed: boolean | undefined;
   try {
     for (let i = 0; i < 8; i++) {
       if (kind === 'service' && read === api.blockList) { if (await svcServed(name, ref)) return true; }
       else {
         const l = await Promise.resolve().then(() => read({ kind, q: name, pageSize: 50 })).catch(() => null);
         const mine = (l?.blocks ?? []).filter((b) => b.name === name);
-        if (!l || !mine.length || mine.some((b) => bare(b.ref) === bare(ref))) return true;
+        if (!l || mine.some((b) => bare(b.ref) === bare(ref))) return true;
+        if (!mine.length) { indexed ??= ((await Promise.resolve().then(() => read({ kind, pageSize: 1 })).catch(() => null))?.blocks?.length ?? 0) > 0; if (!indexed) return true; }
       }
       await new Promise((ok) => setTimeout(ok, wait));
     }

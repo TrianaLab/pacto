@@ -614,7 +614,9 @@ func (w demoBlockWriter) publishFolded(who string, now block.Plan) (ref block.Re
 	case fix || isRequest(now.Change):
 		ref, draft, err = w.nextRevision(now, who, !fix)
 	case startsFromStarter(now.Change) || implementsInterface(now.Change):
-		ref, draft, err = w.foldNew(starterRevision(now, who))(who)
+		if ref, draft, err = w.foldNew(starterRevision(now, who))(who); err == nil {
+			w.tab.listed(now, ref, who)
+		}
 	case editsService(now):
 		ref, draft, err = w.nextRevision(now, who, false)
 	default:

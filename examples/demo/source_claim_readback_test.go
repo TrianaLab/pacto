@@ -47,3 +47,25 @@ func TestDemoClaimReadsBackEverywhere(t *testing.T) {
 	}
 	t.Fatal("no stripe row")
 }
+
+// TestDemoOfferingReadsBackInTheBlockList (W01 RC03): a starter offering a
+// person publishes is listed by the block list the publish reads back from
+// and Build's catalog reads, not only by the fleet Offerings reads.
+func TestDemoOfferingReadsBackInTheBlockList(t *testing.T) {
+	h, _ := reachDemo(t)
+	in := dashboard.BlockChangeInput{}
+	in.Kind, in.Name, in.Version, in.Owner = "offering", "queue", "1.0.0", "payments"
+	in.Start = map[string]any{"catalog": ""}
+	var p dashboard.BlockPlan
+	post(t, h, "/api/block/plan", in, &p)
+	var pub dashboard.BlockPublished
+	post(t, h, "/api/block/publish", dashboard.BlockPublishInput{BlockChangeInput: in, IntentDigest: p.IntentDigest}, &pub)
+	var l dashboard.BlockList
+	getJSON(t, h, "/api/block/list?kind=offering&q=queue&pageSize=50", &l)
+	for _, b := range l.Blocks {
+		if b.Name == "queue" && "oci://"+b.Ref == pub.Ref {
+			return
+		}
+	}
+	t.Fatalf("published %s, block list %+v", pub.Ref, l.Blocks)
+}
