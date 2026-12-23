@@ -73,7 +73,8 @@ describe('PageHeader', () => {
     expect(h.getAttribute('tabindex')).toBe('-1');
     expect(h.querySelector('.ver2')?.textContent).toBe('2.0.0');
     expect(ph.querySelector('.asof .asoflbl')?.textContent).toMatch(/^as of /);
-    expect(ph.querySelector('.asof')?.lastElementChild?.className).toBe('t');
+    expect(ph.querySelector('.asof')?.lastElementChild?.className, 'R4-40: Learn more ends the as-of line').toBe('learn');
+    expect(ph.querySelector('.asof .learn')?.previousElementSibling?.className, 'the tail comes before it').toBe('t');
     expect([...ph.querySelectorAll('.ph-actions')].map((g) => g.textContent)).toEqual(['X', 'W']);
   });
 

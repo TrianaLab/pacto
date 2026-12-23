@@ -7,28 +7,33 @@ const ref = (page: string, anchor: string, about: string): DocRef => ({ page, an
 
 // The five levels of building (composable blocks, "building is choosing how deep to go"), highest first: each is one
 // section of its docs page, in the builder's order.
+// R4-24 (RC42): every section is one the published docs hold today (docs.test.ts fails a page missing from docs/ or from
+// the mkdocs nav, and an anchor missing from its page); '' is the page itself
+const K8S = 'integrations/kubernetes/';
 export const LEVELS = {
-  service: ref('developers.md', 'service', 'describing a service'),
-  offering: ref('offer-to-teams.md', 'offering', 'offerings'),
-  interface: ref('offer-to-teams.md', 'interface', 'interfaces'),
-  adapter: ref('offer-to-teams.md', 'adapter', 'adapters'),
-  producer: ref('offer-to-teams.md', 'producer-and-scope', 'producers and their scope'),
+  service: ref('developers.md', '3-define-the-contract', 'describing a service'),
+  offering: ref('platform-offerings.md', '', 'offerings'),
+  interface: ref('interfaces-and-adapters.md', '', 'interfaces'),
+  adapter: ref('interfaces-and-adapters.md', 'how-a-provision-picks-the-adapter', 'adapters'),
+  producer: ref('producers.md', '', 'producers and their scope'),
 } as const;
-export const GOLDEN_PATH = ref('offer-to-teams.md', 'golden-path', 'golden paths');
+export const GOLDEN_PATH = ref('golden-paths.md', '', 'golden paths');
 
 // a route's first segment (Build's second) to its section; a route not named here reads its area's page
+const OWNERS = ref('operational-graph-reference.md', 'ownership-and-the-canonical-owner-key', 'owners and teams');
+const SOURCES = ref('any-platform.md', '', 'data sources');
 const BY_ROUTE: Record<string, DocRef> = {
-  '': ref('how-pacto-works.md', 'see-your-platform', 'how Pacto sees your platform'),
-  services: LEVELS.service, teams: ref('how-pacto-works.md', 'owners', 'owners and teams'), owners: ref('how-pacto-works.md', 'owners', 'owners and teams'),
-  people: ref('how-pacto-works.md', 'owners', 'owners and teams'), domains: ref('how-pacto-works.md', 'domains', 'domains'),
-  externals: ref('any-platform.md', 'external-systems', 'external systems'), targets: ref('how-pacto-works.md', 'environments', 'environments'),
-  changes: ref('impact-what-if.md', 'see-who-a-change-affects', 'who a change affects'), vulnerabilities: ref('investigate-a-problem.md', 'vulnerabilities', 'vulnerabilities'),
+  '': ref('fleet-map.md', '', 'how Pacto sees your platform'),
+  services: ref('dashboard-service-page.md', '', 'the service page'), teams: OWNERS, owners: OWNERS, people: OWNERS,
+  domains: ref('operational-graph-reference.md', 'business-domains', 'domains'),
+  externals: ref('dashboard-service-page.md', 'found-running-and-external-systems', 'external systems'), targets: ref(K8S + 'delivery-environments.md', 'where-a-service-runs', 'environments'),
+  changes: ref('impact-what-if.md', 'in-the-dashboard', 'who a change affects'), vulnerabilities: ref('vulnerabilities.md', '', 'vulnerabilities'),
   offerings: LEVELS.offering, 'golden-paths': GOLDEN_PATH, interfaces: LEVELS.interface, adapters: LEVELS.adapter, producers: LEVELS.producer,
-  build: ref('how-pacto-works.md', 'levels', 'the levels of building'), 'build/offer': LEVELS.offering, 'build/path': ref('integrations/kubernetes/delivery-operations.md', 'ladders', 'ladders and gates'),
-  'build/new': LEVELS.offering, delivery: ref('integrations/kubernetes/delivery-operations.md', 'deliver-a-change', 'delivering a change'),
-  stages: ref('integrations/kubernetes/delivery-operations.md', 'stages', 'Stages'), metrics: ref('investigate-a-problem.md', 'metrics', 'metrics'),
-  sources: ref('any-platform.md', 'data-sources', 'data sources'), clusters: ref('multi-cluster.md', 'clusters', 'clusters'), repositories: ref('any-platform.md', 'data-sources', 'data sources'),
-  audit: ref('how-pacto-works.md', 'audit-log', 'the audit log'), settings: ref('integrations/kubernetes/access-and-security.md', 'settings', 'settings'),
+  build: ref('building-blocks.md', '', 'the levels of building'), 'build/offer': LEVELS.offering, 'build/path': ref(K8S + 'delivery-environments.md', 'the-installation-ladder', 'ladders and gates'),
+  'build/new': LEVELS.offering, 'build/service': LEVELS.service, 'build/catalog': LEVELS.producer, delivery: ref(K8S + 'delivery.md', '', 'delivering a change'),
+  stages: ref(K8S + 'delivery-status.md', 'where-each-stage-stands', 'Stages'), metrics: ref('measure-what-pacto-does.md', 'read-the-metrics-page', 'metrics'),
+  sources: SOURCES, clusters: ref('multi-cluster.md', 'join-a-cluster-through-the-registry', 'clusters'), repositories: SOURCES,
+  audit: ref(K8S + 'delivery-records.md', 'history-blame-and-undo', 'the audit log'), settings: ref(K8S + 'settings.md', '', 'settings'),
 };
 
 // docsFor: the section a page links to, by its address (#/build/offer/postgresql reads build/offer)
@@ -42,5 +47,5 @@ export const routeDocs = () => Object.values(BY_ROUTE);
 // no release version reads latest)
 export function docsHref(r: DocRef, version: string): string {
   const v = /^\d+\.\d+\.\d+$/.test(version) ? version : 'latest';
-  return `https://pacto.run/${v}/${r.page.replace(/(^|\/)index\.md$/, '$1').replace(/\.md$/, '/')}#${r.anchor}`;
+  return `https://pacto.run/${v}/${r.page.replace(/(^|\/)index\.md$/, '$1').replace(/\.md$/, '/')}${r.anchor ? '#' + r.anchor : ''}`;
 }

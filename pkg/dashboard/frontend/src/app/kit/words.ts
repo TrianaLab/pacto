@@ -18,6 +18,8 @@ export const W = {
   rollBack: 'Roll back',
   // the pending drafts beside the object they change
   pendingDrafts: 'Pending drafts',
+  // R4-24 (RC42): one name for making an environment (Build's button, the palette, a goal card and a create link)
+  newEnvironment: 'New environment',
 } as const;
 
 // What a signed decision or acceptance says once it is written (r4 M5): who signed it, by the name the header shows, and
@@ -40,6 +42,7 @@ export const RETIRED: [RegExp, string][] = [
   [/'Go to the Inbox'|Needs a decision|Waiting on this team|>Waiting for you </, W.needsYou],
   [/>Check a change<|'Check a change'|· Changes"|What if it changes\?|What if it becomes unavailable\?/, W.impact],
   [/Promote version \{|Promote settings version/, W.rollBack],
+  [/'Create an environment'|'Add an environment'/, W.newEnvironment],
 ];
 // cold test 8 C15: a button that opens a waiting decision names its verb and object ("Approve 1.10.0 into test"), never
 // "Review the decision" when two may wait; a day-2 operation names its kind

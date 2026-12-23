@@ -221,7 +221,8 @@ export const GLOSS: Record<string, [string, string]> = {
   attested: ['Attested', 'Reported in a signed record by the tool that checked it, such as a backup producer.'],
   completeness: ['Completeness', 'How many of the eight contract sections a service declares.'],
   match: ['Declared ↔ observed match', 'The share of dependencies that are both declared in contracts and seen running. Unknown never counts as matched.'],
-  filter: ['Filter', 'Narrows what the figure and lists show without changing the data. It used to be called a lens.'],
+  // R4-24: the map's word is lens (its buttons, Leave the Security lens and ?lens=), so the glossary says it too
+  filter: ['Lens', 'A way of looking at the map, such as Security or services with no owner: it narrows what the figure and lists show without changing the data.'],
   explain: ['Why? / Show impact', 'Opens the story behind a problem: where it comes from, or what it reaches.'],
   placement: ['Placement', 'Which clusters a Stage applies a version to.'],
   step: ['Step', 'A step on the path to autonomy, from manual promotion to fully automatic.'],
@@ -257,11 +258,19 @@ export const GLOSS: Record<string, [string, string]> = {
   reapprove: ['Re-approve', 'Approve a change again after what it depends on moved, such as a newer scan or a new version of the gate.'],
   seen: ['Reported by', 'The data source that showed Pacto something, such as Argo CD or a cluster: where the fact comes from.'],
   door: ['Start', 'How a new service, offering or golden path begins in Build: from scratch, from a golden path or from something already running.'],
+  // the words round 4 met unexplained (R4-24, RC42)
+  child: ['Child installation', 'Another Pacto installation this one reads, read-only: its services show here as of its last read.'],
+  conformance: ['Conformance', 'Whether what runs matches its contract: Pacto checks the running workload against what the contract declares.'],
+  floor: ['Approval floor', 'The fewest people who must approve a change, set by the ladder or the owner policy; Pacto never asks fewer.'],
+  ownerClaim: ['Owner claim', 'A team saying it owns something. When two teams claim the same thing they disagree until one gives it up or the owner policy decides.'],
 };
 
 // The Glossary dialog's entries: the lexicon first (its words are the visible ones), then every other term of GLOSS
 // whose word the lexicon does not already explain. aka is the words that also find it (the lexicon's ALIASES).
 export type GlossEntry = { k: string; t: string; d: string; aka: string[] };
+// TERMS (R4-24, RC42): the one record every Term, tooltip and the glossary read: the lexicon's line wins over an older
+// GLOSS line for the same key (a Stage is one service in one environment everywhere, never two definitions)
+export const TERMS: Record<string, [string, string]> = { ...GLOSS, ...Object.fromEntries(Object.entries(LEXICON).map(([k, [t, d]]) => [k, [t[0].toUpperCase() + t.slice(1), d]])) };
 export const GLOSSARY: GlossEntry[] = (() => {
   const out: GlossEntry[] = Object.entries(LEXICON).map(([k, [t, d]]) => ({ k, t: t[0].toUpperCase() + t.slice(1), d, aka: Object.keys(ALIASES).filter((a) => ALIASES[a] === k) }));
   const seen = new Set(out.map((e) => e.t.toLowerCase()));

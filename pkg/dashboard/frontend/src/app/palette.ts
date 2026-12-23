@@ -1,4 +1,5 @@
 // The redesigned command palette (paletteIndex filtering, ranking and grouping, palMark), without the DOM.
+import { W } from './kit/words.ts';
 import type { PaletteItem } from './ui.svelte.ts';
 import { BUILD_GOALS as G, doorOf, TRY_WORD } from './kit/vocab.ts';
 import { GLOSSARY, addDataHref } from './kit/kit.ts';
@@ -21,7 +22,7 @@ export const PAL_ACTIONS: PaletteItem[] = [
   A('Go to Build', '#/build', 'new block, environment, offering, golden path, gate, agent access, integration, interface, adapter, producer or catalog', 1),
   A('Build: The catalog', doorOf('catalog').h, 'offer something to teams offerings golden paths templates combine group bundle stack add from a reference'),
   A('Start a new service', G.service[1], 'new service build a service create a service golden path template start data route certificate agent'), A('Create an offering', G.offer[1]), A('Create a golden path', G['golden-path'][1]), A('Add a gate on a step', G.gate[1], 'the platform path to production ladders gates data sources agent permissions'),
-  A('Create an environment', G.environment[1], 'new environment add environment add an environment staging namespace cluster'), A('New ladder', G.ladder[1], 'create a ladder promotion order'),
+  A(W.newEnvironment, G.environment[1], 'create an environment add environment add an environment staging namespace cluster'), A('New ladder', G.ladder[1], 'create a ladder promotion order'),
   A('Connect a data source', G.source[1], 'connect integration tool argo flux backstage crossplane registry ci'), A('Add a cluster', G.cluster[1], 'join member cluster fleet'),
   // R4-21 (RC15): 'connect argo' opens that kind's own step, the same address as its card on Connect a data source
   ...CONNECT.map(([id, t, kw]) => A(`Connect ${t}`, `#/sources/connect?kind=${id}&step=2`, `connect ${kw} data source integration`)),

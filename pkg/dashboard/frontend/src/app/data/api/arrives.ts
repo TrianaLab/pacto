@@ -2,6 +2,7 @@
 // and the environments), the first-run page, Settings, a vulnerability and a repository. Each page draws the
 // frame and what the API answers today; every control the API cannot back yet shows the arrives-with block, which names
 // the story that brings it in product words. Nothing is seeded: a read that fails leaves its figure unknown.
+import { W } from '../../kit/words.ts';
 import { refusalOf } from '../errors.ts';
 import { refusalLine } from '../refusal.ts';
 import { sigOf, DRAWN_AS, NEW_LADDER, gateName, publishedSaid, BUILD_GOALS } from '../../kit/vocab.ts';
@@ -36,7 +37,7 @@ export type Adopt = components['schemas']['AdoptionPage'] | null;
 export const CF_GOALS: [goal: string, label: string, what: string, kind: string][] = [
   ['service', 'Create a service', 'a new service from a golden path or from scratch, with its contract from the start', 'service'],
   ['offer', 'Offer to teams', 'a database, bucket, queue or route teams can request', 'offering'],
-  ['environment', 'Add an environment', 'a place services run, like staging, with its place in the order', 'environment'],
+  ['environment', W.newEnvironment, 'a place services run, like staging, with its place in the order', 'environment'],
   ['ladder', 'Add a ladder', 'an order environments promote through, and which services follow it', 'ladder'],
   ['gate', 'Control promotions', 'rules a change must pass before it reaches an environment', 'policy'],
   ['golden-path', 'Save as a golden path', 'a ready service new ones start from, with the offerings it needs', 'golden-path'],

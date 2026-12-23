@@ -1,6 +1,7 @@
 // The values a field that names an entity picks from, read from the fleet (maintainer finding, same class as audit U04):
 // an owner team, a cluster, an environment, a service or an offering. One read per kind, shared with every page through
 // the core cache. null when Pacto could not read them, so a field never rejects a value on a guess.
+import { W } from './words.ts';
 import { ask, soft } from '../data/core.ts';
 import { readTeams, readClusters, readEnvironments } from '../data/api/fleet.ts';
 import { builderHref } from './doors.ts';
@@ -11,7 +12,7 @@ export type EntityKind = 'team' | 'cluster' | 'environment' | 'service' | 'offer
 export const ENTITY: Record<EntityKind, { noun: string; create?: [href: string, label: string] }> = {
   team: { noun: 'team' },
   cluster: { noun: 'cluster', create: ['#/sources/add-cluster', 'Add a cluster'] },
-  environment: { noun: 'environment', create: ['#/build/path?focus=new:env', 'Create an environment'] },
+  environment: { noun: 'environment', create: ['#/build/path?focus=new:env', W.newEnvironment] },
   service: { noun: 'service', create: [builderHref(), 'Build a service'] },
   offering: { noun: 'offering', create: ['#/build/new?goal=offer&step=1', 'Offer something new'] },
 };

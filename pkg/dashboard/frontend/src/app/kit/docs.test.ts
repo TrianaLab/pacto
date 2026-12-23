@@ -16,51 +16,38 @@ function anchors(page: string): Set<string> | null {
   for (const m of readFileSync(f, 'utf8').matchAll(/^#{1,6}\s+(.+?)\s*$/gm)) { const id = /\{[^}]*#([\w-]+)[^}]*\}\s*$/.exec(m[1]); out.add(id ? id[1] : slug(m[1])); }
   return out;
 }
-// The sections #652 (the docs cut) must create; this list only shrinks: an entry that now exists fails until removed.
-const PENDING_652 = new Set<string>([
-  'any-platform.md#data-sources',
-  'any-platform.md#external-systems',
-  'developers.md#service',
-  'how-pacto-works.md#audit-log',
-  'how-pacto-works.md#domains',
-  'how-pacto-works.md#environments',
-  'how-pacto-works.md#levels',
-  'how-pacto-works.md#owners',
-  'how-pacto-works.md#see-your-platform',
-  'impact-what-if.md#see-who-a-change-affects',
-  'integrations/kubernetes/access-and-security.md#settings',
-  'integrations/kubernetes/delivery-operations.md#deliver-a-change',
-  'integrations/kubernetes/delivery-operations.md#ladders',
-  'integrations/kubernetes/delivery-operations.md#stages',
-  'investigate-a-problem.md#metrics',
-  'investigate-a-problem.md#vulnerabilities',
-  'multi-cluster.md#clusters',
-  'offer-to-teams.md#adapter',
-  'offer-to-teams.md#golden-path',
-  'offer-to-teams.md#interface',
-  'offer-to-teams.md#offering',
-  'offer-to-teams.md#producer-and-scope',
-]);
+// R4-24 (RC42): no Learn more link 404s: its page is in docs/ and in the mkdocs nav (an unlisted page is never published),
+// and its anchor ('' is the page itself) is one of the page's headings
+const NAV = readFileSync(join(ROOT, 'mkdocs.yml'), 'utf8');
 const key = (r: DocRef) => `${r.page}#${r.anchor}`;
 const all = () => [...new Set([...routeDocs(), ...Object.values(LEVELS), GOLDEN_PATH].map(key))].sort();
 
 describe('docs links', () => {
-  it('point at a section that exists, or one #652 still has to create', () => {
-    const missing = all().filter((k) => { const [p, a] = k.split('#'); return !anchors(p)?.has(a); });
-    expect(missing.filter((k) => !PENDING_652.has(k)), 'a Learn more link points at a missing docs section').toEqual([]);
-    expect([...PENDING_652].filter((k) => !missing.includes(k)), 'now in the docs: drop it from PENDING_652').toEqual([]);
+  it('point at a published page and a heading it has (no 404)', () => {
+    const bad = all().filter((k) => { const [p, a] = k.split('#'); const h = anchors(p); return !h || !NAV.includes(`: ${p}`) || (!!a && !h.has(a)); });
+    expect(bad, 'a Learn more link points at a page or section the docs do not publish').toEqual([]);
   });
-  it('link every level of "Offer to teams" from a screen', () => {
+  it('link every level of building from a screen', () => {
     const linked = new Set(routeDocs().map(key));
-    const levels = Object.values(LEVELS).filter((r) => r.page === 'offer-to-teams.md');
-    expect(levels.length).toBe(4);
-    expect(levels.filter((r) => !linked.has(key(r))).map(key)).toEqual([]);
+    expect(Object.values(LEVELS).filter((r) => !linked.has(key(r))).map(key)).toEqual([]);
   });
   it('picks the section by the address and the installed release', () => {
     expect(docsFor('#/offerings/postgresql?x=1')).toBe(LEVELS.offering);
     expect(docsFor('#/build/offer/postgresql')).toBe(LEVELS.offering);
-    expect(docsFor('#/nowhere').page).toBe('how-pacto-works.md');
-    expect(docsHref(LEVELS.adapter, '4.6.1')).toBe('https://pacto.run/4.6.1/offer-to-teams/#adapter');
-    expect(docsHref(LEVELS.adapter, 'dev')).toBe('https://pacto.run/latest/offer-to-teams/#adapter');
+    expect(docsFor('#/nowhere').page).toBe('fleet-map.md');
+    expect(docsHref(LEVELS.adapter, '4.6.1')).toBe('https://pacto.run/4.6.1/interfaces-and-adapters/#how-a-provision-picks-the-adapter');
+    expect(docsHref(LEVELS.offering, 'dev')).toBe('https://pacto.run/latest/platform-offerings/');
   });
+});
+
+// R4-24 (RC42): a docs link written in place (the glossary, a Reference link) resolves by the same rule
+import { readdirSync, statSync } from 'node:fs';
+const srcFiles = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? (f === 'generated' ? [] : srcFiles(p)) : /\.(ts|svelte)$/.test(f) && !/\.test\.ts$/.test(f) ? [p] : []; });
+it('every docs address written in a source resolves to a published page and heading', () => {
+  const bad: string[] = [];
+  for (const f of srcFiles(join(process.cwd(), 'src'))) for (const m of readFileSync(f, 'utf8').matchAll(/https:\/\/pacto\.run\/latest\/([a-z0-9/-]+)\/(?:#([\w-]+))?/g)) {
+    const page = `${m[1]}.md`, h = anchors(page);
+    if (!h || !NAV.includes(`: ${page}`) || (m[2] && !h.has(m[2]))) bad.push(`${f.split('/src/')[1]}: ${m[0]}`);
+  }
+  expect(bad).toEqual([]);
 });

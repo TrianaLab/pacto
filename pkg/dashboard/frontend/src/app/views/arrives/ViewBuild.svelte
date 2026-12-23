@@ -5,6 +5,7 @@
   // door has a live count; a Getting started checklist shows until the first publish of the platform map, and Advanced
   // lists every block and the code. Sidebar Build always opens here (cold test 3, C13). Each card ends on an Open button,
   // so it reads as something to click (cold test 11 C15).
+  import { W } from '../../kit/words.ts';
   import { ownWant } from '../../kit/acting.ts';
   import Act from '../../kit/Act.svelte';
   import PageHeader from '../../PageHeader.svelte';
@@ -52,7 +53,7 @@
   const G = (k: string) => BUILD_GOALS[k][1];
   const QUICK: Record<string, [string, string][]> = {
     service: [['Start a new service', G('service')], ['Add a database to a service', builderHref({ find: 'database' })], ['Let an agent act', '#/settings/agents']],
-    platform: [['Add an environment', G('environment')], ['Put a gate before prod', G('gate')], ['Connect a data source', G('source')]],
+    platform: [[W.newEnvironment, G('environment')], ['Put a gate before prod', G('gate')], ['Connect a data source', G('source')]],
     catalog: [['Offer something to teams', G('offer')], ['Combine blocks into a golden path', G('golden-path')], ['Import an adapter', G('adapter')]],
   };
   // Continue where you left off: the person's own open drafts, newest first, at most three, each with its door and level
