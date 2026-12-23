@@ -24,6 +24,7 @@
   import { session, hostSignsIn, signIn, actor } from '../lib/session.svelte.ts';
   import { installAgentGuard, AGENTS_PROPOSE } from './kit/agentGuard.ts';
   import { wantOf, may } from './kit/acting.ts';
+  import { doorHref } from './kit/scope.ts';
   import { live } from '../lib/live.svelte.ts';
   import { agtFor, pageSpec, promptOf } from './kit/prompts.ts';
 
@@ -183,6 +184,19 @@
     const out = (e: MouseEvent) => { if (!(e.target as Element | null)?.closest?.('#user-menu, #user-btn')) menuOpen = false; };
     document.addEventListener('click', out, true);
     return () => document.removeEventListener('click', out, true);
+  });
+  // R6-20 (RC32): every link to a Home lens, on every page and dialog whoever drew it, opens through the one door rule
+  // (kit/scope.ts doorHref): the lens keeps the reader's scope, so a Security link and the palette's Security land on the
+  // same page state. The link's own address is set before the browser follows it (a new tab gets it too).
+  $effect(() => {
+    const door = (e: MouseEvent) => {
+      const a = (e.target as Element | null)?.closest?.('a[href^="#/?"]') as HTMLAnchorElement | null;
+      const h = a?.getAttribute('href');
+      if (a && h && /[?&]lens=/.test(h)) { const to = doorHref(h); if (to !== h) a.setAttribute('href', to); }
+    };
+    document.addEventListener('click', door, true);
+    document.addEventListener('auxclick', door, true);
+    return () => { document.removeEventListener('click', door, true); document.removeEventListener('auxclick', door, true); };
   });
   function onmenukey(e: KeyboardEvent) {
     const items = [...document.querySelectorAll<HTMLElement>('#user-menu [role=menuitem]')];

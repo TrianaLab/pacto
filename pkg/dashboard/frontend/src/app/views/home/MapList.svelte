@@ -5,7 +5,7 @@
   // links between them that have problems and the strongest ones, teams or environments (their clusters inside). Every figure is the
   // fleet map's own tally for the address's scope.
   import { fmt, plural, detailHref, withQ, pathOf } from '../../kit/kit.ts';
-  import { SCOPE } from '../../kit/scope.ts';
+  import { SCOPE, lensHref } from '../../kit/scope.ts';
   import { teamRows, unownedOf } from '../../data/shell/home.ts';
   import { attentionCategoryLabel } from '../../../lib/entityLabels';
   import { isSpecial } from '../../../lib/fleetMap/lens';
@@ -35,7 +35,7 @@
 <section id="map-list" aria-labelledby="ml-h" class="card">
   {#if group === 'env'}<h2 class="h2" id="ml-h">Environments <span class="more">in promotion order · their clusters: {#if clusters}1 hub, {clusters.members} <Term k="member" text={clusters.members === 1 ? 'member' : 'members'} />{:else}unknown{/if} · <a href="#/sources/add-cluster">Add a cluster</a></span></h2><ol class="rows">{#each all.filter((g) => !isSpecial(g)) as g (g.key)}<li><a class="t1" href={envHref(nm(g))} data-env-link={nm(g)} title="Open {nm(g)} on the Delivery map: its panel, gates and placements">{nm(g)}</a><span class="s">{fmt(g.services)} running</span></li>{/each}</ol><p class="more"><a href="#/delivery">Where each change is, on the Delivery map</a></p>
   {:else if group === 'team'}<h2 class="h2" id="ml-h">Teams by attention <span class="more">{plural(T.length, 'team')}</span></h2>
-    {#if none}<p class="ov-unowned"><span class="g g-warn" aria-hidden="true">▲</span> <a href={withQ(pathOf(), { lens: 'unowned' })}>{plural(none, 'service')} declare no owner</a></p>{/if}
+    {#if none}<p class="ov-unowned"><span class="g g-warn" aria-hidden="true">▲</span> <a href={lensHref('unowned')}>{plural(none, 'service')} declare no owner</a></p>{/if}
     {#each disputes as d (d)}<p class="ov-unowned ov-conflict"><span class="g g-warn" aria-hidden="true">▲</span> {d}</p>{/each}
     <PagedList items={T} key="olp" per={8} label="teams">{#snippet row(x)}<li class="orow"><span class="k"><a href={detailHref('team', x.k)} data-ent="team:{x.k}">{x.k}</a></span><span class="ldb" role="img" aria-label="{x.n} services"><i style="inline-size:{(x.n / tMax) * 100}%"></i><b>{x.n}</b></span><span>{#if x.err == null}<span class="more">unknown</span>{:else}{@render sev(x.err, x.warn ?? 0)}{/if}</span><span class="more">{x.dom}</span>{#if x.worst}<span class="sub" title={x.worst}>{x.worst}</span>{/if}</li>{/snippet}</PagedList>
     {#if T.some((x) => x.err)}<div class="ofoot"><b>Most errors</b><span class="chips">{#each T.filter((x) => x.err).slice(0, 5) as x (x.k)}<a class="chipl" href={detailHref('team', x.k)} data-ent="team:{x.k}"><span class="g g-err" aria-hidden="true">✕</span>{x.err} · {x.k}</a>{/each}</span></div>{/if}

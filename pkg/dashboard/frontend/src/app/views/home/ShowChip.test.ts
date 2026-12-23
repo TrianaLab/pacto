@@ -18,11 +18,14 @@ it('clears the Showing and the lens together', () => {
   expect(q.get('show')).toBeNull();
   expect(q.get('lens')).toBeNull();
 });
-it('is no exit on your own team alone, and is one while a lens is on', () => {
+it('is no exit on your own team alone, with or without a lens (the lens banner is the lens\'s one exit, R6-20)', () => {
   scope.teams = ['payments'];
   expect(at('#/?show=payments')).toBeNull();
   unmount(app!); app = null;
-  expect(at('#/?lens=security')).not.toBeNull();
+  expect(at('#/?lens=security')).toBeNull();
+  unmount(app!); app = null;
+  // a lens of objects no team owns reads the whole fleet by itself: that is the lens, never a scope to go back from
+  expect(at('#/?show=all&lens=inferred')).toBeNull();
 });
 
 // R5-18 (RC32): ?show=<your team> reads exactly as the default, and one team is one row under its one name

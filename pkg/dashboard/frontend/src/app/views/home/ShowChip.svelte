@@ -5,10 +5,9 @@
   import Lbx from '../../kit/Lbx.svelte';
   import LbxChips from '../../kit/LbxChips.svelte';
   import { lbxSel, withQ, pathOf } from '../../kit/kit.ts';
-  import { scope, showCur, LENS_SHOW } from '../../kit/scope.ts';
+  import { scope, showCur, LENS_SHOW, FLEET_LENSES } from '../../kit/scope.ts';
   import { nav } from '../../ui.svelte.ts';
   import { teamKey } from '../../data/facts.ts';
-  import { LENSES } from '../../kit/LensBanner.svelte';
   // row: on its own row (Home); false in a page header row, as showMount puts it on Delivery and Metrics
   let { teams, row = true }: { teams: string[]; row?: boolean } = $props();
   const sh = $derived((nav.hash, lbxSel('show').filter((v) => !LENS_SHOW.has(v))));
@@ -17,8 +16,9 @@
   // R4-20 (RC32): the one exit back to your own scope clears the Showing and the lens together, and your own team alone
   // is no place to go back from
   const lensOn = $derived((nav.hash, new URLSearchParams(nav.hash.split('?')[1] ?? '').get('lens') ?? ''));
-  // R5-18: only a lens of the one lens banner takes you away from your scope; a page's own view (Metrics ?lens=cost) does not
-  const away = $derived(!!LENSES[lensOn] || (sh.length > 0 && !(sh.length === 1 && mine.includes(sh[0]))));
+  // R6-20 (RC32): a lens never changes the scope (kit/scope.ts lensHref), so only a scope that is not yours is a place to go
+  // back from: the lens has its one exit on the lens banner, and "back to your team" never shows while on your team
+  const away = $derived(sh.length > 0 && !(sh.length === 1 && mine.includes(sh[0])) && !(sh.length === 1 && sh[0] === 'all' && FLEET_LENSES.has(lensOn)));
   // showRefocus: the clear link goes away, so focus lands on the filter it reset
   const refocus = () => requestAnimationFrame(() => document.querySelector<HTMLElement>('.show-f .show-btn')?.focus());
   // R5-18: one team is one row under its one name (the identity record's key: checkout, never also checkout-team and

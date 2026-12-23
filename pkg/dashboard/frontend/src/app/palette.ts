@@ -45,7 +45,7 @@ export const PAL_ACTIONS: PaletteItem[] = [
   // command of its own: it is an action on a backed-up data box, so the search lists those boxes (databox.ts boxCommands)
   A(TRY_WORD, builderHref(), 'preview a change temporary environment try a change before it ships change a service edit'),
   // the lenses and lists Home draws (unified audit round 1, U16): each is a command, so a search for what it shows lands on it
-  A('Security: vulnerabilities across the fleet', '#/?show=all&lens=security', 'security vulnerabilities vulnerability cve cves advisories advisory exceptions vex scan', 2),
+  A('Security: vulnerabilities across the fleet', '#/?lens=security', 'security vulnerabilities vulnerability cve cves advisories advisory exceptions vex scan', 2),
   A('Services found running with no contract', '#/?show=all&lens=inferred', 'undeclared uncontracted found running inferred no contract discovered workloads'),
   // V25: the words people use for a service nobody owns, and for adding a cache before naming the service
   A('Services with no owner', '#/?show=all&lens=unowned', 'unowned unclaimed no owner ownerless orphan orphaned nobody owns take ownership claim'),
