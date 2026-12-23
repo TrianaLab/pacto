@@ -124,3 +124,13 @@ export function setYaml(doc: Values, ind = ''): string {
   const one = (v: unknown) => (typeof v === 'string' && (!/^[\w./@:-]+$/.test(v) || /^(true|false|null|~|\d[\d.]*)$/.test(v)) ? JSON.stringify(v) : Array.isArray(v) || (v && typeof v === 'object') ? JSON.stringify(v) : String(v));
   return Object.entries(doc).map(([k, v]) => (v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length ? `${ind}${k}:\n${setYaml(v as Values, ind + '  ')}` : `${ind}${k}: ${one(v)}`)).join('\n');
 }
+
+// Share a catalog (round 3 W40, RC57): every catalog the installation reads, the starter catalog Pacto ships included even
+// when no catalog block names it, each under the name other pages use (STARTER_LABEL for the starter one)
+import { STARTER_CATALOG, STARTER_LABEL } from './arrives.ts';
+export type CatalogDoc = { name: string; ref: string; identity: string; issuer: string };
+export const catalogLabel = (name: string) => (name === STARTER_CATALOG ? STARTER_LABEL : name);
+export function shareable(docs: CatalogDoc[], version: string): CatalogDoc[] {
+  if (docs.some((d) => d.name === STARTER_CATALOG) || !version) return docs;
+  return [...docs, { name: STARTER_CATALOG, ref: `ghcr.io/trianalab/pacto/${STARTER_CATALOG}:${version}`, identity: 'https://github.com/trianalab/pacto/.github/workflows/release.yml@refs/heads/main', issuer: 'https://token.actions.githubusercontent.com' }];
+}

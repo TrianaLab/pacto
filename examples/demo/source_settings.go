@@ -100,14 +100,22 @@ func demoPlatformMapFacts() *block.PlatformMap {
 const demoPlatformMapTag = delivery.LadderTagPrefix + "4"
 
 // demoCatalogBlocks are the catalogs the installation imported as catalog
-// blocks: acme-platform, the catalog postgresql-ha was imported from, so
-// Where your platform lives lists it to change or remove.
+// blocks: acme-platform, the catalog postgresql-ha was imported from, and
+// the starter catalog every starter offering names as its import (round 3
+// W40: Share a catalog lists both, so Where your platform lives and Share
+// name the same catalogs other pages say offerings came from).
 func demoCatalogBlocks() []block.Block {
-	tag := demoImportCatalog + "-1"
-	doc := "name: " + demoImportCatalog + "\nref: registry.acme-platform.example/catalogs/platform:1.4.0\nidentity: https://github.com/acme-platform/catalog/.github/workflows/release.yml@refs/heads/main\nissuer: https://token.actions.githubusercontent.com\n"
-	return []block.Block{{Ref: block.Ref{Repo: demoProducerRegistry + "/" + oci.CatalogsRepository, Version: tag, Digest: makerDigest("catalog " + tag)},
-		Kind: block.KindCatalog, Name: demoImportCatalog, Version: tag, Files: map[string][]byte{"catalog.yaml": []byte(doc)},
-		Provenance: block.Provenance{Signer: "oidc:alice@northwind.example"}}}
+	cat := func(name, ref, identity string) block.Block {
+		tag := name + "-1"
+		doc := "name: " + name + "\nref: " + ref + "\nidentity: " + identity + "\nissuer: https://token.actions.githubusercontent.com\n"
+		return block.Block{Ref: block.Ref{Repo: demoProducerRegistry + "/" + oci.CatalogsRepository, Version: tag, Digest: makerDigest("catalog " + tag)},
+			Kind: block.KindCatalog, Name: name, Version: tag, Files: map[string][]byte{"catalog.yaml": []byte(doc)},
+			Provenance: block.Provenance{Signer: "oidc:alice@northwind.example"}}
+	}
+	return []block.Block{
+		cat(demoImportCatalog, "registry.acme-platform.example/catalogs/platform:1.4.0", "https://github.com/acme-platform/catalog/.github/workflows/release.yml@refs/heads/main"),
+		cat(starterCatalog, "ghcr.io/trianalab/pacto/starter-catalog:"+selfVersion, "https://github.com/trianalab/pacto/.github/workflows/release.yml@refs/heads/main"),
+	}
 }
 
 // demoRolloutTag is the rollout gate block's version.

@@ -62,6 +62,18 @@ describe('Share a catalog (B12)', () => {
     expect(dlg.querySelector('[data-share="starter"]')!.textContent).toContain('ghcr.io/trianalab/pacto/catalog:5.0.0');
     expect(dlg.querySelector<HTMLButtonElement>('[data-share-copy="starter"]')!.disabled).toBe(false);
   });
+  it('W40: lists the starter catalog under the name other pages use, even with no catalog block for it', async () => {
+    frame();
+    const { frame: fr } = await import('../../data/frame.svelte.ts');
+    fr.version = '5.0.0';
+    vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [{ kind: 'catalog', name: 'acme-platform', values: { ref: 'registry.acme.example/catalogs/platform:1.4.0', identity: 'x', issuer: 'y' } }] } as never);
+    const g = document.createElement('div'); document.body.append(g);
+    apps.push(mount(ShareCatalog, { target: g, props: { auto: true } }));
+    await settle();
+    const rows = [...document.querySelectorAll('[role=dialog] [data-share]')].map((r) => r.querySelector('.t1')!.textContent);
+    expect(rows).toEqual(['acme-platform', 'Pacto starter catalog']);
+    expect(document.querySelector('[role=dialog] [data-share="starter-catalog"]')!.textContent).toContain('ghcr.io/trianalab/pacto/starter-catalog:5.0.0');
+  });
 });
 
 describe('Add a cluster (C14)', () => {
