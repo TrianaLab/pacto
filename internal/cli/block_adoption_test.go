@@ -96,8 +96,8 @@ func TestAdoptPlanTextMatchesUX(t *testing.T) {
 		"revert        publish a revert (pacto block plan adoption/payments --step revert); Pacto plans the return to the git source",
 	}
 	got := strings.Split(strings.TrimSpace(out), "\n")
-	if len(got) != len(want)+2 || !reflect.DeepEqual(got[:len(want)], want) || !strings.HasPrefix(got[len(want)], "asOf ") ||
-		!strings.HasSuffix(got[len(want)], "  completeness complete") || !strings.HasPrefix(got[len(want)+1], "nothing was written: run pacto block publish") {
+	if len(got) != len(want)+4 || got[len(got)-1] != "only a person publishes it: hand it to a person" || !reflect.DeepEqual(got[:len(want)], want) || !strings.HasPrefix(got[len(want)], "asOf ") ||
+		!strings.HasSuffix(got[len(want)], "  completeness complete") || !strings.HasPrefix(got[len(want)+1], "nothing was written: a person runs pacto block publish") {
 		t.Fatalf("got:\n%s", out)
 	}
 }

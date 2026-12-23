@@ -610,7 +610,7 @@ func (g blockRegistry) index(ctx context.Context, registry string) (*indexRead, 
 	rd := g.s.IndexEntries(ctx, indexCandidates("", strings.TrimSuffix(registry, "/")+"/_"))
 	if rd.status == impact.IndexUnavailable && len(rd.entries) == 0 {
 		return nil, refusal.New(refusal.RegistryUnreadable, "registry", "the organization index of "+registry+" could not be read, so its blocks are unknown: "+cmp.Or(rd.note, "the registry did not answer")).
-			WithCLI("pacto block list --registry " + registry).WithMCP(blockListNext)
+			AtRegistry(registry) // the catalog's one next step (refusal.UnreadableNext), at the caller's registry (unified audit R6-17)
 	}
 	return rd, nil
 }

@@ -53,7 +53,10 @@ type BlockPlanStep struct {
 	Tool      string         `json:"tool"`
 	Arguments map[string]any `json:"arguments"`
 	Command   string         `json:"command"`
-	Why       string         `json:"why"`
+	// Agent is Command as an agent runs it (refusal.AgentStep): a draft
+	// signed by its own key, never a person's login (unified audit R6-17).
+	Agent string `json:"agent,omitempty"`
+	Why   string `json:"why"`
 }
 
 // BlockPlanNext is what follows plan p: publish it, and, for a change a
@@ -73,15 +76,16 @@ func BlockPlanNext(p block.Plan) []BlockPlanStep {
 		}
 		return a
 	}
-	steps := []BlockPlanStep{{Tool: "pacto_block_publish", Arguments: args(false), Command: refusal.PersonPublishCommand,
-		Why: "publish it: a person runs the command over plan.json, which pacto block plan -o json > plan.json writes (from an MCP answer, save its kind, name, change and intentDigest as plan.json); an agent writes a draft the person accepts"}}
+	steps := []BlockPlanStep{{Tool: "pacto_block_publish", Arguments: args(false), Command: refusal.PersonPublishCommand, Agent: refusal.AgentPublishCommand,
+		Why: "publish it: a person runs command over plan.json (pacto block plan -o json, or this answer's kind, name, change and intentDigest); an agent runs agent or the tool, which writes a draft the person accepts"}}
 	if len(p.NeedsPerson) > 0 { // the step is the person's (unified audit U49)
 		steps[0].Why = "only a person publishes it (" + strings.Join(codeStrings(p.NeedsPerson), ", ") + ", the notes say where and why): save this answer's plan as plan.json and the person runs the command; " +
-			"an agent's pacto_block_publish writes nothing and keeps the plan for them"
+			"an agent's pacto_block_publish or agent command keeps the plan as a draft for them: " + refusal.HandToPerson
 		return steps
 	}
 	if block.Previewable(p.Change) {
-		steps = append(steps, BlockPlanStep{Tool: "pacto_block_publish", Arguments: args(true), Command: "pacto block preview --plan plan.json --values '" + block.PreviewValuesJSON + "'",
+		preview := "pacto block preview --plan plan.json --values '" + block.PreviewValuesJSON + "'"
+		steps = append(steps, BlockPlanStep{Tool: "pacto_block_publish", Arguments: args(true), Command: preview, Agent: refusal.AgentStep(preview),
 			Why: "or try it first in a temporary environment (preview takes offering, values and ttl_minutes); publishing still follows"})
 	}
 	return steps

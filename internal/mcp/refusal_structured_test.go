@@ -556,7 +556,9 @@ func TestPersonCodesNeverNameAWriteTool(t *testing.T) {
 			continue
 		}
 		for name := range writeTools {
-			if strings.Contains(e.MCP, name) {
+			// the one exception: the agent's publish keeps the plan as a
+			// draft the person accepts (refusal.PersonHandoffMCP, R6-17)
+			if strings.Contains(e.MCP, name) && e.MCP != refusal.PersonHandoffMCP {
 				t.Errorf("%s: %s names %s", e.Code, e.MCP, name)
 			}
 		}
@@ -719,8 +721,8 @@ func TestRefusalNextStepIsTheSameCall(t *testing.T) {
 		}
 	}
 	// a registry the caller named fills the registry placeholder of its next step (unified audit U20)
-	if got := call(`{"kind":"stage","registry":"r.io/acme"}`, refusal.New(refusal.RegistryUnreadable, "r.io/acme/pacto-stages", "down"), false); got.MCP != `pacto_block_list {"registry":"r.io/acme"}` ||
-		got.CLI != "pacto block list --registry <host/path>, which reads the registry: check its address and your credentials, then call again" {
+	if got := call(`{"kind":"stage","registry":"r.io/acme"}`, refusal.New(refusal.RegistryUnreadable, "r.io/acme/pacto-stages", "down"), false); got.MCP != `pacto_block_list {"registry":"r.io/acme"}, which reads the registry: check its address and your credentials, then call again` ||
+		got.CLI != "pacto block list --registry r.io/acme, which reads the registry: check its address and your credentials, then call again" { // one record on both surfaces (R6-17)
 		t.Fatalf("%+v", got)
 	}
 	if got := call(`{"kind":"service","registry":null}`, refusal.New(refusal.ArgumentInvalid, "--on-behalf-of", "m"), false); got.MCP != `pacto_block_plan {"kind":"service","on_behalf_of":"<ask the person>","registry":null}` {

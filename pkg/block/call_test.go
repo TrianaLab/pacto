@@ -237,7 +237,7 @@ func TestUnreadableRegistryNextKeepsTheCall(t *testing.T) {
 	r := refusal.New(refusal.RegistryUnreadable, "reg.io/acme/pg", "reading reg.io/acme/pg: dial refused")
 	p := Plan{}
 	corrected(c, &p, r)
-	if !strings.HasPrefix(r.CLI, "pacto block list --registry reg.io/acme --kind offering") || r.MCP != `pacto_block_list {"kind":"offering","registry":"reg.io/acme"}` ||
+	if !strings.HasPrefix(r.CLI, "pacto block list --registry reg.io/acme --kind offering") || !strings.HasPrefix(r.MCP, `pacto_block_list {"kind":"offering","registry":"reg.io/acme"}, which reads the registry: check its address`) ||
 		strings.Contains(r.CLI+r.MCP, refusal.RegistryPlaceholder) {
 		t.Fatalf("%+v", r)
 	}

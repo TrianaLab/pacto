@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -830,14 +831,26 @@ func printBlockPlan(cmd *cobra.Command, v *viper.Viper, output string, p block.P
 	printEnginePlan(w, p, seen)
 	printRender(w, p.Render)
 	if err == nil && p.IntentDigest != "" && (seen.DeclarePlan == nil || seen.DeclarePlan.Unchanged == "") {
-		_, _ = fmt.Fprintf(w, "nothing was written: run pacto block publish with the same arguments and --intent %s\n", p.IntentDigest)
-		for _, s := range app.BlockPlanNext(p) {
-			if strings.Contains(s.Command, " preview ") {
-				_, _ = fmt.Fprintf(w, "or try it first in a temporary environment: save this plan with -o json as plan.json and run %s\n", s.Command)
-			}
-		}
+		printPlanNext(w, p)
 	}
 	return err
+}
+
+// printPlanNext prints what follows plan p in text, from the one record
+// every surface reads (app.BlockPlanNext): the person's command and the
+// agent's beside it, never a command that opens a person's login for an
+// agent, and a plan only a person publishes ends handing it to a person
+// (unified audit R6-17).
+func printPlanNext(w io.Writer, p block.Plan) {
+	_, _ = fmt.Fprintf(w, "nothing was written: a person runs pacto block publish with the same arguments and --intent %s\n", p.IntentDigest)
+	_, _ = fmt.Fprintf(w, "  an agent adds %s, which writes a draft the person accepts\n", refusal.AgentDraftFlags)
+	for _, s := range app.BlockPlanNext(p)[1:] {
+		_, _ = fmt.Fprintf(w, "or try it first in a temporary environment: save this plan with -o json as plan.json and run %s\n", s.Command)
+		_, _ = fmt.Fprintf(w, "  an agent runs %s\n", s.Agent)
+	}
+	if len(p.NeedsPerson) > 0 {
+		_, _ = fmt.Fprintf(w, "only a person publishes it: %s\n", refusal.HandToPerson)
+	}
 }
 
 // printEnginePlan prints the plan as text: the engine's own plan when it
@@ -959,6 +972,9 @@ func printNotes(w io.Writer, notes []block.Note) {
 		}
 		if n.Command != "" {
 			_, _ = fmt.Fprintf(w, "  run: %s\n", n.Command)
+		}
+		if a := refusal.AgentStep(n.Command); a != "" {
+			_, _ = fmt.Fprintf(w, "  an agent: %s\n", a)
 		}
 	}
 }
@@ -1179,7 +1195,7 @@ func printPublishSet(cmd *cobra.Command, v *viper.Viper, output, changeSet, expi
 	var err error
 	steps = block.DraftTagged(steps, publish.DraftPrefix)
 	if i := slices.IndexFunc(steps, func(s block.PublishStep) bool { return s.Status == block.StepFailed }); i >= 0 {
-		err = fmt.Errorf("%s/%s failed: %s: retry with --change-set %s --resume-from %d", steps[i].Kind, steps[i].Name, steps[i].Error, changeSet, i)
+		err = errors.New(block.FailedStepNext(steps, i, "", fmt.Sprintf("retry with --change-set %s --resume-from %d", changeSet, i)))
 	}
 	if blockJSON(v, output) {
 		return printJSONExit(cmd, struct {
