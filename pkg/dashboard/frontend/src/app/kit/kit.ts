@@ -2,6 +2,7 @@
 // builders share. Same names and bodies, typed; markup lives in the kit's components.
 import { pathOf, nav } from '../ui.svelte.ts';
 import { LEXICON, ALIASES, BUILD_LEVELS } from './vocab.ts';
+import { builderHref } from '../views/arrives/arrives.ts';
 import { personName } from '../../lib/format.ts';
 import { noteShown } from '../../lib/live.svelte.ts';
 
@@ -12,7 +13,7 @@ export type Counts = Partial<Record<State, number>>;
 export const fmt = (x: number) => x.toLocaleString('en-US');
 // addDataHref is the one way to add a database, a cache or a bucket to a service: its builder, the palette filtered
 // (the Data section, the data box page and search all open it, cold test 5 C1)
-export const addDataHref = (svc: string) => `#/services/${encodeURIComponent(svc)}?edit=1&find=database`;
+export const addDataHref = (svc: string) => builderHref({ svc, find: 'database' });
 // domainName is how every screen names a service's domain, and the one wording when it declares none (cold test 5 C6)
 // a business domain is a domain group (cold test 11 C14): never read beside a gateway's base domain as the same word
 export const domainName = (d?: string | null) => d || 'no domain group';
@@ -147,7 +148,7 @@ export const levelOf = (q: URLSearchParams) => Math.min(5, Math.max(2, Math.floo
 // level below it down to the one shown, each part a link back to its level (the current one has none)
 export const stepDownCrumb = (q: URLSearchParams, offering = ''): [string, string][] => {
   const back = q.get('back') ?? '', from = q.get('from') ?? '';
-  const head: [string, string][] = back.startsWith('#/') && from ? [['A service', '#/build/service'], [from, back]] : [['The catalog', '#/build/catalog']];
+  const head: [string, string][] = back.startsWith('#/') && from ? [['A service', builderHref()], [from, back]] : [['The catalog', '#/build/catalog']];
   if (!offering) return head;
   const lv = q.get('tab') === 'built' ? levelOf(q) : 2;
   const to = (n: number) => stepDownHref(offering, back.startsWith('#/') ? back : '', back.startsWith('#/') ? from : '', n);

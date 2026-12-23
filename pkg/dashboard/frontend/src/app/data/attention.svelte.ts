@@ -10,6 +10,7 @@
 import { actorWord } from '../../lib/format.ts';
 import { api, type ProductAttentionList, type DeliveryInbox, type DeliveryInflight, type BlockDraftList } from '../../lib/api.ts';
 import { cached, soft } from './core.ts';
+import { builderHref } from '../views/arrives/arrives.ts';
 import { mineSet } from './mine.ts';
 import { findingOf, checkOf, gateDim, keepsText, questionWords, type Waits, type Finding, type GateVerdict } from './verdict.ts';
 import { itemHref } from './api/findings.ts';
@@ -200,7 +201,7 @@ export function deliverHref(A: Attention | null, svc: string, ver: string, env: 
 // canvasHref opens a preview in the service builder on the service it runs (cold test 5 B3: the link names it, so one
 // reopened after the preview ended still opens that service), at the one editor address (r4 M14), in the environment it
 // previews from: the builder offers Open app, Extend, Discard and Publish
-export const canvasHref = (name: string, service = '', from = '') => `${service ? `#/services/${encodeURIComponent(service)}?edit=1&` : '#/build/service?'}${from ? `env=${encodeURIComponent(from)}&` : ''}preview=${encodeURIComponent(name)}`;
+export const canvasHref = (name: string, service = '', from = '') => builderHref({ svc: service, env: from, preview: name });
 
 // The parts of the one answer other pages list, never a new total: Delivery lists the rows of its own the answer holds
 // (all of them while the answer is unread, and for an agent, who has none), the service page its own items.

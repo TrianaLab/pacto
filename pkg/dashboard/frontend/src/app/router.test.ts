@@ -74,7 +74,7 @@ describe('the port router', () => {
 
   it('routes the catalog to its area and lands a golden paths list on the Offerings tab', () => {
     expect(route('#/offerings?tab=start')).toMatchObject({ kind: 'area', key: '/offerings' });
-    expect(route('#/offerings/postgresql/request')).toEqual({ kind: 'redirect', to: '#/build/service?add=postgresql' });
+    expect(route('#/offerings/postgresql/request')).toEqual({ kind: 'redirect', to: '#/build/service?add=postgresql&from=offerings' });
     expect(route('#/offerings/requests/payments-service.postgresql')).toMatchObject({ kind: 'area' });
     // a golden path's create page is Build a service with it picked (D2), the address's own query kept
     expect(route('#/golden-paths/http-service/create')).toEqual({ kind: 'redirect', to: '#/build/service?gp=http-service' });
@@ -132,7 +132,7 @@ const DELETED: [from: string, to: string][] = [
   ['#/offerings?tab=golden-paths', '#/offerings?tab=start'], ['#/offerings?tab=interfaces', '#/build/catalog'], ['#/offerings?tab=offerings', '#/offerings'],
   ['#/offerings/postgresql/create?step=1&svc=gifts', '#/services/gifts?edit=1&add=postgresql'],
   // Request is the service builder with the offering added (cold test 1, R3)
-  ['#/offerings/postgresql/request?for=gifts', '#/services/gifts?edit=1&add=postgresql'], ['#/offerings/postgresql/request', '#/build/service?add=postgresql'], ['#/offerings/-/create?step=0', '#/offerings?tab=add&step=0'],
+  ['#/offerings/postgresql/request?for=gifts', '#/services/gifts?edit=1&add=postgresql'], ['#/offerings/postgresql/request', '#/build/service?add=postgresql&from=offerings'], ['#/offerings/-/create?step=0', '#/offerings?tab=add&step=0'],
   // Build builds, Offerings consumes (#600 M16 phase 13b-2): an old address that changed an offering lands on its Build page
   // cold test 5 M14: the editor of a service has one address, its page in Edit; Create a service is the builder's one
   // chooser (r4 C15)

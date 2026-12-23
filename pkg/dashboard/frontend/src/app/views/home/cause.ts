@@ -2,6 +2,7 @@
 // step and the action that fixes it. Every attention category maps to one finding family; the family decides which
 // evidence is drawn. Pure: the drill reads the attention item and the service's neighbourhood, nothing else, and the
 // code stays secondary text. Nothing here invents a version or a range: what the server does not say stays unsaid.
+import { builderHref } from '../arrives/arrives.ts';
 import type { FocusNode, FocusSpec } from '../../kit/Focus.svelte';
 import type { ProductAttentionList, ProductNeighborhood } from '../../../lib/api.ts';
 import { FAMILY, FAMILY_TITLE, svcOf, type Family } from '../../data/api/findings.ts';
@@ -91,7 +92,7 @@ export function causeOf(it: AttItem, edges: Edge[] = []): Cause {
 // (<configuration>.<key>, cold test 11 B2), else on the service
 export const fixHref = (svc: string, field = '') => {
   const i = field.indexOf('.'), block = i < 0 ? field : field.slice(0, i), key = i < 0 ? '' : field.slice(i + 1);
-  return `#/services/${encodeURIComponent(svc)}?edit=1${block ? `&focus=${encodeURIComponent(block)}` : ''}${key ? `&field=${encodeURIComponent(key)}` : ''}`;
+  return builderHref({ svc, focus: block, field: key });
 };
 // a reason reads as a sentence: capitalised, with a full stop; a sentence that opens on a name (billing-cycles accepts …)
 // keeps the name's case

@@ -53,7 +53,7 @@ describe('the catalog pages', () => {
     show('#/offerings', { catalog: { ...cat, offerings: [...cat.offerings, off({ n: 'kafka', key: 'kafka', owner: 'streaming', requestable: false })] }, mine: new Set(['gifts']) });
     const cards = [...document.querySelectorAll('.offcards article')];
     expect(cards.map((a) => a.querySelector('h3 a')?.textContent)).toEqual(['postgresql']);
-    expect([...cards[0].querySelectorAll('.actions a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Request', '#/build/service?add=postgresql']]);
+    expect([...cards[0].querySelectorAll('.actions a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Request', '#/build/service?add=postgresql&from=offerings']]);
     expect(cards[0].querySelector('[data-used-by]')?.textContent).toBe('Run by team platform · Used by 8');
     expect(document.querySelector('.shape .opt.def')?.textContent).toBe('small');
     const fold = document.querySelector('[data-not-available]')!;

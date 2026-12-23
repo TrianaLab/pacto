@@ -3,6 +3,7 @@
 // the core cache. null when Pacto could not read them, so a field never rejects a value on a guess.
 import { ask, soft } from '../data/core.ts';
 import { readTeams, readClusters, readEnvironments } from '../data/api/fleet.ts';
+import { builderHref } from '../views/arrives/arrives.ts';
 
 export type EntityKind = 'team' | 'cluster' | 'environment' | 'service' | 'offering';
 // how a message names one, and where a person creates one where creating is allowed (none for a team: a team is named by
@@ -11,7 +12,7 @@ export const ENTITY: Record<EntityKind, { noun: string; create?: [href: string, 
   team: { noun: 'team' },
   cluster: { noun: 'cluster', create: ['#/sources/add-cluster', 'Add a cluster'] },
   environment: { noun: 'environment', create: ['#/build/path?focus=new:env', 'Create an environment'] },
-  service: { noun: 'service', create: ['#/build/service', 'Build a service'] },
+  service: { noun: 'service', create: [builderHref(), 'Build a service'] },
   offering: { noun: 'offering', create: ['#/build/new?goal=offer&step=1', 'Offer something new'] },
 };
 const labels = (kinds: ['service'] | ['offering']) => soft(ask('fleetEntities', { kinds, sort: 'name', limit: 500 }).then((l) => [...new Set((l.entities ?? []).map((e) => e.label).filter(Boolean))]));
