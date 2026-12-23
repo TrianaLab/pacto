@@ -28,7 +28,7 @@ const MECHANISM = ['kit/propose.ts', 'data/blockSet.ts', 'data/blockFlow.svelte.
 // views that still publish through a flow of their own (open R5-04 instances), each with the lane that moves it onto
 // ChangeFlow against this test: drop the entry once it renders <ChangeFlow>
 const TO_MOVE: Record<string, string> = {
-  'kit/Declare.svelte': 'builder (the one declare flow)', 'kit/DelMenu.svelte': 'sources (removals)', 'views/arrives/ImportCanonical.svelte': 'flows',
+  'kit/Declare.svelte': 'builder (the one declare flow)', 'kit/DelMenu.svelte': 'sources (removals)',
   'views/arrives/ImplEdit.svelte': 'builder', 'views/arrives/BuildAdvanced.svelte': 'flows', 'views/arrives/Bundled.svelte': 'builder', 'views/ops/Producers.svelte': 'sources',
 };
 

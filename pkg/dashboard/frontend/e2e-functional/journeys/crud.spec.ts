@@ -122,10 +122,11 @@ test.describe('CRUD: interfaces and adapters', () => {
     const d = dlg(page);
     await expect(d).toContainText(`Import an ${kind}`);
     await expect(d).toContainText(`Import an ${kind}`);
-    await expect(d.locator('[data-icplan]'), 'nothing to plan before a reference').toBeDisabled();
+    // R5-04 (RC50): the import plans and publishes through the one Review and publish (ChangeFlow)
+    await expect(d.locator('[data-cf-review]'), 'nothing to plan before a reference').toBeDisabled();
     await d.locator('[data-icref]').fill(`ghcr.io/acme/e2e/${kind}s/postgresql@sha256:${'a'.repeat(64)}`);
-    await d.locator('[data-icplan]').click();
-    await expect(d.locator('[data-icpub]').or(d.locator('[data-refusal], [role=alert][data-code]')).first(), 'the plan, or the refusal with its code').toBeVisible({ timeout: 15_000 });
+    await d.locator('[data-cf-review]').click();
+    await expect(d.locator('[data-cf-verdict]').or(d.locator('[data-tri="Problem"][data-code]')).first(), 'the plan, or the refusal with its code').toBeVisible({ timeout: 15_000 });
     await expect(d, 'the CLI path is the same plan').toContainText(`pacto block plan ${kind}/<name> --start import:ghcr.io/acme/e2e/`);
     await closes(page);
   };
