@@ -224,3 +224,24 @@ describe('PageHeader, a DelMenu inside More (#600 M16 phase 4)', () => {
     unmount(app);
   });
 });
+
+// R5-39: Learn more ends the purpose line (what the page is), never beside "demo data" or a sources tally; a page that
+// read nothing (not found) links no section
+describe('Learn more (R5-39)', () => {
+  afterEach(() => { document.body.innerHTML = ''; });
+  it('ends the purpose line, or the as-of line on a page with no purpose, and is absent on not found', () => {
+    let a = mount(PageHeader, { target: document.body, props: { title: 'Home', purpose: 'What runs and who it breaks.', tail: html('<span>3 of 12 data sources did not answer</span>') } });
+    flushSync();
+    expect(document.querySelectorAll('.learn').length).toBe(1);
+    expect(document.querySelector('.purpose .learn')).not.toBeNull();
+    unmount(a); document.body.innerHTML = '';
+    a = mount(PageHeader, { target: document.body, props: { title: 'Delivery' } });
+    flushSync();
+    expect(document.querySelector('.asof .learn')).not.toBeNull();
+    unmount(a); document.body.innerHTML = '';
+    a = mount(PageHeader, { target: document.body, props: { title: 'Page not found', stamp: false, ask: null } });
+    flushSync();
+    expect(document.querySelector('.learn')).toBeNull();
+    unmount(a);
+  });
+});

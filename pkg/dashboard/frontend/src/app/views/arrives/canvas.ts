@@ -3,6 +3,7 @@
 // no model of its own: every node and edge compiles to the same block changes the other Build editors plan (a service's
 // start, its edit's add_configuration_refs, add_dependencies and attach), and Review and publish plans and publishes them
 // as one change set. What may attach to what is the kernel's answer (GET /api/block/attachments), never a list here.
+import { forms } from '../../kit/match.ts';
 import { cronWords } from '../../kit/cron.ts';
 import { requestEdit, type Off, type Gp, type Tune } from '../../data/api/offerings.ts';
 import type { Refusal } from '../../data/errors.ts';
@@ -794,7 +795,7 @@ export function nameRank(name: string, q: string): number {
 export const svcGroupOrder = (names: readonly string[], q: string) => (q.trim() && names.length ? Math.min(...names.map((n) => nameRank(n, q))) + 0.5 : null);
 // cold test 12 C1: "bucket or postgresql" (what Find searches for an attachable's targets) finds either: each part split
 // on "or" and commas is a search of its own, every word of one part found in the item
-export const paletteMatch = (it: PaletteItem, q: string) => q.trim().toLowerCase().split(/\s*(?:,|\bor\b)\s*/).map((p) => p.split(/\s+/).filter(Boolean)).filter((p) => p.length).some((p) => p.every((w) => (it.words ?? it.label.toLowerCase()).includes(w))) || !q.trim();
+export const paletteMatch = (it: PaletteItem, q: string) => q.trim().toLowerCase().split(/\s*(?:,|\bor\b)\s*/).map((p) => p.split(/\s+/).filter(Boolean)).filter((p) => p.length).some((p) => p.every((w) => forms(w).some((f) => (it.words ?? it.label.toLowerCase()).includes(f)))) || !q.trim(); // R5-19: the aliases of the one search rule (kit/match.ts)
 const GROUP: Record<string, string> = { network: 'Traffic', networking: 'Traffic', security: 'Security', identity: 'Security', database: 'Data', cache: 'Data', messaging: 'Data', storage: 'Data', data: 'Data', observability: 'Operations', platform: 'Platform', compute: 'Platform', ai: 'AI' };
 // an offering's group: its interface's category, else what its name says it is (a catalog entry with no interface yet)
 const BY_NAME: [RegExp, string][] = [[/postgres|mysql|database|db$|redis|cache|messag|queue|kafka|nats|object|bucket|store|backup/, 'Data'], [/route|gateway|dns|ingress/, 'Traffic'], [/secur|scan|policy|secret|cert|auth|identity/, 'Security'], [/observ|metric|log|trace/, 'Operations'], [/model|agent|ai/, 'AI']];

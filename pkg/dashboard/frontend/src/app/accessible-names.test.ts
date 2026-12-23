@@ -70,3 +70,38 @@ it('every form field in the app has an accessible name', () => {
   const bad = files.flatMap((f) => unlabelledFields(readFileSync(f, 'utf8')).map((c) => `${f.slice(process.cwd().length + 1)}: ${c}`));
   expect(bad).toEqual([]);
 });
+
+// R5-36 (RC66): a title is no accessible name a screen reader can rely on (and touch never shows it), so an icon-only
+// control named only by its title fails; and every overlay (role=dialog: Dialog, Drawer, the drill, the palette) is modal
+// and labelled, so the one modal primitive's contract holds wherever a dialog is drawn
+export function titleOnlyControls(src: string): string[] {
+  const s = strip(src, /<!--[\s\S]*?-->/g);
+  const out: string[] = [];
+  for (const m of s.matchAll(/<(button|a)\b((?:[^>{]|\{[^}]*\})*)>([\s\S]*?)<\/\1>/g)) {
+    const [, tag, attrs, body] = m;
+    if (!/\btitle=/.test(attrs) || /aria-label(ledby)?=|\{\.\.\./.test(attrs) || /<[A-Z]/.test(body)) continue;
+    const text = strip(body.replace(/<(svg)[\s\S]*?<\/svg>/g, ''), /<[^>]+>/g).trim();
+    if (!text || /^[^\p{L}\p{N}{]{1,3}$/u.test(text)) out.push(`<${tag}${attrs.slice(0, 100)}>`);
+  }
+  return out;
+}
+export function unmodalDialogs(src: string): string[] {
+  const s = strip(src, /<!--[\s\S]*?-->/g);
+  return [...s.matchAll(/<\w+\b((?:[^>{]|\{[^}]*\})*\brole="dialog"(?:[^>{]|\{[^}]*\})*)>/g)].map((m) => m[1]).filter((a) => !/aria-modal="true"/.test(a) || !/aria-label(ledby)?=/.test(a)).map((a) => a.slice(0, 120));
+}
+it('the overlay and title lints themselves', () => {
+  expect(titleOnlyControls('<button type="button" title="Search"><svg></svg></button>')).toHaveLength(1);
+  expect(titleOnlyControls('<button type="button" title="Search" aria-label="Search"><svg></svg></button><a title="x" href="#">Open</a>')).toEqual([]);
+  expect(unmodalDialogs('<div role="dialog" aria-label="x">')).toHaveLength(1);
+  expect(unmodalDialogs('<div class="d" role="dialog" aria-modal="true" aria-label={t}>')).toEqual([]);
+});
+it('no control is named only by its title, and every dialog is modal and labelled (R5-36)', () => {
+  const files: string[] = [];
+  const walk = (d: string) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (p.endsWith('.svelte')) files.push(p); } };
+  walk(`${process.cwd()}/src`);
+  const rel = (f: string) => f.slice(process.cwd().length + 1);
+  // the dashboard's overlays (src/app); the demo story's non-modal ending card is a dialog that leaves the page usable
+  files.splice(0, files.length, ...files.filter((f) => rel(f).startsWith('src/app/')));
+  expect(files.flatMap((f) => titleOnlyControls(readFileSync(f, 'utf8')).map((c) => `${rel(f)}: ${c}`))).toEqual([]);
+  expect(files.flatMap((f) => unmodalDialogs(readFileSync(f, 'utf8')).map((c) => `${rel(f)}: ${c}`))).toEqual([]);
+});

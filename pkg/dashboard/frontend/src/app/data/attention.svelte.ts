@@ -14,7 +14,7 @@ import type { FigId } from './figures.ts';
 import { builderHref } from '../kit/doors.ts';
 import { mineSet } from './mine.ts';
 import { findingOf, checkOf, gateDim, keepsText, questionWords, type Waits, type Finding, type GateVerdict } from './verdict.ts';
-import { itemHref } from './api/findings.ts';
+import { itemHref, findingName } from './api/findings.ts';
 import { plural, decisionHref, andList, askedToFix } from '../kit/kit.ts';
 import { toast } from '../ui.svelte.ts';
 import { GATE_ID } from '../kit/vocab.ts';
@@ -124,7 +124,7 @@ export function actionOf(it: AttRaw): string {
   if (it.category === 'lifecycle' && p) return `move off ${p} before it retires`;
   if (it.category === 'out-of-range' && p) return `accept the ${p} version that runs`;
   if (it.category === 'readiness') return `raise readiness${minOf(it.reason) ? ' to ' + minOf(it.reason) : ''}`;
-  const t = it.summary || it.label || '';
+  const t = findingName(it);
   return t ? t[0].toLowerCase() + t.slice(1) : 'look at it';
 }
 

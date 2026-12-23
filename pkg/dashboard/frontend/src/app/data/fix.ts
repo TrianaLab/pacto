@@ -50,7 +50,7 @@ function fixLabel(it: Pick<AttRaw, 'category' | 'provider' | 'caller' | 'field'>
   if (it.field) return `Set ${it.field} in the contract of ${svc}`;
   return `Edit the contract of ${svc}`;
 }
-export type NextStep = { href: string; label: string; flow: 'editor' | 'builder' | 'clusters' | 'stage' | 'service' };
+export type NextStep = { href: string; label: string; flow: 'editor' | 'builder' | 'clusters' | 'stage' | 'service' | 'drill' };
 export function nextStepOf(it: Pick<AttRaw, 'category' | 'nextAction' | 'field' | 'entity' | 'service' | 'label' | 'provider' | 'code'> & { owner?: string; caller?: AttRaw['caller'] }, here = ''): NextStep {
   const svc = svcOf(it as AttRaw) || it.entity?.label || it.label || '';
   const e = encodeURIComponent(svc), v = it.nextAction?.verb;
@@ -60,10 +60,52 @@ export function nextStepOf(it: Pick<AttRaw, 'category' | 'nextAction' | 'field' 
   if (v === 'approve-cluster') return { href: '#/sources/clusters', label: 'Approve the cluster in Data sources', flow: 'clusters' };
   const stagePage = it.entity?.environment ? `#/stages/${e}/${encodeURIComponent(it.entity.environment)}` : '';
   if (v === 'provision' && stagePage && here.split('?')[0] !== stagePage) return { href: stagePage, label: `Open the Stage of ${svc} in ${it.entity!.environment}`, flow: 'stage' };
+  // R5-15: a target's confirmed drift is the parent of its conformance checks: its step opens them (each names its own fix,
+  // checkStepOf), never the service's editor with nothing in view
+  if (it.category === 'non-compliant') return { href: `${here.split('?')[0] || '#/'}?${new URLSearchParams({ drill: `checks:${svc}:runtime`, dp: 'fleet,svc' })}`, label: `Open the conformance checks that fail on ${svc}`, flow: 'drill' };
   // no operation named: a contract family edits the contract, every other opens the service's page (its editor when the
   // drill already stands on that page)
   const fam = FAMILY[it.category as keyof typeof FAMILY] ?? 'knowledge';
   const onPage = here.replace(/^#/, '').split('?')[0] === svcPage.slice(1);
   if (fam === 'range' || fam === 'lifecycle' || fam === 'knowledge' || fam === 'compliance' || onPage) return { href: fixHref(svc, it.field ?? '', aboutOf(it)), label: fixLabel(it, svc), flow: 'editor' };
   return { href: svcPage, label: `Open ${svc}`, flow: 'service' };
+}
+
+// R5-15 (RC21): a conformance check (a finding a target reports: INTERFACE_ABSENT, DEPENDENCY_UNDECLARED, …) has its own
+// fix, never the generic "Open the findings for this operational target" its target's attention item carries. Each runtime
+// code pkg/finding registers (Family 1, the runtime drift and the evidence family) names the object the check is about
+// (its subject), the concrete fix in pkg/finding's words with that object named, and where the step opens: the editor on
+// the declaration it is about, the Stage the workload runs on (the fix is in what runs, outside the contract), or Data
+// sources (an evidence gap). cause.registry.test.ts fails a runtime code in codes.go that has no row here.
+export type CheckFinding = { code: string; env: string; path?: string; subject?: { kind?: string; name?: string } };
+type Where = 'editor' | 'stage' | 'sources';
+const CHECK: Record<string, (o: string, svc: string) => [fix: string, where: Where]> = {
+  WORKLOAD_MISMATCH: (_o, s) => [`Deliver the workload the contract of ${s} declares, or change the contract to what runs`, 'editor'],
+  PERSISTENCE_MISMATCH: (_o, s) => [`Deliver the storage the contract of ${s} declares, or change the contract to what runs`, 'editor'],
+  DEPENDENCY_UNREACHABLE: (o, s) => [`Check that ${o || 'the dependency'} runs and the network lets ${s} call it`, 'stage'],
+  CAPABILITY_ABSENT: (o, s) => [`Deliver the ${o || 'declared'} capability from ${s}, or remove it from the contract`, 'editor'],
+  INTERFACE_ABSENT: (o, s) => [`Serve the ${o || 'declared'} interface from ${s} (nothing listens on it), or remove it from the contract`, 'editor'],
+  CONFIGURATION_ABSENT: (o, s) => [`Deliver the ${o || 'declared'} configuration to ${s}, or remove it from the contract`, 'editor'],
+  CONFIGURATION_MISMATCH: (o, s) => [`Deliver the declared values of ${o || 'the configuration'} to ${s}, or change the contract to what runs`, 'editor'],
+  INTERFACE_PROTOCOL_MISMATCH: (o, s) => [`Serve the protocol the ${o ? o + ' ' : ''}interface of ${s} declares, or change its type in the contract`, 'editor'],
+  INTERFACE_VISIBILITY_MISMATCH: (o, s) => [`Stop exposing the ${o ? o + ' ' : ''}interface of ${s} outside the cluster, or declare it public`, 'editor'],
+  DEPENDENCY_VERSION_MISMATCH: (o, s) => [`Deliver a version of ${o || 'the provider'} inside the range ${s} accepts, or widen the range`, 'editor'],
+  DEPENDENCY_UNDECLARED: (o, s) => [`Declare the call to ${o || 'the service it calls'} in the contract of ${s}, or stop the call`, 'editor'],
+  HEALTH_FAILING: (_o, s) => [`Open the logs of ${s} and fix what its health check reports`, 'stage'],
+  EVIDENCE_MISSING: (_o, s) => [`Install or fix the collector that observes ${s}`, 'sources'],
+  OBSERVATION_UNSUPPORTED: (_o, s) => [`Add a collector that observes this part of ${s}, or leave it unknown`, 'sources'],
+  COLLECTION_FAILED: (_o, s) => [`Check the logs and permissions of the collector that observes ${s}`, 'sources'],
+  EVIDENCE_STALE: (_o, s) => [`Check that the collector observing ${s} still reports`, 'sources'],
+  EVIDENCE_INSUFFICIENT: (_o, s) => [`Add a collector that observes ${s} fully`, 'sources'],
+};
+export const CHECK_CODES = Object.keys(CHECK);
+export function checkStepOf(f: CheckFinding, svc: string): NextStep {
+  const o = f.subject?.name ?? '', row = CHECK[f.code];
+  const stage = f.env ? `#/stages/${encodeURIComponent(svc)}/${encodeURIComponent(f.env)}` : `#/services/${encodeURIComponent(svc)}`;
+  if (!row) return { href: fixHref(svc, '', o), label: `Edit the contract of ${svc}`, flow: 'editor' };
+  const [label, where] = row(o, svc);
+  if (where === 'stage') return { href: stage, label, flow: 'stage' };
+  if (where === 'sources') return { href: '#/sources', label, flow: 'service' };
+  // an undeclared call opens the builder on the call to declare; every other edit on the declaration the check names
+  return { href: fixHref(svc, '', o), label, flow: 'editor' };
 }

@@ -88,3 +88,11 @@ describe('R4-25: contract paths, values paths, cluster keys, durations and setti
     expect([keyWords('dashboard.auth.oidc.issuerURL'), keyWords('delivery.breakGlass.windowMinutes'), keyWords('replicaCount')]).toEqual(['Issuer URL', 'Window minutes', 'Replica count']);
   });
 });
+
+// R5-22 (RC22): a who-approves level inside a server message reads in the Stage's own words, never its enum
+it('names who-approves levels in words (R5-22)', () => {
+  expect(humanText('lowering pay-agent from autonomous to auto-nonbreaking needs no approval')).toBe('lowering pay-agent from "everything goes on its own" to "safe changes go on their own" needs no approval');
+  expect(humanText('the target is notFound')).toBe('the target is not found');
+  expect(humanText('NON_COMPLIANT in prod')).toBe('non compliant in prod');
+  expect(human('application/vnd.openvex+jsons'), 'never Openvexs').toBe('OpenVEX statements');
+});

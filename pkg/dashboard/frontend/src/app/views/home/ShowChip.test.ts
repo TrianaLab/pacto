@@ -24,3 +24,22 @@ it('is no exit on your own team alone, and is one while a lens is on', () => {
   unmount(app!); app = null;
   expect(at('#/?lens=security')).not.toBeNull();
 });
+
+// R5-18 (RC32): ?show=<your team> reads exactly as the default, and one team is one row under its one name
+import { showCur, SCOPE } from '../../kit/scope.ts';
+it('reads ?show=<your team> as the default and lists each team once', () => {
+  scope.teams = ['payments'];
+  location.hash = '#/'; nav.hash = '#/';
+  const dflt = [showCur(), SCOPE.get()];
+  location.hash = '#/?show=payments'; nav.hash = location.hash;
+  expect([showCur(), SCOPE.get()]).toEqual(dflt);
+  expect(dflt[0]).toBe('payments (your team)');
+  app = mount(ShowChip, { target: document.body, props: { teams: ['payments', 'payments-team', 'checkout', 'checkout-team', 'team/checkout', 'orders'] } }); flushSync();
+  const opts = [...document.querySelectorAll('[role=option]:not([data-every]) .lbx-l')].map((o) => o.textContent);
+  expect(opts).toEqual(['payments (your team)', 'checkout', 'orders']);
+});
+
+it('a page view named lens (Metrics ?lens=cost) on your own team offers no way back (R5-18)', () => {
+  scope.teams = ['payments'];
+  expect(at('#/metrics?lens=cost')).toBeNull();
+});

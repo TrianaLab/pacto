@@ -9,9 +9,9 @@ import { join, relative } from 'node:path';
 const SRC = join(__dirname, '..');
 const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? files(p) : f.endsWith('.svelte') ? [p] : []; });
 const SEARCH = /type="search"|role="search"|role="combobox"/;
-const WIRED = /from '[./]*\/?(?:\.\.\/)*palette\.ts'|from '\.\/palette\.ts'|from '[./]*map\/rank\.ts'|from '\.\/rank\.ts'|\bopenSearch\b|\bsearchFor\b|\bNoMatch\b/;
+const WIRED = /from '(?:[./]*\/)?(?:kit\/)?match\.ts'|from '[./]*\/?(?:\.\.\/)*palette\.ts'|from '\.\/palette\.ts'|from '[./]*map\/rank\.ts'|from '\.\/rank\.ts'|\bopenSearch\b|\bsearchFor\b|\bNoMatch\b/;
 // ponytail: the list filters that still draw a no-match of their own, each to move onto NoMatch; the list only shrinks
-const UNWIRED = new Set(['app/kit/Lbx.svelte', 'app/kit/TimelineFilters.svelte', 'app/map/FleetTable.svelte', 'app/views/arrives/BuildAdvanced.svelte', 'app/views/arrives/CfView.svelte',
+const UNWIRED = new Set(['app/kit/TimelineFilters.svelte', 'app/map/FleetTable.svelte', 'app/views/arrives/BuildAdvanced.svelte', 'app/views/arrives/CfView.svelte',
   'app/views/arrives/ServiceBuilder.svelte', 'app/views/changes/HistorySection.svelte', 'app/views/changes/ViewCheckChange.svelte', 'app/views/delivery/EnvGrid.svelte', 'app/views/entity/Filt.svelte',
   'app/views/entity/ViewOwner.svelte', 'app/views/ops/SrcHub.svelte', 'app/views/ops/TouchedLens.svelte']);
 

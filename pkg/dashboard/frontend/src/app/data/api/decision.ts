@@ -116,7 +116,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   const blamedBy = (() => { const c = blame?.change; const ap = [...new Set((c?.approvals ?? []).filter((a) => a.decision === 'approve').map((a) => actorWord(a.by)))].join(', '); return ap ? `approved by ${ap}` : c?.actor ? `put there by ${actorWord(c.actor)}` : ''; })();
   if (blame) facts.push(['Running now', st === 'moving' ? `${ver || 'this version'} is arriving, ${approver ? `approved by ${approver}` : 'not verified yet'}` : `${row?.version || A.versions?.[blame.digest] || short(blame.digest) || 'unknown'}${blamedBy ? ', ' + blamedBy : ''}`]);
   const refusal = waiting && !may.has('approve') && !may.has('accept-unknown') ? A.decisionRefusal || '' : '';
-  if (refusal) facts.push(['Your decision', refusal]);
+  // R5-22/R5-31: why you may not decide is said once, in words (whyYou below), never again as a fact holding its code
   if (waiting) facts.push(signerOf(more.caller ?? null));
   // which source judges the artifact's signer: the installation's rule, the signed policy or only a person's pin
   if (more.trust) facts.push(['Signer rule', `${RULE_W[more.trust.ruleSource] ?? more.trust.ruleSource}${(more.trust.ruleSource === 'none' || more.trust.ruleSource === 'unknown') && more.trust.noRule ? '. ' + more.trust.noRule : ''}`]);

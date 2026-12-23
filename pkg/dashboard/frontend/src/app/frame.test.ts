@@ -426,3 +426,23 @@ describe('Frame', () => {
     expect(write).toHaveBeenCalledTimes(1);
   });
 });
+
+// R5-36 (RC66): the phone's navigation drawer is an overlay: its toggle names its state and Escape closes it, returning
+// focus to the toggle; the search button has a name of its own, never only a title
+describe('the navigation drawer (R5-36)', () => {
+  it('names its toggle by state and closes on Escape', () => {
+    const app = mount(Frame, { target: document.body, props: { version: '', user: null } as never });
+    flushSync();
+    const btn = document.getElementById('menu-btn')!;
+    expect(btn.getAttribute('aria-label')).toBe('Open navigation');
+    btn.click(); flushSync();
+    expect(btn.getAttribute('aria-expanded')).toBe('true');
+    expect(btn.getAttribute('aria-label')).toBe('Close navigation');
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    flushSync();
+    expect(btn.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(btn);
+    expect(document.getElementById('top-search')!.getAttribute('aria-label')).toBe('Search or run a command');
+    unmount(app); document.body.innerHTML = '';
+  });
+});

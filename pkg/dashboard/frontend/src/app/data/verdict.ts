@@ -4,7 +4,7 @@
 // Pure: the data layer hands it what it read.
 import { humanText } from '../kit/human.ts';
 import type { ProductAttentionList } from '../../lib/api.ts';
-import { DIM, FAMILY, itemPk, svcOf } from './api/findings.ts';
+import { DIM, FAMILY, itemPk, svcOf, findingName } from './api/findings.ts';
 import { GATE_ID, gateName } from '../kit/vocab.ts';
 
 type AttItem = NonNullable<ProductAttentionList['items']>[number];
@@ -55,7 +55,7 @@ export function findingOf(it: AttItem, o: { ownerOf?: (svc: string) => string; w
   const svc = svcOf(it) ?? '';
   const [dim, name] = dimOf(it);
   return {
-    pk: itemPk(it), svc, dim, name, tri: findingTri(it), text: humanText(it.summary || it.label || name),
+    pk: itemPk(it), svc, dim, name, tri: findingTri(it), text: humanText(findingName(it) || name),
     owner: it.owner || it.entity?.owner || o.ownerOf?.(svc) || '',
     waits: o.waits?.find((w) => w.svc === svc && w.dim === dim) ?? null,
   };

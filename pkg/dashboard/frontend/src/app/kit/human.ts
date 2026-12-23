@@ -13,7 +13,7 @@ const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 // an OCI media type (application/vnd.oci.image.manifest.v1+json) reads as what it holds: 'OCI image manifest'
 const MEDIA = /^application\/(?:vnd\.)?([a-z0-9.-]+?)(?:\.v\d+)?\+(?:json|yaml|tar|gzip)(s?)$/i;
 // the media types whose name is no description of what they hold
-const MEDIA_NAMES: Record<string, string> = { spdx: 'SPDX SBOM', 'cyclonedx': 'CycloneDX SBOM', 'in-toto': 'in-toto attestation', sarif: 'SARIF report' };
+const MEDIA_NAMES: Record<string, string> = { openvex: 'OpenVEX statement', 'dev.openvex': 'OpenVEX statement', spdx: 'SPDX SBOM', 'cyclonedx': 'CycloneDX SBOM', 'in-toto': 'in-toto attestation', sarif: 'SARIF report' };
 // brand names that look like a code stay as written
 const BRAND = new Set(['GitHub', 'GitLab', 'JavaScript', 'TypeScript', 'PagerDuty', 'OpenTelemetry', 'OpenCost', 'PostgreSQL', 'MySQL', 'MongoDB', 'CloudNativePG']);
 
@@ -78,7 +78,12 @@ export function human(v: string): string {
 
 // humanText: the same rules over a sentence (a server's summary or reason): each code, prefixed identity, operation name
 // and digest inside it reads in words, and a UTC time of day reads on the reader's clock, so a cause never shows INTERFACE_PROTOCOL_MISMATCH or oidc: (the cause renderer)
+// R5-22: a Stage's who-approves level reads in the lexicon's words (Who approves), never its enum ('autonomous to
+// auto-nonbreaking'); the same words the Stage's Who approves choices say
+export const LEVEL_WORDS: Record<string, string> = { observe: 'Pacto only observes', advise: 'a person approves every change', 'auto-nonbreaking': 'safe changes go on their own', autonomous: 'everything goes on its own' };
+const LEVEL_RE = /\bfrom (observe|advise|auto-nonbreaking|autonomous) to (observe|advise|auto-nonbreaking|autonomous)\b/g;
 export const humanText = (s: string): string => localClock(digest(actorWord(s
+  .replace(LEVEL_RE, (_, a: string, b: string) => `from "${LEVEL_WORDS[a]}" to "${LEVEL_WORDS[b]}"`).replace(/\bauto-nonbreaking\b/g, `"${LEVEL_WORDS['auto-nonbreaking']}"`)
   // R4-25 (RC22): a contract path reads as what it names (openapi.paths[/status].get is the GET /status endpoint), a chart
   // values path as its value, a cluster source key (k8s:5b0c6c3e/…) as a cluster
   .replace(/\bopenapi\.paths\[([^\]]+)\](?:\.(get|put|post|delete|patch))?/gi, (_, p: string, m?: string) => `the ${m ? m.toUpperCase() + ' ' : ''}${p} endpoint`)
