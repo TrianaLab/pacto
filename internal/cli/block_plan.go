@@ -853,18 +853,18 @@ func printEnginePlan(w io.Writer, p block.Plan, seen *app.BlockSeen) {
 	for _, a := range p.Impact {
 		_, _ = fmt.Fprintf(w, "reaches: %s: %s\n", a.Service, a.Why)
 	}
-	if r := p.RemoveParts; r != nil {
-		_, _ = fmt.Fprintf(w, "proposes: %s: %s (plan again without them to remove them)\n", r.Heading, strings.Join(r.Configurations, ", "))
-	}
 	printSlots(w, p)
 	if p.IntentDigest != "" {
 		_, _ = fmt.Fprintf(w, "intent: %s\n", p.IntentDigest)
 	}
 }
 
-// printSlots prints a service plan's parts by head and each empty slot
-// with the call that fills it.
+// printSlots prints the parts a service plan proposes to remove, its parts
+// by head and each empty slot with the call that fills it.
 func printSlots(w io.Writer, p block.Plan) {
+	if r := p.RemoveParts; r != nil {
+		_, _ = fmt.Fprintf(w, "proposes: %s: %s (plan again without them to remove them)\n", r.Heading, strings.Join(r.Configurations, ", "))
+	}
 	for _, head := range slices.Sorted(maps.Keys(p.Parts)) {
 		_, _ = fmt.Fprintf(w, "parts of %s: %s\n", head, strings.Join(p.Parts[head], ", "))
 	}
