@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { ownWant } from '../../kit/acting.ts';
+  import Act from '../../kit/Act.svelte';
   import { GP_IS } from '../arrives/arrives.ts';
   import PagedList from '../../kit/PagedList.svelte';
   // viewOfferings() (#600 M16 phase 10): the consumer catalog, in two tabs. Add to a service shows a card only for an
@@ -70,7 +72,7 @@
 {#snippet card(o: Off)}<article class="dcard ocard" data-ent="off:{o.n}" use:seen={o}><div class="ocard-fig"><IsoModel kind={kindOfOffering(o.n, o.fam)} warn={o.life === 'deprecated'} /></div><!-- the label line is always there, so titles in one row line up --><span class="ocard-cat" data-cat={catOf(o) || undefined}>{catOf(o) || 'no interface'}</span><h3><a href={detailHref('off', o.n)}>{o.n}</a>{#if o.life === 'deprecated'}{' '}<span class="tag warn">deprecated</span>{/if}</h3>{#if o.summary}<p class="more ocard-sum" title={o.summary} data-owner-text>{o.summary}</p>{/if}
     <p class="more" data-used-by={o.consumers}>Run by {teamOf(o)}{#if fromStarter(o)}{' '}<span data-starter={o.n}>· from the {STARTER_LABEL}</span>{/if} · {usedBy(o)}</p>{#if where(o)}<p class="more" data-avail={o.n}>{where(o)}</p>{/if}
     <details class="md ocard-ch"><summary>What you can choose</summary><Shape {o} /></details>
-    <div class="actions"><a class="btn primary" href={requestHref(o.n, svc)} data-request={o.n}>Request</a></div></article>{/snippet}
+    <div class="actions"><Act action={ownWant('edit', `request ${o.n}`)} class="btn primary" href={requestHref(o.n, svc)} data-request={o.n}>Request</Act></div></article>{/snippet}
 
 <PageHeader title="Offerings" asOf={catalog.asOf || undefined} />
 <p class="purpose">Add a database, cache or queue to a service, or start a new service.</p>

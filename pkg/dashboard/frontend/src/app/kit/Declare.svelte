@@ -1,4 +1,5 @@
 <script module lang="ts">
+  import { ownWant } from './acting.ts';
   import { send } from '../data/write.ts';
   import { api, type DeclareAnswer, type DeclareAcceptAnswer } from '../../lib/api.ts';
   export type DraftRef = { tag: string; digest: string };
@@ -126,4 +127,4 @@
   <div class="actions">{#if !done}{#if ans}<button type="button" class="btn primary" data-declare-go="1" data-declare-save={signs ? undefined : '1'} disabled={busy} onclick={declare}>{signs ? `${label} and sign` : 'Save draft'}</button>{#if signs && drafts}<button type="button" class="btn" data-declare-draft="1" data-declare-save="1" disabled={busy} onclick={saveDraft}>Save draft</button>{/if}{:else}<Act action="local" class="btn primary" data-declare-plan="1" {busy} why={fieldWhy} onclick={plan}>Plan it</Act>{/if}{/if}<button type="button" class="btn" data-dclose="1">Close</button></div>
 {/snippet}
 
-{#if !bare}<button type="button" class="btn{primary ? ' primary' : ''}" data-declare={serviceKey} onclick={open}>{label}</button>{/if}
+{#if !bare}<Act action={ownWant(kind === 'external system' ? 'own' : 'declare', name)} class="btn{primary ? ' primary' : ''}" data-declare={serviceKey} onclick={open}>{label}</Act>{/if}

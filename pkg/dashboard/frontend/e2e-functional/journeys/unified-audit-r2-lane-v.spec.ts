@@ -24,7 +24,7 @@ test.describe('UC-DECLARE', () => {
     await open(page, '#/services/legacy-billing');
     const door = view(page).locator('[data-declare-door]');
     await expect(door).toHaveAttribute('href', /adopt=[^&]+%2Flegacy-billing&name=legacy-billing/);
-    await expect(door).toHaveAttribute('href', /uses=/);
+    await expect(door).toHaveAttribute('href', /declare=1/); // the builder reads the proposed contract once (declareSeed, RC09)
   });
 });
 

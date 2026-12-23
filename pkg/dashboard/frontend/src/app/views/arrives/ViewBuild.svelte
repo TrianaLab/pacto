@@ -5,6 +5,8 @@
   // door has a live count; a Getting started checklist shows until the first publish of the platform map, and Advanced
   // lists every block and the code. Sidebar Build always opens here (cold test 3, C13). Each card ends on an Open button,
   // so it reads as something to click (cold test 11 C15).
+  import { ownWant } from '../../kit/acting.ts';
+  import Act from '../../kit/Act.svelte';
   import PageHeader from '../../PageHeader.svelte';
   import { builderHref } from './arrives.ts';
   import PendingDrafts from '../../kit/PendingDrafts.svelte';
@@ -65,7 +67,7 @@
 </script>
 
 <!-- cold test 16 C15: New service first; how Build is organised (its levels) one click away, never the lead -->
-{#snippet primary()}<a class="btn primary" href={doorOf('service').h} data-bk-new="service">New service</a>{/snippet}
+{#snippet primary()}<Act action={ownWant('create', 'a new service')} class="btn primary" href={doorOf('service').h} data-bk-new="service">New service</Act>{/snippet}
 <PageHeader title="Build" {primary} />
 <p class="purpose">Start a new service or open a builder below. Nothing changes until you publish.</p>
 <!-- one permission sentence (flow audit C1), said after the page's purpose and before any edit: what a person outside team platform changes here is a request -->
