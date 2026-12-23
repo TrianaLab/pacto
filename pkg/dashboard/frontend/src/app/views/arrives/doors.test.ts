@@ -171,3 +171,16 @@ describe('every door marks its origin (R4-29, RC25)', () => {
     expect(_nk(_bnp(_cf('offer', 1)))).toBe('build');
   });
 });
+
+// R4-30 (RC09): every declare door opens the one declare flow, seeded from the found workload it names
+import { adoptHref as _adopt } from '../../router.ts';
+import { readFileSync as _rf } from 'node:fs';
+import { join as _j } from 'node:path';
+describe('one declare flow (R4-30, RC09)', () => {
+  it('the declare door names the workload and the declare intent; Build\'s workload start picks from the found ones through it', () => {
+    const q = new URLSearchParams(_adopt('invoices').split('?')[1]);
+    expect([q.get('adopt'), q.get('declare')]).toEqual(['invoices', '1']);
+    const sb = _rf(_j(__dirname, 'ServiceBuilder.svelte'), 'utf8');
+    expect(sb).toMatch(/data-cb-found[\s\S]*adoptHref\(w/);
+  });
+});
