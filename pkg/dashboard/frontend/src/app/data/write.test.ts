@@ -29,7 +29,7 @@ const FIXTURE: Record<WriteOp, { args: unknown[]; result: unknown }> = {
   blockPublish: { args: [{ kind: 'offering', name: 'queue', intentDigest: 'sha256:1' }], result: { ref: 'reg/queue:1.0.0', draft: false } },
   blockPublishSet: { args: [{ changes: [{ kind: 'service', name: 'orders', intentDigest: 'd' }] }], result: { changeSet: 'c', steps: [{ kind: 'service', name: 'orders', ref: 'reg/orders:1.1.0', status: 'published' }] } },
   blockPreview: { args: [{ changes: [] }], result: { environment: 'pv-1' } },
-  blockPreviewDiscard: { args: [['reg/orders:1.1.0']], result: { changeSet: 'c', steps: [{ kind: 'service', name: 'orders', ref: 'reg/orders:1.1.0', status: 'published' }] } },
+  blockPreviewDiscard: { args: [['reg/orders:1.1.0-preview.ab12cd']], result: { changeSet: 'c', steps: [{ kind: 'service', name: 'orders', ref: 'reg/orders:1.1.0', status: 'published' }] } },
   blockPreviewExtend: { args: [['reg/orders:1.1.0-preview.ab1@sha256:9'], 120], result: { expires: '2026-12-01T19:15:00Z', steps: [{ kind: 'service', name: 'orders', ref: 'reg/orders:1.1.0-preview.ab1.1', status: 'published' }] } },
   blockDraftPublish: { args: ['d1'], result: { id: 'd1', state: 'published', ref: 'reg/queue:1.0.0' } },
   blockDraftAsk: { args: [{ kind: 'offering', name: 'queue' }], result: { id: 'd2', kind: 'offering', name: 'queue' } },
@@ -140,6 +140,41 @@ describe('the one write path (M1, RC03 RC51)', () => {
     } finally { vi.useRealTimers(); }
     vi.spyOn(api, 'fleetAffected').mockResolvedValue({ items: [{ service: 'orders' }] } as never);
     expect((await write('blockPublish', exc(true) as never)).visible).toBe(true);
+  });
+
+  // r13 build-24: an inferred offering's acceptance publishes the offering its repository names; it reads back from the
+  // fleet's offering page (declared, serving the published digest), never from the inferred service the key names
+  it('P1: an accepted offering reads back once the fleet serves it declared by the published digest, on its offering', async () => {
+    const dg = 'sha256:' + 'c5'.repeat(32);
+    vi.spyOn(api, 'fleetDeclareAccept').mockResolvedValue({ published: `oci://reg/s3-bucket@${dg}`, signed: true } as never);
+    const body = { serviceKey: 'ghcr.io%2Facme%2Finferred/s3-bucket', intentDigest: 'd', mode: 'sign', offeringAcceptance: { version: '1.0.0' } } as never;
+    const det = vi.spyOn(api, 'fleetEntityDetail').mockResolvedValue({ entity: { kind: 'offering', key: 's3-bucket', offeringProvenance: 'declared' }, offering: { ref: `reg/s3-bucket:1.0.0@${dg}` } } as never);
+    const out = await write('fleetDeclareAccept', body);
+    expect(out.visible).toBe(true);
+    expect(out.obj.keys).toContain('offering:s3-bucket');
+    expect(det).toHaveBeenCalledWith('offering', 's3-bucket');
+    // still observed (the accept did not fold), or a declared page serving another digest: not visible
+    for (const d of [{ entity: { kind: 'offering', offeringProvenance: 'observed' }, ref: dg }, { entity: { kind: 'offering', offeringProvenance: 'declared' }, ref: 'sha256:' + '0'.repeat(64) }]) {
+      det.mockResolvedValue(d as never);
+      vi.useFakeTimers();
+      try { const w = write('fleetDeclareAccept', body); await vi.runAllTimersAsync(); expect((await w).visible).toBe(false); } finally { vi.useRealTimers(); }
+      resetPending();
+    }
+  });
+
+  // r13 UC-OWN-WORK: a discard writes a .discarded preview revision no published-revision read names; it reads back from the
+  // preview's own state, gone once that answers not found, and an unreadable state is not gone
+  it('P1: a preview discard reads back once its preview state answers not found, never from the service revision', async () => {
+    const { ApiError } = await import('../../lib/api.ts');
+    vi.spyOn(api, 'blockPreviewDiscard').mockResolvedValue({ changeSet: 'c', steps: [{ kind: 'service', name: 'orders', ref: 'reg/orders:1.1.0-preview.ab12cd.discarded@sha256:1', status: 'published' }] } as never);
+    const st = vi.spyOn(api, 'blockPreviewState').mockRejectedValue(new ApiError(404, 'not found'));
+    expect((await write('blockPreviewDiscard', ['reg/orders:1.1.0-preview.ab12cd'])).visible).toBe(true);
+    expect(st).toHaveBeenCalledWith('preview-ab12cd');
+    for (const still of [() => st.mockResolvedValue({ expires: 'x' } as never), () => st.mockRejectedValue(new ApiError(503, 'unreadable'))]) {
+      still(); resetPending();
+      vi.useFakeTimers();
+      try { const w = write('blockPreviewDiscard', ['reg/orders:1.1.0-preview.ab12cd']); await vi.runAllTimersAsync(); expect((await w).visible).toBe(false); } finally { vi.useRealTimers(); }
+    }
   });
 
   it('P1: send throws NotConfirmed for a write that reads back nowhere, so no caller says done', async () => {

@@ -61,12 +61,17 @@ test.describe('UC-FEED', () => {
   });
   test('[UC-FEED] happy: the Showing scope stays when you switch Delivery tabs (delivery-19)', async ({ page }) => {
     await open(page, '#/delivery');
-    // Now draws the filter (its ▾ opens it); History and Published name the same teams
+    // Now draws the filter (its ▾ opens it); Published names the same teams. History reads every team's decisions, so it
+    // claims no Showing (R4-20, RC32), and its tabs carry the scope back: Now shows the same teams after a visit to it
     const scope = (await view(page).getByText(/^Showing:/).first().innerText()).replace('▾', '').replace(/\s+/g, ' ').trim();
-    for (const tab of ['History', 'Published']) {
+    const keeps = (tab: string) => expect(view(page).getByText(/^Showing:/).first(), `${tab} keeps "${scope}"`).toHaveText(new RegExp(`^${scope.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+')}\\s*▾?$`), { timeout: 3000 });
+    for (const tab of ['History', 'Now', 'Published']) {
       await view(page).getByRole('link', { name: tab, exact: true }).or(view(page).getByRole('tab', { name: tab, exact: true })).first().click();
-      await expect(page).toHaveURL(new RegExp(`/delivery/${tab.toLowerCase()}`));
-      await expect(view(page).getByText(/^Showing:/).first(), `${tab} keeps "${scope}"`).toHaveText(new RegExp(`^${scope.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+')}\\s*▾?$`), { timeout: 3000 });
+      await expect(page).toHaveURL(new RegExp(tab === 'Now' ? '/delivery(\\?|$)' : `/delivery/${tab.toLowerCase()}`));
+      if (tab === 'History') {
+        await expect(view(page).getByText('of every team', { exact: false }).first(), 'History says it reads every team').toBeVisible();
+        await expect(view(page).getByText(/^Showing:/), 'History claims no Showing it does not apply').toHaveCount(0);
+      } else await keeps(tab);
     }
   });
   test('[UC-FEED] happy: a waiting chip previews its impact, readiness and what it waits for (delivery-11)', async ({ page }) => {
@@ -173,10 +178,11 @@ test.describe('UC-CONTRACT', () => {
 
 test.describe('UC-HOME', () => {
   test('[UC-HOME] edge: the inferred lens filters Home, not only its banner (contracts-14)', async ({ page }) => {
-    const strip = (t: string) => t.split('\n').filter((l) => l.trim() && !/as of|\d\d:\d\d|Showing inferred|✕ clear/.test(l)).sort().join('\n');
+    const strip = (t: string) => t.split('\n').filter((l) => l.trim() && !/as of|\d\d:\d\d|Found running lens|Leave the Found running lens|✕ clear/.test(l)).sort().join('\n');
     await open(page, '#/?show=all'); const base = strip(await text(page));
     await open(page, '#/?show=all&lens=inferred');
-    await expect(view(page).getByText('Showing inferred services')).toBeVisible();
+    // R5-18 (RC32): the one lens banner names the lens, what it narrows and its one exit
+    await expect(view(page).locator('[data-lens="inferred"]')).toContainText('Found running lens. Showing services found running with no contract.');
     expect(strip(await text(page)), 'the lens changes what Home lists').not.toBe(base);
   });
 });

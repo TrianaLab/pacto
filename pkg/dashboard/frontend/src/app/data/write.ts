@@ -11,7 +11,7 @@
 import { createSubscriber } from 'svelte/reactivity';
 import { api, ApiError } from '../../lib/api.ts';
 import { forget } from './core.ts';
-import { untilServed } from './blockFlow.svelte.ts';
+import { untilServed, offeringDeclared } from './blockFlow.svelte.ts';
 import { PLATFORM } from '../../lib/session.svelte.ts';
 
 type Api = typeof api;
@@ -89,6 +89,16 @@ export async function untilGone(kind: string, name: string, version: string, wai
 const bareRef = (r = '') => r.replace(/^oci:\/\//, '').replace(/@sha256:.*$/, '');
 // previewEnv: the preview environment a preview revision declares (<version>-preview.<id>[.<n>] runs in preview-<id>)
 export const previewEnv = (ref = '') => { const m = bareRef(ref).match(/-preview\.([a-z0-9]+)/i); return m ? `preview-${m[1]}` : ''; };
+// previewGone: the preview's state answers not found (or nothing); a read that fails otherwise has not shown it gone
+export async function previewGone(env: string, wait = 250): Promise<boolean> {
+  if (!env) return false;
+  for (let i = 0; i < 8; i++) {
+    const gone = await Promise.resolve().then(() => api.blockPreviewState(env)).then((st) => !st, (e) => (e as { status?: number })?.status === 404);
+    if (gone) return true;
+    await new Promise((ok) => setTimeout(ok, wait));
+  }
+  return false;
+}
 // previewServed: the preview's state reads an end at or after expires
 export async function previewServed(env: string, expires: string, wait = 250): Promise<boolean> {
   const want = Date.parse(expires);
@@ -122,7 +132,9 @@ export const WRITE = {
   },
   blockPreviewDiscard: {
     obj: ([refs]) => refObj(refs[0]),
-    readBack: async (_a, r) => (await Promise.all((r.steps ?? []).filter((s) => s.status === 'published' && s.name && s.ref).map((s) => untilServed(s.kind, s.name!, s.ref!)))).every(Boolean),
+    // r13 (as extend, R5-17): a discard reads back once the preview's own state says it is gone; the service's published
+    // revision never names the .discarded preview revision it writes, so reading it there said "make it again" every time
+    readBack: async ([refs]) => previewGone(previewEnv(refs[0])),
     pending: () => null,
   },
   blockPreviewExtend: {
@@ -155,9 +167,10 @@ export const WRITE = {
     readBack: async ([b], r) => !r.record || !!r.draft || untilServed('service', svc(b.serviceKey), r.record),
     pending: ([b], r) => (r.draft ? { who: `the owners of ${svc(b.serviceKey)}`, draft: r.draft } : null),
   },
+  // an inferred offering's acceptance publishes an offering named by its repository, never the inferred service its key names
   fleetDeclareAccept: {
-    obj: ([b]) => o('service', svc(b.serviceKey)),
-    readBack: async ([b], r) => !r.published || untilServed('service', svc(b.serviceKey), r.published),
+    obj: ([b], r) => (b.offeringAcceptance && r?.published ? o('offering', refObj(r.published).name) : o('service', svc(b.serviceKey))),
+    readBack: async ([b], r) => !r.published || (b.offeringAcceptance ? offeringDeclared(refObj(r.published).name, r.published) : untilServed('service', svc(b.serviceKey), r.published)),
     pending: ([b], r) => (r.draft ? { who: `the owners of ${svc(b.serviceKey)}` } : null),
   },
   fleetCreateServiceAccept: {

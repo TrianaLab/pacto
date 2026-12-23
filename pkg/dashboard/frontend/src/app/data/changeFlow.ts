@@ -1,7 +1,12 @@
 // The change flow's words (#600 M16 phase 5): edit, plan, Review and publish, result. One verb per outcome, the change
 // as before and after, and what the result says, so every page that changes something says it the same way.
-import type { BlockPlan, BlockPublished } from '../../lib/api.ts';
+import type { BlockChangeBody, BlockPlan, BlockPublished } from '../../lib/api.ts';
 import { publishedSaid } from '../kit/vocab.ts';
+
+// madeKind (R5-02, RC08): the kind of object a change makes. The kernel plans a new service from a golden path as kind
+// golden-path with start golden_path, but it makes a service: who publishes it (blockFlow's decision) and how every surface
+// names it read this one rule, never the planned kind
+export const madeKind = (c: Pick<BlockChangeBody, 'kind' | 'start'>) => (c.kind === 'golden-path' && (c.start as { golden_path?: string } | undefined)?.golden_path ? 'service' : c.kind);
 
 // One field the change sets: its dotted key, what it was and what it becomes ('' before: the field is new; '' after: removed).
 export type Delta = { key: string; from: string; to: string };
