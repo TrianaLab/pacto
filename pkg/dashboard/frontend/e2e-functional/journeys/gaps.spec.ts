@@ -505,7 +505,8 @@ test.describe('UC-BUILD-WRITE', () => {
       // a found offering is offered from The catalog on its one accept path (U42); a found template from the Found pick
       if (goal === 'offer') { await open(page, '#/build/catalog', { as: 'pat' }); /* team platform offers what Pacto found (flow audit C1) */ await view(page).locator('[data-bk-accept]').first().click({ timeout: 8000 }); } else { await open(page, `#/build/new?goal=${goal}&step=1`); await pickFirst(page); }
       const d = page.getByRole('dialog');
-      await expect(d.getByRole('heading', { level: 2 })).toContainText('Declare');
+      // R7-16 (RC37): a found offering is brought in under its kind's one verb
+      await expect(d.getByRole('heading', { level: 2 })).toContainText('Offer');
       const owner = d.locator('[data-declf="owner"]');
       if (await owner.count()) await owner.fill('payments');
       // an offering takes its owner and version first; a golden path plans as the dialog opens

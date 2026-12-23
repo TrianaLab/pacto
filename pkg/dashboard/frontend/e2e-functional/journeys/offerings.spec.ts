@@ -119,7 +119,7 @@ test.describe('UC-OFFER-ACCEPT', () => {
     await expect(title(page)).toContainText(INFERRED);
     // the one Declare dialog opens with the proposed fields; Plan it shows the server's plan before anything signs
     const d = page.getByRole('dialog');
-    await expect(d).toContainText(`Declare ${INFERRED}`);
+    await expect(d).toContainText(`Offer ${INFERRED}`);
     await d.locator('[data-cf-review]').click();
     await expect(d.locator('[data-cf-publish]').or(d.locator('[role=alert]')).first()).toBeVisible({ timeout: 8000 });
     await expect(d, 'the plan says what publishing writes').toContainText(/What will happen|[A-Z][a-z]+[A-Z]/);

@@ -18,10 +18,13 @@
   import { W } from './words.ts';
   import { declareDoor } from './doors.ts';
   import { createDeclareFlow, type DraftRef } from '../data/flows/declareFlow.svelte.ts';
+  import { FOUND_VERB } from '../data/flows/found.ts';
   // kind: what the serviceKey names. label: the button (W.declare unless the kind has its own word, Take ownership).
   // auto: open at once (a shared ?accept=1 address). bare: no button of its own; the host calls open().
   type Props = { serviceKey: string; name: string; kind: 'service' | 'offering' | 'golden path' | 'external system'; label?: string; primary?: boolean; auto?: boolean; bare?: boolean; accept?: string[]; fromDraft?: DraftRef | null; supersedes?: DraftRef | null };
-  let { serviceKey, name, kind, label = W.declare, primary = false, auto = false, bare = false, accept, fromDraft = null, supersedes = null }: Props = $props();
+  let { serviceKey, name, kind, label: asked, primary = false, auto = false, bare = false, accept, fromDraft = null, supersedes = null }: Props = $props();
+  // R7-16 (RC37): a found offering, template or external system is brought in under its kind's one verb (data/flows/found.ts)
+  const label = $derived(asked ?? (kind === 'service' ? W.declare : FOUND_VERB[kind]));
   const takesOwner = $derived(kind === 'offering' || kind === 'external system');
   const takesVersion = $derived(kind === 'offering');
   let version = $state(nextVersion()), owner = $state(''), ownerOk = $state(true);
@@ -40,9 +43,9 @@
   });
   // an external system is owned by the team chosen here; an edited draft always saves a new draft (it supersedes one)
   const flow = createDeclareFlow({ kind: untrack(() => kind), name: untrack(() => name), body, owner: () => (kind === 'external system' ? owner.trim() : ''), supersedes: () => picked.supersedes });
-  const title = $derived(label === W.declare ? `${W.declare} ${name}` : `${label} of ${name}`);
+  const title = $derived(label === W.declare ? `${W.declare} ${name}` : label === FOUND_VERB.offering ? `Offer ${name}` : `${label} of ${name}`);
   // the change in one sentence, from the fields as they read now (the review reads the plan's own words under it)
-  const sentences = $derived<Sentence[]>([{ text: picked.fromDraft ? `Accept ${picked.fromDraft.tag} of ${name} as its declared contract` : kind === 'external system' ? `Take ownership of ${name} for team ${owner.trim() || '…'}; it stays an external system` : kind === 'offering' ? `Declare the offering ${name} ${version.trim()}${owner.trim() ? `, owned by team ${owner.trim()}` : ''}` : `Declare the ${kind} ${name}${picked.supersedes ? `, as a new draft that supersedes ${picked.supersedes.tag}` : ''}` }]);
+  const sentences = $derived<Sentence[]>([{ text: picked.fromDraft ? `Accept ${picked.fromDraft.tag} of ${name} as its declared contract` : kind === 'external system' ? `Take ownership of ${name} for team ${owner.trim() || '…'}; it stays an external system` : kind === 'offering' ? `Offer ${name} ${version.trim()} to teams${owner.trim() ? `, owned by team ${owner.trim()}` : ''}` : `Declare the ${kind} ${name}${picked.supersedes ? `, as a new draft that supersedes ${picked.supersedes.tag}` : ''}` }]);
   // R7-15: a claim names who owns an external system; it stays an external system its vendor runs, so its next step is
   // its own page (who calls it, now with a reviewer), never a service's "Deliver <name> <version>"
   const after = $derived(kind === 'external system' ? { text: `Open ${name}: changes to it now reach team ${owner.trim() || 'its owner'} for review; it stays an external system, never a service you deliver.`, href: `#/externals/${encodeURIComponent(name)}`, act: `Open ${name}` } : null);
@@ -70,7 +73,7 @@
   {#if takesVersion || takesOwner}<div class="form">{#if takesVersion}<label class="fld"><span>Version</span><input data-declf="version" bind:value={version} oninput={() => flow.reset()} autocomplete="off" spellcheck="false" aria-invalid={verWhy ? 'true' : undefined} aria-describedby="decl-ver-e"></label><p class="ferr" id="decl-ver-e" hidden={!verWhy}>{verWhy}</p>{/if}{#if takesOwner}<EntityPick kind="team" label="Owner" bind:value={owner} bind:ok={ownerOk} placeholder="the team that owns it" attrs={{ 'data-declf': 'owner' }} oninput={() => flow.reset()} />{/if}</div>{/if}
 {/snippet}
 {#snippet dlg()}
-  <h2 tabindex="-1">{label} <span class="more">{name}</span></h2>
+  <h2 tabindex="-1">{title}</h2>
   <ChangeFlow {flow} kind={kind === 'external system' ? 'service' : kind} {name} {home} {sentences} edit={fields} blocked={fieldWhy} ver={(flow.plans[0]?.c as { version?: string } | undefined)?.version ?? ''} {after} />
   <div class="actions"><button type="button" class="btn" data-dclose="1">Close</button></div>
 {/snippet}

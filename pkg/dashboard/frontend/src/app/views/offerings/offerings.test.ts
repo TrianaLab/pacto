@@ -355,7 +355,7 @@ describe('the catalog pages', () => {
     const fr = document.createElement('div'); document.body.append(fr);
     const frame = mount(Frame, { target: fr, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } });
     await settle();
-    expect(document.querySelector('.ph-actions [data-declare]')?.textContent).toBe('Declare');
+    expect(document.querySelector('.ph-actions [data-declare]')?.textContent, 'R7-16: a found offering is brought in under its one verb').toBe('Offer it');
     expect(document.querySelector('.ph-actions .code-btn')).not.toBeNull();
     expect(document.querySelector('.cost-sec')).toBeNull();
     const dq = <T extends Element>(x: string) => document.querySelector<T>(`[role=dialog] ${x}`);
@@ -430,7 +430,7 @@ describe('the catalog pages', () => {
     expect(document.body.textContent).not.toContain('No golden path named');
     unmount(app!); app = undefined; document.body.innerHTML = '';
     show('#/build/golden-paths/springboot-service', { gp: { inferred, audit: { events: [], total: 0 } } });
-    expect([...document.querySelectorAll('.ph-actions .btn')].map((b) => b.textContent?.trim())).toEqual(['Open in Backstage', 'Declare']);
+    expect([...document.querySelectorAll('.ph-actions .btn')].map((b) => b.textContent?.trim())).toEqual(['Open in Backstage', 'Offer it']);
     expect(document.querySelector('.ph-actions a.btn.primary')?.getAttribute('href')).toBe('#/build/new?goal=golden-path&step=1&use=springboot-service');
     frame.caps = caps;
   });
