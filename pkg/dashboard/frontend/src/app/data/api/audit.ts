@@ -73,7 +73,8 @@ export function proposalHref(e: AuditEvent): string {
 }
 // The status word of an event's signature: only a verified one is fine.
 export function audSigOf(e: AuditEvent): [tone: string, word: string] {
-  if (!e.dangling && e.verdict === 'verified') return ['ok', `verified by ${/^(repo|project_path):/.test(e.actor || '') ? e.actor : 'keyless ' + actorShort(e.actor)}`];
+  // R6-16: in plain words, who signed it, never "verified by keyless"
+  if (!e.dangling && e.verdict === 'verified') return ['ok', `verified: signed by ${/^(repo|project_path):/.test(e.actor || '') ? e.actor : actorShort(e.actor)}`];
   return sigOf(e);
 }
 // The chain objects: per registry repository and object, its revisions (events with no subject) oldest first and

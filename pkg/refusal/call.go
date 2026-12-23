@@ -48,6 +48,7 @@ func (r *Refusal) ForCommand(argv []string, takes func(flag string) bool) *Refus
 		words = append(words, ShellQuote(a))
 	}
 	r.CLI = Redact(strings.Join(append(words, "--"+flag, ShellQuote(Placeholder(arg))), " "))
+	r.Agent = AgentStep(r.CLI)
 	return r
 }
 
@@ -58,4 +59,12 @@ func ShellQuote(s string) string {
 		return s
 	}
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// Corrects sets r's next step to the one corrected call cli and mcp,
+// built from the caller's own arguments, with its agent form (AgentStep)
+// kept beside it: the one setter of a corrected call (unified audit RC18).
+func (r *Refusal) Corrects(cli, mcp string) *Refusal {
+	r.CLI, r.MCP, r.Agent, r.Corrected = Redact(cli), Redact(mcp), AgentStep(cli), true
+	return r
 }

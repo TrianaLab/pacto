@@ -46,17 +46,7 @@ export async function readRuns(o: { window: Window; metric: Metric; week?: numbe
   return cached(`runs:${JSON.stringify(query)}`, () => api.statsRecords(query));
 }
 
-// One figure of an object's Metrics strip (kit/Metrics.svelte): how many records a metric holds for one service or one
-// environment over 90 days. The object names its own scope, so the read is the whole fleet's (the server still keeps
-// to the viewer's view) and the run records it opens carry show=all.
-// services: a group's services (a team, domain or cluster page), comma-separated
-export const readObjFigure = (metric: Metric, service: string, environment: string, services = '') =>
-  cached(`objfig:${metric}:${service}:${environment}:${services}`, () => api.statsRecords({ window: '90d', metric, service: service || undefined, services: services || undefined, environment: environment || undefined, limit: 1 }).then((r) => r.total));
-
-// The typical lead time of one service (in one environment when env names it), from the same 90-day stats answer
-// Metrics reads (round 3 W09): the environment's own p50, else the chain-end group's; null when none joined
-export const readObjLeadTime = (service: string, env: string) =>
-  readStats('90d', service).then((st) => (env ? st.totals?.environments?.find((e) => e.environment === env)?.leadTime.p50Seconds : ((st.leadTimeGroups ?? []).find((g) => g.key === 'chain-end') ?? (st.leadTimeGroups ?? []).find((g) => g.key === 'all'))?.leadTime.p50Seconds) ?? null);
+// An object's own figures (kit/Metrics.svelte) read data/ax/metrics.ts (R6-06).
 
 // The Audit log page for the address's filters: the server filters, counts the facets and the per-day buckets, and pages
 // with a cursor. A filter the address names (reg, type, act, actor, obj, sig) maps onto the API's parameter.

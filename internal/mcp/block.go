@@ -156,33 +156,9 @@ func blockToolNames(b *BlockMode) []string {
 // blockGetDetails are the views pacto_block_get answers besides its summary.
 var blockGetDetails = []string{"schema", "input_schema", "setup", "code", "graph", "suite", "install", "consumers", "history"}
 
-// blockView is a block as the block tools answer it, the shape pacto block
-// list and pacto block get print with -o json.
-type blockView struct {
-	Kind   block.Kind   `json:"kind"`
-	Name   string       `json:"name"`
-	Ref    string       `json:"ref"`
-	Origin block.Origin `json:"origin,omitempty"`
-	Signer string       `json:"signer,omitempty"`
-	// Catalog, Publisher, Trust and Verdict say, for a catalog entry, the
-	// catalog it is listed in, who signed it, how this installation judges
-	// that publisher and the publisher's own suite verdict.
-	Catalog   string              `json:"catalog,omitempty"`
-	Publisher string              `json:"publisher,omitempty"`
-	Trust     string              `json:"trust,omitempty"`
-	Verdict   string              `json:"publisherVerdict,omitempty"`
-	Produces  []block.Output      `json:"produces,omitempty"`
-	Requires  []block.Requirement `json:"requires,omitempty"`
-	Setup     []string            `json:"setup,omitempty"`
-	// Values is a settings, agent access or placement declaration's values.
-	Values map[string]any `json:"values,omitempty"`
-}
-
-func viewOfBlock(b block.Block) blockView {
-	p := b.Provenance
-	return blockView{Kind: b.Kind, Name: b.Name, Ref: b.Ref.String(), Origin: p.Origin, Signer: p.Signer,
-		Catalog: p.Catalog, Publisher: p.Publisher, Trust: p.Trust, Verdict: p.Verdict, Produces: b.Produces, Requires: b.Requires, Values: b.Values()}
-}
+// blockView is a block as the block tools answer it, the one view pacto
+// block prints too (app.BlockView, unified audit R6-38).
+type blockView = app.BlockView
 
 type blockListArgs struct {
 	Kind         string `json:"kind"`
@@ -374,7 +350,8 @@ func registerBlockTools(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) 
 	addTool(server, &mcpsdk.Tool{
 		Name:        "pacto_block_get",
 		Annotations: readOnly(true),
-		Description: "Read one published block: its kind, outputs, requirements and setup providers. ref is its pinned reference (the ref field " +
+		Description: "Read one published block: its kind, parameters and their input schema, outputs, requirements and setup providers. " +
+			"The bare name of a whole-document kind (" + block.WholeDocumentKindList() + ") reads that kind's schema, with no registry. ref is its pinned reference (the ref field " +
 			"pacto_block_list answers) or <kind>/<name>, such as offering/postgresql, looked up in registry's organization index as pacto block get does. " +
 			"detail answers one view instead: schema (its fields, one page at a time in the schema's order, each with its type, bounds, default, " +
 			"deprecation, the field it binds to and its reference page; path narrows the page to one field and the fields under it, and a page's " +
@@ -658,7 +635,7 @@ func blockList(ctx context.Context, req *mcpsdk.CallToolRequest, bm *BlockMode, 
 	}{Blocks: []blockView{}, Partial: page.Partial, AsOf: page.AsOf, Limitations: page.Limitations, Hidden: page.Hidden,
 		PlannableKinds: plannableKinds(bm, a)}
 	for _, b := range page.Blocks {
-		out.Blocks = append(out.Blocks, viewOfBlock(b))
+		out.Blocks = append(out.Blocks, app.BlockRow(b))
 	}
 	if page.Next != "" {
 		out.NextCursor = fleet.EncodeCursor(page.Next, 0, digest)
@@ -811,9 +788,7 @@ func blockDetail(ctx context.Context, bm *BlockMode, req *mcpsdk.CallToolRequest
 	case "suite":
 		return map[string]any{"ref": ref, "suite": b.Suite}, nil
 	}
-	v := viewOfBlock(b)
-	v.Setup = idx.Providers
-	return v, nil
+	return app.BlockDetail(b, idx.Providers), nil
 }
 
 // pagedDetail says detail d pages with cursor and page_size.

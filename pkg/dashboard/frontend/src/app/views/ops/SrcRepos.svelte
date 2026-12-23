@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { callerWord, planWord, reposOf, type ReposAnswer } from '../../data/ax/reads.ts';
   // srcRepos() (#600 M16 phase 11): Data sources > Repositories, the repositories that publish contracts and whether their
   // CI calls Pacto (the repository kind, 508-S9), searchable and filtered from the address (?rq=, ?rf=).
   import Fig from '../../kit/Fig.svelte';
@@ -6,9 +7,7 @@
   import Filt from '../entity/Filt.svelte';
   import PagedList from '../../kit/PagedList.svelte';
   import Sw from '../../kit/Sw.svelte';
-  import { callerWord, planWord } from '../../data/api/arrives.ts';
   import { fmt, plural } from '../../kit/kit.ts';
-  import { reposOf, type ReposAnswer } from '../../data/api/home.ts';
   let { hash }: { hash: string } = $props();
   const p = $derived((void hash, new URLSearchParams(hash.split('?')[1] || '')));
   let repos = $state<ReposAnswer | null>(null);

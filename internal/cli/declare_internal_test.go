@@ -67,8 +67,9 @@ func TestDeclareCommandPlansWithoutYes(t *testing.T) {
 	var got app.DeclareRequest
 	out, _, err := runRoot(t, declareDeps(t, &got, declarePlanFixture(), nil, nil), nil, "block", "plan", "service", "--start", "workload:billing/invoices", "--dir", "drafts/invoices",
 		"--accept", "ledger", "--accept", "audit", "--namespace", "billing", "--max-items", "50", "--call-window", "2h")
-	want := planText + "nothing was written: run pacto block publish with the same arguments and --intent " + declareIntent + "\n" +
-		"or try it first in a temporary environment: save this plan with -o json as plan.json and run pacto block preview --plan plan.json --values '" + block.PreviewValuesJSON + "'\n"
+	want := planText + "nothing was written: a person runs pacto block publish with the same arguments and --intent " + declareIntent + "\n  an agent adds --draft --sign-key <agent key>, which writes a draft the person accepts\n" +
+		"or try it first in a temporary environment: save this plan with -o json as plan.json and run pacto block preview --plan plan.json --values '" + block.PreviewValuesJSON + "'\n" +
+		"  an agent runs pacto block preview --draft --sign-key <agent key> --plan plan.json --values '" + block.PreviewValuesJSON + "'\n"
 	if err != nil || out != want {
 		t.Fatalf("%v\n%s", err, out)
 	}
@@ -201,7 +202,7 @@ func TestDeclareCommandRefusalExitCodes(t *testing.T) {
 			_, _, err := runRoot(t, declareDeps(t, &got, nil, refused, fail), nil, args...)
 			var exit *ExitError
 			if err == nil || errors.As(err, &exit) || jsonExitOf(err).Code != 1 || err.Error() != string(code)+" happened" ||
-				!strings.HasSuffix(refused.Text(), "\n  Next: pacto block publish service --start workload:invoices --intent x") {
+				!strings.HasSuffix(refused.Text(), "\n  Next: pacto block publish service --start workload:invoices --intent x\n  An agent: pacto block publish --draft --sign-key <agent key> service --start workload:invoices --intent x") {
 				t.Fatalf("%s %v: %v", code, args, err)
 			}
 		}

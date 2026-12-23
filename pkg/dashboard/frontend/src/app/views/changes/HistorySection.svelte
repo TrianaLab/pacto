@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { sumOf, countWhere, listSaid } from '../../data/ax/figures.ts';
+  import { compareToken, type HistoryRead } from '../../data/ax/reads.ts';
   // historySection(): a contract's history at any length. The strip shows the whole span and brushes a
   // window; jump, the anchor chips and the filters narrow it; the window's revisions come grouped by major and minor,
   // newest first, a run of compatible patches folded, one page at a time. Then the compare of two revisions. Everything
@@ -8,7 +10,6 @@
   import CursorPager from '../../kit/CursorPager.svelte';
   import DrawStrip from './DrawStrip.svelte';
   import { fmt, plural, withQ, pathOf, q, G } from '../../kit/kit.ts';
-  import { compareToken, type HistoryRead } from '../../data/api/changes.ts';
   import type { HistoryWindow } from '../../../lib/api.ts';
   import { nav } from '../../ui.svelte.ts';
 
@@ -22,7 +23,7 @@
   const base = $derived(`#/services/${encodeURIComponent(name)}/contract`);
   const day = (iso?: string) => (iso || '').slice(0, 10);
   const bins = $derived(full.bins ?? []);
-  const nBrk = $derived(bins.reduce((s, c) => s + (c.breaking ?? 0), 0)), nHeld = $derived(bins.reduce((s, c) => s + (c.held ?? 0), 0)), nUnk = $derived(bins.reduce((s, c) => s + (c.unknown ?? 0), 0));
+  const nBrk = $derived(sumOf(bins, (c) => c.breaking)), nHeld = $derived(sumOf(bins, (c) => c.held)), nUnk = $derived(sumOf(bins, (c) => c.unknown));
   const an = $derived(full.anchors ?? {});
   const running = $derived(full.running ?? []);
   // what the compare form calls a running revision: running in <environment> when a source names it, else its version
@@ -91,8 +92,8 @@
   <DrawStrip {name} {full} a={read.a} b={read.b} />
   <div class="hnav"><form class="hjump" data-hjump={name} onsubmit={jump}><input name="j" type="search" list="jump-{name}" placeholder="Jump to a version, digest, signer or date" aria-label="Jump to a revision"><datalist id="jump-{name}">{#each jumpTo as [v, t] (v)}<option value={v}>{t}</option>{/each}</datalist></form>{#each chips as [l, v] (l)}<a class="chipl" href={withQ(pathOf(), { j: v, hl: v, gx: grp(v!), hw: '', hc: '' })}>{l}</a>{/each}</div>
   <div class="hnav"><label class="chk"><input type="checkbox" data-hf="fb" checked={fb} onchange={(e) => filt('fb', e.currentTarget.checked ? '1' : '')}> Only breaking and unknown</label><label>Signed by <select data-hf="fs" onchange={(e) => filt('fs', e.currentTarget.value)}><option value="">anyone</option>{#each signers as s (s)}<option selected={s === fs}>{s}</option>{/each}</select></label>{#if bins.length}<label>From <input type="text" inputmode="numeric" placeholder="YYYY-MM-DD" data-hd="from" value={day(bins[read.a]?.start)} onchange={dates}></label><label>to <input type="text" inputmode="numeric" placeholder="YYYY-MM-DD" data-hd="to" value={day(bins[read.b]?.end)} onchange={dates}></label>{/if}<span class="more">{bins.length ? `Window ${day(bins[read.a]?.start)} – ${day(bins[read.b]?.end)}` : 'Undated: no source says when it read these revisions'} · {fmt(win.matching)} of {fmt(full.revisions)}{win.matching !== full.revisions ? ' match the window and filters' : ''}</span></div>
-  <div class="vgroups" role="list" aria-label="Revisions grouped by major and minor">{#each groups as g (g.label)}{@const S = [...(g.steps ?? [])].reverse()}{@const brk = S.filter((h) => h.class === 'breaking').length}{@const unk = S.filter((h) => h.class === 'unknown' || h.class === 'potential').length}{@const open = gx.has(g.label) || pin.has(g.label) || groups.length <= 2}{@const count = S.reduce((s, h) => s + (h.folded || 1), 0)}<div role="listitem" class="vg {open ? 'open' : ''}"><a class="vgh" href={withQ(pathOf(), { gx: (open ? [...gx, ...pin].filter((x) => x !== g.label) : [...gx, ...pin, g.label]).join(',') || 'none' })} aria-expanded={open}><span class="vgt">{g.label.split('.')[0]}.x › {g.label}</span><span class="more">{plural(count, count === 1 ? 'revision' : 'patch', 'patches')}{S[0]?.at ? ` · ${day(S[0].at)} – ${day(S.at(-1)?.at)}` : ' · undated'}</span><span class="pp">{#if brk}<span class="pill e">✕ {brk}</span>{/if}{#if unk}<span class="pill w">? {unk}</span>{/if}</span><span class="vgx">{open ? 'Collapse' : 'Expand'}</span></a>{#if open}<div class="vrow">{#each S as h, i (h.key)}{#if h.folded && h.folded >= 2}<span class="vlink vl2-ok"><span class="g g-ok">✓</span></span><a class="vfold" href={vHref(h.version || h.key)}><b>{h.folded} compatible patches</b><span class="more">{h.version} – {h.through?.version}</span></a>{:else}{@render step(h, i > 0)}{/if}{/each}</div>{/if}</div>{:else}<div class="empty"><b>No revision in this window matches</b>Widen the window or clear the filters.</div>{/each}</div>
-  <CursorPager k="hc" text="{plural(groups.length, 'group')} on this page" label="groups" newer={!!p.get('hc')} older={win.nextCursor || ''} go={(c) => filt('hc', c)} />
+  <div class="vgroups" role="list" aria-label="Revisions grouped by major and minor">{#each groups as g (g.label)}{@const S = [...(g.steps ?? [])].reverse()}{@const brk = countWhere(S, (h) => h.class === 'breaking')}{@const unk = countWhere(S, (h) => h.class === 'unknown' || h.class === 'potential')}{@const open = gx.has(g.label) || pin.has(g.label) || groups.length <= 2}{@const count = sumOf(S, (h) => h.folded || 1)}<div role="listitem" class="vg {open ? 'open' : ''}"><a class="vgh" href={withQ(pathOf(), { gx: (open ? [...gx, ...pin].filter((x) => x !== g.label) : [...gx, ...pin, g.label]).join(',') || 'none' })} aria-expanded={open}><span class="vgt">{g.label.split('.')[0]}.x › {g.label}</span><span class="more">{plural(count, count === 1 ? 'revision' : 'patch', 'patches')}{S[0]?.at ? ` · ${day(S[0].at)} – ${day(S.at(-1)?.at)}` : ' · undated'}</span><span class="pp">{#if brk}<span class="pill e">✕ {brk}</span>{/if}{#if unk}<span class="pill w">? {unk}</span>{/if}</span><span class="vgx">{open ? 'Collapse' : 'Expand'}</span></a>{#if open}<div class="vrow">{#each S as h, i (h.key)}{#if h.folded && h.folded >= 2}<span class="vlink vl2-ok"><span class="g g-ok">✓</span></span><a class="vfold" href={vHref(h.version || h.key)}><b>{h.folded} compatible patches</b><span class="more">{h.version} – {h.through?.version}</span></a>{:else}{@render step(h, i > 0)}{/if}{/each}</div>{/if}</div>{:else}<div class="empty"><b>No revision in this window matches</b>Widen the window or clear the filters.</div>{/each}</div>
+  <CursorPager k="hc" text="{listSaid(groups, 'group')} on this page" label="groups" newer={!!p.get('hc')} older={win.nextCursor || ''} go={(c) => filt('hc', c)} />
 </Fig>
 {#snippet cmpAnswer()}Pick A and B with the A/B buttons, Shift+click, Shift+arrow keys or the two type-ahead fields, which also accept running in production, latest and last breaking. {#if ca}A is <b>{ca}</b>{#if cb}, B is <b>{cb}</b>{:else}; now pick B{/if}.{/if}{/snippet}
 <Fig question={COMPARE_VIEW} answer={cmpAnswer} long>

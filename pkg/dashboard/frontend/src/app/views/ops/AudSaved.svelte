@@ -6,8 +6,9 @@
   import { toast } from '../../ui.svelte.ts';
   import { validation } from '../../kit/validation.ts';
   type View = { n: string; h: string };
-  let { views, auto = '', filtered = true, onsave, onrename, onremove, onrestore }: {
-    views: View[];
+  // cur: the address a view saved now would keep: the saved view it equals is marked as the one shown (R6-40)
+  let { views, auto = '', filtered = true, cur = '', onsave, onrename, onremove, onrestore }: {
+    views: View[]; cur?: string;
     // auto: the name made of the filters, used when the field is empty; filtered: the log shows fewer than every event
     auto?: string; filtered?: boolean;
     onsave?: (name: string) => void; onrename?: (from: string, to: string) => void; onremove?: (n: string) => void; onrestore?: (v: View, at: number) => void;
@@ -37,12 +38,13 @@
   }
 </script>
 
-<div class="actions aud-sv"><label class="fld"><span>View name</span><input data-aud-name placeholder={auto} bind:value={vname} autocomplete="off" spellcheck="false" aria-invalid={tried && !v.ok ? 'true' : undefined} aria-describedby={tried && !v.ok ? 'aud-sv-why' : undefined} onkeydown={(e) => e.key === 'Enter' && save()}></label><button type="button" class="btn" data-aud-save="1" aria-disabled={!v.ok ? 'true' : undefined} onclick={save}>Save this view</button>{#if !v.ok && (tried || !filtered)}<span class="more" id="aud-sv-why" role={tried ? 'alert' : undefined}>{v.why}</span>{/if}</div>
-{#if views.length}<nav class="chips aud-saved" aria-label="Saved views">{#each views as x (x.n)}{#if editing === x.n}<input class="chip" value={x.n} aria-label="Rename the saved view {x.n}" aria-invalid={err ? 'true' : undefined} autocomplete="off" {@attach (el) => el.focus()} onkeydown={(e) => { if (e.key === 'Enter') done(x.n, e.currentTarget.value); else if (e.key === 'Escape') { editing = ''; err = ''; } }} onblur={(e) => done(x.n, e.currentTarget.value)}>{:else}<span class="aud-sv-one"><a class="chip" href={x.h} title={x.n}>{x.n}</a><button type="button" class="icon-btn" data-savedren={x.n} aria-label="Rename the saved view {x.n}" onclick={() => (editing = x.n)}>✎</button><button type="button" class="icon-btn" data-savedrm={x.n} aria-label="Remove the saved view {x.n}" onclick={() => remove(x)}>✕</button></span>{/if}{/each}{#if err}<span class="ferr" role="alert">{err}</span>{/if}</nav>{/if}
+<div class="actions aud-sv"><label class="fld"><span>View name</span><input data-aud-name placeholder={auto} bind:value={vname} autocomplete="off" spellcheck="false" aria-invalid={tried && !v.ok ? 'true' : undefined} aria-describedby={tried && !v.ok ? 'aud-sv-why' : undefined} onkeydown={(e) => e.key === 'Enter' && save()}></label><button type="button" class="btn" data-aud-save="1" aria-disabled={!v.ok ? 'true' : undefined} onclick={save}>Save this view</button>{#if !v.ok && (tried || !filtered || vname.length > 60)}<span class="more" id="aud-sv-why" role={tried ? 'alert' : undefined}>{v.why}</span>{/if}</div>
+{#if views.length}<nav class="chips aud-saved" aria-label="Saved views">{#each views as x (x.n)}{#if editing === x.n}<input class="chip" value={x.n} aria-label="Rename the saved view {x.n}" aria-invalid={err ? 'true' : undefined} autocomplete="off" {@attach (el) => el.focus()} onkeydown={(e) => { if (e.key === 'Enter') done(x.n, e.currentTarget.value); else if (e.key === 'Escape') { editing = ''; err = ''; } }} onblur={(e) => done(x.n, e.currentTarget.value)}>{:else}<span class="aud-sv-one"><a class="chip" href={x.h} title={x.n} aria-current={x.h === cur ? 'page' : undefined} data-saved-active={x.h === cur ? '1' : undefined}>{x.n}</a><button type="button" class="icon-btn" data-savedren={x.n} aria-label="Rename the saved view {x.n}" onclick={() => (editing = x.n)}>✎</button><button type="button" class="icon-btn" data-savedrm={x.n} aria-label="Remove the saved view {x.n}" onclick={() => remove(x)}>✕</button></span>{/if}{/each}{#if err}<span class="ferr" role="alert">{err}</span>{/if}</nav>{/if}
 
 <style>
   /* V44: a long saved-view name never widens the page (905 px at 390): the chip truncates, its title holds the full name */
   .aud-saved { flex-wrap: wrap; max-width: 100%; }
   .aud-sv-one { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; }
   .aud-sv-one .chip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 24ch; }
+  .aud-sv-one .chip[aria-current] { border-color: var(--c-accent); color: var(--c-accent); font-weight: var(--weight-medium); }
 </style>

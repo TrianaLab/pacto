@@ -37,7 +37,8 @@ attached: routed by bob@acme.com (ghcr.io/acme/reports@sha256:cd): waiting for t
 attached: counted by ana@acme.com (ghcr.io/acme/reports@sha256:ef)
 note: no installation signer policy was read; acceptances judged with public-good issuers
 intent: ` + declareIntent + `
-nothing was written: run pacto block publish with the same arguments and --intent ` + declareIntent + `
+nothing was written: a person runs pacto block publish with the same arguments and --intent ` + declareIntent + `
+  an agent adds --draft --sign-key <agent key>, which writes a draft the person accepts
 `
 
 func TestAcceptDryRunPrintsPlan(t *testing.T) {

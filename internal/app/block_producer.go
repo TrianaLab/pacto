@@ -18,6 +18,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/orgindex"
 	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/publish"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
@@ -414,5 +415,18 @@ func (s *Service) SeedProducer(ctx context.Context, signer publish.Signer, regis
 	if err == nil {
 		err = reg.Tag(ctx, repo, digest, d.Version)
 	}
+	if err == nil {
+		s.indexProducer(ctx, repo, d.Version, digest)
+	}
 	return block.Ref{Repo: repo, Version: d.Version, Digest: digest}, err
+}
+
+// indexProducer writes the organization index entry of the producer
+// published at repo, so pacto block list --kind producer lists every
+// producer pacto block get producer/<name> reads (unified audit R6-37,
+// RC71). Like any index write it never changes the publish's outcome; the
+// fleet's index readers leave producer entries out (splitProducers).
+func (s *Service) indexProducer(ctx context.Context, repo, version, digest string) {
+	c := &contract.Contract{Service: contract.Service{Name: repo[strings.LastIndex(repo, "/")+1:], Version: version}}
+	_ = s.keepIndexEntry(ctx, &contract.Bundle{Contract: c}, repo+":"+version, digest, orgindex.Publisher{}, "")
 }

@@ -32,6 +32,7 @@ func Readable(n Note) Note {
 func (n Note) Redacted() Note {
 	n.Path, n.Message, n.Next = refusal.Redact(n.Path), refusal.Redact(n.Message), refusal.Redact(n.Next)
 	n.Command, n.Person = refusal.Redact(n.Command), refusal.Redact(n.Person)
+	n.Agent = refusal.AgentStep(n.Command) // every rendered note carries the agent's form beside the person's (unified audit R6-17)
 	return n
 }
 

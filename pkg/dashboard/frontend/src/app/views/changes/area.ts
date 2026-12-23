@@ -1,11 +1,12 @@
 // The changes area (#600, phase M6): #/changes (Check a change), #/services/<name>/changes and #/externals/<name>/changes.
 // load reads everything the page shows before it renders; the page itself only draws.
+import { serviceCode, readEntityDetail } from '../../data/ax/reads.ts';
 import { page, type Route } from '../../router.ts';
 import { pageParam } from '../../kit/kit.ts';
-import { api } from '../../../lib/api.ts';
+
 import { cached } from '../../data/core.ts';
 import * as D from '../../data/api/changes.ts';
-import { serviceCode } from '../../data/api/entity.ts';
+
 import { chgHref } from './changes.ts';
 import ViewExtChanges from './ViewExtChanges.svelte';
 import SvcChanges from './SvcChanges.svelte';
@@ -14,7 +15,7 @@ const PAGE = 50;
 
 // The reference a revision was read from (oci://...); '' when the revision names none
 async function refOf(key: string): Promise<string> {
-  const d = await cached(`det:revision:${key}`, () => api.fleetEntityDetail('revision', key)).catch(() => null);
+  const d = await cached(`det:revision:${key}`, () => readEntityDetail('revision', key)).catch(() => null);
   const id = d && 'revision' in d ? (d.revision as { identity?: { requestedRef?: string; resolvedRef?: string } }).identity : undefined;
   return id?.requestedRef || id?.resolvedRef || '';
 }
@@ -83,7 +84,9 @@ export const pages = [
       ]);
       // the CLI line names the two revisions by the references Pacto read them from, never a placeholder
       const refs = pair ? await Promise.all(pair.map((x) => refOf(x.key))) : [];
-      return { changes: { svc, revs, pair, mode, rev, imp, landed, code, page, refs } };
+      // R6-26 (RC56): the tab leads with what changed, the one compare component's answer for the same pair
+      const cmp = pair ? await D.compareOf(svc.name, pair[0].v, pair[1].v).catch(() => null) : null;
+      return { changes: { svc, revs, pair, mode, rev, imp, landed, code, page, refs, cmp } };
     },
   }),
 ];

@@ -258,7 +258,7 @@ Building is choosing how deep to go: level 1 is the service, level 2 an offering
     pacto block plan offering/&lt;name&gt; --set 'allowedAccounts=["&lt;account&gt;"]' --registry &lt;registry&gt;
 
   Add an environment from an offering (platform plane):
-    pacto block plan service/&lt;service&gt; --set 'add_environments=[{"name":"&lt;name&gt;","offering":{"ref":"<environment offering>","compatibility":"&lt;range&gt;"}}]' --registry &lt;registry&gt;, publish it, then pacto block plan environment-offering/&lt;name&gt; --registry &lt;registry&gt;
+    pacto block plan service/&lt;service&gt; --set 'add_environments=[{"name":"&lt;name&gt;","offering":{"ref":"<environment offering>","compatibility":"&lt;range&gt;","values":{"class":"vcluster-small"}}}]' --registry &lt;registry&gt;, publish it, then pacto block plan environment-offering/&lt;name&gt; --registry &lt;registry&gt;
     Note: a service declares the environment first; until one does, its plan is refused EnvironmentNotDeclared.
 
   Change a Stage, its gates or its approvals (platform plane):
@@ -363,7 +363,8 @@ never a credential. --detail consumers pages who uses any revision of the
 block, each with the revision it was made from; --detail history pages its
 published versions with their digests, newest first. The bare name of a
 whole-document kind (settings, policy, agent-access, ladder, placement, catalog or stage) reads that
-kind's own document, with no registry.
+kind's schema: the fields its document takes, with their tiers, read with
+no registry, the same on pacto_block_get.
 
 ```
 pacto block get <oci://repo:version@digest | kind/name> [flags]

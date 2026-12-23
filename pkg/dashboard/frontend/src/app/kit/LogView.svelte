@@ -1,23 +1,23 @@
 <script lang="ts">
+  import { readLogs } from '../data/ax/reads.ts';
   // The newest lines of each pod of a service (cold test 13 C16), read as the person through GET /api/delivery/logs, so a
   // temporary environment and a service are tried from the dashboard and not only through kubectl. Read again reads them
   // once more; nothing streams on its own.
   import { untrack } from 'svelte';
-  import { api } from '../../lib/api.ts';
   import { whyText } from '../data/errors.ts';
   import Waiting from './Waiting.svelte';
   import { localStamp } from './kit.ts';
 
   // since: when the environment started (RFC 3339), '' when unknown: lines stamped before it are left out (cold test 15 C11)
   let { ns, svc, since = '' }: { ns: string; svc: string; since?: string } = $props();
-  let r = $state<Awaited<ReturnType<typeof api.deliveryLogs>> | null>(null);
+  let r = $state<Awaited<ReturnType<typeof readLogs>> | null>(null);
   let why = $state('');
   let busy = $state(false);
   let seq = 0;
   async function read() {
     const n = ++seq;
     busy = true;
-    try { const x = await api.deliveryLogs(ns, svc); if (n === seq) { r = x; why = ''; } } catch (e) { if (n === seq) why = whyText(e); } finally { if (n === seq) busy = false; }
+    try { const x = await readLogs(ns, svc); if (n === seq) { r = x; why = ''; } } catch (e) { if (n === seq) why = whyText(e); } finally { if (n === seq) busy = false; }
   }
   $effect(() => { void ns; void svc; untrack(() => void read()); });
   const unread = $derived(why || r?.why || '');

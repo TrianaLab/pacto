@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { registryRead, registriesRead, listSaid } from '../../data/ax/figures.ts';
+  import { AUD_PER, AUD_RANGES, AUD_KEYS, exportAudit, auditQuery, scopeLifted } from '../../data/ax/reads.ts';
   // viewAudit(): every artifact and referrer Pacto stored, from get-audit. The server filters, counts the
   // facets and the days and pages the stream; the chain view and a zoomed event read one wide page of the same filters.
   // A registry Pacto cannot read is Unknown: its events are not counted, and missing means unknown, never none.
@@ -18,7 +20,6 @@
   import { ago } from './ops.ts';
   import { toast, openDialog, closeDialog } from '../../ui.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
-  import { AUD_PER, AUD_RANGES, AUD_KEYS, exportAudit, auditQuery, scopeLifted } from '../../data/api/ops.ts';
   import { zoomUnder, zoomOutKey, audFile, audIso, kindWord, actWord, type AuditPage, type AuditEvent } from './ops.ts';
   import type { Route } from '../../router.ts';
 
@@ -60,7 +61,10 @@
   const readSaved = (): { n: string; h: string }[] => { try { return JSON.parse(localStorage.getItem(SAVE) || '[]'); } catch { return []; } };
   let saved = $state(readSaved());
   // the view's name: what the person types, else one made of its filters (unified audit round 1, U38: Save has a name field)
-  const autoName = $derived([...sel('act').map(actWord), ...sel('type').map(kindWord), ...sel('reg'), ...sel('actor'), ...sel('obj'), range === 'custom' ? rangeTxt : AUD_RANGES.find((r) => r[0] === range)?.[1]].filter(Boolean).join(' · ') || 'Everything');
+  // R6-40: the name a view is offered names every filter it keeps (the environment, the signature, the search and a group's
+  // scope too), so a view saved under it never reads as fewer filters than it applies
+  const autoName = $derived([p.get('scope') ?? '', ...sel('act').map(actWord), ...sel('type').map(kindWord), ...sel('reg'), ...sel('actor'), ...(p.get('scope') ? [] : sel('obj')), ...sel('env'), ...sel('sig').map((s) => `signature ${s}`), (p.get('q') || '').trim() ? `“${(p.get('q') || '').trim()}”` : '', range === 'custom' ? rangeTxt : AUD_RANGES.find((r) => r[0] === range)?.[1]].filter(Boolean).join(' · ') || 'Everything');
+  const curView = $derived((void route, withQ('#/audit', { focus: '', ap: '' })));
   function save(n: string) {
     const h = withQ('#/audit', { focus: '', ap: '' });
     const was = saved.find((v) => v.n === n);
@@ -114,10 +118,11 @@
 {#snippet shown()}{#if chainV && !unk}<AudChain events={wide?.events ?? []} more={!!wide?.next} {route} />{:else}{@render stream()}{/if}{/snippet}
 
 <svelte:window onresize={zoomUnder} onkeydown={(e) => zoomOutKey(e, !!ev)} />
-{#snippet mid()}{#if scopeLifted(p)}<span class="more" data-aud-scope-lifted>Every team's events about {(p.get('obj') ?? '').split(',').join(', ')}</span>{:else}<ShowChip {teams} row={false} />{/if}{/snippet}
-<PageHeader title="Audit log" n="Who changed what, where and when." asOf={page.asOf} {code} {actions} {mid} /><AudSaved views={saved} auto={autoName} filtered={autoName !== 'Everything' || !!p.get('q') || !!p.get('env') || !!p.get('sig')} onsave={save} onrename={rename} onremove={unsave} onrestore={restore} />
+<!-- R6-16 (RC33): a group's log (a domain's 33 services) is one chip naming the group, never one per member -->
+{#snippet mid()}{#if p.get('scope')}<span class="fchip" data-aud-scope>{p.get('scope')}</span>{:else if scopeLifted(p)}<span class="more" data-aud-scope-lifted>Every team's events about {(p.get('obj') ?? '').split(',').join(', ')}</span>{:else}<ShowChip {teams} row={false} />{/if}{/snippet}
+<PageHeader title="Audit log" n="Who changed what, where and when." asOf={page.asOf} {code} {actions} {mid} /><AudSaved views={saved} cur={curView} auto={autoName} filtered={autoName !== 'Everything' || !!p.get('q') || !!p.get('env') || !!p.get('sig')} onsave={save} onrename={rename} onremove={unsave} onrestore={restore} />
 <AudStrip {page} {lo} {hi} {rangeTxt} />
 <TimelineFilters {page} q={p} events={page.events ?? []}>{#snippet extra()}<p class="more aud-chainl"><a href={wq('#/audit', { view: chainV ? '' : 'chain', focus: '', ap: '', cp: '' })} data-aud-chain="1">{chainV ? 'Back to the list' : 'Chain view'}</a> {chainV ? '' : 'the signature chain of every object, for auditors'}</p>{/snippet}</TimelineFilters>{#if range === 'custom'}<div class="aud-f"><span class="aud-cust"><label class="fld"><span>From</span><input type="datetime-local" data-f="from" value={audIso(new Date(lo))} onchange={(e) => setF('from', e.currentTarget.value)}></label><label class="fld"><span>To</span><input type="datetime-local" data-f="to" value={audIso(new Date(Math.min(hi, Date.now())))} onchange={(e) => setF('to', e.currentTarget.value)}></label></span></div>{/if}
-<p class="more aud-comp" title={regs.map((r) => `${r.registry}: ${r.state === 'read' ? `${fmt(r.events)} events` : 'Unknown'}`).join('\n')}>Reading {regs.length - down.length} of {plural(regs.length, 'registry', 'registries')}{#each down as d (d.registry)}{' · '}<span>{d.registry} · Unknown{d.asOf ? `: unreachable since ${localStamp(d.asOf).slice(11, 16)}` : ''}; its events are not counted</span>{/each}</p>
+<p class="more aud-comp" title={regs.map(registryRead).join('\n')}>Reading {registriesRead(regs)} of {listSaid(regs, 'registry', 'registries')}{#each down as d (d.registry)}{' · '}<span>{d.registry} · Unknown{d.asOf ? `: unreachable since ${localStamp(d.asOf).slice(11, 16)}` : ''}; its events are not counted</span>{/each}</p>
 <!-- Back to the list is the filters' one chain toggle (aud-chainl) -->{#if ev}<div class="mt-wrap zoomed aud-zoom"><div class="mt-zoomc"><div class="aud-under" aria-hidden="true" data-vqa-overlay="1" inert>{@render shown()}</div><AudCard e={ev} wide={wide?.events ?? []} {chainZ} /></div></div>{:else}{@render shown()}{/if}
 <Cli s={cmd} mcp="pacto_fleet_audit" />

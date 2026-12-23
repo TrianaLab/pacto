@@ -1,6 +1,7 @@
 // The ops area (#600, phase M9): Metrics with its run records, the Audit log, Data sources and the cluster pages, as the
 // router picks viewMetrics, viewRuns, viewAudit, the Data sources pages and viewCluster. Each page's load reads
 // what it shows before it renders.
+import { readStats, readRuns, readCost, costBy, costWindow, windowOf, METRICS, auditQuery, readAuditPage, readAuditWide, readAudit, readSources, readEvidence, readClusterInstall, type Metric, type AuditPage, readAuditAbout, type AuditEvent, readTeams, fleetMapRead, scopeQuery } from '../../data/ax/reads.ts';
 import ViewMetrics from './ViewMetrics.svelte';
 import ViewRuns from './ViewRuns.svelte';
 import ViewAudit from './ViewAudit.svelte';
@@ -10,15 +11,15 @@ import ViewSource from './ViewSource.svelte';
 import ViewConnect from './ViewConnect.svelte';
 import { pageParam } from '../../kit/kit.ts';
 import { page, type Route } from '../../router.ts';
-import { readStats, readRuns, readCost, costBy, costWindow, windowOf, METRICS, auditQuery, readAuditPage, readAuditWide, readAudit, readSources, readEvidence, readClusterInstall, type Metric, type AuditPage } from '../../data/api/ops.ts';
-import { readAuditAbout, type AuditEvent } from '../../data/api/audit.ts';
+
+
 import type { AuditQuery } from '../../../lib/api.ts';
-import { readTeams } from '../../data/api/fleet.ts';
+
 import { frame } from '../../data/frame.svelte.ts';
 import { bucketLabels } from './ops.ts';
 import { scope, showTeams } from '../../kit/scope.ts';
-import { fleetMapRead } from '../../data/api/map.ts';
-import { scopeQuery } from '../../data/api/home.ts';
+
+
 
 // A host without a run records repository answers no Metrics: the page says so instead of asking.
 const statsOn = () => frame.caps?.stats !== false;

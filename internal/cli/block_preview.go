@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -276,7 +277,7 @@ func printPreview(cmd *cobra.Command, v *viper.Viper, output string, pv block.Pr
 	var err error
 	pv.Steps = block.DraftTagged(pv.Steps, publish.DraftPrefix)
 	if i := slices.IndexFunc(pv.Steps, func(s block.PublishStep) bool { return s.Status == block.StepFailed }); i >= 0 {
-		err = fmt.Errorf("%s/%s failed: %s: discard what published with --discard, then preview again", pv.Steps[i].Kind, pv.Steps[i].Name, pv.Steps[i].Error)
+		err = errors.New(block.FailedStepNext(pv.Steps, i, "--discard", "preview again"))
 	}
 	pv = pv.AsAnswered()
 	if blockJSON(v, output) {

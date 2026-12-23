@@ -180,14 +180,19 @@ func capabilities(ctx context.Context, req *mcpsdk.CallToolRequest, a Authoring,
 		out.Modes = append(out.Modes, "publish")
 		writes = append(writes, "pacto_publish, which pushes to the registry")
 	}
-	if localWrites(m) {
+	out.Installation = q.Installation(in)
+	// the block tools write only at a registry: writes reads the registry
+	// this answer names, never true beside registry null (unified audit R6-38)
+	reg, _ := registryOf(m, out.Installation)
+	if localWrites(m) && reg != nil {
 		writes = append(writes, "the block tools, whose every write is a draft a person accepts")
 	}
 	out.Writes, out.WritesReason = len(writes) > 0, "this server exposes no write tool to you"
 	if out.Writes {
 		out.WritesReason = "you may write with " + strings.Join(writes, ", ")
+	} else if localWrites(m) {
+		out.WritesReason = "the block tools write drafts a person accepts only at a registry, and this server knows none: pass registry on each call"
 	}
-	out.Installation = q.Installation(in)
 	whatToAsk(&out, m)
 	out.ToolFamilies = ToolFamilyModes()
 	return out, nil
@@ -272,7 +277,7 @@ func deref(p *string) string {
 // write on a server with modes m that answered out.
 func writesSummary(m Modes, out capabilitiesAnswer) string {
 	var may []string
-	if localWrites(m) {
+	if localWrites(m) && out.Registry != nil {
 		may = append(may, "block drafts a person accepts")
 	}
 	if m.publish {

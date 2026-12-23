@@ -1,6 +1,8 @@
 package block
 
 import (
+	"cmp"
+	"encoding/json"
 	"maps"
 	"regexp"
 	"slices"
@@ -54,12 +56,59 @@ func withoutKey(r *refusal.Refusal, spec KindSpec, c Change, key string) *refusa
 	if closest != "" && e.Set[closest] == nil {
 		e.Set[closest] = e.Set[key]
 	}
+	value := e.Set[key]
 	delete(e.Set, key)
 	c.Edit = &e
-	call := CallOf(c, nil)
 	r = r.WithClosest(closest)
-	r.CLI, r.MCP, r.Corrected = call.CLI, call.MCP, true
-	return r
+	if noOp(c) {
+		// the call without the key plans nothing: name where the key is
+		// set instead, never a plan that does nothing (unified audit R6-17)
+		return elsewhere(r, c, key, value)
+	}
+	call := CallOf(c, nil)
+	return r.Corrects(call.CLI, call.MCP)
+}
+
+// noOp reports whether c, a change with no start, changes nothing: no
+// edit, no owner, version or action.
+func noOp(c Change) bool {
+	e := c.Edit
+	return c.Start == nil && c.Owner == "" && c.Version == "" && c.Action == "" &&
+		(e == nil || len(e.Set) == 0 && len(e.Values) == 0 && len(e.Environments) == 0 && len(e.Reset) == 0 &&
+			len(e.Accept) == 0 && len(e.Overlay) == 0 && e.Block == nil && e.Vulnerability == nil)
+}
+
+// parameterKey is an offering's parameters.<field>[.<rest>]: a field
+// consumers fill, which the interface the offering implements declares.
+var parameterKey = regexp.MustCompile(`^parameters\.(` + segment + `)(?:\.(.+))?$`)
+
+// elsewhere is r, the refusal of key on c's kind, with its next step where
+// key is set: a parameter's default on the interface the offering
+// implements (core.properties.<field>), the kind whose edit paths list it,
+// else a read of c's schema, which lists every field it takes.
+func elsewhere(r *refusal.Refusal, c Change, key string, value any) *refusal.Refusal {
+	registry := cmp.Or(c.Registry, refusal.RegistryPlaceholder)
+	if m := parameterKey.FindStringSubmatch(key); m != nil && c.Kind == KindOffering {
+		v := value
+		if m[2] != "" {
+			v = map[string]any{m[2]: value}
+		}
+		call := CallOf(Change{Kind: KindInterface, Name: "<interface>", Registry: c.Registry}, map[string]any{"core.properties." + m[1]: v})
+		r.Message += "; a field consumers fill, and its default, is the interface's: set core.properties." + m[1] +
+			" (its type, default and x-pacto-tier) on the interface the offering implements"
+		return r.Corrects(call.CLI, call.MCP)
+	}
+	for _, spec := range Kinds() {
+		if spec.Kind != c.Kind && slices.ContainsFunc(spec.EditPaths, func(p string) bool { return pathMatches(p, key) }) {
+			call := CallOf(Change{Kind: spec.Kind, Name: "<" + string(spec.Kind) + ">", Registry: c.Registry}, map[string]any{key: value})
+			r.Message += "; " + key + " is set on " + A(spec.Kind)
+			return r.Corrects(call.CLI, call.MCP)
+		}
+	}
+	ref := string(c.Kind) + "/" + cmp.Or(c.Name, "<name>")
+	mcp, _ := json.Marshal(map[string]string{"ref": ref, "detail": "schema", "registry": registry})
+	return r.Corrects("pacto block get "+shellQuote(ref)+" --detail schema --registry "+registry,
+		"pacto_block_get "+strings.NewReplacer(`\u003c`, "<", `\u003e`, ">").Replace(string(mcp)))
 }
 
 // editPathsWhy names the paths a kind's change sets, or that it sets none.

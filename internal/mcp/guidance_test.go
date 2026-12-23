@@ -51,11 +51,22 @@ func TestCapabilitiesRestartAs(t *testing.T) {
 // TestCapabilitiesSayWritesInOneSentence (cold test r3 C14): writes,
 // caller.proposesDelivery and a null registry read as one sentence.
 func TestCapabilitiesSayWritesInOneSentence(t *testing.T) {
-	got, _ := capabilitiesOf(t, Authoring{}, defaultModes())["writesSummary"].(string)
-	for _, want := range []string{"You may write block drafts", "you may not propose or cancel delivery operations", "no registry"} {
+	// with no registry the block tools write nothing until a call names one:
+	// writes is false beside registry null (unified audit R6-38)
+	caps := capabilitiesOf(t, Authoring{}, defaultModes())
+	got, _ := caps["writesSummary"].(string)
+	for _, want := range []string{"You may write nothing", "you may not propose or cancel delivery operations", "no registry"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("writesSummary lacks %q: %s", want, got)
 		}
+	}
+	if caps["writes"] != false || caps["registry"] != nil {
+		t.Errorf("writes %v beside registry %v", caps["writes"], caps["registry"])
+	}
+	m := defaultModes()
+	m.Blocks.Registry = "ghcr.io/acme"
+	if caps := capabilitiesOf(t, Authoring{}, m); caps["writes"] != true || !strings.Contains(caps["writesSummary"].(string), "You may write block drafts") {
+		t.Errorf("a known registry: %v %v", caps["writes"], caps["writesSummary"])
 	}
 	full := composedModes(t, true)
 	full.Bundle = nil

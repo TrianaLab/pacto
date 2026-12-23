@@ -53,7 +53,10 @@ type BlockPlanStep struct {
 	Tool      string         `json:"tool"`
 	Arguments map[string]any `json:"arguments"`
 	Command   string         `json:"command"`
-	Why       string         `json:"why"`
+	// Agent is Command as an agent runs it (refusal.AgentStep): a draft
+	// signed by its own key, never a person's login (unified audit R6-17).
+	Agent string `json:"agent,omitempty"`
+	Why   string `json:"why"`
 }
 
 // BlockPlanNext is what follows plan p: publish it, and, for a change a
@@ -73,15 +76,16 @@ func BlockPlanNext(p block.Plan) []BlockPlanStep {
 		}
 		return a
 	}
-	steps := []BlockPlanStep{{Tool: "pacto_block_publish", Arguments: args(false), Command: refusal.PersonPublishCommand,
-		Why: "publish it: a person runs the command over plan.json, which pacto block plan -o json > plan.json writes (from an MCP answer, save its kind, name, change and intentDigest as plan.json); an agent writes a draft the person accepts"}}
+	steps := []BlockPlanStep{{Tool: "pacto_block_publish", Arguments: args(false), Command: refusal.PersonPublishCommand, Agent: refusal.AgentPublishCommand,
+		Why: "publish it: a person runs command over plan.json (pacto block plan -o json, or this answer's kind, name, change and intentDigest); an agent runs agent or the tool, which writes a draft the person accepts"}}
 	if len(p.NeedsPerson) > 0 { // the step is the person's (unified audit U49)
 		steps[0].Why = "only a person publishes it (" + strings.Join(codeStrings(p.NeedsPerson), ", ") + ", the notes say where and why): save this answer's plan as plan.json and the person runs the command; " +
-			"an agent's pacto_block_publish writes nothing and keeps the plan for them"
+			"an agent's pacto_block_publish or agent command keeps the plan as a draft for them: " + refusal.HandToPerson
 		return steps
 	}
 	if block.Previewable(p.Change) {
-		steps = append(steps, BlockPlanStep{Tool: "pacto_block_publish", Arguments: args(true), Command: "pacto block preview --plan plan.json --values '" + block.PreviewValuesJSON + "'",
+		preview := "pacto block preview --plan plan.json --values '" + block.PreviewValuesJSON + "'"
+		steps = append(steps, BlockPlanStep{Tool: "pacto_block_publish", Arguments: args(true), Command: preview, Agent: refusal.AgentStep(preview),
 			Why: "or try it first in a temporary environment (preview takes offering, values and ttl_minutes); publishing still follows"})
 	}
 	return steps
@@ -148,4 +152,51 @@ func redactedChange(c block.Change) block.Change {
 	start.Wrap = &w
 	c.Start = &start
 	return c
+}
+
+// BlockView is a block as pacto block list and get print it and as
+// pacto_block_list and pacto_block_get answer it: one shape on both
+// surfaces (unified audit R6-38, RC19).
+type BlockView struct {
+	Kind   block.Kind   `json:"kind"`
+	Name   string       `json:"name"`
+	Ref    string       `json:"ref"`
+	Origin block.Origin `json:"origin,omitempty"`
+	Signer string       `json:"signer,omitempty"`
+	// Catalog, Publisher, Trust and Verdict say, for a catalog entry, the
+	// catalog it is listed in, who signed it, how this installation judges
+	// that publisher and the publisher's own suite verdict.
+	Catalog   string              `json:"catalog,omitempty"`
+	Publisher string              `json:"publisher,omitempty"`
+	Trust     string              `json:"trust,omitempty"`
+	Verdict   string              `json:"publisherVerdict,omitempty"`
+	Params    map[string]any      `json:"params,omitempty"`
+	Produces  []block.Output      `json:"produces,omitempty"`
+	Requires  []block.Requirement `json:"requires,omitempty"`
+	Setup     []string            `json:"setup,omitempty"`
+	// Values is a settings, agent access or placement declaration's values.
+	Values map[string]any `json:"values,omitempty"`
+	// InputSchema is the JSON Schema of the values a consumer gives the
+	// block, with every sensitive value a Secret reference.
+	InputSchema json.RawMessage `json:"inputSchema,omitempty"`
+}
+
+// BlockRow is b as a listing answers it: no parameters, which a get reads.
+func BlockRow(b block.Block) BlockView {
+	p := b.Provenance
+	return BlockView{Kind: b.Kind, Name: b.Name, Ref: b.Ref.String(), Origin: p.Origin, Signer: p.Signer,
+		Catalog: p.Catalog, Publisher: p.Publisher, Trust: p.Trust, Verdict: p.Verdict, Produces: b.Produces, Requires: b.Requires, Values: b.Values()}
+}
+
+// BlockDetail is b as a get answers it on both surfaces: its row with its
+// parameters, their input schema and the setup providers. The bare name of
+// a whole-document kind answers that kind's schema this way, as the help
+// of pacto block get says.
+func BlockDetail(b block.Block, setup []string) BlockView {
+	v := BlockRow(b)
+	v.Params, v.Setup = b.Params, setup
+	if len(b.Params) > 0 {
+		v.InputSchema = block.InputSchema(b)
+	}
+	return v
 }

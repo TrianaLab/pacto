@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { sumOf, listSaid } from '../../data/ax/figures.ts';
+  import { COST_BY, costBy, type Cost, keyName } from '../../data/ax/reads.ts';
   // costLens(): who spends what, one group per currency, from the OpenCost sources (fleet-cost). Pacto never
   // converts or adds two currencies, and a figure no source reports is Unknown, never 0. The window is the address's (7,
   // 30 or 90 days); a source reports one figure per window, so spending over time is unknown.
@@ -9,8 +11,6 @@
   import AgentPrompt from '../../AgentPrompt.svelte';
   import { costSpec, promptOf } from '../../kit/prompts.ts';
   import { plural, withQ, pathOf, asOfText, money } from '../../kit/kit.ts';
-  import { COST_BY, costBy, type Cost } from '../../data/api/ops.ts';
-  import { keyName } from '../../data/api/findings.ts';
   import { scope, showTeams } from '../../kit/scope.ts';
   import type { Route } from '../../router.ts';
 
@@ -21,12 +21,12 @@
   const curs = $derived([...new Set((cost?.sources ?? []).flatMap((s) => s.currencies ?? []))]);
   const win = $derived([...new Set([cost?.window, ...read.map((s) => s.window)].map((w) => (w || '').replace(/^(\d+)d$/, (_, n) => (n === '1' ? 'day' : `${n} days`))).filter(Boolean))].join(' and ') || 'window the sources report');
   const asOf = $derived(asOfText(cost?.meta?.asOf));
-  const sum = (xs: { currency: string; amount: number }[] | null | undefined, cur: string) => (xs ?? []).filter((x) => x.currency === cur).reduce((a, x) => a + x.amount, 0);
+  const sum = (xs: { currency: string; amount: number }[] | null | undefined, cur: string) => sumOf(xs, (x) => (x.currency === cur ? x.amount : 0));
   const srcOf = (cur: string) => (cost?.sources ?? []).filter((s) => s.currencies?.includes(cur)).map((s) => s.id.replace(/^opencost:/, '')).join(' and ');
   // per currency: the rows in that currency, the allocated total and the idle and unallocated shares of everything read
   const G = $derived(curs.map((cur) => {
     const rows = (cost?.items ?? []).map((r) => ({ key: r.key, unknown: !!r.unknown, x: sum(r.amounts, cur) })).filter((r) => r.x > 0).sort((a, b) => b.x - a.x);
-    const tot = rows.reduce((a, r) => a + r.x, 0), idle = sum(cost?.idle, cur), unal = by === 'team' || by === 'service' ? sum(cost?.unattributed, cur) : 0;
+    const tot = sumOf(rows, (r) => r.x), idle = sum(cost?.idle, cur), unal = by === 'team' || by === 'service' ? sum(cost?.unattributed, cur) : 0;
     const all = tot + idle + unal;
     return { cur, tot, idle, unal, all, top: rows.slice(0, 10), mx: rows[0]?.x || 1, src: srcOf(cur) };
   }));
@@ -53,7 +53,7 @@
   </div>
   {#each G as g, gi (g.cur)}
     <div class="grid g2 cost-cur" data-cur={g.cur}>
-      <Fig question="Who spends what in {g.cur}, by {by}?" answer="The {plural(g.top.length, 'largest')}, last {win}, from OpenCost on {g.src} · as of {asOf}.">
+      <Fig question="Who spends what in {g.cur}, by {by}?" answer="The {listSaid(g.top, 'largest')}, last {win}, from OpenCost on {g.src} · as of {asOf}.">
         {#if !gi}<div class="bar cost-by"><span class="seg" role="group" aria-label="Group cost by">{#each COST_BY as [k] (k)}<a class="segb" href={withQ(pathOf(), { by: k })} aria-current={by === k ? 'true' : undefined}>{k[0].toUpperCase() + k.slice(1)}</a>{/each}</span></div>{/if}
         <ol class="bars hb cost-bars">{#each g.top as r (r.key)}<li><span class="t1"><bdi>{label(r.key, r.unknown)}</bdi></span><span class="hb-b"><span style="inline-size:{Math.max(2, (r.x / g.mx) * 100)}%"></span></span><span class="r">{money(r.x, g.cur)} <span class="visually-hidden">from OpenCost on {g.src} · as of {asOf}</span></span></li>{/each}</ol>
       </Fig>

@@ -523,7 +523,7 @@ func correctRefusal(c Change, p *Plan, r *refusal.Refusal) {
 		r.Message += "; also " + strings.Join(more, ", ")
 	}
 	call := CallOf(c, set)
-	r.CLI, r.MCP, r.Corrected = call.CLI, call.MCP, true
+	_ = r.Corrects(call.CLI, call.MCP) // sets r in place
 }
 
 // forCaller words r for c: the kind planned and the registry the caller
@@ -541,9 +541,9 @@ func forCaller(c Change, r *refusal.Refusal) {
 	}
 	if e, _ := refusal.Lookup(r.Code); r.Code == refusal.RegistryUnreadable && c.Registry != "" && r.MCP == strings.ReplaceAll(e.MCP, refusal.RegistryPlaceholder, c.Registry) {
 		// the listing of the caller's own registry and kind, the same on the
-		// CLI and over MCP, never the placeholder or a dropped --kind (unified audit R4-37)
-		r.CLI = "pacto block list --registry " + shellQuote(c.Registry) + " --kind " + string(c.Kind) + ", which reads the registry: check its address and your credentials, then plan again"
-		r.MCP = "pacto_block_list " + compactJSON(map[string]any{"registry": c.Registry, "kind": c.Kind})
+		// CLI, over MCP and in the catalog (refusal.UnreadableNext), never the
+		// placeholder or a dropped --kind (unified audit R4-37, R6-17)
+		r.CLI, r.MCP = refusal.UnreadableNext(c.Registry, string(c.Kind))
 	}
 }
 

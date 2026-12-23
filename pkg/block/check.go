@@ -42,6 +42,10 @@ type Note struct {
 	// (cold test r14 C15): a page shows it behind a Code toggle, never as
 	// the next step a person reads.
 	Command string `json:"command,omitempty"`
+	// Agent is the step an agent takes where Command is a person's
+	// (refusal.AgentStep): "" when Command is safe for an agent as
+	// written (unified audit R6-17).
+	Agent string `json:"agent,omitempty"`
 	// Person is the note as a person reads it in the dashboard: plain
 	// words, short block names, what it means and what to do, with no
 	// command (refusal.PersonSentence, unified audit R18-11).

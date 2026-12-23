@@ -80,6 +80,30 @@ func checkEveryKindReadsOnBothSurfaces(t *testing.T, registry string, cs *mcpsdk
 			t.Errorf("block list --kind %s -o json: %v\n%s", spec.Kind, err, out.String())
 			continue
 		}
+		// the same listing over MCP names the same blocks (unified audit R6-37, RC71)
+		text, isErr := mcpCall(t, cs, "pacto_block_list", map[string]any{"kind": string(spec.Kind), "registry": registry})
+		var answered struct {
+			Blocks []struct {
+				Name string `json:"name"`
+			} `json:"blocks"`
+			NextCursor string `json:"nextCursor"`
+		}
+		_ = json.Unmarshal([]byte(text), &answered)
+		names := map[string]bool{}
+		for _, b := range page.Blocks {
+			names[b.Name] = true
+		}
+		for _, b := range answered.Blocks {
+			if !names[b.Name] {
+				t.Errorf("pacto_block_list --kind %s lists %s, block list does not", spec.Kind, b.Name)
+			}
+		}
+		if isErr || answered.NextCursor == "" && len(answered.Blocks) != len(page.Blocks) {
+			t.Errorf("block list --kind %s lists %d blocks, pacto_block_list %d: %s\n%s", spec.Kind, len(page.Blocks), len(answered.Blocks), text, out.String())
+		}
+		if spec.Kind == block.KindProducer && len(page.Blocks) == 0 {
+			t.Errorf("block list --kind producer: %s", out.String())
+		}
 		if len(page.Blocks) == 0 {
 			continue
 		}
@@ -94,14 +118,13 @@ func checkEveryKindReadsOnBothSurfaces(t *testing.T, registry string, cs *mcpsdk
 			t.Errorf("pacto_block_get %s: %s", ref, text)
 		}
 	}
-	// ponytail: no index lists a producer (it lives at its own repository,
-	// platform/producers/<name>), so the seed's is read by its name on both
-	// surfaces; listing producers needs a repository listing the registry API
-	// does not promise.
+	// every block get reads by kind/name, the listing of its kind lists: the
+	// seed's producer, which no index holds, is listed from the registry's
+	// catalog of platform/producers (unified audit R6-37, RC71)
 	if text, isErr := mcpCall(t, cs, "pacto_block_get", map[string]any{"ref": "producer/" + SeedProducer, "registry": registry}); isErr {
 		t.Errorf("pacto_block_get producer/%s: %s", SeedProducer, text)
 	}
-	for _, k := range []block.Kind{block.KindService, block.KindOffering, block.KindLadder, block.KindStage, block.KindPolicy, block.KindPlacement} {
+	for _, k := range []block.Kind{block.KindService, block.KindOffering, block.KindLadder, block.KindStage, block.KindPolicy, block.KindPlacement, block.KindProducer} {
 		if !read[k] {
 			t.Errorf("the seed lists no %s, so its reader goes untested: %v", k, read)
 		}

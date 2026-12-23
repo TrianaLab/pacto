@@ -561,7 +561,11 @@ func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListP
 	if err != nil {
 		return block.ListPage{}, err
 	}
-	g.listFrom(ctx, q, consumable, rd.entries, start, &page)
+	entries := rd.entries
+	if q.Kind == "" || q.Kind == block.KindProducer {
+		entries = append(slices.Clip(entries), rd.producers...) // every kind the index holds (unified audit R6-37)
+	}
+	g.listFrom(ctx, q, consumable, entries, start, &page)
 	if q.Consumable && start == 0 && len(page.Blocks) == 0 {
 		page.Limitations = append(page.Limitations, noneConsumable(q.Registry, len(consumable)))
 	}
@@ -583,9 +587,9 @@ func (g blockRegistry) indexAt(ctx context.Context, q block.ListQuery) (*indexRe
 		return nil, 0, indexMissing(q.Registry)
 	} // else read whole: index refused an index it could not read
 	start, err := strconv.Atoi(cmp.Or(q.Cursor, "0"))
-	if err != nil || start < 0 || start > len(rd.entries) {
+	if err != nil || start < 0 || start > len(rd.entries)+len(rd.producers) {
 		return nil, 0, refusal.New(refusal.ArgumentInvalid, "cursor",
-			fmt.Sprintf("cursor %q is no position in this index of %d entries: pass the next a page answered", q.Cursor, len(rd.entries)))
+			fmt.Sprintf("cursor %q is no position in this index of %d entries: pass the next a page answered", q.Cursor, len(rd.entries)+len(rd.producers)))
 	}
 	return rd, start, nil
 }
@@ -610,7 +614,7 @@ func (g blockRegistry) index(ctx context.Context, registry string) (*indexRead, 
 	rd := g.s.IndexEntries(ctx, indexCandidates("", strings.TrimSuffix(registry, "/")+"/_"))
 	if rd.status == impact.IndexUnavailable && len(rd.entries) == 0 {
 		return nil, refusal.New(refusal.RegistryUnreadable, "registry", "the organization index of "+registry+" could not be read, so its blocks are unknown: "+cmp.Or(rd.note, "the registry did not answer")).
-			WithCLI("pacto block list --registry " + registry).WithMCP(blockListNext)
+			AtRegistry(registry) // the catalog's one next step (refusal.UnreadableNext), at the caller's registry (unified audit R6-17)
 	}
 	return rd, nil
 }

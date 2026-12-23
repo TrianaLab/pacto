@@ -97,5 +97,6 @@ func Redact(s string) string {
 func (r Refusal) Redacted() Refusal {
 	r.Subject, r.Path, r.Message = Redact(r.Subject), Redact(r.Path), Redact(r.Message)
 	r.Closest, r.CLI, r.MCP, r.bare = Redact(r.Closest), Redact(r.CLI), Redact(r.MCP), Redact(r.bare)
+	r.Agent = AgentStep(r.CLI)
 	return r
 }

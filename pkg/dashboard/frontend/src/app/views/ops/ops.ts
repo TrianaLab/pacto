@@ -1,10 +1,13 @@
 // The ops area's logic (#600, phase M9): helpers the Metrics, run records, Audit log and Data sources pages share.
+import { countWhere } from '../../data/ax/figures.ts';
+import { AUD_KEYS, actWord, srcModel, KIND_OF, type SrcInst, type SrcKind, type SrcData } from '../../data/ax/reads.ts';
 import type { components } from '../../../lib/generated/schema';
 import { removal, type DelItem } from '../../kit/del.ts';
 import { SOURCE_MCP } from '../../kit/vocab.ts';
 import { localStamp } from '../../kit/kit.ts';
-import { AUD_KEYS } from '../../data/api/ops.ts';
-export type { Stats, StatsRecords, RunRecord, AuditPage, AuditEvent } from '../../data/api/ops.ts';
+import { showTeams } from '../../kit/scope.ts';
+
+export type { Stats, StatsRecords, RunRecord, AuditPage, AuditEvent } from '../../data/ax/reads.ts';
 
 type Bucket = components['schemas']['StatsBucket'];
 
@@ -51,13 +54,13 @@ export const verdictTone = (v?: string) => (v === 'clear' ? 'ok' : v === 'blocke
 
 // ── Audit log ──
 type Ev = import('../../data/api/audit.ts').AuditEvent;
-export { kindWord, audKind, actWord, audVer, audWhen, actorShort, onBehalf, audObjHref, audSigOf, chainObjs, type ChainObj } from '../../data/api/audit.ts';
-import { actWord } from '../../data/api/audit.ts';
+export { kindWord, audKind, actWord, audVer, audWhen, actorShort, onBehalf, audObjHref, audSigOf, chainObjs, type ChainObj } from '../../data/ax/reads.ts';
+
 // The AUD_ACTS colour groups for the volume strip.
 const ACT_GROUP: Record<string, string> = { published: 'pub', signed: 'pub', imported: 'pub', 'evidence recorded': 'pub', proposed: 'pub', exported: 'pub', 'SBOM attached': 'pub', 'scan attached': 'pub', 'VEX statement recorded': 'pub', approved: 'ok', promoted: 'ok', provisioned: 'ok', 'gate verdict': 'ok', operated: 'ok', 'exception approved': 'ok', restarted: 'ok', froze: 'warn', unfroze: 'ok', scaled: 'ok', 'rotated the secret of': 'ok', 'backed up': 'ok', restored: 'ok', 'rolled back': 'warn', waiting: 'warn', 'changed without a plan': 'warn', 'break-glass requested': 'warn', 'break-glass approved': 'warn', refused: 'err', retired: 'neutral', deleted: 'neutral', 'break-glass revoked': 'neutral', 'break-glass expired': 'neutral' };
 export const actGroup = (a?: string) => ACT_GROUP[actWord(a)] ?? 'neutral';
 export const AUD_GROUPS: [string, string][] = [['pub', 'published, signed, imported or evidence'], ['ok', 'approved, promoted or provisioned'], ['warn', 'waiting, emergency access or changed without a plan'], ['err', 'refused'], ['neutral', 'retired or deleted']];
-export { AUD_SIGS } from '../../data/api/audit.ts';
+export { AUD_SIGS } from '../../data/ax/reads.ts';
 // a time as a datetime-local field and the address hold it, on the reader's clock (U39)
 export const audIso = (d: Date) => localStamp(d.toISOString()).replace(' ', 'T');
 // An audit entry is never removed (#600 M13c2): the record it reports is retired, deprecated or superseded where it lives,
@@ -83,22 +86,22 @@ export function audFile(p: URLSearchParams, ext: string, now = new Date()): stri
   // R5-16 (RC33): every filter the query reads names the file, from the one filter list (AUD_KEYS), so a new filter (the
   // environment's prod was dropped) cannot be left out; the range and the Showing scope name it too
   const NAME: Record<string, string> = { reg: 'registry', type: 'type', act: 'action', actor: 'actor', obj: 'object', sig: 'signature', env: 'environment' };
-  const parts = [...AUD_KEYS.map(([k]) => lst(k, NAME[k] ?? k, k === 'reg' ? (r) => slug(r.split(/[./]/)[0]) : slug)), p.get('range') ? `range-${slug(p.get('range')!)}` : '', p.get('show') ? lst('show', 'showing') : '', s && `match-${slug(s)}`].filter(Boolean);
+  const parts = [...AUD_KEYS.map(([k]) => lst(k, NAME[k] ?? k, k === 'reg' ? (r) => slug(r.split(/[./]/)[0]) : slug)), p.get('range') ? `range-${slug(p.get('range')!)}` : '', p.get('scope') ? `scope-${slug(p.get('scope')!)}` : p.get('show') ? lst('show', 'showing') : `showing-${showTeams().map(slug).join('+') || 'every-team'}`, s && `match-${slug(s)}`].filter(Boolean);
   return `pacto-audit_${parts.concat([audIso(now).slice(0, 10)]).join('_')}.${ext}`;
 }
 
 // ── Data sources ── (the model lives with its read, so the frame's sidebar count reads it without a view)
-export { SRC_GROUPS, srcModel, srcConnected, type SrcInst, type SrcKind } from '../../data/api/ops.ts';
-import { srcModel, KIND_OF, type SrcInst, type SrcKind, type SrcData } from '../../data/api/ops.ts';
+export { SRC_GROUPS, srcModel, srcConnected, type SrcInst, type SrcKind } from '../../data/ax/reads.ts';
+
 // srcAgg(): a kind's instances in one line, its worst state and its newest read.
 export function srcAgg(k: SrcKind) {
-  const c = (s: string) => k.I.filter((x) => x.st === s).length;
+  const c = (s: string) => countWhere(k.I, (x) => x.st === s);
   const words: [number, string][] = k.pc ? [[c('ok') + c('partial') + c('unknown'), 'installed'], [c('none'), 'missing']] : [[c('ok'), 'connected'], [c('partial'), 'partial'], [c('unknown'), 'Unknown'], [c('none') + c('found'), 'not connected']];
   const worst = c('partial') || (k.pc && c('none')) ? 'warn' : c('unknown') ? 'unknown' : c('ok') ? 'ok' : 'unknown';
   const reads = k.I.map((x) => x.read).filter((x): x is string => !!x).sort();
   return { n: k.I.length, text: words.filter(([v]) => v).map(([v, w]) => `${v} ${w}`).join(' · '), worst, read: reads.at(-1) };
 }
-export const srcTitle = (k: SrcKind) => (k.pc ? `${k.t} · on ${k.I.filter((x) => x.st !== 'none').length} of ${k.I.length} clusters` : k.I.length > 1 ? `${k.t} · ${k.I.length}` : k.t);
+export const srcTitle = (k: SrcKind) => (k.pc ? `${k.t} · on ${countWhere(k.I, (x) => x.st !== 'none')} of ${k.I.length} clusters` : k.I.length > 1 ? `${k.t} · ${k.I.length}` : k.t);
 // srcSt(): one instance's state in words.
 export const srcSt = (s: SrcInst['st'], miss?: string): [string, string] => (s === 'ok' ? ['ok', 'connected'] : s === 'partial' ? ['warn', `partial${miss ? ': ' + miss : ''}`] : s === 'found' ? ['unknown', 'found, not connected'] : s === 'unknown' ? ['unknown', `Unknown: unreachable, as of its last read${miss ? ' (' + miss + ')' : ''}`] : ['unknown', 'not connected']);
 // One source of the snapshot by id (the meta's list, else the Kubernetes sources Pacto could not read), the detected

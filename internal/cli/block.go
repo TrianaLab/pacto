@@ -42,37 +42,9 @@ What you can build:
 	return cmd
 }
 
-// blockView is a block as pacto block prints it.
-type blockView struct {
-	Kind   block.Kind   `json:"kind"`
-	Name   string       `json:"name"`
-	Ref    string       `json:"ref"`
-	Origin block.Origin `json:"origin,omitempty"`
-	Signer string       `json:"signer,omitempty"`
-	// Catalog, Publisher, Trust and Verdict say, for a catalog entry, the
-	// catalog it is listed in, who signed it, how this installation judges
-	// that publisher and the publisher's own suite verdict.
-	Catalog   string              `json:"catalog,omitempty"`
-	Publisher string              `json:"publisher,omitempty"`
-	Trust     string              `json:"trust,omitempty"`
-	Verdict   string              `json:"publisherVerdict,omitempty"`
-	Params    map[string]any      `json:"params,omitempty"`
-	Produces  []block.Output      `json:"produces,omitempty"`
-	Requires  []block.Requirement `json:"requires,omitempty"`
-	Setup     []string            `json:"setup,omitempty"`
-	// Values is a settings, agent access or placement declaration's values.
-	Values map[string]any `json:"values,omitempty"`
-	// InputSchema is the JSON Schema of the values a consumer gives the
-	// block, with every sensitive value a Secret reference (pacto block get).
-	InputSchema json.RawMessage `json:"inputSchema,omitempty"`
-}
-
-// viewOf is b as pacto block prints it.
-func viewOf(b block.Block) blockView {
-	p := b.Provenance
-	return blockView{Kind: b.Kind, Name: b.Name, Ref: b.Ref.String(), Origin: p.Origin, Signer: p.Signer,
-		Catalog: p.Catalog, Publisher: p.Publisher, Trust: p.Trust, Verdict: p.Verdict, Params: b.Params, Produces: b.Produces, Requires: b.Requires, Values: b.Values()}
-}
+// blockView is a block as pacto block prints it: the one view both
+// surfaces answer (app.BlockView).
+type blockView = app.BlockView
 
 // blockJSON says the caller asked for JSON, with -o or --output-format.
 func blockJSON(v *viper.Viper, output string) bool {
@@ -135,7 +107,7 @@ managed-by value pacto-operator shows legacy until the operator relabels it.`,
 			}
 			views := make([]blockView, len(page.Blocks))
 			for i, b := range page.Blocks {
-				views[i] = viewOf(b)
+				views[i] = app.BlockRow(b)
 			}
 			if blockJSON(v, output) {
 				return printJSON(cmd, struct {
@@ -295,7 +267,8 @@ never a credential. --detail consumers pages who uses any revision of the
 block, each with the revision it was made from; --detail history pages its
 published versions with their digests, newest first. The bare name of a
 whole-document kind (` + block.WholeDocumentKindList() + `) reads that
-kind's own document, with no registry.`,
+kind's schema: the fields its document takes, with their tiers, read with
+no registry, the same on pacto_block_get.`,
 		Example: `  # Explain the storageGi parameter of an offering
   pacto block get oci://ghcr.io/acme/offerings/postgresql:1.0.0@sha256:... --detail schema --path storageGi -o json
 
@@ -335,11 +308,7 @@ kind's own document, with no registry.`,
 				_, err := fmt.Fprintln(cmd.OutOrStdout(), string(block.InputSchema(b)))
 				return err
 			}
-			view := viewOf(b)
-			view.Setup = idx.Providers
-			if len(b.Params) > 0 {
-				view.InputSchema = block.InputSchema(b)
-			}
+			view := app.BlockDetail(b, idx.Providers)
 			if blockJSON(v, g.output) {
 				return printJSON(cmd, view)
 			}

@@ -246,9 +246,8 @@ func namedTool(res *mcpsdk.CallToolResult, t *mcpsdk.Tool, args map[string]any) 
 func sameCall(r *refusal.Refusal, t *mcpsdk.Tool, args map[string]any) *refusal.Refusal {
 	arg := argOf(r.Path)
 	if reg, ok := args["registry"].(string); ok && reg != "" && strings.Contains(r.MCP, refusal.RegistryPlaceholder) {
-		c := *r // the caller named a registry: its next step names it too
-		c.MCP = strings.ReplaceAll(c.MCP, refusal.RegistryPlaceholder, reg)
-		r = &c
+		c := *r // the caller named a registry: its next step names it too, on both surfaces (R6-17)
+		r = c.AtRegistry(reg)
 	}
 	if args[arg] != nil || !takes(t, arg) {
 		return r

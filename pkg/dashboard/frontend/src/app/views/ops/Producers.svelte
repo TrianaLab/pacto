@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { countOf, memberState } from '../../data/ax/figures.ts';
+  import { accountOf, withAccount, readClusters, audAbout, type Aud, readSources, crossplaneBare, readBlock, listBlocks, planBlock } from '../../data/ax/reads.ts';
   import Cli from '../../kit/Cli.svelte';
   import { send } from '../../data/write.ts';
   import { publishSigned } from '../../data/freshSignIn.ts';
@@ -8,8 +10,6 @@
   import Refusal from '../../kit/Refusal.svelte';
   import PlanFields from '../../kit/PlanFields.svelte';
   import { planFields, filled, refusalsOf } from '../../kit/planFields.ts';
-  import { accountOf, withAccount } from '../../data/api/identity.ts';
-  import { readClusters } from '../../data/api/fleet.ts';
   // The Crossplane inspector's provider management, producersPanel() (#600 M13c2, D-205), on the kernel:
   // one page of GET /api/block/list?kind=producer, each producer's install detail per member (GET /api/block/get?
   // detail=install: whether the member holds it, the cloud identity it runs under and the policy generated from the
@@ -26,9 +26,7 @@
   import { openDialog, toast, type CodeSpec } from '../../ui.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { forget } from '../../data/core.ts';
-  import { audAbout, type Aud } from '../../data/api/entity.ts';
-  import { readSources, crossplaneBare } from '../../data/api/ops.ts';
-  import { api, type BlockList, type BlockPlan } from '../../../lib/api.ts';
+  import type { BlockList, BlockPlan } from '../../../lib/api.ts';
   import type { components } from '../../../lib/generated/schema.ts';
   type Detail = components['schemas']['Block.InstallDetail'];
   type Ident = components['schemas']['Block.CloudIdentity'];
@@ -52,10 +50,10 @@
   let hub = $state('');
   let aud = $state<Aud | null>(null);
   $effect(() => {
-    api.blockList({ kind: 'producer' }).then((p) => {
+    listBlocks({ kind: 'producer' }).then((p) => {
       page = p;
       if (p.blocks?.length) void readCode(p.blocks);
-      for (const b of p.blocks ?? []) api.blockGet({ ref: b.ref, detail: 'install' }).then((d) => (det[b.name] = d.install ?? null), () => (det[b.name] = null));
+      for (const b of p.blocks ?? []) readBlock({ ref: b.ref, detail: 'install' }).then((d) => (det[b.name] = d.install ?? null), () => (det[b.name] = null));
       void audAbout((p.blocks ?? []).map((b) => `producer/${b.name}`), 'Crossplane').then((a) => (aud = a));
     }, (e) => { page = null; err = (e as Error)?.message || 'Pacto did not answer'; });
     readClusters().then((l) => { hub = l?.hub?.name ?? ''; cls = l ? [...new Set([l.hub?.name, ...(l.clusters ?? []).filter((c) => c.state === 'approved').map((c) => c.name)].filter((x): x is string => !!x))] : null; }, () => (cls = null));
@@ -68,7 +66,7 @@
   const fresh = (): Flow => ({ plan: null, refused: null, all: [], busy: false, done: null });
   async function planOf(f: Flow, change: Record<string, unknown>) {
     f.busy = true; f.plan = null; f.refused = null; f.all = []; f.done = null;
-    try { const p = await api.blockPlan(change as never); f.all = refusalsOf(p, null); const r = f.all[0]; if (r) f.refused = { code: r.code, message: r.message }; else f.plan = p; } catch (e) { f.refused = refusalOf(e); f.all = [f.refused]; } finally { f.busy = false; }
+    try { const p = await planBlock(change as never); f.all = refusalsOf(p, null); const r = f.all[0]; if (r) f.refused = { code: r.code, message: r.message }; else f.plan = p; } catch (e) { f.refused = refusalOf(e); f.all = [f.refused]; } finally { f.busy = false; }
   }
   async function publishOf(f: Flow, change: Record<string, unknown>) {
     if (!f.plan?.intentDigest) return;
@@ -118,7 +116,7 @@
     const d0 = det[x.name]; edType = d0?.package ? typeOf(d0.package, x.name) : ''; edCls = (d0?.clusters ?? []).map((c) => c.member); was = { type: edType, cls: [...edCls].sort().join() };
     openDialog({ kind: 'custom', label: mode === 'upgrade' ? `Upgrade ${x.name}` : `Edit producer ${x.name}`, body: dlg });
     if (mode === 'upgrade') void planOf(ed, $state.snapshot(edChange));
-    else if (x.ref) api.blockGet({ ref: x.ref, detail: 'code' }).then((d) => (published = d.declarations ?? ''), () => (published = ''));
+    else if (x.ref) readBlock({ ref: x.ref, detail: 'code' }).then((d) => (published = d.declarations ?? ''), () => (published = ''));
   }
   const verOf = (n: string) => det[n]?.version ?? '';
   // the upgrade plans again a moment after the package changes, so what it shows is always the plan of what is typed
@@ -126,7 +124,7 @@
   const replan = () => { ed.plan = null; clearTimeout(timer); timer = setTimeout(() => void planOf(ed, $state.snapshot(edChange)), 400); };
   // Code: every producer declaration as published (pacto block get --detail code), shown by the header's Code button
   async function readCode(blocks: NonNullable<BlockList['blocks']>) {
-    const texts = await Promise.all(blocks.map((b) => api.blockGet({ ref: b.ref, detail: 'code' }).then((d) => d.declarations ?? '', () => `# Pacto could not read ${b.ref}, so its declaration is unknown here.`).then((t) => `# ${b.ref}\n${t.trim()}`)));
+    const texts = await Promise.all(blocks.map((b) => readBlock({ ref: b.ref, detail: 'code' }).then((d) => d.declarations ?? '', () => `# Pacto could not read ${b.ref}, so its declaration is unknown here.`).then((t) => `# ${b.ref}\n${t.trim()}`)));
     code = { title: 'Producers', ref: 'producer', cmd: 'pacto block list --kind producer', mcp: 'pacto_block_list {"kind":"producer"}', files: [{ name: 'producers.yaml', kind: 'as published', text: texts.join('\n---\n') }] };
   }
   // one producer on one member: its state, the manifests at the govern level and what an agent does there
@@ -172,7 +170,7 @@
 
 {#snippet dlg()}{#if cur}
   {#if cur.mode === 'upgrade'}{@const lbl = `Upgrade ${cur.name} from v${verOf(cur.name)}`}{@const uses = det[cur.name]?.usedBy ?? []}<h2 tabindex="-1">{lbl} <span class="more">{cur.name}</span></h2>
-    <h3 class="h4">Impact <span class="more">{uses.length}</span></h3>{#if uses.length}<ul class="rows del-uses">{#each uses as u (u)}<li><span class="t1">{u}</span><span class="more">renders through it</span></li>{/each}</ul>{:else}<p class="more">No offering renders through it.</p>{/if}
+    <h3 class="h4">Impact <span class="more">{countOf(uses)}</span></h3>{#if uses.length}<ul class="rows del-uses">{#each uses as u (u)}<li><span class="t1">{u}</span><span class="more">renders through it</span></li>{/each}</ul>{:else}<p class="more">No offering renders through it.</p>{/if}
     <div class="form"><label class="fld"><span>New package, by reference</span><input data-prf="package" bind:value={pkg} oninput={replan} autocomplete="off" spellcheck="false"><small>pinned by its digest; the kernel refuses a version that drops a field an offering binds or strands a stored version</small></label></div>
     {#if ed.refused}<Refusal r={ed.refused} />{/if}
     {#if ed.done}<p class="callout ok" role="status"><Sw status="ok" word={ed.done.draft ? 'saved as a draft' : 'published'} /> {ed.done.ref}</p>{:else if ed.busy}<p class="more" role="status">Pacto is planning the upgrade…</p>{/if}
@@ -187,8 +185,8 @@
     <details class="md"><summary>Code</summary><pre class="code">{ed.plan?.declarations || edCli}</pre></details>
     <div class="actions">{#if !ed.plan && !ed.done}<button type="button" class="btn primary" data-prplan="1" disabled={ed.busy || !parsed} onclick={() => planOf(ed, $state.snapshot(edChange))}>Plan the change</button>{/if}<AgentPrompt spec={edSpec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
   {/if}
-{:else if member}{@const m = member}<h2 tabindex="-1">{m.name} on {m.c.member} <span class="more">{m.c.state === 'installed' ? 'installed' : m.c.state === 'missing' ? 'missing, needed' : 'not read'}</span></h2>
-  <dl class="kv"><dt>state</dt><dd>{m.c.state === 'unread' ? `unknown: Pacto could not read what ${m.c.member} holds` : m.c.state}{m.c.code ? ` (${m.c.code})` : ''}</dd><dt>level</dt><dd>{det[m.name]?.level}: {det[m.name]?.level === 'platform' ? 'the producer installer applies it once a person publishes' : det[m.name]?.level === 'govern' ? 'a person applies the manifests with the cluster\'s own credentials' : 'Pacto writes nothing; an agent follows the prompt'}</dd><dt>read it</dt><dd><code class="mono">{m.c.next}</code></dd></dl>
+{:else if member}{@const m = member}<h2 tabindex="-1">{m.name} on {m.c.member} <span class="more">{memberState(m.c.state).word}</span></h2>
+  <dl class="kv"><dt>state</dt><dd>{memberState(m.c.state).tone === 'unknown' ? `unknown: Pacto could not read what ${m.c.member} holds` : m.c.state}{m.c.code ? ` (${m.c.code})` : ''}</dd><dt>level</dt><dd>{det[m.name]?.level}: {det[m.name]?.level === 'platform' ? 'the producer installer applies it once a person publishes' : det[m.name]?.level === 'govern' ? 'a person applies the manifests with the cluster\'s own credentials' : 'Pacto writes nothing; an agent follows the prompt'}</dd><dt>read it</dt><dd><code class="mono">{m.c.next}</code></dd></dl>
   {#if m.c.manifests}<details class="md" open><summary>Code</summary><pre class="code">{m.c.manifests}</pre></details>{/if}
   <div class="actions">{#if m.c.state === 'missing'}<button type="button" class="btn primary" data-dclose="1" onclick={() => missingInstall(m.name)}>Install it</button>{/if}<AgentPrompt spec={promptOf({ kind: 'producer install', name: `${m.name} on ${m.c.member}`, goal: m.c.prompt, cmd: m.c.next, mcp: 'pacto_block_get {detail: install}', person: true, personAct: 'install the producer', steps: [m.c.prompt] })} /><button type="button" class="btn" data-dclose="1">Close</button></div>
 {/if}{/snippet}
@@ -199,7 +197,7 @@
 {:else if page.blocks?.length}<ul class="rows prod-l2">{#each page.blocks as b (b.ref)}{@const d = det[b.name]}{@const miss = missing(d)}<li>
   <span class="t1"><b>{b.name}</b> <span class="mono more" title={d?.producer ?? b.ref}>{d?.version ?? ''}</span></span>
   {#if d}<span class="more">{d.signer ? `signed by ${whoSaid(d.signer.replace(/^oidc:/, ''))}` : 'no verified signature'} · used by {d.usedBy?.length ? d.usedBy.join(', ') : 'no offering'}</span>
-    <span class="more prod-cl" aria-label="{b.name} per cluster">{#each d.clusters ?? [] as c (c.member)}{@const t = c.state === 'installed' ? 'ok' : c.state === 'missing' ? 'warn' : 'unknown'}<Sw status={t}><button type="button" class="linkb" data-prcl="{b.name}|{c.member}" onclick={() => openMember(b.name, c)}>{c.member}</button>: {c.state === 'installed' ? 'healthy' : c.state === 'missing' ? 'missing, needed' : 'not read'}</Sw>{' '}{/each}</span>
+    <span class="more prod-cl" aria-label="{b.name} per cluster">{#each d.clusters ?? [] as c (c.member)}{@const t = memberState(c.state).tone}<Sw status={t}><button type="button" class="linkb" data-prcl="{b.name}|{c.member}" onclick={() => openMember(b.name, c)}>{c.member}</button>: {memberState(c.state).health}</Sw>{' '}{/each}</span>
     {#if miss.length}<span class="more">{d.usedBy?.length ? d.usedBy.join(', ') : 'Its offerings'} <Term k="render" text={(d.usedBy?.length ?? 0) > 1 ? 'render' : 'renders'} /> where it installs: {miss.join(', ')} still {miss.length > 1 ? 'need' : 'needs'} it</span>{/if}
   {:else if d === null}<span class="more">Pacto could not read where it is installed, so its clusters are unknown.</span>{/if}
   <span class="actions">{#if miss.length}<button type="button" class="btn sm primary" data-pimiss={b.name} onclick={() => missingInstall(b.name)}>Install on missing clusters</button>{/if}<button type="button" class="btn sm" data-predit={b.name} onclick={() => open({ name: b.name, ref: b.ref }, 'edit')}>Edit</button><button type="button" class="btn sm" data-prup={b.name} disabled={!d?.package} onclick={() => open({ name: b.name, ref: b.ref }, 'upgrade')}>Upgrade</button><DelMenu items={[{ key: `producer:${b.name}`, label: 'Delete', heading: 'Delete producer', verb: 'Delete', kind: 'producer', name: b.name, uses: d?.usedBy ?? [], usesLabel: 'What uses it', change: removal('producer', b.name, 'Delete') }]} sm /></span></li>{/each}</ul>{#if page.nextCursor}<p class="more">More producers than one page: an unlisted one is unknown here (pacto block list --kind producer).</p>{/if}

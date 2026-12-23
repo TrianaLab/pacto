@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { kindWord, actWord, AUD_SIGS, type AuditEvent, type AuditPage, AUD_RANGES } from '../data/ax/reads.ts';
   import type { Snippet } from 'svelte';
   // timelineFilters() (#600 M16 phase 5): the Timeline's filter row. Who | Where | When (with Yesterday) and Search, with
   // registry, signature, object and action folded under More filters. Every filter writes the address, as the server reads
@@ -6,8 +7,6 @@
   import Lbx from './Lbx.svelte';
   import LbxChips from './LbxChips.svelte';
   import { fmt, withQ, pathOf } from './kit.ts';
-  import { kindWord, actWord, AUD_SIGS, type AuditEvent, type AuditPage } from '../data/api/audit.ts';
-  import { AUD_RANGES } from '../data/api/ops.ts';
   import { identity } from './human.ts';
   // events: the ones read, whose environments Where offers; pageKey: the list's page, reset by a new filter
   // extra: what the page adds under More filters (the Audit log's Chain view link)
@@ -25,17 +24,22 @@
   const sigOpts = $derived(AUD_SIGS.map(([v, l]): Opt => [v, l, v === 'unknown' && down.length ? 'Unknown' : fmt(F?.verdicts?.find((x) => x.value === v)?.count ?? 0)]));
   const range = $derived(q.get('range') || '');
   const more = $derived(['reg', 'sig', 'type', 'act', 'obj'].some((k) => !!q.get(k)));
-  const search = (v: string) => { clearTimeout(typing); const h = withQ('#' + pathOf(), { q: v.trim(), [pageKey]: '', focus: '' }); if (h !== location.hash) location.hash = h; };
+  // R6-09 (RC52): the search writes its own page's address only: a pause that ends after the person left (Audit, then
+  // Metrics) never carries q onto the page they went to
+  const home = pathOf();
+  const search = (v: string) => { clearTimeout(typing); if (pathOf() !== home) return; const h = withQ('#' + home, { q: v.trim(), [pageKey]: '', focus: '' }); if (h !== location.hash) location.hash = h; };
   // the search filters as you type, once the typing pauses (cold test 2, C9); Enter or leaving the box applies it at once
   let typing: ReturnType<typeof setTimeout> | undefined;
   const typed = (v: string) => { clearTimeout(typing); typing = setTimeout(() => search(v), 400); };
+  $effect(() => () => clearTimeout(typing));
 </script>
 
 <div class="aud-f tl-f" role="search" aria-label="Filter the events">
   <Lbx id="af-actor" key="actor" label="Who" multi ph="Find a person, agent or CI identity" groups={who} />
   <Lbx id="af-env" key="env" label="Where" multi ph="Find an environment" groups={[['', where]]} />
   <Lbx id="af-time" key="range" label="When" all="Any time" ph="Find a range" sel={range ? [range] : []} groups={[['', AUD_RANGES.map(([v, l]): [string, string] => [v, l])]]} />
-  <label class="fld aud-q"><span>Search</span><input type="search" data-f="q" value={q.get('q') || ''} placeholder="a name, name@version or digest" autocomplete="off" spellcheck="false" oninput={(e) => typed(e.currentTarget.value)} onchange={(e) => search(e.currentTarget.value)}></label>
+  <!-- R6-40: the search names itself inside its box, as Who, Where and When do, so the four controls share one line -->
+  <label class="fld aud-q"><span class="visually-hidden">Search</span><input type="search" data-f="q" value={q.get('q') || ''} placeholder="Search: a name, name@version or digest" autocomplete="off" spellcheck="false" oninput={(e) => typed(e.currentTarget.value)} onchange={(e) => search(e.currentTarget.value)}></label>
   <details class="md tl-more" open={more}><summary>More filters</summary><div class="aud-f">
     <Lbx id="af-reg" key="reg" label="Registry" multi ph="Find a registry" groups={[['', regOpts]]} />
     <Lbx id="af-sig" key="sig" label="Signature" multi ph="Find a signature state" groups={[['', sigOpts]]} />

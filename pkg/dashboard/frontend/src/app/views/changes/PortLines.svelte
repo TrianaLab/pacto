@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { listSaid } from '../../data/ax/figures.ts';
   import { keptFold } from '../../kit/keep.ts';
   import Sw from '../../kit/Sw.svelte';
   // The impact panel's portability section (#600 M15a, CI11): the adapters an implementing offering's change rebinds,
@@ -10,9 +11,9 @@
   const rebinds = $derived(p.rebinds ?? []), lines = $derived(p.lines ?? []);
 </script>
 
-<div class="folds"><details class="fold" id="chg-port" use:keptFold={{ key: 'chg-port', open: rebinds.some((r) => r.live?.length) || lines.some((l) => l.breaking) }}><summary><b>Portability</b><span class="more">{plural(rebinds.length, 'rebind')} · {plural(lines.length, 'consumer line')}{p.offering ? ` · ${p.offering}` : ''}</span></summary><div class="fold-b">
+<div class="folds"><details class="fold" id="chg-port" use:keptFold={{ key: 'chg-port', open: rebinds.some((r) => r.live?.length) || lines.some((l) => l.breaking) }}><summary><b>Portability</b><span class="more">{listSaid(rebinds, 'rebind')} · {listSaid(lines, 'consumer line')}{p.offering ? ` · ${p.offering}` : ''}</span></summary><div class="fold-b">
   {#if p.movesTo}<p class="more">Its consumers move to <a href="#/offerings/{encodeURIComponent(p.movesTo)}">{p.movesTo}</a>.</p>{/if}
-  {#if rebinds.length}<ul class="rows" data-rebinds="1">{#each rebinds as r (r.at)}<li><span class="t1 mono">{r.at}</span><span class="r">{#if r.live?.length}<Sw status="err" word="{plural(r.live.length, 'live resource')} keep the old adapter" />{:else}<Sw status="ok" word="no live resource" />{/if}</span><span class="s">{r.from || 'none'} → {r.to || 'none'}</span></li>{/each}</ul>{/if}
+  {#if rebinds.length}<ul class="rows" data-rebinds="1">{#each rebinds as r (r.at)}<li><span class="t1 mono">{r.at}</span><span class="r">{#if r.live?.length}<Sw status="err" word="{listSaid(r.live, 'live resource')} keep the old adapter" />{:else}<Sw status="ok" word="no live resource" />{/if}</span><span class="s">{r.from || 'none'} → {r.to || 'none'}</span></li>{/each}</ul>{/if}
   {#if lines.length}<ul class="rows" data-port-lines="1">{#each lines as l (l.consumer + l.configuration + l.code)}<li data-code={l.code}><a class="t1" href={detailHref('svc', l.consumer)}>{l.consumer}</a><span class="r"><Sw status={l.breaking ? 'err' : 'warn'} title={l.message}>{l.breaking ? 'breaks' : 'warning'}</Sw></span><span class="s">{l.configuration} · {l.message}</span></li>{/each}</ul>{/if}
   {#if !rebinds.length && !lines.length && !p.movesTo}<p class="more">The change leaves every consumer as portable as it was.</p>{/if}
 </div></details></div>

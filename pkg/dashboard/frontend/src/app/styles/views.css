@@ -1177,7 +1177,7 @@ body.fs .shell, body.fs.nav-c .shell { grid-template-columns: minmax(0, 1fr); ba
 .spark-a { fill: color-mix(in oklab, var(--tone) 12%, transparent); }
 /* a page's Metrics strip (kit/Metrics.svelte): quiet figures, each one link to the records behind it */
 .met-strip { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-5); }
-.met-strip a { display: inline-flex; align-items: baseline; gap: var(--sp-2); min-block-size: var(--touch-min); color: var(--c-text-3); text-decoration: none; font: var(--weight-regular) var(--text-sm)/var(--touch-min) var(--font-ui); }
+.met-strip a { display: inline-flex; align-items: baseline; gap: var(--sp-2); min-block-size: var(--touch-min); color: var(--c-text-3); text-decoration: underline; text-decoration-color: var(--c-border-strong); text-underline-offset: 3px; font: var(--weight-regular) var(--text-sm)/var(--touch-min) var(--font-ui); }
 .met-strip b { font-weight: var(--weight-medium); color: var(--c-text); font-variant-numeric: tabular-nums; } .met-strip a:hover span { color: var(--c-accent); text-decoration: underline; }
 /* the way back of the one drill-down pattern (kit/DrillBack.svelte), and an Audit log section's folded chain and command */
 .drill-back { margin: 0 0 var(--sp-2); font: var(--weight-regular) var(--text-sm)/var(--lh-ui) var(--font-ui); }
