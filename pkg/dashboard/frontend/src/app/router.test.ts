@@ -272,3 +272,12 @@ describe('every redirect is said', () => {
     if (pathOf(to) !== pathOf(from)) expect(movedTo(from), `${from} names where it went`).toBe(to);
   });
 });
+
+// R5-34 (RC52): every tab of a service answers both address shapes
+import { route as rt } from './router.ts';
+it('a service tab answers ?tab= and a path alike (R5-34)', () => {
+  expect(rt('#/services/orders/history')).toEqual({ kind: 'redirect', to: '#/services/orders?tab=history' });
+  expect(rt('#/services/orders/cost?show=all')).toEqual({ kind: 'redirect', to: '#/services/orders?show=all&tab=cost' });
+  expect(rt('#/services/orders?tab=changes')).toEqual({ kind: 'redirect', to: '#/services/orders/changes' });
+  expect(rt('#/services/orders?tab=history').kind).toBe('area');
+});

@@ -143,6 +143,11 @@ function queryMove(path: string, q: URLSearchParams): string | null {
     if (['offer', 'golden-path', 'agent'].includes(g)) return g === q.get('goal') ? null : '#/build/new?' + new URLSearchParams({ ...Object.fromEntries(q), goal: g });
     return BUILD_GOALS[g]?.[1] ?? '#/build';
   }
+  // R5-34 (RC52): a service's tabs answer either shape a person types: ?tab=changes is the Changes tab's address, and
+  // /history and /cost are the History and Cost tabs (?tab=), so no tab address leads nowhere
+  const st = path.match(/^\/services\/([^/]+)(?:\/(history|cost))?\/?$/);
+  if (st && st[2]) { q.set('tab', st[2]); return `#/services/${st[1]}?${q}`; }
+  if (st && q.get('tab') === 'changes') { q.delete('tab'); return `#/services/${st[1]}/changes${q.size ? '?' + q : ''}`; }
   // Offerings is the consumer catalog (#600 M16 phase 10): its old tabs land on Start a new service or on Build
   if (/^\/offerings\/?$/.test(path) && ['golden-paths', 'interfaces', 'adapters', 'offerings'].includes(q.get('tab') ?? '')) {
     const t = q.get('tab'); q.delete('tab');
