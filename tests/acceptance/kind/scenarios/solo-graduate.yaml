@@ -547,8 +547,14 @@ steps:
   - name: graduate
     title: "${CLUSTER_B} installs the exported chart and exports the same objects"
     do:
-      - helm: {install: "${WORK}/first", release: pacto-installation, namespace: "${NS}", createNamespace: true, values: ["${WORK}/supplied.yaml"]}
+      # No --wait: what the chart's workloads read from outside it (the
+      # bundled zot, the evidence trust Secret a person created, the
+      # starter catalog's upstream) does not move with it, so those
+      # workloads stay unready on ${CLUSTER_B} as on any cluster without them.
+      - run: [helm, install, pacto-installation, "${WORK}/first", -n, "${NS}", --create-namespace, -f, "${WORK}/supplied.yaml", --timeout, 300s]
         cluster: b
+        timeout: 6m
+        because: helm installs the exported chart on ${CLUSTER_B}
       - run: [kubectl, -n, "${NS}", rollout, status, deployment/pacto-operator, --timeout=180s]
         cluster: b
         because: the operator rolls out on ${CLUSTER_B}
