@@ -72,7 +72,7 @@
      owner a change goes to -->
 <PageHeader title={vendorOf ? m.name : `Team ${m.name}`} asOf={m.meta.asOf} code={m.code} verdict={sev ? problemsSaid(sev.err, sev.warn) : 'Reading its open problems…'}>{#snippet sub()}{plural(m.servicesTotal, 'service')}{#each m.domains as d, i (d)}{i ? ', ' : ' · '}<a href={detailHref('dom', d)}>{d}</a>{/each}{/snippet}</PageHeader>
 <!-- round 3 W03 (RC02): "Ask for access" lands here naming what was asked for and how to ask -->
-{#if p.get('ask')}<p class="callout info" role="status" data-team-ask={p.get('ask')}>You asked for access to {p.get('ask')}. Team {m.name} grants it: its members and contact line are below.</p>{/if}
+{#if p.get('ask')}<p class="callout info" role="status" data-team-ask={p.get('ask')}>To use {p.get('ask')}, ask team {m.name} for access: Pacto has sent nothing yet. Its members and contact line are below.</p>{/if}
 
 {#if vendorOf}<p class="notice" data-owner-vendor>{m.name} is the vendor of an outside system, not a team here: nobody in your organization is on it and no change goes to it. <a href={detailHref('ext', vendorOf)}>Open the outside system {vendorOf}</a></p>{/if}
 <div class="ownergrid"><TeamCard team={m.name} ans={m.team} /></div>
