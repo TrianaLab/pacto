@@ -37,7 +37,9 @@ test.describe('flow audit L3', () => {
     await view(page).locator('[data-f="nm"]').fill('ap-dev');
     await expect(view(page).getByLabel('Member install command')).toContainText('--kube-context ap-dev');
     await view(page).locator('[data-copy-install]').click();
-    await expect(page.locator('#toast')).toContainText('ap-dev');
+    // R7-16 (RC37): one confirmation, on the control that copied (and the screen reader's live region), no toast beside it
+    await expect(view(page).locator('[data-copy-install]')).toHaveAttribute('data-copied', '');
+    await expect(page.locator('#copy-live')).toContainText('ap-dev');
   });
 
   test('[UC-ENVIRONMENTS] edge: one environment form asks for the lifetime, and a temporary one names its service, expiry and owner (B10)', async ({ page }) => {

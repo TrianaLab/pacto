@@ -150,11 +150,16 @@ export async function copyRaw(text: string): Promise<boolean> {
 }
 // R4-36 (RC57): every copy confirms where the person looks too: the control that copied reads Copied for two seconds
 // (data-copied, styles/kit.css), so a copy inside a dialog, which covers the toast, still says it worked
+// R7-16 (RC37): a copy confirms once: in place on the control that copied (and to a screen reader through one polite live
+// region), else, with no control to mark, in the toast; a failure always says so in the toast
 export async function copyText(text: string, msg = 'Prompt copied') {
   const el = document.activeElement instanceof HTMLElement && document.activeElement.closest('button, a, [role=button]') ? document.activeElement : null;
   const ok = await copyRaw(text);
-  toast(ok ? msg : 'Copy failed: open Preview and copy the text');
-  if (ok && el) { el.setAttribute('data-copied', ''); setTimeout(() => el.removeAttribute('data-copied'), 2000); }
+  if (!ok || !el) { toast(ok ? msg : 'Copy failed: open Preview and copy the text'); return; }
+  el.setAttribute('data-copied', ''); setTimeout(() => el.removeAttribute('data-copied'), 2000);
+  let live = document.getElementById('copy-live');
+  if (!live) { live = document.createElement('span'); live.id = 'copy-live'; live.className = 'visually-hidden'; live.setAttribute('aria-live', 'polite'); document.body.append(live); }
+  live.textContent = msg;
 }
 
 // The theme (flow audit M1): the person's choice once they made one (saved, or ?theme= in the address, which is saved

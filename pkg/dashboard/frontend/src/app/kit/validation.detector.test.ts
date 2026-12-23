@@ -36,5 +36,5 @@ it('R5-12: a form that keeps live values builds its links from them, never from 
   const ex = files.find((x) => x.rel === 'views/arrives/ExceptionForm.svelte')!.src;
   expect(ex, 'Expires is a native date field').toMatch(/<input type="date"[^>]*data-excuntil/);
   const ac = files.find((x) => x.rel === 'views/ops/ViewAddCluster.svelte')!.src;
-  expect(ac, 'the install command is drawn only while the name holds').toMatch(/\{#if v\.ok\}<p class="more">Run this in the cluster/);
+  expect(ac, 'the install command is drawn only while the name holds').toMatch(/\{#if v\.ok\}<p class="more">Run this from your own terminal/);
 });

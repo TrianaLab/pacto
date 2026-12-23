@@ -10,6 +10,9 @@ export const readBlock = (q: Parameters<typeof api.blockGet>[0]) => api.blockGet
 export const listBlocks = (q: Parameters<typeof api.blockList>[0]) => api.blockList(q);
 // planChange: the server's plan of a change before anything is written; a proposal plans as a draft for the owning team
 export const planChange = (c: BlockChangeBody, proposing = false) => (proposing ? api.blockDraftAskPlan(c) : api.blockPlan(c));
+// readAllowedHosts (R7-30, RC05): the hosts a data source URL may name (the settings block's sources.allowedHosts), so a
+// connect form states the rule before a wrong guess; null when it cannot be read
+export const readAllowedHosts = () => api.blockList({ kind: 'settings', pageSize: 1 }).then((l) => { const v = (l.blocks?.[0] as { values?: { sources?: { allowedHosts?: string[] } } } | undefined)?.values?.sources?.allowedHosts; return Array.isArray(v) ? v : null; }, () => null);
 // readInbox: the delivery inbox (the path to production's ladder)
 export const readInbox = (q: Parameters<typeof api.deliveryInbox>[0]) => api.deliveryInbox(q);
 
