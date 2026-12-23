@@ -157,6 +157,14 @@ describe('the one write path (M1, RC03 RC51)', () => {
     }
   });
 
+  it('B7: a decision reads back once the controller records it on the operation, not on the first read after the write', async () => {
+    const { opUntil } = await import('./write.ts');
+    const op = vi.spyOn(api, 'deliveryOperation').mockResolvedValueOnce({ operation: { status: { phase: 'Held', approvals: [] } } } as never)
+      .mockResolvedValue({ operation: { status: { phase: 'Held', approvals: [{}] } } } as never);
+    expect(await opUntil('shop', 'op1', (s) => !!s?.approvals?.length, 0)).toBe(true);
+    expect(op).toHaveBeenCalledTimes(2);
+  });
+
   it('P1: send throws NotConfirmed for a write that reads back nowhere, so no caller says done', async () => {
     readsHideIt('blockPublish');
     vi.spyOn(api, 'blockPublish').mockResolvedValue({ ref: 'reg/queue:1.0.0', draft: false } as never);

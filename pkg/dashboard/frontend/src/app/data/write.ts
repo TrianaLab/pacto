@@ -48,6 +48,15 @@ const draftOf = async (id: string) => ((await Promise.resolve().then(() => api.b
 const draftObj = async (id: string): Promise<Obj | null> => { const d = await draftOf(id); return d ? o(d.kind, d.name ?? d.kind, `draft:${id}`) : null; };
 const draftListed = async (id: string) => ((await Promise.resolve().then(() => api.blockDrafts({})).catch(() => null))?.drafts ?? []).some((d) => d.id === id);
 const opRead = (ns: string, name: string) => Promise.resolve().then(() => api.deliveryOperation(ns, name)).catch(() => null);
+// opUntil: the operation reads back once its status says so: a controller records an approval or a cancel on the
+// operation's status after the write answers, so one read right after it said NotConfirmed on a live cluster (B7)
+export async function opUntil(ns: string, name: string, done: (s: OpStatus | undefined) => boolean, wait = 500): Promise<boolean> {
+  for (let i = 0; i < 16; i++) {
+    if (done(opStatus(await opRead(ns, name))?.status)) return true;
+    await new Promise((ok) => setTimeout(ok, wait));
+  }
+  return false;
+}
 type OpStatus = { phase?: string; approvals?: unknown[] | null; plan?: { floor?: { owners?: string[] | null } | null } | null };
 const opStatus = (r: unknown) => ((r as { operation?: { status?: OpStatus; metadata?: { name?: string } } })?.operation ?? null);
 const reqObj = (b: { namespace: string; stage?: string; service?: string; type?: string; restore?: { configuration?: string }; params?: { restore?: { configuration?: string } } }) => {
@@ -200,12 +209,12 @@ export const WRITE = {
   },
   deliveryDecide: {
     obj: ([ns, name]) => o('operation', `${ns}/${name}`),
-    readBack: async ([ns, name]) => { const s = opStatus(await opRead(ns, name))?.status; return !s || s.phase === 'Concluded' || !!s.approvals?.length; },
+    readBack: async ([ns, name]) => opUntil(ns, name, (s) => !s || s.phase === 'Concluded' || !!s.approvals?.length),
     pending: () => null,
   },
   deliveryCancel: {
     obj: ([ns, name]) => o('operation', `${ns}/${name}`),
-    readBack: async ([ns, name]) => { const s = opStatus(await opRead(ns, name))?.status; return !s || s.phase === 'Concluded'; },
+    readBack: async ([ns, name]) => opUntil(ns, name, (s) => !s || s.phase === 'Concluded'),
     pending: () => null,
   },
   deliveryLadderConfirm: {
