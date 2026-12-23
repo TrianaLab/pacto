@@ -29,6 +29,7 @@ routes:
   - { id: x-build-offer-built, uc: UC-INTERFACES, dashboard: '#/build/offer/postgresql?tab=built' }
   - { id: x-build-offer-history, uc: UC-OFFER-AUTHOR, dashboard: '#/build/offer/postgresql?tab=history' }
   - { id: x-request-result, uc: UC-OFFER-REQUEST, dashboard: '#/offerings/requests/payments-service.postgresql' }
+  - { id: x-my-requests, uc: UC-OFFER-REQUEST, dashboard: '#/offerings/requests' }
   # Data sources: each connect flow, the source and cluster inspectors, a lens and adding a cluster. The dashboard
   # invents no Connect endpoint, so its flows open with the endpoint a person typed
   - { id: x-connect-argocd2, uc: UC-CONNECT-SOURCE, dashboard: '#/sources/connect?kind=argocd&step=2&ep=https%3A%2F%2Fargocd.acme.example' }

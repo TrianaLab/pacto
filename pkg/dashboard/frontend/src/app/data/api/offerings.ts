@@ -577,3 +577,15 @@ export async function goldenPathPage(name: string): Promise<GoldenPathPage | Inf
 
 // A fleet answer's status as the state word: only Compliant is fine, a contradiction is a problem and anything
 // Pacto did not judge is unknown, never fine.
+
+// myRequests (round 3 W19, RC49): the one list of the offerings the reader's services asked for, each with where it stands
+// and its request page, so a request is found again after a reload without its data box's link.
+// ponytail: the first 40 of the reader's services; a reader owning more reads the first 40, paging if that ever matters
+export type MyRequest = { svc: string; offering: string; name: string; status: string; tone: string; href: string };
+export async function myRequests(): Promise<MyRequest[] | null> {
+  const mine = await myServices().catch(() => null);
+  if (!mine) return null;
+  const { storesOf } = await import('./databox.ts');
+  const rows = await Promise.all([...mine].slice(0, 40).map(async (svc) => ((await storesOf(svc).catch(() => null)) ?? []).map((b): MyRequest => ({ svc, offering: b.offering, name: b.name, status: b.status, tone: b.tone, href: requestResultHref(svc, b.offering) }))));
+  return rows.flat().sort((a, b) => a.svc.localeCompare(b.svc) || a.name.localeCompare(b.name));
+}
