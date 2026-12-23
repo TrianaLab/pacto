@@ -38,7 +38,8 @@
   <Lbx id="af-actor" key="actor" label="Who" multi ph="Find a person, agent or CI identity" groups={who} />
   <Lbx id="af-env" key="env" label="Where" multi ph="Find an environment" groups={[['', where]]} />
   <Lbx id="af-time" key="range" label="When" all="Any time" ph="Find a range" sel={range ? [range] : []} groups={[['', AUD_RANGES.map(([v, l]): [string, string] => [v, l])]]} />
-  <label class="fld aud-q"><span>Search</span><input type="search" data-f="q" value={q.get('q') || ''} placeholder="a name, name@version or digest" autocomplete="off" spellcheck="false" oninput={(e) => typed(e.currentTarget.value)} onchange={(e) => search(e.currentTarget.value)}></label>
+  <!-- R6-40: the search names itself inside its box, as Who, Where and When do, so the four controls share one line -->
+  <label class="fld aud-q"><span class="visually-hidden">Search</span><input type="search" data-f="q" value={q.get('q') || ''} placeholder="Search: a name, name@version or digest" autocomplete="off" spellcheck="false" oninput={(e) => typed(e.currentTarget.value)} onchange={(e) => search(e.currentTarget.value)}></label>
   <details class="md tl-more" open={more}><summary>More filters</summary><div class="aud-f">
     <Lbx id="af-reg" key="reg" label="Registry" multi ph="Find a registry" groups={[['', regOpts]]} />
     <Lbx id="af-sig" key="sig" label="Signature" multi ph="Find a signature state" groups={[['', sigOpts]]} />

@@ -19,3 +19,10 @@ describe('audit export', () => {
     expect(audFile(new URLSearchParams({ range: '7d' }), 'csv')).toMatch(/range-7d/);
   });
 });
+
+import { it as itScope, expect as exScope } from 'vitest';
+itScope('R6-40: the file name names the scope it was read in, the default team too, and a group scope', () => {
+  exScope(audFile(new URLSearchParams({ show: 'all' }), 'csv')).toMatch(/showing-all/);
+  exScope(audFile(new URLSearchParams({ scope: 'domain payments' }), 'csv')).toMatch(/scope-domain-payments/);
+  exScope(audFile(new URLSearchParams({}), 'csv')).toMatch(/_showing-/);
+});
