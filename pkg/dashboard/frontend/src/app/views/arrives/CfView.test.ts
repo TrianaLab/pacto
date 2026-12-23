@@ -28,3 +28,14 @@ describe('the create flow summary sheet', () => {
       expect(rail.querySelector('.cf-rail-a')).toBeNull();
     });
 });
+
+// Go to it and Fix it focus the field an error names (data-cff): every field the create flows' checks name has one, so the
+// click always lands (path-graph part 114: "Go to it" for a missing pick did nothing, no field was named pick)
+it('every field a create-flow error names is on the page as data-cff', async () => {
+  const { readFileSync } = await import('node:fs');
+  const at = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8');
+  const named = new Set([...at('../../data/api/arrives.ts').matchAll(/\bf: '([a-zA-Z]+)'/g)].map((m) => m[1]));
+  const page = at('./CfView.svelte') + at('./CfOther.svelte');
+  const missing = [...named].filter((f) => !page.includes(`data-cff="${f}"`) && !page.includes(`'data-cff': '${f}'`));
+  expect(missing).toEqual([]);
+});
