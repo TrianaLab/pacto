@@ -73,7 +73,7 @@ function controlOf(node: Schema): Pick<Field, 'control' | 'options' | 'min' | 'm
 export function fieldsOf(schema: Schema): Group[] {
   const sensitive = sensitiveKeysFromSchema(schema);
   const field = (key: string, node: Schema): Field => ({
-    key, label: key.split('.').at(-1)!, help: String(node.description ?? ''), def: node.default,
+    key, label: keyWords(key), help: String(node.description ?? ''), def: node.default,
     sensitive: needsPerson(sensitive, key), readOnly: node.readOnly === true, ...controlOf(node),
   });
   const leaves = (node: Schema, path: string, out: Field[]) => {
@@ -140,10 +140,26 @@ export function mergeEdits(current: Values, edits: Values): Values {
 export function show(v: unknown): string {
   if (v === undefined || v === null || v === '') return 'not set';
   if (typeof v === 'boolean') return v ? 'on' : 'off';
-  if (Array.isArray(v)) return v.length ? v.map((x) => (typeof x === 'object' ? JSON.stringify(x) : String(x))).join(', ') : 'none';
+  if (Array.isArray(v)) return v.length ? v.map((x) => (typeof x === 'object' ? JSON.stringify(x) : humanValue(String(x)))).join(', ') : 'none';
   if (typeof v === 'object') return JSON.stringify(v);
-  return String(v);
+  return humanValue(String(v));
 }
+
+// R4-25 (RC22): a setting's value and name in words. A Go duration reads in the largest units that fit (168h is 7 days,
+// 90m is 1 hour 30 minutes); a key's last segment reads as words, its acronyms kept (issuerURL is issuer URL).
+const UNITS: [number, string][] = [[86400, 'day'], [3600, 'hour'], [60, 'minute'], [1, 'second']];
+export function humanValue(v: string): string {
+  const m = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/.exec(v.trim());
+  if (!m || !v.trim() || (!m[1] && !m[2] && !m[3])) return v;
+  let r = (+(m[1] ?? 0)) * 3600 + (+(m[2] ?? 0)) * 60 + (+(m[3] ?? 0));
+  const out: string[] = [];
+  for (const [n, u] of UNITS) { const q = Math.floor(r / n); if (q && out.length < 2) { out.push(`${q} ${u}${q === 1 ? '' : 's'}`); r -= q * n; } else if (out.length) break; }
+  return out.join(' ') || '0 seconds';
+}
+export const keyWords = (key: string): string => {
+  const w = (key.split('.').at(-1) ?? key).replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').split(' ').filter(Boolean).map((x) => (/^[A-Z0-9]+$/.test(x) && x.length > 1 ? x : x.toLowerCase())).join(' ');
+  return w ? w[0].toUpperCase() + w.slice(1) : key;
+};
 
 /** The value a control's raw input sets. */
 export function parseInput(f: Field, raw: string | boolean): unknown {

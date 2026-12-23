@@ -79,6 +79,11 @@ export function human(v: string): string {
 // humanText: the same rules over a sentence (a server's summary or reason): each code, prefixed identity, operation name
 // and digest inside it reads in words, and a UTC time of day reads on the reader's clock, so a cause never shows INTERFACE_PROTOCOL_MISMATCH or oidc: (the cause renderer)
 export const humanText = (s: string): string => localClock(digest(actorWord(s
+  // R4-25 (RC22): a contract path reads as what it names (openapi.paths[/status].get is the GET /status endpoint), a chart
+  // values path as its value, a cluster source key (k8s:5b0c6c3e/…) as a cluster
+  .replace(/\bopenapi\.paths\[([^\]]+)\](?:\.(get|put|post|delete|patch))?/gi, (_, p: string, m?: string) => `the ${m ? m.toUpperCase() + ' ' : ''}${p} endpoint`)
+  .replace(/\bvalues\.([a-z][\w.]*[\w])/g, (_, k: string) => `the ${lower(k.split('.').pop()!)} value`)
+  .replace(/\bk8s:[0-9a-f]{6,}(?:\/[^\s,;)]*)?/g, 'a cluster')
   .replace(/\b[A-Z][A-Z0-9]+(?:_[A-Z0-9]+){1,}\b/g, (m) => lower(m))
   // a camelCase enum mid-sentence ('the target is notFound') reads as words; a dotted or slashed key stays (it is a path)
   .replace(/(^|[\s(])([a-z]+(?:[A-Z][a-z]+)+)(?=[\s.,;:)]|$)/g, (_, pre: string, m: string) => pre + lower(m))

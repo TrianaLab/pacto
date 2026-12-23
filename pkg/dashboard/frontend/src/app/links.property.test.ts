@@ -31,13 +31,16 @@ const keysOf = (obj: string) => [...obj.matchAll(/(?:^|,)\s*(?:'([a-z][a-z0-9-]*
 const READS = /\.(?:get|has|getAll)\('([a-z][a-zA-Z0-9-]*)'\)|pageParam\('([a-z][a-zA-Z0-9-]*)'/g;
 const SHARED = new Set(files(SRC).filter((f) => !relative(SRC, f).startsWith('app/views/')).flatMap((f) => [...readFileSync(f, 'utf8').matchAll(READS)].map((m) => m[1] ?? m[2])));
 // a key a view reads through its own pager (PagedList key="ap", Timeline pageKey="cp"): a page of that list
-const PAGERS = new Set(files(SRC).flatMap((f) => [...readFileSync(f, 'utf8').matchAll(/\b(?:key|pageKey)="([a-z][a-z0-9]*)"/g)].map((m) => m[1])));
+const PAGERS = new Set(files(SRC).flatMap((f) => [...readFileSync(f, 'utf8').matchAll(/\b(?:key|pageKey)="([a-z][a-z0-9]*)"|pageParam\('([a-z][a-z0-9]*)'/g)].map((m) => m[1] ?? m[2])));
 
 const badLinks = (): string[] => [...new Set(files(SRC).flatMap((f) => linkIssues(relative(SRC, f), readFileSync(f, 'utf8'))))];
 function linkIssues(at: string, s: string): string[] {
   const bad: string[] = [];
   {
     const found: [string, string[]][] = [...[...s.matchAll(LIT)].map((m): [string, string[]] => [m[1], m[2].split('&').map((p) => p.split('=')[0])]), ...[...s.matchAll(WQ)].map((m): [string, string[]] => [m[1], keysOf(m[2])])];
+    // a link to the page's own address (withQ(pathOf(), …), wq(pathOf(), …)) in a view names keys of its own area
+    const own = at.match(/^app\/views\/([^/]+)\//)?.[1];
+    if (own && PARAMS[own]) for (const m of s.matchAll(/(?:withQ|wq)\(pathOf\(\),\s*\{([^}\n]*)\}/g)) for (const k of keysOf(m[1])) if (!PARAMS[own].includes(k) && !SHARED.has(k) && !PAGERS.has(k) && !SHELL_KEYS.includes(k) && !HOST_KEYS.includes(k)) bad.push(`${at}: its own page ?${k}= (area ${own})`);
     for (const [path, keys] of found) {
       // the address the link lands on, with its own query: a redirect may consume a key (#/build?goal=)
       const dir = landing(`${path}?${keys.map((k) => `${k}=x`).join('&')}`);
@@ -58,6 +61,7 @@ describe('every link the app builds passes its target page parser (H1, RC52)', (
   it('catches a link that names a key its target does not read (the Join link\'s ?how=)', () => {
     expect(linkIssues('x', "withQ('#/sources/add-cluster', { how: 'found', cl: name, run: '' })")).toEqual(['x: #/sources/add-cluster ?how= (area ops)']);
     expect(linkIssues('x', "'#/services?gap=any'")).toEqual(['x: #/services ?gap= (area home)']);
+    expect(linkIssues('app/views/ops/X.svelte', "href={wq(pathOf(), { how: 'found', cl: n })}")).toEqual(['app/views/ops/X.svelte: its own page ?how= (area ops)']);
   });
 });
 

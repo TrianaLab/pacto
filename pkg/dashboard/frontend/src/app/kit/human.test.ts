@@ -73,3 +73,17 @@ describe('W28: refusals name a target and keep commands behind Code', () => {
     expect(s.next.cli).toBe('pacto cluster list');
   });
 });
+
+// R4-25 (RC22): the raw forms round 4 met read in words
+import { humanText as ht } from './human.ts';
+import { humanValue, keyWords } from '../../lib/settings.ts';
+describe('R4-25: contract paths, values paths, cluster keys, durations and setting names', () => {
+  it('reads each in words', () => {
+    expect(ht('changed openapi.paths[/status] and openapi.paths[/pay].post')).toBe('changed the /status endpoint and the POST /pay endpoint');
+    expect(ht('it sets values.regions')).toBe('it sets the regions value');
+    expect(ht('Found running k8s:5b0c6c3e/orders')).toBe('Found running a cluster');
+    expect(ht('expires after 168h')).toBe('expires after 7 days');
+    expect([humanValue('168h'), humanValue('90m'), humanValue('eu-west-1'), humanValue('30s')]).toEqual(['7 days', '1 hour 30 minutes', 'eu-west-1', '30 seconds']);
+    expect([keyWords('dashboard.auth.oidc.issuerURL'), keyWords('delivery.breakGlass.windowMinutes'), keyWords('replicaCount')]).toEqual(['Issuer URL', 'Window minutes', 'Replica count']);
+  });
+});
