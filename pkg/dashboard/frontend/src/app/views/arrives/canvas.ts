@@ -5,7 +5,7 @@
 // as one change set. What may attach to what is the kernel's answer (GET /api/block/attachments), never a list here.
 import { forms } from '../../kit/match.ts';
 import { cronWords } from '../../kit/cron.ts';
-import { requestEdit, type Off, type Gp, type Tune } from '../../data/api/offerings.ts';
+import { requestEdit, type Off, type Gp, type Tune } from '../../data/builder/reads.ts';
 import type { Refusal } from '../../data/errors.ts';
 import { andList } from '../../kit/kit.ts';
 import * as store from '../../data/draftStore.ts';
@@ -606,8 +606,10 @@ export function otherServicesOf(names: readonly string[], offs: readonly Off[], 
 }
 // cold test 12 C4: the Other services count says what it counts against the fleet's, the one total Build and Home read
 // (serviceNames): the services listed, of the fleet's, and what is left out
-export function otherSvcNote(shown: number, total: number, scope: string, more: boolean): string {
+// q: the search typed (R7-02): a filtered list says how many match it, never the unfiltered "3 of 11,061" it showed before
+export function otherSvcNote(shown: number, total: number, scope: string, more: boolean, q = ''): string {
   const t = total.toLocaleString('en-US');
+  if (q) return `${shown} ${shown === 1 ? 'service matches' : 'services match'} “${q}”${more ? `; type more of a name to find one of the fleet's ${t}` : ''}.`;
   return more ? `${shown} of ${t}: type a name to find the rest.` : `${shown} of the fleet's ${t} services: ${scope ? `${scope}, ` : ''}the shared gateways and the services already drawn are not listed again.`;
 }
 // a route's gateway field picks from the fleet's shared gateways (a free text field let a person type one that is none)
@@ -743,7 +745,12 @@ export function rebase(c: Canvas, svc: string, rev: string, now: { owner?: strin
 // connections it changes; null when none waits
 export function waitingDraft(svc: string, by = ''): { at?: string; changes: number } | null {
   const d = Object.values(drafts()).find((x) => ok(x) && (x.by ?? by) === by && x.scope === svc && pendingOf(x));
-  return d ? { at: d.at, changes: d.nodes.filter((n) => !n.pub || n.changed || fieldsMoved(n)).length + d.edges.filter((e) => !e.pub).length + (d.gone?.length ?? 0) + Object.keys(d.avail ?? {}).length } : null;
+  return d ? { at: d.at, changes: changeCount(d) } : null;
+}
+// changeCount: the blocks and connections a canvas draft changes, each once: the one figure its page and its bar say
+const ones = <T>(xs: readonly T[], p: (x: T) => boolean) => xs.reduce((k, x) => k + (p(x) ? 1 : 0), 0);
+export function changeCount(d: Pick<Canvas, 'nodes' | 'edges' | 'gone' | 'avail'>): number {
+  return ones(d.nodes, (n) => !n.pub || !!n.changed || fieldsMoved(n)) + ones(d.edges, (e) => !e.pub) + (d.gone?.length ?? 0) + Object.keys(d.avail ?? {}).length;
 }
 
 // the palette: every catalog offering (declared ones placeable, found ones shown as not offered yet), every golden path as
@@ -947,7 +954,8 @@ const crosses = (a: Pt, b: Pt, c: Pt, d: Pt) => {
   const [h, v] = hv;
   return v[0].x > Math.min(h[0].x, h[1].x) && v[0].x < Math.max(h[0].x, h[1].x) && h[0].y > Math.min(v[0].y, v[1].y) && h[0].y < Math.max(v[0].y, v[1].y);
 };
-const penalty = (ps: Pt[], soft: Soft) => ps.reduce((n, p, i) => i ? n + (soft.rects ?? []).filter((r) => segHits(ps[i - 1], p, r, 0)).length + (soft.paths ?? []).reduce((m, q) => m + q.filter((x, j) => j > 0 && crosses(ps[i - 1], p, q[j - 1], x)).length, 0) : 0, 0);
+// a route's cost: how many soft rectangles it cuts and how many drawn paths it crosses (a layout weight, never a figure)
+const penalty = (ps: Pt[], soft: Soft) => ps.reduce((n, p, i) => i ? n + (soft.rects ?? []).reduce((k, r) => k + (segHits(ps[i - 1], p, r, 0) ? 1 : 0), 0) + (soft.paths ?? []).reduce((m, q) => m + q.reduce((k, x, j) => k + (j > 0 && crosses(ps[i - 1], p, q[j - 1], x) ? 1 : 0), 0), 0) : 0, 0);
 export function routeEdge(a: Rect, b: Rect, obstacles: readonly Rect[], soft: Soft = {}): Pt[] {
   const same = (r: Rect, q: Rect) => r.x === q.x && r.y === q.y && r.w === q.w && r.h === q.h;
   const obs = obstacles.filter((r) => !sameJson(r, a) && !sameJson(r, b));

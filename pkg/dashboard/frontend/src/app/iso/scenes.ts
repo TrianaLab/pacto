@@ -7,7 +7,8 @@ import { pack, blocks, nameUnits, ladderStack, kindOfOffering, entOf, type Group
 import { detailHref, withQ, complianceTone, plural, domainName, TERMS } from '../kit/kit.ts';
 import type { FocusSpec, FocusNode } from '../kit/Focus.svelte';
 import type { ServiceModel, RingNode } from '../data/api/entity.ts';
-import { byEnvOrder, gateRecordOf, type Gate } from '../data/api/delivery.ts';
+import { byEnvOrder, gateRecordOf, type Gate } from '../data/builder/reads.ts';
+import { breaks } from '../data/builder/states.ts';
 import { checkCount, changeGates, gatesTone, gatesSaid, type Check, type CheckCount } from '../data/verdict.ts';
 
 const enc = encodeURIComponent;
@@ -204,7 +205,7 @@ export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; 
   const toRight = (L: number, n: INode) => [[me.x!, me.y!], [L, me.y!], [L, rowL(n)], [n.x!, rowL(n)], [n.x!, n.y!]];
   const drawnOnce = (at: Map<string, INode>) => { const seen = new Set<INode>(); return [...at].filter(([, n]) => !seen.has(n) && seen.add(n)); };
   drawnOnce(c0.at).forEach(([name, n]) => { const c = consAll.find((x) => x.name === name.split('\t')[0])!; once('in', { path: fromLeft(n, W0 + GAP / 2, me), ...(n.more ? { cls: 'called', label: '' } : callOf(c, 'called')), ids: `${n.id} ${me.id}` }); });
-  drawnOnce(c2.at).forEach(([name, n]) => { const { d } = depX.find((x) => x.name === name.split('\t')[0])!; const brk = n.state === 'breaking' || d.rangeStatus === 'out-of-range'; once('out', { path: toRight(C2 - GAP / 2, n), ...(n.more ? { cls: 'calls', label: '' } : callOf(d, brk ? 'breaking' : 'calls')), ids: `${me.id} ${n.id}` }); });
+  drawnOnce(c2.at).forEach(([name, n]) => { const { d } = depX.find((x) => x.name === name.split('\t')[0])!; const brk = breaks(n, d); once('out', { path: toRight(C2 - GAP / 2, n), ...(n.more ? { cls: 'calls', label: '' } : callOf(d, brk ? 'breaking' : 'calls')), ids: `${me.id} ${n.id}` }); });
   if (c3) drawnOnce(c3.at).forEach(([, n]) => once('ext', { path: toRight(C3 - GAP / 2, n), cls: n.kind === 'external' ? 'calls' : 'breaking', label: n.more ? '' : n.kind === 'external' ? 'calls out' : 'unresolved', ids: `${me.id} ${n.id}` }));
   // one more hop: a caller's caller leaves along its row lane to the lane outside the callers' left edge and enters its
   // caller from the lane under that caller's row; a dependency's dependency is reached the same way on the right

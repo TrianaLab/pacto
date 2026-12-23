@@ -6,9 +6,9 @@
   import Cli from '../../kit/Cli.svelte';
   import { untrack } from 'svelte';
   import { openDialog, copyText } from '../../ui.svelte.ts';
-  import { api } from '../../../lib/api.ts';
+  import { listBlocks } from '../../data/builder/reads.ts';
   import { frame, versionOf } from '../../data/frame.svelte.ts';
-  import { shareable, catalogLabel } from '../../data/api/settings.ts';
+  import { shareable, catalogLabel } from '../../data/builder/reads.ts';
   type Doc = { name: string; ref: string; identity: string; issuer: string };
   // auto: open on arrival (the palette's and Build home's ?share=1)
   let { auto = false }: { auto?: boolean } = $props();
@@ -17,7 +17,7 @@
   async function open() {
     docs = undefined;
     openDialog({ kind: 'custom', label: 'Share a catalog', body: dlg });
-    try { docs = shareable(((await api.blockList({ kind: 'catalog' })).blocks ?? []).map((b) => ({ name: b.name, ref: '', identity: '', issuer: '', ...(b.values as Partial<Doc>) })), versionOf(frame.version)); } catch { docs = null; }
+    try { docs = shareable(((await listBlocks({ kind: 'catalog' })).blocks ?? []).map((b) => ({ name: b.name, ref: '', identity: '', issuer: '', ...(b.values as Partial<Doc>) })), versionOf(frame.version)); } catch { docs = null; }
   }
   $effect(() => { if (auto) untrack(() => void open()); });
 </script>

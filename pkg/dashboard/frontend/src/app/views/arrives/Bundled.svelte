@@ -2,7 +2,7 @@
   import Cli from '../../kit/Cli.svelte';
   import { send } from '../../data/write.ts';
   import { publishSigned } from '../../data/freshSignIn.ts';
-  import { canChange, PLATFORM } from '../../../lib/session.svelte.ts';
+  import { mayPublish, PLATFORM } from '../../data/builder/perm.ts';
   import { refusalOf } from '../../data/errors.ts';
   import Refusal from '../../kit/Refusal.svelte';
   // Bundled offerings (#600 M15l D4): what every service created from a golden path requests, added or removed as the
@@ -15,9 +15,10 @@
   import { promptOf } from '../../kit/prompts.ts';
   import { detailHref, plural } from '../../kit/kit.ts';
   import { forget } from '../../data/core.ts';
-  import { api, type BlockPlan } from '../../../lib/api.ts';
-  import { readBundles, type Bundle } from '../../data/api/arrives.ts';
-  import { catalog, type Off } from '../../data/api/offerings.ts';
+  import { planBlock, type BlockPlan } from '../../data/builder/reads.ts';
+  import { readBundles, type Bundle } from '../../data/builder/reads.ts';
+  import { catalog, type Off } from '../../data/builder/reads.ts';
+  import { counted } from '../../data/builder/counts.ts';
   import { publishedSaid } from '../../kit/vocab.ts';
 
   let { name, gpKey }: { name: string; gpKey: string } = $props();
@@ -36,7 +37,7 @@
   const major = (v: string) => (/^\d+/.exec(v)?.[0] ?? '');
   async function preview(e: Record<string, unknown>, w: string) {
     edit = e; what = w; busy = true; plan = null; refused = null; done = null;
-    try { const p = await api.blockPlan({ kind: 'golden-path', name, edit: e }); const r = p.refusals?.[0]; if (r) refused = { code: r.code, message: r.message }; else plan = p; }
+    try { const p = await planBlock({ kind: 'golden-path', name, edit: e }); const r = p.refusals?.[0]; if (r) refused = { code: r.code, message: r.message }; else plan = p; }
     catch (err) { refused = refusalOf(err); } finally { busy = false; }
   }
   const add = () => { const o = left.find((x) => x.n === pick); if (o) void preview({ [`dependencies.${o.n}`]: { ref: o.snippet!.ref, ...(major(o.v) ? { compatibility: `^${major(o.v)}.0.0` } : {}) } }, `Add ${o.n}`); };
@@ -52,11 +53,11 @@
     steps: ['Plan the next version with pacto_block_plan and the dependencies.<name> edit path.', 'Show who the change reaches: services created from it later request what it bundles.', 'Stop before publishing: a person publishes the plan by its intent digest.'] }));
 </script>
 
-<section class="sec" id="gp-bundled" aria-labelledby="gpb-h"><h2 class="h4" id="gpb-h">Bundled offerings <span class="more">{B ? plural(B.length, 'offering') : B === null ? 'unknown' : ''}</span></h2>
+<section class="sec" id="gp-bundled" aria-labelledby="gpb-h"><h2 class="h4" id="gpb-h">Bundled offerings <span class="more">{B ? plural(counted(B, 'offering', 'bundled').total, 'offering') : B === null ? 'unknown' : ''}</span></h2>
   <p class="more">Every service created from {name} requests these. A change is the golden path's next version; services created before keep what they have.</p>
   {#if B === undefined}<p class="more" role="status" aria-busy="true">Pacto is reading what it bundles…</p>
   {:else if B === null}<p class="more">Pacto could not read what it bundles, so it is unknown here.</p>
-  {:else}<ul class="pe-chips">{#each B as b (b.dep)}<li class="pe-chip"><a class="apv" href={detailHref('off', b.offering)}>{b.offering}</a>{#if canChange(PLATFORM)}<button type="button" data-gpb-rm={b.dep} aria-label="Remove {b.offering} from {name}" disabled={busy} onclick={() => remove(b)}>×</button>{/if}</li>{:else}<li class="more">It bundles nothing yet.</li>{/each}</ul>{/if}
+  {:else}<ul class="pe-chips">{#each B as b (b.dep)}<li class="pe-chip"><a class="apv" href={detailHref('off', b.offering)}>{b.offering}</a>{#if mayPublish(PLATFORM)}<button type="button" data-gpb-rm={b.dep} aria-label="Remove {b.offering} from {name}" disabled={busy} onclick={() => remove(b)}>×</button>{/if}</li>{:else}<li class="more">It bundles nothing yet.</li>{/each}</ul>{/if}
   <div class="form gpb-add"><label class="fld"><span>Add an offering</span><select data-gpb-pick="1" bind:value={pick} disabled={!left.length}>{#if !left.length}<option value="">{offs === null ? 'the catalog is unknown' : 'every requestable offering is bundled'}</option>{:else}<option value="">pick an offering</option>{#each left as o (o.key)}<option value={o.n}>{o.n} {o.v}</option>{/each}{/if}</select></label><button type="button" class="btn" data-gpb-add="1" disabled={busy || !pick || B == null} onclick={add}>Plan adding it</button></div>
   {#if refused}<Refusal r={refused} />
   {:else if done}<p class="callout ok" role="status"><span class="g g-ok" aria-hidden="true">✓</span> {done.draft ? `Saved ${done.ref} as a draft: a person accepts it with their own signature.` : publishedSaid(done.ref)}</p>

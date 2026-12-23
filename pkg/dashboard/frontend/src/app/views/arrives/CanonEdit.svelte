@@ -5,8 +5,8 @@
   import OwnerEdit from '../entity/OwnerEdit.svelte';
   import DelMenu from '../../kit/DelMenu.svelte';
   import PendingDrafts from '../../kit/PendingDrafts.svelte';
-  import { cfHref } from '../../data/api/arrives.ts';
-  import { readCanonical, type CanonicalPage } from '../../data/api/canonical.ts';
+  import { cfHref } from '../../data/builder/reads.ts';
+  import { readCanonical, type CanonicalPage } from '../../data/builder/reads.ts';
   import { removal, type DelItem } from '../../kit/del.ts';
 
   let { kind, name }: { kind: 'interface' | 'adapter'; name: string } = $props();

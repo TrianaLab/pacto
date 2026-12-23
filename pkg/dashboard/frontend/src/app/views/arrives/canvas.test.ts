@@ -980,6 +980,9 @@ describe('seedRevision', () => {
   it('cold test 12 C4: the Other services count says what it counts against the fleet\'s total', () => {
     expect(otherSvcNote(120, 157, 'payments-webhooks', false)).toBe("120 of the fleet's 157 services: payments-webhooks, the shared gateways and the services already drawn are not listed again.");
     expect(otherSvcNote(200, 1500, 'svc', true)).toBe('200 of 1,500: type a name to find the rest.');
+    // R7-02: a filtered list says how many match the search, never the unfiltered figure
+    expect(otherSvcNote(3, 11061, 'svc', true, 'pay')).toBe("3 services match “pay”; type more of a name to find one of the fleet's 11,061.");
+    expect(otherSvcNote(1, 157, 'svc', false, 'orders')).toBe('1 service matches “orders”.');
   });
   it('resourceName mirrors delivery.ResourceName (pkg/delivery/provision.go)', async () => {
     expect(await resourceName('', 'payments-webhooks', 'postgresql-certificate', 'test')).toBe('payments-webhooks-postgresql-certificate-test-cf4bf7ba');

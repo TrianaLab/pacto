@@ -7,7 +7,7 @@
   import type { Snippet } from 'svelte';
   import ViewOffering from '../offerings/ViewOffering.svelte';
   import TodoRail from '../../kit/TodoRail.svelte';
-  import { PLATFORM, canChange } from '../../../lib/session.svelte.ts';
+  import { PLATFORM, mayPublish } from '../../data/builder/perm.ts';
   import ImplEdit from './ImplEdit.svelte';
   import AvailEdit from './AvailEdit.svelte';
   import Fold from '../../kit/Fold.svelte';
@@ -16,9 +16,10 @@
   import OwnerEdit from '../entity/OwnerEdit.svelte';
   import { offeringDelItems } from '../../kit/del.ts';
   import { plural } from '../../kit/kit.ts';
-  import { withFacts, offeringOwner, type OfferingPage } from '../../data/api/offerings.ts';
-  import type { PlatformMap } from '../../data/api/arrives.ts';
+  import { withFacts, offeringOwner, type OfferingPage } from '../../data/builder/reads.ts';
+  import type { PlatformMap } from '../../data/builder/reads.ts';
   import type { Route } from '../../router.ts';
+  import { counted } from '../../data/builder/counts.ts';
 
   let { page, name, route, map = null, mine = null }: { page: OfferingPage | null; name: string; route: Route; map?: PlatformMap; mine?: Set<string> | null } = $props();
   const o = $derived(page ? withFacts(page.o, page.facts) : undefined);
@@ -28,7 +29,7 @@
   const dels = $derived(o && !inferred ? offeringDelItems(o.n, o.v, users) : []);
   // the one ownership selector (cold test 11 C23): the header, Change owner and every How it is built control read this team
   const owner = $derived(o ? offeringOwner(o) : PLATFORM);
-  const may = $derived(!!o && canChange(owner));
+  const may = $derived(!!o && mayPublish(owner));
 </script>
 
 <!-- Offer it is the one accept path of a found offering (U42), for every person: off team platform it saves a draft they sign -->
@@ -38,8 +39,8 @@
 {#snippet impl(i: NonNullable<NonNullable<OfferingPage['d']>['entity']['implementation']>, asks: string, lv: number)}<ImplEdit impl={i} {lv} {name} bind={route.query.get('bind')} {asks} {owner} users={o && page?.d?.offering ? o.consumers : null} envs={envs.map((e) => e.environment)} />{/snippet}
 <!-- its owner's slice of the to do list beside the drawing: what the offering, or a service's request of it, needs -->
 {#snippet todo(fig: Snippet)}<TodoRail of={{ name, keep: (x) => x.svc === name || x.raw?.provider?.label === name }} drawing={fig} />{/snippet}
-{#snippet avail()}<div class="folds"><Fold id="off-avail" title="Where teams can use it">{#snippet summary()}{plural(envs.length, 'environment')} now; changes go through the platform map draft{/snippet}<AvailEdit {name} {map} /></Fold></div>{/snippet}
+{#snippet avail()}<div class="folds"><Fold id="off-avail" title="Where teams can use it">{#snippet summary()}{plural(counted(envs, 'environment', name).total, 'environment')} now; changes go through the platform map draft{/snippet}<AvailEdit {name} {map} /></Fold></div>{/snippet}
 
-<!-- view only (flow audit C1): who may not change the offering gets no editor of its own, from the one canChange check;
+<!-- view only (flow audit C1): who may not change the offering gets no editor of its own, from the one permission check (canAct);
      Change owner and How it is built stay, as proposals to the owning team (cold test 11 B5) -->
 <ViewOffering {page} {name} {route} {mine} edit={may ? { dels, primary, more, drafts, impl, avail, todo } : { dels, more, drafts, impl, primary }} />
