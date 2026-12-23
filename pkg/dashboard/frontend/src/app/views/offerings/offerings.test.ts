@@ -119,7 +119,7 @@ describe('the catalog pages', () => {
     const no = Array.from({ length: 100 }, (_, i) => off({ n: `no-${i}`, key: `no-${i}`, requestable: false }));
     show('#/offerings', { catalog: { ...cat, offerings: [...no, cat.offerings[1]], offTotal: 300, inferredOff: 1, req: { offerings: [off({}), off({ n: 'redis', key: 'redis' })], total: 2 } } });
     expect(document.querySelectorAll('.offcards > article')).toHaveLength(2);
-    expect(document.querySelector('.pager')).toBeNull();
+    expect(document.querySelector('.pager:not([data-key="nap"])'), 'no pager of cards; the fold pages its own rows (audit r3 W31)').toBeNull();
     expect(document.querySelector('[data-not-available] summary')?.textContent).toBe('Not available to you (299)');
     expect(document.querySelector('[data-not-available-more]')?.textContent).toBe('and 198 more of the 300 offerings declared');
     // the rest opens a list, never a command (flow audit B8)

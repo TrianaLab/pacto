@@ -976,6 +976,10 @@
 
   // ── preview: the reviewed services in a temporary environment (vcluster by default), read live ──
   let pv = $state<BlockPreview | null>(null);
+  // audit r3 W31 (RC39): a temporary environment's row takes the canvas's height, so the Add list folds once it opens (its
+  // toggle brings it back): the drawing keeps the width its labels need to read
+  let pvFolded = '';
+  $effect(() => { const e = pv?.environment ?? ''; if (!e || pvFolded === e) return; untrack(() => { pvFolded = e; if (!narrow()) palOpen = false; }); });
   // cold test 15 C11: when this browser started a temporary environment, so its logs leave out lines from before it
   const PV_START = 'pacto:pv-start:';
   const pvSince = $derived.by(() => { try { return pv ? localStorage.getItem(PV_START + pv.environment) ?? '' : ''; } catch { return ''; } });
