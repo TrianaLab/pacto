@@ -288,6 +288,10 @@ type Facts struct {
 	// FQDNEgress says the cluster's CNI enforces FQDN egress policies, so
 	// an external dependency with no cidrs is that policy's to allow.
 	FQDNEgress bool
+	// Claims are the offering instances the installation holds, with what
+	// each costs; nil when unread, which the budget rule counts as an
+	// unknown cost.
+	Claims []Claim
 }
 
 // InstalledProducer is one package a member's inventory reports installed,

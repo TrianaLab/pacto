@@ -41,10 +41,6 @@ import (
 // sigstore-go calls it through that interface while it signs.
 const sigstoreKeypair = "a sign.Keypair method sigstore-go calls through that interface, never by name"
 
-// c1EstimateCallers is why the plan estimate has no production caller yet:
-// release C.1 phases B4 and C4 add them.
-const c1EstimateCallers = "the one plan estimate every surface calls; release C.1 phases B4 (planner budget rule) and C4 (CLI, MCP and /api/door) are its callers"
-
 var deadCodeAllowlist = map[string]string{
 	// Every entry is "<pkg>.<Symbol>": reason.
 
@@ -57,13 +53,6 @@ var deadCodeAllowlist = map[string]string{
 
 	"pkg/adapterkit.RenderFixtures": "the conformance kit's render leg over a caller's fixtures: a catalog's own tests " +
 		"render boundary values through it (tests/catalog TestStarterRenderBoundaries), as an external catalog's would",
-
-	// ponytail: release C.1 lands the estimate (B2) before its callers; B4 (the
-	// planner's budget rule) and C4 (CLI, MCP and /api/door) call these, and
-	// whichever lands first deletes the entries, as a stale one fails this test.
-	"pkg/block.EstimateClaims":  c1EstimateCallers,
-	"pkg/block.Over":            c1EstimateCallers,
-	"pkg/block.LeavesAllowance": c1EstimateCallers,
 
 	"pkg/dashboard.GetStatus": "huma's StatusError: huma reads the HTTP status of a refusal a handler returns " +
 		"through that interface, never by name",

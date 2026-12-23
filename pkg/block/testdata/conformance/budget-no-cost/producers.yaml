@@ -1,0 +1,2 @@
+# The producer declares no cost, which is an unknown cost.
+producers: {production: reg.example/producers/pg@sha256:pg}

@@ -23,6 +23,8 @@ type BlockPlanDoc struct {
 	// value scrubbed.
 	Render   []block.Object    `json:"render,omitempty"`
 	Refusals []refusal.Refusal `json:"refusals,omitempty"`
+	// Estimate is the monthly estimate the budget rule judged the plan by.
+	Estimate *block.Estimate `json:"estimate,omitempty"`
 	// Grade is how the declarations grade against the block's head.
 	Grade string `json:"grade,omitempty"`
 	// Declare and Accept are the engine's own plan, when it drafted one:
@@ -44,7 +46,7 @@ type BlockPlanDoc struct {
 // redacted from its change.
 func BlockPlanView(p block.Plan, seen *BlockSeen) BlockPlanDoc {
 	v := BlockPlanDoc{Kind: p.Kind, Name: p.Name, Change: redactedChange(p.Change), Declarations: string(p.Declarations), NeedsPerson: p.NeedsPerson,
-		Notes: p.Notes, Impact: p.Impact, IntentDigest: p.IntentDigest, Render: p.Render, Refusals: p.Refusals, Grade: p.Grade(), Detail: p.Detail}
+		Notes: p.Notes, Impact: p.Impact, IntentDigest: p.IntentDigest, Render: p.Render, Refusals: p.Refusals, Estimate: p.Estimate, Grade: p.Grade(), Detail: p.Detail}
 	if seen != nil {
 		v.Declare, v.Accept, v.Environment = seen.DeclarePlan, seen.AcceptPlan, seen.Environment
 		if seen.DeclarePlan != nil {
