@@ -915,7 +915,7 @@
     edit(() => { n = expandDeclare(c, seed, (d) => offs.some((o) => o.n === d), actor().teams[0] ?? ''); });
     scope = n!.name; c.scope = n!.name; keep(); sel = n!.id; tab = 'settings'; startMenu = false;
     const calls = c.edges.filter((e) => e.kind === 'dep' && e.from === n!.id).map((e) => node(c, e.to)?.name ?? ''), uses = c.nodes.filter((x) => x.id.startsWith(`use:${n!.name}:`)).map((x) => x.name);
-    if (!seed.workload) { say(`Started ${n!.name}. Pacto cannot tell which workload ${seed.name} runs: type it under Workload on the right as namespace/kind/name.`); return; }
+    if (!seed.workload) { say(`Started ${n!.name}. Pacto cannot tell which workload ${seed.name} runs: type it under Workload on the right as namespace/kind/name.`); msgAct = { label: 'Go to Workload', key: 'workload', run: () => document.querySelector<HTMLInputElement>('[data-cb-workload]')?.focus() }; return; }
     say(`Describing ${seed.workload} as ${n!.name}${n!.owner ? `, owned by ${n!.owner}${seed.owner ? ' as proposed' : ''}` : ''}${seed.observed.length ? `, running in ${andList(seed.observed)}` : ''}${calls.length ? `, calling ${andList(calls)}` : ''}${uses.length ? `, using ${andList(uses)}` : ''}, as Pacto saw it. Check each, then review and publish.`);
   }
   function onDrop(e: DragEvent, onto: string, g: [number, number]) {
