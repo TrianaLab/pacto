@@ -33,7 +33,8 @@ export const PAL_ACTIONS: PaletteItem[] = [
   A('Services found running with no contract', '#/?show=all&lens=inferred', 'undeclared uncontracted found running inferred no contract discovered workloads'),
   // V25: the words people use for a service nobody owns, and for adding a cache before naming the service
   A('Services with no owner', '#/?show=all&lens=unowned', 'unowned unclaimed no owner ownerless orphan orphaned nobody owns take ownership claim'),
-  A('Add a cache to a service', '#/offerings?cat=cache', 'add cache redis valkey memcached request'), A('Add a database to a service', '#/offerings?cat=database', 'add database postgres postgresql mysql data request'),
+  // D1: adding an offering to a service is the service builder (Build a service picks the service), searched for the kind
+  A('Add a cache to a service', '#/build/service?find=cache', 'add cache redis valkey memcached request', 1), A('Add a database to a service', '#/build/service?find=database', 'add database postgres postgresql mysql data request', 1),
   A('Switch person', 'menu:user', 'switch person change user sign in as another persona who am i'),
   A('Home grouped by domain', '#/?group=domain', 'services domains map list', 1), A('Home grouped by team', '#/?group=team', 'owners teams who owns what', 1), A('Home grouped by environment', '#/?group=env', 'environments clusters hub members', 1),
   A('Open settings', '#/settings', 'installation parameters, chart values, Helm, OIDC, agents, break glass, emergency access'), A('Go to Home', '#/', 'home my work overview start page', 1),
@@ -75,7 +76,8 @@ export const restoreTarget = (text: string) => text.replace(RESTORE_RE, ' ').rep
 export const PAL_SETTINGS: PaletteItem[] = SETI.map((it) => ({ k: 'Setting', t: it.label, s: it.help, h: `#/settings?q=${encodeURIComponent(it.label)}`, kw: setWords(it) }));
 export const PAL_TERMS: PaletteItem[] = GLOSSARY.map((e) => ({ k: 'Term', t: e.t, s: 'Glossary: ' + e.d, h: 'gloss:' + e.k, kw: [e.k, ...e.aka].join(' ') }));
 
-const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
+// a hyphen joins words ('break-glass', 'payments-service'): both sides read it as a space, so either spelling finds it
+const norm = (s: string) => s.toLowerCase().replace(/(?<=\w)-(?=\w)/g, ' ').replace(/\s+/g, ' ').trim();
 const FILLER = new Set(['a', 'an', 'the', 'to', 'for', 'my', 'of', 'please', 'i', 'want', 'how', 'do']);
 // What a typed word matches (cold test minor 7): never inside an address (a URL, a registry path or a digest), so 'try'
 // finds no registry; in a name, anywhere; in what a result says about itself or its keywords, only where a word starts.
@@ -90,7 +92,7 @@ const inName = (s: string, w: string) => noAddr(s).includes(w);
 const ENV_WORDS = new Set(['prod', 'production', 'staging', 'stage', 'test', 'dev', 'qa', 'preview', 'sandbox']);
 const STOP = new Set(['the', 'in', 'on', 'to', 'at', 'of', 'a', 'an', 'last', 'this', 'did', 'has', 'have', 'was', 'what']);
 export function auditAnswer(input: string): PaletteItem | null {
-  const m = norm(input).replace(/\?$/, '').match(/^who (changed|approved|published|promoted|deployed|rejected|froze|unfroze|edited|deleted|signed)\b(.*)$/);
+  const m = input.toLowerCase().replace(/\s+/g, ' ').trim().replace(/\?$/, '').match(/^who (changed|approved|published|promoted|deployed|rejected|froze|unfroze|edited|deleted|signed)\b(.*)$/);
   if (!m) return null;
   const words = m[2].split(' ').filter(Boolean);
   const p = new URLSearchParams();
@@ -144,7 +146,9 @@ export function paletteGroups(input: string, items: PaletteItem[], recent: strin
     const rec = recent.map((h) => all.find((r) => r.h === h)).filter((r): r is PaletteItem => !!r).slice(0, 5);
     return { words, more: [], groups: [{ g: 'Recent', list: rec, n: rec.length }, { g: 'Actions', list: all.filter((r) => r.k === 'Action').slice(0, 6), n: 6 }, { g: 'Services', list: all.filter((r) => r.mine && r.k === 'Service').slice(0, 6), n: 6 }].filter((g) => g.list.length) };
   }
-  let res = all.filter((r) => words.every((w) => inName(r.t, w) || (r.k !== 'Term' && atWord(r.s || '', w)) || atWord(r.kw || '', w)));
+  // a word that names a kind ('team', 'services') finds the results of that kind (W20: 'payments team' finds the team)
+  const ofKind = (r: PaletteItem, w: string) => r.k !== 'Action' && [norm(r.k), norm(r.k) + 's'].includes(w);
+  let res = all.filter((r) => words.every((w) => inName(r.t, w) || (r.k !== 'Term' && atWord(r.s || '', w)) || atWord(r.kw || '', w) || ofKind(r, w)));
   if (ver) res = res.filter((r) => r.k === 'Contract' || r.k === 'Service').flatMap((r) => versions(r.t.split('@')[0], ver).map((x) => ({ ...x, mine: r.mine })));
   for (const extra of [auditAnswer(input), personOf(input)]) if (extra) res.unshift(extra);
   // an exact name first; then a name or command whose words start with what was typed, yours first; then a command its
