@@ -172,6 +172,28 @@ describe('the day-2 operations dialog', () => {
     expect(propose).toHaveBeenCalledWith(expect.objectContaining({ namespace: 'payments', stage: 'payments-prod', undoes: 'op-7', intentDigest: 'sha256:i' }));
   });
 
+  it('R6-05: a rollback names who approves and the version it goes back to before it is sent; a Freeze waits on its own field', async () => {
+    vi.spyOn(api, 'deliveryCaller').mockResolvedValue({ user: 'alice@example.com', class: 'person' } as never);
+    envs([{ environment: 'prod', stage: 'payments-prod', offers: [{ action: 'undo', available: true, operation: 'op-7', reason: '' }] }], { prod: 'prod' });
+    vi.spyOn(api, 'deliveryUndo').mockResolvedValue({ kind: 'rollback', note: '', operation: 'payments/op-7', plan: { type: 'delivery.pacto.trianalab.io/rollback', to: '1.4.0', intentDigest: 'sha256:i', predicted: 'Approve', floor: { owners: ['payments'] } } } as never);
+    (await ready()).querySelector<HTMLButtonElement>('[data-op^="rollback|"]')!.click();
+    await settle();
+    const dlg = () => document.querySelector('[role=dialog]')!;
+    expect(dlg().querySelector('[data-op-approver]')!.textContent).not.toMatch(/reading who must approve/);
+    expect(dlg().textContent).toContain('goes back to 1.4.0');
+  });
+
+  it('R6-05: the approval read names the operation\'s own missing field, never "restore fields"', async () => {
+    vi.spyOn(api, 'deliveryCaller').mockResolvedValue({ user: 'alice@example.com', class: 'person' } as never);
+    envs([{ environment: 'prod', stage: 'payments-prod' }], { prod: 'prod' });
+    vi.spyOn(api, 'deliveryPlan').mockResolvedValue({ intentDigest: 'sha256:x', predicted: 'Approve' } as never);
+    (await ready()).querySelector<HTMLButtonElement>('[data-op^="pause|"]')!.click();
+    await settle();
+    const t = document.querySelector('[role=dialog] [data-op-approver]')!.textContent!;
+    expect(t).not.toContain('restore fields');
+    expect(t).toContain('once the reason is filled in');
+  });
+
   it('keeps a refused plan in the dialog and proposes nothing', async () => {
     envs([{ environment: 'prod', stage: 'payments-prod' }], { prod: 'prod' });
     vi.spyOn(api, 'deliveryPlan').mockResolvedValue({ intentDigest: 'sha256:x', predicted: 'Rejected', verdicts: [{ gate: 'policy', result: 'Fail', message: 'no' }] } as never);

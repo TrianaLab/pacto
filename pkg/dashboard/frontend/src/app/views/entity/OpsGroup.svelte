@@ -45,7 +45,7 @@
   import { toastAct, windowed } from '../../kit/acting.ts';
   import { frame } from '../../data/frame.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
-  import { plural, short, withQ, decisionHref } from '../../kit/kit.ts';
+  import { plural, short, withQ, decisionHref, andList } from '../../kit/kit.ts';
   import { refreshAttention } from '../../data/attention.svelte.ts';
   import { cached, forget } from '../../data/core.ts';
   import { readOnce, isServiceDetail, type DeliveryPlan, type Day2Facts } from '../../data/delivery.ts';
@@ -188,7 +188,7 @@
     'rotate-secret': `the secrets store writes a new value for every secret of ${svc}${f.restart ? `; ${cons} that read ${one ? 'it restarts' : 'them restart'} to read it` : ''}.`,
     pause: `Promotions of ${svc} into ${at || env} wait; what runs keeps running, and other services in ${at || env} are not frozen.`,
     resume: `Promotions of ${svc} into ${at || env} continue from where they waited.`,
-    rollback: `${svc} goes back to the previous digest in ${at || env}; the record cites both digests.`,
+    rollback: `${svc} goes back to ${op?.[0] === 'rollback' && plan?.to ? plan.to : 'the previous digest'} in ${at || env}; the record cites both digests.`,
     promote: `${svc} ${cand?.version || 'its candidate'} replaces what runs in ${at || env} once its gates pass; a consumer the change breaks is asked first.`,
     restore: restoreImpact({ box: cfgQ(o), svc, consumers: consumers === 0 ? 'none' : cons, ns: stage?.namespace ?? '', where: at || env, tns: f.tns.trim(), snapshot: f.from === 'snapshot' ? f.snap : '', at: f.from === 'pitr' && !pitLive ? isoAt(f.pitr) : '', pick: f.from === 'pitr' }),
     backup: `A backup of ${box || 'the database'} is taken now in ${at || env}, outside its schedule; ${svc} and ${cons} keep running as they are.`,
@@ -307,6 +307,8 @@
     err = errorsOf(o);
     return !Object.keys(err).length;
   }
+  // the words each field of the dialog is named by, in the line that says what the approval read waits for
+  const FIELD_WORDS: Record<string, string> = { replicas: 'the replica count', stage: 'the Stage', from: 'what to restore from', pitr: 'the point in time', reason: 'the reason', to: 'the version to promote', behalf: 'who asked for it' };
   function errorsOf(o: Op): Record<string, string> {
     const e: Record<string, string> = {};
     if (o[0] === 'scale-override' && (f.replicas === '' || +f.replicas < REPLICAS[0] || +f.replicas > top)) e.replicas = `Name the replica count, from ${REPLICAS[0]} to ${top}.`;
@@ -326,10 +328,19 @@
   let preSeq = 0;
   $effect(() => {
     const o = op;
-    if (!o || o[0] === 'rollback' || !looked || !callerRead || !stage || plan || level === 'observe') return;
+    if (!o || !looked || !callerRead || !stage || plan || level === 'observe') return;
+    // R6-05 (RC10): a rollback reads its undo plan as the dialog opens, so who approves and the version it goes back to are
+    // named before the button is pressed, never "reading who must approve" for ever
+    if (o[0] === 'rollback') {
+      if (!undo?.ok) { untrack(() => (apWhy = undo?.why || NOTHING_TO_UNDO)); return; }
+      const [uns, name] = undo.op.includes('/') ? undo.op.split('/') : [stage.namespace, undo.op];
+      void readOnce('deliveryUndo', uns, name, stage.stage).then((u) => { if (op !== o || plan) return; if (u.plan) plan = u.plan as DeliveryPlan; else apWhy = u.note || NOTHING_TO_UNDO; }, (e: unknown) => { if (op === o) apWhy = `unknown: Pacto could not plan the rollback to read who approves (${whyText(e)})`; });
+      return;
+    }
     const errs = Object.keys(errorsOf(o));
-    // with nothing valid to plan yet, the line says what it waits for instead of reading forever
-    untrack(() => (apWhy = errs.length && !(errs.length === 1 && errs[0] === 'pitr') ? `Pacto says who approves once the restore fields below are filled in` : apWhy));
+    // with nothing valid to plan yet, the line says what it waits for, naming this operation's own fields (R6-05: a Freeze
+    // named "restore fields" it does not have), instead of reading forever
+    untrack(() => (apWhy = errs.length && !(errs.length === 1 && errs[0] === 'pitr') ? `Pacto says who approves once ${andList(errs.map((k) => FIELD_WORDS[k] ?? k))} ${errs.length > 1 ? 'are' : 'is'} filled in` : apWhy));
     // a point in time still being typed: the approval is read with the record's latest moment, so the line shows now
     if (errs.length === 1 && errs[0] === 'pitr' && o[0] === 'restore' && rv.max && !ap) {
       const probe = req(o) as { restore?: Record<string, unknown> }, key = apKey;
