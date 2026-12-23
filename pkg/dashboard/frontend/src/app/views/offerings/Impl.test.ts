@@ -2,6 +2,7 @@
 // consumer's portability, the binding edit planned and published through the offering edit paths, an adapter's old
 // address and the impact panel's rebinds and portability lines.
 import { it, expect, afterEach, vi } from 'vitest';
+import { resetPending } from '../../data/write.ts';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import Frame from '../../Frame.svelte';
 import Impl from './Impl.svelte';
@@ -12,7 +13,7 @@ import { ui } from '../../ui.svelte.ts';
 import { api } from '../../../lib/api.ts';
 
 const apps: ReturnType<typeof mount>[] = [];
-afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); ui.dialog = null; document.body.innerHTML = ''; vi.restoreAllMocks(); });
+afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); ui.dialog = null; document.body.innerHTML = ''; vi.restoreAllMocks(); resetPending(); });
 const settle = async () => { for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 const at = (C: never, props: Record<string, unknown>) => { const t = document.createElement('div'); document.body.append(t); apps.push(mount(C, { target: t, props })); flushSync(); return t; };
 const bnd = (adapter: string, environment: string, state: string, reason = '') => ({ adapter, environment, at: `adapters.${environment}.ref`, ref: `oci://r/${adapter}@sha256:a`, conformance: { state, reason } });
@@ -52,6 +53,9 @@ it('How it is built: one node per adapter with where it serves and what it write
 it('plans the binding of one environment with its edit path and publishes the reviewed plan', async () => {
   const plan = vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'offering', declarations: 'x', files: { 'producers.yaml': 'adapters:\n  prod: {}\n' }, intentDigest: 'sha256:b', refusals: [] } as never);
   const pub = vi.spyOn(api, 'blockPublish').mockResolvedValue({ ref: 'oci://r/postgresql:17.2.0@sha256:c', draft: false } as never);
+  vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [{ name: 'postgresql', ref: 'r/postgresql:17.2.0@sha256:c' }] } as never); // the list reads it back
+  const real = api.fleetEntityDetail;
+  vi.spyOn(api, 'fleetEntityDetail').mockImplementation(((k: string, n: string) => (k === 'offering' && n === 'postgresql' ? Promise.resolve({ entity: { kind: 'offering' } }) : real(k as never, n))) as never); // and the catalog's page
   at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } });
   const t = at(ImplEdit as never, { impl, name: 'postgresql' });
   t.querySelector<HTMLButtonElement>('[data-bind-edit="prod"]')!.click(); await settle();
@@ -65,7 +69,7 @@ it('plans the binding of one environment with its edit path and publishes the re
   q<HTMLButtonElement>('[data-bind-pub]').click(); await settle();
   expect(pub).toHaveBeenCalledWith({ kind: 'offering', name: 'postgresql', edit: { 'adapters.prod.ref': 'oci://r/cnpg@sha256:a' }, intentDigest: 'sha256:b' });
   // the one write path (data/write.ts) reads the publish back before the page says it
-  await vi.waitFor(() => expect(document.querySelector('[role=dialog] [role=status]')!.textContent).toContain('postgresql 17.2.0 is published.'));
+  await vi.waitFor(() => expect(document.querySelector('[role=dialog] [role=status]:not([data-bind-schema])')?.textContent).toContain('postgresql 17.2.0 is published.'), 4000);
 });
 
 it('answers an adapter\'s old address with the offerings that bind it, and an unknown one as not found (#600 M16 phase 9)', () => {

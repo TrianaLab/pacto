@@ -59,7 +59,7 @@ export function offeringCounts(c: Pick<Catalog, 'offerings' | 'offTotal' | 'req'
 }
 // (here: the page draws the Not available to you fold; cold test 17 M9: Build > The catalog named a section it lacks, so
 // elsewhere the sentence says where that section is)
-export const offeringCountSaid = (n: { all: number; mine: number }, here = true) =>
+export const offeringCountSaid = (n: { all: number; mine: number }, here = true) => !n.all ? 'The platform offers nothing to add to a service yet.' :
   `You can add ${n.mine === n.all ? (n.all === 1 ? 'it' : `all ${n.all}`) : `${n.mine} of the ${n.all}`} offering${n.all === 1 ? '' : 's'} the platform offers to your services${n.mine < n.all ? `; the rest are under Not available to you${here ? '' : ' on Offerings'}` : ''}.`;
 // cold test 15 C14: what an adapter change moves, counted: "64 services move, in test and prod"; a count Pacto did not read
 // never shows
@@ -446,6 +446,8 @@ export { requestHref } from '../../router.ts';
 export function usedByText(o: Pick<Off, 'consumers' | 'hidden' | 'cs'>, mine: ReadonlySet<string> | null): string {
   const m = mine && o.cs && o.cs.length >= o.consumers ? o.cs.filter((c) => mine.has(c.n)).length : 0;
   // 'all yours' when every user is the reader's, never '1 yours' (copy-lint plural)
+  // R5-39: the one usage sentence: nobody using it reads the same on every surface, never "Used by 0"
+  if (!o.consumers && !o.hidden) return 'Nobody uses it yet';
   return `Used by ${fmt(o.consumers)}${m ? (m === o.consumers ? ' (all yours)' : ` (${fmt(m)} of them yours)`) : ''}${o.hidden ? `, ${fmt(o.hidden)} more you cannot see` : ''}`;
 }
 // The services of your teams, by name, for Used by's yours: null when Pacto could not read them (nothing is counted).

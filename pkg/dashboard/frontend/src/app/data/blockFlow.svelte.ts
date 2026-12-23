@@ -20,34 +20,37 @@ export const isChanging = (kind: string, name: string) => changing.keys.includes
 const bare = (r: string) => r.replace(/^oci:\/\//, '');
 // untilServed reads the store back until it serves the published reference (unified audit round 1, U03: success shows
 // only after the change reads back from the store every view reads). A service reads back from its page's own answer, its
-// newest published revision; any other kind from the block list. A store that cannot be read, or a block list that never
-// lists a block of that name (a kind the index does not hold), cannot be waited on and counts as served. false: the store
-// answered without the change in time, and the result says so (unconfirmed) instead of Published.
+// newest published revision; an offering from the block list and the catalog's fleet page; any other kind from the block
+// list, else (a kind the index holds nothing of) its pinned revision. A store that cannot be read has not shown it
+// (R5-01). false: the store did not show the change in time, and the result says so (unconfirmed) instead of Published.
 // ponytail: polls 8 times 250 ms apart (2 s); a store slower than that reads as not confirmed yet
 const verOf = (ref: string) => bare(ref).match(/:([^:@/]+)(?:@|$)/)?.[1] ?? '';
 const svcServed = async (name: string, ref: string) => {
   const d = await Promise.resolve().then(() => api.fleetEntityDetail('service', name)).catch(() => null);
-  if (!d) return true;
+  // R5-01 (RC03): a store that does not answer has not shown the change: never served
+  if (!d) return false;
   // a reference that names no version and no digest (an exception record's repository) cannot be matched to a revision:
   // it cannot be waited on, so it counts as served, as an unreadable store does
   if (!verOf(ref) && !/sha256:[0-9a-f]+/.test(ref)) return true;
   const pub = 'service' in d ? d.service?.publishedRevision : undefined;
   return !!pub && (verOf(ref) ? pub.label?.endsWith(verOf(ref)) || pub.key?.includes(verOf(ref)) : !!ref.match(/sha256:[0-9a-f]+/) && !!pub.key?.includes(ref.match(/sha256:[0-9a-f]+/)![0]));
 };
+const fleetHas = (kind: 'offering', name: string) => Promise.resolve().then(() => api.fleetEntityDetail(kind, name)).then((d) => d?.entity?.kind === kind, () => false);
 export async function untilServed(kind: string, name: string, ref: string, read = api.blockList, wait = 250): Promise<boolean> {
   const key = `${kind}:${name}`;
   changing.keys = [...changing.keys, key];
-  // whether the block list holds the kind at all: a list that holds blocks of the kind but not this one has not served it
-  // yet (W01 RC03: "Published event-queue" showed while no view listed it); a kind the list holds nothing of cannot be waited on
-  let indexed: boolean | undefined;
   try {
     for (let i = 0; i < 8; i++) {
       if (kind === 'service' && read === api.blockList) { if (await svcServed(name, ref)) return true; }
       else {
         const l = await Promise.resolve().then(() => read({ kind, q: name, pageSize: 50 })).catch(() => null);
         const mine = (l?.blocks ?? []).filter((b) => b.name === name);
-        if (!l || mine.some((b) => bare(b.ref) === bare(ref))) return true;
-        if (!mine.length) { indexed ??= ((await Promise.resolve().then(() => read({ kind, pageSize: 1 })).catch(() => null))?.blocks?.length ?? 0) > 0; if (!indexed) return true; }
+        // R5-01 (RC03): served only once the list every view reads shows it; an unreadable list, or one that indexes nothing of
+        // the kind, has not shown it (it said Published while no list showed pg-small). An offering is listed by the catalog
+        // from the fleet, so it reads back once the fleet answers its page too.
+        if (l && mine.some((b) => bare(b.ref) === bare(ref)) && (kind !== 'offering' || read !== api.blockList || (await fleetHas('offering', name)))) return true;
+        // a kind the list indexes nothing of is read back by its pinned revision instead, never assumed served
+        if (l && !mine.length && read === api.blockList && !l.blocks?.length && (await Promise.resolve().then(() => api.blockGet({ ref } as never)).then(() => true, () => false))) return true;
       }
       await new Promise((ok) => setTimeout(ok, wait));
     }

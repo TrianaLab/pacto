@@ -11,9 +11,10 @@ import { opBlocked } from '../../data/api/databox.ts';
 import { ui, closeDialog } from '../../ui.svelte.ts';
 import { api } from '../../../lib/api.ts';
 import { forget } from '../../data/core.ts';
+import { resetPending } from '../../data/write.ts';
 
 const apps: ReturnType<typeof mount>[] = [];
-afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); session.caller = null; ui.dialog = null; ui.act = null; document.body.innerHTML = ''; forget(); vi.restoreAllMocks(); vi.useRealTimers(); });
+afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); session.caller = null; ui.dialog = null; ui.act = null; document.body.innerHTML = ''; forget(); vi.restoreAllMocks(); vi.useRealTimers(); resetPending(); });
 // a proposal takes the acting kit's undo window (cold test 13 B1): it is sent at once and the server holds it
 const windowEnds = async (propose: { mock: { calls: unknown[] } }) => { expect(propose.mock.calls.length, 'sent at once: the server holds it for the undo window').toBe(1); for (let i = 0; i < 6; i++) await settle(); };
 // the one write path (data/write.ts) reads the operation record back before done: the record answers at once here

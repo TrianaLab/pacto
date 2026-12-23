@@ -120,6 +120,8 @@ describe('the block flow (frontend-07)', () => {
       .mockResolvedValueOnce({ changeSet: 'cs-9', steps: [{ kind: 'service', name: 'svc', status: 'published', ref: 'oci://r/svc:0.1.0' }] } as never)
       .mockResolvedValueOnce({ changeSet: 'cs-9', steps: [{ kind: 'service', name: 'svc', status: 'published', ref: 'oci://r/svc:0.2.0' }] } as never)
       .mockResolvedValueOnce({ changeSet: 'cs-10', steps: [{ kind: 'service', name: 'svc', status: 'published', ref: 'oci://r/svc:0.1.0' }] } as never);
+    // the service's page reads back what the set published last (R5-01: an unreadable page is never served)
+    vi.spyOn(api, 'fleetEntityDetail').mockImplementation(async () => { const r = (await set.mock.results.at(-1)?.value) as { steps: { ref: string }[] }; const v = r.steps[0].ref.split(':').pop(); return { service: { publishedRevision: { label: `svc ${v}`, key: `svc@${v}` } } } as never; });
     const seen: string[] = [];
     const f = createBlockFlow(() => [{ kind: 'service', name: 'svc', start: { scratch: {} } }] as never, { set: true, then: (d) => { seen.push(d.changeSet); return [{ kind: 'service', name: 'svc', edit: { attach: [] } }] as never; } });
     await f.preview();
@@ -156,6 +158,7 @@ describe('untilServed over the block list', () => {
   it('waits for a block of an indexed kind and gives up as not served', async () => {
     expect(await untilServed('offering', 'event-queue', 'demo.pacto.local/event-queue:0.1.0', list([{ name: 'postgresql', ref: 'demo.pacto.local/postgresql:1.0.0' }]), 1)).toBe(false);
     expect(await untilServed('offering', 'event-queue', 'demo.pacto.local/event-queue:0.1.0', list([{ name: 'event-queue', ref: 'demo.pacto.local/event-queue:0.1.0' }]), 1)).toBe(true);
-    expect(await untilServed('ladder', 'x', 'demo.pacto.local/x:1', list([]), 1)).toBe(true);
+    // R5-01 (RC03): a list that indexes nothing of the kind has not shown it: never assumed served
+    expect(await untilServed('ladder', 'x', 'demo.pacto.local/x:1', list([]), 1)).toBe(false);
   });
 });

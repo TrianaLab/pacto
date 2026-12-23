@@ -11,7 +11,13 @@
   // address); back: [section, its address]
   let { kind, name = '', back = ['Home', '#/'], add }: { kind: string; name?: string; back?: [string, string]; add?: [string, string] } = $props();
   const noun = $derived(kind[0].toLowerCase() + kind.slice(1));
+  // R5-01 (RC03): an object that only exists as a change on its way (a publish that waits for a person, or not read back
+  // yet) is never "not found": the page says it is pending and who accepts it, from the one write path's registry
+  import { draftVsLive } from '../data/facts.ts';
+  const dv = $derived(name ? draftVsLive(noun.replace(/\s+/g, '-'), name) : null);
 </script>
 
+{#if dv?.waits}<Crumb parts={back[0] === 'Home' ? [[name]] : [back, [name]]} /><PageHeader title={name} stamp={false} ask={null} /><Empty title="{name} is not live yet" why="{dv.waits}." act={{ label: `Back to ${back[0]}`, href: back[1] }} data-pending-object={noun}><span class="tag">pending</span></Empty>
+{:else}
 {#if name}<Crumb parts={back[0] === 'Home' ? [[name]] : [back, [name]]} /><PageHeader title="{kind} not found" stamp={false} ask={null} /><Empty title="No {noun} named" {name} why="It may have been removed, or your permissions hide it." act={{ label: 'Search for it', onclick: () => searchFor(name) }} data-notfound={noun}><a href={back[1]}>Back to {back[0]}</a></Empty>{#if add}<p class="more" data-notfound-add>Or create it: <a href={add[1]}>{add[0]}</a></p>{/if}
-{:else}<PageHeader title="{kind} not found" stamp={false} ask={null} /><Empty title="Nothing in Pacto lives at this address" why="It may have moved or never existed." act={{ label: 'Search for it', onclick: openSearch }} data-notfound={noun}><a href={back[1]}>Back to {back[0]}</a></Empty>{/if}
+{:else}<PageHeader title="{kind} not found" stamp={false} ask={null} /><Empty title="Nothing in Pacto lives at this address" why="It may have moved or never existed." act={{ label: 'Search for it', onclick: openSearch }} data-notfound={noun}><a href={back[1]}>Back to {back[0]}</a></Empty>{/if}{/if}

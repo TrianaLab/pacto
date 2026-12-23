@@ -300,6 +300,7 @@ describe('home data: Accept range', () => {
   it('plans with the server, then signs the reviewed plan by its intent digest', async () => {
     vi.spyOn(api, 'fleetAccept').mockResolvedValue({ command: 'pacto accept orders', plan: { intentDigest: 'sha256:abc', service: 'orders', version: '1.2.0', subject: 's', whoMayAccept: 'the owner', ranges: [{ field: 'dependencies[0].compatibility', value: '^1.0', proposed: '^2.0' }] } } as never);
     const ex = vi.spyOn(api, 'fleetAcceptExecute').mockResolvedValue({ record: 'rec-1', state: 'signed' } as never);
+    vi.spyOn(api, 'fleetEntityDetail').mockResolvedValue({ service: {} } as never); // the service's page answers
     const p = await acceptPlan('accept:range:orders');
     expect(p).toMatchObject({ signed: true, plan: ['dependencies[0].compatibility: ^1.0 → ^2.0'] });
     expect(await acceptConfirm('accept:range:orders')).toEqual({ receipt: expect.stringMatching(/^Signed as .+\. The Audit log keeps the record\.$/) });

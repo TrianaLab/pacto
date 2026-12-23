@@ -23,6 +23,7 @@ const mountIt = () => {
 it('plans the import by reference and publishes the reviewed plan by its intent digest', async () => {
   const plan = vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'adapter', declarations: 'service:\n  name: aws-rds\n', intentDigest: 'sha256:i', refusals: [] } as never);
   const pub = vi.spyOn(api, 'blockPublish').mockResolvedValue({ ref: 'r/aws-rds:1.0.0', draft: false } as never);
+  vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [{ name: 'aws-rds', ref: 'r/aws-rds:1.0.0' }] } as never); // the list reads it back
   mountIt(); await settle();
   expect(q<HTMLButtonElement>('[data-icplan]').disabled).toBe(true);
   set(q<HTMLInputElement>('[data-icref]'), 'ghcr.io/acme/adapters/postgresql/aws-rds@sha256:bb');

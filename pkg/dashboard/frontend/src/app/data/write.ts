@@ -22,7 +22,7 @@ type Res<K extends keyof Api> = Api[K] extends (...a: never[]) => Promise<infer 
 // stage:prod/orders, draft:<id>), so a data box and its service both show a pending restore.
 export type Obj = { kind: string; name: string; keys: string[] };
 // Pending: a write not yet visible where every view reads, or a change that waits for someone else (who) to accept it.
-export type Pending = { id: string; op: string; kind: string; name: string; keys: string[]; at: number; state: 'sending' | 'not visible yet' | 'waits'; who: string; draft?: string; ref?: string };
+export type Pending = { id: string; op: string; kind: string; name: string; keys: string[]; at: number; state: 'sending' | 'not visible yet' | 'waits'; who: string; draft?: string; ref?: string; sig?: string; oper?: string };
 export type Outcome<R> = { result: R; obj: Obj; visible: boolean; pending: Pending | null };
 
 // Spec: how one operation names its object, reads itself back and what stays pending. readBack answers true once the
@@ -30,7 +30,7 @@ export type Outcome<R> = { result: R; obj: Obj; visible: boolean; pending: Pendi
 type Spec<K extends keyof Api> = {
   obj: (a: Args<K>, r?: Res<K>) => Obj;
   readBack: (a: Args<K>, r: Res<K>, known: Obj | null) => Promise<boolean>;
-  pending: (a: Args<K>, r: Res<K>) => { who: string; draft?: string; ref?: string } | null;
+  pending: (a: Args<K>, r: Res<K>) => { who: string; draft?: string; ref?: string; oper?: string } | null;
   // prep: what only a read before the write knows (the block a draft changes, which its id does not say)
   prep?: (a: Args<K>) => Promise<Obj | null>;
 };
@@ -87,6 +87,19 @@ export async function untilGone(kind: string, name: string, version: string, wai
   return false;
 }
 const bareRef = (r = '') => r.replace(/^oci:\/\//, '').replace(/@sha256:.*$/, '');
+// previewEnv: the preview environment a preview revision declares (<version>-preview.<id>[.<n>] runs in preview-<id>)
+export const previewEnv = (ref = '') => { const m = bareRef(ref).match(/-preview\.([a-z0-9]+)/i); return m ? `preview-${m[1]}` : ''; };
+// previewServed: the preview's state reads an end at or after expires
+export async function previewServed(env: string, expires: string, wait = 250): Promise<boolean> {
+  const want = Date.parse(expires);
+  if (!env || Number.isNaN(want)) return false;
+  for (let i = 0; i < 8; i++) {
+    const st = await Promise.resolve().then(() => api.blockPreviewState(env)).catch(() => null);
+    if (st?.expires && Date.parse(st.expires) >= want) return true;
+    await new Promise((ok) => setTimeout(ok, wait));
+  }
+  return false;
+}
 
 export const WRITE = {
   blockPublish: {
@@ -95,7 +108,7 @@ export const WRITE = {
     // a removal reads back once the block list no longer serves what it removed; a nameless block (the settings) by the
     // repository its reference names. No branch answers true without a read (P1).
     readBack: async ([b], r) => r.draft || (excOf(b) && b.name ? excServed(b.name, excOf(b)!) : gone(b) && b.name ? untilGone(b.kind, b.name, (b as { version?: string }).version ?? '') : untilServed(b.kind, b.name || refObj(r.ref).name, r.ref)),
-    pending: ([b], r) => (r.draft ? { who: ownerOf(b.kind, (b as { owner?: string }).owner), ref: r.ref } : null),
+    pending: ([b], r) => (r.draft ? { who: ownerOf(b.kind, (b as { owner?: string }).owner) || 'the owning team', ref: r.ref } : null),
   },
   blockPublishSet: {
     obj: ([b]) => blockObj(b.changes?.[0] ?? { kind: 'block' }),
@@ -114,7 +127,9 @@ export const WRITE = {
   },
   blockPreviewExtend: {
     obj: ([refs]) => refObj(refs[0]),
-    readBack: async (_a, r) => (await Promise.all(((r as { steps?: { status: string; kind: string; name?: string; ref?: string }[] | null }).steps ?? []).filter((s) => s.status === 'published' && s.name && s.ref).map((s) => untilServed(s.kind, s.name!, s.ref!)))).every(Boolean),
+    // R5-17 (RC51): an extend reads back once the preview's own state (the end time its page shows) reaches the new end;
+    // the block list never serves a preview revision, so reading it there said "make it again" over an extend that worked
+    readBack: async ([refs], r) => previewServed(previewEnv(refs[0]), (r as { expires?: string }).expires ?? ''),
     pending: () => null,
   },
   blockDraftPublish: {
@@ -153,7 +168,7 @@ export const WRITE = {
   deliveryPropose: {
     obj: ([b]) => reqObj(b),
     readBack: async ([b], r) => { const n = opStatus(r)?.metadata?.name; return !n || !!(await opRead(b.namespace, n)); },
-    pending: (_a, r) => { const s = opStatus(r)?.status; const owners = s?.plan?.floor?.owners ?? []; return s && s.phase !== 'Concluded' && owners.length ? { who: owners.join(', ') } : null; },
+    pending: ([b], r) => { const s = opStatus(r)?.status; const owners = s?.plan?.floor?.owners ?? []; const n = opStatus(r)?.metadata?.name; return s && s.phase !== 'Concluded' && owners.length ? { who: owners.join(', '), ...(n ? { oper: `${b.namespace}/${n}` } : {}) } : null; },
   },
   deliveryDecide: {
     obj: ([ns, name]) => o('operation', `${ns}/${name}`),
@@ -202,14 +217,27 @@ const ears = new Set<Heard>();
 export function onWritten(f: Heard): () => void { ears.add(f); return () => ears.delete(f); }
 
 let seq = 0;
+// sigOf: what makes two calls of an operation the same request: its arguments, less the plan digest a fresh plan renews
+const sigOf = (op: string, args: unknown[]) => op + ':' + JSON.stringify(args, (k, v) => (k === 'intentDigest' ? undefined : v));
+// R5-17 (RC51): a request the same as one still waiting (for a person, or on its way) is never sent twice: write() refuses
+// it with AlreadyWaiting, naming the one that waits, so two identical restores never become two rows
+export const ALREADY_CODE = 'AlreadyWaiting';
+export const alreadySaid = (p: Pending) => `The same request already waits: ${pendingSaid(p)}. Open it there instead of asking again.`;
+export const waitingLike = (op: string, args: unknown[]): Pending | null => { const sig = sigOf(op, args); return list.find((p) => p.sig === sig && (p.state === 'waits' || p.state === 'sending')) ?? null; };
 // write: the one way to call a write operation (see the top of this file). It throws what the operation throws, and the
 // pending entry of a refused write is removed, so a refusal never shows as waiting.
 export async function write<K extends WriteOp>(op: K, ...args: Args<K>): Promise<Outcome<Res<K>>> {
   const spec = WRITE[op] as unknown as Spec<K>;
-  const known = spec.prep ? await spec.prep(args).catch(() => null) : null;
-  const first = known ?? spec.obj(args);
+  const dup = waitingLike(op, args);
+  if (dup) throw new ApiError(409, alreadySaid(dup), ALREADY_CODE);
+  const sig = sigOf(op, args);
   const id = `${op}:${Date.now()}:${seq++}`;
-  put({ id, op, kind: first.kind, name: first.name, keys: first.keys, at: Date.now(), state: 'sending', who: '' });
+  // registered before any await, so a second identical call made meanwhile finds it (AlreadyWaiting)
+  const guess = spec.obj(args);
+  put({ id, op, kind: guess.kind, name: guess.name, keys: guess.keys, at: Date.now(), state: 'sending', who: '', sig });
+  const known = spec.prep ? await spec.prep(args).catch(() => null) : null;
+  const first = known ?? guess;
+  if (known) put({ id, op, kind: first.kind, name: first.name, keys: first.keys, at: Date.now(), state: 'sending', who: '', sig });
   let result: Res<K>;
   try { result = await (api[op] as unknown as (...a: Args<K>) => Promise<Res<K>>)(...args); } catch (e) { drop(id); throw e; }
   // a server answer missing what the spec reads (an older host) never turns a written change into an error
@@ -222,7 +250,7 @@ export async function write<K extends WriteOp>(op: K, ...args: Args<K>): Promise
   clearTimeout(stop);
   const waits = safe(() => spec.pending(args, result), null);
   let pending: Pending | null = null;
-  if (waits || !visible) { pending = { id, op, kind: obj.kind, name: obj.name, keys: obj.keys, at: Date.now(), state: waits ? 'waits' : 'not visible yet', who: waits?.who ?? '', ...(waits?.draft ? { draft: waits.draft } : {}), ...((waits?.ref ?? (result as { ref?: string } | null)?.ref) ? { ref: waits?.ref ?? (result as { ref: string }).ref } : {}) }; put(pending); }
+  if (waits || !visible) { pending = { id, op, kind: obj.kind, name: obj.name, keys: obj.keys, at: Date.now(), state: waits ? 'waits' : 'not visible yet', who: waits?.who ?? '', sig, ...(waits?.draft ? { draft: waits.draft } : {}), ...(waits?.oper ? { oper: waits.oper } : {}), ...((waits?.ref ?? (result as { ref?: string } | null)?.ref) ? { ref: waits?.ref ?? (result as { ref: string }).ref } : {}) }; put(pending); }
   else drop(id);
   forget();
   for (const f of ears) { try { f(op, obj, result); } catch { /* one listener never stops another */ } }
@@ -241,6 +269,8 @@ export async function reconcile(now = Date.now()): Promise<void> {
     // a write the tab closed on: its answer never came back, so after a minute it is not visible yet
     if (p.state === 'sending') { if (now - p.at > 60_000) put({ ...p, state: 'not visible yet' }); continue; }
     if (p.draft) { if (!(await draftListed(p.draft))) drop(p.id); continue; }
+    // an operation that waited for a person resolves once its record concluded (decided, cancelled, expired) or is gone
+    if (p.oper) { const [ns, ...n] = p.oper.split('/'); const r = await opRead(ns, n.join('/')); const st = opStatus(r)?.status; if (!r || !st || st.phase === 'Concluded') drop(p.id); continue; }
     if (p.state === 'not visible yet' && p.ref && (await untilServed(p.kind, p.name, p.ref, api.blockList, 0).catch(() => false))) drop(p.id);
   }
 }
@@ -262,4 +292,5 @@ export const send = async <K extends WriteOp>(op: K, ...args: Args<K>): Promise<
 };
 // said: the one gate a success sentence passes (P1): the sentence when the outcome shows or waits for someone named, else
 // the not-confirmed words. Every view that says a write's done state from write()'s Outcome says it through here.
-export const said = <R>(o: Outcome<R>, done: string): string => (o.visible ? done : o.pending?.who ? `${o.obj.name}: waits for ${o.pending.who} to accept it.` : NOT_CONFIRMED);
+// R5-01 (RC03): a change that waits for a person is never said done, even when its draft reads back: the waits sentence wins
+export const said = <R>(o: Outcome<R>, done: string): string => (o.pending?.state === 'waits' && o.pending.who ? `${o.obj.name}: waits for ${o.pending.who} to accept it.` : o.visible ? done : o.pending?.who ? `${o.obj.name}: waits for ${o.pending.who} to accept it.` : NOT_CONFIRMED);
