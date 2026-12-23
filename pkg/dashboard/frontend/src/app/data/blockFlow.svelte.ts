@@ -58,6 +58,8 @@ export async function untilServed(kind: string, name: string, ref: string, read 
 // What a publish became, in the words every block dialog says: published, or a draft a person accepts.
 export const publishedSaid = (p: BlockPublished) => (p.draft ? draftSaid(p.ref) : said(p.ref));
 
+// R4-06: a golden path's start creates a service: its refusals talk about the service, never 'golden-path refund-api'
+const kindSaid = (c: BlockChangeBody) => (c.kind === 'golden-path' && c.start ? 'service' : c.kind);
 // what a flow holds; blockSet.ts writes it for an ordered publish
 // unconfirmed: the published references the store did not serve back in time (untilServed), which the result says
 export type FlowState = { plans: Planned[]; refused: Refusal | null; error: unknown; busy: boolean; published: BlockPublished[]; steps: BlockPublishedSet | null; joined?: string; unconfirmed?: string[] };
@@ -108,7 +110,7 @@ export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal, o: {
     // every refusal: the call's own, then each plan's, named by its block when the page writes several
     get errs(): Refusal[] {
       const many = o.named || s.plans.length > 1;
-      return [...(s.refused ? [s.refused] : []), ...s.plans.flatMap((p) => [...(p.refused ? [p.refused] : []), ...(p.plan?.refusals ?? [])].map((r) => ({ code: r.code, message: many ? `${p.c.kind} ${p.c.name}: ${r.message}` : r.message, ...(r.cli ? { cli: r.cli } : {}), ...(r.path ? { path: r.path } : {}) })))];
+      return [...(s.refused ? [s.refused] : []), ...s.plans.flatMap((p) => [...(p.refused ? [p.refused] : []), ...(p.plan?.refusals ?? [])].map((r) => ({ code: r.code, message: many ? `${kindSaid(p.c)} ${p.c.name}: ${r.message}` : r.message, ...(r.cli ? { cli: r.cli } : {}), ...(r.path ? { path: r.path } : {}) })))];
     },
     get ready() { return s.plans.length > 0 && s.plans.every((p) => !!p.plan?.intentDigest && !p.refused && !p.plan.refusals?.length) && (!s.refused || !!s.steps) && !s.busy && !s.published.length; },
     reset,

@@ -826,6 +826,18 @@ export function codeOf(name: string, cs: readonly BlockChangeBody[], made: reado
   return { title: `Build ${name}`, ref: '', cmd, mcp, files: files.length ? files : [{ name: 'changes.yaml', kind: 'draft', text: '# No changes yet: every change you make to the service appears here as its block change.' }] };
 }
 
+// R4-06 (RC08): once Pacto planned the draft, Code shows what the plan generates, file for file: the same declarations Review
+// shows (ChangeFlow joins each plan's declarations), so Code and Review never show two contracts for one draft. Before a
+// plan, Code shows the draft as the builder holds it and says Pacto plans the exact files at Review.
+export type PlannedFiles = { c: BlockChangeBody; plan: { declarations?: string; files?: Record<string, string> | null } | null };
+export function plannedCode(name: string, ps: readonly PlannedFiles[]): ReturnType<typeof codeOf> | null {
+  const done = ps.filter((p) => p.plan?.declarations);
+  if (!done.length) return null;
+  const base = codeOf(name, done.map((p) => p.c));
+  const files = done.map((p, i) => ({ name: `${String(i + 1).padStart(2, '0')}-${p.c.kind === 'golden-path' ? `service-${p.c.name}` : `${p.c.kind}-${p.c.name ?? 'block'}`}.yaml`, kind: p.c.kind === 'golden-path' ? `what Pacto generates for service ${p.c.name} from the golden path` : `what Pacto generates for ${p.c.kind} ${p.c.name ?? ''}`.trim(), text: p.plan!.declarations! }));
+  return { ...base, files };
+}
+
 // RC08 (unified audit round 2 V14), the one golden-path expansion: a new service started from a golden path is drawn
 // with what the template brings (its interfaces and configurations, expanded into the draft once by the start), and the
 // Code view lists the same as the contract the start generates, so the drawing, Code, Review and publish name one set

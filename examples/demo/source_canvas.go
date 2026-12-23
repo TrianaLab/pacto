@@ -1,10 +1,11 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
 	"path"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
@@ -84,8 +85,9 @@ func templateConfigurations(s *block.Start, q *fleet.Query) string {
 		if sec.n == 0 {
 			continue
 		}
-		if b, err := json.Marshal(sec.v); err == nil { // JSON is YAML: one flow line, keys quoted
-			out += sec.key + ": " + string(b) + "\n"
+		// R4-06 (RC08): readable block YAML, the same rendering the Code view shows, never one JSON line with \u003e escapes
+		if b, err := yaml.Marshal(map[string]any{sec.key: sec.v}); err == nil {
+			out += string(b)
 		}
 	}
 	return out

@@ -76,7 +76,8 @@ func TestDemoGoldenPathStartCarriesConfigurations(t *testing.T) {
 		}
 		ref := block.ParseRef("oci://" + string(key))
 		p, _, err := demoNewService(block.Change{Kind: block.KindGoldenPath, Name: "web", Start: &block.Start{GoldenPath: &ref}}, q)
-		if err != nil || !strings.Contains(string(p.Declarations), `"name":"`+rev.Contract.Configurations[0].Name+`"`) {
+		// R4-06 (RC08): as readable block YAML, never a JSON line with escapes
+		if err != nil || !strings.Contains(string(p.Declarations), "- name: "+rev.Contract.Configurations[0].Name) || strings.Contains(string(p.Declarations), `\u00`) || strings.Contains(string(p.Declarations), `[{"`) {
 			t.Errorf("%s: the start drops the golden path's configurations: %s %v", key, p.Declarations, err)
 		}
 		carried++
