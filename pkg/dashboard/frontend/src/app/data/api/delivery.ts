@@ -149,7 +149,7 @@ export function graphOf(env: Env, L: ClusterLabels = null, hub = ''): { rungs: R
       id, name: id, source: first?.provenance ?? 'declared', prov: first?.source ?? 'declared by the Stages that run in it',
       ups: [...new Set(on.flatMap((l) => { const i = l.path.indexOf(id); return i > 0 ? [l.path[i - 1]] : []; }))],
       envs: [...byName.values()], ladders: on.map((l) => l.id),
-      places: [...new Set(rows.filter((x) => x.environment === id).map((x) => `${x.cluster || hub || 'this cluster'}/${x.namespace}`))].sort(),
+      places: [...new Set(rows.filter((x) => x.environment === id).map((x) => `${x.cluster || hub || 'the cluster Pacto runs in'}/${x.namespace}`))].sort(),
       svcs: [...new Set(rows.filter((x) => x.environment === id && x.service).map((x) => x.service))].sort(),
     };
   });
@@ -181,7 +181,7 @@ export function isoDlv(env: Env | null, service: string, targets: Placed[] = [],
   const ladderOf = (rows: IsoDlv['rows']) => ladders.find((l) => rows.some((r) => l.path.includes(r.env))) ?? null;
   const rolling = [...new Set((env?.moving ?? []).filter((m) => m.service === service && m.state !== 'waiting').map((m) => m.environment))];
   // cold test 17 C9: a data operation that waits (a restore) has its own slot (the ladder's waits), never the release gate's
-  const rows = (env?.environments ?? []).filter((r) => r.service === service).map((r) => { const rel = r.held > 0 && heldIsRelease(r); return { env: r.environment, cluster: r.cluster || hub || 'this cluster', held: r.failed || r.frozen || rel, unknown: !!r.heldUnknown, ver: r.version ?? '', wait: rel ? waitSubject(r) : '', verified: !!r.verified }; });
+  const rows = (env?.environments ?? []).filter((r) => r.service === service).map((r) => { const rel = r.held > 0 && heldIsRelease(r); return { env: r.environment, cluster: r.cluster || hub || 'the cluster Pacto runs in', held: r.failed || r.frozen || rel, unknown: !!r.heldUnknown, ver: r.version ?? '', wait: rel ? waitSubject(r) : '', verified: !!r.verified }; });
   if (rows.length) { const lad = ladderOf(rows); return { ladder: lad && { id: lad.id, name: lad.name, path: lad.path, gates: lad.gates }, rows, order, from: 'stages', why: '', rolling }; }
   const seen = new Set<string>();
   const placed = targets.filter((t) => t.env && !seen.has(t.env + '|' + t.cluster) && !!seen.add(t.env + '|' + t.cluster)).map((t) => ({ env: t.env, cluster: t.cluster, held: false, unknown: false, ver: t.version }));
@@ -349,9 +349,9 @@ export function pausedToks(rows: Row[], rungs: Rung[], ladders: Ladder[], propos
   return rows.flatMap((r): Tok[] => {
     const p = r.paused; const k = idx.get(r.environment); if (!p || k == null) return [];
     const lad = ladders.find((l) => l.path.includes(r.environment));
-    const why = p.reason === 'PromoterNotSeen' ? `paused: Pacto in this cluster has not reported${mins(p.asOf)}` : holdWhy(p.message, 'paused');
+    const why = p.reason === 'PromoterNotSeen' ? `paused: Pacto in ${r.cluster || 'its cluster'} has not reported${mins(p.asOf)}` : holdWhy(p.message, 'paused');
     return [{ id: `${r.service}@${r.version || r.stage}`, svc: r.service, ver: r.version ?? '', st: 'held', why, k, at: 'n', from: null, lad: lad?.id ?? '', pi: lad ? lad.path.indexOf(r.environment) : -1,
-      you: false, key: `paused:${r.namespace}/${r.stage}`, href: `#/stages/${encodeURIComponent(r.service)}/${encodeURIComponent(r.environment)}`, pv: [['Why', `${p.message}; nothing is applied until Pacto in this cluster reports again`], ['Unknown', 'never counted as passed'], ...(r.frozen ? [['Frozen', frozenWhy(r.frozenReason)] as [string, string]] : []), ['Stage', r.stage], ['Environment', r.environment]], ns: r.namespace, name: r.stage,
+      you: false, key: `paused:${r.namespace}/${r.stage}`, href: `#/stages/${encodeURIComponent(r.service)}/${encodeURIComponent(r.environment)}`, pv: [['Why', `${p.message}; nothing is applied until Pacto in ${r.cluster || 'its cluster'} reports again`], ['Unknown', 'never counted as passed'], ...(r.frozen ? [['Frozen', frozenWhy(r.frozenReason)] as [string, string]] : []), ['Stage', r.stage], ['Environment', r.environment]], ns: r.namespace, name: r.stage,
       ...(lad ? reachOf(r.service, lad.path, rows, proposals) : { reach: -1, step: null }) }];
   });
 }
