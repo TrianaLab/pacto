@@ -6,7 +6,7 @@
 // The dashboard's addresses stay canonical: a segment containing ':' is a key as-is, otherwise it is an exact-name lookup
 // through fleet-entities (a label, a key or the last path step of an inferred workload's key). Two matches open the
 // search list; none is the not-found state. A revision v/<version> resolves through fleet-history's jump.
-import { builderHref } from '../../kit/doors.ts';
+import { declareDoor } from '../../kit/doors.ts';
 import { sevOf } from '../verdict.ts';
 import { readEnvironments, readClusters } from './fleet.ts';
 import { readCost, type Cost } from './ops.ts';
@@ -239,7 +239,7 @@ export function certWord(ph: string, open: string, undelivered: string): [tone: 
 export function declareHref(m: Pick<InferredModel, 'name' | 'key'>): string {
   const k = m.key.startsWith('k8s:') ? decodeURIComponent(m.key.slice(4)).split('/') : [];
   const workload = k.length >= 4 ? `${k[1]}/${k[2]}/${k.slice(3).join('/')}` : ''; // k8s:<cluster>/<ns>/<kind>/<name>, as workloadOf reads it
-  return builderHref({ adopt: workload || m.name, name: workload ? m.name : '', declare: '1' }, `service:${m.name}`);
+  return declareDoor(workload || m.name, workload ? { name: m.name } : {});
 }
 // The server's range verdict (satisfied, unsatisfied, unknown) in the page's words, so the glyph and the filter counts agree
 export const rangeOf = (s?: string) => (s === 'satisfied' ? 'in-range' : s === 'unsatisfied' ? 'out-of-range' : 'unknown');

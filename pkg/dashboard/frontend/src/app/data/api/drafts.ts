@@ -37,8 +37,9 @@ const what = (d: Pick<Draft, 'kind' | 'name'>) => `${d.kind}${d.name ? ' ' + d.n
 // an offering and a golden path are changed on their Build page (#600 M16 phase 13b-2), so their drafts are listed there
 const PAGE: Record<string, string> = { service: 'services', offering: 'build/offer', 'golden-path': 'build/golden-paths', interface: 'interfaces', adapter: 'adapters' };
 const OWNER: Record<string, string> = { settings: '#/settings', 'agent-access': '#/settings?open=set-agents', source: '#/sources' };
-export const ownPage = (d: Pick<Draft, 'kind' | 'name'>) => (d.name && PAGE[d.kind] ? `#/${PAGE[d.kind]}/${encodeURIComponent(d.name)}` : '');
-export const draftHref = (d: Pick<Draft, 'kind' | 'name'>) => ownPage(d) || OWNER[d.kind] || '#/build';
+// R5-02: a new service started from a golden path has no page of its own until it publishes, so Build lists its draft
+export const ownPage = (d: Pick<Draft, 'kind' | 'name'> & { origin?: string }) => (d.origin ? '' : d.name && PAGE[d.kind] ? `#/${PAGE[d.kind]}/${encodeURIComponent(d.name)}` : '');
+export const draftHref = (d: Pick<Draft, 'kind' | 'name'> & { origin?: string }) => ownPage(d) || OWNER[d.kind] || '#/build';
 // the draft kinds a page with no object of its own lists (Settings, Data sources), from OWNER
 export const draftKindsAt = (page: string) => Object.keys(OWNER).filter((k) => OWNER[k].split('?')[0] === page);
 const hrefOf = draftHref;

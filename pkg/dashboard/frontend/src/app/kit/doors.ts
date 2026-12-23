@@ -4,8 +4,9 @@
 // greps every source file for a builder address written by hand and fails on one.
 // intent: svc edits that service in place on its page (?edit=1); every other key is passed as it is (add, find, gp,
 // adopt, declare, through, try, preview, env, focus, field, upgrade, cve); an empty value is left out
-// origin: where the person opened it from, said in the trail and the way back (from=<origin>); the builder's own home
-// (Build for a new service, the service page for an edit) is never written
+// origin: where the person opened it from, said in the trail and the way back (from=<origin>); Build, the builder's own
+// home, is never written. R5-27: an edit keeps the origin too, so the sidebar and the trail still name where the person
+// came from once a service is picked (Offerings › payments › Add cache to payments)
 export const BUILDER_ORIGINS = {
   build: ['Build', '#/build'],
   offerings: ['Offerings', '#/offerings?tab=start'],
@@ -22,9 +23,29 @@ export function builderHref(intent: BuilderIntent = {}, origin?: BuilderOrigin):
   const { svc, ...rest } = intent;
   const q = new URLSearchParams(svc ? { edit: '1' } : {});
   for (const [k, v] of Object.entries(rest)) if (v) q.set(k, v);
-  if (origin && origin !== 'build' && !svc) q.set('from', origin);
+  if (origin && origin !== 'build' && origin !== `service:${svc}`) q.set('from', origin);
   return (svc ? `#/services/${encodeURIComponent(svc)}` : '#/build/service') + (q.size ? '?' + q : '');
 }
+// doorSaid (R5-27, RC25): what the builder is doing, from the door's intent alone, the last part of its trail. scope: the
+// service it edits ('' before one is picked); inPlace: the trail already names that service (an edit on its page)
+export const NEW_SERVICE_WORD = 'A service';
+export function doorSaid(q: URLSearchParams, scope = '', inPlace = false): string {
+  const to = scope ? (inPlace ? '' : ` to ${scope}`) : ' to a service', inS = scope && !inPlace ? ` in ${scope}` : '';
+  const g = (k: string) => q.get(k) ?? '';
+  if (g('declare') && g('adopt')) return `Describe ${(g('name') || g('adopt')).split('/').pop()} in a contract`;
+  if (g('declare')) return 'Describe a running workload in a contract';
+  if (g('gp')) return `Start from ${g('gp')}`;
+  if (g('add')) return `Add ${g('add')}${to}`;
+  if (g('find')) return `Add a ${g('find')}${to}`;
+  if (g('through')) return `Route ${scope || 'a service'} through ${g('through')}`;
+  if (g('upgrade')) return `Upgrade ${g('upgrade').split('@')[0]}${inS}`;
+  if (g('preview') || g('try')) return `Try a change${inS}`;
+  if (g('focus')) return `Change ${g('focus')}${inS}`;
+  return scope ? (inPlace ? 'Edit' : `Change ${scope}`) : NEW_SERVICE_WORD;
+}
+// declareDoor (RC09): the one declare door, a found service's or workload's Describe it in a contract: the builder's
+// declare mode seeded with its proposed contract (router adoptHref, kit/Declare for a service and every page link here)
+export const declareDoor = (service: string, rest: Record<string, string> = {}) => builderHref({ adopt: service, ...rest, declare: '1' }, `service:${rest.name || service}`);
 // builderOrigin: the origin a builder address names, as [label, href]; a service's Edit returns to the service page
 export function builderOrigin(from: string | null | undefined, svc = ''): readonly [string, string] {
   const s = svc || (from?.startsWith('service:') ? from.slice(8) : '');
@@ -34,14 +55,20 @@ export function builderOrigin(from: string | null | undefined, svc = ''): readon
 // builderFolds: the one sidebar rule of the builder (audit r3 W33, W31): below FOLD_W every builder address, a new
 // service's and a service's Edit alike, folds the sidebar to icons so the drawing keeps its width; no other page folds it
 export const FOLD_W = 1600;
-export const builderFolds = (hash: string, width: number): boolean => width < FOLD_W && (/^#\/build\/service\/?(\?|$)/.test(hash) || /^#\/services\/[^/?]+\?(.*&)?edit=1(&|$)/.test(hash));
+export const isBuilderHash = (hash: string): boolean => /^#\/build\/service\/?(\?|$)/.test(hash) || /^#\/services\/[^/?]+\?(.*&)?edit=1(&|$)/.test(hash);
+// R5-26 (RC26): a level stepped down to from the builder (stepDownHref: back= the builder's address) keeps the builder's
+// layout, so going one level down never unfolds the sidebar
+const steppedDown = (hash: string) => /^#\/build\/offer\/[^/?]+\?/.test(hash) && isBuilderHash(new URLSearchParams(hash.split('?')[1]).get('back') ?? '');
+export const builderFolds = (hash: string, width: number): boolean => width < FOLD_W && (isBuilderHash(hash) || steppedDown(hash));
 // the page a builder address's sidebar section is read from: its origin's, '' for the New service door itself
 // R4-29/R4-34 (RC25): a create flow (#/build/new) opened from another section (back=#/settings/agents: the agent access
 // wizard, whose one home is Settings › Agents) keeps that section marked, as its trail names it; else Build
 export const builderNavPath = (hash: string): string => {
   const q = new URLSearchParams(hash.split('?')[1] ?? '');
   if (/^#?\/?build\/new\/?(\?|$)/.test(hash)) { const b = q.get('back') ?? ''; return b.startsWith('#/') ? b.slice(2).split('?')[0] || 'build' : 'build'; }
-  const f = q.get('from') ?? ''; return f && f !== 'build' ? builderOrigin(f)[1].slice(1).split('?')[0] : '';
+  const f = q.get('from') ?? '', svc = hash.match(/^#?\/?services\/([^/?]+)/)?.[1];
+  if (svc) return f && !f.startsWith('service:') && f !== 'build' ? builderOrigin(f)[1].slice(1).split('?')[0] : `/services/${svc}`;
+  return f && f !== 'build' ? builderOrigin(f)[1].slice(1).split('?')[0] : '';
 };
 
 // RC56 (audit r3 W37, B7), the one compare view: what changed between two revisions of a contract is read in one place,

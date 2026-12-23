@@ -1,6 +1,6 @@
 // One signature vocabulary for every page (code-quality D5): only a verified signature is fine. Unsigned is unknown, a
 // signer nobody trusts is a warning, and a dangling referrer or a signature that does not match is an error.
-import { builderHref } from './doors.ts';
+import { builderHref, NEW_SERVICE_WORD } from './doors.ts';
 export type Sig = [tone: string, word: string];
 export const SIG: Record<string, Sig> = {
   verified: ['ok', 'signature verified'], signed: ['ok', 'signed'],
@@ -77,7 +77,7 @@ export type Door = 'service' | 'platform' | 'catalog';
 // lv: the levels a door opens, as [first, last] of BUILD_LEVELS (numbered from 1); none for the platform, apart from them.
 // Each card names every level it opens with that level's one line (cold test 13 C22), never a bare range.
 export const BUILD_DOORS: { id: Door; t: string; says: string; h: string; lv?: [number, number] }[] = [
-  { id: 'service', t: 'A service', says: 'Start a new service or change one: what it uses, its data, routes and certificates.', h: builderHref(), lv: [1, 1] },
+  { id: 'service', t: NEW_SERVICE_WORD, says: 'Start a new service or change one: what it uses, its data, routes and certificates.', h: builderHref(), lv: [1, 1] },
   { id: 'platform', t: 'The platform', says: 'Where services run and under which rules: environments, the order a version moves through them (its ladder), gates, data sources and agent permissions. It sits apart from the levels: each of them runs there.', h: '#/build/path' },
   { id: 'catalog', t: 'The catalog', says: 'What teams can use: offer what you built, save it as a golden path or add one from a reference. Go as deep as you need:', h: '#/build/catalog', lv: [2, 5] },
 ];
@@ -85,14 +85,18 @@ export const BUILD_DOORS: { id: Door; t: string; says: string; h: string; lv?: [
 // goal-divergence test in arrives.test.ts holds every Build word, menu item and palette command to this table)
 export const BUILD_GOALS: Record<string, [door: Door, href: string]> = {
   service: ['service', builderHref()],
-  environment: ['platform', '#/build/path?focus=new:env'], ladder: ['platform', NEW_LADDER], gate: ['platform', '#/build/path'],
+  environment: ['platform', '#/build/path?focus=new:env'], ladder: ['platform', NEW_LADDER], gate: ['platform', '#/build/path?focus=new:gate'],
   source: ['platform', '#/sources/connect?step=1'], cluster: ['platform', '#/sources/add-cluster'], agent: ['platform', '#/build/new?goal=agent&step=1'],
   offer: ['catalog', '#/build/new?goal=offer&step=1'], 'golden-path': ['catalog', '#/build/new?goal=golden-path&step=1'],
   interface: ['catalog', '#/build/catalog?import=interface'], adapter: ['catalog', '#/build/catalog?import=adapter'],
   // a producer is the catalog's level 5: it starts behind the catalog door, on its level-5 row, where Install a producer
   // goes on to Sources (BuildCatalog, unified audit round 1, U42: a goal never leaves its door before the person acts)
-  producer: ['catalog', '#/build/catalog?import=producer'], catalog: ['catalog', '#/build/catalog?import=catalog'],
+  // R5-26 (plan D15): the producer goal (Build ?goal=producer) is Add a cluster, its one home; installing one Crossplane
+  // package on clusters already connected is Data sources' install flow (INSTALL_PRODUCER), which the catalog's level-5 row
+  // and the palette open
+  producer: ['platform', '#/sources/add-cluster'], catalog: ['catalog', '#/build/catalog?import=catalog'],
 };
+export const INSTALL_PRODUCER = '#/sources?focus=src:crossplane&install=1';
 export const doorOf = (id: Door) => BUILD_DOORS.find((d) => d.id === id)!;
 // The levels of abstraction, highest first: what each one lets you change. Every Build screen names its level (BuildLevel).
 export const BUILD_LEVELS: [name: string, changes: string][] = [

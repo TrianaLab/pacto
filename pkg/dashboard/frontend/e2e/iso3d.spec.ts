@@ -63,6 +63,8 @@ for (const vp of WIDTHS) {
     });
 
     test('the Legend scrolls by wheel and keys and never moves the scene', async ({ page }) => {
+      // R5-23 (RC40): the legend lists only what the drawing draws, so a short window is what makes it scroll
+      await page.setViewportSize({ width: 1280, height: 560 });
       await appReady(page, '/index.html?live=0#/services/payments-reconciler');
       const st = await drawn(page, 'the service page');
       const vpT = () => st.locator('svg.iso-svg > .vp').getAttribute('transform');

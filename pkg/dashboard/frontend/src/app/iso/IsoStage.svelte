@@ -3,7 +3,7 @@
   // pan (drag, arrows), a hover and focus tooltip, a click acts (opens a page, drills, picks). Labels show only where they
   // are big enough to read (lod-far below 0.5 px per SVG unit, every plate from 1.1). The Legend scrolls on its own
   // (wheel, trackpad, touch and keys) and never moves the scene behind it.
-  import { scene, fits, grown, resized, scaleIn, editCamera, EDIT_MIN, M, MARKS, ST_WORD, P, Pinv, type Scene, type INode, type St, type IsoEdit } from './geo.ts';
+  import { scene, fits, grown, resized, scaleIn, editCamera, EDIT_MIN, M, legendOf, ST_WORD, P, Pinv, type Scene, type INode, type St, type IsoEdit } from './geo.ts';
   import { untrack, type Snippet } from 'svelte';
   import IsoDefs from './IsoDefs.svelte';
   import IsoMini from './IsoMini.svelte';
@@ -73,7 +73,9 @@
   // the areas a drawing draws (geo.ts districts and steps), each explained in the Legend when drawn
   const AREAS = [['district', 'Group: a team, domain or other group, an area on the ground named on its signpost'], ['cluster', 'Cluster in an environment: an area on its step, named on its own signpost; the service stands on it'], ['rung', 'Environment: a step, one notch higher for each step in promotion order'], ['iso-flag', 'Pill: more than the drawing shows, select it to open the rest']] as const;
   const areas = $derived(AREAS.filter(([c]) => (c === 'iso-flag' ? L.flags.length > 0 : L.plats.some((p) => p.cls.split(' ').includes(c) && (c !== 'district' || !p.cls.includes('cluster'))))));
-  const fam = $derived.by(() => { const f: Record<string, [string, (typeof M)[string]][]> = {}; for (const [kk, m] of Object.entries(M)) (f[m[2]] ||= []).push([kk, m]); return Object.entries(f); });
+  // R5-23 (RC40): every legend list is read from what the drawing draws (geo.ts legendOf)
+  const lg = $derived(legendOf(sc, !!edit, ISO_EDGES));
+  const fam = $derived.by(() => { const f: Record<string, [string, (typeof M)[string]][]> = {}; for (const [kk, m] of Object.entries(M)) if (lg.kinds.has(kk)) (f[m[2]] ||= []).push([kk, m]); return Object.entries(f); });
   const unit = () => { const r = (svgEl ?? host).getBoundingClientRect(); const s = Math.min(r.width / vb[2], r.height / vb[3]) || 1; return { r, s, ox: (r.width - vb[2] * s) / 2, oy: (r.height - vb[3] * s) / 2 }; };
   // panTo(g): g's box outside what the drawing shows (the host clipped by the window) moves to its middle, as a drag would
   const panTo = (g: Element) => {
@@ -345,10 +347,10 @@
   <div class="iso-tip" class:sm={!!edit} hidden={!tip} bind:this={tipEl}>{#if tip}{@const n = tip.n}<b>{n.name}</b>{M[n.kind][1]}{n.sub ? ` · ${n.sub}` : ''}<br /><span class="st-l" style="--st:var(--c-{TIPST[n.state]})"><i></i>{n.stw ?? ST_WORD[n.state]}</span>{#if n.act}<br />{n.act}{:else if n.href}<br />Select to open its page{/if}{/if}</div>
   {#if sideList}<section class="iso-leg iso-side" aria-label={sideList.title} tabindex="-1" bind:this={sideEl} style:inset-block-start="{top - 8}px"><button type="button" class="icon-btn iso-leg-x" data-iso-side-x aria-label="Close the list">✕</button><h2>{sideList.title}</h2><ul class="side">{#each sideList.items as it, i (i)}<li><span class="st-l" style="--st:var(--c-{TIPST[it.state]})" title={ST_WORD[it.state]}><i></i></span>{#if it.href}<a href={it.href}>{it.name}</a>{:else}<b>{it.name}</b>{/if}{#if it.sub}<small>{it.sub}</small>{/if}</li>{/each}</ul>{#if sideList.note}<p>{sideList.note}</p>{/if}</section>{/if}
   {#if leg}<section class="iso-leg" aria-label="Legend of the isometric view" tabindex="-1" bind:this={legEl} style:inset-block-start="{top - 8}px"><button type="button" class="icon-btn iso-leg-x" data-iso-leg-x aria-label="Close the legend">✕</button><h2>Legend</h2><p>One model for each product kind, then the areas this drawing stands them on. The lamp, the outline and the plate stripe carry the state.</p>
-    <h3>States</h3><Legend cls="states" items={['ok', 'attention', 'unknown', 'breaking'] as const} key={(x) => x}>{#snippet sample(x)}<IsoMini kind="service" st={x} />{/snippet}{#snippet label(x)}{ST_WORD[x]}{/snippet}</Legend>
-    <h3>Relations</h3><Legend cls="edges" items={ISO_EDGES} key={(x) => x[0]}>{#snippet sample(x)}<svg class="iso-e {x[0]}" width="34" height="8"><path class="flw" d="M2 4H32" /></svg>{/snippet}{#snippet label(x)}{x[1]}{/snippet}</Legend>
+    {#if lg.states.length}<h3>States</h3><Legend cls="states" items={lg.states} key={(x) => x}>{#snippet sample(x)}<IsoMini kind="service" st={x} />{/snippet}{#snippet label(x)}{ST_WORD[x]}{/snippet}</Legend>{/if}
+    {#if lg.edges.length}<h3>Relations</h3><Legend cls="edges" items={lg.edges} key={(x) => x[0]}>{#snippet sample(x)}<svg class="iso-e {x[0]}" width="34" height="8"><path class="flw" d="M2 4H32" /></svg>{/snippet}{#snippet label(x)}{x[1]}{/snippet}</Legend>{/if}
     {#if areas.length}<h3>Areas</h3><Legend cls="areas" items={areas} key={(x) => x[0]}>{#snippet sample(x)}{#if x[0] === 'iso-flag'}<svg class="iso-flag" width="34" height="18"><rect x="2" y="3" width="30" height="12" rx="6" /></svg>{:else}<svg width="34" height="20"><g class="iso-p {x[0] === 'rung' ? 'rung' : 'district'}{x[0] === 'cluster' ? ' cluster' : ''}">{#if x[0] === 'rung'}<polygon class="ql" points="2,9 17,16 17,19 2,12" /><polygon class="qr" points="17,16 32,9 32,12 17,19" />{/if}<polygon class="qt" points="17,2 32,9 17,16 2,9" /></g></svg>{/if}{/snippet}{#snippet label(x)}{x[1]}{/snippet}</Legend>{/if}
     <!-- RC40: every mark on a block, from the one mark list (scenes.ts MARKS) -->
-    <h3>Marks</h3><Legend cls="marks" items={MARKS.filter((m) => !m.edit || edit)} key={(x) => x.k}>{#snippet sample(x)}<span class="g g-{x.k === 'breaking' ? 'err' : x.k === 'backup-ok' ? 'ok' : 'unknown'}" aria-hidden="true">{x.g}</span>{/snippet}{#snippet label(x)}{x.text}{/snippet}</Legend>
+    {#if lg.marks.length}<h3>Marks</h3><Legend cls="marks" items={lg.marks} key={(x) => x.k}>{#snippet sample(x)}<span class="g g-{x.k === 'breaking' ? 'err' : x.k === 'backup-ok' ? 'ok' : 'unknown'}" aria-hidden="true">{x.g}</span>{/snippet}{#snippet label(x)}{x.text}{/snippet}</Legend>{/if}
     {#each fam as [f, ks] (f)}<h3>{f}</h3><Legend cls="kinds" items={ks} key={(x) => x[0]}>{#snippet sample(x)}<IsoMini kind={x[0]} />{/snippet}{#snippet label(x)}<b>{x[1][0]}</b> <small>{x[1][1]}</small>{/snippet}</Legend>{/each}</section>{/if}
 </div>

@@ -36,15 +36,25 @@ it('each level below the offering is one address of the same page, and the deepe
 
 it('the trail runs from the service stepped down from, through the offering, to the level shown, each earlier level a link back', () => {
   const q = (n: number) => new URLSearchParams(stepDownHref('postgresql', '#/services/pay?edit=1', 'pay', n).split('?')[1]);
-  expect(stepDownCrumb(q(2))).toEqual([['A service', '#/build/service'], ['pay', '#/services/pay?edit=1']]);
-  expect(stepDownCrumb(q(2), 'postgresql')).toEqual([['A service', '#/build/service'], ['pay', '#/services/pay?edit=1'], ['postgresql', '']]);
-  expect(stepDownCrumb(q(5), 'postgresql')).toEqual([['A service', '#/build/service'], ['pay', '#/services/pay?edit=1'],
+  expect(stepDownCrumb(q(2))).toEqual([['pay', '#/services/pay'], ['Edit', '#/services/pay?edit=1']]);
+  expect(stepDownCrumb(q(2), 'postgresql')).toEqual([['pay', '#/services/pay'], ['Edit', '#/services/pay?edit=1'], ['postgresql', '']]);
+  expect(stepDownCrumb(q(5), 'postgresql')).toEqual([['pay', '#/services/pay'], ['Edit', '#/services/pay?edit=1'],
     ['postgresql', stepDownHref('postgresql', '#/services/pay?edit=1', 'pay', 2)], [levelName(3), stepDownHref('postgresql', '#/services/pay?edit=1', 'pay', 3)],
     [levelName(4), stepDownHref('postgresql', '#/services/pay?edit=1', 'pay', 4)], ['Producer and scope', '']]);
+  // R5-26: from the new service's builder the trail is that builder, named after the service
+  expect(stepDownCrumb(new URLSearchParams(stepDownHref('pg', '#/build/service?gp=x', 'pay').split('?')[1]))).toEqual([['pay', '#/build/service?gp=x']]);
   // only an address inside the app leads back, and a page reached from the catalog leads back there
   expect(stepDownCrumb(new URLSearchParams('back=https://evil.example&from=pay'))).toEqual([['The catalog', '#/build/catalog']]);
   expect(stepDownCrumb(new URLSearchParams('tab=built&lv=3&back=https://evil.example&from=pay'), 'pg')).toEqual([['The catalog', '#/build/catalog'], ['pg', '#/build/offer/pg?tab=built'], ['Interface', '']]);
   expect(stepDownCrumb(new URLSearchParams(''))).toEqual([['The catalog', '#/build/catalog']]);
+});
+
+// R5-26 (RC26): a level stepped down to from the builder keeps the builder's folded sidebar
+import { builderFolds } from './doors.ts';
+it('a level stepped down to from the builder keeps its layout, a level reached from the catalog does not', () => {
+  expect(builderFolds(stepDownHref('pg', '#/services/pay?edit=1', 'pay', 3), 1280)).toBe(true);
+  expect(builderFolds(stepDownHref('pg', '#/build/service', 'pay'), 1280)).toBe(true);
+  expect(builderFolds('#/build/offer/pg?tab=built', 1280)).toBe(false);
 });
 
 it('a block a service uses says what this screen sets, never that it is the service', () => {

@@ -32,6 +32,7 @@
   import { q, pathOf, withQ } from './kit.ts';
   import { W } from './words.ts';
   import { consumeParam } from '../data/urlParams.ts';
+  import { declareDoor } from './doors.ts';
   // kind: what the serviceKey names. label: the button (W.declare unless the kind has its own word, Take ownership).
   // auto: open at once (a shared ?accept=1 address). bare: no button of its own; the host calls open().
   type Props = { serviceKey: string; name: string; kind: 'service' | 'offering' | 'golden path' | 'external system'; label?: string; primary?: boolean; auto?: boolean; bare?: boolean; accept?: string[]; fromDraft?: DraftRef | null; supersedes?: DraftRef | null };
@@ -82,7 +83,9 @@
     if (!ans) return;
     stop = (await runSignedWrite(ans, { verb: 'declare', key: keep, keep: { version, owner, ...picked }, back: (i) => withQ(pathOf(), { declared: i }), draft: (i) => write('draft', i) })) ?? '';
   });
-  export function open() { show(true); }
+  // R5-29 (RC09): a service is declared in one flow, the builder's declare mode, seeded with its proposed contract and opened
+  // on the environment where it runs; accepting or superseding one of its drafts stays a review of that draft here
+  export function open() { if (kind === 'service' && !fromDraft && !supersedes) { location.hash = declareDoor(name); return; } show(true); }
   function show(planNow: boolean) {
     version = nextVersion(); owner = untrack(() => scope.teams[0] ?? ''); done = null; note = ''; reset();
     picked = untrack(() => ({ accept: accept ? [...accept] : undefined, fromDraft, supersedes }));

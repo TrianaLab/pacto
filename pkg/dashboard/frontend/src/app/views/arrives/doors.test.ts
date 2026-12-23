@@ -184,3 +184,66 @@ describe('one declare flow (R4-30, RC09)', () => {
     expect(sb).toMatch(/data-cb-found[\s\S]*adoptHref\(w/);
   });
 });
+
+// R5-27 (RC25): the builder's trail, sidebar and level come from the door's intent and origin alone (kit/doors.ts): every
+// registered door says what it does, adding to an existing service never reads "Start a new service", and an edit keeps
+// the origin it was opened from
+import { doorSaid as _ds, NEW_SERVICE_WORD as _nsw } from '../../kit/doors.ts';
+import { levelOfRoute as _lor } from '../../kit/BuildLevel.svelte';
+describe('every builder door carries its intent and origin (R5-27, RC25)', () => {
+  const said = (intent: Parameters<typeof builderHref>[0], origin?: Parameters<typeof builderHref>[1], scope = '') => {
+    const h = builderHref(intent, origin), q = new URLSearchParams(h.split('?')[1] ?? '');
+    return _ds(q, scope || intent?.svc || '', !!intent?.svc);
+  };
+  it.each(DOORS)('names its intent in the trail: %s', (_, intent, origin) => {
+    const s = said(intent, origin), { svc, ...rest } = intent ?? {};
+    if (Object.values(rest).some(Boolean) && !(rest.env && Object.keys(rest).length === 1)) expect(s, 'an intent never reads as the plain door').not.toMatch(/^(A service|Edit|Start a new service)$/);
+    if (svc) expect(s).not.toContain(svc); // the trail names the service once, before it
+  });
+  it('says each intent in its own words, the service once one is picked', () => {
+    expect(said({ add: 'cache' }, 'offerings')).toBe('Add cache to a service');
+    expect(said({ add: 'cache' }, 'offerings', 'payments')).toBe('Add cache to payments');
+    expect(said({ svc: 'payments', add: 'cache' }, 'offerings')).toBe('Add cache');
+    expect(said({ gp: 'http-service' }, 'offerings')).toBe('Start from http-service');
+    expect(said({}, 'offerings')).toBe(_nsw);
+    expect(said({})).toBe(_nsw);
+    expect(said({ svc: 'payments' })).toBe('Edit');
+  });
+  it('an edit opened from a section keeps that section marked and named, never Services or New service', () => {
+    const h = builderHref({ svc: 'payments', add: 'cache' }, 'offerings');
+    expect(new URLSearchParams(h.split('?')[1]).get('from')).toBe('offerings');
+    expect(_nk(_bnp(h))).toBe('offerings');
+    expect(_nk(_bnp(builderHref({ svc: 'payments' })))).toBe(_nk('/services/payments'));
+    expect(builderHref({ svc: 'x', adopt: 'x', declare: '1' }, 'service:x')).not.toContain('from=');
+  });
+  it('My requests is at no level: its trail never says "the offering"', () => {
+    expect(_lor('#/offerings/requests')).toBeUndefined();
+    expect(_lor('#/offerings/postgresql')).toBe('offering');
+  });
+  it('the gate door opens the path on a new gate, focused', () => {
+    expect(BUILD_GOALS.gate[1]).toBe('#/build/path?focus=new:gate');
+  });
+});
+
+// R5-29 (RC09): every declare door is the one declareDoor: the router's adoptHref, a found service's page link and the
+// Declare control of a service; ?declare=1 naming no workload opens the flow's workload start, and a workload no deployment
+// places opens on the environment whose Stages run in its cluster
+import { declareDoor as _dd } from '../../kit/doors.ts';
+import { placedIn as _pi } from './canvas.ts';
+import { declareHref as _deh } from '../../data/api/entity.ts';
+describe('one declare door (R5-29, RC09)', () => {
+  it('the router, the found service page and kit/Declare all open declareDoor', () => {
+    expect(_adopt('invoices')).toBe(_dd('invoices'));
+    expect(_deh({ name: 'legacy-billing', key: 'k8s:c1/shop/Deployment/legacy-billing' })).toBe(_dd('shop/Deployment/legacy-billing', { name: 'legacy-billing' }));
+    const decl = _rf(_j(__dirname, '../../kit/Declare.svelte'), 'utf8');
+    expect(decl).toMatch(/kind === 'service' && !fromDraft && !supersedes\) \{ location\.hash = declareDoor\(name\)/);
+    const sb = _rf(_j(__dirname, 'ServiceBuilder.svelte'), 'utf8');
+    expect(sb, '?declare=1 alone opens the workload start').toMatch(/qp\.get\('declare'\) !== '1'[\s\S]{0,200}newStart\('workload'\)/);
+    expect(_ds(new URLSearchParams('declare=1'))).toBe('Describe a running workload in a contract');
+  });
+  it('places a found workload in the environment whose Stages run in its cluster', () => {
+    const rungs = [{ name: 'test', places: ['c-test/shop'] }, { name: 'production', places: ['c1/shop'] }];
+    expect(_pi(['c1'], rungs)).toEqual(['production']);
+    expect(_pi([], rungs)).toEqual([]);
+  });
+});

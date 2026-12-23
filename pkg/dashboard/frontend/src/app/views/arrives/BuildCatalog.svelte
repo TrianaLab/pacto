@@ -14,7 +14,7 @@
   import MapReview from './MapReview.svelte';
   import CanonEdit from './CanonEdit.svelte';
   import { plural } from '../../kit/kit.ts';
-  import { doorOf } from '../../kit/vocab.ts';
+  import { doorOf, INSTALL_PRODUCER } from '../../kit/vocab.ts';
   import { cfHref, cfAcceptHref, STARTER, STARTER_SRC, STARTER_LABEL, fromStarter, readMap, readBundles, type Bundle, type PlatformMap } from '../../data/api/arrives.ts';
   import { offeringCounts, offeringCountSaid, type Catalog } from '../../data/api/offerings.ts';
   import type { Iface } from '../../data/api/canonical.ts';
@@ -65,7 +65,7 @@
     {#if !starters.length}<p class="more" data-bk-starters-done>Every offering in the {STARTER_LABEL} is offered already.</p>{:else}<details class="md"><summary>Starter catalog <span class="more">{starters.length}</span></summary><ul class="rows">{#each starters as x (x.name)}<li data-bk-starter={x.name}><span class="t1">{x.name} {x.version}</span><span class="s more">{STARTER_SRC[x.name] ?? 'in the starter catalog Pacto ships'}</span><span class="r"><a class="btn sm" href="{cfHref('offer', 1)}&use={encodeURIComponent(x.name)}">Start from it</a></span></li>{:else}{/each}</ul></details>{/if}</section>
   <section class="sec" id="add-ref" aria-labelledby="bk-ar"><h2 id="bk-ar" class="h4">Add to the catalog from a reference</h2>
     <p class="more">Paste where another installation published it. Pacto copies it into your registry by digest and checks who signed it.</p>
-      <ul class="rows">{#each REFS as [k, t, w] (k)}<li data-bk-ref-kind={k} data-bk-focus={imp === k ? '1' : undefined}><span class="t1">{t}</span><span class="s more">{w}</span><span class="r" data-bk-import={k}>{#if k === 'catalog'}<ImportCatalog />{:else if k === 'producer'}<a class="btn" href="#/sources?focus=src:crossplane&install=1">Install a producer</a>{:else}<ImportCanonical kind={k as 'interface' | 'adapter'} />{/if}</span></li>{/each}</ul></section>
+      <ul class="rows">{#each REFS as [k, t, w] (k)}<li data-bk-ref-kind={k} data-bk-focus={imp === k ? '1' : undefined}><span class="t1">{t}</span><span class="s more">{w}</span><span class="r" data-bk-import={k}>{#if k === 'catalog'}<ImportCatalog />{:else if k === 'producer'}<a class="btn" href={INSTALL_PRODUCER}>Install a producer</a>{:else}<ImportCanonical kind={k as 'interface' | 'adapter'} />{/if}</span></li>{/each}</ul></section>
   <!-- R4-32 (RC26): the producer and scope level has one home, here; Data sources links to it -->
   <section class="sec" id="producers" aria-labelledby="bk-pr"><h2 id="bk-pr" class="h4">Producers and their scope</h2>{#await import('../ops/Producers.svelte') then P}<P.default />{/await}</section>
   <!-- cold test 11 C24: every interface with the adapters that build it, the list Build > Advanced opens (never a loop back) -->

@@ -170,7 +170,9 @@ export const levelOf = (q: URLSearchParams) => Math.min(5, Math.max(2, Math.floo
 // level below it down to the one shown, each part a link back to its level (the current one has none)
 export const stepDownCrumb = (q: URLSearchParams, offering = ''): [string, string][] => {
   const back = q.get('back') ?? '', from = q.get('from') ?? '';
-  const head: [string, string][] = back.startsWith('#/') && from ? [['A service', builderHref()], [from, back]] : [['The catalog', '#/build/catalog']];
+  // R5-26 (RC26): the trail is the path taken: a service's Edit (its page, then Edit), or the new service's builder
+  const svcEdit = /^#\/services\/[^/?]+\?/.test(back);
+  const head: [string, string][] = back.startsWith('#/') && from ? (svcEdit ? [[from, `#/services/${encodeURIComponent(from)}`], ['Edit', back]] : [[from, back]]) : [['The catalog', '#/build/catalog']];
   if (!offering) return head;
   const lv = q.get('tab') === 'built' ? levelOf(q) : 2;
   const to = (n: number) => stepDownHref(offering, back.startsWith('#/') ? back : '', back.startsWith('#/') ? from : '', n);

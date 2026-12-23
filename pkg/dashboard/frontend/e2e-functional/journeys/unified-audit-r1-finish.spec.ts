@@ -161,11 +161,12 @@ test.describe('UC-ENVIRONMENTS', () => {
 });
 
 test.describe('UC-ADD-CLUSTER', () => {
-  test('[UC-ADD-CLUSTER] edge: U42 ?goal=producer stays behind the catalog door on its level-5 row, and Add a cluster is the platform door\'s', async ({ page }) => {
+  test('[UC-ADD-CLUSTER] edge: R5-26 (plan D15) ?goal=producer opens Add a cluster, its one home, and the catalog\'s producer row installs a package', async ({ page }) => {
     await open(page, '#/build/new?goal=producer');
-    await expect(page).toHaveURL(/#\/build\/catalog\?import=producer/);
+    await expect(page).toHaveURL(/#\/sources\/add-cluster/);
+    await open(page, '#/build/catalog?import=producer');
     await expect(view(page).locator('li[data-bk-focus="1"][data-bk-ref-kind="producer"]')).toBeVisible();
-    await expect(view(page).locator('nav.crumb, .crumb').first()).toContainText('A producer');
+    await expect(view(page).locator('[data-bk-import="producer"] a')).toHaveAttribute('href', '#/sources?focus=src:crossplane&install=1');
     await open(page, '#/build/path');
     await view(page).locator('[data-bk-plane-go="cluster"]').click();
     await expect(page).toHaveURL(/#\/sources\/add-cluster/);

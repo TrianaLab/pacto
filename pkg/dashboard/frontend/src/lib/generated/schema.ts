@@ -2992,12 +2992,14 @@ export interface components {
             intentDigest: string;
             /** @description On an ask: the id of your open draft on the same block this change joined, which now holds both changes (the same id on a store that replaces a draft in place; else that draft is closed and this one holds both) */
             joined?: string;
-            /** @description The block's kind */
+            /** @description The kind of object the draft makes: service for a new service started from a golden path (the kernel plans it as kind golden-path, start golden_path) */
             kind: string;
             /** @description The block's name */
             name?: string;
             /** @description Why you may not publish this draft, in words: you planned it yourself, or you may not publish this block. Absent when you may, or when this dashboard publishes nothing */
             notPublishable?: string;
+            /** @description For a new service started from a golden path: the golden path's name */
+            origin?: string;
             /** @description The values the draft sets, by dotted path: what a page reopening the change starts from, so its dialog shows the pending values */
             set?: {
                 [key: string]: unknown;

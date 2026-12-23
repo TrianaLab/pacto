@@ -338,12 +338,13 @@ describe('IsoStage', () => {
     btn.click(); flushSync();
     const leg = host.querySelector('.iso-leg')!;
     expect(btn.getAttribute('aria-expanded')).toBe('true');
-    expect(leg.querySelectorAll('ul.kinds > li[data-leg]').length).toBeGreaterThan(25);
+    // R5-23 (RC40): the legend explains the kinds the scene draws, each once, and nothing it does not draw
+    expect(leg.querySelectorAll('ul.kinds > li[data-leg]').length).toBe(new Set(sc().nodes.map((n) => n.kind)).size);
     // cold test 3 M19: it is the Legend, and each relation draws the line the scene draws for it
     expect(btn.textContent).toBe('Legend');
     expect(leg.querySelector('h2')!.textContent).toBe('Legend');
     expect([...leg.querySelectorAll('.edges .iso-e')].every((e) => e.querySelector('svg path.flw'))).toBe(true);
-    expect(leg.querySelector('.edges .iso-e.draft'), 'not published yet has its own line').not.toBeNull();
+    expect(!!leg.querySelector('.edges .iso-e.draft'), 'not published yet has its own line when one is drawn').toBe(sc().edges.some((e) => e.cls.split(' ').includes('draft')));
     const before = host.querySelector('.vp')!.getAttribute('transform');
     const w = new WheelEvent('wheel', { deltaY: -120, bubbles: true, cancelable: true }); leg.dispatchEvent(w); flushSync();
     expect(w.defaultPrevented).toBe(false);
@@ -833,7 +834,7 @@ describe('RC40 one mark list', () => {
     const src = ['views/arrives/ServiceBuilder.svelte', 'data/api/databox.ts'].map((f) => readFileSync(`${process.cwd()}/src/app/${f}`, 'utf8')).join('\n');
     for (const g of new Set(src.match(/[⧗✓✕▲]/g) ?? [])) expect(gs, `glyph ${g} drawn by the builder`).toContain(g);
     // and the Legend renders the list itself, with the edit-only ring while editing
-    expect(readFileSync(`${process.cwd()}/src/app/iso/IsoStage.svelte`, 'utf8')).toMatch(/<h3>Marks<\/h3><Legend cls="marks" items=\{MARKS\.filter/);
+    expect(readFileSync(`${process.cwd()}/src/app/iso/IsoStage.svelte`, 'utf8')).toMatch(/<h3>Marks<\/h3><Legend cls="marks" items=\{lg\.marks\}/);
     expect(MARKS.find((m) => m.k === 'port')?.edit).toBe(true);
   });
 });
@@ -871,6 +872,30 @@ import { plateSaid } from './scenes.ts';
 it('the caption matches the drawing: plates by name, a glossary label explained', () => {
   const sc = focusScene({ center: { label: 'Stripe' }, left: [{ label: 'checkout' }], right: [{ label: 'Argo CD' }], lt: 'Calls it', rt: 'Reported by' } as never);
   expect(sc.note).not.toMatch(/\b(Left|Right):/);
-  expect(sc.note).toContain('On the plate “Reported by”: The data source that showed Pacto something');
-  expect(plateSaid('Calls it')).toBe(' On the plate “Calls it”: what calls it.');
+  expect(sc.note).toContain('On the plate “Reported by” (the data source that showed Pacto something');
+  // R5-23 (RC40): the sentence names what the plate draws, never a template, and a plate that draws nothing says nothing
+  expect(sc.note).toContain('On the plate “Calls it”: checkout.');
+  expect(plateSaid('Hosts', [{ label: 'api.stripe.com' }, { label: '+3 more', grp: 'more:left' }])).toBe(' On the plate “Hosts”: api.stripe.com and 3 more.');
+  expect(plateSaid('Hosts', [])).toBe('');
+  expect(sc.note).not.toMatch(/: what [a-z]/);
+});
+
+// R5-23 (RC40): every legend list is the drawn list: each state, relation, mark and kind a legend names is drawn, and
+// every glyph a model draws is explained, for every scene (property over generated scenes)
+import { legendOf, ST_G as _STG, MARKS as _MK } from './geo.ts';
+it('a legend names exactly what its drawing draws (R5-23)', () => {
+  const sts = ['ok', 'attention', 'unknown', 'breaking'] as const, kinds = ['service', 'policy', 'offering-database', 'external'];
+  const rels = [['calls', 'calls'], ['calls inferred', 'inferred'], ['consumes', 'consumes'], ['other', 'other']] as const;
+  for (let seed = 1; seed < 60; seed++) {
+    const r = (n: number) => (seed * 7919 + n * 104729) % 97;
+    const nodes = Array.from({ length: 1 + (r(1) % 6) }, (_, i) => ({ kind: kinds[r(i + 2) % kinds.length], name: `n${i}`, state: sts[r(i + 9) % sts.length], ...(r(i + 3) % 5 === 0 ? { glyph: '⧗' } : {}) }));
+    const edges = Array.from({ length: r(4) % 4 }, (_, i) => ({ cls: rels[r(i + 5) % rels.length][0] }));
+    const lg = legendOf({ nodes, edges } as never, false, rels);
+    expect(lg.states.every((st) => nodes.some((n) => n.state === st))).toBe(true);
+    for (const n of nodes) { const g = n.glyph ?? _STG[n.state]; if (g) expect(lg.marks.some((m) => m.g === g), `glyph ${g} explained`).toBe(true); }
+    expect(lg.marks.every((m) => nodes.some((n) => (n.glyph ?? _STG[n.state]) === m.g))).toBe(true);
+    expect(lg.edges.every(([c]) => edges.some((e) => c.split(' ').every((w) => e.cls.split(' ').includes(w))))).toBe(true);
+    expect([...lg.kinds].sort()).toEqual([...new Set(nodes.map((n) => n.kind))].sort());
+  }
+  expect(legendOf({ nodes: [], edges: [] } as never, true).marks.map((m) => m.k), 'the edit ring only while editing').toEqual(_MK.filter((m) => m.edit).map((m) => m.k));
 });

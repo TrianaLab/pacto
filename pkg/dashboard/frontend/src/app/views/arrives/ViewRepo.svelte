@@ -14,7 +14,7 @@
   import Copyable from '../../kit/Copyable.svelte';
   import PagedList from '../../kit/PagedList.svelte';
   import { promptOf } from '../../kit/prompts.ts';
-  import { plural, detailHref, q, asOfText, complianceTone } from '../../kit/kit.ts';
+  import { plural, detailHref, q, asOfText, complianceTone, toneGlyph } from '../../kit/kit.ts';
   import { callerWord, planWord, repoRows, badgeLine, CALLER_NEXT } from '../../data/api/arrives.ts';
   import { CI_STEP, CI_STEP_SAID } from '../../kit/vocab.ts';
   import type { RepositoryEntityDetail } from '../../../lib/api.ts';
@@ -50,7 +50,10 @@
   <Fig question="What does {name} publish, and for whom?" answer="{plural(r.servicesTotal, 'service')} owned by {plural((r.owners ?? []).length, 'team')}; {callerWord(f.caller).toLowerCase()}, last plan {pw}{f.plan.ref ? ' on ' + f.plan.ref : ''}{f.plan.at ? ', ' + asOfText(f.plan.at) : ''}."><Focus spec={spec!} /></Fig>
   <div class="folds">
     <Fold id="r-runs" title="Publish and CI runs" summary={plural(rows.length, 'run')} open>
-      {#if rows.length}<PagedList items={rows} key="rrn" per={20} label="runs">{#snippet row(x)}<li><span class="k"><a href={x.href}>{x.kind} {x.svc} {x.rev}</a></span><span><Sw status={x.tone} word={x.word} /></span><span>{x.outcome}{#if x.url}{x.outcome ? ' · ' : ''}<a class="more" href={x.url} rel="noopener noreferrer" target="_blank">CI run</a>{/if}</span><span class="more">{x.at ? asOfText(x.at) : ''}</span></li>{/snippet}</PagedList>
+      <!-- R5-23 (RC40, dashboard: no tables by default): the runs are drawn first, one mark per run oldest to newest, each
+           naming itself; the rows are behind Show as a list -->
+      {#if rows.length}<ol class="run-strip" aria-label="Runs, oldest first" data-run-strip>{#each rows.slice(0, 60).reverse() as x, i (i)}<li><a href={x.href} class="g g-{x.tone}" title="{x.kind} {x.svc} {x.rev}: {x.word}{x.at ? ', ' + asOfText(x.at) : ''}" aria-label="{x.kind} {x.svc} {x.rev}: {x.word}">{toneGlyph(x.tone)}</a></li>{/each}</ol>{#if rows.length > 60}<p class="more">The newest 60 of {rows.length} runs; the list holds them all.</p>{/if}
+        <details class="md" data-run-list><summary>Show as a list</summary><PagedList items={rows} key="rrn" per={20} label="runs">{#snippet row(x)}<li><span class="k"><a href={x.href}>{x.kind} {x.svc} {x.rev}</a></span><span><Sw status={x.tone} word={x.word} /></span><span>{x.outcome}{#if x.url}{x.outcome ? ' · ' : ''}<a class="more" href={x.url} rel="noopener noreferrer" target="_blank">CI run</a>{/if}</span><span class="more">{x.at ? asOfText(x.at) : ''}</span></li>{/snippet}</PagedList></details>
         {#if (r.runs ?? []).length}<p class="more">CI runs come from unsigned run records: anyone who can write to the stats repository can change them.</p>{/if}
       {:else if plan === 'none'}<p class="more">Pacto read every run record and none names this repository.</p>
       {:else}<p class="more">Pacto read no publish or CI run of this repository, so its last plan is unknown. To record runs, the plan job runs <code>pacto ci --stats-file runs.json --stats-context repository,run-url,ref</code> and a job with push rights runs <code>pacto stats publish runs.json</code>.</p>{/if}
