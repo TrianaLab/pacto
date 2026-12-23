@@ -1,4 +1,4 @@
-# The detector jobs run.sh runs (92), one row per job: the code-btn precheck, the jobs of its list, the taint
+# The detector jobs run.sh runs (93), one row per job: the code-btn precheck, the jobs of its list, the taint
 # and CSP jobs of the data layer and the fleet view bench.
 #   class      generic     page-agnostic detectors over the route list
 #              data-bound  assert on named entities or figures of the demo (names.mjs)
@@ -767,6 +767,21 @@ jobs:
       chip and source end in the card, a used offering draws its squares (390, 1024, 1440)
     routes:
       - offerings
+  - job: r4-facts-figs
+    file: r4-facts-figs.mjs
+    class: data-bound
+    checks: >-
+      one registered figure shows one value per scope on every route, at demo size and at scale; the reader's Home badge
+      never follows the page's scope, lens or filters (round 3 W12 W08 W11)
+    routes:
+      - audit
+      - build
+      - delivery
+      - metrics
+      - offerings
+      - services
+      - sources
+      - teams
   - job: gate-dup
     file: gate-dup.mjs
     class: data-bound
