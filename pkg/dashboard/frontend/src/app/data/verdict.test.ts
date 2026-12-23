@@ -469,3 +469,11 @@ itV('W14: a paused Stage names its hold in the next-promotion sentence, never "n
   const { nextPromotionSaid } = await import('./verdict.ts');
   exV(nextPromotionSaid([], { paused: 'the watch of the Stage\'s applier keeps failing.' })).toBe('Next promotion would wait for: Pacto to read the Stage again (the watch of the Stage\'s applier keeps failing)');
 });
+
+// R4-11 (RC10): Who approves never promises "on its own" past a gate that asks a person
+import { whoApprovesSaid } from './verdict.ts';
+import { it as itW, expect as exW } from 'vitest';
+itW('whoApprovesSaid names a person gate on the way in, and nothing without one', () => {
+  exW(whoApprovesSaid([{ gate: 'person', label: 'Approval', tri: "Can't tell", state: 'holding', text: '', wait: true } as never], 'prod')).toMatch(/^The Approval gate on the way into prod still asks a person/);
+  exW(whoApprovesSaid([{ gate: 'readiness', label: 'Readiness', tri: 'OK', state: 'pass', text: '' } as never], 'prod')).toBe('');
+});

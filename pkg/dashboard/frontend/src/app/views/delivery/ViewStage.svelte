@@ -36,7 +36,7 @@
   import { outcomeTone, runWord, holdWhy } from '../../data/api/delivery.ts';
   import { stageRelease } from '../../data/api/ops.ts';
   import { resolvedStatus, statusSaid } from '../../data/status.ts';
-  import { splitChecks, changeGates, checkCount, nextPromotionSaid, type Check } from '../../data/verdict.ts';
+  import { splitChecks, changeGates, checkCount, nextPromotionSaid, whoApprovesSaid, type Check } from '../../data/verdict.ts';
   import { decisionChecklist, stageExists } from '../../data/api/delivery.ts';
   import { api } from '../../../lib/api.ts';
   import Checklist from '../../kit/Checklist.svelte';
@@ -68,6 +68,7 @@
   let ops = $state<ReturnType<typeof OpsGroup> | undefined>();
   // the one permission check (flow audit C1): who may not change the service sees Who approves read-only
   const may = $derived(!svc?.team || canChange(svc.team));
+  // R4-11 (RC10): a person gate on the way in still asks whatever the choice; whoApprovesSaid says so beside them
   const WHO: [string, string][] = [['advise', 'A person approves every change'], ['auto-nonbreaking', 'Safe changes go on their own'], ['autonomous', 'Everything goes on its own']];
   // the gates on the way into this environment, the platform's (view only) and those the service adds (its Rules)
   const into = $derived.by(() => { const l = svc?.dlv?.ladder; const i = l ? l.path.indexOf(S.env) : -1; return l && i > 0 ? l.gates[`${l.path[i - 1]}>${S.env}`] ?? [] : []; });
@@ -87,6 +88,7 @@
   // blocking), and a gate nothing runs yet holds nothing
   const rel = $derived(stageRelease({ stage: !!S.found, frozen: S.frozen, paused: !!S.paused }));
   const nextSaid = $derived(nextPromotionSaid(gates, { frozen: !!S.frozen, decision: !!dec, paused: S.paused }));
+  const whoSaid = $derived(whoApprovesSaid(gates, S.env));
   const notOk = $derived(S.hist.filter((h) => outcomeTone(h.outcome) === 'err').length);
 </script>
 
@@ -110,7 +112,7 @@
 <TodoRail of={{ name: `${S.svc} in ${S.env}`, keep: (x) => x.svc === S.svc && (!x.env || x.env === S.env) }}>{#snippet acts()}
 <!-- operations live here only (#600 M16 phase 7), in the rail beside the model: the service's consumers and the offerings it claims feed their facts -->
 <OpsGroup bind:this={ops} svc={S.svc} env={S.env} frozen={S.frozen} owner={svc?.team || ''} bgMore consumers={svc?.consumers.length} claims={[...new Set((svc?.claims ?? []).map((c) => c.offering))]} />
-{#if S.targets.length}<section id="st-auto" aria-labelledby="st-auto-h"><h3 id="st-auto-h" class="h4">Who approves</h3>{#each S.targets as t (t.ns + t.stage)}<div class="actions wa-seg" role="group" aria-label="Who approves {t.stage}{S.targets.length > 1 ? ` (${t.label})` : ''}" data-wa={t.stage}>{#each WHO as [lv, l] (lv)}{@const cur = t.level === lv || (lv === 'advise' && t.level === 'observe')}<button type="button" class="btn sm segb{cur ? ' primary' : ''}" aria-pressed={cur} disabled={!t.level || cur || !may} data-act={t.level && !cur && may ? `raise:${t.ns}/${t.stage}:${lv}` : undefined}>{l}</button>{/each}</div>{#if !t.level}<p class="more">Pacto could not read who approves {t.stage}, so it offers no change.</p>{/if}{/each}</section>{/if}
+{#if S.targets.length}<section id="st-auto" aria-labelledby="st-auto-h"><h3 id="st-auto-h" class="h4">Who approves</h3>{#if whoSaid}<p class="more" data-who-gate>{whoSaid}</p>{/if}{#each S.targets as t (t.ns + t.stage)}<div class="actions wa-seg" role="group" aria-label="Who approves {t.stage}{S.targets.length > 1 ? ` (${t.label})` : ''}" data-wa={t.stage}>{#each WHO as [lv, l] (lv)}{@const cur = t.level === lv || (lv === 'advise' && t.level === 'observe')}<button type="button" class="btn sm segb{cur ? ' primary' : ''}" aria-pressed={cur} disabled={!t.level || cur || !may} data-act={t.level && !cur && may ? `raise:${t.ns}/${t.stage}:${lv}` : undefined}>{l}</button>{/each}</div>{#if !t.level}<p class="more">Pacto could not read who approves {t.stage}, so it offers no change.</p>{/if}{/each}</section>{/if}
 {/snippet}{#snippet drawing()}<Fig iso={svc ? { label: `${svc.name} along its Stages`, build: () => stagesScene(svc) } : null} question="What flows into {S.env}, and where does it go?" answer={`${S.running ? `Running ${S.running}; each placed target shows its own state.` : 'Each placed target shows its own state.'}${S.progress ? ' ' + S.progress : ''}`}><Focus spec={focus} /></Fig>{/snippet}</TodoRail>
 <div class="folds"><Fold id="st-rules" title="Rules for this Stage">{#snippet summary()}{[S.budget ? `error budget ${S.budget}` : '', services.length ? `${plural(services.length, 'extra gate')} added by the service` : 'no extra gate added by the service'].filter(Boolean).join(' · ')}{/snippet}<ul class="rows">{#each services as g (g.type)}<li><span class="t1">{gateName(g.type)}</span><span class="s">{g.rule}</span></li>{/each}{#each after as g (g.type)}<li><span class="t1">{gateName(g.type)}</span><span class="s">After release: {g.rule}</span></li>{/each}{#if S.values}<li><span class="t1">Values</span><span class="s"><span class="cp"><span class="mono" title="{S.values} {S.pointer}">{S.values}</span><button type="button" class="cpb" data-copy="{S.values} {S.pointer}" aria-label="Copy {S.values} {S.pointer}" onclick={() => copyText(`${S.values} ${S.pointer}`, 'Copied')}>⧉</button></span></span></li>{/if}</ul></Fold></div>
 {#if gates.length}<section class="sec" aria-labelledby="st-pg-h"><h2 id="st-pg-h" class="h4">Gates on the way into {S.env} <span class="more">each with its result now, as a change's decision lists them</span></h2><Checklist checks={gates} count={checkCount(into)} /><p class="more"><a href={PATH_HREF}>Edit the platform's gates in Path to production</a></p></section>{/if}

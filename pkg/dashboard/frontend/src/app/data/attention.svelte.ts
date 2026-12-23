@@ -315,7 +315,7 @@ export function waitsOf(blocked: BlockedRead[]): AttInput['waits'] {
 // out of a team's first page, and the scope's CI gap (a Home line) is not read
 export async function readInput(sq: Sq, label: string, service?: string): Promise<AttInput> {
   const sk = `${sq.scope ?? ''}:${sq.teams ?? ''}`;
-  const [{ readRaw, readCaller, DLV_PART }, { draftHref }] = await Promise.all([import('./api/delivery.ts'), import('./api/drafts.ts')]);
+  const [{ readRaw, readCaller, DLV_PART }, { draftHref }, { frame }] = await Promise.all([import('./api/delivery.ts'), import('./api/drafts.ts'), import('./frame.svelte.ts')]);
   // V09 RC32: a team scope reads whether it holds any service; the person's own inbox joins only their own scope, so another
   // team's page never lists their decisions
   const team = sq.scope === 'teams' && !service ? sq.teams ?? '' : '';
@@ -343,7 +343,8 @@ export async function readInput(sq: Sq, label: string, service?: string): Promis
     previews,
     ciGap: gap ? { n: gap.total ?? 0, names: (gap.entities ?? []).map((e) => e.label || e.key) } : null,
     // R4-09 (RC60): the decisions are known only when the inbox and the changes on their way both answered
-    known: { decide: !!raw && !raw.missing.some((m) => m === DLV_PART.inbox || m === DLV_PART.inflight), fix: !!att },
+    // (an installation that runs no delivery engine has no decisions, which is none, not unknown)
+    known: { decide: raw ? !raw.missing.some((m) => m === DLV_PART.inbox || m === DLV_PART.inflight) : frame.caps?.delivery !== true, fix: !!att },
     mine: mineSet(), me: caller?.user ?? '',
     newest: newestOf(raw?.all ?? []),
   };

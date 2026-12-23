@@ -152,8 +152,12 @@ describe('every action where users look for it (P8, P11, P13, P14, P15, P16, P17
     expect(src('views/arrives/BuildPath.svelte')).toContain("if (n === 'ladder') untrack(newLadder)");
   });
 
-  it('P10: one member lifecycle on the cluster page and the Data sources zoom, with the same signed flow and labels', () => {
-    for (const f of ['views/entity/ViewCluster.svelte', 'views/ops/SrcHub.svelte']) { const t = src(f); expect(t, f).toContain('<MemberActs'); expect(t, f).not.toMatch(/approveCommand|removeCommand|fleetClusterApprove|memberDel\(/); }
+  // R4-33 (RC37): the cluster page is the member lifecycle's one home; the Data sources zoom links to it
+  it('P10: one member lifecycle, on the cluster page; the Data sources zoom links there with no actions of its own', () => {
+    expect(src('views/entity/ViewCluster.svelte')).toContain('<MemberActs');
+    expect(src('views/ops/SrcHub.svelte')).not.toContain('<MemberActs');
+    expect(src('views/ops/SrcHub.svelte')).toContain('data-cluster-home');
+    for (const f of ['views/entity/ViewCluster.svelte', 'views/ops/SrcHub.svelte']) expect(src(f), f).not.toMatch(/approveCommand|removeCommand|fleetClusterApprove|memberDel\(/);
     expect(src('views/ops/ViewAddCluster.svelte')).not.toMatch(/memberDel\(|approve: name/);
     const acts = src('views/ops/MemberActs.svelte');
     expect(acts).toMatch(/send\('fleetClusterApprove', /); expect(acts).toContain('approveCommand('); expect(acts).toContain('memberDel(');

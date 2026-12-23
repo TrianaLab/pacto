@@ -350,6 +350,13 @@ export function waitsFor(cs: readonly Check[], o: { frozen?: boolean; decision?:
     ...cs.filter((c) => c.notRun || (c.tri !== 'OK' && stateOf(c) !== 'none')).map((c) => (c.notRun ? `${c.label} (not run yet)` : c.label)),
   ];
 }
+// whoApprovesSaid (R4-11, RC10): what Who approves leaves to a person once the step's gates are read, from the same
+// checks the next-promotion line reads, so "Everything goes on its own" never sits beside a promotion that waits for an
+// Approval gate. '' when no gate on the way in asks a person.
+export function whoApprovesSaid(cs: readonly Check[], env: string): string {
+  const person = cs.filter((c) => c.gate === 'person' && stateOf(c) !== 'none');
+  return person.length ? `The ${person.map((c) => c.label).join(' and ')} gate on the way into ${env} still asks a person: Who approves decides what moves on its own past the gates, never past that one.` : '';
+}
 // the next-promotion sentence from waitsFor: "nothing" only when every gate that runs here passes, and it says how many
 export function nextPromotionSaid(cs: readonly Check[], o: { frozen?: boolean; decision?: boolean; paused?: string } = {}): string {
   const w = waitsFor(cs, o);

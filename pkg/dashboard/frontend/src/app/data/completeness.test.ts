@@ -69,7 +69,7 @@ describe('a read names what it could not read (S4)', () => {
     const app = mount(Missing, { target: document.body, props: { missing: [DLV_PART.inbox] } }); flushSync();
     const p = document.querySelector('[data-missing]')!;
     expect(p.textContent).toContain('could not read the decisions waiting for a person');
-    expect(p.querySelector('[data-missing-retry]')).not.toBeNull();
+    expect(p.querySelector('[data-load-error-act]')?.textContent).toBe('Try again');
     unmount(app);
   });
 });
