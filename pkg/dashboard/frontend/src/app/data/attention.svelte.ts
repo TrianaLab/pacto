@@ -203,7 +203,7 @@ export function sumSaid(M: Pick<Attention, 'label' | 'viewOnly'>, v: Partial<Rec
   return `Decide ${d} + Fix ${f} + Review ${r} = ${of && n < of.own ? `${n} of your ${of.own}` : `${n} for ${M.label}`}`;
 }
 // the order To decide reads in, stated beside it (W12): the rank attentionOf sorts by, in words
-export const DECIDE_ORDER = 'Your own changes first, then changes only a person holds back, nearest to production, newest first';
+export const DECIDE_ORDER = 'Your own changes first, then changes waiting for a person, nearest to production, newest first';
 
 // deliverHref: where a link that delivers a version goes (r4 C1): the decision waiting for that version, in that
 // environment first, else wherever it waits now; with none, the service's Stage page in that environment

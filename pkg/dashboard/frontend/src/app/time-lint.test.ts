@@ -4,13 +4,19 @@
 import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { parse } from 'svelte/compiler';
 
 const SRC = join(__dirname, '..');
 const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? (f === 'generated' ? [] : files(p)) : /\.(ts|svelte)$/.test(f) && !/\.test\.ts$/.test(f) ? [p] : []; });
 // the formatters themselves
 const FORMATTERS = new Set(['app/kit/kit.ts', 'lib/format.ts']);
 // the markup of a component: everything outside its <script> and <style>
-const markup = (s: string) => s.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<style[\s\S]*?<\/style>/g, '');
+// (cut by the Svelte parser's own ranges, never a regex over HTML)
+const markup = (s: string) => {
+  const r = parse(s, { modern: true });
+  for (const c of [r.instance, r.module, r.css].filter((x) => !!x).sort((a, b) => b.start - a.start)) s = s.slice(0, c.start) + s.slice(c.end);
+  return s;
+};
 
 describe('one clock and one duration formatter (W38, RC34)', () => {
   const all = files(SRC).map((f) => [relative(SRC, f), readFileSync(f, 'utf8')] as const);

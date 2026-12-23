@@ -8,7 +8,7 @@
   import { BUILD_DOORS, BUILD_LEVELS } from '../../kit/vocab.ts';
   import { viewOnly } from '../../../lib/session.svelte.ts';
   // audit r3 W03 (RC02): the one permission result: a view-only person is never offered Create; the button says who creates
-  const CREATE_WHY = 'View-only access: a person on a team creates services and catalog items.';
+  const CREATE_WHY = 'View-only access: a person on a team creates services and offerings.';
 
   let { primary = true }: { primary?: boolean } = $props();
   let btn = $state<HTMLButtonElement>();

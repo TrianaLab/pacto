@@ -271,9 +271,9 @@ func (p ladderPlanner) unresolvedReferences(ctx context.Context, registry string
 			if w.code != "" {
 				// Built from the caller's own call (unified audit W24): what the
 				// registry publishes of that name, never a command of another kind.
-				q, _ := json.Marshal(a.Name)
+				q, _ := json.Marshal(map[string]string{"kind": "offering", "q": a.Name, "registry": registry})
 				out = append(out, *refusal.New(w.code, at, w.msg).WithCLI("pacto block list --kind offering --q " + a.Name + " --registry " + registry).
-					WithMCP(`pacto_block_list {"kind":"offering","q":` + string(q) + `,"registry":"` + registry + `"}`))
+					WithMCP("pacto_block_list " + string(q)))
 			}
 		default:
 			out = append(out, *refusal.New(refusal.ArgumentInvalid, a.At, "Pacto cannot resolve a "+string(a.Kind)+" named on the platform map, so it is not referenced"))
