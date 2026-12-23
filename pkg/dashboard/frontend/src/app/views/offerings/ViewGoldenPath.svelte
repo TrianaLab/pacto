@@ -28,6 +28,7 @@
   import { sigOf, type GoldenPathPage, type InferredGoldenPath } from '../../data/api/offerings.ts';
   import { cfAcceptHref, followsWords, type PlatformMap } from '../../data/api/arrives.ts';
   import { startHref } from '../../router.ts';
+  import { GP_IS } from '../arrives/arrives.ts';
 
   // Build's editors, drawn in this shell's places (absent on the Offerings page); dels gets the services created from it
   type Edit = { dels: (kids: string[], total: number, version: string) => DelItem[]; more?: Snippet; drafts?: Snippet; bundled?: Snippet<[string]> };
@@ -56,8 +57,9 @@
   const cmd = $derived(t?.instantiate?.cli ?? '');
   const code = $derived<CodeSpec | null>(gp?.contract && t?.instantiate ? { title: name, ref: t.instantiate.ref, digest: gp.digest, cmd: t.instantiate.cli, mcp: t.instantiate.mcp, files: [{ name: 'pacto.yaml', kind: 'golden path contract', text: gp.contract }, ...(gp.files ?? [])] } : null);
   const left = $derived<FocusNode[]>([
-    ...(t?.requirements.items ?? []).map((r) => ({ label: r.offering ?? r.provider?.label ?? '', sub: 'offering', tone: complianceTone(r.provider?.status), ent: 'off:' + r.offering, href: detailHref('off', r.offering ?? ''), edge: { label: 'requests' } })),
-    ...gaps.map((r) => ({ label: r.ref, sub: 'the template leaves it open', tone: 'warn', edge: { label: 'needs, not resolved', style: 'dash' as const, tone: 'warn' } })),
+    // audit r3 W18 (RC40): a mark says what it means where it sits: an offering it requests names its own state beside ▲ or ?
+    ...(t?.requirements.items ?? []).map((r) => ({ label: r.offering ?? r.provider?.label ?? '', sub: complianceTone(r.provider?.status) === 'ok' ? 'offering it requests' : `offering it requests: ${complianceWord(r.provider?.status)}`, tone: complianceTone(r.provider?.status), ent: 'off:' + r.offering, href: detailHref('off', r.offering ?? ''), edge: { label: 'requests' } })),
+    ...gaps.map((r) => ({ label: r.ref, sub: 'needs a choice: the template leaves it open', tone: 'warn', edge: { label: 'needs, not resolved', style: 'dash' as const, tone: 'warn' } })),
   ]);
   const right = $derived<FocusNode[]>(kids.slice(0, 7).map((v) => ({ label: v.label, sub: complianceWord(v.status), tone: complianceTone(v.status), ent: 'svc:' + v.label, href: detailHref('svc', v.label), edge: { label: 'created from it' } })));
   const answer = $derived(`${plural(nKids, 'service')} ${nKids === 1 ? 'was' : 'were'} created from it${t?.hiddenCreatedServices ? `, and ${plural(t.hiddenCreatedServices, 'more')} you cannot see` : ''}.${gaps.length ? ` Its gaps travel with them: ${plural(gaps.length, 'requirement')} the template leaves unresolved.` : ''}`);
@@ -65,7 +67,7 @@
 </script>
 
 {#if inf && page}
-  <Crumb parts={crumb} level={edit ? 2 : undefined} />
+  <Crumb parts={crumb} level="golden-path" />
   <PageHeader title={name}>{#snippet sub()}inferred from {inf.pub}{/snippet}{#snippet actions()}{#if inf.url}<a class="btn" href={inf.url} target="_blank" rel="noopener">Open in {portal}</a>{/if}{#if acceptHref && edit}<a class="btn primary" href={acceptHref}>{W.declare}</a>{:else if acceptHref && mayEdit}<a class="btn" href={editHref} data-edit-build={name}>Offer it in Build</a>{/if}{/snippet}</PageHeader>
   <p class="purpose">A template Pacto found in {portal}. It is not a golden path until a person accepts it, so Create service does not offer it and no service records it.</p>
   <div class="folds"><Fold title="Every service it created" summary="unknown until it is accepted"><p class="more">Pacto cannot tell which services came from an inferred template.</p></Fold></div>
@@ -73,11 +75,12 @@
 {:else if !gp || !t}
   <NotFound kind="Golden path" {name} back={edit ? ['The catalog', '#/build/catalog?open=golden'] : ['Offerings', withQ('#/offerings', { tab: 'start' })]} />
 {:else}
-  <Crumb parts={crumb} level={edit ? 2 : undefined} />
-  <PageHeader title={name} owner={owner || PLATFORM} verdict="{plural(nKids, 'service')} {nKids === 1 ? 'was' : 'were'} created from it." {code} dels={edit?.dels(kids.map((v) => v.label), nKids, ver) ?? []} more={edit?.more}>{#snippet sub()}{ver}{owner ? ` · owner ${owner}` : ''} · {sig}{/snippet}{#snippet primary()}{#if !edit}<a class="btn primary" href={startHref(name)} title="Start a service from {name}; its contract records the golden path" data-gp-start={name}>Start from it</a>{/if}{/snippet}{#snippet actions()}{#if edit}<a class="btn" href={seeHref} data-see-teams={name}>See it as teams see it</a>{:else if mayEdit}<a class="btn" href={editHref} data-edit-build={name}>Edit in Build</a>{/if}{/snippet}</PageHeader>
+  <Crumb parts={crumb} level="golden-path" />
+  <PageHeader title={name} owner={edit ? owner || PLATFORM : undefined} verdict="{plural(nKids, 'service')} {nKids === 1 ? 'was' : 'were'} created from it." {code} dels={edit?.dels(kids.map((v) => v.label), nKids, ver) ?? []} more={edit?.more}>{#snippet sub()}{ver}{owner ? ` · owner ${owner}` : ''} · {sig}{/snippet}{#snippet primary()}{#if !edit}<a class="btn primary" href={startHref(name)} title="Start a service from {name}; its contract records the golden path" data-gp-start={name}>Start from it</a>{/if}{/snippet}{#snippet actions()}{#if edit}<a class="btn" href={seeHref} data-see-teams={name}>See it as teams see it</a>{:else if mayEdit}<a class="btn" href={editHref} data-edit-build={name}>Edit in Build</a>{/if}{/snippet}</PageHeader>
   <BuiltBy />
   {@render edit?.drafts?.()}
-  <p class="purpose">A golden path and what came from it.</p>
+  <!-- audit r3 W18: one definition of a golden path, the one the builder's start list reads (GP_IS) -->
+  <p class="purpose" data-gp-is>{GP_IS}{edit ? '' : ` Start from it to get a service with what it brings; the platform team keeps it up to date.`}</p>
   {#snippet use()}<section class="gp-use" aria-labelledby="gpu-h"><h2 class="h4" id="gpu-h">How a developer uses it</h2><p class="more gp-ladder">{follows ?? 'Which ladder a new service follows is unknown: Pacto could not read the platform map.'}</p><div class="su-cmd"><pre class="code">{cmd}</pre><button type="button" class="btn sm" data-copytext={cmd} onclick={() => copyText(cmd, 'Copied the command')}>Copy</button></div><p class="more">After that, CI works on the service's contract: pacto-actions checks, publishes and gates every change.</p><p class="more">Who uses it: {plural(nKids, 'service')} created from it.</p><div class="actions">{#if ap}<AgentPrompt spec={ap} />{/if}</div></section>{/snippet}{#snippet fig()}
   <Fig question="What does {name} start from, and what did it create?" {answer}>
     <Focus spec={{ center: { label: name, sub: `${ver} · ${sig}`, tone: sig === 'signed' ? 'accent' : 'unknown' }, lt: 'Builds on', rt: 'Created', left, right }} />

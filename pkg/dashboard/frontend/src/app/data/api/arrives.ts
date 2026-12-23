@@ -132,8 +132,12 @@ export const STARTER_SRC: Record<string, string> = {
 };
 // From an interface: each interface the catalog holds with an adapter, as a card; an offering built on it is the same
 // thing on every platform, with the adapter each environment binds picked in Where can teams use it.
+// audit r3 W39: each interface card says what sets it apart (its adapters here and who offers it), never one sentence
+// repeated with only the name changed
+const tail = (a: string) => a.slice(a.lastIndexOf('/') + 1);
+export const ifaceSays = (i: Pick<Iface, 'adapters' | 'offerings'>) => `${plural(i.adapters.length, 'adapter')} here (${i.adapters.slice(0, 2).map(tail).join(', ')}${i.adapters.length > 2 ? ', …' : ''}); ${i.offerings.length ? `offered as ${i.offerings.slice(0, 2).join(', ')}${i.offerings.length > 2 ? ', …' : ''}` : 'not offered yet'}`;
 export const cfIfaces = (ifaces: readonly Iface[] | null): CfPick[] => (ifaces ?? []).filter((i) => i.adapters.length).map((i) => ({
-  src: 'iface', id: i.n, title: `${i.n}${i.v ? ' ' + i.v : ''}`, says: `the same ${i.n} on every platform; you pick the adapter each environment uses`, tag: [i.cat, famLabel(i.fam)].filter(Boolean).join(' · ') || 'interface', start: {}, params: [],
+  src: 'iface', id: i.n, title: `${i.n}${i.v ? ' ' + i.v : ''}`, says: ifaceSays(i), tag: [i.cat, famLabel(i.fam)].filter(Boolean).join(' · ') || 'interface', start: {}, params: [],
 }));
 // A create wizard lists only the choices its own review accepts (builder round 9, B4): each tab of step 1 is the start
 // its pick plans, and a tab whose start the kind's planner does not take (block.KindSpec.Starts, mirrored in
