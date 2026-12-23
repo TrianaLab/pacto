@@ -1,11 +1,10 @@
-# The solo fit check (C.1 phase A0): does the draft solo profile
+# The solo fit check (C.1 phase A0): does the solo profile
 # (values-solo.yaml), with one governed service and its PostgreSQL, run
 # inside a small VM? The kind node is capped to the VM's shape right after it
 # exists, before any image is loaded, so everything the VM would hold counts:
 # FIT_MEMORY and FIT_CPUS (4g and 2, the 4 GB / 2 vCPU shape; 12g and 2 on
-# an arm64 runner, the A1 shape). FIT_OVERLAY adds a values file of the
-# chart on top (values-solo-dex.yaml measures Dex). .github/workflows/
-# solo-fit.yml runs the four legs; no pull request runs it.
+# an arm64 runner, the A1 shape). .github/workflows/solo-fit.yml runs the
+# legs; no pull request runs it.
 #
 #   1. the cluster is capped, then metrics-server and the CloudNativePG
 #      operator go in (the cloudnativepg adapter's setup steps, as
@@ -36,7 +35,7 @@
 # memory.peak counts the page cache too; the working set beside it in
 # fit.json is what the kubelet counts.
 name: solo-fit
-summary: the draft solo profile with one governed service and its PostgreSQL runs inside a capped node, and its memory peak stays under the ceiling through a 15-minute soak
+summary: the solo profile with one governed service and its PostgreSQL runs inside a capped node, and its memory peak stays under the ceiling through a 15-minute soak
 budget: 60m
 vars:
   CLUSTER: ${KIND_CLUSTER:-pacto-solo-fit}
@@ -46,8 +45,6 @@ vars:
   MEMORY: ${FIT_MEMORY:-4g}
   CPUS: ${FIT_CPUS:-2}
   CEILING: ${FIT_MAX:-3400Mi}
-  # Without an overlay values-solo.yaml is read twice, which changes nothing.
-  OVERLAY: ${FIT_OVERLAY:-values-solo.yaml}
   OUT: ${FIT_OUT:-/tmp/solo-fit/fit.json}
   OP_REPO: localhost:5001/pacto-operator/pacto-controller
   OP_IMG: ${OP_REPO}:${VER}
@@ -258,10 +255,10 @@ setup:
       - run: [kubectl, -n, cnpg-system, rollout, status, deploy/cnpg-controller-manager, --timeout=300s]
         infra: roll out CloudNativePG
   - name: install
-    title: one helm install with values-solo.yaml and ${OVERLAY}, and everything it runs ready
+    title: one helm install with values-solo.yaml, and everything it runs ready
     do:
       - run: [helm, install, pacto-operator, "${PACTO_CHART}", -n, "${NS}", --create-namespace,
-          -f, "${PACTO_CHART}/values-solo.yaml", -f, "${PACTO_CHART}/${OVERLAY}",
+          -f, "${PACTO_CHART}/values-solo.yaml",
           --set, global.imageRegistry=, --set, "image.repository=${OP_REPO}", --set, "image.tag=${VER}", --set, image.pullPolicy=Never,
           --set, fullnameOverride=pacto-operator,
           --set, "delivery.image.repository=${DL_REPO}", --set, "delivery.image.tag=${VER}", --set, delivery.image.pullPolicy=Never,
@@ -301,10 +298,7 @@ steps:
         because: the Evidence Server's trust Secret is created
       # platform-starter's organization settings on top of the solo values:
       # the registry, the upstream key trusted for interfaces and adapters
-      # and as their attester, and the publisher rule. zot takes a Docker
-      # schema 2 manifest too (docker2s2, as the registry step's): the
-      # starter catalog's Crossplane packages are built as one, and zot
-      # refuses it by default.
+      # and as their attester, and the publisher rule.
       - run: [helm, upgrade, pacto-operator, "${PACTO_CHART}", -n, "${NS}", --reuse-values,
           --set, "registry=${REG_HOST}/acme",
           --set-json, 'insecureRegistries=["${ZOT}","${REG_HOST}"]',
@@ -312,14 +306,9 @@ steps:
           --set, delivery.publishers.registry=ghcr.io/acme,
           --set-file, "blocks.publishers[0].key=${KEYS}/upstream.pub",
           --set, "blocks.publishers[0].kinds={interface,adapter}", --set, "blocks.publishers[0].attests={adapter}",
-          --set-json, 'zot.configFiles={"config.json":"{\"storage\":{\"rootDirectory\":\"/var/lib/registry\"},\"http\":{\"address\":\"0.0.0.0\",\"port\":\"5000\",\"compat\":[\"docker2s2\"]},\"log\":{\"level\":\"info\"}}"}',
           --wait, --timeout, 600s]
         timeout: 12m
         because: helm upgrade with the organization's registry and publishers rolls out
-      - run: [kubectl, -n, "${NS}", rollout, restart, statefulset/pacto-zot]
-        because: zot restarts to read its new configuration
-      - run: [kubectl, -n, "${NS}", rollout, status, statefulset/pacto-zot, --timeout=300s]
-        because: zot reads ready on its new configuration
       - portForward: {namespace: "${NS}", target: svc/pacto-zot, local: "${LOCAL_REG_PORT}", remote: "5000"}
       - apply: {template: compose-rbac}
       # The operator decides the Evidence Server and the adapter at start:

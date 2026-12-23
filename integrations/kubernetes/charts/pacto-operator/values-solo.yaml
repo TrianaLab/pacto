@@ -1,18 +1,26 @@
-# Solo profile, DRAFT (C.1 phase A0): one person or a small team on one small
-# VM (4 GB / 2 vCPU, or the 12 GB / 2 OCPU arm64 A1 shape). The fit check
-# (tests/acceptance/kind/scenarios/solo-fit.yaml, .github/workflows/solo-fit.yml)
-# measures this file; phase A1 turns it into the shipped profile. It builds on
-# values-quickstart.yaml: the bundled registry (zot), profile platform with its
-# Flux and Crossplane, and the delivery recorder. PostgreSQL comes from the
-# starter catalog's cloudnativepg adapter, so the CloudNativePG operator runs
-# beside it.
+# Solo profile: one person or a small team on one small node, such as the
+# 12 GB / 2 OCPU arm64 A1 shape. It runs the bundled registry (zot), profile
+# platform with its Flux and Crossplane, and the delivery recorder. PostgreSQL
+# comes from the starter catalog's cloudnativepg adapter, so the CloudNativePG
+# operator runs beside it. It ships inside the chart; install it into the
+# namespace pacto-operator-system:
 #
-# This base turns Dex off: people sign in with a Kubernetes token. The overlay
-# values-solo-dex.yaml adds Dex as the quickstart runs it.
-#
+#   helm pull oci://ghcr.io/trianalab/pacto/charts/pacto-operator --untar
 #   helm install pacto-operator ./pacto-operator \
 #     --namespace pacto-operator-system --create-namespace \
 #     -f pacto-operator/values-solo.yaml
+#
+# The fit check (tests/acceptance/kind/scenarios/solo-fit.yaml) measures this
+# file with one governed service and its PostgreSQL.
+#
+# Risks: the registry speaks plain HTTP without authentication inside the
+# cluster, and the recorder's signing key sits in a Secret the operator can
+# read. Keep the node's ports closed and reach it through a tunnel.
+#
+# To graduate, run `pacto export helm` and install the chart it writes on a
+# managed cluster, then point an environment's adapter binding in the
+# offering's producers.yaml at a managed service. Production moves with an
+# empty diff, and its data moves with the binding.
 
 profile: platform
 
@@ -21,6 +29,19 @@ platform:
     install: true
   crossplane:
     install: true
+
+# No Crossplane provider is listed here: the cloudnativepg adapter needs only
+# two composition functions, which its Configuration package pins by digest
+# and the producer installer installs with it. A cloud provider installs only
+# with an adapter that names it.
+
+# A fresh installation has a ceiling of 0 USD. Past it a person sees the
+# estimate and confirms; an agent is always refused, and an unknown cost
+# counts as past it.
+budget:
+  monthly: 0
+  currency: USD
+  mode: warn
 
 # The registry host every component reaches zot at. It names the release
 # namespace, so a different namespace changes it in all three places below.
@@ -32,19 +53,28 @@ zot:
   fullnameOverride: pacto-zot
   service:
     type: ClusterIP
+  # A StatefulSet with an 8Gi PersistentVolumeClaim from the default StorageClass.
   persistence: true
   pvc:
     create: true
     storage: 8Gi
   mountConfig: true
+  # zot serves the OCI Referrers API natively, so delivery records are
+  # referrers. docker2s2 lets it take the starter catalog's Crossplane
+  # packages, which are Docker schema 2 manifests.
   configFiles:
     config.json: |-
       {
         "storage": { "rootDirectory": "/var/lib/registry" },
-        "http": { "address": "0.0.0.0", "port": "5000" },
+        "http": { "address": "0.0.0.0", "port": "5000", "compat": ["docker2s2"] },
         "log": { "level": "info" }
       }
 
+# The fit check measured Dex at more than 96 MiB on the A1 shape, so this
+# profile runs no Dex. People sign in with a Kubernetes token: a person's own
+# token acts as them and may approve held changes, and the pacto-viewer link
+# NOTES prints reads the fleet only. Teammates sign in through GitHub by an
+# OIDC issuer the bootstrap recipe configures on the API server.
 dex:
   enabled: false
 
@@ -53,7 +83,7 @@ dashboard:
     tokenSignIn:
       enabled: true
 
-# Off on a small VM: the node agent (already off by default) and every
+# Off on a small node: the node agent (already off by default) and every
 # workload manager and promoter fingerprint. vulnerabilities holds only the
 # limits of a gate a Stage opts into; no scanner runs, so it has nothing to
 # turn off.
