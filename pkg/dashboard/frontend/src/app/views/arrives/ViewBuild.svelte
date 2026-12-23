@@ -85,5 +85,6 @@
 <!-- the page's quiet Metrics and Audit log (flow audit C11, M11): what the platform's gates did to changes, and the events
      about what Build publishes, each one step from its full list -->
 <Metrics label="the platform" />
-<AuditSection read objs={['platform-map', ...teamSvcs, ...(cat?.offerings ?? []).filter((o) => o.prov === 'declared').map((o) => o.n)]} ref="ladder/platform-map" label="what Build publishes" fold />
+<!-- read once the team's services are known: a read of the offerings alone would be superseded and its total never shown -->
+<AuditSection read={svcs !== undefined} objs={['platform-map', ...teamSvcs, ...(cat?.offerings ?? []).filter((o) => o.prov === 'declared').map((o) => o.n)]} ref="ladder/platform-map" label="what Build publishes" fold />
 <MapReview {map} />
