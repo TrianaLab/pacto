@@ -168,13 +168,15 @@ export const SRC_DOC: Record<string, SrcDoc> = {
   pacto: { type: 'pacto-installation', ep: 'url', token: 'required', f: [] },
 };
 const EP_HINT = { url: 'an https:// URL', issuer: 'an https:// URL', ref: 'a registry and path, such as ghcr.io/acme', account: 'aws:, gcp: or azure: and the account, such as aws:123456789012' } as const;
+// R7-30 (RC05): the field's own label, which every message about it names (a cloud account is never called an endpoint)
+export const EP_LABEL = { url: 'Endpoint', issuer: 'Endpoint', ref: 'Registry', account: 'Cloud account' } as const;
 // The endpoint rule the source schema states: an https URL, or a registry host and path; anything else is refused with
 // its code before Pacto plans it. Whether the host is allowed is the server's check (HostNotAllowed).
 export function connectCheck(ep: string, key: SrcDoc['ep'] = 'url'): { code: string; msg: string } | null {
   if (!key) return null;
-  if (!ep.trim()) return { code: 'ParameterRequired', msg: `Type the endpoint Pacto reads it from: ${EP_HINT[key]}.` };
+  if (!ep.trim()) return { code: 'ParameterRequired', msg: `${EP_LABEL[key]}: type where Pacto reads it from, ${EP_HINT[key]}.` };
   const ok = key === 'ref' ? /^[a-z0-9.-]+(:[0-9]+)?(\/[a-z0-9._-]+)+$/.test(ep.replace(/^oci:\/\//, '')) : key === 'account' ? /^(aws|gcp|azure):\S{1,128}$/.test(ep.trim()) : /^https:\/\/[^\s/]+/.test(ep);
-  return ok ? null : { code: 'ParameterOutOfRange', msg: `Use ${EP_HINT[key]}.` };
+  return ok ? null : { code: 'ParameterOutOfRange', msg: `${EP_LABEL[key]}: use ${EP_HINT[key]}.` };
 }
 // One validation result for Connect (round 3 W04, RC05): every required field counts, the conditional Secret reference
 // too, and each says what is missing in one wording. Review, Publish and the step pills read it (ViewConnect). The

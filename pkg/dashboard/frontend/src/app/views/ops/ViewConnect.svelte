@@ -20,8 +20,8 @@
   import PageHeader from '../../PageHeader.svelte';
   import { promptOf } from '../../kit/prompts.ts';
   import { withQ, pathOf } from '../../kit/kit.ts';
-  import { srcModel, srcFound, SRC_DOC, connectCheck, connectRules, sourceDoc, sourceName, connectCode, sourceQueryOf } from './ops.ts';
-  import { listBlocks, planChange, type readSources } from '../../data/flows/reads.ts';
+  import { srcModel, srcFound, SRC_DOC, connectCheck, connectRules, sourceDoc, sourceName, connectCode, sourceQueryOf, EP_LABEL } from './ops.ts';
+  import { listBlocks, planChange, readAllowedHosts, type readSources } from '../../data/flows/reads.ts';
   import { forget } from '../../data/core.ts';
   import { frame } from '../../data/frame.svelte.ts';
   import type { Route } from '../../router.ts';
@@ -63,6 +63,9 @@
   const held = $derived([...new Set([...taken, ...(src.providers.meta.sources ?? []).map((s) => (s as { name?: string }).name ?? '').filter(Boolean)])]);
   const name = $derived(k ? sourceName(k.id, p, members[0] || '', p.get('edit') ? [] : held) : '');
   const dupe = $derived(!p.get('edit') && !!p.get('name') && held.includes(name));
+  // R7-30 (RC05): the allowed hosts, said beside the field before anything is typed
+  let allowed = $state<string[] | null>(null);
+  $effect(() => { void readAllowedHosts().then((h) => (allowed = h)); });
   let epRef = $state<{ code: string; message: string } | null>(null);
   let epSeq = 0;
   // one validation result (RC05): the name, every required field (the conditional Secret reference too) and the host
@@ -148,7 +151,7 @@
 
 {#snippet nav(lbl: string | null)}<div class="actions flow-nav"><a class="btn" href={step === 1 ? '#/sources' : wq(pathOf(), { step: step - 1 })}>Back</a>{#if lbl}<Act action="local" class="btn primary" data-next="1" href={wq(pathOf(), { step: step + 1 })} why={bad ? `Fix this before you continue: ${bad.msg}` : ''}>{lbl}</Act>{/if}<AgentPrompt {spec} /></div>{/snippet}
 
-<Crumb parts={[['Data sources', '#/sources'], [p.get('edit') ? `Edit ${name}` : 'Connect a data source']]} /><PageHeader title={p.get('edit') && k ? `Edit ${name}` : `Connect ${k ? k.t : 'a data source'}`} focusable {code} purpose="Pacto reads it, never writes to it; the connection is a signed declaration." />
+<Crumb parts={[['Data sources', '#/sources'], [p.get('edit') ? `Edit ${name}` : 'Connect a data source']]} /><PageHeader title={p.get('edit') && k ? `Edit ${name}` : `Connect ${k ? k.t : 'a data source'}`} focusable {code} purpose="A data source is a system Pacto reads to see what runs and who owns it, such as Argo CD, a registry or a cloud account. Pacto only reads it and never writes to it. Connecting it publishes a signed declaration your team can review." />
 <ol class="pipe" aria-label="Steps">{#each STEPS as l, i (l)}<li class={i + 1 < step ? 'done' : i + 1 === step ? 'cur' : ''}>{#if i + 1 > step && (!k || bad)}<span aria-disabled="true" title={!k ? 'Pick a kind first' : `Fix this before you continue: ${bad?.msg}`}><span class="pn">{i + 1}</span>{l}</span>{:else}<a href={wq(pathOf(), { step: i + 1 })} aria-current={i + 1 === step ? 'step' : undefined}><span class="pn">{i + 1 < step ? '✓' : i + 1}</span>{l}</a>{/if}</li>{/each}</ol>
 {#if done && k}
   {@const to = p.get('to')}{@const ref = p.get('ref') || ''}{@const at = scopeOf(values)}
@@ -163,7 +166,7 @@
   <div class="form scr" use:form={v ?? OK} onchange={(e) => setF(e.target)} oninput={(e) => { const el = e.target as HTMLInputElement; if (el?.dataset?.f) live = { ...live, [el.dataset.f]: el.value }; }} onkeydown={key}>
     <!-- R6-27 (RC37): the connection is named here, proposed free of every name a connected source holds -->
     <label class="fld"><span>Name <b class="req" aria-hidden="true">*</b></span><input data-f="name" data-field="name" value={name} readonly={!!p.get('edit')} spellcheck="false" autocomplete="off" aria-describedby="src-name-e"><small>How Data sources and the Audit log name this connection.</small><p class="ferr" id="src-name-e" hidden={!v?.of('name')} data-code={v?.of('name') ? codeOf('name') : undefined}>{v?.of('name')}</p></label>
-    {#if doc.ep}<label class="fld"><span>{doc.ep === 'account' ? 'Cloud account' : doc.ep === 'ref' ? 'Registry' : 'Endpoint'} <b class="req" aria-hidden="true">*</b></span><input data-f="ep" value={ep} placeholder={doc.ep === 'ref' ? 'ghcr.io/<org>' : doc.ep === 'account' ? 'aws:<account>' : 'https://…'} spellcheck="false" autocomplete="off" aria-describedby="src-ep-e" aria-invalid={epBad ? 'true' : undefined}><small data-src-allowed>Where Pacto reads it from.{#if doc.ep !== 'account'} Pacto connects only to hosts on this installation's allowed hosts list: <a href="#/settings?q=allowed%20hosts">see the list in Settings</a>.{/if}</small><p class="ferr" id="src-ep-e" hidden={!epBad} data-code={epBad ? codeOf('ep') : undefined}>{#if epBad}{v?.of('ep')}{/if}</p></label>{/if}
+    {#if doc.ep}<label class="fld"><span>{EP_LABEL[doc.ep]} <b class="req" aria-hidden="true">*</b></span><input data-f="ep" value={ep} placeholder={doc.ep === 'ref' ? 'ghcr.io/<org>' : doc.ep === 'account' ? 'aws:<account>' : 'https://…'} spellcheck="false" autocomplete="off" aria-describedby="src-ep-e" aria-invalid={epBad ? 'true' : undefined}><small data-src-allowed>Where Pacto reads it from.{#if doc.ep !== 'account'} Pacto connects only to hosts on this installation's allowed hosts list{#if allowed?.length}: <span class="mono" data-src-hosts>{allowed.join(', ')}</span>{:else if allowed}, which is empty: a person on team platform adds a host in <a href="#/settings?q=allowed%20hosts">Settings</a>{:else}: <a href="#/settings?q=allowed%20hosts">see the list in Settings</a>{/if}.{/if}</small><p class="ferr" id="src-ep-e" hidden={!epBad} data-code={epBad ? codeOf('ep') : undefined}>{#if epBad}{v?.of('ep')}{/if}</p></label>{/if}
     {#if doc.scope === 'ns'}<fieldset class="fld src-scope"><legend>Scope it applies <b class="req" aria-hidden="true">*</b></legend><label class="fld"><span>Member cluster</span><select data-f="scl">{#each members as c (c)}<option value={c} selected={c === scl}>{c}{c === hubName ? ' (control plane)' : ''}</option>{/each}</select></label><label class="fld"><span>Namespace</span><select data-f="sns">{#each nss as n (n)}<option value={n} selected={n === sns}>{n === '*' ? 'every namespace (*)' : n}</option>{/each}</select></label><small>one applier per cluster and namespace</small></fieldset>
     {:else if doc.scope}<label class="fld"><span>Member cluster <b class="req" aria-hidden="true">*</b></span><select data-f="scl">{#each members as c (c)}<option value={c} selected={c === scl}>{c}{c === hubName ? ' (control plane)' : ''}</option>{/each}</select><small>joined members only{doc.scope === 'member' ? '; Pacto reads workloads, mesh edges and egress there' : ''}. Not listed? <a href="#/sources/add-cluster">Add a cluster</a></small></label>{/if}
     <!-- R4-25: a field says what it is in words, never the raw values key it sets -->

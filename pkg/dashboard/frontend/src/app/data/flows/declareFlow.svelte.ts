@@ -84,7 +84,7 @@ export function createDeclareFlow(o: { kind: string; name: string; body: () => B
       const team = proposeTo(), mode = signs && !team && !o.supersedes?.() ? 'sign' : 'draft';
       s.busy = true;
       // every publish asks for a fresh sign-in first (data/freshSignIn.ts); a draft for the owning team is signed the same way
-      if (!(await import('../freshSignIn.ts').then((m) => m.freshSignIn([{ intentDigest, signTicket: ticket }], 'this declaration'), () => false))) { s.busy = false; return false; }
+      if (!(await import('../freshSignIn.ts').then((m) => m.freshSignIn([{ intentDigest, signTicket: ticket }], 'this revision'), () => false))) { s.busy = false; return false; }
       try {
         const w = await write('fleetDeclareAccept', { ...planned, intentDigest, mode });
         const r = w.result;

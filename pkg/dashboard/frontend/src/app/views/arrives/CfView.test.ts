@@ -39,3 +39,23 @@ it('every field a create-flow error names is on the page as data-cff', async () 
   const missing = [...named].filter((f) => !page.includes(`data-cff="${f}"`) && !page.includes(`'data-cff': '${f}'`));
   expect(missing).toEqual([]);
 });
+
+// R7-22 (RC67), the property over every wizard and every start it offers: step 2 lists the choices the source's input
+// schema asks, or says why there are none (unknown, not none, when Pacto did not read them), never a bare "Nothing to
+// choose here"; and step 4 says what a new service started from a golden path gets
+it.each(['golden-path', 'offer'])('R7-22: %s step 2 never says a bare Nothing to choose', async (g) => {
+  const { save } = await import('../../data/draftStore.ts');
+  const { cfNew, cfStarters } = await import('../../data/api/arrives.ts');
+  for (const pick of cfStarters(g).slice(0, 2)) {
+    save('wizard', g, { ...cfNew(g), name: 'x', pick: { ...pick, params: [] } });
+    location.hash = `#/build/new?goal=${g}&step=2`;
+    app = mount(CfView, { target: document.body, props: { goal: CF_GOALS.find((x) => x[0] === g)!, step: 2 } });
+    await settle();
+    const t = document.body.textContent ?? '';
+    expect(t).not.toMatch(/Nothing to choose here/);
+    expect(document.querySelector('[data-cf-choices], .cf-skip, [data-cf-choices-unknown]'), pick.id).not.toBeNull();
+    unmount(app); app = undefined; document.body.innerHTML = '';
+  }
+  const src = (await import('node:fs')).readFileSync((await import('node:path')).join(__dirname, 'CfView.svelte'), 'utf8');
+  expect(src).toMatch(/A new service started from it gets/);
+});

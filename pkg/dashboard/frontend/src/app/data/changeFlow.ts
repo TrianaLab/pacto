@@ -69,3 +69,21 @@ export function resultOf(p: Pick<BlockPublished, 'ref' | 'draft'>, unconfirmed =
   if (unconfirmed) return { state: 'Not confirmed', text: `Pacto sent ${rev}, but does not read it back yet, so it may not have published. Open its page in a moment: if the change is not there, publish it again.`, ref: rev, digest };
   return { state: 'Published', text: publishedSaid(rev), ref: rev, digest };
 }
+
+// changeCount (R7-21, RC64): how many planned changes a review holds: sentences that name the change they describe (of)
+// count once per change, every other sentence is a change of its own. The Review button, the side card and the publish
+// label all count this, so one change said in four sentences reads Review and publish (1)
+export const changeCount = (ss: readonly { of?: string }[]) => new Set(ss.map((x, i) => x.of ?? `\u0000${i}`)).size;
+
+// R7-08 (RC03): a publish's outcome, the only source of the word a live region, a heading or a toast says: published
+// only when the store served every reference back and nothing went to a team or became a draft. writtenSaid is the same
+// rule over a flow (blockFlow's outcomeSaid getter, CfView's live region and ViewSettings read it)
+export type FlowOutcome = '' | 'published' | 'proposed' | 'draft' | 'unconfirmed';
+export const flowOutcome = (published: readonly { draft?: boolean }[], proposedTo: string, unconfirmed: readonly string[]): FlowOutcome =>
+  !published.length ? '' : proposedTo ? 'proposed' : published.some((p) => p.draft) ? 'draft' : unconfirmed.length ? 'unconfirmed' : 'published';
+export const outcomeSaid = (o: FlowOutcome, team = ''): string =>
+  o === 'published' ? 'Published' : o === 'proposed' ? `Proposed, not published yet: it waits for ${teamWords(team)} to accept it` : o === 'draft' ? 'Saved as a draft, not published yet: a person accepts it with their own signature' : o === 'unconfirmed' ? 'Sent, not read back yet: Pacto does not show it as published' : '';
+export const writtenSaid = (f: { published: readonly Pick<BlockPublished, 'ref' | 'draft'>[]; unconfirmed: readonly string[]; proposed: string }): string =>
+  outcomeSaid(flowOutcome(f.published, f.proposed, f.unconfirmed), f.proposed);
+// waitsFor: the pill a value pending in a change that waits for a team carries, instead of a bare "changed"
+export const waitsFor = (who: string) => `waits for ${teamWords(who)}`;

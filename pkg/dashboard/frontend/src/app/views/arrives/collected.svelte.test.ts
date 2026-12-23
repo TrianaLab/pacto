@@ -41,3 +41,21 @@ it('a plan that publishes the adapter in producers.yaml carries it in the text t
   expect(dropped(rows, plan.declarations).length, 'the declarations alone drop the adapter').toBe(1);
   expect(dropped(rows, planFiles(plan))).toEqual([]);
 });
+
+// R7-21 (RC64), the property over every create wizard start: the review's sentences describe the one change the flow
+// plans ([cfChange(d)]), so Review counts 1 whatever number of fields it says (data/changeFlow.ts changeCount)
+import { changeCount } from '../../data/changeFlow.ts';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+for (const g of ['offer', 'golden-path']) for (const pick of picks(g)) {
+  it(`R7-21: ${g} from ${pick.src} ${pick.id}: Review counts the one planned change`, () => {
+    const d: CfDraft = { ...cfNew(g), name: 'pg-small', version: '0.2.0', owner: 'team-data', pick, avail: ['test'] };
+    const rows = cfCollected(d);
+    expect(rows.length).toBeGreaterThan(1);
+    expect(changeCount(rows.map(() => ({ of: `${g}/pg-small` })))).toBe([cfChange(d)].length);
+  });
+}
+it('R7-21: every wizard names the change each of its sentences describes', () => {
+  for (const f of ['CfView.svelte', 'CfOther.svelte']) expect(readFileSync(join(__dirname, f), 'utf8'), f).toMatch(/of: `/);
+  expect(changeCount([{ text: 'a' }, { text: 'b' }] as never), 'sentences that name no change count one each').toBe(2);
+});

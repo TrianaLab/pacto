@@ -1,7 +1,9 @@
 // The flows' permission answers (unified audit round 6, lane flows; RC02): every write flow, wizard and form of Build,
 // Settings, the catalog and the cluster and source forms asks here, and here asks the one permission selector
 // (kit/acting.ts may), so a page never decides a permission from the session itself (facts.arch.test.ts 'perm').
-import { may, type Verb } from '../../kit/acting.ts';
+import { may, canAct, type Verb } from '../../kit/acting.ts';
+// canAct: the one permission per person, object and operation (kit/acting.ts), re-exported for the flows
+export { canAct };
 export { PLATFORM, ownerOfKind } from '../../../lib/session.svelte.ts';
 
 export type Decision = { mode: 'publish' | 'draft' | 'denied'; who: string; why: string };

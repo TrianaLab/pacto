@@ -4,6 +4,7 @@
 // path's page (its create address is Build a service, router.ts); each page's load reads what it shows before it renders.
 import { page, type Route } from '../../router.ts';
 import { pageParam } from '../../kit/kit.ts';
+import { requestState } from '../../data/flows/request.ts';
 import { readInterfaces, readCanonical, readMap, platformOrder, requestablePage, catalogWithFacts, goldenPathPage, offeringPage, myServices, requestStatus, myRequests } from '../../data/flows/reads.ts';
 // the platform map's environment names, so a resource's environment reads as the platform names it (envName, U11)
 
@@ -39,7 +40,8 @@ export const pages = [
     },
   }),
   // the reader's requests, one page for the goal (data/goals.ts my-requests, round 3 W19)
-  page({ match: (r) => offerings(r) && name(r) === 'requests' && !sub(r), view: ViewMyRequests, load: async () => ({ list: await myRequests() }) }),
+  // R7-05 (RC06): each row's state is the request page's own (data/flows/request.ts requestState), never a second wording
+  page({ match: (r) => offerings(r) && name(r) === 'requests' && !sub(r), view: ViewMyRequests, load: async () => { const list = await myRequests(); return { list: list && (await Promise.all(list.map(async (x) => { const s = await requestState(x.svc, x.offering); return { ...x, status: s.word, tone: s.tone }; }))) }; } }),
   page({
     // a request's result: #/offerings/requests/<service>.<offering>, read from the fleet
     match: (r) => offerings(r) && name(r) === 'requests' && !!sub(r), view: ViewRequestResult,

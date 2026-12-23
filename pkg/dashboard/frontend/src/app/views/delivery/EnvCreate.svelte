@@ -37,10 +37,18 @@
     ? { set_environment_expires: [{ name: tName, expires: iso }] }
     : { add_environments: [{ name: tName, noFile: true, lifetime: 'temporary', expires: iso, ...(team.trim() ? { owner: { team: team.trim() } } : {}) }] } }]));
   // a sentence while the form is incomplete too, so Review names the missing field (blocked), never "Add or change something"
-  const sentences = $derived<Sentence[]>(life !== 'temporary' ? [] : [{ text: edit ? `${tName} of ${svc.trim()} expires ${exp.replace('T', ' ')} instead${edit.expires ? ` of ${local(edit.expires).replace('T', ' ')}` : ''}` : `${svc.trim()} declares the temporary environment ${tName}, expiring ${exp.replace('T', ' ')}${team.trim() ? `, owned by team ${team.trim()}` : ''}` }]);
-  const l = $derived(draft?.ladders.find((x) => x.id === lid));
+  // R7-23 (RC69): Review counts what was added: nothing typed yet adds nothing, so the button never reads (1) over an empty form
+  const sentences = $derived<Sentence[]>(life !== 'temporary' || (!edit && !svc.trim() && !exp) ? [] : [{ text: edit ? `${tName} of ${svc.trim()} expires ${exp.replace('T', ' ')} instead${edit.expires ? ` of ${local(edit.expires).replace('T', ' ')}` : ''}` : `${svc.trim()} declares the temporary environment ${tName}, expiring ${exp.replace('T', ' ')}${team.trim() ? `, owned by team ${team.trim()}` : ''}` }]);
+  // R7-23 (RC69): one option set from every door: the position is a field of the form (a ladder's + fills it in), so
+  // + New environment places it on a ladder too, never only the map's +
+  let pick = $state(untrack(() => (lid ? `${lid}|${at}` : '')));
+  $effect.pre(() => { if (lid) pick = `${lid}|${at}`; });
+  const pl = $derived(pick ? pick.slice(0, pick.lastIndexOf('|')) : ''), pat = $derived(pick ? +pick.slice(pick.lastIndexOf('|') + 1) : -1);
+  const l = $derived(draft?.ladders.find((x) => x.id === pl));
   const nm = (id: string) => draft?.envs.find((e) => e.id === id)?.name ?? id;
-  const prev = $derived(l && at > 0 ? l.path[at - 1] : ''), next = $derived(l && at >= 0 ? l.path[at] ?? '' : '');
+  const prev = $derived(l && pat > 0 ? l.path[pat - 1] : ''), next = $derived(l && pat >= 0 ? l.path[pat] ?? '' : '');
+  // every place a new environment can go: beside the ladders, or before, between or after the steps of each ladder
+  const places = $derived<[string, string][]>([['', 'Beside the ladders, no step yet'], ...(draft?.ladders ?? []).flatMap((x) => x.path.map((_, i) => i).concat(x.path.length).map((i): [string, string] => [`${x.id}|${i}`, `On ${x.name}, ${i === 0 ? `before ${nm(x.path[0] ?? '')}` : i === x.path.length ? `after ${nm(x.path[i - 1])}` : `between ${nm(x.path[i - 1])} and ${nm(x.path[i])}`}`]))]);
   const where = $derived(!l ? '' : prev && next ? `on ${l.name}, between ${nm(prev)} and ${nm(next)}` : prev ? `on ${l.name}, after ${nm(prev)}` : next ? `on ${l.name}, before ${nm(next)}` : `on ${l.name}`);
   let name = $state(''), cluster = $state(''), ns = $state(''), off = $state(''), move = $state(false);
   let clusters = $state<string[] | null>([]);
@@ -59,8 +67,8 @@
   // Use it here: the existing environment joins the ladder at this place, its cluster and namespace as they are
   function useIt(id: string) {
     if (!l || !map || !draft) { location.hash = mFHref('env:' + id); return; }
-    const x = $state.snapshot(draft) as EdDraft; const e = edInsertStep(map, x, lid, at, id, move);
-    if (e) { bad = e; return; } commit(x, 'ladder:' + lid);
+    const x = $state.snapshot(draft) as EdDraft; const e = edInsertStep(map, x, pl, pat, id, move);
+    if (e) { bad = e; return; } commit(x, 'ladder:' + pl);
   }
   function add() {
     if (problems.length || !map || !draft) return;
@@ -68,7 +76,7 @@
     const e = edAddEnvFrom(x, { name: name.trim(), joins: {}, ...(off.trim() ? { off: off.trim() } : cluster ? { cluster, ns: ns.trim() || undefined } : {}) });
     if (e) { bad = e; return; }
     const id = x.envs[x.envs.length - 1].id;
-    const e2 = l ? edInsertStep(map, x, lid, at, id, move) : null;
+    const e2 = l ? edInsertStep(map, x, pl, pat, id, move) : null;
     if (e2) { bad = e2; return; } commit(x, 'env:' + id);
   }
 </script>
@@ -94,6 +102,7 @@
     {#if like}<button type="button" class="btn sm" data-envc-use={like.id} onclick={() => useIt(like.id)}>Use it here</button>{/if}</p>
   {#if like && stagesOf(like.id).length}<p class="more" data-envc-stages={like.id}>Stages here: {stagesOf(like.id).slice(0, 6).join(', ')}{stagesOf(like.id).length > 6 ? ` and ${stagesOf(like.id).length - 6} more` : ''}</p>{/if}
   <fieldset class="fld"><legend>Lifetime</legend><label class="chk"><input type="radio" name="envc-life" value="persistent" data-envc-life="persistent" bind:group={life}> Persistent <span class="more">on the platform map, owned by team platform, never expires</span></label><label class="chk"><input type="radio" name="envc-life" value="temporary" data-envc-life="temporary" bind:group={life}> Temporary <span class="more">one service's, with an expiry and an owner</span></label></fieldset>
+  {#if life === 'persistent'}<label class="fld"><span>Where on the path</span><select data-envc-where="1" bind:value={pick}>{#each places as [k, t] (k)}<option value={k}>{t}</option>{/each}</select><small>A ladder's + chooses it for you; you can change it here.</small></label>{/if}
   {#if l && life === 'temporary'}<p class="callout" role="status" data-envc-offladder>A temporary environment belongs to one service and is never a step on a ladder: it is added to that service's contract, not {where}.</p>{/if}
   <!-- one form (unified audit round 1, U32): a temporary environment's fields sit in this form under its lifetime, with no
        stepper of their own; Review and publish opens the drawer every publish uses -->

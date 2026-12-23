@@ -28,18 +28,28 @@ it('Share a catalog lists the starter catalog under the name other pages use, be
 // R4-36 (RC57): the control that copied confirms in place, so a copy inside a dialog (which covers the toast) still says so
 import { copyText, ui } from '../ui.svelte.ts';
 import { vi } from 'vitest';
-it('the control that copied reads Copied for a moment, and the toast names what', async () => {
+// R7-16 (RC37): one confirmation per copy: the control that copied, never the toast too
+it('the control that copied reads Copied for a moment and names what to a screen reader, with no second toast', async () => {
   vi.useFakeTimers();
   Object.assign(navigator, { clipboard: { writeText: async () => {} } });
   document.body.innerHTML = '<button id="c">Copy</button>';
   const b = document.getElementById('c')!; b.focus();
+  const before = ui.toast;
   await copyText('pacto ci', 'Copied pacto ci');
   expect(b.hasAttribute('data-copied')).toBe(true);
-  expect(ui.toast).toBe('Copied pacto ci');
+  expect(ui.toast, 'no toast beside the in-place mark').toBe(before);
+  expect(document.getElementById('copy-live')!.textContent).toBe('Copied pacto ci');
   vi.advanceTimersByTime(2100);
   expect(b.hasAttribute('data-copied')).toBe(false);
   vi.useRealTimers(); document.body.innerHTML = '';
 });
 it('the copied mark has a look', () => {
   expect(readFileSync(join(APP, 'styles/kit.css'), 'utf8')).toMatch(/\[data-copied\]::after\s*\{[^}]*Copied/);
+});
+it('a copy with no control to mark confirms in the toast', async () => {
+  Object.assign(navigator, { clipboard: { writeText: async () => {} } });
+  document.body.innerHTML = '';
+  (document.activeElement as HTMLElement | null)?.blur?.();
+  await copyText('pacto ci', 'Copied pacto ci again');
+  expect(ui.toast).toBe('Copied pacto ci again');
 });

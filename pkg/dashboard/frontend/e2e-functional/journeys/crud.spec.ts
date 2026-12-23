@@ -4,7 +4,7 @@
 // journey literal, so a renamed test here fails the matrix.
 import { type Page, type Locator } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { test, expect, open, view, api, settled, fx, inMore, publishes, acceptGates } from './lib';
+import { test, expect, open, view, api, settled, fx, inMore, publishes, acceptGates, signInAgain } from './lib';
 
 const dlg = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
 const closes = async (page: Page) => { await dlg(page).locator('[data-dclose]').last().click(); await expect(page.locator('[role=dialog]:visible, dialog[open]')).toHaveCount(0); };

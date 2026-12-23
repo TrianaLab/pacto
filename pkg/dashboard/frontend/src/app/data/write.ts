@@ -250,6 +250,8 @@ const put = (p: Pending) => save([...list.filter((x) => x.id !== p.id), p]);
 const drop = (id: string) => save(list.filter((x) => x.id !== id));
 // pendingOf: what waits on an object, by any key it is read under (service:orders, databox:orders/db). Reactive in a view.
 export function pendingOf(key: string): Pending[] { sub(); return list.filter((p) => p.keys.includes(key)); }
+// waitsOn: the team a change to an object waits for, from the same store ('' when nothing waits)
+export const waitsOn = (key: string): string => pendingOf(key).find((p) => p.state === 'waits')?.who ?? '';
 export function pendingAll(): Pending[] { sub(); return list; }
 // pendingSaid: one sentence for a pending entry, the words the object's state, counts and Audit section show
 export const pendingSaid = (p: Pending) => (p.state === 'waits' ? `${p.name}: waits for ${p.who} to accept it` : p.state === 'running' ? `${p.name}: running; its record lands in the Audit log once it is done` : p.state === 'sending' ? `${p.name}: being sent` : `${p.name}: sent, not visible yet; Pacto reads it again on the next snapshot`);

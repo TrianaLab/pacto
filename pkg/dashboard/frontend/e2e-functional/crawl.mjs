@@ -107,13 +107,13 @@ const PAGE_LIB = () => {
     // arm() runs after the control is scrolled into view and hovered, so only the click itself counts. A class or style
     // change (a hover, a pressed state) is never an effect; a change of the view's text, a newly opened overlay, newly
     // visible controls, navigation, a request, a download or a popup is. A toast is an effect unless it says the action
-    // failed or is not there (FAIL_TOAST)
+    // failed or is not there (FAIL_TOAST); a copy's in-place Copied mark (data-copied, R7-16: one confirmation) counts as that toast
     arm() { window.__fx = 0; window.__h0 = [location.hash, scrollY, document.activeElement, this.text(), this.nctl(), (document.querySelector('#toast') || {}).innerText || '', this.tip()]; window.__mo?.disconnect(); window.__mo = new MutationObserver((m) => { if (m.some((x) => !(x.target.closest?.('[role=tooltip], #tip, #chart-tip, .apl, .dl-pv')))) window.__fx++; }); window.__mo.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['open', 'hidden', 'aria-expanded', 'aria-hidden'] }); window.__ov0 = new Set(scope()); },
     text() { return scope().map((r) => r.innerText).join('\n'); },
     tip() { return [...document.querySelectorAll('[role=tooltip], #tip, #chart-tip')].filter(vis).map((t) => t.innerText).join('|'); },
     nctl() { let n = 0; for (const r of scope()) for (const x of r.querySelectorAll(SEL)) if (vis(x)) n++; return n; },
     // a fold the reader opens writes itself into the address in place (?folds=, kit/keep.ts): that is no navigation
-    fx(tgt) { const unfolded = (h) => h.replace(/([?&])folds=[^&]*&?/, '$1').replace(/[?&]$/, ''); const [h0, y0, a0, t0, n0, toast0, tip0] = window.__h0; const ae = document.activeElement; const toast = (document.querySelector('#toast:not([hidden])') || {}).innerText || ''; return { dom: window.__fx > 0, nav: unfolded(location.hash) !== unfolded(h0), scroll: Math.abs(scrollY - y0) > 2, focus: ae !== a0 && ae !== tgt && !tgt?.contains(ae), text: this.text() !== t0, ctl: this.nctl() !== n0, toast: toast && toast !== toast0 ? toast.trim().slice(0, 80) : '', tip: this.tip() !== tip0 }; },
+    fx(tgt) { const unfolded = (h) => h.replace(/([?&])folds=[^&]*&?/, '$1').replace(/[?&]$/, ''); const [h0, y0, a0, t0, n0, toast0, tip0] = window.__h0; const ae = document.activeElement; const toast = (document.querySelector('#toast:not([hidden])') || {}).innerText || ''; return { dom: window.__fx > 0, nav: unfolded(location.hash) !== unfolded(h0), scroll: Math.abs(scrollY - y0) > 2, focus: ae !== a0 && ae !== tgt && !tgt?.contains(ae), text: this.text() !== t0, ctl: this.nctl() !== n0, toast: toast && toast !== toast0 ? toast.trim().slice(0, 80) : '', tip: this.tip() !== tip0, copied: !!tgt?.closest?.('[data-copied]') }; },
     // open every closed fold of the view, so the controls inside it are listed and exercised
     // a page's overflow menu (.ovm, kit/MenuButton) opens too: the baseline's controls were recorded with it open, so its items
     // (Retire, Delete, Copy reference) are listed and exercised on both sides. A Build map station's More for menu
@@ -302,7 +302,7 @@ async function crawlRoute(ctx, r, vp) {
         let fx = await p.evaluate((t) => window.__ctl.fx(t), el).catch(() => ({ nav: true }));
         // a control whose answer waits on the engine (an action's dialog opens once its plan is read) is given longer on a
         // loaded runner before it counts as doing nothing
-        const quiet = (f) => !f.nav && !f.tip && !f.text && !f.ctl && !f.scroll && !f.focus && !f.toast;
+        const quiet = (f) => !f.nav && !f.tip && !f.text && !f.ctl && !f.scroll && !f.focus && !f.toast && !f.copied;
         if (quiet(fx) && !(await p.evaluate(() => window.__ctl.opened().length).catch(() => 0))) { await p.waitForTimeout(1500); fx = await p.evaluate((t) => window.__ctl.fx(t), el).catch(() => ({ nav: true })); }
         // a click that asks the demo's simulated sign-in leaves for the identity provider on a live host and comes back:
         // the sign-in is answered, and the effect is what the person sees once back (the address it returns to only adds
@@ -325,7 +325,7 @@ async function crawlRoute(ctx, r, vp) {
           (x.matches('button[aria-describedby]') && !!document.getElementById(x.getAttribute('aria-describedby'))?.matches('[role=tooltip]') && !!document.getElementById(x.getAttribute('aria-describedby')).checkVisibility())).catch(() => false);
         // a Copy button that says it copied did its job: "Copied the command" fails only an action that copies instead of acting
         const failToast = fx.toast && FAIL_TOAST.test(fx.toast) && !(/^Copy\b/.test(c.label || '') && /^Copied\b/.test(fx.toast)) ? fx.toast : '';
-        const got = [fx.nav && 'nav', opened && 'open', fx.text && 'text', fx.ctl && 'ctl', fx.scroll && 'scroll', fx.focus && 'focus', fx.tip && 'tip', api && 'api', dl && 'download', pop && 'popup', fx.toast && !failToast && 'toast'].filter(Boolean);
+        const got = [fx.nav && 'nav', opened && 'open', fx.text && 'text', fx.ctl && 'ctl', fx.scroll && 'scroll', fx.focus && 'focus', fx.tip && 'tip', api && 'api', dl && 'download', pop && 'popup', (fx.toast && !failToast || fx.copied) && 'toast'].filter(Boolean);
         rec.eff = failToast && !got.some((g) => /nav|open|text|ctl|api|download|popup/.test(g)) ? 'fail-toast' : got.length ? got.join('+') : 'none';
         if (failToast) rec.toast = failToast;
         // a confirm inside an overlay reaches its signed end on the demo: the simulated sign-in is answered, the undo

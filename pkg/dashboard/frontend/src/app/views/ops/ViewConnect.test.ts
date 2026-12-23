@@ -52,7 +52,7 @@ it('says what an endpoint needs in words and keeps the refusal code in data-code
   await settle();
   const e = g.querySelector('#src-ep-e')!;
   expect(e.getAttribute('data-code')).toBe('ParameterOutOfRange');
-  expect(e.textContent).toBe('Use an https:// URL.');
+  expect(e.textContent).toBe('Endpoint: use an https:// URL.');
 });
 
 // round 3 W04/W05 (RC05, RC52): the conditional Secret reference counts, the check reads each key as typed, the read-as
@@ -79,7 +79,7 @@ it('W04: an empty required Secret reference blocks Review and names itself; a ty
   expect(g.querySelector('[data-next]')!.getAttribute('aria-disabled')).toBeNull();
   const ep = g.querySelector<HTMLInputElement>('[data-f="ep"]')!;
   ep.value = 'ftp://x'; ep.dispatchEvent(new Event('input', { bubbles: true })); await settle();
-  expect(g.querySelector('#src-ep-e')!.textContent).toBe('Use an https:// URL.');
+  expect(g.querySelector('#src-ep-e')!.textContent).toBe('Endpoint: use an https:// URL.');
 });
 it('W16: Review lists the chosen values', async () => {
   vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'source', declarations: '', refusals: [], intentDigest: 'sha256:x' } as never);
@@ -121,3 +121,27 @@ for (const [kind, f, val] of [['argocd', 'ep', 'https://argo.example'], ['cloud'
     if (pill) expect(new URLSearchParams(pill.getAttribute('href')!.split('?')[1]).get(f)).toBe(val);
   });
 }
+
+// R7-30 (RC05), the property over every source kind the connect form draws: an empty or misshapen endpoint field is named
+// by its own label in its message (a Cloud account is never called an endpoint), and the message clears on a valid value
+import { SRC_DOC as DOCS, connectCheck as check, EP_LABEL as LABEL } from './ops.ts';
+const VALID: Record<string, string> = { url: 'https://argocd.acme.com', issuer: 'https://idp.acme.com', ref: 'ghcr.io/acme', account: 'aws:123456789012' };
+it.each(Object.entries(DOCS).filter(([, d]) => d.ep))('R7-30: %s names its endpoint field by its label, and clears on a valid value', (_k, d) => {
+  const key = d.ep!;
+  expect(check('', key)!.msg.startsWith(`${LABEL[key]}:`)).toBe(true);
+  expect(check('nope', key)!.msg.startsWith(`${LABEL[key]}:`)).toBe(true);
+  expect(check(VALID[key], key)).toBeNull();
+  if (key === 'account') expect(check('', key)!.msg).not.toMatch(/endpoint/i);
+});
+it('R7-30: the allowed hosts are said beside the endpoint before anything is typed', async () => {
+  vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'source', declarations: '', refusals: [] } as never);
+  vi.spyOn(api, 'blockList').mockImplementation(((q: { kind: string }) => Promise.resolve(q.kind === 'settings' ? { blocks: [{ name: 'settings', values: { sources: { allowedHosts: ['*.acme.com', 'argocd.internal:8443'] } } }] } : { blocks: [] })) as never);
+  const src = { providers: { meta: { sources: [] }, providers: [] }, sources: [], clusters: { hub: { uid: 'h', name: 'eu-prod' }, clusters: [] }, caps: null };
+  const r = route('#/sources/connect?kind=argocd&step=2');
+  if (r.kind !== 'area') throw new Error('no area');
+  const g = document.createElement('div'); document.body.append(g);
+  apps.push(mount(ViewConnect, { target: g, props: { src: src as never, route: r.route as Route } }));
+  await settle();
+  expect(g.querySelector('[data-src-hosts]')!.textContent).toBe('*.acme.com, argocd.internal:8443');
+  expect(g.querySelector('#src-ep-e')!.hasAttribute('hidden'), 'no error before a guess').toBe(true);
+});

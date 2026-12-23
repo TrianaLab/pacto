@@ -26,3 +26,23 @@ itV('V03: a view-only person is never told they publish', () => {
   exV(VOW).toContain('Ask them');
   exV(wp({})).toMatch(/^You\./);
 });
+
+// R7-08 (RC03): what a write became, one wording for every surface: sent to a team waits for it, never Published
+import { writtenSaid, waitsFor } from './changeFlow.ts';
+import { it as it2, expect as expect2 } from 'vitest';
+it2('R7-08: a change sent to a team says it waits for that team; only a read-back publish says Published', () => {
+  const p = [{ ref: 'oci://reg/settings:4@sha256:aa', draft: true }];
+  expect2(writtenSaid({ published: p, unconfirmed: [], proposed: 'platform' })).toBe('Proposed, not published yet: it waits for team platform to accept it');
+  expect2(writtenSaid({ published: p, unconfirmed: [], proposed: '' })).toBe('Saved as a draft, not published yet: a person accepts it with their own signature');
+  expect2(writtenSaid({ published: [{ ref: 'r', draft: false }], unconfirmed: ['r'], proposed: '' })).toBe('Sent, not read back yet: Pacto does not show it as published');
+  expect2(writtenSaid({ published: [{ ref: 'r', draft: false }], unconfirmed: [], proposed: '' })).toBe('Published');
+  expect2(writtenSaid({ published: [], unconfirmed: [], proposed: '' })).toBe('');
+  expect2(waitsFor('team-platform')).toBe('waits for team platform');
+});
+it2('R7-08: the surfaces that say a write read the one wording', async () => {
+  const { readFileSync } = await import('node:fs'); const { join } = await import('node:path');
+  const at = (f: string) => readFileSync(join(__dirname, '..', f), 'utf8');
+  expect2(at('views/arrives/CfView.svelte')).toMatch(/id="cf-live">\{published \? writtenSaid\(flow\)/);
+  expect2(at('views/arrives/ViewSettings.svelte')).toMatch(/waitsOn\('settings:settings'\)/);
+  expect2(at('views/arrives/ViewSettings.svelte')).toMatch(/waitsFor\(waiting\)/);
+});

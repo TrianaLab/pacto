@@ -471,7 +471,7 @@ export async function acceptConfirm(id: string): Promise<{ receipt?: string; sai
   if (!intentDigest) throw new Error('Pacto has no plan of this acceptance yet: close this and open Accept range again');
   // every publish asks for a fresh sign-in first (data/freshSignIn.ts)
   const m = await import('../freshSignIn.ts');
-  if (!(await m.freshSignIn([p], 'this acceptance'))) return { said: m.NOT_SIGNED };
+  if (!(await m.freshSignIn([p], 'this revision'))) return { said: m.NOT_SIGNED };
   let w: Awaited<ReturnType<typeof write<'fleetAcceptExecute'>>>;
   // the one write path (data/write.ts) reads the accepted revision back before the receipt says it
   try { w = await (await import('../write.ts')).write('fleetAcceptExecute', { serviceKey: `service:${svc}`, intentDigest, mode: 'sign' }); } catch (e) { throw new Error(await refusalText(e as ApiError)); }

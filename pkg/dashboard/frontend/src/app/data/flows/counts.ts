@@ -11,3 +11,30 @@ export function offeringCountsIn(catalog: Catalog, can: readonly Off[], cannot: 
   const said = !all ? `The platform offers nothing in ${label} yet.` : `In ${label}, you can add ${mine === all ? (all === 1 ? 'it' : `all ${all}`) : `${mine} of the ${all}`} offering${all === 1 ? '' : 's'} the platform offers${mine < all ? '; the rest are under Not available to you' : ''}.`;
   return { all, mine, said };
 }
+
+// listOf (R7, RC12): rows and their count as one {rows, total}, so a heading counts exactly the rows it heads; total: the
+// server's own count when the rows are one page of more
+export type Rows<T> = { rows: T[]; total: number };
+export const listOf = <T>(r: readonly T[] | null | undefined, total?: number): Rows<T> => ({ rows: [...(r ?? [])], total: total ?? r?.length ?? 0 });
+// pageHoldsAll: the catalog read lists every declared offering the platform counts (no page past this one)
+export const pageHoldsAll = (cat: Pick<Catalog, 'offTotal' | 'offerings'>) => cat.offTotal <= cat.offerings.filter((o) => o.prov === 'declared').length;
+
+// the offerings a person can request (one page of them, the server's total) and the declared and found ones they cannot,
+// counted past the page (the registry's figures) unless a filter narrows what is counted
+export function requestable(catalog: Catalog, O: readonly Off[]): { offerings: Off[]; total: number } {
+  const isReq = (o: Off) => o.prov === 'declared' && !!o.requestable;
+  return catalog.req ?? { offerings: O.filter(isReq), total: O.filter(isReq).length };
+}
+export function cannotCounts(catalog: Catalog, cannot: readonly Off[], filtered: boolean): { declared: number; found: number; total: number } {
+  const f = offeringCounts(catalog), whole = !!catalog.req && !filtered;
+  const decl = cannot.filter((o) => o.prov === 'declared').length, found = cannot.length - decl;
+  const declared = whole ? Math.max(decl, f.all - f.mine) : decl, fnd = whole ? Math.max(found, f.found) : found;
+  return { declared, found: fnd, total: declared + fnd };
+}
+// Settings: the fields its schema holds past the named groups, how many settings a search matches, and the pending
+// changes one group holds
+export const restCount = (rest: readonly { fields: readonly unknown[] }[]) => rest.reduce((n, g) => n + g.fields.length, 0);
+export function settingMatches<I, F>(shown: readonly I[], rest: readonly { fields: readonly F[] }[], hit: (i: I) => boolean, item: (f: F) => I, find: string): number {
+  return shown.filter(hit).length + (find.trim() ? rest.reduce((n, g) => n + g.fields.map(item).filter(hit).length, 0) : 0);
+}
+export const pendingIn = (pending: readonly (readonly [string, ...unknown[]])[], keys: readonly { key: string }[]) => pending.filter(([k]) => keys.some((it) => it.key === k)).length;

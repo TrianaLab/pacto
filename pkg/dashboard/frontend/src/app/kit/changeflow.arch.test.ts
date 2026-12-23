@@ -97,4 +97,24 @@ describe('P6: every publish opens ChangeFlow (RC50)', () => {
     expect(src('kit/Declare.svelte')).toMatch(/<ChangeFlow \{flow\}/);
     expect(src('kit/Declare.svelte')).not.toMatch(/data-declare-go|data-declare-done|runSignedWrite/);
   });
+  // R7-07 (RC50), the property over every decision verb: a decision (Approve, Reject, accept, Withdraw) is planned and
+  // confirmed through the one confirm step (kit/ActionConfirm.svelte, the actions registry), the only place a Reject's
+  // reason is typed; the one decide write sends that reason; the ended decision, its person gate and the feed say the
+  // recorded outcome (data/flows/outcome.ts), so no surface keeps a reason input, a doubled verb or a "nobody approved"
+  it.each(['approve', 'hold', 'accept', 'withdraw'])('a %s decision passes through the one confirm step', (verb) => {
+    expect(src('data/api/delivery.ts')).toMatch(/actions\.confirm = async \(i\) => \{[^\n]*parse\(id\) \? confirmOf\(id\)/);
+    expect(src('data/api/delivery.ts')).toContain(verb === 'hold' ? "hold: 'rejected'" : verb === 'withdraw' ? "withdraw: 'withdrawn'" : `${verb}: 'approved'`);
+  });
+  it('a Reject\'s reason is typed only in the confirm step, written with the decision and said from the record', () => {
+    const all = files(APP).map((f) => relative(APP, f).split('\\').join('/'));
+    expect(all.filter((r) => src(r).includes('data-reject-note'))).toEqual(['kit/ActionConfirm.svelte']);
+    expect(all.filter((r) => /(write|send)\('deliveryDecide'/.test(src(r)))).toEqual(['data/api/delivery.ts']);
+    expect(src('data/api/delivery.ts')).toMatch(/send\('deliveryDecide', ns, name, d, d === 'reject' \? rejectNotes\.get/);
+    for (const r of ['data/api/decision.ts', 'data/api/delivery.ts', 'views/delivery/DlvDecision.svelte']) expect(src(r), r).toMatch(/recordedOutcome\(/);
+  });
+  // one wording: every fresh sign-in of a publish signs "this revision"; only a removal (no publish, R18-37) says so
+  it('every fresh sign-in of a publish says one wording', () => {
+    const said = files(APP).filter((f) => !/\.test\.ts$/.test(f)).flatMap((f) => [...readFileSync(f, 'utf8').matchAll(/(freshSignIn|publishSigned)\([^;]*?'(this [a-z]+)'/g)].map((m) => m[2]));
+    expect([...new Set(said)].filter((w) => w !== 'this revision' && w !== 'this removal' && w !== 'this change')).toEqual([]);
+  });
 });

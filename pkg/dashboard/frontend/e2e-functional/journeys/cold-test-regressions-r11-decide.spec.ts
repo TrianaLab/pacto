@@ -55,7 +55,7 @@ test.describe('cold test round 11, decisions, people and counts', () => {
     await expect(view(page).locator('[data-ask-waits]')).toContainText("It already waits on Lena's Home, under To decide.");
     await expect(view(page).locator('[data-ask-them]')).toHaveText('Copy the link for Lena');
     await view(page).locator('[data-ask-them]').click();
-    await expect(page.locator('#toast')).toContainText('Link copied. The request waits in To decide for Lena', { timeout: 10_000 });
+    await expect(page.locator('#copy-live')).toContainText('Link copied. The request waits in To decide for Lena', { timeout: 10_000 });
     // Lena, switched to in the same tab, finds it waiting for her and approves it
     await switchTo(page, 'lena');
     await page.evaluate((h) => { location.hash = h!; }, href);

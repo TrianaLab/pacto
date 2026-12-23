@@ -58,7 +58,7 @@
     // permissions, never a service start
     service: [['Start a new service', G('service')], ['Add a database to a service', builderHref({ find: 'database' }, 'build')], ['Add a cache to a service', builderHref({ find: 'cache' }, 'build')]],
     platform: [[W.newEnvironment, G('environment')], ['Put a gate before prod', G('gate')], ['Connect a data source', G('source')]],
-    catalog: [['Offer something to teams', G('offer')], ['Combine blocks into a golden path', G('golden-path')], ['Import an adapter', G('adapter')]],
+    catalog: [['Offer something to teams', G('offer')], ['Save a template as a golden path', G('golden-path')], ['Import an adapter', G('adapter')]],
   };
   // Continue where you left off: the person's own open drafts, newest first, at most three, each with its door and level
   const DOOR_OF: Record<string, [door: string, level: number | null]> = { service: ['service', 1], offering: ['catalog', 2], 'golden-path': ['catalog', 2], interface: ['catalog', 3], adapter: ['catalog', 4], producer: ['catalog', 5] };

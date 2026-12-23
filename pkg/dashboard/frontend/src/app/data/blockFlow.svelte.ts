@@ -9,7 +9,7 @@ import { markMine } from './mine.ts';
 import { write } from './write.ts';
 import { ui, clearToast } from '../ui.svelte.ts';
 import { decide, ownerOfKind } from '../../lib/session.svelte.ts';
-import { madeKind } from './changeFlow.ts';
+import { madeKind, flowOutcome, outcomeSaid } from './changeFlow.ts';
 
 // what a person published counts as theirs, so To decide lists its decisions first (r4 C1); a draft changes nothing yet
 const mine = (l: BlockPublished[]) => markMine(l.filter((r) => !r.draft).map((r) => r.ref));
@@ -61,11 +61,7 @@ export async function untilServed(kind: string, name: string, ref: string, read 
 
 // R7-08 (RC03): a publish's outcome, the only source of the word a live region, a heading or a toast says: published
 // only when the store served every reference back and nothing went to a team or became a draft
-export type FlowOutcome = '' | 'published' | 'proposed' | 'draft' | 'unconfirmed';
-export const flowOutcome = (published: readonly { draft?: boolean }[], proposedTo: string, unconfirmed: readonly string[]): FlowOutcome =>
-  !published.length ? '' : proposedTo ? 'proposed' : published.some((p) => p.draft) ? 'draft' : unconfirmed.length ? 'unconfirmed' : 'published';
-export const outcomeSaid = (o: FlowOutcome, team = ''): string =>
-  o === 'published' ? 'Published' : o === 'proposed' ? `Proposed, not published yet: it waits for team ${team} to accept it` : o === 'draft' ? 'Saved as a draft, not published yet: a person accepts it with their own signature' : o === 'unconfirmed' ? 'Sent, not read back yet: Pacto does not show it as published' : '';
+export { flowOutcome, outcomeSaid, type FlowOutcome } from './changeFlow.ts';
 // What a publish became, in the words every block dialog says: published, or a draft a person accepts.
 export const publishedSaid = (p: BlockPublished) => (p.draft ? draftSaid(p.ref) : said(p.ref));
 

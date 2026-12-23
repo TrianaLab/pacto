@@ -6,6 +6,7 @@ import { askedOf, blockedToks, needTitle, frozenOf, modelOf, graphOf, gateLabel,
 import { ladderDecision, locate, decisionOf, stageOf, lifeOf, refusedOn, handoverOf, withHandover } from '../../data/api/decision.ts';
 import { localStamp, G } from '../../kit/kit.ts';
 import DlvDecision from './DlvDecision.svelte';
+import ActionConfirm from '../../kit/ActionConfirm.svelte';
 import ViewStage from './ViewStage.svelte';
 import { ui, toast, clearToast } from '../../ui.svelte.ts';
 import { att } from '../../data/attention.svelte.ts';
@@ -714,12 +715,19 @@ describe('Delivery pages', () => {
     expect(document.body.textContent).toContain('payments-service 1.5.0 is approved: it moves into prod once the Undo window closes.');
     expect(document.body.textContent).not.toContain('waits for you');
   });
+  // R7-07 (RC50): the reason is typed in Reject's confirm step (every Reject passes through it), said there, written with the
+  // decision, and the ended decision reads it back from the record
   it('records the reason given for rejecting with the decision', async () => {
     const D = decisionOf(OP, modelOf(ENV, INBOX), ENV, null);
     app = mount(DlvDecision, { target: document.body, props: { D, id: 'payments-promote-2' } });
     await settle();
-    const note = document.querySelector<HTMLInputElement>('[data-reject-note]')!;
-    note.value = 'readiness must reach 80 first'; note.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(document.querySelector('[data-reject-note]'), 'the reason sits in the confirm step, not on the page').toBeNull();
+    unmount(app); app = undefined; document.body.innerHTML = '';
+    app = mount(ActionConfirm, { target: document.body, props: { id: 'hold:pay/payments-promote-2', action: 'local', plan: { title: 'Reject: payments-service 1.5.0', plan: ['it stays where it is'] } as never } });
+    flushSync();
+    const note = document.querySelector<HTMLTextAreaElement>('[data-reject-note]')!;
+    note.value = 'readiness must reach 80 first'; note.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
+    expect(document.querySelector('[data-reject-said]')!.textContent).toContain('Reason: readiness must reach 80 first');
     const decide = vi.spyOn(api, 'deliveryDecide').mockResolvedValue({} as never);
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     // the one write path (data/write.ts) reads the decision back from its operation record before it settles
@@ -729,6 +737,19 @@ describe('Delivery pages', () => {
     await vi.waitFor(() => expect(read).toHaveBeenCalled());
     for (let i = 0; i < 4; i++) await settle();
     decide.mockRestore(); read.mockRestore();
+  });
+
+  it('an ended reject says who rejected it and why, once, and its person gate never says nobody approved', async () => {
+    const st = { ...OPO.status, phase: 'Concluded', outcome: 'Rejected', reason: 'RejectedByHuman: alice@example.com: readiness must reach 80', approvals: [{ name: 'a1', by: 'alice@example.com', decision: 'reject', note: 'readiness must reach 80', accessAt: '2026-12-23T10:00:00Z' }] };
+    const A = { ...OP, actions: [], operation: { ...OPO, status: st } } as unknown as DeliveryOperation;
+    const D = decisionOf(A, modelOf(ENV, INBOX), ENV, null);
+    expect(D.status).toMatch(/^Rejected by alice.*Reason: readiness must reach 80\.$/);
+    expect(D.status).not.toMatch(/Rejected\W+Rejected/);
+    expect((D.checks ?? []).find((c) => c.gate === 'person')?.text ?? '').not.toMatch(/nobody approved/);
+    app = mount(DlvDecision, { target: document.body, props: { D, id: 'payments-promote-2' } });
+    await settle();
+    expect(document.body.textContent!.split('Reason: readiness must reach 80').length - 1).toBeGreaterThanOrEqual(1);
+    expect(document.body.textContent).not.toMatch(/nobody approved/);
   });
 
   it('draws the decision page with the facts right above its actions', async () => {

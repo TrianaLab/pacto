@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { FOUND_VERB } from '../../data/flows/found.ts';
+  import { eventSignature } from '../../data/flows/states.ts';
+  import { listOf } from '../../data/flows/counts.ts';
   import NotFound from '../../kit/NotFound.svelte';
   import ModelRail from '../../kit/ModelRail.svelte';
   import type { Snippet } from 'svelte';
@@ -48,7 +51,7 @@
   // one answer for its signature (flow audit B4): the template's own status, else the newest Audit log record of it, which
   // the History tab draws (a page once said "signature Unknown" above a log that showed it signed)
   const newest = $derived(gp?.audit?.events?.[0]);
-  const sig = $derived(sigOf(t?.signature?.status && t.signature.status !== 'unknown' ? t.signature.status : newest && !newest.dangling ? (newest.verdict === 'verified' ? 'verified' : newest.verdict === 'unsigned' ? 'unsigned' : undefined) : undefined));
+  const sig = $derived(sigOf(t?.signature?.status && t.signature.status !== 'unknown' ? t.signature.status : eventSignature(newest)));
   const owner = $derived(gp?.d.service.ownership?.owner ?? '');
   const mayEdit = $derived(mayChange(owner || PLATFORM));
   const kids = $derived(t?.createdServices?.items ?? []);
@@ -63,13 +66,13 @@
     ...gaps.map((r) => ({ label: r.ref, sub: 'you choose it when you start from it', tone: 'ok', edge: { label: 'left open, chosen at start', style: 'dash' as const } })),
   ]);
   const right = $derived<FocusNode[]>(kids.slice(0, 7).map((v) => ({ label: v.label, sub: complianceWord(v.status), tone: complianceTone(v.status), ent: 'svc:' + v.label, href: detailHref('svc', v.label), edge: { label: 'created from it' } })));
-  const answer = $derived(`${plural(nKids, 'service')} ${nKids === 1 ? 'was' : 'were'} created from it${t?.hiddenCreatedServices ? `, and ${plural(t.hiddenCreatedServices, 'more')} you cannot see` : ''}.${gaps.length ? ` Its gaps travel with them: ${plural(gaps.length, 'requirement')} the template leaves unresolved.` : ''}`);
+  const answer = $derived(`${plural(nKids, 'service')} ${nKids === 1 ? 'was' : 'were'} created from it${t?.hiddenCreatedServices ? `, and ${plural(t.hiddenCreatedServices, 'more')} you cannot see` : ''}.${gaps.length ? ` Its gaps travel with them: ${plural(listOf(gaps).total, 'requirement')} the template leaves unresolved.` : ''}`);
   const ap = $derived(t?.instantiate ? promptOf({ kind: 'new service', name: 'my-service', goal: `Start a new service from the golden path ${name} ${ver}`, cmd: t.instantiate.cli, mcp: t.instantiate.mcp, ev: [t.instantiate.cli], steps: ['Ask for the service name and owning team.', 'Run pacto init with the golden path reference.', 'Push to a new repository; CI publishes the first contract.'] }) : null);
 </script>
 
 {#if inf && page}
   <Crumb parts={crumb} level="golden-path" />
-  <PageHeader title={name}>{#snippet sub()}inferred from {inf.pub}{/snippet}{#snippet actions()}{#if inf.url}<a class="btn" href={inf.url} target="_blank" rel="noopener">Open in {portal}</a>{/if}{#if acceptHref && edit}<a class="btn primary" href={acceptHref}>{W.declare}</a>{:else if acceptHref && mayEdit}<a class="btn" href={editHref} data-edit-build={name}>Offer it in Build</a>{/if}{/snippet}</PageHeader>
+  <PageHeader title={name}>{#snippet sub()}inferred from {inf.pub}{/snippet}{#snippet actions()}{#if inf.url}<a class="btn" href={inf.url} target="_blank" rel="noopener">Open in {portal}</a>{/if}{#if acceptHref && edit}<a class="btn primary" href={acceptHref}>{FOUND_VERB['golden path']}</a>{:else if acceptHref && mayEdit}<a class="btn" href={editHref} data-edit-build={name}>{FOUND_VERB['golden path']} in Build</a>{/if}{/snippet}</PageHeader>
   <p class="purpose">A template Pacto found in {portal}. It is not a golden path until a person accepts it, so Create service does not offer it and no service records it.</p>
   <div class="folds"><Fold title="Every service it created" summary="unknown until it is accepted"><p class="more">Pacto cannot tell which services came from an inferred template.</p></Fold></div>
   <AuditSection page={page.audit} objs={[name]} ref="golden-path/{name}" />

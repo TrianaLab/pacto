@@ -34,10 +34,13 @@ test.describe('flow audit L3', () => {
   test('[UC-ADD-CLUSTER] edge: the typed name changes the command at once, Copy copies it and the progress line names the cluster (C14)', async ({ page }) => {
     await open(page, '#/sources/add-cluster?cl=eu-west', { as: 'pat' });
     await expect(view(page).locator('.join-st')).toContainText('eu-west');
-    await view(page).locator('[data-f="nm"]').fill('ap-dev');
-    await expect(view(page).getByLabel('Member install command')).toContainText('--kube-context ap-dev');
+    // a name the fleet does not hold yet (ap-dev already waits for approval in the demo, so it draws no install, R6-27)
+    await view(page).locator('[data-f="nm"]').fill('ap-qa');
+    await expect(view(page).getByLabel('Member install command')).toContainText('--kube-context ap-qa');
     await view(page).locator('[data-copy-install]').click();
-    await expect(page.locator('#toast')).toContainText('ap-dev');
+    // R7-16 (RC37): one confirmation, on the control that copied (and the screen reader's live region), no toast beside it
+    await expect(view(page).locator('[data-copy-install]')).toHaveAttribute('data-copied', '');
+    await expect(page.locator('#copy-live')).toContainText('ap-qa');
   });
 
   test('[UC-ENVIRONMENTS] edge: one environment form asks for the lifetime, and a temporary one names its service, expiry and owner (B10)', async ({ page }) => {
@@ -50,12 +53,19 @@ test.describe('flow audit L3', () => {
     await expect(view(page).locator('[data-envc-cluster]'), 'a temporary environment is no platform map placement').toHaveCount(0);
   });
 
-  test('[UC-APPROVE] edge: Reject takes a reason on the decision page, and the rail only opens that page (C13, C2)', async ({ page }) => {
+  // R7-07 (RC50): the reason is typed in Reject's confirm step, which says it back before the decision is signed
+  test('[UC-APPROVE] edge: Reject takes a reason in its confirm step, and the rail only opens the decision page (C13, C2, R7-07)', async ({ page }) => {
     await open(page, '#/delivery');
     const row = view(page).locator('#todo-rail .mq-i').first();
     await expect(row.locator('[data-act]'), 'no Approve dialog over the rail').toHaveCount(0);
     await row.locator('[data-mq-review]').click();
     await settled(page);
-    await expect(view(page).locator('[data-reject-note]')).toBeVisible();
+    await expect(view(page).locator('[data-reject-note]'), 'no reason box on the page, outside the confirm step').toHaveCount(0);
+    // the demo's held promote alice may decide (names.mjs), whose Reject opens its confirm step
+    await open(page, '#/delivery/decisions/pay-agent-promote-22');
+    await view(page).getByRole('button', { name: 'Reject' }).first().click();
+    const note = dialog(page).locator('[data-reject-note]');
+    await note.fill('readiness must reach 80 first');
+    await expect(dialog(page).locator('[data-reject-said]')).toContainText('Reason: readiness must reach 80 first');
   });
 });
