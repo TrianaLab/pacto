@@ -37,7 +37,7 @@ const typedFromModels = (s: string) => /from\s+'[^']*(\/data\/|lib\/api(\.ts)?'|
 // a comment is cut until none is left, so a nested or broken <!-- never survives one pass (CodeQL js/incomplete-multi-character-sanitization)
 const uncommented = (s: string) => { let t = s.replace(/\/\/.*$/gm, ''), u = ''; while (u !== t) { u = t; t = t.replace(/<!--[\s\S]*?-->/g, ''); } return t; };
 // the read-state components draw the states themselves
-const STATE_PARTS = new Set(['kit/Waiting.svelte', 'kit/LoadError.svelte', 'kit/Empty.svelte', 'kit/Res.svelte', 'kit/Missing.svelte']);
+const STATE_PARTS = new Set(['kit/Waiting.svelte', 'kit/LoadError.svelte', 'kit/Empty.svelte', 'kit/Res.svelte', 'kit/Missing.svelte', 'kit/Calm.svelte', 'kit/NotFound.svelte']);
 export function offends(f: string, s: string): Rule[] {
   const out: Rule[] = [];
   const im = imports(s);
@@ -47,11 +47,25 @@ export function offends(f: string, s: string): Rule[] {
   if (/(localStorage|sessionStorage)\.(get|set|remove)Item\([^)]*draft/i.test(s) || (/(localStorage|sessionStorage)\.setItem\(/.test(s) && /const \w+ = '[^']*draft[^']*';/i.test(s))) out.push('draft');
   if (/'finding'\)\}\s*fail/.test(s)) out.push('tally');
   // a .ts module may count rows (a layout, a word count) only as a figure it shows: there only a filtered row count counts
-  const filtered = /(?<!split\([^)]*\))\.filter\([^;\n]*?\)\.length\b/.test(c);
-  const shown = /\.reduce\(\s*\(\s*\w+\s*,\s*\w+\s*\)\s*=>\s*\w+\s*\+/.test(c) || /plural\(\s*[\w.?]+\.(length|size)\b/.test(c) || /(?<!=)\{\s*[\w.?]+\.(length|size)\s*\}/.test(c);
-  if (typedFromModels(c) && (filtered || (f.endsWith('.svelte') && shown))) out.push('count');
-  if (typedFromModels(c) && (/\.(status|phase|state|verdict)\s*===?\s*'[A-Za-z]+'\s*\?/.test(c) || /\.(phase|status)\s*===?\s*'[A-Z][a-z]+'\s*(\|\||&&)/.test(c))) out.push('derive');
+  const filtered = /(?<!split\([^)]*\))\.filter\([^;\n]*?\)\.length\b/.test(c) || /\.filter\([^;]*?\)\s*\n\s*\.length\b/.test(c);
+  // (R7-02, M3) a figure shown from rows: a summing reduce, a plural or a markup/template figure over .length/.size,
+  // Object.keys(..).length, new Set(..).size, or a local $derived alias of one
+  const LEN = String.raw`(?:[\w.?]+\.(?:length|size)|Object\.keys\([^;\n{}]*?\)\.length|new Set\([^;\n{}]*?\)\.size)`;
+  const shown = /\.reduce\(\s*\(\s*\w+\s*,\s*\w+\s*\)\s*=>\s*\w+\s*\+/.test(c) || new RegExp(String.raw`plural\(\s*${LEN}`).test(c) || new RegExp(String.raw`(?<![=$])\{\s*${LEN}\s*([+-][^}]*)?\}`).test(c)
+    || new RegExp(String.raw`\$\{\s*${LEN}\s*\}`).test(c) || new RegExp(String.raw`\$derived\(\s*${LEN}\s*\)`).test(c);
+  const keyed = /Object\.keys\([^;\n]*?\)\.length\s*[+-]|new Set\([^;\n]*?\)\.size\s*[+-]/.test(c);
+  if (typedFromModels(c) && (filtered || keyed || (f.endsWith('.svelte') && shown))) out.push('count');
+  // (R7-05, M3) a state inferred from a state: a condition on a model's status, phase, state, verdict, outcome or result
+  // word, a switch over one, an includes() over state words, two model states compared, or a ternary on a model's mode
+  const W = 'status|phase|state|verdict|outcome|result';
+  const derive = new RegExp(String.raw`\.(?:${W})\s*[!=]==?\s*'[A-Za-z][\w-]*'`).test(c) || new RegExp(String.raw`switch\s*\(\s*[\w.?]+\.(?:${W})\s*\)`).test(c)
+    || new RegExp(String.raw`\.includes\(\s*[\w.?]+\.(?:${W})\s*\)`).test(c) || new RegExp(String.raw`\.(?:${W})\s*[!=]==?\s*[\w.?]+\.(?:${W})\b`).test(c)
+    || /\.mode\s*===?\s*'[A-Za-z][\w-]*'\s*\?/.test(c);
+  if (typedFromModels(c) && derive) out.push('derive');
   if (!STATE_PARTS.has(f) && /\{#await\s/.test(c)) out.push('await');
+  // (R7-25, RC60) an empty notice written by hand ("No service yet", "Nothing to review.") instead of kit/Empty, which
+  // requires the cause and the fixing action; kit/Calm is the one known-empty line ("Nothing to fix." with its check mark)
+  if (f.endsWith('.svelte') && !STATE_PARTS.has(f) && /(>|')\s*(No|Nothing) [a-z][^<'{]{3,60}(<|')/.test(c.replace(/<Calm[^>]*>[^<]*<\/Calm>/g, ''))) out.push('empty');
   return out;
 }
 
@@ -136,6 +150,30 @@ describe('the facts layer: one selector per fact (lane sources, rounds 5 to 8)',
     expect(offends('views/x/A.svelte', M + "const s = r.phase === 'Held' ? 'Approved' : 'Creating';")).toContain('derive');
     expect(offends('views/x/A.svelte', M + "if (op.status === 'Ready' && x) go();")).toContain('derive');
     expect(offends('views/x/A.svelte', M + 'const s = statusOf(r).said;')).not.toContain('derive');
+    // (M3) count, widened: keys, sets, template figures, $derived aliases, a filter broken over lines
+    expect(offends('views/x/A.svelte', M + '<b>{Object.keys(m.byEnv).length}</b>'), 'Object.keys(..).length shown').toContain('count');
+    expect(offends('views/x/A.svelte', M + '<b>{new Set(m.rows.map((r) => r.env)).size}</b>'), 'new Set(..).size shown').toContain('count');
+    expect(offends('views/x/A.svelte', M + 'const t = `${m.rows.length} services`;'), 'a template figure').toContain('count');
+    expect(offends('views/x/A.svelte', M + 'const n = $derived(rows.length);'), 'a $derived alias').toContain('count');
+    expect(offends('views/x/A.svelte', M + '<b>{a.length + b.length}</b>'), 'a sum of lengths').toContain('count');
+    expect(offends('views/x/a.ts', M + 'const n = rows.filter((r) => r.bad)\n  .length;'), 'a filter broken over lines').toContain('count');
+    expect(offends('views/x/a.ts', M + 'const n = Object.keys(m.byEnv).length + 1;'), 'a keyed sum in a module').toContain('count');
+    expect(offends('views/x/A.svelte', M + '{#if rows.length}<ul></ul>{/if}'), 'a guard is no figure').not.toContain('count');
+    // (M3) derive, widened: outcome/result words, any comparison, switch, includes over state words, two states compared, a mode ternary
+    expect(offends('views/x/a.ts', M + "if (r.outcome === 'published') ok();"), 'an outcome word').toContain('derive');
+    expect(offends('views/x/a.ts', M + "const bad = v.result !== 'Pass';"), 'a result comparison').toContain('derive');
+    expect(offends('views/x/a.ts', M + 'switch (r.phase) { case 1: }'), 'a switch over a state').toContain('derive');
+    expect(offends('views/x/a.ts', M + "const held = ['Held', 'Waiting'].includes(r.status);"), 'includes over state words').toContain('derive');
+    expect(offends('views/x/a.ts', M + 'const same = a.state === b.state;'), 'two model states compared').toContain('derive');
+    expect(offends('views/x/a.ts', M + "const w = r.mode === 'auto' ? 'Auto' : 'Manual';"), 'a mode ternary').toContain('derive');
+    expect(offends('views/x/a.ts', "const w = r.status === 'x' ? 1 : 2;"), 'not typed from the models').not.toContain('derive');
+    expect(offends('views/x/a.ts', M + "if (o[0] === 'restore') go();"), 'an operation name is no state').not.toContain('derive');
+    // (R7-25) empty: a hand-written empty notice outside kit/Empty
+    expect(offends('views/x/A.svelte', '<p class="more">No service uses it yet.</p>')).toContain('empty');
+    expect(offends('views/x/A.svelte', "<p>{n ? '' : 'Nothing to review.'}</p>")).toContain('empty');
+    expect(offends('views/x/A.svelte', '<Calm data-x="">Nothing to fix.</Calm>'), 'the known-empty line').not.toContain('empty');
+    expect(offends('views/x/A.svelte', '<Empty title="No database yet" why="it keeps none" />'), 'kit/Empty carries it').not.toContain('empty');
+    expect(offends('kit/Empty.svelte', '<p>No title given</p>'), 'the state part itself').not.toContain('empty');
     // await: a raw read in markup, outside the read-state components
     expect(offends('views/x/A.svelte', '{#await readX() then v}{v.n}{/await}')).toContain('await');
     expect(offends('kit/Waiting.svelte', '{#await p}{/await}')).not.toContain('await');
