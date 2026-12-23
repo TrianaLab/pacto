@@ -139,7 +139,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     // waits on the drawing
     await picker.locator('[data-cb-pickcancel]').click();
     await expect(picker).toHaveCount(0);
-    await expect(view(page).locator('[data-cb-msg]')).toContainText('Nothing was added');
+    await expect(view(page).locator('[data-cb-msg]')).toContainText('You added nothing');
     await expect(view(page).locator('[data-cb-changes] li', { hasText: 'certificate' })).toHaveCount(0);
     // asked again, the picker works by keyboard: the likeliest choice has the focus, Enter places it there (the search is
     // not cleared first: clearing it takes the focus back to the search box)
