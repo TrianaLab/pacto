@@ -113,9 +113,10 @@
 {#if res.kind === 'missing'}
   {#await NotYet() then M}<M.default />{/await}
 {:else if res.kind === 'area' && shown !== res.key && !res.route.seg.length}
-  <HomeSkel {retry} />
+  {#key res.key}<HomeSkel {retry} />{/key}
 {:else if res.kind === 'area' && shown !== res.key}
-  <div class="page-loading" data-page-loading><Waiting say="Loading this page…" {retry} /></div>
+  <!-- keyed by the page: its elapsed seconds and its load bound start again on each page (W08), never carried across routes -->
+  {#key res.key}<div class="page-loading" data-page-loading><Waiting say="Loading this page…" {retry} /></div>{/key}
 {:else if res.kind === 'area' && shown === res.key}
   {#if error}
     <div class="empty" data-page-error><b>This page could not load.</b><LoadError f={error} {retry} /></div>
