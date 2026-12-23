@@ -13,7 +13,7 @@ const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p =
 // the view area each AREAS key loads, read from router.ts itself: 'metrics: () => import('./views/ops/area.ts')' is ops
 const ROUTER = readFileSync(join(__dirname, 'router.ts'), 'utf8');
 const dirOf = (key: string): string | null => {
-  const direct = ROUTER.match(new RegExp(`['"]?${key.replace(/[*/]/g, '\\$&')}['"]?: (?:only\\()?\\(\\) => import\\('\\./views/([^/]+)/`));
+  const direct = ROUTER.match(new RegExp(`['"]?${key.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}['"]?: (?:only\\()?\\(\\) => import\\('\\./views/([^/]+)/`));
   if (direct) return direct[1];
   const listed = [...ROUTER.matchAll(/\[([^\]]+)\]\.map\(\(s\) => \[s, \(\) => import\('\.\/views\/([^/]+)\//g)].find((m) => m[1].includes(`'${key}'`));
   return listed?.[2] ?? null;

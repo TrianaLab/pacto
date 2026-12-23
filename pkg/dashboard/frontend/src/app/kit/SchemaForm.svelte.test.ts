@@ -220,7 +220,7 @@ describe('SchemaForm', () => {
     expect(cronWords('0 */6 * * *')).toBe('Every 6 hours, on the hour');
     expect(cronWords('1,2 3 * 4 *'), 'a schedule it cannot say plainly').toBe('');
     expect(cronWords('nonsense')).toBe('');
-    expect(cronWords('0 2 * * *')).not.toContain('UTC');
+    // a time of day names its zone (RC34): on a reader clock in UTC that name is UTC, so no test forbids the word
     const el = show({ schema: { type: 'object', properties: { schedule: { type: 'string', default: '0 2 * * *' } } }, vals: held({}), check: null });
     expect(el.querySelector('[data-sf-cron="schedule"]')!.textContent).toBe(`Every day at ${lt(2, 0)} ${zoneName()}`);
   });
