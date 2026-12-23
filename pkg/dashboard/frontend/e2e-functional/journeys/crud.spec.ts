@@ -465,7 +465,9 @@ test.describe('CRUD: data sources and producers', () => {
     const d = dlg(page);
     await expect(d.locator('h2')).toContainText('Upgrade provider-aws from v');
     await expect(d.getByLabel('New package, by reference'), 'the package as published, by digest').toHaveValue(/@sha256:/);
-    await expect(d.locator('[data-prpub]').or(d.locator('[data-refusal]')).first(), 'the plan, or the refusal with its code').toBeVisible({ timeout: 15_000 });
+    // a form never opens on a refusal before the person types: the published package plans clean
+    await expect(d.locator('[data-prpub]'), 'the plan of the package as published').toBeEnabled({ timeout: 15_000 });
+    await expect(d.locator('[data-refusal]'), 'no refusal before any input').toHaveCount(0);
     await closes(page);
   });
   test('[UC-CONNECT-SOURCE] edge: Delete producer plans the delete and names the offerings that render through it', async ({ page }) => {

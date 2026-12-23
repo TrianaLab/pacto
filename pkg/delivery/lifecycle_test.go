@@ -536,3 +536,13 @@ func TestApprovalGateRefusesAuthorAndAuthorAliases(t *testing.T) {
 		t.Error("two bare prefixes name nobody")
 	}
 }
+
+// A freeze no person asked for names no actor in its reason.
+func TestByActorNamesNobodyWhenUnasked(t *testing.T) {
+	if got := byActor(OperationSpec{}); got != "" {
+		t.Errorf("byActor = %q", got)
+	}
+	if got := byActor(OperationSpec{Actor: Actor{User: "dana"}}); got != " by dana" {
+		t.Errorf("byActor = %q", got)
+	}
+}

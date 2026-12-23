@@ -427,6 +427,16 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(blockedOf(c, [off('environment-cloud', 'x')])).toBeNull();
   });
 
+  it('a call to a service the registry holds no contract of blocks the review, never a Review that does nothing', () => {
+    const c = empty();
+    const me = addNode(c, { kind: 'service', name: 'shop', start: { k: 'existing' }, pub: true });
+    const them = addNode(c, { kind: 'service', name: 'ledger', start: { k: 'existing' }, pub: true });
+    c.edges.push({ id: 'e1', kind: 'dep', from: me.id, to: them.id } as CEdge);
+    expect(blockedOf(c, [], undefined, [], {})?.message).toBe('Pacto holds no published contract of ledger to call: remove the call, or publish ledger first.');
+    expect(blockedOf(c, [], undefined, [], { ledger: 'oci://r/ledger@sha256:1' }), 'its contract is published').toBeNull();
+    expect(blockedOf(c, []), 'the registry list not read whole: unknown, not blocked').toBeNull();
+  });
+
   it('a new service from a running workload blocks the review until it names the workload', () => {
     const c = empty();
     const n = addNode(c, { kind: 'service', name: 'shop', start: { k: 'workload', workload: '' } });

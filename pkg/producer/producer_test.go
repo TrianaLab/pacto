@@ -193,3 +193,16 @@ func TestRemovalRoundTrips(t *testing.T) {
 		}
 	}
 }
+
+func TestDraftVersion(t *testing.T) {
+	for _, c := range []struct{ change, pkg, head, want string }{
+		{"2.0.0", "x.io/a:v1.0.0@sha256:1", "0.1.0", "2.0.0"},
+		{"", "x.io/a:v1.0.0@sha256:1", "0.1.0", "1.0.0"},
+		{"", "x.io/a@sha256:1", "0.1.0", "0.1.0"},
+		{"", "", "0.1.0", "0.1.0"},
+	} {
+		if got := DraftVersion(c.change, c.pkg, c.head); got != c.want {
+			t.Errorf("DraftVersion(%q, %q, %q) = %q, want %q", c.change, c.pkg, c.head, got, c.want)
+		}
+	}
+}

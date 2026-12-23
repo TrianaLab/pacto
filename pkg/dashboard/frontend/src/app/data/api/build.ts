@@ -161,6 +161,13 @@ export async function gpExpansion(name: string): Promise<GpExpansion> {
 // clusters: the clusters Pacto saw the workload in (its key's and the declare read's), which place it in an environment
 // when no deployment names one (R5-29: the builder opens on the environment where it runs, never the usual one)
 export type DeclareSeed = { name: string; workload: string; owner: string; deps: string[]; observed: string[]; clusters?: string[] };
+// adoptedWorkload: the namespace/kind/name a declare start adopts, from the door's adopt (a workload, or a found workload's
+// label, which names its cluster: k8s:<cluster>/<namespace>/<Kind>/<name>) or else the resolved service key's segments k.
+// Never the label: an Undo back to the workload start once planned the label and the kernel found nothing
+export function adoptedWorkload(adopt: string, k: readonly string[] = []): string {
+  const wl = adopt.startsWith('k8s:') ? adopt.slice(adopt.indexOf('/') + 1) : adopt;
+  return wl.includes('/') ? wl : k.length >= 4 ? `${k[1]}/${k[2]}/${k.slice(3).join('/')}` : '';
+}
 export async function declareSeed(adopt: string, name = ''): Promise<DeclareSeed> {
   const { resolve, detail } = await import('./entity.ts');
   const { api } = await import('../../../lib/api.ts');
@@ -169,7 +176,7 @@ export async function declareSeed(adopt: string, name = ''): Promise<DeclareSeed
   const r = await resolve('service', nm).catch(() => null);
   const key = r && 'key' in r ? r.key : '';
   const k = key.startsWith('k8s:') ? decodeURIComponent(key.slice(4)).split('/') : [];
-  const workload = adopt.includes('/') ? adopt : k.length >= 4 ? `${k[1]}/${k[2]}/${k.slice(3).join('/')}` : '';
+  const workload = adoptedWorkload(adopt, k);
   if (!key) return { name: nm, workload, owner: '', deps: [], observed: [] };
   const [d, plan] = await Promise.all([detail('service', key).catch(() => null), api.fleetDeclare({ serviceKey: key }).then((x) => x.plan ?? null, () => null)]);
   const deps = (d as { service?: { deployments?: { items?: { environment?: string }[] } } } | null)?.service?.deployments?.items ?? [];

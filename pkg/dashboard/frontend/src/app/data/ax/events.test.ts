@@ -5,7 +5,7 @@
 import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { subjectOf, about, eventsAbout, recordHref, scopeChip, evidenceAbout } from './events.ts';
+import { subjectOf, sectionSubject, about, eventsAbout, recordHref, scopeChip, evidenceAbout } from './events.ts';
 import type { AuditEvent } from '../api/audit.ts';
 
 const ev = (o: Partial<AuditEvent>): AuditEvent => ({ digest: 'sha256:' + Math.random().toString(16).slice(2).padEnd(64, '0'), kind: 'application/vnd.pacto.bundle', registry: 'r', repository: 'acme/x', time: '2026-12-01T00:00:00Z', verdict: 'verified', ...o });
@@ -63,4 +63,13 @@ describe('a per-object section lists its own object only (R6-16, RC33)', () => {
     const items = [{ code: 'EXTERNAL_CATALOG_MISMATCH', message: 'newsletter-service@sha256:abc does not match the catalog' }, { code: 'X', message: 'payments-api@sha256:def is unsigned' }, { code: 'Y', message: 'a source did not answer' }];
     expect(evidenceAbout('payments-api', items).map((x) => x.code)).toEqual(['X', 'Y']);
   });
+});
+
+describe('sectionSubject', () => {
+  it('a section that asks for several objects is about all of them, its log on those objects', () => {
+    const s = sectionSubject('ladder/platform-map', '', ['platform-map', 'payments-api']);
+    expect(s.group && s.members).toBe(true);
+    expect(about(ev({ object: 'payments-api' }), s, ['platform-map', 'payments-api'])).toBe(true);
+  });
+  it('one object stays one object', () => expect(sectionSubject('offering/pg', '', ['pg']).group).toBe(false));
 });
