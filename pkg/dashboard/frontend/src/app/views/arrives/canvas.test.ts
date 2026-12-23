@@ -1282,3 +1282,15 @@ describe('RC08 golden-path expansion (V14)', () => {
     expect(templateFiles(empty())).toEqual([]);
   });
 });
+
+// audit r3 W13 (RC25): Plan the upgrade's Change carries the package into the builder, which opens on it
+import { upgradeSaid } from './canvas.ts';
+describe('Plan the upgrade carries its intent (W13)', () => {
+  it('names the package, the fixing version and the advisory', () => {
+    expect(upgradeSaid('payments-reconciler', 'jsonkit', '1.9.4', 'CVE-2026-48213')).toBe('Plan the upgrade off jsonkit: bump jsonkit to 1.9.4 in payments-reconciler and rebuild, which fixes CVE-2026-48213; the next version you publish here carries it through the same gates.');
+    const vuln = Object.values(import.meta.glob('./ViewVuln.svelte', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>)[0];
+    const sb = Object.values(import.meta.glob('./ServiceBuilder.svelte', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>)[0];
+    expect(vuln).toMatch(/upgrade: fix \? `\$\{pkg\}@\$\{fix\}` : pkg, cve: id/);
+    expect(sb).toMatch(/qp\.get\('upgrade'\)/);
+  });
+});
