@@ -21,3 +21,9 @@ export const serviceChanges = (key: string): Promise<SvcChanges> => cached(`svc:
   const c = d.service.changes;
   return { items: (c.items ?? []) as SvcChange[], total: c.total, times: c.times, completeness: c.completeness };
 });
+// goldenPathExists (R7-10, RC52): whether a golden path of that name is declared or held by a catalog (gp= on Build a service)
+export const goldenPathExists = (name: string): Promise<boolean> => cached(`gp:exists:${name}`, async () => {
+  const hit = (r: { entities?: { label: string; key: string }[] | null }) => (r.entities ?? []).some((e) => e.label === name || e.key === name || e.key.split('/').pop() === name);
+  if (hit(await api.fleetEntities({ name, template: 'only', limit: 5 }))) return true;
+  return hit(await api.fleetEntities({ name, template: 'only', declaration: 'inferred', limit: 5 }));
+});

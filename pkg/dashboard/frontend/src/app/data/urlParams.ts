@@ -60,18 +60,26 @@ export function consumeParam(name: string) {
 // fleet does not hold is the one NotFound (kit/NotFound.svelte through RenderView), never a default record drawn for it
 // (#/offerings/requests/nope.postgresql drew "postgresql for nope" at Requested). A route not listed here names its object
 // through its page's own check (Page.missing); notfound.test.ts walks both.
-export type Named = { kind: 'service'; name: string; noun: string; back: [string, string] };
-export const NAMED: [RegExp, (m: RegExpMatchArray) => Named | null][] = [
+export type Named = { kind: 'service' | 'golden-path'; name: string; noun: string; back: [string, string] };
+export const NAMED: [RegExp, (m: RegExpMatchArray, q: URLSearchParams) => Named | null][] = [
   // a request's result: <service>.<offering>, the service before the last dot
+  // R7-10 (RC52): Build a service started from a golden path (gp=, the old /golden-paths/<name>/create lands here) names it:
+  // a golden path is a service whose contract declares a template, so one the fleet does not hold is the one NotFound,
+  // never "Start from nope"
+  [/^\/build\/service\/?$/, (_m, q) => { const gp = q.get('gp'); return gp ? { kind: 'golden-path', name: gp, noun: 'Golden path', back: ['Start a new service', '#/offerings?tab=start'] } : null; }],
   [/^\/offerings\/requests\/([^/]+)\/?$/, (m) => { const id = decodeURIComponent(m[1]), i = id.lastIndexOf('.'); return i > 0 ? { kind: 'service', name: id.slice(0, i), noun: 'Service', back: ['Your requests', '#/offerings/requests'] } : null; }],
 ];
 // q: the address's query. A request result the builder opened right after its write (ref= the reference it wrote, draft=
 // it waits as a draft) names a service the fleet may not index yet, so its own read answers, never the name index
-export const namedBy = (path: string, q = new URLSearchParams()): Named | null => { if (q.get('ref') || q.get('draft')) return null; for (const [re, f] of NAMED) { const m = path.match(re); if (m) return f(m); } return null; };
+export const namedBy = (path: string, q = new URLSearchParams()): Named | null => { if (q.get('ref') || q.get('draft')) return null; for (const [re, f] of NAMED) { const m = path.match(re); if (m) return f(m, q); } return null; };
 // exists: the fleet's name index answers whether a name is an object of that kind (one match, or several to choose from)
 export type Exists = (kind: Named['kind'], name: string) => Promise<boolean>;
 // (a read that fails is no answer: the page reads and says why it could not, never "not found")
-export const fleetExists: Exists = async (kind, name) => { const { resolve } = await import('./api/entity.ts'); return resolve(kind, name).then((r) => !!r, () => true); };
+// a golden path is a declared template or one a catalog holds (inferred): either answers it
+export const fleetExists: Exists = async (kind, name) => {
+  if (kind === 'golden-path') { const { goldenPathExists } = await import('./shell/entity.ts'); return goldenPathExists(name).catch(() => true); }
+  const { resolve } = await import('./api/entity.ts'); return resolve(kind, name).then((r) => !!r, () => true);
+};
 // missingNamed: what RenderView draws instead of the page when the address names an object the fleet does not hold
 export async function missingNamed(path: string, q = new URLSearchParams(), exists: Exists = fleetExists): Promise<{ kind: string; name: string; back: [string, string] } | null> {
   const n = namedBy(path, q);

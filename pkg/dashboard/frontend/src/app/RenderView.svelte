@@ -19,7 +19,7 @@
   import type { Failure } from './data/errors.ts';
   import { scopeReady } from './data/frame.svelte.ts';
   import { unknownParams, without, newRead, refusedParams, refuseParam, missingNamed } from './data/urlParams.ts';
-  import { badValues } from './router.ts';
+  import { badValues, badFocus } from './router.ts';
   import { human } from './kit/human.ts';
   import { SECTION_LABEL, navKey } from './ui.svelte.ts';
   // the page's title and trail while its read failed (R4-26): the object the address names ('Stage payments-service prod'),
@@ -69,6 +69,8 @@
       const pg = pages.find((x) => x.match(r.route));
       // a value the page does not take is said once, never applied silently (W05, RC52)
       for (const [k, ok] of badValues(pg?.values, r.route.query)) refuseParam(k, `it takes ${ok.split(', ').map((x) => human(x)).join(', ')}, so the page shows its default`);
+      // R7-10 (RC52): a focus token of a kind the page does not open is said, never read as an object of another kind
+      if (badFocus(r.route.path, r.route.query)) refuseParam('focus', 'it names nothing this page opens, so the page shows its map');
       // R6-09 (RC52): an object the address names that the fleet does not hold is the one NotFound before the page reads
       const named = await missingNamed(r.route.path, r.route.query);
       const p = named ? {} : pg?.load ? await pg.load(r.route) : {};
