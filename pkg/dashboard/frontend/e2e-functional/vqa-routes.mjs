@@ -85,11 +85,11 @@ export const MOCK_ROUTES = `#/
 #/sources/k8s-production
 #/clusters/us-west
 #/settings
-#/settings?as=viewer
+#/settings?view=reader
 #/settings?via=argocd
 #/settings?xto=oci&xscope=eu-prod
 #/settings?xerr=unreachable
-#/settings?xerr=person&as=viewer
+#/settings?xerr=person&view=reader
 #/audit?act=exported
 #/audit?act=exported&view=chain
 #/build/new?goal=offer&step=1
@@ -133,7 +133,7 @@ export const MOCK_ROUTES = `#/
 #/stages/invoices/prod
 #/services/payments-api/contract
 #/metrics?lens=cost&window=30
-#/offerings?as=viewer
+#/offerings?view=reader
 #/audit?env=production`.split(/\s+/).filter((r, i, a) => r && a.indexOf(r) === i); // one route per token, deduplicated
 export const MOCK_ONLY = /[?&](variant|demo|load|org)=/;
 export const REAL_ROUTES = MOCK_ROUTES.filter((r) => !MOCK_ONLY.test(r)).map(real).filter((r, i, a) => a.indexOf(r) === i);

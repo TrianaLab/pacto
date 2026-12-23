@@ -1,6 +1,7 @@
 // The kit logic (#600, phase M2): the vocabulary, number formats, hash links and layout math its
 // builders share. Same names and bodies, typed; markup lives in the kit's components.
 import { pathOf, nav } from '../ui.svelte.ts';
+import { HOST_KEYS } from '../data/urlParams.ts';
 import { LEXICON, ALIASES, BUILD_LEVELS } from './vocab.ts';
 import { personName } from '../../lib/format.ts';
 import { noteShown } from '../../lib/live.svelte.ts';
@@ -148,7 +149,8 @@ export const withQ = (base: string, params: Record<string, string | number | nul
   const b = base.startsWith('#') ? base.slice(1) : base; const i = b.indexOf('?'); const bp = i < 0 ? b : b.slice(0, i);
   const p = bp === pathOf() ? q() : new URLSearchParams(i < 0 ? '' : b.slice(i + 1));
   if (bp === pathOf() && i >= 0) for (const [k, v] of new URLSearchParams(b.slice(i + 1))) p.set(k, v);
-  for (const [k, v] of Object.entries(params)) { if (v === '' || v == null) p.delete(k); else p.set(k, String(v)); }
+  // a page never writes a host key (W05, RC52): it would change who the tab acts as, the scale or a demo switch
+  for (const [k, v] of Object.entries(params)) { if (HOST_KEYS.includes(k)) { console.error(`withQ: ${k} is a host key no page writes`); continue; } if (v === '' || v == null) p.delete(k); else p.set(k, String(v)); }
   const s = p.toString(); return '#' + bp + (s ? '?' + s : '');
 };
 // U28, the one step down: every builder box opens how it is made, in place on the offering's How it is built in Build,

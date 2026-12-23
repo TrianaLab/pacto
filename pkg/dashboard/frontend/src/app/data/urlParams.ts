@@ -5,10 +5,16 @@
 // on a service) is reported here. The shell's own keys, read by the frame on every page, are never reported.
 // ponytail: a page that reads a name only when a fold opens reports it until then.
 const read = new Set<string>();
-// the boot switches the host reads before the dashboard starts (bootParam, boot.js)
-const BOOT = ['live', 'as', 'theme', 'scale', 'fixture', 'state', 'delay', 'statepath', 'org', 'cluster', 'n', 'story'];
-// the shell's keys (Root's drill, the scope's show and lens, the glossary dialog, the drill-down way back)
-const SHELL = ['drill', 'dp', 'show', 'lens', 'glossary', 'from', 'back'];
+// The address keys are namespaced (W05, RC52): the host's global keys, read before the dashboard starts (bootParam,
+// boot.js), pick who the tab acts as (as), the scale, the theme and the demo's switches; no page reads or writes one, so a
+// page's own field ('Read as' on Connect) can never change who I am. withQ drops a page's write of one, and
+// urlkeys.test.ts fails a view that reads or writes one.
+export const HOST_KEYS: readonly string[] = ['live', 'as', 'theme', 'scale', 'fixture', 'state', 'delay', 'statepath', 'org', 'cluster', 'n', 'story'];
+const BOOT = HOST_KEYS;
+// the shell's keys, one meaning on every page (Root's drill, the scope's show and lens, the glossary dialog, the
+// drill-down way back): a page may read them, never give them a meaning of its own
+export const SHELL_KEYS: readonly string[] = ['drill', 'dp', 'show', 'lens', 'glossary', 'from', 'back'];
+const SHELL = SHELL_KEYS;
 let installed = false;
 export function trackParams() {
   if (installed) return;

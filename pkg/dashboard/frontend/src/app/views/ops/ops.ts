@@ -175,7 +175,7 @@ export function sourceDoc(kind: string, p: URLSearchParams, member = ''): Record
   // a list field (clusters, regions) is typed comma separated
   for (const l of ['clusters', 'regions']) if (typeof doc[l] === 'string') doc[l] = (doc[l] as string).split(',').map((x) => x.trim()).filter(Boolean);
   const [name, key] = (p.get('secret') ?? '').split('/');
-  if (d.token && (d.token === 'required' || p.get('as') === 'static') && name?.trim() && key?.trim()) doc.token = { secretKeyRef: { name: name.trim(), key: key.trim() } };
+  if (d.token && (d.token === 'required' || p.get('auth') === 'static') && name?.trim() && key?.trim()) doc.token = { secretKeyRef: { name: name.trim(), key: key.trim() } };
   return doc;
 }
 // The Connect address fields a published source block fills that the address p does not carry yet: its endpoint and its

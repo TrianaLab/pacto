@@ -10,11 +10,29 @@ export type Route = { path: string; seg: string[]; query: URLSearchParams };
 // service below FOLD_W folds the sidebar to icons so the drawing keeps its width; New service never folds it.
 export const FOLD_W = 1600;
 export const foldsNav = (hash: string, width: number): boolean => /^#\/services\/[^?]+\?(.*&)?edit=1(&|$)/.test(hash) && width < FOLD_W;
+// Each view area's page keys (W05, RC52): the address keys its pages read, apart from the host's (HOST_KEYS: who the tab
+// acts as, the scale, the demo switches) and the shell's (SHELL_KEYS), which keep one meaning on every page. urlkeys.test.ts
+// fails a view that reads a key its area does not declare here, and a declared key that is a host or shell key.
+export const PARAMS: Record<string, readonly string[]> = {
+  arrives: ['accept', 'add', 'adopt', 'badges', 'bind', 'cpage', 'do', 'edit', 'env', 'exc', 'field', 'find', 'find-focus', 'focus', 'gp', 'import', 'lq', 'mode', 'name', 'new', 'open', 'owner', 'page', 'preview', 'q', 'share', 'through', 'try', 'uses', 'via', 'view', 'why'],
+  changes: ['a', 'b', 'ca', 'cb', 'compare', 'external', 'fb', 'fs', 'gx', 'hc', 'hl', 'hw', 'j', 'offering', 'proposal', 'rev', 'svc'],
+  delivery: ['focus', 'ladder', 'page'],
+  entity: ['cff', 'cfq', 'chg', 'compare', 'configuration', 'cpage', 'dep', 'dpage', 'dpf', 'drafts', 'edit', 'env', 'envf', 'fpv', 'lcp', 'mdq', 'more', 'op', 'opi', 'opm', 'opq', 'page', 'sec', 'tab', 'tfg', 'tg', 'tgc', 'tgf', 'tq', 'ts'],
+  home: ['df', 'dk', 'exc', 'fold', 'full', 'layer', 'only', 'owner', 'q', 'table'],
+  offerings: ['cat', 'draft', 'fam', 'for', 'ref', 'settings', 'svc', 'tab'],
+  ops: ['approve', 'auth', 'by', 'cl', 'draft', 'edit', 'env', 'ep', 'fig', 'focus', 'install', 'kind', 'metric', 'name', 'nm', 'obj', 'offering', 'problems', 'q', 'range', 'ref', 'rel', 'rf', 'rq', 'run', 'scl', 'secret', 'sig', 'sns', 'step', 'svc', 'svcs', 'to', 'verdict', 'view', 'week', 'window'],
+};
 // A page of an area (frontend-12): the addresses it answers (match), the read that fills its props before it renders
 // (load; absent: it reads nothing) and its view, which gets what load read and the route. page() checks the read
 // against the view's props: a read that lacks a prop the view needs does not compile.
-export type Page<P extends Record<string, any> = any> = { match: (r: Route) => boolean; load?: (r: Route) => Promise<Omit<P, 'route'>>; view: Component<P> };
-export const page = <P extends Record<string, any>>(p: { match: (r: Route) => boolean; load?: (r: Route) => Promise<NoInfer<Omit<P, 'route'>>>; view: Component<P> }): Page => p;
+// values: the closed values a page key takes (?metric= one of the metrics); RenderView turns any other into the one notice
+// (refuseParam) instead of a silent fallback (W05, RC52), so a page declares them here and never words its own.
+export type Values = Record<string, readonly string[]>;
+export type Page<P extends Record<string, any> = any> = { match: (r: Route) => boolean; load?: (r: Route) => Promise<Omit<P, 'route'>>; view: Component<P>; values?: Values };
+export const page = <P extends Record<string, any>>(p: { match: (r: Route) => boolean; load?: (r: Route) => Promise<NoInfer<Omit<P, 'route'>>>; view: Component<P>; values?: Values }): Page => p;
+// badValues: the keys of q whose value the page's declared values do not hold, each with the values it takes
+export const badValues = (values: Values | undefined, q: URLSearchParams): [string, string][] =>
+  Object.entries(values ?? {}).flatMap(([k, ok]) => { const v = q.get(k); return v != null && v !== '' && !ok.includes(v) ? [[k, ok.join(', ')] as [string, string]] : []; });
 // An area module: its pages, in the order RenderView tries them (the first whose match holds draws the address).
 export type Area = { pages: Page[] };
 // An area of one page whose view module carries its own load (Delivery, a Stage) or reads nothing (the Glossary).

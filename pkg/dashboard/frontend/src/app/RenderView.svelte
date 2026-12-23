@@ -18,7 +18,9 @@
   import LoadError from './kit/LoadError.svelte';
   import type { Failure } from './data/errors.ts';
   import { scopeReady } from './data/frame.svelte.ts';
-  import { unknownParams, without, newRead, refusedParams } from './data/urlParams.ts';
+  import { unknownParams, without, newRead, refusedParams, refuseParam } from './data/urlParams.ts';
+  import { badValues } from './router.ts';
+  import { human } from './kit/human.ts';
 
   let { res }: { res: Resolved } = $props();
   // the address's parameters this page did not read, said once it has drawn and settled (U26, RC24): never applied silently
@@ -56,6 +58,8 @@
       const { pages } = await r.load();
       await scopeReady;
       const pg = pages.find((x) => x.match(r.route));
+      // a value the page does not take is said once, never applied silently (W05, RC52)
+      for (const [k, ok] of badValues(pg?.values, r.route.query)) refuseParam(k, `it takes ${ok.split(', ').map((x) => human(x)).join(', ')}, so the page shows its default`);
       const p = pg?.load ? await pg.load(r.route) : {};
       const v = pg?.view ?? (await NotYet()).default;
       if (my !== seq) return;
