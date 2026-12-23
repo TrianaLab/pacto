@@ -10,4 +10,5 @@
   let { title, name = '', why = '', act, children, ...rest }: { title: string; name?: string; why?: string; act?: Act | null; children?: Snippet; [k: `data-${string}`]: string | undefined } = $props();
 </script>
 
-<div class="empty" {...rest}>{#if name}<b>{title} <bdi>{name}</bdi></b>{:else}<b>{title}</b>{/if}{why}{#if act}{#if act.href}<a class="btn primary" href={act.href} data-empty-act>{act.label}</a>{:else}<button type="button" class="btn primary" onclick={act.onclick} data-empty-act>{act.label}</button>{/if}{/if}{@render children?.()}{#if !act && !children}<button type="button" class="btn" onclick={openSearch} data-empty-act>Search Pacto</button>{/if}</div>
+<!-- the title, the reason and the actions are separate words (W30 W39: "delivered.Search Pacto" ran together) -->
+<div class="empty" {...rest}>{#if name}<b>{title} <bdi>{name}</bdi></b>{:else}<b>{title}</b>{/if}{#if why}{' '}{why.trim()}{/if}{' '}{#if act}{#if act.href}<a class="btn primary" href={act.href} data-empty-act>{act.label}</a>{:else}<button type="button" class="btn primary" onclick={act.onclick} data-empty-act>{act.label}</button>{/if}{/if}{@render children?.()}{#if !act && !children}<button type="button" class="btn" onclick={openSearch} data-empty-act>Search Pacto</button>{/if}</div>

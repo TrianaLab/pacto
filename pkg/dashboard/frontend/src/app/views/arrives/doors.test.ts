@@ -39,7 +39,8 @@ it('lands every Build word of the palette on a door or a goal start, never a sec
   const starts = new Set([...BUILD_DOORS.map((d) => d.h), ...Object.values(BUILD_GOALS).map((g) => g[1]), '#/build', '#/build/advanced', '#/build/registry?share=1']);
   const build = PAL_ACTIONS.filter((a) => a.h.startsWith('#/build'));
   expect(build.length).toBeGreaterThan(10);
-  for (const a of build) expect(starts.has(a.h), `${a.t} → ${a.h}`).toBe(true);
+  // a goal start searched for a kind (?find=cache, D1) is the same start
+  for (const a of build) expect(starts.has(a.h.replace(/\?find=[\w-]+$/, '')), `${a.t} → ${a.h}`).toBe(true);
   // the palette keeps the old words: each goal's label or its kind still finds an entry
   for (const w of ['offer', 'golden path', 'environment', 'ladder', 'gate', 'agent', 'data source', 'cluster', 'interface', 'adapter', 'producer', 'catalog', 'combine', 'bundle'])
     expect(PAL_ACTIONS.some((a) => `${a.t} ${a.s ?? ''}`.toLowerCase().includes(w)), w).toBe(true);

@@ -196,7 +196,7 @@ describe('Home', () => {
     show(mapAnswer(), attention({ items }), '#/?drill=checks%3Aorders%3Alifecycle', full);
     const c = document.querySelector('.drill .dcause')!;
     expect(c.querySelector('.dc-why')?.textContent).toBe('orders accepts postgresql ^16.0.0, which excludes its successor 17.0.0.');
-    expect(c.querySelector('.dc-next')?.textContent).toBe("Next step: Widen the range in the contract of orders to accept 17.0.0, then run pacto ci.");
+    expect(c.querySelector('.dc-next')?.textContent).toBe("Next step: Widen the range in the contract of orders to accept 17.0.0.");
     // Fix opens the change on the exact contract line; the owner the drawer names is the service's
     expect(c.querySelector('.dc-acts [data-fix]')?.textContent, 'cold test 17 C3: it says what it fixes').toBe('Fix the range of postgresql');
     expect(c.querySelector('.dc-keeps')?.textContent).toBe('Not keeping a release waiting');
@@ -276,7 +276,7 @@ describe('Home', () => {
     spy.mockResolvedValue({ total: 0, entities: [] } as never);
     q.value = 'zzzq'; q.dispatchEvent(new Event('input', { bubbles: true }));
     await new Promise((r) => setTimeout(r, 250)); flushSync();
-    expect(document.querySelector('#q-list')?.textContent).toMatch(/^No match/);
+    expect(document.querySelector('[data-nomatch]')?.textContent).toMatch(/^No service, team or domain on the map matches/);
     vi.restoreAllMocks();
   });
 
