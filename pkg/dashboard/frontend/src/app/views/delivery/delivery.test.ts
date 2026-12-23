@@ -13,7 +13,7 @@ import { api, type DeliveryOperation } from '../../../lib/api.ts';
 import { mFocus, lgCols, gatesOf, shortWhy, flipPlay, ladderCode, passedOn, ladSrc, whereRuns, targetGroups, TG_KEY, movesOn } from './delivery.ts';
 import DlvNow from './DlvNow.svelte';
 import EnvGrid from './EnvGrid.svelte';
-import DlvHistoryView, { PROMOTIONS } from './DlvHistoryView.svelte';
+import DlvHistoryView, { PROMOTIONS, PROMOTION_ACTS } from './DlvHistoryView.svelte';
 import type { DeliveryEnvironments, DeliveryInbox } from '../../../lib/api.ts';
 import type { Route } from '../../router.ts';
 
@@ -1000,4 +1000,14 @@ describe('the Stage owner line (V03)', () => {
     expect(src).toMatch(/const may = \$derived\(!svc\?\.team \|\| canChange\(svc\.team\)\)/);
     expect(src).toMatch(/<PageHeader title="\{S\.svc\} in \{S\.env\}"[^>]*drafts=\{may\}/);
   });
+});
+
+// a live promotion's record carries the operation type's last step as its action (pkg/deliveryrecord index_annotations.go,
+// delivery.TypePromote): History that asks only for the demo's 'promoted' showed a live installation no promotion
+it('History asks for the action the recorder writes for a promotion', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const goTypes = readFileSync(join(__dirname, '../../../../../../delivery/types.go'), 'utf8');
+  const promote = goTypes.match(/TypePromote\s*=\s*"[^"]*\/([^"/]+)"/)![1];
+  expect(PROMOTION_ACTS).toContain(promote);
 });

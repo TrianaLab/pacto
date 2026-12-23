@@ -21,7 +21,9 @@
   export const PROMOTIONS = 'application/vnd.pacto.decision.v1+json';
   // round 3 W10 (RC33): History counts the decisions about a change moving through the ladders, never the day-2
   // operations (restart, freeze, scale) the same record kind carries, so "188 promotions" counts promotions
-  export const PROMOTION_ACTS = ['requested', 'approved', 'rejected', 'refused', 'promoted'];
+  // the recorder names a promotion by its operation type ('promote', pkg/deliveryrecord: path.Base of the type id); the
+  // browser demo's records say 'promoted'
+  export const PROMOTION_ACTS = ['requested', 'approved', 'rejected', 'refused', 'promoted', 'promote'];
 </script>
 
 <DlvHead cur="history" purpose="Every promotion and decision, newest first." {asOf} {code} shown={!!teams} />
