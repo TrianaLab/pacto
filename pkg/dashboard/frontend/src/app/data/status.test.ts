@@ -16,13 +16,19 @@ const FACT: Record<(typeof STATUS_PARTS)[number], keyof EnvFacts> = { published:
 
 describe('resolvedStatus (W06 RC06)', () => {
   it(`never infers one state from another, over ${ALL.length} fact sets x 3 revisions`, () => {
-    for (const ver of ['1.2.0', '2.0.0', '']) for (const f of ALL) {
-      const r = resolvedStatus(f, ver);
+    // each fact set is resolved once per revision (the pairwise check below read 3.3 million resolutions and timed out on CI)
+    for (const ver of ['1.2.0', '2.0.0', '']) {
+      const R = ALL.map((f) => resolvedStatus(f, ver));
       for (const part of STATUS_PARTS) {
-        // an unread fact is Can't tell, never a no
-        if (f[FACT[part]] == null) expect(r[part], `${part} ${JSON.stringify(f)}`).toBe("Can't tell");
-        // moving every other fact leaves this part where it is
-        for (const g of ALL) if (g[FACT[part]] === f[FACT[part]]) expect(resolvedStatus(g, ver)[part]).toBe(r[part]);
+        // moving every other fact leaves this part where it is: one answer per value of its own fact
+        const by = new Map<unknown, unknown>();
+        ALL.forEach((f, i) => {
+          // an unread fact is Can't tell, never a no
+          if (f[FACT[part]] == null) expect(R[i][part], `${part} ${JSON.stringify(f)}`).toBe("Can't tell");
+          const k = f[FACT[part]];
+          if (!by.has(k)) by.set(k, R[i][part]);
+          else expect(R[i][part], `${part} ${JSON.stringify(f)}`).toBe(by.get(k));
+        });
       }
     }
   });
