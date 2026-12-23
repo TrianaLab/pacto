@@ -74,3 +74,15 @@ export function resultOf(p: Pick<BlockPublished, 'ref' | 'draft'>, unconfirmed =
 // count once per change, every other sentence is a change of its own. The Review button, the side card and the publish
 // label all count this, so one change said in four sentences reads Review and publish (1)
 export const changeCount = (ss: readonly { of?: string }[]) => new Set(ss.map((x, i) => x.of ?? `\u0000${i}`)).size;
+
+// writtenSaid (R7-08, RC03): what a flow's write became, in one wording every surface says (a page's live region, its
+// banner, its pills): a change sent to a team waits for that team, a draft waits for a second signature, a write Pacto
+// does not read back yet is not confirmed; only a read-back publish is Published
+export function writtenSaid(f: { published: readonly Pick<BlockPublished, 'ref' | 'draft'>[]; unconfirmed: readonly string[]; proposed: string }): string {
+  const p = f.published[0];
+  if (!p) return '';
+  if (f.proposed) return `Waits for ${teamWords(f.proposed)}: nothing changes until they publish it`;
+  return resultOf(p, f.unconfirmed.includes(p.ref)).state;
+}
+// waitsFor: the pill a value pending in a change that waits for a team carries, instead of a bare "changed"
+export const waitsFor = (who: string) => `waits for ${teamWords(who)}`;

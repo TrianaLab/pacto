@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { writtenSaid, waitsFor } from '../../data/changeFlow.ts';
+  import { pendingOf } from '../../data/write.ts';
   import { listOf, restCount, settingMatches, pendingIn } from '../../data/flows/counts.ts';
   import * as drafts from '../../data/draftStore.ts';
   import { may } from '../../kit/acting.ts';
@@ -90,6 +92,9 @@
   // changed settings, each with Remove from draft, then a fresh sign-in, and a person off team platform sends it to them
   // as a draft (kit/propose.ts), the same rule for the default approvers' chips as for every other setting
   const setFlow = createBlockFlow(() => [{ kind: 'settings', values: values() }], { propose: () => (proposing ? dec.who : '') });
+  // R7-08 (RC03): a change sent to a team waits for it, from the one write store (data/write.ts pendingOf), so the page
+  // never shows the values it holds as if they applied: the header keeps the version in force and each value says who it waits for
+  const waiting = $derived(setFlow.proposed || (pendingOf('settings:settings').find((x) => x.state === 'waits')?.who ?? ''));
   const reset = () => setFlow.reset();
   const set = (f: Field, raw: string | boolean) => { edits = { ...edits, [f.key]: parseInput(f, raw) }; reset(); };
   // Default approvers are owner-signer rules {name, issuer, subject}: a chip is the person the rule matches, and Add makes
@@ -193,11 +198,12 @@
   {:else}<span class="set-ro" id={id} aria-describedby="{id}-h">{setShow(it, x)}</span><small>it changes in the code, under Ask an agent</small>{/if}
 {/snippet}
 {#snippet row(it: SetItem)}{@const f = fields.get(it.key)}{@const x = valueAt(it.key, f, cur, host)}{@const id = 'set-' + it.key.replace(/\W+/g, '-')}{@const ch = pending.find(([k]) => k === it.key)}{@const lv = cur && !ch ? host[it.key] : undefined}
-  <div class="set-row" class:changed={!!ch} data-skey={it.key} hidden={!hit(it)}><div class="set-l"><b>{it.label}</b>{#if needsPerson(sensitive, it.key)}{' '}<span class="tag dash" title="An agent cannot change this setting alone: a second person approves it">a person approves it</span>{/if}{#if it.secret}{' '}<span class="tag">Secret reference</span>{/if}{#if ch}{' '}<span class="tag acc">changed</span>{/if}<span class="set-help" id="{id}-h">{it.help}</span><span class="set-meta"><span class="mono">{it.key}</span> · <span title={x ? x.tip : SRC}>{x ? x.src : 'not read'}</span>{#if ch}{' · '}was {show(ch[1])}{/if}</span></div>
+  <div class="set-row" class:changed={!!ch} data-skey={it.key} hidden={!hit(it)}><div class="set-l"><b>{it.label}</b>{#if needsPerson(sensitive, it.key)}{' '}<span class="tag dash" title="An agent cannot change this setting alone: a second person approves it">a person approves it</span>{/if}{#if it.secret}{' '}<span class="tag">Secret reference</span>{/if}{#if ch}{' '}<span class="tag acc" data-set-pill={waiting ? 'waits' : 'changed'}>{waiting ? waitsFor(waiting) : 'changed'}</span>{/if}<span class="set-help" id="{id}-h">{it.help}</span><span class="set-meta"><span class="mono">{it.key}</span> · <span title={x ? x.tip : SRC}>{x ? x.src : 'not read'}</span>{#if ch}{' · '}was {show(ch[1])}{/if}</span></div>
     <div class="set-c">{@render ctl(it, f, x, id)}{#if lv && x?.src === 'declared' && show(lv.v) !== show(x.v)}<p class="set-live" data-live-k={it.key}><span>live <b>{show(lv.v)}</b></span><span class="more" title={lv.tip}>read from the installation</span><span class="set-drift"><span class="g g-warn" aria-hidden="true">▲</span> drift: declared {show(x.v)}, live {show(lv.v)}</span>{#if !viewer}<span class="set-fix"><button type="button" class="btn sm" onclick={() => fixDrift()}>Fix: re-apply {show(x.v)}</button><button type="button" class="btn sm" onclick={() => f && setRaw(f, lv.v)}>Adopt live</button></span>{/if}</p>{/if}</div></div>
 {/snippet}
 
 <PageHeader title="Settings" owner={D.write && q.get('view') !== 'reader' ? PLATFORM : undefined} n="Who can do what, and how Pacto connects." code={codeSpec} ask={spec} {dels} tabs={{ items: TABS.map(([k, l]): [string, string, null, string] => [l, '#/settings/' + k, null, k]), cur: tab }}>{#snippet mid()}<SelfBanner version={cur ? ver : ''} {gitops} history={D.history.map((h) => ({ v: versionOf(h), signer: h.signer ?? '' }))} />{/snippet}</PageHeader>
+{#if waiting}<p class="callout warn" role="status" data-set-waits>{writtenSaid({ published: [{ ref: 'settings', draft: true }], unconfirmed: [], proposed: waiting })}. Until then version {ver} stays in force, and a value marked “{waitsFor(waiting)}” below is not applied yet.</p>{/if}
 <!-- R6-40: a draft is listed on the tab it belongs to (data/api/drafts.ts OWNER): agent access on Agents, settings on the rest -->
 <PendingDrafts page={tab === 'agents' ? '#/settings/agents' : '#/settings'} />
 {#if (!D.write && !proposing) || q.get('view') === 'reader'}<p class="callout warn" data-view-only>View only: you can read every setting and its code. {!D.write ? 'Changing them happens on a local dashboard, or with the command under Ask an agent.' : ''}{#if D.write} <a href={withQ(here, { view: '' })}>Back to the platform-admin view</a>{/if}</p>{/if}
