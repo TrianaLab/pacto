@@ -2187,6 +2187,7 @@ export interface components {
             whoMayAccept: string;
         };
         AcceptRefusal: {
+            agent?: string;
             cli: string;
             closest?: string;
             /**
@@ -2694,6 +2695,7 @@ export interface components {
             path: string[] | null;
         };
         "Block.Note": {
+            agent?: string;
             code: string;
             command?: string;
             message: string;
@@ -4044,6 +4046,7 @@ export interface components {
             version: string;
         };
         CreateServiceRefusal: {
+            agent?: string;
             /** @description Kept for compatibility and left empty: closest names the valid value or values */
             allowed?: string[] | null;
             cli: string;
@@ -4282,6 +4285,7 @@ export interface components {
             proposed?: string;
         };
         DeclareRefusal: {
+            agent?: string;
             cli: string;
             closest?: string;
             /**
@@ -5753,6 +5757,7 @@ export interface components {
             name: string;
         };
         DeliveryError: {
+            agent?: string;
             /** @description For a change that edits a published block (a plan, POST /api/block/drafts/plan and an ask's preview): the declarations of the revision it was planned on, its repository head when planned, what its review diffs declarations against */
             base?: string;
             /** @description With base: that revision's other files, by path, for each path files names: what its review diffs files against */
@@ -14508,6 +14513,7 @@ export interface components {
             status: string;
         };
         "Refusal.Refusal": {
+            agent?: string;
             cli: string;
             closest?: string;
             code: string;
