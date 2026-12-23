@@ -876,6 +876,12 @@ export function templateFiles(c: Canvas): { name: string; kind: string; text: st
   });
 }
 
+// R5-29 (RC09): the environments a found workload runs in, by the clusters Pacto saw it in: each environment whose Stages
+// run in one of them (a rung's places are <cluster>/<namespace>). The declare flow opens on the first, never on the
+// environment most services take.
+export const placedIn = (clusters: readonly string[] = [], rungs: readonly { name: string; places?: string[] }[] = []): string[] =>
+  rungs.filter((r) => (r.places ?? []).some((p) => clusters.includes(p.split('/')[0]))).map((r) => r.name);
+
 // R5-02 (RC08): what a golden-path start draws from the golden path's contract, read once by the start: each policy it
 // brings as a policy block beside the service (the configurations come from its published revision, boxesOf). Adds the
 // blocks to c and returns them; a contract with no policies adds none.

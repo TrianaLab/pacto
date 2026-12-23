@@ -56,7 +56,7 @@
   import { gpExpansion, declareSeed, type DeclareSeed } from '../../data/api/build.ts';
   import { GP_IS, builderHref, builderOrigin, type BuilderOrigin } from './arrives.ts';
   import { doorSaid } from '../../kit/doors.ts';
-  import { expandDeclare, routeCfg, uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, dependsOnly, connect, changesOf, loadCanvas, newDrafts, waitingDraft, saveCanvas, templateFiles, gpPolicies, plannedCode, sharedGwLine, backupLine, secretName, seqOf, draftMoved, rebase, sameJson, paletteOf, nameRank, svcGroupOrder, markPublished, codeOf, loadPos, savePos, scopeLayout, freeCell, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, blockedOf, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, withAttached, versionOf, upgradeSaid, templateName, serviceSchema, pickMatch, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, looseOf, titled, kindSaid, dnsWords, attachName, boxRunWords, otherSvcNote, attachDefaults, gatewayNote, routeApartCheck, connectWarn, routeWords, addressesOf, tunable, domainCheck, type GwFacts, type Where, issuerHint, defaultIssuer, blockCodeOf, prereqBlocks, standingPick, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
+  import { expandDeclare, routeCfg, uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, dependsOnly, connect, changesOf, loadCanvas, newDrafts, waitingDraft, saveCanvas, templateFiles, gpPolicies, placedIn, plannedCode, sharedGwLine, backupLine, secretName, seqOf, draftMoved, rebase, sameJson, paletteOf, nameRank, svcGroupOrder, markPublished, codeOf, loadPos, savePos, scopeLayout, freeCell, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, blockedOf, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, withAttached, versionOf, upgradeSaid, templateName, serviceSchema, pickMatch, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, looseOf, titled, kindSaid, dnsWords, attachName, boxRunWords, otherSvcNote, attachDefaults, gatewayNote, routeApartCheck, connectWarn, routeWords, addressesOf, tunable, domainCheck, type GwFacts, type Where, issuerHint, defaultIssuer, blockCodeOf, prereqBlocks, standingPick, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
   import { guardLeave, pathOf, adoptHref, type Route } from '../../router.ts';
 
   // svc: the service it edits ('' at Build > Build a service until one is picked or started); embedded: drawn inside the
@@ -71,8 +71,6 @@
   // service page it took away, so an Edit's origin is Services)
   const origin = $derived(embedded ? (['Services', '#/?group=domain'] as const) : builderOrigin(qp.get('from')));
   // the intent the door opened it with, named last in the trail
-  // R5-27 (RC25): from the door's intent alone (kit/doors.ts doorSaid), with the service once one is picked
-  const intentSaid = $derived(doorSaid(qp, scope, embedded));
   // what it reads once: the platform map (its environments), the catalog, the kernel's attach pairs, each published
   // service's reference and owner
   let map = $state<PlatformMap | null>(null), cat = $state<Catalog | null>(null), pairs = $state<AttachPair[] | null>(null);
@@ -110,6 +108,8 @@
   const envs = $derived(map?.rungs ?? []);
   // the service it edits, by name: the door's, or the one picked or started here
   let scope = $state('');
+  // R5-27 (RC25): from the door's intent alone (kit/doors.ts doorSaid), with the service once one is picked
+  const intentSaid = $derived(doorSaid(qp, scope, embedded));
   // only a new door moves it: the page reads again on every live tick with the same svc, which must never reset a service
   // started here (cold test 1 B7)
   let door: string | undefined;
@@ -551,6 +551,12 @@
   // name) opens one declare flow: the full proposed contract read once (declareSeed) and expanded once into the draft
   // (expandDeclare), so the bottom line, the Owner field, the drawing, Code and Review all read the same owner, calls,
   // data stores and the environments it already runs in
+  // R5-29: ?declare=1 naming no workload opens the same declare flow on its first step: a workload start that lists the
+  // workloads Pacto found, each opening the flow seeded with its proposed contract
+  $effect(() => {
+    if (qp.get('declare') !== '1' || qp.get('adopt') || me || scope || !read || !cat || !can || once.has('declare')) return;
+    untrack(() => { once.add('declare'); drop('declare'); newStart('workload'); });
+  });
   $effect(() => {
     const a = qp.get('adopt'); if (!a || me || scope || !read || !cat || once.has('adopt:' + a)) return;
     untrack(() => { once.add('adopt:' + a); drop('adopt'); drop('name'); void declareSeed(a, qp.get('name') ?? '').then(startDeclare); });
@@ -916,6 +922,8 @@
   function startDeclare(seed: DeclareSeed) {
     if (me || !can) return;
     let n: CNode | undefined;
+    // R5-29: a workload no deployment places is placed by the clusters Pacto saw it in
+    if (!seed.observed.length) seed = { ...seed, observed: placedIn(seed.clusters, map?.rungs ?? []) };
     edit(() => { n = expandDeclare(c, seed, (d) => offs.some((o) => o.n === d), actor().teams[0] ?? ''); });
     scope = n!.name; c.scope = n!.name; keep(); sel = n!.id; tab = 'settings'; startMenu = false;
     const calls = c.edges.filter((e) => e.kind === 'dep' && e.from === n!.id).map((e) => node(c, e.to)?.name ?? ''), uses = c.nodes.filter((x) => x.id.startsWith(`use:${n!.name}:`)).map((x) => x.name);

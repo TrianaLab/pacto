@@ -224,3 +224,26 @@ describe('every builder door carries its intent and origin (R5-27, RC25)', () =>
     expect(BUILD_GOALS.gate[1]).toBe('#/build/path?focus=new:gate');
   });
 });
+
+// R5-29 (RC09): every declare door is the one declareDoor: the router's adoptHref, a found service's page link and the
+// Declare control of a service; ?declare=1 naming no workload opens the flow's workload start, and a workload no deployment
+// places opens on the environment whose Stages run in its cluster
+import { declareDoor as _dd } from '../../kit/doors.ts';
+import { placedIn as _pi } from './canvas.ts';
+import { declareHref as _deh } from '../../data/api/entity.ts';
+describe('one declare door (R5-29, RC09)', () => {
+  it('the router, the found service page and kit/Declare all open declareDoor', () => {
+    expect(_adopt('invoices')).toBe(_dd('invoices'));
+    expect(_deh({ name: 'legacy-billing', key: 'k8s:c1/shop/Deployment/legacy-billing' })).toBe(_dd('shop/Deployment/legacy-billing', { name: 'legacy-billing' }));
+    const decl = _rf(_j(__dirname, '../../kit/Declare.svelte'), 'utf8');
+    expect(decl).toMatch(/kind === 'service' && !fromDraft && !supersedes\) \{ location\.hash = declareDoor\(name\)/);
+    const sb = _rf(_j(__dirname, 'ServiceBuilder.svelte'), 'utf8');
+    expect(sb, '?declare=1 alone opens the workload start').toMatch(/qp\.get\('declare'\) !== '1'[\s\S]{0,200}newStart\('workload'\)/);
+    expect(_ds(new URLSearchParams('declare=1'))).toBe('Describe a running workload in a contract');
+  });
+  it('places a found workload in the environment whose Stages run in its cluster', () => {
+    const rungs = [{ name: 'test', places: ['c-test/shop'] }, { name: 'production', places: ['c1/shop'] }];
+    expect(_pi(['c1'], rungs)).toEqual(['production']);
+    expect(_pi([], rungs)).toEqual([]);
+  });
+});

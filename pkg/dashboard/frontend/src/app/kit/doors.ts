@@ -33,6 +33,7 @@ export function doorSaid(q: URLSearchParams, scope = '', inPlace = false): strin
   const to = scope ? (inPlace ? '' : ` to ${scope}`) : ' to a service', inS = scope && !inPlace ? ` in ${scope}` : '';
   const g = (k: string) => q.get(k) ?? '';
   if (g('declare') && g('adopt')) return `Describe ${(g('name') || g('adopt')).split('/').pop()} in a contract`;
+  if (g('declare')) return 'Describe a running workload in a contract';
   if (g('gp')) return `Start a service from ${g('gp')}`;
   if (g('add')) return `Add ${g('add')}${to}`;
   if (g('find')) return `Add a ${g('find')}${to}`;
@@ -42,6 +43,9 @@ export function doorSaid(q: URLSearchParams, scope = '', inPlace = false): strin
   if (g('focus')) return `Change ${g('focus')}${inS}`;
   return scope ? (inPlace ? 'Edit' : `Change ${scope}`) : NEW_SERVICE_WORD;
 }
+// declareDoor (RC09): the one declare door, a found service's or workload's Describe it in a contract: the builder's
+// declare mode seeded with its proposed contract (router adoptHref, kit/Declare for a service and every page link here)
+export const declareDoor = (service: string, rest: Record<string, string> = {}) => builderHref({ adopt: service, ...rest, declare: '1' }, `service:${rest.name || service}`);
 // builderOrigin: the origin a builder address names, as [label, href]; a service's Edit returns to the service page
 export function builderOrigin(from: string | null | undefined, svc = ''): readonly [string, string] {
   const s = svc || (from?.startsWith('service:') ? from.slice(8) : '');

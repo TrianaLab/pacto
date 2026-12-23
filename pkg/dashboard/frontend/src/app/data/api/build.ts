@@ -167,7 +167,9 @@ export async function gpExpansion(name: string): Promise<GpExpansion> {
 // contract here once: the workload, the owner a source proposes, every dependency Pacto saw and the environments where it
 // was seen running. expandDeclare (canvas.ts) puts it into the draft every surface reads.
 // adopt: a service's name, or the workload's namespace/kind/name (then name is the service's name)
-export type DeclareSeed = { name: string; workload: string; owner: string; deps: string[]; observed: string[] };
+// clusters: the clusters Pacto saw the workload in (its key's and the declare read's), which place it in an environment
+// when no deployment names one (R5-29: the builder opens on the environment where it runs, never the usual one)
+export type DeclareSeed = { name: string; workload: string; owner: string; deps: string[]; observed: string[]; clusters?: string[] };
 export async function declareSeed(adopt: string, name = ''): Promise<DeclareSeed> {
   const { resolve, detail } = await import('./entity.ts');
   const { api } = await import('../../../lib/api.ts');
@@ -181,5 +183,5 @@ export async function declareSeed(adopt: string, name = ''): Promise<DeclareSeed
   const [d, plan] = await Promise.all([detail('service', key).catch(() => null), api.fleetDeclare({ serviceKey: key }).then((x) => x.plan ?? null, () => null)]);
   const deps = (d as { service?: { deployments?: { items?: { environment?: string }[] } } } | null)?.service?.deployments?.items ?? [];
   const own = plan?.fields?.find((f) => f.field === 'service.owner')?.value ?? '';
-  return { name: nm, workload, owner: own.includes(':') ? own.split(/:(.*)/s)[1] : own, deps: (plan?.ranges ?? []).map((x) => x.dependency), observed: [...new Set(deps.map((t) => envName(t.environment ?? '')).filter(Boolean))] };
+  return { name: nm, workload, owner: own.includes(':') ? own.split(/:(.*)/s)[1] : own, deps: (plan?.ranges ?? []).map((x) => x.dependency), observed: [...new Set(deps.map((t) => envName(t.environment ?? '')).filter(Boolean))], clusters: [...new Set([k[0], plan?.cluster].filter((x): x is string => !!x))] };
 }

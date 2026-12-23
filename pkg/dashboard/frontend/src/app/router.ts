@@ -4,7 +4,7 @@
 import type { Component } from 'svelte';
 import { frame } from './data/frame.svelte.ts';
 import { BUILD_GOALS } from './kit/vocab.ts';
-import { builderHref, compareHref } from './kit/doors.ts';
+import { builderHref, compareHref, declareDoor } from './kit/doors.ts';
 
 export type Route = { path: string; seg: string[]; query: URLSearchParams };
 // audit r3 W33 (RC25): no page folds the sidebar on its own: every builder door keeps the shell as the person left it, so
@@ -112,7 +112,7 @@ export const startHref = (goldenPath: string) => builderHref({ gp: goldenPath },
 // Describe it in a contract, on a service nobody declared, adopts its running workload in the same builder (D3, maintainer
 // 2026-12-17): Build a service, started from that workload and named after it; audit r3 W17 (RC09): the declare intent is
 // kept (declare=1), so the builder opens as the declare flow and returns to the service's page
-export const adoptHref = (service: string, rest: Record<string, string> = {}) => builderHref({ ...rest, adopt: service, declare: '1' }, `service:${service}`);
+export const adoptHref = declareDoor;
 export const pathOf = (hash = location.hash) => hash.replace(/^#/, '').split('?')[0] || '/';
 const queryOf = (hash = location.hash) => new URLSearchParams(hash.includes('?') ? hash.slice(hash.indexOf('?') + 1) : '');
 // The page an address shows: tabs of one page are one page, so changing tab keeps the page mounted.
