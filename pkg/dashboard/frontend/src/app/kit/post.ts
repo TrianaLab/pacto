@@ -5,6 +5,7 @@
 import { curSel } from './selection.ts';
 import { withQ, pathOf } from './kit.ts';
 import { humanText, human } from './human.ts';
+import { settingSaid } from '../data/refusal.ts';
 
 // Any text the CSS cuts with an ellipsis gets its full text as a title, at whatever width it renders (one rule for every list, card and table)
 let ELLIPSIS_SEL: string | null = null;
@@ -185,8 +186,10 @@ const humanizeNode = (n: Node) => {
   if (t.trim().length < 3 || !/[a-z][A-Z]|\d[hms]\b|[Aa]pplication\/|UTC|oidc:|agent:|apiserver|sha256:|run pacto |\(`?pacto |\.[a-z]+[A-Z]/.test(t) || n.parentElement?.closest(RAW)) return;
   // a command a server's sentence names ('… and run pacto ci') is Ask an agent's, never page copy
   const h = humanText(t).replace(/\bapiserver\b/gi, 'API server').replace(/,? (?:and |then )?run `?pacto [a-z][^.;`)\n]*`?/g, ' (Ask an agent has the command)').replace(/ ?\(`?pacto [a-z][^)`]*`?\)/g, '')
-    // a dotted key with a camelCase part (spec.kubeConfig) reads as its last part in words
-    .replace(/(?<![\w/.-])[a-z]+(?:\.[a-z][A-Za-z]*)*\.[a-z]+[A-Z][A-Za-z]*(?![\w-])/g, (k) => human(k));
+    // a dotted key with a camelCase part reads as the setting it is (delivery.breakGlass.enabled: the Emergency access
+    // setting, data/refusal.ts settingSaid), else as its last part in words (spec.kubeConfig: kube config); the whole key
+    // is read, never a camelCase part of it
+    .replace(/(?<![\w/.-])[a-z][A-Za-z0-9]*(?:\.[a-z][A-Za-z0-9]*)+(?![\w-])/g, (k) => (/[A-Z]/.test(k) ? settingSaid(k) || human(k.split('.').filter((x) => x !== 'enabled').pop()!) : k));
   if (h !== t) n.nodeValue = h;
 };
 export function humanizeText(root: Node = document.body) {

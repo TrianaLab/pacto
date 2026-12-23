@@ -30,7 +30,8 @@ export type Values = Record<string, readonly string[]>;
 // missing: the object check (W30, RC24): given what load read, the object the address names that is not there, with the
 // section it lives in; RenderView then draws the one NotFound (kit/NotFound.svelte) instead of the view, so no page draws a
 // not-found of its own or a bogus id as a real object in state unknown.
-export type Missing = { kind: string; name: string; back?: [string, string] };
+// add: [label, address] of the step that creates what is missing, when the parent exists (a service with no such database)
+export type Missing = { kind: string; name: string; back?: [string, string]; add?: [string, string] };
 export type Page<P extends Record<string, any> = any> = { match: (r: Route) => boolean; load?: (r: Route) => Promise<Omit<P, 'route'>>; view: Component<P>; values?: Values; missing?: (props: any, r: Route) => Missing | null };
 export const page = <P extends Record<string, any>>(p: { match: (r: Route) => boolean; load?: (r: Route) => Promise<NoInfer<Omit<P, 'route'>>>; view: Component<P>; values?: Values; missing?: (props: NoInfer<Omit<P, 'route'>>, r: Route) => Missing | null }): Page => p as Page;
 // badValues: the keys of q whose value the page's declared values do not hold, each with the values it takes

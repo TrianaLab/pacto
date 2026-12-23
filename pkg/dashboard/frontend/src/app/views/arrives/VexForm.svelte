@@ -40,8 +40,8 @@
 <h3 class="h4">{mode === 'add' ? 'Download a VEX document' : mode === 'update' ? `A new status for ${target?.service}` : `A withdrawal for ${target?.service}`}{#if mode !== 'add'} <button type="button" class="btn sm" onclick={() => start('add')}>Download a new one instead</button>{/if}</h3>
 <div class="form" data-vexform={mode}>
   {#if mode === 'add'}<label class="fld"><span>Service</span><select data-vexsvc="1" bind:value={svc} onchange={() => (saved = '')}>{#each svcs as it (it.service)}<option value={it.service}>{it.service}</option>{/each}</select></label>{/if}
-  <label class="fld"><span>Status</span><select data-vexstatus="1" bind:value={status} onchange={() => (saved = '')}>{#each STATUS[mode] as s (s)}<option value={s}>{s}</option>{/each}</select></label>
-  {#if status === 'not_affected'}<label class="fld"><span>Justification</span><select data-vexjust="1" bind:value={just} onchange={() => (saved = '')}>{#each JUST as j (j)}<option value={j}>{j}</option>{/each}</select></label>{/if}
+  <label class="fld"><span>Status</span><select data-vexstatus="1" bind:value={status} onchange={() => (saved = '')}>{#each STATUS[mode] as s (s)}<option value={s}>{human(s)}</option>{/each}</select></label>
+  {#if status === 'not_affected'}<label class="fld"><span>Justification</span><select data-vexjust="1" bind:value={just} onchange={() => (saved = '')}>{#each JUST as j (j)}<option value={j}>{human(j)}</option>{/each}</select></label>{/if}
   <label class="fld"><span>{status === 'not_affected' ? "The owner's reason, in their words" : 'Notes (optional)'}</span><textarea data-vexwhy="1" bind:value={why} oninput={() => (saved = '')} maxlength="500" rows="2"></textarea></label>
 </div>
 <details class="md"><summary>{file}</summary><pre class="code">{doc}</pre></details>

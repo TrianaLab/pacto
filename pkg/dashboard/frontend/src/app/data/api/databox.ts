@@ -529,6 +529,15 @@ export async function dataClaims(offerings: readonly string[]): Promise<Set<stri
   const fs = await Promise.all([...new Set(offerings)].map(async (o) => [o, await familyOf(o, true).catch(() => '')] as const));
   return new Set(fs.filter(([, f]) => DATA.includes(f ?? '')).map(([o]) => o));
 }
+// claimedData (round 3 W19, RC49): the data offerings a service claims through its dependencies, the claims the service
+// page lists under Data beside its stores (U08); My requests reads it with storesOf, so a request is listed whether or not
+// its configuration exists yet. [] when Pacto cannot read the service.
+export async function claimedData(service: string): Promise<string[]> {
+  const d = await serviceOf(service).catch(() => null);
+  if (!d || d.entity.kind !== 'service') return [];
+  const key = d.entity.key, rel = (d as { service: { relationships?: { items?: { relation?: string; from?: { key?: string }; to?: { offering?: string } }[] | null } } }).service.relationships?.items ?? [];
+  return [...(await dataClaims(rel.filter((r) => r.relation === 'dependency' && r.from?.key === key && r.to?.offering).map((r) => r.to!.offering!)))];
+}
 export const dataOfferings = (stores: readonly Store[]) => new Set(stores.flatMap((s) => [s.offering, ...(s.backup ? [s.backup.offering] : []), ...(s.attached ?? []).map((a) => a.offering)]));
 // cold test 14 C5, 15: the one rule for a box that keeps no backup is the server's (fleet keepsNoBackup): its offering keeps
 // backups, no backup policy is attached and it records its changes in no bucket. The Backups answer says it (noBackup) and

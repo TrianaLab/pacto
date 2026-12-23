@@ -47,7 +47,7 @@ const geometry = (page: Page) => page.evaluate(() => {
 const counter = () => { let n = 0; return { n: () => n, click: async (l: ReturnType<Page['locator']>) => { n++; await l.click(); } }; };
 // payments-webhooks: team payments (the demo's Alice), running in test, calling payments-worker and using no offering yet
 const SVC = 'payments-webhooks', ENV = 'test';
-const BUILD = `#/build/service/${SVC}?env=${ENV}`;
+const BUILD = `#/services/${SVC}?edit=1&env=${ENV}`; // the one builder address (kit/doors.ts builderHref)
 const ready = async (page: Page) => { await expect(named(page, SVC)).toBeVisible({ timeout: 30_000 }); };
 
 test.describe('UC-SERVICE-BUILD', () => {

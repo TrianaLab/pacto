@@ -34,7 +34,8 @@ test.describe('UC-AUDIT', () => {
 
 test.describe('UC-BACKUP', () => {
   test('[UC-BACKUP] edge: U40 a restore impact names the service once', async ({ page }) => {
-    await open(page, '#/services/subscriptions/data/database');
+    // Lena is on team billing, which operates subscriptions (one permission result, W03)
+    await open(page, '#/services/subscriptions/data/database', { as: 'lena' });
     await view(page).locator('[data-db-backups] [data-db-restore]').click();
     const kv = page.locator('[role=dialog] .kv dd').first();
     await expect(kv).toContainText('Restoring database', { timeout: 20_000 });
@@ -313,7 +314,9 @@ test.describe('UC-OFFER-ACCEPT', () => {
     await expect(owner, 'your own team first').not.toHaveValue('');
     const teams = await d.locator('[data-entity-fld="team"] + datalist option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
     expect(teams.length, 'it lists the teams').toBeGreaterThan(1);
+    // a field says it is invalid once it is left (round 3 W15, use:form), never while it is typed
     await owner.fill('no-such-team-e2e');
+    await owner.blur();
     await expect(d.locator('[data-code="ArgumentInvalid"]')).toContainText('No team is called no-such-team-e2e');
     await expect(d.locator('[data-declare-plan]'), 'nothing is planned for a team that does not exist').toBeDisabled();
     await owner.fill(teams[0]);

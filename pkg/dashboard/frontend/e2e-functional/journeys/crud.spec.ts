@@ -931,7 +931,7 @@ const vexDownloads = async (page: Page, text: RegExp) => {
   expect(dl.suggestedFilename()).toBe('cve-2026-48213.openvex.json');
   const body = await readFile(await dl.path(), 'utf8');
   expect(body, 'the document names the advisory and the status').toMatch(text);
-  await expect(d.locator('[role=status]').filter({ hasText: 'pacto ci scan attaches it' })).toBeVisible();
+  await expect(d.locator('[role=status]').filter({ hasText: 'the next CI scan attaches it' })).toBeVisible();
 };
 test.describe('CRUD: VEX statements', () => {
   test('[UC-SECURITY-LENS] happy: Download a VEX document saves the vex/ document pacto ci scan attaches', async ({ page }) => {

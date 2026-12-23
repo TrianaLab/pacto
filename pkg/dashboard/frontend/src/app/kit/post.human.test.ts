@@ -19,6 +19,10 @@ describe('humanizeText', () => {
     document.body.innerHTML = '<p id="p">approve or remove it (pacto cluster list) now; it sets spec.kubeConfig. Application/vnd.oci.image.manifest.v1+jsons</p>';
     humanizeText();
     expect(t('p')).toBe('approve or remove it now; it sets kube config. OCI image manifests');
+    // the whole dotted key is read, never a camelCase part of it ('delivery break glass.enabled')
+    document.body.innerHTML = '<p id="k">break-glass is off in this installation (delivery.breakGlass.enabled)</p>';
+    humanizeText();
+    expect(t('k')).toBe('break-glass is off in this installation (the Emergency access setting)');
     document.body.innerHTML = '<p id="s">Application/spdx+jsons</p>';
     humanizeText();
     expect(t('s')).toBe('SPDX SBOMs');

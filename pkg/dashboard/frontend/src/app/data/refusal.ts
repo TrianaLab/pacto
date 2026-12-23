@@ -45,6 +45,9 @@ const WORDS: [RegExp, string, (r: RefusalLike) => Next][] = [
 const configKey = (m: string) => m.match(/\b[a-z][a-zA-Z0-9]*(?:\.[a-z][a-zA-Z0-9]*)+\b/g)?.find((k) => /[A-Z]/.test(k)) ?? '';
 // ponytail: the settings people meet in a refusal; any other key reads in words
 const SETTING_LABEL: Record<string, string> = { 'delivery.breakGlass.enabled': 'Emergency access', 'delivery.breakGlass.windowMinutes': 'Emergency access window' };
+// settingSaid: a configuration key a sentence names, as the setting it is in Settings ('the Emergency access setting'); ''
+// for a key that is no setting. The refusal sentence and the render-time humanizer (kit/post.ts) both read it.
+export const settingSaid = (key: string) => (SETTING_LABEL[key] ? `the ${SETTING_LABEL[key]} setting` : '');
 const settingLabel = (k: string) => SETTING_LABEL[k] ?? words(k.split('.').filter((x) => x !== 'enabled').pop() ?? k);
 // a failure that is no refusal (the network, a 5xx): one sentence, never the transport's own words
 const NO_REFUSAL = /^(CallFailed|Unknown|\d+)$/;
@@ -58,7 +61,7 @@ const BRAND = new Set(['GitHub', 'GitLab', 'JavaScript', 'TypeScript', 'PagerDut
 const CONFIG_KEY = /\b(?:the installation's )?[a-z][a-zA-Z0-9]*(?:\.[a-z][a-zA-Z0-9]*)+\b/g;
 const clean = (m: string, code: string) => m
   .split(code || '\u0000').join('')
-  .replace(CONFIG_KEY, (k) => { if (!/[A-Z]/.test(k)) return k; const key = k.replace(/^the installation's /, ''); return SETTING_LABEL[key] ? `the ${SETTING_LABEL[key]} setting` : `the ${words(key.split('.').filter((x) => x !== 'enabled').pop()!)} list`; })
+  .replace(CONFIG_KEY, (k) => { if (!/[A-Z]/.test(k)) return k; const key = k.replace(/^the installation's /, ''); return settingSaid(key) || `the ${words(key.split('.').filter((x) => x !== 'enabled').pop()!)} list`; })
   .replace(/\(\s*(the [^()]+ setting)\s*\)/g, '($1)')
   .replace(/\b[A-Z][A-Z0-9]*_[A-Z0-9_]*[A-Z0-9]\b:?/g, '')
   .replace(/\b[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]+)+\b:?/g, (w) => (BRAND.has(w.replace(/:$/, '')) ? w : ''))

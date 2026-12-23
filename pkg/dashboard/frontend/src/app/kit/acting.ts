@@ -88,7 +88,9 @@ export function installActing() {
 //   contact         the action takes no draft (a decision, an operation): the owning team is contacted
 // who: the team that may act; WhoCan names its members. The rule underneath is lib/session.svelte.ts accessOf.
 // Verb: what an action does to its object. 'local' acts on the page alone (a form step, a plan, a copy): no permission.
-export const VERBS = ['publish', 'edit', 'own', 'declare', 'create', 'decide', 'operate', 'grant', 'remove', 'local'] as const;
+// request: ask the owning team to run an operation they decide (a restore or a backup of another team's data box: the
+// operation is held for its owners, cold test r7 B1), which anyone who may act may ask and a view-only person or an agent may not
+export const VERBS = ['publish', 'edit', 'own', 'declare', 'create', 'decide', 'operate', 'request', 'grant', 'remove', 'local'] as const;
 export type Verb = (typeof VERBS)[number];
 // Want: an action on an object, by the team that owns it ('' when Pacto reads no owner: the server decides)
 export type Want = { owner: string; verb: Verb; what?: string } | 'local';
@@ -102,6 +104,7 @@ export function mayOf(s: Session | null, c: DeliveryCaller | null, want: Want, l
   if (a.may === 'change') return { allowed: true, why: '', who: a.who, ask: '' };
   if (a.may === 'view') return { allowed: false, why: a.why.startsWith('Pacto is still') ? a.why : `You have view-only access: team ${a.who} can ${want.verb === 'local' ? 'act' : want.verb} ${what}.`, who: a.who, ask: a.why.startsWith('Pacto is still') ? '' : 'access-request' };
   const agent = actorOf(s, c).agent;
+  if (want.verb === 'request' && !agent) return { allowed: true, why: '', who: a.who, ask: '' };
   if (DRAFTS.has(want.verb)) return { allowed: false, why: agent ? a.why : `Only team ${a.who} can ${want.verb} ${what}: your change goes to them as a draft they review.`, who: a.who, ask: 'draft' };
   return { allowed: false, why: agent ? 'Agents propose; a person decides.' : `Only team ${a.who} can ${want.verb === 'decide' ? 'decide' : 'operate'} ${what}.`, who: a.who, ask: 'contact' };
 }

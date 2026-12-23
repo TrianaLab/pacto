@@ -131,7 +131,7 @@
   {#if error}
     <div class="empty" data-page-error><b>This page could not load.</b><LoadError f={error} {retry} /></div>
   {:else if gone}
-    {#await NotFound() then N}<N.default kind={gone.kind} name={gone.name} back={gone.back} />{/await}
+    {#await NotFound() then N}<N.default kind={gone.kind} name={gone.name} back={gone.back} add={gone.add} />{/await}
   {:else if view}
     {@const View = view}
     <!-- the way back of the one drill-down pattern, above whichever page a figure, an event or a count opened; its

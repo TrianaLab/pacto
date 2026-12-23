@@ -588,7 +588,13 @@ export type MyRequest = { svc: string; offering: string; name: string; status: s
 export async function myRequests(): Promise<MyRequest[] | null> {
   const mine = await myServices().catch(() => null);
   if (!mine) return null;
-  const { storesOf } = await import('./databox.ts');
-  const rows = await Promise.all([...mine].slice(0, 40).map(async (svc) => ((await storesOf(svc).catch(() => null)) ?? []).map((b): MyRequest => ({ svc, offering: b.offering, name: b.name, status: b.status, tone: b.tone, href: requestResultHref(svc, b.offering) }))));
+  const { storesOf, claimedData, dataOfferings } = await import('./databox.ts');
+  // each store, and each data offering it claims with no store yet (the service page's Data section, U08)
+  const rows = await Promise.all([...mine].slice(0, 40).map(async (svc) => {
+    const [stores, claimed] = await Promise.all([storesOf(svc).catch(() => null).then((x) => x ?? []), claimedData(svc)]);
+    const has = dataOfferings(stores);
+    return [...stores.map((b): MyRequest => ({ svc, offering: b.offering, name: b.name, status: b.status, tone: b.tone, href: requestResultHref(svc, b.offering) })),
+      ...claimed.filter((o) => !has.has(o)).map((o): MyRequest => ({ svc, offering: o, name: o, status: 'claimed, no configuration yet', tone: 'wait', href: requestResultHref(svc, o) }))];
+  }));
   return rows.flat().sort((a, b) => a.svc.localeCompare(b.svc) || a.name.localeCompare(b.name));
 }
