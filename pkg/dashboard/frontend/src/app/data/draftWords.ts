@@ -10,7 +10,9 @@ const what = (d: Pick<Draft, 'kind' | 'name'>) => `${d.kind}${d.name ? ' ' + d.n
 // its credit names who planned it, and says agent only when an agent did.
 const fieldWord = (f: string) => inSentence(labelOf(f.replace(/^service\./, '').split('.')[0]));
 // A draft planned on no published revision (no baseDigest) starts its block: it is named new, per instance (audit r2 V05, RC47).
-export function draftTitle(d: Pick<Draft, 'kind' | 'name' | 'fields' | 'baseDigest'>): string {
+// R5-02 (RC08): a new service started from a golden path lists as the service it makes (the server's kind and origin)
+export function draftTitle(d: Pick<Draft, 'kind' | 'name' | 'fields' | 'baseDigest'> & { origin?: string }): string {
+  if (d.origin) return `New ${what(d)} from the golden path ${d.origin}`;
   const ws = [...new Set((d.fields ?? []).map(fieldWord))];
   if (ws.length && !d.baseDigest) return `New ${what(d)}`; // a create shows its fields in its review, never as an edit's
   return ws.length ? `Change ${andList(ws)} of ${what(d)}` : what(d);

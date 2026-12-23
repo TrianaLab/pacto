@@ -40,6 +40,10 @@ describe('agent drafts in Needs you', () => {
     expect(draftHref({ kind: 'offering', name: 'pg' })).toBe('#/build/offer/pg');
     expect(draftHref({ kind: 'something-new', name: 'x' })).toBe('#/build');
     expect(draftHref({ kind: 'adapter', name: 'pg' })).toBe('#/adapters/pg');
+    // R5-02: a new service started from a golden path is listed on Build, where Withdraw and Review and publish are
+    expect(draftHref({ kind: 'service', name: 'payout-notify', origin: 'http-service' })).toBe('#/build');
+    const { draftTitle } = await import('../draftWords.ts');
+    expect(draftTitle({ kind: 'service', name: 'payout-notify', origin: 'http-service' })).toBe('New service payout-notify from the golden path http-service');
     expect(draftKindsAt('#/settings').sort()).toEqual(['agent-access', 'settings']);
     expect(draftKindsAt('#/sources')).toEqual(['source']);
     expect(draftKindsAt('#/build')).toEqual([]);

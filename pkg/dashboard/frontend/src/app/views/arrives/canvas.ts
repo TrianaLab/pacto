@@ -41,6 +41,9 @@ export type CNode = {
   changed?: boolean;
   // what a golden path brings: drawn with the draft it starts, written by the golden path's start, never planned here
   tmpl?: string;
+  // R5-02 (RC08): a policy the golden path brings (its reference): drawn as a policy beside the service, in the contract the
+  // start generates, never a configuration
+  policy?: string;
   // a block that produces an address: the public address set here in each environment, by environment (r5 B4)
   hosts?: Record<string, string>;
 };
@@ -814,27 +817,45 @@ export function toYaml(v: unknown, ind = ''): string {
 // The canvas draft as the Code view shows it: each change as YAML, and the CLI and MCP calls that plan and publish the
 // same set
 // made: the files a start generates beside its change (templateFiles), listed after the changes
+// R5-02 (RC08): the object a change makes, the one rule every builder surface names a change by (Code's files, its CLI and
+// agent lines, Review): the kernel plans a new service from a golden path as kind golden-path with start golden_path, but
+// what it makes is a service from that golden path, never a golden path named after the service. The server's draft
+// listing reads the same rule (pkg/dashboard objectOf), so Delivery says it too.
+export const gpName = (ref: string) => ref.replace(/^oci:\/\//, '').split('@')[0].replace(/:[^/:]*$/, '').split('/').pop() ?? ref;
+export function objectOf(c: Pick<BlockChangeBody, 'kind' | 'name' | 'start'>): { kind: string; name: string; origin: string; said: string } {
+  const ref = (c.start as { golden_path?: string } | undefined)?.golden_path, name = c.name ?? '';
+  if (c.kind === 'golden-path' && ref) { const g = gpName(ref); return { kind: 'service', name, origin: g, said: `service ${name} from the golden path ${g}` }; }
+  return { kind: c.kind, name, origin: '', said: `${c.kind}${name ? ' ' + name : ''}` };
+}
+const fileOf = (c: BlockChangeBody, i: number) => `${String(i + 1).padStart(2, '0')}-${objectOf(c).kind}-${c.name ?? 'block'}.yaml`;
+// a change's CLI and agent call, each under a line that names what it makes in service terms (R5-02): the call itself is the
+// one the kernel takes, so it runs as written
+const makesLine = (c: BlockChangeBody, i: number) => (objectOf(c).origin ? `# plan ${i + 1}: a new ${objectOf(c).said}\n` : '');
 export function codeOf(name: string, cs: readonly BlockChangeBody[], made: readonly { name: string; kind: string; text: string }[] = []): { title: string; ref: string; cmd: string; mcp: string; files: { name: string; kind: string; text: string }[] } {
-  // audit r3 W18: what a golden path generates comes first, and its change is named as the service it creates, never as a
-  // golden path named after the service
-  const fname = (c: BlockChangeBody, i: number) => `${String(i + 1).padStart(2, '0')}-${c.kind === 'golden-path' ? `service-${c.name}-from-a-golden-path` : `${c.kind}-${c.name ?? 'block'}`}.yaml`;
-  const files = [...made, ...cs.map((c, i) => ({ name: fname(c, i), kind: c.kind === 'golden-path' ? `creates service ${c.name} from a golden path` : `${c.kind} change`, text: toYaml(c) }))];
-  const plans = cs.map((c, i) => `pacto block plan ${c.kind}/${c.name}${c.start ? ` --start '${JSON.stringify(c.start)}'` : ''}${c.edit ? ` --set '${JSON.stringify(c.edit)}'` : ''} -o json > plan-${i + 1}.json`);
+  // audit r3 W18: what a golden path generates comes first, and its change is named as the service it creates
+  const files = [...made, ...cs.map((c, i) => ({ name: fileOf(c, i), kind: objectOf(c).origin ? `creates ${objectOf(c).said}` : `${c.kind} change`, text: toYaml(c) }))];
+  const plans = cs.map((c, i) => `${makesLine(c, i)}pacto block plan ${c.kind}/${c.name}${c.start ? ` --start '${JSON.stringify(c.start)}'` : ''}${c.edit ? ` --set '${JSON.stringify(c.edit)}'` : ''} -o json > plan-${i + 1}.json`);
   const cmd = cs.length ? [...plans, `pacto block publish ${cs.map((_, i) => `--plan plan-${i + 1}.json`).join(' ')} --change-set <id>`].join('\n') : 'pacto block plan <kind>/<name>';
   // cold test 8 C22: the agent call is the same object as the YAML, laid out to read, never one line cut off
-  const mcp = cs.length ? `${cs.map((c) => `pacto_block_plan ${JSON.stringify(c, null, 2)}`).join('\n')}\npacto_block_publish {"intent_digests": [...], "change_set": "<id>"}` : 'pacto_block_plan';
+  const mcp = cs.length ? `${cs.map((c, i) => `${makesLine(c, i)}pacto_block_plan ${JSON.stringify(c, null, 2)}`).join('\n')}\npacto_block_publish {"intent_digests": [...], "change_set": "<id>"}` : 'pacto_block_plan';
   return { title: `Build ${name}`, ref: '', cmd, mcp, files: files.length ? files : [{ name: 'changes.yaml', kind: 'draft', text: '# No changes yet: every change you make to the service appears here as its block change.' }] };
 }
 
 // R4-06 (RC08): once Pacto planned the draft, Code shows what the plan generates, file for file: the same declarations Review
 // shows (ChangeFlow joins each plan's declarations), so Code and Review never show two contracts for one draft. Before a
 // plan, Code shows the draft as the builder holds it and says Pacto plans the exact files at Review.
+// R5-02: every file the plan generates is listed (the interface documents the contract refers to included), never the
+// contract alone with a ref to a file shown nowhere
 export type PlannedFiles = { c: BlockChangeBody; plan: { declarations?: string; files?: Record<string, string> | null } | null };
 export function plannedCode(name: string, ps: readonly PlannedFiles[]): ReturnType<typeof codeOf> | null {
   const done = ps.filter((p) => p.plan?.declarations);
   if (!done.length) return null;
   const base = codeOf(name, done.map((p) => p.c));
-  const files = done.map((p, i) => ({ name: `${String(i + 1).padStart(2, '0')}-${p.c.kind === 'golden-path' ? `service-${p.c.name}` : `${p.c.kind}-${p.c.name ?? 'block'}`}.yaml`, kind: p.c.kind === 'golden-path' ? `what Pacto generates for service ${p.c.name} from the golden path` : `what Pacto generates for ${p.c.kind} ${p.c.name ?? ''}`.trim(), text: p.plan!.declarations! }));
+  const files = done.flatMap((p, i) => {
+    const o = objectOf(p.c), what = `what Pacto generates for ${o.said}`;
+    const extra = Object.entries(p.plan!.files ?? {}).filter(([, t]) => t !== p.plan!.declarations).sort(([a], [b]) => a.localeCompare(b));
+    return [{ name: fileOf(p.c, i), kind: what, text: p.plan!.declarations! }, ...extra.map(([f, t]) => ({ name: `${o.name || o.kind}/${f}`, kind: `a file the plan generates for ${o.said}`, text: t }))];
+  });
   return { ...base, files };
 }
 
@@ -845,13 +866,27 @@ export function plannedCode(name: string, ps: readonly PlannedFiles[]): ReturnTy
 // owner and origin, so its interfaces and policies are the template's, never an empty list the drawing could not route.
 export function templateFiles(c: Canvas): { name: string; kind: string; text: string }[] {
   return c.nodes.filter((n) => isNew(n) && n.start?.k === 'golden-path').map((n) => {
-    const st = n.start as { gp: string; ref: string; doc?: Record<string, unknown> }, d = st.doc ?? {}, cfgs = c.nodes.filter((x) => x.tmpl && ownerOf(c, x.id) === n.id);
+    const st = n.start as { gp: string; ref: string; doc?: Record<string, unknown> }, d = st.doc ?? {}, cfgs = c.nodes.filter((x) => x.tmpl && !x.policy && ownerOf(c, x.id) === n.id);
     const was = (d.service ?? {}) as Record<string, unknown>;
     const { template: _t, version: _v, name: _n, owner: _o, ...keep } = was;
     const ifs = Array.isArray(d.interfaces) && d.interfaces.length ? d.interfaces : (n.ports ?? []).map((p) => ({ name: p.name, port: p.port, protocol: p.protocol }));
     const { pactoVersion: _p, service: _s, interfaces: _i, configurations: _c, ...rest } = d;
     return { name: `${n.name}/pacto.yaml`, kind: `the contract the golden path ${st.gp} generates`, text: toYaml({ service: { name: n.name, ...(n.owner ? { owner: { team: n.owner } } : was.owner ? { owner: was.owner } : {}), ...keep, origin: st.ref || st.gp }, interfaces: ifs,
       configurations: cfgs.map((x) => ({ name: x.name, offering: x.offering ?? '', ...(x.values && Object.keys(x.values).length ? { values: x.values } : {}) })), ...rest }) };
+  });
+}
+
+// R5-02 (RC08): what a golden-path start draws from the golden path's contract, read once by the start: each policy it
+// brings as a policy block beside the service (the configurations come from its published revision, boxesOf). Adds the
+// blocks to c and returns them; a contract with no policies adds none.
+export function gpPolicies(c: Canvas, sid: string, gp: string, doc: Record<string, unknown> | undefined): CNode[] {
+  const ps = Array.isArray(doc?.policies) ? (doc!.policies as { name?: string; ref?: string }[]) : [];
+  return ps.filter((p) => p?.name || p?.ref).flatMap((p) => {
+    const name = p.name || gpName(p.ref!), id = `tmpl:${sid}:policy:${name}`;
+    if (c.nodes.some((x) => x.id === id)) return [];
+    const n: CNode = { id, kind: 'offering', name, pub: true, tmpl: gp, policy: p.ref || name };
+    c.nodes.push(n); c.edges.push({ id: `tmplc:${sid}:policy:${name}`, kind: 'claim', from: sid, to: id, pub: true });
+    return [n];
   });
 }
 
@@ -932,6 +967,7 @@ export function routeEdge(a: Rect, b: Rect, obstacles: readonly Rect[], soft: So
 // the model a node draws as: a service, a gateway service, an external system, or the offering's family
 const offModel = (o: Off | undefined, name = '') => kindOfOffering(`${o?.fam ?? ''} ${o?.cat ?? ''} ${name}`);
 export function modelOf(n: CNode, offs: readonly Off[]): string {
+  if (n.policy) return 'policy';
   if (n.kind === 'service') return n.start?.k === 'external' ? 'external' : 'service';
   return offModel(offs.find((x) => x.n === n.offering), n.offering);
 }

@@ -87,7 +87,8 @@ func publishChecked(r *http.Request, w BlockWriter, subject *DeclareWorkload, p 
 // BlockDraftView is one pending agent draft.
 type BlockDraftView struct {
 	ID             string         `json:"id" doc:"The draft's id"`
-	Kind           string         `json:"kind" doc:"The block's kind"`
+	Kind           string         `json:"kind" doc:"The kind of object the draft makes: service for a new service started from a golden path (the kernel plans it as kind golden-path, start golden_path)"`
+	Origin         string         `json:"origin,omitempty" doc:"For a new service started from a golden path: the golden path's name"`
 	Name           string         `json:"name,omitempty" doc:"The block's name"`
 	Author         string         `json:"author" doc:"Who planned the draft, as the server knew them"`
 	AuthorSource   string         `json:"authorSource" enum:"reviewed,token,local" doc:"How the server knew the author: reviewed by the apiserver, a verified token subject or the local user"`
@@ -144,7 +145,10 @@ type BlockDraftClosed struct {
 type blockDraftClosedOutput struct{ Body BlockDraftClosed }
 
 func draftView(d blockdraft.Draft) BlockDraftView {
-	return BlockDraftView{ID: d.ID, Kind: string(d.Kind), Name: d.Name, Author: d.Author, AuthorSource: d.AuthorSource, ActorClass: d.ActorClass,
+	c := d.Change
+	c.Kind = d.Kind
+	kind, origin := objectOf(c)
+	return BlockDraftView{ID: d.ID, Kind: string(kind), Origin: origin, Name: d.Name, Author: d.Author, AuthorSource: d.AuthorSource, ActorClass: d.ActorClass,
 		IntentDigest: d.IntentDigest, BaseDigest: d.BaseDigest, Fields: changedFields(d.Change), Set: setOf(d.Change), CreatedAt: d.CreatedAt, ExpiresAt: d.ExpiresAt}
 }
 

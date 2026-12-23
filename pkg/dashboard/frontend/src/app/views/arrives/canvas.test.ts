@@ -1296,8 +1296,27 @@ describe('RC08 golden-path expansion (V14)', () => {
     const cs = changesOf(c, [], {}).now, k = codeOf('refunds-api', cs, f);
     expect(cs[0].start).toEqual({ golden_path: ref });
     expect(k.files[0].name, 'the generated contract first').toBe('refunds-api/pacto.yaml');
-    expect(k.files[1].name).toBe('01-service-refunds-api-from-a-golden-path.yaml') // numbered as plan-1, the order the commands plan it;
+    expect(k.files[1].name).toBe('01-service-refunds-api.yaml') // numbered as plan-1, the order the commands plan it;
     expect(k.files.some((x) => /^\d+-golden-path-/.test(x.name)), 'never a golden path named after the service').toBe(false);
+  });
+});
+
+// R5-02 (RC08): the drawing shows everything the golden path brings, its baseline policy included, and the generated
+// contract keeps the policy a policy, never a configuration
+import { gpPolicies } from './canvas.ts';
+describe('golden-path start draws its policies (R5-02)', () => {
+  it('each policy of the golden path is a policy block beside the service, in the contract once', () => {
+    const c = empty(), ref = 'oci://reg.io/acme/http-service:1.0.0';
+    const doc = { service: { name: 'http-service' }, interfaces: [{ name: 'api' }], policies: [{ name: 'http-standards', ref: 'oci://r/platform-http-policy:1.0.1' }] };
+    const s = addNode(c, { kind: 'service', name: 'payout-notify', owner: 'payments', start: { k: 'golden-path', ref, gp: 'http-service', doc }, ports: [] });
+    const ps = gpPolicies(c, s.id, 'http-service', doc);
+    expect(ps.map((p) => [p.name, modelOf(p, [])])).toEqual([['http-standards', 'policy']]);
+    expect(ownerOf(c, ps[0].id)).toBe(s.id);
+    expect(gpPolicies(c, s.id, 'http-service', doc), 'expanded once').toEqual([]);
+    const d = load(templateFiles(c)[0].text) as { configurations: unknown[]; policies: { name: string }[] };
+    expect(d.configurations).toEqual([]);
+    expect(d.policies.map((x) => x.name)).toEqual(['http-standards']);
+    expect(changesOf(c, [], {}).now.map((x) => x.kind), 'a template block is never planned here').toEqual(['golden-path']);
   });
 });
 
