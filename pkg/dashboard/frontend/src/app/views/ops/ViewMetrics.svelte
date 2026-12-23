@@ -77,6 +77,8 @@
   const ttpG = $derived((stats?.leadTimeGroups ?? []).find((g) => g.key === 'chain-end') ?? (stats?.leadTimeGroups ?? []).find((g) => g.key === 'all'));
   const ttpPts = $derived((ttpG?.buckets ?? []).map((b) => (b.p50Seconds != null ? hours(b.p50Seconds) : null)));
   const trend = $derived(trendOf(ttpPts));
+  // R6-06: the line's end label names its week, so its figure never reads as the tile's, the median of the whole window
+  const ttpLast = $derived(ttpPts.reduce<number>((at, x, i) => (x != null ? i : at), -1));
   // the typical and slowest figures, the slowest only when it differs (one figure read twice says nothing)
   const ttpAns = $derived.by(() => { const p50 = ttpG?.leadTime.p50Seconds, p90 = ttpG?.leadTime.p90Seconds; if (promoted === 0) return `${NO_DATA}: no promotion ${windowWords(w)}.`; if (p50 == null) return 'Unknown: no promotion reached prod with a publish record.'; const a = hours(p50), b = p90 != null ? hours(p90) : null; return b != null && b !== a ? `Typical ${a} h, slowest 10% ${b} h, per week.` : `Typical ${a} h, per week.`; });
   // match and completeness now, each with what it reads (completeness with its fraction, so the two agree)
@@ -108,14 +110,14 @@
   {:else}
     <!-- Speed and safety (maintainer, 2026-12-14): three key figures, then every chart in a two-column grid, none folded -->
     <div class="kpis met-kpis">
-      <div class="kpi" id="m-ttp"><div class="l">Lead time to production</div><div class="v" data-ttp={dv.ttp ?? ''}>{promoted === 0 ? NO_DATA : dv.ttp != null ? `${hours(dv.ttp)} h` : U}</div><div class="s">{#if promoted === 0}no promotion {windowWords(w)}{:else}<b data-trend={trend.tone}>{trend.word}</b>{/if}</div></div>
+      <div class="kpi" id="m-ttp"><div class="l">Lead time to production</div><div class="v" data-ttp={dv.ttp ?? ''}>{promoted === 0 ? NO_DATA : dv.ttp != null ? `${hours(dv.ttp)} h` : U}</div><div class="s">{#if promoted === 0}no promotion {windowWords(w)}{:else}median {windowWords(w)} · <b data-trend={trend.tone}>{trend.word}</b>{/if}</div></div>
       <div class="kpi" id="m-cfr"><div class="l">Change failure rate</div><div class="v" data-cfr={cfr.rate ?? ''}>{!T ? U : cfr.rate == null ? NO_DATA : `${cfr.rate}%`}</div><div class="s">{#if T && cfr.of}{fmt(cfr.bad)} of {plural(cfr.of, 'promotion')} failed or rolled back · <a href={runsHref({ window: w, metric: 'changeFailures', svc: p.get('svc') || '' })}>see which</a>{:else if T}no promotion {windowWords(w)}{:else}Pacto read no promotion{/if}</div></div>
       <div class="kpi" id="m-stop"><div class="l">Changes stopped</div><div class="v">{T ? fmt(T.gates.blocked) : U}</div><div class="s">{T ? `before they reached ${plural(T.consumersProtected.count, 'consumer')}` : 'Pacto read no gate verdict'}</div></div>
       <div class="kpi" id="m-prom"><div class="l">Promotions</div><div class="v">{#if promoted != null}<b data-promoted={promoted}>{fmt(promoted)}</b>{:else}{U}{/if}</div><div class="s">{#if promoted != null}{windowWords(w)}{#if promoted} · <a href={runsHref({ window: w, metric: 'promotions', svc: p.get('svc') || '' })}>see which</a>{/if}{:else}Pacto read no run record{/if}</div></div>
     </div>
     <div class="grid g2 mgrid">
       <Fig question="How long does a change take to reach prod?" answer={ttpAns}>
-        {#if promoted !== 0 && ttpPts.some((x) => x != null)}<LineChart id="ttp" series={[{ name: 'Lead time to production', col: 'var(--c-accent)', pts: ttpPts }]} {labels} yfmt={(v) => v + ' h'} />{:else}<p class="empty">No promotion reached prod with a publish record in this window, so time to prod is unknown.</p>{/if}
+        {#if promoted !== 0 && ttpPts.some((x) => x != null)}<LineChart id="ttp" series={[{ name: ttpLast >= 0 ? `week of ${labels[ttpLast]}` : 'Lead time to production', col: 'var(--c-accent)', pts: ttpPts }]} {labels} yfmt={(v) => v + ' h'} />{:else}<p class="empty">No promotion reached prod with a publish record in this window, so time to prod is unknown.</p>{/if}
       </Fig>
       <Fig question="Each change by its newest gate verdict" answer={wsum.t ? `${fmt(wsum.b)} of ${fmt(wsum.t)} changes blocked ${windowWords(w)}.` : 'No change in this window.'}>
         <Legend cls="legend2" total={wsum.t} items={[['ok', '✓ Clear', wk.reduce((n, x) => n + x.c, 0)], ['unknown', '? Unverified', wk.reduce((n, x) => n + x.u, 0)], ['err', '✕ Blocked', wsum.b]] as const} key={(x) => x[0]}>{#snippet sample(x)}<i class="sw s-{x[0]}"></i>{/snippet}{#snippet label(x)}{x[1]} <b data-legend-n>{fmt(x[2])}</b>{/snippet}</Legend>
