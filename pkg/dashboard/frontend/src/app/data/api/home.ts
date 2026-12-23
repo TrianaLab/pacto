@@ -20,6 +20,7 @@ import { DIM, itemPk, itemHref, svcOf } from './findings.ts';
 import { sevOf } from '../verdict.ts';
 import { resolvedStatus, runsSaid } from '../status.ts';
 import { stageStateOf } from '../stageOps.ts';
+import { searchIndex, hitKind, hitHref } from '../shell/search.ts';
 export { DIM, itemPk } from './findings.ts';
 
 // The entity pages of the dashboard's scheme: the API's /fleet/<kind>/<key> hrefs land on #/<kind>/<key>, as REDIRECTS would.
@@ -309,17 +310,15 @@ export const drillNeighborhood = (svc: string, kind = 'service') => cached(`dril
 // Each keystroke waits 200 ms, then asks fleet-entities for the text; the hits join the palette's items (one result
 // per concept, the rest folded) and replace the previous search's hits. Actions and recent items stay as they are.
 // a golden path is a service with a template, and each catalog kind opens its own page (#600 M15l D15)
-const PAL_K: Record<string, string> = { service: 'Service', external: 'External system', owner: 'Team', domain: 'Domain', offering: 'Offering', interface: 'Interface', adapter: 'Adapter' };
-const PAL_PAGE: Record<string, string> = { 'Golden path': 'gp', Interface: 'iface', Adapter: 'adp' };
 type Ref = NonNullable<Awaited<ReturnType<typeof api.fleetEntities>>['entities']>[number];
 export const paletteItem = (e: Ref): PaletteItem => {
-  const k = e.kind === 'service' && e.template ? 'Golden path' : e.kind === 'service' && e.declaration === 'inferred' ? 'Inferred service' : PAL_K[e.kind] ?? 'Service';
+  const k = hitKind(e);
   // a published service no target reports yet says so (cold test 2, B3): it is found the moment it is published. Cold test
   // 14 C10: in the words the service page uses for the same fact, since a Stage may deliver it while no target reports it
   // round 3 W06 (RC06): the fleet's target count is what targets report, never whether a Stage delivered it, so the words
   // come from the resolved status (data/status.ts) and say only that no target reports where it runs
   const undelivered = k === 'Service' && e.kind === 'service' && !e.targets;
-  return { k, t: e.label, s: [e.owner, e.domain].filter(Boolean).join(' · '), state: undelivered ? runsSaid([resolvedStatus({ env: '', observed: null })]) : undefined, h: PAL_PAGE[k] ? detailHref(PAL_PAGE[k], e.label) : appHref(e.href), mine: !!e.owner && scope.teams.includes(e.owner) };
+  return { k, t: e.label, s: [e.owner, e.domain].filter(Boolean).join(' · '), state: undelivered ? runsSaid([resolvedStatus({ env: '', observed: null })]) : undefined, h: hitHref(e), mine: !!e.owner && scope.teams.includes(e.owner) };
 };
 let palT: ReturnType<typeof setTimeout> | undefined;
 let palSeq = 0;
@@ -395,10 +394,10 @@ export function installPalette(wait = 200) {
       let failed = false;
       try {
         // a restore search names its service besides the verb: "restore payments-webhooks" looks for payments-webhooks
-        const [{ asksRestore, searchWords, svcCommands, offCommands }] = await Promise.all([palMod(), base]);
+        const [{ asksRestore, searchWords, svcCommands, offCommands, envWord }] = await Promise.all([palMod(), base]);
         // the words that name an object (W20): never the verb or the kind word typed beside it
         const restore = asksRestore(s), ft = searchWords(s), asksOp = !restore && ft !== s.trim();
-        const [raw, stages, advs, places] = s.length < 2 ? [[], [], [], []] : await Promise.all([ft.length < 2 ? [] : api.fleetEntities({ text: ft, kinds: ['service', 'external', 'owner', 'domain', 'offering', 'interface', 'adapter'], limit: 40 }).then((r) => r.entities ?? []).catch(() => { failed = true; return []; }), stageItems(s), advisoryItems(s), placeItems(s)]);
+        const [raw, stages, advs, places] = s.length < 2 ? [[], [], [], []] : await Promise.all([ft.length < 2 ? [] : searchIndex(ft).then((r) => r.entities).catch(() => { failed = true; return []; }), stageItems(s), advisoryItems(s), placeItems(s)]);
         const ents = raw.map(paletteItem);
         // the service page you are on, and each service the search names, bring their commands (Change, Add a database, …)
         // (only while that service exists: a removed one's old page brings no Change or Deliver, cold test 4 C14)
@@ -412,9 +411,11 @@ export function installPalette(wait = 200) {
         const owners = new Map(raw.filter((e) => e.kind === 'service').map((e) => [e.label, e.owner ?? ''] as const));
         const ownerOf = async (n: string) => owners.get(n) ?? (await api.fleetEntities({ kinds: ['service'], name: n, limit: 1 }).catch(() => null))?.entities?.[0]?.owner ?? '';
         const may = new Map(await Promise.all(named.map(async (n) => [n, canChange(await ownerOf(n))] as const)));
+        // R7-11: an environment the search names ('freeze payments prod') picks that Stage
+        const want = envWord(s);
         // each named service's Stage as stageOps reads it, so only the operations that apply now are offered (W21 RC11):
         // its prod-tier Stage, else its one Stage
-        const stageOf = new Map(await Promise.all(named.map(async (n) => [n, await readEnvironments({ service: n }).then((e) => { const m = (e.environments ?? []).filter((x) => x.service === n); const t = e.environmentTiers ?? {}; return stageStateOf(m.find((x) => t[x.environment] === 'prod') ?? (m.length === 1 ? m[0] : null)); }, () => null)] as const)));
+        const stageOf = new Map(await Promise.all(named.map(async (n) => [n, await readEnvironments({ service: n }).then((e) => { const m = (e.environments ?? []).filter((x) => x.service === n); const t = e.environmentTiers ?? {}; return stageStateOf(want ? m.find((x) => x.environment === want || t[x.environment] === (want === 'production' ? 'prod' : want)) ?? null : m.find((x) => t[x.environment] === 'prod') ?? (m.length === 1 ? m[0] : null)); }, () => null)] as const)));
         // and their data stores' backup commands (Restore, Backups, Add a backup); a search that asks to restore with no
         // service named lists the boxes a backup covers (cold test 2, B4)
         // databox.ts loads with the first search that needs it, outside the first load

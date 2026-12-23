@@ -152,7 +152,7 @@ describe('svcCommands and restoreTarget', () => {
   it('offers Change, Add and Preview only on a service the person may change', () => {
     expect(svcCommands('gw', false).map((x) => x.t)).toEqual(['Runtime of gw', 'Why gw has problems', 'Deliver gw']);
     // the Stage's state decides its operations (W21 RC11, data/stageOps.test.ts iterates every state)
-    expect(svcCommands('mine', true, { stage: true, frozen: false, env: 'prod' }).map((x) => x.t)).toEqual(['Change mine', 'Add a database to mine', 'Add a cache to mine', 'Try in a temporary environment: mine', 'Restart mine', 'Scale mine', 'Freeze mine', 'Runtime of mine', 'Why mine has problems', 'Deliver mine']);
+    expect(svcCommands('mine', true, { stage: true, frozen: false, env: 'prod' }).map((x) => x.t)).toEqual(['Change mine', 'Add a database to mine', 'Add a cache to mine', 'Try in a temporary environment: mine', 'Restart mine in prod', 'Scale mine in prod', 'Freeze mine in prod', 'Runtime of mine', 'Why mine has problems', 'Deliver mine']);
   });
   it('reads the service a restore search names', () => {
     expect(restoreTarget('restore payments-webhooks')).toBe('payments-webhooks');
@@ -165,7 +165,7 @@ describe('unified audit round 1, U16: the palette answers every word a tester tr
   it.each([
     ['vulnerab', 'Security: vulnerabilities across the fleet'], ['security', 'Security: vulnerabilities across the fleet'],
     ['switch person', 'Switch person'], ['change failure rate', 'Change failure rate: the changes that failed'], ['deploy frequency', 'Deploy frequency: the promotions'], ['release check', 'Add a gate on a step'], ['undeclared', 'Services found running with no contract'],
-    ['break glass', 'Emergency access'], ['restart orders', 'Restart orders'], ['orders runtime', 'Runtime of orders'], ['add cache orders', 'Add a cache to orders'],
+    ['break glass', 'Emergency access'], ['restart orders', 'Restart orders in prod'], ['orders runtime', 'Runtime of orders'], ['add cache orders', 'Add a cache to orders'],
     // W20: a hyphen joins words either way, a kind word finds that kind, and a bare cache word leads with adding one
     ['break-glass', 'Open settings'], ['payments team', 'payments'], ['cache', 'Add a cache to a service'],
   ])('%s finds %s', (q, want) => {

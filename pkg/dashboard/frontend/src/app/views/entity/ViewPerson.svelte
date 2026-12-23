@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { countOf } from '../../data/shell/figures.ts';
   // viewPerson: the teams a person belongs to and what they decided lately, from the owner policy, the IdP
   // group mapping and the contracts that name them.
   import { ROLE_SAID } from '../../data/shell/identity.ts';
@@ -31,6 +32,6 @@
 </script>
 
 <Crumb parts={[[m.id]]} />
-<PageHeader title={m.id} asOf={m.ans.meta?.asOf} code={m.code} verdict={teams.length ? `Member of ${teams.map((t) => t.label).slice(0, 3).join(', ')}${teams.length > 3 ? ` and ${plural(teams.length - 3, 'more team')}` : ''}.` : 'No team names this person.'}>{#snippet lead()}<Avatar id={m.id} big />{/snippet}{#snippet sub()}{ident}{/snippet}</PageHeader>
-<Fig question="Which teams does {m.id} belong to, and what did they decide lately?" answer="{plural(teams.length, 'team')}; roles come from the owner policy, the identity provider's groups and the contracts that name them.{acts.length ? '' : ' No decision lately.'}"><Focus {spec} /></Fig>
+<PageHeader title={m.id} asOf={m.ans.meta?.asOf} code={m.code} verdict={teams.length ? `Member of ${teams.map((t) => t.label).slice(0, 3).join(', ')}${teams.length > 3 ? ` and ${plural(countOf(teams) - 3, 'more team')}` : ''}.` : 'No team names this person.'}>{#snippet lead()}<Avatar id={m.id} big />{/snippet}{#snippet sub()}{ident}{/snippet}</PageHeader>
+<Fig question="Which teams does {m.id} belong to, and what did they decide lately?" answer="{plural(countOf(teams), 'team')}; roles come from the owner policy, the identity provider's groups and the contracts that name them.{acts.length ? '' : ' No decision lately.'}"><Focus {spec} /></Fig>
 {#if acts.length}<div class="cards">{#each acts as a, i (i)}{#snippet body()}<h3>{a.subject || a.what}</h3><p>{a.what}{a.stage ? ` · ${a.stage}` : ''}</p><p class="more">{asOfText(a.at)} · signed record</p>{/snippet}{#if a.href}<a class="dcard" href={a.href}>{@render body()}</a>{:else}<div class="dcard">{@render body()}</div>{/if}{/each}</div>{/if}

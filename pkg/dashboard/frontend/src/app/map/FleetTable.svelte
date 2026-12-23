@@ -5,10 +5,10 @@
   import { failureOf } from '../data/errors.ts';
   import LoadError from '../kit/LoadError.svelte';
   import Table, { type Col } from '../kit/Table.svelte';
-  import { cached } from '../data/core.ts';
-  import { api, type ProductEntityList } from '../../lib/api.ts';
+  import { fleetTablePage } from '../data/shell/home.ts';
+  import type { ProductEntityList } from '../../lib/api.ts';
   import { pageParam, withQ, pathOf, detailHref, fmt, domainName } from '../kit/kit.ts';
-  import type { MapScope } from '../data/api/map.ts';
+  import type { MapScope } from '../data/shell/home.ts';
   type Row = { name: string; kind: string; team: string; domain: string; status: string; version: string; href: string; _muted?: boolean };
   // near: the focused service's neighbourhood (the 3D view), listed as it is; else the fleet, read a page at a time
   let { scope = {}, team = '', domain = '', near = null, q }: { scope?: MapScope; team?: string; domain?: string; near?: Row[] | null; q: URLSearchParams } = $props();
@@ -18,9 +18,9 @@
   let ans = $state<ProductEntityList | null | undefined>(undefined);
   $effect(() => {
     if (near) return;
-    const query = { kinds: ['service', 'external'] as ('service' | 'external')[], text: text || undefined, owner: team || undefined, domain: domain || undefined, viewScope: scope.scope, teams: scope.teams, sort: 'name' as const, limit: PER, offset: (page - 1) * PER };
+    const query = { text: text || undefined, owner: team || undefined, domain: domain || undefined, viewScope: scope.scope, teams: scope.teams, limit: PER, offset: (page - 1) * PER };
     let on = true; ans = undefined;
-    void cached(`fleet-table:${JSON.stringify(query)}`, () => api.fleetEntities(query)).then((a) => { if (on) ans = a; }, () => { if (on) ans = null; });
+    void fleetTablePage(query).then((a) => { if (on) ans = a; }, () => { if (on) ans = null; });
     return () => { on = false; };
   });
   const rowOf = (e: NonNullable<ProductEntityList['entities']>[number]): Row => ({ name: e.label, kind: e.kind === 'external' ? 'External system' : 'Service', team: e.owner ?? '', domain: e.domain ?? '', status: e.status ?? 'Unknown', version: e.version ?? '', href: detailHref(e.kind === 'external' ? 'ext' : 'svc', e.label), _muted: e.declaration === 'inferred' });

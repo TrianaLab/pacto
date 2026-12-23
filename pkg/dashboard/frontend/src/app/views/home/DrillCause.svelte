@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { countOf } from '../../data/shell/figures.ts';
   import { human, identity } from '../../kit/human.ts';
   // The cause of one finding, open on arrival (#600 M15o): what is wrong in words, the evidence, the next step with the
   // command and the action that fixes it, the Agent prompt and the services it affects. The code is secondary text.
@@ -74,7 +75,7 @@
     {:else if !kind}<FixFlow {it} />{/if}
     <AgentPrompt {spec} />
   </div>
-  {#if !kind || kind === 'external'}<p class="more">Affects: {#if nbErr}unknown, Pacto could not read who calls {svc}{:else if callers.length}{plural(callers.length, 'caller')}{:else}no caller Pacto sees{/if}{#if c.provider}; the dependency on {c.provider}{/if}.</p>{/if}
+  {#if !kind || kind === 'external'}<p class="more">Affects: {#if nbErr}unknown, Pacto could not read who calls {svc}{:else if callers.length}{plural(countOf(callers), 'caller')}{:else}no caller Pacto sees{/if}{#if c.provider}; the dependency on {c.provider}{/if}.</p>{/if}
   {#if callers.length}<ul class="dc-aff">{#each callers.slice(0, 6) as r (r.label)}<li><a href={svcLink({ name: r.label })}>{r.label}</a></li>{/each}{#if callers.length > 6}<li><a href={impactHref}>{callers.length - 6} more</a></li>{/if}</ul>{/if}
   {#if asOf}<p class="more">As of {asOfText(asOf)}{partial ? '; partial, so a missing item is unknown' : ''}.</p>{/if}
   <details class="dc-more"><summary>More details</summary><dl class="kvg">{#each facts as [k, v] (k)}<dt>{k}</dt><dd>{v}</dd>{/each}<dt>Check</dt><dd class="dc-code">{c.code ? human(c.code) : 'not named'}</dd></dl></details>

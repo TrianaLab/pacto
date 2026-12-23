@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { countWhere, seenTone } from '../../data/shell/figures.ts';
   import Cli from '../../kit/Cli.svelte';
   import { tick } from 'svelte';
   import TodoRail from '../../kit/TodoRail.svelte';
@@ -33,13 +34,13 @@
     center: { label: m.name, sub: `${version} proposed`, tone: 'inferred', ent: 'svc:' + m.name },
     lt: 'What Pacto saw', rt: 'What the contract would say',
     left: [...m.seen.map((x) => ({ label: x.label, sub: x.sub, tone: x.how === 'observed' ? 'ok' : 'inferred', ent: 'src:' + x.src, href: x.src ? detailHref('src', x.src) : undefined, edge: { label: x.how, style: (x.how === 'observed' ? 'solid' : 'dash') as 'solid' | 'dash' } })),
-      ...m.sources.filter((s) => !m.seen.some((x) => x.src === s.key)).map((s) => ({ label: s.label, sub: s.status, tone: s.status === 'available' ? 'ok' : 'inferred', ent: 'src:' + s.key, href: detailHref('src', s.key), edge: { label: 'observed', style: 'solid' as const } }))],
+      ...m.sources.filter((s) => !m.seen.some((x) => x.src === s.key)).map((s) => ({ label: s.label, sub: s.status, tone: seenTone(s.status), ent: 'src:' + s.key, href: detailHref('src', s.key), edge: { label: 'observed', style: 'solid' as const } }))],
     right: m.fields.map((f) => ({ label: `${f.path.split('.').pop()}: ${f.value}`, sub: `${f.path} · ${f.accepted ? 'proposed' : 'kept unknown'} · ${f.source}`, tone: f.accepted ? 'ok' : 'unknown', pk: f.accepted ? undefined : `gap:${m.name}`, edge: { label: f.accepted ? 'proposes' : 'unknown', style: (f.accepted ? 'solid' : 'dash') as 'solid' | 'dash' } })),
   });
   const n = $derived(spec.left.length);
   // the "3 waiting · one from an agent, unsigned": how many wait, and the unsigned ones by who asked
   const draftsSum = $derived.by(() => {
-    const D = m.declare?.drafts ?? [], u = D.filter((d) => !d.signed), ag = u.filter((d) => d.asker.class === 'agent').length;
+    const D = m.declare?.drafts ?? [], u = D.filter((d) => !d.signed), ag = countWhere(u, (d) => d.asker.class === 'agent');
     const k = (x: number) => (x === 1 ? 'one' : String(x));
     return `${m.declare?.draftsTotal ?? 0} waiting${u.length ? ` · ${k(u.length)}${ag === u.length ? ` from ${ag === 1 ? 'an agent' : 'agents'}` : ''}, unsigned` : ''}`;
   });

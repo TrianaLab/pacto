@@ -6,3 +6,13 @@ export { entPk, svcOf, keyName, FAMILY, FAMILY_TITLE, type Family, itemPk, findi
 export { drillEntAttention, scopeQuery, problemsOf, type DrillFinding, type HomeExtra, homeExtra, readAttention, attentionTally, teamRows, unownedOf, listPage, type ListPage, type ListRow, type TeamRow, drillItems, drillNeighborhood, drillAttention, drillFindings, drillDomains, drillStages, readBlocks, type Blocks } from '../api/home.ts';
 export { fleetStore, fleetMapRead, groupByOf, groupOf } from '../api/map.ts';
 export { readStats } from '../api/ops.ts';
+export { FleetMapStore, type MapScope, type GroupBy } from '../api/map.ts';
+
+// fleetTablePage: one page of the fleet drawing's Table view (fleet-entities, sorted by name), memoized per query
+import { api, type ProductEntityList } from '../../../lib/api.ts';
+import { cached } from '../core.ts';
+export type TableQuery = { text?: string; owner?: string; domain?: string; viewScope?: 'me' | 'teams' | 'fleet'; teams?: string; limit: number; offset: number };
+export const fleetTablePage = (q: TableQuery): Promise<ProductEntityList> => {
+  const query = { kinds: ['service', 'external'] as ('service' | 'external')[], ...q, sort: 'name' as const };
+  return cached(`fleet-table:${JSON.stringify(query)}`, () => api.fleetEntities(query));
+};

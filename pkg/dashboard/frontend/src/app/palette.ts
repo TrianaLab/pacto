@@ -75,7 +75,8 @@ export function svcCommands(n: string, may = true, stage?: StageState | null): P
     A(`${TRY_WORD}: ${n}`, b, 'preview a change temporary environment try a change before it ships'),
     // its day-2 operations (U16): each opens on its Stage page, the one page that operates it, with the operation's own
     // confirm (views/entity OpsGroup ?op=); none while the Stage's environment is unknown
-    ...stageOps(stage).filter(([op]) => ['restart', 'pause', 'resume', 'scale-override'].includes(op) && !!opHref(n, stage, op)).map(([op, v]) => A(`${v} ${n}`, opHref(n, stage, op), `${v.toLowerCase()} ${op} operation day 2 day-2`))] : []),
+    // R7-11 (RC15): each names the environment it operates in, so 'freeze payments prod' finds it and says where
+    ...stageOps(stage).filter(([op]) => ['restart', 'pause', 'resume', 'scale-override'].includes(op) && !!opHref(n, stage, op)).map(([op, v]) => A(`${v} ${n} in ${stage!.env}`, opHref(n, stage, op), `${v.toLowerCase()} ${op} operation day 2 day-2 ${stage!.env}`))] : []),
     // what runs and whether it matches its contract
     A(`Runtime of ${n}`, `#/services/${e}`, 'runtime conforms conformance readiness what runs pods running'),
     // why it is not healthy: its problems, the service page's one drill (R4-21: 'why orders-service')
@@ -98,7 +99,12 @@ const VERBS = /^(?:restart|freeze|unfreeze|pause|resume|scale|deliver|promote|ch
 const KINDS = /\s+(?:team|teams|domain|domains|service|services|offering|offerings|cluster|clusters|callers|consumers|runtime|owner|stage)$/i;
 // a kind word before the name ('team payments') says the kind as much as after it (R5-19)
 const KINDS_BEFORE = /^(?:team|domain|service|offering|cluster|stage|person)\s+/i;
-export const searchWords = (text: string): string => { const t = restoreTarget(text).replace(VERBS, '').replace(KINDS, '').trim().replace(KINDS_BEFORE, ''); return t || text.trim(); };
+// R7-11 (RC15): an environment word ('freeze payments prod') says where, never a name: it leaves the object's words and
+// envWord answers it, so the command on that environment's Stage is offered
+const envIn = (w: string) => ENV_WORDS.has(w.toLowerCase());
+export const envWord = (text: string): string => { const ws = text.trim().split(/\s+/); return ws.length > 1 ? ws.slice(1).find(envIn)?.toLowerCase() ?? '' : ''; };
+const dropEnv = (t: string) => { const ws = t.split(/\s+/), kept = ws.filter((w, i) => i === 0 || !envIn(w)); return kept.join(' '); };
+export const searchWords = (text: string): string => { const t = dropEnv(restoreTarget(text).replace(VERBS, '').replace(KINDS, '').trim().replace(KINDS_BEFORE, '')); return t || text.trim(); };
 
 // Every glossary word as a result (#600 M16 phase 3): its word and its old names find it ('rung' finds Step), never
 // its sentence, so a name in an example does not pull the word in; it opens the Glossary on that word.
@@ -164,7 +170,13 @@ const conceptOf = (r: PaletteItem) => (FAMILY[r.k] ?? r.k) + ':' + (r.k === 'Tea
 // Results show one per concept, at most eight; everything else is folded under 'More results (N)'.
 export const TOP = 8;
 
-export function paletteGroups(input: string, items: PaletteItem[], recent: string[], versions: (name: string, major: string) => PaletteItem[]): { groups: Group[]; words: string[]; more: PaletteItem[] } {
+// R7-11 (RC15): an action that needs its object ('Freeze a Stage' puts 'freeze ' in the search) asks for it: with only its
+// verb typed the palette says what to type next, and never lists the asking action again (a click on it did nothing)
+export const ASKS: Record<string, string> = { freeze: 'Freeze which Stage? Type the service and, if you like, its environment', restart: 'Restart which service? Type its name and, if you like, its environment', claim: 'Take ownership of which service? Type its name' };
+export const askOf = (input: string): { verb: string; said: string } | null => { const m = /^(freeze|restart|claim)\s+$/i.exec(input); return m ? { verb: m[1].toLowerCase(), said: ASKS[m[1].toLowerCase()] } : null; };
+export function paletteGroups(input: string, items: PaletteItem[], recent: string[], versions: (name: string, major: string) => PaletteItem[]): { groups: Group[]; words: string[]; more: PaletteItem[]; ask?: { verb: string; said: string } | null } {
+  const ask = askOf(input);
+  if (ask) return { groups: [], words: [], more: [], ask };
   // R6-21, R6-22 (RC38): an external system's subject (external/stripe) is the external system, never a team of that name
   const all = items.filter((r) => !(r.k === 'Team' && /^external\//i.test(r.t.trim()))).map((r) => (r.k === 'Action' ? { ...r, kw: r.s || '', s: '' } : r)); // keywords match, they are never shown
   let s = norm(input);

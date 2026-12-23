@@ -1,14 +1,16 @@
 <script lang="ts">
-  // The find box (qSuggest, qGlyph, qMark, qPick, find): type-ahead over services, external systems, teams and
-  // domains from fleet-entities. A team or domain groups the fleet view by it; a service focuses it. Arrow keys move, Enter picks,
-  // Escape closes.
-  import { api } from '../../lib/api.ts';
+  // The find box (qSuggest, qGlyph, qMark, qPick, find): type-ahead over the one search index the palette reads too
+  // (data/shell/search.ts, R7-11 RC15), so both boxes find the same names. A team or domain groups the fleet view by it; a
+  // service focuses it; any other kind opens its page. Arrow keys move, Enter picks, Escape closes.
+  import { searchIndex, hitHref } from '../data/shell/search.ts';
   import { fmt, plural, withQ } from '../kit/kit.ts';
   import { svcLink } from '../kit/selection.ts';
   import { focusService } from './focus.svelte.ts';
   import { rankHits, searchText } from './rank.ts';
   import NoMatch from '../kit/NoMatch.svelte';
-  type Hit = { key: string; kind: string; name: string; sub: string; inferred?: boolean };
+  type Hit = { key: string; kind: string; name: string; sub: string; inferred?: boolean; href: string };
+  // the kinds the map does not draw open their own page
+  const SUB: Record<string, string> = { offering: 'Offering', interface: 'Interface', adapter: 'Adapter', repository: 'Repository' };
   let text = $state('');
   let hits = $state<Hit[]>([]);
   let total = $state(0);
@@ -23,14 +25,15 @@
     if (!s) { open = false; return; }
     const n = ++seq;
     t = setTimeout(async () => {
-      const r = await api.fleetEntities({ text: searchText(s), kinds: ['domain', 'owner', 'service', 'external'], limit: 10 }).catch(() => null);
+      const r = await searchIndex(searchText(s), 10).catch(() => null);
       if (n !== seq) return;
-      hits = rankHits((r?.entities ?? []).map((e) => ({ key: e.key, kind: e.kind, name: e.label, sub: e.kind === 'domain' ? `Domain · ${plural(e.services ?? 0, 'service')}` : e.kind === 'owner' ? `Team · ${plural(e.services ?? e.owned ?? 0, 'service')}` : [e.domain, e.owner].filter(Boolean).join(' · '), inferred: e.declaration === 'inferred' })), s);
+      hits = rankHits((r?.entities ?? []).map((e) => ({ key: e.key, kind: e.kind, name: e.label, href: hitHref(e), sub: e.kind === 'domain' ? `Domain · ${plural(e.services ?? 0, 'service')}` : e.kind === 'owner' ? `Team · ${plural(e.services ?? e.owned ?? 0, 'service')}` : SUB[e.kind] ? [SUB[e.kind], e.owner].filter(Boolean).join(' · ') : [e.domain, e.owner].filter(Boolean).join(' · '), inferred: e.declaration === 'inferred' })), s);
       total = r?.total ?? 0; act = hits.length ? 0 : -1; open = true; msg = r ? '' : 'Search did not answer';
     }, 150);
   }
   function pick(h: Hit) {
     text = h.name; open = false;
+    if (SUB[h.kind]) { location.hash = h.href; return; }
     if (h.kind === 'domain' || h.kind === 'owner') { const g = h.kind === 'domain' ? 'domain' : 'team'; location.hash = withQ('#/', { group: g, [g]: h.name }); return; }
     // a service focuses the map on it; without a map or an answer it opens
     void focusService(h.name).then((ok) => { if (ok) (document.querySelector('#mapwrap .iso-stage') as HTMLElement | null)?.focus({ preventScroll: true }); else location.hash = svcLink({ name: h.name, external: h.kind === 'external' }); });

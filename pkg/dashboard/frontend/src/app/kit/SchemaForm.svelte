@@ -175,7 +175,7 @@
   }
   // a list's count in words, named by its label (Enter 1 to 5 security groups.); '' while it holds an allowed number of items
   export function listError(k: string, s: JsonSchema, v: string): string {
-    const n = listOf(v).filter((x) => x.trim()).length, lo = s.minItems, hi = s.maxItems, what = inSentence(labelOf(k));
+    const n = countWhere(listOf(v), (x) => x.trim()), lo = s.minItems, hi = s.maxItems, what = inSentence(labelOf(k));
     if ((lo == null || n >= lo) && (hi == null || n <= hi)) return '';
     return `Enter ${lo != null && hi != null ? `${lo} to ${hi}` : lo != null ? `at least ${lo}` : `at most ${hi}`} ${what}.`;
   }
@@ -225,6 +225,7 @@
 </script>
 
 <script lang="ts">
+  import { countOf, countWhere } from '../data/shell/figures.ts';
   import { untrack, type Snippet } from 'svelte';
 
   type Props = {
@@ -350,6 +351,6 @@
     </div>
   {/snippet}
   {#each split.shown as l (l.k)}{@render field(l)}{/each}
-  {#if split.adv.length}<details class="sf-more" data-sf-adv use:openWhen={split.adv.some((l) => at(l.k).length)}><summary>Advanced, for your platform team <span class="more">{split.adv.length}</span></summary><div>{#each split.adv as l (l.k)}{@render field(l)}{/each}</div></details>{/if}
-  {#if split.folded.length}<details class="sf-more" data-sf-more use:openWhen={split.folded.some((l) => at(l.k).length || !!inlineError(l.s, vals[l.k] ?? '', issuerBy(l.k)))}><summary>More settings <span class="more">{split.folded.length}</span></summary><div>{#each split.folded as l (l.k)}{@render field(l)}{/each}</div></details>{/if}
+  {#if split.adv.length}<details class="sf-more" data-sf-adv use:openWhen={split.adv.some((l) => at(l.k).length)}><summary>Advanced, for your platform team <span class="more">{countOf(split.adv)}</span></summary><div>{#each split.adv as l (l.k)}{@render field(l)}{/each}</div></details>{/if}
+  {#if split.folded.length}<details class="sf-more" data-sf-more use:openWhen={split.folded.some((l) => at(l.k).length || !!inlineError(l.s, vals[l.k] ?? '', issuerBy(l.k)))}><summary>More settings <span class="more">{countOf(split.folded)}</span></summary><div>{#each split.folded as l (l.k)}{@render field(l)}{/each}</div></details>{/if}
 </fieldset>
