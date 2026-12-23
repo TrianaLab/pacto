@@ -40,4 +40,15 @@ describe('one clock and one duration formatter (W38, RC34)', () => {
     }
     expect(bad).toEqual([]);
   });
+  // R4-14: a date is written whole beside the times it sits with ("2026-10-19", never "10-19"), and a time of day names
+  // its zone (zoneName), never "your time"
+  it('no markup cuts a date to month and day, and no copy says "your time"', () => {
+    const bad: string[] = [];
+    for (const [f, s] of all) {
+      if (FORMATTERS.has(f)) continue;
+      if (f.endsWith('.svelte')) for (const m of markup(s).matchAll(/\bday\.slice\(5,\s*10\)|\.slice\(5,\s*10\)\}/g)) bad.push(`${f}: ${m[0]}`);
+      for (const m of s.matchAll(/[\w:]\s+your time\b(?! zone)/g)) bad.push(`${f}: ${m[0]}`);
+    }
+    expect(bad).toEqual([]);
+  });
 });

@@ -54,7 +54,7 @@ export type AttItem = {
 // and the next step reads them as on their way
 // empty: the scope holds no service (a team nobody is called, or one with nothing yet, V09): every surface draws the shared
 // empty state with Show your team, never another scope's to-dos
-export type Attention = { label: string; items: AttItem[]; decide: AttItem[]; fix: AttItem[]; review: AttItem[]; total: number; known: { decide: boolean; fix: boolean }; pending?: AttItem[]; empty?: boolean; viewOnly?: boolean };
+export type Attention = { label: string; items: AttItem[]; decide: AttItem[]; fix: AttItem[]; review: AttItem[]; total: number | null; known: { decide: boolean; fix: boolean }; pending?: AttItem[]; empty?: boolean; viewOnly?: boolean };
 
 // A change waiting at a Stage: the service, version and environment, and the op that asks.
 export type Move = Pick<Held, 'namespace' | 'name' | 'service' | 'stage' | 'to' | 'from' | 'toVersion' | 'fromVersion'>;
@@ -190,17 +190,22 @@ export function attentionOf(i: AttInput): Attention | null {
   const pending = promos.filter((d) => acted.has(d.key) && !(cmpVer(newest.get(d.svc)!, d.ver) > 0)).map((d): AttItem => ({ key: d.key, group: 'decide', svc: d.svc, ver: d.ver, env: d.env, title: d.title, why: d.why, href: d.href, acts: [] }));
   // V03 RC02: a view-only person acts on nothing, so nothing counts for them (the badge and Home's lead read 0); the Fix items
   // stay listed as what their owners fix
-  return { label: i.label, items: [...decide, ...fix, ...review], decide, fix, review, total: i.viewOnly ? 0 : items.filter(counted).length, known: i.known ?? { decide: true, fix: true }, pending, ...(i.viewOnly ? { viewOnly: true } : {}) };
+  // R4-09 (RC60): a part Pacto could not read leaves the total unknown, never the sum of what answered
+  const known = i.known ?? { decide: true, fix: true };
+  return { label: i.label, items: [...decide, ...fix, ...review], decide, fix, review, total: i.viewOnly ? 0 : known.decide && known.fix ? items.filter(counted).length : null, known, pending, ...(i.viewOnly ? { viewOnly: true } : {}) };
 }
 
 // The one sentence the to-do sum reads (W12 RC12): parts and total from the figure registry's one to-do selector
 // (data/figures.ts todoFigs), so it never states a false sum. A view-only person counts nothing (the badge reads 0): their
 // Fix list is what its owners fix, said as such. of: an entity page's slice of the reader's own work, read against the
 // badge's figure ('1 of your 27'), the one number Your work shows on every page; a slice outside it names its own scope.
-export function sumSaid(M: Pick<Attention, 'label' | 'viewOnly'>, v: Partial<Record<FigId, number | null>>, of: { own: number } | null = null): string {
-  const d = v['todo.decide'] ?? 0, f = v['todo.fix'] ?? 0, r = v['todo.review'] ?? 0, n = v['todo.view'] ?? d + f + r;
-  if (M.viewOnly) return `Fix ${f} for their owners: you have view-only access, so nothing waits for you`;
-  return `Decide ${d} + Fix ${f} + Review ${r} = ${of && n < of.own ? `${n} of your ${of.own}` : `${n} for ${M.label}`}`;
+export function sumSaid(M: Pick<Attention, 'label' | 'viewOnly'>, v: Partial<Record<FigId, number | null>>, of: { own: number | null } | null = null): string {
+  // R4-09 (RC60): a part Pacto could not read is said unknown, and so is the sum
+  const w = (x: number | null | undefined) => (x == null ? 'unknown' : String(x));
+  const d = v['todo.decide'], f = v['todo.fix'], r = v['todo.review'], n = v['todo.view'];
+  if (M.viewOnly) return `Fix ${w(f)} for their owners: you have view-only access, so nothing waits for you`;
+  if (n == null) return `Decide ${w(d)} + Fix ${w(f)} + Review ${w(r)}: the total for ${M.label} is unknown`;
+  return `Decide ${w(d)} + Fix ${w(f)} + Review ${w(r)} = ${of && of.own != null && n < of.own ? `${n} of your ${of.own}` : `${n} for ${M.label}`}`;
 }
 // the order To decide reads in, stated beside it (W12): the rank attentionOf sorts by, in words
 export const DECIDE_ORDER = 'Your own changes first, then changes waiting for a person, nearest to production, newest first';
@@ -310,7 +315,7 @@ export function waitsOf(blocked: BlockedRead[]): AttInput['waits'] {
 // out of a team's first page, and the scope's CI gap (a Home line) is not read
 export async function readInput(sq: Sq, label: string, service?: string): Promise<AttInput> {
   const sk = `${sq.scope ?? ''}:${sq.teams ?? ''}`;
-  const [{ readRaw, readCaller }, { draftHref }] = await Promise.all([import('./api/delivery.ts'), import('./api/drafts.ts')]);
+  const [{ readRaw, readCaller, DLV_PART }, { draftHref }, { frame }] = await Promise.all([import('./api/delivery.ts'), import('./api/drafts.ts'), import('./frame.svelte.ts')]);
   // V09 RC32: a team scope reads whether it holds any service; the person's own inbox joins only their own scope, so another
   // team's page never lists their decisions
   const team = sq.scope === 'teams' && !service ? sq.teams ?? '' : '';
@@ -337,7 +342,9 @@ export async function readInput(sq: Sq, label: string, service?: string): Promis
       ? [{ key: `ladder:${raw.inbox.ladder.proposalDigest}`, group: 'review', svc: '', title: `Confirm the new environment ${raw.inbox.ladder.proposal.map((r) => r.name).join(', ')}`, why: 'One signed confirmation adds it', href: '#/delivery', acts: [[`ladder:${raw.inbox.ladder.proposalDigest}`, 'Confirm']] }] : [],
     previews,
     ciGap: gap ? { n: gap.total ?? 0, names: (gap.entities ?? []).map((e) => e.label || e.key) } : null,
-    known: { decide: !!raw, fix: !!att },
+    // R4-09 (RC60): the decisions are known only when the inbox and the changes on their way both answered
+    // (an installation that runs no delivery engine has no decisions, which is none, not unknown)
+    known: { decide: raw ? !raw.missing.some((m) => m === DLV_PART.inbox || m === DLV_PART.inflight) : frame.caps?.delivery !== true, fix: !!att },
     mine: mineSet(), me: caller?.user ?? '',
     newest: newestOf(raw?.all ?? []),
   };

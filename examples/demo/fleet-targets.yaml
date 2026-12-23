@@ -222,7 +222,7 @@ targets:
   # while production runs 1.2.0 under commerce-team. It keeps one service
   # disputed by what runs: its owners disagree now (OWNER_CONFLICT), while
   # payments-service and api-gateway only handed over to a new owner.
-  - scope: staging-eu
+  - scope: test-eu
     kind: kubernetes-workload
     name: commerce-staging/orders-service
     service: orders-service

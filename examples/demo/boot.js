@@ -203,11 +203,23 @@
   if (scale) { engineURL.searchParams.set("scale", scale); }
   // the page's loading notice names the large fleet it waits for and offers the usual one (kit/Waiting.svelte)
   window.__pactoScale = scale || "";
+  // R4-12 (RC23): the address decides the fleet. A scale put after the hash moves into the address's query, where the
+  // page's own links (which write only the hash) keep it and a person sees it; an address without it is the usual fleet.
+  (function () {
+    var h = window.location.hash, i = h.indexOf("?");
+    if (i < 0) { return; }
+    var hq = new URLSearchParams(h.slice(i + 1)), q = new URLSearchParams(window.location.search), moved = false;
+    ["scale", "fixture"].forEach(function (k) { if (hq.has(k)) { if (!q.has(k)) { q.set(k, hq.get(k)); } hq.delete(k); moved = true; } });
+    if (!moved) { return; }
+    var rest = hq.toString();
+    window.history.replaceState(window.history.state, "", window.location.pathname + "?" + q.toString() + h.slice(0, i) + (rest ? "?" + rest : ""));
+  })();
   // V33: a scale asked after the page booted (#/?show=payments&scale=1000 typed into a running tab) rebuilds the engine at
-  // that scale, on every scope: the engine only reads it at boot. Links that drop the switch keep the fleet as it is.
+  // that scale, on every scope: the engine only reads it at boot. A scale dropped from the address goes back to the
+  // usual fleet the same way, so a plain address never keeps the large one (R4-12).
   window.addEventListener("hashchange", function () {
     var now = bootParam("scale") || FIXTURES[bootParam("fixture")] || "";
-    if (now && now !== window.__pactoScale) { window.location.reload(); }
+    if (now !== window.__pactoScale) { window.location.reload(); }
   });
   // The story boots the engine before the agent's requests (engine.js, __pactoStoryStart); it starts over by design, so
   // only the dashboard hands over the kept start (engine.js, __pactoStart).
@@ -320,6 +332,10 @@
         } else {
           replay("").then(resolveReady, resolveReady);
         }
+      } else if (m.type === "progress") {
+        // the engine's download as it arrives (engine.js counted): the loading notice reads it (kit/Waiting.svelte)
+        window.__pactoLoad = { got: m.got, total: m.total, done: !!m.done };
+        window.dispatchEvent(new Event("pacto:load-progress"));
       } else if (m.type === "failed") {
         engineDown("it did not load");
       } else if (m.type === "exited") {

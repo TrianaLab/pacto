@@ -87,3 +87,14 @@ describe('kit Spark', () => {
     expect(put(Spark as never, { pts: [null, 7] }).querySelector('svg')).toBeNull();
   });
 });
+
+// R4-18 (RC33): going back from a drilled page restores where the drill was followed, only for its own way back
+import { rememberY, restoreY } from './drill.ts';
+import { it as itY, expect as exY } from 'vitest';
+itY('restoreY returns the remembered position only when moving to the drilled page\'s way back', () => {
+  rememberY('#/stages/pay/prod', 1200);
+  const drilled = `#/metrics/runs?${new URLSearchParams({ metric: 'promotions', from: '#/stages/pay/prod', fl: 'pay in prod' })}`;
+  exY(restoreY(drilled, '#/stages/pay/prod')).toBe(1200);
+  exY(restoreY(drilled, '#/')).toBeNull();
+  exY(restoreY('#/metrics', '#/stages/pay/prod')).toBeNull();
+});

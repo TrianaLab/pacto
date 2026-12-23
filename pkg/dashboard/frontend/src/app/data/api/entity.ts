@@ -861,7 +861,7 @@ export async function loadOwner(name: string) {
   if (!d || !isOwnerDetail(d)) return { name, candidates: [] };
   const team = await cached(`team:${r.key}`, () => api.fleetTeam(r.key)).catch(() => null);
   const names = (d.owner.services?.items ?? []).map(refName);
-  const [problems, aud, ev, dlv, rp] = await Promise.all([problemsOf({ ownerKey: r.key }, d.entity.label), audAbout(names, d.entity.label), feedAbout(names), readEnvironments().catch(() => null),
+  const [problems, aud, ev, dlv, rp] = await Promise.all([problemsOf({ ownerKey: r.key }, d.entity.label, 500), audAbout(names, d.entity.label), feedAbout(names), readEnvironments().catch(() => null),
     cached(`repos:${r.key}`, () => api.fleetEntities({ kinds: ['repository'], ownerKey: r.key, limit: 30 })).catch(() => null)]);
   const wins = winsOf(ev, { offerings: (team?.relations?.offerings ?? []).map((o) => ({ offering: o.offering ?? '', services: o.services ?? 0 })) });
   const N = new Set(names), seen = new Set<string>();

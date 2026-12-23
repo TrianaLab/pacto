@@ -20,7 +20,7 @@ describe('causeOf', () => {
     expect(c.sentence).toMatch(/no workload of pay reads its connection Secret/);
     expect(c.sentence).not.toMatch(/2026-/);
     expect(c.next).toMatch(/^Deliver /);
-    expect(c.fixTo).toBe('#/services/pay?edit=1');
+    expect(c.fixTo).toBe('#/services/pay?edit=1&focus=pay'); // R4-07: on the part to fix, never bare
   });
 
   // cold test 11 B2: an invalid contract's Why names the field in the validator's words, and Fix opens that block's field

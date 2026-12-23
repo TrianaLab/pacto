@@ -288,3 +288,13 @@ describe('myServices reads the reader\'s own team', () => {
     expect(entities).toHaveBeenLastCalledWith(expect.objectContaining({ viewScope: 'me' }));
   });
 });
+
+// R4-05 (RC06): an offering runs where a named environment reports it, on the card and the page alike; a row with no
+// environment named is no environment
+import { runsInEnvs } from './offerings.ts';
+import { it as itR, expect as exR } from 'vitest';
+itR('runsInEnvs counts named environments only and says the rest is partial', () => {
+  exR(runsInEnvs([{ environment: '', state: 'available' }])).toEqual({ envs: [], partial: true, unnamed: 1 });
+  exR(runsInEnvs([{ environment: 'prod', state: 'available' }, { environment: 'test', state: 'unavailable' }])).toEqual({ envs: ['prod'], partial: false, unnamed: 0 });
+  exR(runsInEnvs(null)).toEqual({ envs: [], partial: false, unnamed: 0 });
+});

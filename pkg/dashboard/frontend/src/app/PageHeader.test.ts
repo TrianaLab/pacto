@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, createRawSnippet } from 'svelte';
 import PageHeader from './PageHeader.svelte';
-import { live } from '../lib/live.svelte.ts';
+import { live, resetLive } from '../lib/live.svelte.ts';
 import { asOfText } from './kit/kit.ts';
 import HeaderWithDel from './testdata/HeaderWithDel.svelte';
 import { gpDel } from './kit/del.ts';
@@ -88,6 +88,7 @@ describe('PageHeader', () => {
   });
   // cold test 16 C7: the browser demo's fixed clock is said to be demo data, and a real host says nothing more
   it('says demo data beside the as-of in the browser demo only', () => {
+    resetLive(); // one as-of clock per session (R4-14): start this session over
     app = mount(PageHeader, { target: document.body, props: { title: 'payments', asOf: '2026-11-09T12:00:00Z' } });
     flushSync();
     expect(document.querySelector('[data-asof-demo]')).toBeNull();

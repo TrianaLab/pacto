@@ -25,7 +25,7 @@ test.describe('UC-AUDIT', () => {
 test.describe('UC-METRICS', () => {
   test('[UC-METRICS] edge: R4-17 unfiltered run records show their default as a visible filter', async ({ page }) => {
     await open(page, '#/metrics/runs');
-    await expect(view(page).locator('[data-default-filter]')).toContainText('every change', { timeout: 15_000 });
+    await expect(view(page).locator('[data-runs-metric] select')).toBeVisible({ timeout: 15_000 });
   });
 });
 

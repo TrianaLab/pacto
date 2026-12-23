@@ -516,8 +516,15 @@ test.describe('CRUD: adoption (Data sources, Touched by Pacto)', () => {
 });
 
 test.describe('CRUD: clusters and members', () => {
-  // one member lifecycle on the cluster page and the Data sources zoom alike (#600 M15l)
-  for (const at of ['#/clusters/eu-prod', '#/sources?focus=src:cl:eu-prod']) {
+  // one member lifecycle, on the cluster page, its one home (R4-33, RC37): the Data sources zoom links there
+  test('[UC-ADD-CLUSTER] edge: the Data sources zoom of a member links to its page, the one home of its lifecycle', async ({ page }) => {
+    await open(page, '#/sources?focus=src:cl:eu-prod', { as: 'pat' });
+    await expect(view(page).locator('[data-clact]'), 'no second set of member actions').toHaveCount(0);
+    await view(page).locator('[data-cluster-home="eu-prod"]').click();
+    await expect(page).toHaveURL(/#\/clusters\/eu-prod/);
+    await expect(view(page).locator('[data-clact="approve"]')).toHaveText('Re-approve');
+  });
+  for (const at of ['#/clusters/eu-prod']) {
     // the hub approves pending members only: a joined member waits for Approve again once its key rotates (#600 M15s)
     test(`[UC-ADD-CLUSTER] edge: Re-approve on a joined member is disabled and says when it asks again (${at})`, async ({ page }) => {
       await open(page, at, { as: 'pat' }); // team platform approves members (flow audit C1)

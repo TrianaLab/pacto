@@ -12,7 +12,7 @@ import { actions, windowed, type Done } from '../../kit/acting.ts';
 import type { ActionPlan } from '../../kit/prompts.ts';
 import { toast, toastLive, ui, openDialog, type CodeSpec } from '../../ui.svelte.ts';
 import { scopeQuery } from './home.ts';
-import { ask, cached, forget } from '../core.ts';
+import { ask, cached, forget, settle } from '../core.ts';
 import { send } from '../write.ts';
 import { loadInbox } from '../frame.svelte.ts';
 import { envOrder, envOrderOf } from './envOrder.ts';
@@ -480,7 +480,9 @@ const AUTONOMY_PAGE = 200;
 export const readRaw = (sq: ReturnType<typeof scopeQuery>) => { return cached(`dlv:model:${sq.scope ?? ''}:${sq.teams ?? ''}`, async () => {
   // Needs you is what waits for this person, whichever teams the map shows: the inbox is never scoped, so the page's count is
   // the sidebar's
-  const [read, inbox, inflight, autonomy, , clusters, decl, drafts] = await Promise.all([readEnvironments(sq), api.deliveryInbox({}).catch(() => null), api.deliveryInflight(sq).catch(() => null), readAutonomy(sq).catch(() => null), readCaller(), readClusters().catch(() => null), cached('dlv:settings', () => api.blockList({ kind: 'settings', pageSize: 1 })).then((l) => l.blocks?.[0]?.ref ?? '', () => ''), readDrafts()]);
+  // R4-09 (RC60): each part that fails is named in missing, so every count built from it reads unknown, never 0
+  const missing: string[] = [];
+  const [read, inbox, inflight, autonomy, , clusters, decl, drafts] = await Promise.all([readEnvironments(sq), settle(DLV_PART.inbox, api.deliveryInbox({}), missing), settle(DLV_PART.inflight, api.deliveryInflight(sq), missing), settle(DLV_PART.autonomy, readAutonomy(sq), missing), readCaller(), settle(DLV_PART.clusters, readClusters(), missing), cached('dlv:settings', () => api.blockList({ kind: 'settings', pageSize: 1 })).then((l) => l.blocks?.[0]?.ref ?? '', () => ''), readDrafts()]);
   // a preview this browser just started is listed at once, before the fleet snapshot lists it (startedHere)
   // (read on demand: the preview flow stays out of the first load, firstLoadBudget)
   const here = await (await import('../previews.ts')).startedHere((read.temporary ?? []).map((t) => t.name));
@@ -490,23 +492,25 @@ export const readRaw = (sq: ReturnType<typeof scopeQuery>) => { return cached(`d
   // plans each one)
   // ponytail: the first page of each (25 services) and 12 progress reads; page them if a fleet holds more at once. A
   // progress read is cached per Stage, so the scoped and the whole model of one page never ask one Stage twice
-  const [pausedR, prodR] = await Promise.all([api.deliveryEnvironments({ ...sq, state: 'paused' }).catch(() => null), api.deliveryEnvironments({ ...sq, tier: 'prod' }).catch(() => null)]);
+  const [pausedR, prodR] = await Promise.all([settle(DLV_PART.paused, api.deliveryEnvironments({ ...sq, state: 'paused' }), missing), settle(DLV_PART.prod, api.deliveryEnvironments({ ...sq, tier: 'prod' }), missing)]);
   const seen = new Set((env.environments ?? []).map((r) => `${r.cluster ?? ''}/${r.namespace}/${r.stage}`));
   const extra = [...(pausedR?.environments ?? []), ...(prodR?.environments ?? [])].filter((r) => { const k = `${r.cluster ?? ''}/${r.namespace}/${r.stage}`; return !seen.has(k) && (seen.add(k), true); });
   const all = [...(env.environments ?? []), ...extra];
   const waiting = all.filter((r) => r.candidate && r.candidate !== r.pointer && !r.paused && !r.frozen && /prod/i.test(r.environment)).slice(0, 12);
   const blocked = (await Promise.all(waiting.map((r) => cached(`dlv:progress:${r.cluster ?? ''}/${r.namespace}/${r.stage}`, () => api.deliveryProgress(r.namespace, r.stage, r.cluster || undefined)).then((p) => ({ row: r, p }), () => null)))).filter((b): b is Blocked => !!b && !!b.p.reasons?.some((x) => x.code === 'PlanRejected'));
-  return { env, inbox, inflight, autonomy, clusters, decl, blocked, all, drafts };
+  return { env, inbox, inflight, autonomy, clusters, decl, blocked, all, drafts, missing, complete: !missing.length };
 }); };
+// the parts of Delivery's read, as a notice names them
+export const DLV_PART = { inbox: 'the decisions waiting for a person', inflight: 'the changes on their way', autonomy: 'who may move changes on their own', clusters: 'the clusters', paused: 'the paused Stages', prod: 'the production Stages' } as const;
 export const readModel = async (scoped = false) => {
-  const { env, inbox, inflight, autonomy, clusters, decl, blocked, all, drafts } = await readRaw(scoped ? scopeQuery() : {});
+  const { env, inbox, inflight, autonomy, clusters, decl, blocked, all, drafts, missing } = await readRaw(scoped ? scopeQuery() : {});
   setHeld(inbox?.held ?? []);
   lastRows = all;
   // the pending agent drafts follow the decisions: each waits for a person to review and sign it
   const m = modelOf(env, inbox, { inflight, autonomy, clusters, decl, blocked, all });
   last = needsYou({ ...m, needs: [...m.needs, ...draftNeeds(drafts)], asked: [...m.asked, ...draftAsked(drafts, session.data?.user ?? '')] });
   leftBoard(last, all);
-  return { model: last, inbox, env };
+  return { model: last, inbox, env, missing };
 };
 
 // ── the undo window: a decision confirmed here says it is on its way and never shows as done before the server stored

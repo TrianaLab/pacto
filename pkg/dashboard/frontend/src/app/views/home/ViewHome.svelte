@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { coverageSaid } from '../../data/figures.ts';
   import Fold from '../../kit/Fold.svelte';
   import PageHeader from '../../PageHeader.svelte';
   import Legend from '../../kit/Legend.svelte';
@@ -123,7 +124,7 @@
       <span class="segbar" id="kpi-bar" aria-hidden="true">{#each KSEG as [k, c] (k)}{#if c}<span style="--bg:{c};flex:{f[k]}"></span>{:else}<span class="h" style="flex:{f[k]}"></span>{/if}{/each}</span>
       <Legend cls="keys" items={KSEG} key={(x) => x[0]}>{#snippet sample(x)}{#if x[1]}<i style="--bg:{x[1]}"></i>{:else}<i class="h"></i>{/if}{/snippet}{#snippet label(x)}{x[2]} <b>{fmt(f[x[0]])}</b>{/snippet}</Legend>
       <!-- a figure over partial sources says so (U13, RC12): never 100% observed beside sources that did not answer, never 0 for unknown -->
-      <span class="kf-sub" id="kpi-sub" data-kpi-partial={M?.completeness === 'partial' || !!sources?.down ? '1' : undefined}>{M?.coverage == null ? 'observed coverage unknown' : `${M.coverage}% observed coverage${M.completeness === 'partial' || sources?.down ? ' from the sources that answered' : ''}`} · unknown never counts as matched</span>
+      <span class="kf-sub" id="kpi-sub" data-kpi-partial={M?.completeness === 'partial' || !!sources?.down ? '1' : undefined}>{coverageSaid(M?.coverage, M?.completeness === 'partial', sources)} · unknown never counts as matched</span>
     </div>
     <div class="kf-r" id="cmp-tile">
       <div class="kf-h"><a class="kf-f" href={drill(figSection('complete'), HOME)} data-fig="complete"><b class="kf-n" data-fig="complete" data-fig-scope="view" data-fig-value={fC.value}>{fC.value}</b> <span class="kf-l">{fC.label}</span></a>{#if cPts}<a class="kf-spark" href={drill(figSection('complete'), HOME)} aria-label="Contract completeness over the last 90 days, in Metrics"><Spark pts={cPts} tone="var(--c-flow-1)" /></a>{/if}</div>

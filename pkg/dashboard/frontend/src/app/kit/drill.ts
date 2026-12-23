@@ -30,3 +30,27 @@ export function backOf(q: URLSearchParams): { href: string; label: string } | nu
 export type FigFilter = { svc?: string; env?: string; window?: string };
 export const figHref = (metric: string, f: FigFilter = {}) => `#/metrics/runs?${new URLSearchParams({ metric, window: f.window ?? '90', ...(f.svc ? { svc: f.svc } : {}), ...(f.env ? { env: f.env } : {}) })}`;
 export const eventHref = (digest: string) => `#/audit?${new URLSearchParams({ focus: digest })}`;
+
+// R4-18 (RC33): the way back returns to where the person was. A drill link remembers the page's scroll position when it is
+// followed; going back from the page it opened (its Back line, Escape or the browser's back) lands there once the page
+// has drawn tall enough, never at the top. A frame per try, for at most two seconds (memory: a restore needs a frame).
+const DRILL_Y = 'pacto-drill-y';
+const ys = (): Record<string, number> => { try { return JSON.parse(sessionStorage.getItem(DRILL_Y) || '{}'); } catch { return {}; } };
+export function rememberY(hash: string, y: number) { try { sessionStorage.setItem(DRILL_Y, JSON.stringify({ ...ys(), [hash]: y })); } catch { /* storage off: back lands at the top */ } }
+// restoreY: the position to restore when moving from prev to next: next is prev's way back and next was left at a position
+export function restoreY(prev: string, next: string): number | null {
+  const i = prev.indexOf('?'), back = i < 0 ? null : backOf(new URLSearchParams(prev.slice(i + 1)));
+  return back && back.href === next ? ys()[next] ?? null : null;
+}
+if (typeof window !== 'undefined' && !(window as { __pactoDrillY?: boolean }).__pactoDrillY) {
+  (window as { __pactoDrillY?: boolean }).__pactoDrillY = true;
+  let prev = location.hash;
+  document.addEventListener('click', (e) => { const a = (e.target as Element | null)?.closest?.('a[href*="fl="]'); if (a) rememberY(location.hash, scrollY); }, true);
+  addEventListener('hashchange', () => {
+    const y = restoreY(prev, location.hash); prev = location.hash;
+    if (y == null) return;
+    const until = Date.now() + 2000;
+    const go = () => { if (document.documentElement.scrollHeight >= y + innerHeight || Date.now() > until) scrollTo(0, y); else requestAnimationFrame(go); };
+    requestAnimationFrame(() => requestAnimationFrame(go));
+  });
+}

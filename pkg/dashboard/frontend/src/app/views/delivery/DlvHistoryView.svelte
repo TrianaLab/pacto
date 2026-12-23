@@ -26,7 +26,7 @@
   export const PROMOTION_ACTS = ['requested', 'approved', 'rejected', 'refused', 'promoted', 'promote'];
 </script>
 
-<DlvHead cur="history" purpose="Every promotion and decision, newest first." {asOf} {code} shown={!!teams} />
+<!-- R4-20 (RC32): History reads every team's decisions, so it claims no Showing it does not apply --><DlvHead cur="history" purpose="Every promotion and decision of every team, newest first." {asOf} {code} />
 <TimelineFilters {page} q={route.query} {events} pageKey="hp" />
 <div class="card">{#if events.length}<Timeline {events} total={page.total ?? events.length} per={AUD_PER} pageKey="hp" label="promotions" />{:else}<p class="calm">No promotion matches these filters.</p>{/if}</div>
 <p class="more"><a href={audit} data-hist-audit>Open in Audit log</a></p>

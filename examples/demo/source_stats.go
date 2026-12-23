@@ -5,20 +5,24 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/trianalab/pacto/v5/examples/story"
+	"github.com/trianalab/pacto/v5/pkg/auditlog"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/runrecord"
 	"github.com/trianalab/pacto/v5/pkg/runrecord/stats"
 )
 
 // demoStats is the browser demo's stats repository, in memory: the story's
 // run records placed before now, plus the weekly coverage trend ending at
-// coverage when one is given. It generates once, so the numbers hold still
+// coverage when one is given, plus extra (the scale fixture's generated fleet). It generates once, so the numbers hold still
 // for a session, and lists each record as a registry read would: under its
 // service's anchor tag, keyed by the digest of its encoding. A read naming
 // services lists only their anchors, as a registry read of named anchors does.
-func demoStats(now time.Time, coverage *runrecord.Coverage) (func(context.Context, []string) (stats.RecordSet, error), error) {
+func demoStats(now time.Time, coverage *runrecord.Coverage, extra ...runrecord.Record) (func(context.Context, []string) (stats.RecordSet, error), error) {
 	records, err := story.RunRecords(now, story.StatsServices())
 	if err != nil {
 		return nil, err
@@ -27,7 +31,7 @@ func demoStats(now time.Time, coverage *runrecord.Coverage) (func(context.Contex
 	if err != nil {
 		return nil, err
 	}
-	records = append(append(append(records, org...), retiredActionRuns(now)...), ordersServiceRuns(now)...)
+	records = append(append(append(append(records, org...), retiredActionRuns(now)...), ordersServiceRuns(now)...), extra...)
 	if coverage != nil {
 		records = append(records, story.CoverageRecords(now, *coverage)...)
 	}
@@ -120,4 +124,63 @@ func retiredActionRuns(now time.Time) []runrecord.Record {
 			CIRunURL: fmt.Sprintf("https://github.com/trianalab/payments-service/actions/runs/%d", 6100000+i)})
 	}
 	return out
+}
+
+// withAuditPromotions is the one store Metrics reads (R4-10, RC13): the run records, plus a promotion record for every
+// promotion the Audit log holds that no run record wrote (a promotion seeded into a contract's history, the story's, a
+// person's in this tab). Every metric, its drill and every per-view Metrics section count the promotions the Audit log
+// shows for the same service, environment and window, and a promotion recorded later counts from its next read on.
+// The promotions run records wrote are tagged run-<n> (promotions), so none counts twice.
+func withAuditPromotions(base func(context.Context, []string) (stats.RecordSet, error), rd *auditlog.Reader) func(context.Context, []string) (stats.RecordSet, error) {
+	return func(ctx context.Context, services []string) (stats.RecordSet, error) {
+		set, err := base(ctx, services)
+		if err != nil || rd == nil {
+			return set, err
+		}
+		want := map[string]bool{}
+		for _, s := range services {
+			want[s] = true
+		}
+		out := set
+		out.Entries = slices.Clone(set.Entries)
+		for _, r := range auditPromotionRecords(rd) {
+			if services != nil && !want[r.Service] {
+				continue
+			}
+			data, err := runrecord.Encode(r)
+			if err != nil {
+				continue // ponytail: an event the record schema cannot hold stays an Audit event only
+			}
+			sum := sha256.Sum256(data)
+			out.Entries = append(out.Entries, stats.Entry{Record: r, Digest: "sha256:" + hex.EncodeToString(sum[:]), Anchor: runrecord.AnchorTag(r.Service)})
+		}
+		return out, nil
+	}
+}
+
+// auditPromotionRecords reads the Audit log's promotions no run record wrote, each as the promote record the recorder
+// would have written: succeeded and verified, on the service's Stage in the event's environment, at the event's time.
+func auditPromotionRecords(rd *auditlog.Reader) []runrecord.Record {
+	var out []runrecord.Record
+	for cur := ""; ; {
+		p, err := rd.Read(auditlog.Filter{Actions: []string{"promoted"}, Limit: 1000, Cursor: cur}, nil)
+		if err != nil {
+			return out
+		}
+		for _, e := range p.Events {
+			if e.Object == "" || e.Environment == "" || e.Time.IsZero() || slices.ContainsFunc(e.Tags, func(t string) bool { return strings.HasPrefix(t, "run-") }) {
+				continue
+			}
+			at := e.Time.UTC().Truncate(time.Second)
+			sum := sha256.Sum256([]byte(e.Digest))
+			h := hex.EncodeToString(sum[:16])
+			out = append(out, runrecord.Record{Version: runrecord.Version, ID: h[0:8] + "-" + h[8:12] + "-4" + h[13:16] + "-8" + h[17:20] + "-" + h[20:32], Kind: runrecord.KindOperation,
+				Service: e.Object, Outcome: string(delivery.Succeeded), Verification: string(delivery.Verified), Type: "promote", Environment: e.Environment,
+				Stage: &runrecord.StageRef{Namespace: e.Environment, Name: e.Object, Cluster: "demo"}, PactoVersion: "dev", RecordedAt: at, FinishedAt: at.Format(time.RFC3339)})
+		}
+		if p.Next == "" {
+			return out
+		}
+		cur = p.Next
+	}
 }

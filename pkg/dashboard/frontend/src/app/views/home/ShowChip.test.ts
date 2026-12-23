@@ -1,0 +1,26 @@
+// R4-20 (RC32): the one exit back to your own scope clears the Showing and the lens together, and is offered only away
+// from your own scope (your own team alone offered "back to your team"; the security lens stayed on after it)
+import { it, expect, afterEach } from 'vitest';
+import { mount, unmount, flushSync } from 'svelte';
+import ShowChip from './ShowChip.svelte';
+import { nav } from '../../ui.svelte.ts';
+import { scope } from '../../kit/scope.ts';
+
+let app: ReturnType<typeof mount> | null = null;
+afterEach(() => { if (app) unmount(app); app = null; document.body.innerHTML = ''; location.hash = ''; nav.hash = ''; scope.teams = []; });
+const at = (h: string) => { location.hash = h; nav.hash = h; app = mount(ShowChip, { target: document.body, props: { teams: ['payments', 'orders'] } }); flushSync(); return document.querySelector<HTMLAnchorElement>('[data-scope-exit]'); };
+
+it('clears the Showing and the lens together', () => {
+  scope.teams = ['payments'];
+  const a = at('#/?show=orders&lens=security');
+  expect(a?.textContent).toBe('back to your team');
+  const q = new URLSearchParams(a!.getAttribute('href')!.split('?')[1] ?? '');
+  expect(q.get('show')).toBeNull();
+  expect(q.get('lens')).toBeNull();
+});
+it('is no exit on your own team alone, and is one while a lens is on', () => {
+  scope.teams = ['payments'];
+  expect(at('#/?show=payments')).toBeNull();
+  unmount(app!); app = null;
+  expect(at('#/?lens=security')).not.toBeNull();
+});

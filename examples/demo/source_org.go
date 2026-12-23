@@ -130,10 +130,15 @@ func orgTarget(s orgSvc, namespace, env, region string, m int, at time.Time) fle
 // prod; every fifth change of a service with consumers is BREAKING and stopped
 // at the gate. The newest day carries some of each, so Home's "What Pacto did
 // for you" has wins to list.
-func orgStats(now time.Time) ([]runrecord.Record, error) {
+func orgStats(now time.Time) ([]runrecord.Record, error) { return statsOf(now, orgServices()) }
+
+// statsOf is the run records of svcs: four changes each over the window, every one promoted through test into prod
+// unless its impact was blocked. The organization and the scale fixture's generated fleet (source_scale.go) both read
+// it, so a grown fleet's Metrics count its own promotions (R4-12, RC23).
+func statsOf(now time.Time, svcs []orgSvc) ([]runrecord.Record, error) {
 	var services []story.StatsService
 	var events []story.StatsEvent
-	for _, s := range orgServices() {
+	for _, s := range svcs {
 		if !s.Deployed() {
 			continue
 		}
@@ -163,7 +168,9 @@ func orgStats(now time.Time) ([]runrecord.Record, error) {
 				if c == 4 && k == 1 && s.I%2 == 1 {
 					break // the newest change of every second service has not reached prod yet
 				}
-				ev(time.Duration(1+k*3)*time.Hour, story.StatsEvent{Kind: runrecord.KindOperation, Type: delivery.TypePromote, Stage: env,
+				// R4-10: prod follows test after 2 h to 3 h 45 min, by service and change, so lead time has a spread (its
+				// median and p90 differ) instead of one value everywhere; the newest change (5 h ago at least) stays past
+				ev(time.Hour+time.Duration(k)*(2*time.Hour+time.Duration((s.I*7+c*5)%8)*15*time.Minute), story.StatsEvent{Kind: runrecord.KindOperation, Type: delivery.TypePromote, Stage: env,
 					From: running[env], To: c, Outcome: string(delivery.Succeeded), Verification: string(delivery.Verified), Actor: story.Promoter})
 				running[env] = c
 			}

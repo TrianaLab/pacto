@@ -14,6 +14,10 @@ export type Tri = 'OK' | 'Problem' | "Can't tell";
 // A mark's word (ok, warn, err, unknown) in the same three results, so a tile that draws ▲ or ✕ says Problem like the
 // list beside it (cold test 5 C6), never "warnings" or "no".
 export const SEV_WORD: Record<'ok' | 'warn' | 'err' | 'unknown', Tri> = { ok: 'OK', warn: 'Problem', err: 'Problem', unknown: "Can't tell" };
+// R4-07 (RC21): a finding's label follows its severity: a warning reads Warning, never Problem like an error. Every edge,
+// title and mark that names one finding's severity reads it here; SEV_WORD stays the three-word verdict of a dimension.
+export const SEV_LABEL: Record<'ok' | 'warn' | 'err' | 'unknown', string> = { ok: 'OK', warn: 'Warning', err: 'Error', unknown: "Can't tell" };
+export const sevPhrase = (s: 'ok' | 'warn' | 'err' | 'unknown') => (s === 'err' ? 'an error' : s === 'warn' ? 'a warning' : s === 'unknown' ? 'an unknown state' : 'no problem');
 export const TRI_TONE: Record<Tri, 'ok' | 'err' | 'unknown'> = { OK: 'ok', Problem: 'err', "Can't tell": 'unknown' };
 
 // A release check's result: only a pass is OK and a failing check is always a Problem, never Can't tell.
@@ -345,6 +349,13 @@ export function waitsFor(cs: readonly Check[], o: { frozen?: boolean; decision?:
     ...(o.decision && !cs.some((c) => c.wait) ? ["a person's approval"] : []),
     ...cs.filter((c) => c.notRun || (c.tri !== 'OK' && stateOf(c) !== 'none')).map((c) => (c.notRun ? `${c.label} (not run yet)` : c.label)),
   ];
+}
+// whoApprovesSaid (R4-11, RC10): what Who approves leaves to a person once the step's gates are read, from the same
+// checks the next-promotion line reads, so "Everything goes on its own" never sits beside a promotion that waits for an
+// Approval gate. '' when no gate on the way in asks a person.
+export function whoApprovesSaid(cs: readonly Check[], env: string): string {
+  const person = cs.filter((c) => c.gate === 'person' && stateOf(c) !== 'none');
+  return person.length ? `The ${person.map((c) => c.label).join(' and ')} gate on the way into ${env} still asks a person: Who approves decides what moves on its own past the gates, never past that one.` : '';
 }
 // the next-promotion sentence from waitsFor: "nothing" only when every gate that runs here passes, and it says how many
 export function nextPromotionSaid(cs: readonly Check[], o: { frozen?: boolean; decision?: boolean; paused?: string } = {}): string {

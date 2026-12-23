@@ -179,9 +179,22 @@ func (a *demoAuditStore) append(path, tag string, d ociindex.Descriptor, verdict
 func (a *demoAuditStore) operation(o *delivery.OperationObject, svc, action string, at time.Time) error {
 	env := o.Metadata.Namespace
 	p := storyAuditRegistry + "decisions/" + env + "/" + svc
-	d := auditDemoDesc(p, o.Metadata.Name+"/"+action, auditDecision, action, o.Spec.Actor.User, svc, "", at)
+	d := auditDemoDesc(p, o.Metadata.Name+"/"+action, auditDecision, action, o.Spec.Actor.User, auditObjectOf(o, svc), "", at)
 	d.Annotations[ociindex.AnnEnvironment] = env
 	return a.append(p, o.Metadata.Name+"-"+action, d, auditlog.VerdictVerified)
+}
+
+// auditObjectOf is the exact object an operation record is about (R4-18, RC33): a restore or a data deletion is about one
+// data box of the service, <service>/<configuration>, so it shows on that box's page and no other box's; every other
+// operation is about the service.
+func auditObjectOf(o *delivery.OperationObject, svc string) string {
+	switch p := o.Spec.Params; {
+	case p.Restore != nil && p.Restore.Configuration != "":
+		return svc + "/" + p.Restore.Configuration
+	case p.DeleteData != nil && p.DeleteData.Configuration != "":
+		return svc + "/" + p.DeleteData.Configuration
+	}
+	return svc
 }
 
 // promotions records every promote operation the run records hold as the

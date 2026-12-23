@@ -60,6 +60,7 @@ const KEEPS_NO_DRAFT: Record<string, string> = {
   'app/kit/Declare.svelte': 'whether a signed write was kept for its sign-in (signedWrite)',
   'app/data/frame.svelte.ts': 'the person the demo acts as',
   'app/data/attention.svelte.ts': 'which to-dos were shown',
+  'app/kit/drill.ts': 'where a drill was followed from, so its way back returns there (R4-18)',
   'app/data/previews.ts': 'running temporary environments, which are published',
   'app/data/mine.ts': 'what this person published, for ordering',
   'app/data/write.ts': 'pending writes',
