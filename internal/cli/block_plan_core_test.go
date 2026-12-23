@@ -5,8 +5,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/spf13/viper"
+
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // TestInterfacePlanPrintsItsCore: the text plan of an interface prints the
@@ -34,5 +37,22 @@ func TestInterfacePlanPrintsItsCore(t *testing.T) {
 		Removes: []block.MapReference{{Kind: block.KindPolicy, Name: "approval", At: "ladders.web.gates.a>b"}}}}, &app.BlockSeen{})
 	if !strings.Contains(w.String(), "adds: policy g at ladders.web.gates.a>b") || !strings.Contains(w.String(), "removes: policy approval at") {
 		t.Fatal(w.String())
+	}
+}
+
+// TestCorrectedNextKeepsTheTrustFile: a corrected pacto block plan next
+// step keeps the --trust-file the refused call passed, so it runs as the
+// refused call was judged (unified audit W24).
+func TestCorrectedNextKeepsTheTrustFile(t *testing.T) {
+	cmd := newBlockPlanCommand(app.NewService(nil, nil), viper.New(), defaultDeps())
+	if err := cmd.Flags().Set("trust-file", "/tmp/blocks trust.yaml"); err != nil {
+		t.Fatal(err)
+	}
+	r := refusal.New(refusal.ParameterRequired, "values.size", "size is required")
+	r.CLI, r.Corrected = "pacto block plan offering/pg --set values.size=<size>", true
+	p := block.Plan{Refusals: []refusal.Refusal{*r}}
+	keepJudgingFlags(cmd, &p, &p.Refusals[0])
+	if got := p.Refusals[0].CLI; got != "pacto block plan offering/pg --set values.size=<size> --trust-file '/tmp/blocks trust.yaml'" {
+		t.Fatal(got)
 	}
 }

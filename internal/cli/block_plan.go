@@ -737,6 +737,7 @@ block get --detail schema --path does.
 				return err
 			}
 			p, err := d.blockKernel(svc).PlanChange(app.WithBlockCaller(cmd.Context(), bc), c)
+			keepJudgingFlags(cmd, &p, err)
 			if dp := bc.Seen.DeclarePlan; err == nil && bc.Declare.PR && dp != nil {
 				err = (&exportPR{d: d, req: bc.Declare, gitHost: bc.Declare.GitHost}).resolve(cmd.Context(), dp)
 			}
@@ -749,6 +750,38 @@ block get --detail schema --path does.
 	cmd.Flags().Lookup("output").Usage = "output: text, yaml (the declarations alone), json, or patch (with adoption/<name>: the annotation patch the operator applies)"
 	cmd.Flags().StringVar(&explain, "explain", "", "explain the field at this path of the block the start pins, planning nothing")
 	return cmd
+}
+
+// judgingFlags are the flags of pacto block plan that change how a plan
+// is judged and that the change itself does not carry, so a corrected
+// call built from the change (block.CallOf) would drop them.
+var judgingFlags = []string{"trust-file", "detected", "trusted-root", "delivery-trust"}
+
+// keepJudgingFlags adds the judging flags the caller passed to every
+// corrected pacto block plan next step of p and err (unified audit W24): a
+// ParameterRequired or ParameterOutOfRange call run as written is judged
+// as the call that was refused, --trust-file included.
+func keepJudgingFlags(cmd *cobra.Command, p *block.Plan, err error) {
+	var extra string
+	for _, name := range judgingFlags {
+		if f := cmd.Flags().Lookup(name); f != nil && f.Changed {
+			extra += " --" + name + " " + block.ShellQuote(f.Value.String())
+		}
+	}
+	if extra == "" {
+		return
+	}
+	fix := func(r *refusal.Refusal) {
+		if r.Corrected && strings.HasPrefix(r.CLI, "pacto block plan ") {
+			r.CLI += extra
+		}
+	}
+	for i := range p.Refusals {
+		fix(&p.Refusals[i])
+	}
+	if r, ok := refusal.As(err); ok && (len(p.Refusals) == 0 || r != &p.Refusals[0]) {
+		fix(r)
+	}
 }
 
 // explainBlock prints the detail of the field at path of the published
