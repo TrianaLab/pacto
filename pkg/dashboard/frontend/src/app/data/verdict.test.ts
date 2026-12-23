@@ -464,3 +464,8 @@ itV('W14: readiness 50 against a minimum of 80 is a Problem, never OK', () => {
   exV(changeGates(g, [{ gate: 'pacto.readiness', result: 'Pass', message: 'ok' }] as never)[0].tri).toBe('Problem');
   exV(changeGates([{ ...g[0], has: 85 }])[0].tri).toBe('OK');
 });
+
+itV('W14: a paused Stage names its hold in the next-promotion sentence, never "nothing"', async () => {
+  const { nextPromotionSaid } = await import('./verdict.ts');
+  exV(nextPromotionSaid([], { paused: 'the watch of the Stage\'s applier keeps failing.' })).toBe('Next promotion would wait for: Pacto to read the Stage again (the watch of the Stage\'s applier keeps failing)');
+});
