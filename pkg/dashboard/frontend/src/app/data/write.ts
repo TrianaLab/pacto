@@ -101,6 +101,31 @@ export async function previewServed(env: string, expires: string, wait = 250): P
   return false;
 }
 
+// r13 (UC-OFFER-ACCEPT): a declaration names its object as what it declares (an accepted offering is an offering, a
+// catalog's golden path a golden path) under the name it was written as: the serviceKey of an inferred workload names no
+// service. It reads back where the fleet serves the declared contract (an offering is a service contract naming it) at
+// the version it wrote (tag): the fleet keys a revision by its content digest, never the pushed manifest's.
+const declKind = (b: { serviceKey: string; offeringAcceptance?: unknown }) => (b.offeringAcceptance ? 'offering' : b.serviceKey.startsWith('template:') ? 'golden-path' : 'service');
+const declName = (b: { serviceKey: string; name?: string }, published = '') => b.name || (published ? refObj(published).name : svc(b.serviceKey));
+const declServed = (b: { serviceKey: string; name?: string; offeringAcceptance?: unknown }, published: string, tag = '') => (declKind(b) === 'golden-path'
+  ? untilServed('golden-path', declName(b, published), published)
+  : untilServed('service', declName(b, published), tag ? `${bareRef(published)}:${tag}` : published));
+
+// r13 (r5 B2): a discard publishes each preview revision again without its environment, and the block list never serves
+// a preview revision (R5-17): it reads back once the preview's own state no longer names a revision it discarded, or the
+// fleet no longer holds the environment (404). An unreadable state has not shown it.
+const digestOf = (r = '') => r.match(/sha256:[0-9a-f]+/)?.[0] ?? bareRef(r);
+export async function previewGone(env: string, refs: string[], wait = 250): Promise<boolean> {
+  if (!env) return false;
+  const was = new Set(refs.map(digestOf));
+  for (let i = 0; i < 8; i++) {
+    const st = await Promise.resolve().then(() => api.blockPreviewState(env)).then((x) => x, (e) => ((e as { status?: number })?.status === 404 ? 'gone' : null));
+    if (st === 'gone' || (st && !(st.refs ?? []).some((r) => was.has(digestOf(r))))) return true;
+    await new Promise((ok) => setTimeout(ok, wait));
+  }
+  return false;
+}
+
 export const WRITE = {
   blockPublish: {
     obj: ([b]) => blockObj(b),
@@ -122,7 +147,7 @@ export const WRITE = {
   },
   blockPreviewDiscard: {
     obj: ([refs]) => refObj(refs[0]),
-    readBack: async (_a, r) => (await Promise.all((r.steps ?? []).filter((s) => s.status === 'published' && s.name && s.ref).map((s) => untilServed(s.kind, s.name!, s.ref!)))).every(Boolean),
+    readBack: async ([refs]) => previewGone(previewEnv(refs[0]), refs),
     pending: () => null,
   },
   blockPreviewExtend: {
@@ -156,8 +181,8 @@ export const WRITE = {
     pending: ([b], r) => (r.draft ? { who: `the owners of ${svc(b.serviceKey)}`, draft: r.draft } : null),
   },
   fleetDeclareAccept: {
-    obj: ([b]) => o('service', svc(b.serviceKey)),
-    readBack: async ([b], r) => !r.published || untilServed('service', svc(b.serviceKey), r.published),
+    obj: ([b], r) => o(declKind(b), declName(b, r?.published)),
+    readBack: async ([b], r) => !r.published || declServed(b, r.published, r.tag),
     pending: ([b], r) => (r.draft ? { who: `the owners of ${svc(b.serviceKey)}` } : null),
   },
   fleetCreateServiceAccept: {
