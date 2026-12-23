@@ -18,12 +18,14 @@
   import LoadError from './kit/LoadError.svelte';
   import type { Failure } from './data/errors.ts';
   import { scopeReady } from './data/frame.svelte.ts';
-  import { unknownParams, without } from './data/urlParams.ts';
+  import { unknownParams, without, newRead, refusedParams } from './data/urlParams.ts';
 
   let { res }: { res: Resolved } = $props();
   // the address's parameters this page did not read, said once it has drawn and settled (U26, RC24): never applied silently
   let ignored = $state<string[]>([]);
-  $effect(() => { void shown; void res; ignored = []; const h = location.hash; const t = setTimeout(() => { if (location.hash === h) ignored = unknownParams(h); }, 1500); return () => clearTimeout(t); });
+  // and the values it read but could not use (refuseParam: ?metric=bogus), each with what the page did instead
+  let refused = $state<[string, string][]>([]);
+  $effect(() => { void shown; void res; ignored = []; refused = []; const h = location.hash; const t = setTimeout(() => { if (location.hash === h) { ignored = unknownParams(h); refused = refusedParams(); } }, 1500); return () => clearTimeout(t); });
 
   // the view of the area's first page whose match holds; none: nothing at this address
   let view = $state<Component<any> | null>(null);
@@ -46,6 +48,8 @@
     if (running === r.key) { queued = r; return; }
     running = r.key;
     queued = null;
+    // a new page keeps its own record of the parameters it reads (RC52)
+    newRead(r.key !== shown);
     const my = ++seq;
     busy(true);
     try {
@@ -121,6 +125,7 @@
          chunk loads only when the address carries a way back, so it never weighs on the first load -->
     {#if res.route.query.has('from')}{#await import('./kit/DrillBack.svelte') then D}<D.default query={res.route.query} />{/await}{/if}
     {#if ignored.length}<p class="callout info" role="note" data-unknown-params={ignored.join(',')}>This address names {ignored.join(', ')}, which this page does not read, so Pacto ignored {ignored.length === 1 ? 'it' : 'them'}. <a href={without(location.hash, ignored)}>Open the page without {ignored.length === 1 ? 'it' : 'them'}</a></p>{/if}
+    {#each refused as [k, why] (k)}<p class="callout info" role="note" data-refused-param={k}>This address asks for {k} {new URLSearchParams(location.hash.split('?')[1] ?? '').get(k) ?? ''}, which Pacto does not know here: {why}. <a href={without(location.hash, [k])}>Open the page without it</a></p>{/each}
     {#key res.key}<View {...pageProps} route={res.route} />{/key}
   {/if}
 {/if}

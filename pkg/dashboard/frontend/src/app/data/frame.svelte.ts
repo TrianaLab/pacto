@@ -81,7 +81,9 @@ export let scopeReady: Promise<void> = Promise.resolve();
 // picked, across reloads. An address that names a person (?as=) and a running story pick their own and are not saved.
 type PersonHost = { __pactoPeople?: [string, string, string][]; __pactoAs?: string; __pactoSetPersona?: (n: string, fresh: boolean) => Promise<string> };
 export const PERSON_KEY = 'pacto-person';
-const pinned = () => bootParam('as') !== null || document.documentElement.hasAttribute('data-story');
+// ?as= pins the person only when it names one (RC52): a page's own ?as= (Argo CD's Read as) is never an identity
+export const asPerson = (people = (window as unknown as PersonHost).__pactoPeople ?? []): string => { const a = bootParam('as') ?? ''; return people.some((p) => p[0] === a) ? a : ''; };
+const pinned = () => !!asPerson() || document.documentElement.hasAttribute('data-story');
 let restored = false;
 export async function restorePerson() {
   if (restored) return;
