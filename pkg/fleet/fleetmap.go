@@ -123,6 +123,8 @@ type MapGroup struct {
 	Subs            []MapSub       `json:"subs,omitempty"`
 	Match           MatchTally     `json:"match"`
 	PercentComplete *int           `json:"percentComplete,omitempty" doc:"Mean contract completeness of the group's judged services; absent when none is judged"`
+	Judged          int            `json:"judged,omitempty" doc:"The group's judged services, the denominator of fullyDescribed as the fleet's knowledge counts it"`
+	FullyDescribed  int            `json:"fullyDescribed,omitempty" doc:"The group's judged services that declare every applicable section"`
 	Missing         []SectionCount `json:"missing,omitempty" doc:"How many of the group's judged services miss each section, in the checklist's order; a section none misses is left out"`
 	Attention       MapAttention   `json:"attention"`
 	Depth           *int           `json:"depth,omitempty" doc:"The environment's column, lowest first; absent for groups outside the order"`
@@ -615,6 +617,7 @@ func (b *mapBuild) tally() {
 		}
 		g.know.finish()
 		g.g.PercentComplete = g.know.ContractCompleteness.PercentComplete
+		g.g.Judged, g.g.FullyDescribed = g.know.ContractCompleteness.Judged, g.know.ContractCompleteness.FullyDescribed // one denominator with the fleet's figure (R7-03)
 		g.g.Missing = g.know.missingSections()
 		if g.g.Kind != MapKindExternal {
 			g.match.finish(b.q.snap.Completeness)

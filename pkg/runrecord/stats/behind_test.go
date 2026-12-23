@@ -282,3 +282,36 @@ func TestBehindDeliveryFiguresCountTheAggregateSet(t *testing.T) {
 		t.Fatalf("change failures drill = %d records, the rate counts %d", len(got), bad)
 	}
 }
+
+// TestChangeFailureCountsEachChangeOnce (R7-03, RC13): a promote that
+// failed and the rollback that undid it (its from is the promote's to, on
+// the same Stage) are one change failure, in the rate and in its drill; a
+// rollback that undoes a promote that succeeded still counts.
+func TestChangeFailureCountsEachChangeOnce(t *testing.T) {
+	failed := promote(delivery.Failed, delivery.Unverified, hoursAgo(5))
+	failed.To = digest('f')
+	undo := op(opRollback, delivery.Succeeded, "", hoursAgo(4))
+	undo.From = digest('f')
+	ok := verifiedTo(digest('g'), hoursAgo(3))
+	undoOK := op(opRollback, delivery.Succeeded, "", hoursAgo(2))
+	undoOK.From = digest('g')
+	s := set(failed, undo, ok, undoOK)
+	prod := agg(s).Totals.Environments[0]
+	recs, err := Behind(s, Query{Window: Window{Since: aggNow.Add(-DefaultWindow), Until: aggNow}}, Scope{}, aggNow, "changeFailures", "")
+	if err != nil || prod.ChangeFailures.Count != 2 || prod.ChangeFailures.Of != 2 || len(recs) != 2 {
+		t.Fatalf("change failures %+v, drill %d (%v): want 2 of 2 promotions", prod.ChangeFailures, len(recs), err)
+	}
+	if slices.ContainsFunc(recs, func(r runrecord.Record) bool { return r.ID == undo.ID }) {
+		t.Fatal("the rollback of a failed promote counts the failure twice")
+	}
+}
+
+// TestBackupsAreADataStoreFigure (R7-03): the backups figure counts the
+// backup operations its drill lists, and how many succeeded.
+func TestBackupsAreADataStoreFigure(t *testing.T) {
+	s := set(op(opBackup, delivery.Succeeded, "", hoursAgo(3)), op(opBackup, delivery.Failed, "", hoursAgo(2)), promote(delivery.Succeeded, delivery.Verified, hoursAgo(1)))
+	prod := agg(s).Totals.Environments[0]
+	if got := len(behind(t, s, Scope{}, "backups", "production")); got != 2 || prod.Backups.Of != 2 || prod.Backups.Count != 1 {
+		t.Fatalf("backups %+v, drill %d", prod.Backups, got)
+	}
+}

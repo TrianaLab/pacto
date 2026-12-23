@@ -34,7 +34,7 @@ export const readStats = (window: Window, service = '') => { const sq = scopeQue
 // one bucket of the window when week names it. Paged on the server, 25 to a page
 export const RUN_PER = 25;
 export type Metric = NonNullable<Parameters<typeof api.statsRecords>[0]>['metric'];
-export const METRICS: Metric[] = ['breaking', 'protected', 'changes', 'clear', 'blocked', 'unverified', 'held', 'failed', 'rolledBack', 'verificationFailed', 'changeFailures', 'promotions', 'leadTime', 'coverage'];
+export const METRICS: Metric[] = ['breaking', 'protected', 'changes', 'clear', 'blocked', 'unverified', 'held', 'failed', 'rolledBack', 'verificationFailed', 'changeFailures', 'promotions', 'leadTime', 'coverage', 'backups'];
 export async function readRuns(o: { window: Window; metric: Metric; week?: number; page: number; service?: string; services?: string; environment?: string }) {
   let since: string | undefined, until: string | undefined;
   if (o.week != null) {

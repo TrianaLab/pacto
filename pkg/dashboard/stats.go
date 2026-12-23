@@ -94,7 +94,7 @@ type statsScopeInput struct{ Scope, Teams string }
 
 type statsRecordsInput struct {
 	Window      string    `query:"window" enum:"7d,30d,90d,month" default:"30d" doc:"How far back the answer looks; month is the calendar month to date, from its first day in UTC"`
-	Metric      string    `query:"metric" enum:"breaking,protected,changes,clear,blocked,unverified,held,failed,rolledBack,verificationFailed,changeFailures,promotions,leadTime,coverage" required:"true" doc:"The number whose records to list"`
+	Metric      string    `query:"metric" enum:"breaking,protected,changes,clear,blocked,unverified,held,failed,rolledBack,verificationFailed,changeFailures,promotions,leadTime,coverage,backups" required:"true" doc:"The number whose records to list"`
 	Environment string    `query:"environment" maxLength:"253" doc:"Only the records that count under this environment; coverage ignores it"`
 	Service     string    `query:"service" maxLength:"253" doc:"Only the records of the service with exactly this name, as a service page lists its recent runs; coverage records name no service and are left out"`
 	Services    string    `query:"services" maxLength:"16384" doc:"Only the records of these services, comma-separated exact names: a team, domain or cluster page counts the records of its own services; coverage records name no service and are left out"`
@@ -207,6 +207,8 @@ type StatsRecordRow struct {
 	Change      *StatsLink       `json:"change,omitempty" doc:"Change analysis of a gated change"`
 	Stage       *StatsStage      `json:"stage,omitempty" doc:"The Stage of an operation record"`
 	Note        string           `json:"note,omitempty" doc:"Why a link is missing"`
+	// LeadSeconds is, behind leadTime, this promotion's own lead time (R7-03)
+	LeadSeconds *int64 `json:"leadSeconds,omitempty" doc:"Behind leadTime: this promotion's own lead time in seconds, from its publish record; absent on the publish record itself"`
 }
 
 // StatsRecordsAnswer is the records behind one number, with the envelope of
@@ -225,6 +227,9 @@ type StatsRecordsAnswer struct {
 	Total        int                `json:"total" doc:"Records behind the number across every page"`
 	Items        []StatsRecordRow   `json:"items" doc:"One page of records, newest first"`
 	Scope        *fleet.ViewScope   `json:"scope,omitempty" doc:"The scope the records cover, when one was asked"`
+	// LeadTime is, behind leadTime, the figure these very records make: the
+	// percentiles of the promotions listed, never the record count (R7-03)
+	LeadTime *stats.LeadTime `json:"leadTime,omitempty" doc:"Behind leadTime: the lead time of the promotions these records list (its joined count is the promotions, never the records)"`
 }
 
 type statsRecordsOutput struct {
@@ -509,11 +514,27 @@ func (s *Server) getStatsRecords(ctx context.Context, in *statsRecordsInput) (*s
 	b.AsOf, b.Window, b.Registry, b.Provenance = st.AsOf, st.Window, s.opts.StatsRegistry, st.Provenance
 	b.RecordsRead, b.Skipped, b.Truncated, b.Hidden = st.RecordsRead, st.Skipped, st.Truncated, st.Hidden
 	b.Completeness, b.Limitations, b.Scope = st.Completeness, r.withScope(st.Limitations), r.vs
+	var leads map[string]int64
+	if in.Metric == "leadTime" {
+		leads = r.prep.LeadSeconds(q, in.Environment)
+		var all []int64
+		for _, rec := range recs {
+			if l, ok := leads[rec.ID]; ok {
+				all = append(all, l)
+			}
+		}
+		lt := stats.LeadTimeOf(all, 0)
+		b.LeadTime = &lt
+	}
 	rows, rp := pageWithin(recs, in.Offset, in.Limit, statsPage, maxStatsPage)
 	b.Total, b.Items = rp.Total, []StatsRecordRow{}
 	links := newStatsLinks(r.view)
 	for _, rec := range rows {
-		b.Items = append(b.Items, links.row(rec))
+		row := links.row(rec)
+		if l, ok := leads[rec.ID]; ok {
+			row.LeadSeconds = &l
+		}
+		b.Items = append(b.Items, row)
 	}
 	return out, nil
 }

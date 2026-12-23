@@ -13,7 +13,7 @@
   import Copyable from '../../kit/Copyable.svelte';
   import { plural, withQ, pathOf, detailHref, pageParam, short, localStamp } from '../../kit/kit.ts';
   import { metricLabel } from '../../data/metrics.ts';
-  import { chipsOf, recordsHeader, runAuditHref, runGateWord, runOutcomeWord } from '../../data/ax/metrics.ts';
+  import { chipsOf, recordsHeader, runAuditHref, runGateWord, runOutcomeWord, runValueWord } from '../../data/ax/metrics.ts';
   import { verdictTone, type StatsRecords, type RunRecord } from './ops.ts';
   import type { Route } from '../../router.ts';
 
@@ -21,6 +21,8 @@
   const wq = $derived.by(() => { void route; return (b: string, p: Record<string, string>) => withQ(b, p); });
   const p = $derived(route.query);
   const R = $derived((runs?.items ?? []).map((x) => x.record));
+  // R7-03: each row shows the value it adds to its figure (behind lead time, its own lead time)
+  const valueOf = $derived(new Map((runs?.items ?? []).map((x) => [x.record.id, runValueWord(x, metric)])));
   const one = $derived(p.get('run') ? R.find((r) => r.id === p.get('run')) ?? null : null);
   const verdict = (r: RunRecord) => r.gate?.verdict || '';
   const consumers = (r: RunRecord) => { const c = r.consumers; return c ? c.compatible + c.incompatible + c.blocking + c.unclassified + c.unknown : null; };
@@ -39,7 +41,7 @@
   const win = $derived(p.get('window') || '90');
   const obj = $derived({ service: p.get('svc') || '', env: p.get('env') || '', services: p.get('svcs')?.split(',').filter(Boolean) ?? null });
   const chips = $derived([...chipsOf(obj, win, p.get('show') === 'all' || !p.get('show') ? '' : p.get('show')!), ...(obj.service || obj.services?.length ? [] : ['every service you see'])]);
-  const header = $derived(runs && METRICS.includes(metric as never) ? recordsHeader(metric as never, total, chips) : '');
+  const header = $derived(runs && METRICS.includes(metric as never) ? recordsHeader(metric as never, total, chips, runs.leadTime) : '');
   const page = $derived(pageParam('rrp', Infinity, p));
   const cols: Col<RunRecord & { _muted?: boolean }>[] = [{ l: 'Run', w: '30%', v: runName }, { l: 'Verdict', w: '15%', v: (r) => (r.gate ? verdict(r) || 'Unknown' : runGateWord(r)) }, { l: 'Outcome', w: '15%', v: (r) => runOutcomeWord(r, metric) }, { l: 'When', w: '20%', v: (r) => localStamp(r.recordedAt) }, { l: 'Consumers', w: '10%', num: true, v: (r) => consumers(r) ?? 'Unknown' }];
   const close = $derived(wq(pathOf(), { run: '' }));
@@ -54,7 +56,7 @@
 {#if !runs}
   <div class="empty" role="status"><b>Run records are unknown</b>This Pacto reads no run records repository.</div>
 {:else}
-  {#snippet row(r: RunRecord)}<li><span class="k"><a href={wq(pathOf(), { run: r.id })} title={r.newRevision || undefined}>{runLabel(r)}{#if r.newRevision}{' · '}<code class="mono">{rev(r)}</code>{/if}</a></span><span>{#if r.gate}<Sw status={verdictTone(verdict(r))} word={verdict(r) || 'unknown'} />{:else}<span class="more">{runGateWord(r)}</span>{/if}</span><span>{runOutcomeWord(r, metric)}{actor(r)}</span><span class="more">{localStamp(r.recordedAt)} · <a href={runAuditHref(r)} data-run-audit>its Audit record</a></span><span class="sub">{sub(r)}{#if r.images?.[0]}{' · '}<Copyable full={r.images[0]} shown="image" />{:else if r.to}{' · '}<Copyable full={r.to} shown="artifact" />{:else if /^sha256:/.test(r.newRevision || '')}{' · '}<Copyable full={r.newRevision!} shown="revision" />{/if}{#if r.ciRunUrl}{' · '}<Copyable full={r.ciRunUrl} shown="CI run" />{/if}</span></li>{/snippet}
+  {#snippet row(r: RunRecord)}<li><span class="k"><a href={wq(pathOf(), { run: r.id })} title={r.newRevision || undefined}>{runLabel(r)}{#if r.newRevision}{' · '}<code class="mono">{rev(r)}</code>{/if}</a></span><span>{#if r.gate}<Sw status={verdictTone(verdict(r))} word={verdict(r) || 'unknown'} />{:else}<span class="more">{runGateWord(r)}</span>{/if}</span><span>{runOutcomeWord(r, metric)}{actor(r)}{#if valueOf.get(r.id)}{' · '}<b data-run-value>{valueOf.get(r.id)}</b>{/if}</span><span class="more">{localStamp(r.recordedAt)} · <a href={runAuditHref(r)} data-run-audit>its Audit record</a></span><span class="sub">{sub(r)}{#if r.images?.[0]}{' · '}<Copyable full={r.images[0]} shown="image" />{:else if r.to}{' · '}<Copyable full={r.to} shown="artifact" />{:else if /^sha256:/.test(r.newRevision || '')}{' · '}<Copyable full={r.newRevision!} shown="revision" />{/if}{#if r.ciRunUrl}{' · '}<Copyable full={r.ciRunUrl} shown="CI run" />{/if}</span></li>{/snippet}
   <Fig question="Which runs make up this figure?" answer="Each record is signed by the recorder: what ran, the gate verdict, the consumers it judged and the images it shipped.">
     {#if R.length}<PagedList items={R} {row} key="rrp" per={RUN_PER} total={runs.total} label="run records" />{:else}<p class="empty">No run record makes up this figure.</p>{/if}
   </Fig>

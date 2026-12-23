@@ -173,6 +173,7 @@ type recordsBody struct {
 	Limitations  []fleet.Limitation `json:"limitations"`
 	Total        int                `json:"total"`
 	Items        []StatsRecordRow   `json:"items"`
+	LeadTime     *stats.LeadTime    `json:"leadTime"`
 }
 
 func getRecords(t *testing.T, srv *httptest.Server, query string) (recordsBody, string) {
@@ -1406,5 +1407,38 @@ func TestStatsOneServiceEveryFigureIsItsOwn(t *testing.T) {
 	}
 	if sum(all) == sum(one) {
 		t.Fatalf("the fixture must differ between the fleet and orders: %d", sum(all))
+	}
+}
+
+// TestStatsRecordsLeadTimeIsTheFigureOfItsRows (R7-03, RC13): behind
+// leadTime the answer carries the lead time of the promotions it lists (its
+// joined count is the promotions, never the records, which add each publish
+// record), and each promotion row carries its own duration; an environment
+// keeps both to its own promotions.
+func TestStatsRecordsLeadTimeIsTheFigureOfItsRows(t *testing.T) {
+	h := time.Hour
+	set := joined(promoted("orders", "shop", "staging", '1', ago(3), h), promoted("orders", "shop", "production", '2', ago(2), 2*h), promoted("orders", "shop", "production", '3', ago(1), 4*h))
+	srv := statsServer(t, Options{Stats: fixedSet(set)})
+	r, _ := getRecords(t, srv, "?metric=leadTime")
+	if r.LeadTime == nil || r.LeadTime.Joined != 3 || r.Total != 6 || *r.LeadTime.P50Seconds != 7200 {
+		t.Fatalf("lead time = %+v over %d records", r.LeadTime, r.Total)
+	}
+	rows := 0
+	for _, it := range r.Items {
+		if it.LeadSeconds != nil {
+			rows++
+			if it.Record.Kind != runrecord.KindOperation {
+				t.Fatalf("a publish record carries a lead: %+v", it.Record)
+			}
+		}
+	}
+	if rows != 3 {
+		t.Fatalf("%d rows show their own lead time, want 3", rows)
+	}
+	if r, _ = getRecords(t, srv, "?metric=leadTime&environment=production"); r.LeadTime.Joined != 2 || *r.LeadTime.P50Seconds != 7200 {
+		t.Fatalf("production = %+v", r.LeadTime)
+	}
+	if r, _ = getRecords(t, srv, "?metric=promotions"); r.LeadTime != nil {
+		t.Fatalf("a count carries no lead time: %+v", r.LeadTime)
 	}
 }

@@ -1,7 +1,7 @@
 <script lang="ts">
   // The Home key figures in depth (maintainer feedback 12): one section per figure, its headline from the same selector
   // Home reads (kit/homeFigs.ts), then its breakdown by team, environment and domain, its trend over the window and the
-  // list it counts. A Home figure drills here (?fig=), and each section links back to Home.
+  // list it counts. A Home figure drills here (?fig=); the way back is the crumb, never a link per panel (R7-03).
   import Fig from '../../kit/Fig.svelte';
   import LineChart from './LineChart.svelte';
   import { FIG, HOME_FIGS, LIST, breakdown, type HomeFig } from '../../kit/homeFigs.ts';
@@ -39,7 +39,7 @@
           {#if tr?.some((v) => v != null)}<LineChart id="fig-{id}-tr" series={[{ name: TITLE[id], col: 'var(--c-accent)', pts: tr }]} {labels} />{/if}
         </Fig>
       </div>
-      <p class="actions mfig-links"><a href={LIST[id][0]}>{LIST[id][1]}</a><a href="#/">Back to Home</a></p>
+      <p class="actions mfig-links"><a href={LIST[id][0]}>{LIST[id][1]}</a></p>
     </section>
   {/each}
 </section>

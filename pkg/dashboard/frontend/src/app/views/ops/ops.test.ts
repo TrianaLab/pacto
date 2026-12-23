@@ -385,8 +385,8 @@ describe('Data sources gap sentence (M16 phase 11)', async () => {
 import { changeFailure } from './ops.ts';
 describe('change failure rate', () => {
   it('sums failed and rolled back promotions over every environment, and says nothing for an empty window', () => {
-    expect(changeFailure([{ failed: { count: 1, of: 10 }, rolledBack: { count: 1, of: 9 } }, { failed: { count: 0, of: 10 }, rolledBack: { count: 1, of: 10 } }])).toEqual({ rate: 15, bad: 3, of: 20 });
-    expect(changeFailure([{ failed: { count: 0, of: 0 }, rolledBack: { count: 2, of: 0 } }]).rate).toBeNull();
+    expect(changeFailure([{ failed: { count: 1, of: 10 }, changeFailures: { count: 2, of: 10 } }, { failed: { count: 0, of: 10 }, changeFailures: { count: 1, of: 10 } }])).toEqual({ rate: 15, bad: 3, of: 20 });
+    expect(changeFailure([{ failed: { count: 0, of: 0 }, changeFailures: { count: 2, of: 0 } }]).rate).toBeNull();
     expect(changeFailure(null).rate).toBeNull();
   });
 });
@@ -410,7 +410,7 @@ it('W04: connectRules names each missing required field', () => {
 // records; no promotion reads No data for all of them, never 0 beside "2 of 115" or "No data" beside a chart
 import { deliveredOf } from './ops.ts';
 describe('W09 one set per delivery figure', () => {
-  const T = (of: number, bad: number) => ({ environments: [{ environment: 'prod', leadTime: {}, failed: { count: bad, of }, rolledBack: { count: 0, of } }] });
+  const T = (of: number, bad: number) => ({ environments: [{ environment: 'prod', leadTime: {}, failed: { count: bad, of }, rolledBack: { count: 0, of }, changeFailures: { count: bad, of } }] });
   it('derives every delivery figure from the same records', () => {
     expect(deliveredOf(T(115, 2), 13320)).toEqual({ promotions: 115, cfr: { rate: 2, bad: 2, of: 115 }, ttp: 13320 });
     expect(deliveredOf(T(0, 0), 13320), 'no promotion: no time to prod either').toMatchObject({ promotions: 0, ttp: null });

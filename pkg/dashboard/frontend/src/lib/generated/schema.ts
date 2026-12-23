@@ -9019,9 +9019,19 @@ export interface components {
             externals?: number;
             /**
              * Format: int64
+             * @description The group's judged services that declare every applicable section
+             */
+            fullyDescribed?: number;
+            /**
+             * Format: int64
              * @description Of those, the inferred ones
              */
             inferred: number;
+            /**
+             * Format: int64
+             * @description The group's judged services, the denominator of fullyDescribed as the fleet's knowledge counts it
+             */
+            judged?: number;
             key: string;
             /** @enum {string} */
             kind: "domain" | "team" | "environment" | "cluster" | "previews" | "external" | "unowned" | "none" | "unknown" | "other";
@@ -15006,6 +15016,10 @@ export interface components {
              * @description Promote operations accepted with verification unknown; neither verified nor failed
              */
             acceptedUnknown: number;
+            /** @description Backup operations that succeeded, of backup operations */
+            backups: components["schemas"]["Stats.Ratio"];
+            /** @description Failed changes, each once (a failed promote and the rollback that undid it are one), of promote operations: the change failure rate */
+            changeFailures: components["schemas"]["Stats.Ratio"];
             /** @description Environment name */
             environment: string;
             /** @description Promote operations that ended Failed or Errored, of promote operations */
@@ -15303,8 +15317,12 @@ export interface components {
              * @description Promote operations accepted with verification unknown; neither verified nor failed
              */
             acceptedUnknown: number;
+            /** @description Backup operations that succeeded, of backup operations */
+            backups: components["schemas"]["Stats.Ratio"];
             /** @description True when the environment has a depth, is fed by another environment and feeds none: the end of its promotion chain */
             chainEnd?: boolean;
+            /** @description Failed changes, each once (a failed promote and the rollback that undid it are one), of promote operations: the change failure rate */
+            changeFailures: components["schemas"]["Stats.Ratio"];
             /** @description A Stage here is on a cycle of upstream links, so the environment is placed by name */
             cycle?: boolean;
             /**
@@ -15396,6 +15414,11 @@ export interface components {
         StatsRecordRow: {
             /** @description Change analysis of a gated change */
             change?: components["schemas"]["StatsLink"];
+            /**
+             * Format: int64
+             * @description Behind leadTime: this promotion's own lead time in seconds, from its publish record; absent on the publish record itself
+             */
+            leadSeconds?: number;
             /** @description The new revision page, when the snapshot holds it */
             newRevision?: components["schemas"]["StatsLink"];
             /** @description Why a link is missing */
@@ -15424,6 +15447,8 @@ export interface components {
             hidden: components["schemas"]["Stats.Hidden"];
             /** @description One page of records, newest first */
             items: components["schemas"]["StatsRecordRow"][] | null;
+            /** @description Behind leadTime: the lead time of the promotions these records list (its joined count is the promotions, never the records) */
+            leadTime?: components["schemas"]["Stats.LeadTime"];
             /** @description Why the answer is incomplete */
             limitations: components["schemas"]["Fleet.Limitation"][] | null;
             /** @description Always unsigned statistics: run records are never evidence */
@@ -20754,7 +20779,7 @@ export interface operations {
                 /** @description How far back the answer looks; month is the calendar month to date, from its first day in UTC */
                 window?: "7d" | "30d" | "90d" | "month";
                 /** @description The number whose records to list */
-                metric: "breaking" | "protected" | "changes" | "clear" | "blocked" | "unverified" | "held" | "failed" | "rolledBack" | "verificationFailed" | "changeFailures" | "promotions" | "leadTime" | "coverage";
+                metric: "breaking" | "protected" | "changes" | "clear" | "blocked" | "unverified" | "held" | "failed" | "rolledBack" | "verificationFailed" | "changeFailures" | "promotions" | "leadTime" | "coverage" | "backups";
                 /** @description Only the records that count under this environment; coverage ignores it */
                 environment?: string;
                 /** @description Only the records of the service with exactly this name, as a service page lists its recent runs; coverage records name no service and are left out */

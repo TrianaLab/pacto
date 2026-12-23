@@ -53,7 +53,9 @@ export function breakdown(fig: HomeFig, by: 'team' | 'environment' | 'domain', g
   return (groups ?? []).filter((g) => g.kind === by).map((g) => {
     const href = groupHref(by, g.key);
     if (fig === 'services') { const n = g.services + (g.externals ?? 0); return { key: g.key, label: g.label || g.key, n, text: fmt(n), href }; }
-    const n = fig === 'match' ? matchOf(g.match) : g.percentComplete ?? null;
+    // R7-03 (RC13): a group's completeness is its share fully described, the headline's own measure and denominator, so the
+    // fleet's figure sits within its breakdown (it was the group's mean section completeness: 89-95 % beside 58 %)
+    const n = fig === 'match' ? matchOf(g.match) : pct(g.fullyDescribed ?? 0, g.judged ?? 0);
     return { key: g.key, label: g.label || g.key, n, text: n == null ? 'Unknown' : `${n}%`, href };
   }).sort((a, b) => (b.n ?? -1) - (a.n ?? -1) || a.label.localeCompare(b.label));
 }
