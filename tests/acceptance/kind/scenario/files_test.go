@@ -12,7 +12,8 @@ import (
 
 // TestScenarioFilesValidate: every committed scenario loads and validates,
 // and a ci.mk target runs it through SCENARIO_RUN in a kind group of the
-// selection map, so no scenario file exists that CI never runs.
+// selection map or a workflow of its own (solo-fit.yml), so no scenario file
+// exists that CI never runs.
 func TestScenarioFilesValidate(t *testing.T) {
 	files, err := filepath.Glob("../scenarios/*.yaml")
 	if err != nil || len(files) == 0 {
@@ -42,10 +43,27 @@ func TestScenarioFilesValidate(t *testing.T) {
 		if !strings.HasSuffix(strings.TrimSpace(before), target) {
 			t.Errorf("the ci.mk recipe running %s is not target %s", f, target)
 		}
-		if !strings.Contains(string(selection), `"`+sc.Name+`"`) {
-			t.Errorf("%s is in no kind group of .github/ci-selection.json (tests/ciselect/gen.go)", sc.Name)
+		if !strings.Contains(string(selection), `"`+sc.Name+`"`) && !ownWorkflowRuns(t, sc.Name) {
+			t.Errorf("%s is in no kind group of .github/ci-selection.json (tests/ciselect/gen.go) and no workflow runs it", sc.Name)
 		}
 	}
+}
+
+// ownWorkflowRuns reports whether a workflow runs the scenario itself
+// (scripts/ci/kind-scenario.sh NAME).
+func ownWorkflowRuns(t *testing.T, name string) bool {
+	t.Helper()
+	files, _ := filepath.Glob("../../../../.github/workflows/*.yml")
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if regexp.MustCompile(`kind-scenario\.sh ` + regexp.QuoteMeta(name) + `\b`).Match(b) {
+			return true
+		}
+	}
+	return false
 }
 
 // TestNodeRequirePathsAreAbsolute: a `node -e "...require(process.argv[1])..."`
