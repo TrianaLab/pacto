@@ -276,6 +276,7 @@ func readOwned(ctx context.Context, dyn dynamic.Interface, disc preferredResourc
 		o.namespaces[ns] = true
 	}
 	var forbidden []metav1.APIResource
+	plurals := map[string]string{} // group/Kind -> resource
 	for _, l := range lists {
 		gv, _ := schema.ParseGroupVersion(l.GroupVersion) // discovery names valid group versions
 		for _, r := range l.APIResources {
@@ -283,6 +284,7 @@ func readOwned(ctx context.Context, dyn dynamic.Interface, disc preferredResourc
 				continue
 			}
 			r.Group, r.Version = gv.Group, gv.Version
+			plurals[r.Group+"/"+r.Kind] = r.Name
 			items, err := listOwned(ctx, dyn.Resource(gv.WithResource(r.Name)))
 			switch {
 			case apierrors.IsForbidden(err):
@@ -301,7 +303,42 @@ func readOwned(ctx context.Context, dyn dynamic.Interface, disc preferredResourc
 			return ownedRead{}, err
 		}
 	}
+	if err := o.addCRDs(ctx, plurals); err != nil {
+		return ownedRead{}, err
+	}
 	return o.ownedRead, nil
+}
+
+var gvrCRD = schema.GroupVersionResource{Group: "apiextensions.k8s.io", Version: "v1", Resource: "customresourcedefinitions"}
+
+// addCRDs adds the CRD of every custom resource read whose CRD is not read
+// yet: a kind another component installed (Crossplane's EnvironmentConfig)
+// must exist before Helm can install the resource. A kind no CRD serves
+// (a built-in or aggregated API) has none to add; one the caller may not
+// read is left out.
+func (o *owned) addCRDs(ctx context.Context, plurals map[string]string) error {
+	for _, obj := range slices.Clone(o.objects) {
+		u := unstructured.Unstructured{Object: obj}
+		group := u.GroupVersionKind().Group
+		plural, ok := plurals[group+"/"+u.GetKind()]
+		name := plural + "." + group
+		key := gvrCRD.GroupResource().String() + "//" + name
+		if group == "" || !ok || o.seen[key] {
+			continue
+		}
+		o.seen[key] = true
+		crd, err := o.dyn.Resource(gvrCRD).Get(ctx, name, metav1.GetOptions{})
+		switch {
+		case apierrors.IsNotFound(err):
+		case apierrors.IsForbidden(err):
+			o.leftOut = append(o.leftOut, gvrCRD.GroupResource().String()+" "+name)
+		case err != nil:
+			return fmt.Errorf("reading CRD %s: %w", name, err)
+		default:
+			o.objects = append(o.objects, crd.Object)
+		}
+	}
+	return nil
 }
 
 // owned gathers one cluster's read: the objects seen, the kinds Pacto

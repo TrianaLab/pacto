@@ -267,6 +267,48 @@ func TestExportHelmNamespaceScopedPersonOutsideTheirRoles(t *testing.T) {
 
 // TestExportHelmReadsTheExternalSecretOwningASecret: a Secret of Pacto's an
 // ExternalSecret owns is exported as that ExternalSecret, once.
+// TestExportHelmCarriesTheCRDOfEveryCustomResource: a custom resource of
+// Pacto's whose CRD another component installed (an EnvironmentConfig of
+// Crossplane's) carries that CRD in the chart, so the chart installs on a
+// cluster that never served the kind; a built-in kind has no CRD to carry.
+func TestExportHelmCarriesTheCRDOfEveryCustomResource(t *testing.T) {
+	t.Parallel()
+	crd := exportObj("apiextensions.k8s.io/v1", "CustomResourceDefinition", "", "widgets.acme.io", nil,
+		map[string]any{"spec": map[string]any{"group": "acme.io", "names": map[string]any{"kind": "Widget", "plural": "widgets"}}})
+	objs := append(hubObjects(), crd, exportObj("acme.io/v1", "Widget", "pacto", "baseline", byOperator, nil))
+	res, err := exportService(map[string]dynamic.Interface{"hub": fakeCluster("a", objs...)}, nil).ExportHelm(context.Background(), ExportHelmOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := string(res.Files["charts/hub/crds/customresourcedefinition-apiextensions-k8s-io-widgets-acme-io.yaml"])
+	if !strings.Contains(b, "plural: widgets") {
+		t.Fatalf("no CRD for Widget in %v", slices.Sorted(maps.Keys(res.Files)))
+	}
+	if _, ok := res.Files["charts/hub/templates/widget-acme-io-pacto-baseline.yaml"]; !ok {
+		t.Errorf("no Widget in %v", slices.Sorted(maps.Keys(res.Files)))
+	}
+}
+
+// TestExportHelmCRDReadFailures: a CRD the caller may not read is left out,
+// any other failure stops the cluster's read.
+func TestExportHelmCRDReadFailures(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		err  error
+		want string
+	}{
+		"forbidden": {apierrors.NewForbidden(schema.GroupResource{Resource: "customresourcedefinitions"}, "widgets.acme.io", errors.New("no")), "customresourcedefinitions.apiextensions.k8s.io widgets.acme.io"},
+		"broken":    {errors.New("boom"), "reading CRD widgets.acme.io: boom"},
+	} {
+		c := fakeCluster("a", exportObj("acme.io/v1", "Widget", "pacto", "baseline", byOperator, nil))
+		c.PrependReactor("get", "customresourcedefinitions", func(k8stesting.Action) (bool, runtime.Object, error) { return true, nil, tc.err })
+		res, err := exportService(map[string]dynamic.Interface{"hub": c}, nil).ExportHelm(context.Background(), ExportHelmOptions{AllowPartial: true})
+		if err != nil || len(res.Missing) != 1 || !strings.Contains(res.Missing[0].Name+" "+res.Missing[0].Reason, tc.want) {
+			t.Errorf("%s: %+v %v", name, res, err)
+		}
+	}
+}
+
 func TestExportHelmReadsTheExternalSecretOwningASecret(t *testing.T) {
 	t.Parallel()
 	es := exportObj("external-secrets.io/v1", "ExternalSecret", "pacto", "db", nil, map[string]any{"spec": map[string]any{"secretStoreRef": map[string]any{"name": "openbao"}}})
