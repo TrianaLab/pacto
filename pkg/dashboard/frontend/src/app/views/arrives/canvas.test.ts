@@ -1133,11 +1133,12 @@ describe('a service edits its own fields', () => {
   });
   it('its form is the shared schema: name only while it is new, then owner and domain', () => {
     expect(Object.keys(serviceSchema(true).properties ?? {})).toEqual(['name', 'owner', 'domain']);
-    expect(Object.keys(serviceSchema(false).properties ?? {})).toEqual(['owner', 'domain']);
+    // R7-15: a published service's owner changes through OwnerEdit alone
+    expect(Object.keys(serviceSchema(false).properties ?? {})).toEqual(['domain']);
     expect(Object.keys(serviceSchema(true, false).properties ?? {}), 'a golden path start takes no domain').toEqual(['name', 'owner']);
     expect(serviceSchema(true).properties?.name.pattern).toBe('^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$');
     // a new service's name is required, so the form shows it first, never folded under More settings (round 9)
-    expect([serviceSchema(true, false).required, serviceSchema(false).required]).toEqual([['name', 'owner'], ['owner']]);
+    expect([serviceSchema(true, false).required, serviceSchema(false).required]).toEqual([['name', 'owner'], []]);
   });
 });
 
@@ -1375,4 +1376,12 @@ d8('R7-08: the Add list shows a waiting offering', () => {
     const w = items.filter((x) => x.key.startsWith('wait:'));
     e8(w.map((x) => [x.label, x.muted])).toEqual([['events-queue', 'proposed: it waits for team platform to review it']]);
   });
+});
+
+// R7-36: the builder's messages never place its panel by layout ("on the right"): at 390 px the panel sits below the drawing
+import { readFileSync as rf36 } from 'node:fs';
+import { join as jn36 } from 'node:path';
+i8('R7-36: no builder message names where its panel sits on screen', () => {
+  const src = rf36(jn36(__dirname, 'ServiceBuilder.svelte'), 'utf8').replace(/\/\/.*$/gm, '').replace(/<!--[\s\S]*?-->/g, '');
+  e8([...src.matchAll(/[`'"][^`'"\n]*\b(on the right|on the left|on the side)\b[^`'"\n]*[`'"]/g)].map((m) => m[0].slice(0, 80))).toEqual([]);
 });
