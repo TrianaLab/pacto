@@ -81,7 +81,7 @@ func (s *Service) bindingValues(ctx context.Context, binding string) (map[string
 	if !strings.Contains(offering, "/") {
 		registry := contract.TrimOCIScheme(BlockCallerOf(ctx).Declare.Registry)
 		if registry == "" {
-			return nil, refusal.New(refusal.NoRegistry, "--registry", "the binding "+binding+" names an offering by name: pass --registry")
+			return nil, refusal.New(refusal.NoRegistry, "--registry", "the binding "+binding+" names an offering by name: "+refusal.NameRegistry)
 		}
 		r = block.Ref{Repo: registry + "/" + offering}
 	}

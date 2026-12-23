@@ -525,8 +525,15 @@ func TestPlanGrade(t *testing.T) {
 	// Every grade names why (cold test r13 M15): the changes of its class, at most three.
 	p.Diff.Changes = []diff.Change{{Path: "a", Classification: diff.Breaking, Reason: "removed"}, {Path: "a", Classification: diff.Breaking, Reason: "removed"}, {Path: "b", Classification: diff.NonBreaking},
 		{Path: "c", Classification: diff.Breaking, Type: diff.Removed}, {Path: "d", Classification: diff.Breaking}, {Path: "e", Classification: diff.Breaking}}
-	if why := p.GradeWhy(); len(why) != 3 || why[0] != "a: removed" || why[1] != "c: "+diff.Removed.String() {
+	if why := p.GradeWhy(); len(why) != 3 || why[0] != "a: removed" || why[1] != "c: "+diff.Removed.String()+gradeReason[diff.Breaking] {
 		t.Errorf("%q", why)
+	}
+	// a change the classifier gave no reason still says why it grades so (unified audit R4-37)
+	for _, cls := range []diff.Classification{diff.Breaking, diff.PotentialBreaking, diff.NonBreaking} {
+		q := Plan{Diff: diff.Result{Classification: cls, Changes: []diff.Change{{Path: "core.properties.maxConnections", Classification: cls, Type: diff.Added}}}}
+		if why := q.GradeWhy(); len(why) != 1 || !strings.Contains(why[0], ", which ") {
+			t.Errorf("%s: %q gives no reason", cls, why)
+		}
 	}
 }
 

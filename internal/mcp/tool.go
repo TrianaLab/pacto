@@ -150,7 +150,7 @@ func coded[A any](t *mcpsdk.Tool, h mcpsdk.ToolHandlerFor[A, any]) mcpsdk.ToolHa
 			// schema's enum: CallFailed, the code at the start of its message.
 			return refusalResult(failed(t.Name, string(r.Code)+": "+r.Message), nil), nil, nil
 		case ok:
-			return refusalResult(sameCall(forTool(pathed(r, t.Name), t.Name), t, callArgs(req)), nil), nil, nil
+			return refusalResult(forward(sameCall(forTool(pathed(r, t.Name), t.Name), t, callArgs(req)), t.Name, callArgs(req)), nil), nil, nil
 		case apierrors.IsNotFound(err):
 			// A definite answer: nothing was written, and the next step
 			// lists what may be named.
@@ -163,6 +163,9 @@ func coded[A any](t *mcpsdk.Tool, h mcpsdk.ToolHandlerFor[A, any]) mcpsdk.ToolHa
 			return refusalResult(failed(t.Name, contentText(res)), nil), nil, nil
 		case res != nil && res.IsError:
 			namedTool(res, t, callArgs(req))
+			if m, ok := res.StructuredContent.(map[string]any)["refusal"].(*refusal.Refusal); ok {
+				res.StructuredContent.(map[string]any)["refusal"] = forward(m, t.Name, callArgs(req))
+			}
 		case res != nil && !res.IsError && res.StructuredContent == nil && out == nil:
 			res.StructuredContent = structuredOf(contentText(res))
 		}
@@ -248,6 +251,51 @@ func sameCall(r *refusal.Refusal, t *mcpsdk.Tool, args map[string]any) *refusal.
 	c := *r
 	c.Path, c.MCP = arg, callWith(t.Name, args, arg)
 	return &c
+}
+
+// forward is r with a next step that moves the caller on: an MCP next
+// step that is the refused call itself (the same tool, the same
+// arguments) reads the call without the argument the refusal names, or
+// the catalog's step for the code, so no refusal
+// sends an agent back to the call it refused (unified audit R4-37, RC18).
+// Every refusal of every tool passes through here (coded).
+func forward(r *refusal.Refusal, tool string, args map[string]any) *refusal.Refusal {
+	if !sameAsRefused(r.MCP, tool, args) {
+		return r
+	}
+	e, _ := refusal.Lookup(r.Code)
+	c := *r
+	c.MCP = e.MCP
+	if arg := argOf(r.Path); args[arg] != nil {
+		// the argument the refusal names, left out: the call reads its default
+		without := maps.Clone(args)
+		delete(without, arg)
+		data, _ := json.Marshal(without) //nolint:errchkjson // decoded JSON always re-encodes
+		c.MCP = tool + " " + string(data)
+	}
+	if sameAsRefused(c.MCP, tool, args) || strings.HasPrefix(c.MCP, "the same tool") {
+		c.MCP = "" // no tool call moves the caller on: the CLI step, a person's, is the next
+	}
+	return &c
+}
+
+// sameAsRefused reports whether next is the call of tool with args.
+func sameAsRefused(next, tool string, args map[string]any) bool {
+	rest, ok := strings.CutPrefix(next, tool)
+	if !ok {
+		return false
+	}
+	rest = strings.TrimSpace(rest)
+	if rest == "" {
+		return false // a bare tool: call it again once the fix outside the call is made
+	}
+	var got map[string]any
+	if json.Unmarshal([]byte(rest), &got) != nil {
+		return false
+	}
+	a, _ := json.Marshal(got)  //nolint:errchkjson // decoded JSON always re-encodes
+	b, _ := json.Marshal(args) //nolint:errchkjson // decoded JSON always re-encodes
+	return string(a) == string(b)
 }
 
 // argOf is the tool argument a CLI flag path names: --sign-key is sign_key.

@@ -219,7 +219,7 @@ func TestDeclareTemplatePastListCap(t *testing.T) {
 func TestDeclareTemplateCatalogUnset(t *testing.T) {
 	t.Parallel()
 	_, err := (&Service{}).InferredTemplate(t.Context(), "", "", templateSubject)
-	if de := refusalOf(t, err); de.Code != refusal.TemplateCatalogUnset || !strings.Contains(de.Message, "pass --backstage-url") ||
+	if de := refusalOf(t, err); de.Code != refusal.TemplateCatalogUnset || !strings.Contains(de.Message, "give backstage_url (--backstage-url <url> on the CLI)") ||
 		de.CLI != templatePlan+" --backstage-url <backstage-url> --registry <registry>" {
 		t.Fatalf("%+v", de)
 	}

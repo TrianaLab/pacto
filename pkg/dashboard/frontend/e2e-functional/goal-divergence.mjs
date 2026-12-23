@@ -10,7 +10,11 @@
 //   rows   the 27 divergent paths of the plan's section 3 (divergence-rows.yaml): each place is driven; it holds when it
 //          lands on the row's home, or opens what every other place opens; an action offered where the row says it must
 //          not be fails. Rows marked na say who reads them instead; a place whose control is not drawn is uncovered.
-// CLI and MCP entry points are not compared here: the repository's agent parity lives in the journey specs (PACTO_BIN).
+//   agents every use case of kind write names a CLI path and an MCP path (unified audit R4-38, RC19): a goal a person
+//          reaches in the dashboard and an agent or a terminal cannot is a divergence; internal/mcp
+//          TestEveryWriteGoalHasAnAgentPath holds the same rule against the one task record (pkg/block Tasks), with every
+//          example naming its tool's required arguments.
+// CLI and MCP entry points are not driven here: the repository's agent parity lives in the journey specs (PACTO_BIN).
 // Output: ART/divergence.txt (every entry and place with what it opened), one line per finding, the expected-red verdict.
 import fs from 'fs';
 import path from 'path';
@@ -52,8 +56,10 @@ const sig = (s) => [s.ov || kindOf(s.hash), s.head, s.steps.join('>'), s.fields.
 // a row's places act on different objects (the Code of a Stage, of the settings): the component, its steps and fields count, never its title
 const rsig = (s) => [s.ov || kindOf(s.hash), s.steps.join('>'), s.fields.join(',')].join(' | ');
 
-const B = await browser(); const slot = pool(+process.env.WP || (process.env.CI ? 2 : 4));
 const log = []; const findings = []; const uncovered = [];
+// ---- agents: a write goal with no CLI or no MCP path (static, before any browser) ----
+for (const u of UCS) if (u.kind === 'write' && (!(u.cli || []).length || !(u.mcp || []).length)) findings.push(`goal ${u.id}: a write goal with no ${(u.cli || []).length ? 'MCP' : 'CLI'} path (use-cases.yaml cli/mcp)`);
+const B = await browser(); const slot = pool(+process.env.WP || (process.env.CI ? 2 : 4));
 
 // PART=goals or PART=rows runs one half (iteration); the suite runs both
 const PART = process.env.PART || 'all';

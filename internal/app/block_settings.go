@@ -685,13 +685,13 @@ func (p settingsPlanner) values(ctx context.Context, repo string, c block.Change
 	case adoptsLive(c):
 		live := BlockCallerOf(ctx).Live
 		if live == nil {
-			return nil, "", refusal.New(refusal.ArgumentInvalid, "values", "a settings plan with no values adopts the values Pacto's release runs with, and none were read: pass --detected k8s:<namespace>/<operator>, or the whole document as values")
+			return nil, "", refusal.New(refusal.ArgumentInvalid, "values", "a settings plan with no values adopts the values Pacto's release runs with, and none were read: "+refusal.Arg("--detected k8s:<namespace>/<operator>")+", or the whole document as values")
 		}
 		return live.Values, "", nil
 	case c.Start.Revision == nil || c.Edit != nil:
 		return nil, "", refusal.New(refusal.ArgumentInvalid, "values", "a settings plan takes its whole document as values, or a revision:<digest> start to roll back to")
 	case repo == "":
-		return nil, "", refusal.New(refusal.ArgumentInvalid, "registry", "a rollback reads the declaration from <registry>/pacto-settings: pass --registry")
+		return nil, "", refusal.New(refusal.ArgumentInvalid, "registry", "a rollback reads the declaration from <registry>/pacto-settings: "+refusal.NameRegistry)
 	}
 	dgst := c.Start.Revision.Digest
 	values, _, err := p.s.readDeclaration(ctx, declStore{repo: repo, prefix: delivery.SettingsTagPrefix}, dgst)
@@ -778,7 +778,7 @@ func declarationTags(ctx context.Context, r *remote.Repository, prefix string) (
 func (s *Service) settingsHistory(ctx context.Context, q block.ListQuery) (block.ListPage, error) {
 	repo := settingsRepo(q.Registry)
 	if repo == "" {
-		return block.ListPage{}, refusal.New(refusal.ArgumentInvalid, "registry", "the settings history is read from <registry>/pacto-settings: pass --registry")
+		return block.ListPage{}, refusal.New(refusal.ArgumentInvalid, "registry", "the settings history is read from <registry>/pacto-settings: "+refusal.NameRegistry)
 	}
 	r, err := s.writeRepo(nil, repo)
 	var tags []string

@@ -39,10 +39,9 @@ const blockReadsSentence = "Use pacto_block_list, pacto_block_get, pacto_block_c
 func blockSentence(b *BlockMode) string {
 	switch {
 	case b.Writes:
-		return blockReadsSentence + "Use pacto_block_plan before any block write and pacto_block_publish to write the plan's draft: with kind service, " +
-			"start scratch drafts a new contract (with a dir, read from an existing service folder as pacto init reads it), start workload " +
-			"declares a running workload and accept takes the ranges a service accepts; with kind golden-path, start golden_path creates a " +
-			"service from a golden path pacto fleet entities --template lists. " + plannedKinds(b)
+		// the starts each task takes are the task index's (block.Tasks), never a second list here
+		return blockReadsSentence + "Use pacto_block_plan before any block write and pacto_block_publish, on behalf of the person you act for, to write the plan's draft; " +
+			"start scratch with a dir reads an existing service folder as pacto init reads it. " + plannedKinds(b)
 	case b.Drafts:
 		return blockReadsSentence + "pacto_block_plan plans every kind here as a draft a person publishes: with kind service, start scratch drafts a new " +
 			"contract from a name and an owner, and edit set to contract fields (add_environments, add_configuration_refs and the rest the tool lists) " +
@@ -186,6 +185,7 @@ func refusalResult(r *refusal.Refusal, extra map[string]any, text ...string) *mc
 	if sc == nil {
 		sc = map[string]any{}
 	}
+	*r = r.Redacted() // no echoed argument reads as a credential (unified audit RC61)
 	sc["refusal"] = r
 	res := textResult(r.MCPText())
 	for _, t := range text {

@@ -207,6 +207,23 @@ Building is choosing how deep to go: level 1 is the service, level 2 an offering
   Deliver a version to an environment (level 1, service):
     pacto delivery plan --stage &lt;stage&gt; --to &lt;version&gt;
 
+  Run a day-2 operation, such as a restart (level 1, service):
+    pacto delivery propose --type restart --stage &lt;stage&gt; --reason &lt;why&gt;
+
+  Back up a data box now, or restore it from a backup (level 1, service):
+    pacto delivery propose --type backup --stage &lt;stage&gt; --configuration &lt;configuration&gt; --reason &lt;why&gt;
+    Note: a restore is --type restore with --snapshot; a person approves it, and restore_target_namespace restores beside the data.
+
+  Break glass: elevate on a Stage for a short window (level 1, service):
+    pacto delivery propose --type break-glass --stage &lt;stage&gt; --role edit --minutes 30 --reason &lt;why&gt;
+    Note: never an RBAC edit; another person approves it.
+
+  Deprecate a service or remove a claim (level 1, service):
+    pacto block plan service/&lt;name&gt; --set service.lifecycle.deprecated=&lt;YYYY-MM-DD&gt; --registry &lt;registry&gt;
+
+  Accept a Backstage template as a golden path (level 1, service):
+    pacto block plan golden-path/&lt;name&gt; --start inferred:&lt;template&gt; --backstage-url &lt;url&gt; --registry &lt;registry&gt;
+
   Offer infrastructure to teams as an offering (level 2, offering):
     pacto block plan offering/&lt;name&gt; --implements <interface ref> --set adapter=<adapter ref> --registry &lt;registry&gt;
 
@@ -220,6 +237,10 @@ Building is choosing how deep to go: level 1 is the service, level 2 an offering
   Make an offering available in an environment, or take it away (level 2, offering):
     pacto block plan ladder/&lt;name&gt; --set 'environments.&lt;env&gt;.offerings=["<offering name>"]' --registry &lt;registry&gt;
     Note: the value is the environment's whole list: name every offering it keeps, as the plan lists each one it adds or removes.
+
+  Browse the catalog by interface and test an adapter's conformance (level 3, interface):
+    pacto block list --kind interface --registry &lt;registry&gt;
+    Note: then pacto block test adapter/&lt;name&gt; (pacto_block_test) tests its conformance.
 
   Define an interface (level 3, interface):
     pacto block plan interface/&lt;name&gt; --start scratch --set interface.category=&lt;category&gt; --set interface.family=&lt;family&gt; --set 'interface.outputs={"keys":["&lt;key&gt;"]}' --set 'interface.conditions=["Ready"]' --set 'interface.creates=[{"group":"<api group>"}]' --registry &lt;registry&gt;
@@ -341,7 +362,7 @@ manifests the installer applies there and the cloud identity it runs under,
 never a credential. --detail consumers pages who uses any revision of the
 block, each with the revision it was made from; --detail history pages its
 published versions with their digests, newest first. The bare name of a
-whole-document kind (settings, policy, agent-access or ladder) reads that
+whole-document kind (settings, policy, agent-access, ladder, placement, catalog or stage) reads that
 kind's own document, with no registry.
 
 ```

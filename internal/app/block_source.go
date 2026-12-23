@@ -57,7 +57,7 @@ type sourceDraft struct {
 func (pl sourcePlanner) plan(ctx context.Context, c block.Change) (block.Plan, sourceDraft, error) {
 	registry := contract.TrimOCIScheme(cmp.Or(c.Registry, BlockCallerOf(ctx).Declare.Registry))
 	if registry == "" {
-		return block.Plan{}, sourceDraft{}, refusal.New(refusal.NoRegistry, "--registry", "a source is published to your registry: pass --registry <host/path>")
+		return block.Plan{}, sourceDraft{}, refusal.New(refusal.NoRegistry, "--registry", "a source is published to your registry: "+refusal.NameRegistry)
 	}
 	if !contract.ValidSlug(c.Name) {
 		return block.Plan{}, sourceDraft{}, refusal.New(refusal.NameInvalid, "name", fmt.Sprintf("%q is no source name: name it in lower-case letters, digits and dashes", c.Name))
@@ -167,7 +167,7 @@ func (pl sourcePlanner) Publish(ctx context.Context, p block.Plan, a block.Appro
 	case err != nil:
 		return block.Ref{}, err
 	case c.Source == signerNone:
-		return block.Ref{}, refusal.New(refusal.SignerUnverified, "--sign-key", "a source is published signed: log in or pass --sign-key")
+		return block.Ref{}, refusal.New(refusal.SignerUnverified, "--sign-key", "a source is published signed: log in or "+refusal.Arg("--sign-key <key>"))
 	case len(now.NeedsPerson) > 0 && (a.Agent || c.Class != delivery.ClassHuman):
 		return block.Ref{}, refusal.New(refusal.SettingNeedsPerson, string(now.NeedsPerson[0]), "only a person publishes this change of source "+p.Change.Name+": hand the plan to a person, who publishes it")
 	}
@@ -275,7 +275,7 @@ func (s *Service) sourceUses(ctx context.Context, r block.Ref) ([]block.Use, err
 func (s *Service) listSources(ctx context.Context, q block.ListQuery) (block.ListPage, error) {
 	registry := contract.TrimOCIScheme(cmp.Or(q.Registry, BlockCallerOf(ctx).Declare.Registry))
 	if registry == "" {
-		return block.ListPage{}, refusal.New(refusal.NoRegistry, "--registry", "the data sources are read from your registry: pass --registry <host/path>")
+		return block.ListPage{}, refusal.New(refusal.NoRegistry, "--registry", "the data sources are read from your registry: "+refusal.NameRegistry)
 	}
 	repo := path.Join(registry, sourcesRepo)
 	all, head, err := s.sourceInstances(ctx, repo)

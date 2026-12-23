@@ -28,7 +28,8 @@ const ValuePlaceholder = "<value>"
 // path of set (a dotted path, as a refusal names it) set to its value.
 func CallOf(c Change, set map[string]any) Call {
 	c = withSet(c, set)
-	return Call{CLI: cliOf(c), MCP: mcpOf(c)}
+	// the caller's own arguments, echoed: never a credential (unified audit RC61)
+	return Call{CLI: refusal.Redact(cliOf(c)), MCP: refusal.Redact(mcpOf(c))}
 }
 
 // withSet is c with every path of set applied where the caller gave that
@@ -80,6 +81,9 @@ func (e *Edit) setPath(path string, v any) {
 		switch {
 		case e.Values == nil && e.Set != nil:
 			e.Set[field] = v // a kind whose values are its document, edited by path
+			if v == (removeField{}) {
+				delete(e.Set, field)
+			}
 		default:
 			if e.Values == nil {
 				e.Values = map[string]any{}
@@ -102,6 +106,9 @@ func (e *Edit) setPath(path string, v any) {
 	}
 	if !setInside(e.Set, path, v) {
 		e.Set[path] = v
+		if v == (removeField{}) {
+			delete(e.Set, path)
+		}
 	}
 }
 
@@ -112,6 +119,20 @@ func (e *Edit) setPath(path string, v any) {
 // inside add_environments[0]. False when no key of set holds path.
 func setInside(set map[string]any, path string, v any) bool {
 	steps := pathSteps(path)
+	if len(steps) > 2 && steps[0] == "configurations" && set["add_configuration_refs"] != nil {
+		// configurations[<name>] is the add_configuration_refs entry of that
+		// name, never a top-level key (unified audit R4-37)
+		refs, _ := deepCopy(set["add_configuration_refs"]).([]any)
+		for i, ref := range refs {
+			if m, _ := ref.(map[string]any); m != nil && m["name"] == steps[1] {
+				if !setAt(&refs[i], steps[2:], v) {
+					return false
+				}
+				set["add_configuration_refs"] = refs
+				return true
+			}
+		}
+	}
 	if len(steps) > 0 && steps[0] == "environments" && set["add_environments"] != nil {
 		steps[0] = "add_environments"
 	}
@@ -144,6 +165,10 @@ func pathSteps(path string) []string {
 func setAt(at *any, steps []string, v any) bool {
 	if len(steps) == 0 {
 		*at = v
+		return true
+	}
+	if m, ok := (*at).(map[string]any); ok && len(steps) == 1 && v == (removeField{}) {
+		delete(m, steps[0])
 		return true
 	}
 	switch node := (*at).(type) {
@@ -193,7 +218,11 @@ func deepCopy(v any) any {
 func setDotted(m map[string]any, path string, v any) {
 	head, rest, nested := strings.Cut(path, ".")
 	if !nested {
-		m[head] = v
+		if v == (removeField{}) {
+			delete(m, head)
+		} else {
+			m[head] = v
+		}
 		return
 	}
 	next, ok := m[head].(map[string]any)
@@ -429,7 +458,11 @@ func correctable(r *refusal.Refusal) bool {
 	// golden-path --owner <team>) is corrected too: the caller's call holds
 	// what the template leaves out.
 	template := field && strings.HasPrefix(r.CLI, "pacto block plan ") && strings.Contains(r.CLI, "<")
-	if !ok || r.CLI != e.Next && !template || r.Path == "" || strings.Contains(r.Path, "://") ||
+	// a catalog next a check extended with a hint ("; pacto fleet get x
+	// lists the parameters") is still the generic one (unified audit R4-37)
+	generic := r.CLI == e.Next || strings.HasPrefix(r.CLI, e.Next+";") ||
+		e.Family == refusal.FamilyParameters && !e.Person && !strings.HasPrefix(r.CLI, "pacto ") // prose names no call: the corrected call does
+	if !ok || !generic && !template || r.Path == "" || strings.ContainsAny(r.Path, "/@") || // a reference, never a field a call sets
 		strings.HasSuffix(r.Path, ".yaml") || strings.HasSuffix(r.Path, ".json") { // a file, never a field a call sets
 		return false
 	}
@@ -455,13 +488,29 @@ func corrected(c Change, p *Plan, err error) {
 			r.CLI = strings.ReplaceAll(r.CLI, refusal.RegistryPlaceholder, c.Registry)
 			r.MCP = strings.ReplaceAll(r.MCP, refusal.RegistryPlaceholder, c.Registry)
 		}
+		if e, _ := refusal.Lookup(r.Code); r.Code == refusal.RegistryUnreadable && c.Registry != "" && r.MCP == strings.ReplaceAll(e.MCP, refusal.RegistryPlaceholder, c.Registry) {
+			// the listing of the caller's own registry and kind, the same on the
+			// CLI and over MCP, never the placeholder or a dropped --kind (unified audit R4-37)
+			r.CLI = "pacto block list --registry " + shellQuote(c.Registry) + " --kind " + string(c.Kind) + ", which reads the registry: check its address and your credentials, then plan again"
+			r.MCP = "pacto_block_list " + compactJSON(map[string]any{"registry": c.Registry, "kind": c.Kind})
+		}
 		if !correctable(r) {
 			return
 		}
 		if adapter, ok := c.Edit.adapterRef(); ok && strings.HasPrefix(r.Path, "adapterValues.") {
 			r.Message += "; the adapter's fields and their values: pacto block get " + adapter + " --detail schema (pacto_block_get {ref: " + adapter + ", detail: schema})"
 		}
+		if e, _ := refusal.Lookup(r.Code); r.CLI != e.Next && !strings.HasPrefix(r.CLI, "pacto ") && !strings.Contains(r.Message, r.CLI) {
+			r.Message += " (" + r.CLI + ")" // the check's own hint stays beside the corrected call
+		}
 		set, more := correctedSet(r, p)
+		for _, o := range p.Refusals {
+			if o.Code == refusal.ParameterSensitive && o.Path != "" && correctable(&o) && set[o.Path] == nil {
+				// a literal on a secret-typed field: the corrected call sets the
+				// Secret reference it takes, never the literal again (unified audit RC61)
+				set[o.Path] = map[string]any{"secretKeyRef": map[string]any{"name": "<secret>", "key": "<key>"}}
+			}
+		}
 		if len(more) > 0 && !strings.Contains(r.Message, "; also ") {
 			r.Message += "; also " + strings.Join(more, ", ")
 		}
@@ -497,6 +546,9 @@ func correctedSet(r *refusal.Refusal, p *Plan) (map[string]any, []string) {
 // correctedValue is what a corrected call sets at o's path: its closest
 // valid value, or the placeholder of the field.
 func correctedValue(o refusal.Refusal) any {
+	if o.Code == refusal.ParameterNotDeclared {
+		return removeField{} // a field the block does not declare is removed, never set again (unified audit R4-37)
+	}
 	if o.Closest != "" && !strings.ContainsAny(o.Closest, ",; ") {
 		return o.Closest
 	}
@@ -506,6 +558,9 @@ func correctedValue(o refusal.Refusal) any {
 	return ValuePlaceholder
 }
 
+// removeField is the value a corrected call sets at a path it removes.
+type removeField struct{}
+
 // adapterRef is the adapter e binds, when it sets one.
 func (e *Edit) adapterRef() (string, bool) {
 	if e == nil {
@@ -513,4 +568,43 @@ func (e *Edit) adapterRef() (string, bool) {
 	}
 	s, ok := e.Set["adapter"].(string)
 	return s, ok && s != ""
+}
+
+// Redacted is c with every value of its edit that reads as a credential
+// replaced (refusal.Redact), as a refused plan echoes the change back: a
+// refused plan is nothing to publish, so its echo never needs the value
+// (unified audit RC61).
+func (c Change) Redacted() Change {
+	if c.Edit == nil {
+		return c
+	}
+	e := *c.Edit
+	e.Set, e.Values = redactedMap(e.Set), redactedMap(e.Values)
+	if e.Environments != nil {
+		envs := make(map[string]map[string]any, len(e.Environments))
+		for k, v := range e.Environments {
+			envs[k] = redactedMap(v)
+		}
+		e.Environments = envs
+	}
+	c.Edit = &e
+	return c
+}
+
+// redactedMap is m, decoded JSON, through refusal.Redact; m itself when
+// nothing in it reads as a credential.
+func redactedMap(m map[string]any) map[string]any {
+	if m == nil {
+		return nil
+	}
+	text := compactJSON(m)
+	red := refusal.Redact(text)
+	if red == text {
+		return m
+	}
+	var out map[string]any
+	if json.Unmarshal([]byte(red), &out) != nil {
+		return m
+	}
+	return out
 }

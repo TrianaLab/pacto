@@ -359,6 +359,10 @@ var taskNotRun = map[string]string{
 	"Install a producer and limit its scope":                                        "it resolves the members on the hub",
 	"Add an environment from an offering":                                           "it plans the environment a service's accepted revision declares",
 	"Read the schema of a Stage, a policy or the platform map before you write one": "",
+	"Run a day-2 operation, such as a restart":                                      "it proposes on the hub's Stages",
+	"Back up a data box now, or restore it from a backup":                           "it proposes on the hub's Stages",
+	"Break glass: elevate on a Stage for a short window":                            "it proposes on the hub's Stages",
+	"Accept a Backstage template as a golden path":                                  "it reads a Backstage catalog",
 }
 
 // checkTaskExamples (unified audit V20, RC18): every task line pacto --help
@@ -374,7 +378,8 @@ func checkTaskExamples(t *testing.T, registry string) map[string]string {
 		"<certificate>", ref("offering", "certificate"), "<route or empty>", "", "<backup>", ref("offering", "backup"), "<database>", "db",
 		"<time>", time.Now().Add(48*time.Hour).UTC().Format(time.RFC3339), "<environment offering>", ref("offering", "vcluster"), "<range>", "^2.0.0",
 		"<interface ref>", ref("interface", "postgresql"), "<env>", "staging", "<field>", "maxConnections", "<account>", "123456789012",
-		"<offering name>", "postgresql", "<category>", "database", "<family>", "relational", "<key>", "uri", "<api group>", "example.io")
+		"<offering name>", "postgresql", "<category>", "database", "<family>", "relational", "<key>", "uri", "<api group>", "example.io",
+		"<YYYY-MM-DD>", time.Now().UTC().Format(time.DateOnly))
 	names := map[string]string{"Create a service": "fresh-svc", "Add a backup": ExampleDatabaseService, "Offer infrastructure to teams as an offering": "pg2",
 		"Make an offering available in an environment, or take it away": SeedLadder, "Define an interface": "kv", "Add a field the teams fill to an interface, with the default a consumer gets": "postgresql",
 		"Change or add an adapter": "pg-custom", "Change a Stage, its gates or its approvals": SeedStage, "Compose several offerings into one": ExampleService}

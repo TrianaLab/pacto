@@ -125,7 +125,7 @@ func (pl importPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, e
 func (pl importPlanner) plan(ctx context.Context, c block.Change) (block.Plan, importDraftOf, error) {
 	registry := contract.TrimOCIScheme(cmp.Or(c.Registry, BlockCallerOf(ctx).Declare.Registry))
 	if registry == "" {
-		return block.Plan{}, importDraftOf{}, refusal.New(refusal.NoRegistry, "--registry", "an import is copied into your registry: pass --registry <host/path>")
+		return block.Plan{}, importDraftOf{}, refusal.New(refusal.NoRegistry, "--registry", "an import is copied into your registry: "+refusal.NameRegistry)
 	}
 	var overlay []byte
 	if c.Edit != nil {

@@ -529,7 +529,7 @@ func (pl *declarePlanner) prepare(ctx context.Context) ([]byte, error) {
 		return nil, err
 	}
 	if pl.offering && pl.baseline == nil && pl.folder.Service.Owner.IsEmpty() {
-		return nil, refusal.New(refusal.OwnerRequired, "--owner", "the first acceptance of offering "+pl.offer+" names its owner: pass --owner <team>").WithCLI(pl.req.command(""))
+		return nil, refusal.New(refusal.OwnerRequired, "--owner", "the first acceptance of offering "+pl.offer+" names its owner: "+refusal.Arg("--owner <team>")).WithCLI(pl.req.command(""))
 	}
 	return pl.edit(ctx)
 }
@@ -635,7 +635,7 @@ func (pl *declarePlanner) claimNameOwner() (name, owner, offering string, err er
 		offering, _ = b.Contract.Metadata[fleet.ExternalOfferingMetadataKey].(string)
 	}
 	if owner == "" {
-		return "", "", "", refusal.New(refusal.OwnerRequired, "--owner", "claiming "+string(pl.claim)+" names its owner: pass --owner <team>").WithCLI(pl.req.command(""))
+		return "", "", "", refusal.New(refusal.OwnerRequired, "--owner", "claiming "+string(pl.claim)+" names its owner: "+refusal.Arg("--owner <team>")).WithCLI(pl.req.command(""))
 	}
 	if !contract.ValidServiceName(name) {
 		return "", "", "", refusal.New(refusal.FieldNotAcceptable, "--name", fmt.Sprintf("%q is not a service name: use lower-case letters, digits and dashes, at most 63, with --name", name)).WithCLI(pl.req.command(""))

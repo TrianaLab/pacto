@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
@@ -30,10 +31,35 @@ func shapeOf(spec KindSpec, c Change) *refusal.Refusal {
 			continue // a preview's own environment is preview metadata, on every start a preview runs (cold test r13 B4)
 		}
 		if !slices.ContainsFunc(spec.EditPaths, func(p string) bool { return pathMatches(p, key) }) {
-			return refusal.New(refusal.ArgumentInvalid, "edit."+key, editPathsWhy(spec))
+			return withoutKey(refusal.New(refusal.ArgumentInvalid, "edit."+key, editPathsWhy(spec)), spec, c, key)
 		}
 	}
 	return nil
+}
+
+// withoutKey is r, the refusal of key, a set path the kind does not list,
+// with its next step the caller's own call without that key, or with it
+// renamed to the closest path the kind lists: never the rejected key again
+// (unified audit R4-37).
+func withoutKey(r *refusal.Refusal, spec KindSpec, c Change, key string) *refusal.Refusal {
+	var listed []string
+	for _, p := range spec.EditPaths {
+		if !placeholder.MatchString(p) {
+			listed = append(listed, p)
+		}
+	}
+	closest := contract.Closest(key, listed)
+	e := *c.Edit
+	e.Set = maps.Clone(e.Set)
+	if closest != "" && e.Set[closest] == nil {
+		e.Set[closest] = e.Set[key]
+	}
+	delete(e.Set, key)
+	c.Edit = &e
+	call := CallOf(c, nil)
+	r = r.WithClosest(closest)
+	r.CLI, r.MCP, r.Corrected = call.CLI, call.MCP, true
+	return r
 }
 
 // editPathsWhy names the paths a kind's change sets, or that it sets none.

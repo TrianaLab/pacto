@@ -389,7 +389,7 @@ func publishNew(ctx context.Context, s *Service, p block.Plan, d block.Plan, a b
 	c.Name = d.Name
 	repo := subjectRepo(c, BlockCallerOf(ctx).Declare.Registry)
 	if repo == "" {
-		return block.Ref{}, refusal.New(refusal.NoRegistry, "--registry", what+" is published to your registry: pass --registry <host/path>")
+		return block.Ref{}, refusal.New(refusal.NoRegistry, "--registry", what+" is published to your registry: "+refusal.NameRegistry)
 	}
 	nc, err := contract.Parse(bytes.NewReader(d.Files[DefaultContractPath]))
 	if err != nil {
@@ -535,7 +535,7 @@ func (s *Service) revisionDraftWith(ctx context.Context, c block.Change, edit fi
 	caller := BlockCallerOf(ctx)
 	d := revisionDraft{repo: s.blockRepo(ctx, c, caller.Declare.Registry)}
 	if d.repo == "" {
-		return d, refusal.New(refusal.NoRegistry, "--registry", "an edited revision is published to your registry: pass --registry <host/path>")
+		return d, refusal.New(refusal.NoRegistry, "--registry", "an edited revision is published to your registry: "+refusal.NameRegistry)
 	}
 	reg := s.store(caller.Declare)
 	newest, _, b, err := newestPublished(ctx, reg, d.repo, AcceptOptions{})

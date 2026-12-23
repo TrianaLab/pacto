@@ -150,7 +150,7 @@ func (s *Service) environmentFleet(ctx context.Context, registry, detected strin
 		return snap, nil
 	}
 	if registry == "" {
-		return nil, refusal.New(refusal.NoRegistry, "registry", "planning an environment reads the accepted revisions of a registry: pass --registry")
+		return nil, refusal.New(refusal.NoRegistry, "registry", "planning an environment reads the accepted revisions of a registry: "+refusal.NameRegistry)
 	}
 	return s.Fleet(ctx, environmentFleetOptions(bc.Delivery, registry, detected))
 }

@@ -42,6 +42,7 @@ func TestPlacementPlanReturnsTheLimitsAsCode(t *testing.T) {
 		t.Fatalf("no map: %v", err)
 	}
 	p, err := plan(BlockCaller{Map: m}, ns)
+	p.Notes = otherNotes(p)
 	if err != nil || len(p.Render) != 3 || p.Render[1]["kind"] != "NetworkPolicy" || p.Render[2]["kind"] != "NetworkPolicy" || len(p.Notes) != 1 || p.Notes[0].Code != refusal.LimitsUnchecked ||
 		len(p.NeedsPerson) == 0 {
 		t.Fatalf("%+v %v", p, err)
@@ -50,7 +51,7 @@ func TestPlacementPlanReturnsTheLimitsAsCode(t *testing.T) {
 		return []byte(`{"components": {"schemas": {"np": {"type": "object", "x-kubernetes-group-version-kind": [{"group": "networking.k8s.io", "version": "v1", "kind": "NetworkPolicy"}]},` +
 			`"ns": {"type": "object", "x-kubernetes-group-version-kind": [{"group": "", "version": "v1", "kind": "Namespace"}]}}}}`), nil
 	}
-	if p, err = plan(BlockCaller{Map: m, OpenAPI: served}, ns); err != nil || len(p.Notes) != 0 {
+	if p, err = plan(BlockCaller{Map: m, OpenAPI: served}, ns); err != nil || len(otherNotes(p)) != 0 {
 		t.Fatalf("read: %+v %v", p.Notes, err)
 	}
 }
@@ -140,6 +141,7 @@ func TestPlacementPlanChecksTheIngressClass(t *testing.T) {
 		t.Helper()
 		p, _ := NewService(nil, nil).BlockKernel().PlanChange(WithBlockCaller(t.Context(), BlockCaller{Map: m, Objects: dyn}),
 			block.Change{Kind: block.KindPlacement, Name: "p", Edit: &block.Edit{Values: map[string]any{"environment": "staging", "target": map[string]any{"cluster": "team-a"}}}})
+		p.Notes = otherNotes(p)
 		return p
 	}
 	unchecked := func(p block.Plan) bool {
@@ -361,7 +363,7 @@ func TestPlacementPlanAdoptsAHandPushedPolicy(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return p.Notes
+		return otherNotes(p)
 	}
 	signed := hub(reg.host+"/policy:v1", policySigners(t, pub))
 	if n := notes(signed, ""); len(n) != 1 || n[0].Code != refusal.PlacementHandWritten || n[0].Next != "set adopts: "+d+" to adopt it into this block" {

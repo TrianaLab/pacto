@@ -27,11 +27,13 @@ func planLifecycle(ctx context.Context, s *Service, c block.Change) (block.Plan,
 		return block.Plan{}, refusal.New(refusal.RegistryUnreadable, repo, "reading "+repo+"@"+head+": "+err.Error())
 	}
 	p, err := block.LifecycleDraft(b.Files[DefaultContractPath], c, time.Now())
-	if err != nil || c.Kind == block.KindService {
+	if err != nil {
 		return p, err
 	}
-	// an offering or a golden path keeps every other file of its bundle (its
-	// producers, schemas and templates): only its contract changes
+	// every kind keeps every other file of its bundle (a service's interface
+	// specs, an offering's producers, schemas and templates): only its
+	// contract changes, and the draft is checked whole (unified audit R4-38:
+	// a service's deprecation was refused for the interface spec it dropped)
 	files := maps.Clone(b.Files)
 	maps.Copy(files, p.Files)
 	p.Files, p.IntentDigest = files, filesDigest(files)

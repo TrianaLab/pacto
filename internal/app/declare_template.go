@@ -43,7 +43,7 @@ func (s *Service) InferredTemplate(ctx context.Context, baseURL, token, subject 
 		return nil, refusal.New(refusal.NameInvalid, subject, fmt.Sprintf("%q is no name a contract can carry: a golden path is named in lower-case letters, digits and dashes", name))
 	}
 	if baseURL == "" {
-		return nil, refusal.New(refusal.TemplateCatalogUnset, "--backstage-url", "accepting a template reads the Backstage catalog: pass --backstage-url (the reader token comes from PACTO_BACKSTAGE_TOKEN)").WithCLI(DeclareRequest{TemplateSubject: subject, Service: name}.templateCommand(""))
+		return nil, refusal.New(refusal.TemplateCatalogUnset, "--backstage-url", "accepting a template reads the Backstage catalog: "+refusal.Arg("--backstage-url <url>")+"; the reader token comes from PACTO_BACKSTAGE_TOKEN").WithCLI(DeclareRequest{TemplateSubject: subject, Service: name}.templateCommand(""))
 	}
 	src, err := fleetsrc.NewBackstageSource(backstage.SourceKind, baseURL, token, s.env().now)
 	if err != nil {

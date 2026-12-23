@@ -122,7 +122,7 @@ func (pl catalogPlanner) plan(ctx context.Context, c block.Change) (block.Plan, 
 	}
 	registry := contract.TrimOCIScheme(cmp.Or(c.Registry, BlockCallerOf(ctx).Declare.Registry))
 	if registry == "" {
-		return block.Plan{}, catalogDraft{}, refusal.New(refusal.NoRegistry, "--registry", "a catalog is copied into your registry: pass --registry <host/path>")
+		return block.Plan{}, catalogDraft{}, refusal.New(refusal.NoRegistry, "--registry", "a catalog is copied into your registry: "+refusal.NameRegistry)
 	}
 	pack, packDigest, signedBy, err := pl.readPack(ctx, ref)
 	if err != nil {

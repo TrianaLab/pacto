@@ -62,11 +62,23 @@ func (pl bindingPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 	p := block.Plan{Name: c.Name, Declarations: d.files[DefaultContractPath], Files: d.files, IntentDigest: filesDigest(d.files)}
 	if p.NeedsPerson = pl.person(ctx, c, d); len(p.NeedsPerson) > 0 { // where and why (unified audit U49)
 		p.Notes = append(p.Notes, block.Note{Code: refusal.BindingNeedsPerson, Path: producer.OfferingFile,
-			Message: "the binding adds an adapter target the offering never wrote, or changes what an environment that hosts production binds: " + block.PersonPublishes})
+			Message: bindingPersonWhy(d) + ": " + block.PersonPublishes})
 	}
 	p.Notes = append(p.Notes, d.dropped...)
 	pl.impact(ctx, c, d, &p)
 	return p, nil
+}
+
+// bindingPersonWhy says what of d a person decides: where it binds
+// otherwise than the version it edits (block.BindingScopeChanges), or the
+// adapter target it adds.
+func bindingPersonWhy(d bindingDraft) string {
+	was, _ := producer.ParseBinding(d.old)                          //nolint:errcheck // an unread old binding binds nothing
+	now, _ := producer.ParseBinding(d.files[producer.OfferingFile]) //nolint:errcheck // person parsed it
+	if changed := block.BindingScopeChanges(was, now, nil); d.old != nil && len(changed) > 0 {
+		return "the binding changes what " + strings.Join(changed, ", ") + " binds (default is every environment that overrides nothing)"
+	}
+	return "the binding adds an adapter target the offering never wrote"
 }
 
 // Publish writes the binding p planned, signed by the caller, when it still
@@ -108,7 +120,7 @@ func (pl bindingPlanner) draft(ctx context.Context, c block.Change) (bindingDraf
 	caller := BlockCallerOf(ctx)
 	registry := contract.TrimOCIScheme(cmp.Or(c.Registry, caller.Declare.Registry))
 	if registry == "" {
-		return bindingDraft{}, refusal.New(refusal.NoRegistry, "--registry", "an offering binding is published to your registry: pass --registry <host/path>")
+		return bindingDraft{}, refusal.New(refusal.NoRegistry, "--registry", "an offering binding is published to your registry: "+refusal.NameRegistry)
 	}
 	d := bindingDraft{repo: path.Join(registry, c.Name)}
 	if err := pl.current(ctx, c, &d); err != nil {

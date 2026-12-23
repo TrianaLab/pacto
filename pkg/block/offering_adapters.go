@@ -163,6 +163,8 @@ func (k *Kernel) proofsAt(ctx context.Context, rep adapterkit.Report, ref, at st
 	case unknown != "":
 		if strings.Contains(unknown, "--trust-file") {
 			next += " --trust-file <file>" // the proofs read once the trust list does
+			// an agent's server reads the trust list only when started with it (unified audit R4-38)
+			unknown += "; an MCP server reads it only when started as pacto mcp --trust-file <file>"
 		}
 		return nil, &Note{Code: refusal.AdapterNotConformant, Path: at, Next: next, Message: ref + ": " + unknown}
 	}

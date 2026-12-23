@@ -110,7 +110,10 @@ func TestBindingSwitchDropsUndeclaredValues(t *testing.T) {
 	if err != nil || strings.Contains(string(next.Files[producer.OfferingFile]), "zone") {
 		t.Fatalf("%v\n%s", err, next.Files[producer.OfferingFile])
 	}
-	if len(next.Notes) != 1 || next.Notes[0].Path != "adapters.staging.values.zone" || !strings.HasPrefix(next.Notes[0].Message, "zone will be removed") {
+	// the switch changes what staging binds, so a person decides it too (unified audit RC62)
+	dropped := slices.DeleteFunc(slices.Clone(next.Notes), func(n block.Note) bool { return n.Code == refusal.BindingNeedsPerson })
+	if len(dropped) != 1 || dropped[0].Path != "adapters.staging.values.zone" || !strings.HasPrefix(dropped[0].Message, "zone will be removed") ||
+		!slices.Contains(next.NeedsPerson, refusal.BindingNeedsPerson) {
 		t.Fatalf("%+v", next.Notes)
 	}
 	// a value edit is no switch: nothing is dropped
@@ -280,11 +283,11 @@ func TestBindingDraftRefusals(t *testing.T) {
 	}
 }
 
-// TestBindingPersonRule: a person publishes a binding that changes what
-// a production environment binds, that changes the defaults over
-// environments not read or that binds an adapter writing a composite
-// kind no adapter of the offering wrote; an adapter that writes a kind
-// already written and a change outside production do not.
+// TestBindingPersonRule (unified audit RC62): a person publishes a
+// binding that changes what any environment binds (staging as much as
+// production, an inherited default as much as an override) or that binds
+// an adapter writing a composite kind no adapter of the offering wrote;
+// a binding that binds the same everywhere does not.
 func TestBindingPersonRule(t *testing.T) {
 	e := newCanonEnv(t)
 	other := e.pushAdapter(t, "other", ociPinned(e.iface))
@@ -302,7 +305,10 @@ func TestBindingPersonRule(t *testing.T) {
 		was, now string
 		person   bool
 	}{
-		"same kind, staging":          {ctx(true, "staging"), "adapter: " + aws + "\n", "adapter: " + aws + "\nadapters:\n  staging: {ref: " + oth + "}\n", false},
+		"same kind, staging":          {ctx(true, "staging"), "adapter: " + aws + "\n", "adapter: " + aws + "\nadapters:\n  staging: {ref: " + oth + "}\n", true},
+		"default switch, inherited":   {ctx(true, "staging"), "adapter: " + aws + "\n", "adapter: " + oth + "\n", true},
+		"accounts narrowed":           {ctx(true, "staging"), "adapter: " + aws + "\nallowedAccounts: [\"1\", \"2\"]\n", "adapter: " + aws + "\nallowedAccounts: [\"1\"]\n", true},
+		"the same everywhere":         {ctx(true, "staging"), "adapter: " + aws + "\nallowedAccounts: [\"1\", \"2\"]\n", "adapter: " + aws + "\nallowedAccounts: [\"2\", \"1\"]\n", false},
 		"production values":           {ctx(true, "production"), "adapter: " + aws + "\n", "adapter: " + aws + "\nadapters:\n  production: {values: {size: m}}\n", true},
 		"production class":            {ctx(true), "adapter: " + aws + "\n", "adapter: " + aws + "\nadapters:\n  prod: {classes: {small: " + oth + "}}\nadapterByClass: {large: " + aws + "}\n", true},
 		"defaults over unread envs":   {ctx(false), "adapter: " + aws + "\n", "adapter: " + oth + "\n", true},
