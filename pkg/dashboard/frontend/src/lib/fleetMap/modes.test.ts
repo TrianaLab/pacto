@@ -27,7 +27,7 @@ describe('fleet map modes', () => {
     expect(nodeEmphasis(node({ name: 'pay' }), m)).toBe(true);
     expect(nodeEmphasis(node({ name: 'other' }), m)).toBe(false);
     expect(nodeEmphasis(node({ name: 'pay', external: true }), m)).toBe(false);
-    expect(groupModeLine(mapAnswer().groups![0], m)).toBe(null);
+    expect(groupModeLine(mapAnswer().groups![0], m)).toBe('open it: carriers draw red'); // audit r3 W11: the lens names what the group bubble cannot count
   });
 
   it('the Security lens judges every service Unknown and leaves external systems as context when no vulnerability evidence is read', () => {
