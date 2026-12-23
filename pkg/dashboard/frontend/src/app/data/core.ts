@@ -21,6 +21,15 @@ export function cached<T>(key: string, ask: () => Promise<T>): Promise<T> {
 // next call and never remembered as unknown.
 export const soft = <T>(p: Promise<T>): Promise<T | null> => p.catch(() => null);
 
+// Read completeness (R4-09, RC60): a read that merges several answers says which of them it could not read. settle reads
+// one part: its answer, or null with its name added to missing, so the merged read returns {data, complete, missing} and
+// every figure built from it is unknown (null) instead of computed from what happened to answer. A figure never falls
+// back to another source; the page names what is missing and offers Try again (kit/Missing.svelte).
+export type Read<T> = { data: T; complete: boolean; missing: string[] };
+export const settle = <T>(what: string, p: Promise<T>, missing: string[]): Promise<T | null> => p.catch(() => { if (!missing.includes(what)) missing.push(what); return null; });
+// the words a notice names the missing parts in: 'the decisions waiting for a person and the clusters'
+export const missingSaid = (missing: readonly string[]) => (missing.length < 2 ? missing.join('') : `${missing.slice(0, -1).join(', ')} and ${missing[missing.length - 1]}`);
+
 // ask is a cached SDK call keyed by its operation and arguments: every page asking the same question shares one fetch per
 // snapshot. It rejects when the call fails; a caller that reads a failure as unknown wraps it in soft.
 type Api = typeof api;

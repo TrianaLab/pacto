@@ -56,12 +56,15 @@ export function sumOf(id: FigId, v: Partial<Record<FigId, number | null>>): numb
 // the to-do selector (one for the badge, the rail, the footer sum and the pager): parts from the same items the list draws
 // (a replaced decision drawn, never counted), the total from the parts. keep: an entity page's slice.
 type TodoItem = Attention['items'][number];
-export function todoFigs(M: Pick<Attention, 'decide' | 'fix' | 'review' | 'viewOnly'> | null, own: boolean, keep: (x: TodoItem) => boolean = () => true): Partial<Record<FigId, number | null>> {
+export function todoFigs(M: Pick<Attention, 'decide' | 'fix' | 'review' | 'viewOnly'> & { known?: Attention['known'] } | null, own: boolean, keep: (x: TodoItem) => boolean = () => true): Partial<Record<FigId, number | null>> {
   const k = own ? (['todo.own.decide', 'todo.own.fix', 'todo.own.review', 'todo.own'] as const) : (['todo.decide', 'todo.fix', 'todo.review', 'todo.view'] as const);
   if (!M) return { [k[0]]: null, [k[1]]: null, [k[2]]: null, [k[3]]: null };
-  // a view-only person acts on nothing: nothing counts for them (the badge reads 0), their Fix list is their owners'
-  const v: Partial<Record<FigId, number | null>> = M.viewOnly ? { [k[0]]: 0, [k[1]]: 0, [k[2]]: 0 } : {
-    [k[0]]: M.decide.filter((x) => keep(x) && !x.newer).length, [k[1]]: M.fix.filter(keep).length, [k[2]]: M.review.filter(keep).length,
+  // a view-only person acts on nothing: nothing counts for them (the badge reads 0); the page's Fix list is their owners',
+  // counted as the heading counts it (R4-08: "Fix 46" over "Fix 0 for their owners")
+  const fixN = M.known?.fix === false ? null : M.fix.filter(keep).length;
+  const v: Partial<Record<FigId, number | null>> = M.viewOnly ? { [k[0]]: 0, [k[1]]: own ? 0 : fixN, [k[2]]: 0 } : {
+    // R4-09 (RC60): a part whose read failed is unknown (null), so the sum is unknown too, never what answered
+    [k[0]]: M.known?.decide === false ? null : M.decide.filter((x) => keep(x) && !x.newer).length, [k[1]]: fixN, [k[2]]: M.review.filter(keep).length,
   };
   v[k[3]] = sumOf(k[3], v);
   return v;
@@ -82,4 +85,13 @@ export function serviceFigs(T: { services: number; inferred: number; externals?:
   const v: Partial<Record<FigId, number | null>> = { 'services.declared': T.services - T.inferred, 'services.inferred': T.inferred, 'services.external': T.externals ?? 0 };
   v['services'] = sumOf('services', v);
   return v;
+}
+
+// coverageSaid (R4-09, RC60): observed coverage, the one rule for every place that says it. A source that did not answer
+// may hold what Pacto cannot observe, so with any source silent the coverage is unknown, said with how many are silent,
+// never a percent of the sources that answered (it read 100% beside 3 silent sources).
+export function coverageSaid(coverage: number | null | undefined, partial: boolean, sources: { total: number; down: number } | null | undefined): string {
+  if (sources?.down) return `observed coverage unknown: ${sources.down} of ${sources.total} data ${sources.total === 1 ? 'source' : 'sources'} did not answer`;
+  if (coverage == null) return 'observed coverage unknown';
+  return partial ? `observed coverage unknown: part of the fleet could not be read (${coverage}% of what was read)` : `${coverage}% observed coverage`;
 }

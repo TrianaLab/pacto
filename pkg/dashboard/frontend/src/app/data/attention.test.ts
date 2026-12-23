@@ -109,7 +109,7 @@ describe('the one attention count', () => {
           // scripted approve, then publish: the acted item leaves every surface in the same render
           for (const acted of [A.decide.find((x) => x.acts.length && !x.newer), A.review.find((x) => x.key.startsWith('draft:'))]) {
             if (!acted) continue;
-            const before = s.A!.total;
+            const before = s.A!.total!;
             markActed(acted.key);
             flushSync();
             s = S.read();
@@ -308,7 +308,7 @@ describe('a read that fails keeps the last answer', () => {
     expect(attentionOf(k)!.total).toBe(attentionOf(prev)!.total);
     expect(k.known).toEqual({ decide: true, fix: true });
     const real: AttInput = { ...prev, findings: [], known: { decide: true, fix: true } };
-    expect(attentionOf(keepKnown(prev, real))!.total, 'an answered read moves the count').toBe(attentionOf(prev)!.total - 1);
+    expect(attentionOf(keepKnown(prev, real))!.total, 'an answered read moves the count').toBe(attentionOf(prev)!.total! - 1);
   });
 });
 

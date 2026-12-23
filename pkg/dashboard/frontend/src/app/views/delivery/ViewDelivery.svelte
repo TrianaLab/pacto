@@ -32,8 +32,8 @@
     }
     // Now (no tab) follows the Showing filter it draws; the Stages and autonomy tabs show every Stage
     // the platform map's ladder count reads with the page, so the ladders' heading never grows a Show all after it draws
-    const [{ model }, h, teams, map] = await Promise.all([readModel(!sub), readToday().catch(() => null), sub ? null : readTeams(), readMap()]);
-    return { sub: '', M: model, teams, passed: passedOn(h ? historyOf(h) : [], model.asOf), total: map?.ladders.length ?? null };
+    const [{ model, missing }, h, teams, map] = await Promise.all([readModel(!sub), readToday().catch(() => null), sub ? null : readTeams(), readMap()]);
+    return { sub: '', M: model, missing, teams, passed: passedOn(h ? historyOf(h) : [], model.asOf), total: map?.ladders.length ?? null };
   }
 </script>
 
@@ -45,4 +45,4 @@
   let props: Record<string, any> = $props();
 </script>
 
-{#if props.sub === 'decisions'}<DlvDecision D={props.D} id={props.id} team={props.team} />{:else if props.sub === 'history'}<DlvHistoryView page={props.page} asOf={props.asOf} code={props.code} route={props.route} teams={props.teams} />{:else if props.sub === 'published'}<DlvPublished P={props.P} refused={props.refused} code={props.code} route={props.route} teams={props.teams} />{:else}<DlvNow M={props.M} route={props.route} teams={props.teams} passed={props.passed} total={props.total} />{/if}
+{#if props.sub === 'decisions'}<DlvDecision D={props.D} id={props.id} team={props.team} />{:else if props.sub === 'history'}<DlvHistoryView page={props.page} asOf={props.asOf} code={props.code} route={props.route} teams={props.teams} />{:else if props.sub === 'published'}<DlvPublished P={props.P} refused={props.refused} code={props.code} route={props.route} teams={props.teams} />{:else}<DlvNow M={props.M} missing={props.missing} route={props.route} teams={props.teams} passed={props.passed} total={props.total} />{/if}

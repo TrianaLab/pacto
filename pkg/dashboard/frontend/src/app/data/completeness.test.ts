@@ -1,0 +1,74 @@
+// R4-09 (RC60), property test S4: every read that merges several answers carries its completeness, and a figure built
+// from a part that failed is unknown (null), never the count of what answered. With each of Delivery's parts failed in
+// turn, the read names it, the Decide figure is unknown when a decision part failed, and the notice names it with Try again.
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
+import { mount, unmount, flushSync } from 'svelte';
+import { api } from '../../lib/api.ts';
+import { settle, missingSaid, resetCore } from './core.ts';
+import { readRaw, DLV_PART } from './api/delivery.ts';
+import { attentionOf, sumSaid } from './attention.svelte.ts';
+import { todoFigs, coverageSaid } from './figures.ts';
+import Missing from '../kit/Missing.svelte';
+
+// each part of Delivery's read and the one SDK call it reads
+const PART_OP: Record<keyof typeof DLV_PART, keyof typeof api> = { inbox: 'deliveryInbox', inflight: 'deliveryInflight', autonomy: 'deliveryAutonomy', clusters: 'fleetClusters', paused: 'deliveryEnvironments', prod: 'deliveryEnvironments' };
+
+describe('a read names what it could not read (S4)', () => {
+  beforeEach(() => {
+    resetCore();
+    for (const k of Object.keys(api) as (keyof typeof api)[]) if (typeof api[k] === 'function') vi.spyOn(api, k as never).mockResolvedValue({} as never);
+  });
+  afterEach(() => { vi.restoreAllMocks(); resetCore(); });
+
+  it('settle reads a failure as null and names it', async () => {
+    const missing: string[] = [];
+    expect(await settle('a', Promise.resolve(1), missing)).toBe(1);
+    expect(await settle('b', Promise.reject(new Error('x')), missing)).toBeNull();
+    expect(missing).toEqual(['b']);
+    expect(missingSaid(['a', 'b', 'c'])).toBe('a, b and c');
+  });
+
+  it('every part of Delivery, failed in turn, is named; a whole read is complete', async () => {
+    const whole = await readRaw({});
+    expect(whole.complete).toBe(true);
+    expect(whole.missing).toEqual([]);
+    for (const [part, op] of Object.entries(PART_OP) as [keyof typeof DLV_PART, keyof typeof api][]) {
+      resetCore();
+      // paused and prod share deliveryEnvironments: fail only the call that names their filter
+      vi.spyOn(api, op as never).mockImplementation((async (q?: { state?: string; tier?: string }) => {
+        if (part === 'paused' && q?.state !== 'paused') return {};
+        if (part === 'prod' && q?.tier !== 'prod') return {};
+        throw new Error('down');
+      }) as never);
+      const r = await readRaw({});
+      expect(r.missing, part).toContain(DLV_PART[part]);
+      expect(r.complete, part).toBe(false);
+      vi.spyOn(api, op as never).mockResolvedValue({} as never);
+    }
+  });
+
+  it('a Decide part that failed leaves the decision and total figures unknown, never the count that answered', () => {
+    const base = { agent: false, label: 'the payments team', findings: [], waits: [], decisions: [], drafts: [], ciGap: null };
+    const A = attentionOf({ ...base, known: { decide: false, fix: true } })!;
+    expect(A.total).toBeNull();
+    const v = todoFigs(A, true);
+    expect(v['todo.own.decide']).toBeNull();
+    expect(v['todo.own']).toBeNull();
+    expect(sumSaid(A, todoFigs(A, false))).toContain('unknown');
+    expect(attentionOf({ ...base, known: { decide: true, fix: true } })!.total).toBe(0);
+  });
+
+  it('coverage is unknown while a source is silent, never a percent of the ones that answered', () => {
+    expect(coverageSaid(100, false, { total: 12, down: 3 })).toBe('observed coverage unknown: 3 of 12 data sources did not answer');
+    expect(coverageSaid(100, false, { total: 12, down: 0 })).toBe('100% observed coverage');
+    expect(coverageSaid(80, true, null)).not.toMatch(/^80%/);
+  });
+
+  it('the notice names what is missing and offers Try again', () => {
+    const app = mount(Missing, { target: document.body, props: { missing: [DLV_PART.inbox] } }); flushSync();
+    const p = document.querySelector('[data-missing]')!;
+    expect(p.textContent).toContain('could not read the decisions waiting for a person');
+    expect(p.querySelector('[data-missing-retry]')).not.toBeNull();
+    unmount(app);
+  });
+});

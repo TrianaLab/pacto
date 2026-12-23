@@ -38,8 +38,10 @@ describe('the figure registry (W12 RC12)', () => {
           const v = todoFigs(M, own);
           const tot = own ? 'todo.own' : 'todo.view';
           expect(v[tot]).toBe(sumOf(tot, v));
-          // and the total the model states is that sum, so the badge, the rail and the footer agree
-          expect(v[tot]).toBe(M.total);
+          // and the total the model states is that sum, so the badge, the rail and the footer agree; a view-only person's
+          // page counts their owners' Fix list as its heading does (R4-08: "Fix 46" over "Fix 0 for their owners")
+          expect(v[tot]).toBe(viewOnly && !own ? M.fix.length : M.total);
+          if (viewOnly && !own) expect(v['todo.fix']).toBe(M.fix.length);
         }
         // the sentence states the sum of the parts it names (Val's "Decide 0 + Fix 46 + Review 0 = 0" was false)
         const said = sumSaid(M, todoFigs(M, false));
