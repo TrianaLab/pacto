@@ -1759,7 +1759,7 @@ func (d *demoDelivery) decide(o *delivery.OperationObject, c delivery.Caller, de
 		d.conclude(o, delivery.Failed, "")
 		d.autoRollback(o, nil, "a person rejected the unknown")
 	case decision == delivery.Reject:
-		o.Status.Reason = "Rejected: " + c.User + " rejected it"
+		o.Status.Reason = "RejectedByHuman: " + c.User + ": " + note // the operator's wording, the reason included (R7-07)
 		d.conclude(o, delivery.Rejected, "")
 	case o.Status.Applied: // an accepted unknown after release
 		o.Status.Reason = "AcceptedUnknown: " + c.User + " accepted the unknown"

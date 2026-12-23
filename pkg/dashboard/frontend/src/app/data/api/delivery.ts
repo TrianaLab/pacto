@@ -21,6 +21,7 @@ import { live } from '../../../lib/live.svelte.ts';
 import { session, actor } from '../../../lib/session.svelte.ts';
 import { localStamp, localTime, plural, decisionHref, short, complianceWord } from '../../kit/kit.ts';
 import { actorWord } from '../../../lib/format.ts';
+import { recordedOutcome } from '../flows/outcome.ts';
 import { promptOf, decSpec } from '../../kit/prompts.ts';
 import { GATE_WORDS, NOTHING_TO_UNDO } from '../../kit/vocab.ts';
 import { readDrafts, draftNeeds, draftAsked } from './drafts.ts';
@@ -851,6 +852,9 @@ export function decisionChecklist(A: DeliveryOperation | null, gs: readonly Gate
       // a decision that stopped waiting (expired, superseded, rejected, cancelled) no longer waits for anyone (U44, U06: one
       // resolved state): its approval reads who was asked and that nobody decided
       const over = op.status.phase === 'Concluded' && !approved.length;
+      // R7-07 (RC50): a person who rejected it answered: the gate says who, when and why (data/flows/outcome.ts), never nobody
+      const rec = recordedOutcome(op.status.approvals);
+      if (c.gate === 'person' && rec?.decision === 'reject') return { gate: c.gate, label: c.label, tri: 'Problem', state: 'fail', by: rec.by, text: `${c.label}: ${rec.text}` };
       if (c.gate === 'person' && over) return { ...c, tri: "Can't tell", state: 'unknown', wait: undefined, text: `${c.label}: ${who.length ? `team ${who.join(', ')} was asked; ` : ''}nobody approved before it ${String(op.status.outcome ?? 'ended').toLowerCase() === 'expired' ? 'expired' : 'ended'}` };
       if (c.gate === 'person' && who.length) return { ...c, text: `${c.label}: ${c.tri === 'OK' ? 'OK' : `waits for a person from team ${who.join(', ')}`}` };
       // cold test 9 B1: a gate a person decided past (an unknown accepted, a failing budget approved) reads accepted by them,

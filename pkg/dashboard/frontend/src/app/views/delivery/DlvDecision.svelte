@@ -17,7 +17,8 @@
   import ChangeSum from '../../kit/ChangeSum.svelte';
   import { promptOf, decSpec } from '../../kit/prompts.ts';
   import type { CodeSpec } from '../../ui.svelte.ts';
-  import { toYaml, rejectNotes, type DecisionM } from '../../data/delivery.ts';
+  import { toYaml, type DecisionM } from '../../data/delivery.ts';
+  import { recordedOutcome } from '../../data/flows/outcome.ts';
   let { D, id, team = '' }: { D: DecisionM | null; id: string; team?: string } = $props();
   const cmd = $derived(D ? D.cmd ?? `pacto delivery get ${D.name} -n ${D.ns}` : '');
   const spec = $derived(D && promptOf(decSpec({ title: D.title, ev: [...D.facts.map(([k, v]) => `${k}: ${v}`), ...(D.checks ?? []).map((c) => c.text)].join('; '), why: D.whyYou, act: D.acts[0]?.[0], outcome: D.acts[0]?.[1], cmd, mcp: D.op ? 'pacto_delivery_get' : 'pacto_delivery_inbox' })));
@@ -40,8 +41,8 @@
   const rejected = $derived(!!D && D.status.startsWith('Rejected'));
   const now = $derived(!D ? '' : approved ? `${D.svc} ${D.ver} is approved: it moves into ${D.env} once the Undo window closes.` : rejected ? `${D.svc} ${D.ver} stays where it is: it does not go to ${D.env}.` : (D.next?.text ?? D.why));
   const where = $derived(!D ? [] : D.where.map((s) => (s.name === D.env && (approved || rejected) ? { ...s, sub: `${D.svc} ${D.ver}: ${approved ? 'approved, starting' : 'rejected'}` } : s)));
-  const rejects = $derived(!!D?.acts.some(([a]) => a.startsWith('hold:')));
-  const key = $derived(D ? `${D.ns}/${D.name}` : '');
+  // R7-07 (RC50): the decision as recorded (who, when and the reason typed in the confirm step), once it no longer waits
+  const rec = $derived(D && D.st !== 'waiting' ? recordedOutcome(D.op?.status.approvals) : null);
 </script>
 
 {#snippet stageLink()}{#if D?.stageHref}<p class="more" data-stage-link><a href={D.stageHref}>Open the Stage {D.svc} in {D.env}</a>: a Stage is one service in one environment, with its version, its gates and its history.</p>{/if}{/snippet}
@@ -56,12 +57,12 @@
 </PageHeader>
 {#if D.withdrawn}<p class="headline hl-warn del-st"><span class="g g-wait" aria-hidden="true">⧗</span> Withdrawn · {hhmm}{#if again} <a class="btn sm" data-askagain="1" href={again}>Ask again with changes</a>{/if}</p>{/if}
 {#if D.asked}<section class="sec" aria-labelledby="dw-h" data-asked><h2 id="dw-h" class="h4">Who approves</h2><p class="more" data-rule>{D.asked.line[0].toUpperCase()}{D.asked.line.slice(1)}.</p><Approvers teams={D.asked.teams} me={D.asked.me} href={decisionHref(D.ns, D.name)} until={D.op?.status.times?.approvalDeadline ?? ''} /></section>{/if}
+{#if rec && rec.text !== D.status}<p class="more" data-recorded={rec.decision}>{rec.text}</p>{/if}
 {#if D.refused?.length}<div class="callout warn" role="note" data-refused={D.refused.length}><b>Refused on this change.</b><ul class="rows">{#each D.refused as x, i (i)}<li><span class="t1"><bdi>{x.who}</bdi> {x.code === 'AgentsMayNotApprove' ? 'tried to approve' : 'was refused'} · <time datetime={x.at}>{localStamp(x.at)}</time></span></li>{/each}</ul></div>{/if}
 {#if D.move}<ChangeSum at={D.move} head="What it brings to {D.env}" />{/if}
 {#if D.checks?.length}<section class="sec" aria-labelledby="dg-h"><h2 id="dg-h" class="h4">Gates for this change <span class="more" data-gates-sub>{GATES_SUB[D.st]}</span></h2><Checklist checks={D.checks} count={D.count} /></section>{/if}
 {#if line.length}<p class="more" data-dec-line>{line.map(([k, v]) => (k === 'Running now' ? `Now running in ${D.env}: ${v}` : `Proposed by ${v}`)).join(' · ')}</p>{/if}
 {#if where.length}<Fig question="Where is it now?" answer={now} key={false}><div class="flow">{#each where as s, k (s.name)}{#if k}<span class="arrow"></span>{/if}<Station name={s.name} sub={s.sub} state={s.state} />{/each}</div>{#if D.next?.href}<p class="actions"><a class="btn primary" href={D.next.href} data-dec-next="1">{D.next.label ?? 'Open the next decision'}</a></p>{/if}{@render stageLink()}</Fig>{:else}{@render stageLink()}{/if}
-{#if rejects}<label class="fld dec-note"><span>Reason, if you reject</span><input data-reject-note autocomplete="off" placeholder="what would have to change" value={rejectNotes.get(key) ?? ''} oninput={(e) => rejectNotes.set(key, e.currentTarget.value)}><small>Recorded with the decision, so whoever asks again reads it.</small></label>{/if}
 {#if D.acts.some(([a]) => a.startsWith('approve:'))}<section class="sec" aria-labelledby="da-h"><h2 id="da-h" class="h4">After Approve</h2><p class="more">Approve sends in 10 s, even if you leave, with Undo until then.{D.impact ? ` ${D.impact}` : ''} <a href={audit}>See in Audit log</a></p></section>{:else if D.svc}<p class="more"><a href={audit}>See in Audit log</a></p>{/if}
 <details class="md dec-det"><summary>Details</summary>{#if D.plan.length}<ul class="rows">{#each D.plan as x, i (i)}<li><span class="t1">{x}</span></li>{/each}</ul>{/if}<dl class="kvg dec-facts">{#each D.facts as [k, v] (k)}<dt>{k}</dt><dd>{v}</dd>{/each}</dl><p class="more" data-code={D.refusal || undefined}>{D.whyYou}</p>{#if D.breaks}<p><a href={D.breaks}>Who breaks</a></p>{/if}<Cli s={cmd} mcp={D.op ? 'pacto_delivery_get, pacto_delivery_explain' : 'pacto_delivery_inbox'} /></details>
 {/if}

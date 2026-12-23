@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -433,10 +434,18 @@ func entryEvents(st delivery.StageObject, e delivery.HistoryEntry, ref productvi
 	for _, a := range e.Approvals {
 		if at, ok := timeAtOrAfter(a.AuthTime, start); ok {
 			out = append(out, FeedEvent{At: at, Type: FeedApproval, Entity: ref, Actor: a.By, Source: "delivery", Record: a.Record,
-				Text: a.By + " " + cmp.Or(decisionVerbs[a.Decision], string(a.Decision)) + " a change to " + where})
+				Text: a.By + " " + cmp.Or(decisionVerbs[a.Decision], string(a.Decision)) + " a change to " + where + reasonOf(a.Note)})
 		}
 	}
 	return out
+}
+
+// reasonOf is the reason a person typed with a decision, as the feed says it (R7-07): a reject never loses it
+func reasonOf(note string) string {
+	if note = strings.TrimSpace(note); note == "" {
+		return ""
+	}
+	return ". Reason: " + note
 }
 
 func timeAtOrAfter(v string, start time.Time) (time.Time, bool) {

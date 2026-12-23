@@ -50,12 +50,19 @@ test.describe('flow audit L3', () => {
     await expect(view(page).locator('[data-envc-cluster]'), 'a temporary environment is no platform map placement').toHaveCount(0);
   });
 
-  test('[UC-APPROVE] edge: Reject takes a reason on the decision page, and the rail only opens that page (C13, C2)', async ({ page }) => {
+  // R7-07 (RC50): the reason is typed in Reject's confirm step, which says it back before the decision is signed
+  test('[UC-APPROVE] edge: Reject takes a reason in its confirm step, and the rail only opens the decision page (C13, C2, R7-07)', async ({ page }) => {
     await open(page, '#/delivery');
     const row = view(page).locator('#todo-rail .mq-i').first();
     await expect(row.locator('[data-act]'), 'no Approve dialog over the rail').toHaveCount(0);
     await row.locator('[data-mq-review]').click();
     await settled(page);
-    await expect(view(page).locator('[data-reject-note]')).toBeVisible();
+    await expect(view(page).locator('[data-reject-note]'), 'no reason box on the page, outside the confirm step').toHaveCount(0);
+    const reject = page.locator('.ph [data-act^="hold:"]').first();
+    test.skip(!(await reject.count()), 'this decision offers no Reject');
+    await reject.click();
+    const note = dialog(page).locator('[data-reject-note]');
+    await note.fill('readiness must reach 80 first');
+    await expect(dialog(page).locator('[data-reject-said]')).toContainText('Reason: readiness must reach 80 first');
   });
 });

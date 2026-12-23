@@ -3,6 +3,7 @@
 import { canChange } from '../../../lib/session.svelte.ts';
 import { compareHref } from '../../kit/doors.ts';
 import { actorWord } from '../../../lib/format.ts';
+import { recordedOutcome } from '../flows/outcome.ts';
 import { dayTwo } from '../../kit/human.ts';
 import { checkCount } from '../verdict.ts';
 import { resolvedStatus, factsOfRow, statusSaid } from '../status.ts';
@@ -77,6 +78,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
     : st === 'done' && d2 ? `Done${s.times?.finished ? ' at ' + localStamp(s.times.finished) : ''}: ${actorWord(op.spec.actor.user)} ${d2.past} ${svc} in ${where0}.`
     : st === 'done' ? `Done${s.times?.finished ? ' at ' + localStamp(s.times.finished) : ''}: ${what} moved into ${where0}${s.verification ? ', ' + s.verification.toLowerCase() : ''}.`
       : gone ? `Withdrawn${s.times?.finished ? ' at ' + localStamp(s.times.finished) : ''}: nothing changed on the Stage.`
+      : st === 'failed' && recordedOutcome(s.approvals)?.decision === 'reject' ? recordedOutcome(s.approvals)!.text
       : st === 'failed' ? `${s.outcome}: ${s.message || s.reason || 'nothing changed on the Stage'}.` : `${movingSaid}.`;
   const lad = M.ladders.find((l) => l.id === mv?.ladder) ?? M.ladders.find((l) => l.path.includes(where0));
   const path = lad ? lad.path : [where0];
