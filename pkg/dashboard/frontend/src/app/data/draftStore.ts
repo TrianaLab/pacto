@@ -5,7 +5,7 @@
 // is re-based keeping every edit, or refused when a rebase cannot carry them. The unsaved count is the edits not yet asked:
 // a diff of the draft against the ask, else against the base. Nothing else keeps a draft in localStorage or
 // sessionStorage (draftStore.test.ts fails a file that does).
-import { onWritten } from './write.ts';
+import { onWritten, type WriteOp } from './write.ts';
 
 // target: the object a publish of the draft writes (the platform map is ladder/platform-map), which onWritten matches
 export type Target = { kind: string; name: string };
@@ -62,15 +62,27 @@ export const DRAFT_KINDS: Record<string, (name: string, value: unknown) => Targe
   wizard: cfTarget,
   canvas: (name) => ({ kind: 'service', name }),
 };
-// the one write path tells the store what was written: a publish of a draft's target clears it; an ask marks it asked
-const PUBLISH_OPS = new Set(['blockPublish', 'blockPublishSet', 'blockDraftPublish', 'fleetDeclareAccept', 'fleetCreateServiceAccept', 'fleetAcceptExecute']);
+// the one write path tells the store what was written: a publish of a draft's target clears it; an ask marks it asked.
+// R4-03 (P3): every registered write operation says what it does to the draft of the object it writes, typed over the
+// registry, so a new operation cannot leave a draft behind (draftStore.test.ts drives each)
+export const DRAFT_EFFECT: Record<WriteOp, 'clear' | 'asked' | 'none'> = {
+  blockPublish: 'clear', blockPublishSet: 'clear', blockDraftPublish: 'clear', fleetDeclareAccept: 'clear', fleetCreateServiceAccept: 'clear', fleetAcceptExecute: 'clear',
+  blockDraftAsk: 'asked',
+  // a preview runs the draft for nobody else; withdrawing an asked draft, a decision, an operation and a confirmation write no draft's object
+  blockPreview: 'none', blockPreviewDiscard: 'none', blockPreviewExtend: 'none', blockDraftWithdraw: 'none', deliveryPropose: 'none', deliveryDecide: 'none', deliveryCancel: 'none', deliveryLadderConfirm: 'none', fleetClusterApprove: 'none',
+};
 export function heard(op: string, obj: { kind: string; name: string }): void {
+  const fx = DRAFT_EFFECT[op as WriteOp] ?? 'none';
   for (const r of all()) {
     if (r.target?.kind !== obj.kind || r.target.name !== obj.name) continue;
-    if (op === 'blockDraftAsk') asked(r.kind, r.name);
-    else if (PUBLISH_OPS.has(op)) clear(r.kind, r.name);
+    if (fx === 'asked') asked(r.kind, r.name);
+    else if (fx === 'clear') clear(r.kind, r.name);
   }
 }
+// keyOf: a draft's one identity, the object it edits and the published revision it was made on (kind:name@rev). A builder
+// shows a draft only when its key names the builder's own object (mine).
+export const keyOf = (r: Pick<DraftRec<unknown>, 'target' | 'rev'>) => `${r.target.kind}:${r.target.name}@${r.rev}`;
+export const mine = (r: Pick<DraftRec<unknown>, 'target'>, obj: Target) => r.target.kind === obj.kind && r.target.name === obj.name;
 onWritten(heard);
 // replace: a draft written whole (its base and ask as well), for a store that edits all three at once (the platform map)
 export function replace<T>(kind: string, name: string, r: { rev: string; value: T; base: T | null; asked: T | null } | null): void {

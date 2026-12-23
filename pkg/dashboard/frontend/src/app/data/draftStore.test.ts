@@ -89,3 +89,39 @@ describe('drafts live only in the draft store (M4 architecture)', () => {
     expect(bad, 'keep a draft through data/draftStore.ts, or list the file with what it keeps').toEqual([]);
   });
 });
+
+// P3 (R4-03, RC46): a draft is its object's and revision's; one edit is one change; every write clears exactly its draft
+describe('P3: a draft belongs to the object and revision it edits', () => {
+  it('every draft is keyed kind:name@baseRevision, and a builder reads only the drafts of its own object', () => {
+    drafts.save('canvas', 'orders', { nodes: [] }, { rev: 'orders@1.2.0' });
+    drafts.save('platform-map', 'platform', { envs: [] }, { rev: 'm1' });
+    const recs = drafts.all();
+    expect(recs.map(drafts.keyOf).sort()).toEqual(['ladder:platform-map@m1', 'service:orders@orders@1.2.0']);
+    expect(recs.filter((r) => drafts.mine(r, { kind: 'service', name: 'payments-service' })), 'the payments builder sees neither').toEqual([]);
+    expect(recs.filter((r) => drafts.mine(r, { kind: 'service', name: 'orders' })).map((r) => r.kind)).toEqual(['canvas']);
+  });
+
+  it.each(Object.keys(drafts.DRAFT_EFFECT))('%s clears or marks exactly the draft of the object it writes, and no other', (op) => {
+    drafts.save('canvas', 'orders', { items: ['a'] }, { rev: 'r' });
+    drafts.save('canvas', 'refunds', { items: ['b'] }, { rev: 'r' });
+    drafts.heard(op, { kind: 'service', name: 'orders' });
+    const fx = drafts.DRAFT_EFFECT[op as keyof typeof drafts.DRAFT_EFFECT];
+    expect(!!drafts.read('canvas', 'orders'), `${op}: its own draft`).toBe(fx !== 'clear');
+    expect(drafts.read('canvas', 'orders')?.asked != null, `${op}: asked`).toBe(fx === 'asked');
+    expect(drafts.read('canvas', 'refunds')?.asked, `${op}: another object's draft is untouched`).toBeNull();
+  });
+
+  it('one gate added on a step is one change, its check part of it (never two)', async () => {
+    const { edDiff } = await import('./api/arrives.ts');
+    const { edCheck } = await import('./api/build.ts');
+    const m = { rungs: [{ id: 'test', name: 'test' }, { id: 'prod', name: 'prod' }], ladders: [{ id: 'l', name: 'default', path: ['test', 'prod'], gates: {} }], blocks: {} } as never;
+    const x = { envs: [{ id: 'test', name: 'test' }, { id: 'prod', name: 'prod' }], ladders: [{ id: 'l', name: 'default', path: ['test', 'prod'] }] };
+    expect(edCheck(m, x as never, 'l', 'test>prod', { t: 'window', days: ['mon'], hours: '09-17' } as never)).toBeNull();
+    expect(edDiff(m, x as never)).toHaveLength(1);
+  });
+
+  it('the service builder never reads or writes the shared platform map draft: its availability edits live in its own draft', () => {
+    const sb = readFileSync(join(__dirname, '..', 'views', 'arrives', 'ServiceBuilder.svelte'), 'utf8');
+    expect(sb.match(/\bed(Load|Save|Asked|SaveCode)\(/g), 'ServiceBuilder reads another object\'s draft').toBeNull();
+  });
+});

@@ -62,7 +62,9 @@ export type Gone = { kind: CEdge['kind']; from: string; name: string };
 // published version re-bases it (rebase) before it plans
 // untouched: started by a door (a golden path's Use this template) and not changed by the person yet: never kept, so a
 // visit leaves no draft behind (V02)
-export type Canvas = { id?: string; env: string; scope?: string; by?: string; at?: string; rev?: string; untouched?: boolean; nodes: CNode[]; edges: CEdge[]; gone?: Gone[]; undo?: string[] };
+// avail: the offerings this service's draft makes available in an environment (by its id), the one platform map edit the
+// builder makes, kept in the service's own draft (R4-03, RC46)
+export type Canvas = { id?: string; env: string; scope?: string; by?: string; at?: string; rev?: string; untouched?: boolean; nodes: CNode[]; edges: CEdge[]; gone?: Gone[]; undo?: string[]; avail?: Record<string, string[]> };
 // one pair the kernel answers: the attachable offering lands on target (an offering name, service or environment) at input
 export type AttachPair = { attachable: string; target: string; input: string; environments?: string[] | null; hint?: boolean };
 
@@ -686,12 +688,14 @@ export function loadCanvas(env: string, scope = '', by = ''): Canvas {
   return r;
 }
 // the new services this person left unfinished, newest first, by name
-export const newDrafts = (by = ''): string[] => [...new Set(Object.values(drafts()).filter((x) => ok(x) && (x.by ?? by) === by && x.nodes.some((n) => isNew(n) && n.name === x.scope)).reverse().map((x) => x.scope ?? ''))].filter(Boolean);
+// R4-03: a name the fleet already lists (published here, in another tab or by another path) is no new service to continue:
+// pass the published names and it is left out
+export const newDrafts = (by = '', published: readonly string[] = []): string[] => [...new Set(Object.values(drafts()).filter((x) => ok(x) && (x.by ?? by) === by && x.nodes.some((n) => isNew(n) && n.name === x.scope)).reverse().map((x) => x.scope ?? ''))].filter((n) => !!n && !published.includes(n));
 // RC46 (unified audit round 2 V02), the one draft rule: a draft is what is not published yet. A drawing whose every
 // block, connection and service field is the published one holds no draft: publishing clears it, and only then
 export const sameJson = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 const fieldsMoved = (n: CNode) => n.kind === 'service' && !!n.pub && !!n.base && (!sameJson(n.owner ?? n.base.owner, n.base.owner) || !sameJson(n.domain ?? n.base.domain, n.base.domain) || (n.ports !== undefined && n.base.ports !== undefined && !sameJson(n.ports, n.base.ports)));
-export const pendingOf = (c: Canvas) => c.nodes.some((n) => !n.pub || n.changed || fieldsMoved(n)) || c.edges.some((e) => !e.pub) || !!c.gone?.length;
+export const pendingOf = (c: Canvas) => c.nodes.some((n) => !n.pub || n.changed || fieldsMoved(n)) || c.edges.some((e) => !e.pub) || !!c.gone?.length || !!Object.keys(c.avail ?? {}).length;
 // saveCanvas files c under its id, as the newest draft, with its newest undo steps; a draft with nothing unpublished left
 // in it, and one a door started that the person has not changed yet, is removed. It answers the stamp it wrote.
 // ponytail: the newest 20 undo steps are kept, each a whole drawing; keep diffs if a drawing ever outgrows storage
@@ -736,7 +740,7 @@ export function rebase(c: Canvas, svc: string, rev: string, now: { owner?: strin
 // connections it changes; null when none waits
 export function waitingDraft(svc: string, by = ''): { at?: string; changes: number } | null {
   const d = Object.values(drafts()).find((x) => ok(x) && (x.by ?? by) === by && x.scope === svc && pendingOf(x));
-  return d ? { at: d.at, changes: d.nodes.filter((n) => !n.pub || n.changed || fieldsMoved(n)).length + d.edges.filter((e) => !e.pub).length + (d.gone?.length ?? 0) } : null;
+  return d ? { at: d.at, changes: d.nodes.filter((n) => !n.pub || n.changed || fieldsMoved(n)).length + d.edges.filter((e) => !e.pub).length + (d.gone?.length ?? 0) + Object.keys(d.avail ?? {}).length } : null;
 }
 
 // the palette: every catalog offering (declared ones placeable, found ones shown as not offered yet), every golden path as

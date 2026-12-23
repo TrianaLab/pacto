@@ -51,11 +51,11 @@
   import { attention, nextOf, deliverWords } from '../../data/attention.svelte.ts';
   import { requiredChecks, addressChecks, referenceChecks, versionChecks, nextSteps, defaultsIn, prereqChecks, backupChecks, secretChecks } from './review.ts';
   import { prereqsOf, inCluster, internalIssuer, resolvedBy, type Prereq } from '../../data/prereq.ts';
-  import { edLoad, edSave, edGraph, edAvail, availIn, mapChanges, mapYaml, edDiff, readMap, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
+  import { edFrom, edGraph, edAvail, availIn, mapChanges, mapYaml, edDiff, readMap, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
   import { byEnvOrder } from '../../data/api/delivery.ts';
   import { gpExpansion, declareSeed, type DeclareSeed } from '../../data/api/build.ts';
   import { GP_IS, builderHref, builderOrigin } from './arrives.ts';
-  import { expandDeclare, routeCfg, uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, dependsOnly, connect, changesOf, loadCanvas, newDrafts, saveCanvas, templateFiles, sharedGwLine, backupLine, secretName, seqOf, draftMoved, rebase, sameJson, paletteOf, nameRank, svcGroupOrder, markPublished, codeOf, loadPos, savePos, scopeLayout, freeCell, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, blockedOf, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, withAttached, versionOf, upgradeSaid, templateName, serviceSchema, pickMatch, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, looseOf, titled, kindSaid, dnsWords, attachName, boxRunWords, otherSvcNote, attachDefaults, gatewayNote, routeApartCheck, connectWarn, routeWords, addressesOf, tunable, domainCheck, type GwFacts, type Where, issuerHint, defaultIssuer, blockCodeOf, prereqBlocks, standingPick, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
+  import { expandDeclare, routeCfg, uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, dependsOnly, connect, changesOf, loadCanvas, newDrafts, waitingDraft, saveCanvas, templateFiles, sharedGwLine, backupLine, secretName, seqOf, draftMoved, rebase, sameJson, paletteOf, nameRank, svcGroupOrder, markPublished, codeOf, loadPos, savePos, scopeLayout, freeCell, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, blockedOf, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, withAttached, versionOf, upgradeSaid, templateName, serviceSchema, pickMatch, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, looseOf, titled, kindSaid, dnsWords, attachName, boxRunWords, otherSvcNote, attachDefaults, gatewayNote, routeApartCheck, connectWarn, routeWords, addressesOf, tunable, domainCheck, type GwFacts, type Where, issuerHint, defaultIssuer, blockCodeOf, prereqBlocks, standingPick, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
   import { guardLeave, pathOf, type Route } from '../../router.ts';
 
   // svc: the service it edits ('' at Build > Build a service until one is picked or started); embedded: drawn inside the
@@ -151,10 +151,10 @@
   const svcHref = (n: string) => `#/services/${encodeURIComponent(n)}`;
   const here = $derived(builderHref(embedded ? { svc: scope } : {}).split('?')[0]);
   const hereQ = (o: Record<string, string>) => builderHref(embedded ? { ...o, svc: scope } : o);
-  // the shared platform map draft (Path to production's): an attachable the canvas puts on the environment makes it
-  // available there in that draft, so one Review and publish plans the map with the canvas
-  let md = $state<EdDraft | null>(null);
-  $effect.pre(() => { if (map && !md) md = edLoad(map); });
+  // R4-03 (RC46): the builder edits only its own object. An attachable the canvas puts on the environment makes it available
+  // there, and that edit lives in this service's draft (c.avail), never in the shared platform map draft: a gate added at
+  // Path to production, or an offering's environments chosen in the Offer wizard, never shows here or publishes with it
+  const md = $derived<EdDraft | null>(map ? { ...edFrom(map), ...(c.avail ? { avail: c.avail } : {}) } : null);
 
   // saved: the canvas as last loaded or kept, the state an edit is measured against (a settings form writes its value
   // in place before it calls edit, so the state just before f already holds the change)
@@ -169,7 +169,7 @@
   let edits = $state(0);
   // the unfinished new services offered to continue, read again after every edit (an Undo removes one) and on every
   // drawing, never a list left from an earlier moment of the page
-  const resumable = $derived.by(() => { void edits; void c; return newDrafts(session.data?.user ?? ''); });
+  const resumable = $derived.by(() => { void edits; void c; return newDrafts(session.data?.user ?? '', names); });
   // the service's draft, opened once per service: an environment read late (or picked) only changes what the drawing
   // shows, never which draft it is (cold test 5 B1)
   // its undo steps come back with it (cold test 6, C4)
@@ -388,7 +388,9 @@
   // never asks
   // (U28: a step down to how a block is made keeps the draft and leads back here, so it never asks either)
   const stays = (to: string) => (pathOf(to) === pathOf(here) && (!embedded || new URLSearchParams(to.split('?')[1] ?? '').get('edit') === '1')) || (!!scope && new URLSearchParams(to.split('?')[1] ?? '').get('from') === scope && pathOf(to).startsWith('/build/offer/'));
-  $effect(() => untrack(() => guardLeave((to) => (sentences.length && !c.untouched && !stays(to) ? `${plural(sentences.length, 'change')} to ${scope || 'the service'} ${sentences.length === 1 ? 'is' : 'are'} not published. If you leave, ${sentences.length === 1 ? 'it stays' : 'they stay'} as a draft in this browser until you publish or undo ${sentences.length === 1 ? 'it' : 'them'}.` : ''))));
+  // R4-03: a reload or a closed tab loses nothing once the draft is kept in this browser (its stored stamp is this tab's):
+  // the browser's Leave site? asks only while an edit is not kept yet
+  $effect(() => untrack(() => guardLeave((to) => (sentences.length && !c.untouched && !stays(to) && !(to === '' && !!seq && seqOf(c.id) === seq && saved === JSON.stringify($state.snapshot(c))) ? `${plural(sentences.length, 'change')} to ${scope || 'the service'} ${sentences.length === 1 ? 'is' : 'are'} not published. If you leave, ${sentences.length === 1 ? 'it stays' : 'they stay'} as a draft in this browser until you publish or undo ${sentences.length === 1 ? 'it' : 'them'}.` : ''))));
   const blocked = $derived(blockedOf(c, offs, pairs ?? undefined, reading));
   // cold test 13 C4: an attachable that goes on nothing yet asks for its target first; its host and issuer follow from it
   const looseBy = $derived(new Map((pairs ? looseOf(c, pairs, offs) : []).map((l) => [l.node.id, l])));
@@ -414,7 +416,7 @@
     const claimed = c.edges.filter((e) => !e.pub && e.kind === 'claim' && e.from === me?.id).map((e) => node(c, e.to)?.offering ?? '').filter(Boolean);
     // the live check planned the draft before it was published: planned again now it would refuse what is already there
     // cold test 12 m5: what is published is no step Undo takes back, so Undo is disabled with 0 changes after a publish
-    untrack(() => { clearTimeout(timer); probe.reset(); markPublished(c, flow.refused ? c.nodes.filter((n) => made.includes(n.name)).map((n) => n.id) : []); undo.length = 0; if (mapDirty) { edSave(null); md = map ? edLoad(map) : null; } published = publishedWords(flow.steps?.steps ?? [], claimed); if (published.ver) c.rev = published.ver; pvSaid = ''; keep(); say(published.text); });
+    untrack(() => { clearTimeout(timer); probe.reset(); markPublished(c, flow.refused ? c.nodes.filter((n) => made.includes(n.name)).map((n) => n.id) : []); undo.length = 0; if (mapDirty) delete c.avail; published = publishedWords(flow.steps?.steps ?? [], claimed); if (published.ver) c.rev = published.ver; pvSaid = ''; keep(); say(published.text); });
   });
   // what a publish says: each service and the version it published, whether a running preview keeps running, and a
   // link that follows each offering it asked for to Ready
@@ -513,8 +515,11 @@
     const a = qp.get('add'); if (!a || !me || !read || seeded !== scope || once.has('add:' + a)) return;
     untrack(() => {
       once.add('add:' + a); drop('add');
+      // R4-03: a door that adds to a service with an open draft says so: the earlier changes stay in Your changes, never merged silently
+      const before = sentences.length;
       const it = palette.find((p) => p.offering === a);
-      if (it) place(it); else say(`${a} is not in the catalog you can add from: pick something from the list on the left.`);
+      if (it) { place(it); if (before) say(`Added ${a} to your draft of ${scope}, which already held ${plural(before, 'change')} from before: they are all under Your changes. Discard it to start from what is published.`); }
+      else say(`${a} is not in the catalog you can add from: pick something from the list on the left.`);
     });
   });
   $effect(() => {
@@ -756,7 +761,7 @@
   function availOnEnv(offering: string) {
     const r = map?.rungs.find((x) => x.name === env); if (!md || !r || !offering) return;
     const x = $state.snapshot(md) as EdDraft;
-    if (edAvail(x, r.id, availIn(md, map, cat ?? null, r), offering, true)) { md = x; edSave(x); }
+    if (edAvail(x, r.id, availIn(md, map, cat ?? null, r), offering, true)) edit(() => { c.avail = x.avail; });
   }
   // moving a model: whole cells, never onto another model; arrows nudge it a cell (Shift: three)
   // the surface it keeps adapts around it (placeIn); a drop on another surface asks to move it there (askMove), and the box
@@ -1386,7 +1391,8 @@
       <!-- U29: an unfinished new service is offered to continue, never resumed on its own -->
       {#each resumable as d (d)}<p><button type="button" class="btn sm" data-cb-resume={d} onclick={() => { scope = d; void tick().then(() => { const n = c.nodes.find((x) => x.kind === 'service' && x.name === d); if (n) { sel = n.id; tab = 'settings'; } }); }}>Continue your new service {d}</button></p>{/each}
       <label class="cb-f">A service that exists{#if more}<span class="more"> (type to find one of {plural(fleetNames?.total ?? names.length, 'service')})</span>{/if} <input list="cb-svcs" placeholder="Type its name" data-cb-pick oninput={(e) => { if (onlyName(e.currentTarget.value)) void pickService(e.currentTarget.value); }} onchange={(e) => void pickService(e.currentTarget.value)} /></label>{/if}
-      <datalist id="cb-svcs">{#each names as n (n)}<option value={n}>{owners[n] ? `owned by ${owners[n]}` : ''}</option>{/each}</datalist>
+      <!-- R4-03 (RC46): a service with an open draft in this browser says so where it is picked -->
+      <datalist id="cb-svcs">{#each names as n (n)}{@const wd = waitingDraft(n, session.data?.user ?? '')}<option value={n} data-cb-hasdraft={wd ? '1' : undefined}>{[owners[n] ? `owned by ${owners[n]}` : '', wd ? `your draft: ${plural(wd.changes, 'change')}` : ''].filter(Boolean).join(' · ')}</option>{/each}</datalist>
       {#if can && !through}<h3 class="h4">Or start a new service</h3>
       <!-- the starts wait for the catalog and the teams' domains, which a new service starts with -->
       {#if !read}<p class="more" role="status" data-cb-startwait>Reading the golden paths and your team's domain…</p>{:else}
