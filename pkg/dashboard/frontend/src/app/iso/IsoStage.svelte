@@ -145,7 +145,15 @@
   // and again whenever the stage resizes under the framed drawing (a new width, or the note under it wrapping)
   $effect(() => { const el = svgEl; if (edit || !el || typeof ResizeObserver === 'undefined') return; const ro = new ResizeObserver(() => requestAnimationFrame(() => clearZoom())); ro.observe(el); return () => ro.disconnect(); });
   // the label scale follows the framing: a label stays readable on screen however small the frame draws the models
-  function relabel() { const s1 = scaleOf(vb), want = s1 < farAt() ? 1 : Math.min(few ? LS_FEW : LS_MAX, Math.max(1, LABEL_PX / (12 * s1))); if (want > ls + 0.01 || want < ls - 0.15) ls = want; }
+  // Within one scene at one stage width the label scale only grows: a larger scale lays the drawing out larger, which frames
+  // it smaller and asks for a larger scale still, so a shrink there would answer its own reframing and the two framings
+  // would swap every frame (the golden path at 390, CI crawl: no control ever stable). Bounded by LS_FEW, so it settles.
+  let relSc: unknown, relW = -1;
+  function relabel() {
+    const s1 = scaleOf(vb), want = s1 < farAt() ? 1 : Math.min(few ? LS_FEW : LS_MAX, Math.max(1, LABEL_PX / (12 * s1)));
+    const w = Math.round(svgEl!.getBoundingClientRect().width), same = relSc === sc && relW === w; relSc = sc; relW = w;
+    if (want > ls + 0.01 || (!same && want < ls - 0.15)) ls = want;
+  }
   function clearZoom(n = 0) {
     if (!svgEl || k !== 1 || tx || ty) return;
     const z = host.querySelector<HTMLElement>(':scope > .zoom'); if (!z) return;

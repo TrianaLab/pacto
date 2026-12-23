@@ -11,6 +11,33 @@ const railBoxes = async (page: Page) => (await page.locator('#tiles').waitFor(),
 const btn = (page: Page, name: string | RegExp) => view(page).getByRole('button', { name }).or(view(page).getByRole('link', { name })).first();
 
 test.describe('UC-HOME', () => {
+  // maintainer finding 2026-12-23: in the To do rail the billing-cycles row under payments-batch drew its title a letter a
+  // line ('b / i / l…') beside Why? and Fix the range of postgresql. At every width the row's words keep a readable column
+  // (at least 8 characters a line, no word broken inside itself) and its actions sit beside them only when both fit.
+  for (const w of [390, 1280, 1440, 2000]) {
+    test(`[UC-HOME] edge: a To do row's words keep a readable column beside its actions (${w})`, async ({ page }) => {
+      test.skip(LIVE, 'billing-cycles and payments-batch are the browser demo’s');
+      await page.setViewportSize({ width: w, height: 900 });
+      await open(page, '#/');
+      const row = view(page).locator('.mq-i[data-att="fix:checks:billing-cycles:lifecycle"]');
+      for (const more of await view(page).locator('.mq-more button').all()) if (!(await row.count())) await more.click();
+      await expect(row).toBeVisible();
+      await expect(row.locator('.mq-acts')).toContainText('Fix the range of postgresql');
+      const bad = await row.evaluate((li) => {
+        const out: string[] = [];
+        for (const el of li.querySelectorAll<HTMLElement>('.mq-t, .mq-why')) {
+          const r = document.createRange(); r.selectNodeContents(el);
+          const lines = new Set([...r.getClientRects()].filter((x) => x.width > 0.5).map((x) => Math.round(x.top))).size;
+          const n = (el.textContent ?? '').trim().length;
+          if (lines > 2 && n / lines < 8) out.push(`${el.textContent}: ${lines} lines for ${n} characters`);
+        }
+        const m = li.querySelector('.mq-main')!.getBoundingClientRect(), a = li.querySelector('.mq-acts')!.getBoundingClientRect();
+        if (a.top < m.bottom - 2 && m.width < 120) out.push(`actions beside a ${Math.round(m.width)}px text column`);
+        return out;
+      });
+      expect(bad).toEqual([]);
+    });
+  }
   test('[UC-HOME] edge: the List fold pages its services when they pass one table page (50), and the page numbers go with the pager', async ({ page }) => {
     await open(page, '#/?group=team');
     const fold = view(page).locator('#ov-list');

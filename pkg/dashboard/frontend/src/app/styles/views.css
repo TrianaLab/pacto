@@ -465,7 +465,10 @@ body.me-mode #v-overview .ph h1 { font-size: var(--text-lg); }
 .mq-i > .mq-main:only-child { grid-column: 1 / -1; }
 /* the row's words keep at least 12rem: actions too wide beside them (Fix the range of payments) wrap under them, never
    squeeze them to a letter a line */
-.mq-i { display: flex; flex-wrap: wrap; } .mq-i > .mq-main { flex: 1 1 12rem; min-inline-size: 0; } .mq-i > .mq-acts { flex: 0 1 auto; }
+.mq-i { display: flex; flex-wrap: wrap; } .mq-i > .mq-main { flex: 1 1 12rem; min-inline-size: min(16ch, 100%); } .mq-i > .mq-acts { flex: 0 1 auto; }
+/* a row's words break only at a word's end (a long token still breaks when it overflows), so the text column can never be
+   sized to one letter: overflow-wrap anywhere lets min-content shrink to a character and the actions take the rest */
+.mq-i .mq-t, .mq-i .mq-why { overflow-wrap: break-word; word-break: normal; }
 .mq-acts .btn.sm { min-block-size: 32px; }
 .mq-more { margin: 4px 0 0; }
 .mq-done summary { cursor: pointer; color: var(--c-text-2); font-size: var(--text-sm); min-block-size: 32px; display: flex; align-items: center; gap: var(--sp-2); inline-size: fit-content; }

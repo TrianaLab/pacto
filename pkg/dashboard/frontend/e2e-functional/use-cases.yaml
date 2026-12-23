@@ -65,7 +65,7 @@ usecases:
     title: Create, retire or delete an offering and its producer from the Build area
     kind: write
     routes: [build-catalog, build-offering, build-goal-offer]
-    actions: [The catalog, Offer to teams, Save as a golden path, Import a catalog, Import an interface, Import an adapter, Install a producer, Copy reference, History, Your own, Continue with this release, Continue to choices]
+    actions: [The catalog, Offer to teams, Save as a golden path, Import a catalog, Import an interface, Import an adapter, Install a producer, Copy reference, Your own, Continue with this release, Continue to choices]
     sections: ['A producer hosted by Pacto', 'Producers Pacto installs', 'Build from scratch', 'Starter catalog', 'Create ▾', 'Create flow', 'Code in every builder path', 'Federation']
     ops: [block-check, block-get, block-list, block-plan, block-publish]
     cli: [pacto block, pacto block check, pacto block get, pacto block list, pacto block publish, pacto block starter, pacto block test]
@@ -216,7 +216,7 @@ usecases:
     title: Add a cluster (the install command for a member) and read what Pacto found on it
     kind: write
     routes: [sources, sources-connect, cluster]
-    actions: [hub-eu-westcontrol plane]
+    actions: [hub-eu-westcontrol plane, Join …] # Join <cluster>: the found-cluster banner (W35 RC37)
     ops: [get-fleet-clusters, get-fleet-clusters-install, fleet-cluster-approve]
     cli: [pacto cluster, pacto cluster approve, pacto cluster install, pacto cluster list, pacto cluster map-groups, pacto cluster remove]
     mcp: [pacto_cluster_list, pacto_fleet_clusters]
@@ -226,7 +226,7 @@ usecases:
     title: Connect a data source (mesh, traces, cost, Backstage, OCI) through Start, Parameters and Preview
     kind: write
     routes: [sources, sources-connect, source]
-    actions: [Connect a data source, Connect it]
+    actions: [Connect a data source]
     sections: ['Data sources and clusters', 'Data source detail']
     ops: [get-sources, get-service-sources, fleet-status]
     cli: [pacto otel, pacto otel observe, pacto fleet reconcile, pacto fleet publish-inferred]
