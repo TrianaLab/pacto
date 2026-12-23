@@ -64,6 +64,8 @@ export function human(v: string): string {
   if (media) return (MEDIA_NAMES[media[1].toLowerCase()] ?? cap(lower(media[1].replace(/\./g, ' ')))) + media[2];
   if (/^[a-z][a-z0-9]*(?:[_-][a-z0-9]+)+$/.test(t) && /_|^(?:vendor|managed|self)-/.test(t)) return lower(t); // not_affected, vendor-api
   if (/^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/.test(t)) return cap(lower(t)); // INTERFACE_PROTOCOL_MISMATCH
+  // R6-15 (RC22): a one-word enum (UNKNOWN, PENDING) reads as a word; a protocol's acronym (HTTPS, GRAPHQL) stays
+  if (/^[A-Z]{5,}$/.test(t) && !['HTTPS', 'GRAPHQL'].includes(t)) return cap(lower(t));
   if (/^[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]+)+$/.test(t)) return cap(lower(t)); // ReadinessBelowMinimum
   if (/^[a-z][a-z0-9]*(?:[A-Z][a-z0-9]*)+$/.test(t)) return lower(t); // notAffected
   if (/^[a-z][a-zA-Z0-9]*(?:\.[a-z][a-zA-Z0-9]*)+$/.test(t) && /[A-Z]|^spec\./.test(t)) return lower(t.split('.').slice(-2).filter((x) => x !== 'enabled' && x !== 'spec').join(' ')); // spec.gates.vulnerabilities

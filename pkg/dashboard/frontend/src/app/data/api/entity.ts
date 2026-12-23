@@ -780,7 +780,7 @@ type TargetDetail = TargetEntityDetail;
 export type TargetModel = {
   kind: 'target'; key: string; name: string; tkind: string; cluster: string; ns: string; comp: string; meta: Meta;
   service: string; version: string; revisionMatch: string; stale: boolean; quarantined: boolean;
-  findings: { severity: string; code: string; path: string; message: string }[]; coverage: { evaluated: number; required: number } | null;
+  findings: { severity: string; code: string; path: string; message: string; subject?: { kind?: string; name?: string } }[]; coverage: { evaluated: number; required: number } | null;
   runtime: { key: string; value: string }[]; labels: { key: string; value: string }[]; limitations: { code: string; message: string }[];
   evidenceAt: string; source: string;
 };
@@ -790,7 +790,7 @@ export function targetModel(d: TargetDetail): TargetModel {
   return {
     kind: 'target', key: d.entity.key, name: p.name, tkind: t.kind ?? p.kind, cluster: t.cluster?.name ?? p.clusterName, ns: t.scope ?? p.ns, comp: t.compliance ?? 'Unknown', meta: metaOf(d.meta),
     service: refName(t.service), version: t.revision?.version ?? '', revisionMatch: t.linkState ?? t.identity?.identityClass ?? 'unknown', stale: !!t.stale, quarantined: !!t.quarantined,
-    findings: (t.findings?.items ?? []).map((f) => { const x = f as { severity?: string; code?: string; contractPath?: string; message?: string }; return { severity: x.severity ?? 'unknown', code: x.code ?? '', path: x.contractPath ?? '', message: x.message ?? '' }; }),
+    findings: (t.findings?.items ?? []).map((f) => { const x = f as { severity?: string; code?: string; contractPath?: string; message?: string; subject?: { kind?: string; name?: string } }; return { severity: x.severity ?? 'unknown', code: x.code ?? '', path: x.contractPath ?? '', message: x.message ?? '', subject: x.subject }; }),
     coverage: t.coverage ? { evaluated: t.coverage.evaluated ?? 0, required: t.coverage.required ?? 0 } : null,
     runtime: kv(t.observedRuntime), labels: kv(t.labels),
     limitations: ((t.limitations?.items ?? []) as { code?: string; message?: string }[]).map((l) => ({ code: l.code ?? '', message: l.message ?? '' })),

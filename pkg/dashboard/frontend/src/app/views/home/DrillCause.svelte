@@ -12,7 +12,7 @@
   import { svcLink } from '../../kit/selection.ts';
   import { probSpec, promptOf } from '../../kit/prompts.ts';
   import { problemsOf, itemPk, type DrillFinding } from '../../data/shell/home.ts';
-  import { causeOf, sentenceOf, type AttItem } from './cause.ts';
+  import { causeOf, sentenceOf, addsNumbers, type AttItem } from './cause.ts';
   import { fixLineOf, nextStepOf, checkStepOf } from '../../data/fix.ts';
   import { svcOf, findingName } from '../../data/shell/home.ts';
   import { withQ } from '../../kit/kit.ts';
@@ -52,12 +52,14 @@
   // a selected check names its own place and observer: the attention item's would describe another target
   const facts = $derived(f0 ? c.facts.filter(([k]) => k !== 'Where' && k !== 'Seen by') : c.facts);
   const why = $derived(f0?.message ? sentenceOf(f0.message) : c.sentence);
+  // the check that keeps the release waiting, unless it only repeats the figures the cause just gave (R6-15)
+  const keepsWhy = $derived(todo?.finding?.waits?.why && addsNumbers(why, todo.finding.waits.why) ? todo.finding.waits.why : '');
 </script>
 
 <section class="dcause sev-{it.severity}" aria-label="Cause: {findingName(it)}">
   <h3>{c.title}</h3>
   <p class="dc-why" title={why}>{why}</p>
-  {#if !kind}<p class="dc-keeps" data-keeps>{todo?.keeps ?? keepsText(null)}{#if todo?.finding?.waits?.why}: <b>{todo.finding.waits.why}</b>{/if}</p>{/if}
+  {#if !kind}<p class="dc-keeps" data-keeps>{todo?.keeps ?? keepsText(null)}{#if keepsWhy}: <b>{keepsWhy}</b>{/if}</p>{/if}
   <p class="dc-owner">{askedToFix(who)}</p>
   <!-- V16: the next step opens the fix (the editor on the field, or the fix flow below), never a link back to this page -->
   {#if nextSay}<p class="dc-next"><b>Next step:</b> <a href={nextTo} data-dc-next data-flow={step.flow}>{nextSay}</a>{#if c.cli && !c.next.includes(c.cli)}{' '}<span class="more">(Ask an agent carries the command)</span>{/if}.</p>{:else}<p class="dc-next more">Pacto names no next step for this finding. {#if fixHere}Fix below changes it, or{:else}<a href={nextTo} data-dc-next>{step.label}</a>, or{/if} Ask an agent shows what can be done.</p>{/if}

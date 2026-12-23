@@ -96,3 +96,13 @@ it('names who-approves levels in words (R5-22)', () => {
   expect(humanText('NON_COMPLIANT in prod')).toBe('non compliant in prod');
   expect(human('application/vnd.openvex+jsons'), 'never Openvexs').toBe('OpenVEX statements');
 });
+
+// R6-15 (RC22): a one-word enum the server sends (a check's UNKNOWN state) reads as a word in a drill's subtitle
+import { human as hu } from './human.ts';
+import { it as itH, expect as exH } from 'vitest';
+itH('a one-word enum reads as a word, a protocol acronym stays', () => {
+  exH(hu('UNKNOWN')).toBe('Unknown');
+  exH(hu('PENDING')).toBe('Pending');
+  exH(hu('HTTPS')).toBe('HTTPS');
+  exH(hu('GRPC')).toBe('GRPC');
+});

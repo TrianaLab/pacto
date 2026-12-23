@@ -40,7 +40,7 @@ func (q *Query) readinessAttention() []AttentionItem {
 			it.NextStep = "Raise the readiness score in the contract of " + s.Name + " to its minimum and run pacto ci"
 			if len(p.Checks) > 0 {
 				it.Check = p.Checks[0]
-				it.NextStep = "Evidence the " + it.Check + " check in the contract of " + s.Name + " and run pacto ci"
+				it.NextStep = "Add evidence for the " + it.Check + " check to the contract of " + s.Name + " and run pacto ci"
 			}
 		}
 		out = append(out, it)

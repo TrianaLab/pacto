@@ -90,7 +90,7 @@ export function causeOf(it: AttItem, edges: Edge[] = []): Cause {
   };
 }
 // a next step as a person reads it on a page (round 3 W13): the CLI run it ends on is what Ask an agent carries, so the
-// sentence stops before it ('Evidence the runbook check …' and never '… and run pacto ci')
+// sentence stops before it ('Add evidence for the runbook check …' and never '… and run pacto ci')
 export const personStep = (s: string) => s.replace(/,?\s+(?:and|then)\s+run\s+`?pacto\b[^.`]*`?(?=\.|$)/i, '').trim();
 // the editor a contract fix opens lives with the one next-step rule (data/fix.ts)
 export { fixHref } from '../../data/fix.ts';
@@ -111,3 +111,11 @@ export function distinctFindings<T extends { summary?: string; label?: string }>
   const k = (x: T) => x.summary || x.label || '';
   return items.flatMap((it, i) => (items.findIndex((y) => k(y) === k(it)) === i ? [{ it, i, n: items.filter((y) => k(y) === k(it)).length }] : []));
 }
+// R6-15 (RC63): a line beside the cause says something the cause has not said already. restates: every word of extra
+// (lowercased, without the small words) is in base, so a finding box never repeats its title as its subtitle
+// ("Readiness is below its minimum" over "Readiness below minimum"); addsNumbers: a wait's reason that names only figures
+// the cause already gave ("Readiness 50, minimum 80" under "Readiness scores 50, below its minimum of 80") is left out
+const SMALL = new Set(['a', 'an', 'the', 'is', 'its', 'it', 'of', 'to', 'in', 'on', 'and', 'or', 'for', 'be', 'are']);
+const words = (s: string) => s.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w && !SMALL.has(w));
+export const restates = (base: string, extra: string) => { const b = new Set(words(base)), e = words(extra); return e.length > 0 && e.every((w) => b.has(w)); };
+export const addsNumbers = (base: string, extra: string) => { const n = (s: string) => s.match(/\d+(?:\.\d+)?/g) ?? []; const b = new Set(n(base)), e = n(extra); return !e.length || e.some((x) => !b.has(x)); };

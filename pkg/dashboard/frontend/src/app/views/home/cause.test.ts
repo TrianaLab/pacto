@@ -114,3 +114,14 @@ describe('V16: owner and next step of a cause', () => {
     expect(d).not.toMatch(/'unknown'\}\{#if f0\.at\}/);
   });
 });
+
+// R6-15 (RC63): a line beside the cause never repeats it
+import { restates, addsNumbers } from './cause.ts';
+import { it as itC, expect as exC } from 'vitest';
+itC('a subtitle that restates the title, and a wait that repeats the figures, are left out', () => {
+  exC(restates('Readiness is below its minimum', 'Readiness below minimum')).toBe(true);
+  exC(restates('Readiness is below its minimum', 'Interface protocol mismatch')).toBe(false);
+  exC(addsNumbers('Readiness scores 50, below its minimum of 80.', 'Readiness 50, minimum 80: Problem, readiness 50 is below min score 80')).toBe(false);
+  exC(addsNumbers('Readiness scores 50, below its minimum of 80.', 'Error budget: 12% left')).toBe(true);
+  exC(addsNumbers('Anything.', 'Waiting for a person.')).toBe(true);
+});
