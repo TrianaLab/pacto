@@ -240,6 +240,8 @@ body:has(.sx-thumb) #toast[data-below] { inset-block: 64px auto; }
 /* a toast that would stand over a control moves (Frame: covers): the bottom left, else the top under the bar */
 /* a toast's words never take a click from what lies under them: only its own link and buttons answer the pointer */
 #toast[data-clamp] > a, #toast[data-clamp] > span, #toast[data-clamp] { white-space: nowrap; } #toast[data-clamp] > a, #toast[data-clamp] > span { overflow: hidden; text-overflow: ellipsis; min-inline-size: 0; }
+#toast[data-clamp] { min-inline-size: 0; } /* on the bar between the search's place and the menu it is as wide as that room, so Undo stays on screen (dlv-act at 390) */
+#toast[data-placing] { visibility: hidden; }
 #toast { pointer-events: none; } #toast a, #toast button, #toast input { pointer-events: auto; }
 #toast[data-below][data-alt="left"] { inset-inline: var(--sp-4) auto; }
 #toast[data-below][data-alt="top"] { inset-block: calc(var(--navbar-h, 56px) + var(--sp-2)) auto; inset-inline: auto var(--sp-4); }

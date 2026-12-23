@@ -22,7 +22,7 @@ export async function overlapCheck(page: Page, { tolerance = 0.5 } = {}): Promis
       if (!vis(stage) || !stage.getBoundingClientRect().width) continue; const svg = stage.querySelector('svg.iso-svg'); if (!svg) continue;
       const sr = stage.getBoundingClientRect(), dr = svg.getBoundingClientRect(); const L = [];
       const name = (el) => (el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40);
-      svg.querySelectorAll('.pl > rect:first-child, .lb > rect, .iso-sign rect:not(.chip)').forEach((el) => { const host = el.closest('.pl, .lb, .iso-sign') || el; if (!vis(el)) return; L.push({ q: quadSvg(el), what: (host.classList.contains('pl') ? 'plate ' : host.classList.contains('lb') ? 'conduit label ' : 'signpost ') + name(host), clip: true }); });
+      svg.querySelectorAll('.pl > rect:first-child, .lb > rect, .iso-sign rect:not(.chip, .tap)').forEach((el) => { const host = el.closest('.pl, .lb, .iso-sign') || el; if (!vis(el)) return; L.push({ q: quadSvg(el), what: (host.classList.contains('pl') ? 'plate ' : host.classList.contains('lb') ? 'conduit label ' : 'signpost ') + name(host), clip: true }); });
       stage.querySelectorAll(':scope > .iso-ui > *, :scope > .iso-note, :scope > .zoom').forEach((el) => { if (vis(el) && el.getBoundingClientRect().width) L.push({ q: quadHtml(el), what: 'control ' + name(el), clip: false }); });
       count += L.length; const id = stage.getAttribute('aria-label') || 'stage';
       for (const l of L) if (l.clip && !(inside(l.q, sr) && inside(l.q, dr))) problems.push(`${id}: ${l.what} is clipped`);

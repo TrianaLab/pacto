@@ -717,10 +717,11 @@ export function draftMoved(c: Canvas, seq: string): string {
 }
 // V02: a draft of a published service re-bases on a newer published version (another person, tab or agent published
 // since it started): every service field the person did not change follows the newest version; what they changed stays
-// theirs and plans against the newest. Answers whether it moved.
+// theirs and plans against the newest. Answers whether it moved. A preview's prerelease (<version>-preview.<id>, its
+// .discarded mark) runs the draft's own changes for nobody else: it is no newer version to re-base on.
 export function rebase(c: Canvas, svc: string, rev: string, now: { owner?: string; domain?: string; ports?: Port[] }): boolean {
   const n = c.nodes.find((x) => x.kind === 'service' && x.name === svc);
-  if (!rev || c.rev === rev) return false;
+  if (!rev || c.rev === rev || rev.includes('-preview.')) return false;
   const moved = !!c.rev;
   c.rev = rev;
   if (!n?.base) return moved;

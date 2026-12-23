@@ -15,4 +15,4 @@
   const shown = $derived(`${msg.replace(/\.$/, '')}. ${left ? `Takes effect in ${left} s, even if you leave.` : 'Taking effect now.'}`);
 </script>
 
-{shown} <button type="button" class="btn sm" data-undo={id} onclick={undoAct}>Undo</button>
+<span class="toast-t">{shown}</span> <button type="button" class="btn sm" data-undo={id} onclick={undoAct}>Undo</button>

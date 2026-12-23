@@ -65,11 +65,11 @@
 /* a signpost: a district's or a step's name on a screen-aligned plate on a post at its front corner, with a chip (a count,
    or what runs on a step), painted after every volume; the plate zooms to its area */
 .iso-sign { cursor: zoom-in; } .iso-sign:focus-visible { outline: none; }
-.iso-sign rect { fill: var(--iso-label-bg); stroke: var(--iso-label-line); stroke-width: 1; } .iso-stems .stem { fill: none; stroke: var(--iso-label-line); stroke-width: 1.2; }
+.iso-sign rect { fill: var(--iso-label-bg); stroke: var(--iso-label-line); stroke-width: 1; } .iso-sign rect.tap { fill: transparent; stroke: none; } .iso-stems .stem { fill: none; stroke: var(--iso-label-line); stroke-width: 1.2; }
 .iso-sign text { font: var(--weight-medium) var(--iso-fs-12) var(--font-svg); fill: var(--c-text); }
 .iso-sign rect.chip { fill: var(--iso-chan); stroke: none; } .iso-sign text.chip { font-size: var(--iso-fs-105); fill: var(--c-text-2); }
-.iso-sign:is(:hover, :focus-visible) rect:not(.chip), .iso-sign.now rect:not(.chip) { stroke: var(--c-accent); stroke-width: 2; }
-.iso-sign.ahead text { fill: var(--c-text-3); } .iso-sign.s-attention rect:not(.chip) { stroke: var(--c-warn); } .iso-sign.s-breaking rect:not(.chip) { stroke: var(--c-err); }
+.iso-sign:is(:hover, :focus-visible) rect:not(.chip, .tap), .iso-sign.now rect:not(.chip, .tap) { stroke: var(--c-accent); stroke-width: 2; }
+.iso-sign.ahead text { fill: var(--c-text-3); } .iso-sign.s-attention rect:not(.chip, .tap) { stroke: var(--c-warn); } .iso-sign.s-breaking rect:not(.chip, .tap) { stroke: var(--c-err); }
 /* a plate the layout moved off a volume points back at its model */
 .iso-n .pl .ld, .iso-lds .ld { fill: none; stroke: var(--iso-label-line); stroke-width: 1; stroke-dasharray: 2 2; }
 /* delivery ladder (ladderStack, feedback 7): reached steps lit on the accent the 2D ladder uses for reached rungs, the

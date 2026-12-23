@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -24,6 +25,7 @@ import (
 	"k8s.io/client-go/tools/cache"
 
 	"github.com/trianalab/pacto/v5/internal/authn"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 )
 
 var (
@@ -350,6 +352,13 @@ func TestSharedReadsTypedLists(t *testing.T) {
 	expect(t, err == nil && len(sts) == 3, "Stages from the cache: %d %v", len(sts), err)
 	ops, err = dd.Operations(ctx, "a")
 	expect(t, err == nil && len(ops) == 2, "Operations from the cache: %d %v", len(ops), err)
+
+	// A read that narrows what it got in place (feed.go's slices.DeleteFunc on a
+	// fleet-wide reader's Stages) changes only its own copy: the B7 live demo lost
+	// every Stage for carol after pay-agent's feed deleted all of them from the cache.
+	all, _, _ := typedIn(ctx, root, sharedStages, w.s.stages, "")
+	_ = slices.DeleteFunc(all, func(delivery.StageObject) bool { return true })
+	expect(t, stageNames(alice, "a") == "a/s0,a/s1,a/s3", "a caller's DeleteFunc leaves the cache whole: %s", stageNames(alice, "a"))
 
 	w.wrote.Store(true)
 	_, ok, _ = typedIn(ctx, alice, sharedStages, w.s.stages, "a")

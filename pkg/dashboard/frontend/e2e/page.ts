@@ -155,10 +155,22 @@ export async function spotProblems(page: Page, where: string): Promise<string[]>
   return page.evaluate((where) => {
     const t = document.querySelector('[data-story-target]');
     const spot = document.querySelector('[data-testid="story-spotlight"]');
-    if (!t || !spot) return [`${where}: ${t ? 'no spotlight' : 'no target'}`];
-    const out: string[] = [];
     const cs = getComputedStyle(document.documentElement);
     const top = parseFloat(cs.scrollPaddingTop) || 0, room = innerHeight - (parseFloat(cs.scrollPaddingBottom) || 0);
+    if (!t) return [`${where}: no target`];
+    if (!spot) {
+      // why the story keeps it dark, so a failure on a runner names its cause (what covers or clips the target, or the room)
+      const r = t.getBoundingClientRect();
+      const hit = document.elementsFromPoint(r.left + r.width / 2, (Math.max(r.top, top) + Math.min(r.bottom, room)) / 2).find((e) => !e.closest('#pacto-story-root, .sx-coach-host'));
+      let clip = '';
+      for (let p = t.parentElement; p && p !== document.body && !clip; p = p.parentElement) {
+        if (getComputedStyle(p).overflowY === 'visible') continue;
+        const b = p.getBoundingClientRect();
+        if (r.top < b.top - 1 || r.bottom > b.bottom + 1) clip = ` clipped by ${p.tagName.toLowerCase()}.${p.className} (${Math.round(b.top)} to ${Math.round(b.bottom)}px)`;
+      }
+      return [`${where}: no spotlight on <${t.tagName.toLowerCase()}> "${(t.textContent ?? '').trim().slice(0, 40)}" (${Math.round(r.top)} to ${Math.round(r.bottom)}px, room ${Math.round(top)} to ${Math.round(room)}px of ${innerHeight}, top element <${hit?.tagName.toLowerCase()} class="${hit?.className}">)${clip}`];
+    }
+    const out: string[] = [];
     const r = t.getBoundingClientRect(), s = spot.getBoundingClientRect(), PAD = 6;
     const tall = r.height > room - top;
     const vis = { top: Math.max(r.top, top), bottom: Math.min(r.bottom, room) };

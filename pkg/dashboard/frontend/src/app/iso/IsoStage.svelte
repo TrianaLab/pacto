@@ -38,6 +38,9 @@
   // (EDIT_MIN) instead.
   // a touch screen draws each signpost 4 units taller, so a finger target is at least 24px (a 20-unit plate at scale 1)
   const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  // ...and, framed below scale 1 (a tablet's fit), an unpainted tap area around it as tall as 24px at the current scale
+  // (webkit-tablet at 810px: 24 units drew 19px), re-read on every zoom
+  const tapH = $derived.by(() => { const v = vb, el = svgEl; if (!coarse || !el) return 0; const s = scaleIn(el.getBoundingClientRect().width, el.getBoundingClientRect().height, v); return s > 0 ? 24 / s + 1 : 0; });
   const LABEL_PX = 12, LS_MAX = 2, LS_FEW = 5, FEW = 16; // FEW: models a scene may hold and still keep its names framed small; // 2: at the lod-far edge (0.5 px per unit) a 12-unit name still reads 12px
   let ls = $state(1);
   // a label is measured in whatever face is loaded: once a web font arrives, every label is measured and laid out again
@@ -150,9 +153,9 @@
     // the frame grows by f about its left edge's middle, so every point moves toward it by 1/f: a box under the stack clears
     // once its right edge passes the stack's left or its bottom the stack's top, whichever needs less, and nothing moves up
     // past the middle into the controls along the top
-    for (const el of svgEl.querySelectorAll('.iso-sign rect:not(.chip), .pl > rect:first-child')) { const b = el.getBoundingClientRect(); if (b.width && b.bottom > zr.top - 4 && b.top < zr.bottom + 4 && b.right > zr.left - 4 && b.left < zr.right) f = Math.max(f, Math.min(zl > 0 ? (b.right - r.left) / zl : Infinity, zt > cy ? (b.bottom - r.top - cy) / (zt - cy) : Infinity)); }
+    for (const el of svgEl.querySelectorAll('.iso-sign rect:not(.chip, .tap), .pl > rect:first-child')) { const b = el.getBoundingClientRect(); if (b.width && b.bottom > zr.top - 4 && b.top < zr.bottom + 4 && b.right > zr.left - 4 && b.left < zr.right) f = Math.max(f, Math.min(zl > 0 ? (b.right - r.left) / zl : Infinity, zt > cy ? (b.bottom - r.top - cy) / (zt - cy) : Infinity)); }
     // the builder (edit) keeps its own floor and focus: there the frame only widens by twice the overlap, once per framing
-    if (edit) { let o = 0; for (const el of svgEl.querySelectorAll('.iso-sign rect:not(.chip), .pl > rect:first-child')) { const b = el.getBoundingClientRect(); if (b.width && b.bottom > zr.top - 4 && b.top < zr.bottom + 4 && b.right > zr.left - 4 && b.left < zr.right) o = Math.max(o, b.right - zr.left + 8); } if (o > 0 && !n) vb = [vb[0] - o / s, vb[1], vb[2] + (2 * o) / s, vb[3]]; return; } /* about the middle: the left edge's plates never slide out (a loose block's Not connected yet) */
+    if (edit) { let o = 0; for (const el of svgEl.querySelectorAll('.iso-sign rect:not(.chip, .tap), .pl > rect:first-child')) { const b = el.getBoundingClientRect(); if (b.width && b.bottom > zr.top - 4 && b.top < zr.bottom + 4 && b.right > zr.left - 4 && b.left < zr.right) o = Math.max(o, b.right - zr.left + 8); } if (o > 0 && !n) vb = [vb[0] - o / s, vb[1], vb[2] + (2 * o) / s, vb[3]]; return; } /* about the middle: the left edge's plates never slide out (a loose block's Not connected yet) */
     // at most a fifth smaller in all: past that the labels, held at their readable size, would fall under it (M12)
     if (f > 1 && Number.isFinite(f)) { const w = r.width / s, h = r.height / s, x0 = vb[0] - (w - vb[2]) / 2, yc = vb[1] + vb[3] / 2, g = Math.min(f * 1.02, 1.2); /* the whole area the stage shows, so the frame's aspect is the stage's */ vb = [x0, yc - (h * g) / 2, w * g, h * g]; relabel(); }
   }
@@ -323,7 +326,7 @@
       <!-- the signposts after every volume (feedback 7 and 9): a district's or a step's name is never hidden; the plate zooms to it -->
       <!-- every signpost's post under every signpost: a post that runs past another sign never paints over its name -->
       <g class="iso-stems">{#each L.signs as g, i (i)}<path class="stem" d={g.stem} />{/each}</g>
-      {#each L.signs as g, i (i)}<g class={g.cls} data-zoom={i} data-entity={g.ent} data-area={g.area} tabindex="0" role="button" aria-label={g.title}><title>{g.title}</title><g transform={g.tf}><rect y={coarse ? -2 : undefined} width={g.w} height={coarse ? g.h + 4 : g.h} rx="4" /><text x="8" y="14">{g.text}</text>{#if g.chip}<rect class="chip" x={g.chip.x} y="3" width={g.chip.w} height="14" rx="7" /><text class="chip" x={g.chip.x + 6} y="14">{` ${g.chip.text}`}</text>{/if}</g></g>{/each}
+      {#each L.signs as g, i (i)}<g class={g.cls} data-zoom={i} data-entity={g.ent} data-area={g.area} tabindex="0" role="button" aria-label={g.title}><title>{g.title}</title><g transform={g.tf}>{#if tapH > g.h + 4}<rect class="tap" y={(g.h - tapH) / 2} width={g.w} height={tapH} />{/if}<rect y={coarse ? -2 : undefined} width={g.w} height={coarse ? g.h + 4 : g.h} rx="4" /><text x="8" y="14">{g.text}</text>{#if g.chip}<rect class="chip" x={g.chip.x} y="3" width={g.chip.w} height="14" rx="7" /><text class="chip" x={g.chip.x + 6} y="14">{` ${g.chip.text}`}</text>{/if}</g></g>{/each}
       {#each L.flags as f, i (i)}{#if f.href}<g class={f.cls} data-href={f.href} tabindex="0" role="link" aria-label={f.aria}><rect x={f.x} y={f.y} width={f.w} height={f.h} rx="10" /><text x={f.tx} y={f.ty}>{f.text}</text><path class="stem" d={f.stem} /></g>{:else}<g class={f.cls}><rect x={f.x} y={f.y} width={f.w} height={f.h} rx="10" /><text x={f.tx} y={f.ty}>{f.text}</text><path class="stem" d={f.stem} /></g>{/if}{/each}
     </g>
   </svg></div>
