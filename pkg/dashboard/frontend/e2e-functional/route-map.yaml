@@ -294,7 +294,6 @@ routes:
         heading: h2:Who does postgresql break, in every cluster?
     actions:
       - '{ } Code'
-      - Contract diff
       - Check another
       - Previous page
       - Next page

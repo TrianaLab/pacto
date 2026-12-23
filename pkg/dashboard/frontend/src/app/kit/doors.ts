@@ -33,3 +33,10 @@ export function builderOrigin(from: string | null | undefined, svc = ''): readon
 }
 // the page a builder address's sidebar section is read from: its origin's, '' for the New service door itself
 export const builderNavPath = (hash: string): string => { const f = new URLSearchParams(hash.split('?')[1] ?? '').get('from') ?? ''; return f && f !== 'build' ? builderOrigin(f)[1].slice(1).split('?')[0] : ''; };
+
+// RC56 (audit r3 W37, B7), the one compare view: what changed between two revisions of a contract is read in one place,
+// the contract page's Compare two revisions (AggDiff, ?compare=a..b), and every other place that compares revisions
+// (Changes, a decision, the old Check a change address) links there with compareHref. views/changes/compare.test.ts fails on a second
+// renderer of a revision diff and on a compare address written by hand.
+export const COMPARE_VIEW = 'Compare two revisions';
+export const compareHref = (svc: string, a = '', b = '') => `#/services/${encodeURIComponent(svc)}/contract${a && b ? `?compare=${encodeURIComponent(a)}..${encodeURIComponent(b)}` : ''}`;

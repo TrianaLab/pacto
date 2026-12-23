@@ -4,7 +4,7 @@
 import type { Component } from 'svelte';
 import { frame } from './data/frame.svelte.ts';
 import { BUILD_GOALS } from './kit/vocab.ts';
-import { builderHref } from './kit/doors.ts';
+import { builderHref, compareHref } from './kit/doors.ts';
 
 export type Route = { path: string; seg: string[]; query: URLSearchParams };
 // audit r3 W33 (RC25): no page folds the sidebar on its own: every builder door keeps the shell as the person left it, so
@@ -149,7 +149,7 @@ function queryMove(path: string, q: URLSearchParams): string | null {
   if (d) {
     const s = d[1] ? decodeURIComponent(d[1]) : q.get('service') || q.get('svc');
     const from = q.get('from'), to = q.get('to');
-    return s ? '#/services/' + encodeURIComponent(s) + '/contract' + (from && to ? '?compare=' + encodeURIComponent(from) + '..' + encodeURIComponent(to) : '') : '#/';
+    return s ? compareHref(s, from ?? '', to ?? '') : '#/';
   }
   return null;
 }
