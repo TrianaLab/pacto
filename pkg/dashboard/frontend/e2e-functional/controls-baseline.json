@@ -2351,21 +2351,21 @@
    "kind": "link",
    "eff": "nav"
   },
-  "button:Copy sha#ae#e#d#cbc#c#a#db#d#cd#a#d#c": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#c#b#e#add#eff#bb#a#ba#dda#c#a": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#e#ce#e#dbd#d#c#b#d#c#bcb#cca#ae#ca#": {
-   "kind": "button",
-   "eff": "toast"
-  },
   "button:Chain and command": {
    "kind": "button",
    "eff": "text+ctl+scroll"
+  },
+  "button:Copy sha#d#d#ed#b#da#c#edd#f#fc#a#dec#aa#ce#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#ea#dcf#f#c#d#d#b#e#e#b#a#bd#b": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy sha#b#a#af#dd#dbac#ad#b#ff#d#aa#": {
+   "kind": "button",
+   "eff": "toast"
   }
  },
  "compare@1440": {
@@ -6716,6 +6716,10 @@
   "link:Approve # into *": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Showing: * (your team) ▾": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
   }
  },
  "delivery-stages@1440": {
@@ -11633,7 +11637,7 @@
   },
   "button:Confirm": {
    "kind": "button",
-   "eff": "open+ctl",
+   "eff": "open+text+ctl+focus",
    "opens": {
     "title": "Confirm: add the perf environment",
     "buttons": [
@@ -11909,10 +11913,6 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "link:◆Approve * # to prodWaiting for a person.": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "button:⌕Listfine search over # services in * (your team": {
    "kind": "button",
    "eff": "text+ctl+scroll"
@@ -11923,7 +11923,7 @@
   },
   "button:Draw the services that carry an open advisory in": {
    "kind": "button",
-   "eff": "nav+text+ctl"
+   "eff": "nav+text+ctl+scroll"
   },
   "link:# services and outside systems: # declared, # *,": {
    "kind": "link",
@@ -11969,6 +11969,10 @@
   "button:How to read it": {
    "kind": "button",
    "eff": "text"
+  },
+  "link:◆Approve * # to prodMost urgentWaiting fo": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "home-security@1440": {
@@ -14291,10 +14295,6 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "link:◆Approve * # to prodWaiting for a person.": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "button:⌕Listfine search over # services in * (your team": {
    "kind": "button",
    "eff": "text+ctl+scroll"
@@ -14305,7 +14305,7 @@
   },
   "button:Draw the services that carry an open advisory in": {
    "kind": "button",
-   "eff": "nav+text+ctl"
+   "eff": "nav+text+ctl+scroll"
   },
   "link:# services and outside systems: # declared, # *,": {
    "kind": "link",
@@ -14351,6 +14351,10 @@
   "button:How to read it": {
    "kind": "button",
    "eff": "text"
+  },
+  "link:◆Approve * # to prodMost urgentWaiting fo": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "metrics-runs@1440": {
@@ -14561,10 +14565,6 @@
    "kind": "button",
    "eff": "toast"
   },
-  "button:Copy sha#a#b#c#dba#e#ed#c#f#": {
-   "kind": "button",
-   "eff": "toast"
-  },
   "button:Copy sha#a#cdb#a#caa#ad#e#a#b#e#e#ef#e#": {
    "kind": "button",
    "eff": "toast"
@@ -14670,13 +14670,18 @@
    "kind": "link",
    "eff": "external"
   },
-  "link:lead time ×": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "button:How to read it": {
    "kind": "button",
    "eff": "text"
+  },
+  "select:Records of": {
+   "kind": "select",
+   "eff": "value",
+   "editable": true
+  },
+  "button:Copy sha#c#a#b#bd#c#f#f#aa#ae#b#ad": {
+   "kind": "button",
+   "eff": "toast"
   }
  },
  "metrics@1440": {
@@ -15504,6 +15509,10 @@
   "button:Service staging unknown, Unknown": {
    "kind": "button",
    "eff": "text+ctl+scroll+tip"
+  },
+  "link:#": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "offerings@1440": {
@@ -19485,10 +19494,6 @@
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
-  "link:Learn moreabout describing a * in the docs (open": {
-   "kind": "link",
-   "eff": "external"
-  },
   "link:How a release attaches its SBOM(opens a new tab)": {
    "kind": "link",
    "eff": "external"
@@ -19500,6 +19505,10 @@
   "button:Accept > button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
+  },
+  "link:Learn moreabout the * page in the docs (opens a ": {
+   "kind": "link",
+   "eff": "external"
   }
  },
  "service@1440": {
@@ -21191,45 +21200,40 @@
    "kind": "link",
    "eff": "external"
   },
-  "button:Reset overrides to default: the * team reviews i": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
   "button:Version # · signed by Alice · History": {
    "kind": "button",
    "eff": "text+ctl"
   },
-  "link:Ask * of team * to change OIDC issuer": {
-   "kind": "link",
-   "eff": "external"
+  "button:Reset overrides to default: the platform team re": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
   },
-  "link:open the team, team *, to change OIDC issuer": {
-   "kind": "link",
-   "eff": "nav"
+  "text:OIDC issuer": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   },
-  "link:Ask * of team * to change Default appro": {
-   "kind": "link",
-   "eff": "external"
+  "text:Add to Default approvers": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   },
-  "link:open the team, team *, to change Default approve": {
-   "kind": "link",
-   "eff": "nav"
+  "button:Add to default approvers": {
+   "kind": "button",
+   "eff": "text+focus"
   },
-  "link:Ask * of team * to change Every service": {
-   "kind": "link",
-   "eff": "external"
+  "toggle:Off": {
+   "kind": "toggle",
+   "eff": "value",
+   "editable": true
   },
-  "link:open the team, team *, to change Every service n": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Ask * of team * to change Public badges": {
-   "kind": "link",
-   "eff": "external"
-  },
-  "link:open the team, team *, to change Public badges": {
-   "kind": "link",
-   "eff": "nav"
+  "text:Public badges": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "source@1440": {
@@ -24953,10 +24957,6 @@
    "kind": "button",
    "eff": "download+toast"
   },
-  "button:{ } Code > button:digest": {
-   "kind": "button",
-   "eff": "tip"
-  },
   "link:#Choices": {
    "kind": "link",
    "eff": "current"
@@ -25000,12 +25000,6 @@
    "eff": "value",
    "editable": true
   },
-  "text:Endpoint *Where Pacto reads it from": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
   "button:Ask an agent > text:Prompt text, editable": {
    "kind": "text",
    "eff": "value",
@@ -25042,6 +25036,16 @@
   "link:Learn moreabout data sources in the docs (opens ": {
    "kind": "link",
    "eff": "external"
+  },
+  "text:Endpoint *Where Pacto reads it from. Pacto conne": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "link:see the list in Settings": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "x-connect-argocd3@1440": {
@@ -26897,10 +26901,6 @@
     ]
    }
   },
-  "link:Learn moreabout describing a service in the docs": {
-   "kind": "link",
-   "eff": "external"
-  },
   "button:? published, not running yet: no operational tar": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
@@ -27000,6 +27000,10 @@
   "button:How to read it": {
    "kind": "button",
    "eff": "text+ctl+scroll"
+  },
+  "link:Learn moreabout the service page in the docs (op": {
+   "kind": "link",
+   "eff": "external"
   }
  },
  "x-contract-dep@1440": {
@@ -32325,7 +32329,7 @@
   },
   "button:Confirm": {
    "kind": "button",
-   "eff": "open+text+ctl",
+   "eff": "open+text+ctl+focus",
    "opens": {
     "title": "Confirm: add the perf environment",
     "buttons": [
@@ -32423,7 +32427,7 @@
   },
   "button:What contracts declare and what runs, with the d": {
    "kind": "button",
-   "eff": "nav+text+ctl"
+   "eff": "nav+text+scroll"
   },
   "button:Zoom in": {
    "kind": "button",
@@ -32597,10 +32601,6 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "link:◆Approve * # to prodWaiting for a person.": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "button:⌕Listfine search over # services in *": {
    "kind": "button",
    "eff": "text+ctl+scroll"
@@ -32611,11 +32611,7 @@
   },
   "button:Draw the services that carry an open advisory in": {
    "kind": "button",
-   "eff": "nav+text+ctl"
-  },
-  "link:· back to your team": {
-   "kind": "link",
-   "eff": "nav"
+   "eff": "nav+text+ctl+scroll"
   },
   "link:◆Approve a new signer for * in prodWaiting for a": {
    "kind": "link",
@@ -32661,6 +32657,10 @@
   "button:How to read it": {
    "kind": "button",
    "eff": "text"
+  },
+  "link:◆Approve * # to prodMost urgentWaiting fo": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "x-metrics-cost@1440": {
@@ -37449,168 +37449,15 @@
   }
  },
  "x-sources-crossplane@390": {
-  "button:*": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "* on * installed",
-    "buttons": [
-     "Ask an agent",
-     "Close"
-    ],
-    "headings": [
-     "* on * installed",
-     "level",
-     "read it",
-     "state"
-    ]
-   }
-  },
-  "button:* > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
   "button:The same as on this page, as a terminal command ": {
    "kind": "button",
-   "eff": "text"
-  },
-  "button:Check the identity": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Delete *: the platform team reviews it": {
-   "kind": "button",
-   "eff": "text+focus"
-  },
-  "button:Edit": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Edit producer *",
-    "buttons": [
-     "Ask an agent",
-     "Close",
-     "Plan the change"
-    ],
-    "headings": [
-     "Edit producer *"
-    ]
-   }
-  },
-  "button:Edit > button:As published": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Edit > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Edit > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Edit > button:Plan the change": {
-   "kind": "button",
-   "eff": "disabled"
-  },
-  "button:Edit > select:Type": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "button:Edit > toggle:*": {
-   "kind": "toggle",
-   "eff": "value",
-   "editable": true
-  },
-  "button:Edit > toggle:* (control plane)": {
-   "kind": "toggle",
-   "eff": "value",
-   "editable": true
-  },
-  "button:Install a producer": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Install it": {
-   "kind": "button",
-   "eff": "text+scroll+focus"
-  },
-  "button:Install on missing clusters": {
-   "kind": "button",
-   "eff": "text+ctl+scroll"
-  },
-  "button:Plan the install": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Producer": {
-   "kind": "button",
-   "eff": "focus+tip"
-  },
-  "button:ProviderConfig on *": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Terraform and CLI": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Upgrade": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Upgrade * * v# *",
-    "buttons": [
-     "Ask an agent",
-     "Close",
-     "Upgrade * * v#"
-    ],
-    "headings": [
-     "Impact #",
-     "Upgrade * * v# *"
-    ]
-   }
-  },
-  "button:Upgrade > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Upgrade > text:New package, by referencepinned by its digest; t": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "button:claims": {
-   "kind": "button",
-   "eff": "tip"
-  },
-  "button:digest": {
-   "kind": "button",
-   "eff": "tip"
-  },
-  "button:producer": {
-   "kind": "button",
-   "eff": "tip"
-  },
-  "button:producers": {
-   "kind": "button",
-   "eff": "tip"
-  },
-  "button:renders": {
-   "kind": "button",
-   "eff": "tip"
+   "eff": "text+scroll"
   },
   "link:# no SBOM": {
    "kind": "link",
    "eff": "nav"
   },
   "link:# not scanned": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Add a trusted publisher in Settings": {
    "kind": "link",
    "eff": "nav"
   },
@@ -37634,10 +37481,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Open in Audit log": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:Pacto": {
    "kind": "link",
    "eff": "nav"
@@ -37653,11 +37496,6 @@
   "link:Touched by Pacto#": {
    "kind": "link",
    "eff": "nav"
-  },
-  "select:* on * binds to": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
   },
   "select:Cluster": {
    "kind": "select",
@@ -37728,73 +37566,17 @@
    "kind": "link",
    "eff": "external"
   },
-  "button:* > button:Ask an agent": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
-  "button:Edit > button:Ask an agent": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
-  "button:Upgrade > button:Upgrade * * v#": {
-   "kind": "button",
-   "eff": "disabled"
-  },
-  "button:Upgrade > button:Ask an agent": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
-  "button:Audit logabout *": {
-   "kind": "button",
-   "eff": "text+ctl+scroll"
-  },
-  "button:Command": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:{ } Code > button:Copy": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:{ } Code > button:Download *": {
-   "kind": "button",
-   "eff": "download+toast"
-  },
-  "button:{ } Code > button:The same as on this page, as a terminal command ": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:{ } Code > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:{ } Code": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Code: Producers",
-    "buttons": [
-     "Close",
-     "Copy",
-     "Download *"
-    ],
-    "headings": [
-     "Audit log of source/*",
-     "Code: Producers"
-    ]
-   }
-  },
-  "link:# more cluster *": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:Join *": {
    "kind": "link",
    "eff": "nav"
   },
-  "button:Upgrade > button:Code": {
-   "kind": "button",
-   "eff": "text"
+  "link:# more cluster found": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Open the producers": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "x-sources-touched@1440": {
@@ -46962,11 +46744,11 @@
   },
   "button:From the golden path * HTTP API on the platform": {
    "kind": "button",
-   "eff": "focus"
+   "eff": "text+ctl+scroll+focus"
   },
   "button:From the golden path * background worker that re": {
    "kind": "button",
-   "eff": "focus"
+   "eff": "text+ctl+scroll+focus"
   },
   "button:From scratchA name, an owner and its interfaces;": {
    "kind": "button",
