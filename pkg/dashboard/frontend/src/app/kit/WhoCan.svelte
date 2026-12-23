@@ -15,10 +15,13 @@
   const reading = $derived(a.may === 'view' && a.why.startsWith('Pacto is still'));
   // the team's first member who has an email, read once per team (cached) only when the ask is drawn
   let ask = $state<{ name: string; email: string } | null>(null);
+  // keyed by the team alone: a live tick that answers the same access keeps the ask on screen, never drops it for a frame
+  // (no-remount-on-live-tick: the Settings group shrank a line and grew back on an unchanged tick)
+  const askFor = $derived(a.may !== 'change' && !reading ? a.who : '');
   $effect(() => {
-    const team = a.who, on = a.may !== 'change' && !reading;
+    const team = askFor;
     ask = null;
-    if (!on || !team) return;
+    if (!team) return;
     let live = true;
     // a host that cannot read teams (a test's api, a static export) keeps the team page alone
     void Promise.resolve().then(() => cached(`team:team:${team}`, () => api.fleetTeam(`team:${team}`))).then((t) => { const m = (t?.members ?? []).find((x) => x.email); if (live && m) ask = { name: m.identity, email: m.email! }; }, () => {});
@@ -30,4 +33,4 @@
   const mail = (m: { email: string }, body = '') => `mailto:${m.email}?subject=${encodeURIComponent(a.may === 'view' ? `Access request: ${what || `team ${a.who}`}` : subject)}${body ? `&body=${encodeURIComponent(body)}` : ''}`;
 </script>
 
-{#if a.may !== 'change'}<span class="more who-can" data-who-can={a.who} data-access={a.may}>{#if reading}{a.why}{:else}{#if !bare}Who can do this: team {a.who}. {/if}{#if a.may === 'view'}<details class="who-can-req" data-access-request><summary>Ask for access</summary><span class="more">Send this to {ask ? ask.name : `team ${a.who}`}: <q data-access-request-text>{request.split('\n').filter(Boolean)[1]}</q> {#if ask}<a href={mail(ask, request)} data-who-can-ask={ask.email} aria-label={what ? `Ask ${ask.name} of team ${a.who} for access to ${what}` : `Ask ${ask.name} of team ${a.who} for access`}>Email {ask.name}</a> or {/if}<button type="button" class="linkb" data-access-request-copy onclick={() => void copyText(request, `Copied the access request to team ${a.who}`)}>copy the request</button>{#if !ask}; <a href="#/teams/{encodeURIComponent(a.who)}">team {a.who}'s contacts</a>{/if}</span></details>{:else}{#if ask}<a href={mail(ask)} data-who-can-ask={ask.email} aria-label={what ? `Ask ${ask.name} of team ${a.who} to ${what}` : `Ask ${ask.name} of team ${a.who}`}>Ask {ask.name}</a> or {/if}<a href="#/teams/{encodeURIComponent(a.who)}" aria-label={what ? `Ask them, team ${a.who}, to ${what}` : `Ask them, team ${a.who}`}>{ask ? 'open the team' : 'Ask them'}</a>{/if}{/if}</span>{/if}
+{#if a.may !== 'change'}<span class="more who-can" data-who-can={a.who} data-access={a.may}>{#if reading}{a.why}{:else}{#if !bare}Who can do this: team {a.who}. {/if}{#if a.may === 'view'}<details class="who-can-req" data-access-request><summary>Ask for access</summary><span class="more">Send this to {ask ? ask.name : `team ${a.who}`}: <q data-access-request-text>{request.split('\n').filter(Boolean)[1]}</q> {#if ask}<a href={mail(ask, request)} data-who-can-ask={ask.email} aria-label={`Email ${ask.name} of team ${a.who} for access${what ? ` to ${what}` : ''}`}>Email {ask.name}</a> or {/if}<button type="button" class="linkb" data-access-request-copy onclick={() => void copyText(request, `Copied the access request to team ${a.who}`)}>copy the request</button>{#if !ask}; <a href="#/teams/{encodeURIComponent(a.who)}">team {a.who}'s contacts</a>{/if}</span></details>{:else}{#if ask}<a href={mail(ask)} data-who-can-ask={ask.email} aria-label={what ? `Ask ${ask.name} of team ${a.who} to ${what}` : `Ask ${ask.name} of team ${a.who}`}>Ask {ask.name}</a> or {/if}<a href="#/teams/{encodeURIComponent(a.who)}" aria-label={`${ask ? 'open the team' : 'Ask them'}, team ${a.who}${what ? `, to ${what}` : ''}`}>{ask ? 'open the team' : 'Ask them'}</a>{/if}{/if}</span>{/if}
