@@ -184,7 +184,7 @@ describe('flow audit C10 and M5', () => {
     expect(first('build a service')).toBe('#/build/service');
     expect(first('add environment')).toBe('#/build/path?focus=new:env');
     expect(first('break glass')).toBe('#/settings');
-    expect(first('restart')).toBe('#/delivery');
+    expect(first('restart'), 'R5-19: asks which service, then opens its own Restart').toBe('ask:restart ');
     expect(first('share')).toBe('#/build/registry?share=1'); // flow audit B12: sharing the catalog has its own path
     expect(asksRestore('data box'), 'a data box search lists the backed-up boxes').toBe(true);
   });
@@ -274,4 +274,28 @@ import { versionHref } from './kit/entities.ts';
 it('a version opens at its object\'s level (R4-32)', () => {
   expect(versionHref('offering', 'postgresql', '17.1.0')).toBe('#/offerings/postgresql?tab=history');
   expect(versionHref('service', 'orders', '1.2.0')).toBe('#/services/orders/v/1.2.0');
+});
+
+// R5-19 (RC15): the one index answers the words the testers typed: aliases, a verb before the object, a kind before the
+// name, a hyphenated name as one phrase, and an action that asks for its object
+import { paletteGroups as pgR5, PAL_ACTIONS as ACTS, searchWords as sw } from './palette.ts';
+import { forms, matchesAll, queryWords } from './kit/match.ts';
+import { paletteMatch } from './views/arrives/canvas.ts';
+describe('R5-19 the one palette index', () => {
+  const ent = (k: string, t: string, s = '') => ({ k, t, s, h: `#/${k}/${t}` });
+  const items = [...ACTS, ent('External system', 'stripe', 'payments · outside system'), ent('Team', 'payments'), ent('Setting', 'Public badges', 'show team payments badges'), ent('Service', 'obs-platform'), ent('Setting', 'Pacto mode', 'platform or observe'), ent('Service', 'payments-service', 'payments')];
+  const top = (q: string) => pgR5(q, items as never, [], () => []).groups[0]?.list.map((r) => r.t) ?? [];
+  it('"to do", "attention" and "urgent" open the to-do, never only the glossary', () => {
+    for (const q of ['to do', 'attention', 'urgent']) expect(top(q)[0], q).toBe('Open your to do on Home');
+  });
+  it('a kind before the name finds that object first', () => { expect(top('team payments')[0]).toBe('payments'); expect(sw('team payments')).toBe('payments'); });
+  it('a verb before the object finds the object', () => { expect(top('claim stripe')).toContain('stripe'); expect(sw('claim stripe')).toBe('stripe'); });
+  it('a hyphenated name is one phrase', () => { expect(top('obs-platform')).toEqual(['obs-platform']); expect(queryWords('obs-platform')).toEqual(['obs platform']); });
+  it('an action asks for its object', () => { expect(top('freeze a stage')[0]).toBe('Freeze a Stage'); expect(ACTS.find((a) => a.t === 'Freeze a Stage')!.h).toBe('ask:freeze '); });
+  it('aliases match in every search box that reads the rule (palette, settings, the builder Add list)', () => {
+    expect(forms('pg')).toContain('postgresql');
+    expect(matchesAll('PostgreSQL database', 'pg')).toBe(true);
+    expect(paletteMatch({ label: 'postgresql', words: 'postgresql database' } as never, 'pg')).toBe(true);
+    expect(matchesAll('break glass, emergency access', 'break-glass')).toBe(true);
+  });
 });

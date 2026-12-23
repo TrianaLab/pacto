@@ -11,6 +11,7 @@
   import { tick, type Snippet } from 'svelte';
   import { nav } from '../ui.svelte.ts';
   import { lbxSel, lbxSummary, lbxGo } from './kit.ts';
+  import { queryWords, inName } from './match.ts';
   type Opt = [value: string, label: string, count?: string | number | null];
   type Props = {
     id: string; key: string; label: string; groups: [group: string, opts: Opt[]][]; multi?: boolean; sel?: string[]; all?: string; allV?: string;
@@ -38,7 +39,8 @@
   let input: HTMLInputElement;
 
   const s2 = $derived(query.trim().toLowerCase());
-  const shown = (text: string) => !s2 || text.toLowerCase().includes(s2);
+  // R5-19 (RC15): the one search rule (kit/match.ts): words in any order, hyphens as spaces, the aliases people type
+  const shown = (text: string) => !s2 || queryWords(s2).every((w) => inName(text, w));
   const isSel = (v: string) => (picked ? picked.has(v) : sel.includes(v));
   const everySel = $derived(picked ? picked.size === 0 : allV ? sel.includes(allV) : !sel.length);
   const visible = $derived([...(s2 ? [] : [`${id}-o0`]), ...rows.flatMap((r) => r.opts.filter((o) => shown(o.text)).map((o) => o.id))]);

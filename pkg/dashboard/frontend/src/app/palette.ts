@@ -28,7 +28,12 @@ export const PAL_ACTIONS: PaletteItem[] = [
   ...CONNECT.map(([id, t, kw]) => A(`Connect ${t}`, `#/sources/connect?kind=${id}&step=2`, `connect ${kw} data source integration`)),
   // the day-2 verbs with no service named ('freeze', 'restart') open the Stages, where each is operated; named, the
   // service's own Stage operation comes from svcCommands
-  A('Freeze a Stage', '#/delivery', 'freeze unfreeze hold stop deliveries pause promotions'), A('Restart a service', '#/delivery', 'restart rollout redeploy bounce reboot'),
+  // R5-19 (RC15): a palette action asks for its object and opens that object's own action: 'Freeze a Stage' puts 'freeze '
+  // in the search, so the services it names each offer their own Freeze on their Stage (svcCommands), never Delivery
+  A('Freeze a Stage', 'ask:freeze ', 'freeze unfreeze hold stop deliveries pause promotions'), A('Restart a service', 'ask:restart ', 'restart rollout redeploy bounce reboot'),
+  A('Take ownership of a service', 'ask:claim ', 'claim take ownership own adopt unowned'),
+  // the to-do on Home under the words people use for it (R5-19: 'to do', 'attention', 'urgent' never only the glossary)
+  A('Open your to do on Home', '#/', 'to do todo attention needs attention urgent what needs me my queue waiting for me', 1),
   A('New agent access', G.agent[1], 'agent access mcp read only propose changes'),
   // the import or install of every other catalog kind, each opening its door's Add to the catalog from a reference
   A('Import an interface', G.interface[1], 'add interface canonical'), A('Import an adapter', G.adapter[1], 'add adapter implementation'),
@@ -87,9 +92,11 @@ export const restoreTarget = (text: string) => text.replace(RESTORE_RE, ' ').rep
 // searchWords (W20, RC15): the words of a search that name an object, which every search box sends the server: a command
 // verb ('restart orders'), a restore word and a kind word ('payments team') say what to do or which kind, never a name
 // (R4-21: a question word before a name, 'runtime orders-service' or 'why orders-service', names orders-service too)
-const VERBS = /^(?:restart|freeze|unfreeze|pause|resume|scale|deliver|promote|change|edit|open|show|find|go to|runtime(?: of)?|why(?: is| does)?|who (?:owns|calls)|callers of|owner of|stage|add (?:a |an )?(?:database|cache|bucket|queue|backup|route)(?: to)?|try|preview)\s+/i;
+const VERBS = /^(?:restart|freeze|unfreeze|pause|resume|scale|deliver|promote|change|edit|open|show|find|go to|claim|own|take ownership(?: of)?|runtime(?: of)?|why(?: is| does)?|who (?:owns|calls)|callers of|owner of|stage|add (?:a |an )?(?:database|cache|bucket|queue|backup|route)(?: to)?|try|preview)\s+/i;
 const KINDS = /\s+(?:team|teams|domain|domains|service|services|offering|offerings|cluster|clusters|callers|consumers|runtime|owner|stage)$/i;
-export const searchWords = (text: string): string => { const t = restoreTarget(text).replace(VERBS, '').replace(KINDS, '').trim(); return t || text.trim(); };
+// a kind word before the name ('team payments') says the kind as much as after it (R5-19)
+const KINDS_BEFORE = /^(?:team|domain|service|offering|cluster|stage|person)\s+/i;
+export const searchWords = (text: string): string => { const t = restoreTarget(text).replace(VERBS, '').replace(KINDS, '').trim().replace(KINDS_BEFORE, ''); return t || text.trim(); };
 
 // Every glossary word as a result (#600 M16 phase 3): its word and its old names find it ('rung' finds Step), never
 // its sentence, so a name in an example does not pull the word in; it opens the Glossary on that word.
@@ -159,7 +166,7 @@ export function paletteGroups(input: string, items: PaletteItem[], recent: strin
   const m = s.match(/^(.+?)@(\d+)(\.\d+)?$/);
   if (m) { s = m[1]; ver = m[2]; }
   // V25: filler words ('add a cache', 'the payments team') match nothing on their own, so they never empty a search
-  const words = queryWords(s);
+  const words = queryWords(ver ? input.slice(0, input.lastIndexOf('@')) : input);
   if (!s) {
     const rec = recent.map((h) => all.find((r) => r.h === h)).filter((r): r is PaletteItem => !!r).slice(0, 5);
     return { words, more: [], groups: [{ g: 'Recent', list: rec, n: rec.length }, { g: 'Actions', list: all.filter((r) => r.k === 'Action').slice(0, 6), n: 6 }, { g: 'Services', list: all.filter((r) => r.mine && r.k === 'Service').slice(0, 6), n: 6 }].filter((g) => g.list.length) };
@@ -169,7 +176,11 @@ export function paletteGroups(input: string, items: PaletteItem[], recent: strin
   // R4-32 (RC26): an offering is read at its own level: the contract behind an offering of the same name is no second
   // result and never opens as a service page
   const offered = new Set(all.filter((r) => r.k === 'Offering').map((r) => norm(r.t)));
-  let res = all.filter((r) => !(r.k === 'Service' && offered.has(norm(r.t)))).filter((r) => words.every((w) => inName(r.t, w) || (r.k !== 'Term' && atWord(r.s || '', w)) || atWord(r.kw || '', w) || ofKind(r, w)));
+  // R5-19: an object is matched on the words that name it: a verb before it ('claim stripe', 'freeze orders') asks for an
+  // action on it, so the object is found by its name and its own actions (svcCommands) by the verb
+  const objWords = queryWords(searchWords(input.replace(/@\d+(?:\.\d+)?$/, '')));
+  const wordsOf = (r: PaletteItem) => (r.k === 'Action' || r.k === 'Setting' || r.k === 'Term' || !objWords.length ? words : objWords);
+  let res = all.filter((r) => !(r.k === 'Service' && offered.has(norm(r.t)))).filter((r) => wordsOf(r).every((w) => inName(r.t, w) || (r.k !== 'Term' && atWord(r.s || '', w)) || atWord(r.kw || '', w) || ofKind(r, w)));
   if (ver) res = res.filter((r) => r.k === 'Contract' || r.k === 'Service').flatMap((r) => versions(r.t.split('@')[0], ver).map((x) => ({ ...x, mine: r.mine })));
   for (const extra of [auditAnswer(input), personOf(input)]) if (extra) res.unshift(extra);
   // an exact name first; then a name or command whose words start with what was typed, yours first; then a command its
@@ -178,7 +189,7 @@ export function paletteGroups(input: string, items: PaletteItem[], recent: strin
   // opens Connect a data source first, the Argo CD setting next)
   // a kind word counts as part of the name ('payments team' names the team payments as fully as payments-team)
   const named = (r: PaletteItem, w: string) => atWord(r.t, w) || ofKind(r, w);
-  const tier = (r: PaletteItem) => (words.every((w) => named(r, w)) ? 0 : r.k === 'Action' && words.every((w) => atWord(r.t, w) || atWord(r.kw || '', w)) ? 1 : words.every((w) => inName(r.t, w) || ofKind(r, w)) ? 2 : 3) + (r.k === 'Setting' || r.k === 'Term' ? 2 : 0);
+  const tier = (r: PaletteItem) => (wordsOf(r).every((w) => named(r, w)) ? 0 : r.k === 'Action' && words.every((w) => atWord(r.t, w) || atWord(r.kw || '', w)) ? 1 : wordsOf(r).every((w) => inName(r.t, w) || ofKind(r, w)) ? 2 : 3) + (r.k === 'Setting' || r.k === 'Term' ? 2 : 0);
   // (cold test 11 B1: an exact name leads even a pinned command, and a result that signs or approves comes after every
   // other match, so a fast Enter never lands on one)
   // a team named by any of its spellings is exact, and its own name (payments) leads its older ones (payments-team)
