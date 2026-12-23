@@ -18,6 +18,7 @@
   import { ApiError } from '../../lib/api.ts';
   import { forget } from '../data/core.ts';
   import { createBlockFlow, publishedSaid as said } from '../data/blockFlow.svelte.ts';
+  import { resultOf } from '../data/changeFlow.ts';
   import { refusalOf, personLine, type Refusal as RefusalT } from '../data/errors.ts';
   import Refusal from './Refusal.svelte';
   import { cliOf, delOwner, asksOf, askLabel, delTitle, namesItself, type DelItem } from './del.ts';
@@ -37,8 +38,10 @@
   const mayRemove = (i: DelItem) => { const o = ownerOf([i]); return !o || canChange(o); };
   const asks = $derived(asksOf(items));
   let x = $state<DelItem | null>(null);
-  const flow = createBlockFlow(() => (x?.change ? [x.change] : []));
-  const after = createBlockFlow(() => (x?.then ? [x.then] : []), { named: true });
+  // the removal itself is offered only to whom the one decision lets publish it; anyone else asks through the owner line's
+  // ask (a draft), so these flows never turn into a proposal of their own (R4-04)
+  const flow = createBlockFlow(() => (x?.change ? [x.change] : []), { propose: () => '' });
+  const after = createBlockFlow(() => (x?.then ? [x.then] : []), { named: true, propose: () => '' });
   let actErr = $state<RefusalT | null>(null);
   let acting = $state(false);
   let done = $state('');
@@ -75,7 +78,7 @@
       if (!(await flow.publish())) { usesFrom(flow.error); return; }
       // a deletion that published says what it did, never "<name> <tag> is published." alone, which reads as the
       // version still being there; a draft it saved stays a draft
-      const p0 = flow.published[0], msg = p0.draft ? said(p0) : `${pastOf(i.verb)} ${i.name}. The change is published.`;
+      const p0 = flow.published[0], msg = p0.draft ? said(p0) : flow.unconfirmed.includes(p0.ref) ? resultOf(p0, true).text : `${pastOf(i.verb)} ${i.name}. The change is published.`;
       if (i.then) {
         await after.preview();
         if (after.errs.length || !(await after.publish(true))) return;

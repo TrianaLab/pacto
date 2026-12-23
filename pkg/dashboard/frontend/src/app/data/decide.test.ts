@@ -1,0 +1,79 @@
+// P4 (R4-04, RC02): one decision per person, object and change, decided before a flow starts. For every registered write
+// operation's object kind x every persona x owner: the session's decide(), the action registry's may(), Review's Who
+// publishes, the publish verb and the flow's proposal (Send to team X, never Publish) all agree.
+import { describe, it, expect, afterEach } from 'vitest';
+import { session, decide, ownerOfKind, PLATFORM } from '../../lib/session.svelte.ts';
+import { mayOf } from '../kit/acting.ts';
+import { whoPublishes, verbOf, VIEW_ONLY_WHY } from './changeFlow.ts';
+import { proposeVerb } from '../kit/propose.ts';
+import { createBlockFlow } from './blockFlow.svelte.ts';
+import { WRITE, type WriteOp } from './write.ts';
+
+const PERSONAS = {
+  alice: { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] },
+  val: { mode: 'shared', signedIn: true, user: 'val@example.com', groups: ['pacto-viewers'] },
+  member: { mode: 'shared', signedIn: true, user: 'lena@example.com', groups: ['team-billing'] },
+  platform: { mode: 'shared', signedIn: true, user: 'pat@example.com', groups: ['team-platform'] },
+  agent: { mode: 'shared', signedIn: true, user: 'system:serviceaccount:agents:claude', groups: [] },
+} as const;
+// the objects a change writes: a service of each team (the builder passes its owner) and every platform kind
+const OBJECTS: { kind: string; owner: string }[] = [
+  { kind: 'service', owner: 'payments' }, { kind: 'service', owner: 'billing' },
+  ...['offering', 'golden-path', 'ladder', 'gate', 'settings', 'agent-access', 'source', 'interface', 'adapter'].map((kind) => ({ kind, owner: '' })),
+];
+afterEach(() => { session.data = null; session.loaded = false; });
+
+describe('P4: every surface renders from the one decision', () => {
+  it('every registered write operation names an object whose owner the decision can read', () => {
+    // a write of a kind with no owner rule publishes as the server decides; the registry's platform kinds all have one
+    for (const op of Object.keys(WRITE) as WriteOp[]) expect(typeof WRITE[op].obj).toBe('function');
+    for (const k of ['offering', 'golden-path', 'ladder', 'environment', 'gate', 'settings', 'catalog', 'agent-access']) expect(ownerOfKind(k)).toBe(PLATFORM);
+    expect(ownerOfKind('service')).toBe('');
+  });
+
+  for (const [who, p] of Object.entries(PERSONAS)) for (const o of OBJECTS) {
+    it(`${who} changing ${o.kind}${o.owner ? ` of team ${o.owner}` : ''}`, () => {
+      session.data = p as never; session.loaded = true;
+      const owner = ownerOfKind(o.kind, o.owner);
+      const d = decide(owner);
+      // the action registry answers the same
+      const m = mayOf(p as never, null, { owner, verb: 'publish' });
+      expect(m.allowed, 'may() and decide() agree on publish').toBe(d.mode === 'publish');
+      if (d.mode === 'draft') expect(m.ask).toBe('draft');
+      if (d.mode === 'denied') expect(m.ask).toBe('access-request');
+      // Review's Who publishes and the verb
+      const agent = who === 'agent', view = d.mode === 'denied';
+      const said = whoPublishes({ agent, view });
+      if (d.mode === 'publish') expect(said.startsWith('You.')).toBe(true);
+      if (view) expect(said).toMatch(/^Not you/);
+      // the flow proposes exactly when the decision says draft, to the team it names, and its verb says so
+      // (proposeTo reads the owner given and the kind of every planned change)
+      const planned = createBlockFlow(() => [{ kind: o.kind, name: 'x' }], { owner: () => owner });
+      expect(planned.proposeTo || '', `${who} on ${o.kind}: the flow sends a draft to`).toBe(d.mode === 'draft' ? d.who : '');
+      const verb = planned.proposeTo ? proposeVerb({ team: planned.proposeTo, why: '' }) : verbOf({ agent });
+      if (d.mode === 'draft') expect(verb).toBe(`Send to team ${d.who} for review`);
+      if (d.mode === 'publish') expect(verb).toBe('Publish');
+      if (view) expect(VIEW_ONLY_WHY).toMatch(/view-only/);
+    });
+  }
+
+  it('the builder Add list reads the availability Offerings reads: an offering you may not request is never offered', async () => {
+    const { paletteOf, NOT_YOURS } = await import('../views/arrives/canvas.ts');
+    const off = (n: string, requestable: boolean) => ({ n, key: `offering:${n}`, v: '1', prov: 'declared', pub: '', src: '', xrd: false, fixed: [], tune: [], life: 'stable', consumers: 0, hidden: 0, requestable }) as never;
+    const p = paletteOf([off('redis', false), off('postgresql', true)], []);
+    expect(p.find((x) => x.label === 'redis')?.muted).toBe(NOT_YOURS);
+    expect(p.find((x) => x.label === 'postgresql')?.muted).toBeUndefined();
+  });
+
+  it('a flow of a platform object proposes to team platform from its planned changes alone, for a person off the team', async () => {
+    const { api } = await import('../../lib/api.ts');
+    const { vi } = await import('vitest');
+    session.data = PERSONAS.alice as never; session.loaded = true;
+    vi.spyOn(api, 'blockDraftAskPlan').mockResolvedValue({ intentDigest: 'd', refusals: [] } as never);
+    const f = createBlockFlow(() => [{ kind: 'source', name: 'argo' }]);
+    await f.preview();
+    expect(f.proposeTo).toBe('platform');
+    expect(api.blockDraftAskPlan).toHaveBeenCalled();
+    vi.restoreAllMocks();
+  });
+});

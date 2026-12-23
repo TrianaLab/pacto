@@ -55,7 +55,7 @@
   // R18-34: the new-service builder is the New service door's page, not Build's: its sidebar item is the one marked
   // audit r3 W33 (RC25): a door that names its origin (from=offerings) keeps that section marked, so the builder opened from
   // Offerings never marks New service
-  const current = $derived(overview ? 'home' : /^\/?build\/service\/?$/.test(path) ? (void path, ((o) => (o ? navKey(o) : 'new-service'))(builderNavPath(location.hash))) : navKey(path));
+  const current = $derived(overview ? 'home' : /^\/?build\/(service|new)\/?$/.test(path) ? (void path, ((o) => (o ? navKey(o) : 'new-service'))(builderNavPath(location.hash))) : navKey(path));
   // the sidebar marks the section a page sits in (cold test 2, M8): page on the section's own page, true on a page inside
   // it (a service under Home, a Stage under Delivery), drawn apart so Home never reads as the page you are on
   const atRoot = $derived(overview || (() => { const g = path.split('/').filter(Boolean); return !g.length || (g.length === 1 && g[0] === current) || current === 'new-service'; })());

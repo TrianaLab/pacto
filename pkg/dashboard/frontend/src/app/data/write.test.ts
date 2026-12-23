@@ -5,7 +5,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { api } from '../../lib/api.ts';
-import { WRITE, READ_ONLY, write, pendingOf, pendingAll, onWritten, resetPending, reconcile, type WriteOp } from './write.ts';
+import { WRITE, READ_ONLY, write, send, said, pendingOf, pendingAll, onWritten, resetPending, reconcile, NOT_CONFIRMED, type WriteOp } from './write.ts';
 
 const SRC = join(__dirname, '..', '..');
 const apiSrc = readFileSync(join(SRC, 'lib', 'api.ts'), 'utf8');
@@ -29,8 +29,8 @@ const FIXTURE: Record<WriteOp, { args: unknown[]; result: unknown }> = {
   blockPublish: { args: [{ kind: 'offering', name: 'queue', intentDigest: 'sha256:1' }], result: { ref: 'reg/queue:1.0.0', draft: false } },
   blockPublishSet: { args: [{ changes: [{ kind: 'service', name: 'orders', intentDigest: 'd' }] }], result: { changeSet: 'c', steps: [{ kind: 'service', name: 'orders', ref: 'reg/orders:1.1.0', status: 'published' }] } },
   blockPreview: { args: [{ changes: [] }], result: { environment: 'pv-1' } },
-  blockPreviewDiscard: { args: [['reg/orders:1.1.0']], result: { changeSet: 'c', steps: [] } },
-  blockPreviewExtend: { args: [['reg/orders:1.1.0'], 30], result: { steps: [] } },
+  blockPreviewDiscard: { args: [['reg/orders:1.1.0']], result: { changeSet: 'c', steps: [{ kind: 'service', name: 'orders', ref: 'reg/orders:1.1.0', status: 'published' }] } },
+  blockPreviewExtend: { args: [['reg/orders:1.1.0'], 30], result: { steps: [{ kind: 'service', name: 'orders', ref: 'reg/orders:1.1.0', status: 'published' }] } },
   blockDraftPublish: { args: ['d1'], result: { id: 'd1', state: 'published', ref: 'reg/queue:1.0.0' } },
   blockDraftAsk: { args: [{ kind: 'offering', name: 'queue' }], result: { id: 'd2', kind: 'offering', name: 'queue' } },
   blockDraftWithdraw: { args: ['d3'], result: { id: 'd3', state: 'withdrawn' } },
@@ -53,6 +53,22 @@ function readsShowIt() {
   vi.spyOn(api, 'deliveryOperation').mockResolvedValue({ operation: { status: { phase: 'Concluded', approvals: [{}] } } } as never);
   vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({} as never);
   vi.spyOn(api, 'fleetClusters').mockResolvedValue({} as never);
+  vi.spyOn(api, 'fleetAffected').mockResolvedValue({ items: [{ service: 'orders', exception: { id: 'CVE-1', until: '2027-01-10', signer: 'a' } }] } as never);
+}
+// the reads every view uses answer that the change does NOT show (yet): what each op's read-back must say not visible to
+// (P1: no branch of a read-back answers true without reading). per op: what differs from the default
+function readsHideIt(op: WriteOp) {
+  vi.spyOn(api, 'blockList').mockImplementation(async (q) => ({ blocks: [{ name: (q as { q?: string }).q ?? 'x', ref: 'reg/old:0.0.1' }] }) as never);
+  vi.spyOn(api, 'fleetEntityDetail').mockResolvedValue({ service: { publishedRevision: { label: 'orders 0.0.1', key: 'orders@0.0.1' } } } as never);
+  // an ask is not listed yet; a draft published or withdrawn is still listed
+  vi.spyOn(api, 'blockDrafts').mockResolvedValue({ drafts: op === 'blockDraftAsk' ? [] : [{ id: 'd1', kind: 'offering', name: 'queue' }, { id: 'd3', kind: 'offering', name: 'queue' }] } as never);
+  vi.spyOn(api, 'blockPreviewState').mockRejectedValue(new Error('not there'));
+  // a proposed operation is not there yet; one decided or cancelled still waits
+  if (op === 'deliveryPropose') vi.spyOn(api, 'deliveryOperation').mockRejectedValue(new Error('not there'));
+  else vi.spyOn(api, 'deliveryOperation').mockResolvedValue({ operation: { status: { phase: 'Held', approvals: [] } } } as never);
+  vi.spyOn(api, 'deliveryEnvironments').mockRejectedValue(new Error('not read'));
+  vi.spyOn(api, 'fleetClusters').mockRejectedValue(new Error('not read'));
+  vi.spyOn(api, 'fleetAffected').mockResolvedValue({ items: [] } as never);
 }
 
 describe('the one write path (M1, RC03 RC51)', () => {
@@ -92,6 +108,50 @@ describe('the one write path (M1, RC03 RC51)', () => {
     // nothing is left 'sending'; what stays pending says who must accept it
     expect(pendingAll().filter((p) => p.state === 'sending')).toEqual([]);
     for (const p of pendingAll()) if (p.state === 'waits') expect(p.who).toBeTruthy();
+  });
+
+  // P1 (R4-01, RC03): for every registered operation, a store that does not show the change yet is never read as visible:
+  // no read-back answers true without reading (the acceptVulnerability short-circuit was such a branch)
+  it.each(WRITES)('P1 %s: the change not shown where every view reads is never said visible', async (op) => {
+    readsHideIt(op);
+    const f = FIXTURE[op];
+    (vi.spyOn as (o: object, k: string) => { mockResolvedValue: (v: unknown) => void })(api, op).mockResolvedValue(f.result);
+    vi.useFakeTimers();
+    try {
+      const w = (write as (o: string, ...a: unknown[]) => ReturnType<typeof write>)(op, ...f.args);
+      await vi.runAllTimersAsync();
+      const out = await w;
+      expect(out.visible, `${op} read back as visible while no read shows it`).toBe(false);
+      // and send never lets a caller say done: it throws NotConfirmed unless someone named must accept it
+      if (!out.pending?.who) expect(said(out, 'Done')).toBe(NOT_CONFIRMED);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('P1: an exception reads back only once the advisory lists it on the service, and a withdrawal once it does not', async () => {
+    vi.spyOn(api, 'blockPublish').mockResolvedValue({ ref: 'reg/orders:1.0.0-accept.cve-1', draft: false } as never);
+    const exc = (withdraw = false) => ({ kind: 'service', name: 'orders', intentDigest: 'd', acceptVulnerability: withdraw ? { id: 'CVE-1', reason: 'r', withdraw } : { id: 'CVE-1', until: '2027-01-10', reason: 'r' } });
+    vi.spyOn(api, 'fleetAffected').mockResolvedValue({ items: [{ service: 'orders', exception: { id: 'CVE-1', until: '2027-01-10', signer: 'a' } }] } as never);
+    expect((await write('blockPublish', exc() as never)).visible).toBe(true);
+    vi.useFakeTimers();
+    try {
+      const w = write('blockPublish', exc(true) as never);
+      await vi.runAllTimersAsync();
+      expect((await w).visible).toBe(false);
+    } finally { vi.useRealTimers(); }
+    vi.spyOn(api, 'fleetAffected').mockResolvedValue({ items: [{ service: 'orders' }] } as never);
+    expect((await write('blockPublish', exc(true) as never)).visible).toBe(true);
+  });
+
+  it('P1: send throws NotConfirmed for a write that reads back nowhere, so no caller says done', async () => {
+    readsHideIt('blockPublish');
+    vi.spyOn(api, 'blockPublish').mockResolvedValue({ ref: 'reg/queue:1.0.0', draft: false } as never);
+    vi.useFakeTimers();
+    try {
+      const w = send('blockPublish', { kind: 'offering', name: 'queue', intentDigest: 'd' } as never).catch((e) => e);
+      await vi.runAllTimersAsync();
+      expect(((await w) as { code?: string }).code).toBe('NotConfirmed');
+      expect(pendingOf('offering:queue').map((p) => p.state)).toEqual(['not visible yet']);
+    } finally { vi.useRealTimers(); }
   });
 
   it('a publish the store does not serve in time is never said visible: it stays pending as not visible yet, across a reload', async () => {
@@ -148,5 +208,22 @@ describe('no file but data/write.ts calls a write operation (M1 architecture)', 
       for (const m of readFileSync(f, 'utf8').matchAll(call)) bad.push(`${rel}: ${m[0]}`);
     }
     expect(bad, 'call write(op, ...) from data/write.ts instead').toEqual([]);
+  });
+});
+
+// P1 detector (R4-01): a success sentence (published, signed by you, accepted, approved) is said only by a file fed by the
+// one write path's Outcome: it imports data/write.ts, the block flow or the change flow's resultOf. A file that words a
+// write's done state from anything else fails here.
+describe('every success sentence is fed by an Outcome (P1 detector)', () => {
+  it('no view words a published, signed or accepted done state without the write path', () => {
+    const SAID = /publishedSaid\(|signed by you|is published\.`|`Published \$\{|Approved by \$\{/;
+    const FED = /data\/write\.ts|\/write\.ts'|blockFlow\.svelte\.ts|changeFlow\.ts/;
+    const bad: string[] = [];
+    for (const f of files(join(SRC, 'app'))) {
+      const t = readFileSync(f, 'utf8'), rel = relative(SRC, f);
+      if (rel === join('app', 'kit', 'vocab.ts') || rel === join('app', 'data', 'changeFlow.ts')) continue; // the words themselves
+      if (SAID.test(t) && !FED.test(t)) bad.push(rel);
+    }
+    expect(bad, 'say a write\'s done state from write()\'s Outcome (said, ChangeFlow resultOf), never from the raw answer').toEqual([]);
   });
 });

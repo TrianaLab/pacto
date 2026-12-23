@@ -4,6 +4,7 @@
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   import { proposalOf } from '../../kit/propose.ts';
   import { PLATFORM, actor } from '../../../lib/session.svelte.ts';
+  import { api } from '../../../lib/api.ts';
   // cfStep1..cfStep4 for agent access (#600, M12d): let agents act. Each step draws the fields over what Pacto reads (the
   // environments of the platform map) and Review and publish plans the draft through POST /api/block/plan as its block
   // kind, agent-access. The kernel answers each plan; a refusal is shown with its code, never as a success. Environments
@@ -20,6 +21,9 @@
   export type CfOtherRail = { code: CodeSpec; sum: string; sees: string; creates: string[]; createsHead: string; avail: string; checks: [string, boolean][]; errs: { step: number; f: string; msg: string }[]; spec: PromptSpec };
   type Props = { goal: 'agent'; kind: string; step: number; map?: PlatformMap; rail?: CfOtherRail | null };
   let { goal, kind, step, map = null, rail = $bindable(null) }: Props = $props();
+  // the agent accesses already published, read once: an identity one of them names is flagged on step 3 (R4-34)
+  let grants = $state<{ name: string; ids: string[]; tools: number }[]>([]);
+  void api.blockList({ kind: 'agent-access', pageSize: 100 }).then((l) => { grants = (l.blocks ?? []).map((b) => { const v = (b.values ?? {}) as { identities?: string[]; tools?: string[] }; return { name: b.name, ids: v.identities ?? [], tools: v.tools?.length ?? 0 }; }); }, () => {});
 
   type Draft = { name: string; mode: string; envs: string[]; ids: string; edit: string };
   const DEF: Partial<Draft> = { mode: 'read', name: 'agents-read-only' };
@@ -62,6 +66,7 @@
 
   // The block the draft plans: agent access is one agent-access document. Nothing Pacto invents beyond the draft's fields.
   type Change = { kind: string; name: string; values: Record<string, unknown> };
+  const granted = $derived(d.ids.split(/[\s,]+/).filter(Boolean).flatMap((id) => grants.filter((g) => g.ids.includes(id) && g.name !== d.edit).map((g) => ({ id, grant: g.name, tools: g.tools ? plural(g.tools, 'tool') : '' }))));
   const changes = $derived<Change[]>([{ kind: 'agent-access', name: d.name, values: { identities: d.ids.split(/[\s,]+/).filter(Boolean), tools: AGENT_TOOLS[d.mode as AgentLevel] ?? AGENT_TOOLS.read, namespaces: ['*'], ...(d.envs.length ? { environments: d.envs.map(slugName) } : {}) } }]);
   // agent access is the platform team's: who signed in off it proposes it to them (kit/propose.ts); before the sign-in the flow plans
   // a publish, and blockFlow reads the proposal again once the sign-in says who they are
@@ -120,6 +125,8 @@
     <fieldset class="fld"><legend>Environments it may act in</legend>{#each rungs as r (r)}<label class="chk"><input type="checkbox" data-cfagenv={r} checked={d.envs.includes(r)} onchange={(e) => (d.envs = e.currentTarget.checked ? [...d.envs, r] : d.envs.filter((x) => x !== r))}> {r}</label>{:else}<p class="more">{map ? 'No environment yet.' : 'Pacto could not read the environments: unknown, not none.'}</p>{/each}<small>From the platform map; production is off unless you turn it on</small></fieldset>
 {:else if step === 3}
     <h2 id="cf-h" tabindex="-1">Who may connect</h2><label class="fld"><span>Agent identities</span><input data-cff="ids" bind:value={d.ids} oninput={() => (touched.ids = true)} placeholder="system:serviceaccount:agents:reviewer" autocomplete="off" spellcheck="false" aria-describedby="cf-e-ids"><small>Subjects from your sign-in issuers, separated by commas. An agent acting for a person still gets only these tools.</small></label>{@render ferr('ids')}
+    <!-- R4-34 (RC58): an identity another agent access already names is flagged here, before Review -->
+    {#each granted as g (g.id + g.grant)}<p class="callout warn" role="status" data-cf-granted={g.id}>{g.id} already has the agent access {g.grant}{g.tools ? ` (${g.tools})` : ''}. <a href="#/settings/agents">See it in Settings › Agents</a>: edit that one instead, or this grant adds to it.</p>{/each}
 {:else}
   <h2 id="cf-h" tabindex="-1">Review and publish</h2>
   <section class="cf-rev"><h3 class="h4">What happens</h3><p>{what}</p></section>

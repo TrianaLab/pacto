@@ -843,7 +843,10 @@ export function edDiff(m: NonNullable<PlatformMap>, d: EdDraft): string[] {
     Object.entries(l.drop ?? {}).forEach(([sg, ts]) => { const [a, b] = sg.split('>'); ts.forEach((t) => out.push(`Remove gate ${t} from ${l.name}: ${nm(a)} → ${nm(b)}`)); }); });
   m.ladders.forEach((o) => { if (!d.ladders.some((l) => l.id === o.id)) out.push(`Delete ladder ${o.name}`); });
   Object.entries(d.avail ?? {}).forEach(([id, ns]) => { if (d.envs.some((e) => e.id === id)) out.push(`Offerings in ${nm(id)}: ${ns.join(', ')}`); });
-  Object.entries(d.pol ?? {}).forEach(([n, v]) => out.push(`${m.blocks?.[n] ? 'Change' : 'Set'} the ${gateName(String(v.type ?? n)).toLowerCase()} check ${n}`));
+  // R4-03 (RC46): one edit, one change: the check a gate added in this draft carries is part of that gate's sentence, never
+  // a second change of its own
+  const added = new Set(d.ladders.flatMap((l) => Object.values(l.gates ?? {}).flat()));
+  Object.entries(d.pol ?? {}).forEach(([n, v]) => { if (!added.has(n) || m.blocks?.[n]) out.push(`${m.blocks?.[n] ? 'Change' : 'Set'} the ${gateName(String(v.type ?? n)).toLowerCase()} check ${n}`); });
   return out;
 }
 // The draft as an environment graph, the same shape Delivery draws: a new environment has no target until it is placed,

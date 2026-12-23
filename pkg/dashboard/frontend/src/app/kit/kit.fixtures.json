@@ -179,7 +179,7 @@
  },
  "toastact": {
   "call": "(toastAct('Approved <x>', 'approve:a&b'), document.getElementById('toast').innerHTML)",
-  "html": "<span class=\"toast-t\">Approved &lt;x&gt;. Takes effect in 10 s, even if you leave.</span> <button type=\"button\" class=\"btn sm\" data-undo=\"approve:a&amp;b\">Undo</button>"
+  "html": "<span class=\"toast-t\">Approved &lt;x&gt;: in 10 s, even if you leave. Nothing is signed until then.</span> <button type=\"button\" class=\"btn sm\" data-undo=\"approve:a&amp;b\">Undo</button>"
  },
  "contactlinks": {
   "call": "contactLinks('pay<ments')",

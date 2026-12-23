@@ -48,7 +48,7 @@ test.describe('UC-BACKUP', () => {
     await expect(d).toContainText(/Back up now \S+ \(subscriptions, /, { timeout: 20_000 });
     await d.locator('.dlg-foot .btn.primary, .actions .btn.primary').first().click();
     await expect(page.locator('#toast'), 'the toast names what was asked, never "Back up now of"').toContainText(/Backup of \S+ in production/, { timeout: 20_000 });
-    await expect(page.locator('#toast')).toContainText('Takes effect in');
+    await expect(page.locator('#toast')).toContainText(/: in \d+ s, even if you leave/);
     await expect(page.locator('#toast')).not.toContainText('Back up now of');
     // once the window ends the page shows the request on its way or the new run, with no reload
     await expect.poll(async () => (await b.locator('[data-db-run=sent], [data-db-run=pending]').count()) + (await b.locator('[data-db-run]').count()) - before, { timeout: 40_000 }).toBeGreaterThan(0);

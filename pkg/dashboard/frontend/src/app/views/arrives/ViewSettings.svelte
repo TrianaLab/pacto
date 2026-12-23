@@ -7,7 +7,8 @@
   const keyTitle = (t: string) => { const w = words(t); return w.charAt(0).toUpperCase() + w.slice(1); };
   import { publishSigned } from '../../data/freshSignIn.ts';
   import Term from '../../kit/Term.svelte';
-  import { canChange, PLATFORM } from '../../../lib/session.svelte.ts';
+  import { canChange, decide, PLATFORM } from '../../../lib/session.svelte.ts';
+  import { propose, proposeVerb, proposedSaid } from '../../kit/propose.ts';
   import { W } from '../../kit/words.ts';
   import Fold from '../../kit/Fold.svelte';
   // viewSettings() with its setRow(), setHist(), exportSection(), agentSection(), breakGlass() and
@@ -66,7 +67,15 @@
   // control that changes anything and one sentence that says why
   // W34 RC58: the one agent-access page; may() says whether the grant applies, goes to team platform as a draft, or is asked for
   const grant = $derived(may({ owner: PLATFORM, verb: 'grant', what: 'agent access' }));
+  // R4-04 (RC02): the one decision for the settings: team platform publishes them; a person on another team edits them and
+  // sends the change to team platform as a draft they review (never only a mailto); a view-only person reads them
+  const dec = $derived(decide(PLATFORM));
+  const proposing = $derived(dec.mode === 'draft' && q.get('view') !== 'reader');
   const viewer = $derived(q.get('view') === 'reader' || !D.write || !canChange(PLATFORM));
+  // the settings form: a person whose change goes to team platform as a draft edits it too (setViewer); the agents keep
+  // their own grant decision (grant, below)
+  const setViewer = $derived(q.get('view') === 'reader' || dec.mode === 'denied' || (!proposing && viewer));
+  let proposed = $state('');
   const host = $derived(setValuesOf(inst));
   const rest = $derived(restOf(D.schema));
   const restN = $derived(rest.reduce((n, g) => n + g.fields.length, 0));
@@ -108,7 +117,11 @@
     try { plan = await api.blockPlan({ kind: 'settings', values: values() }); } catch (e) { planErr = errOf(e); } finally { planning = false; }
   }
   async function publish() {
-    pubErr = '';
+    pubErr = ''; proposed = '';
+    if (proposing) {
+      try { const joined = await propose([{ kind: 'settings', values: values() }]); proposed = proposedSaid({ team: dec.who }, joined); edits = {}; reset(); } catch (e) { pubErr = errOf(e); }
+      return;
+    }
     try {
       const p = plan, r = await publishSigned([p], () => send('blockPublish', { kind: 'settings', values: values(), intentDigest: p?.intentDigest ?? '' }));
       if (!r) return;
@@ -180,7 +193,7 @@
 </script>
 
 {#snippet ctl(it: SetItem, f: Field | undefined, x: ReturnType<typeof valueAt>, id: string)}{@const v = f && f.key in edits ? edits[f.key] : x?.v}
-  {#if viewer || !f || f.readOnly}<span class="set-ro" id={id} aria-describedby="{id}-h">{setShow(it, x)}</span>{#if f?.readOnly}<small>another document holds it</small>{:else if f && viewer}<small data-set-why><WhoCan owner={PLATFORM} what="change {it.label}" /></small>{/if}
+  {#if setViewer || !f || f.readOnly}<span class="set-ro" id={id} aria-describedby="{id}-h">{setShow(it, x)}</span>{#if f?.readOnly}<small>another document holds it</small>{:else if f && setViewer}<small data-set-why><WhoCan owner={PLATFORM} what="change {it.label}" /></small>{/if}
   {:else if f.control === 'bool'}<label class="chk set-sw"><input type="checkbox" role="switch" id={id} checked={v === true} aria-describedby="{id}-h" onchange={(e) => set(f, e.currentTarget.checked)}> {v === true ? 'On' : 'Off'}</label>
   {:else if f.control === 'enum' || it.options}<select id={id} aria-label={it.label} aria-describedby="{id}-h" onchange={(e) => set(f, e.currentTarget.value)}>{#if v === undefined || v === null || v === ''}<option value="" selected>{x ? 'not set' : 'unknown'}</option>{/if}{#each it.options ?? f.options as o (o)}<option value={o} selected={String(v) === o}>{it.labels?.[o] ?? o}</option>{/each}</select>
   {:else if f.control === 'number'}<span class="set-num"><input type="number" inputmode="numeric" id={id} value={v ?? ''} aria-label="{it.label}{it.unit ? ' in ' + it.unit : ''}" aria-describedby="{id}-h" onchange={(e) => set(f, e.currentTarget.value)}>{#if it.unit}<span aria-hidden="true">{it.unit}</span>{/if}</span><small>the plan refuses a value out of its range</small>
@@ -195,8 +208,9 @@
 
 <PageHeader title="Settings" owner={D.write && q.get('view') !== 'reader' ? PLATFORM : undefined} n="Who can do what, and how Pacto connects." code={codeSpec} ask={spec} {dels} tabs={{ items: TABS.map(([k, l]): [string, string, null, string] => [l, '#/settings/' + k, null, k]), cur: tab }}>{#snippet mid()}<SelfBanner version={cur ? ver : ''} {gitops} history={D.history.map((h) => ({ v: versionOf(h), signer: h.signer ?? '' }))} />{/snippet}</PageHeader>
 <PendingDrafts page="#/settings" />
-{#if !D.write || q.get('view') === 'reader'}<p class="callout warn" data-view-only>View only: you can read every setting and its code. {!D.write ? 'Changing them happens on a local dashboard, or with the command under Ask an agent.' : ''}{#if D.write} <a href={withQ(here, { view: '' })}>Back to the platform-admin view</a>{/if}</p>{/if}
-{#if pending.length && !viewer}
+{#if (!D.write && !proposing) || q.get('view') === 'reader'}<p class="callout warn" data-view-only>View only: you can read every setting and its code. {!D.write ? 'Changing them happens on a local dashboard, or with the command under Ask an agent.' : ''}{#if D.write} <a href={withQ(here, { view: '' })}>Back to the platform-admin view</a>{/if}</p>{/if}
+{#if proposed}<p class="callout ok" role="status" data-set-proposed><span class="g g-ok" aria-hidden="true">✓</span> {proposed} <a href="#/delivery">See it in Delivery</a></p>{/if}
+{#if pending.length && !setViewer}
   <section class="card set-pend" id="set-pend" aria-labelledby="sp-h"><h2 id="sp-h">{plural(pending.length, 'setting')} changed</h2><ul class="rows">{#each pending as [k, was, now] (k)}<li><span class="t1"><span class="mono">{k}</span>: {show(was)} → <b>{show(now)}</b></span></li>{/each}</ul>{#if personKeys.length}<p class="more">Includes a sensitive setting: a second person approves it before it takes effect.</p>{/if}
     <div class="actions"><button type="button" class="btn primary" disabled={planning} onclick={preview}>Preview the impact</button><button type="button" class="btn" data-setdiscard="1" onclick={discard}>Discard the change</button></div>
     {#if planErr}<p class="ferr" role="alert">{planErr}</p>{/if}
@@ -207,7 +221,7 @@
       {#if plan.ownedBy || gitops}<p class="callout info" data-testid="settings-gitops">{plan.ownedBy || 'Argo CD'} applies Pacto's release. The settings are still published to OCI and the operator applies them{plan.gitOpsPath ? `; ${plan.gitOpsPath}` : ''}.</p>{/if}
       {#if !plan.refusals?.length}
         {#if !confirming}<div class="actions"><button type="button" class="btn primary" onclick={() => (confirming = true)}>{personKeys.length || plan.personKeys?.length ? 'Send for approval' : 'Apply the change'}</button><AgentPrompt spec={applyPrompt} /></div>
-        {:else}<div class="callout info" role="group" aria-labelledby="sv-c"><p id="sv-c">Publish {plural(pending.length, 'setting')} as settings version {Number(ver || 0) + 1}, signed; the operator reconciles it and rolls itself when a key needs a restart. It cannot be undone: to go back, promote an earlier version.</p><div class="actions"><button type="button" class="btn primary" onclick={publish}>Confirm and publish</button><button type="button" class="btn" onclick={() => (confirming = false)}>Cancel</button></div>{#if pubErr}<p class="ferr" role="alert">{pubErr}</p>{/if}</div>{/if}
+        {:else}<div class="callout info" role="group" aria-labelledby="sv-c"><p id="sv-c">{#if proposing}{dec.why} Team {dec.who} reviews {plural(pending.length, 'setting')} and publishes them as settings version {Number(ver || 0) + 1}.{:else}Publish {plural(pending.length, 'setting')} as settings version {Number(ver || 0) + 1}, signed; the operator reconciles it and rolls itself when a key needs a restart. It cannot be undone: to go back, promote an earlier version.{/if}</p><div class="actions"><button type="button" class="btn primary" onclick={publish} data-set-verb={proposing ? 'propose' : 'publish'}>{proposing ? proposeVerb({ team: dec.who, why: '' }) : 'Confirm and publish'}</button><button type="button" class="btn" onclick={() => (confirming = false)}>Cancel</button></div>{#if pubErr}<p class="ferr" role="alert">{pubErr}</p>{/if}</div>{/if}
       {/if}
       {#if plan.declarations}<details class="lbl"><summary>Code</summary><pre class="code">{plan.declarations}</pre></details>{/if}</section>{/if}
     <AgentLine tools={['pacto_block_plan', 'pacto_block_publish']} note="the same diff and impact; sensitive changes need a person" /></section>

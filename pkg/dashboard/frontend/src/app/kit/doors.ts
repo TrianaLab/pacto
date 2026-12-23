@@ -36,7 +36,13 @@ export function builderOrigin(from: string | null | undefined, svc = ''): readon
 export const FOLD_W = 1600;
 export const builderFolds = (hash: string, width: number): boolean => width < FOLD_W && (/^#\/build\/service\/?(\?|$)/.test(hash) || /^#\/services\/[^/?]+\?(.*&)?edit=1(&|$)/.test(hash));
 // the page a builder address's sidebar section is read from: its origin's, '' for the New service door itself
-export const builderNavPath = (hash: string): string => { const f = new URLSearchParams(hash.split('?')[1] ?? '').get('from') ?? ''; return f && f !== 'build' ? builderOrigin(f)[1].slice(1).split('?')[0] : ''; };
+// R4-29/R4-34 (RC25): a create flow (#/build/new) opened from another section (back=#/settings/agents: the agent access
+// wizard, whose one home is Settings › Agents) keeps that section marked, as its trail names it; else Build
+export const builderNavPath = (hash: string): string => {
+  const q = new URLSearchParams(hash.split('?')[1] ?? '');
+  if (/^#?\/?build\/new\/?(\?|$)/.test(hash)) { const b = q.get('back') ?? ''; return b.startsWith('#/') ? b.slice(2).split('?')[0] || 'build' : 'build'; }
+  const f = q.get('from') ?? ''; return f && f !== 'build' ? builderOrigin(f)[1].slice(1).split('?')[0] : '';
+};
 
 // RC56 (audit r3 W37, B7), the one compare view: what changed between two revisions of a contract is read in one place,
 // the contract page's Compare two revisions (AggDiff, ?compare=a..b), and every other place that compares revisions

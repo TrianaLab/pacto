@@ -62,7 +62,9 @@ export type Gone = { kind: CEdge['kind']; from: string; name: string };
 // published version re-bases it (rebase) before it plans
 // untouched: started by a door (a golden path's Use this template) and not changed by the person yet: never kept, so a
 // visit leaves no draft behind (V02)
-export type Canvas = { id?: string; env: string; scope?: string; by?: string; at?: string; rev?: string; untouched?: boolean; nodes: CNode[]; edges: CEdge[]; gone?: Gone[]; undo?: string[] };
+// avail: the offerings this service's draft makes available in an environment (by its id), the one platform map edit the
+// builder makes, kept in the service's own draft (R4-03, RC46)
+export type Canvas = { id?: string; env: string; scope?: string; by?: string; at?: string; rev?: string; untouched?: boolean; nodes: CNode[]; edges: CEdge[]; gone?: Gone[]; undo?: string[]; avail?: Record<string, string[]> };
 // one pair the kernel answers: the attachable offering lands on target (an offering name, service or environment) at input
 export type AttachPair = { attachable: string; target: string; input: string; environments?: string[] | null; hint?: boolean };
 
@@ -686,12 +688,14 @@ export function loadCanvas(env: string, scope = '', by = ''): Canvas {
   return r;
 }
 // the new services this person left unfinished, newest first, by name
-export const newDrafts = (by = ''): string[] => [...new Set(Object.values(drafts()).filter((x) => ok(x) && (x.by ?? by) === by && x.nodes.some((n) => isNew(n) && n.name === x.scope)).reverse().map((x) => x.scope ?? ''))].filter(Boolean);
+// R4-03: a name the fleet already lists (published here, in another tab or by another path) is no new service to continue:
+// pass the published names and it is left out
+export const newDrafts = (by = '', published: readonly string[] = []): string[] => [...new Set(Object.values(drafts()).filter((x) => ok(x) && (x.by ?? by) === by && x.nodes.some((n) => isNew(n) && n.name === x.scope)).reverse().map((x) => x.scope ?? ''))].filter((n) => !!n && !published.includes(n));
 // RC46 (unified audit round 2 V02), the one draft rule: a draft is what is not published yet. A drawing whose every
 // block, connection and service field is the published one holds no draft: publishing clears it, and only then
 export const sameJson = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 const fieldsMoved = (n: CNode) => n.kind === 'service' && !!n.pub && !!n.base && (!sameJson(n.owner ?? n.base.owner, n.base.owner) || !sameJson(n.domain ?? n.base.domain, n.base.domain) || (n.ports !== undefined && n.base.ports !== undefined && !sameJson(n.ports, n.base.ports)));
-export const pendingOf = (c: Canvas) => c.nodes.some((n) => !n.pub || n.changed || fieldsMoved(n)) || c.edges.some((e) => !e.pub) || !!c.gone?.length;
+export const pendingOf = (c: Canvas) => c.nodes.some((n) => !n.pub || n.changed || fieldsMoved(n)) || c.edges.some((e) => !e.pub) || !!c.gone?.length || !!Object.keys(c.avail ?? {}).length;
 // saveCanvas files c under its id, as the newest draft, with its newest undo steps; a draft with nothing unpublished left
 // in it, and one a door started that the person has not changed yet, is removed. It answers the stamp it wrote.
 // ponytail: the newest 20 undo steps are kept, each a whole drawing; keep diffs if a drawing ever outgrows storage
@@ -736,16 +740,19 @@ export function rebase(c: Canvas, svc: string, rev: string, now: { owner?: strin
 // connections it changes; null when none waits
 export function waitingDraft(svc: string, by = ''): { at?: string; changes: number } | null {
   const d = Object.values(drafts()).find((x) => ok(x) && (x.by ?? by) === by && x.scope === svc && pendingOf(x));
-  return d ? { at: d.at, changes: d.nodes.filter((n) => !n.pub || n.changed || fieldsMoved(n)).length + d.edges.filter((e) => !e.pub).length + (d.gone?.length ?? 0) } : null;
+  return d ? { at: d.at, changes: d.nodes.filter((n) => !n.pub || n.changed || fieldsMoved(n)).length + d.edges.filter((e) => !e.pub).length + (d.gone?.length ?? 0) + Object.keys(d.avail ?? {}).length } : null;
 }
 
 // the palette: every catalog offering (declared ones placeable, found ones shown as not offered yet), every golden path as
 // a start, sorted by group and name
 // model: the isometric model the item stands as on the room, drawn beside its name
 // sum: its one-line summary, the words its Offerings card shows (cold test 2 M1)
+// R4-04 (RC02): the Add list reads the one availability answer Offerings reads (an offering you may not request folds
+// under Not available to you there), so it never offers what the catalog says you cannot have
+export const NOT_YOURS = 'not available to you: ask its team for access from its Offerings page';
 export type PaletteItem = { key: string; label: string; group: string; model: string; offering?: string; gp?: Gp; muted?: string; words?: string; sum?: string };
 export function paletteOf(offs: readonly Off[], gps: readonly Gp[]): PaletteItem[] {
-  const out: PaletteItem[] = offs.map((o) => { const model = offModel(o, o.n), group = groupOf(o); return { key: `off:${o.n}`, label: o.n, sum: o.summary, group, model, offering: o.n, words: [o.n, group, o.fam, o.cat, o.summary, SYN[model], SYN[o.n]].filter(Boolean).join(' ').toLowerCase(), ...(o.prov === 'inferred' ? { muted: 'not offered yet' } : {}) }; });
+  const out: PaletteItem[] = offs.map((o) => { const model = offModel(o, o.n), group = groupOf(o); return { key: `off:${o.n}`, label: o.n, sum: o.summary, group, model, offering: o.n, words: [o.n, group, o.fam, o.cat, o.summary, SYN[model], SYN[o.n]].filter(Boolean).join(' ').toLowerCase(), ...(o.prov === 'inferred' ? { muted: 'not offered yet' } : o.requestable === false ? { muted: NOT_YOURS } : {}) }; });
   for (const g of gps) out.push({ key: `gp:${g.n}`, label: g.n, sum: g.summary, group: 'Golden paths', model: 'service', gp: g, ...(g.prov === 'inferred' ? { muted: 'not accepted yet' } : {}) });
   return out.sort((a, b) => a.group.localeCompare(b.group) || a.label.localeCompare(b.label));
 }
@@ -817,6 +824,18 @@ export function codeOf(name: string, cs: readonly BlockChangeBody[], made: reado
   // cold test 8 C22: the agent call is the same object as the YAML, laid out to read, never one line cut off
   const mcp = cs.length ? `${cs.map((c) => `pacto_block_plan ${JSON.stringify(c, null, 2)}`).join('\n')}\npacto_block_publish {"intent_digests": [...], "change_set": "<id>"}` : 'pacto_block_plan';
   return { title: `Build ${name}`, ref: '', cmd, mcp, files: files.length ? files : [{ name: 'changes.yaml', kind: 'draft', text: '# No changes yet: every change you make to the service appears here as its block change.' }] };
+}
+
+// R4-06 (RC08): once Pacto planned the draft, Code shows what the plan generates, file for file: the same declarations Review
+// shows (ChangeFlow joins each plan's declarations), so Code and Review never show two contracts for one draft. Before a
+// plan, Code shows the draft as the builder holds it and says Pacto plans the exact files at Review.
+export type PlannedFiles = { c: BlockChangeBody; plan: { declarations?: string; files?: Record<string, string> | null } | null };
+export function plannedCode(name: string, ps: readonly PlannedFiles[]): ReturnType<typeof codeOf> | null {
+  const done = ps.filter((p) => p.plan?.declarations);
+  if (!done.length) return null;
+  const base = codeOf(name, done.map((p) => p.c));
+  const files = done.map((p, i) => ({ name: `${String(i + 1).padStart(2, '0')}-${p.c.kind === 'golden-path' ? `service-${p.c.name}` : `${p.c.kind}-${p.c.name ?? 'block'}`}.yaml`, kind: p.c.kind === 'golden-path' ? `what Pacto generates for service ${p.c.name} from the golden path` : `what Pacto generates for ${p.c.kind} ${p.c.name ?? ''}`.trim(), text: p.plan!.declarations! }));
+  return { ...base, files };
 }
 
 // RC08 (unified audit round 2 V14), the one golden-path expansion: a new service started from a golden path is drawn

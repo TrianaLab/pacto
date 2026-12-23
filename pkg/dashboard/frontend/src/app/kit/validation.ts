@@ -71,7 +71,14 @@ export function form(node: HTMLElement, v: Validation) {
     }
     why.textContent = cur.why;
     const last = uses.at(-1);
-    if (!cur.ok && last && why.previousElementSibling !== last) last.after(why);
+    // R4-13 (RC05): each message once, at its field. When the field already shows the first refusal (its own message,
+    // .ferr), the action points at that message instead of repeating it beside itself
+    const atField = cur.ok ? null : [...node.querySelectorAll<HTMLElement>('.ferr')].find((e) => !e.hidden && e.textContent?.trim() === cur.why.trim());
+    if (atField) {
+      if (!atField.id) atField.id = `${why.id}-f`;
+      for (const u of uses) u.setAttribute('aria-describedby', atField.id);
+      why.remove();
+    } else if (!cur.ok && last && why.previousElementSibling !== last) last.after(why);
     if (cur.ok) why.remove();
     // a field reads invalid only once the person left it or tried an action (kit/validation.ts shown): never mid-word
     for (const f of node.querySelectorAll<HTMLElement>('[data-field]')) { if (cur.of(f.dataset.field!) && (tried || touched.has(f.dataset.field!))) f.setAttribute('aria-invalid', 'true'); else f.removeAttribute('aria-invalid'); }
@@ -81,10 +88,14 @@ export function form(node: HTMLElement, v: Validation) {
   // a link that uses the input never leaves while the form refuses
   const click = (e: MouseEvent) => { const a = (e.target as Element).closest?.('[data-form-uses]'); if (a) { tried = true; if (!cur.ok) e.preventDefault(); apply(); } };
   node.addEventListener('submit', stop, true); node.addEventListener('click', click, true); node.addEventListener('focusout', left);
+  // R4-13: the form says its result as the person types: the caller's result follows the input event (bind:value, oninput),
+  // and apply runs after it, so no action waits for a Tab or a blur to read the value
+  const typed = () => queueMicrotask(apply);
+  node.addEventListener('input', typed);
   const mo = new MutationObserver(() => { mo.disconnect(); apply(); mo.observe(node, { childList: true, subtree: true }); });
   apply(); mo.observe(node, { childList: true, subtree: true });
   return {
     update(n: Validation) { cur = n; apply(); },
-    destroy() { mo.disconnect(); why.remove(); node.removeEventListener('submit', stop, true); node.removeEventListener('click', click, true); node.removeEventListener('focusout', left); },
+    destroy() { mo.disconnect(); why.remove(); node.removeEventListener('submit', stop, true); node.removeEventListener('click', click, true); node.removeEventListener('focusout', left); node.removeEventListener('input', typed); },
   };
 }

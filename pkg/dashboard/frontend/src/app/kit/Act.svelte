@@ -18,7 +18,13 @@
   const own = $props.id();
   const id = $derived(whyId || own);
   const by = $derived(why ? id : undefined);
+  // R4-13 (RC05), first click acts: a click that lands while the action is busy for a moment (its form re-reading the value
+  // the person just typed) is kept and runs once the action is free, never lost under the pointer; a reason appearing drops
+  // it. ponytail: one kept click, kept 4 s; a longer wait reads as the person's next attempt
+  let kept: { e: MouseEvent; at: number } | null = null;
+  $effect(() => { if (busy || !kept) return; const k = kept; kept = null; if (!why && Date.now() - k.at < 4000) onclick?.(k.e); });
+  const press = (e: MouseEvent) => { if (busy) { kept = { e, at: Date.now() }; return; } onclick?.(e); };
 </script>
 
 {#if href}<a {...rest as HTMLAnchorAttributes} {href} aria-disabled={why || busy ? 'true' : undefined} aria-busy={busy ? 'true' : undefined} aria-describedby={by} onclick={(e) => { if (why || busy) e.preventDefault(); else onclick?.(e); }}>{@render children()}</a>
-{:else}<button type="button" {...rest} disabled={!!why || busy} aria-busy={busy ? 'true' : undefined} aria-describedby={by} {onclick}>{@render children()}</button>{/if}{#if denied && typeof action === 'object'}<span class="more" {id} data-act-why data-act-denied={m.ask}>{m.why} <WhoCan owner={action.owner} what={action.what ? `${action.verb} ${action.what}` : ''} bare /></span>{:else if why && !whyShared}<span class="more" {id} data-act-why>{why}</span>{/if}
+{:else}<button type="button" {...rest} disabled={!!why} aria-disabled={busy ? 'true' : undefined} aria-busy={busy ? 'true' : undefined} aria-describedby={by} onclick={press}>{@render children()}</button>{/if}{#if denied && typeof action === 'object'}<span class="more" {id} data-act-why data-act-denied={m.ask}>{m.why} <WhoCan owner={action.owner} what={action.what ? `${action.verb} ${action.what}` : ''} bare /></span>{:else if why && !whyShared}<span class="more" {id} data-act-why>{why}</span>{/if}

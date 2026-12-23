@@ -379,7 +379,8 @@ describe('the arrives-with routes (M10)', () => {
   it('edits a setting, previews the plan and publishes it as the next version when the caller may write settings', async () => {
     location.hash = '#/settings';
     api.blockPlan.mockResolvedValue({ kind: 'settings', changed: ['replicaCount'], intentDigest: 'sha256:i', declarations: 'replicaCount: 3\n' });
-    api.blockPublish.mockResolvedValue({ ref: 'reg/pacto-settings:settings-3@sha256:c', draft: false });
+    // the store serves the published version once it is written (R4-01: the receipt waits for the read-back)
+    api.blockPublish.mockImplementation(async () => { api.blockList.mockResolvedValue({ blocks: [{ ...HIST[0], ref: 'reg/pacto-settings:settings-3@sha256:c' }, ...HIST], hidden: 0, pinned: false }); return { ref: 'reg/pacto-settings:settings-3@sha256:c', draft: false }; });
     api.blockGet.mockResolvedValue({ inputSchema: SCHEMA });
     api.blockList.mockResolvedValue({ blocks: HIST, hidden: 0, pinned: false });
     api.capabilities.mockResolvedValue({ settingsWrite: true });

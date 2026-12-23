@@ -80,6 +80,7 @@ const storyAuditRegistry = "demo.pacto.local/"
 // storyWorld replays the story's requests. done counts the requests run.
 type storyWorld struct {
 	done     int
+	excepts  int // the exceptions a person recorded in the tab (personExcepted)
 	boot     time.Time
 	last     time.Time    // the newest record's time
 	src      *EmbedSource // the published bundles: baselines and offerings
@@ -270,6 +271,23 @@ func (w *storyWorld) personRetired(who, service, version string, last bool) erro
 	}
 	path := storyAuditRegistry + "retired/" + service
 	return w.audit.append(path, version, auditDemoDesc(path, version, auditContract, action, who, service, "", w.stamp(writeNow())), auditlog.VerdictVerified)
+}
+
+// personExcepted records in the Audit log that who accepted a
+// vulnerability on a service's revision, or withdrew its exception, under a
+// repository of the service's exceptions tagged by the id and how many the
+// tab recorded, so a later record never replaces an earlier one.
+func (w *storyWorld) personExcepted(who string, e tabException) error {
+	if w == nil {
+		return nil
+	}
+	action := "accepted " + e.exception.ID + " until " + e.exception.Until.AddDate(0, 0, -1).Format(time.DateOnly)
+	if e.withdrawn {
+		action = "withdrew the exception for " + e.exception.ID
+	}
+	w.excepts++
+	path, tag := storyAuditRegistry+"accepted/"+e.service, e.version+"-"+strconv.Itoa(w.excepts)
+	return w.audit.append(path, tag, auditDemoDesc(path, tag, auditContract, action, who, e.service, "", w.stamp(writeNow())), auditlog.VerdictVerified)
 }
 
 // request1 is the agent's proposal of payments-api 5.0.0 and the kernel's
@@ -595,10 +613,13 @@ type demoFolder struct {
 	staged func(service string) bool
 	// replaying says boot.js is replaying the browser's writes into this engine (previewWait)
 	replaying func() bool
+	// excepted are the vulnerability exceptions a person published or
+	// withdrew in the tab, oldest first (source_exception.go)
+	excepted []tabException
 }
 
 func (f *demoFolder) fold() error {
-	s, refs, err := buildDemoFleetWith(f.src, f.partners, f.ready, f.runs, append(slices.Clone(f.story), f.claims...)...)
+	s, refs, err := buildDemoFleetWith(f.src, f.partners, f.ready, f.runs, f.excepted, append(slices.Clone(f.story), f.claims...)...)
 	if err != nil {
 		return err
 	}

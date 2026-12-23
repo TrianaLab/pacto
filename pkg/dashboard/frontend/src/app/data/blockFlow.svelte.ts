@@ -8,6 +8,7 @@ import { draftSaid, publishedSaid as said } from '../kit/vocab.ts';
 import { markMine } from './mine.ts';
 import { write } from './write.ts';
 import { ui, clearToast } from '../ui.svelte.ts';
+import { decide, ownerOfKind } from '../../lib/session.svelte.ts';
 
 // what a person published counts as theirs, so To decide lists its decisions first (r4 C1); a draft changes nothing yet
 const mine = (l: BlockPublished[]) => markMine(l.filter((r) => !r.draft).map((r) => r.ref));
@@ -57,6 +58,8 @@ export async function untilServed(kind: string, name: string, ref: string, read 
 // What a publish became, in the words every block dialog says: published, or a draft a person accepts.
 export const publishedSaid = (p: BlockPublished) => (p.draft ? draftSaid(p.ref) : said(p.ref));
 
+// R4-06: a golden path's start creates a service: its refusals talk about the service, never 'golden-path refund-api'
+const kindSaid = (c: BlockChangeBody) => (c.kind === 'golden-path' && c.start ? 'service' : c.kind);
 // what a flow holds; blockSet.ts writes it for an ordered publish
 // unconfirmed: the published references the store did not serve back in time (untilServed), which the result says
 export type FlowState = { plans: Planned[]; refused: Refusal | null; error: unknown; busy: boolean; published: BlockPublished[]; steps: BlockPublishedSet | null; joined?: string; unconfirmed?: string[] };
@@ -70,9 +73,20 @@ export type Planned = { c: BlockChangeBody; plan: BlockPlan | null; refused: Ref
 // what it published, and published in the same change set right after, in the one Review and publish.
 // propose: the owning team when the person may not change it (kit/propose.ts): publish sends each planned change to that
 // team as a draft they review instead, and proposed says which team (cold test 11 B5)
-export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal, o: { named?: boolean; set?: boolean; then?: (done: BlockPublishedSet) => BlockChangeBody[]; propose?: () => string } = {}) {
+// owner: the team that owns what the flow changes, when the changes do not say it (a published service's owner). R4-04
+// (RC02): with no propose of its own, a flow proposes whenever the one decision (session decide) says draft for the owner
+// of any change it holds: a platform object (owner team platform by its kind) or the owner given, so no flow can say
+// 'Who publishes: You' to a person whose change goes to another team as a draft
+export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal, o: { named?: boolean; set?: boolean; then?: (done: BlockPublishedSet) => BlockChangeBody[]; propose?: () => string; owner?: () => string } = {}) {
   let seq = 0;
   const s: FlowState = $state({ plans: [] as Planned[], refused: null as Refusal | null, error: undefined as unknown, busy: false, published: [] as BlockPublished[], steps: null as BlockPublishedSet | null, unconfirmed: [] as string[] });
+  // the team the changes go to as a draft: the flow's own rule, else the one decision over the owner of every change it
+  // planned (cs: the changes a preview is about to plan, before any plan exists)
+  const proposeTo = (cs: readonly BlockChangeBody[] = s.plans.map((p) => p.c)): string => {
+    if (o.propose) return o.propose();
+    const owners = [o.owner?.() ?? '', ...cs.map((c) => ownerOfKind(c.kind))].filter(Boolean);
+    return owners.map((w) => decide(w)).find((d) => d.mode === 'draft')?.who ?? '';
+  };
   const reset = () => { seq++; s.plans = []; s.refused = null; s.error = undefined; s.busy = false; s.published = []; s.steps = null; s.unconfirmed = []; };
   return {
     get plans() { return s.plans; },
@@ -88,15 +102,15 @@ export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal, o: {
     // an ordered publish's answer: the change set and each step's outcome
     get steps() { return s.steps; },
     // the team the change goes to as a proposal ('' when the person publishes it), and once sent, that it went there
-    get proposeTo() { return o.propose?.() ?? ''; },
+    get proposeTo() { return proposeTo(); },
     // the team a publish sent the change to as a proposal ('' before, or when it published)
-    get proposed() { return s.published.length && o.propose?.() ? o.propose() : ''; },
+    get proposed() { return s.published.length ? proposeTo() : ''; },
     // the person's open draft the proposal joined ('' for a new draft): one draft per person and object (cold test 12 B4)
     get joined() { return s.joined ?? ''; },
     // every refusal: the call's own, then each plan's, named by its block when the page writes several
     get errs(): Refusal[] {
       const many = o.named || s.plans.length > 1;
-      return [...(s.refused ? [s.refused] : []), ...s.plans.flatMap((p) => [...(p.refused ? [p.refused] : []), ...(p.plan?.refusals ?? [])].map((r) => ({ code: r.code, message: many ? `${p.c.kind} ${p.c.name}: ${r.message}` : r.message, ...(r.cli ? { cli: r.cli } : {}), ...(r.path ? { path: r.path } : {}) })))];
+      return [...(s.refused ? [s.refused] : []), ...s.plans.flatMap((p) => [...(p.refused ? [p.refused] : []), ...(p.plan?.refusals ?? [])].map((r) => ({ code: r.code, message: many ? `${kindSaid(p.c)} ${p.c.name}: ${r.message}` : r.message, ...(r.cli ? { cli: r.cli } : {}), ...(r.path ? { path: r.path } : {}) })))];
     },
     get ready() { return s.plans.length > 0 && s.plans.every((p) => !!p.plan?.intentDigest && !p.refused && !p.plan.refusals?.length) && (!s.refused || !!s.steps) && !s.busy && !s.published.length; },
     reset,
@@ -109,7 +123,7 @@ export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal, o: {
       s.busy = true;
       const snap = cs.map((c) => structuredClone($state.snapshot(c)) as BlockChangeBody);
       // a proposal plans as its ask stores it, on top of the person's open draft (cold test 14 B1, kit/propose.ts planAs)
-      const proposing = !!o.propose?.(), { planAs } = proposing ? await import('../kit/propose.ts') : { planAs: null };
+      const proposing = !!proposeTo(snap), { planAs } = proposing ? await import('../kit/propose.ts') : { planAs: null };
       const plans = await Promise.all(snap.map(async (c): Promise<Planned> => { try { return { c, plan: await (planAs ? planAs(c, true) : api.blockPlan(c)), refused: null }; } catch (e) { return { c, plan: null, refused: refusalOf(e), error: e }; } }));
       if (my !== seq) return; // a newer preview or a reset came after this one: its answer is the one the page shows
       s.plans = plans; s.busy = false;
@@ -122,7 +136,7 @@ export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal, o: {
       // every publish asks for a fresh sign-in first (data/freshSignIn.ts); without it nothing is sent
       if (!signedIn && !(await import('./freshSignIn.ts').then((m) => m.freshSignIn(ps.map((p) => p.plan), ps.every((p) => p.c.action === 'delete' || p.c.action === 'retire') ? 'this removal' : 'this revision'), () => false))) return (s.busy = false);
       // who is off the owning team sends it to them as a draft (kit/propose.ts), read once the sign-in says who they are
-      if (o.propose?.()) {
+      if (proposeTo()) {
         try { s.joined = await (await import('../kit/propose.ts')).propose(ps.map((p) => p.c)); s.published = ps.map((p) => ({ ref: p.c.name ?? p.c.kind, draft: true }) as BlockPublished); return true; }
         catch (e) { s.refused = refusalOf(e); s.error = e; return false; } finally { s.busy = false; }
       }
