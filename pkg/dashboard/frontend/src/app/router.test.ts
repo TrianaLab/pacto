@@ -136,7 +136,7 @@ const DELETED: [from: string, to: string][] = [
   // Build builds, Offerings consumes (#600 M16 phase 13b-2): an old address that changed an offering lands on its Build page
   // cold test 5 M14: the editor of a service has one address, its page in Edit; Create a service is the builder's one
   // chooser (r4 C15)
-  ['#/build/service/payments?env=test', '#/services/payments?edit=1&env=test'], ['#/build/new?goal=service', '#/build/service'], ['#/build?goal=service', '#/build/service'], ['#/build?goal=environment', '#/build/path?focus=new:env'], ['#/build?goal=source', '#/sources/connect?step=1'],
+  ['#/build/service/payments?env=test', '#/services/payments?edit=1&env=test'], ['#/build/new?goal=service', bh({}, 'build')], ['#/build?goal=service', bh({}, 'build')], ['#/build?goal=environment', '#/build/path?focus=new:env'], ['#/build?goal=source', '#/sources/connect?step=1'],
   ['#/offerings/s3-bucket?accept=1', '#/build/offer/s3-bucket?accept=1'], ['#/offerings/postgresql?bind=prod', '#/build/offer/postgresql?bind=prod&tab=built'],
   // Build has three doors (maintainer, 2026-12-17): Offer something and Golden paths are The catalog, their query kept
   ['#/build/offer', '#/build/catalog'], ['#/build/offer?import=adapter', '#/build/catalog?import=adapter'], ['#/build/golden-paths', '#/build/catalog?open=golden'],

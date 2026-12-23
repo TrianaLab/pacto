@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { paletteGroups, marks, PAL_ACTIONS, PAL_SETTINGS, PAL_TERMS, auditAnswer, TOP, svcCommands, offCommands, asksRestore, restoreTarget, kindLabel } from './palette.ts';
+import { builderHref } from './kit/doors.ts';
 import { boxCommands } from './data/api/databox.ts';
 import { paletteItem } from './data/api/home.ts';
 
@@ -181,7 +182,7 @@ describe('flow audit C10 and M5', () => {
   });
   it('finds the words people search with: build a service, add environment, break glass, restart, share, data box', () => {
     const first = (q: string) => paletteGroups(q, PAL_ACTIONS, [], () => [])['groups'][0]?.list[0]?.h;
-    expect(first('build a service')).toBe('#/build/service');
+    expect(first('build a service')).toBe(builderHref({}, 'build'));
     expect(first('add environment')).toBe('#/build/path?focus=new:env');
     expect(first('break glass')).toBe('#/settings');
     expect(first('restart'), 'R5-19: asks which service, then opens its own Restart').toBe('ask:restart ');
