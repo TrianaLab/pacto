@@ -104,7 +104,9 @@
   // window keeps it on the bar instead of over the page
   let toastEl = $state<HTMLElement>(), tall = $state(false), toastTop = $state(''), toastWide = $state(''), toastAlt = $state('');
   // whether an enabled control outside the toast and the top bar lies under the toast's box
-  const covers = (t: HTMLElement) => { const r = t.getBoundingClientRect(); return [...document.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea, summary, [role=button], [role=tab]')].some((x) => { if (t.contains(x) || x.closest('header.topbar, [inert]') || (x as HTMLButtonElement).disabled) return false; const b = x.getBoundingClientRect(); return b.width > 0 && b.height > 0 && b.left < r.right - 2 && b.right > r.left + 2 && b.top < r.bottom - 2 && b.bottom > r.top + 2; }); };
+  // (bar: the top bar's own controls count too: a toast in the bar's band never lies over its search, a badge or the menu,
+  // RC39 from W31)
+  const covers = (t: HTMLElement, bar = false) => { const r = t.getBoundingClientRect(); return [...document.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea, summary, [role=button], [role=tab]')].some((x) => { if (t.contains(x) || (!bar && x.closest('header.topbar')) || x.closest('[inert]') || (x as HTMLButtonElement).disabled) return false; const b = x.getBoundingClientRect(); return b.width > 0 && b.height > 0 && b.left < r.right - 2 && b.right > r.left + 2 && b.top < r.bottom - 2 && b.bottom > r.top + 2; }); };
   $effect(() => {
     void ui.toast; void ui.act; void band; const el = toastEl, t = topEl;
     if (!el || !t || !toastOn) return;
@@ -114,7 +116,7 @@
     void tick().then(async () => {
       let room = t.offsetHeight - el.offsetHeight;
       if (room < 0 && searchL) { toastWide = `--toast-l: ${searchL}px`; await tick(); room = t.offsetHeight - el.offsetHeight; }
-      tall = room < 0; if (tall) toastWide = '';
+      tall = room < 0 || covers(el, true); if (tall) toastWide = '';
       toastTop = tall ? '' : `--toast-t: ${Math.floor(room / 2)}px`;
       // a toast below the bar never stands over a control the reader could press (it swallowed the side panel's Ask for
       // access): it tries the bottom left, then the top under the bar, and keeps the first place that covers none
