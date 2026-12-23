@@ -34,7 +34,9 @@ test.describe('UC-SERVICE-BUILD', () => {
       const here = view(page).locator(`[data-cb-stepdown="${n}"]`);
       await expect(here).toContainText(`The ${word}:`);
       if (n > 2) {
-        await expect(view(page).locator(`[data-lv-part="${n}"]`)).toHaveClass(/lv-on/);
+        // audit r3 W22: the interface level is a view of its own; the levels below mark their part
+        if (n === 3) await expect(view(page).locator('[data-lv-view="interface"]')).toBeVisible();
+        else await expect(view(page).locator(`[data-lv-part="${n}"]`)).toHaveClass(/lv-on/);
         await expect(view(page).locator(EDITOR[n]).first(), `level ${n} has its one editor in place`).toBeVisible();
       }
       if (n < 5) { await expect(here).toContainText(`One level down, the ${want[n - 1][1]}`); await here.locator('[data-cb-stepdown-go]').click(); await settled(page); }
