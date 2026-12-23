@@ -9,7 +9,8 @@ for (const theme of ['light', 'dark']) for (const [w, h] of [[1440, 900], [390, 
   ok(await p.locator('#app .ph a.btn.primary', { hasText: 'Connect a data source' }).isVisible() && /\S/.test(await p.textContent('#app [data-src-gap]')), `${T} #/sources: Connect a data source (primary) and the one-sentence gap summary`);
   ok((await p.locator('#src-cards .src-c').count()) === 12, `${T} one card per kind of source (${await p.locator('#src-cards .src-c').count()})`);
   ok(await p.locator('#src-cards .src-c.src-none').count() > 0 && /connected/.test(await p.textContent('#src-cards')), `${T} cards say connected or not connected, never invented`);
-  if (await p.locator('.src-sug a').count()) ok(await p.locator('.src-sug a', { hasText: 'Connect it' }).first().isVisible(), `${T} a cluster Pacto found is offered to connect`);
+  // W35 RC37 (a701b7d1d): a found cluster has one home and one verb, Join <cluster> from Add a cluster
+  if (await p.locator('.src-sug a').count()) { const j = p.locator('.src-sug a[data-found-home^="cluster:"]').first(); ok(await j.isVisible() && /^Join \S/.test((await j.textContent()).trim()) && /^#\/sources\/add-cluster\?/.test(await j.getAttribute('href') || ''), `${T} a cluster Pacto found is offered to join`); }
   if (theme === 'light') await p.scan(`${T} #/sources`);
   await p.locator('#app .ph a.btn.primary', { hasText: 'Connect a data source' }).click(); await p.settle();
   ok(/step=1/.test(await p.hash()) && /What/.test(await p.textContent('#app .pipe')) && await p.locator('#app .dcard.pick').count() >= 9, `${T} Connect: What lists every kind`);
