@@ -322,6 +322,18 @@ func (r *Refusal) WithMCP(mcp string) *Refusal {
 	return r
 }
 
+// AtRegistry is r with the registry placeholder of its next steps, CLI and
+// MCP alike, replaced by registry, the one the caller's own call read
+// (unified audit W24): a next step never keeps <host/path> once the
+// registry is known. "" keeps r as it is.
+func (r *Refusal) AtRegistry(registry string) *Refusal {
+	if registry != "" {
+		r.CLI = strings.ReplaceAll(r.CLI, RegistryPlaceholder, registry)
+		r.MCP = strings.ReplaceAll(r.MCP, RegistryPlaceholder, registry)
+	}
+	return r
+}
+
 // WithClosest sets the closest valid value, or the short list of valid
 // ones. It is a no-op on a code about scope, which never names what the
 // caller may not see.

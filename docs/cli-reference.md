@@ -219,6 +219,7 @@ Building is choosing how deep to go: level 1 is the service, level 2 an offering
 
   Make an offering available in an environment, or take it away (level 2, offering):
     pacto block plan ladder/&lt;name&gt; --set 'environments.&lt;env&gt;.offerings=["<offering name>"]' --registry &lt;registry&gt;
+    Note: the value is the environment's whole list: name every offering it keeps, as the plan lists each one it adds or removes.
 
   Define an interface (level 3, interface):
     pacto block plan interface/&lt;name&gt; --start scratch --set interface.category=&lt;category&gt; --set interface.family=&lt;family&gt; --set 'interface.outputs={"keys":["&lt;key&gt;"]}' --set 'interface.conditions=["Ready"]' --set 'interface.creates=[{"group":"<api group>"}]' --registry &lt;registry&gt;
@@ -236,7 +237,8 @@ Building is choosing how deep to go: level 1 is the service, level 2 an offering
     pacto block plan offering/&lt;name&gt; --set 'allowedAccounts=["&lt;account&gt;"]' --registry &lt;registry&gt;
 
   Add an environment from an offering (platform plane):
-    pacto block plan environment-offering/&lt;name&gt; --registry &lt;registry&gt;
+    pacto block plan service/&lt;service&gt; --set 'add_environments=[{"name":"&lt;name&gt;","offering":{"ref":"<environment offering>","compatibility":"&lt;range&gt;"}}]' --registry &lt;registry&gt;, publish it, then pacto block plan environment-offering/&lt;name&gt; --registry &lt;registry&gt;
+    Note: a service declares the environment first; until one does, its plan is refused EnvironmentNotDeclared.
 
   Change a Stage, its gates or its approvals (platform plane):
     pacto block plan stage/&lt;name&gt; --set 'spec.gates.vulnerabilities.minSeverity=critical' --registry &lt;registry&gt;

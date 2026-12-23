@@ -1226,7 +1226,7 @@ func (k *Kernel) resolve(ctx context.Context, r Ref) (Block, *refusal.Refusal) {
 	if re, ok := refusal.As(err); ok {
 		return Block{}, re
 	}
-	return Block{}, refusal.New(refusal.RegistryUnreadable, r.String(), "reading "+r.String()+": "+err.Error())
+	return Block{}, refusal.New(refusal.RegistryUnreadable, r.String(), "reading "+r.String()+": "+err.Error()).AtRegistry(path.Dir(strings.TrimPrefix(r.Repo, contract.OCIScheme)))
 }
 
 // noRegistry refuses a read with no registry configured.

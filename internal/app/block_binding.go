@@ -216,7 +216,7 @@ func (pl bindingPlanner) implement(ctx context.Context, c block.Change, d *bindi
 	}
 	ib, err := pl.s.store(BlockCallerOf(ctx).Declare).Pull(ctx, r.Repo+"@"+r.Digest)
 	if err != nil {
-		return refusal.New(refusal.RegistryUnreadable, implementsPath, "reading "+ref+": "+err.Error())
+		return readFailed(ctx, implementsPath, ref, err)
 	}
 	core := ib.Contract.SchemaOf(contract.CoreConfiguration)
 	if ib.Contract.Interface == nil || core == "" {

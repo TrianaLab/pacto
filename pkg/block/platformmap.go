@@ -109,7 +109,11 @@ func (m PlatformMap) WithSet(set map[string]any) (PlatformMap, *refusal.Refusal)
 			}
 			continue
 		}
-		if r := decodeSet(key, set[key], &list); r != nil {
+		v := set[key]
+		if one, ok := v.(string); ok && !strings.HasSuffix(key, ".path") { // --set k=postgresql, as the flag reads a value that is no JSON (unified audit W24); a path names every step
+			v = []string{one}
+		}
+		if r := decodeSet(key, v, &list); r != nil {
 			return m, r
 		}
 		parts := strings.Split(key, ".")
