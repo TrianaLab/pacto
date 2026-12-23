@@ -469,6 +469,12 @@ func correctable(r *refusal.Refusal) bool {
 	if !ok || !generic && !template || !settablePath(r.Path) {
 		return false
 	}
+	if r.Code == refusal.ArgumentInvalid && r.Closest != "" && strings.HasPrefix(r.Path, "add_") {
+		// an entry the edit adds, refused with the value that fixes it (a
+		// name the contract already declares): the corrected call renames
+		// the caller's own entry (unified audit R5-35)
+		return true
+	}
 	if field {
 		return true
 	}

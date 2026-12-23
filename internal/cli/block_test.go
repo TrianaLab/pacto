@@ -368,9 +368,12 @@ func TestBlockPublishPlanFile(t *testing.T) {
 	if _, _, err := w.run(t, "plan", "service", "--start", "workload:invoices", "--registry", "r"); err == nil {
 		t.Fatal("planned a workload with no cluster")
 	}
-	if _, _, err := w.run(t, "publish", "service", "--start", "workload:invoices", "--registry", "r", "--intent", "sha256:i"); err == nil ||
-		!strings.Contains(err.Error(), "planning a workload reads the cluster: no kubeconfig") {
+	// a coded refusal whose next step points a context at a cluster, never retry (unified audit R5-35)
+	if _, _, err := w.run(t, "publish", "service", "--start", "workload:invoices", "--registry", "r", "--intent", "sha256:i"); !isCode(err, refusal.ClusterUnreachable) ||
+		!strings.Contains(err.Error(), "planning a workload reads the cluster, and no kubeconfig context reaches one: no kubeconfig") {
 		t.Fatal(err)
+	} else if r, _ := refusal.As(err); r.CLI != ClusterContextNext {
+		t.Fatal(r.CLI)
 	}
 }
 

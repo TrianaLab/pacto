@@ -242,3 +242,19 @@ func TestUnreadableRegistryNextKeepsTheCall(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 }
+
+// TestCorrectedCallRenamesTheAddedEntry (unified audit R5-35): a name the
+// contract already declares, refused at the entry the edit adds with the
+// free name as closest, corrects to the caller's call with that entry
+// renamed, the other entries and values kept.
+func TestCorrectedCallRenamesTheAddedEntry(t *testing.T) {
+	c := Change{Kind: KindService, Name: "orders", Registry: "reg.io/acme", Edit: &Edit{Set: map[string]any{"add_configuration_refs": []any{
+		map[string]any{"name": "cache", "ref": "redis"}, map[string]any{"name": "db", "ref": "postgresql", "values": map[string]any{"size": "large"}}}}}}
+	r := refusal.New(refusal.ArgumentInvalid, "add_configuration_refs[1].name", "the contract already declares db").WithClosest("db-2")
+	p := Plan{}
+	corrected(c, &p, r)
+	if !r.Corrected || !strings.Contains(r.MCP, `{"name":"db-2","ref":"postgresql","values":{"size":"large"}}`) || !strings.Contains(r.MCP, `{"name":"cache","ref":"redis"}`) ||
+		!strings.Contains(r.CLI, `"name":"db-2"`) || strings.Contains(r.MCP, `"name":"db",`) {
+		t.Fatalf("%+v", r)
+	}
+}

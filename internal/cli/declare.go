@@ -40,6 +40,10 @@ func signerFlags(f *pflag.FlagSet, req *app.DeclareRequest) {
 		"a YAML file with a key scoped to each cluster (default $"+app.TrustEnv+")")
 }
 
+// ClusterContextNext is the next step of a plan that reads a cluster no
+// kubeconfig context reaches.
+const ClusterContextNext = "point the current kubeconfig context at the hub (kubectl config use-context <hub>, or KUBECONFIG=<file>), then run the same command"
+
 // clusterDynamic is the kubeconfig client a plan reads the cluster with:
 // none without a registry (the plan is refused before any read), and none
 // when the client fails, unless need names the read that cannot go without.
@@ -50,7 +54,10 @@ func clusterDynamic(registry, need string) (dynamic.Interface, error) {
 	dyn, err := initDynamic()
 	switch {
 	case err != nil && need != "":
-		return nil, fmt.Errorf("%s reads the cluster: %w", need, err)
+		// a coded refusal with the step that fixes it (unified audit R5-35):
+		// with no cluster the read cannot run, so retrying never helps
+		return nil, refusal.New(refusal.ClusterUnreachable, "kubeconfig", need+" reads the cluster, and no kubeconfig context reaches one").
+			WithCause(err).WithCLI(ClusterContextNext)
 	case err != nil:
 		return nil, nil
 	}

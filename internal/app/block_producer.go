@@ -285,7 +285,7 @@ func memberNamed(members []delivery.ClusterJoinState, name string) (delivery.Clu
 // The next steps of a member a producer cannot resolve: the hub's member
 // list, read on the hub (the CLI) or as this server reads it (MCP).
 const (
-	memberListCLI = "pacto cluster list --context <hub> --registry <registry>, then plan again naming a member it lists"
+	memberListCLI = "pacto cluster list --context <hub> --registry " + refusal.RegistryPlaceholder + ", then plan again naming a member it lists"
 	memberListMCP = "pacto_fleet_clusters, then pacto_block_plan naming a member it lists"
 )
 
