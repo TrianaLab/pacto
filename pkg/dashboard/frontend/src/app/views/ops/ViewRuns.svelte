@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { RUN_PER, METRICS, ageWords } from '../../data/ax/reads.ts';
   // viewRuns(): the signed run records behind one Metrics figure, on get-stats-records. The server pages
   // and filters (a verdict, a bucket of the window); ?run= opens one record in the drawer.
   import PageHeader from '../../PageHeader.svelte';
@@ -11,9 +12,7 @@
   import Sw from '../../kit/Sw.svelte';
   import Copyable from '../../kit/Copyable.svelte';
   import { plural, withQ, pathOf, detailHref, pageParam, short, localStamp } from '../../kit/kit.ts';
-  import { RUN_PER, METRICS } from '../../data/api/ops.ts';
   import { metricLabel } from '../../data/metrics.ts';
-  import { ageWords } from '../../data/api/vulns.ts';
   import { verdictTone, type StatsRecords, type RunRecord } from './ops.ts';
   import type { Route } from '../../router.ts';
 

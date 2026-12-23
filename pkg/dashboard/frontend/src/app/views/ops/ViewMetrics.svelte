@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { windowWords, windowOf, windowSince } from '../../data/ax/reads.ts';
   // viewMetrics() with its postRender reframe (delivery outcomes first, the coverage charts in #m-fold), on
   // get-stats. Every figure is the server's: a bucket without records draws nothing, a figure the answer leaves out reads
   // Unknown, never 0. The Cost lens reads the OpenCost sources (fleet-cost).
@@ -19,7 +20,6 @@
   import { bucketLabels, hours, trendOf, deliveredOf, NO_DATA, type Stats } from './ops.ts';
   import type { Cost } from '../../data/api/ops.ts';
   import Lbx from '../../kit/Lbx.svelte';
-  import { windowWords, windowOf, windowSince } from '../../data/api/ops.ts';
 
   type Groups = NonNullable<FleetMapAnswer['groups']>;
   type Figs = { map: FleetMapAnswer | null; by: { team: Groups | null; environment: Groups | null; domain: Groups | null } };

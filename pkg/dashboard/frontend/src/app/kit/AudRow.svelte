@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { audWhen, actorShort, onBehalf, audKind, audObjHref, audSigOf, proposalHref, type AuditEvent, actWord, audVer, audWhere, outsidePlan, audObject } from '../data/ax/reads.ts';
   // audRow(): one Timeline row (#600 M16 phase 5), a sentence: who did what to which object, where and when ("alice
   // approved payments-service 2.2.0 · prod"), with its signature. The row expands to before and after (the version this
   // object had before, from the same list), the digest to copy, the code a refusal cites and the signature chain. mini:
@@ -7,7 +8,6 @@
   import Copyable from './Copyable.svelte';
   import { withQ, short } from './kit.ts';
   import { eventHref } from './drill.ts';
-  import { audWhen, actorShort, onBehalf, audKind, audObjHref, audSigOf, proposalHref, type AuditEvent, actWord, audVer, audWhere, outsidePlan, audObject } from '../data/api/audit.ts';
   // home: where the object lives when the caller knows it (an entity page's Audit log: every event is about that entity)
   // prev: the event before this one on the same object, for before and after
   let { e, mini = false, home = '', prev = null }: { e: AuditEvent; mini?: boolean; home?: string; prev?: AuditEvent | null } = $props();

@@ -1,11 +1,10 @@
 <script lang="ts">
+  import { verifyAudit, readAuditWide, sameDecision } from '../../data/ax/reads.ts';
   // audCard() with audNeighbours() and audZoomRefs(): one event zoomed in, its signature, what it refers to
   // and what refers to it, read from the log. Verify again asks the server to check the signature now.
   import Sw from '../../kit/Sw.svelte';
   import Term from '../../kit/Term.svelte';
   import { withQ, short } from '../../kit/kit.ts';
-  import { verifyAudit, readAuditWide } from '../../data/api/ops.ts';
-  import { sameDecision } from '../../data/api/audit.ts';
   import { eventHref } from '../../kit/drill.ts';
   import { audWhen, actorShort, audKind, kindWord, audObjHref, audSigOf, audRetireOf, audSupersededBy, type AuditEvent, actWord, audVer } from './ops.ts';
   let { e, wide, chainZ }: { e: AuditEvent; wide: AuditEvent[]; chainZ: boolean } = $props();

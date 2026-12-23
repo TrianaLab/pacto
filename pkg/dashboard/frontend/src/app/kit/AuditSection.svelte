@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { chainObjs, readAuditAbout, type AuditPage } from '../data/ax/reads.ts';
   // audSection() (frontend-01): a page's compact Audit log section about its objects only, an embedded Timeline (#600 M16): the newest three
   // events of get-audit (data/api/audit.ts readAuditAbout, read by the page's load), with its newest object's chain and the command folded
   // under one disclosure, so the section stays quiet beside the page (maintainer feedback 5, 2026-12-16). The
@@ -15,7 +16,6 @@
   import ChainOne from './ChainOne.svelte';
   import { plural, withQ } from './kit.ts';
   import { drill } from './drill.ts';
-  import { chainObjs, readAuditAbout, type AuditPage } from '../data/api/audit.ts';
   import { latest } from './resource.svelte.ts';
   let { page: given, objs, ref, label = objs[0] ?? ref, env = '', match = '', home = '', fold = false, read = false }: { page?: AuditPage | null; objs: string[]; ref: string; label?: string; env?: string; match?: string; home?: string; fold?: boolean; read?: boolean } = $props();
   const own = latest(() => (read ? readAuditAbout(objs, { env, match }) : null), () => `${objs.join(',')}\n${env}\n${match}`);

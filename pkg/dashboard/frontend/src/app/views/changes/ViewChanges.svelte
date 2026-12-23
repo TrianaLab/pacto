@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tallyOf, verdictOf, compareHref, COMPARE_VIEW, type Svc, type Rev, type Consumer, type EventKind } from '../../data/ax/reads.ts';
   import Refusal from '../../kit/Refusal.svelte';
   import { words } from '../../data/refusal.ts';
   // a server sentence names its keys in words outside Details (flow audit B6: "before asOf")
@@ -18,7 +19,6 @@
   import { detailHref, plural, withQ, pathOf, classWords, asOfText, shortHashes, limitWords, short } from '../../kit/kit.ts';
   import type { CodeSpec } from '../../ui.svelte.ts';
   import type { ProductImpact } from '../../../lib/api.ts';
-  import { tallyOf, verdictOf, compareHref, COMPARE_VIEW, type Svc, type Rev, type Consumer, type EventKind } from '../../data/api/changes.ts';
   import { changesLine, changeText, isBreaking, gateOf, svcTabs } from './changes.ts';
   import PendingDrafts from '../../kit/PendingDrafts.svelte';
 

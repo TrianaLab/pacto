@@ -10,19 +10,21 @@
   import Copyable from '../../kit/Copyable.svelte';
   import DelMenu from '../../kit/DelMenu.svelte';
   import { openDialog, closeDialog, toast } from '../../ui.svelte.ts';
-  import { api } from '../../../lib/api.ts';
   import { forget } from '../../data/core.ts';
   import { approveCommand, removeCommand } from '../../../lib/clusters.ts';
   import { memberDel } from './ops.ts';
-  import { canChange, PLATFORM } from '../../../lib/session.svelte.ts';
+  import { PLATFORM } from '../../../lib/session.svelte.ts';
+  import { canAct } from '../../data/facts.ts';
   import Refusal from '../../kit/Refusal.svelte';
   type Props = { name: string; uid: string; keyID: string; repo: string; pending: boolean; canApprove?: boolean; envs?: string[] };
   let { name, uid, keyID, repo, pending, canApprove: hub = true, envs = [] }: Props = $props();
-  // who may approve (flow audit C1): the hub's review and the one canChange check every page reads (team platform)
-  const canApprove = $derived(hub && canChange(PLATFORM));
+  // who may approve (flow audit C1, R6-01 RC02): the hub's review and the one permission per person, object and operation
+  // (canAct, fleetClusterApprove on team platform) every surface reads, Approve and Re-approve alike
+  const may = $derived(canAct(PLATFORM, 'fleetClusterApprove', name));
+  const canApprove = $derived(hub && may.allowed);
   const verb = $derived(pending ? 'Approve' : 'Re-approve');
   // R5-05 (RC02): a disabled control states why on itself (its title) as well as beside it, from the one sentence
-  const why = $derived(!canApprove ? (hub ? 'View only: a person on team platform approves members.' : "The hub's review does not let you approve members: a person it allows signs it.") : !pending ? `${name} is approved under the key its snapshot names. When its key rotates, it waits here for you to approve it again.` : '');
+  const why = $derived(!canApprove ? (hub ? may.why || 'View only: a person on team platform approves members.' : "The hub's review does not let you approve members: a person it allows signs it.") : !pending ? `${name} is approved under the key its snapshot names. When its key rotates, it waits here for you to approve it again.` : '');
   let busy = $state(false);
   let err = $state<{ code: string; message: string } | null>(null);
   async function approve() {

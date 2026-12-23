@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { AUD_KEYS } from '../../data/ax/reads.ts';
   // audChain(): one ChainOne per object, newest first, Only problems and j and k to jump between breaks.
   import PagedList from '../../kit/PagedList.svelte';
   import Term from '../../kit/Term.svelte';
@@ -6,7 +7,6 @@
   import ChainOne from '../../kit/ChainOne.svelte';
   import { chainObjs, type AuditEvent, type ChainObj } from './ops.ts';
   import type { Route } from '../../router.ts';
-  import { AUD_KEYS } from '../../data/api/ops.ts';
   let { events, more, route }: { events: AuditEvent[]; more: boolean; route: Route } = $props();
   const onlyP = $derived(route.query.get('problems') === '1');
   const isP = (e: AuditEvent) => !!e.dangling || e.verdict === 'invalid' || e.verdict === 'untrusted' || (!e.subject && e.verdict === 'unsigned');

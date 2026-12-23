@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { accountOf, withAccount, readClusters, audAbout, type Aud, readSources, crossplaneBare, readBlock, listBlocks, planBlock } from '../../data/ax/reads.ts';
   import Cli from '../../kit/Cli.svelte';
   import { send } from '../../data/write.ts';
   import { publishSigned } from '../../data/freshSignIn.ts';
@@ -8,8 +9,6 @@
   import Refusal from '../../kit/Refusal.svelte';
   import PlanFields from '../../kit/PlanFields.svelte';
   import { planFields, filled, refusalsOf } from '../../kit/planFields.ts';
-  import { accountOf, withAccount } from '../../data/api/identity.ts';
-  import { readClusters } from '../../data/api/fleet.ts';
   // The Crossplane inspector's provider management, producersPanel() (#600 M13c2, D-205), on the kernel:
   // one page of GET /api/block/list?kind=producer, each producer's install detail per member (GET /api/block/get?
   // detail=install: whether the member holds it, the cloud identity it runs under and the policy generated from the
@@ -26,9 +25,7 @@
   import { openDialog, toast, type CodeSpec } from '../../ui.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { forget } from '../../data/core.ts';
-  import { audAbout, type Aud } from '../../data/api/entity.ts';
-  import { readSources, crossplaneBare } from '../../data/api/ops.ts';
-  import { api, type BlockList, type BlockPlan } from '../../../lib/api.ts';
+  import type { BlockList, BlockPlan } from '../../../lib/api.ts';
   import type { components } from '../../../lib/generated/schema.ts';
   type Detail = components['schemas']['Block.InstallDetail'];
   type Ident = components['schemas']['Block.CloudIdentity'];
@@ -52,10 +49,10 @@
   let hub = $state('');
   let aud = $state<Aud | null>(null);
   $effect(() => {
-    api.blockList({ kind: 'producer' }).then((p) => {
+    listBlocks({ kind: 'producer' }).then((p) => {
       page = p;
       if (p.blocks?.length) void readCode(p.blocks);
-      for (const b of p.blocks ?? []) api.blockGet({ ref: b.ref, detail: 'install' }).then((d) => (det[b.name] = d.install ?? null), () => (det[b.name] = null));
+      for (const b of p.blocks ?? []) readBlock({ ref: b.ref, detail: 'install' }).then((d) => (det[b.name] = d.install ?? null), () => (det[b.name] = null));
       void audAbout((p.blocks ?? []).map((b) => `producer/${b.name}`), 'Crossplane').then((a) => (aud = a));
     }, (e) => { page = null; err = (e as Error)?.message || 'Pacto did not answer'; });
     readClusters().then((l) => { hub = l?.hub?.name ?? ''; cls = l ? [...new Set([l.hub?.name, ...(l.clusters ?? []).filter((c) => c.state === 'approved').map((c) => c.name)].filter((x): x is string => !!x))] : null; }, () => (cls = null));
@@ -68,7 +65,7 @@
   const fresh = (): Flow => ({ plan: null, refused: null, all: [], busy: false, done: null });
   async function planOf(f: Flow, change: Record<string, unknown>) {
     f.busy = true; f.plan = null; f.refused = null; f.all = []; f.done = null;
-    try { const p = await api.blockPlan(change as never); f.all = refusalsOf(p, null); const r = f.all[0]; if (r) f.refused = { code: r.code, message: r.message }; else f.plan = p; } catch (e) { f.refused = refusalOf(e); f.all = [f.refused]; } finally { f.busy = false; }
+    try { const p = await planBlock(change as never); f.all = refusalsOf(p, null); const r = f.all[0]; if (r) f.refused = { code: r.code, message: r.message }; else f.plan = p; } catch (e) { f.refused = refusalOf(e); f.all = [f.refused]; } finally { f.busy = false; }
   }
   async function publishOf(f: Flow, change: Record<string, unknown>) {
     if (!f.plan?.intentDigest) return;
@@ -118,7 +115,7 @@
     const d0 = det[x.name]; edType = d0?.package ? typeOf(d0.package, x.name) : ''; edCls = (d0?.clusters ?? []).map((c) => c.member); was = { type: edType, cls: [...edCls].sort().join() };
     openDialog({ kind: 'custom', label: mode === 'upgrade' ? `Upgrade ${x.name}` : `Edit producer ${x.name}`, body: dlg });
     if (mode === 'upgrade') void planOf(ed, $state.snapshot(edChange));
-    else if (x.ref) api.blockGet({ ref: x.ref, detail: 'code' }).then((d) => (published = d.declarations ?? ''), () => (published = ''));
+    else if (x.ref) readBlock({ ref: x.ref, detail: 'code' }).then((d) => (published = d.declarations ?? ''), () => (published = ''));
   }
   const verOf = (n: string) => det[n]?.version ?? '';
   // the upgrade plans again a moment after the package changes, so what it shows is always the plan of what is typed
@@ -126,7 +123,7 @@
   const replan = () => { ed.plan = null; clearTimeout(timer); timer = setTimeout(() => void planOf(ed, $state.snapshot(edChange)), 400); };
   // Code: every producer declaration as published (pacto block get --detail code), shown by the header's Code button
   async function readCode(blocks: NonNullable<BlockList['blocks']>) {
-    const texts = await Promise.all(blocks.map((b) => api.blockGet({ ref: b.ref, detail: 'code' }).then((d) => d.declarations ?? '', () => `# Pacto could not read ${b.ref}, so its declaration is unknown here.`).then((t) => `# ${b.ref}\n${t.trim()}`)));
+    const texts = await Promise.all(blocks.map((b) => readBlock({ ref: b.ref, detail: 'code' }).then((d) => d.declarations ?? '', () => `# Pacto could not read ${b.ref}, so its declaration is unknown here.`).then((t) => `# ${b.ref}\n${t.trim()}`)));
     code = { title: 'Producers', ref: 'producer', cmd: 'pacto block list --kind producer', mcp: 'pacto_block_list {"kind":"producer"}', files: [{ name: 'producers.yaml', kind: 'as published', text: texts.join('\n---\n') }] };
   }
   // one producer on one member: its state, the manifests at the govern level and what an agent does there

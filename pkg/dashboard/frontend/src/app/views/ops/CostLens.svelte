@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { COST_BY, costBy, type Cost, keyName } from '../../data/ax/reads.ts';
   // costLens(): who spends what, one group per currency, from the OpenCost sources (fleet-cost). Pacto never
   // converts or adds two currencies, and a figure no source reports is Unknown, never 0. The window is the address's (7,
   // 30 or 90 days); a source reports one figure per window, so spending over time is unknown.
@@ -9,8 +10,6 @@
   import AgentPrompt from '../../AgentPrompt.svelte';
   import { costSpec, promptOf } from '../../kit/prompts.ts';
   import { plural, withQ, pathOf, asOfText, money } from '../../kit/kit.ts';
-  import { COST_BY, costBy, type Cost } from '../../data/api/ops.ts';
-  import { keyName } from '../../data/api/findings.ts';
   import { scope, showTeams } from '../../kit/scope.ts';
   import type { Route } from '../../router.ts';
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { compareToken, type HistoryRead } from '../../data/ax/reads.ts';
   // historySection(): a contract's history at any length. The strip shows the whole span and brushes a
   // window; jump, the anchor chips and the filters narrow it; the window's revisions come grouped by major and minor,
   // newest first, a run of compatible patches folded, one page at a time. Then the compare of two revisions. Everything
@@ -8,7 +9,6 @@
   import CursorPager from '../../kit/CursorPager.svelte';
   import DrawStrip from './DrawStrip.svelte';
   import { fmt, plural, withQ, pathOf, q, G } from '../../kit/kit.ts';
-  import { compareToken, type HistoryRead } from '../../data/api/changes.ts';
   import type { HistoryWindow } from '../../../lib/api.ts';
   import { nav } from '../../ui.svelte.ts';
 

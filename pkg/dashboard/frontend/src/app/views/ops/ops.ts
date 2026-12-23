@@ -1,10 +1,11 @@
 // The ops area's logic (#600, phase M9): helpers the Metrics, run records, Audit log and Data sources pages share.
+import { AUD_KEYS, actWord, srcModel, KIND_OF, type SrcInst, type SrcKind, type SrcData } from '../../data/ax/reads.ts';
 import type { components } from '../../../lib/generated/schema';
 import { removal, type DelItem } from '../../kit/del.ts';
 import { SOURCE_MCP } from '../../kit/vocab.ts';
 import { localStamp } from '../../kit/kit.ts';
-import { AUD_KEYS } from '../../data/api/ops.ts';
-export type { Stats, StatsRecords, RunRecord, AuditPage, AuditEvent } from '../../data/api/ops.ts';
+
+export type { Stats, StatsRecords, RunRecord, AuditPage, AuditEvent } from '../../data/ax/reads.ts';
 
 type Bucket = components['schemas']['StatsBucket'];
 
@@ -51,13 +52,13 @@ export const verdictTone = (v?: string) => (v === 'clear' ? 'ok' : v === 'blocke
 
 // ── Audit log ──
 type Ev = import('../../data/api/audit.ts').AuditEvent;
-export { kindWord, audKind, actWord, audVer, audWhen, actorShort, onBehalf, audObjHref, audSigOf, chainObjs, type ChainObj } from '../../data/api/audit.ts';
-import { actWord } from '../../data/api/audit.ts';
+export { kindWord, audKind, actWord, audVer, audWhen, actorShort, onBehalf, audObjHref, audSigOf, chainObjs, type ChainObj } from '../../data/ax/reads.ts';
+
 // The AUD_ACTS colour groups for the volume strip.
 const ACT_GROUP: Record<string, string> = { published: 'pub', signed: 'pub', imported: 'pub', 'evidence recorded': 'pub', proposed: 'pub', exported: 'pub', 'SBOM attached': 'pub', 'scan attached': 'pub', 'VEX statement recorded': 'pub', approved: 'ok', promoted: 'ok', provisioned: 'ok', 'gate verdict': 'ok', operated: 'ok', 'exception approved': 'ok', restarted: 'ok', froze: 'warn', unfroze: 'ok', scaled: 'ok', 'rotated the secret of': 'ok', 'backed up': 'ok', restored: 'ok', 'rolled back': 'warn', waiting: 'warn', 'changed without a plan': 'warn', 'break-glass requested': 'warn', 'break-glass approved': 'warn', refused: 'err', retired: 'neutral', deleted: 'neutral', 'break-glass revoked': 'neutral', 'break-glass expired': 'neutral' };
 export const actGroup = (a?: string) => ACT_GROUP[actWord(a)] ?? 'neutral';
 export const AUD_GROUPS: [string, string][] = [['pub', 'published, signed, imported or evidence'], ['ok', 'approved, promoted or provisioned'], ['warn', 'waiting, emergency access or changed without a plan'], ['err', 'refused'], ['neutral', 'retired or deleted']];
-export { AUD_SIGS } from '../../data/api/audit.ts';
+export { AUD_SIGS } from '../../data/ax/reads.ts';
 // a time as a datetime-local field and the address hold it, on the reader's clock (U39)
 export const audIso = (d: Date) => localStamp(d.toISOString()).replace(' ', 'T');
 // An audit entry is never removed (#600 M13c2): the record it reports is retired, deprecated or superseded where it lives,
@@ -88,8 +89,8 @@ export function audFile(p: URLSearchParams, ext: string, now = new Date()): stri
 }
 
 // ── Data sources ── (the model lives with its read, so the frame's sidebar count reads it without a view)
-export { SRC_GROUPS, srcModel, srcConnected, type SrcInst, type SrcKind } from '../../data/api/ops.ts';
-import { srcModel, KIND_OF, type SrcInst, type SrcKind, type SrcData } from '../../data/api/ops.ts';
+export { SRC_GROUPS, srcModel, srcConnected, type SrcInst, type SrcKind } from '../../data/ax/reads.ts';
+
 // srcAgg(): a kind's instances in one line, its worst state and its newest read.
 export function srcAgg(k: SrcKind) {
   const c = (s: string) => k.I.filter((x) => x.st === s).length;

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { actorShort, loadCluster, type Aud, reasonWords, srcGap, foundClusters, clusterMembers, crossplaneBare, foundOf, clusterRows, listBlocks } from '../../data/ax/reads.ts';
   // srcHub(): one page around one diagram, Pacto in the middle and what it reads or applies around it, by
   // role. A node is a kind of source; one click zooms to its instances. Every state is the snapshot's: a kind no read
   // answers is not connected and an unreachable one is Unknown as of its last read. Touched by Pacto lists the objects
@@ -14,17 +15,11 @@
   import DelMenu from '../../kit/DelMenu.svelte';
   import { sourceDel, sourceOf, sourceEditHref } from './ops.ts';
   import { envHref } from '../../kit/kit.ts';
-  import { actorShort } from '../../data/api/audit.ts';
   import AuditSection from '../../kit/AuditSection.svelte';
-  import { loadCluster, type Aud } from '../../data/api/entity.ts';
   import type { CodeSpec } from '../../ui.svelte.ts';
   import { withQ, detailHref, plural, fmt } from '../../kit/kit.ts';
-  import { api } from '../../../lib/api.ts';
-  import { reasonWords } from '../../data/api/vulns.ts';
   import { zoomUnder, zoomOutKey, SRC_GROUPS, srcModel, srcAgg, srcConnected, srcTitle, srcSt, ago, type SrcKind } from './ops.ts';
-  import { srcGap, foundClusters, clusterMembers, crossplaneBare } from '../../data/api/ops.ts';
   import { figAttrs } from '../../data/figures.ts';
-  import { foundOf, clusterRows } from '../../data/api/sources.ts';
   import SrcRepos from './SrcRepos.svelte';
   import type { readSources, readEvidence } from '../../data/api/ops.ts';
   import type { Route } from '../../router.ts';
@@ -74,7 +69,7 @@
   type TN = { m: number; o: number };
   let touched = $state<{ all: TN; by: Record<string, TN>; whole: boolean } | null>(null);
   let counting = $state(true); // the touched read has not answered yet: its tab's count is still coming
-  $effect(() => { void api.blockList({ touched: true }).finally(() => (counting = false)).then((p) => {
+  $effect(() => { void listBlocks({ touched: true }).finally(() => (counting = false)).then((p) => {
     const by: Record<string, TN> = {}, all = { m: 0, o: 0 };
     for (const x of p.objects ?? []) { const k = (x as { cluster?: string }).cluster || ''; const t = (by[k] ||= { m: 0, o: 0 }); if (x.relation === 'observed') { t.o++; all.o++; } else { t.m++; all.m++; } }
     touched = { all, by, whole: !p.partial && !p.nextCursor };

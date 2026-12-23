@@ -1,11 +1,11 @@
 <script lang="ts">
+  import { audWhen, actorShort, kindWord, type AuditEvent, type ChainObj, actWord, audVer } from '../data/ax/reads.ts';
   // audChainOne(): one object's chain, its last revisions left to right, each addressed by its digest and
   // pointing to the one before; referrers hang below their subject, and a break says why. Every block and referrer opens
   // its record. The Audit log's Chain view draws one per object; an entity's Audit log draws its newest object's (max 3).
   // A referrer whose subject is not in the events read is drawn as a ghost: dangling (the server found no subject), else
   // hidden by the filters, or outside the view when the read stopped before the oldest events (window).
   import { plural, withQ, short } from './kit.ts';
-  import { audWhen, actorShort, kindWord, type AuditEvent, type ChainObj, actWord, audVer } from '../data/api/audit.ts';
   // mini: inside an entity's Audit log section, as audSection turns every data-ev into data-aev there, a block
   // or referrer opens its zoom card in the chain view, as one in the Chain view does
   // filtered: the read is narrowed by a filter (an entity's Audit log by its object), so a missing subject is first hidden

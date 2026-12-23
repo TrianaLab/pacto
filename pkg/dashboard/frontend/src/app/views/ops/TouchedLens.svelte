@@ -1,11 +1,12 @@
 <script lang="ts">
+  import { listBlocks } from '../../data/ax/reads.ts';
   // touchedBody(): how Pacto relates to each object it touches (managed, adopted, wrapped, observed), read
   // from GET /api/block/list?touched=true, one page. The search and the relation filter narrow the page in place. A read
   // that fails is unknown, never "nothing touched"; a partial page says a missing object is unknown.
   import { untrack } from 'svelte';
   import Fig from '../../kit/Fig.svelte';
   import Adopt from './Adopt.svelte';
-  import { api, type BlockList } from '../../../lib/api.ts';
+  import type { BlockList } from '../../../lib/api.ts';
   import { fmt, plural, withQ, pathOf } from '../../kit/kit.ts';
   import type { Route } from '../../router.ts';
   import { latest } from '../../kit/resource.svelte.ts';
@@ -15,7 +16,7 @@
   // the declared objects an adoption plans (pkg/block adoptionDocument): an observed one is adopted, an adopted one changes step or is released
   const ADOPTS = ['Application', 'Kustomization', 'HelmRelease'];
   const REL: [string, string, string][] = [['managed', 'Managed', 'Pacto created it and writes its labels'], ['adopted', 'Adopted', 'Pacto took ownership; labels written at adoption'], ['wrapped', 'Wrapped', 'rendered through a Composition; labels written when Pacto takes ownership'], ['observed', 'Observed', 'Pacto only reads it; never written']];
-  const read = latest<BlockList>(() => api.blockList({ touched: true }));
+  const read = latest<BlockList>(() => listBlocks({ touched: true }));
   const page = $derived(read.error ? null : read.value);
   const err = $derived(read.error ? whyText(read.error) : '');
   const rel = $derived(route.query.get('rel') || '');

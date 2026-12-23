@@ -1,11 +1,11 @@
 <script lang="ts">
+  import { suggest, suggestNow, remember, type Suggestion, type Svc } from '../../data/ax/reads.ts';
   // viewCheckChange() with chgItem(), chgGo() and its combobox handlers: one global entry to check a change.
   // Autocomplete over services and their revisions, keyboard first, recent services first, an empty state that says what
   // to type, no preselection. A name that resolved to no service (or to several) opens here with that name typed.
   import Crumb from '../../kit/Crumb.svelte';
   import PageHeader from '../../PageHeader.svelte';
   import { withQ, plural } from '../../kit/kit.ts';
-  import { suggest, suggestNow, remember, type Suggestion, type Svc } from '../../data/api/changes.ts';
   import { chgHref } from './changes.ts';
   import { latest } from '../../kit/resource.svelte.ts';
 

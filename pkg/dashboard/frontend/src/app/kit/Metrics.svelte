@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { readObjFigure, readObjLeadTime, type Metric } from '../data/ax/reads.ts';
   // metrics() (maintainer feedback 5, 2026-12-16): a page's quiet Metrics strip about its own object, the twin of its
   // Audit log section, in the same place on every page. Only the figures that fit the object, read from the run records
   // over the last 90 days with the definitions the Metrics page uses (round 3 W09, RC13: one name and one set per
@@ -11,7 +12,6 @@
   import { fmt } from './kit.ts';
   import { drill } from './drill.ts';
   import { latest } from './resource.svelte.ts';
-  import { readObjFigure, readObjLeadTime, type Metric } from '../data/api/ops.ts';
   import { frame } from '../data/frame.svelte.ts';
   import { metricLabel, metricSaid } from '../data/metrics.ts';
   // service: the service the records name; env: one environment (a Stage page passes both); services: a group's services

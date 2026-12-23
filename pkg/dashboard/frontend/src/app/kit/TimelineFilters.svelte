@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { kindWord, actWord, AUD_SIGS, type AuditEvent, type AuditPage, AUD_RANGES } from '../data/ax/reads.ts';
   import type { Snippet } from 'svelte';
   // timelineFilters() (#600 M16 phase 5): the Timeline's filter row. Who | Where | When (with Yesterday) and Search, with
   // registry, signature, object and action folded under More filters. Every filter writes the address, as the server reads
@@ -6,8 +7,6 @@
   import Lbx from './Lbx.svelte';
   import LbxChips from './LbxChips.svelte';
   import { fmt, withQ, pathOf } from './kit.ts';
-  import { kindWord, actWord, AUD_SIGS, type AuditEvent, type AuditPage } from '../data/api/audit.ts';
-  import { AUD_RANGES } from '../data/api/ops.ts';
   import { identity } from './human.ts';
   // events: the ones read, whose environments Where offers; pageKey: the list's page, reset by a new filter
   // extra: what the page adds under More filters (the Audit log's Chain view link)
