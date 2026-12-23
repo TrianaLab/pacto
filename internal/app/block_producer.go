@@ -94,7 +94,7 @@ func (pl producerPlanner) plan(ctx context.Context, c block.Change) (block.Plan,
 	}
 	p.Declarations = producerYAML(d)
 	p.IntentDigest = filesDigest(producerFiles(p))
-	if producerNeedsPerson(slices.Concat(head.Spec.Install, d.Spec.Install), members) {
+	if producerNeedsPerson(slices.Concat(head.Spec.Install, d.Spec.Install), members) || block.ProducerScopeChanged(head, d) {
 		p.NeedsPerson = []refusal.Code{refusal.ProducerNeedsPerson}
 	}
 	if provenance != nil {
