@@ -28,3 +28,18 @@ describe('bootParam', () => {
     expect(bad).toEqual([]);
   }, 30_000);
 });
+
+// RC52: ?as= is an identity only when it names a person of the demo; a page's own ?as= (Read as) is never one
+describe('boot.js identity', () => {
+  const pick = (hash: string) => {
+    const fn = BOOT.match(/function bootParam\(name\) \{[\s\S]*?\n  \}/)![0];
+    const sel = BOOT.match(/ {10}var PEOPLE = \[[\s\S]*?var as = storyMode[^\n]*\n/)![0];
+    const window: Record<string, unknown> = { location: { search: '', hash }, localStorage: { getItem: () => null } };
+    return runInNewContext(`${fn}; var storyMode = false; ${sel}; [as, window.__pactoAsIgnored || '']`, { window, URLSearchParams });
+  };
+  it.each([
+    ['#/sources/connect?as=static', ['alice', 'static']],
+    ['#/?as=pay-agent', ['pay-agent', '']],
+    ['#/settings?as=viewer', ['alice', 'viewer']],
+  ])('%s', (hash, want) => expect(pick(hash)).toEqual(want));
+});
