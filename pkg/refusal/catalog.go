@@ -450,6 +450,10 @@ const (
 	// that went through the most installations a read may.
 	FederationCycle         Code = "FederationCycle"
 	FederationDepthExceeded Code = "FederationDepthExceeded"
+	// BlockUndecodable: the registry answered with the artifact a reference
+	// pins, and it does not decode as a block of the kind its repository
+	// holds (unified audit W23): never a registry or credentials problem.
+	BlockUndecodable Code = "BlockUndecodable"
 
 	// Info family: notes a value check reports beside its refusals.
 	AllowedListUnchecked        Code = "ALLOWED_LIST_UNCHECKED"
@@ -912,6 +916,7 @@ var catalog = []Entry{
 	{Code: ToolNotGranted, Family: FamilyCall, Meaning: "Pacto checked the agent-access grant the operator applied from OCI and it names the caller without the tool", Next: "call a tool the grant lists, or a person widens its tools: pacto block plan agent-access, then publishes it", MCP: "pacto_block_plan with {\"kind\": \"agent-access\"}, published by a person"},
 	{Code: FederationCycle, Family: FamilyCall, Meaning: "Pacto checked the installations a federated read went through and this installation is already on its path", Next: "remove the pacto-installation source that points back up the federation", MCP: "pacto_fleet_status"},
 	{Code: FederationDepthExceeded, Family: FamilyCall, Meaning: "Pacto checked how many installations a federated read went through and it reached the most a read may", Next: "read the deeper installation from a parent closer to it", MCP: "pacto_fleet_status"},
+	{Code: BlockUndecodable, Family: FamilyCall, Meaning: "The registry answered with the artifact the reference names, and it does not decode as a block of the kind its repository holds", Next: "pacto block list --kind <kind> --registry " + RegistryPlaceholder + ", then read a row it answers", MCP: `pacto_block_list {"kind":"<kind>"}`},
 	// info
 	{Code: AllowedListUnchecked, Family: FamilyInfo, Meaning: "Pacto checked for the installation list a field names and read none: the Stage gate checks the value against the list of the installation each environment targets", Next: "nothing to do before publishing: the Stage gate checks this value against the allowed list of the installation each environment targets before the change reaches it, and refuses a value the list lacks; ask the platform team which values it allows", MCP: "pacto_check", Sentence: "This value is not checked here against your platform's allowed list; each environment checks it before the change reaches it. Ask the platform team which values it allows if you are unsure"},
 	{Code: DependencyOfferingUnchecked, Family: FamilyInfo, Meaning: "Pacto checked the configuration a field names and could not resolve it, so whether it provides the offering the field asks for is unknown", Next: "resolve the configuration's ref, then pacto validate --closure", MCP: "pacto_check"},

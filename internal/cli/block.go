@@ -310,20 +310,18 @@ kind's own document, with no registry.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			k := d.blockKernel(svc)
-			ref := args[0]
-			if registry != "" && !strings.Contains(ref, "@") {
-				// A detail of kind/name reads its newest published version,
-				// as the block itself does, never a refusal that names this
-				// very call again (unified audit V20).
-				if r, err := k.RefOf(cmd.Context(), registry, ref); err == nil && r.Digest != "" {
-					ref = r.String()
-				}
-			}
-			if done, err := g.readDetail(cmd, v, svc, d, ref); done || err != nil {
-				return err
-			}
+			// kind/name reads its newest published version for every detail,
+			// as pacto_block_get does, with or without --registry (unified
+			// audit V20, W24 level 5): a lookup that fails is its own refusal.
 			r, err := k.RefOf(cmd.Context(), registry, args[0])
 			if err != nil {
+				return err
+			}
+			ref := args[0]
+			if r.Digest != "" {
+				ref = r.String()
+			}
+			if done, err := g.readDetail(cmd, v, svc, d, ref); done || err != nil {
 				return err
 			}
 			b, idx, err := k.Get(cmd.Context(), r)

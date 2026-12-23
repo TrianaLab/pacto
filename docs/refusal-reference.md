@@ -357,6 +357,7 @@ These codes say Pacto could not finish a call; a call that fails may or may not 
 | `ToolNotGranted` | Pacto checked the agent-access grant the operator applied from OCI and it names the caller without the tool | call a tool the grant lists, or a person widens its tools: pacto block plan agent-access, then publishes it | `pacto_block_plan with {"kind": "agent-access"}, published by a person` |
 | `FederationCycle` | Pacto checked the installations a federated read went through and this installation is already on its path | remove the pacto-installation source that points back up the federation | `pacto_fleet_status` |
 | `FederationDepthExceeded` | Pacto checked how many installations a federated read went through and it reached the most a read may | read the deeper installation from a parent closer to it | `pacto_fleet_status` |
+| `BlockUndecodable` | The registry answered with the artifact the reference names, and it does not decode as a block of the kind its repository holds | `pacto block list --kind <kind> --registry <host/path>, then read a row it answers` | `pacto_block_list {"kind":"<kind>"}` |
 
 ## Notes Pacto reports
 

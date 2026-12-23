@@ -2,9 +2,11 @@ package app
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/oci"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/signing"
@@ -25,6 +27,7 @@ func TestSeedDeclarationListsEveryInstallationKind(t *testing.T) {
 		if err != nil || len(page.Blocks) != 1 || page.Blocks[0].Name != name {
 			t.Fatalf("%s: %+v %v", kind, page, err)
 		}
+		listedRowIsReadable(t, e, k, page.Blocks[0])
 	}
 	if err := e.svc.SeedDeclaration(t.Context(), signer, block.KindService, e.registry, "x", "a: 1\n"); err == nil {
 		t.Fatal("a service is no installation document")
@@ -132,5 +135,43 @@ func ladderPublished(t *testing.T, e *settingsEnv, publish func(BlockCaller, blo
 	stale.Gates = gates // planned as if no map were published
 	if _, err := publish(stale, ladder); codeOf(err) != refusal.VersionConflict {
 		t.Fatalf("a map published over one the plan did not read: %v", err)
+	}
+}
+
+// listedRowIsReadable: every row a listing answers is read by pacto block
+// get, by its pinned reference and by kind/name, through the reader the
+// listing and the planner use (unified audit W23): never refused as an
+// unreadable registry.
+func listedRowIsReadable(t *testing.T, e *settingsEnv, k *block.Kernel, row block.Block) {
+	t.Helper()
+	ctx := WithBlockCaller(t.Context(), e.person)
+	r, err := k.RefOf(ctx, e.registry, string(row.Kind)+"/"+row.Name)
+	if err != nil || r != row.Ref {
+		t.Fatalf("%s/%s resolves to %+v: %v", row.Kind, row.Name, r, err)
+	}
+	b, _, err := k.Get(ctx, r)
+	if err != nil || b.Kind != row.Kind || b.Name != row.Name || b.Values()["seeded"] != true {
+		t.Fatalf("pacto block get %s/%s: %+v %v", row.Kind, row.Name, b, err)
+	}
+}
+
+// TestGetRefusesAnUndecodableDeclarationAsSuch: an artifact in an
+// installation repository that is no declaration of its kind is
+// BlockUndecodable, naming the listing of that kind, never
+// RegistryUnreadable with a registry and credentials hint.
+func TestGetRefusesAnUndecodableDeclarationAsSuch(t *testing.T) {
+	e := newSettingsEnv(t)
+	signer := signing.Keyed(newKeypair(t), "")
+	wrong := stageStore(e.registry, "staging")
+	wrong.kind = string(block.KindPolicy) // a gate written where the Stages live declares the wrong kind
+	tag, dgst, err := e.svc.writeDeclaration(t.Context(), signer, wrong, "", delivery.SettingsDeclaration{Values: "seeded: true\n"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := WithBlockCaller(t.Context(), e.person)
+	_, _, err = e.svc.BlockKernel().Get(ctx, block.Ref{Repo: wrong.repo, Version: tag, Digest: dgst})
+	re, ok := refusal.As(err)
+	if !ok || re.Code != refusal.BlockUndecodable || !strings.Contains(re.CLI, "--kind stage --registry "+e.registry) {
+		t.Fatalf("%v", err)
 	}
 }
