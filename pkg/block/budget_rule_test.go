@@ -4,7 +4,9 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
@@ -89,5 +91,28 @@ func TestMessageCarriesTheEstimate(t *testing.T) {
 func TestAgentFromContext(t *testing.T) {
 	if agentOf(context.Background()) || !agentOf(WithAgent(context.Background())) {
 		t.Fatal("agentOf")
+	}
+}
+
+// TestAdmitBudgetRefusesWhatNoOneConfirms: at admission an agent's plan
+// past the ceiling is refused, a person's under mode warn passes (their
+// approval confirmed it), and held claims nobody read count as unknown.
+func TestAdmitBudgetRefusesWhatNoOneConfirms(t *testing.T) {
+	small := []Claim{{Adapter: "pg", Class: "small", Cost: producer.Cost{Classes: map[string]producer.ClassPrice{"small": {Monthly: 8, Currency: "USD"}}}}}
+	held := []Claim{}
+	if rs, e := AdmitBudget(held, small, ceiling(0, BudgetWarn), true, time.Now()); len(rs) != 1 || rs[0].Code != refusal.BudgetExceeded || e.Monthly != 8 {
+		t.Fatalf("agent: %v %+v", codesOf(rs), e)
+	}
+	if rs, _ := AdmitBudget(held, small, ceiling(0, BudgetWarn), false, time.Now()); len(rs) != 0 {
+		t.Fatalf("person under warn: %v", codesOf(rs))
+	}
+	if rs, _ := AdmitBudget(held, small, ceiling(0, BudgetRefuse), false, time.Now()); len(rs) != 1 || rs[0].Code != refusal.BudgetExceeded {
+		t.Fatalf("person under refuse: %v", codesOf(rs))
+	}
+	if rs, e := AdmitBudget(nil, small, ceiling(100, BudgetWarn), true, time.Now()); len(rs) != 1 || len(e.Unknown) != 1 {
+		t.Fatalf("held claims not read: %v %+v", codesOf(rs), e)
+	}
+	if rs, _ := AdmitBudget(nil, small, Budget{}, true, time.Now()); len(rs) != 0 {
+		t.Fatalf("no ceiling: %v", codesOf(rs))
 	}
 }

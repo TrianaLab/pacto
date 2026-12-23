@@ -32,10 +32,7 @@ func budgetRule(ctx context.Context, f Facts, b Block, e *Edit) ([]refusal.Refus
 		return nil, nil, nil
 	}
 	bud := f.Trust.Budget
-	est := EstimateClaims(append(slices.Clone(f.Claims), plannedClaims(b, e)...), bud.Currency, time.Now())
-	if f.Claims == nil {
-		est.Unknown = append(est.Unknown, "installation: the claims it holds were not read")
-	}
+	est := estimateOver(f.Claims, plannedClaims(b, e), bud, time.Now())
 	agent := agentOf(ctx)
 	var refused []refusal.Refusal
 	var held []Note
@@ -47,6 +44,32 @@ func budgetRule(ctx context.Context, f Facts, b Block, e *Edit) ([]refusal.Refus
 		refused = append(refused, r)
 	}
 	return refused, held, &est
+}
+
+// AdmitBudget is the budget rule where a signed plan reaches the cluster:
+// what budget b refuses of the planned claims on top of held (nil: not
+// read, an unknown cost), keeping only what no one confirms there. Every
+// refusal for an agent; for a person only BudgetExceeded under mode refuse,
+// since their approval already confirmed the rest.
+func AdmitBudget(held, planned []Claim, b Budget, agent bool, today time.Time) ([]refusal.Refusal, Estimate) {
+	est := estimateOver(held, planned, b, today)
+	var out []refusal.Refusal
+	for _, r := range budgetRefusals(est, b, agent) {
+		if !confirmable(r.Code, b, agent) {
+			out = append(out, r)
+		}
+	}
+	return out, est
+}
+
+// estimateOver is the estimate of planned on top of held in b's currency;
+// held nil is claims nobody read, which counts as an unknown cost.
+func estimateOver(held, planned []Claim, b Budget, today time.Time) Estimate {
+	est := EstimateClaims(append(slices.Clone(held), planned...), b.Currency, today)
+	if held == nil {
+		est.Unknown = append(est.Unknown, "installation: the claims it holds were not read")
+	}
+	return est
 }
 
 // plannedClaims are the instances e plans of offering b: one per

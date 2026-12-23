@@ -1347,7 +1347,7 @@ rows:
     mcp: BudgetExceeded
     check: n/a
     plan: BudgetExceeded
-    admission: "pending: provision intent signed by an agent identity, carried to X1"
+    admission: BudgetExceeded
     after_apply: n/a
     kind: n/a
   - name: leaves the free allowance
@@ -1369,6 +1369,6 @@ rows:
     mcp: BudgetExceeded
     check: n/a
     plan: BudgetExceeded
-    admission: "pending: provision intent signed by an agent identity, carried to X1"
+    admission: BudgetExceeded
     after_apply: n/a
     kind: n/a

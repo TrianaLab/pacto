@@ -34,6 +34,7 @@ import (
 
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/crossplaneadapter"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/settingsdecl"
+	"github.com/trianalab/pacto/v5/pkg/block"
 	core "github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/flagx"
 	"github.com/trianalab/pacto/v5/pkg/kubecluster"
@@ -73,6 +74,13 @@ func run(args []string) error {
 	approvers := fs.String("approver-policy-configmap", "",
 		"The ConfigMap (namespace/name) naming the approver signers a child Pacto installation's settings declaration "+
 			"must verify under before it seeds the child's chart values. Empty: a published declaration is refused.")
+	var budget block.Budget
+	fs.Func("budget", "The installation's monthly ceiling as JSON ({monthly, currency, mode}): an agent's intent past it "+
+		"writes nothing. Empty: no ceiling.", func(v string) error {
+		t, err := block.ParseTrust([]byte("budget: " + v)) // the trust list's own reader validates and defaults it
+		budget = t.Budget
+		return err
+	})
 	zopts := zap.Options{}
 	zopts.BindFlags(fs)
 	if err := fs.Parse(args); err != nil {
@@ -131,7 +139,7 @@ func run(args []string) error {
 		Client:    kube,
 		Namespace: *namespace, State: *state, Pull: reg.Pull, EvidenceURL: *evidenceURL, Key: key, KeyID: keyID,
 		Settings: seedSettings(kube, *approvers, hosts), SecretApprover: secretApprover(kube, *approvers, hosts),
-		Interval: *interval, Log: log}
+		Budget: budget, Interval: *interval, Log: log}
 	return r.Start(ctx)
 }
 
