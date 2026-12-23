@@ -42,7 +42,7 @@ export function resolveOwner(o: Owned | null | undefined): Owner {
 // ── one URL shape and one role word for every team and person (R4-23, RC38) ──
 // Every link to a team or a person is built here, so a team page and a person page have one address whatever links them
 // (identity.test.ts fails a '#/teams/' or '#/people/' written anywhere else); a team nobody is named opens Home's
-// unowned lens, a person is their identity, trimmed and lower-cased (alice@example.com and Alice@Example.com are one page).
+// unowned lens, a person is their identity, trimmed and lower-cased (an address in any letter case is one page).
 export const teamHref = (t: string | null | undefined): string => { const n = (t ?? '').trim(); return !n || n === '(no owner)' ? '#/?group=team&lens=unowned' : `#/teams/${encodeURIComponent(n)}`; };
 export const personHref = (id: string): string => `#/people/${encodeURIComponent(id.trim().toLowerCase())}`;
 // the role a person holds in a team, in one word set (TeamCard and the person page said 'leads the team' and 'directly
