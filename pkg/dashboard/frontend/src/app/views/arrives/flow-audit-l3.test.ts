@@ -143,6 +143,21 @@ describe('the environment form (B10)', () => {
     expect(why()).toBe('Pick when it expires.');
   });
 
+  // R7-23 (RC69), the property over every door: + New environment, a ladder's + and a step's + open the one form with the
+  // same option set, the position included; an empty temporary form adds nothing to Review
+  it.each([['+ New environment', {}], ["a ladder's +", { lid: 'main', at: 2 }], ["a step's +", { lid: 'main', at: 1 }]])('R7-23: %s opens the one form, the position a field of it', async (_door, at) => {
+    const map = { rungs: [], ladders: [], gates: [], asOf: '', completeness: 'complete' };
+    const draft = { envs: [{ id: 'test', name: 'test' }, { id: 'prod', name: 'prod' }], ladders: [{ id: 'main', name: 'main', path: ['test', 'prod'] }] };
+    apps.push(mount(EnvCreate, { target: document.body, props: { map: map as never, draft: draft as never, onedit: () => {}, ...at } }));
+    await settle();
+    expect([...document.querySelectorAll<HTMLInputElement>('[data-envc-life]')].map((i) => i.value)).toEqual(['persistent', 'temporary']);
+    const where = document.querySelector<HTMLSelectElement>('[data-envc-where]')!;
+    expect([...where.options].map((o) => o.textContent)).toEqual(['Beside the ladders, no step yet', 'On main, before test', 'On main, between test and prod', 'On main, after prod']);
+    expect(where.value).toBe('lid' in at ? `main|${(at as { at: number }).at}` : '');
+    document.querySelector<HTMLInputElement>('[data-envc-life="temporary"]')!.click(); flushSync();
+    expect(document.querySelector('[data-cf-review]')!.textContent, 'nothing added yet').not.toMatch(/\(1\)/);
+  });
+
   it('is the same form to change a temporary environment, planning its new expiry', async () => {
     vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [{ label: 'payments' }], total: 1 } as never);
     const plan = vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', declarations: '', intentDigest: 'sha256:p' } as never);
