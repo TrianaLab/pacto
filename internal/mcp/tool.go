@@ -238,7 +238,7 @@ func namedTool(res *mcpsdk.CallToolResult, t *mcpsdk.Tool, args map[string]any) 
 
 // askPerson is the value sameCall puts on the argument a call left out:
 // one the agent never invents.
-const askPerson = "<ask the person>"
+const askPerson = refusal.AskPerson
 
 // sameCall is r with its MCP next step the call of t the agent made (args),
 // with only the argument r's path names added, when the call left it out
@@ -309,9 +309,7 @@ func sameAsRefused(next, tool string, args map[string]any) bool {
 }
 
 // argOf is the tool argument a CLI flag path names: --sign-key is sign_key.
-func argOf(path string) string {
-	return strings.ReplaceAll(strings.TrimPrefix(path, "--"), "-", "_")
-}
+func argOf(path string) string { return refusal.ArgOf(path) }
 
 // callWith is the call of tool with args plus arg set to askPerson.
 func callWith(tool string, args map[string]any, arg string) string {
@@ -319,10 +317,7 @@ func callWith(tool string, args map[string]any, arg string) string {
 	if call == nil {
 		call = map[string]any{}
 	}
-	call[arg] = askPerson
-	if arg == "registry" {
-		call[arg] = refusal.RegistryPlaceholder // the one placeholder of a registry on every surface
-	}
+	call[arg] = refusal.Placeholder(arg) // the same placeholder the CLI's corrected command puts there
 	var b strings.Builder
 	enc := json.NewEncoder(&b)
 	enc.SetEscapeHTML(false) // the placeholder reads as written

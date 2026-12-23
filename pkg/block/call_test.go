@@ -20,8 +20,9 @@ func TestCorrectedNextIsTheCallersOwnCall(t *testing.T) {
 		p := Plan{Refusals: []refusal.Refusal{*r}}
 		corrected(c, &p, &p.Refusals[0])
 		got := p.Refusals[0]
-		if code == refusal.ParameterNotDeclared {
-			// a field the block does not declare is removed from the call, never set again (unified audit R4-37)
+		if code == refusal.ParameterNotDeclared || code == refusal.ParameterSensitive {
+			// a field the block does not declare, or a literal on a sensitive one, is removed
+			// from the call, never set again (unified audit R4-37, R5-35)
 			if !got.Corrected || strings.Contains(got.CLI, "ladders") || strings.Contains(got.MCP, `"ladders"`) {
 				t.Errorf("%s: %+v", code, got)
 			}
@@ -197,8 +198,10 @@ func TestCorrectedCallEchoesNoCredential(t *testing.T) {
 	if !got.Corrected || strings.Contains(got.MCP, `"configurations[secrets]`) || !strings.Contains(got.MCP, `"remoteRef":"<value>"`) {
 		t.Fatalf("not corrected inside the entry: %+v", got)
 	}
-	if !strings.Contains(got.MCP, `"apiKey":{"secretKeyRef":{"key":"<key>","name":"<secret>"}}`) {
-		t.Errorf("a secret-typed literal is not a Secret reference: %s", got.MCP)
+	// the refused key is never set again, neither the literal nor a
+	// placeholder reference the check refuses the same way (R5-35)
+	if strings.Contains(got.MCP, `"apiKey"`) || strings.Contains(got.CLI, "apiKey") || !strings.Contains(got.Message, "ask the person which Secret holds configurations[secrets].values.apiKey") {
+		t.Errorf("a secret-typed literal's key is set again: %+v", got)
 	}
 	for _, s := range []string{"sk_live_abcdef123456", "hunter2unshaped", "literal-on-writeonly"} {
 		if strings.Contains(got.MCP+got.CLI+got.Text()+got.MCPText(), s) {

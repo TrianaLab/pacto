@@ -1539,7 +1539,9 @@ func prepareDecision(p block.Plan, preview bool) string {
 	for i, c := range p.NeedsPerson {
 		codes[i] = string(c)
 	}
-	run := "pacto block publish " + string(p.Kind) + "/" + p.Name + " with the plan's arguments and --intent " + p.IntentDigest
+	// the one command a person publishes a held plan with, never a name and
+	// --intent alone, which plans a different change (unified audit R5-35)
+	run := refusal.PersonPublishCommand + " over plans[0] of this answer saved as plan.json"
 	if preview { // the person tries what the agent asked to try (cold test r14)
 		run = "pacto block preview --plan plan.json over plans[0] of this answer saved as plan.json"
 	}
