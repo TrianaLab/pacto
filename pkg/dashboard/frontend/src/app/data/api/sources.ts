@@ -3,7 +3,7 @@
 // read from, with its one home and its one verb: a cluster is joined from Add a cluster, an offering accepted from Build's
 // New offering. Data sources, Add a cluster, a source's page and Adopt read it, so no page lists a found item a second
 // time under another verb.
-import { foundClusters } from './ops.ts';
+import { foundClusters, clusterMembers } from './ops.ts';
 import { cfAcceptHref } from './arrives.ts';
 import { withQ } from '../../kit/kit.ts';
 
@@ -15,4 +15,16 @@ export function foundOf(CL: Clusters, offerings: readonly { n: string; src?: str
   for (const c of foundClusters(CL)) { const name = c.displayName || c.name; add({ kind: 'cluster', name, where: c.source, home: withQ('#/sources/add-cluster', { how: 'found', cl: name, from: c.source === 'flux' ? 'flux' : '' }), verb: 'Join' }); }
   for (const o of offerings ?? []) if (o.prov !== 'declared') add({ kind: 'offering', name: o.n, where: o.src ?? '', home: cfAcceptHref('offer', o.n), verb: 'Accept' });
   return out;
+}
+
+// clusterRows (R4-08, R4-33, RC37): every cluster once, from the one clusters read, with what it is (the hub, a member, or
+// found and not joined yet), where Pacto read it and its one home: a member's page, or Add a cluster for a found one. The
+// Clusters tab lists these rows and counts them, so a tab and a card never count clusters two ways.
+export type ClusterRow = { name: string; kind: 'hub' | 'member' | 'found'; source: string; home: string; uid?: string };
+export function clusterRows(CL: Clusters, pageOf: (name: string) => string): ClusterRow[] | null {
+  if (!CL) return null;
+  const rows: ClusterRow[] = [{ name: CL.hub.name || 'hub', kind: 'hub', source: 'the hub', home: pageOf(CL.hub.name || 'hub') }];
+  for (const c of clusterMembers(CL)) rows.push({ name: c.name || c.uid, kind: 'member', source: 'cluster join', home: pageOf(c.name || c.uid), uid: c.uid });
+  for (const f of foundOf(CL).filter((x) => x.kind === 'cluster')) rows.push({ name: f.name, kind: 'found', source: f.where, home: f.home });
+  return rows;
 }

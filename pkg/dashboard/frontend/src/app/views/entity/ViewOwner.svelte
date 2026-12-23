@@ -22,6 +22,8 @@
   import type { OwnerModel } from '../../data/api/entity.ts';
   import { att as attStore, attentionOf, readInput, teamLabel, type AttInput } from '../../data/attention.svelte.ts';
   import { ownerKey } from '../../kit/scope.ts';
+  import { serviceSeverity } from '../../data/figures.ts';
+  import { svcOf } from '../../data/api/findings.ts';
   import { live } from '../../../lib/live.svelte.ts';
   let { m }: { m: OwnerModel } = $props();
   // the outside system an owner external/<identity> is the vendor of (fleet ExternalVendor, U43)
@@ -31,11 +33,14 @@
   const tk = $derived(m.key.includes(':') ? m.key : ownerKey(m.name));
   $effect(() => { void live.tick; const k = tk; let gone = false; readInput({ scope: 'teams', teams: k }, teamLabel([m.name])).then((i) => { if (!gone) tin = i; }, () => {}); return () => { gone = true; }; });
   const T = $derived(tin && attentionOf({ ...tin, acted: new Set(attStore.acted) }));
+  // R4-08 (RC12): the verdict and the drawing's centre count services by their worst open finding, as the map marks them
+  const sev = $derived(serviceSeverity(tin?.known?.fix === false ? null : tin?.findings, svcOf));
   // the Problems fold never repeats a problem the to do rail shows
   const rest = $derived.by(() => { const shown = new Set((T?.fix ?? []).flatMap((x) => (x.finding ? [x.finding.pk] : []))); return m.problems.filter((x) => !shown.has(x.pk)); });
   // the fold's count is the problems beyond the to do list, of the team's total the server answered (never a page's length)
-  const beyond = $derived(rest.length + Math.max(0, m.problemsTotal - m.problems.length));
-  const foldSum = $derived(rest.length < m.problems.length ? `${beyond} of ${plural(m.problemsTotal, 'problem')} beyond the to do list, worst first` : `${plural(m.problemsTotal, 'problem')}, worst first`);
+  // R4-08 (RC12): the count is the rows the fold lists; what the server did not list is said apart, never added in
+  const unlisted = $derived(Math.max(0, m.problemsTotal - m.problems.length));
+  const foldSum = $derived((rest.length < m.problems.length ? `${plural(rest.length, 'problem')} beyond the to do list, worst first` : `${plural(rest.length, 'problem')}, worst first`) + (unlisted ? `; ${unlisted} more past the first ${m.problems.length} are not listed` : ''));
   const p = $derived(q());
   const sq = $derived((p.get('tq') || '').toLowerCase()), sf = $derived(p.get('ts') || ''), grp = $derived(p.get('tg') || 'domain');
   const list = $derived(m.services.filter((v) => (!sq || v.name.includes(sq)) && (!sf || (sf === 'problems' ? v.state === 'err' || v.state === 'warn' : v.state === sf))));
@@ -55,7 +60,7 @@
   // one unknown bucket per side (#600 M16 phase 11): every caller or callee with no owner is one 'Owner unknown' node
   type Rl = { owner?: string; label?: string; dependencies?: number };
   const merged = (L: Rl[]) => { const unk = L.filter((l) => !l.owner), n = unk.reduce((a, l) => a + (l.dependencies ?? 0), 0); return [...L.filter((l) => l.owner).map(tn), ...(unk.length ? [{ label: 'Owner unknown', sub: 'no owner declared', tone: 'unknown', edge: { label: plural(n, 'call') } }] : [])]; };
-  const spec = $derived({ center: { label: m.name, sub: `${m.servicesTotal} services · ✕ ${m.err} ▲ ${m.warn}`, tone: m.err ? 'err' : 'accent', ent: 'team:' + m.name }, lt: 'Teams that call it', rt: 'It depends on', left: merged(rel?.callers ?? []).slice(0, 6), right: merged(rel?.callees ?? []).slice(0, 6) });
+  const spec = $derived({ center: { label: m.name, sub: sev ? `${m.servicesTotal} services · ✕ ${sev.err} ▲ ${sev.warn}` : `${m.servicesTotal} services`, tone: sev?.err ? 'err' : 'accent', ent: 'team:' + m.name }, lt: 'Teams that call it', rt: 'It depends on', left: merged(rel?.callers ?? []).slice(0, 6), right: merged(rel?.callees ?? []).slice(0, 6) });
   // the inbox order: a raise of autonomy first, then a placement to confirm, then every other held change
   const RANKT = (t: string) => (/\/autonomy(-ramp)?$/.test(t) ? 0 : /\/promote$/.test(t) ? 1 : 2);
   const pending = $derived((m.team?.pending ?? []).slice().sort((a, b) => RANKT(a.type) - RANKT(b.type)));
@@ -65,7 +70,7 @@
 <Crumb parts={[[m.name]]} />
 <!-- an owner team external/<identity> is the vendor of an outside system, no team here (U43): it names the system and is no
      owner a change goes to -->
-<PageHeader title={vendorOf ? m.name : `Team ${m.name}`} asOf={m.meta.asOf} code={m.code} verdict={problemsSaid(m.err, m.warn)}>{#snippet sub()}{plural(m.servicesTotal, 'service')}{#each m.domains as d, i (d)}{i ? ', ' : ' · '}<a href={detailHref('dom', d)}>{d}</a>{/each}{/snippet}</PageHeader>
+<PageHeader title={vendorOf ? m.name : `Team ${m.name}`} asOf={m.meta.asOf} code={m.code} verdict={sev ? problemsSaid(sev.err, sev.warn) : 'Reading its open problems…'}>{#snippet sub()}{plural(m.servicesTotal, 'service')}{#each m.domains as d, i (d)}{i ? ', ' : ' · '}<a href={detailHref('dom', d)}>{d}</a>{/each}{/snippet}</PageHeader>
 <!-- round 3 W03 (RC02): "Ask for access" lands here naming what was asked for and how to ask -->
 {#if p.get('ask')}<p class="callout info" role="status" data-team-ask={p.get('ask')}>You asked for access to {p.get('ask')}. Team {m.name} grants it: its members and contact line are below.</p>{/if}
 

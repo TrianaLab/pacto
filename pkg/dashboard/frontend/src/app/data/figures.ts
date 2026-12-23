@@ -95,3 +95,17 @@ export function coverageSaid(coverage: number | null | undefined, partial: boole
   if (coverage == null) return 'observed coverage unknown';
   return partial ? `observed coverage unknown: part of the fleet could not be read (${coverage}% of what was read)` : `${coverage}% observed coverage`;
 }
+
+// serviceSeverity (R4-08, RC12): how many services have an error and how many a warning at worst, from the open findings
+// the map draws each service's mark from (node severity), so a page's verdict and the map beside it count the same
+// services ("2 services have an error" sat beside the map's ✕11). null while the findings are unread.
+export function serviceSeverity(findings: readonly { severity?: string | null; service?: string | null; entity?: { parentService?: string | null; label?: string | null } | null; label?: string | null }[] | null | undefined, svcOf: (f: never) => string): { err: number; warn: number } | null {
+  if (!findings) return null;
+  const worst = new Map<string, number>();
+  for (const f of findings) {
+    const r = f.severity === 'error' ? 2 : f.severity === 'warning' ? 1 : 0, k = svcOf(f as never);
+    if (r && k) worst.set(k, Math.max(worst.get(k) ?? 0, r));
+  }
+  const v = [...worst.values()];
+  return { err: v.filter((x) => x === 2).length, warn: v.filter((x) => x === 1).length };
+}
