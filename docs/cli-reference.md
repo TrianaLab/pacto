@@ -301,7 +301,7 @@ pacto block get <oci://repo:version@digest | kind/name> [flags]
   -o, --output string       output: text or json; with --detail schema or install also yaml (default "text")
       --path string         with --detail schema, the field to explain and the fields under it
       --registry string     the registry whose organization index a kind/name is looked up in, as host/path
-      --setup string        print the block's setup steps for this provider (aws, azure, gcp, generic)
+      --setup string        print the block's setup steps for this provider (aws, azure, cloudflare, gcp, generic, hetzner, oracle)
 ```
 
 ### `pacto block list`

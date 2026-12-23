@@ -1,0 +1,170 @@
+package recipe
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
+)
+
+const schema = `{"type":"object","properties":{
+ "domain":{"type":"string"},
+ "region":{"type":"string","default":"eu-1"},
+ "token":{"type":"string","writeOnly":true}}}`
+
+const steps = "# Set up pacto-k3s on generic\n\nIntro text.\n\n" +
+	"1. Create the host\n   in ${region}:\n\n   ```bash\n   mkhost --region ${region} \\\n     --name ${domain}\n   ```\n\n" +
+	"1. Accept the terms in the console:\n\n   ```bash no-run\n   open https://console.example\n   ```\n\n" +
+	"1. Start the tunnel:\n\n   ```bash\n   tunnel run --token \"${token}\"\n   ```\n\n" +
+	"## Risks\n\n- The host can run out of capacity.\n- The tunnel token expires.\n\n" +
+	"## Check the setup\n\n```bash\nkubectl get nodes\n```\n"
+
+func doc() block.SetupDoc {
+	return block.SetupDoc{Provider: "generic", Steps: steps, Readiness: []string{"setup-host"}}
+}
+
+func parse(t *testing.T, inputs map[string]string) Plan {
+	t.Helper()
+	t.Setenv("token", "s3cret-value")
+	p, err := Parse(doc(), []byte(schema), inputs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func isRefusal(err error, code refusal.Code) bool {
+	r, ok := refusal.As(err)
+	return ok && r.Code == code
+}
+
+func TestParseOrdersStepsByList(t *testing.T) {
+	p := parse(t, map[string]string{"domain": "a.example"})
+	var titles []string
+	for i, s := range p.Steps {
+		if s.N != i+1 {
+			t.Errorf("step %d has N %d", i, s.N)
+		}
+		titles = append(titles, s.Title)
+	}
+	want := []string{"Create the host in ${region}:", "Accept the terms in the console:", "Start the tunnel:"}
+	if !slices.Equal(titles, want) || p.Provider != "generic" || !slices.Equal(p.Readiness, []string{"setup-host"}) {
+		t.Fatalf("%q %+v", titles, p)
+	}
+}
+
+func TestParseSubstitutesInputs(t *testing.T) {
+	p := parse(t, map[string]string{"domain": "a.example"})
+	if got := p.Steps[0].Command; got != "mkhost --region eu-1 \\\n  --name a.example" {
+		t.Fatalf("%q", got)
+	}
+	if p.Inputs["domain"] != "a.example" || p.Inputs["region"] != "eu-1" {
+		t.Fatalf("%v", p.Inputs)
+	}
+	// A secret stays a reference the shell reads from the environment.
+	if got := p.Steps[2].Command; got != `tunnel run --token "${token}"` {
+		t.Fatalf("%q", got)
+	}
+	if _, err := Parse(doc(), []byte(schema), map[string]string{"domain": "a; rm -rf /"}); !isRefusal(err, refusal.ArgumentInvalid) {
+		t.Fatalf("a value with shell syntax: %v", err)
+	}
+	if _, err := Parse(doc(), []byte(schema), map[string]string{"domain": "a", "nope": "x"}); !isRefusal(err, refusal.ArgumentInvalid) {
+		t.Fatalf("an input the schema does not name: %v", err)
+	}
+	if _, err := Parse(doc(), []byte(schema), map[string]string{"domain": "a", "token": "x"}); !isRefusal(err, refusal.ArgumentInvalid) {
+		t.Fatalf("a secret passed by value: %v", err)
+	}
+}
+
+func TestParseMissingInputIsArgumentInvalid(t *testing.T) {
+	t.Setenv("token", "x")
+	_, err := Parse(doc(), []byte(schema), nil)
+	if !isRefusal(err, refusal.ArgumentInvalid) || !strings.Contains(err.Error(), "domain") {
+		t.Fatalf("missing domain: %v", err)
+	}
+	t.Setenv("token", "")
+	_, err = Parse(doc(), []byte(schema), map[string]string{"domain": "a"})
+	if !isRefusal(err, refusal.ArgumentInvalid) || !strings.Contains(err.Error(), "token") {
+		t.Fatalf("missing secret: %v", err)
+	}
+}
+
+func TestParseNoRunFenceIsShownNotRun(t *testing.T) {
+	p := parse(t, map[string]string{"domain": "a"})
+	if !p.Steps[1].NoRun || p.Steps[0].NoRun || p.Steps[1].Command != "open https://console.example" {
+		t.Fatalf("%+v", p.Steps)
+	}
+	var ran []string
+	r := Runner{Exec: func(_ context.Context, sh string) error { ran = append(ran, sh); return nil }}
+	if done, err := r.Run(t.Context(), p, 1); err != nil || done != 3 || len(ran) != 2 || slices.Contains(ran, p.Steps[1].Command) {
+		t.Fatalf("%d %v %q", done, err, ran)
+	}
+	var out bytes.Buffer
+	p.Render(&out)
+	if !strings.Contains(out.String(), "open https://console.example") {
+		t.Fatal(out.String())
+	}
+}
+
+func TestParseCollectsRisks(t *testing.T) {
+	p := parse(t, map[string]string{"domain": "a"})
+	want := []string{"- The host can run out of capacity.", "- The tunnel token expires."}
+	if !slices.Equal(p.Risks, want) {
+		t.Fatalf("%q", p.Risks)
+	}
+}
+
+func TestRenderNeverPrintsSecretValues(t *testing.T) {
+	p := parse(t, map[string]string{"domain": "a"})
+	if p.Inputs["token"] != "<from env token>" {
+		t.Fatalf("%v", p.Inputs)
+	}
+	var out bytes.Buffer
+	p.Render(&out)
+	s := out.String()
+	if strings.Contains(s, "s3cret-value") || !strings.Contains(s, "<from env token>") || !strings.Contains(s, "The tunnel token expires.") {
+		t.Fatal(s)
+	}
+}
+
+func TestRunStopsAtFirstFailureAndNamesResume(t *testing.T) {
+	p := parse(t, map[string]string{"domain": "a"})
+	p.Steps[1].NoRun = false
+	var ran []int
+	r := Runner{Exec: func(_ context.Context, sh string) error {
+		ran = append(ran, len(ran)+1)
+		if len(ran) == 2 {
+			return errors.New("out of host capacity")
+		}
+		return nil
+	}}
+	var out bytes.Buffer
+	r.Out = &out
+	done, err := r.Run(t.Context(), p, 1)
+	if done != 1 || err == nil || !strings.Contains(err.Error(), "--from 2") || !strings.Contains(err.Error(), "out of host capacity") || len(ran) != 2 {
+		t.Fatalf("%d %v %v", done, err, ran)
+	}
+	if !strings.Contains(out.String(), "Create the host") {
+		t.Fatal(out.String())
+	}
+}
+
+func TestRunFromSkipsDoneSteps(t *testing.T) {
+	p := parse(t, map[string]string{"domain": "a"})
+	var ran []string
+	r := Runner{Exec: func(_ context.Context, sh string) error { ran = append(ran, sh); return nil }}
+	done, err := r.Run(t.Context(), p, 3)
+	if err != nil || done != 3 || !slices.Equal(ran, []string{p.Steps[2].Command}) {
+		t.Fatalf("%d %v %q", done, err, ran)
+	}
+	for _, from := range []int{0, 5} {
+		if _, err := r.Run(t.Context(), p, from); !isRefusal(err, refusal.ArgumentInvalid) {
+			t.Errorf("from %d: %v", from, err)
+		}
+	}
+}

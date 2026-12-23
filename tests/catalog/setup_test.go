@@ -14,9 +14,9 @@ import (
 // TestStarterSetupDocsPresent: the adapters that need an external system
 // (the DNS zone, the ACME authority, the identity provider) declare it as
 // an external dependency with a setup-<name> readiness claim, and ship
-// setup steps for every provider and an agent prompt that the one loader
-// reads; every other external dependency of a starter bundle has the steps
-// its own provider needs.
+// setup steps for every cloud provider (aws, azure, gcp and generic) and
+// an agent prompt that the one loader reads; every other external
+// dependency of a starter bundle has the steps its own provider needs.
 func TestStarterSetupDocsPresent(t *testing.T) {
 	s := source(t)
 	needs := map[string]string{"dns-record-external-dns": "dns-zone", "certificate-cert-manager": "acme-issuer", "oidc-auth-envoy-gateway": "identity-provider"}
@@ -53,7 +53,9 @@ func TestStarterSetupDocsPresent(t *testing.T) {
 			if e.Kind != catalogpack.KindAdapter || len(blk.Requires) != 1 || blk.Requires[0].Name != dep {
 				t.Errorf("%s: requires %+v, want external %s", e.Name, blk.Requires, dep)
 			}
-			providers = block.SetupProviders
+			// The cloud providers these adapters run on; the recipe-only
+			// targets (cloudflare, hetzner, oracle) ship no steps for them.
+			providers = []string{"aws", "azure", "gcp", block.SetupGeneric}
 		}
 		for _, p := range providers {
 			doc, err := block.Setup(blk, p)
