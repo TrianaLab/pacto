@@ -5,6 +5,7 @@
   import RenderView from './RenderView.svelte';
   import { nav } from './ui.svelte.ts';
   import { route, DRILL, movedTo, pathOf } from './router.ts';
+  import Chunk from './kit/Chunk.svelte';
   import { frame } from './data/frame.svelte.ts';
   import { badge, refreshAttention, att } from './data/attention.svelte.ts';
   import { live } from '../lib/live.svelte.ts';
@@ -38,6 +39,6 @@
 {#if gated}<SignIn />{:else}
 <Frame version={frame.version} user={frame.user} level={frame.level} attention={frame.unreachable ? null : badge()?.total ?? null} attLabel={badge()?.label ?? ''} attChange={att.change} sources={frame.sources} {overview}>
   {#snippet home()}{#if overview}{@render movedNote()}<RenderView {res} />{/if}{/snippet}
-  {#snippet children()}{#if !overview}{@render movedNote()}<RenderView {res} />{#if drill}{#await DRILL() then D}<D.default />{/await}{/if}{/if}{/snippet}
+  {#snippet children()}{#if !overview}{@render movedNote()}<RenderView {res} />{#if drill}<Chunk load={DRILL}>{#snippet children(D)}<D.default />{/snippet}</Chunk>{/if}{/if}{/snippet}
 </Frame>
 {/if}

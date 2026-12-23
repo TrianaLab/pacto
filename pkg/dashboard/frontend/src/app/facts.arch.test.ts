@@ -37,7 +37,7 @@ const typedFromModels = (s: string) => /from\s+'[^']*(\/data\/|lib\/api(\.ts)?'|
 // a comment is cut until none is left, so a nested or broken <!-- never survives one pass (CodeQL js/incomplete-multi-character-sanitization)
 const uncommented = (s: string) => { let t = s.replace(/\/\/.*$/gm, ''), u = ''; while (u !== t) { u = t; t = t.replace(/<!--[\s\S]*?-->/g, ''); } return t; };
 // the read-state components draw the states themselves
-const STATE_PARTS = new Set(['kit/Waiting.svelte', 'kit/LoadError.svelte', 'kit/Empty.svelte', 'kit/Res.svelte', 'kit/Missing.svelte', 'kit/Calm.svelte', 'kit/NotFound.svelte']);
+const STATE_PARTS = new Set(['kit/Waiting.svelte', 'kit/LoadError.svelte', 'kit/Empty.svelte', 'kit/Res.svelte', 'kit/Missing.svelte', 'kit/Calm.svelte', 'kit/NotFound.svelte', 'kit/Chunk.svelte']);
 export function offends(f: string, s: string): Rule[] {
   const out: Rule[] = [];
   const im = imports(s);
@@ -61,11 +61,12 @@ export function offends(f: string, s: string): Rule[] {
   const derive = new RegExp(String.raw`\.(?:${W})\s*[!=]==?\s*'[A-Za-z][\w-]*'`).test(c) || new RegExp(String.raw`switch\s*\(\s*[\w.?]+\.(?:${W})\s*\)`).test(c)
     || new RegExp(String.raw`\.includes\(\s*[\w.?]+\.(?:${W})\s*\)`).test(c) || new RegExp(String.raw`\.(?:${W})\s*[!=]==?\s*[\w.?]+\.(?:${W})\b`).test(c)
     || /\.mode\s*===?\s*'[A-Za-z][\w-]*'\s*\?/.test(c);
-  if (typedFromModels(c) && derive) out.push('derive');
+  // the read-state parts draw a read's own state (loading, error, empty), never a model's
+  if (typedFromModels(c) && derive && !STATE_PARTS.has(f)) out.push('derive');
   if (!STATE_PARTS.has(f) && /\{#await\s/.test(c)) out.push('await');
   // (R7-25, RC60) an empty notice written by hand ("No service yet", "Nothing to review.") instead of kit/Empty, which
   // requires the cause and the fixing action; kit/Calm is the one known-empty line ("Nothing to fix." with its check mark)
-  if (f.endsWith('.svelte') && !STATE_PARTS.has(f) && /(>|')\s*(No|Nothing) [a-z][^<'{]{3,60}(<|')/.test(c.replace(/<Calm[^>]*>[^<]*<\/Calm>/g, ''))) out.push('empty');
+  if (f.endsWith('.svelte') && !STATE_PARTS.has(f) && /(>|')\s*(No|Nothing) [a-z][^<'{]{3,60}(<|')/.test(c.replace(/<Calm[^>]*>[\s\S]*?<\/Calm>/g, ''))) out.push('empty');
   return out;
 }
 
@@ -76,7 +77,7 @@ export function offends(f: string, s: string): Rule[] {
 // A lane adds new selectors only under data/<lane>/.
 export type { Lane };
 export const LANES: readonly Lane[] = ['sources', 'shell', 'builder', 'flows', 'ax'];
-const SOURCES = new Set(['main.ts', 'hooks.ts', 'Frame.svelte', 'RenderView.svelte', 'Root.svelte', 'kit/acting.ts', 'kit/del.ts', 'kit/DelMenu.svelte', 'kit/WhoCan.svelte', 'kit/TodoRail.svelte', 'kit/kit.ts', 'kit/entities.ts', 'kit/resource.svelte.ts', 'kit/LoadError.svelte', 'kit/Empty.svelte', 'kit/Waiting.svelte', 'kit/Res.svelte', 'kit/Missing.svelte', 'kit/Prereqs.svelte', 'kit/AsOf.svelte', 'kit/Fig.svelte', 'kit/Num.svelte', 'views/entity/OpsGroup.svelte', 'views/entity/ViewDataBox.svelte']);
+const SOURCES = new Set(['main.ts', 'hooks.ts', 'Frame.svelte', 'RenderView.svelte', 'Root.svelte', 'kit/acting.ts', 'kit/del.ts', 'kit/DelMenu.svelte', 'kit/WhoCan.svelte', 'kit/TodoRail.svelte', 'kit/kit.ts', 'kit/entities.ts', 'kit/resource.svelte.ts', 'kit/Chunk.svelte', 'kit/LoadError.svelte', 'kit/Empty.svelte', 'kit/Waiting.svelte', 'kit/Res.svelte', 'kit/Missing.svelte', 'kit/Prereqs.svelte', 'kit/AsOf.svelte', 'kit/Fig.svelte', 'kit/Num.svelte', 'views/entity/OpsGroup.svelte', 'views/entity/ViewDataBox.svelte']);
 const FLOWS_ONE = new Set(['views/delivery/DlvDecision.svelte', 'views/delivery/EnvCreate.svelte', 'views/entity/ViewExternal.svelte', 'kit/validation.ts']);
 const AX_ONE = new Set(['views/entity/ViewCluster.svelte', 'views/entity/ViewTarget.svelte', 'views/entity/ViewContract.svelte', 'kit/prompts.ts']);
 const FLOWS_ARRIVES = /^views\/arrives\/(BuildPath|BuildGoldenPage|CfOther|CfStepper|CfView|ExceptionForm|VexForm|ViewRegistry|ViewRepo|ViewSettings|ViewVuln|AgentLine|index)\./;

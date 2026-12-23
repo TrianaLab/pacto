@@ -23,6 +23,8 @@ export type PBlock = { name: string; values: Readonly<Record<string, string>>; o
 export type Prereq = { id: string; code: 'HostNeedsDnsRecord' | 'GatewayNotRunning' | 'WorkloadNeedsTls' | 'GatewayCertMissing'; block: string; env?: string; host?: string; text: string; fix: string; solved: string; state: 'open' | 'resolved'; team: string; who: string; short: string; action: string; href: string; request: string; use?: { block: string; host: string } };
 // what is read of a gateway service: the environments its Stages deliver to (envs), the ones a target reports it running in
 // (running; absent: not read, so envs stands in), the hosts its certificates cover, its owner and its base domain per environment
+// a finding's state in the one set of words every surface draws: open (a warning, with its ask) or resolved
+export const prereqSaid = (x: Pick<Prereq, 'state'>) => (x.state === 'open' ? { open: true, tone: 'warn', word: 'Open' } as const : { open: false, tone: 'ok', word: 'Resolved' } as const);
 export type GwRead = { envs?: readonly string[]; running?: readonly string[]; certs?: readonly string[]; owner?: string; domains?: Readonly<Record<string, string>> };
 
 // cold test 15 B1, the one host rule pkg/validation HostAllowedFor applies at plan (the fixture

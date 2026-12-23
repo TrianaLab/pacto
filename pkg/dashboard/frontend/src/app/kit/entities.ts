@@ -3,7 +3,8 @@
 // the core cache. null when Pacto could not read them, so a field never rejects a value on a guess.
 import { W } from './words.ts';
 import { ask, soft } from '../data/core.ts';
-import { readTeams, readClusters, readEnvironments } from '../data/shell/entity.ts';
+import { readTeams, readEnvironments } from '../data/shell/entity.ts';
+import { clusterNames } from '../data/facts.ts';
 import { builderHref } from './doors.ts';
 
 export type EntityKind = 'team' | 'cluster' | 'environment' | 'service' | 'offering';
@@ -20,7 +21,7 @@ const labels = (kinds: ['service'] | ['offering']) => soft(ask('fleetEntities', 
 export function entityValues(kind: EntityKind): Promise<string[] | null> {
   switch (kind) {
     case 'team': return readTeams();
-    case 'cluster': return soft(readClusters().then((j) => [j?.hub?.name, ...(j?.clusters ?? []).filter((c) => c.state === 'approved').map((c) => c.name)].filter((x): x is string => !!x)));
+    case 'cluster': return soft(clusterNames());
     case 'environment': return soft(readEnvironments({}).then((e) => e.environmentNames ?? []));
     case 'service': return labels(['service']);
     case 'offering': return labels(['offering']);

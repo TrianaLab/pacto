@@ -34,7 +34,7 @@
   import { live } from '../../lib/live.svelte.ts';
   import Waiting from './Waiting.svelte';
   import { attention, att, badge, refreshAttention, replacedSaid, counted, sumSaid, DECIDE_ORDER, type Attention, type AttItem } from '../data/attention.svelte.ts';
-  import { todoFigs, figAttrs, decideFig } from '../data/figures.ts';
+  import { todoFigs, figAttrs, decideFig, moreFig } from '../data/figures.ts';
   import { changing } from '../data/blockFlow.svelte.ts';
   import { findingKey } from '../data/facts.ts';
   // onhi: hovering or focusing an item lights its service on the map; the first Fix item is lit on arrival.
@@ -113,7 +113,7 @@
   {:else if !of || M}
   <section class="mq-g" aria-labelledby="mq-decide"><h3 id="mq-decide" class={decide ? 'visually-hidden' : undefined}>Decide {#if M || decide}<span class="more" data-decide-n={decN} {...figAttrs('todo.decide', of?.name ?? M?.label ?? '')} data-fig-value={decN}>{decN} waiting {of?.on ? `on ${of.on}` : 'for you'}</span>{/if}</h3>
     {#if dec.length > 1}<p class="more mq-order" data-decide-order>{DECIDE_ORDER}.</p>{/if}{#if dec.length}<ol class="mq-l">{#each decV as d, i (d.key)}<li class="mq-i mq-accent" class:mq-on={i === cur} class:mq-top={i === 0} data-mq={i} data-att={d.key}><a class="mq-main" href={d.href}><span class="g g-ok" aria-hidden="true">◆</span>{@render title(d)}{#if i === 0 && rows > 1}<span class="mq-why" data-mq-top>Most urgent</span>{/if}{#if d.why}<span class="mq-why">{d.why}</span>{/if}{#if d.move}<ChangeSum at={d.move} />{/if}{#if d.newer}<span class="mq-why" data-newer>{replacedSaid(d.newer)}</span>{/if}{#if d.since}<span class="mq-why" data-mq-since>Waiting since {localStamp(d.since)}{d.by ? `, asked by ${actorWord(d.by)}` : ''}</span>{/if}</a>{#if d.acts[0] && !d.newer}<div class="mq-acts"><a class="btn sm{i === 0 ? ' primary' : ''}" href={d.href} data-mq-review={d.key}>Review</a></div>{/if}</li>{/each}</ol>
-      {#if dec.length > SHOWN}<FoldBtn cls="mq-more" open={all.decide} more="Show {dec.length - SHOWN} more" onclick={() => (all.decide = !all.decide)} />{/if}
+      {#if dec.length > SHOWN}<FoldBtn cls="mq-more" open={all.decide} more="Show {moreFig(dec, SHOWN)} more" onclick={() => (all.decide = !all.decide)} />{/if}
     {:else if M && !M.known.decide}<p class="more">Pacto reads no delivery engine here, so the decisions are unknown.</p>{:else if M || decide}<Calm>Nothing to decide.</Calm>{/if}</section>
   {#if !decide}
   <section class="mq-g" aria-labelledby="mq-fix"><h3 id="mq-fix">Fix {#if M}<span class="more" {...figAttrs('todo.fix', of?.name ?? M.label)} data-fig-value={V['todo.fix'] ?? ''}>{V['todo.fix'] ?? 'unknown'}</span>{/if}</h3>
