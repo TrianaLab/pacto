@@ -56,7 +56,8 @@ export const formResult = (rules: Rule[]): Validation => validation(rules);
 // reason naming the field beside it (data-form-why, the first refusal), every field the result names is aria-invalid, and
 // a submit is stopped. A form without use:form fails forms.lint.test.ts.
 export function form(node: HTMLElement, v: Validation) {
-  let cur = v;
+  let cur = v, tried = false;
+  const touched = new Set<string>();
   const why = document.createElement('span');
   why.className = 'more'; why.dataset.formWhy = ''; why.id = `fw-${Math.random().toString(36).slice(2, 8)}`;
   const apply = () => {
@@ -71,16 +72,18 @@ export function form(node: HTMLElement, v: Validation) {
     const last = uses.at(-1);
     if (!cur.ok && last && why.previousElementSibling !== last) last.after(why);
     if (cur.ok) why.remove();
-    for (const f of node.querySelectorAll<HTMLElement>('[data-field]')) { if (cur.of(f.dataset.field!)) f.setAttribute('aria-invalid', 'true'); else f.removeAttribute('aria-invalid'); }
+    // a field reads invalid only once the person left it or tried an action (kit/validation.ts shown): never mid-word
+    for (const f of node.querySelectorAll<HTMLElement>('[data-field]')) { if (cur.of(f.dataset.field!) && (tried || touched.has(f.dataset.field!))) f.setAttribute('aria-invalid', 'true'); else f.removeAttribute('aria-invalid'); }
   };
-  const stop = (e: Event) => { if (!cur.ok) { e.preventDefault(); e.stopImmediatePropagation(); } };
+  const stop = (e: Event) => { tried = true; if (!cur.ok) { e.preventDefault(); e.stopImmediatePropagation(); } apply(); };
+  const left = (e: FocusEvent) => { const f = (e.target as HTMLElement).dataset?.field; if (f) { touched.add(f); apply(); } };
   // a link that uses the input never leaves while the form refuses
-  const click = (e: MouseEvent) => { const a = (e.target as Element).closest?.('a[data-form-uses]'); if (a && !cur.ok) e.preventDefault(); };
-  node.addEventListener('submit', stop, true); node.addEventListener('click', click, true);
+  const click = (e: MouseEvent) => { const a = (e.target as Element).closest?.('[data-form-uses]'); if (a) { tried = true; if (!cur.ok) e.preventDefault(); apply(); } };
+  node.addEventListener('submit', stop, true); node.addEventListener('click', click, true); node.addEventListener('focusout', left);
   const mo = new MutationObserver(() => { mo.disconnect(); apply(); mo.observe(node, { childList: true, subtree: true }); });
   apply(); mo.observe(node, { childList: true, subtree: true });
   return {
     update(n: Validation) { cur = n; apply(); },
-    destroy() { mo.disconnect(); why.remove(); node.removeEventListener('submit', stop, true); node.removeEventListener('click', click, true); },
+    destroy() { mo.disconnect(); why.remove(); node.removeEventListener('submit', stop, true); node.removeEventListener('click', click, true); node.removeEventListener('focusout', left); },
   };
 }

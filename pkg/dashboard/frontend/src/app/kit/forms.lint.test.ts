@@ -32,6 +32,9 @@ it('a refusing result disables every consuming control, names the field beside i
   const why = el.querySelector('[data-form-why]')!;
   expect(why.textContent).toBe('Give it a name.');
   expect(copy.getAttribute('aria-describedby')).toBe(why.id);
+  // the field reads invalid only once it was left or an action was tried, never on arrival
+  expect(el.querySelector('[data-field="name"]')!.hasAttribute('aria-invalid')).toBe(false);
+  el.querySelector('[data-field="name"]')!.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
   expect(el.querySelector('[data-field="name"]')!.getAttribute('aria-invalid')).toBe('true');
   let sent = false; el.addEventListener('submit', (e) => { e.preventDefault(); sent = true; });
   el.dispatchEvent(new Event('submit', { cancelable: true }));

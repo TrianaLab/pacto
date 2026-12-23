@@ -176,9 +176,10 @@
     steps: ['Ask what teams need and where it should run.', 'Look for a chart or package that already exists (pacto_block_list).', 'Draft the offering and show what one request creates; stop before publishing.'] }));
   // cfSpec: the whole draft, for an agent
   // what each tab offers, in step 1's one line
-  const TAB_SAYS = $derived<Record<string, string>>({ found: k === 'offer' ? 'something Pacto found running' : 'a template Pacto found', starter: 'a starter', iface: 'an interface' });
+  // W39: one list, one 'or': 'Pick something Pacto found running, a starter, an interface or your own.'
+  const TAB_SAYS = $derived<Record<string, string>>({ found: k === 'offer' ? 'something Pacto found running' : 'a template Pacto found', starter: 'a starter', iface: 'an interface', own: k === 'offer' ? 'your own package' : 'your own template' });
   // audit r3 W39: one sentence that reads: the picks joined with or, then pointing to your own as its own clause
-  const pickSay = $derived(`Pick ${orList(tabs.filter((t) => t !== 'own').map((t) => TAB_SAYS[t]))}${tabs.includes('own') ? ', or point to your own' : ''}.`);
+  const pickSay = $derived(`Pick ${orList(tabs.map((t) => TAB_SAYS[t]).filter(Boolean))}.`);
   const kw = $derived(k === 'golden-path' ? 'golden path' : k === 'offer' ? 'offering' : kind);
   const spec = $derived(promptOf({ kind: `${kw} (draft)`, name: d.name || '(unnamed)', goal: `Create the ${kw} ${d.name || '(unnamed)'} in Pacto exactly as drafted below`,
     ev: [`Context: step ${at} of 4 (${CF_STEPS[at - 1] ?? 'Done'})`, `Draft:\n${cfYaml(d, plan?.declarations).split('\n').map((l) => '  ' + l).join('\n')}`], cmd: `pacto block plan ${kind}/${nm}`, mcp: 'pacto_block_plan, then pacto_block_publish',

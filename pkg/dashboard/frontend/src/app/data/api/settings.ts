@@ -48,7 +48,7 @@ export const SETG: SetGroup[] = [
   { k: 'owners', t: 'Owner policy and badges', q: 'Ownership rules and what badges show', items: [
     { key: 'delivery.identities.requireOwnerTeam', label: 'Every service names an owner team', help: 'A promotion of a service with no owner team is refused.' },
     { key: 'dashboard.badges', label: 'Public badges', help: 'The owners and services whose repositories may show a status badge without sign-in, such as service:payments or team:payments.' }] },
-  { k: 'advanced', t: 'Advanced', q: 'Replicas, leader election and metrics', items: [
+  { k: 'advanced', t: 'Runtime', q: 'Replicas, leader election and metrics', items: [
     { key: 'replicaCount', label: 'Operator replicas', help: 'One leads; the others wait.' },
     { key: 'leaderElection.enabled', label: 'Leader election', help: 'Needed when more than one operator replica runs.' },
     { key: 'metrics.enabled', label: 'Metrics', help: 'The operator serves Prometheus metrics.' }] },

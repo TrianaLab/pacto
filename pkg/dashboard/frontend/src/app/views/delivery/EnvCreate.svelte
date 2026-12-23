@@ -85,7 +85,7 @@
   <h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">New environment <span class="more">{where}</span></h3>
   <!-- the form states its limits before anything is typed (unified audit round 1, U32, RC28) -->
   <p class="more" data-envc-limits>{l ? 'A step on a ladder is persistent: team platform owns it and it never expires. An environment with an expiry and an owner is a temporary one: add it from New environment outside a ladder.' : 'Persistent: on the platform map, owned by team platform, never expires. Temporary: one service\'s, with an expiry and an owner.'}</p>
-  <label class="fld"><span>Name</span><input data-field="name" data-envc-name="1" bind:value={name} autocomplete="off" spellcheck="false" aria-invalid={err ? 'true' : undefined} aria-describedby="envc-nh"></label>
+  <label class="fld"><span>Name</span><input data-envc-name="1" bind:value={name} autocomplete="off" spellcheck="false" aria-invalid={err ? 'true' : undefined} aria-describedby="envc-nh"></label>
   <p id="envc-nh" class="more" role="status">{#if err}<span class="g g-err" aria-hidden="true">✕</span> <span data-code={err[0]}>{err[1]}</span>{:else if like}<span class="g g-wait" aria-hidden="true">!</span> {like.name} already exists{like.on.length ? ` on ladder ${like.on.join(', ')}` : ''}.{:else}Lowercase letters, digits and dashes.{/if}
     {#if like}<button type="button" class="btn sm" data-envc-use={like.id} onclick={() => useIt(like.id)}>Use it here</button>{/if}</p>
   {#if like && stagesOf(like.id).length}<p class="more" data-envc-stages={like.id}>Stages here: {stagesOf(like.id).slice(0, 6).join(', ')}{stagesOf(like.id).length > 6 ? ` and ${stagesOf(like.id).length - 6} more` : ''}</p>{/if}

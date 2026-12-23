@@ -41,7 +41,7 @@ type demoMember struct {
 }
 
 // demoApprover is the person who approved both members.
-const demoApprover = "oidc:alice@northwind.example"
+const demoApprover = "oidc:alice@example.com"
 
 // usWestClusterID is the us-west member's id: the tab's test objects live there (demoTouched).
 const usWestClusterID = "c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95"

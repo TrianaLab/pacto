@@ -24,3 +24,17 @@ export async function knownAccounts(a: Pick<typeof api, 'blockList' | 'blockGet'
 }
 // an account in words: its ID with what Pacto knows names it ("123456789012 (crossplane-aws on prod-eu)"), else the ID
 export const accountWords = (id: string, known: readonly KnownAccount[]) => { const k = known.find((x) => x.id === id); return k ? `${id} (${k.of})` : id; };
+
+// ── the one identity record of a team and of an owner (unified audit round 3, M6, RC38) ──
+// A team is read under one key whatever spelling names it (team-bookings, team bookings, team/commerce, Team Bookings) and
+// said one way (team bookings); an owner is resolved once from whatever an object carries (its owner, its owners when
+// they disagree, a claim), so every page, the owner line and the one OwnerEdit say the same owner.
+export const teamKey = (t: string): string => t.trim().toLowerCase().replace(/^team[-/\s]+/, '').replace(/\s+/g, '-');
+export const teamSaid = (t: string): string => (teamKey(t) ? `team ${teamKey(t)}` : '');
+export type Owned = { owner?: string | null; owners?: readonly string[] | null; team?: string | null; claim?: { owner?: string | null } | null };
+export type Owner = { team: string; claims: string[]; said: string };
+export function resolveOwner(o: Owned | null | undefined): Owner {
+  const claims = [...new Set((o?.owners ?? []).map(teamKey).filter(Boolean))];
+  const team = claims.length > 1 ? '' : teamKey(o?.claim?.owner || o?.owner || o?.team || claims[0] || '');
+  return { team, claims: claims.length > 1 ? claims : team ? [team] : [], said: claims.length > 1 ? `claimed by ${claims.map((c) => `team ${c}`).join(' and ')}` : team ? `team ${team}` : 'no owner' };
+}

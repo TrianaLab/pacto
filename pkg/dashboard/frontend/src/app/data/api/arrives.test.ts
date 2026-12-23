@@ -762,7 +762,7 @@ describe('the arrives-with routes (M10)', () => {
     const gp = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=golden-path&step=1'), cat: CAT, releases: [], teams: [] } });
     flushSync();
     expect([...document.body.querySelectorAll('[data-cftab]')].map((x) => x.getAttribute('data-cftab'))).toEqual(['found', 'own']);
-    expect(document.body.querySelector('#cf-h + p')?.textContent).toBe('Pick a template Pacto found, or point to your own.'); // audit r3 W39: a sentence that reads
+    expect(document.body.querySelector('#cf-h + p')?.textContent).toBe('Pick a template Pacto found or your own template.'); // audit r3 W39: a sentence that reads
     unmount(gp); (sessionStorage.clear(), localStorage.clear());
     cfSave({ ...cfNew('golden-path'), name: 'springboot', owner: 'payments', pick: cfFound('golden-path', CAT as never)[0] } as never);
     api.blockPlan.mockRejectedValue(Object.assign(new ApiError(422, 'the demo plans a golden path only from a template your catalog holds, as start inferred', 'TemplateNotFound'), { path: 'start' }));
