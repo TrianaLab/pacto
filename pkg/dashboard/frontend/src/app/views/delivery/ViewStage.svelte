@@ -46,7 +46,8 @@
   import { envHref, PATH_HREF } from './delivery.ts';
   import { gateName } from '../../kit/vocab.ts';
   import { attention } from '../../data/attention.svelte.ts';
-  import { canChange } from '../../../lib/session.svelte.ts';
+  import { canAct } from '../../data/facts.ts';
+  import WhoCan from '../../kit/WhoCan.svelte';
   import type { ServiceModel } from '../../data/api/entity.ts';
   let { S, svc = null, route }: { S: StageM; svc?: ServiceModel | null; route: Route } = $props();
   // what runs here, from the one resolved status every view reads (unified audit round 1, U06, RC06): the Stage's own rows,
@@ -67,7 +68,10 @@
   // Who approves: three choices over the Stage's autonomy levels (observe reads as a person approving every change)
   let ops = $state<ReturnType<typeof OpsGroup> | undefined>();
   // the one permission check (flow audit C1): who may not change the service sees Who approves read-only
-  const may = $derived(!svc?.team || canChange(svc.team));
+  // R6-01 (RC02): one permission per person, object and operation (canAct), read before any flow opens: the hold's Unfreeze,
+  // More > Emergency access and Who approves all read it, so a view-only person is offered none of them
+  const may = $derived(canAct(svc?.team ?? '', 'pause', S.svc, { reading: !svc }).allowed);
+  const unfreeze = $derived(canAct(svc?.team ?? '', 'resume', S.svc, { reading: !svc }));
   // R4-11 (RC10): a person gate on the way in still asks whatever the choice; whoApprovesSaid says so beside them
   const WHO: [string, string][] = [['advise', 'A person approves every change'], ['auto-nonbreaking', 'Safe changes go on their own'], ['autonomous', 'Everything goes on its own']];
   // the gates on the way into this environment, the platform's (view only) and those the service adds (its Rules)
@@ -97,13 +101,15 @@
 <!-- V03 lane s hand-off: a view-only Stage sends no draft, so its owner line promises none -->
 <PageHeader title="{S.svc} in {S.env}" asOf={S.asOf} code={S.code} verdict={headline} owner={svc?.team || undefined} ask={spec} drafts={may}>
   {#snippet primary()}{#if dec}<a class="btn primary" href={dec.href} data-st-decide>{decLabel(dec)}</a>{/if}{/snippet}
-  {#snippet more()}{#if S.found && (!svc?.team || canChange(svc.team))}<button type="button" class="btn" data-op-open="break-glass" onclick={() => ops?.openOp('break-glass')}>Emergency access</button>{/if}{/snippet}
+  {#snippet more()}{#if S.found && canAct(svc?.team ?? '', 'break-glass', S.svc, { reading: !svc }).allowed}<button type="button" class="btn" data-op-open="break-glass" onclick={() => ops?.openOp('break-glass')}>Emergency access</button>{/if}{/snippet}
 </PageHeader>
 <p class="purpose">A Stage is one service in one environment.</p>
 {#if held.length}<p class="more" data-stexc>Waiting on {#each held as id, i (id)}{i ? ', ' : ''}<a href="#/vulnerabilities/{encodeURIComponent(id)}?do=exception">{id}</a>{/each}: open the advisory to add an exception or plan the upgrade.</p>{/if}
 <!-- round 3 W14/W21 (RC10, RC11): a hold names what holds the Stage and its release from stageRelease, the rule the
      dialog's operation row reads (stageOps), never "waits for a person" -->
-{#if rel}<p class="callout warn" role="status" data-st-hold={S.paused ? 'paused' : 'frozen'}>{#if S.paused}Paused: {S.paused.replace(/[.\s]+$/, '')}. Nothing applies here until Pacto reads the Stage again; no person decides it.{:else}{S.frozenWhy ? holdWhy(S.frozenWhy).replace(/^frozen/i, 'Frozen').replace(/[.\s]+$/, '') : 'Frozen'}. Nothing promotes into {S.env} until a person unfreezes it.{/if} {#if rel.op}<button type="button" class="linkb" data-st-unfreeze onclick={() => ops?.openOp(rel.op!)}>{rel.label}</button>{:else if rel.href}<a href={rel.href} data-st-release>{rel.label}</a>{/if}</p>{/if}
+{#if rel}<p class="callout warn" role="status" data-st-hold={S.paused ? 'paused' : 'frozen'}>{#if S.paused}Paused: {S.paused.replace(/[.\s]+$/, '')}. Nothing applies here until Pacto reads the Stage again; no person decides it.{:else}{S.frozenWhy ? holdWhy(S.frozenWhy).replace(/^frozen/i, 'Frozen').replace(/[.\s]+$/, '') : 'Frozen'}. Nothing promotes into {S.env} until a person unfreezes it.{/if} {#if rel.op && unfreeze.allowed}<button type="button" class="linkb" data-st-unfreeze onclick={() => ops?.openOp(rel.op!)}>{rel.label}</button>{:else if rel.href && !rel.op}<a href={rel.href} data-st-release>{rel.label}</a>{/if}</p>
+<!-- R6-01 (RC02): who may not unfreeze reads who can, once, outside the hold's sentence, with a working ask -->
+{#if rel.op && !unfreeze.allowed}<p class="more" data-st-unfreeze-denied>{unfreeze.why} {#if unfreeze.who}<WhoCan owner={unfreeze.who} what="unfreeze {S.svc}" />{/if}</p>{/if}{/if}
 
 {#if dec && !S.paused && !S.frozen}<p class="more" data-st-waits>{dec.ver} waits here for a person{dec.why ? `: ${dec.why}` : ''}</p>{/if}
 {#if svc}<SvcLadder m={svc} here={S.env} />{/if}

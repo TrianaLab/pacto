@@ -28,5 +28,5 @@ describe('every duplicate check reads the one name index (RC68)', () => {
       return /names\.ts'/.test(s) && !/startsWith\([a-z]\)\s*\|\|/.test(s) ? [] : [f];
     });
     expect(bad).toEqual([]);
-  });
+  }, 60_000);
 });

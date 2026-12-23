@@ -50,7 +50,7 @@
   import { cached, forget } from '../../data/core.ts';
   import { api, isServiceDetail, type DeliveryPlan } from '../../../lib/api.ts';
   import { resolve, detail } from '../../data/api/entity.ts';
-  import { canChange } from '../../../lib/session.svelte.ts';
+  import { canAct, type May } from '../../data/facts.ts';
   import { live } from '../../../lib/live.svelte.ts';
   import { readCaller } from '../../data/api/delivery.ts';
   import { approvalLine, teamsOf } from '../../data/approvalRule.ts';
@@ -73,7 +73,9 @@
   let row = $state<{ stage: boolean; others: number; frozen: boolean | null; paused: boolean; undo: boolean; promote: boolean } | null>(null);
   // a page that has not read the service (Delivery's environment card) reads its consumers here, as the service page does
   let read = $state<number | undefined>(undefined);
-  $effect(() => { if (given != null) return; const s = svc; read = undefined; resolve('service', s).then((r) => (r && !('candidates' in r) ? detail('service', r.key) : null)).then((d) => { if (s === svc && d && isServiceDetail(d)) { read = d.service.dependents?.total; owner = d.entity.owner ?? ''; } }, () => {}); });
+  // the owner is read here too when the page names none, so who may operate is known before any operation opens (R6-01)
+  let ownerRead = $state(false);
+  $effect(() => { if (given != null && ownerProp) return; const s = svc; read = undefined; ownerRead = false; resolve('service', s).then((r) => (r && !('candidates' in r) ? detail('service', r.key) : null)).then((d) => { if (s === svc && d && isServiceDetail(d)) { read = d.service.dependents?.total; owner = d.entity.owner ?? ''; } }, () => {}).finally(() => { if (s === svc) ownerRead = true; }); });
   const consumers = $derived(given ?? read);
 
   type Op = (typeof DAY2)[number];
@@ -101,7 +103,12 @@
   let owner = $state('');
   // the owner the page names, else the one read with the consumers
   const opOwner = $derived(ownerProp || owner);
-  const may = $derived(!opOwner || canChange(opOwner));
+  // R6-01 (RC02): the one permission per person, object and operation (canAct), decided before any flow opens: the row,
+  // a ?op= address, the page's buttons, the dialog's send and its toast all read it; while the owner is unread nothing opens
+  const permOf = (id: string): May => canAct(opOwner, id, svc, { reading: !ownerProp && !ownerRead });
+  const sec = $derived(permOf('restart'));
+  const may = $derived(sec.allowed);
+  let opDenied = $state<May | null>(null);
   // the service's Stages in other environments, to pick from when it has none in env; at is the environment the dialog acts in
   let others = $state<{ namespace: string; stage: string; environment: string }[]>([]);
   let tiers = $state<Record<string, string>>({});
@@ -254,8 +261,10 @@
   // it opens only when stageOps lists it for the Stage as read (W21 RC11): it waits for that read, and an operation that does
   // not apply now says so in place of a dialog that would plan it
   let opMiss = $state('');
-  $effect(() => { const id = new URLSearchParams(location.hash.split('?')[1] ?? '').get('op'); const o = DAY2.find((x) => x[0] === id); const r = row; if (!o || (!box && !r)) return; untrack(() => { if (box || (r && opApplies(o[0], stateOf(r), { bgMore }))) open(o); else opMiss = `${o[1]} does not apply to ${svc} in ${env} now.`; history.replaceState(history.state, '', location.pathname + location.search + withQ(location.hash, { op: null })); }); });
+  $effect(() => { const id = new URLSearchParams(location.hash.split('?')[1] ?? '').get('op'); const o = DAY2.find((x) => x[0] === id); const r = row; const known = !!ownerProp || ownerRead; if (!o || (!box && !r) || !known) return; untrack(() => { if (!permOf(o[0]).allowed) { opDenied = permOf(o[0]); if (box) toast(opDenied.why, 6000); } else if (box || (r && opApplies(o[0], stateOf(r), { bgMore }))) open(o); else opMiss = `${o[1]} does not apply to ${svc} in ${env} now.`; history.replaceState(history.state, '', location.pathname + location.search + withQ(location.hash, { op: null })); }); });
   const open = (o: Op) => {
+    const p = permOf(o[0]);
+    if (!p.allowed) { opDenied = p; toast(p.why, 6000); return; }
     op = o; plan = null; err = {}; fail = ''; looked = false; stage = null; others = []; at = env; undo = null; cand = null;
     boxRestore = null; boxRuns = null; boxWhy = ''; boxRange = null; boxRead = null; f = F0(); pitFrom = '';
     // cold test 12 C9: with no environment chosen nothing is read for one: the dialog asks where first
@@ -348,6 +357,9 @@
   // verdicts. The operation policy and the Stage's approvals decide what happens next.
   async function go(o: Op) {
     if (busy) return;
+    // the send reads the same permission: a denied person sends nothing and sees no "being sent" toast
+    const p = permOf(o[0]);
+    if (!p.allowed) { fail = p.why; return; }
     await stageRead;
     // a rollback names the change it undoes (undoes): with none on the Stage there is nothing to plan, said beside the Stage
     if (o[0] === 'rollback') { err = !stage ? { stage: `Pacto plans a rollback on a Stage, and it sees none of ${svc}.` } : !undo?.ok ? { undoes: undo?.why || `The Stage ${stage.stage} runs no change Pacto can roll back: nothing to undo.` } : {}; if (Object.keys(err).length) return; }
@@ -410,13 +422,13 @@
   {#if fail}<p class="callout warn" role="alert">{fail}</p>{/if}
   {#if ap && asks(op) && level !== 'observe'}<div class="callout" data-must-approve><p>Before it runs, {approvalLine(teams, { agent })}. Sending it puts it in their To decide.</p><Approvers {teams} {me} /></div>{/if}
   <details class="md"><summary>Code</summary><pre class="code">{cmdOf(op)}</pre></details>
-  <div class="actions dlg-foot">{#if level !== 'observe'}<button type="button" class="btn primary" disabled={busy || (looked && !!blocked) || (!blocked && op[0] === 'restore' && !!choice && !choice.from) || (op[0] === 'restore' && f.from === 'pitr' && !!box && !!rv.refusal(new Date(f.pitr)))} onclick={() => op && go(op)}>{actLabel(op)}</button>{#if looked && blocked}<span class="more" data-why-disabled>{blocked}</span>{:else if op[0] === 'restore' && choice && !choice.from}<span class="more" data-why-disabled>{choice.why}</span>{/if}{/if}<AgentPrompt spec={spec(op)} /><button type="button" class="btn" data-dclose="1">Cancel</button></div>
+  <div class="actions dlg-foot">{#if level !== 'observe'}<button type="button" class="btn primary" disabled={busy || !permOf(op[0]).allowed || (looked && !!blocked) || (!blocked && op[0] === 'restore' && !!choice && !choice.from) || (op[0] === 'restore' && f.from === 'pitr' && !!box && !!rv.refusal(new Date(f.pitr)))} onclick={() => op && go(op)}>{actLabel(op)}</button>{#if looked && blocked}<span class="more" data-why-disabled>{blocked}</span>{:else if op[0] === 'restore' && choice && !choice.from}<span class="more" data-why-disabled>{choice.why}</span>{/if}{/if}<AgentPrompt spec={spec(op)} /><button type="button" class="btn" data-dclose="1">Cancel</button></div>
 {/if}{/snippet}
 
 <!-- audit r3 W17: no card titled Operations with nothing to operate: a service Pacto sees no Stage of draws none -->
 {#if !box && !(may && row && !row.stage && !row.others)}<section class="card ops" aria-labelledby="ops-h-{env}"><h3 class="h4" id="ops-h-{env}">Operations <span class="more">{svc} in {env}</span></h3>
-  {#if !may}<p class="more" data-ops-ro>View only: team {opOwner} operates {svc}. <WhoCan owner={opOwner} what="operate {svc}" /></p>
+  {#if !may}<p class="more" data-ops-ro>{sec.why} {#if sec.who}<WhoCan owner={sec.who} what="operate {svc}" />{/if}</p>
   {:else if !row}<p class="more" data-ops-reading>Reading the Stage of {svc} in {env}.</p>
-  {:else}{#if opMiss}<p class="callout" role="status" data-op-miss>{opMiss}</p>{/if}<p class="more">Each operation is planned first, follows the operation policy and lands in the Audit log.</p>
+  {:else}{#if opMiss}<p class="callout" role="status" data-op-miss>{opMiss}</p>{/if}{#if opDenied}<p class="callout" role="status" data-op-denied>{opDenied.why} {#if opDenied.who}<WhoCan owner={opDenied.who} what="operate {svc}" />{/if}</p>{/if}<p class="more">Each operation is planned first, follows the operation policy and lands in the Audit log.</p>
   <p class="more ops-facts">Contract scaling {REPLICAS[0]} to {REPLICAS[1]} replicas{#if facts?.replicas != null}, {facts.replicas} now{/if} · {#if facts?.quota && room != null}ResourceQuota {facts.quota}: pods {facts.podsUsed} of {facts.pods} used, room for {room} more{:else if facts && !facts.why}no ResourceQuota limits pods in {facts.namespace}{:else}Pacto reads no ResourceQuota of {svc}'s namespace{/if} · {#if claims.includes('postgresql')}postgresql <Term k="claim" text="claim" />{#if ptDays}: point-in-time window {plural(ptDays, 'day')} ({facts?.pointInTimeVia}){:else}: Pacto reads no point-in-time window in its namespace{/if}{:else}no <Term k="claim" text="claim" /> supports point-in-time recovery{/if}</p>
   <div class="actions">{#each shown(row) as o (o[0])}<button type="button" class="btn sm" data-op="{o[0]}|{svc}|{env}" onclick={() => open(o)}>{o[1]}</button>{/each}</div>{/if}</section>{/if}

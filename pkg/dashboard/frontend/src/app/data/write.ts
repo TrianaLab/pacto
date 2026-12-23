@@ -12,7 +12,7 @@ import { createSubscriber } from 'svelte/reactivity';
 import { api, ApiError } from '../../lib/api.ts';
 import { forget } from './core.ts';
 import { untilServed } from './blockFlow.svelte.ts';
-import { PLATFORM } from '../../lib/session.svelte.ts';
+import { PLATFORM, session, viewOnlyOf } from '../../lib/session.svelte.ts';
 
 type Api = typeof api;
 type Args<K extends keyof Api> = Api[K] extends (...a: infer A) => unknown ? A : never;
@@ -157,7 +157,7 @@ export const WRITE = {
   },
   fleetDeclareAccept: {
     obj: ([b]) => o('service', svc(b.serviceKey)),
-    readBack: async ([b], r) => !r.published || untilServed('service', svc(b.serviceKey), r.published),
+    readBack: async ([b], r) => !r.published || !!r.draft || untilServed('service', svc(b.serviceKey), r.published),
     pending: ([b], r) => (r.draft ? { who: `the owners of ${svc(b.serviceKey)}` } : null),
   },
   fleetCreateServiceAccept: {
@@ -222,12 +222,16 @@ const sigOf = (op: string, args: unknown[]) => op + ':' + JSON.stringify(args, (
 // R5-17 (RC51): a request the same as one still waiting (for a person, or on its way) is never sent twice: write() refuses
 // it with AlreadyWaiting, naming the one that waits, so two identical restores never become two rows
 export const ALREADY_CODE = 'AlreadyWaiting';
+export const VIEW_ONLY_SAID = 'You have view-only access, so Pacto sent nothing. Ask a member of the owning team, or ask for access.';
 export const alreadySaid = (p: Pending) => `The same request already waits: ${pendingSaid(p)}. Open it there instead of asking again.`;
 export const waitingLike = (op: string, args: unknown[]): Pending | null => { const sig = sigOf(op, args); return list.find((p) => p.sig === sig && (p.state === 'waits' || p.state === 'sending')) ?? null; };
 // write: the one way to call a write operation (see the top of this file). It throws what the operation throws, and the
 // pending entry of a refused write is removed, so a refusal never shows as waiting.
 export async function write<K extends WriteOp>(op: K, ...args: Args<K>): Promise<Outcome<Res<K>>> {
   const spec = WRITE[op] as unknown as Spec<K>;
+  // R6-01 (RC02): a person who may change nothing (view-only) sends nothing, whichever surface asked: the refusal is
+  // thrown before any request, so no operation of the registry can leak a write past a control that forgot to check
+  if (session.loaded && viewOnlyOf(session.data, session.caller)) throw new ApiError(403, VIEW_ONLY_SAID, 'AccessDenied');
   const dup = waitingLike(op, args);
   if (dup) throw new ApiError(409, alreadySaid(dup), ALREADY_CODE);
   const sig = sigOf(op, args);
