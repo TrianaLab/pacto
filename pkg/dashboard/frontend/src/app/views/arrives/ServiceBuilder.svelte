@@ -578,7 +578,9 @@
   // route the service through a shared gateway: the gateway placed and the route drawn to it, the one path ?through= and
   // the Add list's "Route <service> through <gateway>" take (cold test 3, C8)
   function routeThrough(g: string) {
-    const sid = me!.id, go = () => { placeService(g); const gw = node(c, `stage:${g}`); if (gw) { gw.gateway = true; from = sid; join(gw.id); } };
+    // R7-20 (RC70): one click, one outcome: placeService connects the gateway once (a second join said "They are connected
+    // already" under the "Connected" toast), then the focus lands on the route itself, with its public addresses
+    const sid = me!.id, go = () => { const gw0 = node(c, `stage:${g}`); if (gw0) gw0.gateway = true; placeService(g); const e = c.edges.find((x) => x.from === sid && x.to === `stage:${g}`); if (e) { sel = e.id; selE(); } };
     // a new service (or one whose interfaces are drawn already) routes at once; a published one reads its interfaces first
     const n0 = node(c, sid); if (!n0 || n0.ports !== undefined || isNewN(n0)) { go(); return; }
     void portsOf(me!.name).then((ps) => { const n = node(c, sid); if (!n) return; if (ps && n.ports === undefined) n.ports = ps; go(); });

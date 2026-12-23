@@ -184,6 +184,12 @@ export function legendOf(sc: Pick<Scene, 'nodes' | 'edges'>, edit = false, edges
   const marks = MARKS.filter((m) => (m.edit ? edit : m.k === 'sel' ? sc.nodes.some((n) => (n as { sel?: boolean }).sel) : glyphs.has(m.g)));
   return { states, edges: edges.filter(([c]) => drawn.some((d) => c.split(' ').every((w) => d.has(w)))), marks, kinds: new Set(sc.nodes.map((n) => n.kind)) };
 }
+// R7-31 (RC40): the marks a drawing draws, said in its caption from the same list (legendOf), so a ✕, ▲ or ? on a model
+// explains itself where it is read, never only on hover or behind the Legend button
+export function marksSaid(sc: Pick<Scene, 'nodes' | 'edges'>): string {
+  const ms = legendOf(sc).marks.filter((m) => m.k !== 'sel');
+  return ms.length ? ` ${ms.map((m) => `${m.g} ${m.text.replace(/:.*$/, '').toLowerCase()}`).join('; ')}.` : '';
+}
 // a model's name on its plate: one line, or two broken after a '-', '_', '.', '/' or space (#600 M15r), so a long name
 // reads whole instead of ending in an ellipsis. RC39 (unified audit round 2 V39a): a token never breaks mid-string: a
 // line holds whole tokens up to n (a single longer token stands whole, the plate widens), and what two lines cannot hold
