@@ -76,7 +76,7 @@ func republish(ctx context.Context, plan func(context.Context, block.Change) (bl
 // never written.
 func (s *Service) publishDeclaration(ctx context.Context, st declStore, values map[string]any, d DocumentPlan, a block.Approval) (block.Ref, error) {
 	if st.repo == "" {
-		return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "registry", "the "+st.what()+" declaration is published under the registry: pass --registry")
+		return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "registry", "the "+st.what()+" declaration is published under the registry: "+refusal.NameRegistry)
 	}
 	bc := BlockCallerOf(ctx)
 	o := bc.Declare.Signing
@@ -86,7 +86,7 @@ func (s *Service) publishDeclaration(ctx context.Context, st declStore, values m
 	case err != nil:
 		return block.Ref{}, err
 	case c.Source == signerNone:
-		return block.Ref{}, refusal.New(refusal.SignerUnavailable, "--sign-key", "a "+st.what()+" declaration is signed, and "+c.Why+": log in, or pass --sign-key for keys no person must decide")
+		return block.Ref{}, refusal.New(refusal.SignerUnavailable, "--sign-key", "a "+st.what()+" declaration is signed, and "+c.Why+": log in, or "+refusal.Arg("--sign-key <key>")+" for keys no person must decide")
 	case len(d.NeedsPerson) > 0 && (a.Agent || c.Class != delivery.ClassHuman):
 		return block.Ref{}, refusal.New(refusal.SettingNeedsPerson, d.NeedsPerson[0], "only a person changes "+strings.Join(d.NeedsPerson, ", ")+": hand the plan to a person, who publishes it")
 	}

@@ -81,6 +81,9 @@ func (e *Edit) setPath(path string, v any) {
 		switch {
 		case e.Values == nil && e.Set != nil:
 			e.Set[field] = v // a kind whose values are its document, edited by path
+			if v == (removeField{}) {
+				delete(e.Set, field)
+			}
 		default:
 			if e.Values == nil {
 				e.Values = map[string]any{}
@@ -103,6 +106,9 @@ func (e *Edit) setPath(path string, v any) {
 	}
 	if !setInside(e.Set, path, v) {
 		e.Set[path] = v
+		if v == (removeField{}) {
+			delete(e.Set, path)
+		}
 	}
 }
 
@@ -161,6 +167,10 @@ func setAt(at *any, steps []string, v any) bool {
 		*at = v
 		return true
 	}
+	if m, ok := (*at).(map[string]any); ok && len(steps) == 1 && v == (removeField{}) {
+		delete(m, steps[0])
+		return true
+	}
 	switch node := (*at).(type) {
 	case []any:
 		i, err := strconv.Atoi(steps[0])
@@ -208,7 +218,11 @@ func deepCopy(v any) any {
 func setDotted(m map[string]any, path string, v any) {
 	head, rest, nested := strings.Cut(path, ".")
 	if !nested {
-		m[head] = v
+		if v == (removeField{}) {
+			delete(m, head)
+		} else {
+			m[head] = v
+		}
 		return
 	}
 	next, ok := m[head].(map[string]any)
@@ -446,8 +460,9 @@ func correctable(r *refusal.Refusal) bool {
 	template := field && strings.HasPrefix(r.CLI, "pacto block plan ") && strings.Contains(r.CLI, "<")
 	// a catalog next a check extended with a hint ("; pacto fleet get x
 	// lists the parameters") is still the generic one (unified audit R4-37)
-	generic := r.CLI == e.Next || strings.HasPrefix(r.CLI, e.Next+";")
-	if !ok || !generic && !template || r.Path == "" || strings.Contains(r.Path, "://") ||
+	generic := r.CLI == e.Next || strings.HasPrefix(r.CLI, e.Next+";") ||
+		e.Family == refusal.FamilyParameters && !e.Person && !strings.HasPrefix(r.CLI, "pacto ") // prose names no call: the corrected call does
+	if !ok || !generic && !template || r.Path == "" || strings.ContainsAny(r.Path, "/@") || // a reference, never a field a call sets
 		strings.HasSuffix(r.Path, ".yaml") || strings.HasSuffix(r.Path, ".json") { // a file, never a field a call sets
 		return false
 	}
@@ -478,6 +493,9 @@ func corrected(c Change, p *Plan, err error) {
 		}
 		if adapter, ok := c.Edit.adapterRef(); ok && strings.HasPrefix(r.Path, "adapterValues.") {
 			r.Message += "; the adapter's fields and their values: pacto block get " + adapter + " --detail schema (pacto_block_get {ref: " + adapter + ", detail: schema})"
+		}
+		if e, _ := refusal.Lookup(r.Code); r.CLI != e.Next && !strings.HasPrefix(r.CLI, "pacto ") && !strings.Contains(r.Message, r.CLI) {
+			r.Message += " (" + r.CLI + ")" // the check's own hint stays beside the corrected call
 		}
 		set, more := correctedSet(r, p)
 		for _, o := range p.Refusals {
@@ -522,6 +540,9 @@ func correctedSet(r *refusal.Refusal, p *Plan) (map[string]any, []string) {
 // correctedValue is what a corrected call sets at o's path: its closest
 // valid value, or the placeholder of the field.
 func correctedValue(o refusal.Refusal) any {
+	if o.Code == refusal.ParameterNotDeclared {
+		return removeField{} // a field the block does not declare is removed, never set again (unified audit R4-37)
+	}
 	if o.Closest != "" && !strings.ContainsAny(o.Closest, ",; ") {
 		return o.Closest
 	}
@@ -530,6 +551,9 @@ func correctedValue(o refusal.Refusal) any {
 	}
 	return ValuePlaceholder
 }
+
+// removeField is the value a corrected call sets at a path it removes.
+type removeField struct{}
 
 // adapterRef is the adapter e binds, when it sets one.
 func (e *Edit) adapterRef() (string, bool) {

@@ -20,6 +20,13 @@ func TestCorrectedNextIsTheCallersOwnCall(t *testing.T) {
 		p := Plan{Refusals: []refusal.Refusal{*r}}
 		corrected(c, &p, &p.Refusals[0])
 		got := p.Refusals[0]
+		if code == refusal.ParameterNotDeclared {
+			// a field the block does not declare is removed from the call, never set again (unified audit R4-37)
+			if !got.Corrected || strings.Contains(got.CLI, "ladders") || strings.Contains(got.MCP, `"ladders"`) {
+				t.Errorf("%s: %+v", code, got)
+			}
+			continue
+		}
 		if !strings.HasPrefix(got.CLI, "pacto block plan ladder/main ") || !strings.Contains(got.CLI, "--set 'ladders=<value>'") ||
 			!strings.Contains(got.MCP, `"ladders":"<value>"`) || strings.Contains(got.Message, "offering") {
 			t.Errorf("%s: %+v", code, got)

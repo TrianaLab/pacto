@@ -3,6 +3,10 @@ package refusal
 import (
 	"encoding/json"
 	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -62,6 +66,32 @@ func TestRedactKeepsWhatIsNoCredential(t *testing.T) {
 	} {
 		if got := Redact(s); got != s {
 			t.Errorf("Redact(%q) = %q", s, got)
+		}
+	}
+}
+
+// TestNoRefusalMessageAsksForAFlagAlone (unified audit R4-37): a refusal
+// message built outside the CLI never asks for a CLI flag alone ("pass
+// --registry"), which an agent over MCP cannot pass: it asks with Arg, the
+// argument's name and the flag beside it. A source scan, so a new refusal
+// cannot skip the rule; internal/cli builds only CLI refusals.
+func TestNoRefusalMessageAsksForAFlagAlone(t *testing.T) {
+	flagAlone := regexp.MustCompile(`refusal\.New\(.*[:,;] (?:or )?pass --`)
+	for _, dir := range []string{"../../pkg", "../../internal"} {
+		err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() || !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") || strings.Contains(p, "internal/cli/") {
+				return err
+			}
+			b, err := os.ReadFile(p)
+			for i, line := range strings.Split(string(b), "\n") {
+				if flagAlone.MatchString(line) {
+					t.Errorf("%s:%d asks for a flag alone; use refusal.Arg: %s", p, i+1, strings.TrimSpace(line))
+				}
+			}
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
 		}
 	}
 }

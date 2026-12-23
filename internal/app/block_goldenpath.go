@@ -154,7 +154,7 @@ func originRule(ctx context.Context, c block.Change, name string) (*block.MapAss
 	case ladder == "":
 		return nil, nil
 	case m == nil:
-		return nil, refusal.New(refusal.ArgumentInvalid, "values.ladder", "a golden path names a ladder of the platform map, and none was read: publish the map first, or pass --registry")
+		return nil, refusal.New(refusal.ArgumentInvalid, "values.ladder", "a golden path names a ladder of the platform map, and none was read: publish the map first, or "+refusal.NameRegistry)
 	case !slices.ContainsFunc(m.Ladders, func(l block.MapLadder) bool { return l.Name == ladder }):
 		return nil, refusal.New(refusal.NotFound, "values.ladder", "the platform map has no ladder "+ladder)
 	}

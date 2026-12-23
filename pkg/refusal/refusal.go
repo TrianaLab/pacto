@@ -537,3 +537,16 @@ func hideCauses(x any) bool {
 	}
 	return hid
 }
+
+// NameRegistry is how a refusal's message asks for the registry, in the
+// same words on every surface (Arg).
+var NameRegistry = Arg("--registry " + RegistryPlaceholder)
+
+// Arg is how a refusal's message asks for the argument of flag (a CLI
+// flag with its value, --owner <team>), in words every surface reads: the
+// argument's name, with the flag for the CLI beside it, never the flag
+// alone, which an agent over MCP cannot pass (unified audit R4-37).
+func Arg(flag string) string {
+	name, _, _ := strings.Cut(strings.TrimPrefix(flag, "--"), " ")
+	return "give " + strings.ReplaceAll(name, "-", "_") + " (" + flag + " on the CLI)"
+}

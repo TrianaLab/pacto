@@ -255,7 +255,7 @@ func prCheck(in repoInputs, a repoAnswer, cli func(url string) string) error {
 	r := a.Repo
 	switch {
 	case r == nil:
-		return refusal.New(refusal.RepositoryUnknown, "--repository", "the pull request needs the service's repository and no source named it: pass --repository <url> or add the service to --repo-map").WithCLI(cli("<url>"))
+		return refusal.New(refusal.RepositoryUnknown, "--repository", "the pull request needs the service's repository and no source named it: "+refusal.Arg("--repository <url>")+" or add the service to --repo-map").WithCLI(cli("<url>"))
 	case in.Agent && (r.Rung == contract.RepositoryRungGiven || r.Rung == contract.RepositoryRungMap) && !corroborated(in, r.URL):
 		return refusal.New(refusal.RepositoryUnconfirmed, "--repository", "no signed provenance or GitOps source names "+r.URL+": an agent's repository needs a person to confirm it with --repository "+r.URL).WithCLI(cli(r.URL))
 	case r.Rung == contract.RepositoryRungImageLabel && (in.Agent || in.Map == nil || in.Map.Repository != r.URL):

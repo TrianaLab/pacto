@@ -79,7 +79,7 @@ func (p catalogDocPlanner) Publish(ctx context.Context, pl block.Plan, a block.A
 func (s *Service) importedCatalogs(ctx context.Context, q block.ListQuery) (block.ListPage, error) {
 	repo := installationRepo(q.Registry, oci.CatalogsRepository)
 	if repo == "" {
-		return block.ListPage{}, refusal.New(refusal.NoRegistry, "registry", "imported catalogs are read from <registry>/pacto-catalogs: pass --registry")
+		return block.ListPage{}, refusal.New(refusal.NoRegistry, "registry", "imported catalogs are read from <registry>/pacto-catalogs: "+refusal.NameRegistry)
 	}
 	r, err := s.writeRepo(nil, repo)
 	var tags []string

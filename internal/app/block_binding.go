@@ -108,7 +108,7 @@ func (pl bindingPlanner) draft(ctx context.Context, c block.Change) (bindingDraf
 	caller := BlockCallerOf(ctx)
 	registry := contract.TrimOCIScheme(cmp.Or(c.Registry, caller.Declare.Registry))
 	if registry == "" {
-		return bindingDraft{}, refusal.New(refusal.NoRegistry, "--registry", "an offering binding is published to your registry: pass --registry <host/path>")
+		return bindingDraft{}, refusal.New(refusal.NoRegistry, "--registry", "an offering binding is published to your registry: "+refusal.NameRegistry)
 	}
 	d := bindingDraft{repo: path.Join(registry, c.Name)}
 	if err := pl.current(ctx, c, &d); err != nil {

@@ -1056,7 +1056,7 @@ func callerNext(r *refusal.Refusal, args map[string]any, also ...refusal.Refusal
 	if fieldCodes[c.Code] && !strings.HasPrefix(c.MCP, "pacto_block_plan {") {
 		return correctedCall(&c, args, also)
 	}
-	if !strings.HasPrefix(c.MCP, "pacto_block_plan ") || c.Subject != "" && c.Subject != args["name"] {
+	if !strings.HasPrefix(c.MCP, "pacto_block_plan ") || c.Subject != "" && c.Subject != args["name"] || otherKind(c.MCP, args) {
 		return &c // a next step about another block, such as the gateway a route goes through, is its own call
 	}
 	call := maps.Clone(args)
@@ -1069,6 +1069,16 @@ func callerNext(r *refusal.Refusal, args map[string]any, also ...refusal.Refusal
 	_ = enc.Encode(call)     //nolint:errchkjson // decoded JSON always re-encodes
 	c.MCP = "pacto_block_plan " + strings.TrimSpace(b.String())
 	return &c
+}
+
+// otherKind reports whether next, a pacto_block_plan call, plans another
+// kind than the caller's call: the service an environment needs declared
+// first is its own call, never the refused one again (unified audit R4-37).
+func otherKind(next string, args map[string]any) bool {
+	var call map[string]any
+	_ = json.Unmarshal([]byte(strings.TrimPrefix(next, "pacto_block_plan ")), &call) //nolint:errcheck // a bare tool name holds no call
+	kind, _ := call["kind"].(string)
+	return kind != "" && kind != args["kind"]
 }
 
 // fieldCodes are the refusals about one field of the call, whose catalog

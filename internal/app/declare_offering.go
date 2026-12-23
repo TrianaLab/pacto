@@ -82,10 +82,10 @@ func (pl *declarePlanner) offeringSource(ctx context.Context) error {
 // is no release (MAJOR.MINOR.PATCH, no prerelease or build).
 func (req DeclareRequest) checkOfferingVersion() error {
 	if req.Version == "" {
-		return refusal.New(refusal.VersionRequired, "--version", "accepting an offering publishes the version you set: pass --version").WithCLI(req.command(""))
+		return refusal.New(refusal.VersionRequired, "--version", "accepting an offering publishes the version you set: "+refusal.Arg("--version <version>")).WithCLI(req.command(""))
 	}
 	if v, err := semver.Parse(req.Version, semver.Strict); err != nil || v.Prerelease() != "" || v.Metadata() != "" {
-		return refusal.New(refusal.VersionConflict, "--version", req.Version+" is no release version: pass --version MAJOR.MINOR.PATCH").WithCLI(req.command(""))
+		return refusal.New(refusal.VersionConflict, "--version", req.Version+" is no release version: "+refusal.Arg("--version MAJOR.MINOR.PATCH")).WithCLI(req.command(""))
 	}
 	return nil
 }
@@ -167,7 +167,7 @@ func (pl *declarePlanner) verifyProducer(ctx context.Context, repo, digest, prod
 	if sub.ContributionTrust == "" {
 		sub.Detected = cmp.Or(sub.Detected, detectedPlaceholder)
 	}
-	return "", refusal.New(refusal.OfferingSourceUnverified, "--detected", "no key of "+producer+" verified "+repo+"@"+digest+" ("+why+"): pass --detected with the detection of the operator installation that produced it, "+
+	return "", refusal.New(refusal.OfferingSourceUnverified, "--detected", "no key of "+producer+" verified "+repo+"@"+digest+" ("+why+"): "+refusal.Arg("--detected <detection>")+" with the detection of the operator installation that produced it, "+
 		"or --contribution-trust with a contribution trust config that grants a third-party producer").WithCLI(sub.command(""))
 }
 
