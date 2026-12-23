@@ -788,7 +788,7 @@ describe('Delivery pages', () => {
     expect(document.querySelector('.ph .asof .asoflbl')?.textContent).toMatch(/^as of /);
     expect(document.querySelector('.ph .ph-actions [data-code]')).not.toBeNull();
     expect(document.querySelector('.fq')!.textContent).toBe('What flows into prod, and where does it go?');
-    expect(document.querySelector('#st-hist .more')!.textContent).toBe('0 changes · 0 failed or refused');
+    expect(document.querySelector('#st-hist .more')!.textContent).toBe('0 changes the cluster still lists · 0 failed or refused');
     // M13 (cold test 3) and flow audit B5: Roll back lives once, in the Operations row, and only when the Stage offers an
     // undo; it is never the page's primary filled button
     expect(document.querySelector('[data-op-open="rollback"]'), 'no second Roll back in the header').toBeNull();
@@ -837,7 +837,7 @@ describe('Delivery pages', () => {
     expect([...document.querySelectorAll('#st-hist .plist li')].map((li) => [...li.children].slice(0, 3).map((c) => c.textContent))).toEqual([
       ['rolled back to 2.3.0', '✓verified', 'automatic'], ['2.4.0', '✕failed', 'by pay-agent'],
     ]);
-    expect(document.querySelector('#st-hist .more')!.textContent).toBe('2 changes · 1 failed or refused');
+    expect(document.querySelector('#st-hist .more')!.textContent).toBe('2 changes the cluster still lists · 1 failed or refused');
   });
 
   it('History is the Timeline filtered to promotions: sentence rows, its filters and the same Audit log', async () => {

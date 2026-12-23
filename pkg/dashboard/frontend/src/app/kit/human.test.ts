@@ -29,6 +29,8 @@ describe('humanText (the cause renderer, U23)', () => {
     expect(humanText('INTERFACE_PROTOCOL_MISMATCH: api speaks grpc, observed by oidc:carol@x.io after payments-restart-50-restart'))
       .toBe('interface protocol mismatch: api speaks grpc, observed by carol@x.io after Restart of payments');
     expect(humanText('Readiness below 80')).toBe('Readiness below 80');
+    // R7-10: a compare of a version never published says so, never the server's raw sentence
+    expect(humanText('revision "9.9.9" not found in the fleet snapshot')).toBe('there is no published version 9.9.9');
     // W28: a camelCase enum mid-sentence and a media type read as words; a path stays
     expect(humanText('the target is notFound, so its application/vnd.oci.image.manifest.v1+json is missing')).toBe('the target is not found, so its OCI image manifest is missing');
     expect(humanText('openapi.paths stays')).toBe('openapi.paths stays');

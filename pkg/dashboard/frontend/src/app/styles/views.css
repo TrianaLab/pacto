@@ -1143,7 +1143,7 @@ body.fs .shell, body.fs.nav-c .shell { grid-template-columns: minmax(0, 1fr); ba
 .umenu [role=menuitem] { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2) 8px; min-height: 36px; padding: 8px var(--sp-3); border: 0; border-radius: var(--radius-xs); background: none; color: var(--c-text); font: inherit; font-size: var(--text-sm); text-align: start; text-decoration: none; cursor: pointer; overflow-wrap: anywhere; }
 .umenu [role=menuitem]:hover, .umenu [role=menuitem]:focus-visible { background: var(--c-surface-hover); outline: none; box-shadow: var(--shadow-inset-2px-0-0-var-c-accent); } .gloss .on { outline: 2px solid var(--c-accent); outline-offset: -2px; border-radius: var(--radius-xs); }
 /* the change flow's shared parts (#600 M16 phase 5): before and after, the checklist */
-.deltas del { color: var(--c-text-3); } .deltas ins { text-decoration: none; font-weight: var(--weight-semibold); } .deltas li { overflow-wrap: anywhere; }
+.deltas .weakens { display: block; color: var(--c-warn); font-weight: var(--weight-semibold); } .deltas del { color: var(--c-text-3); } .deltas ins { text-decoration: none; font-weight: var(--weight-semibold); } .deltas li { overflow-wrap: anywhere; }
 .checklist .rows li { align-items: baseline; flex-wrap: nowrap; } .checklist .rows li .t1 { flex: 1; } /* a long check wraps beside its glyph, never under it */
 /* the fleet drawing's controls (#600 M16 phase 5): the legend opens over the drawing; the Table view takes its place */
 .map-leg { position: relative; } .map-leg > summary { cursor: pointer; inline-size: fit-content; } /* the trigger keeps its size when the legend opens to the row's width */

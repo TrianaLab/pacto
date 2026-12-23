@@ -33,8 +33,11 @@ export function ago(iso?: string, now = Date.now()): string {
 // the promotions in the window, summed over every environment; rate null when the window holds no promotion, so the
 // figure reads "no data in this window", never 0% or a figure from outside it.
 type Ratio = { count: number; of: number };
-export function changeFailure(envs: readonly { failed?: Ratio; rolledBack?: Ratio }[] | null | undefined): { rate: number | null; bad: number; of: number } {
-  const of = (envs ?? []).reduce((n, e) => n + (e.failed?.of ?? 0), 0), bad = (envs ?? []).reduce((n, e) => n + (e.failed?.count ?? 0) + (e.rolledBack?.count ?? 0), 0);
+// R7-03 (RC13): the change failures are the server's one count (stats changeFailures: a failed promote and the rollback
+// that undid it are one failure), the same set its drill lists; never failed + rolled back summed here, which counted
+// one incident twice
+export function changeFailure(envs: readonly { failed?: Ratio; changeFailures?: Ratio }[] | null | undefined): { rate: number | null; bad: number; of: number } {
+  const of = (envs ?? []).reduce((n, e) => n + (e.failed?.of ?? 0), 0), bad = (envs ?? []).reduce((n, e) => n + (e.changeFailures?.count ?? 0), 0);
   return { rate: of ? Math.round((100 * bad) / of) : null, bad, of };
 }
 export const NO_DATA = 'No data in this window';
@@ -43,7 +46,7 @@ export const NO_DATA = 'No data in this window';
 // (metric=promotions, metric=changeFailures, metric=leadTime) never count different sets. No promotion in the window
 // reads NO_DATA for every one of them; a promotion with no publish record leaves time to prod Unknown.
 export type Delivered = { promotions: number | null; cfr: ReturnType<typeof changeFailure>; ttp: number | null };
-export function deliveredOf(totals: { environments?: readonly { failed?: Ratio; rolledBack?: Ratio }[] | null } | null | undefined, ttpP50: number | null | undefined): Delivered {
+export function deliveredOf(totals: { environments?: readonly { failed?: Ratio; changeFailures?: Ratio }[] | null } | null | undefined, ttpP50: number | null | undefined): Delivered {
   if (!totals) return { promotions: null, cfr: { rate: null, bad: 0, of: 0 }, ttp: ttpP50 ?? null };
   const cfr = changeFailure(totals.environments);
   return { promotions: cfr.of, cfr, ttp: cfr.of ? ttpP50 ?? null : null };

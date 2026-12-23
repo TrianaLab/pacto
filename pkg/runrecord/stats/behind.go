@@ -26,7 +26,9 @@ import (
 //   - leadTime: the first verified promotions that joined a publish record,
 //     with those publish records
 //   - coverage: the coverage records in the window
-var MetricNames = []string{"breaking", "protected", "changes", "clear", "blocked", "unverified", "held", "failed", "rolledBack", "verificationFailed", "changeFailures", "promotions", "leadTime", "coverage"}
+//   - backups: the backup operations, whatever their outcome: a data store's
+//     own figure (unified audit R7-03), of which Backups.Count succeeded
+var MetricNames = []string{"breaking", "protected", "changes", "clear", "blocked", "unverified", "held", "failed", "rolledBack", "verificationFailed", "changeFailures", "promotions", "leadTime", "coverage", "backups"}
 
 // behindMetrics lists, per metric, the entries behind it among the window's
 // entries; history is every visible record lead times join against.
@@ -41,10 +43,11 @@ var behindMetrics = map[string]func(entries, history []Entry) []Entry{
 	"failed":             operationRecords(isFailed),
 	"rolledBack":         operationRecords(isRolledBack),
 	"verificationFailed": operationRecords(isVerificationFailed),
-	"changeFailures":     operationRecords(func(r runrecord.Record) bool { return isFailed(r) || isRolledBack(r) }),
+	"changeFailures":     func(entries, _ []Entry) []Entry { return changeFailureRecords(operations(entries)) },
 	"promotions":         operationRecords(func(r runrecord.Record) bool { return r.Type == opPromote }),
 	"leadTime":           leadTimeRecords,
 	"coverage":           coverageRecords,
+	"backups":            operationRecords(func(r runrecord.Record) bool { return r.Type == opBackup }),
 }
 
 // Behind is the visible records behind one metric in q's window, by the same
@@ -135,6 +138,30 @@ func operationRecords(counts func(runrecord.Record) bool) func(entries, _ []Entr
 	}
 }
 
+// changeFailureRecords is each failed change once (unified audit R7-03): a
+// failed promote, and a succeeded rollback unless it undoes a failed
+// promote of the same Stage among ops (its from is that promote's to), so a
+// promote that failed and the rollback that undid it count as one change
+// failure. The change failure rate and its drill both read it.
+func changeFailureRecords(ops []Entry) []Entry {
+	stage := func(r runrecord.Record) string {
+		if r.Stage == nil {
+			return ""
+		}
+		return r.Stage.Namespace + "/" + r.Stage.Name
+	}
+	undone := map[string]bool{}
+	for _, e := range ops {
+		if isFailed(e.Record) && e.Record.To != "" {
+			undone[stage(e.Record)+"@"+e.Record.To] = true
+		}
+	}
+	return slices.DeleteFunc(slices.Clone(ops), func(e Entry) bool {
+		r := e.Record
+		return !isFailed(r) && (!isRolledBack(r) || (r.From != "" && undone[stage(r)+"@"+r.From]))
+	})
+}
+
 // leadTimeRecords is each joined first promotion and its publish record.
 func leadTimeRecords(entries, history []Entry) []Entry {
 	var out []Entry
@@ -149,4 +176,33 @@ func leadTimeRecords(entries, history []Entry) []Entry {
 func coverageRecords(entries, _ []Entry) []Entry {
 	_, coverage := splitKind(entries, runrecord.KindCoverage)
 	return coverage
+}
+
+// LeadSeconds is the lead time, in seconds, of each first promotion behind
+// leadTime in q's window (and environment, when set), by its record ID: the
+// one join leadTimeRecords lists and the lead-time figure counts, so a drill
+// row shows its own duration and its header the figure of its own rows
+// (unified audit R7-03, RC13).
+func (p *Prepared) LeadSeconds(q Query, environment string) map[string]int64 {
+	sel := p.visible(q.Service).in(q)
+	entries := sel.inWindow
+	if environment != "" {
+		entries = slices.DeleteFunc(slices.Clone(entries), func(e Entry) bool {
+			env, _, ok := environmentOf(e.Record)
+			return !ok || env != environment
+		})
+	}
+	out := map[string]int64{}
+	for _, j := range joinPromotes(operations(entries), indexHistory(sel.history)) {
+		if j.pub != nil {
+			out[j.op.Record.ID] = j.lead
+		}
+	}
+	return out
+}
+
+// LeadTimeOf is the nearest-rank p50 and p90 of leads in seconds, with
+// unjoined promotions said beside them; unknown when leads is empty.
+func LeadTimeOf(leads []int64, unjoined int) LeadTime {
+	return leadTimeOf(leadSample{leads: slices.Clone(leads), unjoined: unjoined})
 }

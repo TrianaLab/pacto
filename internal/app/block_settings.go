@@ -43,6 +43,10 @@ type documentPlanner struct{ kind block.Kind }
 type DocumentPlan struct {
 	Changed     []string `json:"changed"`
 	NeedsPerson []string `json:"needsPerson,omitempty"`
+	// Diff is each changed key's value before and after, and whether the
+	// change weakens a gate (block.FieldChangesOf, unified audit R7-34): a
+	// reviewing person sees high -> critical, never a bare path.
+	Diff []block.FieldChange `json:"diff,omitempty"`
 	// Base is the digest of the newest settings declaration the change is
 	// diffed against, "" when none was published; RollbackOf the digest of
 	// the declaration a rollback publishes again; OwnedBy the GitOps tool
@@ -108,7 +112,7 @@ func (p documentPlanner) plan(ctx context.Context, c block.Change, was map[strin
 	who := block.Covered(block.SensitiveKeys(doc), changed)
 	decl, _ := yaml.Marshal(e.Values) // decoded values always marshal
 	out := block.Plan{Declarations: decl, IntentDigest: filesDigest(map[string][]byte{string(p.kind) + ".yaml": decl}),
-		Refusals: block.CheckDocument(ctx, doc, e.Values), Detail: DocumentPlan{Changed: changed, NeedsPerson: who}}
+		Refusals: block.CheckDocument(ctx, doc, e.Values), Detail: DocumentPlan{Changed: changed, NeedsPerson: who, Diff: block.FieldChangesOf(was, e.Values)}}
 	if len(who) > 0 {
 		out.NeedsPerson = []refusal.Code{refusal.SettingNeedsPerson}
 	}

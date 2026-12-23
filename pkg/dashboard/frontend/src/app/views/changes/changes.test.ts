@@ -213,7 +213,9 @@ describe('an external system\'s Changes', () => {
     const body = draw(ViewExtChanges, { name: 'stripe', ext: { key: 'stripe', name: 'Stripe', version: '', owner: '' }, imp, page: 1 });
     expect(body.querySelector('h2')!.textContent).toBe('Who does a change to stripe reach?');
     expect(body.querySelector('.faside .stamp')!.textContent).toBe('Unverified');
-    expect([...body.querySelectorAll('.faside a.chipl')].map((a) => [a.textContent, a.classList.contains('muted')])).toEqual([['i checkout', false], ['? ledger', true]]);
+    expect([...body.querySelectorAll('.faside a.chipl')].map((a) => [a.textContent, a.classList.contains('muted')])).toEqual([['checkout: affected', false], ['ledger: unknown', true]]);
+    // R7-06: titled Changes like every other changes page, and a partial answer never sits beside a bare 0 unknown
+    expect(body.querySelector('h1')!.textContent).toContain('stripe · Changes');
     expect(body.querySelector('.sankey')!.textContent).toContain('OpenAPI document moved');
   });
 });
@@ -411,7 +413,10 @@ describe('the compare of two revisions', () => {
     const removed = body.querySelector('.vdiff section')!;
     expect(removed.querySelector('.dchip.del')!.textContent).toBe('✕removes PUT /xintroduced in 2.0.0');
     const nc = [...body.querySelectorAll('.vdiff section')].find((s) => s.querySelector('h3')!.textContent === 'Not comparable')!;
-    expect(nc.querySelector('.dchip.unk')!.textContent).toContain('adds retryBudget');
+    expect(nc.querySelector('.dchip.unk')!.textContent).toContain('adds retry budget');
+    // R7-06: the empty sections fold into one line, never a box that says none
+    expect([...body.querySelectorAll('.vdiff section h3')].map((h) => h.textContent)).toEqual(['Operations removed', 'Not comparable']);
+    expect(body.querySelector('[data-diff-empty]')!.textContent).toMatch(/^No change in operations added, accepted ranges, configuration/);
   });
 });
 
@@ -422,6 +427,8 @@ describe('pathWords', () => {
     expect(pathWords('openapi.paths[/payments/{id}].methods[GET].responses[200].content.application/json.schema.properties.currency')).toBe('GET /payments/{id} response 200 field currency');
     expect(pathWords('openapi.paths[/orders].methods[POST].requestBody.content.application/json.schema.properties.total')).toBe('POST /orders request body field total');
     expect(pathWords('service.version')).toBe('service.version');
+    // R7-06: an OpenAPI path with no method reads as its endpoint
+    expect(pathWords('openapi.paths[/status]')).toBe('the /status endpoint');
     // flow audit B6: a contract key never reads as a label
     expect(pathWords('pactoVersion')).toBe('contract format');
     expect(pathWords('configurations.db.values.backupBucket')).toBe('configurations.db.values.backup bucket');

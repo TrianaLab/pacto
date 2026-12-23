@@ -92,7 +92,7 @@ type blockArgs struct {
 const planFileUsage = "a file path: the plan pacto block plan -o json printed, saved with pacto block plan ... -o json > plan.json"
 
 func (a *blockArgs) register(f *pflag.FlagSet) {
-	f.StringVar(&a.start, "start", "", "where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref> or import:<catalog>/<entry>, upgrade-origin:<ref>, revision:<digest> or adopt-live")
+	f.StringVar(&a.start, "start", "", "where the draft starts: scratch (a blank contract), scratch:<folder> (an existing service folder, read as pacto init reads it), workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref> or import:<catalog>/<entry>, upgrade-origin:<ref>, revision:<digest> or adopt-live")
 	f.StringVar(&a.block, "block", "", "the reference of the block the values fill, oci://repo:version@digest: the values are checked against its parameters")
 	f.StringVar(&a.action, "action", "", "what the change does to the block: edit (the default), delete or retire")
 	f.StringVar(&a.values, "values", "", "a YAML or JSON file of the values the change sets (with golden-path: offering -> values)")
@@ -742,7 +742,7 @@ block get --detail schema --path does.
 			if dp := bc.Seen.DeclarePlan; err == nil && bc.Declare.PR && dp != nil {
 				err = (&exportPR{d: d, req: bc.Declare, gitHost: bc.Declare.GitHost}).resolve(cmd.Context(), dp)
 			}
-			return a.adopt.write(cmd, p, printBlockPlan(cmd, v, a.output, p, bc.Seen, err))
+			return a.adopt.write(cmd, p, bc.Seen, printBlockPlan(cmd, v, a.output, p, bc.Seen, err))
 		},
 	}
 	a.register(cmd.Flags())
@@ -842,10 +842,11 @@ func printBlockPlan(cmd *cobra.Command, v *viper.Viper, output string, p block.P
 // agent, and a plan only a person publishes ends handing it to a person
 // (unified audit R6-17).
 func printPlanNext(w io.Writer, p block.Plan) {
-	_, _ = fmt.Fprintf(w, "nothing was written: a person runs pacto block publish with the same arguments and --intent %s\n", p.IntentDigest)
-	_, _ = fmt.Fprintf(w, "  an agent adds %s, which writes a draft the person accepts\n", refusal.AgentDraftFlags)
-	for _, s := range app.BlockPlanNext(p)[1:] {
-		_, _ = fmt.Fprintf(w, "or try it first in a temporary environment: save this plan with -o json as plan.json and run %s\n", s.Command)
+	steps := app.BlockPlanNext(p)
+	_, _ = fmt.Fprintf(w, "nothing was written: save the plan with --out plan.json (the same arguments), then a person runs %s\n", steps[0].Command)
+	_, _ = fmt.Fprintf(w, "  an agent runs %s, which writes a draft the person accepts\n", steps[0].Agent)
+	for _, s := range steps[1:] {
+		_, _ = fmt.Fprintf(w, "or try it first in a temporary environment: run %s\n", s.Command)
 		_, _ = fmt.Fprintf(w, "  an agent runs %s\n", s.Agent)
 	}
 	if len(p.NeedsPerson) > 0 {
@@ -904,6 +905,9 @@ func printEnginePlan(w io.Writer, p block.Plan, seen *app.BlockSeen) {
 // (unified audit W26) and the files an upgrade-origin plan writes.
 func printPlanWrites(w io.Writer, p block.Plan) {
 	if d, ok := p.Detail.(app.DocumentPlan); ok {
+		for _, f := range d.Diff {
+			printFieldChange(w, f)
+		}
 		for _, r := range d.Adds {
 			_, _ = fmt.Fprintf(w, "adds: %s %s at %s\n", r.Kind, r.Name, r.At)
 		}
@@ -915,6 +919,16 @@ func printPlanWrites(w io.Writer, p block.Plan) {
 		for _, name := range slices.Sorted(maps.Keys(p.Files)) {
 			_, _ = fmt.Fprintf(w, "writes: %s\n", name)
 		}
+	}
+}
+
+// printFieldChange prints one changed field before -> after, and the gate it
+// weakens on a line of its own (unified audit R7-34).
+func printFieldChange(w io.Writer, f block.FieldChange) {
+	from, to := cmp.Or(f.From, "(not set)"), cmp.Or(f.To, "(removed)")
+	_, _ = fmt.Fprintf(w, "changes: %s: %s -> %s\n", f.Key, from, to)
+	if f.Weakens != "" {
+		_, _ = fmt.Fprintf(w, "  WEAKENS: %s\n", f.Weakens)
 	}
 }
 

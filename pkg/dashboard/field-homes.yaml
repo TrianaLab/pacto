@@ -2199,6 +2199,13 @@ api:
     "hidden.present": {today: "none", home: {page: runs, section: records}}
     "items": {container: its fields have their own entries}
     "items[].change": {today: "parent: FleetMetricsView / No run records in this window", home: {page: runs, section: records}}
+    "items[].leadSeconds": {today: "ViewRuns / the row's own lead time", home: {page: runs, section: records}}
+    "leadTime": {container: its fields have their own entries}
+    "leadTime.joined": {today: "ViewRuns / records header, over N promotions", home: {page: runs, section: records}}
+    "leadTime.p50Seconds": {today: "ViewRuns / records header and the Metrics tile", home: {page: runs, section: records}}
+    "leadTime.p90Seconds": {today: "none", home: {page: runs, section: records}}
+    "leadTime.unjoined": {today: "none", home: {page: runs, section: records}}
+    "leadTime.unknown": {today: "ViewRuns / records header, Unknown", home: {page: runs, section: records}}
     "items[].newRevision": {today: "parent: FleetMetricsView / No run records in this window", home: {page: runs, section: records}}
     "items[].note": {today: "parent: FleetMetricsView / No run records in this window", home: {page: runs, section: records}}
     "items[].oldRevision": {today: "parent: FleetMetricsView / No run records in this window", home: {page: runs, section: records}}

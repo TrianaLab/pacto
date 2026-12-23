@@ -15,6 +15,10 @@ type FieldChange struct {
 	Key  string `json:"key" doc:"The field's dotted path"`
 	From string `json:"from" doc:"Its published value, empty when the field is new"`
 	To   string `json:"to" doc:"Its value after the change, empty when the change removes it"`
+	// Weakens says, in plain words, how the change loosens a gate or a
+	// safety setting (unified audit R7-34): a reviewing person must see high
+	// -> critical, never a bare path. Empty when it loosens nothing.
+	Weakens string `json:"weakens,omitempty" doc:"How the change loosens a gate or safety setting, empty when it loosens nothing"`
 }
 
 // FieldChanges are the fields that differ between the published document
@@ -31,12 +35,21 @@ func FieldChanges(name string, was, now []byte) []FieldChange {
 		}
 		return []FieldChange{{Key: name, From: textOr(was, "the published text"), To: textOr(now, "a new text")}}
 	}
+	return FieldChangesOf(a, b)
+}
+
+// FieldChangesOf is FieldChanges over decoded documents: every plan that
+// diffs a document (settings, gate, Stage, platform map, golden path) and
+// every draft reads it, so a field's before and after and whether it weakens
+// a gate are said the same on every surface.
+func FieldChangesOf(was, now map[string]any) []FieldChange {
 	fa, fb := map[string]any{}, map[string]any{}
-	leaves(a, "", fa)
-	leaves(b, "", fb)
+	leaves(was, "", fa)
+	leaves(now, "", fb)
 	var out []FieldChange
-	for _, k := range ChangedKeys(a, b) {
-		out = append(out, FieldChange{Key: k, From: valueWord(fa[k]), To: valueWord(fb[k])})
+	for _, k := range ChangedKeys(was, now) {
+		from, to := valueWord(fa[k]), valueWord(fb[k])
+		out = append(out, FieldChange{Key: k, From: from, To: to, Weakens: Weakens(k, from, to)})
 	}
 	return out
 }

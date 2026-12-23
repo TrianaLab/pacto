@@ -21,6 +21,7 @@ export const METRIC: Record<NonNullable<Metric>, MetricDef> = {
   promotions: { name: 'promotions', unit: 'promotion' },
   leadTime: { name: 'lead time', unit: 'hour', duration: true },
   coverage: { name: 'coverage', unit: 'service' },
+  backups: { name: 'backups', unit: 'backup' },
 };
 // the label a tile or a strip shows: the metric's one name ('typical lead time' is its median)
 export const metricLabel = (m: NonNullable<Metric>, typical = false) => (METRIC[m].duration && typical ? `typical ${METRIC[m].name}` : METRIC[m].name);

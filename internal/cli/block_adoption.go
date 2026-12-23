@@ -2,6 +2,7 @@ package cli
 
 import (
 	"cmp"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -12,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
+	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
@@ -28,7 +30,7 @@ type adoptArgs struct {
 func (a *adoptArgs) register(f *pflag.FlagSet) {
 	f.StringVar(&a.kind, "kind", "", "with adoption/<name>: the kind of the object, Application, Kustomization or HelmRelease (default: any of them)")
 	f.StringVar(&a.step, "step", "", "with adoption/<name>: the step to plan, gate, oci or revert (default: the next one)")
-	f.StringVar(&a.out, "out", "", "with adoption/<name>: write the annotation patch the operator applies to this local file")
+	f.StringVar(&a.out, "out", "", "write the plan as JSON to this local file, the plan.json pacto block publish --plan reads; with adoption/<name>, the annotation patch the operator applies")
 	f.BoolVar(&a.force, "force", false, "with --out: overwrite the file when it exists")
 }
 
@@ -49,15 +51,17 @@ func (a *adoptArgs) edit(namespace string) *block.Edit {
 
 // check refuses the patch options for a kind whose plan carries no patch.
 func (a *adoptArgs) check(c block.Change, output string) error {
-	if c.Kind == block.KindAdoption || output != "patch" && a.out == "" && a.kind == "" && a.step == "" {
+	if c.Kind == block.KindAdoption || output != "patch" && a.kind == "" && a.step == "" {
 		return nil
 	}
-	return refusal.New(refusal.ArgumentInvalid, "--output", "-o patch, --out, --kind and --step plan an adoption: pacto block plan adoption/<name>")
+	return refusal.New(refusal.ArgumentInvalid, "--output", "-o patch, --kind and --step plan an adoption: pacto block plan adoption/<name>")
 }
 
-// write writes the patch p carries to --out, refusing to overwrite a file
-// without --force. Nothing is written for a refused plan.
-func (a *adoptArgs) write(cmd *cobra.Command, p block.Plan, err error) error {
+// write writes to --out the patch an adoption plan p carries, or any other
+// plan as the JSON pacto block publish --plan reads (unified audit R7-33: the
+// footer says to save it as plan.json), refusing to overwrite a file without
+// --force. Nothing is written for a refused plan.
+func (a *adoptArgs) write(cmd *cobra.Command, p block.Plan, seen *app.BlockSeen, err error) error {
 	if a.out == "" || err != nil {
 		return err
 	}
@@ -72,12 +76,20 @@ func (a *adoptArgs) write(cmd *cobra.Command, p block.Plan, err error) error {
 	if err != nil {
 		return err
 	}
-	_, err = io.WriteString(f, adoptionPatch(p))
+	said := "the operator applies it once a person publishes the step"
+	if p.Kind == block.KindAdoption {
+		_, err = io.WriteString(f, adoptionPatch(p))
+	} else {
+		enc := json.NewEncoder(f)
+		enc.SetIndent("", "  ")
+		err = enc.Encode(app.BlockPlanView(p, seen))
+		said = "a person publishes it with " + refusal.PersonPublishCommand
+	}
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
 	if err == nil {
-		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "wrote %s: the operator applies it once a person publishes the step\n", a.out)
+		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "wrote %s: %s\n", a.out, said)
 	}
 	return err
 }

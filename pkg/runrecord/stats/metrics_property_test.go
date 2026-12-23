@@ -21,8 +21,9 @@ var envTiles = map[string]func(EnvironmentMetrics) int{
 	"failed":             func(e EnvironmentMetrics) int { return e.Failed.Count },
 	"rolledBack":         func(e EnvironmentMetrics) int { return e.RolledBack.Count },
 	"verificationFailed": func(e EnvironmentMetrics) int { return e.VerificationFailed.Count },
-	"changeFailures":     func(e EnvironmentMetrics) int { return e.Failed.Count + e.RolledBack.Count },
+	"changeFailures":     func(e EnvironmentMetrics) int { return e.ChangeFailures.Count },
 	"promotions":         func(e EnvironmentMetrics) int { return e.Failed.Of },
+	"backups":            func(e EnvironmentMetrics) int { return e.Backups.Of },
 }
 
 // tileOf is the figure each metric's tile shows, read from the aggregate the Metrics page draws, in the scope env ("" is

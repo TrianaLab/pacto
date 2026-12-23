@@ -8,19 +8,21 @@ import { api } from '../../../lib/api.ts';
 import { cached } from '../core.ts';
 import { fmt, plural } from '../../kit/kit.ts';
 import { METRIC, metricLabel, metricSaid } from '../metrics.ts';
+import { gateWords } from '../verdict.ts';
 import type { Metric, Window } from '../api/ops.ts';
 
 export type ObjKind = 'service' | 'env' | 'group' | 'data';
 export type Obj = { service?: string; env?: string; services?: string[] | null; kind?: '' | 'data' };
 export type Figure = { metric: NonNullable<Metric>; n: number | null; label: string; href: string };
 
-// the figures that fit each object kind: a data store's are its service's changes only (no gate or delivery figure), a
+// the figures that fit each object kind: a data store's are its backups and its service's changes (no gate or delivery
+// figure; R7-03: it read "0 changes checked" with no backup figure), a
 // group has no one lead time
 export const FIGS: Record<ObjKind, NonNullable<Metric>[]> = {
   service: ['promotions', 'leadTime', 'changes', 'blocked', 'changeFailures'],
   env: ['promotions', 'leadTime', 'held', 'changeFailures'],
   group: ['promotions', 'changes', 'changeFailures'],
-  data: ['changes'],
+  data: ['backups', 'changes'],
 };
 export const kindOf = (o: Obj): ObjKind => (o.kind === 'data' ? 'data' : o.env ? 'env' : o.service ? 'service' : 'group');
 
@@ -45,21 +47,17 @@ export function drillHref(m: NonNullable<Metric>, o: Obj, w = '90') {
   return `#/metrics/runs?${q}`;
 }
 
-// figureOf: one metric of one object over window w. Counts read the records' total (the drill's own read); lead time
-// reads the object's stats over the whole fleet (never the Showing scope, which hid another team's service) and is null
-// with no promotion, which the section says. A read that fails is null: Unknown, never 0.
+// figureOf: one metric of one object over window w, from the very read its drill makes (the records behind the metric, for
+// the same window and object), so the tile and the drill's header are one figure by construction (R7-03, RC13): a count is
+// the records' total, lead time is the median of the promotions those records list (never the record count, which adds
+// each publish record) and is null with no joined promotion, which the section says. A read that fails is null: Unknown,
+// never 0.
 export async function figureOf(m: NonNullable<Metric>, o: Obj, w = '90'): Promise<number | null> {
   const window = WINDOW_OF[w] ?? '90d';
   const f = filters(o);
-  if (m === 'leadTime') {
-    if (!f.service) return null;
-    const st = await cached(`axstats:${window}:${f.service}`, () => api.stats({ window, service: f.service })).catch(() => null);
-    if (!st) return null;
-    const g = f.environment ? st.totals?.environments?.find((e) => e.environment === f.environment)?.leadTime : ((st.leadTimeGroups ?? []).find((x) => x.key === 'chain-end') ?? (st.leadTimeGroups ?? []).find((x) => x.key === 'all'))?.leadTime;
-    return g?.p50Seconds ?? null;
-  }
   const r = await cached(`axfig:${m}:${window}:${JSON.stringify(f)}`, () => api.statsRecords({ window, metric: m, ...f, limit: 1 })).catch(() => null);
-  return r ? r.total ?? 0 : null;
+  if (!r) return null;
+  return METRIC[m].duration ? r.leadTime?.p50Seconds ?? null : r.total ?? 0;
 }
 
 // figuresOf: every figure that fits the object, each with its label and the drill it opens
@@ -76,25 +74,43 @@ export function chipsOf(o: Obj, w = '90', label = ''): string[] {
   return c;
 }
 
-// recordsHeader: the one sentence above the run records of a figure, the same count the tile says ("4 promotions
-// (deploy frequency), last 90 days, payments-api in prod")
-export const recordsHeader = (m: NonNullable<Metric>, total: number, chips: string[]) => `${total} ${figureLabel(m, total)}, ${chips.join(', ')}`;
+// recordsHeader: the one sentence above the run records of a figure, the same figure the tile says ("4 promotions
+// (deploy frequency), last 90 days, payments-api in prod"). A duration says its value over the promotions it is taken over
+// ("3.7 h typical lead time over 211 promotions"), never the record count as the figure (R7-03).
+export type LeadFigure = { p50Seconds?: number | null; joined?: number } | null | undefined;
+export function recordsHeader(m: NonNullable<Metric>, total: number, chips: string[], lead?: LeadFigure) {
+  if (!METRIC[m].duration) return `${total} ${figureLabel(m, total)}, ${chips.join(', ')}`;
+  const n = lead?.joined ?? 0;
+  return `${lead?.p50Seconds == null ? 'Unknown' : `${hoursOf(lead.p50Seconds)} h`} ${metricLabel(m, true)} over ${plural(n, 'promotion')}, ${chips.join(', ')}`;
+}
 
 // hours as every lead time rounds them: one decimal under 10
 export const hoursOf = (s: number) => { const h = s / 3600; return h < 10 ? Math.round(h * 10) / 10 : Math.round(h); };
 export const figureShown = (m: NonNullable<Metric>, n: number | null) => (n == null ? 'Unknown' : METRIC[m].duration ? `${hoursOf(n)} h` : fmt(n));
 
-// A run record as its row reads it (R6-06): a rollback or a restart runs no gate, said as such, never "no gate verdict:
-// rollback"; a rollback that succeeded still counts as a change failure, and the row says why; each row opens its own
-// Audit record (the service's log around the time it was recorded, the record in view).
-type Run = { type?: string; kind?: string; outcome?: string; service?: string; recordedAt?: string; id?: string; newRevision?: string };
-export const runGateWord = (r: Run) => `no gate: a ${r.type || r.kind || 'run'} is not gated`;
+// A run record as its row reads it (R6-06, R7-03): an operation reads the gates the promoter recorded on it (the approval
+// among them), so a promote that passed Approval says so; a rollback or a restart runs no gate, said as such; a promote
+// with none recorded says that, never "a promote is not gated". A rollback that succeeded counts as a change failure only
+// when it undid no failed promote (the server's one count), and the row says why; each row opens its own Audit record.
+type Run = { type?: string; kind?: string; outcome?: string; service?: string; recordedAt?: string; id?: string; newRevision?: string; gates?: { gate: string; result: string }[] | null; heldFor?: string };
+export function runGateWord(r: Run): string {
+  const g = r.gates ?? [];
+  if (g.length) {
+    const by = (res: string) => g.filter((x) => x.result === res).map((x) => gateWords(x.gate)); // R7-26: gate ids in words
+    const parts = [['passed', by('Pass')], ['failed', by('Fail')], ['unknown', by('Unknown')]].filter(([, n]) => n.length).map(([w, n]) => `${(n as string[]).join(', ')} ${w}`);
+    return parts.join(' · ');
+  }
+  const t = r.type || r.kind || 'run';
+  return t === 'promote' ? 'no gate result recorded' : `no gate: a ${t} is not gated`;
+}
 export function runOutcomeWord(r: Run, metric = '') {
   const o = r.outcome || 'outcome unknown';
   const rollback = /rollback/i.test(r.type || r.kind || '');
   if (rollback && (metric === 'changeFailures' || metric === 'rolledBack')) return `${o}: a rollback undoes a change that failed, so it counts as a change failure`;
   return o;
 }
+// the value a drill row adds to its figure (R7-03): behind lead time, the promotion's own lead time
+export const runValueWord = (row: { leadSeconds?: number | null }, m: string) => (m === 'leadTime' && row.leadSeconds != null ? `lead time ${hoursOf(row.leadSeconds)} h` : '');
 export function runAuditHref(r: Run) {
   const t = r.recordedAt ? Date.parse(r.recordedAt) : NaN;
   const q = new URLSearchParams({ obj: r.service || '', show: 'all' });

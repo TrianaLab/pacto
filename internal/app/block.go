@@ -579,7 +579,7 @@ func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListP
 // q.Cursor names in it: an index that is missing is IndexMissing, and a
 // cursor that names no position in it is ArgumentInvalid.
 func (g blockRegistry) indexAt(ctx context.Context, q block.ListQuery) (*indexRead, int, error) {
-	rd, err := g.index(ctx, q.Registry)
+	rd, err := g.index(ctx, q.Registry, string(q.Kind))
 	if err != nil {
 		return nil, 0, err
 	}
@@ -610,11 +610,13 @@ func noneConsumable(registry string, n int) string {
 // keeps its entry in the index of a repository under it, so it reads the
 // candidates such a push writes to. An index that could not be read at all
 // is RegistryUnreadable (cold test 5, C21); List refuses no registry first.
-func (g blockRegistry) index(ctx context.Context, registry string) (*indexRead, error) {
+func (g blockRegistry) index(ctx context.Context, registry, kind string) (*indexRead, error) {
 	rd := g.s.IndexEntries(ctx, indexCandidates("", strings.TrimSuffix(registry, "/")+"/_"))
 	if rd.status == impact.IndexUnavailable && len(rd.entries) == 0 {
+		// the catalog's one next step (refusal.UnreadableNext), at the caller's registry and kind (unified audit R6-17, R7-33)
+		cli, mcp := refusal.UnreadableNext(registry, kind)
 		return nil, refusal.New(refusal.RegistryUnreadable, "registry", "the organization index of "+registry+" could not be read, so its blocks are unknown: "+cmp.Or(rd.note, "the registry did not answer")).
-			AtRegistry(registry) // the catalog's one next step (refusal.UnreadableNext), at the caller's registry (unified audit R6-17)
+			WithCLI(cli).WithMCP(mcp)
 	}
 	return rd, nil
 }

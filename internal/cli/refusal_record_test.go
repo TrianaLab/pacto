@@ -98,3 +98,20 @@ func TestRefusedCommandPrintsItsOwnCommandCorrected(t *testing.T) {
 		t.Fatalf("%v %+v", err, r)
 	}
 }
+
+// TestUnreachableRegistryNextKeepsCallerFlags (R7-33, RC18): a listing
+// refused because the registry did not answer names the caller's registry
+// and kind in its next step, on the CLI and over MCP alike.
+func TestUnreachableRegistryNextKeepsCallerFlags(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	root := cli.NewRootCommand(app.NewService(nil, nil), cli.VersionInfo{Version: "test"})
+	var out bytes.Buffer
+	root.SetOut(&out)
+	root.SetErr(&out)
+	err := cli.Execute(context.Background(), root, []string{"block", "list", "--kind", "offering", "--registry", "127.0.0.1:1/acme"})
+	r, ok := refusal.As(err)
+	if !ok || r.Code != refusal.RegistryUnreadable || !strings.Contains(r.CLI, "--registry 127.0.0.1:1/acme --kind offering") ||
+		!strings.Contains(r.MCP, `"kind":"offering"`) || strings.Contains(r.CLI+r.MCP, refusal.RegistryPlaceholder) {
+		t.Fatalf("%v %+v", err, r)
+	}
+}

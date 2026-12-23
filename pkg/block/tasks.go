@@ -106,7 +106,7 @@ func Tasks() []Task {
 			CLI:  "pacto delivery propose --type backup --stage <stage> --configuration <configuration> --reason <why>",
 			MCP:  "pacto_delivery_operation_propose {namespace, stage, type: backup or restore, restore_configuration, restore_snapshot, reason, on_behalf_of}",
 			Tool: "pacto_delivery_operation_propose", Mode: "--delivery", Goals: []string{"UC-BACKUP"}, Caveat: RestoreCaveat, CaveatMCP: RestoreCaveatMCP},
-		{Name: "Break glass: elevate on a Stage for a short window", Level: 1,
+		{Name: "Emergency access: elevate on a Stage, time-boxed", Level: 1,
 			CLI:  "pacto delivery propose --type break-glass --stage <stage> --role edit --minutes 30 --reason <why>",
 			MCP:  "pacto_delivery_operation_propose {namespace, stage, type: break-glass, role, minutes, reason, on_behalf_of}",
 			Tool: "pacto_delivery_operation_propose", Mode: "--delivery", Goals: []string{"UC-BREAK-GLASS"}, Caveat: BreakGlassCaveat},

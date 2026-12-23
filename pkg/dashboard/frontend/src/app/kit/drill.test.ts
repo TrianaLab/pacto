@@ -49,15 +49,15 @@ describe('drill', () => {
 describe('kit Metrics', () => {
   it('counts the records of each figure for the object, each figure a link to them, Unknown when unread', async () => {
     location.hash = '#/stages/pay/prod';
-    const spy = vi.spyOn(api, 'statsRecords').mockImplementation(async (q) => { if (q.metric === 'changeFailures') throw new Error('down'); return { total: q.metric === 'held' ? 4 : q.metric === 'promotions' ? 26 : 0 } as never; });
-    vi.spyOn(api, 'stats').mockResolvedValue({ totals: { environments: [{ environment: 'prod', leadTime: { p50Seconds: 13320 } }] } } as never);
+    // R7-03: lead time is the median of the promotions its drill lists, from the drill's own read
+    const spy = vi.spyOn(api, 'statsRecords').mockImplementation(async (q) => { if (q.metric === 'changeFailures') throw new Error('down'); return { total: q.metric === 'held' ? 4 : q.metric === 'promotions' ? 26 : 0, ...(q.metric === 'leadTime' ? { leadTime: { p50Seconds: 13320, joined: 20 } } : {}) } as never; });
     const d = put(Metrics as never, { service: 'pay', env: 'prod', label: 'pay in prod' });
     await settle();
     await settle();
     const figs = [...d.querySelectorAll('.met-strip a')];
     // round 3 W09: a Stage answers how often it deploys and how long a change takes, by the Metrics page's definitions
     expect(figs.map((a) => a.textContent)).toEqual(['26 promotions (deploy frequency) · about 2 a week', '3.7 h typical lead time', '4 waited on a person', 'Unknown change failures']);
-    expect(spy.mock.calls.map(([q]) => [q.metric, q.service, q.environment, q.window])).toEqual([['promotions', 'pay', 'prod', '90d'], ['held', 'pay', 'prod', '90d'], ['changeFailures', 'pay', 'prod', '90d']]);
+    expect(spy.mock.calls.map(([q]) => [q.metric, q.service, q.environment, q.window])).toEqual([['promotions', 'pay', 'prod', '90d'], ['leadTime', 'pay', 'prod', '90d'], ['held', 'pay', 'prod', '90d'], ['changeFailures', 'pay', 'prod', '90d']]);
     const q = new URLSearchParams(figs[2].getAttribute('href')!.split('?')[1]);
     expect(Object.fromEntries(q)).toEqual({ metric: 'held', window: '90', show: 'all', svc: 'pay', env: 'prod', from: '#/stages/pay/prod', fl: 'pay in prod' });
   });

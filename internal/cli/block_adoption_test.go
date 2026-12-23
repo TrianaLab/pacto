@@ -97,7 +97,7 @@ func TestAdoptPlanTextMatchesUX(t *testing.T) {
 	}
 	got := strings.Split(strings.TrimSpace(out), "\n")
 	if len(got) != len(want)+4 || got[len(got)-1] != "only a person publishes it: hand it to a person" || !reflect.DeepEqual(got[:len(want)], want) || !strings.HasPrefix(got[len(want)], "asOf ") ||
-		!strings.HasSuffix(got[len(want)], "  completeness complete") || !strings.HasPrefix(got[len(want)+1], "nothing was written: a person runs pacto block publish") {
+		!strings.HasSuffix(got[len(want)], "  completeness complete") || !strings.HasPrefix(got[len(want)+1], "nothing was written: save the plan with --out plan.json") {
 		t.Fatalf("got:\n%s", out)
 	}
 }
@@ -129,7 +129,7 @@ func TestAdoptPlanPatchOutput(t *testing.T) {
 		!strings.Contains(out, "pacto.trianalab.io/gate: impact") {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	for _, args := range [][]string{{"-o", "patch"}, {"--out", "x.yaml"}, {"--step", "gate"}, {"--kind", "Application"}} {
+	for _, args := range [][]string{{"-o", "patch"}, {"--step", "gate"}, {"--kind", "Application"}} {
 		_, _, err := runRoot(t, adoptionDeps(), nil, append([]string{"block", "plan", "service", "--start", "external:stripe"}, args...)...)
 		if r, ok := refusal.As(err); !ok || r.Code != refusal.ArgumentInvalid || r.Path != "--output" {
 			t.Errorf("%v: %v", args, err)

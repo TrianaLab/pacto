@@ -117,7 +117,7 @@
     <section class="card off-gone" aria-labelledby="og-h" data-arrives="510-S10"><h2 class="h4" id="og-h">Fields the next <Term k="producer" text="producer" /> version drops</h2><p class="more">Which fields the next version drops is unknown until a next version is published: Pacto then compares it with the installed one. Requests keep working on the installed version.</p></section>
     {#if ref}<SetupPanel {ref} tool={name} />{/if}{/if}{/if}
   {:else if tab === 'history'}
-    <Metrics services={cs.map((c) => c.consumer.label)} label={name} />
+    <Metrics services={cs.map((c) => c.consumer.label)} label="consumers of {name}" />
     <AuditSection page={page!.audit} objs={[name]} ref="offering/{name}" />
     <KdHist kind="offering" id={name} source={prov?.consume?.ref} />
   {:else}
