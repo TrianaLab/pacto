@@ -6,13 +6,17 @@
   import Tv from '../../kit/Tv.svelte';
   import Table, { type Col } from '../../kit/Table.svelte';
   import { plural } from '../../kit/kit.ts';
+  import { pathWords } from './changes.ts';
   import type { RevisionCompare } from '../../../lib/api.ts';
 
   let { name, cmp, page = 1 }: { name: string; cmp: RevisionCompare; page?: number } = $props();
   type C = NonNullable<RevisionCompare['changes']>[number];
   type Row = { ver: string; t: string; _muted?: boolean };
 
-  const text = (c: C) => (c.type === 'modified' && (c.from || c.to) ? `${c.path}: ${c.from || '∅'} → ${c.to || '∅'}` : `${c.type === 'added' ? 'adds' : c.type === 'removed' ? 'removes' : 'changes'} ${c.path}`);
+  // R7-06 (RC22, RC56): a change's path reads in words (openapi.paths[/status] is the /status endpoint) through the one
+  // humanizer; the contract's own key stays in its title and behind Code
+  const pw = pathWords;
+  const text = (c: C) => (c.type === 'modified' && (c.from || c.to) ? `${pw(c.path)}: ${c.from || 'not set'} → ${c.to || 'removed'}` : `${c.type === 'added' ? 'adds' : c.type === 'removed' ? 'removes' : 'changes'} ${pw(c.path)}`);
   const all = $derived(cmp.changes ?? []);
   // a section shows eight changes; +N more opens the rest of the section in place, never a table
   let wide = $state<Record<string, boolean>>({});
@@ -36,6 +40,9 @@
     for (const [h, cat] of [['Policies', 'policies'], ['Other', 'other']]) if (of(cat).length) s.push([h, of(cat), 'chg', '', '']);
     return s;
   });
+  // R7-06: the sections with a change show; the empty ones fold into one line, never ten "none" boxes
+  const shown = $derived(sections.filter(([, arr]) => arr.length));
+  const empty = $derived(sections.filter(([, arr]) => !arr.length).map(([h]) => h));
   const verdict = $derived(cmp.classification === 'BREAKING' ? 'breaking' : cmp.completeness === 'partial' ? 'unknown' : cmp.classification === 'POTENTIAL_BREAKING' ? 'potentially breaking' : 'compatible');
   const a = $derived(cmp.a.version || cmp.a.key), b = $derived(cmp.b.version || cmp.b.key);
   const vHref = (v: string) => `#/services/${encodeURIComponent(name)}/v/${v}`;
@@ -43,10 +50,11 @@
   const cols: Col<Row>[] = [{ l: 'Introduced in', w: '9rem', v: (r) => r.ver || 'unknown' }, { l: 'Change', w: '70%', v: (r) => r.t }];
 </script>
 
-<!-- a change's path and values are the contract's own keys, shown as code (copy-lint), never as prose -->
-{#snippet said(c: C)}{#if c.type === 'modified' && (c.from || c.to)}<span class="mono">{c.path}</span>: <span class="mono">{c.from || '∅'}</span> → <span class="mono">{c.to || '∅'}</span>{:else}{c.type === 'added' ? 'adds' : c.type === 'removed' ? 'removes' : 'changes'} <span class="mono">{c.path}</span>{/if}{/snippet}
+<!-- a change's path reads in words, its contract key kept in the title; its values are the contract's own, shown as code -->
+{#snippet said(c: C)}{#if c.type === 'modified' && (c.from || c.to)}<span title={c.path} data-path={c.path}>{pw(c.path)}</span>: {#if c.from}<span class="mono">{c.from}</span>{:else}not set{/if} → {#if c.to}<span class="mono">{c.to}</span>{:else}removed{/if}{:else}{c.type === 'added' ? 'adds' : c.type === 'removed' ? 'removes' : 'changes'} <span title={c.path} data-path={c.path}>{pw(c.path)}</span>{/if}{/snippet}
 {#snippet answer()}<b>{plural(cmp.steps, 'revision')}</b> between them; overall <b>{verdict}</b>: {listSaid(of('operations', 'removed'), 'removed operation')}, {countOf(of('operations', 'added'))} added, {listSaid(of('dependencies', 'modified'), 'range change')}, {moreSaid(all, countOf(known), 'section') || '0 sections'} Pacto could not compare{cmp.completenessReason ? ` (${cmp.completenessReason})` : ''}. Each change names the revision that introduced it.{/snippet}
 <Fig question="What changed from {a} to {b}?" {answer} long>
-  <div class="vdiff">{#each sections as [h, arr, cls, glyph, drill] (h)}<section><h3>{h}</h3>{#each arr.slice(0, wide[h] ? undefined : 8) as c, i (i)}<span class="dchip {cls}">{#if glyph}<span class="g g-{cls === 'del' ? 'err' : 'unknown'}" data-drill={drill || undefined}>{glyph}</span>{:else if cls === 'add'}+ {/if}{@render said(c)}{#if c.introducedBy?.version}<a class="more" href={vHref(c.introducedBy.version)}>introduced in {c.introducedBy.version}</a>{/if}</span>{/each}{#if arr.length > 8}<button type="button" class="linkb" aria-expanded={!!wide[h]} onclick={() => (wide[h] = !wide[h])}>{wide[h] ? 'Show fewer' : `+${arr.length - 8} more`}</button>{/if}{#if !arr.length}<span class="more">none</span>{/if}</section>{/each}</div>
+  <div class="vdiff">{#each shown as [h, arr, cls, glyph, drill] (h)}<section><h3>{h}</h3>{#each arr.slice(0, wide[h] ? undefined : 8) as c, i (i)}<span class="dchip {cls}">{#if glyph}<span class="g g-{cls === 'del' ? 'err' : 'unknown'}" data-drill={drill || undefined}>{glyph}</span>{:else if cls === 'add'}+ {/if}{@render said(c)}{#if c.introducedBy?.version}<a class="more" href={vHref(c.introducedBy.version)}>introduced in {c.introducedBy.version}</a>{/if}</span>{/each}{#if arr.length > 8}<button type="button" class="linkb" aria-expanded={!!wide[h]} onclick={() => (wide[h] = !wide[h])}>{wide[h] ? 'Show fewer' : `+${arr.length - 8} more`}</button>{/if}</section>{/each}</div>
+  {#if empty.length}<p class="more" data-diff-empty>No change in {empty.join(', ').toLowerCase()}.</p>{/if}
 </Fig>
 <Tv n={listSaid(rows, 'change')}><Table {cols} {rows} {page} label="Changes in range" /></Tv>

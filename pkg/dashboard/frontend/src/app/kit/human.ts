@@ -78,6 +78,12 @@ export function human(v: string): string {
   return digest(operationName(t));
 }
 
+// endpointWords (R4-25, R7-06): an OpenAPI path with no method (openapi.paths[/status], .get) reads as the endpoint it
+// names; humanText and the changes' pathWords both read it, so a compare never shows the raw key
+const ENDPOINT = /\bopenapi\.paths\[([^\]]+)\](?:\.(get|put|post|delete|patch))?/gi;
+const endpointWord = (_: string, p: string, m?: string) => `the ${m ? m.toUpperCase() + ' ' : ''}${p} endpoint`;
+export const endpointWords = (s: string) => s.replace(ENDPOINT, endpointWord);
+
 // humanText: the same rules over a sentence (a server's summary or reason): each code, prefixed identity, operation name
 // and digest inside it reads in words, and a UTC time of day reads on the reader's clock, so a cause never shows INTERFACE_PROTOCOL_MISMATCH or oidc: (the cause renderer)
 // R5-22: a Stage's who-approves level reads in the lexicon's words (Who approves), never its enum ('autonomous to
@@ -85,10 +91,12 @@ export function human(v: string): string {
 export const LEVEL_WORDS: Record<string, string> = { observe: 'Pacto only observes', advise: 'a person approves every change', 'auto-nonbreaking': 'safe changes go on their own', autonomous: 'everything goes on its own' };
 const LEVEL_RE = /\bfrom (observe|advise|auto-nonbreaking|autonomous) to (observe|advise|auto-nonbreaking|autonomous)\b/g;
 export const humanText = (s: string): string => localClock(digest(actorWord(s
-  .replace(LEVEL_RE, (_, a: string, b: string) => `from "${LEVEL_WORDS[a]}" to "${LEVEL_WORDS[b]}"`).replace(/\bauto-nonbreaking\b/g, `"${LEVEL_WORDS['auto-nonbreaking']}"`)
+  .replace(LEVEL_RE, (_, a: string, b: string) => `from "${LEVEL_WORDS[a]}" to "${LEVEL_WORDS[b]}"`)
+  // R7-10: a revision the fleet snapshot lacks reads as a version that was never published, never the server's sentence
+  .replace(/\brevision "([^"]+)" not found in the fleet snapshot\b/g, 'there is no published version $1').replace(/\bauto-nonbreaking\b/g, `"${LEVEL_WORDS['auto-nonbreaking']}"`)
   // R4-25 (RC22): a contract path reads as what it names (openapi.paths[/status].get is the GET /status endpoint), a chart
   // values path as its value, a cluster source key (k8s:5b0c6c3e/…) as a cluster
-  .replace(/\bopenapi\.paths\[([^\]]+)\](?:\.(get|put|post|delete|patch))?/gi, (_, p: string, m?: string) => `the ${m ? m.toUpperCase() + ' ' : ''}${p} endpoint`)
+  .replace(ENDPOINT, endpointWord)
   .replace(/\bvalues\.([a-z][\w.]*[\w])/g, (_, k: string) => `the ${lower(k.split('.').pop()!)} value`)
   .replace(/\bk8s:[0-9a-f]{6,}\//g, '').replace(/\bk8s:[0-9a-f]{6,}\b/g, 'a cluster')
   .replace(/\b[A-Z][A-Z0-9]+(?:_[A-Z0-9]+){1,}\b/g, (m) => lower(m))
