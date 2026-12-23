@@ -63,6 +63,13 @@ func TestStagePlanEditsAGateAndPublishes(t *testing.T) {
 	if len(d.Diff) != 1 || d.Diff[0].From != "high" || d.Diff[0].To != "critical" || !strings.Contains(d.Diff[0].Weakens, "high -> critical") {
 		t.Fatalf("the plan hides the weaker gate: %+v", d.Diff)
 	}
+	stagePublishesTheWeakerGate(t, e)
+}
+
+// stagePublishesTheWeakerGate: the person publishes the gate edit as the
+// next Stage, and the newest Stage carries it.
+func stagePublishesTheWeakerGate(t *testing.T, e *settingsEnv) {
+	t.Helper()
 	if _, r, err := stageRun(t, e, e.person, setCritical); err != nil || r.Version != "payments-production-2" {
 		t.Fatalf("the person publishes the next Stage: %+v %v", r, err)
 	}

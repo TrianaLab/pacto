@@ -1392,7 +1392,9 @@ d8('R7-08: the Add list shows a waiting offering', () => {
 import { readFileSync as rf36 } from 'node:fs';
 import { join as jn36 } from 'node:path';
 i8('R7-36: no builder message names where its panel sits on screen', () => {
-  const src = rf36(jn36(__dirname, 'ServiceBuilder.svelte'), 'utf8').replace(/\/\/.*$/gm, '').replace(/<!--[\s\S]*?-->/g, '');
+  // comments cut until none is left, so a comment a cut puts together is cut too
+  let src = rf36(jn36(__dirname, 'ServiceBuilder.svelte'), 'utf8').replace(/\/\/.*$/gm, '');
+  for (let prev = ''; prev !== src; ) { prev = src; src = src.replace(/<!--[\s\S]*?-->/g, ''); }
   e8([...src.matchAll(/[`'"][^`'"\n]*\b(on the right|on the left|on the side)\b[^`'"\n]*[`'"]/g)].map((m) => m[0].slice(0, 80))).toEqual([]);
 });
 
