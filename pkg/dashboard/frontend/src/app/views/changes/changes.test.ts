@@ -213,7 +213,7 @@ describe('an external system\'s Changes', () => {
     const body = draw(ViewExtChanges, { name: 'stripe', ext: { key: 'stripe', name: 'Stripe', version: '', owner: '' }, imp, page: 1 });
     expect(body.querySelector('h2')!.textContent).toBe('Who does a change to stripe reach?');
     expect(body.querySelector('.faside .stamp')!.textContent).toBe('Unverified');
-    expect([...body.querySelectorAll('.faside a.chipl')].map((a) => [a.textContent, a.classList.contains('muted')])).toEqual([['checkout: needs attention', false], ['ledger: unknown', true]]);
+    expect([...body.querySelectorAll('.faside a.chipl')].map((a) => [a.textContent, a.classList.contains('muted')])).toEqual([['checkout: affected', false], ['ledger: unknown', true]]);
     // R7-06: titled Changes like every other changes page, and a partial answer never sits beside a bare 0 unknown
     expect(body.querySelector('h1')!.textContent).toContain('stripe · Changes');
     expect(body.querySelector('.sankey')!.textContent).toContain('OpenAPI document moved');

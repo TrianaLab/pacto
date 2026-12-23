@@ -36,7 +36,7 @@
   import { outcomeTone, runWord, holdWhy } from '../../data/delivery.ts';
   import { stageRelease } from '../../data/delivery.ts';
   import { resolvedStatus, statusSaid } from '../../data/status.ts';
-  import { splitChecks, changeGates, checkCount, nextPromotionSaid, whoApprovesSaid, type Check } from '../../data/verdict.ts';
+  import { splitChecks, checkCount, nextPromotionSaid, whoApprovesSaid, type Check } from '../../data/verdict.ts';
   import { decisionChecklist, stageExists } from '../../data/delivery.ts';
   import { readOnce } from '../../data/delivery.ts';
   import Checklist from '../../kit/Checklist.svelte';
@@ -45,7 +45,8 @@
   import { stagesScene, ladderRows } from '../../iso/scenes.ts';
   import { envHref, PATH_HREF } from './delivery.ts';
   import { gateName } from '../../kit/vocab.ts';
-  import { attention } from '../../data/attention.svelte.ts';
+  import { attention, att } from '../../data/attention.svelte.ts';
+  import { stepChecks, waitOf } from '../../data/ax/gates.ts';
   import { canAct } from '../../data/facts.ts';
   import WhoCan from '../../kit/WhoCan.svelte';
   import type { ServiceModel } from '../../data/api/entity.ts';
@@ -83,7 +84,9 @@
   // (decisionChecklist); with none, the step's gates (changeGates, the list the service's ladder strip reads)
   let opChecks = $state<Check[] | null>(null);
   $effect(() => { const k = dec?.key ?? '', gs = into; opChecks = null; const i = k.indexOf('/'); if (i < 0) return; void readOnce('deliveryOperation', k.slice(0, i), k.slice(i + 1)).then((a) => { if (dec?.key === k) opChecks = decisionChecklist(a, gs); }, () => {}); });
-  const gates = $derived(opChecks ?? changeGates(into, null, '', undefined, `the Stage ${S.svc} → ${S.env}`));
+  // R7-04 (RC10): with no decision here, the candidate a gate holds reads that gate as the Problem that holds it, from the
+  // same wait the To do list draws (data/ax/gates.ts), never the running version's pass
+  const gates = $derived(opChecks ?? stepChecks(into, waitOf(att.input?.waits, S.svc, S.env), `the Stage ${S.svc} → ${S.env}`));
   const services = $derived(splitChecks(into).services.filter((g) => (g.stages ?? 1) > 0));
   const after = $derived(splitChecks(into).after);
   // what the next promotion would stop at: every gate on the way in that does not pass now (a person's approval included)

@@ -77,7 +77,7 @@ describe('one figure per metric, object and window (R6-06, RC13)', () => {
     expect(chipsOf(OBJS.env, '30')).toEqual(['last 30 days', 'payments-api', 'prod']);
   });
   it('a promote row reads its recorded gates (an approval passed says so), never "a promote is not gated" (R7-03)', () => {
-    expect(runGateWord({ type: 'promote', gates: [{ gate: 'approval', result: 'Pass' }, { gate: 'pacto.impact', result: 'Pass' }, { gate: 'soak', result: 'Unknown' }] })).toBe('approval, pacto.impact passed · soak unknown');
+    expect(runGateWord({ type: 'promote', gates: [{ gate: 'approval', result: 'Pass' }, { gate: 'pacto.impact', result: 'Pass' }, { gate: 'soak', result: 'Unknown' }] })).toBe('approval, impact passed · soak unknown');
     expect(runGateWord({ type: 'promote' })).toBe('no gate result recorded');
     expect(runGateWord({ type: 'rollback' })).toMatch(/rollback is not gated/);
   });

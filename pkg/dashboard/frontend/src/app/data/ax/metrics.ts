@@ -8,6 +8,7 @@ import { api } from '../../../lib/api.ts';
 import { cached } from '../core.ts';
 import { fmt, plural } from '../../kit/kit.ts';
 import { METRIC, metricLabel, metricSaid } from '../metrics.ts';
+import { gateWords } from '../verdict.ts';
 import type { Metric, Window } from '../api/ops.ts';
 
 export type ObjKind = 'service' | 'env' | 'group' | 'data';
@@ -95,7 +96,7 @@ type Run = { type?: string; kind?: string; outcome?: string; service?: string; r
 export function runGateWord(r: Run): string {
   const g = r.gates ?? [];
   if (g.length) {
-    const by = (res: string) => g.filter((x) => x.result === res).map((x) => x.gate);
+    const by = (res: string) => g.filter((x) => x.result === res).map((x) => gateWords(x.gate)); // R7-26: gate ids in words
     const parts = [['passed', by('Pass')], ['failed', by('Fail')], ['unknown', by('Unknown')]].filter(([, n]) => n.length).map(([w, n]) => `${(n as string[]).join(', ')} ${w}`);
     return parts.join(' · ');
   }

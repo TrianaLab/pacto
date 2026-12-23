@@ -214,7 +214,7 @@ Building is choosing how deep to go: level 1 is the service, level 2 an offering
     pacto delivery propose --type backup --stage &lt;stage&gt; --configuration &lt;configuration&gt; --reason &lt;why&gt;
     Note: a restore is --type restore with --snapshot &lt;snapshot&gt;; a person approves it, and --target-namespace &lt;namespace&gt; restores beside the data.
 
-  Break glass: elevate on a Stage for a short window (level 1, service):
+  Emergency access: elevate on a Stage for a short window (level 1, service):
     pacto delivery propose --type break-glass --stage &lt;stage&gt; --role edit --minutes 30 --reason &lt;why&gt;
     Note: never an RBAC edit; another person approves it.
 
@@ -626,14 +626,13 @@ it. A plan with needsPerson codes refuses a preview. Read it with pacto
 fleet get --environment preview-&lt;id&gt;, or pacto_fleet_get environment (pacto
 mcp --fleet only; else ask the person): it is ready when every box reads
 ready. A preview never moves the head, so afterwards publish the
-intent_digest of the plan you previewed, then discard the preview (a person
-runs pacto block preview --discard <the refs it published>; an agent's
-pacto_block_publish discard_preview is a draft the person accepts) or let
-its ttl end it. The default environment offering is vcluster: its values
-take class (vcluster-small or vcluster-standard, with no default) and
-kubernetesVersion (default 1.36), such as {class: vcluster-small}; it takes
-no target. Use vcluster-small unless the person asks for more. pacto block
-get &lt;offering&gt; --detail input_schema lists its parameters.
+intent_digest of the plan you previewed, then discard the preview (pacto
+block preview --discard &lt;refs&gt;, by a person) or let its ttl end it. The
+default environment offering is vcluster: its values take class
+(vcluster-small or vcluster-standard, with no default) and kubernetesVersion
+(default 1.36), such as {class: vcluster-small}; it takes no target. Use
+vcluster-small unless the person asks for more. pacto block get &lt;offering&gt;
+--detail input_schema lists its parameters.
 
 Name and registry: for kind service the name is the service's bundle
 repository (service/oci://host/path), its name under --registry
@@ -790,7 +789,7 @@ pacto block plan <kind>[/<name>] [flags]
       --reset stringArray                   a key dropped back to its default, on a kind that reads what runs (settings); repeat it for more
       --set stringArray                     a field of the kind's document set by dotted path, as <path>=<value> (the value read as JSON, else as a string), such as a ladder's environments.<env>.offerings, a service's service.lifecycle.deprecated or one of pacto_edit's fields, add_configuration_refs='[...]' (null drops a path, or a service's dependencies.<name>); repeat it for more
       --sign-key string                     sign with this key file: a key names no person, so the run writes a draft
-      --start string                        where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref> or import:<catalog>/<entry>, upgrade-origin:<ref>, revision:<digest> or adopt-live
+      --start string                        where the draft starts: scratch (a blank contract), scratch:<folder> (an existing service folder, read as pacto init reads it), workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref> or import:<catalog>/<entry>, upgrade-origin:<ref>, revision:<digest> or adopt-live
       --step string                         with adoption/<name>: the step to plan, gate, oci or revert (default: the next one)
       --timestamp-url string                timestamp authority to date the signature with
       --trust-file string                   a YAML file of the publishers and catalogs this installation trusts ({publishers, catalogs}, the chart's blocks values) and its data source hosts (sources.allowedHosts, the chart's sources values), for use without a cluster
@@ -857,14 +856,13 @@ it. A plan with needsPerson codes refuses a preview. Read it with pacto
 fleet get --environment preview-&lt;id&gt;, or pacto_fleet_get environment (pacto
 mcp --fleet only; else ask the person): it is ready when every box reads
 ready. A preview never moves the head, so afterwards publish the
-intent_digest of the plan you previewed, then discard the preview (a person
-runs pacto block preview --discard <the refs it published>; an agent's
-pacto_block_publish discard_preview is a draft the person accepts) or let
-its ttl end it. The default environment offering is vcluster: its values
-take class (vcluster-small or vcluster-standard, with no default) and
-kubernetesVersion (default 1.36), such as {class: vcluster-small}; it takes
-no target. Use vcluster-small unless the person asks for more. pacto block
-get &lt;offering&gt; --detail input_schema lists its parameters.
+intent_digest of the plan you previewed, then discard the preview (pacto
+block preview --discard &lt;refs&gt;, by a person) or let its ttl end it. The
+default environment offering is vcluster: its values take class
+(vcluster-small or vcluster-standard, with no default) and kubernetesVersion
+(default 1.36), such as {class: vcluster-small}; it takes no target. Use
+vcluster-small unless the person asks for more. pacto block get &lt;offering&gt;
+--detail input_schema lists its parameters.
 
 Name and registry: for kind service the name is the service's bundle
 repository (service/oci://host/path), its name under --registry
@@ -1060,7 +1058,7 @@ pacto block publish [<kind>[/<name>]] [flags]
       --resume-from int                     with several --plan, the step to resume from: the failed step of the previous run
       --set stringArray                     a field of the kind's document set by dotted path, as <path>=<value> (the value read as JSON, else as a string), such as a ladder's environments.<env>.offerings, a service's service.lifecycle.deprecated or one of pacto_edit's fields, add_configuration_refs='[...]' (null drops a path, or a service's dependencies.<name>); repeat it for more
       --sign-key string                     sign with this key file: a key names no person, so the run writes a draft
-      --start string                        where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref> or import:<catalog>/<entry>, upgrade-origin:<ref>, revision:<digest> or adopt-live
+      --start string                        where the draft starts: scratch (a blank contract), scratch:<folder> (an existing service folder, read as pacto init reads it), workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref> or import:<catalog>/<entry>, upgrade-origin:<ref>, revision:<digest> or adopt-live
       --step string                         with adoption/<name>: the step, as the plan named it
       --timestamp-url string                timestamp authority to date the signature with
       --trust-file string                   a YAML file of the publishers and catalogs this installation trusts ({publishers, catalogs}, the chart's blocks values) and its data source hosts (sources.allowedHosts, the chart's sources values), for use without a cluster
@@ -1278,7 +1276,7 @@ pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>
       --set stringArray                     a field of the kind's document set by dotted path, as <path>=<value> (the value read as JSON, else as a string), such as a ladder's environments.<env>.offerings, a service's service.lifecycle.deprecated or one of pacto_edit's fields, add_configuration_refs='[...]' (null drops a path, or a service's dependencies.<name>); repeat it for more
       --sign-key string                     sign with this key file: a key names no person, so the run writes a draft
       --stage string                        with --sandbox, the Stage <namespace>/<name> the test instance runs on; never a production one
-      --start string                        where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref> or import:<catalog>/<entry>, upgrade-origin:<ref>, revision:<digest> or adopt-live
+      --start string                        where the draft starts: scratch (a blank contract), scratch:<folder> (an existing service folder, read as pacto init reads it), workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref> or import:<catalog>/<entry>, upgrade-origin:<ref>, revision:<digest> or adopt-live
       --timestamp-url string                timestamp authority to date the signature with
       --trust-file string                   a YAML file of the publishers and catalogs this installation trusts ({publishers, catalogs}, the chart's blocks values) and its data source hosts (sources.allowedHosts, the chart's sources values), for use without a cluster
       --trust-issuer string                 the OIDC issuer of --trust-publisher (with catalog:, default GitHub Actions)
