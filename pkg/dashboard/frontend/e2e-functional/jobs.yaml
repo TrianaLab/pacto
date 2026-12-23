@@ -802,6 +802,13 @@ jobs:
     class: generic
     checks: every button on every representative route does something, shard 1/2
     routes: REPS
+  - job: r4-act-viewonly
+    file: r4-act-viewonly.mjs
+    class: generic
+    checks: >-
+      signed in as Val (view only), no enabled primary control on any route publishes, approves, accepts, creates,
+      joins, signs, restores, backs up or requests (unified audit round 3 M2, RC02: may() disables what it denies)
+    routes: ROUTES
   - job: open-states-0
     file: open-states.mjs
     class: generic

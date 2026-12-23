@@ -14,7 +14,7 @@ afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.inner
 // a macrotask too: a publish loads the fresh sign-in (data/freshSignIn.ts) lazily first
 const settle = async () => { await new Promise((ok) => setTimeout(ok)); for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 const edit = createRawSnippet(() => ({ render: () => '<p class="the-form">form</p>' }));
-function put(o: { sentences: { text: string; remove?: () => void }[]; drawer?: boolean; version?: string; from?: import("./ChangeFlow.svelte").From; checks?: import("./ChangeFlow.svelte").Check[]; callers?: string[]; blocked?: string; notes?: string[]; after?: { text: string; href: string; act: string } | null; gateways?: { name: string; owner: string }[] }) {
+function put(o: { sentences: { text: string; remove?: () => void }[]; drawer?: boolean; version?: string; ver?: string; from?: import("./ChangeFlow.svelte").From; checks?: import("./ChangeFlow.svelte").Check[]; callers?: string[]; blocked?: string; notes?: string[]; after?: { text: string; href: string; act: string } | null; gateways?: { name: string; owner: string }[] }) {
   const flow = createBlockFlow(() => [{ kind: 'service', name: 'pay', edit: { 'service.owner.team': 'billing' } }]);
   const d = document.createElement('div'); document.body.append(d);
   apps.push(mount(ChangeFlow, { target: d, props: { flow, kind: 'service', name: 'pay', home: '#/services/pay', edit, ...o } }));
@@ -292,5 +292,17 @@ describe('ChangeFlow', () => {
     q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
     expect(document.querySelector('[data-cf-drawer] [data-cf-from]')).toBeNull();
     expect(document.querySelector('[data-cf-drawer] [data-cf-same]')?.textContent).toContain('keeps running until you discard it');
+  });
+});
+
+// W16 RC50: the review's next step is projected from the planned change: a service's new version is delivered next,
+// never "once published, the change is done"
+describe('the projected next step', () => {
+  it('names delivery for a new version of a service', async () => {
+    vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'pay', declarations: 'x', intentDigest: 'sha256:o' } as never);
+    const { q, d } = put({ sentences: [{ text: 'Owner: a → b' }], ver: '1.5.0' });
+    q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
+    expect(d.querySelector('[data-cf-nextstep="deliver"]')?.textContent).toContain('Deliver pay 1.5.0');
+    expect(d.textContent).not.toMatch(/the change is done/);
   });
 });

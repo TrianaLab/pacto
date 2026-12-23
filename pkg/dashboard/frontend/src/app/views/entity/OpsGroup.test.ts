@@ -3,7 +3,7 @@
 // page lists them (contracts-32).
 import { session } from '../../../lib/session.svelte.ts';
 import { localStamp } from '../../kit/kit.ts';
-import { describe, it, expect, afterEach, vi } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import Frame from '../../Frame.svelte';
 import OpsGroup, { backupLabel } from './OpsGroup.svelte';
@@ -15,8 +15,10 @@ import { forget } from '../../data/core.ts';
 const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); session.caller = null; ui.dialog = null; ui.act = null; document.body.innerHTML = ''; forget(); vi.restoreAllMocks(); vi.useRealTimers(); });
 // a proposal takes the acting kit's undo window (cold test 13 B1): it is sent at once and the server holds it
-const windowEnds = async (propose: { mock: { calls: unknown[] } }) => { expect(propose.mock.calls.length, 'sent at once: the server holds it for the undo window').toBe(1); await settle(); };
-const settle = async () => { for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
+const windowEnds = async (propose: { mock: { calls: unknown[] } }) => { expect(propose.mock.calls.length, 'sent at once: the server holds it for the undo window').toBe(1); for (let i = 0; i < 6; i++) await settle(); };
+// the one write path (data/write.ts) reads the operation record back before done: the record answers at once here
+beforeEach(() => { vi.spyOn(api, 'deliveryOperation').mockResolvedValue({} as never); });
+const settle = async () => { for (let i = 0; i < 12; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 
 const frame = () => { const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
   apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } }));
@@ -315,7 +317,7 @@ describe('the day-2 operations dialog', () => {
 // service with no Stage get one sentence and no button; a proposal's toast opens its record.
 describe('the Operations row follows the Stage', () => {
   const row = async (rows: Record<string, unknown>[], props: Record<string, unknown> = {}) => {
-    forget(); vi.restoreAllMocks();
+    forget(); vi.restoreAllMocks(); vi.spyOn(api, 'deliveryOperation').mockResolvedValue({} as never);
     vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environmentTiers: { prod: 'prod' }, environments: rows.map((r) => ({ service: 'payments', namespace: 'payments', environment: 'prod', stage: 'payments-prod', offers: [], ...r })) } as never);
     const g = document.createElement('div'); document.body.append(g);
     apps.push(mount(OpsGroup, { target: g, props: { svc: 'payments', env: 'prod', ...props } }));
@@ -353,7 +355,9 @@ describe('the Operations row follows the Stage', () => {
     session.data = { mode: 'shared', user: 'pat', name: 'Pat', groups: ['team-orders'] } as never;
     const r = await row([{ frozen: false }], { owner: 'payments' });
     expect(r.ops()).toEqual([]);
-    expect(r.g.querySelector('[data-ops-ro]')!.textContent).toBe('View only: team payments operates payments.');
+    expect(r.g.querySelector('[data-ops-ro]')!.textContent).toMatch(/^View only: team payments operates payments. Who can do this: team payments. Ask them$/);
+    // round 3 W03 (RC02): the view-only line offers Ask them, never a dead end
+    expect(r.g.querySelector('[data-ops-ro] a')!.getAttribute('href')).toBe('#/teams/payments');
   });
 
   it('links the proposal\'s toast to the operation record it wrote', async () => {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { send } from '../../data/write.ts';
   import LearnMore from '../../kit/LearnMore.svelte';
   import { LEVELS } from '../../kit/docs.ts';
   // The service builder (#452 Lane M, item 15): ONE service and its direct neighbours in one environment, drawn on the
@@ -1012,7 +1013,7 @@
       const svc = probe.plans.filter((p) => p.c.kind === 'service' && p.plan?.intentDigest);
       if (!svc.length) throw { code: 'ArgumentInvalid', message: 'Nothing to try: a temporary environment runs new services and service changes. Place a service first.' };
       pvChanges = svc.map((p) => ({ ...p.c, intentDigest: p.plan!.intentDigest! }) as BlockChangeBody);
-      pv = await api.blockPreview({ changes: pvChanges as never });
+      pv = await send('blockPreview', { changes: pvChanges as never });
       try { localStorage.setItem(PV_START + pv.environment, new Date().toISOString()); } catch { /* private mode: its logs stay unfiltered */ }
       forget(); // a new temporary environment: Delivery's list reads it at once, never a cached answer from before it
       // cold test 12 C16: what it runs is said in the temporary environment's own name, never the service's environments
@@ -1082,7 +1083,7 @@
     if (!pv || extBusy) return;
     extBusy = true; pvSaid = '';
     try {
-      const r = await api.blockPreviewExtend((pv.steps ?? []).map((s) => s.ref ?? '').filter(Boolean), extendMinutes(pv.expires, Date.now(), EXTEND_MIN), pv.changeSet);
+      const r = await send('blockPreviewExtend', (pv.steps ?? []).map((s) => s.ref ?? '').filter(Boolean), extendMinutes(pv.expires, Date.now(), EXTEND_MIN), pv.changeSet);
       pv = { ...pv, expires: r.expires ?? pv.expires, steps: (r.steps ?? pv.steps) as BlockPreview['steps'] };
       keepPv();
       now = Date.now(); pvErr = null; void readPreview();
@@ -1104,7 +1105,7 @@
   async function publishPreviewed() {
     if (!pv) return;
     try {
-      const r = await publishSigned(pvChanges as { intentDigest?: string }[], () => api.blockPublishSet({ changes: pvChanges as never, changeSet: pv!.changeSet }), 'this revision');
+      const r = await publishSigned(pvChanges as { intentDigest?: string }[], () => send('blockPublishSet', { changes: pvChanges as never, changeSet: pv!.changeSet }), 'this revision');
       if (!r) return;
       const bad = r.steps?.find((x) => x.status === 'failed');
       if (bad) { pvErr = { code: bad.code || 'Unknown', message: `${bad.kind} ${bad.name}: ${bad.error ?? 'failed'}` }; return; }
@@ -1341,10 +1342,10 @@
     <!-- the status line under the bar says the change is being checked; the bar itself never moves while it plans (r5 C18) -->
     <div class="bk-bar cb-bar" role="region" aria-label="Canvas changes" data-cb-bar={sentences.length}>
       {#snippet bar()}<p class="bk-n"><b class="visually-hidden">{plural(sentences.length, 'change')}</b>{#if probe.busy}<span class="visually-hidden" data-cb-planning> planning…</span>{/if}
-        <Act class="btn sm" data-cb-undo="1" why={undoable ? '' : sentences.length ? 'Nothing to undo.' : 'Add or change something first.'} whyId={!sentences.length && !actor().agent ? 'cf-why' : ''} whyShared={!sentences.length && !actor().agent} onclick={back}>Undo</Act>
+        <Act action="local" class="btn sm" data-cb-undo="1" why={undoable ? '' : sentences.length ? 'Nothing to undo.' : 'Add or change something first.'} whyId={!sentences.length && !actor().agent ? 'cf-why' : ''} whyShared={!sentences.length && !actor().agent} onclick={back}>Undo</Act>
         {#if pv}<!-- RC17 (V29a, R18-24/28): the temporary environment's row below owns its one entry (Open app with an
         address, else Open status and logs) and the Draft / Temporary environment switch: no second Open here that does
-        nothing visible --><span class="visually-hidden" data-cb-preview-status={phase?.state ?? 'requested'}>Temporary environment {pv.environment} below</span>{:else}<Act class="btn sm" data-cb-preview="1" busy={pvBusy} whyId="cf-why" whyShared={!actor().agent} why={offWhy([!sentences.length, 'Add or change something first.'], [blocked, blocked?.message ?? ''], [!tryable, 'Nothing to try yet: a temporary environment runs service changes, and a service started from a golden path runs once you publish it.'])} title={routed ? 'Pacto runs the change in a temporary environment you can open and try, before you publish it' : 'Pacto runs the change in a temporary environment you can check through its status and logs, before you publish it'} onclick={preview}>{pvBusy ? 'Starting it…' : TRY_WORD}</Act>{/if}</p>{/snippet}
+        nothing visible --><span class="visually-hidden" data-cb-preview-status={phase?.state ?? 'requested'}>Temporary environment {pv.environment} below</span>{:else}<Act action="local" class="btn sm" data-cb-preview="1" busy={pvBusy} whyId="cf-why" whyShared={!actor().agent} why={offWhy([!sentences.length, 'Add or change something first.'], [blocked, blocked?.message ?? ''], [!tryable, 'Nothing to try yet: a temporary environment runs service changes, and a service started from a golden path runs once you publish it.'])} title={routed ? 'Pacto runs the change in a temporary environment you can open and try, before you publish it' : 'Pacto runs the change in a temporary environment you can check through its status and logs, before you publish it'} onclick={preview}>{pvBusy ? 'Starting it…' : TRY_WORD}</Act>{/if}</p>{/snippet}
       {#if !actor().agent}<ChangeFlow {flow} kind="canvas" name={scope || env} home={scope ? svcHref(scope) : hereQ({ env })} {sentences} {what} {bases} version={[bump, scope ? deliverNote : ''].filter(Boolean).join('\n')} ver={nextV} from={fromPv} {checks} {callers} blocked={blocked?.message ?? ''} notes={routeNotes} after={sentences.length || flow.published.length ? after : null} {gateways} drawer edit={bar} />
       {:else}{@render bar()}{/if}
       <div class="cb-status" data-cb-status>

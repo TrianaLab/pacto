@@ -338,11 +338,11 @@ test.describe('CRUD: settings rows', () => {
     await open(page, '#/settings/agents', { as: 'pat' });
     const row = view(page).locator('li.src-i').filter({ has: page.locator('b', { hasText: /^read-only$/ }) });
     await row.locator('button[aria-label="More actions"]').click();
-    await page.locator('[data-del="agent-id:read-only|agent:copilot@northwind.example"]:visible').click();
+    await page.locator('[data-del="agent-id:read-only|agent:copilot@example.com"]:visible').click();
     const dlg = page.getByRole('dialog');
     await expect(dlg, 'the impact says the other identities keep the scope').toContainText('the other identities keep them');
     await expect(dlg.locator('.callout.err'), 'the kernel plans the narrowed grant').toHaveCount(0);
-    await expect(dlg.getByRole('button', { name: 'Confirm: revoke copilot@northwind.example', exact: true }), 'a person requests it once planned (Check, Confirm, Sign and Done)').toBeEnabled({ timeout: 15_000 });
+    await expect(dlg.getByRole('button', { name: 'Confirm: revoke copilot@example.com', exact: true }), 'a person requests it once planned (Check, Confirm, Sign and Done)').toBeEnabled({ timeout: 15_000 });
     await dlg.getByRole('button', { name: 'Close' }).click();
   });
   const badges = async (page: Page, v: string) => {

@@ -1,11 +1,33 @@
 <script lang="ts">
   // WhoCan (unified audit round 1, U02, RC02): what a person who may not take an action sees in its place. It names who
-  // can and offers Ask them, which opens that team's page with its contact routes. The reason comes from the one
-  // permission check (lib/session.svelte.ts access), so every page says it the same way.
+  // can and offers a working ask (round 3, W03): a named member of the owning team, by email with the action and the object
+  // in the subject, and the team's page with its contact routes. A view-only person gets an access request (round 3 M2):
+  // the request in words, naming the object and the action, sent to a named member or copied, never a bare team page.
+  // The reason comes from the one permission check (kit/acting.ts may, over lib/session.svelte.ts access), so every page
+  // says it the same way. bare: the control beside it already says why (kit/Act): only the ask is drawn.
   import { access } from '../../lib/session.svelte.ts';
+  import { api } from '../../lib/api.ts';
+  import { cached } from '../data/core.ts';
+  import { copyText } from '../ui.svelte.ts';
   // owner: the team that owns what the action changes; what: the action, for the accessible name ('restart payments')
-  let { owner, what = '' }: { owner: string; what?: string } = $props();
+  let { owner, what = '', bare = false }: { owner: string; what?: string; bare?: boolean } = $props();
   const a = $derived(access(owner));
+  const reading = $derived(a.may === 'view' && a.why.startsWith('Pacto is still'));
+  // the team's first member who has an email, read once per team (cached) only when the ask is drawn
+  let ask = $state<{ name: string; email: string } | null>(null);
+  $effect(() => {
+    const team = a.who, on = a.may !== 'change' && !reading;
+    ask = null;
+    if (!on || !team) return;
+    let live = true;
+    // a host that cannot read teams (a test's api, a static export) keeps the team page alone
+    void Promise.resolve().then(() => cached(`team:team:${team}`, () => api.fleetTeam(`team:${team}`))).then((t) => { const m = (t?.members ?? []).find((x) => x.email); if (live && m) ask = { name: m.identity, email: m.email! }; }, () => {});
+    return () => { live = false; };
+  });
+  const subject = $derived(what ? `Please ${what}` : `A change to something team ${a.who} owns`);
+  // the access request in words: what, on what, from whom (the person signs it by sending it)
+  const request = $derived(`Hello team ${a.who},\n\nI have view-only access in Pacto and need to ${what || 'change something your team owns'}. Could you ${what ? 'do it for me, or ' : ''}give me access?\n\nPage: ${typeof location === 'undefined' ? '' : location.href}`);
+  const mail = (m: { email: string }, body = '') => `mailto:${m.email}?subject=${encodeURIComponent(a.may === 'view' ? `Access request: ${what || `team ${a.who}`}` : subject)}${body ? `&body=${encodeURIComponent(body)}` : ''}`;
 </script>
 
-{#if a.may !== 'change'}<span class="more who-can" data-who-can={a.who} data-access={a.may}>{a.may === 'view' && a.why.startsWith('Pacto is still') ? a.why : `Who can do this: team ${a.who}.`} {#if !a.why.startsWith('Pacto is still')}<a href="#/teams/{encodeURIComponent(a.who)}" aria-label={what ? `Ask them, team ${a.who}, to ${what}` : `Ask them, team ${a.who}`}>Ask them</a>{/if}</span>{/if}
+{#if a.may !== 'change'}<span class="more who-can" data-who-can={a.who} data-access={a.may}>{#if reading}{a.why}{:else}{#if !bare}Who can do this: team {a.who}. {/if}{#if a.may === 'view'}<details class="who-can-req" data-access-request><summary>Ask for access</summary><span class="more">Send this to {ask ? ask.name : `team ${a.who}`}: <q data-access-request-text>{request.split('\n').filter(Boolean)[1]}</q> {#if ask}<a href={mail(ask, request)} data-who-can-ask={ask.email} aria-label={what ? `Ask ${ask.name} of team ${a.who} for access to ${what}` : `Ask ${ask.name} of team ${a.who} for access`}>Email {ask.name}</a> or {/if}<button type="button" class="linkb" data-access-request-copy onclick={() => void copyText(request, `Copied the access request to team ${a.who}`)}>copy the request</button>{#if !ask}; <a href="#/teams/{encodeURIComponent(a.who)}">team {a.who}'s contacts</a>{/if}</span></details>{:else}{#if ask}<a href={mail(ask)} data-who-can-ask={ask.email} aria-label={what ? `Ask ${ask.name} of team ${a.who} to ${what}` : `Ask ${ask.name} of team ${a.who}`}>Ask {ask.name}</a> or {/if}<a href="#/teams/{encodeURIComponent(a.who)}" aria-label={what ? `Ask them, team ${a.who}, to ${what}` : `Ask them, team ${a.who}`}>{ask ? 'open the team' : 'Ask them'}</a>{/if}{/if}</span>{/if}

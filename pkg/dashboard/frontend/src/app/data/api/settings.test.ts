@@ -15,3 +15,9 @@ it('reads every value shape in words', () => {
   for (const s of [...said, setShow({}, null)]) expect(s).not.toMatch(/^unknown$/);
   expect(setShow({}, null)).toMatch(/^unknown: /);
 });
+
+// W39: a group is named by what it holds, never by the tab it sits in (no Advanced group inside the Advanced tab)
+it('names no settings group after a tab', async () => {
+  const { SETG } = await import('./settings.ts');
+  expect(SETG.map((g) => g.t)).not.toContain('Advanced');
+});

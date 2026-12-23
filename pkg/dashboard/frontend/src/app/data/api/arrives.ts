@@ -25,6 +25,8 @@ import { actions } from '../../kit/acting.ts';
 // @ts-expect-error — a raw import has no declaration file
 import starterSrc from '../../../../../../../catalog/starter/catalog.yaml?raw';
 import BLOCK_STARTS from '../../../lib/generated/block-starts.json';
+import { send } from '../write.ts';
+import * as drafts from '../draftStore.ts';
 
 // The Argo CD Applications and Flux objects that declare a step (the impact gate or delivery from the signed OCI bundle).
 export type Adopt = components['schemas']['AdoptionPage'] | null;
@@ -91,12 +93,12 @@ export type Release = { cluster: string; ns: string; name: string; kind: 'helm' 
 export const CF_KINDS = ['offer', 'golden-path'];
 export const cfKind = (goal: string) => (goal === 'offer' ? 'offering' : 'golden-path');
 export const cfNew = (goal: string): CfDraft => ({ goal, tab: 'found', pick: null, name: '', version: '0.1.0', owner: '', ownRef: '', tried: {} });
-const CF_KEY = 'pacto-cf';
+// the create flow's draft, one per goal, in the one draft store (round 3 M4): publishing what it names clears it
 export function cfLoad(goal: string): CfDraft {
-  try { const d = JSON.parse(sessionStorage.getItem(CF_KEY) || 'null'); if (d?.goal === goal) return { ...cfNew(goal), ...d }; } catch { /* a draft that does not parse starts over */ }
-  return cfNew(goal);
+  const d = drafts.read<CfDraft>('wizard', goal)?.value;
+  return d?.goal === goal ? { ...cfNew(goal), ...d } : cfNew(goal);
 }
-export const cfSave = (d: CfDraft) => { try { sessionStorage.setItem(CF_KEY, JSON.stringify(d)); } catch { /* storage full or off: the draft lives for this page */ } };
+export const cfSave = (d: CfDraft) => { drafts.save('wizard', d.goal, d); };
 
 // What the create flow's Found tab offers to start from: the releases that run (an offering), or the templates a catalog
 // holds (a golden path).
@@ -529,14 +531,11 @@ export const edFrom = (m: NonNullable<PlatformMap>): EdDraft => ({ envs: m.rungs
 // three keys, the draft itself kept where it always was: the draft, the map it edits and the state already asked for
 type EdRec = { draft: EdDraft; from?: EdDraft; asked?: EdDraft };
 let edBase: EdDraft | null = null; // the published map the page last loaded, which edSave records the draft against
-const ED_FROM = 'pacto-ladder-draft-from', ED_ASKED = 'pacto-ladder-draft-asked';
-const edGet = (k: string): EdDraft | undefined => { try { const d = JSON.parse(sessionStorage.getItem(k) || 'null'); if (Array.isArray(d?.envs) && Array.isArray(d?.ladders)) return d; } catch { /* a draft that does not parse starts over */ } return undefined; };
-const edRead = (): EdRec | null => { const draft = edGet(ED_KEY); return draft ? { draft, from: edGet(ED_FROM), asked: edGet(ED_ASKED) } : null; };
-const edWrite = (r: EdRec | null) => {
-  try {
-    for (const [k, v] of [[ED_KEY, r?.draft], [ED_FROM, r?.from], [ED_ASKED, r?.asked]] as const) { if (v) sessionStorage.setItem(k, JSON.stringify(v)); else sessionStorage.removeItem(k); }
-  } catch { /* storage off: the draft lives for this page */ }
-};
+// round 3 M4 (RC46): the draft lives in the one draft store (data/draftStore.ts), keyed platform-map/platform with the map it
+// edits as its base and the state already asked: a publish of ladder/platform-map clears it, an ask marks it asked
+const ED = ['platform-map', 'platform'] as const;
+const edRead = (): EdRec | null => { const r = drafts.read<EdDraft>(...ED); return r && Array.isArray(r.value?.envs) && Array.isArray(r.value?.ladders) ? { draft: r.value, ...(r.base ? { from: r.base } : {}), ...(r.asked ? { asked: r.asked } : {}) } : null; };
+const edWrite = (r: EdRec | null) => drafts.replace<EdDraft>(...ED, r ? { rev: r.from ? drafts.revOf(r.from) : '', value: r.draft, base: r.from ?? null, asked: r.asked ?? null } : null);
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 // Every edit draft d made on base from, carried onto base to: an environment or ladder it added, changed or deleted keeps
 // that edit, the rest follow to, and the overlays only an edit sets (availability, the lifetime cap, gate blocks) stay.
@@ -575,10 +574,10 @@ export function edNewLadder(x: EdDraft): string {
 }
 // A form edit replaces a hand-edited Code view of the draft: the YAML typed in Build > Advanced
 // (edCode) is the draft's own text until the next form edit, and the one Review and publish plans it.
-const CODE_KEY = 'pacto-ladder-code';
-export const edSave = (d: EdDraft | null) => { const r = edRead(); edWrite(d ? { draft: d, from: r?.from ?? edBase ?? d, ...(r?.asked ? { asked: r.asked } : {}) } : null); try { sessionStorage.removeItem(CODE_KEY); } catch { /* storage off */ } };
-export const edCode = (): string | null => { try { return sessionStorage.getItem(CODE_KEY); } catch { return null; } };
-export const edSaveCode = (v: string | null) => { try { if (v == null) sessionStorage.removeItem(CODE_KEY); else sessionStorage.setItem(CODE_KEY, v); } catch { /* storage off: the text lives for this page */ } };
+const CODE = ['platform-map-code', 'platform'] as const;
+export const edSave = (d: EdDraft | null) => { const r = edRead(); edWrite(d ? { draft: d, from: r?.from ?? edBase ?? d, ...(r?.asked ? { asked: r.asked } : {}) } : null); drafts.clear(...CODE); };
+export const edCode = (): string | null => drafts.read<string>(...CODE)?.value ?? null;
+export const edSaveCode = (v: string | null) => { if (v == null) drafts.clear(...CODE); else drafts.save(...CODE, v); };
 // One offering's availability in one environment, in the shared platform map draft (#600 M15l D10): the Build map's
 // station Add, the offering page and the create flow's step 3 all edit it through here, and the Build unsaved changes bar reviews
 // and publishes it with the rest of the draft. have is what the environment offers now; null (unknown) changes nothing,
@@ -912,7 +911,7 @@ export function installSettingsActs() {
     if (!x?.intent) throw new Error('Pacto has no plan of this version to publish');
     // every publish asks for a fresh sign-in first (data/freshSignIn.ts)
     const m = await import('../freshSignIn.ts');
-    const r = await m.publishSigned([{ intentDigest: x.intent, signTicket: x.ticket }], () => api.blockPublish({ kind: 'settings', values: x.values, intentDigest: x.intent }));
+    const r = await m.publishSigned([{ intentDigest: x.intent, signTicket: x.ticket }], () => send('blockPublish', { kind: 'settings', values: x.values, intentDigest: x.intent }));
     if (!r) return { said: m.NOT_SIGNED };
     window.dispatchEvent(new Event('pacto:refresh'));
     return { receipt: r.draft ? `Requested: waits for a second person · ${r.ref}` : publishedSaid(r.ref) };

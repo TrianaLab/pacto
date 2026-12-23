@@ -209,7 +209,9 @@ type EntityRef struct {
 	// the owner's label when they agree on one, "N owners claim it" when they do
 	// not, "declared by contacts only" for one owner that names no team or
 	// DRI, and empty when none declares an owner. On an OFFERING list row it is
-	// the same over every provider's revisions.
+	// the same over every provider's revisions. On an EXTERNAL list row it is
+	// the owner of the service whose contract claims it, when the viewer may
+	// read that service, so the list names who owns it as its page does.
 	Owner string `json:"owner,omitempty"`
 	// OwnerClaims names each owner an OFFERING list row's providers claim,
 	// sorted, set only when more than one does (Owner then reads "N owners claim

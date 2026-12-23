@@ -721,9 +721,13 @@ describe('Delivery pages', () => {
     note.value = 'readiness must reach 80 first'; note.dispatchEvent(new Event('input', { bubbles: true }));
     const decide = vi.spyOn(api, 'deliveryDecide').mockResolvedValue({} as never);
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    // the one write path (data/write.ts) reads the decision back from its operation record before it settles
+    const read = vi.spyOn(api, 'deliveryOperation').mockResolvedValue({ operation: { status: { phase: 'Concluded' } } } as never);
     try { confirmOf('hold:pay/payments-promote-2'); vi.advanceTimersByTime(10000); } finally { vi.useRealTimers(); }
     expect(decide).toHaveBeenCalledWith('pay', 'payments-promote-2', 'reject', 'readiness must reach 80 first');
-    decide.mockRestore();
+    await vi.waitFor(() => expect(read).toHaveBeenCalled());
+    for (let i = 0; i < 4; i++) await settle();
+    decide.mockRestore(); read.mockRestore();
   });
 
   it('draws the decision page with the facts right above its actions', async () => {

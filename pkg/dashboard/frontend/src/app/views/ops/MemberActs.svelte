@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { send } from '../../data/write.ts';
   // One member cluster's lifecycle (#600 M15l), the same on its cluster page and in the Data sources zoom: Approve a pending
   // member or Re-approve a joined one (after its key rotated or its group mapping changed) signs the approval as you
   // through POST /api/fleet/clusters/{uid}/approval, after you check its key. A joined member whose key rotated or whose
@@ -25,7 +26,7 @@
   async function approve() {
     busy = true; err = null;
     try {
-      await api.fleetClusterApprove(uid, 'sha256:' + keyID); forget(); closeDialog(); toast(`${name} approved: Pacto reads the record on its next snapshot.`);
+      await send('fleetClusterApprove', uid, 'sha256:' + keyID); forget(); closeDialog(); toast(`${name} approved: Pacto reads the record on its next snapshot.`);
       // a pending member goes on to its join, which ends at Joined; a joined one reads again in place
       if (pending) location.hash = '#/sources/add-cluster?cl=' + encodeURIComponent(name); else window.dispatchEvent(new Event('pacto:refresh'));
     }

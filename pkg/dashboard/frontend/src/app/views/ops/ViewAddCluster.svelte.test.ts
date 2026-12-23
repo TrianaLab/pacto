@@ -25,3 +25,33 @@ for (const [state, members] of [['none', []], ['pending', [{ uid: 'u-1', name: '
     });
   }
 }
+
+// round 3 W04/W05 (RC05, RC52): one validation result drives Copy and I ran it; nothing is prefilled; a name that arrives
+// by the address replaces what was typed; a view-only person sees Approve off with its reason
+it('W04: Copy is off with the missing field named while the name is empty or invalid, and on once it holds', () => {
+  session.loaded = true;
+  app = mount(ViewAddCluster, { target: document.body, props: { src: srcOf([]), install: { argocd: null, flux: null }, route: at('#/sources/add-cluster') } });
+  flushSync();
+  const inp = document.querySelector<HTMLInputElement>('[data-f="nm"]')!;
+  const copy = () => document.querySelector<HTMLButtonElement>('[data-copy-install]')!;
+  expect(inp.value).toBe('');
+  expect(inp.placeholder).toBe('eu-staging');
+  expect(copy().disabled).toBe(true);
+  expect(document.getElementById(copy().getAttribute('aria-describedby')!)?.textContent).toBe('Give it a cluster name.');
+  for (const [val, ok] of [['Payments Asia_1', false], ['payments-asia-1', true]] as const) {
+    inp.value = val; inp.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
+    expect(copy().disabled, val).toBe(!ok);
+    if (ok) expect(document.querySelector('[aria-label="Member install command"]')!.textContent).toContain('--kube-context payments-asia-1 --namespace');
+  }
+});
+it('W05: a name arriving by a hash change replaces the typed one', () => {
+  session.loaded = true;
+  const props = $state({ src: srcOf([]), install: { argocd: null, flux: null }, route: at('#/sources/add-cluster') });
+  app = mount(ViewAddCluster, { target: document.body, props });
+  flushSync();
+  const inp = document.querySelector<HTMLInputElement>('[data-f="nm"]')!;
+  inp.value = 'typed-one'; inp.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
+  props.route = at('#/sources/add-cluster?nm=from-link');
+  flushSync();
+  expect(document.querySelector<HTMLInputElement>('[data-f="nm"]')!.value).toBe('from-link');
+});

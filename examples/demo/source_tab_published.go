@@ -192,6 +192,22 @@ func (t *tabPublished) keep(p block.Plan, signer string) block.Ref {
 	return ref
 }
 
+// listed lists p, which a person published and the fleet folded as ref, in
+// the tab's block list too (W01 RC03): Build's catalog, the block list a
+// publish reads back from and Offerings then read the same new offering.
+func (t *tabPublished) listed(p block.Plan, ref block.Ref, signer string) {
+	if t == nil {
+		return
+	}
+	files := p.Files
+	if len(files) == 0 {
+		files = map[string][]byte{string(p.Change.Kind) + ".yaml": p.Declarations}
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.blocks = slices.Insert(t.blocks, 0, block.Block{Ref: ref, Kind: p.Change.Kind, Name: p.Name, Version: p.Change.Version, Files: files, Provenance: block.Provenance{Signer: "oidc:" + signer}})
+}
+
 // platformMap is the newest platform map: the one a person published in
 // the tab, else the seeded one.
 func (t *tabPublished) platformMap() *block.PlatformMap {

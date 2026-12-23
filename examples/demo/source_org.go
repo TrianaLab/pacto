@@ -1,7 +1,10 @@
 package main
 
 import (
+	"context"
 	"hash/crc32"
+	"regexp"
+	"strings"
 	"time"
 
 	"github.com/trianalab/pacto/v5/examples/demo/orgfleet"
@@ -256,4 +259,19 @@ func orgProvenance(name, digest string) *fleet.BundleProvenance {
 		Acceptances: &fleet.RevisionAcceptances{Ranges: []fleet.RevisionAcceptance{}, Breaks: []fleet.RevisionAcceptance{}},
 		Source:      "teams-registry", CheckedAt: demoNow(),
 	}
+}
+
+// demoOwnerPolicy names the people of each persona team (W03): team
+// platform, which owns the offerings and declares no contract contact, has
+// members a reader can ask, the same people the Switch person menu lists.
+func demoOwnerPolicy(context.Context) (*delivery.OwnerPolicy, string) {
+	p := &delivery.OwnerPolicy{Teams: map[string][]delivery.SignerRule{}}
+	for _, who := range []story.Persona{story.Alice, story.Sam, story.Lena, story.Carol, story.Pat} {
+		for _, g := range who.Groups {
+			if team, ok := strings.CutPrefix(g, story.Policy.TeamGroupPrefix); ok && team != "" {
+				p.Teams[team] = append(p.Teams[team], delivery.SignerRule{Name: displayNames[who.Name], Issuer: demoIssuer, Subject: "^" + regexp.QuoteMeta(who.User) + "$"})
+			}
+		}
+	}
+	return p, ""
 }

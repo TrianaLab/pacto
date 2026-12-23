@@ -4,6 +4,7 @@
 import type { ProductAttentionList } from '../../lib/api.ts';
 import { svcOf, FAMILY } from './api/findings.ts';
 import { adoptHref } from '../router.ts';
+import { builderHref } from '../kit/doors.ts';
 
 type AttRaw = NonNullable<ProductAttentionList['items']>[number];
 export type FixLine = { svc: string; dep: string; path: string; from: string; to: string };
@@ -27,7 +28,7 @@ export const lineText = (f: Pick<FixLine, 'dep' | 'from'>) => `dependencies:\n  
 // (<configuration>.<key>, cold test 11 B2), else on the service.
 export const fixHref = (svc: string, field = '') => {
   const i = field.indexOf('.'), block = i < 0 ? field : field.slice(0, i), key = i < 0 ? '' : field.slice(i + 1);
-  return `#/services/${encodeURIComponent(svc)}?edit=1${block ? `&focus=${encodeURIComponent(block)}` : ''}${key ? `&field=${encodeURIComponent(key)}` : ''}`;
+  return builderHref({ svc, focus: block, field: key });
 };
 
 // nextStepOf (round 3 W13, RC21): the one next step of a finding, for every finding code and attention category: the

@@ -6,12 +6,14 @@
   // block plan --set, the same call pacto_block_plan makes). It ends as every kernel change ends (DelMenu, the adapter
   // binding): the plan you reviewed publishes by its intent digest, signed as you or saved as a draft a person accepts.
   import AgentPrompt from '../../AgentPrompt.svelte';
+  import Act from '../../kit/Act.svelte';
   import { openDialog } from '../../ui.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { plural, isTeamLabel, ownerLossWords } from '../../kit/kit.ts';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   import ChangeFlow, { type Sentence } from '../../kit/ChangeFlow.svelte';
   import EntityPick from '../../kit/EntityPick.svelte';
+  import { entityValues } from '../../kit/entities.ts';
   import { W } from '../../kit/words.ts';
   import { changeBlocked, canChange } from '../../../lib/session.svelte.ts';
   import { proposalOf } from '../../kit/propose.ts';
@@ -33,6 +35,9 @@
   // U04: a pick that takes away the person's own right says so before the plan
   const lost = $derived(ownerLossWords(`this ${what}`, owner, t.trim(), canChange));
   let cs = $state<Contact[]>([]);
+  // the team picker (round 3 W15, RC38): every team Pacto reads is listed before anything is typed, one click picks it
+  let teams = $state<string[]>([]);
+  $effect(() => { void entityValues('team').then((v) => (teams = v ?? []), () => (teams = [])); });
   const clean = (l: Contact[]) => l.filter((c) => c.value.trim()).map((c) => ({ type: c.type, value: c.value.trim(), ...(c.purpose ? { purpose: c.purpose } : {}) }));
   // only what changed is set: a team or dri typed, the contact list when it differs (empty drops it), an emptied summary drops it
   const edit = $derived.by(() => {
@@ -66,6 +71,7 @@
 {#snippet form()}
   <div class="form">{#if summary !== undefined}<label class="fld"><span>Summary</span><input data-owf="summary" bind:value={s} oninput={changed} placeholder="one line that says what it is for" autocomplete="off"></label>{/if}
     <EntityPick kind="team" blank label="Team" bind:value={t} bind:ok={teamOk} placeholder="unchanged" attrs={{ 'data-owf': 'team' }} oninput={changed} />
+    {#if teams.length}<div class="chips" role="group" aria-label="Teams Pacto reads" data-owf-teams>{#each teams.slice(0, 24) as x (x)}<button type="button" class="chip" aria-current={t.trim() === x ? 'true' : undefined} data-owf-team={x} onclick={() => { t = x; teamOk = true; changed(); }}>{x}</button>{/each}{#if teams.length > 24}<span class="more">and {teams.length - 24} more: type to find one</span>{/if}</div>{/if}
     {#if lost}<p class="callout warn" role="note" data-owf-lost>{lost}</p>{/if}
     <label class="fld"><span>Directly responsible person (optional)</span><input data-owf="dri" bind:value={dri} oninput={changed} placeholder="unchanged" autocomplete="off" spellcheck="false"></label></div>
   <h3 class="h4">Contact routes <span class="more">{listed ? cs.length : 'Pacto does not list them all here: they stay as the contract declares them'}</span></h3>
@@ -75,9 +81,9 @@
 {#snippet dlg()}
   <h2 tabindex="-1">{W.changeOwner} <span class="more">{name}</span></h2>
   {#if prop}<p class="callout" data-propose-why>{prop.why}</p>{/if}
-  <ChangeFlow {flow} {kind} {name} {home} {sentences} edit={form} blocked={teamOk ? '' : 'Pick a team Pacto reads as the owner first.'} />
+  <ChangeFlow {flow} {kind} {name} {home} {sentences} edit={form} blocked={teamOk ? '' : 'Pick a team Pacto reads as the owner first.'} after={kind === 'service' ? { text: `The next version of ${name} waits for delivery like any other`, href: `#/delivery?svc=${encodeURIComponent(name)}`, act: 'Follow it in Delivery' } : null} />
   <details class="md"><summary>Code</summary><p class="more mono">{cli}</p></details>
   <div class="actions"><AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
 {/snippet}
 
-<button type="button" class={menu ? 'ovm-i' : sm ? 'btn sm' : 'btn'} data-owedit="{kind}:{name}" data-propose={prop ? '1' : undefined} disabled={!!blocked} title={blocked || undefined} data-blocked={blocked || undefined} onclick={open}>{W.changeOwner}{#if (blocked || prop) && menu}<span class="more">{' · '}{blocked || prop?.why}</span>{/if}</button>{#if prop && !menu}<span class="more" data-propose-why>{prop.why}</span>{/if}
+{#if menu}<button type="button" class="ovm-i" data-owedit="{kind}:{name}" data-propose={prop ? '1' : undefined} disabled={!!blocked} data-blocked={blocked || undefined} onclick={open}>{W.changeOwner}{#if blocked || prop}<span class="more">{' · '}{blocked || prop?.why}</span>{/if}</button>{:else}<Act action="local" class={sm ? 'btn sm' : 'btn'} data-owedit="{kind}:{name}" data-propose={prop ? '1' : undefined} why={blocked} data-blocked={blocked || undefined} onclick={open}>{W.changeOwner}</Act>{#if prop}<span class="more" data-propose-why>{prop.why}</span>{/if}{/if}

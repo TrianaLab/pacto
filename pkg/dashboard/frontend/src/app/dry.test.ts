@@ -73,8 +73,9 @@ describe('declaring what Pacto inferred (P3)', () => {
 describe('going back and deciding (P4, P5, P17)', () => {
   it('proposes an operation through the acting kit\'s undo window, and keeps one promote flow', () => {
     const ops = src('views/entity/OpsGroup.svelte');
-    expect(ops).toMatch(/windowed\(\(\) => api\.deliveryPropose\(/);
-    expect(ops.match(/api\.deliveryPropose\(/g)?.length, 'every proposal goes through the window').toBe(1);
+    // every write goes through the one write path (data/write.ts): send('deliveryPropose', ...)
+    expect(ops).toMatch(/windowed\(\(\) => send\('deliveryPropose', /);
+    expect(ops.match(/send\('deliveryPropose'/g)?.length, 'every proposal goes through the window').toBe(1);
     expect(files.some((f) => /`promote:\$\{/.test(f.src)), 'a second promote flow nobody renders').toBe(false);
   });
   it('withdraws a request through one confirm, with the verb its button says', () => {

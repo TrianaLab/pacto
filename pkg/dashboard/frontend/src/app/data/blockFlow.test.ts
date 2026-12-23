@@ -148,3 +148,14 @@ describe('untilServed', () => {
     spy.mockRestore();
   });
 });
+
+// W01 RC03: a block list that holds blocks of the kind but not the one published has not served it, so the result is
+// Not confirmed, never Published; a kind the list holds nothing of cannot be waited on
+describe('untilServed over the block list', () => {
+  const list = (blocks: { name: string; ref: string }[]) => (async (q: { q?: string }) => ({ blocks: blocks.filter((b) => !q.q || b.name === q.q) })) as never;
+  it('waits for a block of an indexed kind and gives up as not served', async () => {
+    expect(await untilServed('offering', 'event-queue', 'demo.pacto.local/event-queue:0.1.0', list([{ name: 'postgresql', ref: 'demo.pacto.local/postgresql:1.0.0' }]), 1)).toBe(false);
+    expect(await untilServed('offering', 'event-queue', 'demo.pacto.local/event-queue:0.1.0', list([{ name: 'event-queue', ref: 'demo.pacto.local/event-queue:0.1.0' }]), 1)).toBe(true);
+    expect(await untilServed('ladder', 'x', 'demo.pacto.local/x:1', list([]), 1)).toBe(true);
+  });
+});

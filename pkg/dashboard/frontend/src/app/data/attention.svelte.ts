@@ -20,6 +20,7 @@ import { toast } from '../ui.svelte.ts';
 import { GATE_ID } from '../kit/vocab.ts';
 import { draftTitle } from './draftWords.ts';
 import { opAsk } from '../kit/human.ts';
+import { possessive } from '../kit/words.ts';
 import { viewOnly } from '../../lib/session.svelte.ts';
 import { scope, ownerKey } from '../kit/scope.ts';
 

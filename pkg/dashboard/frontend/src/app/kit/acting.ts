@@ -6,6 +6,8 @@
 import { ui, openDialog, closeDialog, toast } from '../ui.svelte.ts';
 import type { ActionPlan } from './prompts.ts';
 import { holding, cancelHold, HOLD_CANCELLED } from '../../lib/transport.ts';
+import { accessOf, actorOf, session, type Access } from '../../lib/session.svelte.ts';
+import type { Session, DeliveryCaller } from '../../lib/api.ts';
 
 // said: what the action became when that differs from the plan's done (a publish that waits for a second signature)
 export type Done = { receipt?: string; undo?: () => Promise<unknown>; said?: string };
@@ -76,4 +78,37 @@ export function installActing() {
     a.setAttribute('aria-busy', 'true'); void openAct(a.dataset.act!).finally(() => a.removeAttribute('aria-busy')); };
   document.addEventListener('click', onclick);
   return () => document.removeEventListener('click', onclick);
+}
+
+// ── may(): the one permission result per person, object and action (unified audit round 3, M2, RC02) ──
+// Every action control (Act, ActionConfirm), WhoCan, ChangeFlow, the Create and New service doors, to-dos and decision
+// sentences read it, so a denied action is disabled or hidden up front, says who can act and offers a working ask:
+//   draft           the person's change goes to the owning team as a draft they review (a person on another team, or an agent)
+//   access-request  the person may not change it at all (view-only): WhoCan's ask names a member and drafts the request
+//   contact         the action takes no draft (a decision, an operation): the owning team is contacted
+// who: the team that may act; WhoCan names its members. The rule underneath is lib/session.svelte.ts accessOf.
+// Verb: what an action does to its object. 'local' acts on the page alone (a form step, a plan, a copy): no permission.
+export const VERBS = ['publish', 'edit', 'own', 'declare', 'create', 'decide', 'operate', 'grant', 'remove', 'local'] as const;
+export type Verb = (typeof VERBS)[number];
+// Want: an action on an object, by the team that owns it ('' when Pacto reads no owner: the server decides)
+export type Want = { owner: string; verb: Verb; what?: string } | 'local';
+export type May = { allowed: boolean; why: string; who: string; ask: '' | 'draft' | 'access-request' | 'contact' };
+// a verb that a draft can carry: the owning team reviews it and publishes it
+const DRAFTS = new Set<Verb>(['publish', 'edit', 'own', 'declare', 'create', 'grant', 'remove']);
+export function mayOf(s: Session | null, c: DeliveryCaller | null, want: Want, loaded = true): May {
+  if (want === 'local' || !want.owner) return { allowed: true, why: '', who: '', ask: '' };
+  const a: Access = accessOf(s, c, want.owner, loaded);
+  const what = want.what || 'it';
+  if (a.may === 'change') return { allowed: true, why: '', who: a.who, ask: '' };
+  if (a.may === 'view') return { allowed: false, why: a.why.startsWith('Pacto is still') ? a.why : `You have view-only access: team ${a.who} can ${want.verb === 'local' ? 'act' : want.verb} ${what}.`, who: a.who, ask: a.why.startsWith('Pacto is still') ? '' : 'access-request' };
+  const agent = actorOf(s, c).agent;
+  if (DRAFTS.has(want.verb)) return { allowed: false, why: agent ? a.why : `Only team ${a.who} can ${want.verb} ${what}: your change goes to them as a draft they review.`, who: a.who, ask: 'draft' };
+  return { allowed: false, why: agent ? 'Agents propose; a person decides.' : `Only team ${a.who} can ${want.verb === 'decide' ? 'decide' : 'operate'} ${what}.`, who: a.who, ask: 'contact' };
+}
+export const may = (want: Want): May => mayOf(session.data, session.caller, want, session.loaded);
+// wantOf: the action a confirm dialog's id names (approve:<ns>/<name> decides, draft-publish:<id> publishes, op:<verb>:<svc>
+// operates), on the owner its plan names
+export function wantOf(id: string, plan: { owner?: string }): Want {
+  const verb: Verb = /^(approve|reject|hold|accept|withdraw|undo|ladder):/.test(id) && !id.startsWith('accept:range:') ? 'decide' : /^(op|raise|discard):/.test(id) ? 'operate' : 'publish';
+  return plan.owner ? { owner: plan.owner, verb } : 'local';
 }

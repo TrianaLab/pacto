@@ -53,3 +53,37 @@ it('says what an endpoint needs in words and keeps the refusal code in data-code
   expect(e.getAttribute('data-code')).toBe('ParameterOutOfRange');
   expect(e.textContent).toBe('Use an https:// URL.');
 });
+
+// round 3 W04/W05 (RC05, RC52): the conditional Secret reference counts, the check reads each key as typed, the read-as
+// choice never writes the session's as=, and Review lists the chosen values
+const src0 = { providers: { meta: { sources: [] }, providers: [] }, sources: [], clusters: { hub: { uid: 'h', name: 'eu-prod' }, clusters: [] }, caps: null };
+const open = async (h: string) => {
+  const r = route(h);
+  if (r.kind !== 'area') throw new Error('no area');
+  const g = document.createElement('div'); document.body.append(g);
+  apps.push(mount(ViewConnect, { target: g, props: { src: src0 as never, route: r.route as Route } }));
+  await settle();
+  return g;
+};
+it('W04: an empty required Secret reference blocks Review and names itself; a typed endpoint is checked before blur', async () => {
+  vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'source', declarations: '', refusals: [] } as never);
+  const g = await open('#/sources/connect?kind=argocd&step=2&ep=https://argo.example&auth=static');
+  expect(g.querySelector('select[data-f="read"]')).not.toBeNull();
+  expect(g.querySelector('[data-f="as"]')).toBeNull();
+  const next = g.querySelector('[data-next]')!;
+  expect(next.getAttribute('aria-disabled')).toBe('true');
+  expect(document.getElementById(next.getAttribute('aria-describedby')!)!.textContent).toContain('Secret reference');
+  const sec = g.querySelector<HTMLInputElement>('[data-f="secret"]')!;
+  sec.value = 'argocd-token/token'; sec.dispatchEvent(new Event('input', { bubbles: true })); await settle();
+  expect(g.querySelector('[data-next]')!.getAttribute('aria-disabled')).toBeNull();
+  const ep = g.querySelector<HTMLInputElement>('[data-f="ep"]')!;
+  ep.value = 'ftp://x'; ep.dispatchEvent(new Event('input', { bubbles: true })); await settle();
+  expect(g.querySelector('#src-ep-e')!.textContent).toBe('Use an https:// URL.');
+});
+it('W16: Review lists the chosen values', async () => {
+  vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'source', declarations: '', refusals: [], intentDigest: 'sha256:x' } as never);
+  const g = await open('#/sources/connect?kind=argocd&step=3&ep=https://argo.example&scl=eu-prod&sns=payments');
+  const chosen = g.querySelector('[data-src-chosen]')!.textContent!;
+  expect(chosen).toContain('https://argo.example');
+  expect(chosen).toContain('payments');
+});

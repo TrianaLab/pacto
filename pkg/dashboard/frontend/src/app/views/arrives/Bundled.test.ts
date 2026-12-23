@@ -19,6 +19,8 @@ const settle = async () => { for (let i = 0; i < 6; i++) { await tick(); await P
 it('adds a requestable offering it does not bundle yet and removes one it does, each planned then published', async () => {
   const plan = vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'golden-path', declarations: 'dependencies: []\n', intentDigest: 'sha256:g', refusals: [] } as never);
   const pub = vi.spyOn(api, 'blockPublish').mockResolvedValue({ ref: 'oci://r/http-service:1.1.0', draft: false } as never);
+  // the one write path (data/write.ts) reads the publish back from the block list every view reads
+  vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [{ name: 'http-service', ref: 'r/http-service:1.1.0' }] } as never);
   app = mount(Bundled, { target: document.body, props: { name: 'http-service', gpKey: 'service:http-service' } });
   await settle();
   expect([...document.querySelectorAll('#gp-bundled .pe-chip a')].map((a) => a.textContent)).toEqual(['postgresql']);
@@ -29,6 +31,8 @@ it('adds a requestable offering it does not bundle yet and removes one it does, 
   expect(plan).toHaveBeenCalledWith({ kind: 'golden-path', name: 'http-service', edit: { 'dependencies.redis': { ref: 'oci://r/redis', compatibility: '^7.0.0' } } });
   document.querySelector<HTMLButtonElement>('[data-gpb-pub]')!.click(); await settle();
   expect(pub).toHaveBeenCalledWith({ kind: 'golden-path', name: 'http-service', edit: { 'dependencies.redis': { ref: 'oci://r/redis', compatibility: '^7.0.0' } }, intentDigest: 'sha256:g' });
+  // the one write path (data/write.ts) reads the publish back before the form is ready again
+  for (let i = 0; i < 12; i++) await settle();
   document.querySelector<HTMLButtonElement>('[data-gpb-rm="postgresql"]')!.click(); await settle();
   expect(plan).toHaveBeenLastCalledWith({ kind: 'golden-path', name: 'http-service', edit: { 'dependencies.postgresql': null } });
 });

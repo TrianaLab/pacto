@@ -3,10 +3,10 @@
 // digest, so an edit after the preview can never publish new declarations under an old digest. A preview that answers
 // after a newer one started is dropped. After a publish the cache empties and the page reads again.
 import { api, type BlockChangeBody, type BlockPlan, type BlockPublished, type BlockPublishedSet } from '../../lib/api.ts';
-import { forget } from './core.ts';
 import { refusalOf, type Refusal } from './errors.ts';
 import { draftSaid, publishedSaid as said } from '../kit/vocab.ts';
 import { markMine } from './mine.ts';
+import { write } from './write.ts';
 import { ui, clearToast } from '../ui.svelte.ts';
 
 // what a person published counts as theirs, so To decide lists its decisions first (r4 C1); a draft changes nothing yet
@@ -36,13 +36,17 @@ const svcServed = async (name: string, ref: string) => {
 export async function untilServed(kind: string, name: string, ref: string, read = api.blockList, wait = 250): Promise<boolean> {
   const key = `${kind}:${name}`;
   changing.keys = [...changing.keys, key];
+  // whether the block list holds the kind at all: a list that holds blocks of the kind but not this one has not served it
+  // yet (W01 RC03: "Published event-queue" showed while no view listed it); a kind the list holds nothing of cannot be waited on
+  let indexed: boolean | undefined;
   try {
     for (let i = 0; i < 8; i++) {
       if (kind === 'service' && read === api.blockList) { if (await svcServed(name, ref)) return true; }
       else {
         const l = await Promise.resolve().then(() => read({ kind, q: name, pageSize: 50 })).catch(() => null);
         const mine = (l?.blocks ?? []).filter((b) => b.name === name);
-        if (!l || !mine.length || mine.some((b) => bare(b.ref) === bare(ref))) return true;
+        if (!l || mine.some((b) => bare(b.ref) === bare(ref))) return true;
+        if (!mine.length) { indexed ??= ((await Promise.resolve().then(() => read({ kind, pageSize: 1 })).catch(() => null))?.blocks?.length ?? 0) > 0; if (!indexed) return true; }
       }
       await new Promise((ok) => setTimeout(ok, wait));
     }
@@ -125,15 +129,11 @@ export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal, o: {
       // the ordered publish loads with the one page that uses it (the service builder), never on first load
       if (o.set) return import('./blockSet.ts').then((m) => m.publishSet(s, ps, o.then), (e) => { s.refused = refusalOf(e); s.error = e; s.busy = false; return false; }).then((ok) => { if (ok) { mine(s.published); if (ui.tx.act) clearToast(); } return ok; });
       try {
-        for (const p of ps) out.push(await api.blockPublish({ ...p.c, intentDigest: p.plan!.intentDigest! }));
-        // a draft changes nothing yet; a publish is said once the store serves it
-        // ponytail: a removal is said at once, as before; its read-back (the object gone from every view) is the removal flow's
-        // a delete or retire leaves nothing to read back, and an exception record refers to the revision it covers without
-        // publishing a new one (acceptVulnerability): neither can be waited on in the service's revisions
-        const gone = (c: BlockChangeBody) => c.action === 'delete' || c.action === 'retire' || 'acceptVulnerability' in (c as object);
-        const served = await Promise.all(out.map((r, i) => (r.draft || !ps[i].c.name || gone(ps[i].c) ? true : untilServed(ps[i].c.kind, ps[i].c.name!, r.ref))));
+        // every write goes through the one write path (data/write.ts): it reads the change back from the store every view
+        // reads and registers what waits, so a publish is said only once it shows
+        const served: boolean[] = [];
+        for (const p of ps) { const w = await write('blockPublish', { ...p.c, intentDigest: p.plan!.intentDigest! }); out.push(w.result); served.push(w.visible); }
         s.unconfirmed = out.filter((_, i) => !served[i]).map((r) => r.ref);
-        forget(); window.dispatchEvent(new Event('pacto:refresh'));
         s.published = out; mine(out);
         // an edit's toast and its Undo (Undo connect) close once the change is published (cold test 11 m3)
         if (ui.tx.act) clearToast();

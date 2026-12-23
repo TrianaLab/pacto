@@ -1,4 +1,5 @@
 <script module lang="ts">
+  import { send } from '../../data/write.ts';
   // The Stage operation list lives in data/api/ops.ts (V13, RC11): every surface that offers a day-2 operation reads it
   import { DAY2, ON_BOX, stageOps, opApplies, type StageState } from '../../data/api/ops.ts';
   export { DAY2, ON_BOX };
@@ -56,6 +57,7 @@
   import { opCheckLine } from '../../data/opCheck.ts';
   import { toneGlyph } from '../../kit/kit.ts';
   import Fold from '../../kit/Fold.svelte';
+  import WhoCan from '../../kit/WhoCan.svelte';
   // claims: the offerings the service's claims request, for the day-2 facts line; ns: a namespace it
   // runs in, read alone (its backups and point-in-time window) when no Stage delivers the service
   // frozen: whether the Stage is frozen, so Freeze and Unfreeze are never both offered (Freeze when it is not, Unfreeze when it
@@ -368,8 +370,8 @@
       // what only a person can clear (a destructive restore) is said in words as it is proposed, never as its code
       const held = (plan.verdicts ?? []).some((v) => v.result === 'Unknown' && v.citation?.code);
       closeDialog();
-      toastAct(`${what(o)} in ${where}${held ? ', then someone else approves it' : ''}`, `op:${o[0]}:${svc}`, windowed(() => api.deliveryPropose(asked), {
-        undoWritten: async (r) => { const n = r.operation?.metadata?.name; if (n) await api.deliveryCancel(ns, n); },
+      toastAct(`${what(o)} in ${where}${held ? ', then someone else approves it' : ''}`, `op:${o[0]}:${svc}`, windowed(() => send('deliveryPropose', asked), {
+        undoWritten: async (r) => { const n = r.operation?.metadata?.name; if (n) await send('deliveryCancel', ns, n); },
         // cold test 7 B1: the operation record is written first; the toast links to it, and To decide, the data page and
         // the Audit log read that same record. No record, no success toast.
         done: (r) => {
@@ -411,7 +413,7 @@
 
 <!-- audit r3 W17: no card titled Operations with nothing to operate: a service Pacto sees no Stage of draws none -->
 {#if !box && !(may && row && !row.stage && !row.others)}<section class="card ops" aria-labelledby="ops-h-{env}"><h3 class="h4" id="ops-h-{env}">Operations <span class="more">{svc} in {env}</span></h3>
-  {#if !may}<p class="more" data-ops-ro>View only: team {opOwner} operates {svc}.</p>
+  {#if !may}<p class="more" data-ops-ro>View only: team {opOwner} operates {svc}. <WhoCan owner={opOwner} what="operate {svc}" /></p>
   {:else if !row}<p class="more" data-ops-reading>Reading the Stage of {svc} in {env}.</p>
   {:else}{#if opMiss}<p class="callout" role="status" data-op-miss>{opMiss}</p>{/if}<p class="more">Each operation is planned first, follows the operation policy and lands in the Audit log.</p>
   <p class="more ops-facts">Contract scaling {REPLICAS[0]} to {REPLICAS[1]} replicas{#if facts?.replicas != null}, {facts.replicas} now{/if} · {#if facts?.quota && room != null}ResourceQuota {facts.quota}: pods {facts.podsUsed} of {facts.pods} used, room for {room} more{:else if facts && !facts.why}no ResourceQuota limits pods in {facts.namespace}{:else}Pacto reads no ResourceQuota of {svc}'s namespace{/if} · {#if claims.includes('postgresql')}postgresql <Term k="claim" text="claim" />{#if ptDays}: point-in-time window {plural(ptDays, 'day')} ({facts?.pointInTimeVia}){:else}: Pacto reads no point-in-time window in its namespace{/if}{:else}no <Term k="claim" text="claim" /> supports point-in-time recovery{/if}</p>

@@ -72,3 +72,9 @@ vi.waitFor = ((callback, options) => waitFor(callback, typeof options === 'numbe
 import { beforeEach } from 'vitest';
 import { session } from './lib/session.svelte.ts';
 beforeEach(() => { session.loaded = true; });
+
+// Each test starts with no draft and no pending write: the one draft store (data/draftStore.ts) and the write path's
+// pending registry (data/write.ts) keep theirs in localStorage, which a test file shares across its tests.
+beforeEach(() => {
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith('pacto.draft:') || k === 'pacto.pending') localStorage.removeItem(k); } catch { /* no storage */ }
+});

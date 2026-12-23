@@ -104,8 +104,8 @@ const CASES: Record<string, Case> = {
   apall: [ApAll, { spec: { goal: 'Fix <all>', text: '' } }],
   toastact: [ToastAct, { msg: 'Approved <x>', id: 'approve:a&b' }],
   contactlinks: [ContactLinks, { links: contacts('pay<ments') }],
-  actconfirm: [ActionConfirm, { id: 'claim:ext-<a>', plan: plan('actionspec-claim') }],
-  'actconfirm-approve': [ActionConfirm, { id: 'approve:promote-billing', plan: plan('actionspec-approve') }],
+  actconfirm: [ActionConfirm, { id: 'claim:ext-<a>', plan: plan('actionspec-claim'), action: 'local' }],
+  'actconfirm-approve': [ActionConfirm, { id: 'approve:promote-billing', plan: plan('actionspec-approve'), action: 'local' }],
   'strip4-ok': [Strip4, { name: 'c', status: { dims: { contract: { s: 'ok', r: 'c' }, runtime: { s: 'ok', r: 'r' }, deps: { s: 'ok', r: 'd' }, health: { s: 'ok', r: 'h' } }, worst: 'ok', wd: null, headline: 'Every dimension checks out' } }],
 };
 

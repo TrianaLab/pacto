@@ -1,0 +1,82 @@
+// The one draft store (unified audit round 3, M4, RC46). Every draft a person edits (the platform map, a create flow, an
+// agent grant, the canvas) is kept here, keyed by the kind and name of what it edits, with the published revision it was
+// made on (base) and the state already asked for (asked). It holds every edit; a publish of that object clears it and an
+// ask marks everything asked, through the one write path (data/write.ts onWritten); opened over a newer published base it
+// is re-based keeping every edit, or refused when a rebase cannot carry them. The unsaved count is the edits not yet asked:
+// a diff of the draft against the ask, else against the base. Nothing else keeps a draft in localStorage or
+// sessionStorage (draftStore.test.ts fails a file that does).
+import { onWritten } from './write.ts';
+
+// target: the object a publish of the draft writes (the platform map is ladder/platform-map), which onWritten matches
+export type Target = { kind: string; name: string };
+export type DraftRec<T> = { kind: string; name: string; target: Target; rev: string; base: T | null; value: T; asked: T | null; stale?: boolean; at: number };
+const PFX = 'pacto.draft:';
+const key = (kind: string, name: string) => `${PFX}${kind}:${name}`;
+const store = (): Storage | null => { try { return globalThis.localStorage ?? null; } catch { return null; } };
+
+export function read<T>(kind: string, name: string): DraftRec<T> | null {
+  try { const r = JSON.parse(store()?.getItem(key(kind, name)) || 'null') as DraftRec<T> | null; return r && r.kind === kind && r.name === name && 'value' in r ? r : null; } catch { return null; }
+}
+const put = <T>(r: DraftRec<T> | null, kind: string, name: string) => { try { if (r) store()?.setItem(key(kind, name), JSON.stringify(r)); else store()?.removeItem(key(kind, name)); } catch { /* storage off: the draft lives for this page */ } };
+
+// save: an edit. The first edit records the base it was made on; later edits keep it (and what was asked).
+export function save<T>(kind: string, name: string, value: T, base: { rev: string; value?: T | null } = { rev: '' }, target: Target = DRAFT_KINDS[kind]?.(name, value) ?? { kind, name }): DraftRec<T> {
+  const was = read<T>(kind, name);
+  const r: DraftRec<T> = { kind, name, target, rev: was?.rev ?? base.rev, base: was ? was.base : base.value ?? null, value, asked: was?.asked ?? null, at: Date.now() };
+  put(r, kind, name);
+  return r;
+}
+// open: the draft to show over what is published now (rev, value). A draft made on that revision is returned as is; one
+// made on an older revision is re-based with rebase(from, draft, to), keeping every edit, and an ask planned on the old
+// revision starts again; a rebase that answers null cannot carry the edits: the draft is kept, marked stale, and refused.
+export function open<T>(kind: string, name: string, now: { rev: string; value: T }, rebase?: (from: T, draft: T, to: T) => T | null): { value: T; state: 'published' | 'draft' | 'rebased' | 'refused' } {
+  const r = read<T>(kind, name);
+  if (!r) return { value: now.value, state: 'published' };
+  if (!r.rev || r.rev === now.rev) { if (!r.rev) put({ ...r, rev: now.rev, base: r.base ?? now.value }, kind, name); return { value: r.value, state: 'draft' }; }
+  const next = rebase && r.base != null ? rebase(r.base, r.value, now.value) : null;
+  if (next == null) { put({ ...r, stale: true }, kind, name); return { value: r.value, state: 'refused' }; }
+  put({ ...r, rev: now.rev, base: now.value, value: next, asked: null, stale: false, at: Date.now() }, kind, name);
+  return { value: next, state: 'rebased' };
+}
+// asked: an ask holds the draft as it is now; it stays the draft the next edit and ask build on, with nothing unsaved
+export function asked(kind: string, name: string): void { const r = read(kind, name); if (r) put({ ...r, asked: r.value }, kind, name); }
+export function clear(kind: string, name: string): void { put(null, kind, name); }
+// unsaved: the edits not yet asked, as diff names them, each once: the draft against the ask, else against the base
+export function unsaved<T>(kind: string, name: string, diff: (from: T | null, to: T) => string[]): string[] {
+  const r = read<T>(kind, name);
+  return r ? diff(r.asked ?? r.base, r.value) : [];
+}
+export function all(): DraftRec<unknown>[] {
+  const s = store(); if (!s) return [];
+  const out: DraftRec<unknown>[] = [];
+  for (let i = 0; i < s.length; i++) { const k = s.key(i); if (k?.startsWith(PFX)) { const [kind, ...n] = k.slice(PFX.length).split(':'); const r = read(kind, n.join(':')); if (r) out.push(r); } }
+  return out;
+}
+
+// DRAFT_KINDS: every kind a draft is kept for, with the object a publish of it writes. draftStore.test.ts drives every one
+// through edit, ask, edit and publish, so a new kind cannot skip the rules.
+const cfTarget = (g: string, v: unknown): Target => ({ kind: g === 'offer' ? 'offering' : g === 'agent' ? 'agent-access' : g, name: String((v as { name?: string } | null)?.name ?? '') });
+export const DRAFT_KINDS: Record<string, (name: string, value: unknown) => Target> = {
+  'platform-map': () => ({ kind: 'ladder', name: 'platform-map' }),
+  'platform-map-code': () => ({ kind: 'ladder', name: 'platform-map' }),
+  wizard: cfTarget,
+  canvas: (name) => ({ kind: 'service', name }),
+};
+// the one write path tells the store what was written: a publish of a draft's target clears it; an ask marks it asked
+const PUBLISH_OPS = new Set(['blockPublish', 'blockPublishSet', 'blockDraftPublish', 'fleetDeclareAccept', 'fleetCreateServiceAccept', 'fleetAcceptExecute']);
+export function heard(op: string, obj: { kind: string; name: string }): void {
+  for (const r of all()) {
+    if (r.target?.kind !== obj.kind || r.target.name !== obj.name) continue;
+    if (op === 'blockDraftAsk') asked(r.kind, r.name);
+    else if (PUBLISH_OPS.has(op)) clear(r.kind, r.name);
+  }
+}
+onWritten(heard);
+// replace: a draft written whole (its base and ask as well), for a store that edits all three at once (the platform map)
+export function replace<T>(kind: string, name: string, r: { rev: string; value: T; base: T | null; asked: T | null } | null): void {
+  if (!r) return clear(kind, name);
+  const was = read<T>(kind, name);
+  put({ kind, name, target: was?.target ?? DRAFT_KINDS[kind]?.(name, r.value) ?? { kind, name }, ...r, at: Date.now() }, kind, name);
+}
+// revOf: a short, stable name for a published value a draft is made on (the platform map has no revision of its own)
+export function revOf(v: unknown): string { let h = 5381; const s = JSON.stringify(v) ?? ''; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }

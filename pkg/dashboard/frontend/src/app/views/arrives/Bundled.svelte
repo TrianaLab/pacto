@@ -1,5 +1,6 @@
 <script lang="ts">
   import Cli from '../../kit/Cli.svelte';
+  import { send } from '../../data/write.ts';
   import { publishSigned } from '../../data/freshSignIn.ts';
   import { canChange, PLATFORM } from '../../../lib/session.svelte.ts';
   import { refusalOf } from '../../data/errors.ts';
@@ -43,7 +44,7 @@
   async function publish() {
     if (!plan?.intentDigest || !edit) return;
     busy = true;
-    try { const p = plan; done = await publishSigned([p], () => api.blockPublish({ kind: 'golden-path', name, edit: $state.snapshot(edit!), intentDigest: p.intentDigest! })); if (!done) return; forget(); toast(done.draft ? `Saved ${done.ref} as a draft: a person accepts it with their own signature.` : publishedSaid(done.ref)); }
+    try { const p = plan; done = await publishSigned([p], () => send('blockPublish', { kind: 'golden-path', name, edit: $state.snapshot(edit!), intentDigest: p.intentDigest! })); if (!done) return; forget(); toast(done.draft ? `Saved ${done.ref} as a draft: a person accepts it with their own signature.` : publishedSaid(done.ref)); }
     catch (err) { refused = refusalOf(err); plan = null; } finally { busy = false; }
   }
   const cli = $derived(`pacto block plan golden-path/${name}${Object.entries(edit ?? {}).map(([k, v]) => ` --set '${k}=${JSON.stringify(v)}'`).join('')}`);

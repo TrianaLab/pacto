@@ -169,6 +169,22 @@ export function connectCheck(ep: string, key: SrcDoc['ep'] = 'url'): { code: str
   const ok = key === 'ref' ? /^[a-z0-9.-]+(:[0-9]+)?(\/[a-z0-9._-]+)+$/.test(ep.replace(/^oci:\/\//, '')) : key === 'account' ? /^(aws|gcp|azure):\S{1,128}$/.test(ep.trim()) : /^https:\/\/[^\s/]+/.test(ep);
   return ok ? null : { code: 'ParameterOutOfRange', msg: `Use ${EP_HINT[key]}.` };
 }
+// One validation result for Connect (round 3 W04, RC05): every required field counts, the conditional Secret reference
+// too, and each says what is missing in one wording. Review, Publish and the step pills read it (ViewConnect). The
+// read-as choice lives under its own page key, auth=static, never the session's as= (round 3 W05, RC52).
+export function connectRules(kind: string, p: URLSearchParams, cluster: string): [field: string, failing: boolean, why: string][] {
+  const d = SRC_DOC[kind];
+  if (!d) return [];
+  const ep = d.ep ? connectCheck(p.get('ep') ?? '', d.ep) : null;
+  const sec = (p.get('secret') ?? '').trim();
+  const needSecret = d.token === 'required' || (!!d.token && p.get('auth') === 'static');
+  return [
+    ['ep', !!ep, ep?.msg ?? ''],
+    ...d.f.filter(([, , , , opts, opt]) => !opt && !opts).map(([f, l]): [string, boolean, string] => [f, !(p.get(f) ?? '').trim(), `Give the ${l.toLowerCase()}.`]),
+    ['secret', needSecret && !/^[^/\s]+\/[^/\s]+$/.test(sec), sec ? 'Write the Secret reference as secret-name/key.' : 'Give the Secret reference, as secret-name/key.'],
+    ['scl', !!d.scope && !cluster, 'Pick a member cluster.'],
+  ];
+}
 // The source document the Connect form describes, from its address: what POST /api/block/plan checks as the values of
 // a source block. Empty fields stay out, so the server names each one missing.
 export function sourceDoc(kind: string, p: URLSearchParams, member = ''): Record<string, unknown> {
@@ -196,7 +212,7 @@ export function sourceQueryOf(kind: string, v: Record<string, unknown>, p: URLSe
   const ep = d.ep === 'account' ? (v.provider && v.account ? `${v.provider}:${v.account}` : '') : d.ep ? String(v[d.ep] ?? '') : '';
   if (ep && !p.get('ep')) out.ep = ep;
   const ref = (v.token as { secretKeyRef?: { name?: string; key?: string } } | undefined)?.secretKeyRef;
-  if (ref?.name && ref.key && !p.get('secret')) { out.secret = `${ref.name}/${ref.key}`; if (d.token === true) out.as = 'static'; }
+  if (ref?.name && ref.key && !p.get('secret')) { out.secret = `${ref.name}/${ref.key}`; if (d.token === true) out.read = 'secret'; }
   return out;
 }
 // The instance's name: the one the address names, else k8s-<member> for a cluster, else the

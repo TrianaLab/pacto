@@ -442,8 +442,8 @@ body.me-mode #v-overview .ph h1 { font-size: var(--text-lg); }
 .ownergrid { grid-template-columns: minmax(22rem, 30rem) minmax(0, 1fr); } @media (max-width: 1100px) { .ownergrid { grid-template-columns: minmax(0, 1fr); } }
 #dlg-root .dlg.apdrawer { inline-size: min(640px, 100vw); }
 /* ── My work queue (variant d) ── */
-.mq { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; max-block-size: clamp(420px, calc(100dvh - 230px), 1200px); overflow: auto; padding: var(--sp-4); background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--radius-lg); box-shadow: var(--shadow-ink); } /* the to do rail is a panel card (direction A) */
-@media (max-width: 1180px) { .mq { max-block-size: none; overflow: visible; } }
+.mq { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; padding: var(--sp-4); background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--radius-lg); box-shadow: var(--shadow-ink); } /* the to do rail is a panel card (direction A); it grows with its rows and never scrolls inside the page, which clipped
+   rows (RC39 from W31): its groups fold under Show more instead */
 /* cold test 8: Delivery's To decide is the page's own list: it grows with the page, never an inner scroll box */
 .mq[data-todo-rail="decide"] { max-block-size: none; overflow: visible; }
 .mapwrap.has-q > .mq[aria-busy="true"] { min-block-size: 420px; } /* while its reads land the list keeps the floor it fills to, so the map beside it never shifts when the slowest read answers */
@@ -643,7 +643,7 @@ legend:not(.visually-hidden) { float: left; inline-size: 100%; padding: 0; margi
 
 /* ───────── Zero horizontal scroll (binding rule): nothing scrolls sideways at any width. Rows wrap, code wraps, bars stack. ───────── */
 .tabs { flex-wrap: wrap; row-gap: 0; } .tabs:not(#\#):not(#\#):not(#\#) { overflow: visible; }
-.tabs a { white-space: normal; }
+.tabs a { white-space: nowrap; } /* the row of tabs wraps; one tab's words never break apart (W39: Touched by Pacto at 390) */
 #ctx { } #ctx:not(#\#):not(#\#):not(#\#) { flex-wrap: wrap; white-space: normal; overflow: visible; }
 #ctx > * { min-width: 0; overflow-wrap: anywhere; } #ctx > *:not(#\#):not(#\#):not(#\#) { flex: 0 1 auto; }
 pre, pre.code, pre.code * { word-break: break-word; } pre:not(#\#):not(#\#):not(#\#), pre.code:not(#\#):not(#\#):not(#\#), pre.code *:not(#\#):not(#\#):not(#\#) { white-space: break-spaces; overflow-wrap: anywhere; }
@@ -1407,8 +1407,8 @@ body.fs #v-overview, body.fs #v-overview > .page { block-size: 100%; box-sizing:
 .bk-art > .iso-mini { position: relative; flex: none; }
 .bk-qs { list-style: none; margin: 0; padding: var(--sp-3) var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-2); border: 1px solid var(--c-border); border-block-start: 0; border-end-start-radius: var(--radius-lg); border-end-end-radius: var(--radius-lg); background: var(--c-surface); box-shadow: var(--shadow-ink); font-size: var(--text-sm); }
 .bk-defs { position: absolute; inline-size: 0; block-size: 0; overflow: hidden; }
-.bk-cont, .bk-recent { display: flex; flex-direction: column; gap: var(--sp-2); margin-block: var(--sp-4); }
-.bk-cont > .h4, .bk-recent > .h4 { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-3); }
+.bk-cont { display: flex; flex-direction: column; gap: var(--sp-2); margin-block: var(--sp-4); }
+.bk-cont > .h4 { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-3); }
 .bk-cont .rows li { gap: var(--sp-3); }
 /* in the flow, never over the header: an open level help that floated covered the controls beside it (BuildLevel) */
 .bk-lvhelp[open] .bk-lvwhy { display: block; max-inline-size: 28rem; padding: var(--sp-2); background: var(--c-surface-raised); border: 1px solid var(--c-border); border-radius: var(--radius-sm); text-align: start; }

@@ -383,6 +383,21 @@ describe('change failure rate', () => {
   });
 });
 
+// round 3 W04 (RC05): Connect's one validation counts every required field, the conditional Secret reference included
+import { connectRules } from './ops.ts';
+import { validation } from '../../kit/validation.ts';
+it('W04: connectRules names each missing required field', () => {
+  const q = (s: string) => new URLSearchParams(s);
+  const v = (k: string, s: string, c = 'eu-prod') => validation(connectRules(k, q(s), c));
+  expect(v('argocd', 'ep=https://a.example').ok).toBe(true);
+  expect(v('argocd', 'ep=https://a.example&auth=static').of('secret')).toBe('Give the Secret reference, as secret-name/key.');
+  expect(v('argocd', 'ep=https://a.example&auth=static&secret=nokey').of('secret')).toBe('Write the Secret reference as secret-name/key.');
+  expect(v('pacto', 'ep=https://p.example').of('secret')).not.toBe('');
+  expect(v('traces', 'ep=https://g.example').of('datasource')).toBe('Give the data source.');
+  expect(v('flux', '', '').of('scl')).toBe('Pick a member cluster.');
+  expect(v('cloud', 'ep=aws:1').of('regions')).toBe('');
+});
+
 // round 3 W09 (RC13): one set per figure. Promotions, the change failure rate and time to prod count the window's run
 // records; no promotion reads No data for all of them, never 0 beside "2 of 115" or "No data" beside a chart
 import { deliveredOf } from './ops.ts';
