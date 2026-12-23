@@ -82,10 +82,15 @@ ok((await card.locator('.src-i').count()) === 1 && /1 instance match "egress"/.t
 ax = await new AxeBuilder({ page: p }).include('#app').analyze(); ok(!ax.violations.length, `axe on the instance list ${ax.violations.map((v) => v.id).join(',') || 0}`);
 await card.locator('.src-i .t1 a').first().click(); await p.settle();
 ok(/^#\/sources\/egress-/.test(await p.hash()) && (await p.locator('#app [data-srcedit]').count()) === 1, 'an instance opens its source page, with Edit');
-await p.go('#/sources?focus=src:crossplane');
-const bare = await p.$$eval('.src-zoom [data-xpinst]', (B) => B.map((e) => e.dataset.xpinst));
-ok(bare.includes('us-west') && !bare.includes('production'), `Install it only where Crossplane is not seen (${bare.join(', ')}; it runs on production)`);
+// R4-32 (RC26): the producers and Install it have one home, Build > The catalog; the Crossplane zoom names the clusters
+// and links there, both from the one selector (data/api/ops.ts crossplaneBare)
+await p.go('#/sources?focus=src:crossplane'); await p.settle();
+const xpHome = (await p.locator('[data-producers-home]').first().textContent({ timeout: 20000 }).catch(() => '')) || '';
+ok(/Crossplane is not seen on [^.]*us-west/.test(xpHome.replace(/\s+/g, ' ')) && (await p.locator('[data-producers-home] a[href*="open=producers"]').count()) === 1, 'the Crossplane zoom names where it is not seen and links to the producers');
 ok(/Backstage · 2/.test(await text('[data-srcz="backstage"]')) && (await p.locator('.src-zoom a', { hasText: 'Connect another' }).count()) === 1, 'a kind with two instances counts them; Connect another');
+await p.go('#/build/catalog?open=producers'); await p.waitForTimeout(1500);
+const bare = await p.$$eval('#producers [data-xpinst]', (B) => B.map((e) => e.dataset.xpinst));
+ok(bare.includes('us-west') && !bare.includes('production'), `Install it only where Crossplane is not seen (${bare.join(', ')}; it runs on production)`);
 
 // 390: Pacto first, the groups below
 const m = await open(390, 844); await m.go('#/sources');

@@ -52,8 +52,10 @@ export const routeSign = (g: { name: string; owner: string }) => `${g.name} belo
 // cold test 13 C15 and M3, the one publish label: the verb with the version it makes (Publish payments-webhooks 1.9.0),
 // else with what it adds (Request database), else with how many changes it holds, so no button reads a bare Publish
 // here and Publish 2 changes elsewhere
-export const publishLabel = (verb: string, o: { n: number; what?: string; name?: string; ver?: string }) =>
-  o.ver && o.name ? `${verb} ${o.name} ${o.ver}` : o.what ? `${verb} ${o.what}` : `${verb} ${o.n} ${o.n === 1 ? 'change' : 'changes'}`;
+// one: the flow makes one object its sentences describe (a wizard's Review and publish, steps off): the button names it,
+// never "Publish 5 changes" counting the sentences of one connection or grant
+export const publishLabel = (verb: string, o: { n: number; what?: string; name?: string; ver?: string; one?: boolean }) =>
+  o.ver && o.name ? `${verb} ${o.name} ${o.ver}` : o.what ? `${verb} ${o.what}` : o.one && o.name ? `${verb} ${o.name}` : `${verb} ${o.n} ${o.n === 1 ? 'change' : 'changes'}`;
 
 // What the result says once the write answered: a draft waiting for a second signature is never Published.
 // digest: the published artifact's, when the reference names it: the Audit log event the result links to

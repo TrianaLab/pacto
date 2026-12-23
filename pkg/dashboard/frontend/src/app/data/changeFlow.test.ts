@@ -5,6 +5,9 @@ import { publishLabel, routeSign } from './changeFlow.ts';
 it('builds every publish label with one rule: the version it makes, else what it adds, else how many changes', () => {
   expect(publishLabel('Publish', { n: 2, name: 'payments-webhooks', ver: '1.9.0', what: 'cache for payments-webhooks' })).toBe('Publish payments-webhooks 1.9.0');
   expect(publishLabel('Request', { n: 1, what: 'database' })).toBe('Request database');
+  // r13: a wizard that makes one object (Connect's source) names it, never counting its sentences as changes
+  expect(publishLabel('Publish', { n: 5, name: 'argocd', one: true })).toBe('Publish argocd');
+  expect(publishLabel('Publish', { n: 5, name: 'payments' })).toBe('Publish 5 changes');
   expect(publishLabel('Publish', { n: 1 })).toBe('Publish 1 change');
   expect(publishLabel('Publish', { n: 2 })).toBe('Publish 2 changes');
   expect(publishLabel('Publish', { n: 1, name: 'x' }), 'no version planned yet: the count').toBe('Publish 1 change');
