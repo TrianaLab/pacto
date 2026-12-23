@@ -3,6 +3,7 @@ package catalog
 import (
 	"cmp"
 	"io/fs"
+	"slices"
 	"strings"
 	"testing"
 
@@ -20,6 +21,12 @@ import (
 func TestStarterSetupDocsPresent(t *testing.T) {
 	s := source(t)
 	needs := map[string]string{"dns-record-external-dns": "dns-zone", "certificate-cert-manager": "acme-issuer", "oidc-auth-envoy-gateway": "identity-provider"}
+	// The cloud providers these adapters run on, and Cloudflare for the
+	// zone and the certificates behind its tunnel; the other recipe-only
+	// targets (hetzner, oracle) ship no steps for them.
+	onClouds := []string{"aws", "azure", "gcp", block.SetupGeneric}
+	withCloudflare := append(slices.Clip(onClouds), "cloudflare")
+	clouds := map[string][]string{"dns-record-external-dns": withCloudflare, "certificate-cert-manager": withCloudflare, "oidc-auth-envoy-gateway": onClouds}
 	// The adapters whose producer the platform team installs: the external
 	// requirement each declares, set up through its generic steps.
 	producers := map[string]string{"secrets-store-openbao": "external-secrets", "secrets-store-aws-secrets-manager": "external-secrets",
@@ -27,7 +34,7 @@ func TestStarterSetupDocsPresent(t *testing.T) {
 		"agent-sandbox-gvisor": "agent-sandbox-controller", "agent-sandbox-kata": "agent-sandbox-controller",
 		"cache-valkey": "flux", "observability-otel-collector": "opentelemetry-operator", "backup-velero": "velero", "pacto-helm": "flux",
 		"model-kserve": "ai-gateway", "model-envoy-ai-gateway": "ai-gateway",
-		"postgresql-cloudnativepg": "cloudnativepg", "postgresql-aws-rds": "aws-account"}
+		"postgresql-cloudnativepg": "cloudnativepg", "postgresql-aws-rds": "aws-account", "bucket-cloudflare-r2": "cloudflare-account"}
 	seen := map[string]bool{}
 	for _, e := range s.Bundles() {
 		b, err := s.Bundle(t.Context(), e)
@@ -53,9 +60,7 @@ func TestStarterSetupDocsPresent(t *testing.T) {
 			if e.Kind != catalogpack.KindAdapter || len(blk.Requires) != 1 || blk.Requires[0].Name != dep {
 				t.Errorf("%s: requires %+v, want external %s", e.Name, blk.Requires, dep)
 			}
-			// The cloud providers these adapters run on; the recipe-only
-			// targets (cloudflare, hetzner, oracle) ship no steps for them.
-			providers = []string{"aws", "azure", "gcp", block.SetupGeneric}
+			providers = clouds[e.Name]
 		}
 		for _, p := range providers {
 			doc, err := block.Setup(blk, p)
