@@ -562,7 +562,7 @@ func TestPlanWithNoRegistryListsEveryFinding(t *testing.T) {
 		}
 	}
 	reg0, refs, sign := failed["registry"], failed["references"], failed[publish.SignerCheck]
-	if res.Plan.Ready || reg0.Code != refusal.NoRegistry || reg0.Path != "--registry" || reg0.Next != "pass --registry <host/path>" ||
+	if res.Plan.Ready || reg0.Code != refusal.NoRegistry || reg0.Path != "--registry" || reg0.Next != "the same command with --registry <host/path>" ||
 		strings.Contains(reg0.Message, "--") || refs.Code != refusal.LocalReference || sign.Code != refusal.SignerUnavailable || len(res.Notes) != 1 {
 		t.Fatalf("plan %+v notes %v", res.Plan.Checks, res.Notes)
 	}
