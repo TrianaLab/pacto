@@ -36,7 +36,7 @@ export const PAL_ACTIONS: PaletteItem[] = [
   // V25: the words people use for a service nobody owns, and for adding a cache before naming the service
   A('Services with no owner', '#/?show=all&lens=unowned', 'unowned unclaimed no owner ownerless orphan orphaned nobody owns take ownership claim'),
   // D1: adding an offering to a service is the service builder (Build a service picks the service), searched for the kind
-  A('Add a cache to a service', '#/build/service?find=cache', 'add cache redis valkey memcached request', 1), A('Add a database to a service', '#/build/service?find=database', 'add database postgres postgresql mysql data request', 1),
+  A('Add a cache to a service', builderHref({ find: 'cache' }), 'add cache redis valkey memcached request', 1), A('Add a database to a service', builderHref({ find: 'database' }), 'add database postgres postgresql mysql data request', 1),
   A('Switch person', 'menu:user', 'switch person change user sign in as another persona who am i'),
   A('Home grouped by domain', '#/?group=domain', 'services domains map list', 1), A('Home grouped by team', '#/?group=team', 'owners teams who owns what', 1), A('Home grouped by environment', '#/?group=env', 'environments clusters hub members', 1),
   A('Open settings', '#/settings', 'installation parameters, chart values, Helm, OIDC, agents, break glass, emergency access'), A('Go to Home', '#/', 'home my work overview start page', 1),

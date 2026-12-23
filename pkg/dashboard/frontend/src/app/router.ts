@@ -13,10 +13,10 @@ export type Route = { path: string; seg: string[]; query: URLSearchParams };
 // acts as, the scale, the demo switches) and the shell's (SHELL_KEYS), which keep one meaning on every page. urlkeys.test.ts
 // fails a view that reads a key its area does not declare here, and a declared key that is a host or shell key.
 export const PARAMS: Record<string, readonly string[]> = {
-  arrives: ['accept', 'add', 'adopt', 'badges', 'bind', 'cpage', 'do', 'edit', 'env', 'exc', 'field', 'find', 'find-focus', 'focus', 'gp', 'import', 'lq', 'mode', 'name', 'new', 'open', 'owner', 'page', 'preview', 'q', 'share', 'through', 'try', 'uses', 'via', 'view', 'why'],
+  arrives: ['accept', 'add', 'adopt', 'badges', 'bind', 'cpage', 'cve', 'declare', 'do', 'edit', 'env', 'exc', 'field', 'find', 'find-focus', 'focus', 'gp', 'import', 'lq', 'mode', 'name', 'new', 'open', 'owner', 'page', 'preview', 'q', 'share', 'through', 'try', 'upgrade', 'uses', 'via', 'view', 'why'],
   changes: ['a', 'b', 'ca', 'cb', 'compare', 'external', 'fb', 'fs', 'gx', 'hc', 'hl', 'hw', 'j', 'offering', 'proposal', 'rev', 'svc'],
-  delivery: ['focus', 'ladder', 'page'],
-  entity: ['cff', 'cfq', 'chg', 'compare', 'configuration', 'cpage', 'dep', 'dpage', 'dpf', 'drafts', 'edit', 'env', 'envf', 'fpv', 'lcp', 'mdq', 'more', 'op', 'opi', 'opm', 'opq', 'page', 'sec', 'tab', 'tfg', 'tg', 'tgc', 'tgf', 'tq', 'ts'],
+  delivery: ['act', 'focus', 'ladder', 'page'],
+  entity: ['ask', 'cff', 'cfq', 'chg', 'compare', 'configuration', 'cpage', 'dep', 'dpage', 'dpf', 'drafts', 'edit', 'env', 'envf', 'fpv', 'lcp', 'mdq', 'more', 'op', 'opi', 'opm', 'opq', 'page', 'sec', 'tab', 'tfg', 'tg', 'tgc', 'tgf', 'tq', 'ts'],
   home: ['df', 'dk', 'exc', 'fold', 'full', 'layer', 'only', 'owner', 'q', 'table'],
   offerings: ['cat', 'draft', 'fam', 'for', 'ref', 'settings', 'svc', 'tab'],
   ops: ['approve', 'auth', 'by', 'cl', 'draft', 'edit', 'env', 'ep', 'fig', 'focus', 'install', 'kind', 'metric', 'name', 'nm', 'obj', 'offering', 'problems', 'q', 'range', 'ref', 'rel', 'rf', 'rq', 'run', 'scl', 'secret', 'sig', 'sns', 'step', 'svc', 'svcs', 'to', 'verdict', 'view', 'week', 'window'],

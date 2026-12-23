@@ -305,7 +305,7 @@ crud:
       api: fleet-create-service
       mcp: pacto_block_plan
       cli: block plan
-      dashboard: {route: "#/build/service?gp=<name>", file: views/arrives/ServiceBuilder.svelte, marker: "if (gp) { startFrom(gp);"}
+      dashboard: {route: "#/build/service?gp=<name>", file: views/arrives/ServiceBuilder.svelte, marker: "if (gp) void startFrom(gp)"}
       journey: "e2e-functional/journeys/audit.spec.ts: [UC-GP-CREATE] happy: publish from the golden path"
     read:
       api: fleet-service-detail
@@ -546,7 +546,7 @@ crud:
       api: block-publish
       mcp: pacto_block_publish
       cli: block publish
-      dashboard: {route: "#/settings", file: views/arrives/ViewSettings.svelte, marker: "api.blockPublish({ kind: 'settings'"}
+      dashboard: {route: "#/settings", file: views/arrives/ViewSettings.svelte, marker: "send('blockPublish', { kind: 'settings'"}
       journey: "e2e-functional/journeys/platform.spec.ts: [UC-SETTINGS] happy: settings show the installation and edit a value"
     read:
       api: block-get
@@ -558,7 +558,7 @@ crud:
       api: block-publish
       mcp: pacto_block_publish
       cli: block publish
-      dashboard: {route: "#/settings", file: views/arrives/ViewSettings.svelte, marker: "api.blockPublish({ kind: 'settings'"}
+      dashboard: {route: "#/settings", file: views/arrives/ViewSettings.svelte, marker: "send('blockPublish', { kind: 'settings'"}
       journey: "e2e-functional/journeys/platform.spec.ts: [UC-SETTINGS] happy: settings show the installation and edit a value"
     delete:
       api: block-plan
@@ -605,7 +605,7 @@ crud:
       api: block-publish
       mcp: pacto_block_publish
       cli: block publish
-      dashboard: {route: "#/sources?connect=1", file: views/ops/ViewConnect.svelte, marker: api.blockPublish}
+      dashboard: {route: "#/sources?connect=1", file: views/ops/ViewConnect.svelte, marker: "send('blockPublish'"}
       journey: "e2e-functional/journeys/audit.spec.ts: [UC-CONNECT-SOURCE] happy: connecting Argo CD reaches an enabled Publish"
     read:
       api: get-sources
@@ -761,7 +761,7 @@ crud:
       api: delivery-propose
       mcp: pacto_delivery_operation_propose
       cli: delivery propose
-      dashboard: {route: "#/services/<name>", file: views/entity/OpsGroup.svelte, marker: api.deliveryPropose}
+      dashboard: {route: "#/services/<name>", file: views/entity/OpsGroup.svelte, marker: "send('deliveryPropose'"}
       journey: "e2e-functional/journeys/delivery.spec.ts: [UC-DAY2-OP] happy: each day-2 operation opens its governed dialog"
     read:
       api: delivery-operation
@@ -824,7 +824,7 @@ crud:
       api: fleet-team
       mcp: pacto_fleet_get
       cli: fleet get
-      dashboard: {route: "#/owners/<team>", file: views/entity/ViewOwner.svelte, marker: "<PageHeader title={m.name}"}
+      dashboard: {route: "#/owners/<team>", file: views/entity/ViewOwner.svelte, marker: "<PageHeader title={vendorOf ? m.name"}
       journey: "e2e-functional/journeys/entity.spec.ts: [UC-OWNERS] happy: a team, a person and a domain each show what they own"
     update:
       api: block-plan
@@ -990,7 +990,7 @@ crud:
       api: block-draft-withdraw
       mcp: pacto_block_withdraw
       cli: block drafts --withdraw
-      dashboard: {route: "#/", file: data/api/drafts.ts, marker: "api.blockDraftWithdraw"}
+      dashboard: {route: "#/", file: data/api/drafts.ts, marker: "write('blockDraftWithdraw'"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-AGENT-DRAFTS] happy: Withdraw closes an agent draft so nobody publishes it"
 
   wave:
@@ -1153,7 +1153,7 @@ crud:
       api: fleet-create-service
       mcp: pacto_block_publish
       cli: publish
-      dashboard: {route: "#/build/service?gp=<name>", file: views/arrives/ServiceBuilder.svelte, marker: "if (gp) { startFrom(gp);"}
+      dashboard: {route: "#/build/service?gp=<name>", file: views/arrives/ServiceBuilder.svelte, marker: "if (gp) void startFrom(gp)"}
       journey: "e2e-functional/journeys/audit.spec.ts: [UC-GP-CREATE] happy: publish from the golden path"
     read:
       api: delivery-published

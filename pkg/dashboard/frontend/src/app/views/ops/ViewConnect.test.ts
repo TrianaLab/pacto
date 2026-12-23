@@ -68,7 +68,7 @@ const open = async (h: string) => {
 it('W04: an empty required Secret reference blocks Review and names itself; a typed endpoint is checked before blur', async () => {
   vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'source', declarations: '', refusals: [] } as never);
   const g = await open('#/sources/connect?kind=argocd&step=2&ep=https://argo.example&auth=static');
-  expect(g.querySelector('select[data-f="read"]')).not.toBeNull();
+  expect(g.querySelector('select[data-f="auth"]')).not.toBeNull();
   expect(g.querySelector('[data-f="as"]')).toBeNull();
   const next = g.querySelector('[data-next]')!;
   expect(next.getAttribute('aria-disabled')).toBe('true');
