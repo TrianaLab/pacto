@@ -22,3 +22,14 @@ describe('find box ranking', () => {
     expect(rankHits(hits, 'rde').map((h) => h.name)).toEqual(hits.map((h) => h.name));
   });
 });
+
+describe('the find box reads names as the palette does (W20, RC15)', () => {
+  it('a kind word asks for that kind, a hyphen joins words either way', async () => {
+    const { rankHits, searchText } = await import('./rank.ts');
+    const hits = [{ kind: 'service', name: 'payments' }, { kind: 'owner', name: 'payments' }, { kind: 'service', name: 'payments-webhooks' }];
+    expect(rankHits(hits, 'payments team')[0]).toEqual({ kind: 'owner', name: 'payments' });
+    expect(rankHits(hits, 'payments webhooks')[0].name).toBe('payments-webhooks');
+    expect(searchText('payments team')).toBe('payments');
+    expect(searchText('break-glass')).toBe('break-glass');
+  });
+});

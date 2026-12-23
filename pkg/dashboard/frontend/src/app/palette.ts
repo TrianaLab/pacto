@@ -77,7 +77,7 @@ export const PAL_SETTINGS: PaletteItem[] = SETI.map((it) => ({ k: 'Setting', t: 
 export const PAL_TERMS: PaletteItem[] = GLOSSARY.map((e) => ({ k: 'Term', t: e.t, s: 'Glossary: ' + e.d, h: 'gloss:' + e.k, kw: [e.k, ...e.aka].join(' ') }));
 
 // a hyphen joins words ('break-glass', 'payments-service'): both sides read it as a space, so either spelling finds it
-const norm = (s: string) => s.toLowerCase().replace(/(?<=\w)-(?=\w)/g, ' ').replace(/\s+/g, ' ').trim();
+export const norm = (s: string) => s.toLowerCase().replace(/(?<=\w)-(?=\w)/g, ' ').replace(/\s+/g, ' ').trim();
 const FILLER = new Set(['a', 'an', 'the', 'to', 'for', 'my', 'of', 'please', 'i', 'want', 'how', 'do']);
 // What a typed word matches (cold test minor 7): never inside an address (a URL, a registry path or a digest), so 'try'
 // finds no registry; in a name, anywhere; in what a result says about itself or its keywords, only where a word starts.
