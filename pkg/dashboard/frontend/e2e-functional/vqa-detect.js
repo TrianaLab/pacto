@@ -432,7 +432,7 @@ window.__vqaPathCats = function (add, vis, srOnly) {
     if (r.width && r.height) for (const el of document.querySelectorAll('button, a[href], input, select, textarea, summary, [role=button], [role=tab]')) {
       if (t.contains(el) || el.closest('header.topbar, #pacto-signin, [inert], [aria-hidden=true], [data-vqa-overlay]') || el.disabled || !vis(el)) continue;
       const b = el.getBoundingClientRect(); if (!b.width || !b.height) continue;
-      if (b.left < r.right - 2 && b.right > r.left + 2 && b.top < r.bottom - 2 && b.bottom > r.top + 2) { const hit = document.elementFromPoint(Math.min(Math.max((b.left + b.right) / 2, r.left + 1), r.right - 1), Math.min(Math.max((b.top + b.bottom) / 2, r.top + 1), r.bottom - 1)); if (hit && t.contains(hit)) add('toast-covers', el, `the toast stands over this control: "${(t.innerText || '').trim().slice(0, 60)}"`); } } } }
+      if (b.left < r.right - 2 && b.right > r.left + 2 && b.top < r.bottom - 2 && b.bottom > r.top + 2) { /* the toast is on top there, and under it the control itself: a control the top bar or its own scroll box already hides there (scrolled out of a side panel, under the sticky bar) is not the toast's doing */ const hits = document.elementsFromPoint(Math.min(Math.max((b.left + b.right) / 2, r.left + 1), r.right - 1), Math.min(Math.max((b.top + b.bottom) / 2, r.top + 1), r.bottom - 1)); const under = hits.find((x) => !t.contains(x)); if (hits[0] && t.contains(hits[0]) && under && (under === el || el.contains(under))) add('toast-covers', el, `the toast stands over this control: "${(t.innerText || '').trim().slice(0, 60)}"`); } } } }
   return out;
 };
 // too-close, list-rhythm and focus-ring-overlap (visual direction A, maintainer feedback 8 and 10, 2026-12-17), run by
