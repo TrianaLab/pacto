@@ -37,7 +37,7 @@ async function surfaces(A: never) {
   setHeld([{ namespace: 'prod', name: 'hooks-1-9-0', service: 'hooks', stage: 'hooks', toVersion: '1.9.0', to: 'prod', type: 'delivery.pacto.trianalab.io/promote', owners: ['payments'] }]);
   const sp = await decisionPlan('approve:prod/hooks-1-9-0', async () => A);
   ui.dialog = { kind: 'x' } as never;
-  const dialog = put(ActionConfirm, { id: 'approve:prod/hooks-1-9-0', plan: sp });
+  const dialog = put(ActionConfirm, { id: 'approve:prod/hooks-1-9-0', plan: sp, action: 'local' });
   const lad = strip();
   await settle();
   return { page, dialog, lad };
@@ -91,7 +91,7 @@ describe('cold test 10 B3: Withdraw has its own plan, and a withdrawn decision k
     expect(sp).toMatchObject({ title: 'Withdraw this restore request?', go: 'Withdraw', signed: true });
     expect(sp!.plan).toContain('Its decision keeps a record, as Withdrawn');
     ui.dialog = { kind: 'x' } as never;
-    const d = put(ActionConfirm, { id: 'withdraw:prod/hooks-restore-1', plan: sp });
+    const d = put(ActionConfirm, { id: 'withdraw:prod/hooks-restore-1', plan: sp, action: 'local' });
     await settle();
     expect(d.querySelector('h2')!.textContent).toBe('Withdraw this restore request?');
     expect(d.querySelector('[data-confirm]')!.textContent).toBe('Withdraw');

@@ -102,7 +102,7 @@ export function mayOf(s: Session | null, c: DeliveryCaller | null, want: Want, l
   if (a.may === 'change') return { allowed: true, why: '', who: a.who, ask: '' };
   if (a.may === 'view') return { allowed: false, why: a.why.startsWith('Pacto is still') ? a.why : `You have view-only access: team ${a.who} can ${want.verb === 'local' ? 'act' : want.verb} ${what}.`, who: a.who, ask: a.why.startsWith('Pacto is still') ? '' : 'access-request' };
   const agent = actorOf(s, c).agent;
-  if (DRAFTS.has(want.verb)) return { allowed: false, why: agent ? 'Agents propose changes; a person publishes them.' : `Only team ${a.who} can ${want.verb} ${what}: your change goes to them as a draft they review.`, who: a.who, ask: 'draft' };
+  if (DRAFTS.has(want.verb)) return { allowed: false, why: agent ? a.why : `Only team ${a.who} can ${want.verb} ${what}: your change goes to them as a draft they review.`, who: a.who, ask: 'draft' };
   return { allowed: false, why: agent ? 'Agents propose; a person decides.' : `Only team ${a.who} can ${want.verb === 'decide' ? 'decide' : 'operate'} ${what}.`, who: a.who, ask: 'contact' };
 }
 export const may = (want: Want): May => mayOf(session.data, session.caller, want, session.loaded);
