@@ -92,7 +92,7 @@
     steps: ['Run pacto_block_plan with the draft and fix every refusal at its field.', 'Stop before pacto_block_publish: a person reviews.'] }));
   $effect(() => {
     rail = {
-      code: { title: `${kw} ${d.name || 'draft'}`, ref: `pacto block plan ${kind}`, cmd: `pacto block plan ${kind}/${d.name || '<name>'}`, mcp: 'pacto_block_plan', files: [{ name: `${d.name || 'draft'}.yaml`, kind: decls ? 'declarations the plan publishes' : 'the change the plan sends', text: decls || draftYaml }] },
+      code: { title: `${kw} ${d.name || 'draft'}`, ref: '', cmd: `pacto block plan ${kind}/${d.name || '<name>'}`, mcp: 'pacto_block_plan', files: [{ name: `${d.name || 'draft'}.yaml`, kind: decls ? 'declarations the plan publishes' : 'the change the plan sends', text: decls || draftYaml }] },
       sum: `${d.name || kw} · ${bad ? `${bad} to do` : `✓ ${plural(checks.length, 'check')}`}`,
       sees: `Agents can ${d.mode === 'read' ? 'read services, impact and status' : 'draft and propose changes; people approve each one'}.`,
       createsHead: 'Pacto creates',
