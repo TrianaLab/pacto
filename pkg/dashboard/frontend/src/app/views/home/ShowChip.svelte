@@ -7,6 +7,7 @@
   import { lbxSel, withQ, pathOf } from '../../kit/kit.ts';
   import { scope, showCur, LENS_SHOW } from '../../kit/scope.ts';
   import { nav } from '../../ui.svelte.ts';
+  import { teamKey } from '../../data/api/identity.ts';
   // row: on its own row (Home); false in a page header row, as showMount puts it on Delivery and Metrics
   let { teams, row = true }: { teams: string[]; row?: boolean } = $props();
   const sh = $derived((nav.hash, lbxSel('show').filter((v) => !LENS_SHOW.has(v))));
@@ -18,7 +19,10 @@
   const away = $derived(!!lensOn || (sh.length > 0 && !(sh.length === 1 && mine.includes(sh[0]))));
   // showRefocus: the clear link goes away, so focus lands on the filter it reset
   const refocus = () => requestAnimationFrame(() => document.querySelector<HTMLElement>('.show-f .show-btn')?.focus());
-  const groups = $derived([['Your teams', mine.map((t) => [t, t])], ['Other teams', teams.filter((t) => !mine.includes(t)).sort().map((t) => [t, t])]] as [string, [string, string][]][]);
+  // R5-18: one team is one row under its one name (the identity record's key: checkout, never also checkout-team and
+  // team/checkout), and a spelling of one of your teams is no other team
+  const one = (ts: string[]) => { const by = new Map<string, string>(); for (const t of ts) { const k = teamKey(t), was = by.get(k); if (!was || (t === k) || (was !== k && t.length < was.length)) by.set(k, t); } return [...by.values()]; };
+  const groups = $derived([['Your teams', mine.map((t) => [t, `${t} (your team)`])], ['Other teams', one(teams.filter((t) => !mine.some((m) => teamKey(m) === teamKey(t)))).sort().map((t) => [t, t])]] as [string, [string, string][]][]);
 </script>
 
 {#snippet chip()}<Lbx id="show" key="show" label="Showing" multi allV="all" sel={cur} {groups} cls="show-f" btnCls="show-btn" popCls="show-pop" qCls="show-q" ph="Find a team">
