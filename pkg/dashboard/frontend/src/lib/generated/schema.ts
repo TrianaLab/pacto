@@ -2361,6 +2361,7 @@ export interface components {
         "Auditlog.Facets": {
             actions: components["schemas"]["Auditlog.Count"][] | null;
             actors: components["schemas"]["Auditlog.Count"][] | null;
+            environments: components["schemas"]["Auditlog.Count"][] | null;
             kinds: components["schemas"]["Auditlog.Count"][] | null;
             objects: components["schemas"]["Auditlog.Count"][] | null;
             registries: components["schemas"]["Auditlog.Count"][] | null;
