@@ -85,6 +85,17 @@ describe('ladderStack draws the ladder as steps on one track (feedback 7)', () =
     expect(p.filter((x) => x.cls === 'base')).toHaveLength(1);
     expect(p.every((x) => x.label), 'no unnamed box').toBe(true);
   });
+  // a step is a control under its clusters: its front stays free in front of every cluster and the track, so some of it
+  // is on top at any zoom (crawl, x-build-ladder at 390 px: a phone's far view left it no point to click)
+  it('keeps a free front on every step, in front of its clusters and clear of the track', () => {
+    const S = sc(); const rungs = S.plats.filter((x) => x.cls?.startsWith('rung'));
+    const yT = S.edges.find((e) => e.cls === 'track')!.path![0][1];
+    for (const r of rungs) {
+      const on = S.plats.filter((c) => c.cls?.startsWith('cluster') && c.x >= r.x && c.x + c.w <= r.x + r.w);
+      const front = Math.max(r.y, ...on.map((c) => c.y + c.d));
+      expect(yT - front, `${r.label}: the free strip between its clusters and the track`).toBeGreaterThanOrEqual(1.5);
+    }
+  });
   it('joins every step to the next with a track and stands each gate across it as a barrier that opens the gate', () => {
     const S = sc(); const rungs = S.plats.filter((x) => x.cls?.startsWith('rung'));
     const tr = S.edges.filter((e) => e.cls === 'track');

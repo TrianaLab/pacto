@@ -509,10 +509,13 @@ export function rowsOf(rungs: Rung[], max: number): { rows: (INode | null)[][]; 
   return { rows, more, n: Math.max(0, ...rows.map((r) => r.length)) };
 }
 export function ladderStack({ add, plats, edges, x0 = 0, y0 = 0, ladder, label = 'Ladder', agent, rungs, now, expanded }: StackIn) {
-  const SP = 2.5, PAD = 1.2, IN = 0.35, GW = 1.4, GX = 0.6, MAXC = expanded ? Infinity : 3; // SP: one cluster row; GW: the end of a step a barrier stands on; GX: the gap the track ramps across
+  // APRON: the free front of each step, the track's lane and room to spare, so the step itself shows (and takes a click)
+  // in front of its clusters at any zoom: at 1.2 a phone's far view left it no point on top of the cluster, the track and
+  // the stems (crawl, x-build-ladder at 390 px)
+  const SP = 2.5, PAD = 1.2, IN = 0.35, GW = 1.4, GX = 0.6, APRON = 2, MAXC = expanded ? Infinity : 3; // SP: one cluster row; GW: the end of a step a barrier stands on; GX: the gap the track ramps across
   const RISE = Math.min(0.25, 1 / Math.max(1, rungs.length)); // ponytail: one notch per step, the whole ladder at most one unit tall
   const C = rowsOf(rungs, MAXC); const NR = Math.max(agent ? 2 : 1, C.n);
-  const D = (NR - 1) * SP + 2 * PAD + 1.2, Y = (r: number) => y0 + IN + PAD + r * SP, yT = y0 + IN + D - 0.55; // yT: the track, in front of every row
+  const D = (NR - 1) * SP + 2 * PAD + APRON, Y = (r: number) => y0 + IN + PAD + r * SP, yT = y0 + IN + D - 0.55; // yT: the track, in front of every row
   const prog = (i: number) => (now === undefined ? '' : i < now ? ' reached' : i === now ? ' now' : ' ahead');
   const at = (n: INode, x: number, r: number, z: number, i?: number) => { const bad = n.state && n.state !== 'ok'; return add(Object.assign(n, { x, y: Y(r), z, kl: n.kind === 'policy' || n.kind === 'ladder' ? n.kl : '', halo: bad || n.halo, quiet: n.quiet ?? !bad, dim: !bad && i !== undefined && prog(i) === ' ahead' })); };
   const link = (a: INode, b: INode) => edges.push({ path: [[a.x!, a.y!, a.z! + 0.02], [b.x!, b.y!, b.z! + 0.02]], cls: 'delivers', label: '', ids: `${a.id} ${b.id}` });
