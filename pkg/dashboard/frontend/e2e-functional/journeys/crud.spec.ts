@@ -391,7 +391,7 @@ test.describe('CRUD: data sources and producers', () => {
     await expect(view(page).locator('h1')).toHaveText(`Edit ${SRC}`);
     await view(page).locator('[data-next]').click();
     await expect(view(page).locator('[role=alert]'), 'the kernel planned it with no refusal').toHaveCount(0, { timeout: 15_000 });
-    await expect(view(page).locator('[data-srcpub]'), 'the reviewed plan can be published').toBeVisible({ timeout: 15_000 });
+    await expect(view(page).locator('[data-cf-publish]'), 'the reviewed plan can be published').toBeVisible({ timeout: 15_000 });
     await view(page).getByRole('link', { name: 'Back' }).click();
     await expect(view(page).locator('[data-next]')).toBeVisible();
   });

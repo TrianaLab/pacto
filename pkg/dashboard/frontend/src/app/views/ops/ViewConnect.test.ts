@@ -21,8 +21,9 @@ it('shows the plan\'s ApplierOverlap refusal on Review and publish', async () =>
   apps.push(mount(ViewConnect, { target: g, props: { src: src as never, route: r.route as Route } }));
   await settle();
   expect(plan).toHaveBeenCalledWith(expect.objectContaining({ kind: 'source' }));
-  expect(g.querySelector('[data-refusal]')!.getAttribute('data-code')).toBe('ApplierOverlap');
-  expect(g.querySelector('[data-srcpub]')).toBeNull();
+  // the one Review and publish (ChangeFlow) says the refusal with its code and keeps Publish off beside it
+  expect(g.querySelector('[data-tri="Problem"]')!.getAttribute('data-code')).toBe('ApplierOverlap');
+  expect(g.querySelector<HTMLButtonElement>('[data-cf-publish]')!.disabled).toBe(true);
 });
 
 it('opens Review and publish only once the choices pass: the stepper says why and the address stays on Choices (path coverage, root cause 2)', async () => {

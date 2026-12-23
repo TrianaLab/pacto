@@ -1,16 +1,17 @@
 <script lang="ts">
-  import { send } from '../../data/write.ts';
-  import { publishSigned } from '../../data/freshSignIn.ts';
-  import { proposalOf, propose } from '../../kit/propose.ts';
-  import { PLATFORM } from '../../../lib/session.svelte.ts';
-  import { refusalOf, personLine } from '../../data/errors.ts';
+  import { proposalOf } from '../../kit/propose.ts';
+  import { PLATFORM, actor } from '../../../lib/session.svelte.ts';
+  import { refusalOf } from '../../data/errors.ts';
   import Refusal from '../../kit/Refusal.svelte';
   import Act from '../../kit/Act.svelte';
+  import ChangeFlow from '../../kit/ChangeFlow.svelte';
+  import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   // viewConnect(): one Connect pattern, What → Choices → Review and publish. The kinds and their states are
   // the snapshot's (srcModel), what Pacto found are the detected providers no connected source reads yet. Each kind fills
-  // its source block's closed fields (SRC_DOC); Review and publish plans the block (POST /api/block/plan, kind source),
-  // which checks the document, the allowed hosts and applier overlaps, and Publish writes the plan you reviewed by its
-  // intent digest. The result's address carries the reference, so it survives a reload.
+  // its source block's closed fields (SRC_DOC); Review and publish is the one ChangeFlow (R5-04, RC50): it plans the block
+  // (POST /api/block/plan, kind source), which checks the document, the allowed hosts and applier overlaps, and Publish
+  // writes the plan you reviewed by its intent digest after a fresh sign-in. The result's address carries the reference,
+  // so a reload lands on it.
   import { untrack } from 'svelte';
   import Crumb from '../../kit/Crumb.svelte';
   import Cli from '../../kit/Cli.svelte';
@@ -20,7 +21,7 @@
   import { promptOf } from '../../kit/prompts.ts';
   import { withQ, pathOf } from '../../kit/kit.ts';
   import { srcModel, srcFound, SRC_DOC, connectCheck, connectRules, sourceDoc, sourceName, connectCode, sourceQueryOf } from './ops.ts';
-  import { api, type BlockPlan } from '../../../lib/api.ts';
+  import { api } from '../../../lib/api.ts';
   import { forget } from '../../data/core.ts';
   import { frame } from '../../data/frame.svelte.ts';
   import type { readSources } from '../../data/api/ops.ts';
@@ -28,6 +29,7 @@
   import SrcSetup from './SrcSetup.svelte';
   import { validation, form } from '../../kit/validation.ts';
   import { draftSaid, DRAFT_HREF, SOURCE_MCP } from '../../kit/vocab.ts';
+  import { andList } from '../../kit/kit.ts';
 
   let { src, route }: { src: Awaited<ReturnType<typeof readSources>>; route: Route } = $props();
   // q: the address with what is being typed laid over it, so every check (the endpoint's shape and host, the required
@@ -106,27 +108,24 @@
   const key = (e: KeyboardEvent) => { if (e.key === 'Enter') { e.preventDefault(); setF(e.target); } };
   $effect(() => { void step; requestAnimationFrame(() => document.querySelector<HTMLElement>('#app h1')?.focus({ preventScroll: true })); });
 
-  // Review and publish: Pacto's plan of the source block, then the publish of the plan you reviewed
-  let plan = $state<BlockPlan | null>(null);
-  let refusals = $state<{ code: string; path?: string; message: string }[]>([]);
-  let busy = $state(false);
-  const code = $derived(k && step < 4 ? { ...connectCode(k.id, name, values), digest: (step === 3 ? plan?.intentDigest : choiceDigest) || undefined } : null);
+  // Review and publish: the one ChangeFlow over the source block. A data source is the platform team's: who signs in off it
+  // sends the connection to them as a draft they review (kit/propose.ts), read once the sign-in says who they are
   const change = () => ({ kind: 'source', name, values });
+  const flow = createBlockFlow(() => [change()], { propose: () => (actor().name ? proposalOf(PLATFORM, 'the data sources Pacto reads')?.team ?? '' : '') });
+  const plan = $derived(flow.plan);
+  const code = $derived(k && step < 4 ? { ...connectCode(k.id, name, values), digest: (step === 3 ? plan?.intentDigest : choiceDigest) || undefined } : null);
   let planned = '';
   $effect(() => {
-    if (step !== 3 || !k || bad) return;
+    if (step !== 3 || !k || bad) { if (planned) { planned = ''; flow.reset(); } return; }
+    if (flow.published.length) return;
     const sig = JSON.stringify(change());
     if (sig === planned) return;
-    planned = sig; plan = null; refusals = []; busy = true;
-    api.blockPlan(change()).then((r) => { plan = r; refusals = (r.refusals ?? []).map((x) => ({ code: x.code, path: x.path, message: x.message })); }, (e) => (refusals = [refusalOf(e)])).finally(() => (busy = false));
+    planned = sig; void flow.preview();
   });
-  async function publish() {
-    if (!plan?.intentDigest) return;
-    busy = true;
-    // a data source is the platform team's: who signs in off it sends the connection to them as a draft they review
-    // (kit/propose.ts), read once the sign-in says who they are
-    try { const p = plan, r = await publishSigned([p], async () => { const pr = proposalOf(PLATFORM, 'the data sources Pacto reads'); if (pr) { await propose([change()]); location.hash = wq(pathOf(), { step: 'done', ref: '', draft: '1' }); return null; } return send('blockPublish', { ...change(), intentDigest: p.intentDigest! }); }); if (!r) return; forget(); location.hash = wq(pathOf(), { step: 'done', ref: r.ref, draft: r.draft ? '1' : '' }); } catch (e) { refusals = [refusalOf(e)]; } finally { busy = false; }
-  }
+  // the result's reference rides in the address (replaced, no navigation), so a reload lands on the done page it names
+  $effect(() => { const r = flow.published[0]; if (r && !flow.refused) { forget(); history.replaceState(history.state, '', wq(pathOf(), { step: 'done', ref: flow.proposed ? '' : r.ref, draft: r.draft ? '1' : '' })); } });
+  // R5-03 (RC64): the review's sentences are every value the form collected, each once
+  const sentences = $derived(k ? [{ text: `Connect ${k.t} as source ${name}` }, ...Object.entries(values).map(([f, x]) => ({ text: `${f}: ${typeof x === 'string' ? x : JSON.stringify(x)}` }))] : []);
 </script>
 
 {#snippet nav(lbl: string | null)}<div class="actions flow-nav"><a class="btn" href={step === 1 ? '#/sources' : wq(pathOf(), { step: step - 1 })}>Back</a>{#if lbl}<Act action="local" class="btn primary" data-next="1" href={wq(pathOf(), { step: step + 1 })} why={bad ? `Fix this before you continue: ${bad.msg}` : ''}>{lbl}</Act>{/if}<AgentPrompt {spec} /></div>{/snippet}
@@ -153,10 +152,7 @@
 {:else if k}
   <section class="card"><h2 class="h4">What changes</h2><ul class="rows"><li><span class="t1">Pacto starts reading {k.g}</span></li><li><span class="t1">Answers get more complete; no service changes state until Pacto reads it</span></li><li><span class="t1">Read only: Pacto never writes to {k.t}</span></li></ul></section>
   <section class="card" data-src-chosen><h2 class="h4">What you chose</h2><ul class="rows">{#each Object.entries(values) as [f, x] (f)}<li><span class="t1">{f}</span><span class="r mono">{typeof x === 'string' ? x : JSON.stringify(x)}</span></li>{/each}</ul><p><a href={wq(pathOf(), { step: 2 })}>Change the choices</a></p></section>
-  <section class="card" aria-busy={busy && !plan}><h2 class="h4">Publish the connection</h2>
-    {#if bad}<Refusal r={{ code: bad.code, message: bad.msg }} /><p><a href={wq(pathOf(), { step: 2 })}>Back to the choices</a></p>
-    {:else if busy && !plan}<p class="more" role="status">Pacto is checking the connection…</p>
-    {:else if refusals.length}{#each refusals as r, i (i)}<Refusal {r} />{/each}<p><a href={wq(pathOf(), { step: 2 })}>Back to the choices</a></p>
-    {:else if plan}<p>Pacto checked it: the document, the allowed hosts{doc?.scope === 'ns' ? ' and the other appliers' : ''}. Publishing signs the source declaration as you and addresses it by its <Term k="digest" text="digest" />. No Git commit.</p>{#if personLine(plan)}<p class="more">{personLine(plan)}</p>{/if}<div class="actions"><a class="btn primary" data-srcpub="1" href={wq(pathOf(), { step: 'done' })} aria-disabled={busy ? 'true' : undefined} onclick={(e) => { e.preventDefault(); if (!busy) publish(); }}>Publish</a></div>{/if}
-  </section>{@render nav(null)}
+  {#if bad}<Refusal r={{ code: bad.code, message: bad.msg }} /><p><a href={wq(pathOf(), { step: 2 })}>Back to the choices</a></p>
+  {:else}<ChangeFlow {flow} kind="source" {name} home="#/sources" {sentences} steps={false} notes={[`Pacto checks ${andList(['the document', 'the allowed hosts', ...(doc?.scope === 'ns' ? ['the other appliers'] : [])])}. Publishing signs the source declaration as you and addresses it by its digest. No Git commit.`]} done={`${k.t} is connected: Pacto reads it on its next snapshot.`} after={{ text: 'Every connected source is listed in Data sources.', href: '#/sources', act: 'Back to Data sources' }}>{#snippet edit()}{/snippet}</ChangeFlow>{/if}
+{@render nav(null)}
 {/if}
