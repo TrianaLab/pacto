@@ -8194,11 +8194,11 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:◆Approve * # to prodWaiting for a person.": {
+  "link:◆Approve a new signer for * in prodWaiting for a": {
    "kind": "link",
    "eff": "nav"
   },
-  "link:◆Approve a new signer for * in prodWaiting for a": {
+  "link:◆Approve * # to prodMost urgentWaiting fo": {
    "kind": "link",
    "eff": "nav"
   }
@@ -18214,10 +18214,6 @@
     ]
    }
   },
-  "link:Learn moreabout describing a service in the docs": {
-   "kind": "link",
-   "eff": "external"
-  },
   "button:? published, not running yet: no operational tar": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
@@ -18293,6 +18289,10 @@
   "button:How to read it": {
    "kind": "button",
    "eff": "text+ctl+scroll"
+  },
+  "link:Learn moreabout the service page in the docs (op": {
+   "kind": "link",
+   "eff": "external"
   }
  },
  "service-changes@1440": {
@@ -24109,11 +24109,11 @@
  "x-add-cluster-found@390": {
   "button:The same as on this page, as a terminal command ": {
    "kind": "button",
-   "eff": "text+ctl+scroll"
+   "eff": "text+scroll"
   },
   "button:Or declare it with Argo CD or Flux": {
    "kind": "button",
-   "eff": "text+ctl"
+   "eff": "text+ctl+scroll"
   },
   "button:Schema": {
    "kind": "button",
@@ -24159,10 +24159,6 @@
    "eff": "disabled"
   },
   "link:Data sources": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Open in Data sources": {
    "kind": "link",
    "eff": "nav"
   },
@@ -24221,10 +24217,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Open the page without them": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:Ask * of team * to decide approve *": {
    "kind": "link",
    "eff": "external"
@@ -24237,17 +24229,21 @@
    "kind": "link",
    "eff": "disabled"
   },
-  "link:Ask * of team * to operate join staging": {
+  "link:Ask * of team * to operate the join of ": {
    "kind": "link",
    "eff": "external"
   },
-  "link:open the team, team *, to operate join *": {
+  "link:open the team, team *, to operate the join of st": {
    "kind": "link",
    "eff": "nav"
   },
-  "link:Ask * of team * to operate join *-": {
+  "link:open the team, team *, to operate the join of *-": {
    "kind": "link",
-   "eff": "external"
+   "eff": "nav"
+  },
+  "link:Open *": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "x-add-cluster@1440": {
@@ -24877,12 +24873,6 @@
    "eff": "value",
    "editable": true
   },
-  "text:Endpoint *Where Pacto reads it from": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
   "button:Ask an agent > text:Prompt text, editable": {
    "kind": "text",
    "eff": "value",
@@ -25046,6 +25036,10 @@
   "link:see the list in Settings": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:{ } Code > button:digest": {
+   "kind": "button",
+   "eff": "tip"
   }
  },
  "x-connect-argocd3@1440": {
@@ -28141,10 +28135,6 @@
     ]
    }
   },
-  "link:Learn moreabout describing a service in the docs": {
-   "kind": "link",
-   "eff": "external"
-  },
   "button:? published, not running yet: no operational tar": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
@@ -28264,6 +28254,10 @@
   "button:How to read it": {
    "kind": "button",
    "eff": "text+ctl+scroll"
+  },
+  "link:Learn moreabout the service page in the docs (op": {
+   "kind": "link",
+   "eff": "external"
   }
  },
  "x-delivery-env@1440": {
@@ -37168,21 +37162,6 @@
    "kind": "button",
    "eff": "disabled"
   },
-  "button:Edit > select:Type": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "button:Edit > toggle:*": {
-   "kind": "toggle",
-   "eff": "value",
-   "editable": true
-  },
-  "button:Edit > toggle:* (control plane)": {
-   "kind": "toggle",
-   "eff": "value",
-   "editable": true
-  },
   "button:Install a producer": {
    "kind": "button",
    "eff": "text+ctl"
@@ -37230,12 +37209,6 @@
   "button:Upgrade > button:Close": {
    "kind": "button",
    "eff": "text+ctl+focus"
-  },
-  "button:Upgrade > text:New package, by referencepinned by its digest; t": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
   },
   "button:claims": {
    "kind": "button",
@@ -37316,43 +37289,6 @@
   "link:Touched by Pacto#": {
    "kind": "link",
    "eff": "nav"
-  },
-  "select:* on * binds to": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "select:Cluster": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "select:Producer": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "text:Add by referenceany OCI package (*, * or": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "text:Role ARN": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "toggle:*": {
-   "kind": "toggle",
-   "eff": "value",
-   "editable": true
-  },
-  "toggle:* (control plane)": {
-   "kind": "toggle",
-   "eff": "value",
-   "editable": true
   },
   "button:Ask an agent > text:Prompt text, editable": {
    "kind": "text",
@@ -37496,38 +37432,6 @@
   "link:Touched by Pacto#": {
    "kind": "link",
    "eff": "nav"
-  },
-  "select:Cluster": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "select:Producer": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "text:Add by referenceany OCI package (*, * or": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "text:Role ARN": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "toggle:*": {
-   "kind": "toggle",
-   "eff": "value",
-   "editable": true
-  },
-  "toggle:* (control plane)": {
-   "kind": "toggle",
-   "eff": "value",
-   "editable": true
   },
   "button:Ask an agent > text:Prompt text, editable": {
    "kind": "text",
@@ -47917,10 +47821,6 @@
     ]
    }
   },
-  "link:Learn moreabout the levels of building in the do": {
-   "kind": "link",
-   "eff": "external"
-  },
   "link:*": {
    "kind": "link",
    "eff": "nav"
@@ -48069,7 +47969,7 @@
   },
   "button:Import a catalog": {
    "kind": "button",
-   "eff": "open+text+ctl+scroll+focus",
+   "eff": "open+text+ctl+focus",
    "opens": {
     "title": "Import a catalog",
     "buttons": [
@@ -48162,6 +48062,240 @@
   "button:More actions for the interface *": {
    "kind": "button",
    "eff": "text+ctl"
+  },
+  "link:Learn moreabout producers and their scope in the": {
+   "kind": "link",
+   "eff": "external"
+  },
+  "button:* > button:Ask an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:* > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:*": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "* on * installed",
+    "buttons": [
+     "Ask an agent",
+     "Close"
+    ],
+    "headings": [
+     "* on * installed",
+     "level",
+     "read it",
+     "state"
+    ]
+   }
+  },
+  "button:Edit > select:Type": {
+   "kind": "select",
+   "eff": "value",
+   "editable": true
+  },
+  "button:Edit > toggle:* (control plane)": {
+   "kind": "toggle",
+   "eff": "value",
+   "editable": true
+  },
+  "button:Edit > toggle:*": {
+   "kind": "toggle",
+   "eff": "value",
+   "editable": true
+  },
+  "button:Edit > button:As published": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Edit > button:Code": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Edit > button:Plan the change": {
+   "kind": "button",
+   "eff": "disabled"
+  },
+  "button:Edit > button:Ask an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Edit > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Edit": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Edit producer *",
+    "buttons": [
+     "Ask an agent",
+     "Close",
+     "Plan the change"
+    ],
+    "headings": [
+     "Edit producer *"
+    ]
+   }
+  },
+  "button:Upgrade > text:New package, by referencepinned by its digest; t": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Upgrade > button:Code": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Upgrade > button:Upgrade * * v#": {
+   "kind": "button",
+   "eff": "disabled"
+  },
+  "button:Upgrade > button:Ask an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Upgrade > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Upgrade": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Upgrade * * v# *",
+    "buttons": [
+     "Ask an agent",
+     "Close",
+     "Upgrade * * v#"
+    ],
+    "headings": [
+     "Impact #",
+     "Upgrade * * v# *"
+    ]
+   }
+  },
+  "button:Delete *: the platform team reviews it": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:renders": {
+   "kind": "button",
+   "eff": "text+ctl+tip"
+  },
+  "button:Install on missing clusters": {
+   "kind": "button",
+   "eff": "text+ctl+scroll"
+  },
+  "button:digest": {
+   "kind": "button",
+   "eff": "text+ctl+tip"
+  },
+  "link:Add a trusted publisher in Settings": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Install a producer": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "text:Add by referenceany OCI package (*, * or": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "toggle:* (control plane)": {
+   "kind": "toggle",
+   "eff": "value",
+   "editable": true
+  },
+  "toggle:*": {
+   "kind": "toggle",
+   "eff": "value",
+   "editable": true
+  },
+  "button:The same as on this page, as a terminal command ": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Plan the *": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:producer": {
+   "kind": "button",
+   "eff": "text+ctl+tip"
+  },
+  "button:Producer": {
+   "kind": "button",
+   "eff": "text+ctl+focus+tip"
+  },
+  "select:Producer": {
+   "kind": "select",
+   "eff": "value",
+   "editable": true
+  },
+  "select:Cluster": {
+   "kind": "select",
+   "eff": "value",
+   "editable": true
+  },
+  "select:* on * binds to": {
+   "kind": "select",
+   "eff": "value",
+   "editable": true
+  },
+  "text:Role ARN": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:ProviderConfig on *": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Terraform and CLI": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Check the identity": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:claims": {
+   "kind": "button",
+   "eff": "text+ctl+tip"
+  },
+  "button:producers": {
+   "kind": "button",
+   "eff": "text+ctl+tip"
+  },
+  "button:Audit logabout *": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "link:Open in Audit log": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Command": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Ask to retire interface *": {
+   "kind": "button",
+   "eff": "text+focus"
+  },
+  "button:Ask to delete interface *": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
   }
  }
 }
