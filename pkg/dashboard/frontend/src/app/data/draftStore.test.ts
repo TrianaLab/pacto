@@ -14,10 +14,15 @@ const diff = (a: V | null, b: V) => b.items.filter((x) => !(a?.items ?? []).incl
 beforeEach(() => { localStorage.clear(); resetPending(); vi.restoreAllMocks(); });
 
 describe('the one draft store (M4)', () => {
+  it('every draft kind says what an ask does to it (R6-10)', () => expect(Object.keys(drafts.ASK_EFFECT).sort()).toEqual(Object.keys(drafts.DRAFT_KINDS).sort()));
   it.each(Object.keys(drafts.DRAFT_KINDS))('%s: edit, ask, edit keeps both edits; unsaved is what was not asked; publishing its target clears it', async (kind) => {
     const name = kind === 'wizard' ? 'offer' : kind === 'canvas' ? 'orders' : 'platform';
     const base = { items: ['a'] };
     drafts.save<V>(kind, name, { items: ['a', 'b'], ...{ name: 'queue' } } as V, { rev: 'r1', value: base });
+    expect(drafts.unsaved<V>(kind, name, diff)).toEqual(['adds b']);
+    // R6-10: the same edit made twice is held once: one entry, one unsaved change
+    drafts.save<V>(kind, name, { items: ['a', 'b'], ...{ name: 'queue' } } as V);
+    expect(drafts.all().filter((r) => r.kind === kind)).toHaveLength(1);
     expect(drafts.unsaved<V>(kind, name, diff)).toEqual(['adds b']);
     const t = drafts.read(kind, name)!.target;
     // the ask goes through the one write path, which tells the store
@@ -25,6 +30,9 @@ describe('the one draft store (M4)', () => {
     vi.spyOn(api, 'blockDrafts').mockResolvedValue({ drafts: [{ id: 'd1' }] } as never);
     await write('blockDraftAsk', { kind: t.kind, name: t.name } as never);
     expect(drafts.unsaved<V>(kind, name, diff), 'nothing unsaved once asked').toEqual([]);
+    // R6-10 (RC46): a draft the proposal now holds leaves this browser, linked to the proposal it produced
+    if (drafts.ASK_EFFECT[kind] === 'sent') { expect(drafts.read(kind, name), 'sent: no unsaved bar invites a second send').toBeNull(); expect(drafts.lastSent(t)).toBe('d1'); return; }
+    expect(drafts.read(kind, name)!.proposal, 'kept: linked to the proposal it produced').toBe('d1');
     drafts.save<V>(kind, name, { items: ['a', 'b', 'c'], ...{ name: 'queue' } } as V);
     const r = drafts.read<V>(kind, name)!;
     expect(r.value.items, 'the second edit keeps the first').toEqual(['a', 'b', 'c']);
@@ -77,8 +85,8 @@ const KEEPS_NO_DRAFT: Record<string, string> = {
   'lib/lastVisit.ts': 'the last visit',
   'test-setup.ts': 'it empties the store before each test',
   'story/StoryApp.svelte': 'the story\'s place, which is no change',
-  // hand-off to lane build (round 3 M4): canvas.ts's persistence section moves to draftStore('canvas', service)
-  'app/views/arrives/canvas.ts': 'HAND-OFF: the canvas draft, which moves to draftStore canvas',
+  // R5-14: the canvas draft itself lives in draftStore kind canvas; canvas.ts keeps only where a person dragged each box
+  'app/views/arrives/canvas.ts': 'the box positions a person dragged, which are no change',
 };
 function files(dir: string): string[] {
   return readdirSync(dir).flatMap((n) => { const p = join(dir, n); return statSync(p).isDirectory() ? (n === 'generated' ? [] : files(p)) : /\.(ts|svelte)$/.test(n) && !/\.(test|spec|typetest)\.ts$/.test(n) ? [p] : []; });
@@ -106,9 +114,9 @@ describe('P3: a draft belongs to the object and revision it edits', () => {
     drafts.save('canvas', 'orders', { items: ['a'] }, { rev: 'r' });
     drafts.save('canvas', 'refunds', { items: ['b'] }, { rev: 'r' });
     drafts.heard(op, { kind: 'service', name: 'orders' });
-    const fx = drafts.DRAFT_EFFECT[op as keyof typeof drafts.DRAFT_EFFECT];
-    expect(!!drafts.read('canvas', 'orders'), `${op}: its own draft`).toBe(fx !== 'clear');
-    expect(drafts.read('canvas', 'orders')?.asked != null, `${op}: asked`).toBe(fx === 'asked');
+    const fx = drafts.DRAFT_EFFECT[op as keyof typeof drafts.DRAFT_EFFECT], sent = fx === 'asked' && drafts.ASK_EFFECT.canvas === 'sent';
+    expect(!!drafts.read('canvas', 'orders'), `${op}: its own draft`).toBe(fx !== 'clear' && !sent);
+    expect(drafts.read('canvas', 'orders')?.asked != null, `${op}: asked`).toBe(fx === 'asked' && !sent);
     expect(drafts.read('canvas', 'refunds')?.asked, `${op}: another object's draft is untouched`).toBeNull();
   });
 

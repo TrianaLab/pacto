@@ -8,6 +8,7 @@ import { cronWords } from '../../kit/cron.ts';
 import { requestEdit, type Off, type Gp, type Tune } from '../../data/api/offerings.ts';
 import type { Refusal } from '../../data/errors.ts';
 import { andList } from '../../kit/kit.ts';
+import * as store from '../../data/draftStore.ts';
 import { NO_PIT } from '../../kit/vocab.ts';
 import { hostFor, hostError, internalIssuer, tlsRecord, tlsVars, type PBlock, type Tls } from '../../data/prereq.ts';
 export { tlsVars, type Tls };
@@ -666,17 +667,18 @@ export const secretName = (tpl: string, name: string) => tpl.replaceAll('{name}'
 export const templateName = (c: Canvas, gp: string, team: string) => uniqName(c, team && !gp.startsWith(team + '-') ? `${team}-${gp}` : gp);
 
 // The builder's drafts (cold test 1 B7, cold test 5 B1): one per service, each under its own id, kept in this browser
-// (localStorage) as the demo's publishes and the box positions are, so a reload, a new tab or a browser opened again
+// (the one draft store, below) as the demo's publishes and the box positions are, so a reload, a new tab or a browser opened again
 // brings the draft back (a tab's sessionStorage lost it while the publishes stayed). The environment picker only scopes
 // what the drawing shows, so the environment is no part of the key: a draft opened before the service's environments
 // are read is the same draft after. A draft ends only when the person removes everything in it; a new service started at
 // Build a service, not yet published, opens again there. A store that does not parse starts over. Each draft is one
 // person's (cold test 4's blocks that appear without a click, cold test 8 C3): another person signed in to this browser
 // opens their own, so nothing lands in their Your changes that they did not add.
-const KEY = 'pacto-canvas-draft';
+// R5-14 (RC46): each canvas draft lives in the one draft store (data/draftStore.ts) as kind canvas, filed under its canvas
+// id, its object the service it edits and its revision the published one it was made on (c.rev); oldest first, as kept
 // seq: the stamp of the save that wrote it, so a tab finds out another tab published or changed its draft (draftMoved)
 type Drafts = Record<string, Canvas & { seq?: string }>;
-const drafts = (): Drafts => { try { const d = JSON.parse(localStorage.getItem(KEY) || '{}'); return d && typeof d === 'object' && !Array.isArray(d.nodes) ? d : {}; } catch { return {}; } };
+const drafts = (): Drafts => Object.fromEntries(store.all().filter((r) => r.kind === 'canvas' && r.value && typeof r.value === 'object').sort((a, b) => a.at - b.at).map((r) => [r.name, r.value as Canvas & { seq?: string }]));
 const ok = (d: Canvas | undefined): d is Canvas => !!d && Array.isArray(d.nodes) && Array.isArray(d.edges);
 const newId = () => id('cv');
 // loadCanvas: the draft of service scope, shown in env; with no service (Build a service), the newest draft whose service
@@ -706,14 +708,11 @@ export const pendingOf = (c: Canvas) => c.nodes.some((n) => !n.pub || n.changed 
 export const saveCanvas = (c: Canvas | null, undo: readonly string[] = []): string => {
   if (!c) return '';
   let seq = id('s');
-  try {
-    const all = drafts(), id = c.id ?? `${c.env}\n${c.scope ?? ''}`;
-    delete all[id];
-    if (pendingOf(c) && !c.untouched) all[id] = { ...c, id, seq, ...(undo.length ? { undo: undo.slice(-20) } : {}) };
-    else seq = ''; // nothing kept (a door's untouched start): no stamp, so no other tab can be said to have moved it
-    if (Object.keys(all).length) localStorage.setItem(KEY, JSON.stringify(all)); else localStorage.removeItem(KEY);
-  } catch { seq = ''; /* storage off: the draft lives in the page */ }
-  return seq;
+  const cid = c.id ?? `${c.env}\n${c.scope ?? ''}`;
+  if (pendingOf(c) && !c.untouched) store.replace('canvas', cid, { rev: c.rev ?? '', value: { ...c, id: cid, seq, ...(undo.length ? { undo: undo.slice(-20) } : {}) }, base: null, asked: null });
+  else { store.clear('canvas', cid); seq = ''; } // nothing kept (a door's untouched start): no stamp, so no other tab can be said to have moved it
+  // storage off: the draft lives in the page, with no stamp
+  return seqOf(cid) === seq ? seq : '';
 };
 // the stamp of the stored draft id ('' when none is stored)
 export const seqOf = (id = '') => drafts()[id]?.seq ?? '';
@@ -721,7 +720,7 @@ export const seqOf = (id = '') => drafts()[id]?.seq ?? '';
 // is gone, or carries another stamp. A draft this tab never kept (a door's untouched start) has nothing to compare.
 export function draftMoved(c: Canvas, seq: string): string {
   if (!seq || !pendingOf(c)) return '';
-  try { const st = seqOf(c.id); if (st === seq) return ''; return st ? 'This draft was changed in another tab or window since you opened it here. Reload to continue from the newest copy.' : 'This draft was published or discarded in another tab or window since you opened it here. Reload to see what is published now.'; } catch { return ''; }
+  const st = seqOf(c.id); if (st === seq) return ''; return st ? 'This draft was changed in another tab or window since you opened it here. Reload to continue from the newest copy.' : 'This draft was published or discarded in another tab or window since you opened it here. Reload to see what is published now.';
 }
 // V02: a draft of a published service re-bases on a newer published version (another person, tab or agent published
 // since it started): every service field the person did not change follows the newest version; what they changed stays

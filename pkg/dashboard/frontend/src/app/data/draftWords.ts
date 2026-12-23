@@ -13,6 +13,8 @@ const fieldWord = (f: string) => inSentence(labelOf(f.replace(/^service\./, '').
 // R5-02 (RC08): a new service started from a golden path lists as the service it makes (the server's kind and origin)
 export function draftTitle(d: Pick<Draft, 'kind' | 'name' | 'fields' | 'baseDigest'> & { origin?: string }): string {
   if (d.origin) return `New ${what(d)} from the golden path ${d.origin}`;
+  // R6-10: the platform map is the platform's one map, never a new ladder: a gate edit names the gates it changes
+  if (d.kind === 'ladder' && d.name === 'platform-map') return (d.fields ?? []).some((f) => /\bgates?\b/.test(f)) ? 'Change the gates of the platform map' : 'Change the platform map';
   const ws = [...new Set((d.fields ?? []).map(fieldWord))];
   if (ws.length && !d.baseDigest) return `New ${what(d)}`; // a create shows its fields in its review, never as an edit's
   return ws.length ? `Change ${andList(ws)} of ${what(d)}` : what(d);

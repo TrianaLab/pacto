@@ -53,19 +53,19 @@ test.describe('UC-OWN-WORK', () => {
     const name = view(page).locator('[name="svc.name"]');
     // typed key by key: a single-key shortcut (a copies the Agent prompt) never fires from the field
     await name.fill(''); await name.pressSequentially('e2e-keep-a'); await name.press('Tab');
-    await expect(view(page).locator('h1')).toHaveText('Editing e2e-keep-a');
+    await expect(view(page).locator('h1')).toHaveText('New service e2e-keep-a');
     await expect(page.locator('#toast')).not.toContainText('copied');
     // the page reads again (a live tick, a refresh after someone else's publish): the draft stays
     await page.evaluate(() => (window as unknown as { __liveTick: (c: boolean) => void }).__liveTick(true));
     await page.waitForTimeout(1500); await settled(page);
-    await expect(view(page).locator('h1')).toHaveText('Editing e2e-keep-a');
+    await expect(view(page).locator('h1')).toHaveText('New service e2e-keep-a');
     await expect(named(page, 'e2e-keep-a')).toBeVisible();
     // leave and come back: Build a service offers to continue it, never reopens it by itself (U29)
     await go(page, '#/offerings');
     await go(page, `#/build/service?env=${ENV}`);
     await expect(view(page).locator('h1')).toHaveText('New service');
     await view(page).locator('[data-cb-resume="e2e-keep-a"]').click();
-    await expect(view(page).locator('h1')).toHaveText('Editing e2e-keep-a');
+    await expect(view(page).locator('h1')).toHaveText('New service e2e-keep-a');
     // removing it ends it
     await named(page, 'e2e-keep-a').click();
     await view(page).locator('[data-cb-remove]').click();

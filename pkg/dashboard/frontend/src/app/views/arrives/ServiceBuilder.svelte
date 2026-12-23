@@ -56,6 +56,9 @@
   import { gpExpansion, declareSeed, type DeclareSeed } from '../../data/api/build.ts';
   import { GP_IS, builderHref, builderOrigin, type BuilderOrigin } from './arrives.ts';
   import { doorSaid, doorTitle } from '../../kit/doors.ts';
+  import { removeDraft } from '../../data/facts.ts';
+  import { toastAct } from '../../kit/acting.ts';
+  import { proposedSaid } from '../../kit/propose.ts';
   import { addKindOf, addSays, addHintOf, dupKindWarn } from './addItem.ts';
   import { expandDeclare, routeCfg, uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, dependsOnly, connect, changesOf, loadCanvas, newDrafts, waitingDraft, saveCanvas, templateFiles, gpPolicies, placedIn, plannedCode, sharedGwLine, backupLine, secretName, seqOf, draftMoved, rebase, sameJson, paletteOf, nameRank, svcGroupOrder, markPublished, codeOf, loadPos, savePos, scopeLayout, freeCell, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, blockedOf, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, withAttached, versionOf, upgradeSaid, templateName, serviceSchema, pickMatch, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, looseOf, titled, kindSaid, dnsWords, attachName, boxRunWords, otherSvcNote, attachDefaults, gatewayNote, routeApartCheck, connectWarn, routeWords, addressesOf, tunable, domainCheck, type GwFacts, type Where, issuerHint, defaultIssuer, blockCodeOf, prereqBlocks, standingPick, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
   import { guardLeave, pathOf, adoptHref, type Route } from '../../router.ts';
@@ -176,7 +179,9 @@
   // shows, never which draft it is (cold test 5 B1)
   // its undo steps come back with it (cold test 6, C4)
   // each person opens their own: a switch of person opens theirs (cold test 8 C3)
-  $effect.pre(() => { const e = env, s = scope, u = session.data?.user ?? ''; untrack(() => { if (!c.id || (c.scope ?? '') !== s || (c.by ?? '') !== u) { const d = loadCanvas(e, s, u); seq = seqOf(d.id); undo.length = 0; undo.push(...(d.undo ?? [])); delete d.undo; c = d; saved = JSON.stringify(d); edits = 0; if (!s && c.scope) scope = c.scope; if (c.nodes.some((n) => !n.pub) || c.edges.some((x) => !x.pub)) setTimeout(() => queuePlan()); } else if (c.env !== e) c.env = e; }); });
+  $effect.pre(() => { const e = env, s = scope, u = session.data?.user ?? ''; untrack(() => { if (!c.id || (c.scope ?? '') !== s || (c.by ?? '') !== u) reopen(e, s, u); else if (c.env !== e) c.env = e; }); });
+  // reopen: the draft of service s as the draft store holds it now (also after an Undo put a removed draft back)
+  function reopen(e = env, s = scope, u = session.data?.user ?? '') { const d = loadCanvas(e, s, u); seq = seqOf(d.id); undo.length = 0; undo.push(...(d.undo ?? [])); delete d.undo; c = d; saved = JSON.stringify(d); edits = 0; if (!s && c.scope) scope = c.scope; if (c.nodes.some((n) => !n.pub) || c.edges.some((x) => !x.pub)) setTimeout(() => queuePlan()); if (model && s && model.name === s) seedScope(model, e); }
   // the service and its neighbours, drawn live: it, what calls it and what it calls (from its page's read), and what it
   // uses and what attaches to each (from its current revision)
   // (once the catalog is read: a claim is drawn as the offering the catalog names)
@@ -268,13 +273,24 @@
   const now$ = $derived(JSON.stringify($state.snapshot(c)));
   const undoable = $derived(undo.some((e) => e !== now$));
   function back() { while (undo.length && undo[undo.length - 1] === now$) undo.pop(); const s = undo.pop(); if (!s) return; c = JSON.parse(s); edits++; keep(); flow.reset(); queuePlan(); say('Undone.'); }
-  // Discard draft: the drawing goes back to what is published, in one step Undo takes back (cold test 6, C4)
+  // Discard draft: the drawing goes back to what is published, through the one removal of a draft (R6-10, RC46: data/facts
+  // removeDraft), whose 10 s Undo puts it back whole and which names a proposal of it that still waits
   function discardDraft() {
-    undo.push(JSON.stringify($state.snapshot(c))); edits++;
+    const s = scope, said = removeDraft('canvas', c.id ?? '', s || 'this drawing', () => { if (scope === s) reopen(); else scope = s; });
+    edits++;
     c = { id: c.id, env: c.env, scope: c.scope, nodes: [], edges: [] };
     if (model) seedScope(model, env);
-    keep(); flow.reset(); probe.reset(); sel = ''; say('Draft discarded. Undo brings it back.');
+    keep(); flow.reset(); probe.reset(); sel = ''; say(said ? '' : 'Draft discarded.');
   }
+  // R6-10: once a proposal holds the draft (data/draftStore.ts sent, on the ask's write), the drawing shows what is
+  // published again and the unsaved bar empties: the proposal is listed once, under Pending drafts, never offered twice
+  let sentFor = '';
+  $effect(() => {
+    const k = flow.proposed && flow.published.length && !flow.refused ? flow.published.map((p) => p.ref).join(',') + flow.joined : '';
+    if (!k || k === sentFor) { if (!k) sentFor = ''; return; }
+    sentFor = k;
+    untrack(() => { const team = flow.proposed, was = scope; clearTimeout(timer); probe.reset(); sel = ''; if (model && model.name === was) reopen(); else { scope = ''; reopen(env, ''); } say(`${proposedSaid({ team }, flow.joined)} It is listed under Pending drafts, where you can see or withdraw it.`); });
+  });
 
   // ── the changes: the platform map and every block that plans now; a new service's edges wait until its first revision
   // is published, and the next Review and publish plans them ──
@@ -531,7 +547,8 @@
       // R4-03: a door that adds to a service with an open draft says so: the earlier changes stay in Your changes, never merged silently
       const before = sentences.length;
       const it = palette.find((p) => p.offering === a);
-      if (it) { place(it); if (before) say(`Added ${a} to your draft of ${scope}, which already held ${plural(before, 'change')} from before: they are all under Your changes. Discard it to start from what is published.`); }
+      // R6-10: each edit is held once: a second add of what the draft already holds adds nothing, and says so
+      if (it) { place(it); const now = sentences.length; if (before && now === before) say(`Your draft of ${scope} already holds ${a}: nothing was added. It is under Your changes, ${plural(now, 'change')} in all.`); else if (before) say(`Added ${a} to your draft of ${scope}, which already held ${plural(before, 'change')} from before: ${plural(now, 'change')} in all, under Your changes. Discard it to start from what is published.`); }
       else say(`${a} is not in the catalog you can add from: pick something from the list on the left.`);
     });
   });
@@ -1007,12 +1024,17 @@
     if ((e.key === 'Delete' || e.key === 'Backspace') && sel && can) { e.preventDefault(); const n = node(c, sel); if (n) removeBlock(n); else dropEdge(sel); }
   }
   // the one way a block is removed (Remove, Delete): with its connections, all brought back by one Undo, and it says so
+  // R6-10 (RC46): removing the new service itself throws its whole draft away, through the one removal of a draft (10 s
+  // Undo, a waiting proposal named); any other block goes with the same 10 s Undo, which puts the drawing back as it was
   function removeBlock(n: CNode) {
     if (n.pub || n.tmpl) { say(`${n.name} is published, so it stays: select one of its connections and remove it with Remove connection.`); return; }
+    if (n.id === me?.id) { const s = scope; removeDraft('canvas', c.id ?? '', s, () => { scope = s; reopen(env, s); }); sel = ''; probe.reset(); scope = ''; reopen(env, ''); return; }
     const to = [...new Set(c.edges.filter((e) => e.from === n.id || e.to === n.id).map((e) => (e.from === n.id ? e.to : e.from)).map((id) => (id === 'env' ? env : node(c, id)?.name ?? '')).filter(Boolean))];
+    const before = JSON.stringify($state.snapshot(c));
     // the last check's answer about the block that is gone is stale at once: it clears, and the next check answers anew
     edit(() => removeNode(c, n.id)); sel = ''; probe.reset();
     say(`Removed ${n.name}${to.length ? ` and its connection${to.length > 1 ? 's' : ''} to ${andList(to)}` : ''}. Undo brings ${to.length ? 'them' : 'it'} back.`);
+    toastAct(`Remove ${n.name} from your draft`, `block-remove:${n.id}`, { undo: async () => edit(() => { c = JSON.parse(before); }) });
   }
   function roomKey(e: KeyboardEvent) {
     if ((e.metaKey || e.ctrlKey) && e.key === 'z') { e.preventDefault(); back(); }
@@ -1239,7 +1261,8 @@
   const pickItem = (id: string) => { sel = id; if (c.edges.some((e) => e.id === id)) selE(); };
   // Produces shows only once the plan lists objects (cold test 3 M6): a hidden tab falls back to Settings
   $effect(() => { if (tab === 'produces' && selN && !renderOf(selN).length) tab = 'settings'; });
-  function dropEdge(eid: string) { const e = c.edges.find((x) => x.id === eid); if (!e) return; edit(() => removeEdge(c, eid)); sel = ''; say(`Removed the connection ${node(c, e.from)?.name} ${EDGE_WORDS[e.kind]} ${e.to === 'env' ? env : node(c, e.to)?.name}; both blocks stay.`); }
+  // R6-10: a connection goes with the same 10 s Undo every removal offers
+  function dropEdge(eid: string) { const e = c.edges.find((x) => x.id === eid); if (!e) return; const before = JSON.stringify($state.snapshot(c)); edit(() => removeEdge(c, eid)); sel = ''; const said = `Removed the connection ${node(c, e.from)?.name} ${EDGE_WORDS[e.kind]} ${e.to === 'env' ? env : node(c, e.to)?.name}; both blocks stay.`; say(said); toastAct(`Remove the connection from your draft`, `edge-remove:${eid}`, { undo: async () => edit(() => { c = JSON.parse(before); }) }); }
   const selOff = $derived(selN?.kind === 'offering' ? offs.find((o) => o.n === selN.offering) : undefined);
   const renderOf = (n: CNode) => probe.plans.filter((p) => p.c.name === (n.kind === 'service' ? n.name : node(c, ownerOf(c, n.id) ?? '')?.name)).flatMap((p) => p.plan?.render ?? []);
   // a block with nothing to produce has no Produces tab: selecting it after one that had shows its Settings, never no tab

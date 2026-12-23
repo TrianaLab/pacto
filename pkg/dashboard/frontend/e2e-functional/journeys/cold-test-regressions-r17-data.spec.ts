@@ -8,7 +8,7 @@ const ready = (page: Page) => expect(view(page).locator(`.cb-room .iso-n[data-na
 
 test.describe('cold test round 17: outside prerequisites, verification and data', () => {
   test.skip(LIVE, 'the builder journeys publish into the browser demo\'s tab');
-  test.beforeEach(async ({ page }) => { await page.addInitScript(() => localStorage.removeItem('pacto-canvas-draft')); });
+  test.beforeEach(async ({ page }) => { await page.addInitScript(() => Object.keys(localStorage).filter((k) => k.startsWith('pacto.draft:canvas:')).forEach((k) => localStorage.removeItem(k))); });
 
   test('[UC-SERVICE-BUILD] edge: r17 B2 a route through a gateway that does not run and has no certificate for the address is a finding on Review, the approve dialog, the service page and its Uses row', async ({ page }) => {
     test.setTimeout(300_000);

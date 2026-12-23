@@ -123,7 +123,7 @@ function ALLOW_LIST(): Record<string, Entry> {
     'views/arrives/ViewRepo.svelte': ['flows', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/arrives/ViewSettings.svelte': ['flows', 'reads the raw client; moves onto the data/ selector of its fact; decides a permission itself; reads the one permission selector (kit/acting.ts)', ['raw', 'perm']],
     'views/arrives/ViewVuln.svelte': ['flows', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
-    'views/arrives/canvas.ts': ['builder', 'reads the raw client; moves onto the data/ selector of its fact; keeps the canvas draft outside data/draftStore.ts (draftStore kind canvas, R5-14)', ['raw', 'draft']],
+    'views/arrives/canvas.ts': ['builder', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/arrives/index.ts': ['flows', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/arrives/review.ts': ['builder', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/changes/AggDiff.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],

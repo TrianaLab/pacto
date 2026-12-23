@@ -52,7 +52,7 @@ const ready = async (page: Page) => { await expect(named(page, SVC)).toBeVisible
 
 test.describe('UC-SERVICE-BUILD', () => {
   test.skip(LIVE, 'the builder journeys publish into the browser demo\'s tab');
-  test.beforeEach(async ({ page }) => { await page.addInitScript(() => localStorage.removeItem('pacto-canvas-draft')); });
+  test.beforeEach(async ({ page }) => { await page.addInitScript(() => Object.keys(localStorage).filter((k) => k.startsWith('pacto.draft:canvas:')).forEach((k) => localStorage.removeItem(k))); });
 
   test('[UC-SERVICE-BUILD] happy: from the service page, Edit adds PostgreSQL, shows what the app receives and publishes in one review', async ({ page }) => {
     await open(page, `#/services/${SVC}`);
@@ -453,10 +453,10 @@ test.describe('UC-SERVICE-BUILD', () => {
     const gp = view(page).locator('[data-cb-start="golden-path"]').first();
     await expect(gp).toBeVisible();
     await c.click(gp);
-    await expect(view(page).locator('h1'), 'the new service is the one it builds').toHaveText(/^Editing /);
+    await expect(view(page).locator('h1'), 'the new service is the one it builds').toHaveText(/^New service /);
     await view(page).locator('[name="svc.name"]').fill('e2e-gp-svc'); await view(page).locator('[name="svc.name"]').press('Tab');
     await view(page).locator('[name="svc.owner"]').selectOption('payments', { force: true }); // U04: picked from the known teams
-    await expect(view(page).locator('h1')).toHaveText('Editing e2e-gp-svc');
+    await expect(view(page).locator('h1')).toHaveText('New service e2e-gp-svc');
     await c.click(view(page).locator('[data-cf-review]'));
     const d = page.locator('[data-cf-drawer]');
     await expect(d).toContainText('Create service e2e-gp-svc from a golden path');

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { send } from '../../data/write.ts';
+  import { removeDraft } from '../../data/facts.ts';
   // The sticky 'N unsaved changes' bar on every Build page (#600 M16 phase 9): the shared platform map draft that the
   // Path to production panels edit, opened in the Review and publish drawer (ChangeFlow). It plans the draft's gate blocks,
   // then the platform map (ladder/platform-map) and every placement its environments write, and publishes exactly what it
@@ -72,7 +73,10 @@
   const asked = (s: string, ok: boolean) => { said = s; if (ok && d) { edAsked($state.snapshot(d) as EdDraft); code = null; askedN++; flow.reset(); } };
   // the edits not yet asked for, which the bar counts; the review and the ask list every change of the draft
   const pending = $derived.by(() => { void askedN; return map && d ? edPending(map, d).length + (code != null ? 1 : 0) : 0; });
-  const discard = () => { if (!map) return; edSave(null); code = null; const x = edFrom(map); if (draft && onedit) onedit(x); else own = x; flow.reset(); };
+  // R6-10 (RC46): Discard is the one removal of a draft (data/facts removeDraft): 10 s Undo puts the draft back whole, and
+  // a proposal of it that still waits is named
+  const show = (x: EdDraft) => { if (draft && onedit) onedit(x); else own = x; };
+  const discard = () => { if (!map) return; const m = map; removeDraft('platform-map', 'platform', 'the platform map', () => show(edLoad(m))); edSave(null); code = null; show(edFrom(map)); flow.reset(); };
   const sentences = $derived([...(code != null ? ['Publish the platform map as typed in Code'] : []), ...diff, ...goneEnvs.map((x) => `${x.stages ? `Retires ${plural(x.stages, 'Stage')} into ${x.r.name}` : `Retires the Stages into ${x.r.name}, if any`}${offs?.[x.r.name] ? `, releasing the environment offering ${offs[x.r.name]}` : ''}`), ...gone.map((p) => `Remove placement ${p} once the map publishes`)].map((text) => ({ text })));
 </script>
 

@@ -45,6 +45,9 @@ describe('agent drafts in Needs you', () => {
     expect(draftHref({ kind: 'service', name: 'payout-notify', origin: 'http-service' })).toBe('#/build');
     const { draftTitle } = await import('../draftWords.ts');
     expect(draftTitle({ kind: 'service', name: 'payout-notify', origin: 'http-service' })).toBe('New service payout-notify from the golden path http-service');
+    // R6-10: a gate edit is never "New ladder platform-map": the platform map is one, and the gate is named
+    expect(draftTitle({ kind: 'ladder', name: 'platform-map', fields: ['values.ladders'] })).toBe('Change the platform map');
+    expect(draftTitle({ kind: 'ladder', name: 'platform-map', fields: ['values.ladders.default.gates'] })).toBe('Change the gates of the platform map');
     expect(draftKindsAt('#/settings').sort()).toEqual(['agent-access', 'settings']);
     expect(draftKindsAt('#/sources')).toEqual(['source']);
     expect(draftKindsAt('#/build')).toEqual([]);

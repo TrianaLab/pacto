@@ -243,29 +243,31 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(loadCanvas('prod')).toMatchObject({ env: 'prod', id: loadCanvas('dev').id });
     expect(loadCanvas('prod').nodes.map((n) => n.name)).toEqual(['a']);
     // kept where a new tab or a browser opened again reads it, as the publishes are
-    expect(sessionStorage.getItem('pacto-canvas-draft')).toBeNull();
-    expect(JSON.parse(localStorage.getItem('pacto-canvas-draft')!)).toHaveProperty(loadCanvas('dev').id!);
+    // R5-14 (RC46): in the one draft store, kind canvas, filed under its id with the service it edits as its object
+    expect(sessionStorage.length).toBe(0);
+    expect(localStorage.getItem(`pacto.draft:canvas:${loadCanvas('dev').id}`)).not.toBeNull();
+    expect(JSON.parse(localStorage.getItem(`pacto.draft:canvas:${loadCanvas('dev').id}`)!).target.kind).toBe('service');
     expect(loadCanvas('dev', 'other').nodes, 'another service starts empty').toEqual([]);
     saveCanvas({ ...empty(), id: loadCanvas('dev').id });
-    expect(localStorage.getItem('pacto-canvas-draft')).toBeNull();
+    expect(Object.keys(localStorage).filter((k) => k.startsWith('pacto.draft:canvas:'))).toEqual([]);
     localStorage.setItem('pacto-canvas-draft', '{nope');
     expect(loadCanvas('dev').nodes).toEqual([]);
     saveCanvas(null);
   });
 
   it('U29: with no service named nothing is resumed on its own, and each unfinished new service is offered to continue', () => {
-    localStorage.removeItem('pacto-canvas-draft');
+    localStorage.clear();
     const n = loadCanvas('dev', 'refund-notes', 'a');
     n.nodes.push({ id: 'new:refund-notes', kind: 'service', name: 'refund-notes', start: { k: 'scratch' } } as never); saveCanvas(n);
     expect(loadCanvas('dev', '', 'a').nodes, 'Build a service opens on Which service?').toEqual([]);
     expect(newDrafts('a')).toEqual(['refund-notes']);
     expect(newDrafts('b'), 'another person sees none of it').toEqual([]);
     expect(loadCanvas('dev', 'refund-notes', 'a').nodes.map((x) => x.name), 'Continue opens it').toEqual(['refund-notes']);
-    localStorage.removeItem('pacto-canvas-draft');
+    localStorage.clear();
   });
 
   it('keeps each person\'s draft apart: another person in this browser opens their own, never the first one\'s changes (cold test 8 C3)', () => {
-    localStorage.removeItem('pacto-canvas-draft');
+    localStorage.clear();
     const a = loadCanvas('dev', 'svc', 'alice@example.com'); svc(a, 'cache'); saveCanvas(a);
     expect(loadCanvas('dev', 'svc', 'alice@example.com')).toMatchObject({ id: a.id, by: 'alice@example.com' });
     const p = loadCanvas('dev', 'svc', 'pat@example.com');
@@ -276,11 +278,11 @@ describe('the canvas model (#452 Lane M)', () => {
     // a draft kept before drafts named their person is taken by whoever opens it
     localStorage.setItem('pacto-canvas-draft', JSON.stringify({ old: { id: 'old', env: 'dev', scope: 'svc', nodes: a.nodes, edges: [] } }));
     expect(loadCanvas('dev', 'svc', 'carol@example.com')).toMatchObject({ id: 'old', by: 'carol@example.com' });
-    localStorage.removeItem('pacto-canvas-draft');
+    localStorage.clear();
   });
 
   it('keeps each draft apart, so a refresh, an environment switch or a rename never writes over another (cold test 1 B7)', () => {
-    localStorage.removeItem('pacto-canvas-draft');
+    localStorage.clear();
     // a new service started at Build a service: its draft is filed under its own id
     const mine = loadCanvas('dev', '');
     const n = addNode(mine, { kind: 'service', name: 'svc', start: { k: 'scratch' }, owner: '' });
@@ -306,7 +308,7 @@ describe('the canvas model (#452 Lane M)', () => {
     saveCanvas({ ...pub, nodes: [], edges: [] });
     expect(loadCanvas('dev', 'invoices').nodes).toEqual([]);
     expect(loadCanvas('dev', 'payments').nodes, 'the other draft is untouched').toHaveLength(1);
-    localStorage.removeItem('pacto-canvas-draft');
+    localStorage.clear();
   });
 
   it('lists every catalog offering and golden path, grouped, and says which are not offered yet', () => {
@@ -1209,7 +1211,7 @@ describe('cold test 17 B2: the route row reads its open findings', () => {
 // published version, refused in a tab another tab published it from, and never left behind by a door's untouched start
 import { pendingOf, draftMoved, seqOf, rebase, waitingDraft, templateFiles } from './canvas.ts';
 describe('RC46 draft keyed to its base revision (V02)', () => {
-  beforeEach(() => localStorage.removeItem('pacto-canvas-draft'));
+  beforeEach(() => localStorage.clear());
   it('clears the draft once publishing leaves nothing unpublished, and keeps it while something is', () => {
     const c = loadCanvas('dev', 'pay', 'a'); const s = svc(c, 'pay'); const o = offering(c, 'cache');
     c.edges.push({ id: 'e1', kind: 'claim', from: s.id, to: o.id });
@@ -1219,7 +1221,7 @@ describe('RC46 draft keyed to its base revision (V02)', () => {
     markPublished(c, []);
     expect(pendingOf(c), 'everything published').toBe(false);
     saveCanvas(c);
-    expect(localStorage.getItem('pacto-canvas-draft'), 'publishing clears the draft').toBeNull();
+    expect(Object.keys(localStorage).filter((k) => k.startsWith('pacto.draft:canvas:')), 'publishing clears the draft').toEqual([]);
     expect(waitingDraft('pay', 'a')).toBeNull();
   });
   it('a stale tab is refused: the draft another tab published or changed is never published twice', () => {
@@ -1240,7 +1242,7 @@ describe('RC46 draft keyed to its base revision (V02)', () => {
   it('a door\'s start the person never changed is no draft: a visit leaves none behind and offers none to continue', () => {
     const c = loadCanvas('dev', '', 'a'); addNode(c, { kind: 'service', name: 'payments-http-service', start: { k: 'golden-path', ref: 'oci://r/http-service', gp: 'http-service' } }); c.scope = 'payments-http-service';
     c.untouched = true; saveCanvas(c);
-    expect(localStorage.getItem('pacto-canvas-draft')).toBeNull();
+    expect(Object.keys(localStorage).filter((k) => k.startsWith('pacto.draft:canvas:'))).toEqual([]);
     expect(newDrafts('a')).toEqual([]);
     delete c.untouched; saveCanvas(c);
     expect(newDrafts('a'), 'the first change of the person keeps it').toEqual(['payments-http-service']);

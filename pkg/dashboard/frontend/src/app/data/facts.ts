@@ -45,13 +45,14 @@ export async function draftsAsked(kind: string, name = ''): Promise<AskedDraft[]
 // Answers what the toast said, so a caller shows nothing of its own.
 import { clear as clearDraft, restore as restoreDraft, DRAFT_KINDS } from './draftStore.ts';
 import { toastAct } from '../kit/acting.ts';
-export function removeDraft(kind: string, name: string, label = name): string {
+// undone: what the caller draws again once Undo put the draft back (a builder holding it in the page, R6-10)
+export function removeDraft(kind: string, name: string, label = name, undone?: () => void): string {
   const r = readDraft(kind, name);
   if (!r) return '';
   const target = r.target ?? DRAFT_KINDS[kind]?.(name, r.value) ?? { kind, name };
   const waits = pendingOf(`${target.kind}:${target.name}`).find((p) => p.state === 'waits');
   clearDraft(kind, name);
-  const said = `Removed the draft of ${label}.${waits ? ` Its proposal still waits: ${pendingSaid(waits)}; withdraw it where it waits.` : ''}`;
-  toastAct(said, `draft-remove:${kind}:${name}`, { undo: async () => { restoreDraft(r); } });
+  const said = `Removed the draft of ${label}.${waits ? ` Its proposal still waits: ${pendingSaid(waits)}; withdraw it where it waits.` : r.proposal ? ' Its proposal still waits under Pending drafts; withdraw it there.' : ''}`;
+  toastAct(said, `draft-remove:${kind}:${name}`, { undo: async () => { restoreDraft(r); undone?.(); } });
   return said;
 }

@@ -76,6 +76,9 @@ describe('facts: a draft is removed only through the one removal (RC46)', () => 
     vi.spyOn(api, 'blockDraftAsk').mockResolvedValue({ id: 'd9', kind: t.kind, name: t.name } as never);
     vi.spyOn(api, 'blockDrafts').mockResolvedValue({ drafts: [{ id: 'd9', kind: t.kind, name: t.name }] } as never);
     await write('blockDraftAsk', { kind: t.kind, name: t.name } as never);
+    // R6-10: a kind the proposal now holds left this browser on the ask; an edit made after it is a new draft, whose
+    // removal still names the proposal that waits
+    if (drafts.ASK_EFFECT[kind] === 'sent') { expect(drafts.read(kind, 'x')).toBeNull(); drafts.save(kind, 'x', { name: 'x', items: ['a'] }, { rev: 'r1' }); }
     const said = removeDraft(kind, 'x');
     expect(drafts.read(kind, 'x')).toBeNull();
     expect(said).toMatch(/still waits/);
