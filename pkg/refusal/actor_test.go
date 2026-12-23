@@ -82,3 +82,22 @@ func TestUnreadableNextIsOneRecord(t *testing.T) {
 		}
 	}
 }
+
+// TestUnreadableNextNamesTheKind keeps a kind filter on both surfaces, so
+// the listing a person runs is the one the agent calls.
+func TestUnreadableNextNamesTheKind(t *testing.T) {
+	cli, mcp := UnreadableNext("reg.io/acme", "gate")
+	if !strings.Contains(cli, "--kind gate") || !strings.Contains(mcp, `"kind":"gate"`) {
+		t.Fatalf("the kind is lost: %q / %q", cli, mcp)
+	}
+}
+
+// TestCorrectsIsTheOneSetter pins the corrected call: both surfaces set,
+// marked corrected, and the agent form derived from the CLI step.
+func TestCorrectsIsTheOneSetter(t *testing.T) {
+	cli, mcp := "pacto block publish x", `pacto_block_publish {"ref":"x"}`
+	r := New(RegistryUnreadable, "registry", "down").Corrects(cli, mcp)
+	if r.CLI != Redact(cli) || r.MCP != Redact(mcp) || r.Agent != AgentStep(cli) || !r.Corrected {
+		t.Fatalf("Corrects set %+v", r)
+	}
+}
