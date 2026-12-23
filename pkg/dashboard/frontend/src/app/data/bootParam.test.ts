@@ -59,6 +59,7 @@ describe('demoState', () => {
     [{ search: '?fail=1', hash: '#/' }, 'error'],
     [{ search: '?state=fail', hash: '#/' }, 'error'],
     [{ search: '?fixture=long', hash: '#/' }, 'long'],
+    [{ search: '?demo=error', hash: '#/' }, 'error'],
     [{ search: '', hash: '#/' }, ''],
   ];
   it.each(STATES)('%o is %s', (loc, want) => {
@@ -70,6 +71,14 @@ describe('demoState', () => {
     expect(BOOT).toMatch(/\["empty", "loading", "error"\]\.indexOf\(DEMO_STATE\)/);
     expect(BOOT).toMatch(/DEMO_STATE === "restricted" \? "val"/);
     expect(BOOT).toMatch(/DEMO_STATE === "stopped"/);
+  });
+  // R7-32: a tab that ran a story keeps it in sessionStorage; a state asked on a bare address opens that state, never the story
+  it('a state or a scale on the address opens the dashboard, not the story the tab resumed', () => {
+    const fn = BOOT.match(/function bootParam\(name\) \{[\s\S]*?\n  \}/)![0];
+    const sm = BOOT.match(/var storyMode = \(function \(\) \{[\s\S]*?\n  \}\)\(\);/)![0];
+    const story = (search: string) => runInNewContext(`${fn}; ${sm}; storyMode`, { window: { location: { search, hash: '' }, sessionStorage: { getItem: () => '{"frame":"see"}' } }, URLSearchParams });
+    expect(story(''), 'a bare address resumes the story').toBe(true);
+    for (const q of ['?empty=1', '?fixture=long', '?demo=error', '?state=empty', '?scale=10']) expect(story(q), q).toBe(false);
   });
   it('the README documents every state', () => {
     const readme = readFileSync(join(__dirname, '../../../../../../examples/demo/README.md'), 'utf8');

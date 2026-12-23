@@ -9,10 +9,10 @@ export function bootParam(name: string, loc: { search: string; hash: string } = 
 }
 
 // demoState (R6-39, RC72): the demo state the address opens, the same rule as boot.js demoState: ?state=<name> (empty,
-// loading, error, large, long, restricted, stopped), or the older spellings ?empty=1, ?fail=1 and ?fixture=long.
+// loading, error, large, long, restricted, stopped), or the older spellings ?demo=<name>, ?empty=1, ?fail=1 and ?fixture=long.
 export const DEMO_STATES = ['empty', 'loading', 'error', 'large', 'long', 'restricted', 'stopped'] as const;
 export function demoState(loc: { search: string; hash: string } = location): string {
-  const s = bootParam('state', loc);
+  const s = bootParam('state', loc) ?? bootParam('demo', loc);
   if (s === 'fail') return 'error';
   if (s) return s;
   if (bootParam('empty', loc) !== null) return 'empty';
