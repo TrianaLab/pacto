@@ -27,3 +27,9 @@ it('the producers have one home', () => {
   const hosts = all.filter(([, s]) => /Producers\.svelte/.test(s)).map(([f]) => f);
   expect(hosts).toEqual(['app/views/arrives/BuildCatalog.svelte']);
 });
+
+// R4-40: a separator is never part of a link, so no underline runs under a dot ('· back to your team')
+it('no link text starts or ends with a separator', () => {
+  const bad = all.flatMap(([f, s]) => [...s.matchAll(/<a\b[^>]*>\s*[·|]|[·|]\s*<\/a>/g)].map((m) => `${f}: ${m[0].slice(-30)}`));
+  expect(bad).toEqual([]);
+});
