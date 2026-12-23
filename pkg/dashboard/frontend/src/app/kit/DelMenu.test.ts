@@ -123,7 +123,7 @@ describe('kit DelMenu without the right (#600 M16 phase 4)', () => {
     g.querySelector<HTMLButtonElement>('.ovm-ask')!.click();
     await settle();
     expect(ask).toHaveBeenCalledWith(removal('offering', 'postgresql', 'Retire', '1.0.0'));
-    expect(g.textContent).toContain("It waits in the platform team's Review.");
+    await vi.waitFor(() => expect(g.textContent).toContain("It waits in the platform team's Review.")); // the ask answers after a busy runner's settle
   });
   it('r4 B4: retiring a service version says it removes the service when it is the only version, before the confirm', async () => {
     vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', intentDigest: 'sha256:i', declarations: 'x', refusals: [] } as never);
