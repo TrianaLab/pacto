@@ -30,7 +30,9 @@ const keepScale = (w: number, h: number, cur: readonly number[], v: readonly num
 // and moves. null: frame v whole.
 export const grown = (w: number, h: number, cur: readonly number[], v: readonly number[]) => {
   const f = Math.min(EDIT_MIN, scaleIn(w, h, cur));
-  return scaleIn(w, h, v) < f ? keepScale(w, h, cur, v, f) : null;
+  // RC39: a drawing that still fits whole at FIT_MIN is shown whole (null: the caller frames it), never kept cut at the edge
+  const sv = scaleIn(w, h, v);
+  return sv < f && sv * 0.92 < FIT_MIN ? keepScale(w, h, cur, v, f) : null;
 };
 // cold test 14 M2, the edit camera after each draft change: the whole drawing inside the stage, centred. The scale stays
 // where it was (cur, px per unit) while the drawing fits at it, so a publish never shrinks or blows up the drawing; else
