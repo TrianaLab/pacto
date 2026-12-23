@@ -383,7 +383,10 @@ test.describe('UC-REPO-BADGE', () => {
     // the server serves no CI caller text: the fold names the caller and gives pacto ci init, which writes it
     await expect(view(page).locator('#r-ci summary').first()).toContainText('CI connection'); await expect(view(page).locator('#r-ci')).toContainText('pacto ci init');
     // its runs on the retired pacto-actions fill more than a page of 20: the pager pages them
-    await expect(view(page).locator('#r-runs summary')).toContainText('Publish and CI runs');
+    await expect(view(page).locator('#r-runs summary').first()).toContainText('Publish and CI runs');
+    // R5-23 (RC40): the runs are drawn as one mark each first, each leading to its record; the rows are behind Show as a list
+    await expect(view(page).locator('#r-runs [data-run-strip] a[href^="#/metrics/runs"]').first()).toBeVisible();
+    await view(page).locator('#r-runs [data-run-list] summary').click();
     // a run row leads to its record in Metrics; the external CI run is a secondary link in a new tab
     await expect(view(page).locator('#r-runs li .k a[href^="#/metrics/runs"]').first()).toBeVisible();
     await expect(view(page).locator('#r-runs a[target="_blank"]', { hasText: 'CI run' }).first()).toHaveAttribute('rel', /noopener/);
