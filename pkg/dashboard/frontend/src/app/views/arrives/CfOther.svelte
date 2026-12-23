@@ -57,7 +57,7 @@
   const rungs = $derived(map?.rungs.map((r) => r.name) ?? []);
   // R6-13 (RC64): one meaning for no environment chosen, said alike by the review, the side card and step 2: the grant
   // leaves environments out, so it acts wherever its tools reach
-  const envSaid = $derived(d.envs.join(', ') || 'not limited: it may act in every environment');
+  const envSaid = $derived(d.envs.join(', ') || 'every environment, not limited to any');
   const suggested = $derived(`agents-${d.mode === 'propose' ? 'propose' : 'read-only'}`);
   const nm = $derived(valueOr(d.name, suggested));
 

@@ -54,7 +54,7 @@ for (const envs of [[], ['test']]) {
     const p = await put(4);
     const rail = p.rail as unknown as { creates: string[]; avail: string };
     const review = document.querySelector('.cf-sents')!.textContent!;
-    const said = envs.length ? envs.join(', ') : 'not limited: it may act in every environment';
+    const said = envs.length ? envs.join(', ') : 'every environment, not limited to any';
     expect(review).toContain(`Environments: ${said}`);
     expect(rail.creates).toContain(`Acts in ${said}`);
     expect(rail.avail).toBe(said);
