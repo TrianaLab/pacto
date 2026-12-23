@@ -141,8 +141,9 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(picker).toHaveCount(0);
     await expect(view(page).locator('[data-cb-msg]')).toContainText('Nothing was added');
     await expect(view(page).locator('[data-cb-changes] li', { hasText: 'certificate' })).toHaveCount(0);
-    // asked again, the picker works by keyboard: the likeliest choice has the focus, Enter places it there
-    await pal(page, 'certificate');
+    // asked again, the picker works by keyboard: the likeliest choice has the focus, Enter places it there (the search is
+    // not cleared first: clearing it takes the focus back to the search box)
+    await view(page).locator('[data-cb-pq]').fill('certificate'); await view(page).locator('[data-cb-pal="off:certificate"]').click();
     await expect(picker.locator('[data-cb-choice="postgresql"]')).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(picker).toHaveCount(0);
