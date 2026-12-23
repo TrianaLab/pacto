@@ -80,14 +80,14 @@ var httpBudgets = []httpBudget{
 	{"get-stats-records", 250_000, 300, 900, func(scaleKeys) string { return "/api/stats/records?metric=clear" }},
 	// The entity pages' reads the x100 stress leg drew past its budget (round 6): a repository's page, a team's
 	// repositories and Metrics strip, a service's error budget and its run records strip.
-	{"fleet-repository-lookup", 250_000, 300, 900, func(k scaleKeys) string {
+	{"fleet-entities", 250_000, 300, 900, func(k scaleKeys) string {
 		return "/api/fleet/entities?kinds=repository&limit=50&name=" + url.QueryEscape(k.repo)
 	}},
-	{"fleet-repository-detail", 250_000, 300, 900, func(k scaleKeys) string { return "/api/fleet/entities/repository?key=" + url.QueryEscape(k.repo) }},
-	{"fleet-owner-repositories", 250_000, 300, 900, func(k scaleKeys) string {
+	{"fleet-entity-detail", 250_000, 300, 900, func(k scaleKeys) string { return "/api/fleet/entities/repository?key=" + url.QueryEscape(k.repo) }},
+	{"fleet-entities", 250_000, 300, 900, func(k scaleKeys) string {
 		return "/api/fleet/entities?kinds=repository&limit=30&ownerKey=" + url.QueryEscape(k.owner)
 	}},
-	{"fleet-service-error-budget", 250_000, 300, 900, func(k scaleKeys) string {
+	{"fleet-service-detail", 250_000, 300, 900, func(k scaleKeys) string {
 		return "/api/fleet/service?errorBudget=true&key=" + url.QueryEscape(k.service)
 	}},
 	{"get-stats-records", 250_000, 300, 900, func(k scaleKeys) string {

@@ -362,9 +362,9 @@ crud:
       api: block-publish
       mcp: pacto_block_publish
       cli: block publish
-      # what Pacto found opens the one Declare dialog, which plans and then signs or saves a draft
-      dashboard: {route: "#/build/new?goal=golden-path&step=1", file: kit/Declare.svelte, marker: "data-declare-go"}
-      journey: "e2e-functional/journeys/gaps.spec.ts: ['golden-path', 'golden path']"
+      # a template Pacto found is saved through the wizard's one Review and publish (R5-04), which plans and then signs
+      dashboard: {route: "#/build/new?goal=golden-path&step=1", file: kit/ChangeFlow.svelte, marker: "data-cf-publish"}
+      journey: "e2e-functional/journeys/offerings.spec.ts: offering a found template asks for a fresh sign-in before it signs, then ends signed"
     read:
       api: fleet-entity-detail
       mcp: pacto_fleet_entity
