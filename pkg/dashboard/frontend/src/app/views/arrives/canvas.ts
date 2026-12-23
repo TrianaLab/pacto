@@ -761,9 +761,12 @@ export function changeCount(d: Pick<Canvas, 'nodes' | 'edges' | 'gone' | 'avail'
 // under Not available to you there), so it never offers what the catalog says you cannot have
 export const NOT_YOURS = 'not available to you: ask its team for access from its Offerings page';
 export type PaletteItem = { key: string; label: string; group: string; model: string; offering?: string; gp?: Gp; muted?: string; words?: string; sum?: string };
-export function paletteOf(offs: readonly Off[], gps: readonly Gp[]): PaletteItem[] {
+// waiting (R7-08, RC03): offerings a proposal still waits to publish, by name with why: the Add list shows each muted with
+// its reason (Show not offered here), never leaves out what Offerings lists as waiting
+export function paletteOf(offs: readonly Off[], gps: readonly Gp[], waiting: ReadonlyMap<string, string> = new Map()): PaletteItem[] {
   const out: PaletteItem[] = offs.map((o) => { const model = offModel(o, o.n), group = groupOf(o); return { key: `off:${o.n}`, label: o.n, sum: o.summary, group, model, offering: o.n, words: [o.n, group, o.fam, o.cat, o.summary, SYN[model], SYN[o.n]].filter(Boolean).join(' ').toLowerCase(), ...(o.prov === 'inferred' ? { muted: 'not offered yet' } : o.requestable === false ? { muted: NOT_YOURS } : {}) }; });
   for (const g of gps) out.push({ key: `gp:${g.n}`, label: g.n, sum: g.summary, group: 'Golden paths', model: 'service', gp: g, ...(g.prov === 'inferred' ? { muted: 'not accepted yet' } : {}) });
+  for (const [n, why] of waiting) if (!offs.some((o) => o.n === n)) out.push({ key: `wait:${n}`, label: n, group: 'Waiting for review', model: 'offering', muted: `proposed: it ${why}`, words: `${n} waiting proposed` });
   return out.sort((a, b) => a.group.localeCompare(b.group) || a.label.localeCompare(b.label));
 }
 // the Add list's "attaches" tag in plain words: what attaching means and what the attachable goes on ('' when it does not)

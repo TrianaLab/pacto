@@ -59,3 +59,27 @@ describe('kit Act', () => {
     expect(d.querySelector(`[id="${a.getAttribute('aria-describedby')}"]`)!.textContent).toMatch(/^Fix this/);
   });
 });
+
+// R7-12: the builder's Try pointed at a shared reason (cf-why) that no control drew, so its aria-describedby dangled
+describe('kit Act: a shared reason is never a dangling reference (R7-12)', () => {
+  it('points at the shared reason while another control draws it, and says it itself when none does', async () => {
+    const lone = act({ why: 'Add or change something first.', whyId: 'cf-why-x', whyShared: true, 'data-x': 'lone' });
+    await Promise.resolve(); flushSync();
+    const b = lone.querySelector<HTMLButtonElement>('button[data-x]')!;
+    const by = b.getAttribute('aria-describedby')!;
+    expect(document.getElementById(by)?.textContent, 'the reason it names is drawn').toBe('Add or change something first.');
+    const holder = act({ why: 'Add or change something first.', whyId: 'cf-why-y', 'data-x': 'holder' });
+    const shared = act({ why: 'Add or change something first.', whyId: 'cf-why-y', whyShared: true, 'data-x': 'sharer' });
+    await Promise.resolve(); flushSync();
+    expect(shared.querySelector('button')!.getAttribute('aria-describedby')).toBe('cf-why-y');
+    expect(shared.querySelector('[data-act-why]'), 'not said twice').toBeNull();
+    expect(holder.querySelector('#cf-why-y')).not.toBeNull();
+  });
+  it('no control in the app names a reason id that nothing renders (every whyShared names a whyId)', async () => {
+    const { readFileSync, readdirSync, statSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const walk = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : f.endsWith('.svelte') ? [p] : []; });
+    const bad = walk(join(__dirname, '..')).flatMap((f) => [...readFileSync(f, 'utf8').matchAll(/<Act\b[^>]*\bwhyShared=[^>]*>/g)].filter((m) => !/\bwhyId=/.test(m[0])).map(() => f));
+    expect(bad).toEqual([]);
+  });
+});

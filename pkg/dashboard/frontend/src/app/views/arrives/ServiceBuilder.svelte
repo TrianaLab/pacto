@@ -19,6 +19,8 @@
   import { mayPublish, isViewOnly, PLATFORM } from '../../data/builder/perm.ts';
   import { publishedRefs, stepPublished, stepFailed, boxTone, phaseDone, runArrived, backupKept, previewReady, resMark } from '../../data/builder/states.ts';
   import { counted, fleetServices } from '../../data/builder/counts.ts';
+  import { readPending } from '../../data/builder/drafts.ts';
+  import { waitingOfferings } from '../../data/builder/catalog.ts';
   import { VIEW_ONLY_WHY } from '../../data/changeFlow.ts';
   import ChangeFlow from '../../kit/ChangeFlow.svelte';
   import Act from '../../kit/Act.svelte';
@@ -151,6 +153,9 @@
   const usualEnv = $derived(((l) => (l ? envs.find((r) => r.id === l.path[0])?.name ?? '' : ''))([...(map?.ladders ?? [])].filter((l) => l.services > 0).sort((a, b) => b.services - a.services)[0]));
   const env = $derived(((a) => (a && (!runsIn.length || runsIn.includes(a)) ? a : ''))(qp.get('env') ?? '') || runsIn[0] || usualEnv || envs[0]?.name || '');
   // the picker lists the service's own environments; a new service, which runs nowhere yet, the platform's (cold test 2, C1)
+  // R7-18 (RC25): the picker shows one environment, but a change reaches every environment the service runs in: the header
+  // says so, never "Showing test" alone while the change goes to test and prod
+  const reachWords = $derived(nChanges && runsIn.length > 1 ? `The drawing shows ${env}; your change reaches ${andList(runsIn)}.` : '');
   const pickEnvs = $derived([...new Set([...(runsIn.length ? runsIn : envs.map((r) => r.name)), ...(env ? [env] : [])])]);
   // cold test 3 C2: the picker scopes what the drawing shows, never where a change lands, and says so in one sentence
   // r5 M13: before a service is picked there is nothing to deliver yet, so it says what to do first
@@ -546,8 +551,9 @@
   // the search takes the focus once it is drawn (the platform is read first)
   $effect(() => { if (qp.get('find') && pqEl && !once.has('find-focus')) untrack(() => { once.add('find-focus'); reveal(() => pqEl); }); });
   // ?try=1 (the service page's Try a change in a temporary environment): the same builder, saying how, with the Add
+  // (R7-18, RC25: the intent stays in the address, so a reload keeps the title and the trail "Try a change")
   // list's search in focus (Try waits for a change, so it cannot take the focus yet)
-  $effect(() => { if (qp.get('try') && pqEl && !once.has('try')) untrack(() => { once.add('try'); drop('try'); tryDoor = true; reveal(() => pqEl); }); });
+  $effect(() => { if (qp.get('try') && pqEl && !once.has('try')) untrack(() => { once.add('try'); tryDoor = true; reveal(() => pqEl); }); });
   $effect(() => {
     const a = qp.get('add'); if (!a || !me || !read || seeded !== scope || once.has('add:' + a)) return;
     untrack(() => {
@@ -555,6 +561,10 @@
       // R4-03: a door that adds to a service with an open draft says so: the earlier changes stay in Your changes, never merged silently
       const before = nChanges;
       const it = palette.find((p) => p.offering === a);
+      // R7-12 (RC02): a door's add= is checked per person and object before anything is drawn: who may not change the
+      // service, or an offering not offered here, gets the reason and no block on the drawing
+      if (!can) { say(actor().agent ? `Agents propose changes; a person adds ${a} to ${scope}.` : VIEW_ONLY_WHY); return; }
+      if (it?.muted) { say(`${a} is ${it.muted}, so it cannot be added to ${scope} yet.`); return; }
       // R6-10: each edit is held once: a second add of what the draft already holds adds nothing, and says so
       if (it) { place(it); const now = nChanges; if (before && now === before) say(`Your draft of ${scope} already holds ${a}: nothing was added. It is under Your changes, ${plural(now, 'change')} in all.`); else if (before) say(`Added ${a} to your draft of ${scope}, which already held ${plural(before, 'change')} from before: ${plural(now, 'change')} in all, under Your changes. Discard it to start from what is published.`); }
       else say(`${a} is not in the catalog you can add from: pick something from the list on the left.`);
@@ -609,7 +619,7 @@
   // C8: Route a service through a gateway: the picker says so and waits for an explicit pick
   const through = $derived(qp.get('through') ?? '');
   let pickV = $state('');
-  const mutedN = $derived(counted(paletteOf(offs, []).filter((p) => p.muted), 'offering', 'not offered here').total);
+  const mutedN = $derived(counted(palette.filter((p) => p.muted), 'offering', 'not offered here').total);
   let appEl: HTMLElement | undefined = $state();
   let top = $state(240);
   // measured again whenever the page above it changes size (a notice that leaves after the first paint), never only on
@@ -987,7 +997,10 @@
     place(it, onto); at();
   }
   // what a service can use: every offering (a golden path starts a service, at Build a service, never one added here)
-  const palette = $derived(paletteOf(offs, []));
+  // R7-08 (RC03): an offering a proposal still waits to publish is on the list, muted with why (the one drafts read)
+  let waitingOffs = $state<Map<string, string>>(new Map());
+  $effect(() => { void live.tick; void readPending().then((l) => (waitingOffs = waitingOfferings(l))); });
+  const palette = $derived(paletteOf(offs, [], waitingOffs));
   // the other services it may call or route through, placed as neighbours
   const otherSvcs = $derived(otherServicesOf(names, offs, gws, scope, c.nodes.filter((x) => x.kind === 'service').map((x) => x.name)));
   const svcs = $derived(otherSvcs.filter((x) => !pq.trim() || x.n.includes(pq.trim().toLowerCase())));
@@ -1377,7 +1390,7 @@
 <div class="cb-root" bind:this={appEl} style="--cb-top: {top}px">
 <header class="cb-head">
   <h1 class="cb-h1" title={h1}>{h1}</h1><LearnMore r={LEVELS.service} /><span class="cb-helpw"><button type="button" class="cb-help" aria-label="What is this?" aria-describedby="cb-help-t" aria-expanded={helpOn} data-cb-help onclick={() => (helpOn = !helpOn)} onblur={() => (helpOn = false)}>?</button><span class="card cb-tip" class:on={helpOn} role="tooltip" id="cb-help-t">{scope ? `${scope} in the middle, what calls it behind, what it uses in front, what it calls to its right.` : 'Pick a service to change, or start a new one.'} Add what it needs from the list on the left and connect blocks by dragging one onto another. Nothing changes until you publish: Review and publish lists every change first, and Try in a temporary environment runs it where you can open it first. The wheel scrolls the page; hold Ctrl or ⌘ with it, or use + and −, to zoom the drawing.</span></span>
-  {#if envs.length && (me || scope)}<label class="cb-envp"><span class="more" title="Showing what runs in">Showing what runs in</span><select data-cb-envsel aria-label="Showing what runs in" value={pv && mode === 'preview' ? `pv:${pv.environment}` : env} onchange={(e) => { const v = e.currentTarget.value; if (v.startsWith('pv:')) { mode = 'preview'; return; } mode = 'draft'; if (v !== env) location.hash = hereQ({ env: v }); }}>{#each pickEnvs as r (r)}<option value={r}>{r}</option>{/each}{#if pv}<!-- cold test 13 C19: the temporary environment is one entry of the picker, so the header never says test while the canvas shows it --><option value="pv:{pv.environment}" data-cb-envsel-pv>{pv.environment} (temporary)</option>{/if}</select></label><!-- cold test 17 M6: one sentence at a time, so the header never runs past its row -->{@const ew = pv && mode === 'preview' ? `The drawing shows the temporary environment ${pv.environment}.` : envWhy}<span class="more" data-cb-envwhy title={ew}>{ew}</span>{/if}
+  {#if envs.length && (me || scope)}<label class="cb-envp"><span class="more" title="Showing what runs in">Showing what runs in</span><select data-cb-envsel aria-label="Showing what runs in" value={pv && mode === 'preview' ? `pv:${pv.environment}` : env} onchange={(e) => { const v = e.currentTarget.value; if (v.startsWith('pv:')) { mode = 'preview'; return; } mode = 'draft'; if (v !== env) location.hash = hereQ({ env: v }); }}>{#each pickEnvs as r (r)}<option value={r}>{r}</option>{/each}{#if pv}<!-- cold test 13 C19: the temporary environment is one entry of the picker, so the header never says test while the canvas shows it --><option value="pv:{pv.environment}" data-cb-envsel-pv>{pv.environment} (temporary)</option>{/if}</select></label><!-- cold test 17 M6: one sentence at a time, so the header never runs past its row -->{@const ew = pv && mode === 'preview' ? `The drawing shows the temporary environment ${pv.environment}.` : reachWords || envWhy}<span class="more" data-cb-envwhy title={ew}>{ew}</span>{/if}
   <span class="cb-hsp"></span>
   <!-- one exit, whichever door opened it (cold test 5 M14): the service's page, or Build for a service not published yet -->
   {#if scope}<a class="btn sm" href={embedded || names.includes(scope) ? svcHref(scope) : origin[1]} data-cb-done="1" title="Leave editing; what you changed stays as a draft in this browser">Done</a>{/if}

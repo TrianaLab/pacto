@@ -1366,3 +1366,13 @@ describe('RC09 the declare expansion (W17)', () => {
     expect(c.nodes[0].owner).toBe('payments');
   });
 });
+
+// R7-08 (RC03): an offering a proposal still waits to publish is on the Add list, muted with why, never left out
+import { describe as d8, it as i8, expect as e8 } from 'vitest';
+d8('R7-08: the Add list shows a waiting offering', () => {
+  i8('a waiting proposal is a muted item with its reason; one already in the catalog is not added twice', () => {
+    const items = paletteOf([{ n: 'redis', key: 'k', prov: 'declared' } as never], [], new Map([['events-queue', 'waits for team platform to review it'], ['redis', 'waits']]));
+    const w = items.filter((x) => x.key.startsWith('wait:'));
+    e8(w.map((x) => [x.label, x.muted])).toEqual([['events-queue', 'proposed: it waits for team platform to review it']]);
+  });
+});
