@@ -87,10 +87,36 @@ func TestParseMissingInputIsArgumentInvalid(t *testing.T) {
 	if !isRefusal(err, refusal.ArgumentInvalid) || !strings.Contains(err.Error(), "domain") {
 		t.Fatalf("missing domain: %v", err)
 	}
+}
+
+func TestParsePlansWithoutSecretsRunRefusesThem(t *testing.T) {
 	t.Setenv("token", "")
-	_, err = Parse(doc(), []byte(schema), map[string]string{"domain": "a"})
-	if !isRefusal(err, refusal.ArgumentInvalid) || !strings.Contains(err.Error(), "token") {
-		t.Fatalf("missing secret: %v", err)
+	p, err := Parse(doc(), []byte(schema), map[string]string{"domain": "a"})
+	if err != nil || p.Inputs["token"] != "<from env token>" {
+		t.Fatalf("a planner without the secret must still plan: %v %v", err, p.Inputs)
+	}
+	ran := 0
+	r := Runner{Exec: func(context.Context, string) error { ran++; return nil }}
+	if _, err := r.Run(t.Context(), p, 1); !isRefusal(err, refusal.ArgumentInvalid) || !strings.Contains(err.Error(), "token") || ran != 0 {
+		t.Fatalf("missing secret at run time: %v, %d steps ran", err, ran)
+	}
+}
+
+func TestParseRunsOnlyBashFences(t *testing.T) {
+	for name, md := range map[string]string{
+		"yaml fence":     "1. Write values:\n\n   ```yaml\n   a: b\n   ```\n",
+		"untagged fence": "1. Run:\n\n   ```\n   ls\n   ```\n",
+		"two fences":     "1. Accept:\n\n   ```bash no-run\n   open x\n   ```\n\n   ```bash\n   rm x\n   ```\n",
+	} {
+		_, err := Parse(block.SetupDoc{Steps: md}, nil, nil)
+		if !isRefusal(err, refusal.ArgumentInvalid) || !strings.Contains(err.Error(), "step 1") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	// A fence outside the list, such as the setup check, is never a step.
+	p, err := Parse(block.SetupDoc{Steps: "1. Run:\n\n   ```bash\n   ls\n   ```\n\n## Check the setup\n\n```console\n$ ls\n```\n"}, nil, nil)
+	if err != nil || len(p.Steps) != 1 || p.Steps[0].Command != "ls" || p.Steps[0].NoRun {
+		t.Fatalf("%v %+v", err, p.Steps)
 	}
 }
 

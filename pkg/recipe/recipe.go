@@ -2,9 +2,10 @@
 // plan a person reviews, and runs it only once they confirm. It holds no
 // provider code: every command comes from the signed block's setup file.
 //
-// The setup file is a numbered list whose items each hold one fenced bash
-// block, plus an optional "## Risks" section. A fence tagged "bash no-run"
-// is a manual step: shown, never run. Any other heading ends the list, so
+// The setup file is a numbered list whose items each hold at most one
+// fenced bash block, plus an optional "## Risks" section. A fence tagged
+// "bash no-run" is a manual step: shown, never run. Any other fence, or a
+// second fence, in an item is ArgumentInvalid. Any other heading ends the list, so
 // the "## Check the setup" commands are never steps. In a command, ${NAME}
 // is an input from the block's configuration schema; a recipe uses $NAME
 // for its own shell variables.
@@ -15,6 +16,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"regexp"
 	"slices"
@@ -59,7 +61,9 @@ var (
 // Parse reads doc's steps into a plan, filling each ${NAME} from inputs or
 // the schema's default. A ${NAME} with neither, an input the schema does
 // not name, a value with shell syntax and a secret passed by value (a
-// secret comes from the environment) are ArgumentInvalid.
+// secret comes from the environment) are ArgumentInvalid. A secret stays
+// ${NAME}: Parse never reads the environment, so a planner that holds no
+// secrets can still plan, and Run checks each one is set.
 func Parse(doc block.SetupDoc, schema []byte, inputs map[string]string) (Plan, error) {
 	props, err := properties(schema)
 	if err != nil {
@@ -86,17 +90,22 @@ func Parse(doc block.SetupDoc, schema []byte, inputs map[string]string) (Plan, e
 		}
 		p.Inputs[name] = v
 	}
-	p.Steps, p.Risks = scan(doc.Steps)
+	if p.Steps, p.Risks, err = scan(doc.Steps); err != nil {
+		return Plan{}, err
+	}
 	for i := range p.Steps {
 		if p.Steps[i].Command, err = fill(p.Steps[i].Command, p.Inputs, secret); err != nil {
 			return Plan{}, err
 		}
 	}
 	for name := range secret {
-		p.Inputs[name] = "<from env " + name + ">"
+		p.Inputs[name] = fromEnv + name + ">"
 	}
 	return p, nil
 }
+
+// fromEnv opens a secret's Inputs value, "<from env NAME>".
+const fromEnv = "<from env "
 
 func invalid(path, msg string) error { return refusal.New(refusal.ArgumentInvalid, path, msg) }
 
@@ -115,15 +124,12 @@ func properties(schema []byte) (map[string]map[string]any, error) {
 }
 
 // fill replaces each ${NAME} in cmd with its input. A secret stays a
-// ${NAME} the shell reads from the environment, which must hold it.
+// ${NAME} the shell reads from the environment at run time.
 func fill(cmd string, inputs map[string]string, secret map[string]bool) (string, error) {
 	var err error
 	out := varRE.ReplaceAllStringFunc(cmd, func(m string) string {
 		name := varRE.FindStringSubmatch(m)[1]
 		if secret[name] {
-			if os.Getenv(name) == "" && err == nil {
-				err = invalid(name, "secret "+name+" is not set in the environment")
-			}
 			return m
 		}
 		v, ok := inputs[name]
@@ -136,16 +142,19 @@ func fill(cmd string, inputs map[string]string, secret map[string]bool) (string,
 }
 
 // scan splits a setup file into its numbered steps and its Risks lines.
-func scan(md string) ([]Step, []string) {
+func scan(md string) ([]Step, []string, error) {
 	var sc scanner
 	for line := range strings.SplitSeq(md, "\n") {
 		sc.line(line)
+	}
+	if sc.err != nil {
+		return nil, nil, sc.err
 	}
 	// A list item with no fence is a manual step.
 	for i := range sc.steps {
 		sc.steps[i].NoRun = sc.steps[i].NoRun || sc.steps[i].Command == ""
 	}
-	return sc.steps, sc.risks
+	return sc.steps, sc.risks, nil
 }
 
 // scanner is the state of scan between two lines.
@@ -153,8 +162,10 @@ type scanner struct {
 	steps                    []Step
 	risks                    []string
 	inList, inRisks, inFence bool
+	fenced                   bool // the current step already has its fence
 	indent                   string
 	body                     []string
+	err                      error
 }
 
 // last is the step a fence or a continuation line belongs to, nil outside
@@ -168,14 +179,22 @@ func (sc *scanner) last() *Step {
 
 func (sc *scanner) line(line string) {
 	if sc.inFence {
-		sc.fenced(line)
+		sc.inside(line)
 		return
 	}
 	t := strings.TrimSpace(line)
 	if m := fenceRE.FindStringSubmatch(line); m != nil {
 		sc.inFence, sc.indent, sc.body = true, m[1], nil
 		if s := sc.last(); s != nil {
-			s.NoRun = strings.TrimSpace(m[2]) == "bash no-run"
+			tag := strings.TrimSpace(m[2])
+			switch {
+			case tag != "bash" && tag != "bash no-run":
+				sc.fail(s, fmt.Sprintf("step %d holds a %q fence: a step runs only a bash fence, or shows a bash no-run one", s.N, tag))
+			case sc.fenced:
+				sc.fail(s, fmt.Sprintf("step %d holds a second fence: a step holds one bash fence", s.N))
+			}
+			sc.fenced = true
+			s.NoRun = tag == "bash no-run"
 		}
 		return
 	}
@@ -188,7 +207,7 @@ func (sc *scanner) line(line string) {
 			sc.risks = append(sc.risks, t)
 		}
 	case m != nil:
-		sc.inList = true
+		sc.inList, sc.fenced = true, false
 		sc.steps = append(sc.steps, Step{N: len(sc.steps) + 1, Title: m[1]})
 	case t != "":
 		if s := sc.last(); s != nil && s.Command == "" {
@@ -197,9 +216,16 @@ func (sc *scanner) line(line string) {
 	}
 }
 
-// fenced takes one line inside a fence: the body, or the closing fence that
+// fail keeps the first refusal of the setup file.
+func (sc *scanner) fail(s *Step, msg string) {
+	if sc.err == nil {
+		sc.err = invalid(fmt.Sprintf("steps[%d]", s.N), msg)
+	}
+}
+
+// inside takes one line inside a fence: the body, or the closing fence that
 // hands the body to the current step.
-func (sc *scanner) fenced(line string) {
+func (sc *scanner) inside(line string) {
 	if strings.TrimSpace(line) != "```" {
 		sc.body = append(sc.body, strings.TrimPrefix(line, sc.indent))
 		return
@@ -278,6 +304,13 @@ func (r Runner) Run(ctx context.Context, p Plan, from int) (done int, err error)
 	out := r.Out
 	if out == nil {
 		out = io.Discard
+	}
+	// Every secret is checked before the first step, so nothing is created
+	// when one is missing.
+	for _, name := range slices.Sorted(maps.Keys(p.Inputs)) {
+		if env, ok := strings.CutPrefix(p.Inputs[name], fromEnv); ok && os.Getenv(strings.TrimSuffix(env, ">")) == "" {
+			return 0, invalid(name, "secret "+name+" is not set in the environment: set it and run again")
+		}
 	}
 	pf := printer(out)
 	for _, s := range p.Steps[from-1:] {
