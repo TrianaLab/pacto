@@ -277,12 +277,21 @@ func (p Plan) Grade() string {
 func (p Plan) GradeWhy() []string {
 	var out []string
 	for _, c := range p.Diff.Changes {
-		why := c.Path + ": " + cmp.Or(c.Reason, c.Type.String())
+		why := c.Path + ": " + cmp.Or(c.Reason, c.Type.String()+gradeReason[c.Classification])
 		if c.Classification == p.Diff.Classification && len(out) < 3 && !slices.Contains(out, why) {
 			out = append(out, why)
 		}
 	}
 	return out
+}
+
+// gradeReason is why a change the classifier gave no reason of its own
+// grades as it does, so a grade never reads as a bare "added" (unified
+// audit R4-37: a defaulted field graded POTENTIAL_BREAKING with no reason).
+var gradeReason = map[diff.Classification]string{
+	diff.Breaking:          ", which breaks a consumer that relies on what it was",
+	diff.PotentialBreaking: ", which Pacto cannot prove leaves every consumer working, so a person reviews who uses it",
+	diff.NonBreaking:       ", which no consumer relies on",
 }
 
 // Approval is who publishes a plan: a person signs, an agent writes a
