@@ -156,6 +156,10 @@ export const ALIASES: Record<string, keyof typeof LEXICON> = {
   apiserver: 'apiserver', 'api server': 'apiserver', 'advise': 'whoApproves', autonomous: 'whoApproves', 'autonomy gate': 'whoApproves',
 };
 
+// The synonyms a person may search with but no screen says (W29, RC42): each is an alias of the one glossary term above,
+// and glossary-copy.test.ts fails a component whose copy uses one, so one setting or action never has two names.
+export const SYNONYMS: readonly string[] = ['break glass', 'breakglass', 'break-glass', 'autonomy gate', 'detach', 'disconnect', 'apiserver', 'rung', 'release path', 'release check'];
+
 // The words the lexicon replaces (#600 M16 phase 2). platform-words.test.ts snapshots this list, so removing a ban shows
 // up in review, and e2e/lexicon.spec.ts fails a demo route that renders one.
 export const BANNED: readonly (readonly [rule: string, re: RegExp])[] = [
