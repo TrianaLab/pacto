@@ -1,0 +1,21 @@
+// round 3 W09 (RC13): one name and one unit per metric, the same list the server lists records for
+import { it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { METRIC, metricLabel } from './metrics.ts';
+import { METRICS } from './api/ops.ts';
+
+it('names every metric the server lists records for, once, with a unit', () => {
+  const go = readFileSync(join(__dirname, '../../../../../runrecord/stats/behind.go'), 'utf8');
+  const names = JSON.parse('[' + go.match(/var MetricNames = \[\]string\{([^}]*)\}/)![1] + ']');
+  expect(Object.keys(METRIC).sort()).toEqual([...names].sort());
+  expect([...METRICS].sort()).toEqual([...names].sort());
+  const labels = Object.keys(METRIC).map((m) => metricLabel(m as never));
+  expect(new Set(labels).size, 'one figure, one name').toBe(labels.length);
+  for (const d of Object.values(METRIC)) expect(d.unit).toBeTruthy();
+});
+it('the per-view Metrics section names metrics only through the registry', () => {
+  const src = readFileSync(join(__dirname, '../kit/Metrics.svelte'), 'utf8');
+  expect(src).not.toMatch(/\[Metric, string\]\[\] = \[\[/);
+  expect(src).toMatch(/metricLabel\(/);
+});

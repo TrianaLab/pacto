@@ -14,6 +14,7 @@
   import { readObjFigure, readObjLeadTime, type Metric } from '../data/api/ops.ts';
   import { hours } from '../views/ops/ops.ts';
   import { frame } from '../data/frame.svelte.ts';
+  import { metricLabel } from '../data/metrics.ts';
   // service: the service the records name; env: one environment (a Stage page passes both); services: a group's services
   // (a team, domain, cluster or offering page counts its own, flow audit C11); label: the object's name; kind: data for a
   // data store, whose figures are its service's changes
@@ -21,11 +22,13 @@
   let { service = '', env = '', services = null, label, kind = '' }: { service?: string; env?: string; services?: string[] | null; label: string; kind?: '' | 'data' } = $props();
   const svcs = $derived(services?.join(',') ?? '');
   const WEEKS = 90 / 7;
-  const SVC: [Metric, string][] = [['promotions', 'promotions'], ['leadTime', 'typical lead time'], ['changes', 'changes checked'], ['blocked', 'stopped at the gate'], ['changeFailures', 'change failures']];
-  const ENV: [Metric, string][] = [['promotions', 'promotions'], ['leadTime', 'typical lead time'], ['held', 'waited on a person'], ['changeFailures', 'change failures']];
-  const DATA: [Metric, string][] = [['changes', 'changes checked'], ['blocked', 'stopped at the gate']];
+  // the figures that fit each object kind, named through the metric registry (data/metrics.ts: one name per metric)
+  const L = (ms: Metric[]): [Metric, string][] => ms.map((m) => [m, metricLabel(m!, true)]);
+  const SVC = L(['promotions', 'leadTime', 'changes', 'blocked', 'changeFailures']);
+  const ENV = L(['promotions', 'leadTime', 'held', 'changeFailures']);
+  const DATA = L(['changes', 'blocked']);
   // a group has no one lead time: its promotions and change failures only
-  const GROUP: [Metric, string][] = [['promotions', 'promotions'], ['changes', 'changes checked'], ['changeFailures', 'change failures']];
+  const GROUP = L(['promotions', 'changes', 'changeFailures']);
   const figs = $derived(kind === 'data' ? DATA : env ? ENV : service ? SVC : GROUP);
   // a group with no services has no records of its own: no strip, rather than the whole fleet's figures
   const on = $derived(frame.caps?.stats !== false && (services == null || services.length > 0));
