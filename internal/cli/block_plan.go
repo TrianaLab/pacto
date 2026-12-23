@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -23,6 +24,7 @@ import (
 	pactomcp "github.com/trianalab/pacto/v5/internal/mcp"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/blockdraft"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/impact"
@@ -827,6 +829,9 @@ func printEnginePlan(w io.Writer, p block.Plan, seen *app.BlockSeen) {
 	if len(p.Declarations) > 0 {
 		_, _ = fmt.Fprintf(w, "plan: %s %s\n%s", p.Kind, p.Name, p.Declarations)
 	}
+	if core := interfaceCore(p); core != "" { // the core it would publish, as pacto_block_plan's files carry it (unified audit W27)
+		_, _ = fmt.Fprintf(w, "core schema %s:\n%s\n", core, bytes.TrimRight(p.Files[core], "\n"))
+	}
 	if d, ok := p.Detail.(app.DocumentPlan); ok { // every reference added or removed (unified audit W26)
 		for _, r := range d.Adds {
 			_, _ = fmt.Fprintf(w, "adds: %s %s at %s\n", r.Kind, r.Name, r.At)
@@ -859,6 +864,22 @@ func printEnginePlan(w io.Writer, p block.Plan, seen *app.BlockSeen) {
 	if p.IntentDigest != "" {
 		_, _ = fmt.Fprintf(w, "intent: %s\n", p.IntentDigest)
 	}
+}
+
+// interfaceCore is the path of the core schema an interface plan writes,
+// "" for another plan or one that writes no core.
+func interfaceCore(p block.Plan) string {
+	if p.Kind != block.KindInterface {
+		return ""
+	}
+	c, err := contract.Parse(bytes.NewReader(p.Declarations))
+	if err != nil {
+		return ""
+	}
+	if core := c.SchemaOf(contract.CoreConfiguration); p.Files[core] != nil {
+		return core
+	}
+	return ""
 }
 
 // printEditImpact prints who an edit of a published service affects, as

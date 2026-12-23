@@ -2,7 +2,9 @@ package block
 
 import (
 	"context"
+	"encoding/json"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -214,5 +216,19 @@ func TestPlatformMapWithSet(t *testing.T) {
 		if _, r := m.WithSet(map[string]any{key: v}); r == nil || r.Code != refusal.ArgumentInvalid || r.Path != "edit."+key {
 			t.Errorf("%s set to %v: %v", key, v, r)
 		}
+	}
+}
+
+// TestBlockJSONKeysAreLowerCase: every key a block row answers is lower
+// camel case, produces as requires (unified audit W27): a field with no
+// json tag would answer Kind/Name beside kind/name.
+func TestBlockJSONKeysAreLowerCase(t *testing.T) {
+	raw, err := json.Marshal(struct {
+		P []Output      `json:"produces"`
+		R []Requirement `json:"requires"`
+		M MapReference  `json:"ref"`
+	}{[]Output{{"interface", "http"}}, []Requirement{{Kind: "dependency", Name: "x"}}, MapReference{KindPolicy, "g", "a"}})
+	if err != nil || regexp.MustCompile(`"[A-Z]`).Match(raw) {
+		t.Fatalf("%s %v", raw, err)
 	}
 }
