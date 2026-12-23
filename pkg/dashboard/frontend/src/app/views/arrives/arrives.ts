@@ -29,7 +29,7 @@ export function cfCollected(d: CfDraft, o: { adapterLabel?: (ref: string) => str
   } else if (p?.src === 'starter') at('Starter', p.id, 'the starter catalog Pacto ships: planning copies it into your registry');
   else if (p?.src === 'run') at('Release', p.id, '', `${p.id} (${p.tag})`);
   else if (p && d.goal === 'golden-path') at('Template', String((p.start as { inferred?: string }).inferred ?? p.id), 'your portal, such as Backstage: the golden path holds its contract only, and the portal keeps the template\'s steps and files', p.title);
-  else if (p) at('Chart', p.title, '');
+  else if (p) at('Chart', p.id, '', p.title);
   if (d.goal === 'offer') at('Available in', (d.avail ?? []).join(', ') || 'no environment yet', MAP_DRAFT, (d.avail ?? []).join(', ') || 'no environment yet', '#/build/path');
   return out;
 }
