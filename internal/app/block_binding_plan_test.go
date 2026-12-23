@@ -295,8 +295,13 @@ func TestBindingPersonRule(t *testing.T) {
 	ctx := func(read bool, envs ...string) context.Context {
 		return WithBlockCaller(t.Context(), BlockCaller{Facts: block.Facts{Read: read, Availability: map[string][]string{"pg": envs}}})
 	}
+	// no was is a new offering: its draft holds no old producers file
 	draft := func(was, now string) bindingDraft {
-		return bindingDraft{old: []byte(was), files: map[string][]byte{producer.OfferingFile: []byte(now)}}
+		d := bindingDraft{files: map[string][]byte{producer.OfferingFile: []byte(now)}}
+		if was != "" {
+			d.old = []byte(was)
+		}
+		return d
 	}
 	aws, oth := ociPinned(e.adapter), ociPinned(other)
 	c := block.Change{Name: "pg"}

@@ -405,8 +405,9 @@ func (si *starterImport) binding(t *testing.T, at string) producer.Binding {
 // conformant, proven by the vendor and pinned in the organization's
 // registry. Rebinding the adapters the import already binds changes nothing,
 // so it is NothingToChange. Binding production to the imported awsRds adapter needs its
-// platform values (ParameterRequired without them) and publishes the
-// offering's next patch with the override.
+// platform values (ParameterRequired without them), asks a person, as
+// rebinding staging does (any environment binding otherwise, unified audit
+// RC62), and publishes the offering's next patch with the override.
 func TestStarterBindingGate(t *testing.T) {
 	si := newStarterImport(t)
 	si.imported(t)
@@ -459,8 +460,9 @@ func TestStarterBindingGate(t *testing.T) {
 	for at, v := range change.Edit.Set {
 		staging.Edit.Set[strings.Replace(at, "production", "staging", 1)] = v
 	}
-	if sp, err := k.PlanChange(ctx, staging); err != nil || slices.Contains(sp.NeedsPerson, refusal.BindingNeedsPerson) {
-		t.Errorf("rebinding staging to an adapter of the same target: %v %v", err, sp.NeedsPerson)
+	// staging binds otherwise too, so a person decides it as much as production (unified audit RC62)
+	if sp, err := k.PlanChange(ctx, staging); err != nil || !slices.Contains(sp.NeedsPerson, refusal.BindingNeedsPerson) {
+		t.Errorf("rebinding staging to an adapter of the same target needs no person: %v %v", err, sp.NeedsPerson)
 	}
 	ref, err := k.Publish(ctx, p, block.Approval{})
 	if err != nil {

@@ -803,7 +803,7 @@ rows:
   - name: offering binding needs a person
     kinds: [offering]
     fixture: ""
-    input: "an offering binding plan that rebinds production to the awsRds adapter, or a new offering that implements the interface and so introduces its adapter target (BindingNeedsPerson in the plan's needsPerson, TestStarterBindingGate); rebinding staging to an adapter of the same target needs none"
+    input: "an offering binding plan that rebinds production to the awsRds adapter, or a new offering that implements the interface and so introduces its adapter target (BindingNeedsPerson in the plan's needsPerson, TestStarterBindingGate); rebinding staging to an adapter of the same target asks one too, as any change of what an environment binds does"
     form: BindingNeedsPerson
     mcp: BindingNeedsPerson
     check: n/a
