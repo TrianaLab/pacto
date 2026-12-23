@@ -254,7 +254,38 @@ func (m memberSet) policy(rules []delivery.SignerRule, asOf time.Time) {
 }
 
 // sorted are the members, DRIs first, then by identity, sources sorted.
+// One person named by a handle and by an email whose local part is that handle
+// (james.wilson and james.wilson@acme.com) is one member: the handle is the
+// identity, the email rides along and the sources join (R7-15, RC38).
 func (m memberSet) sorted() []TeamMember {
+	for k, t := range m {
+		at := strings.IndexByte(k, '@')
+		if at <= 0 {
+			continue
+		}
+		h, ok := m[k[:at]]
+		if !ok || h == t {
+			continue
+		}
+		if h.Email == "" {
+			h.Email = t.Email
+		}
+		for _, src := range t.Sources {
+			if !slices.Contains(h.Sources, src) {
+				h.Sources = append(h.Sources, src)
+			}
+		}
+		if t.Role == "dri" {
+			h.Role = "dri"
+		}
+		if t.Provenance == "declared" {
+			h.Provenance = "declared"
+		}
+		if t.AsOf.After(h.AsOf) {
+			h.AsOf = t.AsOf
+		}
+		delete(m, k)
+	}
 	out := make([]TeamMember, 0, len(m))
 	for _, k := range slices.Sorted(maps.Keys(m)) {
 		t := *m[k]
