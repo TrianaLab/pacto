@@ -12,7 +12,7 @@ const RAW = new RegExp(`\\$?\\{(?:fmt\\()?[a-zA-Z_.]*(?:total|count|length|Total
 // ponytail: the counts that still write their noun by hand, by owning lane; each moves onto plural()
 const DEBT: Record<string, number> = {
   'app/data/api/arrives.ts': 1, 'app/data/api/offerings.ts': 2, 'app/kit/Waffle.svelte': 1, 'app/views/arrives/ImplEdit.svelte': 1, 'app/views/arrives/canvas.ts': 1, 'app/views/entity/ViewContract.svelte': 1, 'app/views/entity/ViewDomain.svelte': 1,
-  'app/views/entity/ViewOwner.svelte': 2, 'app/views/entity/ViewTarget.svelte': 1, 'app/views/home/MapList.svelte': 2, 'app/views/ops/ViewSource.svelte': 1, 'app/views/home/OvFolds.svelte': 1, 'app/views/offerings/ViewOfferings.svelte': 1, 'app/views/ops/ViewAudit.svelte': 2, 'app/views/ops/ops.ts': 1,
+  'app/views/entity/ViewOwner.svelte': 2, 'app/views/home/MapList.svelte': 2, 'app/views/ops/ViewSource.svelte': 1, 'app/views/home/OvFolds.svelte': 1, 'app/views/offerings/ViewOfferings.svelte': 1, 'app/views/ops/ViewAudit.svelte': 2, 'app/views/ops/ops.ts': 1,
 };
 const count = (s: string) => [...s.matchAll(RAW)].length;
 it('no count names its noun by hand beyond the debt list', () => {
