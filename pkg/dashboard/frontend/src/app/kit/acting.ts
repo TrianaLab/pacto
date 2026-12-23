@@ -6,7 +6,8 @@
 import { ui, openDialog, closeDialog, toast } from '../ui.svelte.ts';
 import type { ActionPlan } from './prompts.ts';
 import { holding, cancelHold, HOLD_CANCELLED } from '../../lib/transport.ts';
-import { accessOf, actorOf, session, type Access } from '../../lib/session.svelte.ts';
+import { accessOf, actorOf, session, PLATFORM, type Access } from '../../lib/session.svelte.ts';
+import { scope } from './scopeState.svelte.ts';
 import type { Session, DeliveryCaller } from '../../lib/api.ts';
 
 // said: what the action became when that differs from the plan's done (a publish that waits for a second signature)
@@ -108,6 +109,9 @@ export function mayOf(s: Session | null, c: DeliveryCaller | null, want: Want, l
   if (DRAFTS.has(want.verb)) return { allowed: false, why: agent ? a.why : `Only team ${a.who} can ${want.verb} ${what}: your change goes to them as a draft they review.`, who: a.who, ask: 'draft' };
   return { allowed: false, why: agent ? 'Agents propose; a person decides.' : `Only team ${a.who} can ${want.verb === 'decide' ? 'decide' : 'operate'} ${what}.`, who: a.who, ask: 'contact' };
 }
+// ownWant: an action on the reader's own team's objects (a new service, a request on one of their services, a declaration
+// they own), asked of their team, else of team platform: a view-only person is denied it like any write (r4-act-viewonly)
+export const ownWant = (verb: Verb, what: string): Want => ({ owner: scope.teams[0] || PLATFORM, verb, what });
 export const may = (want: Want): May => mayOf(session.data, session.caller, want, session.loaded);
 // wantOf: the action a confirm dialog's id names (approve:<ns>/<name> decides, draft-publish:<id> publishes, op:<verb>:<svc>
 // operates), on the owner its plan names
