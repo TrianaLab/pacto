@@ -103,14 +103,21 @@ export async function factsOf(keys: readonly string[]): Promise<Map<string, Fact
 }
 // An offering with its facts: its users only when it has some, so a card draws no squares for an unread preview.
 export const withFacts = (o: Off, f: Facts | null | undefined): Off => (f ? { ...o, consumers: f.total, hidden: f.hidden, cs: f.total ? f.cs : undefined, envs: f.envs, envsPartial: f.envsPartial } : o);
+// runsInEnvs (R4-05, RC06): the environments an offering's resources run in, the one rule its card, its page and its
+// answer read: a named environment reporting them available or degraded. A row with no environment named is no
+// environment (it read "runs in 1 environment" named "no environment named"): it only makes the answer partial.
+type ByEnv = { environment?: string | null; state?: string | null; partial?: boolean | null; targetsHidden?: number | boolean | null };
+export function runsInEnvs(by: readonly ByEnv[] | null | undefined): { envs: string[]; partial: boolean; unnamed: number } {
+  const rows = by ?? [];
+  return { envs: rows.filter((e) => e.environment && (e.state === 'available' || e.state === 'degraded')).map((e) => e.environment!),
+    partial: rows.some((e) => !e.environment || e.state === 'unknown' || !!e.partial || !!e.targetsHidden), unnamed: rows.filter((e) => !e.environment).length };
+}
 function factsFrom(d: Awaited<ReturnType<typeof api.fleetEntityDetail>>): Facts | null {
   if (d?.entity.kind !== 'offering') return null;
   const o = (d as OfferingEntityDetail).offering;
   const seen = new Map<string, string>();
   for (const u of o.consumers?.items ?? []) if (!seen.has(u.consumer.label)) seen.set(u.consumer.label, complianceTone(u.consumer.status));
-  const by = o.availability?.byEnvironment ?? [];
-  const envs = by.filter((e) => e.environment && (e.state === 'available' || e.state === 'degraded')).map((e) => e.environment);
-  const envsPartial = by.some((e) => !e.environment || e.state === 'unknown' || e.partial || e.targetsHidden);
+  const { envs, partial: envsPartial } = runsInEnvs(o.availability?.byEnvironment);
   // one count, read after the fold: a whole list counts the services it names, once each (the server's total can lag a
   // request just made); a paged list keeps the server's total
   const items = o.consumers?.items ?? [], total = o.consumers?.total;

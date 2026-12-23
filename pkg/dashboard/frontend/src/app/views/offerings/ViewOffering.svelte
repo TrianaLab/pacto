@@ -38,7 +38,7 @@
   import { settingsWords, providedBy, type Implementation } from '../../data/api/canonical.ts';
   import { plural, withQ, detailHref, asOfText, complianceTone, complianceWord, money, pageParam, stepDownCrumb, stepDownHref, levelOf } from '../../kit/kit.ts';
   import { copyText, type CodeSpec } from '../../ui.svelte.ts';
-  import { offeringCode, offeringOwner, offeringDecides, requestHref, requestResultHref, usedByText, withFacts, worksIn, worksInText, type OfferingPage } from '../../data/api/offerings.ts';
+  import { offeringCode, offeringOwner, offeringDecides, requestHref, requestResultHref, usedByText, withFacts, worksIn, worksInText, runsInEnvs, type OfferingPage } from '../../data/api/offerings.ts';
   import { starterNote } from '../../data/api/arrives.ts';
   import type { Route } from '../../router.ts';
 
@@ -76,7 +76,12 @@
   const right = $derived<FocusNode[]>(inferred ? [{ label: o!.pub || 'a producer', sub: o!.xrd ? `XRD ${o!.src}` : o!.src, tone: 'inferred', href: o!.xrd ? '#/sources?focus=src:crossplane' : undefined, edge: { label: 'read from', style: 'dash' } }] : envs.map((e) => ({ label: envName(e.environment) || 'no environment named', sub: `${e.reporting} of ${e.targets} reporting${e.state === 'available' ? '' : ' · ' + e.state}`, tone: ENV_TONE[e.state] ?? 'unknown', edge: { label: 'provisions', style: e.state === 'available' ? 'solid' : 'dash' } })));
   const answer = $derived(!d ? (inferred ? `Nobody requests ${name} yet: it is not consumable until a person accepts it.` : `Pacto could not read who requests ${name}, so its consumers are unknown.`)
     // the services that request it, once each: the count Used by reads (cold test 2, C10)
-    : `${plural(o!.consumers, 'service')} ${o!.consumers === 1 ? 'requests' : 'request'} it${o!.hidden ? ` and ${plural(o!.hidden, 'more')} you cannot see` : ''}; resources run in ${plural(envs.length, 'environment')}${d.availability.state === 'available' ? '' : `, availability ${d.availability.state}`}.`);
+    : `${plural(o!.consumers, 'service')} ${o!.consumers === 1 ? 'requests' : 'request'} it${o!.hidden ? ` and ${plural(o!.hidden, 'more')} you cannot see` : ''}; ${runsSaidOf(runsInEnvs(envs))}${d.availability.state === 'available' ? '' : `, availability ${d.availability.state}`}.`);
+  // R4-05 (RC06): where its resources run, from the one rule the card reads, environments named from the platform map
+  function runsSaidOf(r: ReturnType<typeof runsInEnvs>): string {
+    const at = r.envs.length ? `resources run in ${r.envs.map((e) => envName(e) || e).join(', ')}` : 'no environment reports its resources running';
+    return r.unnamed ? `${at}; ${plural(r.unnamed, 'place')} Pacto cannot tie to an environment also ${r.unnamed === 1 ? 'reports' : 'report'} them` : at;
+  }
   // who may change it gets one link to Build's page of it; an inferred one is offered by the platform team
   const mayEdit = $derived(!!o && canChange(offeringOwner(o)));
   const starter = $derived(o ? starterNote(o) : '');

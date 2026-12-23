@@ -300,7 +300,7 @@ test.describe('UC-OWNERS', () => {
     const groups = new Map<string, string[]>(); for (const n of names) groups.set(norm(n), [...(groups.get(norm(n)) ?? []), n]);
     const aliases = [...groups.values()].filter((g) => g.length > 1).map((g) => g.sort().join(' = '));
     expect(names.length, 'the demo lists its owners').toBeGreaterThan(0);
-    // orders-service is the demo's one OWNER_CONFLICT: production runs 1.2.0 (commerce-team), staging-eu still 1.1.0
+    // orders-service is the demo's one OWNER_CONFLICT: production runs 1.2.0 (commerce-team), test-eu (in test) still 1.1.0
     // (team/commerce). The story's checkout-api 2.7.1 names checkout-team where gift-cards names checkout (published
     // versions never change). Every other team has one name.
     expect(aliases, 'one team under several names, but the one explicit dispute').toEqual(['checkout = checkout-team', 'commerce-team = team/commerce']);

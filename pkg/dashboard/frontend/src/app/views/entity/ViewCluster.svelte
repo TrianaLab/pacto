@@ -15,16 +15,18 @@
   import EntCause from '../../kit/EntCause.svelte';
   import { plural, problemsSaid, fmt, asOfText, detailHref, STL } from '../../kit/kit.ts';
   import { evidenceOf, type ClusterModel } from '../../data/api/entity.ts';
+  import { clusterState } from '../../../lib/clusters.ts';
   let { m }: { m: ClusterModel } = $props();
   const runs = $derived(`${plural(m.servicesTotal, 'service')} ${m.servicesTotal === 1 ? 'runs' : 'run'} here.`);
-  const tone = $derived(m.state === 'pending' ? 'unknown' : m.status === 'available' ? 'ok' : m.status === 'partial' ? 'warn' : 'unknown');
-  const word = $derived(m.state === 'pending' ? 'Pending approval' : m.status === 'available' ? 'Available' : m.status === 'partial' ? 'Partial' : 'Unreachable');
+  // R4-05 (RC06): the pill and the drawing's node read the one cluster state
+  const cs = $derived(clusterState(m));
+  const tone = $derived(cs.tone), word = $derived(cs.word);
   const srcTone = (st: string) => (st === 'available' ? 'ok' : st === 'unavailable' ? 'unknown' : 'warn');
   const err = $derived(m.services.filter((s) => s.state === 'err').length), warn = $derived(m.services.filter((s) => s.state === 'warn').length);
   const worst = $derived((m.services.find((s) => s.state === 'err') ?? m.services.find((s) => s.state === 'warn'))?.name);
   // Re-approve and Remove from the fleet: the one member lifecycle the Data sources zoom shows too (#600 M15l)
   const spec = $derived({
-    center: { label: m.name, sub: m.role === 'hub' ? 'hub' : `member · ${m.status}`, tone, ent: 'cl:' + m.name },
+    center: { label: m.name, sub: m.role === 'hub' ? 'hub' : `member · ${word.toLowerCase()}`, tone, ent: 'cl:' + m.name },
     lt: 'Reported by', rt: 'Hosts',
     left: [{ label: m.role === 'hub' ? 'kubernetes reader' : 'member channel', sub: m.asOf ? `as of ${asOfText(m.asOf)}` : 'no snapshot yet', tone, edge: { label: m.status === 'available' ? 'live' : 'no live channel', style: (m.status === 'available' ? 'solid' : 'dot') as 'solid' | 'dot' } },
       ...(m.srcs ?? []).map((x) => ({ label: x.label, sub: x.kind, tone: srcTone(x.status), ent: 'src:' + x.id, href: '#/sources/' + encodeURIComponent(x.id), edge: { label: 'reads', style: 'dash' as const } }))],
