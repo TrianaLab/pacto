@@ -24,7 +24,6 @@
   import AvailEdit from './AvailEdit.svelte';
   import EntityPick from '../../kit/EntityPick.svelte';
   import { plural, fmt, orList, q, localTime } from '../../kit/kit.ts';
-  import { personLine } from '../../data/errors.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { actor, PLATFORM } from '../../../lib/session.svelte.ts';
   import type { CodeSpec } from '../../ui.svelte.ts';

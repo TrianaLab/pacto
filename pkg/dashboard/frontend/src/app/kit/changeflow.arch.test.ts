@@ -12,7 +12,7 @@ const PUBLISHES = /(write|send)\('(blockPublish|blockPublishSet|blockDraftPublis
 // the mechanisms themselves: the one write path, the flow, the ordered publish, the proposal and the action registry's plans
 const MECHANISM = ['kit/propose.ts', 'data/blockSet.ts', 'data/blockFlow.svelte.ts', 'data/api/drafts.ts', 'data/api/arrives.ts', 'data/api/home.ts'];
 // views that still publish through a flow of their own (open R4-31 instances): move each onto ChangeFlow and drop it here
-const TO_MOVE = ['kit/Declare.svelte', 'kit/DelMenu.svelte', 'views/arrives/ImportCanonical.svelte', 'views/arrives/ImplEdit.svelte', 'views/arrives/BuildAdvanced.svelte', 'views/arrives/ViewSettings.svelte', 'views/arrives/Bundled.svelte', 'views/ops/Producers.svelte'];
+const TO_MOVE = ['kit/Declare.svelte', 'kit/DelMenu.svelte', 'views/arrives/ImportCanonical.svelte', 'views/arrives/ImplEdit.svelte', 'views/arrives/BuildAdvanced.svelte', 'views/arrives/Bundled.svelte', 'views/ops/Producers.svelte'];
 
 describe('P6: every publish opens ChangeFlow (RC50)', () => {
   const hits = files(APP).filter((f) => PUBLISHES.test(readFileSync(f, 'utf8'))).map((f) => relative(APP, f));

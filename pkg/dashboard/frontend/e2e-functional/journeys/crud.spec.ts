@@ -352,11 +352,13 @@ test.describe('CRUD: settings rows', () => {
     await expect(view(page).locator('#set-pend'), 'the change waits in the pending card').toContainText('dashboard.badges');
   };
   const previews = async (page: Page, has: string, hasNot?: string) => {
-    await view(page).locator('#set-pend').getByRole('button', { name: 'Preview the impact' }).click();
-    const p = view(page).locator('.set-plan');
-    await expect(p.locator('.ferr'), 'the kernel planned it with no refusal').toHaveCount(0, { timeout: 15_000 });
-    await expect(p, 'the plan names the key it changes').toContainText('dashboard.badges', { timeout: 15_000 });
-    await p.locator('summary').filter({ hasText: 'Code' }).click();
+    // R5-04 (RC50): the settings change opens the one Review and publish (ChangeFlow)
+    await view(page).locator('#set-pend [data-cf-review]').click();
+    const p = view(page).locator('#set-pend');
+    await expect(p.locator('[data-cf-verdict]'), 'the kernel planned it').toBeVisible({ timeout: 15_000 });
+    await expect(p.locator('[data-tri="Problem"]'), 'the kernel planned it with no refusal').toHaveCount(0);
+    await expect(p.locator('.cf-sents'), 'the review names the key it changes').toContainText('dashboard.badges');
+    await p.locator('summary').filter({ hasText: 'Show the change' }).click();
     await expect(p.locator('pre.code')).toContainText(has);
     if (hasNot) await expect(p.locator('pre.code')).not.toContainText(hasNot);
     return p;
@@ -364,9 +366,9 @@ test.describe('CRUD: settings rows', () => {
   test('[UC-REPO-BADGE] happy: adding a service to Public badges plans the settings version and confirms before it publishes', async ({ page }) => {
     await badges(page, `service:${SVC}`);
     const p = await previews(page, `service:${SVC}`);
-    await p.getByRole('button', { name: /^(Apply the change|Send for approval)$/ }).click();
-    await expect(p.getByRole('button', { name: 'Confirm and publish', exact: true }), 'publishing asks once more').toBeVisible();
-    await p.getByRole('button', { name: 'Cancel' }).click();
+    await expect(p.locator('[data-cf-signs]'), 'publishing asks for a fresh sign-in').toBeVisible();
+    await expect(p.locator('[data-cf-publish]'), 'the reviewed plan can be published').toBeEnabled();
+    await p.locator('[data-cf-keep]').click();
   });
   test('[UC-REPO-BADGE] edge: changing Public badges plans the new list', async ({ page }) => {
     await badges(page, `service:${SVC}`);
@@ -378,6 +380,7 @@ test.describe('CRUD: settings rows', () => {
     const f = view(page).locator('#set-dashboard-badges');
     await f.fill('team:payments'); await f.blur();
     await previews(page, 'team:payments', `service:${SVC}`);
+    await view(page).locator('#set-pend [data-cf-keep]').click();
     await view(page).locator('[data-setdiscard]').click();
     await expect(view(page).locator('#set-pend'), 'Discard leaves the settings as published').toHaveCount(0);
   });

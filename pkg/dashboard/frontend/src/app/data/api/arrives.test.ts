@@ -390,14 +390,14 @@ describe('the arrives-with routes (M10)', () => {
     const n = b.querySelector<HTMLInputElement>('[data-skey="replicaCount"] input[type=number]')!;
     n.value = '3'; n.dispatchEvent(new Event('change', { bubbles: true })); flushSync();
     expect(b.querySelector('#set-pend')!.textContent).toContain('replicaCount: 2 → 3');
-    (b.querySelector('#set-pend .btn.primary') as HTMLButtonElement).click();
-    await vi.waitFor(() => expect(b.querySelector('#pv-h')).not.toBeNull());
+    // R5-04 (RC50): the one Review and publish (ChangeFlow), then the result named from the planned change
+    (b.querySelector('#set-pend [data-cf-review]') as HTMLButtonElement).click();
+    await vi.waitFor(() => expect(b.querySelector('#set-pend [data-cf-publish]')?.getAttribute('aria-busy')).toBeNull());
     expect(api.blockPlan).toHaveBeenCalledWith({ kind: 'settings', values: { profile: 'platform', scope: 'cluster', replicaCount: 3 } });
-    [...b.querySelectorAll<HTMLButtonElement>('#set-pend button')].find((x) => x.textContent === 'Apply the change')!.click(); flushSync();
-    [...b.querySelectorAll<HTMLButtonElement>('#set-pend button')].find((x) => x.textContent === 'Confirm and publish')!.click();
-    await vi.waitFor(() => expect(b.querySelector('[role=status].callout')?.textContent).toContain('settings-3'));
+    expect(b.querySelector('#set-pend .cf-sents')!.textContent).toContain('replicaCount: 2 → 3');
+    (b.querySelector('#set-pend [data-cf-publish]') as HTMLButtonElement).click();
+    await vi.waitFor(() => expect(b.querySelector('#set-pend [data-cf-result]')?.getAttribute('data-cf-result')).toBe('Published'));
     expect(api.blockPublish).toHaveBeenCalledWith({ kind: 'settings', values: { profile: 'platform', scope: 'cluster', replicaCount: 3 }, intentDigest: 'sha256:i' });
-    expect(b.querySelector('#set-pend')).toBeNull();
     // Roll back to an earlier version: its whole document is the change; it opens the settings-rollback confirm, which
     // plans that version (installSettingsActs)
     expect([...b.querySelectorAll<HTMLButtonElement>('details[data-sg="history"] button')].find((x) => x.textContent === 'Roll back to version 1')!.dataset.act).toBe('settings-rollback:1');

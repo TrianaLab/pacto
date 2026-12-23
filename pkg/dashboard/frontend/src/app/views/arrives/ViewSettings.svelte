@@ -1,14 +1,13 @@
 <script lang="ts">
   import * as drafts from '../../data/draftStore.ts';
   import { may } from '../../kit/acting.ts';
-  import { send } from '../../data/write.ts';
+  import ChangeFlow from '../../kit/ChangeFlow.svelte';
+  import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   import { identity } from '../../kit/human.ts';
   import { words } from '../../data/refusal.ts'; // a chart key reads in words under one heading level (flow audit B6)
   const keyTitle = (t: string) => { const w = words(t); return w.charAt(0).toUpperCase() + w.slice(1); };
-  import { publishSigned } from '../../data/freshSignIn.ts';
   import Term from '../../kit/Term.svelte';
   import { canChange, decide, PLATFORM } from '../../../lib/session.svelte.ts';
-  import { propose, proposeVerb, proposedSaid } from '../../kit/propose.ts';
   import { W } from '../../kit/words.ts';
   import Fold from '../../kit/Fold.svelte';
   // viewSettings() with its setRow(), setHist(), exportSection(), agentSection(), breakGlass() and
@@ -32,7 +31,7 @@
   import { copyText, toast } from '../../ui.svelte.ts';
   import { actionSpec, confirmAct } from '../../kit/acting.ts';
   import { promptOf } from '../../kit/prompts.ts';
-  import { api, type BlockPlan, type BlockPublished } from '../../../lib/api.ts';
+  import { api } from '../../../lib/api.ts';
   import { changes, mergeEdits, parseInput, show, needsPerson, sensitiveKeysFromSchema, type Field, type Values } from '../../../lib/settings.ts';
   import { readSettingsDecl, installSettingsActs, cfHref } from '../../data/api/arrives.ts';
   installSettingsActs();
@@ -41,7 +40,7 @@
   import type { AuditPage } from '../ops/ops.ts';
   import type { Route } from '../../router.ts';
   import { ageWords, type VGate } from '../../data/api/vulns.ts';
-  import { agentLevelOf, agentSaid, draftSaid, DRAFT_HREF } from '../../kit/vocab.ts';
+  import { agentLevelOf, agentSaid } from '../../kit/vocab.ts';
 
   type Risk = components['schemas']['Fleet.OverviewException'];
   type Props = { route: Route; inst?: components['schemas']['Fleet.Installation'] | null; audit?: AuditPage | null; clusters?: string[] | null; gates?: VGate[] | null; decl?: SetDecl | null; risks?: Risk[] | null };
@@ -75,7 +74,6 @@
   // the settings form: a person whose change goes to team platform as a draft edits it too (setViewer); the agents keep
   // their own grant decision (grant, below)
   const setViewer = $derived(q.get('view') === 'reader' || dec.mode === 'denied' || (!proposing && viewer));
-  let proposed = $state('');
   const host = $derived(setValuesOf(inst));
   const rest = $derived(restOf(D.schema));
   const restN = $derived(rest.reduce((n, g) => n + g.fields.length, 0));
@@ -85,25 +83,28 @@
 
   // the pending change: edits over the current declaration (Promote version N plans an earlier version through its confirm)
   let edits = $state<Values>({});
-  let plan = $state<BlockPlan | null>(null), planErr = $state(''), planning = $state(false), confirming = $state(false);
-  let published = $state<BlockPublished | null>(null), pubErr = $state('');
   const current = $derived((cur?.values ?? {}) as Values);
   const pending = $derived(changes(current, [...fields.values()], edits));
   const personKeys = $derived(pending.map(([k]) => k).filter((k) => needsPerson(sensitive, k)));
   const values = (): Values => mergeEdits(current, Object.fromEntries(pending.map(([k, , now]) => [k, now])));
-  const reset = () => { plan = null; planErr = ''; confirming = false; };
-  const set = (f: Field, raw: string | boolean) => { edits = { ...edits, [f.key]: parseInput(f, raw) }; reset(); published = null; };
+  // R5-04 (RC50): the settings change publishes through the one Review and publish (ChangeFlow): its sentences are the
+  // changed settings, each with Remove from draft, then a fresh sign-in, and a person off team platform sends it to them
+  // as a draft (kit/propose.ts), the same rule for the default approvers' chips as for every other setting
+  const setFlow = createBlockFlow(() => [{ kind: 'settings', values: values() }], { propose: () => (proposing ? dec.who : '') });
+  const reset = () => setFlow.reset();
+  const set = (f: Field, raw: string | boolean) => { edits = { ...edits, [f.key]: parseInput(f, raw) }; reset(); };
   // Default approvers are owner-signer rules {name, issuer, subject}: a chip is the person the rule matches, and Add makes
   // the rule for a person who signs in through the installation's OIDC issuer (the subject anchored to that one person)
   const APPROVERS = 'declare.defaultApprovers.bootstrap';
   type Rule = { name: string; issuer: string; subject: string };
   const who = (r: Rule) => r.subject.replace(/^\^|\$$/g, '').replace(/\\(.)/g, '$1');
   let apErr = $state('');
-  const setRaw = (f: Field, v: unknown) => { edits = { ...edits, [f.key]: v as Values[string] }; reset(); published = null; };
+  const setRaw = (f: Field, v: unknown) => { edits = { ...edits, [f.key]: v as Values[string] }; reset(); };
+  const unset = (k: string) => { const { [k]: _, ...rest } = edits; void _; edits = rest; };
   const addApprover = (f: Field, L: Rule[], el: HTMLInputElement) => {
     const IK = 'dashboard.auth.oidc.issuerURL', p = el.value.trim(), issuer = String(IK in edits ? edits[IK] : (valueAt(IK, fields.get(IK), cur, host)?.v ?? ''));
-    if (!/^[^@\s]+@[^@\s]+$/.test(p)) { apErr = p ? 'ParameterInvalid: name a person by email' : 'ParameterRequired: type the email of the person to add'; el.focus(); return; }
-    if (!issuer) { apErr = 'ParameterRequired: set the OIDC issuer first; a rule names the issuer the person signs in through'; return; }
+    if (!/^[^@\s]+@[^@\s]+$/.test(p)) { apErr = p ? 'Name a person by their email.' : 'Type the email of the person to add.'; el.focus(); return; }
+    if (!issuer) { apErr = 'Set the OIDC issuer first: a rule names the issuer the person signs in through.'; return; }
     apErr = '';
     if (!L.some((r) => who(r) === p)) setRaw(f, [...L, { name: p.split('@')[0].toLowerCase().replace(/[^a-z0-9-]+/g, '-'), issuer, subject: '^' + p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$' }]);
     el.value = '';
@@ -111,24 +112,14 @@
   // Fix re-applies the declaration, at once: the current version is published again, with Undo
   const fixDrift = async () => { const id = `settings-rollback:${ver}`; await confirmAct(id, await actionSpec(id)); };
   const discard = () => { edits = {}; reset(); toast('The change was discarded; nothing was published'); };
-  const errOf = (e: unknown) => { const x = e as { code?: string; message?: string }; return `${x.code ? x.code + ' ' : ''}${x.message ?? String(e)}`; };
-  async function preview() {
-    planning = true; reset();
-    try { plan = await api.blockPlan({ kind: 'settings', values: values() }); } catch (e) { planErr = errOf(e); } finally { planning = false; }
-  }
-  async function publish() {
-    pubErr = ''; proposed = '';
-    if (proposing) {
-      try { const joined = await propose([{ kind: 'settings', values: values() }]); proposed = proposedSaid({ team: dec.who }, joined); edits = {}; reset(); } catch (e) { pubErr = errOf(e); }
-      return;
-    }
-    try {
-      const p = plan, r = await publishSigned([p], () => send('blockPublish', { kind: 'settings', values: values(), intentDigest: p?.intentDigest ?? '' }));
-      if (!r) return;
-      published = r; edits = {}; reset();
-      fresh = await readSettingsDecl();
-    } catch (e) { pubErr = errOf(e); }
-  }
+  // after a publish the declaration reads again, so the pending list empties against the version just published
+  $effect(() => { if (setFlow.published.length && !setFlow.proposed) void readSettingsDecl().then((x) => (fresh = x)); });
+  const nextVer = $derived(Number(ver || 0) + 1);
+  const setNotes = $derived([
+    ...(setFlow.plan?.level ? [`Pacto's write scale moves from ${setFlow.plan.level.from} to ${setFlow.plan.level.to}.${(setFlow.plan.level.adds ?? []).map((a) => ` Adds ${a}.`).join('')}${(setFlow.plan.level.stops ?? []).map((x) => ` Stops ${x}.`).join('')}`] : []),
+    ...(setFlow.plan?.ownedBy || gitops ? [`${setFlow.plan?.ownedBy || 'Argo CD'} applies Pacto's release. The settings are still published to OCI and the operator applies them${setFlow.plan?.gitOpsPath ? `; ${setFlow.plan.gitOpsPath}` : ''}.`] : []),
+    `Publishes settings version ${nextVer}, signed; the operator reconciles it and rolls itself when a key needs a restart. To go back, promote an earlier version.`,
+  ]);
 
   const yaml = $derived(cur ? `# settings version ${ver}, ${cur.ref}\n${setYaml(current)}` : `# No settings declaration is published yet: what the host reads, every other key unknown\n${setYaml(Object.fromEntries(Object.entries(host).map(([k, x]) => [k, x.v])))}`);
   const spec = promptOf({ kind: 'installation settings', name: 'pacto', goal: 'Explain and change how this Pacto installation runs', cmd: 'pacto block list --kind settings', mcp: 'pacto_block_get {ref: settings}', scope: 'read-only',
@@ -209,24 +200,13 @@
 <PageHeader title="Settings" owner={D.write && q.get('view') !== 'reader' ? PLATFORM : undefined} n="Who can do what, and how Pacto connects." code={codeSpec} ask={spec} {dels} tabs={{ items: TABS.map(([k, l]): [string, string, null, string] => [l, '#/settings/' + k, null, k]), cur: tab }}>{#snippet mid()}<SelfBanner version={cur ? ver : ''} {gitops} history={D.history.map((h) => ({ v: versionOf(h), signer: h.signer ?? '' }))} />{/snippet}</PageHeader>
 <PendingDrafts page="#/settings" />
 {#if (!D.write && !proposing) || q.get('view') === 'reader'}<p class="callout warn" data-view-only>View only: you can read every setting and its code. {!D.write ? 'Changing them happens on a local dashboard, or with the command under Ask an agent.' : ''}{#if D.write} <a href={withQ(here, { view: '' })}>Back to the platform-admin view</a>{/if}</p>{/if}
-{#if proposed}<p class="callout ok" role="status" data-set-proposed><span class="g g-ok" aria-hidden="true">✓</span> {proposed} <a href="#/delivery">See it in Delivery</a></p>{/if}
-{#if pending.length && !setViewer}
-  <section class="card set-pend" id="set-pend" aria-labelledby="sp-h"><h2 id="sp-h">{plural(pending.length, 'setting')} changed</h2><ul class="rows">{#each pending as [k, was, now] (k)}<li><span class="t1"><span class="mono">{k}</span>: {show(was)} → <b>{show(now)}</b></span></li>{/each}</ul>{#if personKeys.length}<p class="more">Includes a sensitive setting: a second person approves it before it takes effect.</p>{/if}
-    <div class="actions"><button type="button" class="btn primary" disabled={planning} onclick={preview}>Preview the impact</button><button type="button" class="btn" data-setdiscard="1" onclick={discard}>Discard the change</button></div>
-    {#if planErr}<p class="ferr" role="alert">{planErr}</p>{/if}
-    {#if plan}<section class="set-plan" aria-labelledby="pv-h"><h3 class="h4" id="pv-h">What changes when you apply</h3>
-      {#each plan.refusals ?? [] as r (r.code + r.path)}<p class="ferr" data-code={r.code}>{r.message}</p>{/each}
-      {#if plan.changed?.length}<p class="more">The plan changes {plan.changed.join(', ')}.</p>{/if}
-      {#if plan.level}<p class="callout info">Pacto's write scale moves from <b>{plan.level.from}</b> to <b>{plan.level.to}</b>.{#each plan.level.adds ?? [] as a (a)} Adds {a}.{/each}{#each plan.level.stops ?? [] as st (st)} Stops {st}.{/each}</p>{/if}
-      {#if plan.ownedBy || gitops}<p class="callout info" data-testid="settings-gitops">{plan.ownedBy || 'Argo CD'} applies Pacto's release. The settings are still published to OCI and the operator applies them{plan.gitOpsPath ? `; ${plan.gitOpsPath}` : ''}.</p>{/if}
-      {#if !plan.refusals?.length}
-        {#if !confirming}<div class="actions"><button type="button" class="btn primary" onclick={() => (confirming = true)}>{personKeys.length || plan.personKeys?.length ? 'Send for approval' : 'Apply the change'}</button><AgentPrompt spec={applyPrompt} /></div>
-        {:else}<div class="callout info" role="group" aria-labelledby="sv-c"><p id="sv-c">{#if proposing}{dec.why} Team {dec.who} reviews {plural(pending.length, 'setting')} and publishes them as settings version {Number(ver || 0) + 1}.{:else}Publish {plural(pending.length, 'setting')} as settings version {Number(ver || 0) + 1}, signed; the operator reconciles it and rolls itself when a key needs a restart. It cannot be undone: to go back, promote an earlier version.{/if}</p><div class="actions"><button type="button" class="btn primary" onclick={publish} data-set-verb={proposing ? 'propose' : 'publish'}>{proposing ? proposeVerb({ team: dec.who, why: '' }) : 'Confirm and publish'}</button><button type="button" class="btn" onclick={() => (confirming = false)}>Cancel</button></div>{#if pubErr}<p class="ferr" role="alert">{pubErr}</p>{/if}</div>{/if}
-      {/if}
-      {#if plan.declarations}<details class="lbl"><summary>Code</summary><pre class="code">{plan.declarations}</pre></details>{/if}</section>{/if}
+{#if (pending.length || setFlow.published.length) && !setViewer}
+  <section class="card set-pend" id="set-pend" aria-labelledby="sp-h"><h2 id="sp-h">{setFlow.published.length ? 'Settings change' : `${plural(pending.length, 'setting')} changed`}</h2>{#if personKeys.length}<p class="more">Includes a sensitive setting: a second person approves it before it takes effect.</p>{/if}
+    <ChangeFlow flow={setFlow} kind="settings" name="pacto" home="#/settings" sentences={pending.map(([k, was, now]) => ({ text: `${k}: ${show(was)} → ${show(now)}`, remove: () => unset(k) }))} notes={setNotes} done={`The settings are published: the operator reconciles them.`}>
+      {#snippet edit()}<ul class="rows">{#each pending as [k, was, now] (k)}<li><span class="t1"><span class="mono">{k}</span>: {show(was)} → <b>{show(now)}</b></span></li>{/each}</ul><div class="actions"><button type="button" class="btn" data-setdiscard="1" onclick={discard}>Discard the change</button><AgentPrompt spec={applyPrompt} /></div>{/snippet}
+    </ChangeFlow>
     <AgentLine tools={['pacto_block_plan', 'pacto_block_publish']} note="the same diff and impact; sensitive changes need a person" /></section>
 {/if}
-{#if published}<p class="callout info" role="status">{#if published.draft}{draftSaid(published.ref)} <a href={DRAFT_HREF}>Open the Audit log</a>{:else}Published and signed: <span class="mono">{published.ref}</span>{/if}</p>{/if}
 {#if tab === 'agents' && !find.trim()}<section class="card set-agents" id="set-agents" aria-labelledby="sa-h"><h2 id="sa-h" class="h4">Agents <span class="more">what each agent may do</span></h2>{#if D.agents === null}<p class="more">Pacto could not read the agent access documents, so which agents may act is unknown.</p>{:else if D.agents.length}<ul class="rows src-insts">{#each D.agents as g (g.ref)}{@const ev = Array.isArray(g.values?.environments) ? (g.values.environments as unknown[]).map(String) : []}<li class="src-i"><span class="t1" title={g.ref}><b>{g.name}</b> <span data-aglevel={agentLevelOf(g.values?.tools)}>{agentSaid(g.values?.tools, ev)}</span></span><span class="more">{idsOf(g).map((x) => x.replace(/^agent:/, '')).join(', ') || 'identities unknown'}{g.signer ? ` · signed by ${identity(g.signer)}` : ''}</span><span class="actions">{#if !viewer}{#if agentLevelOf(g.values?.tools) === 'read'}<button type="button" class="btn sm" data-agpropose={g.name} aria-label="Let {g.name} propose changes" onclick={() => editAgent(g, 'propose')}>Let it propose</button>{/if}<button type="button" class="btn sm" data-agedit={g.name} aria-label="Edit {scopeOf(g)}" onclick={() => editAgent(g)}>Edit</button><DelMenu items={revokeOf(g)} sm />{/if}</span></li>{/each}</ul>{:else}<p class="more">No agent access is published: agents act with the scope of the token they connect with.</p>{/if}<!-- U15: the control a person reaches for, giving an agent read-only access, is one click; who may not sees who can -->
 <!-- round 3 W34 (RC58): agent access is granted here, the one page for it; a person off team platform gets the same form,
      which drafts the grant for team platform to review, never only "Ask them" -->
