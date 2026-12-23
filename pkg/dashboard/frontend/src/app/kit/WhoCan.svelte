@@ -17,7 +17,8 @@
     ask = null;
     if (!on || !team) return;
     let live = true;
-    void cached(`team:team:${team}`, () => api.fleetTeam(`team:${team}`)).then((t) => { const m = (t?.members ?? []).find((x) => x.email); if (live && m) ask = { name: m.identity, email: m.email! }; }, () => {});
+    // a host that cannot read teams (a test's api, a static export) keeps the team page alone
+    void Promise.resolve().then(() => cached(`team:team:${team}`, () => api.fleetTeam(`team:${team}`))).then((t) => { const m = (t?.members ?? []).find((x) => x.email); if (live && m) ask = { name: m.identity, email: m.email! }; }, () => {});
     return () => { live = false; };
   });
   const mail = (m: { email: string }) => `mailto:${m.email}?subject=${encodeURIComponent(what ? `Please ${what}` : `A change to something team ${a.who} owns`)}`;
