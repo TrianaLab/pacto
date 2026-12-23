@@ -62,6 +62,7 @@ export async function untilServed(kind: string, name: string, ref: string, read 
 export const publishedSaid = (p: BlockPublished) => (p.draft ? draftSaid(p.ref) : said(p.ref));
 
 // R4-06: a golden path's start creates a service: its refusals talk about the service, never 'golden-path refund-api'
+// it is a new service, so its owner is the service's team, never team platform's by the golden-path kind (proposeTo)
 const kindSaid = (c: BlockChangeBody) => (c.kind === 'golden-path' && c.start ? 'service' : c.kind);
 // what a flow holds; blockSet.ts writes it for an ordered publish
 // unconfirmed: the published references the store did not serve back in time (untilServed), which the result says
@@ -87,7 +88,7 @@ export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal, o: {
   // planned (cs: the changes a preview is about to plan, before any plan exists)
   const proposeTo = (cs: readonly BlockChangeBody[] = s.plans.map((p) => p.c)): string => {
     if (o.propose) return o.propose();
-    const owners = [o.owner?.() ?? '', ...cs.map((c) => ownerOfKind(c.kind))].filter(Boolean);
+    const owners = [o.owner?.() ?? '', ...cs.map((c) => ownerOfKind(kindSaid(c)))].filter(Boolean);
     return owners.map((w) => decide(w)).find((d) => d.mode === 'draft')?.who ?? '';
   };
   const reset = () => { seq++; s.plans = []; s.refused = null; s.error = undefined; s.busy = false; s.published = []; s.steps = null; s.unconfirmed = []; };
