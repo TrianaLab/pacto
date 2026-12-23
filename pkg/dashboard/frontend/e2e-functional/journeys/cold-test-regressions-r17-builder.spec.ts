@@ -42,7 +42,8 @@ test.describe('UC-SERVICE-BUILD', () => {
       if (n < 5) { await expect(here).toContainText(`One level down, the ${want[n - 1][1]}`); await here.locator('[data-cb-stepdown-go]').click(); await settled(page); }
       else await expect(here).toContainText('The deepest level.');
     }
-    await view(page).locator('.crumb a', { hasText: SVC }).click(); await settled(page);
+    // R5-26: the trail is the path taken, the service's page then its Edit: Edit leads back into the builder
+    await view(page).locator('.crumb a', { hasText: /^Edit$/ }).click(); await settled(page);
     await ready(page);
   });
 
