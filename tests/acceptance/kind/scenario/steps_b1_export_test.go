@@ -60,6 +60,25 @@ func TestExportSecretsReadsTheChartsKeyMap(t *testing.T) {
 	}
 }
 
+// TestExportSecretsSkipsPublicMaterial: a CA certificate (a webhook's
+// caBundle) and a public key (the detected snapshotKey) live in Secrets but
+// are public, so a rendered file may hold them; the private key may not.
+func TestExportSecretsSkipsPublicMaterial(t *testing.T) {
+	b64 := func(v string) string { return base64.StdEncoding.EncodeToString([]byte(v)) }
+	values := "operator:\n  secrets:\n    pacto-export/tls: {ca.crt: \"\", tls.key: \"\", public.b64: \"\"}\n"
+	sec := `{"data":{"ca.crt":"` + b64("the-ca-certificate") + `","tls.key":"` + b64("the-private-key") + `","public.b64":"` + b64("the-public-key") + `"}}`
+	public := map[string]string{"values.yaml": values, "templates/hook.yaml": "caBundle: " + b64("the-ca-certificate") + "\nsnapshotKey: the-public-key\n"}
+	tr, _ := exportRunner(t, public, (&fake{}).on("get secret tls", ok(sec)))
+	if fl := tr.failure(t); fl != nil {
+		t.Fatal(fl)
+	}
+	public["templates/leak.yaml"] = "key: the-private-key\n"
+	tr, _ = exportRunner(t, public, (&fake{}).on("get secret tls", ok(sec)))
+	if fl := tr.failure(t); fl == nil || !strings.Contains(fl.Error(), "leak.yaml") || strings.Contains(fl.Error(), "hook.yaml") {
+		t.Errorf("private key: %v", fl)
+	}
+}
+
 func TestExportSecretsFailures(t *testing.T) {
 	leak := map[string]string{"values.yaml": exportedValues, "templates/a.yaml": "token: s3cr3t-value\n", "templates/b.yaml": "x\n"}
 	for name, tc := range map[string]struct {
