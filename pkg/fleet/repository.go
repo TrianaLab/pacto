@@ -704,7 +704,7 @@ func (q *Query) joinRuns() runJoin {
 
 // runMatcher places runs on the repositories of idx, remembering where each
 // repository a run names lands (byRepository) and each folded key in lower
-// case (lower; computed on demand when absent).
+// case (lower).
 type runMatcher struct {
 	idx          map[string]*repositoryEntry
 	lower        map[string]string
@@ -752,11 +752,7 @@ func (m *runMatcher) repository(name string) string {
 	} else {
 		suffix, n := "/"+strings.ToLower(want), 0
 		for key := range m.idx {
-			low, ok := m.lower[key]
-			if !ok {
-				low = strings.ToLower(key)
-			}
-			if strings.HasSuffix(low, suffix) {
+			if strings.HasSuffix(m.lower[key], suffix) {
 				k, n = key, n+1
 			}
 		}
