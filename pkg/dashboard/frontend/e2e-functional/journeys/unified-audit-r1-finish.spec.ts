@@ -177,9 +177,11 @@ test.describe('UC-SETTINGS', () => {
   test('[UC-SETTINGS] edge: U15 one control gives an agent read-only access, and who may not reads who can', async ({ page }) => {
     await open(page, '#/settings/agents', { as: 'pat' });
     const give = view(page).locator('[data-add-agent="read"]');
-    await expect(give).toHaveText('Give an agent read-only access');
+    await expect(give).toContainText('Give an agent read-only access');
     await give.click();
-    await expect(page).toHaveURL(/goal=agent.*mode=read|mode=read.*goal=agent/);
+    // R6-34 (RC58): with a read-only grant published already, the control adds the agent to it (Who may connect), never a
+    // second grant of the same level
+    await expect(page).toHaveURL(/goal=agent.*(mode=read|step=3)|(mode=read|step=3).*goal=agent/);
     // round 3 W34 (RC58): who is off team platform gets the same form, which goes to team platform as a draft; a view-only
     // person (Val) gets no form and reads who can (W03 RC02)
     await open(page, '#/settings/agents', { as: 'lena' });

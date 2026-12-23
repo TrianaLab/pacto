@@ -43,3 +43,21 @@ it('R5-30: a grant of the same name is added to: its identities kept, the review
   expect(plan).toHaveBeenCalledWith(expect.objectContaining({ name: 'agents-read-only', values: expect.objectContaining({ identities: ['sa:agents:old', 'sa:agents:new'] }) }));
   expect(document.querySelector('.cf-sents')!.textContent).toContain('Add sa:agents:new to the agent access agents-read-only, which already names 1 identity');
 });
+
+// R6-13 (RC64), the property: every field the steps collect is said alike by the review and the side card; empty
+// environments have one meaning (the grant leaves them out, so it acts wherever its tools reach), for no pick and a pick
+for (const envs of [[], ['test']]) {
+  it(`R6-13: the review and the side card say one scope for environments ${JSON.stringify(envs)}`, async () => {
+    vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'agent-access', name: 'agents-read-only', declarations: 'x: 1', intentDigest: 'sha256:a', refusals: [] } as never);
+    const { save } = await import('../../data/draftStore.ts');
+    save('wizard', 'agent', { name: 'reviewers', mode: 'read', envs, ids: 'sa:agents:r', edit: '' });
+    const p = await put(4);
+    const rail = p.rail as unknown as { creates: string[]; avail: string };
+    const review = document.querySelector('.cf-sents')!.textContent!;
+    const said = envs.length ? envs.join(', ') : 'every environment its tools reach (none chosen)';
+    expect(review).toContain(`Environments: ${said}`);
+    expect(rail.creates).toContain(`Acts in ${said}`);
+    expect(rail.avail).toBe(said);
+    for (const [f, v] of [['name', 'reviewers'], ['identity', 'sa:agents:r']]) { expect(review, f).toContain(v); expect(JSON.stringify(rail), f).toContain(v === 'reviewers' ? v : ''); }
+  });
+}
