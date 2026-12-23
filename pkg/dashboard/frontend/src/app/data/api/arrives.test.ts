@@ -291,7 +291,9 @@ describe('the arrives-with routes (M10)', () => {
     for (const [decl, who] of [[declOf(false), null], [declOf(true), { mode: 'shared', user: 'pat', name: 'Pat', groups: ['team-orders'] }]] as const) {
       session.data = who as never;
       const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings/agents'), inst: null, audit: null, clusters: null, decl: { ...decl, agents } } }); flushSync();
-      expect(document.body.querySelector('[data-add-agent]'), 'no Add agent').toBeNull();
+      // W34 RC58: a person outside team platform drafts the grant (the form says so); with no write, the access request
+      if (who) expect(document.body.querySelector('[data-add-agent-draft]')!.textContent).toContain('goes to them as a draft');
+      else expect(document.body.querySelector('[data-add-agent]'), 'no Add agent').toBeNull();
       expect(document.body.querySelector('[data-agedit], [data-agpropose]'), 'no Edit').toBeNull();
       // one permission sentence: view only, or for a person outside team platform that their changes go to it (cold test 12 C19)
       expect(document.body.textContent!.match(/view only|your changes go to them/gi) ?? [], 'one permission sentence').toHaveLength(1);

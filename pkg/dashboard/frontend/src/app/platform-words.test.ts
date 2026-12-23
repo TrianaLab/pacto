@@ -19,7 +19,8 @@ describe('platform words', () => {
     flushSync();
     expect([...document.querySelectorAll('[data-cnscope]')].map((b) => b.textContent)).toEqual(['As granted', 'Read only', 'Propose changes']);
     expect(document.body.textContent).not.toMatch(/access grant|Authoring/);
-    expect(document.querySelector('a[href="#/settings?open=set-agents"]')).not.toBeNull();
+    // W34 RC58: agent access has one page, Settings › Agents, and every other place links to it
+    expect(document.querySelector('a[href="#/settings/agents"]')).not.toBeNull();
     expect(Object.values(AGENT_LEVELS).map((l) => l[0])).toEqual(['Read only', 'Propose changes']);
     expect(agentLevelOf(['pacto_block_plan'])).toBe('propose');
     expect(agentLevelOf(undefined)).toBe('read');
