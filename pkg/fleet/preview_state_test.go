@@ -127,7 +127,7 @@ func checkPreviewBoxes(t *testing.T, st *PreviewState) {
 	t.Helper()
 	want := map[string]PreviewBox{
 		"orders":     {Service: "orders", Kind: BoxService, State: BoxUnknown},
-		"shop":       {Service: "shop", Kind: BoxService, State: BoxReady, Namespace: "shop"}, // where its status and logs are read (r5 C11)
+		"shop":       {Service: "shop", Kind: BoxService, State: BoxReady, Namespace: "shop"},                                                       // where its status and logs are read (r5 C11)
 		"shop/web":   {Service: "shop", Configuration: "web", Kind: BoxOffering, State: BoxReady, URL: "https://preview-ab12.shop.example.com/app"}, // its own host (audit r3 W07)
 		"shop/db":    {Service: "shop", Configuration: "db", Kind: BoxOffering, State: BoxFailed},
 		"shop/cache": {Service: "shop", Configuration: "cache", Kind: BoxOffering, State: BoxUnknown},
