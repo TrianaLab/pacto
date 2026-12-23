@@ -4,7 +4,7 @@
 // journey literal, so a renamed test here fails the matrix.
 import { type Page, type Locator } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { test, expect, open, view, api, settled, fx, inMore, publishes, acceptGates } from './lib';
+import { test, expect, open, view, api, settled, fx, inMore, publishes, acceptGates, signInAgain } from './lib';
 
 const dlg = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
 const closes = async (page: Page) => { await dlg(page).locator('[data-dclose]').last().click(); await expect(page.locator('[role=dialog]:visible, dialog[open]')).toHaveCount(0); };
@@ -767,6 +767,7 @@ test.describe('CRUD: declaration drafts', () => {
     await expect(view(page), 'Declare supersedes the edited draft').toContainText('Declare saves a new draft that supersedes draft-3');
     await view(page).locator('[data-declare-fold] [data-declare]').click();
     await page.getByRole('dialog').locator('[data-cf-publish]').click({ timeout: 8000 });
+    await signInAgain(page);
     await expect(page.getByRole('dialog').locator('[data-cf-result]'), 'the new draft supersedes the one edited').toContainText(/supersedes draft-3|stays open/, { timeout: 15_000 });
   });
 });

@@ -123,10 +123,14 @@ test.describe('UC-DECLARE', () => {
     const edited = await edit.getAttribute('data-draftedit', { timeout: 3000 });
     await edit.click({ timeout: 3000 });
     await view(page).locator('[data-declare-fold] [data-declare]').click({ timeout: 3000 });
-    await d.locator('[data-declare-save]').click({ timeout: 8000 });
-    const status = d.getByRole('status');
-    await expect(status, 'Save draft says what it saved').toContainText(/Saved draft-\d+.*now withdrawn/, { timeout: 5000 });
-    const saved = (await status.innerText()).match(/Saved (draft-\d+)/)![1];
+    // R6-12 / R7-17 (RC50, RC09): the Declare dialog is the one Review and publish (ChangeFlow): an edited draft saves a new
+    // draft that supersedes it, and the result names both
+    await d.locator('[data-cf-publish]').click({ timeout: 8000 });
+    await signInAgain(page);
+    const status = d.locator('[data-cf-result]');
+    await expect(status, 'the result says what it saved').toContainText(/draft/i, { timeout: 8000 });
+    await expect(d.locator('[data-cf-note-result]'), 'the edited draft is withdrawn').toContainText(/supersedes draft-\d+, now withdrawn/, { timeout: 5000 });
+    const saved = (await status.innerText()).match(/(draft-\d+)/)?.[1] ?? '';
     await d.locator('[data-dclose]').click();
     // the demo keeps its writes in the page: the view redraws with the new draft in place of the edited one, no reload.
     // The count is the same before and after, so wait for the edited draft to leave: an Accept on it before the redraw
@@ -136,9 +140,9 @@ test.describe('UC-DECLARE', () => {
     // Accept on a draft opens the same dialog with that draft's plan; Declare then signs it
     const card = view(page).locator('.dcard').filter({ has: page.getByRole('heading', { name: saved, exact: true }) });
     await card.getByRole('button', { name: 'Accept', exact: true }).click({ timeout: 3000 });
-    await d.getByRole('button', { name: /Declare and sign/ }).click({ timeout: 8000 });
+    await d.locator('[data-cf-publish]').click({ timeout: 8000 });
     await signInAgain(page);
-    await expect(page.locator('body'), 'Declare publishes signed').toContainText(/signed by you/, { timeout: 8000 });
+    await expect(d.locator('[data-cf-result]'), 'Declare publishes it').toBeVisible({ timeout: 8000 });
   });
 });
 
@@ -148,10 +152,11 @@ test.describe('UC-OFFER-ACCEPT', () => {
     await open(page, '#/build/offer/s3-bucket?accept=1', { as: 'pat' }); // team platform accepts a found offering (flow audit C1)
     const d = page.getByRole('dialog');
     for (const [l, v] of [[/version/i, '1.0.0'], [/owner/i, 'payments']] as const) { const f = d.getByLabel(l).first(); if (await f.count()) await f.fill(v); }
-    await d.locator('[data-declare-plan]').click({ timeout: 3000 });
-    await d.getByRole('button', { name: /Declare and sign/ }).click({ timeout: 8000 });
+    // R7-16 (RC37, RC50): Offer it plans in the one Review and publish, then signs
+    await d.locator('[data-cf-review]').click({ timeout: 3000 });
+    await d.locator('[data-cf-publish]').click({ timeout: 8000 });
     await signInAgain(page);
-    await expect(page.locator('body'), 'the acceptance is signed').toContainText(/signed by you/, { timeout: 8000 });
+    await expect(d.locator('[data-cf-result]'), 'the acceptance is published').toBeVisible({ timeout: 8000 });
   });
 });
 
