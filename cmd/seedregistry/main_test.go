@@ -357,7 +357,6 @@ var taskNotRun = map[string]string{
 	"Publish a planned change":                                                      "it writes, signed by a person's login",
 	"Deliver a version to an environment":                                           "it reads the hub's Stages",
 	"Install a producer and limit its scope":                                        "it resolves the members on the hub",
-	"Add an environment from an offering":                                           "it plans the environment a service's accepted revision declares",
 	"Read the schema of a Stage, a policy or the platform map before you write one": "",
 	"Run a day-2 operation, such as a restart":                                      "it proposes on the hub's Stages",
 	"Back up a data box now, or restore it from a backup":                           "it proposes on the hub's Stages",
@@ -396,7 +395,10 @@ func checkTaskExamples(t *testing.T, registry string) map[string]string {
 			line = strings.NewReplacer("--set adapter=<adapter ref>", "--set adapter="+ref("adapter", "postgresql-aws-rds"),
 				"--set adapterValues.<platform field>=<value>", `--set adapterValues.region=eu-west-1 --set adapterValues.subnetGroup=db-subnets --set 'adapterValues.securityGroups=["sg-0123456789abcdef0"]'`).Replace(line)
 		}
-		line = strings.NewReplacer("<name>", name, "{...}", values[task.Name], "<value>", "100", "<adapter ref>", ref("adapter", "postgresql-cloudnativepg")).Replace(line)
+		// a task of two steps runs its first as written; the second plans
+		// what the published first declares (unified audit R6-38)
+		line, _, _ = strings.Cut(line, ", publish it, then ")
+		line = strings.NewReplacer("<service>", ExampleService, "<name>", name, "{...}", values[task.Name], "<value>", "100", "<adapter ref>", ref("adapter", "postgresql-cloudnativepg")).Replace(line)
 		if why, skip := taskNotRun[task.Name]; skip && why != "" {
 			checkCommandsParse(t, line)
 			continue
