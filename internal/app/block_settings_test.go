@@ -447,3 +447,12 @@ func TestEveryMapReferenceResolves(t *testing.T) {
 		t.Fatalf("the map exercises every reference field: %+v", adds)
 	}
 }
+
+// TestUnresolvedReferenceOfAnUnknownKind: a reference on the platform map of
+// a kind Pacto cannot resolve is ArgumentInvalid at its path, never passed.
+func TestUnresolvedReferenceOfAnUnknownKind(t *testing.T) {
+	out := ladderPlanner{}.unresolvedReferences(t.Context(), "", []block.MapReference{{Kind: block.KindService, Name: "web", At: "environments.prod"}}, nil)
+	if len(out) != 1 || out[0].Code != refusal.ArgumentInvalid || out[0].Path != "environments.prod" {
+		t.Fatalf("%+v", out)
+	}
+}

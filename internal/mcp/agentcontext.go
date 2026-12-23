@@ -147,21 +147,25 @@ func ServedOver(transport string, withFleet, withDelivery bool) (func(string) bo
 		return nil, fmt.Errorf("--for is stdio or http, not %q", transport)
 	}
 	http := transport == "http"
-	return func(name string) bool {
-		switch {
-		case http && slices.Contains(remoteOnlyAbsent, name), slices.Contains(separateServers, name):
-			return false
-		case name == "pacto_block_drafts" || name == "pacto_block_withdraw":
-			return http && withFleet
-		case name == "pacto_fleet_audit" || name == "pacto_fleet_clusters":
-			return false // --fleet alone serves neither: see toolModes
-		case strings.HasPrefix(name, "pacto_delivery_") || name == flowStagesURI:
-			return withDelivery
-		case inFamily("Fleet reads", name) || name == flowAttentionURI || name == flowOfferingsURI || strings.HasPrefix(name, changesURI):
-			return withFleet
-		}
-		return true
-	}, nil
+	return func(name string) bool { return servedTool(name, http, withFleet, withDelivery) }, nil
+}
+
+// servedTool reports whether a server over http (or stdio), with --fleet and
+// --delivery as given, lists tool or resource name.
+func servedTool(name string, http, withFleet, withDelivery bool) bool {
+	switch {
+	case http && slices.Contains(remoteOnlyAbsent, name), slices.Contains(separateServers, name):
+		return false
+	case name == "pacto_block_drafts" || name == "pacto_block_withdraw":
+		return http && withFleet
+	case name == "pacto_fleet_audit" || name == "pacto_fleet_clusters":
+		return false // --fleet alone serves neither: see toolModes
+	case strings.HasPrefix(name, "pacto_delivery_") || name == flowStagesURI:
+		return withDelivery
+	case inFamily("Fleet reads", name) || name == flowAttentionURI || name == flowOfferingsURI || strings.HasPrefix(name, changesURI):
+		return withFleet
+	}
+	return true
 }
 
 // inFamily reports whether tool name is in the tool family named family.

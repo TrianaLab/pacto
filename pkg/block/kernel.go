@@ -876,24 +876,7 @@ func (k *Kernel) boundAdapters(ctx context.Context, p *Plan, b producer.Binding,
 // the environments that bind it; none read is ACCOUNTS_UNCHECKED, never
 // silence.
 func (k *Kernel) accountNotes(ctx context.Context, b producer.Binding, reqs []Requirement, registry string) []Note {
-	var producers []Requirement
-	for _, q := range reqs {
-		switch {
-		case q.Kind == RequirementProducer:
-			producers = append(producers, q)
-		case q.Kind == string(KindAdapter) && q.Ref != "":
-			a, r := k.resolve(ctx, ParseRef(contract.TrimOCIScheme(q.Ref)))
-			if r != nil {
-				continue
-			}
-			for _, pq := range a.Requires {
-				if pq.Kind == RequirementProducer {
-					pq.Environments = q.Environments
-					producers = append(producers, pq)
-				}
-			}
-		}
-	}
+	producers := k.boundProducers(ctx, reqs)
 	var notes []Note
 	read := false
 	seen := map[string]bool{}
@@ -931,6 +914,31 @@ func (k *Kernel) accountNotes(ctx context.Context, b producer.Binding, reqs []Re
 			Command: "pacto block get producer/" + name + " --detail install --registry " + cmp.Or(registry, refusal.RegistryPlaceholder)})
 	}
 	return notes
+}
+
+// boundProducers is the producer requirements of reqs, direct or behind an
+// adapter they bind (each in the adapter requirement's environments); an
+// adapter that does not resolve adds none.
+func (k *Kernel) boundProducers(ctx context.Context, reqs []Requirement) []Requirement {
+	var producers []Requirement
+	for _, q := range reqs {
+		switch {
+		case q.Kind == RequirementProducer:
+			producers = append(producers, q)
+		case q.Kind == string(KindAdapter) && q.Ref != "":
+			a, r := k.resolve(ctx, ParseRef(contract.TrimOCIScheme(q.Ref)))
+			if r != nil {
+				continue
+			}
+			for _, pq := range a.Requires {
+				if pq.Kind == RequirementProducer {
+					pq.Environments = q.Environments
+					producers = append(producers, pq)
+				}
+			}
+		}
+	}
+	return producers
 }
 
 // availabilityUnread is the producers gate's verdict when the environments

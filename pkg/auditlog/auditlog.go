@@ -252,6 +252,20 @@ func (t *tally) add(e *ociindex.Entry, dangling bool) {
 		}
 		return
 	}
+	t.addFacets(e, dangling, mask)
+	if mask&^(1<<fTime) == 0 && !e.Time.IsZero() {
+		t.addDay(e)
+	}
+	if mask == 0 {
+		t.p.Total++
+		if t.after.admits(e) {
+			t.top = keep(t.top, e, dangling, t.limit+1)
+		}
+	}
+}
+
+// addFacets counts e in every facet whose own filter is the only one mask fails.
+func (t *tally) addFacets(e *ociindex.Entry, dangling bool, mask int) {
 	for i, v := range facetValues(e) {
 		if mask&^(1<<i) == 0 && v != "" {
 			t.counts[i][v]++
@@ -263,19 +277,15 @@ func (t *tally) add(e *ociindex.Entry, dangling bool) {
 	if dangling && mask&^(1<<fVerdict) == 0 {
 		t.counts[fVerdict][FilterDangling]++
 	}
-	if mask&^(1<<fTime) == 0 && !e.Time.IsZero() {
-		d := e.Time.Unix() / 86400
-		if t.days[d] == nil {
-			t.days[d] = map[string]int{}
-		}
-		t.days[d][e.Action]++
+}
+
+// addDay counts e in its day's bucket under its action.
+func (t *tally) addDay(e *ociindex.Entry) {
+	d := e.Time.Unix() / 86400
+	if t.days[d] == nil {
+		t.days[d] = map[string]int{}
 	}
-	if mask == 0 {
-		t.p.Total++
-		if t.after.admits(e) {
-			t.top = keep(t.top, e, dangling, t.limit+1)
-		}
-	}
+	t.days[d][e.Action]++
 }
 
 func (t *tally) page() Page {

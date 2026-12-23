@@ -5,6 +5,26 @@ import (
 	"time"
 )
 
+// gateTiles are the fleet-wide gate figures: the page never scopes them by environment.
+var gateTiles = map[string]func(*Metrics) int{
+	"breaking":   func(m *Metrics) int { return m.BreakingCaught.Distinct },
+	"protected":  func(m *Metrics) int { return m.Gates.Blocked },
+	"blocked":    func(m *Metrics) int { return m.Gates.Blocked },
+	"clear":      func(m *Metrics) int { return m.Gates.Clear },
+	"unverified": func(m *Metrics) int { return m.Gates.Unverified },
+	"changes":    func(m *Metrics) int { return m.Gates.Clear + m.Gates.Blocked + m.Gates.Unverified },
+}
+
+// envTiles are the figures summed over the environments in scope.
+var envTiles = map[string]func(EnvironmentMetrics) int{
+	"held":               func(e EnvironmentMetrics) int { return e.Held.Count },
+	"failed":             func(e EnvironmentMetrics) int { return e.Failed.Count },
+	"rolledBack":         func(e EnvironmentMetrics) int { return e.RolledBack.Count },
+	"verificationFailed": func(e EnvironmentMetrics) int { return e.VerificationFailed.Count },
+	"changeFailures":     func(e EnvironmentMetrics) int { return e.Failed.Count + e.RolledBack.Count },
+	"promotions":         func(e EnvironmentMetrics) int { return e.Failed.Of },
+}
+
 // tileOf is the figure each metric's tile shows, read from the aggregate the Metrics page draws, in the scope env ("" is
 // every environment). Coverage is a level, not a count, so its tile is the records the window holds.
 func tileOf(t *testing.T, st *Stats, metric, env string) (int, bool) {
@@ -12,40 +32,19 @@ func tileOf(t *testing.T, st *Stats, metric, env string) (int, bool) {
 	if st.Totals == nil {
 		return 0, true
 	}
-	tot := st.Totals
-	sum := func(f func(EnvironmentMetrics) int) int {
+	if f, ok := gateTiles[metric]; ok {
+		return f(st.Totals), true
+	}
+	if f, ok := envTiles[metric]; ok {
 		n := 0
-		for _, e := range tot.Environments {
+		for _, e := range st.Totals.Environments {
 			if env == "" || e.Environment == env {
 				n += f(e)
 			}
 		}
-		return n
+		return n, true
 	}
-	switch metric {
-	case "breaking":
-		return tot.BreakingCaught.Distinct, true
-	case "protected", "blocked":
-		return tot.Gates.Blocked, true
-	case "clear":
-		return tot.Gates.Clear, true
-	case "unverified":
-		return tot.Gates.Unverified, true
-	case "changes":
-		return tot.Gates.Clear + tot.Gates.Blocked + tot.Gates.Unverified, true
-	case "held":
-		return sum(func(e EnvironmentMetrics) int { return e.Held.Count }), true
-	case "failed":
-		return sum(func(e EnvironmentMetrics) int { return e.Failed.Count }), true
-	case "rolledBack":
-		return sum(func(e EnvironmentMetrics) int { return e.RolledBack.Count }), true
-	case "verificationFailed":
-		return sum(func(e EnvironmentMetrics) int { return e.VerificationFailed.Count }), true
-	case "changeFailures":
-		return sum(func(e EnvironmentMetrics) int { return e.Failed.Count + e.RolledBack.Count }), true
-	case "promotions":
-		return sum(func(e EnvironmentMetrics) int { return e.Failed.Of }), true
-	case "leadTime", "coverage":
+	if metric == "leadTime" || metric == "coverage" {
 		return 0, false // a duration and a level: their drills list the records behind them, checked below
 	}
 	t.Fatalf("metric %s has no tile: add it to tileOf and to the Metrics page in one change", metric)
@@ -60,21 +59,14 @@ func TestEveryMetricTileEqualsItsDrill(t *testing.T) {
 	for _, d := range windows {
 		q := Query{Window: Window{Since: aggNow.Add(-d), Until: aggNow}}
 		st := Aggregate(s, q, Scope{}, aggNow)
-		envs := []string{""}
-		if st.Totals != nil {
-			for _, e := range st.Totals.Environments {
-				envs = append(envs, e.Environment)
-			}
-		}
 		for _, metric := range MetricNames {
-			for _, env := range envs {
+			for _, env := range scopesOf(st) {
 				want, isCount := tileOf(t, st, metric, env)
 				recs, err := Behind(s, q, Scope{}, aggNow, metric, env)
 				if err != nil {
 					t.Fatal(err)
 				}
-				gateMetric := metric == "breaking" || metric == "protected" || metric == "blocked" || metric == "clear" || metric == "unverified" || metric == "changes"
-				if !isCount || (gateMetric && env != "") {
+				if _, gate := gateTiles[metric]; !isCount || (gate && env != "") {
 					continue // gate figures are fleet-wide: the page never scopes them by environment
 				}
 				if len(recs) != want {
@@ -83,4 +75,15 @@ func TestEveryMetricTileEqualsItsDrill(t *testing.T) {
 			}
 		}
 	}
+}
+
+// scopesOf is every environment scope of st: "" (all) and each environment it counts.
+func scopesOf(st *Stats) []string {
+	envs := []string{""}
+	if st.Totals != nil {
+		for _, e := range st.Totals.Environments {
+			envs = append(envs, e.Environment)
+		}
+	}
+	return envs
 }
