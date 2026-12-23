@@ -84,7 +84,9 @@ export const pages = [
       ]);
       // the CLI line names the two revisions by the references Pacto read them from, never a placeholder
       const refs = pair ? await Promise.all(pair.map((x) => refOf(x.key))) : [];
-      return { changes: { svc, revs, pair, mode, rev, imp, landed, code, page, refs } };
+      // R6-26 (RC56): the tab leads with what changed, the one compare component's answer for the same pair
+      const cmp = pair ? await D.compareOf(svc.name, pair[0].v, pair[1].v).catch(() => null) : null;
+      return { changes: { svc, revs, pair, mode, rev, imp, landed, code, page, refs, cmp } };
     },
   }),
 ];

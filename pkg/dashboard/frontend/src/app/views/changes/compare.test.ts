@@ -13,7 +13,10 @@ const all = files(SRC).map((f) => ({ rel: relative(SRC, f).split('\\').join('/')
 
 it('renders a revision diff in one component', () => {
   // the compare answer is drawn only by AggDiff (ViewContract hands it over); a component drawing it is a second renderer
-  expect(all.filter((f) => f.rel.endsWith('.svelte') && /<AggDiff\b|\bcmp\.changes\b|RevisionCompare\['changes'\]/.test(f.src)).map((f) => f.rel).sort()).toEqual(['app/views/changes/AggDiff.svelte', 'app/views/entity/ViewContract.svelte']);
+  expect(all.filter((f) => f.rel.endsWith('.svelte') && /<AggDiff\b|\bcmp\.changes\b|RevisionCompare\['changes'\]/.test(f.src)).map((f) => f.rel).sort()).toEqual(['app/views/changes/AggDiff.svelte', 'app/views/changes/ViewChanges.svelte', 'app/views/entity/ViewContract.svelte']);
+  // R6-26 (RC56): a service's Changes tab leads with the same component for its pair, above who it would break
+  const vcs = all.find((f) => f.rel === 'app/views/changes/ViewChanges.svelte')!.src;
+  expect(vcs.indexOf('<AggDiff')).toBeLessThan(vcs.indexOf('<Fig question='));
   // the impact answer's change list is drawn only for a proposal, which has no revision to compare; a published pair links
   const vc = all.find((f) => f.rel === 'app/views/changes/ViewChanges.svelte')!.src;
   expect(vc).toMatch(/\{#if !proposal && !ev && fr && to\}<p class="more" data-compare-link><a href=\{compareHref\(/);
