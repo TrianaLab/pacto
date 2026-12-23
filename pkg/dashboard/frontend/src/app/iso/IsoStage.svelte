@@ -88,7 +88,9 @@
   // rather than hiding every one: only a crowded scene hides its plates below the far edge
   const few = $derived((sc.nodes?.length ?? 0) <= FEW);
   const farAt = () => (few ? 0.2 : 0.5);
-  const apply = () => { const { s } = unit(); lod = s * k < farAt() ? 'lod-far' : s * k >= 1.1 ? 'lod-near' : ''; keepCam(ck(), k === 1 && !tx && !ty ? null : { k, tx, ty }); };
+  // a scene of few models framed whole never hides its plates (its names grow instead, relabel); zoomed out past the far
+  // edge, it does
+  const apply = () => { const { s } = unit(); lod = (few && k >= 1 ? false : s * k < farAt()) ? 'lod-far' : s * k >= 1.1 ? 'lod-near' : ''; keepCam(ck(), k === 1 && !tx && !ty ? null : { k, tx, ty }); };
   const fit = () => { k = 1; tx = 0; ty = 0; apply(); };
   // cold test 13 M1 (round 12 fit at the zoom floor): a scene that cannot show whole at the edit floor keeps the model a
   // person just placed or selected in view, with its label, never off the edge of the stage
@@ -145,7 +147,15 @@
   // and again whenever the stage resizes under the framed drawing (a new width, or the note under it wrapping)
   $effect(() => { const el = svgEl; if (edit || !el || typeof ResizeObserver === 'undefined') return; const ro = new ResizeObserver(() => requestAnimationFrame(() => clearZoom())); ro.observe(el); return () => ro.disconnect(); });
   // the label scale follows the framing: a label stays readable on screen however small the frame draws the models
-  function relabel() { const s1 = scaleOf(vb), want = s1 < farAt() ? 1 : Math.min(few ? LS_FEW : LS_MAX, Math.max(1, LABEL_PX / (12 * s1))); if (want > ls + 0.01 || want < ls - 0.15) ls = want; }
+  // Within one scene at one stage width the label scale only grows: a larger scale lays the drawing out larger, which frames
+  // it smaller and asks for a larger scale still, so a shrink there would answer its own reframing and the two framings
+  // would swap every frame (the golden path at 390, CI crawl: no control ever stable). Bounded by LS_FEW, so it settles.
+  let relSc: unknown, relW = -1;
+  function relabel() {
+    const s1 = scaleOf(vb), want = few ? Math.min(LS_FEW, Math.max(1, LABEL_PX / (12 * s1))) : s1 < farAt() ? 1 : Math.min(LS_MAX, Math.max(1, LABEL_PX / (12 * s1)));
+    const w = Math.round(svgEl!.getBoundingClientRect().width), same = relSc === sc && relW === w; relSc = sc; relW = w;
+    if (want > ls + 0.01 || (!same && want < ls - 0.15)) ls = want;
+  }
   function clearZoom(n = 0) {
     if (!svgEl || k !== 1 || tx || ty) return;
     const z = host.querySelector<HTMLElement>(':scope > .zoom'); if (!z) return;

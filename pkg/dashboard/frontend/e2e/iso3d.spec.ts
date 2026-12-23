@@ -49,6 +49,10 @@ for (const vp of WIDTHS) {
         const st = await drawn(page, h);
         if (!h.startsWith('#/build')) await expect(st.locator('xpath=following-sibling::div[contains(@class,"fbody")]'), `${h}: the 2D figure stays in the page, hidden`).toBeHidden();
         else await expect(page.locator('.view.on .mt-map')).toBeHidden();
+        // the scene comes to rest: a label scale that reframes the drawing must not swap two framings every frame (the golden
+        // path at 390 did, so no control on it was ever stable enough to click)
+        const swaps = await page.evaluate(async () => { let c = 0; const mo = new MutationObserver((ms) => { c += ms.length; }); document.querySelectorAll('.view.on svg.iso-svg').forEach((s) => mo.observe(s, { attributes: true, attributeFilter: ['viewBox', 'class'] })); await new Promise((f) => setTimeout(f, 600)); mo.disconnect(); return c; });
+        if (swaps > 2) problems.push(`${h}: the scene keeps reframing (${swaps} viewBox or level changes in 600 ms)`);
         const r = await overlapCheck(page);
         expect(r.count, `${h}: labels to check`).toBeGreaterThan(0);
         problems.push(...r.problems.map((p) => `${h}: ${p}`));
