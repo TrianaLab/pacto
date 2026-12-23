@@ -196,6 +196,9 @@ function offlineRoute(hash: string): Resolved {
   return s ? { kind: 'redirect', to: '#/services/' + encodeURIComponent(s) } : { kind: 'missing', route: r };
 }
 
+// movedTo: the page an old address lands on when the redirect moves it to another page (W29 W30, RC24: a redirect is
+// never silent; the frame says where an old address went), null for an address that is current or only re-reads its query
+export function movedTo(hash: string): string | null { const to = redirectOf(hash); return to && pathOf(to) !== pathOf(hash) ? to : null; }
 export function route(hash = location.hash): Resolved {
   if (isOffline()) return offlineRoute(hash);
   if (!hash || hash === '#' || /^#\/?(undefined|null)$/.test(hash)) return { kind: 'redirect', to: '#/' };
