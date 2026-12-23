@@ -3,6 +3,7 @@
   // edited where it is used, in How it is built on Build's page of an offering (#600 M16 phase 13b-2), so the address shows
   // a short chooser of the offerings that implement the interface or bind the adapter; one no offering uses yet is edited
   // on Build > The catalog.
+  import { listOf } from '../../data/flows/counts.ts';
   import Crumb from '../../kit/Crumb.svelte';
   import PageHeader from '../../PageHeader.svelte';
   import NotFound from '../../kit/NotFound.svelte';
@@ -22,6 +23,6 @@
   <Crumb parts={[['Build', '#/build'], ['The catalog', '#/build/catalog'], [canon.n]]} level={kind === 'interface' ? 3 : 4} />
   <PageHeader title={canon.n} asOf={canon.asOf} />
   <p class="purpose">{kind === 'interface' ? 'An interface is what services ask for, the same on every platform.' : `An adapter builds ${canon.facts.interface || 'an interface'} on one platform.`} Open the offering that {kind === 'interface' ? 'implements' : 'binds'} it to see how it is built.</p>
-  {#if offs.length}<ul class="rows" data-choose={kind} aria-label={plural(offs.length, 'offering')}>{#each offs as o (o)}<li><a class="t1" href="#/build/offer/{encodeURIComponent(o)}?tab=built">{o}</a></li>{/each}</ul>
+  {#if offs.length}<ul class="rows" data-choose={kind} aria-label={plural(listOf(offs).total, 'offering')}>{#each offs as o (o)}<li><a class="t1" href="#/build/offer/{encodeURIComponent(o)}?tab=built">{o}</a></li>{/each}</ul>
   {:else}<p class="more" data-choose-none="1">No offering {kind === 'interface' ? 'implements' : 'binds'} it yet. <a href="#/build/catalog?open=adapters">Interfaces and adapters</a> lists it with what no offering uses.</p>{/if}
 {/if}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { listOf } from '../../data/flows/counts.ts';
   import Sw from '../../kit/Sw.svelte';
   import Fold from '../../kit/Fold.svelte';
   // The offering's How it is built (#600 M15a, CI11; M16 phase 10 and 13b-2): what teams ask for (the canonical interface),
@@ -36,7 +37,7 @@
   const P = $derived(impl.portability);
 </script>
 
-<section class="sec" id="off-impl" data-impl="1" aria-labelledby="impl-h" bind:this={root}><h2 class="h4" id="impl-h">How it is built <span class="more">1 interface · {plural(nodes.length, 'adapter')} · everyone reads this; {act ? 'only the owner changes it' : 'its owner changes it in Build'}</span></h2>
+<section class="sec" id="off-impl" data-impl="1" aria-labelledby="impl-h" bind:this={root}><h2 class="h4" id="impl-h">How it is built <span class="more">1 interface · {plural(listOf(nodes).total, 'adapter')} · everyone reads this; {act ? 'only the owner changes it' : 'its owner changes it in Build'}</span></h2>
   {#if impl.unread}<p class="callout warn" role="note">Pacto could not read the producers file ({impl.unread}), so the adapters are unknown.</p>{/if}
   <!-- each row opens its detail: the reference, the environments, what it writes, the values set beside it and its proof
        in plain words (builder round 10 C26: the boxes looked interactive and were not) -->

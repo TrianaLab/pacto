@@ -12,13 +12,15 @@
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   import ChangeFlow from '../../kit/ChangeFlow.svelte';
   import { revOf, perService, type AffectedItem } from '../../data/flows/reads.ts';
+  import { exceptionsInForce } from '../../data/flows/vuln.ts';
   import { validation, pickedDateWhy, reasonWhy, form } from '../../kit/validation.ts';
   let { id, items, asOf, pick = '' }: { id: string; items: AffectedItem[]; asOf: string; pick?: string } = $props();
   type Mode = 'add' | 'update' | 'withdraw';
   const day = (d: number) => { const t = new Date(Date.parse(asOf) || Date.now()); /* an unreadable asOf counts from now */ t.setUTCDate(t.getUTCDate() + d); return t.toISOString().slice(0, 10); };
   // one exception record per service (R5-04): it covers every revision of the service the advisory lists, so Exceptions in
   // force has one row per record, naming the revisions it covers, never one row per revision
-  const covered = $derived(perService(items.filter((it) => it.exception)).map((it) => ({ ...it, revs: items.filter((x) => x.serviceKey === it.serviceKey && x.exception).map(revOf) })));
+  const inForce = $derived(exceptionsInForce(items));
+  const covered = $derived(inForce.rows);
   const svcs = $derived(perService(items));
   const open = $derived(svcs.filter((it) => !items.some((x) => x.serviceKey === it.serviceKey && x.exception)));
   let mode = $state<Mode>('add');
@@ -44,7 +46,7 @@
   $effect(() => { if (flow.published.length) forget(); });
 </script>
 
-<h3 class="h4">Exceptions in force <span class="more">{covered.length}</span></h3>
+<h3 class="h4">Exceptions in force <span class="more">{inForce.total}</span></h3>
 <ul class="rows" aria-label="Exceptions in force">{#each covered as it (it.serviceKey)}<li data-excrow={it.service}><span class="t1">{it.service} {it.revs.join(', ')}</span><span class="r">expires {it.exception?.until}</span><span class="s">signed by {it.exception?.signer}{it.exception?.reason ? ` · ${it.exception.reason}` : ''}</span><span class="actions"><button type="button" class="btn sm" data-excedit={it.service} onclick={() => start('update', it)}>Change expiry</button><button type="button" class="btn sm" data-excwd={it.service} onclick={() => start('withdraw', it)}>Withdraw</button></span></li>{:else}<li><span class="t1">No exception covers {id} here.</span></li>{/each}</ul>
 {#snippet edit()}<h3 class="h4">{mode === 'add' ? 'Add an exception' : mode === 'update' ? `Change the expiry on ${target}` : `Withdraw the exception on ${target}`}{#if mode !== 'add'} <button type="button" class="btn sm" onclick={() => start('add')}>Add one instead</button>{/if}</h3>
 <div class="form" data-excform={mode} use:form={v}>

@@ -2,6 +2,7 @@
   // viewAddCluster(): a member joins through the registry and a person approves it. The clusters Pacto
   // found come from the hub's candidates (Argo CD, Flux, CAPI…), the install comes from the server
   // (get-fleet-clusters-install, applied with Argo CD or Flux), and the join lifecycle is the member's real state.
+  import { clusterStep, clusterPending } from '../../data/flows/states.ts';
   import Crumb from '../../kit/Crumb.svelte';
   import PageHeader from '../../PageHeader.svelte';
   import Cli from '../../kit/Cli.svelte';
@@ -29,7 +30,7 @@
   // the join lifecycle: requested (the member published its join request), approved by a person, joined once it reads
   const JOIN = ['Requested', 'Member installed', 'Approved', 'Joined'];
   // a cluster you asked to join that has not called home yet has its request made: Requested is done
-  const st = $derived(!m ? (name ? 1 : 0) : m.state === 'pending' ? 2 : m.status === 'available' ? 4 : 3);
+  const st = $derived(clusterStep(m, !!name));
   const cand = $derived(cands.find((c) => (c.displayName || c.name) === name));
   // Any other cluster: the name a person approves the member as (pacto cluster approve --name), checked as the
   // cluster-member block's schema checks it
@@ -53,7 +54,7 @@
   // the approve command is complete or absent: it names the member's uid and key once the member called home, never a
   // placeholder a person must fill (U42)
   // R6-27: the approve command belongs to the member that called home (the cluster the page is about), beside its state
-  const pend = $derived(m?.state === 'pending' ? m : undefined);
+  const pend = $derived(clusterPending(m) ? m : undefined);
   const approve = $derived(pend?.uid && pend.keyID ? `pacto cluster approve ${pend.uid} --key sha256:${pend.keyID} --name ${shellArg(name)} --registry ${registry}` : '');
   // the Code view: the cluster-member declaration (pkg/block member.go) and the digest of its text
   const doc = $derived(`kind: cluster-member\nname: ${nm}\nvalues:\n  name: ${nm}${m?.uid ? `\n  uid: ${m.uid}` : ''}${m?.keyID ? `\n  keyID: sha256:${m.keyID}` : ''}\n  approval: required`);
@@ -83,5 +84,5 @@
    {#if v.ok}<p class="more">Run this in the cluster (what happens: the member calls home, then waits for {approver}):</p><!-- svelte-ignore a11y_no_noninteractive_tabindex --><pre class="code" tabindex="0" aria-label="Member install command" data-install-cmd>{helm}</pre><p class="actions"><Act action="local" class="btn sm" data-form-uses data-copy-install onclick={() => copyText(flat(helm), `Copied the install command for ${nm}`)}>Copy</Act></p>{:else}<p class="more" data-install-wait>The install command shows once the cluster has a name it can carry.</p>{/if}{#if v.ok}<p class="more" data-approve-later>The command picks the cluster by its kubeconfig context; Pacto names the member {nm} when it is approved. Once {nm} calls home it shows below as pending approval, with its key and the complete approve command.</p>{/if}<details class="bmore"><summary>Or declare it with Argo CD or Flux</summary><p class="more">Apply one in the hub; it installs the Pacto chart on every member Argo CD or Flux manages.</p>{#each [['Argo CD', install.argocd], ['Flux', install.flux]] as [l, y] (l)}{#if y}<!-- svelte-ignore a11y_no_noninteractive_tabindex --><pre class="code" tabindex="0" aria-label="{l} member install">{y}</pre>{/if}{/each}{#each [['Argo CD', 'argocd', install.argocd], ['Flux', 'flux', install.flux]] as [l, k, y] (k)}{#if !y}<p class="empty" role="status">No {l} member install: {installErr || 'Pacto did not answer'}. <a href="#/sources/connect?kind={k}&step=2">Connect {l}</a></p>{/if}{/each}</details>
    <div class="actions">{#if st < 1 && mayChange(PLATFORM)}<Act action="local" class="btn" why={v.ok ? '' : 'Name the cluster first.'} href={wq(pathOf(), { cl: nm })}>I ran it</Act>{/if}</div></section>
 </div>
-<section class="card" aria-labelledby="ac-f"><h2 class="h4" id="ac-f">In the fleet</h2><ul class="rows src-insts">{#if CL}<li class="src-i"><span class="t1"><b>{CL.hub.name || 'hub'}</b></span><span class="more">control plane</span></li>{/if}{#each members as c (c.uid)}<li class="src-i"><span class="t1"><b>{clName(c)}</b></span><span class="more">{c.state === 'pending' ? 'pending approval' : c.status !== 'available' ? `member · ${c.status || 'Unknown'}` : (src.providers.meta.clusters ?? []).find((x) => x.id === c.uid)?.link?.channel === 'live' ? 'member · live' : 'member · no live channel'}{(c.environments ?? []).length ? ` · environments ${(c.environments ?? []).map((e) => e.name).join(', ')}` : ''}</span><span class="actions">{#if c.state !== 'pending'}<a class="btn sm" href={detailHref('cl', clName(c))}>Open {clName(c)}</a>{/if}</span></li>{/each}</ul><p class="more">A member with environments placed on it stays until they move.</p></section>
+<section class="card" aria-labelledby="ac-f"><h2 class="h4" id="ac-f">In the fleet</h2><ul class="rows src-insts">{#if CL}<li class="src-i"><span class="t1"><b>{CL.hub.name || 'hub'}</b></span><span class="more">control plane</span></li>{/if}{#each members as c (c.uid)}<li class="src-i"><span class="t1"><b>{clName(c)}</b></span><span class="more">{clusterPending(c) ? 'pending approval' : c.status !== 'available' ? `member · ${c.status || 'Unknown'}` : (src.providers.meta.clusters ?? []).find((x) => x.id === c.uid)?.link?.channel === 'live' ? 'member · live' : 'member · no live channel'}{(c.environments ?? []).length ? ` · environments ${(c.environments ?? []).map((e) => e.name).join(', ')}` : ''}</span><span class="actions">{#if c.state !== 'pending'}<a class="btn sm" href={detailHref('cl', clName(c))}>Open {clName(c)}</a>{/if}</span></li>{/each}</ul><p class="more">A member with environments placed on it stays until they move.</p></section>
 <Cli s="pacto cluster list --registry {registry}" mcp="pacto_fleet_clusters" />

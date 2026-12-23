@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { registryState } from '../../data/flows/states.ts';
+  import { listOf, pageHoldsAll } from '../../data/flows/counts.ts';
   import { identity } from '../../kit/human.ts';
   import { sigOf } from '../../kit/vocab.ts';
   // viewRegistry() (#600, M10b): where your platform lives, from the Audit log's registry index. The figure
@@ -24,7 +26,7 @@
   // from it is in use (CatalogInUse), the same plan pacto block plan catalog/<name> --action delete makes. The catalogs are
   // the catalog blocks, every one, and any other an offering names; what uses one is listed from the offerings read only when that read holds every
   // offering, and past one page the kernel's plan counts it, so a partial list never reads as the whole
-  const whole = $derived(!!cat && cat.offTotal <= cat.offerings.filter((o) => o.prov === 'declared').length);
+  const whole = $derived(!!cat && pageHoldsAll(cat));
   const dels = $derived<DelItem[]>([...new Set([...catalogs, ...(cat?.offerings ?? []).flatMap((o) => o.from ?? [])])].map((c) => ({ key: 'catalog:' + c, label: 'Remove imported catalog', verb: 'Remove', kind: 'catalog', name: c, uses: whole ? (cat?.offerings ?? []).filter((o) => o.from?.includes(c) && o.consumers > 0).map((o) => o.n) : [], usesLabel: 'Blocks from it in use', change: { kind: 'catalog', name: c, action: 'delete' } })));
   const runIn = (digest: string) => runs?.by[digest] ?? [];
   const runWords = (digest: string) => (!runs ? 'unknown: Pacto could not read the Stages' : runIn(digest).length ? runIn(digest).join(', ') : runs.partial ? 'in no environment Pacto read; the Stages read is partial' : 'in no environment Pacto read');
@@ -44,7 +46,7 @@
 <Crumb parts={[['Build', '#/build'], ['Where your platform lives']]} /><PageHeader title="Where your platform lives" {n} asOf={registry?.asOf || undefined} ask={spec} {dels}>{#snippet actions()}<a class="btn" href={cfHref('catalog', 1)} data-cat-import="catalog">Import a catalog</a><ShareCatalog auto={route?.query.get('share') === '1'} />{/snippet}</PageHeader>
 <p class="purpose">Every signed artifact in your registry.</p>
 <Fig question="What is in your registry?" answer="One repository per kind of artifact. Versions are signed; records and evidence attach as referrers." key={false}>
-  {#if registry}<div class="flow regflow">{#each regs as r (r.registry)}<Station name={r.registry} sub={r.state === 'read' ? 'source of truth' : 'unknown: Pacto could not read every repository'} state={r.state === 'read' ? 'ok' : 'unknown'} />{:else}<p class="more">No registry is connected.</p>{/each}
+  {#if registry}<div class="flow regflow">{#each regs as r (r.registry)}{@const rs = registryState(r)}<Station name={r.registry} sub={rs.sub} state={rs.tone} />{:else}<p class="more">No registry is connected.</p>{/each}
     {#if repos.length}<span class="arrow" aria-hidden="true"></span><span class="fork">{#each repos as r (r.k)}<a class="stn st-{cur?.k === r.k ? 'ok' : 'unknown'} reglink" href={href(r.k)} aria-current={cur?.k === r.k ? 'true' : undefined}><b>{r.t}</b><span class="sub">{r.q ? `${r.q} · ` : ''}{r.k === 'records' ? 'referrers' : plural(r.count, 'signed version')}{r.k === 'offering' && cat ? ` · ${plural(cat.offTotal, 'offering')} declared` : ''}</span></a>{/each}</span>{/if}</div>
     {#if registry.completeness !== 'complete'}<p class="more">Partial: an artifact Pacto did not read is unknown, not missing.</p>{/if}
     {#if registry.hidden}<p class="more">{plural(registry.hidden, 'event')} name a service outside your view.</p>{/if}
@@ -61,7 +63,7 @@
   <Drawer title={art ? `${art.object || art.repository} ${(art.tags ?? [])[0] ?? short(art.digest)}` : `Version ${short(ver)}`} closeHref={close}>
     {#if !art}<p class="more">{refs ? 'Pacto reads no artifact with this digest in the registry: it may be deleted or outside your view.' : 'Pacto could not read this version: unknown.'}</p>
     {:else}<dl class="kvg"><dt>artifact</dt><dd class="mono">oci://{art.registry}/{art.repository}{(art.tags ?? [])[0] ? ':' + (art.tags ?? [])[0] : ''}</dd><dt>digest</dt><dd class="mono">{art.digest}</dd><dt>signed by</dt><dd>{art.actor ? identity(art.actor) : 'signer unknown'} · {sigOf(art.verdict)[1]}</dd><dt>published</dt><dd>{art.time && !art.time.startsWith('0001') ? asOfText(art.time) : 'unknown: the artifact names no date'}</dd>{#if art.action}<dt>what happened</dt><dd>{art.action}</dd>{/if}<dt>runs</dt><dd>{runWords(art.digest)}</dd></dl>
-      <h3 class="h4">Referrers <span class="more">{referrers.length}</span></h3>{#if referrers.length}<ul class="rows">{#each referrers as r (r.digest)}<li><span class="t1">{kindWord(r.kind)}</span><span class="more">{r.actor ? identity(r.actor) : 'signer unknown'}</span><code class="s mono">{short(r.digest)}</code></li>{/each}</ul>{:else}<p class="more">No record refers to it yet.</p>{/if}
+      <h3 class="h4">Referrers <span class="more">{listOf(referrers).total}</span></h3>{#if referrers.length}<ul class="rows">{#each referrers as r (r.digest)}<li><span class="t1">{kindWord(r.kind)}</span><span class="more">{r.actor ? identity(r.actor) : 'signer unknown'}</span><code class="s mono">{short(r.digest)}</code></li>{/each}</ul>{:else}<p class="more">No record refers to it yet.</p>{/if}
       <p class="more">Rolling back means promoting a previous digest through the gate.</p>{/if}
     {#snippet foot()}{#if art}<a class="btn" href={audHref(art)}>Open its events in the Audit log</a> {/if}<a class="btn" href={close}>Close</a>{/snippet}
   </Drawer>

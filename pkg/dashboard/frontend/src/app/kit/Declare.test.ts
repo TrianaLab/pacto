@@ -29,6 +29,8 @@ it('plans with the owner you choose in the one Review and publish, then saves a 
   // the review is ChangeFlow's: the sentence, the plan's notes, Before you publish, Who publishes and the code
   expect(q('.cf-sents')!.textContent).toContain('Take ownership of stripe for team billing');
   expect(q('[data-cf-note]')!.textContent).toContain('claims stripe');
+  // R7-15: a claim never changes kind: the review says it stays an external system
+  expect(q('.cf-sents')!.textContent).toContain('it stays an external system');
   expect(q('[data-cf-who]')!.textContent).toContain('saves a draft, since no signing login');
   expect(q('[data-cf-yaml]')!.textContent).toContain('name: stripe');
   q<HTMLButtonElement>('[data-cf-publish]')!.click(); await settle();

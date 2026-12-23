@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { availNote, availStyle } from '../../data/flows/states.ts';
+  import { listOf } from '../../data/flows/counts.ts';
   import { versionHref } from '../../kit/entities.ts';
   import { ownWant } from '../../kit/acting.ts';
   import Act from '../../kit/Act.svelte';
@@ -71,10 +73,10 @@
   const ENV_TONE: Record<string, string> = { available: 'ok', unavailable: 'err' };
   const left = $derived<FocusNode[]>(cs.map((c) => ({ label: c.consumer.label, sub: [c.compatibility ? `accepts ${c.compatibility}` : '', `the service itself: ${complianceWord(c.consumer.status).toLowerCase()}`].filter(Boolean).join(' · '), tone: complianceTone(c.consumer.status), /* audit r3 W32 (RC40): the mark is the requester's own compliance, said so where it sits, never the range's fit */ ent: 'svc:' + c.consumer.label, href: detailHref('svc', c.consumer.label), edge: { label: 'requests' } })));
   // an inferred offering runs nowhere yet: its one node is where Pacto read it from (the producer and its source object)
-  const right = $derived<FocusNode[]>(inferred ? [{ label: o!.pub || 'a producer', sub: o!.xrd ? `XRD ${o!.src}` : o!.src, tone: 'inferred', href: o!.xrd ? '#/sources?focus=src:crossplane' : undefined, edge: { label: 'read from', style: 'dash' } }] : envs.map((e) => ({ label: envName(e.environment) || 'no environment named', sub: `${e.reporting} of ${e.targets} reporting${e.state === 'available' ? '' : ' · ' + e.state}`, tone: ENV_TONE[e.state] ?? 'unknown', edge: { label: 'provisions', style: e.state === 'available' ? 'solid' : 'dash' } })));
+  const right = $derived<FocusNode[]>(inferred ? [{ label: o!.pub || 'a producer', sub: o!.xrd ? `XRD ${o!.src}` : o!.src, tone: 'inferred', href: o!.xrd ? '#/sources?focus=src:crossplane' : undefined, edge: { label: 'read from', style: 'dash' } }] : envs.map((e) => ({ label: envName(e.environment) || 'no environment named', sub: `${e.reporting} of ${e.targets} reporting${availNote(e.state)}`, tone: ENV_TONE[e.state] ?? 'unknown', edge: { label: 'provisions', style: availStyle(e.state) } })));
   const answer = $derived(!d ? (inferred ? `Nobody requests ${name} yet: it is not consumable until a person accepts it.` : `Pacto could not read who requests ${name}, so its consumers are unknown.`)
     // the services that request it, once each: the count Used by reads (cold test 2, C10)
-    : `${plural(o!.consumers, 'service')} ${o!.consumers === 1 ? 'requests' : 'request'} it${o!.hidden ? ` and ${plural(o!.hidden, 'more')} you cannot see` : ''}; ${runsSaidOf(runsInEnvs(envs))}${d.availability.state === 'available' ? '' : `, availability ${d.availability.state}`}.`);
+    : `${plural(o!.consumers, 'service')} ${o!.consumers === 1 ? 'requests' : 'request'} it${o!.hidden ? ` and ${plural(o!.hidden, 'more')} you cannot see` : ''}; ${runsSaidOf(runsInEnvs(envs))}${availNote(d.availability.state, ', availability ')}.`);
   // R4-05 (RC06): where its resources run, from the one rule the card reads, environments named from the platform map
   function runsSaidOf(r: ReturnType<typeof runsInEnvs>): string {
     const at = r.envs.length ? `resources run in ${r.envs.map((e) => envName(e) || e).join(', ')}` : 'no environment reports its resources running';
@@ -126,8 +128,8 @@
     </Fig>{/snippet}
     <!-- Build's page lays its owner's to do rail beside the drawing; the Offerings page draws the drawing alone -->
     {#if edit?.todo && !inferred}{@render edit.todo(fig)}{:else}{@render fig()}{/if}
-    <Tv n={cs.length}><Table label="Used by" page={pageN} rows={cs} cols={[{ l: 'Service', w: '40%', v: (c) => c.consumer.label }, { l: 'Accepts', w: '30%', v: (c) => c.compatibility || 'any version' }, { l: 'Request', w: '30%', cell: reqCell }]} /></Tv>
-    <div class="folds"><Fold title="What a service may set">{#snippet summary()}{plural(o.tune.length, 'parameter')}; anything else is refused{/snippet}<Shape {o} big /></Fold></div>
+    <Tv n={listOf(cs).total}><Table label="Used by" page={pageN} rows={cs} cols={[{ l: 'Service', w: '40%', v: (c) => c.consumer.label }, { l: 'Accepts', w: '30%', v: (c) => c.compatibility || 'any version' }, { l: 'Request', w: '30%', cell: reqCell }]} /></Tv>
+    <div class="folds"><Fold title="What a service may set">{#snippet summary()}{plural(listOf(o.tune).total, 'parameter')}; anything else is refused{/snippet}<Shape {o} big /></Fold></div>
     {#if !inferred}<section class="sec cost-sec" aria-labelledby="cost-h-{name}"><h2 class="h4" id="cost-h-{name}">Cost <span class="more">last 30 days · from OpenCost{d ? ' · as of ' + asOfText(page?.cost?.meta?.asOf || d.availability.asOf || page?.d?.meta.asOf) : ''}</span></h2><ul class="rows">{#each costAm as a (a.currency)}<li><span class="t1">Resources of {name}{costAm.length > 1 ? ' in ' + a.currency : ''}</span><span class="r">{money(a.amount, a.currency)}</span><span class="s">from OpenCost on {costSrc(a.currency)}{page?.cost?.meta?.asOf ? ' · as of ' + asOfText(page.cost.meta.asOf) : ''}</span></li>{:else}{#each envs as e (e.environment)}<li><span class="t1">{e.environment || 'no environment named'} · {plural(e.targets, 'target')}</span><span class="r"><Sw status="unknown" word="Unknown" /></span><span class="s">OpenCost has no price for it</span></li>{/each}{/each}</ul><p class="more">{costAm.length ? 'A figure OpenCost does not report stays Unknown' : 'Every figure is Unknown until OpenCost prices it'}, and Pacto never estimates one. Managed services stay Unknown until <a href="#/settings">Cloud costs</a> is configured.</p></section>{/if}
   {/if}
 {/if}

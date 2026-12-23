@@ -485,6 +485,17 @@ describe('the entity pages', () => {
     expect(document.querySelector('.ph .tag.dash')).toBeNull();
     expect(text('figure .fa, figure details p.fa')).toContain('the contract of stripe-api names external/stripe as its owner');
   });
+  // R7-15: a claimed vendor system keeps Run by its vendor (a claim never changes kind), and Take ownership is no green lead
+  it('external: R7-15 a vendor system keeps Run by its vendor once a team owns it, and Take ownership never leads', () => {
+    const vendor = { owner: 'external/stripe', service: 'stripe-api' };
+    app = mount(ViewExternal, { target: document.body, props: { m: { kind: 'external', name: 'stripe', label: 'Stripe', cls: 'vendor-api', meta, consumers: [], owner: '', vendor, sources: [], change: null, code } as never } });
+    flushSync();
+    expect(document.querySelector('[data-declare].primary'), 'Take ownership is not the page\'s green lead').toBeNull();
+    unmount(app); document.body.innerHTML = '';
+    app = mount(ViewExternal, { target: document.body, props: { m: { kind: 'external', name: 'stripe', label: 'Stripe', cls: 'vendor-api', meta, consumers: [], owner: 'payments', vendor, sources: [], change: null, code } as never } });
+    flushSync();
+    expect(text('.ph [data-ext-vendor]')).toBe('Run by its vendor');
+  });
   it('external: says Pacto cannot check it yet and offers no operation or retirement, owned or not', () => {
     const m = { kind: 'external', name: 'stripe', label: 'Stripe', cls: 'vendor-api', meta, consumers: [{ name: 'payments-service', prov: 'declared', state: 'ok' }], owner: 'payments', vendor: null, sources: [], change: null, code };
     app = mount(ViewExternal, { target: document.body, props: { m: m as never } });

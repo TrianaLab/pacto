@@ -11,13 +11,15 @@
   import { validation, reasonWhy, form } from '../../kit/validation.ts';
   import { toast } from '../../ui.svelte.ts';
   import { revOf, perService, type AffectedItem } from '../../data/flows/reads.ts';
+  import { vexInForce } from '../../data/flows/vuln.ts';
   let { id, items }: { id: string; items: AffectedItem[] } = $props();
   type Mode = 'add' | 'update' | 'withdraw';
   const STATUS: Record<Mode, string[]> = { add: ['not_affected', 'fixed', 'under_investigation', 'affected'], update: ['not_affected', 'fixed', 'under_investigation', 'affected'], withdraw: ['affected', 'under_investigation'] };
   const JUST = ['vulnerable_code_not_in_execute_path', 'vulnerable_code_not_present', 'component_not_present', 'vulnerable_code_cannot_be_controlled_by_adversary', 'inline_mitigations_already_exist'];
   // fleet-affected's lowerCamelCase status, as OpenVEX spells it
   const snake = (s: string) => s.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase());
-  const stated = $derived(items.filter((it) => it.vex));
+  const inForce = $derived(vexInForce(items));
+  const stated = $derived(inForce.rows);
   const svcs = $derived(perService(items));
   let mode = $state<Mode>('add');
   let svc = $state(''), status = $state('not_affected'), just = $state(JUST[0]), why = $state('');
@@ -38,7 +40,7 @@
   }
 </script>
 
-<h3 class="h4">VEX statements in force <span class="more">{stated.length}</span></h3>
+<h3 class="h4">VEX statements in force <span class="more">{inForce.total}</span></h3>
 <ul class="rows" aria-label="VEX statements in force">{#each stated as it (it.service + revOf(it))}<li data-vexrow={it.service}><span class="t1">{it.service} {revOf(it)}</span><span class="r">{human(it.vex?.status ?? '')}</span><span class="s">{(it.vex?.justification && human(it.vex.justification)) || 'no justification'}</span><span class="actions"><button type="button" class="btn sm" data-vexedit={it.service} onclick={() => start('update', it)}>Download a new status</button><button type="button" class="btn sm" data-vexwd={it.service} onclick={() => start('withdraw', it)}>Download a withdrawal</button></span></li>{:else}<li><span class="t1">No trusted VEX statement speaks about {id} here.</span></li>{/each}</ul>
 <h3 class="h4">{mode === 'add' ? 'Download a VEX document' : mode === 'update' ? `A new status for ${target?.service}` : `A withdrawal for ${target?.service}`}{#if mode !== 'add'} <button type="button" class="btn sm" onclick={() => start('add')}>Download a new one instead</button>{/if}</h3>
 <div class="form" data-vexform={mode} use:form={v}>

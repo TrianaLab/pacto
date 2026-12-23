@@ -42,7 +42,10 @@
   const flow = createDeclareFlow({ kind: untrack(() => kind), name: untrack(() => name), body, owner: () => (kind === 'external system' ? owner.trim() : ''), supersedes: () => picked.supersedes });
   const title = $derived(label === W.declare ? `${W.declare} ${name}` : `${label} of ${name}`);
   // the change in one sentence, from the fields as they read now (the review reads the plan's own words under it)
-  const sentences = $derived<Sentence[]>([{ text: picked.fromDraft ? `Accept ${picked.fromDraft.tag} of ${name} as its declared contract` : kind === 'external system' ? `Take ownership of ${name} for team ${owner.trim() || '…'}` : kind === 'offering' ? `Declare the offering ${name} ${version.trim()}${owner.trim() ? `, owned by team ${owner.trim()}` : ''}` : `Declare the ${kind} ${name}${picked.supersedes ? `, as a new draft that supersedes ${picked.supersedes.tag}` : ''}` }]);
+  const sentences = $derived<Sentence[]>([{ text: picked.fromDraft ? `Accept ${picked.fromDraft.tag} of ${name} as its declared contract` : kind === 'external system' ? `Take ownership of ${name} for team ${owner.trim() || '…'}; it stays an external system` : kind === 'offering' ? `Declare the offering ${name} ${version.trim()}${owner.trim() ? `, owned by team ${owner.trim()}` : ''}` : `Declare the ${kind} ${name}${picked.supersedes ? `, as a new draft that supersedes ${picked.supersedes.tag}` : ''}` }]);
+  // R7-15: a claim names who owns an external system; it stays an external system its vendor runs, so its next step is
+  // its own page (who calls it, now with a reviewer), never a service's "Deliver <name> <version>"
+  const after = $derived(kind === 'external system' ? { text: `Open ${name}: changes to it now reach team ${owner.trim() || 'its owner'} for review; it stays an external system, never a service you deliver.`, href: `#/externals/${encodeURIComponent(name)}`, act: `Open ${name}` } : null);
   // the object's page the result opens: an external system's, an offering's or a service's
   const home = $derived(kind === 'external system' ? `#/externals/${encodeURIComponent(name)}` : kind === 'offering' ? `#/offerings/${encodeURIComponent(name)}` : kind === 'service' ? `#/services/${encodeURIComponent(name)}` : '#/offerings');
   // R5-29 (RC09): a service is declared in one flow, the builder's declare mode, seeded with its proposed contract and opened
@@ -68,7 +71,7 @@
 {/snippet}
 {#snippet dlg()}
   <h2 tabindex="-1">{label} <span class="more">{name}</span></h2>
-  <ChangeFlow {flow} kind={kind === 'external system' ? 'service' : kind} {name} {home} {sentences} edit={fields} blocked={fieldWhy} ver={(flow.plans[0]?.c as { version?: string } | undefined)?.version ?? ''} />
+  <ChangeFlow {flow} kind={kind === 'external system' ? 'service' : kind} {name} {home} {sentences} edit={fields} blocked={fieldWhy} ver={(flow.plans[0]?.c as { version?: string } | undefined)?.version ?? ''} {after} />
   <div class="actions"><button type="button" class="btn" data-dclose="1">Close</button></div>
 {/snippet}
 
