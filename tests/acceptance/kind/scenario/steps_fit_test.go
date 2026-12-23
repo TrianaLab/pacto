@@ -154,3 +154,39 @@ func TestMemoryPeakFailures(t *testing.T) {
 		}
 	}
 }
+
+func TestFitStepsExpandFailures(t *testing.T) {
+	for body, want := range map[string]string{
+		"      - nodeLimits: {cluster: '${X}', memory: 4g, cpus: \"2\"}\n": "undefined variable",
+		"      - memoryPeak: {cluster: fit, out: '${X}'}\n":                "undefined variable",
+	} {
+		body = strings.Replace(steps(body), "steps:", "vars: {X: '${UNSET}'}\nsteps:", 1)
+		if fl := newRawRunner(t, body, &fake{}, nil).failure(t); fl == nil || !strings.Contains(fl.Error(), want) {
+			t.Errorf("%s: got %v", body, fl)
+		}
+	}
+}
+
+func TestMemoryPeakCannotWriteTheReport(t *testing.T) {
+	// The out's directory cannot exist under a file, and a directory is no file.
+	for _, out := range []string{"/dev/null/x/fit.json", "${WORK}"} {
+		if _, msg := outcome(t, "      - memoryPeak: {cluster: fit, out: '"+out+"'}\n", fitFake("1", healthyPods)); msg == "" {
+			t.Errorf("%s: the step passed", out)
+		}
+	}
+}
+
+func TestMemoryPeakReportsTheHighestNode(t *testing.T) {
+	f := (&fake{}).on("kind get nodes", ok("n1\nn2\n")).
+		on("docker exec n1 cat", ok("3000\n4000\n2000\n")).
+		on("docker exec n2 cat", ok("1000\n8000\n500\n")).
+		on("get pods -A -o json", ok(healthyPods)).
+		on("metrics.k8s.io", ok(`{"items":[]}`))
+	tr, msg := outcome(t, "      - memoryPeak: {cluster: fit, out: '${WORK}/fit.json'}\n", f)
+	if msg != "" {
+		t.Fatal(msg)
+	}
+	if r := readFit(t, filepath.Join(tr.vars.saved["WORK"], "fit.json")); r.PeakBytes != 3000 || r.LimitBytes != 4000 || r.WorkingSetBytes != 2000 {
+		t.Errorf("the lower node replaced the higher: %+v", r)
+	}
+}

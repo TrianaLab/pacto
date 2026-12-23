@@ -16,6 +16,8 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
+
+	"github.com/trianalab/pacto/v5/pkg/block"
 )
 
 // LiveValues are the values Pacto's release runs with and where they were
@@ -47,8 +49,8 @@ const maxHelmRelease = 8 << 20
 
 // ReadLiveValues reads the values the deployed Helm release named release
 // in ns runs with: the user-supplied values (config) of the newest deployed
-// release record. Helm stores it base64, gzip and JSON inside the Secret's
-// data.release.
+// release record, without the keys Helm alone owns (block.SettingsOnly).
+// Helm stores it base64, gzip and JSON inside the Secret's data.release.
 func ReadLiveValues(ctx context.Context, dyn dynamic.Interface, ns, release string) (*LiveValues, error) {
 	list, err := dyn.Resource(schema.GroupVersionResource{Version: "v1", Resource: "secrets"}).Namespace(ns).
 		List(ctx, metav1.ListOptions{LabelSelector: "owner=helm,status=deployed,name=" + release})
@@ -69,7 +71,7 @@ func ReadLiveValues(ctx context.Context, dyn dynamic.Interface, ns, release stri
 	if err != nil {
 		return nil, fmt.Errorf("decoding the Helm release %s/%s v%d: %w", ns, release, version, err)
 	}
-	return &LiveValues{Values: values, Source: fmt.Sprintf("Helm release %s/%s v%d", ns, release, version)}, nil
+	return &LiveValues{Values: block.SettingsOnly(values), Source: fmt.Sprintf("Helm release %s/%s v%d", ns, release, version)}, nil
 }
 
 func unstructuredString(obj map[string]any, keys ...string) string {

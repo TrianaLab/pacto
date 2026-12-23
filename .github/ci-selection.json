@@ -138,6 +138,20 @@
           "tests/acceptance/kind/keylesssign/**"
         ]
       },
+      "bootstrap-generic": {
+        "go": [
+          "cmd/pacto",
+          "tests/acceptance/kind/keylesssign",
+          "tests/acceptance/kind/scenario"
+        ],
+        "paths": [
+          "cmd/pacto/**",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
+          "tests/acceptance/kind/keylesssign/**",
+          "tests/acceptance/kind/scenarios/bootstrap-generic.yaml"
+        ]
+      },
       "brownfield-crossplane": {
         "go": [
           "cmd/pacto",
@@ -1692,6 +1706,12 @@
         "name": "delivery-idp-flux",
         "scenarios": [
           "delivery-idp-flux"
+        ]
+      },
+      {
+        "name": "bootstrap-generic",
+        "scenarios": [
+          "bootstrap-generic"
         ]
       }
     ],

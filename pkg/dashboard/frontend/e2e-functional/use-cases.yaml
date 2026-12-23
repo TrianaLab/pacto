@@ -338,6 +338,7 @@ usecases:
     kind: parity
     routes: [settings, sources]
     ops: [health]
+    cli: [pacto bootstrap]
     stories: [510-S1, 510-S7, 512-S4, 512-S5, 512-S6, 511-S4]
     docs: [Install and upgrade, Troubleshooting and limits]
   - id: UC-GITOPS-GATE
