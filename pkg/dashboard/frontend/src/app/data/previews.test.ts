@@ -66,7 +66,8 @@ describe('the previews this browser started (cold test 1 B10, cold test 5 B3)', 
     await discardPreview('preview-a');
     expect(discard).toHaveBeenLastCalledWith(['oci://r/payments:1.9.0-preview.x@sha256:a'], 'cs-1');
     expect(keptPreview('payments', NOW), 'and forgets it').toBeNull();
-    state.mockResolvedValue({ refs: ['oci://r/x:1.0.0-preview.y@sha256:b'] });
+    // the fleet's refs are read once; then the discard reads back once the preview's state answers nothing (gone)
+    state.mockResolvedValueOnce({ refs: ['oci://r/x:1.0.0-preview.y@sha256:b'] });
     await discardPreview('preview-y');
     expect(discard).toHaveBeenLastCalledWith(['oci://r/x:1.0.0-preview.y@sha256:b'], undefined);
     state.mockResolvedValue({ refs: [] });
@@ -119,12 +120,13 @@ describe('cold test 13 B1: Discard takes the one Undo window, held on the server
     const { holding } = await import('../../lib/transport.ts');
     try {
       let held = false;
+      state.mockReset(); // the preview's state answers nothing once discarded: the discard reads back as gone
       const gone = vi.spyOn(api, 'blockPreviewDiscard').mockImplementation(async () => { held = holding.next !== null; return {} as never; });
       const done = vi.fn();
-      discardHeld('preview-a', ['oci://r/a@sha256:1'], '', { done });
+      discardHeld('preview-a', ['oci://r/a:1.0.0-preview.a@sha256:1'], '', { done });
       expect(ui.act?.msg).toBe('Discard the temporary environment preview-a');
       await vi.waitFor(() => expect(done).toHaveBeenCalled());
-      expect(gone).toHaveBeenCalledWith(['oci://r/a@sha256:1'], undefined);
+      expect(gone).toHaveBeenCalledWith(['oci://r/a:1.0.0-preview.a@sha256:1'], undefined);
       expect(held, 'its request carries the hold').toBe(true);
     } finally { vi.restoreAllMocks(); }
   });

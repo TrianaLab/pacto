@@ -29,7 +29,7 @@ const FIXTURE: Record<WriteOp, { args: unknown[]; result: unknown }> = {
   blockPublish: { args: [{ kind: 'offering', name: 'queue', intentDigest: 'sha256:1' }], result: { ref: 'reg/queue:1.0.0', draft: false } },
   blockPublishSet: { args: [{ changes: [{ kind: 'service', name: 'orders', intentDigest: 'd' }] }], result: { changeSet: 'c', steps: [{ kind: 'service', name: 'orders', ref: 'reg/orders:1.1.0', status: 'published' }] } },
   blockPreview: { args: [{ changes: [] }], result: { environment: 'pv-1' } },
-  blockPreviewDiscard: { args: [['reg/orders:1.1.0']], result: { changeSet: 'c', steps: [{ kind: 'service', name: 'orders', ref: 'reg/orders:1.1.0', status: 'published' }] } },
+  blockPreviewDiscard: { args: [['reg/orders:1.1.0-preview.ab12cd']], result: { changeSet: 'c', steps: [{ kind: 'service', name: 'orders', ref: 'reg/orders:1.1.0', status: 'published' }] } },
   blockPreviewExtend: { args: [['reg/orders:1.1.0-preview.ab1@sha256:9'], 120], result: { expires: '2026-12-01T19:15:00Z', steps: [{ kind: 'service', name: 'orders', ref: 'reg/orders:1.1.0-preview.ab1.1', status: 'published' }] } },
   blockDraftPublish: { args: ['d1'], result: { id: 'd1', state: 'published', ref: 'reg/queue:1.0.0' } },
   blockDraftAsk: { args: [{ kind: 'offering', name: 'queue' }], result: { id: 'd2', kind: 'offering', name: 'queue' } },
@@ -159,6 +159,21 @@ describe('the one write path (M1, RC03 RC51)', () => {
       vi.useFakeTimers();
       try { const w = write('fleetDeclareAccept', body); await vi.runAllTimersAsync(); expect((await w).visible).toBe(false); } finally { vi.useRealTimers(); }
       resetPending();
+    }
+  });
+
+  // r13 UC-OWN-WORK: a discard writes a .discarded preview revision no published-revision read names; it reads back from the
+  // preview's own state, gone once that answers not found, and an unreadable state is not gone
+  it('P1: a preview discard reads back once its preview state answers not found, never from the service revision', async () => {
+    const { ApiError } = await import('../../lib/api.ts');
+    vi.spyOn(api, 'blockPreviewDiscard').mockResolvedValue({ changeSet: 'c', steps: [{ kind: 'service', name: 'orders', ref: 'reg/orders:1.1.0-preview.ab12cd.discarded@sha256:1', status: 'published' }] } as never);
+    const st = vi.spyOn(api, 'blockPreviewState').mockRejectedValue(new ApiError(404, 'not found'));
+    expect((await write('blockPreviewDiscard', ['reg/orders:1.1.0-preview.ab12cd'])).visible).toBe(true);
+    expect(st).toHaveBeenCalledWith('preview-ab12cd');
+    for (const still of [() => st.mockResolvedValue({ expires: 'x' } as never), () => st.mockRejectedValue(new ApiError(503, 'unreadable'))]) {
+      still(); resetPending();
+      vi.useFakeTimers();
+      try { const w = write('blockPreviewDiscard', ['reg/orders:1.1.0-preview.ab12cd']); await vi.runAllTimersAsync(); expect((await w).visible).toBe(false); } finally { vi.useRealTimers(); }
     }
   });
 
