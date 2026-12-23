@@ -12,7 +12,7 @@ import { NO_PIT } from '../../kit/vocab.ts';
 import { hostFor, hostError, internalIssuer, tlsRecord, tlsVars, type PBlock, type Tls } from '../../data/prereq.ts';
 export { tlsVars, type Tls };
 import type { BlockChangeBody } from '../../../lib/api.ts';
-import { routeSign, teamWords } from '../../data/changeFlow.ts';
+import { routeSign, teamWords, madeKind } from '../../data/changeFlow.ts';
 import { kindOfOffering, nameUnits, type IPlat } from '../../iso/geo.ts';
 import { labelOf, unitOf, inSentence, valueWords, type JsonSchema } from '../../kit/SchemaForm.svelte';
 
@@ -825,7 +825,7 @@ export function toYaml(v: unknown, ind = ''): string {
 export const gpName = (ref: string) => ref.replace(/^oci:\/\//, '').split('@')[0].replace(/:[^/:]*$/, '').split('/').pop() ?? ref;
 export function objectOf(c: Pick<BlockChangeBody, 'kind' | 'name' | 'start'>): { kind: string; name: string; origin: string; said: string } {
   const ref = (c.start as { golden_path?: string } | undefined)?.golden_path, name = c.name ?? '';
-  if (c.kind === 'golden-path' && ref) { const g = gpName(ref); return { kind: 'service', name, origin: g, said: `service ${name} from the golden path ${g}` }; }
+  if (madeKind(c) !== c.kind && ref) { const g = gpName(ref); return { kind: 'service', name, origin: g, said: `service ${name} from the golden path ${g}` }; }
   return { kind: c.kind, name, origin: '', said: `${c.kind}${name ? ' ' + name : ''}` };
 }
 const fileOf = (c: BlockChangeBody, i: number) => `${String(i + 1).padStart(2, '0')}-${objectOf(c).kind}-${c.name ?? 'block'}.yaml`;

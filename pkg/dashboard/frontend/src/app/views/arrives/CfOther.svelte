@@ -133,7 +133,7 @@
 <!-- R5-04 (RC50): step 4 is the one Review and publish (ChangeFlow), its result named from the planned change -->
 {#snippet review()}
   {#if !published && errs.length}<div class="cf-block" id="cf-blk">{#each errs as e (e.f)}<p>{e.msg}<span class="cf-code" data-code={e.code}></span> <a href={href(e.step)}>Go to step {e.step}</a></p>{/each}</div>{/if}
-  <ChangeFlow {flow} kind="agent-access" name={nm} home="#/settings/agents" {sentences} steps={false} notes={[what]} blocked={errs[0] ? `Fix this first: ${errs[0].msg}` : ''} done={same ? `${added.join(', ') || 'Nothing new'} can use the agent access ${nm}.` : `The agent access ${nm} is published.`} after={{ text: 'Every agent access is listed in Settings › Agents.', href: back, act: backLabel }}>
+  <ChangeFlow {flow} kind="agent-access" name={nm} what={nm} home="#/settings/agents" {sentences} steps={false} notes={[what]} blocked={errs[0] ? `Fix this first: ${errs[0].msg}` : ''} done={same ? `${added.join(', ') || 'Nothing new'} can use the agent access ${nm}.` : `The agent access ${nm} is published.`} after={{ text: 'Every agent access is listed in Settings › Agents.', href: back, act: backLabel }}>
     {#snippet edit()}{#if plannedAt && !busy}<p class="more" role="status" data-cfplanned>Plan {planN}, made at {plannedAt}.</p>{/if}<div class="cf-nav"><span class="cf-nav-l"><a class="btn" href={href(3)}>Back to where and who</a></span><span class="cf-nav-r"><AgentPrompt {spec} /></span></div>{/snippet}
   </ChangeFlow>
 {/snippet}

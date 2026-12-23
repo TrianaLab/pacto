@@ -163,6 +163,16 @@ export const foundClusters = (CL: ClustersAnswer | null | undefined) => {
   const ms = clusterMembers(CL).map(clusterName);
   return (CL?.candidates ?? []).filter((c) => c.match === 'unmatched' && !ms.includes(c.displayName || c.name) && !ms.includes(c.name));
 };
+// The joined clusters (the hub too) no Crossplane instance Pacto reads covers: where Install it starts an install. With
+// no instance read at all, where Crossplane runs is unknown, so no cluster is named. Data sources and Build > The
+// catalog's producers read this one selector (round 6 moved Install it to the catalog and left its clusters behind).
+export function crossplaneBare(d: SrcData | null | undefined): string[] {
+  if (!d) return [];
+  const I = srcModel(d).find((k) => k.id === 'crossplane')?.I ?? [];
+  if (!I.length) return [];
+  const CL = d.clusters;
+  return [CL?.hub.name, ...clusterMembers(CL).filter((c) => c.state === 'approved').map(clusterName)].filter((n): n is string => !!n && !I.some((x) => x.scope.includes(n) || x.scope.includes(`cluster ${n}`)));
+}
 export const readClusterInstall = (from: 'argocd' | 'flux') => cached(`cluster-install:${from}`, () => api.fleetClusterInstall(from));
 
 // ── Data sources: the model of the kinds of source and their instances (the Data sources page and the sidebar count) ──
@@ -236,4 +246,4 @@ import { DAY2, ON_BOX } from '../stageOps.ts';
 // (stageOps): the ones a Stage always offers, then each conditional one with when it applies, so it never promises Roll
 // back on a Stage with nothing to undo
 const STAGE_WHEN: Record<string, string> = { promote: 'promote when a candidate waits', pause: 'freeze', rollback: 'roll back once a change it can undo ran' };
-export const STAGE_OPS_SAID = ((ls: string[]) => `${ls.slice(0, -1).join(', ')}, or ${ls.at(-1)}`)(DAY2.filter(([id]) => !ON_BOX.includes(id) && id !== 'resume' && id !== 'break-glass').map(([id, l]) => STAGE_WHEN[id] ?? l.toLowerCase()));
+export const STAGE_OPS_SAID = ((ls: string[]) => `${ls.slice(0, -1).join(', ')} or ${ls.at(-1)}`)(DAY2.filter(([id]) => !ON_BOX.includes(id) && id !== 'resume' && id !== 'break-glass').map(([id, l]) => STAGE_WHEN[id] ?? l.toLowerCase()));

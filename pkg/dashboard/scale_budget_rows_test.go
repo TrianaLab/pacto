@@ -23,6 +23,8 @@ type httpBudget struct {
 type scaleKeys struct {
 	service, revision, oldRevision, target, owner, offering, deep, dri, group string
 	ns, stage, op, opNS                                                       string
+	// repo: a repository the fleet names; services: the owner's services, as the team page's Metrics strip names them
+	repo, services string
 }
 
 // ponytail: the rows live here until 510-S10's pkg/fleet/budgets.json lands
@@ -76,6 +78,24 @@ var httpBudgets = []httpBudget{
 	// The vulnerability page's read: one page of the revisions an advisory affects.
 	{"fleet-affected", 250_000, 300, 900, func(scaleKeys) string { return "/api/fleet/affected?query=CVE-2026-0001&pageSize=50" }},
 	{"get-stats-records", 250_000, 300, 900, func(scaleKeys) string { return "/api/stats/records?metric=clear" }},
+	// The entity pages' reads the x100 stress leg drew past its budget (round 6): a repository's page, a team's
+	// repositories and Metrics strip, a service's error budget and its run records strip.
+	{"fleet-repository-lookup", 250_000, 300, 900, func(k scaleKeys) string {
+		return "/api/fleet/entities?kinds=repository&limit=50&name=" + url.QueryEscape(k.repo)
+	}},
+	{"fleet-repository-detail", 250_000, 300, 900, func(k scaleKeys) string { return "/api/fleet/entities/repository?key=" + url.QueryEscape(k.repo) }},
+	{"fleet-owner-repositories", 250_000, 300, 900, func(k scaleKeys) string {
+		return "/api/fleet/entities?kinds=repository&limit=30&ownerKey=" + url.QueryEscape(k.owner)
+	}},
+	{"fleet-service-error-budget", 250_000, 300, 900, func(k scaleKeys) string {
+		return "/api/fleet/service?errorBudget=true&key=" + url.QueryEscape(k.service)
+	}},
+	{"get-stats-records", 250_000, 300, 900, func(k scaleKeys) string {
+		return "/api/stats/records?window=90d&metric=changes&services=" + url.QueryEscape(k.services)
+	}},
+	{"get-stats-records", 250_000, 300, 900, func(k scaleKeys) string {
+		return "/api/stats/records?metric=unverified&limit=5&service=" + url.QueryEscape(k.service)
+	}},
 	// Delivery reads, behind the large fake world of scale_test.go.
 	{"delivery-caller", 20_000, 50, 50, func(scaleKeys) string { return "/api/delivery/caller" }},
 	{"delivery-inbox", 250_000, 300, 900, func(scaleKeys) string { return "/api/delivery/inbox" }},
