@@ -12,8 +12,8 @@
   import { svcLink } from '../../kit/selection.ts';
   import { probSpec, promptOf } from '../../kit/prompts.ts';
   import { problemsOf, itemPk, type DrillFinding } from '../../data/api/home.ts';
-  import { causeOf, sentenceOf, fixHref, type AttItem } from './cause.ts';
-  import { fixLineOf } from '../../data/fix.ts';
+  import { causeOf, sentenceOf, type AttItem } from './cause.ts';
+  import { fixLineOf, nextStepOf } from '../../data/fix.ts';
   import type { ProductNeighborhood } from '../../../lib/api.ts';
   type Edge = NonNullable<ProductNeighborhood['edges']>[number];
   type Ref = { label: string };
@@ -38,7 +38,9 @@
   // step never points at a Fix the dialog does not draw; with none, it opens the service's editor (never this page again)
   const accept = $derived(c.verb === 'accept' && pk.startsWith('range'));
   const fixHere = $derived(!!c.fixTo || accept || (!kind && !!fixLineOf(it)));
-  const nextTo = $derived(c.fixTo || (svcLink({ name: svc }).split('?')[0].replace(/^#/, '') !== pathOf() ? svcLink({ name: svc }) : fixHref(svc)));
+  // the one next-step rule (data/fix.ts nextStepOf), which every finding code and category resolves to a control that exists
+  const step = $derived(nextStepOf(it, '#' + pathOf()));
+  const nextTo = $derived(c.fixTo || step.href);
   // a selected check names its own place and observer: the attention item's would describe another target
   const facts = $derived(f0 ? c.facts.filter(([k]) => k !== 'Where' && k !== 'Seen by') : c.facts);
   const why = $derived(f0?.message ? sentenceOf(f0.message) : c.sentence);
@@ -50,7 +52,7 @@
   {#if !kind}<p class="dc-keeps" data-keeps>{todo?.keeps ?? keepsText(null)}{#if todo?.finding?.waits?.why}: <b>{todo.finding.waits.why}</b>{/if}</p>{/if}
   <p class="dc-owner">{askedToFix(who)}</p>
   <!-- V16: the next step opens the fix (the editor on the field, or the fix flow below), never a link back to this page -->
-  {#if c.next}<p class="dc-next"><b>Next step:</b> <a href={nextTo} data-dc-next>{c.next}</a>{#if c.cli && !c.next.includes(c.cli)}{' '}<span class="more">(Ask an agent carries the command)</span>{/if}.</p>{:else}<p class="dc-next more">Pacto names no next step for this finding. {#if fixHere}Fix below changes it, or{:else}<a href={nextTo} data-dc-next>Edit {svc}</a>, or{/if} Ask an agent shows what can be done.</p>{/if}
+  {#if c.next}<p class="dc-next"><b>Next step:</b> <a href={nextTo} data-dc-next>{c.next}</a>{#if c.cli && !c.next.includes(c.cli)}{' '}<span class="more">(Ask an agent carries the command)</span>{/if}.</p>{:else}<p class="dc-next more">Pacto names no next step for this finding. {#if fixHere}Fix below changes it, or{:else}<a href={nextTo} data-dc-next>{step.label}</a>, or{/if} Ask an agent shows what can be done.</p>{/if}
   {#if drawEvidence && c.evidence}<Focus spec={c.evidence} fit />{/if}
   {#if f0}<dl class="kvg"><dt>Where</dt><dd>{f0.env || 'an unnamed environment'}</dd>{#if f0.path}<dt>Contract path</dt><dd class="mono">{f0.path}</dd>{/if}{#if f0.by || f0.at}<dt>Observed</dt><dd>{f0.by ? `by ${identity(f0.by)}` : 'by a check that does not name itself'}{#if f0.at}, as of {asOfText(f0.at)}{/if}</dd>{/if}<dt>Check</dt><dd class="dc-code">{human(f0.code)}</dd></dl>{/if}
   <div class="dc-acts">
