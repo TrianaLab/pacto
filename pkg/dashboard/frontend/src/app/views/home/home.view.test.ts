@@ -82,7 +82,7 @@ describe('Home', () => {
     // the key figures card (direction A): each figure with its words beside it, services first, then match and completeness
     const fig = (r: Element) => [r.querySelector('.kf-n')?.textContent, r.querySelector('.kf-l')?.textContent];
     expect([...document.querySelectorAll('#tiles > .kf-r')].map(fig)).toEqual([
-      ['15', 'services: 10 declared, 2 inferred, 3 external'],
+      ['15', 'services and outside systems: 10 declared, 2 inferred, 3 external'],
       ['87%', 'of what Pacto can observe matches its contract'],
       ['40%', 'of judged services fully described'],
     ]);
