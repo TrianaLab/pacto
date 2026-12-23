@@ -17,7 +17,7 @@
   import ChangeSum from '../../kit/ChangeSum.svelte';
   import { promptOf, decSpec } from '../../kit/prompts.ts';
   import type { CodeSpec } from '../../ui.svelte.ts';
-  import { toYaml, rejectNotes, type DecisionM } from '../../data/api/delivery.ts';
+  import { toYaml, rejectNotes, type DecisionM } from '../../data/delivery.ts';
   let { D, id, team = '' }: { D: DecisionM | null; id: string; team?: string } = $props();
   const cmd = $derived(D ? D.cmd ?? `pacto delivery get ${D.name} -n ${D.ns}` : '');
   const spec = $derived(D && promptOf(decSpec({ title: D.title, ev: [...D.facts.map(([k, v]) => `${k}: ${v}`), ...(D.checks ?? []).map((c) => c.text)].join('; '), why: D.whyYou, act: D.acts[0]?.[0], outcome: D.acts[0]?.[1], cmd, mcp: D.op ? 'pacto_delivery_get' : 'pacto_delivery_inbox' })));

@@ -7,7 +7,7 @@
   import TimelineFilters from '../../kit/TimelineFilters.svelte';
   import Cli from '../../kit/Cli.svelte';
   import { withQ } from '../../kit/kit.ts';
-  import { AUD_PER } from '../../data/api/ops.ts';
+  import { AUD_PER } from '../../data/delivery.ts';
   import type { AuditPage } from '../../data/api/audit.ts';
   import type { Route } from '../../router.ts';
   import type { CodeSpec } from '../../ui.svelte.ts';

@@ -591,7 +591,8 @@ describe('Delivery pages', () => {
     expect(document.querySelector('#lm-h')!.textContent).toBe('Ladders 2 ladders');
     expect(document.querySelector('.lm-def')!.textContent).toBe('A ladder is the order a change moves through environments. Edit ladders in Build');
     // B2 (cold test 3): the key reads the step badges in plain words, and Agent prompt says what it opens
-    expect(document.querySelector('.lm-key [data-leg="wait"]')!.textContent).toBe('⧗\u00a033 changes wait at a step'); // R18-52: glyph and count never break apart
+    // R6-04 (RC12): the key explains the badge without a sample number that reads as a count
+    expect(document.querySelector('.lm-key [data-leg="wait"]')!.textContent).toBe('⧗changes wait at a step: the number beside it says how many');
     expect(document.querySelector('.lm-key [data-leg="checks"]')!.textContent).toBe('nchecks a change passes on a step');
     // one agent entry per screen: the page header's Ask an agent, so the rail's list header draws none
     expect(document.querySelector('#todo-rail .apb')).toBeNull();
@@ -997,7 +998,8 @@ describe('the Stage owner line (V03)', () => {
     const { readFileSync } = await import('node:fs');
     const { join } = await import('node:path');
     const src = readFileSync(join(__dirname, 'ViewStage.svelte'), 'utf8');
-    expect(src).toMatch(/const may = \$derived\(!svc\?\.team \|\| canChange\(svc\.team\)\)/);
+    // R6-01 (RC02): the one permission per person, object and operation (canAct) decides it
+    expect(src).toMatch(/const may = \$derived\(canAct\(svc\?\.team \?\? '', 'pause', S\.svc\)\.allowed\)/);
     expect(src).toMatch(/<PageHeader title="\{S\.svc\} in \{S\.env\}"[^>]*drafts=\{may\}/);
   });
 });

@@ -12,10 +12,10 @@
   import OwnerLine from './OwnerLine.svelte';
   import MenuButton from './MenuButton.svelte';
   import { getContext } from 'svelte';
-  import { canChange } from '../../lib/session.svelte.ts';
+  import { canEdit } from '../data/facts.ts';
   import { openDialog } from '../ui.svelte.ts';
   import { promptOf } from './prompts.ts';
-  import { ApiError } from '../../lib/api.ts';
+  import { ApiError } from '../data/errors.ts';
   import { forget } from '../data/core.ts';
   import { createBlockFlow, publishedSaid as said } from '../data/blockFlow.svelte.ts';
   import { resultOf } from '../data/changeFlow.ts';
@@ -33,9 +33,9 @@
   const own = $derived(ownerOf(items));
   // a header that shows the owner line (PageHeader owner) keeps it there: the menu then offers only the ask
   const headed = getContext<(() => boolean) | undefined>('pacto:ph-owner');
-  const may = $derived(!own || canChange(own));
+  const may = $derived(!own || canEdit(own));
   // a page's own trigger (open) of an item it may not remove opens the owner line and its ask, never the removal
-  const mayRemove = (i: DelItem) => { const o = ownerOf([i]); return !o || canChange(o); };
+  const mayRemove = (i: DelItem) => { const o = ownerOf([i]); return !o || canEdit(o); };
   const asks = $derived(asksOf(items));
   let x = $state<DelItem | null>(null);
   // the removal itself is offered only to whom the one decision lets publish it; anyone else asks through the owner line's

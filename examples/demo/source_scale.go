@@ -58,8 +58,11 @@ var scaleCaps = map[string]int{
 var scaleBase = map[string]int{
 	"services": 80, "clusters": 3, "versions": 10, "ladders": 4, "envs": 6,
 	"audit": 100, "drafts": 3, "sources": 6, "members": 3, "people": 5,
-	"offerings": 3, "goldenPaths": 2, "vex": 5, "targets": 20, "findings": 50, "fanin": 4, "room": 6,
+	"offerings": 3, "goldenPaths": 2, "vex": 5, "targets": 20, "findings": 50, "fanin": 4,
 }
+
+// room grows only when it is named (?scale=room:56): a level keeps the default fleet's environments, so the large fleet
+// never adds a room no ladder runs through (R6-07, RC23: the scale fixture keeps the default fleet's structure)
 
 // scale is the profile this tab was opened with; empty is the story as it is.
 // ponytail: one boot parameter, set once in main before the first build.

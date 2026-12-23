@@ -28,7 +28,9 @@ describe('TodoRail', () => {
     const app = mount(TodoRail, { target: document.body, props });
     flushSync();
     expect(document.querySelector('#me-queue')!.getAttribute('aria-busy')).toBe('true');
-    expect(document.querySelector('#mq-fix')!.textContent).toBe('Fix ');
+    // R6-07, R6-08: an unread list says what it waits for, with no bare headings, counts or "nothing" lines
+    expect(document.querySelector('[data-todo-reading]')!.textContent).toMatch(/Reading what needs doing/);
+    expect(document.querySelector('#mq-fix')).toBeNull();
     props.model = attentionOf(input(['catalog']));
     flushSync();
     expect(document.querySelector('#me-queue')!.getAttribute('aria-busy')).toBe('false');

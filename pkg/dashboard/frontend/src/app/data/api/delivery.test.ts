@@ -15,6 +15,8 @@ import { it as itH, expect as exH } from 'vitest';
 itH('W10: holdWhy reads the promoter\'s reason as words', () => {
   exH(holdWhy('payments-freeze-41: frozen: ')).toBe('frozen by Freeze of payments, no reason given');
   exH(holdWhy('payments-freeze-41: frozen: batch window')).toBe('frozen by Freeze of payments: batch window');
+  // R6-05 (RC10): a freeze names the person who asked for it, never the operation, as its actor
+  exH(holdWhy('payments-freeze-41: frozen by alice@example.com: batch window')).toBe('frozen by alice@example.com: batch window');
   exH(holdWhy('pay-agent-pause-3: maintenance', 'paused')).toBe('paused by Freeze of pay-agent: maintenance');
   exH(holdWhy('frozen by alice@example.com while the batch runs')).toBe('frozen by alice@example.com while the batch runs');
   exH(holdWhy('')).toBe('frozen, no reason given');

@@ -265,14 +265,14 @@ test.describe('UC-BUILD-WRITE', () => {
     { const go = view(page).locator('[data-cfnext]').filter({ visible: true }).first(); await expect(page.locator(`#${await go.getAttribute('aria-describedby')}`), 'Continue says why it waits').toContainText('name the team that owns it'); }
     // the demo plans what Pacto found running: s3-bucket, declared from its card in the one Declare dialog, ends by digest
     // its one accept path, its Build page behind The catalog door (U42): the drawer opens at once
-    await open(page, '#/build/offer/s3-bucket?accept=1');
+    await open(page, '#/build/offer/s3-bucket?accept=1', { as: 'pat' }); // team platform declares an offering (R6-12)
     const d = page.getByRole('dialog');
     await d.locator('[data-declf="owner"]').fill('payments');
-    await d.locator('[data-declare-plan]').click();
-    await d.getByRole('button', { name: /Declare and sign/ }).click({ timeout: 8000 });
+    await d.locator('[data-cf-review]').click();
+    await d.locator('[data-cf-publish]').click({ timeout: 8000 });
     await signInAgain(page);
     // written by digest: the result reads in words and its Audit log link carries the digest (U31: never a raw sha256 in copy)
-    await expect(page.getByRole('dialog').locator('[data-declare-done]')).toContainText(/Published \S+/, { timeout: 10_000 });
+    await expect(page.getByRole('dialog').locator('[data-cf-result="Published"]')).toContainText(/\S+ is published/, { timeout: 10_000 });
     await expect(page.getByRole('dialog').locator('[data-cf-audit]'), 'written by digest').toHaveAttribute('href', /sha256(%3A|:)[0-9a-f]{12}/);
   });
 });

@@ -2,8 +2,8 @@
   // One check's rule (#600 M16 phase 9), the fields of its kind: who approves (picked from the real teams, plus a role or a
   // person typed), a readiness minimum, the days and hours of a window, the waves of a progressive rollout, a policy bundle
   // or the provider of an external verdict. The gate panel owns the rule and puts it in the draft; this only draws it.
-  import { readTeams } from '../../data/api/fleet.ts';
-  import { ruleErr } from '../../data/api/build.ts';
+  import { readTeams } from '../../data/delivery.ts';
+  import { ruleErr } from '../../data/delivery.ts';
   import type { EditRule } from '../../data/api/arrives.ts';
   let { r = $bindable(), id }: { r: EditRule; id: string } = $props();
   let teams = $state<string[] | null>([]);

@@ -22,9 +22,11 @@ func TestParseScaleLevelsAndPairs(t *testing.T) {
 	if ten["services"] != 800 || ten["ladders"] != 40 || ten["envs"] != 30 || ten["names"] != 0 {
 		t.Errorf("x10 = %v", ten)
 	}
-	k := parseScale("1000")
-	if !maps.EqualFunc(k, scaleCaps, func(a, b int) bool { return a == b }) {
-		t.Errorf("x1000 = %v, want every cap %v", k, scaleCaps)
+	// x1000 is every cap but room, which only a named pair grows (R6-07)
+	k, caps := parseScale("1000"), maps.Clone(scaleCaps)
+	delete(caps, "room")
+	if !maps.EqualFunc(k, caps, func(a, b int) bool { return a == b }) {
+		t.Errorf("x1000 = %v, want every cap %v", k, caps)
 	}
 	if got := parseScale("services:7,ladders:999,unknown:3"); len(got) != 2 || got["services"] != 7 || got["ladders"] != 40 {
 		t.Errorf("pairs = %v", got)
@@ -229,5 +231,27 @@ func TestScaleFanIn(t *testing.T) {
 	}
 	if callers != 6 {
 		t.Errorf("%d callers resolve to %s in range, want 6", callers, scaleFanInHub)
+	}
+}
+
+// R6-07 (RC23): a scale level keeps the default fleet's structure: the same rooms (no environment off every ladder), the
+// ladders' environments only beside the story's; a room grows only when ?scale=room:N names it
+func TestScaleLevelKeepsDefaultStructure(t *testing.T) {
+	was := scale
+	defer func() { scale = was }()
+	scale = demoScale{}
+	base := stackEnvironments()
+	for _, lvl := range []string{"10", "100", "1000"} {
+		scale = parseScale(lvl)
+		if _, ok := scale["room"]; ok {
+			t.Fatalf("level %s grows the room", lvl)
+		}
+		got := stackEnvironments()
+		if len(got) != len(base) {
+			t.Fatalf("level %s: %d rooms, the default fleet has %d", lvl, len(got), len(base))
+		}
+	}
+	if scale = parseScale("room:56"); len(stackEnvironments()) != len(base)+1 {
+		t.Fatal("room:56 named no extra room")
 	}
 }

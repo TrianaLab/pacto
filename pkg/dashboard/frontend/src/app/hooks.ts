@@ -6,7 +6,7 @@ import { agtFor, pageSpec, promptOf } from './kit/prompts.ts';
 import { toastAct } from './kit/acting.ts';
 import { forceTick } from './data/live.svelte.ts';
 import { titleTruncated, markScrollers } from './kit/post.ts';
-import { lastModel } from './data/api/delivery.ts';
+import { lastModel } from './data/delivery.ts';
 
 // What an area registers for the suite (the fleet view's bench); __perf reads it, so window stays written only here.
 // nodeAt: where the fleet view draws a service, in page pixels, or null when it is not drawn

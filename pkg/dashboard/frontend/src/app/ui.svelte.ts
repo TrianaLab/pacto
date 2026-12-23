@@ -5,7 +5,8 @@ import type { ActionPlan } from './kit/prompts.ts';
 
 export type PromptSpec = { goal: string; text: string; person?: boolean };
 export type CodeFile = { name: string; kind: string; text: string; diff?: [string, string][]; nodiff?: boolean };
-export type CodeSpec = { title: string; ref: string; digest?: string; cmd: string; mcp: string; files: CodeFile[] };
+// read: the files are what Pacto read (a delivery read), not declarations it generates and applies (R6-02)
+export type CodeSpec = { title: string; ref: string; digest?: string; cmd: string; mcp: string; files: CodeFile[]; read?: boolean };
 // One row of "Agents on this page": a registered MCP tool, what it answers here and its scope.
 export type AgentTool = [tool: string, what: string, scope: string];
 // state: a short word a result carries beside its kind, such as a published service nothing runs yet (cold test 2, B3)

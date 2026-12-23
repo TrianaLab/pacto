@@ -113,6 +113,22 @@ describe('the environment form (B10)', () => {
     expect(plan).toHaveBeenCalledWith(expect.objectContaining({ kind: 'service', name: 'payments', edit: { add_environments: [expect.objectContaining({ name: 'pr-42', lifetime: 'temporary', expires: new Date('2099-01-02T03:04').toISOString().replace(/\.\d{3}Z$/, 'Z'), owner: { team: 'payments-leads' } })] } }));
   });
 
+  it('R6-35: a ladder\'s + opens the same form with the same lifetimes as + New environment, a temporary one said off the ladder', async () => {
+    const map = { rungs: [], ladders: [], gates: [], asOf: '', completeness: 'complete' };
+    const draft = { envs: [{ id: 'test', name: 'test' }, { id: 'prod', name: 'prod' }], ladders: [{ id: 'main', name: 'main', path: ['test', 'prod'] }] };
+    const lives = () => [...document.querySelectorAll<HTMLInputElement>('[data-envc-life]')].map((i) => `${i.value}:${i.disabled}:${i.checked}`);
+    apps.push(mount(EnvCreate, { target: document.body, props: { map: map as never, draft: draft as never, onedit: () => {} } }));
+    await settle();
+    const header = lives();
+    document.body.innerHTML = '';
+    apps.push(mount(EnvCreate, { target: document.body, props: { map: map as never, draft: draft as never, onedit: () => {}, lid: 'main', at: 1 } }));
+    await settle();
+    expect(lives(), 'one option set, one preset').toEqual(header);
+    expect(document.querySelector('[data-envc-limits]')!.textContent).not.toMatch(/add it from New environment/);
+    document.querySelector<HTMLInputElement>('[data-envc-life="temporary"]')!.click(); flushSync();
+    expect(document.querySelector('[data-envc-offladder]')!.textContent).toMatch(/never a step on a ladder/);
+  });
+
   it('W04: Review names the missing field, in a fixed order, as the form fills', async () => {
     vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [{ label: 'payments' }], total: 1 } as never);
     apps.push(mount(EnvCreate, { target: document.body, props: { map: { rungs: [] } as never, draft: { envs: [], ladders: [] }, onedit: () => {} } }));

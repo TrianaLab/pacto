@@ -4,8 +4,8 @@
   // adds, the gates on the way in with their results (the list a decision draws; the platform's edited in Path to
   // production), the operations (their only home, each valid by state: Freeze and
   // Unfreeze never both), Emergency access under More and the Timeline. The page's data loads before it renders.
-  import { readStage } from '../../data/api/decision.ts';
-  import { loadIso } from '../../data/api/entity.ts';
+  import { readStage, histFigs, rowsFig } from '../../data/delivery.ts';
+  import { loadIso } from '../../data/delivery.ts';
   import PageHeader from '../../PageHeader.svelte';
   import type { Route } from '../../router.ts';
   export async function load(r: Route): Promise<Record<string, unknown>> {
@@ -33,12 +33,12 @@
   import { promptOf } from '../../kit/prompts.ts';
   import { copyText } from '../../ui.svelte.ts';
   import { plural, detailHref, pageParam, withQ } from '../../kit/kit.ts';
-  import { outcomeTone, runWord, holdWhy } from '../../data/api/delivery.ts';
-  import { stageRelease } from '../../data/api/ops.ts';
+  import { outcomeTone, runWord, holdWhy } from '../../data/delivery.ts';
+  import { stageRelease } from '../../data/delivery.ts';
   import { resolvedStatus, statusSaid } from '../../data/status.ts';
   import { splitChecks, changeGates, checkCount, nextPromotionSaid, whoApprovesSaid, type Check } from '../../data/verdict.ts';
-  import { decisionChecklist, stageExists } from '../../data/api/delivery.ts';
-  import { api } from '../../../lib/api.ts';
+  import { decisionChecklist, stageExists } from '../../data/delivery.ts';
+  import { readOnce } from '../../data/delivery.ts';
   import Checklist from '../../kit/Checklist.svelte';
   import { advIds } from '../../kit/vocab.ts';
   import type { StageM } from '../../data/api/delivery.ts';
@@ -46,7 +46,8 @@
   import { envHref, PATH_HREF } from './delivery.ts';
   import { gateName } from '../../kit/vocab.ts';
   import { attention } from '../../data/attention.svelte.ts';
-  import { canChange } from '../../../lib/session.svelte.ts';
+  import { canAct } from '../../data/facts.ts';
+  import WhoCan from '../../kit/WhoCan.svelte';
   import type { ServiceModel } from '../../data/api/entity.ts';
   let { S, svc = null, route }: { S: StageM; svc?: ServiceModel | null; route: Route } = $props();
   // what runs here, from the one resolved status every view reads (unified audit round 1, U06, RC06): the Stage's own rows,
@@ -67,7 +68,10 @@
   // Who approves: three choices over the Stage's autonomy levels (observe reads as a person approving every change)
   let ops = $state<ReturnType<typeof OpsGroup> | undefined>();
   // the one permission check (flow audit C1): who may not change the service sees Who approves read-only
-  const may = $derived(!svc?.team || canChange(svc.team));
+  // R6-01 (RC02): one permission per person, object and operation (canAct), read before any flow opens: the hold's Unfreeze,
+  // More > Emergency access and Who approves all read it, so a view-only person is offered none of them
+  const may = $derived(canAct(svc?.team ?? '', 'pause', S.svc).allowed);
+  const unfreeze = $derived(canAct(svc?.team ?? '', 'resume', S.svc));
   // R4-11 (RC10): a person gate on the way in still asks whatever the choice; whoApprovesSaid says so beside them
   const WHO: [string, string][] = [['advise', 'A person approves every change'], ['auto-nonbreaking', 'Safe changes go on their own'], ['autonomous', 'Everything goes on its own']];
   // the gates on the way into this environment, the platform's (view only) and those the service adds (its Rules)
@@ -78,8 +82,8 @@
   // change waiting here, they are that change's own checks, read exactly as its decision page and confirm step read them
   // (decisionChecklist); with none, the step's gates (changeGates, the list the service's ladder strip reads)
   let opChecks = $state<Check[] | null>(null);
-  $effect(() => { const k = dec?.key ?? '', gs = into; opChecks = null; const i = k.indexOf('/'); if (i < 0) return; void api.deliveryOperation(k.slice(0, i), k.slice(i + 1)).then((a) => { if (dec?.key === k) opChecks = decisionChecklist(a, gs); }, () => {}); });
-  const gates = $derived(opChecks ?? changeGates(into));
+  $effect(() => { const k = dec?.key ?? '', gs = into; opChecks = null; const i = k.indexOf('/'); if (i < 0) return; void readOnce('deliveryOperation', k.slice(0, i), k.slice(i + 1)).then((a) => { if (dec?.key === k) opChecks = decisionChecklist(a, gs); }, () => {}); });
+  const gates = $derived(opChecks ?? changeGates(into, null, '', undefined, `the Stage ${S.svc} → ${S.env}`));
   const services = $derived(splitChecks(into).services.filter((g) => (g.stages ?? 1) > 0));
   const after = $derived(splitChecks(into).after);
   // what the next promotion would stop at: every gate on the way in that does not pass now (a person's approval included)
@@ -89,7 +93,8 @@
   const rel = $derived(stageRelease({ stage: !!S.found, frozen: S.frozen, paused: !!S.paused }));
   const nextSaid = $derived(nextPromotionSaid(gates, { frozen: !!S.frozen, decision: !!dec, paused: S.paused }));
   const whoSaid = $derived(whoApprovesSaid(gates, S.env));
-  const notOk = $derived(S.hist.filter((h) => outcomeTone(h.outcome) === 'err').length);
+  const hf = $derived(histFigs(S.hist, outcomeTone));
+  const notOk = $derived(hf.failed);
 </script>
 
 {#if !stageExists(S, svc)}<NotFound kind="Stage" name="{S.svc} / {S.env}" back={['Delivery', '#/delivery']} />{:else}
@@ -97,13 +102,15 @@
 <!-- V03 lane s hand-off: a view-only Stage sends no draft, so its owner line promises none -->
 <PageHeader title="{S.svc} in {S.env}" asOf={S.asOf} code={S.code} verdict={headline} owner={svc?.team || undefined} ask={spec} drafts={may}>
   {#snippet primary()}{#if dec}<a class="btn primary" href={dec.href} data-st-decide>{decLabel(dec)}</a>{/if}{/snippet}
-  {#snippet more()}{#if S.found && (!svc?.team || canChange(svc.team))}<button type="button" class="btn" data-op-open="break-glass" onclick={() => ops?.openOp('break-glass')}>Emergency access</button>{/if}{/snippet}
+  {#snippet more()}{#if S.found && canAct(svc?.team ?? '', 'break-glass', S.svc).allowed}<button type="button" class="btn" data-op-open="break-glass" onclick={() => ops?.openOp('break-glass')}>Emergency access</button>{/if}{/snippet}
 </PageHeader>
 <p class="purpose">A Stage is one service in one environment.</p>
 {#if held.length}<p class="more" data-stexc>Waiting on {#each held as id, i (id)}{i ? ', ' : ''}<a href="#/vulnerabilities/{encodeURIComponent(id)}?do=exception">{id}</a>{/each}: open the advisory to add an exception or plan the upgrade.</p>{/if}
 <!-- round 3 W14/W21 (RC10, RC11): a hold names what holds the Stage and its release from stageRelease, the rule the
      dialog's operation row reads (stageOps), never "waits for a person" -->
-{#if rel}<p class="callout warn" role="status" data-st-hold={S.paused ? 'paused' : 'frozen'}>{#if S.paused}Paused: {S.paused.replace(/[.\s]+$/, '')}. Nothing applies here until Pacto reads the Stage again; no person decides it.{:else}{S.frozenWhy ? holdWhy(S.frozenWhy).replace(/^frozen/i, 'Frozen').replace(/[.\s]+$/, '') : 'Frozen'}. Nothing promotes into {S.env} until a person unfreezes it.{/if} {#if rel.op}<button type="button" class="linkb" data-st-unfreeze onclick={() => ops?.openOp(rel.op!)}>{rel.label}</button>{:else if rel.href}<a href={rel.href} data-st-release>{rel.label}</a>{/if}</p>{/if}
+{#if rel}<p class="callout warn" role="status" data-st-hold={S.paused ? 'paused' : 'frozen'}>{#if S.paused}Paused: {S.paused.replace(/[.\s]+$/, '')}. Nothing applies here until Pacto reads the Stage again; no person decides it.{:else}{S.frozenWhy ? holdWhy(S.frozenWhy).replace(/^frozen/i, 'Frozen').replace(/[.\s]+$/, '') : 'Frozen'}. Nothing promotes into {S.env} until a person unfreezes it.{/if} {#if rel.op && unfreeze.allowed}<button type="button" class="linkb" data-st-unfreeze onclick={() => ops?.openOp(rel.op!)}>{rel.label}</button>{:else if rel.href && !rel.op}<a href={rel.href} data-st-release>{rel.label}</a>{/if}</p>
+<!-- R6-01 (RC02): who may not unfreeze reads who can, once, outside the hold's sentence, with a working ask -->
+{#if rel.op && !unfreeze.allowed}<p class="more" data-st-unfreeze-denied>{unfreeze.why} {#if unfreeze.who}<WhoCan owner={unfreeze.who} what="unfreeze {S.svc}" />{/if}</p>{/if}{/if}
 
 {#if dec && !S.paused && !S.frozen}<p class="more" data-st-waits>{dec.ver} waits here for a person{dec.why ? `: ${dec.why}` : ''}</p>{/if}
 {#if svc}<SvcLadder m={svc} here={S.env} />{/if}
@@ -114,9 +121,9 @@
 <OpsGroup bind:this={ops} svc={S.svc} env={S.env} frozen={S.frozen} owner={svc?.team || ''} bgMore consumers={svc?.consumers.length} claims={[...new Set((svc?.claims ?? []).map((c) => c.offering))]} />
 {#if S.targets.length}<section id="st-auto" aria-labelledby="st-auto-h"><h3 id="st-auto-h" class="h4">Who approves</h3>{#if whoSaid}<p class="more" data-who-gate>{whoSaid}</p>{/if}{#each S.targets as t (t.ns + t.stage)}<div class="actions wa-seg" role="group" aria-label="Who approves {t.stage}{S.targets.length > 1 ? ` (${t.label})` : ''}" data-wa={t.stage}>{#each WHO as [lv, l] (lv)}{@const cur = t.level === lv || (lv === 'advise' && t.level === 'observe')}<button type="button" class="btn sm segb{cur ? ' primary' : ''}" aria-pressed={cur} disabled={!t.level || cur || !may} data-act={t.level && !cur && may ? `raise:${t.ns}/${t.stage}:${lv}` : undefined}>{l}</button>{/each}</div>{#if !t.level}<p class="more">Pacto could not read who approves {t.stage}, so it offers no change.</p>{/if}{/each}</section>{/if}
 {/snippet}{#snippet drawing()}<Fig iso={svc ? { label: `${svc.name} along its Stages`, build: () => stagesScene(svc) } : null} question="What flows into {S.env}, and where does it go?" answer={`${S.running ? `Running ${S.running}; each placed target shows its own state.` : 'Each placed target shows its own state.'}${S.progress ? ' ' + S.progress : ''}`}><Focus spec={focus} /></Fig>{/snippet}</TodoRail>
-<div class="folds"><Fold id="st-rules" title="Rules for this Stage">{#snippet summary()}{[S.budget ? `error budget ${S.budget}` : '', services.length ? `${plural(services.length, 'extra gate')} added by the service` : 'no extra gate added by the service'].filter(Boolean).join(' · ')}{/snippet}<ul class="rows">{#each services as g (g.type)}<li><span class="t1">{gateName(g.type)}</span><span class="s">{g.rule}</span></li>{/each}{#each after as g (g.type)}<li><span class="t1">{gateName(g.type)}</span><span class="s">After release: {g.rule}</span></li>{/each}{#if S.values}<li><span class="t1">Values</span><span class="s"><span class="cp"><span class="mono" title="{S.values} {S.pointer}">{S.values}</span><button type="button" class="cpb" data-copy="{S.values} {S.pointer}" aria-label="Copy {S.values} {S.pointer}" onclick={() => copyText(`${S.values} ${S.pointer}`, 'Copied')}>⧉</button></span></span></li>{/if}</ul></Fold></div>
+<div class="folds"><Fold id="st-rules" title="Rules for this Stage">{#snippet summary()}{[S.budget ? `error budget ${S.budget}` : '', services.length ? `${plural(rowsFig(services), 'extra gate')} added by the service` : 'no extra gate added by the service'].filter(Boolean).join(' · ')}{/snippet}<ul class="rows">{#each services as g (g.type)}<li><span class="t1">{gateName(g.type)}</span><span class="s">{g.rule}</span></li>{/each}{#each after as g (g.type)}<li><span class="t1">{gateName(g.type)}</span><span class="s">After release: {g.rule}</span></li>{/each}{#if S.values}<li><span class="t1">Values</span><span class="s"><span class="cp"><span class="mono" title="{S.values} {S.pointer}">{S.values}</span><button type="button" class="cpb" data-copy="{S.values} {S.pointer}" aria-label="Copy {S.values} {S.pointer}" onclick={() => copyText(`${S.values} ${S.pointer}`, 'Copied')}>⧉</button></span></span></li>{/if}</ul></Fold></div>
 {#if gates.length}<section class="sec" aria-labelledby="st-pg-h"><h2 id="st-pg-h" class="h4">Gates on the way into {S.env} <span class="more">each with its result now, as a change's decision lists them</span></h2><Checklist checks={gates} count={checkCount(into)} /><p class="more"><a href={PATH_HREF}>Edit the platform's gates in Path to production</a></p></section>{/if}
-<div class="folds"><Fold id="st-hist" title="Promotions">{#snippet summary()}{plural(S.hist.length, 'change')}{S.running ? ` up to ${S.running}` : ''} · {notOk} failed or refused{/snippet}{#if S.hist.length}<ul class="plist" aria-label="promotions">{#each S.hist.slice((pg - 1) * per, pg * per) as h, i (i)}<li><span class="k">{h.rollback ? 'rolled back to ' : ''}<a href="{detailHref('svc', S.svc)}">{h.ver}</a></span><span><Sw status={outcomeTone(h.outcome)} word={h.outcome || 'in progress'} /></span><span>{h.by === 'automatic' ? 'automatic' : `by ${actorWord(h.by)}`}</span><span class="more">{h.date}</span></li>{/each}</ul><Pager k="shp" n={S.hist.length} {per} p={pg} label="promotions" />{:else}<p class="more">No promotion recorded here yet.</p>{/if}</Fold></div>
+<div class="folds"><Fold id="st-hist" title="Promotions">{#snippet summary()}{plural(hf.total, 'change')}{S.running ? ` up to ${S.running}` : ''} · {notOk} failed or refused{/snippet}{#if S.hist.length}<ul class="plist" aria-label="promotions">{#each S.hist.slice((pg - 1) * per, pg * per) as h, i (i)}<li><span class="k">{h.rollback ? 'rolled back to ' : ''}<a href="{detailHref('svc', S.svc)}">{h.ver}</a></span><span><Sw status={outcomeTone(h.outcome)} word={h.outcome || 'in progress'} /></span><span>{h.by === 'automatic' ? 'automatic' : `by ${actorWord(h.by)}`}</span><span class="more">{h.date}</span></li>{/each}</ul><Pager k="shp" n={S.hist.length} {per} p={pg} label="promotions" />{:else}<p class="more">No promotion recorded here yet.</p>{/if}</Fold></div>
 <Metrics service={S.svc} env={S.env} label="{S.svc} in {S.env}" />
 <AuditSection read objs={[S.svc]} ref="stage/{S.svc}/{S.env}" label="{S.svc} in {S.env}" env={S.env} />
 <Cli s="pacto delivery status --service {S.svc}" mcp="pacto_delivery_status, pacto_delivery_history" />

@@ -3,7 +3,7 @@
 import type { Rung, Tok, Target, Ladder, Gate } from '../../data/api/delivery.ts';
 import { withQ, localStamp, envHref } from '../../kit/kit.ts';
 import { pathOf } from '../../ui.svelte.ts';
-import { toYaml, type DlvModel } from '../../data/api/delivery.ts';
+import { toYaml, type DlvModel } from '../../data/delivery.ts';
 import type { CodeSpec } from '../../ui.svelte.ts';
 import { Occupancy, overlapArea, type Rect } from '../../../lib/collide.ts';
 
@@ -48,6 +48,13 @@ export function movesOn(t: Pick<Tok, 'key' | 'why' | 'href' | 'svc' | 'drill'>):
 export function edgeGate(L: MapX, r: Rung, from: string, lad?: Ladder | null): Gate[] {
   const k = `${from}>${r.id}`;
   return (lad?.gates[k] ?? L.ladders.find((l) => l.gates[k])?.gates[k]) ?? [];
+}
+// a station's drawn height on the live map: its target groups (up to four rows of ten), its changes and, for a first
+// station, its gate row (a layout estimate, no figure)
+export function stationHeight(r: Rung, changes: number, gated: boolean): number {
+  const g = new Map<string, number>(); r.envs.forEach((e) => g.set(e.group, (g.get(e.group) || 0) + 1));
+  const rows = [...g.values()].sort((x, y) => y - x).slice(0, 4).reduce((n, c) => n + Math.ceil(c / 10), 0);
+  return 80 + rows * 20 + changes * 50 + (gated && !r.ups.length ? 34 : 0);
 }
 // every gate into r, one per type, over every step into it
 export function gatesOf(L: MapX, r: Rung): Gate[] {
@@ -119,7 +126,7 @@ export function ladderCode(M: Pick<DlvModel, 'rungs' | 'ladders' | 'asOf'> & Par
   const promo = t ? [{ name: `promotion-${t.svc}-${t.ver}.yaml`, kind: 'Promotion, as read', text: `# ${t.svc} ${t.ver} on the map, as of ${M.asOf}; pacto delivery get ${t.name} -n ${t.ns} reads the whole Operation\n${toYaml({ service: t.svc, version: t.ver, environment: env || undefined, state: t.st, why: t.why, operation: `${t.ns}/${t.name}` }).trimStart()}`, nodiff: true }] : [];
   // nobody published a platform map yet: the seed the installation settings give is the first declaration to sign
   const seed = M.seed ? [{ name: 'platform-map.yaml', kind: 'The seed, not published yet', text: `# Nobody published a platform map yet: this is the one the installation settings' ladder seeds.\n# Publish it as yourself: pacto block publish ladder/platform-map --values platform-map.yaml prints its plan, then signs it\n${toYaml(M.seed).trimStart()}`, nodiff: true }] : [];
-  return { title: 'delivery', ref, ...(at > 0 ? { digest: M.decl!.slice(at + 1) } : {}), cmd: 'pacto delivery status', mcp: 'pacto_delivery_environments', files: [{ name: 'ladder.yaml', kind: 'The environments and ladders, as read', text: `# The environments and ladders as Pacto read them, as of ${M.asOf}${at > 0 ? `\n# the chart's ladder is published in ${ref}@${M.decl!.slice(at + 1)}` : ''}\n${toYaml(doc).trimStart()}`, nodiff: true }, ...seed, ...promo] };
+  return { title: 'delivery', read: true, ref, ...(at > 0 ? { digest: M.decl!.slice(at + 1) } : {}), cmd: 'pacto delivery status', mcp: 'pacto_delivery_environments', files: [{ name: 'ladder.yaml', kind: 'The environments and ladders, as read', text: `# The environments and ladders as Pacto read them, as of ${M.asOf}${at > 0 ? `\n# the chart's ladder is published in ${ref}@${M.decl!.slice(at + 1)}` : ''}\n${toYaml(doc).trimStart()}`, nodiff: true }, ...seed, ...promo] };
 }
 
 // ── The metro map: environments are stations drawn once, each ladder a

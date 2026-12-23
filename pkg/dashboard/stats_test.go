@@ -750,8 +750,9 @@ func TestStatsServicesPaged(t *testing.T) {
 	if len(b.Services) != 2 || b.Services[0].Label != "svc-28" {
 		t.Fatalf("last page = %+v", b.Services)
 	}
+	// one paging rule for every list (pageWithin, rule (e)): past the end answers the last page, never a dead end
 	b, _ = getStatsBody(t, srv, "?servicesOffset=99")
-	if len(b.Services) != 0 || b.Services == nil {
+	if len(b.Services) != 5 || b.Services[0].Label != "svc-25" || b.ServicesTotal != 30 {
 		t.Fatalf("past the end = %+v", b.Services)
 	}
 }

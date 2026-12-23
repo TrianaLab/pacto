@@ -230,10 +230,14 @@ export function verdict(s: { kind: Verdict['kind']; name: string; items?: AttIte
 // one rule, so the counts match the YAML plus the Stages). The read marks it (Gate.platform); a gate it did not mark falls
 // back to whether it names a block. Soak and verify judge a release after it lands, so they are no release check: they are
 // listed apart (after) and never counted.
-export type CheckCount = { platform: number; services: number; text: string; said: string };
+export type CheckCount = { platform: number; services: number; text: string; said: string; proposed?: number };
 export const AFTER_RELEASE = ['soak', 'verify'];
-export function splitChecks<G extends { type?: string; block?: string; stages?: number; platform?: boolean }>(gs: readonly G[]): { platform: G[]; services: G[]; after: G[] } {
-  const pre = gs.filter((g) => !AFTER_RELEASE.includes(g.type ?? ''));
+// R6-02 (RC03): a gate the reader's draft of the platform map adds (edGraph marks it 'draft, not published yet') is
+// proposed, never live: it is listed apart and never counted as a gate on the way in until it is published
+export const PROPOSED_STATE = 'draft, not published yet';
+export const proposedGate = (g: { state?: string }) => g.state === PROPOSED_STATE;
+export function splitChecks<G extends { type?: string; block?: string; stages?: number; platform?: boolean; state?: string }>(gs: readonly G[]): { platform: G[]; services: G[]; after: G[] } {
+  const pre = gs.filter((g) => !AFTER_RELEASE.includes(g.type ?? '') && !proposedGate(g));
   const svc = (g: G) => !(g.platform ?? !!g.block);
   // one gate per name, as changeGates draws its rows (cold test 7 C1: "6 platform checks + 1" over 6 rows): two gate types
   // a change reads as one gate (waves and an error budget, both Progressive rollout) are one row, the platform's first, so
@@ -243,12 +247,20 @@ export function splitChecks<G extends { type?: string; block?: string; stages?: 
   const platform = pre.filter((g) => !svc(g)).filter(once);
   return { platform, services: pre.filter(svc).filter(once), after: gs.filter((g) => AFTER_RELEASE.includes(g.type ?? '')) };
 }
-export function checkCount(gs: readonly { type?: string; block?: string; stages?: number; platform?: boolean }[]): CheckCount {
+export function checkCount(gs: readonly { type?: string; block?: string; stages?: number; platform?: boolean; state?: string }[]): CheckCount {
   const { platform: p, services: v } = splitChecks(gs);
-  const platform = p.length, services = v.length;
+  const platform = p.length, services = v.length, proposed = gs.filter(proposedGate).length;
   // cold test 8: the step's mark is the one number of checks, never "6 +1"; said names the split
-  return { platform, services, text: `${platform + services}`,
-    said: platform || !services ? `${platform} platform ${platform === 1 ? 'gate' : 'gates'}${services ? ` + ${services} added by services` : ''}` : `${services} ${services === 1 ? 'gate' : 'gates'} added by services` };
+  const base = platform || !services ? `${platform} platform ${platform === 1 ? 'gate' : 'gates'}${services ? ` + ${services} added by services` : ''}` : `${services} ${services === 1 ? 'gate' : 'gates'} added by services`;
+  return { platform, services, text: `${platform + services}`, proposed, said: proposed ? `${base}, ${proposed} proposed and not published yet` : base };
+}
+// stepGates (R6-05, RC10): the one evaluation of a step's gates that every map marker, step fold, environment panel,
+// ladder panel, Stage page and gate dialog draws: the release gates once per name (rows, what count counts), then the
+// gates that judge a release after it lands (after, listed apart and never counted). A drawing that draws rows and after
+// and a heading that says count.text can no longer disagree ("6 platform gates" over 8 chips).
+export function stepGates<G extends { type?: string; block?: string; stages?: number; platform?: boolean; state?: string }>(gs: readonly G[]): { rows: G[]; after: G[]; proposed: G[]; count: CheckCount } {
+  const s = splitChecks(gs);
+  return { rows: [...s.platform, ...s.services], after: s.after, proposed: gs.filter(proposedGate), count: checkCount(gs) };
 }
 // A step's mark on the platform map (U11): ◆ the gates the platform map declares, ◇ those services added on their Stages,
 // each drawn only when there is one, so the mark says what the step's card lists under each heading
@@ -283,7 +295,9 @@ export const ruleForChange = (rule: string, min?: number | null) => rule.replace
   .replace(/^The declared readiness meets its minimum score of (\d+)(?: to (\d+), by Stage)?/, (_, lo: string, hi?: string) => (min == null && hi ? 'this step needs the readiness minimum this service\'s contract sets' : `this step needs readiness of at least ${min ?? lo}`));
 // a camelCase key in a server's message reads in words (flow audit B6): "meets minScore 90" reads "meets min score 90"
 export const keyWords = (t: string) => t.replace(/\b[a-z][a-z0-9]*[A-Z][A-Za-z0-9]*\b/g, (k) => k.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase());
-export function changeGates(gs: readonly StepGate[], vs?: GateVerdict[] | null, q = '', prose = (m: string) => m): Check[] {
+// self: the Stage the page is about (the Stage page): a gate no Stage on the step runs reads as that Stage not running it
+// yet, never as a sentence about some other Stage (R6-05)
+export function changeGates(gs: readonly StepGate[], vs?: GateVerdict[] | null, q = '', prose = (m: string) => m, self = ''): Check[] {
   const pre = gs.filter((g) => !AFTER_RELEASE.includes(g.type));
   if (!pre.length) return checklistOf(vs, q, prose);
   // the change's worst check of a gate type: a failure, then an unknown, then a pass
@@ -309,7 +323,7 @@ export function changeGates(gs: readonly StepGate[], vs?: GateVerdict[] | null, 
     }
     // a gate no Stage on the step runs has never judged anything: it reads not run yet, never OK (unified audit round 1,
     // U11, RC10), and it holds nothing
-    if (g.stages === 0) return { gate: g.type, label, tri: "Can't tell", state: 'unknown', text: `${label}: not run yet, no Stage on this step runs it`, why: 'not run yet, no Stage on this step runs it', said: 'not run yet', step: true, notRun: true };
+    if (g.stages === 0) { const why = self ? `not run yet: the platform map sets it, and ${self} does not run it yet` : 'not run yet, no Stage on this step runs it'; return { gate: g.type, label, tri: "Can't tell", state: 'unknown', text: `${label}: ${why.replace(/^not run yet, /, 'not run yet, ')}`, why, said: 'not run yet', step: true, notRun: true }; }
     const wait = g.type === 'person' && g.state === 'holding', tri: Tri = wait ? "Can't tell" : rdy?.blocking ? 'Problem' : stateTri(g.state);
     // the error budget this change's Stage read reads as its value against the threshold (cold test 9 B1)
     const min = g.type === 'budget' ? num(rule.match(/(\d+)%/)?.[1]) : null;

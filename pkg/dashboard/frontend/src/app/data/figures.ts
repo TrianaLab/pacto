@@ -70,6 +70,10 @@ export function todoFigs(M: Pick<Attention, 'decide' | 'fix' | 'review' | 'viewO
   return v;
 }
 
+// decideFig (R6-04, RC12): the Decide figure of a page that draws its own ordered Decide list, by the one count rule
+// (counted: a replaced decision is drawn and never counted); unknown when a part of its read failed
+export const decideFig = (items: readonly { newer?: unknown }[], missing?: readonly string[] | null): number | null => (missing?.length ? null : items.filter((x) => !x.newer).length);
+
 // the offering selector: one read of the catalog gives every part, and the declared total is their sum
 export function offeringFigs(c: { offerings: readonly { prov: string; requestable?: boolean }[]; offTotal: number; req?: { total: number } | null; inferredOff?: number }): Partial<Record<FigId, number>> {
   const declared = c.offerings.filter((o) => o.prov === 'declared');
@@ -109,3 +113,7 @@ export function serviceSeverity(findings: readonly { severity?: string | null; s
   const v = [...worst.values()];
   return { err: v.filter((x) => x === 2).length, warn: v.filter((x) => x === 1).length };
 }
+
+// the registered facts (factRegistry.ts): every figure is a count fact, shown wherever data-fig names it
+import type { Fact } from './factRegistry.ts';
+export const FACTS: readonly Fact[] = (Object.keys(FIGURES) as FigId[]).map((id) => ({ id: `count.${id}`, kind: 'count', selector: 'data/figures.ts#figDef', read: 'fleetStats', surfaces: [`data-fig=${id}`] }));

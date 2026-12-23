@@ -420,7 +420,7 @@ func (s *Server) wholeBase(ctx context.Context, k block.Kind, name string) strin
 	if s.opts.Blocks == nil {
 		return ""
 	}
-	l, err := s.opts.Blocks.List(ctx, block.ListQuery{Kind: k, Limit: 100})
+	l, err := s.opts.Blocks.List(ctx, block.ListQuery{Kind: k, State: block.StateBuilt, Limit: 100})
 	if err != nil {
 		return ""
 	}

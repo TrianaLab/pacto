@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
-import { bootParam } from './bootParam.ts';
+import { bootParam, demoState, DEMO_STATES } from './bootParam.ts';
 
 // U01: a boot switch after the hash opens the same dashboard as one in the query, in the page and in the demo's boot.js
 const BOOT = readFileSync(join(__dirname, '../../../../../../examples/demo/boot.js'), 'utf8');
@@ -42,4 +42,37 @@ describe('boot.js identity', () => {
     ['#/?as=pay-agent', ['pay-agent', '']],
     ['#/settings?as=viewer', ['alice', 'viewer']],
   ])('%s', (hash, want) => expect(pick(hash)).toEqual(want));
+});
+
+// R6-39 (RC72): one switch opens every state the audit plan names, in the page and in boot.js alike, with the older
+// spellings landing on the same state; the README's table names every one
+describe('demoState', () => {
+  const bootState = (loc: { search: string; hash: string }) => {
+    const fn = BOOT.match(/function bootParam\(name\) \{[\s\S]*?\n  \}/)![0];
+    const ds = BOOT.match(/function demoState\(\) \{[\s\S]*?\n  \}/)![0];
+    return runInNewContext(`${fn}; ${ds}; demoState()`, { window: { location: loc }, URLSearchParams });
+  };
+  const STATES: [{ search: string; hash: string }, string][] = [
+    ...DEMO_STATES.map((s) => [{ search: `?state=${s}`, hash: '#/' }, s] as [{ search: string; hash: string }, string]),
+    [{ search: '', hash: '#/?state=empty' }, 'empty'],
+    [{ search: '?empty=1', hash: '#/' }, 'empty'],
+    [{ search: '?fail=1', hash: '#/' }, 'error'],
+    [{ search: '?state=fail', hash: '#/' }, 'error'],
+    [{ search: '?fixture=long', hash: '#/' }, 'long'],
+    [{ search: '', hash: '#/' }, ''],
+  ];
+  it.each(STATES)('%o is %s', (loc, want) => {
+    expect(demoState(loc)).toBe(want);
+    expect(bootState(loc)).toBe(want);
+  });
+  it('boot.js plays each state: the fleet of large and long, the reads of empty, loading and error, val for restricted, the stopped decision', () => {
+    expect(BOOT).toMatch(/FIXTURES = \{ long: "services:40,names:120", large: "1000" \}/);
+    expect(BOOT).toMatch(/\["empty", "loading", "error"\]\.indexOf\(DEMO_STATE\)/);
+    expect(BOOT).toMatch(/DEMO_STATE === "restricted" \? "val"/);
+    expect(BOOT).toMatch(/DEMO_STATE === "stopped"/);
+  });
+  it('the README documents every state', () => {
+    const readme = readFileSync(join(__dirname, '../../../../../../examples/demo/README.md'), 'utf8');
+    for (const s of DEMO_STATES) expect(readme, s).toContain(`?state=${s}`);
+  });
 });
