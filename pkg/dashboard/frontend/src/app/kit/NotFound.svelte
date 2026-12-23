@@ -6,12 +6,12 @@
   import Crumb from './Crumb.svelte';
   import Empty from './Empty.svelte';
   import PageHeader from '../PageHeader.svelte';
-  import { openSearch } from '../ui.svelte.ts';
+  import { openSearch, searchFor } from '../ui.svelte.ts';
   // kind: the noun as a sentence starts it ('Golden path'); name: what the address named (none: no page lives at the
   // address); back: [section, its address]
   let { kind, name = '', back = ['Home', '#/'], add }: { kind: string; name?: string; back?: [string, string]; add?: [string, string] } = $props();
   const noun = $derived(kind[0].toLowerCase() + kind.slice(1));
 </script>
 
-{#if name}<Crumb parts={back[0] === 'Home' ? [[name]] : [back, [name]]} /><PageHeader title="{kind} not found" stamp={false} ask={null} /><Empty title="No {noun} named" {name} why="It may have been removed, or your permissions hide it." act={{ label: 'Search for it', onclick: openSearch }} data-notfound={noun}><a href={back[1]}>Back to {back[0]}</a></Empty>{#if add}<p class="more" data-notfound-add>Or create it: <a href={add[1]}>{add[0]}</a></p>{/if}
+{#if name}<Crumb parts={back[0] === 'Home' ? [[name]] : [back, [name]]} /><PageHeader title="{kind} not found" stamp={false} ask={null} /><Empty title="No {noun} named" {name} why="It may have been removed, or your permissions hide it." act={{ label: 'Search for it', onclick: () => searchFor(name) }} data-notfound={noun}><a href={back[1]}>Back to {back[0]}</a></Empty>{#if add}<p class="more" data-notfound-add>Or create it: <a href={add[1]}>{add[0]}</a></p>{/if}
 {:else}<PageHeader title="{kind} not found" stamp={false} ask={null} /><Empty title="Nothing in Pacto lives at this address" why="It may have moved or never existed." act={{ label: 'Search for it', onclick: openSearch }} data-notfound={noun}><a href={back[1]}>Back to {back[0]}</a></Empty>{/if}

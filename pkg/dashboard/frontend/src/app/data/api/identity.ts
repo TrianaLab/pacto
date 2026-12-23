@@ -29,7 +29,8 @@ export const accountWords = (id: string, known: readonly KnownAccount[]) => { co
 // A team is read under one key whatever spelling names it (team-bookings, team bookings, team/commerce, Team Bookings) and
 // said one way (team bookings); an owner is resolved once from whatever an object carries (its owner, its owners when
 // they disagree, a claim), so every page, the owner line and the one OwnerEdit say the same owner.
-export const teamKey = (t: string): string => t.trim().toLowerCase().replace(/^team[-/\s]+/, '').replace(/\s+/g, '-');
+// (R4-23: a '-team' suffix too, so payments-team, team/payments and payments are one team)
+export const teamKey = (t: string): string => t.trim().toLowerCase().replace(/^team[-/\s]+/, '').replace(/[-/\s]+team$/, '').replace(/\s+/g, '-');
 export const teamSaid = (t: string): string => (teamKey(t) ? `team ${teamKey(t)}` : '');
 export type Owned = { owner?: string | null; owners?: readonly string[] | null; team?: string | null; claim?: { owner?: string | null } | null };
 export type Owner = { team: string; claims: string[]; said: string };

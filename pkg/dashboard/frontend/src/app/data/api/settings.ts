@@ -4,6 +4,7 @@
 // Every other chart key sits under "Every chart value". Before any declaration is published a value the host reads
 // (capabilities) is shown with its provenance and every other one is unknown, never the chart default.
 import type { components } from '../../../lib/generated/schema';
+import { matchesAll } from '../../kit/match.ts';
 import { fieldsOf, show, type Field, type Group, type Schema, type Values } from '../../../lib/settings.ts';
 
 type Installation = components['schemas']['Fleet.Installation'];
@@ -58,7 +59,8 @@ export const SETI = SETG.flatMap((g) => g.items);
 // help; setMatch is the one matcher the settings search and the palette read
 const keyWords = (k: string) => k.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[._-]+/g, ' ').toLowerCase();
 export const setWords = (it: Pick<SetItem, 'label' | 'key' | 'help'>) => `${it.label} ${it.key} ${keyWords(it.key)} ${it.help}`;
-export const setMatch = (it: Pick<SetItem, 'label' | 'key' | 'help'>, q: string) => { const s = q.trim().toLowerCase(); return !s || s.split(/\s+/).every((w) => setWords(it).toLowerCase().includes(w)); };
+// R4-21 (RC15): the palette's own rule (kit/match.ts), so 'break-glass' finds Emergency access here as it does there
+export const setMatch = (it: Pick<SetItem, 'label' | 'key' | 'help'>, q: string) => !q.trim() || matchesAll(setWords(it), q);
 const CURATED = new Set(SETI.map((it) => it.key));
 
 // The schema's fields by key, and the chart keys no group above holds, in the schema's own groups.

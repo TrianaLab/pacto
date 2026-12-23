@@ -149,9 +149,9 @@ describe('cold test 1: a service\'s commands (B4, B5)', () => {
 // names its service besides the verb
 describe('svcCommands and restoreTarget', () => {
   it('offers Change, Add and Preview only on a service the person may change', () => {
-    expect(svcCommands('gw', false).map((x) => x.t)).toEqual(['Runtime of gw', 'Deliver gw']);
+    expect(svcCommands('gw', false).map((x) => x.t)).toEqual(['Runtime of gw', 'Why gw has problems', 'Deliver gw']);
     // the Stage's state decides its operations (W21 RC11, data/stageOps.test.ts iterates every state)
-    expect(svcCommands('mine', true, { stage: true, frozen: false, env: 'prod' }).map((x) => x.t)).toEqual(['Change mine', 'Add a database to mine', 'Add a cache to mine', 'Try in a temporary environment: mine', 'Restart mine', 'Scale mine', 'Freeze mine', 'Runtime of mine', 'Deliver mine']);
+    expect(svcCommands('mine', true, { stage: true, frozen: false, env: 'prod' }).map((x) => x.t)).toEqual(['Change mine', 'Add a database to mine', 'Add a cache to mine', 'Try in a temporary environment: mine', 'Restart mine', 'Scale mine', 'Freeze mine', 'Runtime of mine', 'Why mine has problems', 'Deliver mine']);
   });
   it('reads the service a restore search names', () => {
     expect(restoreTarget('restore payments-webhooks')).toBe('payments-webhooks');
@@ -201,7 +201,7 @@ describe('V25: the palette answers the words people use', () => {
     expect(first('unowned')).toBe('Services with no owner');
     expect(first('unclaimed')).toBe('Services with no owner');
     expect(first('add a cache')).toBe('Add a cache to a service');
-    expect(first('argo')).toBe('Connect a data source');
+    expect(first('argo')).toBe('Connect Argo CD');
     expect(paletteGroups('break glass', all, [], () => []).groups[0].list.some((r) => r.k === 'Setting' && /Emergency access/.test(r.t))).toBe(true);
   });
   it('the settings search reads the palette\'s own setting matcher, and every search input offers NoMatch', async () => {
@@ -218,5 +218,48 @@ describe('searchWords (W20, RC15): every search box sends the server the words t
   it.each([['payments team', 'payments'], ['restart orders', 'orders'], ['restore payments-webhooks', 'payments-webhooks'], ['add a cache to orders', 'orders'], ['break-glass', 'break-glass'], ['team', 'team'], ['orders-service', 'orders-service']])('%s searches %s', async (q, want) => {
     const { searchWords } = await import('./palette.ts');
     expect(searchWords(q)).toBe(want);
+  });
+});
+
+// R4-21 (RC15): one index for every search box: multi-word, question words, verbs with no object, identity-deduped teams
+import { searchWords, CONNECT } from './palette.ts';
+import { SRC_DOC } from './views/ops/ops.ts';
+import { setMatch, SETI } from './data/api/settings.ts';
+describe('R4-21: the one palette index', () => {
+  it('reads a question or verb word before a name as the name', () => {
+    for (const q of ['runtime orders-service', 'why orders-service', 'stripe callers', 'who owns orders-service', 'restart orders-service']) expect(searchWords(q), q).toMatch(/^(orders-service|stripe)$/);
+    expect(paletteGroups('why orders-service', svcCommands('orders-service', false), [], () => []).groups[0].list[0].t).toBe('Why orders-service has problems');
+    expect(paletteGroups('runtime orders-service', svcCommands('orders-service', false), [], () => []).groups[0].list[0].t).toBe('Runtime of orders-service');
+  });
+  it('answers a verb with no object and connect <kind> with that kind\'s own step', () => {
+    const first = (q: string) => paletteGroups(q, PAL_ACTIONS, [], () => []).groups[0]?.list[0];
+    expect(first('freeze')?.t).toBe('Freeze a Stage');
+    expect(first('restart')?.t).toBe('Restart a service');
+    expect(first('connect argo')).toMatchObject({ t: 'Connect Argo CD', h: '#/sources/connect?kind=argocd&step=2' });
+    for (const [id] of CONNECT) expect(SRC_DOC[id], id).toBeTruthy();
+  });
+  it('one team under any of its names is one result, the name you typed with its kind word first', () => {
+    const its = [{ k: 'Team', t: 'payments-team', h: '#/teams/payments-team' }, { k: 'Team', t: 'payments', h: '#/teams/payments' }, { k: 'Service', t: 'payments', h: '#/services/payments' }];
+    const g = paletteGroups('payments team', its, [], () => []);
+    expect(g.groups[0].list[0].h).toBe('#/teams/payments');
+    expect(g.groups[0].list.filter((r) => r.k === 'Team').length).toBe(1);
+  });
+  it('Settings Find matches as the palette does: break-glass finds Emergency access', () => {
+    const hits = (q: string) => SETI.filter((it) => setMatch(it, q)).map((it) => it.label);
+    const ea = SETI.find((it) => /emergency/i.test(it.label));
+    expect(ea).toBeTruthy();
+    for (const q of ['break-glass', 'break glass', 'breakglass', 'emergency access']) expect(hits(q), q).toContain(ea!.label);
+    expect(paletteGroups('break-glass', PAL_SETTINGS, [], () => []).groups[0].list.map((r) => r.t)).toContain(ea!.label);
+  });
+});
+import { addsOne } from './data/api/home.ts';
+import { api } from '../lib/api.ts';
+import { vi } from 'vitest';
+describe('R4-21: an Add command opens the address its Request door opens', () => {
+  it('adds the one offering of its kind, searches when there are several', async () => {
+    const sp = vi.spyOn(api, 'fleetEntities').mockImplementation((async (q: { text?: string }) => ({ entities: q.text === 'cache' ? [{ label: 'valkey' }] : [{ label: 'postgresql' }, { label: 'mysql' }] })) as never);
+    expect((await addsOne({ k: 'Action', t: 'Add a cache to w', h: '#/services/w?edit=1&find=cache' })).h).toBe('#/services/w?edit=1&add=valkey');
+    expect((await addsOne({ k: 'Action', t: 'Add a database to w', h: '#/services/w?edit=1&find=database' })).h).toBe('#/services/w?edit=1&find=database');
+    sp.mockRestore();
   });
 });

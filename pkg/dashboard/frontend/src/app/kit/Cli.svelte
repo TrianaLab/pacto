@@ -6,4 +6,4 @@
   let { s, mcp }: { s: string; mcp?: string } = $props();
 </script>
 
-<details class="agentline cli"><summary class="k" title="The same as on this page, as a terminal command and as the tool an agent calls">Ask an agent<span class="cli-why">{' '}or run it from a terminal</span></summary> <span><code class="mono">{s}</code>{#if mcp}{' · MCP '}<code class="mono">{mcp}</code>{/if}</span></details>
+<details class="agentline cli"><summary class="k" title="The same as on this page, as a terminal command and as the tool an agent calls">Run it from a terminal<span class="cli-why">{' '}or as an agent tool</span></summary> <span><code class="mono">{s}</code>{#if mcp}{' · MCP '}<code class="mono">{mcp}</code>{/if}</span></details>

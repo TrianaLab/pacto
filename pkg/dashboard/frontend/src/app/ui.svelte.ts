@@ -106,8 +106,10 @@ export function closeSearch() {
 // leaves it (cold test 11 m3: Undo connect followed the person to Delivery and covered its buttons)
 export type ToastOpt = { ms?: number; href?: string; act?: [label: string, run: () => void]; about?: () => boolean; page?: string };
 let toastT: ReturnType<typeof setTimeout> | undefined;
+let bornAt = 0;
 export function toast(msg: string, o: number | ToastOpt = {}) {
   const tx = { ...(typeof o === 'number' ? { ms: o } : o), page: pathOf() };
+  bornAt = Date.now();
   ui.act = null;
   ui.toast = msg; ui.tx = tx;
   clearTimeout(toastT);
@@ -116,10 +118,12 @@ export function toast(msg: string, o: number | ToastOpt = {}) {
   toastT = setTimeout(clearToast, tx.ms ?? (tx.act ? 15000 : 5000));
 }
 // nextAction: a click on a control outside the toast starts the person's next action, which ends a toast's offer (R18-29:
-// 'Undo connect' stayed up through the next two steps). The Frame calls it on every click.
+// 'Undo connect' stayed up through the next two steps). The Frame calls it on every click. R4-39/R4-40 (RC63): a plain
+// toast ends there too ('Saved the view' lingered over the next step), so one toast and one undo stand at a time; the
+// click that said it (the same moment) never ends it.
 export function nextAction(target: EventTarget | null) {
   const el = target instanceof Element ? target : null;
-  if (!ui.toast || !ui.tx.act || !el || el.closest('#toast')) return;
+  if (!ui.toast || !el || el.closest('#toast') || Date.now() - bornAt < 250) return;
   if (el.closest('button, a[href], [role=button], input[type=submit]')) clearToast();
 }
 export function clearToast() { clearTimeout(toastT); ui.toast = ''; ui.tx = {}; }

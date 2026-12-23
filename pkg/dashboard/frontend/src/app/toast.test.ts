@@ -26,7 +26,18 @@ describe('toast', () => {
     toast('Connected', { act: ['Undo connect', () => {}] });
     nextAction(document.getElementById('u')); expect(ui.toast).toBe('Connected');
     nextAction(document.getElementById('txt')); expect(ui.toast, 'reading text is no action').toBe('Connected');
+    vi.useFakeTimers(); vi.advanceTimersByTime(300);
     nextAction(document.getElementById('next')); expect(ui.toast).toBe('');
+    vi.useRealTimers();
+  });
+  it('closes a plain toast once the next action starts, never in the click that said it (R4-40, RC63)', () => {
+    vi.useFakeTimers();
+    document.body.innerHTML = '<div id="toast"></div><button id="next">Start</button>';
+    toast('Saved the view "prod"');
+    nextAction(document.getElementById('next')); expect(ui.toast, 'the click that said it').toBe('Saved the view "prod"');
+    vi.advanceTimersByTime(300);
+    nextAction(document.getElementById('next')); expect(ui.toast).toBe('');
+    vi.useRealTimers();
   });
   it('scopes an action toast to the page it was said on (cold test 11 m3)', () => {
     location.hash = '#/build/service/x?env=test'; nav.hash = location.hash;

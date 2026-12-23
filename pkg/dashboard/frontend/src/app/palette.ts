@@ -11,6 +11,9 @@ export type Group = { g: string; list: PaletteItem[]; n: number };
 // paletteIndex() commands: navigation, the frame's own commands (theme, shortcuts, agents, prompts) and the
 // Showing scope. s holds the words a command also answers to; they are matched, never shown. The decisions waiting for
 // the person join them from the Delivery inbox (data layer).
+// the data source kinds a 'connect <kind>' search opens directly (views/ops/ops.ts SRC_DOC holds each id; palette.test.ts
+// fails a kind it does not know)
+export const CONNECT: [id: string, name: string, words: string][] = [['argocd', 'Argo CD', 'argo argocd gitops'], ['flux', 'Flux', 'flux fluxcd gitops'], ['backstage', 'Backstage', 'backstage portal catalog'], ['crossplane', 'Crossplane', 'crossplane'], ['oci', 'a registry', 'registry oci'], ['ci', 'CI', 'ci github actions pipeline'], ['tfstate', 'Terraform state', 'terraform tfstate'], ['cloud', 'a cloud account', 'cloud aws gcp azure account inventory'], ['traces', 'traces', 'traces grafana tempo'], ['opencost', 'OpenCost', 'opencost cost']];
 export const A = (t: string, h: string, s = '', pin = 0): PaletteItem => ({ k: 'Action', t, h, ...(s ? { s } : {}), ...(pin ? { pin } : {}) });
 export const PAL_ACTIONS: PaletteItem[] = [
   // Build's three doors (maintainer, 2026-12-17): every older Build word below lands on one of them (BUILD_GOALS); a
@@ -20,6 +23,11 @@ export const PAL_ACTIONS: PaletteItem[] = [
   A('Start a new service', G.service[1], 'new service build a service create a service golden path template start data route certificate agent'), A('Create an offering', G.offer[1]), A('Create a golden path', G['golden-path'][1]), A('Add a gate on a step', G.gate[1], 'the platform path to production ladders gates data sources agent permissions'),
   A('Create an environment', G.environment[1], 'new environment add environment add an environment staging namespace cluster'), A('New ladder', G.ladder[1], 'create a ladder promotion order'),
   A('Connect a data source', G.source[1], 'connect integration tool argo flux backstage crossplane registry ci'), A('Add a cluster', G.cluster[1], 'join member cluster fleet'),
+  // R4-21 (RC15): 'connect argo' opens that kind's own step, the same address as its card on Connect a data source
+  ...CONNECT.map(([id, t, kw]) => A(`Connect ${t}`, `#/sources/connect?kind=${id}&step=2`, `connect ${kw} data source integration`)),
+  // the day-2 verbs with no service named ('freeze', 'restart') open the Stages, where each is operated; named, the
+  // service's own Stage operation comes from svcCommands
+  A('Freeze a Stage', '#/delivery', 'freeze unfreeze hold stop deliveries pause promotions'), A('Restart a service', '#/delivery', 'restart rollout redeploy bounce reboot'),
   A('New agent access', G.agent[1], 'agent access mcp read only propose changes'),
   // the import or install of every other catalog kind, each opening its door's Add to the catalog from a reference
   A('Import an interface', G.interface[1], 'add interface canonical'), A('Import an adapter', G.adapter[1], 'add adapter implementation'),
@@ -62,6 +70,8 @@ export function svcCommands(n: string, may = true, stage?: StageState | null): P
     ...stageOps(stage).filter(([op]) => ['restart', 'pause', 'resume', 'scale-override'].includes(op) && !!opHref(n, stage, op)).map(([op, v]) => A(`${v} ${n}`, opHref(n, stage, op), `${v.toLowerCase()} ${op} operation day 2 day-2`))] : []),
     // what runs and whether it matches its contract
     A(`Runtime of ${n}`, `#/services/${e}`, 'runtime conforms conformance readiness what runs pods running'),
+    // why it is not healthy: its problems, the service page's one drill (R4-21: 'why orders-service')
+    A(`Why ${n} has problems`, `#/services/${e}?drill=checks%3A${e}`, 'why problem problems failing broken wrong error errors callers consumers'),
     // its delivery under the product's verbs (cold test 3 M22): its page names what runs where and holds the decision waiting
     A(`Deliver ${n}`, `#/services/${e}`, 'deliver promote release ship approve')];
 }
@@ -75,8 +85,9 @@ export const asksRestore = (text: string) => new RegExp(RESTORE_RE.source, 'i').
 export const restoreTarget = (text: string) => text.replace(RESTORE_RE, ' ').replace(/\s+/g, ' ').trim();
 // searchWords (W20, RC15): the words of a search that name an object, which every search box sends the server: a command
 // verb ('restart orders'), a restore word and a kind word ('payments team') say what to do or which kind, never a name
-const VERBS = /^(?:restart|freeze|unfreeze|pause|resume|scale|deliver|promote|change|edit|open|show|find|go to|add (?:a |an )?(?:database|cache|bucket|queue|backup|route)(?: to)?|try|preview)\s+/i;
-const KINDS = /\s+(?:team|teams|domain|domains|service|services|offering|offerings|cluster|clusters)$/i;
+// (R4-21: a question word before a name, 'runtime orders-service' or 'why orders-service', names orders-service too)
+const VERBS = /^(?:restart|freeze|unfreeze|pause|resume|scale|deliver|promote|change|edit|open|show|find|go to|runtime(?: of)?|why(?: is| does)?|who (?:owns|calls)|callers of|owner of|stage|add (?:a |an )?(?:database|cache|bucket|queue|backup|route)(?: to)?|try|preview)\s+/i;
+const KINDS = /\s+(?:team|teams|domain|domains|service|services|offering|offerings|cluster|clusters|callers|consumers|runtime|owner|stage)$/i;
 export const searchWords = (text: string): string => { const t = restoreTarget(text).replace(VERBS, '').replace(KINDS, '').trim(); return t || text.trim(); };
 
 // Every glossary word as a result (#600 M16 phase 3): its word and its old names find it ('rung' finds Step), never
@@ -85,15 +96,10 @@ export const searchWords = (text: string): string => { const t = restoreTarget(t
 export const PAL_SETTINGS: PaletteItem[] = SETI.map((it) => ({ k: 'Setting', t: it.label, s: it.help, h: `#/settings?q=${encodeURIComponent(it.label)}`, kw: setWords(it) }));
 export const PAL_TERMS: PaletteItem[] = GLOSSARY.map((e) => ({ k: 'Term', t: e.t, s: 'Glossary: ' + e.d, h: 'gloss:' + e.k, kw: [e.k, ...e.aka].join(' ') }));
 
-// a hyphen joins words ('break-glass', 'payments-service'): both sides read it as a space, so either spelling finds it
-export const norm = (s: string) => s.toLowerCase().replace(/(?<=\w)-(?=\w)/g, ' ').replace(/\s+/g, ' ').trim();
-const FILLER = new Set(['a', 'an', 'the', 'to', 'for', 'my', 'of', 'please', 'i', 'want', 'how', 'do']);
-// What a typed word matches (cold test minor 7): never inside an address (a URL, a registry path or a digest), so 'try'
-// finds no registry; in a name, anywhere; in what a result says about itself or its keywords, only where a word starts.
-const noAddr = (s: string) => norm(s).replace(/\S*(?::\/\/|\/|@sha256:)\S*/g, ' ');
-const esc = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const atWord = (s: string, w: string) => new RegExp(`(^|[^a-z0-9])${esc(w)}`).test(noAddr(s));
-const inName = (s: string, w: string) => noAddr(s).includes(w);
+// the one search rule (kit/match.ts): norm, filler words and where a word matches, shared with every search box
+import { norm, queryWords, atWord, inName } from './kit/match.ts';
+import { teamKey } from './data/api/identity.ts';
+export { norm };
 
 // A question about who did what (#600 M16 phase 3): 'who changed prod yesterday' is the Audit log with Where prod and
 // When yesterday (#600 M16 phase 11: the Timeline's own Yesterday). ponytail: environment words are a fixed list (prod, staging, …); any other subject is the log's
@@ -139,7 +145,9 @@ const rank = (k: string) => { const i = KIND_RANK.indexOf(k); return i < 0 ? KIN
 // One concept, several kinds: an offering and the interface and adapters behind it, a service and its contract. Any
 // other kind is its own concept, so a team and a domain that share a name stay two results.
 const FAMILY: Record<string, string> = { Offering: 'offering', Interface: 'offering', Adapter: 'offering', Service: 'service', Contract: 'service', 'Inferred service': 'service' };
-const conceptOf = (r: PaletteItem) => (FAMILY[r.k] ?? r.k) + ':' + norm(r.t);
+// R4-21 (RC38): one object under several spellings is one concept, read through the identity record: a team under any of
+// its names (payments, payments-team, team/payments) and an external system under its 'external/' label
+const conceptOf = (r: PaletteItem) => (FAMILY[r.k] ?? r.k) + ':' + (r.k === 'Team' ? teamKey(r.t) : norm(r.t).replace(/^external\//, ''));
 // Results show one per concept, at most eight; everything else is folded under 'More results (N)'.
 export const TOP = 8;
 
@@ -150,7 +158,7 @@ export function paletteGroups(input: string, items: PaletteItem[], recent: strin
   const m = s.match(/^(.+?)@(\d+)(\.\d+)?$/);
   if (m) { s = m[1]; ver = m[2]; }
   // V25: filler words ('add a cache', 'the payments team') match nothing on their own, so they never empty a search
-  const words = s ? (s.split(' ').filter((w) => !FILLER.has(w)).length ? s.split(' ').filter((w) => !FILLER.has(w)) : s.split(' ')) : [];
+  const words = queryWords(s);
   if (!s) {
     const rec = recent.map((h) => all.find((r) => r.h === h)).filter((r): r is PaletteItem => !!r).slice(0, 5);
     return { words, more: [], groups: [{ g: 'Recent', list: rec, n: rec.length }, { g: 'Actions', list: all.filter((r) => r.k === 'Action').slice(0, 6), n: 6 }, { g: 'Services', list: all.filter((r) => r.mine && r.k === 'Service').slice(0, 6), n: 6 }].filter((g) => g.list.length) };
@@ -164,10 +172,15 @@ export function paletteGroups(input: string, items: PaletteItem[], recent: strin
   // keywords find; then a word found inside a name; then a match in what a result says about itself (cold test minor 7)
   // a setting or a glossary word whose name matches ranks with the commands its keywords find, after them (V25: 'argo'
   // opens Connect a data source first, the Argo CD setting next)
-  const tier = (r: PaletteItem) => (words.every((w) => atWord(r.t, w)) ? 0 : r.k === 'Action' && words.every((w) => atWord(r.t, w) || atWord(r.kw || '', w)) ? 1 : words.every((w) => inName(r.t, w)) ? 2 : 3) + (r.k === 'Setting' || r.k === 'Term' ? 2 : 0);
+  // a kind word counts as part of the name ('payments team' names the team payments as fully as payments-team)
+  const named = (r: PaletteItem, w: string) => atWord(r.t, w) || ofKind(r, w);
+  const tier = (r: PaletteItem) => (words.every((w) => named(r, w)) ? 0 : r.k === 'Action' && words.every((w) => atWord(r.t, w) || atWord(r.kw || '', w)) ? 1 : words.every((w) => inName(r.t, w) || ofKind(r, w)) ? 2 : 3) + (r.k === 'Setting' || r.k === 'Term' ? 2 : 0);
   // (cold test 11 B1: an exact name leads even a pinned command, and a result that signs or approves comes after every
   // other match, so a fast Enter never lands on one)
-  res.sort((a, b) => (norm(a.t) === s ? 0 : 1) - (norm(b.t) === s ? 0 : 1) || (a.signs ? 1 : 0) - (b.signs ? 1 : 0) || (b.pin || 0) - (a.pin || 0) || tier(a) - tier(b) || (b.mine ? 1 : 0) - (a.mine ? 1 : 0) || (norm(a.t).startsWith(words[0]) ? 0 : 1) - (norm(b.t).startsWith(words[0]) ? 0 : 1) || rank(a.k) - rank(b.k) || a.t.length - b.t.length);
+  // a team named by any of its spellings is exact, and its own name (payments) leads its older ones (payments-team)
+  const exact = (r: PaletteItem) => (norm(r.t) === s || (r.k === 'Team' && teamKey(r.t) === teamKey(s)) ? 0 : 1);
+  const alias = (r: PaletteItem) => (r.k === 'Team' && teamKey(r.t) !== r.t.trim().toLowerCase() ? 1 : 0);
+  res.sort((a, b) => exact(a) - exact(b) || alias(a) - alias(b) || (a.signs ? 1 : 0) - (b.signs ? 1 : 0) || (b.pin || 0) - (a.pin || 0) || tier(a) - tier(b) || (b.mine ? 1 : 0) - (a.mine ? 1 : 0) || (norm(a.t).startsWith(words[0]) ? 0 : 1) - (norm(b.t).startsWith(words[0]) ? 0 : 1) || rank(a.k) - rank(b.k) || a.t.length - b.t.length);
   // one row per object (flow audit C10): the same address, or the same kind and name reached two ways, shows once
   const seen = new Set<string>(), concepts = new Set<string>();
   res = res.filter((r) => { const ks = [r.h, r.k + ':' + norm(r.t)]; if (ks.some((k) => seen.has(k))) return false; ks.forEach((k) => seen.add(k)); return true; });

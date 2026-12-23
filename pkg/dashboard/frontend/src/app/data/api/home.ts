@@ -361,11 +361,22 @@ export async function placeItems(text: string): Promise<PaletteItem[]> {
     ...(env?.environmentNames ?? []).map((n): PaletteItem => ({ k: 'Environment', t: n, s: 'environment', h: `#/delivery?focus=${encodeURIComponent('env:' + n)}` })),
     ...(env?.ladders ?? []).map((l): PaletteItem => ({ k: 'Ladder', t: l.name, s: `ladder · ${(l.stations ?? []).join(' → ')}`, h: `#/delivery?focus=${encodeURIComponent('ladder:' + l.id)}` }))].filter((x) => ok(x.t)).slice(0, 20);
 }
+// addsOne (R4-21, RC15): an Add command that searches the builder for a kind (find=cache) adds the offering itself (add=)
+// when the catalog holds exactly one of that kind, the same address Request on its Offerings card opens; with several,
+// the builder's search picks one
+export async function addsOne(it: PaletteItem): Promise<PaletteItem> {
+  const m = /[?&]find=([a-z]+)/.exec(it.h);
+  if (!m || it.k !== 'Action') return it;
+  const one = await cached(`pal:one:${m[1]}`, () => api.fleetEntities({ kinds: ['offering'], text: m[1], limit: 2 })).then((r) => (r.entities?.length === 1 ? r.entities[0].label : ''), () => '');
+  return one ? { ...it, h: it.h.replace(m[0], `${m[0][0]}add=${encodeURIComponent(one)}`) } : it;
+}
 // the palette's commands and terms load with the palette's first search, never in the first load (its budget)
 const palMod = () => import('../../palette.ts');
 export function installPalette(wait = 200) {
   palette.items = [];
   const base = palMod().then((P) => { palette.items = [...P.PAL_ACTIONS, ...P.PAL_SETTINGS, ...P.PAL_TERMS, ...palette.items]; });
+  // the static Add commands take the one offering of their kind once the catalog answers (addsOne)
+  void base.then(async () => { const by = new Map((await Promise.all(palette.items.filter((x) => /[?&]find=/.test(x.h)).map(async (x) => [x.h, await addsOne(x)] as const))).filter(([h, y]) => y.h !== h)); if (by.size) palette.items = palette.items.map((x) => by.get(x.h) ?? x); });
   palette.run = (h: string) => { if (h.startsWith('act:')) void openAct(h.slice(4)); };
   void api.deliveryInflight({}).then((inf) => palDecisions((inf.decisions ?? []).map((d) => ({ title: d.question || promoteTitle(d), outcome: decisionAction(d.type), mayDecide: d.mayDecide, act: `approve:${d.namespace}/${d.name}` })))).catch(() => {});
   palette.query = (text: string) => {
@@ -416,8 +427,9 @@ export function installPalette(wait = 200) {
         // an offering the search names exactly, or the one it finds, brings its Change the adapter (cold test 11 m10)
         const offHits = ents.filter((e) => e.k === 'Offering').map((e) => e.t), offNamed = offHits.filter((t) => t === ft).length ? offHits.filter((t) => t === ft) : offHits.length === 1 ? offHits : [];
         const hits = [...noData, ...named.flatMap((n) => svcCommands(n, may.get(n) ?? false, stageOf.get(n))), ...offNamed.flatMap(offCommands), ...boxCmds, ...ents, ...stages, ...advs, ...places];
+        const sure = await Promise.all(hits.map(addsOne));
         if (seq !== palSeq) return;
-        palette.items = palette.items.filter((x) => !x.kw?.startsWith('search:')).concat(hits.map((h) => ({ ...h, kw: 'search:' + s })));
+        palette.items = palette.items.filter((x) => !x.kw?.startsWith('search:')).concat(sure.map((h) => ({ ...h, kw: 'search:' + s })));
       } catch { failed = true; } finally { if (seq === palSeq) { palette.pending = false; palette.failed = failed; } }
     }, wait);
   };
