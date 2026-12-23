@@ -190,7 +190,7 @@ func ladderGateReferencesResolved(t *testing.T, e *settingsEnv, bc BlockCaller) 
 		t.Fatalf("an unpublished gate on a step: %+v", p.Refusals)
 	}
 	d, _ := p.Detail.(DocumentPlan)
-	removed := []block.MapReference{{block.KindPolicy, "release", "ladders.web.gates.dev>prod"}, {block.KindPolicy, "score", "ladders.web.gates.dev>prod"}}
+	removed := []block.MapReference{{Kind: block.KindPolicy, Name: "release", At: "ladders.web.gates.dev>prod"}, {Kind: block.KindPolicy, Name: "score", At: "ladders.web.gates.dev>prod"}}
 	if !slices.Equal(d.Removes, removed) || len(d.Adds) != 1 || d.Adds[0].Name != "no-such-gate-xyz" {
 		t.Fatalf("the plan lists what it adds and removes: %+v %+v", d.Adds, d.Removes)
 	}

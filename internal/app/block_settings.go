@@ -176,8 +176,7 @@ func (p ladderPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, er
 	out.IntentDigest = filesDigest(map[string][]byte{"ladder.yaml": out.Declarations, "base": []byte(d.Base)})
 	out.Refusals = append(next.Check(), stepGates(next, bc.Gates)...)
 	registry := cmp.Or(c.Registry, bc.Declare.Registry)
-	out.Refusals = append(out.Refusals, unpublishedGates(registry, d.Adds, bc.Gates)...)
-	out.Refusals = append(out.Refusals, p.unpublishedOfferings(ctx, registry, installed, next)...)
+	out.Refusals = append(out.Refusals, p.unresolvedReferences(ctx, registry, d.Adds, bc.Gates)...)
 	if bc.Map == nil {
 		return out, nil
 	}
@@ -189,26 +188,6 @@ func (p ladderPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, er
 	p.environmentsUsed(ctx, c.Registry, *bc.Map, next, &out)
 	p.laddersUsed(ctx, c.Registry, *bc.Map, next, &out)
 	return out, nil
-}
-
-// unpublishedGates refuses each gate a change adds to a ladder step that
-// the registry publishes no gate of (unified audit W26): the planner
-// resolves gates as it resolves offerings. gates nil (not read, no
-// registry) checks none.
-func unpublishedGates(registry string, adds []block.MapReference, gates map[string]string) []refusal.Refusal {
-	if gates == nil {
-		return nil
-	}
-	var out []refusal.Refusal
-	for _, a := range adds {
-		if _, ok := gates[a.Name]; a.Kind != block.KindPolicy || ok {
-			continue
-		}
-		known := slices.Sorted(maps.Keys(gates))
-		out = append(out, *refusal.New(refusal.NotFound, a.At, "no gate "+a.Name+" is published under "+registry+", so the step would name a gate that holds nothing: publish the gate first, or name one of "+cmp.Or(strings.Join(known, ", "), "none yet")).
-			WithCLI("pacto block list --kind policy --registry " + registry).WithMCP(`pacto_block_list {"kind":"policy","registry":"` + registry + `"}`))
-	}
-	return out
 }
 
 // laddersUsed appends LadderInUse for each ladder of was that next drops
@@ -245,48 +224,59 @@ func (p ladderPlanner) Publish(ctx context.Context, pl block.Plan, a block.Appro
 	return p.s.publishDeclaration(ctx, ladderStore(pl.Change.Registry), values, fresh.Detail.(DocumentPlan), a)
 }
 
-// unpublishedOfferings refuses each offering an environment of next lists
-// that was does not, while <registry>/<offering> holds no published version
-// (NotPublished) or could not be read (RegistryUnreadable): the map never
-// makes an offering available before it exists, whatever order a person or
-// an agent drafts them in.
-// ponytail: with no registry named there is nowhere to look, so nothing is
-// refused; the promoter's own read of the offering holds it as unknown.
-func (p ladderPlanner) unpublishedOfferings(ctx context.Context, registry string, was, next block.PlatformMap) []refusal.Refusal {
-	if registry == "" {
-		return nil
-	}
+// unresolvedReferences refuses each block reference a change adds to the
+// platform map that the registry publishes none of (unified audit W26,
+// RC55): every kind PlatformMap.References yields resolves here, gates and
+// offerings (an interface's serving offering included) alike, so the map
+// never names a block before it exists, whatever order a person or an
+// agent drafts them in, and a reference kind this does not know is refused
+// rather than passed.
+// ponytail: with no registry named there is nowhere to look, so no
+// offering is refused; gates nil (not read) checks no gate.
+func (p ladderPlanner) unresolvedReferences(ctx context.Context, registry string, adds []block.MapReference, gates map[string]string) []refusal.Refusal {
 	var out []refusal.Refusal
 	type why struct {
 		code refusal.Code
 		msg  string
 	}
 	seen := map[string]why{}
-	for _, e := range next.Environments {
-		i := slices.IndexFunc(was.Environments, func(w block.MapEnvironment) bool { return w.Name == e.Name })
-		for _, o := range e.Offerings {
-			if i >= 0 && slices.Contains(was.Environments[i].Offerings, o) {
+	for _, a := range adds {
+		switch a.Kind {
+		case block.KindPolicy:
+			if _, ok := gates[a.Name]; gates == nil || ok {
 				continue
 			}
-			at := "environments." + e.Name + ".offerings." + o
-			w, ok := seen[o]
+			known := slices.Sorted(maps.Keys(gates))
+			out = append(out, *refusal.New(refusal.NotFound, a.At, "no gate "+a.Name+" is published under "+registry+", so the step would name a gate that holds nothing: publish the gate first, or name one of "+cmp.Or(strings.Join(known, ", "), "none yet")).
+				WithCLI("pacto block list --kind policy --registry " + registry).WithMCP(`pacto_block_list {"kind":"policy","registry":"` + registry + `"}`))
+		case block.KindOffering:
+			if registry == "" {
+				continue
+			}
+			at := a.At
+			if strings.HasSuffix(at, ".offerings") {
+				at += "." + a.Name
+			}
+			w, ok := seen[a.Name]
 			if !ok {
-				repo := path.Join(registry, o)
+				repo := path.Join(registry, a.Name)
 				switch head, err := (blockRegistry{p.s}).Head(ctx, repo); {
 				case err != nil:
-					w = why{refusal.RegistryUnreadable, "whether " + o + " is published could not be read (" + refusal.Cause(ctx, err) + "), so it is not made available"}
+					w = why{refusal.RegistryUnreadable, "whether " + a.Name + " is published could not be read (" + refusal.Cause(ctx, err) + "), so it is not made available"}
 				case head == "":
-					w = why{refusal.NotPublished, repo + " holds no published version of " + o + ": publish the offering first, then make it available"}
+					w = why{refusal.NotPublished, repo + " holds no published version of " + a.Name + ": publish the offering first, then make it available"}
 				}
-				seen[o] = w
+				seen[a.Name] = w
 			}
 			if w.code != "" {
 				// Built from the caller's own call (unified audit W24): what the
 				// registry publishes of that name, never a command of another kind.
-				q, _ := json.Marshal(o)
-				out = append(out, *refusal.New(w.code, at, w.msg).WithCLI("pacto block list --kind offering --q " + o + " --registry " + registry).
+				q, _ := json.Marshal(a.Name)
+				out = append(out, *refusal.New(w.code, at, w.msg).WithCLI("pacto block list --kind offering --q " + a.Name + " --registry " + registry).
 					WithMCP(`pacto_block_list {"kind":"offering","q":` + string(q) + `,"registry":"` + registry + `"}`))
 			}
+		default:
+			out = append(out, *refusal.New(refusal.ArgumentInvalid, a.At, "Pacto cannot resolve a "+string(a.Kind)+" named on the platform map, so it is not referenced"))
 		}
 	}
 	return out
