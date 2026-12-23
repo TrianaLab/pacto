@@ -501,6 +501,12 @@ func printField(w io.Writer, f block.FieldDetail) {
 	if f.Deprecated {
 		line = append(line, "deprecated")
 	}
+	if f.Owner != "" {
+		line = append(line, "set by "+f.Owner)
+	}
+	if f.Tier != "" {
+		line = append(line, "tier "+f.Tier)
+	}
 	if len(f.Enum) > 0 {
 		line = append(line, fmt.Sprintf("enum %v", f.Enum))
 	}

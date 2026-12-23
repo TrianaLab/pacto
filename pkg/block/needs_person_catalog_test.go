@@ -80,3 +80,14 @@ func TestProducerByNameReadsItsRepository(t *testing.T) {
 		t.Fatal("a producer the registry does not hold resolved")
 	}
 }
+
+// TestFieldDetailNamesOwnerAndTier: a field's schema detail says who sets
+// it and its tier, as pacto block get --detail schema prints them (unified
+// audit W25).
+func TestFieldDetailNamesOwnerAndTier(t *testing.T) {
+	fields, _ := walkFields(map[string]any{"required": []any{"size"}, "properties": map[string]any{
+		"size": map[string]any{"type": "integer", "x-pacto-owner": "consumer", "x-pacto-tier": "tunable"}}}, "none")
+	if len(fields) != 1 || !fields[0].Required || fields[0].Owner != "consumer" || fields[0].Tier != "tunable" {
+		t.Fatalf("%+v", fields)
+	}
+}
