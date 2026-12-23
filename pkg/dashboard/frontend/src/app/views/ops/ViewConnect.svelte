@@ -26,7 +26,7 @@
   import type { readSources } from '../../data/api/ops.ts';
   import type { Route } from '../../router.ts';
   import SrcSetup from './SrcSetup.svelte';
-  import { validation } from '../../kit/validation.ts';
+  import { validation, form } from '../../kit/validation.ts';
   import { draftSaid, DRAFT_HREF, SOURCE_MCP } from '../../kit/vocab.ts';
 
   let { src, route }: { src: Awaited<ReturnType<typeof readSources>>; route: Route } = $props();
@@ -60,6 +60,7 @@
   let epSeq = 0;
   // one validation result (RC05): the name, every required field (the conditional Secret reference too) and the host
   // Pacto refused; it drives the field messages, Review and publish, the step pills and the Review refusal
+  const OK = validation([]);
   const v = $derived(k ? validation([['name', !/^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(name), 'Name it in lower-case letters, digits and dashes.'], ...connectRules(k.id, p, scl), ['ep', !!epRef, epRef?.message ?? '']]) : null);
   const codeOf = (f: string) => (f === 'name' ? 'NameInvalid' : f === 'ep' ? (connectCheck(ep, doc?.ep)?.code ?? epRef?.code ?? 'ParameterOutOfRange') : 'ParameterRequired');
   const bad = $derived(v && !v.ok ? { code: codeOf(v.reasons[0].field), msg: v.why, field: v.reasons[0].field } : null);
@@ -134,7 +135,7 @@
 {:else if step === 2 && doc}
   <p class="more schema-src"><Term k="schema" /> from the {doc.type} source block schema · read from Pacto{frame.version ? ` ${frame.version}` : ''} · <a href="https://pacto.run/latest/building-blocks/#data-sources-are-source-blocks" target="_blank" rel="noopener">Reference</a></p>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="form scr" onchange={(e) => setF(e.target)} oninput={(e) => { const el = e.target as HTMLInputElement; if (el?.dataset?.f) live = { ...live, [el.dataset.f]: el.value }; }} onkeydown={key}>
+  <div class="form scr" use:form={v ?? OK} onchange={(e) => setF(e.target)} oninput={(e) => { const el = e.target as HTMLInputElement; if (el?.dataset?.f) live = { ...live, [el.dataset.f]: el.value }; }} onkeydown={key}>
     {#if doc.ep}<label class="fld"><span>Endpoint <b class="req" aria-hidden="true">*</b></span><input data-f="ep" value={ep} placeholder={doc.ep === 'ref' ? 'ghcr.io/<org>' : doc.ep === 'account' ? 'aws:<account>' : 'https://…'} spellcheck="false" autocomplete="off" aria-describedby="src-ep-e" aria-invalid={epBad ? 'true' : undefined}><small>Where Pacto reads it from</small><p class="ferr" id="src-ep-e" hidden={!epBad} data-code={epBad ? codeOf('ep') : undefined}>{#if epBad}{v?.of('ep')}{/if}</p></label>{/if}
     {#if doc.scope === 'ns'}<fieldset class="fld src-scope"><legend>Scope it applies <b class="req" aria-hidden="true">*</b></legend><label class="fld"><span>Member cluster</span><select data-f="scl">{#each members as c (c)}<option value={c} selected={c === scl}>{c}{c === hubName ? ' (control plane)' : ''}</option>{/each}</select></label><label class="fld"><span>Namespace</span><select data-f="sns">{#each nss as n (n)}<option value={n} selected={n === sns}>{n === '*' ? 'every namespace (*)' : n}</option>{/each}</select></label><small>one applier per cluster and namespace</small></fieldset>
     {:else if doc.scope}<label class="fld"><span>Member cluster <b class="req" aria-hidden="true">*</b></span><select data-f="scl">{#each members as c (c)}<option value={c} selected={c === scl}>{c}{c === hubName ? ' (control plane)' : ''}</option>{/each}</select><small>joined members only{doc.scope === 'member' ? '; Pacto reads workloads, mesh edges and egress there' : ''}. Not listed? <a href="#/sources/add-cluster">Add a cluster</a></small></label>{/if}

@@ -11,7 +11,7 @@
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   import ChangeFlow from '../../kit/ChangeFlow.svelte';
   import { revOf, perService, type AffectedItem } from '../../data/api/vulns.ts';
-  import { validation, dateWhy } from '../../kit/validation.ts';
+  import { validation, dateWhy, form } from '../../kit/validation.ts';
   let { id, items, asOf, pick = '' }: { id: string; items: AffectedItem[]; asOf: string; pick?: string } = $props();
   type Mode = 'add' | 'update' | 'withdraw';
   const day = (d: number) => { const t = new Date(Date.parse(asOf) || Date.now()); /* an unreadable asOf counts from now */ t.setUTCDate(t.getUTCDate() + d); return t.toISOString().slice(0, 10); };
@@ -40,10 +40,10 @@
 <h3 class="h4">Exceptions in force <span class="more">{covered.length}</span></h3>
 <ul class="rows" aria-label="Exceptions in force">{#each covered as it (it.service + revOf(it))}<li data-excrow={it.service}><span class="t1">{it.service} {revOf(it)}</span><span class="r">expires {it.exception?.until}</span><span class="s">signed by {it.exception?.signer}{it.exception?.reason ? ` · ${it.exception.reason}` : ''}</span><span class="actions"><button type="button" class="btn sm" data-excedit={it.service} onclick={() => start('update', it)}>Change expiry</button><button type="button" class="btn sm" data-excwd={it.service} onclick={() => start('withdraw', it)}>Withdraw</button></span></li>{:else}<li><span class="t1">No exception covers {id} here.</span></li>{/each}</ul>
 {#snippet edit()}<h3 class="h4">{mode === 'add' ? 'Add an exception' : mode === 'update' ? `Change the expiry on ${target}` : `Withdraw the exception on ${target}`}{#if mode !== 'add'} <button type="button" class="btn sm" onclick={() => start('add')}>Add one instead</button>{/if}</h3>
-<div class="form" data-excform={mode}>
-  {#if mode === 'add'}<label class="fld"><span>Service</span><select data-excsvc="1" value={target} onchange={(e) => { svc = e.currentTarget.value; reset(); }}>{#each svcs as it (it.service)}<option value={it.service} selected={it.service === target}>{it.service}</option>{/each}</select></label>{/if}
-  {#if mode !== 'withdraw'}<label class="fld"><span>Expires (at most 30 days ahead)</span><input type="text" inputmode="numeric" placeholder="YYYY-MM-DD" data-excuntil="1" bind:value={until} oninput={reset} aria-invalid={v.of('until') && until.trim() ? 'true' : undefined} aria-describedby="exc-until-e"><p class="ferr" id="exc-until-e" hidden={!(v.of('until') && until.trim())}>{until.trim() ? v.of('until') : ''}</p></label>{/if}
-  <label class="fld"><span>{mode === 'withdraw' ? 'Why you withdraw it' : 'Why the vulnerability is accepted'}</span><textarea data-excreason="1" bind:value={reason} oninput={reset} rows="2"></textarea></label>
+<div class="form" data-excform={mode} use:form={v}>
+  {#if mode === 'add'}<label class="fld"><span>Service</span><select data-field="svc" data-excsvc="1" value={target} onchange={(e) => { svc = e.currentTarget.value; reset(); }}>{#each svcs as it (it.service)}<option value={it.service} selected={it.service === target}>{it.service}</option>{/each}</select></label>{/if}
+  {#if mode !== 'withdraw'}<label class="fld"><span>Expires (at most 30 days ahead)</span><input type="text" inputmode="numeric" placeholder="YYYY-MM-DD" data-field="until" data-excuntil="1" bind:value={until} oninput={reset} aria-invalid={v.of('until') && until.trim() ? 'true' : undefined} aria-describedby="exc-until-e"><p class="ferr" id="exc-until-e" hidden={!(v.of('until') && until.trim())}>{until.trim() ? v.of('until') : ''}</p></label>{/if}
+  <label class="fld"><span>{mode === 'withdraw' ? 'Why you withdraw it' : 'Why the vulnerability is accepted'}</span><textarea data-field="reason" data-excreason="1" bind:value={reason} oninput={reset} rows="2"></textarea></label>
 </div>{/snippet}
 <ChangeFlow {flow} kind="service" name={target} home={target ? '#/services/' + encodeURIComponent(target) : '#/'} {sentences} {edit} blocked={v.why} />
 {#if flow.published.length}<p class="callout ok" role="status" data-exc-result>{mode === 'withdraw' ? `The exception for ${id} on ${target} is withdrawn.` : `${id} is accepted on ${target} until ${until}; it shows under Exceptions in force once Pacto reads it.`}</p>{/if}

@@ -45,3 +45,42 @@ export const shown = (why: string, f: { touched?: boolean; tried?: boolean }) =>
 // prefilled: a field that starts with a suggestion offers it as a placeholder, never as a value typing appends to
 // ('eu-stagingPayments Asia #1'); a form uses the value when the field is left empty
 export const valueOr = (typed: string, suggestion: string) => typed.trim() || suggestion;
+
+// formResult (round 3 M3, RC05): the one result of a form, its required (and conditional) fields counted: a rule holds a
+// required field that is empty or a conditional one whose condition holds and whose value is empty.
+export const required = (field: string, value: unknown, what: string, when = true): Rule => [field, when && !String(value ?? '').trim(), `Give ${what}.`];
+export const formResult = (rules: Rule[]): Validation => validation(rules);
+
+// use:form={result}: the one way a form says its result. Every control inside that uses the input (a submit, a Copy, a
+// Continue, a Review: marked data-form-uses, plus every submit button) is disabled while the result refuses, with the
+// reason naming the field beside it (data-form-why, the first refusal), every field the result names is aria-invalid, and
+// a submit is stopped. A form without use:form fails forms.lint.test.ts.
+export function form(node: HTMLElement, v: Validation) {
+  let cur = v;
+  const why = document.createElement('span');
+  why.className = 'more'; why.dataset.formWhy = ''; why.id = `fw-${Math.random().toString(36).slice(2, 8)}`;
+  const apply = () => {
+    node.dataset.form = cur.ok ? 'ok' : 'refused';
+    const uses = [...node.querySelectorAll<HTMLButtonElement | HTMLAnchorElement>('[data-form-uses], button[type=submit]')];
+    for (const u of uses) {
+      if (u instanceof HTMLButtonElement) u.disabled = !cur.ok || u.dataset.formBusy === 'true';
+      else if (!cur.ok) u.setAttribute('aria-disabled', 'true'); else u.removeAttribute('aria-disabled');
+      if (!cur.ok) u.setAttribute('aria-describedby', why.id); else if (u.getAttribute('aria-describedby') === why.id) u.removeAttribute('aria-describedby');
+    }
+    why.textContent = cur.why;
+    const last = uses.at(-1);
+    if (!cur.ok && last && why.previousElementSibling !== last) last.after(why);
+    if (cur.ok) why.remove();
+    for (const f of node.querySelectorAll<HTMLElement>('[data-field]')) { if (cur.of(f.dataset.field!)) f.setAttribute('aria-invalid', 'true'); else f.removeAttribute('aria-invalid'); }
+  };
+  const stop = (e: Event) => { if (!cur.ok) { e.preventDefault(); e.stopImmediatePropagation(); } };
+  // a link that uses the input never leaves while the form refuses
+  const click = (e: MouseEvent) => { const a = (e.target as Element).closest?.('a[data-form-uses]'); if (a && !cur.ok) e.preventDefault(); };
+  node.addEventListener('submit', stop, true); node.addEventListener('click', click, true);
+  const mo = new MutationObserver(() => { mo.disconnect(); apply(); mo.observe(node, { childList: true, subtree: true }); });
+  apply(); mo.observe(node, { childList: true, subtree: true });
+  return {
+    update(n: Validation) { cur = n; apply(); },
+    destroy() { mo.disconnect(); why.remove(); node.removeEventListener('submit', stop, true); node.removeEventListener('click', click, true); },
+  };
+}

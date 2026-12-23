@@ -17,7 +17,7 @@
   import { envNameCheck, edInsertStep } from '../../data/api/build.ts';
   import { mFHref } from './delivery.ts';
   import Act from '../../kit/Act.svelte';
-  import { validation } from '../../kit/validation.ts';
+  import { validation, form } from '../../kit/validation.ts';
   import { untrack } from 'svelte';
 
   type Edit = { service: string; name: string; expires?: string; owner?: string };
@@ -77,15 +77,15 @@
   <EntityPick kind="team" blank label="Owner team" bind:value={team} bind:ok={teamOk} disabled={!!edit} placeholder={edit ? 'the service owner' : 'leave empty for the service owner'} attrs={{ 'data-envc-owner': '1' }} oninput={() => flow.reset()} />
   {#if tmpErr && (svc || exp || edit)}<p class="ferr" role="alert" data-code={tmpErr[0]}>{tmpErr[1]}</p>{/if}
 {/snippet}
-{#if edit}<div class="envp envcr" data-envc="edit">
+{#if edit}<div class="envp envcr" data-envc="edit" use:form={v}>
   <h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">Change {edit.name} <span class="more">temporary environment of {edit.service}</span></h3>
   <ChangeFlow {flow} kind="service" name={svc} home="#/services/{encodeURIComponent(svc)}" {sentences} edit={tmpFields} blocked={v.why} />
 </div>{:else}
-<div class="envp envcr" data-envc={lid ? `${lid}|${at}` : 'new'}>
+<div class="envp envcr" data-envc={lid ? `${lid}|${at}` : 'new'} use:form={v}>
   <h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">New environment <span class="more">{where}</span></h3>
   <!-- the form states its limits before anything is typed (unified audit round 1, U32, RC28) -->
   <p class="more" data-envc-limits>{l ? 'A step on a ladder is persistent: team platform owns it and it never expires. An environment with an expiry and an owner is a temporary one: add it from New environment outside a ladder.' : 'Persistent: on the platform map, owned by team platform, never expires. Temporary: one service\'s, with an expiry and an owner.'}</p>
-  <label class="fld"><span>Name</span><input data-envc-name="1" bind:value={name} autocomplete="off" spellcheck="false" aria-invalid={err ? 'true' : undefined} aria-describedby="envc-nh"></label>
+  <label class="fld"><span>Name</span><input data-field="name" data-envc-name="1" bind:value={name} autocomplete="off" spellcheck="false" aria-invalid={err ? 'true' : undefined} aria-describedby="envc-nh"></label>
   <p id="envc-nh" class="more" role="status">{#if err}<span class="g g-err" aria-hidden="true">✕</span> <span data-code={err[0]}>{err[1]}</span>{:else if like}<span class="g g-wait" aria-hidden="true">!</span> {like.name} already exists{like.on.length ? ` on ladder ${like.on.join(', ')}` : ''}.{:else}Lowercase letters, digits and dashes.{/if}
     {#if like}<button type="button" class="btn sm" data-envc-use={like.id} onclick={() => useIt(like.id)}>Use it here</button>{/if}</p>
   {#if like && stagesOf(like.id).length}<p class="more" data-envc-stages={like.id}>Stages here: {stagesOf(like.id).slice(0, 6).join(', ')}{stagesOf(like.id).length > 6 ? ` and ${stagesOf(like.id).length - 6} more` : ''}</p>{/if}
@@ -99,6 +99,6 @@
   <details class="md"><summary>Or a new cluster per request</summary><label class="fld"><span>Environment offering</span><input data-envc-off="1" bind:value={off} autocomplete="off" spellcheck="false" disabled={!!cluster}><small>An environment offering such as vcluster, by its reference pinned by digest. It replaces the cluster.</small></label></details>
   {#if prev && next}<div class="fld envc-mv"><p class="more">The checks now on {nm(prev)} → {nm(next)} stay on the step into {nm(next)}.</p><label class="chk"><input type="checkbox" bind:checked={move} data-envc-mv="move"> Move them to the step into {name.trim() || 'the new environment'}</label></div>{/if}
   {#if bad}<p class="ed-bad" role="alert" data-code={bad[0]}><span class="g g-err" aria-hidden="true">✕</span> {bad[1]}</p>{/if}
-  <div class="actions"><Act action="local" class="btn primary" data-envc-add="1" why={v.why} onclick={add}>Add to draft</Act></div>
+  <div class="actions"><Act action="local" class="btn primary" data-form-uses data-envc-add="1" why={v.why} onclick={add}>Add to draft</Act></div>
   {/if}
 </div>{/if}
