@@ -45,6 +45,11 @@ func TestEstimateUnsetCostIsUnknown(t *testing.T) {
 	if len(e.Unknown) != 1 || e.Monthly != 0 {
 		t.Fatalf("estimate = %+v, want large unknown", e)
 	}
+	// A class entry with no price at all is unknown, never a known 0.
+	e = EstimateClaims([]Claim{{Adapter: "neon", Class: "small", Cost: producer.Cost{Classes: map[string]producer.ClassPrice{"small": {}}}}}, "USD", budgetToday)
+	if len(e.Unknown) != 1 || !strings.Contains(e.Unknown[0], "no price") || !e.Over(0) {
+		t.Fatalf("estimate = %+v, want small unknown and over a 0 ceiling", e)
+	}
 }
 
 func TestEstimateCurrencyMismatchIsUnknown(t *testing.T) {
