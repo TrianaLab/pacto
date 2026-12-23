@@ -51,4 +51,3 @@ export function stageRelease(s: StageState | null | undefined): StageRelease | n
 }
 // an operation the Stage dialog opens from an address (?op=<id>) only when stageOps lists it now
 export const opApplies = (id: string, s: StageState | null | undefined, o: { bgMore?: boolean } = {}) => ON_BOX.includes(id) || stageOps(s, o).some(([x]) => x === id);
-
