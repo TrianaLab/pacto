@@ -8,8 +8,8 @@
   const fs = $derived.by(() => {
     void hash;
     const p = new URLSearchParams(location.hash.split('?')[1] || '');
-    // one labelled exit per filter (W11 RC32): the Security lens has its own, Leave the Security lens on the mode bar
-    return Object.keys(OV_FILT).filter((k) => p.get(k) && !(k === 'lens' && p.get(k) === 'security')).map((k) => { const v = p.get(k)!; return { k, l: k === 'lens' ? LENS_L[v] || v : k === 'ctx' ? `${OV_FILT[k]} ${v.split(':').slice(1).join(':')}` : `${OV_FILT[k]} ${v}` }; });
+    // one labelled exit per filter (W11 RC32); every lens has the one lens banner (kit/LensBanner, R5-18), never a chip too
+    return Object.keys(OV_FILT).filter((k) => p.get(k) && k !== 'lens').map((k) => { const v = p.get(k)!; return { k, l: k === 'lens' ? LENS_L[v] || v : k === 'ctx' ? `${OV_FILT[k]} ${v.split(':').slice(1).join(':')}` : `${OV_FILT[k]} ${v}` }; });
   });
 </script>
 

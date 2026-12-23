@@ -59,7 +59,9 @@ describe('Home', () => {
   it('opens on the promise every entry point leads with, and the full-screen map leaves it out', () => {
     expect(TAGLINE).toBe('Let agents change your platform safely.');
     show(mapAnswer('s1', {} as never), attention());
-    expect(document.querySelector('.purpose')?.textContent).toBe(TAGLINE);
+    // R5-39: Learn more ends the purpose line
+    expect(document.querySelector('.purpose')?.firstChild?.textContent).toBe(TAGLINE);
+    expect(document.querySelector('.purpose .learn')).not.toBeNull();
     unmount(app!);
     show(mapAnswer('s1', {} as never), attention(), '#/?full=1');
     expect(document.querySelector('.purpose')).toBeNull();
