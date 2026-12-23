@@ -9,7 +9,7 @@ import { markMine } from './mine.ts';
 import { write } from './write.ts';
 import { ui, clearToast } from '../ui.svelte.ts';
 import { decide, ownerOfKind } from '../../lib/session.svelte.ts';
-import { madeKind, flowOutcome, outcomeSaid } from './changeFlow.ts';
+import { madeKind, flowOutcome, outcomeSaid, type FlowOutcome } from './changeFlow.ts';
 
 // what a person published counts as theirs, so To decide lists its decisions first (r4 C1); a draft changes nothing yet
 const mine = (l: BlockPublished[]) => markMine(l.filter((r) => !r.draft).map((r) => r.ref));

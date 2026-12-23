@@ -46,6 +46,9 @@ it('the builder reads every Add list title and the hint from addItem.ts', () => 
 it('every Add list handler connects once, and a route lands on the connection', () => {
   const src = readFileSync(join(__dirname, 'ServiceBuilder.svelte'), 'utf8');
   const body = (fn: string) => { const i = src.indexOf(`function ${fn}(`); return src.slice(i, src.indexOf('\n  }\n', i)); };
-  for (const fn of ['routeThrough', 'placeService']) expect(body(fn).match(/\bjoin\(/g)?.length ?? 0, fn).toBeLessThanOrEqual(fn === 'placeService' ? 1 : 0);
+  for (const fn of ['routeThrough', 'placeService']) expect(body(fn).match(/\bjoin\(/g)?.length ?? 0, fn).toBeLessThanOrEqual(1);
+  // routeThrough draws the route itself (a route is no call), so the placeService it calls must not join as well
+  if (/\bjoin\(/.test(body('routeThrough'))) expect(body('routeThrough'), 'routeThrough places without the call').toMatch(/placeService\(g, false\)/);
+  expect(body('placeService'), 'placeService joins only when asked to call').toMatch(/if \(call && /);
   expect(body('routeThrough')).toMatch(/sel = e\.id; selE\(\)/);
 });

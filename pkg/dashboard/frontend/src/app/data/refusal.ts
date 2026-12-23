@@ -42,7 +42,7 @@ const WORDS: [RegExp, string, (r: RefusalLike) => Next][] = [
   [/^IntentRequired$/, 'This change needs a reviewed plan first.', () => ({ text: 'Review the plan, then confirm' })],
   [/^(FreshLoginRequired|FreshSignInRequired|SignInRequired|Unauthenticated)$/, 'This step needs you to sign in again.', () => ({ text: 'Sign in again, then retry' })],
   // R7-12 (RC02): a host that saves no draft of it is no role refusal: a person of the owning team accepts it themselves
-  [/^DraftNotOffered$/, 'This dashboard saves no draft of it: a person of the owning team accepts it with their own sign-in.', (r) => ({ text: 'Ask the owning team', href: svcHref(r) || '#/teams' })],
+  [/^DraftNotOffered$/, 'This dashboard saves no draft of it: a person of the owning team accepts it with their own sign-in.', (r) => ({ text: 'Ask the owning team', href: svcHref(r) || '#/?group=team' })],
   [/^(NotYourTeam|Forbidden|NotAllowed|ViewOnly)$/, 'Your role may not do this here.', (r) => ({ text: 'Ask the owning team', href: svcHref(r) || '#/' })],
   [/NotFound$/, 'Pacto cannot find what this names.', () => ({ text: 'Check the name, or search for it', href: '#/' })],
   // V24: a switch the installation has off (NotPermitted … (delivery.breakGlass.enabled)) names the setting in words and
