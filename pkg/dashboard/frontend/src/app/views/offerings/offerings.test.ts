@@ -256,7 +256,7 @@ describe('the catalog pages', () => {
     unmount(app!); app = undefined; document.body.innerHTML = '';
     show('#/offerings/postgresql', { page: page({ requestable: false, owner: 'infra-data' }) });
     expect(document.querySelector('[data-request]'), 'no Request that dead-ends').toBeNull();
-    expect(document.querySelector('[data-ask-access]')?.getAttribute('href')).toBe('#/teams/infra-data');
+    expect(document.querySelector('[data-ask-access]')?.getAttribute('href')).toBe('#/teams/infra-data?ask=postgresql'); // round 3 W03: the team page names what was asked for
     unmount(app!); app = undefined; document.body.innerHTML = '';
     show('#/offerings', { catalog: { ...cat, offerings: [off({ consumers: 0, hidden: 0 })] } });
     expect(document.querySelector('.offcards [data-used-by]')?.textContent).toContain('Nobody uses it yet');
