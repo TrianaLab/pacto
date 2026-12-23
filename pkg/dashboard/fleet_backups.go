@@ -33,7 +33,7 @@ type fleetBackupsInput struct {
 }
 
 func (s *Server) fleetBackups(ctx context.Context, q *fleet.Query, in *fleetBackupsInput) (*fleet.BackupsView, error) {
-	v, err := q.Backups(ctx, fleet.BackupsQuery{Service: in.Service, Configuration: in.Configuration, Environment: in.Environment}, s.backupReader, s.now())
+	v, err := q.Backups(ctx, fleet.BackupsQuery{Service: in.Service, Configuration: in.Configuration, Environment: in.Environment, StageNamespace: s.stageNamespace(ctx, in.Service, in.Environment)}, s.backupReader, s.now())
 	if err != nil {
 		return nil, fleetLookupError(err)
 	}
@@ -54,6 +54,31 @@ func (s *Server) fleetBackups(ctx context.Context, q *fleet.Query, in *fleetBack
 		}
 	}
 	return v, nil
+}
+
+// stageNamespace is the namespace of service's Stage in env, "" when env is
+// empty, no delivery API answers or no Stage delivers it there (R5-17: a
+// box a Stage delivers that no snapshot observed read as "runs in no
+// namespace", so the backup Back up now took there never showed).
+func (s *Server) stageNamespace(ctx context.Context, service, env string) string {
+	if env == "" {
+		return ""
+	}
+	api, err := s.deliveryFor(ctx)
+	if err != nil {
+		return ""
+	}
+	stages, _, _, err := s.lists(ctx, api, true)
+	if err != nil {
+		return ""
+	}
+	name := service[strings.LastIndex(service, "/")+1:]
+	for _, st := range stages {
+		if st.Spec.Service.Name == name && st.Spec.Environment == env && s.inScope(st.Metadata.Namespace) == nil {
+			return st.Metadata.Namespace
+		}
+	}
+	return ""
 }
 
 // opsOfBox keeps the operations on service's Stages in env and those in
