@@ -94,8 +94,11 @@ export function siblingGaps() {
       const re = words.size ? new RegExp('(?<![\\w-])(' + [...words].sort((a, b) => b.length - a.length).map(esc).join('|') + ')(?![\\w-])', 'g') : null;
       return new Set([...c.querySelectorAll('button, a[href], [role=button], summary')].filter(vis).map((b) => { let l = (b.getAttribute('aria-label') || b.textContent || '').trim().replace(/\s+/g, ' '); const n = name(c); if (n.length > 2) l = l.split(n).join('*'); if (re) l = l.replace(re, '*'); return (b.tagName === 'A' ? 'link:' : 'button:') + l.replace(/\d[\d.,:%]*/g, '#').slice(0, 40); }).filter((k) => !/:[*#\s]*$/.test(k)));
     });
+    // each control as it reads, unfolded: a heading that shares a word with a control the cards all have ("How has this
+    // contract changed over time?" beside "How to read it") folds that control to "* to read it", yet the card has it
+    const raws = cards.map((c) => new Set([...c.querySelectorAll('button, a[href], [role=button], summary')].filter(vis).map((b) => (b.tagName === 'A' ? 'link:' : 'button:') + (b.getAttribute('aria-label') || b.textContent || '').trim().replace(/\s+/g, ' ').replace(/\d[\d.,:%]*/g, '#').slice(0, 40))));
     const count = new Map(); for (const s of keys) for (const k of s) count.set(k, (count.get(k) || 0) + 1);
-    for (const [k, n] of count) if (n >= 2 && n < cards.length) cards.forEach((c, i) => { if (!keys[i].has(k)) out.push({ key: k, card: name(c).slice(0, 40) || '#' + i }); });
+    for (const [k, n] of count) if (n >= 2 && n < cards.length) cards.forEach((c, i) => { if (!keys[i].has(k) && !raws[i].has(k)) out.push({ key: k, card: name(c).slice(0, 40) || '#' + i }); });
   }
   return out;
 }

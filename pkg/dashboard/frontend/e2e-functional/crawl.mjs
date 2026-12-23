@@ -342,8 +342,13 @@ async function crawlRoute(ctx, r, vp) {
           rec.opens = await p.evaluate(() => window.__ctl.overlay(window.__ctl.opened()));
           await lintRoot(true, c.key);
           const kids = await p.evaluate(() => window.__ctl.list(window.__ctl.opened()).filter((c) => c.nth === 0 && c.kind !== 'link'));
-          const order = (k) => /text|select|slider|toggle/.test(k.kind) ? 0 : /^button:(Close|Cancel|✕|×|Back)/.test(k.key) ? 2 : 1;
-          for (const k of kids.filter((k) => !(TOKEN && /^button:(Delete|Retire|Remove|Withdraw|Deprecate|Approve|Confirm|Sign|Publish)/.test(k.key))).sort((a, b) => order(a) - order(b)).slice(0, 16)) await exercise(k, c.key);
+          // a list of pick chips (Change owner's teams) is one control repeated: its first three stand for it, picked right
+          // after the fields (a later Ask an agent or Close hides them), so two dozen chips never push the dialog's own
+          // actions past the 16 exercised
+          const chipOf = (k) => (/^(.*\.chips) > button\.chip\b/.exec(k.sel || '') || [])[1], seen = new Map();
+          const few = (k) => { const g = chipOf(k); if (!g) return true; seen.set(g, (seen.get(g) || 0) + 1); return seen.get(g) <= 3; };
+          const order = (k) => /text|select|slider|toggle/.test(k.kind) ? 0 : chipOf(k) ? 0.5 : /^button:(Close|Cancel|✕|×|Back)/.test(k.key) ? 2 : 1;
+          for (const k of kids.filter((k) => !(TOKEN && /^button:(Delete|Retire|Remove|Withdraw|Deprecate|Approve|Confirm|Sign|Publish)/.test(k.key))).filter(few).sort((a, b) => order(a) - order(b)).slice(0, 16)) await exercise(k, c.key);
         }
       }
     } catch (e) {
