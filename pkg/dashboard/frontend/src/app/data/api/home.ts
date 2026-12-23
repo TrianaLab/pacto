@@ -19,6 +19,7 @@ import type { components } from '../../../lib/generated/schema';
 import { DIM, itemPk, itemHref, svcOf } from './findings.ts';
 import { sevOf } from '../verdict.ts';
 import { resolvedStatus, runsSaid } from '../status.ts';
+import { stageStateOf } from '../stageOps.ts';
 export { DIM, itemPk } from './findings.ts';
 
 // The entity pages of the dashboard's scheme: the API's /fleet/<kind>/<key> hrefs land on #/<kind>/<key>, as REDIRECTS would.
@@ -395,7 +396,6 @@ export function installPalette(wait = 200) {
         const may = new Map(await Promise.all(named.map(async (n) => [n, canChange(await ownerOf(n))] as const)));
         // each named service's Stage as stageOps reads it, so only the operations that apply now are offered (W21 RC11):
         // its prod-tier Stage, else its one Stage
-        const { stageStateOf } = await import('../stageOps.ts');
         const stageOf = new Map(await Promise.all(named.map(async (n) => [n, await readEnvironments({ service: n }).then((e) => { const m = (e.environments ?? []).filter((x) => x.service === n); const t = e.environmentTiers ?? {}; return stageStateOf(m.find((x) => t[x.environment] === 'prod') ?? (m.length === 1 ? m[0] : null)); }, () => null)] as const)));
         // and their data stores' backup commands (Restore, Backups, Add a backup); a search that asks to restore with no
         // service named lists the boxes a backup covers (cold test 2, B4)
