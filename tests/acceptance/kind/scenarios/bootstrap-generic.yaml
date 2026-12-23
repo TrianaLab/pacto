@@ -94,7 +94,8 @@ templates:
 
        ```bash
        pacto block plan settings --registry $${registry} --detected k8s:$${namespace}/pacto-operator -o json > $${workdir}/settings-plan.json || true
-       pacto block publish --plan $${workdir}/settings-plan.json $${signArgs} -o json
+       intent=$$(sed -n 's/^ *"intentDigest": *"\([^"]*\)".*/\1/p' $${workdir}/settings-plan.json | head -n 1)
+       pacto block publish settings --registry $${registry} --detected k8s:$${namespace}/pacto-operator --intent "$$intent" $${signArgs} -o json
        ```
 
     ## Risks
