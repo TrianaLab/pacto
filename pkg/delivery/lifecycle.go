@@ -546,8 +546,17 @@ func succeeded(s *StageStatus, name string, spec OperationSpec, st OperationStat
 	case spec.Type == TypeFreeze && !s.Frozen:
 		// A freeze a failed re-check raised finds the Stage frozen already,
 		// with that check's reason, which it keeps.
-		s.Frozen, s.FrozenReason = true, name+": frozen: "+spec.Reason
+		// R6-05 (RC10): the reason names the person who froze it, never only the operation
+		s.Frozen, s.FrozenReason = true, name+": frozen"+byActor(spec)+": "+spec.Reason
 	}
+}
+
+// byActor is " by <user>" for the person an operation was asked by, "" when it names none.
+func byActor(spec OperationSpec) string {
+	if spec.Actor.User == "" {
+		return ""
+	}
+	return " by " + spec.Actor.User
 }
 
 // failed is how a failed operation ends on the Stage: its one automatic
