@@ -27,8 +27,11 @@ async function load(r: Route) {
       // historySection: the whole history read for the address (window, filters, jump), beside the contract
       // a compare that does not answer says so, never draws nothing
       // R7-06 (RC56): a compare describes the revisions in its address: its status, map and offers read the compare's to
-      // revision, never the newest whatever the address says
-      const [c, cmp, hread] = await Promise.all([loadContract(name, sub === 'v' ? ver : a && b ? b : undefined), a && b ? compareOf(name, a, b).catch((e: unknown) => ({ err: e instanceof Error ? e.message : String(e) })) : null, loadHistory(name, r.query).catch(() => null)]);
+      // revision, never the newest whatever the address says. B may be a word (latest, running in prod, last breaking):
+      // the compare resolves it, so the contract read waits for the compare's own B; a compare that fails keeps the newest
+      const cmpP = a && b ? compareOf(name, a, b).catch((e: unknown) => ({ err: e instanceof Error ? e.message : String(e) })) : Promise.resolve(null);
+      const atB = sub === 'v' ? ver : a && b ? cmpP.then((x) => (x && !('err' in x) ? x.b?.version || b : undefined)) : undefined;
+      const [c, cmp, hread] = await Promise.all([Promise.resolve(atB).then((v) => loadContract(name, v)), cmpP, loadHistory(name, r.query).catch(() => null)]);
       // a version the service never had is a missing version of a service that exists, not a missing service
       if (!c.model && 'version' in c && c.version) return { ...base, noun: 'contract version', name: `${name} ${c.version}` };
       const cmpPart = !cmp ? {} : 'err' in cmp ? { cmpErr: { a, b, why: cmp.err } } : { cmp };

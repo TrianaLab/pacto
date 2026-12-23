@@ -580,6 +580,40 @@ func items(list map[string]any) []map[string]any {
 	return out
 }
 
+// holds reports whether some string under the field at path (the field itself, a list item or a nested value) is
+// value: a match on the decoded value, never a search for a quoted string in its JSON.
+func holds(m map[string]any, value string, path ...string) bool {
+	var cur any = m
+	for _, p := range path {
+		mm, ok := cur.(map[string]any)
+		if !ok {
+			return false
+		}
+		cur = mm[p]
+	}
+	var walk func(any) bool
+	walk = func(v any) bool {
+		switch x := v.(type) {
+		case string:
+			return x == value
+		case []any:
+			for _, e := range x {
+				if walk(e) {
+					return true
+				}
+			}
+		case map[string]any:
+			for _, e := range x {
+				if walk(e) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	return walk(cur)
+}
+
 // str reads a nested string field, empty when it is not one.
 func str(m map[string]any, path ...string) string {
 	var cur any = m

@@ -13,7 +13,9 @@ export function rankOf(h: Named, text: string, kinds = true): number {
   const kind = kinds && words.length > 1 ? KIND_WORD[words.at(-1)!] : undefined;
   const n = norm(h.name), t = kind ? words.slice(0, -1).join(' ') : words.join(' ');
   if (kind && h.kind !== kind) return 5;
-  const g = isGroup(h.kind) ? 1 : 0;
+  // a repository or any other kind of the index named the same (R7-11 added repositories) follows the service and the
+  // group: payments-service the repository never shadows payments-service the service
+  const g = isGroup(h.kind) ? 1 : h.kind === 'service' || h.kind === 'external' ? 0 : 2;
   if (n === t) return g;
   if (n.startsWith(t)) return 2 + g;
   return 4;

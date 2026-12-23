@@ -27,3 +27,9 @@ it('loads the compare\'s to revision for every compare address', async () => {
   const plain = (await pages[0].load!(route('#/services/payments-reconciler/contract'))) as { model: { version: string } };
   expect(plain.model.version).toBe('2.0.0');
 });
+
+it('loads the revision the compare resolved when B is a word (latest, running in prod, last breaking)', async () => {
+  sh.compareOf.mockResolvedValueOnce({ changes: [], b: { key: 'k', version: '1.4.0' } } as never);
+  const got = (await pages[0].load!(route(compareHref('payments-reconciler', '1.0.0', 'latest')))) as { model: { version: string } };
+  expect(got.model.version).toBe('1.4.0');
+});

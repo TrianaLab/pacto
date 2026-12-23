@@ -18,6 +18,9 @@ describe('find box ranking', () => {
   it('focuses a full service name typed in any case and with spaces around it', () => {
     expect(rankHits(hits, '  Orders-Service ')[0]).toEqual({ kind: 'service', name: 'orders-service' });
   });
+  it('puts the service before a repository of the same name (R7-11 indexes repositories)', () => {
+    expect(rankHits([{ kind: 'repository', name: 'payments-service' }, { kind: 'service', name: 'payments-service' }], 'payments-service')[0].kind).toBe('service');
+  });
   it('keeps the server order when nothing is named what you typed', () => {
     expect(rankHits(hits, 'rde').map((h) => h.name)).toEqual(hits.map((h) => h.name));
   });

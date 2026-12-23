@@ -2266,10 +2266,6 @@
    "kind": "button",
    "eff": "text+ctl+scroll+focus"
   },
-  "button:Remove * the fleet *: the platform team reviews ": {
-   "kind": "button",
-   "eff": "text+focus"
-  },
   "button:Ask an agent > text:Prompt text, editable": {
    "kind": "text",
    "eff": "value",
@@ -2343,10 +2339,6 @@
    "kind": "button",
    "eff": "text"
   },
-  "link:# * · about # a week": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:# change failures": {
    "kind": "link",
    "eff": "nav"
@@ -2366,6 +2358,14 @@
   "button:Copy sha#b#a#af#dd#dbac#ad#b#ff#d#aa#": {
    "kind": "button",
    "eff": "toast"
+  },
+  "button:Remove * the fleet *: the * team reviews it": {
+   "kind": "button",
+   "eff": "text+focus"
+  },
+  "link:# * (deploy frequency) · about # a week": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "compare@1440": {
@@ -8713,10 +8713,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:i *": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "button:Ask an agent > text:Prompt text, editable": {
    "kind": "text",
    "eff": "value",
@@ -8757,6 +8753,10 @@
   "button:How to read it": {
    "kind": "button",
    "eff": "text"
+  },
+  "link:*: affected": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "external@1440": {
@@ -9610,14 +9610,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
-  "button:Service database needs a choice: the template l,": {
-   "kind": "button",
-   "eff": "tip"
-  },
-  "button:Service * needs a choice: the template l, Probl": {
-   "kind": "button",
-   "eff": "tip"
-  },
   "button:Golden path * signed, Unknown": {
    "kind": "button",
    "eff": "tip"
@@ -9641,6 +9633,14 @@
   "button:Labels and annotations": {
    "kind": "button",
    "eff": "text+scroll"
+  },
+  "button:Service database you choose it when you * f, OK": {
+   "kind": "button",
+   "eff": "tip"
+  },
+  "button:Service * you choose it when you * f, OK": {
+   "kind": "button",
+   "eff": "tip"
   }
  },
  "golden-paths@1440": {
@@ -11637,7 +11637,7 @@
   },
   "button:Confirm": {
    "kind": "button",
-   "eff": "open+ctl",
+   "eff": "open+text+ctl+focus",
    "opens": {
     "title": "Confirm: add the perf environment",
     "buttons": [
@@ -11749,10 +11749,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:* services": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:* → *: # with *": {
    "kind": "link",
    "eff": "nav"
@@ -11798,22 +11794,6 @@
    "eff": "nav"
   },
   "link:in the full list": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:running with no Pacto object": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:services with a problem": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:services with no owner": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:services with open vulnerabilities": {
    "kind": "link",
    "eff": "nav"
   },
@@ -11909,10 +11889,6 @@
    "kind": "button",
    "eff": "nav+text+ctl"
   },
-  "link:# services and outside systems: # declared, # *,": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:◆Approve a new signer for * in prodWaiting for a": {
    "kind": "link",
    "eff": "nav"
@@ -11966,11 +11942,31 @@
    "kind": "link",
    "eff": "external"
   },
-  "button:Show * #": {
+  "link:# services and outside systems: # declared, # in": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Show all #": {
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:* the whole fleet": {
+  "button:Narrow the page to services with no owner": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll"
+  },
+  "button:Narrow the page to services with a problem": {
+   "kind": "button",
+   "eff": "nav+text+ctl"
+  },
+  "button:Narrow the page to services found running with n": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll"
+  },
+  "button:Narrow the page to what runs with no Pacto objec": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll"
+  },
+  "button:show the whole fleet": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   }
@@ -14131,10 +14127,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:* services": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:* → *: # with *": {
    "kind": "link",
    "eff": "nav"
@@ -14180,22 +14172,6 @@
    "eff": "nav"
   },
   "link:in the full list": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:running with no Pacto object": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:services with a problem": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:services with no owner": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:services with open vulnerabilities": {
    "kind": "link",
    "eff": "nav"
   },
@@ -14291,10 +14267,6 @@
    "kind": "button",
    "eff": "nav+text+ctl"
   },
-  "link:# services and outside systems: # declared, # *,": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:◆Approve a new signer for * in prodWaiting for a": {
    "kind": "link",
    "eff": "nav"
@@ -14348,11 +14320,31 @@
    "kind": "link",
    "eff": "external"
   },
-  "button:Show * #": {
+  "link:# services and outside systems: # declared, # in": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Show all #": {
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:* the whole fleet": {
+  "button:Narrow the page to services with no owner": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll"
+  },
+  "button:Narrow the page to services with a problem": {
+   "kind": "button",
+   "eff": "nav+text+ctl"
+  },
+  "button:Narrow the page to services found running with n": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll"
+  },
+  "button:Narrow the page to what runs with no Pacto objec": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll"
+  },
+  "button:show the whole fleet": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   }
@@ -18238,10 +18230,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:Owner (team) payments owner, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
   "button:Service *, Problem": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
@@ -18249,10 +18237,6 @@
   "link:Running in prod vs latest": {
    "kind": "link",
    "eff": "nav"
-  },
-  "button:Copy spiffe://*/*": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+toast"
   },
   "button:Chain and command": {
    "kind": "button",
@@ -18305,6 +18289,30 @@
   "link:Learn moreabout the service page in the docs (op": {
    "kind": "link",
    "eff": "external"
+  },
+  "button:Narrow the page to services with no owner": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll"
+  },
+  "button:Narrow the page to services with a problem": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll"
+  },
+  "button:Narrow the page to services found running with n": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll"
+  },
+  "button:Narrow the page to what runs with no Pacto objec": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll"
+  },
+  "button:Owner (team) * owner, OK": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
+  },
+  "button:Copy spiffe://*/*/sa/*": {
+   "kind": "button",
+   "eff": "text+ctl+scroll+toast"
   }
  },
  "service-changes@1440": {
@@ -21216,10 +21224,6 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Reset overrides to default: the platform team re": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
   "text:OIDC issuer": {
    "kind": "text",
    "eff": "value",
@@ -21246,6 +21250,14 @@
    "eff": "value",
    "editable": true,
    "suggest": 0
+  },
+  "link:*": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Reset overrides to default: the * team reviews i": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
   }
  },
  "source@1440": {
@@ -24121,7 +24133,7 @@
  "x-add-cluster-found@390": {
   "button:The same as on this page, as a terminal command ": {
    "kind": "button",
-   "eff": "text+scroll"
+   "eff": "text+ctl+scroll"
   },
   "button:Or declare it with Argo CD or Flux": {
    "kind": "button",
@@ -24165,10 +24177,6 @@
   "button:{ } Code > button:digest": {
    "kind": "button",
    "eff": "tip"
-  },
-  "link:Approve": {
-   "kind": "link",
-   "eff": "disabled"
   },
   "link:Data sources": {
    "kind": "link",
@@ -24221,19 +24229,7 @@
    "kind": "link",
    "eff": "external"
   },
-  "button:Copy": {
-   "kind": "button",
-   "eff": "toast"
-  },
   "link:Connect Flux": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Ask * of team * to decide approve *": {
-   "kind": "link",
-   "eff": "external"
-  },
-  "link:open the team, team *, to decide approve *": {
    "kind": "link",
    "eff": "nav"
   },
@@ -24260,6 +24256,14 @@
   "link:Open the page without them": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Approve": {
+   "kind": "button",
+   "eff": "disabled"
+  },
+  "link:Open * to approve it": {
+   "kind": "link",
+   "eff": "self"
   }
  },
  "x-add-cluster@1440": {
@@ -25052,10 +25056,6 @@
   "link:see the list in Settings": {
    "kind": "link",
    "eff": "nav"
-  },
-  "button:{ } Code > button:digest": {
-   "kind": "button",
-   "eff": "tip"
   },
   "text:Name *How Data sources and the Audit log name th": {
    "kind": "text",
@@ -26455,7 +26455,7 @@
   },
   "button:Compare": {
    "kind": "button",
-   "eff": "nav+text+ctl+scroll"
+   "eff": "nav+text+ctl+scroll+focus"
   },
   "button:Configuration and policies# blocks · # keys · # ": {
    "kind": "button",
@@ -27020,6 +27020,26 @@
   "link:Learn moreabout the service page in the docs (op": {
    "kind": "link",
    "eff": "external"
+  },
+  "link:messaging": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Narrow the page to services with no owner": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll"
+  },
+  "button:Narrow the page to services with a problem": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll"
+  },
+  "button:Narrow the page to services found running with n": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll"
+  },
+  "button:Narrow the page to what runs with no Pacto objec": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll"
   }
  },
  "x-contract-dep@1440": {
@@ -27707,7 +27727,7 @@
   },
   "button:Compare": {
    "kind": "button",
-   "eff": "nav+text+ctl+scroll"
+   "eff": "nav+text+ctl+scroll+focus"
   },
   "button:Configuration and policies# blocks · # keys · # ": {
    "kind": "button",
@@ -28181,10 +28201,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
-  "button:Owner (team) payments owner, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
   "button:Service *, Problem": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
@@ -28204,10 +28220,6 @@
   "link:Latest vs waiting *": {
    "kind": "link",
    "eff": "nav"
-  },
-  "button:Copy spiffe://*/*": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+toast"
   },
   "button:Workload, state and capabilitiesservice * · no t": {
    "kind": "button",
@@ -28280,6 +28292,30 @@
   "link:Learn moreabout the service page in the docs (op": {
    "kind": "link",
    "eff": "external"
+  },
+  "button:Narrow the page to services with no owner": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll"
+  },
+  "button:Narrow the page to services with a problem": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll"
+  },
+  "button:Narrow the page to services found running with n": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll"
+  },
+  "button:Narrow the page to what runs with no Pacto objec": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll"
+  },
+  "button:Owner (team) * owner, OK": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
+  },
+  "button:Copy spiffe://*/*/sa/*": {
+   "kind": "button",
+   "eff": "text+ctl+scroll+toast"
   }
  },
  "x-delivery-env@1440": {
@@ -32431,7 +32467,7 @@
   },
   "button:What contracts declare and what runs, with the d": {
    "kind": "button",
-   "eff": "nav"
+   "eff": "current"
   },
   "button:Zoom in": {
    "kind": "button",
@@ -32454,10 +32490,6 @@
    "eff": "text+ctl+tip"
   },
   "link:*": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:* services": {
    "kind": "link",
    "eff": "nav"
   },
@@ -32506,22 +32538,6 @@
    "eff": "nav"
   },
   "link:in the full list": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:running with no Pacto object": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:services with a problem": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:services with no owner": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:services with open vulnerabilities": {
    "kind": "link",
    "eff": "nav"
   },
@@ -32646,10 +32662,6 @@
     ]
    }
   },
-  "link:# services and outside systems: # declared, # *,": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "button:How to read it": {
    "kind": "button",
    "eff": "text"
@@ -32674,9 +32686,29 @@
    "kind": "link",
    "eff": "external"
   },
-  "button:Show * #": {
+  "link:# services and outside systems: # declared, # in": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Show all #": {
    "kind": "button",
    "eff": "text+ctl"
+  },
+  "button:Narrow the page to services with no owner": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll"
+  },
+  "button:Narrow the page to services with a problem": {
+   "kind": "button",
+   "eff": "nav+text+ctl"
+  },
+  "button:Narrow the page to services found running with n": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll"
+  },
+  "button:Narrow the page to what runs with no Pacto objec": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll"
   }
  },
  "x-metrics-cost@1440": {
@@ -42477,7 +42509,7 @@
  "x-build-insert@390": {
   "button:*": {
    "kind": "button",
-   "eff": "nav+text"
+   "eff": "nav+text+ctl"
   },
   "button:+ New ladder": {
    "kind": "button",
@@ -42513,19 +42545,15 @@
   },
   "button:Gate into prod: approval": {
    "kind": "button",
-   "eff": "nav+text+scroll"
-  },
-  "button:Gate into prod: budget": {
-   "kind": "button",
-   "eff": "nav+text+scroll"
+   "eff": "nav+text+ctl+scroll"
   },
   "button:Gate into prod: check": {
    "kind": "button",
-   "eff": "nav+text+scroll"
+   "eff": "nav+text+ctl+scroll"
   },
   "button:Gate into prod: impact": {
    "kind": "button",
-   "eff": "nav+text+scroll"
+   "eff": "nav+text+ctl+scroll"
   },
   "button:Gate into prod: readiness": {
    "kind": "button",
@@ -42533,19 +42561,19 @@
   },
   "button:Gate into prod: readiness #–#": {
    "kind": "button",
-   "eff": "nav+text+scroll"
+   "eff": "nav+text+ctl+scroll"
   },
   "button:Gate into prod: soak #h": {
    "kind": "button",
-   "eff": "nav+text+scroll"
+   "eff": "nav+text+ctl+scroll"
   },
   "button:Gate into prod: vulnerabilities": {
    "kind": "button",
-   "eff": "nav+text+scroll"
+   "eff": "nav+text+ctl+scroll"
   },
   "button:Gate into prod: waves": {
    "kind": "button",
-   "eff": "nav+text+scroll"
+   "eff": "nav+text+ctl+scroll"
   },
   "button:Gate into staging: check": {
    "kind": "button",
@@ -42561,7 +42589,7 @@
   },
   "button:Why *?": {
    "kind": "button",
-   "eff": "nav+text+scroll"
+   "eff": "nav+text+ctl+scroll"
   },
   "button:Why dev?": {
    "kind": "button",
@@ -42721,6 +42749,11 @@
      "Code: delivery"
     ]
    }
+  },
+  "select:Where on the *": {
+   "kind": "select",
+   "eff": "value",
+   "editable": true
   }
  },
  "x-build-step@390": {
@@ -45302,64 +45335,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "button:Change owner · Only team platform changes this * > text:Summary": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "button:Change owner · Only team platform changes this * > text:Team": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 6
-  },
-  "button:Change owner · Only team platform changes this * > text:Directly responsible person (optional)": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "button:Change owner · Only team platform changes this * > button:Nothing to publish": {
-   "kind": "button",
-   "eff": "disabled"
-  },
-  "button:Change owner · Only team platform changes this * > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Change owner · Only team platform changes this * > button:Ask an agent": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
-  "button:Change owner · Only team platform changes this * > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Change owner · Only team platform changes this *": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Change owner *",
-    "buttons": [
-     "*",
-     "+ Add a contact route",
-     "Ask an agent",
-     "Close",
-     "Nothing to publish",
-     "Remove contact #",
-     "billing",
-     "checkout",
-     "orders",
-     "payments",
-     "platform"
-    ],
-    "headings": [
-     "Change owner *",
-     "Contact routes #"
-    ]
-   }
-  },
   "button:Ask to retire or delete": {
    "kind": "button",
    "eff": "text+ctl"
@@ -45455,8 +45430,7 @@
      "billing",
      "checkout",
      "orders",
-     "payments",
-     "platform"
+     "payments"
     ],
     "headings": [
      "Change owner *",
@@ -45630,30 +45604,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "button:Change owner · Only team platform changes this * > select:Contact # kind": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "button:Change owner · Only team platform changes this * > text:Contact # value": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "button:Change owner · Only team platform changes this * > select:Contact # purpose": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "button:Change owner · Only team platform changes this * > button:Remove contact #": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Change owner · Only team platform changes this * > button:+ Add a contact route": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
   "button:Ask to retire or delete the * *": {
    "kind": "button",
    "eff": "text+ctl+scroll"
@@ -45678,18 +45628,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "button:Change owner · Only team platform changes this * > button:billing": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Change owner · Only team platform changes this * > button:*": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Change owner · Only team platform changes this * > button:checkout": {
-   "kind": "button",
-   "eff": "text"
-  },
   "button:Change owner > button:billing": {
    "kind": "button",
    "eff": "text"
@@ -45701,6 +45639,99 @@
   "button:Change owner > button:checkout": {
    "kind": "button",
    "eff": "text"
+  },
+  "button:Change owner · Only team * changes this *: you > text:Summary": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Change owner · Only team * changes this *: you > text:Team": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 6
+  },
+  "button:Change owner · Only team * changes this *: you > text:Directly responsible person (optional)": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Change owner · Only team * changes this *: you > select:Contact # kind": {
+   "kind": "select",
+   "eff": "value",
+   "editable": true
+  },
+  "button:Change owner · Only team * changes this *: you > text:Contact # value": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Change owner · Only team * changes this *: you > select:Contact # purpose": {
+   "kind": "select",
+   "eff": "value",
+   "editable": true
+  },
+  "button:Change owner · Only team * changes this *: you > button:billing": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Change owner · Only team * changes this *: you > button:*": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Change owner · Only team * changes this *: you > button:checkout": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Change owner · Only team * changes this *: you > button:Remove contact #": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Change owner · Only team * changes this *: you > button:+ Add a contact route": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Change owner · Only team * changes this *: you > button:Nothing to publish": {
+   "kind": "button",
+   "eff": "disabled"
+  },
+  "button:Change owner · Only team * changes this *: you > button:Code": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Change owner · Only team * changes this *: you > button:Ask an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Change owner · Only team * changes this *: you > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Change owner · Only team * changes this *: you": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Change owner *",
+    "buttons": [
+     "*",
+     "+ Add a contact route",
+     "Ask an agent",
+     "Close",
+     "Nothing to publish",
+     "Remove contact #",
+     "billing",
+     "checkout",
+     "orders",
+     "payments"
+    ],
+    "headings": [
+     "Change owner *",
+     "Contact routes #"
+    ]
+   }
   }
  },
  "x-build-offer-history@1440": {
@@ -46625,7 +46656,7 @@
   },
   "button:What is this?": {
    "kind": "button",
-   "eff": "tip"
+   "eff": "text+ctl+tip"
   },
   "button:{ } Code > button:Copy": {
    "kind": "button",
@@ -46641,7 +46672,7 @@
   },
   "button:{ } Code": {
    "kind": "button",
-   "eff": "open+text+ctl+focus",
+   "eff": "open+text+focus",
    "opens": {
     "title": "Code: Build a service",
     "buttons": [
@@ -46684,7 +46715,7 @@
    "kind": "button",
    "eff": "text+ctl+scroll+focus"
   },
-  "button:An external systemNo workload, only its interfac": {
+  "button:An external systemOnly its interfaces: it runs o": {
    "kind": "button",
    "eff": "text+ctl+scroll+focus"
   }
@@ -47847,10 +47878,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Save it as a golden path": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "button:Import an interface > text:OCI reference": {
    "kind": "text",
    "eff": "value",
@@ -48056,8 +48083,7 @@
      "billing",
      "checkout",
      "orders",
-     "payments",
-     "platform"
+     "payments"
     ],
     "headings": [
      "Change owner *",
@@ -48186,10 +48212,6 @@
     ]
    }
   },
-  "button:Delete *: the platform team reviews it": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
   "button:renders": {
    "kind": "button",
    "eff": "text+ctl+tip"
@@ -48297,7 +48319,7 @@
   },
   "button:Ask to retire interface *": {
    "kind": "button",
-   "eff": "text+focus"
+   "eff": "text+ctl+focus"
   },
   "button:Ask to delete interface *": {
    "kind": "button",
@@ -48318,6 +48340,10 @@
   "button:Install it": {
    "kind": "button",
    "eff": "text+ctl+scroll+focus"
+  },
+  "button:Delete *: the * team reviews it": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
   }
  }
 }

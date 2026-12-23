@@ -400,3 +400,15 @@ func TestJSONHelpers(t *testing.T) {
 		t.Error("items")
 	}
 }
+
+func TestHoldsMatchesADecodedString(t *testing.T) {
+	m := map[string]any{"status": map[string]any{"published": []any{"sha256:a", map[string]any{"d": "sha256:b"}}, "one": "x"}}
+	for v, want := range map[string]bool{"sha256:a": true, "sha256:b": true, "sha256:": false, `"sha256:a"`: false} {
+		if holds(m, v, "status", "published") != want {
+			t.Errorf("holds %q: want %v", v, want)
+		}
+	}
+	if !holds(m, "x", "status", "one") || holds(m, "x", "status", "one", "deeper") {
+		t.Error("holds reads the field itself and nothing past a string")
+	}
+}
