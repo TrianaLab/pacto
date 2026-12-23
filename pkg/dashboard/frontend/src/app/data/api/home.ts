@@ -283,15 +283,17 @@ export async function drillAttention(svc: string) {
   const k = r && 'key' in r ? r.key : svc;
   return cached(`drill:att:${k}`, () => api.fleetAttention({ service: k, limit: 100 }));
 }
-export type DrillFinding = { code: string; env: string; path: string; message: string; severity: string; by: string; at: string };
+// subject: the object the check is about (an interface, a dependency), which names its fix (data/fix.ts checkStepOf); target:
+// the target that reports it, so its parent drift item lists it as a child (R5-15)
+export type DrillFinding = { code: string; env: string; path: string; message: string; severity: string; by: string; at: string; subject?: { kind?: string; name?: string }; target: string };
 export async function drillFindings(items: AttItem[]): Promise<DrillFinding[]> {
   const ts = items.filter((it) => it.category === 'non-compliant' && it.entity?.kind === 'target' && it.entity.key).slice(0, 6);
   const ds = await Promise.all(ts.map((it) => cached(`det:target:${it.entity!.key}`, () => api.fleetEntityDetail('target', it.entity!.key)).catch(() => null)));
   return ds.flatMap((d, i) => {
     type Ev = { source?: string; collector?: string; observedAt?: string };
-    const t = (d as { target?: { scope?: string; findings?: { items?: { severity?: string; code?: string; contractPath?: string; message?: string; evidenceRefs?: { items?: Ev[] | null } }[] | null } } } | null)?.target;
+    const t = (d as { target?: { scope?: string; findings?: { items?: { severity?: string; code?: string; contractPath?: string; message?: string; subject?: { kind?: string; name?: string }; evidenceRefs?: { items?: Ev[] | null } }[] | null } } } | null)?.target;
     const env = ts[i].entity?.environment || t?.scope || ts[i].entity!.key.split('/')[1] || '';
-    return (t?.findings?.items ?? []).slice(0, 2).map((f) => { const e = f.evidenceRefs?.items?.[0]; return { code: f.code ?? '', env, path: f.contractPath ?? '', message: f.message ?? '', severity: f.severity ?? 'warning', by: e?.collector || e?.source || '', at: e?.observedAt ?? '' }; });
+    return (t?.findings?.items ?? []).slice(0, 2).map((f) => { const e = f.evidenceRefs?.items?.[0]; return { code: f.code ?? '', env, path: f.contractPath ?? '', message: f.message ?? '', severity: f.severity ?? 'warning', by: e?.collector || e?.source || '', at: e?.observedAt ?? '', subject: f.subject, target: ts[i].entity!.key }; });
   }).slice(0, 6);
 }
 // the drill's fleet level is the domains as discs and Show impact names the service's Stages

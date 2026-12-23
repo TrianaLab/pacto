@@ -51,3 +51,10 @@ export const FAMILY_TITLE: Record<Family, string> = {
 // findingKey: one finding among its service's findings, as a Why? names it (?dk=) so the drill opens that finding and not
 // the worst of its dimension (cold test minor 2): its code, the provider it is about and the environment it was seen in
 export const findingKey = (it: Pick<AttItem, 'code' | 'provider' | 'entity'>) => [it.code, it.provider?.label, it.entity?.environment].filter(Boolean).join(':');
+// findingName (R5-15, RC21): one name per problem on every surface (the drill's box, its cause, the to-do row): a target's
+// confirmed drift is the check it fails ("Runtime conforms"), never also "Operational target has confirmed drift" or its
+// code; any other finding is named by its summary
+export const findingName = (it: Pick<AttItem, 'category' | 'summary' | 'label'>) => (it.category === 'non-compliant' ? `${DIM['non-compliant'][1]} fails` : it.summary || it.label);
+// readinessScore: the score and minimum a readiness finding's reason states (pkg/fleet status.go words it "readiness scores
+// 50, below its minimum of 80"), so the drill says "50 of 80" and never only "no"; null when the reason states none
+export const readinessScore = (it: Pick<AttItem, 'reason'>): [number, number] | null => { const m = (it.reason ?? '').match(/scores (\d+),[^.;]*?minimum of (\d+)/); return m ? [+m[1], +m[2]] : null; };

@@ -192,7 +192,7 @@ describe('Home', () => {
     show(mapAnswer(), attention({ items }), '#/?drill=checks%3Aorders%3Aruntime&dp=fleet%2Csvc%2Cfinding', full);
     expect(document.querySelector('.drill .dq')?.textContent).toBe('Why does orders have an error on Runtime conforms?');
     expect(document.querySelector('.drill .dcause .dc-why')?.textContent).toBe('Port 8080 is not declared.');
-    expect(document.querySelector('.drill .dcause .dc-code')?.textContent).toBe('PORT_NOT_DECLARED');
+    expect(document.querySelector('.drill .dcause .dc-code')?.textContent).toBe('Port not declared'); // R5-22: the code reads in words; the raw form is behind Code
   });
 
   // #600 M15o: the drill answers on open. The service level opens the worst finding's cause in words beside the drawing,
@@ -255,7 +255,8 @@ describe('Home', () => {
       show(mapAnswer(), attention({ items: [it] as never }), `#/?drill=${encodeURIComponent(itemPk(it as never))}`, full);
       const c = document.querySelector('.drill .dcause');
       expect(c?.querySelector('.dc-why')?.textContent, category).toBe(`The reason of ${category}.`);
-      expect(c?.querySelector('.dc-next')?.textContent, category).toMatch(new RegExp(`^Next step: do ${category}`));
+      // R5-15: a target's drift names no step of its own: it opens its conformance checks, each with its own fix
+      expect(c?.querySelector('.dc-next')?.textContent, category).toMatch(category === 'non-compliant' ? /^Next step: Open the conformance checks that fail on svc-a/ : new RegExp(`^Next step: do ${category}`));
       unmount(app!); app = undefined; document.body.innerHTML = '';
     }
   });

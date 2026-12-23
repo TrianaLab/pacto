@@ -26,3 +26,33 @@ describe('the drill names a next step that exists', () => {
     });
   }
 });
+
+// R5-15 (RC21): a selected conformance check opens its own fix, and a drift item lists its checks as children
+describe('conformance checks open their own fix', () => {
+  afterEach(() => { document.body.innerHTML = ''; location.hash = ''; });
+  const drift = { category: 'non-compliant', code: 'NON_COMPLIANT', severity: 'error', service: 'orders', label: 'orders', summary: 'Operational target has confirmed drift', reason: 'the target has confirmed compliance drift', nextStep: 'Open the findings for this operational target', entity: { kind: 'target', key: 't1', label: 'orders', environment: 'prod' } } as never;
+  const chk = (code: string, name: string, target = 't1') => ({ code, env: 'prod', path: '', message: `${code} message`, severity: 'error', by: '', at: '', subject: { name }, target });
+  it('a selected check names its object and opens the editor on it', () => {
+    location.hash = '#/?drill=checks%3Aorders%3Aruntime';
+    const t = document.body.appendChild(document.createElement('div'));
+    const c = mount(DrillCause, { target: t, props: { it: drift, find: chk('DEPENDENCY_UNDECLARED', 'fraud-service'), impactHref: '#/' } });
+    flushSync();
+    const a = t.querySelector<HTMLAnchorElement>('[data-dc-next]')!;
+    expect(a.textContent).toBe('Declare the call to fraud-service in the contract of orders, or stop the call');
+    expect(a.getAttribute('href')).toBe('#/services/orders?edit=1&focus=fraud-service');
+    expect(t.textContent).not.toMatch(/operational target|NON_COMPLIANT/);
+    unmount(c);
+  });
+  it('a drift item opens its checks and lists each one with its fix', () => {
+    location.hash = '#/';
+    const t = document.body.appendChild(document.createElement('div'));
+    const c = mount(DrillCause, { target: t, props: { it: drift, checks: [chk('INTERFACE_ABSENT', 'http'), chk('HEALTH_FAILING', '', 't2')], impactHref: '#/' } });
+    flushSync();
+    expect(t.querySelector('[data-dc-next]')?.getAttribute('data-flow')).toBe('drill');
+    const kids = [...t.querySelectorAll<HTMLAnchorElement>('[data-dc-check]')];
+    expect(kids.map((k) => k.dataset.dcCheck), 'only its own target\'s checks').toEqual(['INTERFACE_ABSENT']);
+    expect(new URLSearchParams(kids[0].getAttribute('href')!.split('?')[1]).get('drill')).toBe('checks:orders:runtime');
+    expect(t.textContent).toMatch(/Serve the http interface from orders/);
+    unmount(c);
+  });
+});

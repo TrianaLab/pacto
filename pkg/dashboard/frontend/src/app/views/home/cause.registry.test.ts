@@ -59,3 +59,32 @@ it('drops the CLI run a next step ends on', () => {
   expect(personStep('Widen the range, then run `pacto ci`.')).toBe('Widen the range.');
   expect(personStep('Set service.name in the contract.')).toBe('Set service.name in the contract.');
 });
+
+// R5-15 (RC21): every runtime conformance code pkg/finding registers (Family 1 confirmed violations, the undeclared peer,
+// Family 2 evidence and the health check) has its own concrete fix naming the object it is about, opening the editor on
+// that object, the Stage it runs on or Data sources; never the generic service editor. A target's drift opens its checks.
+import { checkStepOf, CHECK_CODES } from '../../data/fix.ts';
+const codesGo = readFileSync(join(repo, 'pkg/finding/codes.go'), 'utf8');
+const block = codesGo.slice(codesGo.indexOf('// Family 1'), codesGo.indexOf('// Structural (crossfield) — capability binding'));
+const runtimeCodes = [...block.matchAll(/Code\s*=\s*"([A-Z_]+)"/g)].map((m) => m[1]);
+describe('every conformance check names its own fix (R5-15)', () => {
+  it('reads the runtime codes', () => expect(runtimeCodes.length).toBeGreaterThan(15));
+  for (const code of runtimeCodes) it(code, () => {
+    expect(CHECK_CODES, `${code} has no row in data/fix.ts CHECK`).toContain(code);
+    const n = checkStepOf({ code, env: 'test', subject: { kind: 'interface', name: 'http' } }, 'orders');
+    expect(route(n.href).kind).toBe('area');
+    expect(n.label).toMatch(/orders/);
+    if (n.flow === 'editor') expect(new URLSearchParams(n.href.split('?')[1]).get('focus'), `${code}: ${n.href}`).toBe('http');
+    else expect(n.href).toMatch(/^#\/(stages\/orders\/test|sources)$/);
+  });
+  it('names the object in the fix: declare fraud-service, serve the http interface', () => {
+    expect(checkStepOf({ code: 'DEPENDENCY_UNDECLARED', env: 'prod', subject: { kind: 'dependency', name: 'fraud-service' } }, 'orders').label).toBe('Declare the call to fraud-service in the contract of orders, or stop the call');
+    expect(checkStepOf({ code: 'INTERFACE_ABSENT', env: 'test', subject: { name: 'http' } }, 'orders').label).toMatch(/^Serve the http interface from orders/);
+  });
+  it('opens the checks from their drift item, never the builder', () => {
+    const n = nextStepOf({ code: 'NON_COMPLIANT', category: 'non-compliant', severity: 'error', label: 'orders', service: 'orders', entity: { label: 'orders', kind: 'target', environment: 'prod' } } as never, '#/');
+    expect(n.flow).toBe('drill');
+    expect(new URLSearchParams(n.href.split('?')[1]).get('drill')).toBe('checks:orders:runtime');
+    expect(n.href).not.toMatch(/edit=1/);
+  });
+});
