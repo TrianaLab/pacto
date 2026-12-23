@@ -430,12 +430,12 @@ func (s *Server) getStats(ctx context.Context, in *statsInput) (*statsOutput, er
 	r.window = narrowWindow(r.window, in.Since, in.Until)
 	if in.Service != "" { // Metrics of one service (unified audit round 1, U14)
 		r.set.Entries = slices.DeleteFunc(slices.Clone(r.set.Entries), func(e stats.Entry) bool { return e.Record.Service != in.Service })
+		// R5-09 (RC13): every figure of the answer (totals, buckets, lead time groups) is the service's own: the shared
+		// preparation held the whole fleet, so a service page's lead time read the fleet's 3.7 h over 0 records
+		r.prep = stats.Prepare(r.set, r.scope, r.now)
 	}
 	q := stats.Query{Window: r.window, By: "service"}
 	st := r.prep.Aggregate(q)
-	if in.Service != "" { // one service: its own entries, which the shared preparation does not hold
-		st = stats.Aggregate(r.set, q, r.scope, r.now)
-	}
 	st.Registry = s.opts.StatsRegistry
 	out := &statsOutput{}
 	links := newStatsLinks(r.view)
