@@ -1,1 +1,0 @@
-import{ko as e}from"./index-DhKg0Gpg.js";import{t}from"./NotFound-JusVcaBy.js";var n=e({default:()=>r});function r(e){t(e,{kind:`Page`})}export{n,r as t};
