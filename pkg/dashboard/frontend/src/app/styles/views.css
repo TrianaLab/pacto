@@ -1373,7 +1373,7 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 .cb-room .cb-bar [data-act-why] { flex: 1 1 100%; margin: 0; white-space: normal; overflow-wrap: anywhere; } /* a blocked reason wraps on a row of its own, never cut off */
 .cb-room .cb-bar > .cb-status { flex: 1 1 100%; align-items: flex-start; }
 .cb-room .cb-bar .bk-n { flex: none; white-space: nowrap; }
-@media (max-width: 600px) { .cb-room .cb-bar .bk-n { flex: 1 1 100%; flex-wrap: wrap; white-space: normal; } } /* a phone wraps the bar's buttons inside the card */
+@media (max-width: 600px) { .cb-room .cb-bar .bk-n { flex: 1 1 auto; flex-wrap: wrap; white-space: normal; } } /* a phone wraps the bar's buttons inside the card, Undo and Review on one row when they fit (audit r3 W31: the bar never takes a quarter of the screen) */
 .cb-mode { display: inline-flex; gap: var(--sp-2); }
 .cb-pvrow { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-1) 0 0; border-top: 1px solid var(--c-border); font-size: var(--text-sm); } .cb-pvrow > * { inline-size: 100%; min-inline-size: 0; margin: 0; overflow-wrap: anywhere; } .cb-pvhead { position: sticky; inset-block-start: 0; z-index: var(--z-base); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); padding-block: var(--sp-1); background: var(--c-surface); border-block-end: 1px solid var(--c-border); } .cb-app.cb-wait { filter: grayscale(1); cursor: progress; } .cb-app.cb-wait * { pointer-events: none; }
 .cb-pvst { flex: 1 1 260px; min-inline-size: 0; margin: 0; overflow-wrap: anywhere; }

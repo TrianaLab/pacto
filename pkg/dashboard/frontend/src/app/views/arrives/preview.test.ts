@@ -18,3 +18,13 @@ it('reads every connection and address detail from the environment the drawing s
   const pa = src.match(/\{#if pvShow\}\{@render pvAddr\(\)\}\{:else\}<PublicAddress /g) ?? [];
   expect(pa.length).toBe((src.match(/<PublicAddress /g) ?? []).length);
 });
+
+// audit r3 W07 (RC17): no label names a preview's prerelease: the release it tries is the version said
+import { releaseOf } from '../../data/previews.ts';
+import { arrivesWords } from '../../data/api/databox.ts';
+it('names the release a preview tries, never its prerelease (W07)', () => {
+  expect(releaseOf('1.9.0-preview.afcfc110')).toBe('1.9.0');
+  expect(releaseOf('1.9.0')).toBe('1.9.0');
+  expect(arrivesWords('1.9.0', '1.9.0-preview.afcfc110')).toBe('it comes with 1.9.0');
+  expect(arrivesWords('1.9.0-preview.ab12', '1.8.0')).toBe('added in 1.8.0, it comes with 1.9.0');
+});
