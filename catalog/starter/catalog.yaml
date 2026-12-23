@@ -48,7 +48,6 @@ entries:
   - {name: pacto-helm, kind: adapter, path: adapters/pacto/helm, version: 1.0.0, interface: pacto, adapter: helm}
   - {name: gateway-gateway-api, kind: adapter, path: adapters/gateway/gateway-api, version: 1.0.0, interface: gateway, adapter: gatewayApi}
   - {name: grpc-route-gateway-api, kind: adapter, path: adapters/grpc-route/gateway-api, version: 1.0.0, interface: grpc-route, adapter: gatewayApi}
-  - {name: bucket-cloudflare-r2, kind: adapter, path: adapters/bucket/cloudflare-r2, version: 1.0.0, interface: bucket, adapter: cloudflareR2}
   - {name: postgresql, kind: offering, path: offerings/postgresql, version: 1.2.0}
   - {name: bucket, kind: offering, path: offerings/bucket, version: 2.1.0}
   - {name: queue, kind: offering, path: offerings/queue, version: 2.1.0}
@@ -111,3 +110,4 @@ entries:
   - {name: gateway-gateway-api, kind: package, path: adapters/gateway/gateway-api/crossplane, version: 1.0.0}
   - {name: grpc-route-gateway-api, kind: package, path: adapters/grpc-route/gateway-api/crossplane, version: 1.0.0}
   - {name: bucket-cloudflare-r2, kind: package, path: adapters/bucket/cloudflare-r2/crossplane, version: 1.0.0}
+  - {name: bucket-cloudflare-r2, kind: adapter, path: adapters/bucket/cloudflare-r2, version: 1.0.0, interface: bucket, adapter: cloudflareR2}
