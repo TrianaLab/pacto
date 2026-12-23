@@ -325,7 +325,7 @@ export function frozenOf(frozen: Row[]): NeedsYou[] {
 export function holdWhy(raw: string | null | undefined, word: 'frozen' | 'paused' = 'frozen'): string {
   const t = (raw ?? '').trim();
   if (!t) return `${word}, no reason given`;
-  // R6-05 (RC10): a freeze names the person who asked for it ("<op>: frozen by alice@example.com: why"): the person is the actor
+  // R6-05 (RC10): a freeze names the person who asked for it ("<op>: frozen by <person>: why"): the person is the actor
   const m = t.match(/^([a-z0-9][a-z0-9.-]*-\d+(?:-[a-z-]+)?):\s*(?:(?:frozen|paused)(?: by ([^:\s]+))?:?\s*)?(.*)$/);
   if (!m) return /^(frozen|paused)\b/i.test(t) ? t : `${word}: ${t}`;
   const op = operationName(m[1]), who = m[2], why = m[3].trim();
