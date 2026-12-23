@@ -20,7 +20,7 @@ test.describe('unified audit round 3: builder, levels and drawings', () => {
     await open(page, '#/services/legacy-billing');
     await view(page).getByRole('link', { name: 'Describe it in a contract' }).first().click();
     await expect(page).toHaveURL(/#\/build\/service\?/);
-    await expect(view(page).locator('.crumb a').first(), 'the trail returns to the service').toHaveText('legacy-billing');
+    await expect(view(page).locator('.crumb a[href*="#/services/legacy-billing"]'), 'the trail returns to the service').toHaveText('legacy-billing');
     await expect(view(page).locator('.crumb [aria-current]')).toHaveText('Describe legacy-billing in a contract');
     const said = view(page).locator('.cb-room').getByText(/^Describing shop\/Deployment\/legacy-billing/);
     await expect(said).toBeVisible({ timeout: 30_000 });
@@ -28,7 +28,9 @@ test.describe('unified audit round 3: builder, levels and drawings', () => {
     const owner = (await said.textContent())!.match(/owned by ([\w-]+)/)?.[1] ?? '';
     expect(owner, 'the proposed owner').toBe('billing-ops');
     await expect(view(page).locator('.cb-side select[name="svc.owner"], .cb-side [name="svc.owner"]').first()).toHaveValue(owner);
-    await expect(said, 'postgresql is a data store it uses, never a service it calls').not.toContainText(/calling[^.]*postgresql/);
+    const line = (await said.textContent())!;
+    expect(line, 'postgresql is a data store it uses').toContain('using postgresql');
+    expect(line.match(/calling (.*?), using/)?.[1] ?? '', 'never a service it calls').not.toContain('postgresql');
     await view(page).locator('[data-cf-review]').first().click();
     const dlg = page.locator('[role=dialog]').last();
     await expect(dlg).toContainText(`owned by ${owner}`);

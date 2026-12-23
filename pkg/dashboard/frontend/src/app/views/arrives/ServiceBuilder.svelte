@@ -129,6 +129,8 @@
   let c = $state<Canvas>({ env: '', nodes: [], edges: [] });
   // audit r3 W17 (RC09): a declared workload already runs where Pacto saw it (its start's observed environments, read once)
   const observedIn = $derived(((st) => (st?.k === 'workload' ? st.observed ?? [] : []))(c.nodes.find((n) => n.kind === 'service' && n.name === scope && !n.pub)?.start));
+  // the workload a declare start adopts: it runs already, wherever Pacto saw it, so nothing says it runs nowhere
+  const adopting = $derived(((st) => (st?.k === 'workload' && st.workload ? st.workload : ''))(c.nodes.find((n) => n.kind === 'service' && n.name === scope && !n.pub)?.start));
   const runsIn = $derived(byEnvOrder(model?.stages?.length ? model.stages : !model && observedIn.length ? observedIn : [...new Set((model?.targets ?? []).map((t) => t.env).filter(Boolean))], envs.map((r) => r.name)));
   // the environment: the address's, else the first its Stages run in, else the first of the platform map
   // cold test 8 C9: the first environment, in ladder order, where the service runs; an address naming one it does not run
@@ -142,7 +144,7 @@
   // cold test 3 C2: the picker scopes what the drawing shows, never where a change lands, and says so in one sentence
   // r5 M13: before a service is picked there is nothing to deliver yet, so it says what to do first
   // unified audit round 1, U48: a change reaches its environments in promotion order, so the sentence names the order
-  const envWhy = $derived(!scope ? 'Pick a service, or start a new one, to see what runs there.' : !model && observedIn.length ? `${scope} runs in ${andList(observedIn)} as Pacto saw it; publishing describes it there.` : runsIn.length > 1 ? `A change you publish reaches ${runsIn[0]} first, then ${andList(runsIn.slice(1))}, each once its gates pass.` : runsIn.length ? `A change you publish reaches ${runsIn[0]}, where ${scope} runs.` : 'A new service runs nowhere until it is delivered.');
+  const envWhy = $derived(!scope ? 'Pick a service, or start a new one, to see what runs there.' : !model && observedIn.length ? `${scope} runs in ${andList(observedIn)} as Pacto saw it; publishing describes it there.` : !model && adopting ? `${scope} runs as ${adopting}; publishing describes it.` : runsIn.length > 1 ? `A change you publish reaches ${runsIn[0]} first, then ${andList(runsIn.slice(1))}, each once its gates pass.` : runsIn.length ? `A change you publish reaches ${runsIn[0]}, where ${scope} runs.` : 'A new service runs nowhere until it is delivered.');
   // where this builder is: the service page it is drawn in, else Build a service (a service's builder is its page in Edit,
   // cold test 5 M14; a new one has no page until it is published); the environment picker writes it
   const svcHref = (n: string) => `#/services/${encodeURIComponent(n)}`;
@@ -372,13 +374,13 @@
   let pubPre = $state<Prereq[]>([]);
   $effect(() => { const s = scope, envs = [...runsIn]; let on = true; void live.tick; untrack(() => { pubPre = []; if (s) void prereqsFor(s, { envs, delivered: true }).then((x) => { if (on) pubPre = x; }, () => {}); }); return () => { on = false; }; });
   const resolved = $derived(resolvedBy(pubPre, prereqs));
-  const checks = $derived.by(() => [...routeChecks, ...addrChecks, ...prereqChecks([...prereqs.filter((p) => p.code !== 'GatewayNotRunning' || !routeChecks.some((r) => r.code === 'RouteServesNoEnvironment')), ...resolved]), ...requiredChecks(c, offs), ...referenceChecks(c, offs), ...backupChecks(c, offs, runsIn, scope && model ? scope : ''), ...secretChecks(c, offs, scope, me?.id, (id) => { sel = id; flow.reset(); }), ...versionChecks(c, offs, accepts, scope), ...nextSteps(c, offs, { ver: nextV, envs: runsIn, svc: scope, me: me?.id }), ...(pv ? [{ code: 'preview-open', next: true, text: `The temporary environment ${pv.environment} keeps running until ${pv.expires ? localStamp(pv.expires) : 'its end'}: discard it with Discard in its row once you are done trying the change.` }] : [])]);
+  const checks = $derived.by(() => [...routeChecks, ...addrChecks, ...prereqChecks([...prereqs.filter((p) => p.code !== 'GatewayNotRunning' || !routeChecks.some((r) => r.code === 'RouteServesNoEnvironment')), ...resolved]), ...requiredChecks(c, offs), ...referenceChecks(c, offs), ...backupChecks(c, offs, runsIn, scope && model ? scope : ''), ...secretChecks(c, offs, scope, me?.id, (id) => { sel = id; flow.reset(); }), ...versionChecks(c, offs, accepts, scope), ...nextSteps(c, offs, { ver: nextV, envs: runsIn, svc: scope, me: me?.id, runsAs: model ? '' : adopting }), ...(pv ? [{ code: 'preview-open', next: true, text: `The temporary environment ${pv.environment} keeps running until ${pv.expires ? localStamp(pv.expires) : 'its end'}: discard it with Discard in its row once you are done trying the change.` }] : [])]);
   // another team's shared gateways the change routes through: Who publishes says why that team does not sign (r5 C4)
   const gateways = $derived([...new Set(routeGws)].flatMap((g) => (gwFacts[g]?.owner && gwFacts[g].owner !== model?.team ? [{ name: g, owner: gwFacts[g].owner }] : [])));
   const callers = $derived((model?.consumers ?? []).map((x) => x.name));
   // said before the Publish click (cold test 4, B1): publishing makes a version; delivering it is the next step
   // a service not published yet runs nowhere until someone chooses where (cold test 11 C20); a model not read yet is unknown
-  const deliverNote = $derived(!model && observedIn.length ? `${scope} already runs in ${andList(observedIn)}: publishing describes it, and nothing there restarts.` : deliverWords(model || c.nodes.some(isNewN) ? runsIn : null));
+  const deliverNote = $derived(!model && observedIn.length ? `${scope} already runs in ${andList(observedIn)}: publishing describes it, and nothing there restarts.` : !model && adopting ? `${scope} already runs as ${adopting}: publishing describes it, and nothing restarts.` : deliverWords(model || c.nodes.some(isNewN) ? runsIn : null));
   const sentences = $derived(items.map((x) => ({ text: x.text })));
   // leaving with changes that are not published asks first, through the app's one leave guard (cold test 5 M14; a reload
   // or closing the tab asks the same guard, cold test 5 B1); a move inside this builder (its environment, its own address)
@@ -420,7 +422,7 @@
   // decisions and where the service runs, never from the moment of the publish, so it survives a reload (cold test 14 C2)
   // R18-50: the step a published version waits on, whatever this visit published
   const waits = $derived(scope && model ? nextOf(attention(), scope, '', runsIn.length ? runsIn : undefined) : null);
-  const after = $derived(scope ? nextOf(attention(), scope, flow.published.length ? published.ver ?? '' : '', model || c.nodes.some(isNewN) ? runsIn : undefined) : null);
+  const after = $derived(scope && !model && adopting ? null : scope ? nextOf(attention(), scope, flow.published.length ? published.ver ?? '' : '', model || c.nodes.some(isNewN) ? runsIn : undefined) : null);
   function publishedWords(steps: { status?: string; name?: string; ref?: string; kind?: string }[], claimed: string[]) {
     const done = steps.filter((x) => x.status === 'published' && x.name);
     // the result above already says the first one published (r4 M5): this line names only the others
