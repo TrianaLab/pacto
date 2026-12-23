@@ -180,7 +180,7 @@ describe('Home', () => {
   it('opens the drill on ?drill= with the finding as its cause', () => {
     const items = [{ severity: 'error', category: 'non-compliant', code: 'PORT_NOT_DECLARED', summary: 'runtime check fails', reason: 'port 8080 is not declared', entity: { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' } }] as never;
     show(mapAnswer(), attention({ items }), '#/?drill=checks%3Aorders%3Aruntime&dp=fleet%2Csvc%2Cfinding', full);
-    expect(document.querySelector('.drill .dq')?.textContent).toBe('Why does orders read Problem on Runtime conforms?');
+    expect(document.querySelector('.drill .dq')?.textContent).toBe('Why does orders have an error on Runtime conforms?');
     expect(document.querySelector('.drill .dcause .dc-why')?.textContent).toBe('Port 8080 is not declared.');
     expect(document.querySelector('.drill .dcause .dc-code')?.textContent).toBe('PORT_NOT_DECLARED');
   });

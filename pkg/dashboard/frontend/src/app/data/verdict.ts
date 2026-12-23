@@ -14,6 +14,10 @@ export type Tri = 'OK' | 'Problem' | "Can't tell";
 // A mark's word (ok, warn, err, unknown) in the same three results, so a tile that draws ▲ or ✕ says Problem like the
 // list beside it (cold test 5 C6), never "warnings" or "no".
 export const SEV_WORD: Record<'ok' | 'warn' | 'err' | 'unknown', Tri> = { ok: 'OK', warn: 'Problem', err: 'Problem', unknown: "Can't tell" };
+// R4-07 (RC21): a finding's label follows its severity: a warning reads Warning, never Problem like an error. Every edge,
+// title and mark that names one finding's severity reads it here; SEV_WORD stays the three-word verdict of a dimension.
+export const SEV_LABEL: Record<'ok' | 'warn' | 'err' | 'unknown', string> = { ok: 'OK', warn: 'Warning', err: 'Error', unknown: "Can't tell" };
+export const sevPhrase = (s: 'ok' | 'warn' | 'err' | 'unknown') => (s === 'err' ? 'an error' : s === 'warn' ? 'a warning' : s === 'unknown' ? 'an unknown state' : 'no problem');
 export const TRI_TONE: Record<Tri, 'ok' | 'err' | 'unknown'> = { OK: 'ok', Problem: 'err', "Can't tell": 'unknown' };
 
 // A release check's result: only a pass is OK and a failing check is always a Problem, never Can't tell.

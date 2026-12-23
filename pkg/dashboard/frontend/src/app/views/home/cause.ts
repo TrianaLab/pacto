@@ -7,7 +7,7 @@ import type { FocusNode, FocusSpec } from '../../kit/Focus.svelte';
 import type { ProductAttentionList, ProductNeighborhood } from '../../../lib/api.ts';
 import { FAMILY, FAMILY_TITLE, svcOf, type Family } from '../../data/api/findings.ts';
 import { plural } from '../../kit/kit.ts';
-import { fixHref } from '../../data/fix.ts';
+import { nextStepOf } from '../../data/fix.ts';
 
 export type AttItem = NonNullable<ProductAttentionList['items']>[number];
 export { FAMILY, FAMILY_TITLE, type Family };
@@ -86,7 +86,7 @@ export function causeOf(it: AttItem, edges: Edge[] = []): Cause {
   const svc = svcOf(it);
   return {
     family, title: FAMILY_TITLE[family], sentence: sentenceOf(it.reason || it.summary || it.label, names), code: it.code || '',
-    next: personStep(it.nextStep || ''), fixTo: it.nextAction?.verb === 'edit-contract' && svc ? fixHref(svc, it.field) : '', cli: it.nextAction?.cli || '', verb: it.nextAction?.verb || '', facts, evidence: a ? advisoryEvidence(it) : depEvidence(it, e), provider: it.provider?.label || e?.to.label || '',
+    next: personStep(it.nextStep || ''), fixTo: it.nextAction?.verb === 'edit-contract' && svc ? nextStepOf(it).href : '', cli: it.nextAction?.cli || '', verb: it.nextAction?.verb || '', facts, evidence: a ? advisoryEvidence(it) : depEvidence(it, e), provider: it.provider?.label || e?.to.label || '',
   };
 }
 // a next step as a person reads it on a page (round 3 W13): the CLI run it ends on is what Ask an agent carries, so the

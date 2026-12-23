@@ -43,6 +43,9 @@ describe('every finding has one cause, owner and next step (W13 RC21)', () => {
           // never back to the page the drill stands on
           expect(n.href.split('?')[0] === here && !n.href.includes('?'), `${code} ${category} ${verb} loops on ${here}`).toBe(false);
           if (c.fixTo) expect(c.fixTo.split('?')[0]).toBe(n.href.split('?')[0]);
+          // R4-07: an editor step opens on the part to fix, never a bare ?edit=1 with nothing in view
+          expect(/\?edit=1$/.test(n.href), `${code} ${category} ${verb}: bare editor ${n.href}`).toBe(false);
+          if (n.flow === 'editor') expect(new URLSearchParams(n.href.split('?')[1]).get('focus'), `${code} ${category} ${verb}`).toBeTruthy();
         }
       }
     });
