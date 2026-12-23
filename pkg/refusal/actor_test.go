@@ -13,34 +13,44 @@ import (
 // HandToPerson over MCP, and the refusal carries the catalog's own record.
 func TestEveryNextIsSafeForEachActor(t *testing.T) {
 	for _, e := range Catalog() {
-		for _, actor := range []Actor{ActorPerson, ActorAgent} {
-			step := e.Next
-			if actor == ActorAgent && e.Agent != "" {
-				step = e.Agent
-			}
-			if actor == ActorAgent && OpensLogin(step) {
-				t.Errorf("%s: the agent's next step opens a person's login: %q", e.Code, step)
-			}
+		checkEntryIsSafeForEachActor(t, e)
+		if e.Family != FamilyInfo {
+			checkRefusalCarriesTheRecord(t, e)
 		}
-		if OpensLogin(e.Next) && e.Agent != HandToPerson && !strings.Contains(e.Agent, AgentDraftFlags) {
-			t.Errorf("%s: the agent form of %q is %q, not a draft signed by the agent's key", e.Code, e.Next, e.Agent)
+	}
+}
+
+// checkEntryIsSafeForEachActor checks catalog entry e's own steps.
+func checkEntryIsSafeForEachActor(t *testing.T, e Entry) {
+	t.Helper()
+	for _, actor := range []Actor{ActorPerson, ActorAgent} {
+		step := e.Next
+		if actor == ActorAgent && e.Agent != "" {
+			step = e.Agent
 		}
-		if strings.Contains(e.Next, PersonPublishCommand) {
-			if e.MCP != PersonHandoffMCP || !strings.HasSuffix(e.MCP, HandToPerson) {
-				t.Errorf("%s: a code a person clears by publishing hands the plan over on MCP, got %q", e.Code, e.MCP)
-			}
+		if actor == ActorAgent && OpensLogin(step) {
+			t.Errorf("%s: the agent's next step opens a person's login: %q", e.Code, step)
 		}
-		if e.Family == FamilyInfo {
-			continue
-		}
-		r := New(e.Code, "x", "why")
-		if r.Agent != e.Agent {
-			t.Errorf("%s: the refusal's agent step %q is not the catalog's %q", e.Code, r.Agent, e.Agent)
-		}
-		for surface, text := range map[string]string{"cli": r.Text(), "mcp": r.MCPText()} {
-			if OpensLogin(r.CLI) && !strings.Contains(text, AgentStep(r.CLI)) {
-				t.Errorf("%s on %s: the text never names the agent's step:\n%s", e.Code, surface, text)
-			}
+	}
+	if OpensLogin(e.Next) && e.Agent != HandToPerson && !strings.Contains(e.Agent, AgentDraftFlags) {
+		t.Errorf("%s: the agent form of %q is %q, not a draft signed by the agent's key", e.Code, e.Next, e.Agent)
+	}
+	if strings.Contains(e.Next, PersonPublishCommand) && (e.MCP != PersonHandoffMCP || !strings.HasSuffix(e.MCP, HandToPerson)) {
+		t.Errorf("%s: a code a person clears by publishing hands the plan over on MCP, got %q", e.Code, e.MCP)
+	}
+}
+
+// checkRefusalCarriesTheRecord checks a refusal raised for e carries the
+// catalog's agent step and names it on both surfaces.
+func checkRefusalCarriesTheRecord(t *testing.T, e Entry) {
+	t.Helper()
+	r := New(e.Code, "x", "why")
+	if r.Agent != e.Agent {
+		t.Errorf("%s: the refusal's agent step %q is not the catalog's %q", e.Code, r.Agent, e.Agent)
+	}
+	for surface, text := range map[string]string{"cli": r.Text(), "mcp": r.MCPText()} {
+		if OpensLogin(r.CLI) && !strings.Contains(text, AgentStep(r.CLI)) {
+			t.Errorf("%s on %s: the text never names the agent's step:\n%s", e.Code, surface, text)
 		}
 	}
 }

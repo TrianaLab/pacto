@@ -647,7 +647,7 @@ func TestFreeze(t *testing.T) {
 	f3.Spec.IntentDigest = delivery.IntentDigest(f3.Spec, stageObj("").Spec)
 	e.create(f3)
 	wantOutcome(t, e.drive("f3"), delivery.Succeeded, "Frozen")
-	if s := e.getStage(); !s.Status.Frozen || s.Status.FrozenReason != "f3: frozen: payments is under investigation" || s.Status.Pointer != dA {
+	if s := e.getStage(); !s.Status.Frozen || s.Status.FrozenReason != "f3: frozen by alice: payments is under investigation" || s.Status.Pointer != dA {
 		t.Fatalf("a freeze freezes on the running version: %+v", s.Status)
 	}
 	e.create(opObj("p1", delivery.TypePromote, dA, dB, bot))

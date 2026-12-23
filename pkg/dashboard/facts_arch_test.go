@@ -148,29 +148,9 @@ func TestEveryBlockListingNamesItsState(t *testing.T) {
 				continue
 			}
 			ast.Inspect(fn.Body, func(n ast.Node) bool {
-				c, ok := n.(*ast.CallExpr)
-				if !ok {
-					return true
+				if !allowed[fn.Name.Name] && listsWithoutState(n) {
+					bad = append(bad, filepath.Base(name)+": "+fn.Name.Name)
 				}
-				sel, ok := c.Fun.(*ast.SelectorExpr)
-				if !ok || sel.Sel.Name != "List" || len(c.Args) != 2 {
-					return true
-				}
-				lit, ok := c.Args[1].(*ast.CompositeLit)
-				if !ok {
-					return true
-				}
-				if ts, ok := lit.Type.(*ast.SelectorExpr); !ok || ts.Sel.Name != "ListQuery" {
-					return true
-				}
-				if allowed[fn.Name.Name] || slices.ContainsFunc(lit.Elts, func(e ast.Expr) bool {
-					kv, ok := e.(*ast.KeyValueExpr)
-					id, _ := kv.Key.(*ast.Ident)
-					return ok && id != nil && id.Name == "State"
-				}) {
-					return true
-				}
-				bad = append(bad, filepath.Base(name)+": "+fn.Name.Name)
 				return true
 			})
 		}
@@ -178,4 +158,32 @@ func TestEveryBlockListingNamesItsState(t *testing.T) {
 	if len(bad) > 0 {
 		t.Fatalf("a block listing reads drafts as published (name its State):\n  %s", strings.Join(bad, "\n  "))
 	}
+}
+
+// listsWithoutState reports whether n is a List(ctx, ListQuery{...}) call
+// whose query names no State.
+func listsWithoutState(n ast.Node) bool {
+	c, ok := n.(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	sel, ok := c.Fun.(*ast.SelectorExpr)
+	if !ok || sel.Sel.Name != "List" || len(c.Args) != 2 {
+		return false
+	}
+	lit, ok := c.Args[1].(*ast.CompositeLit)
+	if !ok {
+		return false
+	}
+	if ts, ok := lit.Type.(*ast.SelectorExpr); !ok || ts.Sel.Name != "ListQuery" {
+		return false
+	}
+	return !slices.ContainsFunc(lit.Elts, func(e ast.Expr) bool {
+		kv, ok := e.(*ast.KeyValueExpr)
+		if !ok {
+			return false
+		}
+		id, _ := kv.Key.(*ast.Ident)
+		return id != nil && id.Name == "State"
+	})
 }

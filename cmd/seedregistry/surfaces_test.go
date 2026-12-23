@@ -80,27 +80,11 @@ func checkEveryKindReadsOnBothSurfaces(t *testing.T, registry string, cs *mcpsdk
 			t.Errorf("block list --kind %s -o json: %v\n%s", spec.Kind, err, out.String())
 			continue
 		}
-		// the same listing over MCP names the same blocks (unified audit R6-37, RC71)
-		text, isErr := mcpCall(t, cs, "pacto_block_list", map[string]any{"kind": string(spec.Kind), "registry": registry})
-		var answered struct {
-			Blocks []struct {
-				Name string `json:"name"`
-			} `json:"blocks"`
-			NextCursor string `json:"nextCursor"`
-		}
-		_ = json.Unmarshal([]byte(text), &answered)
-		names := map[string]bool{}
+		names := make([]string, 0, len(page.Blocks))
 		for _, b := range page.Blocks {
-			names[b.Name] = true
+			names = append(names, b.Name)
 		}
-		for _, b := range answered.Blocks {
-			if !names[b.Name] {
-				t.Errorf("pacto_block_list --kind %s lists %s, block list does not", spec.Kind, b.Name)
-			}
-		}
-		if isErr || answered.NextCursor == "" && len(answered.Blocks) != len(page.Blocks) {
-			t.Errorf("block list --kind %s lists %d blocks, pacto_block_list %d: %s\n%s", spec.Kind, len(page.Blocks), len(answered.Blocks), text, out.String())
-		}
+		checkListingsAgree(t, cs, registry, spec.Kind, names, out.String())
 		if spec.Kind == block.KindProducer && len(page.Blocks) == 0 {
 			t.Errorf("block list --kind producer: %s", out.String())
 		}
@@ -208,5 +192,31 @@ func checkNextStepsRun(t *testing.T, registry string, cs *mcpsdk.ClientSession) 
 		if err := pacto(t.Context(), &out, testutil.ShellWords(strings.TrimPrefix(r.CLI, "pacto "))...); err != nil {
 			t.Errorf("%s: the next step %q does not run as written: %v\n%s", name, r.CLI, err, out.String())
 		}
+	}
+}
+
+// checkListingsAgree checks the same listing over MCP names the same blocks
+// as block list --kind did (names; its output out) (unified audit R6-37, RC71).
+func checkListingsAgree(t *testing.T, cs *mcpsdk.ClientSession, registry string, kind block.Kind, listed []string, out string) {
+	t.Helper()
+	text, isErr := mcpCall(t, cs, "pacto_block_list", map[string]any{"kind": string(kind), "registry": registry})
+	var answered struct {
+		Blocks []struct {
+			Name string `json:"name"`
+		} `json:"blocks"`
+		NextCursor string `json:"nextCursor"`
+	}
+	_ = json.Unmarshal([]byte(text), &answered)
+	names := map[string]bool{}
+	for _, n := range listed {
+		names[n] = true
+	}
+	for _, b := range answered.Blocks {
+		if !names[b.Name] {
+			t.Errorf("pacto_block_list --kind %s lists %s, block list does not", kind, b.Name)
+		}
+	}
+	if isErr || answered.NextCursor == "" && len(answered.Blocks) != len(listed) {
+		t.Errorf("block list --kind %s lists %d blocks, pacto_block_list %d: %s\n%s", kind, len(listed), len(answered.Blocks), text, out)
 	}
 }
