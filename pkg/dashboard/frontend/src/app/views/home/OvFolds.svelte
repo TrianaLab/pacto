@@ -20,8 +20,8 @@
   import { fmt, plural, withQ, pathOf, detailHref, pageParam } from '../../kit/kit.ts';
   import { SCOPE, scopeLabel, showCur } from '../../kit/scope.ts';
   import { nav } from '../../ui.svelte.ts';
-  import { problemsOf, teamRows, listPage, type HomeExtra, type ListPage, type ListRow, type TeamRow } from '../../data/api/home.ts';
-  import type { FleetMapAnswer, ProductAttentionList } from '../../../lib/api.ts';
+  import { problemsOf, teamRows, listPage, type HomeExtra, type ListPage, type ListRow, type TeamRow } from '../../data/shell/home.ts';
+  import type { FleetMapAnswer, ProductAttentionList } from '../../data/shell/types.ts';
   type Item = NonNullable<ProductAttentionList['items']>[number];
   type Props = { items: Item[]; externals: HomeExtra['externals']; group: string; hash: string; map: FleetMapAnswer; truncated?: boolean; total?: number; carriers?: string[] | null };
   let { items, externals, group, hash, map, truncated = false, total = 0, carriers = null }: Props = $props();

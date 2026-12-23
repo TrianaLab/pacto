@@ -11,12 +11,12 @@
   import { pathOf } from '../../ui.svelte.ts';
   import { svcLink } from '../../kit/selection.ts';
   import { probSpec, promptOf } from '../../kit/prompts.ts';
-  import { problemsOf, itemPk, type DrillFinding } from '../../data/api/home.ts';
+  import { problemsOf, itemPk, type DrillFinding } from '../../data/shell/home.ts';
   import { causeOf, sentenceOf, type AttItem } from './cause.ts';
   import { fixLineOf, nextStepOf, checkStepOf } from '../../data/fix.ts';
-  import { svcOf, findingName } from '../../data/api/findings.ts';
+  import { svcOf, findingName } from '../../data/shell/home.ts';
   import { withQ } from '../../kit/kit.ts';
-  import type { ProductNeighborhood } from '../../../lib/api.ts';
+  import type { ProductNeighborhood } from '../../data/shell/types.ts';
   type Edge = NonNullable<ProductNeighborhood['edges']>[number];
   type Ref = { label: string };
   // kind: the entity kind of a drill on something that is no service; a source has no callers to name. owner: the team

@@ -12,7 +12,7 @@
   import Copyable from '../../kit/Copyable.svelte';
   import Pmk from './Pmk.svelte';
   import { plural, detailHref, q, asOfText, complianceTone as TT, complianceWord, andList } from '../../kit/kit.ts';
-  import { type TargetModel } from '../../data/api/entity.ts';
+  import { type TargetModel } from '../../data/shell/entity.ts';
   import { words } from '../../data/refusal.ts';
   // a finding's code in words, for a label (flow audit B6: the code itself stays on data-code)
   const said = (code: string) => { const w = words(code); return w[0].toUpperCase() + w.slice(1); };

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { teamHref } from '../../data/api/identity.ts';
+  import { teamHref } from '../../data/shell/identity.ts';
   import { human } from '../../kit/human.ts';
   // renderDrill()/drillModel(): ?drill=checks:<service>:<dimension> opens the drill over the page. Levels
   // are the drill path (dp): the fleet, the service in context (its callers on the left, its failing findings on the
@@ -11,14 +11,14 @@
   import Focus, { type FocusNode, type FocusSpec } from '../../kit/Focus.svelte';
   import { withQ, pathOf, plural, compact, detailHref } from '../../kit/kit.ts';
   import { svcLink } from '../../kit/selection.ts';
-  import { drillItems, drillNeighborhood, drillAttention, drillEntAttention, drillFindings, drillDomains, drillStages } from '../../data/api/home.ts';
-  import { findingKey, findingName, readinessScore, itemPk } from '../../data/api/findings.ts';
+  import { drillItems, drillNeighborhood, drillAttention, drillEntAttention, drillFindings, drillDomains, drillStages } from '../../data/shell/home.ts';
+  import { findingKey, findingName, readinessScore, itemPk } from '../../data/shell/home.ts';
   import { attention } from '../../data/attention.svelte.ts';
   import DrillCause from './DrillCause.svelte';
   import { causeOf, worstFirst, distinctFindings } from './cause.ts';
   import { nav, ui, navKey, SECTION_LABEL } from '../../ui.svelte.ts';
   import { latest } from '../../kit/resource.svelte.ts';
-  import type { ProductAttentionList } from '../../../lib/api.ts';
+  import type { ProductAttentionList } from '../../data/shell/types.ts';
   import { sevOf, SEV_LABEL, sevPhrase, complianceTally, tallySaid } from '../../data/verdict.ts';
   type Item = NonNullable<ProductAttentionList['items']>[number];
   // Home passes the fleet's attention list; any other page leaves it out and the drill reads its service's findings

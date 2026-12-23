@@ -1,8 +1,8 @@
 // The entity area (#600, phase M5): one chunk for every entity page. load() resolves the address to its data;
 // EntityPage renders the ported page for it. An address no entity view draws shows the not-yet state.
 import { page, type Route } from '../../router.ts';
-import { compareOf, loadHistory } from '../../data/api/changes.ts';
-import { loadService, loadContract, loadTarget, loadExternal, loadOwner, loadPerson, loadDomain, loadCluster } from '../../data/api/entity.ts';
+import { compareOf, loadHistory } from '../../data/shell/entity.ts';
+import { loadService, loadContract, loadTarget, loadExternal, loadOwner, loadPerson, loadDomain, loadCluster } from '../../data/shell/entity.ts';
 import EntityPage from './EntityPage.svelte';
 
 

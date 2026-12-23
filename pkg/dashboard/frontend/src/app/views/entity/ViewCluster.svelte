@@ -14,7 +14,7 @@
   import { envHref } from '../../kit/kit.ts';
   import EntCause from '../../kit/EntCause.svelte';
   import { plural, problemsSaid, fmt, asOfText, detailHref, STL } from '../../kit/kit.ts';
-  import { evidenceOf, type ClusterModel } from '../../data/api/entity.ts';
+  import { evidenceOf, type ClusterModel } from '../../data/shell/entity.ts';
   import { clusterState } from '../../../lib/clusters.ts';
   let { m }: { m: ClusterModel } = $props();
   const runs = $derived(`${plural(m.servicesTotal, 'service')} ${m.servicesTotal === 1 ? 'runs' : 'run'} here.`);

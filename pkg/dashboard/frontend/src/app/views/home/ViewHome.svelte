@@ -21,18 +21,18 @@
   import RenderBelow from './RenderBelow.svelte';
   import { SCOPE, LENS_SHOW } from '../../kit/scope.ts';
   import { GAP_KINDS, toggleGap, type GapKind } from '../../../lib/fleetMap/modes';
-  import { scopeQuery, type HomeExtra } from '../../data/api/home.ts';
+  import { scopeQuery, type HomeExtra } from '../../data/shell/home.ts';
   import HomeLead from './HomeLead.svelte';
   import Spark from '../../kit/Spark.svelte';
   import { drill } from '../../kit/drill.ts';
   import { figServices, figMatch, figComplete, figSection } from '../../kit/homeFigs.ts';
   import { latest } from '../../kit/resource.svelte.ts';
-  import { readStats } from '../../data/api/ops.ts';
+  import { readStats } from '../../data/shell/home.ts';
   import { matchOfCoverage } from '../../../lib/fleetHeadline.ts';
-  import { groupOf } from '../../data/api/map.ts';
+  import { groupOf } from '../../data/shell/home.ts';
   import { fmt, plural, withQ, TAGLINE } from '../../kit/kit.ts';
   import { frame, srcTally } from '../../data/frame.svelte.ts';
-  import type { FleetMapAnswer, ProductAttentionList } from '../../../lib/api.ts';
+  import type { FleetMapAnswer, ProductAttentionList } from '../../data/shell/types.ts';
   import type { Route } from '../../router.ts';
   // extra: the lead, folds and closing line's reads; a promise paints the page first and fills them in once it answers (r4 M1)
   type Props = { map: FleetMapAnswer; attention: ProductAttentionList; extra: HomeExtra | Promise<HomeExtra>; route: Route };

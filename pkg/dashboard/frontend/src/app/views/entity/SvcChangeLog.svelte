@@ -3,20 +3,17 @@
   // each with when its revision reached a Stage from signed delivery records. Read when the fold opens: the address's
   // ?chg=<kind> opens it filtered to one kind (owner shows a handover as a change, never as a dispute), ?chg=all unfiltered.
   import Fold from '../../kit/Fold.svelte';
-  import { cached } from '../../data/core.ts';
-  import { api, isServiceDetail } from '../../../lib/api.ts';
+  import { serviceChanges, type SvcChange as Ch } from '../../data/shell/entity.ts';
   import { plural, localStamp } from '../../kit/kit.ts';
   let { svc, kind = '' }: { svc: { key: string; name: string }; kind?: string } = $props();
   // opened by the reader (the fold's toggle) or by the address (?chg=)
   let toggled = $state(false);
   const open = $derived(toggled || !!kind);
-  type Ch = { kind: string; subject?: string; from?: string; to?: string; fields?: string[] | null; change: string; revision: { label?: string; version?: string; key: string }; reached?: { at: string; environment?: string; stage?: string }[] | null };
   let read = $state<{ items: Ch[]; total: number; times: string; completeness: string } | null>(null);
   let fail = $state('');
   $effect(() => {
     if (!open || read) return;
-    cached(`svc:chg:${svc.key}`, () => api.fleetEntityDetail('service', svc.key, { reached: true }))
-      .then((d) => { if (isServiceDetail(d)) { const c = d.service.changes; read = { items: (c.items ?? []) as Ch[], total: c.total, times: c.times, completeness: c.completeness }; } else fail = 'Pacto read no service detail'; }, (e) => { fail = (e as Error)?.message || String(e); });
+    serviceChanges(svc.key).then((r) => { read = r; }, (e) => { fail = (e as Error)?.message || String(e); });
   });
   const rows = $derived((read?.items ?? []).filter((c) => !kind || kind === 'all' || c.kind === kind));
   const line = (c: Ch) => {

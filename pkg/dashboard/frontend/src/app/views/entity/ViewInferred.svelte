@@ -18,8 +18,8 @@
   import type { DelItem } from '../../kit/del.ts';
   import { detailHref, q } from '../../kit/kit.ts';
   import Declare, { withdrawDraft, type DraftRef } from '../../kit/Declare.svelte';
-  import { ApiError } from '../../../lib/api.ts';
-  import { targetParts, declareHref, type InferredModel } from '../../data/api/entity.ts';
+  import { ApiError } from '../../data/shell/session.ts';
+  import { targetParts, declareHref, type InferredModel } from '../../data/shell/entity.ts';
   let { m }: { m: InferredModel } = $props();
 
   let loaded = $state<DraftRef | null>(null), editing = $state<DraftRef | null>(null);

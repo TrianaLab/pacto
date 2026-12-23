@@ -17,8 +17,8 @@
   import ViewDomain from './ViewDomain.svelte';
   import ViewCluster from './ViewCluster.svelte';
   import Crumb from '../../kit/Crumb.svelte';
-  import type { ProductEntityRef } from '../../../lib/api.ts';
-  import type { EntityModel } from '../../data/api/entity.ts';
+  import type { ProductEntityRef } from '../../data/shell/types.ts';
+  import type { EntityModel } from '../../data/shell/entity.ts';
   import { appHref } from '../../router.ts';
   type Props = { noun: string; name: string; model?: EntityModel; candidates?: ProductEntityRef[]; missing?: boolean };
   let { noun, name, model, candidates = [], missing }: Props = $props();

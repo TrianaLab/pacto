@@ -1,14 +1,14 @@
 <script lang="ts">
   // viewPerson: the teams a person belongs to and what they decided lately, from the owner policy, the IdP
   // group mapping and the contracts that name them.
-  import { ROLE_SAID } from '../../data/api/identity.ts';
+  import { ROLE_SAID } from '../../data/shell/identity.ts';
   import Crumb from '../../kit/Crumb.svelte';
   import Fig from '../../kit/Fig.svelte';
   import Focus from '../../kit/Focus.svelte';
   import Avatar from './Avatar.svelte';
   import PageHeader from '../../PageHeader.svelte';
   import { plural, detailHref, asOfText } from '../../kit/kit.ts';
-  import type { PersonModel } from '../../data/api/entity.ts';
+  import type { PersonModel } from '../../data/shell/entity.ts';
   import { appHref } from '../../router.ts';
   let { m }: { m: PersonModel } = $props();
   const teams = $derived(m.ans.teams ?? []);

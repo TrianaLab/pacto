@@ -4,8 +4,8 @@
   // the server's; one it does not answer says unknown.
   import { builderHref } from '../../kit/doors.ts';
   import { fmt, plural } from '../../kit/kit.ts';
-  import type { FleetMapAnswer, ProductAttentionList } from '../../../lib/api.ts';
-  import type { HomeExtra } from '../../data/api/home.ts';
+  import type { FleetMapAnswer, ProductAttentionList } from '../../data/shell/types.ts';
+  import type { HomeExtra } from '../../data/shell/home.ts';
   let { map, attention, extra }: { map: FleetMapAnswer; attention: ProductAttentionList; extra: HomeExtra } = $props();
   const T = $derived(map.totals);
   const cat = (c: string) => attention.categories?.find((x) => x.category === c)?.count ?? 0;

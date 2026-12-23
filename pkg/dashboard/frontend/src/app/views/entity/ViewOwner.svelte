@@ -19,11 +19,11 @@
   import TodoRail from '../../kit/TodoRail.svelte';
   import { keptFold } from '../../kit/keep.ts';
   import { plural, problemsSaid, detailHref, q, withQ, pathOf, STL, ORDER, pageParam, decisionHref } from '../../kit/kit.ts';
-  import type { OwnerModel } from '../../data/api/entity.ts';
+  import type { OwnerModel } from '../../data/shell/entity.ts';
   import { att as attStore, attentionOf, readInput, teamLabel, type AttInput } from '../../data/attention.svelte.ts';
   import { ownerKey } from '../../kit/scope.ts';
   import { serviceSeverity } from '../../data/figures.ts';
-  import { svcOf } from '../../data/api/findings.ts';
+  import { svcOf } from '../../data/shell/home.ts';
   import { live } from '../../../lib/live.svelte.ts';
   let { m }: { m: OwnerModel } = $props();
   // the outside system an owner external/<identity> is the vendor of (fleet ExternalVendor, U43)

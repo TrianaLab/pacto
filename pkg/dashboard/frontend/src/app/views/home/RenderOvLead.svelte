@@ -3,7 +3,7 @@
   // renderOvLead(): Home showing everything leads with the platform; the decisions wait in the
   // queue beside the drawing on every scope (one list). The platform blocks are the kinds Build draws, built and found.
   import CreateMenu from '../arrives/CreateMenu.svelte';
-  import { readBlocks, type Blocks } from '../../data/api/home.ts';
+  import { readBlocks, type Blocks } from '../../data/shell/home.ts';
   // the platform blocks are read after the page draws (they cost several reads on a large fleet); undefined while reading
   let blocks = $state<Blocks | undefined>(undefined);
   // they wait for the page's own reads (the engine answers one read at a time), then read once

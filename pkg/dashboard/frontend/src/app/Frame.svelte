@@ -2,7 +2,7 @@
   // The shell; frame.test.ts holds its markup, character for character apart from Svelte syntax, to frame.fixture.html. The frame's own behaviour (the
   // grouped sidebar, the User menu, theme, sidebar collapse, the phone drawer, the keyboard shortcuts, the dialog focus trap) lives here. Figures arrive
   // as props from the data layer; a figure it cannot answer is left out.
-  import { personHref } from './data/api/identity.ts';
+  import { personHref } from './data/shell/identity.ts';
   import { tick, type Snippet } from 'svelte';
   import { hostPeople } from './data/approvalRule.ts';
   import { setTheme } from '../lib/theme.ts';
@@ -20,10 +20,10 @@
   import ToastAct from './kit/ToastAct.svelte';
   import UpdBar from './UpdBar.svelte';
   import { typingIn } from '../lib/live.svelte.ts';
-  import { api } from '../lib/api.ts';
-  import { session, hostSignsIn, signIn, actor, viewOnly } from '../lib/session.svelte.ts';
+  import { signOut as endSession } from './data/shell/session.ts';
+  import { session, hostSignsIn, signIn, actor } from '../lib/session.svelte.ts';
   import { installAgentGuard, AGENTS_PROPOSE } from './kit/agentGuard.ts';
-  import { wantOf } from './kit/acting.ts';
+  import { wantOf, may } from './kit/acting.ts';
   import { live } from '../lib/live.svelte.ts';
   import { agtFor, pageSpec, promptOf } from './kit/prompts.ts';
 
@@ -302,7 +302,7 @@
   async function signOut() {
     // a host that signs people in itself (the browser demo) switches who you are: there is no session to end
     if (hostSignsIn()) { signIn(location.hash); return; }
-    try { const next = await api.signOut(); if (/^https?:\/\//i.test(next)) location.assign(next); else location.reload(); }
+    try { const next = await endSession(); if (/^https?:\/\//i.test(next)) location.assign(next); else location.reload(); }
     catch (e) { toast(`Signing out failed: ${(e as Error)?.message || e}`); }
   }
 </script>
@@ -322,7 +322,7 @@
   <div class="top-r">
     <UpdBar />
     <button type="button" class="icon-btn" id="help-btn" aria-haspopup="dialog" aria-label="Help: the glossary and keyboard shortcuts" title="Help: the glossary and keyboard shortcuts" onclick={() => openGlossary()}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 .5c0 1.7-2.5 2-2.5 3.5M12 17h.01"/></svg></button>
- {#if !agent && viewOnly() && user}<span class="pill" id="view-only" role="status" title="You can read every page. A person on the owning team makes each change: each page names them.">You have view-only access</span>{/if}
+ {#if !agent && may({ owner: '\u0000', verb: 'edit' }).ask === 'access-request' && user}<span class="pill" id="view-only" role="status" title="You can read every page. A person on the owning team makes each change: each page names them.">You have view-only access</span>{/if}
     {#if agent}<span class="pill w" id="acting-as" role="status" title={AGENTS_PROPOSE}>Acting as {actor().name} (agent)</span>{/if}
     <button class="who" id="user-btn" type="button" aria-haspopup="menu" aria-expanded={menuOpen} aria-controls="user-menu" aria-busy={user === undefined ? 'true' : undefined} aria-label={user === undefined ? 'Your menu: reading who you are' : undefined} title={user ? `Signed in as ${user.email}` : 'Your menu'} onclick={() => (menuOpen = !menuOpen)}>{#if user === undefined}<i aria-hidden="true" class="who-sk"></i><span aria-hidden="true" class="who-sk"></span>{:else}<i aria-hidden="true">{#if user?.name}{user.name.slice(0, 1).toUpperCase()}{:else}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>{/if}</i><span>{user ? user.name : 'Menu'}</span>{/if}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
     {#if menuOpen}<!-- svelte-ignore a11y_no_noninteractive_element_interactions --><div class="umenu" id="user-menu" role="menu" aria-label="Your menu" tabindex="-1" onkeydown={onmenukey}>

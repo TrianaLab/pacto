@@ -4,7 +4,7 @@ import type { PaletteItem } from './ui.svelte.ts';
 import { BUILD_GOALS as G, doorOf, TRY_WORD, INSTALL_PRODUCER } from './kit/vocab.ts';
 import { GLOSSARY, addDataHref } from './kit/kit.ts';
 import { builderHref } from './kit/doors.ts';
-import { SETI, setWords } from './data/api/settings.ts';
+import { SETI, setWords } from './data/shell/home.ts';
 import { stageOps, opHref, type StageState } from './data/stageOps.ts';
 
 export type Group = { g: string; list: PaletteItem[]; n: number };
@@ -106,7 +106,7 @@ export const PAL_TERMS: PaletteItem[] = GLOSSARY.map((e) => ({ k: 'Term', t: e.t
 
 // the one search rule (kit/match.ts): norm, filler words and where a word matches, shared with every search box
 import { norm, queryWords, atWord, inName } from './kit/match.ts';
-import { teamKey, personHref } from './data/api/identity.ts';
+import { teamKey, personHref } from './data/shell/identity.ts';
 export { norm };
 
 // A question about who did what (#600 M16 phase 3): 'who changed prod yesterday' is the Audit log with Where prod and

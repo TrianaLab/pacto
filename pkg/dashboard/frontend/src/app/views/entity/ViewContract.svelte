@@ -26,17 +26,17 @@
   import AuditSection from '../../kit/AuditSection.svelte';
   import AggDiff from '../changes/AggDiff.svelte';
   import HistorySection from '../changes/HistorySection.svelte';
-  import type { RevisionCompare } from '../../../lib/api.ts';
-  import type { HistoryRead } from '../../data/api/changes.ts';
+  import type { RevisionCompare } from '../../data/shell/types.ts';
+  import type { HistoryRead } from '../../data/shell/entity.ts';
   import OwnerEdit from './OwnerEdit.svelte';
   import { plural, fmt, detailHref, q, withQ, pathOf, asOfText, pageParam, short } from '../../kit/kit.ts';
-  import { kindWord } from '../../data/api/audit.ts';
+  import { kindWord } from '../../data/shell/entity.ts';
   import { promptOf, readinessSpec, envSpec } from '../../kit/prompts.ts';
-  import type { ContractModel } from '../../data/api/entity.ts';
+  import type { ContractModel } from '../../data/shell/entity.ts';
   import { toneSt } from '../../iso/scenes.ts';
   import type { St } from '../../iso/geo.ts';
   import FleetMap from '../../map/FleetMap.svelte';
-  import { scopeQuery } from '../../data/api/home.ts';
+  import { scopeQuery } from '../../data/shell/home.ts';
   let { m }: { m: ContractModel & { cmp?: RevisionCompare; cmpErr?: { a: string; b: string; why: string }; hread?: HistoryRead | null } } = $props();
 
   const p = $derived(q());

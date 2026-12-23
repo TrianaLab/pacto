@@ -4,8 +4,8 @@
 // code stays secondary text. Nothing here invents a version or a range: what the server does not say stays unsaid.
 import { builderHref } from '../../kit/doors.ts';
 import type { FocusNode, FocusSpec } from '../../kit/Focus.svelte';
-import type { ProductAttentionList, ProductNeighborhood } from '../../../lib/api.ts';
-import { FAMILY, FAMILY_TITLE, svcOf, type Family } from '../../data/api/findings.ts';
+import type { ProductAttentionList, ProductNeighborhood } from '../../data/shell/types.ts';
+import { FAMILY, FAMILY_TITLE, svcOf, type Family } from '../../data/shell/home.ts';
 import { plural } from '../../kit/kit.ts';
 import { nextStepOf } from '../../data/fix.ts';
 

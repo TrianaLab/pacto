@@ -2,8 +2,8 @@
 // map answer for the address's grouping and scope, and the attention list the rail and the tiles read, load before the
 // page renders; the node pages of the groups in view load as the map pans and zooms.
 import { page, type Route } from '../../router.ts';
-import { fleetStore as store, fleetMapRead, groupByOf } from '../../data/api/map.ts';
-import { scopeQuery, homeExtra, readAttention, attentionTally } from '../../data/api/home.ts';
+import { fleetStore as store, fleetMapRead, groupByOf } from '../../data/shell/home.ts';
+import { scopeQuery, homeExtra, readAttention, attentionTally } from '../../data/shell/home.ts';
 import { live } from '../../../lib/live.svelte.ts';
 import ViewHome from './ViewHome.svelte';
 

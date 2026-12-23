@@ -4,10 +4,10 @@
   // holding state, with its backup status, linking to the box's own page, where backups are read, run and restored. The
   // section always shows: a service with none says so and offers Add. It has no Restore of its own: the box's page holds it.
   import { untrack } from 'svelte';
-  import { storesOf, boxHref, statusLine, backupFindings, type Store } from '../../data/api/databox.ts';
+  import { storesOf, boxHref, statusLine, backupFindings, type Store } from '../../data/shell/entity.ts';
   import { addDataHref, plural, toneGlyph, detailHref } from '../../kit/kit.ts';
-  import type { Claim } from '../../data/api/entity.ts';
-  import { requestResultHref } from '../../data/api/offerings.ts';
+  import type { Claim } from '../../data/shell/entity.ts';
+  import { requestResultHref } from '../../data/shell/entity.ts';
 
   // add: may the person change the service (Add opens its builder); given: the stores the page already read (null: still
   // reading, 'unread': Pacto could not read them, undefined: read them here); order: its environments in ladder order

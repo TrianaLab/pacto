@@ -5,8 +5,8 @@
   // service): this one with its match, then each child installation it reads (fleet-status) with its services and asOf.
   // A child that does not answer is Unknown as of its last read, never fine. Each child opens its one card in Data sources.
   import { fmt, plural, asOfText } from '../../kit/kit.ts';
-  import type { FleetMapAnswer } from '../../../lib/api.ts';
-  import type { HomeExtra } from '../../data/api/home.ts';
+  import type { FleetMapAnswer } from '../../data/shell/types.ts';
+  import type { HomeExtra } from '../../data/shell/home.ts';
   import { isSpecial } from '../../../lib/fleetMap/lens';
   let { map, name, group, kids = null }: { map: FleetMapAnswer; name: string; group: string; kids?: HomeExtra['installations'] } = $props();
   const doms = $derived(group === 'domain' ? [...(map.groups ?? [])].filter((g) => !isSpecial(g)).sort((a, b) => b.services - a.services).slice(0, 4) : []);

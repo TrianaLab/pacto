@@ -1,18 +1,19 @@
 <script lang="ts">
   // The owner line (#600 M16 phase 4): who owns what the page shows and whether who acts may change it, read from the
-  // session once (lib/session.svelte.ts canChange). An agent reads that agents propose and a person publishes. A person
+  // one permission selector once (kit/acting.ts may, the rule canAct reads). An agent reads that agents propose and a person publishes. A person
   // without the right reads that their changes go to the owner (cold test 12 C19: never 'view only' beside a control that
   // proposes) and asks for the change: each ask is planned and kept as a pending draft
   // (POST /api/block/drafts/ask, through kit/propose.ts), which waits in the Review group of a person who may publish it.
-  import type { BlockChangeBody } from '../../lib/api.ts';
+  import type { BlockChangeBody } from '../data/shell/types.ts';
   import { propose, proposedSaid } from './propose.ts';
-  import { actor, canChange, access } from '../../lib/session.svelte.ts';
+  import { actor } from '../../lib/session.svelte.ts';
+  import { may } from './acting.ts';
   import WhoCan from './WhoCan.svelte';
   import { refusalOf } from '../data/errors.ts';
   import { AGENTS_PROPOSE } from './agentGuard.ts';
   import { claimHead, deciderSaid, isTeamClaim, orList, ownerOnlySaid } from './kit.ts';
   import MenuButton from './MenuButton.svelte';
-  import { teamKey, teamHref } from '../data/api/identity.ts';
+  import { teamKey, teamHref } from '../data/shell/identity.ts';
 
   // change: one change, or a function that plans several at once (Build's unsaved changes bar asks its whole draft)
   export type Ask = { label: string; change: BlockChangeBody | (() => BlockChangeBody[]) };
@@ -27,6 +28,10 @@
   let { owner, asks = [], line = true, claims = [], what = 'it', sm = true, primary = false, onasked, of = '', decides = '', drafts }: { owner: string; drafts?: boolean; asks?: Ask[]; line?: boolean; claims?: string[]; what?: string; sm?: boolean; primary?: boolean; of?: string; decides?: string; onasked?: (said: string, ok: boolean) => void } = $props();
   // the one identity record (data/api/identity.ts, round 3 M6): a team reads one way whatever spelling names it
   const team = $derived(teamKey(owner));
+  // the one answer for who acts on what owner owns (R6-01, RC02): reading (the session not answered yet) and view-only
+  // read alike as no change, the first naming that Pacto is still reading who they are
+  const m = $derived(may({ owner: owner || '\u0000', verb: 'edit', what }));
+  const reading = $derived(m.why.startsWith('Pacto is still'));
   let said = $state('');
   let busy = $state(false);
   async function ask(a: Ask, e?: Event) {
@@ -51,6 +56,6 @@
 <!-- the conflict's sentence is one flex item, so its team links wrap with the words instead of shrinking letter by letter -->
 {#if claims.length > 1 && line}<span class="owner-line more" data-owner-conflict={claims.join(' ')}><span>{claimHead(claims, what)} {#each claims as c, i (c)}{i ? (i === claims.length - 1 ? ' and ' : ', ') : ''}{#if isTeamClaim(c)}<a href={teamHref(c)}>{c}</a>{:else}{c}{/if}{/each}. Ask them to agree.{deciderSaid(team, decides || undefined)}</span></span>{/if}
 {#if actor().agent}{#if line && claims.length < 2}<span class="owner-line more" data-owner={team}>{AGENTS_PROPOSE}</span>{/if}
-{:else if access(owner).may === 'view'}{#if line && claims.length < 2}<span class="owner-line more" data-owner={team} data-view-only>Owned by team {team}. {access(owner).why.startsWith('Pacto is still') ? access(owner).why : 'You have view-only access.'}</span>{/if}{#if asks.length}<WhoCan {owner} />{/if}
-{:else if canChange(owner)}{#if line && claims.length < 2}<span class="owner-line more" data-owner={team}>Owned by team {team}. You can change it.</span>{/if}
+{:else if m.ask === 'access-request' || reading}{#if line && claims.length < 2}<span class="owner-line more" data-owner={team} data-view-only>Owned by team {team}. {reading ? m.why : 'You have view-only access.'}</span>{/if}{#if asks.length}<WhoCan {owner} />{/if}
+{:else if m.allowed}{#if line && claims.length < 2}<span class="owner-line more" data-owner={team}>Owned by team {team}. You can change it.</span>{/if}
 {:else}{#if line && claims.length < 2}<span class="owner-line more" data-owner={team}>{ownerOnlySaid(team, drafts ?? true)}</span>{/if}{#if asks.length === 1}<button type="button" class="btn{primary ? ' primary' : ''}{sm ? ' sm' : ''}" data-ask="1" aria-label={of ? `${asks[0].label} ${of}` : undefined} disabled={busy} title="{asks[0].label}: the {team} team reviews it" onclick={() => ask(asks[0])}>{askSaid}</button>{:else if asks.length}<MenuButton label={askSaid} aria={of ? `${askSaid} ${of}` : undefined} btn="sm" data={{ 'data-ask': '1' }}>{#each asks as a (a.label)}<button type="button" class="ovm-i ovm-ask" disabled={busy} onclick={(e) => ask(a, e)}>Ask to {lc(a.label)}</button>{/each}</MenuButton>{/if}{#if said}<span class="more" role="status">{said}</span>{/if}{/if}

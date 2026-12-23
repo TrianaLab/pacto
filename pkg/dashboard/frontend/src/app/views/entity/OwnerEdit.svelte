@@ -15,7 +15,7 @@
   import EntityPick from '../../kit/EntityPick.svelte';
   import { entityValues } from '../../kit/entities.ts';
   import { W } from '../../kit/words.ts';
-  import { changeBlocked, canChange } from '../../../lib/session.svelte.ts';
+  import { may } from '../../kit/acting.ts';
   import { proposalOf } from '../../kit/propose.ts';
   type Contact = { type: string; value: string; purpose: string };
   type Kind = 'service' | 'offering' | 'golden-path' | 'interface' | 'adapter';
@@ -30,10 +30,10 @@
   // the one ownership rule (builder round 10 C23, cold test 11 B5): who may not change it proposes the change to the
   // owning team (kit/propose.ts), the reason in visible text; only an agent sees it disabled
   const prop = $derived(owner ? proposalOf(owner, `this ${what}`) : null);
-  const blocked = $derived(owner && !prop ? changeBlocked(owner, `this ${what}`) : '');
+  const blocked = $derived(owner && !prop ? (may({ owner, verb: 'own', what: `this ${what}` }).why) : '');
   let t = $state(''), dri = $state(''), s = $state(''), teamOk = $state(true);
   // U04: a pick that takes away the person's own right says so before the plan
-  const lost = $derived(ownerLossWords(`this ${what}`, owner, t.trim(), canChange));
+  const lost = $derived(ownerLossWords(`this ${what}`, owner, t.trim(), (o: string) => may({ owner: o || '\u0000', verb: 'own' }).allowed));
   let cs = $state<Contact[]>([]);
   // the team picker (round 3 W15, RC38): every team Pacto reads is listed before anything is typed, one click picks it
   let teams = $state<string[]>([]);

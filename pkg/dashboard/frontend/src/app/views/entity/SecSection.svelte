@@ -11,7 +11,7 @@
   import { fmt, plural } from '../../kit/kit.ts';
   import { copyText } from '../../ui.svelte.ts';
   import { promptOf, promptCtx } from '../../kit/prompts.ts';
-  import { scanAge } from '../../data/api/vulns.ts';
+  import { scanAge } from '../../data/shell/entity.ts';
   import { SECW } from '../../kit/vocab.ts';
   import PagedList from '../../kit/PagedList.svelte';
   import { localStamp, withQ, q } from '../../kit/kit.ts';
@@ -19,7 +19,7 @@
   import { frame } from '../../data/frame.svelte.ts';
   import Focus, { type FocusSpec } from '../../kit/Focus.svelte';
   import Copyable from '../../kit/Copyable.svelte';
-  import type { Prov, Security } from '../../data/api/entity.ts';
+  import type { Prov, Security } from '../../data/shell/entity.ts';
   let { name, sbom, sec = null, inferred = false }: { name: string; sbom: Prov['sbom']; sec?: Security | null; inferred?: boolean } = $props();
   const SEV = ['critical', 'high', 'medium', 'low', 'unknown'] as const;
   const counts = $derived(sec ? SEV.filter((k) => sec!.open[k]).map((k) => `${fmt(sec!.open[k])} ${k === 'unknown' ? 'of unknown severity' : k}`).join(', ') : '');

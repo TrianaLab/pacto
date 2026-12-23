@@ -6,11 +6,11 @@
   // fleet map's own tally for the address's scope.
   import { fmt, plural, detailHref, withQ, pathOf } from '../../kit/kit.ts';
   import { SCOPE } from '../../kit/scope.ts';
-  import { teamRows, unownedOf } from '../../data/api/home.ts';
+  import { teamRows, unownedOf } from '../../data/shell/home.ts';
   import { attentionCategoryLabel } from '../../../lib/entityLabels';
   import { isSpecial } from '../../../lib/fleetMap/lens';
-  import type { FleetMapAnswer } from '../../../lib/api.ts';
-  import type { HomeExtra } from '../../data/api/home.ts';
+  import type { FleetMapAnswer } from '../../data/shell/types.ts';
+  import type { HomeExtra } from '../../data/shell/home.ts';
   import PagedList from '../../kit/PagedList.svelte';
   let { map, group, clusters, hash = '' }: { map: FleetMapAnswer; group: string; clusters: HomeExtra['clusters']; hash?: string } = $props();
   // teams: eight a page on ?olp=, the most errors first (pagedList over groupRows('team'), the entity pages' PagedList)

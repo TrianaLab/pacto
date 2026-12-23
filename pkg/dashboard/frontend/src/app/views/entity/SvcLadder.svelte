@@ -6,7 +6,7 @@
   import { G, complianceTone, plural } from '../../kit/kit.ts';
   import { ladderRows, type DlvSvc } from '../../iso/scenes.ts';
   import { gatesSaid } from '../../data/verdict.ts';
-  import { runWord } from '../../data/api/delivery.ts';
+  import { runWord } from '../../data/shell/entity.ts';
   // here: the environment the page is about (the Stage page), drawn current
   // title: the section's name; a service page calls it Where it runs (#600 M16 phase 7), each box opening its Stage
   // note: a line under the title, such as a published version no environment runs yet (the service page)
