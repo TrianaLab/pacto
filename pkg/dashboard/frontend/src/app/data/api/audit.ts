@@ -81,8 +81,13 @@ export function audSigOf(e: AuditEvent): [tone: string, word: string] {
 export type ChainObj = { k: string; name: string; reg: string; kind: string; subj: AuditEvent[]; refs: AuditEvent[]; last: string };
 export function chainObjs(events: AuditEvent[]): ChainObj[] {
   const by = new Map<string, ChainObj>();
-  for (const e of [...events].sort((a, b) => a.time.localeCompare(b.time))) {
-    const k = `${e.registry}/${e.repository}|${e.object || ''}`;
+  // R5-16 (RC33): a referrer belongs to the chain of the artifact it refers to (its subject's digest), never to whatever
+  // else shares its repository: one shared repository (the approvals stream) mixed one object's blocks under another
+  const sorted = [...events].sort((a, b) => a.time.localeCompare(b.time));
+  const own = (e: AuditEvent) => `${e.registry}/${e.repository}|${e.object || ''}`;
+  const ofDigest = new Map(sorted.filter((e) => !e.subject).map((e) => [e.digest, own(e)]));
+  for (const e of sorted) {
+    const k = (e.subject && ofDigest.get(e.subject)) || own(e);
     const o = by.get(k) ?? by.set(k, { k, name: e.object || e.repository, reg: `${e.registry}/${e.repository}`, kind: '', subj: [], refs: [], last: '' }).get(k)!;
     (e.subject ? o.refs : o.subj).push(e);
     if (!e.subject && !o.kind) o.kind = kindWord(e.kind);
