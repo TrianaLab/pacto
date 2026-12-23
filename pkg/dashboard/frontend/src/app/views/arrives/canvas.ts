@@ -18,9 +18,11 @@ import { labelOf, unitOf, inSentence, valueWords, type JsonSchema } from '../../
 // a node is a service (new from a start, or one the fleet runs), an offering a service claims (a ghost until one does)
 // or an environment of the platform map
 export type Start =
-  | { k: 'golden-path'; ref: string; gp: string }
+  // doc: the golden path's contract, read once when the start expands it (RC08); every surface reads the draft from it
+  | { k: 'golden-path'; ref: string; gp: string; doc?: Record<string, unknown> }
   | { k: 'scratch' }
-  | { k: 'workload'; workload: string }
+  // observed: the environments Pacto saw the workload running in, read once by a declare start (RC09): it already runs there
+  | { k: 'workload'; workload: string; observed?: string[] }
   | { k: 'repo'; dir: string }
   | { k: 'external'; identity: string }
   | { k: 'existing' };
@@ -273,8 +275,6 @@ export function startBody(n: CNode): Record<string, unknown> | undefined {
     default: return undefined;
   }
 }
-// the reference a golden-path start names: the golden path's entity key as an oci:// reference
-export const gpRef = (g: Pick<Gp, 'key'>) => (g.key.includes('://') ? g.key : 'oci://' + g.key.replace(/^(svc|service|template):/, ''));
 export const isNew = (n: CNode) => n.kind === 'service' && !n.pub && !!n.start && n.start.k !== 'existing';
 
 // The edit one service's edges make: each claimed offering as its configuration (named after the node), each route as an
@@ -442,7 +442,8 @@ export function changeItemsOf(c: Canvas, envs: readonly string[] = [], was: Read
     // a new block is its own step (Add ...): its connection says only that the service uses it (cold test 5, C14)
     if (e.kind === 'claim') return t?.kind === 'offering' && !t.pub && !attachable0(c, e.to) ? `${a} uses ${b}${where}${tail}` : `${a} gets ${what(t)}${attachable0(c, e.to) ? '' : where}${tail}`;
     if (e.kind === 'route') return `${a} is reached through ${b} on its ${e.port} interface${tail}`;
-    if (e.kind === 'dep') return `${a} calls ${b} and restarts when you publish${tail}`;
+    // audit r3 W17: a service this publish creates (a declared workload included) restarts nothing: only a published one does
+    if (e.kind === 'dep') return after || isNew(node(c, e.from) ?? ({} as CNode)) ? `${a} calls ${b}${tail}` : `${a} calls ${b} and restarts when you publish${tail}`;
     return e.to === 'env' ? `${node(c, e.from)?.offering ?? a} becomes available in ${b}${tail}` : `${b} gets ${what(node(c, e.from))}${tail}`;
   };
   // cold test 11 C17: one item per thing the person did. A new block and the connection that adds it are one action (its
@@ -806,7 +807,10 @@ export function toYaml(v: unknown, ind = ''): string {
 // same set
 // made: the files a start generates beside its change (templateFiles), listed after the changes
 export function codeOf(name: string, cs: readonly BlockChangeBody[], made: readonly { name: string; kind: string; text: string }[] = []): { title: string; ref: string; cmd: string; mcp: string; files: { name: string; kind: string; text: string }[] } {
-  const files = [...cs.map((c, i) => ({ name: `${String(i + 1).padStart(2, '0')}-${c.kind}-${c.name ?? 'block'}.yaml`, kind: `${c.kind} change`, text: toYaml(c) })), ...made];
+  // audit r3 W18: what a golden path generates comes first, and its change is named as the service it creates, never as a
+  // golden path named after the service
+  const fname = (c: BlockChangeBody, i: number) => `${String(i + 1).padStart(2, '0')}-${c.kind === 'golden-path' ? `service-${c.name}-from-a-golden-path` : `${c.kind}-${c.name ?? 'block'}`}.yaml`;
+  const files = [...made, ...cs.map((c, i) => ({ name: fname(c, i), kind: c.kind === 'golden-path' ? `creates service ${c.name} from a golden path` : `${c.kind} change`, text: toYaml(c) }))];
   const plans = cs.map((c, i) => `pacto block plan ${c.kind}/${c.name}${c.start ? ` --start '${JSON.stringify(c.start)}'` : ''}${c.edit ? ` --set '${JSON.stringify(c.edit)}'` : ''} -o json > plan-${i + 1}.json`);
   const cmd = cs.length ? [...plans, `pacto block publish ${cs.map((_, i) => `--plan plan-${i + 1}.json`).join(' ')} --change-set <id>`].join('\n') : 'pacto block plan <kind>/<name>';
   // cold test 8 C22: the agent call is the same object as the YAML, laid out to read, never one line cut off
@@ -817,10 +821,17 @@ export function codeOf(name: string, cs: readonly BlockChangeBody[], made: reado
 // RC08 (unified audit round 2 V14), the one golden-path expansion: a new service started from a golden path is drawn
 // with what the template brings (its interfaces and configurations, expanded into the draft once by the start), and the
 // Code view lists the same as the contract the start generates, so the drawing, Code, Review and publish name one set
+// Audit r3 W18: the expansion is the golden path's own contract (doc, read once by the start) with the new service's name,
+// owner and origin, so its interfaces and policies are the template's, never an empty list the drawing could not route.
 export function templateFiles(c: Canvas): { name: string; kind: string; text: string }[] {
   return c.nodes.filter((n) => isNew(n) && n.start?.k === 'golden-path').map((n) => {
-    const gp = (n.start as { gp: string }).gp, cfgs = c.nodes.filter((x) => x.tmpl && ownerOf(c, x.id) === n.id);
-    return { name: `${n.name}/pacto.yaml`, kind: `generated by the golden path ${gp}`, text: toYaml({ service: { name: n.name, ...(n.owner ? { owner: { team: n.owner } } : {}), origin: gp }, interfaces: (n.ports ?? []).map((p) => ({ name: p.name, port: p.port, protocol: p.protocol })), configurations: cfgs.map((x) => ({ name: x.name, offering: x.offering ?? '', ...(x.values && Object.keys(x.values).length ? { values: x.values } : {}) })) }) };
+    const st = n.start as { gp: string; ref: string; doc?: Record<string, unknown> }, d = st.doc ?? {}, cfgs = c.nodes.filter((x) => x.tmpl && ownerOf(c, x.id) === n.id);
+    const was = (d.service ?? {}) as Record<string, unknown>;
+    const { template: _t, version: _v, name: _n, owner: _o, ...keep } = was;
+    const ifs = Array.isArray(d.interfaces) && d.interfaces.length ? d.interfaces : (n.ports ?? []).map((p) => ({ name: p.name, port: p.port, protocol: p.protocol }));
+    const { pactoVersion: _p, service: _s, interfaces: _i, configurations: _c, ...rest } = d;
+    return { name: `${n.name}/pacto.yaml`, kind: `the contract the golden path ${st.gp} generates`, text: toYaml({ service: { name: n.name, ...(n.owner ? { owner: { team: n.owner } } : was.owner ? { owner: was.owner } : {}), ...keep, origin: st.ref || st.gp }, interfaces: ifs,
+      configurations: cfgs.map((x) => ({ name: x.name, offering: x.offering ?? '', ...(x.values && Object.keys(x.values).length ? { values: x.values } : {}) })), ...rest }) };
   });
 }
 
@@ -1286,3 +1297,25 @@ export function standingPick(ids: Iterable<string>, skip: ReadonlySet<string>, t
 // audit r3 W13: what Plan the upgrade asks of the service the builder opens on, in one sentence every door says the same
 export const upgradeSaid = (svc: string, pkg: string, ver?: string, cve?: string | null) =>
   `Plan the upgrade off ${pkg}: bump ${pkg}${ver ? ` to ${ver}` : ''} in ${svc} and rebuild${cve ? `, which fixes ${cve}` : ''}; the next version you publish here carries it through the same gates.`;
+
+// RC09 (audit r3 W17, B2), the one declare expansion: a declare start (data/api/build.ts declareSeed, read once) becomes the
+// service draft every surface reads, the drawing, Code, the agent line, Review and publish: the workload it adopts with
+// the environments it was seen running in, the owner a source proposes, each service it was seen calling as a call, and
+// each dependency the catalog offers (a data store) as an offering it uses, never as a service it calls.
+// isOffering: whether the catalog offers a name; team: the owner when no source proposes one
+export function expandDeclare(c: Canvas, s: { name: string; workload: string; owner: string; deps: readonly string[]; observed: readonly string[] }, isOffering: (n: string) => boolean, team = ''): CNode {
+  addNode(c, { kind: 'service', name: uniqName(c, s.name), start: { k: 'workload', workload: s.workload, observed: [...s.observed] }, owner: s.owner || team || undefined, ports: [] });
+  // read back through the canvas: on a reactive canvas the node pushed is wrapped, and a write to the original is lost
+  const me = c.nodes[c.nodes.length - 1];
+  for (const d of s.deps) {
+    if (isOffering(d)) {
+      const id = `use:${me.name}:${d}`;
+      if (!c.nodes.some((x) => x.id === id)) { c.nodes.push({ id, kind: 'offering', name: d, offering: d, pub: true, values: {} }); c.edges.push({ id: `usec:${me.name}:${d}`, kind: 'claim', from: me.id, to: id, pub: true }); }
+      continue;
+    }
+    const sid = `stage:${d}`;
+    if (!c.nodes.some((x) => x.id === sid)) c.nodes.push({ id: sid, kind: 'service', name: d, start: { k: 'existing' }, pub: true });
+    if (!c.edges.some((e) => e.kind === 'dep' && e.from === me.id && e.to === sid)) c.edges.push({ id: id('e'), kind: 'dep', from: me.id, to: sid });
+  }
+  return me;
+}

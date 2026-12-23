@@ -372,7 +372,14 @@ func (s *Server) draftBase(ctx context.Context, d blockdraft.Draft, p block.Plan
 // revision; one that removes a block, or changes an
 // installation's own document, says what it changes otherwise (changed).
 func (s *Server) planBase(ctx context.Context, c block.Change, p block.Plan, out *BlockPlan) error {
-	if (c.Action != "" && c.Action != block.ActionEdit) || slices.Contains(block.WholeDocumentKinds, p.Kind) {
+	if c.Action != "" && c.Action != block.ActionEdit {
+		return nil
+	}
+	// audit r3 W02 (RC46): a whole document (the platform map, a gate, settings) diffs against its
+	// published document too, so a draft that adds an environment or a gate never reads "changes nothing"
+	if slices.Contains(block.WholeDocumentKinds, p.Kind) {
+		out.Base = s.wholeBase(ctx, p.Kind, cmp.Or(p.Name, c.Name))
+		out.Changes = block.FieldChanges(string(p.Kind), []byte(out.Base), []byte(out.Declarations))
 		return nil
 	}
 	// a new block, started or planned on no published revision (audit r2 V05, RC47: a plan with no
@@ -399,6 +406,26 @@ func (s *Server) planBase(ctx context.Context, c block.Change, p block.Plan, out
 		}
 	}
 	return nil
+}
+
+// wholeBase is the published document of whole-document kind k named name,
+// redacted, "" when none is published (every field the draft sets is new).
+// ponytail: one page of the kind (the kernel's most), newest first; a
+// document past it diffs as new.
+func (s *Server) wholeBase(ctx context.Context, k block.Kind, name string) string {
+	if s.opts.Blocks == nil {
+		return ""
+	}
+	l, err := s.opts.Blocks.List(ctx, block.ListQuery{Kind: k, Limit: 100})
+	if err != nil {
+		return ""
+	}
+	for _, b := range l.Blocks {
+		if b.Name == name {
+			return block.RedactSecrets(string(b.Declarations()))
+		}
+	}
+	return ""
 }
 
 // mayPublishDraft refuses a person who may not publish draft d, the one

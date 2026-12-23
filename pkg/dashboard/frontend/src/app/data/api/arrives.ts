@@ -132,8 +132,12 @@ export const STARTER_SRC: Record<string, string> = {
 };
 // From an interface: each interface the catalog holds with an adapter, as a card; an offering built on it is the same
 // thing on every platform, with the adapter each environment binds picked in Where can teams use it.
+// audit r3 W39: each interface card says what sets it apart (its adapters here and who offers it), never one sentence
+// repeated with only the name changed
+const tail = (a: string) => a.slice(a.lastIndexOf('/') + 1);
+export const ifaceSays = (i: Pick<Iface, 'adapters' | 'offerings'>) => `${plural(i.adapters.length, 'adapter')} here (${i.adapters.slice(0, 2).map(tail).join(', ')}${i.adapters.length > 2 ? ', …' : ''}); ${i.offerings.length ? `offered as ${i.offerings.slice(0, 2).join(', ')}${i.offerings.length > 2 ? ', …' : ''}` : 'not offered yet'}`;
 export const cfIfaces = (ifaces: readonly Iface[] | null): CfPick[] => (ifaces ?? []).filter((i) => i.adapters.length).map((i) => ({
-  src: 'iface', id: i.n, title: `${i.n}${i.v ? ' ' + i.v : ''}`, says: `the same ${i.n} on every platform; you pick the adapter each environment uses`, tag: [i.cat, famLabel(i.fam)].filter(Boolean).join(' · ') || 'interface', start: {}, params: [],
+  src: 'iface', id: i.n, title: `${i.n}${i.v ? ' ' + i.v : ''}`, says: ifaceSays(i), tag: [i.cat, famLabel(i.fam)].filter(Boolean).join(' · ') || 'interface', start: {}, params: [],
 }));
 // A create wizard lists only the choices its own review accepts (builder round 9, B4): each tab of step 1 is the start
 // its pick plans, and a tab whose start the kind's planner does not take (block.KindSpec.Starts, mirrored in
@@ -518,10 +522,49 @@ export type EdDraft = { envs: { id: string; name: string; sel?: string; off?: st
 export type EdErr = [code: string, msg: string];
 const ED_KEY = 'pacto-ladder-draft';
 export const edFrom = (m: NonNullable<PlatformMap>): EdDraft => ({ envs: m.rungs.map((r) => { const doc = docEnv(m, r.name); return { id: r.id, name: r.name, ...(doc ? { doc } : {}) }; }), ladders: m.ladders.map((l) => { const rule = m.rules?.[slugName(l.name)]; return { id: l.id, name: l.name, path: [...l.path], ...(rule ? { rule } : {}) }; }) });
-export function edLoad(m: NonNullable<PlatformMap>): EdDraft {
-  try { const d = JSON.parse(sessionStorage.getItem(ED_KEY) || 'null'); if (Array.isArray(d?.envs) && Array.isArray(d?.ladders)) return d; } catch { /* a draft that does not parse starts over */ }
-  return edFrom(m);
+// Audit r3 W02 (RC46): the draft is stored with the published map it edits (from) and the state already asked for (asked):
+// a draft over a map published again since is re-based keeping every edit (edRebase), the unsaved count is the edits not
+// yet asked (edPending) while the summary diffs the whole draft against what is published (edDiff), and a publish clears
+// it (edSave(null)) while an ask keeps it as the open draft the next ask adds to (edAsked).
+// three keys, the draft itself kept where it always was: the draft, the map it edits and the state already asked for
+type EdRec = { draft: EdDraft; from?: EdDraft; asked?: EdDraft };
+let edBase: EdDraft | null = null; // the published map the page last loaded, which edSave records the draft against
+const ED_FROM = 'pacto-ladder-draft-from', ED_ASKED = 'pacto-ladder-draft-asked';
+const edGet = (k: string): EdDraft | undefined => { try { const d = JSON.parse(sessionStorage.getItem(k) || 'null'); if (Array.isArray(d?.envs) && Array.isArray(d?.ladders)) return d; } catch { /* a draft that does not parse starts over */ } return undefined; };
+const edRead = (): EdRec | null => { const draft = edGet(ED_KEY); return draft ? { draft, from: edGet(ED_FROM), asked: edGet(ED_ASKED) } : null; };
+const edWrite = (r: EdRec | null) => {
+  try {
+    for (const [k, v] of [[ED_KEY, r?.draft], [ED_FROM, r?.from], [ED_ASKED, r?.asked]] as const) { if (v) sessionStorage.setItem(k, JSON.stringify(v)); else sessionStorage.removeItem(k); }
+  } catch { /* storage off: the draft lives for this page */ }
+};
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+// Every edit draft d made on base from, carried onto base to: an environment or ladder it added, changed or deleted keeps
+// that edit, the rest follow to, and the overlays only an edit sets (availability, the lifetime cap, gate blocks) stay.
+export function edRebase(from: EdDraft, d: EdDraft, to: EdDraft): EdDraft {
+  const carry = <T extends { id: string }>(f: T[], x: T[], t: T[]): T[] => [
+    ...t.filter((e) => !(f.some((o) => o.id === e.id) && !x.some((o) => o.id === e.id))).map((e) => { const was = f.find((o) => o.id === e.id), now = x.find((o) => o.id === e.id); return was && now && !same(was, now) ? now : e; }),
+    ...x.filter((e) => !f.some((o) => o.id === e.id) && !t.some((o) => o.id === e.id))];
+  const { envs: _e, ladders: _l, ...over } = d;
+  return { ...over, envs: carry(from.envs, d.envs, to.envs), ladders: carry(from.ladders, d.ladders, to.ladders) };
 }
+export function edLoad(m: NonNullable<PlatformMap>): EdDraft {
+  const to = edFrom(m); edBase = edFrom(m); // its own copy: the page edits what edLoad returns
+  const r = edRead();
+  if (!r) return to;
+  if (!r.from || same(r.from, to)) return r.draft; // a draft saved before its base was recorded is taken as made on this map
+  // published again since: every edit carries over; the open ask was planned on the old map, so the next ask starts it again
+  const draft = edRebase(r.from, r.draft, to);
+  edWrite({ draft, from: to });
+  return draft;
+}
+// The draft's changes not yet asked for: what the unsaved bar counts, each change once (an ask already holds the rest).
+export function edPending(m: NonNullable<PlatformMap>, d: EdDraft): string[] {
+  const a = edRead()?.asked; if (!a) return edDiff(m, d);
+  const held = new Set(edDiff(m, a));
+  return edDiff(m, d).filter((t) => !held.has(t));
+}
+// An ask holds draft d: it stays the draft the next edit and ask build on, with nothing left unsaved.
+export const edAsked = (d: EdDraft) => { const r = edRead(); edWrite({ draft: d, from: r?.from ?? edBase ?? d, asked: d }); };
 // A new ladder in the draft, the + New ladder (Build map and Environments alike): ladder-<n> over the first two
 // steps of the first ladder, followed by a domain rule to fill in. Returns its id.
 export function edNewLadder(x: EdDraft): string {
@@ -533,7 +576,7 @@ export function edNewLadder(x: EdDraft): string {
 // A form edit replaces a hand-edited Code view of the draft: the YAML typed in Build > Advanced
 // (edCode) is the draft's own text until the next form edit, and the one Review and publish plans it.
 const CODE_KEY = 'pacto-ladder-code';
-export const edSave = (d: EdDraft | null) => { try { if (d) sessionStorage.setItem(ED_KEY, JSON.stringify(d)); else sessionStorage.removeItem(ED_KEY); sessionStorage.removeItem(CODE_KEY); } catch { /* storage off: the draft lives for this page */ } };
+export const edSave = (d: EdDraft | null) => { const r = edRead(); edWrite(d ? { draft: d, from: r?.from ?? edBase ?? d, ...(r?.asked ? { asked: r.asked } : {}) } : null); try { sessionStorage.removeItem(CODE_KEY); } catch { /* storage off */ } };
 export const edCode = (): string | null => { try { return sessionStorage.getItem(CODE_KEY); } catch { return null; } };
 export const edSaveCode = (v: string | null) => { try { if (v == null) sessionStorage.removeItem(CODE_KEY); else sessionStorage.setItem(CODE_KEY, v); } catch { /* storage off: the text lives for this page */ } };
 // One offering's availability in one environment, in the shared platform map draft (#600 M15l D10): the Build map's
@@ -780,14 +823,20 @@ export function limitWords(l: Lim | undefined): string {
 // What the draft changes against the read, in words.
 export function edDiff(m: NonNullable<PlatformMap>, d: EdDraft): string[] {
   const out: string[] = []; const nm = (id: string) => d.envs.find((e) => e.id === id)?.name ?? m.rungs.find((r) => r.id === id)?.name ?? id;
-  d.envs.forEach((e) => { const r = m.rungs.find((x) => x.id === e.id); if (!r) out.push(`Add environment ${e.name}`); else if (r.name !== e.name) out.push(`Rename ${r.name} → ${e.name}`); });
+  // one edit, one sentence (audit r3 W02): a new environment put on a ladder says where, and that ladder's path change is
+  // that insert alone, so it is not said again
+  const isNew = (id: string) => !m.rungs.some((r) => r.id === id);
+  const onlyInsert = (l: EdDraft['ladders'][number], o?: NonNullable<PlatformMap>['ladders'][number]) => !!o && l.path.some(isNew) && l.path.filter((p) => !isNew(p)).join() === o.path.join();
+  d.envs.forEach((e) => { const r = m.rungs.find((x) => x.id === e.id);
+    if (!r) { const at = d.ladders.filter((l) => onlyInsert(l, m.ladders.find((x) => x.id === l.id)) && l.path.includes(e.id)).map((l) => { const i = l.path.indexOf(e.id); return ` to ${l.name}${i ? ` after ${nm(l.path[i - 1])}` : ' first'}`; }); out.push(`Add environment ${e.name}${at.join(' and')}`); }
+    else if (r.name !== e.name) out.push(`Rename ${r.name} → ${e.name}`); });
   m.rungs.forEach((r) => { if (!d.envs.some((e) => e.id === r.id)) out.push(`Delete environment ${r.name}`); });
   d.envs.forEach((e) => { if (e.sel) out.push(`${e.name} runs on ${e.sel}`); if (e.off) out.push(`${e.name} runs on the environment offering ${e.off}`);
     (e.place ?? []).forEach((p) => out.push(`Place ${e.name} on cluster ${p.cluster}${p.ns ? `, namespace ${p.ns}` : ''}`)); (e.unplace ?? []).forEach((n) => out.push(`Remove placement ${n}`));
     const r = m.rungs.find((x) => x.id === e.id); if ('doc' in e && JSON.stringify(e.doc?.limits ?? null) !== JSON.stringify((r ? docEnv(m, r.name) : undefined)?.limits ?? null)) out.push(`Limits of ${e.name}: ${limitWords(e.doc?.limits as Lim | undefined)}`); });
   if (d.maxLifetime !== undefined && d.maxLifetime !== ((m.doc?.maxLifetime as string | undefined) ?? '')) out.push(d.maxLifetime ? `Temporary environments run at most ${d.maxLifetime}` : 'Temporary environments run with no cap');
   d.ladders.forEach((l) => { const o = m.ladders.find((x) => x.id === l.id); const path = l.path.map(nm).join(' → ');
-    if (!o) out.push(`Add ladder ${l.name}: ${path}`); else { if (o.name !== l.name) out.push(`Rename ladder ${o.name} → ${l.name}`); if (o.path.join() !== l.path.join()) out.push(`Ladder ${l.name}: ${path}`); }
+    if (!o) out.push(`Add ladder ${l.name}: ${path}`); else { if (o.name !== l.name) out.push(`Rename ladder ${o.name} → ${l.name}`); if (o.path.join() !== l.path.join() && !onlyInsert(l, o)) out.push(`Ladder ${l.name}: ${path}`); }
     const was = o ? m.rules?.[slugName(o.name)] : undefined;
     if (l.rule && (l.rule.k !== was?.k || (l.rule.v ?? '') !== (was?.v ?? ''))) out.push(`${l.name} takes ${l.rule.k === 'default' ? 'everything else' : `${l.rule.k} = ${l.rule.v ?? ''}`}`);
     Object.entries(l.gates ?? {}).forEach(([sg, ts]) => { const [a, b] = sg.split('>'); ts.forEach((t) => out.push(`Gate ${t} on ${l.name}: ${nm(a)} → ${nm(b)}`)); });

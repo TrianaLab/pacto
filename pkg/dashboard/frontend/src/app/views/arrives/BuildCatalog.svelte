@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { GP_IS } from './arrives.ts';
   // #/build/catalog, The catalog door (maintainer, 2026-12-17: Build has three doors). What teams can use, at level 2:
   // the offerings and golden paths your platform publishes, each opening its Build page where it is changed and drilled
   // into (how it is made: its interface, adapter and producer); Offer to teams and Save as a golden path start the one
@@ -55,7 +56,7 @@
   <section class="sec" aria-labelledby="bk-of"><h2 id="bk-of" class="h4">Offerings <span class="more">{offeringCounts(cat).all}</span></h2><p class="more" data-off-counts>{offeringCountSaid(offeringCounts(cat), false)}</p>
     <ul class="cards bk-offs" aria-label="Offerings">{#each offered as o (o.key)}<li class="card bk-off" data-bk-off={o.n}><a href="#/build/offer/{encodeURIComponent(o.n)}"><b>{o.n}</b></a><span class="more">{fromStarter(o) ? `from the ${STARTER_LABEL}` : o.summary || o.src || `published by ${o.pub || 'your platform team'}`}</span><span class="more">Used by {plural(o.consumers, 'service')}</span></li>{:else}<li class="more">No offering yet: Offer to teams starts one.</li>{/each}</ul>
     {#if cat.offTotal > offered.length}<p class="more"><a href="#/offerings">All {plural(cat.offTotal, 'offering')}</a></p>{/if}</section>
-  <section class="sec" id="golden" aria-labelledby="bk-gp"><h2 id="bk-gp" class="h4">Golden paths <span class="more">{golden.length}</span></h2><p class="more">A golden path is a ready service, with the offerings it needs, that new services start from.</p>
+  <section class="sec" id="golden" aria-labelledby="bk-gp"><h2 id="bk-gp" class="h4">Golden paths <span class="more">{golden.length}</span></h2><p class="more" data-gp-is>{GP_IS}</p>
     <ul class="cards bk-gps" aria-label="Golden paths">{#each golden as g (g.key)}{@const B = bundles[g.key]}<li class="card bk-gp" data-bk-gp={g.n}><a href={`#/build/golden-paths/${encodeURIComponent(g.n)}`}><b>{g.n}</b></a>
       <ul class="pe-chips" aria-label="What it bundles">{#each B ?? [] as b (b.dep)}<li class="pe-chip"><a class="apv" href="#/build/offer/{encodeURIComponent(b.offering)}">{b.offering}</a></li>{/each}</ul>{#if B === null}<span class="more">what it bundles is unknown</span>{:else if B && !B.length}<span class="more">bundles nothing yet</span>{/if}</li>{:else}<li class="more">No golden path yet: Save as a golden path starts one.</li>{/each}</ul></section>
   <section class="sec" id="bring-in" aria-labelledby="bk-bi"><h2 id="bk-bi" class="h4">Bring in what you already run</h2>

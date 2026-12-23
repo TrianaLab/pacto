@@ -81,7 +81,7 @@ func blockPreview(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode
 			if err == nil && len(p.NeedsPerson) > 0 {
 				err = refusal.New(p.NeedsPerson[0], "preview", "the preview of "+p.Name+" needs a person: "+prepareDecision(p, true))
 			}
-			url = cmp.Or(url, appURL(p))
+			url = cmp.Or(url, appURL(p, block.PreviewEnvironment(c.Preview)))
 			return p, err
 		}, firstFailure(b.publishDraft(ctx, approval), &failed))
 	if err != nil {
@@ -167,15 +167,16 @@ func planFlags(n int) string {
 	return strings.Join(files, " ")
 }
 
-// appURL is the address the first route of plan p's contract serves, empty
-// when it declares none.
-func appURL(p block.Plan) string {
+// appURL is the address the first route of plan p's contract serves in
+// preview environment env (its own, fleet.PreviewRouteURL), empty when it
+// declares none.
+func appURL(p block.Plan, env string) string {
 	c, err := contract.Parse(bytes.NewReader(p.Declarations))
 	if err != nil {
 		return ""
 	}
 	for _, cfg := range c.Configurations {
-		if u := fleet.RouteURL(cfg.Values); u != "" {
+		if u := fleet.PreviewRouteURL(env, cfg.Values); u != "" {
 			return u
 		}
 	}

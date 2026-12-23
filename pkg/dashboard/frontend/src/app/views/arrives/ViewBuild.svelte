@@ -6,6 +6,7 @@
   // lists every block and the code. Sidebar Build always opens here (cold test 3, C13). Each card ends on an Open button,
   // so it reads as something to click (cold test 11 C15).
   import PageHeader from '../../PageHeader.svelte';
+  import { builderHref } from './arrives.ts';
   import PendingDrafts from '../../kit/PendingDrafts.svelte';
   import MapReview from './MapReview.svelte';
   import Metrics from '../../kit/Metrics.svelte';
@@ -50,7 +51,7 @@
   // reached two ways; the builder opens already pointed at the task
   const G = (k: string) => BUILD_GOALS[k][1];
   const QUICK: Record<string, [string, string][]> = {
-    service: [['Start a new service', G('service')], ['Add a database to a service', '#/build/service?find=database'], ['Let an agent act', G('agent')]],
+    service: [['Start a new service', G('service')], ['Add a database to a service', builderHref({ find: 'database' })], ['Let an agent act', G('agent')]],
     platform: [['Add an environment', G('environment')], ['Put a gate before prod', G('gate')], ['Connect a data source', G('source')]],
     catalog: [['Offer something to teams', G('offer')], ['Combine blocks into a golden path', G('golden-path')], ['Import an adapter', G('adapter')]],
   };

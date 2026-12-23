@@ -93,3 +93,64 @@ it('lists no Build address twice in one palette group, whatever is typed', async
     }
   }
 });
+
+// RC25 (audit r3 W33, B1): every builder door is built by the one registry (kit/doors.ts builderHref). The class detector:
+// a builder address written by hand anywhere in the dashboard's source (every lane's), outside the registry, fails here,
+// so a new door cannot skip the intent and origin.
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { builderHref, builderOrigin, builderNavPath, BUILDER_ORIGINS } from '../../kit/doors.ts';
+const SRC = join(__dirname, '../../..');
+const srcFiles = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? (e.name === 'generated' ? [] : srcFiles(join(d, e.name))) : /\.(ts|svelte)$/.test(e.name) && !/\.test\.ts$/.test(e.name) ? [join(d, e.name)] : []));
+// a builder address: the new-service builder's path, or a service's Edit (?edit=1 / { edit: '1' } next to a service address)
+const BUILDER_LIT = /['"`]#\/build\/service|#\/services\/[^'"`]*[?&]edit=1|services\/[^)]*\{ ?edit: '1'|\{ edit: '1'(?![^}]*step)/;
+
+it('builds every builder address through builderHref, in every source file', () => {
+  const bad: string[] = [];
+  for (const f of srcFiles(SRC)) {
+    const rel = relative(SRC, f).split('\\').join('/');
+    if (rel === 'app/kit/doors.ts') continue;
+    readFileSync(f, 'utf8').split('\n').forEach((l, i) => {
+      // the old addresses' redirect table names a path, never a door ([/^\/build\/service\/…/, '/services/$1?edit=1'])
+      if (/^\s*\[\/\^/.test(l) || /^\s*\/\//.test(l)) return;
+      if (BUILDER_LIT.test(l)) bad.push(`${rel}:${i + 1}: ${l.trim().slice(0, 120)}`);
+    });
+  }
+  expect(bad).toEqual([]);
+});
+
+// every registered door opens the builder on its intent, keeps it in the address and names the origin it returns to
+const DOORS: [string, Parameters<typeof builderHref>[0], Parameters<typeof builderHref>[1], string][] = [
+  ['New service (sidebar)', {}, undefined, 'Build'],
+  ['Add a database (Build)', { find: 'database' }, undefined, 'Build'],
+  ['Request on Offerings', { add: 'postgresql' }, 'offerings', 'Offerings'],
+  ['Start from a golden path', { gp: 'http-service' }, 'offerings', 'Offerings'],
+  ['Describe it in a contract', { adopt: 'billing/Deployment/legacy-billing', name: 'legacy-billing', declare: '1' }, 'service:legacy-billing', 'legacy-billing'],
+  ['Change a service', { svc: 'payments' }, undefined, 'payments'],
+  ['Try a change first', { svc: 'payments', try: '1' }, undefined, 'payments'],
+  ['Plan the upgrade', { svc: 'payments', upgrade: 'openssl@3.0.14', cve: 'CVE-1' }, 'vulnerabilities', 'payments'],
+  ['Add a backup', { svc: 'payments', env: 'prod', focus: 'db', field: 'backupBucket' }, undefined, 'payments'],
+];
+it.each(DOORS)('opens the builder on its intent and returns to its origin: %s', (_, intent, origin, back) => {
+  const h = builderHref(intent, origin);
+  const r = route(h);
+  expect(r.kind, h).toBe('area');
+  const q = new URLSearchParams(h.split('?')[1] ?? '');
+  const { svc, ...rest } = intent ?? {};
+  for (const [k, v] of Object.entries(rest)) expect(q.get(k), `${h} keeps ${k}`).toBe(v);
+  if (svc) { expect(h.startsWith(`#/services/${svc}?edit=1`)).toBe(true); expect(builderOrigin(q.get('from'), svc)[0]).toBe(back); }
+  else { expect(h.startsWith('#/build/service')).toBe(true); expect(builderOrigin(q.get('from'))[0]).toBe(back); }
+});
+it('marks the origin\'s section in the sidebar, New service only for its own door', () => {
+  expect(builderNavPath(builderHref())).toBe('');
+  expect(builderNavPath(builderHref({ gp: 'x' }, 'offerings'))).toBe('/offerings');
+  expect(builderNavPath(builderHref({ adopt: 'x', declare: '1' }, 'service:x'))).toBe('/services/x');
+  for (const k of Object.keys(BUILDER_ORIGINS)) expect(builderOrigin(k)[1]).toBe(BUILDER_ORIGINS[k as keyof typeof BUILDER_ORIGINS][1]);
+});
+// W17: the old Declare this service address keeps the declare intent and its origin
+it('keeps ?declare=1 as the declare intent (W17)', () => {
+  const r = route('#/services/legacy-billing?declare=1');
+  expect(r.kind).toBe('redirect');
+  const to = (r as { to: string }).to, q = new URLSearchParams(to.split('?')[1]);
+  expect([q.get('adopt'), q.get('declare'), q.get('from')]).toEqual(['legacy-billing', '1', 'service:legacy-billing']);
+});

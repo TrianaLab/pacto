@@ -19,7 +19,7 @@
   import AvailEdit from './AvailEdit.svelte';
   import Declare from '../../kit/Declare.svelte';
   import EntityPick from '../../kit/EntityPick.svelte';
-  import { plural, fmt, andList, q, localTime } from '../../kit/kit.ts';
+  import { plural, fmt, orList, q, localTime } from '../../kit/kit.ts';
   import { personLine } from '../../data/errors.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { actor, PLATFORM } from '../../../lib/session.svelte.ts';
@@ -174,7 +174,9 @@
     steps: ['Ask what teams need and where it should run.', 'Look for a chart or package that already exists (pacto_block_list).', 'Draft the offering and show what one request creates; stop before publishing.'] }));
   // cfSpec: the whole draft, for an agent
   // what each tab offers, in step 1's one line
-  const TAB_SAYS = $derived<Record<string, string>>({ found: k === 'offer' ? 'what Pacto found running' : 'a template Pacto found', starter: 'a starter', iface: 'an interface', own: 'point to your own' });
+  const TAB_SAYS = $derived<Record<string, string>>({ found: k === 'offer' ? 'something Pacto found running' : 'a template Pacto found', starter: 'a starter', iface: 'an interface' });
+  // audit r3 W39: one sentence that reads: the picks joined with or, then pointing to your own as its own clause
+  const pickSay = $derived(`Pick ${orList(tabs.filter((t) => t !== 'own').map((t) => TAB_SAYS[t]))}${tabs.includes('own') ? ', or point to your own' : ''}.`);
   const kw = $derived(k === 'golden-path' ? 'golden path' : k === 'offer' ? 'offering' : kind);
   const spec = $derived(promptOf({ kind: `${kw} (draft)`, name: d.name || '(unnamed)', goal: `Create the ${kw} ${d.name || '(unnamed)'} in Pacto exactly as drafted below`,
     ev: [`Context: step ${at} of 4 (${CF_STEPS[at - 1] ?? 'Done'})`, `Draft:\n${cfYaml(d, plan?.declarations).split('\n').map((l) => '  ' + l).join('\n')}`], cmd: `pacto block plan ${kind}/${nm}`, mcp: 'pacto_block_plan, then pacto_block_publish',
@@ -204,7 +206,7 @@
 
 <!-- agent access is Settings' (flow audit C2: one agent-access path), so its flow reads as a page of Settings > Agents;
      every other flow's crumb is the door it sits behind, with its level -->
-<Crumb parts={k === 'agent' ? [['Settings', '#/settings'], ['Agents', '#/settings/agents'], [label]] : [['Build', '#/build'], [door.t, door.h], [label]]} level={k === 'agent' ? undefined : k === 'offer' || k === 'golden-path' ? 2 : 'platform'} /><PageHeader title={label} code={code ?? other?.code ?? null} ask={other?.spec ?? spec} />
+<Crumb parts={k === 'agent' ? [['Settings', '#/settings'], ['Agents', '#/settings/agents'], [label]] : [['Build', '#/build'], [door.t, door.h], [label]]} level={k === 'agent' ? undefined : k === 'offer' ? 'offering' : k === 'golden-path' ? 'golden-path' : 'platform'} /><PageHeader title={label} code={code ?? other?.code ?? null} ask={other?.spec ?? spec} />
 <p class="visually-hidden" aria-live="polite" id="cf-live">{published ? 'Published' : `Step ${at} of 4, ${CF_STEPS[at - 1]}`}</p>
 <div class="cf-wrap"><div class="cf cf-form" data-cfstep={published ? 5 : at} data-cfdeclared={taken == null ? undefined : String(taken)}>
 {#if published}
@@ -217,7 +219,7 @@
   {#if !builds}
     <CfOther goal="agent" {kind} step={at} {map} bind:rail={other} />
   {:else if at === 1}
-    <h2 id="cf-h" tabindex="-1">{k === 'offer' ? 'What do you want to offer?' : 'What should a new service start from?'}</h2><p class="more">Pick {andList(tabs.map((t) => TAB_SAYS[t]))}.</p>
+    <h2 id="cf-h" tabindex="-1">{k === 'offer' ? 'What do you want to offer?' : 'What should a new service start from?'}</h2><p class="more" data-cf-picksay>{pickSay}</p>
     {#if d.pick}<section class="cf-picked" aria-labelledby="cf-ph"><h3 class="h4" id="cf-ph" tabindex="-1">{d.pick.id} <span class="more">picked</span></h3>{#if d.pick.src === 'run'}<p class="callout info">Pacto will adopt {d.pick.id} as it runs today: nothing restarts, current values become the defaults.</p>{/if}
       <label class="fld"><span>Name teams see</span><input data-cff="name" bind:value={d.name} oninput={() => (touched.name = true)} autocomplete="off" spellcheck="false" aria-describedby="cf-e-name" aria-invalid={fe('name') ? 'true' : undefined}><small data-cfstat="name">{errs.some((e) => e.f === 'name') || taken !== false ? '' : '✓ free in the catalog'}</small></label>{@render ferr('name')}{#if taken}<p class="more"><a href={k === 'offer' ? `#/build/offer/${encodeURIComponent(d.name)}` : `#/build/golden-paths/${encodeURIComponent(d.name)}`} data-cfedit="1">Open {d.name} in Build and change it there</a></p>{/if}</section>{/if}
     <div class="cf-tabs" role="tablist" aria-label="Start from">

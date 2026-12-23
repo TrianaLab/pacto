@@ -25,7 +25,7 @@ vi.mock('../../../lib/api.ts', async (importOriginal) => ({ ...(await importOrig
 import { setValuesOf, setShow, setYaml, valueAt, diffOf, versionOf, fieldMap, restOf, SETI, SETG, type SetDecl } from './settings.ts';
 import SCHEMA from '../../../../../../block/schema/settings.schema.json';
 const SETG_N = SETG.length;
-import { onSteps, cfGoalHref, ladderChange, STARTER, cfStarters, starterGroups, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, stepOf, goalOf, mapOf, mapYaml, mapDoc, availOf, rulesOf, gateBlocksOf, followsWords, selMatch, cfFound, cfAcceptHref, cfChartPick, releasesOf, cfErrs, cfNew, cfIfaces, cfChange, cfYaml, cfTabs, cfStepOf, cfOwnPick, starterNote, edRenameEnv, edRunsOn, edPlacements, type EdDraft, edRetireEnv, edDeleteEnv, edAddEnv, reposOf, splitOfferings, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap, edDropGate, gateEdit } from './arrives.ts';
+import { onSteps, cfGoalHref, ladderChange, STARTER, cfStarters, starterGroups, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, stepOf, goalOf, mapOf, mapYaml, mapDoc, availOf, rulesOf, gateBlocksOf, followsWords, selMatch, cfFound, cfAcceptHref, cfChartPick, releasesOf, cfErrs, cfNew, cfIfaces, cfChange, cfYaml, cfTabs, cfStepOf, cfOwnPick, starterNote, edRenameEnv, edRunsOn, edPlacements, type EdDraft, edRetireEnv, edDeleteEnv, edAddEnv, reposOf, splitOfferings, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap, edDropGate, gateEdit, edLoad, edSave, edAsked, edPending, edRebase } from './arrives.ts';
 import { ApiError } from '../../../lib/api.ts';
 import BLOCK_STARTS from '../../../lib/generated/block-starts.json';
 import { ui } from '../../ui.svelte.ts';
@@ -759,7 +759,7 @@ describe('the arrives-with routes (M10)', () => {
     const gp = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=golden-path&step=1'), cat: CAT, releases: [], teams: [] } });
     flushSync();
     expect([...document.body.querySelectorAll('[data-cftab]')].map((x) => x.getAttribute('data-cftab'))).toEqual(['found', 'own']);
-    expect(document.body.querySelector('#cf-h + p')?.textContent).toBe('Pick a template Pacto found and point to your own.');
+    expect(document.body.querySelector('#cf-h + p')?.textContent).toBe('Pick a template Pacto found, or point to your own.'); // audit r3 W39: a sentence that reads
     unmount(gp); sessionStorage.clear();
     sessionStorage.setItem('pacto-cf', JSON.stringify({ ...cfNew('golden-path'), name: 'springboot', owner: 'payments', pick: cfFound('golden-path', CAT as never)[0] }));
     api.blockPlan.mockRejectedValue(Object.assign(new ApiError(422, 'the demo plans a golden path only from a template your catalog holds, as start inferred', 'TemplateNotFound'), { path: 'start' }));
@@ -829,6 +829,10 @@ describe('the arrives-with routes (M10)', () => {
   it('builds an offering from an interface: the interface pinned and the adapter each environment binds, as pacto block plan --implements --set (13b-2)', () => {
     const picks = cfIfaces([{ n: 'queue', key: 'queue', v: '1.0.0', cat: 'messaging', fam: 'queue', adapters: ['catalog/queue-nats-jetstream'], offerings: ['queue'] }, { n: 'lonely', key: 'l', v: '', cat: '', fam: '', adapters: [], offerings: [] }]);
     expect(picks.map((p) => [p.src, p.id, p.tag])).toEqual([['iface', 'queue', 'messaging · queue']]);
+    // audit r3 W39 detector: interface cards never repeat one description with only the name changed
+    expect(picks[0].says).toBe('1 adapter here (queue-nats-jetstream); offered as queue');
+    const many = cfIfaces(Array.from({ length: 17 }, (_, i) => ({ n: `i${i}`, key: `i${i}`, v: '', cat: '', fam: '', adapters: [`a/x${i}`], offerings: [] })));
+    expect(new Set(many.map((p) => p.says.replaceAll(p.id, ''))).size, 'each says what sets it apart').toBe(17);
     const d = { ...cfNew('offer'), pick: picks[0], name: 'orders-queue', owner: 'platform', ifaceRef: 'oci://r/interfaces/queue@sha256:a' };
     expect(cfErrs(d).map((e) => [e.step, e.code]), 'every environment needs an adapter').toEqual([[3, 'SlotRequired']]);
     const done = { ...d, adapters: { '': 'oci://r/adapters/queue/nats@sha256:b', prod: 'oci://r/adapters/queue/nats@sha256:b', test: '' } };
@@ -1025,5 +1029,41 @@ describe('one environment editor (#600 M15i)', () => {
       unmount(app);
       document.body.innerHTML = '';
     }
+  });
+});
+
+// Audit r3 W02 (RC46): the platform map draft is keyed to the published map it edits. One edit is one unsaved change, an
+// ask keeps the draft as the open one the next ask adds to (nothing dropped, nothing counted twice), a map published
+// again since re-bases every edit, and a publish clears it.
+describe('the platform map draft store (W02, RC46)', () => {
+  beforeEach(() => sessionStorage.clear());
+  const base = () => mapOf({ ...ENV, environmentNames: ['dev', 'test', 'prod'], ladders: [{ ...ENV.ladders[0], stations: ['dev', 'test', 'prod'] }], ...meta } as never);
+  const insert = (d: EdDraft, id: string, after: string) => { d.envs.push({ id, name: id }); const l = d.ladders[0]; l.path.splice(l.path.indexOf(after) + 1, 0, id); };
+
+  it('says one edit once, counts only what is not asked yet and adds the next ask to the open draft', () => {
+    const m = base();
+    const d = edLoad(m);
+    insert(d, 'new-1', 'test'); edSave(d);
+    expect(edDiff(m, d)).toEqual(['Add environment new-1 to web after test']);
+    expect(edPending(m, d)).toHaveLength(1);
+    edAsked(d);
+    const again = edLoad(m);
+    expect(again.envs.map((e) => e.id)).toContain('new-1'); // the asked environment stays: the page never focuses a missing one
+    expect(edPending(m, again)).toEqual([]);
+    insert(again, 'new-2', 'new-1'); edSave(again);
+    expect(edPending(m, again)).toEqual(['Add environment new-2 to web after new-1']);
+    expect(edDiff(m, again)).toHaveLength(2); // the second ask's summary holds both
+    edSave(null);
+    expect(edLoad(m).envs.map((e) => e.id)).not.toContain('new-1');
+  });
+
+  it('re-bases every edit onto a map published again since', () => {
+    const m = base();
+    const d = edLoad(m); insert(d, 'new-1', 'test'); d.envs = d.envs.filter((e) => e.id !== 'dev'); d.ladders[0].path = d.ladders[0].path.filter((p) => p !== 'dev'); edSave(d);
+    const moved = mapOf({ ...ENV, environmentNames: ['dev', 'test', 'prod', 'qa'], ladders: [{ ...ENV.ladders[0], stations: ['dev', 'test', 'prod'] }, { ...ENV.ladders[0], id: 'data', name: 'data', stations: ['qa', 'prod'], segments: [] }], ...meta } as never);
+    const r = edLoad(moved);
+    expect(r.envs.map((e) => e.id).sort()).toEqual(['new-1', 'prod', 'qa', 'test']);
+    expect(r.ladders.map((l) => l.path)).toEqual([['test', 'new-1', 'prod'], ['qa', 'prod']]); // the new ladder follows the map
+    expect(edRebase(edLoad(moved), edLoad(moved), edLoad(moved))).toEqual(edLoad(moved)); // nothing edited, nothing moves
   });
 });

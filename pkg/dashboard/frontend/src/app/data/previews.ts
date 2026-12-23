@@ -20,6 +20,10 @@ export type KeptPreview = {
   runs?: string[];
 };
 
+// audit r3 W07 (RC17): a preview's prerelease (1.9.0-preview.afcfc110) is never a version a page names: the release it
+// tries is (1.9.0), the one rule every label, plate and sentence reads
+export const releaseOf = (v: string) => (v.includes('-preview.') ? v.slice(0, v.indexOf('-preview.')) : v);
+
 const KEY = 'pacto-previews';
 const read = (): KeptPreview[] => { try { const v = JSON.parse(localStorage.getItem(KEY) || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? Object.values(v) : []; } catch { return []; } };
 const write = (v: KeptPreview[]) => { try { if (v.length) localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(v.map((p) => [p.service, p])))); else localStorage.removeItem(KEY); } catch { /* storage off: the preview lives for this page */ } };
@@ -122,7 +126,7 @@ export function previewStatus(st: PState | null): PreviewStatus {
 // a reload, the builder and the service page say the same.
 export function previewPublished(st: PState | null, service: string, newest: string | undefined): string {
   const v = st?.boxes?.find((b) => b.kind === 'service' && b.service === service)?.version ?? '';
-  const base = v.includes('-preview.') ? v.slice(0, v.indexOf('-preview.')) : '';
+  const base = v.includes('-preview.') ? releaseOf(v) : '';
   return base && base === newest ? base : '';
 }
 

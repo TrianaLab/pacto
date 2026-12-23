@@ -20,6 +20,7 @@ const { viewAt } = await import('../../testdata/pages.ts');
 const { route } = await import('../../router.ts');
 const { default: CanonEdit } = await import('../arrives/CanonEdit.svelte');
 import type { Catalog, Off } from '../../data/api/offerings.ts';
+import { GP_IS } from '../arrives/arrives.ts';
 const { shapeOf, requestEdit, inputSchemaOf } = await import('../../data/api/offerings.ts');
 
 const settle = async () => { for (let i = 0; i < 6; i++) { await new Promise((r) => setTimeout(r)); await tick(); } flushSync(); };
@@ -52,7 +53,7 @@ describe('the catalog pages', () => {
     show('#/offerings', { catalog: { ...cat, offerings: [...cat.offerings, off({ n: 'kafka', key: 'kafka', owner: 'streaming', requestable: false })] }, mine: new Set(['gifts']) });
     const cards = [...document.querySelectorAll('.offcards article')];
     expect(cards.map((a) => a.querySelector('h3 a')?.textContent)).toEqual(['postgresql']);
-    expect([...cards[0].querySelectorAll('.actions a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Request', '#/build/service?add=postgresql']]);
+    expect([...cards[0].querySelectorAll('.actions a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Request', '#/build/service?add=postgresql&from=offerings']]);
     expect(cards[0].querySelector('[data-used-by]')?.textContent).toBe('Run by team platform · Used by 8');
     expect(document.querySelector('.shape .opt.def')?.textContent).toBe('small');
     const fold = document.querySelector('[data-not-available]')!;
@@ -118,7 +119,7 @@ describe('the catalog pages', () => {
     const no = Array.from({ length: 100 }, (_, i) => off({ n: `no-${i}`, key: `no-${i}`, requestable: false }));
     show('#/offerings', { catalog: { ...cat, offerings: [...no, cat.offerings[1]], offTotal: 300, inferredOff: 1, req: { offerings: [off({}), off({ n: 'redis', key: 'redis' })], total: 2 } } });
     expect(document.querySelectorAll('.offcards > article')).toHaveLength(2);
-    expect(document.querySelector('.pager')).toBeNull();
+    expect(document.querySelector('.pager:not([data-key="nap"])'), 'no pager of cards; the fold pages its own rows (audit r3 W31)').toBeNull();
     expect(document.querySelector('[data-not-available] summary')?.textContent).toBe('Not available to you (298), and 1 Pacto found running');
     expect(document.querySelector('[data-not-available-more]')?.textContent).toBe('and 198 more of the 300 offerings declared');
     // the rest opens a list, never a command (flow audit B8)
@@ -138,8 +139,8 @@ describe('the catalog pages', () => {
 
   it('Start a new service: each golden path with Start from it opening Build a service with it picked (D2), the found ones left to Build (M16 phase 10)', () => {
     show('#/offerings?tab=start', { catalog: { ...cat, golden: [...cat.golden, { n: 'agent-service', key: 'agent-service', v: '', prov: 'declared', pub: 'platform', sig: '', created: 0, shape: 'agent' }, { n: 'springboot', key: 't', v: '', prov: 'inferred', pub: 'Backstage', sig: '', created: 0 }] } });
-    expect(document.body.textContent).toContain('A golden path is a template for starting a new service.');
-    expect([...document.querySelectorAll('.gpcards .actions a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Start from it', '#/build/service?gp=http-service'], ['Start from it', '#/build/service?gp=agent-service']]);
+    expect(document.body.textContent).toContain(GP_IS); // audit r3 W18: the one definition
+    expect([...document.querySelectorAll('.gpcards .actions a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Start from it', '#/build/service?gp=http-service&from=offerings'], ['Start from it', '#/build/service?gp=agent-service&from=offerings']]);
     expect([...document.querySelectorAll('.gpcards > article.ocard [data-model]')].map((m) => m.getAttribute('data-model')), 'the same card, led by the shape of the service it starts, the generic path where its row names none').toEqual(['golden-path', 'golden-path-agent']);
   });
 
@@ -322,7 +323,9 @@ describe('the catalog pages', () => {
       await settle();
       const trail = [...document.querySelectorAll('.crumb a, .crumb span[aria-current]')].map((x) => x.textContent ?? '');
       seen.push([trail, document.querySelector('.crumb [data-bk-level]')?.textContent ?? null, document.querySelector('[data-cb-stepdown]')?.textContent ?? '', document.querySelector('[data-cb-stepdown-go]')?.getAttribute('href') ?? null]);
-      if (lv > 2) expect(document.querySelector(`[data-lv-part="${lv}"]`)?.classList.contains('lv-on'), `level ${lv} marks its part`).toBe(true);
+      // audit r3 W22: the interface level is a view of its own (what teams fill), the levels below mark their part
+      if (lv === 3) expect(document.querySelector('[data-lv-view="interface"] [data-iface-fields]'), 'level 3 is its own view').not.toBeNull();
+      if (lv > 3) expect(document.querySelector(`[data-lv-part="${lv}"]`)?.classList.contains('lv-on'), `level ${lv} marks its part`).toBe(true);
       if (lv === 4) expect(document.querySelector<HTMLDetailsElement>('[data-impl-adapters] details')?.open, 'the adapter opens its detail').toBe(true);
       expect(document.body.textContent, 'no level number').not.toMatch(/Level \d/);
       unmount(app!); app = undefined; document.body.innerHTML = '';
@@ -442,7 +445,7 @@ describe('the catalog pages', () => {
     // how a developer uses it stands in the rail beside the model, never under it
     expect(document.querySelector('.todo-wrap > #todo-rail [data-rail-acts] .gp-use h2')?.textContent).toBe('How a developer uses it');
     expect([...document.querySelectorAll('.ph-actions .btn')].map((b) => b.textContent?.trim())).toEqual(['Edit in Build', 'Start from it', '{ } Code']);
-    expect(document.querySelector('[data-gp-start]')?.getAttribute('href'), 'Start from it opens Build a service with it picked (D2)').toBe('#/build/service?gp=http-service');
+    expect(document.querySelector('[data-gp-start]')?.getAttribute('href'), 'Start from it opens Build a service with it picked (D2)').toBe('#/build/service?gp=http-service&from=offerings');
     expect(document.querySelector('[data-del], [data-owedit]')).toBeNull();
     unmount(app!); app = undefined; document.body.innerHTML = '';
     show('#/build/golden-paths/http-service', { gp: g });
@@ -453,7 +456,7 @@ describe('the catalog pages', () => {
     expect([...document.querySelectorAll('.ph-more .ovm-i')].map((b) => b.textContent?.trim())).toEqual(['Change owner', 'Retire golden path', 'Delete golden path']);
     expect(document.querySelector('.gp-use pre')?.textContent).toBe('pacto init <name> --from oci://r/http-service');
     expect(document.querySelector('.fig2 .fa')?.textContent).toContain('1 service was created from it');
-    expect(document.querySelector('.ph + .builtby + .purpose')?.textContent).toBe('A golden path and what came from it.');
+    expect(document.querySelector('.ph + .builtby + .purpose')?.textContent).toMatch(new RegExp('^' + GP_IS.replace(/[.]/g, '[.]'))); // audit r3 W18: the one definition
   });
 
 });

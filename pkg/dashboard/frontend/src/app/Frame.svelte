@@ -10,7 +10,8 @@
   import Waiting from './kit/Waiting.svelte';
   import { ui, nav, prompts, palette, copyText, openSearch, closeSearch, closeDialog, openDialog, navKey, pathOf, toast, toastLive, clearToast, nextAction, themeOf, THEME_KEY, type AgentTool, type PromptSpec, type SignInReq } from './ui.svelte.ts';
   import Dialog from './Dialog.svelte';
-  import { leaveAsk, foldsNav } from './router.ts';
+  import { leaveAsk } from './router.ts';
+  import { builderHref, builderNavPath, builderFolds } from './kit/doors.ts';
   // the palette loads when it opens (Ctrl K, the search box): it stays out of the first load's budget
   const Palette = () => import('./Palette.svelte');
   import GlossaryDialog from './GlossaryDialog.svelte';
@@ -50,7 +51,9 @@
   const agent = $derived(actor().agent);
   $effect(() => { if (agent) return installAgentGuard(document.body); });
   // R18-34: the new-service builder is the New service door's page, not Build's: its sidebar item is the one marked
-  const current = $derived(overview ? 'home' : /^\/?build\/service\/?$/.test(path) ? 'new-service' : navKey(path));
+  // audit r3 W33 (RC25): a door that names its origin (from=offerings) keeps that section marked, so the builder opened from
+  // Offerings never marks New service
+  const current = $derived(overview ? 'home' : /^\/?build\/service\/?$/.test(path) ? (void path, ((o) => (o ? navKey(o) : 'new-service'))(builderNavPath(location.hash))) : navKey(path));
   // the sidebar marks the section a page sits in (cold test 2, M8): page on the section's own page, true on a page inside
   // it (a service under Home, a Stage under Delivery), drawn apart so Home never reads as the page you are on
   const atRoot = $derived(overview || (() => { const g = path.split('/').filter(Boolean); return !g.length || (g.length === 1 && g[0] === current) || current === 'new-service'; })());
@@ -77,11 +80,10 @@
   // Sidebar collapses to icons: remembered, collapsed by default below 1180px, "[" toggles it.
   const navPref = () => { const s = localStorage.getItem('pacto-nav'); return s ? s === 'c' : innerWidth < 1180; };
   let navC = $state(navPref());
-  // the builder is the whole page: below FOLD_W (router.ts foldsNav) it folds the sidebar to icons so the drawing keeps its width (cold test 6,
-  // C12); leaving it restores the person's own choice. "[" still toggles it while editing.
-  // V44 R18-34: New service (#/build/service) keeps the sidebar as the person left it, so the door they opened stays in view
-  // and marked; only editing an existing service folds it
-  $effect(() => { navC = foldsNav(nav.hash, innerWidth) ? true : navPref(); });
+  // audit r3 W33 and W31 (RC25, RC39): the builder has one layout whichever door opened it: below FOLD_W it folds the
+  // sidebar to icons from every door alike (kit/doors.ts builderFolds), so its drawing keeps the width its labels need;
+  // every other page keeps the person's own choice, and leaving the builder restores it. "[" still toggles it.
+  $effect(() => { navC = builderFolds(nav.hash, innerWidth) ? true : navPref(); });
   function setNavC(c: boolean) {
     navC = c;
     localStorage.setItem('pacto-nav', c ? 'c' : 'e');
@@ -335,7 +337,7 @@
     <a data-tip="Delivery" href="#/delivery" data-route="delivery" aria-current={cur('delivery')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18V4h-4v5h-5v5H7v4H3z"/></svg><span class="nl">Delivery</span></a>
     <a data-tip="Offerings" href="#/offerings" data-route="offerings" aria-current={cur('offerings')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></svg><span class="nl">Offerings</span></a>
     <!-- cold test 17 C13: a person starts a service from Your work, never only from Build under Platform; the same builder Build's New service opens -->
-    <a data-tip="New service" href="#/build/service" data-nav-new="service" aria-current={cur('new-service')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="nl">New service</span></a>
+    <a data-tip="New service" href={builderHref()} data-nav-new="service" aria-current={cur('new-service')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="nl">New service</span></a>
     </div>
     <div role="group" aria-labelledby="nav-g-plat"><p class="side-h" id="nav-g-plat">Platform</p>
     <a data-tip="Build" href="#/build" data-route="build" aria-current={cur('build')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/><rect x="8" y="3" width="8" height="8" rx="1"/></svg><span class="nl">Build</span></a>

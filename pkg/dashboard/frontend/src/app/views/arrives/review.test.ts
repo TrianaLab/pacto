@@ -186,3 +186,10 @@ it('R18-59: Review asks the owning team in the words the service page uses (kit/
   const p = { id: 'x', code: 'HostNeedsDnsRecord', block: 'route', text: 't', fix: 'f', state: 'open', action: 'Ask team-net for the DNS record', request: 'r', who: 'team-net' } as never;
   expect(prereqChecks([p])[0].act).toBe('Ask team-net for the DNS record');
 });
+
+// audit r3 W17 (RC09): a declared workload runs already: its next step never says it runs nowhere
+it('says a declared workload is described as it runs, never that it runs nowhere (W17)', () => {
+  const t = afterPublish({ ver: '0.1.0', envs: [], svc: 'legacy-billing', uses: [], backup: false, runsAs: 'shop/Deployment/legacy-billing' });
+  expect(t).toBe('After publishing, legacy-billing is described as it runs (shop/Deployment/legacy-billing); nothing restarts.');
+  expect(t).not.toMatch(/runs nowhere/);
+});
