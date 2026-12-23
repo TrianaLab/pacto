@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { evidenceAbout } from '../../data/ax/events.ts';
   import { tallyOf, verdictOf, compareHref, COMPARE_VIEW, type Svc, type Rev, type Consumer, type EventKind } from '../../data/ax/reads.ts';
   import Refusal from '../../kit/Refusal.svelte';
   import { words } from '../../data/refusal.ts';
@@ -32,7 +33,8 @@
   const ev = $derived(!!mode);
   const EVW: Record<EventKind, [opt: string, reach: string, gate: string]> = { unavailable: ['If it becomes unavailable', 'reach if it goes away', 'becomes unavailable'], removed: ['If it is removed', 'reach if it is removed', 'is removed'], regressed: ['If a revision regressed', 'reach if a revision regressed', 'regressed'] };
   const modes = $derived((offering ? ['unavailable', 'removed'] : ['unavailable', 'removed', 'regressed']) as EventKind[]);
-  const limits = $derived(imp?.limitations.items ?? []);
+  // R6-16 (RC33): the evidence about this service only; a notice that names another service's revision is that service's
+  const limits = $derived(evidenceAbout(svc.name, imp?.limitations.items ?? []));
   // the publishes that landed of this service only (cold test minor 5)
   const mine = $derived(landed.filter((l) => !l.svc || l.svc === svc.name || l.svc === svc.key));
   const evidence = $derived(imp?.regression ?? []);

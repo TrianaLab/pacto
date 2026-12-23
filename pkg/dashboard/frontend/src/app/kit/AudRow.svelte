@@ -8,18 +8,24 @@
   import Copyable from './Copyable.svelte';
   import { withQ, short } from './kit.ts';
   import { eventHref } from './drill.ts';
+  import { recordHref } from '../data/ax/events.ts';
   // home: where the object lives when the caller knows it (an entity page's Audit log: every event is about that entity)
   // prev: the event before this one on the same object, for before and after
-  let { e, mini = false, home = '', prev = null }: { e: AuditEvent; mini?: boolean; home?: string; prev?: AuditEvent | null } = $props();
+  // back: the object a per-object section is about: the row then opens its own record, isolated, with "Back to <back>"
+  // subj: the artifact a referrer (an approval, a signature) refers to, from the same list: its version names the row
+  let { e, mini = false, home = '', back = '', prev = null, subj = null }: { e: AuditEvent; mini?: boolean; home?: string; back?: string; prev?: AuditEvent | null; subj?: AuditEvent | null } = $props();
+  const record = $derived(back ? recordHref(e, { label: back }) : eventHref(e.digest));
   const sig = $derived(audSigOf(e));
-  const ver = $derived(audVer(e));
+  const ver = $derived(audVer(e) || (subj ? audVer(subj) : ''));
   const was = $derived(prev ? audVer(prev) : '');
   // the object's page, unless it is the page this row is on (an entity's own Audit log section): then the event itself,
   // in the Audit log, so the link never points at the page it is on (D-168); a proposal opens its impact against what runs
   const obj = $derived(proposalHref(e) || home || audObjHref(e));
-  const href = $derived(obj.split('?')[0] === location.hash.split('?')[0] ? eventHref(e.digest) : obj);
+  // in an object's own section every row is about that object, so it opens its own record (the decision), never the page
+  // it is on or a sibling page of the object (R6-16)
+  const href = $derived(back || obj.split('?')[0] === location.hash.split('?')[0] ? record : obj);
   const what = $derived(`${audObject(e)}${ver ? ' ' + ver : ''}`);
-  const open = (ev: MouseEvent) => { if (!(ev.target as Element).closest('a, button, details')) location.hash = eventHref(e.digest); };
+  const open = (ev: MouseEvent) => { if (!(ev.target as Element).closest('a, button, details')) location.hash = record; };
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->

@@ -56,7 +56,7 @@ describe('kit Metrics', () => {
     await settle();
     const figs = [...d.querySelectorAll('.met-strip a')];
     // round 3 W09: a Stage answers how often it deploys and how long a change takes, by the Metrics page's definitions
-    expect(figs.map((a) => a.textContent)).toEqual(['26 promotions · about 2 a week', '3.7 h typical lead time', '4 waited on a person', 'Unknown change failures']);
+    expect(figs.map((a) => a.textContent)).toEqual(['26 promotions (deploy frequency) · about 2 a week', '3.7 h typical lead time', '4 waited on a person', 'Unknown change failures']);
     expect(spy.mock.calls.map(([q]) => [q.metric, q.service, q.environment, q.window])).toEqual([['promotions', 'pay', 'prod', '90d'], ['held', 'pay', 'prod', '90d'], ['changeFailures', 'pay', 'prod', '90d']]);
     const q = new URLSearchParams(figs[2].getAttribute('href')!.split('?')[1]);
     expect(Object.fromEntries(q)).toEqual({ metric: 'held', window: '90', show: 'all', svc: 'pay', env: 'prod', from: '#/stages/pay/prod', fl: 'pay in prod' });
