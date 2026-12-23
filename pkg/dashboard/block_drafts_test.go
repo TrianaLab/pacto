@@ -546,6 +546,10 @@ func TestWholeDocumentDraftDiffsItsBase(t *testing.T) {
 	none := BlockPlan{Declarations: "a: 1\n"}
 	expect(t, s.planBase(t.Context(), block.Change{Kind: block.KindPolicy, Name: "gone"}, block.Plan{Kind: block.KindPolicy}, &none) == nil && none.Base == "" &&
 		slices.Equal(none.Changes, []block.FieldChange{{Key: "a", To: "1"}}), "new doc %+v", none)
+	// a delete says what it removes on its own, so it reads no base
+	del := BlockPlan{Declarations: "environments:\n- name: test\n"}
+	expect(t, s.planBase(t.Context(), block.Change{Kind: block.KindLadder, Name: "platform-map", Action: block.ActionDelete}, block.Plan{Kind: block.KindLadder, Name: "platform-map"}, &del) == nil &&
+		del.Base == "" && del.Changes == nil, "a delete read a base: %+v", del)
 	empty := &Server{}
 	expect(t, empty.wholeBase(t.Context(), block.KindLadder, "x") == "", "no kernel reads a base")
 	reg.err = errors.New("down")

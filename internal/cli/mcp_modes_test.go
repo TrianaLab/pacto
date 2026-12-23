@@ -41,3 +41,19 @@ func TestEveryNamedMCPModeIsAFlag(t *testing.T) {
 		t.Fatalf("the surfaces name only %d pacto mcp flags: %v", seen, texts)
 	}
 }
+
+// TestMCPServerBuildsWhatPactoMCPServes: MCPServer builds the server pacto
+// mcp <args> serves, and refuses what pacto mcp refuses: a flag it does not
+// know and a combination of modes.
+func TestMCPServerBuildsWhatPactoMCPServes(t *testing.T) {
+	svc := app.NewService(nil, nil)
+	if srv, err := MCPServer(t.Context(), svc); err != nil || srv == nil {
+		t.Fatalf("the authoring server = %v %v", srv, err)
+	}
+	if _, err := MCPServer(t.Context(), svc, "--nope"); err == nil {
+		t.Fatal("an unknown flag built a server")
+	}
+	if _, err := MCPServer(t.Context(), svc, "--publish", "--root", "."); err == nil || !strings.Contains(err.Error(), "cannot be combined") {
+		t.Fatalf("--publish with --root = %v", err)
+	}
+}

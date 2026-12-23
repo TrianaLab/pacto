@@ -157,3 +157,13 @@ func TestCorrectedNamesTheAdapterSchemaAndEveryMissingField(t *testing.T) {
 		t.Errorf("%+v", got)
 	}
 }
+
+// TestShellQuote: a plain value stays as typed; anything a shell reads is
+// one single-quoted word.
+func TestShellQuote(t *testing.T) {
+	for in, want := range map[string]string{"trust.yaml": "trust.yaml", "": "''", "a b": "'a b'", "it's": `'it'\''s'`} {
+		if got := ShellQuote(in); got != want {
+			t.Errorf("ShellQuote(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
