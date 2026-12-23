@@ -19,6 +19,9 @@ export { DAY2, ON_BOX, opApplies, stageOps, stageRelease, type StageState } from
 // the object a page names, its detail, its drawing, and the fleet's teams, environments and clusters
 export { detail, loadIso, resolve } from './api/entity.ts';
 export { readClusters, readEnvironments, readTeams } from './api/fleet.ts';
+// problemsOf lives here, never in data/facts.ts: kit/kit.ts and the boot import facts.ts, and Home's read (api/home.ts,
+// with the entity read it pulls) would land in the first load (TestFirstLoadBudget)
+export { problemsOf } from './api/home.ts';
 // a data box: its backups, restores and what a restore would start from
 export { NO_PIT, addBackupHref, backupKind, boxWord, bucketHref, opBlocked, perEnvironment, pitDefault, recoveryOf, restoreChoices, restoreImpact, restoreRuns, runsIn, runsOf, runTally, showsBackups, storeStatus, type Backups, type DataBox, type Recovery } from './api/databox.ts';
 export { isServiceDetail, type DeliveryPlan } from '../../lib/api.ts';

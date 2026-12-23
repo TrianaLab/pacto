@@ -30,7 +30,7 @@
   import { scopeLabel } from './scope.ts';
   import { possessive } from './words.ts';
   import type { Problem } from './prompts.ts';
-  import { problemsOf } from '../data/facts.ts';
+  import { problemsOf } from '../data/delivery.ts';
   import { live } from '../../lib/live.svelte.ts';
   import Waiting from './Waiting.svelte';
   import { attention, att, badge, refreshAttention, replacedSaid, counted, sumSaid, DECIDE_ORDER, type Attention, type AttItem } from '../data/attention.svelte.ts';
