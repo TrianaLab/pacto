@@ -85,8 +85,10 @@ func (s *demoDrafts) Close(_ context.Context, id, _, _, _ string) error {
 func (s *demoDrafts) Put(_ context.Context, d blockdraft.Draft) (blockdraft.Draft, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	d.CreatedAt = demoNow().UTC().Truncate(time.Second)
-	d.ExpiresAt = d.CreatedAt.Add(7 * 24 * time.Hour)
+	// R7-09: proposed when the person asked (writeNow), which a replay of the ask after a reload reads again, so its
+	// deadline is proposedAt + 7 days on every load, never the load time + 7 days
+	d.CreatedAt = writeNow().UTC().Truncate(time.Second)
+	d.ExpiresAt = d.CreatedAt.Add(blockdraft.DefaultTTL)
 	s.asks++
 	d.ID = fmt.Sprintf("%d-ask-%d", d.ExpiresAt.Unix(), s.asks)
 	s.drafts = append([]blockdraft.Draft{d}, s.drafts...)
