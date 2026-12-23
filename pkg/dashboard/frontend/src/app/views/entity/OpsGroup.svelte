@@ -16,10 +16,12 @@
   export const backupLabel = (b: { name: string; kind: string; taken?: string }, now = new Date(), env = '') => {
     const t = b.taken ? new Date(b.taken) : null;
     const days = t ? Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 864e5) : -1;
-    const when = !t ? '' : `${days === 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
+    // R5-32 (RC34): the absolute time through the one 24 h formatter, as the runs list writes it, with how long ago beside it
+    const when = !t ? '' : `${localStamp(b.taken)}, ${days === 0 ? "today" : days === 1 ? "yesterday" : `${days} days ago`}`;
     return [when, env ? `in ${env}` : '', `(${backupKind(b.kind)})`].filter(Boolean).join(' ') || b.name;
   };
   import { backupKind } from '../../data/api/databox.ts';
+  import { localStamp } from '../../kit/kit.ts';
   const HOURS: Record<string, number> = { '1h': 1, '4h': 4, '24h': 24 };
   export const expiresAt = (e: string, now = Date.now()) => new Date(now + (HOURS[e] ?? 4) * 36e5).toISOString().replace(/\.\d{3}Z$/, 'Z');
 </script>
@@ -43,7 +45,7 @@
   import { toastAct, windowed } from '../../kit/acting.ts';
   import { frame } from '../../data/frame.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
-  import { plural, short, withQ, decisionHref, localStamp } from '../../kit/kit.ts';
+  import { plural, short, withQ, decisionHref } from '../../kit/kit.ts';
   import { refreshAttention } from '../../data/attention.svelte.ts';
   import { cached, forget } from '../../data/core.ts';
   import { api, isServiceDetail, type DeliveryPlan } from '../../../lib/api.ts';
