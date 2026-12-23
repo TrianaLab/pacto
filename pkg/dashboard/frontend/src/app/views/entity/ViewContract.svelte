@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { human } from '../../kit/human.ts';
   import { actorWord } from '../../../lib/format.ts';
   // viewContract for a service's current contract and for one revision (v/<version>): what it offers and
   // needs with its completeness ring, how it changed over time, then every section folded. The Code view is the
@@ -171,7 +172,7 @@
   <Fold id="c-validation" title="Validation and checks" summary="{m.valid ? 'valid' : 'invalid'} · {plural(m.checks.length, 'check')} · {plural(m.findings.length, 'finding')}" open={anyQ('vfp') || !m.valid}>
     <div class="flow">{#each m.stages as s, i (s.name)}{#if i}<span class="arrow"></span>{/if}<Station name={s.name} sub={s.status === 'pass' ? 'passed' : s.status === 'skip' ? 'skipped' : 'failed'} state={s.status === 'pass' ? 'ok' : s.status === 'skip' ? 'unknown' : 'err'} />{/each}</div>
     <h3 class="h4">Custom checks</h3>{#if m.checks.length}<ul class="rows">{#each m.checks as c (c.name)}<li><span class="t1">{c.name}</span><span class="r"><Copyable full={c.file} /></span></li>{/each}</ul>{:else}<p class="more">The contract declares no custom check.</p>{/if}
-    <h3 class="h4">Findings <span class="more">{m.findings.length}</span></h3>{#if m.findings.length}<PagedList items={m.findings} key="vfp" per={10} label="findings">{#snippet row(f, k)}<li id="vf-{k}"><span class="k"><Sw status={f.severity} word={f.severity} /> {f.code}</span><span title={f.path}>{f.path}</span><span></span><span></span><span class="sub">{f.message}</span></li>{/snippet}</PagedList>{:else}<p class="more">No finding.</p>{/if}
+    <h3 class="h4">Findings <span class="more">{m.findings.length}</span></h3>{#if m.findings.length}<PagedList items={m.findings} key="vfp" per={10} label="findings">{#snippet row(f, k)}<li id="vf-{k}"><span class="k"><Sw status={f.severity} word={f.severity} /> {human(f.code)}</span><span title={f.path}>{f.path}</span><span></span><span></span><span class="sub">{f.message}</span></li>{/snippet}</PagedList>{:else}<p class="more">No finding.</p>{/if}
   </Fold>
   <Fold id="c-fields" title="Field provenance" summary={m.fields ? `${plural(m.fields.length, 'field')} · ${PROVS.map((k) => `${m.fields!.filter((f) => f.prov === k).length} ${k}`).join(' · ')}` : 'unknown for this revision'} open={anyQ('fpv', 'fdp')}>
     {#if m.fields}<Fsegs key="fpv" opts={PROVS.map((k): [string, string, number] => [k, k, m.fields!.filter((f) => f.prov === k).length])} />{#if m.fieldsHidden}<p class="more">{m.fieldsHidden} fields are hidden by your permissions.</p>{/if}
