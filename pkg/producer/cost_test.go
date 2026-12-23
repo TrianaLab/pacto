@@ -152,4 +152,11 @@ func TestCostTargetsPriceARecipePerTarget(t *testing.T) {
 	refusedAt(t, strings.Replace(targets, `"2026-12-20"`, `"today"`, 1), "cost.targets.hetzner.checked")
 	refusedAt(t, strings.Replace(targets, "16.99", "-1", 1), "cost.targets.hetzner.monthly")
 	refusedAt(t, strings.Replace(targets, "hetzner:", "Hetzner Cloud:", 1), "cost.targets.Hetzner Cloud")
+	many := Cost{Targets: map[string]ClassPrice{}}
+	for i := range maxBindingEntries + 1 {
+		many.Targets["t"+string(rune('a'+i%26))+string(rune('a'+i/26))] = ClassPrice{Currency: "USD"}
+	}
+	if r, ok := refusal.As(many.valid(nil)); !ok || r.Code != refusal.ContractInvalid || r.Path != "cost.targets" {
+		t.Fatalf("too many targets: %v", r)
+	}
 }
