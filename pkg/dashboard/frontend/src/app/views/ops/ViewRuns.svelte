@@ -11,12 +11,12 @@
   import Sw from '../../kit/Sw.svelte';
   import Copyable from '../../kit/Copyable.svelte';
   import { plural, withQ, pathOf, detailHref, pageParam, short, localStamp } from '../../kit/kit.ts';
-  import { RUN_PER } from '../../data/api/ops.ts';
+  import { RUN_PER, METRICS } from '../../data/api/ops.ts';
+  import { metricLabel } from '../../data/metrics.ts';
   import { ageWords } from '../../data/api/vulns.ts';
   import { verdictTone, type StatsRecords, type RunRecord } from './ops.ts';
   import type { Route } from '../../router.ts';
 
-  import { words as inWords } from '../../data/refusal.ts'; // a metric key reads in words: leadTime is lead time (flow audit B6)
   let { runs, metric, weekLabel, route, unknown = '' }: { runs: StatsRecords | null; metric: string; weekLabel: string; route: Route; unknown?: string } = $props();
   const wq = $derived.by(() => { void route; return (b: string, p: Record<string, string>) => withQ(b, p); });
   const p = $derived(route.query);
@@ -33,8 +33,6 @@
   const words = (x?: string) => (x ? x.toLowerCase().replace(/_/g, '-') : 'Unknown');
   const actor = (r: RunRecord) => (r.actorClass ? ` · ${r.actorClass}${r.delegated ? ', delegated' : ''}` : '');
   const sub = (r: RunRecord) => [consumers(r) == null ? 'consumers unknown' : plural(consumers(r)!, 'consumer'), r.coverage ? `coverage ${r.coverage.completeness}` : '', r.heldFor ? 'held ' + ageWords(r.heldFor) : ''].filter(Boolean).join(' · ');
-  // the filter the page shows: the verdict or metric the address names; a bare page lists every change and has no chip
-  const filt = $derived(p.get('verdict') || p.get('metric') ? metric : '');
   const total = $derived(runs?.total ?? 0);
   const page = $derived(pageParam('rrp', Infinity, p));
   const cols: Col<RunRecord & { _muted?: boolean }>[] = [{ l: 'Run', w: '30%', v: runName }, { l: 'Verdict', w: '15%', v: (r) => (r.gate ? verdict(r) || 'Unknown' : 'no gate verdict') }, { l: 'Outcome', w: '15%', v: (r) => r.outcome || 'Unknown' }, { l: 'When', w: '20%', v: (r) => localStamp(r.recordedAt) }, { l: 'Consumers', w: '10%', num: true, v: (r) => consumers(r) ?? 'Unknown' }];
@@ -44,7 +42,9 @@
 <!-- the way back keeps the window and the Showing the figure was read in (unified audit round 1, U14) -->
 <Crumb parts={[['Metrics', wq('#/metrics', { window: p.get('window') || '', show: p.get('show') || '' })], ['Run records']]} /><PageHeader title="Run records" n={runs ? plural(runs.total, 'record') : ''} asOf={runs?.asOf} purpose="What Pacto caught, over time." />
 {#if unknown}<p class="callout warn" role="status" data-runs-unknown>Pacto has no figure called “{unknown}”, so this lists every change.</p>{/if}
-<div class="hchips">{#if filt}<a class="fchip" href={wq(pathOf(), { verdict: '', metric: '', rrp: '' })}>{inWords(filt)} ×</a>{/if}{#if weekLabel}<a class="fchip" href={wq(pathOf(), { week: '', rrp: '' })}>{weekLabel} ×</a>{/if}</div>
+<!-- R4-10 (RC13): the figure the records make up is always shown and chosen in one control, the bare page's default too
+     (it was silently "changes checked" beside a lead-time list of another size) -->
+<div class="hchips"><label class="fld inline" data-runs-metric><span>Records of</span><select value={metric} onchange={(e) => (location.hash = wq(pathOf(), { metric: e.currentTarget.value, verdict: '', rrp: '' }))}>{#each METRICS as m (m)}<option value={m}>{metricLabel(m!)}</option>{/each}</select></label>{#if weekLabel}<a class="fchip" href={wq(pathOf(), { week: '', rrp: '' })}>{weekLabel} ×</a>{/if}</div>
 {#if !runs}
   <div class="empty" role="status"><b>Run records are unknown</b>This Pacto reads no run records repository.</div>
 {:else}
