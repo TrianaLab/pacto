@@ -36,6 +36,7 @@
 
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { retried } from '../data/errors.ts';
   // say: the line shown at once; retry: what Try again does once the engine is up (it reloads while the engine starts)
   let { say, retry, ...rest }: { say: string; retry?: () => void; [k: `data-${string}`]: string | undefined } = $props();
   let late = $state(false);
@@ -47,10 +48,10 @@
     addEventListener('pacto:load-progress', p);
     return () => { clearTimeout(t); clearInterval(s); removeEventListener('pacto:load-progress', p); };
   });
-  const again = () => { if (booting() || !retry) location.reload(); else { late = false; retry(); setTimeout(() => (late = true), LOAD_BOUND_MS); } };
+  const again = () => { if (booting() || !retry) location.reload(); else { late = false; retried(); retry(); setTimeout(() => (late = true), LOAD_BOUND_MS); } };
 </script>
 
-<div class="waiting" {...rest}>
+<div class="waiting" data-waiting {...rest}>
   <p class="more" role="status"><span class="spin" aria-hidden="true">◌</span> {say}{#if load}{' '}<span class="more" data-waiting-load>({load})</span>{/if}{#if secs >= 2}{' '}<span class="more" aria-hidden="true" data-waiting-secs>{secs} s</span>{/if}</p>
   {#if late}
     <p class="callout warn" role="alert" data-waiting-late>This is taking longer than usual. Pacto is still waiting for {waitingFor()}{#if load}: {load}{/if}.

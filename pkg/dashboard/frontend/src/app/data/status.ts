@@ -51,3 +51,7 @@ export function runsSaid(rs: readonly Resolved[]): string {
   if (envs.length) return `runs in ${envs.join(', ')}${known ? '' : '; elsewhere unknown'}`;
   return known ? 'runs nowhere' : 'no target reports where it runs yet';
 }
+
+// the registered fact (factRegistry.ts): a revision's state per environment, one set of status words on every surface
+import type { Fact } from './factRegistry.ts';
+export const FACT: Fact = { id: 'status.perEnv', kind: 'status', selector: 'data/status.ts#resolvedStatus', read: 'deliveryService', surfaces: ['data-st-env', 'data-runs'] };

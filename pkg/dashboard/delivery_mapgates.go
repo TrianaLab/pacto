@@ -39,12 +39,13 @@ func (s *Server) mapGates(ctx context.Context) (m *block.PlatformMap, gates map[
 	if err != nil {
 		return nil, nil, false
 	}
-	ladders, err := k.List(ctx, block.ListQuery{Kind: block.KindLadder, Visible: scope, Limit: 10})
+	// R6-02 (RC03): only published versions: a proposal waiting for its owners (a draft) is pending, never the map
+	ladders, err := k.List(ctx, block.ListQuery{Kind: block.KindLadder, State: block.StateBuilt, Visible: scope, Limit: 10})
 	if err != nil {
 		return nil, nil, false
 	}
 	// ponytail: one page of gate blocks (the kernel's most); a gate block past it shows by its name as its type
-	policies, err := k.List(ctx, block.ListQuery{Kind: block.KindPolicy, Visible: scope, Limit: 100})
+	policies, err := k.List(ctx, block.ListQuery{Kind: block.KindPolicy, State: block.StateBuilt, Visible: scope, Limit: 100})
 	if err != nil {
 		return nil, nil, false
 	}

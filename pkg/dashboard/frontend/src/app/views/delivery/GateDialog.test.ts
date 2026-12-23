@@ -128,7 +128,7 @@ describe('a gate on a step', () => {
     const sel2 = card.querySelector<HTMLSelectElement>('[data-gsel="web|dev>prod"]')!;
     sel2.value = 'approval'; sel2.dispatchEvent(new Event('change', { bubbles: true })); flushSync();
     expect(add().disabled).toBe(true);
-    expect(document.getElementById(add().getAttribute('aria-describedby')!)!.textContent).toContain('Already on this step');
+    expect(document.getElementById(add().getAttribute('aria-describedby')!)!.textContent).toContain('Already in your draft');
     expect(card.querySelectorAll('[data-gr-ed]').length).toBe(0);
   });
 });

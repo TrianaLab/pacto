@@ -2,15 +2,15 @@
   // viewDelivery (#600, phase M8; M16 phase 8): Now (To decide, Waiting, Moving now and the live map), History (the
   // Timeline filtered to promotions), Published and a decision's page; the Stages and autonomy
   // addresses open the map. The page's data loads before it renders.
-  import { readModel, readToday, readPublished, readRefusals, historyOf } from '../../data/api/delivery.ts';
-  import { readDecision } from '../../data/api/decision.ts';
-  import { readAuditPage, auditQuery } from '../../data/api/ops.ts';
+  import { readModel, readToday, readPublished, readRefusals, historyOf } from '../../data/delivery.ts';
+  import { readDecision } from '../../data/delivery.ts';
+  import { readAuditPage, auditQuery } from '../../data/delivery.ts';
   import { PROMOTIONS, PROMOTION_ACTS } from './DlvHistoryView.svelte';
   import { pageParam } from '../../kit/kit.ts';
   import { ladderCode, passedOn } from './delivery.ts';
-  import { readTeams } from '../../data/api/fleet.ts';
-  import { loadIso } from '../../data/api/entity.ts';
-  import { readMap } from '../../data/api/arrives.ts';
+  import { readTeams } from '../../data/delivery.ts';
+  import { loadIso } from '../../data/delivery.ts';
+  import { readMap } from '../../data/delivery.ts';
   import type { Route } from '../../router.ts';
 
   export async function load(r: Route): Promise<Record<string, unknown>> {

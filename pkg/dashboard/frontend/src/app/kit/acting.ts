@@ -43,12 +43,17 @@ export function windowed<R>(write: () => Promise<R>, o: { undoWritten?: (r: R) =
   // a write that sent nothing held (refused before its request, a static export) frees the hook for the next one
   const settle = () => { if (holding.next === mine) holding.next = null; idOf(null); };
   // cold test 13 C10: once it is written every count reads again (the Home badge from the one to-do selector), never at the next poll
-  written.then((r) => { settle(); o.done?.(r); window.dispatchEvent(new Event('pacto:refresh')); }, (e: Error) => { settle(); if (!cancelled(e)) o.fail?.(e); });
-  return { undo: async () => {
+  const d: Done = { undo: async () => {
     const id = await hold;
     if (id && await cancelHold(id)) { o.undoHeld?.(); return; }
     if (o.undoWritten) await o.undoWritten(await written);
   } };
+  // R6-01 (RC02): a write refused before or as it is sent takes its "being sent" toast with it, so the refusal is the one
+  // thing said, never dropped behind an Undo for something that will not run
+  // a caller with no fail of its own still says the refusal (R6-01, R6-11): in words, with the link it carries (the request
+  // already waiting), never dropped
+  written.then((r) => { settle(); o.done?.(r); window.dispatchEvent(new Event('pacto:refresh')); }, (e: Error & { href?: string }) => { settle(); if (undoFn === d.undo) { clearTimeout(actT); ui.act = null; undoFn = undefined; } if (cancelled(e)) return; if (o.fail) o.fail(e); else toast(e.message, e.href ? { href: e.href, ms: 10_000 } : 10_000); });
+  return d;
 }
 
 let undoFn: Done['undo'];
@@ -117,9 +122,35 @@ export function mayOf(s: Session | null, c: DeliveryCaller | null, want: Want, l
 // they own), asked of their team, else of team platform: a view-only person is denied it like any write (r4-act-viewonly)
 export const ownWant = (verb: Verb, what: string): Want => ({ owner: scope.teams[0] || PLATFORM, verb, what });
 export const may = (want: Want): May => mayOf(session.data, session.caller, want, session.loaded);
+// accessNow: the reader's access to what owner owns (change, view or none, with who may and why), for WhoCan's ask
+export const accessNow = (owner: string): Access => accessOf(session.data, session.caller, owner, session.loaded);
+// canEdit: whether the reader may change what owner owns, the one answer every edit control reads
+export const canEdit = (owner: string, what = 'it'): boolean => may({ owner, verb: 'edit', what }).allowed;
 // wantOf: the action a confirm dialog's id names (approve:<ns>/<name> decides, draft-publish:<id> publishes, op:<verb>:<svc>
 // operates), on the owner its plan names
 export function wantOf(id: string, plan: { owner?: string }): Want {
   const verb: Verb = /^(approve|reject|hold|accept|withdraw|undo|ladder):/.test(id) && !id.startsWith('accept:range:') ? 'decide' : /^(op|raise|discard):/.test(id) ? 'operate' : 'publish';
   return plan.owner ? { owner: plan.owner, verb } : 'local';
+}
+
+// ── canAct(): the one permission per person, object and operation (unified audit round 6, R6-01, RC02) ──
+// OP_VERB names the verb of every write operation (data/write.ts WRITE) and every Stage operation (data/stageOps.ts DAY2);
+// acting.canact.test.ts fails an operation of either registry missing here, so a new one cannot skip the check. Every
+// surface that offers an operation (a banner link, a ?op= route, a header button, the dialog, its toast and done words)
+// reads canAct before the flow opens: a denied person gets no enabled control and nothing is sent.
+export const OP_VERB: Record<string, Verb> = {
+  // write operations
+  blockPublish: 'publish', blockPublishSet: 'publish', blockPreview: 'create', blockPreviewDiscard: 'remove', blockPreviewExtend: 'edit',
+  blockDraftPublish: 'publish', blockDraftAsk: 'edit', blockDraftWithdraw: 'remove', fleetAcceptExecute: 'publish', fleetDeclareAccept: 'declare',
+  fleetCreateServiceAccept: 'create', deliveryPropose: 'operate', deliveryDecide: 'decide', deliveryCancel: 'decide', deliveryLadderConfirm: 'decide',
+  fleetClusterApprove: 'decide',
+  // Stage operations: a restore or a backup of another team's data box is asked of its owners (request)
+  promote: 'operate', restart: 'operate', 'scale-override': 'operate', 'rotate-secret': 'operate', pause: 'operate', resume: 'operate',
+  rollback: 'operate', restore: 'request', backup: 'request', 'break-glass': 'operate',
+};
+// owner '' (Pacto reads no owner) leaves it to the server, as may() does; reading: the owner is not read yet, so nothing is
+// offered until it is (decided before the flow opens, never after the dialog)
+export function canAct(owner: string, op: string, what = 'it', o: { reading?: boolean } = {}): May {
+  if (o.reading) return { allowed: false, why: `Pacto is reading who can act on ${what}.`, who: '', ask: '' };
+  return may({ owner, verb: OP_VERB[op] ?? 'operate', what });
 }

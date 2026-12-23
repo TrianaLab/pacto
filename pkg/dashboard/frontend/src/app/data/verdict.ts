@@ -230,10 +230,14 @@ export function verdict(s: { kind: Verdict['kind']; name: string; items?: AttIte
 // one rule, so the counts match the YAML plus the Stages). The read marks it (Gate.platform); a gate it did not mark falls
 // back to whether it names a block. Soak and verify judge a release after it lands, so they are no release check: they are
 // listed apart (after) and never counted.
-export type CheckCount = { platform: number; services: number; text: string; said: string };
+export type CheckCount = { platform: number; services: number; text: string; said: string; proposed?: number };
 export const AFTER_RELEASE = ['soak', 'verify'];
-export function splitChecks<G extends { type?: string; block?: string; stages?: number; platform?: boolean }>(gs: readonly G[]): { platform: G[]; services: G[]; after: G[] } {
-  const pre = gs.filter((g) => !AFTER_RELEASE.includes(g.type ?? ''));
+// R6-02 (RC03): a gate the reader's draft of the platform map adds (edGraph marks it 'draft, not published yet') is
+// proposed, never live: it is listed apart and never counted as a gate on the way in until it is published
+export const PROPOSED_STATE = 'draft, not published yet';
+export const proposedGate = (g: { state?: string }) => g.state === PROPOSED_STATE;
+export function splitChecks<G extends { type?: string; block?: string; stages?: number; platform?: boolean; state?: string }>(gs: readonly G[]): { platform: G[]; services: G[]; after: G[] } {
+  const pre = gs.filter((g) => !AFTER_RELEASE.includes(g.type ?? '') && !proposedGate(g));
   const svc = (g: G) => !(g.platform ?? !!g.block);
   // one gate per name, as changeGates draws its rows (cold test 7 C1: "6 platform checks + 1" over 6 rows): two gate types
   // a change reads as one gate (waves and an error budget, both Progressive rollout) are one row, the platform's first, so
@@ -243,12 +247,20 @@ export function splitChecks<G extends { type?: string; block?: string; stages?: 
   const platform = pre.filter((g) => !svc(g)).filter(once);
   return { platform, services: pre.filter(svc).filter(once), after: gs.filter((g) => AFTER_RELEASE.includes(g.type ?? '')) };
 }
-export function checkCount(gs: readonly { type?: string; block?: string; stages?: number; platform?: boolean }[]): CheckCount {
+export function checkCount(gs: readonly { type?: string; block?: string; stages?: number; platform?: boolean; state?: string }[]): CheckCount {
   const { platform: p, services: v } = splitChecks(gs);
-  const platform = p.length, services = v.length;
+  const platform = p.length, services = v.length, proposed = gs.filter(proposedGate).length;
   // cold test 8: the step's mark is the one number of checks, never "6 +1"; said names the split
-  return { platform, services, text: `${platform + services}`,
-    said: platform || !services ? `${platform} platform ${platform === 1 ? 'gate' : 'gates'}${services ? ` + ${services} added by services` : ''}` : `${services} ${services === 1 ? 'gate' : 'gates'} added by services` };
+  const base = platform || !services ? `${platform} platform ${platform === 1 ? 'gate' : 'gates'}${services ? ` + ${services} added by services` : ''}` : `${services} ${services === 1 ? 'gate' : 'gates'} added by services`;
+  return { platform, services, text: `${platform + services}`, proposed, said: proposed ? `${base}, ${proposed} proposed and not published yet` : base };
+}
+// stepGates (R6-05, RC10): the one evaluation of a step's gates that every map marker, step fold, environment panel,
+// ladder panel, Stage page and gate dialog draws: the release gates once per name (rows, what count counts), then the
+// gates that judge a release after it lands (after, listed apart and never counted). A drawing that draws rows and after
+// and a heading that says count.text can no longer disagree ("6 platform gates" over 8 chips).
+export function stepGates<G extends { type?: string; block?: string; stages?: number; platform?: boolean; state?: string }>(gs: readonly G[]): { rows: G[]; after: G[]; proposed: G[]; count: CheckCount } {
+  const s = splitChecks(gs);
+  return { rows: [...s.platform, ...s.services], after: s.after, proposed: gs.filter(proposedGate), count: checkCount(gs) };
 }
 // A step's mark on the platform map (U11): ◆ the gates the platform map declares, ◇ those services added on their Stages,
 // each drawn only when there is one, so the mark says what the step's card lists under each heading

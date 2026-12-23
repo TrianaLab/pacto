@@ -439,9 +439,10 @@ func (s *Server) getStats(ctx context.Context, in *statsInput) (*statsOutput, er
 	st.Registry = s.opts.StatsRegistry
 	out := &statsOutput{}
 	links := newStatsLinks(r.view)
-	out.Body.ServicesTotal = len(st.Groups)
+	groups, gp := pageWithin(st.Groups, in.ServicesOffset, in.ServicesLimit, statsPage, maxStatsPage)
+	out.Body.ServicesTotal = gp.Total
 	out.Body.Services = []StatsServiceRow{}
-	for _, g := range fleet.Paginate(st.Groups, in.ServicesLimit, in.ServicesOffset, statsPage, maxStatsPage).Items {
+	for _, g := range groups {
 		row := StatsServiceRow{Label: g.Label, Metrics: g.Metrics}
 		row.Href, row.Note = links.service(g.Key)
 		out.Body.Services = append(out.Body.Services, row)
@@ -508,9 +509,10 @@ func (s *Server) getStatsRecords(ctx context.Context, in *statsRecordsInput) (*s
 	b.AsOf, b.Window, b.Registry, b.Provenance = st.AsOf, st.Window, s.opts.StatsRegistry, st.Provenance
 	b.RecordsRead, b.Skipped, b.Truncated, b.Hidden = st.RecordsRead, st.Skipped, st.Truncated, st.Hidden
 	b.Completeness, b.Limitations, b.Scope = st.Completeness, r.withScope(st.Limitations), r.vs
-	b.Total, b.Items = len(recs), []StatsRecordRow{}
+	rows, rp := pageWithin(recs, in.Offset, in.Limit, statsPage, maxStatsPage)
+	b.Total, b.Items = rp.Total, []StatsRecordRow{}
 	links := newStatsLinks(r.view)
-	for _, rec := range fleet.Paginate(recs, in.Limit, in.Offset, statsPage, maxStatsPage).Items {
+	for _, rec := range rows {
 		b.Items = append(b.Items, links.row(rec))
 	}
 	return out, nil

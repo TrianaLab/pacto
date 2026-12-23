@@ -6,6 +6,8 @@ import { read as readDraft, type DraftRec } from './draftStore.ts';
 export { complianceTally, tallySaid, type Tally } from './verdict.ts';
 // ── owner (RC56) ── the one key a team name reads as, so a Showing chip, an owner line and the palette name one team alike
 export { teamKey } from './api/identity.ts';
+// ── permission (RC02) ── one answer per person, object and operation, for every write and Stage operation
+export { canAct, OP_VERB, may, accessNow, canEdit, type May } from '../kit/acting.ts';
 
 // ── pending operations (RC03, RC51) ── what waits on an object, from the one write path's registry (data/write.ts): a
 // change sent and not read back yet, or one that waits for a person. Reactive in a view.
@@ -55,3 +57,9 @@ export function removeDraft(kind: string, name: string, label = name): string {
   toastAct(said, `draft-remove:${kind}:${name}`, { undo: async () => { restoreDraft(r); } });
   return said;
 }
+
+// ── names and keys a page links by, the problems and findings a to-do lists, the drafts store's boot ──
+export { teamHref } from './api/identity.ts';
+export { problemsOf } from './api/home.ts';
+export { findingKey } from './api/findings.ts';
+export { installDrafts } from './api/drafts.ts';

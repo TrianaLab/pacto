@@ -10,6 +10,7 @@ import { api, isServiceDetail } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { readAuditAbout } from './audit.ts';
 import { cached, soft } from '../core.ts';
+import { sameName, exists, nameKey } from '../names.ts';
 import { readTeams, readClusters, readEnvironments } from './fleet.ts';
 import { parseYaml } from '../../yaml.ts';
 import { plural } from '../../kit/kit.ts';
@@ -606,7 +607,7 @@ const ENV_NAME = /^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/;
 export function edRenameEnv(x: EdDraft, id: string, v: string): EdErr | null {
   v = v.trim();
   if (!ENV_NAME.test(v)) return ['NameInvalid', `${v || 'An empty name'} is no name: lowercase letters, digits and dashes, at most 63.`];
-  if (x.envs.some((e) => e.id !== id && e.name === v)) return ['NameTaken', `${v} is already the name of another environment.`];
+  if (x.envs.some((e) => e.id !== id && sameName(e.name, v))) return ['NameTaken', `${v} is already the name of another environment.`];
   const e = x.envs.find((y) => y.id === id); if (!e) return ['NotFound', `No environment ${id} in the draft.`];
   e.name = v; return null;
 }
@@ -644,7 +645,7 @@ export function edPlace(x: EdDraft, id: string, cluster: string, published: stri
   if (!cluster) return ['ParameterRequired', 'Pick a joined cluster.'];
   const name = p?.name ?? plcName(e.name, cluster);
   if (e.unplace?.includes(name)) { e.unplace = e.unplace.filter((u) => u !== name); return null; }
-  if ((published.includes(name) || e.place?.some((q) => q.name === name))) return ['AlreadyExists', `${e.name} is already placed on ${cluster}.`];
+  if (exists([...published, ...(e.place ?? []).map((q) => q.name)], name)) return ['AlreadyExists', `${e.name} is already placed on ${cluster}.`];
   e.place = [...(e.place ?? []), { name, cluster, ns: p && 'ns' in p ? p.ns : slugName(e.name) }]; return null;
 }
 // a placement the draft added leaves the draft; a published one is planned as a delete
@@ -728,7 +729,7 @@ export function edTryPath(d: EdDraft, lid: string, path: string[]): EdErr | null
 export function edRenameLadder(x: EdDraft, lid: string, v: string): EdErr | null {
   v = v.trim();
   if (!ENV_NAME.test(v)) return ['NameInvalid', `${v || 'An empty name'} is no name: lowercase letters, digits and dashes, at most 63.`];
-  if (x.ladders.some((l) => l.id !== lid && l.name === v)) return ['NameTaken', `${v} is already the name of another ladder.`];
+  if (x.ladders.some((l) => l.id !== lid && sameName(l.name, v))) return ['NameTaken', `${v} is already the name of another ladder.`];
   const l = x.ladders.find((y) => y.id === lid); if (!l) return ['NotFound', `No ladder ${lid} in the draft.`];
   l.name = v; return null;
 }
@@ -805,8 +806,9 @@ export function edErrors(d: EdDraft, m: NonNullable<PlatformMap>): EdErr[] {
   const errs: EdErr[] = []; const en = d.envs.map((e) => e.name), ln = d.ladders.map((l) => l.name);
   const known = new Set([...m.rungs.map((r) => r.name), ...m.ladders.map((l) => l.name)]);
   if ([...en, ...ln].some((n) => !known.has(n) && !/^[a-z][a-z0-9-]*$/.test(n))) errs.push(['NameInvalid', 'Names: lowercase letters, digits and dashes; start with a letter.']);
-  if (new Set(en).size !== en.length) errs.push(['NameTaken', 'Two environments share a name.']);
-  if (new Set(ln).size !== ln.length) errs.push(['NameTaken', 'Two ladders share a name.']);
+  // RC68: two names are the same only as exact identities (data/names.ts nameKey), case and spaces folded
+  if (new Set(en.map(nameKey)).size !== en.length) errs.push(['NameTaken', 'Two environments share a name.']);
+  if (new Set(ln.map(nameKey)).size !== ln.length) errs.push(['NameTaken', 'Two ladders share a name.']);
   if (d.ladders.some((l) => l.path.length < 2)) errs.push(['ParameterOutOfRange', 'A ladder needs at least two environments.']);
   if (d.ladders.length && d.ladders.every((l) => l.rule) && !d.ladders.some((l) => l.rule!.k === 'default')) errs.push(['ParameterRequired', 'One ladder takes "everything else".']);
   if (d.ladders.some((l) => l.rule && l.rule.k !== 'default' && !(l.rule.v ?? '').trim())) errs.push(['ParameterRequired', 'A rule needs a value.']);

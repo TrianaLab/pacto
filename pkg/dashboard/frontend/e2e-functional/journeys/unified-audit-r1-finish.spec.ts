@@ -319,11 +319,11 @@ test.describe('UC-OFFER-ACCEPT', () => {
     await owner.fill('no-such-team-e2e');
     await owner.blur();
     await expect(d.locator('[data-code="ArgumentInvalid"]')).toContainText('No team is called no-such-team-e2e');
-    await expect(d.locator('[data-declare-plan]'), 'nothing is planned for a team that does not exist').toBeDisabled();
+    await expect(d.locator('[data-cf-review]'), 'nothing is planned for a team that does not exist').toBeDisabled();
     await owner.fill(teams[0]);
     await d.locator('[data-declf="version"]').fill('v1');
-    await expect(d.locator('[data-declare-plan]'), 'a version that is not semver waits').toBeDisabled();
+    await expect(d.locator('[data-cf-review]'), 'a version that is not semver waits').toBeDisabled();
     await d.locator('[data-declf="version"]').fill('1.0.0');
-    await expect(d.locator('[data-declare-plan]')).toBeEnabled();
+    await expect(d.locator('[data-cf-review]')).toBeEnabled();
   });
 });

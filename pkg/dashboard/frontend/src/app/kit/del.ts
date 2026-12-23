@@ -53,7 +53,8 @@ export function svcDelItems(name: string, version: string, consumers: number, cl
   // two requests of one offering (a configuration and a dependency on postgresql) are two items, keyed apart by the request
   // the same request listed twice is one item
   claims = claims.filter((c, i) => claims.findIndex((x) => x.offering === c.offering && x.dep === c.dep) === i);
-  const twice = (o: string) => claims.filter((c) => c.offering === o).length > 1;
+  // an offering claimed twice is named by its configuration too
+  const twice = (o: string) => claims.some((c, i) => c.offering === o && claims.findIndex((d) => d.offering === o) !== i);
   for (const { offering: o, dep } of claims) it.push({ key: `claim:${name}:${o}${twice(o) ? ':' + dep : ''}`, label: `${W.removeRequest} ${o}${twice(o) ? ` (${dep})` : ''}`, ask: `${W.removeRequest} ${o}${twice(o) ? ` (${dep})` : ''} of ${name}`, verb: VERB.remove, kind: 'offering request', name: `${o} of ${name}`, uses: ['the request leaves the contract', 'deletionPolicy: Orphan (default): a stateful resource keeps its data'], usesLabel: 'Impact', sensitive: true, change: { kind: 'service', name, edit: { [`dependencies.${dep}`]: null } } });
   return it;
 }

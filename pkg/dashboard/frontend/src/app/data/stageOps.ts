@@ -51,3 +51,7 @@ export function stageRelease(s: StageState | null | undefined): StageRelease | n
 }
 // an operation the Stage dialog opens from an address (?op=<id>) only when stageOps lists it now
 export const opApplies = (id: string, s: StageState | null | undefined, o: { bgMore?: boolean } = {}) => ON_BOX.includes(id) || stageOps(s, o).some(([x]) => x === id);
+
+// the registered fact (factRegistry.ts): who may run each Stage operation (canAct over OP_VERB, kit/acting.ts)
+import type { Fact } from './factRegistry.ts';
+export const FACT: Fact = { id: 'permission.op', kind: 'permission', selector: 'kit/acting.ts#canAct', read: '', surfaces: ['data-op', 'data-op-open', 'data-st-unfreeze', 'data-op-denied'] };
