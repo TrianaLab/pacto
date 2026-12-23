@@ -207,24 +207,9 @@ export function srcGap(K: SrcKind[]): string {
   return a || b ? `${[a, b].filter(Boolean).join('; ')}.` : 'Pacto reads every kind of source it knows.';
 }
 
-// The one Stage operation list (unified audit round 2, V13, RC11).
-// The DAY2 operations, in its order. type is the delivery operation Pacto plans and proposes for it on the
-// service's Stage (pkg/delivery day-2 types). what is the dialog's subtitle, a whole sentence (cold test 15 M5).
-export const DAY2: [id: string, label: string, what: string, type: string][] = [
-  ['promote', 'Promote', 'It ships the candidate Pacto found for this environment; the plan names who it would break and who is asked', 'delivery.pacto.trianalab.io/promote'],
-  ['restart', 'Restart', 'It rolls the pods one at a time and changes no configuration', 'delivery.pacto.trianalab.io/restart'],
-  ['scale-override', 'Scale', 'It sets a temporary replica count that reverts on its own', 'delivery.pacto.trianalab.io/scale-override'],
-  ['rotate-secret', 'Rotate secret', 'It sets a new value through the secrets store, and consumers can restart', 'delivery.pacto.trianalab.io/rotate-secret'],
-  ['pause', 'Freeze', "This service's promotions into this environment wait until it is unfrozen; other services keep moving", 'delivery.pacto.trianalab.io/freeze'],
-  ['resume', 'Unfreeze', "This service's promotions into this environment continue", 'delivery.pacto.trianalab.io/unfreeze'],
-  ['rollback', 'Roll back', 'It goes back to the version that ran before', 'delivery.pacto.trianalab.io/rollback'],
-  ['restore', 'Restore', 'It brings the data back from a backup or from a moment it can return to', 'delivery.pacto.trianalab.io/restore'],
-  ['backup', 'Back up now', 'It takes a backup of the database now, outside its schedule', 'delivery.pacto.trianalab.io/backup'],
-  ['break-glass', 'Emergency access', "It grants time-boxed elevated access with a reason, a person's approval and an automatic revoke", 'delivery.pacto.trianalab.io/break-glass'],
-];
-// the operations on one data box (#452 Lane M item 9): opened from that box's page only (?op=restore&configuration=),
-// never listed on a Stage, so a service with no backup policy shows neither
-export const ON_BOX = ['restore', 'backup'];
+// The one Stage operation list and its state filter live in data/stageOps.ts (pure, so the palette reads it too)
+export { DAY2, ON_BOX, stageOps, stageStateOf, stageRelease, opApplies, type StageState, type StageOp, type StageRelease } from '../stageOps.ts';
+import { DAY2, ON_BOX } from '../stageOps.ts';
 // The Stage's operations in words, for a surface that points at the Stage (the environment panel): never a promise of one
 // no Stage has
 export const STAGE_OPS_SAID = ((ls: string[]) => `${ls.slice(0, -1).join(', ')} or ${ls.at(-1)}`)(DAY2.filter(([id]) => !ON_BOX.includes(id) && id !== 'resume' && id !== 'break-glass').map(([, l]) => l.toLowerCase()));

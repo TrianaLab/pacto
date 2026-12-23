@@ -33,7 +33,8 @@
   import { promptOf } from '../../kit/prompts.ts';
   import { copyText } from '../../ui.svelte.ts';
   import { plural, detailHref, pageParam, withQ } from '../../kit/kit.ts';
-  import { outcomeTone, runWord } from '../../data/api/delivery.ts';
+  import { outcomeTone, runWord, holdWhy } from '../../data/api/delivery.ts';
+  import { stageRelease } from '../../data/api/ops.ts';
   import { splitChecks, changeGates, checkCount, nextPromotionSaid, type Check } from '../../data/verdict.ts';
   import { decisionChecklist, stageExists } from '../../data/api/delivery.ts';
   import { api } from '../../../lib/api.ts';
@@ -83,6 +84,7 @@
   // a change waiting here for a person always waits for that person, whatever the gates say (flow audit B4)
   // a freeze holds every promotion until a person unfreezes the Stage (unified audit round 1, U11, RC10: holds count as
   // blocking), and a gate nothing runs yet holds nothing
+  const rel = $derived(stageRelease({ stage: !!S.found, frozen: S.frozen, paused: !!S.paused }));
   const nextSaid = $derived(nextPromotionSaid(gates, { frozen: !!S.frozen, decision: !!dec, paused: S.paused }));
   const notOk = $derived(S.hist.filter((h) => outcomeTone(h.outcome) === 'err').length);
 </script>
@@ -97,8 +99,10 @@
 <p class="purpose">A Stage is one service in one environment.</p>
 {#if held.length}<p class="more" data-stexc>Waiting on {#each held as id, i (id)}{i ? ', ' : ''}<a href="#/vulnerabilities/{encodeURIComponent(id)}?do=exception">{id}</a>{/each}: open the advisory to add an exception or plan the upgrade.</p>{/if}
 <!-- round 3 W14/W21 (RC10, RC11): a hold names what holds the Stage and what releases it, never "waits for a person" -->
-{#if S.paused}<p class="callout warn" role="status" data-st-hold="paused">Paused: {S.paused.replace(/[.\s]+$/, '')}. Nothing applies here until Pacto reads the Stage again; no person decides it. <a href={withQ('#/sources', { focus: 'src:k8s' })}>Check the cluster's data source</a></p>
-{:else if S.frozen}<p class="callout warn" role="status" data-st-hold="frozen">Frozen: nothing promotes into {S.env} until a person unfreezes it. <button type="button" class="btn sm" data-st-unfreeze onclick={() => ops?.openOp('resume')}>Unfreeze</button></p>{/if}
+<!-- round 3 W14/W21 (RC10, RC11): a hold names what holds the Stage and its release from stageRelease, the rule the
+     dialog's operation row reads (stageOps), never "waits for a person" -->
+{#if rel}<p class="callout warn" role="status" data-st-hold={S.paused ? 'paused' : 'frozen'}>{#if S.paused}Paused: {S.paused.replace(/[.\s]+$/, '')}. Nothing applies here until Pacto reads the Stage again; no person decides it.{:else}{S.frozenWhy ? holdWhy(S.frozenWhy).replace(/^frozen/i, 'Frozen').replace(/[.\s]+$/, '') : 'Frozen'}. Nothing promotes into {S.env} until a person unfreezes it.{/if} {#if rel.op}<button type="button" class="btn sm" data-st-unfreeze onclick={() => ops?.openOp(rel.op!)}>{rel.label}</button>{:else if rel.href}<a href={rel.href} data-st-release>{rel.label}</a>{/if}</p>{/if}
+
 {#if dec && !S.paused && !S.frozen}<p class="more" data-st-waits>{dec.ver} waits here for a person{dec.why ? `: ${dec.why}` : ''}</p>{/if}
 {#if svc}<SvcLadder m={svc} here={S.env} />{/if}
 <p class="more" data-next>{nextSaid}</p>

@@ -674,6 +674,8 @@ export type StageM = {
   svc: string; env: string; asOf: string; completeness: string; running: string; tone: string; headline: string;
   // frozen: a person froze the Stage (nothing promotes into it until Unfreeze); null when Pacto reads no Stage
   frozen: boolean | null;
+  // frozenWhy: the freeze's reason as the Stage records it (holdWhy words it), empty when it is not frozen
+  frozenWhy: string;
   // paused: why the Stage's promoter reports it paused (it cannot see the applier or the registry, so nothing applies);
   // '' when it is not (round 3 W14/W21, RC10: every hold carries its reason and what releases it)
   paused?: string;

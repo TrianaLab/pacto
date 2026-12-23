@@ -1,6 +1,6 @@
 <script module lang="ts">
   // The Stage operation list lives in data/api/ops.ts (V13, RC11): every surface that offers a day-2 operation reads it
-  import { DAY2, ON_BOX } from '../../data/api/ops.ts';
+  import { DAY2, ON_BOX, stageOps, opApplies, type StageState } from '../../data/api/ops.ts';
   export { DAY2, ON_BOX };
   // the event an operation this group wrote sends, with its record's name and type: the page that showed it follows it
   export const OP_WRITTEN = 'pacto:op-written';
@@ -65,7 +65,7 @@
   let { svc, env = 'production', consumers: given, claims = [], ns = '', frozen = null, bgMore = false, box = '', backup = '', owner: ownerProp = '' }: { svc: string; env?: string; consumers?: number; claims?: string[]; ns?: string; frozen?: boolean | null; bgMore?: boolean; box?: string; backup?: string; owner?: string } = $props();
   // The row renders from the Stage's state (flow audit B5): what the first read of the Stage found, kept apart from the
   // dialog's own re-read so the row never flickers while a dialog is open. null until read: the row claims nothing yet.
-  let row = $state<{ stage: boolean; others: number; frozen: boolean | null; undo: boolean; promote: boolean } | null>(null);
+  let row = $state<{ stage: boolean; others: number; frozen: boolean | null; paused: boolean; undo: boolean; promote: boolean } | null>(null);
   // a page that has not read the service (Delivery's environment card) reads its consumers here, as the service page does
   let read = $state<number | undefined>(undefined);
   $effect(() => { if (given != null) return; const s = svc; read = undefined; resolve('service', s).then((r) => (r && !('candidates' in r) ? detail('service', r.key) : null)).then((d) => { if (s === svc && d && isServiceDetail(d)) { read = d.service.dependents?.total; owner = d.entity.owner ?? ''; } }, () => {}); });
@@ -76,8 +76,10 @@
   // not frozen, Unfreeze when it is (neither while that is unknown); Roll back only when the Stage offers an undo; Promote
   // only when it offers a candidate; Restore and Back up now only on a data box's page; Emergency access under the page's
   // More where it has one
-  const shown = (r: NonNullable<typeof row>) => DAY2.filter(([id]) => !ON_BOX.includes(id) && !(bgMore && id === 'break-glass')
-    && (id !== 'pause' || (frozen ?? r.frozen) === false) && (id !== 'resume' || (frozen ?? r.frozen) === true) && (id !== 'rollback' || r.undo) && (id !== 'promote' || r.promote));
+  // the one rule is stageOps (data/api/ops.ts), read by the palette and every link into this dialog too (W21 RC11); a
+  // service with no Stage here but Stages elsewhere offers the operations a Stage picker can plan (its freeze state unknown)
+  const stateOf = (r: NonNullable<typeof row>): StageState => ({ stage: r.stage || r.others > 0, frozen: r.stage ? (frozen ?? r.frozen) : null, paused: r.paused, undo: r.undo, promote: r.promote });
+  const shown = (r: NonNullable<typeof row>) => stageOps(stateOf(r), { bgMore });
   let op = $state<Op | null>(null);
   let stage = $state<{ namespace: string; stage: string } | null>(null);
   let looked = $state(false);
@@ -224,7 +226,7 @@
     cand = r && pr ? { to: r.candidate ?? '', version: r.candidateVersion ?? '', ok: pr.available && !!r.candidate, why: pr.reason } : null;
     undo = u ? { op: u.operation ?? '', ok: u.available && !!u.operation, why: u.reason } : null;
     others = r ? [] : mine.map((x) => ({ namespace: x.namespace, stage: x.stage, environment: x.environment }));
-    row = { stage: !!r, others: others.length, frozen: r ? !!r.frozen : null, undo: !!undo?.ok, promote: !!cand?.ok };
+    row = { stage: !!r, others: others.length, frozen: r ? !!r.frozen : null, paused: !!r?.paused, undo: !!undo?.ok, promote: !!cand?.ok };
     // who is signed in is read before the dialog plans anything: an agent's request needs the person it acts for first
     void readCaller().then((c) => { agent = c?.class === 'agent'; me = c?.user ?? ''; callerRead = true; });
     looked = true;
@@ -244,7 +246,10 @@
   const cfgQ = (o = op) => (box ? (o?.[0] === 'backup' ? backup : box) : new URLSearchParams(location.hash.split('?')[1] ?? '').get('configuration') ?? '');
   // ?op=<id> opens that operation's dialog once (Ask again with changes, after a request is withdrawn)
   // and leaves the address without it, so a later render or a reload never opens it again (cold test 2, B4)
-  $effect(() => { const id = new URLSearchParams(location.hash.split('?')[1] ?? '').get('op'); const o = DAY2.find((x) => x[0] === id); if (o) untrack(() => { open(o); history.replaceState(history.state, '', location.pathname + location.search + withQ(location.hash, { op: null })); }); });
+  // it opens only when stageOps lists it for the Stage as read (W21 RC11): it waits for that read, and an operation that does
+  // not apply now says so in place of a dialog that would plan it
+  let opMiss = $state('');
+  $effect(() => { const id = new URLSearchParams(location.hash.split('?')[1] ?? '').get('op'); const o = DAY2.find((x) => x[0] === id); const r = row; if (!o || (!box && !r)) return; untrack(() => { if (box || (r && opApplies(o[0], stateOf(r), { bgMore }))) open(o); else opMiss = `${o[1]} does not apply to ${svc} in ${env} now.`; history.replaceState(history.state, '', location.pathname + location.search + withQ(location.hash, { op: null })); }); });
   const open = (o: Op) => {
     op = o; plan = null; err = {}; fail = ''; looked = false; stage = null; others = []; at = env; undo = null; cand = null;
     boxRestore = null; boxRuns = null; boxWhy = ''; boxRange = null; boxRead = null; f = F0(); pitFrom = '';
@@ -297,6 +302,7 @@
     if (o[0] === 'restore' && f.from === 'pitr' && box) { const why = rv.refusal(new Date(f.pitr)); if (why) e.pitr = why; }
     else if (o[0] === 'restore' && f.from === 'pitr' && (!f.pitr || new Date(f.pitr) > new Date() || (ptDays != null && Date.now() - +new Date(f.pitr) > ptDays * 864e5))) e.pitr = `Pick a moment in the past, inside the retention window${ptDays ? ` of the last ${plural(ptDays, 'day')}` : ''}.`;
     if ((o[0] === 'scale-override' || o[0] === 'break-glass') && !f.reason.trim()) e.reason = 'A temporary override needs a reason.';
+    if (o[0] === 'pause' && !f.reason.trim()) e.reason = 'Say why it is frozen: everyone who reads the Stage sees it.';
     if (o[0] === 'promote' && !cand?.ok) e.to = cand?.why || `The Stage of ${svc} offers no candidate to promote.`;
     if (o[0] === 'promote' && agent && !f.behalf.trim()) e.behalf = 'An agent names the person who asked it for this change.';
     return e;
@@ -390,6 +396,7 @@
     <dt>recorded</dt><dd>the signed operation record of the Stage, in the Audit log</dd></dl>
   {#if op[0] === 'scale-override'}<div class="form"><label class="fld"><span>Replicas</span><input type="number" data-opf="replicas" bind:value={f.replicas} aria-invalid={err.replicas ? 'true' : undefined}><small>From {REPLICAS[0]} to {top}: the contract allows {REPLICAS[0]} to {REPLICAS[1]}; {quota}</small></label>{@render ferr('replicas')}<label class="fld"><span>Reverts after</span><select data-opf="expires" bind:value={f.expires}><option>1h</option><option>4h</option><option>24h</option></select><small>mandatory: the override reverts after {f.expires}</small></label><label class="fld"><span>Reason</span><input data-opf="reason" placeholder="why" autocomplete="off" bind:value={f.reason} aria-invalid={err.reason ? 'true' : undefined}></label>{@render ferr('reason')}</div>
   {:else if op[0] === 'promote'}<p class="promote-to">{#if cand?.ok}Promotes <b>{cand.version || short(cand.to)}</b> into {at || env}.{:else if looked}{cand?.why || `The Stage of ${svc} offers no candidate to promote.`}{:else}reading…{/if}</p>{@render ferr('to')}{#if agent}<div class="form"><label class="fld"><span>Who asked you for this</span><input type="email" data-opf="behalf" placeholder="name@example.com" autocomplete="off" bind:value={f.behalf} aria-invalid={err.behalf ? 'true' : undefined}><small>You sign in as an agent: Pacto records the person you act for beside you</small></label>{@render ferr('behalf')}</div>{/if}
+  {:else if op[0] === 'pause'}<div class="form"><label class="fld"><span>Reason</span><input data-opf="reason" placeholder="for example: the incident in payments, until the fix ships" autocomplete="off" bind:value={f.reason} aria-invalid={err.reason ? 'true' : undefined}><small>Everyone who reads the Stage sees why it is frozen.</small></label>{@render ferr('reason')}</div>
   {:else if op[0] === 'rotate-secret'}<label class="chk"><input type="checkbox" data-opf="restart" bind:checked={f.restart}> Restart the {consumers != null ? plural(consumers, 'consumer') : 'consumers'} that read it after the rotation</label>
   {:else if op[0] === 'restore'}<fieldset class="fld"><legend>Restore from</legend><label class="chk"><input type="radio" name="rsfrom" data-opf="from" value="snapshot" bind:group={f.from} disabled={!!choice && !choice.backup}> A backup{#if choice && !choice.backup && boxRuns} <span class="more">no backup of {box} yet</span>{/if}</label><label class="chk"><input type="radio" name="rsfrom" data-opf="from" value="pitr" bind:group={f.from} onchange={pitLatest} disabled={!pt || (!!choice && !choice.pit)}> A point in time <span class="more" data-pit-option>{box ? (rv.kind === 'moments' ? (rv.empty ? rv.pitWhy : `from ${localStamp(rv.first!.toISOString())} to now`) : boxRestore ? NO_PIT : `reading what ${box} can return to…`) : !pt ? 'this database cannot return to a moment' : ptDays ? `any moment in the last ${plural(ptDays, 'day')}` : 'any moment the database still keeps'}</span></label>{#if box && boxRestore && rv.kind !== 'moments'}<a class="more" href={bucketHref(svc, box, at || env)} data-pit-fix>Set a backup bucket on {box} to return to any moment</a>{/if}</fieldset>{@render ferr('from')}{#if !choice || choice.from}<div class="form">{#if f.from === 'snapshot'}<label class="fld wide"><span>Backup</span><select data-opf="snap" bind:value={f.snap}>{#each snaps as x (x.name)}<option value={x.name} title={x.name}>{backupLabel(x, new Date(), at || env)}</option>{:else}<option value="">{boxWhy || (box && boxRestore === null ? 'reading its backups…' : box ? `no backup of ${box} yet` : 'the newest backup')}</option>{/each}</select><small>Times in your time zone, {tz}</small></label>{:else}<label class="fld wide"><span>Point in time ({tz})</span><input type="datetime-local" data-opf="pitr" bind:value={f.pitr} min={pitMin} max={pitMax} disabled={!pt} aria-invalid={err.pitr ? 'true' : undefined}><small data-pit-window>{box && boxRange ? `${rv.words}${pitFrom && f.pitr === pitFrom.replace(' ', 'T') ? ` It starts at the last backup, taken at ${pitFrom}.` : ''}` : !pt ? 'Not available: this database cannot return to a moment' : `${ptDays ? `Any moment in the last ${plural(ptDays, 'day')}` : 'Any moment the database still keeps'}, in your time zone.`}</small></label>{#if pitMsg}<p class="ferr" data-code="ParameterOutOfRange" data-pit-check aria-live="polite">{pitMsg}</p>{/if}{/if}<details class="fld wide" data-op-tns open={!!f.tns.trim()}><summary>Restore a separate copy instead</summary><label class="fld"><span>Namespace the copy goes to</span><input data-opf="tns" bind:value={f.tns} spellcheck="false" autocomplete="off" placeholder={stage?.namespace ?? 'where the backup came from'}><small>Leave it empty to restore into {stage?.namespace ?? 'the namespace the data came from'}. Another namespace must be new, and only a person may name one.</small></label></details></div>{/if}
   {:else if op[0] === 'break-glass'}<div class="form"><label class="fld"><span>For</span><select data-opf="dur" bind:value={f.dur}><option>15 min</option><option>1 hour</option><option>4 hours</option></select></label><label class="fld"><span>Reason</span><input data-opf="reason" placeholder="the incident and why Pacto operations are not enough" autocomplete="off" bind:value={f.reason} aria-invalid={err.reason ? 'true' : undefined}></label>{@render ferr('reason')}</div><p class="more">Needs breakGlass.enabled in <a href="#/settings#breakglass">Settings</a>; open grants are listed there.</p>{/if}
@@ -405,6 +412,6 @@
   {#if !may}<p class="more" data-ops-ro>View only: team {opOwner} operates {svc}.</p>
   {:else if !row}<p class="more" data-ops-reading>Reading the Stage of {svc} in {env}.</p>
   {:else if !row.stage && !row.others}<p class="more" data-ops-none>Pacto sees no Stage of {svc}, so there is nothing to operate here. Operations run on a declared service's Stage.</p>
-  {:else}<p class="more">Each operation is planned first, follows the operation policy and lands in the Audit log.</p>
+  {:else}{#if opMiss}<p class="callout" role="status" data-op-miss>{opMiss}</p>{/if}<p class="more">Each operation is planned first, follows the operation policy and lands in the Audit log.</p>
   <p class="more ops-facts">Contract scaling {REPLICAS[0]} to {REPLICAS[1]} replicas{#if facts?.replicas != null}, {facts.replicas} now{/if} · {#if facts?.quota && room != null}ResourceQuota {facts.quota}: pods {facts.podsUsed} of {facts.pods} used, room for {room} more{:else if facts && !facts.why}no ResourceQuota limits pods in {facts.namespace}{:else}Pacto reads no ResourceQuota of {svc}'s namespace{/if} · {#if claims.includes('postgresql')}postgresql <Term k="claim" text="claim" />{#if ptDays}: point-in-time window {plural(ptDays, 'day')} ({facts?.pointInTimeVia}){:else}: Pacto reads no point-in-time window in its namespace{/if}{:else}no <Term k="claim" text="claim" /> supports point-in-time recovery{/if}</p>
   <div class="actions">{#each shown(row) as o (o[0])}<button type="button" class="btn sm" data-op="{o[0]}|{svc}|{env}" onclick={() => open(o)}>{o[1]}</button>{/each}</div>{/if}</section>{/if}
