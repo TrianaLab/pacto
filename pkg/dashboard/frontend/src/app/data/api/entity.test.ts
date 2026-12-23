@@ -447,8 +447,8 @@ describe('the entity pages', () => {
     expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
     // an undeclared service has no Stage, so it offers no operation (flow audit B5); Restore and Back up live on a data box
     // audit r3 W17: nor an Operations card with nothing in it
-    await new Promise((r) => setTimeout(r, 50));
-    expect(document.querySelectorAll('.ops')).toHaveLength(0);
+    // the card shows while its Stage read is in flight, so wait for the read to settle rather than a fixed 50ms a loaded runner overruns
+    await vi.waitFor(() => expect(document.querySelectorAll('.ops')).toHaveLength(0));
     // Found running is titled by its workload name and its one primary is Describe it in a contract (#600 M16 phase 7); a
     // range kept unknown is a problem mark that opens the gap; with no draft to review there is no Declare on the page (D3)
     const prim = document.querySelector<HTMLAnchorElement>('.ph-actions a.btn.primary')!;

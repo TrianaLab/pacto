@@ -95,3 +95,9 @@ func TestNoRefusalMessageAsksForAFlagAlone(t *testing.T) {
 		}
 	}
 }
+
+func TestRedactMasksANamedPairWithItsNameFirst(t *testing.T) {
+	if got := Redact(`{"name":"DB_PASSWORD","value":"hunter2"}`); strings.Contains(got, "hunter2") {
+		t.Errorf("Redact = %s", got)
+	}
+}

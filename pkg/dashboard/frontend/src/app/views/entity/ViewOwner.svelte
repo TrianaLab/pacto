@@ -60,7 +60,7 @@
   // one unknown bucket per side (#600 M16 phase 11): every caller or callee with no owner is one 'Owner unknown' node
   type Rl = { owner?: string; label?: string; dependencies?: number };
   const merged = (L: Rl[]) => { const unk = L.filter((l) => !l.owner), n = unk.reduce((a, l) => a + (l.dependencies ?? 0), 0); return [...L.filter((l) => l.owner).map(tn), ...(unk.length ? [{ label: 'Owner unknown', sub: 'no owner declared', tone: 'unknown', edge: { label: plural(n, 'call') } }] : [])]; };
-  const spec = $derived({ center: { label: m.name, sub: sev ? `${m.servicesTotal} services · ✕ ${sev.err} ▲ ${sev.warn}` : `${m.servicesTotal} services`, tone: sev?.err ? 'err' : 'accent', ent: 'team:' + m.name }, lt: 'Teams that call it', rt: 'It depends on', left: merged(rel?.callers ?? []).slice(0, 6), right: merged(rel?.callees ?? []).slice(0, 6) });
+  const spec = $derived({ center: { label: m.name, sub: sev ? `${plural(m.servicesTotal, 'service')} · ✕ ${sev.err} ▲ ${sev.warn}` : `${plural(m.servicesTotal, 'service')}`, tone: sev?.err ? 'err' : 'accent', ent: 'team:' + m.name }, lt: 'Teams that call it', rt: 'It depends on', left: merged(rel?.callers ?? []).slice(0, 6), right: merged(rel?.callees ?? []).slice(0, 6) });
   // the inbox order: a raise of autonomy first, then a placement to confirm, then every other held change
   const RANKT = (t: string) => (/\/autonomy(-ramp)?$/.test(t) ? 0 : /\/promote$/.test(t) ? 1 : 2);
   const pending = $derived((m.team?.pending ?? []).slice().sort((a, b) => RANKT(a.type) - RANKT(b.type)));
@@ -82,7 +82,7 @@
 <Fig question="Who relies on {m.name}, and whom does it rely on?" answer="Arrows carry the number of dependencies between teams. Select a team to open it."><Focus {spec} /></Fig>
 <section class="sec"><h2>Every service it owns</h2>
   <!-- the search and filters show only when the list is longer than one page (flow audit C8: no "Find among 1") -->
-  {#if m.servicesTotal > per}  <div class="bar"><input class="tsearch" type="search" placeholder="Find among {m.servicesTotal} services" value={p.get('tq') || ''} data-f="tq" aria-label="Find a service of {m.name}" onchange={(e) => (location.hash = withQ(pathOf(), { tq: e.currentTarget.value, wpage: '' }))}>
+  {#if m.servicesTotal > per}  <div class="bar"><input class="tsearch" type="search" placeholder="Find among {plural(m.servicesTotal, 'service')}" value={p.get('tq') || ''} data-f="tq" aria-label="Find a service of {m.name}" onchange={(e) => (location.hash = withQ(pathOf(), { tq: e.currentTarget.value, wpage: '' }))}>
     <span class="seg" role="group" aria-label="Show">{#each [['', 'All'], ['problems', 'Problems'], ['inferred', 'Inferred']] as [v2, l] (v2)}<a class="segb" href={withQ(pathOf(), { ts: v2, wpage: '' })} aria-current={sf === v2 ? 'true' : undefined}>{l}</a>{/each}</span>
     <span class="seg" role="group" aria-label="Group by">{#each [['domain', 'By domain'], ['state', 'By state']] as [v2, l] (v2)}<a class="segb" href={withQ(pathOf(), { tg: v2, wpage: '' })} aria-current={grp === v2 ? 'true' : undefined}>{l}</a>{/each}</span></div>{/if}
   {#each groups as [k, a] (k)}<div class="sgroup"><h3>{k} <span class="more">{a.length}{pages > 1 ? ' on this page' : ''}</span></h3><div class="scards">{#each a as v (v.name)}<SvcCard {v} />{/each}</div></div>{:else}<div class="empty"><b>No service matches</b>Clear the search or the filter.</div>{/each}

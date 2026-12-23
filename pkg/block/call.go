@@ -603,8 +603,17 @@ func redactedMap(m map[string]any) map[string]any {
 		return m
 	}
 	var out map[string]any
-	if json.Unmarshal([]byte(red), &out) != nil {
-		return m
+	if json.Unmarshal([]byte(red), &out) == nil {
+		return out
+	}
+	// a match ran past its value (a private key with no END line eats the
+	// rest of the text): mask key by key, never echo m itself
+	out = make(map[string]any, len(m))
+	for k, v := range m {
+		out[k] = refusal.Redacted
+		if len(m) > 1 {
+			out[k] = redactedMap(map[string]any{k: v})[k]
+		}
 	}
 	return out
 }
