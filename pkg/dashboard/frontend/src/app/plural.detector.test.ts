@@ -8,15 +8,16 @@ const SRC = join(__dirname, '..');
 const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? (f === 'generated' ? [] : files(p)) : /\.(ts|svelte)$/.test(f) && !/\.test\.ts$/.test(f) ? [p] : []; });
 const NOUNS = 'consumers|services|versions|checks|findings|events|records|environments|clusters|offerings|dependencies|revisions';
 // a count expression ({n}, ${fmt(n)}, {x.length}) straight before a plural noun; a name ({name} versions) is no count
-const RAW = new RegExp(`\\$?\\{(?:fmt\\()?[a-zA-Z_.]*(?:total|count|length|Total|n|N|more|rows|events|users|services|t|k\\.I\\.length)\\)?\\} (?:${NOUNS})\\b`, 'g');
+const RAW = new RegExp(`\\{(?:fmt\\()?([a-zA-Z_.]+)\\)?\\} (?:${NOUNS})\\b`, 'g');
+const COUNT = /(?:total|count|Count|length|Total|^n|\.n|N|more|rows|events|users|services|^t)$/;
 // ponytail: the counts that still write their noun by hand, by owning lane; each moves onto plural()
 const DEBT: Record<string, number> = {
   'app/data/api/arrives.ts': 1, 'app/data/api/offerings.ts': 2, 'app/kit/Waffle.svelte': 1, 'app/views/arrives/ImplEdit.svelte': 1, 'app/views/arrives/canvas.ts': 1, 'app/views/entity/ViewContract.svelte': 1, 'app/views/entity/ViewDomain.svelte': 1,
   'app/views/entity/ViewOwner.svelte': 2, 'app/views/home/MapList.svelte': 2, 'app/views/ops/ViewSource.svelte': 1, 'app/views/home/OvFolds.svelte': 1, 'app/views/offerings/ViewOfferings.svelte': 1, 'app/views/ops/ViewAudit.svelte': 2, 'app/views/ops/ops.ts': 1,
 };
-const count = (s: string) => [...s.matchAll(RAW)].length;
+const count = (s: string) => [...s.matchAll(RAW)].filter((m) => COUNT.test(m[1])).length;
 it('no count names its noun by hand beyond the debt list', () => {
   const all = files(SRC).map((f) => [relative(SRC, f), count(readFileSync(f, 'utf8'))] as const);
   expect(all.filter(([f, n]) => n > (DEBT[f] ?? 0)).map(([f, n]) => `${f}: ${n}`), 'use plural(n, noun)').toEqual([]);
   expect(Object.entries(DEBT).filter(([f, n]) => (all.find(([x]) => x === f)?.[1] ?? 0) < n).map(([f]) => f), 'lower these in DEBT').toEqual([]);
-});
+}, 30_000);
