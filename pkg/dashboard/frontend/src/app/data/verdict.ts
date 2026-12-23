@@ -297,13 +297,16 @@ export function changeGates(gs: readonly StepGate[], vs?: GateVerdict[] | null, 
     // cold test 15 M6: a check whose record names no value says the rule it was judged by ('Readiness minimum: OK, a
     // readiness of at least 80'), never a bare OK
     if (v) {
-      const c: Check = { ...checkOf(v, q, prose, label, g.vuln), gate: g.type, ...(rdy?.blocking ? { blocking: true } : {}) };
+      const c0: Check = { ...checkOf(v, q, prose, label, g.vuln), gate: g.type, ...(rdy?.blocking ? { blocking: true } : {}) };
+      // round 3 W14 (RC10): a readiness below this service's minimum is a Problem on every surface, never "OK" beside a
+      // To do that says it waits on readiness 50 below 80
+      const c: Check = rdy?.blocking && c0.tri !== 'Problem' ? { ...c0, tri: 'Problem', state: 'fail', text: `${label}: Problem, ${rdy.facts}`, why: rdy.facts } : c0;
       return sealed(c.measured == null && !c.why && (rdy || rule) && c.tri !== "Can't tell" ? { ...c, why: rdy?.facts || lower(rule), text: `${c.text}, ${rdy?.facts || lower(rule)}` } : c);
     }
     // a gate no Stage on the step runs has never judged anything: it reads not run yet, never OK (unified audit round 1,
     // U11, RC10), and it holds nothing
     if (g.stages === 0) return { gate: g.type, label, tri: "Can't tell", state: 'unknown', text: `${label}: not run yet, no Stage on this step runs it`, why: 'not run yet, no Stage on this step runs it', said: 'not run yet', step: true, notRun: true };
-    const wait = g.type === 'person' && g.state === 'holding', tri = wait ? "Can't tell" : stateTri(g.state);
+    const wait = g.type === 'person' && g.state === 'holding', tri: Tri = wait ? "Can't tell" : rdy?.blocking ? 'Problem' : stateTri(g.state);
     // the error budget this change's Stage read reads as its value against the threshold (cold test 9 B1)
     const min = g.type === 'budget' ? num(rule.match(/(\d+)%/)?.[1]) : null;
     // step: the step's state, the fleet's across its Stages, with no verdict of this change
