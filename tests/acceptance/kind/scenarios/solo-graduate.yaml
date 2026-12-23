@@ -1,0 +1,660 @@
+# Graduate a solo installation (C.1 phase A2, rung 2): production moves to
+# another cluster with an empty diff, and its data moves by switching the
+# per-environment adapter binding in the offering's producers.yaml.
+#
+#   1. pacto bootstrap generic plans a signed recipe and, confirmed on a
+#      terminal, installs the solo profile (values-solo.yaml) into kind
+#      cluster CLUSTER (pacto-solo-a). bootstrap-generic covers the recipe's
+#      settings adoption; this recipe only installs;
+#   2. the organization takes the bundled zot as its registry and copies the
+#      starter catalog in, as solo-fit does. orders is created from the
+#      http-postgres golden path with environments dev and production, both
+#      bound to cloudnativepg (the postgresql offering's default adapter).
+#      The binding switch is prepared beside it: the cloudnativepg adapter at
+#      another version (CNPG_NEXT, a stand-in for a managed database) with
+#      its conformance proof, the postgresql offering bound to it in
+#      production only (planned and published by a person) and orders 0.2.0
+#      on that offering. The organization's CI accepts all of it;
+#   3. pacto export helm writes the installation as one chart;
+#   4. kind cluster CLUSTER_B (pacto-solo-b) installs the exported chart with
+#      the Secret values supplied from outside it, and pacto export helm
+#      there writes the same objects as the first export (export-helm's
+#      check);
+#   5. orders 0.1.0 runs in dev and production with a PostgreSQL each. Then
+#      orders 0.2.0 moves to the offering that binds production elsewhere:
+#      in dev its provision updates the offering pin and keeps the adapter;
+#      in production it replaces orders-database-production through the
+#      other adapter, a destructive data move held for a person, and pacto
+#      delivery plan names it.
+#
+# The person's keyless signature and the organization's CI signatures come
+# from one private Sigstore (keylesssign -serve) that runs the whole
+# scenario, so the CI signs more than once: SIGN_BIN is a wrapper that
+# signs through it.
+name: solo-graduate
+summary: a solo installation exports to a second cluster with an empty diff, and switching production's adapter binding plans a data move for production only
+budget: 50m
+vars:
+  CLUSTER: ${KIND_CLUSTER:-pacto-solo-a}
+  CLUSTER_B: pacto-solo-b
+  NS: pacto-operator-system
+  DNS: pacto-delivery
+  OP_REPO: localhost:5001/pacto-operator/pacto-controller
+  OP_IMG: ${OP_REPO}:${VER}
+  DL_REPO: localhost:5001/pacto-delivery
+  DL_IMG: ${DL_REPO}:${VER}
+  DASH_IMG: localhost:5001/pacto-dashboard:${CORE}
+  ORDERS_IMG: localhost:5001/e2e-orders:0.1.0
+  FLUX_LAYER_TYPE: application/vnd.cncf.flux.content.v1.tar+gzip
+  KEYS: ${WORK}/keys
+  PACTO: ${WORK}/pacto
+  KEYLESS: ${WORK}/keylesssign
+  SIGN_BIN: ${WORK}/ci-sign
+  PACTO_CHART: ${WORK}/chart
+  STARTER: ${ROOT}/catalog/starter
+  GROUP: catalog.pacto.trianalab.io
+  ADAPTER: pacto-operator-crossplane-adapter
+  DETECTED: pacto-operator-detected
+  CATALOG_ORG: acme
+  PACK_VERSION: 1.0.0
+  CNPG_NEXT: 1.99.0
+  SOURCE: https://github.com/acme/platform
+  CI_SUBJECT: ${SOURCE}/.github/workflows/release.yml@refs/heads/main
+  ZOT: pacto-zot.${NS}.svc:5000
+  LOCAL_REG_PORT: "5741"
+  LREG: 127.0.0.1:${LOCAL_REG_PORT}
+  RECIPE_PORT: "5742"
+  RECIPES: 127.0.0.1:${RECIPE_PORT}
+  RECIPE_DIR: ${WORK}/recipe
+  PLAN: ${WORK}/plan.json
+  CNPG_OPERATOR: https://raw.githubusercontent.com/cloudnative-pg/cloudnative-pg/release-1.27/releases/cnpg-1.27.1.yaml
+  # A person's identity token the private Sigstore's Fulcio takes:
+  # {"email":"alice@acme.test","email_verified":"true","iss":"https://idp-settings.acme.test","sub":"alice@acme.test"}.
+  PERSON_TOKEN: e30.eyJlbWFpbCI6ImFsaWNlQGFjbWUudGVzdCIsImVtYWlsX3ZlcmlmaWVkIjoidHJ1ZSIsImlzcyI6Imh0dHBzOi8vaWRwLXNldHRpbmdzLmFjbWUudGVzdCIsInN1YiI6ImFsaWNlQGFjbWUudGVzdCJ9.sig
+  HELM_ARGS: >-
+    --set global.imageRegistry= --set image.repository=${OP_REPO} --set image.tag=${VER} --set image.pullPolicy=Never
+    --set fullnameOverride=pacto-operator
+    --set delivery.image.repository=${DL_REPO} --set delivery.image.tag=${VER} --set delivery.image.pullPolicy=Never
+    -f ${WORK}/signers.json
+clusters:
+  b: ${WORK}/kubeconfig-${CLUSTER_B}
+
+templates:
+  recipe-contract: |
+    pactoVersion: "2.6"
+    service:
+      name: solo-recipe
+      version: 1.0.0
+      summary: A test recipe that installs Pacto on the current kube context
+      owner:
+        team: team-platform
+    workload: service
+  recipe-inputs: |
+    {"type":"object","properties":{
+      "chart":{"type":"string"},
+      "namespace":{"type":"string","default":"pacto-operator-system"},
+      "helmArgs":{"type":"string","default":""}}}
+  recipe-generic: |
+    # Set up Pacto on your current kube context
+
+    1. Install the chart with the solo profile
+
+       ```bash
+       helm upgrade --install pacto-operator $${chart} -n $${namespace} --create-namespace -f $${chart}/values-solo.yaml $${helmArgs} --wait --timeout 600s
+       ```
+
+    1. Wait for the operator and the registry
+
+       ```bash
+       kubectl -n $${namespace} rollout status deploy/pacto-operator --timeout=300s
+       kubectl -n $${namespace} rollout status statefulset/pacto-zot --timeout=300s
+       ```
+
+    ## Risks
+
+    - The registry speaks plain HTTP inside the cluster: keep the node's ports closed.
+  # The kinds the cloudnativepg Compositions compose (solo-fit's).
+  compose-rbac: |
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRole
+    metadata:
+      name: solo-graduate-crossplane-compose
+      labels: {rbac.crossplane.io/aggregate-to-crossplane: "true"}
+    rules:
+    - apiGroups: [""]
+      resources: [secrets, configmaps, services, persistentvolumeclaims]
+      verbs: [get, list, watch, create, update, patch, delete]
+    - apiGroups: [postgresql.cnpg.io]
+      resources: [clusters, scheduledbackups]
+      verbs: [get, list, watch, create, update, patch, delete]
+  # orders consumes the postgresql offering pg in dev and production.
+  orders-values: |
+    configurations:
+      - {name: database, ref: "${pg}", configuration: provisioning, required: true, values: {class: small, version: "17"}}
+    environments:
+      - {name: dev}
+      - {name: production}
+  planner: |
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRole
+    metadata: {name: delivery-planner}
+    rules:
+    - {apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: [list]}
+    - {apiGroups: [kustomize.toolkit.fluxcd.io], resources: [kustomizations], verbs: [list]}
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRoleBinding
+    metadata: {name: delivery-planner-carol}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: delivery-planner}
+    subjects: [{apiGroup: rbac.authorization.k8s.io, kind: User, name: carol}]
+  # Each environment runs in a namespace of its own, orders-<env>: carol may
+  # approve there, the delivery pointer, the deployer, the Kustomization and
+  # the Stage orders-<env> (solo-fit's, per environment).
+  environment: |
+    apiVersion: v1
+    kind: Namespace
+    metadata: {name: orders-${env}}
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata: {name: carol-edit, namespace: orders-${env}}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: edit}
+    subjects: [{apiGroup: rbac.authorization.k8s.io, kind: User, name: carol}]
+  pointer: |
+    apiVersion: source.toolkit.fluxcd.io/v1
+    kind: OCIRepository
+    metadata:
+      name: orders
+      namespace: orders-${env}
+      labels: {delivery.pacto.trianalab.io/apply-ref: orders-${env}}
+    spec:
+      interval: 1m
+      url: oci://${REG_HOST}/acme/apps/orders-${env}
+      insecure: true
+      ref: {tag: unreleased}
+  stage: |
+    apiVersion: v1
+    kind: ServiceAccount
+    metadata: {name: orders-deployer, namespace: orders-${env}}
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata: {name: orders-deployer, namespace: orders-${env}}
+    rules:
+      - {apiGroups: [apps], resources: [deployments], verbs: ["*"]}
+      - {apiGroups: [""], resources: [services], verbs: ["*"]}
+      - {apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: ["*"]}
+      - {apiGroups: [apps], resources: [replicasets], verbs: [get, list, watch]}
+      - {apiGroups: [""], resources: [pods], verbs: [get, list, watch]}
+      - {apiGroups: [${GROUP}], resources: [postgresqls], verbs: ["*"]}
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata: {name: orders-deployer, namespace: orders-${env}}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: orders-deployer}
+    subjects: [{kind: ServiceAccount, name: orders-deployer}]
+    ---
+    apiVersion: kustomize.toolkit.fluxcd.io/v1
+    kind: Kustomization
+    metadata: {name: orders, namespace: orders-${env}}
+    spec:
+      interval: 10m
+      sourceRef: {kind: OCIRepository, name: orders}
+      path: ./
+      prune: true
+      targetNamespace: orders-${env}
+      serviceAccountName: orders-deployer
+      wait: true
+      timeout: 2m
+    ---
+    apiVersion: delivery.pacto.trianalab.io/v1
+    kind: Stage
+    metadata: {name: orders-${env}, namespace: orders-${env}}
+    spec:
+      service: {name: orders}
+      environment: ${env}
+      applyRef: {kind: OCIRepository, name: orders}
+      workload: {kind: Deployment, name: orders}
+      candidates: {registry: {repository: "${REG_HOST}/acme/apps/orders-${env}"}}
+      startLevel: auto-nonbreaking
+      gates: {impact: {declaredConsumersOnly: true}, verify: {window: 20s}}
+  deployment: |
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata: {name: orders}
+    spec:
+      replicas: 1
+      selector: {matchLabels: {app: orders}}
+      template:
+        metadata: {labels: {app: orders}, annotations: {version: "${ver}"}}
+        spec:
+          containers:
+            - name: orders
+              image: ${ORDERS_IMG}
+              imagePullPolicy: IfNotPresent
+              ports: [{containerPort: 8080}]
+              env:
+                - {name: DATABASE_URI, valueFrom: {secretKeyRef: {name: orders-database-${env}-app, key: uri, optional: true}}}
+    ---
+    apiVersion: v1
+    kind: Service
+    metadata: {name: orders}
+    spec:
+      selector: {app: orders}
+      ports: [{name: http, port: 8080, targetPort: 8080}]
+  pacto-cr: |
+    apiVersion: pacto.trianalab.io/v1
+    kind: Pacto
+    metadata: {name: orders, labels: {delivery.pacto.trianalab.io/environment: "${env}"}}
+    spec:
+      contractRef: {oci: "${contract}"}
+      target: {workloadRef: {name: orders, kind: Deployment}}
+
+macros:
+  # held env ver contract: orders' deploy artifact of ver for env, held until
+  # deliver tags it; saved as D_<env>_<ver>.
+  held:
+    - write: {path: "${WORK}/manifests-${env}-${ver}/deployment.yaml", template: deployment}
+    - write: {path: "${WORK}/manifests-${env}-${ver}/pacto.yaml", template: pacto-cr}
+    - run: [cat, "${WORK}/manifests-${env}-${ver}/deployment.yaml"]
+      save: DEPLOYMENT
+    - run: [cat, "${WORK}/manifests-${env}-${ver}/pacto.yaml"]
+      save: PACTO_CR
+    - artifact:
+        ref: ${LREG}/acme/apps/orders-${env}:held-${ver}
+        mediaType: ${FLUX_LAYER_TYPE}
+        files:
+          deployment.yaml: ${DEPLOYMENT}
+          pacto.yaml: ${PACTO_CR}
+        annotations:
+          delivery.pacto.trianalab.io/contract: ${contract}
+          org.opencontainers.image.source: ${SOURCE}
+      save: D_${env}_${ver}
+  # init ver pg: orders ver from the http-postgres golden path on the
+  # postgresql offering pg, pushed; saved as C_<ver>.
+  init:
+    - write: {path: "${WORK}/orders-values-${ver}.yaml", template: orders-values}
+    - pacto: [init, orders, --from, "${ref:http-postgres}", --language, go, --owner, team-a, --registry, "${REG_HOST}/acme",
+        --trust, "${WORK}/paths-trust.yaml", --values, "${WORK}/orders-values-${ver}.yaml", --set, "service.version=${ver}"]
+      dir: ${WORK}/orders-${ver}
+      because: pacto init orders ${ver} --from http-postgres succeeds
+    - pacto: [push, "oci://${REG_HOST}/acme/orders:${ver}", -p, "${WORK}/orders-${ver}/orders"]
+      save: {var: "C_${ver}", regex: 'sha256:[0-9a-f]{64}', format: "oci://${REG_HOST}/acme/orders@{}"}
+      because: pushing orders:${ver} resolves a digest
+
+setup:
+  - name: clusters
+    title: two kind clusters, this build's images, pacto and keylesssign, and the recipe registry
+    do:
+      - run: [node, "${ROOT}/release/scripts/build-release-plan.mjs"]
+        dir: ${ROOT}
+        because: the release plan builds
+      - run: [node, -e, "process.stdout.write(require(process.argv[1]).groups[process.argv[2]].version)", "${ROOT}/release/release-plan.json", kubernetes]
+        dir: ${ROOT}
+        save: VER
+      - run: [node, -e, "process.stdout.write(require(process.argv[1]).groups[process.argv[2]].version)", "${ROOT}/release/release-plan.json", core]
+        dir: ${ROOT}
+        save: CORE
+      - chart: {dir: "${PACTO_CHART}"}
+      # Both clusters are created while the images build.
+      - kindCluster: {name: "${CLUSTER}", start: true}
+      - kindCluster: {name: "${CLUSTER_B}", start: true}
+      - images:
+          build: {operator: "${OP_IMG}", dashboard: "${DASH_IMG}", delivery: "${DL_IMG}", version: "${VER}"}
+          pull: ["${pin:PACTO_CROSSPLANE_IMAGE}"]
+      - run: [go, build, -o, "${PACTO}", ./cmd/pacto]
+        dir: ${ROOT}
+        because: pacto builds
+      - run: [go, build, -o, "${KEYLESS}", ./tests/acceptance/kind/keylesssign]
+        dir: ${ROOT}
+        because: keylesssign builds
+      # Cluster B first: the last kindCluster leaves KUBECONFIG on its
+      # cluster, and every step but those naming cluster b runs on A.
+      - kindCluster: {name: "${CLUSTER_B}"}
+      - images: {cluster: "${CLUSTER_B}", flux: "${PACTO_CHART}", load: ["${OP_IMG}", "${DL_IMG}", "${DASH_IMG}", "${pin:PACTO_CROSSPLANE_IMAGE}"]}
+      - kindCluster: {name: "${CLUSTER}"}
+      - images: {cluster: "${CLUSTER}", flux: "${PACTO_CHART}", load: ["${OP_IMG}", "${DL_IMG}", "${DASH_IMG}", "${pin:PACTO_CROSSPLANE_IMAGE}"]}
+      - apply: {manifest: "{apiVersion: v1, kind: Namespace, metadata: {name: pacto-recipes}}"}
+      - registry: {namespace: pacto-recipes, cluster: "${CLUSTER}"}
+      - portForward: {namespace: pacto-recipes, target: svc/pacto-registry, local: "${RECIPE_PORT}", remote: "5000"}
+      # The cloudnativepg adapter's setup steps install the operator before
+      # its Configuration (solo-fit's).
+      - run: [kubectl, apply, --server-side, -f, "${CNPG_OPERATOR}"]
+        infra: install CloudNativePG
+      - run: [kubectl, -n, cnpg-system, rollout, status, deploy/cnpg-controller-manager, --timeout=300s]
+        infra: roll out CloudNativePG
+
+steps:
+  - name: bootstrap
+    title: pacto bootstrap generic installs the solo profile into ${CLUSTER}
+    do:
+      - keys: {dir: "${KEYS}", ed25519: [recipe, upstream, org]}
+      # One private Sigstore for the whole run: the person signs through it
+      # and so does the organization's CI, through SIGN_BIN.
+      - background: {name: sigstore, argv: ["${KEYLESS}", -root, "${KEYS}/trusted_root.json", -serve, "${WORK}/sigstore.env"], envFile: "${WORK}/sigstore.env", exports: [FULCIO_URL, TSA_URL]}
+      - write: {path: "${SIGN_BIN}", content: "#!/bin/sh\nexec ${KEYLESS} -fulcio ${FULCIO_URL} -tsa ${TSA_URL} \"$$@\"\n"}
+      - run: [chmod, +x, "${SIGN_BIN}"]
+      - run: [bash, -c, "jq -n --rawfile root \"$$1\" '{delivery: {identities: {signers: [{issuer: \"https://idp-settings.acme.test\", usernamePrefix: \"oidc:\", subjects: \"[^@]+@acme\\\\.test\", trustedRoot: $$root}]}}}' > \"$$2\"", _, "${KEYS}/trusted_root.json", "${WORK}/signers.json"]
+        because: the install's values name alice's Sigstore as an approver signer
+      - write: {path: "${RECIPE_DIR}/pacto.yaml", template: recipe-contract}
+      - write: {path: "${RECIPE_DIR}/configuration/extensions.schema.json", template: recipe-inputs}
+      - write: {path: "${RECIPE_DIR}/docs/setup/generic.md", template: recipe-generic}
+      - run: ["${PACTO}", push, "oci://${RECIPES}/acme/recipes/solo:1.0.0", -p, "${RECIPE_DIR}", --sign-key, "${KEYS}/recipe.key"]
+        env: {PACTO_INSECURE_REGISTRIES: "${RECIPES}"}
+        save: {var: RECIPE_DIGEST, regex: 'sha256:[0-9a-f]{64}'}
+        because: the signed recipe is pushed
+      - run: ["${PACTO}", bootstrap, generic, --recipe, "${RECIPES}/acme/recipes/solo:1.0.0@${RECIPE_DIGEST}", --trust-key, "${KEYS}/recipe.pub",
+          --input, "chart=${PACTO_CHART}", --input, "namespace=${NS}", --input, "helmArgs=${HELM_ARGS}", --plan, "${PLAN}"]
+        env: {PACTO_INSECURE_REGISTRIES: "${RECIPES}"}
+        expect: {contains: ["Nothing ran", "1. Install the chart with the solo profile"]}
+        because: the plan is written and printed
+      # script gives the run a pseudo-terminal, where the person answers y.
+      - run: [bash, -c, 'exec script -qec "$$1" /dev/null', _, "${PACTO} bootstrap --apply ${PLAN} --trust-key ${KEYS}/recipe.pub"]
+        stdin: "y\n"
+        env: {PACTO_INSECURE_REGISTRIES: "${RECIPES}"}
+        timeout: 15m
+        expect: {contains: ["Create these resources? [y/N]", "Done: the recipe ran to step 2"]}
+        because: the confirmed run installs the solo profile
+      - get: {kind: configmap, name: pacto-operator-blocks, namespace: "${NS}"}
+        expect: {json: [{path: '{.data.blocks\.yaml}', matches: 'budget:\s+currency: USD\s+mode: warn\s+monthly: 0'}]}
+        because: the installation is the solo profile, with its 0 USD ceiling
+      - pass: pacto bootstrap generic installed the solo profile into ${CLUSTER}
+
+  - name: organization
+    title: the bundled zot as the organization's registry, its publishers, the Evidence Server and the Crossplane adapter
+    do:
+      # Crossplane pulls a Configuration over plain HTTP from a private
+      # address only, so the registry is named by its ClusterIP (solo-fit's).
+      - run: [kubectl, -n, "${NS}", get, svc, pacto-zot, -o, "jsonpath={.spec.clusterIP}:5000"]
+        save: REG_HOST
+        because: the bundled zot has a ClusterIP
+      - pacto: [evidence, keygen, --out, "${KEYS}/evidence", --key-id, runtime]
+        because: pacto evidence keygen writes the runtime key
+      - run: [kubectl, -n, "${NS}", create, secret, generic, pacto-operator-evidence-trust, "--from-file=${KEYS}/evidence/runtime.pub"]
+        because: the Evidence Server's trust Secret is created
+      # The upstream key is trusted for interfaces and adapters and as their
+      # attester; the organization's CI attests the adapters it tests.
+      - run: [helm, upgrade, pacto-operator, "${PACTO_CHART}", -n, "${NS}", --reuse-values,
+          --set, "registry=${REG_HOST}/acme",
+          --set-json, 'insecureRegistries=["${ZOT}","${REG_HOST}"]',
+          --set-json, 'delivery.insecureRegistries=["${ZOT}","${REG_HOST}"]',
+          --set, delivery.publishers.registry=ghcr.io/acme,
+          --set-file, "blocks.publishers[0].key=${KEYS}/upstream.pub",
+          --set, "blocks.publishers[0].kinds={interface,adapter}", --set, "blocks.publishers[0].attests={adapter}",
+          --set, "blocks.publishers[1].identity=${CI_SUBJECT}", --set, "blocks.publishers[1].issuer=https://token.actions.githubusercontent.com",
+          --set, "blocks.publishers[1].attests={adapter}",
+          --wait, --timeout, 600s]
+        timeout: 12m
+        because: helm upgrade with the organization's registry and publishers rolls out
+      - portForward: {namespace: "${NS}", target: svc/pacto-zot, local: "${LOCAL_REG_PORT}", remote: "5000"}
+      - apply: {template: compose-rbac}
+      - run: [kubectl, -n, "${NS}", rollout, restart, deploy/pacto-operator]
+      - run: [kubectl, -n, "${NS}", rollout, status, deployment/pacto-operator, --timeout=300s]
+        because: the restarted operator is Ready
+      - wait:
+          timeout: 660s
+          check:
+            all:
+              - get: {kind: deploy, name: pacto-evidence, namespace: "${NS}"}
+              - get: {kind: deploy, name: "${ADAPTER}", namespace: "${NS}"}
+            because: the operator runs pacto-evidence and ${ADAPTER}
+      - run: [kubectl, -n, "${NS}", rollout, status, "deployment/${ADAPTER}", --timeout=300s]
+        because: ${ADAPTER} is Ready
+      - wait:
+          timeout: 180s
+          check:
+            get: {kind: deploy, name: pacto-evidence, namespace: "${NS}"}
+            expect: {json: [{path: '{.spec.template.metadata.annotations.pacto\.trianalab\.io/checksum-trust-managed}', empty: false}]}
+            because: pacto-evidence mounts the adapter's managed trust
+      - run: [kubectl, -n, "${NS}", rollout, status, deployment/pacto-evidence, --timeout=300s]
+        because: pacto-evidence is Ready on the adapter's managed trust
+      - catalogPush: {base: "${REG_HOST}/upstream", version: "${PACK_VERSION}", key: "${KEYS}/upstream.key"}
+        save: PACK
+      - catalogImport: {pack: "${PACK}", registry: "${REG_HOST}/acme", trustKey: "${KEYS}/upstream.pub", signKey: "${KEYS}/org.key", skipPackages: [postgresql-aws-rds]}
+      - run: [kubectl, wait, --for=condition=Established, "compositeresourcedefinitions.apiextensions.crossplane.io/postgresqls.${GROUP}", --timeout=180s]
+        because: the XRD postgresqls.${GROUP} reads Established
+      - pass: the organization's registry is ${REG_HOST} and the starter catalog ${PACK} is in it
+
+  - name: binding
+    title: the cloudnativepg adapter at another version, and the postgresql offering bound to it in production only
+    do:
+      - run: [cat, "${STARTER}/catalog.yaml"]
+        save: {var: CNPG_VERSION, regex: '\{name: postgresql-cloudnativepg, kind: adapter, [^}]*version: ([0-9.]+)'}
+      - pacto: [pull, "oci://${REG_HOST}/acme/adapters/postgresql/cloudnativepg:${CNPG_VERSION}", -o, "${WORK}/cnpg-next"]
+        because: pulling the organization's cloudnativepg adapter succeeds
+      - run: [sed, -i, "s/^  version: ${CNPG_VERSION}$/  version: ${CNPG_NEXT}/", "${WORK}/cnpg-next/pacto.yaml"]
+      - run: [grep, -c, "^  version: ${CNPG_NEXT}$", "${WORK}/cnpg-next/pacto.yaml"]
+        expect: {equals: "1"}
+        because: the copy names version ${CNPG_NEXT}
+      - pacto: [push, "oci://${REG_HOST}/acme/adapters/postgresql/cloudnativepg:${CNPG_NEXT}", -p, "${WORK}/cnpg-next", --sign-key, "${KEYS}/org.key"]
+        save: {var: AD2, regex: 'sha256:[0-9a-f]{64}'}
+        because: pushing cloudnativepg ${CNPG_NEXT} signed with the organization's key succeeds
+      - run: [echo, "oci://${REG_HOST}/acme/adapters/postgresql/cloudnativepg:${CNPG_NEXT}@${AD2}"]
+        save: AD2_REF
+      - run: ["${SIGN_BIN}", -proof, -root, "${KEYS}/trusted_root.json", -registry, "${LREG}", -subject, "${CI_SUBJECT}", -repository, "${SOURCE}",
+          "acme/adapters/postgresql/cloudnativepg@${AD2}"]
+        because: the conformance proof of cloudnativepg ${CNPG_NEXT} is attested as ${CI_SUBJECT}
+      # The switch: production takes the other adapter, every other
+      # environment keeps the default.
+      - pacto: [block, plan, offering/postgresql, --registry, "${REG_HOST}/acme", --set, "adapters.production.ref=${AD2_REF}",
+          --detected, "k8s:${NS}/${DETECTED}", --trusted-root, "${KEYS}/trusted_root.json", -o, json]
+        save: BIND_PLAN
+        because: pacto block plan offering/postgresql --set adapters.production.ref plans
+      - platformJQ:
+          input: ${BIND_PLAN}
+          filter: >-
+            (.intentDigest | startswith("sha256:"))
+            and (.declarations | contains("production:") and contains($$ad2) and (contains("dev:") | not))
+          args: {ad2: "${AD2}"}
+        because: the binding plan rebinds production only, to cloudnativepg ${CNPG_NEXT}
+      - platformJQ:
+          input: ${BIND_PLAN}
+          filter: .intentDigest
+          raw: true
+        save: BIND_INTENT
+      - pacto: [block, publish, offering/postgresql, --registry, "${REG_HOST}/acme", --set, "adapters.production.ref=${AD2_REF}",
+          --detected, "k8s:${NS}/${DETECTED}", --trusted-root, "${KEYS}/trusted_root.json", --intent, "${BIND_INTENT}",
+          --fulcio-url, "${FULCIO_URL}", --timestamp-url, "${TSA_URL}", --rekor-url=, -o, json]
+        env:
+          SIGSTORE_ID_TOKEN: ${PERSON_TOKEN}
+          GITHUB_ACTIONS: ""
+          GITLAB_CI: ""
+          ACTIONS_ID_TOKEN_REQUEST_URL: ""
+        save: BIND_OUT
+        because: alice publishes the postgresql binding
+      - platformJQ:
+          input: ${BIND_OUT}
+          filter: .ref // empty
+          raw: true
+        save: PG2_REF
+        because: the binding publish names its reference
+      - run: [echo, "${PG2_REF}"]
+        save: {var: PG2_REPO, regex: '^oci://[^/]+/([^:@]+)'}
+      - run: [echo, "${PG2_REF}"]
+        save: {var: PG2_DIGEST, regex: 'sha256:[0-9a-f]{64}'}
+      - pass: "postgresql ${PG2_REF} binds cloudnativepg ${CNPG_NEXT} in production and the default elsewhere"
+
+  - name: orders
+    title: orders from the http-postgres golden path in dev and production, and orders 0.2.0 on the rebound offering
+    do:
+      - keys:
+          dir: ${KEYS}
+          trust:
+            path: ${WORK}/paths-trust.yaml
+            keys: [{name: starter-catalog, role: template, key: upstream}, {name: acme-paths, role: template, key: org}]
+      - use: init
+        with: {ver: 0.1.0, pg: "${ref:postgresql}"}
+      - use: init
+        with: {ver: 0.2.0, pg: "${PG2_REF}"}
+      # The skeleton, built for the node's architecture into an empty image
+      # (solo-fit's), so nothing is pulled.
+      - run: [docker, version, -f, "{{.Server.Arch}}"]
+        save: ARCH
+        because: docker reports the node's architecture
+      - run: [go, build, -trimpath, -o, orders.bin, .]
+        dir: ${WORK}/orders-0.1.0/orders
+        env: {GOWORK: "off", GOFLAGS: -mod=readonly, CGO_ENABLED: "0", GOOS: linux, GOARCH: "${ARCH}"}
+        because: the Go skeleton builds
+      - write: {path: "${WORK}/orders-0.1.0/orders/Dockerfile.e2e", content: "FROM scratch\nCOPY orders.bin /orders\nUSER 65532\nENTRYPOINT [\"/orders\"]\n"}
+      - run: [docker, build, -q, -f, "${WORK}/orders-0.1.0/orders/Dockerfile.e2e", -t, "${ORDERS_IMG}", "${WORK}/orders-0.1.0/orders"]
+        infra: build ${ORDERS_IMG}
+      - images: {cluster: "${CLUSTER}", load: ["${ORDERS_IMG}"]}
+      - use: held
+        with: {env: dev, ver: 0.1.0, contract: "${C_0.1.0}"}
+      - use: held
+        with: {env: production, ver: 0.1.0, contract: "${C_0.1.0}"}
+      - use: held
+        with: {env: dev, ver: 0.2.0, contract: "${C_0.2.0}"}
+      - use: held
+        with: {env: production, ver: 0.2.0, contract: "${C_0.2.0}"}
+      # The organization's CI accepts the postgresql offering (with its
+      # interface and adapters), the rebound offering, the other adapter and
+      # every deploy artifact.
+      - sign:
+          offerings: [postgresql]
+          refs:
+            - ${PG2_REPO}@${PG2_DIGEST}
+            - acme/adapters/postgresql/cloudnativepg@${AD2}
+            - acme/apps/orders-dev@${D_dev_0.1.0}
+            - acme/apps/orders-production@${D_production_0.1.0}
+            - acme/apps/orders-dev@${D_dev_0.2.0}
+            - acme/apps/orders-production@${D_production_0.2.0}
+      - pass: orders 0.1.0 is ${C_0.1.0} and orders 0.2.0 is ${C_0.2.0}
+
+  - name: export
+    title: pacto export helm writes the installation as one chart
+    do:
+      - run: ["${PACTO}", export, helm, -o, "${WORK}/first", --output-format, json]
+        expect:
+          json:
+            - {path: "{.completeness}", equals: complete}
+            - {path: "{.objects}", matches: '^[1-9][0-9]*$'}
+        save: {var: OBJECTS, path: "{.objects}"}
+        because: the export is complete and not empty
+      - exportSecrets: {chart: "${WORK}/first", supplied: "${WORK}/supplied.yaml"}
+      - pass: exported ${OBJECTS} objects
+
+  - name: graduate
+    title: "${CLUSTER_B} installs the exported chart and exports the same objects"
+    do:
+      - helm: {install: "${WORK}/first", release: pacto-installation, namespace: "${NS}", createNamespace: true, values: ["${WORK}/supplied.yaml"]}
+        cluster: b
+      - run: [kubectl, -n, "${NS}", rollout, status, deployment/pacto-operator, --timeout=180s]
+        cluster: b
+        because: the operator rolls out on ${CLUSTER_B}
+      # export-helm's check: the same files, and the same content outside
+      # Chart.yaml, NOTES.txt, values.yaml and the runtime ConfigMaps.
+      - wait:
+          timeout: 120s
+          check:
+            because: ${CLUSTER_B} exports the same objects as ${CLUSTER}
+            all:
+              - run: [rm, -rf, "${WORK}/second"]
+              - run: ["${PACTO}", export, helm, -o, "${WORK}/second", --output-format, json]
+                cluster: b
+              - run: [diff, -rq, "${WORK}/first", "${WORK}/second"]
+                expect: {exit: any, notContains: [Only in]}
+              - run: [diff, -r, -x, Chart.yaml, -x, NOTES.txt, -x, values.yaml, -x, "configmap-*", "${WORK}/first", "${WORK}/second"]
+      - pass: the installation moved to ${CLUSTER_B} with an empty diff
+
+  - name: claims
+    title: orders 0.1.0 runs in dev and production, each with a PostgreSQL through cloudnativepg
+    do:
+      - apply: {template: planner}
+      - apply: {template: environment}
+        with: {env: dev}
+      - apply: {template: environment}
+        with: {env: production}
+      - wait:
+          timeout: 180s
+          check:
+            run: [kubectl, auth, can-i, create, approvals.delivery.pacto.trianalab.io, -n, orders-production, --as=carol]
+            expect: {equals: "yes"}
+            because: edit lets carol create an Approval in orders-production
+      - apply: {template: pointer}
+        with: {env: dev}
+        as: break-glass
+        because: creating the delivery pointer of dev under break-glass is allowed
+      - apply: {template: pointer}
+        with: {env: production}
+        as: break-glass
+        because: creating the delivery pointer of production under break-glass is allowed
+      - apply: {template: stage}
+        with: {env: dev}
+        as: hand
+      - apply: {template: stage}
+        with: {env: production}
+        as: hand
+      # The promote waits for the PostgreSQL it creates to read Ready; a
+      # production provision waits for carol.
+      - deliver: {service: orders, environment: dev, namespace: orders-dev, version: 0.1.0, artifact: "${D_dev_0.1.0}",
+          repository: acme/apps/orders-dev, noProvision: true}
+      - provisioned: {namespace: orders-dev, stage: orders-dev, contract: "${C_0.1.0}"}
+        save: P_DEV
+      - deliver: {service: orders, environment: production, namespace: orders-production, version: 0.1.0, artifact: "${D_production_0.1.0}",
+          repository: acme/apps/orders-production, noProvision: true}
+      - provisioned: {namespace: orders-production, stage: orders-production, contract: "${C_0.1.0}"}
+        save: P_PROD
+      - get: {kind: "postgresqls.${GROUP}", name: orders-database-production, namespace: orders-production}
+        expect: {json: [{path: "{.spec.crossplane.compositionRef.name}", equals: postgresql-cloudnativepg-small}]}
+        because: production's PostgreSQL is the cloudnativepg adapter's
+      - pass: "${P_DEV} and ${P_PROD} provisioned orders-database-dev and orders-database-production through cloudnativepg"
+
+  - name: switch
+    title: orders 0.2.0 moves production's data to the other adapter and leaves dev's in place
+    do:
+      - deliver: {service: orders, environment: dev, namespace: orders-dev, version: 0.2.0, artifact: "${D_dev_0.2.0}",
+          repository: acme/apps/orders-dev, noProvision: true}
+      - provisioned: {namespace: orders-dev, stage: orders-dev, contract: "${C_0.2.0}"}
+        save: P_DEV2
+      - platformJQ:
+          run: [kubectl, -n, orders-dev, get, operation, "${P_DEV2}", -o, json]
+          filter: >-
+            .status.plan.provision.changes | length == 1
+            and (.[0] | .name == "orders-database-dev" and .action == "update" and ((.fields // []) | index("adapter") | not)
+            and (.destructive | not) and .adapterDigest != $$ad2)
+          args: {ad2: "${AD2}"}
+        because: in dev orders 0.2.0 updates the offering pin of orders-database-dev and keeps its adapter
+      - deliver: {service: orders, environment: production, namespace: orders-production, version: 0.2.0, artifact: "${D_production_0.2.0}",
+          repository: acme/apps/orders-production, noProvision: true}
+      - provisioned: {namespace: orders-production, stage: orders-production, contract: "${C_0.2.0}", held: true}
+        save: P_PROD2
+      - platformJQ:
+          run: [kubectl, -n, orders-production, get, operation, "${P_PROD2}", -o, json]
+          filter: >-
+            .status.plan.provision.changes | length == 1
+            and (.[0] | .name == "orders-database-production" and .action == "replace" and ((.fields // []) | index("adapter"))
+            and .destructive and .adapterDigest == $$ad2)
+          args: {ad2: "${AD2}"}
+        because: in production orders 0.2.0 replaces orders-database-production through cloudnativepg ${CNPG_NEXT}, a destructive move
+      - pacto: [delivery, plan, --type, provision, --stage, orders-production, -n, orders-production, --output-format, json]
+        save: MOVE_PLAN
+        because: pacto delivery plan --type provision succeeds
+      - platformJQ:
+          input: ${MOVE_PLAN}
+          filter: >-
+            (.provision.changes | length == 1 and (.[0] | .name == "orders-database-production" and .destructive and ((.fields // []) | index("adapter"))))
+            and any(.verdicts[]; .gate == "pacto.destructive" and .result == "Unknown")
+        because: pacto delivery plan names the data move of orders-database-production and holds it for a person
+      - always:
+          for: 20s
+          check:
+            get: {kind: "postgresqls.${GROUP}", name: orders-database-production, namespace: orders-production}
+            expect: {json: [{path: "{.spec.crossplane.compositionRef.name}", equals: postgresql-cloudnativepg-small}]}
+            because: production's PostgreSQL stays where it is until a person approves the move
+      - pass: "${P_DEV2} kept dev on cloudnativepg; ${P_PROD2} holds the move of orders-database-production for a person"
+
+diagnostics:
+  - run: [kubectl, get, pods, -A, -o, wide]
+    expect: {exit: any}
+  - run: [kubectl, get, pods, -A, -o, wide]
+    cluster: b
+    expect: {exit: any}
+  - run: [kubectl, get, "stages.delivery.pacto.trianalab.io,operations.delivery.pacto.trianalab.io,postgresqls.${GROUP}", -A, -o, yaml]
+    expect: {exit: any}
+  - run: [diff, -r, "${WORK}/first", "${WORK}/second"]
+    expect: {exit: any}
+  - dumpDiag: {namespace: "${NS}"}
+teardown:
+  - kindCluster: {name: "${CLUSTER_B}", teardown: true, namespace: "${NS}"}
+  - kindCluster: {name: "${CLUSTER}", teardown: true, namespace: "${NS}"}

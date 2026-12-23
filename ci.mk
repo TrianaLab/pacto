@@ -13,7 +13,7 @@ REPOWISE_VERSION ?= 0.36.0
        test-acceptance-kind test-acceptance-kind-dashboard test-acceptance-kind-upgrade test-acceptance-kind-reconcile \
        test-acceptance-kind-evidence test-acceptance-kind-operational-graph test-acceptance-kind-observation \
        test-acceptance-kind-gitops-flux test-acceptance-kind-gitops-argocd test-acceptance-kind-gitops-argocd-sync test-acceptance-kind-linked-workloads test-acceptance-kind-gitops-kargo test-acceptance-kind-runtime-conformance \
-       test-acceptance-kind-delivery test-acceptance-kind-delivery-core test-acceptance-kind-delivery-health test-acceptance-kind-delivery-publish test-acceptance-kind-delivery-identity test-acceptance-kind-delivery-records test-acceptance-kind-delivery-ladder test-acceptance-kind-delivery-registrytags test-acceptance-kind-delivery-argocd test-acceptance-kind-delivery-idp-flux test-acceptance-kind-delivery-environments test-acceptance-kind-delivery-ladders test-acceptance-kind-delivery-lifecycle test-acceptance-kind-delivery-demo test-acceptance-kind-solo-fit test-acceptance-kind-bootstrap-generic test-acceptance-kind-least-privilege test-acceptance-kind-security-attacks test-acceptance-kind-day-one test-acceptance-kind-day-one-agent \
+       test-acceptance-kind-delivery test-acceptance-kind-delivery-core test-acceptance-kind-delivery-health test-acceptance-kind-delivery-publish test-acceptance-kind-delivery-identity test-acceptance-kind-delivery-records test-acceptance-kind-delivery-ladder test-acceptance-kind-delivery-registrytags test-acceptance-kind-delivery-argocd test-acceptance-kind-delivery-idp-flux test-acceptance-kind-delivery-environments test-acceptance-kind-delivery-ladders test-acceptance-kind-delivery-lifecycle test-acceptance-kind-delivery-demo test-acceptance-kind-solo-fit test-acceptance-kind-bootstrap-generic test-acceptance-kind-solo-graduate test-acceptance-kind-least-privilege test-acceptance-kind-security-attacks test-acceptance-kind-day-one test-acceptance-kind-day-one-agent \
        test-acceptance-kind-profiles test-acceptance-kind-observe test-acceptance-kind-idp test-acceptance-kind-multi-cluster test-acceptance-kind-cluster-join test-acceptance-kind-cluster-install test-acceptance-kind-member-review test-acceptance-kind-managed-resources test-acceptance-kind-delivery-member test-acceptance-kind-crossplane-provisioning test-acceptance-kind-producer-install test-acceptance-kind-producer-member test-acceptance-kind-idp-starter-vcluster test-acceptance-kind-idp-starter test-acceptance-kind-idp-starter-extend test-acceptance-kind-starter-catalog-recovery test-acceptance-kind-starter-catalog-data-hub test-acceptance-kind-starter-catalog-data-vcluster test-acceptance-kind-starter-catalog-data-temporary test-acceptance-kind-starter-catalog-data-member test-acceptance-kind-starter-catalog-net-edge test-acceptance-kind-starter-catalog-net-runtime test-acceptance-kind-starter-catalog-net-edge-member test-acceptance-kind-starter-catalog-net-runtime-member test-acceptance-kind-starter-catalog-fullstack test-acceptance-kind-starter-catalog-fullstack-member test-acceptance-kind-starter-catalog-cloud test-acceptance-kind-brownfield-crossplane test-acceptance-kind-idp-share-blocks test-acceptance-kind-idp-share-blocks-federation test-acceptance-kind-opencost test-acceptance-kind-agent-infra test-acceptance-kind-agent-infra-refusals test-acceptance-kind-environment-offerings test-acceptance-kind-environment-offerings-create test-acceptance-kind-environment-offerings-retire test-acceptance-kind-environment-offerings-refusals test-acceptance-kind-environment-offerings-ci test-acceptance-kind-environment-offerings-lifecycle test-acceptance-kind-environment-offerings-fullstack test-acceptance-kind-export-helm test-acceptance-kind-starter-catalog test-acceptance-kind-starter-catalog-yaml test-acceptance-kind-starter-catalog-recovery-yaml test-acceptance-kind-adoption-argocd test-acceptance-kind-adoption-flux ci-oci ci-gates test-skeleton-smoke docs-generate docs-check docs-lint docs-build-strict artifact-drift release-dry-run \
        verify-k8s-standalone ci-scenario-runner ci-test ci-ui ui-build ci-ui-drift ci-fmt ci-vet ci-cyclo ci-lint ci-arch ci-docs \
        gen-openapi gen-config-schema gen-sbom gen-bundle mermaid-check gen-demo-transcripts
@@ -183,7 +183,8 @@ test-acceptance-kind: test-acceptance-kind-dashboard test-acceptance-kind-upgrad
 	test-acceptance-kind-brownfield-crossplane \
 	test-acceptance-kind-agent-infra test-acceptance-kind-agent-infra-refusals \
 	test-acceptance-kind-environment-offerings \
-	test-acceptance-kind-adoption-argocd test-acceptance-kind-adoption-flux test-acceptance-kind-bootstrap-generic
+	test-acceptance-kind-adoption-argocd test-acceptance-kind-adoption-flux test-acceptance-kind-bootstrap-generic \
+	test-acceptance-kind-solo-graduate
 
 test-acceptance-kind-dashboard:
 	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/dashboard-modes.yaml
@@ -720,6 +721,12 @@ test-acceptance-kind-solo-fit:
 # solo profile and adopts its own settings.
 test-acceptance-kind-bootstrap-generic:
 	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/bootstrap-generic.yaml
+
+# Graduating a solo installation (C.1 phase A2): the exported chart reinstalls
+# on a second cluster with an empty diff, and switching production's adapter
+# binding plans a data move for production only.
+test-acceptance-kind-solo-graduate:
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/solo-graduate.yaml
 
 # KIND_VERSION is the one kind pin; the kind jobs in ci.yml and delivery-demo.yml
 # install it through this target.
