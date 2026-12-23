@@ -1423,3 +1423,6 @@ body.fs #v-overview, body.fs #v-overview > .page { block-size: 100%; box-sizing:
 /* audit r3 W33 and W31 (RC25, RC39): the builder has one layout from every door, its trail included; on a short screen the
    trail, the header and the bar sit tight so the drawing keeps most of the height */
 @media (max-height: 800px) { .page:has(> .cb-root) { row-gap: 0; } .cb-root { gap: var(--sp-2); } .cb-room .cb-bar { padding-block-start: 0; } }
+/* R5-23 (RC40): a repository's runs drawn as one mark each, oldest to newest, wrapping; the list is behind Show as a list */
+.run-strip { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin: 0 0 var(--sp-2); padding: 0; list-style: none; }
+.run-strip a { display: inline-grid; place-items: center; min-inline-size: 24px; min-block-size: 24px; text-decoration: none; }
