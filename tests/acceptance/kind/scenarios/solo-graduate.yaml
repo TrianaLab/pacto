@@ -10,11 +10,14 @@
 #      starter catalog in, as solo-fit does. orders is created from the
 #      http-postgres golden path with environments dev and production, both
 #      bound to cloudnativepg (the postgresql offering's default adapter).
-#      The binding switch is prepared beside it: the cloudnativepg adapter at
-#      another version (CNPG_NEXT, a stand-in for a managed database) with
-#      its conformance proof, the postgresql offering bound to it in
-#      production only (planned and published by a person) and orders 0.2.0
-#      on that offering. The organization's CI accepts all of it;
+#      The binding switch is prepared beside it: a second adapter, a copy of
+#      cloudnativepg under its own key and repository (managedPostgres, a
+#      stand-in for a managed database: one adapter key names one adapter
+#      repository in every environment, so cloudnativepg at another version
+#      is refused AdapterKeyConflict), with its conformance proof; the
+#      postgresql offering bound to it in production only (planned and
+#      published by a person); and orders 0.2.0 on that offering. The
+#      organization's CI accepts all of it;
 #   3. pacto export helm writes the installation as one chart;
 #   4. kind cluster CLUSTER_B (pacto-solo-b) installs the exported chart with
 #      the Secret values supplied from outside it, and pacto export helm
@@ -57,7 +60,7 @@ vars:
   DETECTED: pacto-operator-detected
   CATALOG_ORG: acme
   PACK_VERSION: 1.0.0
-  CNPG_NEXT: 1.99.0
+  AD2_REPO: acme/adapters/postgresql/managed
   SOURCE: https://github.com/acme/platform
   CI_SUBJECT: ${SOURCE}/.github/workflows/release.yml@refs/heads/main
   ZOT: pacto-zot.${NS}.svc:5000
@@ -416,24 +419,29 @@ steps:
       - pass: the organization's registry is ${REG_HOST} and the starter catalog ${PACK} is in it
 
   - name: binding
-    title: the cloudnativepg adapter at another version, and the postgresql offering bound to it in production only
+    title: a second postgresql adapter, and the postgresql offering bound to it in production only
     do:
       - run: [cat, "${STARTER}/catalog.yaml"]
         save: {var: CNPG_VERSION, regex: '\{name: postgresql-cloudnativepg, kind: adapter, [^}]*version: ([0-9.]+)'}
-      - pacto: [pull, "oci://${REG_HOST}/acme/adapters/postgresql/cloudnativepg:${CNPG_VERSION}", -o, "${WORK}/cnpg-next"]
+      # The copy keeps cloudnativepg's package and Compositions; only its
+      # name and adapter key change, so its extensions land under their own
+      # key and the same Compositions serve it.
+      - pacto: [pull, "oci://${REG_HOST}/acme/adapters/postgresql/cloudnativepg:${CNPG_VERSION}", -o, "${WORK}/managed"]
         because: pulling the organization's cloudnativepg adapter succeeds
-      - run: [sed, -i, "s/^  version: ${CNPG_VERSION}$/  version: ${CNPG_NEXT}/", "${WORK}/cnpg-next/pacto.yaml"]
-      - run: [grep, -c, "^  version: ${CNPG_NEXT}$", "${WORK}/cnpg-next/pacto.yaml"]
-        expect: {equals: "1"}
-        because: the copy names version ${CNPG_NEXT}
-      - pacto: [push, "oci://${REG_HOST}/acme/adapters/postgresql/cloudnativepg:${CNPG_NEXT}", -p, "${WORK}/cnpg-next", --sign-key, "${KEYS}/org.key"]
+      - run: [sed, -i, -e, 's/name: postgresql-cloudnativepg\([^-A-Za-z]\|$$\)/name: postgresql-managed\1/',
+          -e, 's/adapter: cloudnativepg\([^A-Za-z]\|$$\)/adapter: managedPostgres\1/', "${WORK}/managed/pacto.yaml"]
+      - run: [grep, -q, "name: postgresql-managed", "${WORK}/managed/pacto.yaml"]
+        because: the copy is named postgresql-managed
+      - run: [grep, -q, "adapter: managedPostgres", "${WORK}/managed/pacto.yaml"]
+        because: the copy implements postgresql under the adapter key managedPostgres
+      - pacto: [push, "oci://${REG_HOST}/${AD2_REPO}:${CNPG_VERSION}", -p, "${WORK}/managed", --sign-key, "${KEYS}/org.key"]
         save: {var: AD2, regex: 'sha256:[0-9a-f]{64}'}
-        because: pushing cloudnativepg ${CNPG_NEXT} signed with the organization's key succeeds
-      - run: [echo, "oci://${REG_HOST}/acme/adapters/postgresql/cloudnativepg:${CNPG_NEXT}@${AD2}"]
+        because: pushing postgresql-managed signed with the organization's key succeeds
+      - run: [echo, "oci://${REG_HOST}/${AD2_REPO}:${CNPG_VERSION}@${AD2}"]
         save: AD2_REF
       - run: ["${SIGN_BIN}", -proof, -root, "${KEYS}/trusted_root.json", -registry, "${LREG}", -subject, "${CI_SUBJECT}", -repository, "${SOURCE}",
-          "acme/adapters/postgresql/cloudnativepg@${AD2}"]
-        because: the conformance proof of cloudnativepg ${CNPG_NEXT} is attested as ${CI_SUBJECT}
+          "${AD2_REPO}@${AD2}"]
+        because: the conformance proof of postgresql-managed is attested as ${CI_SUBJECT}
       # The switch: production takes the other adapter, every other
       # environment keeps the default.
       - pacto: [block, plan, offering/postgresql, --registry, "${REG_HOST}/acme", --set, "adapters.production.ref=${AD2_REF}",
@@ -446,7 +454,7 @@ steps:
             (.intentDigest | startswith("sha256:"))
             and (.declarations | contains("production:") and contains($$ad2) and (contains("dev:") | not))
           args: {ad2: "${AD2}"}
-        because: the binding plan rebinds production only, to cloudnativepg ${CNPG_NEXT}
+        because: the binding plan rebinds production only, to postgresql-managed
       - platformJQ:
           input: ${BIND_PLAN}
           filter: .intentDigest
@@ -472,7 +480,7 @@ steps:
         save: {var: PG2_REPO, regex: '^oci://[^/]+/([^:@]+)'}
       - run: [echo, "${PG2_REF}"]
         save: {var: PG2_DIGEST, regex: 'sha256:[0-9a-f]{64}'}
-      - pass: "postgresql ${PG2_REF} binds cloudnativepg ${CNPG_NEXT} in production and the default elsewhere"
+      - pass: "postgresql ${PG2_REF} binds postgresql-managed in production and cloudnativepg elsewhere"
 
   - name: orders
     title: orders from the http-postgres golden path in dev and production, and orders 0.2.0 on the rebound offering
@@ -514,7 +522,7 @@ steps:
           offerings: [postgresql]
           refs:
             - ${PG2_REPO}@${PG2_DIGEST}
-            - acme/adapters/postgresql/cloudnativepg@${AD2}
+            - ${AD2_REPO}@${AD2}
             - acme/apps/orders-dev@${D_dev_0.1.0}
             - acme/apps/orders-production@${D_production_0.1.0}
             - acme/apps/orders-dev@${D_dev_0.2.0}
@@ -598,6 +606,8 @@ steps:
       - get: {kind: "postgresqls.${GROUP}", name: orders-database-production, namespace: orders-production}
         expect: {json: [{path: "{.spec.crossplane.compositionRef.name}", equals: postgresql-cloudnativepg-small}]}
         because: production's PostgreSQL is the cloudnativepg adapter's
+      - get: {kind: "postgresqls.${GROUP}", name: orders-database-production, namespace: orders-production}
+        save: {var: PROD_GENERATION, path: "{.metadata.generation}"}
       - pass: "${P_DEV} and ${P_PROD} provisioned orders-database-dev and orders-database-production through cloudnativepg"
 
   - name: switch
@@ -626,7 +636,7 @@ steps:
             and (.[0] | .name == "orders-database-production" and .action == "replace" and ((.fields // []) | index("adapter"))
             and .destructive and .adapterDigest == $$ad2)
           args: {ad2: "${AD2}"}
-        because: in production orders 0.2.0 replaces orders-database-production through cloudnativepg ${CNPG_NEXT}, a destructive move
+        because: in production orders 0.2.0 replaces orders-database-production through postgresql-managed, a destructive move
       - pacto: [delivery, plan, --type, provision, --stage, orders-production, -n, orders-production, --output-format, json]
         save: MOVE_PLAN
         because: pacto delivery plan --type provision succeeds
@@ -639,9 +649,12 @@ steps:
       - always:
           for: 20s
           check:
-            get: {kind: "postgresqls.${GROUP}", name: orders-database-production, namespace: orders-production}
-            expect: {json: [{path: "{.spec.crossplane.compositionRef.name}", equals: postgresql-cloudnativepg-small}]}
-            because: production's PostgreSQL stays where it is until a person approves the move
+            all:
+              - get: {kind: operation, name: "${P_PROD2}", namespace: orders-production}
+                expect: {json: [{path: "{.status.phase}", equals: Held}]}
+              - get: {kind: "postgresqls.${GROUP}", name: orders-database-production, namespace: orders-production}
+                expect: {json: [{path: "{.metadata.generation}", equals: "${PROD_GENERATION}"}]}
+            because: production's PostgreSQL stays as it is while the move waits for a person
       - pass: "${P_DEV2} kept dev on cloudnativepg; ${P_PROD2} holds the move of orders-database-production for a person"
 
 diagnostics:
