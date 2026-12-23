@@ -346,9 +346,19 @@ window.__vqa = function () {
   { let lone = null; const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let n = tw.nextNode(); n; n = tw.nextNode()) { const pe = n.parentElement, t = n.textContent || ''; if (!pe || !t.trim() || pe.closest('script, style, noscript, template, textarea, [aria-hidden=true], [data-vqa-overlay]') || !vis(pe) || srOnly(pe)) continue;
       if (!lone && /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(t)) lone = pe;
-      let best = { at: 0, len: 0 }; for (const m of t.matchAll(/\S+/g)) if (m[0].length > best.len) best = { at: m.index, len: m[0].length }; if (best.len < 4) continue;
-      const wr = document.createRange(); wr.setStart(n, best.at); wr.setEnd(n, best.at + best.len); const rs = [...wr.getClientRects()].filter((r) => r.width > 0.5); if (rs.length < 2) continue;
-      const lines = new Set(rs.map((r) => Math.round(r.top))).size; if (lines > 1 && best.len / lines < 3) add('squeezed', pe, `${lines} lines for a ${best.len}-character word`); }
+      // maintainer finding 2026-12-23 (a to do row's title 'b / i / l…'): a text that runs over more than two lines at under
+      // 8 characters a line, or an ordinary word (4 to 24 letters, no URL, path or hash) broken inside itself, is a column
+      // squeezed by what sits beside it
+      const all = document.createRange(); all.selectNodeContents(n); const tops = new Set([...all.getClientRects()].filter((r) => r.width > 0.5).map((r) => Math.round(r.top))).size;
+      if (tops < 2) continue;
+      if (tops > 2 && t.trim().length / tops < 8) { add('squeezed', pe, `${tops} lines for ${t.trim().length} characters`); continue; }
+      let best = { at: 0, len: 0 }; for (const m of t.matchAll(/\S+/g)) if (m[0].length > best.len) best = { at: m.index, len: m[0].length };
+      if (best.len >= 4) { const wr = document.createRange(); wr.setStart(n, best.at); wr.setEnd(n, best.at + best.len); const rs = [...wr.getClientRects()].filter((r) => r.width > 0.5);
+        const lines = new Set(rs.map((r) => Math.round(r.top))).size; if (lines > 1 && best.len / lines < 3) { add('squeezed', pe, `${lines} lines for a ${best.len}-character word`); continue; } }
+      if (!pe.closest('pre, code, kbd, .mono, .code, [data-vqa-token]')) for (const m of t.matchAll(/[A-Za-z]{4,24}/g)) {
+        const w = m[0], around = t.slice(Math.max(0, m.index - 1), m.index + w.length + 1); if (/[/:@#=_]|\d/.test(around)) continue;
+        const r2 = document.createRange(); r2.setStart(n, m.index); r2.setEnd(n, m.index + w.length);
+        if (new Set([...r2.getClientRects()].filter((r) => r.width > 0.5).map((r) => Math.round(r.top))).size > 1) { add('squeezed', pe, `the word '${w}' breaks inside itself`); break; } } }
     if (lone) add('lone-surrogate', lone, 'a lone surrogate (a cut emoji)'); }
   // label-wrap: at the two desktop sizes (1280x800 and 1440x900) a button's or a tab's label stays on one line, and no word of
   // it breaks inside itself ("fi" over "t" in a 36px zoom button). A whole-card button that stacks a name over its
