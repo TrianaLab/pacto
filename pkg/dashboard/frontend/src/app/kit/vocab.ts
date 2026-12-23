@@ -101,7 +101,7 @@ export const BUILD_LEVELS: [name: string, changes: string][] = [
 ];
 // R18-16: the level 5 line, one plain sentence beside the button that changes it: which cloud accounts an offering may use
 export const accountsLine = (list: readonly string[]) => `Cloud accounts it may use: ${list.length ? list.join(', ') : 'any (not restricted)'}`;
-// R18-19: an offering's catalog badge in plain words: 'published' (a signed contract in the catalog) and owners who disagree
+// R18-19: an offering's catalog badge in plain words: 'published' (a signed bundle in the catalog) and owners who disagree
 export const PUB_WORD = 'published';
 export const claimWords = (n: number) => `${n} teams say they own it`;
 // The platform map's document and its one publish, in the words every page uses
