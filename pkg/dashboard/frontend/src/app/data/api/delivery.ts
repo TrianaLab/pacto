@@ -2,6 +2,7 @@
 // generated SDK instead of its seed. The environments read (P37d) gives the ladders, the gates on each step, the changes
 // moving and the temporary environments; the inbox gives what waits for a person; history and published give the other
 // tabs. Nothing is invented: a figure the host does not answer stays out, an unknown stays unknown.
+import { humanText } from '../../kit/human.ts';
 import { operationName } from '../../kit/human.ts';
 import { markActed, unmarkActed, canvasHref } from '../attention.svelte.ts';
 import { gateDim, changeGates, gateWords, questionWords, type Check, type CheckCount } from '../verdict.ts';
@@ -731,7 +732,7 @@ export async function raisePlan(id: string, plan = api.deliveryPlan): Promise<Ac
   const p = parseP(id); if (!p) return null;
   const pl = await plan(reqOf(p));
   const refusedTo = pl.predicted === 'Rejected' ? `Pacto predicts a refusal${pl.question ? `: ${pl.question}` : pl.conflicts?.length ? `: ${pl.conflicts.join('; ')}` : ''}. Nothing is asked.` : '';
-  return { refused: refusedTo || undefined, title: `Ask that ${p.stage} ${doesWords(p.level)}`, plan: pl.next?.length ? pl.next : [`Predicted: ${pl.predicted}`], impact: pl.floor?.consumers?.length ? `${plural(pl.floor.consumers.length, 'consumer')} ${pl.floor.consumers.length === 1 ? 'limits' : 'limit'} how far it may go on its own: ${pl.floor.consumers.join(', ')}.` : 'No consumer limits how far it may go on its own.', why: pl.question || 'Anyone who may create an operation in this namespace can request it; the apiserver decides.', signed: true, done: `Asked that ${p.stage} ${doesWords(p.level)}`, facts: [...(pl.verdicts ?? []).map((v) => [`${cap(gateWords(v.gate))} gate`, `${RESULT[v.result] ?? v.result}${v.message ? ': ' + v.message : ''}`] as [string, string]), ...waveFacts(pl)] };
+  return { refused: refusedTo || undefined, title: `Ask that ${p.stage} ${doesWords(p.level)}`, plan: pl.next?.length ? pl.next : [`Predicted: ${pl.predicted}`], impact: pl.floor?.consumers?.length ? `${plural(pl.floor.consumers.length, 'consumer')} ${pl.floor.consumers.length === 1 ? 'limits' : 'limit'} how far it may go on its own: ${pl.floor.consumers.join(', ')}.` : 'No consumer limits how far it may go on its own.', why: pl.question || 'Anyone who may create an operation in this namespace can request it; the cluster API decides.', signed: true, done: `Asked that ${p.stage} ${doesWords(p.level)}`, facts: [...(pl.verdicts ?? []).map((v) => [`${cap(gateWords(v.gate))} gate`, `${RESULT[v.result] ?? v.result}${v.message ? ': ' + humanText(v.message) : ''}`] as [string, string]), ...waveFacts(pl)] };
 }
 // Undo inside the window writes nothing; once proposed, the request is withdrawn (delivery-cancel)
 export const raiseConfirm = (id: string, propose: typeof api.deliveryPropose = (b) => send('deliveryPropose', b)): Done => {
