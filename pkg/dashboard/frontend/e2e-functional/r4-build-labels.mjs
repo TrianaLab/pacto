@@ -30,7 +30,7 @@ const check = () => {
   for (const l of document.querySelectorAll('#app ul, #app ol')) {
     if (!vis(l) || l.closest('details:not([open]), [role=listbox], nav, .legend, svg')) continue;
     const n = [...l.children].filter((c) => c.localName === 'li' && vis(c)).length;
-    if (n > 50 && !l.parentElement?.querySelector(':scope > .pager, :scope > nav[aria-label*="age"]')) out.push(`a list of ${n} rows (${(l.getAttribute('aria-label') || l.className || l.localName).toString().slice(0, 40)}) has no pager`);
+    if (n > 50 && !l.nextElementSibling?.matches('.pager, [role=navigation]')) out.push(`a list of ${n} rows (${(l.getAttribute('aria-label') || l.className || l.localName).toString().slice(0, 40)}) has no pager`);
   }
   return { drawn: roots.length > 0, out };
 };
