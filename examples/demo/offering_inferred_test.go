@@ -257,6 +257,10 @@ func TestDemoAcceptOfferingFoldsForAPerson(t *testing.T) {
 	if a.Refusal != nil || !a.Signed || len(claims) != 1 {
 		t.Fatalf("accept = %+v (%d revisions)", a, len(claims))
 	}
+	// the answer names the revision the fleet serves, so the dashboard's read-back finds it (never a digest of the plan text)
+	if a.Published != claims[0].ResolvedRef {
+		t.Errorf("published %q, the fleet serves %q", a.Published, claims[0].ResolvedRef)
+	}
 	partners, err := NewEmbedSource(os.DirFS("partners"))
 	if err != nil {
 		t.Fatal(err)

@@ -442,7 +442,19 @@ describe('the navigation drawer (R5-36)', () => {
     flushSync();
     expect(btn.getAttribute('aria-expanded')).toBe('false');
     expect(document.activeElement).toBe(btn);
-    expect(document.getElementById('top-search')!.getAttribute('aria-label')).toBe('Search or run a command');
+    expect(document.getElementById('top-search')!.getAttribute('aria-label')).toBe('Search or run a command… Ctrl K');
+    unmount(app); document.body.innerHTML = '';
+  });
+  // r13 B7 (WCAG 2.5.3, axe label-content-name-mismatch): a control's own name holds the words it shows, so a person who
+  // says what they see reaches it. Every named control of the shell whose text is drawn: its aria-label contains that text.
+  it('names every shell control with the words it shows (label in name)', () => {
+    const app = mount(Frame, { target: document.body, props: { version: '', user: null } as never });
+    flushSync();
+    const words = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    const bad = [...document.querySelectorAll<HTMLElement>('button[aria-label], a[aria-label], [role=button][aria-label]')]
+      .filter((el) => { const shown = words(el.textContent ?? ''); return shown && !words(el.getAttribute('aria-label')!).includes(shown); })
+      .map((el) => `${el.id || el.className}: "${el.getAttribute('aria-label')}" lacks "${(el.textContent ?? '').trim()}"`);
+    expect(bad).toEqual([]);
     unmount(app); document.body.innerHTML = '';
   });
 });

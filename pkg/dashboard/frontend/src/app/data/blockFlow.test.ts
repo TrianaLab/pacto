@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { api } from '../../lib/api.ts';
 import { createBlockFlow, changing, isChanging } from './blockFlow.svelte.ts';
+import { session } from '../../lib/session.svelte.ts';
 
 const plan = (d: string) => ({ intentDigest: d, declarations: d, refusals: [] }) as never;
 describe('the block flow (frontend-07)', () => {
@@ -20,6 +21,21 @@ describe('the block flow (frontend-07)', () => {
     expect(pub).not.toHaveBeenCalled();
     expect(plain).not.toHaveBeenCalled();
     expect(f.proposed).toBe('platform');
+  });
+
+  it('a service started from a golden path is the team\'s new service, never a change to team platform\'s golden path (r13 UC-GP-CREATE)', async () => {
+    session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never; session.loaded = true;
+    vi.spyOn(api, 'blockPlan').mockResolvedValue(plan('sha256:x'));
+    vi.spyOn(api, 'blockDraftAskPlan').mockResolvedValue(plan('sha256:p'));
+    try {
+      const start = createBlockFlow(() => [{ kind: 'golden-path', name: 'invoice-runs', owner: 'payments', start: { 'golden-path': 'http-service' } }] as never);
+      await start.preview();
+      expect(start.proposeTo).toBe('');
+      // editing the golden path itself still goes to its owner, team platform
+      const edit = createBlockFlow(() => [{ kind: 'golden-path', name: 'http-service', edit: {} }] as never);
+      await edit.preview();
+      expect(edit.proposeTo).toBe('platform');
+    } finally { session.data = null; }
   });
 
   it('a preview for the old input that answers after an edit is dropped, and publish sends the changes it planned', async () => {

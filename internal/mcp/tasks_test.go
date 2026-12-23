@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -32,21 +33,8 @@ func TestEveryBuilderTaskIsReachable(t *testing.T) {
 		if !servedNames(context.Background(), srv)(task.Tool) {
 			t.Errorf("%s: pacto mcp %s does not serve %s", task.Name, task.Mode, task.Tool)
 		}
-		if !inAnyFamily(task.Tool) {
-			t.Errorf("%s: %s is in no tool family", task.Name, task.Tool)
-		}
-		if !strings.Contains(task.MCP, task.Tool) {
-			t.Errorf("%s: its call %q does not name %s", task.Name, task.MCP, task.Tool)
-		}
-		if !strings.Contains(instr, task.Name+": ") && !strings.Contains(instr, task.Name+notServedHere+": ") {
-			t.Errorf("the default instructions do not name %q", task.Name)
-		}
-		if !strings.Contains(ctxText, "- "+task.Name+" (") || !strings.Contains(ctxText, task.CLI) {
-			t.Errorf("the agent context does not name %q with its CLI", task.Name)
-		}
-		// a task's caveat is read on every surface that names it (cold test r18 R18-2)
-		if task.Caveat != "" && (!strings.Contains(instr, task.CaveatFor(true)) || !strings.Contains(ctxText, task.CaveatFor(true)) || !strings.Contains(block.TaskIndexCLI(), task.Caveat)) {
-			t.Errorf("%s: its caveat is missing from a surface", task.Name)
+		for _, why := range taskSurfaceDefects(task, instr, ctxText) {
+			t.Error(why)
 		}
 	}
 	for _, want := range []string{"route", "certificate", "temporary environment"} {
@@ -54,6 +42,28 @@ func TestEveryBuilderTaskIsReachable(t *testing.T) {
 			t.Errorf("the task index names no %s", want)
 		}
 	}
+}
+
+// taskSurfaceDefects lists how the surfaces fail to name builder task task.
+func taskSurfaceDefects(task block.Task, instr, ctxText string) []string {
+	var out []string
+	if !inAnyFamily(task.Tool) {
+		out = append(out, fmt.Sprintf("%s: %s is in no tool family", task.Name, task.Tool))
+	}
+	if !strings.Contains(task.MCP, task.Tool) {
+		out = append(out, fmt.Sprintf("%s: its call %q does not name %s", task.Name, task.MCP, task.Tool))
+	}
+	if !strings.Contains(instr, task.Name+": ") && !strings.Contains(instr, task.Name+notServedHere+": ") {
+		out = append(out, fmt.Sprintf("the default instructions do not name %q", task.Name))
+	}
+	if !strings.Contains(ctxText, "- "+task.Name+" (") || !strings.Contains(ctxText, task.CLI) {
+		out = append(out, fmt.Sprintf("the agent context does not name %q with its CLI", task.Name))
+	}
+	// a task's caveat is read on every surface that names it (cold test r18 R18-2)
+	if task.Caveat != "" && (!strings.Contains(instr, task.CaveatFor(true)) || !strings.Contains(ctxText, task.CaveatFor(true)) || !strings.Contains(block.TaskIndexCLI(), task.Caveat)) {
+		out = append(out, fmt.Sprintf("%s: its caveat is missing from a surface", task.Name))
+	}
+	return out
 }
 
 // inAnyFamily reports whether a tool family lists tool.

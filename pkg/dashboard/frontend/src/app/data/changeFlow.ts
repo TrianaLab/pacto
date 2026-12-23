@@ -1,7 +1,12 @@
 // The change flow's words (#600 M16 phase 5): edit, plan, Review and publish, result. One verb per outcome, the change
 // as before and after, and what the result says, so every page that changes something says it the same way.
-import type { BlockPlan, BlockPublished } from '../../lib/api.ts';
+import type { BlockChangeBody, BlockPlan, BlockPublished } from '../../lib/api.ts';
 import { publishedSaid } from '../kit/vocab.ts';
+
+// madeKind (R5-02, RC08): the kind of object a change makes. The kernel plans a new service from a golden path as kind
+// golden-path with start golden_path, but it makes a service: who publishes it (blockFlow's decision) and how every surface
+// names it read this one rule, never the planned kind
+export const madeKind = (c: Pick<BlockChangeBody, 'kind' | 'start'>) => (c.kind === 'golden-path' && c.start ? 'service' : c.kind);
 
 // One field the change sets: its dotted key, what it was and what it becomes ('' before: the field is new; '' after: removed).
 export type Delta = { key: string; from: string; to: string };
@@ -47,8 +52,10 @@ export const routeSign = (g: { name: string; owner: string }) => `${g.name} belo
 // cold test 13 C15 and M3, the one publish label: the verb with the version it makes (Publish payments-webhooks 1.9.0),
 // else with what it adds (Request database), else with how many changes it holds, so no button reads a bare Publish
 // here and Publish 2 changes elsewhere
-export const publishLabel = (verb: string, o: { n: number; what?: string; name?: string; ver?: string }) =>
-  o.ver && o.name ? `${verb} ${o.name} ${o.ver}` : o.what ? `${verb} ${o.what}` : `${verb} ${o.n} ${o.n === 1 ? 'change' : 'changes'}`;
+// one: the flow makes one object its sentences describe (a wizard's Review and publish, steps off): the button names it,
+// never "Publish 5 changes" counting the sentences of one connection or grant
+export const publishLabel = (verb: string, o: { n: number; what?: string; name?: string; ver?: string; one?: boolean }) =>
+  o.ver && o.name ? `${verb} ${o.name} ${o.ver}` : o.what ? `${verb} ${o.what}` : o.one && o.name ? `${verb} ${o.name}` : `${verb} ${o.n} ${o.n === 1 ? 'change' : 'changes'}`;
 
 // What the result says once the write answered: a draft waiting for a second signature is never Published.
 // digest: the published artifact's, when the reference names it: the Audit log event the result links to

@@ -485,7 +485,13 @@ func (s *Server) getStatsRecords(ctx context.Context, in *statsRecordsInput) (*s
 		return nil, err
 	}
 	q := stats.Query{Window: narrowWindow(r.window, in.Since, in.Until)}
-	recs, err := stats.Behind(r.set, q, r.scope, r.now, in.Metric, in.Environment)
+	// one service's (or a team's services') records read only their own, as getStats does (R5-09): never the fleet's
+	// whole set per strip
+	if keep := slices.DeleteFunc(append([]string{in.Service}, strings.Split(in.Services, ",")...), func(n string) bool { return n == "" }); len(keep) > 0 {
+		r.set.Entries = slices.DeleteFunc(slices.Clone(r.set.Entries), func(e stats.Entry) bool { return !slices.Contains(keep, e.Record.Service) })
+		r.prep = stats.Prepare(r.set, r.scope, r.now)
+	}
+	recs, err := r.prep.Behind(q, in.Metric, in.Environment)
 	if err != nil {
 		return nil, huma.Error422UnprocessableEntity(err.Error())
 	}

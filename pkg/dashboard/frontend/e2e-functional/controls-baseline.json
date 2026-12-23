@@ -11637,7 +11637,7 @@
   },
   "button:Confirm": {
    "kind": "button",
-   "eff": "open+text+ctl+focus",
+   "eff": "open+ctl",
    "opens": {
     "title": "Confirm: add the perf environment",
     "buttons": [
@@ -11668,10 +11668,6 @@
   "button:Domain": {
    "kind": "button",
    "eff": "current"
-  },
-  "button:Done today #": {
-   "kind": "button",
-   "eff": "text"
   },
   "button:Each environment with its clusters inside and th": {
    "kind": "button",
@@ -11869,10 +11865,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Learn moreabout how Pacto sees your platform in ": {
-   "kind": "link",
-   "eff": "external"
-  },
   "button:# of what Pacto can observe matches its contract": {
    "kind": "button",
    "eff": "text+ctl"
@@ -11973,6 +11965,14 @@
   "link:◆Approve * # to prodMost urgentWaiting fo": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Done today # newest #": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "link:Learn moreabout how Pacto sees your platform in ": {
+   "kind": "link",
+   "eff": "external"
   }
  },
  "home-security@1440": {
@@ -14051,10 +14051,6 @@
    "kind": "button",
    "eff": "current"
   },
-  "button:Done today #": {
-   "kind": "button",
-   "eff": "text"
-  },
   "button:Each environment with its clusters inside and th": {
    "kind": "button",
    "eff": "nav+text+ctl"
@@ -14251,10 +14247,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Learn moreabout how Pacto sees your platform in ": {
-   "kind": "link",
-   "eff": "external"
-  },
   "button:# of what Pacto can observe matches its contract": {
    "kind": "button",
    "eff": "text+ctl"
@@ -14355,6 +14347,14 @@
   "link:◆Approve * # to prodMost urgentWaiting fo": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Done today # newest #": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "link:Learn moreabout how Pacto sees your platform in ": {
+   "kind": "link",
+   "eff": "external"
   }
  },
  "metrics-runs@1440": {
@@ -25036,10 +25036,6 @@
   "link:see the list in Settings": {
    "kind": "link",
    "eff": "nav"
-  },
-  "button:{ } Code > button:digest": {
-   "kind": "button",
-   "eff": "tip"
   }
  },
  "x-connect-argocd3@1440": {
@@ -29950,7 +29946,7 @@
     ]
    }
   },
-  "link:Learn moreabout offerings in the docs (opens a n": {
+  "link:Learn moreabout golden paths in the docs (opens ": {
    "kind": "link",
    "eff": "external"
   }
@@ -30069,10 +30065,6 @@
     ]
    }
   },
-  "link:Learn moreabout offerings in the docs (opens a n": {
-   "kind": "link",
-   "eff": "external"
-  },
   "link:The *": {
    "kind": "link",
    "eff": "nav"
@@ -30080,6 +30072,10 @@
   "button:Go to it": {
    "kind": "button",
    "eff": "focus"
+  },
+  "link:Learn moreabout golden paths in the docs (opens ": {
+   "kind": "link",
+   "eff": "external"
   }
  },
  "x-gp-step4@1440": {
@@ -32355,10 +32351,6 @@
    "kind": "button",
    "eff": "current"
   },
-  "button:Done today #": {
-   "kind": "button",
-   "eff": "text"
-  },
   "button:Each environment with its clusters inside and th": {
    "kind": "button",
    "eff": "nav+text+ctl"
@@ -32407,10 +32399,6 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Showing: * ▾": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
   "button:Table view": {
    "kind": "button",
    "eff": "nav+text+ctl"
@@ -32421,7 +32409,7 @@
   },
   "button:What contracts declare and what runs, with the d": {
    "kind": "button",
-   "eff": "nav+text+scroll"
+   "eff": "nav"
   },
   "button:Zoom in": {
    "kind": "button",
@@ -32551,10 +32539,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Learn moreabout how Pacto sees your platform in ": {
-   "kind": "link",
-   "eff": "external"
-  },
   "button:# of what Pacto can observe matches its contract": {
    "kind": "button",
    "eff": "text+ctl"
@@ -32594,10 +32578,6 @@
   "button:Problems# services with a problem in this view": {
    "kind": "button",
    "eff": "text+ctl"
-  },
-  "button:⌕Listfine search over # services in *": {
-   "kind": "button",
-   "eff": "text+ctl+scroll"
   },
   "button:External systems# outside system in this view, #": {
    "kind": "button",
@@ -32655,6 +32635,22 @@
   "link:◆Approve * # to prodMost urgentWaiting fo": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Showing: * (your team) ▾": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Done today # newest #": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:⌕Listfine search over # services in * (your team": {
+   "kind": "button",
+   "eff": "text+ctl+scroll"
+  },
+  "link:Learn moreabout how Pacto sees your platform in ": {
+   "kind": "link",
+   "eff": "external"
   }
  },
  "x-metrics-cost@1440": {

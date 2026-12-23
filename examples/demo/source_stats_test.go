@@ -217,7 +217,7 @@ func TestEveryServicePromotionsEqualItsAuditLog(t *testing.T) {
 	if err := a.promotions(recs, []string{story.Alice.User}); err != nil {
 		t.Fatal(err)
 	}
-	read := withAuditPromotions(base, a.reader)
+	read := withAuditPromotions(base, a.reader, a.generation)
 	// one window on both sides, as a page's Metrics and its Audit section read the same window
 	since := now.Add(-30 * 24 * time.Hour)
 	all, err := read(t.Context(), nil)

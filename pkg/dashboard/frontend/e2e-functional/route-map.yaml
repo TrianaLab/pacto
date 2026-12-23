@@ -522,6 +522,10 @@ routes:
       - id: title
         heading: h1
         aboveFold: true
+      # an offering asked of the platform and not accepted yet lists above the catalog (3ac1074f7), only while one waits
+      - id: waiting
+        heading: h2:Waiting to be offered offering
+        optional: true
       - id: offerings
         heading: h2:Offerings you can add
         aboveFold: true
@@ -748,6 +752,9 @@ routes:
         heading: h2:Bring in what you already run
       - id: add-ref
         heading: h2:Add to the catalog from a reference
+      # R4-32 (RC26): the producers and their scope have one home here
+      - id: producers
+        heading: h2:Producers and their scope
       - id: adapters
         heading: h2:Interfaces and adapters…
     actions:

@@ -458,15 +458,7 @@ var changeFields = map[string]string{"owner": "<team>", "version": "<version>", 
 func correctable(r *refusal.Refusal) bool {
 	e, ok := refusal.Lookup(r.Code)
 	_, field := changeFields[strings.TrimPrefix(r.Path, "--")]
-	// A change field's next step that is still a template (pacto block plan
-	// golden-path --owner <team>) is corrected too: the caller's call holds
-	// what the template leaves out.
-	template := field && strings.HasPrefix(r.CLI, "pacto block plan ") && strings.Contains(r.CLI, "<")
-	// a catalog next a check extended with a hint ("; pacto fleet get x
-	// lists the parameters") is still the generic one (unified audit R4-37)
-	generic := r.CLI == e.Next || strings.HasPrefix(r.CLI, e.Next+";") ||
-		e.Family == refusal.FamilyParameters && !e.Person && !strings.HasPrefix(r.CLI, "pacto ") // prose names no call: the corrected call does
-	if !ok || !generic && !template || !settablePath(r.Path) {
+	if !ok || !stillGeneric(r, e, field) || !settablePath(r.Path) {
 		return false
 	}
 	if r.Code == refusal.ArgumentInvalid && r.Closest != "" && strings.HasPrefix(r.Path, "add_") {
@@ -479,6 +471,21 @@ func correctable(r *refusal.Refusal) bool {
 		return true
 	}
 	return e.Family == refusal.FamilyParameters && !strings.HasPrefix(r.Path, "--")
+}
+
+// stillGeneric reports whether the next step of r is its catalog entry e's
+// generic one, or (field: r names a change field) a template.
+func stillGeneric(r *refusal.Refusal, e refusal.Entry, field bool) bool {
+	// A change field's next step that is still a template (pacto block plan
+	// golden-path --owner <team>) is corrected too: the caller's call holds
+	// what the template leaves out.
+	if field && strings.HasPrefix(r.CLI, "pacto block plan ") && strings.Contains(r.CLI, "<") {
+		return true
+	}
+	// a catalog next a check extended with a hint ("; pacto fleet get x
+	// lists the parameters") is still the generic one (unified audit R4-37)
+	return r.CLI == e.Next || strings.HasPrefix(r.CLI, e.Next+";") ||
+		e.Family == refusal.FamilyParameters && !e.Person && !strings.HasPrefix(r.CLI, "pacto ") // prose names no call: the corrected call does
 }
 
 // settablePath reports whether path names a field a call sets: never

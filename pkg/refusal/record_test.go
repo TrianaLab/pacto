@@ -1,6 +1,7 @@
 package refusal
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -14,20 +15,36 @@ import (
 // next step names; the registry has one placeholder.
 func TestEveryEntryIsOneRecord(t *testing.T) {
 	for _, e := range catalog {
-		corrects, prose := strings.Contains(e.Next, sameCommand), !strings.Contains(e.Next, "pacto ")
-		if corrects && !strings.Contains(e.MCP, sameTool) || strings.Contains(e.MCP, sameTool) && !corrects && !prose {
-			t.Errorf("%s: Next %q and MCP %q do not say the same corrected step", e.Code, e.Next, e.MCP)
-		}
-		if e.Family == FamilyParameters && !e.Person && !strings.HasPrefix(e.Next, "pacto ") && !strings.Contains(e.MCP, sameTool) && e.MCP == "pacto_check" {
-			t.Errorf("%s: a parameter refusal the caller fixes names %s, not the corrected call", e.Code, e.MCP)
-		}
-		if e.Person && strings.Contains(e.Next, "pacto block publish") && !strings.Contains(e.Next, PersonPublishCommand) {
-			t.Errorf("%s: a person's publish %q is not %s", e.Code, e.Next, PersonPublishCommand)
-		}
-		if strings.Contains(e.Next+e.MCP, "<registry>") || strings.Contains(e.Next+e.MCP, "--intent <digest>") {
-			t.Errorf("%s: a placeholder other than the one record's: %q %q", e.Code, e.Next, e.MCP)
+		for _, why := range entryRecordDefects(e) {
+			t.Errorf("%s: %s", e.Code, why)
 		}
 	}
+}
+
+// saysOneCorrectedStep reports whether e's Next is the caller's own command
+// corrected exactly when its MCP step is the caller's own call corrected.
+func saysOneCorrectedStep(e Entry) bool {
+	corrects, prose := strings.Contains(e.Next, sameCommand), !strings.Contains(e.Next, "pacto ")
+	toolCorrects := strings.Contains(e.MCP, sameTool)
+	return corrects == toolCorrects || toolCorrects && prose
+}
+
+// entryRecordDefects lists how catalog entry e says more than one step.
+func entryRecordDefects(e Entry) []string {
+	var out []string
+	if !saysOneCorrectedStep(e) {
+		out = append(out, fmt.Sprintf("Next %q and MCP %q do not say the same corrected step", e.Next, e.MCP))
+	}
+	if e.Family == FamilyParameters && !e.Person && !strings.HasPrefix(e.Next, "pacto ") && !strings.Contains(e.MCP, sameTool) && e.MCP == "pacto_check" {
+		out = append(out, fmt.Sprintf("a parameter refusal the caller fixes names %s, not the corrected call", e.MCP))
+	}
+	if e.Person && strings.Contains(e.Next, "pacto block publish") && !strings.Contains(e.Next, PersonPublishCommand) {
+		out = append(out, fmt.Sprintf("a person's publish %q is not %s", e.Next, PersonPublishCommand))
+	}
+	if strings.Contains(e.Next+e.MCP, "<registry>") || strings.Contains(e.Next+e.MCP, "--intent <digest>") {
+		out = append(out, fmt.Sprintf("a placeholder other than the one record's: %q %q", e.Next, e.MCP))
+	}
+	return out
 }
 
 // TestForCommandIsTheCorrectedCommand (R5-35, RC18): the CLI's next step
