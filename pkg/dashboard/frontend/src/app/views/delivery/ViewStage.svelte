@@ -83,7 +83,7 @@
   // (decisionChecklist); with none, the step's gates (changeGates, the list the service's ladder strip reads)
   let opChecks = $state<Check[] | null>(null);
   $effect(() => { const k = dec?.key ?? '', gs = into; opChecks = null; const i = k.indexOf('/'); if (i < 0) return; void readOnce('deliveryOperation', k.slice(0, i), k.slice(i + 1)).then((a) => { if (dec?.key === k) opChecks = decisionChecklist(a, gs); }, () => {}); });
-  const gates = $derived(opChecks ?? changeGates(into));
+  const gates = $derived(opChecks ?? changeGates(into, null, '', undefined, `the Stage ${S.svc} → ${S.env}`));
   const services = $derived(splitChecks(into).services.filter((g) => (g.stages ?? 1) > 0));
   const after = $derived(splitChecks(into).after);
   // what the next promotion would stop at: every gate on the way in that does not pass now (a person's approval included)

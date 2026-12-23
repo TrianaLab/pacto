@@ -295,7 +295,9 @@ export const ruleForChange = (rule: string, min?: number | null) => rule.replace
   .replace(/^The declared readiness meets its minimum score of (\d+)(?: to (\d+), by Stage)?/, (_, lo: string, hi?: string) => (min == null && hi ? 'this step needs the readiness minimum this service\'s contract sets' : `this step needs readiness of at least ${min ?? lo}`));
 // a camelCase key in a server's message reads in words (flow audit B6): "meets minScore 90" reads "meets min score 90"
 export const keyWords = (t: string) => t.replace(/\b[a-z][a-z0-9]*[A-Z][A-Za-z0-9]*\b/g, (k) => k.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase());
-export function changeGates(gs: readonly StepGate[], vs?: GateVerdict[] | null, q = '', prose = (m: string) => m): Check[] {
+// self: the Stage the page is about (the Stage page): a gate no Stage on the step runs reads as that Stage not running it
+// yet, never as a sentence about some other Stage (R6-05)
+export function changeGates(gs: readonly StepGate[], vs?: GateVerdict[] | null, q = '', prose = (m: string) => m, self = ''): Check[] {
   const pre = gs.filter((g) => !AFTER_RELEASE.includes(g.type));
   if (!pre.length) return checklistOf(vs, q, prose);
   // the change's worst check of a gate type: a failure, then an unknown, then a pass
@@ -321,7 +323,7 @@ export function changeGates(gs: readonly StepGate[], vs?: GateVerdict[] | null, 
     }
     // a gate no Stage on the step runs has never judged anything: it reads not run yet, never OK (unified audit round 1,
     // U11, RC10), and it holds nothing
-    if (g.stages === 0) return { gate: g.type, label, tri: "Can't tell", state: 'unknown', text: `${label}: not run yet, no Stage on this step runs it`, why: 'not run yet, no Stage on this step runs it', said: 'not run yet', step: true, notRun: true };
+    if (g.stages === 0) { const why = self ? `not run yet: the platform map sets it, and ${self} does not run it yet` : 'not run yet, no Stage on this step runs it'; return { gate: g.type, label, tri: "Can't tell", state: 'unknown', text: `${label}: ${why.replace(/^not run yet, /, 'not run yet, ')}`, why, said: 'not run yet', step: true, notRun: true }; }
     const wait = g.type === 'person' && g.state === 'holding', tri: Tri = wait ? "Can't tell" : rdy?.blocking ? 'Problem' : stateTri(g.state);
     // the error budget this change's Stage read reads as its value against the threshold (cold test 9 B1)
     const min = g.type === 'budget' ? num(rule.match(/(\d+)%/)?.[1]) : null;
