@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { failing } from '../../data/flows/states.ts';
+  import { failing, idKey, idSaid } from '../../data/flows/states.ts';
   import { listOf } from '../../data/flows/counts.ts';
   import * as drafts from '../../data/draftStore.ts';
   import Act from '../../kit/Act.svelte';
@@ -57,7 +57,7 @@
   const rungs = $derived(map?.rungs.map((r) => r.name) ?? []);
   // R6-13 (RC64): one meaning for no environment chosen, said alike by the review, the side card and step 2: the grant
   // leaves environments out, so it acts wherever its tools reach
-  const envSaid = $derived(d.envs.join(', ') || 'every environment its tools reach (none chosen)');
+  const envSaid = $derived(d.envs.join(', ') || 'not limited: it may act in every environment');
   const suggested = $derived(`agents-${d.mode === 'propose' ? 'propose' : 'read-only'}`);
   const nm = $derived(valueOr(d.name, suggested));
 
@@ -81,9 +81,9 @@
   // R5-30 (RC58): a grant of this name exists already: the change adds to it (its identities kept, the new ones added),
   // and the review says so, so one agent level is one document in Settings › Agents
   const same = $derived(d.edit ? null : grants.find((g) => g.name === nm) ?? null);
-  const granted = $derived(ids.flatMap((id) => grants.filter((g) => g.ids.includes(id) && g.name !== d.edit && g.name !== nm).map((g) => ({ id, grant: g.name, tools: g.tools ? plural(g.tools, 'tool') : '' }))));
-  const changes = $derived<Change[]>([{ kind: 'agent-access', name: nm, values: { ...(same?.values ?? {}), identities: [...new Set([...(same?.ids ?? []), ...ids])], tools: AGENT_TOOLS[d.mode as AgentLevel] ?? AGENT_TOOLS.read, namespaces: ['*'], ...(d.envs.length ? { environments: d.envs.map(slugName) } : {}) } }]);
-  const added = $derived(same ? ids.filter((x) => !same.ids.includes(x)) : ids);
+  const granted = $derived(ids.flatMap((id) => grants.filter((g) => g.ids.some((x) => idKey(x) === idKey(id)) && g.name !== d.edit && g.name !== nm).map((g) => ({ id: idSaid(id), grant: g.name, tools: g.tools ? plural(g.tools, 'tool') : '' }))));
+  const changes = $derived<Change[]>([{ kind: 'agent-access', name: nm, values: { ...(same?.values ?? {}), identities: [...([...(same?.ids ?? []), ...ids].reduce((m, x) => (m.has(idKey(x)) ? m : m.set(idKey(x), x)), new Map<string, string>())).values()], tools: AGENT_TOOLS[d.mode as AgentLevel] ?? AGENT_TOOLS.read, namespaces: ['*'], ...(d.envs.length ? { environments: d.envs.map(slugName) } : {}) } }]);
+  const added = $derived((same ? ids.filter((x) => !same.ids.some((y) => idKey(y) === idKey(x))) : ids).map(idSaid));
   // agent access is the platform team's: who signed in off it proposes it to them (kit/propose.ts); before the sign-in the flow plans
   // a publish, and blockFlow reads the proposal again once the sign-in says who they are
   const flow = createBlockFlow(() => changes, { named: true, propose: () => (actor().name ? proposalOf(PLATFORM)?.team ?? '' : '') });
@@ -101,12 +101,12 @@
   const decls = $derived(plans.filter((p) => p.plan?.declarations).map((p) => `# ${p.c.kind} ${p.c.name}\n${p.plan!.declarations}`).join('\n'));
   const what = $derived(`Agents with ${nm} ${d.mode === 'read' ? 'read services, impact and status.' : 'draft and propose changes; a person approves each one. Publishing needs a second person to approve.'}`);
   // the one planned change in sentences (R5-03, RC64): every value the steps collected, each once
-  const sentences = $derived([
+  const sentences = $derived(([
     { text: same ? `Add ${added.join(', ') || 'no new identity'} to the agent access ${nm}, which already names ${plural(listOf(same.ids).total, 'identity', 'identities')}` : d.edit ? `Change the agent access ${nm}` : `Create the agent access ${nm}` },
     { text: `Level: ${AGENT_LEVELS[d.mode as AgentLevel]?.[0] ?? d.mode} (${AGENT_LEVELS[d.mode as AgentLevel]?.[1] ?? ''})` },
     { text: `Environments: ${envSaid}` },
-    { text: `Identities: ${ids.join(', ') || 'none yet'}` },
-  ]);
+    { text: `Identities: ${ids.map(idSaid).join(', ') || 'none yet'}` },
+  ] as { text: string }[]).map((x) => ({ ...x, of: `agent-access/${nm}` })));
   // the rail: what teams see, what Pacto creates, where it is available and the checks, as cfRail words them
   const kw = 'agent access';
   // R5-12 (RC05): the rail's checks are the same validation result Continue reads, never a count that passes while

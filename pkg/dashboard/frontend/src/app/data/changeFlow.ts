@@ -69,3 +69,8 @@ export function resultOf(p: Pick<BlockPublished, 'ref' | 'draft'>, unconfirmed =
   if (unconfirmed) return { state: 'Not confirmed', text: `Pacto sent ${rev}, but does not read it back yet, so it may not have published. Open its page in a moment: if the change is not there, publish it again.`, ref: rev, digest };
   return { state: 'Published', text: publishedSaid(rev), ref: rev, digest };
 }
+
+// changeCount (R7-21, RC64): how many planned changes a review holds: sentences that name the change they describe (of)
+// count once per change, every other sentence is a change of its own. The Review button, the side card and the publish
+// label all count this, so one change said in four sentences reads Review and publish (1)
+export const changeCount = (ss: readonly { of?: string }[]) => new Set(ss.map((x, i) => x.of ?? `\u0000${i}`)).size;

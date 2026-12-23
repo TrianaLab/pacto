@@ -178,7 +178,7 @@
   // R5-03 (RC64): the one planned change, every value the steps collected with where it is kept, as the review's sentences
   const adapterLabel = (ref: string) => ifStart?.adapters.find((a) => a.ref === ref)?.label ?? '';
   const collected = $derived(builds ? cfCollected(d, { adapterLabel }) : []);
-  const sentences = $derived(collected.map((c) => ({ text: collectedSaid(c) })));
+  const sentences = $derived(collected.map((c) => ({ text: collectedSaid(c), of: `${kind}/${nm}` })));
   const homeOf = $derived(k === 'offer' ? `#/offerings/${encodeURIComponent(d.name)}` : `#/golden-paths/${encodeURIComponent(d.name)}`);
 
   const checks = $derived<[string, boolean][]>(k === 'offer'

@@ -14,7 +14,7 @@
   import Act from './Act.svelte';
   import { lineDiff } from './lineDiff.ts';
   import { isChanging, type createBlockFlow } from '../data/blockFlow.svelte.ts';
-  import { resultOf, verbOf, whoPublishes, publishLabel, planFiles, VIEW_ONLY_WHY } from '../data/changeFlow.ts';
+  import { resultOf, verbOf, whoPublishes, publishLabel, planFiles, VIEW_ONLY_WHY, changeCount } from '../data/changeFlow.ts';
   import { refusalLine } from '../data/refusal.ts';
   import { envParts } from '../data/prereq.ts';
   import { actor } from '../../lib/session.svelte.ts';
@@ -26,7 +26,9 @@
   // same plan-then-publish lifecycle. whoSays: the flow's own Who publishes when its write is no publish of the person's
   // (a declaration's draft); note: what the write said beside its result (a superseded draft withdrawn)
   type Flow = Pick<ReturnType<typeof createBlockFlow>, 'plans' | 'busy' | 'errs' | 'ready' | 'published' | 'unconfirmed' | 'proposeTo' | 'proposed' | 'joined' | 'reset' | 'preview' | 'publish'> & { whoSays?: string; note?: string; verb?: string };
-  export type Sentence = { text: string; remove?: () => void };
+  // of: the planned change a sentence describes (R7-21, RC64): a wizard's one change is said in several sentences, one per
+  // field it collected, and Review counts changes, never sentences (Review and publish (1) for one agent access)
+  export type Sentence = { text: string; remove?: () => void; of?: string };
   // next: the label of the button that opens the review (a two-screen flow reads Next); what: the noun after the verb on the
   // publish button (Request database)
   // bases: the published file each planned block starts from, by name: Show the change reads as a diff against it, with
@@ -110,7 +112,7 @@
   // what the host says beside a publish about where it keeps the change: the browser demo has no server, so boot.js keeps
   // the writes in this browser and says so (cold test 3 B1); nothing on a real installation
   const kept = (window as unknown as { __pactoKeepsWrites?: string }).__pactoKeepsWrites || '';
-  const n = $derived(sentences.length);
+  const n = $derived(changeCount(sentences));
   const rev = $derived(commit ? 'Review' : 'Review and publish');
   // removing a sentence edits the draft: the plan is read again for what is left
   const TRI = { blocked: 'Problem', warn: 'Warning', ok: 'OK' } as const, GLYPH = { blocked: ['err', '✕'], warn: ['warn', '▲'], ok: ['ok', '✓'] } as const;

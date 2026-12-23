@@ -54,10 +54,25 @@ for (const envs of [[], ['test']]) {
     const p = await put(4);
     const rail = p.rail as unknown as { creates: string[]; avail: string };
     const review = document.querySelector('.cf-sents')!.textContent!;
-    const said = envs.length ? envs.join(', ') : 'every environment its tools reach (none chosen)';
+    const said = envs.length ? envs.join(', ') : 'not limited: it may act in every environment';
     expect(review).toContain(`Environments: ${said}`);
     expect(rail.creates).toContain(`Acts in ${said}`);
     expect(rail.avail).toBe(said);
     for (const [f, v] of [['name', 'reviewers'], ['identity', 'sa:agents:r']]) { expect(review, f).toContain(v); expect(JSON.stringify(rail), f).toContain(v === 'reviewers' ? v : ''); }
   });
 }
+
+// R7-21 (RC58, RC64): one agent identity however it is spelled, never "already has access" for the grant being edited;
+// Review counts the one change it plans, not its four sentences
+it('R7-21: agent:claude and claude are one identity, and Review counts one change', async () => {
+  const ro = { kind: 'agent-access', name: 'agents-read-only', ref: 'r', values: { identities: ['agent:claude@acme.com'], tools: ['pacto_block_list'], namespaces: ['*'] } };
+  const plan = vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'agent-access', name: 'agents-read-only', declarations: 'x: 1', intentDigest: 'sha256:a', refusals: [] } as never);
+  const { save } = await import('../../data/draftStore.ts');
+  save('wizard', 'agent', { name: '', mode: 'read', envs: [], ids: 'claude@acme.com', edit: '' });
+  await put(4, [ro]);
+  await settle();
+  expect(plan).toHaveBeenCalledWith(expect.objectContaining({ values: expect.objectContaining({ identities: ['agent:claude@acme.com'] }) }));
+  expect(document.querySelector('.cf-sents')!.textContent).toContain('Identities: claude@acme.com');
+  expect(document.querySelector('.cf-sents')!.textContent).not.toContain('agent:claude');
+  expect(document.querySelector('[data-cf-granted]'), 'no warning that claude already has the grant this adds to').toBeNull();
+});
