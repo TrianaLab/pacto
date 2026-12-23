@@ -45,7 +45,7 @@ pacto-plan:
   variables: &pacto-variables
     # The Pacto release of this commit; tests/release holds it to
     # release/units/pacto-core/package.json.
-    PACTO_VERSION: "4.6.1"
+    PACTO_VERSION: "5.0.0"
     # The cosign that checks the provenance, and the sha256 of its
     # cosign-linux-amd64 and cosign-linux-arm64 assets.
     PACTO_COSIGN_VERSION: "3.1.6"
