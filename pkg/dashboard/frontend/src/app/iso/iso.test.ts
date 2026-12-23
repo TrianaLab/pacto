@@ -826,3 +826,19 @@ describe('RC40 one mark list', () => {
     expect(MARKS.find((m) => m.k === 'port')?.edit).toBe(true);
   });
 });
+
+// audit r3 W31 (RC39) detectors: a version is never broken across a label's lines, and a scene of few models keeps names
+import { plateLines as plW31, tokensOf as tkW31 } from './geo.ts';
+describe('label layout (W31)', () => {
+  it('never splits a version mid-number', () => {
+    for (const s of ['payments-reconciler 1.9.1', 'jsonkit 1.9.0-preview.afcfc110 runs in prod', 'refunds-service-api 12.30.4']) {
+      const ls = plW31(s, 22);
+      for (const v of s.match(/\d+(?:\.\d+)+(?:-[0-9A-Za-z.]+)?/g) ?? []) expect(ls.some((l) => l.includes(v)) || ls.at(-1)!.endsWith('…'), `${s} → ${ls.join(' | ')}`).toBe(true);
+    }
+    expect(tkW31('a 1.2.3')).toEqual(['a ', '1.2.3']);
+  });
+  it('a scene of few models keeps its names when framed small (the CVE drawing at 1280)', () => {
+    const src = Object.values(import.meta.glob('./IsoStage.svelte', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>)[0];
+    expect(src).toMatch(/few \? 0\.2 : 0\.5/);
+  });
+});
