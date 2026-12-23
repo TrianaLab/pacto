@@ -21,6 +21,13 @@ const page = (backups: Record<string, unknown>, envs = ['prod'], more: Record<st
 };
 
 describe('a data box\'s page', () => {
+  // round 3 W13 (RC21): a failed run names why and the step that follows
+  it('says why a backup run failed and offers the step that follows', () => {
+    const t = page({ runs: [{ name: 'r1', status: 'failed', at: '2026-11-01T02:00:00Z', kind: 'databaseNative', reason: 'the bucket refused the write.' }] }, ['prod'], {}, 'env=prod');
+    const c = t.querySelector('[data-db-failed]')!;
+    expect(c.textContent).toContain('1 run failed; the last: the bucket refused the write.');
+    expect(c.querySelector('[data-db-failed-next]')).not.toBeNull();
+  });
   it('says the schedule in words before anything else, and the retention in days', () => {
     expect(page({}).querySelector('#db-bk-h')!.textContent).toBe(`Backups nightly: ${cronWords('0 2 * * *')}, kept 14 days`);
   });

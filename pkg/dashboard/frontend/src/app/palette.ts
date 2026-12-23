@@ -3,6 +3,7 @@ import type { PaletteItem } from './ui.svelte.ts';
 import { BUILD_GOALS as G, doorOf, TRY_WORD } from './kit/vocab.ts';
 import { GLOSSARY, addDataHref } from './kit/kit.ts';
 import { SETI, setWords } from './data/api/settings.ts';
+import { stageOps, type StageState } from './data/stageOps.ts';
 
 export type Group = { g: string; list: PaletteItem[]; n: number };
 
@@ -49,13 +50,14 @@ export const PAL_ACTIONS: PaletteItem[] = [
 // The commands one service answers to (cold test 1, B4/B5): change it in its builder, where Review and publish and Preview
 // live; add a database to it. On the service's own page, and for each service a search names.
 // may: the person may change it; another team's service brings only its delivery (cold test 4 M11), never Change or Add.
-export function svcCommands(n: string, may = true): PaletteItem[] {
+// stage: the service's Stage as stageOps reads it (undefined or null: unread or none, so no operation is offered, W21 RC11)
+export function svcCommands(n: string, may = true, stage?: StageState | null): PaletteItem[] {
   const e = encodeURIComponent(n), b = `#/services/${e}?edit=1`;
   return [...(may ? [A(`Change ${n}`, b, 'change edit modify update try a change'), A(`Add a database to ${n}`, addDataHref(n), 'add data database resource postgres postgresql cache queue bucket request offering'),
     A(`Add a cache to ${n}`, addDataHref(n).replace('find=database', 'find=cache'), 'add cache redis memcached valkey'),
     A(`${TRY_WORD}: ${n}`, b, 'preview a change temporary environment try a change before it ships'),
     // its day-2 operations (U16): each opens on its page with the operation's own confirm (views/entity OpsGroup ?op=)
-    ...([['restart', 'Restart'], ['pause', 'Freeze'], ['resume', 'Unfreeze'], ['scale-override', 'Scale']] as const).map(([op, v]) => A(`${v} ${n}`, `#/services/${e}?op=${op}`, `${v.toLowerCase()} ${op} operation day 2 day-2`))] : []),
+    ...stageOps(stage).filter(([op]) => ['restart', 'pause', 'resume', 'scale-override'].includes(op)).map(([op, v]) => A(`${v} ${n}`, `#/services/${e}?op=${op}`, `${v.toLowerCase()} ${op} operation day 2 day-2`))] : []),
     // what runs and whether it matches its contract
     A(`Runtime of ${n}`, `#/services/${e}`, 'runtime conforms conformance readiness what runs pods running'),
     // its delivery under the product's verbs (cold test 3 M22): its page names what runs where and holds the decision waiting

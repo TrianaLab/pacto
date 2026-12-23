@@ -56,7 +56,7 @@ describe('the catalog pages', () => {
     expect(cards[0].querySelector('[data-used-by]')?.textContent).toBe('Run by team platform · Used by 8');
     expect(document.querySelector('.shape .opt.def')?.textContent).toBe('small');
     const fold = document.querySelector('[data-not-available]')!;
-    expect(fold.querySelector('summary')?.textContent).toBe('Not available to you (2)');
+    expect(fold.querySelector('summary')?.textContent).toBe('Not available to you (1), and 1 Pacto found running');
     expect([...fold.querySelectorAll('li .s')].map((x) => x.textContent)).toEqual(['found running, not offered yet: ask team platform to offer it', 'ask team streaming for access']);
     expect(document.querySelector('[data-partial]')?.textContent).toContain('an item missing here is unknown');
     // consumer only: making offerings is Build's, one link under the purpose (cold test 9, C18); no table, no Audit log, no New offering
@@ -119,7 +119,7 @@ describe('the catalog pages', () => {
     show('#/offerings', { catalog: { ...cat, offerings: [...no, cat.offerings[1]], offTotal: 300, inferredOff: 1, req: { offerings: [off({}), off({ n: 'redis', key: 'redis' })], total: 2 } } });
     expect(document.querySelectorAll('.offcards > article')).toHaveLength(2);
     expect(document.querySelector('.pager')).toBeNull();
-    expect(document.querySelector('[data-not-available] summary')?.textContent).toBe('Not available to you (299)');
+    expect(document.querySelector('[data-not-available] summary')?.textContent).toBe('Not available to you (298), and 1 Pacto found running');
     expect(document.querySelector('[data-not-available-more]')?.textContent).toBe('and 198 more of the 300 offerings declared');
     // the rest opens a list, never a command (flow audit B8)
     expect(document.querySelector('[data-not-available-more] a')?.getAttribute('href')).toBe('#/build/offer');
@@ -280,7 +280,7 @@ describe('the catalog pages', () => {
     expect(document.querySelector('.cost-sec .r')?.textContent).toContain('Unknown');
     unmount(app!); app = undefined; document.body.innerHTML = '';
     show('#/offerings/postgresql?tab=history', { page: page() });
-    expect([...document.querySelectorAll('h2')].map((h) => h.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Audit log 12 events about postgresql, newest 3', 'History and what Pacto writes offering/postgresql']);
+    expect([...document.querySelectorAll('h2')].map((h) => h.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Metrics last 90 days', 'Audit log 12 events about postgresql, newest 3', 'What Pacto writes on every object it creates for offering/postgresql']);
     unmount(app!); app = undefined; document.body.innerHTML = '';
     show('#/offerings/postgresql?tab=built', { page: page() });
     expect(document.querySelector('.off-gone')?.getAttribute('data-arrives')).toBe('510-S10');
@@ -438,7 +438,7 @@ describe('the catalog pages', () => {
     // the Offerings page reads: Start from it, Edit in Build, no removal and no Bundled editor (13b-2)
     show('#/golden-paths/http-service', { gp: g });
     expect([...document.querySelectorAll('h2')].map((h) => h.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
-      'How a developer uses it', 'What does http-service start from, and what did it create?', 'Audit log about http-service', 'History and what Pacto writes golden-path/http-service']);
+      'How a developer uses it', 'What does http-service start from, and what did it create?', 'Audit log about http-service', 'What Pacto writes on every object it creates for golden-path/http-service']);
     // how a developer uses it stands in the rail beside the model, never under it
     expect(document.querySelector('.todo-wrap > #todo-rail [data-rail-acts] .gp-use h2')?.textContent).toBe('How a developer uses it');
     expect([...document.querySelectorAll('.ph-actions .btn')].map((b) => b.textContent?.trim())).toEqual(['Edit in Build', 'Start from it', '{ } Code']);
@@ -447,7 +447,7 @@ describe('the catalog pages', () => {
     unmount(app!); app = undefined; document.body.innerHTML = '';
     show('#/build/golden-paths/http-service', { gp: g });
     expect([...document.querySelectorAll('h2')].map((h) => h.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
-      'How a developer uses it', 'What does http-service start from, and what did it create?', 'Bundled offerings', 'Audit log about http-service', 'History and what Pacto writes golden-path/http-service']);
+      'How a developer uses it', 'What does http-service start from, and what did it create?', 'Bundled offerings', 'Audit log about http-service', 'What Pacto writes on every object it creates for golden-path/http-service']);
     await vi.waitFor(() => expect(document.querySelector('[data-del]')).not.toBeNull()); // More loads its removals with the page
     expect([...document.querySelectorAll('.ph-actions .btn')].map((b) => b.textContent?.trim())).toEqual(['See it as teams see it', 'Ask an agent', 'More', '{ } Code']);
     expect([...document.querySelectorAll('.ph-more .ovm-i')].map((b) => b.textContent?.trim())).toEqual(['Change owner', 'Retire golden path', 'Delete golden path']);

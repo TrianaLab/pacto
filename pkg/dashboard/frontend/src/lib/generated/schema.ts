@@ -2361,6 +2361,7 @@ export interface components {
         "Auditlog.Facets": {
             actions: components["schemas"]["Auditlog.Count"][] | null;
             actors: components["schemas"]["Auditlog.Count"][] | null;
+            environments: components["schemas"]["Auditlog.Count"][] | null;
             kinds: components["schemas"]["Auditlog.Count"][] | null;
             objects: components["schemas"]["Auditlog.Count"][] | null;
             registries: components["schemas"]["Auditlog.Count"][] | null;
@@ -20743,7 +20744,7 @@ export interface operations {
                 /** @description How far back the answer looks; month is the calendar month to date, from its first day in UTC */
                 window?: "7d" | "30d" | "90d" | "month";
                 /** @description The number whose records to list */
-                metric: "breaking" | "protected" | "changes" | "clear" | "blocked" | "unverified" | "held" | "failed" | "rolledBack" | "verificationFailed" | "leadTime" | "coverage";
+                metric: "breaking" | "protected" | "changes" | "clear" | "blocked" | "unverified" | "held" | "failed" | "rolledBack" | "verificationFailed" | "changeFailures" | "promotions" | "leadTime" | "coverage";
                 /** @description Only the records that count under this environment; coverage ignores it */
                 environment?: string;
                 /** @description Only the records of the service with exactly this name, as a service page lists its recent runs; coverage records name no service and are left out */

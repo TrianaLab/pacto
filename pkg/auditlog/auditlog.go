@@ -119,6 +119,10 @@ type Facets struct {
 	Actors     []Count `json:"actors"`
 	Objects    []Count `json:"objects"`
 	Verdicts   []Count `json:"verdicts"`
+	// Environments count the events every other filter passes by the
+	// environment they are about, so Where lists the environments the events
+	// name (round 3 W10)
+	Environments []Count `json:"environments"`
 }
 
 // Bucket is the events of one UTC day that pass every filter but time.
@@ -192,7 +196,9 @@ func (rd Reader) Read(f Filter, visible func(object string) bool) (Page, error) 
 		return Page{}, err
 	}
 	t := &tally{f: f, sets: f.sets(), visible: visible, after: after, limit: min(cmp.Or(max(f.Limit, 0), DefaultLimit), MaxLimit),
-		days: map[int64]map[string]int{}, p: Page{Completeness: Complete}}
+		days: map[int64]map[string]int{}, envs: map[string]int{}, p: Page{Completeness: Complete}}
+	t.envless = f
+	t.envless.Environments = nil
 	for i := range t.counts {
 		t.counts[i] = map[string]int{}
 	}
@@ -211,6 +217,8 @@ type tally struct {
 	after   *cursor
 	limit   int
 	counts  [nFilters]map[string]int
+	envless Filter
+	envs    map[string]int
 	days    map[int64]map[string]int
 	top     []Event
 	p       Page
@@ -249,6 +257,9 @@ func (t *tally) add(e *ociindex.Entry, dangling bool) {
 			t.counts[i][v]++
 		}
 	}
+	if e.Environment != "" && (mask == 0 || len(t.f.Environments) > 0 && t.envless.fails(t.sets, e, dangling) == 0) {
+		t.envs[e.Environment]++
+	}
 	if dangling && mask&^(1<<fVerdict) == 0 {
 		t.counts[fVerdict][FilterDangling]++
 	}
@@ -280,6 +291,7 @@ func (t *tally) page() Page {
 		Registries: facet(t.counts[fRegistry], f.Registries), Kinds: facet(t.counts[fKind], f.Kinds),
 		Actions: facet(t.counts[fAction], f.Actions), Actors: facet(t.counts[fActor], f.Actors),
 		Objects: facet(t.counts[fObject], f.Objects), Verdicts: facet(t.counts[fVerdict], f.Verdicts),
+		Environments: facet(t.envs, f.Environments),
 	}
 	p.Buckets = []Bucket{}
 	for _, d := range sortedKeys(t.days) {
@@ -345,6 +357,10 @@ func (f Filter) refuses(e *ociindex.Entry) bool {
 func (f Filter) matches(e *ociindex.Entry) bool {
 	m := strings.ToLower(strings.TrimSpace(f.Match))
 	if m == "" || strings.Contains(e.Digest, strings.TrimPrefix(m, "sha256:")) {
+		return true
+	}
+	// a search finds what a row shows: its environment too (round 3 W10: "prod" finds the prod events)
+	if e.Environment != "" && strings.Contains(strings.ToLower(e.Environment), m) {
 		return true
 	}
 	for _, t := range e.Tags {

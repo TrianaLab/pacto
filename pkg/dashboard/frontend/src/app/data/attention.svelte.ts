@@ -10,6 +10,7 @@
 import { actorWord } from '../../lib/format.ts';
 import { api, type ProductAttentionList, type DeliveryInbox, type DeliveryInflight, type BlockDraftList } from '../../lib/api.ts';
 import { cached, soft } from './core.ts';
+import type { FigId } from './figures.ts';
 import { mineSet } from './mine.ts';
 import { findingOf, checkOf, gateDim, keepsText, questionWords, type Waits, type Finding, type GateVerdict } from './verdict.ts';
 import { itemHref } from './api/findings.ts';
@@ -190,6 +191,18 @@ export function attentionOf(i: AttInput): Attention | null {
   return { label: i.label, items: [...decide, ...fix, ...review], decide, fix, review, total: i.viewOnly ? 0 : items.filter(counted).length, known: i.known ?? { decide: true, fix: true }, pending, ...(i.viewOnly ? { viewOnly: true } : {}) };
 }
 
+// The one sentence the to-do sum reads (W12 RC12): parts and total from the figure registry's one to-do selector
+// (data/figures.ts todoFigs), so it never states a false sum. A view-only person counts nothing (the badge reads 0): their
+// Fix list is what its owners fix, said as such. of: an entity page's slice of the reader's own work, read against the
+// badge's figure ('1 of your 27'), the one number Your work shows on every page; a slice outside it names its own scope.
+export function sumSaid(M: Pick<Attention, 'label' | 'viewOnly'>, v: Partial<Record<FigId, number | null>>, of: { own: number } | null = null): string {
+  const d = v['todo.decide'] ?? 0, f = v['todo.fix'] ?? 0, r = v['todo.review'] ?? 0, n = v['todo.view'] ?? d + f + r;
+  if (M.viewOnly) return `Fix ${f} for their owners: you have view-only access, so nothing waits for you`;
+  return `Decide ${d} + Fix ${f} + Review ${r} = ${of && n < of.own ? `${n} of your ${of.own}` : `${n} for ${M.label}`}`;
+}
+// the order To decide reads in, stated beside it (W12): the rank attentionOf sorts by, in words
+export const DECIDE_ORDER = 'Your own changes first, then changes only a person holds back, nearest to production, newest first';
+
 // deliverHref: where a link that delivers a version goes (r4 C1): the decision waiting for that version, in that
 // environment first, else wherever it waits now; with none, the service's Stage page in that environment
 export function deliverHref(A: Attention | null, svc: string, ver: string, env: string): string {
@@ -332,7 +345,9 @@ export async function readInput(sq: Sq, label: string, service?: string): Promis
 // acted keys leave every surface in the same render: the store derives from them synchronously
 // change: what the last change of the count added and removed, in words (cold test 16 C14: the badge went 27, 28, 27, 29
 // with no word); '' before the count first changes in a scope
-export const att = $state<{ input: AttInput | null; acted: string[]; sk: string; change: string }>({ input: null, acted: [], sk: '', change: '' });
+// own: the reader's own scope's answer when the page shows another (W11 RC32), so the badge never follows a page's filter
+// osk: the key of the reader's own scope, so the badge reads the page's answer only while it is that scope's
+export const att = $state<{ input: AttInput | null; acted: string[]; sk: string; change: string; own: AttInput | null; osk?: string }>({ input: null, acted: [], sk: '', change: '', own: null });
 // countChange: what joined and what left the to-do count between two answers of one scope, by title
 export function countChange(was: readonly AttItem[], now: readonly AttItem[]): string {
   const add = now.filter((x) => !was.some((y) => y.key === x.key)), gone = was.filter((x) => !now.some((y) => y.key === x.key));
@@ -345,6 +360,10 @@ export function markActed(key: string) { if (!att.acted.includes(key)) { const w
 export function unmarkActed(key: string) { att.acted = att.acted.filter((k) => k !== key); }
 // the current scope's attention; null while unread, and for agents
 export function attention(): Attention | null { return att.input && attentionOf({ ...att.input, acted: new Set(att.acted) }); }
+// badge: the reader's own to-dos, the one number the Home badge reads on every page whatever the page shows (W11 RC32)
+// the badge reads the reader's own answer, or the page's while the page shows that same scope; never another scope's answer,
+// not even for the moment the own read is on its way (W11 RC32: 27 read 58 on Everything until it landed)
+export function badge(): Attention | null { const i = att.own ?? (att.osk == null || att.sk === att.osk ? att.input : null); return i && attentionOf({ ...i, acted: new Set(att.acted) }); }
 // newTodoNote: what a preview to-do that joins the count says, wherever the person is (cold test 2, M13: the Home badge
 // went up by one with no word). Only a to-do this read created is announced: the first read of a scope announces nothing,
 // and one this browser already saw (shown, kept across page loads) never again (cold test 5, C7: it came back on every
@@ -390,10 +409,13 @@ export async function loadAttention(sq: Sq, label: string) {
 }
 // refreshAttention reads the attention of the scope attScope names, once the session's teams are known
 export async function refreshAttention() {
-  const [{ attScope }, { scopeReady }] = await Promise.all([import('./api/home.ts'), import('./frame.svelte.ts')]);
+  const [{ attScope, ownScope }, { scopeReady }] = await Promise.all([import('./api/home.ts'), import('./frame.svelte.ts')]);
   await scopeReady;
-  const [sq, label] = attScope();
-  await loadAttention(sq, label).catch(() => {});
+  const [sq, label] = attScope(), [osq, olabel] = ownScope();
+  const sk = (q: Sq) => `${q.scope ?? ''}:${q.teams ?? ''}`;
+  att.osk = sk(osq);
+  await Promise.all([loadAttention(sq, label).catch(() => {}),
+    sk(sq) === sk(osq) ? (att.own = null) : readInput(osq, olabel).then((i) => { att.own = i; }, () => {})]);
 }
 // the scope's words next to every number
 export const teamLabel = (teams: string[]) => (teams.length === 1 ? `the ${teams[0]} team` : teams.length ? `${teams.length} teams` : 'all teams');

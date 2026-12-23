@@ -28,7 +28,7 @@
   {#each HOME_FIGS as id (id)}{@const f = FIG[id](map)}{@const tr = trend[id]}
     <section class="card mfig" id="fig-{id}" data-fig={id} aria-labelledby="fig-{id}-h">
       <h2 class="h4" id="fig-{id}-h">{TITLE[id]}</h2>
-      <p class="mfig-head"><b class="kf-n" data-fig-headline={id}>{f.value}</b> <span class="kf-l">{f.label}</span></p>
+      <p class="mfig-head"><b class="kf-n" data-fig-headline={id} data-fig={id} data-fig-scope="view" data-fig-value={f.value}>{f.value}</b> <span class="kf-l">{f.label}</span></p>
       <div class="grid g2">
         {#each BYS as [k, l] (k)}{@const rows = breakdown(id, k, by[k])}
           <Fig question={l} answer={by[k] == null ? 'Unknown: Pacto could not read this grouping.' : rows.length ? undefined : 'No group of this kind in your view.'}>

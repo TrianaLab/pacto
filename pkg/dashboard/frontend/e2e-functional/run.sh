@@ -63,6 +63,7 @@ for w in 1440 390; do J+=("create-flow-$w|W=$w t 'create-flow $w' node create-fl
 for w in 1440 390; do J+=("zoom-in-viewport-$w|W=$w t 'zoom-in-viewport $w' node zoom-in-viewport.mjs"); done
 for k in 0 1 2 3; do J+=("no-remount-on-live-tick-$k|SHARD=$k/4 t 'no-remount-on-live-tick $k/4' node no-remount-on-live-tick.mjs"); done # a live tick never remounts an open zoom, panel or popover; the self-check runs in the first part
 J+=("dlv-gate-layout|t dlv-gate-layout node dlv-gate-layout.mjs") # nothing overlaps on the Delivery map at 1, 4 and 40 ladders, after moves, reloads and Back/Forward
+J+=("r4-facts-figs|t r4-facts-figs node r4-facts-figs.mjs") # one figure, one value per scope on every route; the badge never follows the page (W12 W08 W11)
 J+=("gate-dup|t gate-dup node gate-dup.mjs") # one gate type per promotion step; picker and create flow enforce it
 J+=("offcard-layout|t offcard-layout node offcard-layout.mjs") # an offering card keeps its text inside, with ellipses and squares
 J+=("theme-repaint|t theme-repaint node theme-repaint.mjs") # a theme switch repaints every drawing (canvas pixels, SVG fills and strokes) without a reload

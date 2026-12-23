@@ -382,3 +382,56 @@ describe('change failure rate', () => {
     expect(changeFailure(null).rate).toBeNull();
   });
 });
+
+// round 3 W09 (RC13): one set per figure. Promotions, the change failure rate and time to prod count the window's run
+// records; no promotion reads No data for all of them, never 0 beside "2 of 115" or "No data" beside a chart
+import { deliveredOf } from './ops.ts';
+describe('W09 one set per delivery figure', () => {
+  const T = (of: number, bad: number) => ({ environments: [{ environment: 'prod', leadTime: {}, failed: { count: bad, of }, rolledBack: { count: 0, of } }] });
+  it('derives every delivery figure from the same records', () => {
+    expect(deliveredOf(T(115, 2), 13320)).toEqual({ promotions: 115, cfr: { rate: 2, bad: 2, of: 115 }, ttp: 13320 });
+    expect(deliveredOf(T(0, 0), 13320), 'no promotion: no time to prod either').toMatchObject({ promotions: 0, ttp: null });
+  });
+  it('draws the tiles and the time-to-prod chart from that set, and drills into exactly it', () => {
+    let app2: ReturnType<typeof mount> | undefined;
+    const st = (of: number, bad: number) => ({ asOf: '2026-11-30T10:00:00Z', buckets: [], services: [], completeness: 'complete', totals: { changes: 0, breakingCaught: { distinct: 0, runs: 0 }, consumersProtected: { count: 0, unknown: 0 }, gates: { clear: 0, blocked: 0, unverified: 0 }, environments: T(of, bad).environments }, leadTimeGroups: [{ key: 'chain-end', leadTime: { p50Seconds: 13320, p90Seconds: 13320 }, buckets: [{ p50Seconds: 13320 }] }] });
+    app2 = mount(ViewMetrics, { target: document.body, props: { stats: st(115, 2) as never, route: at('#/metrics?window=month&svc=pay') } });
+    flushSync();
+    expect(document.querySelector('[data-promoted]')!.textContent).toBe('115');
+    expect(document.querySelector('#m-cfr a')!.getAttribute('href')).toBe('#/metrics/runs?window=month&metric=changeFailures&svc=pay');
+    expect(document.querySelector('#m-prom a')!.getAttribute('href')).toBe('#/metrics/runs?window=month&metric=promotions&svc=pay');
+    unmount(app2); document.body.innerHTML = '';
+    app2 = mount(ViewMetrics, { target: document.body, props: { stats: st(0, 0) as never, route: at('#/metrics?window=month') } });
+    flushSync();
+    expect(document.querySelector('#m-ttp .v')!.textContent).toBe('No data in this window');
+    expect(document.querySelector('#m-cfr .v')!.textContent).toBe('No data in this window');
+    expect(document.querySelector('svg#ttp, [data-lc="ttp"]'), 'no chart beside No data').toBeNull();
+    unmount(app2);
+  });
+});
+
+// round 3 W09 class detector: every surface that shows a delivery figure reads it from the run records by one metric
+// name (the METRICS list the server enumerates); none counts promotions from the Audit log beside them
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { METRICS } from '../../data/api/ops.ts';
+it('W09: the Metrics page, its drills and every Metrics strip name only known metrics and count no Audit log events', () => {
+  const app = join(__dirname, '../..');
+  const read = (f: string) => readFileSync(join(app, f), 'utf8');
+  for (const f of ['views/ops/ViewMetrics.svelte', 'kit/Metrics.svelte']) {
+    for (const m of read(f).matchAll(/metric: '(\w+)'|\['(\w+)', '[a-z ]+'\]/g)) { const k = m[1] ?? m[2]; if (/^[a-z]+[A-Z]?\w*$/.test(k) && !['window'].includes(k)) expect(METRICS, `${f} names ${k}`).toContain(k); }
+  }
+  expect(read('views/ops/area.ts'), 'Metrics never counts promotions from the Audit log').not.toMatch(/act: 'promoted'/);
+});
+
+// round 3 W10 (RC33): a chain filtered by action still draws each referrer's subject
+import { withSubjects } from './area.ts';
+import { api as api2 } from '../../../lib/api.ts';
+it('W10: withSubjects reads the subjects an action-filtered chain refers to', async () => {
+  const ref = { digest: 'sha256:r', subject: 'sha256:s', object: 'pay', time: '2026-11-01T00:00:00Z', kind: 'x', registry: 'r', repository: 'p', verdict: 'verified' };
+  const sub = { digest: 'sha256:s', object: 'pay', time: '2026-10-31T00:00:00Z', kind: 'y', registry: 'r', repository: 'p', verdict: 'verified' };
+  const spy = vi.spyOn(api2, 'audit').mockResolvedValue({ events: [sub, ref], total: 2 } as never);
+  const w = await withSubjects({ events: [ref], total: 1 } as never);
+  expect(spy).toHaveBeenCalledWith(expect.objectContaining({ object: ['pay'] }));
+  expect((w.events ?? []).map((e) => e.digest)).toEqual(['sha256:r', 'sha256:s']);
+});

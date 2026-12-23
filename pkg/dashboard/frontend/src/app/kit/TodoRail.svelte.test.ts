@@ -6,13 +6,23 @@ import { mount, unmount, flushSync, createRawSnippet } from 'svelte';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import TodoRail from './TodoRail.svelte';
-import { attentionOf, draftsOf, type AttInput } from '../data/attention.svelte.ts';
+import { attentionOf, draftsOf, att, type AttInput } from '../data/attention.svelte.ts';
 import { draftHref } from '../data/api/drafts.ts';
 
 const finding = (svc: string) => ({ code: 'X', category: 'invalid', severity: 'error', service: svc, summary: 'invalid', entity: { key: `service:${svc}`, label: svc } }) as never;
 const input = (svcs: string[], over: Partial<AttInput> = {}): AttInput => ({ agent: false, label: 'the payments team', findings: svcs.map(finding), waits: [], decisions: [], drafts: [], ciGap: null, ...over });
 
 describe('TodoRail', () => {
+  // round 3 W11: a decision a newer version replaced offers nothing to decide: no Review, and it counts nothing
+  it('offers no Review on a replaced decision', () => {
+    const d = (ver: string) => ({ key: `d${ver}`, svc: 'pay', ver, env: 'prod', title: `pay ${ver}`, why: '', href: '#/', acts: [['approve:x', 'Approve'], ['hold:x', 'Reject']] as [string, string][], type: '' });
+    const model = attentionOf(input([], { decisions: [d('1.0.0'), d('1.1.0')] as never }));
+    const app = mount(TodoRail, { target: document.body, props: { model, decide: { items: model!.decide, ask: {} as never } } });
+    flushSync();
+    expect([...document.querySelectorAll('[data-mq-review]')].map((e) => (e as HTMLElement).dataset.mqReview)).toEqual(['d1.1.0']);
+    expect(document.querySelector('[data-decide-n]')!.textContent).toMatch(/^1 /);
+    unmount(app); document.body.innerHTML = '';
+  });
   it('is busy and counts nothing while the list is unread, then counts what it read', () => {
     const props = $state({ probs: [], model: null as ReturnType<typeof attentionOf> });
     const app = mount(TodoRail, { target: document.body, props });
@@ -94,13 +104,16 @@ describe('TodoRail', () => {
   it('draws an entity slice counted as Home counts it, severities from its own items, one calm line when empty', () => {
     const findings = [{ code: 'READINESS_BELOW_MINIMUM', category: 'readiness', severity: 'warning', service: 'pay', summary: 'Readiness is below its minimum', entity: { key: 'service:pay', label: 'pay' } }, finding('orders')] as never;
     const model = attentionOf(input([], { findings }));
+    // the slice reads against the reader's own work, the badge's figure (W12 RC12: '1 of your 2', never another scope's total)
+    att.own = input([], { findings });
     let app = mount(TodoRail, { target: document.body, props: { model, of: { name: 'pay', keep: (x: { svc: string }) => x.svc === 'pay' } } });
     flushSync();
     expect(document.querySelector('#me-queue')).toBeNull();
     expect(document.querySelector('#todo-rail #mq-h')!.textContent).toBe('To do');
     expect([...document.querySelectorAll('#todo-rail .mq-i .mq-t b')].map((b) => b.textContent)).toEqual(['pay']);
     expect(document.querySelector('#todo-rail .mq-i')!.classList.contains('mq-warn')).toBe(true);
-    expect(document.querySelector('#mq-sum')!.textContent).toBe("Decide 0 + Fix 1 + Review 0 = 1 of the payments team's 2");
+    expect(document.querySelector('#mq-sum')!.textContent).toBe('Decide 0 + Fix 1 + Review 0 = 1 of your 2');
+    att.own = null;
     unmount(app);
     app = mount(TodoRail, { target: document.body, props: { model, of: { name: 'ledger', keep: (x: { svc: string }) => x.svc === 'ledger' } } });
     flushSync();

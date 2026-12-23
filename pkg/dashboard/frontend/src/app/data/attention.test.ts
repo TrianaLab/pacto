@@ -6,7 +6,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import TodoRail from '../kit/TodoRail.svelte';
 import HomeLead from '../views/home/HomeLead.svelte';
-import { att, attention, attentionOf, deliverHref, decisionsOf, draftsOf, markActed, nextOf, partOf, supersede, todoOf, teamLabel, keepKnown, type AttInput } from './attention.svelte.ts';
+import { att, attention, badge, attentionOf, deliverHref, decisionsOf, draftsOf, markActed, nextOf, partOf, supersede, todoOf, teamLabel, keepKnown, type AttInput } from './attention.svelte.ts';
 import { draftHref } from './api/drafts.ts';
 
 // the store holds what each case scripts; nothing reads the network behind it
@@ -70,7 +70,7 @@ function surfaces(input: AttInput, team: AttInput) {
 }
 
 describe('the one attention count', () => {
-  beforeEach(() => { att.input = null; att.acted = []; document.body.innerHTML = ''; });
+  beforeEach(() => { att.input = null; att.own = null; att.acted = []; document.body.innerHTML = ''; });
 
   for (const person of PERSONAS) for (const scope of ['team', 'all'] as const) {
     it(`${person.name}, ${scope === 'team' ? 'their team' : 'all teams'}: badge = headline = Decide + Fix + Review = team page, before and after acting`, async () => {
@@ -124,6 +124,39 @@ describe('the one attention count', () => {
     });
   }
 
+  // W12 RC12: the drawn sum is never false, for a person who may act and for a view-only one (Val: "Decide 0 + Fix 46 +
+  // Review 0 = 0"); every "a + b + c = n" the rail draws holds
+  it('never draws a false sum, view-only included', async () => {
+    for (let seed = 1; seed <= 15; seed++) for (const viewOnly of [false, true]) {
+      const input = { ...(await inputOf(world(seed * 31), PERSONAS[0], null)), viewOnly };
+      const S = surfaces(input, input);
+      try {
+        const t = document.querySelector('#mq-sum')?.textContent ?? '';
+        expect(t, `seed ${seed}`).not.toBe('');
+        const m = t.match(/^Decide (\d+) \+ Fix (\d+) \+ Review (\d+) = (\d+)/);
+        if (viewOnly) expect(m, `seed ${seed}: ${t}`).toBeNull();
+        else expect(+m![1] + +m![2] + +m![3], `seed ${seed}: ${t}`).toBe(+m![4]);
+      } finally { S.done(); }
+    }
+  });
+  // W11 RC32: the badge counts the reader's own scope whatever the page shows (27 stayed 27 on Everything, never 58)
+  it('keeps the badge on the reader\'s own scope while the page shows everything', async () => {
+    const own = await inputOf(world(7), PERSONAS[0], ['payments']), all = await inputOf(world(7), PERSONAS[0], null);
+    att.input = all; att.own = own;
+    expect(badge()!.total).toBe(attentionOf(own)!.total);
+    expect(attention()!.total).toBe(attentionOf(all)!.total);
+    att.own = null;
+    expect(badge()!.total).toBe(attention()!.total);
+  });
+  // W11 RC32: while the own read is on its way, the badge says nothing rather than another scope's count
+  it('never shows the page\'s count on the badge while the page shows another scope', async () => {
+    const all = await inputOf(world(7), PERSONAS[0], null);
+    att.input = all; att.sk = 'fleet:'; att.own = null; att.osk = 'teams:team:payments';
+    expect(badge()).toBeNull();
+    att.sk = 'teams:team:payments';
+    expect(badge()!.total).toBe(attention()!.total);
+    att.osk = undefined;
+  });
   it('says why a change waits in words: a gate by its name, never its id, and no second Approve', () => {
     const [d] = decisionsOf(null, { held: [{ namespace: 'prod', name: 'op', service: 'carrier-gateway', stage: 'carrier-gateway-prod', toVersion: '3.2.0', type: PROMOTE,
       question: 'pacto.errorbudget: 12% left; this Stage asks for 25%. Approve 3.2.0?' }] as never });

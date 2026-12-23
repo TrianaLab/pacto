@@ -1282,3 +1282,7 @@ export function standingPick(ids: Iterable<string>, skip: ReadonlySet<string>, t
   for (const id of ids) { if (skip.has(id)) continue; const ts = targets(id); if (ts.length) return { from: id, ids: ts }; }
   return null;
 }
+
+// audit r3 W13: what Plan the upgrade asks of the service the builder opens on, in one sentence every door says the same
+export const upgradeSaid = (svc: string, pkg: string, ver?: string, cve?: string | null) =>
+  `Plan the upgrade off ${pkg}: bump ${pkg}${ver ? ` to ${ver}` : ''} in ${svc} and rebuild${cve ? `, which fixes ${cve}` : ''}; the next version you publish here carries it through the same gates.`;

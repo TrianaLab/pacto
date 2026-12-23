@@ -3,6 +3,7 @@
 // declaration=inferred); golden paths are fleet-entities template=only (the inferred ones a catalog holds come with the
 // same answer). A golden path's detail is fleet-entity-detail. Nothing is seeded: what the API does not answer stays
 // absent, and the page says so.
+import { offeringFigs } from '../figures.ts';
 import { readCost, type Cost } from './ops.ts';
 import { readAuditAbout } from './audit.ts';
 import { contactsOf } from './entity.ts';
@@ -40,7 +41,8 @@ export type Off = {
   // where its bindings place it, from the list row's implementation: every: a default adapter serves every environment;
   // envs: the environments an adapter binds. Absent when it implements no interface.
   // failing: the environments whose binding failed its conformance test ('' the default binding), never said to work
-  bound?: { every: boolean; envs: string[]; failing?: string[] };
+  // unknown: the environments whose adapter's conformance Pacto cannot tell ('' the default adapter's)
+  bound?: { every: boolean; envs: string[]; failing?: string[]; unknown?: string[] };
   // the canonical interface it implements, and that interface's category and family (the catalog's groups and filters)
   iface?: string; cat?: string; fam?: string;
   _muted?: boolean;
@@ -48,9 +50,11 @@ export type Off = {
 export type Gp = { n: string; key: string; v: string; prov: 'declared' | 'inferred'; pub: string; sig: string; created: number; summary?: string; shape?: 'http' | 'worker' | 'agent'; url?: string; acceptable?: boolean; _muted?: boolean };
 // cold test 15 M15 and 16 M13: Offerings said 18 while the catalog said 25. One count per set, read by both pages: every
 // offering the platform offers (all) and the ones this reader may add to a service (mine), said with its unit and scope
-export function offeringCounts(c: Pick<Catalog, 'offerings' | 'offTotal' | 'req'>): { all: number; mine: number } {
-  const declared = c.offerings.filter((o) => o.prov === 'declared');
-  return { all: Math.max(c.offTotal, declared.length), mine: c.req?.total ?? declared.filter((o) => o.requestable).length };
+// the counts read the figure registry's offering selector (W12 RC12): what you can add plus what you cannot is every
+// declared offering, and what Pacto found running is counted apart, so the sentence and the fold always sum
+export function offeringCounts(c: Pick<Catalog, 'offerings' | 'offTotal' | 'req'> & { inferredOff?: number }): { all: number; mine: number; found: number } {
+  const v = offeringFigs(c);
+  return { all: v['offerings.declared']!, mine: v['offerings.requestable']!, found: v['offerings.found']! };
 }
 // (here: the page draws the Not available to you fold; cold test 17 M9: Build > The catalog named a section it lacks, so
 // elsewhere the sentence says where that section is)
@@ -284,19 +288,23 @@ export function offOf(r: ProductEntityRef, c?: ProductEntityRef): Off {
     snippet: p?.snippet.yaml ? { yaml: p.snippet.yaml, ref: p.snippet.ref, digest: p.digest } : undefined, from: r.importedFrom ?? undefined,
     summary: r.summary || undefined, owner: (!r.ownerClaims?.length && r.owner) || undefined, owners: r.ownerClaims?.length ? r.ownerClaims : undefined,
     iface: r.implementation?.interface.name || undefined, cat: r.category || undefined, fam: r.family || undefined,
-    bound: r.implementation ? { every: r.implementation.adapters.some((b) => !b.environment), envs: [...new Set(r.implementation.adapters.map((b) => b.environment ?? '').filter(Boolean))], failing: [...new Set(r.implementation.adapters.filter((b) => !b.class && b.conformance?.state === 'notConformant').map((b) => b.environment ?? ''))] } : undefined,
+    bound: r.implementation ? { every: r.implementation.adapters.some((b) => !b.environment), envs: [...new Set(r.implementation.adapters.map((b) => b.environment ?? '').filter(Boolean))], failing: [...new Set(r.implementation.adapters.filter((b) => !b.class && b.conformance?.state === 'notConformant').map((b) => b.environment ?? ''))], unknown: [...new Set(r.implementation.adapters.filter((b) => !b.class && b.conformance?.state !== 'notConformant' && b.conformance?.state !== 'conformant').map((b) => b.environment ?? ''))] } : undefined,
   };
 }
 
 // Where an offering works, in one wording for its card and its page: its bindings first (a default adapter serves every
 // environment), then the environments where it was seen available; 'unknown' when neither is read.
 export function worksIn(o: Pick<Off, 'bound' | 'envs' | 'envsPartial'>): string {
-  // a binding whose conformance test failed is no environment it works in (unified audit round 1, U06, RC06): the same
-  // conformance the How it is built tab reads
-  const fail = o.bound?.failing ?? [], named = fail.filter(Boolean);
+  // each environment's conformance is its adapter's, read through the resolved status (round 3 W06, RC06): a failed test
+  // is said where resources still run there, and a test Pacto cannot read is said as unknown, never as proven
+  const fail = o.bound?.failing ?? [], named = fail.filter(Boolean), unk = (o.bound?.unknown ?? []).filter((e) => !fail.includes(e));
+  const seen = new Set(o.envs ?? []);
+  // observed and conformant are two facts: a failed test where resources run says both
+  const failSaid = (es: string[]) => es.map((e) => (seen.has(e) ? `${e} failed its conformance test, though resources run there` : `${e} failed its conformance test`)).join('; ');
+  const unkSaid = !unk.length ? '' : unk.includes('') ? (o.bound?.every ? (named.length ? '; elsewhere its conformance is unknown' : ', its conformance unknown') : '; its default adapter\'s conformance is unknown') : `; ${unk.join(' · ')}: conformance unknown`;
   if (o.bound?.every && fail.includes('')) return 'no environment proven: its default adapter failed its conformance test';
-  if (o.bound?.every) return named.length ? `every environment except ${named.join(' · ')}, where its adapter failed its conformance test` : 'every environment';
-  if (o.bound?.envs.length) { const ok = o.bound.envs.filter((e) => !named.includes(e)); return ok.length ? ok.join(' · ') + (named.length ? `; ${named.join(' · ')} failed its conformance test` : '') : 'no environment proven: every adapter failed its conformance test'; }
+  if (o.bound?.every) return (named.length ? `every environment except ${named.join(' · ')}, where its adapter failed its conformance test${named.some((e) => seen.has(e)) ? ` (${failSaid(named.filter((e) => seen.has(e)))})` : ''}` : 'every environment') + unkSaid;
+  if (o.bound?.envs.length) { const ok = o.bound.envs.filter((e) => !named.includes(e)); return (ok.length ? ok.join(' · ') + (named.length ? `; ${failSaid(named)}` : '') : 'no environment proven: every adapter failed its conformance test') + unkSaid; }
   if (!o.envs) return 'unknown';
   if (o.envs.length) return o.envs.join(' · ') + (o.envsPartial ? '; elsewhere unknown' : '');
   return o.envsPartial ? 'unknown' : 'no environment yet';
@@ -569,3 +577,15 @@ export async function goldenPathPage(name: string): Promise<GoldenPathPage | Inf
 
 // A fleet answer's status as the state word: only Compliant is fine, a contradiction is a problem and anything
 // Pacto did not judge is unknown, never fine.
+
+// myRequests (round 3 W19, RC49): the one list of the offerings the reader's services asked for, each with where it stands
+// and its request page, so a request is found again after a reload without its data box's link.
+// ponytail: the first 40 of the reader's services; a reader owning more reads the first 40, paging if that ever matters
+export type MyRequest = { svc: string; offering: string; name: string; status: string; tone: string; href: string };
+export async function myRequests(): Promise<MyRequest[] | null> {
+  const mine = await myServices().catch(() => null);
+  if (!mine) return null;
+  const { storesOf } = await import('./databox.ts');
+  const rows = await Promise.all([...mine].slice(0, 40).map(async (svc) => ((await storesOf(svc).catch(() => null)) ?? []).map((b): MyRequest => ({ svc, offering: b.offering, name: b.name, status: b.status, tone: b.tone, href: requestResultHref(svc, b.offering) }))));
+  return rows.flat().sort((a, b) => a.svc.localeCompare(b.svc) || a.name.localeCompare(b.name));
+}

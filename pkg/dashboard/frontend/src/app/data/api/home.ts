@@ -17,6 +17,7 @@ import { appHref } from '../../router.ts';
 import type { components } from '../../../lib/generated/schema';
 import { DIM, itemPk, itemHref, svcOf } from './findings.ts';
 import { sevOf } from '../verdict.ts';
+import { resolvedStatus, runsSaid } from '../status.ts';
 export { DIM, itemPk } from './findings.ts';
 
 // The entity pages of the dashboard's scheme: the API's /fleet/<kind>/<key> hrefs land on #/<kind>/<key>, as REDIRECTS would.
@@ -35,6 +36,11 @@ export function scopeQuery(): { scope?: 'me' | 'teams' | 'fleet'; teams?: string
 // for the reader's team, so the Home badge reads the same number wherever the reader is.
 export function attScope(): [ReturnType<typeof scopeQuery>, string] {
   if (onShowPage()) return [scopeQuery(), SCOPE.get() === 'fleet' ? 'all teams' : teamLabel(showTeams())];
+  return ownScope();
+}
+// ownScope: the reader's own scope, whatever the page shows (W11 RC32): the Home badge counts it and never reads a page's
+// Showing, lens or filters
+export function ownScope(): [ReturnType<typeof scopeQuery>, string] {
   return scope.teams.length ? [{ scope: 'teams', teams: ownerKey(scope.teams[0]) }, teamLabel(scope.teams.slice(0, 1))] : [{}, 'all teams'];
 }
 
@@ -302,8 +308,10 @@ export const paletteItem = (e: Ref): PaletteItem => {
   const k = e.kind === 'service' && e.template ? 'Golden path' : e.kind === 'service' && e.declaration === 'inferred' ? 'Inferred service' : PAL_K[e.kind] ?? 'Service';
   // a published service no target reports yet says so (cold test 2, B3): it is found the moment it is published. Cold test
   // 14 C10: in the words the service page uses for the same fact, since a Stage may deliver it while no target reports it
+  // round 3 W06 (RC06): the fleet's target count is what targets report, never whether a Stage delivered it, so the words
+  // come from the resolved status (data/status.ts) and say only that no target reports where it runs
   const undelivered = k === 'Service' && e.kind === 'service' && !e.targets;
-  return { k, t: e.label, s: [e.owner, e.domain].filter(Boolean).join(' · '), state: undelivered ? 'no target reports it yet' : undefined, h: PAL_PAGE[k] ? detailHref(PAL_PAGE[k], e.label) : appHref(e.href), mine: !!e.owner && scope.teams.includes(e.owner) };
+  return { k, t: e.label, s: [e.owner, e.domain].filter(Boolean).join(' · '), state: undelivered ? runsSaid([resolvedStatus({ env: '', observed: null })]) : undefined, h: PAL_PAGE[k] ? detailHref(PAL_PAGE[k], e.label) : appHref(e.href), mine: !!e.owner && scope.teams.includes(e.owner) };
 };
 let palT: ReturnType<typeof setTimeout> | undefined;
 let palSeq = 0;
@@ -384,6 +392,10 @@ export function installPalette(wait = 200) {
         const owners = new Map(raw.filter((e) => e.kind === 'service').map((e) => [e.label, e.owner ?? ''] as const));
         const ownerOf = async (n: string) => owners.get(n) ?? (await api.fleetEntities({ kinds: ['service'], name: n, limit: 1 }).catch(() => null))?.entities?.[0]?.owner ?? '';
         const may = new Map(await Promise.all(named.map(async (n) => [n, canChange(await ownerOf(n))] as const)));
+        // each named service's Stage as stageOps reads it, so only the operations that apply now are offered (W21 RC11):
+        // its prod-tier Stage, else its one Stage
+        const { stageStateOf } = await import('../stageOps.ts');
+        const stageOf = new Map(await Promise.all(named.map(async (n) => [n, await readEnvironments({ service: n }).then((e) => { const m = (e.environments ?? []).filter((x) => x.service === n); const t = e.environmentTiers ?? {}; return stageStateOf(m.find((x) => t[x.environment] === 'prod') ?? (m.length === 1 ? m[0] : null)); }, () => null)] as const)));
         // and their data stores' backup commands (Restore, Backups, Add a backup); a search that asks to restore with no
         // service named lists the boxes a backup covers (cold test 2, B4)
         // databox.ts loads with the first search that needs it, outside the first load
@@ -401,7 +413,7 @@ export function installPalette(wait = 200) {
           : { k: 'Action', t: may.get(n) ? `Restore ${n}: add data first` : `Restore ${n}: it has no database yet`, h: may.get(n) ? addDataHref(n) : detailHref('svc', n), s: 'restore needs a database that is published and delivered' })) : [];
         // an offering the search names exactly, or the one it finds, brings its Change the adapter (cold test 11 m10)
         const offHits = ents.filter((e) => e.k === 'Offering').map((e) => e.t), offNamed = offHits.filter((t) => t === ft).length ? offHits.filter((t) => t === ft) : offHits.length === 1 ? offHits : [];
-        const hits = [...noData, ...named.flatMap((n) => svcCommands(n, may.get(n) ?? false)), ...offNamed.flatMap(offCommands), ...boxCmds, ...ents, ...stages, ...advs, ...places];
+        const hits = [...noData, ...named.flatMap((n) => svcCommands(n, may.get(n) ?? false, stageOf.get(n))), ...offNamed.flatMap(offCommands), ...boxCmds, ...ents, ...stages, ...advs, ...places];
         if (seq !== palSeq) return;
         palette.items = palette.items.filter((x) => !x.kw?.startsWith('search:')).concat(hits.map((h) => ({ ...h, kw: 'search:' + s })));
       } catch { failed = true; } finally { if (seq === palSeq) { palette.pending = false; palette.failed = failed; } }

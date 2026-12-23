@@ -107,9 +107,14 @@ describe('the catalog read', () => {
   });
 
   it('says where an offering works in one wording, its bindings first and then where it was seen available', () => {
-    const row = (adapters: { environment?: string }[]) => offOf({ kind: 'offering', key: 'cache', label: 'cache', implementation: { interface: { name: 'cache' }, adapters } } as never);
-    expect(worksInText(row([{}, { environment: 'prod' }])), 'a default adapter serves every environment').toBe('Works in every environment');
-    expect(worksInText(row([{ environment: 'test' }, { environment: 'prod' }, { environment: 'prod' }]))).toBe('Works in test · prod');
+    const row = (adapters: { environment?: string; conformance?: { state: string } }[]) => offOf({ kind: 'offering', key: 'cache', label: 'cache', implementation: { interface: { name: 'cache' }, adapters } } as never);
+    // round 3 W06: an adapter whose conformance Pacto cannot read is said as unknown, never as proven
+    expect(worksInText(row([{}, { environment: 'prod' }])), 'a default adapter serves every environment').toBe('Works in every environment, its conformance unknown');
+    const ok = { conformance: { state: 'conformant' } };
+    expect(worksInText(row([{ ...ok }, { environment: 'prod', ...ok }]))).toBe('Works in every environment');
+    expect(worksInText(row([{ environment: 'test', ...ok }, { environment: 'prod', ...ok }, { environment: 'prod', ...ok }]))).toBe('Works in test · prod');
+    // observed and conformant are two facts: a failed test where resources run says both (postgresql in test)
+    expect(worksIn({ envs: ['test'], bound: { every: true, envs: ['test'], failing: ['test'], unknown: [''] } })).toBe('every environment except test, where its adapter failed its conformance test (test failed its conformance test, though resources run there); elsewhere its conformance is unknown');
     expect(worksIn({ envs: ['prod'], envsPartial: true })).toBe('prod; elsewhere unknown');
     expect(worksIn({ envs: [], envsPartial: false })).toBe('no environment yet');
     // U06: a binding that failed its conformance test is no environment it works in
@@ -258,7 +263,7 @@ describe('offering counts', () => {
     const { offeringCounts, offeringCountSaid } = await import('./offerings.ts');
     const o = (requestable: boolean, prov = 'declared') => ({ prov, requestable }) as never;
     const n = offeringCounts({ offerings: [o(true), o(false), o(true, 'inferred')], offTotal: 25, req: { offerings: [], total: 18 } as never });
-    expect(n).toEqual({ all: 25, mine: 18 });
+    expect(n).toEqual({ all: 25, mine: 18, found: 1 });
     expect(offeringCountSaid(n)).toBe('You can add 18 of the 25 offerings the platform offers to your services; the rest are under Not available to you.');
     expect(offeringCountSaid(n, false), 'a page without the fold says where it is').toBe('You can add 18 of the 25 offerings the platform offers to your services; the rest are under Not available to you on Offerings.');
     expect(offeringCountSaid(offeringCounts({ offerings: [o(true), o(true)], offTotal: 2 }))).toBe('You can add all 2 offerings the platform offers to your services.');

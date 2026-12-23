@@ -8,13 +8,14 @@ import { readInterfaces, readCanonical } from '../../data/api/canonical.ts';
 import { readMap } from '../../data/api/arrives.ts';
 // the platform map's environment names, so a resource's environment reads as the platform names it (envName, U11)
 import { platformOrder } from '../../data/api/entity.ts';
-import { requestablePage, catalogWithFacts, goldenPathPage, offeringPage, myServices, requestStatus } from '../../data/api/offerings.ts';
+import { requestablePage, catalogWithFacts, goldenPathPage, offeringPage, myServices, requestStatus, myRequests } from '../../data/api/offerings.ts';
 
 import ViewOfferings from './ViewOfferings.svelte';
 import ViewOffering from './ViewOffering.svelte';
 import ViewRequestResult from './ViewRequestResult.svelte';
 import ViewGoldenPath from './ViewGoldenPath.svelte';
 import ViewChooser from './ViewChooser.svelte';
+import ViewMyRequests from './ViewMyRequests.svelte';
 
 const name = (r: Route) => r.seg[1] ?? '';
 const sub = (r: Route) => r.seg[2] ?? '';
@@ -40,6 +41,8 @@ export const pages = [
       return { catalog: { ...c, ifaces, req: req && { ...req, offerings: req.offerings.map((o) => byKey.get(o.key) ?? o) } }, mine };
     },
   }),
+  // the reader's requests, one page for the goal (data/goals.ts my-requests, round 3 W19)
+  page({ match: (r) => offerings(r) && name(r) === 'requests' && !sub(r), view: ViewMyRequests, load: async () => ({ list: await myRequests() }) }),
   page({
     // a request's result: #/offerings/requests/<service>.<offering>, read from the fleet
     match: (r) => offerings(r) && name(r) === 'requests' && !!sub(r), view: ViewRequestResult,

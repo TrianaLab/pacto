@@ -49,6 +49,29 @@ describe('the day-2 operations dialog', () => {
     location.hash = '';
   });
 
+  // round 3 W21 (RC11): an address opens an operation only when stageOps lists it for the Stage as read
+  it('opens no Freeze from an address on a frozen Stage, and says why in place of the dialog', async () => {
+    envs([{ environment: 'prod', stage: 'payments-prod', frozen: true } as never], { prod: 'prod' });
+    location.hash = '#/services/payments?op=pause';
+    const g = frame();
+    await settle();
+    expect(document.querySelector('[role=dialog]')).toBeNull();
+    expect(g.querySelector('[data-op-miss]')!.textContent).toBe('Freeze does not apply to payments in production now.');
+    expect(location.hash).not.toContain('op=');
+    location.hash = '';
+  });
+  // round 3 W14: a freeze carries its reason, so a frozen Stage can say what holds it
+  it('asks Freeze for its reason before it plans anything', async () => {
+    envs([{ environment: 'prod', stage: 'payments-prod' }], { prod: 'prod' });
+    (await ready()).querySelector<HTMLButtonElement>('[data-op^="pause|"]')!.click();
+    await settle();
+    const dlg = document.querySelector('[role=dialog]')!;
+    expect(dlg.querySelector('input[data-opf=reason]')).not.toBeNull();
+    dlg.querySelector<HTMLButtonElement>('.dlg-foot .btn.primary')!.click();
+    await settle();
+    expect(dlg.textContent).toContain('Say why it is frozen');
+  });
+
   it('clears ?op= once it opened its dialog, so the address is a one-time target (cold test 2, B4)', async () => {
     envs([{ environment: 'prod', stage: 'payments-prod' }], { prod: 'prod' });
     location.hash = '#/services/payments?op=restart&tab=x';
