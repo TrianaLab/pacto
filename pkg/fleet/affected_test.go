@@ -419,3 +419,13 @@ func TestAffectedItemNamesItsException(t *testing.T) {
 		t.Fatalf("payments = %+v %+v", pay.CoveredBy, pay.Exception)
 	}
 }
+
+// newerRevisionFirst puts the newer of two revisions first whichever way they
+// are passed, so the coverage of either branch never rests on the order a
+// sort happens to compare them in.
+func TestNewerRevisionFirstEitherWay(t *testing.T) {
+	old, cur := &ContractRevision{Version: "1.0.0", Key: "a"}, &ContractRevision{Version: "2.0.0", Key: "b"}
+	if newerRevisionFirst(cur, old) != -1 || newerRevisionFirst(old, cur) != 1 {
+		t.Fatalf("newer first: got %d and %d", newerRevisionFirst(cur, old), newerRevisionFirst(old, cur))
+	}
+}
