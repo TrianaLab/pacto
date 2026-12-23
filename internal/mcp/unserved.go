@@ -9,6 +9,7 @@ import (
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
@@ -35,8 +36,33 @@ func markUnserved(text string, s served) string {
 			return n
 		}
 		seen = append(seen, n)
-		return n + notServedHere
+		return n + unservedMark(n)
 	})
+}
+
+// unservedMark is how markUnserved marks tool n: notServedHere, with the
+// server that serves it when the restart line's command does not (unified
+// audit R5-38: pacto_fleet_clusters was promised with no reason).
+func unservedMark(n string) string {
+	switch m := modeOf(n); m {
+	case "", "--fleet", "--delivery":
+		return notServedHere
+	default:
+		return " (not served here: pacto mcp " + m + " serves it)"
+	}
+}
+
+// markUnservedTasks is text with each builder task whose tool s does not
+// serve marked notServedHere after its name, as pacto_capabilities marks
+// the same tasks servedHere false (unified audit R5-38): a task that only
+// repeats a tool marked earlier is marked too.
+func markUnservedTasks(text string, s served) string {
+	for _, t := range block.Tasks() {
+		if !s(t.Tool) {
+			text = strings.Replace(text, t.Name+": ", t.Name+notServedHere+": ", 1)
+		}
+	}
+	return text
 }
 
 // restartLine is the one line that says what s lacks of a whole change
@@ -90,7 +116,7 @@ func unservedHints(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
 			return res, err
 		}
 		if l, ok := sessionTools(ctx, next, req); ok {
-			*instr = markUnserved(*instr, l)
+			*instr = markUnserved(markUnservedTasks(*instr, l), l)
 			// the restart line opens the instructions (cold test 6, B5): the agent reads it before it calls any tool
 			if line := restartLine(l); line != "" {
 				*instr = line + "\n\n" + *instr

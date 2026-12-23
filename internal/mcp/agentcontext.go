@@ -183,7 +183,7 @@ func AgentContext(s func(string) bool) string {
 	b.WriteString(agentContextIntro)
 	writeRules(&b)
 	writeToolFamilies(&b, s)
-	writeTasks(&b)
+	writeTasks(&b, s)
 	writeBlockKinds(&b, s)
 	writePrompts(&b, s)
 	writeResources(&b, s)
@@ -267,12 +267,16 @@ func writeToolFamilies(b *strings.Builder, s func(string) bool) {
 
 // writeTasks lists every builder task with its tool call and its CLI
 // command, from the one task registry (cold test 9, B7).
-func writeTasks(b *strings.Builder) {
+func writeTasks(b *strings.Builder, s func(string) bool) {
 	b.WriteString("\n## What you can build\n\n" + block.TaskIndexIntro + "\n\n")
 	for _, t := range block.Tasks() {
-		fmt.Fprintf(b, "- %s (%s): %s. CLI: %s\n", t.Name, block.LevelName(t.Level), t.MCP, t.CLI)
-		if t.Caveat != "" {
-			fmt.Fprintf(b, "  Note: %s.\n", t.Caveat)
+		name := t.Name
+		if !s(t.Tool) {
+			name += notServedHere // as pacto_capabilities marks it servedHere false (unified audit R5-38)
+		}
+		fmt.Fprintf(b, "- %s (%s): %s. CLI: %s\n", name, block.LevelName(t.Level), t.MCP, t.CLI)
+		if c := t.CaveatFor(true); c != "" {
+			fmt.Fprintf(b, "  Note: %s.\n", c)
 		}
 	}
 }

@@ -3,7 +3,6 @@ package mcp
 import (
 	"cmp"
 	"context"
-	"slices"
 	"strings"
 	"time"
 
@@ -134,6 +133,9 @@ func registerCapabilitiesTool(server *mcpsdk.Server, a Authoring, m Modes) {
 		InputSchema: map[string]any{"type": "object"},
 	}, func(ctx context.Context, req *mcpsdk.CallToolRequest, _ map[string]any) (*mcpsdk.CallToolResult, any, error) {
 		out, err := capabilities(ctx, req, a, m)
+		// servedHere reads what this server lists, the one record tools/list,
+		// the instructions and the agent context read (unified audit R5-38)
+		out.Tasks = tasksServed(servedNames(ctx, server))
 		if err != nil {
 			return nil, nil, err
 		}
@@ -187,8 +189,7 @@ func capabilities(ctx context.Context, req *mcpsdk.CallToolRequest, a Authoring,
 	}
 	out.Installation = q.Installation(in)
 	whatToAsk(&out, m)
-	served := servedBy(a, m)
-	out.Tasks, out.ToolFamilies = tasksServed(func(t string) bool { return served(t) || slices.Contains(out.Authoring, t) }), ToolFamilyModes()
+	out.ToolFamilies = ToolFamilyModes()
 	return out, nil
 }
 
@@ -236,6 +237,13 @@ func deliveryCapabilities(ctx context.Context, d *DeliveryMode, out *capabilitie
 // on a server with no fleet or no delivery, the command to restart it as.
 func whatToAsk(out *capabilitiesAnswer, m Modes) {
 	out.Registry, out.RegistrySource = registryOf(m, out.Installation)
+	if out.Installation.Registry.Value == nil && out.Registry != nil {
+		// one registry on the answer: installation.registry is the same
+		// value as registry, never null beside it (unified audit R5-38)
+		at := out.AsOf
+		out.Installation.Registry = fleet.InstallationRegistry{Value: out.Registry, Source: out.RegistrySource, AsOf: &at,
+			Provenance: fleet.InstallationProvenanceHost, Completeness: fleet.InstallationComplete}
+	}
 	out.WritesSummary = writesSummary(m, *out)
 	if m.Fleet == nil || m.Delivery == nil {
 		out.RestartAs = RestartCommand(cmp.Or(deref(out.Registry), "<registry>"))

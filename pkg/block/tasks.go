@@ -30,7 +30,11 @@ type Task struct {
 	Mode string `json:"mode,omitempty"`
 	// Caveat is what a reader must know before doing the task from its
 	// short line alone, rendered beside the command on every surface.
-	Caveat string `json:"caveat,omitempty"`
+	// Caveat is in CLI words (flags) and CaveatMCP in MCP words
+	// (arguments) when the two differ: a surface never reads the other's
+	// fields (unified audit R5-38, RC19). CaveatFor picks one.
+	Caveat    string `json:"caveat,omitempty"`
+	CaveatMCP string `json:"caveatMcp,omitempty"`
 	// Goals are the use cases of the dashboard's catalog (use-cases.yaml)
 	// the task is the CLI and MCP path of: every write use case names one
 	// task, and its cli and mcp lists hold the task's command and tool
@@ -39,8 +43,13 @@ type Task struct {
 }
 
 // findOffering is how a task that uses an offering finds it in the
-// catalog, by its kind.
-const findOffering = "find it with pacto_block_list {kind: offering, q: <kind>} or source catalogs; "
+// catalog, by its kind; FindTheOffering is what the MCP index reads in its
+// place, once its first sentence said how (every task's own call then
+// starts with "then").
+const (
+	findOffering    = "find it with pacto_block_list {kind: offering, q: <kind>} or source catalogs; "
+	FindTheOffering = "find the offering, "
+)
 
 // previewTask tries a change in a temporary environment.
 var previewTask = Task{Name: "Preview a change in a temporary environment", Level: 1,
@@ -96,7 +105,7 @@ func Tasks() []Task {
 		{Name: "Back up a data box now, or restore it from a backup", Level: 1,
 			CLI:  "pacto delivery propose --type backup --stage <stage> --configuration <configuration> --reason <why>",
 			MCP:  "pacto_delivery_operation_propose {namespace, stage, type: backup or restore, restore_configuration, restore_snapshot, reason, on_behalf_of}",
-			Tool: "pacto_delivery_operation_propose", Mode: "--delivery", Goals: []string{"UC-BACKUP"}, Caveat: RestoreCaveat},
+			Tool: "pacto_delivery_operation_propose", Mode: "--delivery", Goals: []string{"UC-BACKUP"}, Caveat: RestoreCaveat, CaveatMCP: RestoreCaveatMCP},
 		{Name: "Break glass: elevate on a Stage for a short window", Level: 1,
 			CLI:  "pacto delivery propose --type break-glass --stage <stage> --role edit --minutes 30 --reason <why>",
 			MCP:  "pacto_delivery_operation_propose {namespace, stage, type: break-glass, role, minutes, reason, on_behalf_of}",
@@ -129,7 +138,7 @@ func Tasks() []Task {
 		{Name: "Browse the catalog by interface and test an adapter's conformance", Level: 3,
 			CLI:  "pacto block list --kind interface --registry <registry>",
 			MCP:  "pacto_block_list {kind: interface}",
-			Tool: "pacto_block_list", Goals: []string{"UC-INTERFACES"}, Caveat: ConformanceCaveat},
+			Tool: "pacto_block_list", Goals: []string{"UC-INTERFACES"}, Caveat: ConformanceCaveat, CaveatMCP: ConformanceCaveatMCP},
 		{Name: "Define an interface", Level: 3,
 			CLI:  "pacto block plan interface/<name> --start scratch --set interface.category=<category> --set interface.family=<family> --set 'interface.outputs={\"keys\":[\"<key>\"]}' --set 'interface.conditions=[\"Ready\"]' --set 'interface.creates=[{\"group\":\"<api group>\"}]' --registry <registry>",
 			MCP:  "pacto_block_plan {kind: interface, name, start: {scratch: {}}, edit: {\"interface.category\", \"interface.family\", \"interface.outputs\": {keys}, \"interface.conditions\": [Ready], \"interface.creates\": [{group}]}}; a new interface needs each of them",
@@ -166,13 +175,28 @@ func Tasks() []Task {
 	}
 }
 
-// ConformanceCaveat names how an adapter's conformance is read once the
-// interface is found.
-const ConformanceCaveat = "then pacto block test adapter/<name> (pacto_block_test) tests its conformance"
+// CaveatFor is t's caveat in the words of one surface: MCP arguments when
+// mcp, else CLI flags.
+func (t Task) CaveatFor(mcp bool) string {
+	if mcp && t.CaveatMCP != "" {
+		return t.CaveatMCP
+	}
+	return t.Caveat
+}
 
-// RestoreCaveat is the backup task's caveat: a restore overwrites what
-// the data box holds now, so a person approves it.
-const RestoreCaveat = "a restore is --type restore with --snapshot; a person approves it, and restore_target_namespace restores beside the data"
+// ConformanceCaveat and ConformanceCaveatMCP name how an adapter's
+// conformance is read once the interface is found.
+const (
+	ConformanceCaveat    = "then pacto block test adapter/<name> tests its conformance"
+	ConformanceCaveatMCP = "then pacto_block_test {ref: adapter/<name>} tests its conformance"
+)
+
+// RestoreCaveat and RestoreCaveatMCP are the backup task's caveat: a
+// restore overwrites what the data box holds now, so a person approves it.
+const (
+	RestoreCaveat    = "a restore is --type restore with --snapshot <snapshot>; a person approves it, and --target-namespace <namespace> restores beside the data"
+	RestoreCaveatMCP = "a restore is type: restore with restore_snapshot; a person approves it, and restore_target_namespace restores beside the data"
+)
 
 // BreakGlassCaveat is the break-glass task's caveat: elevation is never an
 // RBAC edit and never the agent's own.
@@ -224,8 +248,8 @@ func TaskIndexCLI() string {
 	b.WriteString(TaskIndexIntro + "\n")
 	for _, t := range Tasks() {
 		fmt.Fprintf(&b, "\n  %s (%s):\n    %s\n", t.Name, LevelName(t.Level), t.CLI)
-		if t.Caveat != "" {
-			fmt.Fprintf(&b, "    Note: %s.\n", t.Caveat)
+		if c := t.CaveatFor(false); c != "" {
+			fmt.Fprintf(&b, "    Note: %s.\n", c)
 		}
 	}
 	return b.String()
@@ -237,9 +261,9 @@ func TaskIndexMCP() string {
 	parts := make([]string, 0, len(Tasks()))
 	for _, t := range Tasks() {
 		// the offering a task uses is found as the index's first sentence says, once
-		part := t.Name + ": " + strings.Replace(t.MCP, findOffering, "find the offering, then ", 1)
-		if t.Caveat != "" {
-			part += " (" + t.Caveat + ")"
+		part := t.Name + ": " + strings.Replace(t.MCP, findOffering, FindTheOffering, 1)
+		if c := t.CaveatFor(true); c != "" {
+			part += " (" + c + ")"
 		}
 		parts = append(parts, part)
 	}
