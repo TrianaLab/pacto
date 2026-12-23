@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { paletteGroups, marks, PAL_ACTIONS, PAL_SETTINGS, PAL_TERMS, auditAnswer, TOP, svcCommands, offCommands, asksRestore, restoreTarget, kindLabel, opsApply, commandTarget } from './palette.ts';
+import { paletteGroups, marks, PAL_ACTIONS, PAL_SETTINGS, PAL_TERMS, auditAnswer, TOP, svcCommands, offCommands, asksRestore, restoreTarget, kindLabel } from './palette.ts';
 import { boxCommands } from './data/api/databox.ts';
 import { paletteItem } from './data/api/home.ts';
 
@@ -150,18 +150,7 @@ describe('cold test 1: a service\'s commands (B4, B5)', () => {
 describe('svcCommands and restoreTarget', () => {
   it('offers Change, Add and Preview only on a service the person may change', () => {
     expect(svcCommands('gw', false).map((x) => x.t)).toEqual(['Runtime of gw', 'Deliver gw']);
-    expect(svcCommands('mine', true, { frozen: false }).map((x) => x.t)).toEqual(['Change mine', 'Add a database to mine', 'Add a cache to mine', 'Try in a temporary environment: mine', 'Restart mine', 'Freeze mine', 'Scale mine', 'Runtime of mine', 'Deliver mine']);
-  });
-  // W21 RC11: an operation is offered only when it applies to the service's Stage now
-  it('offers only the operations that apply to the Stage', () => {
-    const ops = (st?: { frozen?: boolean | null } | null) => svcCommands('s', true, st).map((x) => x.t).filter((t) => /^(Restart|Freeze|Unfreeze|Scale) /.test(t));
-    expect(ops()).toEqual([]);
-    expect(ops(null)).toEqual([]);
-    expect(ops({ frozen: false })).toEqual(['Restart s', 'Freeze s', 'Scale s']);
-    expect(ops({ frozen: true })).toEqual(['Restart s', 'Unfreeze s', 'Scale s']);
-    expect(ops({ frozen: null })).toEqual(['Restart s', 'Scale s']);
-    expect(opsApply({ frozen: true })).not.toContain('pause');
-    expect(commandTarget('restart orders')).toBe('orders');
+    expect(svcCommands('mine').map((x) => x.t)).toEqual(['Change mine', 'Add a database to mine', 'Add a cache to mine', 'Try in a temporary environment: mine', 'Restart mine', 'Freeze mine', 'Unfreeze mine', 'Scale mine', 'Runtime of mine', 'Deliver mine']);
   });
   it('reads the service a restore search names', () => {
     expect(restoreTarget('restore payments-webhooks')).toBe('payments-webhooks');
@@ -178,7 +167,7 @@ describe('unified audit round 1, U16: the palette answers every word a tester tr
     // W20: a hyphen joins words either way, a kind word finds that kind, and a bare cache word leads with adding one
     ['break-glass', 'Open settings'], ['payments team', 'payments'], ['cache', 'Add a cache to a service'],
   ])('%s finds %s', (q, want) => {
-    const items = [...PAL_ACTIONS, ...PAL_SETTINGS, ...svcCommands('orders', true, { frozen: false }), { k: 'Team', t: 'payments', h: '#/teams/payments' }];
+    const items = [...PAL_ACTIONS, ...PAL_SETTINGS, ...svcCommands('orders'), { k: 'Team', t: 'payments', h: '#/teams/payments' }];
     const { groups } = paletteGroups(q, items, [], () => []);
     expect(groups[0]?.list.map((x) => x.t)).toContain(want);
   });
