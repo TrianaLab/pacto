@@ -5,7 +5,7 @@
 import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { route, PARAMS } from './router.ts';
+import { route, PARAMS, movedTo } from './router.ts';
 import { HOST_KEYS, SHELL_KEYS } from './data/urlParams.ts';
 
 const SRC = join(__dirname, '..');
@@ -59,4 +59,11 @@ describe('every link the app builds passes its target page parser (H1, RC52)', (
     expect(linkIssues('x', "withQ('#/sources/add-cluster', { how: 'found', cl: name, run: '' })")).toEqual(['x: #/sources/add-cluster ?how= (area ops)']);
     expect(linkIssues('x', "'#/services?gap=any'")).toEqual(['x: #/services ?gap= (area home)']);
   });
+});
+
+// R4-17 (RC52): the product never links to one of its own old addresses, which would open with the old-address notice
+const HREF = /(?:href="|['"`])(#\/[a-z0-9/-]*(?:\?[a-z][a-z0-9-]*=[^"'`$&{]*)?)(?=["'`])/g;
+it('no link the app writes is an old address the router moves', () => {
+  const bad = files(SRC).filter((f) => !/app\/router\.ts$/.test(f)).flatMap((f) => [...readFileSync(f, 'utf8').matchAll(HREF)].filter((m) => !m[1].endsWith('/') && !/startsWith\($/.test(m.input!.slice(Math.max(0, m.index! - 12), m.index! + 1).slice(0, -1)) && movedTo(m[1])).map((m) => `${relative(SRC, f)}: ${m[1]} -> ${movedTo(m[1])}`));
+  expect([...new Set(bad)]).toEqual([]);
 });

@@ -68,7 +68,7 @@
   // one layout whichever door opened it
   // (the one registry, kit/doors.ts builderOrigin: a removal of the service itself continues to the origin, never to the
   // service page it took away, so an Edit's origin is Services)
-  const origin = $derived(embedded ? (['Services', '#/services'] as const) : builderOrigin(qp.get('from')));
+  const origin = $derived(embedded ? (['Services', '#/?group=domain'] as const) : builderOrigin(qp.get('from')));
   // the intent the door opened it with, named last in the trail
   const intentSaid = $derived(qp.get('declare') && qp.get('adopt') ? `Describe ${(qp.get('name') || qp.get('adopt')!).split('/').pop()} in a contract` : qp.get('gp') ? `Start from ${qp.get('gp')}` : qp.get('from') ? 'Start a new service' : doorOf('service').t);
   // what it reads once: the platform map (its environments), the catalog, the kernel's attach pairs, each published

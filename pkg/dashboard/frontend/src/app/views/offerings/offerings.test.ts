@@ -123,7 +123,7 @@ describe('the catalog pages', () => {
     expect(document.querySelector('[data-not-available] summary')?.textContent).toBe('Not available to you (298), and 1 Pacto found running');
     expect(document.querySelector('[data-not-available-more]')?.textContent).toBe('and 198 more of the 300 offerings declared');
     // the rest opens a list, never a command (flow audit B8)
-    expect(document.querySelector('[data-not-available-more] a')?.getAttribute('href')).toBe('#/build/offer');
+    expect(document.querySelector('[data-not-available-more] a')?.getAttribute('href')).toBe('#/build/catalog');
   });
 
   it('an interface is edited where an offering implements it: Change owner, Retire, Delete and Import an adapter (M16 phase 9)', async () => {
@@ -424,7 +424,7 @@ describe('the catalog pages', () => {
     const inferred = { n: 'springboot-service', key: 'template:default/springboot-service', v: '', prov: 'inferred' as const, pub: 'Backstage (backstage.acme.example)', sig: 'signature Unknown', created: 0, url: 'https://backstage.acme.example/t', acceptable: true };
     show('#/golden-paths/springboot-service', { gp: { inferred, audit: { events: [], total: 0 } } });
     expect(document.querySelector('h1')?.textContent).toBe('springboot-service');
-    expect(document.querySelector('.ph .asof')?.textContent).toBe('inferred from Backstage (backstage.acme.example)');
+    expect(document.querySelector('.ph .asof')?.textContent?.replace(/\s*Learn more.*$/, '')).toBe('inferred from Backstage (backstage.acme.example)');
     expect([...document.querySelectorAll('.ph-actions .btn')].map((b) => b.textContent?.trim())).toEqual(['Open in Backstage', 'Offer it in Build']);
     expect(document.querySelector('[data-edit-build]')?.getAttribute('href')).toBe('#/build/golden-paths/springboot-service');
     expect(document.body.textContent).not.toContain('No golden path named');

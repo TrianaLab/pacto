@@ -12,8 +12,8 @@ export const BUILDER_ORIGINS = {
   catalog: ['The catalog', '#/build/catalog'],
   home: ['Home', '#/'],
   delivery: ['Delivery', '#/delivery'],
-  vulnerabilities: ['Vulnerabilities', '#/vulnerabilities'],
-  services: ['Services', '#/services'],
+  vulnerabilities: ['Vulnerabilities', '#/?show=all&lens=security'],
+  services: ['Services', '#/?group=domain'],
 } as const satisfies Record<string, readonly [string, string]>;
 // (service:<name>: that service's page, the declare door of a service nobody declared)
 export type BuilderOrigin = keyof typeof BUILDER_ORIGINS | `service:${string}`;

@@ -60,7 +60,7 @@ export function breakdown(fig: HomeFig, by: 'team' | 'environment' | 'domain', g
 
 // the list each figure counts
 export const LIST: Record<HomeFig, [string, string]> = {
-  services: ['#/services', 'Every service it counts'],
+  services: ['#/?group=domain', 'Every service it counts'],
   // R4-17 (RC52): Home's Problems lens is the list a gap opens; ?gap= named a filter no page reads
   match: ['#/?show=all&lens=problems&table=1', 'The services that do not match yet'],
   complete: ['#/?show=all&lens=problems&table=1', 'The services that are not fully described'],

@@ -28,5 +28,5 @@ it('a no-match offers the Audit log, the settings and the Glossary for what was 
   app = mount(Palette, { target: document.body }); flushSync();
   type('zzz qq');
   const f = document.querySelector('[data-sp-forward]')!;
-  expect([...f.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['#/audit?q=zzz%20qq', '#/settings?q=zzz%20qq', '#/glossary']);
+  expect([...f.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['#/audit?q=zzz%20qq', '#/settings?q=zzz%20qq', '#/?glossary=zzz%20qq']);
 });

@@ -302,7 +302,7 @@ describe('the entity pages', () => {
     app = mount(ViewOwner, { target: document.body, props: { m: ownerModel(d as never, team as never, { list: [], total: 0 }) } });
     flushSync();
     expect(text('.tc-contact')).toBe('Chat: #payments');
-    expect(text('[data-role="dri"]')).toBe('leads the team');
+    expect(text('[data-role="dri"]')).toBe('directly responsible') // R4-23: the one role word set (identity.ts ROLE_SAID);
     expect(document.querySelector('.teamcard .provw, .teamcard .role')).toBeNull();
     expect(document.querySelector('#o-more')?.tagName).toBe('DETAILS');
     expect(document.querySelector('#o-needs')).toBeNull();

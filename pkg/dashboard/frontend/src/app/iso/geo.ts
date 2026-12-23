@@ -537,7 +537,7 @@ export function ladderStack({ add, plats, edges, x0 = 0, y0 = 0, ladder, label =
       at(Object.assign(n, { quiet: false, sub: [n.sub, ...also].filter(Boolean).join(' · ') }), x + PAD, k, z, i); first ||= n; drawn++;
     });
     const flags: Flag[] = []; const more = C.more[i];
-    if (more > 0) flags.push({ text: `+${more} clusters`, href: r.moreHref || '#/clusters', aria: `${more} more clusters in ${e.name}: open them` });
+    if (more > 0) flags.push({ text: `+${more} clusters`, href: r.moreHref || '#/sources/clusters', aria: `${more} more clusters in ${e.name}: open them` });
     // the track from the step before: along its front, up the riser with an arrow, onto this step; its gate a barrier across it
     if (prev) {
       edges.push({ path: [[prev.x + 0.4, yT, prev.z + 0.01], [prev.x + prev.w, yT, prev.z + 0.01], [x, yT, z + 0.01], [x + 0.9, yT, z + 0.01]], cls: 'track', label: '', ids: '', from0: false, short: 0.05 });

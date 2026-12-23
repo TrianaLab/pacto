@@ -98,7 +98,7 @@ describe('GlossTip', () => {
     put(Term, { k: 'stage' });
     $<HTMLElement>('.term').focus(); flushSync();
     expect($('#gloss-tip').hidden).toBe(false);
-    expect($('#gloss-tip').textContent).toContain('An environment a service promotes through');
+    expect($('#gloss-tip').textContent).toContain('One service in one environment') // R4-24: the one record, the lexicon's line;
     expect($('.term').getAttribute('aria-describedby')).toBe('gloss-tip');
     key(document.body, 'Escape'); flushSync();
     expect($('#gloss-tip').hidden).toBe(true);
