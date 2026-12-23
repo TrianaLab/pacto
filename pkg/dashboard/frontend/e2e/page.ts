@@ -168,7 +168,7 @@ export async function spotProblems(page: Page, where: string): Promise<string[]>
         const b = p.getBoundingClientRect();
         if (r.top < b.top - 1 || r.bottom > b.bottom + 1) clip = ` clipped by ${p.tagName.toLowerCase()}.${p.className} (${Math.round(b.top)} to ${Math.round(b.bottom)}px)`;
       }
-      return [`${where}: no spotlight on <${t.tagName.toLowerCase()}> "${(t.textContent ?? '').trim().slice(0, 40)}" (${Math.round(r.top)} to ${Math.round(r.bottom)}px, room ${Math.round(top)} to ${Math.round(room)}px of ${innerHeight}, top element <${hit?.tagName.toLowerCase()} class="${hit?.className}">)${clip}`];
+      return [`${where}: no spotlight on <${t.tagName.toLowerCase()}> "${(t.textContent ?? '').trim().slice(0, 40)}" (${Math.round(r.top)} to ${Math.round(r.bottom)}px, room ${Math.round(top)} to ${Math.round(room)}px of ${innerHeight}, top element <${hit?.tagName.toLowerCase()} class="${hit?.className}">, the story says ${document.documentElement.dataset.storyDark || 'nothing'})${clip}`];
     }
     const out: string[] = [];
     const r = t.getBoundingClientRect(), s = spot.getBoundingClientRect(), PAD = 6;
