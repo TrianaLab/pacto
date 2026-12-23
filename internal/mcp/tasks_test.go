@@ -77,7 +77,7 @@ func TestToolFamilyModesNameEveryFamily(t *testing.T) {
 			t.Errorf("ToolFamilyModes names no %s:\n%s", f.name, text)
 		}
 	}
-	for _, want := range []string{"Fleet reads (pacto mcp --fleet; pacto_fleet_clusters: pacto mcp "+clustersMode+"; pacto_fleet_audit: pacto mcp "+auditMode+")", "Delivery (pacto mcp --delivery)", "Registry writes (pacto mcp --publish)", RestartCommand("<registry>")} {
+	for _, want := range []string{"Fleet reads (pacto mcp --fleet; pacto_fleet_clusters: pacto mcp " + clustersMode + "; pacto_fleet_audit: pacto mcp " + auditMode + ")", "Delivery (pacto mcp --delivery)", "Registry writes (pacto mcp --publish)", RestartCommand("<registry>")} {
 		if !strings.Contains(text, want) {
 			t.Errorf("ToolFamilyModes lacks %q:\n%s", want, text)
 		}

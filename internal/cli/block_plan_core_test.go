@@ -15,7 +15,7 @@ import (
 // adds or removes (W26).
 func TestInterfacePlanPrintsItsCore(t *testing.T) {
 	set := map[string]any{"interface.category": "cache", "interface.family": "keyValue", "interface.conditions": []any{"Ready"},
-		"interface.creates": []any{map[string]any{"group": "example.org"}},
+		"interface.creates":       []any{map[string]any{"group": "example.org"}},
 		"core.properties.sizeGiB": map[string]any{"type": "integer", "default": 1, "x-pacto-tier": "tunable"},
 		"interface.outputs":       map[string]any{"status": []any{map[string]any{"path": "endpoint", "required": true}}}}
 	c := block.Change{Kind: block.KindInterface, Name: "queue", Owner: "platform", Start: &block.Start{Scratch: &block.Scratch{}}, Edit: &block.Edit{Set: set}}

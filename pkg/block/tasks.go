@@ -124,7 +124,7 @@ func Tasks() []Task {
 		{Name: "Add an environment from an offering", Level: 0,
 			CLI: "pacto block plan service/<service> --set 'add_environments=[{\"name\":\"<name>\",\"offering\":{\"ref\":\"<environment offering>\",\"compatibility\":\"<range>\"}}]' --registry <registry>, " +
 				"publish it, then pacto block plan environment-offering/<name> --registry <registry>",
-			MCP: "pacto_block_plan {kind: service, name: <service>, edit: {add_environments: [{name, offering: {ref, compatibility}}]}}, publish it, then pacto_block_plan {kind: environment-offering, name}",
+			MCP:  "pacto_block_plan {kind: service, name: <service>, edit: {add_environments: [{name, offering: {ref, compatibility}}]}}, publish it, then pacto_block_plan {kind: environment-offering, name}",
 			Tool: "pacto_block_plan", Caveat: EnvironmentCaveat},
 		{Name: "Change a Stage, its gates or its approvals", Level: 0,
 			CLI:  "pacto block plan stage/<name> --set 'spec.gates.vulnerabilities.minSeverity=critical' --registry <registry>",
