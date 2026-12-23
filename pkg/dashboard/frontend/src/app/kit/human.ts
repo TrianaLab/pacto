@@ -2,7 +2,7 @@
 // through it, so raw machine strings appear only behind Code. Each rule is one family; human() applies the one that
 // matches the whole value and leaves a value that is already words as it is.
 import { actorWord } from '../../lib/format.ts';
-import { localClock } from './kit.ts';
+import { localClock, durText } from './kit.ts';
 
 const OPS: Record<string, string> = { restart: 'Restart', pause: 'Freeze', freeze: 'Freeze', resume: 'Unfreeze', unfreeze: 'Unfreeze', 'scale-override': 'Scale', 'rotate-secret': 'Secret rotation', promote: 'Promotion', rollback: 'Roll back', backup: 'Backup', restore: 'Restore' };
 // the acronyms a code spells (W39: never "Aws rds"); each reads in capitals wherever a code turns into words
@@ -57,6 +57,7 @@ export const digest = (d: string) => d.replace(/\bsha256:([0-9a-f]{12})[0-9a-f]{
 export function human(v: string): string {
   const t = v.trim();
   if (!t || BRAND.has(t)) return t;
+  if (/^(?:\d+h(?:\d+m)?(?:\d+s)?|\d+m\d+s)$/.test(t)) return durText(t);
   const media = t.match(MEDIA);
   if (media) return cap(lower(media[1].replace(/\./g, ' ')));
   if (/^[a-z][a-z0-9]*(?:[_-][a-z0-9]+)+$/.test(t) && /_|^(?:vendor|managed|self)-/.test(t)) return lower(t); // not_affected, vendor-api
@@ -80,4 +81,6 @@ export const humanText = (s: string): string => localClock(digest(actorWord(s
   // a camelCase enum mid-sentence ('the target is notFound') reads as words; a dotted or slashed key stays (it is a path)
   .replace(/(^|[\s(])([a-z]+(?:[A-Z][a-z]+)+)(?=[\s.,;:)]|$)/g, (_, pre: string, m: string) => pre + lower(m))
   .replace(/\bapplication\/vnd\.[a-z0-9.-]+\+(?:json|yaml|tar|gzip)\b/gi, (m) => human(m))
+  // a Go duration inside a sentence (1h0m0s, 168h) reads in units (W38)
+  .replace(/\b(?:\d+h(?:\d+m)?(?:\d+s)?|\d+m\d+s)\b/g, (m) => durText(m))
   .replace(/\b[a-z][\w-]*-(?:restart|pause|freeze|resume|unfreeze|scale-override|rotate-secret)-\d+(?:-[a-z-]+)?\b/g, operationName))));
