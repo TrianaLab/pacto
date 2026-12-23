@@ -63,6 +63,8 @@ func TestRedactKeepsWhatIsNoCredential(t *testing.T) {
 		`oci://reg.io/acme/pg:1.0.0@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef`,
 		`configuration secrets of offering secrets-store 2.1.0: entries.0.remoteRef is required`,
 		`{"tokenTTL":"30s"}`,
+		// prose that names a bearer token is no token (the authn refusal log, round 5)
+		`remote MCP refused a bearer token`,
 	} {
 		if got := Redact(s); got != s {
 			t.Errorf("Redact(%q) = %q", s, got)
