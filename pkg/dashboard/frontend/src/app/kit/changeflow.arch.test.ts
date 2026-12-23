@@ -23,17 +23,20 @@ const OPS: Record<string, 'publish' | string> = {
 const REGISTRY = [...src('data/write.ts').slice(src('data/write.ts').indexOf('export const WRITE = {')).split('export const READ_ONLY')[0].matchAll(/^ {2}(\w+): \{/gm)].map((m) => m[1]);
 const PUB = Object.keys(OPS).filter((k) => OPS[k] === 'publish');
 const PUBLISHES = new RegExp(`(write|send)\\('(${PUB.join('|')})'|createBlockFlow\\(`);
+// a flow built only to check a draft as it is typed (Build > Advanced's code view: the unsaved changes bar publishes it)
+// is no publish site: it never calls publish and draws no review of its own
+const publishes = (t: string) => PUBLISHES.test(t) && (/(write|send)\('/.test(t) || /\.publish\(|<ChangeFlow/.test(t));
 // the mechanisms themselves: the one write path, the flow, the ordered publish, the proposal and the action registry's plans
 const MECHANISM = ['kit/propose.ts', 'data/blockSet.ts', 'data/blockFlow.svelte.ts', 'data/api/drafts.ts', 'data/api/arrives.ts', 'data/api/home.ts'];
 // views that still publish through a flow of their own (open R5-04 instances), each with the lane that moves it onto
 // ChangeFlow against this test: drop the entry once it renders <ChangeFlow>
 const TO_MOVE: Record<string, string> = {
   'kit/Declare.svelte': 'builder (the one declare flow)', 'kit/DelMenu.svelte': 'sources (removals)',
-  'views/arrives/ImplEdit.svelte': 'builder', 'views/arrives/BuildAdvanced.svelte': 'flows', 'views/arrives/Bundled.svelte': 'builder', 'views/ops/Producers.svelte': 'sources',
+  'views/arrives/ImplEdit.svelte': 'builder', 'views/arrives/Bundled.svelte': 'builder', 'views/ops/Producers.svelte': 'sources',
 };
 
 describe('P6: every publish opens ChangeFlow (RC50)', () => {
-  const hits = files(APP).filter((f) => PUBLISHES.test(readFileSync(f, 'utf8'))).map((f) => relative(APP, f).split('\\').join('/'));
+  const hits = files(APP).filter((f) => publishes(readFileSync(f, 'utf8'))).map((f) => relative(APP, f).split('\\').join('/'));
   it('every operation of the write registry is classified as publishing or not, with why', () => {
     expect(REGISTRY.length).toBeGreaterThan(10);
     expect(REGISTRY.filter((k) => !(k in OPS)), 'classify the new operation in OPS: a publishing one opens ChangeFlow').toEqual([]);
