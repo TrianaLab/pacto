@@ -35,6 +35,11 @@ describe('docs links', () => {
     expect(docsFor('#/offerings/postgresql?x=1')).toBe(LEVELS.offering);
     expect(docsFor('#/build/offer/postgresql')).toBe(LEVELS.offering);
     expect(docsFor('#/nowhere').page).toBe('fleet-map.md');
+    // R5-30: a create flow's Learn more is the docs of what it creates
+    expect(docsFor('#/build/new?goal=agent&step=3')).toMatchObject({ page: 'mcp-integration.md', anchor: 'pick-what-the-agent-may-do' });
+    expect(docsFor('#/settings/agents').page).toBe('mcp-integration.md');
+    expect(docsFor('#/build/new?goal=golden-path&step=1')).toBe(GOLDEN_PATH);
+    expect(docsFor('#/build/new?goal=offer&step=1')).toBe(LEVELS.offering);
     expect(docsHref(LEVELS.adapter, '4.6.1')).toBe('https://pacto.run/4.6.1/interfaces-and-adapters/#how-a-provision-picks-the-adapter');
     expect(docsHref(LEVELS.offering, 'dev')).toBe('https://pacto.run/latest/platform-offerings/');
   });

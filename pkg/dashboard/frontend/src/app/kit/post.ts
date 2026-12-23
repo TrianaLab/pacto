@@ -117,7 +117,9 @@ export function enhanceDatalists(root: ParentNode = document) {
     lb.addEventListener('mousedown', (e) => e.preventDefault()); lb.addEventListener('click', (e) => { const o = (e.target as Element).closest('.dd-o'); if (o) choose([...lb.children].indexOf(o)); });
     inp.addEventListener('keydown', (e) => { const k = e.key, n = shown.length, isOpen = !lb.hidden; let done = true;
       if (k === 'ArrowDown') { if (!isOpen) open(false); else { act = Math.min(n - 1, act + 1); mark(); } } else if (k === 'ArrowUp' && isOpen) { act = Math.max(0, act - 1); mark(); }
-      else if (k === 'Enter' && isOpen && act >= 0) choose(act); else if (k === 'Escape' && isOpen) close(); else done = false;
+      // R5-12: Enter takes the marked suggestion, else keeps what was typed and closes the list, so it never stays open over
+      // the next action (Continue); Enter then does what it does in the field
+      else if (k === 'Enter' && isOpen && act >= 0) choose(act); else if (k === 'Enter' && isOpen) { close(); done = false; } else if (k === 'Escape' && isOpen) close(); else done = false;
       if (done) { e.preventDefault(); e.stopPropagation(); } });
   }
 }

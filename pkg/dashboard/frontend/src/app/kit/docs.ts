@@ -37,11 +37,15 @@ const BY_ROUTE: Record<string, DocRef> = {
 };
 
 // docsFor: the section a page links to, by its address (#/build/offer/postgresql reads build/offer)
+// R5-30 (RC58): a create flow links to the docs of what it creates (?goal=): agent access to how agents are given access,
+// a golden path to golden paths, never to offerings
+const BY_GOAL: Record<string, DocRef> = { agent: ref('mcp-integration.md', 'pick-what-the-agent-may-do', 'agent access'), 'golden-path': GOLDEN_PATH };
 export function docsFor(hash: string): DocRef {
   const seg = hash.split('?')[0].replace(/^#\/?/, '').split('/');
-  return (seg[0] === 'build' && BY_ROUTE[`build/${seg[1]}`]) || BY_ROUTE[seg[0]] || BY_ROUTE[''];
+  const goal = seg[0] === 'build' && seg[1] === 'new' ? new URLSearchParams(hash.split('?')[1] ?? '').get('goal') ?? '' : '';
+  return BY_GOAL[goal] || (seg[0] === 'settings' && seg[1] === 'agents' && BY_GOAL.agent) || (seg[0] === 'build' && BY_ROUTE[`build/${seg[1]}`]) || BY_ROUTE[seg[0]] || BY_ROUTE[''];
 }
-export const routeDocs = () => Object.values(BY_ROUTE);
+export const routeDocs = () => [...Object.values(BY_ROUTE), ...Object.values(BY_GOAL)];
 
 // docsHref: the section in the docs of the installed release (mike publishes every release at /<version>/; a build with
 // no release version reads latest)
