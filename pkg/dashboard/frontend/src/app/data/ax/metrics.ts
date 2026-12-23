@@ -6,7 +6,7 @@
 // (data/metrics.ts); promotions are the deploy frequency.
 import { api } from '../../../lib/api.ts';
 import { cached } from '../core.ts';
-import { fmt } from '../../kit/kit.ts';
+import { fmt, plural } from '../../kit/kit.ts';
 import { METRIC, metricLabel, metricSaid } from '../metrics.ts';
 import type { Metric, Window } from '../api/ops.ts';
 
@@ -71,7 +71,7 @@ export function chipsOf(o: Obj, w = '90', label = ''): string[] {
   const c = [windowSaid(w)];
   if (o.service) c.push(o.service);
   else if (label) c.push(label);
-  else if (o.services?.length) c.push(`${o.services.length} services`);
+  else if (o.services?.length) c.push(plural(o.services.length, 'service'));
   if (o.env && o.kind !== 'data') c.push(o.env);
   return c;
 }

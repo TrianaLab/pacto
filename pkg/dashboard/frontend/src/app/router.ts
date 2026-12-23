@@ -20,7 +20,7 @@ export const PARAMS: Record<string, readonly string[]> = {
   // domain and team: the picked group (FleetMap reads p.get(group)); ctx: the linked selection (kit/selection.ts)
   home: ['ctx', 'df', 'dk', 'domain', 'exc', 'fold', 'full', 'layer', 'only', 'owner', 'q', 'table', 'team'],
   offerings: ['cat', 'draft', 'fam', 'for', 'ref', 'settings', 'svc', 'tab'],
-  ops: ['approve', 'auth', 'by', 'cl', 'draft', 'edit', 'env', 'ep', 'fig', 'focus', 'install', 'kind', 'metric', 'name', 'nm', 'obj', 'offering', 'problems', 'q', 'range', 'ref', 'rel', 'rf', 'rq', 'run', 'scl', 'secret', 'sig', 'sns', 'step', 'svc', 'svcs', 'to', 'verdict', 'view', 'week', 'window'],
+  ops: ['approve', 'auth', 'by', 'cl', 'draft', 'edit', 'env', 'ep', 'fig', 'focus', 'install', 'kind', 'metric', 'name', 'nm', 'obj', 'offering', 'problems', 'q', 'range', 'ref', 'rel', 'rf', 'rq', 'run', 'scl', 'scope', 'secret', 'sig', 'sns', 'step', 'svc', 'svcs', 'to', 'verdict', 'view', 'week', 'window'],
 };
 // A page of an area (frontend-12): the addresses it answers (match), the read that fills its props before it renders
 // (load; absent: it reads nothing) and its view, which gets what load read and the route. page() checks the read

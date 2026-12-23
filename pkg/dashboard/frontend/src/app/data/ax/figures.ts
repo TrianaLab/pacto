@@ -3,7 +3,7 @@
 // tone from the one map of its state (memberState, trustedPublisher, sourceTone, registryRead): no view in the Audit log,
 // History, Metrics, Changes or Data sources counts model rows or infers one state from another itself
 // (facts.arch.test.ts 'count' and 'derive').
-import { plural, fmt } from '../../kit/kit.ts';
+import { plural } from '../../kit/kit.ts';
 
 type Rows<T> = readonly T[] | null | undefined;
 // countOf: how many rows a list holds (0 for an unread one, which its view says is unknown)
@@ -32,7 +32,7 @@ export const unsignedBlock = (v?: string) => v === 'unsigned';
 // sourceTone: a data source's status as its tone
 export const sourceTone = (status?: string) => (status === 'available' ? 'ok' : status === 'unavailable' ? 'unknown' : 'warn');
 // registryRead: one registry of the Audit log, in words: how many events it holds, or Unknown
-export const registryRead = (r: { registry: string; state: string; events: number }) => `${r.registry}: ${r.state === 'read' ? `${fmt(r.events)} events` : 'Unknown'}`;
+export const registryRead = (r: { registry: string; state: string; events: number }) => `${r.registry}: ${r.state === 'read' ? plural(r.events, 'event') : 'Unknown'}`;
 export const registriesRead = <T extends { state: string }>(regs: Rows<T>) => countWhere(regs, (r) => r.state === 'read');
 
 // clusterPending: a member cluster that waits for a person to approve it

@@ -40,7 +40,8 @@ export const RETIRED: [RegExp, string][] = [
   [/Request \(preview\)|>Use an offering<|Use an offering in|Delete claim|Request: remove|>Use in a service</, `${W.requestOffering} / ${W.removeRequest}`],
   // Decide is back as the attention model's first group (#600 M16 phase 1: Decide, Fix and Review)
   [/'Go to the Inbox'|Needs a decision|Waiting on this team|>Waiting for you </, W.needsYou],
-  [/>Check a change<|'Check a change'|· Changes"|What if it changes\?|What if it becomes unavailable\?/, W.impact],
+  // R6-26 (RC56): a service's compare page leads with what changed, so its title is Changes; the prediction beside it is Impact
+  [/>Check a change<|'Check a change'|What if it changes\?|What if it becomes unavailable\?/, W.impact],
   [/Promote version \{|Promote settings version/, W.rollBack],
   [/'Create an environment'|'Add an environment'/, W.newEnvironment],
 ];

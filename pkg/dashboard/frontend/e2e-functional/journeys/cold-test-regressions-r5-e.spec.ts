@@ -292,13 +292,13 @@ test.describe('cold test round 5, lane F', () => {
     await view(page).locator('[data-createm]').click();
     await expect(page.getByRole('menuitem'), 'the Create menu is the three doors (cold test 8 minor 16, flow audit C2)').toHaveCount(3);
     await page.getByRole('menuitem', { name: /^A service/ }).click();
-    await expect(page).toHaveURL(/#\/build\/service$/);
+    await expect(page).toHaveURL(/#\/build\/service\?from=build$/);
     await expect(view(page).locator('h2').filter({ hasText: 'Which service?' })).toBeVisible();
     await expect(view(page).locator('[data-cb-start="scratch"]')).toBeVisible();
     await expect(view(page).locator('[data-cb-start="golden-path"]').first()).toBeVisible();
     await open(page, '#/build');
     await view(page).locator('[data-bk-door="service"]').click();
-    await expect(page).toHaveURL(/#\/build\/service$/);
+    await expect(page).toHaveURL(/#\/build\/service\?from=build$/);
     await expect(view(page).locator('[data-cb-start="scratch"]')).toBeVisible();
   });
 

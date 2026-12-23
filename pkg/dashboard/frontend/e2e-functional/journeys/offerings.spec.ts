@@ -149,8 +149,8 @@ test.describe('UC-OFFER-AUTHOR', () => {
     await open(page, '#/build');
     await view(page).locator('[data-bk-door="catalog"]').click();
     await expect(page).toHaveURL(/#\/build\/catalog$/);
-    // RC26 (audit r4 B4) supersedes R18-19: the one route map names the catalog list's level, the offering
-    await expect(view(page).locator('.crumb [data-bk-level]'), 'RC26: the catalog list names its level').toHaveText('Here: the offering');
+    // R6-24 supersedes RC26 (audit r4 B4): the catalog lists every level, so the one route map names no level for it
+    await expect(view(page).locator('.crumb [data-bk-level]'), 'R6-24: the catalog list is at no level').toHaveCount(0);
     await ctl(page, 'Offer to teams').click();
     await expect(page).toHaveURL(/#\/build\/new/);
     await open(page, '#/build/new?goal=offer&step=2');

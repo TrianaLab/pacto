@@ -83,7 +83,9 @@ describe('P6: every publish opens ChangeFlow (RC50)', () => {
   // declaration itself (reads of the proposed contract only: data/api/entity.ts and data/api/build.ts)
   it('every declare door opens the one declare flow', () => {
     const all = files(APP).map((f) => relative(APP, f).split('\\').join('/')).filter((r) => !/\.test\.ts$/.test(r));
-    const READS = ['data/api/entity.ts', 'data/api/build.ts', 'data/flows/declareFlow.svelte.ts', 'data/write.ts', 'data/draftStore.ts'];
+    const READS = ['data/api/entity.ts', 'data/api/build.ts', 'data/flows/declareFlow.svelte.ts', 'data/write.ts', 'data/draftStore.ts',
+      // the one permission table names the declare operation's permission (canAct), and plans nothing
+      'kit/acting.ts'];
     expect(all.filter((r) => /\bfleetDeclare(Accept)?\b/.test(src(r)) && !READS.includes(r))).toEqual([]);
     expect(all.filter((r) => /declare: '1'/.test(src(r)) && r !== 'kit/doors.ts')).toEqual([]);
     expect(src('kit/Declare.svelte')).toMatch(/kind === 'service' && !fromDraft && !supersedes\) \{ location\.hash = declareDoor\(name\)/);
