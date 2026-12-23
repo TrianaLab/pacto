@@ -244,11 +244,13 @@ export function splitChecks<G extends { type?: string; block?: string; stages?: 
   return { platform, services: pre.filter(svc).filter(once), after: gs.filter((g) => AFTER_RELEASE.includes(g.type ?? '')) };
 }
 export function checkCount(gs: readonly { type?: string; block?: string; stages?: number; platform?: boolean }[]): CheckCount {
-  const { platform: p, services: v } = splitChecks(gs);
-  const platform = p.length, services = v.length;
-  // cold test 8: the step's mark is the one number of checks, never "6 +1"; said names the split
+  const { platform: p, services: v, after: a } = splitChecks(gs);
+  const platform = p.length, services = v.length, after = a.length;
+  // cold test 8: the step's mark is the one number of checks, never "6 +1"; said names the split, and every gate the step's
+  // card lists, so a heading never counts fewer rows than its card shows (R4-08: "6 platform gates" over 8 rows)
+  const rel = after ? `, and ${after} after release` : '';
   return { platform, services, text: `${platform + services}`,
-    said: platform || !services ? `${platform} platform ${platform === 1 ? 'gate' : 'gates'}${services ? ` + ${services} added by services` : ''}` : `${services} ${services === 1 ? 'gate' : 'gates'} added by services` };
+    said: (platform || !services ? `${platform} platform ${platform === 1 ? 'gate' : 'gates'}${services ? ` + ${services} added by services` : ''}` : `${services} ${services === 1 ? 'gate' : 'gates'} added by services`) + rel };
 }
 // A step's mark on the platform map (U11): ◆ the gates the platform map declares, ◇ those services added on their Stages,
 // each drawn only when there is one, so the mark says what the step's card lists under each heading
