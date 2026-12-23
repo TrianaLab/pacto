@@ -147,8 +147,13 @@ export async function copyRaw(text: string): Promise<boolean> {
     return ok;
   }
 }
+// R4-36 (RC57): every copy confirms where the person looks too: the control that copied reads Copied for two seconds
+// (data-copied, styles/kit.css), so a copy inside a dialog, which covers the toast, still says it worked
 export async function copyText(text: string, msg = 'Prompt copied') {
-  toast((await copyRaw(text)) ? msg : 'Copy failed: open Preview and copy the text');
+  const el = document.activeElement instanceof HTMLElement && document.activeElement.closest('button, a, [role=button]') ? document.activeElement : null;
+  const ok = await copyRaw(text);
+  toast(ok ? msg : 'Copy failed: open Preview and copy the text');
+  if (ok && el) { el.setAttribute('data-copied', ''); setTimeout(() => el.removeAttribute('data-copied'), 2000); }
 }
 
 // The theme (flow audit M1): the person's choice once they made one (saved, or ?theme= in the address, which is saved

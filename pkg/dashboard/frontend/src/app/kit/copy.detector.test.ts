@@ -24,3 +24,22 @@ it('Share a catalog lists the starter catalog under the name other pages use, be
   expect(docs.map((d) => catalogLabel(d.name))).toEqual(['acme-platform', STARTER_LABEL]);
   expect(docs.find((d) => d.name === STARTER_CATALOG)!.ref).toMatch(/:5\.0\.0$/);
 });
+
+// R4-36 (RC57): the control that copied confirms in place, so a copy inside a dialog (which covers the toast) still says so
+import { copyText, ui } from '../ui.svelte.ts';
+import { vi } from 'vitest';
+it('the control that copied reads Copied for a moment, and the toast names what', async () => {
+  vi.useFakeTimers();
+  Object.assign(navigator, { clipboard: { writeText: async () => {} } });
+  document.body.innerHTML = '<button id="c">Copy</button>';
+  const b = document.getElementById('c')!; b.focus();
+  await copyText('pacto ci', 'Copied pacto ci');
+  expect(b.hasAttribute('data-copied')).toBe(true);
+  expect(ui.toast).toBe('Copied pacto ci');
+  vi.advanceTimersByTime(2100);
+  expect(b.hasAttribute('data-copied')).toBe(false);
+  vi.useRealTimers(); document.body.innerHTML = '';
+});
+it('the copied mark has a look', () => {
+  expect(readFileSync(join(APP, 'styles/kit.css'), 'utf8')).toMatch(/\[data-copied\]::after\s*\{[^}]*Copied/);
+});
