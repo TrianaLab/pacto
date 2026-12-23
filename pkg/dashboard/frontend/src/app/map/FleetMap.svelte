@@ -40,7 +40,7 @@
   // the page shows between the controls and the drawing (Home's mode bar and summary). store: the shared fleet store (a
   // test passes its own)
   // queue: false on a page that counts its own to do (a team page, #600 M16 phase 11): the drawing without the list beside it
-  type Props = { store?: FleetMapStore; scope?: MapScope; items?: Item[] | null; done?: { t: string; at: string }[] | null; fs?: boolean; svc?: ServiceModel | null; revision?: Rev | null; gaps?: ReadonlySet<GapKind> | null; carriers?: string[] | null; head?: Snippet; rail?: Snippet; queue?: boolean };
+  type Props = { store?: FleetMapStore; scope?: MapScope; items?: Item[] | null; done?: ({ t: string; at: string }[] & { total?: number }) | null; fs?: boolean; svc?: ServiceModel | null; revision?: Rev | null; gaps?: ReadonlySet<GapKind> | null; carriers?: string[] | null; head?: Snippet; rail?: Snippet; queue?: boolean };
   // revision: the contract-revision page's revision of svc (#600 M15r): the focus on svc draws that revision, its state and the
   // targets that run it, so the revision page uses this one view instead of a neighbourhood of its own
   type Rev = { ver: string; state: St; targets: ServiceModel['targets']; note?: string };

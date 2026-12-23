@@ -163,7 +163,8 @@ export async function homeExtra(asOf: string, full = false): Promise<HomeExtra> 
     externals: ext && { total: ext.total, rows: (ext.entities ?? []).map((e) => ({ key: e.key, label: e.label, href: appHref(e.href), consumers: e.consumers ?? 0, owner: e.owner ?? '', unclaimed: !!e.unclaimed })) },
     teams: owners ?? [],
     clusters: cl ? { hub: cl.hub?.name ?? '', members: (cl.clusters ?? []).length, pending: cl.canApprove ? (cl.clusters ?? []).filter((c) => c.state === 'pending').map((c) => c.name || c.uid)[0] ?? '' : '' } : null,
-    done: aud && (aud.events ?? []).map((e) => ({ t: [e.action || e.kind, e.object].filter(Boolean).join(' '), at: e.time })),
+    // the newest 20 of the day, and the day's true total the fold states (a busy day has more than it lists)
+    done: aud && Object.assign((aud.events ?? []).map((e) => ({ t: [e.action || e.kind, e.object].filter(Boolean).join(' '), at: e.time })), { total: aud.total ?? (aud.events ?? []).length }),
     sec: ov?.security ?? null,
     installations: st && (st.installations ?? []).map((g) => ({ name: g.name, ok: !g.error && g.completeness !== 'unknown', total: g.total, asOf: g.asOf ?? '', doms: (g.domains ?? []).map((d) => [d.domain, (d.services ?? []).length] as [string, number]) })),
   };

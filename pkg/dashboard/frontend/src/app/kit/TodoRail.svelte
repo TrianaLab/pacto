@@ -43,7 +43,7 @@
   // decide: the Decide part alone, its items already ordered, and the prompt for all of them
   // acts: the page's own actions (an advisory's What to do, a Stage's operations): every page that draws a model keeps them
   // here, in the rail beside the model, never below it (dry.test.ts holds every view to it)
-  type Props = { probs?: Problem[] | null; done?: { t: string; at: string }[] | null; onhi?: (pk: string | null, pan: boolean) => void; model?: Attention | null; near?: Set<string> | null; picked?: { name: string; external?: boolean; clear: () => void } | null; of?: { name: string; keep: (x: AttItem) => boolean; on?: string } | null; drawing?: Snippet; decide?: { items: AttItem[]; ask: PromptSpec; missing?: readonly string[] } | null; acts?: Snippet };
+  type Props = { probs?: Problem[] | null; done?: ({ t: string; at: string }[] & { total?: number }) | null; onhi?: (pk: string | null, pan: boolean) => void; model?: Attention | null; near?: Set<string> | null; picked?: { name: string; external?: boolean; clear: () => void } | null; of?: { name: string; keep: (x: AttItem) => boolean; on?: string } | null; drawing?: Snippet; decide?: { items: AttItem[]; ask: PromptSpec; missing?: readonly string[] } | null; acts?: Snippet };
   let { probs = null, done = null, onhi, model, near = null, picked = null, of = null, drawing, decide = null, acts }: Props = $props();
   const M = $derived(model !== undefined ? model : attention());
   // a list drawn alone (a test, a page Root does not frame) reads the store itself; every read is cached and shared
@@ -120,7 +120,7 @@
     {:else if M}<Calm>Nothing to review.</Calm>{/if}</section>
   {/if}{/if}
   {#if decide}{:else if M && (!of || n)}<p class="more mq-sum" id="mq-sum" {...figAttrs('todo.view', of?.name ?? M.label)} data-fig-value={n}>{sumSaid(M, V, ofOwn)}</p>{/if}
-  {#if done?.length}<details class="mq-done"><summary>Done today <span class="more">{done.length}</span></summary><ul>{#each done as d, i (i)}<li><span class="g g-ok" aria-hidden="true">✓</span> <span><s>{d.t}</s> <span class="more">· <time datetime={d.at}>{localStamp(d.at).slice(11, 16)}</time></span></span></li>{/each}</ul></details>{/if}
+  {#if done?.length}<details class="mq-done"><summary>Done today <span class="more">{done.total ?? done.length}{(done.total ?? 0) > done.length ? `, newest ${done.length}` : ''}</span></summary><ul>{#each done as d, i (i)}<li><span class="g g-ok" aria-hidden="true">✓</span> <span><s>{d.t}</s> <span class="more">· <time datetime={d.at}>{localStamp(d.at).slice(11, 16)}</time></span></span></li>{/each}</ul></details>{/if}
   <p class="visually-hidden mq-keys">j and k move through the list</p>
 </aside>
 {/snippet}
