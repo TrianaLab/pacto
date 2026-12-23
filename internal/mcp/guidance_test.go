@@ -94,6 +94,11 @@ func TestUnservedToolsNamedOnceWithOneRestartLine(t *testing.T) {
 func TestServedOverIsWhatServersServe(t *testing.T) {
 	full := composedModes(t, true)
 	full.Bundle, full.Transport = nil, "stdio"
+	// --fleet --delivery alone reads no --oci repository and no detected
+	// hub, so it serves neither the Audit log nor the members (W25).
+	fleetOnly := *full.Fleet
+	fleetOnly.Opts.Audit, fleetOnly.Opts.Clusters = nil, nil
+	full.Fleet = &fleetOnly
 	for name, c := range map[string]struct {
 		m               Modes
 		fleet, delivery bool

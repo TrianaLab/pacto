@@ -77,7 +77,7 @@ func TestToolFamilyModesNameEveryFamily(t *testing.T) {
 			t.Errorf("ToolFamilyModes names no %s:\n%s", f.name, text)
 		}
 	}
-	for _, want := range []string{"Fleet reads (pacto mcp --fleet)", "Delivery (pacto mcp --delivery)", "Registry writes (pacto mcp --publish)", RestartCommand("<registry>")} {
+	for _, want := range []string{"Fleet reads (pacto mcp --fleet; pacto_fleet_clusters: pacto mcp "+clustersMode+"; pacto_fleet_audit: pacto mcp "+auditMode+")", "Delivery (pacto mcp --delivery)", "Registry writes (pacto mcp --publish)", RestartCommand("<registry>")} {
 		if !strings.Contains(text, want) {
 			t.Errorf("ToolFamilyModes lacks %q:\n%s", want, text)
 		}
@@ -103,6 +103,7 @@ func TestEveryToolIsServedByItsDocumentedMode(t *testing.T) {
 			Blocks: &BlockMode{Kernel: block.NewKernel(block.Options{}), Writes: true, Pending: unreachableDrafts(t)}}),
 	}
 	servers["--delivery"] = servers["--fleet"]
+	servers[auditMode], servers[clustersMode] = servers["--fleet"], servers["--fleet"] // composedModes reads both sources
 	if modeOf("pacto_nope") != "" || callWith("t", nil, "x") != `t {"x":"<ask the person>"}` {
 		t.Error("a tool no family lists has no mode, and a call with no arguments names only the one asked for")
 	}
