@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Cli from '../../kit/Cli.svelte';
   // viewRepo() (#600, M10c) on the repository answer (508-S9): what a repository publishes and for whom,
   // whether its CI calls Pacto, its publish and CI runs, its README badges and how to connect its CI. Run records are
   // unsigned statistics, so a plan Pacto could not read stays unknown, never checked.
@@ -15,7 +16,7 @@
   import { promptOf } from '../../kit/prompts.ts';
   import { plural, detailHref, q, asOfText, complianceTone } from '../../kit/kit.ts';
   import { callerWord, planWord, repoRows, badgeLine, CALLER_NEXT } from '../../data/api/arrives.ts';
-  import { CI_STEP } from '../../kit/vocab.ts';
+  import { CI_STEP, CI_STEP_SAID } from '../../kit/vocab.ts';
   import type { RepositoryEntityDetail } from '../../../lib/api.ts';
   let { path, repo }: { path: string; repo: RepositoryEntityDetail | null } = $props();
   const key = $derived(repo?.entity.key ?? path);
@@ -62,8 +63,8 @@
     </Fold>
     <Fold id="r-ci" title="CI connection" summary={callerWord(f.caller)} open={f.caller !== 'workflow'}>
       <p class="more">{callerWord(f.caller)}{f.callerReason ? `: ${f.callerReason}` : ''}.</p>
-      <p class="more">{f.caller === 'old' ? `${CALLER_NEXT}: ${CI_STEP}.` : `To connect it, ${CI_STEP}.`}</p>
-      <Copyable full="pacto ci init" />
+      <p class="more">{f.caller === 'old' ? `${CALLER_NEXT}: ${CI_STEP_SAID}.` : `To connect it, ${CI_STEP_SAID}.`}</p>
+      <Cli s="pacto ci init" />
       <p class="more">Pacto trusts what CI publishes through the CI publisher identity you connect in Data sources. <a href="#/sources/connect?kind=ci&step=2">Connect CI publisher trust</a></p>
     </Fold>
   </div>

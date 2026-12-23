@@ -49,6 +49,8 @@ export const SOURCE_MCP = 'pacto_block_plan (kind source), then pacto_block_publ
 export const UNSAVED = 'Unsaved changes';
 // The CI step a repository needs: one instruction for the repository page, Home and every agent prompt.
 export const CI_STEP = 'run pacto ci init in the repository to write the CI step';
+// the same step as page copy (W28, RC22): the command itself stays behind Ask an agent
+export const CI_STEP_SAID = "add Pacto's CI step to the repository (Ask an agent has the command)";
 // One entry per gate type on every surface (#600 M15l): keyed by the type a step draws, and the gate block types that draw
 // as one of them (approval as person, vulnerability as vuln, progressive as waves). short is the chip a step shows; name
 // is the gate's name in the Create a gate form, on the Build map and its list, in the gate panel, on a Stage and a service.

@@ -13,5 +13,8 @@ describe('humanizeText', () => {
     expect(t('c')).toBe('168h notFound');
     expect(t('k')).toBe('dashboard.auth.oidc.issuerURL');
     expect((document.getElementById('i') as HTMLInputElement).value).toBe('168h');
+    document.body.innerHTML = '<p id="r">Widen the range of chargebacks-service and run pacto ci.</p>';
+    humanizeText();
+    expect(t('r')).toBe('Widen the range of chargebacks-service (Ask an agent has the command).');
   });
 });
