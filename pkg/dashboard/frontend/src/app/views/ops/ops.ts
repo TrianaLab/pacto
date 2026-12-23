@@ -34,6 +34,16 @@ export function changeFailure(envs: readonly { failed?: Ratio; rolledBack?: Rati
   return { rate: of ? Math.round((100 * bad) / of) : null, bad, of };
 }
 export const NO_DATA = 'No data in this window';
+// One set per figure (round 3 W09, RC13): the promotions, the change failures and time to prod all count the run records
+// of the window and scope the stats answer reads (svc=, show=), so the tiles, the charts and the drills
+// (metric=promotions, metric=changeFailures, metric=leadTime) never count different sets. No promotion in the window
+// reads NO_DATA for every one of them; a promotion with no publish record leaves time to prod Unknown.
+export type Delivered = { promotions: number | null; cfr: ReturnType<typeof changeFailure>; ttp: number | null };
+export function deliveredOf(totals: { environments?: readonly { failed?: Ratio; rolledBack?: Ratio }[] | null } | null | undefined, ttpP50: number | null | undefined): Delivered {
+  if (!totals) return { promotions: null, cfr: { rate: null, bad: 0, of: 0 }, ttp: ttpP50 ?? null };
+  const cfr = changeFailure(totals.environments);
+  return { promotions: cfr.of, cfr, ttp: cfr.of ? ttpP50 ?? null : null };
+}
 
 // A run record's gate verdict as the status word key.
 export const verdictTone = (v?: string) => (v === 'clear' ? 'ok' : v === 'blocked' ? 'err' : 'unknown');
@@ -159,6 +169,22 @@ export function connectCheck(ep: string, key: SrcDoc['ep'] = 'url'): { code: str
   const ok = key === 'ref' ? /^[a-z0-9.-]+(:[0-9]+)?(\/[a-z0-9._-]+)+$/.test(ep.replace(/^oci:\/\//, '')) : key === 'account' ? /^(aws|gcp|azure):\S{1,128}$/.test(ep.trim()) : /^https:\/\/[^\s/]+/.test(ep);
   return ok ? null : { code: 'ParameterOutOfRange', msg: `Use ${EP_HINT[key]}.` };
 }
+// One validation result for Connect (round 3 W04, RC05): every required field counts, the conditional Secret reference
+// too, and each says what is missing in one wording. Review, Publish and the step pills read it (ViewConnect). The
+// read-as choice lives under its own page key, auth=static, never the session's as= (round 3 W05, RC52).
+export function connectRules(kind: string, p: URLSearchParams, cluster: string): [field: string, failing: boolean, why: string][] {
+  const d = SRC_DOC[kind];
+  if (!d) return [];
+  const ep = d.ep ? connectCheck(p.get('ep') ?? '', d.ep) : null;
+  const sec = (p.get('secret') ?? '').trim();
+  const needSecret = d.token === 'required' || (!!d.token && p.get('auth') === 'static');
+  return [
+    ['ep', !!ep, ep?.msg ?? ''],
+    ...d.f.filter(([, , , , opts, opt]) => !opt && !opts).map(([f, l]): [string, boolean, string] => [f, !(p.get(f) ?? '').trim(), `Give the ${l.toLowerCase()}.`]),
+    ['secret', needSecret && !/^[^/\s]+\/[^/\s]+$/.test(sec), sec ? 'Write the Secret reference as secret-name/key.' : 'Give the Secret reference, as secret-name/key.'],
+    ['scl', !!d.scope && !cluster, 'Pick a member cluster.'],
+  ];
+}
 // The source document the Connect form describes, from its address: what POST /api/block/plan checks as the values of
 // a source block. Empty fields stay out, so the server names each one missing.
 export function sourceDoc(kind: string, p: URLSearchParams, member = ''): Record<string, unknown> {
@@ -175,7 +201,7 @@ export function sourceDoc(kind: string, p: URLSearchParams, member = ''): Record
   // a list field (clusters, regions) is typed comma separated
   for (const l of ['clusters', 'regions']) if (typeof doc[l] === 'string') doc[l] = (doc[l] as string).split(',').map((x) => x.trim()).filter(Boolean);
   const [name, key] = (p.get('secret') ?? '').split('/');
-  if (d.token && (d.token === 'required' || p.get('as') === 'static') && name?.trim() && key?.trim()) doc.token = { secretKeyRef: { name: name.trim(), key: key.trim() } };
+  if (d.token && (d.token === 'required' || p.get('auth') === 'static') && name?.trim() && key?.trim()) doc.token = { secretKeyRef: { name: name.trim(), key: key.trim() } };
   return doc;
 }
 // The Connect address fields a published source block fills that the address p does not carry yet: its endpoint and its
@@ -186,7 +212,7 @@ export function sourceQueryOf(kind: string, v: Record<string, unknown>, p: URLSe
   const ep = d.ep === 'account' ? (v.provider && v.account ? `${v.provider}:${v.account}` : '') : d.ep ? String(v[d.ep] ?? '') : '';
   if (ep && !p.get('ep')) out.ep = ep;
   const ref = (v.token as { secretKeyRef?: { name?: string; key?: string } } | undefined)?.secretKeyRef;
-  if (ref?.name && ref.key && !p.get('secret')) { out.secret = `${ref.name}/${ref.key}`; if (d.token === true) out.as = 'static'; }
+  if (ref?.name && ref.key && !p.get('secret')) { out.secret = `${ref.name}/${ref.key}`; if (d.token === true) out.read = 'secret'; }
   return out;
 }
 // The instance's name: the one the address names, else k8s-<member> for a cluster, else the

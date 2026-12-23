@@ -1,6 +1,7 @@
 package block
 
 import (
+	"cmp"
 	"encoding/json"
 	"maps"
 	"slices"
@@ -108,7 +109,11 @@ func (m PlatformMap) WithSet(set map[string]any) (PlatformMap, *refusal.Refusal)
 			}
 			continue
 		}
-		if r := decodeSet(key, set[key], &list); r != nil {
+		v := set[key]
+		if one, ok := v.(string); ok && !strings.HasSuffix(key, ".path") { // --set k=postgresql, as the flag reads a value that is no JSON (unified audit W24); a path names every step
+			v = []string{one}
+		}
+		if r := decodeSet(key, v, &list); r != nil {
 			return m, r
 		}
 		parts := strings.Split(key, ".")
@@ -517,4 +522,53 @@ func (m PlatformMap) GateUses(gate string) []Use {
 		}
 	}
 	return out
+}
+
+// MapReference is one block the platform map references: a gate on a
+// ladder step or an offering (an interface's serving offering included)
+// in an environment, At its field path.
+type MapReference struct {
+	Kind Kind   `json:"kind"`
+	Name string `json:"name"`
+	At   string `json:"at"`
+}
+
+// References is every block m references, sorted by path.
+func (m PlatformMap) References() []MapReference {
+	var out []MapReference
+	for _, e := range m.Environments {
+		for _, o := range e.Offerings {
+			out = append(out, MapReference{KindOffering, o, "environments." + e.Name + ".offerings"})
+		}
+		for _, i := range slices.Sorted(maps.Keys(e.Interfaces)) {
+			out = append(out, MapReference{KindOffering, e.Interfaces[i], "environments." + e.Name + ".interfaces." + i})
+		}
+	}
+	for _, l := range m.Ladders {
+		for _, seg := range slices.Sorted(maps.Keys(l.Gates)) {
+			for _, g := range l.Gates[seg] {
+				out = append(out, MapReference{KindPolicy, g, "ladders." + l.Name + ".gates." + seg})
+			}
+		}
+	}
+	slices.SortStableFunc(out, func(a, b MapReference) int { return cmp.Compare(a.At+"\x00"+a.Name, b.At+"\x00"+b.Name) })
+	return out
+}
+
+// ReferenceChanges are the references now adds and removes against was
+// (unified audit W26): a plan lists every one, so no change drops a gate
+// or an offering silently.
+func ReferenceChanges(was, now PlatformMap) (added, removed []MapReference) {
+	a, b := was.References(), now.References()
+	for _, r := range b {
+		if !slices.Contains(a, r) {
+			added = append(added, r)
+		}
+	}
+	for _, r := range a {
+		if !slices.Contains(b, r) {
+			removed = append(removed, r)
+		}
+	}
+	return added, removed
 }

@@ -241,7 +241,7 @@ func TestFleetReadGaps(t *testing.T) {
 	}{
 		"complete":    {FleetSnapshot{Completeness: CompletenessComplete, Limitations: []Limitation{superseded}}, "", ""},
 		"source":      {FleetSnapshot{Completeness: CompletenessPartial, Sources: down, Limitations: []Limitation{superseded, lost}}, "registry down", "registry down"},
-		"owner":       {FleetSnapshot{Completeness: CompletenessPartial, Limitations: []Limitation{superseded, owner}}, "owner unchecked", ""},
+		"owner":       {FleetSnapshot{Completeness: CompletenessPartial, Limitations: []Limitation{superseded, owner}}, "", ""},
 		"hidden":      {FleetSnapshot{Completeness: CompletenessPartial, Limitations: []Limitation{hidden, superseded}}, "", ""},
 		"unexplained": {FleetSnapshot{Completeness: CompletenessPartial, Limitations: []Limitation{superseded}}, "partial", "partial"},
 		"unset":       {FleetSnapshot{}, "unknown", "unknown"},

@@ -17,11 +17,13 @@ import (
 	"syscall/js"
 	"time"
 
+	"github.com/trianalab/pacto/v5/examples/story"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/runrecord"
 	"github.com/trianalab/pacto/v5/pkg/runrecord/stats"
 )
 
@@ -113,6 +115,16 @@ func main() {
 		// The Audit log: a seeded history of the services it shows, which
 		// the story's requests append to.
 		audit = newDemoAudit(demoStart, auditServices(q), auditVersions(q), append(orgAudit(q), scale.auditObjects(scaledServices(q))...)...)
+		// every promotion the run records hold is in the Audit log too, with its approval (round 3 W10)
+		if set, err := opts.Stats(context.Background(), nil); err == nil {
+			recs := make([]runrecord.Record, 0, len(set.Entries))
+			for _, e := range set.Entries {
+				recs = append(recs, e.Record)
+			}
+			if err := audit.promotions(recs, []string{story.Alice.User, story.Carol.User}); err != nil {
+				panic(err)
+			}
+		}
 		opts.Audit, opts.AuditCheck = audit.reader, audit.check
 		// The observed capability is derived from the snapshot's observed edges;
 		// the demo carries them, so no flag is needed.
@@ -157,6 +169,7 @@ func main() {
 	// Overview's First value card.
 	cluster := js.Global().Get("__pactoCluster").String()
 	d.wireFor(cluster, &opts)
+	opts.OwnerPolicy = demoOwnerPolicy
 	// Declare an inferred service from its page (source_declare.go): nobody
 	// signs in the demo, so Save draft keeps a draft-<n> in the tab.
 	// A claim of an external system is signed with the simulated sign-in and

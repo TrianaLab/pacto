@@ -1,0 +1,37 @@
+// One clock (W38, RC34): every time a person reads goes through the one 24 h formatter (localStamp, asOfText, localClock)
+// and every duration through durText (kit/kit.ts). This walks every source under src/: a page that renders a raw ISO
+// time, a locale-dependent date or a Go duration fails here.
+import { describe, it, expect } from 'vitest';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
+
+const SRC = join(__dirname, '..');
+const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? (f === 'generated' ? [] : files(p)) : /\.(ts|svelte)$/.test(f) && !/\.test\.ts$/.test(f) ? [p] : []; });
+// the formatters themselves
+const FORMATTERS = new Set(['app/kit/kit.ts', 'lib/format.ts']);
+// the markup of a component: everything outside its <script> and <style>
+const markup = (s: string) => s.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<style[\s\S]*?<\/style>/g, '');
+
+describe('one clock and one duration formatter (W38, RC34)', () => {
+  const all = files(SRC).map((f) => [relative(SRC, f), readFileSync(f, 'utf8')] as const);
+  it('no source formats a date by the locale or in UTC', () => {
+    const bad: string[] = [];
+    for (const [f, s] of all) {
+      if (FORMATTERS.has(f)) continue;
+      for (const m of s.matchAll(/\.(toLocaleDateString|toLocaleTimeString|toUTCString)\(|\.toLocaleString\((?!'en-US')/g)) bad.push(`${f}: ${m[0]}`);
+    }
+    expect(bad).toEqual([]);
+  });
+  it('no markup renders a raw ISO time or a Go duration', () => {
+    const bad: string[] = [];
+    for (const [f, s] of all) {
+      if (!f.endsWith('.svelte')) continue;
+      for (const line of markup(s).split('\n')) {
+        for (const m of line.matchAll(/\.toISOString\(\)/g)) if (!/localStamp\(|isoStamp\(|asOfText\(|value=|min=|max=|data-/.test(line)) bad.push(`${f}: ${m[0]}`);
+        // a Go duration written as copy (168h, 1h0m0s) between tags
+        for (const m of line.matchAll(/>[^<>{}]*?(?<![\w.:/-])(\d+(?:h\d+m\d+s|h\d+m|m\d+s|h))(?![\w-])[^<>{}]*</g)) bad.push(`${f}: ${m[1]}`);
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+});

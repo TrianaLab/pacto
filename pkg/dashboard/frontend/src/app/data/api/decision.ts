@@ -1,8 +1,11 @@
 // A delivery decision's page and a Stage's page (#600 M8), apart from delivery.ts so the first load carries neither: only
 // the Delivery views that draw them import this module.
+import { canChange } from '../../../lib/session.svelte.ts';
+import { compareHref } from '../../kit/doors.ts';
 import { actorWord } from '../../../lib/format.ts';
 import { dayTwo } from '../../kit/human.ts';
 import { checkCount } from '../verdict.ts';
+import { resolvedStatus, factsOfRow, statusSaid } from '../status.ts';
 import { approvalLine, teamsOf } from '../approvalRule.ts';
 import { readEnvironments } from './fleet.ts';
 import { api, type DeliveryEnvironments, type DeliveryInbox, type DeliveryHistory, type DeliveryOperation, type DeliveryBlame, type DeliveryLifecycle, type DeliveryCaller, type DeliveryTrust, type DeliveryProgress } from '../../../lib/api.ts';
@@ -41,7 +44,7 @@ export function locate(id: string, env: Env, inbox: DeliveryInbox | null): { ns:
 }
 // which source judges a signer, in words (the read's ruleSource)
 const RULE_W: Record<string, string> = { rule: 'the installation\'s publisher rule', policy: 'the signed publisher policy', none: 'none: only a person\'s pin accepts a signer', unknown: 'unknown: Pacto could not read the publisher trust config' };
-export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: DeliveryBlame | null, more: { callers?: string[] | null; caller?: DeliveryCaller | null; trust?: DeliveryTrust | null; item?: Pick<Held, 'consumers'> | null; facts?: GateFacts | null } = {}): DecisionM {
+export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: DeliveryBlame | null, more: { callers?: string[] | null; caller?: DeliveryCaller | null; trust?: DeliveryTrust | null; item?: Pick<Held, 'consumers'> | null; facts?: GateFacts | null; team?: string } = {}): DecisionM {
   const op = A.operation!;
   const ns = op.metadata.namespace ?? '', name = op.metadata.name ?? '', s = op.status, plan = s.plan;
   const row = env.environments?.find((r) => r.namespace === ns && r.stage === op.spec.stage);
@@ -121,7 +124,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   const whyYou = !waiting && op.status.phase === 'Concluded' && !(op.status.approvals ?? []).length ? `Nobody decides it any more: it ${String(op.status.outcome ?? 'ended').toLowerCase()}${plan?.floor?.owners?.length ? ` while it waited for ${plan.floor.owners.join(', ')}` : ''}.`
     : refusal ? REFUSAL[refusal] || `Pacto offers you no decision: ${refusal}.`
     : waiting && more.caller?.class === 'agent' ? REFUSAL.AgentsMayNotApprove
-    : plan?.floor?.owners?.length ? `One person in each of these teams decides: ${plan.floor.owners.join(', ')}. You are offered the decision because you may answer for one of them.` : 'You may decide it: you did not propose it, and the apiserver allows it.';
+    : plan?.floor?.owners?.length ? `One person in each of these teams decides: ${plan.floor.owners.join(', ')}. You are offered the decision because you may answer for one of them.` : (more.team && !canChange(more.team) ? `Team ${more.team} owns ${stage || 'this Stage'}: your cluster role lets you decide it, but its owners decide it unless they ask you to.` : 'You may decide it: you did not propose it, and your cluster role lets you approve it.');
   // what holds this change: a failing check of its own (a low error budget its own Stage planned too, said in the record's
   // words with its remedy: cold test 9 B1), never a step's state that another Stage on the step holds
   const fail = checks.find((c) => c.tri === 'Problem' && !c.step);
@@ -152,7 +155,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
     impact: raise ? `Future ${where0} promotions of ${svc} run without a person after verification.` : oneOff ? `${title}${target ? ` acts on ${target}` : ''}; no version moves, so its consumers keep calling the version that runs.` : cw.impact,
     facts, checks, ...(gates.length ? { count: checkCount(gates) } : {}), whyYou, refusal, acts, withdraw: may.has('cancel') ? `withdraw:${key}` : '', withdrawn: gone, op, ...(waiting && !mayDecide && !raise ? { asked: { teams, line: rule, me: refusal === 'OwnChange' ? op.spec.actor.user : '' } } : {}),
     ...(/\/promote$/.test(type) ? { move: { namespace: ns, name, service: svc, stage, to: plan?.to || s.pointer?.after || op.spec.params?.to, from: plan?.from || s.pointer?.before || op.spec.params?.from, toVersion: ver, fromVersion: from || undefined } } : {}),
-    breaks: from && ver && from !== ver ? `#/services/${encodeURIComponent(svc)}/contract?compare=${encodeURIComponent(from)}..${encodeURIComponent(ver)}` : '',
+    breaks: from && ver && from !== ver ? compareHref(svc, from, ver) : '',
   };
 }
 // handoverOf: a done step hands over to the next one (cold test 4 C2): the waiting decision of the same service and version
@@ -282,7 +285,7 @@ export function stageOf(svc: string, envName: string, env: Env, H: DeliveryHisto
     const t = targetOf(r);
     const tone = t.st === 'current' ? (r.verified ? 'ok' : 'unknown') : t.st === 'held' ? 'warn' : 'unknown';
     const i = LEVELS.indexOf(r.level ?? ''); const at = (j: number) => (i >= 0 && LEVELS[j] ? `raise:${r.namespace}/${r.stage}:${LEVELS[j]}` : '');
-    return { label: `${t.name} · ${r.stage}`, sub: t.why || (r.verified ? `${r.version || 'running'} verified` : `${r.version || 'version unknown'} not verified yet`), tone, ns: r.namespace, stage: r.stage, level: i >= 0 ? r.level! : '', up: at(i + 1), down: at(i - 1) };
+    return { label: `${t.name} · ${r.stage}`, sub: t.why || statusSaid(resolvedStatus(factsOfRow(r), r.version ?? ''), r.version || ''), tone, ns: r.namespace, stage: r.stage, level: i >= 0 ? r.level! : '', up: at(i + 1), down: at(i - 1) };
   });
   const bad = targets.find((t) => t.tone === 'warn') ?? targets.find((t) => t.tone === 'unknown');
   const up = rows.find((r) => r.upstream)?.upstream;
@@ -294,7 +297,7 @@ export function stageOf(svc: string, envName: string, env: Env, H: DeliveryHisto
   }
   hist.sort((a, b) => b.date.localeCompare(a.date));
   return {
-    svc, env: envName, asOf: env.asOf, completeness: env.completeness, running, found: rows.length > 0, frozen: rows.length ? rows.some((r) => !!r.frozen) : null,
+    svc, env: envName, asOf: env.asOf, completeness: env.completeness, running, found: rows.length > 0, frozen: rows.length ? rows.some((r) => !!r.frozen) : null, frozenWhy: rows.find((r) => r.frozen)?.frozenReason ?? '', paused: rows.find((r) => r.paused)?.paused?.message ?? '',
     life: rows[0] ? lifeOf(more.life ?? null, rows[0].namespace, rows[0].stage) : '', progress: more.progress?.summary || '',
     tone: !rows.length ? 'unknown' : bad?.tone ?? 'ok', from, targets, hist,
     values: rows[0]?.applier?.values ?? '', pointer: rows[0]?.pointer ?? '',

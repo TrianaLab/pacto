@@ -80,3 +80,23 @@ describe('audObject', () => {
     expect(audObject({ object: 'catalog-9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34', repository: '' })).toBe('catalog-9f1c4e2a');
   });
 });
+
+// round 3 W10: a gate document's tag reads as its revision, never 'vuln vuln-5'
+import { audVer as audV } from './audit.ts';
+import { it as itA, expect as exA } from 'vitest';
+itA('W10: audVer reads <object>-<n> as a revision', () => {
+  exA(audV({ tags: ['vuln-5'], object: 'vuln' })).toBe('revision 5');
+  exA(audV({ tags: ['1.2.0-approved'], object: 'pay' })).toBe('1.2.0');
+  exA(audV({ tags: ['readiness-6'], object: 'readiness' })).toBe('revision 6');
+});
+
+// round 3 W10: a promotion that names its approval as its subject links it, and the approval links back
+import { sameDecision as sd } from './audit.ts';
+import { it as itW10, expect as expectW10 } from 'vitest';
+itW10('W10: a promotion and the approval it names are one decision, read from either side', () => {
+  const K = 'application/vnd.pacto.decision.v1+json';
+  const ap = { kind: K, digest: 'sha256:a', time: '2026-11-09T09:50:00Z' }, pr = { kind: K, digest: 'sha256:p', subject: 'sha256:a', time: '2026-11-09T10:00:00Z' };
+  const other = { kind: K, digest: 'sha256:o', subject: 'sha256:z', time: '2026-11-09T10:00:00Z' };
+  expectW10(sd(pr, [ap, pr, other]).map((x) => x.digest)).toEqual(['sha256:a']);
+  expectW10(sd(ap, [ap, pr, other]).map((x) => x.digest)).toEqual(['sha256:p']);
+});

@@ -32,7 +32,7 @@
 {/snippet}
 {#snippet dlg()}
   {#if mode === 'release'}
-    <h2 tabindex="-1">Release <span class="more">{kind}/{name}</span></h2>
+    <h2 tabindex="-1">Release <span class="more">{kind} {name}</span></h2>
     <p class="lede">You release it in Git: remove the annotations pacto.trianalab.io/gate and pacto.trianalab.io/delivery from {kind} {name}{namespace ? ` in ${namespace}` : ''} and merge the change.</p>
     <ol class="del-steps"><li>Remove the annotations in Git</li><li>The operator raises the release Operation</li><li>A person approves it in Delivery</li></ol>
     <p class="more">The release switches the source back to the one the adoption recorded. Pacto stops gating the object once the Operation completes.</p>

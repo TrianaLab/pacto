@@ -1,5 +1,6 @@
 // One signature vocabulary for every page (code-quality D5): only a verified signature is fine. Unsigned is unknown, a
 // signer nobody trusts is a warning, and a dangling referrer or a signature that does not match is an error.
+import { builderHref } from './doors.ts';
 export type Sig = [tone: string, word: string];
 export const SIG: Record<string, Sig> = {
   verified: ['ok', 'signature verified'], signed: ['ok', 'signed'],
@@ -49,6 +50,8 @@ export const SOURCE_MCP = 'pacto_block_plan (kind source), then pacto_block_publ
 export const UNSAVED = 'Unsaved changes';
 // The CI step a repository needs: one instruction for the repository page, Home and every agent prompt.
 export const CI_STEP = 'run pacto ci init in the repository to write the CI step';
+// the same step as page copy (W28, RC22): the command itself stays behind Ask an agent
+export const CI_STEP_SAID = "add Pacto's CI step to the repository (Ask an agent has the command)";
 // One entry per gate type on every surface (#600 M15l): keyed by the type a step draws, and the gate block types that draw
 // as one of them (approval as person, vulnerability as vuln, progressive as waves). short is the chip a step shows; name
 // is the gate's name in the Create a gate form, on the Build map and its list, in the gate panel, on a Stage and a service.
@@ -74,14 +77,14 @@ export type Door = 'service' | 'platform' | 'catalog';
 // lv: the levels a door opens, as [first, last] of BUILD_LEVELS (numbered from 1); none for the platform, apart from them.
 // Each card names every level it opens with that level's one line (cold test 13 C22), never a bare range.
 export const BUILD_DOORS: { id: Door; t: string; says: string; h: string; lv?: [number, number] }[] = [
-  { id: 'service', t: 'A service', says: 'Start a new service or change one: what it uses, its data, routes and certificates.', h: '#/build/service', lv: [1, 1] },
+  { id: 'service', t: 'A service', says: 'Start a new service or change one: what it uses, its data, routes and certificates.', h: builderHref(), lv: [1, 1] },
   { id: 'platform', t: 'The platform', says: 'Where services run and under which rules: environments, the order a version moves through them (its ladder), gates, data sources and agent permissions. It sits apart from the levels: each of them runs there.', h: '#/build/path' },
   { id: 'catalog', t: 'The catalog', says: 'What teams can use: offer what you built, save it as a golden path or add one from a reference. Go as deep as you need:', h: '#/build/catalog', lv: [2, 5] },
 ];
 // Where each create goal starts, and the door it belongs to: one start per goal, so no goal is reached two ways (the
 // goal-divergence test in arrives.test.ts holds every Build word, menu item and palette command to this table)
 export const BUILD_GOALS: Record<string, [door: Door, href: string]> = {
-  service: ['service', '#/build/service'],
+  service: ['service', builderHref()],
   environment: ['platform', '#/build/path?focus=new:env'], ladder: ['platform', NEW_LADDER], gate: ['platform', '#/build/path'],
   source: ['platform', '#/sources/connect?step=1'], cluster: ['platform', '#/sources/add-cluster'], agent: ['platform', '#/build/new?goal=agent&step=1'],
   offer: ['catalog', '#/build/new?goal=offer&step=1'], 'golden-path': ['catalog', '#/build/new?goal=golden-path&step=1'],
@@ -138,6 +141,10 @@ export const LEXICON = {
   // round 2 V38 (RC42): the terms the testers met with no explanation, each one record the screens and the glossary read
   applier: ['applier', 'The tool that applies a published change to a cluster, such as Argo CD or Flux.'],
   wal: ['WAL archive', "A database's record of every change, kept in its backup bucket, so a restore can return to any moment."],
+  // round 3 W29 (RC42): one name per setting and action, whatever word a person searches with
+  emergencyAccess: ['Emergency access', "Time-boxed elevated access with a reason, a person's approval and an automatic revoke."],
+  removeConnection: ['Remove connection', 'Take a connection between two blocks out of a service; neither block is deleted.'],
+  apiserver: ['cluster API', "The Kubernetes API of a cluster, which answers whether you may change something there."],
 } as const satisfies Record<string, readonly [string, string]>;
 
 // The words people search the glossary with that are not the lexicon's own (#600 M16 phase 3): each lands on the
@@ -148,7 +155,13 @@ export const ALIASES: Record<string, keyof typeof LEXICON> = {
   level: 'pactoMode', mode: 'pactoMode', inferred: 'foundRunning', unmanaged: 'foundRunning', consumer: 'usedBy', dependency: 'uses', caller: 'calledBy',
   unknown: 'cantTell', pause: 'freeze', resume: 'unfreeze',
   policy: 'gate', 'argo cd': 'applier', flux: 'applier', 'write-ahead log': 'wal', 'point in time': 'wal',
+  'break glass': 'emergencyAccess', breakglass: 'emergencyAccess', 'emergency': 'emergencyAccess', detach: 'removeConnection', disconnect: 'removeConnection',
+  apiserver: 'apiserver', 'api server': 'apiserver', 'advise': 'whoApproves', autonomous: 'whoApproves', 'autonomy gate': 'whoApproves',
 };
+
+// The synonyms a person may search with but no screen says (W29, RC42): each is an alias of the one glossary term above,
+// and glossary-copy.test.ts fails a component whose copy uses one, so one setting or action never has two names.
+export const SYNONYMS: readonly string[] = ['break glass', 'breakglass', 'break-glass', 'autonomy gate', 'detach', 'disconnect', 'apiserver', 'rung', 'release path', 'release check'];
 
 // The words the lexicon replaces (#600 M16 phase 2). platform-words.test.ts snapshots this list, so removing a ban shows
 // up in review, and e2e/lexicon.spec.ts fails a demo route that renders one.

@@ -100,7 +100,12 @@ type FieldDetail struct {
 	Deprecated  bool     `json:"deprecated,omitempty"`
 	Required    bool     `json:"required,omitempty"`
 	Binding     string   `json:"binding,omitempty"`
-	Reference   string   `json:"reference"`
+	// Owner and Tier are the field's x-pacto-owner (who sets it: platform
+	// or consumer) and x-pacto-tier (tunable, contract, sensitive-person),
+	// "" when its schema marks none (unified audit W25).
+	Owner     string `json:"owner,omitempty"`
+	Tier      string `json:"tier,omitempty"`
+	Reference string `json:"reference"`
 }
 
 // Page asks for one page from Cursor (the next a page answered), at most
@@ -313,6 +318,8 @@ func detailOf(path string, node map[string]any, required bool, ref string) Field
 	d.Enum, _ = node["enum"].([]any)
 	d.Description, _ = node["description"].(string)
 	d.Deprecated, _ = node["deprecated"].(bool)
+	d.Owner, _ = node["x-pacto-owner"].(string)
+	d.Tier, _ = node["x-pacto-tier"].(string)
 	if v, ok := number(node["minimum"]); ok {
 		d.Minimum = &v
 	}

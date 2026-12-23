@@ -19,7 +19,11 @@ export const fitTxt = (s0: unknown, px: number, cw = 7) => {
 export type Lines = string[] & { small?: boolean };
 // where a line may end at or before k: after the last space, dash, underscore, slash, dot or colon; -1 when the text has
 // no such place before k
-const lastBreak = (t: string, k: number) => { const c = Math.max(t.lastIndexOf(' ', k), ...['-', '_', '/', ':', '.'].map((x) => t.lastIndexOf(x, k - 1))); return c > 0 ? c : -1; };
+// audit r3 W31 (RC39): never inside a version: a dot between two digits (^1.2.0) and a dash before a prerelease are no
+// place to break, the iso plates' rule (iso/geo.ts tokensOf)
+const inVersion = (t: string, i: number) => (t[i] === '.' || t[i] === '-') && /\d/.test(t[i - 1] ?? '') && /[\dA-Za-z]/.test(t[i + 1] ?? '') && (t[i] === '.' ? /\d/.test(t[i + 1] ?? '') : /\d+\.\d+(\.\d+)?$/.test(t.slice(0, i)));
+const lastAt = (t: string, x: string, k: number) => { let i = t.lastIndexOf(x, k); while (i > 0 && inVersion(t, i)) i = t.lastIndexOf(x, i - 1); return i; };
+const lastBreak = (t: string, k: number) => { const c = Math.max(t.lastIndexOf(' ', k), ...['-', '_', '/', ':', '.'].map((x) => lastAt(t, x, k - 1))); return c > 0 ? c : -1; };
 export const wrapAt = (t: string, px: number, cw: number): Lines => {
   if (fitW(t, cw) <= px) return [t]; let k = t.length - 1; while (k > 1 && fitW(t.slice(0, k), cw) > px) k--;
   // a word that has no place to break stays whole, on one line with an ellipsis (the node's title keeps it all)

@@ -39,3 +39,34 @@ it('every button and link in the app has an accessible name', () => {
   const bad = files.flatMap((f) => unnamedControls(readFileSync(f, 'utf8')).map((c) => `${f.slice(process.cwd().length + 1)}: ${c}`));
   expect(bad).toEqual([]);
 });
+
+// RC40 (round 3, W32): a form field is named too: wrapped in its <label>, pointed at by a label's for=, or labelled by
+// aria-label, aria-labelledby or title. A placeholder is no name.
+export function unlabelledFields(src: string): string[] {
+  const s = strip(src, /<!--[\s\S]*?-->/g);
+  const fors = new Set([...s.matchAll(/\bfor="([^"{]+)"/g)].map((m) => m[1]));
+  const out: string[] = [];
+  for (const m of s.matchAll(/<(input|select|textarea)\b((?:[^>{]|\{[^}]*\})*)>/g)) {
+    const [, tag, attrs] = m;
+    if (/type="(?:hidden|submit|button|reset)"/.test(attrs) || /aria-label(ledby)?=|\btitle=|\{\.\.\./.test(attrs)) continue;
+    const id = attrs.match(/\bid="([^"{]+)"/)?.[1];
+    if (id && fors.has(id)) continue;
+    const before = s.slice(0, m.index);
+    if ((before.match(/<label\b/g) ?? []).length > (before.match(/<\/label>/g) ?? []).length) continue;
+    out.push(`<${tag}${attrs.slice(0, 100)}>`);
+  }
+  return out;
+}
+
+it('the field lint itself: a bare field fails, a labelled one passes', () => {
+  expect(unlabelledFields('<input placeholder="Search">')).toHaveLength(1);
+  expect(unlabelledFields('<label>Name <input></label><label for="q">Q</label><input id="q"><input aria-label="x"><input type="hidden">')).toEqual([]);
+});
+
+it('every form field in the app has an accessible name', () => {
+  const files: string[] = [];
+  const walk = (d: string) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (p.endsWith('.svelte')) files.push(p); } };
+  walk(`${process.cwd()}/src`);
+  const bad = files.flatMap((f) => unlabelledFields(readFileSync(f, 'utf8')).map((c) => `${f.slice(process.cwd().length + 1)}: ${c}`));
+  expect(bad).toEqual([]);
+});

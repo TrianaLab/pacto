@@ -62,12 +62,14 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(named(page, name)).toBeVisible({ timeout: 20_000 });
   });
 
+  // audit r3 W17 (RC09): the door carries the workload and its name; the builder reads the proposed owner and calls once
   test('[UC-SERVICE-BUILD] edge: U10 ?adopt= describes a found workload with its proposed owner and the services it calls', async ({ page }) => {
-    await open(page, `#/build/service?adopt=${encodeURIComponent('billing/deployment/legacy-billing')}&owner=payments&uses=${SVC}`);
+    await open(page, `#/build/service?adopt=${encodeURIComponent('shop/Deployment/legacy-billing')}&name=legacy-billing&declare=1`);
     await expect(named(page, 'legacy-billing')).toBeVisible({ timeout: 30_000 });
-    await expect(named(page, SVC)).toBeVisible();
-    await expect(view(page).locator('[data-cb-msg]')).toContainText(`calling ${SVC} as Pacto saw it`);
-    await expect(view(page).locator('[name="svc.owner"]')).toHaveValue('payments');
+    await expect(named(page, 'payments-service')).toBeVisible();
+    await expect(view(page).locator('[data-cb-msg]')).toContainText('calling payments-service');
+    await expect(view(page).locator('[data-cb-msg]')).toContainText('as Pacto saw it');
+    await expect(view(page).locator('[name="svc.owner"]')).toHaveValue('billing-ops');
   });
 
   test('[UC-SERVICE-BUILD] edge: r16 M3 the drawing\'s caption is never cut off, and a hover card closes once the pointer leaves the drawing', async ({ page }) => {

@@ -1,4 +1,4 @@
-# The detector jobs run.sh runs (92), one row per job: the code-btn precheck, the jobs of its list, the taint
+# The detector jobs run.sh runs (93), one row per job: the code-btn precheck, the jobs of its list, the taint
 # and CSP jobs of the data layer and the fleet view bench.
 #   class      generic     page-agnostic detectors over the route list
 #              data-bound  assert on named entities or figures of the demo (names.mjs)
@@ -767,6 +767,21 @@ jobs:
       chip and source end in the card, a used offering draws its squares (390, 1024, 1440)
     routes:
       - offerings
+  - job: r4-facts-figs
+    file: r4-facts-figs.mjs
+    class: data-bound
+    checks: >-
+      one registered figure shows one value per scope on every route, at demo size and at scale; the reader's Home badge
+      never follows the page's scope, lens or filters (round 3 W12 W08 W11)
+    routes:
+      - audit
+      - build
+      - delivery
+      - metrics
+      - offerings
+      - services
+      - sources
+      - teams
   - job: gate-dup
     file: gate-dup.mjs
     class: data-bound
@@ -787,6 +802,27 @@ jobs:
     class: generic
     checks: every button on every representative route does something, shard 1/2
     routes: REPS
+  - job: r4-build-labels-0
+    file: r4-build-labels.mjs
+    class: generic
+    checks: >-
+      on every route with a drawing, at 1440, 1280 and 390: no drawing label measured zero wide, no version split across
+      two lines of a label, no list of more than 50 rows without a pager or fold (unified audit round 3 W31, RC39), shard 0/2
+    routes: ROUTES
+  - job: r4-build-labels-1
+    file: r4-build-labels.mjs
+    class: generic
+    checks: >-
+      on every route with a drawing, at 1440, 1280 and 390: no drawing label measured zero wide, no version split across
+      two lines of a label, no list of more than 50 rows without a pager or fold (unified audit round 3 W31, RC39), shard 1/2
+    routes: ROUTES
+  - job: r4-act-viewonly
+    file: r4-act-viewonly.mjs
+    class: generic
+    checks: >-
+      signed in as Val (view only), no enabled primary control on any route publishes, approves, accepts, creates,
+      joins, signs, restores, backs up or requests (unified audit round 3 M2, RC02: may() disables what it denies)
+    routes: ROUTES
   - job: open-states-0
     file: open-states.mjs
     class: generic

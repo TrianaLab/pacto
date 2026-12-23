@@ -90,15 +90,17 @@ export function referenceChecks(c: Canvas, offs: readonly Off[]): Check[] {
 
 // ── the next step after publishing (r5 C2): delivering the version is what makes the service use its new blocks ──
 // cold test 13 C14: what a restore will allow comes from the one rule the recovery record reads (restoreAllows)
-export function afterPublish(o: { ver: string; envs: readonly string[]; svc: string; uses: readonly string[]; backup: boolean; bucket?: boolean }): string {
+// runsAs: the running workload a declare start adopts (audit r3 W17): it runs already, so publishing only describes it
+export function afterPublish(o: { ver: string; envs: readonly string[]; svc: string; uses: readonly string[]; backup: boolean; bucket?: boolean; runsAs?: string }): string {
   const then = [o.uses.length ? `${o.svc} uses ${andList([...o.uses])}` : '', o.backup ? 'backups start' : '', restoreAllows({ backup: o.backup, bucket: !!o.bucket })].filter(Boolean).join(', ');
+  if (o.runsAs && !o.envs.length) return `After publishing, ${o.svc} is described as it runs (${o.runsAs}); nothing restarts${then ? `, then ${then}` : ''}.`;
   // a service that runs nowhere yet says so, never "each environment" (cold test 11 C20)
   if (!o.envs.length) return `After publishing, ${o.svc} runs nowhere until you choose where; deliver ${o.ver} there${then ? `, then ${then}` : ''}.`;
   // the path to ship in order (cold test 14 C13): each environment's approval, one after the other
   return `After publishing, approve ${o.ver} into ${o.envs.join(', then ')}${then ? `; then ${then}` : ''}.`;
 }
 // the next step of a builder change: the blocks the service starts using once its new version is delivered
-export function nextSteps(c: Canvas, offs: readonly Off[], o: { ver: string; envs: readonly string[]; svc: string; me?: string }): Check[] {
+export function nextSteps(c: Canvas, offs: readonly Off[], o: { ver: string; envs: readonly string[]; svc: string; me?: string; runsAs?: string }): Check[] {
   const added = c.edges.filter((e) => !e.pub && e.kind === 'claim' && e.from === o.me).map((e) => node(c, e.to)).filter((n) => !!n);
   // every change that moves the version has the step, whatever it adds (minor 6, cold test 11: the route review had none)
   if (!o.ver) return [];

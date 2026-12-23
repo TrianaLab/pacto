@@ -222,7 +222,16 @@ func (s *Store) Close(ctx context.Context, id, state, by, ref string) error {
 	}
 	raw, _ := json.Marshal(blockdraft.Closed{ID: id, State: state, By: by, At: s.now().UTC(), Ref: ref}) // strings and a time; cannot fail
 	// ponytail: two closes racing leave the loser ErrTagTaken, said as is
-	return ocireferrer.PushWriteOnce(ctx, s.repo, ocireferrer.Build(ClosedType, ClosedType+"+json", raw, nil, nil), draftPrefix+id+closedSuffix)
+	if err := ocireferrer.PushWriteOnce(ctx, s.repo, ocireferrer.Build(ClosedType, ClosedType+"+json", raw, nil, nil), draftPrefix+id+closedSuffix); err != nil {
+		return err
+	}
+	// The closed draft's tags go now where the registry allows DELETE, the
+	// closure last, so a withdrawn draft leaves no tag behind (unified
+	// audit W27); a registry that refuses keeps the closure, which says so.
+	if sc, err := s.scan(ctx); err == nil {
+		s.collect(ctx, sc)
+	}
+	return nil
 }
 
 func (s *Store) ttl() time.Duration {

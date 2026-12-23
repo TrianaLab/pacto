@@ -24,7 +24,8 @@
   import { api } from '../../../lib/api.ts';
   import { reasonWords } from '../../data/api/vulns.ts';
   import { zoomUnder, zoomOutKey, SRC_GROUPS, srcModel, srcAgg, srcConnected, srcTitle, srcSt, ago, type SrcKind } from './ops.ts';
-  import { srcGap } from '../../data/api/ops.ts';
+  import { srcGap, foundClusters, clusterMembers } from '../../data/api/ops.ts';
+  import { foundOf } from '../../data/api/sources.ts';
   import SrcRepos from './SrcRepos.svelte';
   import type { readSources, readEvidence } from '../../data/api/ops.ts';
   import type { Route } from '../../router.ts';
@@ -47,14 +48,16 @@
   const byId = $derived(Object.fromEntries(K.map((k) => [k.id, k])));
   const conn = $derived(srcConnected(K));
   const CL = $derived(src.clusters);
-  const members = $derived((CL?.clusters ?? []).filter((c) => c.state !== 'removed'));
+  const members = $derived(clusterMembers(CL));
   const clName = (c: { name?: string; uid: string }) => c.name || c.uid;
   // a member reads live only while its channel to the hub is up (the fleet's cluster link); a fresh snapshot alone is not
   const chan = (uid: string) => (src.providers.meta.clusters ?? []).find((x) => x.id === uid)?.link?.channel;
   const clSub = (c: (typeof members)[number]) => (c.state === 'pending' ? 'pending approval' : c.status !== 'available' ? `member · ${c.status || 'Unknown'}` : chan(c.uid) === 'live' ? 'member · live' : 'member · no live channel');
   // an old ?approve=<name> link opens that member's zoom, where its one lifecycle is (MemberActs)
   $effect(() => { const a = p.get('approve'); if (a) location.replace(wq('#/sources', { approve: '', focus: 'src:cl:' + a })); });
-  const cands = $derived((CL?.candidates ?? []).filter((c) => c.match === 'unmatched'));
+  const cands = $derived(foundClusters(CL));
+  // W35 RC37: each found cluster once, with its one home and verb (data/api/sources.ts foundOf)
+  const found = $derived(foundOf(CL));
   // a federated installation's name, without the source kind its instance carries
   const fedName = (n: string) => n.replace(/^pacto-installation:/, '');
   const name = (x: string) => (x === 'core' ? 'Pacto' : x.startsWith('cl:') ? x.slice(3) : x.startsWith('fed:') ? x.slice(4) : byId[x]?.t || x);
@@ -138,7 +141,7 @@
       <h2 class="h4 mt-ch" id="mtc-h" tabindex="-1">{srcTitle(k)} <span class="more">{k.g}</span></h2>
       <p class="src-st"><Sw status={A.n ? A.worst : 'unknown'} word={A.text || 'not connected'} />{#if A.read}{' · '}newest read {ago(A.read)}{/if}</p>
         {#if ['argocd', 'flux', 'crossplane', 'backstage', 'cloud'].includes(k.id)}<p class="more" data-srcset={k.id}>Pacto's controller reads it while its switch in Settings is on. <a href="#/settings?open=integrations">Integrations in Settings</a></p>{/if}
-        {#if k.id === 'ci'}<p class="more" data-srcset="ci">A repository writes its CI step with <span class="mono">pacto ci init</span>; the publishers Pacto trusts for blocks and producers are Settings values. <a href="#/settings?q=publishers">Trusted publishers in Settings</a></p>{/if}
+        {#if k.id === 'ci'}<p class="more" data-srcset="ci">A repository writes its CI step with Pacto's CI init command (Ask an agent has it); the publishers Pacto trusts for blocks and producers are Settings values. <a href="#/settings?q=publishers">Trusted publishers in Settings</a></p>{/if}
         {#if k.id === 'oci'}<p class="more">Evidence is stored here as referrers; pacto-evidence receives and verifies it and keeps nothing itself. <a href="#/audit">Open the audit log</a></p>{/if}
         <h3 class="h4">Instances <span class="more">{A.n}{A.text ? ` · ${A.text}` : ''}</span></h3>
         {#if A.n}{@const H = instHits(k)}{#if A.n > 6}<label class="fld src-q"><span>Find an instance</span><input type="search" data-srcq="1" autocomplete="off" spellcheck="false" aria-describedby="src-qn" bind:value={iq}></label>{/if}<ul class="rows src-insts">{#each H.slice(0, 6) as x, i (x.n + i)}{@const s = srcSt(x.st, x.miss)}<li class="src-i" data-i={i}><span class="t1">{#if x.src}<a href="#/sources/{encodeURIComponent(x.src)}"><b>{x.n}</b></a>{:else}<b>{x.n}</b>{/if}{#if x.ep}{' '}<span class="mono more">{x.ep}</span>{/if}</span><span class="more"><span title={x.why}>covers {x.scope.join(', ')}</span> · <Sw status={s[0]} word={s[1]} />{#if x.prov}{' · '}{x.prov}{/if}{#if x.read}{' · '}last read {ago(x.read)}{/if}</span>{#if x.src}{@const ed = editOf(x.src)}<span class="actions">{#if ed}<a class="btn sm" href={ed}>Fix</a>{/if}<DelMenu items={[delOf(x.src)]} sm /></span>{/if}</li>{/each}</ul>{#if A.n > 6}<p class="more" id="src-qn" role="status">{H.length > 6 ? `+${H.length - 6} more; narrow the search` : `${plural(H.length, 'instance')}${iq.trim() ? ` match "${iq.trim()}"` : ''}`}</p>{/if}{:else}<p class="more">None connected yet. Connect one and Pacto reads {k.g} from it.</p>{/if}
@@ -156,7 +159,7 @@
 <PendingDrafts page="#/sources" />
 <Tabs items={[['Sources', wq('#/sources', { lens: '', focus: '' }), conn, 'sources'], ['Clusters', wq('#/sources/clusters', { lens: '', focus: '' }), CL ? members.length + 1 : null, 'clusters'], ['Repositories', wq('#/sources/repositories', { lens: '', focus: '' }), null, 'repositories'], ['Touched by Pacto', wq('#/sources', { lens: 'touched', focus: '' }), touchedN ? touchedN.m + touchedN.o : null, 'touched']]} cur={lens} />{#if counting}<span class="vh" role="status" aria-busy="true">Pacto is counting what it touches</span>{/if}
 <!-- one suggestion: the first cluster Pacto found, and the rest counted in Add a cluster's list -->
-{#if lens === 'sources' && cands.length}{@const c = cands[0]}<p class="callout info src-sug"><span>Pacto found cluster {c.displayName || c.name} in {c.source}{c.reason ? `: ${c.reason}` : ''}.{#if cands.length > 1}{' '}<a href="#/sources/add-cluster">{plural(cands.length - 1, 'more cluster')} found</a>{/if}</span> <a class="btn sm" href={wq('#/sources/add-cluster', { cl: c.displayName || c.name, from: c.source === 'flux' ? 'flux' : '' })}>Connect it</a></p>{/if}
+{#if lens === 'sources' && cands.length}{@const c = cands[0]}<p class="callout info src-sug"><span>Pacto found cluster {c.displayName || c.name} in {c.source}{c.reason ? `: ${c.reason}` : ''}.{#if cands.length > 1}{' '}<a href="#/sources/add-cluster">{plural(cands.length - 1, 'more cluster')} found</a>{/if}</span> <a class="btn sm" href={found[0]?.home} data-found-home="cluster:{c.displayName || c.name}">{found[0]?.verb ?? 'Join'} {c.displayName || c.name}</a></p>{/if}
 {#if lens === 'clusters'}<section class="sec" id="src-clusters" aria-labelledby="scl-h"><h2 class="h4" id="scl-h">Clusters <span class="more">{CL ? plural(members.length + 1, 'cluster') : 'unknown'}</span></h2><p class="actions"><a class="btn" href="#/sources/add-cluster">Add a cluster</a></p>{#if CL}<ul class="rows" aria-label="Clusters"><li><a class="t1" href={detailHref('cl', CL.hub.name || 'hub')}><bdi>{CL.hub.name || 'hub'}</bdi></a><span class="s">control plane: runs Pacto itself</span></li>{#each members as c (c.uid)}<li><a class="t1" href={detailHref('cl', clName(c))}><bdi>{clName(c)}</bdi></a><span class="s">{clSub(c)}{(c.environments ?? []).filter((e) => e.name).length ? ` · ${(c.environments ?? []).map((e) => e.name).filter(Boolean).join(', ')}` : ''}</span></li>{/each}</ul>{:else}<p class="more">This Pacto reads no cluster joins, so which clusters belong to the fleet is unknown.</p>{/if}</section>
 {:else if lens === 'repositories'}<SrcRepos hash={route.path + '?' + p.toString()} />
 {:else if f}<nav class="mt-crumb src-crumb" aria-label="Map focus"><a href={wq('#/sources', { focus: '' })}>Pacto</a> <span aria-hidden="true">›</span> <span aria-current="page">{name(f)}</span></nav><div class="mt-wrap zoomed src-zoom"><div class="mt-zoomc">{@render map(true)}{@render card()}</div></div>{:else}{@render map(false)}{/if}

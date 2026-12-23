@@ -1,5 +1,6 @@
 // Home's data (#600, phase M4): the getters the Home, feed and drill builders read, filled from the generated SDK
 // and cached per fleet snapshot. A figure the host does not answer stays unknown; nothing is seeded.
+import type { write } from '../write.ts';
 import { api, type ApiError, type ProductAttentionList, type ProductOverview } from '../../../lib/api.ts';
 import { actions, openAct } from '../../kit/acting.ts';
 import type { Problem, ActionPlan } from '../../kit/prompts.ts';
@@ -10,13 +11,15 @@ import { cached, soft } from '../core.ts';
 import { readTeams, readClusters, readEnvironments } from './fleet.ts';
 import { resolve } from './entity.ts';
 import { frame } from '../frame.svelte.ts';
-import { SCOPE, scope, showParam, ownerKey, onShowPage, showTeams } from '../../kit/scope.ts';
+import { SCOPE, scope, showParam, ownerKey, ownTeam, onShowPage, showTeams } from '../../kit/scope.ts';
 import { teamLabel } from '../attention.svelte.ts';
 import { fmt, plural, complianceTone, detailHref, addDataHref } from '../../kit/kit.ts';
 import { appHref } from '../../router.ts';
 import type { components } from '../../../lib/generated/schema';
 import { DIM, itemPk, itemHref, svcOf } from './findings.ts';
 import { sevOf } from '../verdict.ts';
+import { resolvedStatus, runsSaid } from '../status.ts';
+import { stageStateOf } from '../stageOps.ts';
 export { DIM, itemPk } from './findings.ts';
 
 // The entity pages of the dashboard's scheme: the API's /fleet/<kind>/<key> hrefs land on #/<kind>/<key>, as REDIRECTS would.
@@ -26,7 +29,7 @@ export { DIM, itemPk } from './findings.ts';
 export function scopeQuery(): { scope?: 'me' | 'teams' | 'fleet'; teams?: string } {
   const s = SCOPE.get();
   if (s === 'fleet') return {};
-  if (s === 'me') return { scope: 'teams', teams: ownerKey(scope.teams[0]) };
+  if (s === 'me') return { scope: 'teams', teams: ownTeam() };
   const teams = showParam().split(',').filter((t) => t && !t.startsWith('inst:'));
   return teams.length ? { scope: 'teams', teams: teams.map(ownerKey).join(',') } : scope.teams.length ? { scope: 'teams' } : {};
 }
@@ -35,7 +38,13 @@ export function scopeQuery(): { scope?: 'me' | 'teams' | 'fleet'; teams?: string
 // for the reader's team, so the Home badge reads the same number wherever the reader is.
 export function attScope(): [ReturnType<typeof scopeQuery>, string] {
   if (onShowPage()) return [scopeQuery(), SCOPE.get() === 'fleet' ? 'all teams' : teamLabel(showTeams())];
-  return scope.teams.length ? [{ scope: 'teams', teams: ownerKey(scope.teams[0]) }, teamLabel(scope.teams.slice(0, 1))] : [{}, 'all teams'];
+  return ownScope();
+}
+// ownScope: the reader's own scope, whatever the page shows (W11 RC32): the Home badge counts it and never reads a page's
+// Showing, lens or filters
+export function ownScope(): [ReturnType<typeof scopeQuery>, string] {
+  const t = ownTeam();
+  return t ? [{ scope: 'teams', teams: t }, teamLabel(scope.teams.slice(0, 1))] : [{}, 'all teams'];
 }
 
 // ── Home's sections ──
@@ -151,7 +160,7 @@ export async function homeExtra(asOf: string, full = false): Promise<HomeExtra> 
       decisions: (inf.decisions ?? []).map(decisionOf(stageOf)),
     },
     wins: stats && winsOf(stats.totals),
-    externals: ext && { total: ext.total, rows: (ext.entities ?? []).map((e) => ({ key: e.key, label: e.label, href: appHref(e.href), consumers: e.consumers ?? 0, owner: e.owner ?? '', unclaimed: !!e.unclaimed || !e.owner })) },
+    externals: ext && { total: ext.total, rows: (ext.entities ?? []).map((e) => ({ key: e.key, label: e.label, href: appHref(e.href), consumers: e.consumers ?? 0, owner: e.owner ?? '', unclaimed: !!e.unclaimed })) },
     teams: owners ?? [],
     clusters: cl ? { hub: cl.hub?.name ?? '', members: (cl.clusters ?? []).length, pending: cl.canApprove ? (cl.clusters ?? []).filter((c) => c.state === 'pending').map((c) => c.name || c.uid)[0] ?? '' : '' } : null,
     done: aud && (aud.events ?? []).map((e) => ({ t: [e.action || e.kind, e.object].filter(Boolean).join(' '), at: e.time })),
@@ -302,8 +311,10 @@ export const paletteItem = (e: Ref): PaletteItem => {
   const k = e.kind === 'service' && e.template ? 'Golden path' : e.kind === 'service' && e.declaration === 'inferred' ? 'Inferred service' : PAL_K[e.kind] ?? 'Service';
   // a published service no target reports yet says so (cold test 2, B3): it is found the moment it is published. Cold test
   // 14 C10: in the words the service page uses for the same fact, since a Stage may deliver it while no target reports it
+  // round 3 W06 (RC06): the fleet's target count is what targets report, never whether a Stage delivered it, so the words
+  // come from the resolved status (data/status.ts) and say only that no target reports where it runs
   const undelivered = k === 'Service' && e.kind === 'service' && !e.targets;
-  return { k, t: e.label, s: [e.owner, e.domain].filter(Boolean).join(' · '), state: undelivered ? 'no target reports it yet' : undefined, h: PAL_PAGE[k] ? detailHref(PAL_PAGE[k], e.label) : appHref(e.href), mine: !!e.owner && scope.teams.includes(e.owner) };
+  return { k, t: e.label, s: [e.owner, e.domain].filter(Boolean).join(' · '), state: undelivered ? runsSaid([resolvedStatus({ env: '', observed: null })]) : undefined, h: PAL_PAGE[k] ? detailHref(PAL_PAGE[k], e.label) : appHref(e.href), mine: !!e.owner && scope.teams.includes(e.owner) };
 };
 let palT: ReturnType<typeof setTimeout> | undefined;
 let palSeq = 0;
@@ -368,8 +379,9 @@ export function installPalette(wait = 200) {
       let failed = false;
       try {
         // a restore search names its service besides the verb: "restore payments-webhooks" looks for payments-webhooks
-        const [{ asksRestore, restoreTarget, svcCommands, offCommands }] = await Promise.all([palMod(), base]);
-        const restore = asksRestore(s), ft = restore ? restoreTarget(s) : s;
+        const [{ asksRestore, searchWords, svcCommands, offCommands }] = await Promise.all([palMod(), base]);
+        // the words that name an object (W20): never the verb or the kind word typed beside it
+        const restore = asksRestore(s), ft = searchWords(s), asksOp = !restore && ft !== s.trim();
         const [raw, stages, advs, places] = s.length < 2 ? [[], [], [], []] : await Promise.all([ft.length < 2 ? [] : api.fleetEntities({ text: ft, kinds: ['service', 'external', 'owner', 'domain', 'offering', 'interface', 'adapter'], limit: 40 }).then((r) => r.entities ?? []).catch(() => { failed = true; return []; }), stageItems(s), advisoryItems(s), placeItems(s)]);
         const ents = raw.map(paletteItem);
         // the service page you are on, and each service the search names, bring their commands (Change, Add a database, …)
@@ -378,11 +390,14 @@ export function installPalette(wait = 200) {
         const here = at && (await resolve('service', decodeURIComponent(at)).catch(() => null)) ? at : undefined;
         // (a named service only when the search names exactly one, so its commands never crowd out the other results)
         const svcHits = ents.filter((e) => e.k === 'Service').map((e) => e.t), exact = svcHits.filter((t) => t === ft);
-        const named = [...new Set([...(here ? [decodeURIComponent(here)] : []), ...(exact.length ? exact : svcHits.length === 1 ? svcHits : [])])];
+        const named = [...new Set([...(here ? [decodeURIComponent(here)] : []), ...(exact.length ? exact : svcHits.length === 1 || asksOp ? svcHits.slice(0, 3) : [])])];
         // only a service the person may change brings Change and Add (cold test 4 M11): its owner as the search read it
         const owners = new Map(raw.filter((e) => e.kind === 'service').map((e) => [e.label, e.owner ?? ''] as const));
         const ownerOf = async (n: string) => owners.get(n) ?? (await api.fleetEntities({ kinds: ['service'], name: n, limit: 1 }).catch(() => null))?.entities?.[0]?.owner ?? '';
         const may = new Map(await Promise.all(named.map(async (n) => [n, canChange(await ownerOf(n))] as const)));
+        // each named service's Stage as stageOps reads it, so only the operations that apply now are offered (W21 RC11):
+        // its prod-tier Stage, else its one Stage
+        const stageOf = new Map(await Promise.all(named.map(async (n) => [n, await readEnvironments({ service: n }).then((e) => { const m = (e.environments ?? []).filter((x) => x.service === n); const t = e.environmentTiers ?? {}; return stageStateOf(m.find((x) => t[x.environment] === 'prod') ?? (m.length === 1 ? m[0] : null)); }, () => null)] as const)));
         // and their data stores' backup commands (Restore, Backups, Add a backup); a search that asks to restore with no
         // service named lists the boxes a backup covers (cold test 2, B4)
         // databox.ts loads with the first search that needs it, outside the first load
@@ -400,7 +415,7 @@ export function installPalette(wait = 200) {
           : { k: 'Action', t: may.get(n) ? `Restore ${n}: add data first` : `Restore ${n}: it has no database yet`, h: may.get(n) ? addDataHref(n) : detailHref('svc', n), s: 'restore needs a database that is published and delivered' })) : [];
         // an offering the search names exactly, or the one it finds, brings its Change the adapter (cold test 11 m10)
         const offHits = ents.filter((e) => e.k === 'Offering').map((e) => e.t), offNamed = offHits.filter((t) => t === ft).length ? offHits.filter((t) => t === ft) : offHits.length === 1 ? offHits : [];
-        const hits = [...noData, ...named.flatMap((n) => svcCommands(n, may.get(n) ?? false)), ...offNamed.flatMap(offCommands), ...boxCmds, ...ents, ...stages, ...advs, ...places];
+        const hits = [...noData, ...named.flatMap((n) => svcCommands(n, may.get(n) ?? false, stageOf.get(n))), ...offNamed.flatMap(offCommands), ...boxCmds, ...ents, ...stages, ...advs, ...places];
         if (seq !== palSeq) return;
         palette.items = palette.items.filter((x) => !x.kw?.startsWith('search:')).concat(hits.map((h) => ({ ...h, kw: 'search:' + s })));
       } catch { failed = true; } finally { if (seq === palSeq) { palette.pending = false; palette.failed = failed; } }
@@ -438,10 +453,12 @@ export async function acceptConfirm(id: string): Promise<{ receipt?: string; sai
   // every publish asks for a fresh sign-in first (data/freshSignIn.ts)
   const m = await import('../freshSignIn.ts');
   if (!(await m.freshSignIn([p], 'this acceptance'))) return { said: m.NOT_SIGNED };
-  let a: Awaited<ReturnType<typeof api.fleetAcceptExecute>>;
-  try { a = await api.fleetAcceptExecute({ serviceKey: `service:${svc}`, intentDigest, mode: 'sign' }); } catch (e) { throw new Error(await refusalText(e as ApiError)); }
+  let w: Awaited<ReturnType<typeof write<'fleetAcceptExecute'>>>;
+  // the one write path (data/write.ts) reads the accepted revision back before the receipt says it
+  try { w = await (await import('../write.ts')).write('fleetAcceptExecute', { serviceKey: `service:${svc}`, intentDigest, mode: 'sign' }); } catch (e) { throw new Error(await refusalText(e as ApiError)); }
+  const a = w.result;
   if (a.refusal) throw new Error(await refusalText(a.refusal as never));
-  return { receipt: a.record ? signedSaid(actor().name) : a.state };
+  return { receipt: a.record ? (w.visible ? signedSaid(actor().name) : `${signedSaid(actor().name)} Pacto does not read it back yet: it shows on ${svc} on the next snapshot.`) : a.state };
 }
 // installAccept chains Accept range in front of whatever plans the other actions (delivery decisions and so on)
 // A decision's id (approve:<namespace>/<name>) is planned by Delivery's data layer; on a page that has not loaded it yet

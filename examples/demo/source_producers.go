@@ -46,7 +46,7 @@ func makerDigest(s string) string {
 func demoProducerBlock(name, version, doc string) block.Block {
 	return block.Block{Ref: block.Ref{Repo: producer.Repository(demoProducerRegistry, name), Version: version, Digest: makerDigest(name + " declaration " + version)},
 		Kind: block.KindProducer, Name: name, Files: map[string][]byte{producer.File: []byte(doc)},
-		Provenance: block.Provenance{Signer: "oidc:alice@northwind.example"}}
+		Provenance: block.Provenance{Signer: "oidc:alice@example.com"}}
 }
 
 func demoProducerBlocks() []block.Block {
@@ -72,7 +72,7 @@ func demoPostgresOffering(producers []block.Block) block.Block {
 		Requires: []block.Requirement{
 			{Kind: block.RequirementProducer, Name: story.Prod, Ref: aws, Environments: []string{story.Prod}},
 			{Kind: block.RequirementProducer, Name: story.Test, Ref: cnpg, Environments: []string{story.Test}}},
-		Provenance: block.Provenance{Signer: "oidc:alice@northwind.example"}}
+		Provenance: block.Provenance{Signer: "oidc:alice@example.com"}}
 }
 
 // producerBlocks is the tab's block registry: the producers, then postgresql,

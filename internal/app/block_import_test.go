@@ -702,11 +702,12 @@ func TestImportPublishWritesNothingHalf(t *testing.T) {
 
 // TestImportGradesAgainstTheCopy: importing a newer version over a copy
 // grades the change against it; an artifact that is no bundle is refused
-// once its signer is judged, and an unreachable registry is unreadable.
+// once its signer is judged (BlockUndecodable), and an unreachable registry
+// is unreadable.
 func TestImportGradesAgainstTheCopy(t *testing.T) {
 	e := newImportEnv(t)
 	pkg := block.Ref{Repo: e.host + "/vendor/catalog/pkg-postgresql", Digest: e.pkg}
-	if _, err := e.svc.BlockKernel().PlanChange(e.ctx(t), e.change(pkg, "")); !isRefusal(err, refusal.RegistryUnreadable) {
+	if _, err := e.svc.BlockKernel().PlanChange(e.ctx(t), e.change(pkg, "")); !isRefusal(err, refusal.BlockUndecodable) { // read, and no bundle (W23)
 		t.Fatal(err)
 	}
 	if _, err := e.svc.BlockKernel().PlanChange(e.ctx(t), e.change(block.Ref{Repo: "127.0.0.1:1/x", Version: "1.0.0"}, "")); !isRefusal(err, refusal.RegistryUnreadable) {

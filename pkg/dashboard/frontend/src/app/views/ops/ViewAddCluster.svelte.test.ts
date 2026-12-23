@@ -1,0 +1,57 @@
+// unified audit round 1, U42 (RC37): Add a cluster lists each cluster once, and every command it shows is complete:
+// for every member state and every typed name, no command a person may copy carries a <placeholder>.
+import { it, expect, afterEach } from 'vitest';
+import { mount, unmount, flushSync } from 'svelte';
+import ViewAddCluster from './ViewAddCluster.svelte';
+import { route } from '../../router.ts';
+import { session } from '../../../lib/session.svelte.ts';
+import type { Route } from '../../router.ts';
+
+let app: ReturnType<typeof mount> | undefined;
+afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
+const at = (h: string) => { location.hash = h; return (route(h) as { route: Route }).route; };
+const srcOf = (members: object[]) => ({ providers: { meta: { clusters: [] } }, clusters: { hub: { name: 'hub' }, repository: 'reg.example/pacto-targets', clusters: members, candidates: [{ name: 'ap-dev', displayName: 'ap-dev', source: 'argocd', match: 'unmatched' }, { name: 'eu-qa', source: 'flux', match: 'unmatched' }] } }) as never;
+
+for (const [state, members] of [['none', []], ['pending', [{ uid: 'u-1', name: 'ap-dev', state: 'pending', keyID: 'abc' }]], ['joined', [{ uid: 'u-1', name: 'ap-dev', state: 'approved', status: 'available' }]]] as const) {
+  for (const h of ['#/sources/add-cluster', '#/sources/add-cluster?how=found&cl=ap-dev', '#/sources/add-cluster?nm=eu-staging']) {
+    it(`${state} at ${h}`, () => {
+      session.loaded = true;
+      app = mount(ViewAddCluster, { target: document.body, props: { src: srcOf([...members]), install: { argocd: null, flux: null }, route: at(h) } });
+      flushSync();
+      for (const pre of document.querySelectorAll('pre.code')) expect(pre.textContent, pre.getAttribute('aria-label') ?? '').not.toMatch(/<[a-z][\w-]*>/i);
+      const found = [...document.querySelectorAll('#ac-a ~ ul li .t1')].map((x) => x.textContent);
+      expect(found.includes('ap-dev')).toBe(state === 'none');
+      if (state === 'pending' && h.includes('cl=ap-dev')) expect(document.querySelector('[aria-label="Approve command"]')!.textContent).toBe('pacto cluster approve u-1 --key sha256:abc --name ap-dev --registry reg.example');
+    });
+  }
+}
+
+// round 3 W04/W05 (RC05, RC52): one validation result drives Copy and I ran it; nothing is prefilled; a name that arrives
+// by the address replaces what was typed; a view-only person sees Approve off with its reason
+it('W04: Copy is off with the missing field named while the name is empty or invalid, and on once it holds', () => {
+  session.loaded = true;
+  app = mount(ViewAddCluster, { target: document.body, props: { src: srcOf([]), install: { argocd: null, flux: null }, route: at('#/sources/add-cluster') } });
+  flushSync();
+  const inp = document.querySelector<HTMLInputElement>('[data-f="nm"]')!;
+  const copy = () => document.querySelector<HTMLButtonElement>('[data-copy-install]')!;
+  expect(inp.value).toBe('');
+  expect(inp.placeholder).toBe('eu-staging');
+  expect(copy().disabled).toBe(true);
+  expect(document.getElementById(copy().getAttribute('aria-describedby')!)?.textContent).toBe('Give it a cluster name.');
+  for (const [val, ok] of [['Payments Asia_1', false], ['payments-asia-1', true]] as const) {
+    inp.value = val; inp.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
+    expect(copy().disabled, val).toBe(!ok);
+    if (ok) expect(document.querySelector('[aria-label="Member install command"]')!.textContent).toContain('--kube-context payments-asia-1 --namespace');
+  }
+});
+it('W05: a name arriving by a hash change replaces the typed one', () => {
+  session.loaded = true;
+  const props = $state({ src: srcOf([]), install: { argocd: null, flux: null }, route: at('#/sources/add-cluster') });
+  app = mount(ViewAddCluster, { target: document.body, props });
+  flushSync();
+  const inp = document.querySelector<HTMLInputElement>('[data-f="nm"]')!;
+  inp.value = 'typed-one'; inp.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
+  props.route = at('#/sources/add-cluster?nm=from-link');
+  flushSync();
+  expect(document.querySelector<HTMLInputElement>('[data-f="nm"]')!.value).toBe('from-link');
+});

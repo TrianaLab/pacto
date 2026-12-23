@@ -6,7 +6,7 @@
   import { untrack } from 'svelte';
   import { live } from '../lib/live.svelte.ts';
   import type { Component } from 'svelte';
-  import type { Resolved } from './router.ts';
+  import type { Resolved, Missing } from './router.ts';
   import { titleFromPage } from './ui.svelte.ts';
   // Page not found is its own chunk (with PageHeader): the first load carries only what every page needs
   const NotYet = () => import('./NotYet.svelte');
@@ -18,16 +18,23 @@
   import LoadError from './kit/LoadError.svelte';
   import type { Failure } from './data/errors.ts';
   import { scopeReady } from './data/frame.svelte.ts';
-  import { unknownParams, without } from './data/urlParams.ts';
+  import { unknownParams, without, newRead, refusedParams, refuseParam } from './data/urlParams.ts';
+  import { badValues } from './router.ts';
+  import { human } from './kit/human.ts';
 
   let { res }: { res: Resolved } = $props();
   // the address's parameters this page did not read, said once it has drawn and settled (U26, RC24): never applied silently
   let ignored = $state<string[]>([]);
-  $effect(() => { void shown; void res; ignored = []; const h = location.hash; const t = setTimeout(() => { if (location.hash === h) ignored = unknownParams(h); }, 1500); return () => clearTimeout(t); });
+  // and the values it read but could not use (refuseParam: ?metric=bogus), each with what the page did instead
+  let refused = $state<[string, string][]>([]);
+  $effect(() => { void shown; void res; ignored = []; refused = []; const h = location.hash; const t = setTimeout(() => { if (location.hash === h) { ignored = unknownParams(h); refused = refusedParams(); } }, 1500); return () => clearTimeout(t); });
 
   // the view of the area's first page whose match holds; none: nothing at this address
   let view = $state<Component<any> | null>(null);
   let pageProps = $state<Record<string, unknown>>({});
+  // the object the address names that the read did not find (the page's missing check): the one NotFound draws it
+  let gone = $state<Missing | null>(null);
+  const NotFound = () => import('./kit/NotFound.svelte');
   // a failed read is one plain sentence with its real cause and one action (kit/LoadError.svelte, U25)
   let error = $state<Failure | null>(null);
   // the key of the address drawn; null until the first page is (Home's key is '')
@@ -46,17 +53,24 @@
     if (running === r.key) { queued = r; return; }
     running = r.key;
     queued = null;
+    // a new page keeps its own record of the parameters it reads (RC52)
+    newRead(r.key !== shown);
     const my = ++seq;
     busy(true);
     try {
       const { pages } = await r.load();
       await scopeReady;
       const pg = pages.find((x) => x.match(r.route));
+      // a value the page does not take is said once, never applied silently (W05, RC52)
+      for (const [k, ok] of badValues(pg?.values, r.route.query)) refuseParam(k, `it takes ${ok.split(', ').map((x) => human(x)).join(', ')}, so the page shows its default`);
       const p = pg?.load ? await pg.load(r.route) : {};
       const v = pg?.view ?? (await NotYet()).default;
+      const miss = pg?.missing?.(p, r.route) ?? null;
+      if (miss) await NotFound();
       if (my !== seq) return;
       view = v;
       pageProps = p;
+      gone = miss;
       error = null;
       shown = r.key;
       chunkOk();
@@ -109,18 +123,22 @@
 {#if res.kind === 'missing'}
   {#await NotYet() then M}<M.default />{/await}
 {:else if res.kind === 'area' && shown !== res.key && !res.route.seg.length}
-  <HomeSkel {retry} />
+  {#key res.key}<HomeSkel {retry} />{/key}
 {:else if res.kind === 'area' && shown !== res.key}
-  <div class="page-loading" data-page-loading><Waiting say="Loading this page…" {retry} /></div>
+  <!-- keyed by the page: its elapsed seconds and its load bound start again on each page (W08), never carried across routes -->
+  {#key res.key}<div class="page-loading" data-page-loading><Waiting say="Loading this page…" {retry} /></div>{/key}
 {:else if res.kind === 'area' && shown === res.key}
   {#if error}
     <div class="empty" data-page-error><b>This page could not load.</b><LoadError f={error} {retry} /></div>
+  {:else if gone}
+    {#await NotFound() then N}<N.default kind={gone.kind} name={gone.name} back={gone.back} add={gone.add} />{/await}
   {:else if view}
     {@const View = view}
     <!-- the way back of the one drill-down pattern, above whichever page a figure, an event or a count opened; its
          chunk loads only when the address carries a way back, so it never weighs on the first load -->
     {#if res.route.query.has('from')}{#await import('./kit/DrillBack.svelte') then D}<D.default query={res.route.query} />{/await}{/if}
     {#if ignored.length}<p class="callout info" role="note" data-unknown-params={ignored.join(',')}>This address names {ignored.join(', ')}, which this page does not read, so Pacto ignored {ignored.length === 1 ? 'it' : 'them'}. <a href={without(location.hash, ignored)}>Open the page without {ignored.length === 1 ? 'it' : 'them'}</a></p>{/if}
+    {#each refused as [k, why] (k)}<p class="callout info" role="note" data-refused-param={k}>This address asks for {k} {new URLSearchParams(location.hash.split('?')[1] ?? '').get(k) ?? ''}, which Pacto does not know here: {why}. <a href={without(location.hash, [k])}>Open the page without it</a></p>{/each}
     {#key res.key}<View {...pageProps} route={res.route} />{/key}
   {/if}
 {/if}

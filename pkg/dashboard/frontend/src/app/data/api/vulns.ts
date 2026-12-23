@@ -15,9 +15,12 @@ import { plural } from '../../kit/kit.ts';
 const REASON_WORDS: Record<string, string> = { noSbom: 'no SBOM', notScanned: 'not scanned', scanTooOld: 'scan too old', evidenceUnsigned: 'evidence unsigned', evidenceUnreadable: 'evidence unreadable', sbomTooLarge: 'SBOM too large', versionUnreadable: 'version unreadable', indexIncomplete: 'index incomplete' };
 export const reasonWords = (r?: string | null) => (r ? REASON_WORDS[r] ?? r : 'no evidence');
 export function ageWords(d: string): string {
-  const m = d.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:0s)?$/);
-  if (!m || (!m[1] && !m[2])) return d;
-  return [+(m[1] ?? 0) ? plural(+m[1], 'hour') : '', +(m[2] ?? 0) ? plural(+m[2], 'minute') : ''].filter(Boolean).join(' ') || d;
+  // a Go duration (1h0m0s, 90m, 1h30m15.5s, 45s) in words, its largest two parts (round 3 W09: never a raw 1h0m0s)
+  const m = d.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+(?:\.\d+)?)s)?$/);
+  if (!m || (!m[1] && !m[2] && !m[3])) return d;
+  const h = +(m[1] ?? 0), mi = +(m[2] ?? 0), sec = Math.round(+(m[3] ?? 0));
+  const parts = [h ? plural(h, 'hour') : '', mi ? plural(mi, 'minute') : '', !h && sec ? plural(sec, 'second') : ''].filter(Boolean);
+  return parts.join(' ') || 'under a second';
 }
 // A vulnerability gate's rule in plain words, with what an unknown does; '' when the rule names no threshold and age.
 export function vulnRuleWords(rule: string): string {

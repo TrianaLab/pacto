@@ -4,17 +4,39 @@
 import type { Component } from 'svelte';
 import { frame } from './data/frame.svelte.ts';
 import { BUILD_GOALS } from './kit/vocab.ts';
+import { builderHref, compareHref } from './kit/doors.ts';
 
 export type Route = { path: string; seg: string[]; query: URLSearchParams };
-// The one sidebar-fold rule (cold test 6 C12, V44 R18-34), read by the Frame and by the builder's help: editing an existing
-// service below FOLD_W folds the sidebar to icons so the drawing keeps its width; New service never folds it.
-export const FOLD_W = 1600;
-export const foldsNav = (hash: string, width: number): boolean => /^#\/services\/[^?]+\?(.*&)?edit=1(&|$)/.test(hash) && width < FOLD_W;
+// audit r3 W33 (RC25): no page folds the sidebar on its own: every builder door keeps the shell as the person left it, so
+// the builder has one layout whichever door opened it ("[" folds it by hand).
+// Each view area's page keys (W05, RC52): the address keys its pages read, apart from the host's (HOST_KEYS: who the tab
+// acts as, the scale, the demo switches) and the shell's (SHELL_KEYS), which keep one meaning on every page. urlkeys.test.ts
+// fails a view that reads a key its area does not declare here, and a declared key that is a host or shell key.
+export const PARAMS: Record<string, readonly string[]> = {
+  arrives: ['accept', 'add', 'adopt', 'badges', 'bind', 'cpage', 'cve', 'declare', 'do', 'edit', 'env', 'exc', 'field', 'find', 'find-focus', 'focus', 'gp', 'import', 'lq', 'mode', 'name', 'new', 'open', 'owner', 'page', 'preview', 'q', 'share', 'through', 'try', 'upgrade', 'uses', 'via', 'view', 'why'],
+  changes: ['a', 'b', 'ca', 'cb', 'compare', 'external', 'fb', 'fs', 'gx', 'hc', 'hl', 'hw', 'j', 'offering', 'proposal', 'rev', 'svc'],
+  delivery: ['act', 'focus', 'ladder', 'page'],
+  entity: ['ask', 'cff', 'cfq', 'chg', 'compare', 'configuration', 'cpage', 'dep', 'dpage', 'dpf', 'drafts', 'edit', 'env', 'envf', 'fpv', 'lcp', 'mdq', 'more', 'op', 'opi', 'opm', 'opq', 'page', 'sec', 'tab', 'tfg', 'tg', 'tgc', 'tgf', 'tq', 'ts'],
+  home: ['df', 'dk', 'exc', 'fold', 'full', 'layer', 'only', 'owner', 'q', 'table'],
+  offerings: ['cat', 'draft', 'fam', 'for', 'ref', 'settings', 'svc', 'tab'],
+  ops: ['approve', 'auth', 'by', 'cl', 'draft', 'edit', 'env', 'ep', 'fig', 'focus', 'install', 'kind', 'metric', 'name', 'nm', 'obj', 'offering', 'problems', 'q', 'range', 'ref', 'rel', 'rf', 'rq', 'run', 'scl', 'secret', 'sig', 'sns', 'step', 'svc', 'svcs', 'to', 'verdict', 'view', 'week', 'window'],
+};
 // A page of an area (frontend-12): the addresses it answers (match), the read that fills its props before it renders
 // (load; absent: it reads nothing) and its view, which gets what load read and the route. page() checks the read
 // against the view's props: a read that lacks a prop the view needs does not compile.
-export type Page<P extends Record<string, any> = any> = { match: (r: Route) => boolean; load?: (r: Route) => Promise<Omit<P, 'route'>>; view: Component<P> };
-export const page = <P extends Record<string, any>>(p: { match: (r: Route) => boolean; load?: (r: Route) => Promise<NoInfer<Omit<P, 'route'>>>; view: Component<P> }): Page => p;
+// values: the closed values a page key takes (?metric= one of the metrics); RenderView turns any other into the one notice
+// (refuseParam) instead of a silent fallback (W05, RC52), so a page declares them here and never words its own.
+export type Values = Record<string, readonly string[]>;
+// missing: the object check (W30, RC24): given what load read, the object the address names that is not there, with the
+// section it lives in; RenderView then draws the one NotFound (kit/NotFound.svelte) instead of the view, so no page draws a
+// not-found of its own or a bogus id as a real object in state unknown.
+// add: [label, address] of the step that creates what is missing, when the parent exists (a service with no such database)
+export type Missing = { kind: string; name: string; back?: [string, string]; add?: [string, string] };
+export type Page<P extends Record<string, any> = any> = { match: (r: Route) => boolean; load?: (r: Route) => Promise<Omit<P, 'route'>>; view: Component<P>; values?: Values; missing?: (props: any, r: Route) => Missing | null };
+export const page = <P extends Record<string, any>>(p: { match: (r: Route) => boolean; load?: (r: Route) => Promise<NoInfer<Omit<P, 'route'>>>; view: Component<P>; values?: Values; missing?: (props: NoInfer<Omit<P, 'route'>>, r: Route) => Missing | null }): Page => p as Page;
+// badValues: the keys of q whose value the page's declared values do not hold, each with the values it takes
+export const badValues = (values: Values | undefined, q: URLSearchParams): [string, string][] =>
+  Object.entries(values ?? {}).flatMap(([k, ok]) => { const v = q.get(k); return v != null && v !== '' && !ok.includes(v) ? [[k, ok.join(', ')] as [string, string]] : []; });
 // An area module: its pages, in the order RenderView tries them (the first whose match holds draws the address).
 export type Area = { pages: Page[] };
 // An area of one page whose view module carries its own load (Delivery, a Stage) or reads nothing (the Glossary).
@@ -77,13 +99,15 @@ export const leaveAsk = (to: string): string => leaveWhy?.(to) ?? '';
 
 // Request on Offerings, and Add on a service page, open the service builder (cold test 1, R3): with a service, its page's
 // builder with the offering added; without one, Build a service, which adds it once a service is picked
-export const requestHref = (offering: string, svc = '') => (svc ? `#/services/${encodeURIComponent(svc)}?edit=1&add=${encodeURIComponent(offering)}` : `#/build/service?add=${encodeURIComponent(offering)}`);
+export const requestHref = (offering: string, svc = '') => builderHref({ svc, add: offering }, svc ? undefined : 'offerings');
 // Start from it, on Offerings and a golden path's page, opens the one place a service starts (D2, the path-coverage
 // baseline): Build a service with the golden path picked, never a create page of its own
-export const startHref = (goldenPath: string) => `#/build/service?gp=${encodeURIComponent(goldenPath)}`;
+// audit r3 W33 (RC25): the door names its origin (from), so the builder's trail and Done lead back to Offerings
+export const startHref = (goldenPath: string) => builderHref({ gp: goldenPath }, 'offerings');
 // Describe it in a contract, on a service nobody declared, adopts its running workload in the same builder (D3, maintainer
-// 2026-12-17): Build a service, started from that workload and named after it
-export const adoptHref = (service: string) => `#/build/service?adopt=${encodeURIComponent(service)}`;
+// 2026-12-17): Build a service, started from that workload and named after it; audit r3 W17 (RC09): the declare intent is
+// kept (declare=1), so the builder opens as the declare flow and returns to the service's page
+export const adoptHref = (service: string, rest: Record<string, string> = {}) => builderHref({ ...rest, adopt: service, declare: '1' }, `service:${service}`);
 export const pathOf = (hash = location.hash) => hash.replace(/^#/, '').split('?')[0] || '/';
 const queryOf = (hash = location.hash) => new URLSearchParams(hash.includes('?') ? hash.slice(hash.indexOf('?') + 1) : '');
 // The page an address shows: tabs of one page are one page, so changing tab keeps the page mounted.
@@ -130,7 +154,7 @@ function queryMove(path: string, q: URLSearchParams): string | null {
   // the old Declare this service (#/services/<n>?declare=1) is the builder's adopt door (D3); reviewing the drafts saved
   // for it (?drafts=1) stays on the service's page
   const dc = path.match(/^\/services\/([^/]+)\/?$/);
-  if (dc && q.get('declare') === '1') { q.delete('declare'); return q.get('drafts') ? '#' + path + '?' + q : adoptHref(decodeURIComponent(dc[1])) + (q.size ? '&' + q : ''); }
+  if (dc && q.get('declare') === '1') { if (q.get('drafts')) { q.delete('declare'); return '#' + path + '?' + q; } q.delete('declare'); return adoptHref(decodeURIComponent(dc[1]), Object.fromEntries(q)); }
   // Connect a data source has one address (flow audit C2, D14): the old #/sources?connect=1 opens its first step
   if (/^\/sources\/?$/.test(path) && q.get('connect') === '1') { q.delete('connect'); return '#/sources/connect?' + new URLSearchParams({ step: '1', ...Object.fromEntries(q) }); }
   if (/^\/build\/?$/.test(path) && (q.get('view') === 'list' || q.get('list') === '1' || q.get('mode') === 'code')) return '#/build/advanced';
@@ -148,7 +172,7 @@ function queryMove(path: string, q: URLSearchParams): string | null {
   if (d) {
     const s = d[1] ? decodeURIComponent(d[1]) : q.get('service') || q.get('svc');
     const from = q.get('from'), to = q.get('to');
-    return s ? '#/services/' + encodeURIComponent(s) + '/contract' + (from && to ? '?compare=' + encodeURIComponent(from) + '..' + encodeURIComponent(to) : '') : '#/';
+    return s ? compareHref(s, from ?? '', to ?? '') : '#/';
   }
   return null;
 }
@@ -196,6 +220,9 @@ function offlineRoute(hash: string): Resolved {
   return s ? { kind: 'redirect', to: '#/services/' + encodeURIComponent(s) } : { kind: 'missing', route: r };
 }
 
+// movedTo: the page an old address lands on when the redirect moves it to another page (W29 W30, RC24: a redirect is
+// never silent; the frame says where an old address went), null for an address that is current or only re-reads its query
+export function movedTo(hash: string): string | null { const to = redirectOf(hash); return to && pathOf(to) !== pathOf(hash) ? to : null; }
 export function route(hash = location.hash): Resolved {
   if (isOffline()) return offlineRoute(hash);
   if (!hash || hash === '#' || /^#\/?(undefined|null)$/.test(hash)) return { kind: 'redirect', to: '#/' };

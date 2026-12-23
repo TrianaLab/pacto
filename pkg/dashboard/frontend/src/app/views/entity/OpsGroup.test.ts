@@ -3,7 +3,7 @@
 // page lists them (contracts-32).
 import { session } from '../../../lib/session.svelte.ts';
 import { localStamp } from '../../kit/kit.ts';
-import { describe, it, expect, afterEach, vi } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import Frame from '../../Frame.svelte';
 import OpsGroup, { backupLabel } from './OpsGroup.svelte';
@@ -15,8 +15,10 @@ import { forget } from '../../data/core.ts';
 const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); session.caller = null; ui.dialog = null; ui.act = null; document.body.innerHTML = ''; forget(); vi.restoreAllMocks(); vi.useRealTimers(); });
 // a proposal takes the acting kit's undo window (cold test 13 B1): it is sent at once and the server holds it
-const windowEnds = async (propose: { mock: { calls: unknown[] } }) => { expect(propose.mock.calls.length, 'sent at once: the server holds it for the undo window').toBe(1); await settle(); };
-const settle = async () => { for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
+const windowEnds = async (propose: { mock: { calls: unknown[] } }) => { expect(propose.mock.calls.length, 'sent at once: the server holds it for the undo window').toBe(1); for (let i = 0; i < 6; i++) await settle(); };
+// the one write path (data/write.ts) reads the operation record back before done: the record answers at once here
+beforeEach(() => { vi.spyOn(api, 'deliveryOperation').mockResolvedValue({} as never); });
+const settle = async () => { for (let i = 0; i < 12; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 
 const frame = () => { const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
   apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } }));
@@ -47,6 +49,29 @@ describe('the day-2 operations dialog', () => {
     await settle();
     expect(document.querySelector('[role=dialog] h2')!.textContent).toBe('Restart payments in prod');
     location.hash = '';
+  });
+
+  // round 3 W21 (RC11): an address opens an operation only when stageOps lists it for the Stage as read
+  it('opens no Freeze from an address on a frozen Stage, and says why in place of the dialog', async () => {
+    envs([{ environment: 'prod', stage: 'payments-prod', frozen: true } as never], { prod: 'prod' });
+    location.hash = '#/services/payments?op=pause';
+    const g = frame();
+    await settle();
+    expect(document.querySelector('[role=dialog]')).toBeNull();
+    expect(g.querySelector('[data-op-miss]')!.textContent).toBe('Freeze does not apply to payments in production now.');
+    expect(location.hash).not.toContain('op=');
+    location.hash = '';
+  });
+  // round 3 W14: a freeze carries its reason, so a frozen Stage can say what holds it
+  it('asks Freeze for its reason before it plans anything', async () => {
+    envs([{ environment: 'prod', stage: 'payments-prod' }], { prod: 'prod' });
+    (await ready()).querySelector<HTMLButtonElement>('[data-op^="pause|"]')!.click();
+    await settle();
+    const dlg = document.querySelector('[role=dialog]')!;
+    expect(dlg.querySelector('input[data-opf=reason]')).not.toBeNull();
+    dlg.querySelector<HTMLButtonElement>('.dlg-foot .btn.primary')!.click();
+    await settle();
+    expect(dlg.textContent).toContain('Say why it is frozen');
   });
 
   it('clears ?op= once it opened its dialog, so the address is a one-time target (cold test 2, B4)', async () => {
@@ -292,7 +317,7 @@ describe('the day-2 operations dialog', () => {
 // service with no Stage get one sentence and no button; a proposal's toast opens its record.
 describe('the Operations row follows the Stage', () => {
   const row = async (rows: Record<string, unknown>[], props: Record<string, unknown> = {}) => {
-    forget(); vi.restoreAllMocks();
+    forget(); vi.restoreAllMocks(); vi.spyOn(api, 'deliveryOperation').mockResolvedValue({} as never);
     vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environmentTiers: { prod: 'prod' }, environments: rows.map((r) => ({ service: 'payments', namespace: 'payments', environment: 'prod', stage: 'payments-prod', offers: [], ...r })) } as never);
     const g = document.createElement('div'); document.body.append(g);
     apps.push(mount(OpsGroup, { target: g, props: { svc: 'payments', env: 'prod', ...props } }));
@@ -319,17 +344,20 @@ describe('the Operations row follows the Stage', () => {
     expect(r.ops().filter((x) => x === 'rollback'), 'Roll back appears once').toHaveLength(1);
   });
 
-  it('says there is nothing to operate on a service with no Stage, and offers nothing', async () => {
+  // audit r3 W17: a service with no Stage draws no Operations card with nothing to operate
+  it('draws no Operations card on a service with no Stage, and offers nothing', async () => {
     const r = await row([{ service: 'other' }]);
     expect(r.ops()).toEqual([]);
-    expect(r.g.querySelector('[data-ops-none]')!.textContent).toContain('Pacto sees no Stage of payments');
+    expect(r.g.querySelector('.ops')).toBeNull();
   });
 
   it('shows a view-only person one sentence and no operation', async () => {
     session.data = { mode: 'shared', user: 'pat', name: 'Pat', groups: ['team-orders'] } as never;
     const r = await row([{ frozen: false }], { owner: 'payments' });
     expect(r.ops()).toEqual([]);
-    expect(r.g.querySelector('[data-ops-ro]')!.textContent).toBe('View only: team payments operates payments.');
+    expect(r.g.querySelector('[data-ops-ro]')!.textContent).toMatch(/^View only: team payments operates payments. Who can do this: team payments. Ask them$/);
+    // round 3 W03 (RC02): the view-only line offers Ask them, never a dead end
+    expect(r.g.querySelector('[data-ops-ro] a')!.getAttribute('href')).toBe('#/teams/payments');
   });
 
   it('links the proposal\'s toast to the operation record it wrote', async () => {

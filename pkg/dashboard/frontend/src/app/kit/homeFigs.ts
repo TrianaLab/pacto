@@ -3,6 +3,7 @@
 // (figSection), which breaks it down by team, environment and domain, draws its trend and links the list it counts.
 // Unknown is never a number.
 import type { FleetMapAnswer } from '../../lib/api.ts';
+import { serviceFigs } from '../data/figures.ts';
 
 type Group = NonNullable<FleetMapAnswer['groups']>[number];
 type Fig = { value: string; label: string };
@@ -22,7 +23,11 @@ const matchOf = (m: Group['match'] | undefined) => {
 export function figServices(map: Pick<FleetMapAnswer, 'totals'> | null | undefined): Fig {
   const T = map?.totals;
   if (!T) return { value: 'Unknown', label: 'services: Pacto read no fleet map' };
-  return { value: fmt(T.services + (T.externals ?? 0)), label: `services: ${fmt(T.services - T.inferred)} declared, ${fmt(T.inferred)} inferred, ${fmt(T.externals ?? 0)} external` };
+  // W08 W12 RC12: the unit says what the number counts: services and the outside systems they call, so it never reads as the
+  // service count a list beside it holds (11,095 against 11,059 services)
+  // the figure registry's service selector: the figure is the sum of its parts (data/figures.ts)
+  const v = serviceFigs(T);
+  return { value: fmt(v['services']!), label: `${T.externals ? 'services and outside systems' : 'services'}: ${fmt(v['services.declared']!)} declared, ${fmt(v['services.inferred']!)} inferred, ${fmt(v['services.external']!)} external` };
 }
 
 export function figMatch(map: Pick<FleetMapAnswer, 'match'> | null | undefined): Fig {

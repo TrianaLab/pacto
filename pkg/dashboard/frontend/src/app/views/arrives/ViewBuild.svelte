@@ -6,15 +6,14 @@
   // lists every block and the code. Sidebar Build always opens here (cold test 3, C13). Each card ends on an Open button,
   // so it reads as something to click (cold test 11 C15).
   import PageHeader from '../../PageHeader.svelte';
+  import { builderHref } from './arrives.ts';
   import PendingDrafts from '../../kit/PendingDrafts.svelte';
   import MapReview from './MapReview.svelte';
   import Metrics from '../../kit/Metrics.svelte';
   import AuditSection from '../../kit/AuditSection.svelte';
-  import Timeline from '../../kit/Timeline.svelte';
   import IsoDefs from '../../iso/IsoDefs.svelte';
   import DoorArt from './DoorArt.svelte';
   import { readDrafts, draftHref, draftTitle } from '../../data/api/drafts.ts';
-  import { readAuditAbout } from '../../data/api/audit.ts';
   import { latest } from '../../kit/resource.svelte.ts';
   import { plural } from '../../kit/kit.ts';
   import { BUILD_DOORS, BUILD_GOALS, BUILD_LEVELS, doorOf } from '../../kit/vocab.ts';
@@ -50,7 +49,7 @@
   // reached two ways; the builder opens already pointed at the task
   const G = (k: string) => BUILD_GOALS[k][1];
   const QUICK: Record<string, [string, string][]> = {
-    service: [['Start a new service', G('service')], ['Add a database to a service', '#/build/service?find=database'], ['Let an agent act', G('agent')]],
+    service: [['Start a new service', G('service')], ['Add a database to a service', builderHref({ find: 'database' })], ['Let an agent act', '#/settings/agents']],
     platform: [['Add an environment', G('environment')], ['Put a gate before prod', G('gate')], ['Connect a data source', G('source')]],
     catalog: [['Offer something to teams', G('offer')], ['Combine blocks into a golden path', G('golden-path')], ['Import an adapter', G('adapter')]],
   };
@@ -59,12 +58,8 @@
   const where = (kind: string) => { const [d, lv] = DOOR_OF[kind] ?? ['platform', null]; return `${BUILD_DOORS.find((x) => x.id === d)?.t ?? d}${lv ? `, level ${lv}` : ''}`; };
   const drafts = latest(() => readDrafts(), () => 'build-drafts');
   const mineD = $derived((drafts.value?.drafts ?? []).filter((d) => !!actor().name && d.author?.toLowerCase() === actor().name.toLowerCase()).slice(0, 3));
-  // Recently in your team: the newest events about the platform map and your team's services, omitted when there are none
+  // round 3 W10 (RC33): one Audit section on Build, about the platform map, your team's services and the declared offerings
   const teamSvcs = $derived(svcs ? Object.entries(svcs.owners).filter(([, o]) => actor().teams.includes(o.replace(/^team-/, ''))).map(([n]) => n) : []);
-  const recent = latest(() => (svcs ? readAuditAbout(['platform-map', ...teamSvcs]).catch(() => null) : null), () => teamSvcs.join(','));
-  const recentE = $derived((recent.value?.events ?? []).slice(0, 3));
-  // the heading states how many events there are (stress: a paged read states its true total), the three newest listed
-  const recentN = $derived(recent.value?.total ?? recentE.length);
   let hidden = $state((() => { try { return localStorage.getItem('pacto-build-start') === 'hide'; } catch { return false; } })());
   const hide = () => { hidden = true; try { localStorage.setItem('pacto-build-start', 'hide'); } catch { /* storage off: hidden for this page */ } };
 </script>
@@ -89,7 +84,6 @@
 <p class="more bk-adv"><a href="#/build/advanced" data-bk-adv="1">Advanced: all blocks, code</a> · <a href="#/build/registry?share=1" data-bk-share="1">Share a catalog</a></p>
 <!-- the page's quiet Metrics and Audit log (flow audit C11, M11): what the platform's gates did to changes, and the events
      about what Build publishes, each one step from its full list -->
-{#if recentE.length}<section class="bk-recent" aria-labelledby="bk-rec-h"><h2 class="h4" id="bk-rec-h">Recently in your team <span class="more">{plural(recentN, 'event')}{recentN > recentE.length ? `, newest ${recentE.length}` : ''}</span> <a class="more" href="#/audit">Audit log</a></h2><Timeline events={recentE} mini label="Recently in your team" /></section>{/if}
 <Metrics label="the platform" />
-<AuditSection read objs={['platform-map', ...(cat?.offerings ?? []).filter((o) => o.prov === 'declared').map((o) => o.n)]} ref="ladder/platform-map" label="what Build publishes" fold />
+<AuditSection read objs={['platform-map', ...teamSvcs, ...(cat?.offerings ?? []).filter((o) => o.prov === 'declared').map((o) => o.n)]} ref="ladder/platform-map" label="what Build publishes" fold />
 <MapReview {map} />

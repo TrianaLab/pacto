@@ -64,7 +64,8 @@ it('plans the binding of one environment with its edit path and publishes the re
   expect(document.querySelector('[role=dialog] pre')!.textContent).toContain('prod');
   q<HTMLButtonElement>('[data-bind-pub]').click(); await settle();
   expect(pub).toHaveBeenCalledWith({ kind: 'offering', name: 'postgresql', edit: { 'adapters.prod.ref': 'oci://r/cnpg@sha256:a' }, intentDigest: 'sha256:b' });
-  expect(document.querySelector('[role=dialog] [role=status]')!.textContent).toContain('postgresql 17.2.0 is published.');
+  // the one write path (data/write.ts) reads the publish back before the page says it
+  await vi.waitFor(() => expect(document.querySelector('[role=dialog] [role=status]')!.textContent).toContain('postgresql 17.2.0 is published.'));
 });
 
 it('answers an adapter\'s old address with the offerings that bind it, and an unknown one as not found (#600 M16 phase 9)', () => {
@@ -78,7 +79,8 @@ it('answers an adapter\'s old address with the offerings that bind it, and an un
   expect(none.querySelector('[data-choose-none] a')?.getAttribute('href')).toBe('#/build/catalog?open=adapters');
   const nf = at(ViewChooser as never, { canon: null, name: 'nope', kind: 'interface' });
   expect(nf.querySelector('h1')?.textContent).toBe('Interface not found');
-  expect(nf.querySelectorAll('button')).toHaveLength(0);
+  // the one not-found page's ways out (W30): Search for it and the way back, nothing else
+  expect([...nf.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Search for it']);
 });
 
 it('opens the one offering that implements an interface, never a page with one link on it (cold test minor 3)', () => {
@@ -257,6 +259,7 @@ it('turns every How it is built editor into a proposal, its action named, with t
   // cold test 14 B1: a proposal plans as its ask stores it, on top of the person's open draft
   const plan = vi.spyOn(api, 'blockDraftAskPlan').mockResolvedValue({ intentDigest: 'sha256:p', refusals: [] } as never);
   const ask = vi.spyOn(api, 'blockDraftAsk').mockResolvedValue({} as never);
+  vi.spyOn(api, 'blockDrafts').mockResolvedValue({ drafts: [] } as never);
   const pub = vi.spyOn(api, 'blockPublish');
   try {
     at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } });
@@ -275,9 +278,9 @@ it('turns every How it is built editor into a proposal, its action named, with t
     const send = dlg.querySelector<HTMLButtonElement>('[data-bind-pub]')!;
     expect(send.textContent).toBe('Send to team infra-data for review');
     send.click();
-    for (let i = 0; i < 5; i++) await Promise.resolve(); flushSync();
-    expect(ask).toHaveBeenCalledWith(expect.objectContaining({ kind: 'offering', name: 'postgresql' }));
+    await vi.waitFor(() => expect(ask).toHaveBeenCalledWith(expect.objectContaining({ kind: 'offering', name: 'postgresql' })));
     expect(pub).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(dlg.querySelector('[data-bind-done]')).not.toBeNull()); flushSync();
     expect(dlg.querySelector('[data-bind-done]')!.textContent).toContain("Proposed. It waits in team infra-data's Review.");
     // cold test 18 R18-21: sentences never run together (a full stop followed at once by the next sentence)
     expect(dlg.textContent!.replace(/\b(?:e\.g|i\.e)\./g, '')).not.toMatch(/[a-z)]\.[A-Z0-9]/);

@@ -7,6 +7,7 @@
   import { copyText, toast, type CodeSpec } from './ui.svelte.ts';
   import { yamlLine } from './yaml.ts';
   import Cli from './kit/Cli.svelte';
+  import { tzLabel } from './kit/kit.ts';
   let { code, file = 0 }: { code: CodeSpec; file?: number } = $props();
   let fi = $state(untrack(() => file));
   const f = $derived(code.files[fi] ?? code.files[0]);
@@ -27,7 +28,7 @@
   }
 </script>
 
-<Dialog label="Code" slide><!-- svelte-ignore a11y_no_noninteractive_tabindex --><h2 tabindex="-1">Code: {code.title}</h2><p class="more">The exact declarations Pacto generates and applies.{#if code.ref || code.digest}{' '}{#if code.ref}{code.ref.startsWith('oci://') ? 'Published as' : 'Taken from'} <span class="mono">{code.ref}</span>{/if}{#if code.digest}{code.ref ? ' · ' : ''}<dfn class="term" tabindex="0" data-term="digest">digest</dfn>{' '}<span class="mono">{code.digest}</span>{/if}.{/if}</p>
+<Dialog label="Code" slide><!-- svelte-ignore a11y_no_noninteractive_tabindex --><h2 tabindex="-1">Code: {code.title}</h2><p class="more">The exact declarations Pacto generates and applies.{#if code.ref || code.digest}{' '}{#if code.ref}{code.ref.startsWith('oci://') ? 'Published as' : 'Taken from'} <span class="mono">{code.ref}</span>{/if}{#if code.digest}{code.ref ? ' · ' : ''}<dfn class="term" tabindex="0" data-term="digest">digest</dfn>{' '}<span class="mono">{code.digest}</span>{/if}.{/if} Times in the code are UTC, as the cluster stores them; the page shows them on your clock ({tzLabel()}).</p>
     {#if code.files.length > 1}<div class="seg codefiles" role="group" aria-label="Files">{#each code.files as x, i (x.name)}<button type="button" data-codefile={i} aria-pressed={i === fi} onclick={() => (fi = i)}>{x.name}</button>{/each}</div>{/if}
     <p class="more"><b>{f.name}</b> · {f.kind}</p><!-- svelte-ignore a11y_no_noninteractive_tabindex --><pre class="code codeview" tabindex="0" aria-label={f.name}>{#each f.text.split('\n') as line, li}{#if li}{'\n'}{/if}{#each yamlLine(line) as s}{#if s.c}<span class={s.c}>{s.t}</span>{:else}{s.t}{/if}{/each}{/each}</pre>
     <div class="actions"><button type="button" class="btn" data-codecopy={fi} onclick={() => copyText(f.text, 'YAML copied')}>Copy</button><button type="button" class="btn" data-codedl={fi} onclick={() => download(fi)}>Download {f.name}</button>{#if code.files.length > 1}<button type="button" class="btn" data-codedl="all" onclick={() => download('all')}>Download the bundle (Kustomize)</button>{/if}</div>

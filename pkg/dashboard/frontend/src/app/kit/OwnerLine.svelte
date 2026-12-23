@@ -12,6 +12,7 @@
   import { AGENTS_PROPOSE } from './agentGuard.ts';
   import { claimHead, deciderSaid, isTeamClaim, orList, ownerOnlySaid } from './kit.ts';
   import MenuButton from './MenuButton.svelte';
+  import { teamKey } from '../data/api/identity.ts';
 
   // change: one change, or a function that plans several at once (Build's unsaved changes bar asks its whole draft)
   export type Ask = { label: string; change: BlockChangeBody | (() => BlockChangeBody[]) };
@@ -24,7 +25,8 @@
   // decides: why owner decides while claims disagree ('' keeps the contract's reason)
   // drafts: the page offers a control that sends a draft (its asks, or a header DelMenu's ask); without one no draft is promised
   let { owner, asks = [], line = true, claims = [], what = 'it', sm = true, primary = false, onasked, of = '', decides = '', drafts }: { owner: string; drafts?: boolean; asks?: Ask[]; line?: boolean; claims?: string[]; what?: string; sm?: boolean; primary?: boolean; of?: string; decides?: string; onasked?: (said: string, ok: boolean) => void } = $props();
-  const team = $derived(owner.replace(/^team-/, ''));
+  // the one identity record (data/api/identity.ts, round 3 M6): a team reads one way whatever spelling names it
+  const team = $derived(teamKey(owner));
   let said = $state('');
   let busy = $state(false);
   async function ask(a: Ask, e?: Event) {

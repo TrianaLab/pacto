@@ -87,7 +87,7 @@ test.describe('UC-BREAK-GLASS', () => {
     const d = await day2(page, 'Emergency access');
     await selects(fld(d, /^For/));
     await edits(fld(d, /^Reason/), 'incident e2e');
-    { await expect(d).toContainText(/breakGlass\.enabled/, { timeout: 3000 }); await expect(d.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', /#\/settings/); }
+    { await expect(d).toContainText('the Emergency access setting', { timeout: 3000 }); await expect(d.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', /#\/settings/); }
   });
 });
 
@@ -118,7 +118,7 @@ test.describe('UC-SERVICE-LIFECYCLE', () => {
     // its postgresql claim names no configuration in the current revision, so Data lists it, not Uses (U08)
     await expect(view(page).locator('#svc-infra [data-claim], [data-svc-claimed]').first(), 'Uses or Data lists its claims').toBeVisible();
     { await act(page, /^Remove request/); await expect(dlg(page)).toBeVisible({ timeout: 3000 }); }
-    await expect(dlg(page), 'a stateful claim says its data stays (deletionPolicy: Orphan)').toContainText(/deletionPolicy: Orphan/, { timeout: 3000 });
+    await expect(dlg(page), 'a stateful claim says its data stays (deletionPolicy: Orphan)').toContainText(/deletion policy: Orphan/, { timeout: 3000 });
     // delDialog dismisses with Close
     { await btn(dlg(page), /^(Cancel|Close)$/).click({ timeout: 3000 }); await expect(dlg(page)).toHaveCount(0); }
   });
@@ -319,7 +319,7 @@ test.describe('UC-SEARCH-SUGGEST', () => {
   }
   test('[UC-SEARCH-SUGGEST] edge: a prefix that matches nothing says so instead of an empty list', async ({ page }) => {
     await open(page, '#/');
-    const s = await suggest(page, page.locator('#q'), 'zzzq'); expect(s.join(' ') || (await page.locator('[role=listbox]:visible').innerText().catch(() => '')), 'no match is said').toMatch(/no (match|result)|nothing/i);
+    const s = await suggest(page, page.locator('#q'), 'zzzq'); expect(s.join(' ') || (await page.locator('[data-nomatch]').first().innerText({ timeout: 5000 }).catch(() => '')), 'no match is said (kit/NoMatch)').toMatch(/no .*match|nothing/i);
   });
 });
 
@@ -355,8 +355,9 @@ test.describe('UC-SETTINGS', () => {
     await btn(view(page), /^Revoke agent access /).click({ timeout: 3000 }); await expect(dlg(page)).toBeVisible({ timeout: 3000 });
     // a person outside team platform sees agent access read-only (flow audit C1); team platform adds one
     await open(page, '#/settings/agents', { as: 'alice' });
-    await expect(view(page).getByRole('link', { name: /Give an agent read-only access/ })).toHaveCount(0);
-    await expect.poll(async () => ((await view(page).innerText()).match(/view only|your changes go to them/gi) ?? []).length, 'one permission sentence').toBe(1);
+    // round 3 W34 (RC58): the same form, which goes to team platform as a draft, with one permission sentence
+    await expect(view(page).getByRole('link', { name: /Give an agent read-only access/ })).toHaveCount(1);
+    await expect.poll(async () => ((await view(page).innerText()).match(/view only|goes to them as a draft/gi) ?? []).length, 'one permission sentence').toBe(1);
     await open(page, '#/settings/agents', { as: 'pat' });
     await navigates(page, () => view(page).getByRole('link', { name: /Give an agent read-only access/ }).first().click({ timeout: 3000 }));
     await expect(view(page).locator('.crumb'), 'the agent flow is a page of Settings (flow audit C2)').toContainText('Settings');
@@ -380,7 +381,7 @@ test.describe('UC-REPO-BADGE', () => {
     await draws(page, REPO);
     await expect(view(page).locator('[data-arrives], .arrives'), 'the page is not an arrives-with stub').toHaveCount(0, { timeout: 3000 });
     // the server serves no CI caller text: the fold names the caller and gives pacto ci init, which writes it
-    await expect(view(page).locator('#r-ci summary')).toContainText('CI connection'); await expect(view(page).locator('#r-ci')).toContainText('pacto ci init');
+    await expect(view(page).locator('#r-ci summary').first()).toContainText('CI connection'); await expect(view(page).locator('#r-ci')).toContainText('pacto ci init');
     // its runs on the retired pacto-actions fill more than a page of 20: the pager pages them
     await expect(view(page).locator('#r-runs summary')).toContainText('Publish and CI runs');
     // a run row leads to its record in Metrics; the external CI run is a secondary link in a new tab

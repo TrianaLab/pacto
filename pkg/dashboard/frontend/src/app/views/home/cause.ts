@@ -2,10 +2,12 @@
 // step and the action that fixes it. Every attention category maps to one finding family; the family decides which
 // evidence is drawn. Pure: the drill reads the attention item and the service's neighbourhood, nothing else, and the
 // code stays secondary text. Nothing here invents a version or a range: what the server does not say stays unsaid.
+import { builderHref } from '../../kit/doors.ts';
 import type { FocusNode, FocusSpec } from '../../kit/Focus.svelte';
 import type { ProductAttentionList, ProductNeighborhood } from '../../../lib/api.ts';
 import { FAMILY, FAMILY_TITLE, svcOf, type Family } from '../../data/api/findings.ts';
 import { plural } from '../../kit/kit.ts';
+import { fixHref } from '../../data/fix.ts';
 
 export type AttItem = NonNullable<ProductAttentionList['items']>[number];
 export { FAMILY, FAMILY_TITLE, type Family };
@@ -84,15 +86,14 @@ export function causeOf(it: AttItem, edges: Edge[] = []): Cause {
   const svc = svcOf(it);
   return {
     family, title: FAMILY_TITLE[family], sentence: sentenceOf(it.reason || it.summary || it.label, names), code: it.code || '',
-    next: it.nextStep || '', fixTo: it.nextAction?.verb === 'edit-contract' && svc ? fixHref(svc, it.field) : '', cli: it.nextAction?.cli || '', verb: it.nextAction?.verb || '', facts, evidence: a ? advisoryEvidence(it) : depEvidence(it, e), provider: it.provider?.label || e?.to.label || '',
+    next: personStep(it.nextStep || ''), fixTo: it.nextAction?.verb === 'edit-contract' && svc ? fixHref(svc, it.field) : '', cli: it.nextAction?.cli || '', verb: it.nextAction?.verb || '', facts, evidence: a ? advisoryEvidence(it) : depEvidence(it, e), provider: it.provider?.label || e?.to.label || '',
   };
 }
-// the editor a contract fix opens: on the block and field the first error is about when the server names one
-// (<configuration>.<key>, cold test 11 B2), else on the service
-export const fixHref = (svc: string, field = '') => {
-  const i = field.indexOf('.'), block = i < 0 ? field : field.slice(0, i), key = i < 0 ? '' : field.slice(i + 1);
-  return `#/services/${encodeURIComponent(svc)}?edit=1${block ? `&focus=${encodeURIComponent(block)}` : ''}${key ? `&field=${encodeURIComponent(key)}` : ''}`;
-};
+// a next step as a person reads it on a page (round 3 W13): the CLI run it ends on is what Ask an agent carries, so the
+// sentence stops before it ('Evidence the runbook check …' and never '… and run pacto ci')
+export const personStep = (s: string) => s.replace(/,?\s+(?:and|then)\s+run\s+`?pacto\b[^.`]*`?(?=\.|$)/i, '').trim();
+// the editor a contract fix opens lives with the one next-step rule (data/fix.ts)
+export { fixHref } from '../../data/fix.ts';
 // a reason reads as a sentence: capitalised, with a full stop; a sentence that opens on a name (billing-cycles accepts …)
 // keeps the name's case
 export const sentenceOf = (s: string, names: string[] = []) => {

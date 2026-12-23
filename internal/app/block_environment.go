@@ -92,7 +92,8 @@ func (s *Service) planEnvironment(ctx context.Context, c block.Change) (*Environ
 	if len(in.Declarations) == 0 && in.CreatedWhy == "" && !reported(snap, c.Name) {
 		return nil, refusal.New(refusal.EnvironmentNotDeclared, "environments["+c.Name+"]", "no newest accepted revision of a service in "+
 			"your view declares environment "+c.Name+" on an offering: a service declares it first, with a service plan's edit add_environments, then plan the environment again").
-			WithCLI("pacto block plan service/<name> --set 'add_environments=[{\"name\":\"" + c.Name + "\",\"offering\":{\"ref\":\"<environment offering>\",\"compatibility\":\"<range>\"}}]'").
+			WithCLI("pacto block plan service/<name> --set 'add_environments=[{\"name\":\"" + c.Name + "\",\"offering\":{\"ref\":\"<environment offering>\",\"compatibility\":\"<range>\"}}]' --registry " +
+				cmp.Or(c.Registry, bc.Declare.Registry, refusal.RegistryPlaceholder)).
 			WithMCP(`pacto_block_plan {"kind":"service","name":"<service>","edit":{"add_environments":[{"name":"` + c.Name + `","offering":{"ref":"<environment offering>","compatibility":"<range>"}}]}}`)
 	}
 	if reported(snap, c.Name) && in.CreatedWhy == "" {

@@ -26,7 +26,7 @@ export const planAs = (c: BlockChangeBody, proposing: boolean): Promise<BlockPla
 // sends each change as a draft asked of the owning team, and answers the open draft the changes joined ('' for none)
 export async function propose(changes: BlockChangeBody[]): Promise<string> {
   let joined = '';
-  for (const c of changes) joined = (await api.blockDraftAsk(c)).joined || joined;
-  window.dispatchEvent(new Event('pacto:refresh'));
+  const { write } = await import('../data/write.ts');
+  for (const c of changes) joined = (await write('blockDraftAsk', c)).result.joined || joined;
   return joined;
 }

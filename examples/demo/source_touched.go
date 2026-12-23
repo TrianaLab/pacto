@@ -75,5 +75,5 @@ func demoPlacements() []block.Block {
 	tag := "edge-cluster-staging-1"
 	return []block.Block{{Ref: block.Ref{Repo: demoProducerRegistry + "/" + oci.PlacementsRepository, Version: tag, Digest: makerDigest("placement " + tag)},
 		Kind: block.KindPlacement, Name: "edge-cluster-staging", Version: tag, Files: map[string][]byte{"placement.yaml": []byte("environment: edge-cluster/staging\ntarget:\n  offering: " + demoVclusterOffering + "\n")},
-		Provenance: block.Provenance{Signer: "oidc:alice@northwind.example"}}}
+		Provenance: block.Provenance{Signer: "oidc:alice@example.com"}}}
 }

@@ -47,7 +47,7 @@ const geometry = (page: Page) => page.evaluate(() => {
 const counter = () => { let n = 0; return { n: () => n, click: async (l: ReturnType<Page['locator']>) => { n++; await l.click(); } }; };
 // payments-webhooks: team payments (the demo's Alice), running in test, calling payments-worker and using no offering yet
 const SVC = 'payments-webhooks', ENV = 'test';
-const BUILD = `#/build/service/${SVC}?env=${ENV}`;
+const BUILD = `#/services/${SVC}?edit=1&env=${ENV}`; // the one builder address (kit/doors.ts builderHref)
 const ready = async (page: Page) => { await expect(named(page, SVC)).toBeVisible({ timeout: 30_000 }); };
 
 test.describe('UC-SERVICE-BUILD', () => {
@@ -281,7 +281,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     const live = room(page).locator(`.iso-e[data-key^="dep:${SVC}:"]`);
     await expect.poll(async () => live.count(), { timeout: 20_000 }).toBeGreaterThan(0);
     await live.first().focus(); await page.keyboard.press('Enter');
-    await expect(view(page).locator('[data-cb-rmedge]')).toHaveText('Detach');
+    await expect(view(page).locator('[data-cb-rmedge]')).toHaveText('Remove connection');
     await view(page).locator('[data-cb-rmedge]').click();
     await expect(view(page).locator('[data-cb-bar]')).toHaveAttribute('data-cb-bar', '1');
     await expect(view(page).locator('.cb-side')).toContainText(/stops (calling|using)/);

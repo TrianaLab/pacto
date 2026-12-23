@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Cli from '../../kit/Cli.svelte';
   import { tick } from 'svelte';
   import TodoRail from '../../kit/TodoRail.svelte';
   import PageHeader from '../../PageHeader.svelte';
@@ -70,7 +71,7 @@
     <div class="actions"><Declare bind:this={dlg} serviceKey={m.key} name={m.name} kind="service" accept={m.fields.filter(on).map((f) => f.accept)} fromDraft={loaded} supersedes={editing} primary /></div>
     {#if loaded}<p class="more">Declare accepts {loaded.tag}.</p>{:else if editing}<p class="more">Declare saves a new draft that supersedes {editing.tag}.</p>{/if}
     {#if m.declare?.signing.mode !== 'fresh-login' && m.declare?.signing.reason}<p class="more">You cannot sign here: {m.declare.signing.reason}. Save a draft for its owner, or run the command.</p>{/if}
-    {#if m.declare?.prCli}<p class="more" style="margin:0">Open a pull request with your own Git token from your machine: <span class="mono">{m.declare.prCli}</span></p>{/if}
+    {#if m.declare?.prCli}<p class="more" style="margin:0">Open a pull request with your own Git token from your machine:</p><Cli s={m.declare.prCli} />{/if}
   {:else}<div class="empty"><b>Pacto has no declaration plan for {m.name}</b>The plan reads the running workload; try again when its source answers.</div>{/if}
 </Fold>{/if}
 <Fold title="Drafts" summary={draftsSum} open={!!q().get('drafts')}>

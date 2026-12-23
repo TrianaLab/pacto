@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { GP_IS } from '../arrives/arrives.ts';
+  import PagedList from '../../kit/PagedList.svelte';
   // viewOfferings() (#600 M16 phase 10): the consumer catalog, in two tabs. Add to a service shows a card only for an
   // offering you can request, each led by its isometric model (phase 13c), with its category, who runs it, where it is
   // available, Used by (the same count its page shows), What you can choose folded and Request; every category in one
@@ -15,6 +17,7 @@
   import { facetsOf, groupsOf, famLabel } from '../../data/api/canonical.ts';
   import IsoModel from '../../iso/IsoModel.svelte';
   import { kindOfOffering } from '../../iso/geo.ts';
+  import { goalHref } from '../../data/goals.ts';
   import { offeringCounts, offeringCountSaid, factsOf, withFacts, worksInText, requestHref, usedByText, teamOf, LIMIT, type Catalog, type Facts, type Off } from '../../data/api/offerings.ts';
   import { PLATFORM } from '../../../lib/session.svelte.ts';
   import { fromStarter, STARTER_LABEL } from '../../data/api/arrives.ts';
@@ -41,7 +44,12 @@
   const cannot = $derived(O.filter((o) => !isReq(o) && inFilter(o)));
   // every declared offering you cannot request, past the one page read here, and what Pacto found: the fold counts them
   // all; under a filter the fold counts what the filter keeps
-  const cannotN = $derived(catalog.req && !fcat && !ffam ? Math.max(cannot.length, catalog.offTotal - catalog.req.total + catalog.inferredOff) : cannot.length);
+  // the fold counts the declared offerings you cannot add (the registry's offerings.unavailable, so the sentence above and
+  // the fold sum to the declared total) and names what Pacto found running apart; under a filter, what the filter keeps
+  const figs = $derived(offeringCounts(catalog));
+  const cannotDecl = $derived(catalog.req && !fcat && !ffam ? Math.max(cannot.filter((o) => o.prov === 'declared').length, figs.all - figs.mine) : cannot.filter((o) => o.prov === 'declared').length);
+  const cannotFound = $derived(catalog.req && !fcat && !ffam ? Math.max(cannot.filter((o) => o.prov !== 'declared').length, figs.found) : cannot.filter((o) => o.prov !== 'declared').length);
+  const cannotN = $derived(cannotDecl + cannotFound);
   const G = $derived(catalog.golden.filter((g) => g.prov === 'declared'));
   // one filter row: the categories, then the families of the chosen one (or the family an address already names)
   const cats = $derived(facetsOf(catalog.ifaces ?? null).cats);
@@ -69,12 +77,13 @@
 <!-- the way to offer something sits under the purpose, where a platform team looks first (cold test 9, C18); each tab names
      its own kind (flow audit M8: Start a new service once showed the offerings one) -->
 {#if tab === 'start'}<p class="more off-foot" data-foot="start">To offer a golden path to other teams, go to Build: <a href="#/build/catalog?open=golden">Manage golden paths in Build</a></p>{:else}<p class="more off-foot" data-foot="add">To offer something to other teams, go to Build: <a href="#/build/catalog">Manage offerings in Build</a></p>{/if}
-<p class="more" data-off-counts>{offeringCountSaid(offeringCounts(catalog))}</p>
+<p class="more" data-goal="my-requests"><a href={goalHref('my-requests')}>My requests</a>: what your services asked for and where each stands</p>
+<p class="more" data-off-counts data-fig="offerings.requestable" data-fig-scope="person" data-fig-value={figs.mine}>{offeringCountSaid(figs)}</p>
 <Tabs items={[['Add to a service', withQ('#/offerings', { tab: '' }), req.total, 'add'], ['Start a new service', withQ('#/offerings', { tab: 'start' }), G.length, 'start']]} cur={tab} />
 {#if svc && tab === 'add'}<p class="callout" role="status" data-adding-to={svc}>Adding to <b>{svc}</b>: pick an offering, then Request. <a href={withQ('#/offerings', { for: '', svc: '' })}>Browse without a service</a></p>{/if}
 {#if catalog.partial}<p class="more" data-partial="1" title={catalog.limits.join('; ')}>Pacto could not read every source, so an item missing here is unknown. <a href="#/sources">See which sources did not answer</a>, or ask your platform team.</p>{/if}
 {#if tab === 'start'}
-  <header class="gp-h"><h2 class="vh">Golden paths</h2><p class="more">A golden path is a template for starting a new service.</p></header>
+  <header class="gp-h"><h2 class="vh">Golden paths</h2><p class="more" data-gp-is>{GP_IS}</p></header>
   {#if G.length}<div class="cards gpcards">{#each G as g (g.key)}<article class="dcard ocard" data-ent="gp:{g.n}"><div class="ocard-fig"><IsoModel kind={g.shape ? `golden-path-${g.shape}` : 'golden-path'} /></div><h3><a href={detailHref('gp', g.n)}>{g.n}</a> <span class="more">{g.v}</span></h3><p data-gp-what>{g.summary || 'Open it to see what it gives a new service.'}</p><p class="more">Run by team {g.pub || PLATFORM} · {plural(g.created, 'service')} started from it</p>
     <div class="actions"><a class="btn primary" href={startHref(g.n)} data-gp-start={g.n}>Start from it</a></div></article>{/each}</div>
   {:else}<div class="empty"><b>No golden path yet</b><span>Your platform team adds them in Build.</span></div>{/if}
@@ -84,5 +93,5 @@
   {:else if can.length === 0}<div class="empty"><b>Nothing to request yet</b><span>Your platform team offers databases, caches and queues in Build.</span></div>
   {:else}<h2 class="vh">Offerings you can add</h2><div class="cards offcards">{#each groupsOf(can).flatMap((g) => g.items) as o (o.key)}{@render card(o)}{/each}</div>{/if}
   <Pager k="pk" n={req.total} per={LIMIT} p={pk} label="Offerings" unit="offerings you can request" />
-  {#if cannot.length}<details class="md" data-not-available={cannotN}><summary>Not available to you ({fmt(cannotN)})</summary><ul class="rows">{#each cannot as o (o.prov + o.key)}<li class={o.prov === 'inferred' ? 'muted' : ''}><a class="t1" href={detailHref('off', o.n)}>{o.n}</a><span class="s">{why(o)}</span></li>{/each}</ul>{#if cannotN > cannot.length}<p class="more" data-not-available-more>and <a href="#/build/offer">{fmt(cannotN - cannot.length)} more of the {fmt(catalog.offTotal)} offerings declared</a></p>{/if}</details>{/if}
+  {#if cannot.length}<details class="md" data-not-available={cannotN}><summary>Not available to you <span data-fig="offerings.unavailable" data-fig-scope="person" data-fig-value={cannotDecl}>({fmt(cannotDecl)})</span>{#if cannotFound}<span class="more">, and {fmt(cannotFound)} Pacto found running</span>{/if}</summary><!-- audit r3 W31 (RC39): a long fold is paged (kit/PagedList), never hundreds of rows at once --><PagedList items={cannot} key="nap" per={25} label="offerings not available to you" cls="rows">{#snippet row(o)}<li class={o.prov === 'inferred' ? 'muted' : ''}><a class="t1" href={detailHref('off', o.n)}>{o.n}</a><span class="s">{why(o)}</span></li>{/snippet}</PagedList>{#if cannotN > cannot.length}<p class="more" data-not-available-more>and <a href="#/build/offer">{fmt(cannotN - cannot.length)} more of the {fmt(catalog.offTotal)} offerings declared</a></p>{/if}</details>{/if}
 {/if}

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
@@ -280,6 +281,15 @@ func (k *Kernel) RefOf(ctx context.Context, registry, arg string) (Ref, error) {
 	if !ok || !slices.ContainsFunc(Kinds(), func(s KindSpec) bool { return string(s.Kind) == kind }) {
 		return ParseRef(arg), nil
 	}
+	if Kind(kind) == KindProducer && registry != "" && k.o.Registry != nil {
+		// A producer lives at a known repository and no index lists it, so
+		// producer/<name> reads that repository's newest version (unified
+		// audit W24, level 5), as the offering's producers.yaml names it.
+		repo := producer.Repository(contract.TrimOCIScheme(registry), name)
+		if d, err := k.o.Registry.Head(ctx, repo); err == nil && d != "" {
+			return Ref{Repo: repo, Digest: d}, nil
+		}
+	}
 	q := ListQuery{Kind: Kind(kind), Registry: registry}
 	for {
 		page, err := k.List(ctx, q)
@@ -287,7 +297,7 @@ func (k *Kernel) RefOf(ctx context.Context, registry, arg string) (Ref, error) {
 			return Ref{}, err
 		}
 		for _, b := range page.Blocks {
-			if b.Name == name {
+			if b.Name == name || namesLadder(b, name) {
 				return b.Ref, nil
 			}
 		}
@@ -304,4 +314,16 @@ func (k *Kernel) RefOf(ctx context.Context, registry, arg string) (Ref, error) {
 		}
 		q.Cursor = page.Next
 	}
+}
+
+// namesLadder is whether b is the platform map and name one of its
+// ladders: the map is one document, so ladder/default reads the map that
+// holds ladder default (unified audit W23), as pacto block plan
+// ladder/default plans it.
+func namesLadder(b Block, name string) bool {
+	if b.Kind != KindLadder {
+		return false
+	}
+	m, err := ParsePlatformMap(b.Values())
+	return err == nil && slices.ContainsFunc(m.Ladders, func(l MapLadder) bool { return l.Name == name })
 }

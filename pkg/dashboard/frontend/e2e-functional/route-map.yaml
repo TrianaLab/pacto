@@ -294,7 +294,6 @@ routes:
         heading: h2:Who does postgresql break, in every cluster?
     actions:
       - '{ } Code'
-      - Contract diff
       - Check another
       - Previous page
       - Next page
@@ -613,7 +612,7 @@ routes:
         heading: h2:Audit log events about http-service, newest
         aboveFold: false
       - id: history
-        heading: h2:History and what Pacto writes golden-path/http-service
+        heading: h2:What Pacto writes on every object it creates for golden-path/http-service
         aboveFold: false
     actions:
       - Ask an agent
@@ -640,7 +639,7 @@ routes:
         heading: h2:Audit log events about http-service, newest
         aboveFold: false
       - id: history
-        heading: h2:History and what Pacto writes golden-path/http-service
+        heading: h2:What Pacto writes on every object it creates for golden-path/http-service
         aboveFold: false
     actions:
       - Ask an agent
@@ -653,8 +652,6 @@ routes:
       - id: title
         heading: h1
         aboveFold: true
-      - id: recent
-        heading: h2:Recently in your team…
       - id: metrics
         heading: h2:Metrics last days
     actions:

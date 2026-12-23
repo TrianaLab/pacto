@@ -146,3 +146,40 @@ export function edCheck(m: NonNullable<PlatformMap>, x: EdDraft, lid: string, se
   x.pol = { ...(x.pol ?? {}), [block]: ruleValues(r) };
   return null;
 }
+
+// RC08 (audit r3 W18), the one golden-path expansion: a golden path's start reads its published template once, the
+// digest-pinned reference its start takes (the kernel refuses any other) and its contract, which the builder draws and
+// Code shows; a golden path with no pinned reference says why it cannot start yet.
+export type GpExpansion = { ref: string; doc: Record<string, unknown> } | { why: string };
+export async function gpExpansion(name: string): Promise<GpExpansion> {
+  const { goldenPath } = await import('./offerings.ts');
+  const { parseYaml } = await import('../../yaml.ts');
+  const g = await goldenPath(name).catch(() => null);
+  const t = g?.d.service.template;
+  if (!t?.instantiate?.ref) return { why: t?.instantiateReason || `Pacto cannot read the golden path ${name}: open its page to see why.` };
+  let doc: Record<string, unknown> = {};
+  try { const d = parseYaml(g!.contract); if (d && typeof d === 'object' && !Array.isArray(d)) doc = d as Record<string, unknown>; } catch { /* a contract Pacto cannot read draws what the catalog lists */ }
+  return { ref: t.instantiate.ref, doc };
+}
+
+// RC09 (audit r3 W17, B2), the one declare read: every declare door (Describe it in a contract, ?declare=1, a found
+// workload's Adopt) opens the builder with the name or workload it declares, and the builder reads the full proposed
+// contract here once: the workload, the owner a source proposes, every dependency Pacto saw and the environments where it
+// was seen running. expandDeclare (canvas.ts) puts it into the draft every surface reads.
+// adopt: a service's name, or the workload's namespace/kind/name (then name is the service's name)
+export type DeclareSeed = { name: string; workload: string; owner: string; deps: string[]; observed: string[] };
+export async function declareSeed(adopt: string, name = ''): Promise<DeclareSeed> {
+  const { resolve, detail } = await import('./entity.ts');
+  const { api } = await import('../../../lib/api.ts');
+  const { envName } = await import('../envName.svelte.ts');
+  const nm = name || adopt.split('/').pop() || adopt;
+  const r = await resolve('service', nm).catch(() => null);
+  const key = r && 'key' in r ? r.key : '';
+  const k = key.startsWith('k8s:') ? decodeURIComponent(key.slice(4)).split('/') : [];
+  const workload = adopt.includes('/') ? adopt : k.length >= 4 ? `${k[1]}/${k[2]}/${k.slice(3).join('/')}` : '';
+  if (!key) return { name: nm, workload, owner: '', deps: [], observed: [] };
+  const [d, plan] = await Promise.all([detail('service', key).catch(() => null), api.fleetDeclare({ serviceKey: key }).then((x) => x.plan ?? null, () => null)]);
+  const deps = (d as { service?: { deployments?: { items?: { environment?: string }[] } } } | null)?.service?.deployments?.items ?? [];
+  const own = plan?.fields?.find((f) => f.field === 'service.owner')?.value ?? '';
+  return { name: nm, workload, owner: own.includes(':') ? own.split(/:(.*)/s)[1] : own, deps: (plan?.ranges ?? []).map((x) => x.dependency), observed: [...new Set(deps.map((t) => envName(t.environment ?? '')).filter(Boolean))] };
+}

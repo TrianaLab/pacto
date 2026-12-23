@@ -1,0 +1,53 @@
+// round 3 W21 (RC11) property test: every Stage state, every surface that offers a day-2 operation agrees with stageOps
+import { describe, it, expect } from 'vitest';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { DAY2, ON_BOX, stageOps, stageRelease, opApplies, stageStateOf, type StageState } from './stageOps.ts';
+import { svcCommands } from '../palette.ts';
+
+const B = [false, true];
+const STATES: StageState[] = B.flatMap((stage) => ([true, false, null] as const).flatMap((frozen) => B.flatMap((paused) => B.flatMap((undo) => B.map((promote) => ({ stage, frozen, paused, undo, promote }))))));
+const ids = (s: StageState | null) => stageOps(s).map(([id]) => id);
+
+describe('stageOps: the one Stage operation list (W21 RC11)', () => {
+  it.each(STATES.map((s) => [JSON.stringify(s), s] as const))('%s', (_, s) => {
+    const l = ids(s);
+    if (!s.stage) expect(l, 'no Stage, no operation').toEqual([]);
+    expect(l.includes('pause') && l.includes('resume'), 'never Freeze and Unfreeze together').toBe(false);
+    expect(l.includes('pause')).toBe(s.stage && s.frozen === false);
+    expect(l.includes('resume')).toBe(s.stage && s.frozen === true);
+    expect(l.includes('rollback')).toBe(s.stage && !!s.undo);
+    expect(l.includes('promote'), 'a paused Stage applies nothing, so nothing promotes').toBe(s.stage && !!s.promote && !s.paused);
+    for (const b of ON_BOX) expect(l).not.toContain(b);
+    // every id it lists exists, and opApplies (the ?op= gate) agrees with it
+    for (const [id] of DAY2) expect(opApplies(id, s), id).toBe(ON_BOX.includes(id) || l.includes(id));
+    // a hold names its release, and a release that is an operation is one stageOps lists
+    const r = stageRelease(s);
+    if (s.stage && (s.paused || s.frozen === true)) expect(r, 'a held Stage names what releases it').not.toBeNull();
+    if (r?.op) expect(l).toContain(r.op);
+    if (s.stage && s.paused) expect(r?.label).toMatch(/^Resume/);
+    // the palette offers exactly the operations stageOps lists among the ones it carries
+    const pal = svcCommands('svc', true, { ...s, env: 'prod' }).filter((x) => /\?op=/.test(x.h)).map((x) => new URLSearchParams(x.h.split('?')[1]).get('op'));
+    expect(pal).toEqual(l.filter((id) => ['restart', 'pause', 'resume', 'scale-override'].includes(id)));
+    // and each opens on the Stage page, the one page that operates it (a service page has no operations to open)
+    for (const x of svcCommands('svc', true, { ...s, env: 'prod' }).filter((y) => /\?op=/.test(y.h))) expect(x.h).toMatch(/^#\/stages\/svc\/prod\?op=/);
+    // with the environment unknown there is no page to open one on, so none is offered
+    expect(svcCommands('svc', true, s).some((x) => /\?op=/.test(x.h))).toBe(false);
+  });
+  it('offers nothing for a Stage it has not read, and reads a board row', () => {
+    expect(ids(null)).toEqual([]);
+    expect(svcCommands('svc', true).some((x) => /\?op=/.test(x.h))).toBe(false);
+    expect(stageStateOf({ frozen: true, paused: null, offers: [{ action: 'undo', available: true }] })).toEqual({ stage: true, frozen: true, paused: false, undo: true, promote: false });
+    expect(stageStateOf({ environment: 'prod', frozen: false })?.env, 'the row names the Stage page its operations open on').toBe('prod');
+    expect(stageStateOf(null)).toBeNull();
+  });
+  // class detector: an address that opens an operation (?op=) is built from stageOps, a release or a data box's page only
+  it('no surface hard-codes a list of day-2 operations', () => {
+    const root = join(__dirname, '..');
+    const files: string[] = [];
+    const walk = (d: string) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (/\.(ts|svelte)$/.test(f) && !/\.test\.ts$/.test(f)) files.push(p); } };
+    walk(root);
+    const bad = files.filter((f) => /\[\s*\[\s*'restart',\s*'Restart'\s*\]/.test(readFileSync(f, 'utf8')));
+    expect(bad.map((f) => f.slice(root.length))).toEqual([]);
+  });
+});

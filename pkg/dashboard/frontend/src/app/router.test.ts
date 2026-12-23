@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { guardLeave, leaveAsk, route, pageKey, viewKey, appHref, AREAS, REDIRECTS, foldsNav, FOLD_W, type Area } from './router.ts';
+import { guardLeave, leaveAsk, route, pageKey, viewKey, appHref, AREAS, REDIRECTS, type Area } from './router.ts';
 import { navKey } from './ui.svelte.ts';
 
 const PORTED = { ...AREAS };
@@ -74,7 +74,7 @@ describe('the port router', () => {
 
   it('routes the catalog to its area and lands a golden paths list on the Offerings tab', () => {
     expect(route('#/offerings?tab=start')).toMatchObject({ kind: 'area', key: '/offerings' });
-    expect(route('#/offerings/postgresql/request')).toEqual({ kind: 'redirect', to: '#/build/service?add=postgresql' });
+    expect(route('#/offerings/postgresql/request')).toEqual({ kind: 'redirect', to: '#/build/service?add=postgresql&from=offerings' });
     expect(route('#/offerings/requests/payments-service.postgresql')).toMatchObject({ kind: 'area' });
     // a golden path's create page is Build a service with it picked (D2), the address's own query kept
     expect(route('#/golden-paths/http-service/create')).toEqual({ kind: 'redirect', to: '#/build/service?gp=http-service' });
@@ -83,10 +83,10 @@ describe('the port router', () => {
     expect(route('#/fleet/golden-paths')).toEqual({ kind: 'redirect', to: '#/offerings?tab=start' });
     expect(route('#/fleet/golden-paths/http-service/create?x=1')).toEqual({ kind: 'redirect', to: '#/build/service?gp=http-service&x=1' });
     // Declare this service is the builder's adopt door (D3), its other keys kept; the drafts stay on the service's page
-    expect(route('#/services/legacy-billing?declare=1')).toEqual({ kind: 'redirect', to: '#/build/service?adopt=legacy-billing' });
-    expect(route('#/services/legacy%20billing?env=test&declare=1')).toEqual({ kind: 'redirect', to: '#/build/service?adopt=legacy%20billing&env=test' });
+    expect(route('#/services/legacy-billing?declare=1')).toEqual({ kind: 'redirect', to: '#/build/service?adopt=legacy-billing&declare=1&from=service%3Alegacy-billing' });
+    expect(route('#/services/legacy%20billing?env=test&declare=1')).toEqual({ kind: 'redirect', to: '#/build/service?env=test&adopt=legacy+billing&declare=1&from=service%3Alegacy+billing' });
     expect(route('#/services/legacy-billing?declare=1&drafts=1')).toEqual({ kind: 'redirect', to: '#/services/legacy-billing?drafts=1' });
-    expect(route('#/fleet/services/gifts?declare=1')).toEqual({ kind: 'redirect', to: '#/build/service?adopt=gifts' });
+    expect(route('#/fleet/services/gifts?declare=1')).toEqual({ kind: 'redirect', to: '#/build/service?adopt=gifts&declare=1&from=service%3Agifts' });
     expect(route('#/build?focus=env:prod')).toEqual({ kind: 'redirect', to: '#/build/path?focus=env%3Aprod' });
     expect(route('#/build?mode=code')).toEqual({ kind: 'redirect', to: '#/build/advanced' });
   });
@@ -132,7 +132,7 @@ const DELETED: [from: string, to: string][] = [
   ['#/offerings?tab=golden-paths', '#/offerings?tab=start'], ['#/offerings?tab=interfaces', '#/build/catalog'], ['#/offerings?tab=offerings', '#/offerings'],
   ['#/offerings/postgresql/create?step=1&svc=gifts', '#/services/gifts?edit=1&add=postgresql'],
   // Request is the service builder with the offering added (cold test 1, R3)
-  ['#/offerings/postgresql/request?for=gifts', '#/services/gifts?edit=1&add=postgresql'], ['#/offerings/postgresql/request', '#/build/service?add=postgresql'], ['#/offerings/-/create?step=0', '#/offerings?tab=add&step=0'],
+  ['#/offerings/postgresql/request?for=gifts', '#/services/gifts?edit=1&add=postgresql'], ['#/offerings/postgresql/request', '#/build/service?add=postgresql&from=offerings'], ['#/offerings/-/create?step=0', '#/offerings?tab=add&step=0'],
   // Build builds, Offerings consumes (#600 M16 phase 13b-2): an old address that changed an offering lands on its Build page
   // cold test 5 M14: the editor of a service has one address, its page in Edit; Create a service is the builder's one
   // chooser (r4 C15)
@@ -234,25 +234,41 @@ itR('V34: Delivery\'s old Stages and autonomy tabs redirect to the platform path
   exR(route('#/delivery/autonomy')).toEqual({ kind: 'redirect', to: '#/build/path' });
 });
 
-// lane s V44 R18-34 hand-off: one sidebar-fold rule, read by the Frame and the builder's help, so the help never promises a
-// fold New service does not do
-describe('the sidebar-fold rule', () => {
-  it('folds only while editing an existing service on a narrow screen', () => {
-    for (const w of [390, 1100, FOLD_W - 1]) {
-      expect(foldsNav('#/services/pay?edit=1', w)).toBe(true);
-      expect(foldsNav('#/services/pay?tab=x&edit=1', w)).toBe(true);
-      expect(foldsNav('#/build/service', w)).toBe(false);
-      expect(foldsNav('#/build/service?gp=web', w)).toBe(false);
-      expect(foldsNav('#/services/pay', w)).toBe(false);
-    }
-    expect(foldsNav('#/services/pay?edit=1', FOLD_W)).toBe(false);
-  });
-  it('every surface reads the shared rule: no copy of the regex or the width, the help says the fold only when embedded', () => {
+// audit r3 W33 (RC25) detector: one builder layout. The builder folds the sidebar by one rule from every door alike
+// (kit/doors.ts builderFolds), and no other page folds it; the Frame reads only that rule and the person's own choice.
+import { builderFolds, builderHref as bh } from './kit/doors.ts';
+describe('the sidebar keeps the shell state', () => {
+  it('folds it the same way from every builder door, and on no other page', () => {
     const rd = (f: string) => readFileSync(join(__dirname, f), 'utf8');
-    const frame = rd('Frame.svelte'), sb = rd('views/arrives/ServiceBuilder.svelte');
-    expect(frame).toContain('foldsNav(nav.hash, innerWidth)');
-    expect(frame).not.toMatch(/edit=1\(&\|\$\)/);
-    expect(sb).not.toMatch(/narrower than 1600/);
-    expect(sb).toMatch(/\{embedded \? ` On a screen narrower than \$\{FOLD_W\} pixels the sidebar folds/);
+    expect(rd('Frame.svelte')).toMatch(/navC = builderFolds\(nav\.hash, innerWidth\) \? true : navPref\(\)/);
+    for (const h of [bh(), bh({ gp: 'x' }, 'offerings'), bh({ adopt: 'x', declare: '1' }, 'service:x'), bh({ svc: 'pay' }), bh({ svc: 'pay', try: '1' })]) {
+      expect(builderFolds(h, 1280), h).toBe(true);
+      expect(builderFolds(h, 1700), h).toBe(false);
+    }
+    for (const h of ['#/', '#/services/pay', '#/build', '#/build/catalog', '#/delivery']) expect(builderFolds(h, 1280), h).toBe(false);
+  });
+});
+
+// W29 W30 (RC24): a redirect to another page is said, never silent; a query that only re-reads stays quiet
+import { movedTo } from './router.ts';
+describe('movedTo', () => {
+  it('names where an old address went', () => {
+    expect(movedTo('#/delivery/autonomy')).toBe('#/build/path');
+    expect(movedTo('#/externals')).toBe('#/?fold=externals');
+    expect(movedTo('#/services/x')).toBeNull();
+  });
+});
+
+// X8 (W29 W30, RC24): every redirect of the table, walked from an address it matches, either lands on the same page or
+// names where it went (movedTo, the notice Root draws above the page)
+describe('every redirect is said', () => {
+  const sample = (re: RegExp) => '#' + re.source.replace(/^\^|\$$/g, '').replace(/\(\?:[^)]*\)\??/g, '').replace(/\(\\\/\.\*\)\?/g, '').replace(/\(([a-z-]+)(?:\|[a-z-]+)*\)/g, '$1')
+    .replace(/\(\[\^\/\]\+\)|\(\.\+\)/g, 'x').replace(/\(\.\*\)/g, '').replace(/\\\/\?/g, '').replace(/\\\//g, '/').replace(/\?/g, '');
+  it.each(REDIRECTS.map(([re, to]) => [sample(re), to] as const))('%s', async (from) => {
+    const { movedTo, pathOf } = await import('./router.ts');
+    const r = route(from);
+    expect(r.kind, `${from} redirects`).toBe('redirect');
+    const to = r.kind === 'redirect' ? r.to : '';
+    if (pathOf(to) !== pathOf(from)) expect(movedTo(from), `${from} names where it went`).toBe(to);
   });
 });

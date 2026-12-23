@@ -4,6 +4,7 @@
   // newest first, a run of compatible patches folded, one page at a time. Then the compare of two revisions. Everything
   // is fleet-history's answer for the address (loadHistory); A and B ride in the address too.
   import Fig from '../../kit/Fig.svelte';
+  import { COMPARE_VIEW } from '../../kit/doors.ts';
   import CursorPager from '../../kit/CursorPager.svelte';
   import DrawStrip from './DrawStrip.svelte';
   import { fmt, plural, withQ, pathOf, q, G } from '../../kit/kit.ts';
@@ -94,7 +95,7 @@
   <CursorPager k="hc" text="{plural(groups.length, 'group')} on this page" label="groups" newer={!!p.get('hc')} older={win.nextCursor || ''} go={(c) => filt('hc', c)} />
 </Fig>
 {#snippet cmpAnswer()}Pick A and B with the A/B buttons, Shift+click, Shift+arrow keys or the two type-ahead fields, which also accept running in production, latest and last breaking. {#if ca}A is <b>{ca}</b>{#if cb}, B is <b>{cb}</b>{:else}; now pick B{/if}.{/if}{/snippet}
-<Fig question="Compare two revisions" answer={cmpAnswer} long>
+<Fig question={COMPARE_VIEW} answer={cmpAnswer} long>
   <form class="hnav hcmp" data-hcmp={name} onsubmit={compare}><datalist id="vers-{name}">{#each runWords.filter((w) => w.startsWith('running in ')) as w (w)}<option value={w}></option>{/each}<option value="first version"></option><option value="latest"></option>{#if an.lastBreaking}<option value="last breaking"></option>{/if}{#each [...new Map(groups.flatMap((g) => g.steps ?? []).map((h) => [h.version || h.key, h])).values()] as h (h.key)}<option value={h.version || h.key}>{h.class === 'held' ? 'held' : day(h.at)}</option>{/each}</datalist><label>A <input name="a" list="vers-{name}" value={ca || p.get('compare')?.split('..')[0] || defA} aria-label="Revision A: a version or running in production, latest, last breaking"></label><label>B <input name="b" list="vers-{name}" value={cb || p.get('compare')?.split('..')[1] || 'latest'} aria-label="Revision B"></label><button class="btn primary" type="submit">Compare</button>
     {#if running[0] && an.latest}<a class="chipl" href={withQ(base, { compare: `${running[0].version}..${an.latest.version}`, hw: p.get('hw') || '' })}>{running[0].environment ? `Running in ${running[0].environment}` : `Running ${running[0].version}`} vs latest</a>{/if}{#each (full.marks ?? []).filter((m) => m.class === 'held').slice(-1) as m (m.key)}{#if an.latest}<a class="chipl" href={withQ(base, { compare: `${an.latest.version}..${m.version}` })}>Latest vs waiting {m.version}</a>{/if}{/each}</form>
     <!-- the same pair on the Impact page (M15l services P14): what changed here, who it breaks there; each links the other -->

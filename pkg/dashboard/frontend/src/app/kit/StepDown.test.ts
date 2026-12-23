@@ -81,3 +81,29 @@ it('no list page of a Build door claims a level of one object', () => {
   }
   expect(bad).toEqual([]);
 });
+
+// RC26 (audit r3 W22) detector: every screen's level comes from the one level record. A Crumb's level is a level number,
+// the platform or a LEVEL_OF kind, and a golden path names itself a golden path, never "the offering".
+import { LEVEL_OF } from './BuildLevel.svelte';
+it('declares every screen\'s level from the one record, a golden path as a golden path', () => {
+  app = mount(BuildLevel, { target: document.body, props: { n: 'golden-path' } }); flushSync();
+  expect(document.querySelector('[data-bk-level="2"]')!.textContent).toBe('Here: the golden path');
+  const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? files(p) : p.endsWith('.svelte') ? [p] : []; });
+  const bad: string[] = [];
+  for (const f of files('src/app')) {
+    const src = readFileSync(f, 'utf8');
+    for (const m of src.matchAll(/<Crumb [^>]*?level=(?:"([^"]+)"|\{([^}]+)\})/g)) {
+      for (const lit of [m[1], ...[...(m[2]?.matchAll(/[?:]\s*'([^']+)'/g) ?? [])].map((x) => x[1])].filter(Boolean) as string[]) if (lit !== 'platform' && !(lit in LEVEL_OF)) bad.push(`${f}: ${lit}`);
+      if (/golden/i.test(f) && /level=\{[^}]*\b2\b/.test(m[0])) bad.push(`${f}: a golden path declared as level 2 by number`);
+    }
+  }
+  expect(bad).toEqual([]);
+});
+
+// audit r3 W18 detector: one definition of a golden path. No page defines it in its own words: a sentence that starts
+// "A golden path is" lives in GP_IS alone.
+it('defines a golden path once, in GP_IS', () => {
+  const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? files(p) : /\.(svelte|ts)$/.test(p) && !p.endsWith('.test.ts') ? [p] : []; });
+  const bad = files('src/app').filter((f) => !f.endsWith('arrives/arrives.ts') && /['">]A golden path is /.test(readFileSync(f, 'utf8')));
+  expect(bad).toEqual([]);
+});

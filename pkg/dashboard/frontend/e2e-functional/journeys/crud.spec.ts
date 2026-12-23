@@ -338,11 +338,11 @@ test.describe('CRUD: settings rows', () => {
     await open(page, '#/settings/agents', { as: 'pat' });
     const row = view(page).locator('li.src-i').filter({ has: page.locator('b', { hasText: /^read-only$/ }) });
     await row.locator('button[aria-label="More actions"]').click();
-    await page.locator('[data-del="agent-id:read-only|agent:copilot@northwind.example"]:visible').click();
+    await page.locator('[data-del="agent-id:read-only|agent:copilot@example.com"]:visible').click();
     const dlg = page.getByRole('dialog');
     await expect(dlg, 'the impact says the other identities keep the scope').toContainText('the other identities keep them');
     await expect(dlg.locator('.callout.err'), 'the kernel plans the narrowed grant').toHaveCount(0);
-    await expect(dlg.getByRole('button', { name: 'Confirm: revoke copilot@northwind.example', exact: true }), 'a person requests it once planned (Check, Confirm, Sign and Done)').toBeEnabled({ timeout: 15_000 });
+    await expect(dlg.getByRole('button', { name: 'Confirm: revoke copilot@example.com', exact: true }), 'a person requests it once planned (Check, Confirm, Sign and Done)').toBeEnabled({ timeout: 15_000 });
     await dlg.getByRole('button', { name: 'Close' }).click();
   });
   const badges = async (page: Page, v: string) => {
@@ -617,7 +617,8 @@ test.describe('CRUD: environments, placements and environment offerings (Path to
     await discard(page);
   });
   test('[UC-ENVIRONMENTS] edge: one New ladder action and one name per gate type on the Build map', async ({ page }) => {
-    await open(page, '#/build/advanced');
+    // the list is paged (audit r3 W31), so Find a block narrows it to the gate
+    await open(page, '#/build/advanced?lq=rollout');
     await expect(view(page), 'the list names a gate as every surface does').toContainText('Progressive rollout (waves and error budget)');
     await open(page, '#/build/path', { as: 'pat' });
     await view(page).locator('[data-mnewl]').click();
@@ -930,7 +931,7 @@ const vexDownloads = async (page: Page, text: RegExp) => {
   expect(dl.suggestedFilename()).toBe('cve-2026-48213.openvex.json');
   const body = await readFile(await dl.path(), 'utf8');
   expect(body, 'the document names the advisory and the status').toMatch(text);
-  await expect(d.locator('[role=status]').filter({ hasText: 'pacto ci scan attaches it' })).toBeVisible();
+  await expect(d.locator('[role=status]').filter({ hasText: 'the next CI scan attaches it' })).toBeVisible();
 };
 test.describe('CRUD: VEX statements', () => {
   test('[UC-SECURITY-LENS] happy: Download a VEX document saves the vex/ document pacto ci scan attaches', async ({ page }) => {
@@ -943,8 +944,8 @@ test.describe('CRUD: VEX statements', () => {
   test('[UC-SECURITY-LENS] happy: the VEX statements in force name their status and justification', async ({ page }) => {
     await open(page, VEXP);
     const row = excDrawer(page).locator('[data-vexrow="payments-ledger"]').first();
-    await expect(row, 'payments-ledger carries its owner\'s statement').toContainText('notAffected');
-    await expect(row).toContainText('vulnerable_code_not_in_execute_path');
+    await expect(row, 'payments-ledger carries its owner\'s statement').toContainText('not affected');
+    await expect(row).toContainText('vulnerable code not in execute path');
   });
   test('[UC-SECURITY-LENS] edge: Download a new status saves a newer statement that supersedes the last', async ({ page }) => {
     await open(page, VEXP);

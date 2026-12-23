@@ -454,3 +454,18 @@ describe('the strip after delivery (R18-25, R18-40, R18-43)', () => {
     expect(gatesSaid(g.checks, true)).toBe('2 checks: one is not run here, one passes');
   });
 });
+
+// round 3 W14 (RC10): a readiness under the service's minimum never reads OK, whatever the step's state or an older verdict
+import { it as itV, expect as exV } from 'vitest';
+itV('W14: readiness 50 against a minimum of 80 is a Problem, never OK', () => {
+  const g = [{ type: 'readiness', state: 'clear', rule: 'The declared readiness meets its minimum score of 80', min: 80, has: 50, stages: 3 }];
+  exV(changeGates(g)[0]).toMatchObject({ tri: 'Problem', blocking: true });
+  exV(changeGates(g)[0].text).toBe('Readiness minimum: Problem, needs 80, has 50');
+  exV(changeGates(g, [{ gate: 'pacto.readiness', result: 'Pass', message: 'ok' }] as never)[0].tri).toBe('Problem');
+  exV(changeGates([{ ...g[0], has: 85 }])[0].tri).toBe('OK');
+});
+
+itV('W14: a paused Stage names its hold in the next-promotion sentence, never "nothing"', async () => {
+  const { nextPromotionSaid } = await import('./verdict.ts');
+  exV(nextPromotionSaid([], { paused: 'the watch of the Stage\'s applier keeps failing.' })).toBe('Next promotion would wait for: Pacto to read the Stage again (the watch of the Stage\'s applier keeps failing)');
+});

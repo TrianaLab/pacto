@@ -249,6 +249,9 @@ func TestDraftCollected(t *testing.T) {
 	if err := s.Close(ctx, a.ID, blockdraft.StateWithdrawn, "bot", ""); err != nil {
 		t.Fatal(err)
 	}
+	if tags := tagsOf(t, s); slices.ContainsFunc(tags, func(tag string) bool { return strings.HasPrefix(tag, draftPrefix+a.ID) }) {
+		t.Fatalf("a withdrawn draft leaves its tags: %v", tags)
+	}
 	b, _ := s.Put(ctx, draft("bot2"))
 	if tags := tagsOf(t, s); slices.Contains(tags, draftPrefix+a.ID) || slices.Contains(tags, draftPrefix+a.ID+closedSuffix) || !slices.Contains(tags, draftPrefix+b.ID) {
 		t.Fatalf("after a put the closed draft is still there: %v", tags)
@@ -448,7 +451,7 @@ func TestDraftReplaceKeepsItsID(t *testing.T) {
 }
 
 // checkReplaceRefused: an oversized replace and a replace of a closed draft
-// are refused, and the closed draft's revision tags count as gone.
+// are refused, and the closure deletes the closed draft's revision tags.
 func checkReplaceRefused(t *testing.T, s *Store, id string) {
 	t.Helper()
 	ctx := t.Context()
@@ -464,7 +467,7 @@ func checkReplaceRefused(t *testing.T, s *Store, id string) {
 		t.Fatalf("replacing a closed draft = %v", err)
 	}
 	sc, err := s.scan(ctx)
-	if err != nil || !slices.Contains(sc.gone, draftPrefix+id+revSep+"2") || len(sc.pending) != 0 {
-		t.Fatalf("scan = %+v %v", sc, err)
+	if tags := tagsOf(t, s); err != nil || slices.Contains(tags, draftPrefix+id+revSep+"2") || len(sc.pending) != 0 {
+		t.Fatalf("the closure deletes the revisions: %v %+v %v", tags, sc, err)
 	}
 }

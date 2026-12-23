@@ -62,7 +62,18 @@ var toolModes = map[string]string{
 	"pacto_block_drafts":   "--registry <registry>",
 	"pacto_block_withdraw": "--registry <registry>",
 	"pacto_skill":          "<bundle-ref>",
+	// Served only beside the source each reads (unified audit W25): the
+	// Audit log reads the repositories --oci names, the members the hub's
+	// clusterjoins the detected installation holds.
+	"pacto_fleet_audit":    auditMode,
+	"pacto_fleet_clusters": clustersMode,
 }
+
+// The pacto mcp flags that serve the Audit log and the member clusters.
+const (
+	auditMode    = "--fleet --oci <repository>"
+	clustersMode = "--fleet --k8s --detected k8s:<namespace>/<release>"
+)
 
 // ownServers are the servers of their own (--publish, --root) and the
 // families each serves beside its own, so "every pacto mcp over stdio"
@@ -142,6 +153,8 @@ func ServedOver(transport string, withFleet, withDelivery bool) (func(string) bo
 			return false
 		case name == "pacto_block_drafts" || name == "pacto_block_withdraw":
 			return http && withFleet
+		case name == "pacto_fleet_audit" || name == "pacto_fleet_clusters":
+			return false // --fleet alone serves neither: see toolModes
 		case strings.HasPrefix(name, "pacto_delivery_") || name == flowStagesURI:
 			return withDelivery
 		case inFamily("Fleet reads", name) || name == flowAttentionURI || name == flowOfferingsURI || strings.HasPrefix(name, changesURI):

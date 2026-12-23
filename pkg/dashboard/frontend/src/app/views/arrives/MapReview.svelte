@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { send } from '../../data/write.ts';
   // The sticky 'N unsaved changes' bar on every Build page (#600 M16 phase 9): the shared platform map draft that the
   // Path to production panels edit, opened in the Review and publish drawer (ChangeFlow). It plans the draft's gate blocks,
   // then the platform map (ladder/platform-map) and every placement its environments write, and publishes exactly what it
@@ -14,7 +15,7 @@
   import { UNSAVED } from '../../kit/vocab.ts';
   import { canChange, PLATFORM } from '../../../lib/session.svelte.ts';
   import OwnerLine from '../../kit/OwnerLine.svelte';
-  import { edLoad, edSave, edFrom, edGraph, edDiff, edCode, mapYaml, mapChanges, readClusterNames, readClusterLabels, readEnvOfferings, selMatch, slugName, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
+  import { edLoad, edSave, edFrom, edGraph, edDiff, edPending, edAsked, edCode, mapYaml, mapChanges, readClusterNames, readClusterLabels, readEnvOfferings, selMatch, slugName, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
   import type { ClusterLabels } from '../../data/api/delivery.ts';
 
   // code: the platform map as typed in Advanced > Code, which replaces the form's document until the next form edit
@@ -56,25 +57,29 @@
         if (r?.code === 'NotFound') continue;
         if (r) throw { code: r.code, message: `placement ${p}: ${r.message}` };
         // part of the Review and publish that just asked for the fresh sign-in (blockFlow), so it asks nothing again
-        await api.blockPublish({ ...c, intentDigest: pl.intentDigest ?? '' });
+        await send('blockPublish', { ...c, intentDigest: pl.intentDigest ?? '' });
       }
     } catch (e) { unErr = refusalOf(e); }
   }
   // Ask for this change (the owner line's): every change the draft plans waits in the platform team's Review; the draft
   // starts again, so what the ask said shows outside the bar
   let said = $state('');
-  const asked = (s: string, ok: boolean) => { said = s; if (ok) discard(); };
+  // audit r3 W02 (RC46): an ask keeps the draft as the open one the next ask adds to; nothing is left unsaved, nothing lost
+  let askedN = $state(0);
+  const asked = (s: string, ok: boolean) => { said = s; if (ok && d) { edAsked($state.snapshot(d) as EdDraft); code = null; askedN++; flow.reset(); } };
+  // the edits not yet asked for, which the bar counts; the review and the ask list every change of the draft
+  const pending = $derived.by(() => { void askedN; return map && d ? edPending(map, d).length + (code != null ? 1 : 0) : 0; });
   const discard = () => { if (!map) return; edSave(null); code = null; const x = edFrom(map); if (draft && onedit) onedit(x); else own = x; flow.reset(); };
   const sentences = $derived([...(code != null ? ['Publish the platform map as typed in Code'] : []), ...diff, ...goneEnvs.map((x) => `${x.stages ? `Retires ${plural(x.stages, 'Stage')} into ${x.r.name}` : `Retires the Stages into ${x.r.name}, if any`}${offs?.[x.r.name] ? `, releasing the environment offering ${offs[x.r.name]}` : ''}`), ...gone.map((p) => `Remove placement ${p} once the map publishes`)].map((text) => ({ text })));
 </script>
 
-{#if said && !sentences.length}<p class="more" role="status" data-bk-asked="1">{said}</p>{/if}
-{#if map && d && (sentences.length || flow.published.length || flow.plans.length)}
-  <div class="bk-bar" role="region" aria-label={UNSAVED} data-bk-bar={sentences.length}>
-    {#snippet edit()}<p class="bk-n"><b>{plural(sentences.length, 'unsaved change')}</b> <button type="button" class="btn sm" data-bk-discard="1" onclick={discard}>Discard</button></p>{/snippet}
+{#if said && !pending}<p class="more" role="status" data-bk-asked="1">{said}</p>{/if}
+{#if map && d && (pending || flow.published.length || flow.plans.length)}
+  <div class="bk-bar" role="region" aria-label={UNSAVED} data-bk-bar={pending}>
+    {#snippet edit()}<p class="bk-n"><b>{plural(pending, 'unsaved change')}</b> <button type="button" class="btn sm" data-bk-discard="1" onclick={discard}>Discard</button></p>{/snippet}
     {#if canChange(PLATFORM)}<ChangeFlow {flow} kind="ladder" name="platform-map" home="#/build/path" {sentences} drawer {edit} />
-    {:else}{@render edit()}<p class="bk-n"><OwnerLine owner={PLATFORM} asks={[{ label: `Publish ${plural(sentences.length, 'unsaved change')}`, change }]} primary onasked={asked} /></p>{/if}
-    {#if said && sentences.length}<p class="more" role="status">{said}</p>{/if}
+    {:else}{@render edit()}<p class="bk-n"><OwnerLine owner={PLATFORM} asks={[{ label: `Publish ${plural(sentences.length, 'change')}`, change }]} primary onasked={asked} /></p>{/if}
+    {#if said && pending}<p class="more" role="status">{said}</p>{/if}
     {#if unErr}<RefusalNote r={unErr} />{/if}
   </div>
 {/if}

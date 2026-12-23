@@ -442,8 +442,8 @@ body.me-mode #v-overview .ph h1 { font-size: var(--text-lg); }
 .ownergrid { grid-template-columns: minmax(22rem, 30rem) minmax(0, 1fr); } @media (max-width: 1100px) { .ownergrid { grid-template-columns: minmax(0, 1fr); } }
 #dlg-root .dlg.apdrawer { inline-size: min(640px, 100vw); }
 /* ── My work queue (variant d) ── */
-.mq { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; max-block-size: clamp(420px, calc(100dvh - 230px), 1200px); overflow: auto; padding: var(--sp-4); background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--radius-lg); box-shadow: var(--shadow-ink); } /* the to do rail is a panel card (direction A) */
-@media (max-width: 1180px) { .mq { max-block-size: none; overflow: visible; } }
+.mq { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; padding: var(--sp-4); background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--radius-lg); box-shadow: var(--shadow-ink); } /* the to do rail is a panel card (direction A); it grows with its rows and never scrolls inside the page, which clipped
+   rows (RC39 from W31): its groups fold under Show more instead */
 /* cold test 8: Delivery's To decide is the page's own list: it grows with the page, never an inner scroll box */
 .mq[data-todo-rail="decide"] { max-block-size: none; overflow: visible; }
 .mapwrap.has-q > .mq[aria-busy="true"] { min-block-size: 420px; } /* while its reads land the list keeps the floor it fills to, so the map beside it never shifts when the slowest read answers */
@@ -643,7 +643,7 @@ legend:not(.visually-hidden) { float: left; inline-size: 100%; padding: 0; margi
 
 /* ───────── Zero horizontal scroll (binding rule): nothing scrolls sideways at any width. Rows wrap, code wraps, bars stack. ───────── */
 .tabs { flex-wrap: wrap; row-gap: 0; } .tabs:not(#\#):not(#\#):not(#\#) { overflow: visible; }
-.tabs a { white-space: normal; }
+.tabs a { white-space: nowrap; } /* the row of tabs wraps; one tab's words never break apart (W39: Touched by Pacto at 390) */
 #ctx { } #ctx:not(#\#):not(#\#):not(#\#) { flex-wrap: wrap; white-space: normal; overflow: visible; }
 #ctx > * { min-width: 0; overflow-wrap: anywhere; } #ctx > *:not(#\#):not(#\#):not(#\#) { flex: 0 1 auto; }
 pre, pre.code, pre.code * { word-break: break-word; } pre:not(#\#):not(#\#):not(#\#), pre.code:not(#\#):not(#\#):not(#\#), pre.code *:not(#\#):not(#\#):not(#\#) { white-space: break-spaces; overflow-wrap: anywhere; }
@@ -1195,7 +1195,7 @@ body.fs .shell, body.fs.nav-c .shell { grid-template-columns: minmax(0, 1fr); ba
 @media (prefers-reduced-motion: reduce) { .home-skel i { animation: none; } }
 .mq-i .mq-why:not(.mq-keeps) { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 /* Build (#600 M16 phase 9): the job cards, Getting started, the sticky unsaved changes bar, the '+' insert and the diamond on a step */
-.bk-jobs { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fill, minmax(min(30ch, 100%), 1fr)); }
+.bk-jobs { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fit, minmax(min(30ch, 100%), 1fr)); }
 .bk-job { display: flex; flex-direction: column; gap: var(--sp-2); block-size: 100%; text-decoration: none; color: inherit; }
 .bk-job:hover, .bk-job:focus-visible { border-color: var(--c-accent); }
 .bk-job .tag { align-self: flex-start; }
@@ -1323,6 +1323,7 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 .cb-rename > summary { cursor: pointer; }
 .cb-tools { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-inline-size: 0; } .cb-tools .btn { white-space: nowrap; }
 .cb-iso .iso-ui.tl { inset-inline-end: var(--sp-3); max-inline-size: none; flex-wrap: wrap; } /* cold test 5 C18: a control that does not fit goes to a second row, never cut off */
+@media (max-width: 640px) { .cb-iso .iso-ui.tl { gap: var(--sp-2); } .cb-iso .iso-ui.tl .btn { padding-inline: var(--sp-2); } } /* audit r3 W31 (RC39): on a phone the stage's controls pack into fewer rows, so the drawing keeps the screen */
 /* a model's port shows on hover, focus, selection and as a target */
 .iso-port { opacity: 0; } .iso-n:is(:hover, :focus-visible, .halo, :has(.selg)) .iso-port { opacity: 1; }
 .cb-stage { position: relative; flex: 1 1 auto; min-block-size: min(55dvh, 100%); overflow: hidden; border-radius: var(--radius-sm); } /* cold test 6, C12: the drawing keeps most of the height; the bar below scrolls */
@@ -1354,7 +1355,7 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 /* cold test 3: the selected connection stands out in the accent colour, solid; the ring to connect from shows on every
    block in the edit mode, larger; the tooltip there is small; a new connection is said next to its block */
 .iso-e.sel .flw { stroke: var(--c-accent); stroke-dasharray: none; stroke-width: 4; } .iso-e.sel .ch { stroke: var(--c-accent-bg); stroke-width: 10; }
-.iso-port { opacity: .9; stroke-width: 2.5; fill: var(--c-accent-bg); } /* cold test 4 B5: the ring reads as a handle without hovering */
+.iso-port { stroke-width: 2.5; fill: var(--c-accent-bg); } /* audit r3 W32 (RC40): the ring shows on the block you point at or selected, whose panel says what it is (data-cb-ringhint), never as an unexplained ring on every block */
 .iso-tip.sm { max-inline-size: 220px; padding: var(--sp-1) var(--sp-2); }
 .iso-ghost { fill: none; stroke: var(--c-accent); stroke-width: 2; stroke-dasharray: 4 4; pointer-events: none; }
 .cb-empty { position: absolute; inset: 40% 0 auto; margin: 0; text-align: center; pointer-events: none; }
@@ -1372,7 +1373,7 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 .cb-room .cb-bar [data-act-why] { flex: 1 1 100%; margin: 0; white-space: normal; overflow-wrap: anywhere; } /* a blocked reason wraps on a row of its own, never cut off */
 .cb-room .cb-bar > .cb-status { flex: 1 1 100%; align-items: flex-start; }
 .cb-room .cb-bar .bk-n { flex: none; white-space: nowrap; }
-@media (max-width: 600px) { .cb-room .cb-bar .bk-n { flex: 1 1 100%; flex-wrap: wrap; white-space: normal; } } /* a phone wraps the bar's buttons inside the card */
+@media (max-width: 600px) { .cb-room .cb-bar .bk-n { flex: 1 1 auto; flex-wrap: wrap; white-space: normal; } } /* a phone wraps the bar's buttons inside the card, Undo and Review on one row when they fit (audit r3 W31: the bar never takes a quarter of the screen) */
 .cb-mode { display: inline-flex; gap: var(--sp-2); }
 .cb-pvrow { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-1) 0 0; border-top: 1px solid var(--c-border); font-size: var(--text-sm); } .cb-pvrow > * { inline-size: 100%; min-inline-size: 0; margin: 0; overflow-wrap: anywhere; } .cb-pvhead { position: sticky; inset-block-start: 0; z-index: var(--z-base); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); padding-block: var(--sp-1); background: var(--c-surface); border-block-end: 1px solid var(--c-border); } .cb-app.cb-wait { filter: grayscale(1); cursor: progress; } .cb-app.cb-wait * { pointer-events: none; }
 .cb-pvst { flex: 1 1 260px; min-inline-size: 0; margin: 0; overflow-wrap: anywhere; }
@@ -1406,8 +1407,8 @@ body.fs #v-overview, body.fs #v-overview > .page { block-size: 100%; box-sizing:
 .bk-art > .iso-mini { position: relative; flex: none; }
 .bk-qs { list-style: none; margin: 0; padding: var(--sp-3) var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-2); border: 1px solid var(--c-border); border-block-start: 0; border-end-start-radius: var(--radius-lg); border-end-end-radius: var(--radius-lg); background: var(--c-surface); box-shadow: var(--shadow-ink); font-size: var(--text-sm); }
 .bk-defs { position: absolute; inline-size: 0; block-size: 0; overflow: hidden; }
-.bk-cont, .bk-recent { display: flex; flex-direction: column; gap: var(--sp-2); margin-block: var(--sp-4); }
-.bk-cont > .h4, .bk-recent > .h4 { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-3); }
+.bk-cont { display: flex; flex-direction: column; gap: var(--sp-2); margin-block: var(--sp-4); }
+.bk-cont > .h4 { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-3); }
 .bk-cont .rows li { gap: var(--sp-3); }
 /* in the flow, never over the header: an open level help that floated covered the controls beside it (BuildLevel) */
 .bk-lvhelp[open] .bk-lvwhy { display: block; max-inline-size: 28rem; padding: var(--sp-2); background: var(--c-surface-raised); border: 1px solid var(--c-border); border-radius: var(--radius-sm); text-align: start; }
@@ -1416,3 +1417,6 @@ body.fs #v-overview, body.fs #v-overview > .page { block-size: 100%; box-sizing:
 /* the accounts a producer runs in, offered one button each beside the sentence: a long account id and its producer wrap
    inside the button on a phone, never past the dialog's edge */
 #dlg-root [data-known-accounts] { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2); } #dlg-root [data-known-accounts] .btn { white-space: normal; overflow-wrap: anywhere; max-inline-size: 100%; text-align: start; }
+/* audit r3 W33 and W31 (RC25, RC39): the builder has one layout from every door, its trail included; on a short screen the
+   trail, the header and the bar sit tight so the drawing keeps most of the height */
+@media (max-height: 800px) { .page:has(> .cb-root) { row-gap: 0; } .cb-root { gap: var(--sp-2); } .cb-room .cb-bar { padding-block-start: 0; } }

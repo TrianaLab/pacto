@@ -83,6 +83,13 @@ describe('Timeline', () => {
     expect(d.querySelector('input[data-f="q"]')).not.toBeNull();
   });
 
+  it('W10: Where lists the environments the events name, as the server counts them, even when no event read names one', () => {
+    location.hash = '#/audit';
+    const page = { facets: { actions: [], actors: [], kinds: [], objects: [], registries: [], verdicts: [], environments: [{ value: 'prod', count: 31 }, { value: 'test', count: 12 }] }, registries: [] } as never;
+    const d = put(TimelineFilters, { page, q: new URLSearchParams(''), events: [] });
+    expect([...d.querySelectorAll('[data-lbx="af-env"] li[role=option]:not([data-every])')].map((o) => o.getAttribute('data-v'))).toEqual(['prod', 'test']);
+  });
+
   it('searches as you type, once the typing pauses (cold test 2, C9)', () => {
     vi.useFakeTimers();
     try {

@@ -31,15 +31,16 @@ spec:
 		Files: map[string][]byte{producer.File: doc}})
 	k := NewKernel(Options{Registry: reg})
 	reqs := []Requirement{{Kind: RequirementProducer, Name: "production", Ref: "reg.io/acme/producers/provider-aws:1.0.0@sha256:p", Environments: []string{"production"}}}
-	notes := k.accountNotes(t.Context(), producer.Binding{AllowedAccounts: []string{"123456789012"}}, reqs)
+	notes := k.accountNotes(t.Context(), producer.Binding{AllowedAccounts: []string{"123456789012"}}, reqs, "reg.io/acme")
 	if len(notes) != 1 || notes[0].Code != refusal.AccountExcluded || !strings.Contains(notes[0].Message, "210987654321") ||
 		!strings.Contains(notes[0].Message, "eu-prod") || !strings.Contains(notes[0].Message, "production") {
 		t.Fatalf("%+v", notes)
 	}
-	if notes := k.accountNotes(t.Context(), producer.Binding{AllowedAccounts: []string{"123456789012", "210987654321"}}, reqs); len(notes) != 0 {
+	if notes := k.accountNotes(t.Context(), producer.Binding{AllowedAccounts: []string{"123456789012", "210987654321"}}, reqs, "reg.io/acme"); len(notes) != 0 {
 		t.Fatalf("every account kept: %+v", notes)
 	}
-	if notes := k.accountNotes(t.Context(), producer.Binding{AllowedAccounts: []string{"1"}}, nil); len(notes) != 1 || notes[0].Code != refusal.AccountsUnchecked {
+	if notes := k.accountNotes(t.Context(), producer.Binding{AllowedAccounts: []string{"1"}}, nil, "reg.io/acme"); len(notes) != 1 || notes[0].Code != refusal.AccountsUnchecked ||
+		notes[0].Command != "pacto block get producer/<name> --detail install --registry reg.io/acme" {
 		t.Fatalf("none read: %+v", notes)
 	}
 }
@@ -56,7 +57,8 @@ func TestAdaptersFollowACoreChange(t *testing.T) {
 	p := Plan{Kind: KindInterface, Name: "postgresql", Diff: diffOf("schema.properties.maxConnections"),
 		Change: Change{Kind: KindInterface, Name: "postgresql", Registry: "reg.io/acme", Edit: &Edit{Set: map[string]any{"core.properties.maxConnections": map[string]any{}}}}}
 	k.adaptersFollow(t.Context(), &p)
-	if len(p.Notes) != 1 || p.Notes[0].Code != refusal.AdaptersMustFollow || !strings.Contains(p.Notes[0].Message, "postgresql-aws-rds 1.1.0") || strings.Contains(p.Notes[0].Message, "valkey") {
+	if len(p.Notes) != 1 || p.Notes[0].Code != refusal.AdaptersMustFollow || !strings.Contains(p.Notes[0].Message, "postgresql-aws-rds 1.1.0") || strings.Contains(p.Notes[0].Message, "valkey") ||
+		!strings.HasPrefix(p.Notes[0].Command, "pacto block plan adapter/postgresql-aws-rds --set implements=") || !strings.HasSuffix(p.Notes[0].Command, "--registry reg.io/acme") {
 		t.Fatalf("%+v", p.Notes)
 	}
 	p.Notes, p.Change.Edit.Set = nil, map[string]any{"service.summary": "x"}
@@ -97,7 +99,7 @@ spec:
 		{Kind: string(KindAdapter), Name: "adapters.staging", Ref: "reg.io/acme/adapters/missing@sha256:z"},
 		{Kind: RequirementProducer, Name: "dev", Ref: "reg.io/acme/producers/missing:1.0.0@sha256:z"},
 	}
-	notes := k.accountNotes(t.Context(), producer.Binding{AllowedAccounts: []string{"123456789012"}}, reqs)
+	notes := k.accountNotes(t.Context(), producer.Binding{AllowedAccounts: []string{"123456789012"}}, reqs, "")
 	if len(notes) != 1 || notes[0].Code != refusal.AccountExcluded || !strings.Contains(notes[0].Message, "210987654321") ||
 		!strings.Contains(notes[0].Message, "production") || strings.Contains(notes[0].Message, "eu-dev") {
 		t.Fatalf("%+v", notes)

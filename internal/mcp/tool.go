@@ -348,6 +348,9 @@ func argumentRefusals(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
 // that a call left out.
 var missingArgument = regexp.MustCompile(`missing properties: \["([^"]+)"`)
 
+// leadingTool is the tool name an MCP next step opens with.
+var leadingTool = regexp.MustCompile(`^pacto_[a-z0-9_]+`)
+
 // servedNext says, in the message of the refusal out holds, where the tool
 // its MCP next step names is served when this server does not serve it
 // (flow audit B16).
@@ -357,8 +360,9 @@ func servedNext(ctx context.Context, next mcpsdk.MethodHandler, call *mcpsdk.Cal
 	if !ok {
 		return
 	}
-	tool, _, _ := strings.Cut(r.MCP, " ")
-	if !strings.HasPrefix(tool, "pacto_") || listedTool(ctx, next, call, tool) != nil {
+	// the tool is the step's leading name, never the punctuation after it ("pacto_block_plan, then …")
+	tool := leadingTool.FindString(r.MCP)
+	if tool == "" || listedTool(ctx, next, call, tool) != nil {
 		return
 	}
 	c := *r

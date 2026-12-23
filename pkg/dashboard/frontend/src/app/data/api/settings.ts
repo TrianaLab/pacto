@@ -48,7 +48,7 @@ export const SETG: SetGroup[] = [
   { k: 'owners', t: 'Owner policy and badges', q: 'Ownership rules and what badges show', items: [
     { key: 'delivery.identities.requireOwnerTeam', label: 'Every service names an owner team', help: 'A promotion of a service with no owner team is refused.' },
     { key: 'dashboard.badges', label: 'Public badges', help: 'The owners and services whose repositories may show a status badge without sign-in, such as service:payments or team:payments.' }] },
-  { k: 'advanced', t: 'Advanced', q: 'Replicas, leader election and metrics', items: [
+  { k: 'advanced', t: 'Runtime', q: 'Replicas, leader election and metrics', items: [
     { key: 'replicaCount', label: 'Operator replicas', help: 'One leads; the others wait.' },
     { key: 'leaderElection.enabled', label: 'Leader election', help: 'Needed when more than one operator replica runs.' },
     { key: 'metrics.enabled', label: 'Metrics', help: 'The operator serves Prometheus metrics.' }] },
@@ -123,4 +123,14 @@ export const setShow = (it: Pick<SetItem, 'labels' | 'unit'>, x: SetValue | null
 export function setYaml(doc: Values, ind = ''): string {
   const one = (v: unknown) => (typeof v === 'string' && (!/^[\w./@:-]+$/.test(v) || /^(true|false|null|~|\d[\d.]*)$/.test(v)) ? JSON.stringify(v) : Array.isArray(v) || (v && typeof v === 'object') ? JSON.stringify(v) : String(v));
   return Object.entries(doc).map(([k, v]) => (v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length ? `${ind}${k}:\n${setYaml(v as Values, ind + '  ')}` : `${ind}${k}: ${one(v)}`)).join('\n');
+}
+
+// Share a catalog (round 3 W40, RC57): every catalog the installation reads, the starter catalog Pacto ships included even
+// when no catalog block names it, each under the name other pages use (STARTER_LABEL for the starter one)
+import { STARTER_CATALOG, STARTER_LABEL } from './arrives.ts';
+export type CatalogDoc = { name: string; ref: string; identity: string; issuer: string };
+export const catalogLabel = (name: string) => (name === STARTER_CATALOG ? STARTER_LABEL : name);
+export function shareable(docs: CatalogDoc[], version: string): CatalogDoc[] {
+  if (docs.some((d) => d.name === STARTER_CATALOG) || !version) return docs;
+  return [...docs, { name: STARTER_CATALOG, ref: `ghcr.io/trianalab/pacto/${STARTER_CATALOG}:${version}`, identity: 'https://github.com/trianalab/pacto/.github/workflows/release.yml@refs/heads/main', issuer: 'https://token.actions.githubusercontent.com' }];
 }

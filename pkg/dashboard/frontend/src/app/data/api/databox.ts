@@ -4,6 +4,8 @@
 // return to). Nothing is seeded: what the API does not answer stays absent, and the page says so.
 import { api } from '../../../lib/api.ts';
 import { cached } from '../core.ts';
+import { builderHref } from '../../kit/doors.ts';
+import { releaseOf } from '../previews.ts';
 import { readEnvironments } from './fleet.ts';
 import { historyOf } from './changes.ts';
 import { pageRevision, loadIso, securityOf, detail, type Revs } from './entity.ts';
@@ -400,9 +402,9 @@ export const showsBackups = (b: Backups | null) => !!b?.restore?.length && (!!b.
 // once); its quiet Add a backup, which opens the service's builder on the box
 export const boxHref = (service: string, name: string) => `#/services/${encodeURIComponent(service)}/data/${encodeURIComponent(name)}`;
 export const restoreHref = (service: string, name: string) => `${boxHref(service, name)}?op=restore`;
-export const addBackupHref = (service: string, name: string, env = '') => withQ(`#/services/${encodeURIComponent(service)}`, { edit: '1', env, focus: name });
+export const addBackupHref = (service: string, name: string, env = '') => builderHref({ svc: service, env, focus: name });
 // cold test 13 C13: a disabled reason's fix opens the builder on the box with its backup bucket field focused
-export const bucketHref = (service: string, name: string, env = '') => withQ(`#/services/${encodeURIComponent(service)}`, { edit: '1', env, focus: name, field: 'backupBucket' });
+export const bucketHref = (service: string, name: string, env = '') => builderHref({ svc: service, env, focus: name, field: 'backupBucket' });
 
 // The backup commands of a service's data stores (cold test 2, B4; #452 Lane M item 9): a box with a backup it can
 // restore from offers its Backups and its Restore, which opens the restore on the box's page; a box with no backup offers
@@ -498,7 +500,7 @@ export function dataSummary(stores: readonly Store[] | null, order: readonly str
 export const storeTone = (lw: string, s: Pick<Store, 'status' | 'tone'>): Store['tone'] => (lw === 'Problem' || s.tone === 'err' ? 'err' : s.tone === 'warn' ? 'warn' : lw === 'Creating' ? 'wait' : lw === 'Ready' ? 'ok' : s.status ? s.tone : 'wait');
 // cold test 14 C9: the version a box comes in is the newest (never "arrives with", which the copy lint holds as stub copy) (a newer publish replaces one that waits), and the one it
 // was added in is said apart when older; every status line of a box says it this way
-export const arrivesWords = (version: string, added?: string) => (added && added !== version ? `added in ${added}, it comes with ${version}` : `it comes with ${version}`);
+export const arrivesWords = (version: string, added?: string) => { const v = releaseOf(version), a = added ? releaseOf(added) : ''; return a && a !== v ? `added in ${a}, it comes with ${v}` : `it comes with ${v}`; };
 // worst first: what a list of tones reads as
 const TONE_RANK = { err: 0, warn: 1, wait: 2, ok: 3 } as const;
 // Where a store stands, in one line (cold test 13 C5): each environment in ladder order (order), said once, and the
@@ -526,6 +528,15 @@ export async function dataClaims(offerings: readonly string[]): Promise<Set<stri
   const { familyOf } = await import('./offerings.ts');
   const fs = await Promise.all([...new Set(offerings)].map(async (o) => [o, await familyOf(o, true).catch(() => '')] as const));
   return new Set(fs.filter(([, f]) => DATA.includes(f ?? '')).map(([o]) => o));
+}
+// claimedData (round 3 W19, RC49): the data offerings a service claims through its dependencies, the claims the service
+// page lists under Data beside its stores (U08); My requests reads it with storesOf, so a request is listed whether or not
+// its configuration exists yet. [] when Pacto cannot read the service.
+export async function claimedData(service: string): Promise<string[]> {
+  const d = await serviceOf(service).catch(() => null);
+  if (!d || d.entity.kind !== 'service') return [];
+  const key = d.entity.key, rel = (d as { service: { relationships?: { items?: { relation?: string; from?: { key?: string }; to?: { offering?: string } }[] | null } } }).service.relationships?.items ?? [];
+  return [...(await dataClaims(rel.filter((r) => r.relation === 'dependency' && r.from?.key === key && r.to?.offering).map((r) => r.to!.offering!)))];
 }
 export const dataOfferings = (stores: readonly Store[]) => new Set(stores.flatMap((s) => [s.offering, ...(s.backup ? [s.backup.offering] : []), ...(s.attached ?? []).map((a) => a.offering)]));
 // cold test 14 C5, 15: the one rule for a box that keeps no backup is the server's (fleet keepsNoBackup): its offering keeps

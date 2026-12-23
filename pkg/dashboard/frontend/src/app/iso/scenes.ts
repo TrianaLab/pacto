@@ -302,9 +302,12 @@ const kindOf = (n: { ent?: string; label: string; sub?: string }) => { const [k,
 // the routes whose focus figure is drawn in isometric: the focused entity pages of the copy's DETAIL_ROUTES; an owner
 // stays 2D (the maintainer's M14 scope: lists only), as do impact, compare, history charts and the overviews
 export const ISO_DETAIL = /^\/(offerings|golden-paths|domains|clusters|externals|vulnerabilities|sources|people|targets|repositories)\/[^/]+$/;
+// audit r3 W32 (RC40): a plate's short line names what its mark means: of a sub of several facts ('accepts ^16.0.0 · not
+// compliant'), the last, the state the ✕, ▲ or ? beside it stands for; the rest stays in the tooltip (sub)
+export const klOf = (sub: string) => (sub.split(' · ').at(-1) ?? '').slice(0, 30);
 export function focusScene(sp: FocusSpec, centerKind?: string | null): Scene {
   const nodes: INode[] = [], plats: IPlat[] = [], edges: IEdge[] = []; const SP = 3.2, PAD = 1.3, GAP = 3.4;
-  const add = (n: FocusSpec['center'] & { edge?: FocusNode['edge']; pk?: string }, x: number, y: number, extra: Partial<INode> = {}) => { const o: INode = { kind: kindOf(n), name: n.label, state: toneSt(n.tone || 'ok'), kl: (n.sub || '').split(' · ')[0].slice(0, 30), sub: n.sub, href: n.href || (n.ent ? detailHref(n.ent.split(':')[0], n.ent.split(':').slice(1).join(':')) : null), ent: n.ent, pk: n.pk, x, y, id: nodes.length, ...extra }; nodes.push(o); return o; };
+  const add = (n: FocusSpec['center'] & { edge?: FocusNode['edge']; pk?: string }, x: number, y: number, extra: Partial<INode> = {}) => { const o: INode = { kind: kindOf(n), name: n.label, state: toneSt(n.tone || 'ok'), kl: klOf(n.sub || ''), sub: n.sub, href: n.href || (n.ent ? detailHref(n.ent.split(':')[0], n.ent.split(':').slice(1).join(':')) : null), ent: n.ent, pk: n.pk, x, y, id: nodes.length, ...extra }; nodes.push(o); return o; };
   // past seven on a side, six, worst first as sideOf draws them, and an aggregate "+N more" that lists the rest in the side
   // panel (and counts what the spec itself folded into a "more" node), so a problem is never folded behind it
   const more: NonNullable<Scene['more']> = {};

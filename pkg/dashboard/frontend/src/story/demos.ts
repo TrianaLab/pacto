@@ -7,6 +7,7 @@
 //   environment  add an environment: Path to production > '+' between test and prod > staging > publish > the new ladder
 //   preview      try a change before it ships: Build a service > from scratch > Try in a temporary environment > ready > Discard
 import { api } from '../lib/api.ts';
+import { builderHref } from '../app/kit/doors.ts';
 import type { Frame, Story } from './frames.types.ts';
 import { actAs, approve, approved, approveHeld, bookend, decisionHref, goto, path, q, signin, stay, until, verdict } from './frames.ts';
 
@@ -251,7 +252,7 @@ export const REQUEST: Story = {
     step({
       id: 'pick', act: 'pick', pace: 'hold', action: `Pick ${RSVC}.`, detected: `${RSVC} picked`,
       narration: `Type ${RSVC}, a payments service with no database yet, and pick it: its builder opens with ${ROFF} added, listed under Connections.`,
-      route: () => stay(path().startsWith('/build/service') || onBuilder(), `#/build/service?add=${ROFF}`),
+      route: () => stay(path().startsWith('/build/service') || onBuilder(), builderHref({ add: ROFF })),
       target: () => pickIn() ?? q<HTMLElement>('#app .cb-room'),
       done: added,
       // the new connection under Your changes, which says where to read what the app receives, not the whole tall side panel
@@ -265,7 +266,7 @@ export const REQUEST: Story = {
     step({
       id: 'review', act: 'review', pace: 'hold', action: 'Review and publish.', detected: 'requested',
       narration: `Review and publish: Pacto says in one sentence what ${RSVC} gets and checks it. Then publish it: Pacto asks you to sign in again, then publishes it as you.`,
-      route: () => stay(onBuilder() || onResult(), `#/services/${RSVC}?edit=1&add=${ROFF}`),
+      route: () => stay(onBuilder() || onResult(), builderHref({ svc: RSVC, add: ROFF })),
       target: () => signin() ?? q<HTMLElement>('[data-cf-drawer] [data-cf-publish]') ?? q<HTMLElement>('#app [data-cf-review]'),
       done: () => !!follow() || onResult(),
       result: follow,
@@ -393,7 +394,7 @@ export const ENVIRONMENT: Story = {
 // Build > Build a service (#452 Lane M items 12 and 15): start a new service in dev, run it in a preview (a temporary
 // vcluster environment the demo's adapter makes ready a few seconds later), watch it turn ready, then discard it.
 const PROOM = 'dev';
-const CANVAS = `#/build/service?env=${PROOM}`;
+const CANVAS = builderHref({ env: PROOM });
 const onCanvas = () => path().startsWith('/build/service');
 const changes = () => Number(q<HTMLElement>('#app [data-cb-bar]')?.dataset.cbBar ?? 0);
 const pvBar = () => q<HTMLElement>('#app [data-cb-pv]');

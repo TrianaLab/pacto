@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -48,7 +49,11 @@ type DocumentPlan struct {
 	// from OCI through the operator (OCIOps): the declaration still wins.
 	Base       string `json:"base,omitempty"`
 	RollbackOf string `json:"rollbackOf,omitempty"`
-	OwnedBy    string `json:"ownedBy,omitempty"`
+	// Adds and Removes are, for the platform map, every gate and offering
+	// reference the change adds or removes (unified audit W26).
+	Adds    []block.MapReference `json:"adds,omitempty"`
+	Removes []block.MapReference `json:"removes,omitempty"`
+	OwnedBy string               `json:"ownedBy,omitempty"`
 	// GitOpsPath is, with OwnedBy, how that tool reads the chart keys the
 	// operator writes from the published declaration.
 	GitOpsPath string `json:"gitOpsPath,omitempty"`
@@ -163,17 +168,15 @@ func (p ladderPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, er
 	if err != nil || len(out.Refusals) > 0 {
 		return out, err
 	}
+	next, _ := block.ParsePlatformMap(c.Edit.Values) // CheckDocument accepted its shape
 	d := out.Detail.(DocumentPlan)
 	d.Base = bc.MapBase
+	d.Adds, d.Removes = block.ReferenceChanges(installed, next)
 	out.Detail = d
 	out.IntentDigest = filesDigest(map[string][]byte{"ladder.yaml": out.Declarations, "base": []byte(d.Base)})
-	next, _ := block.ParsePlatformMap(c.Edit.Values) // CheckDocument accepted its shape
 	out.Refusals = append(next.Check(), stepGates(next, bc.Gates)...)
-	var was0 block.PlatformMap
-	if bc.Map != nil {
-		was0 = *bc.Map
-	}
-	out.Refusals = append(out.Refusals, p.unpublishedOfferings(ctx, cmp.Or(c.Registry, bc.Declare.Registry), was0, next)...)
+	registry := cmp.Or(c.Registry, bc.Declare.Registry)
+	out.Refusals = append(out.Refusals, p.unresolvedReferences(ctx, registry, d.Adds, bc.Gates)...)
 	if bc.Map == nil {
 		return out, nil
 	}
@@ -221,44 +224,59 @@ func (p ladderPlanner) Publish(ctx context.Context, pl block.Plan, a block.Appro
 	return p.s.publishDeclaration(ctx, ladderStore(pl.Change.Registry), values, fresh.Detail.(DocumentPlan), a)
 }
 
-// unpublishedOfferings refuses each offering an environment of next lists
-// that was does not, while <registry>/<offering> holds no published version
-// (NotPublished) or could not be read (RegistryUnreadable): the map never
-// makes an offering available before it exists, whatever order a person or
-// an agent drafts them in.
-// ponytail: with no registry named there is nowhere to look, so nothing is
-// refused; the promoter's own read of the offering holds it as unknown.
-func (p ladderPlanner) unpublishedOfferings(ctx context.Context, registry string, was, next block.PlatformMap) []refusal.Refusal {
-	if registry == "" {
-		return nil
-	}
+// unresolvedReferences refuses each block reference a change adds to the
+// platform map that the registry publishes none of (unified audit W26,
+// RC55): every kind PlatformMap.References yields resolves here, gates and
+// offerings (an interface's serving offering included) alike, so the map
+// never names a block before it exists, whatever order a person or an
+// agent drafts them in, and a reference kind this does not know is refused
+// rather than passed.
+// ponytail: with no registry named there is nowhere to look, so no
+// offering is refused; gates nil (not read) checks no gate.
+func (p ladderPlanner) unresolvedReferences(ctx context.Context, registry string, adds []block.MapReference, gates map[string]string) []refusal.Refusal {
 	var out []refusal.Refusal
 	type why struct {
 		code refusal.Code
 		msg  string
 	}
 	seen := map[string]why{}
-	for _, e := range next.Environments {
-		i := slices.IndexFunc(was.Environments, func(w block.MapEnvironment) bool { return w.Name == e.Name })
-		for _, o := range e.Offerings {
-			if i >= 0 && slices.Contains(was.Environments[i].Offerings, o) {
+	for _, a := range adds {
+		switch a.Kind {
+		case block.KindPolicy:
+			if _, ok := gates[a.Name]; gates == nil || ok {
 				continue
 			}
-			at := "environments." + e.Name + ".offerings." + o
-			w, ok := seen[o]
+			known := slices.Sorted(maps.Keys(gates))
+			out = append(out, *refusal.New(refusal.NotFound, a.At, "no gate "+a.Name+" is published under "+registry+", so the step would name a gate that holds nothing: publish the gate first, or name one of "+cmp.Or(strings.Join(known, ", "), "none yet")).
+				WithCLI("pacto block list --kind policy --registry " + registry).WithMCP(`pacto_block_list {"kind":"policy","registry":"` + registry + `"}`))
+		case block.KindOffering:
+			if registry == "" {
+				continue
+			}
+			at := a.At
+			if strings.HasSuffix(at, ".offerings") {
+				at += "." + a.Name
+			}
+			w, ok := seen[a.Name]
 			if !ok {
-				repo := path.Join(registry, o)
+				repo := path.Join(registry, a.Name)
 				switch head, err := (blockRegistry{p.s}).Head(ctx, repo); {
 				case err != nil:
-					w = why{refusal.RegistryUnreadable, "whether " + o + " is published could not be read (" + refusal.Cause(ctx, err) + "), so it is not made available"}
+					w = why{refusal.RegistryUnreadable, "whether " + a.Name + " is published could not be read (" + refusal.Cause(ctx, err) + "), so it is not made available"}
 				case head == "":
-					w = why{refusal.NotPublished, repo + " holds no published version of " + o + ": publish the offering first, then make it available"}
+					w = why{refusal.NotPublished, repo + " holds no published version of " + a.Name + ": publish the offering first, then make it available"}
 				}
-				seen[o] = w
+				seen[a.Name] = w
 			}
 			if w.code != "" {
-				out = append(out, *refusal.New(w.code, at, w.msg))
+				// Built from the caller's own call (unified audit W24): what the
+				// registry publishes of that name, never a command of another kind.
+				q, _ := json.Marshal(a.Name)
+				out = append(out, *refusal.New(w.code, at, w.msg).WithCLI("pacto block list --kind offering --q " + a.Name + " --registry " + registry).
+					WithMCP(`pacto_block_list {"kind":"offering","q":` + string(q) + `,"registry":"` + registry + `"}`))
 			}
+		default:
+			out = append(out, *refusal.New(refusal.ArgumentInvalid, a.At, "Pacto cannot resolve a "+string(a.Kind)+" named on the platform map, so it is not referenced"))
 		}
 	}
 	return out

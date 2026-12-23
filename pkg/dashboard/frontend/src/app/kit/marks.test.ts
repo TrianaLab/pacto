@@ -1,0 +1,29 @@
+// RC40 (audit r3 W32, B6): marks and legend entries come from one list that explains each where it sits, and one Why?
+// per subject per page. The class detectors: a legend key written as a bare word, a mark said in under three words, or two
+// Why? controls for one subject fail here.
+import { it, expect, afterEach } from 'vitest';
+import { mount, unmount, flushSync, tick } from 'svelte';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { MARKS } from './marks.ts';
+import WhyLink from './WhyLink.svelte';
+
+const apps: ReturnType<typeof mount>[] = [];
+afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = ''; });
+
+it('says every mark in words that explain it', () => {
+  for (const [k, m] of Object.entries(MARKS)) expect(m.says.split(/\s+/).length, k).toBeGreaterThanOrEqual(3);
+  const dlv = readFileSync(join(__dirname, '../views/delivery/DlvNow.svelte'), 'utf8');
+  const key = dlv.match(/const LM_KEY = \[(.*)\] as const;/)![1];
+  expect(key).not.toMatch(/'(on its own|has it|unknown|moving|stopped)'\]/);
+});
+
+it('draws one Why? per subject on a page', async () => {
+  const at = (props: Record<string, unknown>) => { const t = document.createElement('div'); document.body.append(t); apps.push(mount(WhyLink, { target: t, props })); };
+  at({ pk: 'ent:stripe' }); at({ pk: 'ent:stripe' }); at({ pk: 'svc:orders' });
+  flushSync(); await tick(); flushSync();
+  expect([...document.querySelectorAll('[data-why]')].length).toBe(2);
+  // the one shown leaves: the other takes its place
+  unmount(apps.shift()!); flushSync(); await tick(); flushSync();
+  expect([...document.querySelectorAll('[data-why]')].length).toBe(2);
+});

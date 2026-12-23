@@ -10,7 +10,8 @@
   import Waiting from './kit/Waiting.svelte';
   import { ui, nav, prompts, palette, copyText, openSearch, closeSearch, closeDialog, openDialog, navKey, pathOf, toast, toastLive, clearToast, nextAction, themeOf, THEME_KEY, type AgentTool, type PromptSpec, type SignInReq } from './ui.svelte.ts';
   import Dialog from './Dialog.svelte';
-  import { leaveAsk, foldsNav } from './router.ts';
+  import { leaveAsk } from './router.ts';
+  import { builderHref, builderNavPath, builderFolds } from './kit/doors.ts';
   // the palette loads when it opens (Ctrl K, the search box): it stays out of the first load's budget
   const Palette = () => import('./Palette.svelte');
   import GlossaryDialog from './GlossaryDialog.svelte';
@@ -21,6 +22,7 @@
   import { api } from '../lib/api.ts';
   import { session, hostSignsIn, signIn, actor, viewOnly } from '../lib/session.svelte.ts';
   import { installAgentGuard, AGENTS_PROPOSE } from './kit/agentGuard.ts';
+  import { wantOf } from './kit/acting.ts';
   import { live } from '../lib/live.svelte.ts';
   import { agtFor, pageSpec, promptOf } from './kit/prompts.ts';
 
@@ -50,7 +52,9 @@
   const agent = $derived(actor().agent);
   $effect(() => { if (agent) return installAgentGuard(document.body); });
   // R18-34: the new-service builder is the New service door's page, not Build's: its sidebar item is the one marked
-  const current = $derived(overview ? 'home' : /^\/?build\/service\/?$/.test(path) ? 'new-service' : navKey(path));
+  // audit r3 W33 (RC25): a door that names its origin (from=offerings) keeps that section marked, so the builder opened from
+  // Offerings never marks New service
+  const current = $derived(overview ? 'home' : /^\/?build\/service\/?$/.test(path) ? (void path, ((o) => (o ? navKey(o) : 'new-service'))(builderNavPath(location.hash))) : navKey(path));
   // the sidebar marks the section a page sits in (cold test 2, M8): page on the section's own page, true on a page inside
   // it (a service under Home, a Stage under Delivery), drawn apart so Home never reads as the page you are on
   const atRoot = $derived(overview || (() => { const g = path.split('/').filter(Boolean); return !g.length || (g.length === 1 && g[0] === current) || current === 'new-service'; })());
@@ -77,11 +81,10 @@
   // Sidebar collapses to icons: remembered, collapsed by default below 1180px, "[" toggles it.
   const navPref = () => { const s = localStorage.getItem('pacto-nav'); return s ? s === 'c' : innerWidth < 1180; };
   let navC = $state(navPref());
-  // the builder is the whole page: below FOLD_W (router.ts foldsNav) it folds the sidebar to icons so the drawing keeps its width (cold test 6,
-  // C12); leaving it restores the person's own choice. "[" still toggles it while editing.
-  // V44 R18-34: New service (#/build/service) keeps the sidebar as the person left it, so the door they opened stays in view
-  // and marked; only editing an existing service folds it
-  $effect(() => { navC = foldsNav(nav.hash, innerWidth) ? true : navPref(); });
+  // audit r3 W33 and W31 (RC25, RC39): the builder has one layout whichever door opened it: below FOLD_W it folds the
+  // sidebar to icons from every door alike (kit/doors.ts builderFolds), so its drawing keeps the width its labels need;
+  // every other page keeps the person's own choice, and leaving the builder restores it. "[" still toggles it.
+  $effect(() => { navC = builderFolds(nav.hash, innerWidth) ? true : navPref(); });
   function setNavC(c: boolean) {
     navC = c;
     localStorage.setItem('pacto-nav', c ? 'c' : 'e');
@@ -104,7 +107,9 @@
   // window keeps it on the bar instead of over the page
   let toastEl = $state<HTMLElement>(), tall = $state(false), toastTop = $state(''), toastWide = $state(''), toastAlt = $state(''), toastClamp = $state(false), toastBar = $state(false), placing = $state(false); // placing: it stands nowhere until its place is chosen, so it never flashes over a control
   // whether an enabled control outside the toast and the top bar lies under the toast's box
-  const covers = (t: HTMLElement) => { const r = t.getBoundingClientRect(); return [...document.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea, summary, [role=button], [role=tab]')].some((x) => { if (t.contains(x) || x.closest('header.topbar, [inert]') || (x as HTMLButtonElement).disabled) return false; const b = x.getBoundingClientRect(); return b.width > 0 && b.height > 0 && b.left < r.right - 2 && b.right > r.left + 2 && b.top < r.bottom - 2 && b.bottom > r.top + 2; }); };
+  // (bar: the top bar's own controls count too: a toast in the bar's band never lies over its search, a badge or the menu,
+  // RC39 from W31)
+  const covers = (t: HTMLElement, bar = false) => { const r = t.getBoundingClientRect(); return [...document.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea, summary, [role=button], [role=tab]')].some((x) => { if (t.contains(x) || (!bar && x.closest('header.topbar')) || x.closest('[inert]') || (x as HTMLButtonElement).disabled) return false; const b = x.getBoundingClientRect(); return b.width > 0 && b.height > 0 && b.left < r.right - 2 && b.right > r.left + 2 && b.top < r.bottom - 2 && b.bottom > r.top + 2; }); };
   $effect(() => {
     void ui.toast; void ui.act; void band; const el = toastEl, t = topEl;
     if (!el || !t || !toastOn) return;
@@ -117,7 +122,7 @@
       // still taller than the bar: its words take one line there (the whole sentence in its title; the page says it too)
       // before it would stand over the page, where it covers what the reader presses
       if (room < 0) { toastClamp = true; await tick(); room = t.offsetHeight - el.offsetHeight; }
-      tall = room < 0; if (tall) toastWide = '';
+      tall = room < 0 || covers(el, true); if (tall) toastWide = '';
       toastTop = tall ? '' : `--toast-t: ${Math.floor(room / 2)}px`;
       // a toast below the bar never stands over a control the reader could press (it swallowed the side panel's Ask for
       // access): it tries the bottom left, then the top under the bar, and keeps the first place that covers none
@@ -332,11 +337,11 @@
   <nav class="side" id="side" aria-label="Dashboard">
     <button type="button" class="side-col side-top" id="nav-col" aria-controls="side" aria-expanded={!navC} title="{navC ? 'Expand' : 'Collapse'} the sidebar ( [ )" data-tip={navC ? 'Expand the sidebar' : ''} onclick={() => setNavC(!navC)}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 10l-2 2 2 2"/></svg><span class="nl">{navC ? 'Expand the sidebar' : 'Collapse'}</span></button>
     <div role="group" aria-labelledby="nav-g-work"><p class="side-h" id="nav-g-work">Your work</p>
-    <a data-tip="Home" href="#/" data-route="home" aria-label={attention != null ? `Home, ${attention} ${attention === 1 ? 'thing' : 'things'} to do${attLabel ? ` for ${attLabel}` : ''}${attChange ? `. Last change: ${attChange}` : ''}` : undefined} title={attention != null && attChange ? `${attention} to do. Last change: ${attChange}` : undefined} aria-current={cur('home')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11 12 4l9 7v9H3z"/></svg><span class="nl">Home</span>{#if attention != null}{' '}<span class="count" id="nav-att" aria-hidden="true">{attention}</span>{/if}</a>
+    <a data-tip="Home" href="#/" data-route="home" aria-label={attention != null ? `Home, ${attention} ${attention === 1 ? 'thing' : 'things'} to do${attLabel ? ` for ${attLabel}` : ''}${attChange ? `. Last change: ${attChange}` : ''}` : undefined} title={attention != null && attChange ? `${attention} to do. Last change: ${attChange}` : undefined} aria-current={cur('home')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11 12 4l9 7v9H3z"/></svg><span class="nl">Home</span>{#if attention != null}{' '}<span class="count" id="nav-att" aria-hidden="true" data-fig="todo.own" data-fig-scope="person" data-fig-value={attention}>{attention}</span>{/if}</a>
     <a data-tip="Delivery" href="#/delivery" data-route="delivery" aria-current={cur('delivery')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18V4h-4v5h-5v5H7v4H3z"/></svg><span class="nl">Delivery</span></a>
     <a data-tip="Offerings" href="#/offerings" data-route="offerings" aria-current={cur('offerings')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></svg><span class="nl">Offerings</span></a>
     <!-- cold test 17 C13: a person starts a service from Your work, never only from Build under Platform; the same builder Build's New service opens -->
-    <a data-tip="New service" href="#/build/service" data-nav-new="service" aria-current={cur('new-service')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="nl">New service</span></a>
+    <a data-tip="New service" href={builderHref()} data-nav-new="service" aria-current={cur('new-service')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="nl">New service</span></a>
     </div>
     <div role="group" aria-labelledby="nav-g-plat"><p class="side-h" id="nav-g-plat">Platform</p>
     <a data-tip="Build" href="#/build" data-route="build" aria-current={cur('build')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/><rect x="8" y="3" width="8" height="8" rx="1"/></svg><span class="nl">Build</span></a>
@@ -364,7 +369,7 @@
   {:else if d.kind === 'agents'}{#await import('./AgentsDialog.svelte') then M}<M.default tools={d.tools} page={d.page} />{/await}
   {:else if d.kind === 'prompt'}<PromptDialog spec={d.spec} />
   {:else if d.kind === 'code'}{#await import('./CodeDialog.svelte') then M}<M.default code={d.code} file={d.file ?? 0} />{/await}
-  {:else if d.kind === 'act'}{#await import('./kit/ActionConfirm.svelte') then M}<M.default id={d.id} plan={d.plan} />{/await}
+  {:else if d.kind === 'act'}{#await import('./kit/ActionConfirm.svelte') then M}<M.default id={d.id} plan={d.plan} action={wantOf(d.id, d.plan)} />{/await}
   {:else if d.kind === 'signin'}{#await import('./SignInDialog.svelte') then M}<M.default req={d.req} under={d.under} />{/await}
   {:else}<Dialog label={d.label} slide={d.slide}>{@render d.body()}</Dialog>{/if}
 {/if}{#if ui.signin}{@const s = ui.signin}{#await import('./SignInDialog.svelte') then M}<M.default req={s.req} under={null} host={s.host} />{/await}{/if}</div><div id="search">{#if ui.palette}{#await Palette()}<!-- typing before the palette's chunk lands is kept (flow audit B3) --><div class="spal spal2" role="dialog" aria-modal="true" aria-label="Search and commands"><div class="sp-in"><!-- svelte-ignore a11y_autofocus --><input id="sq-wait" type="search" aria-label="Search or run a command" autocomplete="off" spellcheck="false" autofocus bind:value={palette.typed}></div><Waiting say="Loading search…" /></div>{:then P}<P.default />{/await}{/if}</div>

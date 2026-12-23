@@ -2,7 +2,9 @@ package block
 
 import (
 	"context"
+	"encoding/json"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -210,9 +212,29 @@ func TestPlatformMapWithSet(t *testing.T) {
 	if !reflect.DeepEqual(fresh.Ladders, []MapLadder{{Name: "web", Gates: map[string][]string{"a>b": {"g"}}}}) {
 		t.Fatalf("a gate on a new ladder: %+v", fresh.Ladders)
 	}
+	// One offering or gate named with no JSON list is that list of one, as
+	// the task's --set reads it written by hand (unified audit W24).
+	if one, r := m.WithSet(map[string]any{"environments.dev.offerings": "postgresql", "ladders.web.gates.a>b": "approval"}); r != nil ||
+		!slices.Equal(one.environment("dev").Offerings, []string{"postgresql"}) || !slices.Equal(one.Ladders[0].Gates["a>b"], []string{"approval"}) {
+		t.Fatalf("a list of one: %+v %v", one, r)
+	}
 	for key, v := range map[string]any{"ladders.web.path": "perf", "assignments": "web"} {
 		if _, r := m.WithSet(map[string]any{key: v}); r == nil || r.Code != refusal.ArgumentInvalid || r.Path != "edit."+key {
 			t.Errorf("%s set to %v: %v", key, v, r)
 		}
+	}
+}
+
+// TestBlockJSONKeysAreLowerCase: every key a block row answers is lower
+// camel case, produces as requires (unified audit W27): a field with no
+// json tag would answer Kind/Name beside kind/name.
+func TestBlockJSONKeysAreLowerCase(t *testing.T) {
+	raw, err := json.Marshal(struct {
+		P []Output      `json:"produces"`
+		R []Requirement `json:"requires"`
+		M MapReference  `json:"ref"`
+	}{[]Output{{"interface", "http"}}, []Requirement{{Kind: "dependency", Name: "x"}}, MapReference{KindPolicy, "g", "a"}})
+	if err != nil || regexp.MustCompile(`"[A-Z]`).Match(raw) {
+		t.Fatalf("%s %v", raw, err)
 	}
 }

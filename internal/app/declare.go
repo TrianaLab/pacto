@@ -812,7 +812,7 @@ func (pl *declarePlanner) findBaseline(ctx context.Context) error {
 	}
 	base, err := pl.reg.Pull(ctx, pl.repo()+"@"+digest)
 	if err != nil {
-		return refusal.New(refusal.RegistryUnreadable, tag, "reading the baseline "+tag+": "+err.Error())
+		return readFailed(ctx, tag, "the baseline "+tag, err)
 	}
 	if err := pl.checkBaseline(base); err != nil {
 		return err
@@ -1796,7 +1796,7 @@ func readDraft(ctx context.Context, reg publish.Registry, repo string, req Decla
 		}
 	}
 	if err != nil {
-		return nil, refusal.New(refusal.RegistryUnreadable, ref, "reading "+ref+": "+err.Error())
+		return nil, readFailed(ctx, ref, ref, err)
 	}
 	cli := blockCommand("", "service", "workload:"+req.Service, "--registry", req.Registry)
 	_, offer := req.offered()

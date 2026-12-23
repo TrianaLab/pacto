@@ -41,10 +41,10 @@ var demoSettingsDocs = []string{
 // demoApprovers are the installation's default approvers, as the install wrote
 // them: the people who may set a service owner before any team is declared.
 const demoApprovers = "declare:\n  defaultApprovers:\n    bootstrap:\n" +
-	"    - {name: alice, issuer: https://login.northwind.example/realms/production-engineering/protocol/openid-connect, subject: '^alice@northwind\\.example$'}\n" +
-	"    - {name: carol, issuer: https://login.northwind.example/realms/production-engineering/protocol/openid-connect, subject: '^carol@northwind\\.example$'}\n"
+	"    - {name: alice, issuer: https://login.northwind.example/realms/production-engineering/protocol/openid-connect, subject: '^alice@example\\.com$'}\n" +
+	"    - {name: carol, issuer: https://login.northwind.example/realms/production-engineering/protocol/openid-connect, subject: '^carol@example\\.com$'}\n"
 
-var demoSettingsSigners = []string{"oidc:alice@northwind.example", "oidc:carol@northwind.example", "helm install (platform-ci)"}
+var demoSettingsSigners = []string{"oidc:alice@example.com", "oidc:carol@example.com", "helm install (platform-ci)"}
 
 // demoSettingsHistory is the history, newest first.
 func demoSettingsHistory() []block.Block {
@@ -64,15 +64,15 @@ func demoSettingsHistory() []block.Block {
 // document's removal through the kernel.
 func demoAgentAccess() []block.Block {
 	docs := []struct{ name, doc string }{
-		{"read-only", "identities: [agent:claude@northwind.example, agent:copilot@northwind.example]\ntools: [pacto_block_list, pacto_block_get, pacto_fleet_search]\nnamespaces: [\"*\"]\n"},
-		{"authoring", "identities: [agent:claude@northwind.example]\ntools: [pacto_block_list, pacto_block_get, pacto_block_plan, pacto_fleet_search]\nnamespaces: [payments]\n"},
+		{"read-only", "identities: [agent:claude@example.com, agent:copilot@example.com]\ntools: [pacto_block_list, pacto_block_get, pacto_fleet_search]\nnamespaces: [\"*\"]\n"},
+		{"authoring", "identities: [agent:claude@example.com]\ntools: [pacto_block_list, pacto_block_get, pacto_block_plan, pacto_fleet_search]\nnamespaces: [payments]\n"},
 	}
 	out := make([]block.Block, len(docs))
 	for i, d := range docs {
 		tag := d.name + "-1"
 		out[i] = block.Block{Ref: block.Ref{Repo: demoProducerRegistry + "/" + oci.AgentAccessRepository, Version: tag, Digest: makerDigest("agent-access " + tag)},
 			Kind: block.KindAgentAccess, Name: d.name, Version: tag, Files: map[string][]byte{"agent-access.yaml": []byte(d.doc)},
-			Provenance: block.Provenance{Signer: "oidc:alice@northwind.example"}}
+			Provenance: block.Provenance{Signer: "oidc:alice@example.com"}}
 	}
 	return out
 }
@@ -84,7 +84,7 @@ func demoAgentAccess() []block.Block {
 func demoPlatformMap() block.Block {
 	return block.Block{Ref: block.Ref{Repo: demoProducerRegistry + "/" + oci.LadderRepository, Version: demoPlatformMapTag, Digest: makerDigest("ladder " + demoPlatformMapTag)},
 		Kind: block.KindLadder, Name: "platform-map", Version: demoPlatformMapTag, Files: map[string][]byte{"ladder.yaml": []byte(demoPlatformMapDoc)},
-		Provenance: block.Provenance{Signer: "oidc:alice@northwind.example"}}
+		Provenance: block.Provenance{Signer: "oidc:alice@example.com"}}
 }
 
 // demoPlatformMapFacts is the platform map the tab's kernel reads, so a gate
@@ -100,14 +100,22 @@ func demoPlatformMapFacts() *block.PlatformMap {
 const demoPlatformMapTag = delivery.LadderTagPrefix + "4"
 
 // demoCatalogBlocks are the catalogs the installation imported as catalog
-// blocks: acme-platform, the catalog postgresql-ha was imported from, so
-// Where your platform lives lists it to change or remove.
+// blocks: acme-platform, the catalog postgresql-ha was imported from, and
+// the starter catalog every starter offering names as its import (round 3
+// W40: Share a catalog lists both, so Where your platform lives and Share
+// name the same catalogs other pages say offerings came from).
 func demoCatalogBlocks() []block.Block {
-	tag := demoImportCatalog + "-1"
-	doc := "name: " + demoImportCatalog + "\nref: registry.acme-platform.example/catalogs/platform:1.4.0\nidentity: https://github.com/acme-platform/catalog/.github/workflows/release.yml@refs/heads/main\nissuer: https://token.actions.githubusercontent.com\n"
-	return []block.Block{{Ref: block.Ref{Repo: demoProducerRegistry + "/" + oci.CatalogsRepository, Version: tag, Digest: makerDigest("catalog " + tag)},
-		Kind: block.KindCatalog, Name: demoImportCatalog, Version: tag, Files: map[string][]byte{"catalog.yaml": []byte(doc)},
-		Provenance: block.Provenance{Signer: "oidc:alice@northwind.example"}}}
+	cat := func(name, ref, identity string) block.Block {
+		tag := name + "-1"
+		doc := "name: " + name + "\nref: " + ref + "\nidentity: " + identity + "\nissuer: https://token.actions.githubusercontent.com\n"
+		return block.Block{Ref: block.Ref{Repo: demoProducerRegistry + "/" + oci.CatalogsRepository, Version: tag, Digest: makerDigest("catalog " + tag)},
+			Kind: block.KindCatalog, Name: name, Version: tag, Files: map[string][]byte{"catalog.yaml": []byte(doc)},
+			Provenance: block.Provenance{Signer: "oidc:alice@example.com"}}
+	}
+	return []block.Block{
+		cat(demoImportCatalog, "registry.acme-platform.example/catalogs/platform:1.4.0", "https://github.com/acme-platform/catalog/.github/workflows/release.yml@refs/heads/main"),
+		cat(starterCatalog, "ghcr.io/trianalab/pacto/starter-catalog:"+selfVersion, "https://github.com/trianalab/pacto/.github/workflows/release.yml@refs/heads/main"),
+	}
 }
 
 // demoRolloutTag is the rollout gate block's version.
@@ -126,7 +134,7 @@ func demoGateBlocks() []block.Block {
 	gate := func(name, tag, doc string) block.Block {
 		return block.Block{Ref: block.Ref{Repo: demoProducerRegistry + "/" + oci.GatesRepository, Version: tag, Digest: makerDigest("gate " + tag)},
 			Kind: block.KindPolicy, Name: name, Version: tag, Files: map[string][]byte{"policy.yaml": []byte(doc)},
-			Provenance: block.Provenance{Signer: "oidc:alice@northwind.example"}}
+			Provenance: block.Provenance{Signer: "oidc:alice@example.com"}}
 	}
 	return []block.Block{gate("rollout", demoRolloutTag, doc), gate("person", demoApprovalTag, "type: approval\napprovers: [\"team:"+flagshipApprovers+"\"]\n")}
 }

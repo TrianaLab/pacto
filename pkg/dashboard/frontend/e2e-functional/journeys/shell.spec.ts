@@ -21,11 +21,11 @@ const MISSING: [string, string][] = [
 
 test.describe('EntityPage shell', () => {
   for (const [kind, hash] of MISSING) {
-    test(`[UC-SEARCH] edge: ${hash} says ${kind} not found with a back link and no button`, async ({ page }) => {
+    test(`[UC-SEARCH] edge: ${hash} says ${kind} not found with the same two ways out, a back link and Search for it (W30)`, async ({ page }) => {
       await open(page, hash);
       await expect(title(page)).toHaveText(`${kind} not found`);
       await expect(view(page).locator('[data-notfound] a[href^="#/"]')).toHaveCount(1);
-      await expect(view(page).locator('button, a.btn, summary').filter({ visible: true }), 'a not-found page offers no action').toHaveCount(0);
+      await expect(view(page).locator('button, a.btn, summary').filter({ visible: true }), 'a not-found page offers one action, the same everywhere').toHaveText(['Search for it']);
       await expect(title(page)).not.toContainText('%2F');
     });
   }

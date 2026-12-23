@@ -10,6 +10,9 @@
   import Sw from '../../kit/Sw.svelte';
   import { withQ, pathOf, detailHref, plural } from '../../kit/kit.ts';
   import { copyText } from '../../ui.svelte.ts';
+  import Act from '../../kit/Act.svelte';
+  import { validation, nameWhy, shellArg, shown, form } from '../../kit/validation.ts';
+  import { foundClusters, clusterMembers, clusterName as clName } from '../../data/api/ops.ts';
   import { canChange, PLATFORM } from '../../../lib/session.svelte.ts';
   import type { readSources } from '../../data/api/ops.ts';
   import type { Route } from '../../router.ts';
@@ -18,10 +21,9 @@
   const wq = $derived.by(() => { void route; return (b: string, o: Record<string, string>) => withQ(b, o); });
   const p = $derived(route.query);
   const CL = $derived(src.clusters);
-  const members = $derived((CL?.clusters ?? []).filter((c) => c.state !== 'removed'));
-  const clName = (c: { name?: string; uid: string }) => c.name || c.uid;
-  // each cluster once (unified audit round 1, U42, RC37): a found cluster that already called home is listed as a member only
-  const cands = $derived((CL?.candidates ?? []).filter((c) => c.match === 'unmatched' && !members.some((x) => clName(x) === (c.displayName || c.name) || x.name === c.name)));
+  const members = $derived(clusterMembers(CL));
+  // each cluster once (U42, round 3 W35, RC37): the one selector the Data sources banner reads too
+  const cands = $derived(foundClusters(CL));
   const name = $derived(p.get('cl') || '');
   const m = $derived(name ? members.find((c) => clName(c) === name) : undefined);
   // the join lifecycle: requested (the member published its join request), approved by a person, joined once it reads
@@ -32,16 +34,25 @@
   // Any other cluster: the name a person approves the member as (pacto cluster approve --name), checked as the
   // cluster-member block's schema checks it
   // the name follows each key typed (flow audit C14): the commands below name the cluster as it is typed
+  // A name that arrives by the address (nm= or cl=, a hash change too) replaces what was typed (round 3 W05). Nothing is
+  // prefilled: eu-staging is a placeholder, never a value a command copies (round 3 W04).
   let typed = $state<string | null>(null);
-  const nm = $derived((typed ?? (p.get('nm') || name || 'eu-staging')).trim());
-  const bad = $derived(!/^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/.test(nm));
+  let touched = $state(false);
+  const fromAddr = $derived(`${p.get('nm') ?? ''}|${p.get('cl') ?? ''}`);
+  let seen = '';
+  $effect.pre(() => { if (fromAddr !== seen) { seen = fromAddr; typed = null; touched = false; } });
+  const nm = $derived((typed ?? (p.get('nm') || name)).trim());
+  // one validation result (RC05): the field's message, Copy, I ran it and the agent prompt all read it
+  const isMember = $derived(!!nm && members.some((c) => clName(c) === nm) && nm !== name);
+  const v = $derived(validation([['nm', !!nameWhy(nm, 'a cluster name'), nameWhy(nm, 'a cluster name')], ['nm', isMember, `${nm} is already in the fleet: open it in Data sources.`]]));
+  const bad = $derived(!v.ok);
   const registry = $derived((CL?.repository || '<registry>/pacto-targets').replace(/\/pacto-targets$/, ''));
-  const helm = $derived(`helm install pacto oci://ghcr.io/trianalab/pacto/charts/pacto-operator \\\n  --kube-context ${nm} --namespace pacto --create-namespace \\\n  --set registry=${registry}`);
+  const helm = $derived(`helm install pacto oci://ghcr.io/trianalab/pacto/charts/pacto-operator \\\n  --kube-context ${shellArg(nm || 'CLUSTER')} --namespace pacto --create-namespace \\\n  --set registry=${registry}`);
   const flat = (t: string) => t.replace(/\\\n\s*/g, '');
   // the approve command is complete or absent: it names the member's uid and key once the member called home, never a
   // placeholder a person must fill (U42)
   const pend = $derived(members.find((c) => c.state === 'pending' && (clName(c) === nm || clName(c) === name)));
-  const approve = $derived(pend?.uid && pend.keyID ? `pacto cluster approve ${pend.uid} --key sha256:${pend.keyID} --name ${nm} --registry ${registry}` : '');
+  const approve = $derived(pend?.uid && pend.keyID ? `pacto cluster approve ${pend.uid} --key sha256:${pend.keyID} --name ${shellArg(nm)} --registry ${registry}` : '');
   // the Code view: the cluster-member declaration (pkg/block member.go) and the digest of its text
   const doc = $derived(`kind: cluster-member\nname: ${nm}\nvalues:\n  name: ${nm}${m?.uid ? `\n  uid: ${m.uid}` : ''}${m?.keyID ? `\n  keyID: sha256:${m.keyID}` : ''}\n  approval: required`);
   let digest = $state('');
@@ -56,14 +67,14 @@
 <p class="more schema-src"><Term k="schema" /> from the cluster-member block schema · read from the chart values.schema.json by <Term k="digest" text="digest" /> · <a href="https://pacto.run/latest/member-clusters/" target="_blank" rel="noopener">Reference</a></p>
 {#if name}<ol class="del-steps join-life" aria-label="Join lifecycle of {name}">{#each JOIN as l, i (l)}<li aria-current={i + 1 === st ? 'step' : undefined}>{i + 1 <= st ? '✓ ' : ''}{l}</li>{/each}</ol>
   {#if !m}<p class="join-st" role="status"><Sw status="unknown" word="waiting for {name} to call home{cand ? ` (found in ${cand.source})` : ''}" /> <a class="btn primary sm" href={wq(pathOf(), { cl: name })}>Check again</a></p>
-  {:else if m.state === 'pending'}<p class="join-st" role="status"><Sw status="warn" word="{name}: member installed, waiting for your approval" /> <a class="btn primary sm" href={wq('#/sources', { focus: 'src:cl:' + name })}>Approve</a></p>
+  {:else if m.state === 'pending'}<p class="join-st" role="status"><Sw status="warn" word="{name}: member installed, waiting for your approval" /> <Act action={{ owner: PLATFORM, verb: 'decide', what: `approve ${name}` }} class="btn primary sm" href={wq('#/sources', { focus: 'src:cl:' + name })}>Approve</Act></p>
   {:else}<p class="join-st" role="status"><Sw status="ok" word="{name} joined · {plural((m.environments ?? []).length, 'environment')} advertised" /> <a href={detailHref('cl', name)}>Open {name}</a></p>{/if}
 {/if}
 <div class="grid g2">
-  <section class="card" aria-labelledby="ac-a"><h2 class="h4" id="ac-a">Clusters Pacto found</h2>{#if cands.length}<ul class="rows">{#each cands as c (c.source + c.name)}<li><span class="t1">{c.displayName || c.name}</span>{#if canChange(PLATFORM)}<span class="r"><a class="btn sm" href={wq(pathOf(), { how: 'found', cl: c.displayName || c.name })} aria-label="Join {c.displayName || c.name}">Join</a><span class="visually-hidden"> {c.displayName || c.name} to the fleet</span></span>{/if}<span class="s">{c.source}{c.reason ? `: ${c.reason}` : ''}</span></li>{/each}</ul>{:else}<p class="more">Pacto found no cluster outside the fleet in Argo CD, Flux or the cluster APIs it reads.</p>{/if}<p class="more">Join: install the Pacto chart in the member through Argo CD or Flux, then you approve.</p></section>
-  <section class="card" aria-labelledby="ac-b"><h2 class="h4" id="ac-b">Any other cluster</h2><label class="fld"><span>Cluster name</span><input data-f="nm" value={nm} autocomplete="off" spellcheck="false" aria-describedby="cl-e" aria-invalid={bad ? 'true' : undefined} oninput={(e) => (typed = e.currentTarget.value)} onchange={setName} onkeydown={(e) => e.key === 'Enter' && setName(e)}><p class="ferr" id="cl-e" hidden={!bad}>{#if bad}Use lowercase letters, digits and dashes.{/if}</p></label>
-   <p class="more">Run this in the cluster (what happens: the member calls home, then waits for your approval):</p><!-- svelte-ignore a11y_no_noninteractive_tabindex --><pre class="code" tabindex="0" aria-label="Member install command">{helm}</pre><p class="actions"><button type="button" class="btn sm" data-copy-install onclick={() => copyText(flat(helm), `Copied the install command for ${nm}`)}>Copy</button></p>{#if approve}<p class="more">Then approve it as {nm}:</p><pre class="code" aria-label="Approve command">{approve}</pre><p class="actions"><button type="button" class="btn sm" data-copy-approve onclick={() => copyText(approve, `Copied the approve command for ${nm}`)}>Copy</button></p>{:else}<p class="more" data-approve-later>Once {nm} calls home it shows below as pending approval, with its key and the complete approve command.</p>{/if}<details class="bmore"><summary>Or declare it with Argo CD or Flux</summary><p class="more">Apply one in the hub; it installs the Pacto chart on every member Argo CD or Flux manages.</p>{#each [['Argo CD', install.argocd], ['Flux', install.flux]] as [l, y] (l)}{#if y}<!-- svelte-ignore a11y_no_noninteractive_tabindex --><pre class="code" tabindex="0" aria-label="{l} member install">{y}</pre>{/if}{/each}{#each [['Argo CD', 'argocd', install.argocd], ['Flux', 'flux', install.flux]] as [l, k, y] (k)}{#if !y}<p class="empty" role="status">No {l} member install: {installErr || 'Pacto did not answer'}. <a href="#/sources/connect?kind={k}&step=2">Connect {l}</a></p>{/if}{/each}</details>
-   <div class="actions">{#if !bad && st < 1 && canChange(PLATFORM)}<a class="btn" href={wq(pathOf(), { how: 'other', cl: nm })}>I ran it</a>{/if}</div></section>
+  <section class="card" aria-labelledby="ac-a"><h2 class="h4" id="ac-a">Clusters Pacto found</h2>{#if cands.length}<ul class="rows">{#each cands as c (c.source + c.name)}<li><span class="t1">{c.displayName || c.name}</span><span class="r"><Act action={{ owner: PLATFORM, verb: 'operate', what: `join ${c.displayName || c.name}` }} class="btn sm" href={wq(pathOf(), { how: 'found', cl: c.displayName || c.name })} aria-label="Join {c.displayName || c.name}">Join</Act><span class="visually-hidden"> {c.displayName || c.name} to the fleet</span></span><span class="s">{c.source}{c.reason ? `: ${c.reason}` : ''}</span></li>{/each}</ul>{:else}<p class="more">Pacto found no cluster outside the fleet in Argo CD, Flux or the cluster APIs it reads.</p>{/if}<p class="more">Join: install the Pacto chart in the member through Argo CD or Flux, then you approve.</p></section>
+  <section class="card" aria-labelledby="ac-b" use:form={v}><h2 class="h4" id="ac-b">Any other cluster</h2><label class="fld"><span>Cluster name</span><input data-f="nm" value={nm} placeholder="eu-staging" autocomplete="off" spellcheck="false" aria-describedby="cl-e" aria-invalid={shown(v.of('nm'), { touched }) ? 'true' : undefined} oninput={(e) => (typed = e.currentTarget.value)} onblur={() => (touched = true)} onchange={setName} onkeydown={(e) => e.key === 'Enter' && setName(e)}><p class="ferr" id="cl-e" hidden={!shown(v.of('nm'), { touched })}>{shown(v.of('nm'), { touched })}</p></label>
+   <p class="more">Run this in the cluster (what happens: the member calls home, then waits for your approval):</p><!-- svelte-ignore a11y_no_noninteractive_tabindex --><pre class="code" tabindex="0" aria-label="Member install command">{helm}</pre><p class="actions"><Act action="local" class="btn sm" data-form-uses data-copy-install why={v.why} whyId="cl-why" onclick={() => copyText(flat(helm), `Copied the install command for ${nm}`)}>Copy</Act></p>{#if approve}<p class="more">Then approve it as {nm}:</p><pre class="code" aria-label="Approve command">{approve}</pre><p class="actions"><button type="button" class="btn sm" data-copy-approve onclick={() => copyText(approve, `Copied the approve command for ${nm}`)}>Copy</button></p>{:else}<p class="more" data-approve-later>Once {nm} calls home it shows below as pending approval, with its key and the complete approve command.</p>{/if}<details class="bmore"><summary>Or declare it with Argo CD or Flux</summary><p class="more">Apply one in the hub; it installs the Pacto chart on every member Argo CD or Flux manages.</p>{#each [['Argo CD', install.argocd], ['Flux', install.flux]] as [l, y] (l)}{#if y}<!-- svelte-ignore a11y_no_noninteractive_tabindex --><pre class="code" tabindex="0" aria-label="{l} member install">{y}</pre>{/if}{/each}{#each [['Argo CD', 'argocd', install.argocd], ['Flux', 'flux', install.flux]] as [l, k, y] (k)}{#if !y}<p class="empty" role="status">No {l} member install: {installErr || 'Pacto did not answer'}. <a href="#/sources/connect?kind={k}&step=2">Connect {l}</a></p>{/if}{/each}</details>
+   <div class="actions">{#if st < 1 && canChange(PLATFORM)}<Act action="local" class="btn" why={v.why} whyId="cl-why" whyShared href={wq(pathOf(), { how: 'other', cl: nm })}>I ran it</Act>{/if}</div></section>
 </div>
 <section class="card" aria-labelledby="ac-f"><h2 class="h4" id="ac-f">In the fleet</h2><ul class="rows src-insts">{#if CL}<li class="src-i"><span class="t1"><b>{CL.hub.name || 'hub'}</b></span><span class="more">control plane</span></li>{/if}{#each members as c (c.uid)}<li class="src-i"><span class="t1"><b>{clName(c)}</b></span><span class="more">{c.state === 'pending' ? 'pending approval' : c.status !== 'available' ? `member · ${c.status || 'Unknown'}` : (src.providers.meta.clusters ?? []).find((x) => x.id === c.uid)?.link?.channel === 'live' ? 'member · live' : 'member · no live channel'}{(c.environments ?? []).length ? ` · environments ${(c.environments ?? []).map((e) => e.name).join(', ')}` : ''}</span><span class="actions">{#if c.state !== 'pending'}<a class="btn sm" href={wq('#/sources', { focus: 'src:cl:' + clName(c) })}>Open in Data sources</a>{/if}</span></li>{/each}</ul><p class="more">A member with environments placed on it stays until they move.</p></section>
 <Cli s="pacto cluster list --registry {registry}" mcp="pacto_fleet_clusters" />

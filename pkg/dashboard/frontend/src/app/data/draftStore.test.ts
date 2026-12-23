@@ -1,0 +1,91 @@
+// M4 (unified audit round 3, RC46): the one draft store. Every registered draft kind is driven through edit, ask, edit and
+// publish: both edits are kept, the unsaved count is the edits not yet asked, the summary diffs against the base, and the
+// publish of its target clears it. A draft over a newer base is re-based keeping its edits, or refused. No other file keeps
+// a draft in localStorage or sessionStorage.
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import * as drafts from './draftStore.ts';
+import { write, resetPending } from './write.ts';
+import { api } from '../../lib/api.ts';
+
+type V = { items: string[] };
+const diff = (a: V | null, b: V) => b.items.filter((x) => !(a?.items ?? []).includes(x)).map((x) => `adds ${x}`);
+beforeEach(() => { localStorage.clear(); resetPending(); vi.restoreAllMocks(); });
+
+describe('the one draft store (M4)', () => {
+  it.each(Object.keys(drafts.DRAFT_KINDS))('%s: edit, ask, edit keeps both edits; unsaved is what was not asked; publishing its target clears it', async (kind) => {
+    const name = kind === 'wizard' ? 'offer' : kind === 'canvas' ? 'orders' : 'platform';
+    const base = { items: ['a'] };
+    drafts.save<V>(kind, name, { items: ['a', 'b'], ...{ name: 'queue' } } as V, { rev: 'r1', value: base });
+    expect(drafts.unsaved<V>(kind, name, diff)).toEqual(['adds b']);
+    const t = drafts.read(kind, name)!.target;
+    // the ask goes through the one write path, which tells the store
+    vi.spyOn(api, 'blockDraftAsk').mockResolvedValue({ id: 'd1', kind: t.kind, name: t.name } as never);
+    vi.spyOn(api, 'blockDrafts').mockResolvedValue({ drafts: [{ id: 'd1' }] } as never);
+    await write('blockDraftAsk', { kind: t.kind, name: t.name } as never);
+    expect(drafts.unsaved<V>(kind, name, diff), 'nothing unsaved once asked').toEqual([]);
+    drafts.save<V>(kind, name, { items: ['a', 'b', 'c'], ...{ name: 'queue' } } as V);
+    const r = drafts.read<V>(kind, name)!;
+    expect(r.value.items, 'the second edit keeps the first').toEqual(['a', 'b', 'c']);
+    expect(drafts.unsaved<V>(kind, name, diff), 'only the edit after the ask').toEqual(['adds c']);
+    expect(diff(r.base, r.value), 'the summary diffs against the base').toEqual(['adds b', 'adds c']);
+    vi.spyOn(api, 'blockPublish').mockResolvedValue({ ref: `reg/${t.name}:1.0.0`, draft: false } as never);
+    vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [{ name: t.name, ref: `reg/${t.name}:1.0.0` }] } as never);
+    vi.spyOn(api, 'fleetEntityDetail').mockResolvedValue({ service: { publishedRevision: { label: `${t.name} 1.0.0` } } } as never);
+    await write('blockPublish', { kind: t.kind, name: t.name, intentDigest: 'd' } as never);
+    expect(drafts.read(kind, name), 'a publish of its target clears it').toBeNull();
+  });
+
+  it('a draft over a newer published base is re-based keeping every edit, or refused when it cannot be', () => {
+    drafts.save<V>('platform-map', 'platform', { items: ['a', 'b'] }, { rev: 'r1', value: { items: ['a'] } });
+    const keep = (from: V, d: V, to: V): V => ({ items: [...new Set([...to.items, ...d.items.filter((x) => !from.items.includes(x))])] });
+    expect(drafts.open<V>('platform-map', 'platform', { rev: 'r2', value: { items: ['a', 'z'] } }, keep)).toEqual({ value: { items: ['a', 'z', 'b'] }, state: 'rebased' });
+    expect(drafts.read<V>('platform-map', 'platform')!.rev).toBe('r2');
+    expect(drafts.open<V>('platform-map', 'platform', { rev: 'r3', value: { items: [] } }, () => null).state).toBe('refused');
+    expect(drafts.read<V>('platform-map', 'platform')!.stale).toBe(true);
+  });
+});
+
+// the architecture rule: drafts live only in data/draftStore.ts. Every other file that touches web storage is listed
+// with what it keeps, which is never a draft; a new one fails until it uses the store or says why it keeps no draft.
+const KEEPS_NO_DRAFT: Record<string, string> = {
+  'app/kit/chunkLoad.ts': 'a reload guard',
+  'app/kit/SetupPanel.svelte': 'the provider a person picked',
+  'app/kit/keep.ts': 'a drawing\'s camera',
+  'app/HomeSkel.svelte': 'whether Home was seen',
+  'app/Palette.svelte': 'recent searches',
+  'app/data/freshSignIn.ts': 'a sign-in in progress',
+  'app/data/signedWrite.ts': 'the inputs of a write that left for its sign-in, resumed on return',
+  'app/kit/Declare.svelte': 'whether a signed write was kept for its sign-in (signedWrite)',
+  'app/data/frame.svelte.ts': 'the person the demo acts as',
+  'app/data/attention.svelte.ts': 'which to-dos were shown',
+  'app/data/previews.ts': 'running temporary environments, which are published',
+  'app/data/mine.ts': 'what this person published, for ordering',
+  'app/data/write.ts': 'pending writes',
+  'app/data/draftStore.ts': 'the drafts',
+  'app/views/arrives/ServiceBuilder.svelte': 'when a preview started',
+  'app/views/arrives/ViewBuild.svelte': 'a hidden hint',
+  'app/views/delivery/delivery.ts': 'view preferences',
+  'app/views/delivery/MetroCore.svelte': 'a hint seen',
+  'app/views/ops/ViewAudit.svelte': 'saved Audit views, which are filters',
+  'app/views/ops/SrcSetup.svelte': 'setup preferences',
+  'app/Frame.svelte': 'theme and navigation preferences',
+  'lib/changeCheck.ts': 'recent services',
+  'lib/signInLink.ts': 'a sign-in link in progress',
+  'lib/lastVisit.ts': 'the last visit',
+  'test-setup.ts': 'it empties the store before each test',
+  'story/StoryApp.svelte': 'the story\'s place, which is no change',
+  // hand-off to lane build (round 3 M4): canvas.ts's persistence section moves to draftStore('canvas', service)
+  'app/views/arrives/canvas.ts': 'HAND-OFF: the canvas draft, which moves to draftStore canvas',
+};
+function files(dir: string): string[] {
+  return readdirSync(dir).flatMap((n) => { const p = join(dir, n); return statSync(p).isDirectory() ? (n === 'generated' ? [] : files(p)) : /\.(ts|svelte)$/.test(n) && !/\.(test|spec|typetest)\.ts$/.test(n) ? [p] : []; });
+}
+describe('drafts live only in the draft store (M4 architecture)', () => {
+  it('no file but the listed ones touches localStorage or sessionStorage', () => {
+    const src = join(__dirname, '..', '..');
+    const bad = files(src).map((f) => relative(src, f)).filter((rel) => /\b(local|session)Storage\b/.test(readFileSync(join(src, rel), 'utf8').replace(/\/\/.*$/gm, '')) && !KEEPS_NO_DRAFT[rel]);
+    expect(bad, 'keep a draft through data/draftStore.ts, or list the file with what it keeps').toEqual([]);
+  });
+});

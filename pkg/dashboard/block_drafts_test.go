@@ -530,3 +530,24 @@ func TestBlockDraftAskPlanUnreadBase(t *testing.T) {
 	postJSON(t, serveOptions(t, o)+"/api/block/drafts/ask/plan", BlockChangeInput{Kind: "service", Name: "seen", Edit: map[string]any{"service.summary": "x"}}, http.StatusUnprocessableEntity, &bad)
 	expect(t, strings.Contains(fmt.Sprint(bad), "cannot read the published revision this change edits"), "%v", bad)
 }
+
+// TestWholeDocumentDraftDiffsItsBase: audit r3 W02 (RC46). A draft of a
+// whole document (the platform map) diffs against the published document,
+// so a draft that adds an environment says so rather than "changes nothing";
+// a document never published diffs as new, field by field.
+func TestWholeDocumentDraftDiffsItsBase(t *testing.T) {
+	reg := &testBlocks{blocks: []block.Block{{Ref: block.Ref{Repo: "reg.io/acme/platform-map", Digest: "sha256:1"}, Kind: block.KindLadder, Name: "platform-map",
+		Files: map[string][]byte{"ladder.yaml": []byte("environments:\n- name: test\n")}}}}
+	s := &Server{opts: Options{Blocks: block.NewKernel(block.Options{Registry: reg})}}
+	c := block.Change{Kind: block.KindLadder, Name: "platform-map"}
+	out := BlockPlan{Declarations: "environments:\n- name: test\n- name: staging2\n"}
+	expect(t, s.planBase(t.Context(), c, block.Plan{Kind: block.KindLadder, Name: "platform-map"}, &out) == nil, "planBase refused")
+	expect(t, out.Base == "environments:\n- name: test\n" && len(out.Changes) > 0, "base %q changes %+v", out.Base, out.Changes)
+	none := BlockPlan{Declarations: "a: 1\n"}
+	expect(t, s.planBase(t.Context(), block.Change{Kind: block.KindPolicy, Name: "gone"}, block.Plan{Kind: block.KindPolicy}, &none) == nil && none.Base == "" &&
+		slices.Equal(none.Changes, []block.FieldChange{{Key: "a", To: "1"}}), "new doc %+v", none)
+	empty := &Server{}
+	expect(t, empty.wholeBase(t.Context(), block.KindLadder, "x") == "", "no kernel reads a base")
+	reg.err = errors.New("down")
+	expect(t, s.wholeBase(t.Context(), block.KindLadder, "platform-map") == "", "a failed listing reads a base")
+}

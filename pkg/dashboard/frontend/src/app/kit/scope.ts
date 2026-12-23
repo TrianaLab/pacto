@@ -15,6 +15,10 @@ export const ownerKey = (label: string) => (scope.keys.find((k) => k.slice(k.ind
 // the Audit log reads Showing as every other page does (unified audit round 1, U37: one scope selector)
 const SHOW_PAGES = ['', 'delivery', 'metrics', 'audit', 'me'];
 // Home's map lens shares ?show= (both, expected, observed); a lens value is never a team, so it never scopes the page
+// ownTeam: the reader's own team as an owner key, the one team "your" means on every surface: Home's badge and Your work
+// (data/api/home.ts ownScope), the services an offering counts as yours and My requests (data/api/offerings.ts myServices);
+// '' with none
+export const ownTeam = () => (scope.teams.length ? ownerKey(scope.teams[0]) : '');
 export const LENS_SHOW = new Set(['both', 'expected', 'observed']);
 export const showParam = () => { void nav.hash; const v = new URLSearchParams(location.hash.split('?')[1] || '').get('show') || ''; return LENS_SHOW.has(v) ? '' : v; };
 // the page at the address scopes by Showing (Home, Delivery, Metrics, Me)

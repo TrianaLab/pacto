@@ -41,7 +41,7 @@
   // ...and, framed below scale 1 (a tablet's fit), an unpainted tap area around it as tall as 24px at the current scale
   // (webkit-tablet at 810px: 24 units drew 19px), re-read on every zoom
   const tapH = $derived.by(() => { const v = vb, el = svgEl; if (!coarse || !el) return 0; const s = scaleIn(el.getBoundingClientRect().width, el.getBoundingClientRect().height, v); return s > 0 ? 24 / s + 1 : 0; });
-  const LABEL_PX = 12, LS_MAX = 2; // 2: at the lod-far edge (0.5 px per unit) a 12-unit name still reads 12px
+  const LABEL_PX = 12, LS_MAX = 2, LS_FEW = 5, FEW = 16; // FEW: models a scene may hold and still keep its names framed small; // 2: at the lod-far edge (0.5 px per unit) a 12-unit name still reads 12px
   let ls = $state(1);
   // a label is measured in whatever face is loaded: once a web font arrives, every label is measured and laid out again
   let fontGen = $state(0);
@@ -84,7 +84,11 @@
   };
   // the camera this page keeps for this drawing (kit/keep.ts): every move keeps it, Fit (the framed view) forgets it
   const ck = () => camKey('iso:' + label);
-  const apply = () => { const { s } = unit(); lod = s * k < 0.5 ? 'lod-far' : s * k >= 1.1 ? 'lod-near' : ''; keepCam(ck(), k === 1 && !tx && !ty ? null : { k, tx, ty }); };
+  // audit r3 W31 (RC39): a drawing of few models (a CVE's carriers, a golden path) framed small keeps its names, drawn larger,
+  // rather than hiding every one: only a crowded scene hides its plates below the far edge
+  const few = $derived((sc.nodes?.length ?? 0) <= FEW);
+  const farAt = () => (few ? 0.2 : 0.5);
+  const apply = () => { const { s } = unit(); lod = s * k < farAt() ? 'lod-far' : s * k >= 1.1 ? 'lod-near' : ''; keepCam(ck(), k === 1 && !tx && !ty ? null : { k, tx, ty }); };
   const fit = () => { k = 1; tx = 0; ty = 0; apply(); };
   // cold test 13 M1 (round 12 fit at the zoom floor): a scene that cannot show whole at the edit floor keeps the model a
   // person just placed or selected in view, with its label, never off the edge of the stage
@@ -141,7 +145,7 @@
   // and again whenever the stage resizes under the framed drawing (a new width, or the note under it wrapping)
   $effect(() => { const el = svgEl; if (edit || !el || typeof ResizeObserver === 'undefined') return; const ro = new ResizeObserver(() => requestAnimationFrame(() => clearZoom())); ro.observe(el); return () => ro.disconnect(); });
   // the label scale follows the framing: a label stays readable on screen however small the frame draws the models
-  function relabel() { const s1 = scaleOf(vb), want = s1 < 0.5 ? 1 : Math.min(LS_MAX, Math.max(1, LABEL_PX / (12 * s1))); if (want > ls + 0.01 || want < ls - 0.15) ls = want; }
+  function relabel() { const s1 = scaleOf(vb), want = s1 < farAt() ? 1 : Math.min(few ? LS_FEW : LS_MAX, Math.max(1, LABEL_PX / (12 * s1))); if (want > ls + 0.01 || want < ls - 0.15) ls = want; }
   function clearZoom(n = 0) {
     if (!svgEl || k !== 1 || tx || ty) return;
     const z = host.querySelector<HTMLElement>(':scope > .zoom'); if (!z) return;

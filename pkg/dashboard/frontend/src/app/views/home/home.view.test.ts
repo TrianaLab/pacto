@@ -82,7 +82,7 @@ describe('Home', () => {
     // the key figures card (direction A): each figure with its words beside it, services first, then match and completeness
     const fig = (r: Element) => [r.querySelector('.kf-n')?.textContent, r.querySelector('.kf-l')?.textContent];
     expect([...document.querySelectorAll('#tiles > .kf-r')].map(fig)).toEqual([
-      ['15', 'services: 10 declared, 2 inferred, 3 external'],
+      ['15', 'services and outside systems: 10 declared, 2 inferred, 3 external'],
       ['87%', 'of what Pacto can observe matches its contract'],
       ['40%', 'of judged services fully described'],
     ]);
@@ -180,7 +180,7 @@ describe('Home', () => {
   it('opens the drill on ?drill= with the finding as its cause', () => {
     const items = [{ severity: 'error', category: 'non-compliant', code: 'PORT_NOT_DECLARED', summary: 'runtime check fails', reason: 'port 8080 is not declared', entity: { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' } }] as never;
     show(mapAnswer(), attention({ items }), '#/?drill=checks%3Aorders%3Aruntime&dp=fleet%2Csvc%2Cfinding', full);
-    expect(document.querySelector('.drill .dq')?.textContent).toBe('Why does orders show ✕ on Runtime conforms?');
+    expect(document.querySelector('.drill .dq')?.textContent).toBe('Why does orders read Problem on Runtime conforms?');
     expect(document.querySelector('.drill .dcause .dc-why')?.textContent).toBe('Port 8080 is not declared.');
     expect(document.querySelector('.drill .dcause .dc-code')?.textContent).toBe('PORT_NOT_DECLARED');
   });
@@ -196,7 +196,7 @@ describe('Home', () => {
     show(mapAnswer(), attention({ items }), '#/?drill=checks%3Aorders%3Alifecycle', full);
     const c = document.querySelector('.drill .dcause')!;
     expect(c.querySelector('.dc-why')?.textContent).toBe('orders accepts postgresql ^16.0.0, which excludes its successor 17.0.0.');
-    expect(c.querySelector('.dc-next')?.textContent).toBe("Next step: Widen the range in the contract of orders to accept 17.0.0, then run pacto ci.");
+    expect(c.querySelector('.dc-next')?.textContent).toBe("Next step: Widen the range in the contract of orders to accept 17.0.0 (Ask an agent carries the command).");
     // Fix opens the change on the exact contract line; the owner the drawer names is the service's
     expect(c.querySelector('.dc-acts [data-fix]')?.textContent, 'cold test 17 C3: it says what it fixes').toBe('Fix the range of postgresql');
     expect(c.querySelector('.dc-keeps')?.textContent).toBe('Not keeping a release waiting');
@@ -276,7 +276,7 @@ describe('Home', () => {
     spy.mockResolvedValue({ total: 0, entities: [] } as never);
     q.value = 'zzzq'; q.dispatchEvent(new Event('input', { bubbles: true }));
     await new Promise((r) => setTimeout(r, 250)); flushSync();
-    expect(document.querySelector('#q-list')?.textContent).toMatch(/^No match/);
+    expect(document.querySelector('[data-nomatch]')?.textContent).toMatch(/^No service, team or domain on the map matches/);
     vi.restoreAllMocks();
   });
 

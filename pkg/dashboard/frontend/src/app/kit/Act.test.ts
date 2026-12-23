@@ -7,7 +7,7 @@ import { offWhy } from './kit.ts';
 const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = ''; });
 const label = createRawSnippet(() => ({ render: () => '<span>Undo</span>' }));
-const act = (props: Record<string, unknown>) => { const d = document.createElement('div'); document.body.append(d); apps.push(mount(Act, { target: d, props: { children: label, ...props } })); flushSync(); return d; };
+const act = (props: Record<string, unknown>) => { const d = document.createElement('div'); document.body.append(d); apps.push(mount(Act, { target: d, props: { children: label, action: 'local', ...props } as never })); flushSync(); return d; };
 
 describe('offWhy', () => {
   it('is the first reason that holds, or empty when the action can run', () => {

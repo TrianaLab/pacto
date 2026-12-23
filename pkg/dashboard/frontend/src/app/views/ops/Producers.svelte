@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Cli from '../../kit/Cli.svelte';
+  import { send } from '../../data/write.ts';
   import { publishSigned } from '../../data/freshSignIn.ts';
   import { whoSaid } from '../../../lib/session.svelte.ts';
   import { draftSaid } from '../../kit/vocab.ts';
@@ -66,7 +68,7 @@
   async function publishOf(f: Flow, change: Record<string, unknown>) {
     if (!f.plan?.intentDigest) return;
     f.busy = true;
-    try { const p = f.plan; f.done = await publishSigned([p], () => api.blockPublish({ ...change, intentDigest: p.intentDigest } as never)); if (!f.done) return; forget(); toast(f.done.draft ? `Saved ${f.done.ref} as a draft: a person accepts it with their own signature.` : `Published ${f.done.ref}.`); } catch (e) { f.refused = refusalOf(e); f.plan = null; } finally { f.busy = false; }
+    try { const p = f.plan; f.done = await publishSigned([p], () => send('blockPublish', { ...change, intentDigest: p.intentDigest } as never)); if (!f.done) return; forget(); toast(f.done.draft ? `Saved ${f.done.ref} as a draft: a person accepts it with their own signature.` : `Published ${f.done.ref}.`); } catch (e) { f.refused = refusalOf(e); f.plan = null; } finally { f.busy = false; }
   }
 
   // Install a producer: any Crossplane package by reference, pinned by digest, on the clusters you choose; the kernel
@@ -204,7 +206,7 @@
   <div class="form"><label class="fld"><span>Add by reference</span><input data-pi="ref" bind:value={ref} oninput={() => { inst.plan = null; inst.refused = null; inst.done = null; }} placeholder="xpkg.upbound.io/upbound/provider-aws-ec2:v1.14.0@sha256:…" autocomplete="off" spellcheck="false" aria-describedby="pi-e" aria-invalid={inst.refused ? 'true' : undefined}><small>any OCI package (xpkg.upbound.io, ghcr.io or a private registry), pinned by <Term k="digest" text="digest" />, from a trusted publisher</small></label>
     <fieldset class="fld"><legend>Clusters: hub and members</legend>{#if cls}{#each cls as c (c)}<label class="chk"><input type="checkbox" data-pic={c} checked={chosen.includes(c)} onchange={(e) => toggle(c, e.currentTarget.checked)}> {c}{c === hub ? ' (control plane)' : ''}</label>{/each}{:else}<p class="more">Pacto could not read the clusters, so where it can install is unknown.</p>{/if}</fieldset></div>
   <div id="pi-e">{@render flow(inst, 'Install it', () => publishOf(inst, $state.snapshot(instChange)))}</div>
-  <p class="more mono">{instCli}</p>
+  <Cli s={instCli} />
   <div class="actions">{#if !inst.plan && !inst.done}<button type="button" class="btn primary" data-pigo="1" disabled={inst.busy} onclick={() => planOf(inst, $state.snapshot(instChange))}>Plan the install</button>{/if}<AgentPrompt spec={instSpec} /></div>
 </details>
 

@@ -1571,7 +1571,7 @@ func (q *Query) serviceDetail(key string) (*EntityDetail, error) {
 		Revisions:          refPreview(chronologicalRevisionRefs(view.Revisions)),
 		ActiveRevisions:    refPreview(chronologicalRevisionRefs(active)),
 		Signatures:         revisionSignatures(active),
-		Deployments:        refPreview(runningTargetRefs(view.Targets, view.Revisions)),
+		Deployments:        refPreview(runningTargetRefs(withoutPreviewTargets(view.Targets), view.Revisions)),
 		Placement:          q.placement(s.Key, view.Targets, cur, ownership, consumed),
 		Changes:            q.serviceChanges(s),
 		Dependencies:       refPreview(q.dependencyRefs(view.Dependencies)),

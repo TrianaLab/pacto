@@ -14,6 +14,7 @@ import { envHref } from '../../kit/kit.ts';
 import { gateName, GATE_WORDS, MAP_WORDS, NEW_LADDER } from '../../kit/vocab.ts';
 import { PAL_ACTIONS } from '../../palette.ts';
 import { gateLabel } from '../../data/api/delivery.ts';
+import * as drafts from '../../data/draftStore.ts';
 import {
   mapOf, edFrom, edGraph, edDiff, mapDoc, edPlace, edUnplace, edPlacements, edLimit, edMaxLifetime, edAddEnvFrom, edDropGate,
   gateEdit, cfGoalHref, CF_GOALS, type PlatformMap,
@@ -155,7 +156,7 @@ describe('every action where users look for it (P8, P11, P13, P14, P15, P16, P17
     for (const f of ['views/entity/ViewCluster.svelte', 'views/ops/SrcHub.svelte']) { const t = src(f); expect(t, f).toContain('<MemberActs'); expect(t, f).not.toMatch(/approveCommand|removeCommand|fleetClusterApprove|memberDel\(/); }
     expect(src('views/ops/ViewAddCluster.svelte')).not.toMatch(/memberDel\(|approve: name/);
     const acts = src('views/ops/MemberActs.svelte');
-    expect(acts).toMatch(/api\.fleetClusterApprove\(/); expect(acts).toContain('approveCommand('); expect(acts).toContain('memberDel(');
+    expect(acts).toMatch(/send\('fleetClusterApprove', /); expect(acts).toContain('approveCommand('); expect(acts).toContain('memberDel(');
   });
 
   it('P14: Follows the ladder opens that ladder', () => {
@@ -176,7 +177,7 @@ describe('every action where users look for it (P8, P11, P13, P14, P15, P16, P17
 
 describe('the environment panel (P1, P4, P16)', () => {
   const apps: ReturnType<typeof mount>[] = [];
-  afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = ''; sessionStorage.clear(); forget(); vi.restoreAllMocks(); });
+  afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = ''; (sessionStorage.clear(), localStorage.clear()); forget(); vi.restoreAllMocks(); });
   const settle = async () => { for (let i = 0; i < 6; i++) { await tick(); await Promise.resolve(); await new Promise((r) => setTimeout(r, 0)); } flushSync(); };
 
   it('adds a placement and edits a limit in the draft, and borrows no service for Operations', async () => {
@@ -194,7 +195,7 @@ describe('the environment panel (P1, P4, P16)', () => {
     host.querySelector<HTMLButtonElement>('[data-plc-add="prod"]')!.click(); flushSync();
     const lim = host.querySelector<HTMLInputElement>('[data-env-lim="prod|pods"]')!;
     lim.value = '50'; lim.dispatchEvent(new Event('change', { bubbles: true })); flushSync();
-    const d = JSON.parse(sessionStorage.getItem('pacto-ladder-draft')!);
+    const d = drafts.read<ReturnType<typeof JSON.parse>>('platform-map', 'platform')!.value;
     expect(d.envs.find((e: { id: string }) => e.id === 'prod')).toMatchObject({ place: [{ name: 'prod-hub', cluster: 'hub', ns: 'prod' }], doc: { limits: { resourceQuota: { hard: { 'requests.cpu': '8', pods: '50' } } } } });
     expect(plan).not.toHaveBeenCalled(); expect(publish).not.toHaveBeenCalled();
     expect(host.querySelector('[data-env-review]')).toBeNull();
@@ -203,7 +204,7 @@ describe('the environment panel (P1, P4, P16)', () => {
 
 describe('the unsaved changes bar for who may not publish the platform map (M16 phase 9)', () => {
   const apps: ReturnType<typeof mount>[] = [];
-  afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = ''; sessionStorage.clear(); forget(); vi.restoreAllMocks(); session.data = null; });
+  afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = ''; (sessionStorage.clear(), localStorage.clear()); forget(); vi.restoreAllMocks(); session.data = null; });
   const settle = async () => { for (let i = 0; i < 6; i++) { await tick(); await Promise.resolve(); await new Promise((r) => setTimeout(r, 0)); } flushSync(); };
   const draft = () => { const m = map(); const d = edFrom(m); expect(edMaxLifetime(d, '7d')).toBeNull(); return { m, d }; };
 

@@ -53,9 +53,13 @@ const routeContract = "pactoVersion: \"2.6\"\nservice: {name: orders, version: 1
 func TestAppURL(t *testing.T) {
 	cert := "pactoVersion: \"2.6\"\nservice: {name: orders, version: 1.0.0}\nconfigurations:\n  - {name: tls, ref: oci://r/certificate:1.0.0, values: {host: postgresql, issuer: internal-ca}}\n" + routeContract[strings.Index(routeContract, "  - {name: web"):]
 	for decl, want := range map[string]string{routeContract: "http://orders.example.com/", cert: "http://orders.example.com/", "pactoVersion: \"2.6\"\nservice: {name: a, version: 1.0.0}\n": "", "": "", "{: [": ""} {
-		if got := appURL(block.Plan{Declarations: []byte(decl)}); got != want {
+		if got := appURL(block.Plan{Declarations: []byte(decl)}, ""); got != want {
 			t.Errorf("%q: %q", decl, got)
 		}
+	}
+	// audit r3 W07 (RC17): the preview's own address, the one the dashboard's Open app opens
+	if got := appURL(block.Plan{Declarations: []byte(routeContract)}, "preview-ab12"); got != "http://preview-ab12.orders.example.com/" {
+		t.Errorf("preview address %q", got)
 	}
 }
 

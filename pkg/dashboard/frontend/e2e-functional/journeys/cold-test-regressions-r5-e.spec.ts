@@ -151,12 +151,12 @@ test.describe('cold test round 5, lane F', () => {
   });
 
   test('r5 C1: a data page with nothing there says why in plain words and offers Add data', async ({ page }) => {
+    // the one not-found page (W30) names what is missing, with search and a way back, and the step that creates it
     await open(page, '#/services/payments-webhooks/data/database');
-    const e = view(page).locator('[data-db-none]');
-    await expect(e).toContainText('No database yet on payments-webhooks', { timeout: 20_000 });
-    await expect(e).toContainText('published and delivered');
+    const e = view(page).locator('[data-notfound]');
+    await expect(e).toContainText('No database named', { timeout: 20_000 });
     await expect(e).not.toContainText('configuration');
-    await expect(e.getByRole('link', { name: 'Add data' })).toHaveAttribute('href', '#/services/payments-webhooks?edit=1&find=database');
+    await expect(view(page).locator('[data-notfound-add]').getByRole('link', { name: 'Add data' })).toHaveAttribute('href', '#/services/payments-webhooks?edit=1&find=database');
   });
 
   test('r4 M11: search never offers to change another team\'s service, and Escape only closes it', async ({ page }) => {

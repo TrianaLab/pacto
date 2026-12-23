@@ -5,6 +5,7 @@
 // again. A preview past its end is dropped when read; Discard and Publish drop it at once.
 import { api, type BlockChangeBody } from '../../lib/api.ts';
 import { refusalOf } from './errors.ts';
+import { send } from './write.ts';
 import { windowed, toastAct } from '../kit/acting.ts';
 
 export type KeptPreview = {
@@ -19,6 +20,10 @@ export type KeptPreview = {
   // the changes it runs, in words, as Your changes said them when it started (r4 M19)
   runs?: string[];
 };
+
+// audit r3 W07 (RC17): a preview's prerelease (1.9.0-preview.afcfc110) is never a version a page names: the release it
+// tries is (1.9.0), the one rule every label, plate and sentence reads
+export const releaseOf = (v: string) => (v.includes('-preview.') ? v.slice(0, v.indexOf('-preview.')) : v);
 
 const KEY = 'pacto-previews';
 const read = (): KeptPreview[] => { try { const v = JSON.parse(localStorage.getItem(KEY) || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? Object.values(v) : []; } catch { return []; } };
@@ -78,7 +83,7 @@ export async function discardPreview(environment: string, refs: string[] = [], c
   let rs = refs.length ? refs : kept?.refs ?? [];
   if (!rs.length) rs = (await api.blockPreviewState(environment).catch(() => null))?.refs ?? [];
   if (!rs.length) throw Object.assign(new Error(`Pacto reads no revision that runs ${environment} now: it has ended or was discarded.`), { code: 'NotFound' });
-  await api.blockPreviewDiscard(rs, changeSet || kept?.changeSet || undefined);
+  await send('blockPreviewDiscard', rs, changeSet || kept?.changeSet || undefined);
   dropPreview(environment);
 }
 
@@ -122,7 +127,7 @@ export function previewStatus(st: PState | null): PreviewStatus {
 // a reload, the builder and the service page say the same.
 export function previewPublished(st: PState | null, service: string, newest: string | undefined): string {
   const v = st?.boxes?.find((b) => b.kind === 'service' && b.service === service)?.version ?? '';
-  const base = v.includes('-preview.') ? v.slice(0, v.indexOf('-preview.')) : '';
+  const base = v.includes('-preview.') ? releaseOf(v) : '';
   return base && base === newest ? base : '';
 }
 

@@ -45,3 +45,6 @@ export const RETIRED: [RegExp, string][] = [
 // "Review the decision" when two may wait; a day-2 operation names its kind
 export const decLabel = (d: { op?: string; ver?: string; env?: string; svc: string }) =>
   d.op ? `Decide the ${d.op} of ${d.svc}${d.env ? ' in ' + d.env : ''}` : `Approve ${d.ver || d.svc}${d.env ? ' into ' + d.env : ''}`;
+
+// possessive: a name's possessive in English, the one helper every "<scope>'s" reads (W39: never "all teams's")
+export const possessive = (s: string) => (/s$/i.test(s.trim()) ? `${s}'` : `${s}'s`);

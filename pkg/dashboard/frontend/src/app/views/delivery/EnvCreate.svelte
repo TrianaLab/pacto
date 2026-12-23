@@ -17,6 +17,7 @@
   import { envNameCheck, edInsertStep } from '../../data/api/build.ts';
   import { mFHref } from './delivery.ts';
   import Act from '../../kit/Act.svelte';
+  import { validation, form } from '../../kit/validation.ts';
   import { untrack } from 'svelte';
 
   type Edit = { service: string; name: string; expires?: string; owner?: string };
@@ -30,10 +31,11 @@
   const tmpErr = $derived<[string, string] | null>(life !== 'temporary' ? null : !svc.trim() ? ['ParameterRequired', 'Name the service that declares it.'] : !svcOk ? ['NotFound', `No service ${svc.trim()} is in the catalog.`] : !exp ? ['ParameterRequired', 'Pick when it expires.'] : +new Date(exp) <= Date.now() ? ['ParameterOutOfRange', 'Pick a moment in the future.'] : !teamOk ? ['NotFound', `No team ${team.trim()} is one Pacto reads.`]: team.trim() && !/^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(team.trim()) ? ['ParameterInvalid', 'A team name is lowercase letters, digits and dashes.'] : null);
   const tName = $derived.by(() => edit?.name ?? name.trim());
   const iso = $derived(exp ? new Date(exp).toISOString().replace(/\.\d{3}Z$/, 'Z') : '');
-  const flow = createBlockFlow(() => (life !== 'temporary' || tmpErr || !tName ? [] : [{ kind: 'service', name: svc.trim(), edit: edit
+  const flow = createBlockFlow(() => (life !== 'temporary' || !v.ok ? [] : [{ kind: 'service', name: svc.trim(), edit: edit
     ? { set_environment_expires: [{ name: tName, expires: iso }] }
     : { add_environments: [{ name: tName, noFile: true, lifetime: 'temporary', expires: iso, ...(team.trim() ? { owner: { team: team.trim() } } : {}) }] } }]));
-  const sentences = $derived<Sentence[]>(life !== 'temporary' || tmpErr || !tName ? [] : [{ text: edit ? `${tName} of ${svc.trim()} expires ${exp.replace('T', ' ')} instead${edit.expires ? ` of ${local(edit.expires).replace('T', ' ')}` : ''}` : `${svc.trim()} declares the temporary environment ${tName}, expiring ${exp.replace('T', ' ')}${team.trim() ? `, owned by team ${team.trim()}` : ''}` }]);
+  // a sentence while the form is incomplete too, so Review names the missing field (blocked), never "Add or change something"
+  const sentences = $derived<Sentence[]>(life !== 'temporary' ? [] : [{ text: edit ? `${tName} of ${svc.trim()} expires ${exp.replace('T', ' ')} instead${edit.expires ? ` of ${local(edit.expires).replace('T', ' ')}` : ''}` : `${svc.trim()} declares the temporary environment ${tName}, expiring ${exp.replace('T', ' ')}${team.trim() ? `, owned by team ${team.trim()}` : ''}` }]);
   const l = $derived(draft?.ladders.find((x) => x.id === lid));
   const nm = (id: string) => draft?.envs.find((e) => e.id === id)?.name ?? id;
   const prev = $derived(l && at > 0 ? l.path[at - 1] : ''), next = $derived(l && at >= 0 ? l.path[at] ?? '' : '');
@@ -46,7 +48,10 @@
   const stagesOf = (id: string) => map?.rungs.find((r) => r.id === id)?.svcs ?? [];
   // a name taken by the environment Use it here offers reads as that offer, never as an error
   const err = $derived(chk.err && !(like && chk.err[0] === 'NameTaken') ? chk.err : null);
-  const problems = $derived([...(chk.err ? [chk.err] : []), ...(!name.trim() ? [['ParameterRequired', 'Name it.'] as [string, string]] : [])]);
+  // one validation result (round 3 W04, RC05): the name first, then a temporary environment's fields, each reason naming
+  // its field; it drives Add to draft and the temporary flow's Review (ChangeFlow blocked), so the label never flips
+  const v = $derived(validation([['name', !edit && !name.trim(), 'Give the environment a name.'], ['name', !edit && !!chk.err, chk.err ? `Name: ${chk.err[1]}` : ''], ['tmp', !!tmpErr, tmpErr?.[1] ?? '']]));
+  const problems = $derived(v.reasons);
   let bad = $state<[string, string] | null>(null);
   function commit(x: EdDraft, focus: string) { edSave(x); onedit?.(x); location.hash = mFHref(focus); }
   // Use it here: the existing environment joins the ladder at this place, its cluster and namespace as they are
@@ -72,11 +77,11 @@
   <EntityPick kind="team" blank label="Owner team" bind:value={team} bind:ok={teamOk} disabled={!!edit} placeholder={edit ? 'the service owner' : 'leave empty for the service owner'} attrs={{ 'data-envc-owner': '1' }} oninput={() => flow.reset()} />
   {#if tmpErr && (svc || exp || edit)}<p class="ferr" role="alert" data-code={tmpErr[0]}>{tmpErr[1]}</p>{/if}
 {/snippet}
-{#if edit}<div class="envp envcr" data-envc="edit">
+{#if edit}<div class="envp envcr" data-envc="edit" use:form={v}>
   <h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">Change {edit.name} <span class="more">temporary environment of {edit.service}</span></h3>
-  <ChangeFlow {flow} kind="service" name={svc} home="#/services/{encodeURIComponent(svc)}" {sentences} edit={tmpFields} />
+  <ChangeFlow {flow} kind="service" name={svc} home="#/services/{encodeURIComponent(svc)}" {sentences} edit={tmpFields} blocked={v.why} />
 </div>{:else}
-<div class="envp envcr" data-envc={lid ? `${lid}|${at}` : 'new'}>
+<div class="envp envcr" data-envc={lid ? `${lid}|${at}` : 'new'} use:form={v}>
   <h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">New environment <span class="more">{where}</span></h3>
   <!-- the form states its limits before anything is typed (unified audit round 1, U32, RC28) -->
   <p class="more" data-envc-limits>{l ? 'A step on a ladder is persistent: team platform owns it and it never expires. An environment with an expiry and an owner is a temporary one: add it from New environment outside a ladder.' : 'Persistent: on the platform map, owned by team platform, never expires. Temporary: one service\'s, with an expiry and an owner.'}</p>
@@ -87,13 +92,13 @@
   <fieldset class="fld"><legend>Lifetime</legend><label class="chk"><input type="radio" name="envc-life" value="persistent" data-envc-life="persistent" bind:group={life}> Persistent <span class="more">on the platform map, owned by team platform, never expires</span></label><label class="chk"><input type="radio" name="envc-life" value="temporary" data-envc-life="temporary" bind:group={life} disabled={!!l}> Temporary <span class="more">{l ? 'a ladder step is always persistent' : "one service's, with an expiry and an owner"}</span></label></fieldset>
   <!-- one form (unified audit round 1, U32): a temporary environment's fields sit in this form under its lifetime, with no
        stepper of their own; Review and publish opens the drawer every publish uses -->
-  {#if life === 'temporary'}<ChangeFlow {flow} kind="service" name={svc.trim() || 'the service'} home="#/services/{encodeURIComponent(svc.trim())}" {sentences} edit={tmpFields} drawer steps={false} />
+  {#if life === 'temporary'}<ChangeFlow {flow} kind="service" name={svc.trim() || 'the service'} home="#/services/{encodeURIComponent(svc.trim())}" {sentences} edit={tmpFields} drawer steps={false} blocked={v.why} />
   {:else}
   <label class="fld"><span>Cluster</span><select data-envc-cluster="1" bind:value={cluster}><option value="">Choose a cluster</option>{#each clusters ?? [] as c (c)}<option value={c}>{c}</option>{/each}</select><small>{clusters ? 'Joined members only. Leave it unchosen to place it later.' : unread('the joined clusters')}</small></label>
   <label class="fld"><span>Namespace</span><input data-envc-ns="1" bind:value={ns} autocomplete="off" spellcheck="false" disabled={!cluster}><small>Empty takes the environment's name.</small></label>
   <details class="md"><summary>Or a new cluster per request</summary><label class="fld"><span>Environment offering</span><input data-envc-off="1" bind:value={off} autocomplete="off" spellcheck="false" disabled={!!cluster}><small>An environment offering such as vcluster, by its reference pinned by digest. It replaces the cluster.</small></label></details>
   {#if prev && next}<div class="fld envc-mv"><p class="more">The checks now on {nm(prev)} → {nm(next)} stay on the step into {nm(next)}.</p><label class="chk"><input type="checkbox" bind:checked={move} data-envc-mv="move"> Move them to the step into {name.trim() || 'the new environment'}</label></div>{/if}
   {#if bad}<p class="ed-bad" role="alert" data-code={bad[0]}><span class="g g-err" aria-hidden="true">✕</span> {bad[1]}</p>{/if}
-  <div class="actions"><Act class="btn primary" data-envc-add="1" why={problems[0]?.[1] ?? ''} onclick={add}>Add to draft</Act></div>
+  <div class="actions"><Act action="local" class="btn primary" data-form-uses data-envc-add="1" why={v.why} onclick={add}>Add to draft</Act></div>
   {/if}
 </div>{/if}

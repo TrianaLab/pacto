@@ -80,7 +80,7 @@ export function groupEmphasis(g: MapGroup, m: Mode): boolean {
 /** groupModeLine is the line a group bubble shows under its count in a mode, or null. */
 export function groupModeLine(g: MapGroup, m: Mode): string | null {
   if (!m || m.kind === 'blast') return null;
-  if (m.kind === 'security') return m.carriers ? null : 'vulnerabilities unknown';
+  if (m.kind === 'security') return m.carriers ? 'open it: carriers draw red' : 'vulnerabilities unknown';
   if (m.kind === 'problems') return `${formatCount(g.attention.errors + g.attention.warnings)} problems`;
   if (m.kind === 'gaps') return countOf(gapCount(g.match, m.gaps), 'gap');
   return g.percentComplete == null ? 'not judged' : `${g.percentComplete}% complete`;

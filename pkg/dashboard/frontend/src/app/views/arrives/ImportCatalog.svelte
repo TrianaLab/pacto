@@ -5,6 +5,7 @@
   // catalog and refuses one whose signature does not carry the identity named. Change opens an imported catalog's
   // document to plan its next declaration. Both end in the ChangeFlow (#600 M16 phase 10): Review and publish, then the
   // result, signed as you or saved as a draft a person accepts.
+  import Cli from '../../kit/Cli.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import ChangeFlow, { type Sentence } from '../../kit/ChangeFlow.svelte';
   import { openDialog } from '../../ui.svelte.ts';
@@ -46,7 +47,7 @@
   <p class="more">Pacto reads another installation's signed catalog of offerings and golden paths beside the ones your trust list names, and still judges every entry by the publishers you trust.</p>
   {#if imported?.length}<ul class="rows" aria-label="Imported catalogs">{#each imported as c (c.name)}<li><span class="t1">{c.name}</span><span class="s mono">{c.ref}</span><button type="button" class="btn sm" data-catedit={c.name} onclick={() => edit(c)}>Change</button></li>{/each}</ul>{/if}
   <ChangeFlow {flow} kind="catalog" name={values.name || 'the catalog'} home="#/build/catalog" {sentences} edit={form} />
-  <p class="more mono">{cli}</p>
+  <Cli s={cli} mcp="pacto_block_plan" />
   <div class="actions"><AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
 {/snippet}
 

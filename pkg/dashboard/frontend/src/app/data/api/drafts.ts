@@ -12,7 +12,7 @@ import { forget } from '../core.ts';
 import { actorWord } from '../../../lib/format.ts';
 import { live } from '../../../lib/live.svelte.ts';
 import type { NeedsYou } from './delivery.ts';
-import { untilServed } from '../blockFlow.svelte.ts';
+import { write } from '../write.ts';
 import { resultOf, planDeltas, planCode, type Delta } from '../changeFlow.ts';
 import { markActed } from '../attention.svelte.ts';
 import { personLine, refusalOf } from '../errors.ts';
@@ -116,13 +116,11 @@ export async function draftChanges(id: string): Promise<{ deltas: Delta[]; code:
 }
 
 async function publish(id: string): Promise<Done> {
-  const r = await api.blockDraftPublish(id);
-  // the store serves the published revision before anything says Published (store consistency)
-  const p = plans.get(id);
-  if (r.ref && !r.draft && p?.name) await untilServed(p.kind, p.name, r.ref);
+  // the one write path reads the published revision back before anything says Published (data/write.ts)
+  const { result: r, visible } = await write('blockDraftPublish', id);
   plans.delete(id); markActed(`draft:${id}`); refresh();
   // a draft that waits for a second signature is never said Published
-  const res = r.ref ? resultOf({ ref: r.ref, draft: !!r.draft }) : null;
+  const res = r.ref ? resultOf({ ref: r.ref, draft: !!r.draft }, !visible) : null;
   return { said: res?.state === 'Needs a second signature' ? res.text : undefined, receipt: res?.state === 'Published' ? res.ref : undefined };
 }
 
@@ -143,7 +141,7 @@ export function installDrafts() {
   actions.plan = async (id) => (id.startsWith('draft-publish:') ? publishPlan(id.slice(14)) : id.startsWith('draft-withdraw:') ? withdrawPlan(id.slice(15)) : plan(id));
   actions.confirm = async (id) => {
     if (id.startsWith('draft-publish:')) return confirmPublish(id.slice(14));
-    if (id.startsWith('draft-withdraw:')) { const t = named(id.slice(15)); await api.blockDraftWithdraw(id.slice(15)); markActed(`draft:${id.slice(15)}`); refresh(); return { receipt: `${t}: withdrawn` }; }
+    if (id.startsWith('draft-withdraw:')) { const t = named(id.slice(15)); await write('blockDraftWithdraw', id.slice(15)); markActed(`draft:${id.slice(15)}`); refresh(); return { receipt: `${t}: withdrawn` }; }
     return confirm(id);
   };
 }

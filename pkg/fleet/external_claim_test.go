@@ -625,16 +625,22 @@ func TestRestrictKeepsClaimDeclarationSource(t *testing.T) {
 }
 
 func TestExternalListRowSaysUnclaimed(t *testing.T) {
-	unclaimed := func(q *Query) bool {
+	row := func(q *Query) EntityRef {
 		t.Helper()
 		l, err := q.Entities(EntityFilter{Kinds: []EntityKind{KindExternal}})
 		if err != nil || len(l.Entities) != 1 {
 			t.Fatalf("externals %+v, %v", l, err)
 		}
-		return l.Entities[0].Unclaimed
+		return l.Entities[0]
 	}
-	if unclaimed(claimFleet(t, []RawRevision{stripeClaim()}, checkoutStripe())) {
+	unclaimed := func(q *Query) bool { return row(q).Unclaimed }
+	q := claimFleet(t, []RawRevision{stripeClaim()}, checkoutStripe())
+	if unclaimed(q) {
 		t.Error("a claimed external reads unclaimed")
+	}
+	// W01: the list names the claiming service's owner, as the external's page does
+	if r, want := row(q), q.snap.Externals["stripe"].Claim.Owner; want == "" || r.Owner != want {
+		t.Errorf("claimed row owner %q, want %q", r.Owner, want)
 	}
 	if !unclaimed(claimFleet(t, nil, checkoutStripe())) {
 		t.Error("an unclaimed external reads claimed")

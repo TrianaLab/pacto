@@ -7,6 +7,7 @@ import Frame from '../../Frame.svelte';
 import OwnerEdit from './OwnerEdit.svelte';
 import { ui } from '../../ui.svelte.ts';
 import { api } from '../../../lib/api.ts';
+import { forget } from '../../data/core.ts';
 
 const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); ui.dialog = null; document.body.innerHTML = ''; vi.restoreAllMocks(); });
@@ -70,4 +71,21 @@ it('changes the summary and owner of an offering through the same dialog, never 
   set(q<HTMLInputElement>('[data-owf="team"]'), 'platform');
   flushSync(); q<HTMLButtonElement>('[data-cf-review]').click(); await settle();
   expect(plan).toHaveBeenCalledWith({ kind: 'offering', name: 'postgresql', edit: { 'service.summary': 'Managed Postgres', 'service.owner.team': 'platform' } });
+});
+
+// round 3 W15 (RC38): the team picker lists every team Pacto reads before anything is typed, and one click picks it
+it('W15: lists the teams before typing and picks one with a click', async () => {
+  forget();
+  vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [{ kind: 'owner', key: 'billing', label: 'billing', services: 1 }, { kind: 'owner', key: 'payments', label: 'payments', services: 2 }], total: 2 } as never);
+  const plan = vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', declarations: '', intentDigest: 'sha256:o', refusals: [] } as never);
+  const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
+  apps.push(frame(f));
+  apps.push(mount(OwnerEdit, { target: g, props: { name: 'pay', team: 'payments' } }));
+  flushSync();
+  g.querySelector<HTMLButtonElement>('[data-owedit]')!.click(); await settle();
+  const pick = document.querySelector<HTMLButtonElement>('[role=dialog] [data-owf-team="billing"]');
+  expect(pick, 'the team list shows before anything is typed').not.toBeNull();
+  pick!.click(); flushSync();
+  document.querySelector<HTMLButtonElement>('[role=dialog] [data-cf-review]')!.click(); await settle();
+  expect(plan).toHaveBeenCalledWith(expect.objectContaining({ edit: { 'service.owner.team': 'billing' } }));
 });

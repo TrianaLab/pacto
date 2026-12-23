@@ -186,12 +186,16 @@ func previewClusterUID(env string) string { return "vc-" + env }
 // ready produced, joined as members: each runs the revision of revs that
 // may run there, compliant, its workload reading the Secret of each
 // configuration ready reports there.
+// Audit r3 W07: one member per cluster, however many revisions report its
+// environment (an extend republishes the preview), so no source id repeats.
 func demoPreviewMembers(ready []fleet.RawProvisioning, revs []fleet.RawRevision) []fleet.Source {
 	var out []fleet.Source
+	seen := map[string]bool{}
 	for _, r := range ready {
-		if r.Name != fleet.EnvironmentUse || r.Cluster == nil || !strings.HasPrefix(r.Environment, block.PreviewEnvironmentPrefix) {
+		if r.Name != fleet.EnvironmentUse || r.Cluster == nil || !fleet.IsPreviewEnvironment(r.Environment) || seen[r.Cluster.UID] {
 			continue
 		}
+		seen[r.Cluster.UID] = true
 		out = append(out, previewMember(r, ready, revs))
 	}
 	return out

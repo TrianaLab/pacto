@@ -206,3 +206,6 @@ export async function serviceVersions(name: string): Promise<VerRow[] | null> {
   const revs = await revisionsOf(s).catch(() => [] as Rev[]);
   return versionsOf(revs, s.running?.length ? s.running : s.version ? [{ v: s.version, env: '' }] : []);
 }
+
+// RC56 (audit r3 W37, B7): the one compare view and its links live in kit/doors.ts
+export { COMPARE_VIEW, compareHref } from '../../kit/doors.ts';
