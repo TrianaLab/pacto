@@ -168,7 +168,9 @@ func statsOf(now time.Time, svcs []orgSvc) ([]runrecord.Record, error) {
 				if c == 4 && k == 1 && s.I%2 == 1 {
 					break // the newest change of every second service has not reached prod yet
 				}
-				ev(time.Duration(1+k*3)*time.Hour, story.StatsEvent{Kind: runrecord.KindOperation, Type: delivery.TypePromote, Stage: env,
+				// R4-10: prod follows test after 2 h to 3 h 45 min, by service and change, so lead time has a spread (its
+				// median and p90 differ) instead of one value everywhere; the newest change (5 h ago at least) stays past
+				ev(time.Hour+time.Duration(k)*(2*time.Hour+time.Duration((s.I*7+c*5)%8)*15*time.Minute), story.StatsEvent{Kind: runrecord.KindOperation, Type: delivery.TypePromote, Stage: env,
 					From: running[env], To: c, Outcome: string(delivery.Succeeded), Verification: string(delivery.Verified), Actor: story.Promoter})
 				running[env] = c
 			}
