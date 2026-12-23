@@ -22,7 +22,8 @@ const SIG: Record<string, RegExp> = {
   // the gates on a step are added and taken off only in the gate panel's step view, into the shared draft (#600 M15l)
   gate: /\bed(AddGate|DropGate)\(|\bgateEdit\(|>Edit gate</,
   'agent-access': /data-agedit|'Revoke agent access'/,
-  settings: /send\('blockPublish', \{ kind: 'settings'/,
+  // R5-04: the settings change publishes through the one Review and publish (ChangeFlow) over a flow of kind settings
+  settings: /createBlockFlow\(\(\) => \[\{ kind: 'settings'/,
   adoption: /data-adedit|data-adrelease/,
   source: /data-srcedit/,
   producer: /data-predit|'Delete producer'/,

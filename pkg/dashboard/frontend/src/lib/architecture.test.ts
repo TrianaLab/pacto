@@ -149,7 +149,8 @@ describe('the ported dashboard (#600)', () => {
 describe('noHandWrittenBlockValidation', () => {
   const port = files.filter((f) => PORT.test(f.rel) && !/\.test\.ts$/.test(f.rel));
   // OpsGroup bounds the restore's point in time by the recovery record (fleet.Recovery), which is no block parameter (cold test 11 B3)
-  const OWN = new Set(['app/kit/SchemaForm.svelte', 'app/data/api/offerings.ts', 'app/views/entity/OpsGroup.svelte']);
+  // ExceptionForm bounds a vulnerability exception's expiry by the kernel's 30-day ceiling, which is no block parameter (R5-12)
+  const OWN = new Set(['app/kit/SchemaForm.svelte', 'app/data/api/offerings.ts', 'app/views/entity/OpsGroup.svelte', 'app/views/arrives/ExceptionForm.svelte']);
   const BOUND_ATTR = /<(?:input|select|textarea)\b[^>]*\s(?:min|max|pattern|minlength|maxlength)=/;
   const BOUND_READ = /\.(?:minimum|maximum|exclusiveMinimum|exclusiveMaximum|minLength|maxLength)\b|\.p\??\.pattern\b/;
   const bad = (body: string) => BOUND_ATTR.test(body) || BOUND_READ.test(body);

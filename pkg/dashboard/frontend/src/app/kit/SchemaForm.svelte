@@ -56,6 +56,9 @@
     return Object.fromEntries(Object.entries(v ?? {}).flatMap(([k, x]) => x && typeof x === 'object' && !Array.isArray(x) ? Object.entries(flat(x as Record<string, unknown>, at + k + '.')) : [[at + k, Array.isArray(x) ? JSON.stringify(x) : String(x)]]));
   }
   export const CHECK_MS = 250;
+  // limitsSaid: a field's limits in words (one of a, b; at least n; at most m), for a page that lists the fields a schema
+  // asks for without drawing their controls (the create flow's choices step, R5-37)
+  export const limitsSaid = (x: JsonSchema) => [x.enum ? `one of ${x.enum.map(String).join(', ')}` : '', x.minimum != null ? `at least ${x.minimum}` : '', x.maximum != null ? `at most ${x.maximum}` : ''].filter(Boolean).join(', ');
 
   // What a person needs to fill a free field (#452 Lane M item 10): its label in plain words, the unit its name carries,
   // one line of help, a placeholder with a real example, what it allows in plain words and its default.
