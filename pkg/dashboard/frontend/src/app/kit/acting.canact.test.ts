@@ -38,7 +38,7 @@ describe('canAct covers every registered operation (R6-01)', () => {
 describe('a view-only person sends nothing, whichever operation (R6-01)', () => {
   it.each(Object.keys(WRITE) as WriteOp[])('%s is refused before any request', async (op) => {
     session.loaded = true; session.data = VAL as never;
-    const spy = vi.spyOn(api as never, op as never).mockResolvedValue({} as never);
+    const spy = (vi.spyOn as (o: object, k: string) => { mockResolvedValue: (v: unknown) => unknown })(api, op).mockResolvedValue({});
     await expect((write as (o: string, ...a: unknown[]) => Promise<unknown>)(op, { kind: 'service', name: 'x', namespace: 'prod', stage: 'x', serviceKey: 'service:x' }, 'x', 'x')).rejects.toMatchObject({ message: VIEW_ONLY_SAID });
     expect(spy).not.toHaveBeenCalled();
   });

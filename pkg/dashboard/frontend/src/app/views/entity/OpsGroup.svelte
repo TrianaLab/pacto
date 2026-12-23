@@ -1,7 +1,7 @@
 <script module lang="ts">
   import { send } from '../../data/write.ts';
   // The Stage operation list lives in data/api/ops.ts (V13, RC11): every surface that offers a day-2 operation reads it
-  import { DAY2, ON_BOX, stageOps, opApplies, type StageState } from '../../data/api/ops.ts';
+  import { DAY2, ON_BOX, stageOps, opApplies, type StageState } from '../../data/delivery.ts';
   export { DAY2, ON_BOX };
   // the event an operation this group wrote sends, with its record's name and type: the page that showed it follows it
   export const OP_WRITTEN = 'pacto:op-written';
@@ -20,7 +20,7 @@
     const when = !t ? '' : `${localStamp(b.taken)}, ${days === 0 ? "today" : days === 1 ? "yesterday" : `${days} days ago`}`;
     return [when, env ? `in ${env}` : '', `(${backupKind(b.kind)})`].filter(Boolean).join(' ') || b.name;
   };
-  import { backupKind } from '../../data/api/databox.ts';
+  import { backupKind } from '../../data/delivery.ts';
   import { localStamp } from '../../kit/kit.ts';
   const HOURS: Record<string, number> = { '1h': 1, '4h': 4, '24h': 24 };
   export const expiresAt = (e: string, now = Date.now()) => new Date(now + (HOURS[e] ?? 4) * 36e5).toISOString().replace(/\.\d{3}Z$/, 'Z');
@@ -31,7 +31,7 @@
   import { envName } from '../../data/envName.svelte.ts';
   import { whyText } from '../../data/errors.ts';
   import { NOTHING_TO_UNDO } from '../../kit/vocab.ts';
-  import { readEnvironments } from '../../data/api/fleet.ts';
+  import { readEnvironments } from '../../data/delivery.ts';
   // opsGroup and opDialog: the governed day-2 operations of a service in one environment, with its
   // fields (replicas, revert time, snapshot, point in time, duration, reason). Pause, Resume and Restore are delivery
   // operations: the dialog asks the server for the plan on the service's Stage (delivery-plan), shows its verdicts, and
@@ -48,14 +48,14 @@
   import { plural, short, withQ, decisionHref } from '../../kit/kit.ts';
   import { refreshAttention } from '../../data/attention.svelte.ts';
   import { cached, forget } from '../../data/core.ts';
-  import { api, isServiceDetail, type DeliveryPlan } from '../../../lib/api.ts';
-  import { resolve, detail } from '../../data/api/entity.ts';
+  import { readOnce, isServiceDetail, type DeliveryPlan, type Day2Facts } from '../../data/delivery.ts';
+  import { resolve, detail } from '../../data/delivery.ts';
   import { canAct, type May } from '../../data/facts.ts';
   import { live } from '../../../lib/live.svelte.ts';
-  import { readCaller } from '../../data/api/delivery.ts';
+  import { readCaller } from '../../data/delivery.ts';
   import { approvalLine, teamsOf } from '../../data/approvalRule.ts';
   import Approvers from '../../kit/Approvers.svelte';
-  import { restoreChoices, restoreRuns, recoveryOf, pitDefault, restoreImpact, bucketHref, opBlocked, NO_PIT, type Recovery, type Backups } from '../../data/api/databox.ts';
+  import { restoreChoices, restoreRuns, recoveryOf, pitDefault, restoreImpact, bucketHref, opBlocked, NO_PIT, type Recovery, type Backups } from '../../data/delivery.ts';
   import { opCheckLine } from '../../data/opCheck.ts';
   import { toneGlyph } from '../../kit/kit.ts';
   import Fold from '../../kit/Fold.svelte';
@@ -119,7 +119,7 @@
   let fail = $state('');
   // what the Stage reads first (delivery-day2-facts): its replicas, the room its namespace's pod quota leaves and the
   // snapshots a restore can name
-  let facts = $state<Awaited<ReturnType<typeof api.deliveryDay2Facts>> | null>(null);
+  let facts = $state<Day2Facts | null>(null);
   const top = $derived(facts?.max ?? REPLICAS[1]);
   const room = $derived(facts?.pods != null && facts.podsUsed != null ? facts.pods - facts.podsUsed : null);
   const quota = $derived(facts?.quota && room != null ? `ResourceQuota ${facts.quota} leaves room for ${plural(room, 'more pod')}${facts.replicas != null ? ` (${facts.replicas} run now)` : ''}` : facts?.why ? `Pacto could not read the pod quota: ${facts.why}` : facts ? `no ResourceQuota limits pods in ${facts.namespace}` : 'Pacto is reading the pod quota');
@@ -244,7 +244,7 @@
     looked = true;
   }
   async function readFacts(ns: string, st: string) {
-    const x = await cached(`dlv:day2:${ns}/${st}`, () => api.deliveryDay2Facts(ns, st)).catch(() => null);
+    const x = await readOnce('deliveryDay2Facts', ns, st).catch(() => null);
     if (st ? stage?.namespace !== ns || stage?.stage !== st : !!stage) return;
     facts = x;
     if (snaps.length && !f.snap) f.snap = snaps[0].name;
@@ -276,7 +276,7 @@
   // the box as read in environment e: what a restore can start from there, and whether the version there has it
   function readBox(o: Op, e: string, cfg = box) {
     const seq = ++boxSeq; // a dialog opened since drops this answer
-    void api.fleetBackups(svc, cfg, e).then((b) => {
+    void readOnce('fleetBackups', svc, cfg, e).then((b) => {
       if (seq !== boxSeq) return;
       boxRead = b;
       if (o[0] !== 'restore') return;
@@ -334,12 +334,12 @@
     if (errs.length === 1 && errs[0] === 'pitr' && o[0] === 'restore' && rv.max && !ap) {
       const probe = req(o) as { restore?: Record<string, unknown> }, key = apKey;
       probe.restore = { ...probe.restore, pointInTime: new Date(rv.max).toISOString() };
-      void api.deliveryPlan(probe as never).then((p) => { if (apKey === key && !plan) approval = { key, floor: p.floor, question: p.question }; }, () => {});
+      void readOnce('deliveryPlan', probe as never).then((p) => { if (apKey === key && !plan) approval = { key, floor: p.floor, question: p.question }; }, () => {});
       return;
     }
     if (errs.length) return;
     const body = req(o), seq = ++preSeq;
-    void api.deliveryPlan(body as never).then((p) => { if (seq === preSeq && op === o && !plan && JSON.stringify(req(o)) === JSON.stringify(body)) { plan = p; apWhy = ''; } }, (e: unknown) => { if (seq === preSeq && op === o) apWhy = `unknown: Pacto could not plan it to read who approves (${whyText(e)}). It says who once you ask`; });
+    void readOnce('deliveryPlan', body as never).then((p) => { if (seq === preSeq && op === o && !plan && JSON.stringify(req(o)) === JSON.stringify(body)) { plan = p; apWhy = ''; } }, (e: unknown) => { if (seq === preSeq && op === o) apWhy = `unknown: Pacto could not plan it to read who approves (${whyText(e)}). It says who once you ask`; });
   });
   const params = (o: Op) => ({
     'scale-override': { replicas: +f.replicas, expiresAt: expiresAt(f.expires) },
@@ -370,11 +370,11 @@
       if (o[0] === 'rollback') {
         if (!undo?.ok) throw new Error(undo?.why || `The Stage ${stage!.stage} runs no change Pacto can roll back: nothing to undo.`);
         const [ns, name] = undo.op.includes('/') ? undo.op.split('/') : [stage!.namespace, undo.op];
-        const u = await api.deliveryUndo(ns, name, stage!.stage);
+        const u = await readOnce('deliveryUndo', ns, name, stage!.stage);
         if (!u.plan) throw new Error(u.note || NOTHING_TO_UNDO);
         plan = u.plan as DeliveryPlan;
         body = { namespace: ns, stage: stage!.stage, type: u.plan.type, to: u.plan.to, undoes: name, reason: f.reason.trim() || `undo ${name}` };
-      } else { body = req(o); plan = await api.deliveryPlan(body as never); }
+      } else { body = req(o); plan = await readOnce('deliveryPlan', body as never); }
       // a refused plan stays in the dialog with its verdicts, and the toast names the refusal (the delivery line's fix)
       if (plan.predicted === 'Rejected') { toast(`Not possible: ${plan.conflicts?.join('; ') || (plan.verdicts ?? []).filter((v) => v.result === 'Fail').map(fixOf).join('; ') || 'the plan refuses it; its verdicts are listed in the dialog'}`, 10000); return; }
       if (!plan.intentDigest) return;

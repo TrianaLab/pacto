@@ -15,8 +15,8 @@
   import TokChip from './TokChip.svelte';
   import { edgeGate, mFHref, PATH_HREF, type MapX } from './delivery.ts';
   import { plural } from '../../kit/kit.ts';
-  import { followsLine } from '../../data/api/build.ts';
-  import { readMap, edLoad, edSave, edGraph, edRenameLadder, edLadderPath, edTryPath, edLadderRule, edRetireLadder, edDeleteLadder, type EdDraft, type EdErr, type EdRule, type PlatformMap } from '../../data/api/arrives.ts';
+  import { followsLine } from '../../data/delivery.ts';
+  import { readMap, edLoad, edSave, edGraph, edRenameLadder, edLadderPath, edTryPath, edLadderRule, edRetireLadder, edDeleteLadder, type EdDraft, type EdErr, type EdRule, type PlatformMap } from '../../data/delivery.ts';
   import type { Gate, Rung, Tok } from '../../data/api/delivery.ts';
 
   type Props = {

@@ -1,5 +1,5 @@
 <script module lang="ts">
-  import { edGraph, edDropGate, blockFor, type EdDraft, type EdErr, type PlatformMap } from '../../data/api/arrives.ts';
+  import { edGraph, edDropGate, blockFor, type EdDraft, type EdErr, type PlatformMap } from '../../data/delivery.ts';
 </script>
 
 <script lang="ts">
@@ -23,9 +23,9 @@
   import type { DelItem } from '../../kit/del.ts';
   import { closeDialog } from '../../ui.svelte.ts';
   import type { Gate, Rung } from '../../data/api/delivery.ts';
-  import { ageWords, vulnRuleWords } from '../../data/api/vulns.ts';
-  import { readMap, edLoad, edSave, edDiff, gateEdit, gateLift, slugName, type EditRule } from '../../data/api/arrives.ts';
-  import { checkKinds, effectiveOf, approversOf, edCheck, NEW_RULE, ruleErr } from '../../data/api/build.ts';
+  import { ageWords, vulnRuleWords } from '../../data/delivery.ts';
+  import { readMap, edLoad, edSave, edDiff, gateEdit, gateLift, slugName, type EditRule } from '../../data/delivery.ts';
+  import { checkKinds, effectiveOf, approversOf, edCheck, NEW_RULE, ruleErr } from '../../data/delivery.ts';
   import { splitChecks, checkCount } from '../../data/verdict.ts';
   import GateRule from './GateRule.svelte';
   // ro: read-only (Delivery, a service or a Stage page): who owns the gate, what waits there now and Edit in Path to production

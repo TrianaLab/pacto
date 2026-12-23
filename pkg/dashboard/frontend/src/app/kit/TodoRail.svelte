@@ -30,12 +30,12 @@
   import { scopeLabel } from './scope.ts';
   import { possessive } from './words.ts';
   import type { Problem } from './prompts.ts';
-  import { problemsOf } from '../data/api/home.ts';
+  import { problemsOf } from '../data/facts.ts';
   import { live } from '../../lib/live.svelte.ts';
   import { attention, att, badge, refreshAttention, replacedSaid, counted, sumSaid, DECIDE_ORDER, type Attention, type AttItem } from '../data/attention.svelte.ts';
   import { todoFigs, figAttrs } from '../data/figures.ts';
   import { changing } from '../data/blockFlow.svelte.ts';
-  import { findingKey } from '../data/api/findings.ts';
+  import { findingKey } from '../data/facts.ts';
   // onhi: hovering or focusing an item lights its service on the map; the first Fix item is lit on arrival.
   // model: the attention answer to draw (the store's by default); near: the node selected on the map narrows the list to
   // it; picked: that node's name and the way back to the whole fleet

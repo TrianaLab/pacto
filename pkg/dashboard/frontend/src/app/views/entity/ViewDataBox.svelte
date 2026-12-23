@@ -29,13 +29,13 @@
   import Empty from '../../kit/Empty.svelte';
   import LoadError from '../../kit/LoadError.svelte';
   import { failureOf } from '../../data/errors.ts';
-  import { resolve } from '../../data/api/entity.ts';
+  import { resolve } from '../../data/delivery.ts';
   import { attention, deliverHref } from '../../data/attention.svelte.ts';
   import { canChange, session } from '../../../lib/session.svelte.ts';
   import { plural, withQ, addDataHref, localStamp, decisionHref, andList, toneGlyph, personWord } from '../../kit/kit.ts';
   import { cronWords } from '../../kit/cron.ts';
   import { BACKUP_GLOSSARY } from '../../kit/vocab.ts';
-  import { showsBackups, addBackupHref, bucketHref, runsIn, perEnvironment, recoveryOf, restoreChoices, opBlocked, runsOf, backupKind, NO_PIT, boxWord, storeStatus, type DataBox } from '../../data/api/databox.ts';
+  import { showsBackups, addBackupHref, bucketHref, runsIn, perEnvironment, recoveryOf, restoreChoices, opBlocked, runsOf, backupKind, NO_PIT, boxWord, storeStatus, type DataBox } from '../../data/delivery.ts';
   import type { Route } from '../../router.ts';
 
   let { route, box = null }: { route: Route; box?: DataBox | null } = $props();

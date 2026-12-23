@@ -23,7 +23,7 @@
   import { showParam } from '../../kit/scope.ts';
   import { openDialog } from '../../ui.svelte.ts';
   import { attention, partOf, type AttItem } from '../../data/attention.svelte.ts';
-  import { takeFocus, pactoLine, DLV_PART, type DlvModel, type Gate, type Rung, type Tok } from '../../data/api/delivery.ts';
+  import { takeFocus, pactoLine, DLV_PART, type DlvModel, type Gate, type Rung, type Tok } from '../../data/delivery.ts';
   import type { Route } from '../../router.ts';
   // total: how many ladders the published platform map has (the page reads it with the model), null when unread
   let { M, route, teams = null, passed = {}, total = null, missing = [] }: { M: DlvModel; route: Route; teams?: string[] | null; passed?: Record<string, number>; total?: number | null; missing?: readonly string[] } = $props();

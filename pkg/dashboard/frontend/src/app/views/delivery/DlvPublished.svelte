@@ -13,7 +13,7 @@
   import Sw from '../../kit/Sw.svelte';
   import { whereRuns } from './delivery.ts';
   import { copyText } from '../../ui.svelte.ts';
-  import { PUB_PER, pullRef, type DeliveryPublished } from '../../data/api/delivery.ts';
+  import { PUB_PER, pullRef, type DeliveryPublished } from '../../data/delivery.ts';
   import type { Route } from '../../router.ts';
   import type { CodeSpec } from '../../ui.svelte.ts';
   import NextStep from '../../kit/NextStep.svelte';

@@ -1,5 +1,6 @@
 // How a page words a failed call (frontend-16): one refusal shape for every write path, and one sentence for a read.
 import { ApiError } from '../../lib/api.ts';
+export { ApiError };
 
 // cli: the next command a refusal names, when it names one; path: the input it is about (the refusal catalog's path),
 // which the screen that raised it maps to its own field (round 9, B4 and B6), never to words of its own

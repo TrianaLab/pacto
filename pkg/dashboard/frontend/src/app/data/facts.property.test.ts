@@ -90,7 +90,7 @@ describe('facts: a draft is removed only through the one removal (RC46)', () => 
 import { facts, type FactKind } from './factRegistry.ts';
 describe('facts: every registered fact answers through one selector (conventions)', () => {
   const all = facts();
-  const mods = import.meta.glob<Record<string, unknown>>(['../**/*.ts', '!../**/*.test.ts']);
+  const mods = import.meta.glob(['../**/*.ts', '!../**/*.test.ts'] as never, {} as never) as Record<string, () => Promise<Record<string, unknown>>>;
   it('the registry finds the facts of every kind, each id once', () => {
     const kinds = new Set(all.map((f) => f.kind));
     for (const k of ['count', 'permission', 'status', 'pending', 'read', 'name'] as FactKind[]) expect(kinds, k).toContain(k);

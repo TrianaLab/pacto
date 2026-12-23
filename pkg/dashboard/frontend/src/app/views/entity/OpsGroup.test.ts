@@ -305,10 +305,11 @@ describe('the day-2 operations dialog', () => {
       restore(); await settle();
       expect(backups).toHaveBeenCalledWith('payments', 'database', 'production');
       expect(pitr().disabled).toBe(false);
-      ui.dialog = null; flushSync();
+      // a box's backups are one cached read per snapshot (data/delivery.ts readOnce): a new snapshot reads them again
+      ui.dialog = null; flushSync(); forget();
       restore(); await settle(); // an offering that says nothing about a point in time
       expect(pitr().disabled).toBe(true);
-      ui.dialog = null; flushSync();
+      ui.dialog = null; flushSync(); forget();
       restore(); await settle(); // an unread box falls back to the service's claims
       expect(pitr().disabled).toBe(true);
     } finally { location.hash = ''; }
@@ -645,7 +646,8 @@ describe('the one permission decides before any operation opens (R6-01)', () => 
     location.hash = `#/stages/settlement-reports/prod?op=${id}`;
     const g = document.createElement('div'); document.body.append(g);
     let c: { openOp: (id: string) => void } | undefined;
-    apps.push(c = mount(OpsGroup, { target: g, props: { svc: 'settlement-reports', env: 'prod', owner: 'payments', consumers: 0, frozen: true, bgMore: true } }) as never);
+    c = mount(OpsGroup, { target: g, props: { svc: 'settlement-reports', env: 'prod', owner: 'payments', consumers: 0, frozen: true, bgMore: true } }) as unknown as { openOp: (id: string) => void };
+    apps.push(c as never);
     await settle();
     expect(document.querySelector('[role=dialog]')).toBeNull();
     c!.openOp(id);

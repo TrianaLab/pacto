@@ -4,8 +4,8 @@
   // adds, the gates on the way in with their results (the list a decision draws; the platform's edited in Path to
   // production), the operations (their only home, each valid by state: Freeze and
   // Unfreeze never both), Emergency access under More and the Timeline. The page's data loads before it renders.
-  import { readStage } from '../../data/api/decision.ts';
-  import { loadIso } from '../../data/api/entity.ts';
+  import { readStage } from '../../data/delivery.ts';
+  import { loadIso } from '../../data/delivery.ts';
   import PageHeader from '../../PageHeader.svelte';
   import type { Route } from '../../router.ts';
   export async function load(r: Route): Promise<Record<string, unknown>> {
@@ -33,12 +33,12 @@
   import { promptOf } from '../../kit/prompts.ts';
   import { copyText } from '../../ui.svelte.ts';
   import { plural, detailHref, pageParam, withQ } from '../../kit/kit.ts';
-  import { outcomeTone, runWord, holdWhy } from '../../data/api/delivery.ts';
-  import { stageRelease } from '../../data/api/ops.ts';
+  import { outcomeTone, runWord, holdWhy } from '../../data/delivery.ts';
+  import { stageRelease } from '../../data/delivery.ts';
   import { resolvedStatus, statusSaid } from '../../data/status.ts';
   import { splitChecks, changeGates, checkCount, nextPromotionSaid, whoApprovesSaid, type Check } from '../../data/verdict.ts';
-  import { decisionChecklist, stageExists } from '../../data/api/delivery.ts';
-  import { api } from '../../../lib/api.ts';
+  import { decisionChecklist, stageExists } from '../../data/delivery.ts';
+  import { readOnce } from '../../data/delivery.ts';
   import Checklist from '../../kit/Checklist.svelte';
   import { advIds } from '../../kit/vocab.ts';
   import type { StageM } from '../../data/api/delivery.ts';
@@ -70,8 +70,8 @@
   // the one permission check (flow audit C1): who may not change the service sees Who approves read-only
   // R6-01 (RC02): one permission per person, object and operation (canAct), read before any flow opens: the hold's Unfreeze,
   // More > Emergency access and Who approves all read it, so a view-only person is offered none of them
-  const may = $derived(canAct(svc?.team ?? '', 'pause', S.svc, { reading: !svc }).allowed);
-  const unfreeze = $derived(canAct(svc?.team ?? '', 'resume', S.svc, { reading: !svc }));
+  const may = $derived(canAct(svc?.team ?? '', 'pause', S.svc).allowed);
+  const unfreeze = $derived(canAct(svc?.team ?? '', 'resume', S.svc));
   // R4-11 (RC10): a person gate on the way in still asks whatever the choice; whoApprovesSaid says so beside them
   const WHO: [string, string][] = [['advise', 'A person approves every change'], ['auto-nonbreaking', 'Safe changes go on their own'], ['autonomous', 'Everything goes on its own']];
   // the gates on the way into this environment, the platform's (view only) and those the service adds (its Rules)
@@ -82,7 +82,7 @@
   // change waiting here, they are that change's own checks, read exactly as its decision page and confirm step read them
   // (decisionChecklist); with none, the step's gates (changeGates, the list the service's ladder strip reads)
   let opChecks = $state<Check[] | null>(null);
-  $effect(() => { const k = dec?.key ?? '', gs = into; opChecks = null; const i = k.indexOf('/'); if (i < 0) return; void api.deliveryOperation(k.slice(0, i), k.slice(i + 1)).then((a) => { if (dec?.key === k) opChecks = decisionChecklist(a, gs); }, () => {}); });
+  $effect(() => { const k = dec?.key ?? '', gs = into; opChecks = null; const i = k.indexOf('/'); if (i < 0) return; void readOnce('deliveryOperation', k.slice(0, i), k.slice(i + 1)).then((a) => { if (dec?.key === k) opChecks = decisionChecklist(a, gs); }, () => {}); });
   const gates = $derived(opChecks ?? changeGates(into));
   const services = $derived(splitChecks(into).services.filter((g) => (g.stages ?? 1) > 0));
   const after = $derived(splitChecks(into).after);
@@ -101,7 +101,7 @@
 <!-- V03 lane s hand-off: a view-only Stage sends no draft, so its owner line promises none -->
 <PageHeader title="{S.svc} in {S.env}" asOf={S.asOf} code={S.code} verdict={headline} owner={svc?.team || undefined} ask={spec} drafts={may}>
   {#snippet primary()}{#if dec}<a class="btn primary" href={dec.href} data-st-decide>{decLabel(dec)}</a>{/if}{/snippet}
-  {#snippet more()}{#if S.found && canAct(svc?.team ?? '', 'break-glass', S.svc, { reading: !svc }).allowed}<button type="button" class="btn" data-op-open="break-glass" onclick={() => ops?.openOp('break-glass')}>Emergency access</button>{/if}{/snippet}
+  {#snippet more()}{#if S.found && canAct(svc?.team ?? '', 'break-glass', S.svc).allowed}<button type="button" class="btn" data-op-open="break-glass" onclick={() => ops?.openOp('break-glass')}>Emergency access</button>{/if}{/snippet}
 </PageHeader>
 <p class="purpose">A Stage is one service in one environment.</p>
 {#if held.length}<p class="more" data-stexc>Waiting on {#each held as id, i (id)}{i ? ', ' : ''}<a href="#/vulnerabilities/{encodeURIComponent(id)}?do=exception">{id}</a>{/each}: open the advisory to add an exception or plan the upgrade.</p>{/if}

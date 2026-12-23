@@ -14,7 +14,7 @@ import { installChunkLoad } from './kit/chunkLoad.ts';
 import { UPDATED_TEXT, DROPPED_TEXT } from './data/errors.ts';
 import { loadFrame } from './data/frame.svelte.ts';
 import { startLive } from './data/live.svelte.ts';
-import { installDrafts } from './data/api/drafts.ts';
+import { installDrafts } from './data/facts.ts';
 import { takeSignInLink } from '../lib/signInLink.ts';
 import { trackParams } from './data/urlParams.ts';
 // every read of an address parameter is recorded from the first one on, so a page can say which it ignored (U26)

@@ -1,7 +1,7 @@
 <script lang="ts">
   import Act from '../../kit/Act.svelte';
   // the Stage's operations in words, from the one Stage operation list (V13, RC11)
-  import { STAGE_OPS_SAID as STAGE_OPS } from '../../data/api/ops.ts';
+  import { STAGE_OPS_SAID as STAGE_OPS } from '../../data/delivery.ts';
   import { canChange, PLATFORM } from '../../../lib/session.svelte.ts';
   // One environment, seen and edited in one place (#600 M15i). Path to production's stations, Delivery's map,
   // its temporary-environments chip and a service's ladder rungs all open this panel; first only picks which part opens
@@ -34,7 +34,7 @@
   import Refusal from '../../kit/Refusal.svelte';
   // held in the one 10 s Undo window, as the builder's Discard (data/previews.ts discardHeld, cold test 11 m9)
   const discardTmp = (env: string) => discardHeld(env, [], '', { done: () => { toast(`Temporary environment ${env} discarded: nothing runs there now.`); window.dispatchEvent(new Event('pacto:refresh')); }, fail: (e) => toast(refusalOf(e).message) });
-  import { readMap, readClusterNames, readClusterLabels, readEnvOfferings, selMatch, edLoad, edSave, edGraph, edRenameEnv, edRunsOn, edRetireEnv, edDeleteEnv, edPlace, edUnplace, edLimit, edMaxLifetime, limitOf, limitWords, plcName, type EdDraft, type EdErr, type LimKey, type PlatformMap } from '../../data/api/arrives.ts';
+  import { readMap, readClusterNames, readClusterLabels, readEnvOfferings, selMatch, edLoad, edSave, edGraph, edRenameEnv, edRunsOn, edRetireEnv, edDeleteEnv, edPlace, edUnplace, edLimit, edMaxLifetime, limitOf, limitWords, plcName, type EdDraft, type EdErr, type LimKey, type PlatformMap } from '../../data/delivery.ts';
   import type { ClusterLabels, Gate, Rung, Target, Temp, Tok } from '../../data/api/delivery.ts';
 
   type Props = {

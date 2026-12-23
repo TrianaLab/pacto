@@ -1,6 +1,6 @@
 // The kit logic (#600, phase M2): the vocabulary, number formats, hash links and layout math its
 // builders share. Same names and bodies, typed; markup lives in the kit's components.
-import { teamHref } from '../data/api/identity.ts';
+import { teamHref } from '../data/facts.ts';
 import { pathOf, nav } from '../ui.svelte.ts';
 import { HOST_KEYS } from '../data/urlParams.ts';
 import { LEXICON, ALIASES, BUILD_LEVELS } from './vocab.ts';

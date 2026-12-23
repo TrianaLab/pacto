@@ -13,8 +13,8 @@
   import ChangeFlow, { type Sentence } from '../../kit/ChangeFlow.svelte';
   import EntityPick from '../../kit/EntityPick.svelte';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
-  import { readClusterNames, edAddEnvFrom, edSave, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
-  import { envNameCheck, edInsertStep } from '../../data/api/build.ts';
+  import { readClusterNames, edAddEnvFrom, edSave, type EdDraft, type PlatformMap } from '../../data/delivery.ts';
+  import { envNameCheck, edInsertStep } from '../../data/delivery.ts';
   import { mFHref } from './delivery.ts';
   import Act from '../../kit/Act.svelte';
   import { validation, form } from '../../kit/validation.ts';

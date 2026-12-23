@@ -997,7 +997,8 @@ describe('the Stage owner line (V03)', () => {
     const { readFileSync } = await import('node:fs');
     const { join } = await import('node:path');
     const src = readFileSync(join(__dirname, 'ViewStage.svelte'), 'utf8');
-    expect(src).toMatch(/const may = \$derived\(!svc\?\.team \|\| canChange\(svc\.team\)\)/);
+    // R6-01 (RC02): the one permission per person, object and operation (canAct) decides it
+    expect(src).toMatch(/const may = \$derived\(canAct\(svc\?\.team \?\? '', 'pause', S\.svc\)\.allowed\)/);
     expect(src).toMatch(/<PageHeader title="\{S\.svc\} in \{S\.env\}"[^>]*drafts=\{may\}/);
   });
 });

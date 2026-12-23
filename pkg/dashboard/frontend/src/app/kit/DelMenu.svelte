@@ -15,7 +15,7 @@
   import { canChange } from '../../lib/session.svelte.ts';
   import { openDialog } from '../ui.svelte.ts';
   import { promptOf } from './prompts.ts';
-  import { ApiError } from '../../lib/api.ts';
+  import { ApiError } from '../data/errors.ts';
   import { forget } from '../data/core.ts';
   import { createBlockFlow, publishedSaid as said } from '../data/blockFlow.svelte.ts';
   import { resultOf } from '../data/changeFlow.ts';
