@@ -34,7 +34,7 @@ export const readStats = (window: Window, service = '') => { const sq = scopeQue
 // one bucket of the window when week names it. Paged on the server, 25 to a page
 export const RUN_PER = 25;
 export type Metric = NonNullable<Parameters<typeof api.statsRecords>[0]>['metric'];
-export const METRICS: Metric[] = ['breaking', 'protected', 'changes', 'clear', 'blocked', 'unverified', 'held', 'failed', 'rolledBack', 'verificationFailed', 'leadTime', 'coverage'];
+export const METRICS: Metric[] = ['breaking', 'protected', 'changes', 'clear', 'blocked', 'unverified', 'held', 'failed', 'rolledBack', 'verificationFailed', 'changeFailures', 'promotions', 'leadTime', 'coverage'];
 export async function readRuns(o: { window: Window; metric: Metric; week?: number; page: number; service?: string; services?: string; environment?: string }) {
   let since: string | undefined, until: string | undefined;
   if (o.week != null) {
@@ -52,6 +52,11 @@ export async function readRuns(o: { window: Window; metric: Metric; week?: numbe
 // services: a group's services (a team, domain or cluster page), comma-separated
 export const readObjFigure = (metric: Metric, service: string, environment: string, services = '') =>
   cached(`objfig:${metric}:${service}:${environment}:${services}`, () => api.statsRecords({ window: '90d', metric, service: service || undefined, services: services || undefined, environment: environment || undefined, limit: 1 }).then((r) => r.total));
+
+// The typical lead time of one service (in one environment when env names it), from the same 90-day stats answer
+// Metrics reads (round 3 W09): the environment's own p50, else the chain-end group's; null when none joined
+export const readObjLeadTime = (service: string, env: string) =>
+  readStats('90d', service).then((st) => (env ? st.totals?.environments?.find((e) => e.environment === env)?.leadTime.p50Seconds : ((st.leadTimeGroups ?? []).find((g) => g.key === 'chain-end') ?? (st.leadTimeGroups ?? []).find((g) => g.key === 'all'))?.leadTime.p50Seconds) ?? null);
 
 // The Audit log page for the address's filters: the server filters, counts the facets and the per-day buckets, and pages
 // with a cursor. A filter the address names (reg, type, act, actor, obj, sig) maps onto the API's parameter.
