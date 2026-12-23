@@ -16,7 +16,8 @@
   import Pager from '../../kit/Pager.svelte';
   import Fsegs from '../entity/Fsegs.svelte';
   import { fmt, plural, withQ, detailHref, pageParam } from '../../kit/kit.ts';
-  import { facetsOf, groupsOf, famLabel, offeringCounts, offeringCountSaid, factsOf, withFacts, worksInText, requestHref, usedByText, teamOf, LIMIT, type Catalog, type Facts, type Off, fromStarter, STARTER_LABEL } from '../../data/flows/reads.ts';
+  import { offeringCountsIn } from '../../data/flows/counts.ts';
+  import { facetsOf, groupsOf, famLabel, offeringCounts, factsOf, withFacts, worksInText, requestHref, usedByText, teamOf, LIMIT, type Catalog, type Facts, type Off, fromStarter, STARTER_LABEL } from '../../data/flows/reads.ts';
   import IsoModel from '../../iso/IsoModel.svelte';
   import { kindOfOffering } from '../../iso/geo.ts';
   import { goalHref } from '../../data/goals.ts';
@@ -48,6 +49,8 @@
   // the fold counts the declared offerings you cannot add (the registry's offerings.unavailable, so the sentence above and
   // the fold sum to the declared total) and names what Pacto found running apart; under a filter, what the filter keeps
   const figs = $derived(offeringCounts(catalog));
+  // R6-04 (RC12): the count sentence counts what the filter keeps, from the one count selector
+  const shown = $derived(offeringCountsIn(catalog, can, cannot, fcat || ffam ? inFilter : null, fcat || famLabel(ffam)));
   const cannotDecl = $derived(catalog.req && !fcat && !ffam ? Math.max(cannot.filter((o) => o.prov === 'declared').length, figs.all - figs.mine) : cannot.filter((o) => o.prov === 'declared').length);
   const cannotFound = $derived(catalog.req && !fcat && !ffam ? Math.max(cannot.filter((o) => o.prov !== 'declared').length, figs.found) : cannot.filter((o) => o.prov !== 'declared').length);
   const cannotN = $derived(cannotDecl + cannotFound);
@@ -88,18 +91,21 @@
      its own kind (flow audit M8: Start a new service once showed the offerings one) -->
 {#if tab === 'start'}<p class="more off-foot" data-foot="start">To offer a golden path to other teams, go to Build: <a href="#/build/catalog?open=golden">Manage golden paths in Build</a></p>{:else}<p class="more off-foot" data-foot="add">To offer something to other teams, go to Build: <a href="#/build/catalog">Manage offerings in Build</a></p>{/if}
 <p class="more" data-goal="my-requests"><a href={goalHref('my-requests')}>My requests</a>: what your services asked for and where each stands</p>
-<p class="more" data-off-counts data-fig="offerings.requestable" data-fig-scope="person" data-fig-value={figs.mine}>{offeringCountSaid(figs)}</p>
+<p class="more" data-off-counts data-fig="offerings.requestable" data-fig-scope="person" data-fig-value={shown.mine}>{shown.said}</p>
 <Tabs items={[['Add to a service', withQ('#/offerings', { tab: '' }), req.total, 'add'], ['Start a new service', withQ('#/offerings', { tab: 'start' }), G.length, 'start']]} cur={tab} />
 {#if svc && tab === 'add'}<p class="callout" role="status" data-adding-to={svc}>Adding to <b>{svc}</b>: pick an offering, then Request. <a href={withQ('#/offerings', { for: '', svc: '' })}>Browse without a service</a></p>{/if}
 {#if catalog.partial}<p class="more" data-partial="1" title={catalog.limits.join('; ')}>Pacto could not read every source, so an item missing here is unknown. <a href="#/sources">See which sources did not answer</a>, or ask your platform team.</p>{/if}
 {#if tab === 'start'}
-  {#if waitGp.length}<section class="card" data-pending-list="golden-path" aria-labelledby="pend-golden-path"><h2 class="h4" id="pend-golden-path">Waiting to be offered <span class="more">{plural(waitGp.length, 'golden path')}</span></h2><ul class="rows">{#each waitGp as p (p.id)}<li data-pending={p.name}><a class="t1" href={detailHref('gp', p.name)}>{p.name}</a> <span class="tag">pending</span><span class="s">{p.said}</span></li>{/each}</ul></section>{/if}
+  <!-- R6-20 (RC32): one filter state for the page: what waits to be offered names no category yet, so under a filter it is
+       counted with the way back, never listed as if the filter kept it -->
+  {#if (fcat || ffam) && waitGp.length + waitOff.length}<p class="more" data-pending-hidden>{plural(waitGp.length + waitOff.length, 'change')} {waitGp.length + waitOff.length === 1 ? 'waits' : 'wait'} to be offered and {waitGp.length + waitOff.length === 1 ? 'is' : 'are'} not in a category yet. <a href={withQ('#/offerings', { cat: '', fam: '' })}>Clear the filter to see {waitGp.length + waitOff.length === 1 ? 'it' : 'them'}</a></p>{/if}
+  {#if waitGp.length && !fcat && !ffam}<section class="card" data-pending-list="golden-path" aria-labelledby="pend-golden-path"><h2 class="h4" id="pend-golden-path">Waiting to be offered <span class="more">{plural(waitGp.length, 'golden path')}</span></h2><ul class="rows">{#each waitGp as p (p.id)}<li data-pending={p.name}><a class="t1" href={detailHref('gp', p.name)}>{p.name}</a> <span class="tag">pending</span><span class="s">{p.said}</span></li>{/each}</ul></section>{/if}
   <header class="gp-h"><h2 class="vh">Golden paths</h2><p class="more" data-gp-is>{GP_IS}</p></header>
   {#if G.length}<div class="cards gpcards">{#each G as g (g.key)}<article class="dcard ocard" data-ent="gp:{g.n}"><div class="ocard-fig"><IsoModel kind={g.shape ? `golden-path-${g.shape}` : 'golden-path'} /></div><h3><a href={detailHref('gp', g.n)}>{g.n}</a> <span class="more">{g.v}</span></h3><p data-gp-what>{g.summary || 'Open it to see what it gives a new service.'}</p><p class="more">Run by team {g.pub || PLATFORM} · {plural(g.created, 'service')} started from it</p>
     <div class="actions"><a class="btn primary" href={startHref(g.n)} data-gp-start={g.n}>Start from it</a></div></article>{/each}</div>
   {:else}<div class="empty"><b>No golden path yet</b><span>Your platform team adds them in Build.</span></div>{/if}
 {:else}
-  {#if waitOff.length}<section class="card" data-pending-list="offering" aria-labelledby="pend-offering"><h2 class="h4" id="pend-offering">Waiting to be offered <span class="more">{plural(waitOff.length, 'offering')}</span></h2><ul class="rows">{#each waitOff as p (p.id)}<li data-pending={p.name}><a class="t1" href={detailHref('off', p.name)}>{p.name}</a> <span class="tag">pending</span><span class="s">{p.said}</span></li>{/each}</ul></section>{/if}
+  {#if waitOff.length && !fcat && !ffam}<section class="card" data-pending-list="offering" aria-labelledby="pend-offering"><h2 class="h4" id="pend-offering">Waiting to be offered <span class="more">{plural(waitOff.length, 'offering')}</span></h2><ul class="rows">{#each waitOff as p (p.id)}<li data-pending={p.name}><a class="t1" href={detailHref('off', p.name)}>{p.name}</a> <span class="tag">pending</span><span class="s">{p.said}</span></li>{/each}</ul></section>{/if}
   {#if cats.length || fams.length}<div class="bar off-filt" aria-label="Filter by interface">{#if cats.length}<div class="off-fr"><span class="off-fl">Category</span><Fsegs key="cat" opts={cats.map((c) => [c, c])} /></div>{/if}{#if fams.length}<div class="off-fr off-fam"><span class="off-fl">Type</span><Fsegs key="fam" opts={fams.map((c) => [c, famLabel(c)])} /></div>{/if}</div>{/if}
   {#if can.length === 0 && (fcat || ffam)}<div class="empty"><b>No offering implements {fcat || famLabel(ffam)}</b><span>Pick another category or family, or clear the filter.</span> <a class="btn" href={withQ('#/offerings', { cat: '', fam: '' })}>Clear the filter</a></div>
   {:else if can.length === 0}<div class="empty"><b>Nothing to request yet</b><span>Your platform team offers databases, caches and queues in Build.</span> <a class="btn" href="#/build/catalog">Offer something in Build</a></div>

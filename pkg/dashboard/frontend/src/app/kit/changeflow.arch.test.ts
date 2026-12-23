@@ -77,6 +77,17 @@ describe('P6: every publish opens ChangeFlow (RC50)', () => {
     const sites = files(APP).map((f) => relative(APP, f).split('\\').join('/')).filter((r) => new RegExp(`(write|send)\\('${op}'`).test(src(r)));
     expect(sites.filter((r) => !MECHANISM.includes(r) && !(r in TO_MOVE) && !src(r).includes('<ChangeFlow')), `${op}: write it through kit/ChangeFlow.svelte`).toEqual([]);
   });
+  // R6-25 (RC09), the property: every declare door (Accept, Describe it in a contract, an XRD's accept, the palette) opens
+  // one declare flow: a service's goes to the builder's declare mode through the one door (kit/doors.ts declareDoor), any
+  // other kind to kit/Declare.svelte, which plans and publishes through data/flows/declareFlow; no page plans or writes a
+  // declaration itself (reads of the proposed contract only: data/api/entity.ts and data/api/build.ts)
+  it('every declare door opens the one declare flow', () => {
+    const all = files(APP).map((f) => relative(APP, f).split('\\').join('/')).filter((r) => !/\.test\.ts$/.test(r));
+    const READS = ['data/api/entity.ts', 'data/api/build.ts', 'data/flows/declareFlow.svelte.ts', 'data/write.ts', 'data/draftStore.ts'];
+    expect(all.filter((r) => /\bfleetDeclare(Accept)?\b/.test(src(r)) && !READS.includes(r))).toEqual([]);
+    expect(all.filter((r) => /declare: '1'/.test(src(r)) && r !== 'kit/doors.ts')).toEqual([]);
+    expect(src('kit/Declare.svelte')).toMatch(/kind === 'service' && !fromDraft && !supersedes\) \{ location\.hash = declareDoor\(name\)/);
+  });
   it('each flow publishes the body it planned', () => {
     expect(src('data/flows/declareFlow.svelte.ts')).toMatch(/write\('fleetDeclareAccept', \{ \.\.\.planned, intentDigest, mode \}\)/);
     expect(src('data/blockFlow.svelte.ts')).toMatch(/write\('blockPublish', \{ \.\.\.p\.c, intentDigest: p\.plan!\.intentDigest! \}\)/);
