@@ -123,7 +123,7 @@
   }
 </script>
 
-{#snippet nav(lbl: string | null)}<div class="actions flow-nav"><a class="btn" href={step === 1 ? '#/sources' : wq(pathOf(), { step: step - 1 })}>Back</a>{#if lbl}<Act class="btn primary" data-next="1" href={wq(pathOf(), { step: step + 1 })} why={bad ? `Fix this before you continue: ${bad.msg}` : ''}>{lbl}</Act>{/if}<AgentPrompt {spec} /></div>{/snippet}
+{#snippet nav(lbl: string | null)}<div class="actions flow-nav"><a class="btn" href={step === 1 ? '#/sources' : wq(pathOf(), { step: step - 1 })}>Back</a>{#if lbl}<Act action="local" class="btn primary" data-next="1" href={wq(pathOf(), { step: step + 1 })} why={bad ? `Fix this before you continue: ${bad.msg}` : ''}>{lbl}</Act>{/if}<AgentPrompt {spec} /></div>{/snippet}
 
 <Crumb parts={[['Data sources', '#/sources'], [p.get('edit') ? `Edit ${name}` : 'Connect a data source']]} /><PageHeader title={p.get('edit') && k ? `Edit ${name}` : `Connect ${k ? k.t : 'a data source'}`} focusable {code} purpose="Pacto reads it, never writes to it; the connection is a signed declaration." />
 <ol class="pipe" aria-label="Steps">{#each STEPS as l, i (l)}<li class={i + 1 < step ? 'done' : i + 1 === step ? 'cur' : ''}>{#if i + 1 > step && (!k || bad)}<span aria-disabled="true" title={!k ? 'Pick a kind first' : `Fix this before you continue: ${bad?.msg}`}><span class="pn">{i + 1}</span>{l}</span>{:else}<a href={wq(pathOf(), { step: i + 1 })} aria-current={i + 1 === step ? 'step' : undefined}><span class="pn">{i + 1 < step ? '✓' : i + 1}</span>{l}</a>{/if}</li>{/each}</ol>

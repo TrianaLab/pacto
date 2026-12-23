@@ -21,6 +21,7 @@
   import { api } from '../lib/api.ts';
   import { session, hostSignsIn, signIn, actor, viewOnly } from '../lib/session.svelte.ts';
   import { installAgentGuard, AGENTS_PROPOSE } from './kit/agentGuard.ts';
+  import { wantOf } from './kit/acting.ts';
   import { live } from '../lib/live.svelte.ts';
   import { agtFor, pageSpec, promptOf } from './kit/prompts.ts';
 
@@ -356,7 +357,7 @@
   {:else if d.kind === 'agents'}{#await import('./AgentsDialog.svelte') then M}<M.default tools={d.tools} page={d.page} />{/await}
   {:else if d.kind === 'prompt'}<PromptDialog spec={d.spec} />
   {:else if d.kind === 'code'}{#await import('./CodeDialog.svelte') then M}<M.default code={d.code} file={d.file ?? 0} />{/await}
-  {:else if d.kind === 'act'}{#await import('./kit/ActionConfirm.svelte') then M}<M.default id={d.id} plan={d.plan} />{/await}
+  {:else if d.kind === 'act'}{#await import('./kit/ActionConfirm.svelte') then M}<M.default id={d.id} plan={d.plan} action={wantOf(d.id, d.plan)} />{/await}
   {:else if d.kind === 'signin'}{#await import('./SignInDialog.svelte') then M}<M.default req={d.req} under={d.under} />{/await}
   {:else}<Dialog label={d.label} slide={d.slide}>{@render d.body()}</Dialog>{/if}
 {/if}{#if ui.signin}{@const s = ui.signin}{#await import('./SignInDialog.svelte') then M}<M.default req={s.req} under={null} host={s.host} />{/await}{/if}</div><div id="search">{#if ui.palette}{#await Palette()}<!-- typing before the palette's chunk lands is kept (flow audit B3) --><div class="spal spal2" role="dialog" aria-modal="true" aria-label="Search and commands"><div class="sp-in"><!-- svelte-ignore a11y_autofocus --><input id="sq-wait" type="search" aria-label="Search or run a command" autocomplete="off" spellcheck="false" autofocus bind:value={palette.typed}></div><Waiting say="Loading search…" /></div>{:then P}<P.default />{/await}{/if}</div>

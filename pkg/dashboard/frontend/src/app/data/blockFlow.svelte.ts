@@ -6,6 +6,7 @@ import { api, type BlockChangeBody, type BlockPlan, type BlockPublished, type Bl
 import { refusalOf, type Refusal } from './errors.ts';
 import { draftSaid, publishedSaid as said } from '../kit/vocab.ts';
 import { markMine } from './mine.ts';
+import { write } from './write.ts';
 import { ui, clearToast } from '../ui.svelte.ts';
 
 // what a person published counts as theirs, so To decide lists its decisions first (r4 C1); a draft changes nothing yet
@@ -130,7 +131,6 @@ export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal, o: {
       try {
         // every write goes through the one write path (data/write.ts): it reads the change back from the store every view
         // reads and registers what waits, so a publish is said only once it shows
-        const { write } = await import('./write.ts');
         const served: boolean[] = [];
         for (const p of ps) { const w = await write('blockPublish', { ...p.c, intentDigest: p.plan!.intentDigest! }); out.push(w.result); served.push(w.visible); }
         s.unconfirmed = out.filter((_, i) => !served[i]).map((r) => r.ref);

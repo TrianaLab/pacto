@@ -56,7 +56,7 @@ const reqObj = (b: { namespace: string; stage?: string; service?: string; type?:
   return b.service ? o('service', b.service, ...keys) : o('stage', b.stage ?? b.namespace, ...keys);
 };
 
-export const WRITE: { [K in keyof Api]?: Spec<K> } = {
+export const WRITE = {
   blockPublish: {
     obj: ([b]) => blockObj(b),
     readBack: async ([b], r) => r.draft || !b.name || gone(b) || 'acceptVulnerability' in (b as object) || untilServed(b.kind, b.name, r.ref),
@@ -140,7 +140,7 @@ export const WRITE: { [K in keyof Api]?: Spec<K> } = {
     readBack: async () => reads(() => api.fleetClusters()),
     pending: () => null,
   },
-};
+} satisfies { [K in keyof Api]?: Spec<K> };
 // every POST of lib/api.ts that writes nothing: it plans, checks, projects or re-reads (write.test.ts holds the list whole)
 export const READ_ONLY = ['fleetImpactByIdentity', 'fleetAccept', 'fleetDeclare', 'blockCheck', 'blockPlan', 'blockDraftPlan', 'blockDraftAskPlan', 'fleetCreateService', 'auditVerify', 'deliveryPlan', 'signInWithToken', 'signOut'] as const;
 export type WriteOp = keyof typeof WRITE;
@@ -177,10 +177,15 @@ export async function write<K extends WriteOp>(op: K, ...args: Args<K>): Promise
   put({ id, op, kind: first.kind, name: first.name, keys: first.keys, at: Date.now(), state: 'sending', who: '' });
   let result: Res<K>;
   try { result = await (api[op] as unknown as (...a: Args<K>) => Promise<Res<K>>)(...args); } catch (e) { drop(id); throw e; }
-  const obj = known ?? spec.obj(args, result);
+  // a server answer missing what the spec reads (an older host) never turns a written change into an error
+  const safe = <T>(f: () => T, or: T): T => { try { return f(); } catch { return or; } };
+  const obj = known ?? safe(() => spec.obj(args, result), first);
   forget();
-  const visible = await spec.readBack(args, result, known).catch(() => false);
-  const waits = spec.pending(args, result);
+  // ponytail: one bound for the whole read-back (10 s); a read that never answers counts as not visible yet
+  let stop: ReturnType<typeof setTimeout> | undefined;
+  const visible = await Promise.race([spec.readBack(args, result, known).catch(() => false), new Promise<boolean>((ok) => (stop = setTimeout(() => ok(false), 10_000)))]);
+  clearTimeout(stop);
+  const waits = safe(() => spec.pending(args, result), null);
   let pending: Pending | null = null;
   if (waits || !visible) { pending = { id, op, kind: obj.kind, name: obj.name, keys: obj.keys, at: Date.now(), state: waits ? 'waits' : 'not visible yet', who: waits?.who ?? '', ...(waits?.draft ? { draft: waits.draft } : {}), ...((waits?.ref ?? (result as { ref?: string } | null)?.ref) ? { ref: waits?.ref ?? (result as { ref: string }).ref } : {}) }; put(pending); }
   else drop(id);

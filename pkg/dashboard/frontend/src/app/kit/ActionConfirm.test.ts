@@ -12,7 +12,7 @@ const checks = [
   { gate: 'check', label: 'Contract', tri: 'OK', text: 'Contract: OK' },
   { gate: 'person', label: 'Approval', tri: "Can't tell", text: 'Approval: waits for a person', wait: true },
 ];
-const put = (id: string) => { ui.dialog = { kind: 'x' } as never; const d = document.createElement('div'); document.body.append(d); app = mount(ActionConfirm, { target: d, props: { id, plan: { title: 'Approve: pw 1.10.0 into prod', plan: ['moves prod'], checks } as never } }); flushSync(); return d; };
+const put = (id: string) => { ui.dialog = { kind: 'x' } as never; const d = document.createElement('div'); document.body.append(d); app = mount(ActionConfirm, { target: d, props: { id, action: 'local', plan: { title: 'Approve: pw 1.10.0 into prod', plan: ['moves prod'], checks } as never } }); flushSync(); return d; };
 
 describe('the confirm step accepts each gate it cannot tell', () => {
   it('pins one I accept box per unknown gate next to Approve and enables Approve once all are ticked', () => {
@@ -30,7 +30,7 @@ describe('the confirm step accepts each gate it cannot tell', () => {
   // cold test 15 M6: the gates sit right after What will happen, above the facts, never below the fold behind the footer
   it('draws the gates before the facts', () => {
     ui.dialog = { kind: 'x' } as never; const d = document.createElement('div'); document.body.append(d);
-    app = mount(ActionConfirm, { target: d, props: { id: 'approve:payments/op-1', plan: { title: 'Approve: pw', plan: ['moves prod'], checks, facts: [['Signer', 'alice']] } as never } }); flushSync();
+    app = mount(ActionConfirm, { target: d, props: { id: 'approve:payments/op-1', action: 'local', plan: { title: 'Approve: pw', plan: ['moves prod'], checks, facts: [['Signer', 'alice']] } as never } }); flushSync();
     const gates = d.querySelector('.checklist')!, facts = d.querySelector('.dlg-facts')!;
     expect(gates.compareDocumentPosition(facts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });

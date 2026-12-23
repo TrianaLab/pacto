@@ -155,7 +155,7 @@ describe('every action where users look for it (P8, P11, P13, P14, P15, P16, P17
     for (const f of ['views/entity/ViewCluster.svelte', 'views/ops/SrcHub.svelte']) { const t = src(f); expect(t, f).toContain('<MemberActs'); expect(t, f).not.toMatch(/approveCommand|removeCommand|fleetClusterApprove|memberDel\(/); }
     expect(src('views/ops/ViewAddCluster.svelte')).not.toMatch(/memberDel\(|approve: name/);
     const acts = src('views/ops/MemberActs.svelte');
-    expect(acts).toMatch(/api\.fleetClusterApprove\(/); expect(acts).toContain('approveCommand('); expect(acts).toContain('memberDel(');
+    expect(acts).toMatch(/send\('fleetClusterApprove', /); expect(acts).toContain('approveCommand('); expect(acts).toContain('memberDel(');
   });
 
   it('P14: Follows the ladder opens that ladder', () => {

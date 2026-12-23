@@ -80,7 +80,7 @@ describe('the one write path (M1, RC03 RC51)', () => {
     readsShowIt();
     const f = FIXTURE[op];
     let during: number | null = null;
-    vi.spyOn(api, op as never).mockImplementation((async () => { during = pendingAll().filter((p) => p.op === op && p.state === 'sending').length; return f.result; }) as never);
+    (vi.spyOn as (o: object, k: string) => { mockImplementation: (f: () => unknown) => void })(api, op).mockImplementation((async () => { during = pendingAll().filter((p) => p.op === op && p.state === 'sending').length; return f.result; }));
     const heard = vi.fn();
     const off = onWritten(heard);
     const out = await (write as (o: string, ...a: unknown[]) => ReturnType<typeof write>)(op, ...f.args);
