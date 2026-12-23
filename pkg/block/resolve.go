@@ -147,16 +147,17 @@ func ReadProducers(data []byte) ([]Requirement, error) {
 
 // requirements is the producers b names, environments in order.
 func requirements(b producer.Binding) []Requirement {
+	cost := b.Cost.Scalar()
 	out := make([]Requirement, 0, len(b.Producers)+1)
 	for _, env := range slices.Sorted(maps.Keys(b.Producers)) {
-		out = append(out, Requirement{Kind: RequirementProducer, Name: env, Ref: b.Producers[env], Cost: b.Cost, Environments: []string{env}})
+		out = append(out, Requirement{Kind: RequirementProducer, Name: env, Ref: b.Producers[env], Cost: cost, Environments: []string{env}})
 	}
 	if o := b.Observed; o != nil {
-		out = append(out, Requirement{Kind: RequirementProducer, Name: o.Name, Observed: o.Detection, Cost: b.Cost})
+		out = append(out, Requirement{Kind: RequirementProducer, Name: o.Name, Observed: o.Detection, Cost: cost})
 	}
 	refs := b.AdapterRefs()
 	for _, at := range slices.Sorted(maps.Keys(refs)) {
-		q := Requirement{Kind: string(KindAdapter), Name: at, Ref: refs[at], Cost: b.Cost}
+		q := Requirement{Kind: string(KindAdapter), Name: at, Ref: refs[at], Cost: cost}
 		if env, ok := strings.CutPrefix(at, "adapters."); ok {
 			env, _, _ = strings.Cut(env, ".")
 			q.Environments = []string{env}
