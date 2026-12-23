@@ -21,7 +21,7 @@ export const PAL_ACTIONS: PaletteItem[] = [
   // door already a goal's start (a service, the platform) is that entry, so no address is listed twice
   A('Go to Build', '#/build', 'new block, environment, offering, golden path, gate, agent access, integration, interface, adapter, producer or catalog', 1),
   A('Build: The catalog', doorOf('catalog').h, 'offer something to teams offerings golden paths templates combine group bundle stack add from a reference'),
-  A('Start a new service', G.service[1], 'new service build a service create a service golden path template start data route certificate agent'), A('Create an offering', G.offer[1]), A('Create a golden path', G['golden-path'][1]), A('Add a gate on a step', G.gate[1], 'the platform path to production ladders gates data sources agent permissions'),
+  A('Start a new service', G.service[1], 'new service build a service create a service golden path template start data route certificate agent'), A('Create an offering', G.offer[1]), A('Create a golden path', G['golden-path'][1]), A('Add a gate on a step', G.gate[1], 'the platform path to production ladders gates release check release checks data sources agent permissions'),
   A(W.newEnvironment, G.environment[1], 'create an environment add environment add an environment staging namespace cluster'), A('New ladder', G.ladder[1], 'create a ladder promotion order'),
   A('Connect a data source', G.source[1], 'connect integration tool argo flux backstage crossplane registry ci'), A('Add a cluster', G.cluster[1], 'join member cluster fleet'),
   // R4-21 (RC15): 'connect argo' opens that kind's own step, the same address as its card on Connect a data source
@@ -55,7 +55,9 @@ export const PAL_ACTIONS: PaletteItem[] = [
   A('Home grouped by domain', '#/?group=domain', 'services domains map list', 1), A('Home grouped by team', '#/?group=team', 'owners teams who owns what', 1), A('Home grouped by environment', '#/?group=env', 'environments clusters hub members', 1),
   A('Open settings', '#/settings', 'installation parameters, chart values, Helm, OIDC, agents, break glass, emergency access'), A('Go to Home', '#/', 'home my work overview start page', 1),
   A('Home: everything', '#/?show=all', 'overview fleet map platform'),
-  A('Go to Delivery', '#/delivery', 'inbox approve decisions waiting confirm promote restart freeze unfreeze roll back stage'), A('Go to Metrics', '#/metrics', 'stats verdicts lead time cost run records change failure rate deploy frequency deployment frequency dora time to restore mttr'),
+  A('Go to Delivery', '#/delivery', 'inbox approve decisions waiting confirm promote stage'), A('Go to Metrics', '#/metrics', 'stats verdicts cost run records dora time to restore mttr'),
+  // R6-21 (RC15): a metric's name opens that metric's own records, never only the Metrics page
+  A('Deploy frequency: the promotions', '#/metrics/runs?metric=promotions', 'deploy frequency deployment frequency deploys releases dora'), A('Lead time for changes', '#/metrics/runs?metric=leadTime', 'lead time dora'), A('Change failure rate: the changes that failed', '#/metrics/runs?metric=changeFailures', 'change failure rate failed changes dora'),
   A('Open the audit log', '#/audit', 'registry artifacts signatures history'), A('Open the data sources', '#/sources', 'connect clusters providers coverage registry share export starter catalog'), A('Open the glossary', 'gloss:', 'words terms meaning what does mean'),
   A('Show everything on Home', 'scope:fleet'), A('Show my team on Home', 'scope:me', 'my work what needs you queue decide fix review'),
   A('Switch theme', 'theme', 'dark light mode'), A('Show keyboard shortcuts', 'help', 'keys'),
@@ -128,7 +130,10 @@ export function auditAnswer(input: string): PaletteItem | null {
     else if (ENV_WORDS.has(w)) p.set('env', w);
     else if (!STOP.has(w)) rest.push(w);
   }
-  if (rest.length) p.set('q', rest.join(' '));
+  // R6-21 (RC15): the verb asked about narrows the log too ('who approved' is the approvals, never the whole log); a verb
+  // that names any change (changed, edited) leaves it open
+  const STEM: Record<string, string> = { approved: 'approve', published: 'publish', promoted: 'promote', deployed: 'promote', rejected: 'reject', froze: 'freeze', unfroze: 'unfreeze', deleted: 'delete', signed: 'sign' };
+  if (rest.length) p.set('q', rest.join(' ')); else if (STEM[m[1]]) p.set('q', STEM[m[1]]);
   const where = [p.get('env') && `in ${p.get('env')}`, p.get('q') && `about ${p.get('q')}`, p.get('range') && { yesterday: 'yesterday', '24h': 'the last 24 hours', '7d': 'the last 7 days', '30d': 'the last 30 days' }[p.get('range')!]].filter(Boolean).join(', ');
   return { k: 'Action', t: `Audit log: who ${m[1]}${where ? ', ' + where : ''}`, h: '#/audit' + (p.size ? '?' + p : ''), pin: 2 };
 }
@@ -160,7 +165,8 @@ const conceptOf = (r: PaletteItem) => (FAMILY[r.k] ?? r.k) + ':' + (r.k === 'Tea
 export const TOP = 8;
 
 export function paletteGroups(input: string, items: PaletteItem[], recent: string[], versions: (name: string, major: string) => PaletteItem[]): { groups: Group[]; words: string[]; more: PaletteItem[] } {
-  const all = items.map((r) => (r.k === 'Action' ? { ...r, kw: r.s || '', s: '' } : r)); // keywords match, they are never shown
+  // R6-21, R6-22 (RC38): an external system's subject (external/stripe) is the external system, never a team of that name
+  const all = items.filter((r) => !(r.k === 'Team' && /^external\//i.test(r.t.trim()))).map((r) => (r.k === 'Action' ? { ...r, kw: r.s || '', s: '' } : r)); // keywords match, they are never shown
   let s = norm(input);
   let ver: string | null = null;
   const m = s.match(/^(.+?)@(\d+)(\.\d+)?$/);

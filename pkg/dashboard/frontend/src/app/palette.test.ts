@@ -164,7 +164,7 @@ describe('svcCommands and restoreTarget', () => {
 describe('unified audit round 1, U16: the palette answers every word a tester tried', () => {
   it.each([
     ['vulnerab', 'Security: vulnerabilities across the fleet'], ['security', 'Security: vulnerabilities across the fleet'],
-    ['switch person', 'Switch person'], ['change failure rate', 'Go to Metrics'], ['undeclared', 'Services found running with no contract'],
+    ['switch person', 'Switch person'], ['change failure rate', 'Change failure rate: the changes that failed'], ['deploy frequency', 'Deploy frequency: the promotions'], ['release check', 'Add a gate on a step'], ['undeclared', 'Services found running with no contract'],
     ['break glass', 'Emergency access'], ['restart orders', 'Restart orders'], ['orders runtime', 'Runtime of orders'], ['add cache orders', 'Add a cache to orders'],
     // W20: a hyphen joins words either way, a kind word finds that kind, and a bare cache word leads with adding one
     ['break-glass', 'Open settings'], ['payments team', 'payments'], ['cache', 'Add a cache to a service'],
@@ -299,4 +299,36 @@ describe('R5-19 the one palette index', () => {
     expect(paletteMatch({ label: 'postgresql', words: 'postgresql database' } as never, 'pg')).toBe(true);
     expect(matchesAll('break glass, emergency access', 'break-glass')).toBe(true);
   });
+});
+
+// R6-21 (RC15): the testers' searches each open the object's own action, with its filter
+describe('R6-21: the palette opens the thing asked for', () => {
+  const first = (q: string, items = PAL_ACTIONS) => paletteGroups(q, items, [], () => [])['groups'][0]?.list[0];
+  it('an external system is never also a team', () => {
+    const items = [...PAL_ACTIONS, { k: 'Team', t: 'external/stripe', h: '#/teams/external%2Fstripe' }, { k: 'External system', t: 'stripe', h: '#/externals/stripe' }] as never[];
+    const all = paletteGroups('stripe', items, [], () => []).groups.flatMap((g) => g.list);
+    expect(all.map((r) => r.k)).not.toContain('Team');
+    expect(all[0].h).toBe('#/externals/stripe');
+  });
+  it('who approved opens the approvals, never the whole log', () => {
+    expect(auditAnswer('who approved')?.h).toBe('#/audit?q=approve');
+    expect(auditAnswer('who changed prod')?.h).toBe('#/audit?env=prod');
+  });
+  it('freeze words open Freeze, never Go to Delivery first', () => {
+    for (const q of ['freeze', 'freeze a stage', 'unfreeze', 'restart']) expect(first(q)?.t, q).not.toBe('Go to Delivery');
+  });
+  it('a metric opens its records', () => {
+    expect(first('deploy frequency')?.h).toBe('#/metrics/runs?metric=promotions');
+    expect(first('lead time')?.h).toBe('#/metrics/runs?metric=leadTime');
+  });
+});
+
+// R6-21 (RC15) property: every palette action opens a registered page or asks for its object, never a dead address
+import { route as routeP } from './router.ts';
+it('every palette action opens a page the router serves, or asks which object (R6-21)', () => {
+  for (const a of PAL_ACTIONS) {
+    if (a.h.startsWith('ask:')) { expect(a.h, a.t).toMatch(/^ask:(freeze|restart|claim|restore|backup|scale|pause|resume) $/); continue; }
+    if (!a.h.startsWith('#')) continue;
+    expect(routeP(a.h).kind, `${a.t} → ${a.h}`).not.toBe('notfound');
+  }
 });
