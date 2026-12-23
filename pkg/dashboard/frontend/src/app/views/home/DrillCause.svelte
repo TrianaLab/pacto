@@ -12,7 +12,8 @@
   import { svcLink } from '../../kit/selection.ts';
   import { probSpec, promptOf } from '../../kit/prompts.ts';
   import { problemsOf, itemPk, type DrillFinding } from '../../data/api/home.ts';
-  import { causeOf, sentenceOf, type AttItem } from './cause.ts';
+  import { causeOf, sentenceOf, fixHref, type AttItem } from './cause.ts';
+  import { fixLineOf } from '../../data/fix.ts';
   import type { ProductNeighborhood } from '../../../lib/api.ts';
   type Edge = NonNullable<ProductNeighborhood['edges']>[number];
   type Ref = { label: string };
@@ -30,7 +31,14 @@
   const pk = $derived(itemPk(it));
   // the release it keeps waiting and the check that keeps it there, from the one attention answer Home's list draws
   const todo = $derived(attention()?.fix.find((x) => x.finding?.pk === pk));
-  const who = $derived(it.owner || it.entity?.owner || owner);
+  // the drill's own subject's owner first (the neighbourhood's focus service): a finding item's owner label can be another
+  // entity's ('2 owners claim it' on a target), which made every check read one canned cause (W13)
+  const who = $derived(owner || it.owner || it.entity?.owner);
+  // the fix this drill offers in place, if any (W13 RC21): the editor on the field, an Accept range or the Fix flow. A next
+  // step never points at a Fix the dialog does not draw; with none, it opens the service's editor (never this page again)
+  const accept = $derived(c.verb === 'accept' && pk.startsWith('range'));
+  const fixHere = $derived(!!c.fixTo || accept || (!kind && !!fixLineOf(it)));
+  const nextTo = $derived(c.fixTo || (svcLink({ name: svc }).split('?')[0].replace(/^#/, '') !== pathOf() ? svcLink({ name: svc }) : fixHref(svc)));
   // a selected check names its own place and observer: the attention item's would describe another target
   const facts = $derived(f0 ? c.facts.filter(([k]) => k !== 'Where' && k !== 'Seen by') : c.facts);
   const why = $derived(f0?.message ? sentenceOf(f0.message) : c.sentence);
@@ -42,12 +50,12 @@
   {#if !kind}<p class="dc-keeps" data-keeps>{todo?.keeps ?? keepsText(null)}{#if todo?.finding?.waits?.why}: <b>{todo.finding.waits.why}</b>{/if}</p>{/if}
   <p class="dc-owner">{askedToFix(who)}</p>
   <!-- V16: the next step opens the fix (the editor on the field, or the fix flow below), never a link back to this page -->
-  {#if c.next}<p class="dc-next"><b>Next step:</b> {#if c.fixTo}<a href={c.fixTo} data-dc-next>{c.next}</a>{:else if svcLink({ name: svc }).split('?')[0].replace(/^#/, '') !== pathOf()}<a href={svcLink({ name: svc })} data-dc-next>{c.next}</a>{:else}{c.next}: use Fix below{/if}{#if c.cli && !c.next.includes(c.cli)}, then run <code>{c.cli}</code>{/if}.</p>{:else}<p class="dc-next more">Pacto names no next step for this finding: Fix below or Ask an agent shows what can be done.</p>{/if}
+  {#if c.next}<p class="dc-next"><b>Next step:</b> <a href={nextTo} data-dc-next>{c.next}</a>{#if c.cli && !c.next.includes(c.cli)}<span class="more"> (Ask an agent carries the command)</span>{/if}.</p>{:else}<p class="dc-next more">Pacto names no next step for this finding. {#if fixHere}Fix below changes it, or{:else}<a href={nextTo} data-dc-next>Edit {svc}</a>, or{/if} Ask an agent shows what can be done.</p>{/if}
   {#if drawEvidence && c.evidence}<Focus spec={c.evidence} fit />{/if}
   {#if f0}<dl class="kvg"><dt>Where</dt><dd>{f0.env || 'an unnamed environment'}</dd>{#if f0.path}<dt>Contract path</dt><dd class="mono">{f0.path}</dd>{/if}{#if f0.by || f0.at}<dt>Observed</dt><dd>{f0.by ? `by ${identity(f0.by)}` : 'by a check that does not name itself'}{#if f0.at}, as of {asOfText(f0.at)}{/if}</dd>{/if}<dt>Check</dt><dd class="dc-code">{human(f0.code)}</dd></dl>{/if}
   <div class="dc-acts">
     {#if c.fixTo}<a class="btn sm primary" href={c.fixTo} data-dc-fix="1">Fix</a>{/if}
-    {#if c.verb === 'accept' && pk.startsWith('range')}<button type="button" class="btn sm primary" data-act="accept:{pk}">Accept range</button>
+    {#if accept}<button type="button" class="btn sm primary" data-act="accept:{pk}">Accept range</button>
     {:else if !kind}<FixFlow {it} />{/if}
     <AgentPrompt {spec} />
   </div>
