@@ -240,8 +240,8 @@ func TestStarterCatalogPlan(t *testing.T) {
 		row := r.(map[string]any)
 		lines = append(lines, strings.Join([]string{row["action"].(string), row["kind"].(string), strings.TrimPrefix(row["target"].(string), si.registry+"/")}, " "))
 	}
-	if len(rows) != 101 {
-		t.Errorf("the plan lists %d entries, want 101", len(rows))
+	if len(rows) != 103 {
+		t.Errorf("the plan lists %d entries, want 103", len(rows))
 	}
 	pem, _ := os.ReadFile(si.trust)
 	pubs, _ := docs[0]["publishers"].([]any)

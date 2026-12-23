@@ -1,0 +1,55 @@
+# The k3s adapter of the pacto interface: a Pacto installation on one small
+# host running k3s. pacto bootstrap runs its setup steps (docs/setup/<target>.md),
+# which create the host with the provider's own command line tool, install
+# k3s and the chart with the solo profile and adopt its release; its
+# producers file prices each target. An installation can also take a k3s
+# host as a child through its Composition, the same Flux release the helm
+# adapter installs. It honours every core field and guarantee of the
+# interface. It declares no extension the Composition reads: its extensions
+# are the recipe's inputs.
+pactoVersion: "2.6"
+service:
+  name: pacto-k3s
+  version: 1.0.0
+  summary: A Pacto installation on one small k3s host, created by the provider's own tools and reached through Cloudflare Tunnel
+  owner:
+    team: platform
+  implements:
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/pacto:1.0.0
+    adapter: k3s
+state:
+  type: stateless
+  persistence:
+    scope: local
+    durability: ephemeral
+  dataCriticality: medium
+configurations:
+  - name: extensions
+    schema: configuration/extensions.schema.json
+    required: false
+dependencies:
+  # The host the installation runs on: created by the setup steps of a
+  # cloud target, or one you already have (docs/setup/generic.md); the
+  # setup-host readiness claim checks it.
+  - name: host
+    external: true
+    required: true
+    version: any
+readiness:
+  minScore: 80
+  expires: "2027-12-01"
+  claims:
+    - id: docs
+      type: document
+      category: documentation
+      status: done
+      evidence: docs/setup/generic.md
+      weight: 90
+      description: What each target creates, what it costs and what can go wrong
+    - id: setup-host
+      type: document
+      category: infrastructure
+      status: not-done
+      evidence: docs/setup/generic.md
+      weight: 10
+      description: The host runs k3s and the Pacto chart with the solo profile; the check at the end of the setup steps passes

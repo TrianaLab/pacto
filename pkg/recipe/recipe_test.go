@@ -222,3 +222,19 @@ func TestRenderShowsTheDigest(t *testing.T) {
 		t.Fatal(out.String())
 	}
 }
+
+// TestRenderShowsTheEstimate: the known monthly total, each allowance's
+// share and every unknown cost are in the text a person reviews.
+func TestRenderShowsTheEstimate(t *testing.T) {
+	p := parse(t, map[string]string{"domain": "a"})
+	p.Estimate = &block.Estimate{Currency: "USD", Unknown: []string{"k3s/hetzner: priced in EUR, the budget is in USD"},
+		Allowances: []block.AllowanceUse{{Provider: "oracle", Metric: "a1-gb-hours", Limit: 9000, Used: 8760, Source: "https://o.test/free", Checked: "2026-12-20"}}}
+	var out bytes.Buffer
+	p.Render(&out)
+	for _, want := range []string{"Estimate: 0 USD a month\n", "  oracle a1-gb-hours: 8760 of 9000 a month (https://o.test/free, checked 2026-12-20)\n",
+		"  unknown cost: k3s/hetzner: priced in EUR, the budget is in USD\n"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("no %q in\n%s", want, out.String())
+		}
+	}
+}

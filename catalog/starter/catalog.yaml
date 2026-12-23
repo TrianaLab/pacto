@@ -109,3 +109,5 @@ entries:
   - {name: pacto-helm, kind: package, path: adapters/pacto/helm/crossplane, version: 1.0.0}
   - {name: gateway-gateway-api, kind: package, path: adapters/gateway/gateway-api/crossplane, version: 1.0.0}
   - {name: grpc-route-gateway-api, kind: package, path: adapters/grpc-route/gateway-api/crossplane, version: 1.0.0}
+  - {name: pacto-k3s, kind: package, path: adapters/pacto/k3s/crossplane, version: 1.0.0}
+  - {name: pacto-k3s, kind: adapter, path: adapters/pacto/k3s, version: 1.0.0, interface: pacto, adapter: k3s}

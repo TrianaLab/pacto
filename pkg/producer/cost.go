@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"net/url"
+	"regexp"
 	"slices"
 	"time"
 
@@ -17,10 +18,15 @@ import (
 const CheckedLayout = time.DateOnly
 
 // Cost is what an adapter's instances cost: the scalar "none", or a price
-// per class. The zero Cost is unset, which is a cost.
+// per class, and a recipe's price per bootstrap target. The zero Cost is
+// unset, which is a cost.
 type Cost struct {
 	None    bool                  // `cost: none`
 	Classes map[string]ClassPrice // `cost: {classes: {small: {...}}}`; "default" for an interface with no class
+	// Targets is a recipe adapter's price per bootstrap target, the setup
+	// provider pacto bootstrap runs it on (`cost: {targets: {oracle: {...}}}`):
+	// the host a target creates is no class a consumer picks.
+	Targets map[string]ClassPrice
 }
 
 // ClassPrice is what one instance of a class costs per month, and the free
@@ -29,6 +35,8 @@ type ClassPrice struct {
 	Monthly   float64    `yaml:"monthly"`             // estimate per instance per month
 	Currency  string     `yaml:"currency"`            // ISO 4217, required with monthly
 	Allowance *Allowance `yaml:"allowance,omitempty"` // the free tier the instance draws from
+	Source    string     `yaml:"source,omitempty"`    // https URL of the provider's price page
+	Checked   string     `yaml:"checked,omitempty"`   // YYYY-MM-DD the price was read
 }
 
 // Allowance is a provider's free monthly allowance, what one instance draws
@@ -45,6 +53,7 @@ type Allowance struct {
 // costMapping is the mapping form of Cost.
 type costMapping struct {
 	Classes map[string]ClassPrice `yaml:"classes"`
+	Targets map[string]ClassPrice `yaml:"targets,omitempty"`
 }
 
 // IsZero is whether c is unset, so omitempty leaves it out.
@@ -89,7 +98,7 @@ func (c *Cost) UnmarshalYAML(n *yaml.Node) error {
 	if err := dec.Decode(&m); err != nil {
 		return fmt.Errorf("cost: %w", err)
 	}
-	*c = Cost{Classes: m.Classes}
+	*c = Cost{Classes: m.Classes, Targets: m.Targets}
 	if c.Classes == nil {
 		c.Classes = map[string]ClassPrice{}
 	}
@@ -101,7 +110,7 @@ func (c Cost) MarshalYAML() (any, error) {
 	if c.None {
 		return "none", nil
 	}
-	return costMapping{Classes: c.Classes}, nil
+	return costMapping{Classes: c.Classes, Targets: c.Targets}, nil
 }
 
 // valid is what the decoder cannot say about c: each class is one the
@@ -121,8 +130,22 @@ func (c Cost) valid(classes map[string]string) error {
 			return err
 		}
 	}
+	if len(c.Targets) > maxBindingEntries {
+		return refusal.New(refusal.ContractInvalid, "cost.targets", fmt.Sprintf("cost prices %d targets, at most %d", len(c.Targets), maxBindingEntries))
+	}
+	for _, target := range slices.Sorted(maps.Keys(c.Targets)) {
+		if !targetRE.MatchString(target) {
+			return refusal.New(refusal.ContractInvalid, "cost.targets."+target, "target "+target+" is no setup provider name, such as oracle")
+		}
+		if err := c.Targets[target].valid("cost.targets." + target); err != nil {
+			return err
+		}
+	}
 	return nil
 }
+
+// targetRE is a setup provider's name.
+var targetRE = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
 
 // valid is what the decoder cannot say about p, at path at.
 func (p ClassPrice) valid(at string) error {
@@ -131,15 +154,26 @@ func (p ClassPrice) valid(at string) error {
 		return refusal.New(refusal.ContractInvalid, at+".monthly", fmt.Sprintf("monthly is %v, at least 0", p.Monthly))
 	case p.Monthly > 0 && p.Currency == "":
 		return refusal.New(refusal.ContractInvalid, at+".currency", "a monthly price names its ISO 4217 currency")
-	case p.Allowance == nil:
+	case p.Source != "" || p.Checked != "":
+		if err := provenance(at, p.Source, p.Checked); err != nil {
+			return err
+		}
+	}
+	if p.Allowance == nil {
 		return nil
 	}
-	u, err := url.Parse(p.Allowance.Source)
+	return provenance(at+".allowance", p.Allowance.Source, p.Allowance.Checked)
+}
+
+// provenance refuses a source that is no https page and a checked that is
+// no date, at path at.
+func provenance(at, source, checked string) error {
+	u, err := url.Parse(source)
 	switch {
 	case err != nil || u.Scheme != "https" || u.Host == "":
-		return refusal.New(refusal.ContractInvalid, at+".allowance.source", fmt.Sprintf("source %q is no https URL of the provider's page", p.Allowance.Source))
-	case p.Allowance.Checked != "" && !dated(p.Allowance.Checked):
-		return refusal.New(refusal.ContractInvalid, at+".allowance.checked", fmt.Sprintf("checked %q is no date as YYYY-MM-DD", p.Allowance.Checked))
+		return refusal.New(refusal.ContractInvalid, at+".source", fmt.Sprintf("source %q is no https URL of the provider's page", source))
+	case checked != "" && !dated(checked):
+		return refusal.New(refusal.ContractInvalid, at+".checked", fmt.Sprintf("checked %q is no date as YYYY-MM-DD", checked))
 	}
 	return nil
 }

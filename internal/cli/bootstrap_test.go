@@ -2,18 +2,23 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/producer"
+	"github.com/trianalab/pacto/v5/pkg/recipe"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
@@ -183,5 +188,122 @@ func TestBootstrapFlagEdges(t *testing.T) {
 		if _, err := e.bootstrap(t, tty("y\n"), args...); refusalCode(err) != refusal.ArgumentInvalid {
 			t.Fatalf("%q: %v", args, err)
 		}
+	}
+}
+
+// pactoK3s is the starter catalog's pacto-k3s recipe as a block.
+const pactoK3sDir = "../../catalog/starter/adapters/pacto/k3s"
+
+func pactoK3s(t *testing.T) block.Block {
+	t.Helper()
+	b := block.Block{Ref: block.Ref{Repo: "ghcr.io/trianalab/pacto/catalog/adapters/pacto/k3s", Version: "1.0.0", Digest: "sha256:k3s"},
+		Name: app.StarterRecipe, Kind: block.KindAdapter, Files: map[string][]byte{}}
+	err := fs.WalkDir(os.DirFS(pactoK3sDir), ".", func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			b.Files[p], err = os.ReadFile(filepath.Join(pactoK3sDir, p))
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// k3sInputs are sample inputs for every pacto-k3s target.
+var k3sInputs = map[string]string{"domain": "pacto.example.com", "region": "eu-frankfurt-1", "compartment": "ocid1.compartment.oc1..aaaa",
+	"sshPublicKey": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExample person@laptop", "backupS3Endpoint": "https://acct.r2.cloudflarestorage.com", "backupBucket": "pacto-backup"}
+
+// TestPactoK3sRecipeParses: each target's setup file plans with sample
+// inputs, every ${NAME} it uses is an input of the extensions schema, and
+// the paid and the free cloud target state their risks.
+func TestPactoK3sRecipeParses(t *testing.T) {
+	b := pactoK3s(t)
+	var schema struct{ Properties map[string]any }
+	if err := json.Unmarshal(b.Files["configuration/extensions.schema.json"], &schema); err != nil {
+		t.Fatal(err)
+	}
+	for _, target := range []string{"oracle", "hetzner", "generic"} {
+		doc, err := block.Setup(b, target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)\}`).FindAllStringSubmatch(doc.Steps, -1) {
+			if schema.Properties[m[1]] == nil {
+				t.Errorf("%s: ${%s} is no input of the extensions schema", target, m[1])
+			}
+		}
+		given := map[string]string{}
+		for name, v := range k3sInputs {
+			if strings.Contains(doc.Steps, "${"+name+"}") {
+				given[name] = v
+			}
+		}
+		p, err := recipe.Parse(doc, b.Files["configuration/extensions.schema.json"], given)
+		if err != nil || len(p.Steps) == 0 || (target != "generic" && len(p.Risks) == 0) {
+			t.Errorf("%s: %v, %d steps, risks %q", target, err, len(p.Steps), p.Risks)
+		}
+	}
+}
+
+// TestPactoK3sCostIsDated: every price the recipe declares was read on
+// 2026-12-20 from an https page of the provider.
+func TestPactoK3sCostIsDated(t *testing.T) {
+	bind, err := producer.ParseBinding(pactoK3s(t).Files[producer.OfferingFile])
+	if err != nil || len(bind.Cost.Targets) == 0 {
+		t.Fatalf("%v %+v", err, bind.Cost)
+	}
+	for target, p := range bind.Cost.Targets {
+		source, checked := p.Source, p.Checked
+		if a := p.Allowance; a != nil {
+			source, checked = cmp.Or(source, a.Source), cmp.Or(checked, a.Checked)
+		}
+		if checked != "2026-12-20" || !strings.HasPrefix(source, "https://") {
+			t.Errorf("%s: checked %q, source %q", target, checked, source)
+		}
+	}
+}
+
+// TestBootstrapOraclePlanShowsTheEstimate: the Oracle plan prints every
+// step and the 0 USD estimate with the A1 allowance share; Hetzner's EUR
+// price and the generic target's missing price are unknown, never 0.
+func TestBootstrapOraclePlanShowsTheEstimate(t *testing.T) {
+	e := &bootstrapEnv{}
+	d := e.deps()
+	d.bootstrapRecipe = func(*app.Service, context.Context, string) (block.Block, error) { return pactoK3s(t), nil }
+	plan := filepath.Join(t.TempDir(), "plan.json")
+	run := func(target string, inputs ...string) string {
+		root := newRootCommand(app.NewService(nil, nil), VersionInfo{Version: "dev"}, d)
+		var out bytes.Buffer
+		root.SetOut(&out)
+		root.SetErr(&out)
+		args := []string{"bootstrap", target, "--plan", plan}
+		for _, in := range inputs {
+			args = append(args, "--input", in+"="+k3sInputs[in])
+		}
+		if err := Execute(context.Background(), root, args); err != nil {
+			t.Fatalf("%s: %v\n%s", target, err, out.String())
+		}
+		return out.String()
+	}
+	out := run("oracle", "domain", "region", "compartment", "sshPublicKey", "backupS3Endpoint", "backupBucket")
+	raw, _ := os.ReadFile(plan)
+	var p bootstrapPlan
+	if err := json.Unmarshal(raw, &p); err != nil || len(p.Steps) < 5 || p.Estimate == nil {
+		t.Fatalf("%v %s", err, raw)
+	}
+	for _, s := range p.Steps {
+		if !strings.Contains(out, s.Title) {
+			t.Errorf("the plan leaves out step %d %q", s.N, s.Title)
+		}
+	}
+	if !strings.Contains(out, "Estimate: 0 USD a month") || !strings.Contains(out, "oracle a1-gb-hours: 8760 of 9000 a month") || len(e.ran) > 0 {
+		t.Fatalf("ran %q\n%s", e.ran, out)
+	}
+	if out := run("hetzner", "domain", "region", "sshPublicKey", "backupS3Endpoint", "backupBucket"); !strings.Contains(out, "unknown cost: pacto-k3s/hetzner: priced in EUR") {
+		t.Errorf("hetzner:\n%s", out)
+	}
+	if out := run("generic"); !strings.Contains(out, "unknown cost: pacto-k3s/generic") {
+		t.Errorf("generic:\n%s", out)
 	}
 }

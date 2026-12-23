@@ -151,6 +151,8 @@ func TestVerifyPublicSelectsEveryGHCRRepository(t *testing.T) {
 		"starter-catalog trianalab/pacto/catalog/crossplane/pacto-helm",
 		"starter-catalog trianalab/pacto/catalog/crossplane/gateway-gateway-api",
 		"starter-catalog trianalab/pacto/catalog/crossplane/grpc-route-gateway-api",
+		"starter-catalog trianalab/pacto/catalog/crossplane/pacto-k3s",
+		"starter-catalog trianalab/pacto/catalog/adapters/pacto/k3s",
 		// The upstream charts the release mirrors (release/mirror).
 		"starter-catalog trianalab/pacto/mirror/vcluster-chart",
 	}, "\n")
