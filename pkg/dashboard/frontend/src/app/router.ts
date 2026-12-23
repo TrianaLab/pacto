@@ -6,10 +6,8 @@ import { frame } from './data/frame.svelte.ts';
 import { BUILD_GOALS } from './kit/vocab.ts';
 
 export type Route = { path: string; seg: string[]; query: URLSearchParams };
-// The one sidebar-fold rule (cold test 6 C12, V44 R18-34), read by the Frame and by the builder's help: editing an existing
-// service below FOLD_W folds the sidebar to icons so the drawing keeps its width; New service never folds it.
-export const FOLD_W = 1600;
-export const foldsNav = (hash: string, width: number): boolean => /^#\/services\/[^?]+\?(.*&)?edit=1(&|$)/.test(hash) && width < FOLD_W;
+// audit r3 W33 (RC25): no page folds the sidebar on its own: every builder door keeps the shell as the person left it, so
+// the builder has one layout whichever door opened it ("[" folds it by hand).
 // A page of an area (frontend-12): the addresses it answers (match), the read that fills its props before it renders
 // (load; absent: it reads nothing) and its view, which gets what load read and the route. page() checks the read
 // against the view's props: a read that lacks a prop the view needs does not compile.
@@ -80,7 +78,8 @@ export const leaveAsk = (to: string): string => leaveWhy?.(to) ?? '';
 export const requestHref = (offering: string, svc = '') => (svc ? `#/services/${encodeURIComponent(svc)}?edit=1&add=${encodeURIComponent(offering)}` : `#/build/service?add=${encodeURIComponent(offering)}`);
 // Start from it, on Offerings and a golden path's page, opens the one place a service starts (D2, the path-coverage
 // baseline): Build a service with the golden path picked, never a create page of its own
-export const startHref = (goldenPath: string) => `#/build/service?gp=${encodeURIComponent(goldenPath)}`;
+// audit r3 W33 (RC25): the door names its origin (from), so the builder's trail and Done lead back to Offerings
+export const startHref = (goldenPath: string) => `#/build/service?gp=${encodeURIComponent(goldenPath)}&from=offerings`;
 // Describe it in a contract, on a service nobody declared, adopts its running workload in the same builder (D3, maintainer
 // 2026-12-17): Build a service, started from that workload and named after it
 export const adoptHref = (service: string) => `#/build/service?adopt=${encodeURIComponent(service)}`;

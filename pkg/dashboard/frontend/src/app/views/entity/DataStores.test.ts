@@ -67,7 +67,10 @@ describe('DataStores empty', () => {
     const t = document.createElement('div'); document.body.append(t);
     apps.push(mount(DataStores, { target: t, props: { svc: 'pw', add: true, given: [] } }));
     flushSync();
-    expect(t.querySelector('[data-svc-nodata]')!.textContent).toBe('This service has no database yet. Add one with Add data, then attach a backup to it.');
+    expect(t.querySelector('[data-svc-nodata]')!.textContent).toBe('This service has no database yet. Add one with Add a data store above, then attach a backup to it.');
+    // audit r3 W39 detector: a sentence that points at a control ("with <label>") names one the page draws
+    const named = t.querySelector('[data-svc-nodata]')!.textContent!.match(/ with (.+?) above/)![1];
+    expect([...t.querySelectorAll('a, button')].map((x) => x.textContent?.trim())).toContain(named);
   });
 });
 
@@ -79,7 +82,7 @@ describe('DataStores claimed (U08)', () => {
     expect(t.querySelector('[data-svc-nodata]')).toBeNull();
     expect(t.querySelector('[data-svc-data]')!.getAttribute('data-svc-data')).toBe('1');
     const li = t.querySelector('[data-svc-claimed="postgresql"]')!;
-    expect(li.textContent).toBe('postgresql○ Claimed, not createdfee claims postgresql (postgresql 17.2.0), and its current revision names no configuration of it, so Pacto creates and backs up nothing for it. Add it with Add data.');
+    expect(li.textContent).toBe('postgresql○ Claimed, not createdfee claims postgresql (postgresql 17.2.0), and its current revision names no configuration of it, so Pacto creates and backs up nothing for it. Add it with Add a data store above.');
   });
 });
 

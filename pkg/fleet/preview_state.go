@@ -3,6 +3,7 @@ package fleet
 import (
 	"cmp"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -125,7 +126,7 @@ func (q *Query) previewDeclaration(st *PreviewState, dc envDeclaration, targets 
 			continue
 		}
 		p := q.configurationProvisioning(dc, cfg.Name)
-		st.Boxes = append(st.Boxes, offeringBox(name, cfg, p))
+		st.Boxes = append(st.Boxes, offeringBox(name, dc.env.Name, cfg, p))
 		st.Connections = append(st.Connections, wiredConnection(name, cfg.Name, p))
 	}
 }
@@ -274,16 +275,31 @@ func (q *Query) configurationProvisioning(dc envDeclaration, name string) Provis
 	return q.provisioningStatus(dc.env.Name, recs, byDigest, nil)
 }
 
-// offeringBox is the box of configuration cfg of service, from p; a route
-// (a declared host) carries the address it serves.
-func offeringBox(service string, cfg contract.Configuration, p ProvisioningStatus) PreviewBox {
+// offeringBox is the box of configuration cfg of service in preview
+// environment env, from p; a route (a declared host) carries the address
+// it serves there, the preview's own (PreviewRouteURL).
+func offeringBox(service, env string, cfg contract.Configuration, p ProvisioningStatus) PreviewBox {
 	b := PreviewBox{Service: service, Configuration: cfg.Name, Kind: BoxOffering}
 	b.State, b.Why = phaseBox(p.Phase, cmp.Or(p.Reason, "the provider reports "+p.Phase))
 	if p.Stale {
 		b.State, b.Why = BoxUnknown, "the provider's newest report is stale"
 	}
-	b.URL = RouteURL(cfg.Values)
+	b.URL = PreviewRouteURL(env, cfg.Values)
 	return b
+}
+
+// PreviewRouteURL is the address a route serves in temporary environment
+// env (audit r3 W07, RC17): its own, the route's host under env's name, so
+// it never answers on the host another environment serves; RouteURL when
+// env is empty.
+func PreviewRouteURL(env string, values map[string]any) string {
+	host, _ := values["host"].(string)
+	if env == "" || host == "" {
+		return RouteURL(values)
+	}
+	own := maps.Clone(values)
+	own["host"] = env + "." + host
+	return RouteURL(own)
 }
 
 // RouteURL is the address a route's configuration values serve: https
@@ -301,7 +317,9 @@ func RouteURL(values map[string]any) string {
 		return ""
 	}
 	scheme, path := "http://", "/"
-	if values["tls"] != nil {
+	// a gateway serves its routes over TLS (its certificates cover their
+	// hosts, data/prereq.ts), as the builder's Review says
+	if values["tls"] != nil || gw {
 		scheme = "https://"
 	}
 	if s, ok := values["path"].(string); ok {

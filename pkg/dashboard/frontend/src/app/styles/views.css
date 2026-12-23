@@ -1323,6 +1323,7 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 .cb-rename > summary { cursor: pointer; }
 .cb-tools { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-inline-size: 0; } .cb-tools .btn { white-space: nowrap; }
 .cb-iso .iso-ui.tl { inset-inline-end: var(--sp-3); max-inline-size: none; flex-wrap: wrap; } /* cold test 5 C18: a control that does not fit goes to a second row, never cut off */
+@media (max-width: 640px) { .cb-iso .iso-ui.tl { gap: var(--sp-1); } .cb-iso .iso-ui.tl .btn { padding-inline: var(--sp-2); } } /* audit r3 W31 (RC39): on a phone the stage's controls pack into fewer rows, so the drawing keeps the screen */
 /* a model's port shows on hover, focus, selection and as a target */
 .iso-port { opacity: 0; } .iso-n:is(:hover, :focus-visible, .halo, :has(.selg)) .iso-port { opacity: 1; }
 .cb-stage { position: relative; flex: 1 1 auto; min-block-size: min(55dvh, 100%); overflow: hidden; border-radius: var(--radius-sm); } /* cold test 6, C12: the drawing keeps most of the height; the bar below scrolls */
@@ -1354,7 +1355,7 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 /* cold test 3: the selected connection stands out in the accent colour, solid; the ring to connect from shows on every
    block in the edit mode, larger; the tooltip there is small; a new connection is said next to its block */
 .iso-e.sel .flw { stroke: var(--c-accent); stroke-dasharray: none; stroke-width: 4; } .iso-e.sel .ch { stroke: var(--c-accent-bg); stroke-width: 10; }
-.iso-port { opacity: .9; stroke-width: 2.5; fill: var(--c-accent-bg); } /* cold test 4 B5: the ring reads as a handle without hovering */
+.iso-port { stroke-width: 2.5; fill: var(--c-accent-bg); } /* audit r3 W32 (RC40): the ring shows on the block you point at or selected, whose panel says what it is (data-cb-ringhint), never as an unexplained ring on every block */
 .iso-tip.sm { max-inline-size: 220px; padding: var(--sp-1) var(--sp-2); }
 .iso-ghost { fill: none; stroke: var(--c-accent); stroke-width: 2; stroke-dasharray: 4 4; pointer-events: none; }
 .cb-empty { position: absolute; inset: 40% 0 auto; margin: 0; text-align: center; pointer-events: none; }

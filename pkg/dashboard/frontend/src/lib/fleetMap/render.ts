@@ -700,7 +700,8 @@ function groupLabel(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, al0: 
   // Attention pills first, worst first: they win their space over the title. Gaps mode is about drift, not attention.
   let px = sx + R * 0.71, py = sy - R * 0.71 - 2;
   for (const [n, sev] of [[gr.attention.errors, 'error'], [gr.attention.warnings, 'warning']] as const) {
-    if (!n || m?.kind === 'gaps' || (sev === 'warning' && gr.attention.errors && R < 30)) continue;
+    // audit r3 W11 (RC32): the lens drives the drawing: under the Security lens no general problem pill stands for a carrier
+    if (!n || m?.kind === 'gaps' || m?.kind === 'security' || (sev === 'warning' && gr.attention.errors && R < 30)) continue;
     const w = pill(ctx, s, px, py, n, sev, al, occ, halo);
     if (w) px += w + 3;
   }

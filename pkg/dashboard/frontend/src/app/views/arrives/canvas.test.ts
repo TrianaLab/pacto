@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { cronWords } from '../../kit/cron.ts'; // cold test 16 C7: the schedule on the reader's clock
 import { load } from 'js-yaml';
-import { toYaml, serviceSchema, pickMatch, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, newDrafts, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, routeApartCheck, connectWarn, addressesOf, tunable, attachablesOn, svcGroupOrder, domainCheck, routeStatus, domainWords, templateName, paletteMatch, nameRank, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, NOT_CONNECTED, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, rankedTargets, unconnectedOf, looseOf, titled, unconnectedWords, node, tlsOf, tlsVars, tlsSnippet, tlsSnippets, tlsSecret, resourceName, attachName, boxRunWords, otherSvcNote, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
+import { toYaml, serviceSchema, pickMatch, codeOf, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, newDrafts, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, routeApartCheck, connectWarn, addressesOf, tunable, attachablesOn, svcGroupOrder, domainCheck, routeStatus, domainWords, templateName, paletteMatch, nameRank, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, NOT_CONNECTED, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, rankedTargets, unconnectedOf, looseOf, titled, unconnectedWords, node, tlsOf, tlsVars, tlsSnippet, tlsSnippets, tlsSecret, resourceName, attachName, boxRunWords, otherSvcNote, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
 import { hostError } from '../../data/prereq.ts';
 import { NO_PIT } from '../../kit/vocab.ts';
 import type { Off, Gp } from '../../data/api/offerings.ts';
@@ -194,9 +194,6 @@ describe('the canvas model (#452 Lane M)', () => {
   });
 
   it('writes every start as the kernel takes it', () => {
-    expect(gpRef({ key: 'http-service' })).toBe('oci://http-service');
-    expect(gpRef({ key: 'svc:reg.io/acme/web' })).toBe('oci://reg.io/acme/web');
-    expect(gpRef({ key: 'oci://reg.io/acme/web' })).toBe('oci://reg.io/acme/web');
     const ports = [{ name: 'api', port: 8080, protocol: 'http' as const }];
     expect(startBody({ id: 'a', kind: 'service', name: 'a', start: { k: 'golden-path', ref: 'oci://r/gp', gp: 'gp' } })).toEqual({ golden_path: 'oci://r/gp' });
     expect(startBody({ id: 'a', kind: 'service', name: 'a', start: { k: 'workload', workload: 'shop/Deployment/a' } })).toEqual({ workload: 'shop/Deployment/a' });
@@ -1280,5 +1277,34 @@ describe('RC08 golden-path expansion (V14)', () => {
     const k = codeOf('payments-http-service', changesOf(c, [], {}).now, f);
     expect(k.files.map((x) => x.name)).toContain('payments-http-service/pacto.yaml');
     expect(templateFiles(empty())).toEqual([]);
+  });
+  // audit r3 W18: the start carries the golden path's contract and its digest-pinned reference, read once; the generated
+  // contract keeps the template's interfaces and policies, comes first in Code, and the change is named as the service
+  it('expands the template with its pinned reference into one draft every surface reads (W18)', () => {
+    const c = empty(), ref = 'oci://reg.io/acme/http-service@sha256:' + 'a'.repeat(64);
+    const doc = { pactoVersion: '2.6', service: { name: 'http-service', version: '1.1.0', owner: { team: 'platform' }, summary: 'An HTTP API', template: { skeletons: [] } }, interfaces: [{ name: 'api', type: 'openapi', ref: 'interfaces/openapi.yaml' }], policies: [{ name: 'http-standards', ref: 'oci://r/platform-http-policy:1.0.1' }] };
+    addNode(c, { kind: 'service', name: 'refunds-api', owner: 'payments', start: { k: 'golden-path', ref, gp: 'http-service', doc }, ports: [] });
+    const f = templateFiles(c), d = load(f[0].text) as { service: Record<string, unknown>; interfaces: { name: string }[]; policies: { name: string }[] };
+    expect(d.service).toMatchObject({ name: 'refunds-api', owner: { team: 'payments' }, origin: ref });
+    expect(d.service.template, 'the template section stays with the golden path').toBeUndefined();
+    expect(d.interfaces.map((x) => x.name), 'the HTTP interface the card promises').toEqual(['api']);
+    expect(d.policies.map((x) => x.name), 'and its baseline policy').toEqual(['http-standards']);
+    const cs = changesOf(c, [], {}).now, k = codeOf('refunds-api', cs, f);
+    expect(cs[0].start).toEqual({ golden_path: ref });
+    expect(k.files[0].name, 'the generated contract first').toBe('refunds-api/pacto.yaml');
+    expect(k.files[1].name).toBe('01-service-refunds-api-from-a-golden-path.yaml') // numbered as plan-1, the order the commands plan it;
+    expect(k.files.some((x) => /^\d+-golden-path-/.test(x.name)), 'never a golden path named after the service').toBe(false);
+  });
+});
+
+// audit r3 W13 (RC25): Plan the upgrade's Change carries the package into the builder, which opens on it
+import { upgradeSaid } from './canvas.ts';
+describe('Plan the upgrade carries its intent (W13)', () => {
+  it('names the package, the fixing version and the advisory', () => {
+    expect(upgradeSaid('payments-reconciler', 'jsonkit', '1.9.4', 'CVE-2026-48213')).toBe('Plan the upgrade off jsonkit: bump jsonkit to 1.9.4 in payments-reconciler and rebuild, which fixes CVE-2026-48213; the next version you publish here carries it through the same gates.');
+    const vuln = Object.values(import.meta.glob('./ViewVuln.svelte', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>)[0];
+    const sb = Object.values(import.meta.glob('./ServiceBuilder.svelte', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>)[0];
+    expect(vuln).toMatch(/upgrade: fix \? `\$\{pkg\}@\$\{fix\}` : pkg, cve: id/);
+    expect(sb).toMatch(/qp\.get\('upgrade'\)/);
   });
 });

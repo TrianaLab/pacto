@@ -175,7 +175,8 @@ export const markOf = (g: string) => MARKS.find((m) => m.g === g);
 // reads whole instead of ending in an ellipsis. RC39 (unified audit round 2 V39a): a token never breaks mid-string: a
 // line holds whole tokens up to n (a single longer token stands whole, the plate widens), and what two lines cannot hold
 // folds into '…' after the last whole token, never 'fee-calcul'
-export const tokensOf = (s: string) => s.match(/[^-_./ ]+[-_./ ]*|[-_./ ]+/g) ?? [s];
+// audit r3 W31: a version (1.9.1, 1.9.0-preview.ab12) is one token, so no label breaks a version mid-number
+export const tokensOf = (s: string) => s.match(/\d+(?:\.\d+)+(?:-[0-9A-Za-z.]+)?[-_/ ]*|[^-_./ ]+[-_./ ]*|[-_./ ]+/g) ?? [s];
 export function plateLines(s: string, n = 22): [string] | [string, string] {
   if (s.length <= n) return [s];
   const t = tokensOf(s), fill = (from: number) => { let i = from, l = ''; while (i < t.length && (!l || (l + t[i]).trimEnd().length <= n)) l += t[i++]; return [l, i] as const; };
@@ -293,9 +294,11 @@ function probeOf(): typeof probe {
   if (typeof t.name.getComputedTextLength !== 'function') { svg.remove(); return null; }
   return (probe = t);
 }
-const tw = (s: string, k: Exclude<Probe, 'eng'>) => { if (!s) return 0; const p = probeOf(); if (!p) return measure.width(s, `${FONT[k]} system-ui`); p[k].textContent = s; return p[k].getComputedTextLength(); };
+// audit r3 W31: a probe that lays out nothing (a rule hid it) answers 0, never a width: the font estimate stands in, so no
+// label is laid out zero wide and drawn over its neighbour or cut
+const tw = (s: string, k: Exclude<Probe, 'eng'>) => { if (!s) return 0; const p = probeOf(); if (!p) return measure.width(s, `${FONT[k]} system-ui`); p[k].textContent = s; return p[k].getComputedTextLength() || measure.width(s, `${FONT[k]} system-ui`); };
 // a signpost's name as it draws (Plex Mono 500 at the label size); without layout, Plex Mono's advance (0.6em: 7.2px at 12px)
-const engW = (s: string) => { const p = probeOf(); if (!p) return s.length * 7.2; const t = p.eng; t.textContent = s; return t.getComputedTextLength(); };
+const engW = (s: string) => { const p = probeOf(); if (!p) return s.length * 7.2; const t = p.eng; t.textContent = s; return t.getComputedTextLength() || s.length * 7.2; };
 // a link to the page it is on does nothing: it is no hit target
 const away = (h?: string | null) => (h && (typeof location === 'undefined' || h !== location.hash) ? h : undefined);
 const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;

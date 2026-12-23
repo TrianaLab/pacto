@@ -127,7 +127,7 @@ func checkPreviewBoxes(t *testing.T, st *PreviewState) {
 	want := map[string]PreviewBox{
 		"orders":     {Service: "orders", Kind: BoxService, State: BoxUnknown},
 		"shop":       {Service: "shop", Kind: BoxService, State: BoxReady, Namespace: "shop"}, // where its status and logs are read (r5 C11)
-		"shop/web":   {Service: "shop", Configuration: "web", Kind: BoxOffering, State: BoxReady, URL: "https://shop.example.com/app"},
+		"shop/web":   {Service: "shop", Configuration: "web", Kind: BoxOffering, State: BoxReady, URL: "https://preview-ab12.shop.example.com/app"}, // its own host (audit r3 W07)
 		"shop/db":    {Service: "shop", Configuration: "db", Kind: BoxOffering, State: BoxFailed},
 		"shop/cache": {Service: "shop", Configuration: "cache", Kind: BoxOffering, State: BoxUnknown},
 	}
@@ -254,8 +254,12 @@ func TestPreviewHelpers(t *testing.T) {
 			t.Errorf("%s: %s", phase, got)
 		}
 	}
-	if b := offeringBox("shop", contract.Configuration{Name: "web", Values: map[string]any{"host": "a.example", "gateway": "edge"}}, ProvisioningStatus{Phase: "Ready", Stale: true}); b.State != BoxUnknown || b.URL != "http://a.example/" {
+	if b := offeringBox("shop", "", contract.Configuration{Name: "web", Values: map[string]any{"host": "a.example", "gateway": "edge"}}, ProvisioningStatus{Phase: "Ready", Stale: true}); b.State != BoxUnknown || b.URL != "https://a.example/" {
 		t.Errorf("stale route %+v", b)
+	}
+	// audit r3 W07 (RC17): a temporary environment's route answers at its own host, never another environment's
+	if u := PreviewRouteURL("preview-ab12", map[string]any{"host": "a.example", "visibility": "public"}); u != "http://preview-ab12.a.example/" {
+		t.Errorf("preview route %q", u)
 	}
 	// a certificate declares a host too, and it is no address of the app (unified audit U19)
 	if RouteURL(map[string]any{"host": "postgresql.example", "issuer": "internal-ca"}) != "" {
