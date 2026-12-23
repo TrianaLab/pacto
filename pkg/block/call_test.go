@@ -224,3 +224,18 @@ func TestNoNoteEchoesACredential(t *testing.T) {
 		}
 	}
 }
+
+// TestUnreadableRegistryNextKeepsTheCall (unified audit R4-37): a plan
+// refused RegistryUnreadable names the listing of the caller's own
+// registry and kind on the CLI and over MCP alike, never the placeholder
+// and never without the kind.
+func TestUnreadableRegistryNextKeepsTheCall(t *testing.T) {
+	c := Change{Kind: KindOffering, Name: "pg", Registry: "reg.io/acme"}
+	r := refusal.New(refusal.RegistryUnreadable, "reg.io/acme/pg", "reading reg.io/acme/pg: dial refused")
+	p := Plan{}
+	corrected(c, &p, r)
+	if !strings.HasPrefix(r.CLI, "pacto block list --registry reg.io/acme --kind offering") || r.MCP != `pacto_block_list {"kind":"offering","registry":"reg.io/acme"}` ||
+		strings.Contains(r.CLI+r.MCP, refusal.RegistryPlaceholder) {
+		t.Fatalf("%+v", r)
+	}
+}

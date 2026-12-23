@@ -488,6 +488,12 @@ func corrected(c Change, p *Plan, err error) {
 			r.CLI = strings.ReplaceAll(r.CLI, refusal.RegistryPlaceholder, c.Registry)
 			r.MCP = strings.ReplaceAll(r.MCP, refusal.RegistryPlaceholder, c.Registry)
 		}
+		if e, _ := refusal.Lookup(r.Code); r.Code == refusal.RegistryUnreadable && c.Registry != "" && r.MCP == strings.ReplaceAll(e.MCP, refusal.RegistryPlaceholder, c.Registry) {
+			// the listing of the caller's own registry and kind, the same on the
+			// CLI and over MCP, never the placeholder or a dropped --kind (unified audit R4-37)
+			r.CLI = "pacto block list --registry " + shellQuote(c.Registry) + " --kind " + string(c.Kind) + ", which reads the registry: check its address and your credentials, then plan again"
+			r.MCP = "pacto_block_list " + compactJSON(map[string]any{"registry": c.Registry, "kind": c.Kind})
+		}
 		if !correctable(r) {
 			return
 		}

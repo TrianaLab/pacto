@@ -37,8 +37,8 @@ type EditImpact struct {
 	Classification string `json:"classification"`
 	Gate           string `json:"gate"`
 	GateReason     string `json:"gateReason"`
-	// Affected counts the consumers the answer lists; Hidden counts those
-	// this viewer may not see.
+	// Affected counts the consumer services the answer lists, each once;
+	// Hidden counts those this viewer may not see.
 	Affected int `json:"affected"`
 	Hidden   int `json:"hidden,omitempty"`
 	// Owners are the owners of every consumer the answer lists.
@@ -136,7 +136,7 @@ func editImpact(r *impact.Result) *EditImpact {
 		Classification: r.Classification,
 		Gate:           r.Gate,
 		GateReason:     r.GateReason,
-		Affected:       len(r.Consumers),
+		Affected:       affectedServices(r.Consumers),
 		Hidden:         r.Hidden,
 		Owners:         bounded(r.Owners),
 		Templates:      bounded(r.Templates),
@@ -146,6 +146,17 @@ func editImpact(r *impact.Result) *EditImpact {
 		SnapshotID:     r.SnapshotID,
 		Limitations:    limits,
 	}
+}
+
+// affectedServices counts the services consumers names, each once: a
+// service several of whose revisions consume the edited one is one
+// affected service, never one per revision (unified audit R4-37).
+func affectedServices(consumers []impact.AffectedConsumer) int {
+	seen := map[string]bool{}
+	for _, c := range consumers {
+		seen[c.Service] = true
+	}
+	return len(seen)
 }
 
 // unverified is a copy of r that says why it cannot be trusted: a clear gate

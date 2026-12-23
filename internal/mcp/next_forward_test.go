@@ -8,6 +8,7 @@ import (
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/trianalab/pacto/v5/pkg/impact"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
@@ -65,5 +66,15 @@ func TestShapeRefusalNextRuns(t *testing.T) {
 	}
 	if res := blockCall(t, s, "pacto_block_plan", next); res.IsError {
 		t.Fatalf("the next step is refused again: %s", contentText(res))
+	}
+}
+
+// TestEditImpactCountsServices (unified audit R4-37): an edit's impact
+// counts consumer services, never revisions: two revisions of one service
+// are one affected service.
+func TestEditImpactCountsServices(t *testing.T) {
+	got := editImpact(&impact.Result{Consumers: []impact.AffectedConsumer{{Service: "orders"}, {Service: "orders"}, {Service: "billing"}}})
+	if got.Affected != 2 {
+		t.Fatalf("affected %d, want 2 services", got.Affected)
 	}
 }

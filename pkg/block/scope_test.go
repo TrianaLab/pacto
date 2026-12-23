@@ -1,9 +1,12 @@
 package block
 
 import (
+	"context"
+	"slices"
 	"testing"
 
 	"github.com/trianalab/pacto/v5/pkg/producer"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // TestEveryBindingPathChangesScope (unified audit RC62, property X4): every
@@ -92,5 +95,30 @@ func TestProducerScopeChanged(t *testing.T) {
 	}
 	if ProducerScopeChanged(producer.Doc{}, was) {
 		t.Error("a new producer changes no published scope")
+	}
+}
+
+// personPlanner plans with a code that needs a person and no note.
+type personPlanner struct{ fakePlanner }
+
+func (p *personPlanner) Plan(ctx context.Context, c Change) (Plan, error) {
+	out, err := p.fakePlanner.Plan(ctx, c)
+	out.NeedsPerson = []refusal.Code{refusal.SettingNeedsPerson}
+	return out, err
+}
+
+// TestEveryPersonCodeHasANote (unified audit R4-37): whichever planner
+// asks a person, every code of the plan's needsPerson has a note saying
+// why, so "the notes say where and why" never points at nothing.
+func TestEveryPersonCodeHasANote(t *testing.T) {
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindSettings: &personPlanner{}}})
+	p, _ := k.PlanChange(t.Context(), Change{Kind: KindSettings, Name: "settings", Edit: &Edit{Values: map[string]any{}}})
+	for _, code := range p.NeedsPerson {
+		if !slices.ContainsFunc(p.Notes, func(n Note) bool { return n.Code == code && n.Message != "" }) {
+			t.Errorf("%s needs a person with no note: %+v", code, p.Notes)
+		}
+	}
+	if len(p.NeedsPerson) == 0 {
+		t.Fatalf("the plan lost its person code: %+v", p)
 	}
 }

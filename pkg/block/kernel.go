@@ -588,6 +588,7 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 	if r, ok := refusal.As(err); ok {
 		*r = r.Redacted()
 	}
+	p.Notes = withPersonNotes(p.NeedsPerson, p.Notes, p.Detail)
 	for i, n := range p.Notes {
 		p.Notes[i] = Readable(n) // every note, refused plan or not, reads the same on every surface
 	}
@@ -599,6 +600,32 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 		p.Change = p.Change.Redacted()
 	}
 	return p, err
+}
+
+// withPersonNotes is notes with one note for every code of needsPerson
+// that none of them names, in the catalog's words: a plan never says a
+// person decides with no note saying why, whichever planner asked (unified
+// audit R4-37: SettingNeedsPerson cited notes the plan did not carry).
+func withPersonNotes(needsPerson []refusal.Code, notes []Note, detail any) []Note {
+	// a document plan names the paths only a person changes (detail.needsPerson)
+	var doc struct {
+		NeedsPerson []string `json:"needsPerson"`
+	}
+	if raw, err := json.Marshal(detail); err == nil {
+		_ = json.Unmarshal(raw, &doc) //nolint:errcheck // a detail with no such list names no path
+	}
+	for _, code := range needsPerson {
+		if slices.ContainsFunc(notes, func(n Note) bool { return n.Code == code }) {
+			continue
+		}
+		e, _ := refusal.Lookup(code)
+		n := Note{Code: code, Message: e.Meaning, Next: e.Next}
+		if len(doc.NeedsPerson) > 0 {
+			n.Path, n.Message = doc.NeedsPerson[0], "only a person changes "+strings.Join(doc.NeedsPerson, ", ")
+		}
+		notes = append(notes, n)
+	}
+	return notes
 }
 
 func (k *Kernel) planChange(ctx context.Context, c Change) (Plan, error) {

@@ -112,6 +112,7 @@ func TestStagePlanSaysWhatItDoesToAHandWrittenStage(t *testing.T) {
 		}
 		p, err := NewService(nil, nil).BlockKernel().PlanChange(WithBlockCaller(t.Context(), BlockCaller{Objects: dyn}),
 			block.Change{Kind: block.KindStage, Name: "payments-production", Edit: &block.Edit{Values: values}})
+		p.Notes = otherNotes(p)
 		if err != nil || len(p.Refusals) > 0 || len(p.Notes) != 1 {
 			t.Fatalf("%v %+v %+v", err, p.Refusals, p.Notes)
 		}

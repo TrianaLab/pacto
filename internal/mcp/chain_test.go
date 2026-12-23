@@ -35,7 +35,7 @@ func sampleImpact() *impact.Result {
 	return &impact.Result{
 		SnapshotID: "snap-1", AsOf: time.Date(2026, 11, 15, 9, 0, 0, 0, time.UTC),
 		Classification: "BREAKING", Gate: impact.GateBlocked, GateReason: "billing breaks",
-		Consumers:    []impact.AffectedConsumer{{}, {}},
+		Consumers:    []impact.AffectedConsumer{{Service: "billing"}, {Service: "reports"}},
 		Owners:       []string{"team/billing"},
 		Completeness: fleet.CompletenessPartial,
 		Limitations:  []fleet.Limitation{{Code: "SOURCE_STALE", Message: "k8s is stale"}},
