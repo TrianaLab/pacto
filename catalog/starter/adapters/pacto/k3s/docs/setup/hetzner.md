@@ -21,9 +21,9 @@ Commands read on 2026-12-20 from:
    hcloud context create pacto
    ```
 
-2. Create the Cloudflare tunnel in the Cloudflare dashboard: open Zero
-   Trust, then Networks, then Tunnels, and create a tunnel of type
-   Cloudflared named pacto. Add your domain as the public hostname, with the
+2. Create the Cloudflare tunnel in the Cloudflare dashboard: under Zero
+   Trust > Networks > Tunnels, create a tunnel of type Cloudflared named
+   pacto. Add your domain as the public hostname, with the
    service http://pacto-dashboard.pacto-operator-system.svc:3000, which
    also creates its DNS record. Copy the tunnel's token, then export it
    with the backup bucket's keys in the shell that runs the recipe.
