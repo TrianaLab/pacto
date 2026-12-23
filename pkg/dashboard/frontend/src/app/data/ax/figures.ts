@@ -37,3 +37,16 @@ export const registriesRead = <T extends { state: string }>(regs: Rows<T>) => co
 
 // clusterPending: a member cluster that waits for a person to approve it
 export const clusterPending = (c?: { state?: string } | null) => c?.state === 'pending';
+// liveChannel: a cluster or source that answers now
+export const liveChannel = (status?: string) => status === 'available';
+
+// The contract page's state words (R6-03 RC06, migrated off the facts allowlist in round 8): each from the one map of its
+// state, never a ternary in the view.
+// signatureTone: a signature verdict as its tone
+export const signatureTone = (status?: string) => (status === 'verified' ? 'ok' : status === 'unverified' ? 'err' : 'unknown');
+// envCheckWord: an environment's values check as its word
+export const envCheckWord = (status: string, findings: number) => (status === 'ok' ? 'valid' : status === 'err' ? plural(findings, 'finding') : status === 'warn' ? 'unverified' : 'skipped');
+// acceptanceTone: an acceptance record counts when verified or counted; an accepted break only when counted
+export const acceptanceTone = (state: string, breakOnly = false) => (state === 'counted' || (!breakOnly && state === 'verified') ? 'ok' : 'err');
+// checkStage: a validation stage's word and tone
+export const checkStage = (status: string) => (status === 'pass' ? { word: 'passed', tone: 'ok' } : status === 'skip' ? { word: 'skipped', tone: 'unknown' } : { word: 'failed', tone: 'err' });
