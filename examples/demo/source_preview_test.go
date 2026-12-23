@@ -13,6 +13,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
+	"github.com/trianalab/pacto/v5/pkg/evidence"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
@@ -255,5 +256,16 @@ func TestDemoPreviewWaitReadsNoClock(t *testing.T) {
 	d.Replaying(true)
 	if !d.isReplaying() || !(&demoFolder{replaying: d.isReplaying}).replayed() || (&demoFolder{}).replayed() {
 		t.Fatal("replaying not read")
+	}
+}
+
+// TestDemoPreviewMembersOncePerCluster (audit r3 W07): an extend republishes
+// the preview, so two revisions report its environment; the tab joins its
+// cluster once, and no source id repeats ("Duplicate source id").
+func TestDemoPreviewMembersOncePerCluster(t *testing.T) {
+	r := fleet.RawProvisioning{Name: fleet.EnvironmentUse, Environment: "preview-afcfc110", Cluster: &evidence.ProducedCluster{UID: previewClusterUID("preview-afcfc110")}}
+	got := demoPreviewMembers([]fleet.RawProvisioning{r, r}, nil)
+	if len(got) != 1 {
+		t.Fatalf("members = %d, want 1", len(got))
 	}
 }

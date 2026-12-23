@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -325,5 +326,33 @@ func TestPreviewStateOutlivesTheNextPublish(t *testing.T) {
 	gone := pvRev("solo", time.Hour, func(c *contract.Contract) { c.Service.Version = "1.0.0-preview.ab12.discarded"; c.Environments = nil })
 	if st, err := build(first, next, gone); err == nil && len(st.Refs) != 0 {
 		t.Fatalf("discarded: %+v", st)
+	}
+}
+
+// TestPreviewIsItsOwnRecord (audit r3 W07, RC17): through its lifecycle a
+// preview is its own record: PreviewState and the temporary environments
+// read it, and the service's deployments (where it runs) never list it, so
+// no page says the preview's version runs in an environment of the service.
+func TestPreviewIsItsOwnRecord(t *testing.T) {
+	q := pvFleet(t)
+	if _, err := q.PreviewState(pvEnv, fixedNow()); err != nil {
+		t.Fatalf("the preview reads as its own record: %v", err)
+	}
+	if !slices.ContainsFunc(q.TemporaryEnvironments(fixedNow()), func(e TemporaryEnvironment) bool { return e.Name == pvEnv }) {
+		t.Errorf("the temporary environments list no %s", pvEnv)
+	}
+	for _, svc := range []string{"shop", "orders"} {
+		d, err := q.EntityDetail(KindService, svc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, x := range d.Service.Deployments.Items {
+			if IsPreviewEnvironment(x.Environment) || strings.Contains(x.Key, pvEnv) {
+				t.Errorf("%s lists the preview as a deployment: %+v", svc, x)
+			}
+		}
+	}
+	if IsPreviewEnvironment("prod") || !IsPreviewEnvironment(pvEnv) {
+		t.Error("IsPreviewEnvironment")
 	}
 }

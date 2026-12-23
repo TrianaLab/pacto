@@ -75,10 +75,26 @@ const (
 	PreviewNotStartedMCP = "pacto_block_publish with preview answers the acceptCommand that starts it"
 )
 
+// IsPreviewEnvironment says env is a preview's temporary environment
+// (preview-<id>). Audit r3 W07 (RC17): a preview is its own record, read
+// through PreviewState with its own address, Secrets and end; it never
+// registers as a Stage, a ladder step or a deployment of the service.
+func IsPreviewEnvironment(env string) bool {
+	return strings.HasPrefix(env, block.PreviewEnvironmentPrefix)
+}
+
+// withoutPreviewTargets is targets without those running in a preview's
+// environment: a service's deployments list where it runs for real, so a
+// preview never reads as an environment that runs a version nobody
+// delivered.
+func withoutPreviewTargets(targets []*TargetRecord) []*TargetRecord {
+	return slices.DeleteFunc(slices.Clone(targets), func(t *TargetRecord) bool { return IsPreviewEnvironment(t.Environment) })
+}
+
 // PreviewState reads preview environment env at now: a NotFoundError when
 // env is no preview environment or nothing declares it or runs there.
 func (q *Query) PreviewState(env string, now time.Time) (*PreviewState, error) {
-	if !strings.HasPrefix(env, block.PreviewEnvironmentPrefix) {
+	if !IsPreviewEnvironment(env) {
 		return nil, &NotFoundError{Kind: string(KindEnvironment), ID: env}
 	}
 	d, _, err := q.environmentData(env)
