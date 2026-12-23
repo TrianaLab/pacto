@@ -24,7 +24,7 @@
   import ConnectionEnv from './ConnectionEnv.svelte';
   import Prereqs from '../../kit/Prereqs.svelte';
   import IsoStage from '../../iso/IsoStage.svelte';
-  import { tokensOf } from '../../iso/geo.ts';
+  import { tokensOf, markOf } from '../../iso/geo.ts';
   import IsoMini from '../../iso/IsoMini.svelte';
   import type { Scene, INode, IEdge, IsoEdit, St } from '../../iso/geo.ts';
   import CodeBtn from '../../kit/CodeBtn.svelte';
@@ -1450,6 +1450,8 @@
         <p data-cb-live>{#if selN.tmpl}It comes with the golden path {selN.tmpl}: nothing runs until you publish.{:else if selN.pub}{liveOf(selN) ? `${selN.name}: ${liveOf(selN)} in ${env}` : `${selN.name} is published; nothing runs it in ${env} yet.`}{:else}A draft: nothing runs until you publish.{/if}</p>
       {/if}
       <!-- the block's own code in the shared Code view (C12), then Remove, last in the tab order (M18) -->
+      <!-- audit r3 W32 (RC40): the ring on the selected block says what it is where it shows, from the one mark list -->
+      {#if can && !actor().agent}<p class="more" data-cb-ringhint>{markOf('◯')?.text}.</p>{/if}
       <p class="cb-blkacts"><CodeBtn code={blockCodeOf(c, selN, changeOf(selN), teamOf(selN))} />{#if can && me && selN.id !== me.id}<button type="button" class="btn sm" data-cb-moveto onclick={() => movePick(selN!.id)}>Move to…</button>{/if}{#if can && !selN.pub && !selN.tmpl}<button type="button" class="btn danger sm" data-cb-remove="1" onclick={() => removeBlock(selN)}>Remove</button>{:else if can && selN.pub && selN.id === me?.id && model?.version}<!-- cold test 17 C14: a published service keeps its Remove here, the service's own lifecycle action (the one list its page's More reads) --><DelMenu items={svcDelItems(scope, model.version, 0, [], undefined, model.revisions ?? 0).slice(0, 1).map((x) => ({ ...x, away: origin[1] }))} sm />{/if}</p>
     {:else}
       <!-- R18-50 (RC46): the pending next step of the published service, read from the attention store on every load (never

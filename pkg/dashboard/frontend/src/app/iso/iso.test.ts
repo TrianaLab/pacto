@@ -842,3 +842,15 @@ describe('label layout (W31)', () => {
     expect(src).toMatch(/few \? 0\.2 : 0\.5/);
   });
 });
+
+// audit r3 W32 (RC40) detector: a mark explains itself where it sits: the plate's short line is the state its glyph stands for
+import { klOf } from './scenes.ts';
+describe('marks explain themselves (W32)', () => {
+  it('a requester plate says its state beside its mark, never only its accepted range', () => {
+    expect(klOf('accepts ^16.0.0 · not compliant')).toBe('not compliant');
+    expect(klOf('offering')).toBe('offering');
+    const css = Object.values(import.meta.glob('../styles/views.css', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>)[0];
+    // the connect ring is no unexplained mark on every block: it shows only where it is pointed at or selected
+    expect(css).not.toMatch(/\.iso-port \{[^}]*opacity: \.9/);
+  });
+});
