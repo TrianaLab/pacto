@@ -15,7 +15,7 @@ afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.inner
 // a macrotask too: a publish loads the fresh sign-in (data/freshSignIn.ts) lazily first
 const settle = async () => { await new Promise((ok) => setTimeout(ok)); for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 const edit = createRawSnippet(() => ({ render: () => '<p class="the-form">form</p>' }));
-function put(o: { sentences: { text: string; remove?: () => void }[]; drawer?: boolean; version?: string; ver?: string; from?: import("./ChangeFlow.svelte").From; checks?: import("./ChangeFlow.svelte").Check[]; callers?: string[]; blocked?: string; notes?: string[]; after?: { text: string; href: string; act: string } | null; gateways?: { name: string; owner: string }[] }) {
+function put(o: { sentences: { text: string; remove?: () => void }[]; drawer?: boolean; version?: string; ver?: string; from?: import("./ChangeFlow.svelte").From; checks?: import("./ChangeFlow.svelte").Check[]; callers?: string[]; blocked?: string; notes?: string[]; after?: { text: string; href: string; act: string } | null; gateways?: { name: string; owner: string }[]; holds?: string; keep?: string }) {
   const flow = createBlockFlow(() => [{ kind: 'service', name: 'pay', edit: { 'service.owner.team': 'billing' } }]);
   const d = document.createElement('div'); document.body.append(d);
   apps.push(mount(ChangeFlow, { target: d, props: { flow, kind: 'service', name: 'pay', home: '#/services/pay', edit, ...o } }));
@@ -143,6 +143,15 @@ describe('ChangeFlow', () => {
     expect(document.querySelector('.drawer-bg'), 'its backdrop goes with it').toBeNull();
   });
 
+  // R6-12 (RC50): a change that holds services the plan names none of (a gate: every Stage on its ladder) says who it
+  // holds; Keep editing goes back to a wizard's own step when the form is a page of its own
+  it('R6-12: says who a gate holds and goes back to the form by its address', async () => {
+    vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'pay', declarations: 'x: 1\n', intentDigest: 'sha256:o' } as never);
+    const { q } = put({ sentences: [{ text: 'Gate window-into-prod' }], holds: 'It applies to 14 services on the main ladder: each of their Stages checks it.', keep: '#/x?step=2' });
+    q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
+    expect(q('[data-cf-impact]')!.textContent).toBe('It applies to 14 services on the main ladder: each of their Stages checks it.');
+    expect(q('a[data-cf-keep]')!.getAttribute('href')).toBe('#/x?step=2');
+  });
   it('C2: says what the change affects, that it is ready and why the version moves, in plain sentences', async () => {
     vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'pay', declarations: 'x: 1\n', intentDigest: 'sha256:o', grade: 'NON_BREAKING' } as never);
     const { q, d } = put({ sentences: [{ text: 'pay gets a postgresql database in test and prod' }], version: 'pay goes from 1.8.0 to 1.9.0: each publish is a new version, and what runs today keeps its version until it is delivered.' });

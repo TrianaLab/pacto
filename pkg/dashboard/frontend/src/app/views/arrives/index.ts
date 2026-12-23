@@ -16,11 +16,8 @@ import ViewSettings from './ViewSettings.svelte';
 import ViewVuln from './ViewVuln.svelte';
 import ViewRepo from './ViewRepo.svelte';
 import { page, type Route } from '../../router.ts';
-import { readInterfaces } from '../../data/api/canonical.ts';
+import { readInterfaces, readInbox, catalogWithFacts, offeringPage, goldenPathPage, myServices, goalOf, readMap, readBuildPage, readCreatePage, readRegistryPage, readSettingsPage, readVulnPage, readRepoPage } from '../../data/flows/reads.ts';
 import { soft } from '../../data/core.ts';
-import { api } from '../../../lib/api.ts';
-import { catalogWithFacts, offeringPage, goldenPathPage, myServices } from '../../data/api/offerings.ts';
-import { goalOf, readMap, readBuildPage, readCreatePage, readRegistryPage, readSettingsPage, readVulnPage, readRepoPage } from '../../data/api/arrives.ts';
 
 const build = (b?: string) => (r: Route) => r.seg[0] === 'build' && (b === undefined || r.seg[1] === b);
 export const SETTINGS_TABS = ['people', 'agents', 'connections', 'safety', 'advanced'];
@@ -34,7 +31,7 @@ export const pages = [
   page({ match: (r) => build('new')(r) && !!goalOf(r.query), view: CfView, load: readCreatePage }),
   page({ match: build('registry'), view: ViewRegistry, load: readRegistryPage }),
   page({ match: build('service'), view: ServiceBuilder, load: async (r) => ({ svc: nm(r) }) }),
-  page({ match: build('path'), view: BuildPath, load: async () => { const [map, c, inbox] = await Promise.all([readMap(), cat(), soft(api.deliveryInbox({}))]); return { map, cat: c, ladder: inbox?.ladder ?? null }; } }),
+  page({ match: build('path'), view: BuildPath, load: async () => { const [map, c, inbox] = await Promise.all([readMap(), cat(), soft(readInbox({}))]); return { map, cat: c, ladder: inbox?.ladder ?? null }; } }),
   page({ match: one('offer'), view: BuildOfferPage, load: async (r) => { const [p, map, mine] = await Promise.all([offeringPage(nm(r)), readMap(), myServices()]); return { page: p, map, mine, name: nm(r) }; } }),
   page({ match: one('golden-paths'), view: BuildGoldenPage, load: async (r) => { const [gp, map] = await Promise.all([goldenPathPage(nm(r)), readMap()]); return { gp, map, name: nm(r) }; } }),
   page({ match: build('catalog'), view: BuildCatalog, load: async () => { const [c, ifaces] = await Promise.all([cat(), readInterfaces()]); return { cat: c, ifaces }; } }),

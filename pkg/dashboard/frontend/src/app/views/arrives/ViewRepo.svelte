@@ -15,9 +15,8 @@
   import PagedList from '../../kit/PagedList.svelte';
   import { promptOf } from '../../kit/prompts.ts';
   import { plural, detailHref, q, asOfText, complianceTone, toneGlyph } from '../../kit/kit.ts';
-  import { callerWord, planWord, repoRows, badgeLine, CALLER_NEXT } from '../../data/api/arrives.ts';
+  import { callerWord, planWord, repoRows, badgeLine, CALLER_NEXT, type RepositoryEntityDetail } from '../../data/flows/reads.ts';
   import { CI_STEP, CI_STEP_SAID } from '../../kit/vocab.ts';
-  import type { RepositoryEntityDetail } from '../../../lib/api.ts';
   let { path, repo }: { path: string; repo: RepositoryEntityDetail | null } = $props();
   const key = $derived(repo?.entity.key ?? path);
   const name = $derived(key.split('/').slice(-1)[0] || key);

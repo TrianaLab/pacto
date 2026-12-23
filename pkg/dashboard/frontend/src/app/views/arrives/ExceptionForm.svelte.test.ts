@@ -53,3 +53,17 @@ it('R5-04: the result names the planned service after the list changes, and one 
   expect(document.querySelectorAll('[data-excrow]')).toHaveLength(1);
   expect(document.querySelector('[data-excrow]')!.textContent).toContain('pay 1.2.0, 1.1.0');
 });
+
+// R6-19 (RC05): a one-character reason is refused where it is typed, with the one wording every reason input reads; the
+// review names every revision the record covers (R6-12)
+it('R6-19: a reason too short to say why keeps Review off and says so at the field', () => {
+  app = mount(ExceptionForm, { target: document.body, props: { id: 'CVE-1', items: [item('pay'), { ...(item('pay') as object), revision: { key: 'pay@1.1.0', version: '1.1.0' } } as never], asOf: '2026-12-01T00:00:00Z' } });
+  flushSync();
+  const reason = document.querySelector<HTMLTextAreaElement>('[data-excreason]')!;
+  const rev = () => document.querySelector<HTMLButtonElement>('[data-cf-review]')!;
+  reason.value = 'x'; reason.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
+  expect(rev().disabled).toBe(true);
+  expect(document.querySelector('#exc-reason-e')!.textContent).toBe('Say why the vulnerability is accepted in a few words: at least 10 characters, this has 1.');
+  reason.value = 'not reachable from the API'; reason.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
+  expect(rev().disabled).toBe(false);
+});

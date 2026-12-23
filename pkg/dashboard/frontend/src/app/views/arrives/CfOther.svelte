@@ -6,7 +6,7 @@
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   import { proposalOf } from '../../kit/propose.ts';
   import { PLATFORM, actor } from '../../../lib/session.svelte.ts';
-  import { api } from '../../../lib/api.ts';
+  import { listBlocks, CF_STEPS, cfHref, cfDraftFor, slugName, type PlatformMap, toYaml } from '../../data/flows/reads.ts';
   // cfStep1..cfStep4 for agent access (#600, M12d): let agents act. Each step draws the fields over what Pacto reads (the
   // environments of the platform map) and Review and publish plans the draft through POST /api/block/plan as its block
   // kind, agent-access. The kernel answers each plan; a refusal is shown with its code, never as a success. Environments
@@ -14,9 +14,7 @@
   import AgentPrompt from '../../AgentPrompt.svelte';
   import { plural, localTime } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
-  import { CF_STEPS, cfHref, cfDraftFor, slugName, type PlatformMap } from '../../data/api/arrives.ts';
   import { AGENT_LEVELS, AGENT_TOOLS, type AgentLevel } from '../../kit/vocab.ts';
-  import { toYaml } from '../../data/api/delivery.ts';
   import type { CodeSpec, PromptSpec } from '../../ui.svelte.ts';
 
   // What the page's rail and Code show for this draft: CfView draws them beside the steps.
@@ -27,7 +25,7 @@
   // of the name this flow makes is added to, never replaced by a second document (R5-30, RC58)
   // ponytail: one page of 100 grants; page through them when an installation holds more
   let grants = $state<{ name: string; ids: string[]; tools: number; values: Record<string, unknown> }[]>([]);
-  void api.blockList({ kind: 'agent-access', pageSize: 100 }).then((l) => { grants = (l.blocks ?? []).map((b) => { const v = (b.values ?? {}) as { identities?: string[]; tools?: string[] }; return { name: b.name, ids: v.identities ?? [], tools: v.tools?.length ?? 0, values: (b.values ?? {}) as Record<string, unknown> }; }); }, () => {});
+  void listBlocks({ kind: 'agent-access', pageSize: 100 }).then((l) => { grants = (l.blocks ?? []).map((b) => { const v = (b.values ?? {}) as { identities?: string[]; tools?: string[] }; return { name: b.name, ids: v.identities ?? [], tools: v.tools?.length ?? 0, values: (b.values ?? {}) as Record<string, unknown> }; }); }, () => {});
 
   type Draft = { name: string; mode: string; envs: string[]; ids: string; edit: string };
   // the name starts as a suggestion that follows the level (agents-read-only, agents-propose), shown as the field's
@@ -55,6 +53,9 @@
   const href = (s: number) => cfHref(goal, s, d.edit ? { edit: d.edit, back: back === '#/build' ? '' : back } : {});
 
   const rungs = $derived(map?.rungs.map((r) => r.name) ?? []);
+  // R6-13 (RC64): one meaning for no environment chosen, said alike by the review, the side card and step 2: the grant
+  // leaves environments out, so it acts wherever its tools reach
+  const envSaid = $derived(d.envs.join(', ') || 'every environment its tools reach (none chosen)');
   const suggested = $derived(`agents-${d.mode === 'propose' ? 'propose' : 'read-only'}`);
   const nm = $derived(valueOr(d.name, suggested));
 
@@ -101,7 +102,7 @@
   const sentences = $derived([
     { text: same ? `Add ${added.join(', ') || 'no new identity'} to the agent access ${nm}, which already names ${plural(same.ids.length, 'identity', 'identities')}` : d.edit ? `Change the agent access ${nm}` : `Create the agent access ${nm}` },
     { text: `Level: ${AGENT_LEVELS[d.mode as AgentLevel]?.[0] ?? d.mode} (${AGENT_LEVELS[d.mode as AgentLevel]?.[1] ?? ''})` },
-    { text: `Environments: ${d.envs.join(', ') || 'none chosen, so every environment the tools reach'}` },
+    { text: `Environments: ${envSaid}` },
     { text: `Identities: ${ids.join(', ') || 'none yet'}` },
   ]);
   // the rail: what teams see, what Pacto creates, where it is available and the checks, as cfRail words them
@@ -120,8 +121,8 @@
       sum: `${nm} · ${bad ? `${bad} to do` : `✓ ${plural(checks.length, 'check')}`}`,
       sees: `Agents can ${d.mode === 'read' ? 'read services, impact and status' : 'draft and propose changes; people approve each one'}.`,
       createsHead: 'Pacto creates',
-      creates: [same ? `Adds to the agent access ${nm}` : `Agent access ${nm}`, `Acts in ${d.envs.join(', ') || 'no environment'}`, `${AGENT_LEVELS[d.mode as AgentLevel]?.[0] ?? d.mode}: ${AGENT_LEVELS[d.mode as AgentLevel]?.[1] ?? AGENT_LEVELS.read[1]}`],
-      avail: d.envs.join(', ') || 'No environment yet',
+      creates: [same ? `Adds to the agent access ${nm}` : `Agent access ${nm}`, `Acts in ${envSaid}`, `${AGENT_LEVELS[d.mode as AgentLevel]?.[0] ?? d.mode}: ${AGENT_LEVELS[d.mode as AgentLevel]?.[1] ?? AGENT_LEVELS.read[1]}`],
+      avail: envSaid,
       checks, errs: errs.filter((e) => tried[e.step] || touched[e.f]), spec: railSpec,
     };
   });
@@ -147,7 +148,7 @@
     <label class="fld"><span>Name</span><input data-cff="name" bind:value={d.name} placeholder={suggested} readonly={!!d.edit} oninput={() => (touched.name = true)} autocomplete="off" spellcheck="false" aria-describedby="cf-e-name cf-h-name" aria-invalid={fe('name') ? 'true' : undefined}><small id="cf-h-name">How the grant reads in Settings › Agents. Left empty it is {suggested}{grants.some((g) => g.name === suggested) ? `, which exists already: this adds to it` : ''}.</small></label>{@render ferr('name')}
 {:else if step === 2}
     <h2 id="cf-h" tabindex="-1">Limit it</h2>
-    <fieldset class="fld"><legend>Environments it may act in</legend>{#each rungs as r (r)}<label class="chk"><input type="checkbox" data-cfagenv={r} checked={d.envs.includes(r)} onchange={(e) => (d.envs = e.currentTarget.checked ? [...d.envs, r] : d.envs.filter((x) => x !== r))}> {r}</label>{:else}<p class="more">{map ? 'No environment yet.' : 'Pacto could not read the environments: unknown, not none.'}</p>{/each}<small>From the platform map; production is off unless you turn it on</small></fieldset>
+    <fieldset class="fld"><legend>Environments it may act in</legend>{#each rungs as r (r)}<label class="chk"><input type="checkbox" data-cfagenv={r} checked={d.envs.includes(r)} onchange={(e) => (d.envs = e.currentTarget.checked ? [...d.envs, r] : d.envs.filter((x) => x !== r))}> {r}</label>{:else}<p class="more">{map ? 'No environment yet.' : 'Pacto could not read the environments: unknown, not none.'}</p>{/each}<small>From the platform map. With none chosen it acts in every environment its tools reach; choose some to limit it</small></fieldset>
 {:else if step === 3}
     <h2 id="cf-h" tabindex="-1">Who may connect</h2><label class="fld"><span>Agent identities</span><input data-cff="ids" bind:value={d.ids} oninput={() => (touched.ids = true)} placeholder="system:serviceaccount:agents:reviewer" autocomplete="off" spellcheck="false" aria-describedby="cf-e-ids"><small>The name an agent signs in as, exactly as your sign-in provider (the OIDC issuer Pacto trusts) writes it in the token's subject: a Kubernetes service account reads system:serviceaccount:&lt;namespace&gt;:&lt;name&gt;. Separate several with commas. An agent acting for a person still gets only these tools. <a href="https://pacto.run/latest/mcp-integration/#pick-what-the-agent-may-do" target="_blank" rel="noopener" data-cf-agent-docs>How agent access works</a></small></label>{@render ferr('ids')}
     <!-- R4-34 (RC58): an identity another agent access already names is flagged here, before Review -->

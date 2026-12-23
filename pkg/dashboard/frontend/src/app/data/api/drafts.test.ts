@@ -34,7 +34,7 @@ describe('agent drafts in Needs you', () => {
   it('links each draft to the page that owns its kind and lists it there, never a page without it (#600 M15l P10)', async () => {
     const { draftHref, draftKindsAt } = await import('./drafts.ts');
     expect(draftHref({ kind: 'settings', name: 'pacto-settings' })).toBe('#/settings');
-    expect(draftHref({ kind: 'agent-access', name: 'reviewers' })).toBe('#/settings?open=set-agents');
+    expect(draftHref({ kind: 'agent-access', name: 'reviewers' })).toBe('#/settings/agents');
     expect(draftHref({ kind: 'source', name: 'argo' })).toBe('#/sources');
     expect(draftHref({ kind: 'policy', name: 'prod-gate' })).toBe('#/build');
     expect(draftHref({ kind: 'golden-path', name: 'web' })).toBe('#/build/golden-paths/web');
@@ -48,7 +48,8 @@ describe('agent drafts in Needs you', () => {
     // R6-10: a gate edit is never "New ladder platform-map": the platform map is one, and the gate is named
     expect(draftTitle({ kind: 'ladder', name: 'platform-map', fields: ['values.ladders'] })).toBe('Change the platform map');
     expect(draftTitle({ kind: 'ladder', name: 'platform-map', fields: ['values.ladders.default.gates'] })).toBe('Change the gates of the platform map');
-    expect(draftKindsAt('#/settings').sort()).toEqual(['agent-access', 'settings']);
+    expect(draftKindsAt('#/settings')).toEqual(['settings']);
+    expect(draftKindsAt('#/settings/agents'), 'R6-40: agent access drafts on the Agents tab only').toEqual(['agent-access']);
     expect(draftKindsAt('#/sources')).toEqual(['source']);
     expect(draftKindsAt('#/build')).toEqual([]);
   });

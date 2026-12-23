@@ -22,16 +22,16 @@ const OPS: Record<string, 'publish' | string> = {
 };
 const REGISTRY = [...src('data/write.ts').slice(src('data/write.ts').indexOf('export const WRITE = {')).split('export const READ_ONLY')[0].matchAll(/^ {2}(\w+): \{/gm)].map((m) => m[1]);
 const PUB = Object.keys(OPS).filter((k) => OPS[k] === 'publish');
-const PUBLISHES = new RegExp(`(write|send)\\('(${PUB.join('|')})'|createBlockFlow\\(`);
+const PUBLISHES = new RegExp(`(write|send)\\('(${PUB.join('|')})'|create(Block|Declare)Flow\\(`);
 // a flow built only to check a draft as it is typed (Build > Advanced's code view: the unsaved changes bar publishes it)
 // is no publish site: it never calls publish and draws no review of its own
 const publishes = (t: string) => PUBLISHES.test(t) && (/(write|send)\('/.test(t) || /\.publish\(|<ChangeFlow/.test(t));
 // the mechanisms themselves: the one write path, the flow, the ordered publish, the proposal and the action registry's plans
-const MECHANISM = ['kit/propose.ts', 'data/blockSet.ts', 'data/blockFlow.svelte.ts', 'data/api/drafts.ts', 'data/api/arrives.ts', 'data/api/home.ts'];
+const MECHANISM = ['kit/propose.ts', 'data/flows/declareFlow.svelte.ts', 'data/blockSet.ts', 'data/blockFlow.svelte.ts', 'data/api/drafts.ts', 'data/api/arrives.ts', 'data/api/home.ts'];
 // views that still publish through a flow of their own (open R5-04 instances), each with the lane that moves it onto
 // ChangeFlow against this test: drop the entry once it renders <ChangeFlow>
 const TO_MOVE: Record<string, string> = {
-  'kit/Declare.svelte': 'builder (the one declare flow)', 'kit/DelMenu.svelte': 'sources (removals)',
+  'kit/DelMenu.svelte': 'sources (removals)',
   'views/arrives/ImplEdit.svelte': 'builder', 'views/arrives/Bundled.svelte': 'builder', 'views/ops/Producers.svelte': 'sources',
 };
 
@@ -60,8 +60,7 @@ describe('P6: every publish opens ChangeFlow (RC50)', () => {
   // outside the mechanisms names it in the same file
   it('every direct write of a publishing operation asks for a fresh sign-in', () => {
     const direct = files(APP).map((f) => relative(APP, f).split('\\').join('/')).filter((r) => !MECHANISM.includes(r) && new RegExp(`(write|send)\\('(${PUB.join('|')})'`).test(src(r)));
-    // kit/Declare.svelte signs through its own login round trip (signedWrite) until lane builder moves it onto ChangeFlow
-    expect(direct.filter((r) => !(r === 'kit/Declare.svelte' && r in TO_MOVE) && !/freshSignIn|publishSigned|part of the Review and publish that just asked for the fresh sign-in/.test(src(r)))).toEqual([]);
+    expect(direct.filter((r) => !/freshSignIn|publishSigned|part of the Review and publish that just asked for the fresh sign-in/.test(src(r)))).toEqual([]);
   });
   // the result names exactly the object the change planned: ChangeFlow reads the name from the planned change at the
   // moment Publish is pressed, never from the page after it reads again (R5-04: an exception's result named the next service)
@@ -70,5 +69,30 @@ describe('P6: every publish opens ChangeFlow (RC50)', () => {
     expect(cf).toMatch(/const press = \(\) => \{ at = \{ name: \(flow\.plans\[0\]\?\.c/);
     expect(cf).toMatch(/Open \{rName\}/);
     expect(cf).not.toMatch(/Open \{name\}/);
+  });
+  // R6-12 (RC50), the property: each publishing operation of the registry, one by one, is written only by a mechanism (the
+  // one write path's flows) or by a view that renders ChangeFlow; and each flow publishes exactly the change it planned
+  // (every planned field, a declaration's owner, version and accepted fields included), never the fields read again after
+  it.each(PUB)('%s is written only through a ChangeFlow flow', (op) => {
+    const sites = files(APP).map((f) => relative(APP, f).split('\\').join('/')).filter((r) => new RegExp(`(write|send)\\('${op}'`).test(src(r)));
+    expect(sites.filter((r) => !MECHANISM.includes(r) && !(r in TO_MOVE) && !src(r).includes('<ChangeFlow')), `${op}: write it through kit/ChangeFlow.svelte`).toEqual([]);
+  });
+  // R6-25 (RC09), the property: every declare door (Accept, Describe it in a contract, an XRD's accept, the palette) opens
+  // one declare flow: a service's goes to the builder's declare mode through the one door (kit/doors.ts declareDoor), any
+  // other kind to kit/Declare.svelte, which plans and publishes through data/flows/declareFlow; no page plans or writes a
+  // declaration itself (reads of the proposed contract only: data/api/entity.ts and data/api/build.ts)
+  it('every declare door opens the one declare flow', () => {
+    const all = files(APP).map((f) => relative(APP, f).split('\\').join('/')).filter((r) => !/\.test\.ts$/.test(r));
+    const READS = ['data/api/entity.ts', 'data/api/build.ts', 'data/flows/declareFlow.svelte.ts', 'data/write.ts', 'data/draftStore.ts'];
+    expect(all.filter((r) => /\bfleetDeclare(Accept)?\b/.test(src(r)) && !READS.includes(r))).toEqual([]);
+    expect(all.filter((r) => /declare: '1'/.test(src(r)) && r !== 'kit/doors.ts')).toEqual([]);
+    expect(src('kit/Declare.svelte')).toMatch(/kind === 'service' && !fromDraft && !supersedes\) \{ location\.hash = declareDoor\(name\)/);
+  });
+  it('each flow publishes the body it planned', () => {
+    expect(src('data/flows/declareFlow.svelte.ts')).toMatch(/write\('fleetDeclareAccept', \{ \.\.\.planned, intentDigest, mode \}\)/);
+    expect(src('data/blockFlow.svelte.ts')).toMatch(/write\('blockPublish', \{ \.\.\.p\.c, intentDigest: p\.plan!\.intentDigest! \}\)/);
+    // a declare door draws its fields inside ChangeFlow: no modal, verb or done state of its own
+    expect(src('kit/Declare.svelte')).toMatch(/<ChangeFlow \{flow\}/);
+    expect(src('kit/Declare.svelte')).not.toMatch(/data-declare-go|data-declare-done|runSignedWrite/);
   });
 });

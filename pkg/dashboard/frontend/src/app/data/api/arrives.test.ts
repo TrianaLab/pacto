@@ -266,6 +266,20 @@ describe('the arrives-with routes (M10)', () => {
     unmount(two);
   });
 
+  // R6-34 (RC58): with a grant of a level published, its button adds the agent to that grant (Who may connect), never a
+  // second grant of the same level through the whole wizard; a level with none starts the wizard at that level
+  it('R6-34: Give an agent read-only access adds to the read-only grant that exists', () => {
+    (sessionStorage.clear(), localStorage.clear());
+    const agents = [{ kind: 'agent-access', name: 'agents-read-only', ref: 'reg/x:1@sha256:cc', signer: 'oidc:alice', values: { identities: ['sa:agents:a'], tools: ['pacto_block_list'], namespaces: ['*'] } }];
+    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings/agents'), inst: null, audit: null, clusters: null, decl: { ...declOf(true), agents } } }); flushSync();
+    const ro = document.body.querySelector<HTMLButtonElement>('[data-add-agent="read"]')!;
+    expect(ro.getAttribute('data-add-to')).toBe('agents-read-only');
+    expect(document.body.querySelector('a[data-add-agent="propose"]'), 'no propose grant yet: the wizard at that level').not.toBeNull();
+    ro.click();
+    expect(location.hash).toBe('#/build/new?goal=agent&step=3&edit=agents-read-only&back=%23%2Fsettings%2Fagents');
+    unmount(app);
+  });
+
   it('keeps the agent flow\'s Continue disabled with its reason until the step passes (path coverage, root cause 2)', () => {
     drafts.save('wizard', 'agent', { name: 'reviewers', mode: 'read', ids: '', envs: [] });
     const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=agent&step=3'), map: null, clusters: null } }); flushSync();
@@ -302,7 +316,9 @@ describe('the arrives-with routes (M10)', () => {
     }
     session.data = null;
     const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings/agents'), inst: null, audit: null, clusters: null, decl: { ...declOf(true), agents } } }); flushSync();
-    expect(document.body.querySelector('[data-add-agent="read"]')!.getAttribute('href')).toContain('mode=read');
+    // R6-34: reviewers is a read-only grant, so read-only access adds to it; no propose grant, so that one starts the wizard
+    expect(document.body.querySelector('[data-add-agent="read"]')!.getAttribute('data-add-to')).toBe('reviewers');
+    expect(document.body.querySelector('[data-add-agent="propose"]')!.getAttribute('href')).toContain('mode=propose');
     unmount(app); document.body.innerHTML = '';
     const flow = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=agent&step=1'), map: null, clusters: null } }); flushSync();
     expect([...document.body.querySelectorAll('.crumb a, nav[aria-label="Breadcrumb"] a')].map((a) => a.textContent)).toEqual(['Settings', 'Agents']);

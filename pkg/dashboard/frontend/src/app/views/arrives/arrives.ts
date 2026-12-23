@@ -26,6 +26,8 @@ export function cfCollected(d: CfDraft, o: { adapterLabel?: (ref: string) => str
   if (p?.src === 'iface') {
     at('Interface', d.ifaceRef || p.id, '', p.title);
     for (const [e, ref] of Object.entries(d.adapters ?? {})) if (ref) at(e ? `Adapter in ${e}` : 'Adapter in every environment', ref, '', o.adapterLabel?.(ref) || ref);
+    // R6-14: each value the adapter needs from the platform, as the planned change carries it (adapterValues.<field>)
+    for (const [f, v] of Object.entries(d.adapterValues ?? {})) { let x: unknown = v; try { x = JSON.parse(v); } catch { /* as typed */ } const said = Array.isArray(x) ? x.join(', ') : String(x); at(f.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase()), Array.isArray(x) ? String(x[0] ?? '') : said, '', said); }
   } else if (p?.src === 'starter') at('Starter', p.id, 'the starter catalog Pacto ships: planning copies it into your registry');
   else if (p?.src === 'run') at('Release', p.id, '', `${p.id} (${p.tag})`);
   else if (p && d.goal === 'golden-path') at('Template', String((p.start as { inferred?: string }).inferred ?? p.id), 'your portal, such as Backstage: the golden path holds its contract only, and the portal keeps the template\'s steps and files', p.title);

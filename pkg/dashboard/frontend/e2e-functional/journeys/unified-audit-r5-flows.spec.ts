@@ -59,7 +59,7 @@ test.describe('UC-CONNECT-SOURCE', () => {
     const next = view(page).locator('.flow-nav [data-next]');
     await expect(next).toHaveAttribute('href', /ep=https%3A%2F%2Fargocd\.acme\.example/);
     await next.click();
-    await expect(view(page).locator('[data-src-chosen]')).toContainText('https://argocd.acme.example');
+    await expect(view(page).locator('.cf-sents')).toContainText('https://argocd.acme.example');
   });
 });
 

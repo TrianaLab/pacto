@@ -61,3 +61,16 @@ it('W05: a name arriving by a hash change replaces the typed one', () => {
   flushSync();
   expect(document.querySelector<HTMLInputElement>('[data-f="nm"]')!.value).toBe('from-link');
 });
+
+// R6-27 (RC37): a cluster already in the fleet is not offered its install again; typing its name says it is in the fleet
+it('R6-27: an installed member draws no install command, and its name typed again is flagged', () => {
+  session.loaded = true;
+  app = mount(ViewAddCluster, { target: document.body, props: { src: srcOf([{ uid: 'u-1', name: 'ap-dev', state: 'pending', keyID: 'abc' }]), install: { argocd: null, flux: null }, route: at('#/sources/add-cluster?cl=ap-dev') } });
+  flushSync();
+  expect(document.querySelector<HTMLInputElement>('[data-f="nm"]')!.value).toBe('');
+  expect(document.querySelector('[data-install-cmd]')).toBeNull();
+  const inp = document.querySelector<HTMLInputElement>('[data-f="nm"]')!;
+  inp.value = 'ap-dev'; inp.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
+  expect(document.querySelector('[data-install-cmd]')).toBeNull();
+  expect(document.body.textContent).toContain('ap-dev is already in the fleet');
+});

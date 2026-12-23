@@ -89,7 +89,7 @@ export type CfPick = { src: 'found' | 'run' | 'own' | 'starter' | 'iface'; id: s
 // From an interface (#600 M16 phase 13b-2): ifaceRef is the interface the offering implements, pinned by digest, and
 // adapters the adapter each environment binds ('' every environment, then one per environment that overrides it)
 // avail: the environments step 3 made it available in, kept in the platform map draft and mirrored here for the review
-export type CfDraft = { goal: string; tab: 'found' | 'starter' | 'own' | 'iface'; pick: CfPick | null; name: string; version: string; owner: string; ownRef: string; ownMode?: '' | 'have' | 'build'; tried?: Record<number, boolean>; ifaceRef?: string; adapters?: Record<string, string>; avail?: string[] };
+export type CfDraft = { goal: string; tab: 'found' | 'starter' | 'own' | 'iface'; pick: CfPick | null; name: string; version: string; owner: string; ownRef: string; ownMode?: '' | 'have' | 'build'; tried?: Record<number, boolean>; ifaceRef?: string; adapters?: Record<string, string>; avail?: string[]; adapterValues?: Record<string, string> };
 // A unit that runs and nobody declared: an inferred service's group, as the cluster groups its workloads. kind says how
 // Pacto wraps it (a Helm release, or the objects of a labelled group); found marks the units Found in your clusters lists.
 export type Release = { cluster: string; ns: string; name: string; kind: 'helm' | 'objects'; found: boolean };
@@ -237,7 +237,10 @@ export function cfStepOf(path = ''): { step: number; f: string } {
 export function cfChange(d: CfDraft) {
   const base = { kind: cfKind(d.goal), name: d.name, version: d.version, ...(d.owner ? { owner: d.owner } : {}) };
   // From an interface: the offering's binding, the same edit paths pacto block plan --implements --set takes
-  if (d.pick?.src === 'iface') return { ...base, edit: { implements: d.ifaceRef ?? '', ...Object.fromEntries(Object.entries(d.adapters ?? {}).filter(([, r]) => r).map(([e, r]) => (e ? [`adapters.${e}.ref`, r] : ['adapter', r]))) } };
+  // R6-14 (RC67): the adapter's platform-owned values the wizard asked for, each at adapterValues.<field>, kept as JSON
+  // typed by the adapter's schema (a list an array, a number a number), so the plan reads them as the adapter declares
+  const av = Object.fromEntries(Object.entries(d.adapterValues ?? {}).map(([f, v]) => { try { return [`adapterValues.${f}`, JSON.parse(v) as unknown]; } catch { return [`adapterValues.${f}`, v]; } }));
+  if (d.pick?.src === 'iface') return { ...base, edit: { implements: d.ifaceRef ?? '', ...Object.fromEntries(Object.entries(d.adapters ?? {}).filter(([, r]) => r).map(([e, r]) => (e ? [`adapters.${e}.ref`, r] : ['adapter', r]))), ...av } };
   return { ...base, start: d.pick?.start ?? {} };
 }
 // The draft as declarations for the Code view: the plan's own once Pacto planned it, the change it sends until then.

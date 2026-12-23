@@ -35,9 +35,9 @@ let decisions = 0; const D = async (f) => { decisions++; await f(); await p.wait
 await fresh('#/build/offer/s3-bucket?accept=1'); await p.waitForSelector('#dlg-root [data-declf="version"]', { timeout: 15000 }).catch(() => {});
 { const dlg = p.locator('#dlg-root'); const ver = await dlg.locator('[data-declf="version"]').inputValue().catch(() => '');
   if (!(await dlg.locator('[data-declf="owner"]').inputValue().catch(() => ''))) await D(() => dlg.locator('[data-declf="owner"]').fill('payments'));
-  await D(() => dlg.locator('[data-declare-plan]').click()); await dlg.locator('[data-declare-go]').waitFor({ timeout: 15000 }).catch(() => {});
+  await D(() => dlg.locator('[data-cf-review]').click()); await dlg.locator('[data-cf-publish]').waitFor({ timeout: 15000 }).catch(() => {});
   const planT = await dlg.locator('.rows').innerText().catch(() => '');
-  await D(() => dlg.locator('[data-declare-go]').click());
+  await D(() => dlg.locator('[data-cf-publish]').click());
   const s = p.locator('#pacto-signin'); if (await s.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) await D(() => s.getByRole('button', { name: /^Sign in again/ }).click());
   await p.waitForFunction(() => /signed by you|Saved /.test(document.body.innerText), null, { timeout: 15000 }).catch(() => {});
   const doneT = await p.locator('#dlg-root [role=status]').innerText().catch(() => '');

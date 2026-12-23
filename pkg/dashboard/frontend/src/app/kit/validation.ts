@@ -39,6 +39,21 @@ export function dateWhy(v: string, o: { future?: boolean; today?: string } = {})
   if (o.future && t <= (o.today ?? new Date().toISOString().slice(0, 10))) return 'Choose a date after today.';
   return '';
 }
+// R6-19 (RC05): a reason a record keeps (an exception, a rejection, a withdrawal) says why in words: one wording and one
+// minimum for every reason input, so a one-character reason is refused where it is typed, never recorded
+export const REASON_MIN = 10;
+export function reasonWhy(v: string, ask = 'Say why'): string {
+  const t = v.trim();
+  if (!t) return `${ask}.`;
+  return t.length < REASON_MIN ? `${ask} in a few words: at least ${REASON_MIN} characters, this has ${t.length}.` : '';
+}
+// pickedDateWhy: a date from a native date picker (its value is YYYY-MM-DD whatever the picker shows), so the message
+// names the picker, never a format the person never typed
+export function pickedDateWhy(v: string, o: { future?: boolean; today?: string } = {}): string {
+  if (!v.trim()) return 'Pick a date.';
+  const w = dateWhy(v, o);
+  return w.startsWith('Use YYYY-MM-DD') ? 'Pick a date from the calendar.' : w;
+}
 // shown: a message a field shows while the person types only once they left the field or tried the action (no "No team is
 // called bil" mid-word); the action's enabled state reads the result at once either way
 export const shown = (why: string, f: { touched?: boolean; tried?: boolean }) => (f.touched || f.tried ? why : '');
