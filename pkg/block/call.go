@@ -161,13 +161,9 @@ func setAt(at *any, steps []string, v any) bool {
 		node[steps[0]] = next
 		return true
 	case nil:
-		m := map[string]any{}
 		var next any
-		if !setAt(&next, steps[1:], v) {
-			return false
-		}
-		m[steps[0]] = next
-		*at = m
+		setAt(&next, steps[1:], v) // a nil node takes any steps: each one is a new object
+		*at = map[string]any{steps[0]: next}
 		return true
 	}
 	return false

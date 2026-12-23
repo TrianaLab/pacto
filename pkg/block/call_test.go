@@ -48,3 +48,112 @@ func TestCorrectedCallFixesTheCallersOwnValue(t *testing.T) {
 		t.Errorf("%s", got.MCP)
 	}
 }
+
+// TestCallOfStart: every start reads as the --start flag pacto block plan
+// takes and the start argument pacto_block_plan takes, references as
+// strings, the skeleton as the language and without as repeated flags.
+func TestCallOfStart(t *testing.T) {
+	w := "deploy/api"
+	ref := &Ref{Repo: "r/x", Version: "1.0.0"}
+	for name, tc := range map[string]struct {
+		start   Start
+		cli     string
+		mcpPart string
+	}{
+		"scratch":        {Start{Scratch: &Scratch{Dir: "svc"}, Skeleton: "go", Without: []string{"db", "queue"}}, "--start scratch:svc --language go --without db --without queue", `"language":"go","name":"n","start":{"scratch":{"dir":"svc"}}`},
+		"scratch no dir": {Start{Scratch: &Scratch{}}, "--start scratch", `"start":{"scratch":{}}`},
+		"workload":       {Start{Workload: &w}, "--start workload:deploy/api", `"start":{"workload":"deploy/api"}`},
+		"inferred":       {Start{Inferred: ref}, "--start inferred:r/x:1.0.0", `"start":{"inferred":"r/x:1.0.0"}`},
+		"golden path":    {Start{GoldenPath: ref, Variables: map[string]any{"a": 1}}, "--start golden-path:r/x:1.0.0", `"start":{"golden_path":"r/x:1.0.0"}`},
+		"catalog":        {Start{Catalog: ref}, "--start catalog:r/x:1.0.0", `"start":{"catalog":"r/x:1.0.0"}`},
+		"import":         {Start{Import: ref}, "--start import:r/x:1.0.0", `"start":{"import":"r/x:1.0.0"}`},
+		"external":       {Start{External: &ExternalRef{Identity: "stripe", Offering: "payments"}}, "--start external:stripe --offering payments", `"start":{"external":{"identity":"stripe","offering":"payments"}}`},
+		"upgrade origin": {Start{UpgradeOrigin: ref}, "--start upgrade-origin:r/x:1.0.0", `"start":{"upgradeOrigin":"r/x:1.0.0"}`},
+		"revision":       {Start{Revision: &Ref{Repo: "r/x", Digest: "sha256:1"}}, "--start revision:sha256:1", `"start":{"revision":"r/x@sha256:1"}`},
+		"adopt live":     {Start{AdoptLive: true}, "--start adopt-live", `"start":{"adoptLive":true}`},
+		"wrap":           {Start{Wrap: &WrapSource{Kind: "helm"}}, "--start 'wrap:<file>'", `"start":{"wrap":{"kind":"helm"}}`},
+	} {
+		s := tc.start
+		got := CallOf(Change{Kind: KindService, Name: "n", Start: &s}, nil)
+		if !strings.HasPrefix(got.CLI, "pacto block plan service/n "+tc.cli) || !strings.Contains(got.MCP, tc.mcpPart) || strings.Contains(got.MCP, "variables") {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+	// A start that does not marshal is left out of the call, never a broken one.
+	got := CallOf(Change{Kind: KindService, Name: "n", Start: &Start{GoldenPath: ref, Variables: map[string]any{"f": func() {}}}}, nil)
+	if strings.Contains(got.MCP, "start") || !strings.Contains(got.CLI, "--start golden-path:r/x:1.0.0") {
+		t.Errorf("an unmarshalable start: %+v", got)
+	}
+}
+
+// TestCallOfEdit: every part of an edit reads as its flag and argument:
+// the block, values, an environment's values, attaches, implements, the
+// set paths and the resets (a reset alone still sends edit).
+func TestCallOfEdit(t *testing.T) {
+	c := Change{Kind: KindOffering, Name: "pg", Edit: &Edit{Block: &Ref{Repo: "r/pg", Version: "1.0.0"}, Values: map[string]any{"a": 1},
+		Environments: map[string]map[string]any{"prod": {"x": 1}},
+		Set:          map[string]any{AttachPath: []any{map[string]any{"attachable": "cert", "target": "route"}}, "implements": "r/i:1.0.0", "k": "v"},
+		Reset:        []string{"old"}}}
+	got := CallOf(c, nil)
+	for _, want := range []string{"--block r/pg:1.0.0", `--values-json '{"a":1}'`, `--environment-values 'prod=<file of {"x":1}>'`, "--attach cert=route",
+		"--implements r/i:1.0.0", "--set k=v", "--reset old"} {
+		if !strings.Contains(got.CLI, want) {
+			t.Errorf("CLI lacks %s: %s", want, got.CLI)
+		}
+	}
+	for _, want := range []string{`"block":"r/pg:1.0.0"`, `"values":{"a":1}`, `"environments":{"prod":{"x":1}}`, `"reset":["old"]`, `"k":"v"`} {
+		if !strings.Contains(got.MCP, want) {
+			t.Errorf("MCP lacks %s: %s", want, got.MCP)
+		}
+	}
+	if got := CallOf(Change{Kind: KindOffering, Name: "pg", Edit: &Edit{Reset: []string{"old"}}}, nil); !strings.Contains(got.MCP, `"edit":{"reset":["old"]}`) {
+		t.Errorf("a reset alone: %s", got.MCP)
+	}
+}
+
+// TestCallOfSetsEachPathWhereTheCallerGaveIt: owner, version and registry
+// set the change's own fields; values.<field> its values (in place, the
+// caller's own untouched); environments.<env>.<field> a declared
+// environment's values; any other path the edit's set, inside the value
+// that holds it when the path reaches into it, beside it when it does not.
+func TestCallOfSetsEachPathWhereTheCallerGaveIt(t *testing.T) {
+	got := CallOf(Change{Kind: KindService, Name: "pay"}, map[string]any{"--owner": "<team>", "version": "2.0.0", "registry": "r/acme"})
+	if !strings.Contains(got.CLI, "--owner '<team>' --version 2.0.0 --registry r/acme") || !strings.Contains(got.MCP, `"owner":"<team>"`) {
+		t.Errorf("change fields: %+v", got)
+	}
+	if got := CallOf(Change{Kind: KindOffering, Name: "pg"}, map[string]any{"values.a.b": 1}); !strings.Contains(got.CLI, `--values-json '{"a":{"b":1}}'`) {
+		t.Errorf("new values: %s", got.CLI)
+	}
+	own := map[string]any{"a": map[string]any{"c": 2}}
+	if got := CallOf(Change{Kind: KindOffering, Name: "pg", Edit: &Edit{Values: own}}, map[string]any{"values.a.b": 1}); !strings.Contains(got.CLI, `--values-json '{"a":{"b":1,"c":2}}'`) ||
+		len(own["a"].(map[string]any)) != 1 {
+		t.Errorf("nested values: %s %v", got.CLI, own)
+	}
+	envs := Change{Kind: KindOffering, Name: "pg", Edit: &Edit{Environments: map[string]map[string]any{"prod": {"x": 1}}}}
+	if got := CallOf(envs, map[string]any{"environments.prod.y": 2, "environments.dev.y": 3}); !strings.Contains(got.MCP, `"environments":{"prod":{"x":1,"y":2}}`) ||
+		!strings.Contains(got.MCP, `"environments.dev.y":3`) || len(envs.Edit.Environments["prod"]) != 1 {
+		t.Errorf("environment values: %s", got.MCP)
+	}
+	held := Change{Kind: KindOffering, Name: "pg", Edit: &Edit{Set: map[string]any{"list": []any{"x"}, "obj": map[string]any{"m": []any{}}, "s": "text", "n": map[string]any{}}}}
+	got = CallOf(held, map[string]any{"list.5": "a", "obj.m.0": "b", "s.t": "c", "n.p.q": "d"})
+	for _, want := range []string{`"list.5":"a"`, `"obj.m.0":"b"`, `"s.t":"c"`, `"n":{"p":{"q":"d"}}`, `"list":["x"]`} {
+		if !strings.Contains(got.MCP, want) {
+			t.Errorf("MCP lacks %s: %s", want, got.MCP)
+		}
+	}
+}
+
+// TestCorrectedNamesTheAdapterSchemaAndEveryMissingField: a refused
+// adapter value names the bound adapter's schema, and one answer sets every
+// field refused with the same code, naming the others.
+func TestCorrectedNamesTheAdapterSchemaAndEveryMissingField(t *testing.T) {
+	c := Change{Kind: KindOffering, Name: "pg", Edit: &Edit{Set: map[string]any{"adapter": "r/adapter:1.0.0"}}}
+	p := Plan{Refusals: []refusal.Refusal{*refusal.New(refusal.ParameterRequired, "adapterValues.region", "region is required"),
+		*refusal.New(refusal.ParameterRequired, "adapterValues.zone", "zone is required")}}
+	corrected(c, &p, nil)
+	got := p.Refusals[0]
+	if !strings.Contains(got.Message, "pacto block get r/adapter:1.0.0 --detail schema") || !strings.Contains(got.Message, "; also adapterValues.zone") ||
+		!strings.Contains(got.MCP, `"adapterValues.region":"<value>"`) || !strings.Contains(got.MCP, `"adapterValues.zone":"<value>"`) {
+		t.Errorf("%+v", got)
+	}
+}

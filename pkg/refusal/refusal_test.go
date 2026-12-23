@@ -462,3 +462,24 @@ func TestWarns(t *testing.T) {
 		}
 	}
 }
+
+// TestPersonSentence: a code with a sentence reads it with {subject} the
+// message's versioned subject (or "this block"), capitalised and ending in a
+// period; a code without one reads "" (unified audit R18-11).
+func TestPersonSentence(t *testing.T) {
+	for _, tc := range []struct {
+		code    Code
+		message string
+		want    string
+	}{
+		{PlanStale, "anything", ""},
+		{AdapterNotConformant, "adapter/pg@1.2.0: no proof", "Pacto could not confirm that adapter/pg@1.2.0 passes its conformance checks, so a person on the platform team approves this binding before it is used."},
+		{AdapterNotConformant, "no colon here", "Pacto could not confirm that this block passes its conformance checks, so a person on the platform team approves this binding before it is used."},
+		{AdapterNotConformant, "a subject without digits: words", "Pacto could not confirm that this block passes its conformance checks, so a person on the platform team approves this binding before it is used."},
+		{AdapterNotConformant, "too many words in v1 subject: words", "Pacto could not confirm that this block passes its conformance checks, so a person on the platform team approves this binding before it is used."},
+	} {
+		if got := PersonSentence(tc.code, tc.message); got != tc.want {
+			t.Errorf("PersonSentence(%s, %q) = %q, want %q", tc.code, tc.message, got, tc.want)
+		}
+	}
+}

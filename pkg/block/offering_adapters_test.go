@@ -201,6 +201,7 @@ func TestOfferingPlanNeedsAdapterProof(t *testing.T) {
 	}{
 		{"no reader", nil, false, true},
 		{"read failed", &adapterkit.Proofs{Err: "registry down"}, false, true},
+		{"trust list unread", &adapterkit.Proofs{Err: "no trust list: pass --trust-file"}, false, true},
 		{"missing", &adapterkit.Proofs{}, true, false},
 		{"stale core digest", &adapterkit.Proofs{Proofs: []adapterkit.SignedProof{{Proof: stale, Signer: "release", Attests: true}}}, true, false},
 		{"untrusted signer", &adapterkit.Proofs{Proofs: []adapterkit.SignedProof{{Proof: good}}}, true, false},
@@ -221,6 +222,13 @@ func TestOfferingPlanNeedsAdapterProof(t *testing.T) {
 			gotPerson := slices.ContainsFunc(notes, func(n Note) bool { return n.Code == refusal.AdapterNotConformant })
 			if gotRefused != tc.refused || gotPerson != tc.person || !tc.refused && len(refused) > 0 {
 				t.Fatalf("refused %v, notes %+v", refused, notes)
+			}
+			// the next step reads the trust list when the proofs need it to
+			wantTrust := tc.proofs != nil && strings.Contains(tc.proofs.Err, "--trust-file")
+			for _, n := range notes {
+				if strings.HasSuffix(n.Next, " --trust-file <file>") != wantTrust {
+					t.Fatalf("next %q", n.Next)
+				}
 			}
 		})
 	}

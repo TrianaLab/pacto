@@ -511,3 +511,22 @@ func (echoPlanner) Plan(_ context.Context, c block.Change) (block.Plan, error) {
 	out, _ := yaml.Marshal(doc)
 	return block.Plan{Kind: c.Kind, Name: c.Name, Change: c, IntentDigest: "sha256:ask", Declarations: out}, nil
 }
+
+// unreadBase is a registry whose heads read and whose revisions do not.
+type unreadBase struct{ *testBlocks }
+
+func (unreadBase) Resolve(context.Context, block.Ref) (block.Block, error) {
+	return block.Block{}, errors.New("registry down")
+}
+
+// TestBlockDraftAskPlanUnreadBase: an ask's preview whose published
+// revision does not read is refused NotPublished, never shown as a create.
+func TestBlockDraftAskPlanUnreadBase(t *testing.T) {
+	_, _, _, o := draftHost(t)
+	reg := unreadBase{&testBlocks{blocks: []block.Block{{Ref: block.Ref{Repo: "reg.io/acme/seen", Digest: "sha256:1"}, Kind: block.KindService, Name: "seen"}}}}
+	o.Drafts, o.BlockRegistry = &replaceDrafts{joinDrafts: joinDrafts{fakeDrafts: fakeDrafts{closed: map[string]blockdraft.Closed{}}}}, "reg.io/acme"
+	o.Blocks = block.NewKernel(block.Options{Registry: reg, Planners: map[block.Kind]block.Planner{block.KindService: echoPlanner{}}})
+	var bad map[string]any
+	postJSON(t, serveOptions(t, o)+"/api/block/drafts/ask/plan", BlockChangeInput{Kind: "service", Name: "seen", Edit: map[string]any{"service.summary": "x"}}, http.StatusUnprocessableEntity, &bad)
+	expect(t, strings.Contains(fmt.Sprint(bad), "cannot read the published revision this change edits"), "%v", bad)
+}

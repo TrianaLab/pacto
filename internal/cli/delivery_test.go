@@ -669,6 +669,10 @@ func TestMCPDeliveryMode(t *testing.T) {
 		!strings.Contains(stderr.String(), "serves no delivery tools") {
 		t.Fatalf("no cluster: %v %v %q", m, err, stderr.String())
 	}
+	// The server itself still starts, with delivery unserved.
+	if s, err := buildMCPServer(cmd, app.NewService(nil, nil), "v", nil, deliveryDeps("alice", errors.New("down"))); err != nil || s == nil {
+		t.Fatalf("no cluster: %v %v", s, err)
+	}
 	// A cluster with a trust config that cannot be read still fails.
 	_ = cmd.Flags().Set("delivery-trust", filepath.Join(t.TempDir(), "missing.yaml"))
 	if _, err := buildDeliveryMode(cmd, app.NewService(nil, nil), deliveryDeps("alice", nil), nil); err == nil {

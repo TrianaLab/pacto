@@ -226,3 +226,20 @@ func TestServedNext(t *testing.T) {
 		}
 	}
 }
+
+// TestAlternativeNext: a next step naming a tool this server does not serve
+// names its served alternative; one with no served alternative keeps it.
+func TestAlternativeNext(t *testing.T) {
+	served := func(name string) bool { return name != "pacto_check" }
+	res := &mcpsdk.CallToolResult{StructuredContent: map[string]any{"refusal": refusal.New(refusal.ContractInvalid, "x", "bad").WithMCP("pacto_check {path}")}}
+	alternativeNext(res, served)
+	if r := res.StructuredContent.(map[string]any)["refusal"].(*refusal.Refusal); r.MCP != "pacto_block_check {path}" {
+		t.Fatalf("%+v", r)
+	}
+	res = &mcpsdk.CallToolResult{StructuredContent: map[string]any{"refusal": refusal.New(refusal.ContractInvalid, "x", "bad").WithMCP("pacto_check {path}")}}
+	alternativeNext(res, func(string) bool { return false })
+	if r := res.StructuredContent.(map[string]any)["refusal"].(*refusal.Refusal); r.MCP != "pacto_check {path}" {
+		t.Fatalf("no served alternative: %+v", r)
+	}
+	alternativeNext(nil, served)
+}
