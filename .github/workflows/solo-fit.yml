@@ -12,10 +12,6 @@ on:
   schedule:
     - cron: '45 2 * * *'
   workflow_dispatch:
-  # TEMPORARY: GitHub dispatches only a workflow the default branch holds, so
-  # this run is a push to the phase branch. Removed in the next commit.
-  push:
-    branches: [c1/A0]
 
 permissions:
   contents: read
