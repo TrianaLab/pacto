@@ -29,3 +29,4 @@ export { versionsOf } from '../api/changes.ts';
 export { boxesOf, routesOf } from '../api/databox.ts';
 export { foundClusters, clusterMembers, clusterName, type readSources } from '../api/ops.ts';
 export { draftHref } from '../api/drafts.ts';
+export { platformFields } from '../api/canonical.ts';

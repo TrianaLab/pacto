@@ -17,12 +17,14 @@ const picks = (g: string): CfPick[] => cfTabs(g).flatMap((t): CfPick[] => t === 
 
 for (const g of ['offer', 'golden-path']) for (const pick of picks(g)) {
   it(`${g} from ${pick.src} ${pick.id}: the review says every collected value, and the planned change carries each one it says it does`, () => {
-    const d: CfDraft = { ...cfNew(g), name: 'pg-small', version: '0.2.0', owner: 'team-data', pick, ...(pick.src === 'iface' ? { ifaceRef: 'oci://reg/interfaces/postgresql:1.0.0@sha256:aa', adapters: { '': 'oci://reg/adapters/cloudnativepg:1.1.1@sha256:bb', prod: 'oci://reg/adapters/rds:2.0.0@sha256:cc' } } : {}), avail: ['test', 'prod'] };
+    const d: CfDraft = { ...cfNew(g), name: 'pg-small', version: '0.2.0', owner: 'team-data', pick, ...(pick.src === 'iface' ? { ifaceRef: 'oci://reg/interfaces/postgresql:1.0.0@sha256:aa', adapterValues: { region: '"eu-west-1"', securityGroups: '["sg-1234abcd","sg-5678abcd"]' }, adapters: { '': 'oci://reg/adapters/cloudnativepg:1.1.1@sha256:bb', prod: 'oci://reg/adapters/rds:2.0.0@sha256:cc' } } : {}), avail: ['test', 'prod'] };
     const rows = cfCollected(d);
     const said = rows.map(collectedSaid).join('\n');
     const change = JSON.stringify(cfChange(d));
     // every value the steps collected is said
     for (const v of [d.name, d.version, d.owner, ...Object.values(d.adapters ?? {}), ...(g === 'offer' ? d.avail! : [])]) expect(said, v).toContain(v);
+    // R6-14 (RC67): every value the adapter needs that the wizard asked for is said and carried at adapterValues.<field>
+    for (const [f, v] of Object.entries(d.adapterValues ?? {})) { expect(change, f).toContain(`"adapterValues.${f}":${v}`); for (const x of [JSON.parse(v)].flat()) expect(said, f).toContain(String(x)); }
     // every value said to be in the document is in the change the plan publishes
     expect(dropped(rows, change).map((r) => r.what)).toEqual([]);
     // a value kept elsewhere names where

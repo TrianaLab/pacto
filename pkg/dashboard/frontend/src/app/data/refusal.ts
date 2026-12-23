@@ -75,8 +75,14 @@ const clean = (m: string, code: string) => m
   .replace(/^\s*[:\-–]\s*/, '').replace(/\s+([.,;:])/g, '$1').replace(/\s{2,}/g, ' ');
 // a sentence that starts with a name (a host, a service: argo.internal, payments-api) keeps its case
 const sentence = (s: string) => { const t = s.trim(); return t ? (/^\S*[.\-/:]\S/.test(t) ? t[0] : t[0].toUpperCase()) + t.slice(1) + (/[.!?]$/.test(t) ? '' : '.') : ''; };
+// R6-14 (rule 1.3): what the server adds for an agent (where to read a block's fields: a pacto block get call, its MCP form,
+// a pinned oci:// reference) stays on the CLI and over MCP; the person's sentence names the field to fill in
+export const withoutAgentHints = (m: string) => m
+  .replace(/;\s*the adapter's fields and their values:[^;]*?(?=;\s*also\b|$)/, '')
+  .replace(/\s*\(pacto_[a-z_]+\s*\{[^}]*\}\)/g, '')
+  .replace(/\boci:\/\/[^\s,;)]+/g, 'the block');
 export function refusalSaid(r0: RefusalLike): Said {
-  let r = r0;
+  let r = r0.message ? { ...r0, message: withoutAgentHints(r0.message) } : r0;
   const code = r.code ?? '';
   const hit = WORDS.find(([re]) => re.test(code));
   // W28 RC22: a command the server's message names ("run pacto cluster list") moves behind Code, never into the sentence
