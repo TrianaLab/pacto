@@ -30,4 +30,21 @@ describe('LineChart', () => {
     const src = readFileSync(join(process.cwd(), 'src/app/views/ops/LineChart.svelte'), 'utf8');
     expect(src).toMatch(/viewBox="0 0 \{W\} \{H\}" width=\{W\} height=\{H\}/);
   });
+
+  it('reserves room on the right for each end label, so it never runs into the next figure', () => {
+    const t = document.createElement('div');
+    document.body.appendChild(t);
+    const c = mount(LineChart, { target: t, props: { id: 'ttp', labels: ['w1', 'w2', 'w3'], series: [{ name: 'Lead time to production', col: 'red', pts: [2, 3, 3.7] }], yfmt: (v: number) => v + ' h' } });
+    flushSync();
+    const svg = t.querySelector('svg')!, end = svg.querySelector('text[font-size="12"]')!;
+    const W = Number(svg.getAttribute('width'));
+    expect(Number(end.getAttribute('x')) + 7 * end.textContent!.length, 'the end label fits inside the drawn width').toBeLessThanOrEqual(W);
+    // at the narrowest drawing (320 px) the name would take over half of it: the value alone, the plot keeps its width
+    expect(end.textContent).toBe('3.7 h');
+    unmount(c);
+    const n = mount(LineChart, { target: t, props: { labels: ['w1', 'w2'], series: [{ name: 'Match', col: 'red', pts: [90, 99] }] } });
+    flushSync();
+    expect(t.querySelector('text[font-size="12"]')!.textContent, 'a short name stays beside its value').toBe('Match 99%');
+    unmount(n); t.remove();
+  });
 });

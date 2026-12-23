@@ -5,7 +5,16 @@
   let { series, labels, id = 'lc', yfmt = (v: number) => v + '%' }: { series: Series[]; labels: string[]; id?: string; yfmt?: (v: number) => string } = $props();
   // the chart draws at its cell's width, so its text stays 11px whatever the screen (never scaled up or down)
   let cw = $state(640);
-  const W = $derived(Math.max(320, Math.round(cw))), H = 220, L = 40, R = 120, B = 26;
+  const W = $derived(Math.max(320, Math.round(cw))), H = 220, L = 40, B = 26;
+  // the right margin holds each series' end label ("<name> <last value>", 12px), so it never runs past the chart into the
+  // next figure (label-occlusion, #/metrics at 1280 and 1440); when the names would take over half the width, the label
+  // keeps the value alone and the figure's question or legend names the line
+  // ponytail: 7px a character over-reads a 12px sans; measure the text if a wide-glyph name ever overflows
+  const endVal = (s: Series) => { const k = lastOf(s); return k < 0 ? '' : yfmt(s.pts[k] as number); };
+  const room = (f: (s: Series) => string) => 16 + 7 * Math.max(0, ...series.map((s) => f(s).length));
+  const named = $derived(room((s) => `${s.name} ${endVal(s)}`) <= W / 2);
+  const endText = (s: Series) => (named ? `${s.name} ${endVal(s)}` : endVal(s));
+  const R = $derived(Math.max(120, room(endText)));
   const all = $derived(series.flatMap((s) => s.pts.filter((p): p is number => p != null)));
   // a percent series tops out at 100; any other (hours) takes its ceiling from the data, its gridlines a round step apart
   const pct = $derived(yfmt(1).endsWith('%'));
@@ -37,5 +46,5 @@
   const val = (p: number | null) => (p == null ? 'Unknown' : yfmt(p));
 </script>
 
-<div class="lc-w" bind:clientWidth={cw}><svg bind:this={el} class="svgfig lc" {id} viewBox="0 0 {W} {H}" width={W} height={H} role="img" aria-label={label}>{#each ticks as t (t)}<line x1={L} x2={W - R} y1={y(t)} y2={y(t)} stroke="var(--c-border)" /><text x={L - 6} y={y(t) + 4} text-anchor="end" font-size="11">{yfmt(t)}</text>{/each}{#each labels as l, i (i)}{#if tickAt(i)}<text x={x(i)} y={H - 6} text-anchor="middle" font-size="11">{l}</text>{/if}{/each}{#each series as se (se.name)}{@const k = lastOf(se)}{#if k >= 0}{#if !se.dash && firstAt(se) < k}<polygon class="lc-a" fill={se.col} points="{x(firstAt(se))},{H - B} {line(se)} {x(k)},{H - B}" />{/if}<polyline fill="none" stroke={se.col} stroke-width="1.4" vector-effect="non-scaling-stroke" stroke-dasharray={se.dash ? '6 4' : undefined} stroke-linejoin="round" points={line(se)} /><circle cx={x(k)} cy={y(se.pts[k]!)} r="4" fill={se.col} stroke="var(--c-surface)" stroke-width="2" /><text x={x(k) + 10} y={y(se.pts[k]!) + 4} font-size="12" style="fill:var(--c-text)">{se.name} {yfmt(se.pts[k] as number)}</text>{/if}{/each}<line class="xh" x1={xi < 0 ? 0 : x(xi)} x2={xi < 0 ? 0 : x(xi)} y1="10" y2={H - B} stroke="var(--c-text-3)" stroke-dasharray="3 3" visibility={tip ? 'visible' : 'hidden'} /><!-- svelte-ignore a11y_no_static_element_interactions --><rect x={L} y="0" width={W - L - R} height={H - B} fill="transparent" class="hit" onmousemove={move} onmouseleave={() => (tip = null)} /></svg></div>
+<div class="lc-w" bind:clientWidth={cw}><svg bind:this={el} class="svgfig lc" {id} viewBox="0 0 {W} {H}" width={W} height={H} role="img" aria-label={label}>{#each ticks as t (t)}<line x1={L} x2={W - R} y1={y(t)} y2={y(t)} stroke="var(--c-border)" /><text x={L - 6} y={y(t) + 4} text-anchor="end" font-size="11">{yfmt(t)}</text>{/each}{#each labels as l, i (i)}{#if tickAt(i)}<text x={x(i)} y={H - 6} text-anchor="middle" font-size="11">{l}</text>{/if}{/each}{#each series as se (se.name)}{@const k = lastOf(se)}{#if k >= 0}{#if !se.dash && firstAt(se) < k}<polygon class="lc-a" fill={se.col} points="{x(firstAt(se))},{H - B} {line(se)} {x(k)},{H - B}" />{/if}<polyline fill="none" stroke={se.col} stroke-width="1.4" vector-effect="non-scaling-stroke" stroke-dasharray={se.dash ? '6 4' : undefined} stroke-linejoin="round" points={line(se)} /><circle cx={x(k)} cy={y(se.pts[k]!)} r="4" fill={se.col} stroke="var(--c-surface)" stroke-width="2" /><text x={x(k) + 10} y={y(se.pts[k]!) + 4} font-size="12" style="fill:var(--c-text)">{endText(se)}</text>{/if}{/each}<line class="xh" x1={xi < 0 ? 0 : x(xi)} x2={xi < 0 ? 0 : x(xi)} y1="10" y2={H - B} stroke="var(--c-text-3)" stroke-dasharray="3 3" visibility={tip ? 'visible' : 'hidden'} /><!-- svelte-ignore a11y_no_static_element_interactions --><rect x={L} y="0" width={W - L - R} height={H - B} fill="transparent" class="hit" onmousemove={move} onmouseleave={() => (tip = null)} /></svg></div>
 {#if tip && xi >= 0}<div id="chart-tip" style="left:{tip.x}px;top:{tip.y}px"><b>{labels[xi]}</b>{#each series as se, k (se.name)}{#if k}<br />{/if}{se.name}: {val(se.pts[xi])}{/each}</div>{/if}
