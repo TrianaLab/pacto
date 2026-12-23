@@ -6,7 +6,7 @@
   import { untrack } from 'svelte';
   import { live } from '../lib/live.svelte.ts';
   import type { Component } from 'svelte';
-  import type { Resolved } from './router.ts';
+  import type { Resolved, Missing } from './router.ts';
   import { titleFromPage } from './ui.svelte.ts';
   // Page not found is its own chunk (with PageHeader): the first load carries only what every page needs
   const NotYet = () => import('./NotYet.svelte');
@@ -32,6 +32,9 @@
   // the view of the area's first page whose match holds; none: nothing at this address
   let view = $state<Component<any> | null>(null);
   let pageProps = $state<Record<string, unknown>>({});
+  // the object the address names that the read did not find (the page's missing check): the one NotFound draws it
+  let gone = $state<Missing | null>(null);
+  const NotFound = () => import('./kit/NotFound.svelte');
   // a failed read is one plain sentence with its real cause and one action (kit/LoadError.svelte, U25)
   let error = $state<Failure | null>(null);
   // the key of the address drawn; null until the first page is (Home's key is '')
@@ -62,9 +65,12 @@
       for (const [k, ok] of badValues(pg?.values, r.route.query)) refuseParam(k, `it takes ${ok.split(', ').map((x) => human(x)).join(', ')}, so the page shows its default`);
       const p = pg?.load ? await pg.load(r.route) : {};
       const v = pg?.view ?? (await NotYet()).default;
+      const miss = pg?.missing?.(p, r.route) ?? null;
+      if (miss) await NotFound();
       if (my !== seq) return;
       view = v;
       pageProps = p;
+      gone = miss;
       error = null;
       shown = r.key;
       chunkOk();
@@ -123,6 +129,8 @@
 {:else if res.kind === 'area' && shown === res.key}
   {#if error}
     <div class="empty" data-page-error><b>This page could not load.</b><LoadError f={error} {retry} /></div>
+  {:else if gone}
+    {#await NotFound() then N}<N.default kind={gone.kind} name={gone.name} back={gone.back} />{/await}
   {:else if view}
     {@const View = view}
     <!-- the way back of the one drill-down pattern, above whichever page a figure, an event or a count opened; its

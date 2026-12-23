@@ -27,6 +27,14 @@ describe('RenderView', () => {
     expect(document.querySelector('.empty a')?.getAttribute('href')).toBe('#/');
   });
 
+  it('draws the one NotFound when the page\'s object check finds nothing at the address (W30, RC24)', async () => {
+    AREAS.teams = async () => ({ pages: [{ match: () => true, load: async () => ({ n: 0 }), view: Probe, missing: () => ({ kind: 'Team', name: 'nope', back: ['Home', '#/'] as [string, string] }) }] });
+    app = mount(RenderView, { target: document.body, props: { res: route('#/teams/nope') } });
+    await vi.waitFor(() => expect(document.querySelector('h1')?.textContent).toBe('Team not found'));
+    expect(document.querySelector('h1.probe')).toBeNull();
+    expect(document.querySelector('[data-notfound="team"] [data-empty-act]')?.textContent).toBe('Search for it');
+  });
+
   it('renders a ported page with what its load read, and re-reads in place on a live tick', async () => {
     let n = 0;
     AREAS.metrics = one(async () => ({ n: ++n }));

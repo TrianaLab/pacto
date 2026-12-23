@@ -28,8 +28,12 @@ export const PARAMS: Record<string, readonly string[]> = {
 // values: the closed values a page key takes (?metric= one of the metrics); RenderView turns any other into the one notice
 // (refuseParam) instead of a silent fallback (W05, RC52), so a page declares them here and never words its own.
 export type Values = Record<string, readonly string[]>;
-export type Page<P extends Record<string, any> = any> = { match: (r: Route) => boolean; load?: (r: Route) => Promise<Omit<P, 'route'>>; view: Component<P>; values?: Values };
-export const page = <P extends Record<string, any>>(p: { match: (r: Route) => boolean; load?: (r: Route) => Promise<NoInfer<Omit<P, 'route'>>>; view: Component<P>; values?: Values }): Page => p;
+// missing: the object check (W30, RC24): given what load read, the object the address names that is not there, with the
+// section it lives in; RenderView then draws the one NotFound (kit/NotFound.svelte) instead of the view, so no page draws a
+// not-found of its own or a bogus id as a real object in state unknown.
+export type Missing = { kind: string; name: string; back?: [string, string] };
+export type Page<P extends Record<string, any> = any> = { match: (r: Route) => boolean; load?: (r: Route) => Promise<Omit<P, 'route'>>; view: Component<P>; values?: Values; missing?: (props: any, r: Route) => Missing | null };
+export const page = <P extends Record<string, any>>(p: { match: (r: Route) => boolean; load?: (r: Route) => Promise<NoInfer<Omit<P, 'route'>>>; view: Component<P>; values?: Values; missing?: (props: NoInfer<Omit<P, 'route'>>, r: Route) => Missing | null }): Page => p as Page;
 // badValues: the keys of q whose value the page's declared values do not hold, each with the values it takes
 export const badValues = (values: Values | undefined, q: URLSearchParams): [string, string][] =>
   Object.entries(values ?? {}).flatMap(([k, ok]) => { const v = q.get(k); return v != null && v !== '' && !ok.includes(v) ? [[k, ok.join(', ')] as [string, string]] : []; });
