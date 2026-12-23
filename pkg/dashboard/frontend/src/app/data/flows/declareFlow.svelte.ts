@@ -25,14 +25,14 @@ export async function withdrawDraft(serviceKey: string, intentDigest: string, fr
 export function createDeclareFlow(o: { kind: string; name: string; body: () => Body; owner?: () => string; supersedes?: () => DraftRef | null }) {
   const kind = KIND[o.kind] ?? o.kind;
   let seq = 0;
-  const s = $state({ plans: [] as Planned[], refused: null as Refusal | null, busy: false, published: [] as BlockPublished[], unconfirmed: [] as string[], note: '', why: '' });
+  const s = $state({ plans: [] as Planned[], refused: null as Refusal | null, busy: false, published: [] as BlockPublished[], unconfirmed: [] as string[], note: '', why: '', off: '' });
   // the body the plan was made for: publish sends exactly it, never the fields as they read after the plan
   let planned: Body | null = null;
   let ticket = '', signs = false;
   // the one permission decision (data/flows/perm.ts decision) over the owner of what it declares: a person off the owning team saves
   // a draft for that team, and the review says so before Publish
   const proposeTo = () => { const w = ownerOfKind(kind, o.owner?.() ?? ''); const d = w ? decision(w, o.name, 'declare') : null; return d?.mode === 'draft' ? d.who : ''; };
-  const reset = () => { seq++; s.plans = []; s.refused = null; s.busy = false; s.published = []; s.unconfirmed = []; s.note = ''; planned = null; };
+  const reset = () => { seq++; s.plans = []; s.refused = null; s.busy = false; s.published = []; s.unconfirmed = []; s.note = ''; s.off = ''; planned = null; };
   return {
     get plans() { return s.plans; },
     get plan() { return s.plans[0]?.plan ?? null; },
@@ -40,6 +40,9 @@ export function createDeclareFlow(o: { kind: string; name: string; body: () => B
     get published() { return s.published; },
     get unconfirmed() { return s.unconfirmed; },
     get proposeTo() { return proposeTo(); },
+    // why no write of this plan can land on this host, a draft for the owning team included: the host cannot write, or
+    // the publish would save a draft and the host saves none (the browser demo accepts an offering only signed)
+    get off() { return s.off; },
     get proposed() { return s.published.length && s.published[0].draft ? proposeTo() : ''; },
     get joined() { return ''; },
     // what the write said beside its result (the superseded draft withdrawn, or kept with why)
@@ -63,6 +66,7 @@ export function createDeclareFlow(o: { kind: string; name: string; body: () => B
         ticket = a.signTicket ?? ''; signs = a.signing?.mode === 'fresh-login'; s.why = (a.signing?.reason ?? '').replace(/\.$/, '');
         // the host cannot write, or this person can neither sign nor leave a draft: Publish says why, never a dead button
         const off = !a.write?.available ? a.write?.reason || 'This dashboard cannot write it.' : !signs && a.noDraft ? a.noDraft : '';
+        s.off = off || ((proposeTo() || o.supersedes?.()) && a.noDraft ? a.noDraft : '');
         const c = { kind, name: pl?.service || o.name, ...(pl?.version ? { version: pl.version } : {}) } as unknown as BlockChangeBody;
         p = a.refusal || !pl
           ? { c, plan: null, refused: { code: a.refusal?.code ?? 'NoPlan', message: a.refusal?.message || `Pacto has no plan to declare ${o.name}.` } }

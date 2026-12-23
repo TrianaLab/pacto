@@ -78,7 +78,7 @@
   // what it reads once: the platform map (its environments), the catalog, the kernel's attach pairs, each published
   // service's reference and owner
   let map = $state<PlatformMap | null>(null), cat = $state<Catalog | null>(null), pairs = $state<AttachPair[] | null>(null);
-  let refs = $state<Record<string, string>>({}), owners = $state<Record<string, string>>({}), names = $state<string[]>([]), more = $state(false), read = $state(false);
+  let refs = $state<Record<string, string>>({}), refsWhole = $state(false), owners = $state<Record<string, string>>({}), names = $state<string[]>([]), more = $state(false), read = $state(false);
   // the drawing waits for the platform map alone (its environments): the catalog, the attach pairs and the fleet's names
   // fill the palette as they land, so a slow read of 500 names never leaves the page on "Reading the platform…" (the
   // crawl shard at 1440 that drew no builder)
@@ -88,7 +88,7 @@
   let namesRead: Promise<unknown> = Promise.resolve();
   $effect(() => { untrack(() => void (namesRead = Promise.all([soft(readMap()), soft(catalogWithFacts()), soft(api.blockAttachments()), soft(api.blockList({ kind: 'service', pageSize: 200 })), soft(serviceNames())]).then(([m, ct, at, svcs, sn]) => {
     // a read that failed is unknown, never a page left reading forever
-    if (m) map = m; mapRead = true; cat = ct; pairs = at ? at.pairs ?? [] : null; refs = Object.fromEntries((svcs?.blocks ?? []).map((b) => [b.name, b.ref]));
+    if (m) map = m; mapRead = true; cat = ct; pairs = at ? at.pairs ?? [] : null; refs = Object.fromEntries((svcs?.blocks ?? []).map((b) => [b.name, b.ref])); refsWhole = !!svcs && !svcs.nextCursor;
     owners = sn?.owners ?? {}; names = sn?.names ?? []; more = !!sn?.more; fleetNames = sn; read = true;
     // the fleet's shared gateways: the services that claim the gateway offering
     const gk = ct?.offerings.find((o) => o.n === 'gateway')?.key;
@@ -308,7 +308,7 @@
     if (reading.length) return { code: 'Reading', message: `Pacto is reading what ${andList(reading)} ${reading.length > 1 ? 'bring' : 'brings'} to the service` };
     // a route planned before Pacto read its gateway's base domains would publish with no host
     if (gwReading.length) return { code: 'Reading', message: `Pacto is reading where ${andList(gwReading)} ${gwReading.length > 1 ? 'answer' : 'answers'}` };
-    const b = blockedOf(c, offs, pairs ?? undefined, reading); if (b) return b;
+    const b = blockedOf(c, offs, pairs ?? undefined, reading, refsWhole ? refs : undefined); if (b) return b;
     const { now } = changesOf(c, offs, refs, where);
     const m = mapDirty && map && G && md ? (mapChanges(map, G, md, () => [], mapYaml(G, md), 'canvas') as BlockChangeBody[]) : [];
     return [...m, ...now];
@@ -415,7 +415,7 @@
   // R4-03: a reload or a closed tab loses nothing once the draft is kept in this browser (its stored stamp is this tab's):
   // the browser's Leave site? asks only while an edit is not kept yet
   $effect(() => untrack(() => guardLeave((to) => (sentences.length && !c.untouched && !stays(to) && !(to === '' && !!seq && seqOf(c.id) === seq && saved === JSON.stringify($state.snapshot(c))) ? `${plural(sentences.length, 'change')} to ${scope || 'the service'} ${sentences.length === 1 ? 'is' : 'are'} not published. If you leave, ${sentences.length === 1 ? 'it stays' : 'they stay'} as a draft in this browser until you publish or undo ${sentences.length === 1 ? 'it' : 'them'}.` : ''))));
-  const blocked = $derived(blockedOf(c, offs, pairs ?? undefined, reading));
+  const blocked = $derived(blockedOf(c, offs, pairs ?? undefined, reading, refsWhole ? refs : undefined));
   // cold test 13 C4: an attachable that goes on nothing yet asks for its target first; its host and issuer follow from it
   const looseBy = $derived(new Map((pairs ? looseOf(c, pairs, offs) : []).map((l) => [l.node.id, l])));
   const unplaced = $derived(new Set([...looseBy.values()].filter((l) => l.attach).map((l) => l.node.id)));

@@ -564,7 +564,12 @@ export function missingOf(c: Canvas, offs: readonly Off[], all = false): { node:
   });
 }
 // reading: the offerings whose consume entries are still being read, never judged before they land
-export function blockedOf(c: Canvas, offs: readonly Off[], pairs?: readonly AttachPair[], reading: readonly string[] = []): Refusal | null {
+// refs: every published service's reference, given only once the registry's whole service list was read
+export function blockedOf(c: Canvas, offs: readonly Off[], pairs?: readonly AttachPair[], reading: readonly string[] = [], refs?: Readonly<Record<string, string>>): Refusal | null {
+  // a call needs the called service's published contract: one the registry holds none of would wait for a publish that
+  // never comes, so Review and publish says so instead of doing nothing (a service drawn new here waits for its own)
+  const unref = refs ? c.edges.filter((e) => e.kind === 'dep' && !e.pub).map((e) => node(c, e.to)).find((t) => t?.kind === 'service' && !isNew(t) && !refs[t.name]) : undefined;
+  if (unref) return { code: 'NotFound', message: `Pacto holds no published contract of ${unref.name} to call: remove the call, or publish ${unref.name} first.` };
   const loose = pairs ? looseOf(c, pairs, offs) : [];
   // what an attachable goes on is a required value: a loose one is refused as the kernel refuses a missing parameter
   if (loose.length) return { code: 'ParameterRequired', message: loose[0].text };

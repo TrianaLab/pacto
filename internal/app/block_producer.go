@@ -214,12 +214,7 @@ func producerDraft(c block.Change, head producer.Doc) (producer.Doc, error) {
 	if err := dec.Decode(&s); err != nil {
 		return producer.Doc{}, refusal.New(refusal.ArgumentInvalid, "values", "the values are spec fields of a producer ("+err.Error()+"): "+producerValues)
 	}
-	version := c.Version
-	if version == "" && s.Package != "" {
-		_, tag, _ := contract.SplitOCIRef(contract.TrimOCIScheme(s.Package))
-		version = strings.TrimPrefix(tag, "v")
-	}
-	return producer.Doc{Kind: "Producer", Name: c.Name, Version: cmp.Or(version, head.Version), Spec: s}, nil
+	return producer.Doc{Kind: "Producer", Name: c.Name, Version: producer.DraftVersion(c.Version, s.Package, head.Version), Spec: s}, nil
 }
 
 // producerValues is the shape of a producer change's values, which a

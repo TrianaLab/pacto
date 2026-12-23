@@ -340,6 +340,9 @@ async function crawlRoute(ctx, r, vp) {
           // listed once their count holds for two samples, so a loaded runner lists what a person sees
           for (let i = 0, last = -1, held = 0; i < 20 && held < 2; i++) { const n = await p.evaluate(() => window.__ctl.opened().some((o) => o.querySelector('[aria-busy="true"]')) ? -1 : window.__ctl.list(window.__ctl.opened()).length).catch(() => 0); held = n >= 0 && n === last ? held + 1 : 0; last = n; if (held < 2) await p.waitForTimeout(250); }
           rec.opens = await p.evaluate(() => window.__ctl.overlay(window.__ctl.opened()));
+          // a form never opens on a validation refusal: before the person types anything, what it plans is what is published
+          // (the Producer Upgrade once opened on "missing property 'version'")
+          rec.early = await p.evaluate(() => window.__ctl.opened().flatMap((o) => [...o.querySelectorAll('[data-refusal][data-code]')]).map((x) => x.dataset.code).filter((c) => /^(ContractInvalid|ParameterRequired|ParameterOutOfRange|ArgumentInvalid)$/.test(c)).join(' ')).catch(() => '');
           await lintRoot(true, c.key);
           const kids = await p.evaluate(() => window.__ctl.list(window.__ctl.opened()).filter((c) => c.nth === 0 && c.kind !== 'link'));
           // a list of pick chips (Change owner's teams) is one control repeated: its first three stand for it, picked right
@@ -449,6 +452,7 @@ for (const x of results) {
   if (x.end && x.end !== 'signed' && !x.end.startsWith('named: ')) F({ ...x, key: x.key + ' > end' }, 'the write reaches its signed end (Signed as, or the result it names)', x.end);
   if (x.kind === 'layout') { F(x, 'a layout with every text visible and in place', x.err); continue; }
   if (x.kind === 'link-target') { if (x.eff !== 'draws') F(x, `link ${x.key.slice(12)} opens a page`, x.err ? x.err + ' ' + x.eff : x.eff); continue; }
+  if (x.early) F({ ...x, key: x.key + ' > early-refusal' }, 'a dialog opens with no validation refusal before any input', x.early);
   const m = mockOf(`${x.route}@${x.vp}`, x.key);
   // a link to the page it is on does nothing; where the baseline's same link navigates, that is a finding
   if (x.eff === 'self' && m && /nav/.test(m.eff)) { F(x, `navigation (the baseline: ${m.eff})`, 'a link to the current page'); continue; }

@@ -51,4 +51,7 @@ func TestFailedStepNextNeverDiscardsNothing(t *testing.T) {
 	if later := FailedStepNext([]PublishStep{done, login}, 1, "--discard", "preview again"); !strings.Contains(later, "discard what was written with --discard") {
 		t.Errorf("after a published step: %q", later)
 	}
+	if kept := FailedStepNext([]PublishStep{done, login}, 1, "", "publish again"); !strings.Contains(kept, "the steps before it stay written: publish again") {
+		t.Errorf("a publish that resumes: %q", kept)
+	}
 }

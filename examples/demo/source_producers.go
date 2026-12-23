@@ -208,29 +208,31 @@ func (demoProducerPlanner) Plan(_ context.Context, c block.Change) (block.Plan, 
 	}
 	// a change to a published producer sets only what changed, over its newest declaration (the Edit and the cloud
 	// identity of Data sources send one field): a package it already names is never asked for again (round 9 B6)
-	spec := demoProducerSpec(c.Name)
+	spec, version := demoProducerSpec(c.Name)
 	for k, v := range c.Edit.Values {
 		spec[k] = v
 	}
 	pkg, _ := spec["package"].(string)
-	decl, _ := yaml.Marshal(map[string]any{"kind": "Producer", "name": c.Name, "spec": spec}) // decoded values always marshal
+	// the version as the installation drafts it: the change's, the package tag's, else the newest declaration's
+	decl, _ := yaml.Marshal(map[string]any{"kind": "Producer", "name": c.Name, "version": producer.DraftVersion(c.Version, pkg, version), "spec": spec}) // decoded values always marshal
 	out := block.Plan{Name: c.Name, Declarations: decl, IntentDigest: digestOf("producer\n" + string(decl))}
 	out.Refusals = demoProducerRefusals(pkg)
 	return out, nil
 }
 
-// demoProducerSpec is the spec of the newest declaration of the producer
-// name, or an empty one for a producer the tab does not declare.
-func demoProducerSpec(name string) map[string]any {
+// demoProducerSpec is the spec and version of the newest declaration of
+// the producer name, or an empty spec for a producer the tab does not declare.
+func demoProducerSpec(name string) (map[string]any, string) {
 	for _, b := range demoProducerBlocks() {
 		var d struct {
-			Spec map[string]any `yaml:"spec"`
+			Version string         `yaml:"version"`
+			Spec    map[string]any `yaml:"spec"`
 		}
 		if b.Name == name && yaml.Unmarshal(b.Files[producer.File], &d) == nil && d.Spec != nil {
-			return d.Spec
+			return d.Spec, d.Version
 		}
 	}
-	return map[string]any{}
+	return map[string]any{}, ""
 }
 
 // demoProducerRefusals is what the tab's installation refuses in a package

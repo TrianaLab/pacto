@@ -52,3 +52,22 @@ func TestBlockPlanNext(t *testing.T) {
 		t.Fatalf("%+v", v.Next)
 	}
 }
+
+// TestBlockDetail: a listing row carries no parameters; a get's detail
+// adds them, their input schema and the setup providers, and a block with
+// no parameters answers no input schema.
+func TestBlockDetail(t *testing.T) {
+	b := block.Block{Kind: block.KindOffering, Name: "pg", Ref: block.Ref{Repo: "r/pg", Version: "1.0.0"},
+		Params: map[string]any{"type": "object", "properties": map[string]any{"size": map[string]any{"type": "string"}}}}
+	row := BlockRow(b)
+	if row.Name != "pg" || row.Params != nil || row.InputSchema != nil {
+		t.Fatalf("row %+v", row)
+	}
+	d := BlockDetail(b, []string{"aws"})
+	if d.Params == nil || len(d.InputSchema) == 0 || len(d.Setup) != 1 {
+		t.Fatalf("detail %+v", d)
+	}
+	if bare := BlockDetail(block.Block{Kind: block.KindOffering, Name: "x"}, nil); bare.InputSchema != nil {
+		t.Fatalf("no parameters, input schema %s", bare.InputSchema)
+	}
+}

@@ -19,6 +19,14 @@ export function subjectOf(ref: string, env = ''): Subject {
   return { kind, name, version, env: env || undefined, group: GROUPS.has(kind) };
 }
 
+// sectionSubject: what an Audit section counts. A section that asks the log for several objects (Build's: the platform
+// map, the team's services and the declared offerings) is about all of them, as its members, so its count is the
+// server's total, never the events of its first object alone; members: true keeps its log on those objects, no scope chip
+export function sectionSubject(ref: string, env: string, objs: string[]): Subject & { members?: boolean } {
+  const s = subjectOf(ref, env);
+  return objs.length > 1 && !s.group ? { ...s, group: true, members: true } : s;
+}
+
 // words: every name an event carries (its object, subject, tags and code), lower-cased, for a vulnerability's own match
 const words = (e: AuditEvent) => [e.object, e.subject, e.code, ...(e.tags ?? [])].filter(Boolean).map((x) => String(x).toLowerCase());
 

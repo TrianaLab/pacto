@@ -115,3 +115,13 @@ describe('who follows each ladder: the default plus its exceptions', () => {
     expect(followsLine('x', [{ id: 'x', name: 'x' }])).toBe('Who follows it is as published.');
   });
 });
+
+describe('adoptedWorkload', async () => {
+  const { adoptedWorkload } = await import('./build.ts');
+  it('adopts namespace/kind/name, never a found workload\'s label with its cluster', () => {
+    expect(adoptedWorkload('k8s:5b0c6c3e/cache-ns/StatefulSet/redis-master')).toBe('cache-ns/StatefulSet/redis-master');
+    expect(adoptedWorkload('shop/Deployment/legacy-billing')).toBe('shop/Deployment/legacy-billing');
+    expect(adoptedWorkload('legacy-billing', ['uid-1', 'shop', 'Deployment', 'legacy-billing'])).toBe('shop/Deployment/legacy-billing');
+    expect(adoptedWorkload('legacy-billing')).toBe('');
+  });
+});

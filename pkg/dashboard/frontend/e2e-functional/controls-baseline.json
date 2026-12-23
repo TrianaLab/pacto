@@ -11713,10 +11713,6 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Show all #": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
   "button:Table view": {
    "kind": "button",
    "eff": "nav+text+ctl"
@@ -11736,10 +11732,6 @@
   "button:Zoom out": {
    "kind": "button",
    "eff": "text+ctl"
-  },
-  "button:show the whole fleet": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
   },
   "button:⌕Search / * view # rows": {
    "kind": "button",
@@ -11915,7 +11907,7 @@
   },
   "button:Draw the services that carry an open advisory in": {
    "kind": "button",
-   "eff": "nav+text+ctl+scroll"
+   "eff": "nav+text+ctl"
   },
   "link:# services and outside systems: # declared, # *,": {
    "kind": "link",
@@ -11973,6 +11965,14 @@
   "link:Learn moreabout how Pacto sees your platform in ": {
    "kind": "link",
    "eff": "external"
+  },
+  "button:Show * #": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:* the whole fleet": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
   }
  },
  "home-security@1440": {
@@ -14095,10 +14095,6 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Show all #": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
   "button:Table view": {
    "kind": "button",
    "eff": "nav+text+ctl"
@@ -14118,10 +14114,6 @@
   "button:Zoom out": {
    "kind": "button",
    "eff": "text+ctl"
-  },
-  "button:show the whole fleet": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
   },
   "button:⌕Search / * view # rows": {
    "kind": "button",
@@ -14297,7 +14289,7 @@
   },
   "button:Draw the services that carry an open advisory in": {
    "kind": "button",
-   "eff": "nav+text+ctl+scroll"
+   "eff": "nav+text+ctl"
   },
   "link:# services and outside systems: # declared, # *,": {
    "kind": "link",
@@ -14355,6 +14347,14 @@
   "link:Learn moreabout how Pacto sees your platform in ": {
    "kind": "link",
    "eff": "external"
+  },
+  "button:Show * #": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:* the whole fleet": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
   }
  },
  "metrics-runs@1440": {
@@ -14521,50 +14521,6 @@
   }
  },
  "metrics-runs@390": {
-  "button:Copy *#a#e#b": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy *#be#b#d#d#": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy *#cf": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy *#d#f#f#f#f#ce": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy *#d#ffc": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy *#db#d#e#b#": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy *#e#dcde#": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy *#f#aedf#e#dc#": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy https://*": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy https://*/": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy https://*/*": {
-   "kind": "button",
-   "eff": "toast"
-  },
   "button:Copy sha#a#cdb#a#caa#ad#e#a#b#e#e#ef#e#": {
    "kind": "button",
    "eff": "toast"
@@ -14621,10 +14577,6 @@
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
-  "link:#": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:Metrics": {
    "kind": "link",
    "eff": "nav"
@@ -14680,6 +14632,66 @@
    "editable": true
   },
   "button:Copy sha#c#a#b#bd#c#f#f#aa#ae#b#ad": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "link:its Audit record": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:*": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Copy */*@sha#f#aedf#e#dc#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy https://*/*/actions/*": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy */*@sha#d#ffc": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy https://*/*/action": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy */*@sha#a#e#b": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy https://*/*/actio": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy */*@sha#be#b#d#d#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy */*@sha#db#d#e#b#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy */*@sha#d#f#f#f#f#ce": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy https://*/*/*": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy */*@sha#e#dcde#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy */*@sha#cf": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy https://*/*/actions/": {
    "kind": "button",
    "eff": "toast"
   }
@@ -19348,30 +19360,22 @@
     "title": "Declare *",
     "buttons": [
      "Close",
-     "Declare and sign",
-     "Save draft"
+     "Keep editing",
+     "Publish * #"
     ],
     "headings": [
+     "Before you publish",
      "Declare *",
-     "What changes #"
+     "Next step",
+     "Review and publish (#)",
+     "What changes",
+     "Who publishes"
     ]
    }
   },
   "button:Accept > button:Close": {
    "kind": "button",
-   "eff": "text+ctl+scroll+focus"
-  },
-  "button:Accept > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Accept > button:Declare and sign": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
-  "button:Accept > button:Save draft": {
-   "kind": "button",
-   "eff": "none"
+   "eff": "text+ctl+focus"
   },
   "button:The same as on this page, as a terminal command ": {
    "kind": "button",
@@ -19502,13 +19506,21 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:Accept > button:The same as on this page, as a terminal command ": {
-   "kind": "button",
-   "eff": "text"
-  },
   "link:Learn moreabout the * page in the docs (opens a ": {
    "kind": "link",
    "eff": "external"
+  },
+  "button:Accept > button:Show the change (YAML)": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Accept > button:Publish * #": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Accept > button:Keep editing": {
+   "kind": "button",
+   "eff": "none"
   }
  },
  "service@1440": {
@@ -24211,7 +24223,7 @@
   },
   "button:Copy": {
    "kind": "button",
-   "eff": "text+ctl+scroll+toast"
+   "eff": "toast"
   },
   "link:Connect Flux": {
    "kind": "link",
@@ -24242,6 +24254,10 @@
    "eff": "nav"
   },
   "link:Open *": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Open the page without them": {
    "kind": "link",
    "eff": "nav"
   }
@@ -25040,6 +25056,12 @@
   "button:{ } Code > button:digest": {
    "kind": "button",
    "eff": "tip"
+  },
+  "text:Name *How Data sources and the Audit log name th": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "x-connect-argocd3@1440": {
@@ -32399,10 +32421,6 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Show all #": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
   "button:Table view": {
    "kind": "button",
    "eff": "nav+text+ctl"
@@ -32589,7 +32607,7 @@
   },
   "button:Draw the services that carry an open advisory in": {
    "kind": "button",
-   "eff": "nav+text+ctl+scroll"
+   "eff": "nav+text+ctl"
   },
   "link:◆Approve a new signer for * in prodWaiting for a": {
    "kind": "link",
@@ -32655,6 +32673,10 @@
   "link:Learn moreabout how Pacto sees your platform in ": {
    "kind": "link",
    "eff": "external"
+  },
+  "button:Show * #": {
+   "kind": "button",
+   "eff": "text+ctl"
   }
  },
  "x-metrics-cost@1440": {
@@ -40658,10 +40680,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
   },
-  "button:Gate into prod: budget": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll"
-  },
   "button:Gate into prod: check": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
@@ -47849,10 +47867,6 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:Import an interface > button:Plan the import": {
-   "kind": "button",
-   "eff": "disabled"
-  },
   "button:Import an interface > button:Ask an agent": {
    "kind": "button",
    "eff": "open+text+ctl+focus"
@@ -47869,7 +47883,7 @@
     "buttons": [
      "Ask an agent",
      "Close",
-     "Plan the import"
+     "Nothing to publish"
     ],
     "headings": [
      "Import an interface"
@@ -47892,10 +47906,6 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:Import an * > button:Plan the import": {
-   "kind": "button",
-   "eff": "disabled"
-  },
   "button:Import an * > button:Ask an agent": {
    "kind": "button",
    "eff": "open+text+ctl+focus"
@@ -47912,7 +47922,7 @@
     "buttons": [
      "Ask an agent",
      "Close",
-     "Plan the import"
+     "Nothing to publish"
     ],
     "headings": [
      "Import an *"
@@ -48051,7 +48061,7 @@
     ],
     "headings": [
      "Change owner *",
-     "Contact routes Pacto does not list them all here"
+     "Contact routes Pacto does not list them * here: "
     ]
    }
   },
@@ -48062,10 +48072,6 @@
   "button:More actions for the interface *": {
    "kind": "button",
    "eff": "text+ctl"
-  },
-  "link:Learn moreabout producers and their scope in the": {
-   "kind": "link",
-   "eff": "external"
   },
   "button:* > button:Ask an agent": {
    "kind": "button",
@@ -48222,7 +48228,7 @@
   },
   "button:The same as on this page, as a terminal command ": {
    "kind": "button",
-   "eff": "text+ctl"
+   "eff": "text+ctl+scroll"
   },
   "button:Plan the *": {
    "kind": "button",
@@ -48296,6 +48302,22 @@
   "button:Ask to delete interface *": {
    "kind": "button",
    "eff": "text+ctl+focus"
+  },
+  "link:Learn moreabout producers and their * in the doc": {
+   "kind": "link",
+   "eff": "external"
+  },
+  "button:Import an interface > button:Nothing to publish": {
+   "kind": "button",
+   "eff": "disabled"
+  },
+  "button:Import an * > button:Nothing to publish": {
+   "kind": "button",
+   "eff": "disabled"
+  },
+  "button:Install it": {
+   "kind": "button",
+   "eff": "text+ctl+scroll+focus"
   }
  }
 }
