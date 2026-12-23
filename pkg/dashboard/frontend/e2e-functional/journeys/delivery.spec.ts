@@ -145,9 +145,11 @@ test.describe('UC-DAY2-OP', () => {
     await page.keyboard.press('Escape');
     // a restore is an action on a backed-up data box, from that box's page: a Stage lists none (#452 Lane M)
     await expect(view(page).getByRole('button', { name: /^(Restore|Back up now)$/ }), 'no restore or backup on a Stage').toHaveCount(0);
-    // an inferred service has no Stage: it says there is nothing to operate and offers no operation (flow audit B5)
+    // an inferred service has no Stage: it offers no operation and draws no Operations card with nothing in it (flow
+    // audit B5, audit r3 W17)
     await open(page, '#/services/legacy-billing');
-    await expect(view(page).locator('[data-ops-none]')).toContainText('Pacto sees no Stage of legacy-billing');
+    await expect(view(page).locator('h1')).toContainText('legacy-billing');
+    await expect(view(page).locator('.ops'), 'no Operations card with nothing to operate').toHaveCount(0);
     await expect(view(page).locator('[data-op]'), 'no operation on an undeclared service').toHaveCount(0);
   });
   test('[UC-DAY2-OP] edge: Restart plans a governed operation instead of pretending, and an unknown type runs nothing', async ({ page }) => {

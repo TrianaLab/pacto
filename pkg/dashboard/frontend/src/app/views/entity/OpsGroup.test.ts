@@ -319,10 +319,11 @@ describe('the Operations row follows the Stage', () => {
     expect(r.ops().filter((x) => x === 'rollback'), 'Roll back appears once').toHaveLength(1);
   });
 
-  it('says there is nothing to operate on a service with no Stage, and offers nothing', async () => {
+  // audit r3 W17: a service with no Stage draws no Operations card with nothing to operate
+  it('draws no Operations card on a service with no Stage, and offers nothing', async () => {
     const r = await row([{ service: 'other' }]);
     expect(r.ops()).toEqual([]);
-    expect(r.g.querySelector('[data-ops-none]')!.textContent).toContain('Pacto sees no Stage of payments');
+    expect(r.g.querySelector('.ops')).toBeNull();
   });
 
   it('shows a view-only person one sentence and no operation', async () => {
