@@ -375,6 +375,9 @@ func (d *demoDeclarer) acceptOffering(w dashboard.DeclareWorkload, in dashboard.
 		d.mu.Lock()
 		defer d.mu.Unlock()
 		d.declared[w.Key] = rev
+		// the answer names the revision the fleet now serves, as sign does: a digest of the plan text names nothing the
+		// store holds, so the dashboard's read-back never found it and said not confirmed
+		ans.Published = rev.ResolvedRef
 		return ans, d.refoldLocked()
 	}
 	return &dashboard.DeclareAcceptAnswer{Refusal: dashboard.Refused(refusal.New(refusal.NotAllowed, dashboard.RequestPath, demoOfferingNoDraft).WithCLI(a.Command))}, nil

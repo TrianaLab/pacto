@@ -35,6 +35,18 @@ const svcServed = async (name: string, ref: string) => {
   const pub = 'service' in d ? d.service?.publishedRevision : undefined;
   return !!pub && (verOf(ref) ? pub.label?.endsWith(verOf(ref)) || pub.key?.includes(verOf(ref)) : !!ref.match(/sha256:[0-9a-f]+/) && !!pub.key?.includes(ref.match(/sha256:[0-9a-f]+/)![0]));
 };
+// offeringDeclared: an accepted offering (POST /api/fleet/declare/accept) is a fleet revision, never a block the registry
+// index lists: it reads back once the fleet's offering page says declared and serves the published digest
+// ponytail: the digest is matched anywhere in the page's answer (its status drill and its consume refs carry it)
+export async function offeringDeclared(name: string, ref: string, wait = 250): Promise<boolean> {
+  const dg = ref.match(/sha256:[0-9a-f]+/)?.[0] ?? '';
+  for (let i = 0; i < 8; i++) {
+    const d = await Promise.resolve().then(() => api.fleetEntityDetail('offering', name)).catch(() => null);
+    if (d?.entity?.kind === 'offering' && (d.entity as { offeringProvenance?: string }).offeringProvenance === 'declared' && (!dg || JSON.stringify(d).includes(dg))) return true;
+    await new Promise((ok) => setTimeout(ok, wait));
+  }
+  return false;
+}
 const fleetHas = (kind: 'offering', name: string) => Promise.resolve().then(() => api.fleetEntityDetail(kind, name)).then((d) => d?.entity?.kind === kind, () => false);
 export async function untilServed(kind: string, name: string, ref: string, read = api.blockList, wait = 250): Promise<boolean> {
   const key = `${kind}:${name}`;

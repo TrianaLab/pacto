@@ -11,7 +11,7 @@
 import { createSubscriber } from 'svelte/reactivity';
 import { api, ApiError } from '../../lib/api.ts';
 import { forget } from './core.ts';
-import { untilServed } from './blockFlow.svelte.ts';
+import { untilServed, offeringDeclared } from './blockFlow.svelte.ts';
 import { PLATFORM } from '../../lib/session.svelte.ts';
 
 type Api = typeof api;
@@ -155,9 +155,10 @@ export const WRITE = {
     readBack: async ([b], r) => !r.record || !!r.draft || untilServed('service', svc(b.serviceKey), r.record),
     pending: ([b], r) => (r.draft ? { who: `the owners of ${svc(b.serviceKey)}`, draft: r.draft } : null),
   },
+  // an inferred offering's acceptance publishes an offering named by its repository, never the inferred service its key names
   fleetDeclareAccept: {
-    obj: ([b]) => o('service', svc(b.serviceKey)),
-    readBack: async ([b], r) => !r.published || untilServed('service', svc(b.serviceKey), r.published),
+    obj: ([b], r) => (b.offeringAcceptance && r?.published ? o('offering', refObj(r.published).name) : o('service', svc(b.serviceKey))),
+    readBack: async ([b], r) => !r.published || (b.offeringAcceptance ? offeringDeclared(refObj(r.published).name, r.published) : untilServed('service', svc(b.serviceKey), r.published)),
     pending: ([b], r) => (r.draft ? { who: `the owners of ${svc(b.serviceKey)}` } : null),
   },
   fleetCreateServiceAccept: {

@@ -142,6 +142,26 @@ describe('the one write path (M1, RC03 RC51)', () => {
     expect((await write('blockPublish', exc(true) as never)).visible).toBe(true);
   });
 
+  // r13 build-24: an inferred offering's acceptance publishes the offering its repository names; it reads back from the
+  // fleet's offering page (declared, serving the published digest), never from the inferred service the key names
+  it('P1: an accepted offering reads back once the fleet serves it declared by the published digest, on its offering', async () => {
+    const dg = 'sha256:' + 'c5'.repeat(32);
+    vi.spyOn(api, 'fleetDeclareAccept').mockResolvedValue({ published: `oci://reg/s3-bucket@${dg}`, signed: true } as never);
+    const body = { serviceKey: 'ghcr.io%2Facme%2Finferred/s3-bucket', intentDigest: 'd', mode: 'sign', offeringAcceptance: { version: '1.0.0' } } as never;
+    const det = vi.spyOn(api, 'fleetEntityDetail').mockResolvedValue({ entity: { kind: 'offering', key: 's3-bucket', offeringProvenance: 'declared' }, offering: { ref: `reg/s3-bucket:1.0.0@${dg}` } } as never);
+    const out = await write('fleetDeclareAccept', body);
+    expect(out.visible).toBe(true);
+    expect(out.obj.keys).toContain('offering:s3-bucket');
+    expect(det).toHaveBeenCalledWith('offering', 's3-bucket');
+    // still observed (the accept did not fold), or a declared page serving another digest: not visible
+    for (const d of [{ entity: { kind: 'offering', offeringProvenance: 'observed' }, ref: dg }, { entity: { kind: 'offering', offeringProvenance: 'declared' }, ref: 'sha256:' + '0'.repeat(64) }]) {
+      det.mockResolvedValue(d as never);
+      vi.useFakeTimers();
+      try { const w = write('fleetDeclareAccept', body); await vi.runAllTimersAsync(); expect((await w).visible).toBe(false); } finally { vi.useRealTimers(); }
+      resetPending();
+    }
+  });
+
   it('P1: send throws NotConfirmed for a write that reads back nowhere, so no caller says done', async () => {
     readsHideIt('blockPublish');
     vi.spyOn(api, 'blockPublish').mockResolvedValue({ ref: 'reg/queue:1.0.0', draft: false } as never);
