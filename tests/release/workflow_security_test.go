@@ -372,8 +372,11 @@ func TestDependabotGatedJobsCheckAuthorAndPusher(t *testing.T) {
 // checksum pinned in this repository is the ceiling until crossplane signs its
 // CLI; each version bump adds its row here after checking the bundle checksum
 // against cli.crossplane.io by hand.
-var crossplaneBundleSHA256 = map[string]string{
-	"v2.4.1": "d533f5475aa1ea94f147b9abc0eda0c9575b4599cdc62f7ef25e496f2629fa07",
+var crossplaneBundleSHA256 = map[string]map[string]string{
+	"v2.4.1": {
+		"AMD64": "d533f5475aa1ea94f147b9abc0eda0c9575b4599cdc62f7ef25e496f2629fa07",
+		"ARM64": "69efd3c4d81ffa9535334c656bbd4756a5750900df877422f3e3d2dfe82d1c0f",
+	},
 }
 
 func TestCrossplaneCLIBundleChecksumIsPinnedPerVersion(t *testing.T) {
@@ -383,16 +386,23 @@ func TestCrossplaneCLIBundleChecksumIsPinnedPerVersion(t *testing.T) {
 	}
 	text := string(b)
 	version := regexp.MustCompile(`CROSSPLANE_VERSION: (\S+)`).FindStringSubmatch(text)
-	sum := regexp.MustCompile(`CROSSPLANE_BUNDLE_SHA256_AMD64: ([0-9a-f]{64})`).FindStringSubmatch(text)
-	if version == nil || sum == nil {
-		t.Fatal("setup-crossplane no longer pins CROSSPLANE_VERSION and CROSSPLANE_BUNDLE_SHA256_AMD64")
+	if version == nil {
+		t.Fatal("setup-crossplane no longer pins CROSSPLANE_VERSION")
 	}
-	if want, ok := crossplaneBundleSHA256[version[1]]; !ok || want != sum[1] {
-		t.Errorf("crossplane %s pins bundle sha256 %s; this test knows %q: check the bundle checksum on cli.crossplane.io and record it here", version[1], sum[1], want)
+	for _, arch := range []string{"AMD64", "ARM64"} {
+		sum := regexp.MustCompile(`CROSSPLANE_BUNDLE_SHA256_` + arch + `: ([0-9a-f]{64})`).FindStringSubmatch(text)
+		if sum == nil {
+			t.Fatalf("setup-crossplane no longer pins CROSSPLANE_BUNDLE_SHA256_%s", arch)
+		}
+		if want := crossplaneBundleSHA256[version[1]][arch]; want != sum[1] {
+			t.Errorf("crossplane %s pins %s bundle sha256 %s; this test knows %q: check the bundle checksum on cli.crossplane.io and record it here", version[1], arch, sum[1], want)
+		}
 	}
 	for _, want := range []string{
-		"/bundle/linux_amd64/crossplane-cli.tar.gz\"",
-		`echo "$CROSSPLANE_BUNDLE_SHA256_AMD64  $tgz" | sha256sum -c -`,
+		`x86_64) arch=amd64 sum="$CROSSPLANE_BUNDLE_SHA256_AMD64" ;;`,
+		`aarch64) arch=arm64 sum="$CROSSPLANE_BUNDLE_SHA256_ARM64" ;;`,
+		"/bundle/linux_${arch}/crossplane-cli.tar.gz\"",
+		`echo "$sum  $tgz" | sha256sum -c -`,
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("setup-crossplane no longer downloads and checks the bundle: missing %q", want)
