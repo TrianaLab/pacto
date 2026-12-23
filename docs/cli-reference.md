@@ -1633,10 +1633,11 @@ pacto completion [flags]
 
 ## `pacto dashboard`
 
+Let agents change your platform safely. The dashboard is where you see, gate and deliver changes.
+
 Launches an operational dashboard over the fleet snapshot: the same
 operational graph the CLI's `pacto fleet` commands query, served as a web UI.
 
-The dashboard is the exploration and observability layer of the Pacto system.
 It shows the same contracts the CLI manages and the operator verifies: Home
 (what needs you and the fleet drawn by domain), Delivery, Offerings, Build,
 Metrics, Data sources, the Audit log and Settings.

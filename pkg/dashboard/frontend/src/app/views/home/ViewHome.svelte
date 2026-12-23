@@ -29,7 +29,7 @@
   import { readStats } from '../../data/api/ops.ts';
   import { matchOfCoverage } from '../../../lib/fleetHeadline.ts';
   import { groupOf } from '../../data/api/map.ts';
-  import { fmt, plural, withQ } from '../../kit/kit.ts';
+  import { fmt, plural, withQ, TAGLINE } from '../../kit/kit.ts';
   import { frame, srcTally } from '../../data/frame.svelte.ts';
   import type { FleetMapAnswer, ProductAttentionList } from '../../../lib/api.ts';
   import type { Route } from '../../router.ts';
@@ -135,7 +135,7 @@
 {/snippet}
 
 <div class="page">
-  <PageHeader title={fs ? 'Fleet map' : 'Home'} hId="title" asOf={map.meta?.asOf}>
+  <PageHeader title={fs ? 'Fleet map' : 'Home'} hId="title" asOf={map.meta?.asOf} purpose={fs ? undefined : TAGLINE}>
     <!-- full screen keeps the header one line, so the map is the screen tall: what the down sources may miss stays on Home -->
     {#snippet tail()}{#if sources}{' · '}<a href="#/sources" data-src-tally>{srcTally(fs ? { total: sources.total, down: sources.down } : sources)}</a>{/if}{/snippet}
     {#snippet actions()}{#if !fs}<ShowChip teams={extra.teams} row={false} />{/if}{/snippet}
