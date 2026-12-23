@@ -32,7 +32,11 @@
   // it drives each field's message and Review (ChangeFlow blocked)
   const untilWhy = $derived(mode === 'withdraw' ? '' : dateWhy(until, { future: true, today: day(0) }) || (until.trim() > day(30) ? `Choose a date at most 30 days ahead, by ${day(30)}.` : ''));
   const v = $derived(validation([['svc', !target, 'Pick the service the exception is for.'], ['until', !!untilWhy, untilWhy], ['reason', !reason.trim(), mode === 'withdraw' ? 'Say why you withdraw it.' : 'Say why the vulnerability is accepted.']]));
-  const sentences = $derived(target ? [{ text: mode === 'withdraw' ? `Withdraw the exception for ${id} on ${target}: ${reason.trim()}` : mode === 'update' ? `Accept ${id} on ${target} until ${until} instead: ${reason.trim()}` : `Accept ${id} on ${target} until ${until}: ${reason.trim()}` }] : []);
+  // R6-12 (RC50): the record covers every revision of the service the advisory lists, and the review names each one, so
+  // the scope it publishes is the scope it says
+  const revs = $derived([...new Set(items.filter((x) => x.service === target).map(revOf))]);
+  const scope = $derived(revs.length ? `${target} ${revs.join(', ')}` : target);
+  const sentences = $derived(target ? [{ text: mode === 'withdraw' ? `Withdraw the exception for ${id} on ${scope}: ${reason.trim()}` : mode === 'update' ? `Accept ${id} on ${scope} until ${until} instead: ${reason.trim()}` : `Accept ${id} on ${scope} until ${until}: ${reason.trim()}` }] : []);
   const reset = () => flow.reset();
   function start(m: Mode, it?: AffectedItem) { mode = m; svc = it?.service ?? open[0]?.service ?? items[0]?.service ?? ''; /* R5-04: the service is chosen once, never re-read from the list a publish changes */ until = m === 'update' ? (it?.exception?.until ?? '') : m === 'add' ? day(14) : ''; reason = m === 'update' ? (it?.exception?.reason ?? '') : ''; reset(); }
   untrack(() => { const [m, s] = pick.split(':'); const it = covered.find((x) => x.service === s); if ((m === 'update' || m === 'withdraw') && it) start(m, it); else start('add'); });
@@ -50,5 +54,5 @@
 </div>{/snippet}
 <!-- R4-01 (RC03): the result is ChangeFlow's, from the write's read-back of the advisory's own list: said done only once
      Exceptions in force reads it, else not confirmed -->
-<ChangeFlow {flow} kind="service" name={target} home={target ? '#/services/' + encodeURIComponent(target) : '#/'} {sentences} {edit} blocked={v.why} done={mode === 'withdraw' ? `The exception for ${id} on ${target} is withdrawn: Exceptions in force no longer lists it.` : `${id} is accepted on ${target} until ${until}: Exceptions in force lists it, and the gate lets it through.`} />
+<ChangeFlow {flow} kind="service" name={target} home={target ? '#/services/' + encodeURIComponent(target) : '#/'} {sentences} {edit} blocked={v.why} done={mode === 'withdraw' ? `The exception for ${id} on ${scope} is withdrawn: Exceptions in force no longer lists it.` : `${id} is accepted on ${scope} until ${until}: Exceptions in force lists it, and the gate lets it through.`} />
 <Cli s={cli} mcp="pacto_block_plan" />

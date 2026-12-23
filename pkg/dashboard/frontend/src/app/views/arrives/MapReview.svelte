@@ -72,6 +72,13 @@
   const asked = (s: string, ok: boolean) => { said = s; if (ok && d) { edAsked($state.snapshot(d) as EdDraft); code = null; askedN++; flow.reset(); } };
   // the edits not yet asked for, which the bar counts; the review and the ask list every change of the draft
   const pending = $derived.by(() => { void askedN; return map && d ? edPending(map, d).length + (code != null ? 1 : 0) : 0; });
+  // R6-12 (RC50): the ladders the draft changes (a step, a gate, a gate's policy) and the services they hold, so the review
+  // says who the change reaches, never 'No other service is affected' for a gate every Stage on its ladder checks
+  // a policy the draft edits, by the gate type its block draws (the platform map's blocks)
+  const polTypes = $derived(new Set(Object.keys(d?.pol ?? {}).map((b) => (map?.blocks as Record<string, string> | undefined)?.[b] ?? b)));
+  const touched = $derived(map && G && d ? G.ladders.filter((l) => { const o = map.ladders.find((x) => x.id === l.id); return !o || JSON.stringify(o.path) !== JSON.stringify(l.path) || JSON.stringify(o.gates) !== JSON.stringify(l.gates) || Object.values(l.gates).flat().some((g) => !!d.pol?.[g.block ?? ''] || polTypes.has(g.type)); }) : []);
+  const held = $derived(touched.reduce((n, l) => n + (l.services || 0), 0));
+  const holds = $derived(touched.length ? `It applies to ${plural(held, 'service')} on the ${touched.map((l) => l.name).join(', ')} ${touched.length === 1 ? 'ladder' : 'ladders'}: each of their Stages checks it.` : '');
   const discard = () => { if (!map) return; edSave(null); code = null; const x = edFrom(map); if (draft && onedit) onedit(x); else own = x; flow.reset(); };
   const sentences = $derived([...(code != null ? ['Publish the platform map as typed in Code'] : []), ...diff, ...goneEnvs.map((x) => `${x.stages ? `Retires ${plural(x.stages, 'Stage')} into ${x.r.name}` : `Retires the Stages into ${x.r.name}, if any`}${offs?.[x.r.name] ? `, releasing the environment offering ${offs[x.r.name]}` : ''}`), ...gone.map((p) => `Remove placement ${p} once the map publishes`)].map((text) => ({ text })));
 </script>
@@ -83,7 +90,7 @@
     <!-- R5-04 (RC50): a person who may publish and a person who asks alike open the one Review and publish; an ask sends
          the planned change to team platform from it, after the same fresh sign-in. An agent reads that agents propose -->
     {#if actor().agent}{@render edit()}<p class="bk-n"><OwnerLine owner={PLATFORM} asks={[{ label: `Publish ${plural(sentences.length, 'change')}`, change }]} primary onasked={asked} /></p>
-    {:else}<ChangeFlow {flow} kind="ladder" name="platform-map" home="#/build/path" {sentences} drawer {edit} />{/if}
+    {:else}<ChangeFlow {flow} kind="ladder" name="platform-map" home="#/build/path" {sentences} {holds} drawer {edit} />{/if}
     {#if said && pending}<p class="more" role="status">{said}</p>{/if}
     {#if unErr}<RefusalNote r={unErr} />{/if}
   </div>

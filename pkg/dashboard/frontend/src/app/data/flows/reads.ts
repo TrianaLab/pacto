@@ -28,3 +28,4 @@ export { knownAccounts, accountWords, type KnownAccount } from '../api/identity.
 export { versionsOf } from '../api/changes.ts';
 export { boxesOf, routesOf } from '../api/databox.ts';
 export { foundClusters, clusterMembers, clusterName, type readSources } from '../api/ops.ts';
+export { draftHref } from '../api/drafts.ts';

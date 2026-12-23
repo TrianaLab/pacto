@@ -84,9 +84,27 @@ it('W04: an empty required Secret reference blocks Review and names itself; a ty
 it('W16: Review lists the chosen values', async () => {
   vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'source', declarations: '', refusals: [], intentDigest: 'sha256:x' } as never);
   const g = await open('#/sources/connect?kind=argocd&step=3&ep=https://argo.example&scl=eu-prod&sns=payments');
-  const chosen = g.querySelector('[data-src-chosen]')!.textContent!;
+  const chosen = g.querySelector('.cf-sents')!.textContent!;
   expect(chosen).toContain('https://argo.example');
-  expect(chosen).toContain('payments');
+  expect(chosen).toContain('namespace payments');
+  // R6-12: one connection is one change, said once: one sentence, one What changes, one way back
+  expect(g.querySelectorAll('.cf-sents li')).toHaveLength(1);
+  expect(g.querySelector('[data-cf-publish]')!.textContent).toContain('source argo');
+  expect(g.querySelector('[data-cf-publish]')!.textContent).not.toMatch(/\d changes/);
+  expect([...g.querySelectorAll('h2,h3,h4')].filter((h) => h.textContent === 'What changes')).toHaveLength(1);
+  expect(g.querySelector('a[data-cf-keep]')!.getAttribute('href')).toMatch(/step=2/);
+  expect(g.querySelectorAll('.flow-nav')).toHaveLength(0);
+});
+// R6-27 (RC37): a connection is named on Choices; a name a connected source holds is flagged there, before Review
+it('R6-27: a typed name a connected source holds is refused at its field', async () => {
+  vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'source', declarations: '', refusals: [] } as never);
+  vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [{ name: 'argocd' }] } as never);
+  const g = await open('#/sources/connect?kind=argocd&step=2&ep=https://argocd.example');
+  const nm = g.querySelector<HTMLInputElement>('[data-f="name"]')!;
+  expect(nm.value, 'proposed free of the names held').toBe('argocd-2');
+  nm.value = 'argocd'; nm.dispatchEvent(new Event('input', { bubbles: true })); await settle();
+  expect(g.querySelector('#src-name-e')!.textContent).toContain('A source named argocd is already connected');
+  expect(g.querySelector('[data-next]')!.getAttribute('aria-disabled')).toBe('true');
 });
 // R5-12 (RC05): every link the form draws carries the live input: typing a valid endpoint turns Continue on, and its href
 // and the step pill open Review with that endpoint, never the address before the typing
