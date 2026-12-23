@@ -6,6 +6,7 @@ import { mount, unmount, flushSync, tick } from 'svelte';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { MARKS } from './marks.ts';
+import { BANNED } from './vocab.ts';
 import WhyLink from './WhyLink.svelte';
 
 const apps: ReturnType<typeof mount>[] = [];
@@ -13,6 +14,8 @@ afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.inner
 
 it('says every mark in words that explain it', () => {
   for (const [k, m] of Object.entries(MARKS)) expect(m.says.split(/\s+/).length, k).toBeGreaterThanOrEqual(3);
+  // a mark's words are the lexicon's (e2e/lexicon.spec.ts reads them only on the routes that draw the mark)
+  for (const [k, m] of Object.entries(MARKS)) expect(BANNED.filter(([, re]) => re.test(m.says)).map(([r]) => r), k).toEqual([]);
   const dlv = readFileSync(join(__dirname, '../views/delivery/DlvNow.svelte'), 'utf8');
   const key = dlv.match(/const LM_KEY = \[(.*)\] as const;/)![1];
   expect(key).not.toMatch(/'(on its own|has it|unknown|moving|stopped)'\]/);

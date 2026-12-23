@@ -7,7 +7,7 @@ export const MARKS = {
   moving: { glyph: '→', says: 'moving to the next environment' },
   waiting: { glyph: '⧗', says: 'changes waiting at a step' },
   checks: { glyph: '', says: 'checks a change passes on a step' },
-  stopped: { glyph: '▲', says: 'stopped: something holds it' },
+  stopped: { glyph: '▲', says: 'stopped: something keeps it from moving' },
   auto: { glyph: '⏩', says: 'goes on without waiting for a person' },
   runs: { glyph: '●', says: 'the environment runs this version' },
   unknown: { glyph: '○', says: 'unknown: Pacto cannot tell what runs there' },
