@@ -21,7 +21,10 @@ for (const [state, members] of [['none', []], ['pending', [{ uid: 'u-1', name: '
       for (const pre of document.querySelectorAll('pre.code')) expect(pre.textContent, pre.getAttribute('aria-label') ?? '').not.toMatch(/<[a-z][\w-]*>/i);
       const found = [...document.querySelectorAll('#ac-a ~ ul li .t1')].map((x) => x.textContent);
       expect(found.includes('ap-dev')).toBe(state === 'none');
-      if (state === 'pending' && h.includes('cl=ap-dev')) expect(document.querySelector('[aria-label="Approve command"]')!.textContent).toBe('pacto cluster approve u-1 --key sha256:abc --name ap-dev --registry reg.example');
+      // R7-16 (RC37): the pending member is approved here, its one home: the lifecycle's Approve, never a link to another page
+      if (state === 'pending' && h.includes('cl=ap-dev')) { expect(document.querySelector('.join-st [data-clact="approve"]')).not.toBeNull(); expect(document.querySelector('.join-st a[href^="#/clusters/"]')).toBeNull(); }
+      // every member row opens: a pending one here, to approve it
+      if (state === 'pending') expect(document.querySelector('[data-cl-approve-here="ap-dev"]')).not.toBeNull();
     });
   }
 }
