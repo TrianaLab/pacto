@@ -122,9 +122,11 @@
       // a toast below the bar never stands over a control the reader could press (it swallowed the side panel's Ask for
       // access): it tries the bottom left, then the top under the bar, and keeps the first place that covers none
       toastAlt = ''; await tick();
-      if (below || tall) for (const alt of ['left', 'top']) { if (!covers(el)) break; toastAlt = alt; await tick(); }
-      // covering wherever it stands below the bar: it takes the search's place on the bar, one line, as long as it shows
-      if ((below || tall) && covers(el) && searchL) { toastAlt = ''; toastBar = true; toastWide = `--toast-l: ${searchL}px`; toastClamp = true; await tick(); const r2 = t.offsetHeight - el.offsetHeight; toastTop = `--toast-t: ${Math.max(0, Math.floor(r2 / 2))}px`; }
+      // below the bar a toast would stand over the page, where controls come and go under it (a fold opened later): it takes
+      // the search's place on the bar instead, one line, as long as it shows; with no search on the bar (a phone) it tries
+      // the bottom left, then the top under the bar, and keeps the first place that covers no control
+      if ((below || tall) && searchL) { toastBar = true; toastWide = `--toast-l: ${searchL}px`; toastClamp = true; await tick(); toastTop = `--toast-t: ${Math.max(0, Math.floor((t.offsetHeight - el.offsetHeight) / 2))}px`; }
+      else if (below || tall) for (const alt of ['left', 'top']) { if (!covers(el)) break; toastAlt = alt; await tick(); }
     });
   });
   // a toast closes as soon as what it is about changes
