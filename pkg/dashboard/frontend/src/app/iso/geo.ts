@@ -174,6 +174,16 @@ export const MARKS: readonly Mark[] = [
   { k: 'sel', g: '◇', text: 'Outline on the ground: the block you selected' },
 ];
 export const markOf = (g: string) => MARKS.find((m) => m.g === g);
+// R5-23 (RC40), the legend of a drawing read from the list it draws: the states, relations, marks and kinds of its own
+// nodes and edges, so a legend never explains what the drawing does not show (and every mark drawn is in it). edges: the
+// relation classes in the order a legend lists them; kinds: the model kinds drawn
+export function legendOf(sc: Pick<Scene, 'nodes' | 'edges'>, edit = false, edges: readonly (readonly [string, string])[] = []) {
+  const states = (['ok', 'attention', 'unknown', 'breaking'] as const).filter((st) => sc.nodes.some((n) => n.state === st));
+  const drawn = sc.edges.map((e) => new Set(e.cls.split(' ')));
+  const glyphs = new Set(sc.nodes.map((n) => n.glyph ?? ST_G[n.state]).filter(Boolean));
+  const marks = MARKS.filter((m) => (m.edit ? edit : m.k === 'sel' ? sc.nodes.some((n) => (n as { sel?: boolean }).sel) : glyphs.has(m.g)));
+  return { states, edges: edges.filter(([c]) => drawn.some((d) => c.split(' ').every((w) => d.has(w)))), marks, kinds: new Set(sc.nodes.map((n) => n.kind)) };
+}
 // a model's name on its plate: one line, or two broken after a '-', '_', '.', '/' or space (#600 M15r), so a long name
 // reads whole instead of ending in an ellipsis. RC39 (unified audit round 2 V39a): a token never breaks mid-string: a
 // line holds whole tokens up to n (a single longer token stands whole, the plate widens), and what two lines cannot hold

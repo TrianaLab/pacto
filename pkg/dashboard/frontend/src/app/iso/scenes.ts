@@ -307,7 +307,16 @@ export const ISO_DETAIL = /^\/(offerings|golden-paths|domains|clusters|externals
 export const klOf = (sub: string) => (sub.split(' · ').at(-1) ?? '').slice(0, 30);
 // R4-28 (RC40): the caption names each side by its plate's engraved label, never Left or Right (the isometric drawing
 // runs diagonally), and a label that is a glossary word says what it means ('Reported by': the data source that showed it)
-export const plateSaid = (label?: string): string => { if (!label) return ''; const t = Object.values(TERMS).find(([w]) => w.toLowerCase() === label.toLowerCase()); return ` On the plate “${label}”: ${t ? t[1].replace(/\.$/, '') : `what ${label.toLowerCase()}`}.`; };
+// R5-23 (RC40): a plate's sentence is read from the list the plate draws: its name, what it means when the glossary knows
+// the word, and the models on it by name (a +N more box said as a count), never a template ("what hosts") and never a
+// plate that draws nothing
+export const plateSaid = (label: string | undefined, drawn: readonly { label: string; more?: unknown; grp?: string }[] = []): string => {
+  if (!label || !drawn.length) return '';
+  const t = Object.values(TERMS).find(([w]) => w.toLowerCase() === label.toLowerCase());
+  const names = drawn.filter((n) => !n.grp).map((n) => n.label), more = drawn.find((n) => n.grp)?.label.replace(/^\+/, '') ?? '';
+  const on = [...names, ...(more ? [more] : [])];
+  return ` On the plate “${label}”${t ? ` (${t[1].replace(/\.$/, '').replace(/^./, (c) => c.toLowerCase())})` : ''}: ${on.length > 1 ? `${on.slice(0, -1).join(', ')} and ${on.at(-1)}` : on[0]}.`;
+};
 export function focusScene(sp: FocusSpec, centerKind?: string | null): Scene {
   const nodes: INode[] = [], plats: IPlat[] = [], edges: IEdge[] = []; const SP = 3.2, PAD = 1.3, GAP = 3.4;
   const add = (n: FocusSpec['center'] & { edge?: FocusNode['edge']; pk?: string }, x: number, y: number, extra: Partial<INode> = {}) => { const o: INode = { kind: kindOf(n), name: n.label, state: toneSt(n.tone || 'ok'), kl: klOf(n.sub || ''), sub: n.sub, href: n.href || (n.ent ? detailHref(n.ent.split(':')[0], n.ent.split(':').slice(1).join(':')) : null), ent: n.ent, pk: n.pk, x, y, id: nodes.length, ...extra }; nodes.push(o); return o; };
@@ -343,5 +352,5 @@ export function focusScene(sp: FocusSpec, centerKind?: string | null): Scene {
   L.forEach((n, i) => { const a = ln[i]; const lane = xL + wL + GAP / 2; edges.push({ path: [[a.x!, a.y!], [lane, a.y!], [lane, c.y!], [c.x!, c.y!]], cls: ecls(n) || 'called', label: i && !ecls(n) ? '' : (n.edge?.label || '').slice(0, 26), ids: `${a.id} ${c.id}` }); });
   R.forEach((n, i) => { const b = rn[i]; const lane = xR - GAP / 2; edges.push({ path: [[c.x!, c.y!], [lane, c.y!], [lane, b.y!], [b.x!, b.y!]], cls: ecls(n) || (/^offering/.test(b.kind) ? 'consumes' : 'calls'), label: i && !ecls(n) ? '' : (n.edge?.label || '').slice(0, 26), ids: `${c.id} ${b.id}` }); });
   both.forEach((n) => { const i = L.findIndex((x) => key(x) === key(n)); const a = ln[i]; if (!a) return; const lane = xL + wL + GAP / 2 + 0.4; edges.push({ path: [[c.x!, c.y! + 0.4], [lane, c.y! + 0.4], [lane, a.y! + 0.4], [a.x!, a.y! + 0.4]], cls: ecls(n) || 'calls', label: '', ids: `${c.id} ${a.id}` }); });
-  return { nodes, plats, edges, more, label: `${sp.center.label} in context, drawn in isometric`, note: `${sp.center.label} in the middle.${plateSaid(sp.lt)}${plateSaid(sp.rt)}${Object.keys(more).length ? ' Select a +N more box to list the rest.' : ''} Hover a box for details, select it to open it.` };
+  return { nodes, plats, edges, more, label: `${sp.center.label} in context, drawn in isometric`, note: `${sp.center.label} in the middle.${plateSaid(sp.lt, L)}${plateSaid(sp.rt, R)}${Object.keys(more).length ? ' Select a +N more box to list the rest.' : ''} Hover a box for details, select it to open it.` };
 }
