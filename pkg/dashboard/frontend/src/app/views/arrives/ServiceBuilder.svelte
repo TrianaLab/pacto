@@ -52,7 +52,9 @@
   import { prereqsOf, inCluster, internalIssuer, resolvedBy, type Prereq } from '../../data/prereq.ts';
   import { edLoad, edSave, edGraph, edAvail, availIn, mapChanges, mapYaml, edDiff, readMap, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
   import { byEnvOrder } from '../../data/api/delivery.ts';
-  import { routeCfg, uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, dependsOnly, connect, changesOf, loadCanvas, newDrafts, saveCanvas, templateFiles, sharedGwLine, backupLine, secretName, seqOf, draftMoved, rebase, sameJson, paletteOf, nameRank, svcGroupOrder, markPublished, gpRef, codeOf, loadPos, savePos, scopeLayout, freeCell, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, blockedOf, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, withAttached, versionOf, templateName, serviceSchema, pickMatch, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, looseOf, titled, kindSaid, dnsWords, attachName, boxRunWords, otherSvcNote, attachDefaults, gatewayNote, routeApartCheck, connectWarn, routeWords, addressesOf, tunable, domainCheck, type GwFacts, type Where, issuerHint, defaultIssuer, blockCodeOf, prereqBlocks, standingPick, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
+  import { gpExpansion } from '../../data/api/build.ts';
+  import { GP_IS } from './arrives.ts';
+  import { routeCfg, uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, dependsOnly, connect, changesOf, loadCanvas, newDrafts, saveCanvas, templateFiles, sharedGwLine, backupLine, secretName, seqOf, draftMoved, rebase, sameJson, paletteOf, nameRank, svcGroupOrder, markPublished, codeOf, loadPos, savePos, scopeLayout, freeCell, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, blockedOf, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, withAttached, versionOf, templateName, serviceSchema, pickMatch, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, looseOf, titled, kindSaid, dnsWords, attachName, boxRunWords, otherSvcNote, attachDefaults, gatewayNote, routeApartCheck, connectWarn, routeWords, addressesOf, tunable, domainCheck, type GwFacts, type Where, issuerHint, defaultIssuer, blockCodeOf, prereqBlocks, standingPick, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
   import { guardLeave, pathOf, FOLD_W, type Route } from '../../router.ts';
 
   // svc: the service it edits ('' at Build > Build a service until one is picked or started); embedded: drawn inside the
@@ -515,7 +517,7 @@
     const g = qp.get('gp'); if (!g || me || !cat || once.has('gp:' + g)) return;
     // V02: the start is no draft until the person changes it, so a visit leaves none behind; ?gp= stays in the address
     // until then (V14: a reload starts the same golden path again, and the header names it)
-    untrack(() => { once.add('gp:' + g); const gp = cat!.golden.find((x) => x.n === g); if (gp) { startFrom(gp); c.untouched = true; keep(); } else { drop('gp'); say(`No golden path is called ${g}.`); } });
+    untrack(() => { once.add('gp:' + g); const gp = cat!.golden.find((x) => x.n === g); if (gp) void startFrom(gp).then(() => { c.untouched = true; keep(); }); else { drop('gp'); say(`No golden path is called ${g}.`); } });
   });
   // the service is named after the found one, its workload what Pacto read for it (D3)
   $effect(() => {
@@ -804,7 +806,7 @@
   // named: a block a field names (addDep): the field is where it goes, so nothing asks first
   function place(item: PaletteItem, onto = '', named = false) {
     if (item.muted) { say(`${item.label} is ${item.muted}: accept it in Build first.`); return; }
-    if (item.gp) { startFrom(item.gp); return; }
+    if (item.gp) { void startFrom(item.gp); return; }
     const o = offs.find((x) => x.n === item.offering);
     if (!o) return;
     // a service uses an offering once: the one it has is selected, to change its settings
@@ -847,8 +849,12 @@
   }
   // a golden path's draft: named after the template and the team, with what the template brings drawn around it (its
   // configurations, written by the golden path's start, never planned again here)
-  function startFrom(g: { n: string; key: string }) {
-    const n = addService({ k: 'golden-path', ref: gpRef(g), gp: g.n }, templateName(c, g.n, actor().teams[0] ?? ''), g.n.includes('gateway'));
+  // RC08 (audit r3 W18): the start reads the golden path once (gpExpansion), its digest-pinned reference and its contract,
+  // and the drawing, Code, the agent line, Review and publish all read that one draft
+  async function startFrom(g: { n: string; key: string }) {
+    const x = await gpExpansion(g.n);
+    if ('why' in x) { say(`${g.n} cannot start a service yet: ${x.why}.`); msgAct = { key: 'gp-page', label: `Open ${g.n}`, run: () => { location.hash = `#/golden-paths/${encodeURIComponent(g.n)}`; } }; return; }
+    const n = addService({ k: 'golden-path', ref: x.ref, gp: g.n, doc: x.doc }, templateName(c, g.n, actor().teams[0] ?? ''), g.n.includes('gateway'));
     // its interfaces are the golden path's, so a gateway can route it before it is published
     void portsOf(g.n).then((ps) => { const x = node(c, n.id), routable = (ps ?? []).filter((p) => p.port > 0); if (x && routable.length && !x.ports?.length) { x.ports = routable; keep(); } });
     void boxesOf(g.n).then((cfgs) => {
@@ -1360,7 +1366,7 @@
       {#if can && !through}<h3 class="h4">Or start a new service</h3>
       <!-- the starts wait for the catalog and the teams' domains, which a new service starts with -->
       {#if !read}<p class="more" role="status" data-cb-startwait>Reading the golden paths and your team's domain…</p>{:else}
-      <ul class="cb-startl">{#each (cat?.golden ?? []).filter((g) => g.prov === 'declared') as g (g.key)}<li><button type="button" class="cb-pi" data-cb-start="golden-path" data-cb-gp={g.n} onclick={() => startFrom(g)}><b>From the golden path {g.n}</b><span class="more">A ready template your platform team keeps</span></button></li>{/each}
+      <ul class="cb-startl">{#each (cat?.golden ?? []).filter((g) => g.prov === 'declared') as g (g.key)}<li><button type="button" class="cb-pi" data-cb-start="golden-path" data-cb-gp={g.n} onclick={() => void startFrom(g)}><b>From the golden path {g.n}</b><span class="more">{g.summary || GP_IS}</span></button></li>{/each}
         {#each STARTS as [k, t, m] (k)}<li><button type="button" class="cb-pi" data-cb-start={k} onclick={() => newStart(k)}><b>{t}</b><span class="more">{m}</span></button></li>{/each}</ul>{/if}{/if}
     {:else if selEdge}{@const ea = node(c, selEdge.from)}{@const eb = selEdge.to === 'env' ? null : node(c, selEdge.to)}
       <button type="button" class="linkb more" data-cb-back="1" onclick={() => (sel = '')}>‹ Your changes</button>

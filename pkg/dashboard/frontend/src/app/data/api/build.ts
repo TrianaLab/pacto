@@ -146,3 +146,18 @@ export function edCheck(m: NonNullable<PlatformMap>, x: EdDraft, lid: string, se
   x.pol = { ...(x.pol ?? {}), [block]: ruleValues(r) };
   return null;
 }
+
+// RC08 (audit r3 W18), the one golden-path expansion: a golden path's start reads its published template once, the
+// digest-pinned reference its start takes (the kernel refuses any other) and its contract, which the builder draws and
+// Code shows; a golden path with no pinned reference says why it cannot start yet.
+export type GpExpansion = { ref: string; doc: Record<string, unknown> } | { why: string };
+export async function gpExpansion(name: string): Promise<GpExpansion> {
+  const { goldenPath } = await import('./offerings.ts');
+  const { parseYaml } = await import('../../yaml.ts');
+  const g = await goldenPath(name).catch(() => null);
+  const t = g?.d.service.template;
+  if (!t?.instantiate?.ref) return { why: t?.instantiateReason || `Pacto cannot read the golden path ${name}: open its page to see why.` };
+  let doc: Record<string, unknown> = {};
+  try { const d = parseYaml(g!.contract); if (d && typeof d === 'object' && !Array.isArray(d)) doc = d as Record<string, unknown>; } catch { /* a contract Pacto cannot read draws what the catalog lists */ }
+  return { ref: t.instantiate.ref, doc };
+}
