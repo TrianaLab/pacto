@@ -34,10 +34,15 @@ describe('the confirm step accepts each gate it cannot tell', () => {
     const gates = d.querySelector('.checklist')!, facts = d.querySelector('.dlg-facts')!;
     expect(gates.compareDocumentPosition(facts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
-  it('asks nothing on a Reject', () => {
+  // R7-07 (RC50) with R6-19 (RC05): a Reject ticks no gate, but asks why: Reject stays off until the reason reads as one
+  it('asks no gate on a Reject, only why, and Reject is on once the reason holds', () => {
     const d = put('hold:payments/op-1');
     expect(d.querySelectorAll('[data-accept-gate]')).toHaveLength(0);
-    expect(d.querySelector<HTMLButtonElement>('[data-confirm]')!.disabled).toBe(false);
+    const btn = d.querySelector<HTMLButtonElement>('[data-confirm]')!;
+    expect(btn.disabled).toBe(true);
+    const t = d.querySelector<HTMLTextAreaElement>('[data-reject-note]')!;
+    t.value = 'readiness must reach 80 first'; t.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
+    expect(btn.disabled).toBe(false);
   });
   // cold test 14 C4: the shared dialog opens at its top with its title focused, never on the Approve button at its foot
   it('opens at its top with the title focused', () => {
