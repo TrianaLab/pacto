@@ -69,3 +69,22 @@ func TestWithoutKeyRenamesToTheClosestPath(t *testing.T) {
 		t.Errorf("CLI %q MCP %q, caller's set %v", r.CLI, r.MCP, c.Edit.Set)
 	}
 }
+
+// TestPersonNotesNameThePlansPublishCommand (unified audit R5-35, RC18):
+// every note of a code only a person clears, built by a planner or from
+// the catalog, names the one command the plan's next step names
+// (refusal.PersonPublishCommand), never a name and --intent with
+// placeholders, which plans a different change.
+func TestPersonNotesNameThePlansPublishCommand(t *testing.T) {
+	for _, e := range refusal.Catalog() {
+		if !e.Person || !strings.Contains(e.Next, "pacto block publish") {
+			continue
+		}
+		for _, given := range [][]Note{nil, {{Code: e.Code, Path: "x", Message: "a planner's own why"}}} {
+			notes := withPersonNotes([]refusal.Code{e.Code}, given, nil)
+			if len(notes) != 1 || notes[0].Command != refusal.PersonPublishCommand || strings.Contains(notes[0].Next, "<") || strings.Contains(notes[0].Next, "--intent") {
+				t.Errorf("%s: %+v", e.Code, notes)
+			}
+		}
+	}
+}

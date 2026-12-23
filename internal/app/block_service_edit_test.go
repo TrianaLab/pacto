@@ -636,8 +636,16 @@ func TestRevisionEditResolvesOfferingNames(t *testing.T) {
 	c := summarize("x")
 	c.Edit.Set["add_configuration_refs"] = []any{map[string]any{"ref": "postgresql"}}
 	_, err = servicePlanner{e.svc}.Plan(e.ctx(t, nil), c)
-	if r, _ := refusal.As(err); r == nil || r.Path != "edit.add_configuration_refs[0].ref" || r.MCP != `pacto_block_list {"kind":"offering"}` || strings.Contains(r.Message, "pacto-revision") {
+	if r, _ := refusal.As(err); r == nil || r.Path != "edit.add_configuration_refs[0].ref" || !strings.HasPrefix(r.MCP, `pacto_block_list {"kind":"offering","registry":`) || strings.Contains(r.Message, "pacto-revision") {
 		t.Fatalf("%+v", r)
+	}
+	// an environment's bare offering name is pinned the same way, never
+	// refused ExecuteNeedsStdio (unified audit R5-35)
+	env := map[string]any{"add_environments": []any{map[string]any{"name": "pr-1", "offering": map[string]any{"ref": "invoices", "compatibility": "^1.0.0"}}}}
+	got, err = e.svc.offeringNames(t.Context(), e.registry, env)
+	if pinned, _ := got["add_environments"].([]any)[0].(map[string]any)["offering"].(map[string]any)["ref"].(string); err != nil ||
+		!strings.HasPrefix(pinned, "oci://"+e.registry+"/invoices@sha256:") || env["add_environments"].([]any)[0].(map[string]any)["offering"].(map[string]any)["ref"] != "invoices" {
+		t.Fatalf("%v %v", got, err)
 	}
 	if _, err := e.svc.offeringNames(t.Context(), "", c.Edit.Set); !isRefusal(err, refusal.ArgumentInvalid) {
 		t.Fatal(err)

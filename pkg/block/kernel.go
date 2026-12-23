@@ -634,6 +634,15 @@ func withPersonNotes(needsPerson []refusal.Code, notes []Note, detail any) []Not
 		}
 		notes = append(notes, n)
 	}
+	for i, n := range notes {
+		// every note of a code only a person clears names the one command
+		// the person publishes the plan with, as the plan's next step does
+		// (unified audit R5-35)
+		if e, _ := refusal.Lookup(n.Code); e.Person && slices.Contains(needsPerson, n.Code) && n.Command == "" && !strings.HasPrefix(n.Next, "pacto ") {
+			action, _, _ := strings.Cut(e.Next, ": "+refusal.PersonPublishCommand)
+			notes[i].Next, notes[i].Command = action, refusal.PersonPublishCommand
+		}
+	}
 	return notes
 }
 
