@@ -4961,12 +4961,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:Temporary > text:Find a target or environment in temporary": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
   "button:dev": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
@@ -5260,12 +5254,6 @@
   "button:Open the main ladder": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:Temporary > text:Find a target or environment in temporary": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
   },
   "button:{ } Code": {
    "kind": "button",
@@ -6779,12 +6767,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:Temporary > text:Find a target or environment in temporary": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
   "button:dev": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
@@ -7078,12 +7060,6 @@
   "button:Open the main ladder": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:Temporary > text:Find a target or environment in temporary": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
   },
   "button:{ } Code": {
    "kind": "button",
@@ -24825,10 +24801,6 @@
   "button:{ } Code > button:Download *": {
    "kind": "button",
    "eff": "download+toast"
-  },
-  "button:{ } Code > button:digest": {
-   "kind": "button",
-   "eff": "tip"
   },
   "link:#Choices": {
    "kind": "link",
@@ -47300,17 +47272,6 @@
   "link:Approve # into *": {
    "kind": "link",
    "eff": "nav"
-  },
-  "button:Show or hide the list of what you can add > text:Search what you can add": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "button:Show or hide the list of what you can add > toggle:Show not offered here (#)": {
-   "kind": "toggle",
-   "eff": "value",
-   "editable": true
   }
  },
  "service-edit@1440": {
@@ -47742,17 +47703,6 @@
   "link:Approve # into *": {
    "kind": "link",
    "eff": "nav"
-  },
-  "button:Show or hide the list of what you can add > text:Search what you can add": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "button:Show or hide the list of what you can add > toggle:Show not offered here (#)": {
-   "kind": "toggle",
-   "eff": "value",
-   "editable": true
   }
  },
  "x-build-offer-history@390": {
