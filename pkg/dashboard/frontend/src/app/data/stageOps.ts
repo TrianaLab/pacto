@@ -24,7 +24,8 @@ export const ON_BOX = ['restore', 'backup'];
 // does not apply now is offered nowhere: none without a Stage; Freeze only while it is not frozen and Unfreeze only while
 // it is (neither while that is unknown); Roll back only with an undo; Promote only with a candidate and never while the
 // Stage is paused (nothing applies until Pacto reads it again). Restore and Back up now live on a data box's page.
-export type StageState = { stage: boolean; frozen: boolean | null; paused?: boolean; undo?: boolean; promote?: boolean };
+// env: the environment of the Stage read, where an address that opens one of its operations lands (#/stages/<svc>/<env>?op=)
+export type StageState = { stage: boolean; frozen: boolean | null; paused?: boolean; undo?: boolean; promote?: boolean; env?: string };
 export type StageOp = (typeof DAY2)[number];
 export function stageOps(s: StageState | null | undefined, o: { bgMore?: boolean } = {}): StageOp[] {
   if (!s?.stage) return [];
@@ -33,8 +34,12 @@ export function stageOps(s: StageState | null | undefined, o: { bgMore?: boolean
 }
 // a delivery environment row as stageOps reads it (the palette and any surface that read the board, not the Stage); a
 // row read leaves out frozen when it is not frozen, so a row Pacto read is frozen or not, never unknown
-export const stageStateOf = (r: { frozen?: boolean | null; paused?: unknown; offers?: { action?: string; available?: boolean }[] | null } | null | undefined): StageState | null =>
-  r ? { stage: true, frozen: !!r.frozen, paused: !!r.paused, undo: !!r.offers?.some((x) => x.action === 'undo' && x.available), promote: !!r.offers?.some((x) => x.action === 'promote' && x.available) } : null;
+export const stageStateOf = (r: { environment?: string; frozen?: boolean | null; paused?: unknown; offers?: { action?: string; available?: boolean }[] | null } | null | undefined): StageState | null =>
+  r ? { stage: true, frozen: !!r.frozen, paused: !!r.paused, undo: !!r.offers?.some((x) => x.action === 'undo' && x.available), promote: !!r.offers?.some((x) => x.action === 'promote' && x.available), ...(r.environment ? { env: r.environment } : {}) } : null;
+// opHref: the address that opens one of a Stage's operations: its Stage page, the one page that operates it (OpsGroup ?op=);
+// '' while the environment is unknown, so no surface offers an operation it cannot open
+export const opHref = (svc: string, s: StageState | null | undefined, op: string) =>
+  s?.env ? `#/stages/${encodeURIComponent(svc)}/${encodeURIComponent(s.env)}?op=${op}` : '';
 // What releases a held Stage, from the same state: a frozen Stage is released by Unfreeze (a stageOps operation); a paused
 // one resumes on its own once Pacto reads it again, so its release is the cluster's data source, never a person's decision.
 export type StageRelease = { label: string; op?: string; href?: string; how: string };

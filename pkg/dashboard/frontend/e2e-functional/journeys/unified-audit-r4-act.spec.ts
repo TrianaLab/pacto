@@ -56,7 +56,7 @@ test.describe('UC-PUBLISH', () => {
 test.describe('UC-SHARE-CATALOG', () => {
   test('[UC-SHARE-CATALOG] edge: W40 Share a catalog lists the starter catalog by the name other pages use, and Copy says what it copied', async ({ page }) => {
     test.skip(LIVE, 'the demo’s imported catalogs');
-    await open(page, '#/build/catalog?share=1', { as: 'pat' });
+    await open(page, '#/build/registry?share=1', { as: 'pat' });
     const dlg = page.locator('[role=dialog]');
     await expect(dlg.locator('[data-share]')).not.toHaveCount(0);
     await expect(dlg).toContainText(/starter catalog/i);

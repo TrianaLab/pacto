@@ -802,6 +802,20 @@ jobs:
     class: generic
     checks: every button on every representative route does something, shard 1/2
     routes: REPS
+  - job: r4-build-labels-0
+    file: r4-build-labels.mjs
+    class: generic
+    checks: >-
+      on every route with a drawing, at 1440, 1280 and 390: no drawing label measured zero wide, no version split across
+      two lines of a label, no list of more than 50 rows without a pager or fold (unified audit round 3 W31, RC39), shard 0/2
+    routes: ROUTES
+  - job: r4-build-labels-1
+    file: r4-build-labels.mjs
+    class: generic
+    checks: >-
+      on every route with a drawing, at 1440, 1280 and 390: no drawing label measured zero wide, no version split across
+      two lines of a label, no list of more than 50 rows without a pager or fold (unified audit round 3 W31, RC39), shard 1/2
+    routes: ROUTES
   - job: r4-act-viewonly
     file: r4-act-viewonly.mjs
     class: generic

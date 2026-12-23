@@ -37,7 +37,7 @@ test.describe('UC-EXPLAIN-CAUSE', () => {
   test('[UC-EXPLAIN-CAUSE] edge: W13 a drill names its finding in words, never a glyph, and its next step opens a control that exists', async ({ page }) => {
     await page.goto('?live=0#/delivery');
     await settled(page);
-    await page.goto('?live=0#/services/chargebacks-service?drill=readiness');
+    await page.goto('?live=0#/services/chargebacks-service?drill=checks%3Achargebacks-service%3Areadiness');
     await settled(page);
     const h = page.locator('.drill h2, .drill h1').first();
     await expect(h).not.toContainText('▲');
@@ -51,7 +51,7 @@ test.describe('UC-EXPLAIN-CAUSE', () => {
     // the next step: it opens the editor or the page it names
     await next.click();
     await settled(page);
-    await expect(page).not.toHaveURL(/drill=readiness/);
+    await expect(page).not.toHaveURL(/[?&]drill=/);
   });
 });
 
@@ -67,12 +67,29 @@ test.describe('UC-DAY2-OP', () => {
   });
 
   test('[UC-DAY2-OP] edge: W21 an address cannot open an operation the Stage rules out, and Freeze asks its reason', async ({ page }) => {
-    await page.goto('?live=0#/services/payments-service?op=resume');
+    await page.goto('?live=0#/stages/payments-service/prod?op=resume');
     await settled(page);
     await expect(page.locator('[role=dialog] h2')).toHaveCount(0);
     await expect(page.locator('[data-op-miss]')).toContainText('does not apply');
     await page.locator('[data-op^="pause|"]').first().click();
     await expect(page.locator('[role=dialog] input[data-opf=reason]')).toBeVisible();
+  });
+});
+
+test.describe('UC-DAY2-OP palette', () => {
+  test.skip(LIVE, 'the demo holds payments-service\'s Stages');
+
+  test('[UC-DAY2-OP] edge: W21 the palette\'s Restart opens on the Stage page, the one page that operates it', async ({ page }) => {
+    await page.goto('?live=0#/');
+    await settled(page);
+    await page.keyboard.press('Control+k');
+    await page.locator('#sq').fill('restart payments-service');
+    const opt = page.locator('#sres [role=option][data-h^="#/stages/payments-service/"]').first();
+    await expect(opt).toBeVisible();
+    await opt.click();
+    await settled(page);
+    await expect(page).toHaveURL(/#\/stages\/payments-service\/[^?]+/);
+    await expect(page.locator('[role=dialog] h2')).toContainText('Restart');
   });
 });
 

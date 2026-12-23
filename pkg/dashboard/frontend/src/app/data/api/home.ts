@@ -11,7 +11,7 @@ import { cached, soft } from '../core.ts';
 import { readTeams, readClusters, readEnvironments } from './fleet.ts';
 import { resolve } from './entity.ts';
 import { frame } from '../frame.svelte.ts';
-import { SCOPE, scope, showParam, ownerKey, onShowPage, showTeams } from '../../kit/scope.ts';
+import { SCOPE, scope, showParam, ownerKey, ownTeam, onShowPage, showTeams } from '../../kit/scope.ts';
 import { teamLabel } from '../attention.svelte.ts';
 import { fmt, plural, complianceTone, detailHref, addDataHref } from '../../kit/kit.ts';
 import { appHref } from '../../router.ts';
@@ -29,7 +29,7 @@ export { DIM, itemPk } from './findings.ts';
 export function scopeQuery(): { scope?: 'me' | 'teams' | 'fleet'; teams?: string } {
   const s = SCOPE.get();
   if (s === 'fleet') return {};
-  if (s === 'me') return { scope: 'teams', teams: ownerKey(scope.teams[0]) };
+  if (s === 'me') return { scope: 'teams', teams: ownTeam() };
   const teams = showParam().split(',').filter((t) => t && !t.startsWith('inst:'));
   return teams.length ? { scope: 'teams', teams: teams.map(ownerKey).join(',') } : scope.teams.length ? { scope: 'teams' } : {};
 }
@@ -43,7 +43,8 @@ export function attScope(): [ReturnType<typeof scopeQuery>, string] {
 // ownScope: the reader's own scope, whatever the page shows (W11 RC32): the Home badge counts it and never reads a page's
 // Showing, lens or filters
 export function ownScope(): [ReturnType<typeof scopeQuery>, string] {
-  return scope.teams.length ? [{ scope: 'teams', teams: ownerKey(scope.teams[0]) }, teamLabel(scope.teams.slice(0, 1))] : [{}, 'all teams'];
+  const t = ownTeam();
+  return t ? [{ scope: 'teams', teams: t }, teamLabel(scope.teams.slice(0, 1))] : [{}, 'all teams'];
 }
 
 // ── Home's sections ──

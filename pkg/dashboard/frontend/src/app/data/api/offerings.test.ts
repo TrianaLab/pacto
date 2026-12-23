@@ -269,3 +269,22 @@ describe('offering counts', () => {
     expect(offeringCountSaid(offeringCounts({ offerings: [o(true), o(true)], offTotal: 2 }))).toBe('You can add all 2 offerings the platform offers to your services.');
   });
 });
+
+// W19 (RC49): "your services" is the reader's own team on every surface: My requests and an offering's "yours" read the team
+// Home's badge counts (kit/scope.ts ownTeam), never only the services that name the person, which left My requests empty
+import { scope as scopeState } from '../../kit/scopeState.svelte.ts';
+import { ownTeam } from '../../kit/scope.ts';
+describe('myServices reads the reader\'s own team', () => {
+  beforeEach(() => { resetCore(); entities.mockReset(); });
+  it('asks the team ownTeam names, and the person only with no team', async () => {
+    const { myServices } = await import('./offerings.ts');
+    entities.mockResolvedValue(list([{ kind: 'service', key: 'service:pay', label: 'pay' }]));
+    scopeState.teams = ['payments']; scopeState.keys = ['team:payments'];
+    expect([...(await myServices())!]).toEqual(['pay']);
+    expect(entities).toHaveBeenLastCalledWith(expect.objectContaining({ viewScope: 'teams', teams: ownTeam() }));
+    expect(ownTeam()).toBe('team:payments');
+    scopeState.teams = []; scopeState.keys = [];
+    await myServices();
+    expect(entities).toHaveBeenLastCalledWith(expect.objectContaining({ viewScope: 'me' }));
+  });
+});

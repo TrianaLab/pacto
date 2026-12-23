@@ -13,6 +13,7 @@ import { ask, cached, kept } from '../core.ts';
 import type { CodeFile, CodeSpec } from '../../ui.svelte.ts';
 import { srcKind, complianceTone, fmt, andList } from '../../kit/kit.ts';
 import { PLATFORM } from '../../../lib/session.svelte.ts';
+import { ownTeam } from '../../kit/scope.ts';
 import type { JsonSchema, Refusal } from '../../kit/SchemaForm.svelte';
 import type { Iface } from './canonical.ts';
 
@@ -440,8 +441,9 @@ export function usedByText(o: Pick<Off, 'consumers' | 'hidden' | 'cs'>, mine: Re
   return `Used by ${fmt(o.consumers)}${m ? ` (${fmt(m)} yours)` : ''}${o.hidden ? `, ${fmt(o.hidden)} more you cannot see` : ''}`;
 }
 // The services of your teams, by name, for Used by's yours: null when Pacto could not read them (nothing is counted).
-export const myServices = (): Promise<Set<string> | null> => cached('offerings:mine', () => api.fleetEntities({ kinds: ['service'], declaration: 'declared', viewScope: 'me', limit: 500 }))
-  .then((l) => new Set((l.entities ?? []).map((r) => r.label)), () => null);
+// the reader's services: their own team's (kit/scope.ts ownTeam, the team Home's badge counts), else the ones that name them
+export const myServices = (): Promise<Set<string> | null> => { const t = ownTeam(); return cached(`offerings:mine:${t}`, () => api.fleetEntities({ kinds: ['service'], declaration: 'declared', ...(t ? { viewScope: 'teams' as const, teams: t } : { viewScope: 'me' as const }), limit: 500 }))
+  .then((l) => new Set((l.entities ?? []).map((r) => r.label)), () => null); };
 // Whether a declared offering (goal offer) or golden path holds the name, read for the name alone.
 export const isDeclared = (goal: string, name: string): Promise<boolean> =>
   goal === 'offer' ? offering(name).then((o) => o?.prov === 'declared') : keyOf('service', name, { template: 'only' }).then((k) => !!k);

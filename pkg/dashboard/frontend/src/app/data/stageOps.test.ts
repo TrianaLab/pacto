@@ -27,13 +27,18 @@ describe('stageOps: the one Stage operation list (W21 RC11)', () => {
     if (r?.op) expect(l).toContain(r.op);
     if (s.stage && s.paused) expect(r?.label).toMatch(/^Resume/);
     // the palette offers exactly the operations stageOps lists among the ones it carries
-    const pal = svcCommands('svc', true, s).filter((x) => /\?op=/.test(x.h)).map((x) => new URLSearchParams(x.h.split('?')[1]).get('op'));
+    const pal = svcCommands('svc', true, { ...s, env: 'prod' }).filter((x) => /\?op=/.test(x.h)).map((x) => new URLSearchParams(x.h.split('?')[1]).get('op'));
     expect(pal).toEqual(l.filter((id) => ['restart', 'pause', 'resume', 'scale-override'].includes(id)));
+    // and each opens on the Stage page, the one page that operates it (a service page has no operations to open)
+    for (const x of svcCommands('svc', true, { ...s, env: 'prod' }).filter((y) => /\?op=/.test(y.h))) expect(x.h).toMatch(/^#\/stages\/svc\/prod\?op=/);
+    // with the environment unknown there is no page to open one on, so none is offered
+    expect(svcCommands('svc', true, s).some((x) => /\?op=/.test(x.h))).toBe(false);
   });
   it('offers nothing for a Stage it has not read, and reads a board row', () => {
     expect(ids(null)).toEqual([]);
     expect(svcCommands('svc', true).some((x) => /\?op=/.test(x.h))).toBe(false);
     expect(stageStateOf({ frozen: true, paused: null, offers: [{ action: 'undo', available: true }] })).toEqual({ stage: true, frozen: true, paused: false, undo: true, promote: false });
+    expect(stageStateOf({ environment: 'prod', frozen: false })?.env, 'the row names the Stage page its operations open on').toBe('prod');
     expect(stageStateOf(null)).toBeNull();
   });
   // class detector: an address that opens an operation (?op=) is built from stageOps, a release or a data box's page only
