@@ -256,3 +256,13 @@ describe('the sidebar-fold rule', () => {
     expect(sb).toMatch(/\{embedded \? ` On a screen narrower than \$\{FOLD_W\} pixels the sidebar folds/);
   });
 });
+
+// W29 W30 (RC24): a redirect to another page is said, never silent; a query that only re-reads stays quiet
+import { movedTo } from './router.ts';
+describe('movedTo', () => {
+  it('names where an old address went', () => {
+    expect(movedTo('#/delivery/autonomy')).toBe('#/build/path');
+    expect(movedTo('#/externals')).toBe('#/?fold=externals');
+    expect(movedTo('#/services/x')).toBeNull();
+  });
+});
