@@ -135,5 +135,5 @@
   {:else}<p class="more" data-db-nopolicy><a href={addBackupHref(svc, name, env)} data-db-addbackup="1">Add a backup</a></p>{/if}
   <!-- the same Metrics and Audit log sections every view embeds (unified audit round 1, U14, RC13): its service's records
        in its environment, each opening Metrics or the Audit log filtered to it -->
-  <Metrics service={svc} {env} label="{name} of {svc}" /><AuditSection objs={[svc]} {env} ref="data/{svc}/{name}" label="{name} of {svc}" read />
+  <Metrics service={svc} {env} kind="data" label="{name} of {svc}" /><AuditSection objs={[svc]} {env} ref="data/{svc}/{name}" label="{name} of {svc}" read />
 {/if}

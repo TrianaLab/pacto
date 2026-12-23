@@ -45,11 +45,13 @@ export const pages = [
       // a bare Run records page lists every change the verdict figure counts, with no filter chip
       const v = p.get('verdict') || p.get('metric') || 'changes';
       const metric = (METRICS.includes(v as Metric) ? v : 'changes') as Metric;
+      // round 3 W05 (RC52): a metric the address names that Pacto does not know is said, never silently read as every change
+      const unknown = metric === v ? '' : v;
       const wk = p.get('week');
       const week = wk != null && wk !== '' && Number.isInteger(+wk) ? +wk : undefined;
-      if (!statsOn()) return { runs: null, metric, weekLabel: '' };
+      if (!statsOn()) return { runs: null, metric, weekLabel: '', unknown };
       const [runs, stats] = await Promise.all([readRuns({ window, metric, week, page: pageParam('rrp', Infinity, p), service: p.get('svc') || undefined, services: p.get('svcs') || undefined, environment: p.get('env') || undefined }), week != null ? readStats(window) : null]);
-      return { runs, metric, weekLabel: week != null && stats?.buckets?.[week] ? bucketLabels(stats.buckets)[week] : '' };
+      return { runs, metric, unknown, weekLabel: week != null && stats?.buckets?.[week] ? bucketLabels(stats.buckets)[week] : '' };
     },
   }),
   page({
@@ -70,10 +72,9 @@ export const pages = [
       const grp = (groupBy: string) => fleetMapRead({ groupBy, ...sq }).catch(() => null);
       const figsP = Promise.all([grp('team'), grp('environment'), grp('domain')]).then(([team, environment, domain]) => ({ map: domain ?? team ?? environment, by: { team: team?.groups ?? null, environment: environment?.groups ?? null, domain: domain?.groups ?? null } }));
       if (!statsOn()) return { stats: null, figs: await figsP };
-      // the promotions the Audit log counts over the same window, so Metrics and the Audit log histogram say one number
-      const win = windowOf(p.get('window')), days = win === 'month' ? 'month' : win;
-      const [stats, teams, promoted] = await Promise.all([readStats(windowOf(p.get('window')), p.get('svc') || ''), readTeams(), readAudit(auditQuery(new URLSearchParams({ act: 'promoted', range: days })), undefined, 1).then((a) => a.total, () => null)]);
-      return { stats, teams: teams ?? [], promoted, figs: await figsP };
+      // every delivery figure counts the run records of this window and scope (round 3 W09: never an Audit log count beside them)
+      const [stats, teams] = await Promise.all([readStats(windowOf(p.get('window')), p.get('svc') || ''), readTeams()]);
+      return { stats, teams: teams ?? [], figs: await figsP };
     },
   }),
   page({

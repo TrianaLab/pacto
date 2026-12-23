@@ -34,6 +34,16 @@ export function changeFailure(envs: readonly { failed?: Ratio; rolledBack?: Rati
   return { rate: of ? Math.round((100 * bad) / of) : null, bad, of };
 }
 export const NO_DATA = 'No data in this window';
+// One set per figure (round 3 W09, RC13): the promotions, the change failures and time to prod all count the run records
+// of the window and scope the stats answer reads (svc=, show=), so the tiles, the charts and the drills
+// (metric=promotions, metric=changeFailures, metric=leadTime) never count different sets. No promotion in the window
+// reads NO_DATA for every one of them; a promotion with no publish record leaves time to prod Unknown.
+export type Delivered = { promotions: number | null; cfr: ReturnType<typeof changeFailure>; ttp: number | null };
+export function deliveredOf(totals: { environments?: readonly { failed?: Ratio; rolledBack?: Ratio }[] } | null | undefined, ttpP50: number | null | undefined): Delivered {
+  if (!totals) return { promotions: null, cfr: { rate: null, bad: 0, of: 0 }, ttp: ttpP50 ?? null };
+  const cfr = changeFailure(totals.environments);
+  return { promotions: cfr.of, cfr, ttp: cfr.of ? ttpP50 ?? null : null };
+}
 
 // A run record's gate verdict as the status word key.
 export const verdictTone = (v?: string) => (v === 'clear' ? 'ok' : v === 'blocked' ? 'err' : 'unknown');

@@ -34,7 +34,9 @@ test.describe('UC-METRICS', () => {
     await expect(view(page).locator('#m-cfr .l')).toHaveText('Change failure rate');
     await expect(view(page).locator('#m-cfr .v')).toHaveText(/%|No data in this window|Unknown/);
     await open(page, '#/stages/payments-reconciler/prod');
-    await expect(view(page).locator('.met-strip [data-metric="leadTime"]')).toContainText('deployed');
+    // round 3 W09: the Stage strip names its promotions with a frequency and its typical lead time
+    await expect(view(page).locator('.met-strip [data-metric="promotions"]')).toContainText('a week');
+    await expect(view(page).locator('.met-strip [data-metric="leadTime"]')).toContainText(/typical lead time/);
   });
 });
 
