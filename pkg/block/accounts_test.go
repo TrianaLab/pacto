@@ -40,7 +40,7 @@ spec:
 		t.Fatalf("every account kept: %+v", notes)
 	}
 	if notes := k.accountNotes(t.Context(), producer.Binding{AllowedAccounts: []string{"1"}}, nil, "reg.io/acme"); len(notes) != 1 || notes[0].Code != refusal.AccountsUnchecked ||
-		notes[0].Command != "pacto block get producer/<name> --detail install --registry reg.io/acme" {
+		notes[0].Command != "pacto block list --kind producer --registry reg.io/acme" || !strings.Contains(notes[0].Next, "list the producers with pacto block list --kind producer") { // a listing supplies the names (R6-37)
 		t.Fatalf("none read: %+v", notes)
 	}
 	// a producer named but unread: the command names the producer, never the

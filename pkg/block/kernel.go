@@ -961,15 +961,23 @@ func (k *Kernel) accountNotes(ctx context.Context, b producer.Binding, reqs []Re
 		e, _ := refusal.Lookup(refusal.AccountsUnchecked)
 		// A binding's producer requirement is named for its environment, so
 		// the producer's own name is its repository's last segment.
-		name := "<name>"
+		// With none bound the note names the listing that finds them, never
+		// a producer/<name> no list supplies (unified audit R6-37).
+		reg := cmp.Or(registry, refusal.RegistryPlaceholder)
+		n := Note{Code: e.Code, Path: "allowedAccounts", Next: e.Next, Message: e.Meaning,
+			Command: "pacto block list --kind producer --registry " + reg}
 		if len(producers) > 0 {
-			name = producers[0].Name
+			name := producers[0].Name
 			if r := producers[0].Ref; r != "" {
 				name = path.Base(ParseRef(r).Repo)
 			}
+			n.Command = "pacto block get producer/" + name + " --detail install --registry " + reg
+			n.Next = strings.Replace(n.Next, "producer/<name>", "producer/"+name, 1)
+		} else {
+			n.Message += "; the binding names no producer"
+			n.Next = strings.Replace(n.Next, "read each producer's identity with", "list the producers with "+n.Command+", then read each one's identity with", 1)
 		}
-		notes = append(notes, Note{Code: e.Code, Path: "allowedAccounts", Next: e.Next, Message: e.Meaning,
-			Command: "pacto block get producer/" + name + " --detail install --registry " + cmp.Or(registry, refusal.RegistryPlaceholder)})
+		notes = append(notes, n)
 	}
 	return notes
 }
