@@ -149,6 +149,11 @@ export const LEXICON = {
   emergencyAccess: ['Emergency access', "Time-boxed elevated access with a reason, a person's approval and an automatic revoke."],
   removeConnection: ['Remove connection', 'Take a connection between two blocks out of a service; neither block is deleted.'],
   apiserver: ['cluster API', "The Kubernetes API of a cluster, which answers whether you may change something there."],
+  // R6-29 (RC42): the words Home's headings and lenses use, each defined once here
+  readiness: ['readiness', 'How ready a service is for production: a score from the checks its contract declares, against its minimum.'],
+  compliance: ['compliance', 'Whether what runs matches its contract: OK, a problem or Can\'t tell when Pacto cannot see enough.'],
+  externalSystem: ['external system', 'A service outside your organization that yours call, such as Stripe. It has no owner here; a team may claim it.'],
+  dataSource: ['data source', 'A place Pacto reads facts from, such as a cluster, Argo CD or a registry. Connect one in Data sources.'],
 } as const satisfies Record<string, readonly [string, string]>;
 
 // The words people search the glossary with that are not the lexicon's own (#600 M16 phase 3): each lands on the
