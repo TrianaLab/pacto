@@ -71,7 +71,23 @@ func (e *exportSecretsStep) Run(ctx context.Context, r *Runner, s *scope, a Acti
 
 // exportedSub is what an exported subchart's values say of its Secrets.
 type exportedSub struct {
-	Secrets map[string][]string `yaml:"secrets"`
+	Secrets map[string]secretKeys `yaml:"secrets"`
+}
+
+// secretKeys are one Secret's key names: the chart writes a map of key to an
+// empty value (chartexport), a list reads the same.
+type secretKeys []string
+
+func (k *secretKeys) UnmarshalYAML(n *yaml.Node) error {
+	if n.Kind == yaml.SequenceNode {
+		return n.Decode((*[]string)(k))
+	}
+	var m map[string]any
+	if err := n.Decode(&m); err != nil {
+		return err
+	}
+	*k = sortedKeys(m)
+	return nil
 }
 
 // read reads every Secret value the subcharts name: the supplied values

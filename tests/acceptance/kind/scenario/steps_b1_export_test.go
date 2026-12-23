@@ -44,6 +44,22 @@ func TestExportSecrets(t *testing.T) {
 	}
 }
 
+// TestExportSecretsReadsTheChartsKeyMap: pacto export helm writes each
+// Secret's keys as a map of key to an empty value (chartexport), and the step
+// reads it as it reads a list.
+func TestExportSecretsReadsTheChartsKeyMap(t *testing.T) {
+	values := "operator:\n  secrets:\n    pacto-export/keys:\n      token: \"\"\n      short: \"\"\n"
+	f := (&fake{}).on("get secret keys", ok(secretJSON()))
+	tr, work := exportRunner(t, map[string]string{"values.yaml": values, "templates/a.yaml": "kind: Secret\n"}, f)
+	if fl := tr.failure(t); fl != nil {
+		t.Fatal(fl)
+	}
+	got := readOr(t, filepath.Join(work, "supplied.yaml"))
+	if !strings.Contains(got, "token: s3cr3t-value") || !strings.Contains(got, "short: ab") {
+		t.Errorf("supplied:\n%s", got)
+	}
+}
+
 func TestExportSecretsFailures(t *testing.T) {
 	leak := map[string]string{"values.yaml": exportedValues, "templates/a.yaml": "token: s3cr3t-value\n", "templates/b.yaml": "x\n"}
 	for name, tc := range map[string]struct {
@@ -54,6 +70,7 @@ func TestExportSecretsFailures(t *testing.T) {
 		"leak":       {leak, (&fake{}).on("get secret", ok(secretJSON())), "a Secret value is in "},
 		"no secret":  {map[string]string{"values.yaml": exportedValues}, (&fake{}).on("get secret", bad("NotFound")), "the Secret pacto-export/keys the export names is readable"},
 		"bad values": {map[string]string{"values.yaml": "a: b\n"}, &fake{}, "reads as subcharts with secrets"},
+		"bad keys":   {map[string]string{"values.yaml": "operator:\n  secrets:\n    pacto-export/keys: token\n"}, &fake{}, "reads as subcharts with secrets"},
 		"no values":  {map[string]string{"x": "y"}, &fake{}, "no such file"},
 	} {
 		tr, _ := exportRunner(t, tc.files, tc.f)
