@@ -36,7 +36,7 @@ var writeReadBack = map[string]struct{ read, proof string }{
 	"block-publish-set":           {"blockList", "TestDemoWritesReadBack"},
 	"block-preview":               {"blockPreviewState", "TestDemoPreview"},
 	"block-preview-discard":       {"blockList", "TestDemoPreview"},
-	"block-preview-extend":        {"blockList", "TestDemoPreview"},
+	"block-preview-extend":        {"blockPreviewState", "TestDemoPreview"},
 	"delivery-propose":            {"deliveryOperation, fleetBackups", "TestDemoSubmittedRestoreStaysOnItsDataPage"},
 	"delivery-decide":             {"deliveryOperation, audit", "TestDemoApprovalSigners"},
 	"delivery-cancel":             {"deliveryOperation", "TestDemoPeopleDecideWhatSomeoneElseAsked"},
