@@ -390,7 +390,7 @@ export function installPalette(wait = 200) {
         const ownerOf = async (n: string) => owners.get(n) ?? (await api.fleetEntities({ kinds: ['service'], name: n, limit: 1 }).catch(() => null))?.entities?.[0]?.owner ?? '';
         const may = new Map(await Promise.all(named.map(async (n) => [n, canChange(await ownerOf(n))] as const)));
         // each named service's Stage, so only the operations that apply now are offered (W21 RC11)
-        const stageOf = new Map(await Promise.all(named.map(async (n) => [n, await readEnvironments({ service: n }).then((e) => { const m = (e.environments ?? []).filter((x) => x.service === n); const t = e.environmentTiers ?? {}; return m.find((x) => t[x.environment] === 'prod') ?? (m.length === 1 ? m[0] : null); }, () => undefined)] as const)));
+        const stageOf = new Map(await Promise.all(named.map(async (n) => [n, await readEnvironments({ service: n }).then((e) => { const m = (e.environments ?? []).filter((x) => x.service === n); const t = e.environmentTiers ?? {}; const r = m.find((x) => t[x.environment] === 'prod') ?? (m.length === 1 ? m[0] : null); return r ? { frozen: !!r.frozen } : null; }, () => undefined)] as const)));
         // and their data stores' backup commands (Restore, Backups, Add a backup); a search that asks to restore with no
         // service named lists the boxes a backup covers (cold test 2, B4)
         // databox.ts loads with the first search that needs it, outside the first load

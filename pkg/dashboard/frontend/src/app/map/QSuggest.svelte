@@ -7,6 +7,7 @@
   import { svcLink } from '../kit/selection.ts';
   import { focusService } from './focus.svelte.ts';
   import { rankHits } from './rank.ts';
+  import NoMatch from '../kit/NoMatch.svelte';
   type Hit = { key: string; kind: string; name: string; sub: string; inferred?: boolean };
   let text = $state('');
   let hits = $state<Hit[]>([]);
@@ -37,7 +38,7 @@
   function keydown(e: KeyboardEvent) {
     if (e.key === 'ArrowDown') { if (!open) suggest(); else if (hits.length) act = (act + 1) % hits.length; e.preventDefault(); }
     else if (e.key === 'ArrowUp') { if (open && hits.length) act = (act - 1 + hits.length) % hits.length; e.preventDefault(); }
-    else if (e.key === 'Enter') { e.preventDefault(); if (open && act >= 0) pick(hits[act]); else msg = text.trim() ? 'No service matches' : ''; }
+    else if (e.key === 'Enter') { e.preventDefault(); if (open && act >= 0) pick(hits[act]); else msg = text.trim() && !open ? 'Press the down arrow to list the matches' : ''; }
     else if (e.key === 'Escape' && open) { open = false; e.stopPropagation(); e.preventDefault(); }
   }
   const parts = (s: string) => { const i = s.toLowerCase().indexOf(text.trim().toLowerCase()); return i < 0 ? [s, '', ''] : [s.slice(0, i), s.slice(i, i + text.trim().length), s.slice(i + text.trim().length)]; };
@@ -46,9 +47,11 @@
 <form class="find" id="find" role="search" onsubmit={(e) => e.preventDefault()}>
   <label class="k" for="q">Search</label>
   <span class="combo">
-    <input id="q" type="text" role="combobox" aria-autocomplete="list" aria-expanded={open ? 'true' : 'false'} aria-controls="q-list" aria-activedescendant={open && act >= 0 ? 'q-opt-' + act : undefined} placeholder="Service, team or domain" autocomplete="off" spellcheck="false" aria-describedby="find-msg" bind:value={text} oninput={suggest} onfocus={() => text && suggest()} onblur={() => setTimeout(() => (open = false), 120)} onkeydown={keydown}>
+    <input id="q" type="text" role="combobox" aria-autocomplete="list" aria-expanded={open ? 'true' : 'false'} aria-controls="q-list" aria-activedescendant={open && act >= 0 ? 'q-opt-' + act : undefined} placeholder="Find on the map: a service, team or domain" autocomplete="off" spellcheck="false" aria-describedby="find-msg" bind:value={text} oninput={suggest} onfocus={() => text && suggest()} onblur={() => setTimeout(() => (open = false), 120)} onkeydown={keydown}>
     <!-- svelte-ignore a11y_click_events_have_key_events -->
-    <ul id="q-list" class="combo-list" role="listbox" aria-label="Matching services, teams and domains" hidden={!open}>{#each hits as h, n (h.key)}{@const [a, m, z] = parts(h.name)}<li role="option" id="q-opt-{n}" data-n={n} aria-selected={n === act} onmousedown={(e) => { e.preventDefault(); pick(h); }}>{#if h.kind === 'domain' || h.kind === 'owner'}<span class="gl" aria-hidden="true">▦</span>{:else if h.kind === 'external'}<span class="gl" aria-label="External system"><i class="ring"></i></span>{:else if h.inferred}<span class="gl" aria-label="Inferred"><i class="inf"></i></span>{:else}<span class="gl" aria-hidden="true"><i style="--bg:var(--c-neutral)"></i></span>{/if}<span class="nm">{a}<mark>{m}</mark>{z}</span><span class="dm">{h.sub}</span></li>{/each}{#if total > hits.length}<li class="foot" role="presentation">{fmt(total - hits.length)} more match. Keep typing to narrow.</li>{/if}{#if !hits.length}<li class="foot" role="presentation">No match: no service, team or domain has that name</li>{/if}</ul>
+    <ul id="q-list" class="combo-list" role="listbox" aria-label="Matching services, teams and domains" hidden={!open}>{#each hits as h, n (h.key)}{@const [a, m, z] = parts(h.name)}<li role="option" id="q-opt-{n}" data-n={n} aria-selected={n === act} onmousedown={(e) => { e.preventDefault(); pick(h); }}>{#if h.kind === 'domain' || h.kind === 'owner'}<span class="gl" aria-hidden="true">▦</span>{:else if h.kind === 'external'}<span class="gl" aria-label="External system"><i class="ring"></i></span>{:else if h.inferred}<span class="gl" aria-label="Inferred"><i class="inf"></i></span>{:else}<span class="gl" aria-hidden="true"><i style="--bg:var(--c-neutral)"></i></span>{/if}<span class="nm">{a}<mark>{m}</mark>{z}</span><span class="dm">{h.sub}</span></li>{/each}{#if total > hits.length}<li class="foot" role="presentation">{fmt(total - hits.length)} more match. Keep typing to narrow.</li>{/if}</ul>
   </span>
+  <!-- the one no-match state of every search input (W20 RC15): it offers a search of everything for the same words -->
   <span id="find-msg" class="find-msg" aria-live="polite">{msg}</span>
+  {#if open && !hits.length && text.trim()}<NoMatch q={text.trim()} where="service, team or domain on the map" />{/if}
 </form>
