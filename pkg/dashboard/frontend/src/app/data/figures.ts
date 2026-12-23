@@ -1,0 +1,85 @@
+// The figure registry (round 3 W12, W08, RC12): one selector per figure, with its unit, its scope and its order. Every
+// header, footer, drawing, fold, badge, pager and live region that shows one of these figures reads it here and marks its
+// element with figAttrs (data-fig, data-fig-scope), so the cross-route e2e detector (e2e-functional/r4-facts-figs.mjs)
+// fails when the same figure in the same scope shows two values. A sum is computed from its parts' selectors, never on
+// its own, and figures.test.ts asserts sum == parts for every registered sum, at demo size and at scale.
+// scope: person (the reader's own work, whatever the page shows), view (what the page's scope, lens and filters keep),
+// fleet (everything Pacto reads) or object (one entity: its key goes in the scope key).
+import type { Attention } from './attention.svelte.ts';
+
+export type FigScope = 'person' | 'view' | 'fleet' | 'object';
+export type FigDef = { unit: string; many?: string; scope: FigScope; order: number; what: string; parts?: readonly FigId[] };
+
+export const FIGURES = {
+  // the reader's own to-dos: the Home badge, never the page's filters (W11 RC32)
+  'todo.own': { unit: 'to-do', scope: 'person', order: 0, what: 'everything that waits for you', parts: ['todo.own.decide', 'todo.own.fix', 'todo.own.review'] },
+  'todo.own.decide': { unit: 'decision', scope: 'person', order: 1, what: 'decisions that wait for you' },
+  'todo.own.fix': { unit: 'problem', scope: 'person', order: 2, what: 'problems your teams fix' },
+  'todo.own.review': { unit: 'review', scope: 'person', order: 3, what: 'drafts and sign-offs you review' },
+  // the to-do list a page draws (Home's scope, an entity's slice): Decide first, Fix, Review, in urgency order
+  'todo.view': { unit: 'to-do', scope: 'view', order: 0, what: 'the to-dos this page lists', parts: ['todo.decide', 'todo.fix', 'todo.review'] },
+  'todo.decide': { unit: 'decision', scope: 'view', order: 1, what: 'decisions waiting for a person' },
+  'todo.fix': { unit: 'problem', scope: 'view', order: 2, what: 'problems to fix' },
+  'todo.review': { unit: 'review', scope: 'view', order: 3, what: 'drafts and sign-offs to review' },
+  // the fleet map's services: what Home's figure and the fleet's group labels count
+  'services': { unit: 'service', scope: 'view', order: 0, what: 'services and the outside systems they call', parts: ['services.declared', 'services.inferred', 'services.external'] },
+  'services.declared': { unit: 'service', scope: 'view', order: 1, what: 'services with a contract' },
+  'services.inferred': { unit: 'service', scope: 'view', order: 2, what: 'services Pacto found running with no contract' },
+  'services.external': { unit: 'outside system', scope: 'view', order: 3, what: 'outside systems the services call' },
+  // Home's other key figures, the same numbers its Metrics section shows
+  match: { unit: 'percent', scope: 'view', order: 1, what: 'of what Pacto can observe matches its contract' },
+  complete: { unit: 'percent', scope: 'view', order: 2, what: 'of judged services fully described' },
+  // the offering catalog: what you can add plus what you cannot is every declared offering; what Pacto found apart
+  'offerings.declared': { unit: 'offering', scope: 'person', order: 0, what: 'offerings the platform declares', parts: ['offerings.requestable', 'offerings.unavailable'] },
+  'offerings.requestable': { unit: 'offering', scope: 'person', order: 1, what: 'offerings you can add to your services' },
+  'offerings.unavailable': { unit: 'offering', scope: 'person', order: 2, what: 'declared offerings you cannot add' },
+  'offerings.found': { unit: 'offering', scope: 'person', order: 3, what: 'offerings Pacto found running with no declaration' },
+  // a team's services, on every page that names the team
+  'team.services': { unit: 'service', scope: 'object', order: 0, what: 'services the team owns' },
+  'clusters.fleet': { unit: 'cluster', scope: 'fleet', order: 0, what: 'clusters Pacto reads' },
+  'sources.fleet': { unit: 'data source', scope: 'fleet', order: 0, what: 'data sources connected' },
+} as const satisfies Record<string, { unit: string; scope: FigScope; order: number; what: string; parts?: readonly string[] }>;
+export type FigId = keyof typeof FIGURES;
+
+// the attributes a figure's element carries: the detector compares data-fig values per data-fig-scope
+export const figAttrs = (id: FigId, key = '') => ({ 'data-fig': id, 'data-fig-scope': FIGURES[id].scope + (key ? `:${key}` : '') });
+export const figDef = (id: FigId): FigDef => FIGURES[id] as FigDef;
+
+// a sum from its parts' values: the only way a registered sum is computed
+export function sumOf(id: FigId, v: Partial<Record<FigId, number | null>>): number | null {
+  const parts = figDef(id).parts;
+  if (!parts) return v[id] ?? null;
+  const xs = parts.map((p) => v[p]);
+  return xs.some((x) => x == null) ? null : xs.reduce<number>((a, x) => a + (x as number), 0);
+}
+
+// the to-do selector (one for the badge, the rail, the footer sum and the pager): parts from the same items the list draws
+// (a replaced decision drawn, never counted), the total from the parts. keep: an entity page's slice.
+type TodoItem = Attention['items'][number];
+export function todoFigs(M: Pick<Attention, 'decide' | 'fix' | 'review' | 'viewOnly'> | null, own: boolean, keep: (x: TodoItem) => boolean = () => true): Partial<Record<FigId, number | null>> {
+  const k = own ? (['todo.own.decide', 'todo.own.fix', 'todo.own.review', 'todo.own'] as const) : (['todo.decide', 'todo.fix', 'todo.review', 'todo.view'] as const);
+  if (!M) return { [k[0]]: null, [k[1]]: null, [k[2]]: null, [k[3]]: null };
+  // a view-only person acts on nothing: nothing counts for them (the badge reads 0), their Fix list is their owners'
+  const v: Partial<Record<FigId, number | null>> = M.viewOnly ? { [k[0]]: 0, [k[1]]: 0, [k[2]]: 0 } : {
+    [k[0]]: M.decide.filter((x) => keep(x) && !x.newer).length, [k[1]]: M.fix.filter(keep).length, [k[2]]: M.review.filter(keep).length,
+  };
+  v[k[3]] = sumOf(k[3], v);
+  return v;
+}
+
+// the offering selector: one read of the catalog gives every part, and the declared total is their sum
+export function offeringFigs(c: { offerings: readonly { prov: string; requestable?: boolean }[]; offTotal: number; req?: { total: number } | null; inferredOff?: number }): Partial<Record<FigId, number>> {
+  const declared = c.offerings.filter((o) => o.prov === 'declared');
+  const all = Math.max(c.offTotal, declared.length);
+  const req = c.req?.total ?? declared.filter((o) => o.requestable).length;
+  const found = c.inferredOff ?? c.offerings.filter((o) => o.prov === 'inferred').length;
+  return { 'offerings.requestable': req, 'offerings.unavailable': all - req, 'offerings.declared': all, 'offerings.found': found };
+}
+
+// the fleet map's service selector: parts from the server's totals, the figure their sum
+export function serviceFigs(T: { services: number; inferred: number; externals?: number } | null | undefined): Partial<Record<FigId, number | null>> {
+  if (!T) return { 'services': null };
+  const v: Partial<Record<FigId, number | null>> = { 'services.declared': T.services - T.inferred, 'services.inferred': T.inferred, 'services.external': T.externals ?? 0 };
+  v['services'] = sumOf('services', v);
+  return v;
+}

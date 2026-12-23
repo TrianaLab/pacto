@@ -3,6 +3,7 @@
 // declaration=inferred); golden paths are fleet-entities template=only (the inferred ones a catalog holds come with the
 // same answer). A golden path's detail is fleet-entity-detail. Nothing is seeded: what the API does not answer stays
 // absent, and the page says so.
+import { offeringFigs } from '../figures.ts';
 import { readCost, type Cost } from './ops.ts';
 import { readAuditAbout } from './audit.ts';
 import { contactsOf } from './entity.ts';
@@ -48,9 +49,11 @@ export type Off = {
 export type Gp = { n: string; key: string; v: string; prov: 'declared' | 'inferred'; pub: string; sig: string; created: number; summary?: string; shape?: 'http' | 'worker' | 'agent'; url?: string; acceptable?: boolean; _muted?: boolean };
 // cold test 15 M15 and 16 M13: Offerings said 18 while the catalog said 25. One count per set, read by both pages: every
 // offering the platform offers (all) and the ones this reader may add to a service (mine), said with its unit and scope
-export function offeringCounts(c: Pick<Catalog, 'offerings' | 'offTotal' | 'req'>): { all: number; mine: number } {
-  const declared = c.offerings.filter((o) => o.prov === 'declared');
-  return { all: Math.max(c.offTotal, declared.length), mine: c.req?.total ?? declared.filter((o) => o.requestable).length };
+// the counts read the figure registry's offering selector (W12 RC12): what you can add plus what you cannot is every
+// declared offering, and what Pacto found running is counted apart, so the sentence and the fold always sum
+export function offeringCounts(c: Pick<Catalog, 'offerings' | 'offTotal' | 'req'> & { inferredOff?: number }): { all: number; mine: number; found: number } {
+  const v = offeringFigs(c);
+  return { all: v['offerings.declared']!, mine: v['offerings.requestable']!, found: v['offerings.found']! };
 }
 // (here: the page draws the Not available to you fold; cold test 17 M9: Build > The catalog named a section it lacks, so
 // elsewhere the sentence says where that section is)

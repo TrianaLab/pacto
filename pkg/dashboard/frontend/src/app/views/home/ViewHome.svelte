@@ -115,18 +115,18 @@
   <section class="card kf" id="tiles" aria-label="Key figures">
     {#if fleet}<p class="answer" id="answer">{#if nErr}<strong>Yes.</strong> {plural(nErr, 'error')} and {plural(sev?.warnings ?? 0, 'warning')} are open{#if top.length}. Most in {top.join(' and ')}{/if}.{:else if attention.meta?.completeness === 'complete'}<strong>No. All clear.</strong>{:else}<strong>No error is known.</strong> Pacto's view is {attention.meta?.completeness || 'unknown'}, so a missing problem is unknown.{/if}</p>{/if}
     <div class="kf-r">
-      <div class="kf-h"><a class="kf-f" href={drill(figSection('services'), HOME)} data-fig="services"><b class="kf-n" id="svc-v">{fS.value}</b> <span class="kf-l" id="svc-sub">{fS.label}</span></a></div>
+      <div class="kf-h"><a class="kf-f" href={drill(figSection('services'), HOME)} data-fig="services" data-fig-scope="view" data-fig-value={fS.value}><b class="kf-n" id="svc-v">{fS.value}</b> <span class="kf-l" id="svc-sub">{fS.label}</span></a></div>
       <span class="segbar" aria-hidden="true">{#each SSEG as [k, c] (k)}<span style="--bg:{c};flex:{svcN[k]}"></span>{/each}</span>
     </div>
     <div class="kf-r">
-      <div class="kf-h"><button type="button" class="kf-f" id="kpi" aria-pressed={gaps} aria-describedby="kpi-sub" onclick={kpiPress}><b class="kf-n" id="kpi-v" data-fig="match">{fM.value}</b> <span class="kf-l">{fM.label}</span></button>{#if mPts}<a class="kf-spark" href={drill(figSection('match'), HOME)} aria-label="The match over the last 90 days, in Metrics"><Spark pts={mPts} tone="var(--c-flow-2)" /></a>{/if}</div>
+      <div class="kf-h"><button type="button" class="kf-f" id="kpi" aria-pressed={gaps} aria-describedby="kpi-sub" onclick={kpiPress}><b class="kf-n" id="kpi-v" data-fig="match" data-fig-scope="view" data-fig-value={fM.value}>{fM.value}</b> <span class="kf-l">{fM.label}</span></button>{#if mPts}<a class="kf-spark" href={drill(figSection('match'), HOME)} aria-label="The match over the last 90 days, in Metrics"><Spark pts={mPts} tone="var(--c-flow-2)" /></a>{/if}</div>
       <span class="segbar" id="kpi-bar" aria-hidden="true">{#each KSEG as [k, c] (k)}{#if c}<span style="--bg:{c};flex:{f[k]}"></span>{:else}<span class="h" style="flex:{f[k]}"></span>{/if}{/each}</span>
       <Legend cls="keys" items={KSEG} key={(x) => x[0]}>{#snippet sample(x)}{#if x[1]}<i style="--bg:{x[1]}"></i>{:else}<i class="h"></i>{/if}{/snippet}{#snippet label(x)}{x[2]} <b>{fmt(f[x[0]])}</b>{/snippet}</Legend>
       <!-- a figure over partial sources says so (U13, RC12): never 100% observed beside sources that did not answer, never 0 for unknown -->
       <span class="kf-sub" id="kpi-sub" data-kpi-partial={M?.completeness === 'partial' || !!sources?.down ? '1' : undefined}>{M?.coverage == null ? 'observed coverage unknown' : `${M.coverage}% observed coverage${M.completeness === 'partial' || sources?.down ? ' from the sources that answered' : ''}`} · unknown never counts as matched</span>
     </div>
     <div class="kf-r" id="cmp-tile">
-      <div class="kf-h"><a class="kf-f" href={drill(figSection('complete'), HOME)} data-fig="complete"><b class="kf-n">{fC.value}</b> <span class="kf-l">{fC.label}</span></a>{#if cPts}<a class="kf-spark" href={drill(figSection('complete'), HOME)} aria-label="Contract completeness over the last 90 days, in Metrics"><Spark pts={cPts} tone="var(--c-flow-1)" /></a>{/if}</div>
+      <div class="kf-h"><a class="kf-f" href={drill(figSection('complete'), HOME)} data-fig="complete"><b class="kf-n" data-fig="complete" data-fig-scope="view" data-fig-value={fC.value}>{fC.value}</b> <span class="kf-l">{fC.label}</span></a>{#if cPts}<a class="kf-spark" href={drill(figSection('complete'), HOME)} aria-label="Contract completeness over the last 90 days, in Metrics"><Spark pts={cPts} tone="var(--c-flow-1)" /></a>{/if}</div>
       <span class="segbar" aria-hidden="true"><span style="--bg:var(--c-ok);flex:{C?.fullyDescribed ?? 0}"></span><span style="--bg:var(--c-info);flex:{(C?.judged ?? 0) - (C?.fullyDescribed ?? 0)}"></span></span>
       <span class="kf-sub">{fmt(C?.fullyDescribed ?? 0)} of {fmt(C?.judged ?? 0)} judged services{#if miss}. Most missing: {miss}{/if}</span>
     </div>

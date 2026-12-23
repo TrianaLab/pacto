@@ -10,6 +10,7 @@
 import { actorWord } from '../../lib/format.ts';
 import { api, type ProductAttentionList, type DeliveryInbox, type DeliveryInflight, type BlockDraftList } from '../../lib/api.ts';
 import { cached, soft } from './core.ts';
+import type { FigId } from './figures.ts';
 import { mineSet } from './mine.ts';
 import { findingOf, checkOf, gateDim, keepsText, questionWords, type Waits, type Finding, type GateVerdict } from './verdict.ts';
 import { itemHref } from './api/findings.ts';
@@ -190,13 +191,14 @@ export function attentionOf(i: AttInput): Attention | null {
   return { label: i.label, items: [...decide, ...fix, ...review], decide, fix, review, total: i.viewOnly ? 0 : items.filter(counted).length, known: i.known ?? { decide: true, fix: true }, pending, ...(i.viewOnly ? { viewOnly: true } : {}) };
 }
 
-// The one sentence the to-do sum reads (W12 RC12): parts and total from the same items, so it never states a false sum. A
-// view-only person counts nothing (the badge reads 0): their Fix list is what its owners fix, said as such. of: an entity
-// page's slice, read against the scope's whole total ('3 of the payments team's 27').
-export function sumSaid(M: Pick<Attention, 'label' | 'total' | 'viewOnly'>, dec: number, fix: number, rev: number, slice = false): string {
-  if (M.viewOnly) return `Fix ${fix} for their owners: you have view-only access, so nothing waits for you`;
-  const n = dec + fix + rev;
-  return `Decide ${dec} + Fix ${fix} + Review ${rev} = ${slice && n < M.total ? `${n} of ${M.label}'s ${M.total}` : `${n} for ${M.label}`}`;
+// The one sentence the to-do sum reads (W12 RC12): parts and total from the figure registry's one to-do selector
+// (data/figures.ts todoFigs), so it never states a false sum. A view-only person counts nothing (the badge reads 0): their
+// Fix list is what its owners fix, said as such. of: an entity page's slice of the reader's own work, read against the
+// badge's figure ('1 of your 27'), the one number Your work shows on every page; a slice outside it names its own scope.
+export function sumSaid(M: Pick<Attention, 'label' | 'viewOnly'>, v: Partial<Record<FigId, number | null>>, of: { own: number } | null = null): string {
+  const d = v['todo.decide'] ?? 0, f = v['todo.fix'] ?? 0, r = v['todo.review'] ?? 0, n = v['todo.view'] ?? d + f + r;
+  if (M.viewOnly) return `Fix ${f} for their owners: you have view-only access, so nothing waits for you`;
+  return `Decide ${d} + Fix ${f} + Review ${r} = ${of && n < of.own ? `${n} of your ${of.own}` : `${n} for ${M.label}`}`;
 }
 // the order To decide reads in, stated beside it (W12): the rank attentionOf sorts by, in words
 export const DECIDE_ORDER = 'Your own changes first, then changes only a person holds back, nearest to production, newest first';

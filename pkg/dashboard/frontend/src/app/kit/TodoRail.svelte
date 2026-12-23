@@ -30,7 +30,8 @@
   import type { Problem } from './prompts.ts';
   import { problemsOf } from '../data/api/home.ts';
   import { live } from '../../lib/live.svelte.ts';
-  import { attention, att, refreshAttention, replacedSaid, counted, sumSaid, DECIDE_ORDER, type Attention, type AttItem } from '../data/attention.svelte.ts';
+  import { attention, att, badge, refreshAttention, replacedSaid, counted, sumSaid, DECIDE_ORDER, type Attention, type AttItem } from '../data/attention.svelte.ts';
+  import { todoFigs, figAttrs } from '../data/figures.ts';
   import { changing } from '../data/blockFlow.svelte.ts';
   import { findingKey } from '../data/api/findings.ts';
   // onhi: hovering or focusing an item lights its service on the map; the first Fix item is lit on arrival.
@@ -50,8 +51,13 @@
   const fix = $derived(decide ? [] : (M?.fix ?? []).filter(keep));
   const rev = $derived(decide ? [] : (M?.review ?? []).filter(keep));
   // the counts read the one count rule (counted): a replaced decision is drawn and never counted
-  const decN = $derived(dec.filter(counted).length);
-  const n = $derived(decN + fix.length + rev.length);
+  // the counts read the figure registry's one to-do selector (W12 RC12): parts from the items drawn, the total their sum
+  const V = $derived(decide ? { 'todo.decide': dec.filter(counted).length } : todoFigs(M, false, keep));
+  const decN = $derived(V['todo.decide'] ?? 0);
+  const n = $derived(V['todo.view'] ?? decN);
+  // an entity page's slice is part of the reader's own work when every item it lists is: then it reads against the badge
+  const own = $derived(badge());
+  const ofOwn = $derived(of && own && [...dec, ...fix, ...rev].every((x) => own.items.some((y) => y.key === x.key)) ? { own: own.total } : null);
   // the severity of each Fix: the problems the page read, else the ones its items carry
   const P = $derived(probs ?? problemsOf((M?.fix ?? []).flatMap((x) => (x.raw ? [x.raw] : []))));
   // the first three of Decide and Fix show; the rest fold under Show all
@@ -96,7 +102,7 @@
   {#if picked}<div class="mq-pick" role="status" data-mq-pick={picked.name}><span class="mq-pick-t"><b><bdi>{picked.name}</bdi></b>{#if M} · {n} of the {M.total}{/if}</span><a class="btn sm primary" href={svcLink(picked)} data-open>Open {picked.name}</a><button type="button" class="icon-btn" aria-label="Show the whole fleet" data-back onclick={picked.clear}>✕</button></div>{/if}
   {#if !M && !decide && att.input?.agent}<p class="more">Agents propose; a person decides, so an agent has no list here.</p>{/if}
   {#if of && !M && !att.input?.agent}<p class="more" data-todo-counting>Counting what needs doing on <bdi>{of.name}</bdi>.</p>{:else if of && M && !n}<Calm data-todo-none="">Nothing to do on <bdi>{of.name}</bdi> for {M.label}.</Calm>{:else if !of || M}
-  <section class="mq-g" aria-labelledby="mq-decide"><h3 id="mq-decide" class={decide ? 'visually-hidden' : undefined}>Decide {#if M || decide}<span class="more" data-decide-n={decN}>{decN} waiting {of?.on ? `on ${of.on}` : 'for you'}</span>{/if}</h3>
+  <section class="mq-g" aria-labelledby="mq-decide"><h3 id="mq-decide" class={decide ? 'visually-hidden' : undefined}>Decide {#if M || decide}<span class="more" data-decide-n={decN} {...figAttrs('todo.decide', of?.name ?? M?.label ?? '')} data-fig-value={decN}>{decN} waiting {of?.on ? `on ${of.on}` : 'for you'}</span>{/if}</h3>
     {#if dec.length > 1}<p class="more mq-order" data-decide-order>{DECIDE_ORDER}.</p>{/if}{#if dec.length}<ol class="mq-l">{#each decV as d, i (d.key)}<li class="mq-i mq-accent" class:mq-on={i === cur} class:mq-top={!!decide && i === 0} data-mq={i} data-att={d.key}><a class="mq-main" href={d.href}><span class="g g-ok" aria-hidden="true">◆</span>{@render title(d)}{#if d.why}<span class="mq-why">{d.why}</span>{/if}{#if d.move}<ChangeSum at={d.move} />{/if}{#if d.newer}<span class="mq-why" data-newer>{replacedSaid(d.newer)}</span>{/if}{#if d.since}<span class="mq-why" data-mq-since>Waiting since {localStamp(d.since)}{d.by ? `, asked by ${actorWord(d.by)}` : ''}</span>{/if}</a>{#if d.acts[0]}<div class="mq-acts"><a class="btn sm{i === 0 ? ' primary' : ''}" href={d.href} data-mq-review={d.key}>Review</a></div>{/if}</li>{/each}</ol>
       {#if dec.length > SHOWN}<FoldBtn cls="mq-more" open={all.decide} more="Show {dec.length - SHOWN} more" onclick={() => (all.decide = !all.decide)} />{/if}
     {:else if M && !M.known.decide}<p class="more">Pacto reads no delivery engine here, so the decisions are unknown.</p>{:else if M || decide}<Calm>Nothing to decide.</Calm>{/if}</section>
@@ -109,8 +115,7 @@
     {#if rev.length}<ol class="mq-l">{#each rev as x, i (x.key)}{@const k = decV.length + fixV.length + i}<li class="mq-i mq-accent" class:mq-on={k === cur} data-mq={k} data-att={x.key} data-mqdraft={x.key.startsWith('draft:') ? x.key : undefined}><a class="mq-main" href={x.href}><span class="g g-{x.key === 'review:ci' ? 'warn' : 'ok'}" aria-hidden="true">{x.key === 'review:ci' ? G.warn : '◆'}</span>{@render title(x)}{#if x.why}<span class="mq-why">{x.why}</span>{/if}</a>{#if x.acts[0]}<div class="mq-acts"><button type="button" class="btn sm" class:primary={k === 0} data-act={x.acts[0][0]}>{x.acts[0][1]}</button></div>{/if}</li>{/each}</ol>
     {:else if M}<Calm>Nothing to review.</Calm>{/if}</section>
   {/if}{/if}
-  {#if decide}{:else if M && !of}<p class="more mq-sum" id="mq-sum">{sumSaid(M, M.decide.filter(counted).length, M.fix.length, M.review.length)}</p>
-  {:else if M && n}<p class="more mq-sum" id="mq-sum">{sumSaid(M, decN, fix.length, rev.length, true)}</p>{/if}
+  {#if decide}{:else if M && (!of || n)}<p class="more mq-sum" id="mq-sum" {...figAttrs('todo.view', of?.name ?? M.label)} data-fig-value={n}>{sumSaid(M, V, ofOwn)}</p>{/if}
   {#if done?.length}<details class="mq-done"><summary>Done today <span class="more">{done.length}</span></summary><ul>{#each done as d, i (i)}<li><span class="g g-ok" aria-hidden="true">✓</span> <span><s>{d.t}</s> <span class="more">· <time datetime={d.at}>{localStamp(d.at).slice(11, 16)}</time></span></span></li>{/each}</ul></details>{/if}
   <p class="visually-hidden mq-keys">j and k move through the list</p>
 </aside>
