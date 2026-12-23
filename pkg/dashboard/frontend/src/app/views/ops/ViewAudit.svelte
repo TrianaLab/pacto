@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { registryRead, registriesRead, listSaid } from '../../data/ax/figures.ts';
   import { AUD_PER, AUD_RANGES, AUD_KEYS, exportAudit, auditQuery, scopeLifted } from '../../data/ax/reads.ts';
   // viewAudit(): every artifact and referrer Pacto stored, from get-audit. The server filters, counts the
   // facets and the days and pages the stream; the chain view and a zoomed event read one wide page of the same filters.
@@ -122,6 +123,6 @@
 <PageHeader title="Audit log" n="Who changed what, where and when." asOf={page.asOf} {code} {actions} {mid} /><AudSaved views={saved} cur={curView} auto={autoName} filtered={autoName !== 'Everything' || !!p.get('q') || !!p.get('env') || !!p.get('sig')} onsave={save} onrename={rename} onremove={unsave} onrestore={restore} />
 <AudStrip {page} {lo} {hi} {rangeTxt} />
 <TimelineFilters {page} q={p} events={page.events ?? []}>{#snippet extra()}<p class="more aud-chainl"><a href={wq('#/audit', { view: chainV ? '' : 'chain', focus: '', ap: '', cp: '' })} data-aud-chain="1">{chainV ? 'Back to the list' : 'Chain view'}</a> {chainV ? '' : 'the signature chain of every object, for auditors'}</p>{/snippet}</TimelineFilters>{#if range === 'custom'}<div class="aud-f"><span class="aud-cust"><label class="fld"><span>From</span><input type="datetime-local" data-f="from" value={audIso(new Date(lo))} onchange={(e) => setF('from', e.currentTarget.value)}></label><label class="fld"><span>To</span><input type="datetime-local" data-f="to" value={audIso(new Date(Math.min(hi, Date.now())))} onchange={(e) => setF('to', e.currentTarget.value)}></label></span></div>{/if}
-<p class="more aud-comp" title={regs.map((r) => `${r.registry}: ${r.state === 'read' ? `${fmt(r.events)} events` : 'Unknown'}`).join('\n')}>Reading {regs.length - down.length} of {plural(regs.length, 'registry', 'registries')}{#each down as d (d.registry)}{' · '}<span>{d.registry} · Unknown{d.asOf ? `: unreachable since ${localStamp(d.asOf).slice(11, 16)}` : ''}; its events are not counted</span>{/each}</p>
+<p class="more aud-comp" title={regs.map(registryRead).join('\n')}>Reading {registriesRead(regs)} of {listSaid(regs, 'registry', 'registries')}{#each down as d (d.registry)}{' · '}<span>{d.registry} · Unknown{d.asOf ? `: unreachable since ${localStamp(d.asOf).slice(11, 16)}` : ''}; its events are not counted</span>{/each}</p>
 <!-- Back to the list is the filters' one chain toggle (aud-chainl) -->{#if ev}<div class="mt-wrap zoomed aud-zoom"><div class="mt-zoomc"><div class="aud-under" aria-hidden="true" data-vqa-overlay="1" inert>{@render shown()}</div><AudCard e={ev} wide={wide?.events ?? []} {chainZ} /></div></div>{:else}{@render shown()}{/if}
 <Cli s={cmd} mcp="pacto_fleet_audit" />

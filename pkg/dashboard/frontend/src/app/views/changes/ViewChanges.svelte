@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { countOf, countWhere, sumOf } from '../../data/ax/figures.ts';
   import { evidenceAbout } from '../../data/ax/events.ts';
   import { tallyOf, verdictOf, compareHref, COMPARE_VIEW, type Svc, type Rev, type Consumer, type EventKind } from '../../data/ax/reads.ts';
   import Refusal from '../../kit/Refusal.svelte';
@@ -49,7 +50,7 @@
   let wide = $state<Record<string, boolean>>({});
   // what each consumer holds on a removed service: the named resources it asked for (an unnamed, unknown one names nothing)
   const named = (c: Consumer) => (c.resources ?? []).filter((x) => x.entry || x.externalRef);
-  const held = $derived(mode === 'removed' ? items.filter((c) => named(c).length) : []);
+  const held = $derived(mode === 'removed' ? items.filter((c) => countOf(named(c))) : []);
   const clusterName = $derived(Object.fromEntries((imp?.meta.clusters ?? []).map((c) => [c.id, c.name])));
   const clusterOf = (c: Consumer) => (c.clusters?.[0] ? clusterName[c.clusters[0]] || '' : '');
   const changes = $derived(imp?.changes.items ?? []);
@@ -62,7 +63,7 @@
   // the server's direct consumers by outcome, over every page, is the count the sentence reads (flow audit B1: "19 of 58
   // callers" once named 16); TODO PR #680: ProductImpact.consumers.directByOutcome[], read defensively until it lands
   const dbo = $derived((imp?.consumers as { directByOutcome?: { key: string; count: number }[] | null } | undefined)?.directByOutcome);
-  const callers = $derived(imp && !ev && imp.consumers.direct ? (dbo ? { inc: dbo.filter((b) => b.key === 'breaks' || b.key === 'incompatible').reduce((a, b) => a + b.count, 0), n: imp.consumers.direct } : incs.length === n.inc ? { inc: incs.filter((c) => c.direct).length, n: imp.consumers.direct } : null) : null);
+  const callers = $derived(imp && !ev && imp.consumers.direct ? (dbo ? { inc: sumOf(dbo, (b) => (b.key === 'breaks' || b.key === 'incompatible' ? b.count : 0)), n: imp.consumers.direct } : countOf(incs) === n.inc ? { inc: countWhere(incs, (c) => c.direct), n: imp.consumers.direct } : null) : null);
   // a service's Changes tab (#600 M16 phase 7): what runs now, the next version (one not running yet), the older ones and
   // the compare; an offering's or an event's page keeps its own header
   const tabbed = $derived(!offering);

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { countOf } from '../data/ax/figures.ts';
   import { chainObjs, readAuditAbout, type AuditPage } from '../data/ax/reads.ts';
   // audSection() (frontend-01): a page's compact Audit log section about its objects only, an embedded Timeline (#600 M16): the newest three
   // events of get-audit (data/api/audit.ts readAuditAbout, read by the page's load), with its newest object's chain and the command folded
@@ -28,7 +29,7 @@
   const n = $derived(subj.group ? page?.total ?? vis.length : vis.length);
   const L = $derived(vis.slice(0, 3));
   const down = $derived((page?.registries ?? []).filter((r) => r.state === 'unknown').map((r) => r.registry));
-  const sub = $derived(n ? `${plural(n, 'event')} about ${label}${L.length && n > L.length ? `, newest ${L.length}` : ''}` : `about ${label}`);
+  const sub = $derived(n ? `${plural(n, 'event')} about ${label}${countOf(L) && n > countOf(L) ? `, newest ${countOf(L)}` : ''}` : `about ${label}`);
   const cmd = $derived(`pacto fleet audit --object ${ref}`);
   const hid = $derived('audm-' + ref.replace(/[^A-Za-z0-9_-]+/g, '-'));
   // Open in Audit log is the drill of the one pattern: the log opens on this filter and offers the way back here

@@ -1,4 +1,5 @@
 // The ops area's logic (#600, phase M9): helpers the Metrics, run records, Audit log and Data sources pages share.
+import { countWhere } from '../../data/ax/figures.ts';
 import { AUD_KEYS, actWord, srcModel, KIND_OF, type SrcInst, type SrcKind, type SrcData } from '../../data/ax/reads.ts';
 import type { components } from '../../../lib/generated/schema';
 import { removal, type DelItem } from '../../kit/del.ts';
@@ -94,13 +95,13 @@ export { SRC_GROUPS, srcModel, srcConnected, type SrcInst, type SrcKind } from '
 
 // srcAgg(): a kind's instances in one line, its worst state and its newest read.
 export function srcAgg(k: SrcKind) {
-  const c = (s: string) => k.I.filter((x) => x.st === s).length;
+  const c = (s: string) => countWhere(k.I, (x) => x.st === s);
   const words: [number, string][] = k.pc ? [[c('ok') + c('partial') + c('unknown'), 'installed'], [c('none'), 'missing']] : [[c('ok'), 'connected'], [c('partial'), 'partial'], [c('unknown'), 'Unknown'], [c('none') + c('found'), 'not connected']];
   const worst = c('partial') || (k.pc && c('none')) ? 'warn' : c('unknown') ? 'unknown' : c('ok') ? 'ok' : 'unknown';
   const reads = k.I.map((x) => x.read).filter((x): x is string => !!x).sort();
   return { n: k.I.length, text: words.filter(([v]) => v).map(([v, w]) => `${v} ${w}`).join(' · '), worst, read: reads.at(-1) };
 }
-export const srcTitle = (k: SrcKind) => (k.pc ? `${k.t} · on ${k.I.filter((x) => x.st !== 'none').length} of ${k.I.length} clusters` : k.I.length > 1 ? `${k.t} · ${k.I.length}` : k.t);
+export const srcTitle = (k: SrcKind) => (k.pc ? `${k.t} · on ${countWhere(k.I, (x) => x.st !== 'none')} of ${k.I.length} clusters` : k.I.length > 1 ? `${k.t} · ${k.I.length}` : k.t);
 // srcSt(): one instance's state in words.
 export const srcSt = (s: SrcInst['st'], miss?: string): [string, string] => (s === 'ok' ? ['ok', 'connected'] : s === 'partial' ? ['warn', `partial${miss ? ': ' + miss : ''}`] : s === 'found' ? ['unknown', 'found, not connected'] : s === 'unknown' ? ['unknown', `Unknown: unreachable, as of its last read${miss ? ' (' + miss + ')' : ''}`] : ['unknown', 'not connected']);
 // One source of the snapshot by id (the meta's list, else the Kubernetes sources Pacto could not read), the detected
