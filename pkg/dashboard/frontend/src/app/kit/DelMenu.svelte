@@ -18,6 +18,7 @@
   import { ApiError } from '../../lib/api.ts';
   import { forget } from '../data/core.ts';
   import { createBlockFlow, publishedSaid as said } from '../data/blockFlow.svelte.ts';
+  import { resultOf } from '../data/changeFlow.ts';
   import { refusalOf, personLine, type Refusal as RefusalT } from '../data/errors.ts';
   import Refusal from './Refusal.svelte';
   import { cliOf, delOwner, asksOf, askLabel, delTitle, namesItself, type DelItem } from './del.ts';
@@ -75,7 +76,7 @@
       if (!(await flow.publish())) { usesFrom(flow.error); return; }
       // a deletion that published says what it did, never "<name> <tag> is published." alone, which reads as the
       // version still being there; a draft it saved stays a draft
-      const p0 = flow.published[0], msg = p0.draft ? said(p0) : `${pastOf(i.verb)} ${i.name}. The change is published.`;
+      const p0 = flow.published[0], msg = p0.draft ? said(p0) : flow.unconfirmed.includes(p0.ref) ? resultOf(p0, true).text : `${pastOf(i.verb)} ${i.name}. The change is published.`;
       if (i.then) {
         await after.preview();
         if (after.errs.length || !(await after.publish(true))) return;

@@ -590,6 +590,10 @@ func (w demoBlockWriter) publishAs(who string, now block.Plan) (block.Ref, bool,
 	if gone, err := w.retireOwn(now.Change, who); gone || err != nil {
 		return block.Ref{Repo: now.Change.Registry + "/" + now.Change.Name, Version: now.Change.Version}, false, err
 	}
+	if e := now.Change.Edit; now.Change.Start == nil && e != nil && e.Vulnerability != nil && w.tab != nil && w.tab.onException != nil {
+		ref, err := w.tab.except(now, who)
+		return ref, false, err
+	}
 	if w.tab.stores(now) {
 		return w.tab.publish(now, who), false, nil
 	}

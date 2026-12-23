@@ -152,6 +152,8 @@ describe('kit DelMenu without the right (#600 M16 phase 4)', () => {
     vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', intentDigest: 'sha256:i', declarations: 'x', refusals: [] } as never);
     const publish = vi.spyOn(api, 'blockPublish').mockResolvedValue({ ref: 'oci://r/trial:0.1.0', draft: false } as never);
     vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [] } as never);
+    // the removal reads back: the service's page no longer answers (R4-01)
+    vi.spyOn(api, 'fleetEntityDetail').mockRejectedValue(Object.assign(new Error('not found'), { status: 404 }));
     location.hash = '#/services/trial';
     const g = await show(svcDelItems('trial', '0.1.0', 0, [], '2026-12-16', 1));
     g.querySelector<HTMLButtonElement>('[data-del="retire:trial@0.1.0"]')!.click();

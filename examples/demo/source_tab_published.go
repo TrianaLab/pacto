@@ -51,6 +51,10 @@ type tabPublished struct {
 	// service version: it drops the version from the fleet when the tab
 	// published it itself, and reports whether it did; nil drops nothing.
 	onRetire func(c block.Change, who string) (bool, error)
+	// onException folds a vulnerability exception who published or
+	// withdrew into the fleet the tab reads and records it in the Audit
+	// log (source_exception.go); nil keeps it as a block, as before.
+	onException func(e tabException, who string) error
 	// taken are the versions of a service already on their way, published
 	// or not (demoDelivery.versionsOf), so a draft never takes one; nil
 	// knows none.
@@ -91,6 +95,17 @@ func newTab(folder *demoFolder, world *storyWorld, d *demoDelivery, report func(
 				report(rerr)
 			}
 			return true, err
+		},
+		onException: func(e tabException, who string) error {
+			folder.excepted = append(folder.excepted, e)
+			if err := folder.fold(); err != nil {
+				folder.excepted = folder.excepted[:len(folder.excepted)-1]
+				return err
+			}
+			if err := world.personExcepted(who, e); err != nil {
+				report(err)
+			}
+			return nil
 		}}
 }
 

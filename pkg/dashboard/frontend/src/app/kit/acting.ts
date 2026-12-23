@@ -59,9 +59,13 @@ export async function confirmAct(id: string, sp: ActionPlan) {
   try { d = await actions.confirm(id); } catch (e) { toast(`Not done: ${(e as Error).message}`, 6000); return; }
   const done = d.said ?? sp.done;
   // the toast adds the window sentence itself (ToastAct)
-  if (d.undo) toastAct(done, id, d);
+  // R4-19 (RC51): inside the Undo window the toast says what will happen (the plan's title, imperative), never the done
+  // words; the done words come once it is sent, with the server's receipt
+  if (d.undo) toastAct(pendingWords(sp.title), id, { ...d, receipt: d.receipt ? `${done}. ${d.receipt}` : done });
   else toast(d.receipt ? `${done}. ${d.receipt}` : done, 4000);
 }
+// pendingWords: a plan's title as what will happen ("Approve: orders 1.2.0 to prod" → "Approve orders 1.2.0 to prod")
+export const pendingWords = (title: string) => title.replace(/^([A-Z][a-z]+(?: [a-z]+)?): /, '$1 ');
 // The toast of an action just done, with Undo for 10 seconds; then the receipt the server gave, if any.
 export function toastAct(msg: string, id: string, d: Done = {}) {
   undoFn = d.undo; ui.act = { msg, id }; clearTimeout(actT);

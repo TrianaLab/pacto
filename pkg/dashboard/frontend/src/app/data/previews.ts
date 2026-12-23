@@ -91,7 +91,7 @@ export async function discardPreview(environment: string, refs: string[] = [], c
 // Undo, nothing ends until the window closes, and Undo keeps the temporary environment running. The builder and Delivery
 // take this path; done and fail run once the discard is written or refused.
 export function discardHeld(environment: string, refs: string[], changeSet: string, o: { done?: () => void; fail?: (e: Error) => void; undone?: () => void } = {}) {
-  toastAct(`Discarded the temporary environment ${environment}`, `discard:${environment}`, windowed(() => discardPreview(environment, refs, changeSet), { done: () => o.done?.(), fail: (e) => o.fail?.(e), undoHeld: () => o.undone?.() }));
+  toastAct(`Discard the temporary environment ${environment}`, `discard:${environment}`, windowed(() => discardPreview(environment, refs, changeSet), { done: () => o.done?.(), fail: (e) => o.fail?.(e), undoHeld: () => o.undone?.() }));
 }
 
 // ── the one preview status (cold test 9 B2): what the builder, the service page and Delivery say about a temporary

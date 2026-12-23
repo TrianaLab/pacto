@@ -122,7 +122,7 @@ describe('cold test 13 B1: Discard takes the one Undo window, held on the server
       const gone = vi.spyOn(api, 'blockPreviewDiscard').mockImplementation(async () => { held = holding.next !== null; return {} as never; });
       const done = vi.fn();
       discardHeld('preview-a', ['oci://r/a@sha256:1'], '', { done });
-      expect(ui.act?.msg).toBe('Discarded the temporary environment preview-a');
+      expect(ui.act?.msg).toBe('Discard the temporary environment preview-a');
       await vi.waitFor(() => expect(done).toHaveBeenCalled());
       expect(gone).toHaveBeenCalledWith(['oci://r/a@sha256:1'], undefined);
       expect(held, 'its request carries the hold').toBe(true);

@@ -136,7 +136,7 @@ test.describe('the demo story', () => {
     // 4: the reader approves, through the confirm step.
     for (const b of await page.locator('[data-accept-gate]').all()) await b.check(); // the reader accepts each unknown gate first
     await page.locator('[data-confirm]').click({ timeout: T });
-    await expect(page.locator('#toast')).toContainText(/Approved by [^.]+\. Takes effect in \d+ s/, { timeout: T });
+    await expect(page.locator('#toast')).toContainText(/Approve[^.]*: in \d+ s, even if you leave/, { timeout: T });
     await held(page, 'approve', 'audit');
     // 5: approved from the service page, the side bar opens the Audit log, the reader's approval and publish at the top.
     await page.locator('a[data-route="audit"]').click({ timeout: T });

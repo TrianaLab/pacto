@@ -287,7 +287,7 @@ test.describe('UC-APPROVE rebuilt', () => {
     await view(page).locator('.ph [data-act^="approve:"]').click(); // 2
     await acceptGates(dialog(page));
     await dialog(page).locator('.btn.primary').click(); // 3
-    await expect(page.locator('#toast')).toContainText(/Approved by [^.]+\. Takes effect in \d+ s, even if you leave/);
+    await expect(page.locator('#toast')).toContainText(/Approve [^:]+: in \d+ s, even if you leave\. Nothing is signed until then\./);
     await expect(view(page), 'where it is now follows the decision inside the Undo window (flow audit C13)').toContainText(/(once|sends when) the Undo window closes/);
     await page.evaluate(() => { location.hash = '#/delivery'; }); await settled(page);
     await expect(view(page).locator(`#todo-rail [data-att="${key}"]`), 'it leaves To decide at once').toHaveCount(0);
@@ -344,7 +344,7 @@ test.describe('UC-APPROVE rebuilt', () => {
     await expect(dialog(page).locator('[data-check]').first(), 'the confirm step lists the decision\'s gates').toBeVisible();
     await acceptGates(dialog(page));
     await dialog(page).locator('.btn.primary').click(); // 4
-    await expect(page.locator('#toast')).toContainText(/Approved by [^.]+\. Takes effect in \d+ s, even if you leave/);
+    await expect(page.locator('#toast')).toContainText(/Approve [^:]+: in \d+ s, even if you leave\. Nothing is signed until then\./);
     // the decision is signed when the undo window ends; the demo keeps it in memory, so the rest moves inside the page
     await expect(page.locator('#toast')).toContainText(/Signed( as|:)/, { timeout: 25_000 });
     // approved from the service's header, the Audit log is one click away in the side bar; the newest record is this one

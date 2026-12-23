@@ -46,6 +46,7 @@
   {#if mode !== 'withdraw'}<label class="fld"><span>Expires (at most 30 days ahead)</span><input type="text" inputmode="numeric" placeholder="YYYY-MM-DD" data-excuntil="1" bind:value={until} oninput={reset} aria-invalid={v.of('until') && until.trim() ? 'true' : undefined} aria-describedby="exc-until-e"><p class="ferr" id="exc-until-e" hidden={!(v.of('until') && until.trim())}>{until.trim() ? v.of('until') : ''}</p></label>{/if}
   <label class="fld"><span>{mode === 'withdraw' ? 'Why you withdraw it' : 'Why the vulnerability is accepted'}</span><textarea data-field="reason" data-excreason="1" bind:value={reason} oninput={reset} rows="2"></textarea></label>
 </div>{/snippet}
-<ChangeFlow {flow} kind="service" name={target} home={target ? '#/services/' + encodeURIComponent(target) : '#/'} {sentences} {edit} blocked={v.why} />
-{#if flow.published.length}<p class="callout ok" role="status" data-exc-result>{mode === 'withdraw' ? `The exception for ${id} on ${target} is withdrawn.` : `${id} is accepted on ${target} until ${until}; it shows under Exceptions in force once Pacto reads it.`}</p>{/if}
+<!-- R4-01 (RC03): the result is ChangeFlow's, from the write's read-back of the advisory's own list: said done only once
+     Exceptions in force reads it, else not confirmed -->
+<ChangeFlow {flow} kind="service" name={target} home={target ? '#/services/' + encodeURIComponent(target) : '#/'} {sentences} {edit} blocked={v.why} done={mode === 'withdraw' ? `The exception for ${id} on ${target} is withdrawn: Exceptions in force no longer lists it.` : `${id} is accepted on ${target} until ${until}: Exceptions in force lists it, and the gate lets it through.`} />
 <Cli s={cli} mcp="pacto_block_plan" />

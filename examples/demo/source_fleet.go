@@ -146,7 +146,7 @@ func demoInstallationConfig(cluster string) (func(context.Context) (*fleet.Insta
 // claims are the revisions a visitor claimed external systems with in this
 // tab (source_declare.go): they join the default registry, never published.
 func buildDemoFleet(src, partnersSrc *EmbedSource, claims ...fleet.RawRevision) (*fleet.FleetSnapshot, map[string]*contract.Bundle, error) {
-	return buildDemoFleetWith(src, partnersSrc, nil, nil, claims...)
+	return buildDemoFleetWith(src, partnersSrc, nil, nil, nil, claims...)
 }
 
 // buildDemoFleetWith is buildDemoFleet with what providers reported in the
@@ -159,7 +159,7 @@ func addRevisions(col *fleet.Collection, byRef map[string]*contract.Bundle, rs .
 	}
 }
 
-func buildDemoFleetWith(src, partnersSrc *EmbedSource, ready []fleet.RawProvisioning, runs map[string]string, claims ...fleet.RawRevision) (*fleet.FleetSnapshot, map[string]*contract.Bundle, error) {
+func buildDemoFleetWith(src, partnersSrc *EmbedSource, ready []fleet.RawProvisioning, runs map[string]string, excepted []tabException, claims ...fleet.RawRevision) (*fleet.FleetSnapshot, map[string]*contract.Bundle, error) {
 	col := &fleet.Collection{}
 	byRef := map[string]*contract.Bundle{}
 	revisions := func(s *EmbedSource, registry string) []fleet.RawRevision {
@@ -215,6 +215,7 @@ func buildDemoFleetWith(src, partnersSrc *EmbedSource, ready []fleet.RawProvisio
 		return nil, nil, err
 	}
 	maps.Copy(byRef, orgRefs)
+	withTabExceptions(orgRevs, excepted)
 	orgSource := fleet.NewMemorySource("teams-registry", "oci", &fleet.Collection{Revisions: orgRevs})
 
 	// The payments story's and the Pacto catalog's registries (demoDomainRegistries).
@@ -231,6 +232,7 @@ func buildDemoFleetWith(src, partnersSrc *EmbedSource, ready []fleet.RawProvisio
 		col.Revisions = append(col.Revisions, r)
 		byRef[r.ResolvedRef] = r.Bundle
 	}
+	withTabExceptions(col.Revisions, excepted)
 	col.Providers = []fleet.Provider{demoRegistryRow(demoNativeRegistry, col.Revisions)}
 
 	// A second registry, in a second DOMAIN. It publishes its own platform-app-config

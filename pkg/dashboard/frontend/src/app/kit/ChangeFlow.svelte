@@ -31,6 +31,8 @@
   // same review (the service builder's running preview: exactly what it runs), so there is one ship action
   // same: whether the preview runs what is planned now; removes: the temporary environment publishing it removes
   export type From = { label: string; note: string; ready: boolean; publish: () => unknown; same?: boolean; removes?: string };
+  // done: what the change became once it reads back (Published only), when the object's own words say it better than
+  // 'X is published' (an exception accepted until a date): never shown before the read-back confirms it (R4-01, RC03)
   // after: the next step once it is published (attention.svelte.ts nextOf), named and linked in the result
   // checks: what would be flagged after publishing, said before it (cold test 3, C9): a plain sentence and one fix each;
   // callers: the services that call this one, named in What changes even when none of them needs a change
@@ -38,8 +40,8 @@
   // next: a step that only happens after publishing, listed under Next step and never lowering the verdict (readiness.ts)
   export type Check = Finding;
   // gateways: the shared gateways the change routes through, each with its owner: Who publishes says why their team need not sign
-  type Props = { flow: Flow; kind: string; name: string; home: string; sentences: Sentence[]; edit: Snippet; request?: boolean; drawer?: boolean; commit?: string; next?: string; what?: string; version?: string; ver?: string; from?: From | null; bases?: Record<string, string>; checks?: Check[]; callers?: string[]; blocked?: string; notes?: string[]; after?: { text: string; href: string; act: string } | null; steps?: boolean; gateways?: { name: string; owner: string }[] };
-  let { flow, kind, name, home, sentences, edit, request = false, drawer = false, commit = '', next = '', what = '', version = '', ver = '', from = null, bases = {}, checks = [], callers = [], blocked = '', notes = [], after = null, gateways = [], steps = true }: Props = $props();
+  type Props = { flow: Flow; kind: string; name: string; home: string; sentences: Sentence[]; edit: Snippet; request?: boolean; drawer?: boolean; commit?: string; next?: string; what?: string; version?: string; ver?: string; from?: From | null; bases?: Record<string, string>; checks?: Check[]; callers?: string[]; blocked?: string; notes?: string[]; after?: { text: string; href: string; act: string } | null; steps?: boolean; gateways?: { name: string; owner: string }[]; done?: string };
+  let { flow, kind, name, home, sentences, edit, request = false, drawer = false, commit = '', next = '', what = '', version = '', ver = '', from = null, bases = {}, checks = [], callers = [], blocked = '', notes = [], after = null, gateways = [], steps = true, done = '' }: Props = $props();
   // the one verdict (readiness.ts): the worst finding sets it, each finding once, a next step listed apart
   const ready = $derived(readiness(checks));
   // minor 6 (cold test 11): every review has the same sections, Next step included: the steps the checks name, else the
@@ -113,7 +115,7 @@
   <div class="cf-result" role="status" data-cf-result="Proposed"><p class="callout ok"><span class="g g-ok" aria-hidden="true">✓</span> {proposedSaid({ team: flow.proposed }, flow.joined)}</p>
     <p class="actions"><a class="btn" href="#/delivery" data-cf-review-link="1">See it in Delivery</a></p></div>
 {:else if res}
-  <div class="cf-result" role="status" data-cf-result={res.state}><p class="callout {res.state === 'Published' ? 'ok' : 'warn'}"><span class="g g-{res.state === 'Published' ? 'ok' : 'wait'}" aria-hidden="true">{res.state === 'Published' ? '✓' : '⧗'}</span> {isChanging(kind, name) ? `Changing: ${name} is being published` : res.text}</p>{#if kept}<p class="more" data-cf-kept>{kept}</p>{/if}
+  <div class="cf-result" role="status" data-cf-result={res.state}><p class="callout {res.state === 'Published' ? 'ok' : 'warn'}"><span class="g g-{res.state === 'Published' ? 'ok' : 'wait'}" aria-hidden="true">{res.state === 'Published' ? '✓' : '⧗'}</span> {isChanging(kind, name) ? `Changing: ${name} is being published` : res.state === 'Published' && done ? done : res.text}</p>{#if kept}<p class="more" data-cf-kept>{kept}</p>{/if}
     <p class="actions">{#if after}<a class="btn primary" href={after.href} data-cf-next="1" title={after.text}>Next: {after.act}</a>{:else if delivered && away(delivered.href)}<a class="btn primary" href={delivered.href} data-cf-next="1" title={delivered.text}>Next: deliver {name} {newVer}</a>{/if}<a class="btn" href={withQ('#/audit', { q: res.digest || (res.ref.split('/').pop() ?? name), focus: res.digest })} data-cf-audit="1">See in Audit log</a>{#if away(home)}<a class="btn" href={home} data-cf-home="1">Open {name}</a>{/if}</p></div>
 {:else if step === 1 && !drawer}{@render review()}
 {:else}{@render edit()}

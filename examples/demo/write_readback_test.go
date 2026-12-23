@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -12,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
@@ -27,7 +29,7 @@ import (
 // shows it, or as a route that writes nothing. A new write route fails
 // TestDemoEveryWriteRouteReadsBack until it names its read-back.
 var writeReadBack = map[string]struct{ read, proof string }{
-	"block-publish":               {"blockList", "TestDemoWritesReadBack"},
+	"block-publish":               {"blockList, fleetAffected, audit", "TestDemoWritesReadBack"},
 	"block-draft-ask":             {"blockDrafts", "TestDemoWritesReadBack"},
 	"block-draft-withdraw":        {"blockDrafts", "TestDemoWritesReadBack"},
 	"block-draft-publish":         {"blockDrafts", "TestDemoSeededDrafts"},
@@ -100,7 +102,7 @@ func TestDemoWritesReadBack(t *testing.T) {
 	}
 	alice := func(*http.Request) string { return story.Alice.User }
 	wr := demoBlockWriter{k: k, who: alice, tab: tab}
-	h := demoHandler(dashboard.Options{Fleet: func(context.Context) (*fleet.Query, error) { return f.cur.Load(), nil }, Auth: &dashboard.Auth{Login: true, State: state},
+	h := demoHandler(dashboard.Options{Fleet: func(context.Context) (*fleet.Query, error) { return f.cur.Load(), nil }, Auth: &dashboard.Auth{Login: true, State: state}, Audit: w.audit.reader,
 		Blocks: k, BlockWrites: wr, Drafts: newDemoDrafts(wr), BlockRegistry: demoDeclareRegistry})
 	send := func(path string, in, out any) {
 		t.Helper()
@@ -159,5 +161,32 @@ func TestDemoWritesReadBack(t *testing.T) {
 	send("/api/block/drafts/withdraw", dashboard.BlockDraftWithdrawInput{ID: d.ID}, &closed)
 	if drafted(d.ID) {
 		t.Errorf("withdrew %s: the drafts list still shows it", d.ID)
+	}
+
+	// block-publish of an exception (R4-01): Exceptions in force and the Audit log read it at once, and a withdrawal ends it
+	covered := func() bool {
+		var a dashboard.ProductAffected
+		getJSON(t, h, "/api/fleet/affected?query=CVE-2026-48213&pageSize=200", &a)
+		return slices.ContainsFunc(a.Items, func(it fleet.AffectedItem) bool {
+			return it.Service == "payments-reconciler" && it.Exception != nil
+		})
+	}
+	until := demoNow().AddDate(0, 0, 10).Format(time.DateOnly)
+	for _, wd := range []bool{false, true} {
+		acc := &dashboard.BlockAcceptVulnerability{ID: "CVE-2026-48213", Until: until, Reason: "unused path", Withdraw: wd}
+		if wd {
+			acc.Until = ""
+		}
+		exc := dashboard.BlockChangeInput{Kind: "service", Name: "payments-reconciler", AcceptVulnerability: acc}
+		send("/api/block/plan", exc, &p)
+		send("/api/block/publish", dashboard.BlockPublishInput{BlockChangeInput: exc, IntentDigest: p.IntentDigest}, &pub)
+		if pub.Draft || covered() == wd {
+			t.Errorf("exception withdraw=%v published %s (draft %v): Exceptions in force reads it covered=%v", wd, pub.Ref, pub.Draft, covered())
+		}
+	}
+	var log map[string]any
+	getJSON(t, h, "/api/audit?limit=200", &log)
+	if !strings.Contains(fmt.Sprint(log), "accepted CVE-2026-48213") || !strings.Contains(fmt.Sprint(log), "withdrew the exception for CVE-2026-48213") {
+		t.Errorf("the Audit log names no exception: %v", log)
 	}
 }

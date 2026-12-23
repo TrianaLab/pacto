@@ -9,7 +9,7 @@
 // The registry below is the list of write operations; READ_ONLY names every POST of lib/api.ts that writes nothing. A
 // POST in neither fails write.test.ts, so a new operation cannot skip the pipeline.
 import { createSubscriber } from 'svelte/reactivity';
-import { api } from '../../lib/api.ts';
+import { api, ApiError } from '../../lib/api.ts';
 import { forget } from './core.ts';
 import { untilServed } from './blockFlow.svelte.ts';
 import { PLATFORM } from '../../lib/session.svelte.ts';
@@ -56,10 +56,45 @@ const reqObj = (b: { namespace: string; stage?: string; service?: string; type?:
   return b.service ? o('service', b.service, ...keys) : o('stage', b.stage ?? b.namespace, ...keys);
 };
 
+// R4-01 (RC03): an exception published or withdrawn reads back once the advisory's affected list (what Exceptions in force,
+// the revision drawer and the gate read) shows it on the service, or no longer shows it; an unreadable list is not visible
+type Exc = { id: string; until?: string; withdraw?: boolean };
+const excOf = (b: object): Exc | null => ((b as { acceptVulnerability?: Exc }).acceptVulnerability ?? null);
+export async function excServed(svc: string, v: Exc, wait = 250): Promise<boolean> {
+  for (let i = 0; i < 8; i++) {
+    const a = await Promise.resolve().then(() => api.fleetAffected(v.id)).catch(() => null);
+    const mine = (a?.items ?? []).filter((it) => it.service === svc);
+    const has = mine.some((it) => it.exception && it.exception.id === v.id && (!v.until || it.exception.until === v.until));
+    if (a && (v.withdraw ? !mine.some((it) => it.exception?.id === v.id) : has)) return true;
+    await new Promise((ok) => setTimeout(ok, wait));
+  }
+  return false;
+}
+
+// untilGone: the block list (a service: its page) no longer serves the version a removal took away, or the block at all
+export async function untilGone(kind: string, name: string, version: string, wait = 250): Promise<boolean> {
+  for (let i = 0; i < 8; i++) {
+    if (kind === 'service') {
+      const d = await Promise.resolve().then(() => api.fleetEntityDetail('service', name)).then((x) => x, (e) => ((e as { status?: number })?.status === 404 ? 'gone' : null));
+      const pub = d && d !== 'gone' && 'service' in d ? d.service?.publishedRevision : undefined;
+      if (d === 'gone' || (d && (!pub || (version && !pub.label?.endsWith(version) && !pub.key?.includes(`@${version}`))))) return true;
+    } else {
+      const l = await Promise.resolve().then(() => api.blockList({ kind, q: name, pageSize: 50 })).catch(() => null);
+      if (l && !(l.blocks ?? []).some((x) => x.name === name && (!version || bareRef(x.ref).endsWith(`:${version}`)))) return true;
+    }
+    await new Promise((ok) => setTimeout(ok, wait));
+  }
+  return false;
+}
+const bareRef = (r = '') => r.replace(/^oci:\/\//, '').replace(/@sha256:.*$/, '');
+
 export const WRITE = {
   blockPublish: {
     obj: ([b]) => blockObj(b),
-    readBack: async ([b], r) => r.draft || !b.name || gone(b) || 'acceptVulnerability' in (b as object) || untilServed(b.kind, b.name, r.ref),
+    // an exception reads back from the advisory's own list (Exceptions in force, the gate): never from the block list
+    // a removal reads back once the block list no longer serves what it removed; a nameless block (the settings) by the
+    // repository its reference names. No branch answers true without a read (P1).
+    readBack: async ([b], r) => r.draft || (excOf(b) && b.name ? excServed(b.name, excOf(b)!) : gone(b) && b.name ? untilGone(b.kind, b.name, (b as { version?: string }).version ?? '') : untilServed(b.kind, b.name || refObj(r.ref).name, r.ref)),
     pending: ([b], r) => (r.draft ? { who: ownerOf(b.kind, (b as { owner?: string }).owner), ref: r.ref } : null),
   },
   blockPublishSet: {
@@ -211,5 +246,16 @@ export async function reconcile(now = Date.now()): Promise<void> {
 }
 if (typeof window !== 'undefined') window.addEventListener('pacto:refresh', () => void reconcile());
 export const resetPending = () => { save([]); last = 0; };
-// send: write(), answering only the operation's own result, for a caller that reads its outcome from pendingOf
-export const send = async <K extends WriteOp>(op: K, ...args: Args<K>): Promise<Res<K>> => (await write(op, ...args)).result;
+// send: write(), answering only the operation's own result, for a caller that reads its outcome from pendingOf. A caller of
+// send says what the result says (a receipt, a toast, a done state), so a write that reads back nowhere and waits for nobody
+// throws NotConfirmed instead (R4-01, RC03): no caller can say done before the store every view reads shows it. The
+// pending entry stays (not visible yet), so the object's views say it is on its way.
+export const NOT_CONFIRMED = 'Pacto sent it, but does not read it back yet, so it may not have changed anything. It shows as not visible yet where the object is listed; open it in a moment, and if the change is not there, make it again.';
+export const send = async <K extends WriteOp>(op: K, ...args: Args<K>): Promise<Res<K>> => {
+  const w = await write(op, ...args);
+  if (!w.visible && !w.pending?.who) throw new ApiError(202, NOT_CONFIRMED, 'NotConfirmed');
+  return w.result;
+};
+// said: the one gate a success sentence passes (P1): the sentence when the outcome shows or waits for someone named, else
+// the not-confirmed words. Every view that says a write's done state from write()'s Outcome says it through here.
+export const said = <R>(o: Outcome<R>, done: string): string => (o.visible ? done : o.pending?.who ? `${o.obj.name}: waits for ${o.pending.who} to accept it.` : NOT_CONFIRMED);
