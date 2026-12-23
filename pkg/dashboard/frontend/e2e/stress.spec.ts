@@ -171,6 +171,24 @@ async function totalProblems(page: Page, mark: number): Promise<string[]> {
 }
 
 /** quiet waits until every read has answered and the app asks nothing new for half a second. */
+// (round 8 M5, RC12 RC06) every surface of one registered fact on a route shows the same value: the figures a heading,
+// chip, badge and to-do sum draw (data-fig, scoped by data-fig-scope) and the per-environment status (data-st-env), at
+// every scale level. A fact drawn twice with two values is the class R7-02 and R7-05 found by hand.
+async function factProblems(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const shown = (el: Element) => { const r = (el as HTMLElement).getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+    const groups = new Map<string, Set<string>>();
+    const add = (k: string, v: string) => { if (!groups.has(k)) groups.set(k, new Set()); groups.get(k)!.add(v); };
+    for (const el of document.querySelectorAll('main [data-fig]')) {
+      if (!shown(el)) continue;
+      const v = (el.getAttribute('data-fig-value') ?? el.textContent ?? '').match(/\d[\d,.]*/)?.[0]?.replace(/,/g, '');
+      if (v) add(`figure ${el.getAttribute('data-fig')} (${el.getAttribute('data-fig-scope') ?? 'no scope'})`, v);
+    }
+    for (const el of document.querySelectorAll('main [data-st-env][data-st-said]')) if (shown(el)) add(`status ${el.getAttribute('data-st-env')} of ${el.getAttribute('data-st-of') ?? ''}`, el.getAttribute('data-st-said')!);
+    return [...groups].filter(([, vs]) => vs.size > 1).map(([k, vs]) => `${k} shows ${[...vs].join(' and ')}: one fact, one value`);
+  });
+}
+
 async function quiet(page: Page): Promise<void> {
   const count = () => page.evaluate(() => {
     const all = (window as unknown as Win).__served!;
@@ -268,6 +286,7 @@ for (const level of LEVELS) {
         const totals = await totalProblems(page, mark);
         const problems = [
           ...(await geometryProblems(page, WIDTHS[0].width)),
+          ...(await factProblems(page)),
           ...totals,
           ...readProblems(served),
         ];

@@ -59,6 +59,13 @@ export async function untilServed(kind: string, name: string, ref: string, read 
   } finally { changing.keys = changing.keys.filter((k) => k !== key); }
 }
 
+// R7-08 (RC03): a publish's outcome, the only source of the word a live region, a heading or a toast says: published
+// only when the store served every reference back and nothing went to a team or became a draft
+export type FlowOutcome = '' | 'published' | 'proposed' | 'draft' | 'unconfirmed';
+export const flowOutcome = (published: readonly { draft?: boolean }[], proposedTo: string, unconfirmed: readonly string[]): FlowOutcome =>
+  !published.length ? '' : proposedTo ? 'proposed' : published.some((p) => p.draft) ? 'draft' : unconfirmed.length ? 'unconfirmed' : 'published';
+export const outcomeSaid = (o: FlowOutcome, team = ''): string =>
+  o === 'published' ? 'Published' : o === 'proposed' ? `Proposed, not published yet: it waits for team ${team} to accept it` : o === 'draft' ? 'Saved as a draft, not published yet: a person accepts it with their own signature' : o === 'unconfirmed' ? 'Sent, not read back yet: Pacto does not show it as published' : '';
 // What a publish became, in the words every block dialog says: published, or a draft a person accepts.
 export const publishedSaid = (p: BlockPublished) => (p.draft ? draftSaid(p.ref) : said(p.ref));
 
@@ -111,6 +118,10 @@ export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal, o: {
     get proposeTo() { return proposeTo(); },
     // the team a publish sent the change to as a proposal ('' before, or when it published)
     get proposed() { return s.published.length ? proposeTo() : ''; },
+    // R7-08 (RC03): what the publish became, read from its outcome (a draft, a proposal to a team, a reference the store
+    // did not serve back), never from having answered: every live region, heading and done state reads it
+    get outcome(): FlowOutcome { return flowOutcome(s.published, proposeTo(), s.unconfirmed ?? []); },
+    get outcomeSaid() { return outcomeSaid(flowOutcome(s.published, proposeTo(), s.unconfirmed ?? []), proposeTo()); },
     // the person's open draft the proposal joined ('' for a new draft): one draft per person and object (cold test 12 B4)
     get joined() { return s.joined ?? ''; },
     // every refusal: the call's own, then each plan's, named by its block when the page writes several

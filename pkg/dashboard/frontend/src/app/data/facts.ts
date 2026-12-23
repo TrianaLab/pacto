@@ -61,5 +61,6 @@ export function removeDraft(kind: string, name: string, label = name, undone?: (
 
 // ── names and keys a page links by, the problems and findings a to-do lists, the drafts store's boot ──
 export { teamHref } from './api/identity.ts';
+export { clusterNames } from './api/fleet.ts';
 export { findingKey } from './api/findings.ts';
 export { installDrafts } from './api/drafts.ts';

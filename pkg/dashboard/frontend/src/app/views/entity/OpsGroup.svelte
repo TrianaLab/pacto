@@ -20,7 +20,7 @@
     const when = !t ? '' : `${localStamp(b.taken)}, ${days === 0 ? "today" : days === 1 ? "yesterday" : `${days} days ago`}`;
     return [when, env ? `in ${env}` : '', `(${backupKind(b.kind)})`].filter(Boolean).join(' ') || b.name;
   };
-  import { backupKind } from '../../data/delivery.ts';
+  import { backupKind, planHeld, planFailed, runOk } from '../../data/delivery.ts';
   import { localStamp } from '../../kit/kit.ts';
   const HOURS: Record<string, number> = { '1h': 1, '4h': 4, '24h': 24 };
   export const expiresAt = (e: string, now = Date.now()) => new Date(now + (HOURS[e] ?? 4) * 36e5).toISOString().replace(/\.\d{3}Z$/, 'Z');
@@ -214,7 +214,7 @@
   const ap = $derived(plan ?? (approval?.key === apKey ? approval : null));
   const teams = $derived(ap ? teamsOf(ap.floor?.owners, ap.question) : opOwner ? [opOwner] : []);
   // cold test 14 C8: a check only a person can clear (a restore that replaces data) asks a person too, as the toast says
-  const asks = (o: Op) => (ap ? !!(ap.floor?.human || ap.question || plan?.verdicts?.some((v) => v.result === 'Unknown' && v.citation?.code)) : agent || o[0] === 'break-glass');
+  const asks = (o: Op) => (ap ? !!(ap.floor?.human || ap.question || planHeld(plan)) : agent || o[0] === 'break-glass');
   // why the approval could not be read yet, in words: never "checking" forever (cold test 14 C8)
   let apWhy = $state('');
   const policy = (o: Op) => (asks(o) ? approvalLine(teams, { agent }) : ap ? 'nobody else approves; it runs once sent' : apWhy || (level === 'observe' ? 'Pacto shows who approves once it plans the operation' : 'Pacto is reading who must approve'));
@@ -283,7 +283,7 @@
       boxRestore = b.restore ?? [];
       boxRange = b.range ?? null;
       // one option per backup: a run reported twice (two reads of one namespace) is listed once (cold test 14 C8)
-      boxRuns = restoreRuns([...new Map((b.runs ?? []).filter((r) => r.status === 'succeeded').map((r) => [r.name, { name: r.name, kind: r.kind, taken: r.at, status: r.status }] as const)).values()]);
+      boxRuns = restoreRuns([...new Map((b.runs ?? []).filter(runOk).map((r) => [r.name, { name: r.name, kind: r.kind, taken: r.at, status: r.status }] as const)).values()]);
       if (boxRuns.length) f.snap = boxRuns[0].name;
       // cold test 17 M5: nothing to restore from leaves no option picked, never a disabled one drawn as chosen
       f.from = restoreChoices(cfg, boxRuns, boxRange).from;
@@ -387,13 +387,13 @@
         body = { namespace: ns, stage: stage!.stage, type: u.plan.type, to: u.plan.to, undoes: name, reason: f.reason.trim() || `undo ${name}` };
       } else { body = req(o); plan = await readOnce('deliveryPlan', body as never); }
       // a refused plan stays in the dialog with its verdicts, and the toast names the refusal (the delivery line's fix)
-      if (plan.predicted === 'Rejected') { toast(`Not possible: ${plan.conflicts?.join('; ') || (plan.verdicts ?? []).filter((v) => v.result === 'Fail').map(fixOf).join('; ') || 'the plan refuses it; its verdicts are listed in the dialog'}`, 10000); return; }
+      if (plan.predicted === 'Rejected') { toast(`Not possible: ${plan.conflicts?.join('; ') || planFailed(plan).map(fixOf).join('; ') || 'the plan refuses it; its verdicts are listed in the dialog'}`, 10000); return; }
       if (!plan.intentDigest) return;
       // the plan you reviewed is proposed after the acting kit's undo window, as every decision of the app is: Undo inside
       // it proposes nothing, Undo after it withdraws the request (delivery-cancel)
       const asked = { ...body, intentDigest: plan.intentDigest } as never, ns = stage!.namespace, st = stage!.stage, where = at;
       // what only a person can clear (a destructive restore) is said in words as it is proposed, never as its code
-      const held = (plan.verdicts ?? []).some((v) => v.result === 'Unknown' && v.citation?.code);
+      const held = planHeld(plan);
       closeDialog();
       toastAct(`${what(o)} in ${where}${held ? ', then someone else approves it' : ''}`, `op:${o[0]}:${svc}`, windowed(() => send('deliveryPropose', asked), {
         undoWritten: async (r) => { const n = r.operation?.metadata?.name; if (n) await send('deliveryCancel', ns, n); },

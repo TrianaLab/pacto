@@ -65,8 +65,10 @@ export function createDeclareFlow(o: { kind: string; name: string; body: () => B
         const pl = a.plan;
         ticket = a.signTicket ?? ''; signs = a.signing?.mode === 'fresh-login'; s.why = (a.signing?.reason ?? '').replace(/\.$/, '');
         // the host cannot write, or this person can neither sign nor leave a draft: Publish says why, never a dead button
-        const off = !a.write?.available ? a.write?.reason || 'This dashboard cannot write it.' : !signs && a.noDraft ? a.noDraft : '';
-        s.off = off || ((proposeTo() || o.supersedes?.()) && a.noDraft ? a.noDraft : '');
+        // R7-12 (RC02): a change that goes to another team as a draft, on a host that saves no draft, is decided here, before
+        // the fresh sign-in, in the words the accept would refuse with: the pre-check and the accept never disagree
+        const off = !a.write?.available ? a.write?.reason || 'This dashboard cannot write it.' : (!signs || proposeTo() || o.supersedes?.()) && a.noDraft ? (proposeTo() ? `Only team ${proposeTo()} accepts it here: ${a.noDraft}.` : a.noDraft) : '';
+        s.off = off;
         const c = { kind, name: pl?.service || o.name, ...(pl?.version ? { version: pl.version } : {}) } as unknown as BlockChangeBody;
         p = a.refusal || !pl
           ? { c, plan: null, refused: { code: a.refusal?.code ?? 'NoPlan', message: a.refusal?.message || `Pacto has no plan to declare ${o.name}.` } }

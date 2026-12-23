@@ -59,6 +59,13 @@ export const requestMoving = (p: { phase?: string }) => p.phase === 'Provisionin
 export const placedFig = (places: readonly string[], unplace: readonly string[], add: readonly unknown[], plc: (t: string) => string) => places.filter((t) => !unplace.includes(plc(t))).length + add.length;
 // a data box's run in one environment reads as a problem
 export const runProblem = (r: { phase?: string }) => r.phase === 'Problem';
+// a data box's run Pacto has no provider report of yet, and one whose service arrives there later
+export const runUnreported = (r: { phase?: string }) => r.phase === 'unreported';
+export const runArrives = (r: { phase?: string }) => r.phase === 'arrives';
+// a plan's verdicts: one a person must answer (Unknown with a cited rule holds the operation), and the failing ones
+type Verdicts = { verdicts?: readonly { result?: string; citation?: { code?: string } | null }[] | null } | null | undefined;
+export const planHeld = (p: Verdicts) => (p?.verdicts ?? []).some((v) => v.result === 'Unknown' && !!v.citation?.code);
+export const planFailed = <V extends { result?: string }>(p: { verdicts?: readonly V[] | null } | null | undefined): V[] => (p?.verdicts ?? []).filter((v) => v.result === 'Fail');
 // the changes waiting at the gate of step a → b on ladder lid (k: b's index): a change of a ladder that does not take the
 // step counts on the first ladder (own[0]) that does; waitingOnStep is every change waiting there, whatever its ladder
 export const waitingAt = (toks: readonly { k?: number; at?: string; from?: string | null; lad?: string | null }[], k: number | undefined, own: readonly { id: string }[], lid: string, a: string) =>

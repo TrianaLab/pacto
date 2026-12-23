@@ -10,6 +10,8 @@
   import { titleFromPage } from './ui.svelte.ts';
   // Page not found is its own chunk (with PageHeader): the first load carries only what every page needs
   const NotYet = () => import('./NotYet.svelte');
+  const Crumb = () => import('./kit/Crumb.svelte'), Header = () => import('./PageHeader.svelte'), Back = () => import('./kit/DrillBack.svelte');
+  import Chunk from './kit/Chunk.svelte';
   // Home's skeleton (#600 M16 phase 6): its rows in both columns while its area loads and its first answers read, drawn
   // before the area's chunk arrives
   import HomeSkel from './HomeSkel.svelte';
@@ -130,7 +132,7 @@
 </script>
 
 {#if res.kind === 'missing'}
-  {#await NotYet() then M}<M.default />{/await}
+  <Chunk load={NotYet}>{#snippet children(M)}<M.default />{/snippet}</Chunk>
 {:else if res.kind === 'area' && shown !== res.key && !res.route.seg.length}
   {#key res.key}<HomeSkel {retry} />{/key}
 {:else if res.kind === 'area' && shown !== res.key}
@@ -139,15 +141,15 @@
 {:else if res.kind === 'area' && shown === res.key}
   {#if error}
     <!-- R4-26 (RC24): a page that could not load keeps its trail and its title, so the person still knows where they are -->
-    {#await import('./kit/Crumb.svelte') then C}<C.default parts={errParts(res.route)} />{/await}{#await import('./PageHeader.svelte') then H}<H.default title={errTitle(res.route)} stamp={false} ask={null} />{/await}
+    <Chunk load={Crumb}>{#snippet children(C)}<C.default parts={errParts(res.route)} />{/snippet}</Chunk><Chunk load={Header}>{#snippet children(H)}<H.default title={errTitle(res.route)} stamp={false} ask={null} />{/snippet}</Chunk>
     <div class="empty" data-page-error><b>This page could not load.</b><LoadError f={error} {retry} /></div>
   {:else if gone}
-    {#await NotFound() then N}<N.default kind={gone.kind} name={gone.name} back={gone.back} add={gone.add} />{/await}
+    <Chunk load={NotFound}>{#snippet children(N)}<N.default kind={gone!.kind} name={gone!.name} back={gone!.back} add={gone!.add} />{/snippet}</Chunk>
   {:else if view}
     {@const View = view}
     <!-- the way back of the one drill-down pattern, above whichever page a figure, an event or a count opened; its
          chunk loads only when the address carries a way back, so it never weighs on the first load -->
-    {#if res.route.query.has('from')}{#await import('./kit/DrillBack.svelte') then D}<D.default query={res.route.query} />{/await}{/if}
+    {#if res.route.query.has('from')}<Chunk load={Back}>{#snippet children(D)}<D.default query={res.route.query} />{/snippet}</Chunk>{/if}
     {#if ignored.length}<p class="callout info" role="note" data-unknown-params={ignored.join(',')}>This address names {ignored.join(', ')}, which this page does not read, so Pacto ignored {ignored.length === 1 ? 'it' : 'them'}. <a href={without(location.hash, ignored)}>Open the page without {ignored.length === 1 ? 'it' : 'them'}</a></p>{/if}
     {#each refused as [k, why] (k)}<p class="callout info" role="note" data-refused-param={k}>This address asks for {k} {new URLSearchParams(location.hash.split('?')[1] ?? '').get(k) ?? ''}, which Pacto does not know here: {why}. <a href={without(location.hash, [k])}>Open the page without it</a></p>{/each}
     {#key res.key}<View {...pageProps} route={res.route} />{/key}

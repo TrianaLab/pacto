@@ -137,7 +137,7 @@ describe('a data box\'s page', () => {
       const t = page({ pending: [{ namespace: 'prod', name: 'pw-backup', type: 'backup', phase: 'Running', by: 'alice@example.com', created: '2026-12-14T12:00:00Z' }] }, ['prod']);
       const run = t.querySelector('[data-db-run="pending"]')!;
       expect(run.textContent).toContain('Back up now by alice@example.com, running');
-      expect(t.textContent, 'a pending backup is a run').not.toContain('No run yet');
+      expect(t.textContent, 'a pending backup is a run').not.toContain('no backup run of');
       expect(t.querySelector('[data-db-asked]'), 'restores stay apart').toBeNull();
       vi.advanceTimersByTime(REFRESH_MS);
       expect(seen).toHaveBeenCalledTimes(1);
@@ -163,12 +163,12 @@ describe('cold test 14 C7: Back up now updates the page live', () => {
     vi.useFakeTimers();
     try {
       const t = page({ environment: 'prod' });
-      expect(t.querySelector('.db-runs')!.textContent).toContain('No run yet.');
+      expect(t.querySelector('.db-runs')!.textContent).toContain('no backup run of');
       const seen = vi.fn(); window.addEventListener('pacto:refresh', seen);
       window.dispatchEvent(new CustomEvent(OP_WRITTEN, { detail: { name: 'payments-backup-1', type: 'backup' } }));
       flushSync();
       expect(t.querySelector('[data-db-run=sent]')!.textContent, 'a running state the moment it is written').toContain('Back up now: sent');
-      expect(t.querySelector('.db-runs')!.textContent).not.toContain('No run yet.');
+      expect(t.querySelector('.db-runs')!.textContent).not.toContain('no backup run of');
       vi.advanceTimersByTime(REFRESH_MS * 2);
       expect(seen, 'it reads itself again while it follows the operation').toHaveBeenCalledTimes(2);
       vi.advanceTimersByTime(FOLLOW_MS);

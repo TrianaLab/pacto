@@ -28,7 +28,10 @@
     var q = new URLSearchParams(window.location.search);
     var resumed = false;
     try { resumed = !!window.sessionStorage.getItem("pacto-demo-story"); } catch (e) { /* private mode: no story to resume */ }
-    return q.has("frame") || q.has("story") || (resumed && (h === "" || h === "#"));
+    // R7-32 (RC72): a demo state or a scale on the address (?state=, ?empty=1, ?fail=1, ?fixture=, ?demo=, ?scale=) opens
+    // that state of the full dashboard, never a story the tab resumed
+    var asked = ["state", "empty", "fail", "fixture", "demo", "scale"].some(function (k) { return bootParam(k) !== null; });
+    return !asked && (q.has("frame") || q.has("story") || (resumed && (h === "" || h === "#")));
   })();
   // A page's "Show me how" (PageHeader.svelte) opens the demo of its user story: the bare address with ?story, which the
   // story starts at its first step (#600 M16 phase 12b). A page opened with live reads paused (?live=0, the functional
@@ -198,10 +201,10 @@
   if (org) { engineURL.searchParams.set("org", org); }
   // demoState (R6-39, RC72): the one switch that opens every state the audit plan names, ?state=<name> on any route:
   // empty, loading, error, large, long (63-character names), restricted (view only) and stopped (a decision that stopped
-  // waiting). The older spellings land on the same state: ?empty=1, ?fail=1 and ?fixture=long. The page's
+  // waiting). The older spellings land on the same state: ?demo=<name>, ?empty=1, ?fail=1 and ?fixture=long. The page's
   // data/bootParam.ts demoState reads it the same way (bootParam.test.ts keeps the two in step).
   function demoState() {
-    var s = bootParam("state");
+    var s = bootParam("state") || bootParam("demo");
     if (s === "fail") { return "error"; }
     if (s) { return s; }
     if (bootParam("empty") !== null) { return "empty"; }

@@ -20,12 +20,14 @@
 import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { ALLOW_BY_LANE, type AllowEntry, type Lane, type Rule } from './facts.allow.ts';
 
 const APP = __dirname;
 const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? (f === '__snapshots__' || f === 'testdata' ? [] : files(p)) : /\.(ts|svelte)$/.test(f) && !/\.test\.ts$/.test(f) ? [p] : []; });
-const all = files(APP).map((f) => [relative(APP, f), readFileSync(f, 'utf8')] as const).filter(([f]) => !f.startsWith('data/'));
+// the allowlist files hold the rule names as text, so they are no source to judge
+const all = files(APP).map((f) => [relative(APP, f), readFileSync(f, 'utf8')] as const).filter(([f]) => !f.startsWith('data/') && !/^facts\.allow\./.test(f));
 
-type Rule = 'raw' | 'perm' | 'draft' | 'tally' | 'count' | 'derive' | 'await';
 const PERM = ['canChange', 'viewOnly', 'decide', 'access', 'changeBlocked', 'ownerOfKind', 'accessOf', 'typeAccess'];
 // a type-only import is erased at build time, so it reads nothing: it never counts as reading the raw client
 const imports = (s: string) => [...s.matchAll(/import\s+(type\s+)?\{([^}]*)\}\s+from\s+'([^']+)'/g)].map((m) => ({ typeOnly: !!m[1], names: m[2].split(',').map((x) => x.trim().replace(/^type\s+/, '').split(/\s+as\s+/)[0]), from: m[3] }));
@@ -35,7 +37,7 @@ const typedFromModels = (s: string) => /from\s+'[^']*(\/data\/|lib\/api(\.ts)?'|
 // a comment is cut until none is left, so a nested or broken <!-- never survives one pass (CodeQL js/incomplete-multi-character-sanitization)
 const uncommented = (s: string) => { let t = s.replace(/\/\/.*$/gm, ''), u = ''; while (u !== t) { u = t; t = t.replace(/<!--[\s\S]*?-->/g, ''); } return t; };
 // the read-state components draw the states themselves
-const STATE_PARTS = new Set(['kit/Waiting.svelte', 'kit/LoadError.svelte', 'kit/Empty.svelte', 'kit/Res.svelte', 'kit/Missing.svelte']);
+const STATE_PARTS = new Set(['kit/Waiting.svelte', 'kit/LoadError.svelte', 'kit/Empty.svelte', 'kit/Res.svelte', 'kit/Missing.svelte', 'kit/Calm.svelte', 'kit/NotFound.svelte', 'kit/Chunk.svelte']);
 export function offends(f: string, s: string): Rule[] {
   const out: Rule[] = [];
   const im = imports(s);
@@ -45,36 +47,61 @@ export function offends(f: string, s: string): Rule[] {
   if (/(localStorage|sessionStorage)\.(get|set|remove)Item\([^)]*draft/i.test(s) || (/(localStorage|sessionStorage)\.setItem\(/.test(s) && /const \w+ = '[^']*draft[^']*';/i.test(s))) out.push('draft');
   if (/'finding'\)\}\s*fail/.test(s)) out.push('tally');
   // a .ts module may count rows (a layout, a word count) only as a figure it shows: there only a filtered row count counts
-  const filtered = /(?<!split\([^)]*\))\.filter\([^;\n]*?\)\.length\b/.test(c);
-  const shown = /\.reduce\(\s*\(\s*\w+\s*,\s*\w+\s*\)\s*=>\s*\w+\s*\+/.test(c) || /plural\(\s*[\w.?]+\.(length|size)\b/.test(c) || /(?<!=)\{\s*[\w.?]+\.(length|size)\s*\}/.test(c);
-  if (typedFromModels(c) && (filtered || (f.endsWith('.svelte') && shown))) out.push('count');
-  if (typedFromModels(c) && (/\.(status|phase|state|verdict)\s*===?\s*'[A-Za-z]+'\s*\?/.test(c) || /\.(phase|status)\s*===?\s*'[A-Z][a-z]+'\s*(\|\||&&)/.test(c))) out.push('derive');
+  const filtered = /(?<!split\([^)]*\))\.filter\([^;\n]*?\)\.length\b/.test(c) || /\.filter\([^;]*?\)\s*\n\s*\.length\b/.test(c);
+  // (R7-02, M3) a figure shown from rows: a summing reduce, a plural or a markup/template figure over .length/.size,
+  // Object.keys(..).length, new Set(..).size, or a local $derived alias of one
+  const LEN = String.raw`(?:[\w.?]+\.(?:length|size)|Object\.keys\([^;\n{}]*?\)\.length|new Set\([^;\n{}]*?\)\.size)`;
+  const shown = /\.reduce\(\s*\(\s*\w+\s*,\s*\w+\s*\)\s*=>\s*\w+\s*\+/.test(c) || new RegExp(String.raw`plural\(\s*${LEN}`).test(c) || new RegExp(String.raw`(?<![=$])\{\s*${LEN}\s*([+-][^}]*)?\}`).test(c)
+    || new RegExp(String.raw`\$\{\s*${LEN}\s*\}`).test(c) || new RegExp(String.raw`\$derived\(\s*${LEN}\s*\)`).test(c);
+  const keyed = /Object\.keys\([^;\n]*?\)\.length\s*[+-]|new Set\([^;\n]*?\)\.size\s*[+-]/.test(c);
+  if (typedFromModels(c) && (filtered || keyed || (f.endsWith('.svelte') && shown))) out.push('count');
+  // (R7-05, M3) a state inferred from a state: a condition on a model's status, phase, state, verdict, outcome or result
+  // word, a switch over one, an includes() over state words, two model states compared, or a ternary on a model's mode
+  const W = 'status|phase|state|verdict|outcome|result';
+  const derive = new RegExp(String.raw`\.(?:${W})\s*[!=]==?\s*'[A-Za-z][\w-]*'`).test(c) || new RegExp(String.raw`switch\s*\(\s*[\w.?]+\.(?:${W})\s*\)`).test(c)
+    || new RegExp(String.raw`\.includes\(\s*[\w.?]+\.(?:${W})\s*\)`).test(c) || new RegExp(String.raw`\.(?:${W})\s*[!=]==?\s*[\w.?]+\.(?:${W})\b`).test(c)
+    || /\.mode\s*===?\s*'[A-Za-z][\w-]*'\s*\?/.test(c);
+  // the read-state parts draw a read's own state (loading, error, empty), never a model's
+  if (typedFromModels(c) && derive && !STATE_PARTS.has(f)) out.push('derive');
   if (!STATE_PARTS.has(f) && /\{#await\s/.test(c)) out.push('await');
+  // (R7-25, RC60) an empty notice written by hand ("No service yet", "Nothing to review.") instead of kit/Empty, which
+  // requires the cause and the fixing action; kit/Calm is the one known-empty line ("Nothing to fix." with its check mark)
+  if (f.endsWith('.svelte') && !STATE_PARTS.has(f) && /(>|')\s*(No|Nothing) [a-z][^<'{]{3,60}(<|')/.test(c.replace(/<Calm[^>]*>[\s\S]*?<\/Calm>/g, ''))) out.push('empty');
   return out;
 }
 
-// The lane that owns a file (unified audit round 7 split). sources: the facts lane (this file's owner, the delivery views,
-// the read-state and permission kit parts, the boot); shell: the frame, palette, Home and entity pages; builder: the
-// builder, canvas, drawings and map; flows: the wizards, Review and publish, offerings and requests; ax: audit, sources,
-// metrics, changes and the agent surfaces. A lane adds new selectors only under data/<lane>/.
-export type Lane = 'sources' | 'builder' | 'flows' | 'shell' | 'ax';
-const SOURCES = new Set(['main.ts', 'hooks.ts', 'kit/acting.ts', 'kit/del.ts', 'kit/DelMenu.svelte', 'kit/WhoCan.svelte', 'kit/TodoRail.svelte', 'kit/kit.ts', 'kit/entities.ts', 'kit/resource.svelte.ts', 'kit/LoadError.svelte', 'kit/Empty.svelte', 'kit/Waiting.svelte', 'views/entity/OpsGroup.svelte', 'views/entity/ViewDataBox.svelte']);
+// The lane that owns a file (unified audit round 8 split). sources: the facts lane (this file's owner, the boot, the
+// frame's read states, the read-state, figure and permission kit parts); shell: the frame, palette, Home, entity pages and
+// the fleet map; builder: the builder, canvas and drawings; flows: the wizards, Review and publish, offerings, requests,
+// the delivery decision and environment create; ax: audit, sources, metrics, changes, delivery and the agent surfaces.
+// A lane adds new selectors only under data/<lane>/.
+export type { Lane };
+export const LANES: readonly Lane[] = ['sources', 'shell', 'builder', 'flows', 'ax'];
+const SOURCES = new Set(['main.ts', 'hooks.ts', 'Frame.svelte', 'RenderView.svelte', 'Root.svelte', 'kit/acting.ts', 'kit/del.ts', 'kit/DelMenu.svelte', 'kit/WhoCan.svelte', 'kit/TodoRail.svelte', 'kit/kit.ts', 'kit/entities.ts', 'kit/resource.svelte.ts', 'kit/Chunk.svelte', 'kit/LoadError.svelte', 'kit/Empty.svelte', 'kit/Waiting.svelte', 'kit/Res.svelte', 'kit/Missing.svelte', 'kit/Prereqs.svelte', 'kit/AsOf.svelte', 'kit/Fig.svelte', 'kit/Num.svelte', 'views/entity/OpsGroup.svelte', 'views/entity/ViewDataBox.svelte']);
+const FLOWS_ONE = new Set(['views/delivery/DlvDecision.svelte', 'views/delivery/EnvCreate.svelte', 'views/entity/ViewExternal.svelte', 'kit/validation.ts']);
+const AX_ONE = new Set(['views/entity/ViewCluster.svelte', 'views/entity/ViewTarget.svelte', 'views/entity/ViewContract.svelte', 'kit/prompts.ts']);
 const FLOWS_ARRIVES = /^views\/arrives\/(BuildPath|BuildGoldenPage|CfOther|CfStepper|CfView|ExceptionForm|VexForm|ViewRegistry|ViewRepo|ViewSettings|ViewVuln|AgentLine|index)\./;
 const FLOWS_KIT = /^kit\/(ChangeFlow|Declare|FixFlow|SetupPanel|propose|declareFlow)\./;
 const AX_KIT = /^kit\/(AudRow|AuditSection|ChainOne|LogView|Metrics|TimelineFilters)\./;
 export function laneOf(f: string): Lane {
-  if (SOURCES.has(f) || f.startsWith('views/delivery/')) return 'sources';
-  if (/^views\/ops\/(ViewAddCluster|ViewConnect)\./.test(f) || f.startsWith('views/offerings/') || FLOWS_ARRIVES.test(f) || FLOWS_KIT.test(f)) return 'flows';
-  if (f.startsWith('views/ops/') || f.startsWith('views/changes/') || AX_KIT.test(f)) return 'ax';
-  if (f.startsWith('views/arrives/') || f.startsWith('iso/') || f.startsWith('map/') || f === 'kit/PendingDrafts.svelte') return 'builder';
+  if (SOURCES.has(f)) return 'sources';
+  if (FLOWS_ONE.has(f) || /^views\/ops\/(ViewAddCluster|ViewConnect)\./.test(f) || f.startsWith('views/offerings/') || FLOWS_ARRIVES.test(f) || FLOWS_KIT.test(f)) return 'flows';
+  if (AX_ONE.has(f) || f.startsWith('views/delivery/') || f.startsWith('views/ops/') || f.startsWith('views/changes/') || AX_KIT.test(f)) return 'ax';
+  if (f.startsWith('views/arrives/') || f.startsWith('iso/') || f === 'kit/PendingDrafts.svelte') return 'builder';
   return 'shell';
 }
 
-// [owner lane, reason, rules].
-type Entry = [lane: Lane, why: string, rules: Rule[]];
-export const ALLOW: Record<string, Entry> = ALLOW_LIST();
+// the union of the per-lane files (facts.allow.<lane>.ts); a file named by two lanes fails below
+export const ALLOW: Record<string, AllowEntry> = Object.assign({}, ...LANES.map((l) => ALLOW_BY_LANE[l]));
+const allowCount = (): number => LANES.reduce((n, l) => n + Object.keys(ALLOW_BY_LANE[l]).length, 0);
+// the entries a ref's allowlist holds (origin/main once #681 merges); null when that ref has no split allowlist yet
+function countAt(ref: string): number | null {
+  try {
+    return LANES.reduce((n, l) => n + (execFileSync('git', ['show', `${ref}:pkg/dashboard/frontend/src/app/facts.allow.${l}.ts`], { cwd: APP, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).match(/^ {2}'[^']+': \['/gm)?.length ?? 0), 0);
+  } catch { return null; }
+}
 
-describe('the facts layer: one selector per fact (lane sources, rounds 5 and 6)', () => {
+describe('the facts layer: one selector per fact (lane sources, rounds 5 to 8)', () => {
   it('no view or component outside data/ re-derives a fact, unless it is on the allowlist', () => {
     const bad = all.flatMap(([f, s]) => { const r = offends(f, s).filter((x) => !(ALLOW[f]?.[2] ?? []).includes(x)); return r.length ? [`${f}: ${r.join(',')}`] : []; });
     expect(bad).toEqual([]);
@@ -84,8 +111,16 @@ describe('the facts layer: one selector per fact (lane sources, rounds 5 and 6)'
     const stale = Object.entries(ALLOW).flatMap(([f, [, , rules]]) => { const s = src.get(f); if (s === undefined) return [`${f}: gone`]; const now = offends(f, s); return rules.filter((r) => !now.includes(r)).map((r) => `${f}: ${r} no longer offends`); });
     expect(stale).toEqual([]);
   });
-  it('every entry names the lane that owns its directory, and why', () => {
-    for (const [f, [lane, why]] of Object.entries(ALLOW)) { expect(lane, f).toBe(laneOf(f)); expect(why.length, f).toBeGreaterThan(10); }
+  it('every entry names the lane that owns its directory, and why, in that lane\'s file only', () => {
+    for (const l of LANES) for (const [f, [lane, why]] of Object.entries(ALLOW_BY_LANE[l])) { expect(lane, f).toBe(laneOf(f)); expect(l, `${f} sits in facts.allow.${l}.ts`).toBe(lane); expect(why.length, f).toBeGreaterThan(10); }
+    expect(Object.keys(ALLOW).length, 'a file named by two lanes').toBe(allowCount());
+  });
+  it('the ratchet: the allowlist never grows (facts.allow.count, and origin/main once it carries the split)', () => {
+    const cap = Number(readFileSync(join(APP, 'facts.allow.count'), 'utf8').trim());
+    expect(Number.isInteger(cap)).toBe(true);
+    expect(allowCount(), 'adding an entry fails: migrate the file instead').toBeLessThanOrEqual(cap);
+    const main = countAt('origin/main');
+    if (main !== null) expect(allowCount(), 'more entries than origin/main').toBeLessThanOrEqual(main);
   });
   it('the detector catches each class (seeded cases)', () => {
     expect(offends('views/x/A.svelte', "import { readX } from '../../data/api/entity.ts';")).toContain('raw');
@@ -116,90 +151,39 @@ describe('the facts layer: one selector per fact (lane sources, rounds 5 and 6)'
     expect(offends('views/x/A.svelte', M + "const s = r.phase === 'Held' ? 'Approved' : 'Creating';")).toContain('derive');
     expect(offends('views/x/A.svelte', M + "if (op.status === 'Ready' && x) go();")).toContain('derive');
     expect(offends('views/x/A.svelte', M + 'const s = statusOf(r).said;')).not.toContain('derive');
+    // (M3) count, widened: keys, sets, template figures, $derived aliases, a filter broken over lines
+    expect(offends('views/x/A.svelte', M + '<b>{Object.keys(m.byEnv).length}</b>'), 'Object.keys(..).length shown').toContain('count');
+    expect(offends('views/x/A.svelte', M + '<b>{new Set(m.rows.map((r) => r.env)).size}</b>'), 'new Set(..).size shown').toContain('count');
+    expect(offends('views/x/A.svelte', M + 'const t = `${m.rows.length} services`;'), 'a template figure').toContain('count');
+    expect(offends('views/x/A.svelte', M + 'const n = $derived(rows.length);'), 'a $derived alias').toContain('count');
+    expect(offends('views/x/A.svelte', M + '<b>{a.length + b.length}</b>'), 'a sum of lengths').toContain('count');
+    expect(offends('views/x/a.ts', M + 'const n = rows.filter((r) => r.bad)\n  .length;'), 'a filter broken over lines').toContain('count');
+    expect(offends('views/x/a.ts', M + 'const n = Object.keys(m.byEnv).length + 1;'), 'a keyed sum in a module').toContain('count');
+    expect(offends('views/x/A.svelte', M + '{#if rows.length}<ul></ul>{/if}'), 'a guard is no figure').not.toContain('count');
+    // (M3) derive, widened: outcome/result words, any comparison, switch, includes over state words, two states compared, a mode ternary
+    expect(offends('views/x/a.ts', M + "if (r.outcome === 'published') ok();"), 'an outcome word').toContain('derive');
+    expect(offends('views/x/a.ts', M + "const bad = v.result !== 'Pass';"), 'a result comparison').toContain('derive');
+    expect(offends('views/x/a.ts', M + 'switch (r.phase) { case 1: }'), 'a switch over a state').toContain('derive');
+    expect(offends('views/x/a.ts', M + "const held = ['Held', 'Waiting'].includes(r.status);"), 'includes over state words').toContain('derive');
+    expect(offends('views/x/a.ts', M + 'const same = a.state === b.state;'), 'two model states compared').toContain('derive');
+    expect(offends('views/x/a.ts', M + "const w = r.mode === 'auto' ? 'Auto' : 'Manual';"), 'a mode ternary').toContain('derive');
+    expect(offends('views/x/a.ts', "const w = r.status === 'x' ? 1 : 2;"), 'not typed from the models').not.toContain('derive');
+    expect(offends('views/x/a.ts', M + "if (o[0] === 'restore') go();"), 'an operation name is no state').not.toContain('derive');
+    // (R7-25) empty: a hand-written empty notice outside kit/Empty
+    expect(offends('views/x/A.svelte', '<p class="more">No service uses it yet.</p>')).toContain('empty');
+    expect(offends('views/x/A.svelte', "<p>{n ? '' : 'Nothing to review.'}</p>")).toContain('empty');
+    expect(offends('views/x/A.svelte', '<Calm data-x="">Nothing to fix.</Calm>'), 'the known-empty line').not.toContain('empty');
+    expect(offends('views/x/A.svelte', '<Empty title="No database yet" why="it keeps none" />'), 'kit/Empty carries it').not.toContain('empty');
+    expect(offends('kit/Empty.svelte', '<p>No title given</p>'), 'the state part itself').not.toContain('empty');
     // await: a raw read in markup, outside the read-state components
     expect(offends('views/x/A.svelte', '{#await readX() then v}{v.n}{/await}')).toContain('await');
     expect(offends('kit/Waiting.svelte', '{#await p}{/await}')).not.toContain('await');
   });
   it('laneOf names the lane of each directory', () => {
-    expect([laneOf('views/delivery/ViewStage.svelte'), laneOf('main.ts'), laneOf('views/entity/OpsGroup.svelte')]).toEqual(['sources', 'sources', 'sources']);
-    expect([laneOf('views/home/ViewHome.svelte'), laneOf('views/entity/ViewService.svelte'), laneOf('Frame.svelte')]).toEqual(['shell', 'shell', 'shell']);
-    expect([laneOf('views/ops/ViewAudit.svelte'), laneOf('views/changes/ViewChanges.svelte'), laneOf('kit/AuditSection.svelte')]).toEqual(['ax', 'ax', 'ax']);
-    expect([laneOf('views/offerings/ViewOffering.svelte'), laneOf('views/arrives/BuildPath.svelte'), laneOf('views/ops/ViewAddCluster.svelte')]).toEqual(['flows', 'flows', 'flows']);
-    expect([laneOf('views/arrives/ServiceBuilder.svelte'), laneOf('map/FleetMap.svelte'), laneOf('iso/scenes.ts')]).toEqual(['builder', 'builder', 'builder']);
+    expect(['main.ts', 'views/entity/OpsGroup.svelte', 'Frame.svelte', 'RenderView.svelte', 'Root.svelte', 'kit/Prereqs.svelte', 'kit/Res.svelte', 'kit/Missing.svelte', 'kit/AsOf.svelte', 'kit/Fig.svelte', 'kit/Num.svelte'].map(laneOf)).toEqual(Array(11).fill('sources'));
+    expect(['views/home/ViewHome.svelte', 'views/entity/ViewService.svelte', 'PageHeader.svelte', 'map/FleetMap.svelte', 'map/focus.svelte.ts'].map(laneOf)).toEqual(Array(5).fill('shell'));
+    expect(['views/ops/ViewAudit.svelte', 'views/changes/ViewChanges.svelte', 'kit/AuditSection.svelte', 'views/delivery/ViewStage.svelte', 'views/entity/ViewCluster.svelte', 'views/entity/ViewTarget.svelte', 'views/entity/ViewContract.svelte', 'kit/prompts.ts'].map(laneOf)).toEqual(Array(8).fill('ax'));
+    expect(['views/offerings/ViewOffering.svelte', 'views/arrives/BuildPath.svelte', 'views/ops/ViewAddCluster.svelte', 'views/delivery/DlvDecision.svelte', 'views/delivery/EnvCreate.svelte', 'views/entity/ViewExternal.svelte', 'kit/validation.ts'].map(laneOf)).toEqual(Array(7).fill('flows'));
+    expect(['views/arrives/ServiceBuilder.svelte', 'iso/scenes.ts', 'kit/PendingDrafts.svelte'].map(laneOf)).toEqual(Array(3).fill('builder'));
   });
 });
-
-function ALLOW_LIST(): Record<string, Entry> {
-  return {
-    'Frame.svelte': ['shell', 'renders a raw {#await}; reads through kit/resource.svelte.ts and the read-state components', ['await']],
-    'iso/scenes.ts': ['builder', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
-    'kit/ChangeFlow.svelte': ['flows', 'infers one state from another; reads data/status.ts', ['derive']],
-    'kit/homeFigs.ts': ['shell', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
-    'kit/PendingDrafts.svelte': ['builder', 'reads the raw client; moves onto the data/ selector of its fact; derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['raw', 'count']],
-    'kit/Prereqs.svelte': ['shell', 'infers one state from another; reads data/status.ts', ['derive']],
-    'kit/prompts.ts': ['shell', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
-    'kit/SchemaForm.svelte': ['shell', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
-    'map/FleetMap.svelte': ['builder', 'reads the raw client; moves onto the data/ selector of its fact; derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['raw', 'count']],
-    'map/FleetTable.svelte': ['builder', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
-    'map/focus.svelte.ts': ['builder', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
-    'map/QSuggest.svelte': ['builder', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
-    'PageHeader.svelte': ['shell', 'renders a raw {#await}; reads through kit/resource.svelte.ts and the read-state components', ['await']],
-    'RenderView.svelte': ['shell', 'renders a raw {#await}; reads through kit/resource.svelte.ts and the read-state components', ['await']],
-    'Root.svelte': ['shell', 'renders a raw {#await}; reads through kit/resource.svelte.ts and the read-state components', ['await']],
-    'views/arrives/AvailEdit.svelte': ['builder', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
-    'views/arrives/BuildAdvanced.svelte': ['builder', 'reads the raw client; moves onto the data/ selector of its fact; derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['raw', 'count']],
-    'views/arrives/BuildCatalog.svelte': ['builder', 'reads the raw client; moves onto the data/ selector of its fact; derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope}); renders a raw {#await}; reads through kit/resource.svelte.ts and the read-state components', ['raw', 'count', 'await']],
-    'views/arrives/BuildOfferPage.svelte': ['builder', 'reads the raw client; moves onto the data/ selector of its fact; decides a permission itself; reads canAct (data/facts.ts); derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['raw', 'perm', 'count']],
-    'views/arrives/BuildPath.svelte': ['flows', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
-    'views/arrives/Bundled.svelte': ['builder', 'reads the raw client; moves onto the data/ selector of its fact; decides a permission itself; reads canAct (data/facts.ts); derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['raw', 'perm', 'count']],
-    'views/arrives/CanonEdit.svelte': ['builder', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
-    'views/arrives/canvas.ts': ['builder', 'reads the raw client; moves onto the data/ selector of its fact; reads the count selector that produces the rows ({rows, total, unit, scope}); undefined', ['raw', 'count']],
-    'views/arrives/CfOther.svelte': ['flows', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
-    'views/arrives/CfView.svelte': ['flows', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
-    'views/arrives/ConnectionEnv.svelte': ['builder', 'reads the raw client; moves onto the data/ selector of its fact; derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['raw', 'count']],
-    'views/arrives/CreateMenu.svelte': ['builder', 'decides a permission itself; reads canAct (data/facts.ts)', ['perm']],
-    'views/arrives/ExceptionForm.svelte': ['flows', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
-    'views/arrives/ImplEdit.svelte': ['builder', 'reads the raw client; moves onto the data/ selector of its fact; decides a permission itself; reads canAct (data/facts.ts); derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['raw', 'perm', 'count']],
-    'views/arrives/ImportCatalog.svelte': ['builder', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
-    'views/arrives/MapReview.svelte': ['builder', 'reads the raw client; moves onto the data/ selector of its fact; derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['raw', 'count']],
-    'views/arrives/OpsCard.svelte': ['builder', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
-    'views/arrives/review.ts': ['builder', 'reads the raw client; moves onto the data/ selector of its fact; infers one state from another; reads data/status.ts', ['raw', 'derive']],
-    'views/arrives/ServiceBuilder.svelte': ['builder', 'reads the raw client; moves onto the data/ selector of its fact; decides a permission itself; reads canAct (data/facts.ts); derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope}); infers one state from another; reads data/status.ts; renders a raw {#await}; reads through kit/resource.svelte.ts and the read-state components', ['raw', 'perm', 'count', 'derive', 'await']],
-    'views/arrives/ShareCatalog.svelte': ['builder', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
-    'views/arrives/VexForm.svelte': ['flows', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
-    'views/arrives/ViewBuild.svelte': ['builder', 'reads the raw client; moves onto the data/ selector of its fact; decides a permission itself; reads canAct (data/facts.ts); derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['raw', 'perm', 'count']],
-    'views/arrives/ViewRegistry.svelte': ['flows', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope}); infers one state from another; reads data/status.ts', ['count', 'derive']],
-    'views/arrives/ViewRepo.svelte': ['flows', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
-    'views/arrives/ViewSettings.svelte': ['flows', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
-    'views/arrives/ViewVuln.svelte': ['flows', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope}); infers one state from another; reads data/status.ts', ['count', 'derive']],
-    'views/entity/EntityPage.svelte': ['shell', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
-    'views/entity/SecSection.svelte': ['shell', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope}); infers one state from another; reads data/status.ts', ['count', 'derive']],
-    'views/entity/SvcLadder.svelte': ['shell', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
-    'views/entity/TeamCard.svelte': ['shell', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
-    'views/entity/ViewCluster.svelte': ['shell', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope}); infers one state from another; reads data/status.ts', ['count', 'derive']],
-    'views/entity/ViewContract.svelte': ['shell', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope}); infers one state from another; reads data/status.ts', ['count', 'derive']],
-    'views/entity/ViewDomain.svelte': ['shell', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
-    'views/entity/ViewExternal.svelte': ['shell', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
-    'views/entity/ViewInferred.svelte': ['shell', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope}); infers one state from another; reads data/status.ts', ['count', 'derive']],
-    'views/entity/ViewOwner.svelte': ['shell', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
-    'views/entity/ViewPerson.svelte': ['shell', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
-    'views/entity/ViewService.svelte': ['shell', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope}); infers one state from another; reads data/status.ts', ['count', 'derive']],
-    'views/entity/ViewTarget.svelte': ['shell', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
-    'views/home/cause.ts': ['shell', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
-    'views/home/DrillCause.svelte': ['shell', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
-    'views/home/HomeLead.svelte': ['shell', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
-    'views/home/MapList.svelte': ['shell', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
-    'views/home/OvFolds.svelte': ['shell', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
-    'views/home/RenderDrill.svelte': ['shell', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
-    'views/home/RenderOvLead.svelte': ['shell', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
-    'views/home/SecLens.svelte': ['shell', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
-    'views/home/ViewHome.svelte': ['shell', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
-    'views/offerings/Impl.svelte': ['flows', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
-    'views/offerings/Shape.svelte': ['flows', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
-    'views/offerings/ViewChooser.svelte': ['flows', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
-    'views/offerings/ViewGoldenPath.svelte': ['flows', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope}); infers one state from another; reads data/status.ts', ['count', 'derive']],
-    'views/offerings/ViewOffering.svelte': ['flows', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope}); infers one state from another; reads data/status.ts', ['count', 'derive']],
-    'views/offerings/ViewOfferings.svelte': ['flows', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
-    'views/ops/ViewAddCluster.svelte': ['flows', 'infers one state from another; reads data/status.ts', ['derive']],
-  };
-}

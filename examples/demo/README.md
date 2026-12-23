@@ -148,7 +148,7 @@ for and offers Try again and the usual fleet.
 
 ## Audit states
 
-Each state an audit plays opens on any route from one switch, `?state=<name>` (also after the hash, `#/?state=empty`):
+Each state an audit plays opens on any route from one switch, `?state=<name>` (also after the hash, `#/?state=empty`; `?demo=<name>` is the same switch). A state on the address always opens the full dashboard, even in a tab that was running a story:
 
 | State | Address |
 |---|---|

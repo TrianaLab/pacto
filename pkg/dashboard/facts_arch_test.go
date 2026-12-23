@@ -29,6 +29,17 @@ var factHelpers = []struct{ fact, primitive, helper string }{
 	{"the environment order", "placeDepths", "orderEnvironments"},
 	{"changes moving on a ladder", "movingChanges", "liveMap"},
 	{"a gate's verdict", "judge", "segmentOf"},
+	// round 8 (M6): every other fact a handler could compute twice
+	{"a Stage's row per environment (its resolved status)", "delivery.RowOf", "environmentRowOf"},
+	{"a Stage's state", "delivery.StageState", "stageState"},
+	{"the Stages counted per environment", "countByEnvironment", "deliveryEnvironments"},
+	{"the published revisions counted", "countPublished", "deliveryPublished"},
+	{"a data box's pending operations", "pendingDataOps", "fleetBackups"},
+	{"a team's pending operations", "pendingOn", "fleetTeam"},
+	{"whether a decision is offered (the permission pre-check)", "delivery.ApprovalRefusalAsking", "answerRefusal"},
+	{"whether a decision is counted (the permission at accept)", "delivery.ApprovalRefusal", "deliveryDecide"},
+	{"a metric's window", "stats.ParseWindow", "readStats"},
+	{"a metric's coverage", "stats.CoverageOf", "getStats"},
 }
 
 // funcsCalling maps each primitive to the functions (in non-test files of dir)

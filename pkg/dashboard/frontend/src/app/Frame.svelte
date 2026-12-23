@@ -15,6 +15,9 @@
   import { builderHref, builderNavPath, builderFolds, isBuilderHash } from './kit/doors.ts';
   // the palette loads when it opens (Ctrl K, the search box): it stays out of the first load's budget
   const Palette = () => import('./Palette.svelte');
+  // the dialogs load when they open, each through the one chunk read (kit/Chunk.svelte), so a file that does not arrive says so
+  const LAZY = { help: () => import('./ShortcutsDialog.svelte'), connect: () => import('./ConnectDialog.svelte'), agents: () => import('./AgentsDialog.svelte'), code: () => import('./CodeDialog.svelte'), act: () => import('./kit/ActionConfirm.svelte'), signin: () => import('./SignInDialog.svelte') };
+  import Chunk from './kit/Chunk.svelte';
   import GlossaryDialog from './GlossaryDialog.svelte';
   import PromptDialog from './PromptDialog.svelte';
   import ToastAct from './kit/ToastAct.svelte';
@@ -385,15 +388,15 @@
 </div>
 </div>
 <div id="dlg-root">{#if ui.dialog}{@const d = ui.dialog}
-  {#if d.kind === 'help'}{#await import('./ShortcutsDialog.svelte') then M}<M.default />{/await}
-  {:else if d.kind === 'connect'}{#await import('./ConnectDialog.svelte') then M}<M.default />{/await}
+  {#if d.kind === 'help'}<Chunk load={LAZY.help}>{#snippet children(M)}<M.default />{/snippet}</Chunk>
+  {:else if d.kind === 'connect'}<Chunk load={LAZY.connect}>{#snippet children(M)}<M.default />{/snippet}</Chunk>
   {:else if d.kind === 'glossary'}<GlossaryDialog term={d.term} />
-  {:else if d.kind === 'agents'}{#await import('./AgentsDialog.svelte') then M}<M.default tools={d.tools} page={d.page} />{/await}
+  {:else if d.kind === 'agents'}<Chunk load={LAZY.agents}>{#snippet children(M)}<M.default tools={d.tools} page={d.page} />{/snippet}</Chunk>
   {:else if d.kind === 'prompt'}<PromptDialog spec={d.spec} />
-  {:else if d.kind === 'code'}{#await import('./CodeDialog.svelte') then M}<M.default code={d.code} file={d.file ?? 0} />{/await}
-  {:else if d.kind === 'act'}{#await import('./kit/ActionConfirm.svelte') then M}<M.default id={d.id} plan={d.plan} action={wantOf(d.id, d.plan)} />{/await}
-  {:else if d.kind === 'signin'}{#await import('./SignInDialog.svelte') then M}<M.default req={d.req} under={d.under} />{/await}
+  {:else if d.kind === 'code'}<Chunk load={LAZY.code}>{#snippet children(M)}<M.default code={d.code} file={d.file ?? 0} />{/snippet}</Chunk>
+  {:else if d.kind === 'act'}<Chunk load={LAZY.act}>{#snippet children(M)}<M.default id={d.id} plan={d.plan} action={wantOf(d.id, d.plan)} />{/snippet}</Chunk>
+  {:else if d.kind === 'signin'}<Chunk load={LAZY.signin}>{#snippet children(M)}<M.default req={d.req} under={d.under} />{/snippet}</Chunk>
   {:else}<Dialog label={d.label} slide={d.slide}>{@render d.body()}</Dialog>{/if}
-{/if}{#if ui.signin}{@const s = ui.signin}{#await import('./SignInDialog.svelte') then M}<M.default req={s.req} under={null} host={s.host} />{/await}{/if}</div><div id="search">{#if ui.palette}{#await Palette()}<!-- typing before the palette's chunk lands is kept (flow audit B3) --><div class="spal spal2" role="dialog" aria-modal="true" aria-label="Search and commands"><div class="sp-in"><!-- svelte-ignore a11y_autofocus --><input id="sq-wait" type="search" aria-label="Search or run a command" autocomplete="off" spellcheck="false" autofocus bind:value={palette.typed}></div><Waiting say="Loading search…" /></div>{:then P}<P.default />{/await}{/if}</div>
+{/if}{#if ui.signin}{@const s = ui.signin}<Chunk load={LAZY.signin}>{#snippet children(M)}<M.default req={s.req} under={null} host={s.host} />{/snippet}</Chunk>{/if}</div><div id="search">{#if ui.palette}<Chunk load={Palette}>{#snippet pending()}<!-- typing before the palette's chunk lands is kept (flow audit B3) --><div class="spal spal2" role="dialog" aria-modal="true" aria-label="Search and commands"><div class="sp-in"><!-- svelte-ignore a11y_autofocus --><input id="sq-wait" type="search" aria-label="Search or run a command" autocomplete="off" spellcheck="false" autofocus bind:value={palette.typed}></div><Waiting say="Loading search…" /></div>{/snippet}{#snippet children(P)}<P.default />{/snippet}</Chunk>{/if}</div>
 <div role="region" aria-label="Notifications"><div id="toast" bind:this={toastEl} hidden={!toastOn} data-below={(toastOn && (below || tall) && !toastBar) || undefined} data-alt={(toastOn && toastAlt) || undefined} data-clamp={(toastOn && toastClamp) || undefined} data-placing={(toastOn && placing) || undefined} title={toastOn && toastClamp ? ui.toast : undefined} style={toastOn ? [band, toastWide, toastTop].filter(Boolean).join('; ') : undefined} role="status">{#if ui.act}<ToastAct msg={ui.act.msg} id={ui.act.id} />{:else if toastLive()}{#if ui.tx.href}<a href={ui.tx.href} data-toast-link onclick={clearToast}>{ui.toast}</a>{:else}<span class="toast-t">{ui.toast}</span>{/if}{#if ui.tx.act}<button type="button" class="btn sm" data-toast-act onclick={() => { const run = ui.tx.act?.[1]; clearToast(); run?.(); }}>{ui.tx.act[0]}</button><button type="button" class="btn sm" data-toast-close aria-label="Dismiss" title="Dismiss" onclick={clearToast}>×</button>{/if}{/if}</div></div>
 <div id="live-sum" class="visually-hidden" aria-live="polite" role="status">{live.announced}</div>

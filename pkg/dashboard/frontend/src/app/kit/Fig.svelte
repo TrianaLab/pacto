@@ -18,11 +18,13 @@
   setContext('fig-iso', { offer: (x: FigIso) => { offered ??= x; } });
   const drawn = $derived(iso ?? offered);
   // an answer states the figure, never a bare "Yes." or "No." before it (W29 RC42): the question's own words carry it
-  const said = $derived(typeof answer === 'string' ? answer.replace(/^(?:Yes|No)[.,]\s+(?=\S)/, '') : answer);
+  // R7-36: a bare "Yes." is no answer at all, and a separator left by an empty part ("consumers unknown · ") is cut
+  const tidy = (s: string) => s.replace(/^(?:\s*·\s*)+|(?:\s*·\s*)+$/g, '').replace(/(?:\s*·\s*){2,}/g, ' · ');
+  const said = $derived(typeof answer === 'string' ? tidy(answer).replace(/^(?:Yes|No)[.,](?:\s+(?=\S)|\s*$)/, '') : answer);
   const isLong = $derived(!!said && (typeof said === 'string' ? !figShort(said) : !!long));
   // the reading key: the state marks, then the three line styles
   const FIG_KEY = [['g', 'err', '✕', 'a problem: something contradicts the contract'], ['g', 'warn', '▲', 'a warning'], ['g', 'unknown', '?', 'unknown: Pacto cannot see enough, never counted as fine'], ['g', 'ok', '✓', 'fine'], ['g', 'inferred', '◌', 'inferred: no contract yet'], ['ln', 'solid', '', 'declared and observed'], ['ln', 'dash', '', 'declared only or optional'], ['ln', 'dot', '', 'observed, not declared']] as const;
 </script>
 
-{#snippet text(s: string | Snippet)}{#if typeof s === 'string'}{s}{:else}{@render s()}{/if}{/snippet}
+{#snippet text(s: string | Snippet)}{#if typeof s === 'string'}{tidy(s)}{:else}{@render s()}{/if}{/snippet}
 <figure class="card fig2 {cls}"><figcaption><h2 class="fq">{@render text(question)}</h2>{#if said && !isLong}<span class="fa">{@render text(said)}</span>{/if}{#if isLong || key !== false || why}<details class="howto"><summary>How to read it</summary>{#if said && isLong}<p class="fa">{@render text(said)}</p>{/if}{#if why}{@render why()}{/if}{#if key !== false}<Legend cls="fig-key" aria="How to read the drawing" items={FIG_KEY} key={(x) => x[1]}>{#snippet sample(x)}{#if x[0] === 'g'}<span class="g g-{x[1]}">{x[2]}</span>{:else}<span class="ln {x[1]}" style="--bd:var(--c-edge)"></span>{/if}{/snippet}{#snippet label(x)}{x[3]}{/snippet}</Legend>{/if}</details>{/if}</figcaption>{#if drawn}<IsoStage cls="iso-fig" label={drawn.label} build={drawn.build} />{/if}<div class="fbody{aside ? ' has-aside' : ''}" hidden={!!drawn}><div class="fmain">{@render children?.()}</div>{#if aside}<aside class="faside">{@render aside()}</aside>{/if}</div>{#if foot}<p class="ffoot">{@render text(foot)}</p>{/if}</figure>
