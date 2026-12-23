@@ -426,6 +426,13 @@ window.__vqaPathCats = function (add, vis, srOnly) {
       const t = (el.innerText || '').trim().replace(/\s+/g, ' '); if (t.length < 8 || /…$|\.\.\.$/.test(t) || el.matches('.ok, .callout.ok, .g-ok') || !!el.querySelector('.g-ok') || /^✓/.test(t) || !NEG.test(t)) continue; seen.push(el);
       const next = el.nextElementSibling; const prev = el.previousElementSibling; /* a field's own error: its field is the way forward */ if (el.matches('.ferr') && prev && vis(prev) && [...(prev.matches('input, select, textarea') ? [prev] : prev.querySelectorAll('input, select, textarea'))].some((x) => !x.disabled && !x.readOnly)) continue; if (fwd(el) || (next && vis(next) && next.matches('.actions, .cf-nav, .ph-act, .btns, .row-act') && fwd(next))) continue;
       add('dead-end', el, `a notice with no way forward: "${t.slice(0, 110)}"`); } }
+  // toast-covers: a toast never stands over a control the reader could press (a toast over the side panel swallowed Ask for
+  // access): every enabled control under its box, outside the toast and the top bar, is a finding
+  { const t = document.querySelector('#toast'); if (t && !t.hidden && vis(t)) { const r = t.getBoundingClientRect();
+    if (r.width && r.height) for (const el of document.querySelectorAll('button, a[href], input, select, textarea, summary, [role=button], [role=tab]')) {
+      if (t.contains(el) || el.closest('header.topbar, #pacto-signin, [inert], [aria-hidden=true], [data-vqa-overlay]') || el.disabled || !vis(el)) continue;
+      const b = el.getBoundingClientRect(); if (!b.width || !b.height) continue;
+      if (b.left < r.right - 2 && b.right > r.left + 2 && b.top < r.bottom - 2 && b.bottom > r.top + 2) { const hit = document.elementFromPoint(Math.min(Math.max((b.left + b.right) / 2, r.left + 1), r.right - 1), Math.min(Math.max((b.top + b.bottom) / 2, r.top + 1), r.bottom - 1)); if (hit && t.contains(hit)) add('toast-covers', el, `the toast stands over this control: "${(t.innerText || '').trim().slice(0, 60)}"`); } } } }
   return out;
 };
 // too-close, list-rhythm and focus-ring-overlap (visual direction A, maintainer feedback 8 and 10, 2026-12-17), run by
