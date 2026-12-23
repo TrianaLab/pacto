@@ -65,19 +65,30 @@ func demoNewService(c block.Change, q *fleet.Query) (p block.Plan, ok bool, err 
 // brings: the golden path's own, as the declare engine renders them into the
 // created service (RC08, unified audit round 2 V14: the builder draws them,
 // so its Review and publish carry them too); "" for any other start.
+// Audit r3 W18 (RC08): its dependencies and policies come with them, so the
+// HTTP baseline policy a golden path's card promises is in the contract.
 func templateConfigurations(s *block.Start, q *fleet.Query) string {
 	if s.GoldenPath == nil {
 		return ""
 	}
 	rev := goldenPathRevision(q, *s.GoldenPath)
-	if rev == nil || rev.Contract == nil || len(rev.Contract.Configurations) == 0 {
+	if rev == nil || rev.Contract == nil {
 		return ""
 	}
-	b, err := json.Marshal(rev.Contract.Configurations) // JSON is YAML: one flow line, keys quoted
-	if err != nil {
-		return ""
+	out := ""
+	for _, sec := range []struct {
+		key string
+		v   any
+		n   int
+	}{{"dependencies", rev.Contract.Dependencies, len(rev.Contract.Dependencies)}, {"configurations", rev.Contract.Configurations, len(rev.Contract.Configurations)}, {"policies", rev.Contract.Policies, len(rev.Contract.Policies)}} {
+		if sec.n == 0 {
+			continue
+		}
+		if b, err := json.Marshal(sec.v); err == nil { // JSON is YAML: one flow line, keys quoted
+			out += sec.key + ": " + string(b) + "\n"
+		}
 	}
-	return "configurations: " + string(b) + "\n"
+	return out
 }
 
 // goldenPathDomain puts a golden path's service in its owner team's one
@@ -127,7 +138,32 @@ func startFields(s *block.Start, fields string, q *fleet.Query) ([]block.InlineI
 		return nil, "", refusal.New(refusal.TemplateNotFound, "start.golden_path", "the tab reads no golden path at "+s.GoldenPath.String()+": start from a golden path the catalog lists")
 	}
 	origin := fmt.Sprintf(", origin: {ref: %q, digest: %q}", rev.RequestedRef, rev.Digest)
-	return []block.InlineInterface{{Name: "api", Port: 8080, Protocol: "http"}}, fields + origin, nil
+	return templateInterfaces(rev), fields + origin, nil
+}
+
+// templateInterfaces is the interfaces a golden path start brings: the
+// golden path's own, each on its declared port (8080 when it declares none),
+// so the created service offers what the golden path's card promises (audit
+// r3 W18, RC08); one http api when the golden path declares none.
+func templateInterfaces(rev *fleet.ContractRevision) []block.InlineInterface {
+	var out []block.InlineInterface
+	if rev.Contract != nil {
+		for _, f := range rev.Contract.Interfaces {
+			proto := "http"
+			if f.Type == contract.InterfaceTypeGRPC {
+				proto = "grpc"
+			}
+			port := f.Port
+			if port == 0 {
+				port = 8080
+			}
+			out = append(out, block.InlineInterface{Name: f.Name, Port: port, Protocol: proto})
+		}
+	}
+	if len(out) == 0 {
+		return []block.InlineInterface{{Name: "api", Port: 8080, Protocol: "http"}}
+	}
+	return out
 }
 
 // workloadStart is why a workload start cannot adopt w: none named, or one

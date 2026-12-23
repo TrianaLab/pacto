@@ -179,3 +179,44 @@ func TestRaiseVersionSkipsTaken(t *testing.T) {
 		t.Fatalf("version = %s, want 2.3.0", v)
 	}
 }
+
+// TestGoldenPathStartCarriesTheTemplate (audit r3 W18, RC08): for every
+// golden path the demo catalog lists, a new service started from it carries
+// the golden path's interfaces, dependencies, configurations and policies
+// and its digest-pinned origin, so what the card promises is the contract.
+func TestGoldenPathStartCarriesTheTemplate(t *testing.T) {
+	q := fleet.NewQuery(demoFleet(t))
+	seen := 0
+	for _, s := range q.SnapshotForSerialization().Services {
+		if !s.Template {
+			continue
+		}
+		ref := block.Ref{Repo: "reg.io/acme/" + s.Name}
+		rev := goldenPathRevision(q, ref)
+		if rev == nil || rev.Contract == nil {
+			continue
+		}
+		seen++
+		p, _, err := demoNewService(block.Change{Kind: block.KindGoldenPath, Name: "from-" + s.Name, Owner: "payments", Start: &block.Start{GoldenPath: &ref}}, q)
+		if err != nil {
+			t.Fatalf("%s: %v", s.Name, err)
+		}
+		var got contract.Contract
+		if err := yaml.Unmarshal(p.Declarations, &got); err != nil {
+			t.Fatalf("%s: %v\n%s", s.Name, err, p.Declarations)
+		}
+		c := rev.Contract
+		if len(c.Interfaces) > 0 && len(got.Interfaces) != len(c.Interfaces) {
+			t.Errorf("%s: interfaces %d, the golden path has %d", s.Name, len(got.Interfaces), len(c.Interfaces))
+		}
+		if len(got.Policies) != len(c.Policies) || len(got.Configurations) != len(c.Configurations) || len(got.Dependencies) != len(c.Dependencies) {
+			t.Errorf("%s: policies %d/%d, configurations %d/%d, dependencies %d/%d", s.Name, len(got.Policies), len(c.Policies), len(got.Configurations), len(c.Configurations), len(got.Dependencies), len(c.Dependencies))
+		}
+		if !strings.Contains(string(p.Declarations), `digest: "sha256:`) || got.Service.Owner.Team == "" {
+			t.Errorf("%s: no digest-pinned origin or owner:\n%s", s.Name, p.Declarations)
+		}
+	}
+	if seen == 0 {
+		t.Fatal("the demo catalog lists no golden path")
+	}
+}
