@@ -116,7 +116,7 @@
 
 {#snippet keyFigures()}
   <section class="card kf" id="tiles" aria-label="Key figures">
-    {#if fleet}<p class="answer" id="answer">{#if nErr}<strong>Yes.</strong> {plural(nErr, 'error')} and {plural(sev?.warnings ?? 0, 'warning')} are open{#if top.length}. Most in {top.join(' and ')}{/if}.{:else if attention.meta?.completeness === 'complete'}<strong>No. All clear.</strong>{:else}<strong>No error is known.</strong> Pacto's view is {attention.meta?.completeness || 'unknown'}, so a missing problem is unknown.{/if}</p>{/if}
+    {#if fleet}<p class="answer" id="answer">{#if nErr}<strong>{plural(nErr, 'error')} and {plural(sev?.warnings ?? 0, 'warning')} are open</strong>{#if top.length}. Most in {top.join(' and ')}{/if}.{:else if attention.meta?.completeness === 'complete'}<strong>No error is open: all clear.</strong>{:else}<strong>No error is known.</strong> Pacto's view is {attention.meta?.completeness || 'unknown'}, so a missing problem is unknown.{/if}</p>{/if}
     <div class="kf-r">
       <div class="kf-h"><a class="kf-f" href={drill(figSection('services'), HOME)} data-fig="services" data-fig-scope="view" data-fig-value={fS.value}><b class="kf-n" id="svc-v">{fS.value}</b> <span class="kf-l" id="svc-sub">{fS.label}</span></a></div>
       <span class="segbar" aria-hidden="true">{#each SSEG as [k, c] (k)}<span style="--bg:{c};flex:{svcN[k]}"></span>{/each}</span>

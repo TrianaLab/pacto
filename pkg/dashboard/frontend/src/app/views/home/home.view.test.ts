@@ -103,7 +103,7 @@ describe('Home', () => {
     const svcs = new URLSearchParams(document.querySelector('#tiles .kf-r a.kf-f')!.getAttribute('href')!.split('?')[1]);
     expect([svcs.get('from'), svcs.get('fl')]).toEqual(['#/', 'Home']);
     expect(document.querySelector('#tiles .tile, #att-row'), 'no Problems figure: the to do list and the answer already count them').toBeNull();
-    expect(document.querySelector('#answer')?.textContent).toMatch(/^Yes\. 1 error and 2 warnings are open/);
+    expect(document.querySelector('#answer')?.textContent).toMatch(/^1 error and 2 warnings are open/);
     // the problems beside the drawing
     expect(document.querySelector('#me-queue .mq-t b')?.textContent).toBe('orders');
   });

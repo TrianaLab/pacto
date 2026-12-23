@@ -10,7 +10,6 @@
   import { actor, PLATFORM } from '../../../lib/session.svelte.ts';
   import { mayChange } from '../../data/flows/perm.ts';
   import PageHeader from '../../PageHeader.svelte';
-  import AgentPrompt from '../../AgentPrompt.svelte';
   import Crumb from '../../kit/Crumb.svelte';
   import MetroCore from '../delivery/MetroCore.svelte';
   import LgMap from '../delivery/LgMap.svelte';
@@ -90,8 +89,8 @@
 
 <Crumb parts={[['Build', '#/build'], [doorOf('platform').t]]} level="platform" />
 <!-- V41 (RC31): the generated declarations, with the open draft, behind Code in the header -->
-<PageHeader title="Path to production" code={M ? ladderCode(M) : null}>
-  {#snippet actions()}{#if !actor().agent}<a class="btn" data-mnewe="1" href={mFHref('new:env')}><span aria-hidden="true">+</span>{' '}New environment</a><button type="button" class="btn" data-mnewl="1" onclick={newLadder}><span aria-hidden="true">+</span>{' '}New ladder</button>{/if}<AgentPrompt {spec} />{/snippet}
+<PageHeader title="Path to production" code={M ? ladderCode(M) : null} ask={spec}>
+  {#snippet actions()}{#if !actor().agent}<a class="btn" data-mnewe="1" href={mFHref('new:env')}><span aria-hidden="true">+</span>{' '}New environment</a><button type="button" class="btn" data-mnewl="1" onclick={newLadder}><span aria-hidden="true">+</span>{' '}New ladder</button>{/if}{/snippet}
 </PageHeader>
 {#if proposed}<p class="callout info" data-bk-proposed="1">The installation ladder {proposed.names} is proposed. <a href={proposed.href}>Open its decision</a></p>{/if}
 {#if !actor().agent && !mayChange(PLATFORM)}<p class="callout warn" data-view-only>View only: team platform publishes the path to production. An edit here stays a draft you can ask them to publish.</p>{/if}

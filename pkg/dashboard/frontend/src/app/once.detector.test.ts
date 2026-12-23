@@ -33,3 +33,21 @@ it('no link text starts or ends with a separator', () => {
   const bad = all.flatMap(([f, s]) => [...s.matchAll(/<a\b[^>]*>\s*[·|]|[·|]\s*<\/a>/g)].map((m) => `${f}: ${m[0].slice(-30)}`));
   expect(bad).toEqual([]);
 });
+
+// R7-29 (RC63): the page header draws its shared controls in one order (Show me how, the page's actions, its primary, Ask
+// an agent, More, Code), so Home and Delivery never order them apart. A page passes its prompt as ask= and its removals as
+// dels=: none renders Ask an agent, the Code button or a More menu inside its own actions snippet.
+it('no page renders a shared header control inside its own actions', () => {
+  const bad = all.flatMap(([f, s]) => [...s.matchAll(/\{#snippet actions2?\(\)\}([\s\S]*?)\{\/snippet\}/g)].flatMap((m) => ['<AgentPrompt', '<CodeBtn', 'label="More"', 'Show me how'].filter((t) => m[1].includes(t)).map((t) => `${f}: ${t}`)));
+  expect(bad).toEqual([]);
+  // and the header draws them in its one order
+  const ph = all.find(([x]) => x === 'app/PageHeader.svelte')![1];
+  const order = ['data-show-me', '@render actions?.()', '@render primary?.()', '<AgentPrompt spec={askSpec}', 'label="More"', '<CodeBtn {code}'].map((t) => ph.indexOf(t));
+  expect(order.every((i, k) => i > 0 && (k === 0 || i > order[k - 1])), String(order)).toBe(true);
+});
+
+// R7-29 (RC63, W29 RC42): an answer states its figure, never a bare "Yes." or "No." before it (Home read "Yes. 35 errors")
+it('no markup leads an answer with a bare Yes. or No.', () => {
+  const bad = all.flatMap(([f, s]) => [...s.matchAll(/<(strong|b)>\s*(Yes|No)\.(\s[^<]*)?<\/\1>/g)].map((m) => `${f}: ${m[0]}`));
+  expect(bad).toEqual([]);
+});
