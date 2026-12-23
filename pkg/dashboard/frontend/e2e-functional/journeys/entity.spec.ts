@@ -515,7 +515,7 @@ test.describe('UC-AUTHOR', () => {
     // V15 (RC09): the one declare door is the inferred service's page, which seeds the builder with the proposed contract
     await expect(ctl(page, 'Describe it in a contract')).toHaveAttribute('href', /#\/services\/legacy-billing$/);
     await ctl(page, 'Describe it in a contract').click();
-    await expect(page.locator('[data-declare-door]')).toHaveAttribute('href', /adopt=[^&]+%2Flegacy-billing&name=legacy-billing.*&uses=/);
+    await expect(page.locator('[data-declare-door]')).toHaveAttribute('href', /adopt=[^&]+%2Flegacy-billing&name=legacy-billing&declare=1&from=service%3Alegacy-billing/);
   });
 });
 

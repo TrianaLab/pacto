@@ -31,6 +31,10 @@ export function builderOrigin(from: string | null | undefined, svc = ''): readon
   if (s) return [s, `#/services/${encodeURIComponent(s)}`];
   return BUILDER_ORIGINS[(from ?? '') as keyof typeof BUILDER_ORIGINS] ?? BUILDER_ORIGINS.build;
 }
+// builderFolds: the one sidebar rule of the builder (audit r3 W33, W31): below FOLD_W every builder address, a new
+// service's and a service's Edit alike, folds the sidebar to icons so the drawing keeps its width; no other page folds it
+export const FOLD_W = 1600;
+export const builderFolds = (hash: string, width: number): boolean => width < FOLD_W && (/^#\/build\/service\/?(\?|$)/.test(hash) || /^#\/services\/[^/?]+\?(.*&)?edit=1(&|$)/.test(hash));
 // the page a builder address's sidebar section is read from: its origin's, '' for the New service door itself
 export const builderNavPath = (hash: string): string => { const f = new URLSearchParams(hash.split('?')[1] ?? '').get('from') ?? ''; return f && f !== 'build' ? builderOrigin(f)[1].slice(1).split('?')[0] : ''; };
 

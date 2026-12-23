@@ -8,10 +8,10 @@
   import { bootParam } from './data/bootParam.ts';
   import { LEVEL_SAID } from './data/frame.svelte.ts';
   import Waiting from './kit/Waiting.svelte';
-  import { ui, prompts, palette, copyText, openSearch, closeSearch, closeDialog, openDialog, navKey, pathOf, toast, toastLive, clearToast, nextAction, themeOf, THEME_KEY, type AgentTool, type PromptSpec, type SignInReq } from './ui.svelte.ts';
+  import { ui, nav, prompts, palette, copyText, openSearch, closeSearch, closeDialog, openDialog, navKey, pathOf, toast, toastLive, clearToast, nextAction, themeOf, THEME_KEY, type AgentTool, type PromptSpec, type SignInReq } from './ui.svelte.ts';
   import Dialog from './Dialog.svelte';
   import { leaveAsk } from './router.ts';
-  import { builderHref, builderNavPath } from './kit/doors.ts';
+  import { builderHref, builderNavPath, builderFolds } from './kit/doors.ts';
   // the palette loads when it opens (Ctrl K, the search box): it stays out of the first load's budget
   const Palette = () => import('./Palette.svelte');
   import GlossaryDialog from './GlossaryDialog.svelte';
@@ -80,7 +80,10 @@
   // Sidebar collapses to icons: remembered, collapsed by default below 1180px, "[" toggles it.
   const navPref = () => { const s = localStorage.getItem('pacto-nav'); return s ? s === 'c' : innerWidth < 1180; };
   let navC = $state(navPref());
-  // audit r3 W33 (RC25): every page, the builder from any door included, keeps the sidebar as the person left it
+  // audit r3 W33 and W31 (RC25, RC39): the builder has one layout whichever door opened it: below FOLD_W it folds the
+  // sidebar to icons from every door alike (kit/doors.ts builderFolds), so its drawing keeps the width its labels need;
+  // every other page keeps the person's own choice, and leaving the builder restores it. "[" still toggles it.
+  $effect(() => { navC = builderFolds(nav.hash, innerWidth) ? true : navPref(); });
   function setNavC(c: boolean) {
     navC = c;
     localStorage.setItem('pacto-nav', c ? 'c' : 'e');

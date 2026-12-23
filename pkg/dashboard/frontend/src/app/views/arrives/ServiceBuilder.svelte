@@ -422,6 +422,8 @@
   // decisions and where the service runs, never from the moment of the publish, so it survives a reload (cold test 14 C2)
   // R18-50: the step a published version waits on, whatever this visit published
   const waits = $derived(scope && model ? nextOf(attention(), scope, '', runsIn.length ? runsIn : undefined) : null);
+  // audit r3 W33 (RC25): the bar opens on the intent that opened the builder: an empty draft names no next step of the
+  // published version (an approval it has nothing to do with); after a publish the result names it
   const after = $derived(scope && !model && adopting ? null : scope ? nextOf(attention(), scope, flow.published.length ? published.ver ?? '' : '', model || c.nodes.some(isNewN) ? runsIn : undefined) : null);
   function publishedWords(steps: { status?: string; name?: string; ref?: string; kind?: string }[], claimed: string[]) {
     const done = steps.filter((x) => x.status === 'published' && x.name);
@@ -978,10 +980,6 @@
 
   // ── preview: the reviewed services in a temporary environment (vcluster by default), read live ──
   let pv = $state<BlockPreview | null>(null);
-  // audit r3 W31 (RC39): a temporary environment's row takes the canvas's height, so the Add list folds once it opens (its
-  // toggle brings it back): the drawing keeps the width its labels need to read
-  let pvFolded = '';
-  $effect(() => { const e = pv?.environment ?? ''; if (!e || pvFolded === e) return; untrack(() => { pvFolded = e; if (!narrow()) palOpen = false; }); });
   // cold test 15 C11: when this browser started a temporary environment, so its logs leave out lines from before it
   const PV_START = 'pacto:pv-start:';
   const pvSince = $derived.by(() => { try { return pv ? localStorage.getItem(PV_START + pv.environment) ?? '' : ''; } catch { return ''; } });
@@ -1347,7 +1345,7 @@
         {#if pv}<!-- RC17 (V29a, R18-24/28): the temporary environment's row below owns its one entry (Open app with an
         address, else Open status and logs) and the Draft / Temporary environment switch: no second Open here that does
         nothing visible --><span class="visually-hidden" data-cb-preview-status={phase?.state ?? 'requested'}>Temporary environment {pv.environment} below</span>{:else}<Act class="btn sm" data-cb-preview="1" busy={pvBusy} whyId="cf-why" whyShared={!actor().agent} why={offWhy([!sentences.length, 'Add or change something first.'], [blocked, blocked?.message ?? ''], [!tryable, 'Nothing to try yet: a temporary environment runs service changes, and a service started from a golden path runs once you publish it.'])} title={routed ? 'Pacto runs the change in a temporary environment you can open and try, before you publish it' : 'Pacto runs the change in a temporary environment you can check through its status and logs, before you publish it'} onclick={preview}>{pvBusy ? 'Starting it…' : TRY_WORD}</Act>{/if}</p>{/snippet}
-      {#if !actor().agent}<ChangeFlow {flow} kind="canvas" name={scope || env} home={scope ? svcHref(scope) : hereQ({ env })} {sentences} {what} {bases} version={[bump, scope ? deliverNote : ''].filter(Boolean).join('\n')} ver={nextV} from={fromPv} {checks} {callers} blocked={blocked?.message ?? ''} notes={routeNotes} {after} {gateways} drawer edit={bar} />
+      {#if !actor().agent}<ChangeFlow {flow} kind="canvas" name={scope || env} home={scope ? svcHref(scope) : hereQ({ env })} {sentences} {what} {bases} version={[bump, scope ? deliverNote : ''].filter(Boolean).join('\n')} ver={nextV} from={fromPv} {checks} {callers} blocked={blocked?.message ?? ''} notes={routeNotes} after={sentences.length || flow.published.length ? after : null} {gateways} drawer edit={bar} />
       {:else}{@render bar()}{/if}
       <div class="cb-status" data-cb-status>
         <!-- Move to… and a drop on another surface: one confirm, its draft change in words; Esc or Cancel changes nothing -->

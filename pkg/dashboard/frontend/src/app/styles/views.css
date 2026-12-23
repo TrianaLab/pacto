@@ -1417,3 +1417,6 @@ body.fs #v-overview, body.fs #v-overview > .page { block-size: 100%; box-sizing:
 /* the accounts a producer runs in, offered one button each beside the sentence: a long account id and its producer wrap
    inside the button on a phone, never past the dialog's edge */
 #dlg-root [data-known-accounts] { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2); } #dlg-root [data-known-accounts] .btn { white-space: normal; overflow-wrap: anywhere; max-inline-size: 100%; text-align: start; }
+/* audit r3 W33 and W31 (RC25, RC39): the builder has one layout from every door, its trail included; on a short screen the
+   trail, the header and the bar sit tight so the drawing keeps most of the height */
+@media (max-height: 800px) { .page:has(> .cb-root) { row-gap: 0; } .cb-root { gap: var(--sp-2); } .cb-room .cb-bar { padding-block-start: 0; } }
