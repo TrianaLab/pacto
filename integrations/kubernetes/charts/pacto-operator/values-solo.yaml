@@ -1,0 +1,76 @@
+# Solo profile, DRAFT (C.1 phase A0): one person or a small team on one small
+# VM (4 GB / 2 vCPU, or the 12 GB / 2 OCPU arm64 A1 shape). The fit check
+# (tests/acceptance/kind/scenarios/solo-fit.yaml, .github/workflows/solo-fit.yml)
+# measures this file; phase A1 turns it into the shipped profile. It builds on
+# values-quickstart.yaml: the bundled registry (zot), profile platform with its
+# Flux and Crossplane, and the delivery recorder. PostgreSQL comes from the
+# starter catalog's cloudnativepg adapter, so the CloudNativePG operator runs
+# beside it.
+#
+# This base turns Dex off: people sign in with a Kubernetes token. The overlay
+# values-solo-dex.yaml adds Dex as the quickstart runs it.
+#
+#   helm install pacto-operator ./pacto-operator \
+#     --namespace pacto-operator-system --create-namespace \
+#     -f pacto-operator/values-solo.yaml
+
+profile: platform
+
+platform:
+  flux:
+    install: true
+  crossplane:
+    install: true
+
+# The registry host every component reaches zot at. It names the release
+# namespace, so a different namespace changes it in all three places below.
+insecureRegistries:
+  - pacto-zot.pacto-operator-system.svc:5000
+
+zot:
+  enabled: true
+  fullnameOverride: pacto-zot
+  service:
+    type: ClusterIP
+  persistence: true
+  pvc:
+    create: true
+    storage: 8Gi
+  mountConfig: true
+  configFiles:
+    config.json: |-
+      {
+        "storage": { "rootDirectory": "/var/lib/registry" },
+        "http": { "address": "0.0.0.0", "port": "5000" },
+        "log": { "level": "info" }
+      }
+
+dex:
+  enabled: false
+
+dashboard:
+  auth:
+    tokenSignIn:
+      enabled: true
+
+# Off on a small VM: the node agent (already off by default) and every
+# workload manager and promoter fingerprint. vulnerabilities holds only the
+# limits of a gate a Stage opts into; no scanner runs, so it has nothing to
+# turn off.
+nodeAgent:
+  enabled: false
+fingerprints:
+  managers: []
+  promoters: null
+
+delivery:
+  insecureRegistries:
+    - pacto-zot.pacto-operator-system.svc:5000
+  recorder:
+    enabled: true
+    streamsRepository: pacto-zot.pacto-operator-system.svc:5000/pacto/streams
+    signing:
+      ed25519:
+        secretName: pacto-recorder-key
+        generate: true
+      allowOperatorReadableKey: true

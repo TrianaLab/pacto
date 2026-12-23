@@ -1,0 +1,225 @@
+# The solo fit check (C.1 phase A0): does the draft solo profile
+# (values-solo.yaml), with one service and its PostgreSQL, run inside a
+# small VM? The kind node is capped to the VM's shape right after it exists,
+# before any image is loaded, so everything the VM would hold counts:
+# FIT_MEMORY and FIT_CPUS (4g and 2, the 4 GB / 2 vCPU shape; 12g and 2 on
+# an arm64 runner, the A1 shape). FIT_OVERLAY adds a values file of the
+# chart on top (values-solo-dex.yaml measures Dex). .github/workflows/
+# solo-fit.yml runs the four legs; no pull request runs it.
+#
+#   1. the cluster is capped, then metrics-server and the CloudNativePG
+#      operator go in;
+#   2. one helm install with values-solo.yaml rolls out, and every
+#      Deployment and StatefulSet, the ones the operator creates too, reads
+#      ready;
+#   3. orders' PostgreSQL comes from the starter catalog's cloudnativepg
+#      adapter (the postgresql XRD and its small Composition, applied as the
+#      catalog ships them) and reads Ready, and orders' workload runs beside
+#      it;
+#   4. a 15-minute soak: pacto fleet status and a signed-in dashboard GET
+#      every 30s;
+#   5. memoryPeak writes FIT_OUT (fit.json) and fails when the node's
+#      memory peak goes past FIT_MAX (85% of the limit), a container was
+#      OOMKilled or a pod restarted during the soak.
+#
+# A kind node runs a kubeadm control plane, heavier than k3s: kind is the
+# conservative case. memory.peak counts the page cache too; the working set
+# beside it in fit.json is what the kubelet counts.
+name: solo-fit
+summary: the draft solo profile with one service and its PostgreSQL runs inside a capped node, and its memory peak stays under the ceiling through a 15-minute soak
+budget: 60m
+vars:
+  CLUSTER: ${KIND_CLUSTER:-pacto-solo-fit}
+  NS: pacto-operator-system
+  APP_NS: team-a
+  MEMORY: ${FIT_MEMORY:-4g}
+  CPUS: ${FIT_CPUS:-2}
+  CEILING: ${FIT_MAX:-3400Mi}
+  # Without an overlay values-solo.yaml is read twice, which changes nothing.
+  OVERLAY: ${FIT_OVERLAY:-values-solo.yaml}
+  OUT: ${FIT_OUT:-/tmp/solo-fit/fit.json}
+  OP_REPO: localhost:5001/pacto-operator/pacto-controller
+  OP_IMG: ${OP_REPO}:${VER}
+  DL_REPO: localhost:5001/pacto-delivery
+  DL_IMG: ${DL_REPO}:${VER}
+  DASH_IMG: localhost:5001/pacto-dashboard:${CORE}
+  PAUSE_IMG: registry.k8s.io/pause:3.9@sha256:7031c1b283388d2c2e09b57badb803c05ebed362dc88d84b480cc47f72a21097
+  PACTO: ${WORK}/pacto
+  PACTO_CHART: ${WORK}/chart
+  STARTER: ${ROOT}/catalog/starter
+  CNPG: ${STARTER}/adapters/postgresql/cloudnativepg/crossplane
+  GROUP: catalog.pacto.trianalab.io
+  METRICS_SERVER: https://github.com/kubernetes-sigs/metrics-server/releases/download/v0.7.2/components.yaml
+  CNPG_OPERATOR: https://raw.githubusercontent.com/cloudnative-pg/cloudnative-pg/release-1.27/releases/cnpg-1.27.1.yaml
+  LOCAL_DASH_PORT: "5651"
+  DASH: http://127.0.0.1:${LOCAL_DASH_PORT}
+templates:
+  # The Functions the cloudnativepg Configuration pins (its crossplane.yaml)
+  # and the kinds its Compositions compose, as a platform team grants them.
+  catalog: |
+    apiVersion: pkg.crossplane.io/v1
+    kind: Function
+    metadata: {name: crossplane-contrib-function-go-templating}
+    spec: {package: "xpkg.crossplane.io/crossplane-contrib/function-go-templating@sha256:583ec9f23a14bc4834e4dd4db9ea97fbe92b44828c30f7c79ed6443bca06008b"}
+    ---
+    apiVersion: pkg.crossplane.io/v1
+    kind: Function
+    metadata: {name: crossplane-contrib-function-auto-ready}
+    spec: {package: "xpkg.crossplane.io/crossplane-contrib/function-auto-ready@sha256:e036ffcff76f2603a003bb0e739bb7ea75e945cf7a59f71c66845b0dd7472558"}
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRole
+    metadata:
+      name: solo-fit-crossplane-compose
+      labels: {rbac.crossplane.io/aggregate-to-crossplane: "true"}
+    rules:
+    - apiGroups: [""]
+      resources: [secrets, configmaps, services, persistentvolumeclaims]
+      verbs: [get, list, watch, create, update, patch, delete]
+    - apiGroups: [postgresql.cnpg.io]
+      resources: [clusters, scheduledbackups]
+      verbs: [get, list, watch, create, update, patch, delete]
+  orders: |
+    apiVersion: v1
+    kind: Namespace
+    metadata: {name: ${APP_NS}}
+    ---
+    apiVersion: ${GROUP}/v1
+    kind: PostgreSQL
+    metadata: {name: orders-database, namespace: ${APP_NS}}
+    spec: {version: "17", crossplane: {compositionRef: {name: postgresql-cloudnativepg-small}}}
+    ---
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata: {name: orders, namespace: ${APP_NS}}
+    spec:
+      selector: {matchLabels: {app: orders}}
+      template:
+        metadata: {labels: {app: orders}}
+        spec:
+          containers:
+            - name: orders
+              image: ${PAUSE_IMG}
+              imagePullPolicy: Never
+              resources: {requests: {cpu: 10m, memory: 16Mi}, limits: {memory: 64Mi}}
+
+setup:
+  - name: cluster
+    title: the cluster capped to ${MEMORY} and ${CPUS} CPUs, then this build's images loaded
+    do:
+      - run: [node, "${ROOT}/release/scripts/build-release-plan.mjs"]
+        dir: ${ROOT}
+        because: the release plan builds
+      - run: [node, -e, "process.stdout.write(require(process.argv[1]).groups[process.argv[2]].version)", "${ROOT}/release/release-plan.json", kubernetes]
+        dir: ${ROOT}
+        save: VER
+      - run: [node, -e, "process.stdout.write(require(process.argv[1]).groups[process.argv[2]].version)", "${ROOT}/release/release-plan.json", core]
+        dir: ${ROOT}
+        save: CORE
+      - chart: {dir: "${PACTO_CHART}"}
+      # The cluster is created while the images build and pull.
+      - kindCluster: {name: "${CLUSTER}", start: true}
+      - images:
+          build: {operator: "${OP_IMG}", dashboard: "${DASH_IMG}", delivery: "${DL_IMG}", version: "${VER}"}
+          pull: ["${PAUSE_IMG}", "${pin:PACTO_CROSSPLANE_IMAGE}"]
+      - run: [go, build, -o, "${PACTO}", ./cmd/pacto]
+        dir: ${ROOT}
+        because: pacto builds
+      - kindCluster: {name: "${CLUSTER}", noReuse: true}
+      - nodeLimits: {memory: "${MEMORY}", cpus: "${CPUS}"}
+      - images: {cluster: "${CLUSTER}", flux: "${PACTO_CHART}", load: ["${OP_IMG}", "${DL_IMG}", "${DASH_IMG}", "${PAUSE_IMG}", "${pin:PACTO_CROSSPLANE_IMAGE}"]}
+  - name: prerequisites
+    title: metrics-server and the CloudNativePG operator
+    do:
+      - run: [kubectl, apply, -f, "${METRICS_SERVER}"]
+        infra: install metrics-server
+      # A kind kubelet serves a self-signed certificate.
+      - run: [kubectl, -n, kube-system, patch, deploy, metrics-server, --type, json, -p, '[{"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"--kubelet-insecure-tls"}]']
+        because: metrics-server reads the kubelets without verifying their certificate
+      - run: [kubectl, -n, kube-system, rollout, status, deploy/metrics-server, --timeout=300s]
+        infra: roll out metrics-server
+      - run: [kubectl, apply, --server-side, -f, "${CNPG_OPERATOR}"]
+        infra: install CloudNativePG
+      - run: [kubectl, -n, cnpg-system, rollout, status, deploy/cnpg-controller-manager, --timeout=300s]
+        infra: roll out CloudNativePG
+  - name: install
+    title: one helm install with values-solo.yaml and ${OVERLAY}, and everything it runs ready
+    do:
+      - run: [helm, install, pacto-operator, "${PACTO_CHART}", -n, "${NS}", --create-namespace,
+          -f, "${PACTO_CHART}/values-solo.yaml", -f, "${PACTO_CHART}/${OVERLAY}",
+          --set, global.imageRegistry=, --set, "image.repository=${OP_REPO}", --set, "image.tag=${VER}", --set, image.pullPolicy=Never,
+          --set, fullnameOverride=pacto-operator,
+          --set, "delivery.image.repository=${DL_REPO}", --set, "delivery.image.tag=${VER}", --set, delivery.image.pullPolicy=Never,
+          --wait, --timeout, 600s]
+        timeout: 12m
+        because: helm install with the solo profile rolls out
+      # The operator creates the dashboard and Flux after it starts.
+      - wait:
+          timeout: 600s
+          check:
+            all:
+              - get: {kind: deploy, name: pacto-dashboard, namespace: "${NS}"}
+              - get: {kind: deploy, name: kustomize-controller, namespace: flux-system}
+            because: the operator creates the dashboard and Flux
+      - run: [kubectl, wait, --for=condition=Available, deployment, --all, -A, --timeout=600s]
+        timeout: 11m
+        because: every Deployment reads Available
+      - run: [kubectl, -n, "${NS}", rollout, status, statefulset/pacto-zot, --timeout=300s]
+        because: the zot StatefulSet reads ready
+      - pass: the solo profile runs inside ${MEMORY} and ${CPUS} CPUs
+
+steps:
+  - name: service
+    title: orders and its PostgreSQL from the starter catalog's cloudnativepg adapter
+    do:
+      - apply: {template: catalog}
+      - run: [kubectl, apply, -f, "${STARTER}/interfaces/postgresql/crossplane/xrd.yaml"]
+        because: the postgresql interface's XRD applies
+      - run: [kubectl, wait, --for=condition=Established, "compositeresourcedefinitions.apiextensions.crossplane.io/postgresqls.${GROUP}", --timeout=180s]
+        because: the postgresql XRD reads Established
+      - run: [kubectl, apply, -f, "${CNPG}/composition-postgresql-cloudnativepg-small.yaml"]
+        because: the cloudnativepg adapter's small Composition applies
+      - run: [kubectl, wait, --for=condition=Healthy, functions.pkg.crossplane.io, --all, --timeout=300s]
+        because: the Functions read Healthy
+      - apply: {template: orders}
+      - run: [kubectl, -n, "${APP_NS}", wait, --for=condition=Ready, "postgresqls.${GROUP}/orders-database", --timeout=600s]
+        timeout: 11m
+        because: orders' PostgreSQL reads Ready
+      - run: [kubectl, -n, "${APP_NS}", rollout, status, deploy/orders, --timeout=180s]
+        because: orders runs
+      - pass: orders and its PostgreSQL run on the solo profile
+
+  - name: soak
+    title: 15 minutes of fleet reads and dashboard GETs, then the memory peak
+    do:
+      - memoryPeak: {out: "${WORK}/fit-start.json"}
+      - portForward: {namespace: "${NS}", target: svc/pacto-dashboard, local: "${LOCAL_DASH_PORT}", remote: "3000"}
+      - run: [kubectl, -n, "${NS}", create, token, pacto-viewer, --audience, pacto-dashboard, --duration, 1h]
+        save: LINK_TOKEN
+        because: the NOTES create-token command mints a token
+      - run: [curl, -s, -D, -, -X, POST, -H, "Origin: ${DASH}", -H, "Content-Type: application/json", -d, '{"token":"${LINK_TOKEN}","link":true}', "${DASH}/auth/token"]
+        save: {var: SESSION, regex: '(?i)set-cookie: __Host-pacto-session=([^;\s]+)'}
+        because: the NOTES link signs in
+      - always:
+          for: 15m
+          interval: 30s
+          check:
+            all:
+              # Load, not a claim: the fleet read works on whatever the cluster holds.
+              - run: ["${PACTO}", fleet, status, --local, "", --k8s, --output-format, json]
+                expect: {exit: any}
+              - http: {url: "${DASH}/api/fleet/status", headers: {Cookie: "__Host-pacto-session=${SESSION}"}}
+                because: the dashboard answers GET /api/fleet/status
+            because: the dashboard keeps answering through the soak
+      - memoryPeak: {max: "${CEILING}", out: "${OUT}", since: "${WORK}/fit-start.json"}
+
+diagnostics:
+  - run: [kubectl, get, pods, -A, -o, wide]
+    expect: {exit: any}
+  - run: [kubectl, top, pods, -A]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${APP_NS}", get, "postgresqls.${GROUP},clusters.postgresql.cnpg.io", -o, yaml]
+    expect: {exit: any}
+  - dumpDiag: {namespace: "${NS}"}
+teardown:
+  - kindCluster: {name: "${CLUSTER}", teardown: true, namespace: "${NS}"}
