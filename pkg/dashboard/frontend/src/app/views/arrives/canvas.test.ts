@@ -1260,6 +1260,10 @@ describe('RC46 draft keyed to its base revision (V02)', () => {
     // a golden path's draft drew no interface: the published api is followed, never "stops offering api"
     expect(n.ports).toEqual([{ name: 'api', port: 8080, protocol: 'http' }]);
     expect(changeItemsOf(c).map((x) => x.text).join(' ')).not.toMatch(/stops offering/);
+    // a preview of the draft (and its discard) is never "published since this draft started"
+    expect(rebase(c, 'pay', '1.2.0-preview.fd4f3b10', {})).toBe(false);
+    expect(rebase(c, 'pay', '1.2.0-preview.fd4f3b10.discarded', {})).toBe(false);
+    expect(c.rev).toBe('1.1.0');
   });
 });
 
