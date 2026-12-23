@@ -59,3 +59,17 @@ describe('V24: the forms the testers saw read in words', () => {
     for (const [rule, re] of MACHINE) expect(re.test(s.cause + ' ' + s.next.text), rule).toBe(false);
   });
 });
+
+// W28 RC22: a refusal's next step names its target and a command never reaches the sentence
+describe('W28: refusals name a target and keep commands behind Code', () => {
+  it('names the field, the service or what the cause names', () => {
+    expect(refusalSaid({ code: 'Odd', message: 'bad value', path: 'spec.minScore' }).next.text).toBe('Correct min score, then try again');
+    expect(refusalSaid({ code: 'Odd', message: 'bad value', subject: 'service:orders' }).next).toMatchObject({ text: 'Open orders and correct what the cause names', href: '#/services/orders' });
+    expect(refusalLine({ code: 'Odd', message: 'bad' })).not.toMatch(/Correct it and try again/);
+  });
+  it('moves a command the message names behind Code', () => {
+    const s = refusalSaid({ code: 'Odd', message: 'The cluster is unknown; run pacto cluster list to see them' });
+    expect(s.cause).not.toMatch(/pacto /);
+    expect(s.next.cli).toBe('pacto cluster list');
+  });
+});
