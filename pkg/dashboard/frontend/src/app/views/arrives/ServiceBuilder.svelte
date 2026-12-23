@@ -181,7 +181,8 @@
   // each person opens their own: a switch of person opens theirs (cold test 8 C3)
   $effect.pre(() => { const e = env, s = scope, u = session.data?.user ?? ''; untrack(() => { if (!c.id || (c.scope ?? '') !== s || (c.by ?? '') !== u) reopen(e, s, u); else if (c.env !== e) c.env = e; }); });
   // reopen: the draft of service s as the draft store holds it now (also after an Undo put a removed draft back)
-  function reopen(e = env, s = scope, u = session.data?.user ?? '') { const d = loadCanvas(e, s, u); seq = seqOf(d.id); undo.length = 0; undo.push(...(d.undo ?? [])); delete d.undo; c = d; saved = JSON.stringify(d); edits = 0; if (!s && c.scope) scope = c.scope; if (c.nodes.some((n) => !n.pub) || c.edges.some((x) => !x.pub)) setTimeout(() => queuePlan()); if (model && s && model.name === s) seedScope(model, e); }
+  // seed: draw the published service under it again (a reopen outside the first opening, which the seed effect draws)
+  function reopen(e = env, s = scope, u = session.data?.user ?? '', seed = false) { const d = loadCanvas(e, s, u); seq = seqOf(d.id); undo.length = 0; undo.push(...(d.undo ?? [])); delete d.undo; c = d; saved = JSON.stringify(d); edits = 0; if (!s && c.scope) scope = c.scope; if (c.nodes.some((n) => !n.pub) || c.edges.some((x) => !x.pub)) setTimeout(() => queuePlan()); if (seed && model && s && model.name === s) seedScope(model, e); }
   // the service and its neighbours, drawn live: it, what calls it and what it calls (from its page's read), and what it
   // uses and what attaches to each (from its current revision)
   // (once the catalog is read: a claim is drawn as the offering the catalog names)
@@ -276,11 +277,11 @@
   // Discard draft: the drawing goes back to what is published, through the one removal of a draft (R6-10, RC46: data/facts
   // removeDraft), whose 10 s Undo puts it back whole and which names a proposal of it that still waits
   function discardDraft() {
-    const s = scope, said = removeDraft('canvas', c.id ?? '', s || 'this drawing', () => { if (scope === s) reopen(); else scope = s; });
-    edits++;
+    const s = scope, said = removeDraft('canvas', c.id ?? '', s || 'this drawing', () => { if (scope === s) reopen(env, s, undefined, true); else scope = s; });
+    undo.push(JSON.stringify($state.snapshot(c))); edits++; // the builder's own Undo brings it back too (cold test 6, C4)
     c = { id: c.id, env: c.env, scope: c.scope, nodes: [], edges: [] };
     if (model) seedScope(model, env);
-    keep(); flow.reset(); probe.reset(); sel = ''; say(said ? '' : 'Draft discarded.');
+    keep(); flow.reset(); probe.reset(); sel = ''; say(`Draft discarded.${said ? '' : ' Undo brings it back.'}`);
   }
   // R6-10: once a proposal holds the draft (data/draftStore.ts sent, on the ask's write), the drawing shows what is
   // published again and the unsaved bar empties: the proposal is listed once, under Pending drafts, never offered twice
@@ -289,7 +290,7 @@
     const k = flow.proposed && flow.published.length && !flow.refused ? flow.published.map((p) => p.ref).join(',') + flow.joined : '';
     if (!k || k === sentFor) { if (!k) sentFor = ''; return; }
     sentFor = k;
-    untrack(() => { const team = flow.proposed, was = scope; clearTimeout(timer); probe.reset(); sel = ''; if (model && model.name === was) reopen(); else { scope = ''; reopen(env, ''); } say(`${proposedSaid({ team }, flow.joined)} It is listed under Pending drafts, where you can see or withdraw it.`); });
+    untrack(() => { const team = flow.proposed, was = scope; clearTimeout(timer); probe.reset(); sel = ''; if (model && model.name === was) reopen(env, was, undefined, true); else { scope = ''; reopen(env, ''); } say(`${proposedSaid({ team }, flow.joined)} It is listed under Pending drafts, where you can see or withdraw it.`); });
   });
 
   // ── the changes: the platform map and every block that plans now; a new service's edges wait until its first revision
@@ -1028,7 +1029,7 @@
   // Undo, a waiting proposal named); any other block goes with the same 10 s Undo, which puts the drawing back as it was
   function removeBlock(n: CNode) {
     if (n.pub || n.tmpl) { say(`${n.name} is published, so it stays: select one of its connections and remove it with Remove connection.`); return; }
-    if (n.id === me?.id) { const s = scope; removeDraft('canvas', c.id ?? '', s, () => { scope = s; reopen(env, s); }); sel = ''; probe.reset(); scope = ''; reopen(env, ''); return; }
+    if (n.id === me?.id) { const s = scope; removeDraft('canvas', c.id ?? '', s, () => { scope = s; reopen(env, s); const back = c.nodes.find((x) => x.kind === 'service' && x.name === s); if (back) sel = back.id; }); sel = ''; probe.reset(); scope = ''; reopen(env, ''); return; }
     const to = [...new Set(c.edges.filter((e) => e.from === n.id || e.to === n.id).map((e) => (e.from === n.id ? e.to : e.from)).map((id) => (id === 'env' ? env : node(c, id)?.name ?? '')).filter(Boolean))];
     const before = JSON.stringify($state.snapshot(c));
     // the last check's answer about the block that is gone is stale at once: it clears, and the next check answers anew
