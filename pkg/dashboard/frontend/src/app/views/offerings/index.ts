@@ -44,6 +44,7 @@ export const pages = [
     // a request's result: #/offerings/requests/<service>.<offering>, read from the fleet
     match: (r) => offerings(r) && name(r) === 'requests' && !!sub(r), view: ViewRequestResult,
     load: async (r) => { const id = decodeURIComponent(sub(r)), i = id.lastIndexOf('.'); const [svc, off] = i < 0 ? ['', ''] : [id.slice(0, i), id.slice(i + 1)]; return { svc, offering: off, st: svc ? await requestStatus(off, svc) : null }; },
+    missing: (p, r) => (p.svc && p.st ? null : { kind: 'Request', name: decodeURIComponent(sub(r)), back: ['Offerings', '#/offerings'] }),
   }),
   page({ match: offerings, view: ViewOffering, load: async (r) => { const [p, map, mine] = await Promise.all([offeringPage(name(r)), readMap(), myServices(), platformOrder()]); return { page: p, map, mine, name: name(r) }; } }),
   page({ match: () => true, view: ViewGoldenPath, load: async (r) => { const [gp, map] = await Promise.all([goldenPathPage(name(r)), readMap()]); return { gp, map, name: name(r) }; } }),

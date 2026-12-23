@@ -1,11 +1,20 @@
 // The address parameters a page reads (unified audit round 1, U26, RC24): every read of a query parameter, wherever it
 // is made (router, kit q(), a view's own URLSearchParams), is recorded, so a parameter the address carries that nothing
 // read is one the page ignored, and the page says so instead of drawing as if it applied (?dep= on a service).
-// ponytail: the record is a set of names across the session; a name read on another page counts as known here too
-// (fewer reports, never a false one), and a page that reads a name only when a fold opens reports it until then.
+// The record is per page (RC52): RenderView starts a new one when a new page reads, so a name another page reads (?dep=
+// on a service) is reported here. The shell's own keys, read by the frame on every page, are never reported.
+// ponytail: a page that reads a name only when a fold opens reports it until then.
 const read = new Set<string>();
-// the boot switches the host reads before the dashboard starts (bootParam, boot.js)
-const BOOT = ['live', 'as', 'theme', 'scale', 'fixture', 'state', 'delay', 'statepath', 'org', 'cluster', 'n', 'story'];
+// The address keys are namespaced (W05, RC52): the host's global keys, read before the dashboard starts (bootParam,
+// boot.js), pick who the tab acts as (as), the scale, the theme and the demo's switches; no page reads or writes one, so a
+// page's own field ('Read as' on Connect) can never change who I am. withQ drops a page's write of one, and
+// urlkeys.test.ts fails a view that reads or writes one.
+export const HOST_KEYS: readonly string[] = ['live', 'as', 'theme', 'scale', 'fixture', 'state', 'delay', 'statepath', 'org', 'cluster', 'n', 'story'];
+const BOOT = HOST_KEYS;
+// the shell's keys, one meaning on every page (Root's drill, the scope's show and lens, the glossary dialog, the
+// drill-down way back): a page may read them, never give them a meaning of its own
+export const SHELL_KEYS: readonly string[] = ['drill', 'dp', 'show', 'lens', 'glossary', 'from', 'back'];
+const SHELL = SHELL_KEYS;
 let installed = false;
 export function trackParams() {
   if (installed) return;
@@ -16,13 +25,21 @@ export function trackParams() {
     (P as unknown as Record<string, unknown>)[m] = function (this: URLSearchParams, k: string, ...a: unknown[]) { read.add(k); return f.call(this, k, ...a); };
   }
 }
+// newRead: every read of a page re-reads its values (refused ones are judged again); a new page also starts its own record
+export function newRead(page: boolean) { refused.clear(); if (page) read.clear(); }
+// refuseParam: a page read a parameter whose value it cannot use (?metric=bogus, ?focus=env:nope) and says so through the
+// one notice (RenderView) instead of falling back silently; why names what it did instead
+const refused = new Map<string, string>();
+export function refuseParam(name: string, why: string) { refused.set(name, why); }
+export const refusedParams = (): [string, string][] => [...refused];
 // unknownParams: the names in the hash's query nothing has read, in the order the address writes them
-export function unknownParams(hash: string): string[] {
+// (a ?as= the host refused as an identity is reported like any page key: boot.js sets __pactoAsIgnored)
+export function unknownParams(hash: string, asIgnored = !!(globalThis as { __pactoAsIgnored?: string }).__pactoAsIgnored): string[] {
   const i = hash.indexOf('?');
   if (i < 0) return [];
   const names: string[] = [];
   // the names come from the raw text: a URLSearchParams get here would mark them read
-  for (const part of hash.slice(i + 1).split('&')) { const k = decodeURIComponent(part.split('=')[0] ?? ''); if (k && !read.has(k) && !BOOT.includes(k) && !names.includes(k)) names.push(k); }
+  for (const part of hash.slice(i + 1).split('&')) { const k = decodeURIComponent(part.split('=')[0] ?? ''); if (k && !read.has(k) && !SHELL.includes(k) && (!BOOT.includes(k) || (k === 'as' && asIgnored)) && !names.includes(k)) names.push(k); }
   return names;
 }
 // without: the same address with those names left out

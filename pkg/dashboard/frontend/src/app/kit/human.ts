@@ -2,11 +2,18 @@
 // through it, so raw machine strings appear only behind Code. Each rule is one family; human() applies the one that
 // matches the whole value and leaves a value that is already words as it is.
 import { actorWord } from '../../lib/format.ts';
-import { localClock } from './kit.ts';
+import { localClock, durText } from './kit.ts';
 
 const OPS: Record<string, string> = { restart: 'Restart', pause: 'Freeze', freeze: 'Freeze', resume: 'Unfreeze', unfreeze: 'Unfreeze', 'scale-override': 'Scale', 'rotate-secret': 'Secret rotation', promote: 'Promotion', rollback: 'Roll back', backup: 'Backup', restore: 'Restore' };
-const lower = (s: string) => s.replace(/[_-]+/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().trim();
+// the acronyms a code spells (W39: never "Aws rds"); each reads in capitals wherever a code turns into words
+const ACRONYM = new Set(['aws', 'rds', 'gcp', 'gcs', 's3', 'iam', 'oci', 'cve', 'vex', 'sbom', 'tls', 'dns', 'api', 'url', 'uri', 'oidc', 'ci', 'cd', 'id', 'http', 'https', 'sql', 'mcp', 'pitr', 'slo', 'sla', 'k8s', 'crd', 'xrd', 'json', 'yaml', 'sso']);
+const acr = (s: string) => s.replace(/\b[a-z][a-z0-9]*\b/g, (w) => (ACRONYM.has(w) ? w.toUpperCase() : w));
+const lower = (s: string) => acr(s.replace(/[_-]+/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').toLowerCase().trim());
 const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+// an OCI media type (application/vnd.oci.image.manifest.v1+json) reads as what it holds: 'OCI image manifest'
+const MEDIA = /^application\/(?:vnd\.)?([a-z0-9.-]+?)(?:\.v\d+)?\+(?:json|yaml|tar|gzip)(s?)$/i;
+// the media types whose name is no description of what they hold
+const MEDIA_NAMES: Record<string, string> = { spdx: 'SPDX SBOM', 'cyclonedx': 'CycloneDX SBOM', 'in-toto': 'in-toto attestation', sarif: 'SARIF report' };
 // brand names that look like a code stay as written
 const BRAND = new Set(['GitHub', 'GitLab', 'JavaScript', 'TypeScript', 'PagerDuty', 'OpenTelemetry', 'OpenCost', 'PostgreSQL', 'MySQL', 'MongoDB', 'CloudNativePG']);
 
@@ -52,6 +59,10 @@ export const digest = (d: string) => d.replace(/\bsha256:([0-9a-f]{12})[0-9a-f]{
 export function human(v: string): string {
   const t = v.trim();
   if (!t || BRAND.has(t)) return t;
+  if (/^(?:\d+h(?:\d+m)?(?:\d+s)?|\d+m\d+s)$/.test(t)) return durText(t);
+  const media = t.match(MEDIA);
+  if (media) return (MEDIA_NAMES[media[1].toLowerCase()] ?? cap(lower(media[1].replace(/\./g, ' ')))) + media[2];
+  if (/^[a-z][a-z0-9]*(?:[_-][a-z0-9]+)+$/.test(t) && /_|^(?:vendor|managed|self)-/.test(t)) return lower(t); // not_affected, vendor-api
   if (/^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/.test(t)) return cap(lower(t)); // INTERFACE_PROTOCOL_MISMATCH
   if (/^[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]+)+$/.test(t)) return cap(lower(t)); // ReadinessBelowMinimum
   if (/^[a-z][a-z0-9]*(?:[A-Z][a-z0-9]*)+$/.test(t)) return lower(t); // notAffected
@@ -69,4 +80,9 @@ export function human(v: string): string {
 // and digest inside it reads in words, and a UTC time of day reads on the reader's clock, so a cause never shows INTERFACE_PROTOCOL_MISMATCH or oidc: (the cause renderer)
 export const humanText = (s: string): string => localClock(digest(actorWord(s
   .replace(/\b[A-Z][A-Z0-9]+(?:_[A-Z0-9]+){1,}\b/g, (m) => lower(m))
+  // a camelCase enum mid-sentence ('the target is notFound') reads as words; a dotted or slashed key stays (it is a path)
+  .replace(/(^|[\s(])([a-z]+(?:[A-Z][a-z]+)+)(?=[\s.,;:)]|$)/g, (_, pre: string, m: string) => pre + lower(m))
+  .replace(/\bapplication\/[a-z0-9.-]+\+(?:json|yaml|tar|gzip)s?\b/gi, (m) => human(m))
+  // a Go duration inside a sentence (1h0m0s, 168h) reads in units (W38)
+  .replace(/\b(?:\d+h(?:\d+m)?(?:\d+s)?|\d+m\d+s)\b/g, (m) => durText(m))
   .replace(/\b[a-z][\w-]*-(?:restart|pause|freeze|resume|unfreeze|scale-override|rotate-secret)-\d+(?:-[a-z-]+)?\b/g, operationName))));

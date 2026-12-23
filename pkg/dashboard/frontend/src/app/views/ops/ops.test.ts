@@ -287,11 +287,11 @@ describe('Source page', async () => {
     const q = (s: string) => new URLSearchParams(s);
     expect(sourceDoc('argocd', q('ep=https://argocd.example&scl=eu-prod&sns=billing'))).toEqual({ type: 'argocd', url: 'https://argocd.example', cluster: 'eu-prod', namespace: 'billing' });
     expect(sourceDoc('opencost', q('ep=https://opencost.example&clusters=eu-prod&currency=XTS'))).toEqual({ type: 'cost', url: 'https://opencost.example', clusters: ['eu-prod'], currency: 'XTS' });
-    expect(sourceDoc('cloud', q('ep=aws:123456789012&regions=eu-west-1, us-east-1&as=static&secret=c/t'))).toEqual({ type: 'cloud-inventory', provider: 'aws', account: '123456789012', regions: ['eu-west-1', 'us-east-1'], token: { secretKeyRef: { name: 'c', key: 't' } } });
+    expect(sourceDoc('cloud', q('ep=aws:123456789012&regions=eu-west-1, us-east-1&auth=static&secret=c/t'))).toEqual({ type: 'cloud-inventory', provider: 'aws', account: '123456789012', regions: ['eu-west-1', 'us-east-1'], token: { secretKeyRef: { name: 'c', key: 't' } } });
     expect(sourceDoc('flux', q(''), 'hub')).toEqual({ type: 'flux', cluster: 'hub', namespace: '*' });
     expect(sourceDoc('k8s', q(''), 'eu-prod')).toEqual({ type: 'kubernetes', member: 'eu-prod' });
     expect(sourceDoc('oci', q('ep=oci://ghcr.io/acme'))).toEqual({ type: 'registry', ref: 'ghcr.io/acme' });
-    expect(sourceDoc('backstage', q('ep=https://b.example&as=static&secret=bs/token'))).toEqual({ type: 'backstage', url: 'https://b.example', token: { secretKeyRef: { name: 'bs', key: 'token' } } });
+    expect(sourceDoc('backstage', q('ep=https://b.example&auth=static&secret=bs/token'))).toEqual({ type: 'backstage', url: 'https://b.example', token: { secretKeyRef: { name: 'bs', key: 'token' } } });
     expect(sourceDoc('backstage', q('ep=https://b.example&secret=bs/token'))).toEqual({ type: 'backstage', url: 'https://b.example' });
     expect(sourceName('cloud', q(''))).toBe('cloud-inventory');
     expect(sourceName('argocd', q('ep=https://argocd.hub.acme.io'))).toBe('argocd');

@@ -46,3 +46,14 @@ describe('one way to write a time on every page', () => {
     expect(out).toContain(isoStamp('2026-11-23T02:00:00Z'));
   });
 });
+
+// W38 RC34: one duration formatter reads Go durations and seconds in units, at most two
+import { durText } from './kit.ts';
+import { human as humanD, humanText as humanTextD } from './human.ts';
+describe('durText', () => {
+  it.each([['1h0m0s', '1 hour'], ['168h', '7 days'], ['90m', '1 hour 30 minutes'], ['30s', '30 seconds'], [3600, '1 hour'], ['1h30m0s', '1 hour 30 minutes'], ['payments', 'payments']])('%s', (d, want) => expect(durText(d as string)).toBe(want));
+  it('the humanizer reads a duration alone and inside a sentence', () => {
+    expect(humanD('168h')).toBe('7 days');
+    expect(humanTextD('The window is 1h0m0s long')).toBe('The window is 1 hour long');
+  });
+});

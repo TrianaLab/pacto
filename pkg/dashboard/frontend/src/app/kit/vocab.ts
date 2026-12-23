@@ -49,6 +49,8 @@ export const SOURCE_MCP = 'pacto_block_plan (kind source), then pacto_block_publ
 export const UNSAVED = 'Unsaved changes';
 // The CI step a repository needs: one instruction for the repository page, Home and every agent prompt.
 export const CI_STEP = 'run pacto ci init in the repository to write the CI step';
+// the same step as page copy (W28, RC22): the command itself stays behind Ask an agent
+export const CI_STEP_SAID = "add Pacto's CI step to the repository (Ask an agent has the command)";
 // One entry per gate type on every surface (#600 M15l): keyed by the type a step draws, and the gate block types that draw
 // as one of them (approval as person, vulnerability as vuln, progressive as waves). short is the chip a step shows; name
 // is the gate's name in the Create a gate form, on the Build map and its list, in the gate panel, on a Stage and a service.
@@ -138,6 +140,10 @@ export const LEXICON = {
   // round 2 V38 (RC42): the terms the testers met with no explanation, each one record the screens and the glossary read
   applier: ['applier', 'The tool that applies a published change to a cluster, such as Argo CD or Flux.'],
   wal: ['WAL archive', "A database's record of every change, kept in its backup bucket, so a restore can return to any moment."],
+  // round 3 W29 (RC42): one name per setting and action, whatever word a person searches with
+  emergencyAccess: ['Emergency access', "Time-boxed elevated access with a reason, a person's approval and an automatic revoke."],
+  removeConnection: ['Remove connection', 'Take a connection between two blocks out of a service; neither block is deleted.'],
+  apiserver: ['cluster API', "The Kubernetes API of a cluster, which answers whether you may change something there."],
 } as const satisfies Record<string, readonly [string, string]>;
 
 // The words people search the glossary with that are not the lexicon's own (#600 M16 phase 3): each lands on the
@@ -148,7 +154,13 @@ export const ALIASES: Record<string, keyof typeof LEXICON> = {
   level: 'pactoMode', mode: 'pactoMode', inferred: 'foundRunning', unmanaged: 'foundRunning', consumer: 'usedBy', dependency: 'uses', caller: 'calledBy',
   unknown: 'cantTell', pause: 'freeze', resume: 'unfreeze',
   policy: 'gate', 'argo cd': 'applier', flux: 'applier', 'write-ahead log': 'wal', 'point in time': 'wal',
+  'break glass': 'emergencyAccess', breakglass: 'emergencyAccess', 'emergency': 'emergencyAccess', detach: 'removeConnection', disconnect: 'removeConnection',
+  apiserver: 'apiserver', 'api server': 'apiserver', 'advise': 'whoApproves', autonomous: 'whoApproves', 'autonomy gate': 'whoApproves',
 };
+
+// The synonyms a person may search with but no screen says (W29, RC42): each is an alias of the one glossary term above,
+// and glossary-copy.test.ts fails a component whose copy uses one, so one setting or action never has two names.
+export const SYNONYMS: readonly string[] = ['break glass', 'breakglass', 'break-glass', 'autonomy gate', 'detach', 'disconnect', 'apiserver', 'rung', 'release path', 'release check'];
 
 // The words the lexicon replaces (#600 M16 phase 2). platform-words.test.ts snapshots this list, so removing a ban shows
 // up in review, and e2e/lexicon.spec.ts fails a demo route that renders one.

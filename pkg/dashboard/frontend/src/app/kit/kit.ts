@@ -1,6 +1,7 @@
 // The kit logic (#600, phase M2): the vocabulary, number formats, hash links and layout math its
 // builders share. Same names and bodies, typed; markup lives in the kit's components.
 import { pathOf, nav } from '../ui.svelte.ts';
+import { HOST_KEYS } from '../data/urlParams.ts';
 import { LEXICON, ALIASES, BUILD_LEVELS } from './vocab.ts';
 import { personName } from '../../lib/format.ts';
 import { noteShown } from '../../lib/live.svelte.ts';
@@ -81,6 +82,23 @@ export const isoStamp = (iso?: string) => {
 export const dateOnly = (iso?: string) => localStamp(iso).slice(0, 10);
 // a date field reads YYYY-MM-DD as typed, the way a command writes it (placeholder YYYY-MM-DD): a native date field draws
 // the browser's own format (23/11/2026) beside the command's 2026-11-23 (U39). time.test.ts fails a native date field.
+// durText (W38 RC34): the one duration formatter. A Go duration (1h0m0s, 168h, 90m, 30s) or a number of seconds reads in
+// the largest whole units, at most two: "1 hour", "7 days", "1 hour 30 minutes". Anything else comes back as it is.
+const GO_DUR = /^(?:(\d+)h)?(?:(\d+)m(?!s))?(?:(\d+(?:\.\d+)?)s)?$/;
+export const durSecs = (d: string | number): number | null => {
+  if (typeof d === 'number') return Number.isFinite(d) ? d : null;
+  const m = d.trim().match(GO_DUR);
+  return m && d.trim() && (m[1] || m[2] || m[3]) ? +(m[1] ?? 0) * 3600 + +(m[2] ?? 0) * 60 + +(m[3] ?? 0) : null;
+};
+export const durText = (d: string | number): string => {
+  const s = durSecs(d);
+  if (s == null) return String(d);
+  if (s < 60) return plural(Math.round(s), 'second');
+  const U: [number, string][] = [[86400, 'day'], [3600, 'hour'], [60, 'minute']];
+  const out: string[] = []; let r = Math.round(s);
+  for (const [n, u] of U) { if (out.length === 2) break; const q = Math.floor(r / n); if (q) { out.push(plural(q, u)); r -= q * n; } else if (out.length) break; }
+  return out.join(' ');
+};
 // asOfText for a server asOf: the same format; no asOf, no text.
 export const asOfText = (iso?: string) => (iso ? stampOf(iso) : '');
 // money is an amount in its currency code, cents only under 10 (the reader's locale)
@@ -131,7 +149,8 @@ export const withQ = (base: string, params: Record<string, string | number | nul
   const b = base.startsWith('#') ? base.slice(1) : base; const i = b.indexOf('?'); const bp = i < 0 ? b : b.slice(0, i);
   const p = bp === pathOf() ? q() : new URLSearchParams(i < 0 ? '' : b.slice(i + 1));
   if (bp === pathOf() && i >= 0) for (const [k, v] of new URLSearchParams(b.slice(i + 1))) p.set(k, v);
-  for (const [k, v] of Object.entries(params)) { if (v === '' || v == null) p.delete(k); else p.set(k, String(v)); }
+  // a page never writes a host key (W05, RC52): it would change who the tab acts as, the scale or a demo switch
+  for (const [k, v] of Object.entries(params)) { if (HOST_KEYS.includes(k)) { console.error(`withQ: ${k} is a host key no page writes`); continue; } if (v === '' || v == null) p.delete(k); else p.set(k, String(v)); }
   const s = p.toString(); return '#' + bp + (s ? '?' + s : '');
 };
 // U28, the one step down: every builder box opens how it is made, in place on the offering's How it is built in Build,
@@ -216,8 +235,8 @@ export const GLOSS: Record<string, [string, string]> = {
   group: ['Group by', 'The Home map groups the fleet by domain, team or environment, each environment with its clusters inside. Search finds a service, team or domain; the List fold is a paged table for fine search. Open any group for its own page.'],
   canvas: ['Canvas', 'The drafting surface in Build: drag or add blocks, connect them, switch to Code to edit the same draft as YAML. Nothing applies until you preview the impact and publish.'],
   code: ['Code view', 'The exact declarations Pacto generates or reconciles, one click away on every page that has them: copy, download, diff against what runs, and the OCI reference they were published as.'],
-  block: ['Block', 'The internal name for anything you define in Pacto; the CLI and agent tools use it (pacto block …, pacto_block_list, pacto_block_plan …). An offering is one kind of block; so are golden paths, environments, ladders, gates, agent access, data sources and settings. People see the concrete kind: Create ▾ in Build lists them, or with Ctrl K: start from what Pacto found, from the starter catalog or from scratch. Every block is published to OCI and shown as code.'],
-  builder: ['Platform builder', 'Build in the navigation: where the platform team composes blocks (environments, offerings, golden paths, gates, agent access and integrations) that teams and agents consume. The same builder runs in this dashboard and over MCP (pacto_block_list, pacto_block_plan, pacto_block_publish); publishing needs the authoring scope and records who published.'],
+  block: ['Block', 'The internal name for anything you define in Pacto; the CLI and the agent tools name it too. An offering is one kind of block; so are golden paths, environments, ladders, gates, agent access, data sources and settings. People see the concrete kind: Create ▾ in Build lists them, or with Ctrl K: start from what Pacto found, from the starter catalog or from scratch. Every block is published to OCI and shown as code.'],
+  builder: ['Platform builder', 'Build in the navigation: where the platform team composes blocks (environments, offerings, golden paths, gates, agent access and integrations) that teams and agents consume. The same builder runs in this dashboard and in the agent tools; publishing needs the authoring scope and records who published.'],
   prompt: ['Agent prompt', 'Connect your agent to Pacto once (Connect an agent in your menu: the MCP configuration, signed in as the agent itself, no token). Then any Agent prompt gives a task to paste into it: the goal, the evidence, the next command and what it must not do. A person still takes approvals.'],
   exact: ['Exact match', 'The running image digest is the one the revision published.'],
   claim: ['Claim', 'A request a team made for an offering, such as a database. The platform provisions it from the offering and the service uses it.'],

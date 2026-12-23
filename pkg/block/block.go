@@ -176,7 +176,10 @@ func (b Block) Declarations() []byte {
 
 // Output is one thing a block produces: an interface, a capability or a
 // connection key, by name.
-type Output struct{ Kind, Name string }
+type Output struct {
+	Kind string `json:"kind"`
+	Name string `json:"name"`
+}
 
 // Requirement is one thing a block needs from elsewhere: a dependency, an
 // external system, a provider configuration, a producer or a slot. Ref is

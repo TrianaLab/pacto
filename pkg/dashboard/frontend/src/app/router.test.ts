@@ -256,3 +256,27 @@ describe('the sidebar-fold rule', () => {
     expect(sb).toMatch(/\{embedded \? ` On a screen narrower than \$\{FOLD_W\} pixels the sidebar folds/);
   });
 });
+
+// W29 W30 (RC24): a redirect to another page is said, never silent; a query that only re-reads stays quiet
+import { movedTo } from './router.ts';
+describe('movedTo', () => {
+  it('names where an old address went', () => {
+    expect(movedTo('#/delivery/autonomy')).toBe('#/build/path');
+    expect(movedTo('#/externals')).toBe('#/?fold=externals');
+    expect(movedTo('#/services/x')).toBeNull();
+  });
+});
+
+// X8 (W29 W30, RC24): every redirect of the table, walked from an address it matches, either lands on the same page or
+// names where it went (movedTo, the notice Root draws above the page)
+describe('every redirect is said', () => {
+  const sample = (re: RegExp) => '#' + re.source.replace(/^\^|\$$/g, '').replace(/\(\?:[^)]*\)\??/g, '').replace(/\(\\\/\.\*\)\?/g, '').replace(/\(([a-z-]+)(?:\|[a-z-]+)*\)/g, '$1')
+    .replace(/\(\[\^\/\]\+\)|\(\.\+\)/g, 'x').replace(/\(\.\*\)/g, '').replace(/\\\/\?/g, '').replace(/\\\//g, '/').replace(/\?/g, '');
+  it.each(REDIRECTS.map(([re, to]) => [sample(re), to] as const))('%s', async (from) => {
+    const { movedTo, pathOf } = await import('./router.ts');
+    const r = route(from);
+    expect(r.kind, `${from} redirects`).toBe('redirect');
+    const to = r.kind === 'redirect' ? r.to : '';
+    if (pathOf(to) !== pathOf(from)) expect(movedTo(from), `${from} names where it went`).toBe(to);
+  });
+});

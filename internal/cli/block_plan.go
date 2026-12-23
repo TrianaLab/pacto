@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -23,6 +24,7 @@ import (
 	pactomcp "github.com/trianalab/pacto/v5/internal/mcp"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/blockdraft"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/impact"
@@ -735,6 +737,7 @@ block get --detail schema --path does.
 				return err
 			}
 			p, err := d.blockKernel(svc).PlanChange(app.WithBlockCaller(cmd.Context(), bc), c)
+			keepJudgingFlags(cmd, &p, err)
 			if dp := bc.Seen.DeclarePlan; err == nil && bc.Declare.PR && dp != nil {
 				err = (&exportPR{d: d, req: bc.Declare, gitHost: bc.Declare.GitHost}).resolve(cmd.Context(), dp)
 			}
@@ -747,6 +750,38 @@ block get --detail schema --path does.
 	cmd.Flags().Lookup("output").Usage = "output: text, yaml (the declarations alone), json, or patch (with adoption/<name>: the annotation patch the operator applies)"
 	cmd.Flags().StringVar(&explain, "explain", "", "explain the field at this path of the block the start pins, planning nothing")
 	return cmd
+}
+
+// judgingFlags are the flags of pacto block plan that change how a plan
+// is judged and that the change itself does not carry, so a corrected
+// call built from the change (block.CallOf) would drop them.
+var judgingFlags = []string{"trust-file", "detected", "trusted-root", "delivery-trust"}
+
+// keepJudgingFlags adds the judging flags the caller passed to every
+// corrected pacto block plan next step of p and err (unified audit W24): a
+// ParameterRequired or ParameterOutOfRange call run as written is judged
+// as the call that was refused, --trust-file included.
+func keepJudgingFlags(cmd *cobra.Command, p *block.Plan, err error) {
+	var extra string
+	for _, name := range judgingFlags {
+		if f := cmd.Flags().Lookup(name); f != nil && f.Changed {
+			extra += " --" + name + " " + block.ShellQuote(f.Value.String())
+		}
+	}
+	if extra == "" {
+		return
+	}
+	fix := func(r *refusal.Refusal) {
+		if r.Corrected && strings.HasPrefix(r.CLI, "pacto block plan ") {
+			r.CLI += extra
+		}
+	}
+	for i := range p.Refusals {
+		fix(&p.Refusals[i])
+	}
+	if r, ok := refusal.As(err); ok && (len(p.Refusals) == 0 || r != &p.Refusals[0]) {
+		fix(r)
+	}
 }
 
 // explainBlock prints the detail of the field at path of the published
@@ -827,6 +862,17 @@ func printEnginePlan(w io.Writer, p block.Plan, seen *app.BlockSeen) {
 	if len(p.Declarations) > 0 {
 		_, _ = fmt.Fprintf(w, "plan: %s %s\n%s", p.Kind, p.Name, p.Declarations)
 	}
+	if core := interfaceCore(p); core != "" { // the core it would publish, as pacto_block_plan's files carry it (unified audit W27)
+		_, _ = fmt.Fprintf(w, "core schema %s:\n%s\n", core, bytes.TrimRight(p.Files[core], "\n"))
+	}
+	if d, ok := p.Detail.(app.DocumentPlan); ok { // every reference added or removed (unified audit W26)
+		for _, r := range d.Adds {
+			_, _ = fmt.Fprintf(w, "adds: %s %s at %s\n", r.Kind, r.Name, r.At)
+		}
+		for _, r := range d.Removes {
+			_, _ = fmt.Fprintf(w, "removes: %s %s at %s\n", r.Kind, r.Name, r.At)
+		}
+	}
 	if p.Change.Start.Name() == "upgrade-origin" {
 		for _, name := range slices.Sorted(maps.Keys(p.Files)) {
 			_, _ = fmt.Fprintf(w, "writes: %s\n", name)
@@ -851,6 +897,22 @@ func printEnginePlan(w io.Writer, p block.Plan, seen *app.BlockSeen) {
 	if p.IntentDigest != "" {
 		_, _ = fmt.Fprintf(w, "intent: %s\n", p.IntentDigest)
 	}
+}
+
+// interfaceCore is the path of the core schema an interface plan writes,
+// "" for another plan or one that writes no core.
+func interfaceCore(p block.Plan) string {
+	if p.Kind != block.KindInterface {
+		return ""
+	}
+	c, err := contract.Parse(bytes.NewReader(p.Declarations))
+	if err != nil {
+		return ""
+	}
+	if core := c.SchemaOf(contract.CoreConfiguration); p.Files[core] != nil {
+		return core
+	}
+	return ""
 }
 
 // printEditImpact prints who an edit of a published service affects, as

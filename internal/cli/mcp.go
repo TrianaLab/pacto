@@ -118,25 +118,11 @@ func newMCPCommand(svc *app.Service, version string, d deps) *cobra.Command {
 			if err := checkMCPTransport(s.transport); err != nil {
 				return err
 			}
-			publishMode, _ := cmd.Flags().GetBool("publish")
-			impliedFleet(cmd, publishMode)
+			if err := checkMCPFlags(cmd, svc, args, s.transport); err != nil {
+				return err
+			}
 			fleetMode, _ := cmd.Flags().GetBool("fleet")
 			deliveryMode, _ := cmd.Flags().GetBool("delivery")
-			// The mode is selected by --root being present, not by the values surviving:
-			// pflag round-trips a repeated flag through CSV, so a lone `--root ""` comes
-			// back as no roots at all. That has to fail, not turn into a different server.
-			if err := checkMCPMode(len(args) > 0, cmd.Flags().Changed("root"), fleetMode, deliveryMode, publishMode); err != nil {
-				return err
-			}
-			if err := checkFleetOnlyFlags(cmd, fleetMode); err != nil {
-				return err
-			}
-			if err := checkFeedbackFlags(cmd, publishMode || cmd.Flags().Changed("root")); err != nil {
-				return err
-			}
-			if err := checkTransportOnly(cmd, svc, s.transport, publishMode); err != nil {
-				return err
-			}
 			if err := mcpRemote(cmd, d, &s); err != nil {
 				return err
 			}
@@ -193,6 +179,7 @@ func newMCPCommand(svc *app.Service, version string, d deps) *cobra.Command {
 	cmd.Flags().Bool("publish", false, "expose pacto_publish_plan and pacto_publish beside the authoring tools")
 	cmd.Flags().String("sign-key", "", "over stdio: the key file pacto_block_publish signs the agent's drafts, previews, extends and discards with, recorded in no transparency log; "+
 		"a key names no person, so it writes drafts a person accepts and never publishes")
+	trustFileFlag(cmd.Flags(), new(string))
 	cmd.Flags().String("registry", "", "the installation's registry, as host/path such as ghcr.io/acme: pacto_block_list, pacto_block_get and pacto_block_plan read it when a call names none, "+
 		"and pacto_capabilities reports it; over HTTP a plan reads only it. Without --fleet it turns the fleet reads on, reading <registry>/pacto-index unless --index names another, as pacto_capabilities fleetSource says")
 	cmd.Flags().String("delivery-namespace", delivery.PolicyNamespace, "in --delivery mode: "+"namespace Pacto delivery runs in, whose published identity policy (agent, break-glass and human groups, team prefix) says who is an agent and who may answer")
@@ -213,6 +200,45 @@ func newMCPCommand(svc *app.Service, version string, d deps) *cobra.Command {
 
 // newMCPConfigCommand is pacto mcp config: the MCP client configuration for
 // a stdio pacto mcp, or with --url for a served /mcp, read without MCP.
+// checkMCPFlags is every check pacto mcp makes of its flags before it
+// builds a server, with the modes the flags imply set.
+func checkMCPFlags(cmd *cobra.Command, svc *app.Service, args []string, transport string) error {
+	publishMode, _ := cmd.Flags().GetBool("publish")
+	impliedFleet(cmd, publishMode)
+	fleetMode, _ := cmd.Flags().GetBool("fleet")
+	deliveryMode, _ := cmd.Flags().GetBool("delivery")
+	// The mode is selected by --root being present, not by the values surviving:
+	// pflag round-trips a repeated flag through CSV, so a lone `--root ""` comes
+	// back as no roots at all. That has to fail, not turn into a different server.
+	if err := checkMCPMode(len(args) > 0, cmd.Flags().Changed("root"), fleetMode, deliveryMode, publishMode); err != nil {
+		return err
+	}
+	if err := checkFleetOnlyFlags(cmd, fleetMode); err != nil {
+		return err
+	}
+	if err := checkFeedbackFlags(cmd, publishMode || cmd.Flags().Changed("root")); err != nil {
+		return err
+	}
+	return checkTransportOnly(cmd, svc, transport, publishMode)
+}
+
+// MCPServer is the stdio server pacto mcp <args> serves, built and not
+// served: the seed registry's every-surface test calls the same tools an
+// agent calls, against the same registry the CLI reads (unified audit
+// RC18). ctx is the server's lifetime.
+func MCPServer(ctx context.Context, svc *app.Service, args ...string) (*mcpsdk.Server, error) {
+	d := defaultDeps()
+	cmd := newMCPCommand(svc, "dev", d)
+	cmd.SetContext(ctx)
+	if err := cmd.ParseFlags(args); err != nil {
+		return nil, err
+	}
+	if err := checkMCPFlags(cmd, svc, cmd.Flags().Args(), "stdio"); err != nil {
+		return nil, err
+	}
+	return buildMCPServer(cmd, svc, "dev", cmd.Flags().Args(), d)
+}
+
 func newMCPConfigCommand() *cobra.Command {
 	var url, scope string
 	cmd := &cobra.Command{
@@ -331,6 +357,7 @@ func mcpBlocks(cmd *cobra.Command, svc *app.Service, d deps, f *pactomcp.FleetMo
 	accept := app.AcceptOptions{Trust: publisherTrust(cmd, fleetDeps(), ""), Getenv: os.Getenv, Agent: true}
 	accept.Signing = base.Signing
 	registry, _ := cmd.Flags().GetString("registry")
+	trustFile, _ := cmd.Flags().GetString("trust-file")
 	// A held write outlives the session as a pending draft, as a dashboard
 	// proposal does (cold test r14); with no registry it lasts the session.
 	pending, _ := mcpDrafts(cmd, registry)
@@ -344,6 +371,9 @@ func mcpBlocks(cmd *cobra.Command, svc *app.Service, d deps, f *pactomcp.FleetMo
 		}
 		bc, err := blockCallerFor(ctx, svc, req, c, app.RunTrust{}, cmd.ErrOrStderr())
 		bc.Accept = accept
+		if err == nil && trustFile != "" { // the trust pacto block plan --trust-file judges with (unified audit W25)
+			bc.Facts, err = trustFacts(trustFile)
+		}
 		if err == nil && c.Kind == block.KindAdoption {
 			bc.Delivery, _, err = deliveryClient(cmd, d)
 		}
@@ -788,6 +818,8 @@ func checkTransportOnly(cmd *cobra.Command, svc *app.Service, transport string, 
 		return errOwnerPolicyOverStdio
 	case cmd.Flags().Changed("sign-key") && transport != "stdio":
 		return errSignKeyOverHTTP
+	case cmd.Flags().Changed("trust-file") && transport != "stdio":
+		return errTrustFileOverHTTP
 	}
 	svc.OwnerPolicyPath = cmp.Or(path, svc.OwnerPolicyPath)
 	return nil
@@ -796,6 +828,10 @@ func checkTransportOnly(cmd *cobra.Command, svc *app.Service, transport string, 
 // errSignKeyOverHTTP refuses an agent key over HTTP, where no tool
 // publishes: every caller would sign with this process's key.
 var errSignKeyOverHTTP = errors.New("--sign-key serves stdio only: over HTTP a plan is a draft that waits for a person, and every caller would sign with this process's key")
+
+// errTrustFileOverHTTP refuses a local trust list over HTTP, where every
+// plan is judged with the installation --detected names.
+var errTrustFileOverHTTP = errors.New("--trust-file serves stdio only: over HTTP a plan is judged with the trust of the installation --detected names")
 
 // errOwnerPolicyOverStdio refuses a local owner policy file beside the agent:
 // whoever runs the agent could name themselves an approver, so stdio reads

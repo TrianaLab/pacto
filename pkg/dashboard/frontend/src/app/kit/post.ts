@@ -4,6 +4,7 @@
 // prompt. installPost runs them whenever the page's DOM changes, so a component needs to do nothing for them.
 import { curSel } from './selection.ts';
 import { withQ, pathOf } from './kit.ts';
+import { humanText, human } from './human.ts';
 
 // Any text the CSS cuts with an ellipsis gets its full text as a title, at whatever width it renders (one rule for every list, card and table)
 let ELLIPSIS_SEL: string | null = null;
@@ -174,13 +175,36 @@ export function eqActions(root: ParentNode = document) {
   }
 }
 
+// The render-time humanizer (W28, RC22): the last pass over every page's text, so a code, a Go duration, a media type, a
+// prefixed identity or a UTC clock a view drew as it came reads in words whichever component drew it. A file, a command
+// or a value a person copies (pre, code, a field, the Code view, .mono, [data-raw]) stays as written, and so does a
+// catalog code (INTERFACE_ABSENT), which humanText leaves to the reason beside it only when it is UPPER_SNAKE.
+const RAW = 'pre, code, textarea, input, select, script, style, .codeview, .mono, [data-raw], [contenteditable=true]';
+const humanizeNode = (n: Node) => {
+  const t = n.nodeValue ?? '';
+  if (t.trim().length < 3 || !/[a-z][A-Z]|\d[hms]\b|[Aa]pplication\/|UTC|oidc:|agent:|apiserver|sha256:|run pacto |\(`?pacto |\.[a-z]+[A-Z]/.test(t) || n.parentElement?.closest(RAW)) return;
+  // a command a server's sentence names ('… and run pacto ci') is Ask an agent's, never page copy
+  const h = humanText(t).replace(/\bapiserver\b/gi, 'API server').replace(/,? (?:and |then )?run `?pacto [a-z][^.;`)\n]*`?/g, ' (Ask an agent has the command)').replace(/ ?\(`?pacto [a-z][^)`]*`?\)/g, '')
+    // a dotted key with a camelCase part (spec.kubeConfig) reads as its last part in words
+    .replace(/(?<![\w/.-])[a-z]+(?:\.[a-z][A-Za-z]*)*\.[a-z]+[A-Z][A-Za-z]*(?![\w-])/g, (k) => human(k));
+  if (h !== t) n.nodeValue = h;
+};
+export function humanizeText(root: Node = document.body) {
+  if (root.nodeType === Node.TEXT_NODE) return humanizeNode(root);
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n = w.nextNode(); n; n = w.nextNode()) humanizeNode(n);
+}
+
 export function installPost() {
   let queued = 0;
-  const run = () => { queued = 0; markProblems(); titleTruncated(); enhanceSelects(); requestAnimationFrame(() => { markScrollers(); eqActions(); }); };
+  const run = () => { queued = 0; humanizeText(); markProblems(); titleTruncated(); enhanceSelects(); requestAnimationFrame(() => { markScrollers(); eqActions(); }); };
   // a select is themed in the mutation's own microtask, so no reader (a person's click, an agent's script) ever meets the
   // native one that is about to hide; the rest waits for the next frame
   const mo = new MutationObserver(() => { enhanceSelects(); if (!queued) queued = requestAnimationFrame(run); });
   mo.observe(document.body, { childList: true, subtree: true });
+  // a text a component rewrote in place reads in words too (its own write changes nothing the second time)
+  const mt = new MutationObserver((rs) => { for (const r of rs) humanizeText(r.target); });
+  mt.observe(document.body, { characterData: true, subtree: true });
   run();
   // popups whose select is gone
   const onhash = () => setTimeout(() => document.querySelectorAll('body > .dd-lb, main > .dd-lb').forEach((lb) => { if (!document.querySelector(`[aria-controls="${CSS.escape(lb.id)}"]`)) lb.remove(); }), 0);
@@ -199,7 +223,7 @@ export function installPost() {
   const onmarkkey = (e: KeyboardEvent) => { const t = e.target as HTMLElement; if ((e.key === 'Enter' || e.key === ' ') && t.classList?.contains('pmark')) { e.preventDefault(); t.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })); } };
   addEventListener('hashchange', onhash); document.addEventListener('pointerdown', ondown, true); addEventListener('resize', onresize); document.addEventListener('scroll', onscroll, true);
   document.addEventListener('click', onmark, true); document.addEventListener('keydown', onmarkkey);
-  return () => { mo.disconnect(); removeEventListener('hashchange', onhash); document.removeEventListener('pointerdown', ondown, true); removeEventListener('resize', onresize); document.removeEventListener('scroll', onscroll, true); document.removeEventListener('click', onmark, true); document.removeEventListener('keydown', onmarkkey); };
+  return () => { mo.disconnect(); mt.disconnect(); removeEventListener('hashchange', onhash); document.removeEventListener('pointerdown', ondown, true); removeEventListener('resize', onresize); document.removeEventListener('scroll', onscroll, true); document.removeEventListener('click', onmark, true); document.removeEventListener('keydown', onmarkkey); };
 }
 // cold test 15 C6: a deep link to a field puts the person on it: the field is found once it is drawn (tries every 100 ms,
 // up to max), a fold around it opens, a select the page draws as a dropdown is reached through its combobox, and it scrolls

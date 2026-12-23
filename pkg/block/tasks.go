@@ -100,7 +100,7 @@ func Tasks() []Task {
 		{Name: "Make an offering available in an environment, or take it away", Level: 2,
 			CLI:  "pacto block plan ladder/<name> --set 'environments.<env>.offerings=[\"<offering name>\"]' --registry <registry>",
 			MCP:  "pacto_block_plan {kind: ladder, name, edit: {\"environments.<env>.offerings\": [<offering name>]}}; the platform map lists, per environment, the offerings its services may use",
-			Tool: "pacto_block_plan"},
+			Tool: "pacto_block_plan", Caveat: ListCaveat},
 		{Name: "Define an interface", Level: 3,
 			CLI:  "pacto block plan interface/<name> --start scratch --set interface.category=<category> --set interface.family=<family> --set 'interface.outputs={\"keys\":[\"<key>\"]}' --set 'interface.conditions=[\"Ready\"]' --set 'interface.creates=[{\"group\":\"<api group>\"}]' --registry <registry>",
 			MCP:  "pacto_block_plan {kind: interface, name, start: {scratch: {}}, edit: {\"interface.category\", \"interface.family\", \"interface.outputs\": {keys}, \"interface.conditions\": [Ready], \"interface.creates\": [{group}]}}; a new interface needs each of them",
@@ -122,9 +122,10 @@ func Tasks() []Task {
 			MCP:  "pacto_block_plan {kind: offering, name, edit: {allowedAccounts: [<account>]}}; each account is one the cloud identity of the offering's producer names (pacto_block_get {ref: producer/<name>, detail: install})",
 			Tool: "pacto_block_plan"},
 		{Name: "Add an environment from an offering", Level: 0,
-			CLI:  "pacto block plan environment-offering/<name> --registry <registry>",
-			MCP:  "pacto_block_plan {kind: environment-offering, name}",
-			Tool: "pacto_block_plan"},
+			CLI: "pacto block plan service/<service> --set 'add_environments=[{\"name\":\"<name>\",\"offering\":{\"ref\":\"<environment offering>\",\"compatibility\":\"<range>\"}}]' --registry <registry>, " +
+				"publish it, then pacto block plan environment-offering/<name> --registry <registry>",
+			MCP:  "pacto_block_plan {kind: service, name: <service>, edit: {add_environments: [{name, offering: {ref, compatibility}}]}}, publish it, then pacto_block_plan {kind: environment-offering, name}",
+			Tool: "pacto_block_plan", Caveat: EnvironmentCaveat},
 		{Name: "Change a Stage, its gates or its approvals", Level: 0,
 			CLI:  "pacto block plan stage/<name> --set 'spec.gates.vulnerabilities.minSeverity=critical' --registry <registry>",
 			MCP:  "pacto_block_plan {kind: stage, name, edit: {\"spec.gates.vulnerabilities.minSeverity\": critical}}; a new Stage takes its whole document as values (pacto block get stage --detail input_schema)",
@@ -140,6 +141,15 @@ func Tasks() []Task {
 // V22): an offering made of other offerings cannot be published yet, so a
 // service names each offering it uses, one configuration each.
 const ComposeCaveat = "an offering made of other offerings is not in this release yet; until it is, add each offering to the service, one configuration entry each"
+
+// ListCaveat is the caveat of a task that sets a list (unified audit
+// W24): the value replaces the list, and the plan lists what it removes.
+const ListCaveat = "the value is the environment's whole list: name every offering it keeps, as the plan lists each one it adds or removes"
+
+// EnvironmentCaveat is the environment task's caveat (unified audit W24):
+// an environment is planned only once a service declares it, else the
+// plan is refused EnvironmentNotDeclared.
+const EnvironmentCaveat = "a service declares the environment first; until one does, its plan is refused EnvironmentNotDeclared"
 
 // TLSCaveat is the certificate task's caveat (cold test r18 R18-2): a
 // route through a shared gateway is served the gateway's certificate.

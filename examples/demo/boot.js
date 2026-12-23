@@ -256,9 +256,24 @@
         // is alice too: she fixes payments-service and approves it into prod as a person of payments-leads.
         if (m.persona) {
           // The person a reader picked stays picked across reloads (pacto.as); ?as= and the story pick their own.
+          // The people of the demo: each is already signed in, so Switch person picks one instead of leaving for a login.
+          // [id, name, who, email, teams]: the approvers a request names come from this same list (cold test 11 B4).
+          var PEOPLE = [
+            ["alice", "Alice", "team payments; changes that break other teams go to those teams", "alice@example.com", ["payments", "payments-leads"]],
+            ["sam", "Sam", "team payments; approves a restore or a backup alice asked for", "sam@example.com", ["payments"]],
+            ["lena", "Lena", "team billing; approves a restore of subscriptions somebody else asked for", "lena@example.com", ["billing"]],
+            ["carol", "Carol", "team orders; asked when a change breaks orders", "carol@example.com", ["orders"]],
+            ["pat", "Pat", "team platform; owns the offerings, golden paths, ladders and clusters", "pat@example.com", ["platform"]],
+            ["pay-agent", "pay-agent", "an agent working for a developer; it can propose changes but cannot decide them", "", []],
+            ["val", "Val", "view only; on no team, reads every page and changes nothing", "val@example.com", []]
+          ];
+          var PERSON_IDS = PEOPLE.map(function (p) { return p[0]; });
           var kept = null;
           try { kept = window.localStorage.getItem("pacto.as"); } catch (e) { /* private mode: alice */ }
+          // ?as= is the one global identity key (RC52): it picks a person only when it names one of PEOPLE above, so a
+          // page's own ?as= (Argo CD's Read as, Settings' viewer view) never changes who the tab acts as.
           var asked = bootParam("as");
+          if (asked && !PERSON_IDS.includes(asked)) { window.__pactoAsIgnored = asked; asked = null; }
           var as = storyMode ? "alice" : asked || kept || "alice";
           // __pactoSetPersona(name, fresh) switches who the tab acts as and resolves to "" or the reason the engine
           // refused; the page reads again as that person (pacto:identity). __pactoAs names who it acts as now.
@@ -273,17 +288,6 @@
               return err;
             }, function (e) { return String(e && e.message || e); });
           };
-          // The people of the demo: each is already signed in, so Switch person picks one instead of leaving for a login.
-          // [id, name, who, email, teams]: the approvers a request names come from this same list (cold test 11 B4).
-          var PEOPLE = [
-            ["alice", "Alice", "team payments; changes that break other teams go to those teams", "alice@example.com", ["payments", "payments-leads"]],
-            ["sam", "Sam", "team payments; approves a restore or a backup alice asked for", "sam@example.com", ["payments"]],
-            ["lena", "Lena", "team billing; approves a restore of subscriptions somebody else asked for", "lena@example.com", ["billing"]],
-            ["carol", "Carol", "team orders; asked when a change breaks orders", "carol@example.com", ["orders"]],
-            ["pat", "Pat", "team platform; owns the offerings, golden paths, ladders and clusters", "pat@example.com", ["platform"]],
-            ["pay-agent", "pay-agent", "an agent working for a developer; it can propose changes but cannot decide them", "", []],
-            ["val", "Val", "view only; on no team, reads every page and changes nothing", "val@example.com", []]
-          ];
           // The User menu lists them under Switch person, so switching is one click from the menu.
           window.__pactoPeople = PEOPLE;
           // The simulated sign-in the dashboard opens instead of leaving for /auth/login (signIn in lib/session.svelte.ts):
@@ -293,9 +297,10 @@
           window.__pactoSignIn = function (hash, fresh) {
             window.dispatchEvent(new CustomEvent("pacto:signin", { detail: { hash: hash || "", fresh: !!fresh } }));
           };
-          // A kept person the engine no longer knows falls back to alice; a ?as= the reader typed stays as typed.
+          // A person the engine refuses (a kept one it no longer knows) falls back to alice: the tab never stays on the
+          // engine's default persona (pay-agent) because a name was refused.
           call("persona", [as, false]).then(function (err) {
-            if (err && as === kept && !asked && !storyMode && as !== "alice") { window.__pactoAs = "alice"; return call("persona", ["alice", false]).then(function () { return "alice"; }); }
+            if (err && as !== "alice") { window.__pactoAs = "alice"; return call("persona", ["alice", false]).then(function () { return "alice"; }); }
             return as;
           }).then(function (who) { return replay(who); }).then(resolveReady, resolveReady);
         } else {

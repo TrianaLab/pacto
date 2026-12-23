@@ -35,12 +35,24 @@ export const RULES = [
   ['not-on-dashboard', /not available on this dashboard yet|not on the new dashboard yet|could not load/i],
   ['unnamed-env', /unnamed environment/i],
   ['example-host', /\b(?:registry|grafana)\.example\b/],
+  // W28 W38 (RC22, RC34): raw forms reach people only behind Code or Ask an agent. A Go duration (168h, 1h0m0s) is said
+  // through the one duration formatter; the Kubernetes API server is said in words; a pacto command is the Code view's or
+  // an agent's, never page copy (crawl.mjs already leaves pre, code and the Code view out of the text)
+  ['go-duration', /(?<![\w.:/-])\d+(?:h\d+m\d+s|h\d+m|m\d+s|h)(?![\w-])/],
+  ['apiserver', /\bapiserver\b/i],
+  ['cli-text', /(?<![\w/-])pacto (?:block|cluster|ci|publish|delivery|mcp|fleet|init|validate|doc|dashboard|verify|push|pull|skills|diff|graph|explain|export|login)\b/],
+  // a camelCase key or code (notFound, issuerURL, adapterChange) and a snake_case enum (not_affected) in prose have words
+  // (kit/human.ts); a dotted settings path is a key, never copy
+  ['camel-case', /(?<![\w./:@-])[a-z]{2,}[A-Z][A-Za-z]*(?![\w-])/],
+  ['dotted-key', /(?<![\w/-])[a-z]+(?:\.[a-z][A-Za-z]*)*\.[a-z]+[A-Z][A-Za-z]*(?![\w-])/],
+  ['snake-enum', /(?<![\w./:@-])[a-z]+_[a-z]+(?:_[a-z]+)*(?![\w./-])/],
+  ['media-type-any', /(?<![\w-])application\/[a-z.+-]{3,}/i],
   // a schema pattern shown as a regular expression instead of its rule in words (cold test C4: SchemaForm ruleOf)
   ['raw-pattern', /\^\(?\[[^\]]{2,}\][^\s]*\$/],
 ];
 export const HEAD_RULES = [['digest-title', /sha256:[0-9a-f]{40,}/], ['raw-title', /^[a-z-]+:[a-z0-9-]+/]];
 
-export const PROSE = new Set(['placeholder', 'enum', 'media-type', 'uuid']);
+export const PROSE = new Set(['placeholder', 'enum', 'media-type', 'uuid', 'camel-case', 'dotted-key', 'snake-enum', 'go-duration', 'apiserver', 'media-type-any']);
 // lint({ text, prose, heads }): the rules that fire and a short sample of each
 export function lint({ text = '', prose = text, heads = [] }) {
   const out = [];
@@ -93,10 +105,12 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const hit = (t, r) => lint({ text: t }).some((x) => x.rule === r);
   const cases = [['Repositories arrive with 508-S9', 'stub'], ['see 515-S15', 'story-id'], ['#/golden-paths/[object Object]', 'object'], ['run in <repository>', 'placeholder'],
     ['1 services', 'plural'], ['payments· 3', 'dot-spacing'], ['Teams that call it: .', 'empty-list'], ['done.Back', 'sentence-space'], ['check check', 'repeated-word'], ['1 need a look', 'agreement'], ['replaces the data subscriptions reads in subscriptions so subscriptions sees it', 'repeated-name'],
-    ['k8s:5b0c6c3e-7f1a-4c55-9d1e', 'uuid'], ['NON_BREAKING', 'enum'], ['unnamed environment', 'unnamed-env'], ['grafana.example/d/x', 'example-host'], ['in the form ^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$.', 'raw-pattern']];
+    ['k8s:5b0c6c3e-7f1a-4c55-9d1e', 'uuid'], ['NON_BREAKING', 'enum'], ['unnamed environment', 'unnamed-env'], ['grafana.example/d/x', 'example-host'], ['in the form ^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$.', 'raw-pattern'],
+    ['expires after 168h', 'go-duration'], ['every 1h0m0s', 'go-duration'], ['the apiserver refused it', 'apiserver'], ['then run pacto cluster list', 'cli-text'], ['or pacto ci', 'cli-text'],
+    ['it returned notFound here', 'camel-case'], ['set dashboard.auth.oidc.issuerURL', 'dotted-key'], ['review.Import an adapterChange owner', 'camel-case'], ['status not_affected', 'snake-enum'], ['Application/vnd.oci.image.manifest.v1+json', 'media-type-any']];
   for (const [t, r] of cases) if (!hit(t, r)) throw new Error(`${r} misses "${t}"`);
-  for (const t of ['2 findings: INTERFACE_ABSENT', 'preview-4e4fb8b1 replaces preview-0a4e8632', '1 run failed.', '1 call \u2063 1 call', 'Backup · Backup bucket · Backup retention', 'backup, backup bucket, backup retention', '1 status', '2.1 services', 'payments · 3', 'e.g. a', 'v1.2.0', '1 of 3 targets', 'a null value deletes it', 'lowercase letters, numbers and dashes, up to 63 characters', 'preview-e0f134d1 keeps running']) { const r = lint({ text: t }); if (r.length) throw new Error(`false hit on "${t}": ${JSON.stringify(r)}`); }
-  if (lint({ text: 'pacto verify <file> · INTERFACE_ABSENT', prose: 'Run it' }).length || !lint({ text: 'a', prose: 'the change is NON_BREAKING' }).length) throw new Error('prose rules');
+  for (const t of ['2 findings: INTERFACE_ABSENT', 'preview-4e4fb8b1 replaces preview-0a4e8632', '1 run failed.', '1 call \u2063 1 call', 'Backup · Backup bucket · Backup retention', 'backup, backup bucket, backup retention', '1 status', '2.1 services', 'payments · 3', 'e.g. a', 'v1.2.0', '1 of 3 targets', 'a null value deletes it', 'lowercase letters, numbers and dashes, up to 63 characters', 'preview-e0f134d1 keeps running', 'every 7 days', 'eBPF and gVisor', 'iPhone', 'Pacto checks it', 'pacto.yaml', 'a 24-hour clock', 'v1.2.0-rc1', 'the macro view']) { const r = lint({ text: t }); if (r.length) throw new Error(`false hit on "${t}": ${JSON.stringify(r)}`); }
+  if (lint({ text: 'verify <file> · INTERFACE_ABSENT', prose: 'Run it' }).length || !lint({ text: 'a', prose: 'the change is NON_BREAKING' }).length) throw new Error('prose rules');
   if (hrefLint('#/golden-paths/%5Bobject%20Object%5D') !== 'href-broken' || hrefLint('./#/fleet/x') !== 'href-legacy' || hrefLint('#/services/a')) throw new Error('hrefLint');
   console.log('copy-lint: self-check ok');
 }

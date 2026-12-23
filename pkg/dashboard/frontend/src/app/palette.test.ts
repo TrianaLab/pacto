@@ -164,8 +164,10 @@ describe('unified audit round 1, U16: the palette answers every word a tester tr
     ['vulnerab', 'Security: vulnerabilities across the fleet'], ['security', 'Security: vulnerabilities across the fleet'],
     ['switch person', 'Switch person'], ['change failure rate', 'Go to Metrics'], ['undeclared', 'Services found running with no contract'],
     ['break glass', 'Emergency access'], ['restart orders', 'Restart orders'], ['orders runtime', 'Runtime of orders'], ['add cache orders', 'Add a cache to orders'],
+    // W20: a hyphen joins words either way, a kind word finds that kind, and a bare cache word leads with adding one
+    ['break-glass', 'Open settings'], ['payments team', 'payments'], ['cache', 'Add a cache to a service'],
   ])('%s finds %s', (q, want) => {
-    const items = [...PAL_ACTIONS, ...PAL_SETTINGS, ...svcCommands('orders')];
+    const items = [...PAL_ACTIONS, ...PAL_SETTINGS, ...svcCommands('orders'), { k: 'Team', t: 'payments', h: '#/teams/payments' }];
     const { groups } = paletteGroups(q, items, [], () => []);
     expect(groups[0]?.list.map((x) => x.t)).toContain(want);
   });
@@ -208,5 +210,12 @@ describe('V25: the palette answers the words people use', () => {
     for (const f of ['src/app/views/arrives/ViewSettings.svelte', 'src/app/GlossaryDialog.svelte', 'src/app/views/home/OvFolds.svelte']) expect(readFileSync(f, 'utf8'), f).toContain('<NoMatch');
     const { setMatch, SETI } = await import('./data/api/settings.ts');
     expect(SETI.filter((it) => setMatch(it, 'break glass')).length).toBeGreaterThan(0);
+  });
+});
+
+describe('searchWords (W20, RC15): every search box sends the server the words that name an object', () => {
+  it.each([['payments team', 'payments'], ['restart orders', 'orders'], ['restore payments-webhooks', 'payments-webhooks'], ['add a cache to orders', 'orders'], ['break-glass', 'break-glass'], ['team', 'team'], ['orders-service', 'orders-service']])('%s searches %s', async (q, want) => {
+    const { searchWords } = await import('./palette.ts');
+    expect(searchWords(q)).toBe(want);
   });
 });

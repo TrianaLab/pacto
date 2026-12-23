@@ -42,7 +42,7 @@
   {#if !kind}<p class="dc-keeps" data-keeps>{todo?.keeps ?? keepsText(null)}{#if todo?.finding?.waits?.why}: <b>{todo.finding.waits.why}</b>{/if}</p>{/if}
   <p class="dc-owner">{askedToFix(who)}</p>
   <!-- V16: the next step opens the fix (the editor on the field, or the fix flow below), never a link back to this page -->
-  {#if c.next}<p class="dc-next"><b>Next step:</b> {#if c.fixTo}<a href={c.fixTo} data-dc-next>{c.next}</a>{:else if svcLink({ name: svc }).split('?')[0].replace(/^#/, '') !== pathOf()}<a href={svcLink({ name: svc })} data-dc-next>{c.next}</a>{:else}{c.next}: use Fix below{/if}{#if c.cli && !c.next.includes(c.cli)}, then run <code>{c.cli}</code>{/if}.</p>{:else}<p class="dc-next more">Pacto names no next step for this finding: Fix below or Ask an agent shows what can be done.</p>{/if}
+  {#if c.next}<p class="dc-next"><b>Next step:</b> {#if c.fixTo}<a href={c.fixTo} data-dc-next>{c.next}</a>{:else if svcLink({ name: svc }).split('?')[0].replace(/^#/, '') !== pathOf()}<a href={svcLink({ name: svc })} data-dc-next>{c.next}</a>{:else}{c.next}: use Fix below{/if}.</p>{:else}<p class="dc-next more">Pacto names no next step for this finding: Fix below or Ask an agent shows what can be done.</p>{/if}
   {#if drawEvidence && c.evidence}<Focus spec={c.evidence} fit />{/if}
   {#if f0}<dl class="kvg"><dt>Where</dt><dd>{f0.env || 'an unnamed environment'}</dd>{#if f0.path}<dt>Contract path</dt><dd class="mono">{f0.path}</dd>{/if}{#if f0.by || f0.at}<dt>Observed</dt><dd>{f0.by ? `by ${identity(f0.by)}` : 'by a check that does not name itself'}{#if f0.at}, as of {asOfText(f0.at)}{/if}</dd>{/if}<dt>Check</dt><dd class="dc-code">{human(f0.code)}</dd></dl>{/if}
   <div class="dc-acts">

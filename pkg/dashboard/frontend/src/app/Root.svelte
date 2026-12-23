@@ -4,7 +4,7 @@
   import Frame from './Frame.svelte';
   import RenderView from './RenderView.svelte';
   import { nav } from './ui.svelte.ts';
-  import { route, DRILL } from './router.ts';
+  import { route, DRILL, movedTo, pathOf } from './router.ts';
   import { frame } from './data/frame.svelte.ts';
   import { attention, refreshAttention, att } from './data/attention.svelte.ts';
   import { live } from '../lib/live.svelte.ts';
@@ -17,8 +17,11 @@
   const res = $derived(route(nav.hash));
   // the one attention count: read again on every live tick and every address (Showing rides in it)
   $effect(() => { void live.tick; void nav.hash; if (!gated) void refreshAttention(); });
+  // an old address says where it went (W29 W30, RC24): the notice stays on the page it landed on, until the address changes
+  let moved = $state<{ from: string; to: string } | null>(null);
   $effect(() => {
-    if (res.kind === 'redirect') location.replace(res.to);
+    if (res.kind === 'redirect') { moved = movedTo(nav.hash) ? { from: nav.hash, to: res.to } : null; location.replace(res.to); }
+    else if (moved && pathOf(nav.hash) !== pathOf(moved.to)) moved = null;
   });
   // the platform map's environment names, read once every page can name an environment the way it does (envName, U11);
   // loaded with the entity data, outside the first paint's chunk
@@ -29,9 +32,10 @@
   const drill = $derived(!overview && !!new URLSearchParams(nav.hash.split('?')[1] || '').get('drill'));
 </script>
 
+{#snippet movedNote()}{#if moved}<p class="callout info" role="note" data-moved-from={moved.from}>The address <span class="mono">{moved.from}</span> is an old one, so Pacto opened the page that answers it now. <button type="button" class="linkb" onclick={() => (moved = null)}>Got it</button></p>{/if}{/snippet}
 {#if gated}<SignIn />{:else}
 <Frame version={frame.version} user={frame.user} level={frame.level} attention={frame.unreachable ? null : attention()?.total ?? null} attLabel={attention()?.label ?? ''} attChange={att.change} sources={frame.sources} {overview}>
-  {#snippet home()}{#if overview}<RenderView {res} />{/if}{/snippet}
-  {#snippet children()}{#if !overview}<RenderView {res} />{#if drill}{#await DRILL() then D}<D.default />{/await}{/if}{/if}{/snippet}
+  {#snippet home()}{#if overview}{@render movedNote()}<RenderView {res} />{/if}{/snippet}
+  {#snippet children()}{#if !overview}{@render movedNote()}<RenderView {res} />{#if drill}{#await DRILL() then D}<D.default />{/await}{/if}{/if}{/snippet}
 </Frame>
 {/if}

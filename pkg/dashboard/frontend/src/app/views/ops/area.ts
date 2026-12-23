@@ -38,7 +38,7 @@ async function nearestOf(q: AuditQuery): Promise<{ e: AuditEvent; what: string }
 
 export const pages = [
   page({
-    match: at('metrics', (s) => s === 'runs'), view: ViewRuns,
+    match: at('metrics', (s) => s === 'runs'), view: ViewRuns, values: { metric: METRICS, verdict: METRICS },
     load: async (r) => {
       const p = r.query;
       const window = windowOf(p.get('window'));

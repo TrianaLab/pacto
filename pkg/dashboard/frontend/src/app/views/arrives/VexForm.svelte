@@ -30,7 +30,7 @@
   function start(m: Mode, it?: AffectedItem) { mode = m; svc = it?.service ?? ''; status = m === 'withdraw' ? 'under_investigation' : it?.vex ? snake(it.vex.status) : 'not_affected'; just = it?.vex?.justification || JUST[0]; why = ''; saved = ''; stamp = new Date().toISOString(); }
   function download() {
     const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([doc], { type: 'application/json' })), download: file.slice(4) });
-    a.click(); URL.revokeObjectURL(a.href); saved = file; toast(`Downloaded ${file.slice(4)}: put it in ${target?.service}'s ${file}, then run pacto ci scan`);
+    a.click(); URL.revokeObjectURL(a.href); saved = file; toast(`Downloaded ${file.slice(4)}: put it in ${target?.service}'s ${file}, then scan again from CI`);
   }
 </script>
 

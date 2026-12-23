@@ -33,6 +33,8 @@
   // cluster-member block's schema checks it
   // the name follows each key typed (flow audit C14): the commands below name the cluster as it is typed
   let typed = $state<string | null>(null);
+  // a name that arrives by address (?nm=, ?cl=) replaces the one typed (W05, RC52): the page re-reads its address on every change
+  $effect(() => { void p.get('nm'); void name; typed = null; });
   const nm = $derived((typed ?? (p.get('nm') || name || 'eu-staging')).trim());
   const bad = $derived(!/^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/.test(nm));
   const registry = $derived((CL?.repository || '<registry>/pacto-targets').replace(/\/pacto-targets$/, ''));

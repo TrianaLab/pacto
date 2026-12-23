@@ -9,10 +9,12 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	pathpkg "path"
 	"slices"
 	"strconv"
 	"strings"
 
+	"gopkg.in/yaml.v3"
 	"k8s.io/client-go/dynamic"
 
 	"github.com/trianalab/pacto/v5/internal/producerpkg"
@@ -350,7 +352,13 @@ func (g blockRegistry) Resolve(ctx context.Context, r block.Ref) (block.Block, e
 	if producer.IsRepository(r.Repo) {
 		return g.producer(ctx, r)
 	}
+	if kind, ok := documentKind(r.Repo); ok {
+		return g.document(ctx, r, kind)
+	}
 	b, err := g.pull(ctx, r)
+	if undecodable(err) {
+		return block.Block{}, readFailed(ctx, r.String(), r.String(), err)
+	}
 	if err != nil {
 		return block.Block{}, notFound(err)
 	}
@@ -385,6 +393,71 @@ func (g blockRegistry) producer(ctx context.Context, r block.Ref) (block.Block, 
 		return block.Block{}, fmt.Errorf("%s holds no producer: %w", r, err)
 	}
 	return block.Block{Ref: r, Kind: block.KindProducer, Name: d.Name, Version: d.Version, Files: files}, nil
+}
+
+// documentRepos are the installation repositories whose artifacts are
+// signed declarations of one whole-document kind, never Pacto bundles: the
+// listing (kindLists) and the planners read them with readDeclaration, so
+// pacto block get reads them the same way (unified audit W23).
+var documentRepos = map[string]block.Kind{
+	oci.SettingsRepository: block.KindSettings, oci.LadderRepository: block.KindLadder, oci.GatesRepository: block.KindPolicy,
+	oci.StagesRepository: block.KindStage, oci.PlacementsRepository: block.KindPlacement, oci.AgentAccessRepository: block.KindAgentAccess,
+	oci.CatalogsRepository: block.KindCatalog,
+}
+
+// documentKind is the whole-document kind whose declarations repo holds.
+func documentKind(repo string) (block.Kind, bool) {
+	k, ok := documentRepos[pathpkg.Base(repo)]
+	return k, ok
+}
+
+// document reads the declaration r pins in an installation repository of
+// kind, as the listing and the planner read it: its name is its tag less
+// the -<n> suffix (the kind itself when r names no tag). A declaration that
+// does not decode is BlockUndecodable, never a registry problem.
+func (g blockRegistry) document(ctx context.Context, r block.Ref, kind block.Kind) (block.Block, error) {
+	st := declStore{repo: r.Repo, kind: string(kind)}
+	if kind == block.KindSettings {
+		st.kind = "" // the settings declare no kind (settingsStore)
+	}
+	values, dgst, err := g.s.readDeclaration(ctx, st, cmp.Or(r.Digest, r.Version))
+	if err != nil {
+		return block.Block{}, refusal.New(refusal.BlockUndecodable, r.String(), r.String()+" is not a "+string(kind)+" declaration Pacto can read: "+refusal.Cause(ctx, err)).
+			WithCLI("pacto block list --kind " + string(kind) + " --registry " + pathpkg.Dir(r.Repo)).
+			WithMCP(`pacto_block_list {"kind":"` + string(kind) + `","registry":"` + pathpkg.Dir(r.Repo) + `"}`)
+	}
+	if values == nil {
+		return block.Block{}, fmt.Errorf("%w: %s holds no %s declaration", block.ErrNotFound, r, kind)
+	}
+	name := string(kind)
+	if i := strings.LastIndex(r.Version, "-"); i > 0 {
+		name = r.Version[:i]
+	}
+	doc, _ := yaml.Marshal(values) // decoded values always marshal
+	return block.Block{Ref: block.Ref{Repo: r.Repo, Version: r.Version, Digest: cmp.Or(r.Digest, dgst)}, Kind: kind, Name: name, Version: r.Version,
+		Files: map[string][]byte{string(kind) + ".yaml": doc}}, nil
+}
+
+// undecodable is whether err says the registry served an artifact that
+// does not decode as a Pacto bundle.
+func undecodable(err error) bool {
+	bad := (*oci.InvalidBundleError)(nil)
+	return errors.As(err, &bad)
+}
+
+// readFailed is the one refusal of a read of at, at path, that failed with
+// err (unified audit W23): an artifact the registry served that does not
+// decode is BlockUndecodable, naming what it is, never a registry or
+// credentials problem; anything else is RegistryUnreadable.
+func readFailed(ctx context.Context, path, at string, err error) *refusal.Refusal {
+	registry := ""
+	if repo := block.ParseRef(at).Repo; strings.Contains(repo, "/") {
+		registry = pathpkg.Dir(repo)
+	}
+	if bad := (*oci.InvalidBundleError)(nil); errors.As(err, &bad) {
+		return refusal.New(refusal.BlockUndecodable, path, at+" is no Pacto bundle: "+refusal.Cause(ctx, bad.Err)).AtRegistry(registry)
+	}
+	return refusal.New(refusal.RegistryUnreadable, path, "reading "+at+": "+refusal.Cause(ctx, err)).AtRegistry(registry)
 }
 
 // notFound is err wrapping block.ErrNotFound when the registry answered

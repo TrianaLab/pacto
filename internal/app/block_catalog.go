@@ -627,7 +627,7 @@ func (pl catalogPlanner) publishEntry(ctx context.Context, d catalogDraft, e cat
 	}
 	b, err := pl.s.env().publishRegistry().Pull(ctx, target+"@"+digest)
 	if err != nil {
-		return done, refusal.New(refusal.RegistryUnreadable, target, "reading "+target+"@"+digest+" back: "+err.Error())
+		return done, readFailed(ctx, target, target+"@"+digest+" (read back)", err)
 	}
 	done.Index = pl.s.keepIndexEntry(ctx, b, target+":"+e.Version, digest, orgindex.Publisher{}, "")
 	return done, nil
@@ -703,7 +703,7 @@ func (pl catalogPlanner) rewriteRefs(ctx context.Context, d catalogDraft, e cata
 	reg := pl.s.env().publishRegistry()
 	b, err := reg.Pull(ctx, e.Ref)
 	if err != nil {
-		return "", refusal.New(refusal.RegistryUnreadable, e.Ref, "reading "+e.Ref+": "+err.Error())
+		return "", readFailed(ctx, e.Ref, e.Ref, err)
 	}
 	producers, _ := fs.ReadFile(b.FS, producer.OfferingFile)
 	to := map[string]string{}

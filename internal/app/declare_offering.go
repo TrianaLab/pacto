@@ -115,7 +115,7 @@ func (pl *declarePlanner) contribution(ctx context.Context) (*contract.Bundle, e
 	}
 	b, err := pl.reg.Pull(ctx, repo+"@"+digest)
 	if err != nil {
-		return nil, refusal.New(refusal.RegistryUnreadable, "--from", "reading "+repo+"@"+digest+": "+err.Error())
+		return nil, readFailed(ctx, "--from", repo+"@"+digest, err)
 	}
 	rec, err := contract.ReadInferredRecord(b.FS)
 	if why := contract.ContributionRefusal(b, rec); err != nil || why != "" {

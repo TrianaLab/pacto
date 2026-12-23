@@ -415,3 +415,35 @@ func TestLadderFollowers(t *testing.T) {
 		t.Fatalf("a label rule and a hidden service: %v", got)
 	}
 }
+
+// TestEveryMapReferenceResolves (unified audit W26, RC55): every reference
+// a platform map change adds, of every kind and field PlatformMap.References
+// yields (an environment's offering, an interface's serving offering, a
+// gate on a ladder step), that the registry publishes none of is refused at
+// its own path, so a new reference field cannot skip the resolver.
+func TestEveryMapReferenceResolves(t *testing.T) {
+	e := newCreateEnv(t, nil)
+	installed := block.PlatformMap{Environments: []block.MapEnvironment{{Name: "dev"}, {Name: "prod"}}, Ladders: []block.MapLadder{{Name: "l", Path: []string{"dev", "prod"}}}}
+	next := block.PlatformMap{Environments: []block.MapEnvironment{{Name: "dev", Offerings: []string{"no-offering"}, Interfaces: map[string]string{"kv": "no-server"}}, {Name: "prod"}},
+		Ladders: []block.MapLadder{{Name: "l", Path: []string{"dev", "prod"}, Gates: map[string][]string{"dev>prod": {"no-gate"}}}}}
+	none := func(context.Context, block.Kind, block.Ref) ([]block.Use, error) { return nil, nil }
+	pl := ladderPlanner{documentPlanner{block.KindLadder}, none, e.svc}
+	ctx := WithBlockCaller(t.Context(), BlockCaller{Map: &installed, Gates: map[string]string{"release": "approval"}, Declare: DeclareRequest{Store: e.svc.store(DeclareRequest{})}})
+	p, err := pl.Plan(ctx, block.Change{Kind: block.KindLadder, Name: "acme", Registry: e.host + "/acme", Edit: &block.Edit{Values: next.Values()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	adds, _ := block.ReferenceChanges(installed, next)
+	kinds := map[block.Kind]bool{}
+	for _, a := range adds {
+		kinds[a.Kind] = true
+		if !slices.ContainsFunc(p.Refusals, func(r refusal.Refusal) bool {
+			return strings.HasPrefix(r.Path, a.At) && strings.Contains(r.Message, a.Name)
+		}) {
+			t.Errorf("the unpublished %s %s at %s is not refused: %+v", a.Kind, a.Name, a.At, p.Refusals)
+		}
+	}
+	if len(adds) != 3 || !kinds[block.KindOffering] || !kinds[block.KindPolicy] {
+		t.Fatalf("the map exercises every reference field: %+v", adds)
+	}
+}

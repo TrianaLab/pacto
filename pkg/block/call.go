@@ -206,6 +206,10 @@ func setDotted(m map[string]any, path string, v any) {
 	m[head] = next
 }
 
+// ShellQuote is s as one POSIX shell word, as every next step quotes a
+// value.
+func ShellQuote(s string) string { return shellQuote(s) }
+
 // shellQuote is s as one POSIX shell word.
 func shellQuote(s string) string {
 	if s != "" && !strings.ContainsAny(s, " \t\n'\"\\$`!*?[]{}()<>|&;#~") {

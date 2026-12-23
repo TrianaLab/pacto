@@ -1,4 +1,4 @@
-import { CI_STEP } from '../../kit/vocab.ts';
+import { CI_STEP_SAID } from '../../kit/vocab.ts';
 import { session } from '../../../lib/session.svelte.ts';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
@@ -431,7 +431,7 @@ describe('the arrives-with routes (M10)', () => {
     expect(repo).toContain('href="#/settings?q=dashboard.badges"');
     expect(repo).not.toContain('shown in the README');
     // the CI step is one instruction shared with Home, and CI publisher trust is linked by its own name (P12)
-    expect(repo).toContain(CI_STEP);
+    expect(repo).toContain(CI_STEP_SAID); expect(repo).not.toMatch(/<p[^>]*>[^<]*pacto ci init/);
     expect(repo).toContain('href="#/sources/connect?kind=ci&amp;step=2"');
     expect(repo).toContain('&lt;b&gt;x&lt;/b&gt;');
     expect(repo).not.toContain('data-arrives');

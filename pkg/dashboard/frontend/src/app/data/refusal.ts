@@ -66,15 +66,22 @@ const clean = (m: string, code: string) => m
   .replace(/^\s*[:\-–]\s*/, '').replace(/\s+([.,;:])/g, '$1').replace(/\s{2,}/g, ' ');
 // a sentence that starts with a name (a host, a service: argo.internal, payments-api) keeps its case
 const sentence = (s: string) => { const t = s.trim(); return t ? (/^\S*[.\-/:]\S/.test(t) ? t[0] : t[0].toUpperCase()) + t.slice(1) + (/[.!?]$/.test(t) ? '' : '.') : ''; };
-export function refusalSaid(r: RefusalLike): Said {
+export function refusalSaid(r0: RefusalLike): Said {
+  let r = r0;
   const code = r.code ?? '';
   const hit = WORDS.find(([re]) => re.test(code));
-  const msg = sentence(clean(r.message ?? '', code));
+  // W28 RC22: a command the server's message names ("run pacto cluster list") moves behind Code, never into the sentence
+  const cmd = (r.message ?? '').match(/[,;:]?\s*(?:then\s+)?(?:run|with|use|try)\s+`?(pacto\s[^.;`]+)`?/i);
+  if (cmd) r = { ...r, message: (r.message ?? '').replace(cmd[0], ''), cli: r.cli || cmd[1].replace(/\s+(?:to|so|and|for)\s.*$/, '').trim() };
+  // any other command the message names reads as the CLI, its exact form behind Code (W28)
+  const msg = sentence(clean((r.message ?? '').replace(/`?pacto (?:block (?:plan|publish|list|get|preview|starter|drafts|test)|cluster [a-z]+|ci(?: [a-z]+)?|publish|delivery [a-z]+|fleet [a-z]+|mcp|migrate|init|validate|verify)\b`?/g, 'the CLI'), code));
   if (!hit && (!code || NO_REFUSAL.test(code)) && (!msg || /^(TypeError: )?(Failed to fetch|NetworkError|Load failed)/i.test(r.message ?? ''))) return { cause: NO_ANSWER + '.', next: { text: 'Try again in a moment' } };
   const cause = hit?.[1] ?? (msg || (code ? sentence(words(code)) : NO_ANSWER + '.'));
   // a code the table does not name: its own command when it names one, else correct it and try again
   // V24 RC22: the next step is one a person takes here; a command the refusal names stays behind Code (kit/Refusal)
-  const next = hit?.[2](r) ?? { text: 'Correct it and try again', ...(r.cli ? { cli: r.cli } : {}) };
+  // W28: the default next step names its target: the field, else the service's page, else what the cause names
+  const fallback: Next = r.path ? { text: `Correct ${words(r.path.split('.').pop()!)}, then try again` } : svcOf(r.subject) ? { text: `Open ${svcOf(r.subject)} and correct what the cause names`, href: svcHref(r) } : { text: 'Change what the cause names, then try again' };
+  const next = hit?.[2](r) ?? { ...fallback, ...(r.cli ? { cli: r.cli } : {}) };
   // the server's own message adds the detail a cause from the table leaves out (which host, which field), once
   const detail = hit && msg && msg.toLowerCase() !== cause.toLowerCase() && /[a-z]{3}/.test(msg) ? ` ${msg}` : '';
   const allowed = r.allowed?.length ? ` Allowed: ${r.allowed.length > 1 ? `${r.allowed.slice(0, -1).join(', ')} and ${r.allowed.at(-1)}` : r.allowed[0]}.` : '';

@@ -368,8 +368,9 @@ export function installPalette(wait = 200) {
       let failed = false;
       try {
         // a restore search names its service besides the verb: "restore payments-webhooks" looks for payments-webhooks
-        const [{ asksRestore, restoreTarget, svcCommands, offCommands }] = await Promise.all([palMod(), base]);
-        const restore = asksRestore(s), ft = restore ? restoreTarget(s) : s;
+        const [{ asksRestore, searchWords, svcCommands, offCommands }] = await Promise.all([palMod(), base]);
+        // the words that name an object (W20): never the verb or the kind word typed beside it
+        const restore = asksRestore(s), ft = searchWords(s);
         const [raw, stages, advs, places] = s.length < 2 ? [[], [], [], []] : await Promise.all([ft.length < 2 ? [] : api.fleetEntities({ text: ft, kinds: ['service', 'external', 'owner', 'domain', 'offering', 'interface', 'adapter'], limit: 40 }).then((r) => r.entities ?? []).catch(() => { failed = true; return []; }), stageItems(s), advisoryItems(s), placeItems(s)]);
         const ents = raw.map(paletteItem);
         // the service page you are on, and each service the search names, bring their commands (Change, Add a database, …)

@@ -454,7 +454,7 @@ func newFleetSearchCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			f, err := searchFilterFromCmd(cmd, optionalArg(args))
+			f, err := searchFilterFromCmd(cmd, templateText(cmd, optionalArg(args)))
 			if err != nil {
 				return err
 			}
