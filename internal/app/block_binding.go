@@ -76,9 +76,28 @@ func bindingPersonWhy(d bindingDraft) string {
 	was, _ := producer.ParseBinding(d.old)                          //nolint:errcheck // an unread old binding binds nothing
 	now, _ := producer.ParseBinding(d.files[producer.OfferingFile]) //nolint:errcheck // person parsed it
 	if changed := block.BindingScopeChanges(was, now, nil); d.old != nil && len(changed) > 0 {
-		return "the binding changes what " + strings.Join(changed, ", ") + " binds (default is every environment that overrides nothing)"
+		return "the binding changes " + strings.Join(bindingScopeWords(changed, was, now), ", ")
 	}
 	return "the binding adds an adapter target the offering never wrote"
+}
+
+// bindingScopeWords says each scope BindingScopeChanges names in words:
+// the default, an environment by name, or the cloud accounts with their
+// before and after (unified audit R7-33: an allowedAccounts change never
+// reads as a change of the default).
+func bindingScopeWords(changed []string, was, now producer.Binding) []string {
+	out := make([]string, len(changed))
+	for i, c := range changed {
+		switch c {
+		case "default":
+			out[i] = "what the default binds (every environment that overrides nothing)"
+		case "allowedAccounts":
+			out[i] = "the cloud accounts its claims may reach (allowedAccounts " + cmp.Or(strings.Join(was.AllowedAccounts, ", "), "any") + " -> " + cmp.Or(strings.Join(now.AllowedAccounts, ", "), "any") + ")"
+		default:
+			out[i] = "what environment " + c + " binds"
+		}
+	}
+	return out
 }
 
 // Publish writes the binding p planned, signed by the caller, when it still

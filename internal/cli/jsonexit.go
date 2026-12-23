@@ -29,6 +29,10 @@ func Execute(ctx context.Context, root *cobra.Command, args []string) error {
 		// the caller's own call corrected (unified audit R5-35, RC18)
 		if cmd, _, ferr := root.Find(args); ferr == nil {
 			_ = r.ForCommand(args, func(flag string) bool { return cmd.Flags().Lookup(flag) != nil })
+			// the registry the caller passed fills every next step's registry placeholder, as MCP's sameCall does (R7-33)
+			if f := cmd.Flags().Lookup("registry"); f != nil && f.Changed && f.Value.String() != "" {
+				_ = r.AtRegistry(f.Value.String())
+			}
 		}
 	}
 	if err != nil && out.n == 0 && wantsJSON(args) {

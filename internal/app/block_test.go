@@ -988,6 +988,11 @@ func TestServiceScratchStartFromFolder(t *testing.T) {
 	if _, err := k.PlanChange(t.Context(), c); err == nil {
 		t.Fatal("a file planned as a folder")
 	}
+	// R7-33: a folder that is not there is refused, never scaffolded silently
+	c.Start.Scratch.Dir = dir + "/missing"
+	if _, err := k.PlanChange(t.Context(), c); refusalOf(t, err).Code != refusal.ArgumentInvalid || !strings.Contains(refusalOf(t, err).Message, "no folder") {
+		t.Fatalf("a missing folder: %v", err)
+	}
 }
 
 // TestBlockRegistryListRefusesWhatItCannotRead: a listing with no registry

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"os"
 	"strconv"
 
 	"gopkg.in/yaml.v3"
@@ -191,6 +192,10 @@ func draftScratch(ctx context.Context, s *Service, c block.Change) (block.Plan, 
 			return block.Plan{}, err
 		}
 		return blankContract(c)
+	}
+	if st, err := os.Stat(dir); err != nil || !st.IsDir() { // never scaffold a folder that is not there (unified audit R7-33)
+		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "start.scratch.dir", "no folder "+dir+": scratch:<folder> reads an existing service folder; "+
+			"pass --start scratch alone for a blank contract")
 	}
 	r, err := s.Init(ctx, InitOptions{Dir: dir, Name: c.Name, Owner: c.Owner, Registry: c.Registry, Plan: true})
 	if err != nil {

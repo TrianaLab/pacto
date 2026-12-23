@@ -442,3 +442,13 @@ func TestDeclaresNoEnvironmentUnread(t *testing.T) {
 		t.Fatal("an unread consumer declares an environment")
 	}
 }
+
+// TestBindingScopeWords (R7-33): an allowedAccounts change reads as the
+// accounts it changes, with before and after, never as the default.
+func TestBindingScopeWords(t *testing.T) {
+	got := bindingScopeWords([]string{"default", "prod", "allowedAccounts"},
+		producer.Binding{AllowedAccounts: []string{"111"}}, producer.Binding{AllowedAccounts: []string{"111", "222"}})
+	if !strings.Contains(got[0], "default") || got[1] != "what environment prod binds" || got[2] != "the cloud accounts its claims may reach (allowedAccounts 111 -> 111, 222)" {
+		t.Fatalf("%q", got)
+	}
+}
