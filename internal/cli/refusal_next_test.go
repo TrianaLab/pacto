@@ -163,3 +163,39 @@ func TestAgentPersonCommandsExist(t *testing.T) {
 		}
 	}
 }
+
+// TestRuleCommandsExist (R7-34, RC19): every pacto command an agent rule of
+// pkg/block/rules.go names exists with every flag it passes, and a preview
+// is ended with the command that ends it (block preview --discard), never
+// with delivery approve.
+func TestRuleCommandsExist(t *testing.T) {
+	root := cli.NewRootCommand(app.NewService(nil, nil), cli.VersionInfo{Version: "test"})
+	f, err := parser.ParseFile(token.NewFileSet(), "../../pkg/block/rules.go", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	ast.Inspect(f, func(node ast.Node) bool {
+		vs, ok := node.(*ast.ValueSpec)
+		if !ok || len(vs.Names) != 1 || !strings.HasPrefix(vs.Names[0].Name, "Rule") || len(vs.Values) != 1 {
+			return true
+		}
+		n++
+		for _, m := range nextCommand.FindAllString(literals(vs.Values[0]), -1) {
+			for _, cmdText := range regexp.MustCompile(` (?:then|or|and) `).Split(m, -1) {
+				if strings.HasPrefix(cmdText, "pacto ") && !strings.HasPrefix(cmdText, "pacto_") {
+					if msg := checkNextCommand(root, cmdText); msg != "" {
+						t.Errorf("%s: %q: %s", vs.Names[0].Name, cmdText, msg)
+					}
+				}
+			}
+		}
+		return true
+	})
+	if n < 5 {
+		t.Fatalf("read %d rules: the parse missed rules.go", n)
+	}
+	if strings.Contains(block.RulePreview, "delivery approve") || !strings.Contains(block.RulePreview, "pacto block preview --discard") {
+		t.Fatalf("a preview ends with block preview --discard: %s", block.RulePreview)
+	}
+}

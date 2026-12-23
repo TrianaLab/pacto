@@ -21,7 +21,7 @@ const (
 		"starts when the person accepts it. A plan with needsPerson codes refuses a preview. Read it with pacto fleet get --environment " +
 		"preview-<id>, or pacto_fleet_get environment (pacto mcp --fleet only; else ask the person): it is ready when every box reads ready. " +
 		"A preview never moves the head, so afterwards publish the intent_digest of the plan you previewed, then discard the preview " +
-		"(pacto delivery approve, by a person) or let its ttl end it."
+		"(a person runs pacto block preview --discard <the refs it published>; an agent's pacto_block_publish discard_preview is a draft the person accepts) or let its ttl end it."
 
 	// RuleTwoPeople is the two-person rule every agent write follows.
 	RuleTwoPeople = "The two-person rule, to tell the person up front: you write a draft and the person named on_behalf_of accepts it with their " +

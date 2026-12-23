@@ -251,13 +251,23 @@ func isCode(err error, code refusal.Code) bool {
 // r11, lane agent), and -o json answers the plan document.
 func planNamesPreviewAndJSON(t *testing.T, w *blockWorld) {
 	t.Helper()
-	if out, _, err := w.run(t, "plan", "service/pg", "--start", "scratch"); err != nil || !strings.HasSuffix(out, "or try it first in a temporary environment: save this plan with -o json as plan.json and run pacto block preview --plan plan.json --values '"+block.PreviewValuesJSON+"'\n  an agent runs pacto block preview --draft --sign-key <agent key> --plan plan.json --values '"+block.PreviewValuesJSON+"'\n") {
+	if out, _, err := w.run(t, "plan", "service/pg", "--start", "scratch"); err != nil || !strings.HasSuffix(out, "or try it first in a temporary environment: run pacto block preview --plan plan.json --values '"+block.PreviewValuesJSON+"'\n  an agent runs pacto block preview --draft --sign-key <agent key> --plan plan.json --values '"+block.PreviewValuesJSON+"'\n") {
 		t.Fatalf("%v %q", err, out)
 	}
 	out, _, err := w.run(t, "plan", "offering/pg", "--start", "inferred:r/x:1", "-o", "json")
 	var v app.BlockPlanDoc
 	if err != nil || json.Unmarshal([]byte(out), &v) != nil || v.Declarations != "service:\n  name: pg\n" || v.IntentDigest != "sha256:i" || v.Change.Start.Inferred == nil {
 		t.Fatalf("%v %s", err, out)
+	}
+	// R7-33: the footer says to save the plan with --out plan.json, so --out writes the very document -o json prints
+	file := filepath.Join(t.TempDir(), "plan.json")
+	if _, _, err := w.run(t, "plan", "offering/pg", "--start", "inferred:r/x:1", "--out", file); err != nil {
+		t.Fatal(err)
+	}
+	saved, _ := os.ReadFile(file)
+	var s app.BlockPlanDoc
+	if json.Unmarshal(saved, &s) != nil || s.IntentDigest != v.IntentDigest || s.Declarations != v.Declarations {
+		t.Fatalf("--out wrote %s", saved)
 	}
 }
 
@@ -273,7 +283,7 @@ func TestBlockCLIPlanMatchesKernel(t *testing.T) {
 		t.Fatalf("%+v", c)
 	}
 	out, _, err = w.run(t, "plan", "offering/pg", "--start", "inferred:r/x:1")
-	if err != nil || out != "plan: offering pg\nservice:\n  name: pg\nintent: sha256:i\nnothing was written: a person runs pacto block publish with the same arguments and --intent sha256:i\n  an agent adds --draft --sign-key <agent key>, which writes a draft the person accepts\n" {
+	if err != nil || out != "plan: offering pg\nservice:\n  name: pg\nintent: sha256:i\nnothing was written: save the plan with --out plan.json (the same arguments), then a person runs pacto block publish --plan plan.json\n  an agent runs pacto block publish --draft --sign-key <agent key> --plan plan.json, which writes a draft the person accepts\n" {
 		t.Fatalf("%v %q", err, out)
 	}
 	planNamesPreviewAndJSON(t, w)

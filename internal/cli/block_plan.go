@@ -742,7 +742,7 @@ block get --detail schema --path does.
 			if dp := bc.Seen.DeclarePlan; err == nil && bc.Declare.PR && dp != nil {
 				err = (&exportPR{d: d, req: bc.Declare, gitHost: bc.Declare.GitHost}).resolve(cmd.Context(), dp)
 			}
-			return a.adopt.write(cmd, p, printBlockPlan(cmd, v, a.output, p, bc.Seen, err))
+			return a.adopt.write(cmd, p, bc.Seen, printBlockPlan(cmd, v, a.output, p, bc.Seen, err))
 		},
 	}
 	a.register(cmd.Flags())
@@ -842,10 +842,11 @@ func printBlockPlan(cmd *cobra.Command, v *viper.Viper, output string, p block.P
 // agent, and a plan only a person publishes ends handing it to a person
 // (unified audit R6-17).
 func printPlanNext(w io.Writer, p block.Plan) {
-	_, _ = fmt.Fprintf(w, "nothing was written: a person runs pacto block publish with the same arguments and --intent %s\n", p.IntentDigest)
-	_, _ = fmt.Fprintf(w, "  an agent adds %s, which writes a draft the person accepts\n", refusal.AgentDraftFlags)
-	for _, s := range app.BlockPlanNext(p)[1:] {
-		_, _ = fmt.Fprintf(w, "or try it first in a temporary environment: save this plan with -o json as plan.json and run %s\n", s.Command)
+	steps := app.BlockPlanNext(p)
+	_, _ = fmt.Fprintf(w, "nothing was written: save the plan with --out plan.json (the same arguments), then a person runs %s\n", steps[0].Command)
+	_, _ = fmt.Fprintf(w, "  an agent runs %s, which writes a draft the person accepts\n", steps[0].Agent)
+	for _, s := range steps[1:] {
+		_, _ = fmt.Fprintf(w, "or try it first in a temporary environment: run %s\n", s.Command)
 		_, _ = fmt.Fprintf(w, "  an agent runs %s\n", s.Agent)
 	}
 	if len(p.NeedsPerson) > 0 {

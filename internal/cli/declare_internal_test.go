@@ -67,8 +67,8 @@ func TestDeclareCommandPlansWithoutYes(t *testing.T) {
 	var got app.DeclareRequest
 	out, _, err := runRoot(t, declareDeps(t, &got, declarePlanFixture(), nil, nil), nil, "block", "plan", "service", "--start", "workload:billing/invoices", "--dir", "drafts/invoices",
 		"--accept", "ledger", "--accept", "audit", "--namespace", "billing", "--max-items", "50", "--call-window", "2h")
-	want := planText + "nothing was written: a person runs pacto block publish with the same arguments and --intent " + declareIntent + "\n  an agent adds --draft --sign-key <agent key>, which writes a draft the person accepts\n" +
-		"or try it first in a temporary environment: save this plan with -o json as plan.json and run pacto block preview --plan plan.json --values '" + block.PreviewValuesJSON + "'\n" +
+	want := planText + "nothing was written: save the plan with --out plan.json (the same arguments), then a person runs pacto block publish --plan plan.json\n  an agent runs pacto block publish --draft --sign-key <agent key> --plan plan.json, which writes a draft the person accepts\n" +
+		"or try it first in a temporary environment: run pacto block preview --plan plan.json --values '" + block.PreviewValuesJSON + "'\n" +
 		"  an agent runs pacto block preview --draft --sign-key <agent key> --plan plan.json --values '" + block.PreviewValuesJSON + "'\n"
 	if err != nil || out != want {
 		t.Fatalf("%v\n%s", err, out)
@@ -268,7 +268,7 @@ func TestDeclareCommandFromDraftPlanOnly(t *testing.T) {
 	p.Unbacked, p.UnbackedUnchecked = []string{"service.owner team"}, ""
 	out, _, err := runRoot(t, declareDeps(t, &got, p, nil, nil), nil, "block", "plan", "service", "--start", "workload:invoices", "--from-draft", "draft-3")
 	if err != nil || got.FromDraft != "draft-3" || !strings.Contains(out, "\nnot backed by the cluster read or the baseline: service.owner team\n") ||
-		strings.Count(out, "not backed") != 1 || !strings.Contains(out, "--intent "+declareIntent) {
+		strings.Count(out, "not backed") != 1 || !strings.Contains(out, "intent: "+declareIntent) {
 		t.Fatalf("%v %+v\n%s", err, got, out)
 	}
 	p.Unbacked, p.UnbackedUnchecked = nil, "disk full"

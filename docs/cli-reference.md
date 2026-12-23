@@ -626,13 +626,14 @@ it. A plan with needsPerson codes refuses a preview. Read it with pacto
 fleet get --environment preview-&lt;id&gt;, or pacto_fleet_get environment (pacto
 mcp --fleet only; else ask the person): it is ready when every box reads
 ready. A preview never moves the head, so afterwards publish the
-intent_digest of the plan you previewed, then discard the preview (pacto
-delivery approve, by a person) or let its ttl end it. The default
-environment offering is vcluster: its values take class (vcluster-small or
-vcluster-standard, with no default) and kubernetesVersion (default 1.36),
-such as {class: vcluster-small}; it takes no target. Use vcluster-small
-unless the person asks for more. pacto block get &lt;offering&gt; --detail
-input_schema lists its parameters.
+intent_digest of the plan you previewed, then discard the preview (a person
+runs pacto block preview --discard <the refs it published>; an agent's
+pacto_block_publish discard_preview is a draft the person accepts) or let
+its ttl end it. The default environment offering is vcluster: its values
+take class (vcluster-small or vcluster-standard, with no default) and
+kubernetesVersion (default 1.36), such as {class: vcluster-small}; it takes
+no target. Use vcluster-small unless the person asks for more. pacto block
+get &lt;offering&gt; --detail input_schema lists its parameters.
 
 Name and registry: for kind service the name is the service's bundle
 repository (service/oci://host/path), its name under --registry
@@ -774,7 +775,7 @@ pacto block plan <kind>[/<name>] [flags]
       --oidc-client-id string               OpenID Connect client of the Sigstore login (default "sigstore")
       --oidc-issuer-url string              OpenID Connect issuer of the Sigstore login (default "https://oauth2.sigstore.dev/auth")
       --orphan[=true|false]                 with settings, confirm that lowering profile leaves what Pacto still manages, or could not list, to its GitOps tool unmanaged instead of handing it over first; the plan lists it and only a person publishes it
-      --out string                          with adoption/<name>: write the annotation patch the operator applies to this local file
+      --out string                          write the plan as JSON to this local file, the plan.json pacto block publish --plan reads; with adoption/<name>, the annotation patch the operator applies
   -o, --output string                       output: text, yaml (the declarations alone), json, or patch (with adoption/<name>: the annotation patch the operator applies) (default "text")
       --overlay string                      with import:, a JSON Schema file that narrows the imported block's parameters; it may only refuse more
       --owner string                        the team that owns the block; required on an offering's first acceptance and on a claim
@@ -856,13 +857,14 @@ it. A plan with needsPerson codes refuses a preview. Read it with pacto
 fleet get --environment preview-&lt;id&gt;, or pacto_fleet_get environment (pacto
 mcp --fleet only; else ask the person): it is ready when every box reads
 ready. A preview never moves the head, so afterwards publish the
-intent_digest of the plan you previewed, then discard the preview (pacto
-delivery approve, by a person) or let its ttl end it. The default
-environment offering is vcluster: its values take class (vcluster-small or
-vcluster-standard, with no default) and kubernetesVersion (default 1.36),
-such as {class: vcluster-small}; it takes no target. Use vcluster-small
-unless the person asks for more. pacto block get &lt;offering&gt; --detail
-input_schema lists its parameters.
+intent_digest of the plan you previewed, then discard the preview (a person
+runs pacto block preview --discard <the refs it published>; an agent's
+pacto_block_publish discard_preview is a draft the person accepts) or let
+its ttl end it. The default environment offering is vcluster: its values
+take class (vcluster-small or vcluster-standard, with no default) and
+kubernetesVersion (default 1.36), such as {class: vcluster-small}; it takes
+no target. Use vcluster-small unless the person asks for more. pacto block
+get &lt;offering&gt; --detail input_schema lists its parameters.
 
 Name and registry: for kind service the name is the service's bundle
 repository (service/oci://host/path), its name under --registry
