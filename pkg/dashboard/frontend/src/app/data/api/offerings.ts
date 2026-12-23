@@ -254,9 +254,11 @@ export const offeringOwner = (o: Pick<Off, 'owner' | 'prov'>): string => (o.prov
 export const offeringDecides = (o: Pick<Off, 'owner' | 'prov'>): string => (o.owner && o.prov !== 'inferred' ? '' : 'the platform team owns the catalog until one owner is agreed');
 export const teamOf = (o: Pick<Off, 'owner' | 'owners'>) => (o.owners?.length ? `teams ${andList(o.owners)}` : `team ${o.owner || PLATFORM}`);
 export async function requestStatus(name: string, svc: string): Promise<RequestStatus | null> {
-  const o = await offering(name).catch(() => null);
+  // R5-13 (RC60): only an answer that names no such offering is "not found" (null); a read that failed throws, so the page
+  // says it could not load and offers Try again instead of "may have been removed"
+  const o = await offering(name);
   if (!o) return null;
-  const d = await Promise.resolve().then(() => api.fleetEntityDetail('offering', o.key)).catch(() => null);
+  const d = await Promise.resolve().then(() => api.fleetEntityDetail('offering', o.key)).catch((e: { status?: number }) => { if (e?.status === 404) return null; throw e; });
   if (d?.entity.kind !== 'offering') return null;
   const use = ((d as OfferingEntityDetail).offering.consumers?.items ?? []).filter((u) => u.consumer.label === svc);
   return { uses: use.length > 0, provisioning: use.flatMap((u) => u.provisioning ?? []), owner: teamOf(o) };

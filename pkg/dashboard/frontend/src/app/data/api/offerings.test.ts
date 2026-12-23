@@ -298,3 +298,17 @@ itR('runsInEnvs counts named environments only and says the rest is partial', ()
   exR(runsInEnvs([{ environment: 'prod', state: 'available' }, { environment: 'test', state: 'unavailable' }])).toEqual({ envs: ['prod'], partial: false, unnamed: 0 });
   exR(runsInEnvs(null)).toEqual({ envs: [], partial: false, unnamed: 0 });
 });
+
+// R5-13 (RC60): a request's status read that failed throws (the page says could not load, Try again); only an answer that
+// names no such offering is not found
+describe('a request status read', () => {
+  beforeEach(() => { resetCore(); for (const f of [entities, detail, audit, providers, doc]) f.mockReset(); });
+  it('fails as a failure, never as not found', async () => {
+    const { requestStatus } = await import('./offerings.ts');
+    entities.mockRejectedValue(new Error('down'));
+    await expect(requestStatus('cache', 'orders')).rejects.toThrow('down');
+    resetCore();
+    entities.mockResolvedValue(list([]));
+    expect(await requestStatus('cache', 'orders')).toBeNull();
+  });
+});
