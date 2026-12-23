@@ -390,14 +390,14 @@ describe('the arrives-with routes (M10)', () => {
     const n = b.querySelector<HTMLInputElement>('[data-skey="replicaCount"] input[type=number]')!;
     n.value = '3'; n.dispatchEvent(new Event('change', { bubbles: true })); flushSync();
     expect(b.querySelector('#set-pend')!.textContent).toContain('replicaCount: 2 → 3');
-    (b.querySelector('#set-pend .btn.primary') as HTMLButtonElement).click();
-    await vi.waitFor(() => expect(b.querySelector('#pv-h')).not.toBeNull());
+    // R5-04 (RC50): the one Review and publish (ChangeFlow), then the result named from the planned change
+    (b.querySelector('#set-pend [data-cf-review]') as HTMLButtonElement).click();
+    await vi.waitFor(() => expect(b.querySelector('#set-pend [data-cf-publish]')?.getAttribute('aria-busy')).toBeNull());
     expect(api.blockPlan).toHaveBeenCalledWith({ kind: 'settings', values: { profile: 'platform', scope: 'cluster', replicaCount: 3 } });
-    [...b.querySelectorAll<HTMLButtonElement>('#set-pend button')].find((x) => x.textContent === 'Apply the change')!.click(); flushSync();
-    [...b.querySelectorAll<HTMLButtonElement>('#set-pend button')].find((x) => x.textContent === 'Confirm and publish')!.click();
-    await vi.waitFor(() => expect(b.querySelector('[role=status].callout')?.textContent).toContain('settings-3'));
+    expect(b.querySelector('#set-pend .cf-sents')!.textContent).toContain('replicaCount: 2 → 3');
+    (b.querySelector('#set-pend [data-cf-publish]') as HTMLButtonElement).click();
+    await vi.waitFor(() => expect(b.querySelector('#set-pend [data-cf-result]')?.getAttribute('data-cf-result')).toBe('Published'));
     expect(api.blockPublish).toHaveBeenCalledWith({ kind: 'settings', values: { profile: 'platform', scope: 'cluster', replicaCount: 3 }, intentDigest: 'sha256:i' });
-    expect(b.querySelector('#set-pend')).toBeNull();
     // Roll back to an earlier version: its whole document is the change; it opens the settings-rollback confirm, which
     // plans that version (installSettingsActs)
     expect([...b.querySelectorAll<HTMLButtonElement>('details[data-sg="history"] button')].find((x) => x.textContent === 'Roll back to version 1')!.dataset.act).toBe('settings-rollback:1');
@@ -707,17 +707,18 @@ describe('the arrives-with routes (M10)', () => {
     unmount(app);
   });
 
-  it('declares what Pacto inferred in the one Declare dialog, never the four steps (M15l services P3)', () => {
-    // a found offering is declared on its Build page (U42); a found template from the create flow's Found pick
+  // R5-04 (RC50): a template Pacto found is picked like any other start: the same four steps and the one Review and
+  // publish, never a Declare modal of its own that closes with no result
+  it('picks a template Pacto found into the four steps, with no Declare dialog of its own (R5-04)', () => {
     for (const [goal, id, kind] of [['golden-path', 'springboot', 'golden path']]) {
       (sessionStorage.clear(), localStorage.clear()); ui.dialog = null;
       const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at(`#/build/new?goal=${goal}&step=1`), cat: CAT, releases: [], teams: ['payments'] } });
       flushSync();
-      expect(document.body.querySelector(`[data-cfquick="found|${id}"]`), `${kind}: no publish beside the dialog`).toBeNull();
+      expect(document.body.querySelector(`[data-cfquick="found|${id}"]`), `${kind}: no publish beside the steps`).toBeNull();
       (document.body.querySelector(`[data-cfpick="found|${id}"]`) as HTMLButtonElement).click();
       flushSync();
-      expect(ui.dialog, kind).toMatchObject({ kind: 'custom', label: `Declare ${id}` });
-      expect(document.body.querySelector('[data-cff="name"]'), `${kind}: nothing picked for the four steps`).toBeNull();
+      expect(ui.dialog, kind).toBeNull();
+      expect((document.body.querySelector('[data-cff="name"]') as HTMLInputElement).value, `${kind}: picked for the four steps`).toBe(id);
       unmount(app); document.body.innerHTML = ''; ui.dialog = null;
     }
   });
@@ -737,12 +738,15 @@ describe('the arrives-with routes (M10)', () => {
     // xbucket is published for the first time: it names its owner (OwnerRequired at the Owner field otherwise)
     cfSave({ ...(drafts.all().find((r) => r.kind === 'wizard')?.value as object ?? {}), owner: 'payments' } as never);
     const four = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=4'), cat: CAT, releases, teams: [] } });
-    await vi.waitFor(() => expect((document.body.querySelector('[data-cfpublish]') as HTMLButtonElement).disabled).toBe(false));
+    // step 4 is the one Review and publish (ChangeFlow, R5-04): its publish button names the version it makes
+    await vi.waitFor(() => expect((document.body.querySelector('[data-cf-publish]') as HTMLButtonElement)?.getAttribute('aria-busy')).toBeNull());
     expect(api.blockPlan).toHaveBeenCalledWith({ kind: 'offering', name: 'xbucket', version: '0.1.0', owner: 'payments', start: { wrap: { kind: 'helm', name: 'xbucket', namespace: 'data' } } });
-    (document.body.querySelector('[data-cfpublish]') as HTMLButtonElement).click();
-    await vi.waitFor(() => expect(document.body.textContent).toContain('oci://reg/xbucket:0.1.0'));
+    expect(document.body.querySelector('[data-cf-publish]')!.textContent).toBe('Publish xbucket 0.1.0');
+    (document.body.querySelector('[data-cf-publish]') as HTMLButtonElement).click();
+    await vi.waitFor(() => expect(document.body.querySelector('[data-cf-result]')).not.toBeNull());
     expect(api.blockPublish).toHaveBeenCalledWith(expect.objectContaining({ kind: 'offering', intentDigest: 'sha256:i' }));
-    expect(document.body.querySelector('#cf-h')?.textContent).toContain('waits for a person to accept it');
+    expect(document.body.querySelector('[data-cf-result]')!.getAttribute('data-cf-result')).toBe('Needs a second signature');
+    expect(document.body.querySelector('[data-cf-result]')!.textContent).toContain('reg/xbucket:0.1.0');
     unmount(four);
   });
 
@@ -781,7 +785,8 @@ describe('the arrives-with routes (M10)', () => {
     const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=4'), cat: CAT, releases: [], teams: [] } });
     await vi.waitFor(() => expect(document.body.querySelector('#cf-blk [data-code]')?.getAttribute('data-code')).toBe('VersionConflict'));
     expect(document.body.querySelector('#cf-blk')?.textContent).toContain('xbucket 0.1.0 is not above the newest');
-    expect((document.body.querySelector('[data-cfpublish]') as HTMLButtonElement).disabled).toBe(true);
+    // the one Review and publish keeps Publish off with the reason beside it while the plan refuses
+    await vi.waitFor(() => expect((document.body.querySelector('[data-cf-publish]') as HTMLButtonElement).disabled).toBe(true));
     unmount(app);
   });
 

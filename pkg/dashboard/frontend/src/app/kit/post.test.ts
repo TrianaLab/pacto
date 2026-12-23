@@ -81,6 +81,12 @@ describe('enhanceSelects', () => {
     expect([...lb.querySelectorAll('.dd-o')].map((o) => o.textContent)).toEqual(['pay Payments', 'bill']);
     key(inp, 'ArrowDown'); key(inp, 'Enter');
     expect(inp.value).toBe('pay');
+    // R5-12: Enter with nothing marked keeps what was typed and closes the list, so it never covers the next action
+    inp.dispatchEvent(new FocusEvent('focus'));
+    expect(lb.hidden).toBe(false);
+    inp.value = 'payments-team'; key(inp, 'Enter');
+    expect(lb.hidden).toBe(true);
+    expect(inp.value).toBe('payments-team');
   });
 });
 

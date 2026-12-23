@@ -121,8 +121,8 @@ const adapterBox = () => adapterSel()?.nextElementSibling?.querySelector<HTMLEle
 const adapterOpt = () => { const lb = document.getElementById(`${adapterSel()?.dataset.dd}-lb`); return lb && !lb.hidden ? lb.querySelector<HTMLElement>('[role=option]:nth-child(2)') : null; };
 const cfStep = () => q<HTMLElement>('#app [data-cfstep]')?.dataset.cfstep ?? '';
 const nextBtn = () => q<HTMLElement>('#app [data-cfnext]');
-const publishBtn = () => q<HTMLButtonElement>('#app [data-cfpublish]');
-const toCatalog = () => q<HTMLElement>('#app .peak a[href="#/offerings"]');
+const publishBtn = () => q<HTMLButtonElement>('#app [data-cf-publish]'); // the one Review and publish (ChangeFlow, R5-04)
+const toCatalog = () => q<HTMLElement>('#app [data-cf-next]');
 const offCard = () => q<HTMLElement>(`#app [data-ent="off:${NEWOFF}"]`);
 const onNew = () => path() === '/build/new';
 // the reader's own moves, for a skip: type into a field, pick the first option, press Continue until a step

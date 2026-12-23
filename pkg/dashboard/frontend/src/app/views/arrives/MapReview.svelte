@@ -13,8 +13,9 @@
   import { api, type BlockChangeBody } from '../../../lib/api.ts';
   import { plural } from '../../kit/kit.ts';
   import { UNSAVED } from '../../kit/vocab.ts';
-  import { canChange, PLATFORM } from '../../../lib/session.svelte.ts';
+  import { proposedSaid } from '../../kit/propose.ts';
   import OwnerLine from '../../kit/OwnerLine.svelte';
+  import { actor, PLATFORM } from '../../../lib/session.svelte.ts';
   import { edLoad, edSave, edFrom, edGraph, edDiff, edPending, edAsked, edCode, mapYaml, mapChanges, readClusterNames, readClusterLabels, readEnvOfferings, selMatch, slugName, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
   import type { ClusterLabels } from '../../data/api/delivery.ts';
 
@@ -47,7 +48,9 @@
   let unErr = $state<Refusal | null>(null);
   let cleaned = false;
   // after the publish: the deleted environments' placements go, then the draft starts again from what is published
-  $effect(() => { if (flow.published.length && !flow.refused && !cleaned) { cleaned = true; const ps = [...gone, ...(d?.envs ?? []).flatMap((e) => e.unplace ?? [])]; edSave(null); void unplace(ps); } });
+  // R5-04 (RC50): an ask goes through the same Review and publish: once it is sent, the draft stays the open one the next
+  // ask adds to (asked), and nothing is removed or published in its name
+  $effect(() => { if (!flow.published.length) { cleaned = false; return; } if (flow.proposed && !flow.refused && !cleaned) { cleaned = true; asked(proposedSaid({ team: flow.proposed }, flow.joined), true); return; } if (!flow.refused && !cleaned) { cleaned = true; const ps = [...gone, ...(d?.envs ?? []).flatMap((e) => e.unplace ?? [])]; edSave(null); void unplace(ps); } });
   async function unplace(ps: string[]) {
     try {
       for (const p of ps) {
@@ -77,8 +80,10 @@
 {#if map && d && (pending || flow.published.length || flow.plans.length)}
   <div class="bk-bar" role="region" aria-label={UNSAVED} data-bk-bar={pending}>
     {#snippet edit()}<p class="bk-n"><b>{plural(pending, 'unsaved change')}</b> <button type="button" class="btn sm" data-bk-discard="1" onclick={discard}>Discard</button></p>{/snippet}
-    {#if canChange(PLATFORM)}<ChangeFlow {flow} kind="ladder" name="platform-map" home="#/build/path" {sentences} drawer {edit} />
-    {:else}{@render edit()}<p class="bk-n"><OwnerLine owner={PLATFORM} asks={[{ label: `Publish ${plural(sentences.length, 'change')}`, change }]} primary onasked={asked} /></p>{/if}
+    <!-- R5-04 (RC50): a person who may publish and a person who asks alike open the one Review and publish; an ask sends
+         the planned change to team platform from it, after the same fresh sign-in. An agent reads that agents propose -->
+    {#if actor().agent}{@render edit()}<p class="bk-n"><OwnerLine owner={PLATFORM} asks={[{ label: `Publish ${plural(sentences.length, 'change')}`, change }]} primary onasked={asked} /></p>
+    {:else}<ChangeFlow {flow} kind="ladder" name="platform-map" home="#/build/path" {sentences} drawer {edit} />{/if}
     {#if said && pending}<p class="more" role="status">{said}</p>{/if}
     {#if unErr}<RefusalNote r={unErr} />{/if}
   </div>

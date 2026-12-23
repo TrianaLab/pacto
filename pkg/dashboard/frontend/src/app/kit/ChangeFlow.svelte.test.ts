@@ -307,3 +307,27 @@ describe('the projected next step', () => {
     expect(d.textContent).not.toMatch(/the change is done/);
   });
 });
+
+// R5-03 (RC64): the review shows every file the plan publishes (an offering's adapter lives in producers.yaml) and what the
+// plan says it keeps elsewhere; R5-04 (RC50): the result names the planned object even when the page's name moves on
+describe('R5-03 / R5-04: one planned change, one result', () => {
+  it('shows the plan\'s other files and notes, and names the result from the planned change', async () => {
+    vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'pay', declarations: 'service: pay\n', files: { 'producers.yaml': 'adapter: cloudnativepg\n' }, notes: [{ code: 'Info', message: 'Backstage keeps the template' }], changed: ['service.owner.team'], intentDigest: 'sha256:o' } as never);
+    vi.spyOn(api, 'blockPublish').mockResolvedValue({ ref: 'oci://demo.pacto.local/pay:1.1.0@sha256:ab', draft: false } as never);
+    vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [{ name: 'pay', ref: 'oci://demo.pacto.local/pay:1.1.0@sha256:ab' }] } as never);
+    vi.spyOn(api, 'fleetEntityDetail').mockResolvedValue({ service: { publishedRevision: { key: 'revision:pay@1.1.0', label: 'pay 1.1.0' } } } as never);
+    const flow = createBlockFlow(() => [{ kind: 'service', name: 'pay', edit: { 'service.owner.team': 'billing' } }]);
+    const props = $state({ flow, kind: 'service', name: 'pay', home: '#/services/pay', edit, sentences: [{ text: 'Owner: billing' }], done: 'pay is owned by billing.' });
+    const d = document.createElement('div'); document.body.append(d);
+    apps.push(mount(ChangeFlow, { target: d, props }));
+    flushSync();
+    d.querySelector<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
+    expect(d.querySelector('[data-cf-yaml]')!.textContent).toContain('# producers.yaml\nadapter: cloudnativepg');
+    expect([...d.querySelectorAll('[data-cf-note]')].map((x) => x.textContent)).toContain('Backstage keeps the template');
+    expect(d.querySelector('[data-cfchanged]')!.textContent).toBe('Changes service.owner.team');
+    d.querySelector<HTMLButtonElement>('[data-cf-publish]')!.click(); await settle();
+    props.name = 'orders'; props.home = '#/services/orders'; props.done = 'orders is owned by billing.'; await settle();
+    expect(d.querySelector('[data-cf-result] .callout')!.textContent).toContain('pay is owned by billing.');
+    expect(d.querySelector('[data-cf-home]')!.textContent).toBe('Open pay');
+  });
+});

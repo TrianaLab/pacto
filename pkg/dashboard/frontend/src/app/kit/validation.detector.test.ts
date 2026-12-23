@@ -19,6 +19,22 @@ it('W04: no button says why it is disabled only in a hover title', () => {
 });
 
 it('W04: the forms the round named read one validation result', () => {
-  const FORMS = ['views/ops/ViewAddCluster.svelte', 'views/ops/ViewConnect.svelte', 'views/arrives/ExceptionForm.svelte', 'views/delivery/EnvCreate.svelte', 'kit/EntityPick.svelte'];
+  const FORMS = ['views/ops/ViewAddCluster.svelte', 'views/ops/ViewConnect.svelte', 'views/arrives/ExceptionForm.svelte', 'views/delivery/EnvCreate.svelte', 'kit/EntityPick.svelte', 'views/arrives/CfOther.svelte'];
   for (const rel of FORMS) expect(files.find((f) => f.rel === rel)!.src, rel).toMatch(/from '(\.\.\/)*(kit\/|\.\/)validation\.ts'/);
+});
+
+// R5-12 (RC05), the live-input class: an action that carries what a form holds is rebuilt from the value as it is typed.
+// The behaviour is asserted per form (ViewConnect.test.ts R5-12: Continue and the stepper carry the typed endpoint, for
+// Argo CD and Cloud inventory; ViewAddCluster.svelte.test.ts R5-12: an invalid name draws no command; CfOther.svelte.test.ts
+// R5-12: checks and Continue read one result; ExceptionForm: Expires is a native date field). This guard keeps the
+// mechanism: a form that keeps typed values apart from the address (a live map) builds every link it draws from them.
+it('R5-12: a form that keeps live values builds its links from them, never from the address alone', () => {
+  for (const f of files.filter((x) => /let live = \$state</.test(x.src))) {
+    const wq = f.src.match(/const wq = \$derived\.by\(\(\) => \{[^\n]*\}\);/)?.[0] ?? '';
+    expect(wq, `${f.rel}: wq reads live`).toMatch(/live/);
+  }
+  const ex = files.find((x) => x.rel === 'views/arrives/ExceptionForm.svelte')!.src;
+  expect(ex, 'Expires is a native date field').toMatch(/<input type="date"[^>]*data-excuntil/);
+  const ac = files.find((x) => x.rel === 'views/ops/ViewAddCluster.svelte')!.src;
+  expect(ac, 'the install command is drawn only while the name holds').toMatch(/\{#if v\.ok\}<p class="more">Run this in the cluster/);
 });

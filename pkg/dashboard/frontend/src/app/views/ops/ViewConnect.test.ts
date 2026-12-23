@@ -21,8 +21,9 @@ it('shows the plan\'s ApplierOverlap refusal on Review and publish', async () =>
   apps.push(mount(ViewConnect, { target: g, props: { src: src as never, route: r.route as Route } }));
   await settle();
   expect(plan).toHaveBeenCalledWith(expect.objectContaining({ kind: 'source' }));
-  expect(g.querySelector('[data-refusal]')!.getAttribute('data-code')).toBe('ApplierOverlap');
-  expect(g.querySelector('[data-srcpub]')).toBeNull();
+  // the one Review and publish (ChangeFlow) says the refusal with its code and keeps Publish off beside it
+  expect(g.querySelector('[data-tri="Problem"]')!.getAttribute('data-code')).toBe('ApplierOverlap');
+  expect(g.querySelector<HTMLButtonElement>('[data-cf-publish]')!.disabled).toBe(true);
 });
 
 it('opens Review and publish only once the choices pass: the stepper says why and the address stays on Choices (path coverage, root cause 2)', async () => {
@@ -87,3 +88,18 @@ it('W16: Review lists the chosen values', async () => {
   expect(chosen).toContain('https://argo.example');
   expect(chosen).toContain('payments');
 });
+// R5-12 (RC05): every link the form draws carries the live input: typing a valid endpoint turns Continue on, and its href
+// and the step pill open Review with that endpoint, never the address before the typing
+for (const [kind, f, val] of [['argocd', 'ep', 'https://argo.example'], ['cloud', 'ep', 'aws:123456789012']] as const) {
+  it(`R5-12: ${kind}: Continue and the stepper carry the typed ${f}`, async () => {
+    vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'source', declarations: '', refusals: [] } as never);
+    const g = await open(`#/sources/connect?kind=${kind}&step=2`);
+    const ep = g.querySelector<HTMLInputElement>(`[data-f="${f}"]`)!;
+    ep.value = val; ep.dispatchEvent(new Event('input', { bubbles: true })); await settle();
+    const next = g.querySelector<HTMLAnchorElement>('[data-next]')!;
+    expect(next.getAttribute('aria-disabled')).toBeNull();
+    expect(new URLSearchParams(next.getAttribute('href')!.split('?')[1]).get(f)).toBe(val);
+    const pill = [...g.querySelectorAll<HTMLAnchorElement>('.pipe li a')].at(-1);
+    if (pill) expect(new URLSearchParams(pill.getAttribute('href')!.split('?')[1]).get(f)).toBe(val);
+  });
+}

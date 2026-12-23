@@ -1,26 +1,74 @@
-// P6 (R4-31, RC50): every publish, accept, declare and ask a view starts opens ChangeFlow, whose review and done state
-// are projected from the planned change. A file that publishes (write or send of a publish, accept, declare or ask
-// operation, or a block flow) renders <ChangeFlow>, or is a data-layer mechanism, or is named below as a view still to
-// move (round 5 work: each entry is an open R4-31 instance, so the list only shrinks and a new publish path fails here).
+// P6 (R4-31, R5-04, RC50): every publish, accept, declare and ask a view starts opens ChangeFlow, whose review and done state
+// are projected from the planned change. The publishing operations are read from the one write path's registry
+// (data/write.ts WRITE): each is named below as publishing or not, so a new operation fails here until it is classified.
+// A file that writes or sends a publishing operation, or builds a block flow, renders <ChangeFlow>, or is a data-layer
+// mechanism, or is named below as a view still to move, with the lane that owns it (each entry is an open R5-04 instance,
+// so the list only shrinks and a new publish path fails here).
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
 const APP = join(__dirname, '..');
 const files = (d: string): string[] => readdirSync(d).flatMap((n) => { const p = join(d, n); return statSync(p).isDirectory() ? files(p) : /\.(ts|svelte)$/.test(n) && !/\.test\.ts$/.test(n) ? [p] : []; });
-const PUBLISHES = /(write|send)\('(blockPublish|blockPublishSet|blockDraftPublish|blockDraftAsk|fleetDeclareAccept|fleetAcceptExecute|fleetCreateServiceAccept)'|createBlockFlow\(/;
+const src = (r: string) => readFileSync(join(APP, r), 'utf8');
+// every operation of the write registry, publishing (it makes or asks for a signed revision a person reviews) or not
+const OPS: Record<string, 'publish' | string> = {
+  blockPublish: 'publish', blockPublishSet: 'publish', blockDraftPublish: 'publish', blockDraftAsk: 'publish',
+  fleetAcceptExecute: 'publish', fleetDeclareAccept: 'publish', fleetCreateServiceAccept: 'publish',
+  blockPreview: 'a temporary environment, discarded or extended from its own panel', blockPreviewDiscard: 'removes a temporary environment',
+  blockPreviewExtend: 'extends a temporary environment', blockDraftWithdraw: 'withdraws a draft the person asked for',
+  deliveryPropose: 'proposes a promotion a Stage carries', deliveryDecide: 'a decision on a held promotion (Approve, Reject)',
+  deliveryCancel: 'cancels a promotion', deliveryLadderConfirm: 'confirms the installation ladder', fleetClusterApprove: 'approves a member cluster',
+};
+const REGISTRY = [...src('data/write.ts').slice(src('data/write.ts').indexOf('export const WRITE = {')).split('export const READ_ONLY')[0].matchAll(/^ {2}(\w+): \{/gm)].map((m) => m[1]);
+const PUB = Object.keys(OPS).filter((k) => OPS[k] === 'publish');
+const PUBLISHES = new RegExp(`(write|send)\\('(${PUB.join('|')})'|createBlockFlow\\(`);
+// a flow built only to check a draft as it is typed (Build > Advanced's code view: the unsaved changes bar publishes it)
+// is no publish site: it never calls publish and draws no review of its own
+const publishes = (t: string) => PUBLISHES.test(t) && (/(write|send)\('/.test(t) || /\.publish\(|<ChangeFlow/.test(t));
 // the mechanisms themselves: the one write path, the flow, the ordered publish, the proposal and the action registry's plans
 const MECHANISM = ['kit/propose.ts', 'data/blockSet.ts', 'data/blockFlow.svelte.ts', 'data/api/drafts.ts', 'data/api/arrives.ts', 'data/api/home.ts'];
-// views that still publish through a flow of their own (open R4-31 instances): move each onto ChangeFlow and drop it here
-const TO_MOVE = ['kit/Declare.svelte', 'kit/DelMenu.svelte', 'views/arrives/ImportCanonical.svelte', 'views/arrives/CfView.svelte', 'views/arrives/ImplEdit.svelte', 'views/arrives/BuildAdvanced.svelte', 'views/arrives/ViewSettings.svelte', 'views/arrives/Bundled.svelte', 'views/arrives/CfOther.svelte', 'views/ops/ViewConnect.svelte', 'views/ops/Producers.svelte'];
+// views that still publish through a flow of their own (open R5-04 instances), each with the lane that moves it onto
+// ChangeFlow against this test: drop the entry once it renders <ChangeFlow>
+const TO_MOVE: Record<string, string> = {
+  'kit/Declare.svelte': 'builder (the one declare flow)', 'kit/DelMenu.svelte': 'sources (removals)',
+  'views/arrives/ImplEdit.svelte': 'builder', 'views/arrives/Bundled.svelte': 'builder', 'views/ops/Producers.svelte': 'sources',
+};
 
 describe('P6: every publish opens ChangeFlow (RC50)', () => {
-  const hits = files(APP).filter((f) => PUBLISHES.test(readFileSync(f, 'utf8'))).map((f) => relative(APP, f));
+  const hits = files(APP).filter((f) => publishes(readFileSync(f, 'utf8'))).map((f) => relative(APP, f).split('\\').join('/'));
+  it('every operation of the write registry is classified as publishing or not, with why', () => {
+    expect(REGISTRY.length).toBeGreaterThan(10);
+    expect(REGISTRY.filter((k) => !(k in OPS)), 'classify the new operation in OPS: a publishing one opens ChangeFlow').toEqual([]);
+    expect(Object.keys(OPS).filter((k) => !REGISTRY.includes(k)), 'an operation the registry no longer holds').toEqual([]);
+  });
   it('no publishing view outside ChangeFlow but the ones named to move', () => {
-    const bad = hits.filter((r) => !MECHANISM.includes(r) && !TO_MOVE.includes(r) && !readFileSync(join(APP, r), 'utf8').includes('<ChangeFlow'));
+    const bad = hits.filter((r) => !MECHANISM.includes(r) && !(r in TO_MOVE) && !src(r).includes('<ChangeFlow'));
     expect(bad, 'render the publish through kit/ChangeFlow.svelte').toEqual([]);
   });
   it('the list of views to move only names views that still need it', () => {
-    expect(TO_MOVE.filter((r) => !hits.includes(r) || readFileSync(join(APP, r), 'utf8').includes('<ChangeFlow'))).toEqual([]);
+    expect(Object.keys(TO_MOVE).filter((r) => !hits.includes(r) || src(r).includes('<ChangeFlow'))).toEqual([]);
+  });
+  // one Review and publish: a view that renders ChangeFlow never draws a publish button of its own beside it
+  // FROM: a publish ChangeFlow's own button runs for a second thing chosen inside the same review (From.publish)
+  const FROM: Record<string, string> = { 'views/arrives/ServiceBuilder.svelte': 'builder: the running preview, ChangeFlow\'s What to publish' };
+  it('a view that renders ChangeFlow publishes only through it (one drawer, one verb set)', () => {
+    const own = hits.filter((r) => !(r in FROM) && src(r).includes('<ChangeFlow') && /\bflow\.publish\(|data-cfpublish|publishSigned\(/.test(src(r).replace(/\/\/.*$/gm, '')));
+    expect(own, 'the publish button is ChangeFlow\'s (data-cf-publish), never the page\'s').toEqual([]);
+  });
+  // a fresh sign-in signs every publish: the flow asks it (blockFlow publish), and a direct write of a publishing operation
+  // outside the mechanisms names it in the same file
+  it('every direct write of a publishing operation asks for a fresh sign-in', () => {
+    const direct = files(APP).map((f) => relative(APP, f).split('\\').join('/')).filter((r) => !MECHANISM.includes(r) && new RegExp(`(write|send)\\('(${PUB.join('|')})'`).test(src(r)));
+    // kit/Declare.svelte signs through its own login round trip (signedWrite) until lane builder moves it onto ChangeFlow
+    expect(direct.filter((r) => !(r === 'kit/Declare.svelte' && r in TO_MOVE) && !/freshSignIn|publishSigned|part of the Review and publish that just asked for the fresh sign-in/.test(src(r)))).toEqual([]);
+  });
+  // the result names exactly the object the change planned: ChangeFlow reads the name from the planned change at the
+  // moment Publish is pressed, never from the page after it reads again (R5-04: an exception's result named the next service)
+  it('ChangeFlow names its result from the planned change', () => {
+    const cf = src('kit/ChangeFlow.svelte');
+    expect(cf).toMatch(/const press = \(\) => \{ at = \{ name: \(flow\.plans\[0\]\?\.c/);
+    expect(cf).toMatch(/Open \{rName\}/);
+    expect(cf).not.toMatch(/Open \{name\}/);
   });
 });

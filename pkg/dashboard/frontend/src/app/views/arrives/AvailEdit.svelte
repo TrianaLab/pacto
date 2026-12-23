@@ -7,7 +7,9 @@
   // so a chip the Build map can change is never disabled here (#600 M15p). cat: the host's catalog, else read here.
   import { edAvail, edDiff, edLoad, edSave, availIn, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
   import { catalogWithFacts, type Catalog } from '../../data/api/offerings.ts';
-  let { name, map, cat = undefined }: { name: string; map: PlatformMap; cat?: Catalog | null } = $props();
+  // picked: the environments the draft makes it available in, by name, so the page that collects it (the create flow) says
+  // them in its summary and its review, with where they are kept (R5-03, RC64)
+  let { name, map, cat = undefined, picked = $bindable([]) }: { name: string; map: PlatformMap; cat?: Catalog | null; picked?: string[] } = $props();
   let read = $state<Catalog | null>(null);
   $effect(() => { if (cat === undefined) void catalogWithFacts().then((c) => (read = c), () => (read = null)); });
   const C = $derived(cat === undefined ? read : cat);
@@ -15,6 +17,7 @@
   $effect.pre(() => { if (map) d = edLoad(map); });
   const have = (id: string, n: string): string[] | null => availIn(d, map, C, { id, name: n });
   const drafted = $derived(map && d ? edDiff(map, d).length : 0);
+  $effect(() => { const on = (map?.rungs ?? []).filter((r) => !!have(r.id, r.name)?.includes(name)).map((r) => r.name); if (on.join() !== picked.join()) picked = on; });
   function toggle(id: string, n: string, on: boolean) {
     if (!map || !d) return;
     const x = $state.snapshot(d) as EdDraft;
