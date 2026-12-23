@@ -18,7 +18,8 @@ afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); session.caller = nu
 // a proposal takes the acting kit's undo window (cold test 13 B1): it is sent at once and the server holds it
 const windowEnds = async (propose: { mock: { calls: unknown[] } }) => { expect(propose.mock.calls.length, 'sent at once: the server holds it for the undo window').toBe(1); for (let i = 0; i < 6; i++) await settle(); };
 // the one write path (data/write.ts) reads the operation record back before done: the record answers at once here
-beforeEach(() => { vi.spyOn(api, 'deliveryOperation').mockResolvedValue({} as never); });
+// the owner is read before any operation opens (R6-01): the service reads no owner here, so the server decides
+beforeEach(() => { vi.spyOn(api, 'deliveryOperation').mockResolvedValue({} as never); vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [] } as never); });
 const settle = async () => { for (let i = 0; i < 12; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 
 const frame = () => { const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
@@ -318,7 +319,7 @@ describe('the day-2 operations dialog', () => {
 // service with no Stage get one sentence and no button; a proposal's toast opens its record.
 describe('the Operations row follows the Stage', () => {
   const row = async (rows: Record<string, unknown>[], props: Record<string, unknown> = {}) => {
-    forget(); vi.restoreAllMocks(); vi.spyOn(api, 'deliveryOperation').mockResolvedValue({} as never);
+    forget(); vi.restoreAllMocks(); vi.spyOn(api, 'deliveryOperation').mockResolvedValue({} as never); vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [] } as never);
     vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environmentTiers: { prod: 'prod' }, environments: rows.map((r) => ({ service: 'payments', namespace: 'payments', environment: 'prod', stage: 'payments-prod', offers: [], ...r })) } as never);
     const g = document.createElement('div'); document.body.append(g);
     apps.push(mount(OpsGroup, { target: g, props: { svc: 'payments', env: 'prod', ...props } }));
@@ -356,7 +357,7 @@ describe('the Operations row follows the Stage', () => {
     session.data = { mode: 'shared', user: 'pat', name: 'Pat', groups: ['team-orders'] } as never;
     const r = await row([{ frozen: false }], { owner: 'payments' });
     expect(r.ops()).toEqual([]);
-    expect(r.g.querySelector('[data-ops-ro]')!.textContent).toMatch(/^View only: team payments operates payments. Who can do this: team payments. Ask them$/);
+    expect(r.g.querySelector('[data-ops-ro]')!.textContent).toMatch(/^Only team payments can operate payments\. Who can do this: team payments\. Ask them$/);
     // round 3 W03 (RC02): the view-only line offers Ask them, never a dead end
     expect(r.g.querySelector('[data-ops-ro] a')!.getAttribute('href')).toBe('#/teams/payments');
   });
@@ -629,5 +630,31 @@ describe('a data box\'s restore and backup dialogs', () => {
     const t = d.textContent!;
     expect(t).toContain('To fix: deliver the version that adds database to prod first, then back it up');
     expect(ui.toast).toBe('Not possible: configuration database is not in payments 1.7.0, the version running in prod. To fix: deliver the version that adds database to prod first, then back it up');
+  });
+});
+
+// R6-01 (RC02): a view-only person is offered no operation from any door: not the row, not a ?op= address, not the page's
+// buttons (openOp: the frozen banner's Unfreeze, More > Emergency access), and nothing is planned or sent
+describe('the one permission decides before any operation opens (R6-01)', () => {
+  afterEach(() => { session.data = null; session.loaded = false; });
+  it.each(['resume', 'restart', 'break-glass', 'rollback'])('Val gets no %s dialog from an address or a page button, and nothing is sent', async (id) => {
+    session.loaded = true;
+    session.data = { mode: 'shared', signedIn: true, user: 'val@example.com', groups: ['pacto-viewers'] } as never;
+    envs([{ environment: 'prod', stage: 'settlement-reports-prod', frozen: true, offers: [{ action: 'undo', available: true }] } as never], { prod: 'prod' });
+    const plan = vi.spyOn(api, 'deliveryPlan'), propose = vi.spyOn(api, 'deliveryPropose');
+    location.hash = `#/stages/settlement-reports/prod?op=${id}`;
+    const g = document.createElement('div'); document.body.append(g);
+    let c: { openOp: (id: string) => void } | undefined;
+    apps.push(c = mount(OpsGroup, { target: g, props: { svc: 'settlement-reports', env: 'prod', owner: 'payments', consumers: 0, frozen: true, bgMore: true } }) as never);
+    await settle();
+    expect(document.querySelector('[role=dialog]')).toBeNull();
+    c!.openOp(id);
+    await settle();
+    expect(document.querySelector('[role=dialog]')).toBeNull();
+    expect(g.querySelector('[data-ops-ro]')!.textContent).toMatch(/view-only access: team payments can operate settlement-reports/);
+    expect(g.querySelector('[data-op]')).toBeNull();
+    expect(ui.act).toBeNull();
+    expect(plan).not.toHaveBeenCalled(); expect(propose).not.toHaveBeenCalled();
+    location.hash = '';
   });
 });

@@ -292,10 +292,6 @@ type selection struct {
 	coverageHidden bool
 }
 
-func selectRecords(set RecordSet, q Query, sc Scope, now time.Time) selection {
-	return Prepare(set, sc, now).visible(q.Service).in(q)
-}
-
 // visible is what a caller sees of a set for one service filter, before any
 // window: the records not dated in the future, the other clusters' records
 // and the counts, plus the history index built from them on first use.

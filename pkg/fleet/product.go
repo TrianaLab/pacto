@@ -2026,19 +2026,15 @@ func (q *Query) serviceOwnedByKey(key, ownerKey string) bool {
 // (two services of one name in two domains) fall back to entity key, code and
 // reason, so the order does not depend on map iteration.
 func sortAttention(items []AttentionItem) {
-	sort.SliceStable(items, func(i, j int) bool {
-		a, b := items[i], items[j]
+	// slices.SortStableFunc, never sort.SliceStable: the reflective swapper moved
+	// every large item through typedmemmove, the attention read's main cost at
+	// x100 (round 6 stress leg)
+	slices.SortStableFunc(items, func(a, b AttentionItem) int {
 		if si, sj := severityOrder[a.Severity], severityOrder[b.Severity]; si != sj {
-			return si < sj
+			return cmp.Compare(si, sj)
 		}
-		if c := cmp.Compare(a.Category, b.Category); c != 0 {
-			return c < 0
-		}
-		if a.rank != b.rank {
-			return a.rank > b.rank
-		}
-		return cmp.Or(cmp.Compare(a.Label, b.Label),
-			cmp.Compare(a.Entity.Kind, b.Entity.Kind), cmp.Compare(a.Entity.Key, b.Entity.Key), cmp.Compare(a.Code, b.Code), cmp.Compare(a.Reason, b.Reason)) < 0
+		return cmp.Or(cmp.Compare(a.Category, b.Category), cmp.Compare(b.rank, a.rank), cmp.Compare(a.Label, b.Label),
+			cmp.Compare(a.Entity.Kind, b.Entity.Kind), cmp.Compare(a.Entity.Key, b.Entity.Key), cmp.Compare(a.Code, b.Code), cmp.Compare(a.Reason, b.Reason))
 	})
 }
 

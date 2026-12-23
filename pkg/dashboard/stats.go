@@ -485,7 +485,7 @@ func (s *Server) getStatsRecords(ctx context.Context, in *statsRecordsInput) (*s
 		return nil, err
 	}
 	q := stats.Query{Window: narrowWindow(r.window, in.Since, in.Until)}
-	recs, err := stats.Behind(r.set, q, r.scope, r.now, in.Metric, in.Environment)
+	recs, err := r.prep.Behind(q, in.Metric, in.Environment)
 	if err != nil {
 		return nil, huma.Error422UnprocessableEntity(err.Error())
 	}

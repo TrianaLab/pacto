@@ -52,11 +52,18 @@ var behindMetrics = map[string]func(entries, history []Entry) []Entry{
 // environment keeps the records that count under it, as the environment
 // group does; coverage is fleet-wide and ignores it. It does no I/O.
 func Behind(set RecordSet, q Query, sc Scope, now time.Time, metric, environment string) ([]runrecord.Record, error) {
+	return Prepare(set, sc, now).Behind(q, metric, environment)
+}
+
+// Behind is [Behind] over p's set, scope and instant: it shares p's
+// visibility pass with p's Aggregate, so a records read that also states its
+// metadata reads the set once (round 6 stress leg).
+func (p *Prepared) Behind(q Query, metric, environment string) ([]runrecord.Record, error) {
 	pick, ok := behindMetrics[metric]
 	if !ok {
 		return nil, fmt.Errorf("unknown metric %q: use one of %s", metric, strings.Join(MetricNames, ", "))
 	}
-	sel := selectRecords(set, q, sc, now)
+	sel := p.visible(q.Service).in(q)
 	entries := sel.inWindow
 	if environment != "" && metric != "coverage" {
 		entries = slices.DeleteFunc(slices.Clone(entries), func(e Entry) bool {

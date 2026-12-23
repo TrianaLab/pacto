@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/spf13/cobra"
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/internal/cli"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
@@ -59,14 +60,22 @@ func TestEveryCodeReadsOneRecordOnTheCLI(t *testing.T) {
 			if registry != "" && (strings.Contains(got, refusal.RegistryPlaceholder) || strings.Contains(got, "<registry>")) {
 				t.Errorf("%s at %q: the next step keeps a registry placeholder the caller filled: %s", e.Code, s.path, got)
 			}
-			for _, m := range nextCommand.FindAllString(got, -1) {
-				for _, c := range regexp.MustCompile(` (?:then|or|and) `).Split(m, -1) {
-					if strings.HasPrefix(c, "pacto ") {
-						if msg := checkNextCommand(root, c); msg != "" {
-							t.Errorf("%s: next %q: %s", e.Code, c, msg)
-						}
-					}
-				}
+			checkNextCommandsRun(t, root, e.Code, got)
+		}
+	}
+}
+
+// checkNextCommandsRun checks every pacto command a next step names is a
+// command with those flags.
+func checkNextCommandsRun(t *testing.T, root *cobra.Command, code refusal.Code, next string) {
+	t.Helper()
+	for _, m := range nextCommand.FindAllString(next, -1) {
+		for _, c := range regexp.MustCompile(` (?:then|or|and) `).Split(m, -1) {
+			if !strings.HasPrefix(c, "pacto ") {
+				continue
+			}
+			if msg := checkNextCommand(root, c); msg != "" {
+				t.Errorf("%s: next %q: %s", code, c, msg)
 			}
 		}
 	}

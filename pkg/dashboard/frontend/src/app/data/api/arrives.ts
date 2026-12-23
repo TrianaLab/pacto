@@ -10,6 +10,7 @@ import { api, isServiceDetail } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { readAuditAbout } from './audit.ts';
 import { cached, soft } from '../core.ts';
+import { sameName } from '../names.ts';
 import { readTeams, readClusters, readEnvironments } from './fleet.ts';
 import { parseYaml } from '../../yaml.ts';
 import { plural } from '../../kit/kit.ts';
@@ -606,7 +607,7 @@ const ENV_NAME = /^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/;
 export function edRenameEnv(x: EdDraft, id: string, v: string): EdErr | null {
   v = v.trim();
   if (!ENV_NAME.test(v)) return ['NameInvalid', `${v || 'An empty name'} is no name: lowercase letters, digits and dashes, at most 63.`];
-  if (x.envs.some((e) => e.id !== id && e.name === v)) return ['NameTaken', `${v} is already the name of another environment.`];
+  if (x.envs.some((e) => e.id !== id && sameName(e.name, v))) return ['NameTaken', `${v} is already the name of another environment.`];
   const e = x.envs.find((y) => y.id === id); if (!e) return ['NotFound', `No environment ${id} in the draft.`];
   e.name = v; return null;
 }
@@ -728,7 +729,7 @@ export function edTryPath(d: EdDraft, lid: string, path: string[]): EdErr | null
 export function edRenameLadder(x: EdDraft, lid: string, v: string): EdErr | null {
   v = v.trim();
   if (!ENV_NAME.test(v)) return ['NameInvalid', `${v || 'An empty name'} is no name: lowercase letters, digits and dashes, at most 63.`];
-  if (x.ladders.some((l) => l.id !== lid && l.name === v)) return ['NameTaken', `${v} is already the name of another ladder.`];
+  if (x.ladders.some((l) => l.id !== lid && sameName(l.name, v))) return ['NameTaken', `${v} is already the name of another ladder.`];
   const l = x.ladders.find((y) => y.id === lid); if (!l) return ['NotFound', `No ladder ${lid} in the draft.`];
   l.name = v; return null;
 }

@@ -39,6 +39,14 @@ func scaleKeysOf(t *testing.T, q *fleet.Query, c *countingDelivery) scaleKeys {
 	m, _ := q.Map(fleet.MapQuery{})
 	k.group = m.Groups[0].Key
 	k.offering = first(fleet.KindOffering, fleet.EntityFilter{})
+	k.repo = first(fleet.KindRepository, fleet.EntityFilter{})
+	if own, err := q.Entities(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindService}, OwnerKey: k.owner, Limit: 30}); err == nil {
+		var names []string
+		for _, e := range own.Entities {
+			names = append(names, e.Label)
+		}
+		k.services = strings.Join(names, ",")
+	}
 	svc := q.SnapshotForSerialization().Services[fleet.ServiceKey(k.deep)]
 	k.revision, k.oldRevision = string(svc.Revisions[len(svc.Revisions)-1]), string(svc.Revisions[0])
 	for _, s := range q.SnapshotForSerialization().Services {
