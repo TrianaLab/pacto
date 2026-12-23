@@ -20,6 +20,7 @@ import (
 	"log"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 )
 
@@ -59,14 +60,20 @@ func main() {
 		headTxn, _ = os.ReadFile(txnFile)
 		baseTxn, _ = exec.Command("git", "show", os.Getenv("MQ_BASE")+":"+txnFile).Output()
 	}
-	ev := event{Name: name, VersionPR: versionPR(name, os.Getenv("GITHUB_HEAD_REF"), headTxn, baseTxn)}
+	ev := event{Name: name, VersionPR: versionPR(name, os.Getenv("GITHUB_HEAD_REF"), headTxn, baseTxn), PR: prNumber(os.Getenv("GITHUB_REF"))}
 	idx := &index{}
 	if fullReason(changed, ev, m) == "" {
 		if idx, err = loadIndex("."); err != nil {
 			log.Fatal(err)
 		}
 	}
-	emit(changed, selectJobs(changed, ev, idx, m))
+	emit(changed, sample(selectJobs(changed, ev, idx, m), ev))
+}
+
+// prNumber is n of refs/pull/<n>/merge, 0 for any other ref.
+func prNumber(ref string) int {
+	n, _ := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(ref, "refs/pull/"), "/merge"))
+	return n
 }
 
 // emit writes the outputs to GITHUB_OUTPUT (stdout outside Actions) and the
@@ -109,16 +116,20 @@ func outputs(r result) [][2]string {
 	if r.KindGroups == nil {
 		r.KindGroups = []group{}
 	}
+	if r.Functional == nil {
+		r.Functional = []legShard{}
+	}
 	return [][2]string{
 		{"all", fmt.Sprint(r.All)},
-		{"go_root", pkgs(r.All, r.GoRoot)},
-		{"go_k8s", pkgs(r.All, r.GoK8s)},
+		{"go_root", pkgs(r.All || r.PostMerge, r.GoRoot)},
+		{"go_k8s", pkgs(r.All || r.PostMerge, r.GoK8s)},
 		{"engine_shards", js(r.EngineShards)},
 		{"kind_groups", js(r.KindGroups)},
 		{"kind_delivery", fmt.Sprint(len(r.KindOwn) > 0)},
 		{"vitest_related", strings.Join(r.VitestRelated, " ")},
 		{"dashboard_e2e", js(r.DashboardE2E)},
 		{"dashboard_journeys", journeyGrep(r.DashboardJourneys)},
+		{"functional", js(r.Functional)},
 		{"version_pr", fmt.Sprint(r.VersionPR)},
 		{"targeted", fmt.Sprint(r.Targeted)},
 	}
@@ -157,7 +168,11 @@ func writeOutputs(b *strings.Builder, r result) {
 // summary says what was picked and why, in the job log.
 func summary(changed []string, r result) {
 	log.Printf("%d changed files", len(changed))
-	if r.All {
+	if r.Sampled {
+		log.Printf("a pull request runs a sample of its heavy suites; the merge queue runs them whole: %d kind groups, %d dashboard-e2e shards, %d dashboard-functional shards",
+			len(r.KindGroups), len(r.DashboardE2E), len(r.Functional))
+	}
+	if r.All || r.PostMerge {
 		log.Printf("running everything: %s", r.Reason)
 		return
 	}
