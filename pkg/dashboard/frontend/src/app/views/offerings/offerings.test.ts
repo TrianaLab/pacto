@@ -140,7 +140,7 @@ describe('the catalog pages', () => {
   it('Start a new service: each golden path with Start from it opening Build a service with it picked (D2), the found ones left to Build (M16 phase 10)', () => {
     show('#/offerings?tab=start', { catalog: { ...cat, golden: [...cat.golden, { n: 'agent-service', key: 'agent-service', v: '', prov: 'declared', pub: 'platform', sig: '', created: 0, shape: 'agent' }, { n: 'springboot', key: 't', v: '', prov: 'inferred', pub: 'Backstage', sig: '', created: 0 }] } });
     expect(document.body.textContent).toContain(GP_IS); // audit r3 W18: the one definition
-    expect([...document.querySelectorAll('.gpcards .actions a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Start from it', '#/build/service?gp=http-service'], ['Start from it', '#/build/service?gp=agent-service']]);
+    expect([...document.querySelectorAll('.gpcards .actions a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Start from it', '#/build/service?gp=http-service&from=offerings'], ['Start from it', '#/build/service?gp=agent-service&from=offerings']]);
     expect([...document.querySelectorAll('.gpcards > article.ocard [data-model]')].map((m) => m.getAttribute('data-model')), 'the same card, led by the shape of the service it starts, the generic path where its row names none').toEqual(['golden-path', 'golden-path-agent']);
   });
 
@@ -443,7 +443,7 @@ describe('the catalog pages', () => {
     // how a developer uses it stands in the rail beside the model, never under it
     expect(document.querySelector('.todo-wrap > #todo-rail [data-rail-acts] .gp-use h2')?.textContent).toBe('How a developer uses it');
     expect([...document.querySelectorAll('.ph-actions .btn')].map((b) => b.textContent?.trim())).toEqual(['Edit in Build', 'Start from it', '{ } Code']);
-    expect(document.querySelector('[data-gp-start]')?.getAttribute('href'), 'Start from it opens Build a service with it picked (D2)').toBe('#/build/service?gp=http-service');
+    expect(document.querySelector('[data-gp-start]')?.getAttribute('href'), 'Start from it opens Build a service with it picked (D2)').toBe('#/build/service?gp=http-service&from=offerings');
     expect(document.querySelector('[data-del], [data-owedit]')).toBeNull();
     unmount(app!); app = undefined; document.body.innerHTML = '';
     show('#/build/golden-paths/http-service', { gp: g });

@@ -8,9 +8,9 @@
   import { bootParam } from './data/bootParam.ts';
   import { LEVEL_SAID } from './data/frame.svelte.ts';
   import Waiting from './kit/Waiting.svelte';
-  import { ui, nav, prompts, palette, copyText, openSearch, closeSearch, closeDialog, openDialog, navKey, pathOf, toast, toastLive, clearToast, nextAction, themeOf, THEME_KEY, type AgentTool, type PromptSpec, type SignInReq } from './ui.svelte.ts';
+  import { ui, prompts, palette, copyText, openSearch, closeSearch, closeDialog, openDialog, navKey, pathOf, toast, toastLive, clearToast, nextAction, themeOf, THEME_KEY, type AgentTool, type PromptSpec, type SignInReq } from './ui.svelte.ts';
   import Dialog from './Dialog.svelte';
-  import { leaveAsk, foldsNav } from './router.ts';
+  import { leaveAsk } from './router.ts';
   // the palette loads when it opens (Ctrl K, the search box): it stays out of the first load's budget
   const Palette = () => import('./Palette.svelte');
   import GlossaryDialog from './GlossaryDialog.svelte';
@@ -50,7 +50,9 @@
   const agent = $derived(actor().agent);
   $effect(() => { if (agent) return installAgentGuard(document.body); });
   // R18-34: the new-service builder is the New service door's page, not Build's: its sidebar item is the one marked
-  const current = $derived(overview ? 'home' : /^\/?build\/service\/?$/.test(path) ? 'new-service' : navKey(path));
+  // audit r3 W33 (RC25): a door that names its origin (from=offerings) keeps that section marked, so the builder opened from
+  // Offerings never marks New service
+  const current = $derived(overview ? 'home' : /^\/?build\/service\/?$/.test(path) ? (void path, /[?&]from=offerings(&|$)/.test(location.hash) ? 'offerings' : 'new-service') : navKey(path));
   // the sidebar marks the section a page sits in (cold test 2, M8): page on the section's own page, true on a page inside
   // it (a service under Home, a Stage under Delivery), drawn apart so Home never reads as the page you are on
   const atRoot = $derived(overview || (() => { const g = path.split('/').filter(Boolean); return !g.length || (g.length === 1 && g[0] === current) || current === 'new-service'; })());
@@ -77,11 +79,7 @@
   // Sidebar collapses to icons: remembered, collapsed by default below 1180px, "[" toggles it.
   const navPref = () => { const s = localStorage.getItem('pacto-nav'); return s ? s === 'c' : innerWidth < 1180; };
   let navC = $state(navPref());
-  // the builder is the whole page: below FOLD_W (router.ts foldsNav) it folds the sidebar to icons so the drawing keeps its width (cold test 6,
-  // C12); leaving it restores the person's own choice. "[" still toggles it while editing.
-  // V44 R18-34: New service (#/build/service) keeps the sidebar as the person left it, so the door they opened stays in view
-  // and marked; only editing an existing service folds it
-  $effect(() => { navC = foldsNav(nav.hash, innerWidth) ? true : navPref(); });
+  // audit r3 W33 (RC25): every page, the builder from any door included, keeps the sidebar as the person left it
   function setNavC(c: boolean) {
     navC = c;
     localStorage.setItem('pacto-nav', c ? 'c' : 'e');
