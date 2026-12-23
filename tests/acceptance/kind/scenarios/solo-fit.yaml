@@ -293,7 +293,6 @@ steps:
       - run: [kubectl, -n, "${NS}", get, svc, pacto-zot, -o, "jsonpath={.spec.clusterIP}:5000"]
         save: REG_HOST
         because: the bundled zot has a ClusterIP
-      - portForward: {namespace: "${NS}", target: svc/pacto-zot, local: "${LOCAL_REG_PORT}", remote: "5000"}
       - apply: {manifest: "{apiVersion: v1, kind: Namespace, metadata: {name: \"${APP_NS}\"}}"}
       - keys: {dir: "${KEYS}", ed25519: [upstream, org]}
       - pacto: [evidence, keygen, --out, "${KEYS}/evidence", --key-id, runtime]
@@ -302,7 +301,10 @@ steps:
         because: the Evidence Server's trust Secret is created
       # platform-starter's organization settings on top of the solo values:
       # the registry, the upstream key trusted for interfaces and adapters
-      # and as their attester, and the publisher rule.
+      # and as their attester, and the publisher rule. zot takes a Docker
+      # schema 2 manifest too (docker2s2, as the registry step's): the
+      # starter catalog's Crossplane packages are built as one, and zot
+      # refuses it by default.
       - run: [helm, upgrade, pacto-operator, "${PACTO_CHART}", -n, "${NS}", --reuse-values,
           --set, "registry=${REG_HOST}/acme",
           --set-json, 'insecureRegistries=["${ZOT}","${REG_HOST}"]',
@@ -310,9 +312,15 @@ steps:
           --set, delivery.publishers.registry=ghcr.io/acme,
           --set-file, "blocks.publishers[0].key=${KEYS}/upstream.pub",
           --set, "blocks.publishers[0].kinds={interface,adapter}", --set, "blocks.publishers[0].attests={adapter}",
+          --set-json, 'zot.configFiles={"config.json":"{\"storage\":{\"rootDirectory\":\"/var/lib/registry\"},\"http\":{\"address\":\"0.0.0.0\",\"port\":\"5000\",\"compat\":[\"docker2s2\"]},\"log\":{\"level\":\"info\"}}"}',
           --wait, --timeout, 600s]
         timeout: 12m
         because: helm upgrade with the organization's registry and publishers rolls out
+      - run: [kubectl, -n, "${NS}", rollout, restart, statefulset/pacto-zot]
+        because: zot restarts to read its new configuration
+      - run: [kubectl, -n, "${NS}", rollout, status, statefulset/pacto-zot, --timeout=300s]
+        because: zot reads ready on its new configuration
+      - portForward: {namespace: "${NS}", target: svc/pacto-zot, local: "${LOCAL_REG_PORT}", remote: "5000"}
       - apply: {template: compose-rbac}
       # The operator decides the Evidence Server and the adapter at start:
       # a restart decides now, with the registry set and Crossplane served.

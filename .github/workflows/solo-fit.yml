@@ -45,14 +45,14 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '22'
-      # Crossplane's package cache, so no pinned package is fetched mid-run. The
-      # pinned crossplane CLI exists for amd64 only; the arm64 legs fetch the
+      # The crossplane CLI builds the starter catalog's packages (gencatalogpack
+      # push). Crossplane's package cache, so no pinned package is fetched
+      # mid-run, is seeded on the amd64 legs; the arm64 legs fetch the
       # packages in the cluster.
       - name: Install the crossplane CLI
-        if: runner.arch == 'X64'
         uses: ./.github/actions/setup-crossplane
         with:
-          package-cache: 'true'
+          package-cache: ${{ runner.arch == 'X64' }}
       # deliver tags the deploy artifact with oras.
       - uses: oras-project/setup-oras@7aaaa39a92a58d993bf61fb110ec1fe52ce4b965 # v2
       - name: Install kind (checksum-verified via GOSUMDB)
