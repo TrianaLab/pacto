@@ -15,6 +15,7 @@
   import { causeOf, sentenceOf, addsNumbers, type AttItem } from './cause.ts';
   import { fixLineOf, nextStepOf, checkStepOf } from '../../data/fix.ts';
   import { svcOf, findingName } from '../../data/shell/home.ts';
+  import { teamKey } from '../../data/shell/identity.ts';
   import { withQ } from '../../kit/kit.ts';
   import type { ProductNeighborhood } from '../../data/shell/types.ts';
   type Edge = NonNullable<ProductNeighborhood['edges']>[number];
@@ -36,7 +37,8 @@
   const todo = $derived(attention()?.fix.find((x) => x.finding?.pk === pk));
   // the drill's own subject's owner first (the neighbourhood's focus service): a finding item's owner label can be another
   // entity's ('2 owners claim it' on a target), which made every check read one canned cause (W13)
-  const who = $derived(owner || it.owner || it.entity?.owner);
+  // R6-40 (RC38): the team said by its one identity name (commerce, never 'the commerce-team team')
+  const who = $derived(teamKey(owner || it.owner || it.entity?.owner || '') || undefined);
   // the fix this drill offers in place, if any (W13 RC21): the editor on the field, an Accept range or the Fix flow. A next
   // step never points at a Fix the dialog does not draw; with none, it opens the service's editor (never this page again)
   const accept = $derived(c.verb === 'accept' && pk.startsWith('range'));
