@@ -22,7 +22,7 @@
   import SchemaForm, { cronWords, labelOf, inSentence, type JsonSchema, plainRefusal } from '../../kit/SchemaForm.svelte';
   import Cli from '../../kit/Cli.svelte';
   import Crumb from '../../kit/Crumb.svelte';
-  import { doorOf, TRY_WORD, NO_PIT } from '../../kit/vocab.ts';
+  import { TRY_WORD, NO_PIT } from '../../kit/vocab.ts';
   import ConnectionEnv from './ConnectionEnv.svelte';
   import Prereqs from '../../kit/Prereqs.svelte';
   import IsoStage from '../../iso/IsoStage.svelte';
@@ -54,7 +54,8 @@
   import { edFrom, edGraph, edAvail, availIn, mapChanges, mapYaml, edDiff, readMap, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
   import { byEnvOrder } from '../../data/api/delivery.ts';
   import { gpExpansion, declareSeed, type DeclareSeed } from '../../data/api/build.ts';
-  import { GP_IS, builderHref, builderOrigin } from './arrives.ts';
+  import { GP_IS, builderHref, builderOrigin, type BuilderOrigin } from './arrives.ts';
+  import { doorSaid } from '../../kit/doors.ts';
   import { expandDeclare, routeCfg, uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, dependsOnly, connect, changesOf, loadCanvas, newDrafts, waitingDraft, saveCanvas, templateFiles, gpPolicies, plannedCode, sharedGwLine, backupLine, secretName, seqOf, draftMoved, rebase, sameJson, paletteOf, nameRank, svcGroupOrder, markPublished, codeOf, loadPos, savePos, scopeLayout, freeCell, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, blockedOf, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, withAttached, versionOf, upgradeSaid, templateName, serviceSchema, pickMatch, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, looseOf, titled, kindSaid, dnsWords, attachName, boxRunWords, otherSvcNote, attachDefaults, gatewayNote, routeApartCheck, connectWarn, routeWords, addressesOf, tunable, domainCheck, type GwFacts, type Where, issuerHint, defaultIssuer, blockCodeOf, prereqBlocks, standingPick, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
   import { guardLeave, pathOf, adoptHref, type Route } from '../../router.ts';
 
@@ -70,7 +71,8 @@
   // service page it took away, so an Edit's origin is Services)
   const origin = $derived(embedded ? (['Services', '#/?group=domain'] as const) : builderOrigin(qp.get('from')));
   // the intent the door opened it with, named last in the trail
-  const intentSaid = $derived(qp.get('declare') && qp.get('adopt') ? `Describe ${(qp.get('name') || qp.get('adopt')!).split('/').pop()} in a contract` : qp.get('gp') ? `Start from ${qp.get('gp')}` : qp.get('from') ? 'Start a new service' : doorOf('service').t);
+  // R5-27 (RC25): from the door's intent alone (kit/doors.ts doorSaid), with the service once one is picked
+  const intentSaid = $derived(doorSaid(qp, scope, embedded));
   // what it reads once: the platform map (its environments), the catalog, the kernel's attach pairs, each published
   // service's reference and owner
   let map = $state<PlatformMap | null>(null), cat = $state<Catalog | null>(null), pairs = $state<AttachPair[] | null>(null);
@@ -233,7 +235,7 @@
     const known = !!v && (names.includes(v) || !!(await soft(api.fleetEntities({ kinds: ['service'], name: v, limit: 5 })))?.entities?.some((e) => e.label === v));
     // the environment goes along only when the address named one: the service picked opens where it runs (cold test 11
     // C15: a route started from a gateway's page kept the platform's first environment, dev, which the service lacks)
-    if (known) location.hash = builderHref({ svc: v, env: qp.get('env') ?? '', add: qp.get('add') ?? '', through: qp.get('through') ?? '' });
+    if (known) location.hash = builderHref({ svc: v, env: qp.get('env') ?? '', add: qp.get('add') ?? '', find: qp.get('find') ?? '', through: qp.get('through') ?? '' }, (qp.get('from') || undefined) as BuilderOrigin | undefined);
     else if (v) say(`No published service is called ${v}. Pick one from the list, or start a new one below.`);
   }
   // what a published service uses and what attaches to each, read from its newest published revision: drawn live in front of it
@@ -1312,7 +1314,7 @@
 {#snippet appGets(e: CEdge)}{@const t = node(c, e.to)}{@const f = node(c, e.from)}{#if t}<ConnectionEnv {c} edge={e} offering={t.offering ?? ''} fam={offs.find((o) => o.n === t.offering)?.fam ?? ''} env={shownEnv} envs={shownEnvs} domain={f?.name === scope ? model?.domain ?? '' : ''} disabled={!can} onchange={(m) => edit(() => { const x = c.edges.find((y) => y.id === e.id); if (!x) return; x.env = m; const tt = x.pub ? node(c, x.to) : undefined; if (tt) tt.changed = true; })} />{/if}{/snippet}
 {#snippet depAdd(k: string, f: JsonSchema)}{@const dep = f['x-pacto-dependency']}{#if dep && !f.enum?.length && depAddable(dep)}<p class="more" data-cb-nodep={dep}>{scope} has no {dep} yet. <button type="button" class="linkb" data-cb-adddep={dep} onclick={() => addDep(selN!, k, dep)}>Add one</button></p>{/if}{/snippet}
 <!-- Build > A service, level 1 (the three doors): its page of its own names its level; the service page's Edit has its own trail -->
-<Crumb parts={embedded ? [[scope, svcHref(scope)], ['Edit']] : [[origin[0], origin[1]], [intentSaid]]} level={1} />
+<Crumb parts={embedded ? [...(qp.get('from') && !qp.get('from')!.startsWith('service:') ? [[builderOrigin(qp.get('from'))[0], builderOrigin(qp.get('from'))[1]] as [string, string]] : []), [scope, svcHref(scope)], [intentSaid]] : [[origin[0], origin[1]], [intentSaid]]} level={1} />
 <div class="cb-root" bind:this={appEl} style="--cb-top: {top}px">
 <header class="cb-head">
   <h1 class="cb-h1">{scope ? `Editing ${me ? typed(me) : scope}` : through ? `Route a service through ${through}` : 'Build a service'}</h1><LearnMore r={LEVELS.service} /><span class="cb-helpw"><button type="button" class="cb-help" aria-label="What is this?" aria-describedby="cb-help-t" aria-expanded={helpOn} data-cb-help onclick={() => (helpOn = !helpOn)} onblur={() => (helpOn = false)}>?</button><span class="card cb-tip" class:on={helpOn} role="tooltip" id="cb-help-t">{scope ? `${scope} in the middle, what calls it behind, what it uses in front, what it calls to its right.` : 'Pick a service to change, or start a new one.'} Add what it needs from the list on the left and connect blocks by dragging one onto another. Nothing changes until you publish: Review and publish lists every change first, and Try in a temporary environment runs it where you can open it first. The wheel scrolls the page; hold Ctrl or ⌘ with it, or use + and −, to zoom the drawing.</span></span>

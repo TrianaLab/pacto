@@ -21,6 +21,8 @@
     [/^\/build\/offer\/[^/]+\/?$/, (q) => (q.get('tab') === 'built' ? BUILT_LEVEL[Math.min(5, Math.max(2, Math.floor(+(q.get('lv') ?? '')) || 2)) - 2] : 'offering')],
     [/^\/build\/golden-paths\/[^/]+\/?$/, () => 'golden-path'],
     [/^\/services\/[^/]+\/?$/, (q) => (q.get('edit') === '1' ? 'service' : undefined)],
+    // R5-27: My requests (#/offerings/requests) is a list of the person's requests, at no level, never 'the offering'
+    [/^\/offerings\/requests\/?$/, () => undefined],
     [/^\/offerings\/[^/]+\/?$/, () => 'offering'],
     [/^\/golden-paths\/[^/]+\/?$/, () => 'golden-path'],
     [/^\/interfaces\/[^/]+\/?$/, () => 'interface'],
