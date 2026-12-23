@@ -192,10 +192,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+focus"
   },
-  "button:*#a#fb#…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+focus"
-  },
   "text:Name of the saved *": {
    "kind": "text",
    "eff": "value",
@@ -246,10 +242,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:*#e#c#d#d#d…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
   "button:subject hidden by the filterssha#bc#cd#…it exist": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
@@ -270,10 +262,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:*#a#fbc#e#…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
   "button:subject hidden by the filterssha#f#b#…it exists;": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
@@ -283,10 +271,6 @@
    "eff": "nav+text+ctl+scroll+focus"
   },
   "button:subject hidden by the filterssha#ee#b…it exists;": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:*#ec#f#c#a#…": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
@@ -310,10 +294,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:*#ebd#c#…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
   "button:subject hidden by the filterssha#aaf#b#da#…it ex": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
@@ -334,10 +314,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:*#e#c#da#e#…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
   "button:subject hidden by the filterssha#d#dc#e#d#…it ex": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
@@ -350,15 +326,45 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:*#f#a#e#c#…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
   "button:subject hidden by the filterssha#ba#a#f#f…it exi": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
   "button:*#ce#ea#…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "text:View name": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:approvedAlicesha#a#fb#…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+focus"
+  },
+  "button:approvedAlicesha#e#c#d#d#d…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:approvedAlicesha#a#fbc#e#…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:approvedAlicesha#ec#f#c#a#…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:approvedAlicesha#ebd#c#…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:approvedAlicesha#e#c#da#e#…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:approvedAlicesha#f#a#e#c#…": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   }
@@ -556,10 +562,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:*#a#fb#…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
   "text:Name of the saved *": {
    "kind": "text",
    "eff": "value",
@@ -610,10 +612,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:*#e#c#d#d#d…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
   "button:subject hidden by the filterssha#bc#cd#…it exist": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
@@ -634,10 +632,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:*#a#fbc#e#…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
   "button:subject hidden by the filterssha#f#b#…it exists;": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
@@ -647,10 +641,6 @@
    "eff": "nav+text+ctl+scroll+focus"
   },
   "button:subject hidden by the filterssha#ee#b…it exists;": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:*#ec#f#c#a#…": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
@@ -674,10 +664,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:*#ebd#c#…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
   "button:subject hidden by the filterssha#aaf#b#da#…it ex": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
@@ -698,10 +684,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:*#e#c#da#e#…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
   "button:subject hidden by the filterssha#d#dc#e#d#…it ex": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
@@ -714,15 +696,45 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:*#f#a#e#c#…": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
   "button:subject hidden by the filterssha#ba#a#f#f…it exi": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
   "button:*#ce#ea#…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "text:View name": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:approvedAlicesha#a#fb#…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:approvedAlicesha#e#c#d#d#d…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:approvedAlicesha#a#fbc#e#…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:approvedAlicesha#ec#f#c#a#…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:approvedAlicesha#ebd#c#…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:approvedAlicesha#e#c#da#e#…": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:approvedAlicesha#f#a#e#c#…": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   }
@@ -794,7 +806,7 @@
   },
   "button:Save this *": {
    "kind": "button",
-   "eff": "text+toast"
+   "eff": "disabled"
   },
   "button:Service or block: Everything ▾": {
    "kind": "button",
@@ -1065,6 +1077,12 @@
   "button:Copy sha#c#afad#d#ab#d#c#bc#a#fc#c#c": {
    "kind": "button",
    "eff": "text+ctl+toast"
+  },
+  "text:View name": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "audit@390": {
@@ -1138,7 +1156,7 @@
   },
   "button:Save this *": {
    "kind": "button",
-   "eff": "text+toast"
+   "eff": "disabled"
   },
   "button:Service or block: Everything ▾": {
    "kind": "button",
@@ -1405,6 +1423,12 @@
   "button:Copy sha#c#afad#d#ab#d#c#bc#a#fc#c#c": {
    "kind": "button",
    "eff": "text+ctl+scroll+toast"
+  },
+  "text:View name": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "build-goal-offer@1440": {
@@ -2993,10 +3017,6 @@
    "kind": "button",
    "eff": "text+ctl+focus"
   },
-  "button:Gate, open: the path goes on Contract check +# g": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
   "button:Cluster * in test: select to open it": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
@@ -3036,6 +3056,10 @@
   "button:Zoom to * · Cluster * in prod · cluster ": {
    "kind": "button",
    "eff": "text+ctl"
+  },
+  "button:Gate, closed: the path is cut until the gate pas": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
   }
  },
  "compare@390": {
@@ -3049,7 +3073,7 @@
   },
   "button:? Dependencies fit: Pacto cannot tell whether *": {
    "kind": "button",
-   "eff": "nav+text+ctl+focus"
+   "eff": "nav+text+ctl+scroll+focus"
   },
   "button:? explain cause": {
    "kind": "button",
@@ -3561,7 +3585,7 @@
   },
   "button:? Health: published, not running yet: no operati": {
    "kind": "button",
-   "eff": "nav+text+ctl+focus"
+   "eff": "nav+text+ctl+scroll+focus"
   },
   "button:? published, not running yet: no operational tar": {
    "kind": "button",
@@ -3635,10 +3659,6 @@
    "kind": "button",
    "eff": "text+ctl+focus"
   },
-  "button:Gate, open: the path goes on Contract check +# g": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
   "button:Draw the services that carry an open advisory in": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
@@ -3652,6 +3672,10 @@
    "eff": "nav+text+ctl+scroll+focus"
   },
   "button:Service v# OK": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
+  },
+  "button:Gate, closed: the path is cut until the gate pas": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   }
@@ -4265,10 +4289,6 @@
    "kind": "button",
    "eff": "text+ctl+focus"
   },
-  "button:Gate, open: the path goes on Contract check +# g": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
   "button:Cluster * in test: select to open it": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
@@ -4308,6 +4328,10 @@
   "button:Zoom to * · Cluster * in prod · cluster ": {
    "kind": "button",
    "eff": "text+ctl"
+  },
+  "button:Gate, closed: the path is cut until the gate pas": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
   }
  },
  "contract@390": {
@@ -4317,7 +4341,7 @@
   },
   "button:? Dependencies fit: Pacto cannot tell whether *": {
    "kind": "button",
-   "eff": "nav+text+ctl+focus"
+   "eff": "nav+text+ctl+scroll+focus"
   },
   "button:? explain cause": {
    "kind": "button",
@@ -4809,7 +4833,7 @@
   },
   "button:? Health: published, not running yet: no operati": {
    "kind": "button",
-   "eff": "nav+text+ctl+focus"
+   "eff": "nav+text+ctl+scroll+focus"
   },
   "button:? published, not running yet: no operational tar": {
    "kind": "button",
@@ -4895,10 +4919,6 @@
    "kind": "button",
    "eff": "text+ctl+focus"
   },
-  "button:Gate, open: the path goes on Contract check +# g": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
   "button:Draw the services that carry an open advisory in": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
@@ -4914,6 +4934,10 @@
   "button:Service v# OK": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
+  },
+  "button:Gate, closed: the path is cut until the gate pas": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
   }
  },
  "delivery-autonomy@1440": {
@@ -4921,366 +4945,59 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:The same as on this page, as a terminal command ": {
-   "kind": "button",
-   "eff": "text+scroll"
-  },
   "button:Gate into *: approval": {
    "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Approval * → *",
-    "buttons": [
-     "Close"
-    ],
-    "headings": [
-     "Approval * → *",
-     "Change it",
-     "Effective here",
-     "Here now",
-     "Per ladder",
-     "Set in"
-    ]
-   }
-  },
-  "button:Gate into *: approval > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Gate into *: budget": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Progressive rollout (waves and error budget) * →",
-    "buttons": [
-     "Close"
-    ],
-    "headings": [
-     "Change it",
-     "Effective here",
-     "Here now",
-     "Per ladder",
-     "Progressive rollout (waves and error budget) * →",
-     "Set in"
-    ]
-   }
-  },
-  "button:Gate into *: budget > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
+   "eff": "nav+text+ctl+scroll+focus"
   },
   "button:Gate into *: check": {
    "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Contract check * → *",
-    "buttons": [
-     "Close"
-    ],
-    "headings": [
-     "Change it",
-     "Contract check * → *",
-     "Effective here",
-     "Here now",
-     "Per ladder",
-     "Set in"
-    ]
-   }
-  },
-  "button:Gate into *: check > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
+   "eff": "nav+text+ctl+scroll+focus"
   },
   "button:Gate into *: impact": {
    "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Impact check * → *",
-    "buttons": [
-     "Close"
-    ],
-    "headings": [
-     "Change it",
-     "Effective here",
-     "Here now",
-     "Impact check * → *",
-     "Per ladder",
-     "Set in"
-    ]
-   }
-  },
-  "button:Gate into *: impact > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
+   "eff": "nav+text+ctl+scroll+focus"
   },
   "button:Gate into *: readiness": {
    "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Readiness minimum staging → *",
-    "buttons": [
-     "Close"
-    ],
-    "headings": [
-     "Change it",
-     "Effective here",
-     "Here now",
-     "Per ladder",
-     "Readiness minimum staging → *",
-     "Set in"
-    ]
-   }
+   "eff": "nav+text+ctl+scroll+focus"
   },
   "button:Gate into *: readiness #": {
    "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "readiness # * → *",
-    "buttons": [
-     "Close"
-    ],
-    "headings": [
-     "Change it",
-     "Effective here",
-     "Here now",
-     "Per ladder",
-     "Set in",
-     "readiness # * → *"
-    ]
-   }
-  },
-  "button:Gate into *: readiness # > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Gate into *: readiness #–#": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "readiness #–# * → *",
-    "buttons": [
-     "Close"
-    ],
-    "headings": [
-     "Change it",
-     "Effective here",
-     "Here now",
-     "Per ladder",
-     "Set in",
-     "readiness #–# * → *"
-    ]
-   }
-  },
-  "button:Gate into *: readiness #–# > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Gate into *: readiness > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Gate into *: soak #h": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Soak time * → *",
-    "buttons": [
-     "Close"
-    ],
-    "headings": [
-     "Change it",
-     "Effective here",
-     "Here now",
-     "Per ladder",
-     "Set in",
-     "Soak time * → *"
-    ]
-   }
-  },
-  "button:Gate into *: soak #h > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Gate into *: vulnerabilities": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Vulnerability check * → *",
-    "buttons": [
-     "Ask an agent",
-     "Close",
-     "Open vulnerabilities"
-    ],
-    "headings": [
-     "Change it",
-     "Effective here",
-     "Here now",
-     "Per ladder",
-     "Scans",
-     "Set in",
-     "Verdicts severity critical, scans within # hours",
-     "Vulnerability check * → *"
-    ]
-   }
-  },
-  "button:Gate into *: vulnerabilities > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Gate into *: waves": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Progressive rollout (waves and error budget) * →",
-    "buttons": [
-     "Close"
-    ],
-    "headings": [
-     "Change it",
-     "Effective here",
-     "Here now",
-     "Per ladder",
-     "Progressive rollout (waves and error budget) * →",
-     "Set in"
-    ]
-   }
-  },
-  "button:Gate into *: waves > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
+   "eff": "nav+text+ctl+scroll+focus"
   },
   "button:Gate into staging: check": {
    "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Contract check dev → staging",
-    "buttons": [
-     "Close"
-    ],
-    "headings": [
-     "Change it",
-     "Contract check dev → staging",
-     "Effective here",
-     "Here now",
-     "Per ladder",
-     "Set in"
-    ]
-   }
-  },
-  "button:Gate into staging: check > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
+   "eff": "nav+text+ctl+scroll+focus"
   },
   "button:Gate into staging: impact": {
    "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Impact check dev → *",
-    "buttons": [
-     "Close"
-    ],
-    "headings": [
-     "Change it",
-     "Effective here",
-     "Here now",
-     "Impact check dev → *",
-     "Per ladder",
-     "Set in"
-    ]
-   }
-  },
-  "button:Gate into staging: impact > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
+   "eff": "nav+text+ctl+scroll+focus"
   },
   "button:Open the * ladder": {
    "kind": "button",
-   "eff": "nav+text+ctl+focus"
-  },
-  "button:Open the * → * ladder": {
-   "kind": "button",
-   "eff": "nav+text+ctl+focus"
+   "eff": "nav+text+ctl+scroll+focus"
   },
   "button:Open the eu ladder": {
    "kind": "button",
-   "eff": "nav+text+ctl+focus"
+   "eff": "nav+text+ctl+scroll+focus"
   },
   "button:Open the main ladder": {
    "kind": "button",
-   "eff": "nav+text+ctl+focus"
-  },
-  "button:Show # more": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Temporary": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Temporary environments #",
-    "buttons": [
-     "Ask an agent",
-     "Close"
-    ],
-    "headings": [
-     "By expiry",
-     "Temporary environments #",
-     "expire soon #",
-     "expired #",
-     "later #"
-    ]
-   }
-  },
-  "button:Temporary > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Temporary > button:Definition": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Temporary > button:Live state": {
-   "kind": "button",
-   "eff": "text+ctl"
+   "eff": "nav+text+ctl+scroll+focus"
   },
   "button:Temporary > text:Find a target or environment in temporary": {
    "kind": "text",
    "eff": "value",
    "editable": true,
    "suggest": 0
-  },
-  "button:Why temporary environments?": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Temporary environments #",
-    "buttons": [
-     "Close"
-    ],
-    "headings": [
-     "Temporary environments #"
-    ]
-   }
-  },
-  "button:Why temporary environments? > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Why temporary environments? > button:Definition": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Why temporary environments? > button:Live state": {
-   "kind": "button",
-   "eff": "text+ctl"
   },
   "button:dev": {
    "kind": "button",
-   "eff": "nav+text+ctl+focus"
+   "eff": "nav+text+ctl+scroll+focus"
   },
   "button:staging": {
    "kind": "button",
-   "eff": "nav+text+ctl+focus"
+   "eff": "nav+text+ctl+scroll+focus"
   },
   "button:{ } Code": {
    "kind": "button",
@@ -5288,25 +5005,14 @@
    "opens": {
     "title": "Code: delivery",
     "buttons": [
-     "*",
-     "*-#yaml",
      "Close",
      "Copy",
-     "Download *",
-     "Download the bundle (Kustomize)"
+     "Download *"
     ],
     "headings": [
      "Code: delivery"
     ]
    }
-  },
-  "button:{ } Code > button:*": {
-   "kind": "button",
-   "eff": "current"
-  },
-  "button:{ } Code > button:*-#yaml": {
-   "kind": "button",
-   "eff": "text"
   },
   "button:{ } Code > button:Close": {
    "kind": "button",
@@ -5318,348 +5024,39 @@
   },
   "button:{ } Code > button:Download *": {
    "kind": "button",
-   "eff": "none"
-  },
-  "button:{ } Code > button:Download the bundle (Kustomize)": {
-   "kind": "button",
    "eff": "download+toast"
   },
-  "button:{ } Code > button:digest": {
-   "kind": "button",
-   "eff": "tip"
-  },
-  "button:→*#promoting to *": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "* #",
-    "buttons": [
-     "Close",
-     "Open * #",
-     "Open the Stage * → *"
-    ],
-    "headings": [
-     "* #",
-     "Environment",
-     "Promotes automatically",
-     "Stage"
-    ]
-   }
-  },
-  "button:→*#promoting to * > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:→*#verifying": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "* #",
-    "buttons": [
-     "Close",
-     "Open * #",
-     "Open the Stage * → *"
-    ],
-    "headings": [
-     "* #",
-     "Environment",
-     "Promotes automatically",
-     "Stage",
-     "Verify gates"
-    ]
-   }
-  },
-  "button:→*#verifying > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:▲*#frozenfrozen by * wh": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "* #",
-    "buttons": [
-     "Close",
-     "Open * #",
-     "Open the Stage * → *"
-    ],
-    "headings": [
-     "* #",
-     "Environment",
-     "Promotes automatically",
-     "Stage",
-     "Why"
-    ]
-   }
-  },
-  "button:▲*#frozenfrozen by * wh > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:▲*#readiness #waits: readiness # bel": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "* #",
-    "buttons": [
-     "Close",
-     "Open * #",
-     "Open the Stage * → *",
-     "Why?"
-    ],
-    "headings": [
-     "* #",
-     "Fix",
-     "Impact",
-     "Promotes automatically",
-     "Why"
-    ]
-   }
-  },
-  "button:▲*#readiness #waits: readiness # bel > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:▲*#readiness #waits: readiness # below #": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "* #",
-    "buttons": [
-     "Close",
-     "Open * #",
-     "Open the Stage * → *",
-     "Why?"
-    ],
-    "headings": [
-     "* #",
-     "Fix",
-     "Impact",
-     "Promotes automatically",
-     "Why"
-    ]
-   }
-  },
-  "button:▲*#readiness #waits: readiness # below # > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:▲*: the watch of the Stage's applier kee": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "*",
-    "buttons": [
-     "Close",
-     "Open *",
-     "Open the Stage * → *"
-    ],
-    "headings": [
-     "*",
-     "Environment",
-     "Promotes automatically",
-     "Stage",
-     "Unknown",
-     "What keeps it from promoting further on its own",
-     "Why"
-    ]
-   }
-  },
-  "button:▲*: the watch of the Stage's applier kee > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:▲orders#readiness #waits: readiness # below #": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "* #",
-    "buttons": [
-     "Close",
-     "Open * #",
-     "Open the Stage * → *",
-     "Why?"
-    ],
-    "headings": [
-     "* #",
-     "Fix",
-     "Impact",
-     "Promotes automatically",
-     "Why"
-    ]
-   }
-  },
-  "button:▲orders#readiness #waits: readiness # below # > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:⧗* for a person at the gate": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "*",
-    "buttons": [
-     "Close",
-     "Open *",
-     "Open the Stage * → *"
-    ],
-    "headings": [
-     "*",
-     "Asks",
-     "Consumers",
-     "Environment",
-     "Promotes automatically",
-     "Readiness",
-     "Stage",
-     "Waiting for"
-    ]
-   }
-  },
-  "button:⧗* for a person at the gate > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:⧗*#waits for a person at the gate": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "* #",
-    "buttons": [
-     "Close",
-     "Open * #",
-     "Open the Stage * → *"
-    ],
-    "headings": [
-     "* #",
-     "Asks",
-     "Consumers",
-     "Environment",
-     "Promotes automatically",
-     "Readiness",
-     "Stage",
-     "Waiting for"
-    ]
-   }
-  },
-  "button:⧗*#waits for a person at the gate > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:⧗*#waits for you at the gate": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "* #",
-    "buttons": [
-     "Approve",
-     "Close",
-     "Open * #",
-     "Open the Stage * → *",
-     "Reject"
-    ],
-    "headings": [
-     "* #",
-     "Asks",
-     "Consumers",
-     "Environment",
-     "Promotes automatically",
-     "Readiness",
-     "Stage",
-     "Waiting for"
-    ]
-   }
-  },
-  "button:⧗*#waits for you at the gate > button:Approve": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
-  "button:⧗*#waits for you at the gate > button:Close": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:⧗*#waits for you at the gate > button:Reject": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
-  "button:⧗checkout#waits for a person at the gate": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "* #",
-    "buttons": [
-     "Close",
-     "Open * #",
-     "Open the Stage * → *"
-    ],
-    "headings": [
-     "* #",
-     "Asks",
-     "Consumers",
-     "Environment",
-     "From",
-     "Promotes automatically",
-     "Readiness",
-     "Stage",
-     "Waiting for",
-     "What keeps it from promoting further on its own"
-    ]
-   }
-  },
-  "button:⧗checkout#waits for a person at the gate > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "link:Edit ladders in Build": {
+  "link:Build": {
    "kind": "link",
    "eff": "nav"
   },
-  "link:Why waiting?": {
+  "link:+ New environment": {
    "kind": "link",
    "eff": "nav"
   },
-  "link:History": {
-   "kind": "link",
-   "eff": "nav"
+  "button:+ New ladder": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
   },
-  "link:Now": {
-   "kind": "link",
-   "eff": "current"
-  },
-  "link:Published": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Show *": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Unfreeze": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:perf": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "button:Ask an agent > text:Prompt text, editable": {
+  "button:Ask an * > text:Prompt text, editable": {
    "kind": "text",
    "eff": "value",
    "editable": true,
    "suggest": 0
   },
-  "button:Ask an agent > button:Copy prompt": {
+  "button:Ask an * > button:Copy prompt": {
    "kind": "button",
    "eff": "toast"
   },
-  "button:Ask an agent > button:Not connected yet? Connect an agent": {
+  "button:Ask an * > button:Not connected yet? Connect an *": {
    "kind": "button",
    "eff": "open+text+ctl+focus"
   },
-  "button:Ask an agent > button:Close": {
+  "button:Ask an * > button:Close": {
    "kind": "button",
    "eff": "text+ctl+focus"
   },
-  "button:Ask an agent": {
+  "button:Ask an *": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
    "opens": {
@@ -5667,148 +5064,226 @@
     "buttons": [
      "Close",
      "Copy prompt",
-     "Not connected yet? Connect an agent"
+     "Not connected yet? Connect an *"
     ],
     "headings": [
      "Agent prompt"
     ]
    }
   },
-  "link:Learn moreabout delivering a change in the docs ": {
+  "link:Learn moreabout ladders and gates in the docs (o": {
    "kind": "link",
    "eff": "external"
   },
-  "link:Review": {
+  "link:Open its decision": {
    "kind": "link",
    "eff": "nav"
   },
-  "link:◆Approve * # to prodWaiting for a person": {
+  "link:Connect a data source": {
    "kind": "link",
    "eff": "nav"
   },
-  "button:Gate into *: vulnerabilities > button:Ask an agent": {
+  "link:Add a cluster": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Agent permissions": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Path to production": {
+   "kind": "link",
+   "eff": "current"
+  },
+  "button:Open the dev → staging → prod ladder": {
    "kind": "button",
-   "eff": "open+text+ctl+focus"
+   "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:Temporary > button:Ask an agent": {
+  "button:Open the test → * ladder": {
    "kind": "button",
-   "eff": "none"
+   "eff": "nav+text+ctl+scroll+focus"
   },
-  "link:# * at * on when Pacto in its cluster repor": {
+  "button:Open the * → prod ladder": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Open the edge ladder": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "link:Add an environment between test and prod on main": {
    "kind": "link",
    "eff": "nav"
   },
-  "link:# * # at prodFrozen by * ": {
+  "link:main: # platform gates from test to prod": {
    "kind": "link",
    "eff": "nav"
   },
-  "link:# * # at prodMoves on when readiness rea": {
+  "link:Add an environment between dev and staging on de": {
    "kind": "link",
    "eff": "nav"
   },
-  "link:# * # at prodMoves on when readiness reaches # (no": {
+  "link:dev → staging → prod: # gates added by services ": {
    "kind": "link",
    "eff": "nav"
   },
-  "link:# * # at prodMoves on when readiness reaches ": {
+  "link:Add an environment between staging and prod on d": {
    "kind": "link",
    "eff": "nav"
   },
-  "link:# * # → testverifying": {
+  "link:Add an environment between test and * on eu": {
    "kind": "link",
    "eff": "nav"
   },
-  "link:# * # → prodpromoting to *": {
+  "link:eu: # gates added by services from test to *": {
    "kind": "link",
    "eff": "nav"
   },
-  "link:# * # → testpromoting to *": {
+  "link:Add an environment between test and * on test → ": {
    "kind": "link",
    "eff": "nav"
   },
-  "link:◆Approve * # to prodWaiting for a person.": {
+  "link:test → *: # gates added by services from test to": {
    "kind": "link",
    "eff": "nav"
   },
-  "link:◆Approve the trust of * in prodWaiting for a per": {
+  "link:Add an environment between * and prod on ": {
    "kind": "link",
    "eff": "nav"
   },
-  "button:Open the dev → staging → * ladder": {
+  "link:* → prod: # gates added by services from ": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Add an environment between test and * on *": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:*: # gates added by services from test to *": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Add an environment between * and * on *": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:*: # gates added by services from * to *": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Add an environment between staging and prod on e": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:edge: # platform gates from staging to prod": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:dev# ladder · # Stages": {
    "kind": "button",
    "eff": "nav+text+ctl+focus"
   },
-  "button:# # platform gates into *": {
+  "button:test# ladders · # Stages": {
    "kind": "button",
-   "eff": "text+ctl"
+   "eff": "nav+text+ctl+focus"
   },
-  "button:# # gates added by services into *": {
+  "button:*# ladder · # Stages": {
    "kind": "button",
-   "eff": "text+ctl"
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:staging# ladders · # Stages": {
+   "kind": "button",
+   "eff": "nav+text+ctl+focus"
+  },
+  "button:prod# ladders · # Stages": {
+   "kind": "button",
+   "eff": "nav+text+ctl+focus"
+  },
+  "button:*# ladders · # Stages": {
+   "kind": "button",
+   "eff": "nav+text+ctl+focus"
+  },
+  "button:Every ladder as one graph # ladders · # environm": {
+   "kind": "button",
+   "eff": "text+ctl+scroll"
+  },
+  "button:Why dev?": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:test": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Why test?": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Why *?": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Why staging?": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Gate into prod: check": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Gate into prod: impact": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Gate into prod: readiness #–#": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Gate into prod: vulnerabilities": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Gate into prod: budget": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Gate into prod: waves": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Gate into prod: approval": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Gate into prod: soak #h": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Gate into prod: readiness": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:prod": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Why prod?": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
   }
  },
  "delivery-autonomy@390": {
-  "button:*# changes · # target": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:*# changes · # targets": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:The same as on this page, as a terminal command ": {
-   "kind": "button",
-   "eff": "text+scroll"
-  },
   "button:Open the * ladder": {
    "kind": "button",
-   "eff": "nav+text+ctl+focus"
-  },
-  "button:Open the * → * ladder": {
-   "kind": "button",
-   "eff": "nav+text+ctl+focus"
+   "eff": "nav+text+ctl+scroll+focus"
   },
   "button:Open the eu ladder": {
    "kind": "button",
-   "eff": "nav+text+ctl+focus"
+   "eff": "nav+text+ctl+scroll+focus"
   },
   "button:Open the main ladder": {
    "kind": "button",
-   "eff": "nav+text+ctl+focus"
-  },
-  "button:Show # more": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Temporary": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Temporary environments #",
-    "buttons": [
-     "Ask an agent",
-     "Close"
-    ],
-    "headings": [
-     "By expiry",
-     "Temporary environments #",
-     "expire soon #",
-     "expired #",
-     "later #"
-    ]
-   }
-  },
-  "button:Temporary > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Temporary > button:Definition": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Temporary > button:Live state": {
-   "kind": "button",
-   "eff": "text+ctl"
+   "eff": "nav+text+ctl+scroll+focus"
   },
   "button:Temporary > text:Find a target or environment in temporary": {
    "kind": "text",
@@ -5816,72 +5291,20 @@
    "editable": true,
    "suggest": 0
   },
-  "button:Why temporary environments?": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Temporary environments #",
-    "buttons": [
-     "Close"
-    ],
-    "headings": [
-     "Temporary environments #"
-    ]
-   }
-  },
-  "button:Why temporary environments? > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Why temporary environments? > button:Definition": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Why temporary environments? > button:Live state": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:dev# change · # target": {
-   "kind": "button",
-   "eff": "nav+text+ctl+focus"
-  },
-  "button:prod# changes · # target": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:staging# changes · # target": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:test# changes · # target": {
-   "kind": "button",
-   "eff": "nav+text+ctl+focus"
-  },
   "button:{ } Code": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
    "opens": {
     "title": "Code: delivery",
     "buttons": [
-     "*",
-     "*-#yaml",
      "Close",
      "Copy",
-     "Download *",
-     "Download the bundle (Kustomize)"
+     "Download *"
     ],
     "headings": [
      "Code: delivery"
     ]
    }
-  },
-  "button:{ } Code > button:*": {
-   "kind": "button",
-   "eff": "current"
-  },
-  "button:{ } Code > button:*-#yaml": {
-   "kind": "button",
-   "eff": "text"
   },
   "button:{ } Code > button:Close": {
    "kind": "button",
@@ -5893,67 +5316,39 @@
   },
   "button:{ } Code > button:Download *": {
    "kind": "button",
-   "eff": "none"
-  },
-  "button:{ } Code > button:Download the bundle (Kustomize)": {
-   "kind": "button",
    "eff": "download+toast"
   },
-  "button:{ } Code > button:digest": {
+  "link:Build": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:+ New environment": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:+ New ladder": {
    "kind": "button",
-   "eff": "tip"
+   "eff": "nav+text+ctl+scroll+focus"
   },
-  "link:Edit ladders in Build": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Why waiting?": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:History": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Now": {
-   "kind": "link",
-   "eff": "current"
-  },
-  "link:Published": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Show *": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Unfreeze": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:perf": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "button:Ask an agent > text:Prompt text, editable": {
+  "button:Ask an * > text:Prompt text, editable": {
    "kind": "text",
    "eff": "value",
    "editable": true,
    "suggest": 0
   },
-  "button:Ask an agent > button:Copy prompt": {
+  "button:Ask an * > button:Copy prompt": {
    "kind": "button",
    "eff": "toast"
   },
-  "button:Ask an agent > button:Not connected yet? Connect an agent": {
+  "button:Ask an * > button:Not connected yet? Connect an *": {
    "kind": "button",
    "eff": "open+text+ctl+focus"
   },
-  "button:Ask an agent > button:Close": {
+  "button:Ask an * > button:Close": {
    "kind": "button",
    "eff": "text+ctl+focus"
   },
-  "button:Ask an agent": {
+  "button:Ask an *": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
    "opens": {
@@ -5961,74 +5356,186 @@
     "buttons": [
      "Close",
      "Copy prompt",
-     "Not connected yet? Connect an agent"
+     "Not connected yet? Connect an *"
     ],
     "headings": [
      "Agent prompt"
     ]
    }
   },
-  "link:Learn moreabout delivering a change in the docs ": {
+  "link:Learn moreabout ladders and gates in the docs (o": {
    "kind": "link",
    "eff": "external"
   },
-  "link:Review": {
+  "link:Open its decision": {
    "kind": "link",
    "eff": "nav"
   },
-  "link:◆Approve * # to prodWaiting for a person": {
+  "link:Connect a data source": {
    "kind": "link",
    "eff": "nav"
   },
-  "button:Temporary > button:Ask an agent": {
+  "link:Add a cluster": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Agent permissions": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Path to production": {
+   "kind": "link",
+   "eff": "current"
+  },
+  "button:Open the dev → staging → prod ladder": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Open the test → * ladder": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Open the * → prod ladder": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Open the edge ladder": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:devdev → staging → prod": {
+   "kind": "button",
+   "eff": "nav+text+ctl+focus"
+  },
+  "button:testmain, eu, test → *, *": {
    "kind": "button",
    "eff": "none"
   },
-  "link:# * at * on when Pacto in its cluster repor": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:# * # at prodFrozen by * ": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:# * # at prodMoves on when readiness rea": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:# * # at prodMoves on when readiness reaches # (no": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:# * # at prodMoves on when readiness reaches ": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:# * # → testverifying": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:# * # → prodpromoting to *": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:# * # → testpromoting to *": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:◆Approve * # to prodWaiting for a person.": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:◆Approve the trust of * in prodWaiting for a per": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "button:Open the dev → staging → * ladder": {
+  "button:* → prod": {
    "kind": "button",
-   "eff": "nav+text+focus"
+   "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:*# change · # target": {
+  "button:stagingdev → staging → prod, edge": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:prodmain, dev → staging → prod, * → prod,": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:*, *": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:* → *, *": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Every ladder as one graph # ladders · # environm": {
+   "kind": "button",
+   "eff": "text+ctl+scroll"
+  },
+  "button:dev": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Why dev?": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:test": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Why test?": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:*": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Why *?": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Gate into staging: check": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Gate into staging: impact": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:staging": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Why staging?": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Gate into *: check": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Gate into *: impact": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Gate into *: readiness #": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Gate into *: approval": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Gate into prod: check": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Gate into prod: impact": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Gate into prod: readiness #–#": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Gate into prod: vulnerabilities": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Gate into prod: budget": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Gate into prod: waves": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Gate into prod: approval": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Gate into prod: soak #h": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Gate into prod: readiness": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:prod": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Why prod?": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Gate into *: readiness": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   }
@@ -6422,7 +5929,7 @@
   },
   "button:Next page": {
    "kind": "button",
-   "eff": "nav+text+scroll"
+   "eff": "nav+text"
   },
   "button:Object: Everything ▾": {
    "kind": "button",
@@ -6797,10 +6304,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:* #": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:History": {
    "kind": "link",
    "eff": "current"
@@ -6818,10 +6321,6 @@
    "eff": "nav"
   },
   "link:Show signature * of *": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Show signature * of * #": {
    "kind": "link",
    "eff": "nav"
   },
@@ -6975,6 +6474,22 @@
   "button:Copy sha#ec#b#de#c#ebd#c#ec#df#f#a": {
    "kind": "button",
    "eff": "toast"
+  },
+  "link:*-#": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Show signature * of *-#": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:*-# #": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Show signature * of *-# #": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "delivery-published@1440": {
@@ -7248,366 +6763,59 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:The same as on this page, as a terminal command ": {
-   "kind": "button",
-   "eff": "text+scroll"
-  },
   "button:Gate into *: approval": {
    "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Approval * → *",
-    "buttons": [
-     "Close"
-    ],
-    "headings": [
-     "Approval * → *",
-     "Change it",
-     "Effective here",
-     "Here now",
-     "Per ladder",
-     "Set in"
-    ]
-   }
-  },
-  "button:Gate into *: approval > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Gate into *: budget": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Progressive rollout (waves and error budget) * →",
-    "buttons": [
-     "Close"
-    ],
-    "headings": [
-     "Change it",
-     "Effective here",
-     "Here now",
-     "Per ladder",
-     "Progressive rollout (waves and error budget) * →",
-     "Set in"
-    ]
-   }
-  },
-  "button:Gate into *: budget > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
+   "eff": "nav+text+ctl+scroll+focus"
   },
   "button:Gate into *: check": {
    "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Contract check * → *",
-    "buttons": [
-     "Close"
-    ],
-    "headings": [
-     "Change it",
-     "Contract check * → *",
-     "Effective here",
-     "Here now",
-     "Per ladder",
-     "Set in"
-    ]
-   }
-  },
-  "button:Gate into *: check > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
+   "eff": "nav+text+ctl+scroll+focus"
   },
   "button:Gate into *: impact": {
    "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Impact check * → *",
-    "buttons": [
-     "Close"
-    ],
-    "headings": [
-     "Change it",
-     "Effective here",
-     "Here now",
-     "Impact check * → *",
-     "Per ladder",
-     "Set in"
-    ]
-   }
-  },
-  "button:Gate into *: impact > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
+   "eff": "nav+text+ctl+scroll+focus"
   },
   "button:Gate into *: readiness": {
    "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Readiness minimum staging → *",
-    "buttons": [
-     "Close"
-    ],
-    "headings": [
-     "Change it",
-     "Effective here",
-     "Here now",
-     "Per ladder",
-     "Readiness minimum staging → *",
-     "Set in"
-    ]
-   }
+   "eff": "nav+text+ctl+scroll+focus"
   },
   "button:Gate into *: readiness #": {
    "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "readiness # * → *",
-    "buttons": [
-     "Close"
-    ],
-    "headings": [
-     "Change it",
-     "Effective here",
-     "Here now",
-     "Per ladder",
-     "Set in",
-     "readiness # * → *"
-    ]
-   }
-  },
-  "button:Gate into *: readiness # > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Gate into *: readiness #–#": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "readiness #–# * → *",
-    "buttons": [
-     "Close"
-    ],
-    "headings": [
-     "Change it",
-     "Effective here",
-     "Here now",
-     "Per ladder",
-     "Set in",
-     "readiness #–# * → *"
-    ]
-   }
-  },
-  "button:Gate into *: readiness #–# > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Gate into *: readiness > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Gate into *: soak #h": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Soak time * → *",
-    "buttons": [
-     "Close"
-    ],
-    "headings": [
-     "Change it",
-     "Effective here",
-     "Here now",
-     "Per ladder",
-     "Set in",
-     "Soak time * → *"
-    ]
-   }
-  },
-  "button:Gate into *: soak #h > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Gate into *: vulnerabilities": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Vulnerability check * → *",
-    "buttons": [
-     "Ask an agent",
-     "Close",
-     "Open vulnerabilities"
-    ],
-    "headings": [
-     "Change it",
-     "Effective here",
-     "Here now",
-     "Per ladder",
-     "Scans",
-     "Set in",
-     "Verdicts severity critical, scans within # hours",
-     "Vulnerability check * → *"
-    ]
-   }
-  },
-  "button:Gate into *: vulnerabilities > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Gate into *: waves": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Progressive rollout (waves and error budget) * →",
-    "buttons": [
-     "Close"
-    ],
-    "headings": [
-     "Change it",
-     "Effective here",
-     "Here now",
-     "Per ladder",
-     "Progressive rollout (waves and error budget) * →",
-     "Set in"
-    ]
-   }
-  },
-  "button:Gate into *: waves > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
+   "eff": "nav+text+ctl+scroll+focus"
   },
   "button:Gate into staging: check": {
    "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Contract check dev → staging",
-    "buttons": [
-     "Close"
-    ],
-    "headings": [
-     "Change it",
-     "Contract check dev → staging",
-     "Effective here",
-     "Here now",
-     "Per ladder",
-     "Set in"
-    ]
-   }
-  },
-  "button:Gate into staging: check > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
+   "eff": "nav+text+ctl+scroll+focus"
   },
   "button:Gate into staging: impact": {
    "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Impact check dev → *",
-    "buttons": [
-     "Close"
-    ],
-    "headings": [
-     "Change it",
-     "Effective here",
-     "Here now",
-     "Impact check dev → *",
-     "Per ladder",
-     "Set in"
-    ]
-   }
-  },
-  "button:Gate into staging: impact > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
+   "eff": "nav+text+ctl+scroll+focus"
   },
   "button:Open the * ladder": {
    "kind": "button",
-   "eff": "nav+text+ctl+focus"
-  },
-  "button:Open the * → * ladder": {
-   "kind": "button",
-   "eff": "nav+text+ctl+focus"
+   "eff": "nav+text+ctl+scroll+focus"
   },
   "button:Open the eu ladder": {
    "kind": "button",
-   "eff": "nav+text+ctl+focus"
+   "eff": "nav+text+ctl+scroll+focus"
   },
   "button:Open the main ladder": {
    "kind": "button",
-   "eff": "nav+text+ctl+focus"
-  },
-  "button:Show # more": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Temporary": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Temporary environments #",
-    "buttons": [
-     "Ask an agent",
-     "Close"
-    ],
-    "headings": [
-     "By expiry",
-     "Temporary environments #",
-     "expire soon #",
-     "expired #",
-     "later #"
-    ]
-   }
-  },
-  "button:Temporary > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Temporary > button:Definition": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Temporary > button:Live state": {
-   "kind": "button",
-   "eff": "text+ctl"
+   "eff": "nav+text+ctl+scroll+focus"
   },
   "button:Temporary > text:Find a target or environment in temporary": {
    "kind": "text",
    "eff": "value",
    "editable": true,
    "suggest": 0
-  },
-  "button:Why temporary environments?": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Temporary environments #",
-    "buttons": [
-     "Close"
-    ],
-    "headings": [
-     "Temporary environments #"
-    ]
-   }
-  },
-  "button:Why temporary environments? > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Why temporary environments? > button:Definition": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Why temporary environments? > button:Live state": {
-   "kind": "button",
-   "eff": "text+ctl"
   },
   "button:dev": {
    "kind": "button",
-   "eff": "nav+text+ctl+focus"
+   "eff": "nav+text+ctl+scroll+focus"
   },
   "button:staging": {
    "kind": "button",
-   "eff": "nav+text+ctl+focus"
+   "eff": "nav+text+ctl+scroll+focus"
   },
   "button:{ } Code": {
    "kind": "button",
@@ -7615,25 +6823,14 @@
    "opens": {
     "title": "Code: delivery",
     "buttons": [
-     "*",
-     "*-#yaml",
      "Close",
      "Copy",
-     "Download *",
-     "Download the bundle (Kustomize)"
+     "Download *"
     ],
     "headings": [
      "Code: delivery"
     ]
    }
-  },
-  "button:{ } Code > button:*": {
-   "kind": "button",
-   "eff": "current"
-  },
-  "button:{ } Code > button:*-#yaml": {
-   "kind": "button",
-   "eff": "text"
   },
   "button:{ } Code > button:Close": {
    "kind": "button",
@@ -7645,348 +6842,39 @@
   },
   "button:{ } Code > button:Download *": {
    "kind": "button",
-   "eff": "none"
-  },
-  "button:{ } Code > button:Download the bundle (Kustomize)": {
-   "kind": "button",
    "eff": "download+toast"
   },
-  "button:{ } Code > button:digest": {
-   "kind": "button",
-   "eff": "tip"
-  },
-  "button:→*#promoting to *": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "* #",
-    "buttons": [
-     "Close",
-     "Open * #",
-     "Open the Stage * → *"
-    ],
-    "headings": [
-     "* #",
-     "Environment",
-     "Promotes automatically",
-     "Stage"
-    ]
-   }
-  },
-  "button:→*#promoting to * > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:→*#verifying": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "* #",
-    "buttons": [
-     "Close",
-     "Open * #",
-     "Open the Stage * → *"
-    ],
-    "headings": [
-     "* #",
-     "Environment",
-     "Promotes automatically",
-     "Stage",
-     "Verify gates"
-    ]
-   }
-  },
-  "button:→*#verifying > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:▲*#frozenfrozen by * wh": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "* #",
-    "buttons": [
-     "Close",
-     "Open * #",
-     "Open the Stage * → *"
-    ],
-    "headings": [
-     "* #",
-     "Environment",
-     "Promotes automatically",
-     "Stage",
-     "Why"
-    ]
-   }
-  },
-  "button:▲*#frozenfrozen by * wh > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:▲*#readiness #waits: readiness # bel": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "* #",
-    "buttons": [
-     "Close",
-     "Open * #",
-     "Open the Stage * → *",
-     "Why?"
-    ],
-    "headings": [
-     "* #",
-     "Fix",
-     "Impact",
-     "Promotes automatically",
-     "Why"
-    ]
-   }
-  },
-  "button:▲*#readiness #waits: readiness # bel > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:▲*#readiness #waits: readiness # below #": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "* #",
-    "buttons": [
-     "Close",
-     "Open * #",
-     "Open the Stage * → *",
-     "Why?"
-    ],
-    "headings": [
-     "* #",
-     "Fix",
-     "Impact",
-     "Promotes automatically",
-     "Why"
-    ]
-   }
-  },
-  "button:▲*#readiness #waits: readiness # below # > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:▲*: the watch of the Stage's applier kee": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "*",
-    "buttons": [
-     "Close",
-     "Open *",
-     "Open the Stage * → *"
-    ],
-    "headings": [
-     "*",
-     "Environment",
-     "Promotes automatically",
-     "Stage",
-     "Unknown",
-     "What keeps it from promoting further on its own",
-     "Why"
-    ]
-   }
-  },
-  "button:▲*: the watch of the Stage's applier kee > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:▲orders#readiness #waits: readiness # below #": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "* #",
-    "buttons": [
-     "Close",
-     "Open * #",
-     "Open the Stage * → *",
-     "Why?"
-    ],
-    "headings": [
-     "* #",
-     "Fix",
-     "Impact",
-     "Promotes automatically",
-     "Why"
-    ]
-   }
-  },
-  "button:▲orders#readiness #waits: readiness # below # > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:⧗* for a person at the gate": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "*",
-    "buttons": [
-     "Close",
-     "Open *",
-     "Open the Stage * → *"
-    ],
-    "headings": [
-     "*",
-     "Asks",
-     "Consumers",
-     "Environment",
-     "Promotes automatically",
-     "Readiness",
-     "Stage",
-     "Waiting for"
-    ]
-   }
-  },
-  "button:⧗* for a person at the gate > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:⧗*#waits for a person at the gate": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "* #",
-    "buttons": [
-     "Close",
-     "Open * #",
-     "Open the Stage * → *"
-    ],
-    "headings": [
-     "* #",
-     "Asks",
-     "Consumers",
-     "Environment",
-     "Promotes automatically",
-     "Readiness",
-     "Stage",
-     "Waiting for"
-    ]
-   }
-  },
-  "button:⧗*#waits for a person at the gate > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:⧗*#waits for you at the gate": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "* #",
-    "buttons": [
-     "Approve",
-     "Close",
-     "Open * #",
-     "Open the Stage * → *",
-     "Reject"
-    ],
-    "headings": [
-     "* #",
-     "Asks",
-     "Consumers",
-     "Environment",
-     "Promotes automatically",
-     "Readiness",
-     "Stage",
-     "Waiting for"
-    ]
-   }
-  },
-  "button:⧗*#waits for you at the gate > button:Approve": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
-  "button:⧗*#waits for you at the gate > button:Close": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:⧗*#waits for you at the gate > button:Reject": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
-  "button:⧗checkout#waits for a person at the gate": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "* #",
-    "buttons": [
-     "Close",
-     "Open * #",
-     "Open the Stage * → *"
-    ],
-    "headings": [
-     "* #",
-     "Asks",
-     "Consumers",
-     "Environment",
-     "From",
-     "Promotes automatically",
-     "Readiness",
-     "Stage",
-     "Waiting for",
-     "What keeps it from promoting further on its own"
-    ]
-   }
-  },
-  "button:⧗checkout#waits for a person at the gate > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "link:Edit ladders in Build": {
+  "link:Build": {
    "kind": "link",
    "eff": "nav"
   },
-  "link:Why waiting?": {
+  "link:+ New environment": {
    "kind": "link",
    "eff": "nav"
   },
-  "link:History": {
-   "kind": "link",
-   "eff": "nav"
+  "button:+ New ladder": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
   },
-  "link:Now": {
-   "kind": "link",
-   "eff": "current"
-  },
-  "link:Published": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Show *": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Unfreeze": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:perf": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "button:Ask an agent > text:Prompt text, editable": {
+  "button:Ask an * > text:Prompt text, editable": {
    "kind": "text",
    "eff": "value",
    "editable": true,
    "suggest": 0
   },
-  "button:Ask an agent > button:Copy prompt": {
+  "button:Ask an * > button:Copy prompt": {
    "kind": "button",
    "eff": "toast"
   },
-  "button:Ask an agent > button:Not connected yet? Connect an agent": {
+  "button:Ask an * > button:Not connected yet? Connect an *": {
    "kind": "button",
    "eff": "open+text+ctl+focus"
   },
-  "button:Ask an agent > button:Close": {
+  "button:Ask an * > button:Close": {
    "kind": "button",
    "eff": "text+ctl+focus"
   },
-  "button:Ask an agent": {
+  "button:Ask an *": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
    "opens": {
@@ -7994,152 +6882,226 @@
     "buttons": [
      "Close",
      "Copy prompt",
-     "Not connected yet? Connect an agent"
+     "Not connected yet? Connect an *"
     ],
     "headings": [
      "Agent prompt"
     ]
    }
   },
-  "link:Learn moreabout delivering a change in the docs ": {
+  "link:Learn moreabout ladders and gates in the docs (o": {
    "kind": "link",
    "eff": "external"
   },
-  "link:Review": {
+  "link:Open its decision": {
    "kind": "link",
    "eff": "nav"
   },
-  "link:◆Approve * # to prodWaiting for a person": {
+  "link:Connect a data source": {
    "kind": "link",
    "eff": "nav"
   },
-  "button:Gate into *: vulnerabilities > button:Ask an agent": {
+  "link:Add a cluster": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Agent permissions": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Path to production": {
+   "kind": "link",
+   "eff": "current"
+  },
+  "button:Open the dev → staging → prod ladder": {
    "kind": "button",
-   "eff": "open+text+ctl+focus"
+   "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:Temporary > button:Ask an agent": {
+  "button:Open the test → * ladder": {
    "kind": "button",
-   "eff": "none"
+   "eff": "nav+text+ctl+scroll+focus"
   },
-  "link:# * at * on when Pacto in its cluster repor": {
+  "button:Open the * → prod ladder": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Open the edge ladder": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "link:Add an environment between test and prod on main": {
    "kind": "link",
    "eff": "nav"
   },
-  "link:# * # at prodFrozen by * ": {
+  "link:main: # platform gates from test to prod": {
    "kind": "link",
    "eff": "nav"
   },
-  "link:# * # at prodMoves on when readiness rea": {
+  "link:Add an environment between dev and staging on de": {
    "kind": "link",
    "eff": "nav"
   },
-  "link:# * # at prodMoves on when readiness reaches # (no": {
+  "link:dev → staging → prod: # gates added by services ": {
    "kind": "link",
    "eff": "nav"
   },
-  "link:# * # at prodMoves on when readiness reaches ": {
+  "link:Add an environment between staging and prod on d": {
    "kind": "link",
    "eff": "nav"
   },
-  "link:# * # → testverifying": {
+  "link:Add an environment between test and * on eu": {
    "kind": "link",
    "eff": "nav"
   },
-  "link:# * # → prodpromoting to *": {
+  "link:eu: # gates added by services from test to *": {
    "kind": "link",
    "eff": "nav"
   },
-  "link:# * # → testpromoting to *": {
+  "link:Add an environment between test and * on test → ": {
    "kind": "link",
    "eff": "nav"
   },
-  "link:◆Approve * # to prodWaiting for a person.": {
+  "link:test → *: # gates added by services from test to": {
    "kind": "link",
    "eff": "nav"
   },
-  "link:◆Approve the trust of * in prodWaiting for a per": {
+  "link:Add an environment between * and prod on ": {
    "kind": "link",
    "eff": "nav"
   },
-  "button:Open the dev → staging → * ladder": {
+  "link:* → prod: # gates added by services from ": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Add an environment between test and * on *": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:*: # gates added by services from test to *": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Add an environment between * and * on *": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:*: # gates added by services from * to *": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Add an environment between staging and prod on e": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:edge: # platform gates from staging to prod": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:dev# ladder · # Stages": {
    "kind": "button",
    "eff": "nav+text+ctl+focus"
   },
-  "button:# # platform gates into *": {
+  "button:test# ladders · # Stages": {
    "kind": "button",
-   "eff": "text+ctl"
+   "eff": "nav+text+ctl+focus"
   },
-  "button:# # gates added by services into *": {
+  "button:*# ladder · # Stages": {
    "kind": "button",
-   "eff": "text+ctl"
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:staging# ladders · # Stages": {
+   "kind": "button",
+   "eff": "nav+text+ctl+focus"
+  },
+  "button:prod# ladders · # Stages": {
+   "kind": "button",
+   "eff": "nav+text+ctl+focus"
+  },
+  "button:*# ladders · # Stages": {
+   "kind": "button",
+   "eff": "nav+text+ctl+focus"
+  },
+  "button:Every ladder as one graph # ladders · # environm": {
+   "kind": "button",
+   "eff": "text+ctl+scroll"
+  },
+  "button:Why dev?": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:test": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Why test?": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Why *?": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Why staging?": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Gate into prod: check": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Gate into prod: impact": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Gate into prod: readiness #–#": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Gate into prod: vulnerabilities": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Gate into prod: budget": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Gate into prod: waves": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Gate into prod: approval": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Gate into prod: soak #h": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Gate into prod: readiness": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:prod": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Why prod?": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
   }
  },
  "delivery-stages@390": {
-  "button:*# changes · # target": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:*# changes · # targets": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:The same as on this page, as a terminal command ": {
-   "kind": "button",
-   "eff": "text+scroll"
-  },
   "button:Open the * ladder": {
    "kind": "button",
-   "eff": "nav+text+ctl+focus"
-  },
-  "button:Open the * → * ladder": {
-   "kind": "button",
-   "eff": "nav+text+ctl+focus"
-  },
-  "button:Open the dev → staging → production ladder": {
-   "kind": "button",
-   "eff": "nav+text+ctl+focus"
+   "eff": "nav+text+ctl+scroll+focus"
   },
   "button:Open the eu ladder": {
    "kind": "button",
-   "eff": "nav+text+ctl+focus"
+   "eff": "nav+text+ctl+scroll+focus"
   },
   "button:Open the main ladder": {
    "kind": "button",
-   "eff": "nav+text+ctl+focus"
-  },
-  "button:Show # more": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Temporary": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Temporary environments #",
-    "buttons": [
-     "Ask an agent",
-     "Close"
-    ],
-    "headings": [
-     "By expiry",
-     "Temporary environments #",
-     "expire soon #",
-     "expired #",
-     "later #"
-    ]
-   }
-  },
-  "button:Temporary > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Temporary > button:Definition": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Temporary > button:Live state": {
-   "kind": "button",
-   "eff": "text+ctl"
+   "eff": "nav+text+ctl+scroll+focus"
   },
   "button:Temporary > text:Find a target or environment in temporary": {
    "kind": "text",
@@ -8147,72 +7109,20 @@
    "editable": true,
    "suggest": 0
   },
-  "button:Why temporary environments?": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Temporary environments #",
-    "buttons": [
-     "Close"
-    ],
-    "headings": [
-     "Temporary environments #"
-    ]
-   }
-  },
-  "button:Why temporary environments? > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Why temporary environments? > button:Definition": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Why temporary environments? > button:Live state": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:dev# change · # target": {
-   "kind": "button",
-   "eff": "nav+text+ctl+focus"
-  },
-  "button:prod# changes · # target": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:staging# changes · # target": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:test# changes · # target": {
-   "kind": "button",
-   "eff": "nav+text+ctl+focus"
-  },
   "button:{ } Code": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
    "opens": {
     "title": "Code: delivery",
     "buttons": [
-     "*",
-     "*-#yaml",
      "Close",
      "Copy",
-     "Download *",
-     "Download the bundle (Kustomize)"
+     "Download *"
     ],
     "headings": [
      "Code: delivery"
     ]
    }
-  },
-  "button:{ } Code > button:*": {
-   "kind": "button",
-   "eff": "current"
-  },
-  "button:{ } Code > button:*-#yaml": {
-   "kind": "button",
-   "eff": "text"
   },
   "button:{ } Code > button:Close": {
    "kind": "button",
@@ -8224,67 +7134,39 @@
   },
   "button:{ } Code > button:Download *": {
    "kind": "button",
-   "eff": "none"
-  },
-  "button:{ } Code > button:Download the bundle (Kustomize)": {
-   "kind": "button",
    "eff": "download+toast"
   },
-  "button:{ } Code > button:digest": {
+  "link:Build": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:+ New environment": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:+ New ladder": {
    "kind": "button",
-   "eff": "tip"
+   "eff": "nav+text+ctl+scroll+focus"
   },
-  "link:Edit ladders in Build": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Why waiting?": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:History": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Now": {
-   "kind": "link",
-   "eff": "current"
-  },
-  "link:Published": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Show *": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Unfreeze": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:perf": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "button:Ask an agent > text:Prompt text, editable": {
+  "button:Ask an * > text:Prompt text, editable": {
    "kind": "text",
    "eff": "value",
    "editable": true,
    "suggest": 0
   },
-  "button:Ask an agent > button:Copy prompt": {
+  "button:Ask an * > button:Copy prompt": {
    "kind": "button",
    "eff": "toast"
   },
-  "button:Ask an agent > button:Not connected yet? Connect an agent": {
+  "button:Ask an * > button:Not connected yet? Connect an *": {
    "kind": "button",
    "eff": "open+text+ctl+focus"
   },
-  "button:Ask an agent > button:Close": {
+  "button:Ask an * > button:Close": {
    "kind": "button",
    "eff": "text+ctl+focus"
   },
-  "button:Ask an agent": {
+  "button:Ask an *": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
    "opens": {
@@ -8292,76 +7174,188 @@
     "buttons": [
      "Close",
      "Copy prompt",
-     "Not connected yet? Connect an agent"
+     "Not connected yet? Connect an *"
     ],
     "headings": [
      "Agent prompt"
     ]
    }
   },
-  "link:Learn moreabout delivering a change in the docs ": {
+  "link:Learn moreabout ladders and gates in the docs (o": {
    "kind": "link",
    "eff": "external"
   },
-  "link:Review": {
+  "link:Open its decision": {
    "kind": "link",
    "eff": "nav"
   },
-  "link:◆Approve * # to prodWaiting for a person": {
+  "link:Connect a data source": {
    "kind": "link",
    "eff": "nav"
   },
-  "button:production# changes · # targets": {
+  "link:Add a cluster": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Agent permissions": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Path to production": {
+   "kind": "link",
+   "eff": "current"
+  },
+  "button:Open the dev → staging → prod ladder": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:Temporary > button:Ask an agent": {
+  "button:Open the test → * ladder": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Open the * → prod ladder": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Open the edge ladder": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:devdev → staging → prod": {
+   "kind": "button",
+   "eff": "nav+text+ctl+focus"
+  },
+  "button:testmain, eu, test → *, *": {
    "kind": "button",
    "eff": "none"
   },
-  "link:# * at * on when Pacto in its cluster repor": {
-   "kind": "link",
-   "eff": "nav"
+  "button:* → prod": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
   },
-  "link:# * # at prodFrozen by * ": {
-   "kind": "link",
-   "eff": "nav"
+  "button:stagingdev → staging → prod, edge": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
   },
-  "link:# * # at prodMoves on when readiness rea": {
-   "kind": "link",
-   "eff": "nav"
+  "button:prodmain, dev → staging → prod, * → prod,": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
   },
-  "link:# * # at prodMoves on when readiness reaches # (no": {
-   "kind": "link",
-   "eff": "nav"
+  "button:*, *": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
   },
-  "link:# * # at prodMoves on when readiness reaches ": {
-   "kind": "link",
-   "eff": "nav"
+  "button:* → *, *": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
   },
-  "link:# * # → testverifying": {
-   "kind": "link",
-   "eff": "nav"
+  "button:Every ladder as one graph # ladders · # environm": {
+   "kind": "button",
+   "eff": "text+ctl+scroll"
   },
-  "link:# * # → prodpromoting to *": {
-   "kind": "link",
-   "eff": "nav"
+  "button:dev": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
   },
-  "link:# * # → * to *": {
-   "kind": "link",
-   "eff": "nav"
+  "button:Why dev?": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
   },
-  "link:# * # → testpromoting to *": {
-   "kind": "link",
-   "eff": "nav"
+  "button:test": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
   },
-  "link:◆Approve * # to prodWaiting for a person.": {
-   "kind": "link",
-   "eff": "nav"
+  "button:Why test?": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
   },
-  "link:◆Approve the trust of * in prodWaiting for a per": {
-   "kind": "link",
-   "eff": "nav"
+  "button:*": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Why *?": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Gate into staging: check": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Gate into staging: impact": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:staging": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Why staging?": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Gate into *: check": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Gate into *: impact": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Gate into *: readiness #": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Gate into *: approval": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Gate into prod: check": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Gate into prod: impact": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Gate into prod: readiness #–#": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Gate into prod: vulnerabilities": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Gate into prod: budget": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Gate into prod: waves": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Gate into prod: approval": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Gate into prod: soak #h": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Gate into prod: readiness": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:prod": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Why prod?": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Gate into *: readiness": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
   }
  },
  "delivery@1440": {
@@ -10896,25 +9890,6 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:Fix": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Fix *",
-    "buttons": [
-     "Ask an agent",
-     "Close",
-     "Review and publish (#)"
-    ],
-    "headings": [
-     "Fix *"
-    ]
-   }
-  },
-  "button:Fix > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
   "button:Groups": {
    "kind": "button",
    "eff": "text"
@@ -11013,16 +9988,6 @@
    "editable": true,
    "suggest": 10
   },
-  "button:Fix > button:Review and publish (#)": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Fix > text:Versions of postgresql * accepts": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
   "link:# of # data sources did not answer": {
    "kind": "link",
    "eff": "nav"
@@ -11039,15 +10004,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "button:Fix > button:Ask an agent": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
   "link:◆Approve * # to prodWaiting for a person.": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:◆Approve the trust of * in prodWaiting for a per": {
    "kind": "link",
    "eff": "nav"
   },
@@ -11081,6 +10038,43 @@
   "button:Draw the services that carry an open advisory in": {
    "kind": "button",
    "eff": "nav+text+ctl"
+  },
+  "link:◆Approve a new signer for * in prodWaiting for a": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Fix the range of postgresql > text:Versions of postgresql * accepts": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Fix the range of postgresql > button:Review and publish (#)": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Fix the range of postgresql > button:Ask an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Fix the range of postgresql > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Fix the range of postgresql": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Fix *",
+    "buttons": [
+     "Ask an agent",
+     "Close",
+     "Review and publish (#)"
+    ],
+    "headings": [
+     "Fix *"
+    ]
+   }
   }
  },
  "graph@390": {
@@ -11131,25 +10125,6 @@
   "button:Fit the whole fleet": {
    "kind": "button",
    "eff": "text"
-  },
-  "button:Fix": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Fix *",
-    "buttons": [
-     "Ask an agent",
-     "Close",
-     "Review and publish (#)"
-    ],
-    "headings": [
-     "Fix *"
-    ]
-   }
-  },
-  "button:Fix > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
   },
   "button:Groups": {
    "kind": "button",
@@ -11245,16 +10220,6 @@
    "editable": true,
    "suggest": 10
   },
-  "button:Fix > button:Review and publish (#)": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Fix > text:Versions of postgresql * accepts": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
   "link:# of # data sources did not answer": {
    "kind": "link",
    "eff": "nav"
@@ -11271,15 +10236,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "button:Fix > button:Ask an agent": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
   "link:◆Approve * # to prodWaiting for a person.": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:◆Approve the trust of * in prodWaiting for a per": {
    "kind": "link",
    "eff": "nav"
   },
@@ -11313,6 +10270,43 @@
   "button:Draw the services that carry an open advisory in": {
    "kind": "button",
    "eff": "nav+text+ctl"
+  },
+  "link:◆Approve a new signer for * in prodWaiting for a": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Fix the range of postgresql > text:Versions of postgresql * accepts": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Fix the range of postgresql > button:Review and publish (#)": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Fix the range of postgresql > button:Ask an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Fix the range of postgresql > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Fix the range of postgresql": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Fix *",
+    "buttons": [
+     "Ask an agent",
+     "Close",
+     "Review and publish (#)"
+    ],
+    "headings": [
+     "Fix *"
+    ]
+   }
   }
  },
  "home-env@1440": {
@@ -13175,7 +12169,7 @@
   },
   "button:Only what Pacto sees running and calling: observ": {
    "kind": "button",
-   "eff": "nav"
+   "eff": "nav+text"
   },
   "button:Only what contracts declare": {
    "kind": "button",
@@ -13369,10 +12363,6 @@
    "kind": "link",
    "eff": "current"
   },
-  "link:· clear": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:▲*: raise readiness to #Keeps * #": {
    "kind": "link",
    "eff": "nav"
@@ -13473,10 +12463,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:◆Approve the trust of * in prodWaiting for a per": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:Leave the Security *": {
    "kind": "link",
    "eff": "nav"
@@ -13492,6 +12478,14 @@
   "canvas:Fleet map grouped by *. Security *: the # servic": {
    "kind": "canvas",
    "eff": "text+ctl+tip"
+  },
+  "link:· back to your *": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:◆Approve a new signer for * in prodWaiting for a": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "home-security@390": {
@@ -13612,15 +12606,15 @@
   },
   "button:Only *": {
    "kind": "button",
-   "eff": "nav+text"
+   "eff": "nav"
   },
   "button:Only what Pacto sees running and calling: observ": {
    "kind": "button",
-   "eff": "nav"
+   "eff": "nav+text"
   },
   "button:Only what contracts declare": {
    "kind": "button",
-   "eff": "nav"
+   "eff": "nav+text"
   },
   "button:Page #": {
    "kind": "button",
@@ -13810,10 +12804,6 @@
    "kind": "link",
    "eff": "current"
   },
-  "link:· clear": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:▲*: raise readiness to #Keeps * #": {
    "kind": "link",
    "eff": "nav"
@@ -13914,10 +12904,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:◆Approve the trust of * in prodWaiting for a per": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:Leave the Security *": {
    "kind": "link",
    "eff": "nav"
@@ -13933,6 +12919,14 @@
   "canvas:Fleet map grouped by *. Security *: the # servic": {
    "kind": "canvas",
    "eff": "text+ctl+tip"
+  },
+  "link:· back to your *": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:◆Approve a new signer for * in prodWaiting for a": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "home-team@1440": {
@@ -16169,10 +15163,6 @@
    "kind": "button",
    "eff": "disabled"
   },
-  "button:Service * accepts ^# Breaking": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
   "button:Service +# more # not drawn, Unknown": {
    "kind": "button",
    "eff": "text+ctl+focus"
@@ -16324,10 +15314,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "button:Service * accepts >=# <# Breaking": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
   "button:Zoom to Requested by": {
    "kind": "button",
    "eff": "text+ctl"
@@ -16355,6 +15341,18 @@
   "button:Service prod # of # reporting, OK": {
    "kind": "button",
    "eff": "text+ctl+tip"
+  },
+  "button:Service * accepts ^*, Breaking": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
+  },
+  "button:Service * accepts >=* <# Breaking": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
+  },
+  "link:Is it ready?": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "offering@390": {
@@ -16399,10 +15397,6 @@
   "button:Previous page": {
    "kind": "button",
    "eff": "disabled"
-  },
-  "button:Service * accepts ^# Breaking": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
   },
   "button:Service +# more # not drawn, Unknown": {
    "kind": "button",
@@ -16551,10 +15545,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "button:Service * accepts >=# <# Breaking": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
   "button:What a * may set# parameters; anything else is r": {
    "kind": "button",
    "eff": "text+ctl+scroll"
@@ -16570,6 +15560,18 @@
   "button:Service prod # of # reporting, OK": {
    "kind": "button",
    "eff": "text+ctl+scroll+tip"
+  },
+  "button:Service * accepts ^*, Breaking": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
+  },
+  "button:Service * accepts >=* <# Breaking": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
+  },
+  "link:Is it ready?": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "offerings@1440": {
@@ -18701,10 +17703,6 @@
    "kind": "button",
    "eff": "text+ctl+focus"
   },
-  "button:Gate, open: the path goes on Contract check +# g": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
   "button:Cluster * in test: select to open it": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
@@ -18744,6 +17742,10 @@
   "button:Zoom to * · Cluster * in prod · cluster ": {
    "kind": "button",
    "eff": "text+ctl"
+  },
+  "button:Gate, closed: the path is cut until the gate pas": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
   }
  },
  "revision@390": {
@@ -18757,7 +17759,7 @@
   },
   "button:? Dependencies fit: Pacto cannot tell whether *": {
    "kind": "button",
-   "eff": "nav+text+ctl+focus"
+   "eff": "nav+text+ctl+scroll+focus"
   },
   "button:? explain cause": {
    "kind": "button",
@@ -19289,7 +18291,7 @@
   },
   "button:? Health: published, not running yet: no operati": {
    "kind": "button",
-   "eff": "nav+text+ctl+focus"
+   "eff": "nav+text+ctl+scroll+focus"
   },
   "button:? published, not running yet: no operational tar": {
    "kind": "button",
@@ -19331,10 +18333,6 @@
    "kind": "button",
    "eff": "text+ctl+focus"
   },
-  "button:Gate, open: the path goes on Contract check +# g": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
   "button:Draw the services that carry an open advisory in": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
@@ -19348,6 +18346,10 @@
    "eff": "nav+text+ctl+scroll+focus"
   },
   "button:Service v# OK": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
+  },
+  "button:Gate, closed: the path is cut until the gate pas": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   }
@@ -19574,6 +18576,10 @@
   "link:no known target / *, owner *, ": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Code": {
+   "kind": "button",
+   "eff": "text"
   }
  },
  "service-changes@390": {
@@ -19798,6 +18804,10 @@
   "link:no known target / *, owner *, ": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Code": {
+   "kind": "button",
+   "eff": "text"
   }
  },
  "service-declare@1440": {
@@ -20559,7 +19569,7 @@
  "service@1440": {
   "button:? Health: * / * / *": {
    "kind": "button",
-   "eff": "nav+text+ctl+focus"
+   "eff": "nav+text+ctl+scroll+focus"
   },
   "button:Change owner": {
    "kind": "button",
@@ -20611,10 +19621,6 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Copy */*/*:#": {
-   "kind": "button",
-   "eff": "text+ctl+toast"
-  },
   "button:Copy oci://*/*@sha#d#bbc#c": {
    "kind": "button",
    "eff": "text+ctl+toast"
@@ -20665,7 +19671,7 @@
   },
   "button:Each environment with its clusters inside and th": {
    "kind": "button",
-   "eff": "nav+text"
+   "eff": "nav+text+ctl"
   },
   "button:Environments# observed · # declared": {
    "kind": "button",
@@ -20678,35 +19684,6 @@
   "button:Fit": {
    "kind": "button",
    "eff": "text+ctl"
-  },
-  "button:Fix": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Fix *",
-    "buttons": [
-     "Ask an agent",
-     "Close",
-     "Review and publish (#)"
-    ],
-    "headings": [
-     "Fix *"
-    ]
-   }
-  },
-  "button:Fix > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Fix > button:Review and publish (#)": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Fix > text:Versions of * * accepts": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
   },
   "button:Full screen": {
    "kind": "button",
@@ -20791,30 +19768,6 @@
   "button:Rescan in CI": {
    "kind": "button",
    "eff": "text+ctl+toast"
-  },
-  "button:Retire version #": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Retire version # * #",
-    "buttons": [
-     "Ask an agent",
-     "Close",
-     "Retire version #"
-    ],
-    "headings": [
-     "Consumers #",
-     "Retire version # * #"
-    ]
-   }
-  },
-  "button:Retire version # > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Retire version # > button:Code": {
-   "kind": "button",
-   "eff": "text"
   },
   "button:SecuritySBOM SPDX # · # package · # critical · l": {
    "kind": "button",
@@ -21048,10 +20001,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+focus"
   },
-  "button:Fix > button:Ask an agent": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
   "button:Ask an agent > text:Prompt text, editable": {
    "kind": "text",
    "eff": "value",
@@ -21149,14 +20098,6 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "link:Add a *, a cache, a certificate or a route to pa": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "button:Copy sha#db#c#acabedb#ef#d#a#f#e#bf#f#": {
-   "kind": "button",
-   "eff": "text+ctl+toast"
-  },
   "link:Add a *, a cache or a bucket to * i": {
    "kind": "link",
    "eff": "nav"
@@ -21189,14 +20130,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "button:Retire version # > button:Retire version #": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Retire version # > button:Ask an agent": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
   "button:Deprecate service > button:Ask an agent": {
    "kind": "button",
    "eff": "open+text+ctl+focus"
@@ -21211,7 +20144,7 @@
   },
   "button:Change owner > button:Remove contact #": {
    "kind": "button",
-   "eff": "text+ctl+focus"
+   "eff": "text+ctl"
   },
   "button:Change owner > button:+ Add a contact route": {
    "kind": "button",
@@ -21234,10 +20167,6 @@
    "eff": "text+ctl+focus"
   },
   "button:Golden path * golden path, OK": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Gate, open: the path goes on Contract check +# g": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
@@ -21274,6 +20203,87 @@
   "button:Draw the services that carry an open advisory in": {
    "kind": "button",
    "eff": "nav+text+ctl"
+  },
+  "button:Fix the range of * > text:Versions of * * accepts": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Fix the range of * > button:Review and publish (#)": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Fix the range of * > button:Ask an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Fix the range of * > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Fix the range of *": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Fix *",
+    "buttons": [
+     "Ask an agent",
+     "Close",
+     "Review and publish (#)"
+    ],
+    "headings": [
+     "Fix *"
+    ]
+   }
+  },
+  "button:Gate, closed: the path is cut until the gate pas": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
+  },
+  "link:Add a service it calls, a certificate or a route": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Copy sha#cf#b#a#d#f#ea#cf#e#efcd#a#ad#e": {
+   "kind": "button",
+   "eff": "text+ctl+toast"
+  },
+  "button:Copy */*/*:*": {
+   "kind": "button",
+   "eff": "text+ctl+toast"
+  },
+  "button:Retire version * > button:Code": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Retire version * > button:Retire version *": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Retire version * > button:Ask an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Retire version * > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Retire version *": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Retire version * * *",
+    "buttons": [
+     "Ask an agent",
+     "Close",
+     "Retire version *"
+    ],
+    "headings": [
+     "Consumers #",
+     "Retire version * * *"
+    ]
+   }
   }
  },
  "service@390": {
@@ -21317,7 +20327,7 @@
   },
   "button:Change owner > button:Remove contact #": {
    "kind": "button",
-   "eff": "text+ctl+focus"
+   "eff": "text+ctl"
   },
   "button:Change owner > select:Contact # kind": {
    "kind": "select",
@@ -21350,10 +20360,6 @@
   "button:Contract completeness# of # sections declared": {
    "kind": "button",
    "eff": "text+ctl+scroll"
-  },
-  "button:Copy */*/*:#": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+toast"
   },
   "button:Copy oci://*/*@sha#d#bbc#c": {
    "kind": "button",
@@ -21418,35 +20424,6 @@
   "button:Fit": {
    "kind": "button",
    "eff": "text+ctl+scroll"
-  },
-  "button:Fix": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Fix *",
-    "buttons": [
-     "Ask an agent",
-     "Close",
-     "Review and publish (#)"
-    ],
-    "headings": [
-     "Fix *"
-    ]
-   }
-  },
-  "button:Fix > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Fix > button:Review and publish (#)": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Fix > text:Versions of * * accepts": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
   },
   "button:Full screen": {
    "kind": "button",
@@ -21535,30 +20512,6 @@
   "button:Rescan in CI": {
    "kind": "button",
    "eff": "text+ctl+scroll+toast"
-  },
-  "button:Retire version #": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Retire version # * #",
-    "buttons": [
-     "Ask an agent",
-     "Close",
-     "Retire version #"
-    ],
-    "headings": [
-     "Consumers #",
-     "Retire version # * #"
-    ]
-   }
-  },
-  "button:Retire version # > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Retire version # > button:Code": {
-   "kind": "button",
-   "eff": "text"
   },
   "button:SecuritySBOM SPDX # · # package · # critical · l": {
    "kind": "button",
@@ -21786,11 +20739,7 @@
   },
   "button:Open the builder: make a change and run it in a ": {
    "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:Fix > button:Ask an agent": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
+   "eff": "nav+text+ctl"
   },
   "button:Ask an agent > text:Prompt text, editable": {
    "kind": "text",
@@ -21826,14 +20775,6 @@
    }
   },
   "button:Change owner > button:Ask an agent": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
-  "button:Retire version # > button:Retire version #": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Retire version # > button:Ask an agent": {
    "kind": "button",
    "eff": "open+text+ctl+focus"
   },
@@ -21885,14 +20826,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
-  "link:Add a *, a cache, a certificate or a route to pa": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "button:Copy sha#db#c#acabedb#ef#d#a#f#e#bf#f#": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+toast"
-  },
   "link:Add a *, a cache or a bucket to * i": {
    "kind": "link",
    "eff": "nav"
@@ -21929,10 +20862,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
-  "button:Gate, open: the path goes on Contract check +# g": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
   "button:*": {
    "kind": "button",
    "eff": "text+ctl+scroll"
@@ -21958,6 +20887,87 @@
   "button:Service v# OK": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
+  },
+  "button:Fix the range of * > text:Versions of * * accepts": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Fix the range of * > button:Review and publish (#)": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Fix the range of * > button:Ask an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Fix the range of * > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Fix the range of *": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Fix *",
+    "buttons": [
+     "Ask an agent",
+     "Close",
+     "Review and publish (#)"
+    ],
+    "headings": [
+     "Fix *"
+    ]
+   }
+  },
+  "button:Retire version * > button:Code": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Retire version * > button:Retire version *": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Retire version * > button:Ask an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Retire version * > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Retire version *": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Retire version * * *",
+    "buttons": [
+     "Ask an agent",
+     "Close",
+     "Retire version *"
+    ],
+    "headings": [
+     "Consumers #",
+     "Retire version * * *"
+    ]
+   }
+  },
+  "button:Gate, closed: the path is cut until the gate pas": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
+  },
+  "link:Add a service it calls, a certificate or a route": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Copy sha#cf#b#a#d#f#ea#cf#e#efcd#a#ad#e": {
+   "kind": "button",
+   "eff": "text+ctl+scroll+toast"
+  },
+  "button:Copy */*/*:*": {
+   "kind": "button",
+   "eff": "text+ctl+scroll+toast"
   }
  },
  "settings@1440": {
@@ -22463,6 +21473,10 @@
   "button:signedrepo:*:ref:*#cbe": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:*@#published · #-#-# #Alicesh": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
   }
  },
  "source@390": {
@@ -22648,6 +21662,10 @@
    "eff": "nav+text+ctl+scroll+focus"
   },
   "button:signedrepo:*:ref:*#cbe": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:*@#published · #-#-# #Alicesh": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   }
@@ -23573,10 +22591,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:Gate, open: the * goes on Contract check +# gate": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
   "button:Zoom to Ladder main # steps": {
    "kind": "button",
    "eff": "text+ctl"
@@ -23682,6 +22696,10 @@
   "button:Everything goes on its own > button:Ask that * promotes on its own": {
    "kind": "button",
    "eff": "text+ctl+focus+toast"
+  },
+  "button:Gate, closed: the * is cut until the gate passes": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
   }
  },
  "stage@390": {
@@ -24123,10 +23141,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:Gate, open: the * goes on Contract check +# gate": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
   "link:Edit the platform's gates in Path to production": {
    "kind": "link",
    "eff": "nav"
@@ -24206,6 +23220,10 @@
   "button:Everything goes on its own > button:Ask that * promotes on its own": {
    "kind": "button",
    "eff": "text+ctl+focus+toast"
+  },
+  "button:Gate, closed: the * is cut until the gate passes": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
   }
  },
  "target@1440": {
@@ -25728,7 +24746,7 @@
  "x-clusters@390": {
   "button:The same as on this page, as a terminal command ": {
    "kind": "button",
-   "eff": "text+scroll"
+   "eff": "text"
   },
   "link:*": {
    "kind": "link",
@@ -27393,10 +26411,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
-  "button:Gate, open: the path goes on Contract check +# g": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
   "button:Zoom to test · test · runs v# · runs v# · enviro": {
    "kind": "button",
    "eff": "text+ctl"
@@ -27416,6 +26430,10 @@
   "button:Zoom to * · Cluster * in prod · cluster ": {
    "kind": "button",
    "eff": "text+ctl"
+  },
+  "button:Gate, closed: the path is cut until the gate pas": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
   }
  },
  "x-contract-2@390": {
@@ -27917,7 +26935,7 @@
   },
   "button:? Health: published, not running yet: no operati": {
    "kind": "button",
-   "eff": "nav+text+ctl+focus"
+   "eff": "nav+text+ctl+scroll+focus"
   },
   "button:? published, not running yet: no operational tar": {
    "kind": "button",
@@ -28003,7 +27021,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
-  "button:Gate, open: the path goes on Contract check +# g": {
+  "button:Gate, closed: the path is cut until the gate pas": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   }
@@ -28629,10 +27647,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
-  "button:Gate, open: the path goes on Contract check +# g": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
   "button:Zoom to test · test · runs v# · runs v# · enviro": {
    "kind": "button",
    "eff": "text+ctl"
@@ -28660,6 +27674,10 @@
   "button:Zoom to * · Cluster * in prod · cluster ": {
    "kind": "button",
    "eff": "text+ctl"
+  },
+  "button:Gate, closed: the path is cut until the gate pas": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
   }
  },
  "x-contract-dep@390": {
@@ -28669,7 +27687,7 @@
   },
   "button:? Dependencies fit: Pacto cannot tell whether *": {
    "kind": "button",
-   "eff": "nav+text+ctl+focus"
+   "eff": "nav+text+ctl+scroll+focus"
   },
   "button:? explain cause": {
    "kind": "button",
@@ -29161,7 +28179,7 @@
   },
   "button:? Health: published, not running yet: no operati": {
    "kind": "button",
-   "eff": "nav+text+ctl+focus"
+   "eff": "nav+text+ctl+scroll+focus"
   },
   "button:? published, not running yet: no operational tar": {
    "kind": "button",
@@ -29263,7 +28281,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
-  "button:Gate, open: the path goes on Contract check +# g": {
+  "button:Gate, closed: the path is cut until the gate pas": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   }
@@ -31425,11 +30443,11 @@
   },
   "button:Only *": {
    "kind": "button",
-   "eff": "nav+text"
+   "eff": "nav"
   },
   "button:Only what Pacto sees running and calling: observ": {
    "kind": "button",
-   "eff": "nav+text"
+   "eff": "nav"
   },
   "button:Only what contracts declare": {
    "kind": "button",
@@ -31611,10 +30629,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:· clear": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:▲*: raise readiness to #Keeps * #": {
    "kind": "link",
    "eff": "nav"
@@ -31699,10 +30713,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:◆Approve the trust of * in prodWaiting for a per": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "button:⌕Listfine * over # services in the fleet": {
    "kind": "button",
    "eff": "text+ctl"
@@ -31726,6 +30736,14 @@
   "button:Draw the services that carry an open advisory in": {
    "kind": "button",
    "eff": "nav+text+ctl"
+  },
+  "link:· back to your *": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:◆Approve a new signer for * in prodWaiting for a": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "x-home-inferred@390": {
@@ -31846,15 +30864,15 @@
   },
   "button:Only *": {
    "kind": "button",
-   "eff": "nav"
+   "eff": "nav+text"
   },
   "button:Only what Pacto sees running and calling: observ": {
    "kind": "button",
-   "eff": "nav"
+   "eff": "nav+text"
   },
   "button:Only what contracts declare": {
    "kind": "button",
-   "eff": "nav"
+   "eff": "nav+text"
   },
   "button:Page #": {
    "kind": "button",
@@ -32032,10 +31050,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:· clear": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:▲*: raise readiness to #Keeps * #": {
    "kind": "link",
    "eff": "nav"
@@ -32120,10 +31134,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:◆Approve the trust of * in prodWaiting for a per": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "button:⌕Listfine * over # services in the fleet": {
    "kind": "button",
    "eff": "text+ctl"
@@ -32147,6 +31157,14 @@
   "button:Draw the services that carry an open advisory in": {
    "kind": "button",
    "eff": "nav+text+ctl"
+  },
+  "link:· back to your *": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:◆Approve a new signer for * in prodWaiting for a": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "x-home-scope-team@1440": {
@@ -32232,25 +31250,6 @@
   "button:Fit the whole fleet": {
    "kind": "button",
    "eff": "text+ctl"
-  },
-  "button:Fix": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Fix *",
-    "buttons": [
-     "Ask an agent",
-     "Close",
-     "Review and publish (#)"
-    ],
-    "headings": [
-     "Fix *"
-    ]
-   }
-  },
-  "button:Fix > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
   },
   "button:Full screen": {
    "kind": "button",
@@ -32400,10 +31399,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:· clear": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:▲*: raise readiness to #Keeps * #": {
    "kind": "link",
    "eff": "nav"
@@ -32440,16 +31435,6 @@
    "editable": true,
    "suggest": 0
   },
-  "button:Fix > button:Review and publish (#)": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Fix > text:Versions of postgresql * accepts": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
   "link:# of # data sources did not answer, so Pacto may": {
    "kind": "link",
    "eff": "nav"
@@ -32477,10 +31462,6 @@
   "link:◆Approve * # to prodWaiting for a person": {
    "kind": "link",
    "eff": "nav"
-  },
-  "button:Fix > button:Ask an agent": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
   },
   "button:✕ * Its range excludes the provider's replaceme": {
    "kind": "button",
@@ -32510,10 +31491,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:◆Approve the trust of * in prodWaiting for a per": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "button:⌕Listfine search over # services in *": {
    "kind": "button",
    "eff": "text+ctl+scroll"
@@ -32525,6 +31502,47 @@
   "button:Draw the services that carry an open advisory in": {
    "kind": "button",
    "eff": "nav+text+ctl"
+  },
+  "link:· back to your *": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:◆Approve a new signer for * in prodWaiting for a": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Fix the range of postgresql > text:Versions of postgresql * accepts": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Fix the range of postgresql > button:Review and publish (#)": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Fix the range of postgresql > button:Ask an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Fix the range of postgresql > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Fix the range of postgresql": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Fix *",
+    "buttons": [
+     "Ask an agent",
+     "Close",
+     "Review and publish (#)"
+    ],
+    "headings": [
+     "Fix *"
+    ]
+   }
   }
  },
  "x-home-scope-team@390": {
@@ -32610,25 +31628,6 @@
   "button:Fit the whole fleet": {
    "kind": "button",
    "eff": "text+ctl"
-  },
-  "button:Fix": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Fix *",
-    "buttons": [
-     "Ask an agent",
-     "Close",
-     "Review and publish (#)"
-    ],
-    "headings": [
-     "Fix *"
-    ]
-   }
-  },
-  "button:Fix > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
   },
   "button:Full screen": {
    "kind": "button",
@@ -32778,10 +31777,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:· clear": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:▲*: raise readiness to #Keeps * #": {
    "kind": "link",
    "eff": "nav"
@@ -32818,16 +31813,6 @@
    "editable": true,
    "suggest": 0
   },
-  "button:Fix > button:Review and publish (#)": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Fix > text:Versions of postgresql * accepts": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
   "link:# of # data sources did not answer, so Pacto may": {
    "kind": "link",
    "eff": "nav"
@@ -32855,10 +31840,6 @@
   "link:◆Approve * # to prodWaiting for a person": {
    "kind": "link",
    "eff": "nav"
-  },
-  "button:Fix > button:Ask an agent": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
   },
   "button:✕ * Its range excludes the provider's replaceme": {
    "kind": "button",
@@ -32888,10 +31869,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:◆Approve the trust of * in prodWaiting for a per": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "button:⌕Listfine search over # services in *": {
    "kind": "button",
    "eff": "text+ctl+scroll"
@@ -32903,6 +31880,47 @@
   "button:Draw the services that carry an open advisory in": {
    "kind": "button",
    "eff": "nav+text+ctl"
+  },
+  "link:· back to your *": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:◆Approve a new signer for * in prodWaiting for a": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Fix the range of postgresql > text:Versions of postgresql * accepts": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Fix the range of postgresql > button:Review and publish (#)": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Fix the range of postgresql > button:Ask an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Fix the range of postgresql > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Fix the range of postgresql": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Fix *",
+    "buttons": [
+     "Ask an agent",
+     "Close",
+     "Review and publish (#)"
+    ],
+    "headings": [
+     "Fix *"
+    ]
+   }
   }
  },
  "x-home-scope@1440": {
@@ -32988,25 +32006,6 @@
   "button:Fit the whole fleet": {
    "kind": "button",
    "eff": "text"
-  },
-  "button:Fix": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Fix *",
-    "buttons": [
-     "Ask an agent",
-     "Close",
-     "Review and publish (#)"
-    ],
-    "headings": [
-     "Fix *"
-    ]
-   }
-  },
-  "button:Fix > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
   },
   "button:Full screen": {
    "kind": "button",
@@ -33164,10 +32163,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:· clear": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:▲*: raise readiness to #Keeps * #": {
    "kind": "link",
    "eff": "nav"
@@ -33195,16 +32190,6 @@
    "suggest": 10
   },
   "text:Search services, teams and domains": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "button:Fix > button:Review and publish (#)": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Fix > text:Versions of postgresql * accepts": {
    "kind": "text",
    "eff": "value",
    "editable": true,
@@ -33238,10 +32223,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "button:Fix > button:Ask an agent": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
   "button:✕ * Its range excludes the provider's replaceme": {
    "kind": "button",
    "eff": "nav+text+ctl+focus"
@@ -33270,10 +32251,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:◆Approve the trust of * in prodWaiting for a per": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "button:⌕Listfine search over # services in *": {
    "kind": "button",
    "eff": "text+ctl+scroll"
@@ -33285,6 +32262,47 @@
   "button:Draw the services that carry an open advisory in": {
    "kind": "button",
    "eff": "nav+text+ctl"
+  },
+  "link:· back to your team": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:◆Approve a new signer for * in prodWaiting for a": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Fix the range of postgresql > text:Versions of postgresql * accepts": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Fix the range of postgresql > button:Review and publish (#)": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Fix the range of postgresql > button:Ask an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Fix the range of postgresql > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Fix the range of postgresql": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Fix *",
+    "buttons": [
+     "Ask an agent",
+     "Close",
+     "Review and publish (#)"
+    ],
+    "headings": [
+     "Fix *"
+    ]
+   }
   }
  },
  "x-home-scope@390": {
@@ -33370,25 +32388,6 @@
   "button:Fit the whole fleet": {
    "kind": "button",
    "eff": "text"
-  },
-  "button:Fix": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Fix *",
-    "buttons": [
-     "Ask an agent",
-     "Close",
-     "Review and publish (#)"
-    ],
-    "headings": [
-     "Fix *"
-    ]
-   }
-  },
-  "button:Fix > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
   },
   "button:Full screen": {
    "kind": "button",
@@ -33542,10 +32541,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:· clear": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:▲*: raise readiness to #Keeps * #": {
    "kind": "link",
    "eff": "nav"
@@ -33573,16 +32568,6 @@
    "suggest": 10
   },
   "text:Search services, teams and domains": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "button:Fix > button:Review and publish (#)": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Fix > text:Versions of postgresql * accepts": {
    "kind": "text",
    "eff": "value",
    "editable": true,
@@ -33616,10 +32601,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "button:Fix > button:Ask an agent": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
   "button:✕ * Its range excludes the provider's replaceme": {
    "kind": "button",
    "eff": "nav+text+ctl+focus"
@@ -33648,10 +32629,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:◆Approve the trust of * in prodWaiting for a per": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "button:⌕Listfine search over # services in *": {
    "kind": "button",
    "eff": "text+ctl+scroll"
@@ -33663,6 +32640,47 @@
   "button:Draw the services that carry an open advisory in": {
    "kind": "button",
    "eff": "nav+text+ctl"
+  },
+  "link:· back to your team": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:◆Approve a new signer for * in prodWaiting for a": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Fix the range of postgresql > text:Versions of postgresql * accepts": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Fix the range of postgresql > button:Review and publish (#)": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Fix the range of postgresql > button:Ask an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Fix the range of postgresql > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Fix the range of postgresql": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Fix *",
+    "buttons": [
+     "Ask an agent",
+     "Close",
+     "Review and publish (#)"
+    ],
+    "headings": [
+     "Fix *"
+    ]
+   }
   }
  },
  "x-metrics-cost@1440": {
@@ -36580,7 +35598,7 @@
   },
   "button:Show one more hop": {
    "kind": "button",
-   "eff": "text"
+   "eff": "text+ctl"
   },
   "button:Table view": {
    "kind": "button",
@@ -36659,10 +35677,6 @@
   "button:⌕Search / table view # rows": {
    "kind": "button",
    "eff": "text+ctl+scroll"
-  },
-  "button:▲ * # carries * (medium) in ya": {
-   "kind": "button",
-   "eff": "nav+text+ctl+focus"
   },
   "button:▲ explain cause": {
    "kind": "button",
@@ -36835,39 +35849,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "button:Fix > text:Versions of * * accepts": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "button:Fix > button:Review and publish (#)": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Fix > button:Ask an agent": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
-  "button:Fix > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Fix": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Fix *",
-    "buttons": [
-     "Ask an agent",
-     "Close",
-     "Review and publish (#)"
-    ],
-    "headings": [
-     "Fix *"
-    ]
-   }
-  },
   "link:✕*: operational target has confirmed driftNot k": {
    "kind": "link",
    "eff": "nav"
@@ -36920,10 +35901,6 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Copy sha#db#c#acabedb#ef#d#a#f#e#bf#f#": {
-   "kind": "button",
-   "eff": "text+ctl+toast"
-  },
   "link:See them in the drawing": {
    "kind": "link",
    "eff": "nav"
@@ -36948,10 +35925,6 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Ask to retire, deprecate or remove > button:Ask to retire version # * #": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
   "button:Ask to retire, deprecate or remove > button:Ask to deprecate service *": {
    "kind": "button",
    "eff": "none"
@@ -36968,14 +35941,10 @@
     "buttons": [
      "Ask to deprecate service *",
      "Ask to remove request * of *",
-     "Ask to retire version # * #"
+     "Ask to retire version * * *"
     ],
     "headings": []
    }
-  },
-  "button:Gate, open: the path goes on Contract check +# g": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
   },
   "button:*": {
    "kind": "button",
@@ -37008,6 +35977,55 @@
   "button:Draw the services that carry an open advisory in": {
    "kind": "button",
    "eff": "nav+text"
+  },
+  "button:Ask to retire, deprecate or remove > button:Ask to retire version * * *": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Fix the range of * > text:Versions of * * accepts": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Fix the range of * > button:Review and publish (#)": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Fix the range of * > button:Ask an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Fix the range of * > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Fix the range of *": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Fix *",
+    "buttons": [
+     "Ask an agent",
+     "Close",
+     "Review and publish (#)"
+    ],
+    "headings": [
+     "Fix *"
+    ]
+   }
+  },
+  "button:Gate, closed: the path is cut until the gate pas": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
+  },
+  "button:Copy sha#cf#b#a#d#f#ea#cf#e#efcd#a#ad#e": {
+   "kind": "button",
+   "eff": "text+ctl+toast"
+  },
+  "button:▲ * * carries * (medium) in ya": {
+   "kind": "button",
+   "eff": "nav+text+ctl+focus"
   }
  },
  "x-service-2@390": {
@@ -37209,10 +36227,6 @@
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
-  "button:▲ * # carries * (medium) in ya": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
   "button:▲ explain cause": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
@@ -37380,39 +36394,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "button:Fix > text:Versions of * * accepts": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "button:Fix > button:Review and publish (#)": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Fix > button:Ask an agent": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
-  "button:Fix > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Fix": {
-   "kind": "button",
-   "eff": "open+text+ctl+scroll+focus",
-   "opens": {
-    "title": "Fix *",
-    "buttons": [
-     "Ask an agent",
-     "Close",
-     "Review and publish (#)"
-    ],
-    "headings": [
-     "Fix *"
-    ]
-   }
-  },
   "link:✕*: operational target has confirmed driftNot k": {
    "kind": "link",
    "eff": "nav"
@@ -37432,10 +36413,6 @@
   "button:Service *, Problem": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
-  },
-  "button:Copy sha#db#c#acabedb#ef#d#a#f#e#bf#f#": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+toast"
   },
   "link:See them in the drawing": {
    "kind": "link",
@@ -37461,10 +36438,6 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Gate, open: the path goes on Contract check +# g": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus+tip"
-  },
   "button:*": {
    "kind": "button",
    "eff": "text+scroll"
@@ -37484,6 +36457,51 @@
   "button:Service v# OK": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
+  },
+  "button:Fix the range of * > text:Versions of * * accepts": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Fix the range of * > button:Review and publish (#)": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Fix the range of * > button:Ask an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Fix the range of * > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Fix the range of *": {
+   "kind": "button",
+   "eff": "open+text+ctl+scroll+focus",
+   "opens": {
+    "title": "Fix *",
+    "buttons": [
+     "Ask an agent",
+     "Close",
+     "Review and publish (#)"
+    ],
+    "headings": [
+     "Fix *"
+    ]
+   }
+  },
+  "button:Gate, closed: the path is cut until the gate pas": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus+tip"
+  },
+  "button:Copy sha#cf#b#a#d#f#ea#cf#e#efcd#a#ad#e": {
+   "kind": "button",
+   "eff": "text+ctl+scroll+toast"
+  },
+  "button:▲ * * carries * (medium) in ya": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
   }
  },
  "x-settings-breakglass@1440": {
@@ -38195,11 +37213,11 @@
   },
   "button:Install on missing clusters": {
    "kind": "button",
-   "eff": "text+scroll"
+   "eff": "text+ctl+scroll"
   },
   "button:Plan the install": {
    "kind": "button",
-   "eff": "text+focus"
+   "eff": "text+ctl+focus"
   },
   "button:Producer": {
    "kind": "button",
@@ -38544,11 +37562,11 @@
   },
   "button:Install on missing clusters": {
    "kind": "button",
-   "eff": "text+scroll"
+   "eff": "text+ctl+scroll"
   },
   "button:Plan the install": {
    "kind": "button",
-   "eff": "text+focus"
+   "eff": "text+ctl+focus"
   },
   "button:Producer": {
    "kind": "button",
@@ -38861,7 +37879,7 @@
   },
   "button:Adopt > button:Review (#)": {
    "kind": "button",
-   "eff": "text+focus"
+   "eff": "text"
   },
   "button:Adopt > select:Step": {
    "kind": "select",
@@ -38909,7 +37927,7 @@
   },
   "button:Change step > button:Review (#)": {
    "kind": "button",
-   "eff": "text+focus"
+   "eff": "text"
   },
   "button:Change step > select:Step": {
    "kind": "select",
@@ -39117,7 +38135,7 @@
   },
   "button:Adopt > button:Review (#)": {
    "kind": "button",
-   "eff": "text+focus"
+   "eff": "text"
   },
   "button:Adopt > select:Step": {
    "kind": "select",
@@ -39165,7 +38183,7 @@
   },
   "button:Change step > button:Review (#)": {
    "kind": "button",
-   "eff": "text+focus"
+   "eff": "text"
   },
   "button:Change step > select:Step": {
    "kind": "select",
@@ -39906,10 +38924,6 @@
    "kind": "link",
    "eff": "current"
   },
-  "link:Build a *": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:Learn moreabout ladders and gates in the docs (o": {
    "kind": "link",
    "eff": "external"
@@ -39975,39 +38989,62 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:dev → staging → prod: # platform gates from dev ": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:Add an environment between staging and prod on d": {
    "kind": "link",
    "eff": "nav"
   },
-  "link:dev → staging → prod: # platform gates from stag": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:eu: # platform gates from test to *": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:test → *: # platform gates from test to *": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:* → prod: # platform gates from *": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:*: # platform gates from test to *": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:*: # platform gates from * to *": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:edge: # platform gates from staging to prod": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:{ } Code > button:Copy": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:{ } Code > button:Download *": {
+   "kind": "button",
+   "eff": "download+toast"
+  },
+  "button:{ } Code > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:{ } Code": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Code: delivery",
+    "buttons": [
+     "Close",
+     "Copy",
+     "Download *"
+    ],
+    "headings": [
+     "Code: delivery"
+    ]
+   }
+  },
+  "link:dev → staging → prod: # gates added by services ": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:eu: # gates added by services from test to *": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:test → *: # gates added by services from test to": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:* → prod: # gates added by services from ": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:*: # gates added by services from test to *": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:*: # gates added by services from * to *": {
    "kind": "link",
    "eff": "nav"
   }
@@ -40181,10 +39218,6 @@
    "kind": "link",
    "eff": "current"
   },
-  "link:Build a *": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:Learn moreabout ladders and gates in the docs (o": {
    "kind": "link",
    "eff": "external"
@@ -40249,6 +39282,33 @@
   "button:prodmain, dev → staging → prod, * → prod,": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:{ } Code > button:Copy": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:{ } Code > button:Download *": {
+   "kind": "button",
+   "eff": "download+toast"
+  },
+  "button:{ } Code > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:{ } Code": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Code: delivery",
+    "buttons": [
+     "Close",
+     "Copy",
+     "Download *"
+    ],
+    "headings": [
+     "Code: delivery"
+    ]
+   }
   }
  },
  "build-offer@390": {
@@ -41307,10 +40367,6 @@
    "eff": "value",
    "editable": true
   },
-  "link:Build a *": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:Learn moreabout ladders and gates in the docs (o": {
    "kind": "link",
    "eff": "external"
@@ -41354,7 +40410,7 @@
   },
   "button:model": {
    "kind": "button",
-   "eff": "text+scroll+focus"
+   "eff": "text+focus"
   },
   "button:observability": {
    "kind": "button",
@@ -41440,6 +40496,38 @@
   "link:dev → staging → *": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:{ } Code > button:Copy": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:{ } Code > button:Download *": {
+   "kind": "button",
+   "eff": "download+toast"
+  },
+  "button:{ } Code > button:The same as on this page, as a terminal command ": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:{ } Code > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:{ } Code": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Code: delivery",
+    "buttons": [
+     "Close",
+     "Copy",
+     "Download *"
+    ],
+    "headings": [
+     "Audit log of environment/*",
+     "Code: delivery"
+    ]
+   }
   }
  },
  "x-build-env@1440": {
@@ -41700,10 +40788,6 @@
    "eff": "value",
    "editable": true
   },
-  "link:Build a *": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:Learn moreabout ladders and gates in the docs (o": {
    "kind": "link",
    "eff": "external"
@@ -41727,7 +40811,7 @@
   },
   "button:backup": {
    "kind": "button",
-   "eff": "text+focus"
+   "eff": "text+scroll+focus"
   },
   "button:bucket": {
    "kind": "button",
@@ -41743,7 +40827,7 @@
   },
   "button:gateway": {
    "kind": "button",
-   "eff": "text+scroll+focus"
+   "eff": "text+focus"
   },
   "button:model": {
    "kind": "button",
@@ -41751,7 +40835,7 @@
   },
   "button:observability": {
    "kind": "button",
-   "eff": "text+scroll+focus"
+   "eff": "text+focus"
   },
   "button:pacto": {
    "kind": "button",
@@ -41833,6 +40917,38 @@
   "link:dev → staging → *": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:{ } Code > button:Copy": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:{ } Code > button:Download *": {
+   "kind": "button",
+   "eff": "download+toast"
+  },
+  "button:{ } Code > button:The same as on this page, as a terminal command ": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:{ } Code > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:{ } Code": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Code: delivery",
+    "buttons": [
+     "Close",
+     "Copy",
+     "Download *"
+    ],
+    "headings": [
+     "Audit log of environment/*",
+     "Code: delivery"
+    ]
+   }
   }
  },
  "x-build-ladder@390": {
@@ -42027,10 +41143,6 @@
    "kind": "button",
    "eff": "text+ctl+scroll+focus"
   },
-  "link:Build a *": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:Learn moreabout ladders and gates in the docs (o": {
    "kind": "link",
    "eff": "external"
@@ -42142,11 +41254,38 @@
   },
   "button:Cluster * in test: select to open it": {
    "kind": "button",
-   "eff": "nav+text+scroll+focus"
+   "eff": "nav+text+ctl+scroll+focus"
   },
   "button:Cluster * in prod: select to open it": {
    "kind": "button",
-   "eff": "nav+text+scroll+focus"
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:{ } Code > button:Copy": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:{ } Code > button:Download *": {
+   "kind": "button",
+   "eff": "download+toast"
+  },
+  "button:{ } Code > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:{ } Code": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Code: delivery",
+    "buttons": [
+     "Close",
+     "Copy",
+     "Download *"
+    ],
+    "headings": [
+     "Code: delivery"
+    ]
+   }
   }
  },
  "x-build-ladder@1440": {
@@ -42341,10 +41480,6 @@
    "kind": "button",
    "eff": "text+ctl+scroll+focus"
   },
-  "link:Build a *": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:Learn moreabout ladders and gates in the docs (o": {
    "kind": "link",
    "eff": "external"
@@ -42489,6 +41624,33 @@
   "button:Zoom to * · Cluster * in prod · cluster ": {
    "kind": "button",
    "eff": "text"
+  },
+  "button:{ } Code > button:Copy": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:{ } Code > button:Download *": {
+   "kind": "button",
+   "eff": "download+toast"
+  },
+  "button:{ } Code > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:{ } Code": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Code: delivery",
+    "buttons": [
+     "Close",
+     "Copy",
+     "Download *"
+    ],
+    "headings": [
+     "Code: delivery"
+    ]
+   }
   }
  },
  "x-build-gate@390": {
@@ -42688,10 +41850,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Build a *": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:Learn moreabout ladders and gates in the docs (o": {
    "kind": "link",
    "eff": "external"
@@ -42701,10 +41859,6 @@
    "eff": "text+ctl"
   },
   "button:*@check-#published · #-#-# #*#": {
-   "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:*@check-#published · #-#-# #*": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
@@ -42760,6 +41914,42 @@
   "link:on the way into prod in ladder dev → staging → p": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:{ } Code > button:Copy": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:{ } Code > button:Download *": {
+   "kind": "button",
+   "eff": "download+toast"
+  },
+  "button:{ } Code > button:The same as on this page, as a terminal command ": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:{ } Code > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:{ } Code": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Code: delivery",
+    "buttons": [
+     "Close",
+     "Copy",
+     "Download *"
+    ],
+    "headings": [
+     "Audit log of gate/*",
+     "Code: delivery"
+    ]
+   }
+  },
+  "button:*@check-#published · #-#-# #Alicesha#afd#da": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
   }
  },
  "x-build-gate@1440": {
@@ -42959,10 +42149,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Build a *": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:Learn moreabout ladders and gates in the docs (o": {
    "kind": "link",
    "eff": "external"
@@ -43031,6 +42217,38 @@
   "button:*@check-#published · #-#-# #Alicesha#afd#da": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:{ } Code > button:Copy": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:{ } Code > button:Download *": {
+   "kind": "button",
+   "eff": "download+toast"
+  },
+  "button:{ } Code > button:The same as on this page, as a terminal command ": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:{ } Code > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:{ } Code": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Code: delivery",
+    "buttons": [
+     "Close",
+     "Copy",
+     "Download *"
+    ],
+    "headings": [
+     "Audit log of gate/*",
+     "Code: delivery"
+    ]
+   }
   }
  },
  "x-build-list@1440": {
@@ -43374,19 +42592,19 @@
   },
   "button:Gate into prod: approval": {
    "kind": "button",
-   "eff": "nav+text+ctl"
+   "eff": "nav+text+scroll"
   },
   "button:Gate into prod: budget": {
    "kind": "button",
-   "eff": "nav+text+ctl"
+   "eff": "nav+text+scroll"
   },
   "button:Gate into prod: check": {
    "kind": "button",
-   "eff": "nav+text+ctl"
+   "eff": "nav+text"
   },
   "button:Gate into prod: impact": {
    "kind": "button",
-   "eff": "nav+text+ctl"
+   "eff": "nav+text"
   },
   "button:Gate into prod: readiness": {
    "kind": "button",
@@ -43394,19 +42612,19 @@
   },
   "button:Gate into prod: readiness #–#": {
    "kind": "button",
-   "eff": "nav+text+ctl"
+   "eff": "nav+text"
   },
   "button:Gate into prod: soak #h": {
    "kind": "button",
-   "eff": "nav+text+ctl"
+   "eff": "nav+text+scroll"
   },
   "button:Gate into prod: vulnerabilities": {
    "kind": "button",
-   "eff": "nav+text+ctl"
+   "eff": "nav+text+scroll"
   },
   "button:Gate into prod: waves": {
    "kind": "button",
-   "eff": "nav+text+ctl"
+   "eff": "nav+text+scroll"
   },
   "button:Gate into staging: check": {
    "kind": "button",
@@ -43502,10 +42720,6 @@
    "eff": "value",
    "editable": true
   },
-  "link:Build a *": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:Learn moreabout ladders and gates in the docs (o": {
    "kind": "link",
    "eff": "external"
@@ -43559,6 +42773,33 @@
   "link:Add a cluster": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:{ } Code > button:Copy": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:{ } Code > button:Download *": {
+   "kind": "button",
+   "eff": "download+toast"
+  },
+  "button:{ } Code > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:{ } Code": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Code: delivery",
+    "buttons": [
+     "Close",
+     "Copy",
+     "Download *"
+    ],
+    "headings": [
+     "Code: delivery"
+    ]
+   }
   }
  },
  "x-build-insert@390": {
@@ -43600,19 +42841,19 @@
   },
   "button:Gate into prod: approval": {
    "kind": "button",
-   "eff": "nav+text+ctl+scroll"
+   "eff": "nav+text+scroll"
   },
   "button:Gate into prod: budget": {
    "kind": "button",
-   "eff": "nav+text+ctl+scroll"
+   "eff": "nav+text+scroll"
   },
   "button:Gate into prod: check": {
    "kind": "button",
-   "eff": "nav+text+ctl+scroll"
+   "eff": "nav+text+scroll"
   },
   "button:Gate into prod: impact": {
    "kind": "button",
-   "eff": "nav+text+ctl+scroll"
+   "eff": "nav+text+scroll"
   },
   "button:Gate into prod: readiness": {
    "kind": "button",
@@ -43620,19 +42861,19 @@
   },
   "button:Gate into prod: readiness #–#": {
    "kind": "button",
-   "eff": "nav+text+ctl+scroll"
+   "eff": "nav+text+scroll"
   },
   "button:Gate into prod: soak #h": {
    "kind": "button",
-   "eff": "nav+text+ctl+scroll"
+   "eff": "nav+text+scroll"
   },
   "button:Gate into prod: vulnerabilities": {
    "kind": "button",
-   "eff": "nav+text+ctl+scroll"
+   "eff": "nav+text+scroll"
   },
   "button:Gate into prod: waves": {
    "kind": "button",
-   "eff": "nav+text+ctl+scroll"
+   "eff": "nav+text+scroll"
   },
   "button:Gate into staging: check": {
    "kind": "button",
@@ -43728,10 +42969,6 @@
    "eff": "value",
    "editable": true
   },
-  "link:Build a *": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:Learn moreabout ladders and gates in the docs (o": {
    "kind": "link",
    "eff": "external"
@@ -43785,6 +43022,33 @@
   "link:Add a cluster": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:{ } Code > button:Copy": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:{ } Code > button:Download *": {
+   "kind": "button",
+   "eff": "download+toast"
+  },
+  "button:{ } Code > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:{ } Code": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Code: delivery",
+    "buttons": [
+     "Close",
+     "Copy",
+     "Download *"
+    ],
+    "headings": [
+     "Code: delivery"
+    ]
+   }
   }
  },
  "x-build-step@390": {
@@ -43812,10 +43076,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
   },
-  "button:Gate into *: budget": {
-   "kind": "button",
-   "eff": "scroll+focus"
-  },
   "button:Gate into *: check": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
@@ -43831,22 +43091,6 @@
   "button:Gate into *: readiness #": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
-  },
-  "button:Gate into *: readiness #–#": {
-   "kind": "button",
-   "eff": "text+ctl+scroll"
-  },
-  "button:Gate into *: soak #h": {
-   "kind": "button",
-   "eff": "scroll+focus"
-  },
-  "button:Gate into *: vulnerabilities": {
-   "kind": "button",
-   "eff": "text+ctl+scroll"
-  },
-  "button:Gate into *: waves": {
-   "kind": "button",
-   "eff": "text+ctl+scroll"
   },
   "button:Gate into staging: check": {
    "kind": "button",
@@ -43866,7 +43110,7 @@
   },
   "button:Vulnerability check": {
    "kind": "button",
-   "eff": "text+ctl+scroll+focus"
+   "eff": "text+ctl+focus"
   },
   "button:Why *?": {
    "kind": "button",
@@ -43896,10 +43140,6 @@
    "kind": "button",
    "eff": "nav+text+ctl"
   },
-  "link:*": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:+ New environment": {
    "kind": "link",
    "eff": "nav"
@@ -43917,10 +43157,6 @@
    "eff": "nav"
   },
   "link:Path to production": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Build a *": {
    "kind": "link",
    "eff": "nav"
   },
@@ -43985,6 +43221,81 @@
   "button:Add a gate": {
    "kind": "button",
    "eff": "disabled"
+  },
+  "button:{ } Code > button:Copy": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:{ } Code > button:Download *": {
+   "kind": "button",
+   "eff": "download+toast"
+  },
+  "button:{ } Code > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:{ } Code": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Code: delivery",
+    "buttons": [
+     "Close",
+     "Copy",
+     "Download *"
+    ],
+    "headings": [
+     "Code: delivery"
+    ]
+   }
+  },
+  "link:prod": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Gate into prod: check": {
+   "kind": "button",
+   "eff": "text+ctl+scroll"
+  },
+  "button:Gate into prod: impact": {
+   "kind": "button",
+   "eff": "text+ctl+scroll"
+  },
+  "button:Gate into prod: readiness #–#": {
+   "kind": "button",
+   "eff": "text+ctl+scroll"
+  },
+  "button:Gate into prod: vulnerabilities": {
+   "kind": "button",
+   "eff": "text+ctl+scroll"
+  },
+  "button:Gate into prod: budget": {
+   "kind": "button",
+   "eff": "scroll+focus"
+  },
+  "button:Gate into prod: waves": {
+   "kind": "button",
+   "eff": "text+ctl+scroll"
+  },
+  "button:Gate into prod: approval": {
+   "kind": "button",
+   "eff": "text+ctl+scroll"
+  },
+  "button:Gate into prod: soak #h": {
+   "kind": "button",
+   "eff": "scroll+focus"
+  },
+  "button:Gate into prod: readiness": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll"
+  },
+  "button:prod": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll"
+  },
+  "button:Why prod?": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll"
   }
  },
  "x-build-step@1440": {
@@ -44012,10 +43323,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
   },
-  "button:Gate into *: budget": {
-   "kind": "button",
-   "eff": "scroll+focus"
-  },
   "button:Gate into *: check": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
@@ -44026,27 +43333,11 @@
   },
   "button:Gate into *: readiness": {
    "kind": "button",
-   "eff": "nav+text+ctl"
+   "eff": "nav+text+ctl+scroll"
   },
   "button:Gate into *: readiness #": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
-  },
-  "button:Gate into *: readiness #–#": {
-   "kind": "button",
-   "eff": "text+ctl+scroll"
-  },
-  "button:Gate into *: soak #h": {
-   "kind": "button",
-   "eff": "scroll+focus"
-  },
-  "button:Gate into *: vulnerabilities": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Gate into *: waves": {
-   "kind": "button",
-   "eff": "text+ctl+scroll"
   },
   "button:Gate into staging: check": {
    "kind": "button",
@@ -44096,10 +43387,6 @@
    "kind": "button",
    "eff": "nav+text+ctl"
   },
-  "link:*": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:+ New environment": {
    "kind": "link",
    "eff": "nav"
@@ -44117,10 +43404,6 @@
    "eff": "nav"
   },
   "link:Path to production": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Build a *": {
    "kind": "link",
    "eff": "nav"
   },
@@ -44185,6 +43468,81 @@
   "button:Add a gate": {
    "kind": "button",
    "eff": "disabled"
+  },
+  "button:{ } Code > button:Copy": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:{ } Code > button:Download *": {
+   "kind": "button",
+   "eff": "download+toast"
+  },
+  "button:{ } Code > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:{ } Code": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Code: delivery",
+    "buttons": [
+     "Close",
+     "Copy",
+     "Download *"
+    ],
+    "headings": [
+     "Code: delivery"
+    ]
+   }
+  },
+  "link:prod": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Gate into prod: check": {
+   "kind": "button",
+   "eff": "text+ctl+scroll"
+  },
+  "button:Gate into prod: impact": {
+   "kind": "button",
+   "eff": "text+ctl+scroll"
+  },
+  "button:Gate into prod: readiness #–#": {
+   "kind": "button",
+   "eff": "text+ctl+scroll"
+  },
+  "button:Gate into prod: vulnerabilities": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Gate into prod: budget": {
+   "kind": "button",
+   "eff": "scroll+focus"
+  },
+  "button:Gate into prod: waves": {
+   "kind": "button",
+   "eff": "text+ctl+scroll"
+  },
+  "button:Gate into prod: approval": {
+   "kind": "button",
+   "eff": "text+ctl+scroll"
+  },
+  "button:Gate into prod: soak #h": {
+   "kind": "button",
+   "eff": "scroll+focus"
+  },
+  "button:Gate into prod: readiness": {
+   "kind": "button",
+   "eff": "nav+text+ctl"
+  },
+  "button:prod": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll"
+  },
+  "button:Why prod?": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll"
   }
  },
  "x-request-result@390": {
@@ -46134,6 +45492,10 @@
   "button:Change allowed cloud accounts > button:Add # (* on *)": {
    "kind": "button",
    "eff": "text+ctl+focus"
+  },
+  "link:Open the interface": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "x-build-offer-built@390": {
@@ -46627,6 +45989,10 @@
   "button:Change allowed cloud accounts > button:Add # (* on *)": {
    "kind": "button",
    "eff": "text+ctl+focus"
+  },
+  "link:Open the interface": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "x-build-offer-history@1440": {
@@ -47691,7 +47057,7 @@
   },
   "button:Zoom in": {
    "kind": "button",
-   "eff": "text"
+   "eff": "text+ctl"
   },
   "button:Zoom out": {
    "kind": "button",
@@ -47738,6 +47104,122 @@
    "eff": "nav"
   },
   "link:Next: approve # into *.": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:It attaches: drag it onto bucket or postgresql, ": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:S#-compatible buckets served from the service's ": {
+   "kind": "button",
+   "eff": "text+ctl+toast"
+  },
+  "button:A fast * cache of its own for each service, reco": {
+   "kind": "button",
+   "eff": "text+ctl+toast"
+  },
+  "button:The shared event log every domain publishes to": {
+   "kind": "button",
+   "eff": "text+ctl+toast"
+  },
+  "button:A shared object store.": {
+   "kind": "button",
+   "eff": "text+ctl+toast"
+  },
+  "button:Primary relational database for transactional da": {
+   "kind": "button",
+   "eff": "text+ctl+toast"
+  },
+  "button:Durable message queues next to the service, so m": {
+   "kind": "button",
+   "eff": "text+ctl+toast"
+  },
+  "button:* data store for caching, sessions and rate limi": {
+   "kind": "button",
+   "eff": "text+ctl+toast"
+  },
+  "button:It attaches: drag it onto service or environment": {
+   "kind": "button",
+   "eff": "text+focus"
+  },
+  "button:A cluster in the organization's cloud account": {
+   "kind": "button",
+   "eff": "text+ctl+toast"
+  },
+  "button:A temporary cluster inside the hub, with no clou": {
+   "kind": "button",
+   "eff": "text+ctl+toast"
+  },
+  "button:A child Pacto installation that inherits its par": {
+   "kind": "button",
+   "eff": "text+ctl+toast"
+  },
+  "button:Shared application configuration schema for stan": {
+   "kind": "button",
+   "eff": "none"
+  },
+  "button:Virtual Kubernetes clusters with the Pacto membe": {
+   "kind": "button",
+   "eff": "none"
+  },
+  "button:It attaches: drag it onto cache, gateway, *, *": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:It attaches: drag it onto * or service, and the ": {
+   "kind": "button",
+   "eff": "text+ctl+toast"
+  },
+  "button:Scans images and blocks releases above a severit": {
+   "kind": "button",
+   "eff": "text+ctl+toast"
+  },
+  "button:Shared HTTP security and * policy for all platfo": {
+   "kind": "button",
+   "eff": "text+ctl+toast"
+  },
+  "button:It attaches: drag it onto gateway, *, * or": {
+   "kind": "button",
+   "eff": "text+ctl+toast"
+  },
+  "button:Makes a gateway of your own, the entry point tha": {
+   "kind": "button",
+   "eff": "text+ctl+toast"
+  },
+  "button:Sends gRPC traffic from a gateway to a service": {
+   "kind": "button",
+   "eff": "text+ctl+toast"
+  },
+  "button:Sends HTTP and HTTPS traffic from a gateway to a": {
+   "kind": "button",
+   "eff": "text+ctl+toast"
+  },
+  "button:* is a shared gateway: it receives the traffic o": {
+   "kind": "button",
+   "eff": "text+ctl+focus+toast"
+  },
+  "button:Place * to call it from *": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Place checkout to call it from *": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Place fraud to call it from *": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Place frontend to call it from *": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Place invoices to call it from *": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "link:Approve # into *": {
    "kind": "link",
    "eff": "nav"
   }
@@ -47793,54 +47275,10 @@
    "editable": true,
    "suggest": 0
   },
-  "button:AI #": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Isolated sandboxes that run an agent's code, rea": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+toast"
-  },
-  "button:* model endpoints, run on the platform or fr": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+toast"
-  },
-  "button:Data #": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Operations #": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Platform #": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Security #": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Traffic #": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Shared gateways #": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Services to call #": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
   "toggle:Show not offered here (#)": {
    "kind": "toggle",
    "eff": "value",
    "editable": true
-  },
-  "link:Offer something new": {
-   "kind": "link",
-   "eff": "nav"
   },
   "button:Service * service, OK": {
    "kind": "button",
@@ -47860,7 +47298,7 @@
   },
   "button:Show or hide the list of what you can add": {
    "kind": "button",
-   "eff": "current"
+   "eff": "text+ctl+scroll"
   },
   "button:Put every block back in its place": {
    "kind": "button",
@@ -47901,6 +47339,10 @@
   "button:* calls *": {
    "kind": "button",
    "eff": "text+ctl+scroll+focus"
+  },
+  "link:Approve # into *": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "service-edit@1440": {
@@ -48013,11 +47455,11 @@
   },
   "button:Service * service · not running here yet, Unknow": {
    "kind": "button",
-   "eff": "text+ctl+tip"
+   "eff": "text+ctl"
   },
   "button:Database postgresql, OK": {
    "kind": "button",
-   "eff": "text"
+   "eff": "text+ctl"
   },
   "button:Zoom to What calls it": {
    "kind": "button",
@@ -48049,7 +47491,7 @@
   },
   "button:Zoom in": {
    "kind": "button",
-   "eff": "text"
+   "eff": "text+ctl"
   },
   "button:Zoom out": {
    "kind": "button",
@@ -48090,6 +47532,122 @@
   "button:AI #": {
    "kind": "button",
    "eff": "text+ctl"
+  },
+  "button:It attaches: drag it onto bucket or postgresql, ": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:S#-compatible buckets served from the service's ": {
+   "kind": "button",
+   "eff": "text+ctl+toast"
+  },
+  "button:A fast * cache of its own for each service, reco": {
+   "kind": "button",
+   "eff": "text+ctl+toast"
+  },
+  "button:The shared event log every domain publishes to": {
+   "kind": "button",
+   "eff": "text+ctl+toast"
+  },
+  "button:A shared object store.": {
+   "kind": "button",
+   "eff": "text+ctl+toast"
+  },
+  "button:Primary relational database for transactional da": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Durable message queues next to the service, so m": {
+   "kind": "button",
+   "eff": "text+ctl+toast"
+  },
+  "button:* data store for caching, sessions and rate limi": {
+   "kind": "button",
+   "eff": "text+ctl+toast"
+  },
+  "button:It attaches: drag it onto service or environment": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:A cluster in the organization's cloud account": {
+   "kind": "button",
+   "eff": "text+ctl+toast"
+  },
+  "button:A temporary cluster inside the hub, with no clou": {
+   "kind": "button",
+   "eff": "none"
+  },
+  "button:A child Pacto installation that inherits its par": {
+   "kind": "button",
+   "eff": "none"
+  },
+  "button:Shared application configuration schema for stan": {
+   "kind": "button",
+   "eff": "none"
+  },
+  "button:Virtual Kubernetes clusters with the Pacto membe": {
+   "kind": "button",
+   "eff": "none"
+  },
+  "button:It attaches: drag it onto cache, gateway, *, *": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:It attaches: drag it onto * or service, and the ": {
+   "kind": "button",
+   "eff": "text+ctl+toast"
+  },
+  "button:Scans images and blocks releases above a severit": {
+   "kind": "button",
+   "eff": "text+ctl+toast"
+  },
+  "button:Shared HTTP security and * policy for all platfo": {
+   "kind": "button",
+   "eff": "text+ctl+toast"
+  },
+  "button:It attaches: drag it onto gateway, *, * or": {
+   "kind": "button",
+   "eff": "text+ctl+toast"
+  },
+  "button:Makes a gateway of your own, the entry point tha": {
+   "kind": "button",
+   "eff": "text+ctl+toast"
+  },
+  "button:Sends gRPC traffic from a gateway to a service": {
+   "kind": "button",
+   "eff": "text+ctl+toast"
+  },
+  "button:Sends HTTP and HTTPS traffic from a gateway to a": {
+   "kind": "button",
+   "eff": "none"
+  },
+  "button:* is a shared gateway: it receives the traffic o": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Place * to call it from *": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Place checkout to call it from *": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Place fraud to call it from *": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Place frontend to call it from *": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Place invoices to call it from *": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "link:Approve # into *": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "service-edit@390": {
@@ -48143,30 +47701,6 @@
    "editable": true,
    "suggest": 0
   },
-  "button:AI #": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Data #": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Operations #": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Platform #": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Security #": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Traffic #": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
   "toggle:Show not offered here (#)": {
    "kind": "toggle",
    "eff": "value",
@@ -48186,7 +47720,7 @@
   },
   "button:Show or hide the list of what you can add": {
    "kind": "button",
-   "eff": "current"
+   "eff": "text+ctl+scroll"
   },
   "button:Put every block back in its place": {
    "kind": "button",
@@ -48232,26 +47766,6 @@
    "kind": "button",
    "eff": "text+ctl+focus"
   },
-  "button:Isolated sandboxes that run an agent's code, rea": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+toast"
-  },
-  "button:* model endpoints, run on the platform or fr": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+toast"
-  },
-  "button:Shared gateways #": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Services to call #": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "link:Offer something new": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "button:Service * service · not running here yet, Unk": {
    "kind": "button",
    "eff": "text+ctl"
@@ -48265,6 +47779,10 @@
    "eff": "text+ctl"
   },
   "link:Next: approve # into *.": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Approve # into *": {
    "kind": "link",
    "eff": "nav"
   }
