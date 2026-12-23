@@ -3,7 +3,7 @@
 import { test, expect, open, view, settled, LIVE } from './lib';
 
 test.describe('UC-HOME', () => {
-  test('[UC-HOME] edge: W05 Connect\'s Read as writes its own key, never the identity, and the person stays', async ({ page }) => {
+  test('[UC-CONNECT-SOURCE] edge: W05 Connect\'s Read as writes its own key, never the identity, and the person stays', async ({ page }) => {
     test.skip(LIVE, 'the identity switch and the demo people are the browser demo’s');
     await page.goto('?live=0#/sources/connect?kind=ci&step=2');
     await settled(page);
@@ -20,7 +20,7 @@ test.describe('UC-HOME', () => {
     await expect(page.locator('#user-btn')).not.toContainText('pay-agent');
   });
 
-  test('[UC-HOME] edge: W05 a value a page does not take is said, with a way to drop it', async ({ page }) => {
+  test('[UC-METRICS] edge: W05 a value a page does not take is said, with a way to drop it', async ({ page }) => {
     await open(page, '#/metrics/runs?metric=bogus');
     const note = view(page).locator('[data-refused-param="metric"]');
     await expect(note, 'the page says it does not know metric bogus').toContainText('bogus', { timeout: 15_000 });
@@ -28,7 +28,7 @@ test.describe('UC-HOME', () => {
     await expect(page).not.toHaveURL(/metric=/);
   });
 
-  test('[UC-HOME] edge: W05 a name that arrives by address replaces the one typed', async ({ page }) => {
+  test('[UC-ADD-CLUSTER] edge: W05 a name that arrives by address replaces the one typed', async ({ page }) => {
     await open(page, '#/sources/add-cluster');
     const nm = view(page).locator('input[data-f="nm"]');
     await expect(nm).toBeVisible({ timeout: 15_000 });
@@ -56,9 +56,9 @@ test.describe('UC-SEARCH', () => {
   });
 });
 
-test.describe('UC-ENTITY', () => {
+test.describe('UC-SEARCH not found', () => {
   for (const [addr, title] of [['#/teams/nope-team', 'Team not found'], ['#/services/payments-service/data/nope', 'Database not found'], ['#/offerings/requests/nope.nope', 'Request not found']] as const) {
-    test(`[UC-ENTITY] edge: W30 ${addr} is the one not-found with search and a way back`, async ({ page }) => {
+    test(`[UC-SEARCH] edge: W30 ${addr} is the one not-found with search and a way back`, async ({ page }) => {
       await open(page, addr);
       await expect(view(page).locator('h1')).toHaveText(title, { timeout: 15_000 });
       const back = view(page).locator('[data-notfound] a');
