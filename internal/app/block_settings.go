@@ -48,7 +48,11 @@ type DocumentPlan struct {
 	// from OCI through the operator (OCIOps): the declaration still wins.
 	Base       string `json:"base,omitempty"`
 	RollbackOf string `json:"rollbackOf,omitempty"`
-	OwnedBy    string `json:"ownedBy,omitempty"`
+	// Adds and Removes are, for the platform map, every gate and offering
+	// reference the change adds or removes (unified audit W26).
+	Adds    []block.MapReference `json:"adds,omitempty"`
+	Removes []block.MapReference `json:"removes,omitempty"`
+	OwnedBy string               `json:"ownedBy,omitempty"`
 	// GitOpsPath is, with OwnedBy, how that tool reads the chart keys the
 	// operator writes from the published declaration.
 	GitOpsPath string `json:"gitOpsPath,omitempty"`
@@ -163,17 +167,16 @@ func (p ladderPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, er
 	if err != nil || len(out.Refusals) > 0 {
 		return out, err
 	}
+	next, _ := block.ParsePlatformMap(c.Edit.Values) // CheckDocument accepted its shape
 	d := out.Detail.(DocumentPlan)
 	d.Base = bc.MapBase
+	d.Adds, d.Removes = block.ReferenceChanges(installed, next)
 	out.Detail = d
 	out.IntentDigest = filesDigest(map[string][]byte{"ladder.yaml": out.Declarations, "base": []byte(d.Base)})
-	next, _ := block.ParsePlatformMap(c.Edit.Values) // CheckDocument accepted its shape
 	out.Refusals = append(next.Check(), stepGates(next, bc.Gates)...)
-	var was0 block.PlatformMap
-	if bc.Map != nil {
-		was0 = *bc.Map
-	}
-	out.Refusals = append(out.Refusals, p.unpublishedOfferings(ctx, cmp.Or(c.Registry, bc.Declare.Registry), was0, next)...)
+	registry := cmp.Or(c.Registry, bc.Declare.Registry)
+	out.Refusals = append(out.Refusals, unpublishedGates(registry, d.Adds, bc.Gates)...)
+	out.Refusals = append(out.Refusals, p.unpublishedOfferings(ctx, registry, installed, next)...)
 	if bc.Map == nil {
 		return out, nil
 	}
@@ -185,6 +188,26 @@ func (p ladderPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, er
 	p.environmentsUsed(ctx, c.Registry, *bc.Map, next, &out)
 	p.laddersUsed(ctx, c.Registry, *bc.Map, next, &out)
 	return out, nil
+}
+
+// unpublishedGates refuses each gate a change adds to a ladder step that
+// the registry publishes no gate of (unified audit W26): the planner
+// resolves gates as it resolves offerings. gates nil (not read, no
+// registry) checks none.
+func unpublishedGates(registry string, adds []block.MapReference, gates map[string]string) []refusal.Refusal {
+	if gates == nil {
+		return nil
+	}
+	var out []refusal.Refusal
+	for _, a := range adds {
+		if _, ok := gates[a.Name]; a.Kind != block.KindPolicy || ok {
+			continue
+		}
+		known := slices.Sorted(maps.Keys(gates))
+		out = append(out, *refusal.New(refusal.NotFound, a.At, "no gate "+a.Name+" is published under "+registry+", so the step would name a gate that holds nothing: publish the gate first, or name one of "+cmp.Or(strings.Join(known, ", "), "none yet")).
+			WithCLI("pacto block list --kind policy --registry " + registry).WithMCP(`pacto_block_list {"kind":"policy","registry":"` + registry + `"}`))
+	}
+	return out
 }
 
 // laddersUsed appends LadderInUse for each ladder of was that next drops

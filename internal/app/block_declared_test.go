@@ -94,6 +94,7 @@ func gateDeleted(t *testing.T, e *settingsEnv, publish func(BlockCaller, block.C
 func ladderSetPublished(t *testing.T, e *settingsEnv, publish func(BlockCaller, block.Change) (block.Ref, error), bc BlockCaller, gates map[string]string) {
 	t.Helper()
 	bc.Gates = gates
+	ladderGateReferencesResolved(t, e, bc)
 	set := block.Change{Kind: block.KindLadder, Edit: &block.Edit{Set: map[string]any{"ladders.web.gates.dev>prod": []any{"release"}}}}
 	if r, err := publish(bc, set); err != nil || r.Version != "ladder-2" {
 		t.Fatalf("a set-only map plan: %+v %v", r, err)
@@ -173,5 +174,24 @@ func TestGetRefusesAnUndecodableDeclarationAsSuch(t *testing.T) {
 	re, ok := refusal.As(err)
 	if !ok || re.Code != refusal.BlockUndecodable || !strings.Contains(re.CLI, "--kind stage --registry "+e.registry) {
 		t.Fatalf("%v", err)
+	}
+}
+
+// ladderGateReferencesResolved: a set that puts a gate no registry
+// publishes on a step is refused at that step, naming the published gates,
+// and a plan lists every reference it removes (unified audit W26): the
+// existing gates never drop silently.
+func ladderGateReferencesResolved(t *testing.T, e *settingsEnv, bc BlockCaller) {
+	t.Helper()
+	ctx := WithBlockCaller(t.Context(), bc)
+	set := block.Change{Kind: block.KindLadder, Registry: e.registry, Edit: &block.Edit{Set: map[string]any{"ladders.web.gates.dev>prod": []any{"no-such-gate-xyz"}}}}
+	p, _ := e.svc.BlockKernel().PlanChange(ctx, set)
+	if len(p.Refusals) != 1 || p.Refusals[0].Code != refusal.NotFound || p.Refusals[0].Path != "ladders.web.gates.dev>prod" || !strings.Contains(p.Refusals[0].Message, "release, score") {
+		t.Fatalf("an unpublished gate on a step: %+v", p.Refusals)
+	}
+	d, _ := p.Detail.(DocumentPlan)
+	removed := []block.MapReference{{block.KindPolicy, "release", "ladders.web.gates.dev>prod"}, {block.KindPolicy, "score", "ladders.web.gates.dev>prod"}}
+	if !slices.Equal(d.Removes, removed) || len(d.Adds) != 1 || d.Adds[0].Name != "no-such-gate-xyz" {
+		t.Fatalf("the plan lists what it adds and removes: %+v %+v", d.Adds, d.Removes)
 	}
 }

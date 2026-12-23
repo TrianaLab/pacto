@@ -827,6 +827,14 @@ func printEnginePlan(w io.Writer, p block.Plan, seen *app.BlockSeen) {
 	if len(p.Declarations) > 0 {
 		_, _ = fmt.Fprintf(w, "plan: %s %s\n%s", p.Kind, p.Name, p.Declarations)
 	}
+	if d, ok := p.Detail.(app.DocumentPlan); ok { // every reference added or removed (unified audit W26)
+		for _, r := range d.Adds {
+			_, _ = fmt.Fprintf(w, "adds: %s %s at %s\n", r.Kind, r.Name, r.At)
+		}
+		for _, r := range d.Removes {
+			_, _ = fmt.Fprintf(w, "removes: %s %s at %s\n", r.Kind, r.Name, r.At)
+		}
+	}
 	if p.Change.Start.Name() == "upgrade-origin" {
 		for _, name := range slices.Sorted(maps.Keys(p.Files)) {
 			_, _ = fmt.Fprintf(w, "writes: %s\n", name)
