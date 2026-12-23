@@ -121,6 +121,8 @@ button.tile[aria-pressed="true"] { border-color: var(--c-accent); box-shadow: va
 .modebar b { color: var(--c-text); }
 .chip { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 28px; padding: 0 10px; border: 1px solid var(--c-field-line); border-radius: var(--radius-pill); background: var(--c-surface-raised); color: var(--c-text-2); font: var(--weight-regular) var(--text-xs)/var(--lh-ui) var(--font-ui); white-space: nowrap; cursor: pointer; }
 .chip[aria-pressed="true"] { color: var(--c-text); border-color: var(--c-text-2); }
+/* R4-23: the picked chip of a pick group shows as picked (a team in Change owner, a lens): aria-current had no look */
+.chip[aria-current="true"] { border-color: var(--c-accent); background: var(--c-accent-bg); color: var(--c-text); font-weight: var(--weight-semibold); }
 .chip[aria-pressed="false"] { opacity: .75; text-decoration: line-through; }
 .ln { display: inline-block; inline-size: 18px; block-size: 0; border-top: 2px solid; }
 .ln.solid { border-top-style: solid; } .ln.dash { border-top-style: dashed; } .ln.dot { border-top-style: dotted; border-top-width: 3px; }

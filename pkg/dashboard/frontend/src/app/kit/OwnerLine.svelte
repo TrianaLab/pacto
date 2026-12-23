@@ -12,7 +12,7 @@
   import { AGENTS_PROPOSE } from './agentGuard.ts';
   import { claimHead, deciderSaid, isTeamClaim, orList, ownerOnlySaid } from './kit.ts';
   import MenuButton from './MenuButton.svelte';
-  import { teamKey } from '../data/api/identity.ts';
+  import { teamKey, teamHref } from '../data/api/identity.ts';
 
   // change: one change, or a function that plans several at once (Build's unsaved changes bar asks its whole draft)
   export type Ask = { label: string; change: BlockChangeBody | (() => BlockChangeBody[]) };
@@ -49,7 +49,7 @@
 </script>
 
 <!-- the conflict's sentence is one flex item, so its team links wrap with the words instead of shrinking letter by letter -->
-{#if claims.length > 1 && line}<span class="owner-line more" data-owner-conflict={claims.join(' ')}><span>{claimHead(claims, what)} {#each claims as c, i (c)}{i ? (i === claims.length - 1 ? ' and ' : ', ') : ''}{#if isTeamClaim(c)}<a href="#/teams/{encodeURIComponent(c)}">{c}</a>{:else}{c}{/if}{/each}. Ask them to agree.{deciderSaid(team, decides || undefined)}</span></span>{/if}
+{#if claims.length > 1 && line}<span class="owner-line more" data-owner-conflict={claims.join(' ')}><span>{claimHead(claims, what)} {#each claims as c, i (c)}{i ? (i === claims.length - 1 ? ' and ' : ', ') : ''}{#if isTeamClaim(c)}<a href={teamHref(c)}>{c}</a>{:else}{c}{/if}{/each}. Ask them to agree.{deciderSaid(team, decides || undefined)}</span></span>{/if}
 {#if actor().agent}{#if line && claims.length < 2}<span class="owner-line more" data-owner={team}>{AGENTS_PROPOSE}</span>{/if}
 {:else if access(owner).may === 'view'}{#if line && claims.length < 2}<span class="owner-line more" data-owner={team} data-view-only>Owned by team {team}. {access(owner).why.startsWith('Pacto is still') ? access(owner).why : 'You have view-only access.'}</span>{/if}{#if asks.length}<WhoCan {owner} />{/if}
 {:else if canChange(owner)}{#if line && claims.length < 2}<span class="owner-line more" data-owner={team}>Owned by team {team}. You can change it.</span>{/if}

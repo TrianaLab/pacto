@@ -1,5 +1,6 @@
 // The kit logic (#600, phase M2): the vocabulary, number formats, hash links and layout math its
 // builders share. Same names and bodies, typed; markup lives in the kit's components.
+import { teamHref } from '../data/api/identity.ts';
 import { pathOf, nav } from '../ui.svelte.ts';
 import { HOST_KEYS } from '../data/urlParams.ts';
 import { LEXICON, ALIASES, BUILD_LEVELS } from './vocab.ts';
@@ -182,7 +183,7 @@ export const navTo = (h: unknown) => { const s = h == null ? '' : String(h); if 
 
 // The detail page of an entity, by its selection kind (svc, team, dom, off, ext, cl, src, stage).
 export const detailHref = (k: string, n: string) => (k === 'team' && (!n || n === '(no owner)') ? '#/?group=team&lens=unowned' : null) || ({
-  svc: `#/services/${encodeURIComponent(n)}`, team: `#/teams/${encodeURIComponent(n)}`, dom: `#/domains/${encodeURIComponent(n)}`,
+  svc: `#/services/${encodeURIComponent(n)}`, team: teamHref(n), dom: `#/domains/${encodeURIComponent(n)}`,
   off: `#/offerings/${encodeURIComponent(n)}`, gp: `#/golden-paths/${encodeURIComponent(n)}`, iface: `#/interfaces/${encodeURIComponent(n)}`, adp: `#/adapters/${encodeURIComponent(n)}`, ext: `#/externals/${encodeURIComponent(n)}`, cl: `#/clusters/${encodeURIComponent(n)}`,
   src: `#/sources/${encodeURIComponent(n)}`, stage: `#/stages/${String(n).split('/').map((x) => encodeURIComponent(x.replace(/^production \((.*)\)$/, 'production'))).join('/')}`,
 } as Record<string, string>)[k] || '#/';

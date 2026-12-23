@@ -2,6 +2,7 @@
 // own section on Metrics, so the two always say the same number. Each figure drills to its Metrics section
 // (figSection), which breaks it down by team, environment and domain, draws its trend and links the list it counts.
 // Unknown is never a number.
+import { teamHref } from '../data/api/identity.ts';
 import type { FleetMapAnswer } from '../../lib/api.ts';
 import { serviceFigs } from '../data/figures.ts';
 
@@ -46,7 +47,7 @@ export const FIG: Record<HomeFig, (m: FleetMapAnswer | null | undefined) => Fig>
 // value for that group (null: unknown for it) and the list it opens.
 export type Row = { key: string; label: string; n: number | null; text: string; href: string };
 // a team or a domain opens its own page; an environment opens Home grouped by environment, where it is one area
-const groupHref = (by: string, key: string) => (by === 'team' ? `#/teams/${encodeURIComponent(key)}` : by === 'domain' ? `#/domains/${encodeURIComponent(key)}` : '#/?group=environment');
+const groupHref = (by: string, key: string) => (by === 'team' ? teamHref(key) : by === 'domain' ? `#/domains/${encodeURIComponent(key)}` : '#/?group=environment');
 
 export function breakdown(fig: HomeFig, by: 'team' | 'environment' | 'domain', groups: Group[] | null | undefined): Row[] {
   return (groups ?? []).filter((g) => g.kind === by).map((g) => {

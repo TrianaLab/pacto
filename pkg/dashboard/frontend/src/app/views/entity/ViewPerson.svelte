@@ -1,6 +1,7 @@
 <script lang="ts">
   // viewPerson: the teams a person belongs to and what they decided lately, from the owner policy, the IdP
   // group mapping and the contracts that name them.
+  import { ROLE_SAID } from '../../data/api/identity.ts';
   import Crumb from '../../kit/Crumb.svelte';
   import Fig from '../../kit/Fig.svelte';
   import Focus from '../../kit/Focus.svelte';
@@ -14,7 +15,7 @@
   // a decision's verb in words, never the raw enum (accept-unknown)
   const VERB: Record<string, string> = { approve: 'approved', reject: 'rejected', 'accept-unknown': 'accepted an unknown verdict', hold: 'held', cancel: 'withdrew', withdraw: 'withdrew', undo: 'undid', promote: 'promoted', publish: 'published', confirm: 'confirmed', decide: 'decided' };
   // a role in words, never its key (flow audit M6: "dri")
-  const ROLE: Record<string, string> = { dri: 'directly responsible', lead: 'leads the team', owner: 'owner', member: 'member' };
+  const ROLE: Record<string, string> = ROLE_SAID; // the one role word set (identity.ts, R4-23)
   const role = (r?: string) => ROLE[r ?? ''] ?? (r ?? '').replace(/[-_]/g, ' ');
   const verb = (k?: string) => VERB[k ?? ''] ?? (k ?? '').replace(/-/g, ' ');
   // the identity only where it says more than the id

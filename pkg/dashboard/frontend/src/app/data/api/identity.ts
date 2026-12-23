@@ -39,3 +39,13 @@ export function resolveOwner(o: Owned | null | undefined): Owner {
   const team = claims.length > 1 ? '' : teamKey(o?.claim?.owner || o?.owner || o?.team || claims[0] || '');
   return { team, claims: claims.length > 1 ? claims : team ? [team] : [], said: claims.length > 1 ? `claimed by ${claims.map((c) => `team ${c}`).join(' and ')}` : team ? `team ${team}` : 'no owner' };
 }
+// ── one URL shape and one role word for every team and person (R4-23, RC38) ──
+// Every link to a team or a person is built here, so a team page and a person page have one address whatever links them
+// (identity.test.ts fails a '#/teams/' or '#/people/' written anywhere else); a team nobody is named opens Home's
+// unowned lens, a person is their identity, trimmed and lower-cased (alice@example.com and Alice@Example.com are one page).
+export const teamHref = (t: string | null | undefined): string => { const n = (t ?? '').trim(); return !n || n === '(no owner)' ? '#/?group=team&lens=unowned' : `#/teams/${encodeURIComponent(n)}`; };
+export const personHref = (id: string): string => `#/people/${encodeURIComponent(id.trim().toLowerCase())}`;
+// the role a person holds in a team, in one word set (TeamCard and the person page said 'leads the team' and 'directly
+// responsible' for the same dri)
+export const ROLE_SAID: Record<string, string> = { dri: 'directly responsible', lead: 'leads the team', owner: 'owns it', approver: 'approves changes', member: 'member' };
+export const roleSaid = (r: string): string => ROLE_SAID[r] ?? r;

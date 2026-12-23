@@ -51,8 +51,10 @@
   const flow = createBlockFlow(() => [{ kind, name, edit: $state.snapshot(edit) }], { propose: () => prop?.team ?? '' });
   const changed = () => flow.reset();
   const cli = $derived(`pacto block plan ${kind}/${name}${Object.entries(edit).map(([k, v]) => ` --set '${k}=${JSON.stringify(v)}'`).join('')}`);
+  // R4-23: Close keeps what was picked; the form starts again only once what is published moved (a new owner read back)
+  let base: string | null = null;
   function open() {
-    t = owner; dri = ''; s = summary ?? ''; cs = (contacts ?? []).map((c) => ({ ...c })); flow.reset();
+    if (base !== owner) { t = owner; dri = ''; s = summary ?? ''; cs = (contacts ?? []).map((c) => ({ ...c })); flow.reset(); base = owner; }
     openDialog({ kind: 'custom', label: `${W.changeOwner} of ${name}`, body: dlg });
   }
   // the change in plain sentences, each one taken out of the draft on its own (the field goes back to what is published)
@@ -73,7 +75,8 @@
     <EntityPick kind="team" blank label="Team" bind:value={t} bind:ok={teamOk} placeholder="unchanged" attrs={{ 'data-owf': 'team' }} oninput={changed} />
     {#if teams.length}<div class="chips" role="group" aria-label="Teams Pacto reads" data-owf-teams>{#each teams.slice(0, 24) as x (x)}<button type="button" class="chip" aria-current={t.trim() === x ? 'true' : undefined} data-owf-team={x} onclick={() => { t = x; teamOk = true; changed(); }}>{x}</button>{/each}{#if teams.length > 24}<span class="more">and {teams.length - 24} more: type to find one</span>{/if}</div>{/if}
     <!-- a pick says what it changes in words, so a second pick reads as one too (not only the chip's highlight) -->
-    {#if 'service.owner.team' in edit}<p class="more" role="status" data-owf-picked>New owner: team {t.trim()}</p>{/if}
+    <!-- R4-23: the line is always there, so a pick never moves the fields below it -->
+    <p class="more" role="status" data-owf-picked={'service.owner.team' in edit ? '1' : undefined}>{'service.owner.team' in edit ? `New owner: team ${t.trim()}` : owner ? `Owner now: team ${owner}` : 'No owner yet'}</p>
     {#if lost}<p class="callout warn" role="note" data-owf-lost>{lost}</p>{/if}
     <label class="fld"><span>Directly responsible person (optional)</span><input data-owf="dri" bind:value={dri} oninput={changed} placeholder="unchanged" autocomplete="off" spellcheck="false"></label></div>
   <h3 class="h4">Contact routes <span class="more">{listed ? cs.length : 'Pacto does not list them all here: they stay as the contract declares them'}</span></h3>

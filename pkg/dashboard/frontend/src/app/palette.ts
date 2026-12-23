@@ -98,7 +98,7 @@ export const PAL_TERMS: PaletteItem[] = GLOSSARY.map((e) => ({ k: 'Term', t: e.t
 
 // the one search rule (kit/match.ts): norm, filler words and where a word matches, shared with every search box
 import { norm, queryWords, atWord, inName } from './kit/match.ts';
-import { teamKey } from './data/api/identity.ts';
+import { teamKey, personHref } from './data/api/identity.ts';
 export { norm };
 
 // A question about who did what (#600 M16 phase 3): 'who changed prod yesterday' is the Audit log with Where prod and
@@ -128,8 +128,8 @@ export function auditAnswer(input: string): PaletteItem | null {
 // A person by email address or @handle opens their page, which resolves either.
 const personOf = (input: string): PaletteItem | null => {
   const t = input.trim();
-  if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(t)) return { k: 'Person', t, s: 'person', h: '#/people/' + encodeURIComponent(t) };
-  if (/^@[\w.-]+$/.test(t)) return { k: 'Person', t: t.slice(1), s: 'person', h: '#/people/' + encodeURIComponent(t.slice(1)) };
+  if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(t)) return { k: 'Person', t, s: 'person', h: personHref(t) };
+  if (/^@[\w.-]+$/.test(t)) return { k: 'Person', t: t.slice(1), s: 'person', h: personHref(t.slice(1)) };
   return null;
 };
 
