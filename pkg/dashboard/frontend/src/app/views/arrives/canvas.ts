@@ -1371,8 +1371,11 @@ export function standingPick(ids: Iterable<string>, skip: ReadonlySet<string>, t
 
 // audit r3 W13: what Plan the upgrade asks of the service the builder opens on, in one sentence every door says the same
 export const upgradeSaid = (svc: string, pkg: string, ver?: string, cve?: string | null) =>
-  `Plan the upgrade off ${pkg}: bump ${pkg}${ver ? ` to ${ver}` : ''} in ${svc} and rebuild${cve ? `, which fixes ${cve}` : ''}; the next version you publish here carries it through the same gates.`;
+  `Plan the upgrade of ${pkg}: bump ${pkg}${ver ? ` to ${ver}` : ''} in ${svc} and rebuild${cve ? `, which fixes ${cve}` : ''}; the next version you publish here carries it through the same gates.`;
 
+// R7-13: the package bump as the bar's target: where it is made and what publishes it, while nothing on the drawing changes
+export const upgradeTarget = (svc: string, pkg: string, ver?: string, cve?: string | null) =>
+  `Target: bump ${pkg}${ver ? ` to ${ver}` : ''} in ${svc}'s code${cve ? ` to fix ${cve}` : ''}. Nothing on this drawing changes for it: the next version of ${svc} your CI publishes carries it through the same gates.`;
 // RC09 (audit r3 W17, B2), the one declare expansion: a declare start (data/api/build.ts declareSeed, read once) becomes the
 // service draft every surface reads, the drawing, Code, the agent line, Review and publish: the workload it adopts with
 // the environments it was seen running in, the owner a source proposes, each service it was seen calling as a call, and

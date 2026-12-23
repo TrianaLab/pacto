@@ -1330,7 +1330,7 @@ describe('golden-path start draws its policies (R5-02)', () => {
 import { upgradeSaid } from './canvas.ts';
 describe('Plan the upgrade carries its intent (W13)', () => {
   it('names the package, the fixing version and the advisory', () => {
-    expect(upgradeSaid('payments-reconciler', 'jsonkit', '1.9.4', 'CVE-2026-48213')).toBe('Plan the upgrade off jsonkit: bump jsonkit to 1.9.4 in payments-reconciler and rebuild, which fixes CVE-2026-48213; the next version you publish here carries it through the same gates.');
+    expect(upgradeSaid('payments-reconciler', 'jsonkit', '1.9.4', 'CVE-2026-48213')).toBe('Plan the upgrade of jsonkit: bump jsonkit to 1.9.4 in payments-reconciler and rebuild, which fixes CVE-2026-48213; the next version you publish here carries it through the same gates.');
     const vuln = Object.values(import.meta.glob('./ViewVuln.svelte', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>)[0];
     const sb = Object.values(import.meta.glob('./ServiceBuilder.svelte', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>)[0];
     expect(vuln).toMatch(/upgrade: fix \? `\$\{pkg\}@\$\{fix\}` : pkg, cve: id/);
@@ -1384,4 +1384,20 @@ import { join as jn36 } from 'node:path';
 i8('R7-36: no builder message names where its panel sits on screen', () => {
   const src = rf36(jn36(__dirname, 'ServiceBuilder.svelte'), 'utf8').replace(/\/\/.*$/gm, '').replace(/<!--[\s\S]*?-->/g, '');
   e8([...src.matchAll(/[`'"][^`'"\n]*\b(on the right|on the left|on the side)\b[^`'"\n]*[`'"]/g)].map((m) => m[0].slice(0, 80))).toEqual([]);
+});
+
+// R7-13: Plan the upgrade's target says where the bump is made and what publishes it, so the builder that opens with no
+// change on its drawing never answers it with a bare "Nothing to publish"; it opens where the advisory runs furthest
+import { upgradeTarget } from './canvas.ts';
+i8('R7-13: the package bump target', () => {
+  e8(upgradeTarget('payments-reconciler', 'jsonkit', '1.9.4', 'CVE-2026-48213')).toBe("Target: bump jsonkit to 1.9.4 in payments-reconciler's code to fix CVE-2026-48213. Nothing on this drawing changes for it: the next version of payments-reconciler your CI publishes carries it through the same gates.");
+  const sb = rf36(jn36(__dirname, 'ServiceBuilder.svelte'), 'utf8');
+  e8(sb).toMatch(/data-cb-upgrade>\{upTarget\}/);
+  e8(sb).toMatch(/qp\.get\('cve'\) \? runsIn\.at\(-1\)/);
+});
+// R7-14: the services to call are paged at scale, never cut at a fixed number with the rest out of reach
+i8('R7-14: the Add list pages its services to call', () => {
+  const sb = rf36(jn36(__dirname, 'ServiceBuilder.svelte'), 'utf8');
+  e8(sb).not.toMatch(/plainSvcs\.slice\(0, \d+\)/);
+  e8(sb).toMatch(/data-cb-svcpage onclick=\{\(\) => \(svcShown \+= SVC_PAGE\)\}/);
 });
