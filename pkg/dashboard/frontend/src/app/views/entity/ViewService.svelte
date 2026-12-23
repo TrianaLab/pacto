@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Cli from '../../kit/Cli.svelte';
   import Versions from '../changes/Versions.svelte';
   import { serviceVersions, type VerRow } from '../../data/api/changes.ts';
   import { decLabel } from '../../kit/words.ts';
@@ -263,7 +264,7 @@
   <Wins W={m.wins} id="svc" max={3} of={m.name} />
   <section class="sec needs" aria-labelledby="s-needs"><h2 id="s-needs" class="h4">All findings <span class="more">{m.problemsTotal - (m.problems.length - rest.length)}{rest.length < m.problems.length ? ' more than the to do list' : ''}</span></h2>{#if rest.length}<div class="ap-allrow"><ApAll spec={promptOf(fixAllSpec('service ' + m.name, rest))} /></div>{/if}<ProbRows list={rest} opts={{ link: false, label: 'Findings of ' + m.name, empty: rest.length < m.problems.length ? 'No other finding: the to do list shows every one.' : 'No finding: every dimension checks out.' }} /></section>
   <div class="hchips">{#if m.origin}<a class="chipl" href="#/golden-paths/{encodeURIComponent(m.origin.path)}" title={m.origin.digest ? `Pinned to ${m.origin.digest}` : undefined}>created from {m.origin.path} {m.origin.revision}</a>{/if}{#if m.offering}<a class="chipl" href={detailHref('off', m.offering)}>provides offering {m.offering}</a>{/if}{#if m.obsUrl}<a class="chipl" href={m.obsUrl} rel="noopener" title="Runtime details live in your observability tool; Pacto checks conformance to the contract">Runtime details in {new URL(m.obsUrl).host}</a>{/if}</div>
-  {#if m.origin?.behind}<div class="callout info gp-behind"><p>Behind its golden path {m.origin.path} ({m.origin.revision} → {m.origin.behind.newest}). Upgrading is your choice: nothing fails while it waits.</p><Copyable full={m.origin.behind.upgrade} /></div>{/if}
+  {#if m.origin?.behind}<div class="callout info gp-behind"><p>Behind its golden path {m.origin.path} ({m.origin.revision} → {m.origin.behind.newest}). Upgrading is your choice: nothing fails while it waits.</p><Cli s={m.origin.behind.upgrade} /></div>{/if}
   <div class="folds">
     <Fold id="s-where" title="Targets" summary="{plural(m.targets.length, 'target')} · {nComp('NonCompliant')} not compliant · {nComp('Unknown')} unknown">
       {#each m.ladders ?? [] as lad (lad.id)}<LadLine {lad} />{/each}

@@ -16,5 +16,11 @@ describe('humanizeText', () => {
     document.body.innerHTML = '<p id="r">Widen the range of chargebacks-service and run pacto ci.</p>';
     humanizeText();
     expect(t('r')).toBe('Widen the range of chargebacks-service (Ask an agent has the command).');
+    document.body.innerHTML = '<p id="p">approve or remove it (pacto cluster list) now; it sets spec.kubeConfig. Application/vnd.oci.image.manifest.v1+jsons</p>';
+    humanizeText();
+    expect(t('p')).toBe('approve or remove it now; it sets kube config. OCI image manifests');
+    document.body.innerHTML = '<p id="s">Application/spdx+jsons</p>';
+    humanizeText();
+    expect(t('s')).toBe('SPDX SBOMs');
   });
 });

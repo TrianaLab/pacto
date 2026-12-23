@@ -11,7 +11,9 @@ const acr = (s: string) => s.replace(/\b[a-z][a-z0-9]*\b/g, (w) => (ACRONYM.has(
 const lower = (s: string) => acr(s.replace(/[_-]+/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').toLowerCase().trim());
 const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 // an OCI media type (application/vnd.oci.image.manifest.v1+json) reads as what it holds: 'OCI image manifest'
-const MEDIA = /^application\/vnd\.([a-z0-9.-]+?)(?:\.v\d+)?\+(?:json|yaml|tar|gzip)$/i;
+const MEDIA = /^application\/(?:vnd\.)?([a-z0-9.-]+?)(?:\.v\d+)?\+(?:json|yaml|tar|gzip)(s?)$/i;
+// the media types whose name is no description of what they hold
+const MEDIA_NAMES: Record<string, string> = { spdx: 'SPDX SBOM', 'cyclonedx': 'CycloneDX SBOM', 'in-toto': 'in-toto attestation', sarif: 'SARIF report' };
 // brand names that look like a code stay as written
 const BRAND = new Set(['GitHub', 'GitLab', 'JavaScript', 'TypeScript', 'PagerDuty', 'OpenTelemetry', 'OpenCost', 'PostgreSQL', 'MySQL', 'MongoDB', 'CloudNativePG']);
 
@@ -59,7 +61,7 @@ export function human(v: string): string {
   if (!t || BRAND.has(t)) return t;
   if (/^(?:\d+h(?:\d+m)?(?:\d+s)?|\d+m\d+s)$/.test(t)) return durText(t);
   const media = t.match(MEDIA);
-  if (media) return cap(lower(media[1].replace(/\./g, ' ')));
+  if (media) return (MEDIA_NAMES[media[1].toLowerCase()] ?? cap(lower(media[1].replace(/\./g, ' ')))) + media[2];
   if (/^[a-z][a-z0-9]*(?:[_-][a-z0-9]+)+$/.test(t) && /_|^(?:vendor|managed|self)-/.test(t)) return lower(t); // not_affected, vendor-api
   if (/^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/.test(t)) return cap(lower(t)); // INTERFACE_PROTOCOL_MISMATCH
   if (/^[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]+)+$/.test(t)) return cap(lower(t)); // ReadinessBelowMinimum
@@ -80,7 +82,7 @@ export const humanText = (s: string): string => localClock(digest(actorWord(s
   .replace(/\b[A-Z][A-Z0-9]+(?:_[A-Z0-9]+){1,}\b/g, (m) => lower(m))
   // a camelCase enum mid-sentence ('the target is notFound') reads as words; a dotted or slashed key stays (it is a path)
   .replace(/(^|[\s(])([a-z]+(?:[A-Z][a-z]+)+)(?=[\s.,;:)]|$)/g, (_, pre: string, m: string) => pre + lower(m))
-  .replace(/\bapplication\/vnd\.[a-z0-9.-]+\+(?:json|yaml|tar|gzip)\b/gi, (m) => human(m))
+  .replace(/\bapplication\/[a-z0-9.-]+\+(?:json|yaml|tar|gzip)s?\b/gi, (m) => human(m))
   // a Go duration inside a sentence (1h0m0s, 168h) reads in units (W38)
   .replace(/\b(?:\d+h(?:\d+m)?(?:\d+s)?|\d+m\d+s)\b/g, (m) => durText(m))
   .replace(/\b[a-z][\w-]*-(?:restart|pause|freeze|resume|unfreeze|scale-override|rotate-secret)-\d+(?:-[a-z-]+)?\b/g, operationName))));
