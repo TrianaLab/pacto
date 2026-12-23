@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"gopkg.in/yaml.v3"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/fields"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -424,12 +425,26 @@ func wouldHoldNow(ctx context.Context, d *Delivery, uses []block.Use) *WouldHold
 		h.Unknown = "this surface reads no cluster, so Pacto cannot count the open changes"
 		return h
 	}
-	stages, err := d.Stages(ctx, "")
+	stages, err := d.readableStages(ctx)
 	if err != nil {
 		h.Unknown = "the Stages cannot be listed: " + refusal.Cause(ctx, err)
 		return h
 	}
-	ops, err := d.operationsWhere(ctx, "", fields.Everything(), func(delivery.OperationObject) bool { return true })
+	all := func(delivery.OperationObject) bool { return true }
+	ops, err := d.operationsWhere(ctx, "", fields.Everything(), all)
+	if apierrors.IsForbidden(err) {
+		// Only the operations of a Stage the caller reads count, so the
+		// namespaces of those Stages are every one to read.
+		ops, err = nil, nil
+		nss := map[string]bool{}
+		for _, st := range stages {
+			nss[st.Metadata.Namespace] = true
+		}
+		for _, ns := range slices.Sorted(maps.Keys(nss)) {
+			o, oerr := d.operationsWhere(ctx, ns, fields.Everything(), all)
+			ops, err = append(ops, o...), cmp.Or(err, oerr)
+		}
+	}
 	if err != nil {
 		h.Unknown = "the operations cannot be listed: " + refusal.Cause(ctx, err)
 		return h

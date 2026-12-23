@@ -861,7 +861,7 @@ func (p planSources) PeerStages(ctx context.Context, stage delivery.StageObject)
 }
 
 func (p planSources) Stages(ctx context.Context) ([]delivery.StageObject, error) {
-	return p.d.Stages(ctx, "")
+	return p.d.readableStages(ctx)
 }
 
 func (p planSources) Kustomizations(ctx context.Context) ([]delivery.KustomizationView, error) {
