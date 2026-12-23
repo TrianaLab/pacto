@@ -104,6 +104,13 @@ func Parse(doc block.SetupDoc, schema []byte, inputs map[string]string) (Plan, e
 	return p, nil
 }
 
+// Risks is the "## Risks" lines of doc's setup file, read with no input,
+// so a target's risks show before a person picks it.
+func Risks(doc block.SetupDoc) ([]string, error) {
+	_, risks, err := scan(doc.Steps)
+	return risks, err
+}
+
 // fromEnv opens a secret's Inputs value, "<from env NAME>".
 const fromEnv = "<from env "
 
