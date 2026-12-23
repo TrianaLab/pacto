@@ -35,6 +35,11 @@ export function scopeQuery(): { scope?: 'me' | 'teams' | 'fleet'; teams?: string
 // for the reader's team, so the Home badge reads the same number wherever the reader is.
 export function attScope(): [ReturnType<typeof scopeQuery>, string] {
   if (onShowPage()) return [scopeQuery(), SCOPE.get() === 'fleet' ? 'all teams' : teamLabel(showTeams())];
+  return ownScope();
+}
+// ownScope: the reader's own scope, whatever the page shows (W11 RC32): the Home badge counts it and never reads a page's
+// Showing, lens or filters
+export function ownScope(): [ReturnType<typeof scopeQuery>, string] {
   return scope.teams.length ? [{ scope: 'teams', teams: ownerKey(scope.teams[0]) }, teamLabel(scope.teams.slice(0, 1))] : [{}, 'all teams'];
 }
 
