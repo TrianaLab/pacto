@@ -36,6 +36,7 @@
 
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { retried } from '../data/errors.ts';
   // say: the line shown at once; retry: what Try again does once the engine is up (it reloads while the engine starts)
   let { say, retry, ...rest }: { say: string; retry?: () => void; [k: `data-${string}`]: string | undefined } = $props();
   let late = $state(false);
@@ -47,7 +48,7 @@
     addEventListener('pacto:load-progress', p);
     return () => { clearTimeout(t); clearInterval(s); removeEventListener('pacto:load-progress', p); };
   });
-  const again = () => { if (booting() || !retry) location.reload(); else { late = false; retry(); setTimeout(() => (late = true), LOAD_BOUND_MS); } };
+  const again = () => { if (booting() || !retry) location.reload(); else { late = false; retried(); retry(); setTimeout(() => (late = true), LOAD_BOUND_MS); } };
 </script>
 
 <div class="waiting" data-waiting {...rest}>

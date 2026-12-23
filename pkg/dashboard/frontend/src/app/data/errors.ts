@@ -47,3 +47,8 @@ export function failureOf(e: unknown, chunk: 'updated' | 'dropped' | null = null
   if (chunk === 'dropped' || (NETWORK.test(messageOf(e)) && !CHUNK.test(messageOf(e)))) return { kind: 'dropped', text: DROPPED_TEXT, act: 'Try again' };
   return { kind: 'failed', text: whyText(e).replace(/^./, (c) => c.toUpperCase()), act: 'Try again' };
 }
+
+// RETRY_EVENT (R6-08, RC60): every Try again (kit/LoadError, kit/Waiting) dispatches it; the boot (main.ts) reads the
+// frame again on it, so the same person, teams and scope come back with the data
+export const RETRY_EVENT = 'pacto:retry';
+export const retried = () => window.dispatchEvent(new Event(RETRY_EVENT));

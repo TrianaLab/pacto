@@ -13,6 +13,7 @@ import { nav, toast } from './ui.svelte.ts';
 import { installChunkLoad } from './kit/chunkLoad.ts';
 import { UPDATED_TEXT, DROPPED_TEXT } from './data/errors.ts';
 import { loadFrame } from './data/frame.svelte.ts';
+import { RETRY_EVENT } from './data/errors.ts';
 import { startLive } from './data/live.svelte.ts';
 import { installDrafts } from './data/facts.ts';
 import { takeSignInLink } from '../lib/signInLink.ts';
@@ -29,6 +30,9 @@ if (!location.hash) { history.replaceState(null, '', '#/'); nav.hash = location.
 installChunkLoad(() => toast(UPDATED_TEXT, { act: ['Reload', () => location.reload()] }), () => toast(DROPPED_TEXT, 6000));
 // the frame's figures first: the session's teams decide what a scoped page shows (scopeReady)
 void loadFrame();
+// R6-08 (RC60): Try again on a failed read (kit/LoadError, kit/Waiting) reads the frame again too: who is signed in, their
+// teams (the scope) and the badge, so a read that failed while the engine restarted never leaves the tab signed out
+addEventListener(RETRY_EVENT, () => void loadFrame());
 mount(Root, { target: document.body });
 // the glossary tooltip lives at the end of the page, appended at boot
 mount(GlossTip, { target: document.body });
