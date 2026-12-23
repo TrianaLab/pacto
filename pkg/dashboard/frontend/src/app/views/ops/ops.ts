@@ -3,6 +3,7 @@ import type { components } from '../../../lib/generated/schema';
 import { removal, type DelItem } from '../../kit/del.ts';
 import { SOURCE_MCP } from '../../kit/vocab.ts';
 import { localStamp } from '../../kit/kit.ts';
+import { AUD_KEYS } from '../../data/api/ops.ts';
 export type { Stats, StatsRecords, RunRecord, AuditPage, AuditEvent } from '../../data/api/ops.ts';
 
 type Bucket = components['schemas']['StatsBucket'];
@@ -79,7 +80,10 @@ export function audFile(p: URLSearchParams, ext: string, now = new Date()): stri
   const slug = (x: string) => x.toLowerCase().replace(/^agent:/, 'agent-').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24);
   const lst = (k: string, n: string, f = slug) => { const v = (p.get(k) || '').split(',').filter(Boolean); return v.length ? `${n}-${v.map(f).join('+')}` : ''; };
   const s = (p.get('q') || '').trim();
-  const parts = [lst('reg', 'registry', (r) => slug(r.split(/[./]/)[0])), lst('type', 'type'), lst('act', 'action'), lst('actor', 'actor'), lst('obj', 'object'), lst('sig', 'signature'), s && `match-${slug(s)}`].filter(Boolean);
+  // R5-16 (RC33): every filter the query reads names the file, from the one filter list (AUD_KEYS), so a new filter (the
+  // environment's prod was dropped) cannot be left out; the range and the Showing scope name it too
+  const NAME: Record<string, string> = { reg: 'registry', type: 'type', act: 'action', actor: 'actor', obj: 'object', sig: 'signature', env: 'environment' };
+  const parts = [...AUD_KEYS.map(([k]) => lst(k, NAME[k] ?? k, k === 'reg' ? (r) => slug(r.split(/[./]/)[0]) : slug)), p.get('range') ? `range-${slug(p.get('range')!)}` : '', p.get('show') ? lst('show', 'showing') : '', s && `match-${slug(s)}`].filter(Boolean);
   return `pacto-audit_${parts.concat([audIso(now).slice(0, 10)]).join('_')}.${ext}`;
 }
 
