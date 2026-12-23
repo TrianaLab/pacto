@@ -865,3 +865,12 @@ describe('marks explain themselves (W32)', () => {
     expect(css).not.toMatch(/\.iso-port \{[^}]*opacity: \.9/);
   });
 });
+
+// R4-28 (RC40): a focus drawing's caption names its sides by their plates, never Left/Right, and explains a glossary label
+import { plateSaid } from './scenes.ts';
+it('the caption matches the drawing: plates by name, a glossary label explained', () => {
+  const sc = focusScene({ center: { label: 'Stripe' }, left: [{ label: 'checkout' }], right: [{ label: 'Argo CD' }], lt: 'Calls it', rt: 'Reported by' } as never);
+  expect(sc.note).not.toMatch(/\b(Left|Right):/);
+  expect(sc.note).toContain('On the plate “Reported by”: The data source that showed Pacto something');
+  expect(plateSaid('Calls it')).toBe(' On the plate “Calls it”: what calls it.');
+});
