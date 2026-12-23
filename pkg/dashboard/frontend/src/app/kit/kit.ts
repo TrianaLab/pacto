@@ -230,7 +230,7 @@ export const GLOSS: Record<string, [string, string]> = {
   step: ['Step', 'A step on the path to autonomy, from manual promotion to fully automatic.'],
   reference: ['Not judged', 'A service listed for reference: Pacto shows it but does not check it.'],
   target: ['Target', 'A running workload in a cluster, such as a Deployment, checked against its contract.'],
-  unknown: ['Unknown', 'Pacto cannot see enough to judge. It is never counted as fine.'],
+  // R5-21: one state has one entry: Unknown is the lexicon's Can't tell (vocab.ts ALIASES unknown → cantTell)
   ociops: ['OCIOps', 'Running the platform from an OCI registry: changes are signed publishes through the gate, history is the signed artifact history and rollback promotes a previous digest. Pacto never needs Git write.'],
   oci: ['OCI artifact', 'A versioned, content-addressed package in a container registry. Pacto stores contracts, blocks, records and evidence this way.'],
   referrer: ['Referrer', 'An artifact attached to another one in the registry, such as a signature, an approval or a promotion record.'],
@@ -265,6 +265,13 @@ export const GLOSS: Record<string, [string, string]> = {
   conformance: ['Conformance', 'Whether what runs matches its contract: Pacto checks the running workload against what the contract declares.'],
   floor: ['Approval floor', 'The fewest people who must approve a change, set by the ladder or the owner policy; Pacto never asks fewer.'],
   ownerClaim: ['Owner claim', 'A team saying it owns something. When two teams claim the same thing they disagree until one gives it up or the owner policy decides.'],
+  // the words round 5 met unexplained (R5-21, RC42)
+  installation: ['Installation', 'One Pacto running in one place, with its own registry, settings and people; it can read other installations.'],
+  drift: ['Drift', 'What runs differs from what its contract declares, confirmed by a check: the check that fails names what differs.'],
+  keyless: ['Keyless signing', 'Signing with a short-lived certificate tied to who signed (a CI job or a person), so no signing key is kept anywhere.'],
+  brownfield: ['Already running', 'A service or resource that ran before Pacto knew it; Pacto reads it, then a contract describes it.'],
+  operationalTarget: ['Operational target', 'One running copy of a service in one cluster and environment, such as a Deployment, that Pacto checks against its contract.'],
+  podSpec: ['Pod spec', 'The part of a Kubernetes workload that says which containers run, with which image, ports and settings.'],
 };
 
 // The Glossary dialog's entries: the lexicon first (its words are the visible ones), then every other term of GLOSS

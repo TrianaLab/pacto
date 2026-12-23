@@ -27,3 +27,20 @@ describe('one glossary record (H4, RC42)', () => {
     expect(TERMS.filter[0]).toBe('Lens');
   });
 });
+
+// R5-21 (RC42): one idea is one entry: no two Glossary entries say the same thing under two words (Can't tell and Unknown
+// were two), every alias lands on the lexicon's entry, and the words round 5 met are explained
+describe('one entry per idea (R5-21)', () => {
+  const said = (d: string) => d.toLowerCase().replace(/[^a-z ]/g, '').replace(/\b(is|it|never|counted|counts|as|fine|ok)\b/g, '').replace(/\s+/g, ' ').trim();
+  it('no two entries give one meaning', () => {
+    const by = new Map<string, string[]>();
+    for (const e of GLOSSARY) by.set(said(e.d), [...(by.get(said(e.d)) ?? []), e.t]);
+    expect([...by.values()].filter((ts) => ts.length > 1)).toEqual([]);
+  });
+  it('Unknown finds Can\'t tell, and the round-5 words are explained', () => {
+    expect(glossaryEntry('unknown')?.t).toBe("Can't tell");
+    expect(GLOSSARY.filter((e) => e.t === 'Unknown')).toEqual([]);
+    for (const k of ['installation', 'drift', 'keyless', 'brownfield', 'operationalTarget', 'podSpec', 'member', 'conformance']) expect(TERMS[k]?.[1], k).toBeTruthy();
+    for (const w of ['inbox', 'attention']) expect(glossaryEntry(w)?.k, w).toBe('todo');
+  });
+});
