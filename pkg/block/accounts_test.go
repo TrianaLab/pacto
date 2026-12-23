@@ -99,7 +99,7 @@ spec:
 		{Kind: string(KindAdapter), Name: "adapters.staging", Ref: "reg.io/acme/adapters/missing@sha256:z"},
 		{Kind: RequirementProducer, Name: "dev", Ref: "reg.io/acme/producers/missing:1.0.0@sha256:z"},
 	}
-	notes := k.accountNotes(t.Context(), producer.Binding{AllowedAccounts: []string{"123456789012"}}, reqs)
+	notes := k.accountNotes(t.Context(), producer.Binding{AllowedAccounts: []string{"123456789012"}}, reqs, "")
 	if len(notes) != 1 || notes[0].Code != refusal.AccountExcluded || !strings.Contains(notes[0].Message, "210987654321") ||
 		!strings.Contains(notes[0].Message, "production") || strings.Contains(notes[0].Message, "eu-dev") {
 		t.Fatalf("%+v", notes)
