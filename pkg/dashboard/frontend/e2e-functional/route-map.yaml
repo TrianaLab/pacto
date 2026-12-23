@@ -217,6 +217,9 @@ routes:
         aboveFold: true
       - id: around-every-version
         heading: h2:What is around payments-reconciler, and does every version fit?
+      # V07 (af1d34e1f): one versions list per service, on its Overview
+      - id: versions
+        heading: h2:Versions…
       - id: uses
         heading: h2:Uses…
       - id: called-by
@@ -284,9 +287,7 @@ routes:
       - id: title
         heading: h1
         aboveFold: true
-      - id: versions
-        heading: h2:Versions…
-        aboveFold: true
+      # V07 (af1d34e1f): the versions list moved to the Overview
       - id: who-breaks
         heading: h2:Who a change would break
         aboveFold: true
@@ -543,9 +544,12 @@ routes:
       - id: title
         heading: h1
         aboveFold: true
+      # V07 (af1d34e1f): one versions list per offering, on its Overview, above who uses it
+      - id: versions
+        heading: h2:postgresql versions…
+        aboveFold: true
       - id: uses-where-resources
         heading: h2:Who uses postgresql, and where do its resources run?
-        aboveFold: true
       - id: cost
         heading: h2:Cost last days · from OpenCost · as of…
         aboveFold: false
@@ -560,9 +564,12 @@ routes:
       - id: title
         heading: h1
         aboveFold: true
+      # V07 (af1d34e1f): one versions list per offering, on its Overview, above who uses it
+      - id: versions
+        heading: h2:postgresql versions…
+        aboveFold: true
       - id: uses-where-resources
         heading: h2:Who uses postgresql, and where do its resources run?
-        aboveFold: true
       - id: cost
         heading: h2:Cost last days · from OpenCost · as of…
         aboveFold: false
@@ -619,7 +626,6 @@ routes:
       - Start from it
       - '{ } Code'
       - Copy
-      - History
   - id: build-golden-path
     dashboard: '#/build/golden-paths/http-service'
     landmarks:
@@ -645,7 +651,6 @@ routes:
       - Ask an agent
       - '{ } Code'
       - Copy
-      - History
   - id: build
     dashboard: '#/build'
     landmarks:
@@ -839,62 +844,44 @@ routes:
       - prod-us
       - Temporary
       - Review
+  # V34 (ea42a71c7): the old Stages and autonomy tabs redirect to the platform path, where each environment and ladder lives
   - id: delivery-stages
     dashboard: '#/delivery/stages'
     landmarks:
       - id: title
         heading: h1
         aboveFold: true
-      - id: to-decide
-        heading: h2:To decide…
+      - id: map
+        heading: h2:Environments and ladders
         aboveFold: true
-      - id: ladders
-        heading: h2:Ladders…
-        aboveFold: true
-      - id: waiting
-        heading: h2:Waiting
-        optional: true
-      - id: moving-now
-        heading: h2:Moving now
-        optional: true
     actions:
+      - + New environment
+      - + New ladder
       - Ask an agent
-      - '{ } Code'
-      - test
-      - prod
-      - prod-eu
-      - prod-us
-      - edge-cluster/staging
-      - Temporary
-      - Review
+      # each environment stays one click away: its station opens its card and Stages
+      - test…
+      - prod-eu…
+      - prod-us…
+      - edge-cluster/staging…
+  # V34 (ea42a71c7): the old Stages and autonomy tabs redirect to the platform path, where each environment and ladder lives
   - id: delivery-autonomy
     dashboard: '#/delivery/autonomy'
     landmarks:
       - id: title
         heading: h1
         aboveFold: true
-      - id: to-decide
-        heading: h2:To decide…
+      - id: map
+        heading: h2:Environments and ladders
         aboveFold: true
-      - id: ladders
-        heading: h2:Ladders…
-        aboveFold: true
-      - id: waiting
-        heading: h2:Waiting
-        optional: true
-      - id: moving-now
-        heading: h2:Moving now
-        optional: true
     actions:
+      - + New environment
+      - + New ladder
       - Ask an agent
-      - '{ } Code'
-      - test
-      - prod
-      - prod-eu
-      - prod-us
-      - edge-cluster/staging
-      - Temporary
-      - Review
+      # each environment stays one click away: its station opens its card and Stages
+      - test…
+      - prod-eu…
+      - prod-us…
+      - edge-cluster/staging…
   - id: delivery-history
     dashboard: '#/delivery/history'
     landmarks:
@@ -1068,7 +1055,8 @@ routes:
     actions:
       - Ask an agent
       - Connect a data source
-      - Connect it
+      # W35 RC37 (a701b7d1d): the found-cluster banner says Join <cluster>, from Add a cluster
+      - Join …
       - hub-eu-westcontrol plane
   - id: sources-connect
     # flow audit C2: ?connect=1 opens the one connect page (#/sources/connect?step=1), never a second drawer
