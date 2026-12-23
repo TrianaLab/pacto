@@ -438,3 +438,15 @@ it('W09: the Metrics page, its drills and every Metrics strip name only known me
   }
   expect(read('views/ops/area.ts'), 'Metrics never counts promotions from the Audit log').not.toMatch(/act: 'promoted'/);
 });
+
+// round 3 W10 (RC33): a chain filtered by action still draws each referrer's subject
+import { withSubjects } from './area.ts';
+import { api as api2 } from '../../../lib/api.ts';
+it('W10: withSubjects reads the subjects an action-filtered chain refers to', async () => {
+  const ref = { digest: 'sha256:r', subject: 'sha256:s', object: 'pay', time: '2026-11-01T00:00:00Z', kind: 'x', registry: 'r', repository: 'p', verdict: 'verified' };
+  const sub = { digest: 'sha256:s', object: 'pay', time: '2026-10-31T00:00:00Z', kind: 'y', registry: 'r', repository: 'p', verdict: 'verified' };
+  const spy = vi.spyOn(api2, 'audit').mockResolvedValue({ events: [sub, ref], total: 2 } as never);
+  const w = await withSubjects({ events: [ref], total: 1 } as never);
+  expect(spy).toHaveBeenCalledWith(expect.objectContaining({ object: ['pay'] }));
+  expect((w.events ?? []).map((e) => e.digest)).toEqual(['sha256:r', 'sha256:s']);
+});
