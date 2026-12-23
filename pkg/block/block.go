@@ -221,6 +221,9 @@ type Trust struct {
 	// signatures by a publisher or a catalog: a classical key or a keyless
 	// identity is refused with PostQuantumSignatureRequired.
 	RequirePostQuantum bool `json:"requirePostQuantum,omitempty" yaml:"requirePostQuantum,omitempty"`
+	// Budget (the chart's budget values) is the installation's monthly
+	// ceiling, read by the planner. Unset is no ceiling.
+	Budget Budget `json:"budget,omitzero" yaml:"budget,omitempty"`
 }
 
 // Provenance is who published a block and where it came from. Signer is

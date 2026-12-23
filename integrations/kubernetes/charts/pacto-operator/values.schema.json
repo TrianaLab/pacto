@@ -1883,6 +1883,17 @@
         }
       }
     },
+    "budget": {
+      "x-pacto-tier": "sensitive-person",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The installation's monthly ceiling, read by the planner with every claim it holds. No monthly is no ceiling; an agent is always refused past it and an unknown cost counts as past it.",
+      "properties": {
+        "monthly": { "type": "number", "minimum": 0, "description": "The ceiling per month, in currency." },
+        "currency": { "type": "string", "pattern": "^[A-Z]{3}$", "description": "An ISO 4217 code. Default USD." },
+        "mode": { "enum": ["warn", "refuse"], "description": "warn (default): a person sees the estimate and confirms. refuse: a plan past the ceiling is refused." }
+      }
+    },
     "sources": {
       "type": "object",
       "additionalProperties": false,
