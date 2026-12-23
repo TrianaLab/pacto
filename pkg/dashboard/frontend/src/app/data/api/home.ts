@@ -17,6 +17,7 @@ import { appHref } from '../../router.ts';
 import type { components } from '../../../lib/generated/schema';
 import { DIM, itemPk, itemHref, svcOf } from './findings.ts';
 import { sevOf } from '../verdict.ts';
+import { resolvedStatus, runsSaid } from '../status.ts';
 export { DIM, itemPk } from './findings.ts';
 
 // The entity pages of the dashboard's scheme: the API's /fleet/<kind>/<key> hrefs land on #/<kind>/<key>, as REDIRECTS would.
@@ -307,8 +308,10 @@ export const paletteItem = (e: Ref): PaletteItem => {
   const k = e.kind === 'service' && e.template ? 'Golden path' : e.kind === 'service' && e.declaration === 'inferred' ? 'Inferred service' : PAL_K[e.kind] ?? 'Service';
   // a published service no target reports yet says so (cold test 2, B3): it is found the moment it is published. Cold test
   // 14 C10: in the words the service page uses for the same fact, since a Stage may deliver it while no target reports it
+  // round 3 W06 (RC06): the fleet's target count is what targets report, never whether a Stage delivered it, so the words
+  // come from the resolved status (data/status.ts) and say only that no target reports where it runs
   const undelivered = k === 'Service' && e.kind === 'service' && !e.targets;
-  return { k, t: e.label, s: [e.owner, e.domain].filter(Boolean).join(' · '), state: undelivered ? 'no target reports it yet' : undefined, h: PAL_PAGE[k] ? detailHref(PAL_PAGE[k], e.label) : appHref(e.href), mine: !!e.owner && scope.teams.includes(e.owner) };
+  return { k, t: e.label, s: [e.owner, e.domain].filter(Boolean).join(' · '), state: undelivered ? runsSaid([resolvedStatus({ env: '', observed: null })]) : undefined, h: PAL_PAGE[k] ? detailHref(PAL_PAGE[k], e.label) : appHref(e.href), mine: !!e.owner && scope.teams.includes(e.owner) };
 };
 let palT: ReturnType<typeof setTimeout> | undefined;
 let palSeq = 0;

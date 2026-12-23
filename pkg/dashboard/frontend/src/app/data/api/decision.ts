@@ -4,6 +4,7 @@ import { canChange } from '../../../lib/session.svelte.ts';
 import { actorWord } from '../../../lib/format.ts';
 import { dayTwo } from '../../kit/human.ts';
 import { checkCount } from '../verdict.ts';
+import { resolvedStatus, factsOfRow, statusSaid } from '../status.ts';
 import { approvalLine, teamsOf } from '../approvalRule.ts';
 import { readEnvironments } from './fleet.ts';
 import { api, type DeliveryEnvironments, type DeliveryInbox, type DeliveryHistory, type DeliveryOperation, type DeliveryBlame, type DeliveryLifecycle, type DeliveryCaller, type DeliveryTrust, type DeliveryProgress } from '../../../lib/api.ts';
@@ -283,7 +284,7 @@ export function stageOf(svc: string, envName: string, env: Env, H: DeliveryHisto
     const t = targetOf(r);
     const tone = t.st === 'current' ? (r.verified ? 'ok' : 'unknown') : t.st === 'held' ? 'warn' : 'unknown';
     const i = LEVELS.indexOf(r.level ?? ''); const at = (j: number) => (i >= 0 && LEVELS[j] ? `raise:${r.namespace}/${r.stage}:${LEVELS[j]}` : '');
-    return { label: `${t.name} · ${r.stage}`, sub: t.why || (r.verified ? `${r.version || 'running'} verified` : `${r.version || 'version unknown'} not verified yet`), tone, ns: r.namespace, stage: r.stage, level: i >= 0 ? r.level! : '', up: at(i + 1), down: at(i - 1) };
+    return { label: `${t.name} · ${r.stage}`, sub: t.why || statusSaid(resolvedStatus(factsOfRow(r), r.version ?? ''), r.version || ''), tone, ns: r.namespace, stage: r.stage, level: i >= 0 ? r.level! : '', up: at(i + 1), down: at(i - 1) };
   });
   const bad = targets.find((t) => t.tone === 'warn') ?? targets.find((t) => t.tone === 'unknown');
   const up = rows.find((r) => r.upstream)?.upstream;

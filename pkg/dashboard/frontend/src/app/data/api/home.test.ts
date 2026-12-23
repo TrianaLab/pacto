@@ -368,7 +368,7 @@ describe('paletteItem', () => {
   it('marks a service with no target as not delivered yet', () => {
     // the state rides beside the kind as its own chip, so the right column stays the kind (flow audit M5), in the words
     // the service's page uses
-    expect(paletteItem({ kind: 'service', key: 'payments-notifier', label: 'payments-notifier', owner: 'payments' } as never)).toMatchObject({ s: 'payments', state: 'no target reports it yet' });
+    expect(paletteItem({ kind: 'service', key: 'payments-notifier', label: 'payments-notifier', owner: 'payments' } as never)).toMatchObject({ s: 'payments', state: 'no target reports where it runs yet' });
     expect(paletteItem({ kind: 'service', key: 'a', label: 'a', owner: 'payments', targets: 2 } as never).s).toBe('payments');
     expect(paletteItem({ kind: 'service', key: 'a', label: 'a', owner: 'payments', targets: 2 } as never).state).toBeUndefined();
   });
