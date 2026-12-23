@@ -25,10 +25,14 @@
   const sigOpts = $derived(AUD_SIGS.map(([v, l]): Opt => [v, l, v === 'unknown' && down.length ? 'Unknown' : fmt(F?.verdicts?.find((x) => x.value === v)?.count ?? 0)]));
   const range = $derived(q.get('range') || '');
   const more = $derived(['reg', 'sig', 'type', 'act', 'obj'].some((k) => !!q.get(k)));
-  const search = (v: string) => { clearTimeout(typing); const h = withQ('#' + pathOf(), { q: v.trim(), [pageKey]: '', focus: '' }); if (h !== location.hash) location.hash = h; };
+  // R6-09 (RC52): the search writes its own page's address only: a pause that ends after the person left (Audit, then
+  // Metrics) never carries q onto the page they went to
+  const home = pathOf();
+  const search = (v: string) => { clearTimeout(typing); if (pathOf() !== home) return; const h = withQ('#' + home, { q: v.trim(), [pageKey]: '', focus: '' }); if (h !== location.hash) location.hash = h; };
   // the search filters as you type, once the typing pauses (cold test 2, C9); Enter or leaving the box applies it at once
   let typing: ReturnType<typeof setTimeout> | undefined;
   const typed = (v: string) => { clearTimeout(typing); typing = setTimeout(() => search(v), 400); };
+  $effect(() => () => clearTimeout(typing));
 </script>
 
 <div class="aud-f tl-f" role="search" aria-label="Filter the events">
