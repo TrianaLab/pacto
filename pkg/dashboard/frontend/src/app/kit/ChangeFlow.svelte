@@ -44,7 +44,11 @@
   const ready = $derived(readiness(checks));
   // minor 6 (cold test 11): every review has the same sections, Next step included: the steps the checks name, else the
   // next step once it is published (after), else that Pacto names none
-  const nextSteps = $derived<Finding[]>(ready.next.length ? ready.next : after ? [{ code: 'after', text: after.text, href: after.href, act: after.act }] : [{ code: 'none', text: 'Pacto names no step after this one: once published, the change is done.' }]);
+  // W16 RC50: the step after a publish is projected from the planned change: a service's new version is delivered next
+  // (its Stages carry it, and a person approves where a gate asks), never "the change is done"
+  const newVer = $derived(ver || ((flow.plans[0]?.c as { version?: string } | undefined)?.version ?? ''));
+  const delivered = $derived(kind === 'service' && !!newVer && !commit ? { code: 'deliver', text: `Deliver ${name} ${newVer}: its Stages carry it to each environment, and a person approves where a gate asks.`, href: `#/services/${encodeURIComponent(name)}`, act: `Open ${name}` } : null);
+  const nextSteps = $derived<Finding[]>(ready.next.length ? ready.next : after ? [{ code: 'after', text: after.text, href: after.href, act: after.act }] : delivered ? [delivered] : [{ code: 'none', text: 'Pacto names no step after this one: once published, the change is done.' }]);
   const stops = $derived(ready.state === 'blocked');
   let useFrom = $state(false);
   // two identical options are no choice (cold test 6, M11): the change as planned now publishes, and the preview keeps
@@ -110,7 +114,7 @@
     <p class="actions"><a class="btn" href="#/delivery" data-cf-review-link="1">See it in Delivery</a></p></div>
 {:else if res}
   <div class="cf-result" role="status" data-cf-result={res.state}><p class="callout {res.state === 'Published' ? 'ok' : 'warn'}"><span class="g g-{res.state === 'Published' ? 'ok' : 'wait'}" aria-hidden="true">{res.state === 'Published' ? '✓' : '⧗'}</span> {isChanging(kind, name) ? `Changing: ${name} is being published` : res.text}</p>{#if kept}<p class="more" data-cf-kept>{kept}</p>{/if}
-    <p class="actions">{#if after}<a class="btn primary" href={after.href} data-cf-next="1" title={after.text}>Next: {after.act}</a>{/if}<a class="btn" href={withQ('#/audit', { q: res.digest || (res.ref.split('/').pop() ?? name), focus: res.digest })} data-cf-audit="1">See in Audit log</a>{#if away(home)}<a class="btn" href={home} data-cf-home="1">Open {name}</a>{/if}</p></div>
+    <p class="actions">{#if after}<a class="btn primary" href={after.href} data-cf-next="1" title={after.text}>Next: {after.act}</a>{:else if delivered && away(delivered.href)}<a class="btn primary" href={delivered.href} data-cf-next="1" title={delivered.text}>Next: deliver {name} {newVer}</a>{/if}<a class="btn" href={withQ('#/audit', { q: res.digest || (res.ref.split('/').pop() ?? name), focus: res.digest })} data-cf-audit="1">See in Audit log</a>{#if away(home)}<a class="btn" href={home} data-cf-home="1">Open {name}</a>{/if}</p></div>
 {:else if step === 1 && !drawer}{@render review()}
 {:else}{@render edit()}
   <!-- cold test 14 C2: with nothing to publish, the next step the server holds sits in the reason's place, so a reload keeps it -->
