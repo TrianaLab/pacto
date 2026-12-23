@@ -50,4 +50,3 @@
 </div>
 <details class="md"><summary>{file}</summary><pre class="code">{doc}</pre></details>
 {#if saved}<p class="callout ok" role="status"><span class="g g-ok" aria-hidden="true">✓</span> Downloaded {saved.slice(4)}. Put it in {target?.service}'s {saved}; the next CI scan attaches it to the image signed, and the newest trusted statement wins.</p>{/if}
-

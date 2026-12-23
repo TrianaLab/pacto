@@ -7,7 +7,7 @@
   // says it the same way. bare: the control beside it already says why (kit/Act): only the ask is drawn.
   import { teamHref, accessNow } from '../data/facts.ts';
   import { readOnce } from '../data/delivery.ts';
-  
+
   import { copyText } from '../ui.svelte.ts';
   // owner: the team that owns what the action changes; what: the action, for the accessible name ('restart payments')
   let { owner, what = '', bare = false }: { owner: string; what?: string; bare?: boolean } = $props();
