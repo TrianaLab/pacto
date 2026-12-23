@@ -287,11 +287,11 @@ describe('Source page', async () => {
     const q = (s: string) => new URLSearchParams(s);
     expect(sourceDoc('argocd', q('ep=https://argocd.example&scl=eu-prod&sns=billing'))).toEqual({ type: 'argocd', url: 'https://argocd.example', cluster: 'eu-prod', namespace: 'billing' });
     expect(sourceDoc('opencost', q('ep=https://opencost.example&clusters=eu-prod&currency=XTS'))).toEqual({ type: 'cost', url: 'https://opencost.example', clusters: ['eu-prod'], currency: 'XTS' });
-    expect(sourceDoc('cloud', q('ep=aws:123456789012&regions=eu-west-1, us-east-1&as=static&secret=c/t'))).toEqual({ type: 'cloud-inventory', provider: 'aws', account: '123456789012', regions: ['eu-west-1', 'us-east-1'], token: { secretKeyRef: { name: 'c', key: 't' } } });
+    expect(sourceDoc('cloud', q('ep=aws:123456789012&regions=eu-west-1, us-east-1&read=secret&secret=c/t'))).toEqual({ type: 'cloud-inventory', provider: 'aws', account: '123456789012', regions: ['eu-west-1', 'us-east-1'], token: { secretKeyRef: { name: 'c', key: 't' } } });
     expect(sourceDoc('flux', q(''), 'hub')).toEqual({ type: 'flux', cluster: 'hub', namespace: '*' });
     expect(sourceDoc('k8s', q(''), 'eu-prod')).toEqual({ type: 'kubernetes', member: 'eu-prod' });
     expect(sourceDoc('oci', q('ep=oci://ghcr.io/acme'))).toEqual({ type: 'registry', ref: 'ghcr.io/acme' });
-    expect(sourceDoc('backstage', q('ep=https://b.example&as=static&secret=bs/token'))).toEqual({ type: 'backstage', url: 'https://b.example', token: { secretKeyRef: { name: 'bs', key: 'token' } } });
+    expect(sourceDoc('backstage', q('ep=https://b.example&read=secret&secret=bs/token'))).toEqual({ type: 'backstage', url: 'https://b.example', token: { secretKeyRef: { name: 'bs', key: 'token' } } });
     expect(sourceDoc('backstage', q('ep=https://b.example&secret=bs/token'))).toEqual({ type: 'backstage', url: 'https://b.example' });
     expect(sourceName('cloud', q(''))).toBe('cloud-inventory');
     expect(sourceName('argocd', q('ep=https://argocd.hub.acme.io'))).toBe('argocd');
@@ -381,4 +381,19 @@ describe('change failure rate', () => {
     expect(changeFailure([{ failed: { count: 0, of: 0 }, rolledBack: { count: 2, of: 0 } }]).rate).toBeNull();
     expect(changeFailure(null).rate).toBeNull();
   });
+});
+
+// round 3 W04 (RC05): Connect's one validation counts every required field, the conditional Secret reference included
+import { connectRules } from './ops.ts';
+import { validation } from '../../kit/validation.ts';
+it('W04: connectRules names each missing required field', () => {
+  const q = (s: string) => new URLSearchParams(s);
+  const v = (k: string, s: string, c = 'eu-prod') => validation(connectRules(k, q(s), c));
+  expect(v('argocd', 'ep=https://a.example').ok).toBe(true);
+  expect(v('argocd', 'ep=https://a.example&read=secret').of('secret')).toBe('Give the Secret reference, as secret-name/key.');
+  expect(v('argocd', 'ep=https://a.example&read=secret&secret=nokey').of('secret')).toBe('Write the Secret reference as secret-name/key.');
+  expect(v('pacto', 'ep=https://p.example').of('secret')).not.toBe('');
+  expect(v('traces', 'ep=https://g.example').of('datasource')).toBe('Give the data source.');
+  expect(v('flux', '', '').of('scl')).toBe('Pick a member cluster.');
+  expect(v('cloud', 'ep=aws:1').of('regions')).toBe('');
 });

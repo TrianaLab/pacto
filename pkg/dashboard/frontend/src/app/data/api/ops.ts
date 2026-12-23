@@ -138,6 +138,16 @@ export const readSources = () =>
   });
 // Every revision's evidence state (scanned or why unknown), the overview's tally; null when Pacto could not read it.
 export const readEvidence = () => cached('sources:evidence', () => api.fleetOverview().then((o) => o.evidence, () => null));
+// One cluster list (round 3 W35, RC37): the members (removed ones gone) and the clusters Pacto found outside them, each
+// once. A found cluster that already called home (by its name or its display name) is a member, never "found" too: the
+// Data sources banner and Add a cluster read this one selector, so they never name different clusters.
+type ClustersAnswer = NonNullable<SrcData['clusters']>;
+export const clusterName = (c: { name?: string; uid: string }) => c.name || c.uid;
+export const clusterMembers = (CL: ClustersAnswer | null | undefined) => (CL?.clusters ?? []).filter((c) => c.state !== 'removed');
+export const foundClusters = (CL: ClustersAnswer | null | undefined) => {
+  const ms = clusterMembers(CL).map(clusterName);
+  return (CL?.candidates ?? []).filter((c) => c.match === 'unmatched' && !ms.includes(c.displayName || c.name) && !ms.includes(c.name));
+};
 export const readClusterInstall = (from: 'argocd' | 'flux') => cached(`cluster-install:${from}`, () => api.fleetClusterInstall(from));
 
 // ── Data sources: the model of the kinds of source and their instances (the Data sources page and the sidebar count) ──
