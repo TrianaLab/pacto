@@ -12,5 +12,14 @@ describe('W29: figures and glossary', () => {
     expect(t.querySelector('.fa')?.textContent).toBe('3 services fit.');
     unmount(c); t.remove();
   });
+  // R7-36: a bare "Yes." draws no answer, and a separator an empty part left is cut wherever the figure draws text
+  it.each([['Yes.', null], ['consumers unknown · ', 'consumers unknown'], [' · 3 services', '3 services'], ['a ·  · b', 'a · b']])('%j reads %j', (answer, want) => {
+    const t = document.body.appendChild(document.createElement('div'));
+    const c = mount(Fig, { target: t, props: { question: 'Q', answer, foot: answer, key: false } });
+    flushSync();
+    expect(t.querySelector('.fa')?.textContent ?? null).toBe(want);
+    if (want) expect(t.querySelector('.ffoot')?.textContent).toBe(want);
+    unmount(c); t.remove();
+  });
   it.each([['break glass', 'Emergency access'], ['detach', 'Remove connection'], ['apiserver', 'Cluster API'], ['autonomous', 'Who approves']])('%s reads %s', (w, t) => expect(glossaryEntry(w)?.t).toBe(t));
 });
