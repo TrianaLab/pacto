@@ -78,7 +78,8 @@ it('answers an adapter\'s old address with the offerings that bind it, and an un
   expect(none.querySelector('[data-choose-none] a')?.getAttribute('href')).toBe('#/build/catalog?open=adapters');
   const nf = at(ViewChooser as never, { canon: null, name: 'nope', kind: 'interface' });
   expect(nf.querySelector('h1')?.textContent).toBe('Interface not found');
-  expect(nf.querySelectorAll('button')).toHaveLength(0);
+  // the one not-found page's ways out (W30): Search for it and the way back, nothing else
+  expect([...nf.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Search for it']);
 });
 
 it('opens the one offering that implements an interface, never a page with one link on it (cold test minor 3)', () => {
