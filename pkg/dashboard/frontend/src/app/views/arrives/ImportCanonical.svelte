@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { send } from '../../data/write.ts';
   import Act from '../../kit/Act.svelte';
   import { publishSigned } from '../../data/freshSignIn.ts';
   import { refusalOf, personLine } from '../../data/errors.ts';
@@ -37,7 +38,7 @@
   async function publish() {
     if (!plan?.intentDigest) return;
     busy = true;
-    try { const p = plan; done = await publishSigned([p], () => api.blockPublish({ ...$state.snapshot(change), intentDigest: p.intentDigest! })); if (!done) return; forget(); toast(done.draft ? `Saved ${done.ref} as a draft: a person accepts it with their own signature.` : publishedSaid(done.ref)); }
+    try { const p = plan; done = await publishSigned([p], () => send('blockPublish', { ...$state.snapshot(change), intentDigest: p.intentDigest! })); if (!done) return; forget(); toast(done.draft ? `Saved ${done.ref} as a draft: a person accepts it with their own signature.` : publishedSaid(done.ref)); }
     catch (e) { refused = refusalOf(e); plan = null; } finally { busy = false; }
   }
   const spec = $derived(promptOf({ kind, name: name.trim() || `a new ${kind}`, goal: `Import the ${kind} ${ref.trim() || '(reference)'} into this platform${iface ? `, an adapter of ${iface}` : ''}`, cmd: cli, mcp: 'pacto_block_plan {start: {import}}, then pacto_block_publish', person: true, personAct: `import the ${kind}`,

@@ -25,6 +25,7 @@ import { actions } from '../../kit/acting.ts';
 // @ts-expect-error — a raw import has no declaration file
 import starterSrc from '../../../../../../../catalog/starter/catalog.yaml?raw';
 import BLOCK_STARTS from '../../../lib/generated/block-starts.json';
+import { send } from '../write.ts';
 
 // The Argo CD Applications and Flux objects that declare a step (the impact gate or delivery from the signed OCI bundle).
 export type Adopt = components['schemas']['AdoptionPage'] | null;
@@ -912,7 +913,7 @@ export function installSettingsActs() {
     if (!x?.intent) throw new Error('Pacto has no plan of this version to publish');
     // every publish asks for a fresh sign-in first (data/freshSignIn.ts)
     const m = await import('../freshSignIn.ts');
-    const r = await m.publishSigned([{ intentDigest: x.intent, signTicket: x.ticket }], () => api.blockPublish({ kind: 'settings', values: x.values, intentDigest: x.intent }));
+    const r = await m.publishSigned([{ intentDigest: x.intent, signTicket: x.ticket }], () => send('blockPublish', { kind: 'settings', values: x.values, intentDigest: x.intent }));
     if (!r) return { said: m.NOT_SIGNED };
     window.dispatchEvent(new Event('pacto:refresh'));
     return { receipt: r.draft ? `Requested: waits for a second person · ${r.ref}` : publishedSaid(r.ref) };

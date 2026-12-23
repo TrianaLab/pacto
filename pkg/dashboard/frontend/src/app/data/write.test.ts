@@ -1,0 +1,152 @@
+// M1 (unified audit round 3, RC03 and RC51): the one write path. The registry is checked against lib/api.ts itself, so a new
+// POST cannot skip it; every registered operation is driven once and must register pending, read back and emit onWritten;
+// and no file but data/write.ts calls a write operation.
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { api } from '../../lib/api.ts';
+import { WRITE, READ_ONLY, write, pendingOf, pendingAll, onWritten, resetPending, reconcile, type WriteOp } from './write.ts';
+
+const SRC = join(__dirname, '..', '..');
+const apiSrc = readFileSync(join(SRC, 'lib', 'api.ts'), 'utf8');
+// every member of `export const api = { ... }` with the HTTP methods its body calls
+function apiMembers(): Map<string, string> {
+  const body = apiSrc.slice(apiSrc.indexOf('export const api = {'));
+  const out = new Map<string, string>();
+  const re = /^ {2}(\w+): /gm;
+  const marks = [...body.matchAll(re)];
+  marks.forEach((m, i) => {
+    const chunk = body.slice(m.index!, marks[i + 1]?.index ?? body.length);
+    const write = /client\.(POST|PUT|PATCH|DELETE)\(|method: '(POST|PUT|PATCH|DELETE)'/.exec(chunk);
+    out.set(m[1], write ? (write[1] ?? write[2]) : 'GET');
+  });
+  return out;
+}
+const WRITES = Object.keys(WRITE) as WriteOp[];
+
+// one call of each registered operation, with an answer that changes something (a fixture a new operation must add)
+const FIXTURE: Record<WriteOp, { args: unknown[]; result: unknown }> = {
+  blockPublish: { args: [{ kind: 'offering', name: 'queue', intentDigest: 'sha256:1' }], result: { ref: 'reg/queue:1.0.0', draft: false } },
+  blockPublishSet: { args: [{ changes: [{ kind: 'service', name: 'orders', intentDigest: 'd' }] }], result: { changeSet: 'c', steps: [{ kind: 'service', name: 'orders', ref: 'reg/orders:1.1.0', status: 'published' }] } },
+  blockPreview: { args: [{ changes: [] }], result: { environment: 'pv-1' } },
+  blockPreviewDiscard: { args: [['reg/orders:1.1.0']], result: { changeSet: 'c', steps: [] } },
+  blockPreviewExtend: { args: [['reg/orders:1.1.0'], 30], result: { steps: [] } },
+  blockDraftPublish: { args: ['d1'], result: { id: 'd1', state: 'published', ref: 'reg/queue:1.0.0' } },
+  blockDraftAsk: { args: [{ kind: 'offering', name: 'queue' }], result: { id: 'd2', kind: 'offering', name: 'queue' } },
+  blockDraftWithdraw: { args: ['d3'], result: { id: 'd3', state: 'withdrawn' } },
+  fleetAcceptExecute: { args: [{ serviceKey: 'service:orders', intentDigest: 'd', mode: 'sign' }], result: { record: 'reg/orders:1.2.0' } },
+  fleetDeclareAccept: { args: [{ serviceKey: 'service:orders', intentDigest: 'd', mode: 'sign' }], result: { published: 'reg/orders:0.1.0' } },
+  fleetCreateServiceAccept: { args: [{ name: 'refunds', intentDigest: 'd' }], result: { published: 'reg/refunds:0.1.0' } },
+  deliveryPropose: { args: [{ namespace: 'shop', stage: 'prod', service: 'orders', type: 'restore', restore: { configuration: 'db' } }], result: { operation: { metadata: { name: 'op1' }, status: { phase: 'Held', plan: { floor: { owners: ['commerce'] } } } } } },
+  deliveryDecide: { args: ['shop', 'op1', 'approve'], result: {} },
+  deliveryCancel: { args: ['shop', 'op1'], result: {} },
+  deliveryLadderConfirm: { args: ['sha256:p'], result: {} },
+  fleetClusterApprove: { args: ['uid-1', 'sha256:k', 'eu-prod'], result: {} },
+};
+
+// the reads every view uses answer that the change shows
+function readsShowIt() {
+  vi.spyOn(api, 'blockList').mockImplementation(async (q) => ({ blocks: [{ name: (q as { q?: string }).q ?? 'x', ref: (q as { q?: string }).q === 'orders' ? 'reg/orders:1.1.0' : 'reg/queue:1.0.0' }] }) as never);
+  vi.spyOn(api, 'fleetEntityDetail').mockResolvedValue({ service: { publishedRevision: { label: 'orders 1.2.0', key: 'orders@1.2.0' } } } as never);
+  vi.spyOn(api, 'blockDrafts').mockResolvedValue({ drafts: [{ id: 'd2', kind: 'offering', name: 'queue' }] } as never);
+  vi.spyOn(api, 'blockPreviewState').mockResolvedValue({} as never);
+  vi.spyOn(api, 'deliveryOperation').mockResolvedValue({ operation: { status: { phase: 'Concluded', approvals: [{}] } } } as never);
+  vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({} as never);
+  vi.spyOn(api, 'fleetClusters').mockResolvedValue({} as never);
+}
+
+describe('the one write path (M1, RC03 RC51)', () => {
+  beforeEach(() => { vi.restoreAllMocks(); resetPending(); localStorage.clear(); });
+
+  it('every POST, PUT, PATCH and DELETE of lib/api.ts is a registered write or a named read-only call', () => {
+    const ro = new Set<string>(READ_ONLY);
+    const missing = [...apiMembers()].filter(([n, m]) => m !== 'GET' && !(n in WRITE) && !ro.has(n)).map(([n]) => n);
+    expect(missing, 'add each to WRITE (with obj, readBack and pending) or to READ_ONLY in data/write.ts').toEqual([]);
+    // and nothing registered is a GET or a name lib/api.ts lacks
+    const m = apiMembers();
+    expect(WRITES.filter((n) => m.get(n) === 'GET' || !m.has(n))).toEqual([]);
+    expect([...ro].filter((n) => !m.has(n))).toEqual([]);
+  });
+
+  it('every registered write names its object, reads itself back and projects what stays pending, with a fixture', () => {
+    for (const op of WRITES) {
+      const s = WRITE[op] as { obj?: unknown; readBack?: unknown; pending?: unknown };
+      expect([op, typeof s.obj, typeof s.readBack, typeof s.pending]).toEqual([op, 'function', 'function', 'function']);
+      expect(FIXTURE[op], `${op} needs a FIXTURE in write.test.ts`).toBeTruthy();
+    }
+  });
+
+  it.each(WRITES)('%s registers pending while it is sent, reads back, then emits onWritten with its object', async (op) => {
+    readsShowIt();
+    const f = FIXTURE[op];
+    let during: number | null = null;
+    vi.spyOn(api, op as never).mockImplementation((async () => { during = pendingAll().filter((p) => p.op === op && p.state === 'sending').length; return f.result; }) as never);
+    const heard = vi.fn();
+    const off = onWritten(heard);
+    const out = await (write as (o: string, ...a: unknown[]) => ReturnType<typeof write>)(op, ...f.args);
+    off();
+    expect(during).toBe(1);
+    expect(out.obj.name).toBeTruthy();
+    expect(out.obj.keys.length).toBeGreaterThan(0);
+    expect(heard).toHaveBeenCalledWith(op, out.obj, f.result);
+    // nothing is left 'sending'; what stays pending says who must accept it
+    expect(pendingAll().filter((p) => p.state === 'sending')).toEqual([]);
+    for (const p of pendingAll()) if (p.state === 'waits') expect(p.who).toBeTruthy();
+  });
+
+  it('a publish the store does not serve in time is never said visible: it stays pending as not visible yet, across a reload', async () => {
+    vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [{ name: 'queue', ref: 'reg/queue:0.9.0' }] } as never);
+    vi.spyOn(api, 'blockPublish').mockResolvedValue({ ref: 'reg/queue:1.0.0', draft: false } as never);
+    vi.useFakeTimers();
+    const w = write('blockPublish', { kind: 'offering', name: 'queue', intentDigest: 'd' } as never);
+    await vi.runAllTimersAsync();
+    const out = await w;
+    vi.useRealTimers();
+    expect(out.visible).toBe(false);
+    expect(pendingOf('offering:queue').map((p) => p.state)).toEqual(['not visible yet']);
+    expect(JSON.parse(localStorage.getItem('pacto.pending')!)[0].name).toBe('queue');
+  });
+
+  it('a draft waits for the owning team, by name, until it leaves the drafts list', async () => {
+    vi.spyOn(api, 'blockDrafts').mockResolvedValue({ drafts: [{ id: 'd9', kind: 'offering', name: 'queue' }] } as never);
+    vi.spyOn(api, 'blockDraftAsk').mockResolvedValue({ id: 'd9', kind: 'offering', name: 'queue' } as never);
+    const out = await write('blockDraftAsk', { kind: 'offering', name: 'queue' } as never);
+    expect(out.pending?.who).toBe('platform');
+    expect(pendingOf('draft:d9')).toHaveLength(1);
+    vi.spyOn(api, 'blockDrafts').mockResolvedValue({ drafts: [] } as never);
+    await reconcile(Date.now() + 10_000);
+    expect(pendingOf('draft:d9')).toEqual([]);
+  });
+
+  it('a restore shows pending on its data box and its service', async () => {
+    readsShowIt();
+    vi.spyOn(api, 'deliveryPropose').mockResolvedValue(FIXTURE.deliveryPropose.result as never);
+    await write('deliveryPropose', FIXTURE.deliveryPropose.args[0] as never);
+    expect(pendingOf('databox:orders/db')[0]?.who).toBe('commerce');
+    expect(pendingOf('service:orders')).toHaveLength(1);
+  });
+
+  it('a refused write leaves nothing pending and throws what the server said', async () => {
+    vi.spyOn(api, 'blockPublish').mockRejectedValue(new Error('PlanStale'));
+    await expect(write('blockPublish', { kind: 'offering', name: 'q', intentDigest: 'd' } as never)).rejects.toThrow('PlanStale');
+    expect(pendingAll()).toEqual([]);
+  });
+});
+
+// the architecture rule: only data/write.ts calls a write operation of lib/api.ts
+function files(dir: string): string[] {
+  return readdirSync(dir).flatMap((n) => { const p = join(dir, n); return statSync(p).isDirectory() ? (n === 'generated' || n === 'node_modules' ? [] : files(p)) : /\.(ts|svelte)$/.test(n) && !/\.(test|spec|typetest)\.ts$/.test(n) ? [p] : []; });
+}
+describe('no file but data/write.ts calls a write operation (M1 architecture)', () => {
+  it('finds no direct api.<write>( call, ask() of one or dynamic api[...] call outside write.ts', () => {
+    const alt = WRITES.join('|');
+    const call = new RegExp(`\\bapi\\.(${alt})\\s*\\(|\\bask\\(\\s*'(${alt})'|\\bapi\\[`, 'g');
+    const bad: string[] = [];
+    for (const f of files(SRC)) {
+      const rel = relative(SRC, f);
+      if (rel === join('lib', 'api.ts') || rel === join('app', 'data', 'write.ts') || rel === join('app', 'data', 'core.ts')) continue;
+      for (const m of readFileSync(f, 'utf8').matchAll(call)) bad.push(`${rel}: ${m[0]}`);
+    }
+    expect(bad, 'call write(op, ...) from data/write.ts instead').toEqual([]);
+  });
+});

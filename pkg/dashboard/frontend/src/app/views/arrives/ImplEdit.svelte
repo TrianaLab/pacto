@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { send } from '../../data/write.ts';
   import { publishSigned } from '../../data/freshSignIn.ts';
   import { refusalOf } from '../../data/errors.ts';
   import RefusalNote from '../../kit/Refusal.svelte';
@@ -157,7 +158,7 @@
     try {
       // cold test 14 M21: the dialog says it once, in its done line, and stops being editable
       if (prop) { const joined = await propose([{ kind: 'offering', name, edit: $state.snapshot(edit) }]); done = { ref: name, draft: true, joined }; return; }
-      const p = plan; done = await publishSigned([p], () => api.blockPublish({ kind: 'offering', name, edit: $state.snapshot(edit), intentDigest: p.intentDigest! })); if (!done) return; forget(); }
+      const p = plan; done = await publishSigned([p], () => send('blockPublish', { kind: 'offering', name, edit: $state.snapshot(edit), intentDigest: p.intentDigest! })); if (!done) return; forget(); }
     catch (e) { refusals = refusalsOf(null, refusalOf(e)); plan = null; } finally { busy = false; }
   }
   const what = $derived(mode === 'accounts' ? 'cloud accounts' : 'adapter binding');

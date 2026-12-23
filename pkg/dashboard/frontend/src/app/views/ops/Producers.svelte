@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { send } from '../../data/write.ts';
   import { publishSigned } from '../../data/freshSignIn.ts';
   import { whoSaid } from '../../../lib/session.svelte.ts';
   import { draftSaid } from '../../kit/vocab.ts';
@@ -66,7 +67,7 @@
   async function publishOf(f: Flow, change: Record<string, unknown>) {
     if (!f.plan?.intentDigest) return;
     f.busy = true;
-    try { const p = f.plan; f.done = await publishSigned([p], () => api.blockPublish({ ...change, intentDigest: p.intentDigest } as never)); if (!f.done) return; forget(); toast(f.done.draft ? `Saved ${f.done.ref} as a draft: a person accepts it with their own signature.` : `Published ${f.done.ref}.`); } catch (e) { f.refused = refusalOf(e); f.plan = null; } finally { f.busy = false; }
+    try { const p = f.plan; f.done = await publishSigned([p], () => send('blockPublish', { ...change, intentDigest: p.intentDigest } as never)); if (!f.done) return; forget(); toast(f.done.draft ? `Saved ${f.done.ref} as a draft: a person accepts it with their own signature.` : `Published ${f.done.ref}.`); } catch (e) { f.refused = refusalOf(e); f.plan = null; } finally { f.busy = false; }
   }
 
   // Install a producer: any Crossplane package by reference, pinned by digest, on the clusters you choose; the kernel

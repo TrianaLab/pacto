@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { send } from '../../data/write.ts';
   import { identity } from '../../kit/human.ts';
   import { words } from '../../data/refusal.ts'; // a chart key reads in words under one heading level (flow audit B6)
   const keyTitle = (t: string) => { const w = words(t); return w.charAt(0).toUpperCase() + w.slice(1); };
@@ -105,7 +106,7 @@
   async function publish() {
     pubErr = '';
     try {
-      const p = plan, r = await publishSigned([p], () => api.blockPublish({ kind: 'settings', values: values(), intentDigest: p?.intentDigest ?? '' }));
+      const p = plan, r = await publishSigned([p], () => send('blockPublish', { kind: 'settings', values: values(), intentDigest: p?.intentDigest ?? '' }));
       if (!r) return;
       published = r; edits = {}; reset();
       fresh = await readSettingsDecl();

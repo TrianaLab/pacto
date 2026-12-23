@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { send } from '../../data/write.ts';
   // The sticky 'N unsaved changes' bar on every Build page (#600 M16 phase 9): the shared platform map draft that the
   // Path to production panels edit, opened in the Review and publish drawer (ChangeFlow). It plans the draft's gate blocks,
   // then the platform map (ladder/platform-map) and every placement its environments write, and publishes exactly what it
@@ -56,7 +57,7 @@
         if (r?.code === 'NotFound') continue;
         if (r) throw { code: r.code, message: `placement ${p}: ${r.message}` };
         // part of the Review and publish that just asked for the fresh sign-in (blockFlow), so it asks nothing again
-        await api.blockPublish({ ...c, intentDigest: pl.intentDigest ?? '' });
+        await send('blockPublish', { ...c, intentDigest: pl.intentDigest ?? '' });
       }
     } catch (e) { unErr = refusalOf(e); }
   }

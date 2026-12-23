@@ -81,7 +81,8 @@ describe('every publish asks for a fresh sign-in (M10)', () => {
   // which leaves for it and resumes); the exceptions publish the second half of an action that already asked
   it('every publish call site routes through the fresh sign-in', () => {
     const files = import.meta.glob('../../**/*.{ts,svelte}', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
-    const CALL = /api\.(blockPublish|blockPublishSet|blockDraftPublish|fleetAcceptExecute|fleetCreateServiceAccept)\(|mode: 'sign'/;
+    // every write goes through data/write.ts (M1): a call site names the operation to write() or send()
+    const CALL = /(?:api\.|(?:write|send)\(')(blockPublish|blockPublishSet|blockDraftPublish|fleetAcceptExecute|fleetCreateServiceAccept)\b|mode: 'sign'/;
     const AFTER_ASKED: Record<string, string> = {
       './blockSet.ts': 'only blockFlow.publish loads it, after it asked',
       '../views/arrives/MapReview.svelte': 'the placements a Review and publish removes right after it published',

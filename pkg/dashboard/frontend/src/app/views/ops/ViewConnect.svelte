@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { send } from '../../data/write.ts';
   import { publishSigned } from '../../data/freshSignIn.ts';
   import { proposalOf, propose } from '../../kit/propose.ts';
   import { PLATFORM } from '../../../lib/session.svelte.ts';
@@ -118,7 +119,7 @@
     busy = true;
     // a data source is the platform team's: who signs in off it sends the connection to them as a draft they review
     // (kit/propose.ts), read once the sign-in says who they are
-    try { const p = plan, r = await publishSigned([p], async () => { const pr = proposalOf(PLATFORM, 'the data sources Pacto reads'); if (pr) { await propose([change()]); location.hash = wq(pathOf(), { step: 'done', ref: '', draft: '1' }); return null; } return api.blockPublish({ ...change(), intentDigest: p.intentDigest! }); }); if (!r) return; forget(); location.hash = wq(pathOf(), { step: 'done', ref: r.ref, draft: r.draft ? '1' : '' }); } catch (e) { refusals = [refusalOf(e)]; } finally { busy = false; }
+    try { const p = plan, r = await publishSigned([p], async () => { const pr = proposalOf(PLATFORM, 'the data sources Pacto reads'); if (pr) { await propose([change()]); location.hash = wq(pathOf(), { step: 'done', ref: '', draft: '1' }); return null; } return send('blockPublish', { ...change(), intentDigest: p.intentDigest! }); }); if (!r) return; forget(); location.hash = wq(pathOf(), { step: 'done', ref: r.ref, draft: r.draft ? '1' : '' }); } catch (e) { refusals = [refusalOf(e)]; } finally { busy = false; }
   }
 </script>
 

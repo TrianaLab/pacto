@@ -13,6 +13,7 @@ import type { ActionPlan } from '../../kit/prompts.ts';
 import { toast, toastLive, ui, openDialog, type CodeSpec } from '../../ui.svelte.ts';
 import { scopeQuery } from './home.ts';
 import { ask, cached, forget } from '../core.ts';
+import { send } from '../write.ts';
 import { loadInbox } from '../frame.svelte.ts';
 import { envOrder, envOrderOf } from './envOrder.ts';
 import { live } from '../../../lib/live.svelte.ts';
@@ -727,9 +728,9 @@ export async function raisePlan(id: string, plan = api.deliveryPlan): Promise<Ac
   return { refused: refusedTo || undefined, title: `Ask that ${p.stage} ${doesWords(p.level)}`, plan: pl.next?.length ? pl.next : [`Predicted: ${pl.predicted}`], impact: pl.floor?.consumers?.length ? `${plural(pl.floor.consumers.length, 'consumer')} ${pl.floor.consumers.length === 1 ? 'limits' : 'limit'} how far it may go on its own: ${pl.floor.consumers.join(', ')}.` : 'No consumer limits how far it may go on its own.', why: pl.question || 'Anyone who may create an operation in this namespace can request it; the apiserver decides.', signed: true, done: `Asked that ${p.stage} ${doesWords(p.level)}`, facts: [...(pl.verdicts ?? []).map((v) => [`${cap(gateWords(v.gate))} gate`, `${RESULT[v.result] ?? v.result}${v.message ? ': ' + v.message : ''}`] as [string, string]), ...waveFacts(pl)] };
 }
 // Undo inside the window writes nothing; once proposed, the request is withdrawn (delivery-cancel)
-export const raiseConfirm = (id: string, propose = api.deliveryPropose): Done => {
+export const raiseConfirm = (id: string, propose: typeof api.deliveryPropose = (b) => send('deliveryPropose', b)): Done => {
   const p = parseP(id)!;
-  return windowed(() => propose(reqOf(p)), { undoWritten: async (r) => { const n = (r as { metadata?: { name?: string } }).metadata?.name; if (n) await api.deliveryCancel(p.ns, n); }, fail: (e) => refused(e, id) });
+  return windowed(() => propose(reqOf(p)), { undoWritten: async (r) => { const n = (r as { metadata?: { name?: string } }).metadata?.name; if (n) await send('deliveryCancel', p.ns, n); }, fail: (e) => refused(e, id) });
 };
 
 // ── acting: Approve and Hold on a Needs-you row ─────────────────────────────
@@ -928,11 +929,11 @@ export async function undoWrite(ns: string, name: string) {
   const [u, A] = await Promise.all([api.deliveryUndo(ns, name), api.deliveryOperation(ns, name)]);
   if (!u.plan) throw new Error(u.note || 'there is nothing to undo');
   const how = u.kind === 'rollback' ? { undoes: name } : { to: u.plan.to };
-  return api.deliveryPropose({ namespace: ns, stage: A.operation?.spec.stage ?? '', type: u.plan.type, ...how, reason: `undo ${name}`, intentDigest: u.plan.intentDigest } as never);
+  return send('deliveryPropose', { namespace: ns, stage: A.operation?.spec.stage ?? '', type: u.plan.type, ...how, reason: `undo ${name}`, intentDigest: u.plan.intentDigest } as never);
 }
 // the reason a person gives on the decision page for rejecting a change (flow audit C13), recorded with the decision
 export const rejectNotes = new Map<string, string>();
-const WRITES: Writes = { decide: (ns, name, d) => api.deliveryDecide(ns, name, d, d === 'reject' ? rejectNotes.get(opKey(ns, name))?.trim() ?? '' : ''), cancel: (ns, name) => api.deliveryCancel(ns, name), undo: undoWrite, read: (ns, name) => api.deliveryOperation(ns, name) };
+const WRITES: Writes = { decide: (ns, name, d) => send('deliveryDecide', ns, name, d, d === 'reject' ? rejectNotes.get(opKey(ns, name))?.trim() ?? '' : ''), cancel: (ns, name) => send('deliveryCancel', ns, name), undo: undoWrite, read: (ns, name) => api.deliveryOperation(ns, name) };
 // The decision is written after the undo window. Undo inside it writes nothing; Undo once it is written asks the server for the
 // undo (delivery-undo) and proposes it; an undo proposed by mistake is withdrawn with delivery-cancel.
 export function confirmOf(id: string, w: Writes = WRITES): Done {
@@ -966,7 +967,7 @@ export function ladderPlan(id: string): ActionPlan | null {
 async function ladderConfirm(id: string): Promise<Done> {
   const l = ladderProposal; if (!l || id !== `ladder:${l.proposalDigest}`) throw new Error('the proposal changed: read it again');
   // as a decision: written after the undo window by the commit store, Undo inside it writes nothing
-  return windowed(() => api.deliveryLadderConfirm(l.proposalDigest), {
+  return windowed(() => send('deliveryLadderConfirm', l.proposalDigest), {
     done: () => { forget(); void loadInbox(); lmRefresh(); toast(signedSaid(actor().name), 6000); },
     // a host with no signing for a person: the command signs it, as whoever runs it
     fail: (e: Error & { code?: string }) => toast(e.code === 'PersonSigningUnavailable' ? `Not signed: this dashboard signs nothing as you; run ${l.command}` : `Not done: ${e.message}`, 8000),

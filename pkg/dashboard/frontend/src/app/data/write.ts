@@ -1,0 +1,210 @@
+// The one write path (unified audit round 3, M1: RC03 and RC51). Every operation that changes something goes through
+// write(op, ...args), never api.<op> directly (write.test.ts fails a file that does). write():
+//   (a) registers a pending entry on the object the operation changes, which its state, counts and Audit section read
+//       (pendingOf) and which survives a reload (sessionless: localStorage, keyed by object);
+//   (b) waits for read-back: the cache empties (core.forget) and the read every view uses (blockList, the service's page,
+//       blockDrafts, the operation record) is polled until it reflects the change, or a bounded wait says not visible yet;
+//   (c) returns the changed object, whether it shows yet and, for a change that waits, who must accept it;
+//   (d) emits onWritten(op, obj, result), so a draft of that object clears (draftStore) and every count reads again.
+// The registry below is the list of write operations; READ_ONLY names every POST of lib/api.ts that writes nothing. A
+// POST in neither fails write.test.ts, so a new operation cannot skip the pipeline.
+import { createSubscriber } from 'svelte/reactivity';
+import { api } from '../../lib/api.ts';
+import { forget } from './core.ts';
+import { untilServed } from './blockFlow.svelte.ts';
+import { PLATFORM } from '../../lib/session.svelte.ts';
+
+type Api = typeof api;
+type Args<K extends keyof Api> = Api[K] extends (...a: infer A) => unknown ? A : never;
+type Res<K extends keyof Api> = Api[K] extends (...a: never[]) => Promise<infer R> ? R : never;
+
+// Obj: what a write changes. keys are every address its views read it under (service:orders, databox:orders/db,
+// stage:prod/orders, draft:<id>), so a data box and its service both show a pending restore.
+export type Obj = { kind: string; name: string; keys: string[] };
+// Pending: a write not yet visible where every view reads, or a change that waits for someone else (who) to accept it.
+export type Pending = { id: string; op: string; kind: string; name: string; keys: string[]; at: number; state: 'sending' | 'not visible yet' | 'waits'; who: string; draft?: string; ref?: string };
+export type Outcome<R> = { result: R; obj: Obj; visible: boolean; pending: Pending | null };
+
+// Spec: how one operation names its object, reads itself back and what stays pending. readBack answers true once the
+// read every view uses shows the change; pending answers what waits after it (a draft for team X), null when nothing does.
+type Spec<K extends keyof Api> = {
+  obj: (a: Args<K>, r?: Res<K>) => Obj;
+  readBack: (a: Args<K>, r: Res<K>, known: Obj | null) => Promise<boolean>;
+  pending: (a: Args<K>, r: Res<K>) => { who: string; draft?: string; ref?: string } | null;
+  // prep: what only a read before the write knows (the block a draft changes, which its id does not say)
+  prep?: (a: Args<K>) => Promise<Obj | null>;
+};
+
+const PLATFORM_KINDS = new Set(['offering', 'golden-path', 'ladder', 'environment', 'gate', 'producer', 'cluster', 'source', 'catalog', 'settings', 'adapter', 'interface']);
+const ownerOf = (kind: string, owner?: string) => owner || (PLATFORM_KINDS.has(kind) ? PLATFORM : '');
+const o = (kind: string, name: string, ...more: string[]): Obj => ({ kind, name, keys: [`${kind}:${name}`, ...more] });
+const refObj = (ref = ''): Obj => { const m = ref.replace(/^oci:\/\//, '').replace(/@sha256:.*$/, '').match(/([^/:]+)(?::[^/:]+)?$/); return o('block', m?.[1] ?? ref); };
+const svc = (key = '') => key.replace(/^service:/, '');
+const gone = (c: { action?: string }) => c.action === 'delete' || c.action === 'retire';
+const blockObj = (b: { kind: string; name?: string; edit?: unknown }) => o(b.kind, b.name ?? b.kind);
+// the store answered: a read that does not fail after the cache emptied (an operation that names no single revision)
+const reads = (f: () => Promise<unknown>) => Promise.resolve().then(f).then(() => true, () => false);
+const draftOf = async (id: string) => ((await Promise.resolve().then(() => api.blockDrafts({})).catch(() => null))?.drafts ?? []).find((d) => d.id === id);
+const draftObj = async (id: string): Promise<Obj | null> => { const d = await draftOf(id); return d ? o(d.kind, d.name ?? d.kind, `draft:${id}`) : null; };
+const draftListed = async (id: string) => ((await Promise.resolve().then(() => api.blockDrafts({})).catch(() => null))?.drafts ?? []).some((d) => d.id === id);
+const opRead = (ns: string, name: string) => Promise.resolve().then(() => api.deliveryOperation(ns, name)).catch(() => null);
+type OpStatus = { phase?: string; approvals?: unknown[] | null; plan?: { floor?: { owners?: string[] | null } | null } | null };
+const opStatus = (r: unknown) => ((r as { operation?: { status?: OpStatus; metadata?: { name?: string } } })?.operation ?? null);
+const reqObj = (b: { namespace: string; stage?: string; service?: string; type?: string; restore?: { configuration?: string }; params?: { restore?: { configuration?: string } } }) => {
+  const conf = b.restore?.configuration ?? b.params?.restore?.configuration ?? '';
+  const keys = [b.stage ? `stage:${b.namespace}/${b.stage}` : '', b.service && conf ? `databox:${b.service}/${conf}` : ''].filter(Boolean);
+  return b.service ? o('service', b.service, ...keys) : o('stage', b.stage ?? b.namespace, ...keys);
+};
+
+export const WRITE: { [K in keyof Api]?: Spec<K> } = {
+  blockPublish: {
+    obj: ([b]) => blockObj(b),
+    readBack: async ([b], r) => r.draft || !b.name || gone(b) || 'acceptVulnerability' in (b as object) || untilServed(b.kind, b.name, r.ref),
+    pending: ([b], r) => (r.draft ? { who: ownerOf(b.kind, (b as { owner?: string }).owner), ref: r.ref } : null),
+  },
+  blockPublishSet: {
+    obj: ([b]) => blockObj(b.changes?.[0] ?? { kind: 'block' }),
+    readBack: async (_a, r) => (await Promise.all((r.steps ?? []).filter((s) => s.status === 'published' && s.name && s.ref).map((s) => untilServed(s.kind, s.name!, s.ref!)))).every(Boolean),
+    pending: () => null,
+  },
+  blockPreview: {
+    obj: (_a, r) => o('environment', (r as { environment?: string } | undefined)?.environment ?? 'preview'),
+    readBack: async (_a, r) => !(r as { environment?: string }).environment || reads(() => api.blockPreviewState((r as { environment: string }).environment)),
+    pending: () => null,
+  },
+  blockPreviewDiscard: {
+    obj: ([refs]) => refObj(refs[0]),
+    readBack: async (_a, r) => (await Promise.all((r.steps ?? []).filter((s) => s.status === 'published' && s.name && s.ref).map((s) => untilServed(s.kind, s.name!, s.ref!)))).every(Boolean),
+    pending: () => null,
+  },
+  blockPreviewExtend: {
+    obj: ([refs]) => refObj(refs[0]),
+    readBack: async (_a, r) => (await Promise.all(((r as { steps?: { status: string; kind: string; name?: string; ref?: string }[] | null }).steps ?? []).filter((s) => s.status === 'published' && s.name && s.ref).map((s) => untilServed(s.kind, s.name!, s.ref!)))).every(Boolean),
+    pending: () => null,
+  },
+  blockDraftPublish: {
+    obj: ([id], r) => { const b = refObj(r?.ref); return { ...b, keys: [...b.keys, `draft:${id}`] }; },
+    prep: ([id]) => draftObj(id),
+    // a draft published reads back once it leaves the drafts list and its block serves the published revision
+    readBack: async ([id], r, known) => !(await draftListed(id)) && (!known || !r.ref || !!r.draft || untilServed(known.kind, known.name, r.ref)),
+    pending: (_a, r) => (r.draft ? { who: 'a second person', ref: r.ref } : null),
+  },
+  blockDraftAsk: {
+    obj: ([b], r) => ({ ...blockObj(b), keys: [...blockObj(b).keys, ...(r?.id ? [`draft:${r.id}`] : [])] }),
+    readBack: async (_a, r) => draftListed(r.id),
+    pending: ([b], r) => ({ who: ownerOf(b.kind, (b as { owner?: string }).owner) || 'the owning team', draft: r.id }),
+  },
+  blockDraftWithdraw: {
+    obj: ([id]) => o('draft', id),
+    prep: ([id]) => draftObj(id),
+    readBack: async ([id]) => !(await draftListed(id)),
+    pending: () => null,
+  },
+  fleetAcceptExecute: {
+    obj: ([b]) => o('service', svc(b.serviceKey)),
+    readBack: async ([b], r) => !r.record || !!r.draft || untilServed('service', svc(b.serviceKey), r.record),
+    pending: ([b], r) => (r.draft ? { who: `the owners of ${svc(b.serviceKey)}`, draft: r.draft } : null),
+  },
+  fleetDeclareAccept: {
+    obj: ([b]) => o('service', svc(b.serviceKey)),
+    readBack: async ([b], r) => !r.published || untilServed('service', svc(b.serviceKey), r.published),
+    pending: ([b], r) => (r.draft ? { who: `the owners of ${svc(b.serviceKey)}` } : null),
+  },
+  fleetCreateServiceAccept: {
+    obj: ([b]) => o('service', (b as { name?: string }).name ?? 'service'),
+    readBack: async ([b], r) => !r.published || untilServed('service', (b as { name?: string }).name ?? '', r.published),
+    pending: (_a, r) => (r.draft ? { who: 'a second person', ref: r.published } : null),
+  },
+  deliveryPropose: {
+    obj: ([b]) => reqObj(b),
+    readBack: async ([b], r) => { const n = opStatus(r)?.metadata?.name; return !n || !!(await opRead(b.namespace, n)); },
+    pending: (_a, r) => { const s = opStatus(r)?.status; const owners = s?.plan?.floor?.owners ?? []; return s && s.phase !== 'Concluded' && owners.length ? { who: owners.join(', ') } : null; },
+  },
+  deliveryDecide: {
+    obj: ([ns, name]) => o('operation', `${ns}/${name}`),
+    readBack: async ([ns, name]) => { const s = opStatus(await opRead(ns, name))?.status; return !s || s.phase === 'Concluded' || !!s.approvals?.length; },
+    pending: () => null,
+  },
+  deliveryCancel: {
+    obj: ([ns, name]) => o('operation', `${ns}/${name}`),
+    readBack: async ([ns, name]) => { const s = opStatus(await opRead(ns, name))?.status; return !s || s.phase === 'Concluded'; },
+    pending: () => null,
+  },
+  deliveryLadderConfirm: {
+    obj: () => o('ladder', 'platform-map'),
+    readBack: async () => reads(() => api.deliveryEnvironments({})),
+    pending: () => null,
+  },
+  fleetClusterApprove: {
+    obj: ([uid, , name]) => o('cluster', name || uid),
+    readBack: async () => reads(() => api.fleetClusters()),
+    pending: () => null,
+  },
+};
+// every POST of lib/api.ts that writes nothing: it plans, checks, projects or re-reads (write.test.ts holds the list whole)
+export const READ_ONLY = ['fleetImpactByIdentity', 'fleetAccept', 'fleetDeclare', 'blockCheck', 'blockPlan', 'blockDraftPlan', 'blockDraftAskPlan', 'fleetCreateService', 'auditVerify', 'deliveryPlan', 'signInWithToken', 'signOut'] as const;
+export type WriteOp = keyof typeof WRITE;
+
+// ── the pending registry ──
+const KEY = 'pacto.pending';
+const DAY = 86_400_000;
+let list: Pending[] = [];
+try { list = (JSON.parse(globalThis.localStorage?.getItem(KEY) || '[]') as Pending[]).filter((p) => Date.now() - p.at < DAY); } catch { list = []; }
+const bells = new Set<() => void>();
+const sub = createSubscriber((update) => { bells.add(update); return () => bells.delete(update); });
+const save = (next: Pending[]) => { list = next; try { globalThis.localStorage?.setItem(KEY, JSON.stringify(list)); } catch { /* the page keeps it */ } for (const b of bells) b(); };
+const put = (p: Pending) => save([...list.filter((x) => x.id !== p.id), p]);
+const drop = (id: string) => save(list.filter((x) => x.id !== id));
+// pendingOf: what waits on an object, by any key it is read under (service:orders, databox:orders/db). Reactive in a view.
+export function pendingOf(key: string): Pending[] { sub(); return list.filter((p) => p.keys.includes(key)); }
+export function pendingAll(): Pending[] { sub(); return list; }
+// pendingSaid: one sentence for a pending entry, the words the object's state, counts and Audit section show
+export const pendingSaid = (p: Pending) => (p.state === 'waits' ? `${p.name}: waits for ${p.who} to accept it` : p.state === 'sending' ? `${p.name}: being sent` : `${p.name}: sent, not visible yet; Pacto reads it again on the next snapshot`);
+
+// ── written events ──
+type Heard = (op: string, obj: Obj, result: unknown) => void;
+const ears = new Set<Heard>();
+export function onWritten(f: Heard): () => void { ears.add(f); return () => ears.delete(f); }
+
+let seq = 0;
+// write: the one way to call a write operation (see the top of this file). It throws what the operation throws, and the
+// pending entry of a refused write is removed, so a refusal never shows as waiting.
+export async function write<K extends WriteOp>(op: K, ...args: Args<K>): Promise<Outcome<Res<K>>> {
+  const spec = WRITE[op] as unknown as Spec<K>;
+  const known = spec.prep ? await spec.prep(args).catch(() => null) : null;
+  const first = known ?? spec.obj(args);
+  const id = `${op}:${Date.now()}:${seq++}`;
+  put({ id, op, kind: first.kind, name: first.name, keys: first.keys, at: Date.now(), state: 'sending', who: '' });
+  let result: Res<K>;
+  try { result = await (api[op] as unknown as (...a: Args<K>) => Promise<Res<K>>)(...args); } catch (e) { drop(id); throw e; }
+  const obj = known ?? spec.obj(args, result);
+  forget();
+  const visible = await spec.readBack(args, result, known).catch(() => false);
+  const waits = spec.pending(args, result);
+  let pending: Pending | null = null;
+  if (waits || !visible) { pending = { id, op, kind: obj.kind, name: obj.name, keys: obj.keys, at: Date.now(), state: waits ? 'waits' : 'not visible yet', who: waits?.who ?? '', ...(waits?.draft ? { draft: waits.draft } : {}), ...((waits?.ref ?? (result as { ref?: string } | null)?.ref) ? { ref: waits?.ref ?? (result as { ref: string }).ref } : {}) }; put(pending); }
+  else drop(id);
+  forget();
+  for (const f of ears) { try { f(op, obj, result); } catch { /* one listener never stops another */ } }
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('pacto:refresh'));
+  return { result, obj, visible, pending };
+}
+
+// reconcile reads every pending entry back again (on each refresh, at most once in 5 s): a draft resolves once it is no
+// longer listed (published or withdrawn), anything else once the object reads back; an entry older than a day is dropped.
+let last = 0;
+export async function reconcile(now = Date.now()): Promise<void> {
+  if (now - last < 5000) return;
+  last = now;
+  for (const p of [...list]) {
+    if (now - p.at > DAY) { drop(p.id); continue; }
+    // a write the tab closed on: its answer never came back, so after a minute it is not visible yet
+    if (p.state === 'sending') { if (now - p.at > 60_000) put({ ...p, state: 'not visible yet' }); continue; }
+    if (p.draft) { if (!(await draftListed(p.draft))) drop(p.id); continue; }
+    if (p.state === 'not visible yet' && p.ref && (await untilServed(p.kind, p.name, p.ref, api.blockList, 0).catch(() => false))) drop(p.id);
+  }
+}
+if (typeof window !== 'undefined') window.addEventListener('pacto:refresh', () => void reconcile());
+export const resetPending = () => { save([]); last = 0; };
+// send: write(), answering only the operation's own result, for a caller that reads its outcome from pendingOf
+export const send = async <K extends WriteOp>(op: K, ...args: Args<K>): Promise<Res<K>> => (await write(op, ...args)).result;

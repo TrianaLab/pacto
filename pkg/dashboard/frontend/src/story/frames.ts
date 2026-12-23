@@ -5,6 +5,7 @@
 // fact in its own words, the dashboard wins.
 import { api, type BlockChangeBody } from '../lib/api.ts';
 import type { Frame, Story } from './frames.types.ts';
+import { send } from '../app/data/write.ts';
 
 const SERVICE = 'payments-service';
 // The Fix Home offers on payments-service: it accepts postgresql ^16.0.0, which excludes the platform's 17.0.0.
@@ -38,7 +39,7 @@ export async function approveHeld(op: { ns: string; name: string } | undefined, 
   const inbox = await api.deliveryInbox().catch(() => null);
   const held = (inbox?.held ?? []).some((h) => h.namespace === op.ns && h.name === op.name);
   // the page says the reader approved it (inside the undo window, the write still to come): that write is the reader's
-  if (held && !approved()) await api.deliveryDecide(op.ns, op.name, 'approve').catch(() => null);
+  if (held && !approved()) await send('deliveryDecide', op.ns, op.name, 'approve').catch(() => null);
   // ponytail: 30 reads 500 ms apart; the undo window is 10 s
   for (let i = 0; i < 30; i++) {
     const page = await api.audit({ object: [object], action: ['approved'], since, limit: 1 }).catch(() => null);
@@ -64,7 +65,7 @@ export async function reach(k: number, f: StoryFacts = facts): Promise<void> {
   if (k < 2) return;
   if (!f.published) {
     const plan = await api.blockPlan(FIXED);
-    await api.blockPublish({ ...FIXED, intentDigest: plan.intentDigest! });
+    await send('blockPublish', { ...FIXED, intentDigest: plan.intentDigest! });
     await readFacts(f);
   }
   // ponytail: 30 reads 500 ms apart; the demo's promoter takes about 5 s to put the version at prod

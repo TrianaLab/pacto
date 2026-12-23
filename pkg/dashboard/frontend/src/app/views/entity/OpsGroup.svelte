@@ -1,4 +1,5 @@
 <script module lang="ts">
+  import { send } from '../../data/write.ts';
   // The Stage operation list lives in data/api/ops.ts (V13, RC11): every surface that offers a day-2 operation reads it
   import { DAY2, ON_BOX } from '../../data/api/ops.ts';
   export { DAY2, ON_BOX };
@@ -362,8 +363,8 @@
       // what only a person can clear (a destructive restore) is said in words as it is proposed, never as its code
       const held = (plan.verdicts ?? []).some((v) => v.result === 'Unknown' && v.citation?.code);
       closeDialog();
-      toastAct(`${what(o)} in ${where}${held ? ', then someone else approves it' : ''}`, `op:${o[0]}:${svc}`, windowed(() => api.deliveryPropose(asked), {
-        undoWritten: async (r) => { const n = r.operation?.metadata?.name; if (n) await api.deliveryCancel(ns, n); },
+      toastAct(`${what(o)} in ${where}${held ? ', then someone else approves it' : ''}`, `op:${o[0]}:${svc}`, windowed(() => send('deliveryPropose', asked), {
+        undoWritten: async (r) => { const n = r.operation?.metadata?.name; if (n) await send('deliveryCancel', ns, n); },
         // cold test 7 B1: the operation record is written first; the toast links to it, and To decide, the data page and
         // the Audit log read that same record. No record, no success toast.
         done: (r) => {

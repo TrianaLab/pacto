@@ -1,5 +1,6 @@
 // Home's data (#600, phase M4): the getters the Home, feed and drill builders read, filled from the generated SDK
 // and cached per fleet snapshot. A figure the host does not answer stays unknown; nothing is seeded.
+import type { write } from '../write.ts';
 import { api, type ApiError, type ProductAttentionList, type ProductOverview } from '../../../lib/api.ts';
 import { actions, openAct } from '../../kit/acting.ts';
 import type { Problem, ActionPlan } from '../../kit/prompts.ts';
@@ -446,10 +447,12 @@ export async function acceptConfirm(id: string): Promise<{ receipt?: string; sai
   // every publish asks for a fresh sign-in first (data/freshSignIn.ts)
   const m = await import('../freshSignIn.ts');
   if (!(await m.freshSignIn([p], 'this acceptance'))) return { said: m.NOT_SIGNED };
-  let a: Awaited<ReturnType<typeof api.fleetAcceptExecute>>;
-  try { a = await api.fleetAcceptExecute({ serviceKey: `service:${svc}`, intentDigest, mode: 'sign' }); } catch (e) { throw new Error(await refusalText(e as ApiError)); }
+  let w: Awaited<ReturnType<typeof write<'fleetAcceptExecute'>>>;
+  // the one write path (data/write.ts) reads the accepted revision back before the receipt says it
+  try { w = await (await import('../write.ts')).write('fleetAcceptExecute', { serviceKey: `service:${svc}`, intentDigest, mode: 'sign' }); } catch (e) { throw new Error(await refusalText(e as ApiError)); }
+  const a = w.result;
   if (a.refusal) throw new Error(await refusalText(a.refusal as never));
-  return { receipt: a.record ? signedSaid(actor().name) : a.state };
+  return { receipt: a.record ? (w.visible ? signedSaid(actor().name) : `${signedSaid(actor().name)} Pacto does not read it back yet: it shows on ${svc} on the next snapshot.`) : a.state };
 }
 // installAccept chains Accept range in front of whatever plans the other actions (delivery decisions and so on)
 // A decision's id (approve:<namespace>/<name>) is planned by Delivery's data layer; on a page that has not loaded it yet

@@ -1,9 +1,10 @@
 <script module lang="ts">
+  import { send } from '../data/write.ts';
   import { api, type DeclareAnswer, type DeclareAcceptAnswer } from '../../lib/api.ts';
   export type DraftRef = { tag: string; digest: string };
   // withdrawDraft closes a declaration draft; the workload stays inferred. It answers Pacto's refusal, or null.
   export async function withdrawDraft(serviceKey: string, intentDigest: string, fromDraft: DraftRef) {
-    const r = await api.fleetDeclareAccept({ serviceKey, intentDigest, mode: 'withdraw', fromDraft });
+    const r = await send('fleetDeclareAccept', { serviceKey, intentDigest, mode: 'withdraw', fromDraft });
     return r.refusal ?? null;
   }
 </script>
@@ -65,7 +66,7 @@
     ans = a;
   });
   async function write(mode: 'sign' | 'draft', intentDigest: string) {
-    const r = await api.fleetDeclareAccept({ ...body(), intentDigest, mode });
+    const r = await send('fleetDeclareAccept', { ...body(), intentDigest, mode });
     if (r.refusal) { refusal = r.refusal; return; }
     const sup = picked.supersedes;
     if (r.draft && sup) { const w = await withdrawDraft(serviceKey, intentDigest, sup); note = w ? ` ${sup.tag} stays open: ${w.message || w.code}` : ` It supersedes ${sup.tag}, now withdrawn.`; }

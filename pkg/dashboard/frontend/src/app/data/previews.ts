@@ -5,6 +5,7 @@
 // again. A preview past its end is dropped when read; Discard and Publish drop it at once.
 import { api, type BlockChangeBody } from '../../lib/api.ts';
 import { refusalOf } from './errors.ts';
+import { send } from './write.ts';
 import { windowed, toastAct } from '../kit/acting.ts';
 
 export type KeptPreview = {
@@ -78,7 +79,7 @@ export async function discardPreview(environment: string, refs: string[] = [], c
   let rs = refs.length ? refs : kept?.refs ?? [];
   if (!rs.length) rs = (await api.blockPreviewState(environment).catch(() => null))?.refs ?? [];
   if (!rs.length) throw Object.assign(new Error(`Pacto reads no revision that runs ${environment} now: it has ended or was discarded.`), { code: 'NotFound' });
-  await api.blockPreviewDiscard(rs, changeSet || kept?.changeSet || undefined);
+  await send('blockPreviewDiscard', rs, changeSet || kept?.changeSet || undefined);
   dropPreview(environment);
 }
 
