@@ -113,7 +113,7 @@ func (d *Delivery) InstallationTrust(ctx context.Context) (Installation, error) 
 	in := Installation{Config: cfg}
 	in.Signers, in.SignersUnread = d.installationSigners(ctx)
 	pinAt := map[pinKey]time.Time{}
-	stages, serr := d.Stages(ctx, "")
+	stages, serr := d.readableStages(ctx)
 	if serr != nil {
 		in.Unguarded = "the Stages could not be listed (" + refusal.Cause(ctx, serr) + "), so the promoter's no-rollback guards were not applied"
 	}

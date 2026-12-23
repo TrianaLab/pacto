@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -8,6 +9,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/oci"
+	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/signing"
 )
@@ -193,5 +195,30 @@ func ladderGateReferencesResolved(t *testing.T, e *settingsEnv, bc BlockCaller) 
 	removed := []block.MapReference{{Kind: block.KindPolicy, Name: "release", At: "ladders.web.gates.dev>prod"}, {Kind: block.KindPolicy, Name: "score", At: "ladders.web.gates.dev>prod"}}
 	if !slices.Equal(d.Removes, removed) || len(d.Adds) != 1 || d.Adds[0].Name != "no-such-gate-xyz" {
 		t.Fatalf("the plan lists what it adds and removes: %+v %+v", d.Adds, d.Removes)
+	}
+}
+
+// TestSeedProducerPublishesASignedProducer: the seed's producer is
+// written, signed and tagged with its version, so it reads back as a
+// producer block.
+func TestSeedProducerPublishesASignedProducer(t *testing.T) {
+	e := newSettingsEnv(t)
+	d := producer.Doc{Kind: "Producer", Name: "provider-aws", Version: "1.14.0", Spec: producer.Spec{Type: producer.TypeProvider, Package: awsPackage}}
+	ref, err := e.svc.SeedProducer(t.Context(), signing.Keyed(newKeypair(t), ""), e.registry, d)
+	if err != nil || ref.Digest == "" || ref.Version != "1.14.0" || ref.Repo != producer.Repository(e.registry, d.Name) {
+		t.Fatalf("%+v %v", ref, err)
+	}
+	if b, err := (blockRegistry{e.svc}).Resolve(WithBlockCaller(t.Context(), e.person), ref); err != nil || b.Kind != block.KindProducer {
+		t.Fatalf("%+v %v", b, err)
+	}
+}
+
+// TestDocumentWithNoDeclarationIsNotFound: a settings ref whose tag the
+// registry does not hold resolves to ErrNotFound, never an empty block.
+func TestDocumentWithNoDeclarationIsNotFound(t *testing.T) {
+	e := newSettingsEnv(t)
+	_, err := (blockRegistry{e.svc}).Resolve(WithBlockCaller(t.Context(), e.person), block.Ref{Repo: e.repo, Version: "settings-9"})
+	if !errors.Is(err, block.ErrNotFound) {
+		t.Fatalf("%v", err)
 	}
 }

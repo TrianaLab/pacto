@@ -270,13 +270,10 @@ func TestDemoAuditAgreesWithRunRecords(t *testing.T) {
 	}
 	a := newDemoAudit(now, auditServices(fleet.NewQuery(demoFleet(t))), nil)
 	var recs []runrecord.Record
-	var newest time.Time
 	for _, e := range set.Entries {
 		recs = append(recs, e.Record)
-		if r := e.Record; r.Kind == runrecord.KindOperation && r.Type == "promote" && r.Environment == story.Prod && r.RecordedAt.After(newest) {
-			newest = r.RecordedAt
-		}
 	}
+	newest := newestProdPromotion(recs)
 	if newest.IsZero() {
 		t.Fatal("the run records hold no prod promotion")
 	}
@@ -287,14 +284,36 @@ func TestDemoAuditAgreesWithRunRecords(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	latest := latestApprovedPromotion(t, p.Events)
+	if !latest.Equal(newest.UTC().Truncate(time.Second)) {
+		t.Fatalf("newest prod promotion in the Audit log %s, in the run records %s", latest, newest)
+	}
+	assertProdIsSearchable(t, a)
+}
+
+// newestProdPromotion is the time of the newest prod promote operation in recs.
+func newestProdPromotion(recs []runrecord.Record) time.Time {
+	var newest time.Time
+	for _, r := range recs {
+		if r.Kind == runrecord.KindOperation && r.Type == "promote" && r.Environment == story.Prod && r.RecordedAt.After(newest) {
+			newest = r.RecordedAt
+		}
+	}
+	return newest
+}
+
+// latestApprovedPromotion fails unless every promoter promotion names an
+// approval among events, and returns the newest promotion time.
+func latestApprovedPromotion(t *testing.T, events []auditlog.Event) time.Time {
+	t.Helper()
 	approvals := map[string]bool{}
-	var latest time.Time
-	for _, e := range p.Events {
+	for _, e := range events {
 		if e.Action == "approved" {
 			approvals[e.Digest] = true
 		}
 	}
-	for _, e := range p.Events {
+	var latest time.Time
+	for _, e := range events {
 		if e.Action != "promoted" || e.Actor != "pacto-promoter" {
 			continue
 		}
@@ -305,10 +324,13 @@ func TestDemoAuditAgreesWithRunRecords(t *testing.T) {
 			latest = e.Time
 		}
 	}
-	if !latest.Equal(newest.UTC().Truncate(time.Second)) {
-		t.Fatalf("newest prod promotion in the Audit log %s, in the run records %s", latest, newest)
-	}
-	// Where is built from the events, and a search for an environment finds the events about it
+	return latest
+}
+
+// assertProdIsSearchable: Where is built from the events, and a search for an
+// environment finds the events about it.
+func assertProdIsSearchable(t *testing.T, a *demoAuditStore) {
+	t.Helper()
 	all, err := a.reader.Read(auditlog.Filter{Limit: 1}, nil)
 	if err != nil {
 		t.Fatal(err)

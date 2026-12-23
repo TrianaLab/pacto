@@ -242,7 +242,8 @@ test.describe('UC-BUILD-WRITE', () => {
   test('[UC-BUILD-WRITE] happy: Review and publish says where it signs to, what Pacto writes and the history (build-20)', async ({ page }) => {
     await offerTo(page, 4, 'payments');
     await expect(view(page).getByText('Review and publish', { exact: true }).first()).toBeVisible();
-    { for (const s of ['What Pacto writes', 'History']) await expect(view(page), `step 4 has ${s}`).toContainText(s, { timeout: 1000 }); }
+    // round 3 W10 (RC33): the item's events are its page's one Audit section, so What Pacto writes links to no second History
+    await expect(view(page), 'step 4 has What Pacto writes').toContainText('What Pacto writes', { timeout: 1000 });
   });
   test('[UC-BUILD-WRITE] happy: an offering walked to Publish ends published by digest; the owner hint holds (build-24)', async ({ page }) => {
     // the Owner hint says a block published for the first time needs an owner: postgres-legacy is new, so an empty owner is

@@ -19,7 +19,6 @@ import (
 
 	"github.com/trianalab/pacto/v5/examples/story"
 	"github.com/trianalab/pacto/v5/pkg/block"
-	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
@@ -58,11 +57,9 @@ var handler http.Handler
 // /health so the dashboard navbar shows it, exactly like the real server.
 var version = "dev"
 
-func main() {
-	reportPanic = func(msg string) { js.Global().Get("console").Call("error", msg) }
-	// when this browser first opened the demo, kept by boot.js (engine.js hands it over as __pactoStart)
-	demoStart = startOf(js.Global().Get("__pactoStart").String(), demoStart)
-	root, err := fs.Sub(embeddedBundles, "bundles")
+// mustEmbedSource reads the bundles under dir of fsys, or panics.
+func mustEmbedSource(fsys fs.FS, dir string) *EmbedSource {
+	root, err := fs.Sub(fsys, dir)
 	if err != nil {
 		panic(err)
 	}
@@ -70,14 +67,15 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	partnersRoot, err := fs.Sub(embeddedPartners, "partners")
-	if err != nil {
-		panic(err)
-	}
-	partners, err := NewEmbedSource(partnersRoot)
-	if err != nil {
-		panic(err)
-	}
+	return src
+}
+
+func main() {
+	reportPanic = func(msg string) { js.Global().Get("console").Call("error", msg) }
+	// when this browser first opened the demo, kept by boot.js (engine.js hands it over as __pactoStart)
+	demoStart = startOf(js.Global().Get("__pactoStart").String(), demoStart)
+	src := mustEmbedSource(embeddedBundles, "bundles")
+	partners := mustEmbedSource(embeddedPartners, "partners")
 
 	// nil UI fs: the static host serves the UI, and every answer comes from the
 	// fleet snapshot built below out of the embedded contracts — no OCI, no server.
@@ -87,14 +85,12 @@ func main() {
 	// Wire the operational graph (fleet) and impact provider from the embedded
 	// bundles + deterministic targets, so the Operational Graph and Impact pages
 	// prove the full product story in the browser with no server and no OCI.
-	var snap *fleet.FleetSnapshot
-	var byRef map[string]*contract.Bundle
 	var cur atomic.Pointer[fleet.Query] // a claim signed in the tab, or the story's publish, refolds it
 	var audit *demoAuditStore
 	// ?scale= grows the story's collections (source_scale.go).
 	scale = parseScale(js.Global().Get("__pactoScale").String())
 	restoreGC := holdGC(len(scale) == 0)
-	snap, byRef, err = buildDemoFleet(src, partners)
+	snap, byRef, err := buildDemoFleet(src, partners)
 	if err != nil {
 		panic(err)
 	} else {

@@ -871,8 +871,11 @@
   // configurations, written by the golden path's start, never planned again here)
   // RC08 (audit r3 W18): the start reads the golden path once (gpExpansion), its digest-pinned reference and its contract,
   // and the drawing, Code, the agent line, Review and publish all read that one draft
+  // the golden path a start is reading: its button says it is busy, the starts wait, so a click answers at once
+  let gpBusy = $state('');
   async function startFrom(g: { n: string; key: string }) {
-    const x = await gpExpansion(g.n);
+    gpBusy = g.n;
+    const x = await gpExpansion(g.n).finally(() => { gpBusy = ''; });
     if ('why' in x) { say(`${g.n} cannot start a service yet: ${x.why}.`); msgAct = { key: 'gp-page', label: `Open ${g.n}`, run: () => { location.hash = `#/golden-paths/${encodeURIComponent(g.n)}`; } }; return; }
     const n = addService({ k: 'golden-path', ref: x.ref, gp: g.n, doc: x.doc }, templateName(c, g.n, actor().teams[0] ?? ''), g.n.includes('gateway'));
     // its interfaces are the golden path's, so a gateway can route it before it is published
@@ -1387,7 +1390,7 @@
       {#if can && !through}<h3 class="h4">Or start a new service</h3>
       <!-- the starts wait for the catalog and the teams' domains, which a new service starts with -->
       {#if !read}<p class="more" role="status" data-cb-startwait>Reading the golden paths and your team's domain…</p>{:else}
-      <ul class="cb-startl">{#each (cat?.golden ?? []).filter((g) => g.prov === 'declared') as g (g.key)}<li><button type="button" class="cb-pi" data-cb-start="golden-path" data-cb-gp={g.n} onclick={() => void startFrom(g)}><b>From the golden path {g.n}</b><span class="more">{g.summary || GP_IS}</span></button></li>{/each}
+      <ul class="cb-startl">{#each (cat?.golden ?? []).filter((g) => g.prov === 'declared') as g (g.key)}<li><button type="button" class="cb-pi" data-cb-start="golden-path" data-cb-gp={g.n} disabled={!!gpBusy} aria-busy={gpBusy === g.n ? 'true' : undefined} onclick={() => void startFrom(g)}><b>From the golden path {g.n}</b><span class="more">{g.summary || GP_IS}</span></button></li>{/each}
         {#each STARTS as [k, t, m] (k)}<li><button type="button" class="cb-pi" data-cb-start={k} onclick={() => newStart(k)}><b>{t}</b><span class="more">{m}</span></button></li>{/each}</ul>{/if}{/if}
     {:else if selEdge}{@const ea = node(c, selEdge.from)}{@const eb = selEdge.to === 'env' ? null : node(c, selEdge.to)}
       <button type="button" class="linkb more" data-cb-back="1" onclick={() => (sel = '')}>‹ Your changes</button>

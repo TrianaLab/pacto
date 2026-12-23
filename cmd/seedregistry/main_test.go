@@ -5,6 +5,9 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"io"
+	"log"
+	"net/http"
 	"os"
 	"regexp"
 	"slices"
@@ -13,11 +16,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/go-containerregistry/pkg/registry"
+
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/internal/cli"
 	"github.com/trianalab/pacto/v5/internal/testutil"
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/oci"
+	"github.com/trianalab/pacto/v5/pkg/plugin"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/signing"
 )
 
 // usageHook runs check on the usage run prints, while the registry still
@@ -429,5 +437,36 @@ func TestSeedPlatformAndTrustNeedTheirInputs(t *testing.T) {
 	}
 	if err := writeBlocksTrust(dir+"/trust.yaml", dir+"/missing.pub", dir+"/install.pub"); err == nil {
 		t.Fatal("trusted a missing key")
+	}
+}
+
+// TestSeedProducerNeedsTheRegistry: a package that cannot be pushed, or a
+// producer the registry refuses, seeds no producer and says which step
+// failed.
+func TestSeedProducerNeedsTheRegistry(t *testing.T) {
+	dir := t.TempDir()
+	if err := writeKey(dir+"/install.key", dir+"/install.pub"); err != nil {
+		t.Fatal(err)
+	}
+	kp, err := signing.LoadKey(dir + "/install.key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg := registry.New(registry.Logger(log.New(io.Discard, "", 0)))
+	srv := testutil.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPut && strings.Contains(r.URL.Path, "/platform/producers/") {
+			http.Error(w, "refused", http.StatusForbidden)
+			return
+		}
+		reg.ServeHTTP(w, r)
+	}))
+	host := strings.TrimPrefix(srv.URL, "http://")
+	t.Setenv("PACTO_INSECURE_REGISTRIES", host)
+	svc := app.NewService(oci.NewCachedStore(oci.NewClient(oci.NewKeychain(oci.EnvCredentialOptions()), oci.WithInsecureRegistries(host))), &plugin.SubprocessRunner{})
+	if err := seedProducer(t.Context(), svc, "127.0.0.1:1/acme", signing.Keyed(kp, "")); err == nil || !strings.Contains(err.Error(), "pushing the package") {
+		t.Fatalf("pushed to no registry: %v", err)
+	}
+	if err := seedProducer(t.Context(), svc, host+"/acme", signing.Keyed(kp, "")); err == nil || !strings.Contains(err.Error(), "publishing the producer") {
+		t.Fatalf("published a refused producer: %v", err)
 	}
 }

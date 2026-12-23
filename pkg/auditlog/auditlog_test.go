@@ -386,6 +386,10 @@ func TestReadEnvironmentFilterKeepsTheEventsAboutIt(t *testing.T) {
 	if got := objects(p.Events); !slices.Equal(got, []string{"r2"}) || p.Total != 1 || p.Events[0].Environment != "prod" {
 		t.Fatalf("environment prod = %v total %d", got, p.Total)
 	}
+	// a search finds a row by the environment it shows (round 3 W10)
+	if p, _ := (Reader{Index: ix, Paths: []string{"ghcr.io/acme/payments"}}).Read(Filter{Match: "PROD"}, nil); !slices.Equal(objects(p.Events), []string{"r2"}) {
+		t.Fatalf("search prod = %v", objects(p.Events))
+	}
 }
 
 // Within keeps the events of the objects the Showing scope holds (U37).

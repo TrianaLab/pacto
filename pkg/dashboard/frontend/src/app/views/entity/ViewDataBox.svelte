@@ -27,7 +27,7 @@
   import OpsGroup, { OP_WRITTEN } from './OpsGroup.svelte';
   import Act from '../../kit/Act.svelte';
   import Empty from '../../kit/Empty.svelte';
-  import { serviceNames } from '../../data/api/entity.ts';
+  import { resolve } from '../../data/api/entity.ts';
   import { attention, deliverHref } from '../../data/attention.svelte.ts';
   import { canChange, session } from '../../../lib/session.svelte.ts';
   import { plural, withQ, addDataHref, localStamp, decisionHref, andList, toneGlyph, personWord } from '../../kit/kit.ts';
@@ -51,7 +51,8 @@
   // with no data box, who owns the service decides whether Add data is offered (null: not read yet)
   let owner = $state<string | null>(null);
   // the owner every action here is asked of (kit/acting.ts may), read whether or not the box is found
-  $effect(() => { void serviceNames().then((x) => (owner = x?.owners[svc] ?? '')); });
+  // (the one service by name, never the fleet's first page of services: past it the owner would read as no one)
+  $effect(() => { void resolve('service', svc, { withRef: true }).then((r) => (owner = (r && 'key' in r ? r.ref?.owner : undefined) ?? ''), () => (owner = '')); });
   const fmtT = (t?: string) => localStamp(t);
   const RESTORE: Record<string, string> = { snapshot: 'a snapshot', pointInTime: 'a point in time', namespace: 'the whole namespace' };
   // Restore brings this box back; Back up now runs the policy attached to it (the backup configuration it names)

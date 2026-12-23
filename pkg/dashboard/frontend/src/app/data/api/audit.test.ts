@@ -88,6 +88,9 @@ itA('W10: audVer reads <object>-<n> as a revision', () => {
   exA(audV({ tags: ['vuln-5'], object: 'vuln' })).toBe('revision 5');
   exA(audV({ tags: ['1.2.0-approved'], object: 'pay' })).toBe('1.2.0');
   exA(audV({ tags: ['readiness-6'], object: 'readiness' })).toBe('revision 6');
+  // a record name is never read as a version
+  exA(audV({ tags: ['run-0012-promoted'], object: 'pay' })).toBe('');
+  exA(audV({ tags: ['latest'] })).toBe('');
 });
 
 // round 3 W10: a promotion that names its approval as its subject links it, and the approval links back

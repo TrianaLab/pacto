@@ -32,6 +32,9 @@ func TestInterfacePlanPrintsItsCore(t *testing.T) {
 	if core == "" || !strings.Contains(w.String(), "core schema "+core+":") || !strings.Contains(w.String(), `"sizeGiB"`) {
 		t.Fatalf("core %q:\n%s", core, w.String())
 	}
+	if noCore := (block.Plan{Kind: p.Kind, Declarations: p.Declarations}); interfaceCore(noCore) != "" {
+		t.Fatal("a plan that writes no core named one")
+	}
 	w.Reset()
 	printEnginePlan(&w, block.Plan{Detail: app.DocumentPlan{Adds: []block.MapReference{{Kind: block.KindPolicy, Name: "g", At: "ladders.web.gates.a>b"}},
 		Removes: []block.MapReference{{Kind: block.KindPolicy, Name: "approval", At: "ladders.web.gates.a>b"}}}}, &app.BlockSeen{})
@@ -54,5 +57,25 @@ func TestCorrectedNextKeepsTheTrustFile(t *testing.T) {
 	keepJudgingFlags(cmd, &p, &p.Refusals[0])
 	if got := p.Refusals[0].CLI; got != "pacto block plan offering/pg --set values.size=<size> --trust-file '/tmp/blocks trust.yaml'" {
 		t.Fatal(got)
+	}
+}
+
+// TestInterfaceCoreOnlyOfAnInterface: a plan of another kind, or one whose
+// declarations do not parse, writes no core.
+func TestInterfaceCoreOnlyOfAnInterface(t *testing.T) {
+	for _, p := range []block.Plan{{Kind: block.KindService}, {Kind: block.KindInterface, Declarations: []byte("{")}} {
+		if core := interfaceCore(p); core != "" {
+			t.Errorf("%s plan: core %q", p.Kind, core)
+		}
+	}
+}
+
+// TestPrintFieldSaysWhoSetsIt: a field's line names who sets it and its
+// tier.
+func TestPrintFieldSaysWhoSetsIt(t *testing.T) {
+	var w bytes.Buffer
+	printField(&w, block.FieldDetail{Path: "values.size", Type: "integer", Owner: "platform", Tier: "tunable", Reference: "r"})
+	if !strings.HasPrefix(w.String(), "values.size  integer  set by platform  tier tunable\n") {
+		t.Fatal(w.String())
 	}
 }

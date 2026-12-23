@@ -197,6 +197,7 @@
 
   // fromScroll: the window scrolled under a shown spotlight, which follows at once instead of gliding behind.
   function measure(fromScroll = false) {
+    entered++;
     const f = frame;
     away = !!home && location.hash !== home;
     // once detected, the result only: the control the reader already used is never pointed at again
@@ -211,7 +212,7 @@
     const r = el?.getBoundingClientRect();
     const steady = !!r && !!lastR && Math.abs(r.top - lastR.top) < 1 && Math.abs(r.left - lastR.left) < 1 && Math.abs(r.width - lastR.width) < 1 && Math.abs(r.height - lastR.height) < 1;
     lastR = r ?? null;
-    document.documentElement.dataset.storyDark = shown ? (!rect && !steady ? 'moving' : '') : touched ? 'touched' : dark;
+    document.documentElement.dataset.storyDark = `${shown ? (!rect && !steady ? 'moving' : '') : !el ? 'no target' : touched ? 'touched' : dark} (measure ${++measured} of ${entered})`;
     if (!r || !shown) {
       rect = null;
       if (coachHost) float(coachHost, null);
@@ -305,7 +306,7 @@
   // rest (two ticks without a scroll, the story's own nudges done). Once it shows, it stays
   // while el is in view and the story moves the window no more.
   // why the spotlight is dark, on the page (data-story-dark) so a check that finds it dark names the cause
-  let dark = '';
+  let dark = '', measured = 0, entered = 0;
   function keep(el: Element, at: string, fromScroll = false): boolean {
     // a new element to show (the control the frame asks for next, say Publish once Review is pressed) starts afresh
     // the same frame's control turning into another (the verdict into Review the decision as the version arrives) keeps

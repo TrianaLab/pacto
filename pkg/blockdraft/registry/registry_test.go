@@ -373,6 +373,13 @@ func TestDraftWriteFailures(t *testing.T) {
 	if _, err := s.Replace(ctx, id, draft("bot")); err == nil {
 		t.Fatal("a replace whose revision failed stored")
 	}
+	failPut = draftPrefix + id + closedSuffix
+	if err := s.Close(ctx, id, blockdraft.StateWithdrawn, "bot", ""); err == nil {
+		t.Fatal("a close whose closure failed closed")
+	}
+	if _, err := s.Get(ctx, id); err != nil {
+		t.Fatalf("a draft whose close failed is no longer pending: %v", err)
+	}
 }
 
 func l1(t *testing.T, s *Store) blockdraft.Draft {

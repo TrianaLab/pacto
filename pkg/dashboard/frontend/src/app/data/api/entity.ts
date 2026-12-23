@@ -527,11 +527,13 @@ export async function loadService(name: string) {
 // The service as the isometric neighbourhood draws it (#600 M15e), from reads its page already made: its detail and its
 // delivery read. The offerings it consumes are its dependencies on an offering; whether each claim is ready is not read
 // here, so it is unknown.
+// The cluster Pacto runs on is read too: a Stage that names no cluster runs there (isoDlv), so the drawing shows one cluster
+// with the targets on it, never a second 'the cluster Pacto runs in' beside it.
 export async function isoModel(d: ServiceEntityDetail, dlv: DeliveryEnvironments | null, order?: string[]): Promise<ServiceModel> {
-  const { isoDlv } = await dlvMod();
+  const [{ isoDlv }, hub] = await Promise.all([dlvMod(), readClusters().then((c) => c?.hub?.name ?? '', () => '')]);
   const pre = serviceModel(d, undefined, { list: [], total: 0 }, arrivesCode('', ''));
   const claims = pre.deps.filter((x) => x.offering && !x.unresolved).map((x) => ({ offering: x.offering!, provider: x.name, phase: 'unknown', required: x.required, compatibility: x.compatibility }));
-  return { ...pre, claims, stages: stagesOf(dlv, pre.name, order), dlv: isoDlv(dlv, pre.name, pre.targets, order) };
+  return { ...pre, claims, stages: stagesOf(dlv, pre.name, order), dlv: isoDlv(dlv, pre.name, pre.targets, order, hub) };
 }
 // the environments a service's Stages deliver, in the delivery read's order: the service's own environments, which every
 // page and the builder's review name (cold test 2, C1); null when the delivery read did not answer

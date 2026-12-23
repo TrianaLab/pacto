@@ -865,19 +865,7 @@ func printEnginePlan(w io.Writer, p block.Plan, seen *app.BlockSeen) {
 	if core := interfaceCore(p); core != "" { // the core it would publish, as pacto_block_plan's files carry it (unified audit W27)
 		_, _ = fmt.Fprintf(w, "core schema %s:\n%s\n", core, bytes.TrimRight(p.Files[core], "\n"))
 	}
-	if d, ok := p.Detail.(app.DocumentPlan); ok { // every reference added or removed (unified audit W26)
-		for _, r := range d.Adds {
-			_, _ = fmt.Fprintf(w, "adds: %s %s at %s\n", r.Kind, r.Name, r.At)
-		}
-		for _, r := range d.Removes {
-			_, _ = fmt.Fprintf(w, "removes: %s %s at %s\n", r.Kind, r.Name, r.At)
-		}
-	}
-	if p.Change.Start.Name() == "upgrade-origin" {
-		for _, name := range slices.Sorted(maps.Keys(p.Files)) {
-			_, _ = fmt.Fprintf(w, "writes: %s\n", name)
-		}
-	}
+	printPlanWrites(w, p)
 	if g := p.Grade(); g != "" {
 		_, _ = fmt.Fprintf(w, "grade: %s\n", g)
 		for _, why := range p.GradeWhy() {
@@ -896,6 +884,24 @@ func printEnginePlan(w io.Writer, p block.Plan, seen *app.BlockSeen) {
 	}
 	if p.IntentDigest != "" {
 		_, _ = fmt.Fprintf(w, "intent: %s\n", p.IntentDigest)
+	}
+}
+
+// printPlanWrites prints every reference a document plan adds or removes
+// (unified audit W26) and the files an upgrade-origin plan writes.
+func printPlanWrites(w io.Writer, p block.Plan) {
+	if d, ok := p.Detail.(app.DocumentPlan); ok {
+		for _, r := range d.Adds {
+			_, _ = fmt.Fprintf(w, "adds: %s %s at %s\n", r.Kind, r.Name, r.At)
+		}
+		for _, r := range d.Removes {
+			_, _ = fmt.Fprintf(w, "removes: %s %s at %s\n", r.Kind, r.Name, r.At)
+		}
+	}
+	if p.Change.Start.Name() == "upgrade-origin" {
+		for _, name := range slices.Sorted(maps.Keys(p.Files)) {
+			_, _ = fmt.Fprintf(w, "writes: %s\n", name)
+		}
 	}
 }
 

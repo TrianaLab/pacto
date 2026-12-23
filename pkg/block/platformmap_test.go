@@ -238,3 +238,27 @@ func TestBlockJSONKeysAreLowerCase(t *testing.T) {
 		t.Fatalf("%s %v", raw, err)
 	}
 }
+
+// TestReferenceChanges (unified audit W26): every offering, interface
+// offering and gate the map references is listed by path, and a change
+// adds and removes exactly the references it changes.
+func TestReferenceChanges(t *testing.T) {
+	was := PlatformMap{Environments: []MapEnvironment{{Name: "prod", Offerings: []string{"redis"}, Interfaces: map[string]string{"postgresql": "pg-aws"}}},
+		Ladders: []MapLadder{{Name: "web", Gates: map[string][]string{"dev>prod": {"impact", "readiness"}}}}}
+	want := []MapReference{{KindOffering, "pg-aws", "environments.prod.interfaces.postgresql"}, {KindOffering, "redis", "environments.prod.offerings"},
+		{KindPolicy, "impact", "ladders.web.gates.dev>prod"}, {KindPolicy, "readiness", "ladders.web.gates.dev>prod"}}
+	if got := was.References(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("references = %+v", got)
+	}
+	now := was.clone()
+	now.Environments[0].Offerings = []string{"redis", "kafka"}
+	now.Ladders[0].Gates = map[string][]string{"dev>prod": {"impact"}}
+	added, removed := ReferenceChanges(was, now)
+	if !reflect.DeepEqual(added, []MapReference{{KindOffering, "kafka", "environments.prod.offerings"}}) ||
+		!reflect.DeepEqual(removed, []MapReference{{KindPolicy, "readiness", "ladders.web.gates.dev>prod"}}) {
+		t.Fatalf("added %+v removed %+v", added, removed)
+	}
+	if added, removed := ReferenceChanges(was, was); added != nil || removed != nil {
+		t.Fatalf("no change: %+v %+v", added, removed)
+	}
+}

@@ -627,6 +627,15 @@ func (d *Delivery) auditStages(ctx context.Context, namespace string, of deliver
 	return w, nil
 }
 
+// readableStages is every Stage the caller can list: cluster-wide when it
+// may, else those of each namespace it may read (auditStages' walk), so a
+// caller who may not list Stages everywhere reads its own namespaces, never
+// a Forbidden. A namespace it may not read holds no Stage it could act on.
+func (d *Delivery) readableStages(ctx context.Context) ([]delivery.StageObject, error) {
+	w, err := d.auditStages(ctx, "", delivery.ServiceRef{}, false)
+	return w.All, err
+}
+
 // errNameNamespace refuses a walk that cannot find the namespaces to read:
 // the caller names one, and the fleet says where the service's Stages are.
 func errNameNamespace() *refusal.Refusal {
