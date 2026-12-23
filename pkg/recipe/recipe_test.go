@@ -194,3 +194,19 @@ func TestRunFromSkipsDoneSteps(t *testing.T) {
 		}
 	}
 }
+
+func TestParseSchemaNotJSONIsContractInvalid(t *testing.T) {
+	if _, err := Parse(doc(), []byte("{"), nil); !isRefusal(err, refusal.ContractInvalid) {
+		t.Fatalf("%v", err)
+	}
+}
+
+func TestRenderShowsTheDigest(t *testing.T) {
+	p := parse(t, map[string]string{"domain": "a"})
+	p.Digest = "sha256:abc"
+	var out bytes.Buffer
+	p.Render(&out)
+	if !strings.Contains(out.String(), "Digest: sha256:abc\n") {
+		t.Fatal(out.String())
+	}
+}

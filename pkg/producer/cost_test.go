@@ -110,3 +110,27 @@ func TestCostScalarFreeOnlyWhenEveryClassIsZeroAndDated(t *testing.T) {
 		}
 	}
 }
+
+// TestCostMappingEdges: an unknown key is refused, an empty mapping reads
+// as no prices (never as none), a node that cannot be re-encoded is an
+// error and more classes than a binding may hold are refused.
+func TestCostMappingEdges(t *testing.T) {
+	if _, err := ParseBinding([]byte("cost: {price: 3}\n")); err == nil || !strings.Contains(err.Error(), "cost:") {
+		t.Fatalf("unknown key under cost: %v", err)
+	}
+	b := binding(t, "producers: {dev: r@sha256:d}\ncost: {}\n")
+	if b.Cost.None || b.Cost.Classes == nil || len(b.Cost.Classes) != 0 {
+		t.Fatalf("cost: {} read as %+v", b.Cost)
+	}
+	var c Cost
+	if err := c.UnmarshalYAML(&yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{{Kind: yaml.ScalarNode, Value: "k"}, {Kind: yaml.AliasNode, Value: "!"}}}); err == nil {
+		t.Fatal("an alias with no anchor name decoded")
+	}
+	many := Cost{Classes: map[string]ClassPrice{}}
+	for i := range maxBindingEntries + 1 {
+		many.Classes[string(rune('a'+i%26))+string(rune('a'+i/26))] = ClassPrice{Currency: "USD"}
+	}
+	if r, ok := refusal.As(many.valid(nil)); !ok || r.Code != refusal.ContractInvalid || r.Path != "cost.classes" {
+		t.Fatalf("too many classes: %v", r)
+	}
+}
