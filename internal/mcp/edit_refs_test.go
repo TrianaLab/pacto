@@ -1117,3 +1117,40 @@ func TestDuplicateAddedNameRefusesTheAddedEntry(t *testing.T) {
 		t.Fatalf("%v %+v", err, r)
 	}
 }
+
+// TestDuplicateAddedNamesEveryAddedKind: a duplicate name corrects the added
+// entry for every kind pacto_edit adds (configuration, policy, dependency,
+// interface), each at its own input list, and a name no added entry carries
+// keeps the validation refusal.
+func TestDuplicateAddedNamesEveryAddedKind(t *testing.T) {
+	c := &contract.Contract{
+		Configurations: []contract.Configuration{{Name: "cfg"}},
+		Policies:       []contract.Policy{{Name: "pol"}},
+		Dependencies:   []contract.Dependency{{Name: "dep"}},
+		Interfaces:     []contract.Interface{{Name: "api"}, {Name: "api-2"}},
+	}
+	in := EditInput{
+		AddConfigurationRefs: []ConfigurationRefInput{{Name: "cfg"}},
+		AddPolicyRefs:        []PolicyRefInput{{Name: "x"}, {Name: "pol"}},
+		AddDependencies:      []DependencyInput{{Name: "dep"}},
+		AddInterfaces:        []InterfaceInput{{Name: "api"}},
+	}
+	dup := func(code, kind, name string) error {
+		return refusal.New(refusal.ContractInvalid, "x", fmt.Sprintf("edited contract fails validation: %s: %s name %q is already declared", code, kind, name))
+	}
+	for _, tc := range []struct{ code, kind, name, path, closest string }{
+		{"DUPLICATE_CONFIGURATION_NAME", "configuration", "cfg", "add_configuration_refs[0].name", "cfg-2"},
+		{"DUPLICATE_POLICY_NAME", "policy", "pol", "add_policy_refs[1].name", "pol-2"},
+		{"DUPLICATE_DEPENDENCY_NAME", "dependency", "dep", "add_dependencies[0].name", "dep-2"},
+		{"DUPLICATE_INTERFACE_NAME", "interface", "api", "add_interfaces[0].name", "api-3"},
+	} {
+		r, ok := refusal.As(duplicateAdded(dup(tc.code, tc.kind, tc.name), in, c))
+		if !ok || r.Code != refusal.ArgumentInvalid || r.Path != tc.path || r.Closest != tc.closest {
+			t.Errorf("%s: %+v", tc.code, r)
+		}
+	}
+	orig := dup("DUPLICATE_DEPENDENCY_NAME", "dependency", "other")
+	if got := duplicateAdded(orig, in, c); got != orig {
+		t.Fatalf("a name no added entry carries: %v", got)
+	}
+}

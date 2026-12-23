@@ -7,7 +7,7 @@
   import { lbxSel, withQ, pathOf } from '../../kit/kit.ts';
   import { scope, showCur, LENS_SHOW } from '../../kit/scope.ts';
   import { nav } from '../../ui.svelte.ts';
-  import { teamKey } from '../../data/api/identity.ts';
+  import { teamKey } from '../../data/facts.ts';
   import { LENSES } from '../../kit/LensBanner.svelte';
   // row: on its own row (Home); false in a page header row, as showMount puts it on Delivery and Metrics
   let { teams, row = true }: { teams: string[]; row?: boolean } = $props();

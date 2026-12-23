@@ -4,6 +4,8 @@
 import { pendingOf, pendingAll, pendingSaid, type Pending } from './write.ts';
 import { read as readDraft, type DraftRec } from './draftStore.ts';
 export { complianceTally, tallySaid, type Tally } from './verdict.ts';
+// ── owner (RC56) ── the one key a team name reads as, so a Showing chip, an owner line and the palette name one team alike
+export { teamKey } from './api/identity.ts';
 
 // ── pending operations (RC03, RC51) ── what waits on an object, from the one write path's registry (data/write.ts): a
 // change sent and not read back yet, or one that waits for a person. Reactive in a view.

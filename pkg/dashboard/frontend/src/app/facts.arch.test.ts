@@ -19,11 +19,12 @@ const all = files(APP).map((f) => [relative(APP, f), readFileSync(f, 'utf8')] as
 
 type Rule = 'raw' | 'perm' | 'draft' | 'tally';
 const PERM = ['canChange', 'viewOnly', 'decide', 'access', 'changeBlocked', 'ownerOfKind', 'accessOf', 'typeAccess'];
-const imports = (s: string) => [...s.matchAll(/import\s+(?:type\s+)?\{([^}]*)\}\s+from\s+'([^']+)'/g)].map((m) => ({ names: m[1].split(',').map((x) => x.trim().replace(/^type\s+/, '').split(/\s+as\s+/)[0]), from: m[2] }));
+// a type-only import is erased at build time, so it reads nothing: it never counts as reading the raw client
+const imports = (s: string) => [...s.matchAll(/import\s+(type\s+)?\{([^}]*)\}\s+from\s+'([^']+)'/g)].map((m) => ({ typeOnly: !!m[1], names: m[2].split(',').map((x) => x.trim().replace(/^type\s+/, '').split(/\s+as\s+/)[0]), from: m[3] }));
 export function offends(f: string, s: string): Rule[] {
   const out: Rule[] = [];
   const im = imports(s);
-  if (im.some((i) => /(^|\/)data\/api\/|(^|\/)api\/[A-Za-z]+\.ts$/.test(i.from) && !/\/kit\//.test(i.from) || /(^|\/)lib\/api(\.ts)?$/.test(i.from)) || /(^|[^.\w])fetch\(/.test(s.replace(/\/\/.*$/gm, ''))) out.push('raw');
+  if (im.some((i) => !i.typeOnly && /(^|\/)data\/api\/|(^|\/)api\/[A-Za-z]+\.ts$/.test(i.from) && !/\/kit\//.test(i.from) || /(^|\/)lib\/api(\.ts)?$/.test(i.from)) || /(^|[^.\w])fetch\(/.test(s.replace(/\/\/.*$/gm, ''))) out.push('raw');
   if (f !== 'kit/acting.ts' && im.some((i) => /lib\/session/.test(i.from) && i.names.some((n) => PERM.includes(n)))) out.push('perm');
   if (/(localStorage|sessionStorage)\.(get|set|remove)Item\([^)]*draft/i.test(s) || (/(localStorage|sessionStorage)\.setItem\(/.test(s) && /const \w+ = '[^']*draft[^']*';/i.test(s))) out.push('draft');
   if (/'finding'\)\}\s*fail/.test(s)) out.push('tally');
@@ -50,6 +51,7 @@ describe('the facts layer: one selector per fact (lane sources, round 5)', () =>
   it('the detector catches each class (seeded cases)', () => {
     expect(offends('views/x/A.svelte', "import { readX } from '../../data/api/entity.ts';")).toContain('raw');
     expect(offends('views/x/A.svelte', "import { api } from '../../lib/api.ts';")).toContain('raw');
+    expect(offends('views/x/a.ts', "import type { CfDraft } from '../../data/api/arrives.ts';")).not.toContain('raw');
     expect(offends('views/x/A.svelte', "const r = await fetch('/api/x');")).toContain('raw');
     expect(offends('views/x/A.svelte', "import { canChange } from '../../lib/session.svelte.ts';")).toContain('perm');
     expect(offends('kit/acting.ts', "import { canChange } from '../lib/session.svelte.ts';")).not.toContain('perm');
@@ -81,7 +83,6 @@ function ALLOW_LIST(): Record<string, Entry> {
     'kit/OwnerLine.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact; decides a permission itself; reads the one permission selector (kit/acting.ts)', ['raw', 'perm']],
     'kit/PendingDrafts.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'kit/SetupPanel.svelte': ['flows', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
-    'kit/Timeline.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'kit/TimelineFilters.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'kit/TodoRail.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'kit/WhoCan.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact; decides a permission itself; reads the one permission selector (kit/acting.ts)', ['raw', 'perm']],
@@ -100,7 +101,6 @@ function ALLOW_LIST(): Record<string, Entry> {
     'views/arrives/AvailEdit.svelte': ['builder', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/arrives/BuildAdvanced.svelte': ['builder', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/arrives/BuildCatalog.svelte': ['builder', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
-    'views/arrives/BuildGoldenPage.svelte': ['builder', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/arrives/BuildOfferPage.svelte': ['builder', 'reads the raw client; moves onto the data/ selector of its fact; decides a permission itself; reads the one permission selector (kit/acting.ts)', ['raw', 'perm']],
     'views/arrives/BuildPath.svelte': ['flows', 'reads the raw client; moves onto the data/ selector of its fact; decides a permission itself; reads the one permission selector (kit/acting.ts)', ['raw', 'perm']],
     'views/arrives/Bundled.svelte': ['builder', 'reads the raw client; moves onto the data/ selector of its fact; decides a permission itself; reads the one permission selector (kit/acting.ts)', ['raw', 'perm']],
@@ -112,9 +112,8 @@ function ALLOW_LIST(): Record<string, Entry> {
     'views/arrives/CreateMenu.svelte': ['builder', 'decides a permission itself; reads the one permission selector (kit/acting.ts)', ['perm']],
     'views/arrives/ExceptionForm.svelte': ['flows', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/arrives/ImplEdit.svelte': ['builder', 'reads the raw client; moves onto the data/ selector of its fact; decides a permission itself; reads the one permission selector (kit/acting.ts)', ['raw', 'perm']],
-    'views/arrives/ImportCanonical.svelte': ['flows', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/arrives/ImportCatalog.svelte': ['builder', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
-    'views/arrives/MapReview.svelte': ['builder', 'reads the raw client; moves onto the data/ selector of its fact; decides a permission itself; reads the one permission selector (kit/acting.ts)', ['raw', 'perm']],
+    'views/arrives/MapReview.svelte': ['builder', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/arrives/OpsCard.svelte': ['builder', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/arrives/ServiceBuilder.svelte': ['builder', 'reads the raw client; moves onto the data/ selector of its fact; decides a permission itself; reads the one permission selector (kit/acting.ts)', ['raw', 'perm']],
     'views/arrives/ShareCatalog.svelte': ['builder', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
@@ -131,7 +130,6 @@ function ALLOW_LIST(): Record<string, Entry> {
     'views/changes/DrawStrip.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/changes/HistorySection.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/changes/PortLines.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
-    'views/changes/Versions.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/changes/ViewChanges.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/changes/ViewCheckChange.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/changes/ViewExtChanges.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
@@ -139,27 +137,13 @@ function ALLOW_LIST(): Record<string, Entry> {
     'views/changes/changes.ts': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/delivery/DlvDecision.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/delivery/DlvHistoryView.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
-    'views/delivery/DlvItem.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/delivery/DlvNow.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/delivery/DlvPublished.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
-    'views/delivery/EnvChip.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/delivery/EnvCreate.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
-    'views/delivery/EnvDots.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
-    'views/delivery/EnvGrid.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/delivery/EnvPanel.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact; decides a permission itself; reads the one permission selector (kit/acting.ts)', ['raw', 'perm']],
-    'views/delivery/GateBtn.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/delivery/GateDialog.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact; decides a permission itself; reads the one permission selector (kit/acting.ts)', ['raw', 'perm']],
     'views/delivery/GateRule.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
-    'views/delivery/LadLine.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/delivery/LadderPanel.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact; decides a permission itself; reads the one permission selector (kit/acting.ts)', ['raw', 'perm']],
-    'views/delivery/LgMap.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
-    'views/delivery/LgNode.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
-    'views/delivery/LmCard.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
-    'views/delivery/LmMap.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
-    'views/delivery/LmNode.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
-    'views/delivery/LmSide.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
-    'views/delivery/TokChip.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
-    'views/delivery/TokDialog.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/delivery/ViewDelivery.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/delivery/ViewStage.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact; decides a permission itself; reads the one permission selector (kit/acting.ts)', ['raw', 'perm']],
     'views/delivery/delivery.ts': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
@@ -173,16 +157,12 @@ function ALLOW_LIST(): Record<string, Entry> {
     'views/entity/TeamCard.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/entity/ViewCluster.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/entity/ViewContract.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
-    'views/entity/ViewContributed.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/entity/ViewDataBox.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact; decides a permission itself; reads the one permission selector (kit/acting.ts)', ['raw', 'perm']],
-    'views/entity/ViewDomain.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
-    'views/entity/ViewExternal.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/entity/ViewInferred.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/entity/ViewOwner.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/entity/ViewPerson.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/entity/ViewService.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact; decides a permission itself; reads the one permission selector (kit/acting.ts)', ['raw', 'perm']],
     'views/entity/ViewTarget.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
-    'views/entity/Wins.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/entity/data.ts': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/entity/entity.ts': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/entity/offline.ts': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
@@ -193,16 +173,12 @@ function ALLOW_LIST(): Record<string, Entry> {
     'views/home/RenderBelow.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/home/RenderDrill.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/home/RenderOvLead.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
-    'views/home/SecLens.svelte': ['shell', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/home/ViewHome.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/home/cause.ts': ['shell', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/home/index.ts': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/offerings/Impl.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/offerings/PubChip.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
-    'views/offerings/Shape.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
-    'views/offerings/ViewChooser.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/offerings/ViewGoldenPath.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact; decides a permission itself; reads the one permission selector (kit/acting.ts)', ['raw', 'perm']],
-    'views/offerings/ViewMyRequests.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/offerings/ViewOffering.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact; decides a permission itself; reads the one permission selector (kit/acting.ts)', ['raw', 'perm']],
     'views/offerings/ViewOfferings.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/offerings/ViewRequestResult.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
@@ -221,7 +197,6 @@ function ALLOW_LIST(): Record<string, Entry> {
     'views/ops/ViewConnect.svelte': ['flows', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/ops/ViewMetrics.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/ops/ViewRuns.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
-    'views/ops/ViewSource.svelte': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/ops/area.ts': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/ops/ops.ts': ['sources', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
   };

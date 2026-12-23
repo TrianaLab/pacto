@@ -1,6 +1,7 @@
 package dashboard
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"testing"
@@ -72,4 +73,33 @@ func backupsFixture(t *testing.T) (*fleet.Query, *signingDelivery) {
 	return q, &signingDelivery{fakeDelivery: &fakeDelivery{}, facts: delivery.Day2Facts{Runs: []delivery.Backup{
 		{Name: "orders-db-1", Kind: "Backup.postgresql.cnpg.io", Taken: "2026-12-14T02:00:00Z", Failed: "WAL archive unreachable"},
 		{Name: "orders-db-0", Kind: "Backup.postgresql.cnpg.io", Taken: "2026-12-13T02:00:00Z"}}}}
+}
+
+// TestStageNamespaceReadsTheStageThatDeliversTheBox: a box a Stage delivers
+// reads its namespace from that Stage (R5-17), and every read that cannot
+// answer (no environment, no delivery, a failed list, no matching Stage)
+// reads as no namespace.
+func TestStageNamespaceReadsTheStageThatDeliversTheBox(t *testing.T) {
+	ctx := context.Background()
+	f := &fakeDelivery{stages: []delivery.StageObject{stage("dev", "orders-dev", "other", delivery.StageStatus{}), stage("prod", "orders", "orders", delivery.StageStatus{})}}
+	srv := func(installed bool) *Server {
+		return NewServer(Options{DeliveryInstalled: func(context.Context) (bool, error) { return installed, nil },
+			Delivery: func(*http.Request) (DeliveryAPI, error) { return f, nil }})
+	}
+	if got := srv(true).stageNamespace(ctx, "shop/orders", "prod"); got != "prod" {
+		t.Fatalf("delivered box: %q", got)
+	}
+	for name, got := range map[string]string{
+		"no environment":    srv(true).stageNamespace(ctx, "orders", ""),
+		"no delivery":       srv(false).stageNamespace(ctx, "orders", "prod"),
+		"no Stage delivers": srv(true).stageNamespace(ctx, "orders", "dev"),
+	} {
+		if got != "" {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+	f.listErr = errors.New("down")
+	if got := srv(true).stageNamespace(ctx, "orders", "prod"); got != "" {
+		t.Fatalf("failed list: %q", got)
+	}
 }

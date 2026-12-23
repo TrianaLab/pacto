@@ -333,7 +333,7 @@ crud:
       api: block-publish
       mcp: pacto_block_publish
       cli: block publish
-      dashboard: {route: "#/build/new?goal=offer&step=1", file: views/arrives/CfView.svelte, marker: "flow.publish()"}
+      dashboard: {route: "#/build/new?goal=offer&step=1", file: views/arrives/CfView.svelte, marker: "<ChangeFlow {flow} kind={kind}"}
       journey: "e2e-functional/journeys/invariants.spec.ts: an offering walked to Publish ends published by digest"
     read:
       api: fleet-entity-detail
@@ -546,7 +546,7 @@ crud:
       api: block-publish
       mcp: pacto_block_publish
       cli: block publish
-      dashboard: {route: "#/settings", file: views/arrives/ViewSettings.svelte, marker: "send('blockPublish', { kind: 'settings'"}
+      dashboard: {route: "#/settings", file: views/arrives/ViewSettings.svelte, marker: '<ChangeFlow flow={setFlow} kind="settings"'}
       journey: "e2e-functional/journeys/platform.spec.ts: [UC-SETTINGS] happy: settings show the installation and edit a value"
     read:
       api: block-get
@@ -558,7 +558,7 @@ crud:
       api: block-publish
       mcp: pacto_block_publish
       cli: block publish
-      dashboard: {route: "#/settings", file: views/arrives/ViewSettings.svelte, marker: "send('blockPublish', { kind: 'settings'"}
+      dashboard: {route: "#/settings", file: views/arrives/ViewSettings.svelte, marker: '<ChangeFlow flow={setFlow} kind="settings"'}
       journey: "e2e-functional/journeys/platform.spec.ts: [UC-SETTINGS] happy: settings show the installation and edit a value"
     delete:
       api: block-plan
@@ -605,7 +605,7 @@ crud:
       api: block-publish
       mcp: pacto_block_publish
       cli: block publish
-      dashboard: {route: "#/sources?connect=1", file: views/ops/ViewConnect.svelte, marker: "send('blockPublish'"}
+      dashboard: {route: "#/sources?connect=1", file: views/ops/ViewConnect.svelte, marker: '<ChangeFlow {flow} kind="source"'}
       journey: "e2e-functional/journeys/audit.spec.ts: [UC-CONNECT-SOURCE] happy: connecting Argo CD reaches an enabled Publish"
     read:
       api: get-sources
