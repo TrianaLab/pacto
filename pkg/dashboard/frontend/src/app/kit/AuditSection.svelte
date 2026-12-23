@@ -29,9 +29,15 @@
   const hid = $derived('audm-' + ref.replace(/[^A-Za-z0-9_-]+/g, '-'));
   // Open in Audit log is the drill of the one pattern: the log opens on this filter and offers the way back here
   const href = $derived(drill(withQ('#/audit', { obj: objs.join(','), q: match, env }), { label }));
+  // R5-17 (RC51): what waits on this object (sent and not read back yet, or waiting for a person) heads its section with
+  // pending wording until its record lands in the log, from the one write path's registry
+  import { pendingOps, pendingSaid } from '../data/facts.ts';
+  import { auditKeys } from '../data/auditKeys.ts';
+  const waiting = $derived([...new Map(auditKeys(ref).flatMap((k) => pendingOps(k)).map((p) => [p.id, p])).values()]);
 </script>
 
 {#snippet body()}
+  {#if waiting.length}<ul class="rows aud-pending" aria-label="Not in the log yet">{#each waiting as p (p.id)}<li data-aud-pending={p.op}><span class="tag">pending</span> <span class="more">{pendingSaid(p)}</span></li>{/each}</ul>{/if}
   {#if page === undefined}<p class="more">Reading the Audit log…</p>
   {:else if page === null}<p class="more">Pacto could not read the Audit log, so events about {label} are unknown.</p>
   {:else if L.length}<Timeline events={L} mini {home} label="Events about {label}" />

@@ -11,9 +11,10 @@ import { opBlocked } from '../../data/api/databox.ts';
 import { ui, closeDialog } from '../../ui.svelte.ts';
 import { api } from '../../../lib/api.ts';
 import { forget } from '../../data/core.ts';
+import { resetPending } from '../../data/write.ts';
 
 const apps: ReturnType<typeof mount>[] = [];
-afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); session.caller = null; ui.dialog = null; ui.act = null; document.body.innerHTML = ''; forget(); vi.restoreAllMocks(); vi.useRealTimers(); });
+afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); session.caller = null; ui.dialog = null; ui.act = null; document.body.innerHTML = ''; forget(); vi.restoreAllMocks(); vi.useRealTimers(); resetPending(); });
 // a proposal takes the acting kit's undo window (cold test 13 B1): it is sent at once and the server holds it
 const windowEnds = async (propose: { mock: { calls: unknown[] } }) => { expect(propose.mock.calls.length, 'sent at once: the server holds it for the undo window').toBe(1); for (let i = 0; i < 6; i++) await settle(); };
 // the one write path (data/write.ts) reads the operation record back before done: the record answers at once here
@@ -378,12 +379,13 @@ describe('the Operations row follows the Stage', () => {
 });
 
 describe('backupLabel', () => {
+  // R5-32 (RC34): the absolute 24 h time as the runs list writes it, with how long ago beside it
   it("names a backup as the Snapshot options do", () => {
     const now = new Date(2026, 11, 6, 9, 0);
-    expect(backupLabel({ name: 'p-data-0600', kind: 'VolumeSnapshot', taken: new Date(2026, 11, 6, 6, 0).toISOString() }, now)).toBe('today 06:00 (volume snapshot)');
-    expect(backupLabel({ name: 'p-daily', kind: 'Backup.velero.io', taken: new Date(2026, 11, 5, 6, 0).toISOString() }, now)).toBe('yesterday 06:00 (objects backup)');
-    expect(backupLabel({ name: 'p-base', kind: 'Backup.postgresql.cnpg.io', taken: new Date(2026, 11, 3, 6, 0).toISOString() }, now)).toBe('3 days ago 06:00 (database backup)');
-    expect(backupLabel({ name: 'p-base', kind: 'Backup.postgresql.cnpg.io', taken: new Date(2026, 11, 3, 6, 0).toISOString() }, now, 'prod'), 'cold test 17 M5: when and where').toBe('3 days ago 06:00 in prod (database backup)');
+    expect(backupLabel({ name: 'p-data-0600', kind: 'VolumeSnapshot', taken: new Date(2026, 11, 6, 6, 0).toISOString() }, now)).toBe('2026-12-06 06:00, today (volume snapshot)');
+    expect(backupLabel({ name: 'p-daily', kind: 'Backup.velero.io', taken: new Date(2026, 11, 5, 6, 0).toISOString() }, now)).toBe('2026-12-05 06:00, yesterday (objects backup)');
+    expect(backupLabel({ name: 'p-base', kind: 'Backup.postgresql.cnpg.io', taken: new Date(2026, 11, 3, 6, 0).toISOString() }, now)).toBe('2026-12-03 06:00, 3 days ago (database backup)');
+    expect(backupLabel({ name: 'p-base', kind: 'Backup.postgresql.cnpg.io', taken: new Date(2026, 11, 3, 6, 0).toISOString() }, now, 'prod'), 'cold test 17 M5: when and where').toBe('2026-12-03 06:00, 3 days ago in prod (database backup)');
     expect(backupLabel({ name: 'x', kind: 'Other' }, now)).toBe('(backup)');
   });
 });

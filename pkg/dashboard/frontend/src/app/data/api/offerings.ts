@@ -59,7 +59,7 @@ export function offeringCounts(c: Pick<Catalog, 'offerings' | 'offTotal' | 'req'
 }
 // (here: the page draws the Not available to you fold; cold test 17 M9: Build > The catalog named a section it lacks, so
 // elsewhere the sentence says where that section is)
-export const offeringCountSaid = (n: { all: number; mine: number }, here = true) =>
+export const offeringCountSaid = (n: { all: number; mine: number }, here = true) => !n.all ? 'The platform offers nothing to add to a service yet.' :
   `You can add ${n.mine === n.all ? (n.all === 1 ? 'it' : `all ${n.all}`) : `${n.mine} of the ${n.all}`} offering${n.all === 1 ? '' : 's'} the platform offers to your services${n.mine < n.all ? `; the rest are under Not available to you${here ? '' : ' on Offerings'}` : ''}.`;
 // cold test 15 C14: what an adapter change moves, counted: "64 services move, in test and prod"; a count Pacto did not read
 // never shows
@@ -254,9 +254,11 @@ export const offeringOwner = (o: Pick<Off, 'owner' | 'prov'>): string => (o.prov
 export const offeringDecides = (o: Pick<Off, 'owner' | 'prov'>): string => (o.owner && o.prov !== 'inferred' ? '' : 'the platform team owns the catalog until one owner is agreed');
 export const teamOf = (o: Pick<Off, 'owner' | 'owners'>) => (o.owners?.length ? `teams ${andList(o.owners)}` : `team ${o.owner || PLATFORM}`);
 export async function requestStatus(name: string, svc: string): Promise<RequestStatus | null> {
-  const o = await offering(name).catch(() => null);
+  // R5-13 (RC60): only an answer that names no such offering is "not found" (null); a read that failed throws, so the page
+  // says it could not load and offers Try again instead of "may have been removed"
+  const o = await offering(name);
   if (!o) return null;
-  const d = await Promise.resolve().then(() => api.fleetEntityDetail('offering', o.key)).catch(() => null);
+  const d = await Promise.resolve().then(() => api.fleetEntityDetail('offering', o.key)).catch((e: { status?: number }) => { if (e?.status === 404) return null; throw e; });
   if (d?.entity.kind !== 'offering') return null;
   const use = ((d as OfferingEntityDetail).offering.consumers?.items ?? []).filter((u) => u.consumer.label === svc);
   return { uses: use.length > 0, provisioning: use.flatMap((u) => u.provisioning ?? []), owner: teamOf(o) };
@@ -446,6 +448,8 @@ export { requestHref } from '../../router.ts';
 export function usedByText(o: Pick<Off, 'consumers' | 'hidden' | 'cs'>, mine: ReadonlySet<string> | null): string {
   const m = mine && o.cs && o.cs.length >= o.consumers ? o.cs.filter((c) => mine.has(c.n)).length : 0;
   // 'all yours' when every user is the reader's, never '1 yours' (copy-lint plural)
+  // R5-39: the one usage sentence: nobody using it reads the same on every surface, never "Used by 0"
+  if (!o.consumers && !o.hidden) return 'Nobody uses it yet';
   return `Used by ${fmt(o.consumers)}${m ? (m === o.consumers ? ' (all yours)' : ` (${fmt(m)} of them yours)`) : ''}${o.hidden ? `, ${fmt(o.hidden)} more you cannot see` : ''}`;
 }
 // The services of your teams, by name, for Used by's yours: null when Pacto could not read them (nothing is counted).

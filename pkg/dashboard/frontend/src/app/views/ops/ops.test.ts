@@ -92,12 +92,20 @@ describe('Metrics', () => {
   });
 
   it('shows no cost figure on the Cost lens when no OpenCost source answers: unknown, never zero', () => {
-    app = mount(ViewMetrics, { target: document.body, props: { stats: null, cost: null, route: at('#/metrics?lens=cost') } });
+    app = mount(ViewMetrics, { target: document.body, props: { stats: null, cost: { sources: [] } as never, route: at('#/metrics?lens=cost') } });
     flushSync();
     const t = document.querySelector('#app, body')!.textContent!;
     expect(document.querySelector('.empty b')?.textContent).toBe('Cost is unknown');
     expect(t).not.toMatch(/[$€£]\s?\d|\d\s?(USD|EUR)|arrives with/);
     expect(document.querySelector('.kpis')).toBeNull();
+  });
+
+  // R5-13 (RC60): a cost read that failed says could not load with Try again, never "reads no OpenCost source"
+  it('says a failed cost read failed, with Try again', () => {
+    app = mount(ViewMetrics, { target: document.body, props: { stats: null, cost: null, route: at('#/metrics?lens=cost') } });
+    flushSync();
+    expect(document.querySelector('[data-cost-failed]')?.textContent).toMatch(/could not read the cost.*Try again/);
+    expect(document.body.textContent).not.toMatch(/reads no OpenCost source/);
   });
 
   // metrics-09: the lens draws the sources' spend, one group per currency, never one sum across currencies

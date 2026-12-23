@@ -35,7 +35,7 @@ describe('Waiting (U01: every load has a time bound)', () => {
     w.__pactoLoad = { got: 12 * 1048576, total: 30 * 1048576 }; dispatchEvent(new Event('pacto:load-progress')); flushSync();
     expect(document.querySelector('[data-waiting-load]')?.textContent).toBe('(12.0 of 30.0 MB downloaded)');
     w.__pactoLoad = { got: 30 * 1048576, total: 30 * 1048576, done: true }; dispatchEvent(new Event('pacto:load-progress')); flushSync();
-    expect(document.querySelector('[data-waiting-load]')?.textContent).toContain('engine downloaded');
+    expect(document.querySelector('[data-waiting-load]')?.textContent).toMatch(/engine of [0-9.]+ MB downloaded, starting it/);
     delete w.__pactoLoad;
   });
   it('drops the scale from the query and the hash', () => {

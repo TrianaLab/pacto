@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { resetPending } from './write.ts';
 import { api } from '../../lib/api.ts';
 import { createBlockFlow } from './blockFlow.svelte.ts';
 import { freshSignIn, publishSigned } from './freshSignIn.ts';
@@ -14,7 +15,7 @@ function host(ok: boolean) {
 }
 
 describe('every publish asks for a fresh sign-in (M10)', () => {
-  beforeEach(() => { sessionStorage.clear(); delete (window as W).__pactoSignIn; });
+  beforeEach(() => { localStorage.removeItem('pacto.pending'); resetPending(); sessionStorage.clear(); delete (window as W).__pactoSignIn; });
   afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
   it('a block publish sends nothing until the person signs in again, and nothing at all when they cancel', async () => {

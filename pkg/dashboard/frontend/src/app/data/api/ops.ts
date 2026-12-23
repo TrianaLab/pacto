@@ -117,7 +117,17 @@ export const verifyAudit = (e: AuditEvent) => api.auditVerify({ registry: e.regi
 // RC34): the server writes UTC, and a file read beside the page would disagree by the reader's offset. A zero time
 // (0001-01-01, a dangling referrer's) stays as it is; verify parses either form.
 export const localTimes = (text: string) => text.replace(/\b(?!0001-)\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z\b/g, (t) => isoStamp(t));
-export const exportAudit = async (query: AuditQuery, format: 'ndjson' | 'csv') => { const r = await api.auditExport(query, format); return { ...r, text: localTimes(r.text) }; };
+// R5-07 (RC12): the count a toast says is the rows of the file it says it wrote, counted from that file (a header the
+// transport drops read 0 beside a file of 1,034 rows): NDJSON one record per non-empty line, CSV one per line ending
+// outside quotes, less its header
+export function fileRows(text: string, format: 'ndjson' | 'csv'): number {
+  if (format === 'ndjson') return text.split('\n').filter((l) => l.trim()).length;
+  let n = 0, q = false, any = false;
+  for (const ch of text) { if (ch === '"') q = !q; else if (ch === '\n' && !q) { if (any) n++; any = false; continue; } if (ch !== '\r') any = true; }
+  if (any) n++;
+  return Math.max(0, n - 1);
+}
+export const exportAudit = async (query: AuditQuery, format: 'ndjson' | 'csv') => { const r = await api.auditExport(query, format); const text = localTimes(r.text); return { text, rows: fileRows(text, format) }; };
 
 // The Cost lens: actual spend by one dimension (fleet-cost), one figure per currency, never summed across currencies.
 export type Cost = S['Fleet.CostResult'];
@@ -222,4 +232,8 @@ export { DAY2, ON_BOX, stageOps, stageStateOf, stageRelease, opApplies, type Sta
 import { DAY2, ON_BOX } from '../stageOps.ts';
 // The Stage's operations in words, for a surface that points at the Stage (the environment panel): never a promise of one
 // no Stage has
-export const STAGE_OPS_SAID = ((ls: string[]) => `${ls.slice(0, -1).join(', ')} or ${ls.at(-1)}`)(DAY2.filter(([id]) => !ON_BOX.includes(id) && id !== 'resume' && id !== 'break-glass').map(([, l]) => l.toLowerCase()));
+// R5-33 (RC11): the sentence that lists a Stage's operations reads the one list (DAY2) and the one rule's conditions
+// (stageOps): the ones a Stage always offers, then each conditional one with when it applies, so it never promises Roll
+// back on a Stage with nothing to undo
+const STAGE_WHEN: Record<string, string> = { promote: 'promote when a candidate waits', pause: 'freeze', rollback: 'roll back once a change it can undo ran' };
+export const STAGE_OPS_SAID = ((ls: string[]) => `${ls.slice(0, -1).join(', ')}, or ${ls.at(-1)}`)(DAY2.filter(([id]) => !ON_BOX.includes(id) && id !== 'resume' && id !== 'break-glass').map(([id, l]) => STAGE_WHEN[id] ?? l.toLowerCase()));

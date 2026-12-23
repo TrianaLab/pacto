@@ -1382,3 +1382,28 @@ func TestStatsBusiestGroups(t *testing.T) {
 		t.Errorf("a short list is cut: %d", len(few))
 	}
 }
+
+// TestStatsOneServiceEveryFigureIsItsOwn is R5-09 (RC13): one service's
+// answer is its own in every figure, the buckets a chart draws and the lead
+// time groups included, so a tile, the chart's end and the drill's records
+// agree and none falls back to the fleet's.
+func TestStatsOneServiceEveryFigureIsItsOwn(t *testing.T) {
+	srv := statsServer(t, Options{Stats: fixedSet(standardSet())})
+	one, _ := getStatsBody(t, srv, "?window=7d&service=orders")
+	all, _ := getStatsBody(t, srv, "?window=7d")
+	sum := func(b statsBody) int {
+		n := 0
+		for _, bk := range b.Buckets {
+			if bk.Metrics != nil {
+				n += bk.Metrics.Changes
+			}
+		}
+		return n
+	}
+	if one.Totals == nil || sum(one) != one.Totals.Changes {
+		t.Fatalf("orders: buckets sum %d, its totals %+v", sum(one), one.Totals)
+	}
+	if sum(all) == sum(one) {
+		t.Fatalf("the fixture must differ between the fleet and orders: %d", sum(all))
+	}
+}

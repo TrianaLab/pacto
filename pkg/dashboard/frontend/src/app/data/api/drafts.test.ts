@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { resetPending } from '../write.ts';
 import type { BlockDraftList } from '../../../lib/api.ts';
 
 const { plan, publish, withdraw, blockList, blockGet } = vi.hoisted(() => ({ plan: vi.fn(), publish: vi.fn(), withdraw: vi.fn(), blockList: vi.fn(), blockGet: vi.fn() }));
@@ -17,7 +18,7 @@ const list = (o: Partial<BlockDraftList> = {}): BlockDraftList => ({
 });
 
 describe('agent drafts in Needs you', () => {
-  beforeEach(() => { plan.mockReset(); publish.mockReset(); withdraw.mockReset(); blockList.mockReset().mockResolvedValue({ blocks: [] }); blockGet.mockReset(); });
+  beforeEach(() => { localStorage.removeItem('pacto.pending'); resetPending(); plan.mockReset(); publish.mockReset(); withdraw.mockReset(); blockList.mockReset().mockResolvedValue({ blocks: [] }); blockGet.mockReset(); });
 
   it('lists each draft with Review and publish and Withdraw, never applied, and counts what the view hides', () => {
     const [n] = draftNeeds(list({ hidden: 2 }));
@@ -97,6 +98,8 @@ describe('agent drafts in Needs you', () => {
     const sp = (await actions.plan('draft-publish:draft-3'))!;
     const d = await actions.confirm('draft-publish:draft-3');
     expect(JSON.stringify(d)).not.toMatch(/Published/);
+    // the toast path on its own: the same publish asked again while the first waits would be AlreadyWaiting (R5-17)
+    resetPending();
     await actions.plan('draft-publish:draft-3');
     await confirmAct('draft-publish:draft-3', sp);
     expect(ui.toast).not.toMatch(/Published/);

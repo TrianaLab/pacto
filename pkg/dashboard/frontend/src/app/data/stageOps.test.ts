@@ -51,3 +51,15 @@ describe('stageOps: the one Stage operation list (W21 RC11)', () => {
     expect(bad.map((f) => f.slice(root.length))).toEqual([]);
   });
 });
+
+// R5-33 (RC11): the sentence listing a Stage's operations promises no operation the one rule may withhold without saying when
+import { STAGE_OPS_SAID } from './api/ops.ts';
+import { stageOps as ops2 } from './stageOps.ts';
+import { it as itD, expect as exD } from 'vitest';
+itD('names every always-offered operation plainly and each conditional one with its condition', () => {
+  const bare = ops2({ stage: true, frozen: false }).map(([id]) => id);
+  exD(bare).not.toContain('rollback');
+  exD(STAGE_OPS_SAID).toMatch(/roll back once a change it can undo ran/);
+  exD(STAGE_OPS_SAID).toMatch(/promote when a candidate waits/);
+  exD(STAGE_OPS_SAID).toMatch(/restart, scale, rotate secret/);
+});

@@ -32,6 +32,11 @@ const MaxBackupRuns = 20
 // (empty: the one its targets run in).
 type BackupsQuery struct {
 	Service, Configuration, Environment string
+	// StageNamespace is where the service's Stage in Environment delivers it,
+	// as the delivery API names it: the namespace the runs are read in when
+	// the fleet holds no target of the service there yet (a box a Stage
+	// delivers that no snapshot observed; Back up now ran there all the same).
+	StageNamespace string
 }
 
 // BackupsView is what a data box's Backups section reads: the backup policy
@@ -171,6 +176,9 @@ func (q *Query) Backups(ctx context.Context, bq BackupsQuery, read BackupReader,
 		return v, nil
 	}
 	v.Environment, v.Namespace = q.backupTarget(s, bq.Environment)
+	if v.Namespace == "" {
+		v.Namespace = bq.StageNamespace
+	}
 	if v.NotDelivered = q.notDelivered(s, rev, v.Environment, bq.Configuration); v.NotDelivered != nil {
 		return v, nil
 	}

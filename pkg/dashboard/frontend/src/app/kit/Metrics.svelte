@@ -13,7 +13,7 @@
   import { latest } from './resource.svelte.ts';
   import { readObjFigure, readObjLeadTime, type Metric } from '../data/api/ops.ts';
   import { frame } from '../data/frame.svelte.ts';
-  import { metricLabel } from '../data/metrics.ts';
+  import { metricLabel, metricSaid } from '../data/metrics.ts';
   // service: the service the records name; env: one environment (a Stage page passes both); services: a group's services
   // (a team, domain, cluster or offering page counts its own, flow audit C11); label: the object's name; kind: data for a
   // data store, whose figures are its service's changes
@@ -42,5 +42,5 @@
 
 {#if on}<section class="sec met-mini" aria-labelledby={hid} aria-busy={read.value === undefined} data-metrics={service || env || label}>
   <h2 class="h4" id={hid}>Metrics <span class="more">last 90 days</span></h2>
-  <ul class="met-strip">{#each figs as [metric, l], i (metric)}{@const n = read.value?.[i]}<li><a href={href(metric)} data-metric={metric}><b>{n == null ? (read.value === undefined ? '…' : 'Unknown') : shown(metric, n)}</b> <span>{l}{#if metric === 'promotions' && n != null} · about {fmt(Math.round((n / WEEKS) * 10) / 10)} a week{/if}</span></a></li>{/each}</ul>
+  <ul class="met-strip">{#each figs as [metric, l], i (metric)}{@const n = read.value?.[i]}<li><a href={href(metric)} data-metric={metric}><b>{n == null ? (read.value === undefined ? '…' : 'Unknown') : shown(metric, n)}</b> <span>{n == null ? l : metricSaid(metric!, n, true)}{#if metric === 'promotions' && n != null} · about {fmt(Math.round((n / WEEKS) * 10) / 10)} a week{/if}</span></a></li>{/each}</ul>
 </section>{/if}

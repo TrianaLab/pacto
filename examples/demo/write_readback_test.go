@@ -36,7 +36,7 @@ var writeReadBack = map[string]struct{ read, proof string }{
 	"block-publish-set":           {"blockList", "TestDemoWritesReadBack"},
 	"block-preview":               {"blockPreviewState", "TestDemoPreview"},
 	"block-preview-discard":       {"blockList", "TestDemoPreview"},
-	"block-preview-extend":        {"blockList", "TestDemoPreview"},
+	"block-preview-extend":        {"blockPreviewState", "TestDemoPreview"},
 	"delivery-propose":            {"deliveryOperation, fleetBackups", "TestDemoSubmittedRestoreStaysOnItsDataPage"},
 	"delivery-decide":             {"deliveryOperation, audit", "TestDemoApprovalSigners"},
 	"delivery-cancel":             {"deliveryOperation", "TestDemoPeopleDecideWhatSomeoneElseAsked"},
@@ -159,6 +159,15 @@ func readbackPublish(r readback) {
 	r.send("/api/block/publish", dashboard.BlockPublishInput{BlockChangeInput: in, IntentDigest: p.IntentDigest}, &pub)
 	if !r.listed("offering", "queue", pub.Ref) {
 		r.t.Errorf("published %s: the block list does not show it", pub.Ref)
+	}
+	// R5-01 (RC03): the catalog, Offerings and the offering's page read the fleet, so a published offering shows there
+	// too (or, published as a draft, the fleet answers nothing yet and the dashboard lists it as pending)
+	if !pub.Draft {
+		var l struct{ Entities []struct{ Label string } }
+		getJSON(r.t, r.h, "/api/fleet/entities?kinds=offering&limit=500", &l)
+		if !slices.ContainsFunc(l.Entities, func(e struct{ Label string }) bool { return e.Label == "queue" }) {
+			r.t.Errorf("published %s: the fleet's offerings (Offerings, the catalog, its page) do not list it", pub.Ref)
+		}
 	}
 }
 

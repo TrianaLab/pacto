@@ -115,3 +115,20 @@ itR418('every delivery operation type reads as a verb', () => {
   exR418(types.length).toBeGreaterThan(15);
   for (const t of types) exR418(aw418(t), t).not.toBe(t);
 });
+
+// R5-16 (RC33): a referrer is drawn under the chain of the artifact it refers to, never under another object that shares
+// its repository
+import { chainObjs } from './audit.ts';
+import { it as itC, expect as exC } from 'vitest';
+itC('groups each referrer under its subject\'s object', () => {
+  const ev = (o: Partial<import('./audit.ts').AuditEvent>) => ({ registry: 'r', repository: 'story/approvals', kind: 'k', time: '2026-01-01T00:00:00Z', digest: '', verdict: 'verified', ...o }) as never;
+  const objs = chainObjs([
+    ev({ digest: 'sha256:a', object: 'billing-cycles', time: '2026-01-01T00:00:01Z' }),
+    ev({ digest: 'sha256:b', object: 'clickstream-collector', time: '2026-01-01T00:00:02Z' }),
+    ev({ digest: 'sha256:c', subject: 'sha256:b', object: '', time: '2026-01-01T00:00:03Z' }),
+    ev({ digest: 'sha256:d', subject: 'sha256:a', object: '', time: '2026-01-01T00:00:04Z' }),
+  ]);
+  const of = (n: string) => objs.find((o) => o.name === n)!;
+  exC(of('billing-cycles').refs.map((e) => e.digest)).toEqual(['sha256:d']);
+  exC(of('clickstream-collector').refs.map((e) => e.digest)).toEqual(['sha256:c']);
+});

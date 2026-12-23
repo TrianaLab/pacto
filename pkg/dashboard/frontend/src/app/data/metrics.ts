@@ -24,3 +24,5 @@ export const METRIC: Record<NonNullable<Metric>, MetricDef> = {
 };
 // the label a tile or a strip shows: the metric's one name ('typical lead time' is its median)
 export const metricLabel = (m: NonNullable<Metric>, typical = false) => (METRIC[m].duration && typical ? `typical ${METRIC[m].name}` : METRIC[m].name);
+// R5-39: the label beside a count agrees with it: 1 promotion, 1 change checked, never "1 promotions"
+export const metricSaid = (m: NonNullable<Metric>, n: number | null | undefined, typical = false) => { const l = metricLabel(m, typical); return n === 1 ? l.replace(`${METRIC[m].unit}s`, METRIC[m].unit) : l; };

@@ -477,3 +477,14 @@ itW('whoApprovesSaid names a person gate on the way in, and nothing without one'
   exW(whoApprovesSaid([{ gate: 'person', label: 'Approval', tri: "Can't tell", state: 'holding', text: '', wait: true } as never], 'prod')).toMatch(/^The Approval gate on the way into prod still asks a person/);
   exW(whoApprovesSaid([{ gate: 'readiness', label: 'Readiness', tri: 'OK', state: 'pass', text: '' } as never], 'prod')).toBe('');
 });
+
+// R5-08 (RC65): the four-state tally never sums Can't tell into failing or OK
+import { complianceTally, tallySaid } from './verdict.ts';
+import { it as itT, expect as exT } from 'vitest';
+itT('the tally keeps problems, warnings, can\'t tell and OK apart', () => {
+  const items = [{ severity: 'error', category: 'compliance' }, { severity: 'error', category: 'range' }, { severity: 'warning', category: 'readiness' },
+    ...Array.from({ length: 6 }, () => ({ severity: 'error', category: 'unknown' })), { severity: 'info', category: 'compliance' }] as never[];
+  const t = complianceTally(items);
+  exT(t).toEqual({ err: 2, warn: 1, unknown: 6, ok: 1 });
+  exT(tallySaid(t)).toBe("2 problems, 1 warning, 6 Pacto can't tell, 1 OK");
+});

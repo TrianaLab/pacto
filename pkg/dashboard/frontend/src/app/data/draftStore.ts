@@ -41,6 +41,8 @@ export function open<T>(kind: string, name: string, now: { rev: string; value: T
 // asked: an ask holds the draft as it is now; it stays the draft the next edit and ask build on, with nothing unsaved
 export function asked(kind: string, name: string): void { const r = read(kind, name); if (r) put({ ...r, asked: r.value }, kind, name); }
 export function clear(kind: string, name: string): void { put(null, kind, name); }
+// restore: a removed draft put back whole (the Undo of removeDraft, data/facts.ts)
+export function restore<T>(r: DraftRec<T>): void { put(r, r.kind, r.name); }
 // unsaved: the edits not yet asked, as diff names them, each once: the draft against the ask, else against the base
 export function unsaved<T>(kind: string, name: string, diff: (from: T | null, to: T) => string[]): string[] {
   const r = read<T>(kind, name);

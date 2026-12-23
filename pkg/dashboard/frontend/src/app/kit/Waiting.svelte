@@ -8,7 +8,8 @@
   const mb = (n: number) => (n / 1048576).toFixed(1);
   export function loadSaid(l: W['__pactoLoad'] = (window as W).__pactoLoad): string {
     if (!l || !booting()) return '';
-    if (l.done) return `engine downloaded (${mb(l.got)} MB), starting it`;
+    // R5-39: never a parenthesis inside the sentence a caller wraps in one: "engine of 38.8 MB downloaded, starting it"
+    if (l.done) return `engine of ${mb(l.got)} MB downloaded, starting it`;
     return l.total ? `${mb(l.got)} of ${mb(l.total)} MB downloaded` : `${mb(l.got)} MB downloaded`;
   }
   // booting: the browser demo still starts its engine (boot.js: __pactoReady, then __pactoServe)

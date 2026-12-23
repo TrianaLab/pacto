@@ -30,7 +30,7 @@ const FIXTURE: Record<WriteOp, { args: unknown[]; result: unknown }> = {
   blockPublishSet: { args: [{ changes: [{ kind: 'service', name: 'orders', intentDigest: 'd' }] }], result: { changeSet: 'c', steps: [{ kind: 'service', name: 'orders', ref: 'reg/orders:1.1.0', status: 'published' }] } },
   blockPreview: { args: [{ changes: [] }], result: { environment: 'pv-1' } },
   blockPreviewDiscard: { args: [['reg/orders:1.1.0']], result: { changeSet: 'c', steps: [{ kind: 'service', name: 'orders', ref: 'reg/orders:1.1.0', status: 'published' }] } },
-  blockPreviewExtend: { args: [['reg/orders:1.1.0'], 30], result: { steps: [{ kind: 'service', name: 'orders', ref: 'reg/orders:1.1.0', status: 'published' }] } },
+  blockPreviewExtend: { args: [['reg/orders:1.1.0-preview.ab1@sha256:9'], 120], result: { expires: '2026-12-01T19:15:00Z', steps: [{ kind: 'service', name: 'orders', ref: 'reg/orders:1.1.0-preview.ab1.1', status: 'published' }] } },
   blockDraftPublish: { args: ['d1'], result: { id: 'd1', state: 'published', ref: 'reg/queue:1.0.0' } },
   blockDraftAsk: { args: [{ kind: 'offering', name: 'queue' }], result: { id: 'd2', kind: 'offering', name: 'queue' } },
   blockDraftWithdraw: { args: ['d3'], result: { id: 'd3', state: 'withdrawn' } },
@@ -49,7 +49,7 @@ function readsShowIt() {
   vi.spyOn(api, 'blockList').mockImplementation(async (q) => ({ blocks: [{ name: (q as { q?: string }).q ?? 'x', ref: (q as { q?: string }).q === 'orders' ? 'reg/orders:1.1.0' : 'reg/queue:1.0.0' }] }) as never);
   vi.spyOn(api, 'fleetEntityDetail').mockResolvedValue({ service: { publishedRevision: { label: 'orders 1.2.0', key: 'orders@1.2.0' } } } as never);
   vi.spyOn(api, 'blockDrafts').mockResolvedValue({ drafts: [{ id: 'd2', kind: 'offering', name: 'queue' }] } as never);
-  vi.spyOn(api, 'blockPreviewState').mockResolvedValue({} as never);
+  vi.spyOn(api, 'blockPreviewState').mockResolvedValue({ expires: '2026-12-01T19:15:00Z' } as never);
   vi.spyOn(api, 'deliveryOperation').mockResolvedValue({ operation: { status: { phase: 'Concluded', approvals: [{}] } } } as never);
   vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({} as never);
   vi.spyOn(api, 'fleetClusters').mockResolvedValue({} as never);
@@ -225,5 +225,34 @@ describe('every success sentence is fed by an Outcome (P1 detector)', () => {
       if (SAID.test(t) && !FED.test(t)) bad.push(rel);
     }
     expect(bad, 'say a write\'s done state from write()\'s Outcome (said, ChangeFlow resultOf), never from the raw answer').toEqual([]);
+  });
+});
+
+// R5-17 (RC51): for every registered operation, the same request asked again while the first still waits is refused and
+// points to the one that waits; once that one resolves, it may be asked again
+describe('a duplicate points to the one that waits (R5-17, RC51)', () => {
+  beforeEach(() => { vi.restoreAllMocks(); resetPending(); localStorage.clear(); });
+  it.each(WRITES)('%s asked twice while the first waits is refused with AlreadyWaiting', async (op) => {
+    readsShowIt();
+    const f = FIXTURE[op];
+    let release: () => void = () => {};
+    (vi.spyOn as (o: object, k: string) => { mockImplementation: (f: () => unknown) => void })(api, op).mockImplementation(() => new Promise((ok) => { release = () => ok(f.result); }));
+    const first = (write as (o: string, ...a: unknown[]) => ReturnType<typeof write>)(op, ...f.args);
+    await Promise.resolve();
+    await expect((write as (o: string, ...a: unknown[]) => ReturnType<typeof write>)(op, ...f.args)).rejects.toMatchObject({ code: 'AlreadyWaiting' });
+    release();
+    await first;
+  });
+  it('a restore that waits for a person resolves once its record concluded, and may then be asked again', async () => {
+    readsShowIt();
+    const f = FIXTURE.deliveryPropose;
+    vi.spyOn(api, 'deliveryPropose').mockResolvedValue(f.result as never);
+    vi.spyOn(api, 'deliveryOperation').mockResolvedValue({ operation: { metadata: { name: 'op1' }, status: { phase: 'Held' } } } as never);
+    const w = await write('deliveryPropose', ...(f.args as Parameters<typeof api.deliveryPropose>));
+    expect(w.pending?.oper).toBe('shop/op1');
+    await expect(write('deliveryPropose', ...(f.args as Parameters<typeof api.deliveryPropose>))).rejects.toMatchObject({ code: 'AlreadyWaiting' });
+    vi.spyOn(api, 'deliveryOperation').mockResolvedValue({ operation: { status: { phase: 'Concluded' } } } as never);
+    await reconcile(Date.now() + 10_000);
+    expect(pendingOf('service:orders')).toEqual([]);
   });
 });
