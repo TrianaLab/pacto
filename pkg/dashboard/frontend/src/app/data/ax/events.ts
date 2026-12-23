@@ -23,6 +23,12 @@ export function subjectOf(ref: string, env = ''): Subject {
 // map, the team's services and the declared offerings) is about all of them, as its members, so its count is the
 // server's total, never the events of its first object alone; members: true keeps its log on those objects, no scope chip
 const OWN_MATCH = new Set(['vulnerability', 'environment', 'stage']);
+// readFrom: what an own-match section read to find its rows (a vulnerability's: every event about the services it
+// reaches, of which only those naming it are its rows), said beside them so the server's total is stated, never hidden
+export function readFrom(s: Subject, objs: string[], total: number | undefined, kept: number): string {
+  if (s.group || objs.length < 2 || total === undefined || total === kept) return '';
+  return `Of the ${total.toLocaleString('en-US')} ${total === 1 ? 'event' : 'events'} about the services it reaches, ${kept.toLocaleString('en-US')} ${kept === 1 ? 'names' : 'name'} it.`;
+}
 export function sectionSubject(ref: string, env: string, objs: string[]): Subject & { members?: boolean } {
   const s = subjectOf(ref, env);
   // a vulnerability's, an environment's or a Stage's section keeps its own match (about), so its count stays its rows'

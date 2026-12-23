@@ -5,7 +5,7 @@
 import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { subjectOf, sectionSubject, about, eventsAbout, recordHref, scopeChip, evidenceAbout } from './events.ts';
+import { subjectOf, sectionSubject, readFrom, about, eventsAbout, recordHref, scopeChip, evidenceAbout } from './events.ts';
 import type { AuditEvent } from '../api/audit.ts';
 
 const ev = (o: Partial<AuditEvent>): AuditEvent => ({ digest: 'sha256:' + Math.random().toString(16).slice(2).padEnd(64, '0'), kind: 'application/vnd.pacto.bundle', registry: 'r', repository: 'acme/x', time: '2026-12-01T00:00:00Z', verdict: 'verified', ...o });
@@ -70,6 +70,10 @@ describe('sectionSubject', () => {
     const s = sectionSubject('ladder/platform-map', '', ['platform-map', 'payments-api']);
     expect(s.group && s.members).toBe(true);
     expect(about(ev({ object: 'payments-api' }), s, ['platform-map', 'payments-api'])).toBe(true);
+  });
+  it('an own-match section states what it read beside its rows', () => {
+    expect(readFrom(subjectOf('vulnerability/CVE-x'), ['a', 'b'], 683, 0)).toBe('Of the 683 events about the services it reaches, 0 name it.');
+    expect(readFrom(subjectOf('vulnerability/CVE-x'), ['a'], 683, 0)).toBe('');
   });
   it('one object stays one object', () => expect(sectionSubject('offering/pg', '', ['pg']).group).toBe(false));
   it('a vulnerability keeps its own match: its count is its rows', () => expect(sectionSubject('vulnerability/CVE-x', '', ['a', 'b']).group).toBe(false));
