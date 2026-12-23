@@ -291,6 +291,10 @@ routes:
       - id: who-breaks
         heading: h2:Who a change would break
         aboveFold: true
+      # R6-26 (14ba81998): the Changes tab leads with what changed, drawn by the contract page's compare component
+      - id: changed-from
+        heading: h2:What changed from to
+        aboveFold: true
       - id: break-every-cluster
         heading: h2:Who does postgresql break, in every cluster?
     actions:
@@ -452,14 +456,16 @@ routes:
       - id: what-does-payments
         heading: h2:What does payments run?
         aboveFold: true
-      - id: relies-whom-rely
-        heading: h2:Who relies on payments, and whom does it rely on?
-        aboveFold: false
+      # R6-40 (ac8e9b1a8): every service it owns comes before the folded More details (who relies on it)
       - id: every-service-owns
         heading: h2:Every service it owns
         aboveFold: false
+      - id: relies-whom-rely
+        heading: h2:Who relies on payments, and whom does it rely on?
+        aboveFold: false
+      # R6-06 (d84255b4d): the 90-day window is a chip under the heading, not in it
       - id: metrics
-        heading: h2:Metrics last days
+        heading: h2:Metrics
       - id: audit-log
         heading: h2:Audit log events about payments, newest
         aboveFold: false
@@ -494,8 +500,9 @@ routes:
         heading: h2:Services that run here
       - id: found
         heading: h2:Found running here, no contract
+      # R6-06 (d84255b4d): the 90-day window is a chip under the heading, not in it
       - id: metrics
-        heading: h2:Metrics last days
+        heading: h2:Metrics
       - id: audit-log
         heading: h2:Audit log events about eu-prod, newest
     actions:
@@ -509,8 +516,9 @@ routes:
       - id: domains-serve-rely
         heading: h2:Which domains does payments serve and rely on?
         aboveFold: true
+      # R6-06 (d84255b4d): the 90-day window is a chip under the heading, not in it
       - id: metrics
-        heading: h2:Metrics last days
+        heading: h2:Metrics
       - id: audit-log
         heading: h2:Audit log events about payments, newest
     actions:
@@ -661,8 +669,9 @@ routes:
       - id: title
         heading: h1
         aboveFold: true
+      # R6-06 (d84255b4d): the 90-day window is a chip under the heading, not in it
       - id: metrics
-        heading: h2:Metrics last days
+        heading: h2:Metrics
     actions:
       - A service…
       - The platform…
@@ -731,8 +740,9 @@ routes:
       - id: backups
         heading: h2:Backups…
         aboveFold: true
+      # R6-06 (d84255b4d): the 90-day window is a chip under the heading, not in it
       - id: metrics
-        heading: h2:Metrics last days
+        heading: h2:Metrics
       - id: audit-log
         heading: h2:Audit log about database of subscriptions
     actions:
@@ -851,7 +861,7 @@ routes:
       - prod-us
       - Temporary
       - Review
-  # V34 (ea42a71c7): the old Stages and autonomy tabs redirect to the platform path, where each environment and ladder lives
+  # V34 (ea42a71c7): the old Stages tab redirects to the platform path, where each environment and ladder lives
   - id: delivery-stages
     dashboard: '#/delivery/stages'
     landmarks:
@@ -870,25 +880,35 @@ routes:
       - prod-eu…
       - prod-us…
       - edge-cluster/staging…
-  # V34 (ea42a71c7): the old Stages and autonomy tabs redirect to the platform path, where each environment and ladder lives
+  # R6-09 (9715cddda): the old autonomy tab lands on Delivery, whose map says who approves each Stage (Path to production
+  # says nothing about who approves): the same page as the delivery entry
   - id: delivery-autonomy
     dashboard: '#/delivery/autonomy'
     landmarks:
       - id: title
         heading: h1
         aboveFold: true
-      - id: map
-        heading: h2:Environments and ladders
+      - id: to-decide
+        heading: h2:To decide…
         aboveFold: true
+      - id: ladders
+        heading: h2:Ladders…
+        aboveFold: true
+      - id: waiting
+        heading: h2:Waiting
+        optional: true
+      - id: moving-now
+        heading: h2:Moving now
+        optional: true
     actions:
-      - + New environment
-      - + New ladder
       - Ask an agent
-      # each environment stays one click away: its station opens its card and Stages
-      - test…
-      - prod-eu…
-      - prod-us…
-      - edge-cluster/staging…
+      - '{ } Code'
+      - test
+      - prod
+      - prod-eu
+      - prod-us
+      - Temporary
+      - Review
   - id: delivery-history
     dashboard: '#/delivery/history'
     landmarks:
@@ -1165,8 +1185,10 @@ routes:
         heading: h2:Affected revisions…
       - id: at-gate-into
         heading: h2:At the gate into prod critical or above, scans no older than hours
+      # R6-16 (d84255b4d): the section counts only the events that name the vulnerability; the demo holds none, so it reads
+      # about <CVE> with no count (a count here is the affected services' total, which the rows under it do not show)
       - id: audit-log
-        heading: h2:Audit log events about…
+        heading: h2:Audit log about
     actions:
       - Ask an agent
       - '{ } Code'

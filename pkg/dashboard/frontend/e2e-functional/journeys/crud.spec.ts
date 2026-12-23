@@ -396,7 +396,8 @@ test.describe('CRUD: data sources and producers', () => {
     await view(page).locator('[data-next]').click();
     await expect(view(page).locator('[role=alert]'), 'the kernel planned it with no refusal').toHaveCount(0, { timeout: 15_000 });
     await expect(view(page).locator('[data-cf-publish]'), 'the reviewed plan can be published').toBeVisible({ timeout: 15_000 });
-    await view(page).getByRole('link', { name: 'Back' }).click();
+    // R6-12: the one review's way back is Keep editing
+    await view(page).locator('[data-cf-keep]').click();
     await expect(view(page).locator('[data-next]')).toBeVisible();
   });
   test('[UC-CONNECT-SOURCE] edge: Disconnect plans the delete and shows what only the source showed becomes unknown', async ({ page }) => {
@@ -409,15 +410,16 @@ test.describe('CRUD: data sources and producers', () => {
     await expect(d.locator('[data-refusal]').or(d.getByRole('button', { name: /^Request: disconnect$/ })).first()).toBeVisible({ timeout: 15_000 });
     await closes(page);
   });
-  const producers = async (page: Page) => { await open(page, '#/sources?focus=src:crossplane', { as: 'pat' }); await expect(view(page).locator('[data-predit]').first()).toBeVisible({ timeout: 15_000 }); };
+  const producers = async (page: Page) => { await open(page, '#/build/catalog?open=producers', { as: 'pat' }); /* round 7: the producers live in Build > The catalog */ await expect(view(page).locator('[data-predit]').first()).toBeVisible({ timeout: 15_000 }); };
   test('[UC-CONNECT-SOURCE] happy: the producers Pacto installs list with their reference', async ({ page }) => {
     await producers(page);
     // the digest is a machine string: it stays out of the copy, in the version's title (#600 M16 phase 4)
     await expect(view(page).locator('.prod-l2 .t1 .mono').first(), 'each producer names its pinned reference').toHaveAttribute('title', /sha256:/);
-    // the inspector connects another Crossplane, as every source inspector does
-    await expect(view(page).getByRole('link', { name: 'Connect another' })).toHaveAttribute('href', /kind=crossplane/);
     // each producer per cluster, as the install detail reads it
     await expect(view(page).locator('.prod-cl').first(), 'each producer per cluster').toContainText(/: (healthy|missing, needed|not read)/, { timeout: 15_000 });
+    // the Crossplane inspector in Data sources connects another Crossplane, as every source inspector does
+    await open(page, '#/sources?focus=src:crossplane', { as: 'pat' });
+    await expect(view(page).getByRole('link', { name: 'Connect another' })).toHaveAttribute('href', /kind=crossplane/);
   });
   test('[UC-CONNECT-SOURCE] happy: Install a producer plans its declaration before it publishes', async ({ page }) => {
     await producers(page);
@@ -559,7 +561,7 @@ test.describe('CRUD: environments, placements and environment offerings (Path to
     const f = (await env(page, STAGING)).locator('[data-led-off]');
     await f.fill(`demo.pacto.local/offerings/vcluster@sha256:${'b'.repeat(64)}`); await f.blur();
     const r = await review(page);
-    await expect(r, 'the change names the new offering').toContainText(`runs on the environment offering demo.pacto.local/offerings/vcluster@sha256:${'b'.repeat(64)}`);
+    await expect(r, 'the change names the new offering').toContainText(`runs on the environment offering demo.pacto.local/offerings/vcluster@sha256:${'b'.repeat(12)}`); // a digest reads by its first 12 characters in a sentence
     await noProblem(r);
     await discard(page);
   });
@@ -609,7 +611,7 @@ test.describe('CRUD: environments, placements and environment offerings (Path to
     // the create mode is the guided form of the shared draft: Add to draft, then the one Review and publish (#600 M16 phase 9)
     await view(page).locator('[data-envc-add]').click();
     const r = await review(page);
-    await expect(r, 'the draft names the new environment and its offering').toContainText(`preview-e2e runs on the environment offering demo.pacto.local/offerings/vcluster@sha256:${'c'.repeat(64)}`);
+    await expect(r, 'the draft names the new environment and its offering').toContainText(`preview-e2e runs on the environment offering demo.pacto.local/offerings/vcluster@sha256:${'c'.repeat(12)}`); // a digest reads by its first 12 characters in a sentence
     await noProblem(r);
     await expect(r.locator('[data-cf-publish]'), 'the reviewed plan can be sent').toBeEnabled({ timeout: 15_000 });
     await discard(page);
@@ -768,7 +770,7 @@ test.describe('CRUD: declaration drafts', () => {
     await expect(e, 'the draft is marked for editing').toHaveAttribute('aria-pressed', 'true');
     await expect(view(page), 'Declare supersedes the edited draft').toContainText('Declare saves a new draft that supersedes draft-3');
     await view(page).locator('[data-declare-fold] [data-declare]').click();
-    await page.getByRole('dialog').locator('[data-cf-publish]').click({ timeout: 8000 });
+    await publishes(page, page.getByRole('dialog').locator('[data-cf-publish]'));
     await expect(page.getByRole('dialog').locator('[data-cf-result]'), 'the new draft supersedes the one edited').toContainText(/supersedes draft-3|stays open/, { timeout: 15_000 });
   });
 });
@@ -802,14 +804,16 @@ test.describe('CRUD: saved Audit log views', () => {
     await expect(nav.locator('a.chip').first()).toHaveText('Promotions e2e');
   });
   test('[UC-AUDIT] edge: saving over a view of the same name with other filters asks before it replaces it', async ({ page }) => {
-    await saveView(page);
+    const first = (await (await saveView(page)).locator('a.chip').first().innerText()).trim();
     await open(page, '#/audit?act=promoted&q=e2e-other');
-    await view(page).locator('[data-aud-save]').click();
+    // R6-40: the offered name keeps every filter, so another set of filters is saved under the same name only when typed
+    const same = async () => { await view(page).locator('[data-aud-name]').fill(first); await view(page).locator('[data-aud-save]').click(); };
+    await same();
     const d = dlg(page);
     await expect(d, 'it asks first').toContainText('A saved view with this name keeps other filters');
     await d.locator('[data-dclose]').click();
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('pacto-audit-views') || '[]')[0]?.h), 'Cancel keeps the saved view').not.toContain('e2e-other');
-    await view(page).locator('[data-aud-save]').click();
+    await same();
     await dlg(page).locator('[data-savedover]').click();
     await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('pacto-audit-views') || '[]')[0]?.h), { message: 'Replace keeps these filters' }).toContain('e2e-other');
   });
@@ -876,7 +880,7 @@ const excPublished = async (page: Page, text: string | RegExp) => {
   await d.locator('[data-cf-review]').click();
   await planShows(d, text);
   await publishes(page, d.locator('[data-cf-publish]'));
-  await expect(d.locator('[data-cf-result]'), 'the record is published or saved as a draft its owner accepts').toContainText(/Saved .* as a draft|is published/, { timeout: 15_000 });
+  await expect(d.locator('[data-cf-result]'), 'the record is published or saved as a draft its owner accepts').toHaveAttribute('data-cf-result', /^(Published|Needs a second signature)$/, { timeout: 15_000 }); // R6-27: the result names the exception in its own words
 };
 test.describe('CRUD: vulnerability exceptions', () => {
   test('[UC-SECURITY-LENS] happy: Add an exception plans the record until a day and publishes it by its intent digest', async ({ page }) => {

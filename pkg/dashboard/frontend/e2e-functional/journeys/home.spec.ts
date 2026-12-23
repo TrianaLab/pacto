@@ -532,7 +532,9 @@ test.describe('UC-HOME rebuilt', () => {
     test.skip(LIVE, 'the seeded chargebacks-service story is the demo\'s');
     const check = async () => {
       const c = page.locator('.drill .dcause').first();
-      await expect(c.locator('.dc-keeps'), 'the release it keeps waiting and the failing check').toContainText(/Keeps chargebacks-service 1\.3\.0 waiting at prod: Readiness 50, minimum 80/);
+      // R6-15: the cause names the failing check with its figures, and the wait line beside it never repeats them
+      await expect(c.locator('.dc-why'), 'the failing check').toContainText(/Readiness scores 50, below its minimum of 80/);
+      await expect(c.locator('.dc-keeps'), 'the release it keeps waiting, the figures said once').toHaveText('Keeps chargebacks-service 1.3.0 waiting at prod');
       await expect(c.locator('.dc-owner'), 'who is asked: the service owner').toHaveText(/^The \S+ team is asked to fix it\.$/);
       await expect(c.locator('[data-fix]'), 'no Fix: the dashboard cannot change a readiness score, so it offers no action it cannot carry out').toHaveCount(0);
       await expect(c.locator('.dc-acts .apb'), 'the Agent prompt instead').toBeVisible();

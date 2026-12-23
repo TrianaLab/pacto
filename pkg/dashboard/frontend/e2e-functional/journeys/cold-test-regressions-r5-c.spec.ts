@@ -211,9 +211,8 @@ test.describe('UC-SERVICE-BUILD', () => {
   test('[UC-SERVICE-BUILD] edge: r5 rule c: connecting to a service that runs in none of the service\'s environments warns at once with the fix', async ({ page }) => {
     await open(page, build(SVC)); await expect(named(page, SVC)).toBeVisible({ timeout: 30_000 });
     await view(page).locator('[data-cb-pq]').fill('bookings-search');
+    // R6-36 (RC70): a click on a service to call connects it, so the warning comes with the click
     await view(page).locator('[data-cb-palsvc="bookings-search"]').click();
-    await named(page, SVC).focus(); await page.keyboard.press('Enter');
-    await named(page, 'bookings-search').focus(); await page.keyboard.press('Enter');
     await expect(view(page).locator('[data-cb-msg]')).toContainText(`bookings-search runs only in dev and staging and ${SVC} in test and prod: this connection reaches nothing until they share an environment. Ask team bookings to run bookings-search in test and prod.`, { timeout: 15_000 });
   });
 

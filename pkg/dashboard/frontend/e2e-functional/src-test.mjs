@@ -21,10 +21,13 @@ for (const theme of ['light', 'dark']) for (const [w, h] of [[1440, 900], [390, 
   ok((await p.locator('#app .ferr[data-code="ParameterOutOfRange"]').count()) > 0 && /\S/.test(await p.textContent('#app .ferr[data-code]')) && /* the code rides on the message, which says it in plain words (raw-code) */ (await p.getAttribute('#app .flow-nav [data-next]', 'aria-disabled')) === 'true', `${T} an invalid endpoint is refused with its code and blocks Next`);
   await p.locator('#app input[data-f="ep"]').fill('https://argocd.acme.example'); await p.locator('#app input[data-f="ep"]').press('Enter'); await p.settle(); // under the demo's sources.allowedHosts (*.acme.example)
   ok((await p.getAttribute('#app .flow-nav [data-next]', 'aria-disabled')) === null, `${T} a valid endpoint unblocks Next`);
+  const named = await p.locator('#app input[data-f="name"]').inputValue();
   await p.click('#app .flow-nav [data-next]'); await p.settle(); ok(/What changes/.test(await p.textContent('#app')), `${T} Preview the impact`);
   ok(/Read only: Pacto never writes to Argo CD/.test(await p.textContent('#app')) && /Pacto checks the document, the allowed hosts/.test(await p.textContent('#app')), `${T} Review says what Pacto reads and what it checked`);
   await p.click('#app [data-cf-publish]'); await signInAgain(p); await p.waitForFunction(() => !!document.querySelector('#app [data-cf-result]'), null, { timeout: 15000 }).catch(() => {});
-  ok(/Pacto reads it on its next snapshot/.test(await p.textContent('#app [data-cf-result]')) && /step=done&(?:\S+&)?ref=oci%3A%2F%2F\S+%40sha256%3A[0-9a-f]{64}/.test(await p.evaluate(() => location.hash)), `${T} Publish signs the source declaration and the address names it by its digest`);
+  // R6-12: the one Result is Connect's done step; it names the source the review published, never the next free name
+  const res = await p.textContent('#app [data-cf-result]').catch(() => '');
+  ok(new RegExp(`Source ${named} is connected`).test(res) && /Pacto reads Argo CD on its next snapshot/.test(res) && /step=done&(?:\S+&)?ref=oci%3A%2F%2F\S+%40sha256%3A[0-9a-f]{64}/.test(await p.evaluate(() => location.hash)), `${T} Publish signs the source declaration and the address names it by its digest`);
   await p.go('#/sources/connect?kind=k8s&step=2'); ok(await p.locator('#app a[href="#/sources/add-cluster"]').count() >= 1, `${T} a cluster connects by joining the fleet: Add a cluster`);
   await p.go('#/sources/add-cluster');
   ok(await p.locator('#app .card', { hasText: 'Clusters Pacto found' }).isVisible() && await p.locator('#app .card', { hasText: 'In the fleet' }).isVisible(), `${T} Add a cluster: found clusters and the fleet`);

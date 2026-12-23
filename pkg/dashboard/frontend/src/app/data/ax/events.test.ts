@@ -72,4 +72,5 @@ describe('sectionSubject', () => {
     expect(about(ev({ object: 'payments-api' }), s, ['platform-map', 'payments-api'])).toBe(true);
   });
   it('one object stays one object', () => expect(sectionSubject('offering/pg', '', ['pg']).group).toBe(false));
+  it('a vulnerability keeps its own match: its count is its rows', () => expect(sectionSubject('vulnerability/CVE-x', '', ['a', 'b']).group).toBe(false));
 });

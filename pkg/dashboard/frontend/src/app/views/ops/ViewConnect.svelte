@@ -120,15 +120,19 @@
   let planned = '';
   $effect(() => {
     if (step !== 3 || !k || bad) { if (planned) { planned = ''; flow.reset(); } return; }
-    if (flow.published.length) return;
+    // never replan while a publish is on its way: its read-back makes the name held, and a replan would swap the plan the
+    // done address names for the next free name's
+    if (flow.published.length || flow.busy) return;
     const sig = JSON.stringify(change());
     if (sig === planned) return;
     planned = sig; void flow.preview();
   });
   // the result's reference rides in the address (replaced, no navigation), so a reload lands on the done page it names
   // R6-12 (RC50): the one Result, the same in the session and after a reload: once the write reads back the page moves to
-  // the done step its address names (object, revision, scope and who it waits on), so nothing differs on a reload
-  $effect(() => { const r = flow.published[0]; if (r && !flow.refused && !flow.unconfirmed.length) { forget(); location.replace(wq(pathOf(), { step: 'done', ref: r.ref, draft: r.draft ? '1' : '', to: flow.proposed || '' })); } });
+  // the done step its address names (object, revision, scope and who it waits on), so nothing differs on a reload. The
+  // name rides too, the one the plan published: once the write reads back the source is one of the held names, so a name
+  // derived again is the next free one (argocd-2), never the one published
+  $effect(() => { const r = flow.published[0]; if (r && !flow.refused && !flow.unconfirmed.length) { forget(); location.replace(wq(pathOf(), { step: 'done', name: flow.plans[0]?.c.name ?? name, ref: r.ref, draft: r.draft ? '1' : '', to: flow.proposed || '' })); } });
   // R6-12 (RC64): one connection is one change: the review's one sentence holds every value the form collected, in words
   const said = $derived(k && doc ? chosenWords(doc, values) : '');
   const sentences = $derived(k ? [{ text: `Connect ${k.t} as source ${name}${said ? `, ${said}` : ''}` }] : []);

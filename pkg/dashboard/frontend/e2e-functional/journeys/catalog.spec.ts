@@ -115,15 +115,18 @@ test.describe('UC-SERVICE error budgets', () => {
 test.describe('UC-PROMOTE waves and error budget', () => {
   // The demo's waves and budget Stages (shipping-rates, carrier-gateway) belong to logistics-team, so the map draws their
   // gates for the whole fleet; Delivery's Now page shows the reader's team, payments, whose ladders run neither gate.
+  // R6-05 (drawn = counted): waves and an error budget read as one gate, Progressive rollout, so the step draws one waves
+  // chip for both and its rule names both
   test('[UC-PROMOTE] happy: the Delivery map draws the waves and error-budget gates on the step into production, each with its rule', async ({ page }) => {
     await open(page, '#/delivery');
-    for (const [name, rule] of [['Gate into prod: waves', ' waves of '], ['Gate into prod: budget', 'of the error budget remains']]) {
-      // the gates sit folded in the step's marker; a closed fold hides them from the accessibility tree
-      const fold = view(page).locator('details.mt-gfold').filter({ has: page.locator(`button[aria-label="${name}"]`) }).first();
-      if (await fold.evaluate((x) => !(x as HTMLDetailsElement).open)) await fold.locator('summary').click(); // one fold holds both
-      const d = await opensDialog(page, fold.getByRole('button', { name, exact: true }));
-      await expect(d, `${name} names its rule`).toContainText(rule);
-      await d.getByRole('button', { name: 'Close' }).click();
-    }
+    const name = 'Gate into prod: waves';
+    // the gates sit folded in the step's marker; a closed fold hides them from the accessibility tree
+    const fold = view(page).locator('details.mt-gfold').filter({ has: page.locator(`button[aria-label="${name}"]`) }).first();
+    if (await fold.evaluate((x) => !(x as HTMLDetailsElement).open)) await fold.locator('summary').click();
+    await expect(fold.locator('button[aria-label="Gate into prod: budget"]'), 'the error budget is no second chip: one gate is one chip').toHaveCount(0);
+    const d = await opensDialog(page, fold.getByRole('button', { name, exact: true }));
+    await expect(d, 'the rollout gate names its waves').toContainText(' waves of ');
+    await expect(d, 'and its error budget rule').toContainText('of the error budget remains');
+    await d.getByRole('button', { name: 'Close' }).click();
   });
 });

@@ -22,9 +22,11 @@ export function subjectOf(ref: string, env = ''): Subject {
 // sectionSubject: what an Audit section counts. A section that asks the log for several objects (Build's: the platform
 // map, the team's services and the declared offerings) is about all of them, as its members, so its count is the
 // server's total, never the events of its first object alone; members: true keeps its log on those objects, no scope chip
+const OWN_MATCH = new Set(['vulnerability', 'environment', 'stage']);
 export function sectionSubject(ref: string, env: string, objs: string[]): Subject & { members?: boolean } {
   const s = subjectOf(ref, env);
-  return objs.length > 1 && !s.group ? { ...s, group: true, members: true } : s;
+  // a vulnerability's, an environment's or a Stage's section keeps its own match (about), so its count stays its rows'
+  return objs.length > 1 && !s.group && !OWN_MATCH.has(s.kind) ? { ...s, group: true, members: true } : s;
 }
 
 // words: every name an event carries (its object, subject, tags and code), lower-cased, for a vulnerability's own match

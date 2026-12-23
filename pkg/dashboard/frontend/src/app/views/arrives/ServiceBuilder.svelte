@@ -220,8 +220,9 @@
     try { if (!gws.includes(name) && (await boxesOf(name).catch(() => null))?.some((x) => x.offering === 'gateway')) gws = [...new Set([...gws, name])]; } finally { palBusy = ''; }
     if (gws.includes(name)) routeThrough(name); else placeService(name);
   }
-  // an existing service placed from the list: drawn live, a neighbour once it is connected
-  function placeService(name: string) {
+  // an existing service placed from the list: drawn live, a neighbour once it is connected. call: false when the caller
+  // draws the connection itself (routeThrough routes through a gateway; a call drawn first made its route "connected already")
+  function placeService(name: string, call = true) {
     const id = `stage:${name}`, had = c.nodes.some((n) => n.id === id);
     if (!had) edit(() => { c.nodes.push({ id, kind: 'service', name, start: { k: 'existing' }, pub: true }); });
     // placed already: its panel takes the focus, so asking again lands on it
@@ -229,7 +230,7 @@
     const n = node(c, id)!; if (gws.includes(name)) n.gateway = true; markGateway(n); sel = id;
     // RC70 (R6-36): a click on a service to call connects it, as the Add list says (addItem.ts addSays 'call'); one already
     // called is said so by the connect rule
-    if (me && !c.edges.some((e) => e.from === me.id && e.to === id)) { from = me.id; join(id, '', true, !had); return; }
+    if (call && me && !c.edges.some((e) => e.from === me.id && e.to === id)) { from = me.id; join(id, '', true, !had); return; }
     say(`Placed ${name}. Drag from ${scope} onto it to call it${n.gateway ? ' or route through it' : ''}.`);
   }
   // Build > Build a service: an existing service opens its builder; a new one starts here and becomes the one it edits
@@ -561,7 +562,7 @@
   // route the service through a shared gateway: the gateway placed and the route drawn to it, the one path ?through= and
   // the Add list's "Route <service> through <gateway>" take (cold test 3, C8)
   function routeThrough(g: string) {
-    const sid = me!.id, go = () => { placeService(g); const gw = node(c, `stage:${g}`); if (gw) { gw.gateway = true; from = sid; join(gw.id); } };
+    const sid = me!.id, go = () => { placeService(g, false); const gw = node(c, `stage:${g}`); if (gw) { gw.gateway = true; from = sid; join(gw.id); } };
     // a new service (or one whose interfaces are drawn already) routes at once; a published one reads its interfaces first
     const n0 = node(c, sid); if (!n0 || n0.ports !== undefined || isNewN(n0)) { go(); return; }
     void portsOf(me!.name).then((ps) => { const n = node(c, sid); if (!n) return; if (ps && n.ports === undefined) n.ports = ps; go(); });
