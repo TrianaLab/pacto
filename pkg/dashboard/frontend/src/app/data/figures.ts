@@ -109,3 +109,7 @@ export function serviceSeverity(findings: readonly { severity?: string | null; s
   const v = [...worst.values()];
   return { err: v.filter((x) => x === 2).length, warn: v.filter((x) => x === 1).length };
 }
+
+// the registered facts (factRegistry.ts): every figure is a count fact, shown wherever data-fig names it
+import type { Fact } from './factRegistry.ts';
+export const FACTS: readonly Fact[] = (Object.keys(FIGURES) as FigId[]).map((id) => ({ id: `count.${id}`, kind: 'count', selector: 'data/figures.ts#figDef', read: 'fleetStats', surfaces: [`data-fig=${id}`] }));

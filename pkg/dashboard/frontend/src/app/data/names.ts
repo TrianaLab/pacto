@@ -9,3 +9,7 @@ export function findByName<T>(list: readonly T[], v: string, name: (t: T) => str
   return list.find((t) => sameName(name(t), v));
 }
 export const exists = (names: Iterable<string>, v: string): boolean => [...names].some((n) => sameName(n, v));
+
+// the registered fact (factRegistry.ts): an object exists only on an exact name match
+import type { Fact } from './factRegistry.ts';
+export const FACT: Fact = { id: 'name.exists', kind: 'name', selector: 'data/names.ts#exists', read: '', surfaces: ['data-dup'] };

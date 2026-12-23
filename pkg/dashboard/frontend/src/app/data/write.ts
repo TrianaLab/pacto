@@ -326,3 +326,10 @@ export const send = async <K extends WriteOp>(op: K, ...args: Args<K>): Promise<
 // the not-confirmed words. Every view that says a write's done state from write()'s Outcome says it through here.
 // R5-01 (RC03): a change that waits for a person is never said done, even when its draft reads back: the waits sentence wins
 export const said = <R>(o: Outcome<R>, done: string): string => (o.pending?.state === 'waits' && o.pending.who ? `${o.obj.name}: waits for ${o.pending.who} to accept it.` : o.visible ? done : o.pending?.who ? `${o.obj.name}: waits for ${o.pending.who} to accept it.` : NOT_CONFIRMED);
+
+// the registered facts (factRegistry.ts): what waits on an object (pending operations), and that success is said only
+// after the change reads back from the store every view reads
+import type { Fact } from './factRegistry.ts';
+export const FACTS: readonly Fact[] = [
+  { id: 'pending.ops', kind: 'pending', selector: 'data/write.ts#pendingOf', read: '', surfaces: ['data-pending'] },
+];

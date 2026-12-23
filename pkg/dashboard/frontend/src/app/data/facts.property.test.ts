@@ -84,3 +84,24 @@ describe('facts: a draft is removed only through the one removal (RC46)', () => 
     expect(drafts.read(kind, 'x')?.value).toEqual({ name: 'x', items: ['a'] });
   });
 });
+
+// The conventions (round 6): every data/ module that owns a fact registers it (factRegistry.ts, discovered by glob), and
+// every registered fact names a selector that exists, so a lane's new data/<lane>/ fact is held to these properties too
+import { facts, type FactKind } from './factRegistry.ts';
+describe('facts: every registered fact answers through one selector (conventions)', () => {
+  const all = facts();
+  const mods = import.meta.glob<Record<string, unknown>>(['../**/*.ts', '!../**/*.test.ts']);
+  it('the registry finds the facts of every kind, each id once', () => {
+    const kinds = new Set(all.map((f) => f.kind));
+    for (const k of ['count', 'permission', 'status', 'pending', 'read', 'name'] as FactKind[]) expect(kinds, k).toContain(k);
+    const ids = all.map((f) => f.id);
+    expect(ids.filter((x, i) => ids.indexOf(x) !== i)).toEqual([]);
+  });
+  it.each(all.map((f) => [f.id, f] as const))('%s: its selector is exported where it says, and a surface shows it', async (_id, f) => {
+    const [file, name] = f.selector.split('#');
+    const load = mods[`../${file.replace(/^data\//, 'data/')}`] ?? mods[`./${file.replace(/^data\//, '')}`];
+    expect(load, f.selector).toBeTruthy();
+    expect(typeof (await load!())[name], f.selector).toBe('function');
+    expect(f.surfaces.length, f.id).toBeGreaterThan(0);
+  });
+});

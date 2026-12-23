@@ -61,3 +61,7 @@ export const resetCore = () => {
   kept.clear();
   snapshot = '';
 };
+
+// the registered fact (factRegistry.ts): every read is loading, partial, empty, failed or ready (kit/resource.svelte.ts)
+import type { Fact } from './factRegistry.ts';
+export const FACT: Fact = { id: 'read.state', kind: 'read', selector: 'data/core.ts#cached', read: '', surfaces: ['data-load-error', 'data-waiting', 'data-empty'] };
