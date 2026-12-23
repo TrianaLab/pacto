@@ -23,19 +23,21 @@ export const live = $state({
   /** cold test 17 C2: the newest record time the page shows (noteShown), so "as of" is never older than a record beside it. */
   shown: '',
 });
-let shownOn = '';
 /**
- * noteShown records a record time the page writes (localStamp): the page's "as of" is the newest of its read, the poll and
- * these. A time ahead of the clock (an expiry) is no record; another page starts over. It lands after the render that wrote it.
+ * noteShown records a record time the page writes (localStamp), and noteAsOf a read's own as-of: the one as-of clock
+ * (R4-14, RC34) is the newest of the poll's snapshot, every read and every record shown this session, on every page
+ * alike, so two pages read at the same moment say the same "as of" and it never moves back. A time ahead of the clock (an
+ * expiry) is no record. It lands after the render that wrote it.
  */
 export function noteShown(t: number, now = Date.now()): void {
   if (!Number.isFinite(t) || t > now) return;
-  const on = location.hash.split('?')[0];
   queueMicrotask(() => {
-    if (on !== shownOn) { shownOn = on; live.shown = ''; }
     if (!live.shown || t > Date.parse(live.shown)) live.shown = new Date(t).toISOString();
   });
 }
+export const noteAsOf = (iso?: string | null, now = Date.now()) => noteShown(Date.parse(iso ?? ''), now);
+/** asOfClock: the one as-of every page header reads. */
+export const asOfClock = (): string => [live.asOf, live.shown].filter(Boolean).sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? '';
 
 const ANNOUNCE_EVERY = 30_000;
 let snapshot = '';
@@ -101,5 +103,5 @@ export function resetLive(): void {
   announcedAt = -Infinity;
   if (leaving) document.removeEventListener('focusout', leaving);
   leaving = null;
-  Object.assign(live, { tick: 0, pending: 0, asOf: '', announced: '', shown: '' }); shownOn = '';
+  Object.assign(live, { tick: 0, pending: 0, asOf: '', announced: '', shown: '' });
 }

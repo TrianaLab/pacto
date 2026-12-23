@@ -72,3 +72,9 @@ export const actorWord = (who: string): string => who
   .replace(/(?:\boidc:)?[^\s,;:()]+@[^\s,;()]+/g, (x) => personName(x))
   .replace(/\b(?:oidc|github|email|user):([^\s,;]+)/g, '$1')
   .replace(/\bagent:([^\s,;]+)/g, '$1 (agent)');
+
+/** zoneName: the reader's time zone as a time is written beside it, short ("CET", "GMT+1"), so a time of day always
+ * names its zone (R4-14, RC34): "every day at 03:00 CET", never "your time". */
+export const zoneName = (at = new Date()): string => {
+  try { return new Intl.DateTimeFormat('en-US', { timeZoneName: 'short' }).formatToParts(at).find((x) => x.type === 'timeZoneName')?.value ?? 'UTC'; } catch { return 'UTC'; }
+};

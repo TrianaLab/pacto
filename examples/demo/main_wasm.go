@@ -105,7 +105,7 @@ func main() {
 		// numbers hold still; the newest coverage point is the query the
 		// Overview reads.
 		coverage := stats.CoverageOf(q)
-		if opts.Stats, err = demoStats(time.Now(), &coverage); err != nil {
+		if opts.Stats, err = demoStats(demoStart, &coverage); err != nil { // fixed instants: two loads list the same times (R4-14)
 			panic(err)
 		}
 		// The Audit log: a seeded history of the services it shows, which
@@ -132,31 +132,35 @@ func main() {
 	// After each step the views are asked to read again (pacto:refresh), so
 	// the change page moves with the promoter instead of at the next poll.
 	refresh := func() { dispatch("pacto:refresh") }
-	d, err := newDemoDelivery(writeNow, func(f func()) {
-		time.AfterFunc(1500*time.Millisecond, guarded("the delivery promoter", func() { f(); refresh() }))
+	// The seeded delivery is built at the kept start (atWrite), never at this load's clock: a held promotion's "Waiting
+	// since", an approval and the replay's History read the same instants on every load (R4-14, RC34).
+	var d *demoDelivery
+	atWrite(demoStart.UnixMilli(), func() {
+		if d, err = newDemoDelivery(writeNow, func(f func()) {
+			time.AfterFunc(1500*time.Millisecond, guarded("the delivery promoter", func() { f(); refresh() }))
+		}); err != nil {
+			panic(err)
+		}
+		// The organization's Stages, their week and a promoter that keeps moving them (source_delivery_org.go).
+		// Nobody on the page asked for those moves, so they ask for pacto:moved, which the page reads only while Live is on.
+		d.orgDelivery(demoStart).live(9*time.Second, func() { dispatch("pacto:moved") })
+		d.flagship(src, demoStart) // payments-service's Stages (source_delivery_org.go), before ?org= reshapes them
+		// ?org=large or flat picks Delivery's organization profile (source_delivery_org.go).
+		d.useOrg(js.Global().Get("__pactoOrg").String())
+		d.useScale(scale)
+		// search-indexer keeps moving region by region (source_delivery_rollout.go).
+		// Its steps ask for pacto:moved, which the page reads only while Live is on.
+		d.rollout(func(f func()) {
+			time.AfterFunc(1500*time.Millisecond, guarded("the search-indexer rollout", func() {
+				f()
+				dispatch("pacto:moved")
+			}))
+		})
+		d.provisioning(src, snap) // gift-cards' provisioning (source_provisioning.go)
+		d.dataStages(src, byRef)  // the Stages a backup and a restore plan on (source_canvas_stacks.go)
+		d.adoption()              // a declared gate and an OCI switch waiting for a person (source_adoption.go)
+		d.expiredDecision()       // a promotion nobody decided in time, the decision page after it stopped waiting (source_expired.go)
 	})
-	if err != nil {
-		panic(err)
-	}
-	// The organization's Stages, their week and a promoter that keeps moving them (source_delivery_org.go).
-	// Nobody on the page asked for those moves, so they ask for pacto:moved, which the page reads only while Live is on.
-	d.orgDelivery(time.Now()).live(9*time.Second, func() { dispatch("pacto:moved") })
-	d.flagship(src, time.Now()) // payments-service's Stages (source_delivery_org.go), before ?org= reshapes them
-	// ?org=large or flat picks Delivery's organization profile (source_delivery_org.go).
-	d.useOrg(js.Global().Get("__pactoOrg").String())
-	d.useScale(scale)
-	// search-indexer keeps moving region by region (source_delivery_rollout.go).
-	// Its steps ask for pacto:moved, which the page reads only while Live is on.
-	d.rollout(func(f func()) {
-		time.AfterFunc(1500*time.Millisecond, guarded("the search-indexer rollout", func() {
-			f()
-			dispatch("pacto:moved")
-		}))
-	})
-	d.provisioning(src, snap) // gift-cards' provisioning (source_provisioning.go)
-	d.dataStages(src, byRef)  // the Stages a backup and a restore plan on (source_canvas_stacks.go)
-	d.adoption()              // a declared gate and an OCI switch waiting for a person (source_adoption.go)
-	d.expiredDecision()       // a promotion nobody decided in time, the decision page after it stopped waiting (source_expired.go)
 	// From here on, every operation a person or an agent asks for leaves a record in the Audit log (B5); the seeded
 	// history above already holds what happened before the tab loaded.
 	d.recorded = audit.operation

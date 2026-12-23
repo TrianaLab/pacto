@@ -1,5 +1,5 @@
 // cold test 17 C2: "as of" is the newest record the page shows: never older than a time written beside it (localStamp),
-// never moved by a time ahead of the clock (an expiry), and a new page starts over.
+// never moved by a time ahead of the clock (an expiry), and one clock for every page (R4-14).
 import { it, expect, afterEach } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import AsOf from './AsOf.svelte';
@@ -18,9 +18,10 @@ it('follows the newest record time the page writes, not an expiry ahead of the c
   localStamp('2999-01-01T00:00:00Z'); // an expiry
   await Promise.resolve(); await tick();
   expect(read()).toBe(localStamp('2026-11-09T13:13:00Z'));
-  // another page starts over
+  // R4-14 (RC34): one clock for every page: another page with an older read says the same as-of, never an earlier one
   location.hash = '#/services/other';
   localStamp('2026-11-09T12:00:00Z');
+  unmount(app); app = mount(AsOf, { target: document.body, props: { asOf: '2026-11-09T12:30:00Z' } }); flushSync();
   await Promise.resolve(); await tick();
-  expect(read()).toBe(localStamp('2026-11-09T13:00:00Z'));
+  expect(read()).toBe(localStamp('2026-11-09T13:13:00Z'));
 });
