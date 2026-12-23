@@ -64,6 +64,19 @@ var toolModes = map[string]string{
 	"pacto_skill":          "<bundle-ref>",
 }
 
+// ownServers are the servers of their own (--publish, --root) and the
+// families each serves beside its own, so "every pacto mcp over stdio"
+// never claims them (unified audit V23).
+// TestOwnServersServeWhatHelpSays pins each list to the server it names.
+var ownServers = []struct {
+	mode, serves string
+	tools        []string
+}{
+	{"--publish", "Registry writes, Contract files and pacto_capabilities",
+		[]string{"pacto_publish_plan", "pacto_publish", "pacto_edit", "pacto_check", "pacto_schema", "pacto_capabilities"}},
+	{"--root <ref>", "Catalog alone", []string{"pacto_catalog_revision"}},
+}
+
 // modeOf is the pacto mcp flags that serve tool, "" for every stdio
 // server. TestEveryToolIsServedByItsDocumentedMode pins each answer to the
 // server those flags build.
@@ -86,7 +99,7 @@ func modeOf(tool string) string {
 func ToolFamilyModes() string {
 	parts := make([]string, len(toolFamilies))
 	for i, f := range toolFamilies {
-		mode := "every pacto mcp over stdio"
+		mode := "every pacto mcp over stdio but --publish and --root"
 		if m := familyModes[f.name]; m != "" {
 			mode = "pacto mcp " + m
 		}
@@ -97,7 +110,11 @@ func ToolFamilyModes() string {
 		}
 		parts[i] = f.name + " (" + mode + ")"
 	}
-	return "Agent tool families and the server that serves them: " + strings.Join(parts, ", ") +
+	own := make([]string, len(ownServers))
+	for i, o := range ownServers {
+		own[i] = "pacto mcp " + o.mode + " serves " + o.serves
+	}
+	return "Agent tool families and the server that serves them: " + strings.Join(parts, ", ") + ". " + strings.Join(own, "; ") +
 		". --registry or any fleet source flag turns on --fleet, as pacto_capabilities fleetSource says. One server does a whole change: " + RestartCommand("<registry>") + "."
 }
 
@@ -237,6 +254,9 @@ func writeTasks(b *strings.Builder) {
 	b.WriteString("\n## What you can build\n\n" + block.TaskIndexIntro + "\n\n")
 	for _, t := range block.Tasks() {
 		fmt.Fprintf(b, "- %s (%s): %s. CLI: %s\n", t.Name, block.LevelName(t.Level), t.MCP, t.CLI)
+		if t.Caveat != "" {
+			fmt.Fprintf(b, "  Note: %s.\n", t.Caveat)
+		}
 	}
 }
 

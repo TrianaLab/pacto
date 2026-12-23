@@ -463,10 +463,9 @@ body.me-mode #v-overview .ph h1 { font-size: var(--text-lg); }
 .mq-why { grid-column: 2; font: var(--weight-regular) var(--text-xs)/var(--lh-prose) var(--font-sans); color: var(--c-text-3); overflow-wrap: anywhere; }
 .mq-acts { position: relative; z-index: var(--z-base); display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-2); align-items: center; }
 .mq-i > .mq-main:only-child { grid-column: 1 / -1; }
-/* a narrow list (a phone, a side rail) keeps the row's words their width: its actions (Fix the range of payments) go under
-   them, never beside them */
-.mq-l { container-type: inline-size; }
-@container (max-width: 360px) { .mq-i { grid-template-columns: minmax(0, 1fr); } .mq-acts { justify-content: flex-start; } }
+/* the row's words keep at least 12rem: actions too wide beside them (Fix the range of payments) wrap under them, never
+   squeeze them to a letter a line */
+.mq-i { display: flex; flex-wrap: wrap; } .mq-i > .mq-main { flex: 1 1 12rem; min-inline-size: 0; } .mq-i > .mq-acts { flex: 0 1 auto; }
 .mq-acts .btn.sm { min-block-size: 32px; }
 .mq-more { margin: 4px 0 0; }
 .mq-done summary { cursor: pointer; color: var(--c-text-2); font-size: var(--text-sm); min-block-size: 32px; display: flex; align-items: center; gap: var(--sp-2); inline-size: fit-content; }
@@ -1301,8 +1300,8 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
    sentence beside them wraps instead, so the header stays one row */
 .cb-envp select { flex: none; } .cb-head > .btn, .cb-head > button { flex: none; white-space: nowrap; } .cb-head > [data-cb-envwhy] { flex: 1 1 12rem; min-inline-size: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* one line beside a wide picker value (a temporary environment's name), its whole sentence in its title: never a column one letter wide that pushes the drawing down */
 .cb-envp { flex: none; min-inline-size: 0; } .cb-envp > .more { white-space: nowrap; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; } .cb-envp > :not(.more) { flex: none; } /* a narrow header shortens the picker's words (their title keeps them), never the picker or its value */ .cb-envp .dd { min-inline-size: 8ch; max-inline-size: 34ch; }
-.cb-app { flex: 1 1 auto; min-block-size: 0; display: grid; grid-template-columns: minmax(180px, 210px) minmax(0, 1fr) minmax(250px, 300px); gap: var(--sp-2); }
-.cb-app.np { grid-template-columns: minmax(0, 1fr) minmax(250px, 300px); }
+.cb-app { flex: 1 1 auto; min-block-size: 0; display: grid; grid-template-columns: minmax(180px, 210px) minmax(0, 1fr) minmax(270px, 340px); gap: var(--sp-2); } /* R18-47: the details panel is wide enough for a connection's values */
+.cb-app.np { grid-template-columns: minmax(0, 1fr) minmax(270px, 340px); }
 .cb-app.ns { grid-template-columns: minmax(180px, 210px) minmax(0, 1fr); }
 .cb-app.np.ns { grid-template-columns: minmax(0, 1fr); }
 .cb-app.cb-picking { grid-template-columns: minmax(0, 1fr); } .cb-app.cb-picking > :not(.cb-side) { display: none; } .cb-app.cb-picking .cb-side { justify-self: center; inline-size: min(100%, 44rem); font-size: var(--text-base); }
@@ -1311,6 +1310,9 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 .cb-side { overflow: auto; align-self: start; max-block-size: 100%; } /* as tall as what it holds, never an empty column */
 .cb-plist { flex: 1 1 auto; min-block-size: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--sp-2); }
 .cb-grp > summary { cursor: pointer; margin: 0; padding: var(--sp-1) 0; }
+/* R18-68 (RC25/RC39): Add-list groups open independently, and each open group's heading sticks at the top of the list,
+   below the search box, never half-hidden under it */
+.cb-grp[open] > summary { position: sticky; inset-block-start: 0; z-index: var(--z-base); background: var(--c-surface); }
 .cb-hint { margin: 0; }
 .cb-room { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-1); min-inline-size: 0; min-block-size: 0; overflow: hidden auto; } /* the drawing keeps its height; what runs under it (a preview's row) scrolls into view (cold test 6, C12) */
 /* the panel toggles say their state with a check, never the accent: one highlighted item in the toolbar (cold test 3 M19) */
@@ -1331,6 +1333,11 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 /* cold test 17 C10: the drawing keeps a readable height (a percentage of an indefinite height resolved to nothing, so it
    shrank to a thumbnail); the row under it scrolls with the card and never inside its own box (cold test 12 m2) */
 .cb-room:has(.cb-pvrow) > .cb-stage { min-block-size: 52dvh; }
+/* R18-27 (RC39): with a temporary environment open the room no longer scrolls the drawing away: the drawing keeps its
+   readable height with its tools (Legend, Draft / Temporary environment) pinned on top, and the environment's status and
+   logs scroll in a region of their own under it */
+.cb-room:has(.cb-pvrow) { overflow: hidden; } .cb-room > .cb-pvrow { flex-shrink: 1; min-block-size: 0; max-block-size: 38dvh; overflow-y: auto; }
+@media (max-width: 1100px) { .cb-room:has(.cb-pvrow) { overflow: visible; } .cb-room > .cb-pvrow { max-block-size: none; } }
 .cb-stage > .iso-stage { position: absolute; inset: 0; }
 /* the canvas's edit mode of the shared scene: a connection not near the selection waits for hover, its stubs stay faint */
 .iso-e.far { opacity: 0; } .iso-e.far.hot { opacity: 1; }

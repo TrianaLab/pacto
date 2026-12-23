@@ -45,7 +45,10 @@
   const nss = $derived(['*', ...new Set((src.providers.meta.sources ?? []).flatMap((s) => s.namespaces ?? []))]);
   const scl = $derived(p.get('scl') || members[0] || '');
   const sns = $derived(p.get('sns') || '*');
-  const name = $derived(k ? sourceName(k.id, p, members[0] || '') : '');
+  // the names of the sources already connected, so a new connection is a new instance (sourceName)
+  let taken = $state<string[]>([]);
+  $effect(() => { if (!p.get('edit')) void api.blockList({ kind: 'source' }).then((l) => (taken = (l.blocks ?? []).map((b) => b.name)), () => {}); });
+  const name = $derived(k ? sourceName(k.id, p, members[0] || '', p.get('edit') ? [] : taken) : '');
   let epRef = $state<{ code: string; message: string } | null>(null);
   let epSeq = 0;
   const bad = $derived(!k ? null

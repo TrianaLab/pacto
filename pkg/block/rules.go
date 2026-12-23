@@ -65,6 +65,12 @@ const (
 		"the value read as JSON (as a string when it is no JSON), so it also takes pacto_edit's fields: --set 'add_configuration_refs=[...]' is " +
 		"pacto_block_plan's edit {add_configuration_refs: [...]}."
 
+	// PreviewValuesJSON is the values a preview's next step sets on the
+	// default environment offering: vcluster's class has no default, and
+	// vcluster-small is the documented choice, so a suggested preview call
+	// runs as it stands (cold test r18 R18-3).
+	PreviewValuesJSON = `{"class":"vcluster-small"}`
+
 	// RulePreviewValues is what a preview's environment offering takes by
 	// default.
 	RulePreviewValues = "The default environment offering is vcluster: its values take class (vcluster-small or vcluster-standard, with no default) " +

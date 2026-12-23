@@ -2,6 +2,8 @@ package block
 
 import (
 	"strings"
+
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"testing"
 )
 
@@ -30,5 +32,30 @@ func TestTouches(t *testing.T) {
 	}
 	if !Touches(Change{}, "adapter") || !Touches(Change{Edit: &Edit{}}, "adapter") {
 		t.Error("a change that sets no path touches every path")
+	}
+}
+
+// TestPersonSentenceReadsForAPerson (unified audit R18-11): every catalog
+// code's person sentence starts with a capital, ends with a period and
+// names no raw reference, digest, command or flag, and names the block by
+// its short name; a code with none answers none, so its note is not doubled.
+func TestPersonSentenceReadsForAPerson(t *testing.T) {
+	raw := "oci://ghcr.io/acme/adapters/postgresql/aws-rds:1.1.0@sha256:" + strings.Repeat("7", 64)
+	for _, e := range refusal.Catalog() {
+		n := Readable(Note{Code: e.Code, Path: "adapter", Message: raw + ": this Pacto reads no conformance proofs", Next: "pacto block test " + raw})
+		p := n.Person
+		if e.Sentence == "" {
+			if p != "" {
+				t.Errorf("%s: a person sentence with no sentence of its own doubles the note: %q", e.Code, p)
+			}
+			continue
+		}
+		if strings.ToUpper(p[:1]) != p[:1] || !strings.HasSuffix(p, ".") ||
+			strings.Contains(p, "oci://") || strings.Contains(p, "sha256:") || strings.Contains(p, "pacto ") || strings.Contains(p, " --") {
+			t.Errorf("%s: %q", e.Code, p)
+		}
+		if e.Sentence != "" && strings.Contains(e.Sentence, "{subject}") && !strings.Contains(p, "aws-rds 1.1.0") {
+			t.Errorf("%s: the sentence does not name the block by its short name: %q", e.Code, p)
+		}
 	}
 }

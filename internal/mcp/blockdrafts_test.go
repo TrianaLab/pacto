@@ -93,8 +93,16 @@ func TestPendingDraftStored(t *testing.T) {
 		t.Fatalf("plan = %v", f.plan)
 	}
 	whole := blockAnswer(t, blockCall(t, f.s, "pacto_block_drafts", map[string]any{"id": f.mine}))
-	if whole["author"] != "local" || whole["actorClass"] != ActorAgent || whole["change"] == nil {
+	if whole["author"] != "local" || whole["actorClass"] != ActorAgent || whole["change"] == nil || !strings.Contains(accept, whole["acceptCommand"].(string)) {
 		t.Fatalf("whole = %v", whole)
+	}
+	// The listing names the same accept command as the plan and pacto block
+	// drafts, one record (cold test r18 R18-6).
+	list := blockAnswer(t, blockCall(t, f.s, "pacto_block_drafts", nil))
+	for _, raw := range list["drafts"].([]any) {
+		if d := raw.(map[string]any); d["id"] == f.mine && d["acceptCommand"] != whole["acceptCommand"] {
+			t.Fatalf("listed %v, read whole %v", d["acceptCommand"], whole["acceptCommand"])
+		}
 	}
 }
 

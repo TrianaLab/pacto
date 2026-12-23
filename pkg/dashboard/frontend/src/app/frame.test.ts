@@ -99,6 +99,18 @@ describe('Frame', () => {
     expect(hover, 'hover changes the text only').not.toMatch(/background/);
   });
 
+  it('R18-34 V44: New service stays marked and unfolded on the page it opens, never Build', async () => {
+    localStorage.setItem('pacto-nav', 'e');
+    location.hash = '#/build/service';
+    app = mount(Frame, { target: document.body, props: { ...props, overview: false } });
+    flushSync();
+    expect(document.querySelector('[data-nav-new="service"]')!.getAttribute('aria-current')).toBe('page');
+    expect(document.querySelector('a[data-route="build"]')!.getAttribute('aria-current')).toBeNull();
+    expect(document.body.classList.contains('nav-c'), 'the sidebar stays as the person left it').toBe(false);
+    unmount(app); app = undefined as never;
+    location.hash = ''; localStorage.removeItem('pacto-nav');
+  });
+
   it('holds who you are in the User menu: profile, theme, Pacto mode and Connect an agent; Help sits in the top bar (#600 M16 phase 3, flow audit C12)', () => {
     app = mount(Frame, { target: document.body, props: { ...props, attLabel: 'the payments team', attention: 21 } });
     flushSync();
@@ -169,6 +181,7 @@ describe('Frame', () => {
     const shown = async (h2: string) => { flushSync(); await vi.waitFor(() => expect(document.querySelector('#dlg-root #pacto-signin h2')?.textContent).toBe(h2)); };
     window.dispatchEvent(new CustomEvent('pacto:signin', { detail: { hash: '#/delivery', fresh: true } }));
     await shown('Sign in again to sign this change');
+    expect(document.querySelector('#pacto-signin p')!.textContent, 'R18-37: the copy names the action, never "every publish" for a removal').toContain('Pacto signs every signed change');
     expect(document.querySelector('[data-testid="demo-signin-submit"]')!.textContent, 'the name the header shows, never the id').toBe('Sign in again as Alice');
     (document.querySelector('[data-testid="demo-signin-submit"]') as HTMLButtonElement).click();
     flushSync();

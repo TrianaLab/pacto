@@ -127,6 +127,9 @@ html[data-story] .drawer { inset-block-end: var(--story-dock, 0px); } html[data-
 .drawer header h2 { margin: 0; font: var(--weight-semibold) var(--text-md)/var(--lh-ui) var(--font-display); overflow-wrap: anywhere; min-width: 0; }
 .drawer header .icon-btn { margin-left: auto; }
 .drawer .body { overflow: auto; padding: var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-3); }
+/* R18-49: an open drawer scrolls on its own; the page behind it holds still */
+html:has(.drawer) { overflow: hidden; } .drawer .body { flex: 1 1 auto; min-block-size: 0; overscroll-behavior: contain; }
+.cf-version { color: var(--c-text); font-size: var(--text-sm); } /* R18-49: the version explanation reads at body contrast */
 .drawer footer { margin-top: auto; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); border-top: 1px solid var(--c-border); }
 .drawer footer > .code-btn { margin-inline-end: auto; } .drawer footer > .danger:last-child { margin-inline-start: auto; } /* Code on the left, the destructive action on the right */
 .drawer .body > .actions:last-child { position: sticky; inset-block-end: calc(-1 * var(--sp-4)); padding-block: var(--sp-3); background: var(--c-surface); border-top: 1px solid var(--c-border); } /* cold test 5 C18: a drawer's actions stay at its bottom, in view */
@@ -226,10 +229,12 @@ ul.rows.card { padding: 2px var(--sp-4); }
 .upd-bar { display: flex; gap: 8px; align-items: center; white-space: nowrap; font-size: var(--text-sm); color: var(--c-text-2); }
 .changed { margin: 0 0 6px; font-size: var(--text-xs); color: var(--c-accent); font-weight: var(--weight-semibold); }
 #dlg-root .dlg { position: fixed; z-index: var(--z-dialog); top: 12vh; left: 50%; transform: translateX(-50%); inline-size: min(560px, calc(100vw - 24px)); max-block-size: calc(88vh - 12px); overflow: auto; padding: var(--sp-4); background: var(--c-surface); border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); box-shadow: var(--shadow-md); display: flex; flex-direction: column; gap: 10px; }
+#pacto-signin h2 { margin: 0; font: var(--weight-semibold) var(--text-md)/var(--lh-ui) var(--font-display); letter-spacing: var(--track-title); } /* R18-37: inside a drawer or dialog, the sign-in heading takes the dialog's type */
 #dlg-root .dlg h2 { margin: 0; font: var(--weight-semibold) var(--text-lg)/var(--lh-ui) var(--font-display); letter-spacing: var(--track-title); } /* a long reason wraps at words, never runs off the screen */
 #toast > .btn { flex: none; white-space: nowrap; } /* the reason wraps, Undo stays one word on one line */
 /* a top bar with no room for it, or a toast that would grow out of the bar onto the person's menu (cold test 15 M2): below the bar */
-#toast[data-below] { inset-block-start: calc(var(--story-bar, 0px) + var(--navbar-h) + var(--sp-2)); inset-inline: var(--sp-4); max-inline-size: none; }
+/* R18-48 R18-66: a toast with no room in the top bar stands in the bottom corner, width-capped, never over the page header */
+#toast[data-below] { inset-block: auto var(--sp-4); inset-inline: auto var(--sp-4); max-inline-size: min(480px, calc(100vw - 2 * var(--sp-4))); }
 /* a toast never covers an open drawer's controls (cold test 2: a Home to-do note sat on Publish): it stands left of the
    drawer at the bottom, or below the top bar where the drawer takes the whole width */
 body:has(.drawer) #toast { inset-block: auto var(--sp-4); inset-inline: var(--sp-4) calc(min(620px, 100vw) + var(--sp-4)); max-inline-size: none; }
@@ -337,7 +342,7 @@ dl.kv { grid-template-columns: fit-content(55%) minmax(0, 1fr); }
 .cards > .dcard { display: flex; flex-direction: column; } .cards > .dcard > :last-child { margin-top: auto; } /* equal-height catalog cards keep their actions on one line at the bottom */
 .fade-end { mask-image: linear-gradient(to right, var(--c-raw-h000) calc(100% - 40px), transparent); } .fade-start { mask-image: linear-gradient(to right, transparent, var(--c-raw-h000) 40px); } .fade-start.fade-end { mask-image: linear-gradient(to right, transparent, var(--c-raw-h000) 40px, var(--c-raw-h000) calc(100% - 40px), transparent); }
 .set-ctx > p:last-child { margin-bottom: 0; } .board, .form { align-items: start; }
-.set-find { display: flex; flex-wrap: wrap; align-items: end; gap: var(--sp-2) 16px; } .set-find .fld { flex: 0 1 32ch; }
+.set-find { display: flex; flex-wrap: wrap; align-items: end; gap: var(--sp-2) 16px; } .set-find .fld { flex: 1 1 40ch; max-inline-size: 48ch; } /* V44: the placeholder shows whole */
 .set-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 24rem); gap: var(--sp-2) 20px; align-items: start; padding: 12px 0; border-top: 1px solid var(--c-border); }
 .set-row:first-child { border-top: 0; } .set-row[hidden] { display: none; }
 .set-row.changed { box-shadow: var(--shadow-inset-3px-0-0-var-c-accent); padding-inline-start: 12px; } .set-help { display: block; font-size: var(--text-sm); color: var(--c-text-2); } .set-meta { display: block; font-size: var(--text-xs); color: var(--c-text-3); overflow-wrap: anywhere; }
@@ -384,7 +389,7 @@ pre.code[data-hl] { padding-inline-start: 3.6em; white-space: pre-wrap; word-bre
 .sp-ic { color: var(--c-text-3); } .sp-r[aria-selected="true"] .sp-ic { color: var(--c-accent); }
 .sp-t { font-weight: var(--weight-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sp-s { color: var(--c-text-3); font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sp-chip { font-size: var(--text-2xs); line-height: 18px; padding: 0 7px; border-radius: var(--radius-pill); border: 1px solid var(--c-accent-border); color: var(--c-accent); }
+.sp-chip { flex: none; white-space: nowrap; font-size: var(--text-2xs); line-height: 18px; padding: 0 7px; border-radius: var(--radius-pill); border: 1px solid var(--c-accent-border); color: var(--c-accent); }
 .sp-k { color: var(--c-text-3); font-size: var(--text-xs); visibility: hidden; } .sp-r[aria-selected="true"] .sp-k { visibility: visible; }
 .sp-more .sp-t { grid-column: 2 / -1; font-weight: var(--weight-medium); color: var(--c-accent); }
 .sp-empty { display: flex; flex-direction: column; gap: var(--sp-2); padding: 18px 14px; color: var(--c-text-2); font-size: var(--text-sm); }
@@ -399,9 +404,9 @@ a.chipl { min-block-size: 24px; } /* a 24px target on the shorter mono line (WCA
 /* The one legend (kit/Legend, maintainer feedback 10): a wrapping grid of pairs, the sample left in a box of one width,
    the label right on one line, every pair on one baseline, with the token gaps between columns and rows */
 .legend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); margin: 0; padding: 0; list-style: none; font-size: var(--text-xs); color: var(--c-text-2); }
-.legend > li { display: inline-flex; align-items: flex-start; gap: var(--sp-2); min-inline-size: 0; } /* the sample stands on the first line, so a label that wraps on a phone keeps it beside its first words */
+.legend > li { display: inline-flex; flex: none; align-items: flex-start; gap: var(--sp-2); min-inline-size: 0; } /* the sample stands on the first line, so a label that wraps on a phone keeps it beside its first words */
 .legend-s { display: inline-grid; flex: none; place-items: center; min-inline-size: 28px; min-block-size: 1lh; } .legend-s > .g { inline-size: auto; min-inline-size: 1.15em; white-space: nowrap; } /* a sample glyph with its count (⧗ 3) takes the width it needs */
-.legend .legend-l { min-inline-size: 0; white-space: normal; } /* a long label wraps on a narrow screen instead of widening the page (the older .legend span rule keeps it on one line) */
+.legend .legend-l { min-inline-size: 0; white-space: nowrap; } @media (max-width: 640px) { .legend > li { flex: 0 1 auto; } .legend .legend-l { white-space: normal; } } /* a long label wraps on a narrow screen instead of widening the page (the older .legend span rule keeps it on one line) */
 .learn { display: inline-flex; align-items: center; min-block-size: 24px; font-size: var(--text-xs); } /* "Learn more" in the header status row (kit/LearnMore): a 24px target on its short line (WCAG 2.5.8) */
 .pg-skip { margin-inline-end: var(--sp-1); color: var(--c-text-3); } /* kit/Table: the pages a pager skips, inside the next page button */
 /* a menu with no item to offer (every item hidden from a view-only reader, or moved out at this width) draws no button */

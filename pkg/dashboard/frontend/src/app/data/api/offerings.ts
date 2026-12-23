@@ -64,7 +64,7 @@ export const offeringCountSaid = (n: { all: number; mine: number }, here = true)
 export const movesSaid = (users: number, envs: readonly string[], all: readonly string[] = envs) => {
   if (!users) return 'No service uses it yet, so nothing moves now.';
   const n = users === 1 ? '1 service uses it' : `${fmt(users)} services use it`;
-  if (envs.length && all.some((e) => !envs.includes(e))) return `${n}; those that run in ${andList([...envs])} move. Plan the change to count them.`;
+  if (envs.length && all.some((e) => !envs.includes(e))) return `${n}; those that run in ${andList([...envs])} move, and the plan lists each.`; // never promise a count the plan does not show (R18-13)
   return `${users === 1 ? '1 service moves' : `${fmt(users)} services move`}${envs.length ? `, in ${andList([...envs])}` : ''}.`;
 };
 export type Catalog = {

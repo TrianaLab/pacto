@@ -82,7 +82,7 @@ rewrite adapter adapters/pacto/helm:1.0.0
 rewrite adapter adapters/gateway/gateway-api:1.1.0
 rewrite adapter adapters/grpc-route/gateway-api:1.1.0
 rewrite adapter adapters/lgtm/helm:1.0.0
-rewrite offering postgresql:1.2.0
+rewrite offering postgresql:1.2.1
 rewrite offering bucket:2.1.0
 rewrite offering queue:2.1.0
 rewrite offering http-route:2.2.0

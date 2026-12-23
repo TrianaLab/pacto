@@ -7,7 +7,8 @@
   import { attention } from '../../data/attention.svelte.ts';
   import { keepsText } from '../../data/verdict.ts';
   import Focus from '../../kit/Focus.svelte';
-  import { asOfText, plural } from '../../kit/kit.ts';
+  import { asOfText, plural, askedToFix } from '../../kit/kit.ts';
+  import { pathOf } from '../../ui.svelte.ts';
   import { svcLink } from '../../kit/selection.ts';
   import { probSpec, promptOf } from '../../kit/prompts.ts';
   import { problemsOf, itemPk, type DrillFinding } from '../../data/api/home.ts';
@@ -39,10 +40,11 @@
   <h3>{c.title}</h3>
   <p class="dc-why" title={why}>{why}</p>
   {#if !kind}<p class="dc-keeps" data-keeps>{todo?.keeps ?? keepsText(null)}{#if todo?.finding?.waits?.why}: <b>{todo.finding.waits.why}</b>{/if}</p>{/if}
-  <p class="dc-owner">{who ? `The ${who} team will be asked to fix it.` : 'Its contract names no owner yet, so anyone who may change it can fix it.'}</p>
-  {#if c.next}<p class="dc-next"><b>Next step:</b> {#if c.fixTo}{c.next}{:else}<a href={svcLink({ name: svc })} data-dc-next>{c.next}</a>{/if}{#if c.cli && !c.next.includes(c.cli)}, then run <code>{c.cli}</code>{/if}.</p>{:else}<p class="dc-next more">Pacto names no next step for this finding.</p>{/if}
+  <p class="dc-owner">{askedToFix(who)}</p>
+  <!-- V16: the next step opens the fix (the editor on the field, or the fix flow below), never a link back to this page -->
+  {#if c.next}<p class="dc-next"><b>Next step:</b> {#if c.fixTo}<a href={c.fixTo} data-dc-next>{c.next}</a>{:else if svcLink({ name: svc }).split('?')[0].replace(/^#/, '') !== pathOf()}<a href={svcLink({ name: svc })} data-dc-next>{c.next}</a>{:else}{c.next}: use Fix below{/if}{#if c.cli && !c.next.includes(c.cli)}, then run <code>{c.cli}</code>{/if}.</p>{:else}<p class="dc-next more">Pacto names no next step for this finding: Fix below or Ask an agent shows what can be done.</p>{/if}
   {#if drawEvidence && c.evidence}<Focus spec={c.evidence} fit />{/if}
-  {#if f0}<dl class="kvg"><dt>Where</dt><dd>{f0.env || 'an unnamed environment'}</dd>{#if f0.path}<dt>Contract path</dt><dd class="mono">{f0.path}</dd>{/if}<dt>Observed by</dt><dd>{f0.by ? identity(f0.by) : 'unknown'}{#if f0.at}, as of {asOfText(f0.at)}{/if}</dd><dt>Check</dt><dd class="dc-code">{human(f0.code)}</dd></dl>{/if}
+  {#if f0}<dl class="kvg"><dt>Where</dt><dd>{f0.env || 'an unnamed environment'}</dd>{#if f0.path}<dt>Contract path</dt><dd class="mono">{f0.path}</dd>{/if}{#if f0.by || f0.at}<dt>Observed</dt><dd>{f0.by ? `by ${identity(f0.by)}` : 'by a check that does not name itself'}{#if f0.at}, as of {asOfText(f0.at)}{/if}</dd>{/if}<dt>Check</dt><dd class="dc-code">{human(f0.code)}</dd></dl>{/if}
   <div class="dc-acts">
     {#if c.fixTo}<a class="btn sm primary" href={c.fixTo} data-dc-fix="1">Fix</a>{/if}
     {#if c.verb === 'accept' && pk.startsWith('range')}<button type="button" class="btn sm primary" data-act="accept:{pk}">Accept range</button>

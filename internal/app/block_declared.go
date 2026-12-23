@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -183,4 +184,19 @@ func (s *Service) newestDeclarations(ctx context.Context, repo, what string, sto
 		}
 	}
 	return out, nil
+}
+
+// SeedDeclaration writes values as the first declaration of the
+// installation document of kind (ladder, policy, stage or placement) named
+// name under registry, signed by signer: how cmd/seedregistry ships one
+// block of every kind with no person to sign (unified audit V22). A
+// planned publish goes through the kernel instead.
+func (s *Service) SeedDeclaration(ctx context.Context, signer delivery.Signer, kind block.Kind, registry, name, values string) error {
+	st, ok := map[block.Kind]declStore{block.KindLadder: ladderStore(registry), block.KindPolicy: gateStore(registry, name),
+		block.KindStage: stageStore(registry, name), block.KindPlacement: placementStore(registry, name)}[kind]
+	if !ok {
+		return fmt.Errorf("no installation document of kind %s to seed", kind)
+	}
+	_, _, err := s.writeDeclaration(ctx, signer, st, "", delivery.SettingsDeclaration{Values: values})
+	return err
 }

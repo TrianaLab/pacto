@@ -506,7 +506,7 @@ test.describe('UC-HOME rebuilt', () => {
     const check = async () => {
       const c = page.locator('.drill .dcause').first();
       await expect(c.locator('.dc-keeps'), 'the release it keeps waiting and the failing check').toContainText(/Keeps chargebacks-service 1\.3\.0 waiting at prod: Readiness 50, minimum 80/);
-      await expect(c.locator('.dc-owner'), 'who is asked: the service owner').toHaveText(/^The \S+ team will be asked to fix it\.$/);
+      await expect(c.locator('.dc-owner'), 'who is asked: the service owner').toHaveText(/^The \S+ team is asked to fix it\.$/);
       await expect(c.locator('[data-fix]'), 'no Fix: the dashboard cannot change a readiness score, so it offers no action it cannot carry out').toHaveCount(0);
       await expect(c.locator('.dc-acts .apb'), 'the Agent prompt instead').toBeVisible();
     };

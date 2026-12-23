@@ -632,6 +632,18 @@ var kindLists = map[block.Kind]func(*Service, context.Context, block.ListQuery) 
 	block.KindSource:    (*Service).listSources,
 	block.KindSettings:  (*Service).settingsHistory,
 	block.KindPlacement: (*Service).listPlacements,
+	// The gates, the Stages and the platform map are installation
+	// documents too, each listed by its newest declaration (unified audit
+	// V22): a listing that answered "no block matches" hid them.
+	block.KindPolicy: func(s *Service, ctx context.Context, q block.ListQuery) (block.ListPage, error) {
+		return s.listNamed(ctx, q, block.KindPolicy, oci.GatesRepository, gateStore)
+	},
+	block.KindStage: func(s *Service, ctx context.Context, q block.ListQuery) (block.ListPage, error) {
+		return s.listNamed(ctx, q, block.KindStage, oci.StagesRepository, stageStore)
+	},
+	block.KindLadder: func(s *Service, ctx context.Context, q block.ListQuery) (block.ListPage, error) {
+		return s.listNamed(ctx, q, block.KindLadder, oci.LadderRepository, func(registry, _ string) declStore { return ladderStore(registry) })
+	},
 }
 
 // listed is whether b is of q's kind and, for a consumable listing, among

@@ -546,8 +546,10 @@ describe('plateLines', () => {
   it('breaks a long name after a separator, keeps a short one whole and cuts only past two lines', () => {
     expect(plateLines('orders')).toEqual(['orders']);
     expect(plateLines('payments-api-gateway-long-name')).toEqual(['payments-api-gateway-', 'long-name']);
-    expect(plateLines('abcdefghijklmnopqrstuvwxyz')).toEqual(['abcdefghijklmnopqrstuv', 'wxyz']);
-    expect(plateLines('a-' + 'x'.repeat(60))[1]).toMatch(/…$/);
+    // RC39 (V39a): one long token stands whole on its line, never broken mid-string
+    expect(plateLines('abcdefghijklmnopqrstuvwxyz')).toEqual(['abcdefghijklmnopqrstuvwxyz']);
+    expect(plateLines('a-' + 'x'.repeat(60))).toEqual(['a-', 'x'.repeat(60)]);
+    expect(plateLines('edge-cluster/staging-eu-west-1-fee-calculator-v2')[1]).toMatch(/…$/);
     const L = scene({ label: 't', plats: [], edges: [], nodes: [{ kind: 'service', name: 'payments-api-gateway-long-name', state: 'ok', x: 0, y: 0 }] });
     expect(L.nodes[0].plate).toMatchObject({ text: 'payments-api-gateway-', text2: 'long-name', ph: 32 });
     expect(L.nodes[0].aria).not.toMatch(/full name/);
@@ -783,6 +785,13 @@ describe('cold test 14 M2: the edit camera after a draft change', () => {
     expect(scaleIn(1000, 600, editCamera(1000, 600, [0, 0, 3000, 2000], 1))).toBeCloseTo(EDIT_MIN);
     // a scale below the floor that still shows the drawing whole is kept, never a missing camera
     expect(scaleIn(1000, 600, editCamera(1000, 600, [0, 0, 600, 300], 0.5))).toBeCloseTo(0.5);
+    // R18-44 / R18-65: a drawing that fits whole at FIT_MIN is never cut at the stage's edge, at any stage size it fits in
+    const { FIT_MIN } = await import('./geo.ts');
+    for (const [W, H] of [[620, 470], [900, 520], [1000, 600]]) for (const k of [0.82, 0.86, 0.95]) {
+      const v = [-37, 12, W / k, H / k], cam = editCamera(W, H, v, 1);
+      expect(inside(cam, v), `${W}x${H} at ${k}`).toBe(true);
+      expect(scaleIn(W, H, cam)).toBeGreaterThanOrEqual(FIT_MIN - 1e-9);
+    }
   });
 });
 
@@ -849,5 +858,39 @@ describe('one drawn object per model entity', () => {
     const m = hubSvc({ 'test>prod': gs }); const L = scene(stagesScene({ ...m, state: 'ok' }));
     const geo = L.occ.filter((o) => o.id === 'g'); expect(geo.length).toBeGreaterThan(0);
     for (const a of L.occ.filter((o) => !o.id)) for (const g of geo) expect(sat(a.q, g.q)).toBe(false);
+  });
+});
+
+// RC39 (unified audit round 2 V39a / V44b), the property: for any name, every plate line is made of whole tokens of the
+// name (a cut ends with '…' after a whole token), so no label reads 'fee-calcul' or 'stagi…'
+describe('RC39 plate labels never break a token', () => {
+  it('holds for generated names', async () => {
+    const { tokensOf } = await import('./geo.ts');
+    const words = ['edge', 'cluster', 'staging', 'fee', 'calculator', 'payments', 'webhooks', 'x', 'eu', 'west', '1', 'abcdefghijklmnopqrstuvwxyzabc'];
+    const seps = ['-', '_', '.', '/', ' '];
+    let seed = 7; const rnd = (k: number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % k; };
+    for (let r = 0; r < 400; r++) {
+      const name = Array.from({ length: 1 + rnd(8) }, () => words[rnd(words.length)]).join(seps[rnd(seps.length)]);
+      const toks = tokensOf(name).map((x) => x.replace(/[-_./ ]+$/, ''));
+      for (const line of plateLines(name)) for (const piece of tokensOf(line.replace(/…$/, '')).map((x) => x.replace(/[-_./ ]+$/, '')).filter(Boolean))
+        expect(toks, `${name} -> ${line}`).toContain(piece);
+    }
+  });
+});
+
+// RC40 (unified audit round 2 V43, R18-36): every glyph a drawing draws on a block or plate is in the one mark list the
+// Legend renders, so no ring or icon goes unexplained
+describe('RC40 one mark list', () => {
+  it('explains every state glyph, the builder glyphs and the backup marks', async () => {
+    const { MARKS, ST_G } = await import('./geo.ts');
+    const { readFileSync } = await import('node:fs');
+    const gs = new Set(MARKS.map((m) => m.g));
+    for (const g of Object.values(ST_G)) expect(gs, `state glyph ${g}`).toContain(g);
+    // every literal glyph the builder and the data boxes put on a plate
+    const src = ['views/arrives/ServiceBuilder.svelte', 'data/api/databox.ts'].map((f) => readFileSync(`${process.cwd()}/src/app/${f}`, 'utf8')).join('\n');
+    for (const g of new Set(src.match(/[⧗✓✕▲]/g) ?? [])) expect(gs, `glyph ${g} drawn by the builder`).toContain(g);
+    // and the Legend renders the list itself, with the edit-only ring while editing
+    expect(readFileSync(`${process.cwd()}/src/app/iso/IsoStage.svelte`, 'utf8')).toMatch(/<h3>Marks<\/h3><Legend cls="marks" items=\{MARKS\.filter/);
+    expect(MARKS.find((m) => m.k === 'port')?.edit).toBe(true);
   });
 });

@@ -51,7 +51,7 @@ test.describe('cold test round 16: change summary and decisions', () => {
 
     // C2: the prod summary diffs what prod runs (1.7.0) against the version: the cache, 1.8.0 that ships too and the 1.8.0
     // decision it supersedes; the decision page, its confirm step and Home all say exactly that
-    const want = ['Creates cache in prod', 'Also ships 1.8.0: prod runs 1.7.0, so its changes come too', 'Supersedes 1.8.0, which waited for prod'];
+    const want = ['Creates cache in prod', 'Also ships 1.8.0: prod runs 1.7.0, so its changes come too', 'Approving it also closes the waiting 1.8.0 decision for prod'];
     await expect.poll(() => sumOf(page, 'main .view.on [data-dec-sum]'), { timeout: 30_000 }).toEqual(want);
     await view(page).locator('.ph [data-act^="approve:"]').click();
     await expect(dlg.locator('ul.rows').first(), 'the confirm step lists the same summary').toContainText(want[0], { timeout: 20_000 });

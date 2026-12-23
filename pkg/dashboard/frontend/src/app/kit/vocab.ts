@@ -102,6 +102,11 @@ export const BUILD_LEVELS: [name: string, changes: string][] = [
   ['adapter', 'how this platform turns a request into resources'],
   ['producer and scope', 'what creates the resources and where it may act'],
 ];
+// R18-16: the level 5 line, one plain sentence beside the button that changes it: which cloud accounts an offering may use
+export const accountsLine = (list: readonly string[]) => `Cloud accounts it may use: ${list.length ? list.join(', ') : 'any (not restricted)'}`;
+// R18-19: an offering's catalog badge in plain words: 'published' (a signed contract in the catalog) and owners who disagree
+export const PUB_WORD = 'published';
+export const claimWords = (n: number) => `${n} teams say they own it`;
 // The platform map's document and its one publish, in the words every page uses
 export const MAP_WORDS = { doc: 'platform map', publish: 'Publish the platform map', review: 'Review and publish', retire: 'Take off every ladder' } as const;
 
@@ -133,6 +138,9 @@ export const LEXICON = {
   version: ['version', 'The software version, such as payments-service 2.2.0.'],
   revision: ['revision', 'One published edit of a block. Shown only on a result step and in History.'],
   history: ['History', "The Audit log filtered to one object, on that object's page."],
+  // round 2 V38 (RC42): the terms the testers met with no explanation, each one record the screens and the glossary read
+  applier: ['applier', 'The tool that applies a published change to a cluster, such as Argo CD or Flux.'],
+  wal: ['WAL archive', "A database's record of every change, kept in its backup bucket, so a restore can return to any moment."],
 } as const satisfies Record<string, readonly [string, string]>;
 
 // The words people search the glossary with that are not the lexicon's own (#600 M16 phase 3): each lands on the
@@ -142,6 +150,7 @@ export const ALIASES: Record<string, keyof typeof LEXICON> = {
   hold: 'waiting', held: 'waiting', blocked: 'waiting', inbox: 'todo', 'needs you': 'todo', attention: 'todo', autonomy: 'whoApproves', approver: 'whoApproves',
   level: 'pactoMode', mode: 'pactoMode', inferred: 'foundRunning', unmanaged: 'foundRunning', consumer: 'usedBy', dependency: 'uses', caller: 'calledBy',
   unknown: 'cantTell', pause: 'freeze', resume: 'unfreeze',
+  policy: 'gate', 'argo cd': 'applier', flux: 'applier', 'write-ahead log': 'wal', 'point in time': 'wal',
 };
 
 // The words the lexicon replaces (#600 M16 phase 2). platform-words.test.ts snapshots this list, so removing a ban shows
@@ -206,8 +215,9 @@ export function lexiconLint(c: PageCopy): { rule: string; sample: string }[] {
 // cold test 14 C6: the one glossary phrase for backups and a return to a moment, said the same way on every surface (the
 // field help, the data page, the restore dialog, the builder and the review)
 export const BACKUP_GLOSSARY = 'Scheduled backups need no bucket. Point-in-time restore needs a backup bucket.';
-// cold test 17 C8: said with the difference and whether one is set, never as a bare requirement
-export const NO_PIT = 'point-in-time restore needs a backup bucket: it returns to any moment, where a restore returns only to a finished backup, and no bucket is set yet';
+// cold test 17 C8: said with the difference and whether one is set, never as a bare requirement; R18-53: short and plain,
+// one clause a sentence can carry, said once per page
+export const NO_PIT = 'without a backup bucket it restores only to a finished backup, not to any moment';
 // the help of a field whose schema words contradict the glossary ("without it the database keeps no backup" beside an
 // attached backup), keyed by its field name: the form says these instead
 export const FIELD_HELP: Record<string, string> = {

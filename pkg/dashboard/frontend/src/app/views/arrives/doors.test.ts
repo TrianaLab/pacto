@@ -107,6 +107,9 @@ it('opens a Create menu of the three doors, and nothing that leaves Build (flow 
   (document.querySelector('[data-createm]') as HTMLButtonElement).click();
   flushSync(); await tick();
   expect([...document.querySelectorAll('[role=menuitem]')].map((x) => x.getAttribute('href'))).toEqual(['#/build/service', '#/build/path', '#/build/catalog']);
+  // V30: no door's line ends on a bare colon: one that says "Go as deep as you need:" names the levels it opens
+  for (const x of document.querySelectorAll('[role=menuitem] .more')) expect(x.textContent?.trim(), x.textContent ?? '').not.toMatch(/:$/);
+  expect(document.querySelector('[data-create-door="catalog"]')?.textContent).toContain(BUILD_LEVELS.slice(1).map(([n]) => n).join(', '));
 });
 
 // the palette keys its rows by address: a door that is also a goal's start is one entry, so no group lists an address twice

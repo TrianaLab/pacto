@@ -180,18 +180,20 @@ describe('a service\'s Changes', () => {
     expect(body.querySelector('.crumb a, nav a[href^="#/offerings/"]')).not.toBeNull();
   });
 
-  it('is the service\'s Changes tab: running now, the next version preselected, the older ones and View file', () => {
+  it('is the service\'s Changes tab: running now, the next version preselected, the older ones and View file', async () => {
     let body = draw(ViewChanges, props);
     expect([...body.querySelectorAll('nav.tabs a')].map((a) => [a.textContent, a.getAttribute('aria-current')])).toEqual([['Overview', null], ['Changes', 'page'], ['History', null], ['Cost', null]]);
-    expect([...body.querySelectorAll('.chg-vers li')].map((l) => [l.getAttribute('data-v'), l.getAttribute('data-ver')])).toEqual([['2.0.0', 'next'], ['1.4.0', 'running'], ['1.3.0', 'older']]);
+    // V07: the versions list moved to the service's Overview; Changes keeps none of its own
+    expect(body.querySelector('.chg-vers')).toBeNull();
+    const { versionsOf } = await import('../../data/api/changes.ts');
+    expect(versionsOf(props.revs, [{ v: '1.4.0', env: 'prod' }]).map((r) => [r.v, r.state])).toEqual([['2.0.0', 'next'], ['1.4.0', 'running'], ['1.3.0', 'older']]);
     expect(body.querySelector('#chg-next-h')!.textContent).toBe('What would my next change break?');
     unmount(app!); app = undefined; document.body.innerHTML = '';
     // with the newest running there is no next change: the page says so instead of comparing older versions
     body = draw(ViewChanges, { ...props, svc: { ...svc, version: '2.0.0' }, pair: null, imp: null });
     expect(body.querySelector('#chg-next-h')!.textContent).toBe('What would my next change break?');
     expect(body.querySelector('.empty b')!.textContent).toBe('No unpublished change yet');
-    expect(body.querySelector('.chg-vers [data-ver="next"]')).toBeNull();
-    expect(body.querySelector('.chg-vers [data-v="2.0.0"]')!.getAttribute('data-ver')).toBe('running');
+    expect(versionsOf(props.revs, [{ v: '2.0.0', env: 'prod' }]).find((r) => r.v === '2.0.0')?.state).toBe('running');
   });
   // U07 (RC06): one sorted versions list, a version seen only on a target included, each state from the same facts
   it('lists every version sorted by semantic version with where it runs, and a target-only version', async () => {

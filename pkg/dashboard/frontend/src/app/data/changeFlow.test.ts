@@ -13,3 +13,13 @@ it('builds every publish label with one rule: the version it makes, else what it
 it('says a route belongs to the service the gateway sends traffic to, and what the gateway team keeps', () => {
   expect(routeSign({ name: 'edge-gateway', owner: 'bookings' })).toBe('edge-gateway belongs to team bookings, who do not need to sign: a route is owned by the service the gateway sends traffic to, and team bookings keeps the shared gateway running for every service that routes through it');
 });
+
+// V03 (RC02): Who publishes reads the one permission result: never 'You' for a view-only person
+import { whoPublishes as wp, VIEW_ONLY_WHY as VOW } from './changeFlow.ts';
+import { it as itV, expect as exV } from 'vitest';
+itV('V03: a view-only person is never told they publish', () => {
+  exV(wp({ view: true })).not.toMatch(/^You\b/);
+  exV(wp({ view: true })).toContain('view-only');
+  exV(VOW).toContain('Ask them');
+  exV(wp({})).toMatch(/^You\./);
+});

@@ -188,6 +188,13 @@ export async function assetReachable(url: string): Promise<boolean> {
   try { await fetch(url, { method: 'HEAD', cache: 'no-store' }); return true; } catch { return false; }
 }
 
+/** assetStatus: the HTTP status the server answers for one of the page's assets now (0 when the request itself fails:
+ * a blocked or dropped connection). The chunk-load rule asks it of the chunk that failed (V33), so a page reports the real
+ * cause: gone (404/410), there, or unreachable. */
+export async function assetStatus(url: string): Promise<number> {
+  try { return (await fetch(url, { method: 'HEAD', cache: 'no-store' })).status; } catch { return 0; }
+}
+
 /**
  * SentRequest is the Request every generated call builds: the same Request, carrying its body as the text it was built
  * from (sentBody), so the WASM demo keeps a write the moment it is sent instead of after an asynchronous read (cold test

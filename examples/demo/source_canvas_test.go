@@ -55,6 +55,26 @@ func TestDemoNewService(t *testing.T) {
 			t.Errorf("%s: %s %v", tc.c.Name, p.Declarations, err)
 		}
 	}
+	// RC08 (V14): a golden path start carries the golden path's configurations, as the builder draws them
+	carried := 0
+	for key, sv := range q.SnapshotForSerialization().Services {
+		if !sv.Template || len(sv.Revisions) == 0 {
+			continue
+		}
+		rev := goldenPathRevision(q, block.ParseRef("oci://"+string(key)))
+		if rev == nil || rev.Contract == nil || len(rev.Contract.Configurations) == 0 {
+			continue
+		}
+		ref := block.ParseRef("oci://" + string(key))
+		p, _, err := demoNewService(block.Change{Kind: block.KindGoldenPath, Name: "web", Start: &block.Start{GoldenPath: &ref}}, q)
+		if err != nil || !strings.Contains(string(p.Declarations), `"name":"`+rev.Contract.Configurations[0].Name+`"`) {
+			t.Errorf("%s: the start drops the golden path's configurations: %s %v", key, p.Declarations, err)
+		}
+		carried++
+	}
+	if carried == 0 {
+		t.Error("no demo golden path brings a configuration: the check above checks nothing")
+	}
 	if _, ok, _ := demoNewService(block.Change{}, q); ok {
 		t.Fatal("no start")
 	}

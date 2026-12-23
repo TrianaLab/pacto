@@ -81,10 +81,10 @@ describe('an attachable takes the values its target recommends (r5 C5, M1)', () 
 
 describe('the next step after publishing (r5 C2)', () => {
   it('says only what is true for the blocks in the change', () => {
-    expect(afterPublish({ ver: '1.9.0', envs: ['test', 'prod'], svc: 'pw', uses: ['postgresql'], backup: true })).toBe('After publishing, approve 1.9.0 into test, then prod; then pw uses postgresql, backups start, a restore can return to one of its backups; point-in-time restore needs a backup bucket: it returns to any moment, where a restore returns only to a finished backup, and no bucket is set yet.');
+    expect(afterPublish({ ver: '1.9.0', envs: ['test', 'prod'], svc: 'pw', uses: ['postgresql'], backup: true })).toBe('After publishing, approve 1.9.0 into test, then prod; then pw uses postgresql, backups start, a restore can return to one of its backups; without a backup bucket it restores only to a finished backup, not to any moment.');
     expect(afterPublish({ ver: '1.9.0', envs: ['test'], svc: 'pw', uses: ['cache'], backup: false })).toBe('After publishing, approve 1.9.0 into test; then pw uses cache.');
     // cold test 11 C20: a service with no environment runs nowhere until someone chooses where
-    expect(afterPublish({ ver: '0.1.0', envs: [], svc: 'pw', uses: [], backup: true })).toBe('After publishing, pw runs nowhere until you choose where; deliver 0.1.0 there, then backups start, a restore can return to one of its backups; point-in-time restore needs a backup bucket: it returns to any moment, where a restore returns only to a finished backup, and no bucket is set yet.');
+    expect(afterPublish({ ver: '0.1.0', envs: [], svc: 'pw', uses: [], backup: true })).toBe('After publishing, pw runs nowhere until you choose where; deliver 0.1.0 there, then backups start, a restore can return to one of its backups; without a backup bucket it restores only to a finished backup, not to any moment.');
     expect(afterPublish({ ver: '1.9.0', envs: ['test'], svc: 'pw', uses: [], backup: true, bucket: true }), 'cold test 13 C14: with a bucket, any moment').toBe('After publishing, approve 1.9.0 into test; then backups start, a restore can return to one of its backups or to any moment since the bucket was set.');
     expect(afterPublish({ ver: '1.9.0', envs: ['test'], svc: 'pw', uses: [], backup: false, bucket: true })).toBe('After publishing, approve 1.9.0 into test; then a restore can return to any moment from then on.');
     expect(afterPublish({ ver: '1.9.0', envs: ['test'], svc: 'pw', uses: [], backup: false })).toBe('After publishing, approve 1.9.0 into test.');
@@ -153,4 +153,36 @@ describe('the change summary of Review (cold test 15 C3)', () => {
     expect(backupChecks({ ...c, edges: [], nodes: [c.nodes[0], { ...c.nodes[1], values: { backup: 'nightly' } }] }, [pgRef, bk], ['test'])).toEqual([]);
     expect(backupChecks(c, [pg, bk], ['test']), 'an offering that takes no backup').toEqual([]);
   });
+});
+
+// R18-26a (RC05 one preflight): Review says before the publish what the fleet flags after it, in the server's words
+import { secretChecks, SECRET_UNREAD } from './review.ts';
+import { readFileSync } from 'node:fs';
+describe('the connection Secret the app must read (R18-26a)', () => {
+  it('warns for every data block the change adds, never for an attachment, a backup or what is published', () => {
+    const c: Canvas = { env: 'dev', nodes: [
+      { id: 's', kind: 'service', name: 'pay', pub: true }, { id: 'db', kind: 'offering', name: 'cache', offering: 'cache' },
+      { id: 'b', kind: 'offering', name: 'backup', offering: 'backup' }, { id: 'old', kind: 'offering', name: 'pg', offering: 'postgresql', pub: true },
+      { id: 'crt', kind: 'offering', name: 'cert', offering: 'certificate' }],
+    edges: [{ id: 'e1', kind: 'claim', from: 's', to: 'db' }, { id: 'e2', kind: 'claim', from: 's', to: 'b' }, { id: 'e3', kind: 'claim', from: 's', to: 'old', pub: true },
+      { id: 'e4', kind: 'claim', from: 's', to: 'crt' }, { id: 'a1', kind: 'attach', from: 'crt', to: 'old' }] };
+    let shown = '';
+    const cs = secretChecks(c, [bk, { n: 'cache', fam: 'keyValue', tune: [] } as unknown as Off], 'pay', 's', (id) => (shown = id));
+    expect(cs.map((x) => x.text)).toEqual([`pay's workload must read cache's connection Secret. Until a version of pay that reads it runs, Pacto flags "${SECRET_UNREAD}" on pay.`]);
+    expect(cs[0].block, 'a warning, never a stop').toBeFalsy();
+    cs[0].run?.(); expect(shown).toBe('e1');
+    // a route gives the app no connection Secret of its own
+    const r: Canvas = { env: 'dev', nodes: [{ id: 's', kind: 'service', name: 'pay', pub: true }, { id: 'rt', kind: 'offering', name: 'http-route', offering: 'http-route' }], edges: [{ id: 'e', kind: 'claim', from: 's', to: 'rt' }] };
+    expect(secretChecks(r, [route], 'pay', 's')).toEqual([]);
+  });
+  it('names the finding exactly as the fleet raises it (pkg/finding words)', () => {
+    expect(readFileSync(`${process.cwd()}/../../finding/words.go`, 'utf8')).toContain(`"PROVISIONING_NONCONFORMANT|${SECRET_UNREAD}"`);
+  });
+});
+
+// R18-59: Review's action for an open prerequisite is the record's own action, the words kit/Prereqs shows on the page
+import { prereqChecks } from './review.ts';
+it('R18-59: Review asks the owning team in the words the service page uses (kit/Prereqs reads x.action)', () => {
+  const p = { id: 'x', code: 'HostNeedsDnsRecord', block: 'route', text: 't', fix: 'f', state: 'open', action: 'Ask team-net for the DNS record', request: 'r', who: 'team-net' } as never;
+  expect(prereqChecks([p])[0].act).toBe('Ask team-net for the DNS record');
 });

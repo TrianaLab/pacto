@@ -14,6 +14,8 @@
   // the name the header shows (r4 M5): the session's, else the person's name in the host's list, never the bare id
   const name = actor().name || w.__pactoPeople?.find((p) => p[0] === as)?.[1] || as;
   const label = $derived(req.fresh ? `Sign in again to sign ${req.why || 'this change'}` : 'Switch person');
+  // R18-37: the copy names the action that asks (a removal is no publish): 'every removal', else 'every signed change'
+  const every = $derived(req.why ? `every ${req.why.replace(/^(this|the|a|an) /i, '')}` : 'every signed change');
   let picked = false;
   // closed any other way (Escape, the backdrop, a link): a publish waiting on it publishes nothing
   // (the props read once: closing the dialog takes them away)
@@ -42,6 +44,6 @@
   const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); pick(''); } };
 </script>
 
-{#snippet body()}<h2 tabindex="-1">{label}</h2><p class="more">{req.fresh ? `Pacto signs every publish with a fresh sign-in, so it asks each time. A real install sends you to your company login; this demo signs you in again as ${name}.` : 'Each person here is already signed in, and a person on the asked team decides with that sign-in.'}</p><div class="actions">{#if req.fresh}<button type="button" class="btn primary" value={as} data-testid="demo-signin-submit" onclick={() => pick(as)}>Sign in again as {name}</button>{:else}{#each w.__pactoPeople ?? [] as [id, nm, who] (id)}<button type="button" class="btn" value={id} data-testid="demo-persona-{id}" aria-current={id === as ? 'true' : undefined} title={who} onclick={() => pick(id)}>{nm}</button>{/each}{/if}<button type="button" class="btn" data-testid="demo-signin-cancel" onclick={() => pick('')}>Cancel</button></div>{/snippet}
+{#snippet body()}<h2 tabindex="-1">{label}</h2><p class="more">{req.fresh ? `Pacto signs ${every} with a fresh sign-in, so it asks each time. A real install sends you to your company login; this demo signs you in again as ${name}.` : 'Each person here is already signed in, and a person on the asked team decides with that sign-in.'}</p><div class="actions">{#if req.fresh}<button type="button" class="btn primary" value={as} data-testid="demo-signin-submit" onclick={() => pick(as)}>Sign in again as {name}</button>{:else}{#each w.__pactoPeople ?? [] as [id, nm, who] (id)}<button type="button" class="btn" value={id} data-testid="demo-persona-{id}" aria-current={id === as ? 'true' : undefined} title={who} onclick={() => pick(id)}>{nm}</button>{/each}{/if}<button type="button" class="btn" data-testid="demo-signin-cancel" onclick={() => pick('')}>Cancel</button></div>{/snippet}
 {#if host}<!-- svelte-ignore a11y_no_noninteractive_element_interactions --><section id="pacto-signin" class="callout" role="group" aria-label={label} data-testid="demo-signin" use:inside={host} onkeydown={esc}>{@render body()}</section>
 {:else}<Dialog {label}><div id="pacto-signin" data-testid="demo-signin">{@render body()}</div></Dialog>{/if}

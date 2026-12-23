@@ -61,7 +61,7 @@ func TestBlockTestAttachedPolicy(t *testing.T) {
 	}
 	exact := writeFile(t, "exact.json", `{}`)
 	if out, err = run("oci://r/acme/platform/producers/provider-aws:1.14.0@sha256:p", "--cluster", "eu-prod", "--attached-policy", exact, "-o", "json"); err != nil ||
-		!strings.Contains(out, `"Verdict": "passed"`) {
+		!strings.Contains(out, `"verdict": "passed"`) {
 		t.Fatalf("%v %s", err, out)
 	}
 	for _, args := range [][]string{

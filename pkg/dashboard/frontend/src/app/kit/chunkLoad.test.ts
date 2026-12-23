@@ -37,4 +37,20 @@ describe('chunk load rule (cold test 7, B2)', () => {
     expect(f!.text).not.toMatch(/updated/i);
     expect(UPDATED_TEXT).toMatch(/Reload/);
   });
+  it('V33: a blocked chunk is the connection, a chunk that answers is a plain failure; only a gone chunk is an update', async () => {
+    const reload = vi.fn();
+    vi.stubGlobal('location', { ...location, reload });
+    const msg = 'Failed to fetch dynamically imported module: https://x/assets/entity-A.js';
+    // blocked: the chunk's own request fails while the entry script answers
+    vi.stubGlobal('fetch', vi.fn(async (u: string) => { if (String(u).includes('entity-A')) throw new TypeError('Failed to fetch'); return new Response('', { status: 200 }); }));
+    expect((await pageFailure(new TypeError(msg)))!.kind).toBe('dropped');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 200 })));
+    expect((await pageFailure(new TypeError(msg)))!.kind, 'the file answers: no update to claim').toBe('failed');
+    expect((await pageFailure(new TypeError(msg)))!.text).not.toContain('updated');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 404 })));
+    expect(await pageFailure(new TypeError(msg))).toBeNull();
+    expect((await pageFailure(new TypeError(msg)))!.kind).toBe('updated');
+    expect(reload).toHaveBeenCalledTimes(1);
+    vi.unstubAllGlobals();
+  });
 });

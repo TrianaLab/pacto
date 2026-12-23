@@ -413,3 +413,44 @@ describe('a held restore never counts in the release gates', () => {
     expect(gateRecordOf('ledger', 'prod')).toBeNull();
   });
 });
+
+// unified audit round 2, V19 (RC10): a gate that has not run is pending and holds the next promotion; the next line says
+// "nothing" only when every gate that runs here passes. Property: over every mix of gate states, "nothing" never sits
+// above a gate that has not run or does not pass, and each such gate is named.
+describe('the next-promotion line (V19)', async () => {
+  const { waitsFor, nextPromotionSaid, changeGates } = await import('./verdict.ts');
+  const STATES = ['clear', 'holding', 'unknown', 'notrun', 'nothere'] as const;
+  const gate = (type: string, st: (typeof STATES)[number]) => (st === 'notrun' ? { type, state: 'clear', stages: 0 } : st === 'nothere' ? { type, state: 'clear', here: false, rule: 'the Stage of this change runs no check' } : { type, state: st });
+  const types = ['readiness', 'person', 'check'];
+  it('never says nothing while a gate has not run or does not pass', () => {
+    for (const a of STATES) for (const b of STATES) for (const c of STATES) {
+      const cs = changeGates([gate(types[0], a), gate(types[1], b), gate(types[2], c)] as never);
+      const said = nextPromotionSaid(cs);
+      const holds = cs.filter((x) => x.notRun || (x.tri !== 'OK' && x.state !== 'none'));
+      if (holds.length) { expect(said).not.toMatch(/nothing/); for (const h of holds) expect(said).toContain(h.label); }
+      else expect(said).toMatch(/nothing/);
+      expect(waitsFor(cs).length).toBe(holds.length);
+    }
+  });
+  it('names a freeze and a waiting decision first', () => {
+    expect(waitsFor([], { frozen: true, decision: true })).toEqual(['the freeze, until a person unfreezes the Stage', "a person's approval"]);
+    expect(nextPromotionSaid(changeGates([{ type: 'person', state: 'clear', stages: 0 }] as never))).toMatch(/not run yet/);
+  });
+});
+
+// cold test 18 R18-25/40/43: after the change into prod was delivered, the service's strip keeps the gate record the
+// decision page read, so a gate this change's Stage does not run stays "not run here", never "6 checks pass"; the pill
+// reads the short form, with no gate names, and its title the full one
+describe('the strip after delivery (R18-25, R18-40, R18-43)', () => {
+  it('keeps not-run-here gates counted once the change is no longer held', () => {
+    const STEP = [{ type: 'check', state: 'clear', rule: 'The contract check passes', label: '', stages: 1 }, { type: 'vuln', state: 'clear', rule: 'No critical', label: '', stages: 1 }];
+    const op = { operation: { metadata: { namespace: 'prod', name: 'pay-1-9-0' }, spec: { type: 'delivery.pacto.trianalab.io/promote', stage: 'pay', actor: { user: 'promoter' } }, status: { phase: 'Succeeded', outcome: 'Succeeded', plan: { toVersion: '1.9.0', verdicts: [{ gate: 'pacto.contract', result: 'Pass' }] } } } } as never;
+    const cs = decisionChecklist(op, STEP, null, { svc: 'pay18', env: 'prod' });
+    expect(gatesSaid(cs)).toMatch(/not run here \(Vulnerability check\)/);
+    const gates = { 'test>prod': STEP } as never;
+    const svc = { name: 'pay18', version: '1.9.0', targets: [], dlv: { ladder: { id: 'web', name: 'web', path: ['test', 'prod'], gates }, rows: [{ env: 'test', cluster: 'c', held: false, unknown: false, ver: '1.9.0' }, { env: 'prod', cluster: 'c', held: false, unknown: false, ver: '1.9.0' }], from: 'stages' as const, why: '' } };
+    const g = ladderRows(svc as never)!.rows[1].gate!;
+    expect(gatesSaid(g.checks)).not.toMatch(/checks pass$/);
+    expect(gatesSaid(g.checks, true)).toBe('2 checks: one is not run here, one passes');
+  });
+});

@@ -83,13 +83,16 @@ test.describe('UC-HOME', () => {
     await open(page, '#/');
     test.info().annotations.push({ type: 'allow-console', description: 'ERR_CONNECTION_RESET|Failed to fetch dynamically imported module|Importing a module script failed' }, { type: 'allow-lint', description: 'lint:not-on-dashboard$' });
     // every lazily loaded view chunk now fails, as an interrupted connection does
-    // the view's chunk is gone (an interrupted connection or a redeploy): one silent reload, then one plain sentence with
-    // Reload, never the browser's raw text (the one chunk rule, kit/chunkLoad.ts)
+    // the view's chunk cannot be reached (an interrupted connection): one plain sentence with Try again, never the browser's
+    // raw text (the one chunk rule, kit/chunkLoad.ts)
     await page.route(/\/assets\/delivery-[^/]+\.js(\?.*)?$/, (r) => r.abort('connectionreset'));
     await page.evaluate(() => { location.hash = '#/delivery/published'; });
-    await expect(page.locator('#app'), 'the page says it could not load').toContainText('Pacto was updated', { timeout: 60_000 });
+    // round 2 V33: a chunk the connection cannot reach is the connection, never 'Pacto was updated' (only a chunk the server
+    // no longer has is an update), with one Try again
+    await expect(page.locator('#app'), 'the page says it could not load, with its real cause').toContainText(/the connection dropped|did not load: its file did not arrive/, { timeout: 60_000 });
+    await expect(page.locator('#app')).not.toContainText('Pacto was updated');
     await expect(page.locator('body')).not.toContainText(/dynamically imported module|Importing a module script failed/);
-    await expect(page.getByRole('button', { name: 'Reload' }).first(), 'with a retry').toBeVisible({ timeout: 2000 });
+    await expect(page.getByRole('button', { name: 'Try again' }).first(), 'with a retry').toBeVisible({ timeout: 2000 });
   });
   test('[UC-HOME] edge: a domain from search filters the map (home-06)', async ({ page }) => {
     await open(page, '#/');
@@ -675,12 +678,15 @@ test.describe('UC-OFFER-AUTHOR', () => {
   test('[UC-OFFER-AUTHOR] edge: a chunk that fails to load on an offering says so and offers a retry (catalog-39)', async ({ page }) => {
     await open(page, '#/');
     test.info().annotations.push({ type: 'allow-console', description: 'ERR_CONNECTION_RESET|Failed to fetch dynamically imported module|Importing a module script failed' }, { type: 'allow-lint', description: 'lint:not-on-dashboard$' });
-    // the view's chunk is gone (an interrupted connection or a redeploy): one silent reload, then one plain sentence with
-    // Reload, never the browser's raw text (the one chunk rule, kit/chunkLoad.ts)
+    // the view's chunk cannot be reached (an interrupted connection): one plain sentence with Try again, never the browser's
+    // raw text (the one chunk rule, kit/chunkLoad.ts)
     await page.route(/\/assets\/offerings-[^/]+\.js(\?.*)?$/, (r) => r.abort('connectionreset'));
     await page.evaluate(() => { location.hash = '#/offerings/postgresql'; });
-    await expect(page.locator('#app'), 'the page says it could not load').toContainText('Pacto was updated', { timeout: 60_000 });
+    // round 2 V33: a chunk the connection cannot reach is the connection, never 'Pacto was updated' (only a chunk the server
+    // no longer has is an update), with one Try again
+    await expect(page.locator('#app'), 'the page says it could not load, with its real cause').toContainText(/the connection dropped|did not load: its file did not arrive/, { timeout: 60_000 });
+    await expect(page.locator('#app')).not.toContainText('Pacto was updated');
     await expect(page.locator('body')).not.toContainText(/dynamically imported module|Importing a module script failed/);
-    await expect(page.getByRole('button', { name: 'Reload' }).first(), 'with a retry').toBeVisible({ timeout: 2000 });
+    await expect(page.getByRole('button', { name: 'Try again' }).first(), 'with a retry').toBeVisible({ timeout: 2000 });
   });
 });

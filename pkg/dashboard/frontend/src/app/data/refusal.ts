@@ -37,7 +37,15 @@ const WORDS: [RegExp, string, (r: RefusalLike) => Next][] = [
   [/^(FreshLoginRequired|FreshSignInRequired|SignInRequired|Unauthenticated)$/, 'This step needs you to sign in again.', () => ({ text: 'Sign in again, then retry' })],
   [/^(NotYourTeam|Forbidden|NotAllowed|ViewOnly)$/, 'Your role may not do this here.', (r) => ({ text: 'Ask the owning team', href: svcHref(r) || '#/' })],
   [/NotFound$/, 'Pacto cannot find what this names.', () => ({ text: 'Check the name, or search for it', href: '#/' })],
+  // V24: a switch the installation has off (NotPermitted … (delivery.breakGlass.enabled)) names the setting in words and
+  // where it is turned on, never the key
+  [/^(NotPermitted|FeatureDisabled|Disabled)$/, 'This is turned off for this installation.', (r) => { const k = configKey(r.message ?? ''); return { text: k ? `A person on team platform turns on ${settingLabel(k)} in Settings` : 'Ask a person on team platform', href: k ? `#/settings?q=${encodeURIComponent(settingLabel(k))}` : '#/settings' }; }],
 ];
+// the configuration key a message names (delivery.breakGlass.enabled), and the setting label it has in Settings
+const configKey = (m: string) => m.match(/\b[a-z][a-zA-Z0-9]*(?:\.[a-z][a-zA-Z0-9]*)+\b/g)?.find((k) => /[A-Z]/.test(k)) ?? '';
+// ponytail: the settings people meet in a refusal; any other key reads in words
+const SETTING_LABEL: Record<string, string> = { 'delivery.breakGlass.enabled': 'Emergency access', 'delivery.breakGlass.windowMinutes': 'Emergency access window' };
+const settingLabel = (k: string) => SETTING_LABEL[k] ?? words(k.split('.').filter((x) => x !== 'enabled').pop() ?? k);
 // a failure that is no refusal (the network, a 5xx): one sentence, never the transport's own words
 const NO_REFUSAL = /^(CallFailed|Unknown|\d+)$/;
 // a key or code in words: minScore reads "min score", ParameterRequired reads "parameter required"
@@ -50,7 +58,8 @@ const BRAND = new Set(['GitHub', 'GitLab', 'JavaScript', 'TypeScript', 'PagerDut
 const CONFIG_KEY = /\b(?:the installation's )?[a-z][a-zA-Z0-9]*(?:\.[a-z][a-zA-Z0-9]*)+\b/g;
 const clean = (m: string, code: string) => m
   .split(code || '\u0000').join('')
-  .replace(CONFIG_KEY, (k) => (!/[A-Z]/.test(k) ? k : `the ${words(k.replace(/^the installation's /, '').split('.').filter((x) => x !== 'enabled').pop()!)} list`))
+  .replace(CONFIG_KEY, (k) => { if (!/[A-Z]/.test(k)) return k; const key = k.replace(/^the installation's /, ''); return SETTING_LABEL[key] ? `the ${SETTING_LABEL[key]} setting` : `the ${words(key.split('.').filter((x) => x !== 'enabled').pop()!)} list`; })
+  .replace(/\(\s*(the [^()]+ setting)\s*\)/g, '($1)')
   .replace(/\b[A-Z][A-Z0-9]*_[A-Z0-9_]*[A-Z0-9]\b:?/g, '')
   .replace(/\b[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]+)+\b:?/g, (w) => (BRAND.has(w.replace(/:$/, '')) ? w : ''))
   .replace(/\b[a-z][a-z0-9]*[A-Z][A-Za-z0-9]*\b/g, words)
@@ -64,11 +73,13 @@ export function refusalSaid(r: RefusalLike): Said {
   if (!hit && (!code || NO_REFUSAL.test(code)) && (!msg || /^(TypeError: )?(Failed to fetch|NetworkError|Load failed)/i.test(r.message ?? ''))) return { cause: NO_ANSWER + '.', next: { text: 'Try again in a moment' } };
   const cause = hit?.[1] ?? (msg || (code ? sentence(words(code)) : NO_ANSWER + '.'));
   // a code the table does not name: its own command when it names one, else correct it and try again
-  const next = hit?.[2](r) ?? (r.cli ? { text: 'Do it from a terminal', cli: r.cli } : { text: 'Correct it and try again' });
+  // V24 RC22: the next step is one a person takes here; a command the refusal names stays behind Code (kit/Refusal)
+  const next = hit?.[2](r) ?? { text: 'Correct it and try again', ...(r.cli ? { cli: r.cli } : {}) };
   // the server's own message adds the detail a cause from the table leaves out (which host, which field), once
   const detail = hit && msg && msg.toLowerCase() !== cause.toLowerCase() && /[a-z]{3}/.test(msg) ? ` ${msg}` : '';
   const allowed = r.allowed?.length ? ` Allowed: ${r.allowed.length > 1 ? `${r.allowed.slice(0, -1).join(', ')} and ${r.allowed.at(-1)}` : r.allowed[0]}.` : '';
   return { cause: cause + detail + allowed, next: r.cli && !next.cli && !next.href ? { ...next, cli: r.cli } : next };
 }
 // refusalLine: the same as one line of text, for a toast or a dialog line that cannot hold a link
-export const refusalLine = (r: RefusalLike) => { const s = refusalSaid(r); return `${s.cause} ${s.next.text}${s.next.cli ? `: ${s.next.cli}` : ''}.`.replace(/\.\.$/, '.'); };
+// (V24 RC22: a line holds no command; the command stays behind the dialog's Code)
+export const refusalLine = (r: RefusalLike) => { const s = refusalSaid(r); return `${s.cause} ${s.next.text}.`.replace(/\.\.$/, '.'); };

@@ -14,7 +14,7 @@
   import { findingKey } from '../../data/api/findings.ts';
   import DrillCause from './DrillCause.svelte';
   import { causeOf, worstFirst, distinctFindings } from './cause.ts';
-  import { nav, ui } from '../../ui.svelte.ts';
+  import { nav, ui, navKey, SECTION_LABEL } from '../../ui.svelte.ts';
   import { latest } from '../../kit/resource.svelte.ts';
   import type { ProductAttentionList } from '../../../lib/api.ts';
   import { sevOf } from '../../data/verdict.ts';
@@ -71,10 +71,12 @@
   const callers = $derived((nb?.edges ?? []).filter((e) => e.to?.label === M?.svc && e.relation === 'dependency').map((e) => e.from));
   // the team asked to fix it: the service's owner, which the neighbourhood's focus node carries when its ref does not
   const owner = $derived(nb?.focusService?.owner || nb?.nodes?.find((n) => n.focus)?.owner || M?.items[0]?.owner || M?.items[0]?.entity?.owner || '');
+  // V16: the trail's first part names the page the drill opened on (Delivery, Home), never 'fleet' after coming from Delivery
   const LEVELS: Record<string, { crumb: string; dir?: 'in' | 'out' }> = { fleet: { crumb: 'fleet' }, svc: { crumb: '' }, finding: { crumb: 'the cause', dir: 'in' }, reach: { crumb: 'what it affects', dir: 'out' } };
+  const origin = $derived((void nav.hash, SECTION_LABEL[navKey(pathOf())] ?? 'Home'));
   const dp = $derived(((p.get('dp') || 'fleet,svc').split(',').filter((x) => LEVELS[x])));
   const cur = $derived(dp[dp.length - 1] || 'svc');
-  const crumbOf = (id: string) => (id === 'svc' ? M?.svc ?? '' : LEVELS[id].crumb);
+  const crumbOf = (id: string) => (id === 'svc' ? M?.svc ?? '' : id === 'fleet' ? origin : LEVELS[id].crumb);
   const dpHref = (arr: string[]) => withQ(pathOf(), { dp: arr.join(','), df: '' });
   const dfHref = (i: number) => withQ(pathOf(), { df: String(i) });
   const close = $derived(withQ(pathOf(), { drill: '', dp: '', df: '', dk: '' }));
@@ -104,7 +106,10 @@
   let h2 = $state<HTMLElement>();
   $effect(() => { void cur; void key; h2?.focus(); });
   $effect(() => { if (!key) full = false; });
-  const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && key && ui.dialog == null) { e.preventDefault(); location.hash = dp.length > 2 ? dpHref(dp.slice(0, -1)) : close; } };
+  // V16: Escape steps back one level until the level the drill opened at, then closes, as its footer says
+  let start = $state(0), openedOn = '';
+  $effect(() => { if (key && key !== openedOn) { openedOn = key; start = Math.max(2, dp.length); } else if (!key) openedOn = ''; });
+  const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && key && ui.dialog == null) { e.preventDefault(); location.hash = dp.length > start ? dpHref(dp.slice(0, -1)) : close; } };
 </script>
 
 <svelte:window onkeydown={esc} />
@@ -120,4 +125,4 @@
     {:else if cur === 'svc'}<p class="lede">{runtime ? `${plural(finds.length, 'conformance check')} fail${finds.length === 1 ? 's' : ''}.${finds.length > 1 ? ' The first one\'s cause is open; select another check to open its own.' : ''}` : M.items.length ? `${plural(M.items.length, 'finding')} fail${M.items.length === 1 ? 's' : ''}.${M.items.length > 1 ? ' The worst one\'s cause is open; select another to open its own.' : ''}` : reading ? `Reading the findings of ${M.svc}…` : 'No finding is open; a source that does not answer stays unknown.'}{#if nbErr} Pacto could not read who calls it, so its callers are unknown.{/if}</p>
      <div class="dgrid"><div class="dfig">{#if spec}<Focus {spec} {dp} fit />{/if}{#if ev}<Focus spec={ev} fit />{/if}</div>{#if sel}<DrillCause it={sel} {owner} edges={nb?.edges ?? []} {callers} {nbErr} find={selFind} {asOf} {partial} impactHref={dpHref(hub.concat('reach'))} kind={M.ent?.kind} drawEvidence={false} />{/if}</div>
     {:else}<p class="lede">{cur === 'reach' ? `${plural(callers.length, 'service')} call${callers.length === 1 ? 's' : ''} ${M.svc}${nb?.truncated ? ' (more than shown)' : ''}${stErr ? '; its Stages are unknown' : stages?.length ? `; ${plural(stages.length, 'Stage')} deliver${stages.length === 1 ? 's' : ''} it` : stages ? '; Pacto sees no Stage of it' : ''}.` : domHi ? `The problem sits in the ${doms?.find((d) => d.key === domHi)?.name ?? domHi} domain. Each disc is a domain sized by its services; ✕ counts its errors.` : 'Select the service to zoom in.'}{#if nbErr} Pacto could not read who calls it, so its callers are unknown.{/if}</p>{#if cur === 'fleet' && doms?.length}<div class="bubs">{#each doms as b (b.key)}{@const hi = b.key === domHi}{#snippet inner()}<span class="disc" style="--s:{(40 + Math.sqrt(b.n / bubMax) * 70).toFixed(0)}px">{compact(b.n)}</span><span class="cn">{b.name}</span>{#if b.err}<span class="pill e">✕ {b.err}</span>{/if}{#if hi}<span class="here">the problem is here</span>{/if}{/snippet}{#if hi}<a class="bub hi" href={dpHref(dp.concat('svc'))}>{@render inner()}</a>{:else}<span class="bub">{@render inner()}</span>{/if}{/each}</div>{/if}{#if spec && !(cur === 'fleet' && doms?.length)}<Focus {spec} {dp} fit />{/if}{/if}
-    <p class="more dhint">Select a finding to open its cause. + and − move one level; Escape steps back to where you started, then closes.</p></div></div></div>{/if}</div>
+    <p class="more dhint">Select a finding to open its cause. + and − move one level; Escape steps back one level to where you opened it, then closes.</p></div></div></div>{/if}</div>

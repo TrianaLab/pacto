@@ -15,6 +15,9 @@ afterEach(() => { for (const a of apps) unmount(a); apps = []; document.body.inn
 const settle = async () => { for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 const put = (C: any, props: Record<string, unknown>) => { const d = document.createElement('div'); document.body.append(d); apps.push(mount(C, { target: d, props } as never)); return d; };
 // the strip's words beside its mark
+// the pill reads the short form (R18-43): the page's sentence with each gate-name list taken out; its title holds it whole
+const unnamed = (t: string) => { let o = '', depth = 0; for (const ch of t) { if (ch === '(') depth++; if (!depth) o += ch; if (ch === ')') depth--; } return o.replace(/ +,/g, ',').replace(/ +$/, ''); };
+const chipFull = (d: Element, page: Element) => { const t = d.querySelector('.lad-gate')!.getAttribute('title')!, p = page.querySelector('[data-gates-said]')!.textContent!; expect(t).toContain(p); return unnamed(p); };
 const chipSaid = (d: Element) => { const c = d.querySelector('.lad-gate')!; return c.textContent!.replace(c.querySelector('.g')!.textContent!, '').trim(); };
 const rows = (d: Element) => [...d.querySelectorAll('[data-check]')].map((li) => [li.getAttribute('data-check'), li.getAttribute('data-state'), li.querySelector('.t1')!.textContent!.trim()]);
 
@@ -51,7 +54,7 @@ describe('cold test 10 B1: one gate evaluator for the page, the dialog, the stri
     expect(rows(dialog)).toEqual(p);
     expect(dialog.querySelector('[data-gates-said]')!.textContent).toBe(page.querySelector('[data-gates-said]')!.textContent);
     const chip = lad.querySelector('.lad-gate')!;
-    expect(chipSaid(lad)).toBe(page.querySelector('[data-gates-said]')!.textContent);
+    expect(chipSaid(lad)).toBe(chipFull(lad, page));
     // cold test 12 C4: the step's checks are named by the environment they guard
     expect(lad.querySelector('[data-gate-into]')!.textContent).toBe('before prod');
     for (const [, , t] of p) expect(chip.getAttribute('title')).toContain(t);
@@ -66,7 +69,7 @@ describe('cold test 10 B1: one gate evaluator for the page, the dialog, the stri
     expect(p.find(([g]) => g === 'budget')!.slice(0, 2)).toEqual(['budget', 'fail']);
     expect(p.find(([g]) => g === 'budget')![2]).toMatch(new RegExp(`^${said}\\. It passes on its own`));
     expect(rows(dialog)).toEqual(p);
-    expect(chipSaid(lad)).toBe(page.querySelector('[data-gates-said]')!.textContent);
+    expect(chipSaid(lad)).toBe(chipFull(lad, page));
     expect(dialog.querySelector('[data-accept-gate="budget"]')).not.toBeNull();
     // the record once alice approved past it and it moved: accepted by her at the time she signed, never a pass
     for (const a of apps) unmount(a); apps = []; document.body.innerHTML = '';

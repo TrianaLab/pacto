@@ -31,12 +31,14 @@
   // say: the line shown at once; retry: what Try again does once the engine is up (it reloads while the engine starts)
   let { say, retry, ...rest }: { say: string; retry?: () => void; [k: `data-${string}`]: string | undefined } = $props();
   let late = $state(false);
-  onMount(() => { const t = setTimeout(() => (late = true), LOAD_BOUND_MS); return () => clearTimeout(t); });
+  // R18-23: past two seconds the line counts the seconds it has waited, so a long start shows it moves
+  let secs = $state(0);
+  onMount(() => { const t = setTimeout(() => (late = true), LOAD_BOUND_MS), s = setInterval(() => secs++, 1000); return () => { clearTimeout(t); clearInterval(s); }; });
   const again = () => { if (booting() || !retry) location.reload(); else { late = false; retry(); setTimeout(() => (late = true), LOAD_BOUND_MS); } };
 </script>
 
 <div class="waiting" {...rest}>
-  <p class="more" role="status"><span class="spin" aria-hidden="true">◌</span> {say}</p>
+  <p class="more" role="status"><span class="spin" aria-hidden="true">◌</span> {say}{#if secs >= 2}{' '}<span class="more" aria-hidden="true" data-waiting-secs>{secs} s</span>{/if}</p>
   {#if late}
     <p class="callout warn" role="alert" data-waiting-late>This is taking longer than usual. Pacto is still waiting for {waitingFor()}.
       <button type="button" class="btn sm" onclick={again} data-waiting-retry>Try again</button>

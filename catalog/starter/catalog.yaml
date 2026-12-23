@@ -50,7 +50,7 @@ entries:
   - {name: gateway-gateway-api, kind: adapter, path: adapters/gateway/gateway-api, version: 1.1.0, interface: gateway, adapter: gatewayApi}
   - {name: grpc-route-gateway-api, kind: adapter, path: adapters/grpc-route/gateway-api, version: 1.1.0, interface: grpc-route, adapter: gatewayApi}
   - {name: lgtm-helm, kind: adapter, path: adapters/lgtm/helm, version: 1.0.0, interface: lgtm, adapter: helm}
-  - {name: postgresql, kind: offering, path: offerings/postgresql, version: 1.2.0}
+  - {name: postgresql, kind: offering, path: offerings/postgresql, version: 1.2.1}
   - {name: bucket, kind: offering, path: offerings/bucket, version: 2.1.0}
   - {name: queue, kind: offering, path: offerings/queue, version: 2.1.0}
   - {name: http-route, kind: offering, path: offerings/http-route, version: 2.2.0}

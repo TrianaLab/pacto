@@ -271,6 +271,9 @@ func buildMCPServer(cmd *cobra.Command, svc *app.Service, version string, args [
 	m, err := mcpModes(cmd, svc, version, args, d)
 	if err == nil && deliveryMode {
 		m.Delivery, err = buildDeliveryMode(cmd, svc, d, m.Fleet)
+		if _, derr := d.newDynamic(); m.Delivery == nil && derr != nil {
+			m.DeliveryUnserved = deliveryUnserved(derr)
+		}
 	}
 	if err != nil {
 		return nil, err
@@ -695,8 +698,7 @@ func checkMCPMode(hasBundle, hasRoots, fleetMode, deliveryMode, publishMode bool
 // delivery false: the rest of the server still starts (flow audit C17).
 func buildDeliveryMode(cmd *cobra.Command, svc *app.Service, d deps, fm *pactomcp.FleetMode) (*pactomcp.DeliveryMode, error) {
 	if _, err := d.newDynamic(); err != nil {
-		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "pacto mcp: --delivery serves no delivery tools, since there is no cluster to read ("+err.Error()+
-			"); pacto_capabilities answers delivery false")
+		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "pacto mcp: "+deliveryUnserved(err)+"; pacto_capabilities answers delivery false with this reason")
 		return nil, nil
 	}
 	c, _, err := deliveryClient(cmd, d)
@@ -718,6 +720,14 @@ func buildDeliveryMode(cmd *cobra.Command, svc *app.Service, d deps, fm *pactomc
 	reads := mcpDeliveryReads(id, fm, deliveryNarrowing(flagNamespaces(cmd)))
 	return &pactomcp.DeliveryMode{API: mcpDelivery{Delivery: c, members: id.members}, Writes: caller.Class == delivery.ClassAgent, Caller: caller,
 		Reads: reads(c, ""), CallerAt: time.Now(), Installed: id.installedProbe(), InstalledAt: id.installedAt(), Refs: c}, nil
+}
+
+// deliveryUnserved is why --delivery serves no delivery tools when the
+// kubeconfig names no cluster to read: the stderr line and
+// pacto_capabilities' deliveryReason say it alike.
+func deliveryUnserved(err error) string {
+	return "--delivery serves no delivery tools, since the kubeconfig names no cluster to read (" + err.Error() +
+		"): point KUBECONFIG or --context at the hub that runs pacto-operator, then restart this server"
 }
 
 // mcpDelivery adapts app.Delivery to the MCP tools' interface. members

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
@@ -73,7 +74,9 @@ func BlockPlanNext(p block.Plan) []BlockPlanStep {
 	args := func(preview bool) map[string]any {
 		a := map[string]any{"intent_digest": p.IntentDigest, "on_behalf_of": "<ask the person>"}
 		if preview {
-			a["preview"] = map[string]any{}
+			var values map[string]any
+			_ = json.Unmarshal([]byte(block.PreviewValuesJSON), &values) // a constant JSON object
+			a["preview"] = map[string]any{"values": values}
 		}
 		return a
 	}
@@ -85,7 +88,7 @@ func BlockPlanNext(p block.Plan) []BlockPlanStep {
 		return steps
 	}
 	if block.Previewable(p.Change) {
-		steps = append(steps, BlockPlanStep{Tool: "pacto_block_publish", Arguments: args(true), Command: "pacto block preview --plan plan.json",
+		steps = append(steps, BlockPlanStep{Tool: "pacto_block_publish", Arguments: args(true), Command: "pacto block preview --plan plan.json --values '" + block.PreviewValuesJSON + "'",
 			Why: "or try it first in a temporary environment (preview takes offering, values and ttl_minutes); publishing still follows"})
 	}
 	return steps

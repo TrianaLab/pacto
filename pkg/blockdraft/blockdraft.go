@@ -97,6 +97,21 @@ func AcceptCommand(registry string, ds ...Draft) string {
 	return strings.Join(cmds, " && ")
 }
 
+// AcceptCommandOf is the command a person accepts d with, d one of all
+// the pending drafts: a preview's drafts start together, so its command
+// names every draft of the same preview. pacto block drafts and
+// pacto_block_drafts both answer it (cold test r18 R18-6).
+func AcceptCommandOf(registry string, d Draft, all []Draft) string {
+	group := []Draft{d}
+	if d.Preview != "" {
+		group = slices.DeleteFunc(slices.Clone(all), func(o Draft) bool { return o.Preview != d.Preview })
+		if !slices.ContainsFunc(group, func(o Draft) bool { return o.ID == d.ID }) {
+			group = append(group, d) // all may not hold d, a draft read on its own
+		}
+	}
+	return AcceptCommand(registry, group...)
+}
+
 // PreviewFlags are the flags of a preview's start beyond --pending and
 // --registry, as pacto block preview takes them: the environment offering
 // and its compatibility, the values it sets, its lifetime and its change set.

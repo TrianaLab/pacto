@@ -13,7 +13,6 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trianalab/pacto/v5/pkg/fleet"
-	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // detailFull is the detail value that raises a read's cap.
@@ -225,8 +224,8 @@ func fitPage[A any](ctx context.Context, req *mcpsdk.CallToolRequest, a A, h mcp
 // pageOf is a list answer's page: the key of the top-level array that
 // holds its count items (the largest top-level array when it says no
 // count), how many items it holds and the bytes each costs on the wire, in
-// its text and its structured content. An answer that says no total, at the
-// top or in its page, is no list page: key "".
+// its text and its structured content. An answer that says no total (nor
+// totalKnown), at the top or in its page, is no list page: key "".
 func pageOf(res *mcpsdk.CallToolResult) (key string, items, perItem int) {
 	var m map[string]json.RawMessage
 	_ = json.Unmarshal([]byte(contentText(res)), &m)
@@ -234,7 +233,9 @@ func pageOf(res *mcpsdk.CallToolResult) (key string, items, perItem int) {
 		Total *int `json:"total"`
 	}
 	_ = json.Unmarshal(m["page"], &page) // a delivery list says its total in page
-	if _, ok := m["total"]; !ok && page.Total == nil {
+	_, total := m["total"]
+	_, known := m["totalKnown"] // a live list says whether it knows a total, never a null one
+	if !total && !known && page.Total == nil {
 		return "", 0, 0
 	}
 	count := -1
@@ -316,7 +317,7 @@ func fitAnswer(res *mcpsdk.CallToolResult, limit int, page string) (*mcpsdk.Call
 	textSize := sizeOf(m, "", &parts)
 	envelope := answerBytes(res) - 2*textSize
 	parts = slices.DeleteFunc(parts, func(p answerPart) bool { return alwaysKept(p, page) })
-	parts = append(keepWarnings(m, parts), declarationsPart(m)...)
+	parts = append(keepNotes(parts), declarationsPart(m)...)
 	slices.SortFunc(parts, func(x, y answerPart) int {
 		return cmp.Or(cmp.Compare(dropRank(x.path), dropRank(y.path)), cmp.Compare(y.size, x.size), strings.Compare(x.path, y.path))
 	})
@@ -373,9 +374,12 @@ func pruneEmptied(m map[string]any, path string, omitted map[string]int) {
 
 // dropRank is when fitAnswer leaves out the part at path (cold test r14
 // C20): the echoed input first, then the declarations and files a person
-// reads in full with detail full, then the rest largest first, and the
-// notes last, keeping their warnings. The next steps are never left out.
+// reads in full with detail full, then the rest largest first. The notes
+// (keepNotes) and the next steps are never left out.
 func dropRank(path string) int {
+	if strings.HasSuffix(path, ".notes") {
+		return 3 // a nested plan's notes go last, as the plan's own never go (keepNotes)
+	}
 	switch top, _, _ := strings.Cut(path, "."); top {
 	case "change":
 		return 0
@@ -387,27 +391,12 @@ func dropRank(path string) int {
 	return 2
 }
 
-// keepWarnings is parts with the top-level notes part, when m has one,
-// leaving out only the notes that do not warn (refusal.Warns): a warning
-// survives every budget.
-func keepWarnings(m map[string]any, parts []answerPart) []answerPart {
-	notes, _ := m["notes"].([]any)
-	for i, p := range parts {
-		if p.path != "notes" {
-			continue
-		}
-		parts[i].empty = func() int {
-			kept := slices.DeleteFunc(slices.Clone(notes), func(n any) bool {
-				o, _ := n.(map[string]any)
-				c, _ := o["code"].(string)
-				code, known := refusal.Parse(c) // a code the catalog lacks warns
-				return c == "" || known && !refusal.Warns(code)
-			})
-			m["notes"] = kept
-			return len(notes) - len(kept)
-		}
-	}
-	return parts
+// keepNotes is parts without the top-level notes part: a note is the same
+// on every surface, so the CLI and pacto_block_plan list the same notes for
+// the same plan however large the answer (cold test r18 R18-5); the budget
+// leaves out other parts first.
+func keepNotes(parts []answerPart) []answerPart {
+	return slices.DeleteFunc(parts, func(p answerPart) bool { return p.path == "notes" })
 }
 
 // declarationsPart is the top-level declarations string of m as a part

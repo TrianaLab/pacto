@@ -107,9 +107,11 @@ describe('agent drafts in Needs you', () => {
   it('titles each draft by what it changes and credits the person who planned it', async () => {
     const { draftTitle, draftCredit } = await import('./drafts.ts');
     const d = { id: 'a1', kind: 'offering', name: 'postgresql', author: 'alice@example.com', authorSource: 'reviewed' as const, actorClass: 'person', intentDigest: 'sha256:a', createdAt: '', expiresAt: '2026-12-14T10:00:00Z',
-      fields: ['adapters.prod.ref', 'adapters.prod.values.region', 'allowedAccounts'] };
+      fields: ['adapters.prod.ref', 'adapters.prod.values.region', 'allowedAccounts'], baseDigest: 'sha256:1' };
     expect(draftTitle(d)).toBe('Change adapters and allowed accounts of offering postgresql');
     expect(draftTitle({ ...d, fields: ['service.owner.team'] })).toBe('Change owner of offering postgresql');
+    // audit r2 V05: a draft on no published revision starts its block, named per instance
+    expect(draftTitle({ ...d, baseDigest: undefined, kind: 'source', name: 'argocd-2', fields: ['values.url'] })).toBe('New source argocd-2');
     expect(draftCredit(d)).toBe('proposed by alice@example.com');
     const [n] = draftNeeds(list({ drafts: [d] }));
     expect(n.title).toBe('Change adapters and allowed accounts of offering postgresql: a draft to review');
@@ -123,7 +125,7 @@ describe('agent drafts in Needs you', () => {
   it('keeps a draft the person may not publish out of Needs you, their own under Waiting with the reason', async () => {
     const { draftAsked } = await import('./drafts.ts');
     const mine = { id: 'a1', kind: 'offering', name: 'postgresql', author: 'alice@example.com', authorSource: 'reviewed' as const, actorClass: 'person', intentDigest: 'sha256:a', createdAt: '', expiresAt: '2026-12-14T10:00:00Z',
-      fields: ['allowedAccounts'], notPublishable: 'you planned this draft yourself: a person who may publish offering postgresql reviews and publishes it' };
+      fields: ['allowedAccounts'], baseDigest: 'sha256:1', notPublishable: 'you planned this draft yourself: a person who may publish offering postgresql reviews and publishes it' };
     const theirs = { ...mine, id: 'b1', author: 'bob@example.com', notPublishable: 'only team platform publishes a offering' };
     const l = list({ drafts: [mine, theirs, ...list().drafts!] });
     expect(draftNeeds(l).map((n) => n.key)).toEqual(['draft:draft-3']);

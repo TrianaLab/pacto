@@ -8,7 +8,7 @@
   // kind, agent-access. The kernel answers each plan; a refusal is shown with its code, never as a success. Environments
   // and gates are edited in Build > Path to production, never here (#600 M16 phase 9).
   import AgentPrompt from '../../AgentPrompt.svelte';
-  import { plural } from '../../kit/kit.ts';
+  import { plural, localTime } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { CF_STEPS, cfHref, cfDraftFor, slugName, type PlatformMap } from '../../data/api/arrives.ts';
   import { AGENT_LEVELS, AGENT_TOOLS, type AgentLevel } from '../../kit/vocab.ts';
@@ -73,7 +73,7 @@
   $effect(() => { const snap = $state.snapshot(d); try { if (published) sessionStorage.removeItem(KEY(goal)); else sessionStorage.setItem(KEY(goal), JSON.stringify(snap)); } catch { /* storage off: the draft lives for this page */ } });
   // Plan again numbers each plan, so a plan that comes back the same still shows it ran again
   let plannedAt = $state(''), planN = $state(0);
-  const preview = () => flow.preview().finally(() => { plannedAt = new Date().toLocaleTimeString(); planN++; });
+  const preview = () => flow.preview().finally(() => { plannedAt = localTime(Date.now()); planN++; });
   const publish = () => flow.publish();
   const sig = $derived(JSON.stringify(changes));
   let planned = '';

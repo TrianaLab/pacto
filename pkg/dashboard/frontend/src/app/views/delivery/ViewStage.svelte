@@ -34,8 +34,8 @@
   import { copyText } from '../../ui.svelte.ts';
   import { plural, detailHref, pageParam } from '../../kit/kit.ts';
   import { outcomeTone, runWord } from '../../data/api/delivery.ts';
-  import { splitChecks, changeGates, checkCount, type Check } from '../../data/verdict.ts';
-  import { decisionChecklist } from '../../data/api/delivery.ts';
+  import { splitChecks, changeGates, checkCount, nextPromotionSaid, type Check } from '../../data/verdict.ts';
+  import { decisionChecklist, stageExists } from '../../data/api/delivery.ts';
   import { api } from '../../../lib/api.ts';
   import Checklist from '../../kit/Checklist.svelte';
   import { advIds } from '../../kit/vocab.ts';
@@ -83,14 +83,14 @@
   // a change waiting here for a person always waits for that person, whatever the gates say (flow audit B4)
   // a freeze holds every promotion until a person unfreezes the Stage (unified audit round 1, U11, RC10: holds count as
   // blocking), and a gate nothing runs yet holds nothing
-  const waitFor = $derived([...(S.frozen ? ['the freeze, until a person unfreezes the Stage'] : []), ...(dec && !gates.some((c) => c.wait) ? ["a person's approval"] : []), ...gates.filter((c) => c.tri !== 'OK' && !c.notRun).map((c) => c.label)]);
-  const ran = $derived(gates.filter((c) => !c.notRun).length);
+  const nextSaid = $derived(nextPromotionSaid(gates, { frozen: !!S.frozen, decision: !!dec }));
   const notOk = $derived(S.hist.filter((h) => outcomeTone(h.outcome) === 'err').length);
 </script>
 
-{#if !svc && !S.found && !S.hist.length}<NotFound kind="Stage" name="{S.svc} / {S.env}" back={['Delivery', '#/delivery']} />{:else}
+{#if !stageExists(S, svc)}<NotFound kind="Stage" name="{S.svc} / {S.env}" back={['Delivery', '#/delivery']} />{:else}
 <Crumb parts={[['Delivery', '#/delivery'], [S.env, envHref(S.env)], [`${S.svc} in ${S.env}`]]} />
-<PageHeader title="{S.svc} in {S.env}" asOf={S.asOf} code={S.code} verdict={headline} owner={svc?.team || undefined} ask={spec}>
+<!-- V03 lane s hand-off: a view-only Stage sends no draft, so its owner line promises none -->
+<PageHeader title="{S.svc} in {S.env}" asOf={S.asOf} code={S.code} verdict={headline} owner={svc?.team || undefined} ask={spec} drafts={may}>
   {#snippet primary()}{#if dec}<a class="btn primary" href={dec.href} data-st-decide>{decLabel(dec)}</a>{/if}{/snippet}
   {#snippet more()}{#if S.found && (!svc?.team || canChange(svc.team))}<button type="button" class="btn" data-op-open="break-glass" onclick={() => ops?.openOp('break-glass')}>Emergency access</button>{/if}{/snippet}
 </PageHeader>
@@ -98,7 +98,7 @@
 {#if held.length}<p class="more" data-stexc>Waiting on {#each held as id, i (id)}{i ? ', ' : ''}<a href="#/vulnerabilities/{encodeURIComponent(id)}?do=exception">{id}</a>{/each}: open the advisory to add an exception or plan the upgrade.</p>{/if}
 {#if dec}<p class="more" data-st-waits>{dec.ver} waits here for a person{dec.why ? `: ${dec.why}` : ''}</p>{/if}
 {#if svc}<SvcLadder m={svc} here={S.env} />{/if}
-<p class="more" data-next>Next promotion would wait for: {waitFor.length ? waitFor.join(', ') : ran ? `nothing: the ${plural(ran, 'gate')} on the way in ${ran === 1 ? 'passes' : 'pass'}` : 'nothing: no gate on the way in runs yet'}</p>
+<p class="more" data-next>{nextSaid}</p>
 {#if S.completeness && S.completeness !== 'complete'}<p class="callout warn" role="note">This answer is {S.completeness}. A target missing here is unknown, not absent.</p>{/if}
 <TodoRail of={{ name: `${S.svc} in ${S.env}`, keep: (x) => x.svc === S.svc && (!x.env || x.env === S.env) }}>{#snippet acts()}
 <!-- operations live here only (#600 M16 phase 7), in the rail beside the model: the service's consumers and the offerings it claims feed their facts -->

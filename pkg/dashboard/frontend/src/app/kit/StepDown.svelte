@@ -10,7 +10,8 @@
   const here = $derived(BUILD_LEVELS[n - 1]), down = $derived(BUILD_LEVELS[n]);
 </script>
 
-<p class="cb-stepdown" data-cb-stepdown={n}><span class="more">{lead || `The ${here[0]}: ${here[1]}.`}</span>{#if down && href}{' '}<a class="btn sm" href={href} data-cb-stepdown-go={what} aria-describedby="cb-stepdown-{n}">How is this made?</a> <span class="more" id="cb-stepdown-{n}">One level down, the {down[0]}: {down[1]}.</span>{:else if down}{' '}<span class="more">Select a block {what} uses to see how it is made.</span>{:else}{' '}<span class="more">The deepest level.</span>{/if}</p>
+<!-- R18-16: the sentences first, then the button, whose label says what it opens -->
+<p class="cb-stepdown" data-cb-stepdown={n}><span class="more">{lead || `The ${here[0]}: ${here[1]}.`}</span>{#if down && href}{' '}<span class="more" id="cb-stepdown-{n}">One level down, the {down[0]}: {down[1]}.</span>{' '}<a class="btn sm" href={href} data-cb-stepdown-go={what} aria-describedby="cb-stepdown-{n}">Open the {down[0]}</a>{:else if down}{' '}<span class="more">Select a block {what} uses to see how it is made.</span>{:else}{' '}<span class="more">The deepest level.</span>{/if}</p>
 
 <style>
   .cb-stepdown { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-2); margin: 0; }

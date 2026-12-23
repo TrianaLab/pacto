@@ -312,7 +312,9 @@ func TestBlockDraftPlanBase(t *testing.T) {
 	postJSON(t, base+"/api/block/drafts/plan", BlockDraftWithdrawInput{ID: "3"}, http.StatusUnprocessableEntity, &bad)
 	expect(t, strings.Contains(fmt.Sprint(bad), "was published again since this draft was planned"), "%v", bad)
 	reg.blocks = nil
-	postJSON(t, base+"/api/block/drafts/plan", BlockDraftWithdrawInput{ID: "1"}, http.StatusUnprocessableEntity, &bad)
+	st.pending[0].BaseDigest = "sha256:1"
+	// a draft whose head is gone since is still refused rather than compared with an empty document
+	postJSON(t, base+"/api/block/drafts/plan", BlockDraftWithdrawInput{ID: "3"}, http.StatusUnprocessableEntity, &bad)
 	expect(t, strings.Contains(fmt.Sprint(bad), "Pacto cannot read the published revision this change edits"), "%v", bad)
 }
 
@@ -491,8 +493,10 @@ func TestBlockDraftOneStoredObject(t *testing.T) {
 	reg.blocks[0].Files = nil
 	reg.blocks = []block.Block{{Ref: block.Ref{Repo: "reg.io/acme/other", Digest: "sha256:9"}, Kind: block.KindService, Name: "other"}}
 	st.pending = nil
-	postJSON(t, base+"/api/block/drafts/ask/plan", BlockChangeInput{Kind: "service", Name: "seen", Edit: map[string]any{"service.summary": "x"}}, http.StatusUnprocessableEntity, &bad)
-	expect(t, strings.Contains(fmt.Sprint(bad), "Pacto cannot read the published revision this change edits"), "%v", bad)
+	// audit r2 V05 (RC47): a plan with no published base is a create, every field new, never refused as an edit
+	var created BlockPlan
+	postJSON(t, base+"/api/block/drafts/ask/plan", BlockChangeInput{Kind: "service", Name: "seen", Edit: map[string]any{"service.summary": "x"}}, http.StatusOK, &created)
+	expect(t, created.Base == "" && len(created.Changes) > 0 && !slices.ContainsFunc(created.Changes, func(c block.FieldChange) bool { return c.From != "" }), "created = %+v", created)
 }
 
 // echoPlanner plans a change whose declarations name the fields it sets.

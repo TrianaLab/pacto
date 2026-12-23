@@ -1,13 +1,12 @@
 // The service builder's review findings (cold test 5, rule a): each is a Check the one readiness verdict (kit/readiness.ts)
 // reads, so a required field left empty, a version the service does not accept and what only happens after publishing
 // are said the same way for every block kind.
-import { copyText } from '../../ui.svelte.ts';
 import { andList } from '../../kit/kit.ts';
 import { restoreAllows, noBackupSaid, addBackupHref } from '../../data/api/databox.ts';
 import type { Check } from '../../kit/readiness.ts';
-import type { Prereq } from '../../data/prereq.ts';
+import { askTeam, type Prereq } from '../../data/prereq.ts';
 import type { Off } from '../../data/api/offerings.ts';
-import { defaultsOf, missingOf, node, ownerOf, type Canvas } from './canvas.ts';
+import { defaultsOf, missingOf, modelOf, node, ownerOf, type Canvas } from './canvas.ts';
 import { labelOf, inSentence } from '../../kit/SchemaForm.svelte';
 
 // ── versions against the ranges a service accepts (r5 C19) ──
@@ -114,11 +113,30 @@ export function nextSteps(c: Canvas, offs: readonly Off[], o: { ver: string; env
   return [{ code: 'PROVISIONING_NONCONFORMANT', next: true, text: afterPublish({ ...o, uses: added.filter((n) => !isBackup(n) && !onBlock(n)).map((n) => n.name), backup, bucket }) }];
 }
 
+// ── the connection Secret (cold test 18 R18-26a, RC05 one preflight): every data block this change adds gives the app a
+// connection Secret, and until a version of the service that reads it runs, the fleet raises PROVISIONING_NONCONFORMANT
+// "Workload does not read its connection Secret" (pkg/finding words). Review says the same before the publish, with the
+// one action that shows what the app must read, so "found no problem" never precedes that Fix item.
+// show: selects the connection whose "What the app receives" lists the keys
+export const SECRET_UNREAD = 'Workload does not read its connection Secret';
+const DATA_MODELS = new Set(['offering-database', 'offering-cache', 'offering-queue', 'offering-bucket']);
+export function secretChecks(c: Canvas, offs: readonly Off[], svc: string, me?: string, show?: (edge: string) => void): Check[] {
+  const fam = (o?: string) => offs.find((x) => x.n === o)?.fam ?? '';
+  return c.edges.filter((e) => !e.pub && e.kind === 'claim' && e.from === me).flatMap((e) => {
+    const n = node(c, e.to);
+    // only a block that holds data (a database, cache, queue or bucket: the catalog's model of it) gives the app a
+    // connection Secret; a route, a certificate or a backup gives none of its own
+    if (!n?.offering || n.tmpl || fam(n.offering) === 'backup' || !DATA_MODELS.has(modelOf(n, offs)) || c.edges.some((a) => a.kind === 'attach' && a.from === n.id)) return [];
+    return [{ code: 'PROVISIONING_NONCONFORMANT', text: `${svc}'s workload must read ${n.name}'s connection Secret. Until a version of ${svc} that reads it runs, Pacto flags "${SECRET_UNREAD}" on ${svc}.`,
+      fix: `Make ${svc} read the keys of ${n.name}'s Secret, or map them to the names it reads.`, act: 'Show what the app must read', ...(show ? { run: () => show(e.id) } : {}) }];
+  });
+}
+
 // ── prerequisites (cold test 14 B3): what a block needs that Pacto does not make, from the one rule the approve dialog and
 // the service page read too (data/prereq.ts); each stays a warning until the draft no longer needs it
 // cold test 15 C1: an open finding is a warning; one this change resolves is said as a step after it, never a warning
 // cold test 17 M3: an open finding carries its action (copy the request to the owning team), a button in Review as on the page
-export const prereqChecks = (ps: readonly Prereq[]): Check[] => ps.map((p) => (p.state === 'resolved' ? { code: p.code, next: true, text: `Resolved by this change: ${p.solved}.` } : { code: p.code, text: p.text, fix: p.fix, act: p.action, run: () => copyText(p.request, `Request copied: send it to ${p.who}`) }));
+export const prereqChecks = (ps: readonly Prereq[]): Check[] => ps.map((p) => (p.state === 'resolved' ? { code: p.code, next: true, text: `Resolved by this change: ${p.solved}.` } : { code: p.code, text: p.text, fix: p.fix, act: p.action, run: () => askTeam(p) }));
 
 // ── a missing backup (cold test 15 C3): a block this change adds whose offering takes a backup (a field naming a backup,
 // x-pacto-dependency backup) and that none backs up keeps no backup where it will run. Review says it before the publish

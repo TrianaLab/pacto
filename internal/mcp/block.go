@@ -657,9 +657,10 @@ func blockList(ctx context.Context, req *mcpsdk.CallToolRequest, bm *BlockMode, 
 		// PlannableKinds, on a first page, are the kinds pacto_block_plan
 		// plans here, each with its purpose.
 		PlannableKinds []kindView `json:"plannableKinds,omitempty"`
-		// Total is null: a live index says no total. Its presence makes the
-		// answer a list page budgeted can shrink.
-		Total *int `json:"total"`
+		// TotalKnown is false: a live index says no total, so the answer
+		// names none, never a null (unified audit V23). Its presence makes
+		// the answer a list page budgeted can shrink.
+		TotalKnown bool `json:"totalKnown"`
 	}{Blocks: []blockView{}, Partial: page.Partial, AsOf: page.AsOf, Limitations: page.Limitations, Hidden: page.Hidden,
 		PlannableKinds: plannableKinds(bm, a)}
 	for _, b := range page.Blocks {
@@ -718,8 +719,8 @@ func blockTouched(ctx context.Context, bm *BlockMode, q block.ListQuery, viewed 
 		NextCursor string                `json:"nextCursor,omitempty"`
 		Partial    string                `json:"partial,omitempty"`
 		Pinned     bool                  `json:"pinned"`
-		// Total is null: a live inventory says no total.
-		Total *int `json:"total"`
+		// TotalKnown is false: a live inventory says no total.
+		TotalKnown bool `json:"totalKnown"`
 	}{Objects: append([]block.TouchedObject{}, page.Objects...), Partial: page.Partial}
 	if page.Next != "" {
 		out.NextCursor = fleet.EncodeCursor(page.Next, 0, digest)
@@ -1055,6 +1056,9 @@ func callerNext(r *refusal.Refusal, args map[string]any, also ...refusal.Refusal
 		arg = ""
 	} else {
 		c.Path = arg
+	}
+	if c.Corrected {
+		return &c // the kernel built the one corrected call, CLI and MCP alike (block.CallOf)
 	}
 	if fieldCodes[c.Code] && !strings.HasPrefix(c.MCP, "pacto_block_plan {") {
 		return correctedCall(&c, args, also)

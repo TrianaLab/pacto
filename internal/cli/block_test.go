@@ -251,7 +251,7 @@ func isCode(err error, code refusal.Code) bool {
 // r11, lane agent), and -o json answers the plan document.
 func planNamesPreviewAndJSON(t *testing.T, w *blockWorld) {
 	t.Helper()
-	if out, _, err := w.run(t, "plan", "service/pg", "--start", "scratch"); err != nil || !strings.HasSuffix(out, "or try it first in a temporary environment: save this plan with -o json as plan.json and run pacto block preview --plan plan.json\n") {
+	if out, _, err := w.run(t, "plan", "service/pg", "--start", "scratch"); err != nil || !strings.HasSuffix(out, "or try it first in a temporary environment: save this plan with -o json as plan.json and run pacto block preview --plan plan.json --values '"+block.PreviewValuesJSON+"'\n") {
 		t.Fatalf("%v %q", err, out)
 	}
 	out, _, err := w.run(t, "plan", "offering/pg", "--start", "inferred:r/x:1", "-o", "json")
@@ -812,7 +812,7 @@ func TestBlockTest(t *testing.T) {
 	if !isCode(err, refusal.RegistryUnreadable) || !strings.Contains(out, ": failed\n") || !strings.Contains(out, "RegistryUnreadable") {
 		t.Fatalf("%v %q", err, out)
 	}
-	if out, _, err = w.run(t, "test", ref, "-o", "json"); err != nil || !strings.Contains(out, `"Verdict": "incomplete"`) {
+	if out, _, err = w.run(t, "test", ref, "-o", "json"); err != nil || !strings.Contains(out, `"verdict": "incomplete"`) {
 		t.Fatalf("%v %s", err, out)
 	}
 }

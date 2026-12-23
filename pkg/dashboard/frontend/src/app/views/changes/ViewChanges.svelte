@@ -18,8 +18,7 @@
   import { detailHref, plural, withQ, pathOf, classWords, asOfText, shortHashes, limitWords, short } from '../../kit/kit.ts';
   import type { CodeSpec } from '../../ui.svelte.ts';
   import type { ProductImpact } from '../../../lib/api.ts';
-  import { tallyOf, verdictOf, versionsOf, type Svc, type Rev, type Consumer, type EventKind } from '../../data/api/changes.ts';
-  import Versions from './Versions.svelte';
+  import { tallyOf, verdictOf, type Svc, type Rev, type Consumer, type EventKind } from '../../data/api/changes.ts';
   import { changesLine, changeText, isBreaking, gateOf, svcTabs } from './changes.ts';
   import PendingDrafts from '../../kit/PendingDrafts.svelte';
 
@@ -97,7 +96,7 @@
 </script>
 
 {#if tabbed}<Crumb parts={[[svc.name, detailHref('svc', svc.name)], ['Changes']]} /><PageHeader title={svc.name} bdi asOf={imp?.meta.asOf} {code} tabs={svcTabs(svc.name, 'changes')} />
-<Versions rows={versionsOf(revs, svc.running?.length ? svc.running : svc.version ? [{ v: svc.version, env: '' }] : [])} href={(v) => `#/services/${enc}/v/${encodeURIComponent(v)}`} more={`#/services/${enc}/contract`} />
+<!-- V07 (RC06): the versions list lives on the service's Overview, once -->
 <PendingDrafts kind="service" name={svc.name} />
 <h2 class="h4" id="chg-next-h">{isNext ? 'What would my next change break?' : 'Who a change would break'}</h2>
 {:else}<Crumb parts={[[svc.name, `#/offerings/${encodeURIComponent(svc.name)}`], ['Impact']]} /><PageHeader title="{svc.name} · Impact" asOf={imp?.meta.asOf} purpose="Who a change would break, before it ships." {code} />{/if}

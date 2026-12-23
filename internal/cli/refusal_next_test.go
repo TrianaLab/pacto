@@ -151,7 +151,8 @@ func TestAgentPersonCommandsExist(t *testing.T) {
 		"pacto block publish --plan plan-1.json --change-set cs",
 		"pacto block preview --pending 1-a --registry r --change-set cs",
 	}
-	cmds = append(cmds, strings.Split(block.UnpinnedNextCLI, " or ")...)
+	unpinned, _ := block.UnpinnedNext(block.ParseRef("offering/postgresql"))
+	cmds = append(cmds, strings.Split(strings.TrimSuffix(unpinned, " (every row pinned to its digest)"), ", which reads the newest, or ")...)
 	cmds = append(cmds, fleet.PreviewNotStartedCLI)
 	for _, s := range app.BlockPlanNext(block.Plan{Kind: block.KindService, IntentDigest: "sha256:a", Change: block.Change{Kind: block.KindService, Start: &block.Start{Scratch: &block.Scratch{}}}}) {
 		cmds = append(cmds, s.Command)
