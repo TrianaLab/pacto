@@ -58,7 +58,10 @@
   // (its Stages carry it, and a person approves where a gate asks), never "the change is done"
   const newVer = $derived(ver || ((flow.plans[0]?.c as { version?: string } | undefined)?.version ?? ''));
   const delivered = $derived(kind === 'service' && !!newVer && !commit && !flow.verb && !flow.proposeTo ? { code: 'deliver', text: `Deliver ${name} ${newVer}: its Stages carry it to each environment, and a person approves where a gate asks.`, href: `#/services/${encodeURIComponent(name)}`, act: `Open ${name}` } : null);
-  const nextSteps = $derived<Finding[]>(ready.next.length ? ready.next : after ? [{ code: 'after', text: after.text, href: after.href, act: after.act }] : delivered ? [delivered] : [{ code: 'none', text: 'Pacto names no step after this one: once published, the change is done.' }]);
+  // R6-01 (RC02): a change that goes to the owning team as a draft (or is saved as a draft a person accepts) is not done
+  // once sent: its next step is their review, never "once published, the change is done"
+  const waits = $derived(flow.proposeTo ? { code: 'review', text: `Team ${flow.proposeTo} reviews it in their Review: nothing changes until they publish it.`, href: draftHref({ kind, name }), act: 'See where it waits' } : flow.verb ? { code: 'review', text: 'A person who may sign accepts the draft: nothing changes until they do.' } : null);
+  const nextSteps = $derived<Finding[]>(ready.next.length ? ready.next : waits ? [waits] : after ? [{ code: 'after', text: after.text, href: after.href, act: after.act }] : delivered ? [delivered] : [{ code: 'none', text: 'Pacto names no step after this one: once published, the change is done.' }]);
   const stops = $derived(ready.state === 'blocked');
   let useFrom = $state(false);
   // two identical options are no choice (cold test 6, M11): the change as planned now publishes, and the preview keeps
