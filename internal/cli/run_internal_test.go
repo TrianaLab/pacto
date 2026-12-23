@@ -570,6 +570,34 @@ func TestGateSink(t *testing.T) {
 	}
 }
 
+// TestCommandEnding: a command /proc shows is ending once it exits or is reaped; one /proc never showed (a
+// --proc-root of another pid namespace) only while it shows as exiting.
+func TestCommandEnding(t *testing.T) {
+	root := t.TempDir()
+	stat := filepath.Join(root, "42", "stat")
+	write := func(data string) {
+		_ = os.MkdirAll(filepath.Dir(stat), 0o755)
+		if err := os.WriteFile(stat, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p := runtimewatch.OSProcFS{Root: root}
+	unseen := commandEnding(p, 42)
+	write("42 (sh) S 1 1 1 0 -1 0 0")
+	ending := commandEnding(p, 42)
+	if ending() || unseen() {
+		t.Fatal("a running command is ending")
+	}
+	write("42 (sh) R 1 1 1 0 -1 4 0")
+	if !ending() || !unseen() {
+		t.Fatal("an exiting command is not ending")
+	}
+	_ = os.Remove(stat)
+	if !ending() || unseen() {
+		t.Fatalf("reaped: seen %v, unseen %v", ending(), unseen())
+	}
+}
+
 // The program attached but the command cannot start in the session cgroup: the run falls back to the
 // unprivileged mode, says so and removes the session.
 func TestRunCommand_EBPFStartFails(t *testing.T) {
