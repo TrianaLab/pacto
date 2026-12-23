@@ -380,7 +380,7 @@ func (d *demoDeclarer) acceptOffering(w dashboard.DeclareWorkload, in dashboard.
 		ans.Published = rev.ResolvedRef
 		return ans, d.refoldLocked()
 	}
-	return &dashboard.DeclareAcceptAnswer{Refusal: dashboard.Refused(refusal.New(refusal.NotAllowed, dashboard.RequestPath, demoOfferingNoDraft).WithCLI(a.Command))}, nil
+	return &dashboard.DeclareAcceptAnswer{Refusal: dashboard.Refused(refusal.New(refusal.DraftNotOffered, dashboard.RequestPath, demoOfferingNoDraft).WithCLI(a.Command))}, nil
 }
 
 // signedAnswer is plan published at version, signed by the person's

@@ -43,8 +43,9 @@ const (
 	demoOfferingSchema  = "configuration/provisioning.schema.json"
 	demoOfferingObject  = "source/object.yaml"
 	demoOfferingClasses = "source/classes.yaml"
-	// demoOfferingNoDraft is why the demo saves no offering draft.
-	demoOfferingNoDraft = "the demo accepts an offering only with a person's signature, and nobody signs in the demo"
+	// demoOfferingNoDraft is why the demo saves no offering draft (R7-12): a person who may accept it signs it with the
+	// simulated sign-in, so the reason never claims that nobody signs here
+	demoOfferingNoDraft = "the demo saves no draft of an offering: a person on its owning team accepts it with their sign-in"
 	// demoObjectstoreAsker is the person who accepted objectstore.
 	demoObjectstoreAsker = "dana@acme.example"
 )
