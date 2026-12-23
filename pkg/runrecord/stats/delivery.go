@@ -228,8 +228,13 @@ func leadTimes(ops []Entry, history historyIndex) map[string]LeadTime {
 // window and history Aggregate uses, however many groups there are. A group
 // whose environments joined nothing is unknown. It does no I/O.
 func LeadTimesIn(set RecordSet, q Query, sc Scope, now time.Time, groups map[string][]string) map[string]LeadTime {
-	sel := selectRecords(set, q, sc, now)
-	byEnv := leadDurations(sel.inWindow, indexHistory(sel.history))
+	return Prepare(set, sc, now).LeadTimesIn(q, groups)
+}
+
+// LeadTimesIn is [LeadTimesIn] over p's set, scope and instant.
+func (p *Prepared) LeadTimesIn(q Query, groups map[string][]string) map[string]LeadTime {
+	v := p.visible(q.Service)
+	byEnv := leadDurations(v.in(q).inWindow, v.index())
 	out := make(map[string]LeadTime, len(groups))
 	for key, names := range groups {
 		var pooled leadSample

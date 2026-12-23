@@ -236,9 +236,9 @@ test-browser:
 # fleet impact check -- `impact <old>→<new> is BREAKING` -- is the fixture tripwire.
 	$(if $(filter scale,$(PW_LEG))$(filter-out 1/%,$(PW_SHARD)),@echo "engine smoke runs in shard 1 of the rest leg only; skipped in $(PW_LEG) shard $(PW_SHARD)",$(MAKE) -C examples/demo smoke)
 # WebKit too, for the webkit project's demo smoke and story walk (Safari's smaller worker
-# stack) and the scale leg's iPhone timing of the demo story; on a CI runner it needs its
-# system libraries as well.
-	cd pkg/dashboard/frontend && npm ci --ignore-scripts && npx playwright install chromium $(if $(CI),--with-deps )webkit && PW_LEG=$(PW_LEG) npm run test:e2e --$(if $(PW_SHARD), --shard=$(PW_SHARD))$(if $(PW_SPECS), --pass-with-no-tests $(PW_SPECS))
+# stack) and the scale leg's iPhone timing of the demo story. On CI their system libraries
+# come from .github/actions/playwright-deps, cached, never from the mirror on every run.
+	cd pkg/dashboard/frontend && npm ci --ignore-scripts && npx playwright install chromium webkit && PW_LEG=$(PW_LEG) npm run test:e2e --$(if $(PW_SHARD), --shard=$(PW_SHARD))$(if $(PW_SPECS), --pass-with-no-tests $(PW_SPECS))
 e2e-dashboard-wasm: test-browser
 
 # The full resolution pass of the detector suite (e2e-functional/run.sh): the vqa matrix at
@@ -271,7 +271,7 @@ FN_GREP ?=
 test-browser-functional:
 	cd pkg/dashboard/frontend && npm ci --ignore-scripts
 	$(if $(filter gate all,$(FN_LEG)),cd pkg/dashboard/frontend && node e2e-functional/copy-lint.mjs && node e2e-functional/gate.mjs)
-	$(if $(filter crawl journeys detectors paths all,$(FN_LEG)),$(MAKE) -C examples/demo build && cd pkg/dashboard/frontend && npx playwright install $(if $(CI),--with-deps )chromium)
+	$(if $(filter crawl journeys detectors paths all,$(FN_LEG)),$(MAKE) -C examples/demo build && cd pkg/dashboard/frontend && npx playwright install chromium)
 	$(if $(filter journeys all,$(FN_LEG)),CGO_ENABLED=0 go build -o $(CURDIR)/.functional-pacto ./cmd/pacto)
 	$(if $(filter crawl all,$(FN_LEG)),cd pkg/dashboard/frontend && FN_PORT=$(FN_PORT) FN_SHARD=$(FN_SHARD) bash e2e-functional/crawl.sh)
 	$(if $(filter detectors,$(FN_LEG)),cd pkg/dashboard/frontend && PW_SUITE_PORT=$(PW_SUITE_PORT) BASE="http://127.0.0.1:$(PW_SUITE_PORT)/index.html?live=0" SERVE=../../../examples/demo/dist JOB_SHARD=$(FN_SHARD) bash e2e-functional/run.sh)
