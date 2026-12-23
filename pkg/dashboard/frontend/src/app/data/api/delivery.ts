@@ -2,7 +2,7 @@
 // generated SDK instead of its seed. The environments read (P37d) gives the ladders, the gates on each step, the changes
 // moving and the temporary environments; the inbox gives what waits for a person; history and published give the other
 // tabs. Nothing is invented: a figure the host does not answer stays out, an unknown stays unknown.
-import { humanText } from '../../kit/human.ts';
+import { operationName } from '../../kit/human.ts';
 import { markActed, unmarkActed, canvasHref } from '../attention.svelte.ts';
 import { gateDim, changeGates, gateWords, questionWords, type Check, type CheckCount } from '../verdict.ts';
 import { readEnvironments, readClusters } from './fleet.ts';
@@ -120,7 +120,7 @@ export function clusterLabels(j: ClusterJoinList | null): ClusterLabels {
 // dashboard's own cluster (no cluster named) runs on the hub when the clusters read names it, else in its namespace.
 export function targetOf(r: Row, L: ClusterLabels = null, hub = ''): Target {
   const st: Target['st'] = r.heldUnknown ? 'unknown' : r.frozen || r.failed || r.paused ? 'held' : 'current';
-  const why = r.frozen ? `held: ${r.frozenReason ? humanText(r.frozenReason).replace(/(:\s*frozen)?:?\s*$/i, '') : 'frozen'}` : r.heldUnknown ? 'unknown: never counted as current' : r.failed ? 'held: its last change failed' : r.paused ? 'held: paused' : '';
+  const why = r.frozen ? `held: ${frozenWhy(r.frozenReason)}` : r.heldUnknown ? 'unknown: never counted as current' : r.failed ? 'held: its last change failed' : r.paused ? 'held: paused' : '';
   const pl = r.placement; const cl = r.cluster || hub; const labels = cl ? L?.get(cl) : undefined;
   return { name: cl || r.namespace, group: cl ? `cluster ${cl}` : `namespace ${r.namespace}`, st, why, ...(labels ? { labels } : {}), ...(pl ? { place: { provenance: pl.provenance, source: pl.source ?? '', evidence: pl.evidence ?? '', confirmedBy: pl.confirmedBy ?? '' } } : {}) };
 }
@@ -317,15 +317,25 @@ export function frozenOf(frozen: Row[]): NeedsYou[] {
     ev: frozenWhy(r.frozenReason), held: true, href: `#/stages/${encodeURIComponent(r.service)}/${encodeURIComponent(r.environment)}`, svc: r.service, acts: [],
   }));
 }
-// a frozen Stage's reason as the promoter states it ('frozen by alice while the batch window runs')
-const frozenWhy = (why?: string) => (!why ? 'frozen' : /^frozen\b/i.test(why) ? why : `frozen: ${why}`);
+// holdWhy (round 3 W10, W14): a Stage's frozen or paused reason in words, one rule for every surface. The promoter writes
+// '<operation>: frozen: <reason>' (pkg/delivery lifecycle.go); the operation's generated name reads as the operation
+// ('Freeze of payments'), an empty reason says none was given, and a reason a person wrote stays as written
+export function holdWhy(raw: string | null | undefined, word: 'frozen' | 'paused' = 'frozen'): string {
+  const t = (raw ?? '').trim();
+  if (!t) return `${word}, no reason given`;
+  const m = t.match(/^([a-z0-9][a-z0-9.-]*-\d+(?:-[a-z-]+)?):\s*(?:(?:frozen|paused):?\s*)?(.*)$/);
+  if (!m) return /^(frozen|paused)\b/i.test(t) ? t : `${word}: ${t}`;
+  const op = operationName(m[1]), why = m[2].trim();
+  return `${word} by ${op === m[1] ? 'an operation' : op}${why ? `: ${why}` : ', no reason given'}`;
+}
+const frozenWhy = (why?: string) => holdWhy(why, 'frozen');
 export function frozenToks(frozen: Row[], rungs: Rung[], ladders: Ladder[], rows: Row[] = [], proposals?: Map<string, Proposal>): Tok[] {
   const idx = new Map(rungs.map((r, i) => [r.id, i]));
   return frozen.flatMap((r): Tok[] => {
     const k = idx.get(r.environment); if (k == null) return [];
     const lad = ladders.find((l) => l.path.includes(r.environment));
     return [{ id: `${r.service}@${r.version || r.stage}`, svc: r.service, ver: r.version ?? '', st: 'held', why: frozenWhy(r.frozenReason), k, at: 'n', from: null, lad: lad?.id ?? '', pi: lad ? lad.path.indexOf(r.environment) : -1,
-      you: false, key: `frozen:${r.namespace}/${r.stage}`, href: `#/stages/${encodeURIComponent(r.service)}/${encodeURIComponent(r.environment)}`, pv: [['Why', `the Stage is frozen${r.frozenReason ? ': ' + r.frozenReason : ''}; nothing promotes into it until it is unfrozen`], ['Stage', r.stage], ['Environment', r.environment]], ns: r.namespace, name: r.stage,
+      you: false, key: `frozen:${r.namespace}/${r.stage}`, href: `#/stages/${encodeURIComponent(r.service)}/${encodeURIComponent(r.environment)}`, pv: [['Why', `${frozenWhy(r.frozenReason)}; nothing promotes into it until it is unfrozen`], ['Stage', r.stage], ['Environment', r.environment]], ns: r.namespace, name: r.stage,
       ...(lad ? reachOf(r.service, lad.path, rows, proposals) : { reach: -1, step: null }) }];
   });
 }
@@ -339,9 +349,9 @@ export function pausedToks(rows: Row[], rungs: Rung[], ladders: Ladder[], propos
   return rows.flatMap((r): Tok[] => {
     const p = r.paused; const k = idx.get(r.environment); if (!p || k == null) return [];
     const lad = ladders.find((l) => l.path.includes(r.environment));
-    const why = p.reason === 'PromoterNotSeen' ? `paused: Pacto in this cluster has not reported${mins(p.asOf)}` : `paused: ${p.message}`;
+    const why = p.reason === 'PromoterNotSeen' ? `paused: Pacto in this cluster has not reported${mins(p.asOf)}` : holdWhy(p.message, 'paused');
     return [{ id: `${r.service}@${r.version || r.stage}`, svc: r.service, ver: r.version ?? '', st: 'held', why, k, at: 'n', from: null, lad: lad?.id ?? '', pi: lad ? lad.path.indexOf(r.environment) : -1,
-      you: false, key: `paused:${r.namespace}/${r.stage}`, href: `#/stages/${encodeURIComponent(r.service)}/${encodeURIComponent(r.environment)}`, pv: [['Why', `${p.message}; nothing is applied until Pacto in this cluster reports again`], ['Unknown', 'never counted as passed'], ...(r.frozen ? [['Frozen', r.frozenReason || 'frozen'] as [string, string]] : []), ['Stage', r.stage], ['Environment', r.environment]], ns: r.namespace, name: r.stage,
+      you: false, key: `paused:${r.namespace}/${r.stage}`, href: `#/stages/${encodeURIComponent(r.service)}/${encodeURIComponent(r.environment)}`, pv: [['Why', `${p.message}; nothing is applied until Pacto in this cluster reports again`], ['Unknown', 'never counted as passed'], ...(r.frozen ? [['Frozen', frozenWhy(r.frozenReason)] as [string, string]] : []), ['Stage', r.stage], ['Environment', r.environment]], ns: r.namespace, name: r.stage,
       ...(lad ? reachOf(r.service, lad.path, rows, proposals) : { reach: -1, step: null }) }];
   });
 }

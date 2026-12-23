@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/trianalab/pacto/v5/pkg/runrecord"
 	"slices"
 	"strings"
 	"time"
@@ -181,6 +182,40 @@ func (a *demoAuditStore) operation(o *delivery.OperationObject, svc, action stri
 	d := auditDemoDesc(p, o.Metadata.Name+"/"+action, auditDecision, action, o.Spec.Actor.User, svc, "", at)
 	d.Annotations[ociindex.AnnEnvironment] = env
 	return a.append(p, o.Metadata.Name+"-"+action, d, auditlog.VerdictVerified)
+}
+
+// promotions records every promote operation the run records hold as the
+// recorder indexes it, so the Audit log and the run records agree (round 3
+// W10, RC33): a person's approval in the Stage's environment, then the
+// promotion, which names the approval as its subject, so every promotion has
+// a findable approval. The approver is a person of approvers, never an agent.
+func (a *demoAuditStore) promotions(records []runrecord.Record, approvers []string) error {
+	for i, r := range records {
+		if r.Kind != runrecord.KindOperation || r.Type != "promote" || r.RecordedAt.IsZero() {
+			continue
+		}
+		env := r.Environment
+		if env == "" && r.Stage != nil {
+			env = r.Stage.Name
+		}
+		if env == "" || r.Service == "" {
+			continue
+		}
+		p := storyAuditRegistry + "decisions/" + env + "/" + r.Service
+		tag := fmt.Sprintf("run-%04d", i)
+		held, _ := time.ParseDuration(r.HeldFor)
+		ap := auditDemoDesc(p, tag+"/approved", auditDecision, "approved", approvers[i%len(approvers)], r.Service, "", r.RecordedAt.Add(-held-10*time.Minute))
+		ap.Annotations[ociindex.AnnEnvironment] = env
+		if err := a.append(p, tag+"-approved", ap, auditlog.VerdictVerified); err != nil {
+			return err
+		}
+		pr := auditDemoDesc(p, tag+"/promoted", auditDecision, "promoted", "pacto-promoter", r.Service, ap.Digest, r.RecordedAt)
+		pr.Annotations[ociindex.AnnEnvironment] = env
+		if err := a.append(p, tag+"-promoted", pr, auditlog.VerdictVerified); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // check is the Audit log's existence and verdict check over the store.
