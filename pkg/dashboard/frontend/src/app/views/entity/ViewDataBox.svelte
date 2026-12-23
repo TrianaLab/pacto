@@ -31,7 +31,8 @@
   import { failureOf } from '../../data/errors.ts';
   import { resolve } from '../../data/delivery.ts';
   import { attention, deliverHref } from '../../data/attention.svelte.ts';
-  import { canChange, session } from '../../../lib/session.svelte.ts';
+  import { session } from '../../../lib/session.svelte.ts';
+  import { canEdit } from '../../data/facts.ts';
   import { plural, withQ, addDataHref, localStamp, decisionHref, andList, toneGlyph, personWord } from '../../kit/kit.ts';
   import { cronWords } from '../../kit/cron.ts';
   import { BACKUP_GLOSSARY } from '../../kit/vocab.ts';
@@ -115,7 +116,7 @@
 <Crumb parts={[['Home', '#/'], [svc, `#/services/${encodeURIComponent(svc)}`], [name]]} />
 {#if !box}
   <PageHeader title={name} />
-  <Empty title="No database yet on {svc}" why="{svc} keeps no data called {name}, or Pacto could not read what it keeps. Back up and Restore need a database that is published and delivered." act={owner !== null && canChange(owner) ? { label: 'Add data', href: addDataHref(svc) } : null} data-db-none={name} />
+  <Empty title="No database yet on {svc}" why="{svc} keeps no data called {name}, or Pacto could not read what it keeps. Back up and Restore need a database that is published and delivered." act={owner !== null && canEdit(owner) ? { label: 'Add data', href: addDataHref(svc) } : null} data-db-none={name} />
 {:else}
   <PageHeader title={name} purpose="{box.offering} that {svc} uses{where.length ? `, in ${andList(where.map(envName))}` : ''}." />
   <section class="card db-what" aria-labelledby="db-what-h"><h2 class="h4" id="db-what-h">What it is</h2>

@@ -120,6 +120,10 @@ export function mayOf(s: Session | null, c: DeliveryCaller | null, want: Want, l
 // they own), asked of their team, else of team platform: a view-only person is denied it like any write (r4-act-viewonly)
 export const ownWant = (verb: Verb, what: string): Want => ({ owner: scope.teams[0] || PLATFORM, verb, what });
 export const may = (want: Want): May => mayOf(session.data, session.caller, want, session.loaded);
+// accessNow: the reader's access to what owner owns (change, view or none, with who may and why), for WhoCan's ask
+export const accessNow = (owner: string): Access => accessOf(session.data, session.caller, owner, session.loaded);
+// canEdit: whether the reader may change what owner owns, the one answer every edit control reads
+export const canEdit = (owner: string, what = 'it'): boolean => may({ owner, verb: 'edit', what }).allowed;
 // wantOf: the action a confirm dialog's id names (approve:<ns>/<name> decides, draft-publish:<id> publishes, op:<verb>:<svc>
 // operates), on the owner its plan names
 export function wantOf(id: string, plan: { owner?: string }): Want {

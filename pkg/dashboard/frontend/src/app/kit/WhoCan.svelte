@@ -5,14 +5,13 @@
   // the request in words, naming the object and the action, sent to a named member or copied, never a bare team page.
   // The reason comes from the one permission check (kit/acting.ts may, over lib/session.svelte.ts access), so every page
   // says it the same way. bare: the control beside it already says why (kit/Act): only the ask is drawn.
-  import { teamHref } from '../data/facts.ts';
-  import { access } from '../../lib/session.svelte.ts';
+  import { teamHref, accessNow } from '../data/facts.ts';
   import { readOnce } from '../data/delivery.ts';
   
   import { copyText } from '../ui.svelte.ts';
   // owner: the team that owns what the action changes; what: the action, for the accessible name ('restart payments')
   let { owner, what = '', bare = false }: { owner: string; what?: string; bare?: boolean } = $props();
-  const a = $derived(access(owner));
+  const a = $derived(accessNow(owner));
   const reading = $derived(a.may === 'view' && a.why.startsWith('Pacto is still'));
   // the team's first member who has an email, read once per team (cached) only when the ask is drawn
   let ask = $state<{ name: string; email: string } | null>(null);
