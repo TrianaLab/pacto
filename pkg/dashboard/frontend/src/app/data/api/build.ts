@@ -47,7 +47,8 @@ export type CheckKind = { kind: string; type: string; label: string; why: string
 export function checkKinds(onStep: readonly Pick<Gate, 'type' | 'block' | 'state'>[]): CheckKind[] {
   const mapSet = (t: string) => onStep.some((g) => g.type === t && (!!g.block || g.state.startsWith('draft')));
   return [
-    ...CHECK_KINDS.map((k) => { const t = DRAWN_AS[k] ?? k; return { kind: k, type: t, label: gateName(k), why: mapSet(t) ? 'Already on this step: one of each kind per step.' : '' }; }),
+    // R6-02 (RC03): a kind only the reader's draft adds is proposed, said so, never "already on this step"
+    ...CHECK_KINDS.map((k) => { const t = DRAWN_AS[k] ?? k; const proposed = onStep.some((g) => g.type === t && g.state.startsWith('draft')) && !onStep.some((g) => g.type === t && !g.state.startsWith('draft')); return { kind: k, type: t, label: gateName(k), why: proposed ? 'Already in your draft: proposed, not published yet.' : mapSet(t) ? 'Already on this step: one of each kind per step.' : '' }; }),
     { kind: 'vulnerability', type: 'vuln', label: gateName('vuln'), why: 'Each Stage turns it on itself: change the threshold in Settings.' },
     { kind: 'check', type: 'check', label: gateName('check'), why: 'Every promotion runs it already.' },
   ];

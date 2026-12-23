@@ -133,3 +133,49 @@ func TestOneHelperPerFactCatchesSeeds(t *testing.T) {
 		t.Fatalf("a missing helper is not caught: %v", bad)
 	}
 }
+
+// R6-02 (RC03): a read the dashboard computes a fact from reads published blocks only: every block listing a handler
+// makes for itself names its State, so a proposal waiting for its owners (a draft) never becomes the platform map, a
+// gate or the base a change diffs against. The block list API passes the caller's own query (blockList) and a
+// visibility check lists nothing.
+func TestEveryBlockListingNamesItsState(t *testing.T) {
+	allowed := map[string]bool{"blockList": true, "blockGet": true}
+	var bad []string
+	for name, f := range parseDir(t, ".") {
+		for _, d := range f.Decls {
+			fn, ok := d.(*ast.FuncDecl)
+			if !ok || fn.Body == nil {
+				continue
+			}
+			ast.Inspect(fn.Body, func(n ast.Node) bool {
+				c, ok := n.(*ast.CallExpr)
+				if !ok {
+					return true
+				}
+				sel, ok := c.Fun.(*ast.SelectorExpr)
+				if !ok || sel.Sel.Name != "List" || len(c.Args) != 2 {
+					return true
+				}
+				lit, ok := c.Args[1].(*ast.CompositeLit)
+				if !ok {
+					return true
+				}
+				if ts, ok := lit.Type.(*ast.SelectorExpr); !ok || ts.Sel.Name != "ListQuery" {
+					return true
+				}
+				if allowed[fn.Name.Name] || slices.ContainsFunc(lit.Elts, func(e ast.Expr) bool {
+					kv, ok := e.(*ast.KeyValueExpr)
+					id, _ := kv.Key.(*ast.Ident)
+					return ok && id != nil && id.Name == "State"
+				}) {
+					return true
+				}
+				bad = append(bad, filepath.Base(name)+": "+fn.Name.Name)
+				return true
+			})
+		}
+	}
+	if len(bad) > 0 {
+		t.Fatalf("a block listing reads drafts as published (name its State):\n  %s", strings.Join(bad, "\n  "))
+	}
+}
