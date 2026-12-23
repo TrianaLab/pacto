@@ -156,7 +156,7 @@ export async function homeExtra(asOf: string, full = false): Promise<HomeExtra> 
       decisions: (inf.decisions ?? []).map(decisionOf(stageOf)),
     },
     wins: stats && winsOf(stats.totals),
-    externals: ext && { total: ext.total, rows: (ext.entities ?? []).map((e) => ({ key: e.key, label: e.label, href: appHref(e.href), consumers: e.consumers ?? 0, owner: e.owner ?? '', unclaimed: !!e.unclaimed || !e.owner })) },
+    externals: ext && { total: ext.total, rows: (ext.entities ?? []).map((e) => ({ key: e.key, label: e.label, href: appHref(e.href), consumers: e.consumers ?? 0, owner: e.owner ?? '', unclaimed: !!e.unclaimed })) },
     teams: owners ?? [],
     clusters: cl ? { hub: cl.hub?.name ?? '', members: (cl.clusters ?? []).length, pending: cl.canApprove ? (cl.clusters ?? []).filter((c) => c.state === 'pending').map((c) => c.name || c.uid)[0] ?? '' : '' } : null,
     done: aud && (aud.events ?? []).map((e) => ({ t: [e.action || e.kind, e.object].filter(Boolean).join(' '), at: e.time })),
@@ -373,8 +373,9 @@ export function installPalette(wait = 200) {
       let failed = false;
       try {
         // a restore search names its service besides the verb: "restore payments-webhooks" looks for payments-webhooks
-        const [{ asksRestore, restoreTarget, svcCommands, offCommands }] = await Promise.all([palMod(), base]);
-        const restore = asksRestore(s), ft = restore ? restoreTarget(s) : s;
+        const [{ asksRestore, restoreTarget, svcCommands, offCommands, commandTarget }] = await Promise.all([palMod(), base]);
+        // a command's verb names no service (W20): 'restart orders' searches for orders and brings its Restart
+        const restore = asksRestore(s), verbed = commandTarget(s), ft = restore ? restoreTarget(s) : verbed || s, asksOp = !restore && !!verbed && verbed !== s;
         const [raw, stages, advs, places] = s.length < 2 ? [[], [], [], []] : await Promise.all([ft.length < 2 ? [] : api.fleetEntities({ text: ft, kinds: ['service', 'external', 'owner', 'domain', 'offering', 'interface', 'adapter'], limit: 40 }).then((r) => r.entities ?? []).catch(() => { failed = true; return []; }), stageItems(s), advisoryItems(s), placeItems(s)]);
         const ents = raw.map(paletteItem);
         // the service page you are on, and each service the search names, bring their commands (Change, Add a database, …)
@@ -383,11 +384,13 @@ export function installPalette(wait = 200) {
         const here = at && (await resolve('service', decodeURIComponent(at)).catch(() => null)) ? at : undefined;
         // (a named service only when the search names exactly one, so its commands never crowd out the other results)
         const svcHits = ents.filter((e) => e.k === 'Service').map((e) => e.t), exact = svcHits.filter((t) => t === ft);
-        const named = [...new Set([...(here ? [decodeURIComponent(here)] : []), ...(exact.length ? exact : svcHits.length === 1 ? svcHits : [])])];
+        const named = [...new Set([...(here ? [decodeURIComponent(here)] : []), ...(exact.length ? exact : svcHits.length === 1 || asksOp ? svcHits.slice(0, 3) : [])])];
         // only a service the person may change brings Change and Add (cold test 4 M11): its owner as the search read it
         const owners = new Map(raw.filter((e) => e.kind === 'service').map((e) => [e.label, e.owner ?? ''] as const));
         const ownerOf = async (n: string) => owners.get(n) ?? (await api.fleetEntities({ kinds: ['service'], name: n, limit: 1 }).catch(() => null))?.entities?.[0]?.owner ?? '';
         const may = new Map(await Promise.all(named.map(async (n) => [n, canChange(await ownerOf(n))] as const)));
+        // each named service's Stage, so only the operations that apply now are offered (W21 RC11)
+        const stageOf = new Map(await Promise.all(named.map(async (n) => [n, await readEnvironments({ service: n }).then((e) => { const m = (e.environments ?? []).filter((x) => x.service === n); const t = e.environmentTiers ?? {}; return m.find((x) => t[x.environment] === 'prod') ?? (m.length === 1 ? m[0] : null); }, () => undefined)] as const)));
         // and their data stores' backup commands (Restore, Backups, Add a backup); a search that asks to restore with no
         // service named lists the boxes a backup covers (cold test 2, B4)
         // databox.ts loads with the first search that needs it, outside the first load
@@ -405,7 +408,7 @@ export function installPalette(wait = 200) {
           : { k: 'Action', t: may.get(n) ? `Restore ${n}: add data first` : `Restore ${n}: it has no database yet`, h: may.get(n) ? addDataHref(n) : detailHref('svc', n), s: 'restore needs a database that is published and delivered' })) : [];
         // an offering the search names exactly, or the one it finds, brings its Change the adapter (cold test 11 m10)
         const offHits = ents.filter((e) => e.k === 'Offering').map((e) => e.t), offNamed = offHits.filter((t) => t === ft).length ? offHits.filter((t) => t === ft) : offHits.length === 1 ? offHits : [];
-        const hits = [...noData, ...named.flatMap((n) => svcCommands(n, may.get(n) ?? false)), ...offNamed.flatMap(offCommands), ...boxCmds, ...ents, ...stages, ...advs, ...places];
+        const hits = [...noData, ...named.flatMap((n) => svcCommands(n, may.get(n) ?? false, stageOf.get(n))), ...offNamed.flatMap(offCommands), ...boxCmds, ...ents, ...stages, ...advs, ...places];
         if (seq !== palSeq) return;
         palette.items = palette.items.filter((x) => !x.kw?.startsWith('search:')).concat(hits.map((h) => ({ ...h, kw: 'search:' + s })));
       } catch { failed = true; } finally { if (seq === palSeq) { palette.pending = false; palette.failed = failed; } }
