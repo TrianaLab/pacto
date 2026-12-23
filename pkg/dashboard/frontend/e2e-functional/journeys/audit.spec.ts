@@ -211,10 +211,11 @@ test.describe('UC-ADD-CLUSTER', () => {
 test.describe('UC-CONNECT-SOURCE', () => {
   test('[UC-CONNECT-SOURCE] happy: connecting Argo CD reaches an enabled Publish (catalog-20)', async ({ page }) => {
     // the Choices a person fills (an endpoint under the demo's allowed hosts): the dashboard invents no endpoint
-    await open(page, '#/sources/connect?kind=argocd&step=3&ep=https%3A%2F%2Fargocd.acme.example');
+    // a data source is team platform's (R4-04): pat publishes it, anyone else sends it to them (R5-04: the one Review and publish)
+    await open(page, '#/sources/connect?kind=argocd&step=3&ep=https%3A%2F%2Fargocd.acme.example', { as: 'pat' });
     await expect(view(page), 'step 3 is no stub').not.toContainText(/arrives? with/i);
-    const pub = view(page).getByRole('link', { name: /^Publish/ }).first();
-    await expect(pub, 'Publish is there').toBeVisible({ timeout: 3000 });
+    const pub = view(page).locator('[data-cf-publish]');
+    await expect(pub, 'Publish is there').toHaveText(/^Publish/, { timeout: 15_000 });
     await expect(pub, 'and enabled').not.toHaveAttribute('aria-disabled', 'true');
   });
   test('[UC-CONNECT-SOURCE] edge: an endpoint outside the allowed hosts is refused with its code (catalog-21)', async ({ page }) => {
@@ -265,7 +266,8 @@ test.describe('UC-PROMOTE', () => {
     await c.click({ timeout: 3000 });
     await dialog(page).getByRole('button', { name: /^Confirm$/ }).click({ timeout: 3000 });
     await expect(page.locator('#toast'), 'it does not copy a command instead').not.toContainText(/Copied the command/, { timeout: 2000 });
-    await expect(page.locator('#app, #toast').filter({ hasText: /confirmed/i }).first(), 'the confirmation is recorded').toBeVisible({ timeout: 4000 });
+    // Undo holds it for its window (10 s) before it is signed; then it says Confirmed and who signed it
+    await expect(page.locator('#app, #toast').filter({ hasText: /confirmed|Signed as/i }).first(), 'the confirmation is recorded').toBeVisible({ timeout: 20_000 });
   });
   test('[UC-PROMOTE] edge: the sidebar has one badge, on Home, and none on Delivery (delivery-20, #600 M16)', async ({ page }) => {
     await open(page, '#/delivery');

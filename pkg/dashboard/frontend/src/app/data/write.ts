@@ -11,7 +11,7 @@
 import { createSubscriber } from 'svelte/reactivity';
 import { api, ApiError } from '../../lib/api.ts';
 import { forget } from './core.ts';
-import { untilServed, offeringDeclared } from './blockFlow.svelte.ts';
+import { untilServed } from './blockFlow.svelte.ts';
 import { PLATFORM } from '../../lib/session.svelte.ts';
 
 type Api = typeof api;
@@ -89,16 +89,6 @@ export async function untilGone(kind: string, name: string, version: string, wai
 const bareRef = (r = '') => r.replace(/^oci:\/\//, '').replace(/@sha256:.*$/, '');
 // previewEnv: the preview environment a preview revision declares (<version>-preview.<id>[.<n>] runs in preview-<id>)
 export const previewEnv = (ref = '') => { const m = bareRef(ref).match(/-preview\.([a-z0-9]+)/i); return m ? `preview-${m[1]}` : ''; };
-// previewGone: the preview's state answers not found (or nothing); a read that fails otherwise has not shown it gone
-export async function previewGone(env: string, wait = 250): Promise<boolean> {
-  if (!env) return false;
-  for (let i = 0; i < 8; i++) {
-    const gone = await Promise.resolve().then(() => api.blockPreviewState(env)).then((st) => !st, (e) => (e as { status?: number })?.status === 404);
-    if (gone) return true;
-    await new Promise((ok) => setTimeout(ok, wait));
-  }
-  return false;
-}
 // previewServed: the preview's state reads an end at or after expires
 export async function previewServed(env: string, expires: string, wait = 250): Promise<boolean> {
   const want = Date.parse(expires);
@@ -106,6 +96,31 @@ export async function previewServed(env: string, expires: string, wait = 250): P
   for (let i = 0; i < 8; i++) {
     const st = await Promise.resolve().then(() => api.blockPreviewState(env)).catch(() => null);
     if (st?.expires && Date.parse(st.expires) >= want) return true;
+    await new Promise((ok) => setTimeout(ok, wait));
+  }
+  return false;
+}
+
+// r13 (UC-OFFER-ACCEPT): a declaration names its object as what it declares (an accepted offering is an offering, a
+// catalog's golden path a golden path) under the name it was written as: the serviceKey of an inferred workload names no
+// service. It reads back where the fleet serves the declared contract (an offering is a service contract naming it) at
+// the version it wrote (tag): the fleet keys a revision by its content digest, never the pushed manifest's.
+const declKind = (b: { serviceKey: string; offeringAcceptance?: unknown }) => (b.offeringAcceptance ? 'offering' : b.serviceKey.startsWith('template:') ? 'golden-path' : 'service');
+const declName = (b: { serviceKey: string; name?: string }, published = '') => b.name || (published ? refObj(published).name : svc(b.serviceKey));
+const declServed = (b: { serviceKey: string; name?: string; offeringAcceptance?: unknown }, published: string, tag = '') => (declKind(b) === 'golden-path'
+  ? untilServed('golden-path', declName(b, published), published)
+  : untilServed('service', declName(b, published), tag ? `${bareRef(published)}:${tag}` : published));
+
+// r13 (r5 B2): a discard publishes each preview revision again without its environment, and the block list never serves
+// a preview revision (R5-17): it reads back once the preview's own state no longer names a revision it discarded, or the
+// fleet no longer holds the environment (404). An unreadable state has not shown it.
+const digestOf = (r = '') => r.match(/sha256:[0-9a-f]+/)?.[0] ?? bareRef(r);
+export async function previewGone(env: string, refs: string[], wait = 250): Promise<boolean> {
+  if (!env) return false;
+  const was = new Set(refs.map(digestOf));
+  for (let i = 0; i < 8; i++) {
+    const st = await Promise.resolve().then(() => api.blockPreviewState(env)).then((x) => x, (e) => ((e as { status?: number })?.status === 404 ? 'gone' : null));
+    if (st === 'gone' || st === undefined || (st && !(st.refs ?? []).some((r) => was.has(digestOf(r))))) return true; // no answer at all: nothing runs there
     await new Promise((ok) => setTimeout(ok, wait));
   }
   return false;
@@ -134,7 +149,7 @@ export const WRITE = {
     obj: ([refs]) => refObj(refs[0]),
     // r13 (as extend, R5-17): a discard reads back once the preview's own state says it is gone; the service's published
     // revision never names the .discarded preview revision it writes, so reading it there said "make it again" every time
-    readBack: async ([refs]) => previewGone(previewEnv(refs[0])),
+    readBack: async ([refs]) => previewGone(previewEnv(refs[0]), refs),
     pending: () => null,
   },
   blockPreviewExtend: {
@@ -169,8 +184,8 @@ export const WRITE = {
   },
   // an inferred offering's acceptance publishes an offering named by its repository, never the inferred service its key names
   fleetDeclareAccept: {
-    obj: ([b], r) => (b.offeringAcceptance && r?.published ? o('offering', refObj(r.published).name) : o('service', svc(b.serviceKey))),
-    readBack: async ([b], r) => !r.published || (b.offeringAcceptance ? offeringDeclared(refObj(r.published).name, r.published) : untilServed('service', svc(b.serviceKey), r.published)),
+    obj: ([b], r) => o(declKind(b), declName(b, r?.published)),
+    readBack: async ([b], r) => !r.published || declServed(b, r.published, r.tag),
     pending: ([b], r) => (r.draft ? { who: `the owners of ${svc(b.serviceKey)}` } : null),
   },
   fleetCreateServiceAccept: {

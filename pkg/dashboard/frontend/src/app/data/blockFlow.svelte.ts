@@ -36,18 +36,6 @@ const svcServed = async (name: string, ref: string) => {
   const pub = 'service' in d ? d.service?.publishedRevision : undefined;
   return !!pub && (verOf(ref) ? pub.label?.endsWith(verOf(ref)) || pub.key?.includes(verOf(ref)) : !!ref.match(/sha256:[0-9a-f]+/) && !!pub.key?.includes(ref.match(/sha256:[0-9a-f]+/)![0]));
 };
-// offeringDeclared: an accepted offering (POST /api/fleet/declare/accept) is a fleet revision, never a block the registry
-// index lists: it reads back once the fleet's offering page says declared and serves the published digest
-// ponytail: the digest is matched anywhere in the page's answer (its status drill and its consume refs carry it)
-export async function offeringDeclared(name: string, ref: string, wait = 250): Promise<boolean> {
-  const dg = ref.match(/sha256:[0-9a-f]+/)?.[0] ?? '';
-  for (let i = 0; i < 8; i++) {
-    const d = await Promise.resolve().then(() => api.fleetEntityDetail('offering', name)).catch(() => null);
-    if (d?.entity?.kind === 'offering' && (d.entity as { offeringProvenance?: string }).offeringProvenance === 'declared' && (!dg || JSON.stringify(d).includes(dg))) return true;
-    await new Promise((ok) => setTimeout(ok, wait));
-  }
-  return false;
-}
 const fleetHas = (kind: 'offering', name: string) => Promise.resolve().then(() => api.fleetEntityDetail(kind, name)).then((d) => d?.entity?.kind === kind, () => false);
 export async function untilServed(kind: string, name: string, ref: string, read = api.blockList, wait = 250): Promise<boolean> {
   const key = `${kind}:${name}`;
@@ -75,7 +63,8 @@ export async function untilServed(kind: string, name: string, ref: string, read 
 export const publishedSaid = (p: BlockPublished) => (p.draft ? draftSaid(p.ref) : said(p.ref));
 
 // R4-06: a golden path's start creates a service: its refusals talk about the service, never 'golden-path refund-api'
-const kindSaid = (c: BlockChangeBody) => (c.kind === 'golden-path' && c.start ? 'service' : c.kind);
+// it is a new service, so its owner is the service's team, never team platform's by the golden-path kind (proposeTo)
+const kindSaid = madeKind; // one rule: a golden path started is the service it makes
 // what a flow holds; blockSet.ts writes it for an ordered publish
 // unconfirmed: the published references the store did not serve back in time (untilServed), which the result says
 export type FlowState = { plans: Planned[]; refused: Refusal | null; error: unknown; busy: boolean; published: BlockPublished[]; steps: BlockPublishedSet | null; joined?: string; unconfirmed?: string[] };
