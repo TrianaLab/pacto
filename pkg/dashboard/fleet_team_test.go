@@ -378,15 +378,23 @@ func TestTeamMemberHandleAndEmailAreOnePerson(t *testing.T) {
 	m.add("james.wilson@acme.com", memberContractDRI, at)
 	m.add("james.wilson", memberRecord, at.Add(time.Hour))
 	m.add("ana@acme.com", memberContractDRI, at)
+	m.add("bo", memberRecord, at)
+	m.add("bo@acme.com", memberContractDRI, at.Add(2*time.Hour))
 	got := m.sorted()
-	if len(got) != 2 {
-		t.Fatalf("members = %+v, want james.wilson once and ana", got)
+	if len(got) != 3 {
+		t.Fatalf("members = %+v, want james.wilson once, ana and bo once", got)
 	}
-	var jw TeamMember
+	var jw, bo TeamMember
 	for _, x := range got {
-		if x.Identity == "james.wilson" {
+		switch x.Identity {
+		case "james.wilson":
 			jw = x
+		case "bo":
+			bo = x
 		}
+	}
+	if !bo.AsOf.Equal(at.Add(2 * time.Hour)) {
+		t.Fatalf("bo is as of his newest sighting: %+v", bo)
 	}
 	if jw.Email != "james.wilson@acme.com" || jw.Role != "dri" || jw.Provenance != "declared" || len(jw.Sources) != 2 || !jw.AsOf.Equal(at.Add(time.Hour)) {
 		t.Fatalf("merged member = %+v", jw)

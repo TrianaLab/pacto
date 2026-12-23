@@ -38,7 +38,7 @@
   const p = $derived(q());
   const f = $derived(p.get('focus') || '');
   const d = $derived(p.get('do') || '');
-  // R7-02 (RC12): every figure and state word on this page is the advisory's one set of facts (data/flows/vuln.ts)
+  // R7-02 (RC12): every figure and state word here reads the advisory's one set of facts (data/flows/vuln.ts)
   const F = $derived(vulnFacts(adv));
   const L = $derived(F.all.rows);
   const hits = $derived(F.hits);

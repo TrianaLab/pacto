@@ -315,3 +315,32 @@ func TestBackupsAreADataStoreFigure(t *testing.T) {
 		t.Fatalf("backups %+v, drill %d", prod.Backups, got)
 	}
 }
+
+// TestLeadSecondsAreTheRowsOfTheLeadTimeFigure (R7-03, RC13): each joined
+// promotion's own lead, the same join the figure counts, narrowed by
+// environment; LeadTimeOf ranks them as the aggregate does.
+func TestLeadSecondsAreTheRowsOfTheLeadTimeFigure(t *testing.T) {
+	promo := verifiedTo(digest('d'), hoursAgo(2))
+	s := set(published("orders", digest('d'), "", hoursAgo(5)), promo)
+	q := Query{Window: Window{Since: aggNow.Add(-DefaultWindow), Until: aggNow}}
+	p := Prepare(s, Scope{}, aggNow)
+	if got := p.LeadSeconds(q, ""); len(got) != 1 || got[promo.ID] != 3*3600 {
+		t.Fatalf("leads = %v", got)
+	}
+	if got := p.LeadSeconds(q, "nowhere"); len(got) != 0 {
+		t.Fatalf("another environment's leads = %v", got)
+	}
+	if lt := LeadTimeOf([]int64{7200, 10800}, 1); *lt.P50Seconds != 7200 || *lt.P90Seconds != 10800 || lt.Unjoined != 1 {
+		t.Fatalf("lead time = %+v", lt)
+	}
+}
+
+// TestChangeFailureWithoutAStageIsOneFailure: a failed promote known only by
+// its environment (no Stage) still counts once.
+func TestChangeFailureWithoutAStageIsOneFailure(t *testing.T) {
+	r := promote(delivery.Failed, delivery.Unverified, hoursAgo(1))
+	r.Stage, r.Environment, r.To = nil, "production", digest('f')
+	if got := changeFailureRecords([]Entry{{Record: r}}); len(got) != 1 {
+		t.Fatalf("change failures = %d", len(got))
+	}
+}

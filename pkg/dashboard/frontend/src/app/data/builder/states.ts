@@ -9,7 +9,7 @@ export const stepPublished = (x: Step): boolean => x.status === 'published' && !
 export const stepFailed = (x: Step): boolean => x.status === 'failed';
 // published: every step that published, by name, with its reference
 export const publishedRefs = (steps: readonly Step[] | null | undefined): [string, string][] => (steps ?? []).filter((x) => stepPublished(x) && !!x.ref).map((x) => [x.name!, x.ref!]);
-// a temporary environment's box as the drawing marks it: ready, failed, or still unknown
+// a temporary environment's box as the drawing marks it: ready, failed or still unknown
 export type Tone = 'ok' | 'breaking' | 'unknown';
 export const boxTone = (b: { state?: string }): Tone => (b.state === 'ready' ? 'ok' : b.state === 'failed' ? 'breaking' : 'unknown');
 // a backup run kept, or not

@@ -1,4 +1,4 @@
-// R7-05 (RC06): one state per request, read once. A request's state (Requested, Approved, Creating, Ready, or a Problem)
+// R7-05 (RC06): one state per request, read once. A request's state (Requested, Approved, Creating, Ready or a Problem)
 // is computed from the offering's provisioning report and the service's delivered version through requestAt, and said in
 // one wording, so My requests and the request's own page never say two states ("claimed, no configuration yet" beside
 // "Creating, step 3 of 4") for one request.

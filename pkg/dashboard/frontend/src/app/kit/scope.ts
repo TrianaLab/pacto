@@ -126,7 +126,7 @@ export function homeHref(change: Record<string, string>, from = pageOf(location.
   const cats = new Set(Object.keys(change).map((k) => HOME_KEYS[k]).filter(Boolean));
   const dropped = new Set([...cats].flatMap((c) => DROPS[c]));
   for (const [k, c] of Object.entries(HOME_KEYS)) if (!(k in change) && dropped.has(c)) p.delete(k);
-  
+
   if ((cats.has('scope') && change.show !== 'all') || 'group' in change) for (const k of ['domain', 'team']) if (!(k in change)) p.delete(k);
   if (cats.has('scope') && change.show && change.show !== 'all' && FLEET_LENSES.has(p.get('lens') ?? '') && !('lens' in change)) p.delete('lens');
   for (const [k, v] of Object.entries(change)) if (v) p.set(k, v); else p.delete(k);
