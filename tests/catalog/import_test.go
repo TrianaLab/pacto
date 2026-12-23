@@ -466,8 +466,8 @@ func TestStarterBindingGate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ref.Version != "1.2.1" {
-		t.Errorf("published %s, want the next patch 1.2.1", ref.Version)
+	if ref.Version != "1.2.2" {
+		t.Errorf("published %s, want the next patch 1.2.2", ref.Version)
 	}
 	got := si.binding(t, "postgresql@"+ref.Digest)
 	if got.Adapters["production"].Ref != rds || got.Adapter == "" {
