@@ -10,6 +10,7 @@
 </script>
 
 <script lang="ts">
+  import Cli from './Cli.svelte';
   import Act from './Act.svelte';
   // Declare (#600 M15l, services P3): the one flow that turns what Pacto inferred into a declared contract, for every kind
   // a person declares from a page (an inferred offering, a template a catalog holds, an unowned external system). One
@@ -121,7 +122,7 @@
     <p class="actions"><a class="btn" href={withQ('#/audit', { q: dg || name, focus: dg })} data-cf-audit="1">See in Audit log</a>{#if home}<a class="btn" href={home} data-cf-home="1">Open {name}</a>{/if}</p></div>
   {:else if p}<h3 class="h4">What changes <span class="more">{1 + (p.notes?.length ?? 0)}</span></h3><ul class="rows cf-sents"><li><span class="t1">Publish {p.service} {p.version}{p.bundleRepo ? ` to ${p.bundleRepo}` : ''}{p.owner ? `, owned by ${p.owner}` : ''}</span></li>{#each p.notes ?? [] as n, i (i)}<li><span class="t1">{n}</span></li>{/each}<li><span class="more">{signs ? `Pacto signs it as you after a fresh sign-in${drafts ? '; Save draft leaves it for a person who may update it instead' : ''}.` : `This dashboard cannot sign for you${ans?.signing.reason ? ` (${ans.signing.reason})` : ''}: declaring saves a draft a person accepts.`}</span></li></ul>
     {#if p.contract?.text}<details class="md"><summary>Code</summary><pre class="code">{p.contract.text}</pre></details>{/if}{/if}
-  {#if ans?.command}<p class="more mono">{ans.command}</p>{/if}
+  {#if ans?.command}<Cli s={ans.command} />{/if}
   <div class="actions">{#if !done}{#if ans}<button type="button" class="btn primary" data-declare-go="1" data-declare-save={signs ? undefined : '1'} disabled={busy} onclick={declare}>{signs ? `${label} and sign` : 'Save draft'}</button>{#if signs && drafts}<button type="button" class="btn" data-declare-draft="1" data-declare-save="1" disabled={busy} onclick={saveDraft}>Save draft</button>{/if}{:else}<Act action="local" class="btn primary" data-declare-plan="1" {busy} why={fieldWhy} onclick={plan}>Plan it</Act>{/if}{/if}<button type="button" class="btn" data-dclose="1">Close</button></div>
 {/snippet}
 

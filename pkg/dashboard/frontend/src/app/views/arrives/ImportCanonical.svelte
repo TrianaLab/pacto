@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Cli from '../../kit/Cli.svelte';
   import { send } from '../../data/write.ts';
   import Act from '../../kit/Act.svelte';
   import { publishSigned } from '../../data/freshSignIn.ts';
@@ -53,7 +54,7 @@
   {#if refused}<Refusal r={refused} />{/if}
   {#if done}<p class="callout ok" role="status"><span class="g g-ok" aria-hidden="true">✓</span> {done.draft ? `Saved ${done.ref} as a draft: a person accepts it with their own signature.` : publishedSaid(done.ref)}</p>
   {:else if plan}<details class="md" open><summary>What is imported</summary><pre class="code">{plan.declarations}</pre></details><p class="more" role="status">Pacto planned it with no refusal.{personLine(plan) ? ` ${personLine(plan)}` : ''} Publishing writes it as you.</p>{/if}
-  <p class="more mono">{cli}</p>
+  <Cli s={cli} mcp="pacto_block_plan" />
   <div class="actions">{#if plan?.intentDigest && !done}<button type="button" class="btn primary" data-icpub="1" disabled={busy} onclick={publish}>Import</button>{:else if !done}<Act action="local" class="btn primary" data-icplan="1" {busy} why={ref.trim() ? refErr : 'Paste the OCI reference above first.'} onclick={preview}>Plan the import</Act>{/if}<AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
 {/snippet}
 

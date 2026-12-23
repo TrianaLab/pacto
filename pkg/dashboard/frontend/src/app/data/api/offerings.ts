@@ -438,7 +438,8 @@ export { requestHref } from '../../router.ts';
 // a number that cannot be counted is left out rather than guessed.
 export function usedByText(o: Pick<Off, 'consumers' | 'hidden' | 'cs'>, mine: ReadonlySet<string> | null): string {
   const m = mine && o.cs && o.cs.length >= o.consumers ? o.cs.filter((c) => mine.has(c.n)).length : 0;
-  return `Used by ${fmt(o.consumers)}${m ? ` (${fmt(m)} yours)` : ''}${o.hidden ? `, ${fmt(o.hidden)} more you cannot see` : ''}`;
+  // 'all yours' when every user is the reader's, never '1 yours' (copy-lint plural)
+  return `Used by ${fmt(o.consumers)}${m ? (m === o.consumers ? ' (all yours)' : ` (${fmt(m)} of them yours)`) : ''}${o.hidden ? `, ${fmt(o.hidden)} more you cannot see` : ''}`;
 }
 // The services of your teams, by name, for Used by's yours: null when Pacto could not read them (nothing is counted).
 // the reader's services: their own team's (kit/scope.ts ownTeam, the team Home's badge counts), else the ones that name them

@@ -6,6 +6,7 @@
   // by a fresh login of a person who owns the service, else saved as a draft that person accepts. The newest record per
   // id wins, so a new expiry supersedes the exception and a withdrawal ends it. pick (update:<service> or withdraw:<service>,
   // from the revision drawer's links) opens the form on that exception.
+  import Cli from '../../kit/Cli.svelte';
   import { untrack } from 'svelte';
   import { forget } from '../../data/core.ts';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
@@ -47,4 +48,4 @@
 </div>{/snippet}
 <ChangeFlow {flow} kind="service" name={target} home={target ? '#/services/' + encodeURIComponent(target) : '#/'} {sentences} {edit} blocked={v.why} />
 {#if flow.published.length}<p class="callout ok" role="status" data-exc-result>{mode === 'withdraw' ? `The exception for ${id} on ${target} is withdrawn.` : `${id} is accepted on ${target} until ${until}; it shows under Exceptions in force once Pacto reads it.`}</p>{/if}
-<p class="more mono">{cli}</p>
+<Cli s={cli} mcp="pacto_block_plan" />

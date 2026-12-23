@@ -617,7 +617,8 @@ test.describe('CRUD: environments, placements and environment offerings (Path to
     await discard(page);
   });
   test('[UC-ENVIRONMENTS] edge: one New ladder action and one name per gate type on the Build map', async ({ page }) => {
-    await open(page, '#/build/advanced');
+    // the list is paged (audit r3 W31), so Find a block narrows it to the gate
+    await open(page, '#/build/advanced?lq=rollout');
     await expect(view(page), 'the list names a gate as every surface does').toContainText('Progressive rollout (waves and error budget)');
     await open(page, '#/build/path', { as: 'pat' });
     await view(page).locator('[data-mnewl]').click();
@@ -943,8 +944,8 @@ test.describe('CRUD: VEX statements', () => {
   test('[UC-SECURITY-LENS] happy: the VEX statements in force name their status and justification', async ({ page }) => {
     await open(page, VEXP);
     const row = excDrawer(page).locator('[data-vexrow="payments-ledger"]').first();
-    await expect(row, 'payments-ledger carries its owner\'s statement').toContainText('notAffected');
-    await expect(row).toContainText('vulnerable_code_not_in_execute_path');
+    await expect(row, 'payments-ledger carries its owner\'s statement').toContainText('not affected');
+    await expect(row).toContainText('vulnerable code not in execute path');
   });
   test('[UC-SECURITY-LENS] edge: Download a new status saves a newer statement that supersedes the last', async ({ page }) => {
     await open(page, VEXP);

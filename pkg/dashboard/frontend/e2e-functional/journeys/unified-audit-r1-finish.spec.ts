@@ -178,10 +178,13 @@ test.describe('UC-SETTINGS', () => {
     await expect(give).toHaveText('Give an agent read-only access');
     await give.click();
     await expect(page).toHaveURL(/goal=agent.*mode=read|mode=read.*goal=agent/);
-    // round 3 W34 (RC58): who is off team platform gets the same form, which drafts the grant for team platform
-    await open(page, '#/settings/agents', { as: 'val' });
+    // round 3 W34 (RC58): who is off team platform gets the same form, which goes to team platform as a draft; a view-only
+    // person (Val) gets no form and reads who can (W03 RC02)
+    await open(page, '#/settings/agents', { as: 'lena' });
     await expect(view(page).locator('[data-add-agent="read"]')).toBeVisible();
-    await expect(view(page).locator('[data-add-agent-draft]')).toContainText('drafts the grant');
+    await expect(view(page).locator('[data-add-agent-draft]')).toContainText('goes to them as a draft');
+    await open(page, '#/settings/agents', { as: 'val' });
+    await expect(view(page).locator('[data-add-agent]')).toHaveCount(0);
   });
 });
 

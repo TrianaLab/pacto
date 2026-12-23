@@ -71,7 +71,7 @@ describe('the catalog pages', () => {
   it('counts Used by the same on the card and the offering page, with yours only when every user is known', () => {
     const o = off({ cs: [{ n: 'gifts', st: 'ok' }, { n: 'ledger', st: 'ok' }], consumers: 2 });
     show('#/offerings', { catalog: { ...cat, offerings: [o] }, mine: new Set(['gifts']) });
-    expect(document.querySelector('[data-used-by]')?.textContent).toBe('Run by team platform · Used by 2 (1 yours)');
+    expect(document.querySelector('[data-used-by]')?.textContent).toBe('Run by team platform · Used by 2 (1 of them yours)');
     unmount(app!); app = undefined; document.body.innerHTML = '';
     show('#/offerings', { catalog: { ...cat, offerings: [{ ...o, consumers: 9 }] }, mine: new Set(['gifts']) });
     expect(document.querySelector('[data-used-by]')?.textContent, 'a preview short of every user counts no yours').toBe('Run by team platform · Used by 9');
@@ -268,7 +268,7 @@ describe('the catalog pages', () => {
     expect(document.querySelector('h1')?.textContent).toBe('postgresql');
     expect([...document.querySelectorAll('.tabs a')].map((a) => a.textContent)).toEqual(['Overview', 'How it is built', 'History']);
     expect(document.querySelector('.ph-actions a.btn.primary')?.textContent).toBe('Request');
-    expect(document.querySelector('.ph-verdict')?.textContent, 'Used by reads as on its card').toBe('Used by 2 (1 yours).');
+    expect(document.querySelector('.ph-verdict')?.textContent, 'Used by reads as on its card').toBe('Used by 2 (1 of them yours).');
     // the Offerings page only reads: no owner editor and no removal, and Edit in Build for whoever may change it (13b-2)
     expect([...document.querySelectorAll('.ovm-l .ovm-i')].map((x) => x.textContent)).toEqual(['Impact if unavailable', 'Copy reference']);
     // the History tab holds its Audit log section, so More does not repeat it (flow audit M10)

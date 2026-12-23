@@ -136,7 +136,7 @@ test.describe('UC-SERVICE', () => {
     // the same row, ruled the same way; Home's rail is wider (direction A lays it beside the key figures, above the
     // drawing), so only the row's own geometry is compared
     for (const k of ['pad', 'bl', 'rad', 'font'] as const) expect(ent[k], `the card's ${k} matches Home's`).toBe(home[k]);
-    await expect(view(page).locator('#todo-rail #mq-sum'), 'counted as Home counts it').toHaveText(/^Decide \d+ \+ Fix \d+ \+ Review \d+ = \d+ (of .+'s \d+|for .+)$/);
+    await expect(view(page).locator('#todo-rail #mq-sum'), 'counted as Home counts it').toHaveText(/^Decide \d+ \+ Fix \d+ \+ Review \d+ = \d+ (of your \d+|for .+)$/);
     const rail = (await view(page).locator('#todo-rail').boundingBox())!, draw = (await view(page).locator('.todo-draw').boundingBox())!;
     expect(rail.x + rail.width <= draw.x + 1, 'the rail sits beside the drawing on a wide screen').toBe(true);
     await page.setViewportSize({ width: 1024, height: 800 });
