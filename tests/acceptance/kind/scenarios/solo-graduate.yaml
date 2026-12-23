@@ -532,7 +532,9 @@ steps:
   - name: export
     title: pacto export helm writes the installation as one chart
     do:
-      - run: ["${PACTO}", export, helm, -o, "${WORK}/first", --output-format, json]
+      # pacto reads the hub's member list from the organization's registry,
+      # through the forwarded zot.
+      - pacto: [export, helm, -o, "${WORK}/first", --output-format, json]
         expect:
           json:
             - {path: "{.completeness}", equals: complete}
@@ -558,7 +560,7 @@ steps:
             because: ${CLUSTER_B} exports the same objects as ${CLUSTER}
             all:
               - run: [rm, -rf, "${WORK}/second"]
-              - run: ["${PACTO}", export, helm, -o, "${WORK}/second", --output-format, json]
+              - pacto: [export, helm, -o, "${WORK}/second", --output-format, json]
                 cluster: b
               - run: [diff, -rq, "${WORK}/first", "${WORK}/second"]
                 expect: {exit: any, notContains: [Only in]}
