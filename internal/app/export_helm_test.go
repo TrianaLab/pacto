@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -286,6 +287,71 @@ func TestExportHelmCarriesTheCRDOfEveryCustomResource(t *testing.T) {
 	}
 	if _, ok := res.Files["charts/hub/templates/widget-acme-io-pacto-baseline.yaml"]; !ok {
 		t.Errorf("no Widget in %v", slices.Sorted(maps.Keys(res.Files)))
+	}
+}
+
+// TestExportHelmCarriesWhatAWorkloadMounts: a Secret or ConfigMap a person
+// created that a workload of Pacto's mounts or reads (the Evidence Server's
+// trust Secret) carries in the chart, its values supplied at install; a
+// missing optional one and the ones already read are no gap.
+func TestExportHelmCarriesWhatAWorkloadMounts(t *testing.T) {
+	t.Parallel()
+	pod := map[string]any{
+		"volumes": []any{
+			map[string]any{"name": "trust", "secret": map[string]any{"secretName": "evidence-trust"}},
+			map[string]any{"name": "cfg", "configMap": map[string]any{"name": "evidence-config"}},
+			map[string]any{"name": "both", "projected": map[string]any{"sources": []any{
+				map[string]any{"secret": map[string]any{"name": "pacto-installkey"}}, map[string]any{"serviceAccountToken": map[string]any{}}}}},
+			map[string]any{"name": "tmp", "emptyDir": map[string]any{}},
+		},
+		"initContainers": []any{map[string]any{"name": "init", "envFrom": []any{map[string]any{"configMapRef": map[string]any{"name": "absent"}}}}},
+		"containers": []any{map[string]any{"name": "evidence",
+			"envFrom": []any{map[string]any{"secretRef": map[string]any{"name": "evidence-env"}}},
+			"env": []any{map[string]any{"name": "A", "valueFrom": map[string]any{"secretKeyRef": map[string]any{"name": "evidence-env", "key": "a"}}},
+				map[string]any{"name": "B", "value": "b"}}}},
+	}
+	objs := append(hubObjects(),
+		exportObj("apps/v1", "Deployment", "pacto", "pacto-evidence", byOperator, map[string]any{"spec": map[string]any{"template": map[string]any{"spec": pod}}}),
+		exportObj("v1", "Secret", "pacto", "evidence-trust", nil, map[string]any{"data": map[string]any{"runtime.pub": "cHVi"}}),
+		exportObj("v1", "Secret", "pacto", "evidence-env", nil, map[string]any{"data": map[string]any{"a": "YQ=="}}),
+		exportObj("v1", "ConfigMap", "pacto", "evidence-config", nil, map[string]any{"data": map[string]any{"k": "v"}}))
+	res, err := exportService(map[string]dynamic.Interface{"hub": fakeCluster("a", objs...)}, nil).ExportHelm(context.Background(), ExportHelmOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{"secret-pacto-evidence-trust.yaml", "secret-pacto-evidence-env.yaml", "configmap-pacto-evidence-config.yaml", "secret-pacto-pacto-installkey.yaml"} {
+		if _, ok := res.Files["charts/hub/templates/"+f]; !ok {
+			t.Errorf("no %s in %v", f, slices.Sorted(maps.Keys(res.Files)))
+		}
+	}
+	if res.Objects != 8 || res.Secrets != 3 {
+		t.Errorf("objects %d secrets %d", res.Objects, res.Secrets)
+	}
+}
+
+// TestExportHelmMountReadFailures: a mounted Secret the caller may not read
+// refuses the export like any object of Pacto's it may not read; any other
+// failure leaves the cluster unread.
+func TestExportHelmMountReadFailures(t *testing.T) {
+	t.Parallel()
+	pod := map[string]any{"volumes": []any{map[string]any{"secret": map[string]any{"secretName": "evidence-trust"}}}}
+	for name, tc := range map[string]struct {
+		err  error
+		want string
+	}{
+		"forbidden": {apierrors.NewForbidden(schema.GroupResource{Resource: "secrets"}, "evidence-trust", errors.New("no")), "secrets pacto/evidence-trust"},
+		"broken":    {errors.New("boom"), "reading Secret pacto/evidence-trust, which pacto-evidence mounts: boom"},
+	} {
+		c := fakeCluster("a", exportObj("apps/v1", "Deployment", "pacto", "pacto-evidence", byOperator, map[string]any{"spec": map[string]any{"template": map[string]any{"spec": pod}}}))
+		c.PrependReactor("get", "secrets", func(k8stesting.Action) (bool, runtime.Object, error) { return true, nil, tc.err })
+		res, err := exportService(map[string]dynamic.Interface{"hub": c}, nil).ExportHelm(context.Background(), ExportHelmOptions{AllowPartial: true})
+		got := fmt.Sprint(err)
+		if res != nil && len(res.Missing) > 0 {
+			got = res.Missing[0].Reason
+		}
+		if !strings.Contains(got, tc.want) {
+			t.Errorf("%s: %s", name, got)
+		}
 	}
 }
 

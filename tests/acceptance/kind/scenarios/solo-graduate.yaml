@@ -6,8 +6,9 @@
 #      terminal, installs the solo profile (values-solo.yaml) into kind
 #      cluster CLUSTER (pacto-solo-a). bootstrap-generic covers the recipe's
 #      settings adoption; this recipe only installs;
-#   2. the organization takes the bundled zot as its registry and copies the
-#      starter catalog in, as solo-fit does. orders is created from the
+#   2. the organization takes the bundled zot as its registry, on a NodePort
+#      both clusters reach (the registry stays on the solo host), and copies
+#      the starter catalog in, as solo-fit does. orders is created from the
 #      http-postgres golden path with environments dev and production, both
 #      bound to cloudnativepg (the postgresql offering's default adapter).
 #      The binding switch is prepared beside it: a second adapter, a copy of
@@ -64,6 +65,7 @@ vars:
   SOURCE: https://github.com/acme/platform
   CI_SUBJECT: ${SOURCE}/.github/workflows/release.yml@refs/heads/main
   ZOT: pacto-zot.${NS}.svc:5000
+  ZOT_NODE_PORT: "30500"
   LOCAL_REG_PORT: "5741"
   LREG: 127.0.0.1:${LOCAL_REG_PORT}
   RECIPE_PORT: "5742"
@@ -366,11 +368,15 @@ steps:
   - name: organization
     title: the bundled zot as the organization's registry, its publishers, the Evidence Server and the Crossplane adapter
     do:
+      # The registry stays on the solo host when production graduates, so
+      # it is named by the node's address on a NodePort both clusters reach.
       # Crossplane pulls a Configuration over plain HTTP from a private
-      # address only, so the registry is named by its ClusterIP (solo-fit's).
-      - run: [kubectl, -n, "${NS}", get, svc, pacto-zot, -o, "jsonpath={.spec.clusterIP}:5000"]
+      # address only, which the node's address is.
+      - run: [kubectl, get, node, "${CLUSTER}-control-plane", -o, 'jsonpath={.status.addresses[?(@.type=="InternalIP")].address}']
+        save: NODE_IP
+        because: the node has an address on the kind network
+      - run: [echo, "${NODE_IP}:${ZOT_NODE_PORT}"]
         save: REG_HOST
-        because: the bundled zot has a ClusterIP
       - pacto: [evidence, keygen, --out, "${KEYS}/evidence", --key-id, runtime]
         because: pacto evidence keygen writes the runtime key
       - run: [kubectl, -n, "${NS}", create, secret, generic, pacto-operator-evidence-trust, "--from-file=${KEYS}/evidence/runtime.pub"]
@@ -378,6 +384,8 @@ steps:
       # The upstream key is trusted for interfaces and adapters and as their
       # attester; the organization's CI attests the adapters it tests.
       - run: [helm, upgrade, pacto-operator, "${PACTO_CHART}", -n, "${NS}", --reuse-values,
+          --set, zot.service.type=NodePort, --set, "zot.service.nodePort=${ZOT_NODE_PORT}",
+          --set, "delivery.recorder.streamsRepository=${REG_HOST}/pacto/streams",
           --set, "registry=${REG_HOST}/acme",
           --set-json, 'insecureRegistries=["${ZOT}","${REG_HOST}"]',
           --set-json, 'delivery.insecureRegistries=["${ZOT}","${REG_HOST}"]',
@@ -547,10 +555,8 @@ steps:
   - name: graduate
     title: "${CLUSTER_B} installs the exported chart and exports the same objects"
     do:
-      # No --wait: what the chart's workloads read from outside it (the
-      # bundled zot, the evidence trust Secret a person created, the
-      # starter catalog's upstream) does not move with it, so those
-      # workloads stay unready on ${CLUSTER_B} as on any cluster without them.
+      # No --wait: the operator's starter catalog Job reads an upstream
+      # catalog this build never released, so it fails here as on ${CLUSTER}.
       - run: [helm, install, pacto-installation, "${WORK}/first", -n, "${NS}", --create-namespace, -f, "${WORK}/supplied.yaml", --timeout, 300s]
         cluster: b
         timeout: 6m
@@ -561,8 +567,10 @@ steps:
       # export-helm's check on each cluster's subchart (named after its
       # cluster): the same files, and the same content outside Chart.yaml,
       # values.yaml and the runtime ConfigMaps.
+      # Helm labels what it installs managed-by Helm; the operator applies
+      # its own objects again with its labels once it runs.
       - wait:
-          timeout: 120s
+          timeout: 300s
           check:
             because: ${CLUSTER_B} exports the same objects as ${CLUSTER}
             all:

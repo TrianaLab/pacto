@@ -303,10 +303,96 @@ func readOwned(ctx context.Context, dyn dynamic.Interface, disc preferredResourc
 			return ownedRead{}, err
 		}
 	}
+	if err := o.addMounted(ctx); err != nil {
+		return ownedRead{}, err
+	}
 	if err := o.addCRDs(ctx, plurals); err != nil {
 		return ownedRead{}, err
 	}
 	return o.ownedRead, nil
+}
+
+// addMounted adds each Secret and ConfigMap a workload read mounts or reads
+// in its own namespace and no selector read: one a person created (the
+// Evidence Server's trust Secret) moves with the chart, its values supplied
+// at install. A missing one (an optional mount) is no gap; one the caller
+// may not read is denied.
+func (o *owned) addMounted(ctx context.Context) error {
+	for _, obj := range slices.Clone(o.objects) {
+		u := unstructured.Unstructured{Object: obj}
+		for _, m := range podRefs(u) {
+			gvr := schema.GroupVersionResource{Version: "v1", Resource: strings.ToLower(m.kind) + "s"}
+			key := gvr.GroupResource().String() + "/" + u.GetNamespace() + "/" + m.name
+			if o.seen[key] {
+				continue
+			}
+			o.seen[key] = true
+			it, err := o.dyn.Resource(gvr).Namespace(u.GetNamespace()).Get(ctx, m.name, metav1.GetOptions{})
+			switch {
+			case apierrors.IsNotFound(err):
+			case apierrors.IsForbidden(err):
+				o.denied = append(o.denied, gvr.Resource+" "+u.GetNamespace()+"/"+m.name)
+			case err != nil:
+				return fmt.Errorf("reading %s %s/%s, which %s mounts: %w", m.kind, u.GetNamespace(), m.name, u.GetName(), err)
+			case exported(*it):
+				o.objects = append(o.objects, it.Object)
+			}
+		}
+	}
+	return nil
+}
+
+// podRef is a Secret or ConfigMap a pod template names.
+type podRef struct{ kind, name string }
+
+// podRefs are the Secrets and ConfigMaps the pod template of workload u
+// names: its volumes (projected sources too), and each container's envFrom
+// and env valueFrom. None for an object with no pod template.
+func podRefs(u unstructured.Unstructured) []podRef {
+	pod, _, _ := unstructured.NestedMap(u.Object, "spec", "template", "spec")
+	var out []podRef
+	add := func(kind string, m map[string]any, field string) {
+		if name, _ := m[field].(string); name != "" {
+			out = append(out, podRef{kind, name})
+		}
+	}
+	for _, v := range objectList(pod["volumes"]) {
+		add("Secret", childMap(v, "secret"), "secretName")
+		add("ConfigMap", childMap(v, "configMap"), "name")
+		for _, src := range objectList(childMap(v, "projected")["sources"]) {
+			add("Secret", childMap(src, "secret"), "name")
+			add("ConfigMap", childMap(src, "configMap"), "name")
+		}
+	}
+	for _, c := range append(objectList(pod["initContainers"]), objectList(pod["containers"])...) {
+		for _, e := range objectList(c["envFrom"]) {
+			add("Secret", childMap(e, "secretRef"), "name")
+			add("ConfigMap", childMap(e, "configMapRef"), "name")
+		}
+		for _, e := range objectList(c["env"]) {
+			add("Secret", childMap(childMap(e, "valueFrom"), "secretKeyRef"), "name")
+			add("ConfigMap", childMap(childMap(e, "valueFrom"), "configMapKeyRef"), "name")
+		}
+	}
+	return out
+}
+
+// objectList is the objects of the list v, nil when v is none.
+func objectList(v any) []map[string]any {
+	l, _ := v.([]any)
+	var out []map[string]any
+	for _, it := range l {
+		if m, ok := it.(map[string]any); ok {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// childMap is m's object field f, nil when it is none.
+func childMap(m map[string]any, f string) map[string]any {
+	c, _ := m[f].(map[string]any)
+	return c
 }
 
 var gvrCRD = schema.GroupVersionResource{Group: "apiextensions.k8s.io", Version: "v1", Resource: "customresourcedefinitions"}
