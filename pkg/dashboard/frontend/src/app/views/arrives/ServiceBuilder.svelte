@@ -14,7 +14,8 @@
   import { toast, nav } from '../../ui.svelte.ts';
   import { untrack, tick } from 'svelte';
   import { ladderRows } from '../../iso/scenes.ts';
-  import { actor, canChange, PLATFORM, session } from '../../../lib/session.svelte.ts';
+  import { actor, canChange, PLATFORM, session, viewOnly } from '../../../lib/session.svelte.ts';
+  import { VIEW_ONLY_WHY } from '../../data/changeFlow.ts';
   import ChangeFlow from '../../kit/ChangeFlow.svelte';
   import Act from '../../kit/Act.svelte';
   import SchemaForm, { cronWords, labelOf, inSentence, type JsonSchema, plainRefusal } from '../../kit/SchemaForm.svelte';
@@ -150,7 +151,8 @@
   let saved = '';
   // the stamp this tab last kept the draft under: another tab that published or changed it leaves another (draftMoved)
   let seq = '';
-  const can = $derived(!actor().agent);
+  // audit r3 W03 (RC02): the one permission result decides up front: a view-only person builds nothing they cannot publish
+  const can = $derived(!actor().agent && !viewOnly());
   // undo: reactive, so Undo says "Nothing to undo yet." exactly while the stack is empty (kit/Act)
   const undo = $state<string[]>([]);
   // edits: the changes a person made here since the room opened (the drawing frames the whole room until the first)
@@ -1287,6 +1289,7 @@
   {#if scope}<a class="btn sm" href={embedded || names.includes(scope) ? svcHref(scope) : origin[1]} data-cb-done="1" title="Leave editing; what you changed stays as a draft in this browser">Done</a>{/if}
   <CodeBtn {code} />
 </header>
+{#if viewOnly() && !actor().agent}<p class="callout" role="note" data-cb-viewonly>{VIEW_ONLY_WHY}</p>{/if}
 
 {#if !mapRead}<p class="empty" role="status" aria-busy="true">Reading the platform…</p>
 {:else if !map}<div class="empty"><b>Pacto could not read the environments</b>A service is built for an environment of the platform map, which is unknown, not empty.</div>
