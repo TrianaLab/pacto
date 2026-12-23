@@ -211,6 +211,9 @@ async function crawlRoute(ctx, r, vp) {
   if (!(await load())) { await p.close(); return; }
   // the closed folds open first: their controls are listed too; then the copy, the links and the layout are read once
   await p.evaluate(() => window.__ctl.unfold()); await p.waitForTimeout(150);
+  // a part that reads late without saying it is busy (an offering's interface rows on a loaded runner) lists its controls
+  // once their count holds for two samples, as for what a click opens, so a slow runner lists what a person sees
+  for (let i = 0, last = -1, held = 0; i < 20 && held < 2; i++) { const n = await p.evaluate(() => window.__ctl.list().length).catch(() => 0); held = n === last ? held + 1 : 0; last = n; if (held < 2) await p.waitForTimeout(250); }
   const lintRoot = async (only, parent) => {
     const c = await p.evaluate((o) => window.__ctl.copy(o ? window.__ctl.opened() : undefined), !!only);
     for (const h of lint(c)) results.push({ route: r.id, vp: vp.w, key: (parent ? parent + ' > ' : '') + 'lint:' + h.rule, kind: 'lint', err: h.sample });
