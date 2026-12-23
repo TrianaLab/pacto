@@ -38,14 +38,14 @@ func TestEveryBuilderTaskIsReachable(t *testing.T) {
 		if !strings.Contains(task.MCP, task.Tool) {
 			t.Errorf("%s: its call %q does not name %s", task.Name, task.MCP, task.Tool)
 		}
-		if !strings.Contains(instr, task.Name+": ") {
+		if !strings.Contains(instr, task.Name+": ") && !strings.Contains(instr, task.Name+notServedHere+": ") {
 			t.Errorf("the default instructions do not name %q", task.Name)
 		}
 		if !strings.Contains(ctxText, "- "+task.Name+" (") || !strings.Contains(ctxText, task.CLI) {
 			t.Errorf("the agent context does not name %q with its CLI", task.Name)
 		}
 		// a task's caveat is read on every surface that names it (cold test r18 R18-2)
-		if task.Caveat != "" && (!strings.Contains(instr, task.Caveat) || !strings.Contains(ctxText, task.Caveat) || !strings.Contains(block.TaskIndexCLI(), task.Caveat)) {
+		if task.Caveat != "" && (!strings.Contains(instr, task.CaveatFor(true)) || !strings.Contains(ctxText, task.CaveatFor(true)) || !strings.Contains(block.TaskIndexCLI(), task.Caveat)) {
 			t.Errorf("%s: its caveat is missing from a surface", task.Name)
 		}
 	}

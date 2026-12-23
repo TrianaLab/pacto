@@ -1102,3 +1102,18 @@ func TestEditRefusesABareOfferingName(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestDuplicateAddedNameRefusesTheAddedEntry (unified audit R5-35, RC18):
+// an edit that adds a configuration under a name the contract declares is
+// refused at the entry it adds, with the first free name as the closest
+// value, so the corrected call renames the caller's entry; the next step
+// never points at validating the contract.
+func TestDuplicateAddedNameRefusesTheAddedEntry(t *testing.T) {
+	dir := refRoot(t, orders24, nil)
+	_, err := Edit(context.Background(), realValidator, EditOptions{}, EditInput{Path: dir,
+		AddConfigurationRefs: []ConfigurationRefInput{{Name: "db", Ref: "../pg", Values: map[string]any{"size": "large"}}}})
+	r, ok := refusal.As(err)
+	if !ok || r.Code != refusal.ArgumentInvalid || r.Path != "add_configuration_refs[0].name" || r.Closest != "db-2" || strings.Contains(r.CLI, "pacto validate") {
+		t.Fatalf("%v %+v", err, r)
+	}
+}

@@ -214,14 +214,20 @@ usecases:
   - id: UC-VERSION-HISTORY
     title: Read a contract's version history - filter by signer, range, jump and breaking, page its keys and environments, compare two revisions with ?compare=
     kind: read
+    cli: [pacto fleet versions]
+    mcp: [pacto_fleet_versions]
     routes: [contract, revision, compare]
   - id: UC-EXPLAIN-CAUSE
     title: Every problem mark (the ▲ ? ✕ explain-cause glyphs) opens the drill or the explanation of its cause
     kind: read
+    cli: [pacto fleet explain]
+    mcp: [pacto_fleet_explain]
     routes: [service, contract, revision, compare, cluster, external, golden-path, offering, owner, domain, person, target, repository, service-inferred, home-drill]
   - id: UC-SEARCH-SUGGEST
     title: Every input that suggests (the top search, revision pickers, service pickers) lists matches for a prefix and says when nothing matches
     kind: read
+    cli: [pacto fleet search]
+    mcp: [pacto_fleet_search]
     routes: [home, home-team, home-env, home-security, home-externals, graph, contract, revision, offering-create]
   - id: UC-ADD-CLUSTER
     title: Add a cluster (the install command for a member) and read what Pacto found on it
@@ -382,6 +388,8 @@ usecases:
   - id: UC-GITOPS-GATE
     title: Gate GitOps promotions (Kargo, Argo CD) on Pacto; the dashboard shows the gate on the ladder step
     kind: parity
+    cli: [pacto block plan, pacto delivery explain]
+    mcp: [pacto_block_plan, pacto_delivery_explain]
     routes: [delivery]
     ops: [delivery-adoptions]
     stories: [516-S5, 516-S6, 511-S8]
@@ -397,6 +405,8 @@ usecases:
   - id: UC-RUNTIME
     title: Check that what runs conforms to its contract; a target shows its conformance findings
     kind: parity
+    cli: [pacto fleet attention]
+    mcp: [pacto_fleet_attention]
     routes: [target]
     sections: ['Targets (TargetRecord)']
     stories: [509-S10]
@@ -467,6 +477,7 @@ usecases:
   - id: UC-EXTERNAL
     title: Read an external service, who calls it, and its changes; claim the unclaimed ones
     kind: read
+    mcp: [pacto_fleet_entities, pacto_fleet_get]
     routes: [external, external-changes]
     ops: [fleet-providers]
     cli: [pacto fleet providers, pacto fleet offerings]
@@ -475,6 +486,8 @@ usecases:
   - id: UC-OWNERS
     title: Read owners, people and domains, and what each owns and waits for
     kind: read
+    cli: [pacto fleet entities]
+    mcp: [pacto_fleet_entities]
     routes: [owner, person, domain]
     actions: [See each service]
     sections: ['Owners:', 'Domains:', 'Owner page']
@@ -523,5 +536,7 @@ usecases:
   - id: UC-LEGACY-READS
     title: The service list, sources and stats reads the offline export and older clients use still answer
     kind: read
+    cli: [pacto fleet status, pacto stats]
+    mcp: [pacto_fleet_status, pacto_stats]
     routes: [home]
     ops: [get-sources, list-services, get-service-sources]

@@ -726,12 +726,16 @@ func TestRefusalNextStepIsTheSameCall(t *testing.T) {
 	if got := call(`{"kind":"service","registry":null}`, refusal.New(refusal.ArgumentInvalid, "--on-behalf-of", "m"), false); got.MCP != `pacto_block_plan {"kind":"service","on_behalf_of":"<ask the person>","registry":null}` {
 		t.Fatalf("a flag with dashes: %q", got.MCP)
 	}
-	for args, r := range map[string]*refusal.Refusal{
-		`{"registry":"reg.io/acme"}`: refusal.New(refusal.NoRegistry, "registry", "m"),
-		`{}`:                         refusal.New(refusal.NoRegistry, "configurations.db.values.registry", "m"),
+	// the catalog's step, naming the tool and the caller's registry (unified audit R5-35)
+	for args, want := range map[string]struct {
+		r    *refusal.Refusal
+		next string
+	}{
+		`{"registry":"reg.io/acme"}`: {refusal.New(refusal.NoRegistry, "registry", "m"), "pacto_block_plan with registry set to reg.io/acme"},
+		`{}`:                         {refusal.New(refusal.NoRegistry, "configurations.db.values.registry", "m"), "pacto_block_plan with registry set to <host/path>"},
 	} {
-		if got := call(args, r, false); got.MCP != r.MCP {
-			t.Errorf("%s at %s: %q", args, r.Path, got.MCP)
+		if got := call(args, want.r, false); got.MCP != want.next {
+			t.Errorf("%s at %s: %q", args, want.r.Path, got.MCP)
 		}
 	}
 }

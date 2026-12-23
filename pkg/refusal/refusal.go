@@ -205,6 +205,14 @@ func New(code Code, path, message string) *Refusal {
 	return &Refusal{Code: code, Path: Redact(path), Message: Redact(message), CLI: e.Next, MCP: e.MCP}
 }
 
+// PersonPublishCommand is the one command a person publishes a plan
+// held for them with, the same in every needs-person note, catalog entry
+// and plan's next step (unified audit R5-35): the plan saved as plan.json
+// (pacto block plan -o json, or an MCP answer's kind, name, change and
+// intentDigest), never a name and --intent alone, which plans a different
+// change.
+const PersonPublishCommand = "pacto block publish --plan plan.json"
+
 // RegistryPlaceholder is the one placeholder every surface puts where a
 // registry goes, a CLI flag and an MCP argument alike (unified audit U20).
 const RegistryPlaceholder = "<host/path>"

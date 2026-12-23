@@ -57,8 +57,22 @@ const sig = (s) => [s.ov || kindOf(s.hash), s.head, s.steps.join('>'), s.fields.
 const rsig = (s) => [s.ov || kindOf(s.hash), s.steps.join('>'), s.fields.join(',')].join(' | ');
 
 const log = []; const findings = []; const uncovered = [];
-// ---- agents: a write goal with no CLI or no MCP path (static, before any browser) ----
-for (const u of UCS) if (u.kind === 'write' && (!(u.cli || []).length || !(u.mcp || []).length)) findings.push(`goal ${u.id}: a write goal with no ${(u.cli || []).length ? 'MCP' : 'CLI'} path (use-cases.yaml cli/mcp)`);
+// ---- agents: a goal with no CLI or no MCP path (static, before any browser) ----
+// Every goal has both (unified audit R5-38, RC19), save one whose reason says why no agent or terminal does it;
+// a reason for a goal that has both paths is stale and fails too.
+const NO_AGENT_PATH = {
+  'UC-EVIDENCE': { mcp: 'evidence is sent, signed and verified by the workload and CI that produce it, never by an agent session' },
+  'UC-INSTALL': { cli: 'the operator is installed and upgraded with helm, outside pacto', mcp: 'an agent never installs the operator' },
+  'UC-GLOSSARY': { cli: 'a dashboard reading aid; pacto --help and the agent context define the same terms', mcp: 'pacto://agent-context defines the terms' },
+  'UC-LIVE': { cli: 'how the dashboard refreshes; every CLI read is already current', mcp: 'every MCP read is already current' },
+};
+for (const u of UCS) {
+  for (const side of ['cli', 'mcp']) {
+    const has = (u[side] || []).length; const why = NO_AGENT_PATH[u.id]?.[side];
+    if (!has && !why) findings.push(`goal ${u.id}: no ${side.toUpperCase()} path and no reason (use-cases.yaml ${side}, or NO_AGENT_PATH in goal-divergence.mjs)`);
+    if (has && why) findings.push(`goal ${u.id}: a stale NO_AGENT_PATH reason for ${side}, which use-cases.yaml now lists`);
+  }
+}
 const B = await browser(); const slot = pool(+process.env.WP || (process.env.CI ? 2 : 4));
 
 // PART=goals or PART=rows runs one half (iteration); the suite runs both

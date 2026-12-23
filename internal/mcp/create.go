@@ -12,7 +12,9 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing/fstest"
 	"time"
@@ -564,6 +566,56 @@ func (o fileOps) validateEdited(ctx context.Context, validate Validator, dir str
 	return nil
 }
 
+// duplicateNameRE reads the name a DUPLICATE_*_NAME finding names.
+var duplicateNameRE = regexp.MustCompile(`(DUPLICATE_[A-Z]+_NAME): [a-z]+ name "([^"]+)" is already declared`)
+
+// duplicateAdded is err, a refused edit, at the entry the edit adds when
+// the refusal is a name the contract already declares (unified audit
+// R5-35: the next step pointed at validating the contract): ArgumentInvalid
+// at that entry's name, with the first free name as the closest value, so
+// the corrected call renames the entry the caller added, never the one
+// already there.
+func duplicateAdded(err error, input EditInput, c *contract.Contract) error {
+	r, ok := refusal.As(err)
+	m := duplicateNameRE.FindStringSubmatch(err.Error())
+	if !ok || r.Code != refusal.ContractInvalid || m == nil {
+		return err
+	}
+	names := map[string][]string{}
+	for _, x := range input.AddConfigurationRefs {
+		names["add_configuration_refs"] = append(names["add_configuration_refs"], x.Name)
+	}
+	for _, x := range input.AddPolicyRefs {
+		names["add_policy_refs"] = append(names["add_policy_refs"], x.Name)
+	}
+	for _, x := range input.AddDependencies {
+		names["add_dependencies"] = append(names["add_dependencies"], x.Name)
+	}
+	for _, x := range input.AddInterfaces {
+		names["add_interfaces"] = append(names["add_interfaces"], x.Name)
+	}
+	key := map[string]string{"DUPLICATE_CONFIGURATION_NAME": "add_configuration_refs", "DUPLICATE_POLICY_NAME": "add_policy_refs",
+		"DUPLICATE_DEPENDENCY_NAME": "add_dependencies", "DUPLICATE_INTERFACE_NAME": "add_interfaces"}[m[1]]
+	i := slices.Index(names[key], m[2])
+	if i < 0 {
+		return err
+	}
+	free := m[2]
+	for n := 2; declaresName(c, free); n++ {
+		free = m[2] + "-" + strconv.Itoa(n)
+	}
+	return refusal.New(refusal.ArgumentInvalid, fmt.Sprintf("%s[%d].name", key, i), "the contract already declares "+m[2]+
+		": name the entry you add differently, or remove the one there first").WithClosest(free)
+}
+
+// declaresName reports whether c declares anything named name.
+func declaresName(c *contract.Contract, name string) bool {
+	return slices.ContainsFunc(c.Configurations, func(x contract.Configuration) bool { return x.Name == name }) ||
+		slices.ContainsFunc(c.Policies, func(x contract.Policy) bool { return x.Name == name }) ||
+		slices.ContainsFunc(c.Dependencies, func(x contract.Dependency) bool { return x.Name == name }) ||
+		slices.ContainsFunc(c.Interfaces, func(x contract.Interface) bool { return x.Name == name })
+}
+
 // editedReport is the validation validateEdited judges: the local layers,
 // then, when they pass and resolve is set, validate over the staged bundle
 // (or strict resolution with no resolver when validate is nil). Every stage
@@ -677,7 +729,7 @@ func (o fileOps) edit(ctx context.Context, validate Validator, opts EditOptions,
 
 	bundleFS := o.buildBundleFSForValidation(dir, yamlBytes, c, files)
 	if err := o.validateEdited(ctx, validate, dir, bundleFS, yamlBytes, c, needsResolve(input, c, raise != "")); err != nil {
-		return nil, err
+		return nil, duplicateAdded(err, input, c)
 	}
 
 	result := &EditResult{Path: pactoPath, Summary: summarizeContract(c), Changes: changes}

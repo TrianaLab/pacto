@@ -18,7 +18,7 @@ import (
 func unhinted(text, hinted string, served map[string]bool) []string {
 	var out []string
 	for _, n := range toolNameRE.FindAllString(text, -1) {
-		if isPactoTool(n) && !served[n] && !strings.Contains(hinted, n+notServedHere) && !slices.Contains(out, n) {
+		if isPactoTool(n) && !served[n] && !strings.Contains(hinted, n+unservedMark(n)) && !slices.Contains(out, n) {
 			out = append(out, n)
 		}
 	}

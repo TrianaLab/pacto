@@ -421,7 +421,7 @@ func registerBlockTools(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) 
 		Description: "Run a block's conformance suite: identity and signature, a closed and bounded parameter space, tiers, " +
 			"defaults, sensitive values, outputs, requirements and composition. A check that does not run keeps the verdict incomplete, " +
 			"never passed. Name a published block by ref, or the draft of a plan you made with pacto_block_plan by its intent_digest. " +
-			"sandbox also starts a test instance of a published offering on the Stage stage names, which expires on its own: the answer's " +
+			"sandbox also starts a test instance of a published offering on the Stage the stage argument names, which expires on its own: the answer's " +
 			"Sandbox.Operation names the provision Operation, read with pacto_delivery_get. An agent starts one only when every producer " +
 			"declares cost: none; any other sandbox is for a person to start.",
 		InputSchema: inputSchema(map[string]property{
@@ -1539,7 +1539,9 @@ func prepareDecision(p block.Plan, preview bool) string {
 	for i, c := range p.NeedsPerson {
 		codes[i] = string(c)
 	}
-	run := "pacto block publish " + string(p.Kind) + "/" + p.Name + " with the plan's arguments and --intent " + p.IntentDigest
+	// the one command a person publishes a held plan with, never a name and
+	// --intent alone, which plans a different change (unified audit R5-35)
+	run := refusal.PersonPublishCommand + " over plans[0] of this answer saved as plan.json"
 	if preview { // the person tries what the agent asked to try (cold test r14)
 		run = "pacto block preview --plan plan.json over plans[0] of this answer saved as plan.json"
 	}

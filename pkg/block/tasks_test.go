@@ -21,7 +21,7 @@ func TestTaskIndexes(t *testing.T) {
 		if !strings.Contains(cli, task.Name+" ("+LevelName(task.Level)+"):\n    "+task.CLI) {
 			t.Errorf("the CLI index lacks %q", task.Name)
 		}
-		if !strings.Contains(mcp, task.Name+": "+strings.Replace(task.MCP, findOffering, "find the offering, then ", 1)) {
+		if !strings.Contains(mcp, task.Name+": "+strings.Replace(task.MCP, findOffering, FindTheOffering, 1)) {
 			t.Errorf("the MCP index lacks %q", task.Name)
 		}
 		if task.Tool == "" || task.CLI == "" || task.MCP == "" {

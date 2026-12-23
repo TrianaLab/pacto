@@ -207,12 +207,11 @@ func asRefusal(err error) (*refusal.Refusal, bool) { return refusal.Of(err) }
 // "the same tool" (an argument or cursor refusal), so the agent reads the
 // call to make, never a placeholder. r itself is left as it is.
 func forTool(r *refusal.Refusal, tool string) *refusal.Refusal {
-	rest, same := strings.CutPrefix(r.MCP, "the same tool")
-	if !same {
+	if !strings.Contains(r.MCP, "the same tool") {
 		return r
 	}
 	c := *r
-	c.MCP = tool + rest
+	c.MCP = strings.Replace(r.MCP, "the same tool", tool, 1) // a person's step may offer the call second (ExportClusterUnreachable)
 	return &c
 }
 
@@ -236,14 +235,10 @@ func namedTool(res *mcpsdk.CallToolResult, t *mcpsdk.Tool, args map[string]any) 
 	}
 }
 
-// askPerson is the value sameCall puts on the argument a call left out:
-// one the agent never invents.
-const askPerson = "<ask the person>"
-
 // sameCall is r with its MCP next step the call of t the agent made (args),
 // with only the argument r's path names added, when the call left it out
 // and t takes it: a missing registry is the same plan with registry
-// "<ask the person>", never a different change (cold test 5, B6). The path
+// refusal.AskPerson, never a different change (cold test 5, B6). The path
 // may name the CLI flag (--registry, --on-behalf-of); the refusal is then at
 // the argument (registry), as the agent names it (cold test 10, C28). Every
 // code goes through here; a refusal about anything else keeps its catalog
@@ -309,20 +304,15 @@ func sameAsRefused(next, tool string, args map[string]any) bool {
 }
 
 // argOf is the tool argument a CLI flag path names: --sign-key is sign_key.
-func argOf(path string) string {
-	return strings.ReplaceAll(strings.TrimPrefix(path, "--"), "-", "_")
-}
+func argOf(path string) string { return refusal.ArgOf(path) }
 
-// callWith is the call of tool with args plus arg set to askPerson.
+// callWith is the call of tool with args plus arg at refusal.Placeholder.
 func callWith(tool string, args map[string]any, arg string) string {
 	call := maps.Clone(args)
 	if call == nil {
 		call = map[string]any{}
 	}
-	call[arg] = askPerson
-	if arg == "registry" {
-		call[arg] = refusal.RegistryPlaceholder // the one placeholder of a registry on every surface
-	}
+	call[arg] = refusal.Placeholder(arg) // the same placeholder the CLI's corrected command puts there
 	var b strings.Builder
 	enc := json.NewEncoder(&b)
 	enc.SetEscapeHTML(false) // the placeholder reads as written

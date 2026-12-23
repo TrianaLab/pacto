@@ -249,12 +249,7 @@ func setDotted(m map[string]any, path string, v any) {
 func ShellQuote(s string) string { return shellQuote(s) }
 
 // shellQuote is s as one POSIX shell word.
-func shellQuote(s string) string {
-	if s != "" && !strings.ContainsAny(s, " \t\n'\"\\$`!*?[]{}()<>|&;#~") {
-		return s
-	}
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
-}
+func shellQuote(s string) string { return refusal.ShellQuote(s) }
 
 // jsonText is v as compact JSON; a string stays as typed when it is no
 // other JSON value, as --set reads it.
@@ -474,6 +469,12 @@ func correctable(r *refusal.Refusal) bool {
 	if !ok || !generic && !template || !settablePath(r.Path) {
 		return false
 	}
+	if r.Code == refusal.ArgumentInvalid && r.Closest != "" && strings.HasPrefix(r.Path, "add_") {
+		// an entry the edit adds, refused with the value that fixes it (a
+		// name the contract already declares): the corrected call renames
+		// the caller's own entry (unified audit R5-35)
+		return true
+	}
 	if field {
 		return true
 	}
@@ -508,7 +509,9 @@ func correctRefusal(c Change, p *Plan, r *refusal.Refusal) {
 	}
 	hinted(c, r)
 	set, more := correctedSet(r, p)
-	secretRefs(set, p)
+	if secrets := secretRefs(set, p); len(secrets) > 0 && !strings.Contains(r.Message, "ask the person which Secret") {
+		r.Message += "; " + SecretAsk(secrets)
+	}
 	if len(more) > 0 && !strings.Contains(r.Message, "; also ") {
 		r.Message += "; also " + strings.Join(more, ", ")
 	}
@@ -548,14 +551,26 @@ func hinted(c Change, r *refusal.Refusal) {
 	}
 }
 
-// secretRefs sets in set the Secret reference every literal p refused on
-// a secret-typed field takes, never the literal again (unified audit RC61).
-func secretRefs(set map[string]any, p *Plan) {
+// secretRefs removes from set every field p refused for a literal on a
+// secret-typed field and answers their paths: the corrected call never
+// sets the key again, neither the literal (unified audit RC61) nor a
+// Secret reference with placeholders the check refuses the same way
+// (unified audit R5-35), since only the person knows which Secret holds it.
+func secretRefs(set map[string]any, p *Plan) []string {
+	var paths []string
 	for _, o := range p.Refusals {
-		if o.Code == refusal.ParameterSensitive && o.Path != "" && correctable(&o) && set[o.Path] == nil {
-			set[o.Path] = map[string]any{"secretKeyRef": map[string]any{"name": "<secret>", "key": "<key>"}}
+		if o.Code == refusal.ParameterSensitive && o.Path != "" && correctable(&o) && !slices.Contains(paths, o.Path) {
+			set[o.Path], paths = removeField{}, append(paths, o.Path)
 		}
 	}
+	return paths
+}
+
+// SecretAsk is what a refusal says of the sensitive fields its corrected
+// call leaves out: the person names the Secret, and the call sets each to
+// a reference to it.
+func SecretAsk(paths []string) string {
+	return "ask the person which Secret holds " + strings.Join(paths, ", ") + ", then set each to {secretKeyRef: {name: <that Secret>, key: <its key>}}"
 }
 
 // correctedSet is every field p refused with r's code set in the one
