@@ -612,3 +612,13 @@ export async function backedServices(max = 10): Promise<string[]> {
   const users = await Promise.all((l?.entities ?? []).map((o) => usersOf(o.key).catch(() => undefined)));
   return [...new Set(users.flatMap((u) => (u ?? []).map((x) => x.n)))].slice(0, max);
 }
+
+// runTally (R6-11, RC51): a data box's backup runs as every surface counts them: the backups kept (the runs that succeeded)
+// and the failures since the newest success, the newest first, so a later success supersedes the failure notes before it
+// (a failed run, then a successful backup, reads no failure). Runs are listed newest first.
+export function runTally(runs: readonly { status?: string; reason?: string; at?: string; taken?: string }[] | null | undefined): { kept: number; failed: number; lastFailed: { reason?: string } | null } {
+  const rs = runs ?? [];
+  const ok = rs.findIndex((r) => r.status === 'succeeded');
+  const since = (ok < 0 ? rs : rs.slice(0, ok)).filter((r) => r.status === 'failed');
+  return { kept: rs.filter((r) => r.status === 'succeeded').length, failed: since.length, lastFailed: since[0] ?? null };
+}

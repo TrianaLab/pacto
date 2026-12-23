@@ -36,7 +36,7 @@
   import { plural, withQ, addDataHref, localStamp, decisionHref, andList, toneGlyph, personWord } from '../../kit/kit.ts';
   import { cronWords } from '../../kit/cron.ts';
   import { BACKUP_GLOSSARY } from '../../kit/vocab.ts';
-  import { showsBackups, addBackupHref, bucketHref, runsIn, perEnvironment, recoveryOf, restoreChoices, opBlocked, runsOf, backupKind, NO_PIT, boxWord, storeStatus, type DataBox } from '../../data/delivery.ts';
+  import { showsBackups, addBackupHref, bucketHref, runsIn, perEnvironment, recoveryOf, restoreChoices, opBlocked, runsOf, runTally, backupKind, NO_PIT, boxWord, storeStatus, type DataBox } from '../../data/delivery.ts';
   import type { Route } from '../../router.ts';
 
   let { route, box = null }: { route: Route; box?: DataBox | null } = $props();
@@ -60,7 +60,9 @@
   const RESTORE: Record<string, string> = { snapshot: 'a snapshot', pointInTime: 'a point in time', namespace: 'the whole namespace' };
   // Restore brings this box back; Back up now runs the policy attached to it (the backup configuration it names)
   let ops = $state<ReturnType<typeof OpsGroup>>();
-  const failed = $derived((b?.runs ?? []).filter((r) => r.status === 'failed').length);
+  // R6-11 (RC51): the failures since the newest success and the backups kept, from the one tally (runTally)
+  const tally = $derived(runTally(b?.runs));
+  const failed = $derived(tally.failed);
   // the version that adds the box is published and not delivered where it would run: nothing to back up or restore there yet
   const nd = $derived(b?.notDelivered ?? null);
   const ndEnv = $derived(b?.environment || env);
@@ -69,7 +71,7 @@
   const blockOf = (op: 'restore' | 'backup') => (box ? opBlocked({ svc, box: name, where: where.length ? where : box.envs, env: picked || (where.length ? '' : ndEnv), backups: b, op }) || (op === 'restore' && b && !choice.from ? choice.why : '') : '');
   // cold test 12 B1 and C8: what a restore can start from, read from the one recovery record and the backups it lists
   const rv = $derived(recoveryOf(b?.range));
-  const kept = $derived((b?.runs ?? []).filter((r) => r.status === 'succeeded').length);
+  const kept = $derived(tally.kept);
   const choice = $derived(restoreChoices(name, b?.runs ?? [], b?.range));
   // cold test 14 C6: what it restores from in the glossary's words; a point in time it cannot reach yet is said apart, with its fix
   const from = $derived((b?.restore ?? []).filter((x) => x !== 'pointInTime' || rv.kind === 'moments'));
@@ -135,7 +137,7 @@
       <ol class="rows db-runs" aria-label="Backup runs">{#if sent?.type === 'backup'}<li data-db-run="sent" role="status"><span class="g g-wait" aria-hidden="true">{toneGlyph('wait')}</span> <span class="t1">now</span> <span class="more">Back up now: sent, Pacto is reading its record</span></li>{/if}{#each askedBackups as x (x.name)}<li data-db-run="pending"><span class="g g-wait" aria-hidden="true">○</span> <span class="t1">{fmtT(x.created) || 'now'}</span> <a class="more" href={decisionHref(x.namespace, x.name)}>Back up now{x.by ? ` by ${personWord(x.by, session.data?.user)}` : ''}, {x.phase === 'Held' ? waitsOn(x) : 'running'}</a></li>{/each}{#each b!.runs ?? [] as r (r.name + r.at)}<li data-db-run={r.status}><span class="g {r.status === 'succeeded' ? 'g-ok' : 'g-err'}" aria-hidden="true">{r.status === 'succeeded' ? '✓' : '✕'}</span> <span class="t1">{fmtT(r.at)}</span> <span class="more">{backupKind(r.kind)} {r.name}{r.reason ? `: ${r.reason}` : ''}</span></li>{:else}{#if !askedBackups.length && sent?.type !== 'backup' && !b?.unread}<li class="more">No run yet.</li>{/if}{/each}</ol>
       <!-- round 3 W13 (RC21): a failed run says why, as its record names it, and the step that follows: run it again, else the
            offering's owners, who run its adapter -->
-      {#if failed}{@const last = (b?.runs ?? []).find((r) => r.status === 'failed')}<p class="callout warn" data-db-failed>{plural(failed, 'run')} failed{last?.reason ? `; the last: ${last.reason.replace(/[.\s]+$/, '')}` : ''}. {#if b!.policy && env}<Act action={{ owner: owner ?? '', verb: 'request', what: `back up ${name}` }} class="btn sm" why={blockOf('backup')} whyId="db-why" whyShared data-db-failed-next onclick={() => ops?.openOp('backup')}>Back up now</Act> runs it again; if it fails again, <a href="#/offerings/{encodeURIComponent(box?.offering ?? name)}">its offering</a> names who runs it.{:else}<a href="#/offerings/{encodeURIComponent(box?.offering ?? name)}" data-db-failed-next>Its offering</a> names who runs it.{/if}</p>{/if}
+      {#if failed}{@const last = tally.lastFailed}<p class="callout warn" data-db-failed>{plural(failed, 'run')} failed{last?.reason ? `; the last: ${last.reason.replace(/[.\s]+$/, '')}` : ''}. {#if b!.policy && env}<Act action={{ owner: owner ?? '', verb: 'request', what: `back up ${name}` }} class="btn sm" why={blockOf('backup')} whyId="db-why" whyShared data-db-failed-next onclick={() => ops?.openOp('backup')}>Back up now</Act> runs it again; if it fails again, <a href="#/offerings/{encodeURIComponent(box?.offering ?? name)}">its offering</a> names who runs it.{:else}<a href="#/offerings/{encodeURIComponent(box?.offering ?? name)}" data-db-failed-next>Its offering</a> names who runs it.{/if}</p>{/if}
       {#if where.length > 1}<p class="actions" data-db-envs>Act in {#each where as e (e)}<Act action="local" class="btn sm" href={withQ(`#/services/${encodeURIComponent(svc)}/data/${encodeURIComponent(name)}`, { env: e })} aria-current={e === picked ? 'true' : undefined} data-db-env={e}>{e}</Act>{/each}</p>{/if}
       <p class="actions">{#if env}<OpsGroup bind:this={ops} {svc} env={picked} box={name} backup={b!.policy?.configuration ?? ''} />{#if b!.policy}<Act action={{ owner: owner ?? '', verb: 'request', what: `back up ${name}` }} class="btn" why={blockOf('backup')} whyId="db-why" whyShared onclick={() => ops?.openOp('backup')} data-db-backup-now="1">Back up now</Act>{:else}<a class="btn" href={addBackupHref(svc, name, env)} data-db-addbackup="1">Add a backup</a>{/if}<Act action={{ owner: owner ?? '', verb: 'request', what: `restore ${name}` }} class="btn" aria-haspopup="dialog" why={blockOf('restore')} whyId="db-why" onclick={() => ops?.openOp('restore')} data-db-restore="1">Restore…</Act>{:else}<span class="more">{svc} runs in no environment yet: back up and restore act on what runs.</span>{/if}</p>
       <p class="more" data-db-restore-from>{#if from.length}Restores from {#each from as x, i (x)}{i ? (i === from.length - 1 ? ' or ' : ', ') : ''}{#if x === 'snapshot'}a backup ({kept ? plural(kept, 'backup') + ' kept' : 'none has finished yet'}){:else if x === 'pointInTime'}{#if choice.pit}a point in time{:else}a point in time ({rv.pitWhy}){/if}{:else}{RESTORE[x] ?? x}{/if}{/each}.{/if}{#if pitFix} {BACKUP_GLOSSARY} <a href={bucketHref(svc, name, env)} data-db-pit-fix>Set a backup bucket on {name}</a>.{/if}</p>

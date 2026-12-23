@@ -10,7 +10,7 @@
 // POST in neither fails write.test.ts, so a new operation cannot skip the pipeline.
 import { createSubscriber } from 'svelte/reactivity';
 import { api, ApiError } from '../../lib/api.ts';
-import { forget } from './core.ts';
+import { forget, ask } from './core.ts';
 import { untilServed } from './blockFlow.svelte.ts';
 import { PLATFORM, session, viewOnlyOf } from '../../lib/session.svelte.ts';
 
@@ -22,7 +22,7 @@ type Res<K extends keyof Api> = Api[K] extends (...a: never[]) => Promise<infer 
 // stage:prod/orders, draft:<id>), so a data box and its service both show a pending restore.
 export type Obj = { kind: string; name: string; keys: string[] };
 // Pending: a write not yet visible where every view reads, or a change that waits for someone else (who) to accept it.
-export type Pending = { id: string; op: string; kind: string; name: string; keys: string[]; at: number; state: 'sending' | 'not visible yet' | 'waits'; who: string; draft?: string; ref?: string; sig?: string; oper?: string };
+export type Pending = { id: string; op: string; kind: string; name: string; keys: string[]; at: number; state: 'sending' | 'not visible yet' | 'waits' | 'running'; who: string; draft?: string; ref?: string; sig?: string; oper?: string };
 export type Outcome<R> = { result: R; obj: Obj; visible: boolean; pending: Pending | null };
 
 // Spec: how one operation names its object, reads itself back and what stays pending. readBack answers true once the
@@ -30,7 +30,8 @@ export type Outcome<R> = { result: R; obj: Obj; visible: boolean; pending: Pendi
 type Spec<K extends keyof Api> = {
   obj: (a: Args<K>, r?: Res<K>) => Obj;
   readBack: (a: Args<K>, r: Res<K>, known: Obj | null) => Promise<boolean>;
-  pending: (a: Args<K>, r: Res<K>) => { who: string; draft?: string; ref?: string; oper?: string } | null;
+  // running: an operation that runs with no person to wait for (R6-11): it stays on its object until its record concludes
+  pending: (a: Args<K>, r: Res<K>) => { who: string; draft?: string; ref?: string; oper?: string; running?: boolean } | null;
   // prep: what only a read before the write knows (the block a draft changes, which its id does not say)
   prep?: (a: Args<K>) => Promise<Obj | null>;
 };
@@ -195,8 +196,13 @@ export const WRITE = {
   },
   deliveryPropose: {
     obj: ([b]) => reqObj(b),
+    // R6-11 (RC51): a backup or restore asked on a Stage names no service, so its data box is read from the Stage the one
+    // environments read names: the request is then pending on the data box too, in its page and its Audit section
+    prep: async ([b]) => { const conf = b.restore?.configuration ?? ''; if (!conf || (b as { service?: string }).service) return null; const e = await ask('deliveryEnvironments', {}); const r = (e.environments ?? []).find((x) => x.namespace === b.namespace && x.stage === b.stage); return r?.service ? reqObj({ ...b, service: r.service }) : null; },
     readBack: async ([b], r) => { const n = opStatus(r)?.metadata?.name; return !n || !!(await opRead(b.namespace, n)); },
-    pending: ([b], r) => { const s = opStatus(r)?.status; const owners = s?.plan?.floor?.owners ?? []; const n = opStatus(r)?.metadata?.name; return s && s.phase !== 'Concluded' && owners.length ? { who: owners.join(', '), ...(n ? { oper: `${b.namespace}/${n}` } : {}) } : null; },
+    // R6-11 (RC51): an operation not concluded is part of its object until its record concludes: one a person decides waits
+    // for its owners, one that runs on its own is running, so the object's page, counts and Audit section show it pending
+    pending: ([b], r) => { const s = opStatus(r)?.status; const owners = s?.plan?.floor?.owners ?? []; const n = opStatus(r)?.metadata?.name; if (!s || s.phase === 'Concluded') return null; const oper = n ? { oper: `${b.namespace}/${n}` } : {}; return s.phase === 'Held' && owners.length ? { who: owners.join(', '), ...oper } : { who: '', running: true, ...oper }; },
   },
   deliveryDecide: {
     obj: ([ns, name]) => o('operation', `${ns}/${name}`),
@@ -237,7 +243,7 @@ const drop = (id: string) => save(list.filter((x) => x.id !== id));
 export function pendingOf(key: string): Pending[] { sub(); return list.filter((p) => p.keys.includes(key)); }
 export function pendingAll(): Pending[] { sub(); return list; }
 // pendingSaid: one sentence for a pending entry, the words the object's state, counts and Audit section show
-export const pendingSaid = (p: Pending) => (p.state === 'waits' ? `${p.name}: waits for ${p.who} to accept it` : p.state === 'sending' ? `${p.name}: being sent` : `${p.name}: sent, not visible yet; Pacto reads it again on the next snapshot`);
+export const pendingSaid = (p: Pending) => (p.state === 'waits' ? `${p.name}: waits for ${p.who} to accept it` : p.state === 'running' ? `${p.name}: running; its record lands in the Audit log once it is done` : p.state === 'sending' ? `${p.name}: being sent` : `${p.name}: sent, not visible yet; Pacto reads it again on the next snapshot`);
 
 // ── written events ──
 type Heard = (op: string, obj: Obj, result: unknown) => void;
@@ -251,8 +257,10 @@ const sigOf = (op: string, args: unknown[]) => op + ':' + JSON.stringify(args, (
 // it with AlreadyWaiting, naming the one that waits, so two identical restores never become two rows
 export const ALREADY_CODE = 'AlreadyWaiting';
 export const VIEW_ONLY_SAID = 'You have view-only access, so Pacto sent nothing. Ask a member of the owning team, or ask for access.';
+// where a pending change is opened: an operation's decision page, else its object's page
+export const pendingHref = (p: Pending): string => (p.oper ? `#/delivery/decisions/${p.oper.split('/').map(encodeURIComponent).join('/')}` : `#/${p.kind === 'service' ? 'services' : p.kind === 'stage' ? 'stages' : `${p.kind}s`}/${encodeURIComponent(p.name)}`);
 export const alreadySaid = (p: Pending) => `The same request already waits: ${pendingSaid(p)}. Open it there instead of asking again.`;
-export const waitingLike = (op: string, args: unknown[]): Pending | null => { const sig = sigOf(op, args); return list.find((p) => p.sig === sig && (p.state === 'waits' || p.state === 'sending')) ?? null; };
+export const waitingLike = (op: string, args: unknown[]): Pending | null => { const sig = sigOf(op, args); return list.find((p) => p.sig === sig && (p.state === 'waits' || p.state === 'running' || p.state === 'sending')) ?? null; };
 // write: the one way to call a write operation (see the top of this file). It throws what the operation throws, and the
 // pending entry of a refused write is removed, so a refusal never shows as waiting.
 export async function write<K extends WriteOp>(op: K, ...args: Args<K>): Promise<Outcome<Res<K>>> {
@@ -261,7 +269,8 @@ export async function write<K extends WriteOp>(op: K, ...args: Args<K>): Promise
   // thrown before any request, so no operation of the registry can leak a write past a control that forgot to check
   if (session.loaded && viewOnlyOf(session.data, session.caller)) throw new ApiError(403, VIEW_ONLY_SAID, 'AccessDenied');
   const dup = waitingLike(op, args);
-  if (dup) throw new ApiError(409, alreadySaid(dup), ALREADY_CODE);
+  // R6-11 (RC51): the refusal links to the request already waiting (its decision, else its object's page)
+  if (dup) throw Object.assign(new ApiError(409, alreadySaid(dup), ALREADY_CODE), { href: pendingHref(dup) });
   const sig = sigOf(op, args);
   const id = `${op}:${Date.now()}:${seq++}`;
   // registered before any await, so a second identical call made meanwhile finds it (AlreadyWaiting)
@@ -282,7 +291,7 @@ export async function write<K extends WriteOp>(op: K, ...args: Args<K>): Promise
   clearTimeout(stop);
   const waits = safe(() => spec.pending(args, result), null);
   let pending: Pending | null = null;
-  if (waits || !visible) { pending = { id, op, kind: obj.kind, name: obj.name, keys: obj.keys, at: Date.now(), state: waits ? 'waits' : 'not visible yet', who: waits?.who ?? '', sig, ...(waits?.draft ? { draft: waits.draft } : {}), ...(waits?.oper ? { oper: waits.oper } : {}), ...((waits?.ref ?? (result as { ref?: string } | null)?.ref) ? { ref: waits?.ref ?? (result as { ref: string }).ref } : {}) }; put(pending); }
+  if (waits || !visible) { pending = { id, op, kind: obj.kind, name: obj.name, keys: obj.keys, at: Date.now(), state: waits?.running ? 'running' : waits ? 'waits' : 'not visible yet', who: waits?.who ?? '', sig, ...(waits?.draft ? { draft: waits.draft } : {}), ...(waits?.oper ? { oper: waits.oper } : {}), ...((waits?.ref ?? (result as { ref?: string } | null)?.ref) ? { ref: waits?.ref ?? (result as { ref: string }).ref } : {}) }; put(pending); }
   else drop(id);
   forget();
   for (const f of ears) { try { f(op, obj, result); } catch { /* one listener never stops another */ } }

@@ -50,7 +50,9 @@ export function windowed<R>(write: () => Promise<R>, o: { undoWritten?: (r: R) =
   } };
   // R6-01 (RC02): a write refused before or as it is sent takes its "being sent" toast with it, so the refusal is the one
   // thing said, never dropped behind an Undo for something that will not run
-  written.then((r) => { settle(); o.done?.(r); window.dispatchEvent(new Event('pacto:refresh')); }, (e: Error) => { settle(); if (undoFn === d.undo) { clearTimeout(actT); ui.act = null; undoFn = undefined; } if (!cancelled(e)) o.fail?.(e); });
+  // a caller with no fail of its own still says the refusal (R6-01, R6-11): in words, with the link it carries (the request
+  // already waiting), never dropped
+  written.then((r) => { settle(); o.done?.(r); window.dispatchEvent(new Event('pacto:refresh')); }, (e: Error & { href?: string }) => { settle(); if (undoFn === d.undo) { clearTimeout(actT); ui.act = null; undoFn = undefined; } if (cancelled(e)) return; if (o.fail) o.fail(e); else toast(e.message, e.href ? { href: e.href, ms: 10_000 } : 10_000); });
   return d;
 }
 

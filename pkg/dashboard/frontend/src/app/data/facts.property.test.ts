@@ -105,3 +105,34 @@ describe('facts: every registered fact answers through one selector (conventions
     expect(f.surfaces.length, f.id).toBeGreaterThan(0);
   });
 });
+
+// R6-11 (RC51): every Stage operation (DAY2: promote, restart, scale, rotate, freeze, unfreeze, rollback, restore, backup,
+// emergency access) is part of its object while it is not concluded: its Stage's and, for a data operation, its data box's
+// Audit section read it pending (waiting for a person, or running), a later backup supersedes the failure notes before it,
+// and a second identical request is refused with a link to the one waiting.
+import { DAY2, ON_BOX } from './stageOps.ts';
+import { runTally } from './api/databox.ts';
+import { ALREADY_CODE } from './write.ts';
+describe('facts: a pending operation is part of its object (RC51)', () => {
+  beforeEach(() => { vi.restoreAllMocks(); resetPending(); localStorage.clear(); });
+  const env = { environments: [{ namespace: 'payments', stage: 'payments-prod', service: 'payments', environment: 'prod' }] };
+  it.each(DAY2.flatMap(([id, , , type]) => (['Held', 'Running'] as const).map((phase) => [id, type, phase] as const)))('%s (%s) %s: on its Stage and its data box, in their Audit sections', async (id, type, phase) => {
+    vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue(env as never);
+    vi.spyOn(api, 'deliveryOperation').mockResolvedValue({ operation: { metadata: { name: 'op-1' }, status: { phase } } } as never);
+    vi.spyOn(api, 'deliveryPropose').mockResolvedValue({ operation: { metadata: { name: 'op-1' }, status: { phase, plan: { floor: { owners: phase === 'Held' ? ['payments'] : [] } } } } } as never);
+    const box = ON_BOX.includes(id);
+    const o = await write('deliveryPropose', { namespace: 'payments', stage: 'payments-prod', type, ...(box ? { restore: { configuration: 'database' } } : {}) } as never);
+    expect(o.pending?.state).toBe(phase === 'Held' ? 'waits' : 'running');
+    expect(auditKeys('stage/payments-prod/payments').flatMap((k) => pendingOps(k)).map((p) => p.id)).toContain(o.pending!.id);
+    if (box) expect(auditKeys('data/payments/database').flatMap((k) => pendingOps(k)).map((p) => p.id), 'the data box Audit section').toContain(o.pending!.id);
+    // a second identical request links to the one waiting
+    const again = await write('deliveryPropose', { namespace: 'payments', stage: 'payments-prod', type, ...(box ? { restore: { configuration: 'database' } } : {}) } as never).catch((e) => e);
+    expect(again.code).toBe(ALREADY_CODE);
+    expect(again.href).toBe('#/delivery/decisions/payments/op-1');
+  });
+  it('a later backup supersedes the failure notes before it', () => {
+    expect(runTally([{ status: 'succeeded' }, { status: 'failed', reason: 'the WAL archive did not answer' }])).toEqual({ kept: 1, failed: 0, lastFailed: null });
+    expect(runTally([{ status: 'failed', reason: 'b' }, { status: 'succeeded' }, { status: 'failed', reason: 'a' }])).toMatchObject({ kept: 1, failed: 1, lastFailed: { reason: 'b' } });
+    expect(runTally(null)).toEqual({ kept: 0, failed: 0, lastFailed: null });
+  });
+});

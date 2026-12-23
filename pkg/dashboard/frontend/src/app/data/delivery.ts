@@ -20,7 +20,7 @@ export { DAY2, ON_BOX, opApplies, stageOps, stageRelease, type StageState } from
 export { detail, loadIso, resolve } from './api/entity.ts';
 export { readClusters, readEnvironments, readTeams } from './api/fleet.ts';
 // a data box: its backups, restores and what a restore would start from
-export { NO_PIT, addBackupHref, backupKind, boxWord, bucketHref, opBlocked, perEnvironment, pitDefault, recoveryOf, restoreChoices, restoreImpact, restoreRuns, runsIn, runsOf, showsBackups, storeStatus, type Backups, type DataBox, type Recovery } from './api/databox.ts';
+export { NO_PIT, addBackupHref, backupKind, boxWord, bucketHref, opBlocked, perEnvironment, pitDefault, recoveryOf, restoreChoices, restoreImpact, restoreRuns, runsIn, runsOf, runTally, showsBackups, storeStatus, type Backups, type DataBox, type Recovery } from './api/databox.ts';
 export { isServiceDetail, type DeliveryPlan } from '../../lib/api.ts';
 
 // readOnce: a one-call server read (a plan, an undo plan, an operation, a team, a data box's backups), cached per
