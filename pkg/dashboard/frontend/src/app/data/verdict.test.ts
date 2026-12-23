@@ -490,12 +490,12 @@ itT('the tally keeps problems, warnings, can\'t tell and OK apart', () => {
 });
 
 // R6-05 (RC10): on a Stage's own page a gate no Stage runs yet names that Stage, never "no Stage on this step runs it"
-import { changeGates as cg } from './verdict.ts';
+import { changeGates as cgSelf } from './verdict.ts';
 describe('changeGates on the Stage page (R6-05)', () => {
   it('names the Stage itself for a gate not run yet', () => {
-    const [c] = cg([{ type: 'window', state: 'unknown', stages: 0 }], null, '', undefined, 'the Stage pay → prod');
+    const [c] = cgSelf([{ type: 'window', state: 'unknown', stages: 0 }], null, '', undefined, 'the Stage pay → prod');
     expect(c.text).toContain('the Stage pay → prod does not run it yet');
     expect(c.text).not.toContain('no Stage on this step runs it');
-    expect(cg([{ type: 'window', state: 'unknown', stages: 0 }])[0].text).toContain('no Stage on this step runs it');
+    expect(cgSelf([{ type: "window", state: "unknown", stages: 0 }])[0].text).toContain('no Stage on this step runs it');
   });
 });
