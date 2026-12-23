@@ -97,7 +97,10 @@
   });
   // ap() on the flow: plan the connection, show what it reads, a person publishes
   const spec = $derived(promptOf({ kind: 'data source', name: k ? k.t : 'a data source', goal: `Connect ${k ? k.t : 'a data source'} to Pacto`, payoff: k ? k.g : 'Pacto sees more of what runs', ev: [k ? (ep ? `endpoint ${ep}` : `source/${name}`) : 'pick a kind'], codes: bad ? [bad.code] : [], cmd: `pacto block plan source/${k ? name : '<type>'} --values-json '${JSON.stringify(values)}'`, mcp: SOURCE_MCP, steps: ['Plan the connection with pacto_block_plan, kind source.', 'Show what Pacto will read and what changes for services.', 'A person publishes; credentials stay in the cluster.'] }));
-  const setF = (t: EventTarget | null) => { const el = t as HTMLInputElement | HTMLSelectElement | null; if (el?.dataset?.f) location.hash = withQ(pathOf(), { [el.dataset.f]: el.value, page: '' }); };
+  // R4-13 (RC05): a field kept in the address as it changes, without navigating: a hash change re-rendered the form under
+  // the pointer and reset the typed values, so a click on Review right after typing (no Tab) lost the endpoint. The live
+  // values (live) stay what the form reads; the address keeps them for a reload or a shared link
+  const setF = (t: EventTarget | null) => { const el = t as HTMLInputElement | HTMLSelectElement | null; if (!el?.dataset?.f) return; live = { ...live, [el.dataset.f]: el.value }; history.replaceState(history.state, '', withQ(pathOf(), { ...Object.fromEntries(new URLSearchParams(route.query)), ...live, page: '' })); };
   const key = (e: KeyboardEvent) => { if (e.key === 'Enter') { e.preventDefault(); setF(e.target); } };
   $effect(() => { void step; requestAnimationFrame(() => document.querySelector<HTMLElement>('#app h1')?.focus({ preventScroll: true })); });
 

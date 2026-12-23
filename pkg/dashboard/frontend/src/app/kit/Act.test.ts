@@ -42,9 +42,9 @@ describe('kit Act', () => {
     expect(d.querySelector('[data-act-why]')).toBeNull();
     expect(act({ why: 'Waits until it runs', whyId: 'shared' }).querySelector('[data-act-why]')!.id, 'the one that shows it gives it the id').toBe('shared');
   });
-  it('is busy without a reason', () => {
+  it('is busy without a reason: it reads disabled and keeps a click for when it is free (R4-13, first click acts)', () => {
     const b = act({ busy: true }).querySelector('button')!;
-    expect(b.disabled).toBe(true);
+    expect(b.getAttribute('aria-disabled')).toBe('true');
     expect(b.getAttribute('aria-busy')).toBe('true');
   });
   it('as a link, stays put while blocked and says why', () => {
