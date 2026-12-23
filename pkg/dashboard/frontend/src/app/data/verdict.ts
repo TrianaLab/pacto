@@ -337,15 +337,17 @@ export const gatesTone = (cs: readonly Check[]): 'warn' | 'wait' | 'unknown' | '
 // then a person's approval a change waits for, then each gate that does not pass now. A gate on the step that has not run
 // yet is pending, never a pass: it is listed as "not run yet". A gate this change's own Stage does not run (not run here)
 // holds nothing. The Stage's line, its strip and every next-promotion sentence read this one list.
-export function waitsFor(cs: readonly Check[], o: { frozen?: boolean; decision?: boolean } = {}): string[] {
+export function waitsFor(cs: readonly Check[], o: { frozen?: boolean; decision?: boolean; paused?: string } = {}): string[] {
   return [
+    // round 3 W14 (RC10): a paused Stage holds every promotion until its promoter reads the Stage again, with why
+    ...(o.paused ? [`Pacto to read the Stage again (${o.paused.replace(/[.\s]+$/, '')})`] : []),
     ...(o.frozen ? ['the freeze, until a person unfreezes the Stage'] : []),
     ...(o.decision && !cs.some((c) => c.wait) ? ["a person's approval"] : []),
     ...cs.filter((c) => c.notRun || (c.tri !== 'OK' && stateOf(c) !== 'none')).map((c) => (c.notRun ? `${c.label} (not run yet)` : c.label)),
   ];
 }
 // the next-promotion sentence from waitsFor: "nothing" only when every gate that runs here passes, and it says how many
-export function nextPromotionSaid(cs: readonly Check[], o: { frozen?: boolean; decision?: boolean } = {}): string {
+export function nextPromotionSaid(cs: readonly Check[], o: { frozen?: boolean; decision?: boolean; paused?: string } = {}): string {
   const w = waitsFor(cs, o);
   if (w.length) return `Next promotion would wait for: ${w.length < 2 ? w[0] : `${w.slice(0, -1).join(', ')} and ${w.at(-1)}`}`;
   const pass = cs.filter((c) => stateOf(c) === 'pass').length;

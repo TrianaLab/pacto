@@ -674,6 +674,9 @@ export type StageM = {
   svc: string; env: string; asOf: string; completeness: string; running: string; tone: string; headline: string;
   // frozen: a person froze the Stage (nothing promotes into it until Unfreeze); null when Pacto reads no Stage
   frozen: boolean | null;
+  // paused: why the Stage's promoter reports it paused (it cannot see the applier or the registry, so nothing applies);
+  // '' when it is not (round 3 W14/W21, RC10: every hold carries its reason and what releases it)
+  paused?: string;
   from: { label: string; sub: string; href?: string } | null; targets: StageTarget[]; hist: Promo[]; found: boolean;
   // the Code view: each Stage of the service in the environment as the environments read answers it
   code: CodeSpec | null;
