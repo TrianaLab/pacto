@@ -277,6 +277,26 @@ func TestExportRoundTripsInBothFormats(t *testing.T) {
 	}
 }
 
+// The CSV says where each event happened, and an export written before those
+// columns still reads (unified audit round 1, U38).
+func TestCSVExportKeepsWhereAndReadsAnOlderHeader(t *testing.T) {
+	var b bytes.Buffer
+	if err := Write(&b, FormatCSV, []Event{{Digest: dig("p"), Action: "promoted", Environment: "prod", Cluster: "eu-prod"}}); err != nil {
+		t.Fatal(err)
+	}
+	if head, _, _ := strings.Cut(b.String(), "\n"); !strings.HasSuffix(head, ",environment,cluster") {
+		t.Fatalf("header = %q", head)
+	}
+	back, err := ReadExport(&b)
+	if err != nil || len(back) != 1 || back[0].Environment != "prod" || back[0].Cluster != "eu-prod" {
+		t.Fatalf("read = %+v, %v", back, err)
+	}
+	old := strings.Join(csvHeader, ",") + "\n,r,repo," + dig("o") + ",,false,k,approved,a,o,verified,\n"
+	if back, err := ReadExport(strings.NewReader(old)); err != nil || len(back) != 1 || back[0].Environment != "" {
+		t.Fatalf("older header = %+v, %v", back, err)
+	}
+}
+
 func TestCollectRefusesAnExportPastTheCap(t *testing.T) {
 	f := &fakeRegistry{tags: map[string]map[string]ociindex.Descriptor{"r.io/x": {}}}
 	for i := range MaxExport + 1 {
@@ -365,6 +385,20 @@ func TestReadEnvironmentFilterKeepsTheEventsAboutIt(t *testing.T) {
 	p, _ := Reader{Index: ix, Paths: []string{"ghcr.io/acme/payments"}}.Read(Filter{Environments: []string{"prod"}}, nil)
 	if got := objects(p.Events); !slices.Equal(got, []string{"r2"}) || p.Total != 1 || p.Events[0].Environment != "prod" {
 		t.Fatalf("environment prod = %v total %d", got, p.Total)
+	}
+}
+
+// Within keeps the events of the objects the Showing scope holds (U37).
+func TestReadWithinKeepsTheScopesObjects(t *testing.T) {
+	f := &fakeRegistry{tags: map[string]map[string]ociindex.Descriptor{"ghcr.io/acme/svc": {
+		"p": desc("p1", "contract", "published", "ci", "payments", "", now.Add(-2*time.Hour)),
+		"o": desc("o1", "contract", "published", "ci", "orders", "", now.Add(-time.Hour)),
+	}}}
+	ix := ociindex.New(f, ociindex.Options{Now: func() time.Time { return now }})
+	_ = ix.SyncAll(t.Context(), []string{"ghcr.io/acme/svc"})
+	p, _ := Reader{Index: ix, Paths: []string{"ghcr.io/acme/svc"}}.Read(Filter{Within: func(o string) bool { return o == "orders" }}, nil)
+	if p.Total != 1 || p.Events[0].Object != "orders" {
+		t.Fatalf("within orders = %+v", p.Events)
 	}
 }
 

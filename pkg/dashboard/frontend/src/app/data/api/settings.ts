@@ -29,14 +29,14 @@ export const SETG: SetGroup[] = [
   { k: 'delivery', t: 'Delivery', q: 'How changes reach production', own: { text: 'Environments, ladders and the gates on them (an impact gate or a readiness minimum before production) belong to the platform map, not to settings.', href: '#/build/path', link: 'Edit them in Build › Path to production' }, items: [
     { key: 'delivery.enabled', label: 'Delivery', help: 'Pacto promotes verified changes through the Stages you declare.' },
     { key: 'delivery.environments.enabled', label: 'Environments', help: 'Pacto reconciles the environments and ladders the platform map declares.' }] },
-  { k: 'security', t: 'Security', q: 'What admission refuses and where the vulnerability gates sit', own: { text: 'Each Stage turns on its own vulnerability check (spec.gates.vulnerabilities) and may only tighten the threshold and scan age set here.', href: '#/delivery', link: 'The gates on the Delivery map' }, items: [
+  { k: 'security', t: 'Security', q: 'What admission refuses and where the vulnerability gates sit', own: { text: 'Each Stage turns on its own vulnerability check in its gates and may only tighten the threshold and scan age set here.', href: '#/delivery', link: 'The gates on the Delivery map' }, items: [
     { key: 'vulnerabilities.severityThreshold', label: 'Vulnerability threshold', help: 'The lowest severity that refuses a promote on every Stage with a vulnerability check.' },
-    { key: 'vulnerabilities.scanMaxAge', label: 'Oldest scan', help: 'How old a scan may be before the check waits for a person (ScanTooOld).' },
+    { key: 'vulnerabilities.scanMaxAge', label: 'Oldest scan', help: 'How old a scan may be before the check waits for a person.' },
     { key: 'delivery.admissionPolicies.enabled', label: 'Admission policies', help: 'The cluster refuses a workload change that skips its Stage.' },
     { key: 'delivery.admissionPolicies.allowUnguarded', label: 'Allow unguarded workloads', help: 'A workload no Stage guards is admitted; off refuses it.' },
     { key: 'delivery.breakGlass.enabled', label: 'Emergency access', help: 'Makes emergency access available on a Stage (More > Emergency access). It grants nothing by itself: each grant is requested, approved by a person, time-boxed and recorded.' },
     { key: 'delivery.breakGlass.windowMinutes', label: 'Emergency access window', help: 'How long one emergency access grant lasts.', unit: 'min' }] },
-  { k: 'agents', t: 'Agents and MCP', q: 'What agents may do', own: { text: 'What each agent may do is its agent access: the identities, tools and namespaces in one document per agent, listed above.', href: '#/build/new?goal=agent&step=1', link: 'Add agent' }, items: [
+  { k: 'agents', t: 'Agents and MCP', q: 'What agents may do', own: { text: 'What each agent may do is its agent access: the identities, tools and namespaces in one document per agent, listed above.', href: '', link: '' }, items: [
     { key: 'dashboard.mcp.enabled', label: 'MCP server', help: 'The dashboard serves MCP at /mcp with the same sign-in.' },
     { key: 'delivery.identities.agentGroups', label: 'Agent groups', help: 'The groups whose members Pacto treats as agents: they write drafts and a person signs.' }] },
   // Connecting a system (its endpoint and its credentials) is a data source; these switches only turn Pacto's own reads on
@@ -54,6 +54,11 @@ export const SETG: SetGroup[] = [
     { key: 'metrics.enabled', label: 'Metrics', help: 'The operator serves Prometheus metrics.' }] },
 ];
 export const SETI = SETG.flatMap((g) => g.items);
+// setWords: everything a setting answers to (U16): its label, its key in words (breakGlass reads break glass) and its
+// help; setMatch is the one matcher the settings search and the palette read
+const keyWords = (k: string) => k.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[._-]+/g, ' ').toLowerCase();
+export const setWords = (it: Pick<SetItem, 'label' | 'key' | 'help'>) => `${it.label} ${it.key} ${keyWords(it.key)} ${it.help}`;
+export const setMatch = (it: Pick<SetItem, 'label' | 'key' | 'help'>, q: string) => { const s = q.trim().toLowerCase(); return !s || s.split(/\s+/).every((w) => setWords(it).toLowerCase().includes(w)); };
 const CURATED = new Set(SETI.map((it) => it.key));
 
 // The schema's fields by key, and the chart keys no group above holds, in the schema's own groups.
@@ -104,9 +109,13 @@ export function valueAt(key: string, f: Field | undefined, decl: BlockView | und
   return host[key] ?? null;
 }
 
+// setShow: a row's value in words (unified audit round 1, U15, RC14): never a raw JSON blob (a rule reads as the person
+// or name it matches) and never a bare "unknown" (it says why)
+const ruleWord = (y: unknown): unknown => (y && typeof y === 'object' && !Array.isArray(y) ? (() => { const o = y as Record<string, unknown>; return typeof o.subject === 'string' ? o.subject.replace(/^\^|\$$/g, '').replace(/\\(.)/g, '$1') : String(o.name ?? o.id ?? Object.values(o).filter((v) => typeof v === 'string').join(' ')); })() : y);
 export const setShow = (it: Pick<SetItem, 'labels' | 'unit'>, x: SetValue | null): string => {
-  if (!x || x.v === undefined) return 'unknown';
-  const s = show(Array.isArray(x.v) ? x.v.map((y) => it.labels?.[String(y)] ?? y) : typeof x.v === 'string' ? it.labels?.[x.v] ?? x.v : x.v);
+  if (!x) return 'unknown: Pacto could not read it from the installation';
+  if (x.v === undefined) return x.src === 'chart default' ? 'unknown: the chart names no default for it' : 'unknown: Pacto could not read it from the installation';
+  const s = show(Array.isArray(x.v) ? x.v.map((y) => it.labels?.[String(y)] ?? ruleWord(y)) : typeof x.v === 'string' ? it.labels?.[x.v] ?? x.v : x.v);
   return s + (it.unit && typeof x.v === 'number' ? ' ' + it.unit : '');
 };
 

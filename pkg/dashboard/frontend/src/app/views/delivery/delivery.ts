@@ -38,8 +38,8 @@ export function movesOn(t: Pick<Tok, 'key' | 'why' | 'href' | 'svc' | 'drill'>):
   if (t.key.startsWith('frozen:')) return { text: cap(w), act: ['Unfreeze', `${t.href}?op=resume`] };
   const m = w.match(/readiness (\d+) below (\d+)/);
   const fix = t.drill ? withQ(pathOf(), { drill: t.drill, dp: '' }) : `#/services/${encodeURIComponent(t.svc)}`;
-  if (m) return { text: `Moves on when readiness reaches ${m[2]} (now ${m[1]} of ${m[2]})`, act: ['Fix readiness', fix] };
-  if (t.key.startsWith('paused:')) return { text: 'Moves on when its promoter reports again' };
+  if (m) return { text: `Moves on when readiness reaches ${m[2]} (now ${m[1]} of ${m[2]})`, act: ['Why waiting?', fix] };
+  if (t.key.startsWith('paused:')) return { text: 'Moves on when Pacto in its cluster reports again' };
   if (/^rejected by you/.test(t.why)) return { text: cap(t.why) };
   return { text: `Moves on when this is fixed: ${w}`, act: ['Open', t.href] };
 }

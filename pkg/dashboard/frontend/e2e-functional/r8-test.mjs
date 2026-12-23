@@ -76,7 +76,7 @@ let ax = await new AxeBuilder({ page: p }).include('#app').analyze(); ok(!ax.vio
 await p.go('#/sources?focus=src:k8s');
 const card = p.locator('.src-zoom .mt-card'); const nI = Number((await text('[data-srcz="k8s"]')).match(/· (\d+)/)?.[1] || 0);
 ok(nI > 6 && (await card.locator('.src-i').count()) === 6 && (await p.textContent('#src-qn')).includes(`+${nI - 6} more`), `more than six instances: six shown and +N more (${nI})`);
-ok((await card.locator('.src-i a', { hasText: 'Fix' }).count()) === 6 && (await card.locator('.src-i [data-act-del], .src-i button', { hasText: /^(Disconnect|Ask for this change)$/ }).count()) === 6, 'each source names Fix and Disconnect (Ask for this change for whoever may not)');
+ok((await card.locator('.src-i a', { hasText: 'Fix' }).count()) === 6 && (await card.locator('.src-i [data-act-del], .src-i button', { hasText: /^(Disconnect|Ask to .+)$/ }).count()) === 6, 'each source names Fix and Disconnect (Ask to disconnect for whoever may not)');
 await p.fill('[data-srcq]', 'egress'); await p.waitForTimeout(200);
 ok((await card.locator('.src-i').count()) === 1 && /1 instance match "egress"/.test(await p.textContent('#src-qn')), 'search narrows the instances');
 ax = await new AxeBuilder({ page: p }).include('#app').analyze(); ok(!ax.violations.length, `axe on the instance list ${ax.violations.map((v) => v.id).join(',') || 0}`);

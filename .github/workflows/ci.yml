@@ -189,6 +189,7 @@ jobs:
               - 'pkg/validation/**'
               - 'pkg/vuln/**'
               - 'pkg/anypath/**'
+              - 'pkg/decodememo/**'
               - 'pkg/boundio/**'
               - 'pkg/digest/**'
               - 'pkg/k8sname/**'
@@ -361,6 +362,7 @@ jobs:
               - 'pkg/validation/**'
               - 'pkg/vuln/**'
               - 'pkg/anypath/**'
+              - 'pkg/decodememo/**'
               - 'pkg/boundio/**'
               - 'pkg/digest/**'
               - 'pkg/k8sname/**'
@@ -609,6 +611,61 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # The UI goldens (redesign spec 6.5): pixel snapshots of the shared components (pills, buttons, fields, a drawer, a
+  # toast, an empty state, a code block and every drawing kind in every state) in both themes at 1440, compared with
+  # e2e-goldens/__goldens__ with no pixel of slack. It renders in the pinned Playwright container, so fonts and
+  # antialiasing match the goldens-refresh workflow that writes them; the provenance check fails a golden that any
+  # author but that workflow's bot committed. Until the first refresh lands there is no golden to compare: the job then
+  # renders the set as an artifact and says so. The `required` aggregate needs it.
+  ui-goldens:
+    needs: changes
+    if: needs.changes.outputs.dashboard == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe
+    defaults:
+      run:
+        working-directory: pkg/dashboard/frontend
+    steps:
+      - name: Git for the checkout and the provenance check
+        working-directory: /
+        timeout-minutes: 3
+        run: command -v git || (apt-get update -q && apt-get install -yq --no-install-recommends git ca-certificates)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the provenance check reads every commit since the base
+      - name: Goldens come only from the goldens-refresh workflow
+        timeout-minutes: 2
+        env:
+          BASE: origin/${{ github.base_ref || 'main' }}
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          node e2e-goldens/check-provenance.mjs
+      - name: Install the frontend
+        timeout-minutes: 5
+        run: npm ci --ignore-scripts
+      - name: Compare every state with its golden
+        timeout-minutes: 10
+        run: |
+          if ls e2e-goldens/__goldens__/*.png >/dev/null 2>&1; then
+            npx playwright test -c playwright.goldens.config.ts
+          else
+            echo "::warning::no UI golden is committed yet: the set is rendered as the ui-goldens artifact; label the pull request refresh-goldens to commit it"
+            npx playwright test -c playwright.goldens.config.ts --update-snapshots=all
+          fi
+      - name: Upload the rendered goldens and their diffs
+        if: always()
+        timeout-minutes: 3
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ui-goldens
+          path: |
+            pkg/dashboard/frontend/e2e-goldens/__goldens__
+            pkg/dashboard/frontend/test-results
+          if-no-files-found: ignore
+          retention-days: 7
+
   # The end-to-end checks of every dashboard feature (#600): the use-case coverage gate, the control-effect crawler
   # (every control of every mapped and extra route at 1440 and 390, with its copy, layout, console and link checks,
   # compared with controls-baseline.json) on 96 shards, each a slice of the routes and widths, about two route widths each
@@ -618,12 +675,15 @@ jobs:
   # the taint and CSP jobs; the full widths and the collapsed-sidebar pass run in layout-full.yml) on 16, one job at a time
   # (on 8 with two jobs at a time, reads on a two-core runner outlasted the jobs' waits). The journeys run the use cases the change can alter
   # (tests/ciselect from e2e-functional/use-cases.yaml: dashboard_journeys, a --grep over their titles; empty runs
-  # every journey). The `required` aggregate needs it.
+  # every journey). path-graph (unified audit plan, amendment 2026-12-18) takes every edge of every flow in 192 parts of its
+  # own (leg paths: each heavy pair of two builder or Path to production seeds alone in a part, the light pairs spread by
+  # seed count over the rest, walked whole on two pages, the same edges on every run), each under its 65-minute deadline
+  # (on 96 parts with six heavy seeds, the merged builder's parts ran out of time at 52). The `required` aggregate needs it.
   dashboard-functional:
     needs: changes
     if: needs.changes.outputs.dashboard == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ matrix.leg == 'detectors' && 75 || 45 }}
+    timeout-minutes: ${{ matrix.leg == 'detectors' && 75 || matrix.leg == 'paths' && 85 || 45 }}
     strategy:
       fail-fast: false
       matrix:
@@ -766,11 +826,18 @@ jobs:
           cache: 'npm'
           cache-dependency-path: pkg/dashboard/frontend/package-lock.json
       - name: Functional checks over the built WASM demo
-        if: matrix.leg != 'detectors'
+        if: matrix.leg != 'detectors' && matrix.leg != 'paths'
         timeout-minutes: 35
         env:
           FN_GREP: ${{ needs.changes.outputs.dashboard_journeys }}
         run: make test-browser-functional FN_LEG=${{ matrix.leg }} FN_SHARD=${{ matrix.shard }}/${{ matrix.of }}
+      - name: Every edge of every flow over the built WASM demo
+        if: matrix.leg == 'paths'
+        timeout-minutes: 75
+        env:
+          PG_DEADLINE: '65' # what a part has not taken by then stays unvisited, and fails it
+          PG_WALKERS: '2' # pages that take one walk's edges from one queue
+        run: make test-browser-functional FN_LEG=paths FN_SHARD=${{ matrix.shard }}/${{ matrix.of }}
       - name: Detector suite over the built WASM demo
         if: matrix.leg == 'detectors'
         timeout-minutes: 65
@@ -779,7 +846,254 @@ jobs:
           P: '1' # one job at a time: each opens its own engines, and two at once on a two-core runner slowed reads past their waits
         run: make test-browser-functional FN_LEG=detectors FN_SHARD=${{ matrix.shard }}/${{ matrix.of }}
       - name: Upload crawl report and traces
-        if: failure()
+        if: failure() || matrix.leg == 'paths' # path-graph's paths.txt is its coverage record, kept when it passes too
+        timeout-minutes: 5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: dashboard-functional-${{ matrix.leg }}-${{ strategy.job-index }}
+          path: |
+            pkg/dashboard/frontend/e2e-functional/.out
+            pkg/dashboard/frontend/test-results
+          include-hidden-files: true # .out is a dot directory, which the action skips by default
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # path-graph in a job of its own: its 192 parts and the other legs' 125 exceed the 256 a matrix holds.
+  dashboard-functional-paths:
+    needs: changes
+    if: needs.changes.outputs.dashboard == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ matrix.leg == 'detectors' && 75 || matrix.leg == 'paths' && 85 || 45 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { leg: paths, shard: 1, of: 192 }
+          - { leg: paths, shard: 2, of: 192 }
+          - { leg: paths, shard: 3, of: 192 }
+          - { leg: paths, shard: 4, of: 192 }
+          - { leg: paths, shard: 5, of: 192 }
+          - { leg: paths, shard: 6, of: 192 }
+          - { leg: paths, shard: 7, of: 192 }
+          - { leg: paths, shard: 8, of: 192 }
+          - { leg: paths, shard: 9, of: 192 }
+          - { leg: paths, shard: 10, of: 192 }
+          - { leg: paths, shard: 11, of: 192 }
+          - { leg: paths, shard: 12, of: 192 }
+          - { leg: paths, shard: 13, of: 192 }
+          - { leg: paths, shard: 14, of: 192 }
+          - { leg: paths, shard: 15, of: 192 }
+          - { leg: paths, shard: 16, of: 192 }
+          - { leg: paths, shard: 17, of: 192 }
+          - { leg: paths, shard: 18, of: 192 }
+          - { leg: paths, shard: 19, of: 192 }
+          - { leg: paths, shard: 20, of: 192 }
+          - { leg: paths, shard: 21, of: 192 }
+          - { leg: paths, shard: 22, of: 192 }
+          - { leg: paths, shard: 23, of: 192 }
+          - { leg: paths, shard: 24, of: 192 }
+          - { leg: paths, shard: 25, of: 192 }
+          - { leg: paths, shard: 26, of: 192 }
+          - { leg: paths, shard: 27, of: 192 }
+          - { leg: paths, shard: 28, of: 192 }
+          - { leg: paths, shard: 29, of: 192 }
+          - { leg: paths, shard: 30, of: 192 }
+          - { leg: paths, shard: 31, of: 192 }
+          - { leg: paths, shard: 32, of: 192 }
+          - { leg: paths, shard: 33, of: 192 }
+          - { leg: paths, shard: 34, of: 192 }
+          - { leg: paths, shard: 35, of: 192 }
+          - { leg: paths, shard: 36, of: 192 }
+          - { leg: paths, shard: 37, of: 192 }
+          - { leg: paths, shard: 38, of: 192 }
+          - { leg: paths, shard: 39, of: 192 }
+          - { leg: paths, shard: 40, of: 192 }
+          - { leg: paths, shard: 41, of: 192 }
+          - { leg: paths, shard: 42, of: 192 }
+          - { leg: paths, shard: 43, of: 192 }
+          - { leg: paths, shard: 44, of: 192 }
+          - { leg: paths, shard: 45, of: 192 }
+          - { leg: paths, shard: 46, of: 192 }
+          - { leg: paths, shard: 47, of: 192 }
+          - { leg: paths, shard: 48, of: 192 }
+          - { leg: paths, shard: 49, of: 192 }
+          - { leg: paths, shard: 50, of: 192 }
+          - { leg: paths, shard: 51, of: 192 }
+          - { leg: paths, shard: 52, of: 192 }
+          - { leg: paths, shard: 53, of: 192 }
+          - { leg: paths, shard: 54, of: 192 }
+          - { leg: paths, shard: 55, of: 192 }
+          - { leg: paths, shard: 56, of: 192 }
+          - { leg: paths, shard: 57, of: 192 }
+          - { leg: paths, shard: 58, of: 192 }
+          - { leg: paths, shard: 59, of: 192 }
+          - { leg: paths, shard: 60, of: 192 }
+          - { leg: paths, shard: 61, of: 192 }
+          - { leg: paths, shard: 62, of: 192 }
+          - { leg: paths, shard: 63, of: 192 }
+          - { leg: paths, shard: 64, of: 192 }
+          - { leg: paths, shard: 65, of: 192 }
+          - { leg: paths, shard: 66, of: 192 }
+          - { leg: paths, shard: 67, of: 192 }
+          - { leg: paths, shard: 68, of: 192 }
+          - { leg: paths, shard: 69, of: 192 }
+          - { leg: paths, shard: 70, of: 192 }
+          - { leg: paths, shard: 71, of: 192 }
+          - { leg: paths, shard: 72, of: 192 }
+          - { leg: paths, shard: 73, of: 192 }
+          - { leg: paths, shard: 74, of: 192 }
+          - { leg: paths, shard: 75, of: 192 }
+          - { leg: paths, shard: 76, of: 192 }
+          - { leg: paths, shard: 77, of: 192 }
+          - { leg: paths, shard: 78, of: 192 }
+          - { leg: paths, shard: 79, of: 192 }
+          - { leg: paths, shard: 80, of: 192 }
+          - { leg: paths, shard: 81, of: 192 }
+          - { leg: paths, shard: 82, of: 192 }
+          - { leg: paths, shard: 83, of: 192 }
+          - { leg: paths, shard: 84, of: 192 }
+          - { leg: paths, shard: 85, of: 192 }
+          - { leg: paths, shard: 86, of: 192 }
+          - { leg: paths, shard: 87, of: 192 }
+          - { leg: paths, shard: 88, of: 192 }
+          - { leg: paths, shard: 89, of: 192 }
+          - { leg: paths, shard: 90, of: 192 }
+          - { leg: paths, shard: 91, of: 192 }
+          - { leg: paths, shard: 92, of: 192 }
+          - { leg: paths, shard: 93, of: 192 }
+          - { leg: paths, shard: 94, of: 192 }
+          - { leg: paths, shard: 95, of: 192 }
+          - { leg: paths, shard: 96, of: 192 }
+          - { leg: paths, shard: 97, of: 192 }
+          - { leg: paths, shard: 98, of: 192 }
+          - { leg: paths, shard: 99, of: 192 }
+          - { leg: paths, shard: 100, of: 192 }
+          - { leg: paths, shard: 101, of: 192 }
+          - { leg: paths, shard: 102, of: 192 }
+          - { leg: paths, shard: 103, of: 192 }
+          - { leg: paths, shard: 104, of: 192 }
+          - { leg: paths, shard: 105, of: 192 }
+          - { leg: paths, shard: 106, of: 192 }
+          - { leg: paths, shard: 107, of: 192 }
+          - { leg: paths, shard: 108, of: 192 }
+          - { leg: paths, shard: 109, of: 192 }
+          - { leg: paths, shard: 110, of: 192 }
+          - { leg: paths, shard: 111, of: 192 }
+          - { leg: paths, shard: 112, of: 192 }
+          - { leg: paths, shard: 113, of: 192 }
+          - { leg: paths, shard: 114, of: 192 }
+          - { leg: paths, shard: 115, of: 192 }
+          - { leg: paths, shard: 116, of: 192 }
+          - { leg: paths, shard: 117, of: 192 }
+          - { leg: paths, shard: 118, of: 192 }
+          - { leg: paths, shard: 119, of: 192 }
+          - { leg: paths, shard: 120, of: 192 }
+          - { leg: paths, shard: 121, of: 192 }
+          - { leg: paths, shard: 122, of: 192 }
+          - { leg: paths, shard: 123, of: 192 }
+          - { leg: paths, shard: 124, of: 192 }
+          - { leg: paths, shard: 125, of: 192 }
+          - { leg: paths, shard: 126, of: 192 }
+          - { leg: paths, shard: 127, of: 192 }
+          - { leg: paths, shard: 128, of: 192 }
+          - { leg: paths, shard: 129, of: 192 }
+          - { leg: paths, shard: 130, of: 192 }
+          - { leg: paths, shard: 131, of: 192 }
+          - { leg: paths, shard: 132, of: 192 }
+          - { leg: paths, shard: 133, of: 192 }
+          - { leg: paths, shard: 134, of: 192 }
+          - { leg: paths, shard: 135, of: 192 }
+          - { leg: paths, shard: 136, of: 192 }
+          - { leg: paths, shard: 137, of: 192 }
+          - { leg: paths, shard: 138, of: 192 }
+          - { leg: paths, shard: 139, of: 192 }
+          - { leg: paths, shard: 140, of: 192 }
+          - { leg: paths, shard: 141, of: 192 }
+          - { leg: paths, shard: 142, of: 192 }
+          - { leg: paths, shard: 143, of: 192 }
+          - { leg: paths, shard: 144, of: 192 }
+          - { leg: paths, shard: 145, of: 192 }
+          - { leg: paths, shard: 146, of: 192 }
+          - { leg: paths, shard: 147, of: 192 }
+          - { leg: paths, shard: 148, of: 192 }
+          - { leg: paths, shard: 149, of: 192 }
+          - { leg: paths, shard: 150, of: 192 }
+          - { leg: paths, shard: 151, of: 192 }
+          - { leg: paths, shard: 152, of: 192 }
+          - { leg: paths, shard: 153, of: 192 }
+          - { leg: paths, shard: 154, of: 192 }
+          - { leg: paths, shard: 155, of: 192 }
+          - { leg: paths, shard: 156, of: 192 }
+          - { leg: paths, shard: 157, of: 192 }
+          - { leg: paths, shard: 158, of: 192 }
+          - { leg: paths, shard: 159, of: 192 }
+          - { leg: paths, shard: 160, of: 192 }
+          - { leg: paths, shard: 161, of: 192 }
+          - { leg: paths, shard: 162, of: 192 }
+          - { leg: paths, shard: 163, of: 192 }
+          - { leg: paths, shard: 164, of: 192 }
+          - { leg: paths, shard: 165, of: 192 }
+          - { leg: paths, shard: 166, of: 192 }
+          - { leg: paths, shard: 167, of: 192 }
+          - { leg: paths, shard: 168, of: 192 }
+          - { leg: paths, shard: 169, of: 192 }
+          - { leg: paths, shard: 170, of: 192 }
+          - { leg: paths, shard: 171, of: 192 }
+          - { leg: paths, shard: 172, of: 192 }
+          - { leg: paths, shard: 173, of: 192 }
+          - { leg: paths, shard: 174, of: 192 }
+          - { leg: paths, shard: 175, of: 192 }
+          - { leg: paths, shard: 176, of: 192 }
+          - { leg: paths, shard: 177, of: 192 }
+          - { leg: paths, shard: 178, of: 192 }
+          - { leg: paths, shard: 179, of: 192 }
+          - { leg: paths, shard: 180, of: 192 }
+          - { leg: paths, shard: 181, of: 192 }
+          - { leg: paths, shard: 182, of: 192 }
+          - { leg: paths, shard: 183, of: 192 }
+          - { leg: paths, shard: 184, of: 192 }
+          - { leg: paths, shard: 185, of: 192 }
+          - { leg: paths, shard: 186, of: 192 }
+          - { leg: paths, shard: 187, of: 192 }
+          - { leg: paths, shard: 188, of: 192 }
+          - { leg: paths, shard: 189, of: 192 }
+          - { leg: paths, shard: 190, of: 192 }
+          - { leg: paths, shard: 191, of: 192 }
+          - { leg: paths, shard: 192, of: 192 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the demo build's `git describe` needs tags
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: pkg/dashboard/frontend/package-lock.json
+      - name: Functional checks over the built WASM demo
+        if: matrix.leg != 'detectors' && matrix.leg != 'paths'
+        timeout-minutes: 35
+        env:
+          FN_GREP: ${{ needs.changes.outputs.dashboard_journeys }}
+        run: make test-browser-functional FN_LEG=${{ matrix.leg }} FN_SHARD=${{ matrix.shard }}/${{ matrix.of }}
+      - name: Every edge of every flow over the built WASM demo
+        if: matrix.leg == 'paths'
+        timeout-minutes: 75
+        env:
+          PG_DEADLINE: '65' # what a part has not taken by then stays unvisited, and fails it
+          PG_WALKERS: '2' # pages that take one walk's edges from one queue
+        run: make test-browser-functional FN_LEG=paths FN_SHARD=${{ matrix.shard }}/${{ matrix.of }}
+      - name: Detector suite over the built WASM demo
+        if: matrix.leg == 'detectors'
+        timeout-minutes: 65
+        env:
+          FAST: '1'
+          P: '1' # one job at a time: each opens its own engines, and two at once on a two-core runner slowed reads past their waits
+        run: make test-browser-functional FN_LEG=detectors FN_SHARD=${{ matrix.shard }}/${{ matrix.of }}
+      - name: Upload crawl report and traces
+        if: failure() || matrix.leg == 'paths' # path-graph's paths.txt is its coverage record, kept when it passes too
         timeout-minutes: 5
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -1453,6 +1767,10 @@ jobs:
       # The functional checks of every dashboard feature (#600): the use-case gate, the crawler, the journeys and
       # the detector suite.
       - dashboard-functional
+      # path-graph's 192 parts (every edge of every flow), a job of its own beside dashboard-functional's matrix.
+      - dashboard-functional-paths
+      # The UI goldens and their provenance (redesign spec 6.5): a gate of this aggregate, never a new required context.
+      - ui-goldens
       # Runs only on the Version PR (see the job), so it gates the release and
       # nothing else.
       - layout-full

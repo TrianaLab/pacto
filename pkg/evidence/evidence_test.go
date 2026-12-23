@@ -691,7 +691,7 @@ func TestProvisionedComposed(t *testing.T) {
 	if err := ValidateProvisioned(ProvisionedObservation{Provider: "acme-db", Phase: PhaseDeleting, Composed: ok}); err != nil {
 		t.Errorf("composed %v refused: %v", ok, err)
 	}
-	for _, c := range []string{"secret/x/y", "Secret", "Secret/Orders", "1Secret/x", "Secret.Apps/x", "Secret/" + strings.Repeat("a", 254)} {
+	for _, c := range []string{"secret/x/y", "Secret", "Secret/Orders", "1Secret/x", "Secret.Apps/x", "Secret/" + strings.Repeat("a", 254), strings.Repeat("A", 64) + "/x", "Secret." + strings.Repeat("a", 254) + "/x"} {
 		if ValidateProvisioned(ProvisionedObservation{Provider: "acme-db", Phase: PhaseReady, Composed: []string{c}}) == nil {
 			t.Errorf("composed %q accepted", c)
 		}
@@ -826,6 +826,12 @@ func TestProducedClusterBounded(t *testing.T) {
 		"secret bad ns":    func(c *ProducedCluster) { c.KubeconfigSecret = "Not_A_NS/x" },
 		"secret no name":   func(c *ProducedCluster) { c.KubeconfigSecret = "pacto-environments/" },
 		"secret two parts": func(c *ProducedCluster) { c.KubeconfigSecret = "a/b/c" },
+		"ca not pem":       func(c *ProducedCluster) { c.IssuerCA = "not a certificate" },
+		"ca a key": func(c *ProducedCluster) {
+			c.IssuerCA = "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n"
+		},
+		"ca trailing text": func(c *ProducedCluster) { c.IssuerCA = testCA + "tail" },
+		"ca too long":      func(c *ProducedCluster) { c.IssuerCA = strings.Repeat(testCA, MaxIssuerCABytes/len(testCA)+1) },
 	} {
 		c := ok
 		edit(&c)
@@ -838,6 +844,19 @@ func TestProducedClusterBounded(t *testing.T) {
 	raw, _ := json.Marshal(base)
 	if !strings.Contains(string(raw), `"cluster":{"uid":"4b2a-uid","oidcIssuer":"https://oidc.pr-482.example","memberKeyID":"member-1","kubeconfigSecret":"pacto-env-pr-482/pr-482-kubeconfig"}`) {
 		t.Errorf("wire form = %s", raw)
+	}
+}
+
+// testCA is a PEM certificate block (its body is never parsed).
+const testCA = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n"
+
+// TestProducedClusterIssuerCA: a cluster may name the PEM certificate
+// authority its issuer serves with, and one or more certificate blocks pass.
+func TestProducedClusterIssuerCA(t *testing.T) {
+	c := ProducedCluster{UID: "4b2a-uid", OIDCIssuer: "https://oidc.pr-482.example", MemberKeyID: "member-1",
+		KubeconfigSecret: "pacto-env-pr-482/pr-482-kubeconfig", IssuerCA: testCA + testCA}
+	if err := c.Validate(); err != nil {
+		t.Fatalf("a cluster with its issuer CA refused: %v", err)
 	}
 }
 
@@ -871,5 +890,34 @@ func TestProvisionedObjects(t *testing.T) {
 	p.Objects = make([]ProvisionedObject, MaxProvisionObjects+1)
 	if err := ValidateProvisioned(p); err == nil {
 		t.Error("too many objects accepted")
+	}
+}
+
+func TestValidateProvisionedBoundsStatus(t *testing.T) {
+	base := ProvisionedObservation{Provider: "acme-db", Phase: PhaseReady}
+	full := map[string]string{}
+	for i := range MaxProvisionStatus {
+		full[fmt.Sprintf("endpoints.e%d", i)] = "https://e.example.io:443"
+	}
+	base.Status = full
+	if err := ValidateProvisioned(base); err != nil {
+		t.Errorf("%d status values refused: %v", MaxProvisionStatus, err)
+	}
+	more := maps.Clone(full)
+	more["endpoints.one-more"] = "x"
+	for name, st := range map[string]map[string]string{
+		"17 values":       more,
+		"513 bytes":       {"endpoints.otlp": strings.Repeat("a", MaxProvisionStatusBytes+1)},
+		"credentials":     {"endpoints.otlp": "https://user:secret@otlp.example.io"},
+		"not printable":   {"endpoints.otlp": "a\x1b[31m"},
+		"path with value": {"endpoints otlp=1": "x"},
+	} {
+		base.Status = st
+		if err := ValidateProvisioned(base); err == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+	if !ValidStatusValue(strings.Repeat("a", MaxProvisionStatusBytes)) || ValidStatusValue("ftp://u:p@h") {
+		t.Error("ValidStatusValue disagrees with the bounds")
 	}
 }

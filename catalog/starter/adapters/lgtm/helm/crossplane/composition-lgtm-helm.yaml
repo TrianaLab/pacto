@@ -1,0 +1,505 @@
+# The helm adapter of the lgtm interface: one provider-helm Release each
+# for Grafana, Loki, Tempo, Mimir and the ingest OpenTelemetry Collector, in
+# the XR's namespace, each chart named by a URL pinned to a digest under the
+# catalog's chart mirror (catalog/starter/charts.yaml), and one Service per
+# entry of the interface's serves: <name>-otlp (port 4317, to the ingest
+# collector) and <name>-ui (port 3000, to Grafana), each labelled
+# pacto.trianalab.io/claim with the XR's name and pacto.trianalab.io/serves
+# with the served name. A route that is a part of the stack sends to them.
+#
+# The stack's parts are other configurations of the same service, found in
+# the XR's namespace by their pacto.trianalab.io/service and
+# pacto.trianalab.io/environment labels and by the resource name Pacto
+# writes in each slot (Crossplane labels a composite crossplane.io/composite
+# with its own name): the PostgreSQL database names, the Bucket storage
+# names, the GRPCRoute ingest.route names and, with ui.expose, the Route
+# ui.route names and the OIDCAuth ui.login names. Grafana reads the database's connection Secret
+# (its status.secretName); Loki, Tempo and Mimir read the bucket's, each
+# under its own prefix (loki, tempo and mimir), and the Composition reads
+# only the bucket endpoint from it, since the S3 clients take a host. The
+# credentials reach the pods as environment variables and never enter a
+# Release. Until the database, the bucket and the ingest route are read it
+# composes nothing and sets condition Composed to False with reason
+# PartMissing, naming the configuration it waits for, and the XR reads
+# Ready False.
+#
+# size small runs Loki as a single binary, Tempo monolithic and Mimir with
+# one replica of each component and no Kafka, sized for a test cluster;
+# medium and large keep the same modes with larger volumes. ponytail: one
+# mode for every size; distributed modes for large when a stack outgrows a
+# single process. The chart values create no ServiceAccount, Secret or RBAC
+# object (the pods run as the namespace's default ServiceAccount) and no
+# cluster-scoped kind. Grafana creates no initial admin: it signs users in
+# with the ID token cookie the oidc-auth configuration ui.login sets
+# (<login>-id-token), verified against its identity provider's JWKS from
+# the installation's allowed lists (ConfigMap pacto-operator-idp-allowed in
+# pacto-operator-system).
+#
+# The ingest admits workload identities. Pacto writes ingest.trust from
+# ingest.allow and placement: per admitted service, the cluster uid, the
+# ServiceAccount subject and the tenant. The Composition reads each
+# cluster's issuer from the issuers the operator writes (ConfigMap
+# pacto-operator-idp-members in pacto-operator-system: the host cluster of
+# a namespace environment, a vcluster's own API server or a member
+# cluster), and the ingest collector validates each bearer token against
+# its issuer with the token audience the ingest host. A validated (issuer,
+# subject) pair is routed to its tenant's pipelines, whose exporters set
+# X-Scope-OrgID to the tenant; the receiver keeps no client metadata, so a
+# client-sent X-Scope-OrgID never reaches Loki, Tempo or Mimir. A valid
+# token no pair matches is refused with gRPC status Unauthenticated: each
+# routing connector's default pipeline exports, synchronously and with no
+# credentials, to a loopback receiver that requires a token, and its
+# Unauthenticated answer travels back to the client. A cluster with no
+# issuer listed is named in condition IngestTrusted False; with no pair the
+# ingest runs no pod. The ingest fetches each issuer's keys from
+# <issuer>/openid/v1/jwks, where a Kubernetes API server serves them, on
+# first use and not at start, so an unreachable issuer fails only its own
+# cluster's tokens and never the collector. It verifies each issuer over
+# TLS with the certificate authority the same ConfigMap lists for its
+# cluster (key issuerCAs, by cluster uid), which the Composition copies
+# into ConfigMap <base>-issuer-ca beside the ingest, one file <uid>.crt per
+# cluster.
+# NetworkPolicies deny every other ingress to the stack's pods: only the
+# gateway's pods reach the ingest and Grafana, and only the ingest and
+# Grafana (and the stack's own pods) reach Loki, Tempo and Mimir. Grafana
+# has one organisation per tenant, each with data sources pinned to that
+# tenant, and maps a user to an organisation by the group pacto:<tenant>
+# in the ID token's groups claim. Grafana provisions no organisation, so a
+# native sidecar writes each tenant's into Grafana's database before Grafana
+# starts (on the first start, once Grafana has made its tables).
+#
+# The status reports endpoints.otlp, https://<ingest route host>:443, and
+# endpoints.ui, https://<ui route host> when the UI is exposed, else the
+# ui Service inside the cluster.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: lgtm-helm
+spec:
+  compositeTypeRef: {apiVersion: catalog.pacto.trianalab.io/v1, kind: LGTM}
+  mode: Pipeline
+  pipeline:
+    - step: compose
+      functionRef: {name: crossplane-contrib-function-go-templating}
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- /* the labelling contract Pacto wrote on the XR, as labels of every composed resource */}}
+            {{- $pactoLabels := pick (default (dict) .observed.composite.resource.metadata.labels) "app.kubernetes.io/managed-by" "pacto.trianalab.io/block" "pacto.trianalab.io/block-version" "pacto.trianalab.io/service" "pacto.trianalab.io/environment" }}
+            {{- $xr := .observed.composite.resource }}
+            {{- $name := $xr.metadata.name }}
+            {{- $ns := $xr.metadata.namespace }}
+            {{- $spec := $xr.spec }}
+            {{- $observed := default (dict) .observed.resources }}
+            {{- $service := index (default (dict) $xr.metadata.labels) "pacto.trianalab.io/service" }}
+            {{- $env := index (default (dict) $xr.metadata.labels) "pacto.trianalab.io/environment" | default "" }}
+            {{- $ingest := default (dict) $spec.ingest }}
+            {{- $ui := default (dict) $spec.ui }}
+            {{- $retention := default (dict) $spec.retentionDays }}
+            {{- /* the release names: the XR's name, shortened with a hash so the charts' longest object names stay within 63 characters */}}
+            {{- $base := $name }}
+            {{- if gt (len $name) 30 }}{{ $base = printf "%s-%s" (trunc 21 $name | trimSuffix "-") (sha256sum $name | trunc 8) }}{{ end }}
+            {{- $volume := get (dict "small" "10Gi" "medium" "50Gi" "large" "200Gi") (default "small" $spec.size) }}
+            {{- /* a part: the XR of this service in this environment that a slot names by its resource name */}}
+            {{- $sel := printf "pacto.trianalab.io/service: %s%s" $service (ternary (printf ", pacto.trianalab.io/environment: %q" $env) "" (ne $env "")) }}
+            {{- $storage := dict }}
+            {{- with getExtraResources . "storage" }}{{ $storage = (index . 0).resource }}{{ end }}
+            {{- $storageSecret := dig "status" "secretName" "" $storage }}
+            {{- /* the bucket endpoint, the only value read from its Secret: a host for the S3 clients, plain HTTP when its URL says so */}}
+            {{- $endpoint := "" }}
+            {{- with getExtraResources . "storageSecret" }}{{ $endpoint = dig "resource" "data" "AWS_ENDPOINT_URL" "" (index . 0) | b64dec | trimSuffix "/" }}{{ end }}
+            {{- $s3Host := trimPrefix "http://" (trimPrefix "https://" $endpoint) }}
+            {{- $s3Insecure := hasPrefix "http://" $endpoint }}
+            {{- /* Loki and Mimir refuse an endpoint whose first label is the bucket's name, which a bucket served by a Service named after it has (<bucket>.<namespace>.svc): they reach that Service by its cluster IP */}}
+            {{- $s3Port := regexFind ":[0-9]+$" $s3Host }}
+            {{- $s3Labels := splitList "." (trimSuffix $s3Port $s3Host) }}
+            {{- $s3Service := dict }}
+            {{- if and (ge (len $s3Labels) 3) (eq (index $s3Labels 2) "svc") }}{{ $s3Service = dict "name" (index $s3Labels 0) "namespace" (index $s3Labels 1) }}{{ end }}
+            {{- $s3Direct := $s3Host }}
+            {{- with getExtraResources . "s3Service" }}{{ with dig "resource" "spec" "clusterIP" "" (index . 0) }}{{ $s3Direct = printf "%s%s" . $s3Port }}{{ end }}{{ end }}
+            ---
+            apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
+            kind: ExtraResources
+            requirements:
+              database: {apiVersion: catalog.pacto.trianalab.io/v1, kind: PostgreSQL, matchLabels: { {{ $sel }}, crossplane.io/composite: {{ $spec.database }} }, namespace: {{ $ns }}}
+              storage: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Bucket, matchLabels: { {{ $sel }}, crossplane.io/composite: {{ $spec.storage }} }, namespace: {{ $ns }}}
+              ingest: {apiVersion: catalog.pacto.trianalab.io/v1, kind: GRPCRoute, matchLabels: { {{ $sel }}, crossplane.io/composite: {{ $ingest.route }} }, namespace: {{ $ns }}}
+              {{- if and $ui.expose $ui.route }}
+              ui: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Route, matchLabels: { {{ $sel }}, crossplane.io/composite: {{ $ui.route }} }, namespace: {{ $ns }}}
+              {{- end }}
+              {{- with $ui.login }}
+              login: {apiVersion: catalog.pacto.trianalab.io/v1, kind: OIDCAuth, matchLabels: { {{ $sel }}, crossplane.io/composite: {{ . }} }, namespace: {{ $ns }}}
+              allowed: {apiVersion: v1, kind: ConfigMap, matchName: pacto-operator-idp-allowed, namespace: pacto-operator-system}
+              {{- end }}
+              members: {apiVersion: v1, kind: ConfigMap, matchName: pacto-operator-idp-members, namespace: pacto-operator-system}
+              {{- with $storageSecret }}
+              storageSecret: {apiVersion: v1, kind: Secret, matchName: {{ . }}, namespace: {{ $ns }}}
+              {{- end }}
+              {{- with $s3Service }}
+              s3Service: {apiVersion: v1, kind: Service, matchName: {{ .name }}, namespace: {{ .namespace }}}
+              {{- end }}
+            {{- $database := dict }}
+            {{- with getExtraResources . "database" }}{{ $database = (index . 0).resource }}{{ end }}
+            {{- $databaseSecret := dig "status" "secretName" "" $database }}
+            {{- $ingestRoute := dict }}
+            {{- with getExtraResources . "ingest" }}{{ $ingestRoute = (index . 0).resource }}{{ end }}
+            {{- $ingestHost := lower (trimSuffix "." (toString (dig "spec" "host" "" $ingestRoute))) }}
+            {{- /* the trusted (issuer, subject) pairs: each trust entry's cluster resolved to its issuer */}}
+            {{- $issuers := dict }}
+            {{- $issuerCAs := dict }}
+            {{- with getExtraResources . "members" }}{{ $issuers = default (dict) (fromYaml (dig "resource" "data" "issuers" "{}" (index . 0))) }}{{ $issuerCAs = default (dict) (fromYaml (dig "resource" "data" "issuerCAs" "{}" (index . 0))) }}{{ end }}
+            {{- $pairs := list }}
+            {{- $tenants := list }}
+            {{- $tenantIndex := dict }}
+            {{- $unknownClusters := list }}
+            {{- range (default (list) $ingest.trust) }}
+            {{- $issuer := toString (get $issuers (toString .cluster)) }}
+            {{- if $issuer }}
+            {{- if not (hasKey $tenantIndex (toString .tenant)) }}{{ $_ := set $tenantIndex (toString .tenant) (len $tenants) }}{{ $tenants = append $tenants (toString .tenant) }}{{ end }}
+            {{- $pairs = append $pairs (dict "issuer" $issuer "cluster" (toString .cluster) "subject" (toString .subject) "tenant" (get $tenantIndex (toString .tenant))) }}
+            {{- else }}{{ $unknownClusters = append $unknownClusters (toString .cluster) }}{{ end }}
+            {{- end }}
+            {{- $reason := "" }}
+            {{- $message := "" }}
+            {{- if not $service }}
+            {{- $reason = "ServiceUnknown" }}
+            {{- $message = "the stack names no service: the label pacto.trianalab.io/service is missing" }}
+            {{- else if not $databaseSecret }}
+            {{- $reason = "PartMissing" }}
+            {{- $message = printf "the stack waits for the database %s and its connection Secret" $spec.database }}
+            {{- else if not $endpoint }}
+            {{- $reason = "PartMissing" }}
+            {{- $message = printf "the stack waits for the bucket %s and its connection Secret" $spec.storage }}
+            {{- else if not $ingestHost }}
+            {{- $reason = "PartMissing" }}
+            {{- $message = printf "the stack waits for the ingest route %s" $ingest.route }}
+            {{- end }}
+            {{- if $reason }}
+            ---
+            apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
+            kind: ClaimConditions
+            conditions:
+              - {type: Composed, status: "False", reason: {{ $reason }}, message: {{ $message | quote }}}
+            ---
+            apiVersion: catalog.pacto.trianalab.io/v1
+            kind: LGTM
+            metadata:
+              annotations:
+                gotemplating.fn.crossplane.io/ready: "False"
+            {{- else }}
+            {{- /* Grafana's sign-in: the token the login forwards as Authorization: Bearer (Envoy strips its ID token cookie before Grafana), verified against its identity provider */}}
+            {{- $jwt := dict }}
+            {{- $login := dict }}
+            {{- $idpCA := "" }}
+            {{- with getExtraResources . "login" }}{{ $login = (index . 0).resource }}{{ end }}
+            {{- with getExtraResources . "allowed" }}
+            {{- range fromYaml (dig "resource" "data" "identityProviders" "[]" (index . 0)) }}
+            {{- if and $login (eq (toString .name) (toString (dig "spec" "identityProvider" "" $login))) }}
+            {{- $jwt = dict "enabled" true "header_name" "Authorization" "cookie_name" (printf "%s-id-token" $login.metadata.name) "jwk_set_url" (toString .jwksURI) "expect_claims" (toJson (dict "iss" (toString .issuer))) "username_claim" "email" "email_claim" "email" "auto_sign_up" true }}
+            {{- /* a provider behind a private CA: Grafana fetches its keys trusting the CA the login copied beside it (ConfigMap <login>-oidc-ca) */}}
+            {{- if .caConfigMapName }}{{ $jwt = set $jwt "tls_client_ca" "/etc/grafana/idp-ca/ca.crt" }}{{ $idpCA = printf "%s-oidc-ca" $login.metadata.name }}{{ end }}
+            {{- end }}
+            {{- end }}
+            {{- end }}
+            {{- $uiURL := printf "http://%s-ui.%s.svc:3000" $name $ns }}
+            {{- with getExtraResources . "ui" }}
+            {{- with dig "resource" "spec" "host" "" (index . 0) }}{{ $uiURL = printf "https://%s" (lower (trimSuffix "." .)) }}{{ end }}
+            {{- end }}
+            {{- $s3Env := list (dict "secretRef" (dict "name" $storageSecret)) }}
+            {{- $db := dict "secretKeyRef" (dict "name" $databaseSecret) }}
+            {{- /* one Grafana organisation per tenant (org 1 is the main one), each with data sources pinned to its tenant, and the group pacto:<tenant> mapping a user to it */}}
+            {{- $datasources := list }}
+            {{- $orgMapping := list }}
+            {{- range $i, $tenant := $tenants }}
+            {{- $org := add $i 2 }}
+            {{- $pin := dict "httpHeaderName1" "X-Scope-OrgID" }}
+            {{- $secure := dict "httpHeaderValue1" $tenant }}
+            {{- $datasources = append $datasources (dict "name" (printf "Loki %s" $tenant) "type" "loki" "uid" (printf "loki-%d" $i) "orgId" $org "url" (printf "http://%s-loki:3100" $base) "jsonData" $pin "secureJsonData" $secure) }}
+            {{- $datasources = append $datasources (dict "name" (printf "Tempo %s" $tenant) "type" "tempo" "uid" (printf "tempo-%d" $i) "orgId" $org "url" (printf "http://%s-tempo:3200" $base) "jsonData" $pin "secureJsonData" $secure) }}
+            {{- $datasources = append $datasources (dict "name" (printf "Mimir %s" $tenant) "type" "prometheus" "uid" (printf "mimir-%d" $i) "orgId" $org "url" (printf "http://%s-mimir-query-frontend:8080/prometheus" $base) "jsonData" $pin "secureJsonData" $secure) }}
+            {{- $orgMapping = append $orgMapping (printf "pacto\\:%s:%d:Viewer" $tenant $org) }}
+            {{- end }}
+            {{- if $jwt }}{{ $jwt = merge (dict "org_attribute_path" "groups" "org_mapping" (join " " $orgMapping)) $jwt }}{{ end }}
+            {{- /* Grafana refuses to start when a provisioned data source names an organisation that does not exist, and provisions no organisation itself: a native sidecar writes each tenant's organisation (id and name) into Grafana's database once Grafana has made its tables, and before every later start */}}
+            {{- $orgRows := list }}
+            {{- range $i, $tenant := $tenants }}{{ $orgRows = append $orgRows (printf "(%d, 0, '%s', now(), now())" (add $i 2) $tenant) }}{{ end }}
+            {{- $orgsSQL := printf "insert into org (id, version, name, created, updated) values %s on conflict do nothing" (join ", " $orgRows) }}
+            {{- $pgEnv := list }}
+            {{- range $k, $v := dict "PGHOST" "host" "PGPORT" "port" "PGDATABASE" "dbname" "PGUSER" "user" "PGPASSWORD" "password" }}
+            {{- $pgEnv = append $pgEnv (dict "name" $k "valueFrom" (dict "secretKeyRef" (dict "name" $databaseSecret "key" $v))) }}
+            {{- end }}
+            {{- $orgInit := list }}
+            {{- if $tenants }}
+            {{- /* ponytail: an organisation keeps the id it was first written with; a tenant that moves to another index keeps its old organisation, so reorder-proof mapping needs org names in org_mapping */}}
+            {{- $orgInit = list (dict "name" "organisations" "image" "ghcr.io/cloudnative-pg/postgresql:17.11@sha256:70664ebcfa1100361b5bdc28bbf06fdbe08db2dc4ad7bd14de33c5e05fe8ea8e"
+                  "restartPolicy" "Always" "env" $pgEnv
+                  "command" (list "sh" "-c" (printf "while ! psql -qtAc \"select 1 from org limit 1\" >/dev/null 2>&1; do sleep 2; done; psql -v ON_ERROR_STOP=1 -qc \"%s\" && touch /tmp/done; exec sleep infinity" $orgsSQL))
+                  "startupProbe" (dict "periodSeconds" 2 "failureThreshold" 150 "exec" (dict "command" (list "sh" "-c" "test -f /tmp/done || ! psql -qtAc 'select 1 from org limit 1'"))) ) }}
+            {{- end }}
+            {{- $releases := dict }}
+            {{- $_ := set $releases "grafana" (dict "chart" "grafana" "values" (dict
+                  "fullnameOverride" (printf "%s-grafana" $base)
+                  "replicas" 1
+                  "rbac" (dict "create" false "namespaced" true)
+                  "serviceAccount" (dict "create" false)
+                  "testFramework" (dict "enabled" false)
+                  "persistence" (dict "enabled" false)
+                  "extraInitContainers" $orgInit
+                  "extraConfigmapMounts" (ternary (list (dict "name" "idp-ca" "mountPath" "/etc/grafana/idp-ca" "configMap" $idpCA "readOnly" true)) (list) (not (empty $idpCA)))
+                  "envValueFrom" (dict
+                    "DB_HOST" (dict "secretKeyRef" (dict "name" $databaseSecret "key" "host"))
+                    "DB_PORT" (dict "secretKeyRef" (dict "name" $databaseSecret "key" "port"))
+                    "GF_DATABASE_NAME" (dict "secretKeyRef" (dict "name" $databaseSecret "key" "dbname"))
+                    "GF_DATABASE_USER" (dict "secretKeyRef" (dict "name" $databaseSecret "key" "user"))
+                    "GF_DATABASE_PASSWORD" (dict "secretKeyRef" (dict "name" $databaseSecret "key" "password")))
+                  "env" (dict "GF_DATABASE_TYPE" "postgres" "GF_DATABASE_HOST" "$(DB_HOST):$(DB_PORT)" "GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION" "true")
+                  "grafana.ini" (dict "server" (dict "root_url" $uiURL) "auth" (dict "disable_login_form" true) "auth.jwt" (default (dict "enabled" false) $jwt))
+                  "datasources" (dict "datasources.yaml" (dict "apiVersion" 1 "datasources" $datasources)))) }}
+            {{- $_ := set $releases "loki" (dict "chart" "loki" "values" (dict
+                  "fullnameOverride" (printf "%s-loki" $base)
+                  "nameOverride" (printf "%s-loki" $base)
+                  "deploymentMode" "SingleBinary"
+                  "serviceAccount" (dict "create" false)
+                  "rbac" (dict "namespaced" true)
+                  "loki" (dict
+                    "auth_enabled" true
+                    "commonConfig" (dict "replication_factor" 1)
+                    "storage" (dict "type" "s3" "use_thanos_objstore" true
+                      "bucketNames" (dict "chunks" "${BUCKET}" "ruler" "${BUCKET}" "admin" "${BUCKET}")
+                      "object_store" (dict "type" "s3" "storage_prefix" "loki"
+                        "s3" (dict "endpoint" $s3Direct "insecure" $s3Insecure "access_key_id" "${AWS_ACCESS_KEY_ID}" "secret_access_key" "${AWS_SECRET_ACCESS_KEY}")))
+                    "schemaConfig" (dict "configs" (list (dict "from" "2024-04-01" "store" "tsdb" "object_store" "s3" "schema" "v13" "index" (dict "prefix" "index_" "period" "24h"))))
+                    "limits_config" (dict "retention_period" (printf "%dh" (mul (default 7 $retention.logs) 24)))
+                    "compactor" (dict "retention_enabled" true "delete_request_store" "s3"))
+                  "singleBinary" (dict "replicas" 1 "extraArgs" (list "-config.expand-env=true") "extraEnvFrom" $s3Env "persistence" (dict "enabled" true "size" $volume))
+                  "read" (dict "replicas" 0)
+                  "write" (dict "replicas" 0)
+                  "backend" (dict "replicas" 0)
+                  "chunksCache" (dict "enabled" false)
+                  "resultsCache" (dict "enabled" false)
+                  "gateway" (dict "enabled" false)
+                  "lokiCanary" (dict "enabled" false)
+                  "test" (dict "enabled" false)
+                  "sidecar" (dict "rules" (dict "enabled" false))
+                  "monitoring" (dict "selfMonitoring" (dict "enabled" false "grafanaAgent" (dict "installOperator" false)) "lokiCanary" (dict "enabled" false)))) }}
+            {{- $_ := set $releases "tempo" (dict "chart" "tempo" "values" (dict
+                  "fullnameOverride" (printf "%s-tempo" $base)
+                  "serviceAccount" (dict "create" false)
+                  "persistence" (dict "enabled" true "size" $volume)
+                  "tempoQuery" (dict "enabled" false)
+                  "tempo" (dict
+                    "multitenancyEnabled" true
+                    "retention" (printf "%dh" (mul (default 7 $retention.traces) 24))
+                    "extraArgs" (dict "config.expand-env" true)
+                    "extraEnvFrom" $s3Env
+                    "storage" (dict "trace" (dict "backend" "s3" "wal" (dict "path" "/var/tempo/wal")
+                      "s3" (dict "bucket" "${BUCKET}" "prefix" "tempo" "endpoint" $s3Host "insecure" $s3Insecure "forcepathstyle" true "access_key" "${AWS_ACCESS_KEY_ID}" "secret_key" "${AWS_SECRET_ACCESS_KEY}")))))) }}
+            {{- $_ := set $releases "mimir" (dict "chart" "mimir-distributed" "values" (dict
+                  "fullnameOverride" (printf "%s-mimir" $base)
+                  "serviceAccount" (dict "create" false)
+                  "rbac" (dict "create" false)
+                  "minio" (dict "enabled" false)
+                  "kafka" (dict "enabled" false)
+                  "rollout_operator" (dict "enabled" false)
+                  "gateway" (dict "enabled" false)
+                  "alertmanager" (dict "enabled" false)
+                  "ruler" (dict "enabled" false)
+                  "overrides_exporter" (dict "enabled" false)
+                  "ingester" (dict "replicas" 1 "zoneAwareReplication" (dict "enabled" false) "persistentVolume" (dict "size" $volume))
+                  "store_gateway" (dict "replicas" 1 "zoneAwareReplication" (dict "enabled" false))
+                  "querier" (dict "replicas" 1)
+                  "query_scheduler" (dict "replicas" 1)
+                  "distributor" (dict "replicas" 1)
+                  "compactor" (dict "replicas" 1)
+                  "global" (dict "extraArgs" (dict "config.expand-env" true) "extraEnvFrom" $s3Env)
+                  "mimir" (dict "structuredConfig" (dict
+                    "multitenancy_enabled" true
+                    "ingest_storage" (dict "enabled" false)
+                    "ingester" (dict "push_grpc_method_enabled" true "ring" (dict "replication_factor" 1))
+                    "store_gateway" (dict "sharding_ring" (dict "replication_factor" 1))
+                    "common" (dict "storage" (dict "backend" "s3" "s3" (dict "bucket_name" "${BUCKET}" "endpoint" $s3Direct "insecure" $s3Insecure "access_key_id" "${AWS_ACCESS_KEY_ID}" "secret_access_key" "${AWS_SECRET_ACCESS_KEY}")))
+                    "blocks_storage" (dict "storage_prefix" "mimir")
+                    "limits" (dict "compactor_blocks_retention_period" (printf "%dh" (mul (default 30 $retention.metrics) 24))))))) }}
+            {{- /* the ingest collector: one OIDC provider per trusted issuer; a routing connector per signal sends each validated pair to its tenant's pipelines, whose exporters set X-Scope-OrgID. The authenticated context carries the token's sub as its subject and, read as its only group, its iss: a pair matches on both, so a matching subject minted on another trusted cluster is refused. ponytail: iss rides the groups claim because the authenticator exposes no other claim; a claims attribute replaces it when the extension has one. Each provider names jwks_url, so the extension starts with no discovery request and fetches keys on demand. ponytail: the JWKS sits at <issuer>/openid/v1/jwks, where every Kubernetes API server (hub, vcluster, member) serves it; an issuer whose JWKS lives elsewhere (a cloud provider's bucket-hosted issuer) needs the operator to list its jwks_uri in pacto-operator-idp-members, read here in place of the derived URL. */}}
+            {{- $providers := list }}
+            {{- $seenIssuers := dict }}
+            {{- range $pairs }}{{ if not (hasKey $seenIssuers .issuer) }}{{ $_ := set $seenIssuers .issuer true }}{{ $p := dict "issuer_url" .issuer "audience" $ingestHost "username_claim" "sub" "groups_claim" "iss" "jwks_url" (printf "%s/openid/v1/jwks" (trimSuffix "/" .issuer)) }}{{ if hasKey $issuerCAs .cluster }}{{ $_ := set $p "issuer_ca_path" (printf "/etc/pacto/issuer-ca/%s.crt" .cluster) }}{{ end }}{{ $providers = append $providers $p }}{{ end }}{{ end }}
+            {{- $exporters := dict "nop" nil }}
+            {{- $pipelines := dict }}
+            {{- $connectors := dict }}
+            {{- range $signal := list "traces" "logs" "metrics" }}
+            {{- $table := list }}
+            {{- range $pairs }}{{ $table = append $table (dict "condition" (printf "attributes[\"pacto.ingest.issuer\"] == %q and attributes[\"pacto.ingest.subject\"] == %q" .issuer .subject) "pipelines" (list (printf "%s/tenant-%d" $signal .tenant))) }}{{ end }}
+            {{- $_ := set $connectors (printf "routing/%s" $signal) (dict "table" $table "error_mode" "ignore" "default_pipelines" (list (printf "%s/refused" $signal))) }}
+            {{- $_ := set $pipelines $signal (dict "receivers" (list "otlp") "processors" (list "memory_limiter" "resource/identity") "exporters" (list (ternary (printf "routing/%s" $signal) "nop" (gt (len $pairs) 0)))) }}
+            {{- if $pairs }}
+            {{- /* a valid token no pair matches: exported, with no processor so the answer stays synchronous, to the loopback receiver that requires a token, and its Unauthenticated returns to the client */}}
+            {{- $_ := set $pipelines (printf "%s/refused" $signal) (dict "receivers" (list (printf "routing/%s" $signal)) "exporters" (list "otlp_grpc/refuse")) }}
+            {{- $_ := set $pipelines (printf "%s/refuse-sink" $signal) (dict "receivers" (list "otlp/refuse") "exporters" (list "nop")) }}
+            {{- end }}
+            {{- end }}
+            {{- if $pairs }}
+            {{- $_ := set $exporters "otlp_grpc/refuse" (dict "endpoint" "127.0.0.1:4319" "tls" (dict "insecure" true) "sending_queue" (dict "enabled" false) "retry_on_failure" (dict "enabled" false)) }}
+            {{- end }}
+            {{- range $i, $tenant := $tenants }}
+            {{- $headers := dict "X-Scope-OrgID" $tenant }}
+            {{- $_ := set $exporters (printf "otlp_http/loki-%d" $i) (dict "endpoint" (printf "http://%s-loki:3100/otlp" $base) "headers" $headers) }}
+            {{- $_ := set $exporters (printf "otlp_grpc/tempo-%d" $i) (dict "endpoint" (printf "%s-tempo:4317" $base) "tls" (dict "insecure" true) "headers" $headers) }}
+            {{- $_ := set $exporters (printf "otlp_http/mimir-%d" $i) (dict "endpoint" (printf "http://%s-mimir-distributor:8080/otlp" $base) "headers" $headers) }}
+            {{- $_ := set $pipelines (printf "logs/tenant-%d" $i) (dict "receivers" (list "routing/logs") "processors" (list "resource/strip" "batch") "exporters" (list (printf "otlp_http/loki-%d" $i))) }}
+            {{- $_ := set $pipelines (printf "traces/tenant-%d" $i) (dict "receivers" (list "routing/traces") "processors" (list "resource/strip" "batch") "exporters" (list (printf "otlp_grpc/tempo-%d" $i))) }}
+            {{- $_ := set $pipelines (printf "metrics/tenant-%d" $i) (dict "receivers" (list "routing/metrics") "processors" (list "resource/strip" "batch") "exporters" (list (printf "otlp_http/mimir-%d" $i))) }}
+            {{- end }}
+            {{- $receiver := dict "protocols" (dict "grpc" (dict "endpoint" "${env:MY_POD_IP}:4317" "include_metadata" false) "http" nil) }}
+            {{- /* the chart refuses a collector whose service runs no health_check extension: its probes read it */}}
+            {{- $extensions := dict "health_check" (dict "endpoint" "${env:MY_POD_IP}:13133") }}
+            {{- if $pairs }}
+            {{- $_ := set (get $receiver "protocols").grpc "auth" (dict "authenticator" "oidc") }}
+            {{- $_ := set $extensions "oidc" (dict "providers" $providers) }}
+            {{- end }}
+            {{- $receivers := dict "jaeger" nil "zipkin" nil "prometheus" nil "otlp" $receiver }}
+            {{- if $pairs }}
+            {{- $_ := set $receivers "otlp/refuse" (dict "protocols" (dict "grpc" (dict "endpoint" "127.0.0.1:4319" "auth" (dict "authenticator" "oidc")))) }}
+            {{- end }}
+            {{- $ingestConfig := dict
+                  "extensions" $extensions
+                  "receivers" $receivers
+                  "processors" (dict
+                    "resource/identity" (dict "attributes" (list
+                      (dict "key" "pacto.ingest.issuer" "action" "delete")
+                      (dict "key" "pacto.ingest.subject" "action" "delete")
+                      (dict "key" "pacto.ingest.issuer" "from_context" "auth.membership" "action" "upsert")
+                      (dict "key" "pacto.ingest.subject" "from_context" "auth.subject" "action" "upsert")))
+                    "resource/strip" (dict "attributes" (list
+                      (dict "key" "pacto.ingest.issuer" "action" "delete")
+                      (dict "key" "pacto.ingest.subject" "action" "delete"))))
+                  "connectors" (ternary $connectors (dict) (gt (len $pairs) 0))
+                  "exporters" $exporters
+                  "service" (dict "extensions" (keys $extensions | sortAlpha) "pipelines" $pipelines) }}
+            {{- $_ := set $releases "ingest" (dict "chart" "opentelemetry-collector" "values" (dict
+                  "fullnameOverride" (printf "%s-ingest" $base)
+                  "mode" "deployment"
+                  "replicaCount" (ternary 1 0 (gt (len $pairs) 0))
+                  "serviceAccount" (dict "create" false)
+                  "clusterRole" (dict "create" false)
+                  "image" (dict "repository" "otel/opentelemetry-collector-contrib")
+                  "ports" (dict "otlp" (dict "enabled" true) "otlp-http" (dict "enabled" false) "jaeger-compact" (dict "enabled" false) "jaeger-thrift" (dict "enabled" false) "jaeger-grpc" (dict "enabled" false) "zipkin" (dict "enabled" false) "metrics" (dict "enabled" false))
+                  "config" $ingestConfig)) }}
+            {{- /* the ingest verifies each issuer's discovery document with the certificate authority pacto-operator-idp-members lists for its cluster, one file per cluster */}}
+            {{- $caFiles := dict }}
+            {{- range $pairs }}{{ $c := .cluster }}{{ with get $issuerCAs $c }}{{ $_ := set $caFiles (printf "%s.crt" $c) (toString .) }}{{ end }}{{ end }}
+            {{- if $caFiles }}
+            {{- $ingest := get $releases "ingest" }}
+            {{- $_ := set $ingest.values "extraVolumes" (list (dict "name" "issuer-ca" "configMap" (dict "name" (printf "%s-issuer-ca" $base)))) }}
+            {{- $_ := set $ingest.values "extraVolumeMounts" (list (dict "name" "issuer-ca" "mountPath" "/etc/pacto/issuer-ca" "readOnly" true)) }}
+            ---
+            apiVersion: v1
+            kind: ConfigMap
+            metadata:
+              name: {{ $base }}-issuer-ca
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: issuer-ca
+                gotemplating.fn.crossplane.io/ready: "True"
+            data: {{ toJson $caFiles }}
+            {{- end }}
+            {{- /* each chart by its mirror, version and digest (catalog/starter/charts.yaml) */}}
+            {{- $charts := dict
+                  "grafana" "oci://ghcr.io/trianalab/pacto/catalog/charts/grafana:15.1.0@sha256:28001433c4f9d1811f68a1225b3491556ad4362ce9249406c96903e1767ecfde"
+                  "loki" "oci://ghcr.io/trianalab/pacto/catalog/charts/loki:7.7.0@sha256:8d708161a019689e331fd04769e2b4232d01fbb7f627551bd63d6b89438a3aba"
+                  "tempo" "oci://ghcr.io/trianalab/pacto/catalog/charts/tempo:3.2.2@sha256:3c22e16e3086d8ed07d771633547df9d43fa662a91e64f06869ce32dbe66f019"
+                  "mimir-distributed" "oci://ghcr.io/trianalab/pacto/catalog/charts/mimir-distributed:6.2.3@sha256:a6cb13e01e34357e1846e62d0388f2c47ded1b061f4526655903a6e0028d357b"
+                  "opentelemetry-collector" "oci://ghcr.io/trianalab/pacto/catalog/charts/opentelemetry-collector:0.185.0@sha256:a8bf79ad82d495556b6872dba5c7d8b5f3b390984b996c8b4d01b1326c097f46" }}
+            {{- range $key := list "grafana" "loki" "tempo" "mimir" "ingest" }}
+            {{- $r := get $releases $key }}
+            {{- $ready := "False" }}
+            {{- with index $observed $key }}
+            {{- if eq (getResourceCondition "Ready" .).Status "True" }}{{ $ready = "True" }}{{ end }}
+            {{- end }}
+            ---
+            apiVersion: helm.m.crossplane.io/v1beta1
+            kind: Release
+            metadata:
+              name: {{ $base }}-{{ $key }}
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: {{ $key }}
+                gotemplating.fn.crossplane.io/ready: {{ $ready | quote }}
+            spec:
+              forProvider:
+                chart: {url: {{ get $charts $r.chart | quote }}}
+                namespace: {{ $ns }}
+                skipCreateNamespace: true
+                skipCRDs: true
+                values: {{ toJson $r.values }}
+            {{- end }}
+            {{- range $serves := list (dict "name" "otlp" "port" 4317 "chart" "opentelemetry-collector" "release" "ingest") (dict "name" "ui" "port" 3000 "chart" "grafana" "release" "grafana") }}
+            {{- /* the labelling contract plus the claim and the served name, which a part route selects its backend by */}}
+            {{- $pactoLabels := merge (dict "pacto.trianalab.io/claim" $name "pacto.trianalab.io/serves" $serves.name) $pactoLabels }}
+            ---
+            apiVersion: v1
+            kind: Service
+            metadata:
+              name: {{ $name }}-{{ $serves.name }}
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: serves-{{ $serves.name }}
+                gotemplating.fn.crossplane.io/ready: "True"
+            spec:
+              selector: {app.kubernetes.io/name: {{ $serves.chart }}, app.kubernetes.io/instance: {{ $base }}-{{ $serves.release }}}
+              ports:
+                - {name: {{ $serves.name }}, port: {{ $serves.port }}, targetPort: {{ $serves.port }}, protocol: TCP{{ if eq $serves.name "otlp" }}, appProtocol: grpc{{ end }}}
+            {{- end }}
+            {{- /* default deny for the stack's pods; the gateway's pods reach the ingest and Grafana, the ingest, Grafana and the stack itself reach Loki, Tempo and Mimir */}}
+            {{- $stack := list }}
+            {{- range $key := list "grafana" "loki" "tempo" "mimir" "ingest" }}{{ $stack = append $stack (printf "%s-%s" $base $key) }}{{ end }}
+            {{- $gateway := dict "namespaceSelector" (dict "matchLabels" (dict "kubernetes.io/metadata.name" "envoy-gateway-system")) "podSelector" (dict "matchLabels" (dict "app.kubernetes.io/name" "envoy")) }}
+            {{- $policies := list
+                  (dict "name" "deny" "pods" $stack "from" (list))
+                  (dict "name" "ingest" "pods" (list (printf "%s-ingest" $base)) "from" (list $gateway) "port" 4317)
+                  (dict "name" "ui" "pods" (list (printf "%s-grafana" $base)) "from" (list $gateway) "port" 3000)
+                  (dict "name" "backends" "pods" (list (printf "%s-loki" $base) (printf "%s-tempo" $base) (printf "%s-mimir" $base))
+                    "from" (list (dict "podSelector" (dict "matchExpressions" (list (dict "key" "app.kubernetes.io/instance" "operator" "In" "values" $stack)))))) }}
+            {{- range $p := $policies }}
+            ---
+            apiVersion: networking.k8s.io/v1
+            kind: NetworkPolicy
+            metadata:
+              name: {{ $base }}-{{ $p.name }}
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: policy-{{ $p.name }}
+                gotemplating.fn.crossplane.io/ready: "True"
+            spec:
+              podSelector: {matchExpressions: [{key: app.kubernetes.io/instance, operator: In, values: {{ toJson $p.pods }}}]}
+              policyTypes: [Ingress]
+              {{- /* no ingress rule denies every inbound connection; the API server drops an empty list, which would otherwise differ on every reconcile */}}
+              {{- with $p.from }}
+              ingress:
+                - from: {{ toJson . }}
+                  {{- with $p.port }}
+                  ports: [{port: {{ . }}, protocol: TCP}]
+                  {{- end }}
+              {{- end }}
+            {{- end }}
+            ---
+            apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
+            kind: ClaimConditions
+            conditions:
+              - {type: Composed, status: "True", reason: Composed}
+              {{- if $unknownClusters }}
+              - {type: IngestTrusted, status: "False", reason: IssuerUnknown, message: {{ printf "no issuer is listed for cluster %s in pacto-operator-idp-members: collectors placed there are not admitted until the operator lists it" (join ", " $unknownClusters) | quote }}}
+              {{- else }}
+              - {type: IngestTrusted, status: "True", reason: IssuersListed}
+              {{- end }}
+            ---
+            apiVersion: catalog.pacto.trianalab.io/v1
+            kind: LGTM
+            status:
+              endpoints:
+                otlp: {{ printf "https://%s:443" $ingestHost | quote }}
+                ui: {{ $uiURL | quote }}
+            {{- end }}

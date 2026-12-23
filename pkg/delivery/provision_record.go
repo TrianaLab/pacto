@@ -13,6 +13,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/predicate"
 	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/schemax"
 )
 
 // PredicateProvisionIntent is a signed provision intent: the resource changes
@@ -42,6 +43,12 @@ type ProvisionIntentChange struct {
 	// offering gives its keys to the workload. The adapter reports it so the
 	// fleet can read whether the workload references it.
 	ConnectionSecret string `json:"connectionSecret,omitempty"`
+	// Status is the XR status path, by core status path, of each status
+	// value the adapter reports once Ready: the paths the offering's
+	// interface declares in outputs.status, through the binding's
+	// projection, never one its core marks secret. A use's x-pacto-fills
+	// reads them from the signed report.
+	Status map[string]string `json:"status,omitempty"`
 }
 
 // ProvisionIntent is delivery.pacto.trianalab.io/provision-intent/v1: the
@@ -178,7 +185,7 @@ func ProvisionIntentOf(cluster string, svc ServiceRef, op OperationObject, to Re
 	if got := ProvisionPlanDigest(plan.Changes); got != op.Spec.Params.PlanDigest {
 		return ProvisionIntent{}, fmt.Errorf("the changes of %s (%s) are not the ones it was approved for (%s)", op.Metadata.Name, short(got), short(op.Spec.Params.PlanDigest))
 	}
-	reqs, unknown := provisionRequests(to, plan.Environment)
+	reqs, unknown := stageRequests(to, svc, plan.Environment)
 	p := ProvisionIntent{Cluster: cluster, Stage: op.Spec.Stage, Namespace: op.Metadata.Namespace, Environment: plan.Environment,
 		Service: svc, Revision: cmp.Or(op.Spec.Params.To, to.ContractRef, plan.Revision), PlanDigest: op.Spec.Params.PlanDigest, Operation: op.Metadata.Name, At: op.Status.Times.Finished}
 	for _, c := range plan.Changes {
@@ -194,9 +201,10 @@ func ProvisionIntentOf(cluster string, svc ServiceRef, op OperationObject, to Re
 			if err := rendersAsPlanned(r, c); err != nil {
 				return ProvisionIntent{}, fmt.Errorf("%s %w: %s", short(p.Revision), err, strings.Join(unknown, "; "))
 			}
-			ic.Values = r.values
+			ic.Values = withTrust(withFilled(r.values, c.Filled), r.serves, c.Trust)
 			ic.Creates, ic.ServiceAccount = intentOutputs(r.binding, serviceAccount)
-			if conn := connectionOf(r.binding, ResourceName(svc.Domain, svc.Name, c.Configuration, plan.Environment), c.Configuration); conn != nil {
+			ic.Status = r.status
+			if conn := connectionOf(r.binding, ResourceName(svc.Domain, svc.Name, c.Configuration, plan.Environment), c.Configuration, nil); conn != nil {
 				ic.ConnectionSecret = conn.Secret
 			}
 		}
@@ -236,6 +244,33 @@ func intentOutputs(b *producer.Binding, serviceAccount string) (creates []string
 		sa = serviceAccount
 	}
 	return creates, sa
+}
+
+// intentStatus is the XR status path each status path the interface ci
+// declares is read from: the binding b's projection, else the path itself.
+// A path the core schema doc marks secret (schemax.SensitivePaths), or one
+// under such a path, is left out. Nil when ci is nil or declares none.
+func intentStatus(ci *contract.CanonicalInterface, b *producer.Binding, doc any) map[string]string {
+	if ci == nil {
+		return nil
+	}
+	root, _ := doc.(map[string]any)
+	secret := schemax.SensitivePaths(root)
+	var out map[string]string
+	for _, s := range ci.Outputs.Status {
+		if slices.ContainsFunc(secret, func(p string) bool { return s.Path == p || strings.HasPrefix(s.Path, p+".") }) {
+			continue
+		}
+		if out == nil {
+			out = map[string]string{}
+		}
+		at := s.Path
+		if b != nil {
+			at = cmp.Or(b.Outputs.Status[s.Path], s.Path)
+		}
+		out[s.Path] = at
+	}
+	return out
 }
 
 // ProvisionIntentStatement is an in-toto Statement v1 carrying a provision

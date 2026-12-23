@@ -56,6 +56,11 @@ platform accepts the offering:
   id and installation key the member Pacto inside the produced cluster
   publishes in its `pacto-operator-detected` ConfigMap; the composition
   reads them from there.
+- Its status may also carry `cluster.issuerCA`, the PEM certificate authority
+  the issuer serves its discovery document with. The operator lists it by cluster uid in
+  `pacto-operator-idp-members` (key `issuerCAs`), so a stack's ingest
+  verifies collector tokens from that environment. An issuer a public CA
+  signs needs none.
 - Its Composition composes the Secret `<environment>-kubeconfig` with the
   key `kubeconfig`. A v2 XRD lists no `connectionSecretKeys`, so it names
   the key in the annotation `pacto.trianalab.io/connection-secret-keys`.

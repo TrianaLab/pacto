@@ -46,6 +46,23 @@ func TestKernelCloudPolicyFromOfferings(t *testing.T) {
 	}
 }
 
+// TestKernelCloudPolicyAllowedAccounts: an offering that allows other
+// cloud accounts only adds nothing to the policy and is named as excluded
+// (builder round 10 B7); one that allows the identity's account adds its
+// actions.
+func TestKernelCloudPolicyAllowedAccounts(t *testing.T) {
+	other := bindingOffering("pg", awsRepo+"@sha256:old", rdsCreates+"allowedAccounts: ['222222222222']\n")
+	cp, err := NewKernel(Options{Registry: policyRegistry(other)}).CloudPolicy(t.Context(), awsOld, "hub")
+	if err != nil || strings.Contains(string(cp.Policy), "rds:CreateDBInstance") || len(cp.Excluded) != 1 || cp.Excluded[0] != "pg" {
+		t.Fatalf("%+v %v", cp, err)
+	}
+	mine := bindingOffering("pg", awsRepo+"@sha256:old", rdsCreates+"allowedAccounts: ['111111111111']\n")
+	cp, err = NewKernel(Options{Registry: policyRegistry(mine)}).CloudPolicy(t.Context(), awsOld, "hub")
+	if err != nil || !strings.Contains(string(cp.Policy), "rds:CreateDBInstance") || cp.Excluded != nil {
+		t.Fatalf("%+v %v", cp, err)
+	}
+}
+
 func TestKernelCloudPolicyUnknown(t *testing.T) {
 	broken := bindingOffering("pg", awsRepo+"@sha256:old", "rendersOn: nowhere\n")
 	for want, reg := range map[string]Resolver{

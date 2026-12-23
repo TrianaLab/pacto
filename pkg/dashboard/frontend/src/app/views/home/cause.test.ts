@@ -1,12 +1,38 @@
 // The cause of a finding (#600 M15o): its words, its family and the evidence a dependency family draws with versions.
 import { describe, it, expect } from 'vitest';
-import { causeOf, refName, sentenceOf, worstFirst, FAMILY } from './cause.ts';
+import { causeOf, fixHref, refName, sentenceOf, worstFirst, distinctFindings, FAMILY } from './cause.ts';
 
 const ent = { key: 'service:billing', kind: 'service', label: 'billing', href: '' } as never;
 const succ = { severity: 'error', category: 'lifecycle', code: 'SUCCESSOR_OUT_OF_RANGE', label: 'billing uses postgresql', summary: "Its range excludes the provider's successor", reason: 'billing accepts postgresql ^16.0.0, which excludes its successor 17.0.0', nextStep: 'Widen the range', nextAction: { verb: 'edit-contract', cli: 'pacto ci' }, service: 'billing', entity: ent, source: 'pacto' } as never;
 const edge = (over = {}) => ({ from: { label: 'billing' }, to: { label: 'postgresql' }, relation: 'dependency', declaredClaims: { items: [{ compatibility: '^16.0.0', rangeStatus: 'unknown' }] }, providerLifecycle: { deprecated: '2026-11-01', sunset: '2027-06-30', successor: 'oci://ghcr.io/x/postgresql:17.0.0' }, ...over }) as never;
 
 describe('causeOf', () => {
+  it('draws the same finding on two resources once, counting them (cold test 3, C9)', () => {
+    const a = { summary: 'Workload does not read its connection Secret', label: 'pay: cache' }, b = { summary: 'Workload does not read its connection Secret', label: 'pay: db' }, c = { summary: 'Other', label: 'x' };
+    expect(distinctFindings([a, b, c] as never).map((x) => [x.i, x.n])).toEqual([[0, 2], [2, 1]]);
+  });
+
+  // cold test 3, C9: a provisioning finding reads as a plain sentence and one fix, never the provider's own words or a timestamp
+  // the words come from the API: pkg/finding's catalog sets reason and nextStep (TestProvisioningCaseWords)
+  it('says the catalog sentence and fix the API sends, and opens the service builder for a contract edit', () => {
+    const it0 = { severity: 'warning', category: 'provisioning', code: 'PROVISIONING_NONCONFORMANT', service: 'pay', label: 'pay: cache in default is Ready', summary: 'Workload does not read its connection Secret', reason: 'The resource is ready, and no workload of pay reads its connection Secret yet: the version that runs does not use it.', nextStep: 'Deliver the version of pay that uses the resource, or map the keys of its Secret in the service builder.', nextAction: { verb: 'edit-contract', cli: 'pacto ci' } } as never;
+    const c = causeOf(it0, []);
+    expect(c.sentence).toMatch(/no workload of pay reads its connection Secret/);
+    expect(c.sentence).not.toMatch(/2026-/);
+    expect(c.next).toMatch(/^Deliver /);
+    expect(c.fixTo).toBe('#/services/pay?edit=1');
+  });
+
+  // cold test 11 B2: an invalid contract's Why names the field in the validator's words, and Fix opens that block's field
+  it('opens the block and field an invalid contract\'s first error is about', () => {
+    const it0 = { severity: 'error', category: 'invalid', code: 'INVALID_CONTRACT', service: 'pay', label: 'pay 1.10.0', summary: 'Revision contract is invalid',
+      reason: 'the contract pay 1.10.0 is not valid at environments[0].file: environment prod: http-route-gw-api.host is contract-tier', field: 'http-route-gw-api.host', nextAction: { verb: 'edit-contract', cli: 'pacto ci' } } as never;
+    const c = causeOf(it0, []);
+    expect(c.sentence).toContain('http-route-gw-api.host');
+    expect(c.fixTo).toBe('#/services/pay?edit=1&focus=http-route-gw-api&field=host');
+    expect(fixHref('pay', 'db')).toBe('#/services/pay?edit=1&focus=db');
+  });
+
   it('says the cause in words and keeps the code as secondary text', () => {
     const c = causeOf(succ, []);
     expect(c.sentence, 'a sentence that opens on a service name keeps its case').toBe('billing accepts postgresql ^16.0.0, which excludes its successor 17.0.0.');
@@ -66,5 +92,25 @@ describe('causeOf', () => {
     expect(c.facts).toContainEqual(['Advisory', 'CVE-1, high']);
     const many = causeOf({ ...(it as object), advisory: { ...(it as { advisory: object }).advisory, open: 4 } } as never, []);
     expect(many.facts).toContainEqual(['Advisory', 'CVE-1, high, the worst of 4 open']);
+  });
+});
+
+// V16 (RC21): who is asked to fix a finding is one sentence, never 'the 2 owners claim it team'; the drill's next step
+// never links back to the page it is on
+import { askedToFix } from '../../kit/kit.ts';
+import { readFileSync } from 'node:fs';
+describe('V16: owner and next step of a cause', () => {
+  it('names a team, owners who disagree, contacts only or nobody, in words', () => {
+    expect(askedToFix('payments')).toBe('The payments team is asked to fix it.');
+    expect(askedToFix('2 owners claim it')).not.toMatch(/owners claim it team/);
+    expect(askedToFix('2 owners claim it')).toContain('2 teams claim it');
+    expect(askedToFix('declared by contacts only')).toContain('Only contacts');
+    expect(askedToFix('')).toContain('names no owner');
+  });
+  it('every surface says it with askedToFix and the next step is no self-link', () => {
+    for (const f of ['src/app/views/home/DrillCause.svelte', 'src/app/data/attention.svelte.ts']) expect(readFileSync(f, 'utf8'), f).toContain('askedToFix(');
+    const d = readFileSync('src/app/views/home/DrillCause.svelte', 'utf8');
+    expect(d).not.toMatch(/team will be asked/);
+    expect(d).not.toMatch(/'unknown'\}\{#if f0\.at\}/);
   });
 });

@@ -2,7 +2,7 @@
 // (#600 M12b; use-cases.yaml UC-PROMOTE, UC-APPROVE, UC-UNDO, UC-BREAK-GLASS, UC-DAY2-OP, UC-AUTONOMY, UC-GITOPS-GATE,
 // UC-REFUSALS, UC-PUBLISH).
 import { type Page } from '@playwright/test';
-import { test, expect, open, view, title, api, known, draws, pagesIfLong, unknownEntity, settled, inMore, nodeAt, LIVE } from './lib';
+import { test, expect, open, view, title, api, known, draws, pagesIfLong, unknownEntity, settled, inMore, nodeAt, LIVE, acceptGates } from './lib';
 // unfoldGates opens the first step marker that folds the gates named like name (a step with many gates folds them so
 // none overlap, one fold open at a time; a closed fold hides them from the accessibility tree)
 const unfoldGates = async (page: Page, name: RegExp = /^Gate into /) => {
@@ -45,8 +45,14 @@ test.describe('UC-PROMOTE', () => {
     await expect(view(page).locator('#mq-h')).toContainText('To decide');
     await expect(view(page).getByRole('button', { name: /^Showing: / }), 'Now follows the Showing filter, your team first').toContainText('(your team)');
     await expect(view(page).getByText(/^(dev|test|staging)$/).first()).toBeVisible();
-    const act = view(page).locator('[data-act]').first();
-    await expect(act, 'Delivery offers an action a person can take').toBeVisible();
+    // cold test 8: a step's checks read one total, the split only in words (never "6 +1")
+    const marks = view(page).locator('summary[data-checks]');
+    await expect(marks.first(), 'a step shows its checks').toBeVisible();
+    expect((await marks.evaluateAll((S) => S.map((e) => e.getAttribute('data-checks') ?? ''))).filter((t) => !/^\d+$/.test(t)), 'a step reads one check total').toEqual([]);
+    // a decision is made on its own page (flow audit C2, D7): To decide opens it, and its header holds the act
+    await view(page).locator('#todo-rail [data-mq-review]').first().click();
+    const act = view(page).locator('.ph [data-act]').first();
+    await expect(act, 'the decision offers an action a person can take').toBeVisible();
     await act.click();
     await expect(dialog(page)).toBeVisible();
     await expect(dialog(page), 'the confirm shows the plan').toContainText(/plan|will|step|promot|approv|reject/i);
@@ -57,7 +63,7 @@ test.describe('UC-PROMOTE', () => {
     await expect(view(page).getByRole('button', { name: /^Gate into \S+: readiness \d+(–\d+)?$/ }).first(), 'Gate into <env>: readiness #').toBeVisible();
   });
   test('[UC-PROMOTE] edge: planning a promotion into an unknown environment or without a namespace is refused', async ({ page }) => {
-    await open(page, '#/delivery/stages');
+    await open(page, '#/delivery');
     const noNs = await api(page, 'POST', '/api/delivery/plan', { type: 'promote', service: 'payments-service', to: 'prod-us' });
     expect(noNs.status, JSON.stringify(noNs.body).slice(0, 200)).toBeGreaterThanOrEqual(400);
     const unknown = await api(page, 'POST', '/api/delivery/plan', { namespace: NS, type: 'promote', service: 'payments-service', stage: 'no-such-stage-e2e', to: 'no-such-env-e2e' });
@@ -82,8 +88,9 @@ test.describe('UC-APPROVE', () => {
 
 test.describe('UC-UNDO', () => {
   test('[UC-UNDO] happy: the undo plan of a recent operation reads and the roll-back operation explains itself', async ({ page }) => {
-    await open(page, '#/services/legacy-billing');
-    const rb = view(page).getByRole('button', { name: 'Roll back' }).first();
+    // Roll back shows only where the Stage offers an undo (flow audit B5)
+    await open(page, '#/stages/settlement-reports/prod');
+    const rb = view(page).locator('[data-op^="rollback|"]');
     await expect(rb).toBeVisible();
     await rb.click();
     await expect(dialog(page)).toContainText(/back to the version that ran before/);
@@ -100,15 +107,14 @@ test.describe('UC-UNDO', () => {
 
 test.describe('UC-BREAK-GLASS', () => {
   test('[UC-BREAK-GLASS] happy: break-glass is a governed operation with a reason, a person and auto-revoke', async ({ page }) => {
-    await open(page, '#/services/legacy-billing');
-    const bg = view(page).getByRole('button', { name: /Emergency access/ }).first();
-    await expect(bg, 'the service offers break-glass').toBeVisible();
-    await bg.click();
+    // operations live on a declared service's Stage (flow audit B5); Emergency access sits under its More
+    await open(page, '#/stages/payments-service/prod');
+    await inMore(page, '[data-op-open="break-glass"]');
     await expect(dialog(page)).toContainText(/approv/i);
     await expect(field(page, 'Reason'), 'break-glass asks for its reason').toBeVisible();
     await expect(field(page, 'For'), 'break-glass is time-boxed').toBeVisible();
-    await dialog(page).getByRole('button', { name: /^(Send for approval|Request approval|Confirm)$/ }).click();
-    await expect(dialog(page).locator('.ferr').filter({ hasText: 'reason' }), 'no reason, no break-glass').toContainText('ParameterRequired');
+    await dialog(page).getByRole('button', { name: /^Send for approval$/ }).click();
+    await expect(dialog(page).locator('.ferr[data-code="ParameterRequired"]').filter({ hasText: 'reason' }), 'no reason, no break-glass, said in words').toHaveCount(1);
     await expect(dialog(page).locator('pre.code')).toContainText('--type delivery.pacto.trianalab.io/break-glass');
   });
   test('[UC-BREAK-GLASS] edge: break-glass without a reason is refused', async ({ page }) => {
@@ -121,30 +127,31 @@ test.describe('UC-BREAK-GLASS', () => {
 
 test.describe('UC-DAY2-OP', () => {
   test('[UC-DAY2-OP] happy: each day-2 operation opens its governed dialog', async ({ page }) => {
-    await open(page, '#/services/legacy-billing');
-    for (const op of ['Restart', 'Scale', 'Rotate secret', 'Freeze', 'Unfreeze']) {
-      await view(page).getByRole('button', { name: op, exact: true }).first().click();
-      await expect(dialog(page), `${op} opens its dialog`).toContainText(op);
-      await page.keyboard.press('Escape');
-      await expect(dialog(page)).toHaveCount(0);
+    // each Stage offers what fits its state (flow audit B5): Freeze on one that runs, Unfreeze on a frozen one
+    for (const [hash, ops] of [['#/stages/payments-service/prod', ['Restart', 'Scale', 'Rotate secret', 'Freeze']], ['#/stages/settlement-reports/prod', ['Unfreeze']]] as const) {
+      await open(page, hash);
+      for (const op of ops) {
+        await view(page).getByRole('button', { name: op, exact: true }).first().click();
+        await expect(dialog(page), `${op} opens its dialog`).toContainText(op);
+        await page.keyboard.press('Escape');
+        await expect(dialog(page)).toHaveCount(0);
+      }
     }
   });
   test('[UC-DAY2-OP] edge: scale asks for replicas, a revert time and a reason; pause plans on the Stage', async ({ page }) => {
-    await open(page, '#/services/legacy-billing');
+    await open(page, '#/stages/payments-service/prod');
     await view(page).getByRole('button', { name: 'Scale', exact: true }).first().click();
     for (const f of ['Replicas', 'Reverts after', 'Reason']) await expect(field(page, f), `Scale asks for ${f}`).toBeVisible();
     await page.keyboard.press('Escape');
-    await view(page).getByRole('button', { name: 'Restore', exact: true }).first().click();
-    for (const f of ['Snapshot', 'Point in time']) await expect(field(page, f), `Restore asks for ${f}`).toBeVisible();
-    await page.keyboard.press('Escape');
-    // an inferred service has no Stage: Freeze says so, and planning is refused at the Stage with a code
-    await view(page).getByRole('button', { name: 'Freeze', exact: true }).first().click();
-    await expect(dialog(page)).toContainText(/no Stage of legacy-billing/);
-    await dialog(page).getByRole('button', { name: /^(Request approval|Confirm)$/ }).click();
-    await expect(dialog(page), 'nothing is planned without a Stage').toContainText(/ParameterRequired Pacto plans the operation on a Stage/);
+    // a restore is an action on a backed-up data box, from that box's page: a Stage lists none (#452 Lane M)
+    await expect(view(page).getByRole('button', { name: /^(Restore|Back up now)$/ }), 'no restore or backup on a Stage').toHaveCount(0);
+    // an inferred service has no Stage: it says there is nothing to operate and offers no operation (flow audit B5)
+    await open(page, '#/services/legacy-billing');
+    await expect(view(page).locator('[data-ops-none]')).toContainText('Pacto sees no Stage of legacy-billing');
+    await expect(view(page).locator('[data-op]'), 'no operation on an undeclared service').toHaveCount(0);
   });
   test('[UC-DAY2-OP] edge: Restart plans a governed operation instead of pretending, and an unknown type runs nothing', async ({ page }) => {
-    await open(page, '#/services/legacy-billing');
+    await open(page, '#/stages/payments-service/prod');
     await view(page).getByRole('button', { name: 'Restart', exact: true }).first().click();
     await expect(dialog(page), 'Restart plans a governed operation (plan, impact, who may run it, confirm)').toContainText('delivery.pacto.trianalab.io/restart', { timeout: 3000 });
     const r = await api(page, 'POST', '/api/delivery/operations', { namespace: NS, type: 'no-such-type-e2e', service: 'legacy-billing' });
@@ -154,13 +161,17 @@ test.describe('UC-DAY2-OP', () => {
 
 test.describe('UC-AUTONOMY', () => {
   test('[UC-AUTONOMY] happy: autonomy and trust read per ladder step', async ({ page }) => {
-    await open(page, '#/delivery/autonomy');
+    await open(page, '#/delivery');
     await expect(view(page).locator('#lm-h')).toContainText('Ladders');
     const a = await api(page, 'GET', '/api/delivery/autonomy');
     expect(a.status).toBe(200);
+    // a change's card says how its Stage promotes in words (cold test 11), never "On its own"
+    await page.locator('.mt-map button.tk.tk-held').first().click();
+    await expect(dialog(page).getByRole('heading', { name: 'Promotes automatically' }), 'the card names how the Stage promotes').toBeVisible();
+    await expect(dialog(page)).not.toContainText('On its own');
   });
   test('[UC-AUTONOMY] edge: trust for an unknown namespace answers empty or refused, never invented', async ({ page }) => {
-    await open(page, '#/delivery/autonomy');
+    await open(page, '#/delivery');
     const r = await api(page, 'GET', '/api/delivery/trust?namespace=no-such-ns-e2e');
     expect(r.status === 200 ? JSON.stringify(r.body) : 'refused').not.toMatch(/no-such-ns-e2e.*approved/);
   });
@@ -243,7 +254,9 @@ test.describe('UC-APPROVE rebuilt', () => {
     const order = ['mq-h', 'lm-h', 'nw-h', 'nm-h'];
     expect(ids, 'To decide beside the ladders, then Waiting and Moving now').toEqual(order.filter((i) => ids.includes(i)));
     expect(ids[0]).toBe('mq-h');
-    await expect(view(page).locator('#todo-rail .mq-i').first().locator('[data-act]')).toHaveText(['Reject', 'Approve']);
+    // a decision is made on its own page (flow audit C2, D7): each row offers Review, a link to it
+    await expect(view(page).locator('#todo-rail .mq-i').first().locator('[data-mq-review]')).toHaveText('Review');
+    await expect(view(page).locator('#todo-rail [data-act]')).toHaveCount(0);
     await expect(view(page).locator('#todo-rail .ap'), 'one Ask an agent, in the header').toHaveCount(1);
     for (const hash of ['#/delivery/history', '#/stages/payments/prod']) {
       await open(page, hash);
@@ -263,13 +276,18 @@ test.describe('UC-APPROVE rebuilt', () => {
       expect(beside ? r.x + r.width <= c.x : r.y + r.height <= c.y, `${width}: the rail ${beside ? 'beside' : 'above'} the ladders`).toBe(true);
     }
   });
-  test('[UC-APPROVE] happy: Approve from a Delivery row takes 2 clicks, Undo takes 1', async ({ page }) => {
+  test('[UC-APPROVE] happy: Approve from a Delivery row takes 3 clicks through its decision page, Undo takes 1 (flow audit C2)', async ({ page }) => {
     await open(page, '#/delivery');
     const row = view(page).locator('#todo-rail .mq-i').first();
     const key = (await row.getAttribute('data-att'))!;
-    await row.locator('[data-act^="approve:"]').click(); // 1
-    await dialog(page).locator('.btn.primary').click(); // 2
-    await expect(page.locator('#toast')).toContainText(/Approved by .+, starting in \d+ s/);
+    await row.locator('[data-mq-review]').click(); // 1
+    await expect(page).toHaveURL(/#\/delivery\/decisions\//);
+    await view(page).locator('.ph [data-act^="approve:"]').click(); // 2
+    await acceptGates(dialog(page));
+    await dialog(page).locator('.btn.primary').click(); // 3
+    await expect(page.locator('#toast')).toContainText(/Approved by [^.]+\. Takes effect in \d+ s, even if you leave/);
+    await expect(view(page), 'where it is now follows the decision inside the Undo window (flow audit C13)').toContainText(/(once|sends when) the Undo window closes/);
+    await page.evaluate(() => { location.hash = '#/delivery'; }); await settled(page);
     await expect(view(page).locator(`#todo-rail [data-att="${key}"]`), 'it leaves To decide at once').toHaveCount(0);
     await page.locator('[data-undo]').click(); // 1
     await expect(view(page).locator(`#todo-rail [data-att="${key}"]`), 'Undo puts it back').toHaveCount(1);
@@ -287,23 +305,25 @@ test.describe('UC-APPROVE rebuilt', () => {
     const safe = view(page).locator('#st-auto .segb', { hasText: 'Safe changes go on their own' }).first();
     test.skip(await safe.getAttribute('aria-pressed') === 'true', 'already safe changes on their own');
     await safe.click(); // 2
-    await expect(dialog(page)).toContainText(/on its own for non-breaking changes/);
+    await expect(dialog(page)).toContainText(/non-breaking changes on its own/);
+    await acceptGates(dialog(page));
     await dialog(page).locator('.btn.primary').click(); // 3
     await expect(page.locator('#toast')).toBeVisible();
   });
   test('[UC-DAY2-OP] edge: the Stage offers Freeze or Unfreeze, never both, and Emergency access under More', async ({ page }) => {
     for (const hash of ['#/stages/payments-service/prod', '#/stages/settlement-reports/prod']) {
       await open(page, hash);
-      const fr = view(page).locator('[data-op^="pause|"]'), un = view(page).locator('[data-op^="resume|"]');
-      await expect(fr).toHaveText('Freeze');
-      expect([await fr.isEnabled(), await un.isEnabled()].filter(Boolean), `${hash}: exactly one of Freeze and Unfreeze`).toHaveLength(1);
+      // only the operation that fits the Stage's state is drawn (flow audit B5): exactly one of Freeze and Unfreeze
+      await expect(view(page).locator('[data-op^="pause|"], [data-op^="resume|"]'), `${hash}: exactly one of Freeze and Unfreeze`).toHaveCount(1);
+      for (const id of ['restore', 'backup']) await expect(view(page).locator(`[data-op^="${id}|"]`), `${hash}: ${id} lives on a data box only`).toHaveCount(0);
+      await expect(view(page).locator('[data-op-open="rollback"]'), `${hash}: Roll back lives once, in the row`).toHaveCount(0);
       await expect(view(page).locator('[data-op^="break-glass|"]')).toHaveCount(0);
       await inMore(page, '[data-op-open="break-glass"]');
       await expect(dialog(page).locator('.btn.primary')).toHaveText('Send for approval');
       await dialog(page).locator('[data-dclose]').last().click();
     }
   });
-  // J1: Home -> node -> Open payments-service -> Review the decision -> Approve -> confirm -> See in Audit log, 6 clicks or
+  // J1: Home -> node -> Open payments-service -> Approve <version> into <environment> -> confirm -> See in Audit log, 6 clicks or
   // fewer; then the service reads Rolling out to prod and no longer asks, Home reads one fewer, To decide one fewer and the
   // Stage's history names it
   test('[UC-APPROVE] happy: J1, approving payments-service 2.2.0 into prod from Home takes 6 clicks and reads everywhere', async ({ page }) => {
@@ -313,28 +333,27 @@ test.describe('UC-APPROVE rebuilt', () => {
     const decide0 = +(await view(page).locator('#mq-n').innerText());
     await open(page, '#/');
     const home0 = +(await page.locator('#home-n').innerText());
+    await page.locator('#mapwrap .graph').scrollIntoViewIfNeeded(); // the drawing sits under the list and the key figures
     const at = await nodeAt(page, 'payments-service');
     await page.mouse.click(at.x, at.y); // 1
     await view(page).getByRole('link', { name: 'Open payments-service' }).first().click(); // 2
-    await view(page).getByRole('link', { name: 'Review the decision' }).click(); // 3
-    await expect(title(page)).toHaveText('payments-service 2.2.0 to prod');
-    await expect(view(page)).toContainText('Waiting for you because prod needs a person from team payments-leads to approve.');
-    await view(page).locator('.ph [data-act^="approve:"]').click(); // 4
+    // cold test 15 (r14 M14): the service header's Approve is a button that opens the confirm dialog at once
+    await view(page).getByRole('button', { name: /^Approve .+ into \S+$/ }).click(); // 3
     await expect(dialog(page).locator('[data-check]').first(), 'the confirm step lists the decision\'s gates').toBeVisible();
-    await dialog(page).locator('.btn.primary').click(); // 5
-    await expect(page.locator('#toast')).toContainText(/Approved by .+, starting in \d+ s/);
-    const link = view(page).getByRole('link', { name: 'See in Audit log' });
-    await expect(link).toHaveAttribute('href', /#\/audit\?q=payments-service/);
+    await acceptGates(dialog(page));
+    await dialog(page).locator('.btn.primary').click(); // 4
+    await expect(page.locator('#toast')).toContainText(/Approved by [^.]+\. Takes effect in \d+ s, even if you leave/);
     // the decision is signed when the undo window ends; the demo keeps it in memory, so the rest moves inside the page
     await expect(page.locator('#toast')).toContainText(/Signed( as|:)/, { timeout: 25_000 });
-    await link.click(); // 6
+    // approved from the service's header, the Audit log is one click away in the side bar; the newest record is this one
+    await page.locator('a[data-route="audit"]').click(); // 5
     await expect(view(page).locator('.aud-e').first()).toContainText(/approved payments-service 2\.2\.0[\s\S]*prod/, { timeout: 20_000 });
     const go = async (h: string) => { await page.evaluate((x) => { location.hash = x; }, h); await settled(page); };
     // the approved change verifies in prod for a while (the demo's verify window): the service reads it rolling out
     await go('#/services/payments-service');
     // on a loaded runner the promoter starts the rollout late: the header reads it once it starts (it lasts the verify window)
     await expect(view(page).locator('.ph'), 'the service reads the approved change on its way').toContainText('Rolling out to prod', { timeout: 45_000 });
-    await expect(view(page).getByRole('link', { name: 'Review the decision' })).toHaveCount(0);
+    await expect(view(page).getByRole('link', { name: /^Approve .+ into \S+$/ })).toHaveCount(0);
     await go('#/');
     await expect.poll(async () => +(await page.locator('#home-n').innerText()), { timeout: 20_000 }).toBe(home0 - 1);
     await go('#/delivery');

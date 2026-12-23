@@ -14,7 +14,7 @@
   import Copyable from '../../kit/Copyable.svelte';
   import PagedList from '../../kit/PagedList.svelte';
   import AuditSection from '../../kit/AuditSection.svelte';
-  import { asOfText, fmt, plural, q } from '../../kit/kit.ts';
+  import { asOfText, fmt, plural, q, localTime } from '../../kit/kit.ts';
   import { sourceOf, sourceCode, sourceEditHref, sourceDel } from './ops.ts';
   import type { DelItem } from '../../kit/del.ts';
   import type { readSources } from '../../data/api/ops.ts';
@@ -28,7 +28,7 @@
   const tone = $derived(s?.status === 'available' ? 'ok' : s?.status === 'unavailable' ? 'unknown' : 'warn');
   const read = $derived(s?.lastSuccessfulSync ? asOfText(s.lastSuccessfulSync) : 'never');
   // the fold's summary reads the time of day; the date is in the fold
-  const readAt = $derived(s?.lastSuccessfulSync ? new Date(s.lastSuccessfulSync).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false }) : 'never');
+  const readAt = $derived(s?.lastSuccessfulSync ? localTime(Date.parse(s.lastSuccessfulSync)) : 'never');
   const nsN = $derived(s ? s.namespacesTotal || (s.namespaces ?? []).length : 0);
   const left = $derived<FocusNode[]>(S?.rows.length ? S.rows.map((r) => ({ label: r.name, sub: 'detected system', tone: 'inferred', edge: { label: 'reads', style: 'dash' } })) : [{ label: s?.cluster?.name || s?.ref || s?.kind || id, sub: s?.cluster ? 'cluster' : 'what it reads', tone: 'inferred', edge: { label: 'reads', style: 'dash' } }]);
   // Edit and Disconnect (#600 M13c2): the next version of the source block, or its delete; the kernel refuses one a
@@ -45,7 +45,7 @@
     <Focus spec={{ center: { label: id, sub: s.kind, tone, ent: 'src:' + id }, lt: 'Reads from', rt: 'Feeds', left, right: [{ label: `${fmt(s.revisionCount)} revisions`, sub: 'evidence about them', tone: s.revisionCount ? 'ok' : 'unknown', href: `#/services?ctx=src:${encodeURIComponent(id)}`, edge: { label: 'feeds' } }, ...(s.targetCount ? [{ label: `${fmt(s.targetCount)} targets`, sub: 'where they run', tone: 'ok', edge: { label: 'feeds' } }] : [])] }} />
   </Fig>
   <div class="folds">
-    <Fold id="src-state" open title="State">{#snippet summary()}last successful sync {readAt}{/snippet}<dl class="kvg"><dt>status</dt><dd><Sw status={tone} word={s.status} /></dd><dt>last successful sync</dt><dd>{read}</dd>{#if s.error}<dt>error</dt><dd><span class="mono">{s.error.code}</span> {s.error.message}</dd>{/if}<dt>revisions</dt><dd>{fmt(s.revisionCount)}</dd><dt>targets</dt><dd>{fmt(s.targetCount)}</dd><dt>inferred services</dt><dd>{fmt(s.inferredCount ?? 0)}</dd><dt>advisory</dt><dd>{s.advisory ? 'yes: never makes an answer partial' : 'no'}</dd>{#if s.cautionOnly}<dt>observed edges</dt><dd>from unauthenticated senders: they never corroborate a declared call</dd>{/if}<dt>signer</dt><dd>{#if s.signer}<Copyable full={s.signer} />{:else}none: what it read is unverified{/if}</dd>{#if s.publisher}<dt>publisher</dt><dd>{s.publisher} <span class="more">claimed by the signer</span></dd>{/if}{#if s.ref}<dt>reference</dt><dd><Copyable full={s.ref} /></dd>{/if}</dl></Fold>
+    <Fold id="src-state" open title="State">{#snippet summary()}last successful sync {readAt}{/snippet}<dl class="kvg"><dt>status</dt><dd><Sw status={tone} word={s.status} /></dd><dt>last successful sync</dt><dd>{read}</dd>{#if s.error}<dt>error</dt><dd data-code={s.error.code}>{s.error.message}</dd>{/if}<dt>revisions</dt><dd>{fmt(s.revisionCount)}</dd><dt>targets</dt><dd>{fmt(s.targetCount)}</dd><dt>inferred services</dt><dd>{fmt(s.inferredCount ?? 0)}</dd><dt>advisory</dt><dd>{s.advisory ? 'yes: never makes an answer partial' : 'no'}</dd>{#if s.cautionOnly}<dt>observed edges</dt><dd>from unauthenticated senders: they never corroborate a declared call</dd>{/if}<dt>signer</dt><dd>{#if s.signer}<Copyable full={s.signer} />{:else}none: what it read is unverified{/if}</dd>{#if s.publisher}<dt>publisher</dt><dd>{s.publisher} <span class="more">claimed by the signer</span></dd>{/if}{#if s.ref}<dt>reference</dt><dd><Copyable full={s.ref} /></dd>{/if}</dl></Fold>
     {#if nsN}<Fold id="src-ns" open={anyQ('nsp')} title="Namespaces">{#snippet summary()}{plural(nsN, 'namespace')} read{/snippet}{#if (s.namespaces ?? []).length}<PagedList items={s.namespaces ?? []} key="nsp" per={30} label="namespaces">{#snippet row(n)}<li><span class="k">{n}</span><span></span><span></span><span></span></li>{/snippet}</PagedList>{/if}{#if nsN > (s.namespaces ?? []).length}<p class="more">{plural(nsN - (s.namespaces ?? []).length, 'namespace')} outside your view.</p>{/if}</Fold>{/if}
     <Fold id="src-lim" title="What Pacto cannot see">{#snippet summary()}{lims.length ? plural(lims.length, 'limitation') : 'none'}{/snippet}{#if lims.length}<ul class="rows">{#each lims as l, i (l.code + i)}<li><span class="t1 mono">{l.code}</span><span class="s">{l.message}</span></li>{/each}</ul>{:else if s.status === 'available'}<p class="more">This source reports full coverage.</p>{:else}<p class="more">It reports no limitation, but it is {s.status}: a missing result from it means unknown.</p>{/if}</Fold>
   </div>

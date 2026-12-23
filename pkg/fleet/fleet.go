@@ -342,6 +342,11 @@ func escapeKeyPart(s string) string {
 	return strings.ReplaceAll(s, "/", "%2F")
 }
 
+// KeyText is key as a person reads it, its escaping undone (a registry
+// domain's "/" is %2F in a key): text output prints it, never the key
+// itself, and a name typed back from it still matches (matchEntityName).
+func KeyText(key string) string { return unescapeKeyPart(key) }
+
 // unescapeKeyPart reverses escapeKeyPart. "/" is decoded before "%" so that an
 // escaped literal "%2F" (encoded as "%252F") round-trips correctly.
 func unescapeKeyPart(s string) string {
@@ -1511,15 +1516,20 @@ const (
 	RelationshipDependency = "dependency"
 	RelationshipConfigRef  = "configuration_reference"
 	RelationshipPolicyRef  = "policy_reference"
+	// RelationshipServiceRef is a use: a configuration value at an
+	// x-pacto-service slot (schemax.Slots) naming another service by what
+	// it serves.
+	RelationshipServiceRef = "service_reference"
 )
 
 // ConsumesEdge reports whether rel is a declared, resolved edge through which
 // its source consumes its destination: a dependency or a configuration
-// reference. These are the edges the dependency indexes hold, so graph
+// reference or a service reference (a use). These are the edges the
+// dependency indexes hold, so graph
 // traversal, dependents, hidden counts and impact all count the same consumers.
 func ConsumesEdge(rel Relationship) bool {
 	return rel.Provenance == ProvenanceDeclared && rel.Resolved &&
-		(rel.Type == RelationshipDependency || rel.Type == RelationshipConfigRef)
+		(rel.Type == RelationshipDependency || rel.Type == RelationshipConfigRef || rel.Type == RelationshipServiceRef)
 }
 
 // Relationship is a directed, revision-scoped graph edge. A declared edge
@@ -1548,8 +1558,14 @@ type Relationship struct {
 	Reconciliation string `json:"reconciliation,omitempty"`
 	Required       bool   `json:"required,omitempty"`
 	Compatibility  string `json:"compatibility,omitempty"`
-	Resolved       bool   `json:"resolved"`
-	RequestedRef   string `json:"requestedRef,omitempty"`
+	// Via, on a service reference, is where the consumer sets the use:
+	// "<configuration>.<path>". Cluster is the kube-system UID of the
+	// cluster a target of the consumer running the revision reports, empty
+	// when none reports one.
+	Via          string `json:"via,omitempty" doc:"On a service_reference: where the consumer sets the use, <configuration>.<path>"`
+	Cluster      string `json:"cluster,omitempty" doc:"On a service_reference: the kube-system UID of the cluster a target of the consumer running the revision reports; empty when none reports one"`
+	Resolved     bool   `json:"resolved"`
+	RequestedRef string `json:"requestedRef,omitempty"`
 	// Identity is the identity a declared dependency names: the external
 	// system's, or the SPIFFE ID the provider's workload presents.
 	Identity      string `json:"identity,omitempty"`
@@ -1600,6 +1616,10 @@ type Relationship struct {
 	// hiddenTo is the hidden provider's key, kept off the wire so the declared
 	// count collapses a hidden provider exactly like a visible one.
 	hiddenTo ServiceKey
+	// tried marks an edge of a revision a preview published while its service
+	// has a version of its own (see [triedOnly]): the revision's own page
+	// shows it, the service's dependencies, dependents and uses never do.
+	tried bool
 	// envPairs are the (caller target, callee target) pairs of the raw
 	// observed calls this relationship folds, each end a workload that maps to
 	// exactly one target with an environment; never serialized. A restricted
@@ -1713,6 +1733,9 @@ type ExternalRecord struct {
 	Provider *ExternalProvider `json:"provider,omitempty" doc:"The inferred contract published for it under pacto-inferred; never a service, and a range is never checked against it"`
 	// Claim is the declared contract that claims it (see linkExternalClaims).
 	Claim *ExternalClaim `json:"claim,omitempty" doc:"The declared contract that claims this external system; absent while it is unclaimed"`
+	// Vendor is the contract that names the external system's vendor as its
+	// owner (owner.team external/<identity>; see linkExternalVendors).
+	Vendor *ExternalVendor `json:"vendor,omitempty" doc:"The contract whose owner is this external system's vendor (owner team external/<identity>): the system is run outside the organization, not unclaimed by mistake; absent when no contract names it so. It grants no review right"`
 	// Claimants counts the services that each establish a claim on it when
 	// more than one does: then no claim counts and Claim is absent.
 	Claimants int `json:"claimants,omitempty" doc:"How many services claim it when more than one does: no claim counts until all but one are retracted; absent otherwise"`
@@ -1776,6 +1799,15 @@ type ExternalClaim struct {
 	// ownerless says the claiming service has no verified owner, computed on
 	// the full snapshot so a restricted view keeps it for a hidden claimer.
 	ownerless bool
+}
+
+// ExternalVendor links an external system to the contract that names its
+// vendor as the owner: a revision whose owner team is external/<identity>.
+// It is a link, never a claim: nobody inside the organization reviews a
+// change to the system through it (unified audit round 1, U43).
+type ExternalVendor struct {
+	Owner   string     `json:"owner" doc:"The owner the contract names, external/<identity>"`
+	Service ServiceKey `json:"service,omitempty" doc:"The service whose contract names it; absent when you may not read that service"`
 }
 
 // ExternalProvider is the inferred contract of an external system: the
@@ -2002,6 +2034,9 @@ type FleetSnapshot struct {
 	// dependents, offering consumers and attention never count it. Readers of a
 	// revision's own references read both lists through declaredEdges.
 	templateEdges []Relationship
+	// offeringProviders indexes the offering providers by name while
+	// buildRelationships resolves dependencies; nil outside it.
+	offeringProviders map[string][]ServiceKey
 
 	// catalog is the external catalog the snapshot was built with (see
 	// [FleetSnapshot.ObservedExternal]); nil means the embedded default.
@@ -2176,6 +2211,9 @@ type ProvisioningRecord struct {
 	Composed []string `json:"composed,omitempty" maxItems:"50"`
 	// Objects are the report's native objects, each with one condition.
 	Objects []evidence.ProvisionedObject `json:"objects,omitempty"`
+	// Status are the report's values at the status paths its interface
+	// declares, by core status path: what a use's x-pacto-fills reads.
+	Status map[string]string `json:"status,omitempty"`
 	// cluster is, in a restricted snapshot, the cluster Restrict attributed
 	// the report to from the unrestricted snapshot (see reportCluster).
 	cluster string

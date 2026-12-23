@@ -24,6 +24,12 @@ const (
 // (Composition names) an offering provisions.
 const ClassProperty = "class"
 
+// BackendProperty is the route property a part route's rendered values
+// gain: the claim of the head whose serves[].route names the route, the
+// name it serves and that name's port. A route offering that a serves
+// entry may name declares it.
+const BackendProperty = "backend"
+
 // Tier is node's own tier: TierTunable only when node declares exactly
 // "tunable", TierContract otherwise (absent or unknown values close).
 func Tier(node map[string]any) string {
@@ -110,36 +116,30 @@ const AllowedKeyword = "x-pacto-allowed"
 // The installation lists AllowedKeyword names. A host is allowed when it is
 // an allowed domain or under one; issuers, identity providers and models
 // match exactly. Models is the model classes an environment's installation
-// allows, so a model can be allowed in some environments only.
+// allows, so a model can be allowed in some environments only, and storage
+// locations the backup storage locations it offers.
 const (
 	AllowedDomains           = "domains"
 	AllowedIssuers           = "issuers"
 	AllowedIdentityProviders = "identity-providers"
 	AllowedModels            = "models"
+	AllowedStorageLocations  = "storage-locations"
 )
 
 // AllowedListNames are the installation lists, append-only.
-var AllowedListNames = []string{AllowedDomains, AllowedIssuers, AllowedIdentityProviders, AllowedModels}
+var AllowedListNames = []string{AllowedDomains, AllowedIssuers, AllowedIdentityProviders, AllowedModels, AllowedStorageLocations}
 
 // DependencyKeyword names the offering (a slug) another configuration of
 // the same consumer must provide: the field's value is that
 // configuration's name. JSON Schema validation ignores it.
 const DependencyKeyword = "x-pacto-dependency"
 
-// ServiceKeyword, on the root property gateway (GatewayProperty) of an
-// offering's schema, names the offering another service must provide: the
-// value is that service's name, a reference across services the block
-// kernel resolves and pins by digest in the plan. Only the gateway
-// offering is referenced across services (ServiceOfferings). JSON Schema
-// validation ignores it.
+// ServiceKeyword, on any property of an offering's schema, names what
+// another service must serve (an interface's serves[].name): the value is
+// that service's name, a reference across services the block kernel
+// resolves and pins by digest in the plan. Slots reads it as a use. JSON
+// Schema validation ignores it.
 const ServiceKeyword = "x-pacto-service"
-
-// GatewayProperty is the one property a ServiceKeyword may sit on, so the
-// services that use a gateway are read from values.gateway alone.
-const GatewayProperty = "gateway"
-
-// ServiceOfferings are the offerings a ServiceKeyword may name.
-var ServiceOfferings = []string{"gateway"}
 
 // InterfaceKeyword, on a string property, names the sibling numeric
 // property the port of the consumer's interface the value names fills:
@@ -184,11 +184,11 @@ func Dependency(node map[string]any) (offering string, ok bool) {
 	return offering, k8sname.Label(offering)
 }
 
-// Service is the offering the service node's value names must provide,
-// when it is one of ServiceOfferings.
-func Service(node map[string]any) (offering string, ok bool) {
-	offering, _ = node[ServiceKeyword].(string)
-	return offering, slices.Contains(ServiceOfferings, offering)
+// Service is the name the service node's value names must serve, when
+// node declares one as a string.
+func Service(node map[string]any) (serves string, ok bool) {
+	serves, _ = node[ServiceKeyword].(string)
+	return serves, serves != ""
 }
 
 // Interface is the sibling property the port of the interface node's value
@@ -196,6 +196,24 @@ func Service(node map[string]any) (offering string, ok bool) {
 func Interface(node map[string]any) (sibling string, ok bool) {
 	sibling, _ = node[InterfaceKeyword].(string)
 	return sibling, propertyName.MatchString(sibling)
+}
+
+// InterfaceSiblings are the siblings the root properties of doc closed
+// with x-pacto-interface set the port of: a route's schema names one.
+func InterfaceSiblings(doc any) []string {
+	root, _ := doc.(map[string]any)
+	if d, ok := doc.(Doc); ok {
+		root = d
+	}
+	props, _ := root["properties"].(map[string]any)
+	var out []string
+	for _, node := range props {
+		n, _ := node.(map[string]any)
+		if sibling, ok := Interface(n); ok {
+			out = append(out, sibling)
+		}
+	}
+	return out
 }
 
 // Below is the sibling property node's value must stay below, when it names

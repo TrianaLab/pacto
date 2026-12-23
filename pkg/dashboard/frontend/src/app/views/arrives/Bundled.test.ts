@@ -41,7 +41,8 @@ for (const code of ['OriginUpgradeConflict', 'TemplateFileSensitive']) {
     app = mount(Bundled, { target: document.body, props: { name: 'http-service', gpKey: 'service:http-service' } });
     await settle();
     document.querySelector<HTMLButtonElement>('[data-gpb-rm="postgresql"]')!.click(); await settle();
-    expect(document.querySelector('#gp-bundled .callout.err b.mono, .callout.err b.mono')!.textContent).toBe(code);
+    expect(document.querySelector('[data-refusal]')!.getAttribute('data-code')).toBe(code);
+    expect(document.querySelector('[data-refusal]')!.textContent, 'the code never reads as text (flow audit B6)').not.toContain(code);
     expect(document.querySelector('[data-gpb-pub]')).toBeNull();
   });
 }

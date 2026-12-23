@@ -6,8 +6,10 @@ client Secret's name and key and the CA ConfigMap's; never a secret value. Besid
 chart a member environment installs (platform.member: at this chart's version or
 its digest, over plain HTTP from an insecure registry, with the platform's
 extra values) and the publisher rule a child installation inherits.
-Crossplane's ServiceAccount may get only these two ConfigMaps, the listed CA
-ConfigMaps and the listed client Secrets, by name.
+Crossplane's ServiceAccount may get only these two ConfigMaps, the member
+issuers the operator writes (<fullname>-idp-members, which a stack's ingest
+validates collector tokens against), the listed CA ConfigMaps and the listed
+client Secrets, by name.
 */}}
 {{- if include "pacto-operator.platform" . }}
 {{- $fullname := include "pacto-operator.fullname" . }}
@@ -43,6 +45,8 @@ data:
     {{- $providers | toYaml | nindent 4 }}
   models: |
     {{- $a.models | default list | toYaml | nindent 4 }}
+  storageLocations: |
+    {{- $a.storageLocations | default list | toYaml | nindent 4 }}
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -80,7 +84,7 @@ metadata:
 rules:
   - apiGroups: [""]
     resources: [configmaps]
-    resourceNames: {{ toJson (concat (list (printf "%s-idp-allowed" $fullname) (printf "%s-idp-member" $fullname)) ($cas | uniq)) }}
+    resourceNames: {{ toJson (concat (list (printf "%s-idp-allowed" $fullname) (printf "%s-idp-member" $fullname) (printf "%s-idp-members" $fullname)) ($cas | uniq)) }}
     verbs: [get]
   {{- with $secrets | uniq }}
   - apiGroups: [""]

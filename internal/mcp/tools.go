@@ -11,6 +11,7 @@ import (
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/validation"
 )
@@ -31,7 +32,8 @@ func editTool() *mcpsdk.Tool {
 			"The result lists the changes and warnings, such as an owner that is not a bare team name. " +
 			"Dry run or not, it also carries impact (who the edit affects, from the fleet snapshot, absent when this session has none), " +
 			"chain (the steps that carry the edit to running: publish, then a promote on each Stage, naming a tool only when this session serves it) and executor (who acts on the published revision). " +
-			"Run pacto_impact before publishing.",
+			block.RuleImpact + " " + block.RuleBackup + " " +
+			"Read an offering's parameters with pacto_block_get detail input_schema. A published service with no folder changes with pacto_block_plan kind service.",
 		InputSchema: inputSchema(map[string]property{
 			"path":                         {Type: "string", Description: "Path to directory containing pacto.yaml (defaults to '.')"},
 			"name":                         {Type: "string", Description: "New service name"},
@@ -40,10 +42,10 @@ func editTool() *mcpsdk.Tool {
 			"domain":                       {Type: "string", Description: "The business domain the service belongs to, as a lowercase slug such as 'payments'. Sets service.domain; needs pactoVersion 2.4"},
 			"offering":                     {Type: "string", Description: "The kind of platform offering the service provides to other teams, as a lowercase slug such as 'postgresql' or 'shared-config'. Sets service.offering, which makes this service a provider of that offering; needs pactoVersion 2.4. To use an offering, add it with add_configuration_refs"},
 			"summary":                      {Type: "string", Description: "One line that says what the service is for. Sets service.summary; needs pactoVersion 2.4"},
-			"add_interfaces":               {Type: "string", Description: "JSON array of interfaces to add: [{name, type, visibility?}]"},
+			"add_interfaces":               {Type: "string", Description: "JSON array of interfaces to add: [{name, type, visibility?, port?}]"},
 			"remove_interfaces":            {Type: "string", Description: "JSON array of interface names to remove: [\"name1\", \"name2\"]"},
 			"add_dependencies":             {Type: "string", Description: "JSON array of dependencies to add: [{name, ref, required?, compatibility?}] (name is derived from ref when omitted). For a service your company runs with Pacto whose contract is not published yet, give ref as the OCI repository its contract will be published at and compatibility as the versions you accept: Pacto reports it as unresolved until it is published. A dependency this Pacto system does not deliver adds external: true; with no contract to point at, give {name, external: true, version} instead of ref, and its compatibility stays Unknown. Add identity (for example stripe or host/corp-legacy.example) to name the external system it is when its name is not an alias the external catalog knows; it needs pactoVersion 2.5. Leave compatibility out when the versions it accepts are not known: it is written as unknown, impact cannot tell whether a change to that dependency breaks this service, and a BREAKING change to it stays unverified."},
-			"add_configuration_refs":       {Type: "string", Description: "JSON array of configuration references to add: [{name?, ref, required?, configuration?, values?}], each pointing at a published contract whose configuration this service takes, such as a platform offering's. configuration names which of the referenced contract's configurations it takes (needed when it declares more than one) and values are this service's values for it. Before anything is written the edited bundle gets the check pacto_check runs: the referenced contract must resolve when the service depends on it, and every value given inline or in an environment file must match its selected configuration schema. configuration or values need pactoVersion 2.4"},
+			"add_configuration_refs":       {Type: "string", Description: "JSON array of configuration references to add: [{name?, ref, required?, configuration?, values?, env?}], each pointing at a published contract whose configuration this service takes, such as a platform offering's. configuration names which of the referenced contract's configurations it takes (needed when it declares more than one) and values are this service's values for it. env names the environment variable the app reads each connection key of the offering as, such as {uri: DB_URL}; it needs pactoVersion 2.6. Before anything is written the edited bundle gets the check pacto_check runs: the referenced contract must resolve when the service depends on it, and every value given inline or in an environment file must match its selected configuration schema. configuration or values need pactoVersion 2.4"},
 			"remove_configuration_refs":    {Type: "string", Description: "JSON array of configuration references to remove, each by name or ref: [\"db\"]. Their values are removed from every environment file"},
 			"add_environments":             {Type: "string", Description: "JSON array of environments to add: [{name, file?, noFile?, lifetime?, expires?, owner?, offering?}]. file defaults to environments/<name>.yaml unless noFile is true, and is created holding {} when it does not exist; noFile declares the environment with no values file, so each configuration runs on its defaults, and needs pactoVersion 2.6. Values an existing file already holds are checked like set_environment_values before anything is written. lifetime is temporary or persistent; expires is an RFC 3339 time and needs lifetime temporary; owner is {team, dri?, contacts?} when the environment's owner is not the service owner. offering is {ref, compatibility, values?}: the accepted offering that produces the environment's cluster and the values it sets, so Pacto plans the environment (pacto_block_plan kind environment-offering); it needs pactoVersion 2.6. Needs pactoVersion 2.3, or 2.4 with lifetime, expires or owner"},
 			"remove_environments":          {Type: "string", Description: "JSON array of environment names to remove: [\"pr-482\"]. Each file no other environment names is deleted. Checked like every edit before anything is written. For an environment with an offering, Pacto plans its retirement once the revision is published; otherwise nothing in a cluster changes"},
@@ -61,6 +63,7 @@ func editTool() *mcpsdk.Tool {
 			"add_config_properties":        {Type: "string", Description: "JSON array of config properties to add: [{name, type?, required?}]"},
 			"set_metadata":                 {Type: "string", Description: "JSON object of metadata to set"},
 			"remove_metadata":              {Type: "string", Description: "JSON array of metadata keys to remove"},
+			"set_publish":                  {Type: "string", Description: "JSON object of publish fields to set, {bundle?, deploy?, artifacts?, sign?}; null removes one. deploy names the manifests artifact pacto init --delivery plans the cluster pieces from"},
 			"set_bindings":                 {Type: "string", Description: "JSON object that replaces bindings.yaml, where the service runs on Kubernetes: {service?, workload?: {name, kind?}, interfaces?: [{interface, servicePort}], configurations?: [{configuration, kind, name, key?, format?}]}; kind is ConfigMap or Secret. The promoter writes the Pacto resource of a service with no deploy artifact from it. {} removes it"},
 			"dry_run":                      {Type: "boolean", Description: "If true, validate and return result without writing"},
 		}, nil),
@@ -77,28 +80,29 @@ type editArgs struct {
 	Domain                    *string `json:"domain"`
 	Offering                  *string `json:"offering"`
 	Summary                   *string `json:"summary"`
-	AddConfigurationRefs      string  `json:"add_configuration_refs"`
-	RemoveConfigurationRefs   string  `json:"remove_configuration_refs"`
-	AddEnvironments           string  `json:"add_environments"`
-	RemoveEnvironments        string  `json:"remove_environments"`
-	SetEnvironmentValues      string  `json:"set_environment_values"`
-	SetEnvironmentExpires     string  `json:"set_environment_expires"`
-	Lifecycle                 string  `json:"lifecycle"`
-	Template                  string  `json:"template"`
-	AddPolicyRefs             string  `json:"add_policy_refs"`
-	AddInterfaces             string  `json:"add_interfaces"`
-	RemoveInterfaces          string  `json:"remove_interfaces"`
-	AddDependencies           string  `json:"add_dependencies"`
-	RemoveDependencies        string  `json:"remove_dependencies"`
+	AddConfigurationRefs      jsonArg `json:"add_configuration_refs"`
+	RemoveConfigurationRefs   jsonArg `json:"remove_configuration_refs"`
+	AddEnvironments           jsonArg `json:"add_environments"`
+	RemoveEnvironments        jsonArg `json:"remove_environments"`
+	SetEnvironmentValues      jsonArg `json:"set_environment_values"`
+	SetEnvironmentExpires     jsonArg `json:"set_environment_expires"`
+	Lifecycle                 jsonArg `json:"lifecycle"`
+	Template                  jsonArg `json:"template"`
+	AddPolicyRefs             jsonArg `json:"add_policy_refs"`
+	AddInterfaces             jsonArg `json:"add_interfaces"`
+	RemoveInterfaces          jsonArg `json:"remove_interfaces"`
+	AddDependencies           jsonArg `json:"add_dependencies"`
+	RemoveDependencies        jsonArg `json:"remove_dependencies"`
 	Workload                  *string `json:"workload"`
 	StoresData                *bool   `json:"stores_data"`
 	DataSurvivesRestart       *bool   `json:"data_survives_restart"`
 	DataSharedAcrossInstances *bool   `json:"data_shared_across_instances"`
 	DataLossImpact            *string `json:"data_loss_impact"`
-	AddConfigProperties       string  `json:"add_config_properties"`
-	SetMetadata               string  `json:"set_metadata"`
-	RemoveMetadata            string  `json:"remove_metadata"`
-	SetBindings               string  `json:"set_bindings"`
+	AddConfigProperties       jsonArg `json:"add_config_properties"`
+	SetMetadata               jsonArg `json:"set_metadata"`
+	RemoveMetadata            jsonArg `json:"remove_metadata"`
+	SetPublish                jsonArg `json:"set_publish"`
+	SetBindings               jsonArg `json:"set_bindings"`
 	DryRun                    bool    `json:"dry_run"`
 }
 
@@ -121,23 +125,24 @@ func editHandler(validate Validator, opts EditOptions) mcpsdk.ToolHandlerFor[edi
 		}
 
 		if err := unmarshalFields([]jsonField{
-			{"add_interfaces", args.AddInterfaces, &input.AddInterfaces},
-			{"remove_interfaces", args.RemoveInterfaces, &input.RemoveInterfaces},
-			{"add_dependencies", args.AddDependencies, &input.AddDependencies},
-			{"remove_dependencies", args.RemoveDependencies, &input.RemoveDeps},
-			{"add_configuration_refs", args.AddConfigurationRefs, &input.AddConfigurationRefs},
-			{"remove_configuration_refs", args.RemoveConfigurationRefs, &input.RemoveConfigurationRefs},
-			{"add_environments", args.AddEnvironments, &input.AddEnvironments},
-			{"remove_environments", args.RemoveEnvironments, &input.RemoveEnvironments},
-			{"set_environment_values", args.SetEnvironmentValues, &input.SetEnvironmentValues},
-			{"set_environment_expires", args.SetEnvironmentExpires, &input.SetEnvironmentExpires},
-			{"lifecycle", args.Lifecycle, &input.Lifecycle},
-			{"template", args.Template, &input.Template},
-			{"add_policy_refs", args.AddPolicyRefs, &input.AddPolicyRefs},
-			{"add_config_properties", args.AddConfigProperties, &input.AddConfigProperties},
-			{"set_metadata", args.SetMetadata, &input.SetMetadata},
-			{"remove_metadata", args.RemoveMetadata, &input.RemoveMetadata},
-			{"set_bindings", args.SetBindings, &input.SetBindings},
+			{"add_interfaces", string(args.AddInterfaces), &input.AddInterfaces},
+			{"remove_interfaces", string(args.RemoveInterfaces), &input.RemoveInterfaces},
+			{"add_dependencies", string(args.AddDependencies), &input.AddDependencies},
+			{"remove_dependencies", string(args.RemoveDependencies), &input.RemoveDeps},
+			{"add_configuration_refs", string(args.AddConfigurationRefs), &input.AddConfigurationRefs},
+			{"remove_configuration_refs", string(args.RemoveConfigurationRefs), &input.RemoveConfigurationRefs},
+			{"add_environments", string(args.AddEnvironments), &input.AddEnvironments},
+			{"remove_environments", string(args.RemoveEnvironments), &input.RemoveEnvironments},
+			{"set_environment_values", string(args.SetEnvironmentValues), &input.SetEnvironmentValues},
+			{"set_environment_expires", string(args.SetEnvironmentExpires), &input.SetEnvironmentExpires},
+			{"lifecycle", string(args.Lifecycle), &input.Lifecycle},
+			{"template", string(args.Template), &input.Template},
+			{"add_policy_refs", string(args.AddPolicyRefs), &input.AddPolicyRefs},
+			{"add_config_properties", string(args.AddConfigProperties), &input.AddConfigProperties},
+			{"set_metadata", string(args.SetMetadata), &input.SetMetadata},
+			{"remove_metadata", string(args.RemoveMetadata), &input.RemoveMetadata},
+			{"set_publish", string(args.SetPublish), &input.SetPublish},
+			{"set_bindings", string(args.SetBindings), &input.SetBindings},
 		}); err != nil {
 			return nil, nil, err
 		}
@@ -372,6 +377,35 @@ func schemaKeys(v any) string {
 
 // --- schema helpers ---
 
+// jsonKind is "array" or "object" for a string property that holds that
+// JSON value, as its description says, else "".
+func jsonKind(p property) string {
+	switch {
+	case p.Type != "string":
+		return ""
+	case strings.HasPrefix(p.Description, "JSON array"):
+		return "array"
+	case strings.HasPrefix(p.Description, "JSON object"):
+		return "object"
+	}
+	return ""
+}
+
+// jsonArg is a JSON argument as it was sent: the value itself, or a string
+// that holds it, kept as the JSON text unmarshalFields decodes.
+type jsonArg string
+
+// UnmarshalJSON keeps a string's contents, and any other value as its JSON.
+func (a *jsonArg) UnmarshalJSON(b []byte) error {
+	var s string
+	if json.Unmarshal(b, &s) == nil {
+		*a = jsonArg(s)
+		return nil
+	}
+	*a = jsonArg(b)
+	return nil
+}
+
 type property struct {
 	Type        string
 	Description string
@@ -394,6 +428,14 @@ func inputSchema(props map[string]property, required []string) map[string]any {
 			"type":        any(p.Type),
 			"description": p.Description,
 		}
+		// A JSON argument takes the value itself or a string holding it
+		// (cold test r12 C24): one rule, read from the description every
+		// such argument opens with, and decoded by jsonArg.
+		types := []string{p.Type}
+		if kind := jsonKind(p); kind != "" {
+			types = []string{kind, "string"}
+			entry["type"] = types
+		}
 		// An LLM caller routinely sends an explicit null for an optional
 		// argument it is not using. Rejecting that fails the whole call over the
 		// one argument the caller said it did not want — the edit it did ask for
@@ -402,7 +444,7 @@ func inputSchema(props map[string]property, required []string) map[string]any {
 		// argument keeps rejecting null: there "not provided" is the error.
 		optional := !isRequired[name]
 		if optional {
-			entry["type"] = []string{p.Type, "null"}
+			entry["type"] = append(types, "null")
 		}
 		if p.Items != "" {
 			entry["items"] = map[string]any{"type": p.Items}

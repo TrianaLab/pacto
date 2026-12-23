@@ -16,7 +16,7 @@
   import OwnerEdit from '../entity/OwnerEdit.svelte';
   import { offeringDelItems } from '../../kit/del.ts';
   import { plural } from '../../kit/kit.ts';
-  import { withFacts, type OfferingPage } from '../../data/api/offerings.ts';
+  import { withFacts, offeringOwner, type OfferingPage } from '../../data/api/offerings.ts';
   import type { PlatformMap } from '../../data/api/arrives.ts';
   import type { Route } from '../../router.ts';
 
@@ -26,14 +26,20 @@
   const users = $derived([...new Set((page?.d?.offering?.consumers.items ?? []).map((c) => c.consumer.label))]);
   const envs = $derived(page?.d?.offering?.availability.byEnvironment ?? []);
   const dels = $derived(o && !inferred ? offeringDelItems(o.n, o.v, users) : []);
+  // the one ownership selector (cold test 11 C23): the header, Change owner and every How it is built control read this team
+  const owner = $derived(o ? offeringOwner(o) : PLATFORM);
+  const may = $derived(!!o && canChange(owner));
 </script>
 
+<!-- Offer it is the one accept path of a found offering (U42), for every person: off team platform it saves a draft they sign -->
 {#snippet primary()}{#if o && inferred}<Declare serviceKey={o.key} {name} kind="offering" primary auto={route.query.get('accept') === '1'} />{/if}{/snippet}
-{#snippet more()}{#if o && !inferred}<OwnerEdit kind="offering" name={o.n} summary={o.summary ?? ''} team={o.owner} menu />{/if}{/snippet}
+{#snippet more()}{#if o && !inferred}<OwnerEdit kind="offering" name={o.n} summary={o.summary ?? ''} team={owner} contacts={page?.owner?.contacts} truncated={page?.owner?.contactsTruncated} menu />{/if}{/snippet}
 {#snippet drafts()}<PendingDrafts kind="offering" {name} />{/snippet}
-{#snippet impl(i: NonNullable<NonNullable<OfferingPage['d']>['entity']['implementation']>, asks: string)}<ImplEdit impl={i} {name} bind={route.query.get('bind')} {asks} />{/snippet}
+{#snippet impl(i: NonNullable<NonNullable<OfferingPage['d']>['entity']['implementation']>, asks: string, lv: number)}<ImplEdit impl={i} {lv} {name} bind={route.query.get('bind')} {asks} {owner} users={o && page?.d?.offering ? o.consumers : null} envs={envs.map((e) => e.environment)} />{/snippet}
 <!-- its owner's slice of the to do list beside the drawing: what the offering, or a service's request of it, needs -->
 {#snippet todo(fig: Snippet)}<TodoRail of={{ name, keep: (x) => x.svc === name || x.raw?.provider?.label === name }} drawing={fig} />{/snippet}
 {#snippet avail()}<div class="folds"><Fold id="off-avail" title="Where teams can use it">{#snippet summary()}{plural(envs.length, 'environment')} now; changes go through the platform map draft{/snippet}<AvailEdit {name} {map} /></Fold></div>{/snippet}
 
-<ViewOffering {page} {name} {route} {mine} edit={{ dels, primary, more, drafts, impl, avail, todo: o && canChange(o.owner || PLATFORM) ? todo : undefined }} />
+<!-- view only (flow audit C1): who may not change the offering gets no editor of its own, from the one canChange check;
+     Change owner and How it is built stay, as proposals to the owning team (cold test 11 B5) -->
+<ViewOffering {page} {name} {route} {mine} edit={may ? { dels, primary, more, drafts, impl, avail, todo } : { dels, more, drafts, impl, primary }} />

@@ -10,6 +10,7 @@
   "platform": [
     "*idpinstalls.Installer",
     "*delivery.FluxGateReconciler",
+    "*idpinstalls.Members",
     "*linker.Linker",
     "*detection.Detector",
     "*dashboard.Reconciler",

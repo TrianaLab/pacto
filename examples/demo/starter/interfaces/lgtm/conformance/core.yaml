@@ -1,0 +1,5 @@
+database: grafana-db
+storage: telemetry
+ingest:
+  route: ingest
+  allow: [conformance/checkout]

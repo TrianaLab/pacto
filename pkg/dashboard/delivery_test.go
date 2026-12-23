@@ -425,7 +425,8 @@ func TestDeliveryNotInstalledAndRefusals(t *testing.T) {
 	f := &fakeDelivery{caller: person()}
 	base := startDelivery(t, f, a.auth(false, true), false, nil)
 	code, body := call(t, http.MethodGet, base+"/api/delivery/environments", nil)
-	if code != http.StatusNotFound || body["code"] != "DeliveryNotInstalled" {
+	// The one sentence the CLI, every delivery tool and pacto_capabilities give too (cold test 10, C27).
+	if code != http.StatusNotFound || body["code"] != "DeliveryNotInstalled" || body["message"] != refusal.DeliveryAbsentMessage {
 		t.Fatalf("not installed: %d %v", code, body)
 	}
 	// A cluster that cannot be asked is not a cluster without delivery: the
@@ -511,6 +512,7 @@ func TestInbox(t *testing.T) {
 	base := startDelivery(t, f, (&authed{state: AuthState{SignedIn: true}}).auth(false, true), true, nil)
 	_, inbox := call(t, http.MethodGet, base+"/api/delivery/inbox", nil)
 	expect(t, inbox["completeness"] == "complete", "inbox %v", inbox)
+	expect(t, len(inbox["asked"].([]any)) == 0, "I asked for nothing: %v", inbox["asked"])
 	expect(t, names(inbox["held"]) == "for-checkout:approve,anyone:accept-unknown",
 		"held: only what names my team (or nobody), as accept-unknown once it shipped: %v", inbox["held"])
 	first := inbox["held"].([]any)[0].(map[string]any)
@@ -536,6 +538,9 @@ func TestInbox(t *testing.T) {
 	f.ops[0].Spec.Actor.User = f.caller.User
 	_, inbox = call(t, http.MethodGet, base+"/api/delivery/inbox", nil)
 	expect(t, names(inbox["held"]) == "anyone:accept-unknown", "my own change is not mine to decide: %v", inbox["held"])
+	expect(t, names(inbox["asked"]) == "for-checkout:approve", "it is what I wait for: %v", inbox["asked"])
+	_, inbox = call(t, http.MethodGet, base+"/api/delivery/inbox?q=nothing-matches", nil)
+	expect(t, len(inbox["asked"].([]any)) == 0, "the search narrows it: %v", inbox["asked"])
 	f.caller = delivery.Caller{Identity: delivery.Identity{User: "bot", Groups: []string{"acme:team-checkout", "pacto:agents"}}, Class: delivery.ClassAgent}
 	_, inbox = call(t, http.MethodGet, base+"/api/delivery/inbox", nil)
 	expect(t, len(inbox["held"].([]any)) == 0, "an agent is asked nothing: %v", inbox["held"])

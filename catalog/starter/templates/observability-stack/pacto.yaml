@@ -1,0 +1,136 @@
+# The observability-stack golden path: a workload-less service that owns
+# one Grafana LGTM stack (Loki, Grafana, Tempo and Mimir). The lgtm
+# configuration is the head; its database, buckets, routes, certificates,
+# DNS records and login are the other ten configurations, its parts, which
+# its slots name. Collectors of other services send to it by naming this
+# service in their backend field, once ingest.allow admits them. One stack
+# per service: create another service from this golden path for a second
+# stack. It runs no workload, so it carries no skeleton. Its new services
+# follow the ladder named default: rename it to your platform map's ladder
+# in your copy. pacto block plan golden-path copies it into a new service.
+# The configuration references name the canonical interfaces of the same
+# catalog, and each environment provisions through the offering its
+# platform map names for one; the catalog builder pins each to the digest
+# it packs, and a catalog start repoints them to the organization's copies.
+pactoVersion: "2.6"
+service:
+  name: observability-stack
+  version: 1.0.0
+  summary: Grafana, Loki, Tempo and Mimir for the services that send to it
+  owner:
+    team: platform
+  template:
+    ladder: default
+configurations:
+  - name: lgtm
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/lgtm:1.0.0
+    configuration: provisioning
+    required: true
+    values:
+      database: grafana-db
+      storage: telemetry
+      ui: {expose: true, route: ui-route, tls: ui-cert, hostname: ui-dns, login: ui-login}
+      ingest: {route: ingest-route, tls: ingest-cert, hostname: ingest-dns, allow: []}
+  - name: grafana-db
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/postgresql:1.1.0
+    configuration: provisioning
+    required: true
+    values: {class: small, version: "17", backupRetentionDays: 14, backupBucket: backups}
+  - name: backups
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/bucket:1.0.0
+    configuration: provisioning
+    required: true
+  - name: telemetry
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/bucket:1.0.0
+    configuration: provisioning
+    required: true
+  - name: ui-route
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/http-route:1.2.0
+    configuration: provisioning
+    required: true
+    values:
+      host: grafana.obs.example.io
+      visibility: public
+      gateway: shared-gateway
+      tls: {certificate: ui-cert}
+      auth: {policy: ui-login}
+  - name: ingest-route
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/grpc-route:1.1.0
+    configuration: provisioning
+    required: true
+    values:
+      host: otlp.obs.example.io
+      visibility: public
+      gateway: shared-gateway
+      tls: {certificate: ingest-cert}
+  - name: ui-cert
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/certificate:1.2.0
+    configuration: provisioning
+    required: true
+    values: {host: grafana.obs.example.io, issuer: platform-ca}
+  - name: ingest-cert
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/certificate:1.2.0
+    configuration: provisioning
+    required: true
+    values: {host: otlp.obs.example.io, issuer: platform-ca}
+  - name: ui-dns
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/dns-record:1.2.0
+    configuration: provisioning
+    required: true
+    values: {name: grafana.obs.example.io, type: A, gateway: shared-gateway}
+  - name: ingest-dns
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/dns-record:1.2.0
+    configuration: provisioning
+    required: true
+    values: {name: otlp.obs.example.io, type: A, gateway: shared-gateway}
+  - name: ui-login
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/oidc-auth:1.1.0
+    configuration: provisioning
+    required: true
+    values:
+      identityProvider: corp
+      route: ui-route
+      claims: [{name: groups, values: [observability]}]
+environments:
+  - name: staging
+    file: environments/staging.yaml
+  - name: production
+    file: environments/production.yaml
+state:
+  type: stateful
+  persistence:
+    scope: local
+    durability: persistent
+  dataCriticality: medium
+readiness:
+  minScore: 80
+  expires: "2027-12-01"
+  claims:
+    - id: tls-certificate
+      type: other
+      category: security
+      status: not-done
+      evidence: required by this golden path; add evidence
+      weight: 30
+      description: The ingest and Grafana certificates are Ready and not expiring
+    - id: backup-restore-test
+      type: report
+      category: backup-recovery
+      status: not-done
+      evidence: required by this golden path; add evidence
+      weight: 30
+      description: A restore of the Grafana database was rehearsed
+    - id: dashboard
+      type: url
+      category: observability
+      status: not-done
+      evidence: required by this golden path; add evidence
+      weight: 20
+      description: A dashboard of the ingest rate and rejected tokens per tenant
+    - id: runbook
+      type: document
+      category: documentation
+      status: not-done
+      evidence: required by this golden path; add evidence
+      weight: 20
+      description: An on-call runbook for the stack

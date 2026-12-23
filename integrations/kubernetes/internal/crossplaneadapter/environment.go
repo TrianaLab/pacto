@@ -54,6 +54,8 @@ func clusterOf(xr *unstructured.Unstructured, namespace, env string) (cluster *e
 	if len(missing) > 0 {
 		return nil, missing
 	}
+	// ponytail: optional, so it is read past missing.
+	c.IssuerCA, _, _ = unstructured.NestedString(xr.Object, strings.Split(envoffering.InterfaceV1.IssuerCA, ".")...)
 	return &c, nil
 }
 

@@ -260,9 +260,18 @@ func hostRefusal(s Source, f Facts, invalid bool) *refusal.Refusal {
 	}
 	switch {
 	case !f.Read || f.Trust == nil:
-		return refusal.New(refusal.HostNotAllowed, "values.url", "the installation's sources.allowedHosts was not read, so "+u.Host+" is not allowed: read the installation with --detected or --trust-file")
+		return refusal.New(refusal.HostNotAllowed, "values.url", "the hosts this installation lets Pacto reach were not read, so "+u.Host+" is not allowed yet: "+
+			"a server reads them from the cluster it runs in; on the CLI pass --detected or --trust-file").
+			WithCLI("pacto block plan source/<name> --detected k8s:<namespace>/<name>, or ask the person who runs the installation which hosts it allows")
 	case !f.Trust.Sources.Allows(u.Host):
-		return refusal.New(refusal.HostNotAllowed, "values.url", u.Host+" is not in sources.allowedHosts: use an allowed host, or ask a person to add it to the installation's settings")
+		// every refusal names the allowed values and a way forward, never a bare config key (unified audit U17)
+		allowed := f.Trust.Sources.AllowedHosts
+		why := u.Host + " is not a host this installation lets Pacto reach, and it allows none yet"
+		if len(allowed) > 0 {
+			why = u.Host + " is not a host this installation lets Pacto reach; it allows " + strings.Join(allowed, ", ")
+		}
+		return refusal.New(refusal.HostNotAllowed, "values.url", why+": use an allowed host, or ask a person who administers the installation to allow this one in its settings").
+			WithClosest(strings.Join(allowed, ", "))
 	}
 	return nil
 }

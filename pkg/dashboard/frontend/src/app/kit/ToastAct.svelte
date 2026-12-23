@@ -1,6 +1,8 @@
 <script lang="ts">
-  // toastAct: the action just done, with Undo until it is signed. A decision that says when it starts ("starting in
-  // 10 s") counts down to it, so the toast never reads a number the window has already passed.
+  // toastAct: the action just done, with Undo until it is sent. Every held action says the one window sentence (cold
+  // test 13 B1): the server holds it and sends it when the window ends, whether the person stays or leaves
+  // (kit/acting.ts windowed), counting down so the toast never reads a number the window has already passed. Cold test 14
+  // M8: one verb for every held action, a discard or a backup as much as an approval: it takes effect when the window ends.
   import { undoAct } from './acting.ts';
   let { msg, id }: { msg: string; id: string } = $props();
   let left = $state(10);
@@ -10,7 +12,7 @@
     const t = setInterval(() => (left = Math.max(0, left - 1)), 1000);
     return () => clearInterval(t);
   });
-  const shown = $derived(msg.replace(/ in 10 s(\.?)$/, left ? ` in ${left} s$1` : ' now$1'));
+  const shown = $derived(`${msg.replace(/\.$/, '')}. ${left ? `Takes effect in ${left} s, even if you leave.` : 'Taking effect now.'}`);
 </script>
 
 {shown} <button type="button" class="btn sm" data-undo={id} onclick={undoAct}>Undo</button>

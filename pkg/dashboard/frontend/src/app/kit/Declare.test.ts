@@ -1,6 +1,6 @@
 // Declare (#600 M15l services P3): one dialog for every inferred kind: the proposed fields, the server's plan, then the
 // write the host allows (sign after a fresh login, or a draft).
-import { it, expect, afterEach, vi } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import Frame from '../Frame.svelte';
 import Declare from './Declare.svelte';
@@ -44,7 +44,10 @@ it('accepts an inferred offering with its version and owner', async () => {
   set(q<HTMLInputElement>('[data-declf="owner"]')!, 'data'); flushSync();
   q<HTMLButtonElement>('[data-declare-plan]')!.click(); await settle();
   expect(plan).toHaveBeenCalledWith({ serviceKey: 'offering:s3', offeringAcceptance: { version: '1.0.0', owner: 'data' } });
-  expect(q('[role=alert]')!.textContent).toContain('OfferingInvalid');
+  // the refusal in words with its next step, never its code, which stays on data-code for tools (flow audit B6)
+  expect(q('[role=alert]')!.textContent).toContain('No such offering.');
+  expect(q('[role=alert]')!.textContent).not.toContain('OfferingInvalid');
+  expect(q('[role=alert]')!.getAttribute('data-code')).toBe('OfferingInvalid');
 });
 
 it('where you may sign, still saves a draft for the owner instead, and withdraws the draft it supersedes', async () => {
@@ -65,4 +68,21 @@ it('where you may sign, still saves a draft for the owner instead, and withdraws
   ]);
   expect(q('[role=status]')!.textContent).toContain('Saved draft-4');
   expect(q('[role=status]')!.textContent).toContain('It supersedes draft-3, now withdrawn.');
+});
+
+// U31 (RC03), the class check: every publish outside ChangeFlow (a signed write) reviews in the drawer and ends on one
+// result with its links, never a centred modal or a raw digest
+import fs from 'fs';
+import path from 'path';
+describe('every publish reviews in the drawer', () => {
+  it('a signed write opens a slide panel and links its result', () => {
+    const app = path.join(__dirname, '..');
+    const files = fs.readdirSync(app, { recursive: true }).map(String).filter((f) => /\.(svelte|ts)$/.test(f) && !/\.test\./.test(f));
+    for (const f of files) {
+      const src = fs.readFileSync(path.join(app, f), 'utf8');
+      if (!src.includes('runSignedWrite(')) continue;
+      expect(src, `${f}: the drawer`).toMatch(/openDialog\(\{[^}]*slide: true/);
+      expect(src, `${f}: the result links the Audit log`).toContain('data-cf-audit');
+    }
+  }, 30_000);
 });

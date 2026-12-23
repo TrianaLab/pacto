@@ -21,6 +21,9 @@
   import { runSignedWrite, resumeSignedWrite } from '../data/signedWrite.ts';
   import { forget } from '../data/core.ts';
   import { whyText } from '../data/errors.ts';
+  import Refusal from './Refusal.svelte';
+  import EntityPick from './EntityPick.svelte';
+  import { semverWhy, nextVersion } from './entities.ts';
   import { scope } from './scope.ts';
   import { q, pathOf, withQ } from './kit.ts';
   import { W } from './words.ts';
@@ -30,7 +33,10 @@
   let { serviceKey, name, kind, label = W.declare, primary = false, auto = false, bare = false, accept, fromDraft = null, supersedes = null }: Props = $props();
   const takesOwner = $derived(kind === 'offering' || kind === 'external system');
   const takesVersion = $derived(kind === 'offering');
-  let version = $state('1.0.0'), owner = $state('');
+  let version = $state(nextVersion()), owner = $state(''), ownerOk = $state(true);
+  // the version reads semver and the owner names a team Pacto reads (EntityPick), before anything is planned
+  const verWhy = $derived(takesVersion ? semverWhy(version) : '');
+  const fieldWhy = $derived(verWhy || (takesOwner && !ownerOk ? 'Pick an owner team Pacto reads first.' : ''));
   let ans = $state<DeclareAnswer | null>(null);
   let busy = $state(false), stop = $state(''), done = $state<DeclareAcceptAnswer | null>(null);
   let refusal = $state<{ code?: string; message?: string } | null>(null), note = $state('');
@@ -73,9 +79,10 @@
   });
   export function open() { show(true); }
   function show(planNow: boolean) {
-    version = '1.0.0'; owner = untrack(() => scope.teams[0] ?? ''); done = null; note = ''; reset();
+    version = nextVersion(); owner = untrack(() => scope.teams[0] ?? ''); done = null; note = ''; reset();
     picked = untrack(() => ({ accept: accept ? [...accept] : undefined, fromDraft, supersedes }));
-    openDialog({ kind: 'custom', label: title, body: dlg });
+    // the drawer every publish reviews in (unified audit round 1, U31, RC03), never a centred modal of its own
+    openDialog({ kind: 'custom', label: title, body: dlg, slide: true });
     // a kind with nothing to fill in the dialog (a golden path; a service, whose fields are picked on its page) plans at once
     if (planNow && !untrack(() => takesVersion || takesOwner)) void plan();
   }
@@ -98,18 +105,22 @@
   const drafts = $derived(!!ans?.write.available && !ans?.noDraft);
   const saveDraft = () => run(async () => { const i = ans?.plan?.intentDigest; if (i) await write('draft', i); });
   const p = $derived(ans?.plan);
+  // the object's page the result opens: an external system's, an offering's or a service's
+  const home = $derived(kind === 'external system' ? `#/externals/${encodeURIComponent(name)}` : kind === 'offering' ? `#/offerings/${encodeURIComponent(name)}` : kind === 'service' ? `#/services/${encodeURIComponent(name)}` : '');
 </script>
 
 {#snippet dlg()}
-  <h2 tabindex="-1">{label} <span class="more">{name}</span></h2><ol class="del-steps">{#each ['Fields', 'Plan', signs || !ans ? 'Sign' : 'Draft'] as s2, i (s2)}<li aria-current={i === (done ? 2 : ans ? 1 : 0) ? 'step' : undefined}>{s2}</li>{/each}</ol>
-  {#if takesVersion || takesOwner}<div class="form">{#if takesVersion}<label class="fld"><span>Version</span><input data-declf="version" bind:value={version} oninput={reset} autocomplete="off" spellcheck="false"></label>{/if}{#if takesOwner}<label class="fld"><span>Owner</span><input data-declf="owner" bind:value={owner} oninput={reset} autocomplete="off" spellcheck="false" placeholder="the team that owns it"></label>{/if}</div>{/if}
-  {#if refusal}<p class="callout warn" role="alert">{#if refusal.code}<b class="mono">{refusal.code}</b> {/if}{refusal.message ?? ''}</p>{/if}
+  <h2 tabindex="-1">{label} <span class="more">{name}</span></h2><ol class="del-steps cf-steps">{#each ['Edit', 'Review and publish', 'Result'] as s2, i (s2)}<li aria-current={i === (done ? 2 : ans ? 1 : 0) ? 'step' : undefined}>{s2}</li>{/each}</ol>
+  {#if takesVersion || takesOwner}<div class="form">{#if takesVersion}<label class="fld"><span>Version</span><input data-declf="version" bind:value={version} oninput={reset} autocomplete="off" spellcheck="false" aria-invalid={verWhy ? 'true' : undefined} aria-describedby="decl-ver-e"></label><p class="ferr" id="decl-ver-e" hidden={!verWhy}>{verWhy}</p>{/if}{#if takesOwner}<EntityPick kind="team" label="Owner" bind:value={owner} bind:ok={ownerOk} placeholder="the team that owns it" attrs={{ 'data-declf': 'owner' }} oninput={reset} />{/if}</div>{/if}
+  {#if refusal}<Refusal r={refusal} tone="warn" />{/if}
   {#if stop}<p class="callout warn" role="alert">{stop}</p>{/if}
-  {#if done}<p class="callout ok" role="status" data-declare-done="1"><span class="g g-ok" aria-hidden="true">✓</span> {done.draft ? `Saved ${done.tag || 'a draft'}: a person signs it before it publishes.${note}` : `Published ${done.published ?? name}${done.signed ? ', signed by you' : ''}.`}</p>
-  {:else if p}<h3 class="h4">What will happen</h3><ul class="rows"><li><span class="t1">Publish {p.service} {p.version}{p.bundleRepo ? ` to ${p.bundleRepo}` : ''}{p.owner ? `, owned by ${p.owner}` : ''}</span></li>{#each p.notes ?? [] as n, i (i)}<li><span class="t1">{n}</span></li>{/each}<li><span class="more">{signs ? `Pacto signs it as you after a fresh sign-in${drafts ? '; Save draft leaves it for a person who may update it instead' : ''}.` : `This dashboard cannot sign for you${ans?.signing.reason ? ` (${ans.signing.reason})` : ''}: declaring saves a draft a person accepts.`}</span></li></ul>
+  {#if done}{@const dg = (done.published ?? '').split('@')[1] ?? ''}<div class="cf-result" role="status" data-cf-result={done.draft ? 'Draft' : 'Published'}><p class="callout ok" data-declare-done="1"><span class="g g-ok" aria-hidden="true">✓</span> {done.draft ? `Saved ${done.tag || 'a draft'}: a person signs it before it publishes.${note}` : `Published ${name}${done.signed ? ', signed by you' : ''}.`}</p>
+    <!-- one result with its links, as ChangeFlow's: the object and its Audit log entry, never a raw digest (U31) -->
+    <p class="actions"><a class="btn" href={withQ('#/audit', { q: dg || name, focus: dg })} data-cf-audit="1">See in Audit log</a>{#if home}<a class="btn" href={home} data-cf-home="1">Open {name}</a>{/if}</p></div>
+  {:else if p}<h3 class="h4">What changes <span class="more">{1 + (p.notes?.length ?? 0)}</span></h3><ul class="rows cf-sents"><li><span class="t1">Publish {p.service} {p.version}{p.bundleRepo ? ` to ${p.bundleRepo}` : ''}{p.owner ? `, owned by ${p.owner}` : ''}</span></li>{#each p.notes ?? [] as n, i (i)}<li><span class="t1">{n}</span></li>{/each}<li><span class="more">{signs ? `Pacto signs it as you after a fresh sign-in${drafts ? '; Save draft leaves it for a person who may update it instead' : ''}.` : `This dashboard cannot sign for you${ans?.signing.reason ? ` (${ans.signing.reason})` : ''}: declaring saves a draft a person accepts.`}</span></li></ul>
     {#if p.contract?.text}<details class="md"><summary>Code</summary><pre class="code">{p.contract.text}</pre></details>{/if}{/if}
   {#if ans?.command}<p class="more mono">{ans.command}</p>{/if}
-  <div class="actions">{#if !done}{#if ans}<button type="button" class="btn primary" data-declare-go="1" data-declare-save={signs ? undefined : '1'} disabled={busy} onclick={declare}>{signs ? `${label} and sign` : 'Save draft'}</button>{#if signs && drafts}<button type="button" class="btn" data-declare-draft="1" data-declare-save="1" disabled={busy} onclick={saveDraft}>Save draft</button>{/if}{:else}<button type="button" class="btn primary" data-declare-plan="1" disabled={busy || (takesVersion && !version.trim())} onclick={plan}>Plan it</button>{/if}{/if}<button type="button" class="btn" data-dclose="1">Close</button></div>
+  <div class="actions">{#if !done}{#if ans}<button type="button" class="btn primary" data-declare-go="1" data-declare-save={signs ? undefined : '1'} disabled={busy} onclick={declare}>{signs ? `${label} and sign` : 'Save draft'}</button>{#if signs && drafts}<button type="button" class="btn" data-declare-draft="1" data-declare-save="1" disabled={busy} onclick={saveDraft}>Save draft</button>{/if}{:else}<button type="button" class="btn primary" data-declare-plan="1" disabled={busy || !!fieldWhy} title={busy ? 'Pacto is planning it.' : fieldWhy || undefined} onclick={plan}>Plan it</button>{/if}{/if}<button type="button" class="btn" data-dclose="1">Close</button></div>
 {/snippet}
 
 {#if !bare}<button type="button" class="btn{primary ? ' primary' : ''}" data-declare={serviceKey} onclick={open}>{label}</button>{/if}

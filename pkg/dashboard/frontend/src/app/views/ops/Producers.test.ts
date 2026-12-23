@@ -114,7 +114,22 @@ for (const code of ['BlockRefNotPinned', 'ProducerNeedsPerson', 'ProducerNotInst
     g.querySelector<HTMLButtonElement>('[data-predit="cnpg"]')!.click(); await settle();
     const eu = q<HTMLInputElement>('[data-prf-cl="eu"]'); eu.checked = false; eu.dispatchEvent(new Event('change', { bubbles: true })); flushSync();
     q<HTMLButtonElement>('[data-prplan]').click(); await settle();
-    expect(q('.callout.err b.mono').textContent).toBe(code);
+    // the one refusal renderer (kit/Refusal): words for the person, the code kept in data-code (flow audit B6, builder round 10 C22)
+    expect(q('.callout.err[data-refusal]').getAttribute('data-code')).toBe(code);
     expect(document.querySelector('[role=dialog] [data-prpub]')).toBeNull();
   });
 }
+
+// builder round 10 B7 and C25: a deep link from an offering picks the producer it uses and scrolls to its cloud identity,
+// and the generated policy names each offering it leaves out for allowing other cloud accounts only
+it('picks the producer an offering uses and names the offerings its policy leaves out', async () => {
+  mocks();
+  const other = { ...DET, name: 'aws', usedBy: ['bucket'], clusters: [{ ...DET.clusters[0], identity: { ...DET.clusters[0].identity!, excluded: ['bucket'] } }] };
+  vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [{ kind: 'producer', name: 'cnpg', ref: 'r/cnpg@sha256:a' }, { kind: 'producer', name: 'aws', ref: 'r/aws@sha256:a' }] } as never);
+  vi.spyOn(api, 'blockGet').mockImplementation(((q: { ref: string; detail?: string }) => Promise.resolve(q.detail === 'install' ? { install: q.ref.includes('aws') ? other : DET } : { declarations: '' })) as never);
+  const g = frame();
+  apps.push(mount(Producers, { target: g, props: { offering: 'bucket' } })); await settle(); await settle();
+  expect(g.querySelector<HTMLSelectElement>('[data-ci="prov"]')!.value).toBe('aws');
+  expect(g.querySelector('#pi-ci')).not.toBeNull();
+  expect(g.querySelector('[data-ci-excluded]')!.textContent).toBe('Left out: bucket allows other cloud accounts only, so this policy grants nothing for it.');
+});

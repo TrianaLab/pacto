@@ -6,7 +6,7 @@
   import { nav } from './ui.svelte.ts';
   import { route, DRILL } from './router.ts';
   import { frame } from './data/frame.svelte.ts';
-  import { attention, refreshAttention } from './data/attention.svelte.ts';
+  import { attention, refreshAttention, att } from './data/attention.svelte.ts';
   import { live } from '../lib/live.svelte.ts';
   import SignIn from './SignIn.svelte';
   import { session, hostSignsIn } from '../lib/session.svelte.ts';
@@ -20,13 +20,17 @@
   $effect(() => {
     if (res.kind === 'redirect') location.replace(res.to);
   });
+  // the platform map's environment names, read once every page can name an environment the way it does (envName, U11);
+  // loaded with the entity data, outside the first paint's chunk
+  let named = false;
+  $effect(() => { if (!gated && session.data && !named) { named = true; void import('./data/api/entity.ts').then((m) => m.platformOrder()); } });
   const overview = $derived(res.kind === 'area' && !res.route.seg.length);
   // a problem mark opens the drill over any page; Home draws its own with the fleet's findings
   const drill = $derived(!overview && !!new URLSearchParams(nav.hash.split('?')[1] || '').get('drill'));
 </script>
 
 {#if gated}<SignIn />{:else}
-<Frame version={frame.version} user={frame.user} level={frame.level} attention={frame.unreachable ? null : attention()?.total ?? null} attLabel={attention()?.label ?? ''} sources={frame.sources} {overview}>
+<Frame version={frame.version} user={frame.user} level={frame.level} attention={frame.unreachable ? null : attention()?.total ?? null} attLabel={attention()?.label ?? ''} attChange={att.change} sources={frame.sources} {overview}>
   {#snippet home()}{#if overview}<RenderView {res} />{/if}{/snippet}
   {#snippet children()}{#if !overview}<RenderView {res} />{#if drill}{#await DRILL() then D}<D.default />{/await}{/if}{/if}{/snippet}
 </Frame>

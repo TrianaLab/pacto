@@ -1,0 +1,9 @@
+ui-route: {host: grafana.obs.example.io}
+ui-cert: {host: grafana.obs.example.io}
+ui-dns: {name: grafana.obs.example.io}
+ingest-route: {host: otlp.obs.example.io}
+ingest-cert: {host: otlp.obs.example.io}
+ingest-dns: {name: otlp.obs.example.io}
+lgtm:
+  size: medium
+  retentionDays: {traces: 14, logs: 30, metrics: 90}

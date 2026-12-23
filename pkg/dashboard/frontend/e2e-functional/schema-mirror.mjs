@@ -7,6 +7,7 @@
 //   cross-item-leakage  no parameter that belongs only to another offering appears on an item's step 2, its offering page or
 //                       the other create goals' steps
 import { pageKit } from './kit.mjs';
+import { freeName } from './env.mjs';
 const { open, ok, done } = await pageKit();
 const p = await open(1440, 900);
 const fetchJson = (u) => p.evaluate(async (u) => (await fetch(u)).json(), u);
@@ -34,7 +35,7 @@ for (const { tab, k } of [...new Map(items.map((x) => [x.k, x])).values()]) {
     if (!(await p.locator('[role=dialog]:visible, dialog[open]').first().waitFor({ timeout: 5000 }).then(() => true, () => false))) bad.push(`${k}: Declare does not open`);
     await p.keyboard.press('Escape'); walked++; continue;
   }
-  await p.locator(`[data-cfpick="${k}"]`).first().click().catch(() => {}); await p.waitForTimeout(150);
+  await p.locator(`[data-cfpick="${k}"]`).first().click().catch(() => {}); await freeName(p); // a name already in the catalog holds step 1
   await p.evaluate(() => { location.hash = '#/build/new?goal=offer&step=2'; }); await p.waitForFunction(() => document.querySelector('.cf-form')?.dataset.cfstep === '2', null, { timeout: 10000 }).catch(() => {});
   const s = await p.evaluate(() => ({ list: [...document.querySelectorAll('.cf-form .cf-res li')].map((l) => l.textContent.trim()), none: !!document.querySelector('.cf-form .cf-skip'), text: document.querySelector('.cf-form')?.innerText || '' }));
   const want = src === 'found' ? (classes[id]?.length ? ['class'] : []) : [];
@@ -47,7 +48,7 @@ ok(walked === new Set(items.map((x) => x.k)).size && !bad.length, `schema-mirror
 const decl = Object.keys(params).filter((o) => params[o].length).slice(0, 8); const pb = [];
 for (const o of decl) {
   await p.go(`#/offerings/${encodeURIComponent(o)}`);
-  const t = await p.evaluate(() => { const a = document.querySelector('#app')?.cloneNode(true); a?.querySelectorAll('.aud-mini').forEach((x) => x.remove()); return a?.innerText || ''; });
+  const t = await p.evaluate(() => { const a = document.querySelector('#app')?.cloneNode(true); a?.querySelectorAll('.aud-mini').forEach((x) => x.remove()); return (a?.innerText || '') + ' ' + [...(a?.querySelectorAll('[title]') ?? [])].map((x) => x.getAttribute('title')).join(' '); }); // a parameter reads by its schema title and keeps its key in the hover title (flow audit B6)
   const miss = params[o].filter((x) => !t.includes(x) && !t.includes(x.split('.').pop())); if (miss.length) pb.push(`${o} never names ${miss.join(', ')}`);
   const l = leaks(t, o); if (l.length) pb.push(`${o} names ${l.join(', ')}`);
 }

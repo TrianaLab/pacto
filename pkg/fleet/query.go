@@ -111,7 +111,15 @@ func (q *Query) ContentID() string { return q.content() }
 // [AmbiguousError] listing the qualified keys, so unrelated same-named services
 // are never silently conflated.
 func (q *Query) resolveService(identifier string) (*ServiceRecord, error) {
+	// A published revision outranks a local folder of the same name (cold
+	// test r14 C19): the bare key a checkout gets never hides the one
+	// published service so named. The exact key answers at once otherwise.
 	if s := q.snap.Services[ServiceKey(identifier)]; s != nil {
+		if q.onlyLocal(s) {
+			if p := q.onePublished(identifier); p != nil {
+				return p, nil
+			}
+		}
 		return s, nil
 	}
 	var matches []*ServiceRecord
@@ -133,6 +141,44 @@ func (q *Query) resolveService(identifier string) (*ServiceRecord, error) {
 		sort.Strings(keys)
 		return nil, &AmbiguousError{Kind: "service", ID: identifier, Matches: keys}
 	}
+}
+
+// onePublished is the one service named name that is not only a local
+// folder; nil when there is none or more than one.
+func (q *Query) onePublished(name string) *ServiceRecord {
+	var found *ServiceRecord
+	for _, s := range q.snap.Services {
+		if s.Name != name || q.onlyLocal(s) {
+			continue
+		}
+		if found != nil {
+			return nil
+		}
+		found = s
+	}
+	return found
+}
+
+// ReadsOnlyFolders reports whether every source of the snapshot reads
+// folders (or there is none): no registry, cluster or evidence feeds it, so
+// a missing service may well be published elsewhere (cold test r14 C19).
+func (q *Query) ReadsOnlyFolders() bool {
+	for _, s := range q.snap.Sources {
+		if s.Kind != "local" {
+			return false
+		}
+	}
+	return true
+}
+
+// onlyLocal reports whether every revision of s was read from a folder.
+func (q *Query) onlyLocal(s *ServiceRecord) bool {
+	for _, rk := range s.Revisions {
+		if r := q.snap.Revisions[rk]; r == nil || !strings.HasPrefix(r.RequestedRef, "file://") {
+			return false
+		}
+	}
+	return len(s.Revisions) > 0
 }
 
 // resolveServiceOrReplaced is resolveService that, when identifier names no
@@ -274,15 +320,25 @@ func (q *Query) meta() Meta {
 type NotFoundError struct {
 	Kind string
 	ID   string
+	// Why, CLI and MCP, when set, say why the identity is absent and the
+	// next step, in place of searching the fleet.
+	Why, CLI, MCP string
 }
 
 func (e *NotFoundError) Error() string {
-	return fmt.Sprintf("%s %q not found in the fleet snapshot", e.Kind, e.ID)
+	msg := fmt.Sprintf("%s %q not found in the fleet snapshot", e.Kind, e.ID)
+	if e.Why != "" {
+		msg += ": " + e.Why
+	}
+	return msg
 }
 
 // Unwrap is the refusal every surface answers for e: NotFound at its kind,
-// whose next step searches the fleet.
+// whose next step searches the fleet unless e names its own.
 func (e *NotFoundError) Unwrap() error {
+	if e.CLI != "" {
+		return refusal.New(refusal.NotFound, e.Kind, e.Error()).WithCLI(e.CLI).WithMCP(e.MCP)
+	}
 	return refusal.New(refusal.NotFound, e.Kind, e.Error()).WithCLI("pacto fleet search").WithMCP("pacto_fleet_search")
 }
 
@@ -811,7 +867,7 @@ func (q *Query) GetService(name string) (*ServiceView, error) {
 		// (configuration references live in the contract's configurations);
 		// observed edges live in the separate observed adjacency index (and the
 		// graph's observed layer), so they never masquerade as declared intent here.
-		if rel.FromService == s.Key && rel.Type == RelationshipDependency && rel.Provenance == ProvenanceDeclared {
+		if rel.FromService == s.Key && !rel.tried && rel.Type == RelationshipDependency && rel.Provenance == ProvenanceDeclared {
 			view.Dependencies = append(view.Dependencies, *rel)
 		}
 	}

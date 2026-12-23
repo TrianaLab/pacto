@@ -15,6 +15,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import * as yaml from 'js-yaml';
 import { dropNotInChart } from './chart-scope.mjs';
+import { UNREACHABLE } from './overlay.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUTD = path.join(HERE, '.out');
@@ -38,19 +39,22 @@ for (const f of files) for (const x of JSON.parse(fs.readFileSync(path.join(OUTD
   // The Audit log's own Chain view (audit*) is no entity page, and a ghost (a referrer whose subject the read lacks) is
   // drawn by both whatever block is newest, so neither is skipped
   if (!/^audit/.test(x.route) && !/\bch-ghost\b/.test(x.sel || '') && /\bbutton\.ch-(blk|ref)\b/.test(x.sel || '') && !Object.keys(MOCK[`${x.route}@${x.vp}`] || {}).some((k) => /^button:[^>]*@[^>]*(published|imported) · /.test(k))) continue;
+  // a control under an overlay the route opens is not one the page draws for a person (overlay.mjs): one the baseline does
+  // not list is no extra (one it lists is still compared, as its effect)
+  if (x.err && UNREACHABLE.test(x.err) && !/vanished before/.test(x.err) && !MOCK[`${x.route}@${x.vp}`]?.[key]) continue;
   ((REAL[`${x.route}@${x.vp}`] ||= {})[key] = { kind: x.kind, label: x.label, eff: x.err ? (/vanished before it was exercised/.test(x.err) ? 'unexercised' : 'error') : x.eff || 'none', editable: x.editable, suggest: x.suggest > 0, opens: x.opens, envs: x.envs });
 }
 // Controls whose label is the fleet's data cannot be matched one by one between the baseline's fleet and the demo's, so
 // each route folds them into one class per kind, compared by presence:
 //   <data rows>       links labelled by entity names, versions or counts (a row of a list, a node of a figure), and
 //                     buttons labelled by a digest or a bare name
-//   <agent prompts>   every "Agent prompt: …" button and its editable prompt text (the prompt names the fleet's data)
+//   <agent prompts>   every "Ask an agent" button and its editable prompt text (the prompt names the fleet's data)
 //   <problem marks>   the ▲ ? ✕ ✓ marks and their explanation text
 // ponytail: presence-only for these classes; compare counts if a route ever loses half its rows silently
 //   environment and ladder names, in the ladder controls ("Gate into edge: waves", "Move dev later", "Open the web
 //                     ladder", a bare "staging" chip), become <env>: the baseline's ladders are not the demo's
 const ENV = /\b(dev|development|test|qa|staging|stage|preview|prod|production|edge|audit|perf|data|web|regulated|temporary|everything else|prod-[a-z]+|eu-prod|us-west)\b/g;
-const LADDER = /^(Gate into|Move|Take|Why|Remove|Open the|More for|Add an environment to|Delete ladder|Find a target or environment in|Temporary|Agent prompt: Delete ladder|Agent prompt: ←, →)/;
+const LADDER = /^(Gate into|Move|Take|Why|Remove|Open the|Open [a-z0-9-]+ on the Delivery map|Open \* on the Delivery map|More for|Add an environment to|Delete ladder|Find a target or environment in|Temporary|Ask an agent)/;
 // a ladder named by its stations ("test → prod") or a ladder's way into an environment ("web: from dev") is <env> too
 const CHAIN = /^[a-z0-9*-]+( → [a-z0-9*/-]+)*(: from [a-z0-9*/-]+)?$/;
 const envs = (seg) => { const k = seg.split(':')[0], l = seg.slice(k.length + 1); if (LADDER.test(l) || (k === 'link' && CHAIN.test(l) && / → |: from /.test(l)) || /^[a-z-]+(#.*)?$/.test(l.replace(ENV, '<env>').replace(/<env>/g, 'x'))) return k + ':' + l.replace(ENV, '<env>').replace(/\*/g, '<env>').replace(/(<env>)(, <env>|→ <env>| → <env>)+/g, '$1'); return seg; };
@@ -93,7 +97,7 @@ const fold = (key0) => {
   // folds to *, the demo's retail stays a word, so one class for the node
   if (k === 'button' && !key.includes(' > ') && /^[a-z0-9*-]+[✓?▲✕]\*, federated$/.test(l)) return 'button:<installation>, federated';
   if (ENV_MAP && k === 'button' && (l === '*' || l === 'Why *?')) return key.replace(/^button:(Why )?\*/, 'button:$1<env>');
-  if (k === 'button' && /^Agent prompt: /.test(l)) return 'button:<agent prompts>';
+  if (k === 'button' && /^Ask an agent$/.test(l)) return 'button:<agent prompts>';
   // an isometric stage's model, rung, gate step or cluster chip names the fleet's data with its kind and state (#600 M15e:
   // "Service *, Needs attention", "Environment *, now: Select to open this Stage", "Gate check +#"): a node of a figure,
   // as the 2D figure's links it stands in for, so a row of the fleet's data
@@ -112,9 +116,10 @@ const fold = (key0) => {
   if (k === 'button' && /^Remove (?!this )[a-z0-9*<>#-]+ from [a-z0-9*<>#/-]+$/.test(l)) return 'button:Remove <offering> from <block>';
   if (k === 'button' && !key.includes(' > ') && GATE_RULE.test(l)) return 'button:<gate rules>';
   // a block's published version row names its version, its date, signer and
-  // digest: the fleet's data, one class per route (a settings document's rows stay named: UC-SETTINGS lists them)
+  // digest: the fleet's data, one class per route (a settings document's rows stay named: UC-SETTINGS lists them); a block
+  // the page links nowhere keeps its name unmasked, so the name may be any block's
   // (the date reads in the reader's zone: GMT+1 where the baseline was recorded, UTC on CI, so the zone is never the key)
-  if (k === 'button' && !key.includes(' > ') && /^\*@(?!settings-)[a-z*.-]*#published · /.test(l)) return 'button:<published versions>';
+  if (k === 'button' && !key.includes(' > ') && /^(\*|[a-z][a-z0-9-]*)@(?!settings-)[a-z*.-]*#published · /.test(l)) return 'button:<published versions>';
   if (k === 'button' && !key.includes(' > ') && catTile(l)) return 'button:<catalog tiles>';
   // a chip linking an offering by its catalog name is a row of the fleet's offerings
   if (k === 'link' && !key.includes(' > ') && STARTERS.has(l)) return 'link:<data rows>';
@@ -265,7 +270,7 @@ for (const rk of Object.keys(REAL).sort()) {
     if (best && pg(k) && pg(best)) { used.add(best); continue; }
     // a dialog's furniture (Close, Code) under a control the page lacks: the missing control is reported itself,
     // and the same button under another dialog is no copy of it
-    if (best && k.includes(' > ') && (label(k) === label(best) || [k, best].every((x) => /^Agent prompt: /.test(label(x)))) && !(pre(k) in r)) { used.add(best); add(route, 'missing', k, w); continue; }
+    if (best && k.includes(' > ') && (label(k) === label(best) || [k, best].every((x) => /^Ask an agent$/.test(label(x)))) && !(pre(k) in r)) { used.add(best); add(route, 'missing', k, w); continue; }
     if (best) { used.add(best); if (k.split(' > ').length !== best.split(' > ').length || !k.split(' > ').every((seg, i) => sameCopy0(seg.replace(/^[a-z-]+:/, ''), best.split(' > ')[i].replace(/^[a-z-]+:/, '')))) add(route, 'copy', `${k} => ${best}`, w); } else add(route, 'missing', k, w);
   }
   // the baseline's control with a word the crawler took for the fleet's data folded into <data rows> above; the real one

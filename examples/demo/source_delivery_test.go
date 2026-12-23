@@ -30,7 +30,7 @@ func demoServer(t *testing.T) (*demoDelivery, http.Handler) {
 // demoServerWith is demoServer with more options set by with.
 func demoServerWith(t *testing.T, with func(*dashboard.Options)) (*demoDelivery, http.Handler) {
 	t.Helper()
-	d, err := newDemoDelivery(time.Now, nil)
+	d, err := newDemoDelivery(writeNow, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,8 +171,9 @@ func storyReplayed(t *testing.T, d *demoDelivery) {
 	for _, s := range stages {
 		cands[s.Metadata.Name] = versionOf(s.Metadata.Name, s.Status.Candidate)
 	}
-	// audit-log and notification-worker travel paths of their own (SPEC 21) and offer nothing yet.
-	if want := map[string]string{"payments": "3.0.0", "checkout": "1.9.0", "fraud": "1.0.0", "orders": "1.4.1", "pay-agent": "", "audit-log": "", "notification-worker": "", rampService: "", budgetService: ""}; !maps.Equal(cands, want) {
+	// audit-log and notification-worker travel paths of their own (SPEC 21) and offer nothing yet; the refunds story's
+	// payments-api and refunds-worker reach prod last and run no version yet.
+	if want := map[string]string{"payments": "3.0.0", "checkout": "1.9.0", "fraud": "1.0.0", "orders": "1.4.1", "pay-agent": "", "audit-log": "", "notification-worker": "", rampService: "", budgetService: "", stackGateway: "", "payments-api": "", "refunds-worker": ""}; !maps.Equal(cands, want) {
 		t.Fatalf("prod candidates %v, want %v", cands, want)
 	}
 
@@ -1169,7 +1170,7 @@ func TestDemoSixLadders(t *testing.T) {
 	for _, l := range out.Ladders {
 		ids = append(ids, l.ID)
 	}
-	if !slices.Equal(ids, []string{"test>prod", "dev>staging>production", "test>prod-eu", "test>prod-us", "edge-cluster/staging>prod", "test>prod-eu>prod-us"}) || out.Ladders[0].Provenance != "declared" {
+	if !slices.Equal(ids, []string{"test>prod", "dev>staging>prod", "test>prod-eu", "test>prod-us", "edge-cluster/staging>prod", "test>prod-eu>prod-us"}) || out.Ladders[0].Provenance != "declared" {
 		t.Fatalf("ladders %v", ids)
 	}
 	edge := out.Ladders[4].Segments[0]

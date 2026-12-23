@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import RenderView from './RenderView.svelte';
 import Probe from './testdata/Probe.svelte';
@@ -20,9 +20,9 @@ describe('RenderView', () => {
     document.body.innerHTML = '';
   });
 
-  it('says Page not found at an address no page serves, with search and the way Home', () => {
+  it('says Page not found at an address no page serves, with search and the way Home', async () => {
     app = mount(RenderView, { target: document.body, props: { res: route('#/nowhere/acme') } });
-    expect(document.querySelector('h1')?.textContent).toBe('Page not found');
+    await vi.waitFor(() => expect(document.querySelector('h1')?.textContent).toBe('Page not found'));
     expect(document.querySelector('.empty button')?.textContent).toBe('Search for it');
     expect(document.querySelector('.empty a')?.getAttribute('href')).toBe('#/');
   });
@@ -46,17 +46,62 @@ describe('RenderView', () => {
     app = mount(RenderView, { target: document.body, props: { res: route('#/') } });
     await settle();
     expect(document.querySelector('.home-skel')).not.toBeNull();
+    // the page paints its title and says what it waits for, never grey rows alone (cold test 2, M9)
+    expect(document.querySelector('.home-skel h1')?.textContent).toBe('Home');
+    expect(document.querySelector('.home-skel [role=status]')?.textContent).toContain('Reading what needs you…');
     done();
     await settle();
     expect(document.querySelector('.home-skel')).toBeNull();
     expect(document.querySelector('h1.probe')?.textContent).toBe('1');
   });
 
+  it('r4 M1: while the browser demo starts its engine, the skeleton says so, never only that it reads', async () => {
+    const w = window as unknown as { __pactoReady?: Promise<void>; __pactoServe?: unknown };
+    w.__pactoReady = new Promise(() => {}); delete w.__pactoServe;
+    try {
+      AREAS[''] = one(() => new Promise<Record<string, unknown>>(() => {}));
+      app = mount(RenderView, { target: document.body, props: { res: route('#/') } });
+      await settle();
+      expect(document.querySelector('.home-skel [role=status]')?.textContent).toMatch(/Starting Pacto in your browser/);
+    } finally { delete w.__pactoReady; }
+  });
+
+  it('says it is loading while any other page reads, never a blank page (cold test 3, M21)', async () => {
+    let done!: () => void;
+    AREAS.metrics = one(() => new Promise<Record<string, unknown>>((r) => (done = () => r({ n: 1 }))));
+    app = mount(RenderView, { target: document.body, props: { res: route('#/metrics') } });
+    await settle();
+    expect(document.querySelector('[data-page-loading] [role=status]')?.textContent).toContain('Loading this page…');
+    done();
+    await settle();
+    expect(document.querySelector('[data-page-loading]')).toBeNull();
+    expect(document.querySelector('h1.probe')?.textContent).toBe('1');
+  });
+
+  it('moves focus from the top bar to the page once a new page draws, so search keeps no focus ring (cold test 2, M9)', async () => {
+    AREAS.metrics = one(async () => ({ n: 1 }));
+    AREAS.audit = one(async () => ({ n: 2 }));
+    document.body.innerHTML = '<header class="topbar"><button id="top-search">Search</button></header><main id="main" tabindex="-1"><div id="app"></div></main>';
+    app = mount(RenderView, { target: document.getElementById('app')!, props: { res: route('#/metrics') } });
+    await settle();
+    document.getElementById('top-search')!.focus();
+    unmount(app);
+    app = mount(RenderView, { target: document.getElementById('app')!, props: { res: route('#/audit') } });
+    await settle();
+    expect(document.activeElement?.id).toBe('main');
+    // focus a person put inside the page stays where it is
+    const b = document.createElement('button'); document.getElementById('app')!.append(b); b.focus();
+    live.tick++;
+    await settle();
+    expect(document.activeElement).toBe(b);
+  });
+
   it('says so when a page cannot load', async () => {
     AREAS.audit = one(async () => { throw new Error('forbidden'); });
     app = mount(RenderView, { target: document.body, props: { res: route('#/audit') } });
     await settle();
-    expect(document.querySelector('.empty[role=alert] b')?.textContent).toBe('This page could not load: forbidden');
+    expect(document.querySelector('[data-page-error] b')?.textContent).toBe('This page could not load.');
+    expect(document.querySelector('[data-load-error]')?.textContent).toBe('Forbidden Try again');
   });
 
   it('marks the page region busy while the page\'s data reads', async () => {
@@ -84,7 +129,7 @@ describe('RenderView', () => {
     unmount(app);
     app = mount(RenderView, { target: document.body, props: { res: route('#/metrics/nope') } });
     await settle();
-    expect(document.querySelector('h1')?.textContent).toBe('Page not found');
+    await vi.waitFor(() => expect(document.querySelector('h1')?.textContent).toBe('Page not found'));
   });
 
   it('renders Home, whose page key is the empty string', async () => {

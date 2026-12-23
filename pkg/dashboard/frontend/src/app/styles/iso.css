@@ -1,0 +1,131 @@
+/* The isometric scenes (#600 M15e, src/app/iso): models, platforms, conduits, plates, the delivery ladder and the Models list */
+.iso-stage { position: relative; overflow: clip; touch-action: none; user-select: none; background: var(--iso-ground) var(--c-canvas); } /* the 30° and 150° lines at --iso-grid-step */
+.mapwrap:has(> .iso-stage) { position: relative; } .mapwrap > .iso-stage, .graph > .iso-stage { position: absolute; inset: 0; z-index: var(--z-float, 20); border: 1px solid var(--c-border); border-radius: var(--radius-sm); }
+/* Details on Home: the isometric scene fades in over the 2D map and fades back out when you zoom out */
+.iso-fig { block-size: clamp(520px, 80vh, 940px); border: 1px solid var(--c-border); border-radius: var(--radius-sm); }
+.iso-svg { position: relative; display: block; inline-size: 100%; block-size: 100%; cursor: grab; } /* top (IsoStage) puts the drawing under the controls row */
+.iso-svg.drag { cursor: grabbing; }
+.qt { fill: var(--iso-top); } .ql { fill: var(--iso-l); } .qr { fill: var(--iso-r); }
+/* faces per kind (geo.ts kindCls): every model group sets its three faces, which reach the faces inside its <use> by
+   inheritance; outlined in ink at --iso-stroke-w (views.css draws the outline from --iso-sw) */
+:root { --iso-sw: var(--iso-stroke-w); }
+.iso-n.k-svc { --iso-top: var(--k-svc-t); --iso-l: var(--k-svc-l); --iso-r: var(--k-svc-r); }
+.iso-n.k-db { --iso-top: var(--k-db-t); --iso-l: var(--k-db-l); --iso-r: var(--k-db-r); }
+.iso-n.k-cache { --iso-top: var(--k-cache-t); --iso-l: var(--k-cache-l); --iso-r: var(--k-cache-r); }
+.iso-n.k-queue { --iso-top: var(--k-queue-t); --iso-l: var(--k-queue-l); --iso-r: var(--k-queue-r); }
+.iso-n.k-bucket { --iso-top: var(--k-bucket-t); --iso-l: var(--k-bucket-l); --iso-r: var(--k-bucket-r); }
+.iso-n.k-model { --iso-top: var(--k-model-t); --iso-l: var(--k-model-l); --iso-r: var(--k-model-r); }
+.iso-n.k-edge { --iso-top: var(--k-edge-t); --iso-l: var(--k-edge-l); --iso-r: var(--k-edge-r); }
+.iso-n.k-att { --iso-top: var(--k-att-t); --iso-l: var(--k-att-l); --iso-r: var(--k-att-r); }
+.iso-n.k-ground { --iso-top: var(--k-ground-t); --iso-l: var(--k-ground-l); --iso-r: var(--k-ground-r); }
+/* a drawing that shades by state (the fleet's neighbourhood, cls by-state): the faces follow the state, and the lamp,
+   outline and dash still carry it, so state never rides on face colour alone */
+.by-state :is(.iso-svg, .states) .iso-n.s-ok { --iso-top: var(--s-ok-t); --iso-l: var(--s-ok-l); --iso-r: var(--s-ok-r); }
+.by-state :is(.iso-svg, .states) .iso-n.s-attention { --iso-top: var(--s-warn-t); --iso-l: var(--s-warn-l); --iso-r: var(--s-warn-r); }
+.by-state :is(.iso-svg, .states) .iso-n.s-breaking { --iso-top: var(--s-err-t); --iso-l: var(--s-err-l); --iso-r: var(--s-err-r); }
+.by-state :is(.iso-svg, .states) .iso-n.s-unknown { --iso-top: var(--s-unk-t); --iso-l: var(--s-unk-l); --iso-r: var(--s-unk-r); }
+/* a model's marked part: its own faces a step toward --k (the ink, or the info tone on an external system). Declared on
+   the model, not :root, so they resolve against the model's faces and its --k */
+.iso-n { --iso-qta: color-mix(in oklab, var(--k, var(--iso-edge)) 16%, var(--iso-top)); --iso-qla: color-mix(in oklab, var(--k, var(--iso-edge)) 16%, var(--iso-l)); --iso-qra: color-mix(in oklab, var(--k, var(--iso-edge)) 16%, var(--iso-r)); }
+.qta { fill: var(--iso-qta); }
+.qla { fill: var(--iso-qla); }
+.qra { fill: var(--iso-qra); }
+.qh { fill: var(--iso-chan); }
+.qln { fill: none; stroke: var(--me, var(--iso-edge)); stroke-width: 1; stroke-linecap: round; }
+.qwf { fill: none; stroke: var(--k, var(--c-accent)); stroke-width: 1.1; stroke-dasharray: 3 2.5; }
+.qs { fill: var(--st, var(--c-ok)); stroke: var(--iso-lamp-edge); stroke-width: .6; }
+/* the four states: colour on the lamp and the plate stripe; attention and breaking also outline the model; unknown is faded and dashed */
+.iso-n { --st: var(--c-ok); }
+.iso-n.s-attention { --st: var(--c-warn); --me: color-mix(in oklab, var(--c-warn) 70%, transparent); }
+.iso-n.s-breaking { --st: var(--c-err); --me: var(--c-err); }
+.iso-n.s-unknown { --st: var(--c-neutral); opacity: .78; }
+.iso-n.s-unknown { --md: 2 2; }
+.iso-n.ext { --k: var(--c-info); }
+.iso-n { cursor: pointer; }
+.iso-n:hover use, .iso-n:focus-visible use { filter: brightness(1.25); }
+.iso-n:focus-visible { outline: none; } .iso-n:focus-visible .pl rect { stroke: var(--c-accent); stroke-width: 2; }
+.iso-n .selg { fill: none; stroke: var(--c-accent); stroke-width: 2; stroke-dasharray: 7 5; } /* the selection ring */
+.iso-n:has(> .selg) .pl rect { stroke: var(--c-accent); }
+.iso-n .pl rect { fill: var(--iso-label-bg); stroke: var(--iso-label-line); stroke-width: 1; }
+.iso-n .pl .stripe { fill: var(--st); stroke: none; }
+.iso-n .pl text { font: 500 var(--iso-fs-12) var(--font-sans); fill: var(--c-text); } /* a name plate stays in Plex Sans: Plex Mono's wider names push the builder's scene past its readable floor at 1280 (cold test 5 C15, M12) */
+.iso-n .pl text.k { font-size: var(--iso-fs-105); fill: var(--c-text-2); }
+.iso-n .bdg circle { fill: var(--st); stroke: var(--c-surface); stroke-width: 1.5; } .iso-n .bdg text { font: 700 var(--iso-fs-9) var(--font-svg); fill: var(--c-on-accent); text-anchor: middle; }
+.iso-p .qt { fill: var(--iso-plat-top); } .iso-p .ql { fill: var(--iso-plat-l); } .iso-p .qr { fill: var(--iso-plat-r); }
+.iso-p polygon { stroke: var(--iso-edge); stroke-width: var(--iso-stroke-w); stroke-linejoin: round; }
+.iso-p.out polygon { stroke-dasharray: 5 4; stroke: var(--c-info); }
+.iso-p.drill { cursor: zoom-in; } .iso-p.drill:hover .qt, .iso-p.drill:focus-visible .qt { fill: var(--iso-plat-top-14); }
+.iso-p:focus-visible { outline: none; } .iso-p:focus-visible polygon { stroke: var(--c-accent); stroke-width: 2; }
+/* a district (feedback 9, geo.ts: a platform with no height): a flat patch on the ground with a soft dashed outline, so it
+   never hides anything; a district inside a district tints stronger. Kinds keep their pastel on the boxes, states too */
+.iso-p.district .qt { fill: var(--iso-plat-top); fill-opacity: .6; } .iso-p.district:is(.d1, .d2) .qt { fill-opacity: 1; }
+.iso-p.district polygon { stroke: var(--iso-edge); stroke-opacity: .5; stroke-dasharray: 6 4; }
+/* a cluster in an environment (maintainer 2026-12-21): one solid pad on its step, the service standing on it */
+.iso-p.district.cluster .qt { fill: var(--iso-label-bg); fill-opacity: 1; } .iso-p.district.cluster polygon { stroke-opacity: .9; stroke-dasharray: none; }
+/* a signpost: a district's or a step's name on a screen-aligned plate on a post at its front corner, with a chip (a count,
+   or what runs on a step), painted after every volume; the plate zooms to its area */
+.iso-sign { cursor: zoom-in; } .iso-sign:focus-visible { outline: none; }
+.iso-sign rect { fill: var(--iso-label-bg); stroke: var(--iso-label-line); stroke-width: 1; } .iso-stems .stem { fill: none; stroke: var(--iso-label-line); stroke-width: 1.2; }
+.iso-sign text { font: var(--weight-medium) var(--iso-fs-12) var(--font-svg); fill: var(--c-text); }
+.iso-sign rect.chip { fill: var(--iso-chan); stroke: none; } .iso-sign text.chip { font-size: var(--iso-fs-105); fill: var(--c-text-2); }
+.iso-sign:is(:hover, :focus-visible) rect:not(.chip), .iso-sign.now rect:not(.chip) { stroke: var(--c-accent); stroke-width: 2; }
+.iso-sign.ahead text { fill: var(--c-text-3); } .iso-sign.s-attention rect:not(.chip) { stroke: var(--c-warn); } .iso-sign.s-breaking rect:not(.chip) { stroke: var(--c-err); }
+/* a plate the layout moved off a volume points back at its model */
+.iso-n .pl .ld, .iso-lds .ld { fill: none; stroke: var(--iso-label-line); stroke-width: 1; stroke-dasharray: 2 2; }
+/* delivery ladder (ladderStack, feedback 7): reached steps lit on the accent the 2D ladder uses for reached rungs, the
+   current step outlined, steps ahead muted; only problems glow; the track joins the steps in order and
+   a gate is a barrier across it, failed in the error tone on the barrier itself */
+.iso-p.rung .qt { fill: var(--iso-plat-top-7); }
+.iso-p.reached .qt { fill: var(--iso-plat-top-20); } .iso-p.reached .ql { fill: var(--iso-plat-l-14); } .iso-p.reached .qr { fill: var(--iso-plat-r-10); }
+.iso-p.now .qt { fill: var(--iso-plat-top-30); } .iso-p.now .ql { fill: var(--iso-plat-l-20); } .iso-p.now .qr { fill: var(--iso-plat-r-14); }
+.iso-p.now polygon { stroke: var(--c-accent); stroke-width: 1.6; }
+.iso-p.ahead { opacity: .55; } .iso-p.ahead polygon { stroke-dasharray: 4 3; }
+.iso-e.track .ch { stroke-width: 10; opacity: 1; } .iso-e.track .flw { stroke-width: 2; stroke-dasharray: none; }
+.iso-n.gate.s-breaking { --iso-top: var(--s-err-t); --iso-l: var(--s-err-l); --iso-r: var(--s-err-r); }
+.iso-p.s-attention polygon { stroke: var(--c-warn); } .iso-p.s-breaking polygon { stroke: var(--c-err); } .iso-p.s-unknown polygon { stroke: var(--c-neutral); stroke-dasharray: 3 3; }
+.iso-n.halo use { filter: drop-shadow(0 0 4px var(--st)) drop-shadow(0 0 9px color-mix(in oklab, var(--st) 60%, transparent)); }
+.iso-p.hit { cursor: pointer; } .iso-p.hit:focus-visible { outline: none; }
+.iso-p.hit:is(:hover, :focus-visible) .qt { fill: var(--iso-plat-top-36); }
+.iso-p.hit:is(:hover, :focus-visible) polygon { stroke: var(--c-accent); stroke-width: 2; stroke-dasharray: none; }
+.iso-p .qt, .iso-p polygon, .iso-n use, .iso-p { transition: fill var(--motion-feedback), stroke var(--motion-feedback), opacity var(--motion-feedback), filter var(--motion-feedback); } /* reduced motion zeroes --dur-1 */
+.iso-flag rect { fill: var(--iso-label-bg); stroke: var(--iso-label-line); stroke-width: 1; } .iso-flag .stem { stroke: var(--iso-label-line); stroke-width: 1.2; }
+.iso-svg .iso-flag text { font-family: var(--font-svg); }
+.iso-flag[data-href] { cursor: pointer; } .iso-flag[data-href]:is(:hover, :focus-visible) rect { stroke: var(--c-accent); stroke-width: 2; } .iso-flag:focus-visible { outline: none; }
+/* chunking: Stage, cluster and target names wait for hover, focus or the near zoom level; problems always show theirs */
+.iso-svg .pl.q { display: none; } .iso-svg.lod-near .pl.q:not(.hide), .iso-n:is(:hover, :focus-visible) .pl.q { display: inline; }
+.iso-e .ch { fill: none; stroke: var(--iso-chan); stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; opacity: .9; }
+.iso-e .flw { fill: none; stroke: var(--ec); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 7 5; }
+.iso-e.on .flw, .iso-e.hot .flw { stroke-width: 2.6; animation: iso-flow var(--flow-dash-period) linear infinite; }
+.iso-e .lb rect { fill: var(--iso-label-bg); stroke: var(--iso-label-line); stroke-width: 1; }
+.iso-e .lb text { font: 500 var(--iso-fs-11) var(--font-svg); fill: var(--c-text-2); text-anchor: middle; }
+.iso-e { --ec: var(--c-edge); }
+.iso-e.calls { --ec: var(--c-accent); } .iso-e.called { --ec: var(--c-warn); } .iso-e.consumes { --ec: var(--c-info); }
+.iso-e.provisions { --ec: var(--c-text-3); } .iso-e.delivers { --ec: var(--c-ok); } .iso-e.breaking { --ec: var(--c-err); }
+.iso-e.provisions .flw { stroke-dasharray: 2 4; } .iso-e.consumes .flw { stroke-dasharray: 9 3 2 3; } .iso-e.other .flw { stroke-dasharray: 3 3; } /* each relation its own line, not only its colour (cold test 3 M19) */ .iso-e.inferred .flw { stroke-dasharray: 1 4; }
+@keyframes iso-flow { to { stroke-dashoffset: -24; } }
+.iso-mk path { stroke: none; fill: var(--ec); }
+.iso-vp { display: contents; } /* the stage's drawing, inert under the open Models list */
+.iso-ui { position: absolute; display: flex; gap: var(--sp-2); align-items: center; z-index: var(--z-raised); } /* the zoom stack is one joined control: .iso-ui's gap would split it */
+.iso-crumb { display: inline-flex; align-items: center; gap: var(--iso-gap-6); min-block-size: 32px; padding: 0 var(--sp-3); font-size: var(--text-sm); background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--radius-sm); color: var(--c-text-2); }
+.iso-tip { position: absolute; z-index: var(--z-float); pointer-events: none; max-inline-size: 300px; padding: var(--sp-2) var(--sp-3); background: var(--c-surface-raised); border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); box-shadow: var(--shadow-md); font-size: var(--text-xs); color: var(--c-text-2); }
+.iso-leg { position: absolute; z-index: var(--z-sticky); inset-block: var(--sp-3); inset-inline-end: var(--sp-3); inline-size: min(380px, calc(100% - 2 * var(--sp-3))); overflow: auto; padding: var(--sp-3) var(--sp-4); background: var(--c-surface); border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); box-shadow: var(--shadow-md); overscroll-behavior: contain; touch-action: pan-y; user-select: text; } :has(> .iso-leg) > .zoom.iso-ui { display: none; } /* the open models list covers the right side: the zoom stack waits under it until it closes */
+.iso-leg li small { color: var(--c-text-3); font-size: var(--text-2xs); }
+.iso-leg .edges .flw { animation: none; }
+.iso-leg-x { position: sticky; inset-block-start: 0; float: right; }
+.iso-leg ul.side { grid-template-columns: 1fr; margin-block-end: var(--sp-2); } .iso-leg .side li small { grid-column: 2; }
+.iso-note { position: absolute; inset-block-end: 8px; inset-inline-start: var(--sp-3); z-index: var(--z-raised); max-inline-size: calc(100% - 80px); margin: 0; font-size: var(--text-xs); color: var(--c-text-3); background: var(--iso-note-bg); padding: var(--iso-2) var(--iso-gap-6); border-radius: var(--radius-xs); pointer-events: none; }
+@media (max-width: 640px) { .iso-note { display: none; } .iso-fig { block-size: 70vh; } }
+/* labels that would touch something wait for hover; below a readable size every label waits */
+.iso-svg .pl.hide, .iso-svg .lb.hide { display: none; }
+.iso-n:hover .pl.hide, .iso-n:focus-visible .pl.hide, .iso-e.hot .lb.hide { display: inline; }
+.iso-svg.lod-far .iso-n:is(:hover, :focus-visible) .pl { display: inline; }
+/* a hovered or focused model owns its whole box, so the gap up to the plate it just showed never hands the pointer to the platform under it */
+.iso-svg .iso-n:is(:hover, :focus-visible) { pointer-events: bounding-box; }
+.cb-iso .iso-svg .iso-n { pointer-events: bounding-box; } /* cold test 4 C9: in the builder a block and its name take a click before a line under them */
+.iso-e .mv { fill: var(--c-flow-1); stroke: var(--iso-label-bg); stroke-width: 1; } /* a request travelling; tokens.css hides it under reduced motion */
+.iso-lv { background: var(--c-surface); }
+.iso-fit { font-size: var(--text-xs); }
+.vgrp { margin: var(--sp-3) 0 var(--sp-1); font: 600 var(--text-sm)/1.4 var(--font-display); color: var(--c-text-2); } /* a vulnerability's row group: where its revisions run, VEX, Unknown */
+/* a district's signpost is a label: framed as far out as the plates hide (lod-far) it hides too, as it would read a few
+   pixels tall, a name nobody can read and a target no finger can press */
+.iso-svg.lod-far .iso-sign { display: none; }

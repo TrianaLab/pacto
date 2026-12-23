@@ -15,6 +15,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/internal/testutil"
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/signing"
@@ -66,7 +67,8 @@ func TestDeclareCommandPlansWithoutYes(t *testing.T) {
 	var got app.DeclareRequest
 	out, _, err := runRoot(t, declareDeps(t, &got, declarePlanFixture(), nil, nil), nil, "block", "plan", "service", "--start", "workload:billing/invoices", "--dir", "drafts/invoices",
 		"--accept", "ledger", "--accept", "audit", "--namespace", "billing", "--max-items", "50", "--call-window", "2h")
-	want := planText + "nothing was written: run pacto block publish with the same arguments and --intent " + declareIntent + "\n"
+	want := planText + "nothing was written: run pacto block publish with the same arguments and --intent " + declareIntent + "\n" +
+		"or try it first in a temporary environment: save this plan with -o json as plan.json and run pacto block preview --plan plan.json --values '" + block.PreviewValuesJSON + "'\n"
 	if err != nil || out != want {
 		t.Fatalf("%v\n%s", err, out)
 	}

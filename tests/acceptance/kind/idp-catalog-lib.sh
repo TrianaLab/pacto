@@ -516,6 +516,10 @@ platform:
   allowed:
     domains: [$DOMAIN]
     issuers: [e2e-ca]
+    # the backup offering's storageLocation is closed against this list; the
+    # scenarios back up to default, on the hub and on a member installed from
+    # these values
+    storageLocations: [default]
     identityProviders:
       - name: dex
         issuer: $DEX_ISSUER

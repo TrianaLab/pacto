@@ -14,12 +14,12 @@
   import TokDialog from './TokDialog.svelte';
   import EnvPanel from './EnvPanel.svelte';
   import Cli from '../../kit/Cli.svelte';
+  import Legend from '../../kit/Legend.svelte';
   import { PV0, lmTick, ladderCode, mFocus, movesOn, PATH_HREF, type MapX } from './delivery.ts';
   import { plural, detailHref, withQ, pathOf } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { showParam } from '../../kit/scope.ts';
   import { openDialog } from '../../ui.svelte.ts';
-  import { resumeDraft } from '../../data/api/drafts.ts';
   import { attention, partOf, type AttItem } from '../../data/attention.svelte.ts';
   import { takeFocus, pactoLine, type DlvModel, type Gate, type Rung, type Tok } from '../../data/api/delivery.ts';
   import type { Route } from '../../router.ts';
@@ -28,10 +28,9 @@
   // To decide is the Decide part of the one attention answer (Home's): promotions only, each with Approve and Reject.
   // Until that answer is read (and for an agent, who has none), the promotions this person may decide.
   const A = $derived(attention());
+  // in the answer's one order (attentionOf, r4 C1): the person's own newest change first, one a newer version replaced last
   const decide = $derived<AttItem[]>(A ? A.decide : partOf(M.needs.filter((n) => !n.held && n.acts.some(([a]) => a.startsWith('hold:'))), A).map((n) => ({ key: n.key, group: 'decide', svc: n.svc ?? '', title: n.title, why: '', href: n.href, acts: n.acts })));
-  // a change only a person holds back, nearest to production first; one a gate keeps waiting after them
-  const rank = (d: AttItem) => (d.why.startsWith('Waiting for a person') ? 0 : 2) + (/prod/.test(d.env ?? d.title.split(' ').pop()!) ? 0 : 1);
-  const decideV = $derived([...decide].sort((a, b) => rank(a) - rank(b)));
+  const decideV = $derived(decide);
   // Waiting: every change the map draws stopped (a frozen Stage, a failing check, a paused promoter, a failed change),
   // once each; Moving now: the changes on their way
   const waiting = $derived([...new Map(M.toks.filter((t) => t.st === 'held').map((t) => [t.key, t])).values()]);
@@ -42,8 +41,6 @@
   const X = $derived<MapX>({ rungs: M.rungs, ladders: M.ladders, toks: M.toks, flat: M.flat, passed });
   const ladder = $derived(route.query.get('ladder') || '');
   const now = $derived(!route.seg[1]);
-  // back from the signing login a draft's publish asked for: publish it once
-  $effect(() => { if (route.query.get('draft')) void resumeDraft(route.query); });
   const F = $derived(mFocus(route.query.get('focus') || ''));
   // lmTick on the real poll: a live update re-reads the model in place and each moved chip glides
   // Only a live update of the same page glides: a route change (Now to Stages, a new focus) lays the map out afresh, and a
@@ -51,13 +48,22 @@
   let play: (() => void) | null = null;
   let at = '';
   $effect.pre(() => { void M; const here = route.path + '?' + route.query; play = here === at ? lmTick() : null; at = here; });
-  $effect(() => { void M; play?.(); play = null; moveFocus(); });
+  $effect(() => { void M; play?.(); play = null; if (want && document.activeElement !== document.body) want = null; moveFocus(); });
   // after a decision the moved chip takes focus; on phones, where the map is a list, its environment
-  function moveFocus() {
-    const k = takeFocus(); const t = k && M.toks.find((x) => x.key === k); if (!t) return;
+  // a decision made on its own page (flow audit C2) lands here as the map lays out: the target is looked for over a few
+  // frames, and kept while a live update that redraws the map drops the focus to the page
+  let want: string | null = null;
+  function moveFocus(tries = 20) {
+    want = takeFocus() ?? want;
+    // the frames run on after the page left (a link out of Delivery): no map, nothing to focus
+    const k = want, t = k && M?.toks.find((x) => x.key === k); if (!t || !M) { want = null; return; }
     const chip = [...document.querySelectorAll<HTMLElement>('#lm-host [data-tok]')].find((e) => e.dataset.tok === t.id && e.checkVisibility?.());
     const env = M.rungs[t.k]?.id; const st = env ? [...document.querySelectorAll<HTMLElement>('#lm-host [data-mst]')].find((e) => e.dataset.mst === env && e.checkVisibility?.()) : undefined;
-    (chip ?? st)?.focus({ preventScroll: false });
+    const to = chip ?? st;
+    // focus goes there unless the person moved it on; over the next frames a redraw that drops it to the page puts it back
+    const free = document.activeElement === document.body || document.activeElement?.id === 'main' || !!document.activeElement?.closest('#lm-host');
+    if (to && free && document.activeElement !== to) to.focus({ preventScroll: false });
+    if (tries && free) requestAnimationFrame(() => moveFocus(tries - 1)); else want = null;
   }
 
   // the open panel: the dialog's body reads it, so a live update refreshes an open panel in place
@@ -80,14 +86,16 @@
     const r = M.rungs.find((x) => x.id === id); if (r) pv = `${r.name} · ${plural(r.envs.length, 'target')} · ${r.source}`;
   }
   const leave = (e: Event) => { const el = (e.target as Element).closest?.('[data-tok], [data-gate], .lm-nb[data-envd]'); if (el && !el.contains((e as MouseEvent).relatedTarget as Node)) pv = ''; };
+  // the map's key: the mark, then what it means (kit/Legend)
+  const LM_KEY = [['run', '→', 'moving'], ['wait', '⧗\u00a03', '3 changes wait at a step'], ['checks', '', 'checks a change passes on a step'], ['warn', '▲', 'stopped'], ['auto', '', 'on its own'], ['got', '', 'has it'], ['unknown', '', 'unknown']] as const;
 </script>
 
 {#snippet panel()}{#if open?.kind === 'gate'}<GateDialog {X} g={open.g} r={open.r} from={open.from} ro />{:else if open?.kind === 'tok'}<TokDialog {X} t={open.t} needs={M.needs} />{:else if open?.kind === 'env'}<EnvPanel {X} id={open.id} first={open.why ? 'definition' : 'live'} temp={M.temp} {ongate} ro />{/if}{/snippet}
 
 <DlvHead cur="inbox" purpose="What is moving to production, and what needs you." asOf={M.asOf} code={ladderCode(M)} teams={now ? teams : null} />
 {#if M.completeness && M.completeness !== 'complete'}<p class="callout warn" role="note">This answer is {M.completeness}{M.hidden ? `: ${plural(M.hidden, 'cluster')} you cannot read` : ''}{M.unreadable.length ? `; ${M.unreadable.length} could not be read` : ''}. A change missing here is unknown, not absent.</p>{/if}
-<TodoRail decide={{ items: decideV, ask }}>{#snippet drawing()}<section class="card lm-card" aria-labelledby="lm-h"><div class="lm-top"><h2 id="lm-h" class="h4">{M.flat ? 'Environments, no promotion order' : 'Ladders'}{#if !M.flat}{' '}<span class="more">{total != null && scoped && M.ladders.length < total ? `${M.ladders.length} of ${total}, the ones your team follows` : plural(M.ladders.length, 'ladder')}</span>{/if}</h2>{#if total != null && scoped && M.ladders.length < total}<a class="lm-src" href={withQ(pathOf(), { show: 'all' })}>Show all</a>{/if}</div><p class="more lm-def">A ladder is the order a change moves through environments. <a href={PATH_HREF}>Edit ladders in Build</a></p><p class="lm-key" aria-label="Key"><span><span class="g g-run" aria-hidden="true">→</span>moving</span><span><span class="g g-wait" aria-hidden="true">⧗</span>waits</span><span><span class="g g-warn" aria-hidden="true">▲</span>stopped</span><span><svg class="gi" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6l8 6-8 6zM12 6l8 6-8 6z"/></svg>on its own</span><span><i class="lmd lmd-got"></i>has it</span><span><i class="lmd lmd-unknown"></i>unknown</span></p><div id="lm-host" role="presentation" onpointerover={lmPreview} onfocusin={lmPreview} onpointerout={leave} onfocusout={leave}>{#if M.flat}<div class="lm flat"><div class="lm-flow" data-n={M.rungs.length}>{#each M.rungs as r, k (r.id)}<LmNode {r} {k} {X} {ongate} {ontok} {onenv} />{/each}</div><LmSide temp={M.temp} proposed={M.proposed} dim={false} {onenv} /></div>{:else}<LmMap {X} {F} {ongate} {ontok} /><LmSide temp={M.temp} proposed={M.proposed} dim={!!ladder} {onenv} />{/if}<p class="lm-pv" id="lm-pv" aria-live="polite">{#if pv}{pv}{:else}{PV0}{/if}</p></div></section>{/snippet}</TodoRail>
-<div class="dl-c2">{#if waiting.length}<section class="sec nu-w" aria-labelledby="nw-h" id="dl-waiting"><h2 id="nw-h">Waiting <span class="more">{waiting.length}</span></h2><ul class="nu">{#each waiting as t (t.key)}{@const w = movesOn(t)}<li class="nu-i warn" data-wait={t.key}><a class="nu-t" href={t.href}>{t.svc}{t.ver ? ` ${t.ver}` : ''} at {envOf(t)}<span class="nu-why" data-moves>{w.text}</span></a>{#if w.act}<span class="nu-a"><a class="btn sm" href={w.act[1]}>{w.act[0]}</a></span>{/if}</li>{/each}</ul></section>{/if}
+<TodoRail decide={{ items: decideV, ask }}>{#snippet drawing()}<section class="card lm-card" aria-labelledby="lm-h"><div class="lm-top"><h2 id="lm-h" class="h4">{M.flat ? 'Environments, no promotion order' : 'Ladders'}{#if !M.flat}{' '}<span class="more">{total != null && scoped && M.ladders.length < total ? `${M.ladders.length} of ${total}, the ones your team follows` : plural(M.ladders.length, 'ladder')}</span>{/if}</h2>{#if total != null && scoped && M.ladders.length < total}<a class="lm-src" href={withQ(pathOf(), { show: 'all' })}>Show all</a>{/if}</div><p class="more lm-def">A ladder is the order a change moves through environments. <a href={PATH_HREF}>Edit ladders in Build</a></p><Legend cls="lm-key" aria="Key" items={LM_KEY} key={(x) => x[0]}>{#snippet sample(x)}{#if x[0] === 'checks'}<b class="mt-wait">7</b>{:else if x[0] === 'auto'}<svg class="gi" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6l8 6-8 6zM12 6l8 6-8 6z"/></svg>{:else if x[0] === 'got' || x[0] === 'unknown'}<i class="lmd lmd-{x[0]}"></i>{:else}<span class="g g-{x[0]}">{x[1]}</span>{/if}{/snippet}{#snippet label(x)}{x[2]}{/snippet}</Legend><div id="lm-host" role="presentation" onpointerover={lmPreview} onfocusin={lmPreview} onpointerout={leave} onfocusout={leave}>{#if M.flat}<div class="lm flat"><div class="lm-flow" data-n={M.rungs.length}>{#each M.rungs as r, k (r.id)}<LmNode {r} {k} {X} {ongate} {ontok} {onenv} />{/each}</div><LmSide temp={M.temp} proposed={M.proposed} dim={false} {onenv} /></div>{:else}<LmMap {X} {F} {ongate} {ontok} /><LmSide temp={M.temp} proposed={M.proposed} dim={!!ladder} {onenv} />{/if}<p class="lm-pv" id="lm-pv" aria-live="polite">{#if pv}{pv}{:else}{PV0}{/if}</p></div></section>{/snippet}</TodoRail>
+<div class="dl-c2">{#if waiting.length || M.asked.length}<section class="sec nu-w" aria-labelledby="nw-h" id="dl-waiting"><h2 id="nw-h">Waiting <span class="more">{waiting.length + M.asked.length}</span></h2><ul class="nu">{#each M.asked as a (a.key)}<li class="nu-i warn" data-asked={a.key}><a class="nu-t" href={a.href}>{a.title}<span class="nu-why">{a.why}</span></a></li>{/each}{#each waiting as t (t.key)}{@const w = movesOn(t)}<li class="nu-i warn" data-wait={t.key}><a class="nu-t" href={t.href}>{t.svc}{t.ver ? ` ${t.ver}` : ''} at {envOf(t)}<span class="nu-why" data-moves>{w.text}</span></a>{#if w.act}<span class="nu-a"><a class="btn sm" href={w.act[1]}>{w.act[0]}</a></span>{/if}</li>{/each}</ul></section>{/if}
 {#if moving.length}<section class="sec" aria-labelledby="nm-h" id="dl-moving"><h2 id="nm-h">Moving now <span class="more">{moving.length}</span></h2><ul class="nu">{#each moving as t (t.key + t.id)}<li class="nu-i"><a class="nu-t" href={t.href}>{t.svc}{t.ver ? ` ${t.ver}` : ''} → {envOf(t)}<span class="nu-why">{t.why}</span></a></li>{/each}</ul></section>{/if}</div>
 {#if M.pacto && now}<div class="folds pself"><Fold title={M.pacto.namespace}>{#snippet summary()}{pactoLine(M.pacto!)}{/snippet}<ul class="rows">{#each M.pacto.stages as s (s.service + s.environment)}<li><a class="t1" href={detailHref('stage', `${s.service}/${s.environment}`)}>{s.service}</a><span class="r"><Sw status={s.verified ? 'ok' : 'unknown'} word="{s.version || 'version unknown'} {s.verified ? 'verified' : 'not verified yet'}" /></span><span class="s">{s.environment}</span></li>{/each}</ul></Fold></div>{/if}
 <Cli s="pacto delivery status" mcp="pacto_delivery_status, pacto_delivery_inbox, pacto_delivery_operation_plan" />

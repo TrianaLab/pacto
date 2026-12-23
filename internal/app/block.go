@@ -43,7 +43,7 @@ func (s *Service) BlockKernel() *block.Kernel {
 	schemas := s.producerReader()
 	return block.NewKernel(block.Options{Planners: s.blockPlanners(schemas.Schema), Registry: blockRegistry{s}, Uses: s.blockUses, ProducerSchema: schemas.Schema,
 		Availability: s.availability, Renderer: blockRenderer{}, Applier: blockApplier{}, Inventory: blockInventory{s}, Sandbox: blockSandbox{}, Installation: s.installation,
-		Catalogs: blockCatalogs{s}, Render: s.BlockRender, Facts: blockFacts, AdapterProofs: s.adapterProofs, Live: s.blockLive})
+		Catalogs: blockCatalogs{s}, Render: s.BlockRender, Facts: blockFacts, AdapterProofs: s.adapterProofs, Live: s.blockLive, Runs: s.blockRuns})
 }
 
 // producerReader reads producer packages and schemas with the CLI's
@@ -155,7 +155,7 @@ func InstallationFacts(d *fleet.InstallationDeclared, st fleet.SourceState) bloc
 	if d == nil || st.Status != fleet.SourceAvailable {
 		return block.Facts{}
 	}
-	f := block.Facts{FQDNEgress: d.FQDNEgress}
+	f := block.Facts{FQDNEgress: d.FQDNEgress, Allowed: d.Allowed}
 	if d.Trust != nil {
 		f.Read, f.Trust = true, d.Trust
 	}
@@ -459,7 +459,9 @@ func (g blockRegistry) Previous(ctx context.Context, r block.Ref) (block.Ref, er
 // newest declaration (listPlacements).
 // The index lists published versions only, so a draft or inferred listing
 // answers a partial empty page, and a consumable one keeps the offerings
-// the caller may consume in the fleet the registry publishes.
+// the caller may consume in the fleet the registry publishes. With no
+// registry named it is NoRegistry, and an index that could not be read at
+// all is RegistryUnreadable: never an empty page (cold test 5, C21).
 func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListPage, error) {
 	if q.State == block.StateDraft || q.State == block.StateInferred {
 		return block.ListPage{Partial: "the organization index lists published blocks only, so no " + string(q.State) + " block was read"}, nil
@@ -472,7 +474,7 @@ func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListP
 	}
 	if q.Registry == "" {
 		return block.ListPage{}, refusal.New(refusal.NoRegistry, "registry", "no registry was given or configured, so no organization index can be read").
-			WithCLI("pacto block list --registry <host/path>").WithMCP(blockListNext)
+			WithCLI(listCommand(q, refusal.RegistryPlaceholder)).WithMCP(blockListNext)
 	}
 	var page block.ListPage
 	var consumable map[string]bool
@@ -482,48 +484,123 @@ func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListP
 			return block.ListPage{}, err
 		}
 	}
-	// q.Registry is a prefix (host/path) the blocks are pushed under, and a
-	// push of host/path/<name> keeps its entry in the index of a repository
-	// under it: read the candidates such a push writes to.
-	rd := g.s.IndexEntries(ctx, indexCandidates("", strings.TrimSuffix(q.Registry, "/")+"/_"))
-	switch {
-	case rd.status == impact.IndexUnavailable:
-		return block.ListPage{}, refusal.New(refusal.RegistryUnreadable, "registry", "the organization index under "+q.Registry+" could not be read: "+
-			cmp.Or(rd.note, "the registry did not answer")).WithCLI("pacto block list --registry <host/path>").WithMCP(blockListNext)
-	case rd.status != impact.IndexRead:
-		page.Partial = cmp.Or(rd.note, "the organization index was "+rd.status)
-	}
-	start, err := strconv.Atoi(cmp.Or(q.Cursor, "0"))
-	if err != nil || start < 0 || start > len(rd.entries) {
-		return block.ListPage{}, refusal.New(refusal.ArgumentInvalid, "cursor",
-			fmt.Sprintf("cursor %q is no position in this index of %d entries: pass the next a page answered", q.Cursor, len(rd.entries)))
+	rd, start, err := g.indexAt(ctx, q)
+	if err != nil {
+		return block.ListPage{}, err
 	}
 	g.listFrom(ctx, q, consumable, rd.entries, start, &page)
+	if q.Consumable && start == 0 && len(page.Blocks) == 0 {
+		page.Limitations = append(page.Limitations, noneConsumable(q.Registry, len(consumable)))
+	}
 	if q.Kind == block.KindEnvironmentOffering {
 		page.Limitations = append(page.Limitations, envOfferingUse)
 	}
 	return page, nil
 }
 
+// indexAt reads the organization index of q.Registry and the position
+// q.Cursor names in it: an index that is missing is IndexMissing, and a
+// cursor that names no position in it is ArgumentInvalid.
+func (g blockRegistry) indexAt(ctx context.Context, q block.ListQuery) (*indexRead, int, error) {
+	rd, err := g.index(ctx, q.Registry)
+	if err != nil {
+		return nil, 0, err
+	}
+	if rd.status == impact.IndexNotFound {
+		return nil, 0, indexMissing(q.Registry)
+	} // else read whole: index refused an index it could not read
+	start, err := strconv.Atoi(cmp.Or(q.Cursor, "0"))
+	if err != nil || start < 0 || start > len(rd.entries) {
+		return nil, 0, refusal.New(refusal.ArgumentInvalid, "cursor",
+			fmt.Sprintf("cursor %q is no position in this index of %d entries: pass the next a page answered", q.Cursor, len(rd.entries)))
+	}
+	return rd, start, nil
+}
+
+// noneConsumable is why a consumable listing of registry holds nothing:
+// the fleet names no offering the caller may consume, or names some (n)
+// that registry does not publish; and how to go on.
+func noneConsumable(registry string, n int) string {
+	why := "your view of the fleet names no offering you may consume"
+	if n > 0 {
+		why = fmt.Sprintf("the %d offerings you may consume are not published under %s", n, registry)
+	}
+	return "no offering is listed: " + why + ". List without consumable to see every offering, or ask the team that owns one to share it with yours"
+}
+
+// index reads the organization index of registry: q.Registry is a prefix
+// (host/path) the blocks are pushed under, and a push of host/path/<name>
+// keeps its entry in the index of a repository under it, so it reads the
+// candidates such a push writes to. An index that could not be read at all
+// is RegistryUnreadable (cold test 5, C21); List refuses no registry first.
+func (g blockRegistry) index(ctx context.Context, registry string) (*indexRead, error) {
+	rd := g.s.IndexEntries(ctx, indexCandidates("", strings.TrimSuffix(registry, "/")+"/_"))
+	if rd.status == impact.IndexUnavailable && len(rd.entries) == 0 {
+		return nil, refusal.New(refusal.RegistryUnreadable, "registry", "the organization index of "+registry+" could not be read, so its blocks are unknown: "+cmp.Or(rd.note, "the registry did not answer")).
+			WithCLI("pacto block list --registry " + registry).WithMCP(blockListNext)
+	}
+	return rd, nil
+}
+
+// indexMissing refuses a listing of registry, which holds no organization
+// index (cold test r12 B6): nothing was published there yet, and the next
+// step fills it or names the registry that holds the blocks.
+func indexMissing(registry string) *refusal.Refusal {
+	return refusal.New(refusal.IndexMissing, "registry", registry+" holds no organization index, so no block is published there yet. "+
+		"To try a plan with no installation, run go run ./cmd/seedregistry in a Pacto checkout: it serves the starter catalog on localhost").
+		WithCLI("pacto block starter --registry " + registry + " --sign-key <installation key>, or ask the platform team which registry holds your blocks")
+}
+
+// listCommand is the pacto block list of q at registry, the caller's own
+// filters kept (unified audit U20).
+func listCommand(q block.ListQuery, registry string) string {
+	cmd := "pacto block list --registry " + registry
+	if q.Kind != "" {
+		cmd += " --kind " + string(q.Kind)
+	}
+	if q.Q != "" {
+		cmd += " --q " + q.Q
+	}
+	return cmd
+}
+
 // blockListNext is the listing a refused registry read is retried with
 // (flow audit C17).
-const blockListNext = `pacto_block_list {"registry":"<host/path>"}`
+const blockListNext = `pacto_block_list {"registry":"` + refusal.RegistryPlaceholder + `"}`
 
 // envOfferingUse is what a page of environment offerings says of them:
 // each is an offering that produces a cluster, which a service names.
 var envOfferingUse = "an environment offering is an offering that declares capability " + envoffering.Capability +
 	", listed as kind offering: a service runs a temporary environment on one by naming its ref in a service edit's add_environments[].offering"
 
-// listFrom reads into page at most q.Limit of entries from start, setting
-// page.Next where it stopped.
+// maxListScan is the most index entries one page reads, matched or not (a
+// variable so a test reads few).
+var maxListScan = 10 * block.MaxListPage
+
+// listFrom reads into page at most q.Limit of the blocks q lists from
+// entries, from start, reading at most maxListScan entries, and sets
+// page.Next where it stopped. It counts the blocks it keeps, not the
+// entries it reads, so a filtered page fills from later entries: a page
+// with no cursor is the last, and an empty page with one says it stopped
+// reading, never an empty last page with a cursor (cold test r11 C27).
 func (g blockRegistry) listFrom(ctx context.Context, q block.ListQuery, consumable map[string]bool, entries []orgindex.Entry, start int, page *block.ListPage) {
 	for i := start; i < len(entries); i++ {
-		if i-start == q.Limit {
+		if ctx.Err() != nil { // a cancelled command (Ctrl+C, SIGTERM) stops reading (unified audit U51)
+			page.Next, page.Partial = strconv.Itoa(i), "the listing was cancelled: pass nextCursor to read on"
+			return
+		}
+		if len(page.Blocks) == q.Limit || i-start == maxListScan {
 			page.Next = strconv.Itoa(i)
+			if len(page.Blocks) == 0 {
+				page.Partial = cmp.Or(page.Partial, fmt.Sprintf("read %d index entries and none is listed yet: pass nextCursor to read on", i-start))
+			}
 			return
 		}
 		r := block.ParseRef(entries[i].Bundle)
 		r.Version = entries[i].Version
+		if !q.Named(entries[i].Name) {
+			continue // the name filter runs before the block is read
+		}
 		if !q.Sees(r.Repo) && !q.Shared(r.Repo) {
 			page.Hidden++ // never pulled: an index entry may name any host
 			continue
@@ -555,6 +632,18 @@ var kindLists = map[block.Kind]func(*Service, context.Context, block.ListQuery) 
 	block.KindSource:    (*Service).listSources,
 	block.KindSettings:  (*Service).settingsHistory,
 	block.KindPlacement: (*Service).listPlacements,
+	// The gates, the Stages and the platform map are installation
+	// documents too, each listed by its newest declaration (unified audit
+	// V22): a listing that answered "no block matches" hid them.
+	block.KindPolicy: func(s *Service, ctx context.Context, q block.ListQuery) (block.ListPage, error) {
+		return s.listNamed(ctx, q, block.KindPolicy, oci.GatesRepository, gateStore)
+	},
+	block.KindStage: func(s *Service, ctx context.Context, q block.ListQuery) (block.ListPage, error) {
+		return s.listNamed(ctx, q, block.KindStage, oci.StagesRepository, stageStore)
+	},
+	block.KindLadder: func(s *Service, ctx context.Context, q block.ListQuery) (block.ListPage, error) {
+		return s.listNamed(ctx, q, block.KindLadder, oci.LadderRepository, func(registry, _ string) declStore { return ladderStore(registry) })
+	},
 }
 
 // listed is whether b is of q's kind and, for a consumable listing, among

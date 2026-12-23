@@ -1,13 +1,16 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 
+	pactomcp "github.com/trianalab/pacto/v5/internal/mcp"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/blockdraft"
 	draftstore "github.com/trianalab/pacto/v5/pkg/blockdraft/registry"
@@ -53,11 +56,15 @@ func newBlockDraftsCommand(v *viper.Viper, d deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "drafts",
 		Short: "List the pending agent drafts, or withdraw one",
-		Long: `Lists the pending drafts agents planned over HTTP (the dashboard's /mcp or
-pacto mcp --transport http), newest first: each unsigned, written by its
-author as an agent, never applied. A draft stays pending until a person
-publishes it with their own signature (pacto block publish --pending <id>),
-its author or a person withdraws it (--withdraw <id>), or it expires.
+		Long: `Lists the pending drafts agents wrote (the dashboard's /mcp, pacto mcp
+--transport http with --drafts-registry, pacto mcp --registry over stdio,
+or pacto block publish and preview --draft), newest first: each unsigned,
+written by its author as an agent, never applied, and each naming the one
+command a person accepts it with (accept): ` + blockdraft.AcceptCommand("<registry>", blockdraft.Draft{ID: "<id>"}) + `,
+or for a preview ` + blockdraft.AcceptCommand("<registry>", blockdraft.Draft{ID: "<id>", Preview: "preview-<id>"}) + `
+with the preview's own flags. A draft stays pending until a person accepts
+it, signed as them, its author or a person withdraws it (--withdraw <id>),
+or it expires.
 
 A withdraw records who you are as the apiserver says it through your
 kubeconfig, never a local user name: a person withdraws any draft, and an
@@ -81,7 +88,7 @@ marks) only its own.`,
 			if err != nil {
 				return err
 			}
-			return printDrafts(cmd, v, output, s.Repository, ds)
+			return printDrafts(cmd, v, output, registry, s.Repository, ds)
 		},
 	}
 	f := cmd.Flags()
@@ -119,24 +126,93 @@ func withdrawDraft(cmd *cobra.Command, v *viper.Viper, d deps, output string, s 
 	return err
 }
 
-// printDrafts prints the pending drafts of repo.
-func printDrafts(cmd *cobra.Command, v *viper.Viper, output, repo string, ds []blockdraft.Draft) error {
+// printDrafts prints the pending drafts of repo, stored under registry,
+// each with the one command a person accepts it with
+// (blockdraft.AcceptCommand): a preview's drafts start together.
+func printDrafts(cmd *cobra.Command, v *viper.Viper, output, registry, repo string, ds []blockdraft.Draft) error {
+	type row struct {
+		blockdraft.Draft
+		AcceptCommand string `json:"acceptCommand"`
+	}
+	rows := make([]row, len(ds))
+	for i, d := range ds {
+		rows[i] = row{d, blockdraft.AcceptCommandOf(registry, d, ds)}
+	}
 	if blockJSON(v, output) {
 		return printJSON(cmd, struct {
-			Repository string             `json:"repository"`
-			AsOf       time.Time          `json:"asOf"`
-			Drafts     []blockdraft.Draft `json:"drafts"`
-		}{repo, time.Now().UTC(), append([]blockdraft.Draft{}, ds...)})
+			Repository string    `json:"repository"`
+			AsOf       time.Time `json:"asOf"`
+			Drafts     []row     `json:"drafts"`
+		}{repo, time.Now().UTC(), rows})
 	}
 	w := cmd.OutOrStdout()
 	if len(ds) == 0 {
 		_, _ = fmt.Fprintf(w, "no pending drafts in %s\n", repo)
 		return nil
 	}
-	for _, d := range ds {
-		_, _ = fmt.Fprintf(w, "%s\t%s/%s\tby %s (%s)\texpires %s\n", d.ID, d.Kind, d.Name, d.Author, d.ActorClass, d.ExpiresAt.Format(time.RFC3339))
+	for _, r := range rows {
+		what := string(r.Kind) + "/" + r.Name
+		if r.Preview != "" {
+			what += " (preview " + r.Preview + ")"
+		}
+		_, _ = fmt.Fprintf(w, "%s\t%s\tby %s (%s)\texpires %s\n  accept: %s\n", r.ID, what, r.Author, r.ActorClass, r.ExpiresAt.Format(time.RFC3339), r.AcceptCommand)
 	}
 	return nil
+}
+
+// pendingKept is what an agent's draft write kept in the pending-draft
+// store: the drafts and the one command a person accepts them with
+// (blockdraft.AcceptCommand), or why none was kept (Unstored).
+type pendingKept struct {
+	Drafts   []blockdraft.Draft
+	Command  string
+	Unstored string
+}
+
+// keepPending keeps plans ps, which an agent's write (--draft) drafted, as
+// pending drafts under registry, the same store pacto mcp keeps its drafts
+// in (cold test r17 C21): pacto block drafts lists them, --withdraw removes
+// them and each names its one accept command. preview and flags make them
+// the drafts of that preview (blockdraft.PreviewFlags). A store that cannot
+// keep them says why and keeps none.
+func keepPending(ctx context.Context, registry string, ps []block.Plan, preview, flags string) pendingKept {
+	s, err := openDrafts(registry)
+	if err != nil {
+		return pendingKept{Unstored: err.Error()}
+	}
+	agent, _ := pactoAgent()
+	ds := make([]blockdraft.Draft, 0, len(ps))
+	for _, p := range ps {
+		d, err := s.Put(ctx, blockdraft.Draft{Kind: p.Kind, Name: p.Name, Change: p.Change, IntentDigest: p.IntentDigest,
+			Author: cmp.Or(agent, "local"), AuthorSource: "local", ActorClass: pactomcp.ActorAgent, Preview: preview, PreviewFlags: flags})
+		if err != nil {
+			return pendingKept{Unstored: err.Error()}
+		}
+		ds = append(ds, d)
+	}
+	return pendingKept{Drafts: ds, Command: blockdraft.AcceptCommand(registry, ds...)}
+}
+
+// ids are the ids of the drafts k kept.
+func (k pendingKept) ids() []string {
+	out := make([]string, len(k.Drafts))
+	for i, d := range k.Drafts {
+		out[i] = d.ID
+	}
+	return out
+}
+
+// next is the line a draft write prints after what it wrote: the command
+// that accepts the kept drafts, else the plan files and why none was kept.
+func (k pendingKept) next(files string) string {
+	if k.Command != "" {
+		return "kept pending as " + strings.Join(k.ids(), ", ") + " (pacto block drafts lists it)\n  Next: a person runs " + k.Command
+	}
+	why := ""
+	if k.Unstored != "" {
+		why = " (not kept as a pending draft: " + k.Unstored + ")"
+	}
+	return "  Next: a person runs the same plan signed as them: " + files + why
 }
 
 // pendingPlan is the plan of the pending draft id stored under registry,
@@ -148,5 +224,27 @@ func pendingPlan(ctx context.Context, registry, id string) (block.Plan, *draftst
 		return block.Plan{}, nil, err
 	}
 	d, err := s.Get(ctx, id)
+	if err == nil && d.Preview != "" {
+		// A preview draft starts with pacto block preview, never publish
+		// (cold test r18 R18-7): the next step is its own accept command.
+		all, _ := s.List(ctx)
+		accept := blockdraft.AcceptCommandOf(registry, d, all)
+		err = refusal.New(refusal.ArgumentInvalid, "--pending", id+" is a preview draft: a person starts it with pacto block preview --pending, not publish").WithCLI(accept)
+	}
+	return block.Plan{Kind: d.Kind, Name: d.Name, Change: d.Change, IntentDigest: d.IntentDigest}, s, err
+}
+
+// pendingPreview is the reviewed plan of the pending preview draft id,
+// with what pendingPlan answers; a draft of no preview is refused, since a
+// person publishes it (pacto block publish --pending).
+func pendingPreview(ctx context.Context, registry, id string) (block.Plan, *draftstore.Store, error) {
+	s, err := openDrafts(registry)
+	if err != nil {
+		return block.Plan{}, nil, err
+	}
+	d, err := s.Get(ctx, id)
+	if err == nil && d.Preview == "" {
+		err = refusal.New(refusal.ArgumentInvalid, "--pending", id+" is a draft a person publishes, not a preview").WithCLI(blockdraft.AcceptCommand(registry, d))
+	}
 	return block.Plan{Kind: d.Kind, Name: d.Name, Change: d.Change, IntentDigest: d.IntentDigest}, s, err
 }

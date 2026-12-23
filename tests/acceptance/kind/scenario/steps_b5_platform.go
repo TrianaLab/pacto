@@ -32,7 +32,8 @@ import (
 //	          text
 //	appeared  it exists; what it ends in is the scenario's next check
 //
-// Save takes the Operation's name.
+// Save takes the Operation's name; the action's cluster runs it on that
+// cluster.
 //
 //	provisioned: {namespace: NS, stage: S, contract: REF, refused: HostNotAllowed, text: held by}
 type provisionedStep struct {
@@ -92,6 +93,10 @@ type provision struct {
 }
 
 func (p *provisionedStep) Run(ctx context.Context, r *Runner, s *scope, a Action) error {
+	s, err := r.onCluster(s, a.Cluster)
+	if err != nil {
+		return err
+	}
 	f, err := s.expandAll([]string{p.Namespace, p.Stage, p.Contract, p.Operation, orDefault(p.Approver, "carol"), orDefault(p.Outcome, "Succeeded/Unverified"), p.Refused, p.Text})
 	if err != nil {
 		return err

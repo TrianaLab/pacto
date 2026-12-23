@@ -25,12 +25,13 @@ with no catalog at all: set `starterCatalog.import=false` and
 | `gateway` | offering | One shared Gateway API gateway the routes of many services attach to; see [Share a gateway](expose-a-service.md#share-a-gateway) |
 | `certificate` | offering | A cert-manager certificate from an allowed issuer |
 | `oidc-auth` | offering | An OpenID Connect login in front of a route |
-| `dns-record` | offering | A DNS record published by external-dns, pointed at a gateway's address when the gateway names it |
+| `dns-record` | offering | A DNS record published by external-dns, pointed at a gateway's or a route's address when the gateway or route names it |
 | `vcluster` | offering | A virtual cluster environment with the Pacto member baseline |
 | `secrets-store` | offering | Secrets from OpenBao or a cloud secret manager, synced by External Secrets Operator |
 | `agent-sandbox` | offering | Isolated sandboxes for an agent's code, under gVisor or Kata |
 | `cache` | offering | A Valkey cache |
 | `observability` | offering | An OTLP endpoint and auto-instrumentation through the OpenTelemetry Operator |
+| `lgtm` | offering | A Grafana LGTM stack (Loki, Grafana, Tempo and Mimir) composed of other configurations of its service, receiving OpenTelemetry from the services it admits |
 | `backup` | offering | Scheduled Velero backups as CSI snapshots, file copies or database-native backups |
 | `model` | offering | An OpenAI-compatible model endpoint, self-hosted on KServe or from a provider, with a quota per calling workload |
 | `pacto` | offering | A child Pacto installation that inherits its parent's publishers and then governs itself |
@@ -38,6 +39,7 @@ with no catalog at all: set `starterCatalog.import=false` and
 | `worker-queue` | golden path | A worker that consumes a queue, in Go, Python, Java, Node or .NET |
 | `agent-service` | golden path | An AI agent with its tools, a sandbox, a model, its secrets and telemetry, in Go, Python, Java, Node or .NET |
 | `shared-gateway` | golden path | A service with no workload that owns one shared `gateway` |
+| `observability-stack` | golden path | A service with no workload that owns one Grafana LGTM stack and its ten parts, for the services that send to it |
 
 Each offering implements the canonical interface of its name, published
 beside it under `interfaces/<name>`: the core every implementation honours,
@@ -48,8 +50,8 @@ the outputs a consumer reads and its guarantees. The offering's
 Each interface and each adapter comes with a Crossplane Configuration
 package: the interface's holds its XRD, an adapter's its Compositions, which
 compose Kubernetes objects in the consumer's namespace with no stored
-credential. Only `awsRds` needs a Crossplane provider, the AWS RDS one signed
-in by workload identity. Only postgresql, vcluster, model and gateway keep a `class`,
+credential. Only `awsRds` and the `lgtm` adapter `helm` need a Crossplane
+provider: the AWS RDS one, signed in by workload identity, and provider-helm. Only postgresql, vcluster, model and gateway keep a `class`,
 a size, a model or a visibility; on the other offerings the adapter replaces it, and a
 consumer that sets one gets `ParameterNotDeclared`. A setting only one
 adapter takes, such as a cloud secret manager's `region`, is that adapter's

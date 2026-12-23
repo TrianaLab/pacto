@@ -207,10 +207,14 @@ func newDemoAudit(now time.Time, services []string, versions map[string][]string
 	objects := auditDemoObjects(services, versions, extra)
 	actors := []string{story.Alice.User, "ana@acme.io", "agent:claude on behalf of ana@acme.io", "bob@acme.io"}
 	ci := "repo:acme/payments:ref:refs/heads/main"
+	// The seed anchors to the start of the day (history) and of the hour
+	// (today), never to the second the demo loaded, so a reload reads the
+	// same event times (cold test 2, C9).
+	day, hour := now.UTC().Truncate(24*time.Hour), now.UTC().Truncate(time.Hour)
 	// each object starts on its own day and every later revision is newer, so a revision timeline reads in date order
 	// (catalog-11): at most 1+11+16 = 28 days back, for at most five revisions
 	at := func(object, revision int, step time.Duration) time.Time {
-		return now.Add(-time.Duration(1+(object*2)%12+(4-revision)*4)*24*time.Hour + step).Truncate(time.Minute)
+		return day.Add(-time.Duration(1+(object*2)%12+(4-revision)*4)*24*time.Hour + step).Truncate(time.Minute)
 	}
 	auditDemoPublish(reg, verdicts, objects, actors, ci, at)
 	// The mesh data source, as the installation publishes each source
@@ -265,14 +269,13 @@ func newDemoAudit(now time.Time, services []string, versions map[string][]string
 	// fold reads the Audit log by actor since midnight): alice, the default,
 	// approved two promotions; pay-agent asked for one, as an agent may; carol
 	// approved one.
-	day := now.UTC().Truncate(24 * time.Hour)
 	for i, t := range []struct {
 		actor, action string
 	}{{story.Alice.User, "approved"}, {story.Alice.User, "approved"}, {story.PayAgent.User, "requested"}, {story.Carol.User, "approved"}} {
 		o := objects[i]
 		last := o.version(o.revisions - 1)
 		d := auditDemoDesc(o.path, last+"-today", auditDecision, t.action, t.actor, o.name, reg.tags[o.path][last].Digest,
-			day.Add(now.Sub(day)*time.Duration(i+1)/5).Truncate(time.Minute))
+			day.Add(hour.Sub(day)*time.Duration(i+1)/5).Truncate(time.Minute))
 		d.Annotations[ociindex.AnnEnvironment] = story.Prod // today's decisions are about production
 		reg.refer(o.path, d.Subject, d)
 		verdicts[d.Digest] = auditlog.VerdictVerified
@@ -288,7 +291,7 @@ func newDemoAudit(now time.Time, services []string, versions map[string][]string
 		img := auditDemoDesc(o.path, "runtime", "application/vnd.oci.image.manifest.v1+json", "published", ci, "", "", at(0, 0, 0))
 		delete(img.Annotations, ociindex.AnnObject)
 		reg.tags[o.path]["runtime"] = img
-		d := auditDemoDesc(o.path, "runtime-evidence", auditEvidence, "evidence recorded", "pacto-evidence", o.name, img.Digest, day.Add(now.Sub(day)/10).Truncate(time.Minute))
+		d := auditDemoDesc(o.path, "runtime-evidence", auditEvidence, "evidence recorded", "pacto-evidence", o.name, img.Digest, day.Add(hour.Sub(day)/10).Truncate(time.Minute))
 		reg.refer(o.path, img.Digest, d)
 		verdicts[img.Digest], verdicts[d.Digest] = auditlog.VerdictVerified, auditlog.VerdictVerified
 	}

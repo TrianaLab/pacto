@@ -143,7 +143,7 @@ func assembleOwnReads(ctx context.Context, src PlanSources, in PlanInput, stage 
 	case in.Spec.Type == TypeProvision:
 		out, err := assembleProvision(ctx, src, in, stage, now)
 		return out, true, err
-	case in.Spec.Type == TypeRestore:
+	case in.Spec.Type == TypeRestore || in.Spec.Type == TypeBackup: // a backup reads what a restore reads
 		return assembleRestore(ctx, src, in, stage), true, nil
 	case in.Spec.Type == TypeDeleteData:
 		return assembleDeleteData(ctx, src, in), true, nil

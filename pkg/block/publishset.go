@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
@@ -53,7 +54,36 @@ const (
 	StepPublished = "published"
 	StepFailed    = "failed"
 	StepSkipped   = "skipped"
+	// StepDrafted is a step an agent's publish wrote as a draft a person
+	// accepts: never reported as published (cold test r13 B3).
+	StepDrafted = "drafted"
 )
+
+// DraftTagged is steps with every published step whose ref names a draft
+// tag (one starting with prefix, publish.DraftPrefix: the publish applier
+// alone writes those) marked StepDrafted: what --draft wrote is no version
+// (cold test r14).
+func DraftTagged(steps []PublishStep, prefix string) []PublishStep {
+	out := slices.Clone(steps)
+	for i := range out {
+		if out[i].Status == StepPublished && strings.Contains(out[i].Ref, ":"+prefix) {
+			out[i].Status = StepDrafted
+		}
+	}
+	return out
+}
+
+// Drafted is steps with every published step marked StepDrafted, as an
+// agent's ordered publish or preview reports them.
+func Drafted(steps []PublishStep) []PublishStep {
+	out := slices.Clone(steps)
+	for i := range out {
+		if out[i].Status == StepPublished {
+			out[i].Status = StepDrafted
+		}
+	}
+	return out
+}
 
 // PublishStep is one block of an ordered publish and how it ended: what it
 // wrote, or why it failed, or skipped (before the resume point, or after a

@@ -2,6 +2,7 @@ package block
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -70,6 +71,55 @@ func UnpinnedOfferings(c *contract.Contract, refs validation.ConfigRefs, f Facts
 		}
 	}
 	return found, slices.Contains(strings.Split(f.Profile, ","), ProfilePlatform)
+}
+
+// UnpinnedEditRefs is BlockRefNotPinned for each registry reference c's
+// edit writes into a block with no digest, at its edit path: one rule for
+// every kind whose own planner does not judge it (unified audit U50). A
+// service's references keep their profile rule (UnpinnedOfferings), and an
+// offering's interface and adapters the binding's check.
+func UnpinnedEditRefs(c Change) []refusal.Refusal {
+	if c.Edit == nil || c.Kind == KindService {
+		return nil
+	}
+	var out []refusal.Refusal
+	for _, key := range slices.Sorted(maps.Keys(c.Edit.Set)) {
+		if c.Kind == KindOffering && (strings.HasPrefix(key, "adapter") || key == "implements") {
+			continue // the binding's own check judges the interface and the adapters it binds (OfferingRefNotPinned)
+		}
+		for _, ref := range registryRefs(c.Edit.Set[key]) {
+			if _, digest, _ := registryRef(ref); digest == "" {
+				cli, mcp := UnpinnedNext(ParseRef(ref))
+				out = append(out, *refusal.New(refusal.BlockRefNotPinned, "edit."+key, ref+" names no sha256 digest, so what it names may change: "+
+					"pin it with the ref pacto_block_list answers (oci://<repository>:<version>@sha256:<digest>)").WithCLI(cli).WithMCP(mcp))
+			}
+		}
+	}
+	return out
+}
+
+// registryRefs are the oci:// strings v holds: itself, or the values of a
+// mapping's ref keys at any depth and the items of a list.
+func registryRefs(v any) []string {
+	switch x := v.(type) {
+	case string:
+		if strings.HasPrefix(x, contract.OCIScheme) {
+			return []string{x}
+		}
+	case map[string]any:
+		var out []string
+		for _, k := range slices.Sorted(maps.Keys(x)) {
+			out = append(out, registryRefs(x[k])...)
+		}
+		return out
+	case []any:
+		var out []string
+		for _, item := range x {
+			out = append(out, registryRefs(item)...)
+		}
+		return out
+	}
+	return nil
 }
 
 // registryRef is ref's repository and digest when it is a registry

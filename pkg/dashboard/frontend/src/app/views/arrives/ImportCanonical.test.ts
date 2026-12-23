@@ -32,7 +32,7 @@ it('plans the import by reference and publishes the reviewed plan by its intent 
   expect(q('pre.code').textContent).toContain('name: aws-rds');
   q<HTMLButtonElement>('[data-icpub]').click(); await settle();
   expect(pub).toHaveBeenCalledWith({ kind: 'adapter', name: 'aws-rds', start: { import: 'ghcr.io/acme/adapters/postgresql/aws-rds@sha256:bb' }, intentDigest: 'sha256:i' });
-  expect(q('[role=status]').textContent).toContain('Published r/aws-rds:1.0.0');
+  expect(q('[role=status]').textContent).toContain('aws-rds 1.0.0 is published.');
 });
 
 it('shows a refusal with its code and offers nothing to publish', async () => {
@@ -40,6 +40,20 @@ it('shows a refusal with its code and offers nothing to publish', async () => {
   mountIt(); await settle();
   set(q<HTMLInputElement>('[data-icref]'), 'ghcr.io/x/y@sha256:cc');
   q<HTMLButtonElement>('[data-icplan]').click(); await settle();
-  expect(q('[role=alert]').textContent).toContain('BlockSignatureUnverified');
+  expect(q('[data-refusal]').getAttribute('data-code')).toBe('BlockSignatureUnverified');
+  expect(q('[data-refusal]').textContent, 'in words, never the code (flow audit B6)').not.toContain('BlockSignatureUnverified');
+  expect(q('[data-refusal]').textContent).toContain('Nobody you trust signed it.');
   expect(document.querySelector('[role=dialog] [data-icpub]')).toBeNull();
+});
+
+it('says beside the field that a value names no OCI reference, and plans nothing', async () => {
+  const plan = vi.spyOn(api, 'blockPlan');
+  mountIt(); await settle();
+  set(q<HTMLInputElement>('[data-icref]'), 'walk-x');
+  expect(q('[data-icref-err]').textContent).toContain('registry and repository');
+  expect(q<HTMLButtonElement>('[data-icplan]').disabled).toBe(true);
+  set(q<HTMLInputElement>('[data-icref]'), 'localhost:5000/adapters/x:1.0.0');
+  expect(document.querySelector('[role=dialog] [data-icref-err]')).toBeNull();
+  expect(q<HTMLButtonElement>('[data-icplan]').disabled).toBe(false);
+  expect(plan).not.toHaveBeenCalled();
 });

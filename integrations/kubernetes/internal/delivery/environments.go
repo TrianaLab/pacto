@@ -410,6 +410,9 @@ type placementState struct {
 	declared     map[delivery.DeclaredObject]*unstructured.Unstructured
 	adoptTargets map[delivery.DeclaredObject]adoptTarget
 	adoptions    []delivery.Adoption
+	// bundles is the newest published bundle of each service of the
+	// index, by service key: where a use's network reads the used service.
+	bundles map[string]string
 }
 
 // place reads the organization index and places each delivered service in
@@ -451,6 +454,10 @@ func (r *EnvironmentReconciler) place(ctx context.Context, view *delivery.Enviro
 	st.gitops = r.gitOps(ctx, &st)
 	r.readPlacementPolicy(ctx, &st)
 	r.platformReader().usePlacements(ctx, &st)
+	st.bundles = map[string]string{}
+	for _, e := range entries {
+		st.bundles[e.Service] = e.Bundle
+	}
 	rows := []delivery.PlacementRow{}
 	for _, e := range entries {
 		rows = append(rows, r.placeService(ctx, &st, e)...)
@@ -624,7 +631,7 @@ func (r *EnvironmentReconciler) placeService(ctx context.Context, st *placementS
 			st.desired[envKey(domain, name, d.Name)] = d.RetireFrom
 			e := r.placeEnvironment(ctx, st, &in, d, desired)
 			e.deploy, e.artifact = deploy, artifact.Ref
-			e.podLabels, e.network = r.networkOf(ctx, st, c, d.Name)
+			e.podLabels, e.network = r.networkOf(ctx, st, domain, c, d.Name)
 			envs = append(envs, e)
 		}
 	}

@@ -877,8 +877,15 @@ func (r *StageReconciler) raiseNamed(ctx context.Context, stage *dv1.Stage, name
 	return r.freeze(ctx, stage, squat)
 }
 
+// A provision's plan digest is part of its decision: a plan that changed
+// (a fill resolved, so the gate refused the stale one) is raised under a
+// new name, never against the operation the promoter raised for the old one.
 func raisedName(stage *dv1.Stage, kind string, p delivery.Params) string {
-	sum := sha256.Sum256([]byte(strconv.FormatInt(stage.Status.Stream.Seq, 10) + ":" + p.From + ">" + p.To))
+	move := strconv.FormatInt(stage.Status.Stream.Seq, 10) + ":" + p.From + ">" + p.To
+	if p.PlanDigest != "" {
+		move += "@" + p.PlanDigest
+	}
+	sum := sha256.Sum256([]byte(move))
 	return stage.Name + "-" + kind + "-" + hex.EncodeToString(sum[:])[:10]
 }
 

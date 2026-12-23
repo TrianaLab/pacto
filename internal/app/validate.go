@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -114,6 +115,7 @@ func (s *Service) Validate(ctx context.Context, opts ValidateOptions) (*Validate
 	layers, refs := validation.ValidateStagesOfferingValuesApartAt(ctx, bundle.Contract, rawYAML, bundle.FS, resolver, s.env().now())
 	stages = append(stages, withOfferingSchemaRules(withBlockChecks(ctx, layers, bundle.Contract, bundle.FS, refs), bundle.Contract, bundle.FS)...)
 	withUnpinnedOfferings(stages, bundle.Contract, refs, opts.Profile)
+	s.withRouteGateways(ctx, stages, bundle.Contract, rawYAML, refs)
 	stages = withExpiredEnvironments(stages, bundle.Contract, s.env().now())
 	stages = append(stages, s.guaranteeStage(ctx, ref, bundle.Contract))
 
@@ -179,8 +181,27 @@ func withBlockChecks(ctx context.Context, stages []validation.Stage, c *contract
 			addNote(inline, perEnv, n, cfg.Name)
 		}
 	}
+	hostChecks(c, fsys, refs, inline)
 	environmentOfferingChecks(ctx, c, refs, perEnv)
 	return stages
+}
+
+// hostChecks adds to st each HostsDisagree of c (validation.HostRefusals)
+// over the offering schemas refs resolved and each environment's file.
+func hostChecks(c *contract.Contract, fsys fs.FS, refs validation.ConfigRefs, st *validation.Stage) {
+	schemaOf := func(name string) map[string]any {
+		doc, _ := validation.OfferingSchema(refs[name])
+		return doc
+	}
+	envValues := func(e contract.Environment) map[string]any {
+		_, values, _ := contract.ReadEnvironmentValues(fsys, e)
+		return values
+	}
+	for _, r := range validation.HostRefusals(c, schemaOf, envValues) {
+		name, field, _ := strings.Cut(strings.TrimPrefix(r.Path, "configurations."), ".")
+		entry, _ := refusal.Lookup(r.Code)
+		addError(st, contract.ValidationError{Path: "configurations[" + name + "]." + field, Code: string(r.Code), Message: r.Message + ". Next: " + entry.Next})
+	}
 }
 
 // environmentOfferingChecks judges, with block.Check, the values each
@@ -256,6 +277,32 @@ func withUnpinnedOfferings(stages []validation.Stage, c *contract.Contract, refs
 		default:
 			st.Warnings = append(st.Warnings, contract.ValidationWarning{Path: r.Path, Code: string(r.Code), Message: msg})
 		}
+	}
+}
+
+// withRouteGateways adds to the configuration-refs stage every refusal the
+// plan's use check answers for c (block.Kernel.RouteRefusals), such as a
+// route through a gateway the registry does not hold: validate and plan
+// judge a use by the one rule. The registry is the one the first offering
+// with values is published under, where the services its uses name live. nil refs
+// (an earlier stage failed) add nothing.
+func (s *Service) withRouteGateways(ctx context.Context, stages []validation.Stage, c *contract.Contract, raw []byte, refs validation.ConfigRefs) {
+	if refs == nil || s.BundleStore == nil {
+		return
+	}
+	registry := ""
+	for _, cfg := range c.Configurations {
+		if cfg.Ref != "" && len(cfg.Values) > 0 {
+			registry = path.Dir(block.ParseRef(contract.TrimOCIScheme(cfg.Ref)).Repo)
+			break
+		}
+	}
+	if registry == "" {
+		return
+	}
+	st := &stages[slices.IndexFunc(stages, func(s validation.Stage) bool { return s.Name == "configuration-refs" })]
+	for _, r := range s.BlockKernel().RouteRefusals(ctx, c.Service.Name, registry, raw) {
+		addError(st, contract.ValidationError{Path: r.Path, Code: string(r.Code), Message: r.Message + ". Next: " + cmp.Or(r.CLI, r.MCP)})
 	}
 }
 

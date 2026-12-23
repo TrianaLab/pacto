@@ -6,8 +6,8 @@
 pactoVersion: "2.6"
 service:
   name: backup
-  version: 1.0.0
-  summary: Scheduled backups of a service's namespace with a governed restore, on any adapter
+  version: 1.2.0
+  summary: Scheduled backups of one data store with a governed restore, on any adapter
   owner:
     team: platform
 interface:
@@ -24,6 +24,9 @@ interface:
   conditions: [Ready]
   creates:
     - {group: velero.io}
+  attaches:
+    to: [postgresql, bucket]
+    hint: postgresql
 state:
   type: stateless
   persistence:

@@ -15,6 +15,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net/http"
 	"os"
 	"slices"
 	"strings"
@@ -85,6 +86,7 @@ import (
 	core "github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v5/pkg/detect"
+	"github.com/trianalab/pacto/v5/pkg/evidenceingest"
 	"github.com/trianalab/pacto/v5/pkg/flagx"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/kubecluster"
@@ -1183,6 +1185,62 @@ func addIdpInstalls(mgr ctrl.Manager, o *options, namespace string) {
 	}
 }
 
+// addIdpMembers writes the member issuers ConfigMap under profile platform (never hardened) while the Evidence
+// Server runs: each environment's produced cluster and this one, the host of its namespace environments.
+func addIdpMembers(mgr ctrl.Manager, o *options, namespace, clusterID string, evidenceURL func() string) {
+	fullname := os.Getenv("OPERATOR_DEPLOYMENT_NAME")
+	if !detect.PlatformProfile(o.profiles) || fullname == "" || evidenceURL == nil {
+		return
+	}
+	hc := &http.Client{Timeout: 10 * time.Second}
+	m := &idpinstalls.Members{
+		Client: mgr.GetClient(), Reader: mgr.GetAPIReader(), Namespace: namespace, Fullname: fullname, OwnUID: clusterID,
+		Log: ctrl.Log.WithName("idp-members"), OwnIssuer: ownIssuer(mgr.GetConfig()), OwnCA: ownCA(mgr.GetConfig()),
+		Provisioned: func(ctx context.Context) ([]fleet.RawProvisioning, string) {
+			url := evidenceURL()
+			if url == "" {
+				return nil, "the Evidence Server is off"
+			}
+			return evidenceingest.ProvisionedReader(hc, url)(ctx)
+		}}
+	if err := mgr.Add(m); err != nil {
+		setupLog.Error(err, "Failed to add the member issuers")
+		os.Exit(1)
+	}
+}
+
+// ownIssuer reads the issuer of this cluster's ServiceAccount tokens from its service account issuer discovery,
+// which every ServiceAccount may read.
+// ownCA is the certificate authority cfg trusts this cluster's API server
+// with, which serves its issuer: nil when none is configured or readable.
+func ownCA(cfg *rest.Config) []byte {
+	if len(cfg.CAData) > 0 || cfg.CAFile == "" {
+		return cfg.CAData
+	}
+	b, _ := os.ReadFile(cfg.CAFile)
+	return b
+}
+
+func ownIssuer(cfg *rest.Config) func(context.Context) (string, error) {
+	return func(ctx context.Context) (string, error) {
+		dc, err := discovery.NewDiscoveryClientForConfig(cfg)
+		if err != nil {
+			return "", err
+		}
+		raw, err := dc.RESTClient().Get().AbsPath("/.well-known/openid-configuration").DoRaw(ctx)
+		if err != nil {
+			return "", fmt.Errorf("this cluster's issuer: %w", err)
+		}
+		var doc struct {
+			Issuer string `json:"issuer"`
+		}
+		if err := json.Unmarshal(raw, &doc); err != nil {
+			return "", fmt.Errorf("this cluster's issuer: %w", err)
+		}
+		return doc.Issuer, nil
+	}
+}
+
 // adapterOptions are the provider adapter flags (profile platform).
 type adapterOptions struct {
 	auto                  bool
@@ -1196,6 +1254,10 @@ type adapterOptions struct {
 	// organization provisions next to each produced cluster for its own
 	// provider adapter.
 	memberRecorderKey, memberEvidenceTrust string
+	// hubEvidenceURL and hubEvidenceTrust are where a produced cluster reads
+	// this hub's Evidence Server and the Secret the organization provisions
+	// next to it with the hub adapter's trust.
+	hubEvidenceURL, hubEvidenceTrust string
 }
 
 func bindAdapterFlags(fs *flag.FlagSet, a *adapterOptions) {
@@ -1227,6 +1289,14 @@ func bindAdapterFlags(fs *flag.FlagSet, a *adapterOptions) {
 	fs.StringVar(&a.memberEvidenceTrust, "hub-member-evidence-trust-secret", "",
 		"With --crossplane-adapter-auto: the name of the Secret of trusted producer public keys the organization "+
 			"provisions next to each produced cluster for its member Evidence Server.")
+	fs.StringVar(&a.hubEvidenceURL, "hub-evidence-url", "",
+		"With --crossplane-adapter-auto: the URL a cluster an environment offering produces reads this hub's Evidence "+
+			"Server at; its promoter fills a part's needs from the hub's signed provisioning reports there, each "+
+			"verified under --hub-evidence-trust-secret. Needs that flag too.")
+	fs.StringVar(&a.hubEvidenceTrust, "hub-evidence-trust-secret", "",
+		"With --crossplane-adapter-auto: the name of the Secret the organization provisions next to each produced "+
+			"cluster holding the hub provider adapter's trust (trust.yaml and the key it names, as "+
+			"<release>-evidence-managed-trust holds them).")
 }
 
 // evidenceComponents are the Evidence Server's gate and URL (evidenceGate) and the provider adapter (newAdapter).
@@ -1289,7 +1359,8 @@ func memberBaseline(o *options) *adapterworkload.MemberBaseline {
 		CAConfigMap: o.adapter.hubPublicCA, ChartVersion: o.chartVersion, RegistryPullSecret: pull,
 		PublishersRegistry: o.publishersRegistry, PublishersDefaultBranch: o.publishersBranch,
 		PublishersPolicy: o.publishersPolicy, PublishersPolicySigners: string(signers), TrustedRoot: o.trustedRoot != "",
-		RecorderKeySecret: o.adapter.memberRecorderKey, EvidenceTrustSecret: o.adapter.memberEvidenceTrust}
+		RecorderKeySecret: o.adapter.memberRecorderKey, EvidenceTrustSecret: o.adapter.memberEvidenceTrust,
+		HubEvidenceURL: o.adapter.hubEvidenceURL, HubEvidenceTrustSecret: o.adapter.hubEvidenceTrust}
 }
 
 // evidenceGate is the Evidence Server's gate under --evidence-server-auto (nil otherwise) and the URL the
@@ -1532,7 +1603,7 @@ func allowedAd(l *pvalidation.AllowedLists) *detect.AllowedAd {
 		return nil
 	}
 	return &detect.AllowedAd{Domains: l.Domains, Issuers: l.Issuers, IdentityProviders: l.IdentityProviders,
-		Models: l.Models}
+		Models: l.Models, StorageLocations: l.StorageLocations}
 }
 
 // addIntake takes member requests when --member-requests is set: it opens <registry>/pacto-targets through

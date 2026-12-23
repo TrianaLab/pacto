@@ -7,18 +7,29 @@
   import { live } from '../lib/live.svelte.ts';
   import type { Component } from 'svelte';
   import type { Resolved } from './router.ts';
-  import NotYet from './NotYet.svelte';
+  import { titleFromPage } from './ui.svelte.ts';
+  // Page not found is its own chunk (with PageHeader): the first load carries only what every page needs
+  const NotYet = () => import('./NotYet.svelte');
   // Home's skeleton (#600 M16 phase 6): its rows in both columns while its area loads and its first answers read, drawn
   // before the area's chunk arrives
   import HomeSkel from './HomeSkel.svelte';
+  import Waiting from './kit/Waiting.svelte';
+  import { pageFailure, chunkOk } from './kit/chunkLoad.ts';
+  import LoadError from './kit/LoadError.svelte';
+  import type { Failure } from './data/errors.ts';
   import { scopeReady } from './data/frame.svelte.ts';
+  import { unknownParams, without } from './data/urlParams.ts';
 
   let { res }: { res: Resolved } = $props();
+  // the address's parameters this page did not read, said once it has drawn and settled (U26, RC24): never applied silently
+  let ignored = $state<string[]>([]);
+  $effect(() => { void shown; void res; ignored = []; const h = location.hash; const t = setTimeout(() => { if (location.hash === h) ignored = unknownParams(h); }, 1500); return () => clearTimeout(t); });
 
   // the view of the area's first page whose match holds; none: nothing at this address
   let view = $state<Component<any> | null>(null);
   let pageProps = $state<Record<string, unknown>>({});
-  let error = $state('');
+  // a failed read is one plain sentence with its real cause and one action (kit/LoadError.svelte, U25)
+  let error = $state<Failure | null>(null);
   // the key of the address drawn; null until the first page is (Home's key is '')
   let shown = $state<string | null>(null);
   let seq = 0;
@@ -42,14 +53,19 @@
       await scopeReady;
       const pg = pages.find((x) => x.match(r.route));
       const p = pg?.load ? await pg.load(r.route) : {};
+      const v = pg?.view ?? (await NotYet()).default;
       if (my !== seq) return;
-      view = pg?.view ?? NotYet;
+      view = v;
       pageProps = p;
-      error = '';
+      error = null;
       shown = r.key;
+      chunkOk();
     } catch (e) {
       if (my !== seq) return;
-      error = (e as Error).message || 'Pacto did not answer';
+      const f = await pageFailure(e);
+      if (my !== seq) return;
+      if (!f) return; // the page reloads
+      error = f;
       shown = r.key;
     } finally {
       if (my === seq) {
@@ -62,6 +78,9 @@
     }
   }
 
+  // Try again past the load bound (kit/Waiting.svelte): the read still waiting is dropped and the page reads afresh
+  const retry = () => { if (res.kind !== 'area') return; seq++; running = null; queued = null; void read(res); };
+
   // re-read on every address and every live tick that lands (a held update waits behind the bar and moves no tick)
   $effect(() => {
     void live.tick;
@@ -71,26 +90,37 @@
     } else { seq++; running = null; queued = null; }
   });
 
-  // a new page starts at the top, titled by its heading; the same page under a new query keeps the reader's place
+  // a new page takes the focus the top bar or nothing held (search, a link in the bar): the page region, so the search box
+  // keeps no focus ring after a search opened a page and the keyboard starts on the page (cold test 2, M9)
+  const toPage = () => { const a = document.activeElement; if (!a || a === document.body || a.closest('.topbar')) document.getElementById('main')?.focus({ preventScroll: true }); };
+  // a new page starts at the top, titled by its heading, and so does the same page in a new mode (its edit mode or another
+  // tab: cold test 3 C1); the same page under a new filter keeps the reader's place
   let top = '';
+  const mode = (q: URLSearchParams) => ['edit', 'tab'].map((k) => q.get(k) ?? '').join('|');
   $effect(() => {
-    const k = res.kind === 'area' ? shown ?? '' : res.kind === 'missing' ? res.route.path : '';
+    const k = res.kind === 'area' ? (shown === null ? '' : `${shown}#${mode(res.route.query)}`) : res.kind === 'missing' ? res.route.path : '';
     if (!k) return;
-    if (k !== top) scrollTo(0, 0);
+    if (k !== top) { scrollTo(0, 0); queueMicrotask(toPage); }
     top = k;
-    queueMicrotask(() => (document.title = (document.querySelector('#app h1')?.textContent || 'Pacto') + ' - Pacto'));
+    queueMicrotask(titleFromPage);
   });
 </script>
 
 {#if res.kind === 'missing'}
-  <NotYet />
+  {#await NotYet() then M}<M.default />{/await}
 {:else if res.kind === 'area' && shown !== res.key && !res.route.seg.length}
-  <HomeSkel />
+  <HomeSkel {retry} />
+{:else if res.kind === 'area' && shown !== res.key}
+  <div class="page-loading" data-page-loading><Waiting say="Loading this page…" {retry} /></div>
 {:else if res.kind === 'area' && shown === res.key}
   {#if error}
-    <div class="empty" role="alert"><b>This page could not load: {error}</b><button type="button" class="btn sm" onclick={() => res.kind === 'area' && read(res)}>Try again</button></div>
+    <div class="empty" data-page-error><b>This page could not load.</b><LoadError f={error} {retry} /></div>
   {:else if view}
     {@const View = view}
+    <!-- the way back of the one drill-down pattern, above whichever page a figure, an event or a count opened; its
+         chunk loads only when the address carries a way back, so it never weighs on the first load -->
+    {#if res.route.query.has('from')}{#await import('./kit/DrillBack.svelte') then D}<D.default query={res.route.query} />{/await}{/if}
+    {#if ignored.length}<p class="callout info" role="note" data-unknown-params={ignored.join(',')}>This address names {ignored.join(', ')}, which this page does not read, so Pacto ignored {ignored.length === 1 ? 'it' : 'them'}. <a href={without(location.hash, ignored)}>Open the page without {ignored.length === 1 ? 'it' : 'them'}</a></p>{/if}
     {#key res.key}<View {...pageProps} route={res.route} />{/key}
   {/if}
 {/if}

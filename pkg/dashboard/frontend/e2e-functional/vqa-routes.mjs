@@ -19,7 +19,7 @@ export const MOCK_ROUTES = `#/
 #/sources/connect?kind=argocd&step=2&scope=hub/platform-system
 #/?full=1
 #/build
-#/build?home=1
+#/build
 #/build/path
 #/build/path?focus=new:env
 #/build/path?focus=ins:test%3Eprod:1
@@ -40,7 +40,7 @@ export const MOCK_ROUTES = `#/
 #/services/invoices
 #/services/payments-reconciler-2
 #/services/legacy-billing
-#/services/legacy-billing?declare=1&drafts=1
+#/services/legacy-billing?drafts=1
 #/services/invoices/contract
 #/services/shipping-quote-3/contract?compare=3.3.16..4.0.0
 #/services/shipping-quote-3/v/4.0.0
@@ -64,7 +64,6 @@ export const MOCK_ROUTES = `#/
 #/offerings/kafka-topic?accept=1
 #/offerings/postgresql/create?step=1
 #/golden-paths/go-http-postgres
-#/golden-paths/go-http-postgres/create
 #/delivery?ladder=regulated #/services/invoices/changes #/services/invoices/changes?compare=0.3.0..1.0.0 #/externals/stripe/changes #/offerings/dns-record #/offerings/dns-record/create?step=1 #/services?ctx=cl%3Aeu-prod
 #/delivery
 #/delivery/stages

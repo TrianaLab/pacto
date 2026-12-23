@@ -94,6 +94,40 @@ func restrictExternals(out, s *FleetSnapshot, visible func(cluster, namespace st
 	}
 }
 
+// visibleSources are the sources out's viewer may read (a visible service, a
+// kept revision and a kept or no target), the services they keep, and the
+// inferred uses dropped per service: an inferred use counts once per source,
+// so one dropped with its target leaves its consumer's count too.
+func visibleSources(out *FleetSnapshot, srcs []ExternalSource) ([]ExternalSource, map[ServiceKey]bool, map[ServiceKey]int) {
+	var keep []ExternalSource
+	kept, dropped := map[ServiceKey]bool{}, map[ServiceKey]int{}
+	for _, src := range srcs {
+		if out.Services[src.Service] != nil && (src.Revision == "" || out.Revisions[src.Revision] != nil) &&
+			(src.Target == "" || out.Targets[src.Target] != nil) {
+			keep = append(keep, src)
+			kept[src.Service] = true
+		} else if src.Provenance == ProvenanceInferred {
+			dropped[src.Service]++
+		}
+	}
+	return keep, kept, dropped
+}
+
+// hiddenConsumers are rec's hidden consumers plus every consumer whose sources
+// out's viewer lost.
+func hiddenConsumers(rec *ExternalRecord, kept map[ServiceKey]bool) map[ServiceKey]bool {
+	h := maps.Clone(rec.hidden)
+	for _, c := range rec.Consumers {
+		if !kept[c] {
+			if h == nil {
+				h = map[ServiceKey]bool{}
+			}
+			h[c] = true
+		}
+	}
+	return h
+}
+
 // restrictExternal is rec as out's viewer sees it: a source stays only for a
 // visible service, a kept revision and a kept (or no) target, and a consumer
 // only while one of its sources stays. Every consumer it loses is counted
@@ -103,19 +137,9 @@ func restrictExternal(out *FleetSnapshot, rec *ExternalRecord, visible func(clus
 	r := *rec
 	r.Sources = nil
 	r.Resources, r.HiddenResources = visibleResources(rec.Resources, visible)
-	kept := map[ServiceKey]bool{}
-	// An inferred use counts once per source, so one dropped with its
-	// target leaves its consumer's count too.
-	droppedUses := map[ServiceKey]int{}
-	for _, src := range rec.Sources {
-		if out.Services[src.Service] != nil && (src.Revision == "" || out.Revisions[src.Revision] != nil) &&
-			(src.Target == "" || out.Targets[src.Target] != nil) {
-			r.Sources = append(r.Sources, src)
-			kept[src.Service] = true
-		} else if src.Provenance == ProvenanceInferred {
-			droppedUses[src.Service]++
-		}
-	}
+	var kept map[ServiceKey]bool
+	var droppedUses map[ServiceKey]int
+	r.Sources, kept, droppedUses = visibleSources(out, rec.Sources)
 	if len(r.Sources)+len(r.Resources) == 0 {
 		return nil
 	}
@@ -125,17 +149,12 @@ func restrictExternal(out *FleetSnapshot, rec *ExternalRecord, visible func(clus
 			r.declarations[c] = n - droppedUses[c]
 		}
 	}
-	r.hidden = maps.Clone(rec.hidden)
-	for _, c := range rec.Consumers {
-		if !kept[c] {
-			if r.hidden == nil {
-				r.hidden = map[ServiceKey]bool{}
-			}
-			r.hidden[c] = true
-		}
-	}
+	r.hidden = hiddenConsumers(rec, kept)
 	r.Provider = withoutSurface(rec.Provider)
 	r.Claim = restrictClaim(out, rec.Claim)
+	if v := rec.Vendor; v != nil && out.Services[v.Service] == nil {
+		r.Vendor = &ExternalVendor{Owner: v.Owner} // the vendor stays; the service out's viewer may not read does not
+	}
 	finalizeExternal(&r)
 	return &r
 }

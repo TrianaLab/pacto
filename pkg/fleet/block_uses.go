@@ -3,6 +3,7 @@ package fleet
 import (
 	"cmp"
 	"errors"
+	"fmt"
 	"maps"
 	"path"
 	"slices"
@@ -10,8 +11,12 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
-	"github.com/trianalab/pacto/v5/pkg/schemax"
 )
+
+// ErrReadInPart is the error BlockUses answers, alone, when the fleet it
+// read holds no fault of its own but was read in part: who uses the block
+// beyond what it shows is unknown.
+var ErrReadInPart = errors.New("the fleet was read in part")
 
 // BlockUses is who uses the block r names in snap, the in-use answer of
 // the block kernel: the consumers of an offering's providers, or of a
@@ -27,7 +32,7 @@ import (
 func BlockUses(snap *FleetSnapshot, kind block.Kind, r block.Ref) ([]block.Use, error) {
 	var gapErr error
 	if gap := ReadGap(snap); gap != "" {
-		gapErr = errors.New("the fleet was read in part (" + gap + ")")
+		gapErr = fmt.Errorf("%w (%s)", ErrReadInPart, gap)
 	}
 	uses, err := blockUses(snap, kind, r)
 	return uses, cmp.Or(err, gapErr)
@@ -51,18 +56,19 @@ func blockUses(snap *FleetSnapshot, kind block.Kind, r block.Ref) ([]block.Use, 
 	var out []block.Use
 	var names []string
 	partial := ""
-	if kind == block.KindOffering {
+	switch kind {
+	case block.KindOffering:
 		out, partial = offeringUses(q, snap, providers)
-	} else {
+	case block.KindService:
+		out, partial = serviceRefUses(snap, providers[0])
+	}
+	if kind != block.KindOffering {
 		names = blockConsumers(q, snap, providers, kind == block.KindService && r.Version != "", r.Version)
 	}
 	for _, n := range slices.Concat(names, blockCallers(snap, providers)) {
 		if !slices.ContainsFunc(out, func(u block.Use) bool { return u.Service == n }) {
 			out = append(out, block.Use{Service: n})
 		}
-	}
-	if kind == block.KindService {
-		out = append(out, routeUses(snap, name)...)
 	}
 	for range hidden + q.HiddenDependentsOf(providers) {
 		out = append(out, block.Use{Hidden: true})
@@ -73,25 +79,111 @@ func blockUses(snap *FleetSnapshot, kind block.Kind, r block.Ref) ([]block.Use, 
 	return out, nil
 }
 
-// routeUses is a use per route behind the gateway service gateway: each
-// configuration of a service's newest contract read whose values.gateway
-// names it (the one property x-pacto-service may close), sorted by
-// service and route.
-func routeUses(snap *FleetSnapshot, gateway string) []block.Use {
+// RouteBehind is one configuration that sends to a service through a use:
+// the service whose newest contract sets it and the configuration. On a
+// gateway service these are the routes behind it.
+type RouteBehind struct {
+	Service       string `json:"service"`
+	Configuration string `json:"route"`
+}
+
+// routesBehind are the configurations that send to the service s through
+// a use (serviceRefUses), as its detail lists them; none when nothing
+// does.
+func routesBehind(snap *FleetSnapshot, s *ServiceRecord) []RouteBehind {
+	uses, _ := serviceRefUses(snap, s.Key)
+	var out []RouteBehind
+	for _, u := range uses {
+		cfg, _, _ := strings.Cut(u.Via, ".")
+		out = append(out, RouteBehind{Service: u.Service, Configuration: cfg})
+	}
+	return out
+}
+
+// serviceRefUses is a use per service reference (RelationshipServiceRef)
+// to provider that the newest contract read of a service sets, sorted by
+// place: the configuration and path it sets (Via), the name it uses, and
+// the environment and cluster of the consumer's target in the edge's
+// cluster. A configuration of such a contract whose slots do not read,
+// and that names provider anywhere in its values, makes the answer
+// partial: whether it uses provider is unknown.
+func serviceRefUses(snap *FleetSnapshot, provider ServiceKey) ([]block.Use, string) {
 	var out []block.Use
-	for _, key := range slices.Sorted(maps.Keys(snap.Services)) {
-		rec := snap.Services[key]
-		rev := NewestRevision(snap, rec, func(r *ContractRevision) bool { return r.Contract != nil })
-		if rev == nil {
+	_, name := ParseServiceKey(provider)
+	newest := map[ServiceKey]*ContractRevision{}
+	for key, rec := range snap.Services {
+		newest[key] = NewestRevision(snap, rec, func(r *ContractRevision) bool { return r.Contract != nil })
+	}
+	for _, rel := range snap.Relationships {
+		rec := snap.Services[rel.FromService]
+		if rel.Type != RelationshipServiceRef || rel.ToService != provider || newest[rel.FromService] == nil || newest[rel.FromService].Key != rel.FromRevision {
 			continue
 		}
-		for _, cfg := range rev.Contract.Configurations {
-			if cfg.Values[schemax.GatewayProperty] == gateway {
-				out = append(out, block.Use{Service: rec.Name, Place: rec.Name + " route " + cfg.Name, Route: cfg.Name})
+		serves, _, _ := UsedName(snap, rel)
+		env, cluster := ConsumerPlace(snap, rec, rel.Cluster)
+		out = append(out, block.Use{Service: rec.Name, Environment: env, Cluster: cluster, Serves: serves, Via: rel.Via, Place: usePlace(rec, env, cluster, rel.Via)})
+	}
+	slices.SortFunc(out, func(a, b block.Use) int {
+		return cmp.Or(strings.Compare(a.Place, b.Place), strings.Compare(a.Via, b.Via))
+	})
+	var unread []string
+	for _, key := range slices.Sorted(maps.Keys(snap.Services)) {
+		rev := newest[key]
+		for _, cfg := range revConfigurations(rev) {
+			if _, why := ConfigurationSlots(snap, rev, cfg.Name); why != "" && setsAnywhere(cfg.Values, name) {
+				unread = append(unread, snap.Services[key].Name+" "+cfg.Name+" ("+why+")")
 			}
 		}
 	}
-	return out
+	if len(unread) > 0 {
+		return out, "the slots of " + strings.Join(unread, ", ") + " were not read, so whether they use " + name + " is unknown"
+	}
+	return out, ""
+}
+
+// usePlace names the use rec sets at via, in env and cluster:
+// "payments/checkout (dev, cluster B) at telemetry.backend".
+func usePlace(rec *ServiceRecord, env, cluster, via string) string {
+	place := rec.Name
+	if rec.BusinessDomain != "" {
+		place = rec.BusinessDomain + "/" + place
+	}
+	switch {
+	case env != "" && cluster != "":
+		place += " (" + env + ", cluster " + cluster + ")"
+	case env != "" || cluster != "":
+		place += " (" + cmp.Or(env, "cluster "+cluster) + ")"
+	}
+	return place + " at " + via
+}
+
+// revConfigurations are the configurations of rev, none for nil.
+func revConfigurations(rev *ContractRevision) []contract.Configuration {
+	if rev == nil {
+		return nil
+	}
+	return rev.Contract.Configurations
+}
+
+// setsAnywhere reports whether v holds the string s at any depth.
+func setsAnywhere(v any, s string) bool {
+	switch x := v.(type) {
+	case string:
+		return x == s || strings.HasPrefix(x, s+"@") || strings.HasPrefix(x, s+"/")
+	case map[string]any:
+		for _, sub := range x {
+			if setsAnywhere(sub, s) {
+				return true
+			}
+		}
+	case []any:
+		for _, sub := range x {
+			if setsAnywhere(sub, s) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // OfferingProviders is every service of snap that provides the offering name.

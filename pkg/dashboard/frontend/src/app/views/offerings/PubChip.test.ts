@@ -12,10 +12,10 @@ const chip = (o: Partial<Off>) => {
 describe('the provenance chip', () => {
   it('stays short when two teams claim an offering: the count in the chip, the names in its tooltip', () => {
     const [text, title] = chip({ owners: ['infra-data', 'platform'] });
-    expect(text).toBe('declared, 2 teams claim it');
+    expect(text).toBe('published, 2 teams say they own it');
     expect(title).toContain('infra-data and platform');
   });
   it('names a single owner', () => {
-    expect(chip({ owner: 'platform' })[0]).toBe('declared, owner platform');
+    expect(chip({ owner: 'platform' })[0]).toBe('published, owner platform');
   });
 });

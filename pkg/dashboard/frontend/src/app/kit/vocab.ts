@@ -12,6 +12,10 @@ export const SIG: Record<string, Sig> = {
 // sigOf reads a verdict, or an event whose dangling flag outranks its verdict; a verdict it does not know reads unknown.
 export const sigOf = (e?: string | { verdict?: string; dangling?: boolean } | null): Sig => SIG[(typeof e === 'string' ? e : e?.dangling ? 'dangling' : e?.verdict) ?? ''] ?? SIG.unknown;
 
+// The one name of the temporary environment action (unified audit U19): the builder's button, its hints and the search
+// palette say it the same, so a person who reads one finds the other.
+export const TRY_WORD = 'Try in a temporary environment';
+
 // One word per security concept on every page (#600 M15l): an exception is the noun, its date is when it expires and a
 // revision it covers is covered by an exception; a VEX statement is a document you download and commit; the software
 // inventory is the SBOM; a fresh scan is pacto ci scan. vocab.test.ts fails a security page that uses another word.
@@ -33,6 +37,8 @@ export const agentSaid = (tools: unknown, envs: string[] = []): string => {
 // A draft is an unsigned proposal a person accepts with their own signature; what a form holds before it is planned is
 // unsaved changes. Every "saved as a draft" names where it is recorded.
 export const draftSaid = (ref: string) => `Saved ${ref} as a draft: a person accepts it with their own signature. The Audit log records it.`;
+// A publish reads as a plain sentence: the block and the version just published, never the registry reference (cold test 3 M7).
+export const publishedSaid = (ref: string) => `${ref.replace(/^oci:\/\//, '').replace(/@sha256:.*$/, '').split('/').pop()!.replace(':', ' ')} is published.`;
 export const DRAFT_HREF = '#/audit';
 // what a roll back says when the Stage no longer runs the change it would undo
 export const NOTHING_TO_UNDO = 'There is nothing to undo: the Stage no longer runs this change.';
@@ -50,7 +56,7 @@ export const GATE_WORDS: Record<string, { short: string; name: string }> = {
   check: { short: 'check', name: 'Contract check' }, impact: { short: 'impact', name: 'Impact check' },
   readiness: { short: 'readiness', name: 'Readiness minimum' }, person: { short: 'approval', name: 'Approval' },
   vuln: { short: 'vulnerabilities', name: 'Vulnerability check' },
-  waves: { short: 'waves', name: 'Progressive rollout: waves and error budget' }, budget: { short: 'budget', name: 'Progressive rollout: waves and error budget' },
+  waves: { short: 'waves', name: 'Progressive rollout (waves and error budget)' }, budget: { short: 'budget', name: 'Progressive rollout (waves and error budget)' },
   verify: { short: 'verify', name: 'Verification' }, soak: { short: 'soak', name: 'Soak time' },
   policy: { short: 'policy', name: 'Policy' }, window: { short: 'window', name: 'Change window' },
   external: { short: 'external', name: 'External check' }, runtime: { short: 'runtime', name: 'Runtime match' },
@@ -61,6 +67,46 @@ export const gateName = (t: string) => GATE_WORDS[DRAWN_AS[t] ?? t]?.name ?? t;
 // New ladder, the one action every page offers (#600 M15l): Path to production adds a ladder to the shared draft and
 // opens its panel there, so the Create menu and the palette link here
 export const NEW_LADDER = '#/build/path?new=ladder';
+// Build has three doors into one builder (maintainer, 2026-12-17): a service, the platform and the catalog. Building is
+// choosing how deep to go (BUILD_LEVELS): a service is level 1, the catalog opens at level 2 and drills down to 5, and the
+// platform is where and under which rules every level runs, apart from the levels.
+export type Door = 'service' | 'platform' | 'catalog';
+// lv: the levels a door opens, as [first, last] of BUILD_LEVELS (numbered from 1); none for the platform, apart from them.
+// Each card names every level it opens with that level's one line (cold test 13 C22), never a bare range.
+export const BUILD_DOORS: { id: Door; t: string; says: string; h: string; lv?: [number, number] }[] = [
+  { id: 'service', t: 'A service', says: 'Start a new service or change one: what it uses, its data, routes and certificates.', h: '#/build/service', lv: [1, 1] },
+  { id: 'platform', t: 'The platform', says: 'Where services run and under which rules: environments, the order a version moves through them (its ladder), gates, data sources and agent permissions. It sits apart from the levels: each of them runs there.', h: '#/build/path' },
+  { id: 'catalog', t: 'The catalog', says: 'What teams can use: offer what you built, save it as a golden path or add one from a reference. Go as deep as you need:', h: '#/build/catalog', lv: [2, 5] },
+];
+// Where each create goal starts, and the door it belongs to: one start per goal, so no goal is reached two ways (the
+// goal-divergence test in arrives.test.ts holds every Build word, menu item and palette command to this table)
+// Combining blocks into one offering (maintainer, 2026-12-17): one flow, Offer to teams at From blocks you combined; every
+// place a person looks for it (Build, the catalog door, the palette) says it in these words and lands there
+export const COMBINE = { t: 'Combine blocks into one offering', ex: 'a monitoring stack: database, bucket, routes and login in one', h: '#/build/new?goal=offer&step=1&tab=combined' } as const;
+export const BUILD_GOALS: Record<string, [door: Door, href: string]> = {
+  service: ['service', '#/build/service'],
+  environment: ['platform', '#/build/path?focus=new:env'], ladder: ['platform', NEW_LADDER], gate: ['platform', '#/build/path'],
+  source: ['platform', '#/sources/connect?step=1'], cluster: ['platform', '#/sources/add-cluster'], agent: ['platform', '#/build/new?goal=agent&step=1'],
+  offer: ['catalog', '#/build/new?goal=offer&step=1'], combine: ['catalog', COMBINE.h], 'golden-path': ['catalog', '#/build/new?goal=golden-path&step=1'],
+  interface: ['catalog', '#/build/catalog?import=interface'], adapter: ['catalog', '#/build/catalog?import=adapter'],
+  // a producer is the catalog's level 5: it starts behind the catalog door, on its level-5 row, where Install a producer
+  // goes on to Sources (BuildCatalog, unified audit round 1, U42: a goal never leaves its door before the person acts)
+  producer: ['catalog', '#/build/catalog?import=producer'], catalog: ['catalog', '#/build/catalog?import=catalog'],
+};
+export const doorOf = (id: Door) => BUILD_DOORS.find((d) => d.id === id)!;
+// The levels of abstraction, highest first: what each one lets you change. Every Build screen names its level (BuildLevel).
+export const BUILD_LEVELS: [name: string, changes: string][] = [
+  ['service', 'the offerings it uses and its values'],
+  ['offering', 'what teams can request and how it is built'],
+  ['interface', 'the fields a team fills, the same on every platform'],
+  ['adapter', 'how this platform turns a request into resources'],
+  ['producer and scope', 'what creates the resources and where it may act'],
+];
+// R18-16: the level 5 line, one plain sentence beside the button that changes it: which cloud accounts an offering may use
+export const accountsLine = (list: readonly string[]) => `Cloud accounts it may use: ${list.length ? list.join(', ') : 'any (not restricted)'}`;
+// R18-19: an offering's catalog badge in plain words: 'published' (a signed contract in the catalog) and owners who disagree
+export const PUB_WORD = 'published';
+export const claimWords = (n: number) => `${n} teams say they own it`;
 // The platform map's document and its one publish, in the words every page uses
 export const MAP_WORDS = { doc: 'platform map', publish: 'Publish the platform map', review: 'Review and publish', retire: 'Take off every ladder' } as const;
 
@@ -92,6 +138,9 @@ export const LEXICON = {
   version: ['version', 'The software version, such as payments-service 2.2.0.'],
   revision: ['revision', 'One published edit of a block. Shown only on a result step and in History.'],
   history: ['History', "The Audit log filtered to one object, on that object's page."],
+  // round 2 V38 (RC42): the terms the testers met with no explanation, each one record the screens and the glossary read
+  applier: ['applier', 'The tool that applies a published change to a cluster, such as Argo CD or Flux.'],
+  wal: ['WAL archive', "A database's record of every change, kept in its backup bucket, so a restore can return to any moment."],
 } as const satisfies Record<string, readonly [string, string]>;
 
 // The words people search the glossary with that are not the lexicon's own (#600 M16 phase 3): each lands on the
@@ -101,6 +150,7 @@ export const ALIASES: Record<string, keyof typeof LEXICON> = {
   hold: 'waiting', held: 'waiting', blocked: 'waiting', inbox: 'todo', 'needs you': 'todo', attention: 'todo', autonomy: 'whoApproves', approver: 'whoApproves',
   level: 'pactoMode', mode: 'pactoMode', inferred: 'foundRunning', unmanaged: 'foundRunning', consumer: 'usedBy', dependency: 'uses', caller: 'calledBy',
   unknown: 'cantTell', pause: 'freeze', resume: 'unfreeze',
+  policy: 'gate', 'argo cd': 'applier', flux: 'applier', 'write-ahead log': 'wal', 'point in time': 'wal',
 };
 
 // The words the lexicon replaces (#600 M16 phase 2). platform-words.test.ts snapshots this list, so removing a ban shows
@@ -135,6 +185,11 @@ export const MACHINE: readonly (readonly [rule: string, re: RegExp])[] = [
   ['cli', /\bpacto (?:agent|block|ci|cluster|completion|dashboard|delivery|diff|doc|evidence|explain|export|fleet|generate|graph|impact|init|key|lock|login|logout|mcp|migrate|otel|pack|publish|pull|push|run|skills|stats|update|validate|version)\b/],
   ['tool', /\bpacto_[a-z_]+/],
   ['code', /\b[A-Z][A-Z0-9]*_[A-Z0-9_]*[A-Z0-9]\b/],
+  // a refusal code read as a label (flow audit B6: ParameterRequired, HostNotAllowed, ErrorBudgetLow): kit/Refusal says
+  // its cause in words instead
+  ['refusal-code', /\b[A-Z][a-z]+(?:[A-Z][a-z]+)*(?:Required|NotAllowed|NotFound|Taken|NotConformant|TooOld|Low|Stale|Unverified|Denied|Unreadable|OutOfRange|Mismatch)\b|\b(?:Non|Not)Compliant\b/],
+  // a raw key read as a label (flow audit B6: minScore, backupBucket, pactoVersion): a form labels it by its schema title
+  ['raw-key', /\b[a-z][a-z0-9]*[A-Z][a-z]+[A-Za-z0-9]*\b/],
   ['gate-id', GATE_ID],
 ];
 // a list of three or more with a comma before its last 'and' or 'or' (no Oxford comma in UI copy)
@@ -157,3 +212,15 @@ export function lexiconLint(c: PageCopy): { rule: string; sample: string }[] {
   if (words >= 15) out.push({ rule: 'first-line', sample: `${words} words: ${c.first.trim().slice(0, 80)}` });
   return out;
 }
+// cold test 14 C6: the one glossary phrase for backups and a return to a moment, said the same way on every surface (the
+// field help, the data page, the restore dialog, the builder and the review)
+export const BACKUP_GLOSSARY = 'Scheduled backups need no bucket. Point-in-time restore needs a backup bucket.';
+// cold test 17 C8: said with the difference and whether one is set, never as a bare requirement; R18-53: short and plain,
+// one clause a sentence can carry, said once per page
+export const NO_PIT = 'without a backup bucket it restores only to a finished backup, not to any moment';
+// the help of a field whose schema words contradict the glossary ("without it the database keeps no backup" beside an
+// attached backup), keyed by its field name: the form says these instead
+export const FIELD_HELP: Record<string, string> = {
+  backupBucket: `The bucket the database records its changes in, so it can return to any moment. ${BACKUP_GLOSSARY}`,
+  backupRetentionDays: 'How many days of changes and backups the database keeps in its backup bucket.',
+};

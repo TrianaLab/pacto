@@ -243,7 +243,28 @@ func drawInto(out, doc map[string]any, rng *rand.Rand, keep func(schemax.Paramet
 		}
 	}
 	keepBelow(out, doc)
+	dropIncomplete(out, doc)
 	return out
+}
+
+// dropIncomplete removes each object of out, below its root, that lacks a
+// property its schema node requires: a draw that reached only some fields
+// of an object (a route's backend, whose claim and serves no draw can
+// write) never leaves a value its schema refuses.
+func dropIncomplete(out, node map[string]any) {
+	props, _ := node["properties"].(map[string]any)
+	for name, sub := range props {
+		schema, _ := sub.(map[string]any)
+		v, ok := out[name].(map[string]any)
+		if !ok {
+			continue
+		}
+		dropIncomplete(v, schema)
+		required, _ := schema["required"].([]any)
+		if slices.ContainsFunc(required, func(r any) bool { k, _ := r.(string); _, has := v[k]; return !has }) {
+			delete(out, name)
+		}
+	}
 }
 
 // orDefault is v, else def when v is unset.
@@ -632,17 +653,7 @@ func objectAt(d map[string]any, key string) map[string]any {
 }
 
 // valueAt is the value at segs under m, nil when none.
-func valueAt(m map[string]any, segs []string) any {
-	var v any = m
-	for _, s := range segs {
-		o, ok := v.(map[string]any)
-		if !ok {
-			return nil
-		}
-		v = o[s]
-	}
-	return v
-}
+func valueAt(m map[string]any, segs []string) any { return schemax.ValueAt(m, segs) }
 
 // stringOf is v when it is a string, "" otherwise.
 func stringOf(v any) string { s, _ := v.(string); return s }

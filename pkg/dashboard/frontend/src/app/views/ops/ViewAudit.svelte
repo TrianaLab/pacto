@@ -13,17 +13,19 @@
   import AudCard from './AudCard.svelte';
   import AudChain from './AudChain.svelte';
   import AudSaved from './AudSaved.svelte';
-  import { fmt, plural, withQ } from '../../kit/kit.ts';
+  import ShowChip from '../home/ShowChip.svelte';
+  import { fmt, plural, withQ, localTime, localStamp, tzLabel, localDay } from '../../kit/kit.ts';
   import { ago } from './ops.ts';
   import { toast, openDialog, closeDialog } from '../../ui.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
-  import { AUD_PER, AUD_RANGES, exportAudit, auditQuery } from '../../data/api/ops.ts';
+  import { AUD_PER, AUD_RANGES, exportAudit, auditQuery, scopeLifted } from '../../data/api/ops.ts';
   import { zoomUnder, zoomOutKey, audFile, audIso, kindWord, actWord, type AuditPage, type AuditEvent } from './ops.ts';
   import type { Route } from '../../router.ts';
 
   // nearest: when nothing matches, the newest event with the time window (and then the person) dropped, so the empty state
   // says where the nearest one is ('Nearest: last prod change 3 days ago')
-  let { page, wide, ev, route, nearest = null }: { page: AuditPage; wide: AuditPage | null; ev: AuditEvent | null; route: Route; nearest?: { e: AuditEvent; what: string } | null } = $props();
+  // teams: the teams Showing offers, the one scope selector every scoped page has (U37)
+  let { page, wide, ev, route, teams = [], nearest = null }: { page: AuditPage; wide: AuditPage | null; ev: AuditEvent | null; route: Route; teams?: string[]; nearest?: { e: AuditEvent; what: string } | null } = $props();
   const wq = $derived.by(() => { void route; return (b: string, o: Record<string, string>) => withQ(b, o); });
   const p = $derived(route.query);
   const sel = (k: string) => (p.get(k) || '').split(',').filter(Boolean);
@@ -41,8 +43,9 @@
   const q2 = $derived(auditQuery(p));
   const lo = $derived(q2.since ? Date.parse(q2.since) : span[0]);
   const hi = $derived(q2.until ? Date.parse(q2.until) : span[1]);
-  const day = (t: number) => new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
-  const rangeTxt = $derived(!lo ? 'all time' : hi - lo < 864e5 ? `${day(lo)} ${new Date(lo).toISOString().slice(11, 16)} – ${q2.until ? new Date(hi).toISOString().slice(11, 16) : 'now'}` : `${day(lo)} – ${day(q2.until ? hi : Date.now())}`);
+  // every time on the page is on the reader's clock, as each row's (cold test 11 C9)
+  const day = localDay; // the one date format (cold test 15 M3)
+  const rangeTxt = $derived(!lo ? 'all time' : hi - lo < 864e5 ? `${day(lo)} ${localTime(lo)} – ${q2.until ? localTime(hi) : 'now'}` : `${day(lo)} – ${day(q2.until ? hi : Date.now())}`);
 
   const ags = (k: string, flag: string) => (sel(k).length ? ` --${flag} ${sel(k).join(',')}` : '');
   const sinceArg = $derived(q2.since ? ` --since ${q2.since.slice(0, 16)}` : '');
@@ -54,9 +57,9 @@
   const SAVE = 'pacto-audit-views';
   const readSaved = (): { n: string; h: string }[] => { try { return JSON.parse(localStorage.getItem(SAVE) || '[]'); } catch { return []; } };
   let saved = $state(readSaved());
-  function save() {
-    const R = AUD_RANGES.find((r) => r[0] === range);
-    const n = [...sel('act').map(actWord), ...sel('type').map(kindWord), ...sel('reg'), ...sel('actor'), ...sel('obj'), range === 'custom' ? rangeTxt : R?.[1]].filter(Boolean).join(' · ') || 'Everything';
+  // the view's name: what the person types, else one made of its filters (unified audit round 1, U38: Save has a name field)
+  const autoName = $derived([...sel('act').map(actWord), ...sel('type').map(kindWord), ...sel('reg'), ...sel('actor'), ...sel('obj'), range === 'custom' ? rangeTxt : AUD_RANGES.find((r) => r[0] === range)?.[1]].filter(Boolean).join(' · ') || 'Everything');
+  function save(n: string) {
     const h = withQ('#/audit', { focus: '', ap: '' });
     const was = saved.find((v) => v.n === n);
     const put = () => { keep([{ n, h }].concat(saved.filter((v) => v.n !== n)).slice(0, 6)); toast(was ? `Replaced the saved view "${n}" with these filters` : `Saved the view "${n}"`); };
@@ -66,7 +69,8 @@
   let over = $state<{ n: string; put: () => void } | null>(null);
   const keep = (v: typeof saved) => { saved = v; try { localStorage.setItem(SAVE, JSON.stringify(v)); } catch { /* storage off: the views live for this page */ } };
   const rename = (from: string, to: string) => { keep(saved.map((v) => (v.n === from ? { ...v, n: to } : v))); toast(`Renamed the saved view to "${to}"`); };
-  const unsave = (n: string) => { keep(saved.filter((v) => v.n !== n)); toast(`Removed the saved view "${n}"`); };
+  const unsave = (n: string) => keep(saved.filter((v) => v.n !== n));
+  const restore = (v: { n: string; h: string }, at: number) => { const l = saved.filter((x) => x.n !== v.n); l.splice(Math.max(0, at), 0, v); keep(l.slice(0, 6)); };
   async function exp(e: MouseEvent, format: 'ndjson' | 'csv') {
     e.preventDefault();
     try {
@@ -92,11 +96,11 @@
   const setF = (k: string, v: string) => (location.hash = withQ('#/audit', { [k]: v, ap: '', focus: '' }));
 </script>
 
-{#snippet actions()}<MenuButton label="Export" cls="aud-x" list="aud-xm"><span class="aud-xb"><b>{unk ? 'Unknown' : plural(page.total, 'row')}</b> <a class="btn sm" href="#/audit" data-aud-export="ndjson" download={audFile(p, 'ndjson')} onclick={(e) => exp(e, 'ndjson')}>NDJSON</a><a class="btn sm" href="#/audit" data-aud-export="csv" download={audFile(p, 'csv')} onclick={(e) => exp(e, 'csv')}>CSV</a></span><span class="more">Exactly the filters on the page. Each row carries its <Term k="digest" text="digest" /> and signature status; <span class="mono">pacto fleet audit verify &lt;file&gt;</span> re-checks it against the registries.</span></MenuButton><button type="button" class="btn" data-aud-save="1" onclick={save}>Save this view</button><AgentPrompt {spec} />{/snippet}
+{#snippet actions()}<MenuButton label="Export" cls="aud-x" list="aud-xm"><span class="aud-xb"><b>{unk ? 'Unknown' : plural(page.total, 'row')}</b> <a class="btn sm" href="#/audit" data-aud-export="ndjson" download={audFile(p, 'ndjson')} onclick={(e) => exp(e, 'ndjson')}>NDJSON</a><a class="btn sm" href="#/audit" data-aud-export="csv" download={audFile(p, 'csv')} onclick={(e) => exp(e, 'csv')}>CSV</a></span><span class="more">Exactly the filters on the page. Times are on your clock, {tzLabel()}, each with its offset. Each row carries its <Term k="digest" text="digest" /> and signature status; <span class="mono">pacto fleet audit verify &lt;file&gt;</span> re-checks it against the registries.</span></MenuButton><AgentPrompt {spec} />{/snippet}
 {#snippet overDlg()}{#if over}{@const o = over}<h2 tabindex="-1">Replace the saved view <span class="more">{o.n}</span></h2><p class="more">A saved view with this name keeps other filters. Replacing it keeps these filters instead.</p><div class="actions"><button type="button" class="btn primary" data-savedover="1" onclick={() => { o.put(); closeDialog(); }}>Replace</button><button type="button" class="btn" data-dclose="1">Cancel</button></div>{/if}{/snippet}
 {#snippet stream()}
   <section class="sec" aria-labelledby="aud-h"><h2 class="h4" id="aud-h">{unk ? 'Unknown' : plural(page.total, 'event')} <span class="more">newest first{#if page.hidden}{' · '}{plural(page.hidden, 'event')} outside your view{/if}</span></h2>
-    {#if unk}<p class="callout warn" role="status"><b>Unknown</b> {sel('reg').join(', ')} has been unreachable{unk.asOf ? ` since ${unk.asOf.slice(11, 16)}` : ''}; its events cannot be listed. Missing here means unknown, not none.</p>
+    {#if unk}<p class="callout warn" role="status"><b>Unknown</b> {sel('reg').join(', ')} has been unreachable{unk.asOf ? ` since ${localStamp(unk.asOf).slice(11, 16)}` : ''}; its events cannot be listed. Missing here means unknown, not none. <a href="#/sources">See its data source</a></p>
     {:else if page.events?.length}<Timeline events={page.events} total={page.total} per={AUD_PER} pageKey="ap" />
     {:else}<div class="empty" data-aud-empty="1"><b>No event matches these filters</b><a class="btn" href="#/audit" data-aud-clear="1">Clear filters</a>{#if nearest}<span class="more" data-aud-nearest="1">Nearest: {nearest.what} {ago(nearest.e.time)} <a href={withQ('#/audit', { focus: nearest.e.digest, range: '', from: '', to: '', ap: '' })}>show</a></span>{/if}</div>{/if}
   </section>
@@ -104,9 +108,10 @@
 {#snippet shown()}{#if chainV && !unk}<AudChain events={wide?.events ?? []} more={!!wide?.next} {route} />{:else}{@render stream()}{/if}{/snippet}
 
 <svelte:window onresize={zoomUnder} onkeydown={(e) => zoomOutKey(e, !!ev)} />
-<PageHeader title="Audit log" n="Who changed what, where and when." asOf={page.asOf} {code} {actions} /><AudSaved views={saved} onrename={rename} onremove={unsave} />
+{#snippet mid()}{#if scopeLifted(p)}<span class="more" data-aud-scope-lifted>Every team's events about {(p.get('obj') ?? '').split(',').join(', ')}</span>{:else}<ShowChip {teams} row={false} />{/if}{/snippet}
+<PageHeader title="Audit log" n="Who changed what, where and when." asOf={page.asOf} {code} {actions} {mid} /><AudSaved views={saved} auto={autoName} filtered={autoName !== 'Everything' || !!p.get('q') || !!p.get('env') || !!p.get('sig')} onsave={save} onrename={rename} onremove={unsave} onrestore={restore} />
 <AudStrip {page} {lo} {hi} {rangeTxt} />
-<TimelineFilters {page} q={p} events={page.events ?? []}>{#snippet extra()}<p class="more aud-chainl"><a href={wq('#/audit', { view: chainV ? '' : 'chain', focus: '', ap: '', cp: '' })} data-aud-chain="1">{chainV ? 'Back to the list' : 'Chain view'}</a> {chainV ? '' : 'the signature chain of every object, for auditors'}</p>{/snippet}</TimelineFilters><div class="aud-f">{#if range === 'custom'}<span class="aud-cust"><label class="fld"><span>From</span><input type="datetime-local" data-f="from" value={audIso(new Date(lo))} onchange={(e) => setF('from', e.currentTarget.value)}></label><label class="fld"><span>To</span><input type="datetime-local" data-f="to" value={audIso(new Date(Math.min(hi, Date.now())))} onchange={(e) => setF('to', e.currentTarget.value)}></label></span>{/if}</div>
-<p class="more aud-comp" title={regs.map((r) => `${r.registry}: ${r.state === 'read' ? `${fmt(r.events)} events` : 'Unknown'}`).join('\n')}>Reading {regs.length - down.length} of {plural(regs.length, 'registry', 'registries')}{#each down as d (d.registry)}{' · '}<span>{d.registry} · Unknown{d.asOf ? `: unreachable since ${d.asOf.slice(11, 16)}` : ''}; its events are not counted</span>{/each}</p>
-{#if chainV}<p class="more"><a href={wq('#/audit', { view: '', focus: '', cp: '' })}>Back to the list</a></p>{/if}{#if ev}<div class="mt-wrap zoomed aud-zoom"><div class="mt-zoomc"><div class="aud-under" aria-hidden="true" data-vqa-overlay="1" inert>{@render shown()}</div><AudCard e={ev} wide={wide?.events ?? []} {chainZ} /></div></div>{:else}{@render shown()}{/if}
+<TimelineFilters {page} q={p} events={page.events ?? []}>{#snippet extra()}<p class="more aud-chainl"><a href={wq('#/audit', { view: chainV ? '' : 'chain', focus: '', ap: '', cp: '' })} data-aud-chain="1">{chainV ? 'Back to the list' : 'Chain view'}</a> {chainV ? '' : 'the signature chain of every object, for auditors'}</p>{/snippet}</TimelineFilters>{#if range === 'custom'}<div class="aud-f"><span class="aud-cust"><label class="fld"><span>From</span><input type="datetime-local" data-f="from" value={audIso(new Date(lo))} onchange={(e) => setF('from', e.currentTarget.value)}></label><label class="fld"><span>To</span><input type="datetime-local" data-f="to" value={audIso(new Date(Math.min(hi, Date.now())))} onchange={(e) => setF('to', e.currentTarget.value)}></label></span></div>{/if}
+<p class="more aud-comp" title={regs.map((r) => `${r.registry}: ${r.state === 'read' ? `${fmt(r.events)} events` : 'Unknown'}`).join('\n')}>Reading {regs.length - down.length} of {plural(regs.length, 'registry', 'registries')}{#each down as d (d.registry)}{' · '}<span>{d.registry} · Unknown{d.asOf ? `: unreachable since ${localStamp(d.asOf).slice(11, 16)}` : ''}; its events are not counted</span>{/each}</p>
+<!-- Back to the list is the filters' one chain toggle (aud-chainl) -->{#if ev}<div class="mt-wrap zoomed aud-zoom"><div class="mt-zoomc"><div class="aud-under" aria-hidden="true" data-vqa-overlay="1" inert>{@render shown()}</div><AudCard e={ev} wide={wide?.events ?? []} {chainZ} /></div></div>{:else}{@render shown()}{/if}
 <Cli s={cmd} mcp="pacto_fleet_audit" />

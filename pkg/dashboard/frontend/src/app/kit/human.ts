@@ -1,0 +1,74 @@
+// The one humanizer (unified audit round 1, U24, RC22): every code, enum, key, id and identity a page shows as text goes
+// through it, so raw machine strings appear only behind Code. Each rule is one family; human() applies the one that
+// matches the whole value and leaves a value that is already words as it is.
+import { actorWord } from '../../lib/format.ts';
+import { localClock } from './kit.ts';
+
+const OPS: Record<string, string> = { restart: 'Restart', pause: 'Freeze', freeze: 'Freeze', resume: 'Unfreeze', unfreeze: 'Unfreeze', 'scale-override': 'Scale', 'rotate-secret': 'Secret rotation', promote: 'Promotion', rollback: 'Roll back', backup: 'Backup', restore: 'Restore' };
+const lower = (s: string) => s.replace(/[_-]+/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().trim();
+const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+// brand names that look like a code stay as written
+const BRAND = new Set(['GitHub', 'GitLab', 'JavaScript', 'TypeScript', 'PagerDuty', 'OpenTelemetry', 'OpenCost', 'PostgreSQL', 'MySQL', 'MongoDB', 'CloudNativePG']);
+
+// The day-2 operations (unified audit round 1, U12, RC11): a restart, freeze, scale or secret rotation is an operation
+// record, never a promotion. dayTwo names one by its type (a full type or its last segment) as a noun ('Restart') and in
+// the past tense ('restarted'), or null for a promotion, a rollback or an autonomy change; every row, record page and
+// Timeline reads it from here.
+const PAST: Record<string, string> = { restart: 'restarted', pause: 'froze', freeze: 'froze', resume: 'unfroze', unfreeze: 'unfroze', 'scale-override': 'scaled', 'rotate-secret': 'rotated the secret of', backup: 'backed up', restore: 'restored' };
+export const dayTwo = (type?: string): { noun: string; past: string } | null => { const k = (type ?? '').split('/').pop() ?? ''; return PAST[k] ? { noun: OPS[k], past: PAST[k] } : null; };
+// opPast: an action an Audit log row names in the past tense: a day-2 operation, a promotion or a rollback ('' for any
+// other action)
+export const opPast = (a?: string): string => dayTwo(a)?.past ?? ({ promote: 'promoted', rollback: 'rolled back' } as Record<string, string>)[a ?? ''] ?? '';
+
+// opTitle (V24, R18-38): what a waiting decision of a type that is no promotion asks, in words: 'Approve a new signer for
+// audit-log in prod', never 'Approve the trust of' or 'the adopt of'
+const OP_ASK: Record<string, (s: string) => string> = { trust: (s) => `a new signer for ${s}`, adopt: (s) => `adopting ${s}`, adoption: (s) => `adopting ${s}` };
+export const opAsk = (type: string, svc: string): string => { const k = type.split('/').pop() ?? ''; return OP_ASK[k]?.(svc) ?? `the ${(dayTwo(k)?.noun ?? lower(k)).toLowerCase()} of ${svc}`; };
+
+// identity: oidc:<email> reads the email, agent:refunds-agent reads refunds-agent (agent), a Kubernetes
+// service account reads its name (agent), and "x on behalf of y" keeps both
+export const identity = (who: string): string => actorWord(who);
+
+// operationName: a day-2 operation's generated name (payments-restart-50-restart, payments-freeze-42-freeze) reads
+// "Restart of payments"; any other name stays as it is
+// A member cluster's records name it by its target-snapshot source, targets-<uid> (a cluster approval): they read as the
+// cluster's name where a clusters read named it, else as a member cluster, never the raw uid (U24)
+const CLUSTER_SRC = /^targets-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
+const clusterNames = new Map<string, string>();
+export const nameClusters = (cs: readonly { uid?: string; name?: string }[]) => { for (const c of cs) if (c.uid && c.name) clusterNames.set(c.uid, c.name); };
+export const isClusterSource = (name: string) => CLUSTER_SRC.test(name);
+// any other source a member cluster reports through (<kind>-<uid>: its workloads, mesh, traces, catalog)
+export const isMemberSource = (name: string) => /^[a-z]+-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(name);
+export function operationName(name: string): string {
+  const cl = name.match(CLUSTER_SRC);
+  if (cl) return clusterNames.has(cl[1]) ? `cluster ${clusterNames.get(cl[1])}` : 'a member cluster';
+  const m = name.match(/^(.+?)-(restart|pause|freeze|resume|unfreeze|scale-override|rotate-secret|promote|rollback|backup|restore)-\d+(?:-[a-z-]+)?$/);
+  return m ? `${OPS[m[2]]} of ${m[1]}` : name;
+}
+
+// digest: a content digest reads as its first 12 hexadecimal characters; the full one stays behind Code
+export const digest = (d: string) => d.replace(/\bsha256:([0-9a-f]{12})[0-9a-f]{52}\b/g, 'sha256:$1…');
+
+// human: one value in words. UPPER_SNAKE and UpperCamel codes, camelCase enums and dotted keys read as words; identities,
+// operation names and digests by their rules above; anything else is returned untouched
+export function human(v: string): string {
+  const t = v.trim();
+  if (!t || BRAND.has(t)) return t;
+  if (/^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/.test(t)) return cap(lower(t)); // INTERFACE_PROTOCOL_MISMATCH
+  if (/^[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]+)+$/.test(t)) return cap(lower(t)); // ReadinessBelowMinimum
+  if (/^[a-z][a-z0-9]*(?:[A-Z][a-z0-9]*)+$/.test(t)) return lower(t); // notAffected
+  if (/^[a-z][a-zA-Z0-9]*(?:\.[a-z][a-zA-Z0-9]*)+$/.test(t) && /[A-Z]|^spec\./.test(t)) return lower(t.split('.').slice(-2).filter((x) => x !== 'enabled' && x !== 'spec').join(' ')); // spec.gates.vulnerabilities
+  if (/^(?:oidc|github|email|user|agent):|^system:serviceaccount:/.test(t)) return identity(t);
+  // V24: a CI identity (repo:acme/payments:ref:refs/heads/main) reads as its repository and branch; an outside system's
+  // key (external/stripe) as its name
+  const ci = t.match(/^repo:([^:]+):ref:(?:refs\/(?:heads|tags)\/)?(.+)$/);
+  if (ci) return `${ci[1]} (${ci[2]})`;
+  if (/^external\/[^/\s]+$/.test(t)) return `${t.slice(9)} (outside system)`;
+  return digest(operationName(t));
+}
+
+// humanText: the same rules over a sentence (a server's summary or reason): each code, prefixed identity, operation name
+// and digest inside it reads in words, and a UTC time of day reads on the reader's clock, so a cause never shows INTERFACE_PROTOCOL_MISMATCH or oidc: (the cause renderer)
+export const humanText = (s: string): string => localClock(digest(actorWord(s
+  .replace(/\b[A-Z][A-Z0-9]+(?:_[A-Z0-9]+){1,}\b/g, (m) => lower(m))
+  .replace(/\b[a-z][\w-]*-(?:restart|pause|freeze|resume|unfreeze|scale-override|rotate-secret)-\d+(?:-[a-z-]+)?\b/g, operationName))));

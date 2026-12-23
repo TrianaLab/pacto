@@ -160,3 +160,42 @@ func TestSyncNetworkLeavesForeignPolicies(t *testing.T) {
 		t.Fatal(why)
 	}
 }
+
+// TestNetworkOfReadsUsedServicesFromTheIndex: a use egresses where the
+// used service, read at its bundle in the organization index, sends: its
+// route's gateway on the port the gateway serves. A service the index
+// does not list, one that does not pull and one with no contract render
+// no egress.
+func TestNetworkOfReadsUsedServicesFromTheIndex(t *testing.T) {
+	pe := newPlaceEnv(t, interceptor.Funcs{})
+	reg := pe.bundles.bundles
+	pin := func(name string) string { return "oci://reg.example/acme/" + name + "@" + acceptedDigest }
+	reg[pin("obs")] = &contract.Bundle{FS: fstest.MapFS{
+		"pacto.yaml": {Data: []byte("pactoVersion: \"2.6\"\nservice: {name: observability, version: 1.0.0, offering: observability}\nconfigurations: [{name: provisioning, schema: s.json}]\n")},
+		"s.json":     {Data: []byte(`{"properties":{"backend":{"type":"string","x-pacto-service":"otlp"}}}`)}}}
+	reg[pin("gw")] = &contract.Bundle{FS: fstest.MapFS{"pacto.yaml": {Data: []byte("pactoVersion: \"2.6\"\nservice: {name: gateway, version: 1.0.0}\n" +
+		"interface: {serves: [{name: otlp, protocol: http, port: 443, allow: any}]}\n")}}}
+	reg[pin("edge")] = &contract.Bundle{Contract: &contract.Contract{Service: contract.Service{Name: "edge"},
+		Configurations: []contract.Configuration{{Name: "gateway", Ref: pin("gw")}}}}
+	reg[pin("hollow")] = &contract.Bundle{}
+	st := &placementState{platform: &block.PlatformMap{Environments: []block.MapEnvironment{{Name: "staging", Limits: &block.EnvLimits{DefaultDeny: true}}}},
+		bundles: map[string]string{"acme/edge": strings.TrimPrefix(pin("edge"), "oci://"), "acme/hollow": strings.TrimPrefix(pin("hollow"), "oci://"),
+			"acme/gone": "reg.example/acme/gone@" + acceptedDigest}}
+	uses := func(backend string) []block.Object {
+		c := &contract.Contract{Service: contract.Service{Name: "payments"}, Configurations: []contract.Configuration{{Name: "telemetry", Ref: pin("obs"), Values: map[string]any{"backend": backend}}}}
+		_, objs := pe.r.networkOf(t.Context(), st, "acme", c, "staging")
+		return objs
+	}
+	objs := uses("edge")
+	if len(objs) != 2 || objs[1]["metadata"].(map[string]any)["name"] != "payments-uses-telemetry" {
+		t.Fatalf("%v", objs)
+	}
+	if rule := objs[1]["spec"].(map[string]any)["egress"].([]any)[0].(map[string]any); rule["ports"].([]any)[0].(map[string]any)["port"] != int64(443) {
+		t.Fatalf("%v", rule)
+	}
+	for _, name := range []string{"missing", "gone", "hollow"} {
+		if objs := uses(name); len(objs) != 1 {
+			t.Errorf("%s: %v", name, objs)
+		}
+	}
+}

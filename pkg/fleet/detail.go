@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/evidence"
 	"github.com/trianalab/pacto/v5/pkg/readiness"
@@ -383,9 +384,15 @@ type ServiceDetailData struct {
 	// else the newest known one; nil when the service has no revision.
 	// Policies and Configurations are what it declares, with local schema
 	// content read when the detail is requested.
-	CurrentRevision *EntityRef            `json:"currentRevision,omitempty"`
-	Policies        PoliciesPreview       `json:"policies"`
-	Configurations  ConfigurationsPreview `json:"configurations"`
+	CurrentRevision *EntityRef `json:"currentRevision,omitempty"`
+	// PublishedRevision is the newest revision published, a preview's
+	// aside, whether or not anything runs it yet: the service page builds
+	// its sections from it and shows the versions that run (Deployments)
+	// next to it, so a version newer than what runs reads "published, not
+	// delivered yet". nil when the service has no revision.
+	PublishedRevision *EntityRef            `json:"publishedRevision,omitempty"`
+	Policies          PoliciesPreview       `json:"policies"`
+	Configurations    ConfigurationsPreview `json:"configurations"`
 	// InferredFields is what Pacto inferred for the current revision and the
 	// revision does not declare, from its pacto.inferred.yaml.
 	InferredFields InferredPreview `json:"inferredFields"`
@@ -427,7 +434,17 @@ type ServiceDetailData struct {
 	// policy REFERENCE to this service. A reference is not a dependency, so these
 	// services are absent from Dependents and from graph traversal; a shared
 	// configuration or policy service would otherwise never list its consumers.
-	ReferencedBy  RefPreview                   `json:"referencedBy"`
+	ReferencedBy RefPreview `json:"referencedBy"`
+	// RoutesBehind are the configurations that send to this service through
+	// a use: on a gateway service, each route of a service's newest
+	// contract that names it as its gateway.
+	RoutesBehind []RouteBehind `json:"routesBehind,omitempty" doc:"Each configuration of a service's newest contract that sends to this service through a use: on a gateway service, the routes that name it as their gateway"`
+	// SendsHere are the services whose newest revision uses this one, with
+	// the environment, cluster, tenant and admitted state of each.
+	// Parts is how the configurations of the newest revision fold under
+	// their heads, and the required needs left empty.
+	Parts         *ServiceParts                `json:"parts,omitempty" doc:"How the configurations of the newest revision fold: each part under its head, each part two heads share and each required need left empty"`
+	SendsHere     []UseConsumer                `json:"sendsHere,omitempty" doc:"Each service whose newest revision uses this one through a use, with the environment and cluster it runs in, the tenant its allow entry maps it to and whether it is admitted (absent when unknown)"`
 	Relationships RelationshipsPreview         `json:"relationships"`
 	Findings      AttributedFindingsPreview    `json:"findings"`
 	Evidence      EvidencePreview              `json:"evidence"`
@@ -478,6 +495,10 @@ type TemplateDetail struct {
 	// ByRevision counts the created services the view shows per revision
 	// they came from, oldest version first.
 	ByRevision []RevisionUsage `json:"byRevision,omitempty" doc:"The created services this view shows per golden path revision they came from, oldest version first"`
+	// CreatedBehind is, by the key of each CreatedServices item, how far
+	// that service is behind the newest revision: only items that are
+	// behind, so it is bounded by the preview.
+	CreatedBehind map[string]*OriginBehind `json:"createdBehind,omitempty" doc:"Behind: the created services of this preview that came from an older golden path revision than the newest in the view, by service key, each with the version it came from and the upgrade command"`
 	// Signature is the newest revision's signature check, nil when no source
 	// that read it checks signatures (not checked). SignatureNote says what a
 	// check proves: the signer is the one the golden path's own contract
@@ -1309,6 +1330,10 @@ const MaxOfferingProviders = 25
 type OfferingDetailData struct {
 	Providers OfferingProvidersPreview `json:"providers"`
 	Consumers OfferingUsesPreview      `json:"consumers"`
+	// UsedBy counts the distinct services that declare a use of a provider,
+	// by the rule the catalog row's consumers counts them: one service with
+	// several use rows (a dependency and a configuration) counts once.
+	UsedBy int `json:"usedBy" doc:"The distinct services that declare a use of the offering, the count its catalog row shows; a service with several uses counts once"`
 	// HiddenConsumers counts the distinct services the caller's permissions hide
 	// that depend on or reference a provider of the offering. They are never
 	// named. Zero outside a restricted answer.
@@ -1544,6 +1569,7 @@ func (q *Query) serviceDetail(key string) (*EntityDetail, error) {
 		ConsumedOfferings:      offeringUsesPreview(consumed),
 		InferredOfferings:      q.inferredOfferings(unresolved.Items),
 		CurrentRevision:        current,
+		PublishedRevision:      publishedRevisionRef(view.Revisions),
 		Policies:               pols,
 		Configurations:         cfgs,
 		InferredFields:         q.inferredPreview(cur),
@@ -1563,6 +1589,9 @@ func (q *Query) serviceDetail(key string) (*EntityDetail, error) {
 		HiddenDependencies: s.HiddenDependencies,
 		HiddenProviders:    q.hiddenResourceProviders(s.Key),
 		HiddenDependents:   s.HiddenDependents,
+		RoutesBehind:       routesBehind(q.snap, s),
+		SendsHere:          q.useConsumersOf(s),
+		Parts:              servicePartsOf(q.snap, NewestRevision(q.snap, s, func(r *ContractRevision) bool { return r.Contract != nil })),
 		DependentsStatus:   q.statusTally(view.Dependents),
 		ReferencedBy:       refPreview(q.referencingServices(s.Key)),
 		Findings:           attributedTargetFindingsPreview(view.Targets),
@@ -1917,7 +1946,7 @@ func (q *Query) offeringDetail(key string) (*EntityDetail, error) {
 		Meta: meta, Entity: entity,
 		Offering: &OfferingDetailData{
 			Providers: OfferingProvidersPreview{Total: total, Count: len(items), Truncated: trunc, Items: items},
-			Consumers: offeringUsesPreview(uses), HiddenConsumers: len(hidden),
+			Consumers: offeringUsesPreview(uses), UsedBy: len(declared), HiddenConsumers: len(hidden),
 			Availability: x.offeringAvailability(key, records), HiddenProviders: q.snap.hiddenProviders[key],
 			ObservedConsumers: q.observedConsumers(records, declared), HiddenObservedConsumers: q.hiddenObservedConsumers(records),
 			UnresolvedUses: unresolved, Adapters: offeringAdapters(uses), Targets: targets,
@@ -2108,7 +2137,7 @@ func (q *Query) inferredOfferings(unresolved []UnresolvedDependency) []InferredO
 // resolved and visible dependency or configuration or policy reference to
 // another service, from from when it is set. An observed call is no declared use.
 func offeringRelationship(rel *Relationship, from ServiceKey) bool {
-	return rel.Provenance == ProvenanceDeclared && rel.Resolved && !rel.Hidden && rel.ToService != rel.FromService && (from == "" || rel.FromService == from)
+	return rel.Provenance == ProvenanceDeclared && rel.Resolved && !rel.Hidden && !rel.tried && rel.ToService != rel.FromService && (from == "" || rel.FromService == from)
 }
 
 func (q *Query) sourceDetail(key string) (*EntityDetail, error) {
@@ -2695,11 +2724,16 @@ func (q *Query) ownershipUnknown(s *ServiceRecord) bool {
 }
 
 // newestInUse is a service's current revision: the newest in use, else the
-// newest known, nil when there is none.
+// newest known, nil when there is none. A revision a preview published
+// stands for the service only when it has no other: a preview is a try in
+// its own environment, so what it adds never shows as what the service runs.
 func newestInUse(active, all []*ContractRevision) *ContractRevision {
-	pick := active
-	if len(pick) == 0 {
-		pick = all
+	var pick []*ContractRevision
+	for _, p := range [][]*ContractRevision{withoutPreviews(active), withoutPreviews(all), active, all} {
+		if len(p) > 0 {
+			pick = p
+			break
+		}
 	}
 	var cur *ContractRevision
 	for _, r := range pick {
@@ -2709,6 +2743,25 @@ func newestInUse(active, all []*ContractRevision) *ContractRevision {
 	}
 	return cur
 }
+
+// publishedRevisionRef is the newest of revs a preview did not publish
+// (newestInUse with nothing in use), nil when revs is empty.
+func publishedRevisionRef(revs []*ContractRevision) *EntityRef {
+	r := newestInUse(nil, revs)
+	if r == nil {
+		return nil
+	}
+	return new(revisionEntityRef(r))
+}
+
+// withoutPreviews is rs without the revisions a preview published.
+func withoutPreviews(rs []*ContractRevision) []*ContractRevision {
+	return slices.DeleteFunc(slices.Clone(rs), isPreview)
+}
+
+// isPreview says a preview published r: a try in its own environment, never
+// one of the service's versions.
+func isPreview(r *ContractRevision) bool { _, ok := block.PreviewOf(r.Version); return ok }
 
 // currentRevisionContent projects the policies and configurations of cur, the
 // revision a caller chose as current. It reads the SNAPSHOT record: cur may be a

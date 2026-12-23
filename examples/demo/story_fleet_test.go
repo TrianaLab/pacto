@@ -10,6 +10,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/trianalab/pacto/v5/examples/story"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
@@ -118,7 +119,7 @@ func TestStoryStagesLadder(t *testing.T) {
 				t.Errorf("%s/%s takes no versions from the registry", env, svc)
 			case upstream != "" && (s.Spec.Candidates.UpstreamStage == nil || *s.Spec.Candidates.UpstreamStage != delivery.StageRef{Name: svc, Namespace: upstream}):
 				t.Errorf("%s/%s candidates %+v, want upstream %s", env, svc, s.Spec.Candidates, upstream)
-			case s.Spec.Approval.Always != (env == "production"):
+			case s.Spec.Approval.Always != (env == story.Prod):
 				t.Errorf("%s/%s approval always %v", env, svc, s.Spec.Approval.Always)
 			case s.Status.Level != delivery.LevelAutonomous:
 				t.Errorf("%s/%s level %s", env, svc, s.Status.Level)

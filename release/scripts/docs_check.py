@@ -98,7 +98,10 @@ def generated_paths() -> list[str]:
     # claims it prints -- FENCE_RE executes yaml and nothing else.
     paths = [os.path.join("docs", "cli-reference.md"),
              os.path.join("docs", "refusal-reference.md"),
-             os.path.join("examples", "demo", "generated")]
+             os.path.join("examples", "demo", "generated"),
+             # make docs-tokens: the dashboard's tokens and fonts, copied for the site.
+             os.path.join("docs", "stylesheets", "tokens.css"),
+             os.path.join("docs", "assets", "fonts")]
     for d in integration_docs_dirs():
         rel = os.path.relpath(os.path.join(d, "generated"), REPO_ROOT)
         paths.append(rel)

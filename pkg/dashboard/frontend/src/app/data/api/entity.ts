@@ -10,15 +10,26 @@ import { sevOf } from '../verdict.ts';
 import { readEnvironments, readClusters } from './fleet.ts';
 import { readCost, type Cost } from './ops.ts';
 import { readAuditAbout } from './audit.ts';
-import { stageFile, isoDlv, type IsoDlv } from './delivery.ts';
+import type { IsoDlv } from './delivery.ts';
+import { envOrderOf, byEnvOrder } from './envOrder.ts';
+import { envName, knowPlatform } from '../envName.svelte.ts';
+// the delivery reads load with the page that draws a service's Stages, never with the first page load (TestFirstLoadBudget)
+const dlvMod = () => import('./delivery.ts');
 import { api, ApiError, isServiceDetail, isRevisionDetail, isTargetDetail, isOwnerDetail, isDomainDetail, type ServiceEntityDetail, type RevisionEntityDetail, type TargetEntityDetail, type OwnerEntityDetail, type DomainEntityDetail, type NarrowedEntityDetail, type ProductEntityRef, type EntityKind, type ProductAttentionList, type HistoryWindow, type TeamAnswer, type PersonAnswer, type ProductMeta, type AuditPage, type FeedEvent, type ServiceErrorBudgets, type RevisionCompare, type DeliveryEnvironments, type FleetMapFocusAnswer } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
-import { cached } from '../core.ts';
+import { ask, cached } from '../core.ts';
+// The revision a service page builds every section from: the newest published (fleet ServiceDetailData.PublishedRevision),
+// whether or not anything runs it yet; what runs is read from its targets beside it. A server that predates it answers the
+// current revision.
+export type Revs = { publishedRevision?: { key?: string; version?: string }; currentRevision?: { key?: string; version?: string } };
+export const pageRevision = (s: Revs) => s.publishedRevision ?? s.currentRevision;
 import { DIM, itemPk, itemHref, svcOf } from './findings.ts';
 import type { Status, Dim } from '../../kit/Strip4.svelte';
 import type { Problem } from '../../kit/prompts.ts';
 import type { CodeSpec } from '../../ui.svelte.ts';
 import { plural, complianceTone } from '../../kit/kit.ts';
+// the offering a configuration reference names: its repository's last segment
+export const offeringOfRef = (ref: string) => ref.replace(/^oci:\/\//, '').split('@')[0].split(':')[0].split('/').pop() ?? '';
 import type { HistoryRead } from './changes.ts';
 
 type Ref = components['schemas']['ProductRef'];
@@ -45,14 +56,12 @@ export async function resolve(kind: EntityKind, seg: string, o: { withRef?: bool
   return hits.length ? { candidates: hits } : null;
 }
 
+// nullIf404 reads a 404 as "not found" (null) and rethrows anything else. Inside a cached ask it keeps not found for the
+// snapshot, so every reader of the same entity asks once; a failure is still forgotten and asked again.
+const nullIf404 = (e: unknown): null => { if (e instanceof ApiError && e.status === 404) return null; throw e; };
 // detail reads one entity's answer; a 404 is "not found" (null), anything else is the page's error.
-export async function detail(kind: EntityKind, key: string): Promise<NarrowedEntityDetail | null> {
-  try {
-    return await cached(`det:${kind}:${key}`, () => api.fleetEntityDetail(kind, key));
-  } catch (e) {
-    if (e instanceof ApiError && e.status === 404) return null;
-    throw e;
-  }
+export function detail(kind: EntityKind, key: string): Promise<NarrowedEntityDetail | null> {
+  return cached(`det:${kind}:${key}`, () => api.fleetEntityDetail(kind, key).catch(nullIf404));
 }
 
 // ── one truth: the status strip ──────────────────────────────────────────────
@@ -74,7 +83,9 @@ export function statusOf(es: EntityStatus | undefined): Status | null {
   const part = (n: string): Dim | null => { const p = es.parts!.find((x) => x.name === n); return p ? { s: tone(p.state), r: p.reason || '' } : null; };
   const none: Dim = { s: 'unknown', r: 'Pacto does not report this yet' };
   const c = part('contract'), rd = part('readiness');
-  const dims = { contract: c && rd ? worse(c, rd) : c || rd || none, runtime: part('runtime') || none, deps: part('dependencies') || none, health: part('health') || none };
+  // a readiness section the contract does not declare says nothing about whether the contract is valid
+  const rdOf = es.parts!.find((x) => x.name === 'readiness')?.code === 'MISSING_READINESS' ? null : rd;
+  const dims = { contract: c && rdOf ? worse(c, rdOf) : c || rdOf || none, runtime: part('runtime') || none, deps: part('dependencies') || none, health: part('health') || none };
   return finish(dims);
 }
 // withFindings: the service's own findings worsen the dimension they are about (a dependency error turns Dependencies
@@ -85,6 +96,17 @@ export function withFindings(st: Status | null, problems: Pick<Problem, 'dim' | 
   const dims = { ...st.dims };
   for (const p of problems) { const k = FDIM[p.dim], s = tone(p.sev); if (k && RANK[s] > RANK[dims[k].s]) dims[k] = { s, r: p.text, pk: p.pk }; }
   return finish(dims);
+}
+
+// useTone: how a dependency reads on the service page's Uses, from the same findings and the same tone the strip's
+// Dependencies fit reads (withFindings), so Uses never says Problem beside a strip that says warnings (cold test 5 C6).
+// A finding that names the dependency decides; without one its range does; null when neither says (the caller's
+// fallback: a claim's phase, else Can't tell).
+const USE_WORD: Record<string, string> = { err: 'Problem', warn: 'Warning' };
+export function useTone(problems: readonly Pick<Problem, 'dim' | 'sev' | 'ref'>[], name: string, range = ''): [string, string] | null {
+  const s = problems.filter((x) => x.dim === 'deps' && x.ref?.name === name).map((x) => tone(x.sev)).filter((t) => USE_WORD[t]).sort((a, b) => RANK[b] - RANK[a])[0];
+  if (s) return [s, USE_WORD[s]];
+  return range === 'out-of-range' ? ['err', 'Problem'] : range === 'in-range' ? ['ok', 'OK'] : null;
 }
 
 // The list state of an entity, from the server's compliance word.
@@ -118,8 +140,8 @@ export async function problemsOf(q: { service?: string; ownerKey?: string; busin
 // cannot read is left out rather than shown empty.
 export async function codeFor(title: string, revKey: string | undefined, cmd: string, more: string[] = []): Promise<CodeSpec> {
   if (!revKey) return arrivesCode(title, cmd);
-  const doc = await cached(`doc:${revKey}`, () => api.fleetRevisionDocument(revKey, 'pacto.yaml'));
-  const docs = await Promise.all([...new Set(more)].map((path) => cached(`doc:${revKey}:${path}`, () => api.fleetRevisionDocument(revKey, path)).catch(() => null)));
+  const doc = await ask('fleetRevisionDocument', revKey, 'pacto.yaml');
+  const docs = await Promise.all([...new Set(more)].map((path) => ask('fleetRevisionDocument', revKey, path).catch(() => null)));
   const digest = revKey.includes('@') ? revKey.slice(revKey.indexOf('@') + 1) : undefined;
   return { title, ref: doc.revision?.label ?? revKey, digest, cmd, mcp: 'pacto_fleet_get', files: [{ name: doc.document.path, kind: 'contract', text: doc.document.content }, ...docs.flatMap((x) => (x ? [{ name: x.document.path, kind: 'interface', text: x.document.content }] : []))] };
 }
@@ -190,7 +212,39 @@ export const refName = (r?: Ref) => r?.label ?? r?.key ?? '';
 // a key a source writes in fewer segments (an evidence target's demo/kubernetes/checkout) still names its workload: its
 // last segment, so a link to the target never draws empty
 export const targetParts = (key: string, label = '') => { const [cl = '', ns = '', kind = '', ...rest] = key.split('/'); return { cl, ns, kind, name: rest.join('/') || key.split('/').pop() || key, clusterName: label.split(' / ')[0] || cl }; };
+// workloadOf: the running workload a service nobody declared is, as the builder's workload start reads it
+// (namespace/kind/name, from its k8s:<cluster/ns/kind/name> key); '' when Pacto cannot tell (no such name, more than one,
+// or a key that names no workload)
+export async function workloadOf(name: string): Promise<string> {
+  const r = await resolve('service', name).catch(() => null);
+  const k = r && 'key' in r ? r.key : '';
+  if (!k.startsWith('k8s:')) return '';
+  const [, ns, kind, ...rest] = decodeURIComponent(k.slice(4)).split('/');
+  return ns && kind && rest.length ? `${ns}/${kind}/${rest.join('/')}` : '';
+}
 
+// A certificate's state on the service page (cold test 14 B3, 18 R18-42): issued is its claim's phase, reachable is issued
+// with no prerequisite left open (open: what is, in words); an undelivered revision reads "Not delivered yet: comes in X",
+// never Being issued before anything was delivered.
+// ponytail: any undelivered revision reads so; a per-box added-in version if a delivered cert must keep Being issued
+export function certWord(ph: string, open: string, undelivered: string): [tone: string, word: string] {
+  if (ph === 'ready') return open ? ['warn', `Issued, not reachable yet: ${open}`] : ['ok', 'Issued and reachable'];
+  if (ph === 'failed') return ['err', 'Not issued: a problem'];
+  if (undelivered) return ['unknown', `Not delivered yet: comes in ${undelivered}`];
+  return ph ? ['warn', 'Being issued'] : ['unknown', 'Not issued yet: nothing reports on it'];
+}
+// The one declare door (unified audit round 2, V15, RC09): the builder seeded with the proposed contract, its workload,
+// name, the owner team a source proposes and every dependency Pacto saw, never a blank From scratch seed. Every page that
+// knows the inferred service links here; a page that knows only its name opens the inferred page, whose door this is.
+export function declareHref(m: Pick<InferredModel, 'name' | 'key' | 'fields'>): string {
+  const k = m.key.startsWith('k8s:') ? decodeURIComponent(m.key.slice(4)).split('/') : [];
+  const workload = k.length >= 4 ? `${k[1]}/${k[2]}/${k.slice(3).join('/')}` : ''; // k8s:<cluster>/<ns>/<kind>/<name>, as workloadOf reads it
+  if (!workload) return `#/build/service?adopt=${encodeURIComponent(m.name)}`;
+  const owner = m.fields.find((f) => f.path === 'owner.team' && f.accepted)?.value ?? '';
+  const uses = m.fields.filter((f) => f.path.startsWith('dependencies.')).map((f) => f.accept);
+  const q = new URLSearchParams({ adopt: workload, name: m.name, ...(owner ? { owner } : {}), ...(uses.length ? { uses: uses.join(',') } : {}) });
+  return `#/build/service?${q}`;
+}
 // The server's range verdict (satisfied, unsatisfied, unknown) in the page's words, so the glyph and the filter counts agree
 export const rangeOf = (s?: string) => (s === 'satisfied' ? 'in-range' : s === 'unsatisfied' ? 'out-of-range' : 'unknown');
 // owner and version: the provider's owner and current version, read on the service page only
@@ -198,7 +252,14 @@ export type Dep = Row & { key?: string; name: string; ext: boolean; required: bo
   // claim: what the contract declares for it (its ref, pacto.lock pin, behavioural requirements), read on the contract page
   claim?: components['schemas']['Fleet.DeclaredClaim'] };
 export type ServiceModel = {
-  kind: 'service'; name: string; key: string; team: string; domain: string; version: string; revKey?: string; summary: string;
+  kind: 'service'; name: string; key: string; team: string;
+  // a golden path's template: its page offers Use this template, which starts a service from it in the builder
+  // version and revKey: the newest published revision every section is built from (pageRevision); undelivered: that
+  // version when it is newer than every version a target runs ('' when something runs it)
+  // revisions: how many versions of it are published (a retire of the only one removes the service)
+  template?: boolean; domain: string; version: string; revKey?: string; undelivered?: string; summary: string; revisions?: number;
+  // a gateway service: the routes other services send through it (fleet routesBehind), each said under Is called by
+  routedBy?: { service: string; route: string }[];
   // the contact routes the service declares (Edit owner starts from them); truncated when Pacto lists only some
   contacts: { type: string; value: string; purpose: string }[]; contactsTruncated: boolean;
   status: Status | null; state: string; meta: Meta;
@@ -239,7 +300,40 @@ export type ServiceModel = {
   obsUrl: string;
   // the worst running revision's vulnerability state (else the newest's); null when no source read vulnerability evidence
   security: Security | null;
+  // a composed service (#452 composable blocks): its configurations folded under their heads (stackOf); absent when nothing
+  // folds and no required need is empty
+  stack?: Stack;
+  // the services whose newest revision sends to it through a use (fleet sendsHere): where each runs and its tenant
+  sendsHere?: SendsHere[];
 };
+// One configuration of a composed service: the title of the offering it claims (its schema's title, else the offering its
+// ref names) and its provisioning phase, the worst any environment reports ('Unknown' when none does, never Ready)
+export type StackCfg = { name: string; title: string; offering: string; phase: string };
+// heads: each head with its parts; shared: each part two or more heads need, which folds under none of them; empty: each
+// required need a configuration leaves unset, with the offering it needs and the service's other configurations of that
+// offering, which could fill it (the sheet's Use <existing>)
+export type Stack = { heads: (StackCfg & { parts: StackCfg[] })[]; shared: (StackCfg & { heads: string[] })[]; empty: { configuration: string; path: string; offering: string; existing: string[] }[] };
+export type SendsHere = components['schemas']['Fleet.UseConsumer'];
+const PH_RANK: Record<string, number> = { Failed: 0, Unknown: 1, Requested: 2, Provisioning: 2, Deleting: 2, Ready: 3 };
+// stackOf reads the fold the fleet answers (ServiceParts) with each configuration's offering title and phase; null when
+// the service folds nothing and leaves no need empty
+export function stackOf(s: Pick<ServiceEntityDetail['service'], 'parts' | 'configurations' | 'consumedOfferings'>): Stack | null {
+  const P = s.parts;
+  if (!P || (!Object.keys(P.head ?? {}).length && !Object.keys(P.shared ?? {}).length && !P.empty?.length)) return null;
+  const phase = new Map<string, string>();
+  for (const u of s.consumedOfferings?.items ?? []) {
+    const one = (u.requested ?? []).length === 1 ? u.requested![0].entry : '';
+    // the worst phase any environment reports: Ready only when every report says so
+    for (const p of u.provisioning ?? []) { const c = p.entry || one, was = phase.get(c); if (c && (was === undefined || PH_RANK[p.phase] < PH_RANK[was])) phase.set(c, p.phase); }
+  }
+  const cfgs = new Map((s.configurations?.items ?? []).map((c) => [c.name, c]));
+  const cfg = (name: string): StackCfg => { const c = cfgs.get(name); const offering = c?.ref ? offeringOfRef(c.ref) : ''; return { name, title: c?.content?.title || offering || name, offering, phase: phase.get(name) ?? 'Unknown' }; };
+  const head = P.head ?? {}, shared = P.shared ?? {};
+  const heads = [...new Set([...Object.values(head), ...Object.values(shared).flatMap((h) => h ?? [])])].sort();
+  return { heads: heads.map((h) => ({ ...cfg(h), parts: Object.keys(head).filter((p) => head[p] === h).sort().map(cfg) })),
+    shared: Object.keys(shared).sort().map((p) => ({ ...cfg(p), heads: shared[p] ?? [] })),
+    empty: (P.empty ?? []).map((e) => ({ ...e, existing: [...cfgs.values()].filter((c) => c.name !== e.configuration && c.ref && offeringOfRef(c.ref) === e.offering).map((c) => c.name).sort() })) };
+}
 export type Security = { version: string; status: string; reason: string; packages: number; format: string; open: { critical: number; high: number; medium: number; low: number; unknown: number }; notAffected: number; exceptions: number; lastScan: string; scanner: string; sbomRef: string;
   // the open vulnerabilities, most severe first (at most 20): the package each is in and the version that fixes it
   findings: { id: string; pkg: string; version: string; sev: string; fix: string }[] };
@@ -267,12 +361,42 @@ export async function recentRuns(name: string): Promise<Run[] | null> {
     .sort((a, b) => b.at.localeCompare(a.at)).slice(0, 5);
 }
 type Contacts = { items?: { type?: string; value?: string; purpose?: string }[] | null; truncated?: boolean } | undefined;
-const contactsOf = (cs: Contacts) => ({ contacts: (cs?.items ?? []).map((c) => ({ type: c.type ?? 'other', value: c.value ?? '', purpose: c.purpose ?? '' })), contactsTruncated: !cs || !!cs.truncated });
+export const contactsOf = (cs: Contacts) => ({ contacts: (cs?.items ?? []).map((c) => ({ type: c.type ?? 'other', value: c.value ?? '', purpose: c.purpose ?? '' })), contactsTruncated: !cs || !!cs.truncated });
 // One more hop and the observed callers (#600 M15n2), from the fleet map's focus read, the graph the fleet map draws: its
 // callers a source observed that no contract declares (and so no dependents list holds), and the callers of its callers
 // and the dependencies of its dependencies, with the calls between them. Each column states its true total.
 export type RingNode = { name: string; key?: string; state?: string; domain?: string; inferred?: boolean; external?: boolean; href?: string };
 export type Far = { callers: RingNode[]; callees: RingNode[]; callersTotal: number; calleesTotal: number; links: [string, string][] };
+// serviceNames is the fleet's services as every count and picker of them says it (cold test 5 C6): each name once,
+// with more when the read stopped before the end, so no screen counts entity rows as services. null: it did not answer.
+// total: the services the fleet holds, as the read's total states it (names when the read reached the end)
+export type ServiceNames = { names: string[]; owners: Record<string, string>; domains: Record<string, string>; more: boolean; total: number };
+export async function serviceNames(): Promise<ServiceNames | null> {
+  const r = await api.fleetEntities({ kinds: ['service'], limit: 500 }).catch(() => null);
+  if (!r) return null;
+  const ents = r.entities ?? [];
+  return { names: [...new Set(ents.map((e) => e.label))].sort(), owners: Object.fromEntries(ents.filter((e) => e.owner).map((e) => [e.label, e.owner!])),
+    domains: Object.fromEntries(ents.filter((e) => e.businessDomain).map((e) => [e.label, e.businessDomain!])), more: (r.total ?? ents.length) > ents.length, total: Math.max(r.total ?? 0, ents.length) };
+}
+// serviceWords (builder round 10 C18): the one count of services every door reads, saying what it counts: the ones the
+// person's teams own (what they can change) of the fleet's; a person on no team (a local dashboard) changes them all
+export function serviceWords(sn: ServiceNames, teams: readonly string[]): string {
+  const fleet = sn.more ? sn.total : sn.names.length, mine = new Set(teams.map((t) => t.replace(/^team-/, '')));
+  if (!mine.size) return `${fleet.toLocaleString('en-US')} ${fleet === 1 ? 'service' : 'services'} to change`;
+  const yours = Object.values(sn.owners).filter((o) => mine.has(o.replace(/^team-/, ''))).length;
+  return `${yours.toLocaleString('en-US')} your team can change · ${fleet.toLocaleString('en-US')} in the fleet`;
+}
+// teamDomain is the business domain a new service of team starts in (cold test 5 C12): the one most of the team's
+// services are in, '' when none of them names one
+export function teamDomain(sn: ServiceNames | null | undefined, team: string): string {
+  const n = new Map<string, number>();
+  for (const [s, o] of Object.entries(sn?.owners ?? {})) { const d = sn?.domains[s]; if (o === team && d) n.set(d, (n.get(d) ?? 0) + 1); }
+  return [...n].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
+}
+// callersOf is who calls a service, as every count and list of its callers says it (cold test 5 C6): the services that
+// declare it, then the ones that route through it when it is a gateway, each once
+export const callersOf = (m: Pick<ServiceModel, 'consumers'> & { routedBy?: ServiceModel['routedBy'] }): { name: string; how: string }[] =>
+  [...m.consumers.map((c) => ({ name: c.name, how: '' })), ...(m.routedBy ?? []).filter((r, i, A) => !m.consumers.some((c) => c.name === r.service) && A.findIndex((x) => x.service === r.service) === i).map((r) => ({ name: r.service, how: `route ${r.route}` }))];
 export function ringOf(m: Pick<ServiceModel, 'consumers'>, a: FleetMapFocusAnswer): { seenCallers: NonNullable<ServiceModel['seenCallers']>; far: Far; owners: Record<string, string>; runsIn: Record<string, string[]> } {
   const dom = new Map<string, string>(); const nm = new Map<string, string>();
   for (const e of a.edges ?? []) for (const r of [e.from, e.to]) { if (r.businessDomain) dom.set(r.key, r.businessDomain); nm.set(r.key, refName(r)); }
@@ -305,12 +429,15 @@ export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | und
   // current revision's; with no revision read they are unknown and Edit owner leaves them as they are
   return {
     ...contactsOf(rv?.ownership?.contacts ?? s.ownership?.contacts),
-    kind: 'service', name, key, team: s.ownership?.owner ?? '', // the business domain, the one the lists show; s.domain is the registry path, never a domain
-    domain: d.entity.businessDomain || '', version: s.currentRevision?.version ?? '', revKey: s.currentRevision?.key,
+    kind: 'service', name, key, template: !!d.entity.template, team: s.ownership?.owner ?? '', // the business domain, the one the lists show; s.domain is the registry path, never a domain
+    domain: d.entity.businessDomain || '', version: pageRevision(s)?.version ?? '', revKey: pageRevision(s)?.key, revisions: s.revisions?.total,
+    routedBy: (s.routesBehind ?? []).map((r) => ({ service: r.service, route: r.route })),
+    // a version that runs is delivered, whatever revision key it carries (cold test 11 C14: one rule, from where versions run)
+    undelivered: s.publishedRevision && s.currentRevision && s.publishedRevision.version !== s.currentRevision.version ? s.publishedRevision.version ?? '' : '',
     summary: ref?.summary ?? '', status: withFindings(statusOf(d.entityStatus), problems.list), state: complianceTone(d.entity.status), meta: metaOf(d.meta),
     // each caller with the range it accepts and whether a contract declares the call, a source observed it or both
     consumers: (s.dependents?.items ?? []).map((c) => { const r = rel.find((x) => x.relation === 'dependency' && x.to?.key === key && x.from?.key === c.key); return { name: refName(c), state: complianceTone(c.status), domain: c.businessDomain, compatibility: r?.declaredClaims?.items?.[0]?.compatibility ?? '', recon: r ? (r.expected && r.observed ? 'both' : r.expected ? 'declared' : 'observed') : undefined }; }), hiddenConsumers: s.hiddenDependents ?? 0, deps,
-    targets: (s.deployments?.items ?? []).map((t) => { const p = targetParts(t.key, t.label); return { key: t.key, name: p.name, cluster: p.clusterName, ns: p.ns, state: complianceTone(t.status), comp: t.status ?? 'Unknown', env: t.environment ?? '', version: t.running?.version ?? '', match: t.running?.match ?? '', findings: t.running?.findings ?? 0, first: t.running?.firstFinding ?? '' }; }),
+    targets: (s.deployments?.items ?? []).map((t) => { const p = targetParts(t.key, t.label); return { key: t.key, name: p.name, cluster: p.clusterName, ns: p.ns, state: complianceTone(t.status), comp: t.status ?? 'Unknown', env: envName(t.environment ?? ''), version: t.running?.version ?? '', match: t.running?.match ?? '', findings: t.running?.findings ?? 0, first: t.running?.firstFinding ?? '' }; }),
     completeness: (s.contractCompleteness?.sections ?? []).map((x) => [x.section, x.state]),
     sources: (s.sources?.items ?? []).map((x) => ({ key: x.key, label: x.label || x.key, status: x.status ?? 'unknown' })), capabilities: (s.capabilities?.items ?? []) as string[],
     limitations: (s.limitations?.items ?? []).map((l) => { const x = l as { code?: string; source?: string; message?: string }; return { code: x.code ?? '', source: x.source ?? '', message: x.message ?? '' }; }),
@@ -321,6 +448,7 @@ export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | und
     claims: x.claims, sbom: rv ? provOf(rv).sbom : null, aud: x.aud, wins: x.wins,
     workload: rv?.workload ?? '', observed: x.observed ?? null, stages: x.stages ?? null, dlv: x.dlv ?? null, ladders: x.ladders ?? null, runs: x.runs ?? null, budgets: x.budgets ?? null, cost: x.cost ?? null, obsUrl: rv ? obsUrlOf(rv) : '',
     security: securityOf(s),
+    ...(((st) => (st ? { stack: st } : {}))(stackOf(s))), ...(s.sendsHere?.length ? { sendsHere: s.sendsHere } : {}),
   };
 }
 
@@ -410,25 +538,26 @@ export async function loadService(name: string) {
     const tools = new Map((prov?.providers ?? []).filter((p) => p.usedFor?.includes('observed-edges')).map((p) => [p.source, p.name]));
     return { model: inferredModel(d, name, r.ref, declare, code, await audAbout([name], name), tools) };
   }
-  const cur = d.service.currentRevision?.key;
+  const cur = pageRevision(d.service)?.key;
   const pre = serviceModel(d, r.ref, { list: [], total: 0 }, arrivesCode(name, ''));
   const [problems, code, rev, claims, aud, ev] = await Promise.all([problemsOf({ service: d.entity.key }, d.service.ownership?.owner), serviceCode(name, r.key), cur ? detail('revision', cur).catch(() => null) : null,
     claimsOf(pre.deps, d.entity.key, name), audAbout([name], name), feedAbout([name])]);
   const wins = winsOf(ev, { origin: pre.origin, claims: claims.map((c) => c.offering) });
   // what runs: the first target's observed runtime; where it is delivered: its Stages' environments (one read each, cached)
   // each Stage's error budget the promoter last read (null: Pacto could not ask, so unknown, never a pass)
-  const [t0, dlv, runs, budgets] = await Promise.all([pre.targets[0] ? detail('target', pre.targets[0].key).catch(() => null) : null, readEnvironments({ service: name }).catch(() => null), recentRuns(name),
-    cached(`budgets:${r.key}`, () => api.fleetServiceBudgets(r.key)).then((b) => b ?? null, () => null)]);
+  const [t0, dlv, runs, budgets, order, cl] = await Promise.all([pre.targets[0] ? detail('target', pre.targets[0].key).catch(() => null) : null, readEnvironments({ service: name }).catch(() => null), recentRuns(name),
+    cached(`budgets:${r.key}`, () => api.fleetServiceBudgets(r.key)).then((b) => b ?? null, () => null), platformOrder(), readClusters().catch(() => null)]);
   // what the service cost over 30 days, read for its owner's services (a failed read is unknown, never zero)
   const owner = d.service.ownership?.owner;
   const cost = await readCost('service', '30d', owner ? [owner] : []).catch(() => null);
   const observed = t0 && isTargetDetail(t0) ? targetModel(t0) : null;
-  const stages = dlv ? [...new Set((dlv.environments ?? []).filter((e) => e.service === name).map((e) => e.environment))] : null;
+  const stages = stagesOf(dlv, name, order);
   // the ladders the delivery read lists for this one service: the ones its Stages follow
   const ladders = dlv ? (dlv.ladders ?? []).filter((l) => l.services > 0).map((l) => ({ id: l.id, name: l.name, provenance: l.provenance, source: l.source })) : null;
   // each provider's owner and current version, as the figure names a dependency (one cached read each)
   const provs = await Promise.all(pre.deps.map((x) => (x.key && !x.ext ? detail('service', x.key).catch(() => null) : null)));
-  const sm = serviceModel(d, r.ref, problems, code ?? arrivesCode(name, `pacto fleet get service:${name}`), rev, { claims, aud, wins, observed, stages, dlv: isoDlv(dlv, name, pre.targets), ladders, runs, budgets, cost });
+  const { isoDlv } = await dlvMod();
+  const sm = serviceModel(d, r.ref, problems, code ?? arrivesCode(name, `pacto fleet get service:${name}`), rev, { claims, aud, wins, observed, stages, dlv: isoDlv(dlv, name, pre.targets, order, cl?.hub?.name ?? ''), ladders, runs, budgets, cost });
   sm.deps = sm.deps.map((x) => { const pd = provs[pre.deps.findIndex((y) => y.key && y.key === x.key)]; return pd && isServiceDetail(pd) ? { ...x, owner: pd.service.ownership?.owner ?? '', version: pd.service.currentRevision?.version ?? '' } : x; });
   return { model: await withRing(sm) };
 }
@@ -436,18 +565,26 @@ export async function loadService(name: string) {
 // The service as the isometric neighbourhood draws it (#600 M15e), from reads its page already made: its detail and its
 // delivery read. The offerings it consumes are its dependencies on an offering; whether each claim is ready is not read
 // here, so it is unknown.
-export function isoModel(d: ServiceEntityDetail, dlv: DeliveryEnvironments | null): ServiceModel {
+export async function isoModel(d: ServiceEntityDetail, dlv: DeliveryEnvironments | null, order?: string[]): Promise<ServiceModel> {
+  const { isoDlv } = await dlvMod();
   const pre = serviceModel(d, undefined, { list: [], total: 0 }, arrivesCode('', ''));
   const claims = pre.deps.filter((x) => x.offering && !x.unresolved).map((x) => ({ offering: x.offering!, provider: x.name, phase: 'unknown', required: x.required, compatibility: x.compatibility }));
-  return { ...pre, claims, dlv: isoDlv(dlv, pre.name, pre.targets) };
+  return { ...pre, claims, stages: stagesOf(dlv, pre.name, order), dlv: isoDlv(dlv, pre.name, pre.targets, order) };
 }
+// the environments a service's Stages deliver, in the delivery read's order: the service's own environments, which every
+// page and the builder's review name (cold test 2, C1); null when the delivery read did not answer
+// in the platform's one environment order (cold test 5 C6)
+export const stagesOf = (dlv: DeliveryEnvironments | null, name: string, platform?: string[]): string[] | null => (dlv ? byEnvOrder([...new Set((dlv.environments ?? []).filter((e) => e.service === name).map((e) => e.environment))], platform ?? envOrderOf(dlv)) : null);
+// platformOrder is the platform's one environment order, from the unscoped environments read every page shares
+export const platformOrder = (): Promise<string[] | undefined> => readEnvironments().then((e) => { const o = envOrderOf(e); knowPlatform(o); return o; }, () => undefined);
 // loadIso reads one declared service for an isometric scene (Home's Details, the Stage page); null when it is not one
 export async function loadIso(name: string): Promise<ServiceModel | null> {
   const r = await resolve('service', name).catch(() => null);
   if (!r || 'candidates' in r) return null;
   const d = await detail('service', r.key).catch(() => null);
   if (!d || !isServiceDetail(d) || d.entity.declaration === 'inferred') return null;
-  return withRing(isoModel(d, await readEnvironments({ service: name }).catch(() => null)));
+  const [dlv, order] = await Promise.all([readEnvironments({ service: name }).catch(() => null), platformOrder()]);
+  return withRing(await isoModel(d, dlv, order));
 }
 
 // A model with no contract is still a model (#600 M15n3): an inferred service or an external system draws its
@@ -484,11 +621,11 @@ export async function serviceCode(name: string, key: string): Promise<CodeSpec |
   const d = await detail('service', key).catch(() => null);
   if (!d || !isServiceDetail(d) || d.entity.declaration === 'inferred') return null;
   const cmd = `pacto fleet get service:${name}`;
-  const cur = d.service.currentRevision?.key;
+  const cur = pageRevision(d.service)?.key;
   const [code, dlv, rev] = await Promise.all([codeFor(name, cur, cmd).catch(() => arrivesCode(name, cmd)), readEnvironments({ service: name }).catch(() => null), cur ? detail('revision', cur).catch(() => null) : null]);
   const deployments = d.service.deployments?.items ?? [];
   const id = rev && isRevisionDetail(rev) ? (rev.revision as { identity?: { requestedRef?: string; resolvedRef?: string } }).identity : undefined;
-  return withDrift(withStageFiles(withPactoCR(code, name, id?.requestedRef || id?.resolvedRef || '', deployments[0]?.key), name, dlv), deployments);
+  return withDrift(await withStageFiles(withPactoCR(code, name, id?.requestedRef || id?.resolvedRef || '', deployments[0]?.key), name, dlv), deployments);
 }
 
 // The service.yaml: the Pacto resource the operator reconciles for the service, its contract by the reference
@@ -520,7 +657,8 @@ async function withDrift(code: CodeSpec, deployments: { key: string; label?: str
   return { ...code, files: [{ ...f0, diff }, ...code.files.slice(1)] };
 }
 
-function withStageFiles(code: CodeSpec, name: string, dlv: Awaited<ReturnType<typeof api.deliveryEnvironments>> | null): CodeSpec {
+async function withStageFiles(code: CodeSpec, name: string, dlv: Awaited<ReturnType<typeof api.deliveryEnvironments>> | null): Promise<CodeSpec> {
+  const { stageFile } = await dlvMod();
   return { ...code, files: [...code.files, ...(dlv?.environments ?? []).filter((e, i, A) => e.service === name && A.findIndex((x) => x.service === name && x.environment === e.environment) === i).slice(0, 2).map((e) => ({ ...stageFile(name, e), name: `stage-${e.environment}.yaml` }))] };
 }
 
@@ -655,22 +793,22 @@ export async function loadContract(name: string, version?: string) {
   const svc = s && isServiceDetail(s) ? s.service : undefined;
   // a service nobody declared exists but has no contract: its page says so and offers to declare it
   if (s?.entity.declaration === 'inferred') return { model: { kind: 'nocontract' as const, name } };
-  if (!version) revKey = svc?.currentRevision?.key;
+  if (!version) revKey = svc ? pageRevision(svc)?.key : undefined;
   if (!revKey) return { name, version, candidates: [] };
   const d = await detail('revision', revKey);
   if (!d || !isRevisionDetail(d)) return { name, version, candidates: [] };
   // the Code view of a contract is titled by the service and carries the whole bundle
   const ifaceRefs = (d.revision.interfaces?.items ?? []).map((i) => (i as { ref?: string }).ref ?? '').filter((x) => x && !/^[a-z]+:\/\//.test(x));
   const [code0, dlv] = await Promise.all([codeFor(name, revKey, `pacto fleet get revision:${name}@${d.revision.version ?? ''}`, ifaceRefs), readEnvironments({ service: name }).catch(() => null)]);
-  const code = await withDrift(withStageFiles(code0, name, dlv), svc?.deployments?.items ?? []);
+  const code = await withDrift(await withStageFiles(code0, name, dlv), svc?.deployments?.items ?? []);
   // field provenance describes the current revision only; an earlier revision's is unknown
   const ver = d.revision.version ?? '';
-  const aud = await audAbout([name], `${name} ${ver}`.trim(), ver ? `${name}@${ver}` : undefined);
+  const [aud, order] = await Promise.all([audAbout([name], `${name} ${ver}`.trim(), ver ? `${name}@${ver}` : undefined), platformOrder()]);
   const cm = contractModel(d, name, hist, code, svc?.currentRevision?.key === revKey ? svc.fields : undefined, aud);
   // the current revision reads the same observed workload as the service page: its targets' kinds, when no target
   // matches this revision's digest exactly
   const observed = cm.observed.length || !cm.current ? cm.observed : [...new Set((svc?.deployments?.items ?? []).map((t) => targetParts(t.key, t.label).kind).filter(Boolean))];
-  return { model: { ...cm, observed, consumers: svc?.dependents?.total ?? 0, svc: s && isServiceDetail(s) ? isoModel(s, dlv) : null } };
+  return { model: { ...cm, observed, consumers: svc?.dependents?.total ?? 0, svc: s && isServiceDetail(s) ? await isoModel(s, dlv, order) : null } };
 }
 
 // ── target ───────────────────────────────────────────────────────────────────
@@ -703,21 +841,24 @@ export async function loadTarget(seg: string[]) {
 }
 
 // ── external ─────────────────────────────────────────────────────────────────
-export type ExternalModel = { kind: 'external'; name: string; label: string; cls: string; meta: Meta; consumers: (Row & { name: string; prov: string; state: string })[]; owner: string; sources: { kind: string; service: string; prov: string; match: string }[]; change: { from: string; to: string; checked: boolean } | null; code: CodeSpec };
+export type ExternalModel = { kind: 'external'; name: string; label: string; cls: string; meta: Meta; consumers: (Row & { name: string; prov: string; state: string })[]; owner: string; vendor: { owner: string; service: string } | null; sources: { kind: string; service: string; prov: string; match: string }[]; change: { from: string; to: string; checked: boolean } | null; code: CodeSpec };
 // an entity's findings by kind and key (an external system, a source), read for the page's Why? and its drill
 export const drillEntAttention = (kind: string, key: string) => cached(`drill:att:${kind}:${key}`, () => api.fleetAttention({ kind: kind as never, key, limit: 100 }));
 export async function loadExternal(name: string) {
   // the findings read the header's Why? draws (kit/EntCause) is asked with the page's own, so the header draws once
   const [d] = await Promise.all([detail('external', name).catch((e) => { if (e instanceof ApiError && e.status === 404) return null; throw e; }), drillEntAttention('external', name).catch(() => null)]);
   if (!d || d.entity.kind !== 'external') return { name, candidates: [] };
-  const x = d.external as unknown as { external?: { label?: string; class?: string; sources?: { kind?: string; service?: string; provenance?: string; match?: string }[]; owner?: string; provider?: { change?: { from?: string; to?: string; checked?: boolean } } }; consumers?: { service?: Ref; provenance?: string }[] };
+  const x = d.external as unknown as { external?: { label?: string; class?: string; sources?: { kind?: string; service?: string; provenance?: string; match?: string }[]; claim?: { owner?: string }; vendor?: { owner?: string; service?: string }; provider?: { change?: { from?: string; to?: string; checked?: boolean } } }; consumers?: { service?: Ref; provenance?: string }[] };
   const e = x.external ?? {};
   const ch = e.provider?.change;
   const model: ExternalModel = {
     kind: 'external', name, label: e.label || d.entity.label, cls: e.class || d.entity.secondary || '', meta: metaOf(d.meta),
-    consumers: (x.consumers ?? []).map((c) => ({ name: refName(c.service), prov: c.provenance ?? 'declared', state: complianceTone(c.service?.status) })), owner: e.owner ?? '',
+    consumers: (x.consumers ?? []).map((c) => ({ name: refName(c.service), prov: c.provenance ?? 'declared', state: complianceTone(c.service?.status) })),
+    // the owner is the claim's (U43): the record carries no owner of its own, so reading one read nobody and a claimed
+    // system said Unclaimed; a contract owned by the vendor (external/stripe) is a link, never an owner
+    owner: e.claim?.owner ?? '', vendor: e.vendor?.owner ? { owner: e.vendor.owner, service: e.vendor.service ?? '' } : null,
     sources: (e.sources ?? []).map((s) => ({ kind: s.kind ?? '', service: s.service ?? '', prov: s.provenance ?? '', match: s.match ?? '' })),
-    change: ch?.from && ch.to ? { from: ch.from, to: ch.to, checked: !!ch.checked } : null, code: entityCode('external', name, `pacto fleet get external:${name}`, [['kind', 'ExternalSystem'], ['name', name], ...(e.class ? [['class', e.class] as [string, string]] : []), ['owner', e.owner || 'unknown'], ['consumers', (x.consumers ?? []).map((c) => refName(c.service))]]),
+    change: ch?.from && ch.to ? { from: ch.from, to: ch.to, checked: !!ch.checked } : null, code: entityCode('external', name, `pacto fleet get external:${name}`, [['kind', 'ExternalSystem'], ['name', name], ...(e.class ? [['class', e.class] as [string, string]] : []), ['owner', e.claim?.owner || (e.vendor?.owner ? `${e.vendor.owner} (the vendor)` : 'unknown')], ['consumers', (x.consumers ?? []).map((c) => refName(c.service))]]),
   };
   return { model };
 }
@@ -833,8 +974,12 @@ export const evidenceOf = (kinds: string[]): string[] => [...EVIDENCE.filter(([,
 // srcs are the data sources that report the cluster (fleet-providers' meta), null when Pacto could not read them.
 export type ClusterSrc = { id: string; label: string; kind: string; status: string; lastSuccessfulSync: string };
 export type ClusterModel = { kind: 'cluster'; name: string; state: string; status: string; role: string; asOf: string; environments: string[]; services: { name: string; state: string }[]; servicesTotal: number; meta: Meta; code: CodeSpec | null; aud: Aud; srcs: ClusterSrc[] | null;
+  // found: what runs here that no contract describes (unified audit round 1, U10, RC09), each with its one declare door; null: unread
+  found: { name: string; what: string }[] | null; foundTotal: number;
   // a member's join: its uid, the key it joined with and the registry its record lives in, for the person-signed decisions
   join?: { uid: string; keyID: string; repo: string; canApprove: boolean } };
+// a found workload's label (k8s:<cluster>/<namespace>/<Kind>/<name>) reads as its name and what it is, where
+export const foundOf = (es: readonly { label: string; secondary?: string; scope?: string }[]) => es.map((e) => { const p = e.label.split('/'); return { name: p.at(-1) ?? e.label, what: [e.secondary || p.at(-2), e.scope || p.at(-3)].filter(Boolean).join(' in ') }; });
 export async function loadCluster(name: string) {
   const joins = await readClusters().catch(() => null);
   name ||= joins?.hub?.name ?? ''; // no name: the hub
@@ -842,15 +987,17 @@ export async function loadCluster(name: string) {
   const c = joins?.clusters?.find((x) => x.name === name || x.uid === name);
   if (!hub && !c) return { name, candidates: [] };
   const uid = hub ? joins!.hub!.uid : c!.uid;
-  const [ents, prov] = await Promise.all([
+  const [ents, found, prov] = await Promise.all([
     cached(`ents:cluster:${uid}`, () => api.fleetEntities({ kinds: ['service'], cluster: uid, limit: 50 } as never)).catch(() => null),
+    cached(`ents:cluster-found:${uid}`, () => api.fleetEntities({ kinds: ['service'], cluster: uid, declaration: 'inferred', limit: 50 } as never)).catch(() => null),
     cached('providers', () => api.fleetProviders()).catch(() => null),
   ]);
   const srcs = prov ? (prov.meta.sources ?? []).filter((x) => x.cluster?.id === uid).map((x) => ({ id: x.id, label: x.cluster?.name ? x.id.replace(x.cluster.id, x.cluster.name) : x.id, kind: x.kind, status: x.status, lastSuccessfulSync: x.lastSuccessfulSync ?? '' })) : null;
   const model: ClusterModel = {
     kind: 'cluster', name, role: hub ? 'hub' : 'member', state: hub ? 'approved' : c!.state ?? 'unknown', status: hub ? 'available' : c!.status ?? 'unknown',
     asOf: (hub ? joins!.asOf : c!.snapshotAsOf) ?? '', environments: hub ? [] : (c!.environments ?? []).map((e) => e.name ?? ''),
-    services: (ents?.entities ?? []).map((e) => ({ name: e.label, state: complianceTone(e.status) })), servicesTotal: ents?.total ?? 0, meta: metaOf(ents?.meta),
+    services: (ents?.entities ?? []).map((e) => ({ name: e.label, state: complianceTone(e.status) })), servicesTotal: ents?.total ?? 0,
+    found: found ? foundOf(found.entities ?? []) : null, foundTotal: found?.total ?? 0, meta: metaOf(ents?.meta),
     code: entityCode('cluster', name, `pacto fleet get cluster:${name}`, [['kind', 'Cluster'], ['name', name], ['role', hub ? 'hub' : 'member'], ['services', ents?.total ?? 0]]), aud: await audAbout((ents?.entities ?? []).map((e) => e.label), name), srcs,
     ...(hub ? {} : { join: { uid, keyID: c!.keyID ?? '', repo: joins?.repository ?? '', canApprove: !!joins?.canApprove } }),
   };

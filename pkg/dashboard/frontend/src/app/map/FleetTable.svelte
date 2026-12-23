@@ -5,7 +5,7 @@
   import Table, { type Col } from '../kit/Table.svelte';
   import { cached } from '../data/core.ts';
   import { api, type ProductEntityList } from '../../lib/api.ts';
-  import { pageParam, withQ, pathOf, detailHref, fmt } from '../kit/kit.ts';
+  import { pageParam, withQ, pathOf, detailHref, fmt, domainName } from '../kit/kit.ts';
   import type { MapScope } from '../data/api/map.ts';
   type Row = { name: string; kind: string; team: string; domain: string; status: string; version: string; href: string; _muted?: boolean };
   // near: the focused service's neighbourhood (the 3D view), listed as it is; else the fleet, read a page at a time
@@ -24,14 +24,14 @@
   const rowOf = (e: NonNullable<ProductEntityList['entities']>[number]): Row => ({ name: e.label, kind: e.kind === 'external' ? 'External system' : 'Service', team: e.owner ?? '', domain: e.domain ?? '', status: e.status ?? 'Unknown', version: e.version ?? '', href: detailHref(e.kind === 'external' ? 'ext' : 'svc', e.label), _muted: e.declaration === 'inferred' });
   const shown = $derived(near ? near.filter((r) => !text || r.name.toLowerCase().includes(text.toLowerCase())) : (ans?.entities ?? []).map(rowOf));
   const total = $derived(near ? undefined : ans?.total);
-  const cols: Col<Row>[] = [{ l: 'Name', w: '30%', cell: nameCell, t: (r) => r.name }, { l: 'Kind', w: '14%', v: (r) => r.kind, hideS: true }, { l: 'Team', w: '18%', v: (r) => r.team || 'unknown' }, { l: 'Domain', w: '16%', v: (r) => r.domain || 'unknown', hideS: true }, { l: 'Status', w: '12%', v: (r) => r.status }, { l: 'Version', w: '10%', v: (r) => r.version || 'unknown', hideS: true }];
+  const cols: Col<Row>[] = [{ l: 'Name', w: '30%', cell: nameCell, t: (r) => r.name }, { l: 'Kind', w: '14%', v: (r) => r.kind, hideS: true }, { l: 'Team', w: '18%', v: (r) => r.team || 'unknown' }, { l: 'Domain', w: '16%', v: (r) => domainName(r.domain), hideS: true }, { l: 'Status', w: '12%', v: (r) => r.status }, { l: 'Version', w: '10%', v: (r) => r.version || 'unknown', hideS: true }];
   const search = (v: string) => (location.hash = withQ('#' + pathOf(), { tq: v.trim(), tp: '' }));
 </script>
 
 {#snippet nameCell(r: Row)}{#if r.href}<a href={r.href}>{r.name}</a>{:else}{r.name}{/if}{/snippet}
 <section class="fleet-table" aria-label="Table view">
   <label class="fld"><span>Search the table</span><input type="search" data-tq value={text} placeholder="a service or external system" autocomplete="off" spellcheck="false" onchange={(e) => search(e.currentTarget.value)}></label>
-  {#if !near && ans === undefined}<p class="more">Reading the fleet…</p>
+  {#if !near && ans === undefined}<p class="more" role="status" aria-busy="true">Reading the fleet…</p>
   {:else if !near && ans === null}<p class="empty" role="alert">Pacto could not read the fleet, so the table is unknown.</p>
   {:else}<p class="more" data-total>{fmt(total ?? shown.length)} {(total ?? shown.length) === 1 ? 'row' : 'rows'}{ans?.hidden ? `, ${fmt(ans.hidden)} outside your view` : ''}</p>
     <Table {cols} rows={shown} {total} page={page} pageKey="tp" per={PER} label="Fleet table" />{/if}

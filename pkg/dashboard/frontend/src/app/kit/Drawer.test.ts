@@ -26,3 +26,12 @@ describe('kit Drawer', () => {
     expect(location.hash).toBe('#/runs');
   });
 });
+
+// R18-49 detector: every drawer (kit Drawer and ChangeFlow's) locks the page's scroll and scrolls its own body
+import { readFileSync } from 'node:fs';
+it('an open drawer holds the page still and scrolls itself', () => {
+  const css = readFileSync('src/app/styles/kit.css', 'utf8');
+  expect(css).toMatch(/html:has\(\.drawer\)\s*\{\s*overflow:\s*hidden/);
+  expect(css).toMatch(/\.drawer \.body \{[^}]*min-block-size:\s*0/);
+  expect(readFileSync('src/app/kit/ChangeFlow.svelte', 'utf8')).not.toMatch(/class="more" data-cf-version/);
+});

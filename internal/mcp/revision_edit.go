@@ -6,13 +6,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/diff"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/impact"
+	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
@@ -27,7 +30,28 @@ type RevisionEdit struct {
 	// ImpactUnknown says why Impact is absent: who the edit affects is
 	// unknown, never none.
 	ImpactUnknown string `json:"impactUnknown,omitempty"`
-	Executor      string `json:"executor,omitempty"`
+	// ImpactNext is the command and the tool call that answer an unknown
+	// impact, built from the registry the edit names (unified audit V21).
+	ImpactNext *ImpactNext `json:"impactNext,omitempty"`
+	Executor   string      `json:"executor,omitempty"`
+}
+
+// ImpactNext answers an unknown impact: CLI reads the organization index
+// the impact needs (and says why it does not read), MCP the server that
+// reads it.
+type ImpactNext struct {
+	CLI string `json:"cli"`
+	MCP string `json:"mcp"`
+}
+
+// AtRegistry is r with the step that answers its unknown impact for an
+// edit published to registry; r itself when the impact is known.
+func (r RevisionEdit) AtRegistry(registry string) any {
+	if r.ImpactUnknown != "" && registry != "" {
+		r.ImpactNext = &ImpactNext{CLI: "pacto block list --registry " + registry + " --kind service",
+			MCP: "ask the person to restart this server as pacto mcp --fleet --index " + IndexOf(registry) + " --registry " + registry + ", then plan again"}
+	}
+	return r
 }
 
 // ImpactFunc analyses req over the fleet snapshot snap.
@@ -57,6 +81,7 @@ func RevisionEditor(validate Validator, analyse ImpactFunc) app.ContractEditor {
 					domain = v.Service.Domain
 				}
 				var res *impact.Result
+				atEditVersion(ctx, oldDir, newDir, set["version"])
 				res, impactErr = analyse(ctx, snap, ImpactRequest{OldRef: oldDir, NewRef: newDir, Domain: domain, NewDirName: filepath.Base(dir)})
 				return res, impactErr
 			}
@@ -74,6 +99,31 @@ func RevisionEditor(validate Validator, analyse ImpactFunc) app.ContractEditor {
 			out.ImpactUnknown = noSnapshot
 		}
 		return out, nil
+	}
+}
+
+// atEditVersion sets the version of the edited contract staged in newDir
+// to the one the plan publishes (app.EditVersion over the revision in
+// oldDir), so the impact names the version the plan declares, never the
+// unraised one (unified audit V21). A contract that does not read stays as
+// staged: the impact then says what it read.
+func atEditVersion(ctx context.Context, oldDir, newDir string, set any) {
+	oldRaw, err1 := os.ReadFile(filepath.Join(oldDir, "pacto.yaml"))
+	newRaw, err2 := os.ReadFile(filepath.Join(newDir, "pacto.yaml"))
+	if err1 != nil || err2 != nil {
+		return
+	}
+	from, err1 := contract.Parse(bytes.NewReader(oldRaw))
+	to, err2 := contract.Parse(bytes.NewReader(newRaw))
+	if err1 != nil || err2 != nil {
+		return
+	}
+	v, err := app.EditVersion(diff.Compare(ctx, from, to, os.DirFS(oldDir), os.DirFS(newDir)), from.Service.Version, set)
+	if err != nil || v == to.Service.Version {
+		return
+	}
+	if raw, err := producer.SetYAML(newRaw, []string{"service", "version"}, v); err == nil {
+		_ = os.WriteFile(filepath.Join(newDir, "pacto.yaml"), raw, 0o600) // the stage is this edit's own temporary folder
 	}
 }
 
@@ -97,12 +147,16 @@ func revisionEditInput(set map[string]any) (EditInput, error) {
 	return in, localRef(in)
 }
 
-// localRef refuses the first contract in reached by a local reference
-// rather than oci://: an edit of a published revision reads no folder.
-func localRef(in EditInput) error {
-	var refs []struct{ at, ref string }
+// addedRef is one contract reference an edit adds, at the input path it
+// came from.
+type addedRef struct{ at, ref string }
+
+// addedRefs are the contract references in adds: configurations,
+// dependencies, policies and environment offerings.
+func addedRefs(in EditInput) []addedRef {
+	var refs []addedRef
 	add := func(key string, i int, ref string) {
-		refs = append(refs, struct{ at, ref string }{fmt.Sprintf("edit.%s[%d].ref", key, i), ref})
+		refs = append(refs, addedRef{fmt.Sprintf("edit.%s[%d].ref", key, i), ref})
 	}
 	for i, r := range in.AddConfigurationRefs {
 		add("add_configuration_refs", i, r.Ref)
@@ -115,13 +169,44 @@ func localRef(in EditInput) error {
 	}
 	for i, e := range in.AddEnvironments {
 		if e.Offering != nil {
-			refs = append(refs, struct{ at, ref string }{fmt.Sprintf("edit.add_environments[%d].offering.ref", i), e.Offering.Ref})
+			refs = append(refs, addedRef{fmt.Sprintf("edit.add_environments[%d].offering.ref", i), e.Offering.Ref})
 		}
 	}
+	return refs
+}
+
+// offeringRefNext is the listing a reference that is no offering
+// reference is fixed with (cold test r12 C25).
+const offeringRefNext = `pacto_block_list {"kind":"offering"}`
+
+// missingLocalRef refuses the first reference in that is neither an
+// oci:// reference nor a folder beside dir, the service's folder (cold test
+// r12 C25): a bare offering name is never read as a path, and the refusal
+// names no folder Pacto staged the edit in.
+func missingLocalRef(dir string, in EditInput) error {
+	for _, r := range addedRefs(in) {
+		// a dependency may name a service that is not published yet
+		if r.ref == "" || strings.Contains(r.ref, "://") || strings.HasPrefix(r.at, "edit.add_dependencies") {
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(dir, r.ref)); err != nil {
+			return refusal.New(refusal.ArgumentInvalid, strings.TrimPrefix(r.at, "edit."), r.ref+" is no offering reference and no folder beside the service: "+
+				"name the offering by the oci:// reference pacto_block_list {kind: offering} lists, or a folder that holds a pacto.yaml").
+				WithCLI("pacto block list --registry <registry> --kind offering").WithMCP(offeringRefNext)
+		}
+	}
+	return nil
+}
+
+// localRef refuses the first contract in reached by a local reference
+// rather than oci://: an edit of a published revision reads no folder.
+func localRef(in EditInput) error {
+	refs := addedRefs(in)
 	for _, r := range refs {
 		if r.ref != "" && !strings.HasPrefix(r.ref, contract.OCIScheme) { // an empty one fails validation
 			return refusal.New(refusal.ExecuteNeedsStdio, r.at, r.ref+" is a local contract, read from a folder, and a published revision has none beside it: "+
-				"reference the published contract by oci://, or edit the service's folder with pacto_edit over pacto mcp --transport stdio beside it")
+				"reference the published contract by oci://, or edit the service's folder beside it: pacto block plan service/./<dir> on the CLI, or pacto_edit over pacto mcp --transport stdio").
+				WithCLI("pacto block plan service/./<dir>")
 		}
 	}
 	return nil

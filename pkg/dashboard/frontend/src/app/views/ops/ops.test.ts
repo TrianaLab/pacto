@@ -22,6 +22,19 @@ describe('ops helpers', () => {
     const q = auditQuery(new URLSearchParams('reg=ghcr.io&act=promoted,approved&sig=dangling&range=1h&q=sha256:ab'), Date.parse('2026-11-30T10:00:00Z'));
     expect(q).toEqual({ registry: ['ghcr.io'], action: ['promoted', 'approved'], verdict: ['dangling'], since: '2026-11-30T09:00:00.000Z', match: 'sha256:ab' });
   });
+  // unified audit round 2, V11 (RC33): a drill's object filter replaces the default scope, so Open in Audit log from an
+  // object never lands on 0 events because "my team" hides them; a Showing the address picks still applies
+  it('lifts the default scope for a drill into an object', async () => {
+    const { scope } = await import('../../kit/scope.ts');
+    const was = scope.teams; scope.teams = ['payments'];
+    try {
+      location.hash = '#/audit?obj=postgresql';
+      expect(auditQuery(new URLSearchParams('obj=postgresql')).scope).toBeUndefined();
+      expect(auditQuery(new URLSearchParams('obj=postgresql')).object).toEqual(['postgresql']);
+      location.hash = '#/audit';
+      expect(auditQuery(new URLSearchParams('')).scope).toBe('teams');
+    } finally { scope.teams = was; location.hash = ''; }
+  });
   it('says how long ago', () => expect(ago('2026-11-30T09:00:00Z', Date.parse('2026-11-30T10:00:00Z'))).toBe('1 h ago'));
   it('names a data source event and links it to its source page', () => {
     expect(kindWord('application/vnd.pacto.source.v1+json')).toBe('data source');
@@ -58,8 +71,8 @@ describe('Metrics', () => {
     app = mount(ViewMetrics, { target: document.body, props: { stats: stats as never, route: at('#/metrics') } });
     flushSync();
     const v = [...document.querySelectorAll('.kpi .v')].map((x) => x.textContent);
-    // three key figures: time to prod, changes stopped, promotions
-    expect(v).toEqual(['Unknown', 'Unknown', 'Unknown']);
+    // four key figures: time to prod, change failure rate, changes stopped, promotions
+    expect(v).toEqual(['Unknown', 'Unknown', 'Unknown', 'Unknown']);
     // the bucket without records draws no bar; the one with records links each verdict to its run records
     expect([...document.querySelectorAll('a[href^="#/metrics/runs"]')].map((a) => a.getAttribute('href'))).toEqual(['#/metrics/runs?window=90&week=0&verdict=clear', '#/metrics/runs?window=90&week=0&verdict=blocked', '#/metrics/runs?window=90&week=0&verdict=blocked']);
   });
@@ -172,6 +185,16 @@ describe('Audit log', async () => {
     expect(document.querySelector('#ch-h')?.textContent).toBe('1 chain');
     expect(document.querySelector('.ch-dangling .ch-br')?.textContent).toContain('the subject is not in its repository');
   });
+
+  it('never calls a referrer whose subject a filter hides Dangling: only the real-break check is (flow audit B13)', () => {
+    const w = page([ev({}), ev({ digest: 'sha256:cc', subject: 'sha256:hidden', action: 'approved', kind: 'application/vnd.pacto.decision.v1+json' })]);
+    app = mount(ViewAudit, { target: document.body, props: { page: w as never, wide: w as never, ev: null, route: at('#/audit?view=chain&env=prod') } });
+    flushSync();
+    expect(document.querySelector('.ch-dangling'), 'no dangling row').toBeNull();
+    expect(document.body.textContent).not.toContain('Dangling');
+    expect(document.querySelector('.ch-unseen .ch-cont')?.textContent).toBe('Subject not shown');
+    expect(document.querySelector('.ch-unseen .ch-prob'), 'not counted as a problem').toBeNull();
+  });
 });
 
 describe('Data sources model', () => {
@@ -274,6 +297,10 @@ describe('Source page', async () => {
     expect(sourceName('argocd', q('ep=https://argocd.hub.acme.io'))).toBe('argocd');
     expect(sourceName('k8s', q(''), 'eu-prod')).toBe('k8s-eu-prod');
     expect(sourceName('k8s', q('name=mine'), 'eu-prod')).toBe('mine');
+    // audit r2 V05: a second Argo CD is a new instance, never an edit of the first
+    expect(sourceName('argocd', q(''), '', ['argocd'])).toBe('argocd-2');
+    expect(sourceName('argocd', q(''), '', ['argocd', 'argocd-2'])).toBe('argocd-3');
+    expect(sourceName('argocd', q('name=argocd'), '', ['argocd'])).toBe('argocd');
   });
 });
 
@@ -337,5 +364,21 @@ describe('Data sources gap sentence (M16 phase 11)', async () => {
     expect(srcGap([k('Flux', 'x', ['ok'])])).toBe('Pacto reads every kind of source it knows.');
     // a kind never connected is a gap, never down: only an unreachable source puts the dot on Data sources
     expect(srcDown([k('Cloud inventory', 'x', ['none'])])).toEqual([]);
+  });
+  it('r4 M1: Home\'s tally says what the sources that did not answer leave out', async () => {
+    const { srcTally } = await import('../../data/frame.svelte.ts');
+    expect(srcTally({ total: 12, down: 3, affects: ['workloads, mesh edges and egress', 'cost per namespace, workload and label'] })).toBe('3 of 12 data sources did not answer, so Pacto may miss workloads, mesh edges and egress and cost per namespace, workload and label');
+    expect(srcTally({ total: 12, down: 0 })).toBe('all 12 data sources answer');
+    expect(srcTally({ total: 12, down: 3 })).toBe('3 of 12 data sources did not answer');
+  });
+});
+
+// unified audit round 1, U14 (RC13): one change failure rate over the window; an empty window reads no data, never 0%
+import { changeFailure } from './ops.ts';
+describe('change failure rate', () => {
+  it('sums failed and rolled back promotions over every environment, and says nothing for an empty window', () => {
+    expect(changeFailure([{ failed: { count: 1, of: 10 }, rolledBack: { count: 1, of: 9 } }, { failed: { count: 0, of: 10 }, rolledBack: { count: 1, of: 10 } }])).toEqual({ rate: 15, bad: 3, of: 20 });
+    expect(changeFailure([{ failed: { count: 0, of: 0 }, rolledBack: { count: 2, of: 0 } }]).rate).toBeNull();
+    expect(changeFailure(null).rate).toBeNull();
   });
 });

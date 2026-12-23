@@ -17,6 +17,8 @@ import { readTeams } from '../../data/api/fleet.ts';
 import { frame } from '../../data/frame.svelte.ts';
 import { bucketLabels } from './ops.ts';
 import { scope, showTeams } from '../../kit/scope.ts';
+import { fleetMapRead } from '../../data/api/map.ts';
+import { scopeQuery } from '../../data/api/home.ts';
 
 // A host without a run records repository answers no Metrics: the page says so instead of asking.
 const statsOn = () => frame.caps?.stats !== false;
@@ -46,7 +48,7 @@ export const pages = [
       const wk = p.get('week');
       const week = wk != null && wk !== '' && Number.isInteger(+wk) ? +wk : undefined;
       if (!statsOn()) return { runs: null, metric, weekLabel: '' };
-      const [runs, stats] = await Promise.all([readRuns({ window, metric, week, page: pageParam('rrp', Infinity, p), service: p.get('svc') || undefined }), week != null ? readStats(window) : null]);
+      const [runs, stats] = await Promise.all([readRuns({ window, metric, week, page: pageParam('rrp', Infinity, p), service: p.get('svc') || undefined, services: p.get('svcs') || undefined, environment: p.get('env') || undefined }), week != null ? readStats(window) : null]);
       return { runs, metric, weekLabel: week != null && stats?.buckets?.[week] ? bucketLabels(stats.buckets)[week] : '' };
     },
   }),
@@ -62,11 +64,16 @@ export const pages = [
         // an unread team list offers no other team, never a crash (ShowChip filters it)
         return { stats: null, cost, teams: teams ?? [] };
       }
-      if (!statsOn()) return { stats: null };
+      // the Home figures in depth (maintainer feedback 12): the fleet map Home reads, in the scope Home reads it, grouped
+      // three ways; a grouping that does not answer is unknown, never empty
+      const sq = scopeQuery();
+      const grp = (groupBy: string) => fleetMapRead({ groupBy, ...sq }).catch(() => null);
+      const figsP = Promise.all([grp('team'), grp('environment'), grp('domain')]).then(([team, environment, domain]) => ({ map: domain ?? team ?? environment, by: { team: team?.groups ?? null, environment: environment?.groups ?? null, domain: domain?.groups ?? null } }));
+      if (!statsOn()) return { stats: null, figs: await figsP };
       // the promotions the Audit log counts over the same window, so Metrics and the Audit log histogram say one number
-      const days = { '7d': 7, '30d': 30, '90d': 90 }[windowOf(p.get('window'))] ?? 90;
-      const [stats, teams, promoted] = await Promise.all([readStats(windowOf(p.get('window'))), readTeams(), readAudit(auditQuery(new URLSearchParams({ act: 'promoted', range: `${days}d` })), undefined, 1).then((a) => a.total, () => null)]);
-      return { stats, teams: teams ?? [], promoted };
+      const win = windowOf(p.get('window')), days = win === 'month' ? 'month' : win;
+      const [stats, teams, promoted] = await Promise.all([readStats(windowOf(p.get('window')), p.get('svc') || ''), readTeams(), readAudit(auditQuery(new URLSearchParams({ act: 'promoted', range: days })), undefined, 1).then((a) => a.total, () => null)]);
+      return { stats, teams: teams ?? [], promoted, figs: await figsP };
     },
   }),
   page({
@@ -76,10 +83,11 @@ export const pages = [
       const query = auditQuery(p);
       const chain = p.get('view') === 'chain';
       const focus = (p.get('focus') || '').replace(/^ev:/, '');
-      const [{ page }, wide] = await Promise.all([readAuditPage(query, chain ? 1 : pageParam('ap', Infinity, p)), chain || focus ? readAuditWide(query) : null]);
-      // a zoomed event outside the filtered view is looked up by its digest
+      const [{ page }, wide, teams] = await Promise.all([readAuditPage(query, chain ? 1 : pageParam('ap', Infinity, p)), chain || focus ? readAuditWide(focus ? { ...query, scope: undefined, teams: undefined } : query) : null, readTeams()]);
+      // a zoomed event reads its whole chain, whatever Showing narrows the list to (U37: a link to an event of another
+      // team names its newer and older records); a zoomed event outside the filtered view is looked up by its digest
       const ev = focus ? (wide?.events?.find((e) => e.digest === focus) ?? (await readAudit({ match: focus })).events?.find((e) => e.digest === focus) ?? null) : null;
-      return { page, wide, ev, nearest: page.total ? null : await nearestOf(query) };
+      return { page, wide, ev, teams: teams ?? [], nearest: page.total ? null : await nearestOf(query) };
     },
   }),
   page({ match: at('sources', (s) => !s || s === 'touched' || s === 'clusters' || s === 'repositories'), view: SrcHub, load: async () => { const [src, evidence] = await Promise.all([readSources(), readEvidence()]); return { src: { ...src, evidence } }; } }),

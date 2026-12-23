@@ -59,6 +59,11 @@ const (
 	DefaultInterval   = 30 * time.Second
 	DefaultReadyBound = 10 * time.Minute
 	defaultReadyPoll  = 5 * time.Second
+	// failedSettle is how long a change keeps reading Failed before the
+	// adapter takes it as failed: Crossplane writes Synced False for any
+	// reconcile error, a write conflict with another controller included,
+	// and clears it on the next reconcile.
+	failedSettle = 30 * time.Second
 )
 
 // StateKey is the key of the state ConfigMap that holds the seq of the last
@@ -186,6 +191,9 @@ type outcome struct {
 	// composed is what the object composed (ComposedRefs): what it
 	// composes now, or what a delete that orphaned them kept.
 	composed []string
+	// status are the values of a Ready object at the status paths its
+	// intent named (statusValues).
+	status map[string]string
 }
 
 // Start ticks every Interval until ctx ends. A failed tick is logged and
@@ -425,13 +433,13 @@ func (r *Runner) await(ctx context.Context, ri dynamic.ResourceInterface, p deli
 	if err != nil {
 		return outcome{}, err
 	}
-	if ph := Phase(obj); ph != evidence.PhaseReady && ph != evidence.PhaseFailed {
-		log.Info("the change did not read Ready or Failed within the bound", "phase", ph, "waited", r.now().Sub(start).String(),
+	if ph := Phase(obj); ph != evidence.PhaseReady {
+		log.Info("the change did not read Ready", "phase", ph, "waited", r.now().Sub(start).String(),
 			"generation", obj.GetGeneration(), "conditions", ucond.List(obj.Object))
 	}
 	expires, unreadExpiry := statusExpiry(obj)
 	o := outcome{phase: Phase(obj), ref: at.ref, expiresAt: expires, reason: reportReason(obj, unreadExpiry), composed: ComposedRefs(obj),
-		objects: r.objectsOf(obj, func() bool { return r.cniEnforces(ctx) })}
+		objects: r.objectsOf(obj, func() bool { return r.cniEnforces(ctx) }), status: statusValues(obj)}
 	// observeApplied reports it again only once its phase, reason, expiry,
 	// produced cluster, composed objects or objects change.
 	key := at.key
@@ -471,14 +479,41 @@ func appliedSig(o outcome) string {
 		exp = o.expiresAt.UTC().Format(time.RFC3339)
 	}
 	if c := o.cluster; c != nil {
-		cluster = c.UID + "|" + c.OIDCIssuer + "|" + c.MemberKeyID + "|" + c.KubeconfigSecret
+		cluster = c.UID + "|" + c.OIDCIssuer + "|" + c.MemberKeyID + "|" + c.KubeconfigSecret + "|" + c.IssuerCA
 	}
 	var sig strings.Builder
 	sig.WriteString(string(o.phase) + "|" + o.reason + "|" + exp + "|" + cluster + "|" + strings.Join(o.composed, ","))
 	for _, x := range o.objects {
 		sig.WriteString("|" + x.Kind + " " + x.Name + " " + x.Hash + " " + string(x.Condition) + "=" + string(x.Status))
 	}
+	for _, k := range slices.Sorted(maps.Keys(o.status)) {
+		sig.WriteString("|" + k + "=" + o.status[k])
+	}
 	return sig.String()
+}
+
+// statusValues are the values of obj, once Ready, at the XR status paths
+// its AnnotationStatusPaths names, by core status path: each a string that
+// fits a report (evidence.ValidStatusValue), at most
+// evidence.MaxProvisionStatus of them in path order. Nil when it names none,
+// the annotation is unreadable or obj is not Ready.
+func statusValues(obj *unstructured.Unstructured) map[string]string {
+	var paths map[string]string
+	if Phase(obj) != evidence.PhaseReady || json.Unmarshal([]byte(obj.GetAnnotations()[AnnotationStatusPaths]), &paths) != nil {
+		return nil
+	}
+	var out map[string]string
+	for _, k := range slices.Sorted(maps.Keys(paths)) {
+		v, found, _ := unstructured.NestedString(obj.Object, append([]string{"status"}, strings.Split(paths[k], ".")...)...)
+		if !found || v == "" || !evidence.ValidStatusValue(v) || len(out) == evidence.MaxProvisionStatus {
+			continue
+		}
+		if out == nil {
+			out = map[string]string{}
+		}
+		out[k] = v
+	}
+	return out
 }
 
 // observeApplied reports again every object the adapter applied whose phase,
@@ -524,7 +559,7 @@ func (r *Runner) observeApplied(ctx context.Context) {
 			}
 			expires, unread := statusExpiry(obj)
 			o := outcome{phase: Phase(obj), ref: fleet.ManagedObjectRef(f.kind, obj.GetNamespace(), obj.GetName()),
-				expiresAt: expires, reason: reportReason(obj, unread), composed: ComposedRefs(obj)}
+				expiresAt: expires, reason: reportReason(obj, unread), composed: ComposedRefs(obj), status: statusValues(obj)}
 			p, c := wrapContext(obj)
 			observeCluster(&o, c, obj, p.Environment)
 			o.objects = r.objectsOf(obj, cni)
@@ -627,6 +662,14 @@ func (r *Runner) write(ctx context.Context, ri dynamic.ResourceInterface, existi
 		// spec.restore out would delete the restored resource.
 		_ = unstructured.SetNestedMap(obj.Object, r, "spec", restoreKey)
 	}
+	if v, ok, _ := unstructured.NestedString(existingObject(existing), "spec", backupNowKey); ok {
+		// A later update keeps the backup it asked for: an apply that left
+		// spec.backupNow out would delete the backup it composed.
+		_ = unstructured.SetNestedField(obj.Object, v, "spec", backupNowKey)
+	}
+	if c.Action == delivery.ProvisionBackup {
+		_ = unstructured.SetNestedField(obj.Object, p.At, "spec", backupNowKey)
+	}
 	return send(ctx, ri, existing, obj, c)
 }
 
@@ -637,6 +680,10 @@ func (r *Runner) annotate(ctx context.Context, obj, existing *unstructured.Unstr
 	ann := obj.GetAnnotations()
 	ann[AnnotationRevision], ann[AnnotationOfferingRef] = p.Revision, c.OfferingRepository+"@"+c.OfferingDigest
 	ann[AnnotationIntentStream] = p.Stream()
+	if len(c.Status) > 0 {
+		b, _ := json.Marshal(c.Status) // a map of strings always encodes
+		ann[AnnotationStatusPaths] = string(b)
+	}
 	if produces(c.ProvisionChange) {
 		ann[envoffering.AnnotationProduces] = envoffering.ProducesCluster // observeApplied reads the cluster it produced
 	}
@@ -891,16 +938,24 @@ func (a *adapterSchema) bind() *producer.Binding {
 	return &a.binding
 }
 
-// waitReady reads the object until it is Ready or Failed, or ReadyBound
-// passed.
+// waitReady reads the object until it is Ready, has read Failed for
+// failedSettle, or ReadyBound passed.
 func (r *Runner) waitReady(ctx context.Context, ri dynamic.ResourceInterface, name string) (*unstructured.Unstructured, error) {
 	deadline := r.now().Add(cmp.Or(r.ReadyBound, DefaultReadyBound))
+	var failedSince time.Time
 	for {
 		obj, err := ri.Get(ctx, name, metav1.GetOptions{})
 		if err != nil {
 			return nil, err
 		}
-		if p := Phase(obj); p == evidence.PhaseReady || p == evidence.PhaseFailed || !r.now().Before(deadline) {
+		now, p := r.now(), Phase(obj)
+		switch {
+		case p != evidence.PhaseFailed:
+			failedSince = time.Time{}
+		case failedSince.IsZero():
+			failedSince = now
+		}
+		if p == evidence.PhaseReady || (p == evidence.PhaseFailed && now.Sub(failedSince) >= failedSettle) || !now.Before(deadline) {
 			return obj, nil
 		}
 		select {
@@ -956,7 +1011,7 @@ func (r *Runner) envelope(p delivery.ProvisionIntent, c delivery.ProvisionIntent
 	if o.why == "" {
 		obs = evidence.NewResourceProvisioned(use, evidence.ProvisionedObservation{Provider: provider(c), ExternalRef: o.ref,
 			Phase: o.phase, Environment: p.Environment, UsageNotReported: true, Mismatches: o.mismatches, Wrap: o.wrap,
-			ExpiresAt: o.expiresAt, Reason: o.reason, ConnectionSecret: c.ConnectionSecret, Cluster: o.cluster, Composed: o.composed, Objects: o.objects}, prov)
+			ExpiresAt: o.expiresAt, Reason: o.reason, ConnectionSecret: c.ConnectionSecret, Cluster: o.cluster, Composed: o.composed, Objects: o.objects, Status: o.status}, prov)
 	} else {
 		use.Environment = p.Environment
 		obs, _ = evidence.NewUnobserved(evidence.ResourceProvisioned, use, evidence.Insufficient, prov) // never Observed: no error

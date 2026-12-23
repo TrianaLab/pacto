@@ -279,7 +279,46 @@ type CanonicalInterface struct {
 	// Network is the port and protocol a consumer reaches every adapter on;
 	// nil when the interface names none.
 	Network *InterfaceNetwork `yaml:"network,omitempty" json:"network,omitempty"`
+	// Serves is what the interface offers to uses: a use in another
+	// service's core names a served name.
+	Serves []InterfaceServe `yaml:"serves,omitempty" json:"serves,omitempty"`
+	// Attaches is what a configuration of the interface attaches to; nil
+	// when it attaches to nothing.
+	Attaches *InterfaceAttaches `yaml:"attaches,omitempty" json:"attaches,omitempty"`
 }
+
+// InterfaceServe is one name a canonical interface serves: the protocol
+// and port of the Kubernetes Service an adapter composes for it, the core
+// path of the need that names the route exposing it, and who may use it
+// (the core path of an allow list, or ServeAllowAny). An entry with no
+// Allow serves only its own service.
+type InterfaceServe struct {
+	Name     string `yaml:"name" json:"name"`
+	Protocol string `yaml:"protocol" json:"protocol"`
+	Port     int    `yaml:"port" json:"port"`
+	Route    string `yaml:"route,omitempty" json:"route,omitempty"`
+	Allow    string `yaml:"allow,omitempty" json:"allow,omitempty"`
+}
+
+// ServeAllowAny is the InterfaceServe.Allow that admits every service.
+const ServeAllowAny = "any"
+
+// InterfaceAttaches is what an attachable interface (a certificate, a DNS
+// record) attaches to: each entry of To a target interface name, a family
+// or the reserved AttachService or AttachEnvironment, and Hint the one of
+// To a canvas offers first. A target accepts it through an input of its
+// core or of its adapter's extensions marked x-pacto-dependency.
+type InterfaceAttaches struct {
+	To   []string `yaml:"to" json:"to"`
+	Hint string   `yaml:"hint,omitempty" json:"hint,omitempty"`
+}
+
+// The reserved targets of InterfaceAttaches.To: the consuming service
+// itself and an environment.
+const (
+	AttachService     = "service"
+	AttachEnvironment = "environment"
+)
 
 // InterfaceNetwork is a canonical interface's port and protocol (TCP when
 // empty).
@@ -450,7 +489,11 @@ type Configuration struct {
 	// referenced contract this entry takes values for.
 	ProviderConfiguration string         `yaml:"configuration,omitempty" json:"configuration,omitempty"`
 	Values                map[string]any `yaml:"values,omitempty" json:"values,omitempty"`
-	Required              bool           `yaml:"required" json:"required"` // MANDATORY in schema; true = confirmed absence is a violation
+	// Env (pactoVersion 2.6) names, per connection key the offering gives
+	// the workload, the environment variable the workload reads it as: a
+	// key left out keeps its own name.
+	Env      map[string]string `yaml:"env,omitempty" json:"env,omitempty"`
+	Required bool              `yaml:"required" json:"required"` // MANDATORY in schema; true = confirmed absence is a violation
 }
 
 // Policy declares a named policy constraint source.

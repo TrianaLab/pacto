@@ -4,7 +4,7 @@
 // detectors and axe at 1440 in both themes and at 390.
 import { pageKit } from './kit.mjs';
 const { open, ok, done } = await pageKit();
-const p = await open(1440, 900);
+const p = await open(1440, 900, 'light', 'pat');
 
 await p.go('#/services');
 await p.keyboard.press('Control+k'); await p.fill('#sq', 'settings'); await p.waitForTimeout(300);
@@ -39,6 +39,6 @@ ok(/registry|delivery|dashboard/.test(await p.locator('#dlg-root pre').first().t
 await p.keyboard.press('Escape'); await p.waitForTimeout(200);
 
 await p.go('#/settings'); await p.scan('1440 light #/settings');
-const d = await open(1440, 900, 'dark'); await d.go('#/settings'); await d.scan('1440 dark #/settings');
-const m = await open(390, 844); await m.go('#/settings'); await m.scan('390 light #/settings');
+const d = await open(1440, 900, 'dark', 'pat'); await d.go('#/settings'); await d.scan('1440 dark #/settings');
+const m = await open(390, 844, 'light', 'pat'); await m.go('#/settings'); await m.scan('390 light #/settings');
 await done('settings');

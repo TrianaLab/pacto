@@ -207,25 +207,39 @@ spec:
                 clientSecret: {name: {{ $name }}-oidc-client}
                 {{- if $spec.claims }}
                 cookieNames: {idToken: {{ $name }}-id-token}
+                {{- /* Envoy strips its own cookies before the upstream: the signed-in user's token reaches the backend only as Authorization: Bearer, which an app that signs users in by token (Grafana) reads */}}
+                forwardAccessToken: true
+                {{- /* the ID token carries a claim such as groups, and the email the stack signs users in by, only when they are asked for as scopes of the same name */}}
+                {{- $scopes := list "openid" "email" }}
+                {{- range $spec.claims }}{{ $scopes = append $scopes (toString .name) }}{{ end }}
+                scopes: {{ toJson ($scopes | uniq) }}
                 {{- end }}
               {{- if $spec.claims }}
               jwt:
                 providers:
                   - name: {{ $idp.name }}
                     issuer: {{ $idp.issuer | quote }}
-                    remoteJWKS: {uri: {{ $idp.jwksURI | quote }}}
+                    remoteJWKS:
+                      uri: {{ $idp.jwksURI | quote }}
+                      {{- if $ca }}
+                      {{- /* the JWKS the issuer's host serves, through the same Backend that trusts its private CA */}}
+                      backendRefs: [{group: gateway.envoyproxy.io, kind: Backend, name: {{ $name }}-oidc-idp, port: {{ $idpPort }}}]
+                      {{- end }}
                     extractFrom: {cookies: [{{ $name }}-id-token]}
               authorization:
                 defaultAction: Deny
                 rules:
+                  {{- /* a claim such as groups is a list in the ID token and others a string: Envoy Gateway matches each type only as declared, so one rule admits each */}}
+                  {{- range $type := list "String" "StringArray" }}
                   - action: Allow
                     principal:
                       jwt:
                         provider: {{ $idp.name }}
                         claims:
                           {{- range $spec.claims }}
-                          - {name: {{ .name | quote }}, values: {{ toJson .values }}}
+                          - {name: {{ .name | quote }}, valueType: {{ $type }}, values: {{ toJson .values }}}
                           {{- end }}
+                  {{- end }}
               {{- end }}
             {{- end }}
             {{- end }}

@@ -31,9 +31,23 @@ test.describe('EntityPage shell', () => {
   }
 });
 
+test.describe('search hands focus to the page', () => {
+  test('[UC-SEARCH] edge: a page search opens takes the focus, so the search box keeps no focus ring (cold test 2, M9)', async ({ page }) => {
+    await open(page, '#/');
+    await page.locator('#top-search').click();
+    await page.locator('#sq').fill('payments-webhooks');
+    const opts = page.locator('#sres [role=option]');
+    await expect.poll(async () => (await opts.first().innerText().catch(() => '')).trim(), { timeout: 10_000 }).toMatch(/^payments-webhooks\b/);
+    await opts.first().click();
+    await expect(page).toHaveURL(/#\/services\/payments-webhooks$/);
+    await expect(view(page).locator('h1')).toHaveText('payments-webhooks', { timeout: 20_000 });
+    await expect.poll(() => page.evaluate(() => document.activeElement?.id ?? '')).toBe('main');
+  });
+});
+
 test.describe('permissions', () => {
   test.skip(!!process.env.BASE_URL, 'the browser demo switches persona by ?as=; live Kind signs in its own user');
-  // every route, in four parts: one walk of half of them ran past a test's budget on a loaded CI runner
+  // every route, in four parts: each page boots the demo's engine, and half of them ran past a test's budget on a loaded CI runner
   for (const half of [0, 1, 2, 3]) test(`[UC-AGENT] edge: as pay-agent, no publish, approve or reset control is enabled on any route and the badge stays (part ${half + 1} of 4)`, async ({ page }) => {
     test.setTimeout(600_000);
     const enabled: string[] = [];
@@ -74,7 +88,7 @@ test.describe('permissions', () => {
   });
   test('[UC-AGENT] happy: as alice, Ask for this change keeps the removal as a draft in the Review group', async ({ page }) => {
     await open(page, '#/build/golden-paths/http-service');
-    await view(page).locator('summary[data-ask], button[data-ask]').first().click();
+    await view(page).locator('button[data-ask]').first().click();
     const item = page.locator('.ovm-ask:visible');
     if (await item.count()) await item.first().click();
     await expect(view(page).locator('[role=status]').filter({ hasText: "It waits in the platform team's Review." })).toBeVisible({ timeout: 15_000 });

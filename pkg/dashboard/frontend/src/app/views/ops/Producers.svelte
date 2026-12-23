@@ -1,6 +1,12 @@
 <script lang="ts">
+  import { publishSigned } from '../../data/freshSignIn.ts';
+  import { whoSaid } from '../../../lib/session.svelte.ts';
   import { draftSaid } from '../../kit/vocab.ts';
-  import { refusalOf } from '../../data/errors.ts';
+  import { refusalOf, personLine, type Refusal as RefusalT } from '../../data/errors.ts';
+  import Refusal from '../../kit/Refusal.svelte';
+  import PlanFields from '../../kit/PlanFields.svelte';
+  import { planFields, filled, refusalsOf } from '../../kit/planFields.ts';
+  import { accountOf, withAccount } from '../../data/api/identity.ts';
   import { readClusters } from '../../data/api/fleet.ts';
   // The Crossplane inspector's provider management, producersPanel() (#600 M13c2, D-205), on the kernel:
   // one page of GET /api/block/list?kind=producer, each producer's install detail per member (GET /api/block/get?
@@ -15,7 +21,7 @@
   import AuditSection from '../../kit/AuditSection.svelte';
   import Term from '../../kit/Term.svelte';
   import Sw from '../../kit/Sw.svelte';
-  import { openDialog, toast } from '../../ui.svelte.ts';
+  import { openDialog, toast, type CodeSpec } from '../../ui.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { forget } from '../../data/core.ts';
   import { audAbout, type Aud } from '../../data/api/entity.ts';
@@ -24,8 +30,12 @@
   type Detail = components['schemas']['Block.InstallDetail'];
   type Ident = components['schemas']['Block.CloudIdentity'];
 
-  // bare: the joined clusters no Crossplane instance covers (Data sources reads them), where Install it starts an install
-  let { bare = [] }: { bare?: string[] } = $props();
+  // bare: the joined clusters no Crossplane instance covers (Data sources reads them), where Install it starts an install;
+  // offering: the offering a page deep-links from (builder round 10 C25): the producer it uses is picked and its cloud
+  // identity scrolled to
+  // code: every producer declaration as published, for the page header's Code button (unified audit round 1, RC31): a
+  // page never shows generated declarations inline beside a header without it
+  let { bare = [], offering = '', code = $bindable(null) }: { bare?: string[]; offering?: string; code?: CodeSpec | null } = $props();
   let page = $state<BlockList | null | undefined>(undefined);
   let err = $state('');
   // each producer's install detail by name; null: Pacto could not read it, so its clusters are unknown
@@ -37,6 +47,7 @@
   $effect(() => {
     api.blockList({ kind: 'producer' }).then((p) => {
       page = p;
+      if (p.blocks?.length) void readCode(p.blocks);
       for (const b of p.blocks ?? []) api.blockGet({ ref: b.ref, detail: 'install' }).then((d) => (det[b.name] = d.install ?? null), () => (det[b.name] = null));
       void audAbout((p.blocks ?? []).map((b) => `producer/${b.name}`), 'Crossplane').then((a) => (aud = a));
     }, (e) => { page = null; err = (e as Error)?.message || 'Pacto did not answer'; });
@@ -45,16 +56,17 @@
   const missing = (d: Detail | null | undefined) => (d?.clusters ?? []).filter((c) => c.state === 'missing').map((c) => c.member);
 
   // one plan-then-publish flow for every write of this panel
-  type Flow = { plan: BlockPlan | null; refused: { code: string; message: string } | null; busy: boolean; done: { ref: string; draft: boolean } | null };
-  const fresh = (): Flow => ({ plan: null, refused: null, busy: false, done: null });
+  // all: every refusal of the last plan, each with its path, for the fields a plan requires (kit/planFields, round 9 B6)
+  type Flow = { plan: BlockPlan | null; refused: { code: string; message: string } | null; all: RefusalT[]; busy: boolean; done: { ref: string; draft: boolean } | null };
+  const fresh = (): Flow => ({ plan: null, refused: null, all: [], busy: false, done: null });
   async function planOf(f: Flow, change: Record<string, unknown>) {
-    f.busy = true; f.plan = null; f.refused = null; f.done = null;
-    try { const p = await api.blockPlan(change as never); const r = p.refusals?.[0]; if (r) f.refused = { code: r.code, message: r.message }; else f.plan = p; } catch (e) { f.refused = refusalOf(e); } finally { f.busy = false; }
+    f.busy = true; f.plan = null; f.refused = null; f.all = []; f.done = null;
+    try { const p = await api.blockPlan(change as never); f.all = refusalsOf(p, null); const r = f.all[0]; if (r) f.refused = { code: r.code, message: r.message }; else f.plan = p; } catch (e) { f.refused = refusalOf(e); f.all = [f.refused]; } finally { f.busy = false; }
   }
   async function publishOf(f: Flow, change: Record<string, unknown>) {
     if (!f.plan?.intentDigest) return;
     f.busy = true;
-    try { f.done = await api.blockPublish({ ...change, intentDigest: f.plan.intentDigest } as never); forget(); toast(f.done.draft ? `Saved ${f.done.ref} as a draft: a person accepts it with their own signature.` : `Published ${f.done.ref}.`); } catch (e) { f.refused = refusalOf(e); f.plan = null; } finally { f.busy = false; }
+    try { const p = f.plan; f.done = await publishSigned([p], () => api.blockPublish({ ...change, intentDigest: p.intentDigest } as never)); if (!f.done) return; forget(); toast(f.done.draft ? `Saved ${f.done.ref} as a draft: a person accepts it with their own signature.` : `Published ${f.done.ref}.`); } catch (e) { f.refused = refusalOf(e); f.plan = null; } finally { f.busy = false; }
   }
 
   // Install a producer: any Crossplane package by reference, pinned by digest, on the clusters you choose; the kernel
@@ -105,11 +117,10 @@
   // the upgrade plans again a moment after the package changes, so what it shows is always the plan of what is typed
   let timer: ReturnType<typeof setTimeout> | undefined;
   const replan = () => { ed.plan = null; clearTimeout(timer); timer = setTimeout(() => void planOf(ed, $state.snapshot(edChange)), 400); };
-  // Code: every producer declaration as published, read when the fold opens (pacto block get --detail code)
-  let code = $state<string | null>(null);
-  async function readCode() {
-    const texts = await Promise.all((page?.blocks ?? []).map((b) => api.blockGet({ ref: b.ref, detail: 'code' }).then((d) => d.declarations ?? '', () => `# Pacto could not read ${b.ref}, so its declaration is unknown here.`).then((t) => `# ${b.ref}\n${t.trim()}`)));
-    code = texts.join('\n---\n');
+  // Code: every producer declaration as published (pacto block get --detail code), shown by the header's Code button
+  async function readCode(blocks: NonNullable<BlockList['blocks']>) {
+    const texts = await Promise.all(blocks.map((b) => api.blockGet({ ref: b.ref, detail: 'code' }).then((d) => d.declarations ?? '', () => `# Pacto could not read ${b.ref}, so its declaration is unknown here.`).then((t) => `# ${b.ref}\n${t.trim()}`)));
+    code = { title: 'Producers', ref: 'producer', cmd: 'pacto block list --kind producer', mcp: 'pacto_block_list {"kind":"producer"}', files: [{ name: 'producers.yaml', kind: 'as published', text: texts.join('\n---\n') }] };
   }
   // one producer on one member: its state, the manifests at the govern level and what an agent does there
   let member = $state<{ name: string; c: NonNullable<Detail['clusters']>[number] } | null>(null);
@@ -123,31 +134,40 @@
   const used = $derived([...new Set(Object.values(det).flatMap((d) => d?.usedBy ?? []))]);
   const withId = $derived(Object.entries(det).filter(([, d]) => d?.clusters?.some((c) => c.identity)).map(([n]) => n));
   let ciProv = $state(''), ciCl = $state('');
-  const prov = $derived(ciProv in det ? ciProv : withId[0] ?? '');
+  const prov = $derived(ciProv in det ? ciProv : withId.find((n) => !!offering && det[n]?.usedBy?.includes(offering)) ?? withId[0] ?? '');
+  let scrolled = false;
+  $effect(() => { if (offering && prov && !scrolled && det[prov]?.usedBy?.includes(offering)) { scrolled = true; requestAnimationFrame(() => document.getElementById('pi-ci')?.scrollIntoView({ block: 'start' })); } });
   const idCls = $derived((det[prov]?.clusters ?? []).filter((c) => c.identity).map((c) => c.member));
   const cl = $derived(idCls.includes(ciCl) ? ciCl : idCls[0] ?? '');
   const id = $derived<Ident | undefined>(det[prov]?.clusters?.find((c) => c.member === cl)?.identity);
   let src = $state(''), principal = $state('');
-  $effect(() => { src = id?.source ?? ''; principal = id?.principal ?? ''; ci.plan = null; ci.refused = null; ci.done = null; checked = ''; });
   const ci = $state<Flow>(fresh());
+  $effect(() => { src = id?.source ?? ''; principal = id?.principal ?? ''; ci.plan = null; ci.refused = null; ci.all = []; ci.done = null; ciExtra = {}; checked = ''; });
+  // a value the identity plan requires that the section draws no field for becomes one (kit/planFields, round 9 B6)
+  let ciExtra = $state<Record<string, string>>({});
+  const ciFields = $derived(planFields(ci.all, ['identity', 'identity.source', 'identity.principal'], ciExtra));
+  // the policy and the account follow the principal as typed: an ARN names its account (round 9 B6: the policy kept
+  // 123456789012 after the Role ARN said 999999999999)
+  const ciAccount = $derived(accountOf(principal) || id?.account || '');
+  const ciPolicy = $derived(id?.policy ? withAccount(id.policy, id.account ?? '', ciAccount) : null);
   let checked = $state('');
-  const ciChange = $derived({ kind: 'producer', name: prov, values: { identity: (det[prov]?.clusters ?? []).filter((c) => c.identity).map((c) => ({ member: c.member, cloud: c.identity!.cloud, source: c.member === cl ? src : c.identity!.source, ...(c.member === cl ? (principal.trim() ? { principal: principal.trim() } : {}) : c.identity!.principal ? { principal: c.identity!.principal } : {}) })) } });
+  const ciChange = $derived({ kind: 'producer', name: prov, values: { ...filled(ciExtra), identity: (det[prov]?.clusters ?? []).filter((c) => c.identity).map((c) => ({ member: c.member, cloud: c.identity!.cloud, source: c.member === cl ? src : c.identity!.source, ...(c.member === cl ? (principal.trim() ? { principal: principal.trim() } : {}) : c.identity!.principal ? { principal: c.identity!.principal } : {}) })) } });
   const changed = $derived(!!id && (src !== id.source || principal.trim() !== (id.principal ?? '')));
   const ciSpec = $derived(promptOf({ kind: 'cloud identity', name: `${prov} on ${cl}`, goal: `Bind ${prov} on cluster ${cl} to a workload identity with the generated least-privilege policy`, ev: [`policy generated from the offerings that use ${prov}`, `cluster ${cl}`], cmd: `pacto block get producer/${prov} --detail install --cluster ${cl} -o yaml`, mcp: 'pacto_block_get {detail: install}',
     steps: [`Read the generated policy and ProviderConfig for ${cl} with pacto_block_get {detail: install}.`, 'Ask a person to attach the policy in that cloud account; Pacto never holds the credential.', `Run ${id?.check ?? 'pacto block test'}: the identity can do exactly what the offerings allow.`] }));
 </script>
 
 {#snippet flow(f: Flow, label: string, onpub: () => void)}
-  {#if f.refused}<div class="callout err" role="alert"><b class="mono">{f.refused.code}</b> {f.refused.message}{#if f.refused.code === 'BlockPublisherNotTrusted'} <a href="#/settings?q=publishers">Add a trusted publisher in Settings</a> (a person approves it), then plan again.{/if}</div>{/if}
+  {#if f.refused && !(f === ci && ciFields.some((x) => x.path === f.all[0]?.path))}<Refusal r={f.refused} />{/if}
   {#if f.done}<p class="callout ok" role="status"><Sw status="ok" word={f.done.draft ? 'saved as a draft' : 'published'} /> {f.done.draft ? draftSaid(f.done.ref) : `${f.done.ref}. The producer installer applies it.`} <a href="#/audit?type=producer">See it in the Audit log</a></p>
-  {:else if f.plan}<details class="md" open><summary>The plan{f.plan.needsPerson?.length ? `: a person clears ${f.plan.needsPerson.join(', ')}` : ''}</summary><pre class="code">{f.plan.declarations}</pre></details><div class="actions"><button type="button" class="btn primary" data-prpub="1" disabled={f.busy || !f.plan.intentDigest} onclick={onpub}>{label}</button></div>{/if}
+  {:else if f.plan}<details class="md" open><summary>The plan{personLine(f.plan) ? `. ${personLine(f.plan)}` : ''}</summary><pre class="code">{f.plan.declarations}</pre></details><div class="actions"><button type="button" class="btn primary" data-prpub="1" disabled={f.busy || !f.plan.intentDigest} onclick={onpub}>{label}</button></div>{/if}
 {/snippet}
 
 {#snippet dlg()}{#if cur}
   {#if cur.mode === 'upgrade'}{@const lbl = `Upgrade ${cur.name} from v${verOf(cur.name)}`}{@const uses = det[cur.name]?.usedBy ?? []}<h2 tabindex="-1">{lbl} <span class="more">{cur.name}</span></h2>
     <h3 class="h4">Impact <span class="more">{uses.length}</span></h3>{#if uses.length}<ul class="rows del-uses">{#each uses as u (u)}<li><span class="t1">{u}</span><span class="more">renders through it</span></li>{/each}</ul>{:else}<p class="more">No offering renders through it.</p>{/if}
     <div class="form"><label class="fld"><span>New package, by reference</span><input data-prf="package" bind:value={pkg} oninput={replan} autocomplete="off" spellcheck="false"><small>pinned by its digest; the kernel refuses a version that drops a field an offering binds or strands a stored version</small></label></div>
-    {#if ed.refused}<div class="callout err" role="alert"><b class="mono">{ed.refused.code}</b> {ed.refused.message}</div>{/if}
+    {#if ed.refused}<Refusal r={ed.refused} />{/if}
     {#if ed.done}<p class="callout ok" role="status"><Sw status="ok" word={ed.done.draft ? 'saved as a draft' : 'published'} /> {ed.done.ref}</p>{:else if ed.busy}<p class="more" role="status">Pacto is planning the upgrade…</p>{/if}
     <details class="md"><summary>Code</summary><pre class="code">{ed.plan?.declarations || edCli}</pre></details>
     <div class="actions">{#if !ed.done}<button type="button" class="btn primary" data-prpub="1" disabled={ed.busy || !ed.plan?.intentDigest} onclick={() => publishOf(ed, $state.snapshot(edChange))}>{lbl}</button>{/if}<AgentPrompt spec={edSpec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
@@ -171,14 +191,13 @@
 {:else if page === null}<p class="more" role="status">The producers Pacto installs are unknown: {err}.</p>
 {:else if page.blocks?.length}<ul class="rows prod-l2">{#each page.blocks as b (b.ref)}{@const d = det[b.name]}{@const miss = missing(d)}<li>
   <span class="t1"><b>{b.name}</b> <span class="mono more" title={d?.producer ?? b.ref}>{d?.version ?? ''}</span></span>
-  {#if d}<span class="more">{d.signer ? `signed by ${d.signer.replace(/^oidc:/, '')}` : 'no verified signature'} · used by {d.usedBy?.length ? d.usedBy.join(', ') : 'no offering'}</span>
+  {#if d}<span class="more">{d.signer ? `signed by ${whoSaid(d.signer.replace(/^oidc:/, ''))}` : 'no verified signature'} · used by {d.usedBy?.length ? d.usedBy.join(', ') : 'no offering'}</span>
     <span class="more prod-cl" aria-label="{b.name} per cluster">{#each d.clusters ?? [] as c (c.member)}{@const t = c.state === 'installed' ? 'ok' : c.state === 'missing' ? 'warn' : 'unknown'}<Sw status={t}><button type="button" class="linkb" data-prcl="{b.name}|{c.member}" onclick={() => openMember(b.name, c)}>{c.member}</button>: {c.state === 'installed' ? 'healthy' : c.state === 'missing' ? 'missing, needed' : 'not read'}</Sw>{' '}{/each}</span>
     {#if miss.length}<span class="more">{d.usedBy?.length ? d.usedBy.join(', ') : 'Its offerings'} <Term k="render" text={(d.usedBy?.length ?? 0) > 1 ? 'render' : 'renders'} /> where it installs: {miss.join(', ')} still {miss.length > 1 ? 'need' : 'needs'} it</span>{/if}
   {:else if d === null}<span class="more">Pacto could not read where it is installed, so its clusters are unknown.</span>{/if}
   <span class="actions">{#if miss.length}<button type="button" class="btn sm primary" data-pimiss={b.name} onclick={() => missingInstall(b.name)}>Install on missing clusters</button>{/if}<button type="button" class="btn sm" data-predit={b.name} onclick={() => open({ name: b.name, ref: b.ref }, 'edit')}>Edit</button><button type="button" class="btn sm" data-prup={b.name} disabled={!d?.package} onclick={() => open({ name: b.name, ref: b.ref }, 'upgrade')}>Upgrade</button><DelMenu items={[{ key: `producer:${b.name}`, label: 'Delete', heading: 'Delete producer', verb: 'Delete', kind: 'producer', name: b.name, uses: d?.usedBy ?? [], usesLabel: 'What uses it', change: removal('producer', b.name, 'Delete') }]} sm /></span></li>{/each}</ul>{#if page.nextCursor}<p class="more">More producers than one page: an unlisted one is unknown here (pacto block list --kind producer).</p>{/if}
 {:else}<p class="more">Pacto installs no producer yet.</p>{/if}
 {#each bare as c (c)}<p class="more"><Sw status="unknown" word="Crossplane is not seen on {c}" /> <button type="button" class="btn sm" data-xpinst={c} onclick={() => installOn(c)}>Install it</button></p>{/each}
-{#if page?.blocks?.length}<details class="md" ontoggle={(e) => { if ((e.currentTarget as HTMLDetailsElement).open && code === null) void readCode(); }}><summary>Code</summary><pre class="code">{code ?? 'Pacto is reading the producer declarations…'}</pre><p class="more mono">pacto block list --kind producer</p></details>{/if}
 <p class="more">Any Crossplane package works when it is pinned by <Term k="digest" text="digest" /> and its publisher is trusted. <a href="#/settings?q=publishers">Add a trusted publisher in Settings</a></p>
 
 <details class="md prod-inst" bind:open={instOpen}><summary data-prinstall="1">Install a producer</summary><p class="more">Any Crossplane package, from any OCI registry, on any connected cluster.</p>
@@ -189,18 +208,19 @@
   <div class="actions">{#if !inst.plan && !inst.done}<button type="button" class="btn primary" data-pigo="1" disabled={inst.busy} onclick={() => planOf(inst, $state.snapshot(instChange))}>Plan the install</button>{/if}<AgentPrompt spec={instSpec} /></div>
 </details>
 
-<h3 class="h4">Cloud identity <span class="more">Pacto keeps no cloud credentials</span></h3><p class="more">Each <Term k="producer" text="producer" />'s ServiceAccount is bound to a workload identity through its ProviderConfig. Pacto generates the least-privilege policy from what the offerings that use it allow. Identity is set for each one on each cluster: members can run in other accounts or projects.</p>
+<h3 class="h4" id="pi-ci">Cloud identity <span class="more">Pacto keeps no cloud credentials</span></h3><p class="more">Each <Term k="producer" text="producer" />'s ServiceAccount is bound to a workload identity through its ProviderConfig. Pacto generates the least-privilege policy from what the offerings that use it allow. Identity is set for each one on each cluster: members can run in other accounts or projects.</p>
 {#if !withId.length}{@const reading = !(page && Object.keys(det).length === (page.blocks?.length ?? 0))}<p class="more" aria-busy={reading && page !== null ? 'true' : undefined}>{reading ? 'Pacto is reading the cloud identity of each producer…' : 'No producer names a cloud identity yet.'}</p>
 {:else}
   <div class="form ci-pick"><label class="fld"><span><Term k="producer" text="Producer" /></span><select data-ci="prov" value={prov} onchange={(e) => (ciProv = e.currentTarget.value)}>{#each Object.keys(det) as n (n)}<option value={n}>{n}</option>{/each}</select></label><label class="fld"><span>Cluster</span><select data-ci="cl" value={cl} onchange={(e) => (ciCl = e.currentTarget.value)}>{#each idCls as c (c)}<option value={c}>{c}</option>{/each}</select></label></div>
   {#if !id}<p class="more">{prov} names no cloud identity{det[prov] === null ? ' Pacto could read' : ''}: it runs under the cluster's own identity, or its install detail is unknown.</p>{:else}<div class="ci-box">
     <div class="form"><label class="fld"><span>{prov} on {cl} binds to</span><select data-ci="mode" bind:value={src}>{#each SOURCES[id.cloud] ?? [] as [v, l] (v)}<option value={v}>{l}</option>{/each}<option value="Secret">a static credential (not recommended)</option></select></label><label class="fld"><span>{PRINCIPAL[id.cloud] ?? 'Principal'}</span><input data-ci="arn" bind:value={principal} autocomplete="off" spellcheck="false"></label></div>
     {#if src === 'Secret'}<p class="callout warn"><b>Long-lived secret; prefer workload identity.</b> The key comes from your secrets store, never from Pacto, and the ProviderConfig reads it as a Secret reference.</p>{/if}
-    <h4 class="h4">Generated policy <span class="more">{det[prov]?.usedBy?.length ? `from ${det[prov]!.usedBy!.join(', ')}: only what they allow` : 'no offering uses it yet: it allows nothing'}{id.account ? ` · account ${id.account}` : ''}</span></h4>{#if id.policy}<pre class="code ci-pol">{JSON.stringify(id.policy, null, 2)}</pre>{:else}<p class="more">The policy is unknown: {id.unknown?.join('; ') || 'Pacto could not generate it'}.</p>{/if}
+    <h4 class="h4">Generated policy <span class="more">{det[prov]?.usedBy?.length ? `from ${det[prov]!.usedBy!.join(', ')}: only what they allow` : 'no offering uses it yet: it allows nothing'}{ciAccount ? ` · account ${ciAccount}` : ''}</span></h4>{#if id.excluded?.length}<p class="more" data-ci-excluded={id.excluded.join(' ')}>Left out: {id.excluded.join(', ')} {id.excluded.length > 1 ? 'allow' : 'allows'} other cloud accounts only, so this policy grants nothing for {id.excluded.length > 1 ? 'them' : 'it'}.</p>{/if}{#if ciPolicy}<pre class="code ci-pol" data-ci-account={ciAccount}>{JSON.stringify(ciPolicy, null, 2)}</pre>{:else}<p class="more">The policy is unknown: {id.unknown?.join('; ') || 'Pacto could not generate it'}.</p>{/if}
     <details class="md"><summary>ProviderConfig on {cl}</summary><pre class="code">{id.providerConfig}</pre></details>
     <details class="md"><summary>Terraform and CLI</summary><pre class="code">{[id.snippets.Terraform, id.snippets.CLI].filter(Boolean).join('\n\n')}</pre></details>
+    <PlanFields fields={ciFields} bind:values={ciExtra} onchange={() => { ci.plan = null; }} />
     {@render flow(ci, `Publish the identity binding on ${cl}`, () => publishOf(ci, $state.snapshot(ciChange)))}
-    <div class="actions">{#if changed && !ci.plan && !ci.done}<button type="button" class="btn primary" data-ciplan="1" disabled={ci.busy} onclick={() => planOf(ci, $state.snapshot(ciChange))}>Plan the identity binding</button>{/if}<button type="button" class="btn" data-cicheck="{prov}|{cl}" onclick={() => (checked = id!.check)}>Check the identity</button><AgentPrompt spec={ciSpec} /></div>
+    <div class="actions">{#if (changed || ciFields.length) && !ci.plan && !ci.done}<button type="button" class="btn primary" data-ciplan="1" disabled={ci.busy} onclick={() => planOf(ci, $state.snapshot(ciChange))}>Plan the identity binding</button>{/if}<button type="button" class="btn" data-cicheck="{prov}|{cl}" onclick={() => (checked = id!.check)}>Check the identity</button><AgentPrompt spec={ciSpec} /></div>
     {#if checked}<p class="more ci-res" role="status">Export the policy attached to the identity on {cl} as attached.json, then run <code>{checked}</code>: it compares it with the generated one, action by action.</p>{/if}
   </div>{/if}
 {/if}

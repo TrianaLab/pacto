@@ -1,7 +1,7 @@
 // The Audit log vocabulary is one table (frontend-01): every kind Pacto stores reads as one word and links one page, the
 // way the Audit log page says it; the catalog's copy got settings and data-source events wrong.
 import { describe, it, expect } from 'vitest';
-import { kindWord, audObjHref, audWhen, proposalHref, audVer } from './audit.ts';
+import { kindWord, audObjHref, audWhen, proposalHref, audVer, audObject } from './audit.ts';
 
 const ev = (kind: string, object = 'x', repository = 'r') => ({ kind, object, repository, digest: 'sha256:d', time: '2026-12-08T10:00:00Z', registry: 'reg' }) as never;
 describe('the Audit log vocabulary', () => {
@@ -33,6 +33,9 @@ describe('the Audit log vocabulary', () => {
   it('links a settings referrer to its record and an event with no object to the log', () => {
     expect(audObjHref(ev('application/vnd.dev.sigstore.bundle.v0.3+json', 'x', 'acme/pacto-settings'))).toBe('#/audit?view=chain&focus=sha256%3Ad');
     expect(audObjHref(ev('application/vnd.pacto.bundle.v1+tar', ''))).toBe('#/audit');
+    expect(audObjHref(ev('application/vnd.pacto.conformance.v1+json', 'vc-pr-482', 'platform/clusters/vc-pr-482')), 'a cluster is no service').toBe('#/audit?view=chain&focus=sha256%3Ad');
+    const mesh = 'mesh-9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34';
+    expect(audObjHref(ev('application/vnd.pacto.decision.v1+json', mesh, 'platform/sources/' + mesh)), 'a member\'s source is no service').toBe(`#/sources/${mesh}`);
   });
   it('opens a proposed contract on its service\'s Changes by reference, and nothing else', () => {
     const p = { ...(ev('application/vnd.pacto.bundle.v1+tar', 'payments-api', 'acme/payments-api') as object), action: 'proposed' } as never;
@@ -42,7 +45,7 @@ describe('the Audit log vocabulary', () => {
     expect(proposalHref({ ...(p as object), kind: 'application/vnd.pacto.decision.v1' } as never)).toBe('');
   });
   it('says when on the reader clock with its zone', () => {
-    expect(audWhen('2026-12-08T10:00:00Z')).toMatch(/^2026-12-08 \d\d:00 \S+$/);
+    expect(audWhen('2026-12-08T10:00:00Z'), 'as every page writes a time, with no zone of its own (r5 M10)').toMatch(/^2026-12-08 \d\d:00$/);
     expect(audWhen('not a time')).toBe('not a time');
   });
 });
@@ -58,5 +61,24 @@ describe('outside a plan', () => {
     expect(audWhere({ environment: 'prod', cluster: 'eu-prod' })).toBe('prod on eu-prod');
     expect(audWhere({ cluster: 'eu-prod' })).toBe('on eu-prod');
     expect(audWhere({ environment: 'prod' })).toBe('prod');
+  });
+});
+
+// U38 (RC33): a promotion links the approval behind it, and an approval the promotion it let through
+import { sameDecision } from './audit.ts';
+describe('sameDecision', () => {
+  const D = 'application/vnd.pacto.decision.v1+json';
+  const ev = (digest: string, action: string, subject = 'sha256:pub', kind = D, time = '2026-11-23T0' + digest.slice(-1) + ':00:00Z') => ({ digest, action, subject, kind, time });
+  const all = [ev('d3', 'promoted'), ev('d1', 'approved'), ev('d2', 'signed', 'sha256:pub', 'application/vnd.dev.cosign'), ev('d4', 'approved', 'sha256:other')];
+  it('lists the other decisions on the same version, oldest first, and nothing for a non-decision', () => {
+    expect(sameDecision(all[0], all).map((x) => x.digest)).toEqual(['d1']);
+    expect(sameDecision(all[1], all).map((x) => x.digest)).toEqual(['d3']);
+    expect(sameDecision(all[2], all)).toEqual([]);
+  });
+});
+
+describe('audObject', () => {
+  it('names a cluster UUID in an object by its first 8 hex', () => {
+    expect(audObject({ object: 'catalog-9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34', repository: '' })).toBe('catalog-9f1c4e2a');
   });
 });

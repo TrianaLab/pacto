@@ -2,6 +2,7 @@
 import type { components } from '../../../lib/generated/schema';
 import { removal, type DelItem } from '../../kit/del.ts';
 import { SOURCE_MCP } from '../../kit/vocab.ts';
+import { localStamp } from '../../kit/kit.ts';
 export type { Stats, StatsRecords, RunRecord, AuditPage, AuditEvent } from '../../data/api/ops.ts';
 
 type Bucket = components['schemas']['StatsBucket'];
@@ -24,19 +25,30 @@ export function ago(iso?: string, now = Date.now()): string {
   return s < 3600 ? `${Math.floor(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.floor(s / 86400)} d ago`;
 }
 
+// The change failure rate over a window (unified audit round 1, U14, RC13): promotions that failed or were rolled back, of
+// the promotions in the window, summed over every environment; rate null when the window holds no promotion, so the
+// figure reads "no data in this window", never 0% or a figure from outside it.
+type Ratio = { count: number; of: number };
+export function changeFailure(envs: readonly { failed?: Ratio; rolledBack?: Ratio }[] | null | undefined): { rate: number | null; bad: number; of: number } {
+  const of = (envs ?? []).reduce((n, e) => n + (e.failed?.of ?? 0), 0), bad = (envs ?? []).reduce((n, e) => n + (e.failed?.count ?? 0) + (e.rolledBack?.count ?? 0), 0);
+  return { rate: of ? Math.round((100 * bad) / of) : null, bad, of };
+}
+export const NO_DATA = 'No data in this window';
+
 // A run record's gate verdict as the status word key.
 export const verdictTone = (v?: string) => (v === 'clear' ? 'ok' : v === 'blocked' ? 'err' : 'unknown');
 
 // ── Audit log ──
 type Ev = import('../../data/api/audit.ts').AuditEvent;
-export { kindWord, actWord, audVer, audWhen, actorShort, onBehalf, audObjHref, audSigOf, chainObjs, type ChainObj } from '../../data/api/audit.ts';
+export { kindWord, audKind, actWord, audVer, audWhen, actorShort, onBehalf, audObjHref, audSigOf, chainObjs, type ChainObj } from '../../data/api/audit.ts';
 import { actWord } from '../../data/api/audit.ts';
 // The AUD_ACTS colour groups for the volume strip.
-const ACT_GROUP: Record<string, string> = { published: 'pub', signed: 'pub', imported: 'pub', 'evidence recorded': 'pub', proposed: 'pub', exported: 'pub', 'SBOM attached': 'pub', 'scan attached': 'pub', 'VEX statement recorded': 'pub', approved: 'ok', promoted: 'ok', provisioned: 'ok', 'gate verdict': 'ok', operated: 'ok', 'exception approved': 'ok', waiting: 'warn', 'changed without a plan': 'warn', 'break-glass requested': 'warn', 'break-glass approved': 'warn', refused: 'err', retired: 'neutral', deleted: 'neutral', 'break-glass revoked': 'neutral', 'break-glass expired': 'neutral' };
+const ACT_GROUP: Record<string, string> = { published: 'pub', signed: 'pub', imported: 'pub', 'evidence recorded': 'pub', proposed: 'pub', exported: 'pub', 'SBOM attached': 'pub', 'scan attached': 'pub', 'VEX statement recorded': 'pub', approved: 'ok', promoted: 'ok', provisioned: 'ok', 'gate verdict': 'ok', operated: 'ok', 'exception approved': 'ok', restarted: 'ok', froze: 'warn', unfroze: 'ok', scaled: 'ok', 'rotated the secret of': 'ok', 'backed up': 'ok', restored: 'ok', 'rolled back': 'warn', waiting: 'warn', 'changed without a plan': 'warn', 'break-glass requested': 'warn', 'break-glass approved': 'warn', refused: 'err', retired: 'neutral', deleted: 'neutral', 'break-glass revoked': 'neutral', 'break-glass expired': 'neutral' };
 export const actGroup = (a?: string) => ACT_GROUP[actWord(a)] ?? 'neutral';
 export const AUD_GROUPS: [string, string][] = [['pub', 'published, signed, imported or evidence'], ['ok', 'approved, promoted or provisioned'], ['warn', 'waiting, emergency access or changed without a plan'], ['err', 'refused'], ['neutral', 'retired or deleted']];
 export { AUD_SIGS } from '../../data/api/audit.ts';
-export const audIso = (d: Date) => d.toISOString().slice(0, 16);
+// a time as a datetime-local field and the address hold it, on the reader's clock (U39)
+export const audIso = (d: Date) => localStamp(d.toISOString()).replace(' ', 'T');
 // An audit entry is never removed (#600 M13c2): the record it reports is retired, deprecated or superseded where it lives,
 // which appends its own entry. audRetireOf is that place for a record the dashboard retires (a contract, an offering, a
 // golden path, the settings); null for one it does not. audSupersededBy is the newer referrer of the same kind about the
@@ -179,9 +191,19 @@ export function sourceQueryOf(kind: string, v: Record<string, unknown>, p: URLSe
 }
 // The instance's name: the one the address names, else k8s-<member> for a cluster, else the
 // first label of the endpoint's host, else the kind's type (a slug Pacto checks).
-export const sourceName = (kind: string, p: URLSearchParams, member = '') => (p.get('name')
-  || (kind === 'k8s' ? `k8s-${p.get('scl') || member}` : (p.get('ep') ?? '').match(/\/\/([^./:]+)/)?.[1]?.replace(/[^a-z0-9-]/gi, '').toLowerCase())
-  || SRC_DOC[kind]?.type || kind).trim();
+// A new connection (no name in the address) never takes the name of a source already connected (taken): that
+// would plan an edit of the other instance (audit r2 V05, RC47); it gets the next free -2, -3, ...
+export function sourceName(kind: string, p: URLSearchParams, member = '', taken: Iterable<string> = []): string {
+  const named = p.get('name');
+  const base = (named
+    || (kind === 'k8s' ? `k8s-${p.get('scl') || member}` : (p.get('ep') ?? '').match(/\/\/([^./:]+)/)?.[1]?.replace(/[^a-z0-9-]/gi, '').toLowerCase())
+    || SRC_DOC[kind]?.type || kind).trim();
+  const t = new Set(taken);
+  if (named || !t.has(base)) return base;
+  let i = 2;
+  while (t.has(`${base}-${i}`)) i++;
+  return `${base}-${i}`;
+}
 // The SRC_FOUND: what Pacto detected around the installation (inferred provider rows) of a kind no connected
 // source reads yet, with the cluster it was found in.
 const FOUND_KIND: [RegExp, string][] = [[/argo/i, 'argocd'], [/flux/i, 'flux'], [/backstage/i, 'backstage'], [/crossplane/i, 'crossplane'], [/terraform|tfstate/i, 'tfstate'], [/tempo|jaeger|otel|opentelemetry|zipkin/i, 'traces']];
@@ -210,7 +232,7 @@ export function zoomUnder() {
 // The Escape on a zoomed page: back to the whole map or log, unless a dialog, a menu or a typed field has it.
 export function zoomOutKey(e: KeyboardEvent, focused: boolean) {
   const t = e.target as HTMLElement;
-  if (e.key !== 'Escape' || !focused || document.querySelector('#dlg-root .dlg, dialog[open]') || t.closest?.('textarea, details.ovm[open], [aria-expanded="true"]') || (t.matches?.('input:not([type=checkbox]):not([type=radio])') && (t as HTMLInputElement).value)) return;
+  if (e.key !== 'Escape' || !focused || document.querySelector('#dlg-root .dlg, dialog[open]') || t.closest?.('textarea, .ovm[open], [aria-expanded="true"]') || (t.matches?.('input:not([type=checkbox]):not([type=radio])') && (t as HTMLInputElement).value)) return;
   e.preventDefault();
   const h = location.hash; const i = h.indexOf('?'); const q = new URLSearchParams(i < 0 ? '' : h.slice(i + 1)); q.delete('focus');
   location.replace((i < 0 ? h : h.slice(0, i)) + (q.toString() ? '?' + q : ''));

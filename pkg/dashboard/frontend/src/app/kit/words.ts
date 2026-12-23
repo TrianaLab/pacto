@@ -20,6 +20,10 @@ export const W = {
   pendingDrafts: 'Pending drafts',
 } as const;
 
+// What a signed decision or acceptance says once it is written (r4 M5): who signed it, by the name the header shows, and
+// where the record is kept; never the record's raw ID
+export const signedSaid = (who: string) => `Signed as ${who || 'you'}. The Audit log keeps the record.`;
+
 // The removal verbs (del.ts): Retire a version, Deprecate a service, Delete a block, Withdraw a pending request, Remove a
 // request from a contract. The menu
 // item and the dialog's button say the same verb.
@@ -37,3 +41,7 @@ export const RETIRED: [RegExp, string][] = [
   [/>Check a change<|'Check a change'|· Changes"|What if it changes\?|What if it becomes unavailable\?/, W.impact],
   [/Promote version \{|Promote settings version/, W.rollBack],
 ];
+// cold test 8 C15: a button that opens a waiting decision names its verb and object ("Approve 1.10.0 into test"), never
+// "Review the decision" when two may wait; a day-2 operation names its kind
+export const decLabel = (d: { op?: string; ver?: string; env?: string; svc: string }) =>
+  d.op ? `Decide the ${d.op} of ${d.svc}${d.env ? ' in ' + d.env : ''}` : `Approve ${d.ver || d.svc}${d.env ? ' into ' + d.env : ''}`;

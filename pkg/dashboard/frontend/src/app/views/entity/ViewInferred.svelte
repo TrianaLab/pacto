@@ -3,13 +3,13 @@
   import TodoRail from '../../kit/TodoRail.svelte';
   import PageHeader from '../../PageHeader.svelte';
   // viewInferred: a service nobody declared (Found running), titled by its workload name, its one primary Describe it in a
-  // contract. What Pacto saw on the left, what a contract would say on the right, then Declare this service (the fields a source proposes, picked one by one, then the one Declare dialog: the
-  // server's plan, signed as yourself or saved as a draft for its owner) and its drafts.
-  // Nothing is accepted until a person signs; a range nobody proposes stays unknown.
+  // contract, which adopts its running workload in Build a service (D3). What Pacto saw on the left, what a contract would
+  // say on the right, then the drafts someone saved for it: Accept or Edit on a draft opens Declare this service (the
+  // fields a source proposes, picked one by one, then the one Declare dialog: the server's plan, signed as yourself or
+  // saved as a draft for its owner). Nothing is accepted until a person signs; a range nobody proposes stays unknown.
   import Crumb from '../../kit/Crumb.svelte';
   import Fig from '../../kit/Fig.svelte';
   import Focus from '../../kit/Focus.svelte';
-  import Cli from '../../kit/Cli.svelte';
   import Fold from '../../kit/Fold.svelte';
   import OpsGroup from './OpsGroup.svelte';
   import SecSection from './SecSection.svelte';
@@ -18,7 +18,7 @@
   import { detailHref, q } from '../../kit/kit.ts';
   import Declare, { withdrawDraft, type DraftRef } from '../../kit/Declare.svelte';
   import { ApiError } from '../../../lib/api.ts';
-  import { targetParts, type InferredModel } from '../../data/api/entity.ts';
+  import { targetParts, declareHref, type InferredModel } from '../../data/api/entity.ts';
   let { m }: { m: InferredModel } = $props();
 
   let loaded = $state<DraftRef | null>(null), editing = $state<DraftRef | null>(null);
@@ -62,20 +62,20 @@
 </script>
 
 <Crumb parts={[[m.name]]} />
-<PageHeader title={m.name} bdi hClass="inferred-h" asOf={m.meta.asOf} code={m.code} {dels}>{#snippet status()}<span class="st unk"><i></i>Inferred</span>{/snippet}{#snippet sub()}no contract describes it{/snippet}{#snippet primary()}<a class="btn primary" href="#/services/{encodeURIComponent(m.name)}?declare=1">Describe it in a contract</a>{/snippet}</PageHeader>
+<PageHeader title={m.name} bdi hClass="inferred-h" asOf={m.meta.asOf} code={m.code} {dels}>{#snippet status()}<span class="st unk"><i></i>Inferred</span>{/snippet}{#snippet sub()}no contract describes it{/snippet}{#snippet primary()}<a class="btn primary" href={declareHref(m)} data-declare-door>Describe it in a contract</a>{/snippet}</PageHeader>
 <TodoRail of={{ name: m.name, keep: (x) => x.svc === m.name }}>{#snippet acts()}<OpsGroup svc={m.name} consumers={m.consumers} ns={m.key.startsWith('k8s:') ? targetParts(decodeURIComponent(m.key.slice(4))).ns : ''} />{/snippet}{#snippet drawing()}<Fig question="What did Pacto see, and what would a contract say?" answer="{n === 1 ? 'One source points' : `${n} sources point`} at a service nobody declared. Nothing is accepted until a person signs."><Focus {spec} /></Fig>{/snippet}</TodoRail>
-<Fold data-declare-fold="1" title="Declare this service" summary="publish a contract as yourself, or save a draft for its owner" open={q().get('declare') === '1' || !!loaded || !!editing}>
+<!-- the declaration's entry is Build a service (D3): this fold reviews a draft, so only Accept or Edit on one opens it -->
+{#if loaded || editing}<Fold data-declare-fold="1" title="Declare this service" summary="publish a contract as yourself, or save a draft for its owner" open>
   {#if plan}<div class="cards">{#each m.fields as f (f.path)}<label class="dcard {on(f) ? '' : 'muted'}"><span style="display:flex;gap:8px;align-items:center"><input type="checkbox" checked={on(f)} aria-label="Accept {f.path}" onchange={(e) => (accept[f.path] = e.currentTarget.checked)}><b class="mono">{f.path}</b></span><p>{f.value}</p><p class="more">{on(f) ? 'from' : 'keep unknown:'} {f.source}</p></label>{/each}</div>
     <div class="actions"><Declare bind:this={dlg} serviceKey={m.key} name={m.name} kind="service" accept={m.fields.filter(on).map((f) => f.accept)} fromDraft={loaded} supersedes={editing} primary /></div>
     {#if loaded}<p class="more">Declare accepts {loaded.tag}.</p>{:else if editing}<p class="more">Declare saves a new draft that supersedes {editing.tag}.</p>{/if}
     {#if m.declare?.signing.mode !== 'fresh-login' && m.declare?.signing.reason}<p class="more">You cannot sign here: {m.declare.signing.reason}. Save a draft for its owner, or run the command.</p>{/if}
     {#if m.declare?.prCli}<p class="more" style="margin:0">Open a pull request with your own Git token from your machine: <span class="mono">{m.declare.prCli}</span></p>{/if}
   {:else}<div class="empty"><b>Pacto has no declaration plan for {m.name}</b>The plan reads the running workload; try again when its source answers.</div>{/if}
-</Fold>
+</Fold>{/if}
 <Fold title="Drafts" summary={draftsSum} open={!!q().get('drafts')}>
   {#if m.declare?.drafts?.length}<div class="cards">{#each m.declare.drafts as d (d.tag)}<div class="dcard {d.signed ? '' : 'muted'}"><h3>{d.tag}</h3><p>{[d.asker.subject || d.onBehalfOf || 'an unnamed proposer', d.requested?.length ? d.requested.join(', ') : 'no range requested', ...(d.signed ? [] : ['asserted by the proposer, unsigned'])].join(' · ')}</p><div class="actions"><button class="btn" type="button" aria-pressed={loaded?.tag === d.tag} onclick={() => acceptDraft({ tag: d.tag, digest: d.digest ?? '' })} disabled={!d.digest}>Accept</button><button class="btn" type="button" data-draftedit={d.tag} aria-pressed={editing?.tag === d.tag} onclick={() => editDraft({ tag: d.tag, digest: d.digest ?? '' })} disabled={!d.digest}>Edit</button></div></div>{/each}</div>
   {:else}<p class="calm">{m.declare?.noDraft || 'No draft waits for this service.'}</p>{/if}
 </Fold>
 <SecSection name={m.name} sbom={null} inferred />
 <AuditSection {...m.aud} ref="service/{m.name}" />
-<Cli s={m.declare?.command || `pacto block plan service --start workload:${m.name}`} mcp={/^pacto block publish /.test(m.declare?.command ?? '') ? 'pacto_block_publish' : 'pacto_block_plan'} />

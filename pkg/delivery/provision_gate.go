@@ -103,7 +103,7 @@ func appendNew(list []string, s string) []string {
 // five gates, the floor and the question.
 func planProvisionOp(in PlanInput, p *Plan) {
 	plan := PlanProvision(ProvisionInput{Environment: in.Stage.Environment, Namespace: in.Namespace, Service: in.Stage.Service,
-		From: in.From, To: in.To, Snapshot: in.Snapshot, ReportsUnread: in.ProvisionedWhy, Place: in.Place, Stage: in.Spec.Stage})
+		From: in.From, To: in.To, Snapshot: in.Snapshot, ReportsUnread: in.ProvisionedWhy, Reports: in.Provisioned, Place: in.Place, Stage: in.Spec.Stage})
 	target := provisionTargetGate
 	if sb := in.Spec.Params.Sandbox; sb != nil {
 		for i := range plan.Changes {

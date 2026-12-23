@@ -3,6 +3,16 @@
 # request and prompt bodies and exports to the claim's backend, and an
 # Instrumentation workloads opt into with the annotation
 # instrumentation.opentelemetry.io/inject-<language>. It reads Ready once every collector pod reads Ready.
+#
+# With auth.mode workloadIdentity the collector runs as the ServiceAccount
+# auth.serviceAccount names, which Pacto writes and the stack trusts from
+# its allow list, mounts a projected token of it whose audience is the
+# endpoint's host and sends it as a bearer token on every OTLP export over
+# gRPC, through the bearertokenauth extension. With
+# extensions.otelCollector.caConfigMap the exporter trusts the ca.crt of
+# that ConfigMap in the XR's namespace: a backend behind a private CA. No secret is copied. The
+# collector always sends to the endpoint, the stack's ingest route, even
+# from the stack's own cluster: there is no in-cluster address.
 apiVersion: apiextensions.crossplane.io/v1
 kind: Composition
 metadata:
@@ -26,6 +36,12 @@ spec:
             {{- $ns := $xr.metadata.namespace }}
             {{- $spec := $xr.spec }}
             {{- $observed := default (dict) .observed.resources }}
+            {{- $auth := default (dict) $spec.auth }}
+            {{- $identity := and (eq (toString $auth.mode) "workloadIdentity") $auth.serviceAccount }}
+            {{- /* the audience of the token: the endpoint's host, without its port */}}
+            {{- $audience := first (splitList ":" (urlParse (toString $spec.endpoint)).host) }}
+            {{- /* a backend behind a private CA: the ConfigMap in this namespace whose ca.crt the exporter trusts */}}
+            {{- $ca := dig "extensions" "otelCollector" "caConfigMap" "" $spec }}
             {{- $ready := dict }}
             {{- range $k, $r := $observed }}
             {{- $ok := "False" }}
@@ -50,7 +66,33 @@ spec:
                 gotemplating.fn.crossplane.io/ready: {{ index $ready "collector" | default "False" | quote }}
             spec:
               mode: deployment
+              {{- if $identity }}
+              serviceAccount: {{ $auth.serviceAccount }}
+              {{- end }}
+              {{- if or $identity $ca }}
+              volumes:
+                {{- if $identity }}
+                - name: ingest-token
+                  projected:
+                    sources:
+                      - serviceAccountToken: {path: token, audience: {{ $audience | quote }}, expirationSeconds: 3600}
+                {{- end }}
+                {{- with $ca }}
+                - {name: backend-ca, configMap: {name: {{ . }}, items: [{key: ca.crt, path: ca.crt}]}}
+                {{- end }}
+              volumeMounts:
+                {{- if $identity }}
+                - {name: ingest-token, mountPath: /var/run/secrets/pacto/ingest, readOnly: true}
+                {{- end }}
+                {{- if $ca }}
+                - {name: backend-ca, mountPath: /etc/pacto/backend-ca, readOnly: true}
+                {{- end }}
+              {{- end }}
               config:
+                {{- if $identity }}
+                extensions:
+                  bearertokenauth: {filename: /var/run/secrets/pacto/ingest/token}
+                {{- end }}
                 receivers:
                   otlp:
                     protocols: {grpc: {endpoint: "0.0.0.0:4317"}, http: {endpoint: "0.0.0.0:4318"}}
@@ -63,25 +105,44 @@ spec:
                       - {key: gen_ai.prompt, action: delete}
                       - {key: gen_ai.completion, action: delete}
                 exporters:
-                  {{- if eq $spec.exporter "prometheusRemoteWrite" }}
+                  {{- if $identity }}
+                  otlp:
+                    endpoint: {{ $spec.endpoint | quote }}
+                    auth: {authenticator: bearertokenauth}
+                    {{- if $ca }}
+                    tls: {ca_file: /etc/pacto/backend-ca/ca.crt}
+                    {{- end }}
+                  {{- else if eq $spec.exporter "prometheusRemoteWrite" }}
                   prometheusremotewrite:
                   {{- else }}
                   otlphttp:
                   {{- end }}
+                  {{- if not $identity }}
                     endpoint: {{ $spec.endpoint | quote }}
                     {{- if $spec.headersRef }}
                     headers: {authorization: "${env:EXPORTER_AUTHORIZATION}"}
                     {{- end }}
+                    {{- if $ca }}
+                    tls: {ca_file: /etc/pacto/backend-ca/ca.crt}
+                    {{- end }}
+                  {{- end }}
                 service:
+                  {{- if $identity }}
+                  extensions: [bearertokenauth]
+                  {{- end }}
                   pipelines:
-                    {{- if eq $spec.exporter "prometheusRemoteWrite" }}
+                    {{- if $identity }}
+                    traces: {receivers: [otlp], processors: [attributes/redact, batch], exporters: [otlp]}
+                    metrics: {receivers: [otlp], processors: [batch], exporters: [otlp]}
+                    logs: {receivers: [otlp], processors: [attributes/redact, batch], exporters: [otlp]}
+                    {{- else if eq $spec.exporter "prometheusRemoteWrite" }}
                     metrics: {receivers: [otlp], processors: [batch], exporters: [prometheusremotewrite]}
                     {{- else }}
                     traces: {receivers: [otlp], processors: [attributes/redact, batch], exporters: [otlphttp]}
                     metrics: {receivers: [otlp], processors: [batch], exporters: [otlphttp]}
                     logs: {receivers: [otlp], processors: [attributes/redact, batch], exporters: [otlphttp]}
                     {{- end }}
-              {{- if $spec.headersRef }}
+              {{- if and $spec.headersRef (not $identity) }}
               env:
                 - name: EXPORTER_AUTHORIZATION
                   valueFrom: {secretKeyRef: {name: {{ $spec.headersRef }}, key: authorization}}

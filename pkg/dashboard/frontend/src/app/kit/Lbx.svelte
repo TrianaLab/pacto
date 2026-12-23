@@ -5,8 +5,8 @@
 
 <script lang="ts">
   // lbx(): one listbox for every filter, searchable, single or multi (checkboxes), the same look everywhere.
-  // Single: choosing applies. Multi: Space or click toggles, "Only this" (mouse) picks one, "Select all matching" takes
-  // every visible match, Enter or a click outside applies, Esc closes without applying. Values go to the URL as one
+  // Single: choosing applies. Multi: Space or click toggles, "Only this" (a click, or Enter on the row the keyboard is on, where it shows) picks one, "Select all matching" takes
+  // every visible match, and Enter, Esc or a click outside applies what is ticked: closing never discards a choice (U38). Values go to the URL as one
   // comma-separated parameter; "Everything" clears it.
   import { tick, type Snippet } from 'svelte';
   import { nav } from '../ui.svelte.ts';
@@ -101,7 +101,7 @@
       else if (active && !multi) toggle(active);
       else if (active && multi) { if (active === `${id}-o0`) toggle(active); else go([rows.flatMap((r) => r.opts).find((x) => x.id === active)!.v]); }
       else setOpen(false);
-    } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setOpen(false, false); btn.focus(); }
+    } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setOpen(false); btn.focus({ preventScroll: true }); }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') navKeys = true; else if (e.key.length === 1 && e.key !== ' ') navKeys = false;
   }
   function optClick(e: MouseEvent, oid: string) {

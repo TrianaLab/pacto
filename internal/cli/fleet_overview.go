@@ -11,8 +11,8 @@ import (
 	"github.com/spf13/viper"
 
 	"github.com/trianalab/pacto/v5/internal/app"
-	"github.com/trianalab/pacto/v5/internal/shellquote"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/shellquote"
 	"github.com/trianalab/pacto/v5/pkg/words"
 )
 

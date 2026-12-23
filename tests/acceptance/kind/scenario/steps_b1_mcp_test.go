@@ -175,3 +175,17 @@ func TestMCPListenStops(t *testing.T) {
 		t.Errorf("%q", b)
 	}
 }
+
+// TestRPCBody: a request carries id 1, a notification none, HTML characters
+// stay as they are, and invalid params encode nothing.
+func TestRPCBody(t *testing.T) {
+	if got := rpcBody("tools/call", `{"q":"<a>"}`); got != `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"q":"<a>"}}` {
+		t.Errorf("request %s", got)
+	}
+	if got := rpcBody("notifications/initialized", `{}`); got != `{"jsonrpc":"2.0","method":"notifications/initialized","params":{}}` {
+		t.Errorf("notification %s", got)
+	}
+	if got := rpcBody("x", `{`); got != "" {
+		t.Errorf("invalid %s", got)
+	}
+}

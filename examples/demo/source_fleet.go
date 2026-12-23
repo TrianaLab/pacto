@@ -5,10 +5,12 @@ import (
 	_ "embed"
 	"encoding/json"
 	"maps"
+	"strconv"
 	"time"
 
 	"github.com/trianalab/pacto/v5/examples/story"
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/dashboard"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/detect"
 	"github.com/trianalab/pacto/v5/pkg/evidence"
@@ -56,6 +58,56 @@ var demoDetected []byte
 // demoNow is the clock the fleet snapshot is built against.
 func demoNow() time.Time { return demoClock }
 
+// demoStart is when this browser first opened the demo: boot.js keeps it beside the writes it replays and hands it to
+// the engine (main_wasm.go), demoClock when it keeps none. Every end the demo's own environments declare, the story's
+// records and the seeded Audit log are stamped from it, so a reload never moves an end or a record (cold test 5 B3).
+var demoStart = demoClock
+
+// startOf is the start boot.js kept, Unix milliseconds as text, to the second; def when it kept none.
+func startOf(ms string, def time.Time) time.Time {
+	if n, err := strconv.ParseInt(ms, 10, 64); err == nil && n > 0 {
+		return time.UnixMilli(n).UTC().Truncate(time.Second)
+	}
+	return def
+}
+
+// writeClock is when the write being served was made: boot.js sends that time with a write, and again when it replays
+// the write into a new engine; zero between writes.
+var writeClock time.Time
+
+// writeNow is when the write being served was made, else now. Every stamp a write leaves reads it (its Audit log
+// record, a preview's id and end), so a replayed write leaves the stamps it left the first time (cold test 5 B3, M10).
+func writeNow() time.Time {
+	if !writeClock.IsZero() {
+		return writeClock
+	}
+	return time.Now()
+}
+
+// writeName is the name the operation a replayed write proposes got the first time (boot.js keeps it with the write):
+// the engine's counter stands elsewhere in a new engine, and a link to the record, its decision and the address a
+// person reloads all name it (a submitted restore was "not found" after a reload, cold test 7 B1). Empty between writes.
+var writeName string
+
+// heldAt is the time a write made at ms runs at: a write the Undo window holds (dashboard.Holding) runs once its window
+// ends, so a replay stamps it then, as the tab's own run did, and a backup it starts keeps its name and time after a
+// reload (cold test r16 C7: "-1209" became "-1208"). ms of 0 or less stays now.
+func heldAt(ms int64, held bool) int64 {
+	if held && ms > 0 {
+		return ms + dashboard.HoldWindow.Milliseconds()
+	}
+	return ms
+}
+
+// atWrite runs fn as the write made at ms, Unix milliseconds (0 or less: now). The engine serves one request at a time.
+func atWrite(ms int64, fn func()) {
+	if ms > 0 {
+		writeClock = time.UnixMilli(ms).UTC()
+		defer func() { writeClock = time.Time{} }()
+	}
+	fn()
+}
+
 // prodClusterID is the kube-system UID of the demo's production cluster.
 const prodClusterID = "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
 
@@ -94,12 +146,20 @@ func demoInstallationConfig(cluster string) (func(context.Context) (*fleet.Insta
 // claims are the revisions a visitor claimed external systems with in this
 // tab (source_declare.go): they join the default registry, never published.
 func buildDemoFleet(src, partnersSrc *EmbedSource, claims ...fleet.RawRevision) (*fleet.FleetSnapshot, map[string]*contract.Bundle, error) {
-	return buildDemoFleetWith(src, partnersSrc, nil, claims...)
+	return buildDemoFleetWith(src, partnersSrc, nil, nil, claims...)
 }
 
 // buildDemoFleetWith is buildDemoFleet with what providers reported in the
 // tab since it loaded (ready): the resources a person's request created.
-func buildDemoFleetWith(src, partnersSrc *EmbedSource, ready []fleet.RawProvisioning, claims ...fleet.RawRevision) (*fleet.FleetSnapshot, map[string]*contract.Bundle, error) {
+// addRevisions adds revisions rs to col, each findable by its resolved ref.
+func addRevisions(col *fleet.Collection, byRef map[string]*contract.Bundle, rs ...fleet.RawRevision) {
+	for _, r := range rs {
+		col.Revisions = append(col.Revisions, r)
+		byRef[r.ResolvedRef] = r.Bundle
+	}
+}
+
+func buildDemoFleetWith(src, partnersSrc *EmbedSource, ready []fleet.RawProvisioning, runs map[string]string, claims ...fleet.RawRevision) (*fleet.FleetSnapshot, map[string]*contract.Bundle, error) {
 	col := &fleet.Collection{}
 	byRef := map[string]*contract.Bundle{}
 	revisions := func(s *EmbedSource, registry string) []fleet.RawRevision {
@@ -143,22 +203,12 @@ func buildDemoFleetWith(src, partnersSrc *EmbedSource, ready []fleet.RawProvisio
 	// queue-worker, a second golden path, starts its services with readiness checks.
 	// Its 1.1.0 leaves receipt-mailer, created from 1.0.0, behind its golden path.
 	workerPath := demoWorkerPath()
-	for _, r := range []fleet.RawRevision{workerPath, demoWorkerPathNext(), demoBehindService(workerPath)} {
-		col.Revisions = append(col.Revisions, r)
-		byRef[r.ResolvedRef] = r.Bundle
-	}
+	addRevisions(col, byRef, workerPath, demoWorkerPathNext(), demoBehindService(workerPath))
 	// Two environment offerings and checkout-web's preview pr-482 (source_environments.go).
 	envRevs := demoEnvironmentRevisions()
-	for _, r := range envRevs {
-		col.Revisions = append(col.Revisions, r)
-		byRef[r.ResolvedRef] = r.Bundle
-	}
+	addRevisions(col, byRef, envRevs...)
 	vcluster, preview := envRevs[0], envRevs[2]
-	for _, c := range claims {
-		col.Revisions = append(col.Revisions, c)
-		byRef[c.ResolvedRef] = c.Bundle
-	}
-	col.Providers = []fleet.Provider{demoRegistryRow(demoNativeRegistry, col.Revisions)}
+	addRevisions(col, byRef, claims...)
 	// The organization's registry: the teams around the narrative (source_org.go).
 	orgRevs, orgRefs, err := orgRevisions(demoDigest(src, "http-service", "1.0.0"))
 	if err != nil {
@@ -172,6 +222,19 @@ func buildDemoFleetWith(src, partnersSrc *EmbedSource, ready []fleet.RawProvisio
 	if err != nil {
 		return nil, nil, err
 	}
+	// subscriptions, whose database has a backup policy (source_backups.go).
+	backups, backupsTarget := demoBackupsRevision(src, byRef)
+	col.Revisions = append(col.Revisions, backups)
+	byRef[backups.ResolvedRef] = backups.Bundle
+	// team bookings' stack, which the canvas's rooms draw (source_canvas_stacks.go).
+	for _, r := range stackRevisions(src, byRef) {
+		col.Revisions = append(col.Revisions, r)
+		byRef[r.ResolvedRef] = r.Bundle
+	}
+	// the observability stacks and their collectors (source_obs_stacks.go)
+	obs := obsRevisions(byRef)
+	addRevisions(col, byRef, obs...)
+	col.Providers = []fleet.Provider{demoRegistryRow(demoNativeRegistry, col.Revisions)}
 
 	// A second registry, in a second DOMAIN. It publishes its own platform-app-config
 	// — the same NAME as the default domain's, and not the same service — plus the
@@ -203,7 +266,8 @@ func buildDemoFleetWith(src, partnersSrc *EmbedSource, ready []fleet.RawProvisio
 	// The hub cluster, named from its kubeconfig context; with its members every
 	// key is cluster-qualified, and a published 3-part href still names one target.
 	takeover, takenOver := demoTakeover(demoNow())
-	targets, inferred := append(append(demoTargets(src), takeover), orgTargets()...), append(demoInferredServices(), handedOver)
+	targets, inferred := append(append(demoTargets(src), takeover, backupsTarget), orgTargets()...), append(demoInferredServices(), handedOver)
+	deliveredTargets(targets, runs)
 	// The operator's linker linked two growth workloads to published
 	// contracts with no Pacto: they count as workloads the cluster runs.
 	linkedTargets, linkedWorkloads := demoLinked(src, demoNow())
@@ -220,7 +284,7 @@ func buildDemoFleetWith(src, partnersSrc *EmbedSource, ready []fleet.RawProvisio
 		Cluster:      prodCluster,
 		Providers:    []fleet.Provider{crdRow, demoKernelEgressRow()},
 		Targets:      targets,
-		Provisioning: append(append(append(demoProvisioning(src), orgProvisioning()...), demoManagedProvisioning(src), withExpiry(demoAdapterProvisioning(src)), demoPreviewProvisioning(preview, vcluster)), ready...),
+		Provisioning: append(append(append(demoProvisioning(src), orgProvisioning()...), demoManagedProvisioning(src), withExpiry(demoAdapterProvisioning(src)), demoPreviewProvisioning(preview, vcluster)), append(obsProvisioning(obs[2]), ready...)...),
 		Extensions:   demoExtensionRecords(src),
 		Usage:        demoUsage(src),
 		ExternalUses: demoExternalUses(demoNow()),
@@ -317,6 +381,8 @@ func buildDemoFleetWith(src, partnersSrc *EmbedSource, ready []fleet.RawProvisio
 	// (the pending ap-dev), which holds a BREAKING change and is listed nowhere.
 	sources := append([]fleet.Source{fleet.NewMemorySource("local", "local", col), partnerRegistrySource, domainSources[0], domainSources[1], orgSource, cluster, workloads, telemetry, mirror, unavailable, detection, linked, demoMeshSource(prodCluster, demoNow()), catalogSource, demoCodeownersSource(demoNow()), evidence},
 		append(append(traceSources, storySources(src)...), append(append(append(demoMemberSources(), demoMemberLiveSources()...), demoPreviewMember(src, preview, vcluster), demoMemberLinks(), delivery.UnreadClusters(demoClusterJoins())), append(append(demoCostSources(), demoFederationSources()...), scale.sources()...)...)...)...)
+	// the clusters the previews a person started in the tab produced (source_preview.go)
+	sources = append(sources, demoPreviewMembers(ready, claims)...)
 	snap, err := fleet.Build(context.Background(),
 		fleet.BuildOptions{Now: demoNow, FreshnessWindow: 24 * time.Hour, ExternalCatalog: cat, DeclarationSigners: demoHandoverSigners()},
 		sources...)
@@ -379,7 +445,7 @@ func demoTargets(src *EmbedSource) []fleet.RawTarget {
 			ResolvedRef: demoRegistry + "payments-service@" + demoDigest(src, "payments-service", "2.1.3"),
 			Compliance:  fleet.StatusCompliant,
 			Coverage:    cov(5, 5), EvidenceAt: at(fresh), ReconciledAt: at(fresh),
-			Labels:          prod(map[string]string{"app.kubernetes.io/name": "payments-service", "tier": "critical", "app.kubernetes.io/part-of": "billing", fleet.TargetEnvironmentLabel: "production"}),
+			Labels:          prod(map[string]string{"app.kubernetes.io/name": "payments-service", "tier": "critical", "app.kubernetes.io/part-of": "billing", fleet.TargetEnvironmentLabel: story.Prod}),
 			ObservedRuntime: map[string]any{"replicas": 6, "image": demoRegistry + "payments-service@" + demoDigest(src, "payments-service", "2.1.3"), "cpuRequest": "500m", "strategy": "RollingUpdate"}},
 		// The SAME service in a second scope, matched only by a version tag: INFERRED.
 		// One service, two targets, two certainties -- which is why the product keeps
@@ -387,14 +453,14 @@ func demoTargets(src *EmbedSource) []fleet.RawTarget {
 		{Scope: "staging", Kind: "Deployment", Name: "payments-service", Service: "payments-service",
 			ResolvedRef: demoRegistry + "payments-service:2.1.3", Compliance: fleet.StatusCompliant,
 			Coverage: cov(5, 5), EvidenceAt: at(older), ReconciledAt: at(older),
-			Labels:          map[string]string{"env": "staging", "region": "eu-west-1", "app.kubernetes.io/name": "payments-service", fleet.TargetEnvironmentLabel: "staging"},
+			Labels:          map[string]string{"env": story.Test, "region": "eu-west-1", "app.kubernetes.io/name": "payments-service", fleet.TargetEnvironmentLabel: story.Test},
 			ObservedRuntime: map[string]any{"replicas": 1, "image": demoRegistry + "payments-service:2.1.3"}},
 		// production pins the image by digest, so its revision links by exact digest
 		{Scope: "prod", Kind: "Deployment", Name: "orders-service", Service: "orders-service",
 			Digest:      demoDigest(src, "orders-service", "1.2.0"),
 			ResolvedRef: demoRegistry + "orders-service@" + demoDigest(src, "orders-service", "1.2.0"), Compliance: fleet.StatusNonCompliant,
 			Coverage: cov(4, 5), EvidenceAt: at(fresh), ReconciledAt: at(fresh),
-			Labels:          prod(map[string]string{"app.kubernetes.io/name": "orders-service", "tier": "critical", fleet.TargetEnvironmentLabel: "production"}),
+			Labels:          prod(map[string]string{"app.kubernetes.io/name": "orders-service", "tier": "critical", fleet.TargetEnvironmentLabel: story.Prod}),
 			ObservedRuntime: map[string]any{"replicas": 4, "image": demoRegistry + "orders-service@" + demoDigest(src, "orders-service", "1.2.0")},
 			// Three severities on one target: the severity distribution is a real
 			// distribution, and the findings table has something to sort.
@@ -409,7 +475,7 @@ func demoTargets(src *EmbedSource) []fleet.RawTarget {
 		{Scope: "staging", Kind: "Deployment", Name: "orders-service", Service: "orders-service",
 			ResolvedRef: demoRegistry + "orders-service:1.2.0", Compliance: fleet.StatusNonCompliant,
 			Coverage: cov(5, 5), EvidenceAt: at(older), ReconciledAt: at(older),
-			Labels: map[string]string{"env": "staging", "region": "eu-west-1", "app.kubernetes.io/name": "orders-service", fleet.TargetEnvironmentLabel: "staging"},
+			Labels: map[string]string{"env": story.Test, "region": "eu-west-1", "app.kubernetes.io/name": "orders-service", fleet.TargetEnvironmentLabel: story.Test},
 			Findings: []finding.Finding{
 				{Code: finding.CodeInterfaceAbsent, Severity: finding.SeverityError, Category: finding.CategoryRuntimeDrift, Subject: finding.SubjectRef{Kind: "interface", Name: "http"}, Message: "nothing listens on the declared http interface",
 					EvidenceRefs: []finding.EvidenceRef{{Source: "k8s", ObservedAt: older.Format(time.RFC3339), Collector: "k8s-observer+ebpf", DetectedAt: older.Format(time.RFC3339)}}},
@@ -421,7 +487,7 @@ func demoTargets(src *EmbedSource) []fleet.RawTarget {
 		{Scope: "staging-eu", Kind: "Deployment", Name: "orders-service", Service: "orders-service",
 			ResolvedRef: demoRegistry + "orders-service:1.1.0", Compliance: fleet.StatusUnknown,
 			Coverage: cov(2, 5), EvidenceAt: at(older), ReconciledAt: at(older),
-			Labels: map[string]string{"env": "staging", "region": "eu-west-1", "app.kubernetes.io/name": "orders-service", fleet.TargetEnvironmentLabel: "staging"}},
+			Labels: map[string]string{"env": story.Test, "region": "eu-west-1", "app.kubernetes.io/name": "orders-service", fleet.TargetEnvironmentLabel: story.Test}},
 		{Scope: "prod", Kind: "Deployment", Name: "auth-service", Service: "auth-service", Compliance: fleet.StatusUnknown,
 			Coverage: cov(1, 5), EvidenceAt: at(fresh), ReconciledAt: at(fresh),
 			Labels:          prod(map[string]string{"app.kubernetes.io/name": "auth-service"}),
@@ -531,10 +597,11 @@ func demoTargets(src *EmbedSource) []fleet.RawTarget {
 			Findings: []finding.Finding{
 				{Code: finding.CodeDependencyUndeclared, Severity: finding.SeverityWarning, Category: finding.CategoryRuntimeDrift, Subject: finding.SubjectRef{Kind: "dependency", Name: "wal-archive"}, Message: "observed calling wal-archive, which the contract does not declare"},
 			}},
-		// 17.1.0, which implements the catalog's postgresql interface, rolls
+		// 17.2.0, which implements the catalog's postgresql interface 1.1.0
+		// (a backup and, on cloudnativepg, a certificate attach to it), rolls
 		// out in test first, on the adapter its producers.yaml binds there.
 		{Scope: "test", Kind: "StatefulSet", Name: "postgresql", Service: "postgresql", Compliance: fleet.StatusCompliant,
-			ResolvedRef: demoRegistry + "postgresql:17.1.0", Coverage: cov(2, 2), EvidenceAt: at(fresh), ReconciledAt: at(fresh),
+			ResolvedRef: demoRegistry + "postgresql:17.2.0", Coverage: cov(2, 2), EvidenceAt: at(fresh), ReconciledAt: at(fresh),
 			Labels: map[string]string{"app.kubernetes.io/name": "postgresql", fleet.TargetEnvironmentLabel: "test"}},
 		{Scope: "prod", Kind: "StatefulSet", Name: "postgresql-ha", Service: "postgresql-ha", Compliance: fleet.StatusCompliant,
 			ResolvedRef: demoRegistry + "postgresql-ha:1.0.0", Coverage: cov(2, 2), EvidenceAt: at(fresh), ReconciledAt: at(fresh),
@@ -781,4 +848,15 @@ func demoDomainRegistries(byRef map[string]*contract.Bundle) ([2]fleet.Source, e
 		fleet.NewMemorySource("story-registry", "oci", &fleet.Collection{Revisions: storyRevs}),
 		fleet.NewMemorySource("catalog-registry", "oci", &fleet.Collection{Revisions: catalogRevs}),
 	}, nil
+}
+
+// deliveredTargets points each target of a service in an environment runs
+// names ("<environment>/<service>") at the revision the Stage delivered
+// there: the workloads run what the promoter moved them to.
+func deliveredTargets(targets []fleet.RawTarget, runs map[string]string) {
+	for i, t := range targets {
+		if ref, ok := runs[t.Labels[fleet.TargetEnvironmentLabel]+"/"+t.Service]; ok {
+			targets[i].ResolvedRef, targets[i].Digest = ref, ""
+		}
+	}
 }

@@ -1,0 +1,85 @@
+// The refusal renderer (flow audit B6), apart from data/errors.ts so its table stays out of the first load: every caller
+// that runs at boot imports it when a refusal arrives.
+import { NO_ANSWER } from './errors.ts';
+
+// refusalSaid turns any refusal into one plain cause and one next step, never its code: kit/Refusal.svelte draws it and
+// every write path (plans, publishes, connects, gates) uses it. The code stays on the element (data-code) for tools.
+// A code this table does not name reads by its message with every code-like word taken out, then by its family.
+export type Next = { text: string; href?: string; cli?: string };
+export type Said = { cause: string; next: Next };
+// allowed: the values the refused input may take (the allowed hosts, the accepted versions), named in plain words when the
+// refusal carries them (unified audit round 1, U17, RC16: a refusal names what is allowed, never only a config key)
+export type RefusalLike = { code?: string; message?: string; cli?: string; subject?: string; closest?: string; path?: string; allowed?: string[] };
+const svcOf = (subject?: string) => (subject?.startsWith('service:') ? subject.slice(8) : '');
+const svcHref = (r: RefusalLike, tail = '') => (svcOf(r.subject) ? `#/services/${encodeURIComponent(svcOf(r.subject))}${tail}` : '');
+const CONNECT: Next = { text: 'Connect a registry', href: '#/sources/connect?step=1' };
+const SECURITY: Next = { text: 'Open the vulnerabilities', href: '#/?show=all&lens=security' };
+// [code or pattern, cause, next]: the cause in plain words; next may read the refusal (its subject, its closest value)
+const WORDS: [RegExp, string, (r: RefusalLike) => Next][] = [
+  [/^NoRegistry$/, 'This dashboard has no registry to publish to.', () => CONNECT],
+  [/^no-record-store$|^NoRecordStore$/, 'Pacto has no place to keep the records this change needs.', () => CONNECT],
+  [/^RegistryUnreadable$/, 'Pacto could not read the registry.', () => ({ text: 'Check the data sources', href: '#/sources' })],
+  [/^ParameterRequired$/, 'A required field is empty.', (r) => ({ text: r.path ? `Fill in ${words(r.path.split('.').pop()!)}` : 'Fill in the fields marked as required' })],
+  [/^HostNotAllowed$/, 'This host is not on the list of hosts Pacto may connect to.', () => ({ text: 'Use an allowed host, or ask a person on team platform to add this one to the allowed hosts in Settings', href: '#/settings?q=allowed%20hosts' })],
+  [/^NameTaken$|^AlreadyExists$/, 'Something already has this name.', (r) => ({ text: r.closest ? `Try ${r.closest}` : 'Choose another name' })],
+  [/^TemplateNotFound$/, 'The golden path names a template Pacto cannot find.', () => ({ text: 'Open the golden paths in Build', href: '#/build/offer' })],
+  [/^AdapterNotConformant$/, 'The adapter does not provide everything its interface asks for.', () => ({ text: 'Open the adapters in Build', href: '#/build/offer' })],
+  [/^READINESS_BELOW_MINIMUM$|^ReadinessBelowMinimum$/, 'The service is less ready than this step asks for.', (r) => ({ text: 'See what lowers its readiness', href: svcHref(r) || '#/' })],
+  [/^SUCCESSOR_OUT_OF_RANGE$|^SuccessorOutOfRange$/, 'The new version is outside the range its callers accept.', (r) => ({ text: 'See who it breaks', href: svcHref(r, '/changes') || '#/' })],
+  [/^INTERFACE_|^Interface[A-Z]/, 'The interface changed in a way its callers do not accept.', (r) => ({ text: 'See who it breaks', href: svcHref(r, '/changes') || '#/' })],
+  [/^BlockPublisherNotTrusted$/, 'Pacto does not trust the publisher of this block yet.', () => ({ text: 'Add a trusted publisher in Settings (a person approves it), then plan again', href: '#/settings?q=publishers' })],
+  [/^ScanTooOld$/, 'The last vulnerability scan is too old to rely on.', () => ({ text: 'Scan again from CI', cli: 'pacto ci scan' })],
+  [/^Vulnerab|^Cve|^Advisory/, 'A known vulnerability stops this version.', () => SECURITY],
+  [/^ErrorBudgetLow$/, 'The error budget is below the minimum this step asks for.', () => ({ text: 'A person may still approve it: open the decisions', href: '#/delivery' })],
+  [/^(NonCompliant|NotCompliant)$/, 'What runs does not match its contract.', (r) => ({ text: 'See what differs', href: svcHref(r) || '#/' })],
+  [/^PlanStale$/, 'The plan changed after you reviewed it.', () => ({ text: 'Review the new plan, then confirm again' })],
+  [/^IntentRequired$/, 'This change needs a reviewed plan first.', () => ({ text: 'Review the plan, then confirm' })],
+  [/^(FreshLoginRequired|FreshSignInRequired|SignInRequired|Unauthenticated)$/, 'This step needs you to sign in again.', () => ({ text: 'Sign in again, then retry' })],
+  [/^(NotYourTeam|Forbidden|NotAllowed|ViewOnly)$/, 'Your role may not do this here.', (r) => ({ text: 'Ask the owning team', href: svcHref(r) || '#/' })],
+  [/NotFound$/, 'Pacto cannot find what this names.', () => ({ text: 'Check the name, or search for it', href: '#/' })],
+  // V24: a switch the installation has off (NotPermitted … (delivery.breakGlass.enabled)) names the setting in words and
+  // where it is turned on, never the key
+  [/^(NotPermitted|FeatureDisabled|Disabled)$/, 'This is turned off for this installation.', (r) => { const k = configKey(r.message ?? ''); return { text: k ? `A person on team platform turns on ${settingLabel(k)} in Settings` : 'Ask a person on team platform', href: k ? `#/settings?q=${encodeURIComponent(settingLabel(k))}` : '#/settings' }; }],
+];
+// the configuration key a message names (delivery.breakGlass.enabled), and the setting label it has in Settings
+const configKey = (m: string) => m.match(/\b[a-z][a-zA-Z0-9]*(?:\.[a-z][a-zA-Z0-9]*)+\b/g)?.find((k) => /[A-Z]/.test(k)) ?? '';
+// ponytail: the settings people meet in a refusal; any other key reads in words
+const SETTING_LABEL: Record<string, string> = { 'delivery.breakGlass.enabled': 'Emergency access', 'delivery.breakGlass.windowMinutes': 'Emergency access window' };
+const settingLabel = (k: string) => SETTING_LABEL[k] ?? words(k.split('.').filter((x) => x !== 'enabled').pop() ?? k);
+// a failure that is no refusal (the network, a 5xx): one sentence, never the transport's own words
+const NO_REFUSAL = /^(CallFailed|Unknown|\d+)$/;
+// a key or code in words: minScore reads "min score", ParameterRequired reads "parameter required"
+export const words = (k: string) => k.replace(/[_-]+/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().trim();
+// clean: a server message with its codes taken out and its keys in words (minScore reads "min score"); brand names that
+// look like a code (GitHub) stay
+const BRAND = new Set(['GitHub', 'GitLab', 'JavaScript', 'TypeScript', 'PagerDuty', 'OpenTelemetry']);
+// a dotted configuration key (sources.allowedHosts, delivery.breakGlass.enabled: a part in camel case, so a host such as
+// argocd.internal stays) reads as its last part in words
+const CONFIG_KEY = /\b(?:the installation's )?[a-z][a-zA-Z0-9]*(?:\.[a-z][a-zA-Z0-9]*)+\b/g;
+const clean = (m: string, code: string) => m
+  .split(code || '\u0000').join('')
+  .replace(CONFIG_KEY, (k) => { if (!/[A-Z]/.test(k)) return k; const key = k.replace(/^the installation's /, ''); return SETTING_LABEL[key] ? `the ${SETTING_LABEL[key]} setting` : `the ${words(key.split('.').filter((x) => x !== 'enabled').pop()!)} list`; })
+  .replace(/\(\s*(the [^()]+ setting)\s*\)/g, '($1)')
+  .replace(/\b[A-Z][A-Z0-9]*_[A-Z0-9_]*[A-Z0-9]\b:?/g, '')
+  .replace(/\b[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]+)+\b:?/g, (w) => (BRAND.has(w.replace(/:$/, '')) ? w : ''))
+  .replace(/\b[a-z][a-z0-9]*[A-Z][A-Za-z0-9]*\b/g, words)
+  .replace(/^\s*[:\-–]\s*/, '').replace(/\s+([.,;:])/g, '$1').replace(/\s{2,}/g, ' ');
+// a sentence that starts with a name (a host, a service: argo.internal, payments-api) keeps its case
+const sentence = (s: string) => { const t = s.trim(); return t ? (/^\S*[.\-/:]\S/.test(t) ? t[0] : t[0].toUpperCase()) + t.slice(1) + (/[.!?]$/.test(t) ? '' : '.') : ''; };
+export function refusalSaid(r: RefusalLike): Said {
+  const code = r.code ?? '';
+  const hit = WORDS.find(([re]) => re.test(code));
+  const msg = sentence(clean(r.message ?? '', code));
+  if (!hit && (!code || NO_REFUSAL.test(code)) && (!msg || /^(TypeError: )?(Failed to fetch|NetworkError|Load failed)/i.test(r.message ?? ''))) return { cause: NO_ANSWER + '.', next: { text: 'Try again in a moment' } };
+  const cause = hit?.[1] ?? (msg || (code ? sentence(words(code)) : NO_ANSWER + '.'));
+  // a code the table does not name: its own command when it names one, else correct it and try again
+  // V24 RC22: the next step is one a person takes here; a command the refusal names stays behind Code (kit/Refusal)
+  const next = hit?.[2](r) ?? { text: 'Correct it and try again', ...(r.cli ? { cli: r.cli } : {}) };
+  // the server's own message adds the detail a cause from the table leaves out (which host, which field), once
+  const detail = hit && msg && msg.toLowerCase() !== cause.toLowerCase() && /[a-z]{3}/.test(msg) ? ` ${msg}` : '';
+  const allowed = r.allowed?.length ? ` Allowed: ${r.allowed.length > 1 ? `${r.allowed.slice(0, -1).join(', ')} and ${r.allowed.at(-1)}` : r.allowed[0]}.` : '';
+  return { cause: cause + detail + allowed, next: r.cli && !next.cli && !next.href ? { ...next, cli: r.cli } : next };
+}
+// refusalLine: the same as one line of text, for a toast or a dialog line that cannot hold a link
+// (V24 RC22: a line holds no command; the command stays behind the dialog's Code)
+export const refusalLine = (r: RefusalLike) => { const s = refusalSaid(r); return `${s.cause} ${s.next.text}.`.replace(/\.\.$/, '.'); };

@@ -9,17 +9,24 @@ import { installActing } from './kit/acting.ts';
 import { installPost } from './kit/post.ts';
 import { installOvm } from './kit/ovm.ts';
 import { installZoom } from './kit/zoom.ts';
-import { nav } from './ui.svelte.ts';
+import { nav, toast } from './ui.svelte.ts';
+import { installChunkLoad } from './kit/chunkLoad.ts';
+import { UPDATED_TEXT, DROPPED_TEXT } from './data/errors.ts';
 import { loadFrame } from './data/frame.svelte.ts';
 import { startLive } from './data/live.svelte.ts';
-import { installPalette, installAccept } from './data/api/home.ts';
 import { installDrafts } from './data/api/drafts.ts';
 import { takeSignInLink } from '../lib/signInLink.ts';
+import { trackParams } from './data/urlParams.ts';
+// every read of an address parameter is recorded from the first one on, so a page can say which it ignored (U26)
+trackParams();
 
 // a sign-in link from the chart's NOTES (#token=) leaves the address before the router reads it
 takeSignInLink();
 // a bare address is Home; replaceState fires no hashchange, so the address state the router reads is told too
 if (!location.hash) { history.replaceState(null, '', '#/'); nav.hash = location.hash; }
+// a chunk a redeploy replaced reloads the page once, then says Pacto was updated (never the browser's raw text); a
+// dropped connection says so and keeps the page
+installChunkLoad(() => toast(UPDATED_TEXT, { act: ['Reload', () => location.reload()] }), () => toast(DROPPED_TEXT, 6000));
 // the frame's figures first: the session's teams decide what a scoped page shows (scopeReady)
 void loadFrame();
 mount(Root, { target: document.body });
@@ -29,8 +36,11 @@ mount(GlossTip, { target: document.body });
 installSelection();
 // data-act buttons confirm with the server's plan; the page post-processors run after every change of the page
 installActing();
-// every data-act handler once, at boot: a button works the same on every page, whichever chunk drew it
-installAccept();
+// every data-act handler once, at boot: a button works the same on every page, whichever chunk drew it. Accept range
+// and the palette's fleet search come with Home's data layer, loaded on its own so the first load stays in budget
+// (Accept puts itself in front of the other planners whenever it lands)
+const homeData = import('./data/api/home.ts');
+void homeData.then((h) => h.installAccept());
 installDrafts();
 installPost();
 installOvm();
@@ -39,7 +49,7 @@ void import('./hooks.ts').then((m) => m.installHooks());
 // a zoom opens on screen and closing it brings the reader back to the item that opened it
 installZoom();
 // the palette searches the fleet as you type
-installPalette();
+void homeData.then((h) => h.installPalette());
 startLive();
 // a tab or link the page redraws after you follow it keeps the focus (the new page draws the same link again)
 // and closing a panel the address opened (a drawer, ?do=) hands focus back to the link that opens it

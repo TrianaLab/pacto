@@ -129,6 +129,9 @@ type Template struct {
 	// Skeleton is the skeleton id (--language) the caller picked among the
 	// path's skeletons, set to the one picked.
 	Skeleton string
+	// Without are the offerings the path requests that the created service
+	// leaves out (--without), each named as the path bundles it.
+	Without []string
 }
 
 // Inferred is a service this one was seen calling at runtime.
@@ -400,6 +403,9 @@ type planner struct {
 	stages          []validation.Stage   // what validating a contract created from a golden path found
 	pubDerived      bool
 	deliveryPlanned bool
+	// leftOut are the configurations Template.Without removed, and
+	// envFiles the environment files their values are dropped from.
+	leftOut, envFiles []string
 }
 
 // file plans path: Add when it is not there, else Keep. A path already

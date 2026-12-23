@@ -2,7 +2,7 @@
 // each check drives a flow to its end state, compares the same fact in two places or reads the demo's data through the
 // API, and names the DEFECTS.md row of the finding it catches. Titled per use case so gate.mjs counts them.
 import { type Page } from '@playwright/test';
-import { test, expect, open, view, api, settled, title, act as actIn } from './lib';
+import { test, expect, open, view, api, settled, title, act as actIn, publishes, signInAgain } from './lib';
 
 const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
 const btn = (page: Page, name: string | RegExp) => view(page).getByRole('button', { name }).or(view(page).getByRole('link', { name })).first();
@@ -39,7 +39,8 @@ test.describe('UC-AGENT', () => {
       await agentsPanel(page);
       const d = dialog(page);
       await expect(d).toBeVisible();
-      if (!/pacto_[a-z_]+/.test(await d.innerText())) missing.push(h);
+      // the panel lists the server's tools once /api/agent-tools answers
+      if (!(await d.getByText(/pacto_[a-z_]+/).first().waitFor({ timeout: 10_000 }).then(() => true, () => false))) missing.push(h);
       await page.keyboard.press('Escape');
     }
     expect(missing, 'pages whose Agents panel names no pacto_* tool').toEqual([]);
@@ -82,11 +83,16 @@ test.describe('UC-HOME', () => {
     await open(page, '#/');
     test.info().annotations.push({ type: 'allow-console', description: 'ERR_CONNECTION_RESET|Failed to fetch dynamically imported module|Importing a module script failed' }, { type: 'allow-lint', description: 'lint:not-on-dashboard$' });
     // every lazily loaded view chunk now fails, as an interrupted connection does
-    await page.route(/\/assets\/.*\.js(\?.*)?$/, (r) => r.abort('connectionreset'));
+    // the view's chunk cannot be reached (an interrupted connection): one plain sentence with Try again, never the browser's
+    // raw text (the one chunk rule, kit/chunkLoad.ts)
+    await page.route(/\/assets\/delivery-[^/]+\.js(\?.*)?$/, (r) => r.abort('connectionreset'));
     await page.evaluate(() => { location.hash = '#/delivery/published'; });
-    await page.waitForTimeout(2500);
-    await expect(page.locator('#app'), 'the page says it could not load').toContainText(/could not load|did not load|failed to load|try again/i, { timeout: 3000 });
-    await expect(page.getByRole('button', { name: /retry|try again|reload/i }).first(), 'with a retry').toBeVisible({ timeout: 2000 });
+    // round 2 V33: a chunk the connection cannot reach is the connection, never 'Pacto was updated' (only a chunk the server
+    // no longer has is an update), with one Try again
+    await expect(page.locator('#app'), 'the page says it could not load, with its real cause').toContainText(/the connection dropped|did not load: its file did not arrive/, { timeout: 60_000 });
+    await expect(page.locator('#app')).not.toContainText('Pacto was updated');
+    await expect(page.locator('body')).not.toContainText(/dynamically imported module|Importing a module script failed/);
+    await expect(page.getByRole('button', { name: 'Try again' }).first(), 'with a retry').toBeVisible({ timeout: 2000 });
   });
   test('[UC-HOME] edge: a domain from search filters the map (home-06)', async ({ page }) => {
     await open(page, '#/');
@@ -94,7 +100,8 @@ test.describe('UC-HOME', () => {
     const stats = async () => { const s = view(page).locator('.map-stats, .stats, [data-live="stats"]').first(); return ((await s.count()) ? await s.innerText().catch(() => '') : '') + page.url(); };
     const before = await stats();
     await page.keyboard.press('Control+k');
-    await page.locator('#sq').fill('payments'); // typed into the palette's field, never into a page still opening it
+    // the palette's field takes the words once it is open: keys typed before it opens reach the page
+    await page.locator('#sq').fill('payments');
     const dom = page.locator('#search [role=option]').filter({ hasText: /domain/i }).first();
     await dom.click({ timeout: 10000 }); // the search reads the fleet before it lists a domain
     await settled(page);
@@ -106,22 +113,31 @@ test.describe('UC-HOME', () => {
 // ---- writes driven to their signed end (the demo signs in as a person, boot.js) ----
 test.describe('UC-DECLARE', () => {
   test('[UC-DECLARE] happy: save a draft, accept it and declare signed (contracts-07, contracts-08, contracts-09)', async ({ page }) => {
-    await open(page, '#/services/legacy-billing?declare=1&drafts=1');
+    await open(page, '#/services/legacy-billing?drafts=1');
     const waiting = async () => num(await view(page).locator('summary').filter({ hasText: /^Drafts/ }).first().innerText().catch(() => ''));
     const n0 = await waiting();
-    // the one Declare dialog (M15l services P3): it plans as it opens; Save draft leaves it for a person who may update it
+    // the declaration's entry is Build a service (D3): here Edit on a draft opens the one Declare dialog (M15l services
+    // P3); it plans as it opens, and Save draft saves the change as a new draft that supersedes the edited one
     const d = page.getByRole('dialog');
+    const edit = view(page).locator('[data-draftedit]').first();
+    const edited = await edit.getAttribute('data-draftedit', { timeout: 3000 });
+    await edit.click({ timeout: 3000 });
     await view(page).locator('[data-declare-fold] [data-declare]').click({ timeout: 3000 });
     await d.locator('[data-declare-save]').click({ timeout: 8000 });
-    await expect(d.getByRole('status'), 'Save draft says what it saved').toContainText(/Saved draft-\d+/, { timeout: 5000 });
+    const status = d.getByRole('status');
+    await expect(status, 'Save draft says what it saved').toContainText(/Saved draft-\d+.*now withdrawn/, { timeout: 5000 });
+    const saved = (await status.innerText()).match(/Saved (draft-\d+)/)![1];
     await d.locator('[data-dclose]').click();
-    // the demo keeps its writes in the page: the view redraws with the new draft, no reload
-    await expect.poll(waiting, { message: 'the Drafts count goes up', timeout: 5000 }).toBe(n0 + 1);
+    // the demo keeps its writes in the page: the view redraws with the new draft in place of the edited one, no reload.
+    // The count is the same before and after, so wait for the edited draft to leave: an Accept on it before the redraw
+    // asks for a draft Pacto just withdrew
+    await expect(view(page).locator(`[data-draftedit="${edited}"]`), 'the edited draft is withdrawn').toHaveCount(0, { timeout: 5000 });
+    await expect.poll(waiting, { message: 'the Drafts count holds', timeout: 5000 }).toBe(n0);
     // Accept on a draft opens the same dialog with that draft's plan; Declare then signs it
-    await view(page).getByRole('button', { name: 'Accept' }).first().click({ timeout: 3000 });
+    const card = view(page).locator('.dcard').filter({ has: page.getByRole('heading', { name: saved, exact: true }) });
+    await card.getByRole('button', { name: 'Accept', exact: true }).click({ timeout: 3000 });
     await d.getByRole('button', { name: /Declare and sign/ }).click({ timeout: 8000 });
-    const s = page.locator('#pacto-signin');
-    if (await s.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) await s.getByRole('button', { name: /^Sign in again/ }).click();
+    await signInAgain(page);
     await expect(page.locator('body'), 'Declare publishes signed').toContainText(/signed by you/, { timeout: 8000 });
   });
 });
@@ -129,51 +145,56 @@ test.describe('UC-DECLARE', () => {
 test.describe('UC-OFFER-ACCEPT', () => {
   test('[UC-OFFER-ACCEPT] happy: Accept and sign ends signed (catalog-14)', async ({ page }) => {
     // the one Declare dialog (M15l services P3): the proposed fields, the server's plan, then sign
-    await open(page, '#/build/offer/s3-bucket?accept=1');
+    await open(page, '#/build/offer/s3-bucket?accept=1', { as: 'pat' }); // team platform accepts a found offering (flow audit C1)
     const d = page.getByRole('dialog');
     for (const [l, v] of [[/version/i, '1.0.0'], [/owner/i, 'payments']] as const) { const f = d.getByLabel(l).first(); if (await f.count()) await f.fill(v); }
     await d.locator('[data-declare-plan]').click({ timeout: 3000 });
     await d.getByRole('button', { name: /Declare and sign/ }).click({ timeout: 8000 });
-    const s = page.locator('#pacto-signin');
-    // the signing login opens once the plan answers: wait for it, then sign in again
-    if (await s.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) await s.getByRole('button', { name: /^Sign in again/ }).click();
+    await signInAgain(page);
     await expect(page.locator('body'), 'the acceptance is signed').toContainText(/signed by you/, { timeout: 8000 });
   });
 });
 
 test.describe('UC-GP-CREATE', () => {
-  test('[UC-GP-CREATE] happy: publish from the golden path, the new service downloads its zip and survives a reload (catalog-16, catalog-17)', async ({ page }) => {
+  // D2 (maintainer, 2026-12-17): the golden path's old create address opens Build a service with it picked, so publishing
+  // from it is that builder's Review and publish
+  test('[UC-GP-CREATE] happy: publish from the golden path: its old create address opens Build a service with it picked, and the new service survives a reload', async ({ page }) => {
     await open(page, '#/golden-paths/http-service/create');
-    const fill = async (l: RegExp, v: string) => { const f = view(page).getByLabel(l).first(); if (await f.count()) await f.fill(v); };
-    await fill(/^Name/, 'invoice-runs'); await fill(/^Owner/, 'billing'); await fill(/^Namespace/, 'team-billing');
-    await view(page).getByRole('button', { name: /^Publish/ }).first().click({ timeout: 3000 });
-    const s = page.locator('#pacto-signin');
-    // the signing login opens once the plan answers: wait for it, then sign in again
-    if (await s.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) await s.getByRole('button', { name: /^Sign in again/ }).click();
-    await expect(page, 'the new service has its own page at once').toHaveURL(/#\/services\/invoice-runs/, { timeout: 8000 });
-    await expect(view(page).locator('.ph-verdict')).toHaveText('Created from http-service. Next: push the repository.');
-    const dl = page.waitForEvent('download', { timeout: 5000 });
-    await view(page).getByRole('button', { name: 'Download zip' }).click();
-    await dl;
+    await expect(page, 'the old address is the builder door').toHaveURL(/#\/build\/service/);
+    const side = view(page).locator('.cb-side');
+    await expect(side.locator('[name="svc.name"]')).toBeVisible({ timeout: 30_000 });
+    await side.locator('[name="svc.name"]').fill('invoice-runs'); await side.locator('[name="svc.name"]').press('Tab');
+    const owner = side.locator('[name="svc.owner"]');
+    if (await owner.count() && !(await owner.inputValue())) { await owner.fill('billing'); await owner.press('Tab'); }
+    await view(page).locator('[data-cf-review]').click();
+    const d = page.locator('[data-cf-drawer]');
+    await expect(d.locator('[data-cf-verdict="ok"], [data-cf-verdict="warn"]')).toBeVisible({ timeout: 20_000 });
+    await publishes(page, d.locator('[data-cf-publish]'));
+    await expect(view(page).locator('[data-cf-result="Published"]')).toBeVisible({ timeout: 30_000 });
+    await view(page).locator('[data-cf-home]').click();
+    await expect(page, 'the new service has its own page at once').toHaveURL(/#\/services\/invoice-runs$/, { timeout: 15_000 });
     await page.reload(); await settled(page);
-    await expect(view(page).locator('.ph-verdict'), 'it survives a reload').toHaveText('Created from http-service. Next: push the repository.', { timeout: 5000 });
+    await expect(view(page).locator('h1'), 'it survives a reload').toHaveText('invoice-runs', { timeout: 15_000 });
   });
 });
 
 test.describe('UC-OFFER-REQUEST', () => {
   test('[UC-OFFER-REQUEST] happy: every screen of a request leads to the next, to its end (catalog-01)', async ({ page }) => {
-    await open(page, '#/offerings/postgresql/request?for=payments-service');
+    // Request is the service builder with the offering added (cold test 1, R3)
+    await open(page, '#/offerings/postgresql/request?for=payments-webhooks');
+    await expect(view(page).locator('.cb-room .iso-n[data-name^="postgresql"]')).toBeVisible({ timeout: 30_000 });
     await view(page).locator('[data-cf-review]').click();
-    await expect(view(page).locator('[data-cf-publish]'), 'Review and publish leads to Request').toBeEnabled({ timeout: 15_000 });
-    await view(page).locator('[data-cf-publish]').click();
-    await expect(page, 'and Request to its result').toHaveURL(/#\/offerings\/requests\/payments-service\.postgresql/, { timeout: 15_000 });
+    await expect(page.locator('[data-cf-drawer] [data-cf-publish]'), 'Review and publish leads to Publish').toBeEnabled({ timeout: 15_000 });
+    await publishes(page, page.locator('[data-cf-drawer] [data-cf-publish]'));
+    await view(page).locator('[data-cb-follow-off="postgresql"]').click({ timeout: 30_000 });
+    await expect(page, 'and Publish to its result').toHaveURL(/#\/offerings\/requests\/payments-webhooks\.postgresql/, { timeout: 15_000 });
     await expect(view(page).locator('[data-rq-open]'), 'whose way forward opens the service').toBeVisible();
   });
 });
 
 test.describe('UC-ADD-CLUSTER', () => {
   test('[UC-ADD-CLUSTER] happy: approving a found cluster ends joined (catalog-31)', async ({ page }) => {
-    await open(page, '#/sources/add-cluster?how=found&cl=ap-dev&js=4');
+    await open(page, '#/sources/add-cluster?how=found&cl=ap-dev&js=4', { as: 'pat' }); // team platform approves members (flow audit C1)
     // Approve opens the member in Data sources, where its one lifecycle signs the approval (#600 M15l)
     await view(page).getByRole('link', { name: 'Approve', exact: true }).click({ timeout: 8000 });
     await settled(page);
@@ -201,7 +222,9 @@ test.describe('UC-CONNECT-SOURCE', () => {
     const f = view(page).getByRole('textbox').filter({ visible: true }).first();
     await f.fill('https://evil.example.org', { timeout: 3000 });
     await f.blur();
-    await expect(view(page), 'the field says why it is refused').toContainText(/HostNotAllowed|ParameterOutOfRange/, { timeout: 4000 });
+    // the field says why in words and keeps its refusal code in data-code (refusals in words)
+    await expect(view(page).locator('#src-ep-e'), 'the field says why it is refused').toHaveAttribute('data-code', /^(HostNotAllowed|ParameterOutOfRange)$/, { timeout: 4000 });
+    await expect(view(page).locator('#src-ep-e')).not.toBeEmpty();
   });
 });
 
@@ -221,12 +244,15 @@ test.describe('UC-APPROVE', () => {
   test('[UC-APPROVE] happy: the approve dialog names the change, its impact, consumers and signer (home-03, delivery-12)', async ({ page }) => {
     // the first change in To decide that a person approves
     await open(page, '#/delivery');
-    await view(page).getByRole('button', { name: /^Approve/ }).first().click({ timeout: 8000 });
+    await view(page).locator('#todo-rail [data-mq-review]').first().click({ timeout: 8000 }); // its decision page (flow audit C2)
+    await view(page).locator('.ph [data-act^="approve:"]').click({ timeout: 8000 });
     const d = dialog(page);
     await expect(d).toBeVisible();
     const t = (await d.locator('h2, h3, header').first().innerText()).trim();
     expect(t, 'the dialog title is words, not a raw id').not.toMatch(/^[a-z-]+:[a-z0-9-]+/);
     for (const s of ['Impact', 'Consumers', 'Signer']) await expect(d, `the dialog has a ${s} row`).toContainText(s, { timeout: 1000 });
+    // cold test 8 C2: the dialog names the environment the change enters, never the Stage's object name
+    await expect(d.locator('.dlg-facts dt', { hasText: /^Environment$/ }), 'the dialog has an Environment row').toBeVisible();
   });
 });
 
@@ -293,11 +319,12 @@ test.describe('UC-OWNERS', () => {
     await open(page, '#/teams/payments');
     const rail = view(page).locator('#todo-rail[data-todo-rail="payments"]');
     await expect(rail).toBeVisible({ timeout: 20_000 });
-    await expect(rail.locator('#mq-decide ~ ol .mq-i [data-act]').first(), 'a decision has its act').toBeVisible();
-    await expect(rail.locator('#mq-fix ~ ol .mq-i').first().getByRole('button', { name: 'Fix' })).toBeVisible();
+    await expect(rail.locator('#mq-decide ~ ol .mq-i [data-mq-review]').first(), 'a decision opens its page (flow audit C2)').toBeVisible();
+    // a Fix the dashboard can carry out has its Fix button; one with no contract line to change has only its Why?
+    await expect(rail.locator('#mq-fix ~ ol .mq-i').getByRole('button', { name: 'Fix' }).first()).toBeVisible();
     await expect(rail.getByRole('button', { name: /^Show (\d+ more|all \d+)$/ }).first()).toBeVisible();
     await expect(view(page).getByRole('button', { name: 'Ask an agent' }).first()).toBeVisible();
-    await expect(view(page).locator('summary', { hasText: 'Problems' }).first()).toHaveText(/\d+ problems?(, \d+ of them in the to do list)?, worst first/);
+    await expect(view(page).locator('summary', { hasText: 'Problems' }).first()).toHaveText(/\d+ (of \d+ )?problems?( beyond the to do list)?, worst first/);
     await expect(view(page).locator('#ladder [data-l="1"]'), 'the drawing beside the rail opens at Services').toHaveAttribute('aria-current', 'step');
   });
 });
@@ -313,9 +340,9 @@ test.describe('UC-PUBLISH', () => {
 // ---- lifecycle dialogs have their confirm button ----
 test.describe('UC-SERVICE-LIFECYCLE', () => {
   for (const [at, act, confirm] of [
-    ['#/services/payments-service', /^Deprecate service/, /^Deprecate/],
-    // Remove request's confirm says the same words as its menu item (M15l services P18)
-    ['#/services/payments-service', /^Remove request/, /^Remove request/],
+    // a removal steps through Check, Confirm, Sign and Done: its first button confirms in the menu item's words (M15l services P18)
+    ['#/services/payments-service', /^Deprecate service/, /^Confirm: deprecate/],
+    ['#/services/payments-service', /^Remove request/, /^Confirm: remove request/],
   ] as const) {
     test(`[UC-SERVICE-LIFECYCLE] edge: ${String(act).slice(2, 22)} opens a dialog with its confirm button (contracts-16, contracts-17)`, async ({ page }) => {
       await open(page, at);
@@ -330,7 +357,7 @@ test.describe('UC-OFFER-AUTHOR', () => {
   test('[UC-OFFER-AUTHOR] edge: Retire offering opens a confirm that can retire (catalog-13)', async ({ page }) => {
     await open(page, '#/build/offer/postgresql', { as: 'pat' });
     await actIn(page, /^Retire offering/);
-    await expect(dialog(page).getByRole('button', { name: /^Retire/ }), 'a Retire button, not Close only').toBeVisible({ timeout: 3000 });
+    await expect(dialog(page).getByRole('button', { name: /^Confirm: retire/ }), 'a Retire button, not Close only').toBeVisible({ timeout: 3000 });
   });
   test('[UC-OFFER-AUTHOR] edge: every offering card can be requested or reviewed (catalog-07)', async ({ page }) => {
     await open(page, '#/offerings');
@@ -342,20 +369,28 @@ test.describe('UC-OFFER-AUTHOR', () => {
 
 // ---- the audit's last text, layout and dialog gaps (each red on the demo first) ----
 test.describe('UC-AUTONOMY', () => {
-  test('[UC-AUTONOMY] edge: a raise the plan refuses names the level in words and cannot be asked (delivery-06)', async ({ page }) => {
+  // a step up is offered only where the autonomy read proposes one; where a blocker stands, the chip says it first and
+  // offers no step (round 12: the read was refused, so every chip offered a guessed level)
+  test('[UC-AUTONOMY] edge: a chip says what keeps its Stage from the next level before any step, and a step names the level in words (delivery-06)', async ({ page }) => {
     await open(page, '#/delivery?show=all');
     const chips = view(page).locator('[data-tok]');
-    let found = false;
-    for (let i = 0; i < await chips.count() && !found; i++) {
+    let stops = false, raised = false;
+    for (let i = 0; i < await chips.count() && !(stops && raised); i++) {
       await chips.nth(i).click();
-      const raise = dialog(page).locator('button[data-act^="raise:"]');
-      if (await raise.count()) { await raise.first().click(); found = true; } else await page.keyboard.press('Escape');
+      const d = dialog(page), raise = d.locator('button[data-act^="raise:"]');
+      if (await d.locator('[data-step-stops]').count()) {
+        stops = true;
+        await expect(raise, 'no step while a blocker stands').toHaveCount(0);
+        await expect(d.locator('[data-step-stops]'), 'each blocker in words, never its kind').not.toContainText(/needs-verified|no-record-store|needs-cleared-breaking|unlabelled-apply-ref/);
+      } else if (!raised && await raise.count()) {
+        raised = true;
+        await raise.first().click();
+        await expect(d.locator('h2, h3').first(), 'the title names the level in words').not.toContainText(/auto-nonbreaking|autonomous|observe|advise/);
+        if (/refused/i.test(await d.innerText())) await expect(d.getByRole('button', { name: /^Ask$/ }), 'a refused plan cannot be asked').toBeDisabled({ timeout: 2000 });
+      }
+      await page.keyboard.press('Escape');
     }
-    expect(found, 'a chip offers its next step up').toBe(true);
-    const d = dialog(page);
-    await expect(d).toContainText(/refused/i);
-    await expect(d.locator('h2, h3').first(), 'the title names the level in words').not.toContainText(/auto-nonbreaking|autonomous|observe|advise/);
-    await expect(d.getByRole('button', { name: /^Ask$/ }), 'a refused plan cannot be asked').toBeDisabled({ timeout: 2000 });
+    expect(stops, 'a chip says what blocks its next level').toBe(true);
   });
 });
 
@@ -378,7 +413,7 @@ test.describe('UC-FEED', () => {
 
 test.describe('UC-GP-ACCEPT', () => {
   test('[UC-GP-ACCEPT] edge: an inferred golden path the list shows opens its own page (catalog-19)', async ({ page }) => {
-    await open(page, '#/build/golden-paths');
+    await open(page, '#/build/catalog');
     await expect(view(page)).toContainText('springboot-service');
     await open(page, '#/golden-paths/springboot-service');
     const t = await view(page).innerText();
@@ -431,9 +466,10 @@ test.describe('UC-AGENT', () => {
     const labels: string[] = [];
     for (const href of (await whys()).slice(0, 3)) {
       await open(page, href);
-      const ap = page.locator('.dcause').getByRole('button', { name: /^Agent prompt:/ });
+      const ap = page.locator('.dcause').getByRole('button', { name: 'Ask an agent', exact: true });
       await expect(ap).toBeVisible({ timeout: 10000 });
-      labels.push((await ap.getAttribute('aria-label')) || '');
+      // its name is Ask an agent alone; the item it is for is in its description (cold test 13 M7)
+      labels.push((await ap.getAttribute('title')) || '');
     }
     expect([...new Set(labels.filter((l, i) => labels.indexOf(l) !== i))], 'two prompts with the same label').toEqual([]);
   });
@@ -444,14 +480,16 @@ test.describe('UC-EXPLAIN-CAUSE', () => {
     await open(page, '#/?drill=checks%3Aorders-service%3Aruntime');
     const dr = page.locator('.drill');
     await expect(dr.locator('.focusd a.fn[href*="df="]').first()).toBeVisible({ timeout: 10000 });
+    // the rows land as the drill reads them: compare once the count and the rows agree, or after 10 s
+    const said = async () => num((await dr.innerText()).match(/(\d+) (?:findings?|conformance checks?) fails?/)?.[1]);
+    const rows = () => dr.locator('.focusd a.fn[href*="df="]').count();
+    await expect.poll(async () => (await said()) === (await rows()), { timeout: 10_000 }).toBe(true).catch(() => {});
     const t = await dr.innerText();
-    const said = num(t.match(/(\d+) (?:findings?|conformance checks?) fails?/)?.[1]);
-    const rows = await dr.locator('.focusd a.fn[href*="df="]').count();
     // the checks drill: an "Owned by" column beside "Failing checks", each check naming what it observed (the
     // provider an undeclared call reaches is in its line); there is no separate Provider column
     expect(t, 'an Owned by column').toMatch(/\bOwned by\b/);
     expect(t, 'a Failing checks column').toMatch(/\bFailing checks\b/);
-    expect(said, '"N checks fail" counts the rows it lists').toBe(rows);
+    expect(await said(), '"N checks fail" counts the rows it lists').toBe(await rows());
     expect(t, 'a space before the environment').not.toMatch(/ in(?:prod|staging|test)\b/);
   });
 });
@@ -469,18 +507,19 @@ test.describe('UC-HOME', () => {
 
 test.describe('UC-DECLARE', () => {
   test('[UC-DECLARE] edge: the header names each control once and the CLI hint matches its MCP tool (contracts-12)', async ({ page }) => {
-    await open(page, '#/services/legacy-billing?declare=1&drafts=1');
+    await open(page, '#/services/legacy-billing?drafts=1');
     await expect(btn(page, /^Describe it in a contract$/)).toBeVisible();
     expect(await view(page).locator('.ph-actions').count(), 'the page header has its action row').toBeGreaterThan(0);
     const head = await view(page).locator('.ph-actions').first().locator('button:visible, a:visible').allInnerTexts();
     const shown = head.map((t) => t.replace(/\s+/g, ' ').trim()).filter(Boolean);
-    const hints = (await view(page).locator('.agentline').allTextContents()).map((t) => t.replace(/\s+/g, ' ').match(/Agent pacto (\w+) (\w+).*· MCP (pacto_\w+)/)).filter(Boolean) as RegExpMatchArray[];
+    // the command and the tool as written, whatever the Agent label says around them
+    const hints = (await view(page).locator('.agentline').allTextContents()).map((t) => t.replace(/\s+/g, ' ').match(/\bpacto (\w+) (\w+).*· MCP (pacto_\w+)/)).filter(Boolean) as RegExpMatchArray[];
     expect(hints.length).toBeGreaterThan(0);
     expect([...new Set(shown.filter((t, i) => shown.indexOf(t) !== i))], 'two header controls read the same').toEqual([]);
     expect(hints.filter(([, a, b, tool]) => tool !== `pacto_${a}` && !tool.endsWith(`_${b}`)).map((m) => m[0].slice(0, 120)), 'the MCP tool runs what the CLI command runs').toEqual([]);
   });
   test('[UC-DECLARE] edge: the proposal drawing keeps the space after a key (contracts-13)', async ({ page }) => {
-    await open(page, '#/services/legacy-billing?declare=1&drafts=1');
+    await open(page, '#/services/legacy-billing?drafts=1');
     const read = () => view(page).locator('svg text').evaluateAll((ts) => ts.map((t) => t.textContent || ''));
     // the drawing lands once the proposal is read
     await expect.poll(async () => (await read()).some((l) => /dependencies\./.test(l)), { message: 'the proposal drawing names its dependencies' }).toBe(true);
@@ -639,10 +678,15 @@ test.describe('UC-OFFER-AUTHOR', () => {
   test('[UC-OFFER-AUTHOR] edge: a chunk that fails to load on an offering says so and offers a retry (catalog-39)', async ({ page }) => {
     await open(page, '#/');
     test.info().annotations.push({ type: 'allow-console', description: 'ERR_CONNECTION_RESET|Failed to fetch dynamically imported module|Importing a module script failed' }, { type: 'allow-lint', description: 'lint:not-on-dashboard$' });
-    await page.route(/\/assets\/.*\.js(\?.*)?$/, (r) => r.abort('connectionreset'));
+    // the view's chunk cannot be reached (an interrupted connection): one plain sentence with Try again, never the browser's
+    // raw text (the one chunk rule, kit/chunkLoad.ts)
+    await page.route(/\/assets\/offerings-[^/]+\.js(\?.*)?$/, (r) => r.abort('connectionreset'));
     await page.evaluate(() => { location.hash = '#/offerings/postgresql'; });
-    await page.waitForTimeout(2500);
-    await expect(page.locator('#app'), 'the page says it could not load').toContainText(/could not load|did not load|failed to load|try again/i, { timeout: 3000 });
-    await expect(page.getByRole('button', { name: /retry|try again|reload/i }).first(), 'with a retry').toBeVisible({ timeout: 2000 });
+    // round 2 V33: a chunk the connection cannot reach is the connection, never 'Pacto was updated' (only a chunk the server
+    // no longer has is an update), with one Try again
+    await expect(page.locator('#app'), 'the page says it could not load, with its real cause').toContainText(/the connection dropped|did not load: its file did not arrive/, { timeout: 60_000 });
+    await expect(page.locator('#app')).not.toContainText('Pacto was updated');
+    await expect(page.locator('body')).not.toContainText(/dynamically imported module|Importing a module script failed/);
+    await expect(page.getByRole('button', { name: 'Try again' }).first(), 'with a retry').toBeVisible({ timeout: 2000 });
   });
 });

@@ -140,6 +140,17 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: IdentityProviderNotAllowed
+  - name: storage location not allowed
+    kinds: [service, offering]
+    fixture: storage-location
+    input: "storageLocation: archive, not among the installation's allowed storage locations (default, offsite)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: StorageLocationNotAllowed
+    admission: n/a
+    after_apply: n/a
+    kind: StorageLocationNotAllowed
   - name: public route without TLS
     kinds: [service, offering]
     fixture: public-route
@@ -170,6 +181,36 @@ rows:
     mcp: n/a
     check: RoutePortNotAnInterface
     plan: n/a
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: route through an unknown gateway
+    kinds: [service]
+    input: "a route's gateway names a service the registry does not hold, or one that owns no gateway configuration"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: GatewayUnknown
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: attachment not accepted
+    kinds: [service]
+    input: "edit.attach [{attachable: tls, target: cache}] where the certificate interface does not attach to the cache, or the cache's interface and the adapter of one environment have no input marked x-pacto-dependency: certificate"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: AttachmentNotAccepted
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: a connection env name the offering does not give
+    kinds: [service]
+    input: "configurations[].env maps a key the offering's connection Secret does not carry, or a name another key is already read as"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: ConnectionEnvInvalid
     admission: n/a
     after_apply: n/a
     kind: n/a
@@ -1336,6 +1377,28 @@ rows:
     mcp: LiveTestNeedsLocalCredentials
     check: n/a
     plan: n/a
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: use not allowed
+    kinds: [service]
+    fixture: ""
+    input: "a collector whose backend names obs-platform@ops from dev, while obs-platform's ingest.allow lists only payments/checkout (the same environment)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: UseNotAllowed
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: hosts disagree
+    kinds: [service]
+    fixture: ""
+    input: "a route on host grafana.obs.example.io whose tls.certificate names a certificate for graf.obs.example.io, or a head whose ui.hostname names a DNS record for another host than its ui.route (pacto validate refuses it too, through the same reader)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: HostsDisagree
     admission: n/a
     after_apply: n/a
     kind: n/a

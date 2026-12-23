@@ -4,7 +4,7 @@
 # and what it composes. Core fields land at spec.<field>. Its extension
 # volumeSnapshotClass lands on the field of that name the XRD keeps for
 # starter 1.0.0 composites.
-producer: oci://ghcr.io/trianalab/pacto/catalog/crossplane/backup-velero:1.0.0
+producer: oci://ghcr.io/trianalab/pacto/catalog/crossplane/backup-velero:1.2.0
 target: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Backup}
 classes:
   default: backup-velero

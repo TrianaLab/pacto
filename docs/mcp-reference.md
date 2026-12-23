@@ -365,6 +365,7 @@ Over HTTP only `pacto_schema` is served from the contract-file tools.
 - `set_environment_expires` moves the `expires` of declared temporary environments, such as `[{"name":"pr-482","expires":"2026-12-31T00:00:00Z"}]`. A later time renews one; the current time expires it, and the promoter retires it.
 - `set_environment_values` merges values into environment files. Objects merge key by key and a `null` removes its key.
 - `set_bindings` replaces `bindings.yaml`, which says where the service runs on Kubernetes: its Service, workload, interface ports and the ConfigMap or Secret behind each configuration. Each must be declared (`BINDINGS_INVALID` otherwise), and `{}` removes the file. For a service with no deploy artifact, the promoter writes each environment's Pacto resource from it.
+- `set_publish` sets fields of the `publish` section, such as `{"artifacts": [{"name": "manifests", "type": "manifests", "ref": "oci://ghcr.io/acme/payments-manifests"}], "deploy": "manifests"}`, and a `null` field removes it. `deploy` names the artifact an applier deploys, which `pacto init --delivery` plans the cluster pieces from. It raises `pactoVersion` to 2.1, or to 2.5 when an artifact has no `build`.
 - `lifecycle` sets `service.lifecycle` (`deprecated`, `sunset`, `successor`), and `{"clear": true}` removes it. Setting it raises `pactoVersion` to 2.4.
 - `template` sets [`service.template`](contract-reference/sections.md#golden-path-template), which makes the contract a golden path: `{"plugins": [...]}` replaces it, an empty `plugins` list writes `template: {}` and `{"clear": true}` removes it. Either raises `pactoVersion` to 2.4. No input sets `service.origin`: only creation from a golden path writes it.
 - A field that needs a newer `pactoVersion` raises it only when validation finds nothing new at that version, and `changes` reads `set pactoVersion to "2.4" (was "2.3")`. When the raise would add a finding, such as `ENVIRONMENT_VALUES_MISSING`, the edit fails with that finding and writes nothing. When the contract already fails validation, the edit fails naming its first error; run `pacto_check`.
@@ -427,7 +428,8 @@ path or any other kind the installation registers.
   unset). Each change publishes as a draft prerelease
   `<version>-preview.<id>` with the environment added; the reviewed plans stay
   publishable unchanged. `discard_preview` takes the refs its steps answered
-  and ends it. See [Preview a change](preview-a-change.md).
+  and ends it; `extend_preview` takes them with `extend_minutes` and publishes
+  each again with the later end as the preview's next revision. See [Preview a change](preview-a-change.md).
 - Over stdio every start plans and `pacto_block_publish` writes. Over HTTP
   (the dashboard's `/mcp` and `pacto mcp --transport http`)
   `pacto_block_plan` plans every kind against what the registry publishes,
@@ -441,7 +443,7 @@ path or any other kind the installation registers.
   --transport stdio`. A block or a published subject outside the caller's
   view is `NotFound`.
 - A server that stores drafts (the dashboard's `/mcp` with a push credential
-  for its registry, or
+  for its registry, `pacto mcp --registry <registry>` over stdio, or
   `pacto mcp --transport http --drafts-registry <registry>`) keeps each
   draft pending in `<registry>/pacto-drafts`:
   unsigned, with its author, `actorClass: agent`, its intent digest and the

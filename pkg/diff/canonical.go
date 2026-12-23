@@ -36,6 +36,7 @@ func diffCanonical(old, new *contract.Contract) []Change {
 		changes = append(changes, newChange("interface.xrd", Modified, o.XRD, n.XRD))
 	}
 	changes = append(changes, diffSet("interface.outputs.keys", o.Outputs.Keys, n.Outputs.Keys)...)
+	changes = append(changes, diffServes(o.Serves, n.Serves)...)
 	changes = append(changes, diffSet("interface.conditions", o.Conditions, n.Conditions)...)
 	changes = append(changes, diffSet("interface.creates", resources(o.Creates), resources(n.Creates))...)
 	return append(changes, diffStatus(o.Outputs.Status, n.Outputs.Status)...)
@@ -75,6 +76,28 @@ func diffSet(path string, old, new []string) []Change {
 	for _, v := range new {
 		if !slices.Contains(old, v) {
 			changes = append(changes, newChange(path, Added, nil, v))
+		}
+	}
+	return changes
+}
+
+// diffServes compares interface.serves by name: a served name removed
+// breaks every use of it, one added breaks nothing and one whose protocol,
+// port, route or allow moved may break its uses.
+func diffServes(old, new []contract.InterfaceServe) []Change {
+	var changes []Change
+	for _, o := range old {
+		i := slices.IndexFunc(new, func(n contract.InterfaceServe) bool { return n.Name == o.Name })
+		switch {
+		case i < 0:
+			changes = append(changes, newChange("interface.serves["+o.Name+"]", Removed, o, nil))
+		case new[i] != o:
+			changes = append(changes, newChange("interface.serves["+o.Name+"]", Modified, o, new[i]))
+		}
+	}
+	for _, n := range new {
+		if !slices.ContainsFunc(old, func(o contract.InterfaceServe) bool { return o.Name == n.Name }) {
+			changes = append(changes, newChange("interface.serves["+n.Name+"]", Added, nil, n))
 		}
 	}
 	return changes

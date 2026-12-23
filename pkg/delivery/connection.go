@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -19,20 +18,21 @@ import (
 // and each key the workload reads from it as an environment variable.
 type Connection struct {
 	Secret string          `json:"secret" doc:"The Secret, in the Stage's namespace, the offering's outputs declare"`
-	Keys   []ConnectionKey `json:"keys,omitempty" doc:"Each key the workload reads, the Secret key it is read from and the environment variable it lands in"`
+	Keys   []ConnectionKey `json:"keys,omitempty" doc:"Each key the workload reads, the Secret key it is read from and the environment variable it lands in, which the configuration's env may rename"`
 }
 
 // ConnectionKey is one key the workload reads, named as the offering's
 // outputs.keys names it, the key of the Secret it is read from and the
-// environment variable it lands in.
+// environment variable it lands in: as the configuration's env names it,
+// else EnvName.
 type ConnectionKey struct {
 	Name string `json:"name" doc:"The key the workload reads, as outputs.keys names it"`
 	Key  string `json:"key" doc:"The key of the Secret it is read from"`
-	// Env is the environment variable the key lands in: EnvName of the
-	// configuration and Name. Optional only so an Operation recorded before
+	// Env is the environment variable the key lands in: the configuration's
+	// env for Name, else EnvName of the configuration and Name. Optional only so an Operation recorded before
 	// it was named still validates.
 	// +optional
-	Env string `json:"env,omitempty" doc:"The environment variable the key lands in: the configuration name and the key in upper snake case, joined by _"`
+	Env string `json:"env,omitempty" doc:"The environment variable the key lands in: the configuration's env for it, else the configuration name and the key in upper snake case, joined by _"`
 }
 
 // envUnsafe is a run of characters an environment variable name in upper
@@ -63,40 +63,38 @@ func EnvName(configuration, key string) string {
 // keys are each key of outputs.keys, then each key keyMap renames that they
 // leave out, sorted (an adapter's keyMap may rename a key of its interface
 // its own outputs.keys leaves out), each read from the Secret key keyMap
-// maps it from, itself otherwise.
-func connectionOf(b *producer.Binding, resource, configuration string) *Connection {
+// maps it from, itself otherwise, and landing in the variable env (the
+// configuration's env) names it, else EnvName.
+func connectionOf(b *producer.Binding, resource, configuration string, env map[string]string) *Connection {
 	secret, ok := b.WorkloadSecret(resource)
 	if !ok {
 		return nil
 	}
 	c := &Connection{Secret: secret}
-	names := slices.Clone(b.Outputs.Keys)
-	for _, k := range slices.Sorted(maps.Keys(b.Outputs.KeyMap)) {
-		if !slices.Contains(names, k) {
-			names = append(names, k)
-		}
-	}
-	for _, k := range names {
-		c.Keys = append(c.Keys, ConnectionKey{Name: k, Key: cmp.Or(b.Outputs.KeyMap[k], k), Env: EnvName(configuration, k)})
+	for _, k := range b.WorkloadKeys() {
+		c.Keys = append(c.Keys, ConnectionKey{Name: k, Key: cmp.Or(b.Outputs.KeyMap[k], k), Env: cmp.Or(env[k], EnvName(configuration, k))})
 	}
 	return c
 }
 
 // Connections are the connections, sorted by Secret, that the claims of rev
 // give its workload in env: one per configuration whose offering's outputs
-// declare keys and the Secret they land in. An offering that declares none
+// declare keys and the Secret they land in, each key named as the
+// configuration's env maps it. An offering that declares none
 // (producer.Binding.UndeclaredOutputs, ConnectionOutputsUndeclared) gives
 // no connection, and neither does one whose outputs are an identity or a
-// secrets-store. unread says why Pacto cannot tell them all, "" when it read
+// secrets-store, nor a part (Parts): its keys reach only its head's
+// adapter. unread says why Pacto cannot tell them all, "" when it read
 // every claim: a revision or an offering that cannot be read never reads as
 // one that gives no connection.
 func Connections(svc ServiceRef, rev Revision, env string) (conns []Connection, unread string) {
 	reqs, unknown := provisionRequests(rev, env)
+	parts := partsOf(reqs)
 	for name, r := range reqs {
-		if r == nil {
+		if r == nil || isPart(parts, name) {
 			continue
 		}
-		if c := connectionOf(r.binding, ResourceName(svc.Domain, svc.Name, name, env), name); c != nil {
+		if c := connectionOf(r.binding, ResourceName(svc.Domain, svc.Name, name, env), name, r.env); c != nil {
 			conns = append(conns, *c)
 		}
 	}

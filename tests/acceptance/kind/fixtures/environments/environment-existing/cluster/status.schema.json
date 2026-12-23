@@ -1,0 +1,14 @@
+{
+  "type": "object",
+  "properties": {
+    "cluster": {
+      "type": "object",
+      "properties": {
+        "uid": {"type": "string"},
+        "oidcIssuer": {"type": "string"},
+        "memberKeyID": {"type": "string"},
+        "issuerCA": {"type": "string"}
+      }
+    }
+  }
+}

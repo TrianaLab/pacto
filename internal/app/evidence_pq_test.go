@@ -13,6 +13,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/trianalab/pacto/v5/pkg/evidenceingest"
 )
 
 // TestEvidenceKeygenMLDSASignsAndVerifies: pacto evidence keygen --algorithm
@@ -77,7 +79,7 @@ func TestLoadEvidenceKeysRefuseOtherAlgorithms(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if _, err := loadPublicKey(write("ec.pub", []byte(base64.StdEncoding.EncodeToString(ecDER)))); err == nil {
+	if _, err := evidenceingest.LoadPublicKey(write("ec.pub", []byte(base64.StdEncoding.EncodeToString(ecDER)))); err == nil {
 		t.Error("an ECDSA public key loaded into the evidence trust store")
 	}
 }

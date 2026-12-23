@@ -186,7 +186,7 @@ type AffectedConsumer struct {
 	// raw observed identity, and it has no range a change could be checked against.
 	Uncontracted bool `json:"uncontracted,omitempty"`
 	// Via lists the edge types that make this service a consumer.
-	Via []string `json:"via,omitempty" doc:"The edge types that make this service a consumer: dependency, configuration_reference, policy_reference, observed or inferred (named by the consumer's inferred record, never with a known verdict)"`
+	Via []string `json:"via,omitempty" doc:"The edge types that make this service a consumer: dependency, configuration_reference, service_reference (a use naming the service by what it serves), policy_reference, observed or inferred (named by the consumer's inferred record, never with a known verdict)"`
 	// Unmet lists the guarantees this consumer declares it requires from the
 	// changed service that the new revision does not meet, over every revision
 	// of the consumer the snapshot holds. A consumer with an unmet guarantee
@@ -1464,17 +1464,24 @@ func unionConsumers(graph *fleet.GraphResult, changed fleet.ServiceKey, observed
 func consumerImpact(snap *fleet.FleetSnapshot, changed fleet.ServiceKey, node consumerNode, newBundle *contract.Bundle, observedEdges []resolvedObservedEdge) AffectedConsumer {
 	newVersion := newBundle.Contract.Service.Version
 	c, _, _ := consumerEdges(snap, changed, node, newVersion, observedEdges, func(rel fleet.Relationship, hasDeclared bool, refs []fleet.Relationship) (string, string) {
-		verdict := compatibilityVerdict(rel.Compatibility, newVersion, hasDeclared)
-		if len(refs) == 0 {
-			return verdict, ""
-		}
-		// Pacto judges the consumer's configuration-reference values against
-		// the new revision's schema itself; with a dependency too, the check
+		verdict, note := compatibilityVerdict(rel.Compatibility, newVersion, hasDeclared), ""
+		judged := hasDeclared
+		// Pacto judges the consumer's uses and configuration-reference values
+		// against the new revision itself; with a dependency too, the check
 		// that accepts the change least speaks, so a range match never masks
-		// values the new schema rejects.
-		v, note := worstPerRevision(snap, refs, newBundle, revisionConfigRefVerdict)
-		if !hasDeclared || verdictRank(v) > verdictRank(verdict) {
-			verdict = v
+		// a served name the new revision drops or values its schema rejects.
+		judge := func(v, n string) {
+			if !judged || verdictRank(v) > verdictRank(verdict) {
+				verdict = v
+			}
+			note, judged = cmp.Or(n, note), true
+		}
+		refs, used := splitUses(refs)
+		if len(used) > 0 {
+			judge(usesVerdict(snap, used, newBundle.Contract))
+		}
+		if len(refs) > 0 {
+			judge(worstPerRevision(snap, refs, newBundle, revisionConfigRefVerdict))
 		}
 		return verdict, note
 	})
@@ -1507,8 +1514,12 @@ func consumerEdges(snap *fleet.FleetSnapshot, changed fleet.ServiceKey, node con
 	if hasDeclared {
 		c.Via = append(c.Via, fleet.RelationshipDependency)
 	}
-	if len(refs) > 0 {
+	cfgRefs, used := splitUses(refs)
+	if len(cfgRefs) > 0 {
 		c.Via = append(c.Via, fleet.RelationshipConfigRef)
+	}
+	if len(used) > 0 {
+		c.Via = append(c.Via, fleet.RelationshipServiceRef)
 	}
 	if seen {
 		c.Via = append(c.Via, fleet.ProvenanceObserved)
@@ -1584,8 +1595,9 @@ func consumerBase(snap *fleet.FleetSnapshot, key, changed fleet.ServiceKey, obse
 // over unknown over compatible): one running revision that breaks is enough
 // for the change to break the consumer, whatever order the edges come in.
 //
-// refs are the consumer's configuration-reference edges to changed, whose
-// values the caller checks beside the dependency edge.
+// refs are the consumer's configuration-reference and service-reference
+// edges to changed, whose values and uses the caller checks beside the
+// dependency edge.
 //
 // Observed relationships are never counted here: [fleet.ConsumesEdge] takes
 // declared edges only. Build folds observed relationships into the snapshot
@@ -1598,7 +1610,7 @@ func edgeEvidence(snap *fleet.FleetSnapshot, consumer, changed fleet.ServiceKey,
 		if !fleet.ConsumesEdge(r) || r.FromService != consumer || r.ToService != changed {
 			continue
 		}
-		if r.Type == fleet.RelationshipConfigRef {
+		if r.Type == fleet.RelationshipConfigRef || r.Type == fleet.RelationshipServiceRef {
 			refs = append(refs, r)
 			continue
 		}

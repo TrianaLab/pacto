@@ -147,16 +147,17 @@ var pactoName = regexp.MustCompile(`pacto_[a-z_]+`)
 var sentenceEnd = regexp.MustCompile(`[.!?](\s+|$)|\n+`)
 
 // TestInstructionsNameOnlyServedTools: every tool or prompt the
-// instructions name is one the server serves, or the sentence says which
-// server does; only a live server's instructions name the change topics.
+// instructions name is one the server serves, or marked not served here
+// (cold test r3 C14); only a live server's instructions name the change topics.
 func TestInstructionsNameOnlyServedTools(t *testing.T) {
 	for name, server := range instructionCombos(t) {
 		session := catalogSession(t, server)
 		served := servedNames(context.Background(), server)
-		for _, sentence := range sentenceEnd.Split(session.InitializeResult().Instructions, -1) {
+		instr := session.InitializeResult().Instructions
+		for _, sentence := range sentenceEnd.Split(instr, -1) {
 			for _, tool := range pactoName.FindAllString(sentence, -1) {
 				tool = strings.TrimRight(tool, "_")
-				if !served(tool) && !strings.Contains(sentence, "pacto mcp --") {
+				if !served(tool) && !strings.Contains(instr, tool+notServedHere) && !strings.Contains(sentence, "pacto mcp --") {
 					t.Errorf("%s: instructions name %s, which this server does not register, without saying which server does: %q", name, tool, sentence)
 				}
 			}
@@ -231,7 +232,7 @@ func TestCapabilitiesReportsModes(t *testing.T) {
 	}
 	assertInstallationParts(t, got)
 	caller := got["caller"].(map[string]any)
-	for key, want := range map[string]any{"user": "local", "callerSource": "local", "class": "agent", "policyError": ""} {
+	for key, want := range map[string]any{"user": "local", "callerSource": "local", "class": "agent", "policyError": "", "proposesDelivery": true, "writes": nil} {
 		if caller[key] != want {
 			t.Errorf("caller.%s = %#v, want %#v", key, caller[key], want)
 		}
@@ -265,7 +266,7 @@ func capabilitiesUnreadablePolicy(t *testing.T) {
 	m.Delivery.Caller = delivery.Caller{Identity: delivery.Identity{User: "alice"}, Class: delivery.DefaultClassPolicy().Classify(delivery.Identity{User: "alice"}),
 		PolicyErr: "configmaps is forbidden"}
 	caller := capabilitiesOf(t, Authoring{}, m)["caller"].(map[string]any)
-	if caller["policyError"] != "configmaps is forbidden" || caller["class"] != string(delivery.DefaultClassPolicy().Classify(delivery.Identity{User: "alice"})) {
+	if caller["policyError"] != "configmaps is forbidden" || caller["class"] != string(delivery.DefaultClassPolicy().Classify(delivery.Identity{User: "alice"})) || caller["proposesDelivery"] != false || caller["writes"] != nil {
 		t.Errorf("unreadable policy caller = %+v", caller)
 	}
 }
@@ -361,5 +362,20 @@ func TestNoLadderWriteTool(t *testing.T) {
 	}
 	if mentions < 2 {
 		t.Fatalf("the inbox and environments reads describe the installation ladder: %d tools do", mentions)
+	}
+}
+
+// TestCapabilitiesSaysWhatTurnedTheFleetOn (cold test r15 M21): a fleet the
+// person never passed --fleet for says which flag turned it on and the
+// index it reads; one --fleet turned on says so.
+func TestCapabilitiesSaysWhatTurnedTheFleetOn(t *testing.T) {
+	m := composedModes(t, false)
+	m.Fleet.TurnedOnBy, m.Fleet.Index = "--registry", "reg.io/acme/pacto-index"
+	if got := capabilitiesOf(t, Authoring{}, m)["fleetSource"]; got != "--registry, which turns on the fleet reads without --fleet; it reads every service the organization index reg.io/acme/pacto-index lists" {
+		t.Fatalf("%v", got)
+	}
+	m.Fleet.TurnedOnBy, m.Fleet.Index = "", ""
+	if got := capabilitiesOf(t, Authoring{}, m)["fleetSource"]; got != "--fleet" {
+		t.Fatalf("%v", got)
 	}
 }

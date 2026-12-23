@@ -41,6 +41,7 @@ type refusalCase struct {
 var allowedCodes = map[string]refusal.Code{
 	schemax.AllowedDomains: refusal.HostNotAllowed, schemax.AllowedIssuers: refusal.IssuerNotAllowed,
 	schemax.AllowedIdentityProviders: refusal.IdentityProviderNotAllowed, schemax.AllowedModels: refusal.ClassNotOffered,
+	schemax.AllowedStorageLocations: refusal.StorageLocationNotAllowed,
 }
 
 // codedTriggers are values that break each coded rule (x-pacto-refusal) of
@@ -51,6 +52,7 @@ var codedTriggers = map[string]map[refusal.Code]map[string]any{
 	"grpc-route": {refusal.PublicRouteWithoutTLS: {"visibility": "public"}},
 	"gateway":    {refusal.PublicGatewayWithoutTLS: {"class": "public"}},
 	"pacto":      {refusal.UIExposedWithoutLogin: {"ui": map[string]any{"expose": true, "route": "web", "tls": "web-cert", "hostname": "web-dns"}}},
+	"lgtm":       {refusal.UIExposedWithoutLogin: {"ui": map[string]any{"expose": true, "route": "web", "tls": "web-cert", "hostname": "web-dns"}}},
 }
 
 // TestStarterOfferingRefusals (Lane J a2): for every starter offering, the
@@ -115,7 +117,7 @@ func conformanceBase(t *testing.T, name string) map[string]any {
 // listsFor are installation lists that allow each value base sets on a
 // field an installation list closes, and nothing else.
 func listsFor(doc, base map[string]any) *validation.AllowedLists {
-	l := &validation.AllowedLists{Domains: []string{}, Issuers: []string{}, IdentityProviders: []string{}, Models: []string{}}
+	l := &validation.AllowedLists{Domains: []string{}, Issuers: []string{}, IdentityProviders: []string{}, Models: []string{}, StorageLocations: []string{}}
 	for _, p := range schemax.Parameters(doc) {
 		v, ok := valueAtPath(base, strings.Split(p.Path, ".")).(string)
 		if !ok {
@@ -130,6 +132,8 @@ func listsFor(doc, base map[string]any) *validation.AllowedLists {
 			l.IdentityProviders = append(l.IdentityProviders, v)
 		case schemax.AllowedModels:
 			l.Models = append(l.Models, v)
+		case schemax.AllowedStorageLocations:
+			l.StorageLocations = append(l.StorageLocations, v)
 		}
 	}
 	return l
@@ -182,10 +186,10 @@ func schemaCases(t *testing.T, name string, doc, base map[string]any) []refusalC
 				add(p.Path+" breaks pattern", with(at, "ZZ NOT VALID!"), refusal.ParameterOutOfRange, field, !class)
 			}
 		}
-		if p.Required && len(at) == 1 && !class {
+		if p.Required && len(at) == 1 && !class && p.Default == nil { // a values check fills in a default, as the XRD does
 			v := cloneMap(base)
 			delete(v, p.Path)
-			add(p.Path+" left out", v, refusal.ParameterRequired, field, p.Default == nil) // the XRD defaults it
+			add(p.Path+" left out", v, refusal.ParameterRequired, field, true)
 		}
 		if p.Sensitive {
 			add(p.Path+" literal", with(at, "s3cr3t"), refusal.ParameterSensitive, field, false)

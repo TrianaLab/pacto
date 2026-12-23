@@ -22,6 +22,9 @@ const conformanceDir = "../block/testdata"
 // test that pins it there; the parameters gate and the kernel never see
 // them.
 var planElsewhere = map[string]string{
+	"attachment not accepted":                                  "pkg/block TestAttach; internal/app TestServiceAttach",
+	"route through an unknown gateway":                         "pkg/block TestRouteGatewayRefusals; cmd/seedregistry TestSeedServesTheStarterCatalog",
+	"a connection env name the offering does not give":         "pkg/validation TestCheckConnectionEnv",
 	"no port for a network policy":                             "pkg/block TestNetworkRefusals; pkg/block TestServicePlanRendersItsNetwork",
 	"no egress target":                                         "pkg/block TestNetworkExternalEgress",
 	"egress unenforceable":                                     "pkg/block TestNetworkRefusals; pkg/block TestDataEndpoints",
@@ -37,6 +40,8 @@ var planElsewhere = map[string]string{
 	"name taken":                                               "pkg/block TestNameTakenByAnotherBlock",
 	"name invalid":                                             "pkg/block TestNameInvalidReplacesTemplateName",
 	"slot required":                                            "pkg/block TestResolveSlots",
+	"use not allowed":                                          "pkg/block TestAllowEntryNeverAdmitsAnotherEnvironment",
+	"hosts disagree":                                           "pkg/block TestHostsDisagreeRefusesThePlan",
 	"slot type mismatch":                                       "pkg/block TestResolveSlots",
 	"default out of range":                                     "pkg/block TestDefaultOutsideNodeIsDefaultOutOfRange",
 	"bundled offering unavailable in a ladder environment":     "pkg/block TestBundledOfferingUnavailableOnLadder",
@@ -215,7 +220,7 @@ func TestConformancePlan(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The installation lists the fixtures' closed fields are judged against.
-	lists := &validation.AllowedLists{Domains: []string{"apps.acme.io"}, Issuers: []string{"letsencrypt"}, IdentityProviders: []string{"corp"}}
+	lists := &validation.AllowedLists{Domains: []string{"apps.acme.io"}, Issuers: []string{"letsencrypt"}, IdentityProviders: []string{"corp"}, StorageLocations: []string{"default", "offsite"}}
 	facts := map[string]block.Facts{
 		"offering not accepted":       {Consumable: []string{"redis"}, Read: true},
 		"offering acceptance unknown": {Consumable: []string{"redis"}},

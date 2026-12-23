@@ -5,6 +5,7 @@
 // and confirming says it cannot be done here.
 import { ui, openDialog, closeDialog, toast } from '../ui.svelte.ts';
 import type { ActionPlan } from './prompts.ts';
+import { holding, cancelHold, HOLD_CANCELLED } from '../../lib/transport.ts';
 
 // said: what the action became when that differs from the plan's done (a publish that waits for a second signature)
 export type Done = { receipt?: string; undo?: () => Promise<unknown>; said?: string };
@@ -22,13 +23,29 @@ export async function openAct(id: string) {
   try { openDialog({ kind: 'act', id, plan: await actionSpec(id) }); } catch (e) { toast(`Could not plan ${id}: ${(e as Error).message}`, 6000); }
 }
 
-// windowed: a write the undo window holds back. It runs once the window ends; Undo inside it writes nothing, and Undo after
-// it asks undoWritten to take it back. Every decision of the app is written this way, whichever page proposes it.
+// windowed: a write with an Undo window (cold test 13 B1). It is sent at once and the server holds it for the window
+// (lib/transport.ts holding, dashboard.Holding), so moving to another page, reloading or closing the tab loses nothing
+// and needs no flush. Undo inside the window cancels it on the server (undoHeld puts back what the page showed early);
+// Undo after it asks undoWritten to take the written action back. Every action of the app with an Undo is written this
+// way, whichever page proposes it (Approve, Restore, a rollback, a raise, a discard, the ladder's confirm).
 export const WINDOW = 10000;
-export function windowed<R>(write: () => Promise<R>, o: { undoWritten?: (r: R) => Promise<unknown>; done?: (r: R) => void; fail?: (e: Error) => void } = {}): Done {
-  let undone = false, written: Promise<R> | null = null;
-  const t = setTimeout(() => { if (undone) return; written = write(); written.then((r) => o.done?.(r), (e: Error) => o.fail?.(e)); }, WINDOW);
-  return { undo: async () => { undone = true; clearTimeout(t); if (written && o.undoWritten) await o.undoWritten(await written); } };
+const cancelled = (e: unknown) => (e as { code?: string })?.code === HOLD_CANCELLED;
+export function windowed<R>(write: () => Promise<R>, o: { undoWritten?: (r: R) => Promise<unknown>; undoHeld?: () => void; done?: (r: R) => void; fail?: (e: Error) => void } = {}): Done {
+  let idOf!: (id: string | null) => void;
+  const hold = new Promise<string | null>((r) => (idOf = r));
+  const mine = (id: string) => idOf(id);
+  holding.next = mine;
+  let written: Promise<R>;
+  try { written = write(); } catch (e) { written = Promise.reject(e); }
+  // a write that sent nothing held (refused before its request, a static export) frees the hook for the next one
+  const settle = () => { if (holding.next === mine) holding.next = null; idOf(null); };
+  // cold test 13 C10: once it is written every count reads again (the Home badge from the one to-do selector), never at the next poll
+  written.then((r) => { settle(); o.done?.(r); window.dispatchEvent(new Event('pacto:refresh')); }, (e: Error) => { settle(); if (!cancelled(e)) o.fail?.(e); });
+  return { undo: async () => {
+    const id = await hold;
+    if (id && await cancelHold(id)) { o.undoHeld?.(); return; }
+    if (o.undoWritten) await o.undoWritten(await written);
+  } };
 }
 
 let undoFn: Done['undo'];
@@ -38,8 +55,8 @@ export async function confirmAct(id: string, sp: ActionPlan) {
   let d: Done;
   try { d = await actions.confirm(id); } catch (e) { toast(`Not done: ${(e as Error).message}`, 6000); return; }
   const done = d.said ?? sp.done;
-  // a decision that says when it starts ('Approved by Alice, starting in 10 s') needs no second clock
-  if (d.undo) toastAct(/ in 10 s$/.test(done) ? done : `${done}. Signing in 10 s.`, id, d);
+  // the toast adds the window sentence itself (ToastAct)
+  if (d.undo) toastAct(done, id, d);
   else toast(d.receipt ? `${done}. ${d.receipt}` : done, 4000);
 }
 // The toast of an action just done, with Undo for 10 seconds; then the receipt the server gave, if any.

@@ -2,7 +2,6 @@
   // renderBelow(): what the contracts give you, in three pillars under Home when it shows the whole fleet:
   // context (who declares what), impact (what the gate holds) and delivery (what waits for a decision). Every count is
   // the server's; one it does not answer says unknown.
-  import Cli from '../../kit/Cli.svelte';
   import { fmt, plural } from '../../kit/kit.ts';
   import type { FleetMapAnswer, ProductAttentionList } from '../../../lib/api.ts';
   import type { HomeExtra } from '../../data/api/home.ts';
@@ -27,7 +26,7 @@
       <article class="card pillar"><h3>Breaking-change impact</h3>{#if inf}<p class="big"><b>{fmt(inf.atGate)}</b> {inf.atGate === 1 ? "change waits" : "changes wait"} at a gate.</p>{:else}<p class="big">Pacto reads no delivery engine here, so what waits at the gate is unknown.</p>{/if}
         <ul class="rows"><li><span class="t1">{plural(cat('out-of-range'), 'dependency', 'dependencies')} out of range</span><span class="r"><a href="#/?lens=problems">See them</a></span></li><li><span class="t1">A change you plan</span><span class="r"><a href="#/changes">Who breaks</a></span></li>{#if oor}<li><span class="t1">contract {oor}</span><span class="r"><a href="#/services/{encodeURIComponent(oor)}/changes">Compare revisions</a></span></li>{/if}{#if ext}<li><span class="t1">{ext.label}</span><span class="r"><a href="#/externals/{encodeURIComponent(ext.label)}/changes">Impact of a change</a></span></li>{/if}</ul></article>
       <article class="card pillar"><h3>Delivery and platform</h3>{#if inf}<p class="big"><b>{fmt(inf.needYou)}</b> decisions · <b>{fmt(inf.moving)}</b> moving</p>{:else}<p class="big">The decisions are unknown.</p>{/if}
-        <ul class="rows">{#if decs[0]}<li><span class="t1">{decs[0].title}</span><span class="r"><a href="#/delivery">Open Inbox</a></span></li>{/if}<li><span class="t1">Offerings Pacto found running, not accepted yet</span><span class="r"><a href="#/build/offer">Review</a></span></li>{#if cl?.pending}<li><span class="t1">Member cluster {cl.pending} is pending</span><span class="r"><a href="#/sources/add-cluster?how=found&cl={encodeURIComponent(cl.pending)}">Approve</a></span></li>{/if}</ul></article>
+        <ul class="rows">{#if decs[0]}<li><span class="t1">{decs[0].title}</span><span class="r"><a href="#/delivery">Open Inbox</a></span></li>{/if}<li><span class="t1">Offerings Pacto found running, not accepted yet</span><span class="r"><a href="#/build/catalog?open=bring-in">Review</a></span></li>{#if cl?.pending}<li><span class="t1">Member cluster {cl.pending} is pending</span><span class="r"><a href="#/sources/add-cluster?cl={encodeURIComponent(cl.pending)}">Approve</a></span></li>{/if}</ul></article>
     </div>
   </section>
   <details class="md"><summary>More details</summary>
@@ -38,5 +37,4 @@
       <div class="card"><h3>Ownership and readiness</h3><p class="more"><a href="#/?group=team">Browse teams on Home</a></p></div>
     </div>
   </details>
-  <Cli s="pacto fleet status" mcp="pacto_fleet_status" />
 </div>

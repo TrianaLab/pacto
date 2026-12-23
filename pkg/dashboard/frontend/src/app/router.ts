@@ -3,8 +3,13 @@
 // its own chunk, and the page's data loads before it renders (load), so a page never draws half its answer.
 import type { Component } from 'svelte';
 import { frame } from './data/frame.svelte.ts';
+import { BUILD_GOALS } from './kit/vocab.ts';
 
 export type Route = { path: string; seg: string[]; query: URLSearchParams };
+// The one sidebar-fold rule (cold test 6 C12, V44 R18-34), read by the Frame and by the builder's help: editing an existing
+// service below FOLD_W folds the sidebar to icons so the drawing keeps its width; New service never folds it.
+export const FOLD_W = 1600;
+export const foldsNav = (hash: string, width: number): boolean => /^#\/services\/[^?]+\?(.*&)?edit=1(&|$)/.test(hash) && width < FOLD_W;
 // A page of an area (frontend-12): the addresses it answers (match), the read that fills its props before it renders
 // (load; absent: it reads nothing) and its view, which gets what load read and the route. page() checks the read
 // against the view's props: a read that lacks a prop the view needs does not compile.
@@ -20,7 +25,7 @@ const only = (mod: () => Promise<{ default: Component<any>; load?: Page['load'] 
 // through import().
 export const AREAS: Record<string, () => Promise<Area>> = {
   '': () => import('./views/home/index.ts'),
-  changes: () => import('./views/changes/area.ts'), 'services/*/changes': () => import('./views/changes/area.ts'), 'externals/*/changes': () => import('./views/changes/area.ts'),
+  changes: () => import('./views/changes/area.ts'), 'services/*/changes': () => import('./views/changes/area.ts'), 'services/*/data': () => import('./views/entity/data.ts'), 'externals/*/changes': () => import('./views/changes/area.ts'),
   ...Object.fromEntries(['build', 'settings', 'vulnerabilities', 'repositories'].map((s) => [s, () => import('./views/arrives/index.ts')])),
   offerings: () => import('./views/offerings/index.ts'), 'golden-paths': () => import('./views/offerings/index.ts'), interfaces: () => import('./views/offerings/index.ts'), adapters: () => import('./views/offerings/index.ts'),
   ...Object.fromEntries(['services', 'targets', 'externals', 'teams', 'people', 'domains', 'clusters'].map((s) => [s, () => import('./views/entity/entity.ts')])),
@@ -41,15 +46,44 @@ export const REDIRECTS: [RegExp, string][] = [
   // the full-screen map is Home's Full screen (?full=1), the feed is the Audit log, the glossary is a dialog over Home
   [/^\/graph(\/.*)?$/, '/'], [/^\/feed\/?$/, '/audit'], [/^\/(welcome|me)\/?$/, '/'], [/^\/glossary\/?$/, '/?glossary=1'],
   [/^\/vulnerabilities\/?$/, '/?show=all&lens=security'], [/^\/golden-paths\/?$/, '/offerings?tab=start'],
-  [/^\/(interfaces|adapters)\/?$/, '/build/offer'], [/^\/(services|domains)\/?$/, '/?group=domain'], [/^\/(owners|teams)\/?$/, '/?group=team'],
+  [/^\/(interfaces|adapters)\/?$/, '/build/catalog'], [/^\/(services|domains)\/?$/, '/?group=domain'], [/^\/(owners|teams)\/?$/, '/?group=team'],
   [/^\/owners\/(.+)/, '/teams/$1'], [/^\/externals\/?$/, '/?fold=externals'], [/^\/repositories\/?$/, '/sources/repositories'], [/^\/clusters\/?$/, '/sources/clusters'], [/^\/registry\/?$/, '/sources'],
   [/^\/connect\/?$/, '/settings/agents'], [/^\/services\/([^/]+)\/versions\/(.+)/, '/services/$1/v/$2'],
   // Build's old editors (#600 M16 phase 9): the environments page and the delivery environments are Path to production
   [/^\/(build|delivery)\/environments\/?$/, '/build/path'],
+  // V34: Delivery's old Stages and autonomy tabs drew Now with no word; each Stage and who approves live on the platform's path
+  [/^\/delivery\/(stages|autonomy)\/?$/, '/build/path'],
+  // Build has three doors (maintainer, 2026-12-17): Offer something and Golden paths are The catalog, their query kept
+  [/^\/build\/offer\/?$/, '/build/catalog'], [/^\/build\/golden-paths\/?$/, '/build/catalog?open=golden'],
   // the request wizard is the two Request screens (#600 M16 phase 10); one with no offering picks it on Offerings
+  // a service has one editor (cold test 5 M14): its page in Edit, whichever door opens it, so its title, its exit, the
+  // highlighted section and its environment are the same from Build and from the service page
+  [/^\/build\/service\/([^/]+)\/?$/, '/services/$1?edit=1'],
+  // a golden path's create page is Build a service with the golden path picked (D2, maintainer 2026-12-17): one place starts a service
+  [/^\/golden-paths\/([^/]+)\/create\/?$/, '/build/service?gp=$1'],
   [/^\/offerings\/-\/create\/?$/, '/offerings?tab=add'], [/^\/offerings\/([^/]+)\/create\/?$/, '/offerings/$1/request'],
 ];
 
+// The one in-app leave guard (cold test 5 M14): a page with work that is not published registers what to say about an
+// address (guardLeave, '' to let it go there); following a link elsewhere then asks first, in the shared Dialog (Frame).
+// The browser's beforeunload (a reload, closing the tab) asks the same guard. The newest page's guard holds; only its
+// own release drops it.
+let leaveWhy: ((to: string) => string) | null = null;
+export function guardLeave(why: (to: string) => string): () => void {
+  leaveWhy = why;
+  return () => { if (leaveWhy === why) leaveWhy = null; };
+}
+export const leaveAsk = (to: string): string => leaveWhy?.(to) ?? '';
+
+// Request on Offerings, and Add on a service page, open the service builder (cold test 1, R3): with a service, its page's
+// builder with the offering added; without one, Build a service, which adds it once a service is picked
+export const requestHref = (offering: string, svc = '') => (svc ? `#/services/${encodeURIComponent(svc)}?edit=1&add=${encodeURIComponent(offering)}` : `#/build/service?add=${encodeURIComponent(offering)}`);
+// Start from it, on Offerings and a golden path's page, opens the one place a service starts (D2, the path-coverage
+// baseline): Build a service with the golden path picked, never a create page of its own
+export const startHref = (goldenPath: string) => `#/build/service?gp=${encodeURIComponent(goldenPath)}`;
+// Describe it in a contract, on a service nobody declared, adopts its running workload in the same builder (D3, maintainer
+// 2026-12-17): Build a service, started from that workload and named after it
+export const adoptHref = (service: string) => `#/build/service?adopt=${encodeURIComponent(service)}`;
 export const pathOf = (hash = location.hash) => hash.replace(/^#/, '').split('?')[0] || '/';
 const queryOf = (hash = location.hash) => new URLSearchParams(hash.includes('?') ? hash.slice(hash.indexOf('?') + 1) : '');
 // The page an address shows: tabs of one page are one page, so changing tab keeps the page mounted.
@@ -70,8 +104,6 @@ function keepQuery(to: string, q: URLSearchParams): string {
   return (i < 0 ? to : to.slice(0, i)) + (s ? '?' + s : '');
 }
 
-const BUILD_GOALS: Record<string, string> = { environment: '#/build/path?focus=new:env', ladder: '#/build/path?new=ladder', gate: '#/build/path', interface: '#/build/offer?import=interface',
-  adapter: '#/build/offer?import=adapter', catalog: '#/build/offer?import=catalog', source: '#/sources/connect?step=1', producer: '#/sources?focus=src:crossplane&install=1', service: '#/offerings?tab=start' };
 // The moves that read the address's query: #/changes names its service (?svc= or ?service=), else lands on Home unless
 // it asks about an offering; a diff (#/diff?service=, #/services/<n>/diff) is the contract's compare.
 function queryMove(path: string, q: URLSearchParams): string | null {
@@ -80,18 +112,30 @@ function queryMove(path: string, q: URLSearchParams): string | null {
   if (/^\/build\/new\/?$/.test(path)) {
     const g = q.get('goal') === 'offering' ? 'offer' : q.get('goal') ?? '';
     if (['offer', 'golden-path', 'agent'].includes(g)) return g === q.get('goal') ? null : '#/build/new?' + new URLSearchParams({ ...Object.fromEntries(q), goal: g });
-    return BUILD_GOALS[g] ?? '#/build';
+    return BUILD_GOALS[g]?.[1] ?? '#/build';
   }
   // Offerings is the consumer catalog (#600 M16 phase 10): its old tabs land on Start a new service or on Build
   if (/^\/offerings\/?$/.test(path) && ['golden-paths', 'interfaces', 'adapters', 'offerings'].includes(q.get('tab') ?? '')) {
     const t = q.get('tab'); q.delete('tab');
-    return t === 'golden-paths' ? '#/offerings?' + new URLSearchParams({ ...Object.fromEntries(q), tab: 'start' }) : t === 'offerings' ? '#/offerings' + (q.size ? '?' + q : '') : '#/build/offer';
+    return t === 'golden-paths' ? '#/offerings?' + new URLSearchParams({ ...Object.fromEntries(q), tab: 'start' }) : t === 'offerings' ? '#/offerings' + (q.size ? '?' + q : '') : '#/build/catalog';
   }
   // Build builds, Offerings consumes (#600 M16 phase 13b-2): an old address that changed an offering on its Offerings page
   // (?accept=1 offers a found one, ?bind=<env> opens a binding) lands on Build's page of the same offering
   const oe = path.match(/^\/offerings\/([^/]+)\/?$/);
   if (oe && oe[1] !== 'requests' && (q.has('accept') || q.has('bind'))) { if (q.has('bind')) q.set('tab', 'built'); return '#/build/offer/' + oe[1] + '?' + q; }
+  // Request is the service builder (cold test 1, R3): one flow adds an offering to a service, with one review, one preview
+  // and what the app receives; the request's old address opens it with the offering added (for=, svc= the service)
+  const rq = path.match(/^\/offerings\/([^/]+)\/request\/?$/);
+  if (rq) return requestHref(decodeURIComponent(rq[1]), q.get('for') ?? q.get('svc') ?? '');
+  // the old Declare this service (#/services/<n>?declare=1) is the builder's adopt door (D3); reviewing the drafts saved
+  // for it (?drafts=1) stays on the service's page
+  const dc = path.match(/^\/services\/([^/]+)\/?$/);
+  if (dc && q.get('declare') === '1') { q.delete('declare'); return q.get('drafts') ? '#' + path + '?' + q : adoptHref(decodeURIComponent(dc[1])) + (q.size ? '&' + q : ''); }
+  // Connect a data source has one address (flow audit C2, D14): the old #/sources?connect=1 opens its first step
+  if (/^\/sources\/?$/.test(path) && q.get('connect') === '1') { q.delete('connect'); return '#/sources/connect?' + new URLSearchParams({ step: '1', ...Object.fromEntries(q) }); }
   if (/^\/build\/?$/.test(path) && (q.get('view') === 'list' || q.get('list') === '1' || q.get('mode') === 'code')) return '#/build/advanced';
+  // an old Build address that names its goal (#/build?goal=environment) starts that goal where #/build/new would (D2, D11, D14)
+  if (/^\/build\/?$/.test(path) && q.get('goal')) { const g = q.get('goal') === 'offering' ? 'offer' : q.get('goal')!; if (['offer', 'golden-path', 'agent'].includes(g)) return '#/build/new?' + new URLSearchParams({ goal: g, step: '1' }); if (BUILD_GOALS[g]) return BUILD_GOALS[g][1]; }
   // an old Build map address that names what it opens (#/build?focus=env:prod) opens it on Path to production
   if (/^\/build\/?$/.test(path) && q.get('focus')) return '#/build/path?' + new URLSearchParams({ focus: q.get('focus')! });
   if (/^\/changes\/?$/.test(path) && !q.get('offering')) {

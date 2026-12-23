@@ -64,17 +64,18 @@ func BlockFindings(schema, values map[string]any, perEnv map[string]map[string]a
 		return []OfferingValueRefusal{{Code: code, Field: "values",
 			Message: "the offering's configuration schema is " + why + ": its owner fixes it before anyone consumes it"}}
 	}
-	c := valueCheck{doc: schema, schema: compiled, refs: refs, lists: lists}
+	c := valueCheck{doc: schema, schema: compiled, refs: refs, lists: lists, base: EffectiveValues(values, nil)}
 	c.check("values", values, false)
 	for _, env := range slices.Sorted(maps.Keys(perEnv)) {
 		c.check("environments["+env+"].values", perEnv[env], true)
 	}
+	// a required parameter's schema default counts as given (schemax.WithDefaults)
 	if len(perEnv) == 0 {
-		c.required("values", EffectiveValues(values, nil))
-		c.below("values", EffectiveValues(values, nil))
+		c.required("values", schemax.WithDefaults(schema, EffectiveValues(values, nil)))
+		c.below("values", EffectiveValues(values, nil)) // below reads the defaults itself
 	}
 	for _, env := range slices.Sorted(maps.Keys(perEnv)) {
-		c.required("environments["+env+"].values", EffectiveValues(values, perEnv[env]))
+		c.required("environments["+env+"].values", schemax.WithDefaults(schema, EffectiveValues(values, perEnv[env])))
 		c.below("environments["+env+"].values", EffectiveValues(values, perEnv[env]))
 	}
 	slices.SortStableFunc(c.out, func(a, b OfferingValueRefusal) int { return strings.Compare(a.Field, b.Field) })
@@ -142,6 +143,7 @@ type valueCheck struct {
 	schema *jsonschema.Schema
 	refs   ConfigRefs
 	lists  *AllowedLists
+	base   any // the values set once, where an environment's set finds a sibling it leaves out
 	out    []OfferingValueRefusal
 }
 
@@ -163,7 +165,7 @@ func (c *valueCheck) check(prefix string, set map[string]any, perEnv bool) {
 			c.refuse(prefix, refused, finding.Code(code), at, k)
 		}
 	})
-	for _, f := range checkOfferingRules(c.doc, given, c.refs, c.lists) {
+	for _, f := range checkOfferingRules(c.doc, given, c.refs, c.lists, c.base) {
 		r := OfferingValueRefusal{Code: finding.Code(f.Code), Field: fieldAt(prefix, f.Path), Message: fieldAt(prefix, f.Path) + ": " + f.Message}
 		if f.note() {
 			c.out = append(c.out, r) // a note refuses nothing, so the field stays open to a refusal

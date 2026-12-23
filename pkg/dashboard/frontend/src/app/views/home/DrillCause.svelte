@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { human, identity } from '../../kit/human.ts';
   // The cause of one finding, open on arrival (#600 M15o): what is wrong in words, the evidence, the next step with the
   // command and the action that fixes it, the Agent prompt and the services it affects. The code is secondary text.
   import AgentPrompt from '../../AgentPrompt.svelte';
@@ -6,7 +7,8 @@
   import { attention } from '../../data/attention.svelte.ts';
   import { keepsText } from '../../data/verdict.ts';
   import Focus from '../../kit/Focus.svelte';
-  import { asOfText, plural } from '../../kit/kit.ts';
+  import { asOfText, plural, askedToFix } from '../../kit/kit.ts';
+  import { pathOf } from '../../ui.svelte.ts';
   import { svcLink } from '../../kit/selection.ts';
   import { probSpec, promptOf } from '../../kit/prompts.ts';
   import { problemsOf, itemPk, type DrillFinding } from '../../data/api/home.ts';
@@ -38,11 +40,13 @@
   <h3>{c.title}</h3>
   <p class="dc-why" title={why}>{why}</p>
   {#if !kind}<p class="dc-keeps" data-keeps>{todo?.keeps ?? keepsText(null)}{#if todo?.finding?.waits?.why}: <b>{todo.finding.waits.why}</b>{/if}</p>{/if}
-  <p class="dc-owner">{who ? `The ${who} team will be asked to fix it.` : 'Its contract names no owner yet, so anyone who may change it can fix it.'}</p>
-  {#if c.next}<p class="dc-next"><b>Next step:</b> {c.next}{#if c.cli && !c.next.includes(c.cli)}, then run <code>{c.cli}</code>{/if}.</p>{:else}<p class="dc-next more">Pacto names no next step for this finding.</p>{/if}
+  <p class="dc-owner">{askedToFix(who)}</p>
+  <!-- V16: the next step opens the fix (the editor on the field, or the fix flow below), never a link back to this page -->
+  {#if c.next}<p class="dc-next"><b>Next step:</b> {#if c.fixTo}<a href={c.fixTo} data-dc-next>{c.next}</a>{:else if svcLink({ name: svc }).split('?')[0].replace(/^#/, '') !== pathOf()}<a href={svcLink({ name: svc })} data-dc-next>{c.next}</a>{:else}{c.next}: use Fix below{/if}{#if c.cli && !c.next.includes(c.cli)}, then run <code>{c.cli}</code>{/if}.</p>{:else}<p class="dc-next more">Pacto names no next step for this finding: Fix below or Ask an agent shows what can be done.</p>{/if}
   {#if drawEvidence && c.evidence}<Focus spec={c.evidence} fit />{/if}
-  {#if f0}<dl class="kvg"><dt>Where</dt><dd>{f0.env || 'an unnamed environment'}</dd>{#if f0.path}<dt>Contract path</dt><dd class="mono">{f0.path}</dd>{/if}<dt>Observed by</dt><dd>{f0.by || 'unknown'}{#if f0.at}, as of {asOfText(f0.at)}{/if}</dd><dt>Check</dt><dd class="dc-code">{f0.code}</dd></dl>{/if}
+  {#if f0}<dl class="kvg"><dt>Where</dt><dd>{f0.env || 'an unnamed environment'}</dd>{#if f0.path}<dt>Contract path</dt><dd class="mono">{f0.path}</dd>{/if}{#if f0.by || f0.at}<dt>Observed</dt><dd>{f0.by ? `by ${identity(f0.by)}` : 'by a check that does not name itself'}{#if f0.at}, as of {asOfText(f0.at)}{/if}</dd>{/if}<dt>Check</dt><dd class="dc-code">{human(f0.code)}</dd></dl>{/if}
   <div class="dc-acts">
+    {#if c.fixTo}<a class="btn sm primary" href={c.fixTo} data-dc-fix="1">Fix</a>{/if}
     {#if c.verb === 'accept' && pk.startsWith('range')}<button type="button" class="btn sm primary" data-act="accept:{pk}">Accept range</button>
     {:else if !kind}<FixFlow {it} />{/if}
     <AgentPrompt {spec} />
@@ -50,5 +54,5 @@
   {#if !kind || kind === 'external'}<p class="more">Affects: {#if nbErr}unknown, Pacto could not read who calls {svc}{:else if callers.length}{plural(callers.length, 'caller')}{:else}no caller Pacto sees{/if}{#if c.provider}; the dependency on {c.provider}{/if}.</p>{/if}
   {#if callers.length}<ul class="dc-aff">{#each callers.slice(0, 6) as r (r.label)}<li><a href={svcLink({ name: r.label })}>{r.label}</a></li>{/each}{#if callers.length > 6}<li><a href={impactHref}>{callers.length - 6} more</a></li>{/if}</ul>{/if}
   {#if asOf}<p class="more">As of {asOfText(asOf)}{partial ? '; partial, so a missing item is unknown' : ''}.</p>{/if}
-  <details class="dc-more"><summary>More details</summary><dl class="kvg">{#each facts as [k, v] (k)}<dt>{k}</dt><dd>{v}</dd>{/each}<dt>Code</dt><dd class="dc-code">{c.code || 'none'}</dd></dl></details>
+  <details class="dc-more"><summary>More details</summary><dl class="kvg">{#each facts as [k, v] (k)}<dt>{k}</dt><dd>{v}</dd>{/each}<dt>Code</dt><dd class="dc-code mono">{c.code || 'none'}</dd></dl></details>
 </section>

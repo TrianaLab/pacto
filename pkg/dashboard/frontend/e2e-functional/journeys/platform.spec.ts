@@ -2,7 +2,7 @@
 // UC-ENVIRONMENTS, UC-SHARE-CATALOG, UC-WELCOME, UC-ADD-CLUSTER, UC-CONNECT-SOURCE, UC-AUDIT, UC-SETTINGS, UC-INSTALL,
 // UC-METRICS, UC-BACKSTAGE).
 import { type Page } from '@playwright/test';
-import { test, expect, open, settled, view, title, api, known, draws, pages, unknownEntity, act, menuItem } from './lib';
+import { test, expect, open, settled, view, title, api, known, draws, pages, unknownEntity, act, publishes, signInAgain, menuItem } from './lib';
 
 const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
 const btn = (page: Page, name: string | RegExp) => view(page).getByRole('button', { name }).or(view(page).getByRole('link', { name })).first();
@@ -15,10 +15,28 @@ test.describe('UC-ENVIRONMENTS', () => {
     await open(page, '#/build/advanced');
     await expect(view(page).getByLabel('Platform map declarations, YAML'), 'Advanced shows the YAML').toBeVisible();
   });
+  test('[UC-ENVIRONMENTS] happy: C13 sidebar Build opens the hub; an environment card counts and lists its Stages, each linked to its service, in plain words, with the legend above the map', async ({ page }) => {
+    await open(page, '#/');
+    await page.locator('.side a[data-route="build"]').click();
+    await expect(page).toHaveURL(/#\/build$/);
+    await expect(view(page).locator('[data-bk-door="platform"]'), 'the hub, after the first publish too').toBeVisible();
+    await open(page, '#/build/path');
+    const [leg, map] = [view(page).locator('.bk-leg'), view(page).locator('.mt-map').first()];
+    await expect(leg).toBeInViewport();
+    expect((await leg.boundingBox())!.y, 'the legend sits above the map').toBeLessThan((await map.boundingBox())!.y);
+    const st = view(page).locator('[data-mst="test"]').first();
+    const n = Number(/(\d+) Stages?/.exec((await st.textContent()) ?? '')?.[1]);
+    await st.click();
+    const card = view(page).locator('.mt-card');
+    await expect(card.locator('.mt-ch'), 'the card counts what the map counts').toContainText(`${n} Stage`);
+    await expect(card.locator('[data-env-stage]').first().locator('a').first()).toHaveAttribute('href', /^#\/services\//);
+    for (const w of ['Provenance', 'Placements', 'Joined members only']) await expect(card, w).not.toContainText(w);
+  });
   test('[UC-ENVIRONMENTS] edge: reordering an environment changes the ladder and removing one asks first', async ({ page }) => {
     await open(page, '#/build/path?focus=' + encodeURIComponent('ladder:test>prod-eu>prod-us'));
     {
-      const mv = view(page).getByRole('button', { name: /^Move .* later$/ }).first();
+      // a move that would make a loop with another ladder is disabled and says why (edTryPath): take one that is not
+      const mv = view(page).getByRole('button', { name: /^Move .* (later|earlier)$/ }).and(page.locator(':enabled')).first();
       await expect(mv).toBeEnabled({ timeout: 3000 });
       const before = await view(page).innerText(); await mv.click();
       await expect.poll(() => view(page).innerText()).not.toBe(before);
@@ -37,14 +55,14 @@ test.describe('UC-ENVIRONMENTS: Build journeys', () => {
   // the published main ladder as a page draws it: its rungs and the checks on the step into prod
   const ladderReads = async (page: Page, where: string) => {
     await expect(view(page).locator('.svc-lad [data-rung]'), `${where}: main reads test, staging, prod`).toHaveText([/test/, /staging/, /prod/]);
-    await expect(view(page).locator('.svc-lad [data-checks]').last(), `${where}: 6 platform checks and 1 added by services into prod`).toHaveAttribute('data-checks', '6 +1');
+    await expect(view(page).locator('.svc-lad [data-checks]').last(), `${where}: 6 platform checks into prod`).toHaveAttribute('data-checks', '6');
   };
   test('[UC-ENVIRONMENTS] happy: J2 adds staging between test and prod on the main ladder and publishes it, checks staying into prod', async ({ page }) => {
     await open(page, '#/', { as: 'pat' });
     const c = counter(page);
     await c.click(page.locator('.side a[href="#/build"]').first());
     // Build opens on Path to production once the platform map is published, else on its home's job cards
-    if (!(await page.waitForURL(/#\/build\/path/, { timeout: 8000 }).then(() => true, () => false))) await c.click(view(page).locator('[data-bk-job="path"]'));
+    if (!(await page.waitForURL(/#\/build\/path/, { timeout: 8000 }).then(() => true, () => false))) await c.click(view(page).locator('[data-bk-door="platform"]'));
     await c.click(view(page).locator('[data-mins="test>prod|1"]'));
     await view(page).locator('[data-envc-name]').fill('staging');
     await expect(view(page).locator('#envc-nh'), 'the name check offers the staging that exists').toContainText('staging already exists');
@@ -59,18 +77,18 @@ test.describe('UC-ENVIRONMENTS: Build journeys', () => {
     const d = page.locator('[data-cf-drawer]');
     await expect(d).toContainText('Ladder main: test → staging → prod');
     await expect(d.locator('[data-cf-publish]')).toBeEnabled({ timeout: 15_000 });
-    await c.click(d.locator('[data-cf-publish]'));
+    await c.click(d.locator('[data-cf-publish]')); await signInAgain(page);
     await expect(page.locator('[data-cf-result]'), 'the publish answers').toBeVisible({ timeout: 15_000 });
     expect(c.n(), 'J2 in 12 clicks or fewer').toBeLessThanOrEqual(12);
     // what the publish changed, read on every page that draws the ladder
     await go(page, '#/delivery');
     const lm = view(page).locator('#lm-host');
     await expect(lm.locator(`[data-mseg="${MAIN}|staging>prod"]`).first(), 'Delivery draws main through staging').toBeAttached();
-    await expect(lm.locator(`[data-mseg="${MAIN}|staging>prod"] [data-checks]`).first(), 'Delivery: 6 +1 into prod').toHaveAttribute('data-checks', '6 +1');
+    await expect(lm.locator(`[data-mseg="${MAIN}|staging>prod"] [data-checks]`).first(), 'Delivery: 6 into prod (waves and the error budget are one gate, cold test 7 C1)').toHaveAttribute('data-checks', '6');
     await lm.locator('[data-mst="prod"]').first().click();
     await page.locator(`[data-gstep="${MAIN}|staging"]:visible`).first().click();
     const pop = page.locator('[role=dialog]:visible, dialog[open]').last();
-    await expect(pop.locator('[data-checks]').first(), 'the prod checks popover counts the same').toHaveAttribute('data-checks', '6 +1');
+    await expect(pop.locator('[data-checks]').first(), 'the prod checks popover counts the same').toHaveAttribute('data-checks', '6');
     await expect(pop.locator(`[data-gopen="${MAIN}|person"]`).locator('xpath=..'), 'the approval names who approves and who owns it').toContainText('Approval: team payments-leads · owned by team platform');
     await page.keyboard.press('Escape');
     await go(page, '#/services/payments-service');
@@ -82,7 +100,7 @@ test.describe('UC-ENVIRONMENTS: Build journeys', () => {
     await open(page, '#/', { as: 'pat' });
     const c = counter(page);
     await c.click(page.locator('.side a[href="#/build"]').first());
-    if (!(await page.waitForURL(/#\/build\/path/, { timeout: 8000 }).then(() => true, () => false))) await c.click(view(page).locator('[data-bk-job="path"]'));
+    if (!(await page.waitForURL(/#\/build\/path/, { timeout: 8000 }).then(() => true, () => false))) await c.click(view(page).locator('[data-bk-door="platform"]'));
     await c.click(view(page).locator('[data-mins="test>prod|1"]'));
     await view(page).locator('[data-envc-name]').fill('staging');
     await c.click(view(page).locator('[data-envc-use="staging"]'));
@@ -102,7 +120,7 @@ test.describe('UC-ENVIRONMENTS: Build journeys', () => {
     await expect(d).toContainText(/approval check/);
     await expect(d, 'no other ladder changes').not.toContainText(/Ladder (eu|eu-us|edge):/);
     await expect(d.locator('[data-cf-publish]')).toBeEnabled({ timeout: 15_000 });
-    await c.click(d.locator('[data-cf-publish]'));
+    await c.click(d.locator('[data-cf-publish]')); await signInAgain(page);
     await expect(page.locator('[data-cf-result]')).toBeVisible({ timeout: 15_000 });
     expect(c.n(), 'in 12 clicks or fewer').toBeLessThanOrEqual(12);
     // afterwards, on Build and Delivery: main reads test > staging > prod, prod's approval is team platform's, eu unchanged
@@ -138,7 +156,7 @@ test.describe('UC-SHARE-CATALOG', () => {
   test('[UC-SHARE-CATALOG] edge: a reader without the right asks to remove an imported catalog', async ({ page }) => {
     await open(page, '#/build/registry');
     await expect(view(page).locator('.regflow a', { hasText: /^Offering bucket/ }).first(), 'the registry draws each offering it holds').toBeVisible({ timeout: 3000 });
-    await view(page).locator('summary', { hasText: 'Ask for this change' }).filter({ visible: true }).first().click();
+    await view(page).getByRole('button', { name: /^Ask to remove/ }).filter({ visible: true }).first().click();
     await expect(menuItem(page, /^Ask to remove imported catalog /), 'a reader without the right asks to remove').toBeVisible({ timeout: 3000 });
     await expect(menuItem(page, /^Remove imported catalog/), 'no removal for a reader without the right').toHaveCount(0);
   });
@@ -187,9 +205,9 @@ test.describe('UC-AUDIT', () => {
   test('[UC-AUDIT] happy: the audit log reads newest first and exports NDJSON', async ({ page }) => {
     await open(page, '#/audit');
     await expect(view(page)).toContainText('When did things happen, and what kind?');
-    await view(page).locator('details.aud-x > summary').click(); // Export, in the header
+    await view(page).locator('.aud-x > button').click(); // Export, in the header
     // an open menu floats on its own layer at the end of the page (kit/ovm.ts), outside the view
-    const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 10_000 }).catch(() => null), page.getByRole('link', { name: 'NDJSON' }).first().click()]);
+    const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 10_000 }).catch(() => null), page.locator('[data-aud-export="ndjson"]').first().click()]);
     expect(dl, 'NDJSON downloads a file').not.toBeNull();
     const e = await api(page, 'GET', '/api/audit/export');
     expect(e.status).toBe(200);
@@ -201,12 +219,13 @@ test.describe('UC-AUDIT', () => {
     expect(v.status >= 400 || /fail|not found|unverified|refus|mismatch|false/i.test(JSON.stringify(v.body)), JSON.stringify(v.body).slice(0, 200)).toBe(true);
     // an action filter hides the subjects: each referrer hangs off a ghost that says its subject exists; the chains page
     await open(page, '#/audit?act=approved&view=chain');
-    const ghost = view(page).locator('.ch-ghost').first();
+    const ghost = view(page).locator('.ch-unseen .ch-ghost').first(); // a hidden subject is never Dangling (flow audit B13)
     await expect(ghost).toContainText('subject hidden by the filters');
     await expect(ghost).toContainText('it exists; clear a filter to see it');
     await pages(page);
     // an entity's Audit log draws its newest object's chain; a block opens that event's zoom card in the Chain view
     await open(page, '#/services/payments-service?tab=history');
+    await view(page).locator('.aud-mini .aud-more > summary').first().click(); // the chain folds under the quiet section
     await view(page).locator('.aud-mchain .ch-blk').first().click();
     await expect.poll(() => page.evaluate(() => location.hash)).toMatch(/^#\/audit\?view=chain&focus=sha256/);
     await open(page, '#/audit');
@@ -216,7 +235,7 @@ test.describe('UC-AUDIT', () => {
 
 test.describe('UC-SETTINGS', () => {
   test('[UC-SETTINGS] happy: settings show the installation and edit a value through the form', async ({ page }) => {
-    await open(page, '#/settings/advanced');
+    await open(page, '#/settings/advanced', { as: 'pat' }); // team platform edits settings (flow audit C1)
     await expect(view(page)).toContainText('Pacto governs itself');
     const f = view(page).locator('input:not([type=hidden]):not([type=checkbox]):not([readonly]):not([disabled])').first();
     await expect(f, 'a setting is editable').toBeVisible({ timeout: 3000 });
@@ -279,7 +298,7 @@ test('[UC-SETTINGS] edge: the simulated sign-in shows ?as= as text, never as mar
   await page.waitForFunction(() => typeof (window as unknown as { __pactoSignIn?: unknown }).__pactoSignIn === 'function', null, { timeout: 60_000 });
   await page.evaluate(() => (window as unknown as { __pactoSignIn: (h: string, fresh: boolean) => void }).__pactoSignIn('', true));
   const s = page.locator('#pacto-signin');
-  await expect(s.getByRole('button', { name: `Sign in again as ${as}` })).toHaveAttribute('value', as);
+  await expect(s.getByTestId('demo-signin-submit'), 'the button signs in as ?as=, taken as text').toHaveAttribute('value', as);
   expect(await s.locator('img').count(), 'no element injected from the URL').toBe(0);
   expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss), 'no script ran from the URL').toBeUndefined();
   await s.getByRole('button', { name: 'Cancel' }).click();
@@ -293,7 +312,7 @@ test('[UC-SETTINGS] happy: Settings draws its header, Security group, version an
   await open(page, '#/settings/safety');
   await expect(page.locator('.ph .ph-actions .ap')).toHaveCount(1);
   await expect(view(page).locator('summary', { hasText: /^Security/ })).toHaveCount(1);
-  await open(page, '#/settings/advanced');
+  await open(page, '#/settings/advanced', { as: 'pat' });
   await expect(page.locator('.ph .selfm > summary')).toContainText(/Version 3/);
   await expect(view(page).locator('[data-skey="replicaCount"] input')).toHaveValue('2');
   await expect(view(page).locator('[data-skey="replicaCount"] .set-meta')).toContainText('declared');
@@ -309,7 +328,7 @@ test('[UC-SETTINGS] happy: Settings draws its header, Security group, version an
   await page.keyboard.press('Escape');
   // beyond those rows: every other chart key under Every chart value, and the integrations' auto/on/off as selects
   await expect(view(page).locator('details[data-sg="all"] summary')).toContainText(/Every chart value.*\d+ settings/);
-  await open(page, '#/settings/connections');
+  await open(page, '#/settings/connections', { as: 'pat' });
   await view(page).locator('details[data-sg="integrations"] summary').click();
   await expect(view(page).locator('[data-sg="integrations"]').getByRole('combobox', { name: 'Argo CD' })).toBeVisible();
   await expect(view(page).locator('[data-arrives="511-S9"]')).toHaveCount(0);
@@ -323,7 +342,7 @@ test.describe('M16 phase 11', () => {
     await open(page, '#/');
     await page.locator('#top-search').click(); // 1
     await page.locator('#sq').fill('who changed prod yesterday');
-    await page.locator('#sres [role=option]').filter({ hasText: 'Audit log: who changed, Where prod, yesterday' }).first().click(); // 2
+    await page.locator('#sres [role=option]').filter({ hasText: 'Audit log: who changed, in prod, yesterday' }).first().click(); // 2
     await settled(page);
     expect(page.url()).toMatch(/#\/audit\?env=prod&range=yesterday/);
     await expect(view(page).locator('[data-lbx="af-env"]')).toContainText('prod');
@@ -393,18 +412,19 @@ test.describe('M16 phase 11', () => {
     await expect(view(page)).toContainText(/draft and propose changes; a person approves each one/);
     const pub = view(page).getByRole('button', { name: /^(Publish|Send for approval|Request approval|Approve and publish)$/ }).first();
     await expect(pub).toBeEnabled({ timeout: 20_000 });
-    await pub.click(); // 4
+    await publishes(page, pub); // 4
     await expect(view(page)).toContainText(/Published|Sent for approval|approval|draft/i, { timeout: 20_000 });
   });
   test('[UC-AGENT-DRAFTS] happy: "Review pay-agent\'s draft and approve it" takes 2 clicks or fewer from Home', async ({ page }) => {
-    await open(page, '#/?show=all');
+    // pay-agent's draft is an offering, which team platform publishes (cold test 12 B8): it is in pat's Review
+    await open(page, '#/?show=all', { as: 'pat' });
     for (const more of await view(page).locator('#me-queue .mq-more button[aria-expanded="false"]').filter({ visible: true }).all()) await more.click(); // unfolding a list counts no navigation
     const item = view(page).locator('#me-queue [data-mqdraft]').filter({ hasText: /pay-agent/ }).first();
     await expect(item, 'the Review list holds pay-agent\'s draft').toBeVisible();
     await item.locator('[data-act^="draft-publish:"]').click(); // 1
     const d = dialog(page);
     await expect(d).toContainText(/→|->/);
-    await d.getByRole('button', { name: /^(Approve and publish|Publish)$/ }).first().click(); // 2
+    await publishes(page, d.getByRole('button', { name: /^(Approve and publish|Publish)$/ }).first()); // 2
     await expect(page.locator('body')).toContainText(/Published|published|signed/i, { timeout: 20_000 });
   });
   test('[UC-OWNERS] happy: "Who leads the payments team?" takes 2 clicks or fewer: search, then the team', async ({ page }) => {

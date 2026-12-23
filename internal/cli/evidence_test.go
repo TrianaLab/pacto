@@ -472,7 +472,8 @@ func TestEvidenceProvisionedFlags(t *testing.T) {
 	ref := "oci://ghcr.io/acme/orders@sha256:" + strings.Repeat("a", 64)
 	base := []string{"evidence", "provisioned", "--contract", ref, "--configuration", "db", "--provider", "acme-db", "--phase", "Ready",
 		"--environment", "production", "--observed-at", "2026-11-06T10:00:00Z", "--collector", "crossplane-adapter"}
-	out, err := runEvidence(t, append(base, "--usage-not-reported", "--mismatch-path", "spec.storageGi", "--mismatch-path", "spec.tags[0]")...)
+	out, err := runEvidence(t, append(base, "--usage-not-reported", "--mismatch-path", "spec.storageGi", "--mismatch-path", "spec.tags[0]",
+		"--status", "endpoints.dsn=orders-db.acme.internal:5432")...)
 	if err != nil {
 		t.Fatalf("provisioned: %v", err)
 	}
@@ -481,7 +482,8 @@ func TestEvidenceProvisionedFlags(t *testing.T) {
 		t.Fatalf("decode %q: %v", out, err)
 	}
 	p, err := set.Observations[0].GetProvisionedObservation()
-	if err != nil || !p.UsageNotReported || !slices.Equal(p.Mismatches, []string{"spec.storageGi", "spec.tags[0]"}) {
+	if err != nil || !p.UsageNotReported || !slices.Equal(p.Mismatches, []string{"spec.storageGi", "spec.tags[0]"}) ||
+		p.Status["endpoints.dsn"] != "orders-db.acme.internal:5432" {
 		t.Fatalf("payload = %+v, %v", p, err)
 	}
 

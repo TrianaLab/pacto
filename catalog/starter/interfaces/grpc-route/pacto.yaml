@@ -6,7 +6,7 @@
 pactoVersion: "2.6"
 service:
   name: grpc-route
-  version: 1.0.0
+  version: 1.1.0
   summary: A gRPC route to a service's gRPC interface at a host under the allowed domains, on any adapter
   owner:
     team: platform
@@ -22,6 +22,7 @@ interface:
   conditions: [Ready]
   creates:
     - {group: gateway.networking.k8s.io}
+    - {group: externaldns.k8s.io}
 state:
   type: stateless
   persistence:

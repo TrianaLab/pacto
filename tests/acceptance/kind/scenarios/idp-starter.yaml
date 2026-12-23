@@ -432,16 +432,15 @@ steps:
           raw: true
         save: PUBLISHER
       - pass: every starter offering is declared, publisher ${PUBLISHER}
+      # One read both holds and names the refusal: a second read can land
+      # on a signature check that has not answered yet (acceptance unknown).
       - platformJQ:
           pacto: [fleet, offerings, --discover, "${REG_HOST}/acme", --local, "", --output-format, json, --consumable]
-          filter: .count == 0 and any(.limitations[]?; .code == "OfferingNotAccepted")
-          wait: 60s
-        because: --consumable leaves the copied offerings out as not accepted
-      - platformJQ:
-          pacto: [fleet, offerings, --discover, "${REG_HOST}/acme", --local, "", --output-format, json, --consumable]
-          filter: '[.limitations[]? | select(.code == "OfferingNotAccepted") | .message][0]'
+          filter: 'select(.count == 0) | [.limitations[]? | select(.code == "OfferingNotAccepted") | .message][0]'
           raw: true
+          wait: 60s
         save: NOT_ACCEPTED
+        because: --consumable leaves the copied offerings out as not accepted
       - pass: "--consumable lists none of them: ${NOT_ACCEPTED}"
 
   - name: create
@@ -458,6 +457,10 @@ steps:
             keys: [{name: starter-catalog, role: template, key: upstream}, {name: acme-paths, role: template, key: org}]
       - write: {path: "${WORK}/invoices-values.yaml", template: invoices-values}
       - write: {path: "${WORK}/invoices-internal-values.yaml", template: invoices-internal-values}
+      # 0.3.0 moves the route's host and its certificate's together, as
+      # HostsDisagree asks of every host a service sets.
+      - write: {path: "${WORK}/invoices-moved-values.yaml", template: invoices-internal-values}
+        with: {HOST: invoices.example.com}
       - write: {path: "${WORK}/billing-values.yaml", template: billing-values}
       - write: {path: "${WORK}/raw-claim.yaml", template: raw-claim}
       - use: create
@@ -490,7 +493,7 @@ steps:
       # The gate refusals: each version changes one value the installation's
       # lists or the profile refuse.
       - use: publish
-        with: {svc: invoices, ver: 0.3.0, values: "${WORK}/invoices-internal-values.yaml", set: "configurations[2].values.host=invoices.example.com"}
+        with: {svc: invoices, ver: 0.3.0, values: "${WORK}/invoices-moved-values.yaml", set: service.version=0.3.0}
       - use: publish
         with: {svc: invoices, ver: 0.4.0, values: "${WORK}/invoices-internal-values.yaml", set: "configurations[3].values.issuer=letsencrypt"}
       - use: publish
@@ -584,14 +587,16 @@ steps:
       - pass: "every XR names its adapter's Composition: postgresql through cloudnativepg, the route through gatewayApi"
       # Restore (KB-S8-5, A7): planned, never run. Into the namespace the
       # backup came from, which holds invoices' workloads, it asks a person
-      # and lists them (DestructiveNeedsPerson); into another existing
+      # (DestructiveNeedsPerson) in plain words, and the change lists the
+      # objects it replaces (cold test 11 C11); into another existing
       # namespace it is refused (RestoreNotAllowed).
       - run: [date, -u, +%Y-%m-%dT%H:%M:%SZ]
         save: NOW
       - platformJQ:
           pacto: [delivery, plan, -n, "${APP_NS}", --stage, invoices-staging, --type, restore, --configuration, database, --point-in-time, "${NOW}", --output-format, json]
           anyExit: true
-          filter: '.floor.human and any(.verdicts[]; .gate == "pacto.destructive" and .citation.code == "DestructiveNeedsPerson" and (.message | test("StatefulSet/|PersistentVolumeClaim/")))'
+          filter: '.floor.human and any(.verdicts[]; .gate == "pacto.destructive" and .citation.code == "DestructiveNeedsPerson" and (.message | contains("replaces the data in " + $$ns))) and any(.provision.changes[]; any(.replaces[]?; test("^(StatefulSet|PersistentVolumeClaim)/")))'
+          args: {ns: "${APP_NS}"}
         because: a restore of invoices' database over ${APP_NS} asks a person listing what it replaces
       - platformJQ:
           pacto: [delivery, plan, -n, "${APP_NS}", --stage, invoices-staging, --type, restore, --configuration, database, --target-namespace, "${OTHER_NS}", --output-format, json]

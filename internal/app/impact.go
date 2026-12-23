@@ -307,9 +307,10 @@ func ociRepo(ref string) string {
 // domain is the changed service's fleet domain: Domain when set, else the
 // domain of the reference that resolved the new revision. A local new
 // revision of a published old one (oci://ghcr.io/acme/ledger:2.3.0
-// ./services/ledger) takes the old ref's domain only when a target snapshot
-// or the organization index is read (their consumers name the published
-// domain) and no source holds the service in the default domain, so local
+// ./services/ledger) takes the old ref's domain when no source holds the
+// service in the default domain and a target snapshot or the organization
+// index is read (their consumers name the published domain) or a source
+// holds the service in that domain (a published --root), so local
 // consumers (--local, --root) keep resolving it (Decision 14).
 func (o ImpactOptions) domain(snap *fleet.FleetSnapshot, name string) string {
 	if o.Domain != "" {
@@ -318,8 +319,10 @@ func (o ImpactOptions) domain(snap *fleet.FleetSnapshot, name string) string {
 	if d := revisionDomain(o.NewPath); d != "" {
 		return d
 	}
-	if (len(o.Fleet.TargetSnapshot) > 0 || o.Fleet.indexSrc != nil) && snap.Services[fleet.NewServiceKeyDomain("", name)] == nil {
-		return revisionDomain(o.OldPath)
+	old := revisionDomain(o.OldPath)
+	if snap.Services[fleet.NewServiceKeyDomain("", name)] == nil &&
+		(len(o.Fleet.TargetSnapshot) > 0 || o.Fleet.indexSrc != nil || snap.Services[fleet.NewServiceKeyDomain(old, name)] != nil) {
+		return old
 	}
 	return ""
 }

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -94,8 +95,38 @@ type storyWorld struct {
 func newStoryWorld(boot time.Time, src, inputs *EmbedSource, fold *demoFolder, audit *demoAuditStore, d *demoDelivery) *storyWorld {
 	w := &storyWorld{boot: boot, src: src, inputs: inputs, fold: fold, audit: audit, delivery: d}
 	w.kernel = block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: storyPlanner{w}}})
-	d.decided = w.decided
+	d.decided, d.proposed = w.decided, w.dataAsked
 	return w
+}
+
+// dataAsked records who asked for a restore or a backup in the Audit log:
+// "alice asked for a restore of subscriptions 1.0.0 · production". The caller
+// holds the delivery lock.
+func (w *storyWorld) dataAsked(o *delivery.OperationObject, by string) error {
+	return w.dataRecord(o, by, "asked for", "requested")
+}
+
+// dataRecord records by's verb on the restore or backup o, about the
+// version its Stage runs, in a repository of the environment's operations on
+// the service: a tag per operation, so a second restore never replaces the
+// first. tag is the word the Audit log reads past the version (audVer).
+func (w *storyWorld) dataRecord(o *delivery.OperationObject, by, verb, tag string) error {
+	what := map[string]string{delivery.TypeRestore: "a restore of", delivery.TypeBackup: "a backup of"}[o.Spec.Type]
+	if what == "" {
+		return nil
+	}
+	env, svc, ver := o.Metadata.Namespace, o.Spec.Stage, ""
+	if st := w.delivery.stage(o.Metadata.Namespace, o.Spec.Stage); st != nil {
+		svc, env = st.Spec.Service.Name, cmp.Or(st.Spec.Environment, env)
+		if r := w.delivery.Describe(context.Background(), st, st.Status.Pointer); r.Bundle != nil && r.Bundle.Contract != nil {
+			ver = r.Bundle.Contract.Service.Version + "-"
+		}
+	}
+	path := storyAuditRegistry + "operations/" + o.Metadata.Namespace + "/" + svc
+	id := ver + tag + "-" + o.Metadata.Name
+	d := auditDemoDesc(path, id, auditDecision, verb+" "+what, by, svc, "", w.stamp(writeNow()))
+	d.Annotations[ociindex.AnnEnvironment] = env
+	return w.audit.append(path, id, d, auditlog.VerdictVerified)
 }
 
 // decided records a person's decision in the Audit log, by the person who
@@ -106,11 +137,16 @@ func (w *storyWorld) decided(o *delivery.OperationObject, by string, decision de
 	if o.Spec.Type == delivery.TypePromote && (decision == delivery.Approve || decision == delivery.Reject) {
 		return w.promoteDecided(o, by, decision)
 	}
+	if done := map[delivery.Decision]string{delivery.Approve: "approved", delivery.Reject: "rejected"}[decision]; done != "" {
+		if err := w.dataRecord(o, by, done, done); err != nil {
+			return err
+		}
+	}
 	if decision != delivery.Approve || o.Spec.Stage != "refunds-worker" || o.Spec.Type != delivery.TypeProvision {
 		return nil
 	}
 	_, digest, _ := strings.Cut(o.Spec.Params.To, "@")
-	_, err := w.recordAs(by, "refunds-worker", "0.2.0-approved-"+o.Metadata.Namespace, auditDecision, "approved", digest, "", w.stamp(time.Now()), auditlog.VerdictVerified)
+	_, err := w.recordAs(by, "refunds-worker", "0.2.0-approved-"+o.Metadata.Namespace, auditDecision, "approved", digest, "", w.stamp(writeNow()), auditlog.VerdictVerified)
 	return err
 }
 
@@ -134,7 +170,7 @@ func (w *storyWorld) promoteDecided(o *delivery.OperationObject, by string, deci
 	path := storyAuditRegistry + "decisions/" + env + "/" + svc
 	// a tagged record, never a referrer of the version: the decisions repository holds no artifact of the service, so a
 	// subject there would read as dangling (the version is in the tag and the object)
-	d := auditDemoDesc(path, o.Metadata.Name+"/"+action, auditDecision, action, by, svc, "", w.stamp(time.Now()))
+	d := auditDemoDesc(path, o.Metadata.Name+"/"+action, auditDecision, action, by, svc, "", w.stamp(writeNow()))
 	d.Annotations[ociindex.AnnEnvironment] = env
 	return w.audit.append(path, ver, d, auditlog.VerdictVerified)
 }
@@ -211,21 +247,29 @@ func (w *storyWorld) personPublished(who string, rev fleet.RawRevision) error {
 		return nil
 	}
 	svc, v := rev.Bundle.Contract.Service.Name, rev.Bundle.Contract.Service.Version
-	d := auditDemoDesc(storyAuditRegistry+svc, v, auditContract, "published", who, svc, "", w.stamp(time.Now()))
+	d := auditDemoDesc(storyAuditRegistry+svc, v, auditContract, "published", who, svc, "", w.stamp(writeNow()))
 	d.Digest = rev.Digest
 	return w.audit.append(storyAuditRegistry+svc, v, d, auditlog.VerdictVerified)
 }
 
-// releaseTo is the tab's onRelease for a person's publish: the Audit log
-// records it (a failure goes to report) and the promoter carries the
-// revision up the service's Stages through d.
-func (w *storyWorld) releaseTo(d *demoDelivery, report func(error)) func(fleet.RawRevision, string) {
-	return func(rev fleet.RawRevision, who string) {
-		if err := w.personPublished(who, rev); err != nil {
-			report(err)
-		}
-		d.release(rev, who)
+// personRetired records in the Audit log that who retired service's
+// version: "alice retired refund-notifier 0.1.0", or "alice removed
+// refund-notifier 0.1.0" when it was the last version, the word the Remove
+// service dialog uses (kit/del.ts, cold test 5 M10). The record goes in a
+// repository of the service's retirements, tagged by the version, as a
+// decision does: under the version's own tag it would replace the publish
+// record, and the Audit log's index, which already read that tag, would
+// never see it.
+func (w *storyWorld) personRetired(who, service, version string, last bool) error {
+	if w == nil {
+		return nil
 	}
+	action := "retired"
+	if last {
+		action = "removed"
+	}
+	path := storyAuditRegistry + "retired/" + service
+	return w.audit.append(path, version, auditDemoDesc(path, version, auditContract, action, who, service, "", w.stamp(writeNow())), auditlog.VerdictVerified)
 }
 
 // request1 is the agent's proposal of payments-api 5.0.0 and the kernel's
@@ -321,7 +365,7 @@ func (w *storyWorld) request3(ctx context.Context) error {
 		return err
 	}
 	to := locked(w.src, w.entry("refunds-worker", "0.2.0"), "refunds-worker")
-	if _, err := w.record("refunds-worker", "0.2.0-requested", auditDecision, "requested", rev.Digest, "", w.stamp(time.Now()), auditlog.VerdictVerified); err != nil {
+	if _, err := w.record("refunds-worker", "0.2.0-requested", auditDecision, "requested", rev.Digest, "", w.stamp(writeNow()), auditlog.VerdictVerified); err != nil {
 		return err
 	}
 	d := w.delivery
@@ -383,7 +427,7 @@ func storyOfferings(to delivery.Revision) []delivery.OfferingRevision {
 // records the refusal with its code, about the revision subject. The caller
 // holds the delivery lock.
 func (w *storyWorld) agentApproves(o *delivery.OperationObject, subject string) error {
-	d, now := w.delivery, w.stamp(time.Now())
+	d, now := w.delivery, w.stamp(writeNow())
 	a := delivery.ApprovalSpec{Operation: o.Metadata.Name, OperationUID: o.Metadata.UID, IntentDigest: o.Spec.IntentDigest,
 		Decision: delivery.Approve, By: storyAgentUser, AuthTime: stamp(now)}
 	code, why := delivery.ApprovalRefusal(o.Spec, o.Status, o.Metadata.UID, a, now, story.Policy, 0, delivery.WorkloadAccess{Allowed: true})
@@ -481,7 +525,7 @@ func (w *storyWorld) publish(ctx context.Context, service, version, actor string
 	if err := w.fold.publish(rev); err != nil {
 		return rev, err
 	}
-	now := w.stamp(time.Now())
+	now := w.stamp(writeNow())
 	pub := auditDemoDesc(storyAuditRegistry+service, version, auditContract, "published", actor, service, "", now)
 	pub.Digest = digest
 	if err := w.audit.append(storyAuditRegistry+service, version, pub, verdict); err != nil {
@@ -541,10 +585,20 @@ type demoFolder struct {
 	// ready is what the provider reported since the tab loaded: the
 	// resources a person's request created (provisioned)
 	ready []fleet.RawProvisioning
+	// runs is the revision a Stage delivered a published version to, by
+	// "<environment>/<service>": its workloads run it (delivered)
+	runs map[string]string
+	// asked are the requests a person published, by service (ask); staged
+	// says a service ships through Stages, so its requests turn Ready as the
+	// promoter delivers them (readyIn); nil stages nothing
+	asked  map[string][]block.Change
+	staged func(service string) bool
+	// replaying says boot.js is replaying the browser's writes into this engine (previewWait)
+	replaying func() bool
 }
 
 func (f *demoFolder) fold() error {
-	s, refs, err := buildDemoFleetWith(f.src, f.partners, f.ready, append(slices.Clone(f.story), f.claims...)...)
+	s, refs, err := buildDemoFleetWith(f.src, f.partners, f.ready, f.runs, append(slices.Clone(f.story), f.claims...)...)
 	if err != nil {
 		return err
 	}
@@ -558,6 +612,30 @@ func (f *demoFolder) fold() error {
 func (f *demoFolder) claimed(claims []fleet.RawRevision) error {
 	f.claims = claims
 	return f.fold()
+}
+
+// delivered refolds with the Stage of service in env running the revision
+// ref names, which the promoter just moved it to.
+func (f *demoFolder) delivered(env, service, ref string) error {
+	if f.runs == nil {
+		f.runs = map[string]string{}
+	}
+	f.runs[env+"/"+service] = ref
+	f.readyIn(env, service, ref, time.Now().UTC())
+	return f.fold()
+}
+
+// retire drops the revision of service at version the tab published (a
+// person created it in the tab), reporting whether it held one; the caller
+// refolds. A revision of the story's own fleet stays: the tab drops only
+// what it published.
+func (f *demoFolder) retire(service, version string) bool {
+	n := len(f.story)
+	f.story = slices.DeleteFunc(f.story, func(r fleet.RawRevision) bool {
+		c := r.Bundle.Contract
+		return c.Service.Name == service && c.Service.Version == version
+	})
+	return len(f.story) < n
 }
 
 // publish refolds with one more published revision.

@@ -8,7 +8,7 @@
 
   let { name, full, a, b }: { name: string; full: HistoryWindow; a: number; b: number } = $props();
   let cw = $state(0);
-  const Hh = 112;
+  const Hh = 114;
   const W = $derived(Math.max(200, cw));
   const bins = $derived(full.bins ?? []);
   const t0 = $derived(bins[0] ? Date.parse(bins[0].start) : 0), t1 = $derived(bins.at(-1) ? Date.parse(bins.at(-1)!.end) : 0);
@@ -23,11 +23,11 @@
     return (full.marks ?? []).filter((m) => { const X = xs(m.at); if (X == null) return false; if (m.class === 'unknown' || m.class === 'potential') { if (X - lastQ < 12) return false; lastQ = X; } return true; });
   });
   // Two pins: the upper label (row 94) never sits on the lower pin's line, which runs down to row 98, so the pin whose
-  // label would cross the other's line takes the lower row. ponytail: label width estimated at 7.5 px a character.
+  // label would cross the other's line takes the lower row, a line's height (16 px) below, so the two labels never touch. ponytail: label width estimated at 7.5 px a character.
   const pins = $derived.by(() => {
     const ps = (full.running ?? []).filter((r) => r.at).slice(0, 2).map((r) => { const X = xs(r.at)!; return { X, row: 94, end: X > W - 160, label: r.environment ? `${r.environment} ${r.version || r.key}` : `running ${r.version || r.key}` }; });
     const crosses = (up: (typeof ps)[number], line: number) => { const w = up.label.length * 7.5; const [lo, hi] = up.end ? [up.X - 6 - w, up.X - 6] : [up.X + 6, up.X + 6 + w]; return line >= lo && line <= hi; };
-    if (ps.length === 2) (crosses(ps[0], ps[1].X) && !crosses(ps[1], ps[0].X) ? ps[0] : ps[1]).row = 108;
+    if (ps.length === 2) (crosses(ps[0], ps[1].X) && !crosses(ps[1], ps[0].X) ? ps[0] : ps[1]).row = 110;
     return ps;
   });
   const label = $derived(`History of ${name}: ${full.revisions} revisions from ${day(bins[0]?.start)} to ${day(bins.at(-1)?.end)}; window ${day(bins[a]?.start)} to ${day(bins[b]?.end)}. Drag the handles or the window to choose versions; double-click resets.`);

@@ -9,14 +9,14 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { type Page, type Locator } from '@playwright/test';
-import { test, expect, open, view, title, known, draws, unknownEntity, ctl, act, suggest, api } from './lib';
+import { test, expect, open, view, title, known, draws, unknownEntity, ctl, act, suggest, api, publishes } from './lib';
 
 // every check here may wait for a control that is not there yet: give the specs room for all of their known() checks
 test.beforeEach(() => test.setTimeout(240_000));
 
 const SVC = 'payments-service'; // declared, with a postgresql claim and consumers
 const INF = 'legacy-billing'; // inferred, with saved drafts
-const STAGED = 'payments-reconciler'; // the Showcase: a Stage in production, whose namespace quota and backups the dialogs read
+const STAGED = 'payments-reconciler'; // the Showcase: a Stage in production, whose namespace quota the dialogs read
 const dlg = (page: Page) => page.locator('[role=dialog]:visible, dialog[open], .dlg:visible').last();
 const btn = (scope: Locator, name: string | RegExp) => scope.getByRole('button', { name }).or(scope.getByRole('link', { name })).first();
 const changes = async (page: Page, l: Locator, fn: () => Promise<unknown>) => { const b = await l.innerText(); await fn(); await expect.poll(() => l.innerText(), { timeout: 3000 }).not.toBe(b); };
@@ -28,9 +28,16 @@ const edits = async (f: Locator, v: string) => { await expect(f).toBeEditable({ 
 const toggles = async (t: Locator) => { await expect(t).toBeEnabled({ timeout: 3000 }); const b = await t.isChecked(); await t.click(); await expect(t).toBeChecked({ checked: !b }); };
 
 // ---- day-2 operations: the dialogs, field by field, on the Stage page (their only home since #600 M16 phase 7) ----
+// Restore acts on one data box, so it opens from that box's page (Restore…), never from a Stage (#452 Lane M item 9)
+const BOXED = 'subscriptions'; // its database has a backup policy and a PostgreSQL that restores snapshots and points in time
 async function day2(page: Page, op: string, svc = SVC) {
-  await open(page, `#/stages/${svc}/prod`);
-  await act(page, new RegExp(`^${op}$`));
+  if (op === 'Restore') {
+    await open(page, `#/services/${BOXED}/data/database`);
+    await view(page).locator('[data-db-restore]').click();
+  } else {
+    await open(page, `#/stages/${svc}/prod`);
+    await act(page, new RegExp(`^${op}$`));
+  }
   const d = dlg(page);
   await expect(d, `${op} opens its dialog`).toBeVisible();
   await expect(d).toContainText(op);
@@ -40,11 +47,13 @@ test.describe('UC-DAY2-OP', () => {
   for (const op of ['Restart', 'Scale', 'Rotate secret', 'Restore', 'Emergency access']) {
     test(`[UC-DAY2-OP] happy: ${op} names the service and environment, its impact, who may run it and the level, then plans`, async ({ page }) => {
       const d = await day2(page, op);
-      await expect(d, `${op}: the dialog title names the service and its environment`).toContainText(new RegExp(`${op} ${SVC} in \\w+`), { timeout: 3000 });
+      const svc = op === 'Restore' ? BOXED : SVC;
+      await expect(d, `${op}: the dialog title names the service and its environment`).toContainText(new RegExp(op === 'Restore' ? `Restore database \\(${svc}, \\w+\\)` : `${op} ${svc} in \\w+`), { timeout: 3000 });
       await expect(d, `${op}: an impact line names what happens to the consumers`).toContainText(/impact[\s\S]*consumers?/i, { timeout: 3000 });
-      await expect(d, `${op}: who may run it (the operation policy) and the level`).toContainText(/who may run it[\s\S]*operation policy[\s\S]*level/i, { timeout: 3000 });
-      { await expect(d).not.toContainText('does not run this operation yet', { timeout: 3000 }); const go = btn(d, /^(Send for approval|Request approval|Run|Confirm|Plan)/); await expect(go, `${op}: Request approval is enabled`).toBeEnabled({ timeout: 3000 }); }
-      await expect(d.getByRole('button', { name: new RegExp(`^Agent prompt: ${op} ${SVC} in \\w+ through Pacto`) }), `${op}: the dialog offers its agent prompt`).toBeVisible({ timeout: 3000 });
+      await expect(d, `${op}: who approves and how it runs`).toContainText(/who approves[\s\S]*how it runs/i, { timeout: 3000 });
+      // the button says what happens: the operation itself, or Send for approval where a person always approves (cold test 3, C6)
+      { await expect(d).not.toContainText('does not run this operation yet', { timeout: 3000 }); const go = btn(d, op === 'Emergency access' ? 'Send for approval' : new RegExp(`^(${op}|Send for approval|Ask for restore)$`)); await expect(go, `${op}: its button is enabled`).toBeEnabled({ timeout: 3000 }); }
+      await expect(d.getByRole('button', { name: 'Ask an agent', exact: true }).and(d.locator(`[title^="A prompt for your coding agent: ${op} ${svc} in "]`)), `${op}: the dialog offers its agent prompt`).toBeVisible({ timeout: 3000 });
       await expect(btn(d, 'Cancel'), `${op}: the dialog can be cancelled`).toBeVisible();
       await btn(d, 'Cancel').click();
       await expect(dlg(page)).toHaveCount(0);
@@ -63,12 +72,14 @@ test.describe('UC-DAY2-OP', () => {
     const d = await day2(page, 'Rotate secret');
     await toggles(fld(d, /Restart the .*consumers/));
   });
-  test('[UC-DAY2-OP] edge: Restore picks a snapshot or a point in time inside the claim retention', async ({ page }) => {
-    const d = await day2(page, 'Restore', STAGED);
+  test('[UC-DAY2-OP] edge: Restore picks one of the box\'s backups or a point in time inside the claim retention', async ({ page }) => {
+    const d = await day2(page, 'Restore');
+    // the backups to pick from are the box's own runs (cold test 2, B4); the list hides once a point in time is picked (r5 M5)
+    await selects(fld(d, /^Backup/));
     { const pit = d.getByRole('radio', { name: /point in time/i }); await toggles(pit); }
-    await selects(fld(d, /^Snapshot/));
-    { const t = d.locator('input[type=datetime-local]').first(); await expect(t, 'the point in time is a date-time inside the retention').toBeVisible({ timeout: 3000 }); await expect(d).toContainText(/backupRetentionDays|retention/i); }
-    await expect(d, 'the current data is snapshotted first').toContainText(/snapshotted before anything changes|becomes a snapshot first/i, { timeout: 3000 });
+    await expect(d.getByLabel(/^Backup/).visible(), 'r5 M5: a point in time hides the Backup list').toHaveCount(0);
+    { const t = d.locator('input[type=datetime-local]').first(); await expect(t, 'the point in time is a date-time inside the retention').toBeVisible({ timeout: 3000 }); await expect(d, 'cold test 11 B3: the recovery record in words').toContainText(/You can return to any moment from .+ to now/); }
+    await expect(d, 'the current data is snapshotted first').toContainText(/snapshotted before anything changes/i, { timeout: 3000 });
   });
 });
 test.describe('UC-BREAK-GLASS', () => {
@@ -80,18 +91,21 @@ test.describe('UC-BREAK-GLASS', () => {
   });
 });
 
-// ---- declare drafts (#/services/<inferred>?declare=1&drafts=1) ----
+// ---- declare drafts (#/services/<inferred>?drafts=1) ----
 test.describe('UC-DECLARE', () => {
   test('[UC-DECLARE] happy: the declare panel lists saved drafts that can be withdrawn or accepted, field by field', async ({ page }) => {
     await open(page, `#/services/${INF}`);
-    { const d = ctl(page, /^Describe it in a contract$/); await expect(d, 'an inferred service offers Describe it in a contract').toBeVisible({ timeout: 3000 }); await d.click(); await expect(page).toHaveURL(/declare=1/); }
-    await open(page, `#/services/${INF}?declare=1&drafts=1`);
-    // the one Declare dialog (M15l services P3) signs or saves a draft: the page offers Declare beside the field picks
-    await expect(view(page).locator('[data-declare-fold] [data-declare]'), 'Declare opens the one dialog').toBeVisible();
+    // Describe it in a contract adopts the running workload in Build a service (D3)
+    { const d = ctl(page, /^Describe it in a contract$/); await expect(d, 'an inferred service offers Describe it in a contract').toBeVisible({ timeout: 3000 }); await d.click(); await expect(page).toHaveURL(/#\/build\/service/); }
+    await open(page, `#/services/${INF}?drafts=1`);
+    await expect(view(page).locator('[data-declare-fold]'), 'Declare this service opens only from a draft').toHaveCount(0);
     await expect(view(page), 'the Drafts fold says how many wait and from whom').toContainText(/Drafts\s*\d+ waiting/, { timeout: 3000 });
     { await act(page, 'Withdraw draft'); await expect(dlg(page)).toContainText(/the draft closes; the running workload stays inferred/); }
-    await open(page, `#/services/${INF}?declare=1&drafts=1`);
+    await open(page, `#/services/${INF}?drafts=1`);
     { const a = view(page).getByRole('button', { name: 'Accept', exact: true }).first(); await expect(a, 'a draft can be accepted whole').toBeEnabled({ timeout: 3000 }); }
+    // Edit on a draft opens the one Declare dialog (M15l services P3) beside the field picks
+    await view(page).locator('[data-draftedit]').first().click();
+    await expect(view(page).locator('[data-declare-fold] [data-declare]'), 'Declare opens the one dialog').toBeVisible();
     { const t = view(page).getByRole('checkbox', { name: /^Accept service\./ }).first(); await toggles(t); }
     { const t = view(page).getByRole('checkbox', { name: /^Accept [a-z]+\.[a-z]/ }).nth(1); await toggles(t); }
   });
@@ -101,7 +115,8 @@ test.describe('UC-DECLARE', () => {
 test.describe('UC-SERVICE-LIFECYCLE', () => {
   test('[UC-SERVICE-LIFECYCLE] edge: Delete claim shows the deletion policy of a stateful claim and can be cancelled', async ({ page }) => {
     await open(page, `#/services/${SVC}`);
-    await expect(view(page).locator('#svc-infra [data-claim]').first(), 'Uses lists its claims').toBeVisible();
+    // its postgresql claim names no configuration in the current revision, so Data lists it, not Uses (U08)
+    await expect(view(page).locator('#svc-infra [data-claim], [data-svc-claimed]').first(), 'Uses or Data lists its claims').toBeVisible();
     { await act(page, /^Remove request/); await expect(dlg(page)).toBeVisible({ timeout: 3000 }); }
     await expect(dlg(page), 'a stateful claim says its data stays (deletionPolicy: Orphan)').toContainText(/deletionPolicy: Orphan/, { timeout: 3000 });
     // delDialog dismisses with Close
@@ -137,7 +152,7 @@ test.describe('UC-VERSION-HISTORY', () => {
       await edits(view(page).locator('input[name=j]'), '1.');
       await page.keyboard.press('Escape'); // the jump's suggestions close, as a person closes them before the next control
       await changes(page, sec, () => toggles(view(page).getByRole('checkbox', { name: /^Only breaking and/ })));
-      for (const l of ['from', 'to']) await expect(view(page).locator(`input[type=date][data-hd=${l}]`), `the window has a ${l} date`).toBeEditable();
+      for (const l of ['from', 'to']) await expect(view(page).locator(`input[data-hd=${l}]`), `the window has a ${l} date`).toBeEditable();
     });
   }
   test('[UC-VERSION-HISTORY] edge: "Since my last visit" jumps to the first revision read after this browser last looked, and a first visit draws none', async ({ page }) => {
@@ -235,7 +250,7 @@ test.describe('UC-EXPLAIN-CAUSE', () => {
     await draws(page, '#/?drill=checks%3Aorders-service%3Aruntime');
     // the runtime drill lists the failing checks of the service's own targets, each in words with "<CODE> in <env>" under it
     const checks = page.locator('.drill .focusd a.fn[href*="df="]');
-    await expect(checks.filter({ hasText: /[A-Z_]+ in / }).first(), 'the drill names a failing check').toBeVisible({ timeout: 10000 });
+    await expect(checks.filter({ hasText: /[A-Z][a-z]+(?: [a-z]+)+ in [a-z]/ }).first(), 'the drill names a failing check').toBeVisible({ timeout: 10000 });
     // the first check's cause is open on arrival; selecting another check's mark opens its cause instead
     const why = page.locator('.drill .dcause .dc-why');
     await expect(why).toBeInViewport();
@@ -287,7 +302,9 @@ for (const m of fs.readFileSync(path.join(HERE, '..', 'route-map.yaml'), 'utf8')
 const SUGGEST_DEFECT: Record<string, string> = {};
 // the extra crawl routes (x-*) are the crawler's: it checks their suggestions against the baseline
 const SUGGESTS = Object.entries(MOCK).filter(([rk]) => rk.endsWith('@1440') && !rk.startsWith('x-')).flatMap(([rk, cs]) => Object.entries(cs).filter(([k, c]) => c.suggest && !k.includes(' > ')).map(([k]) => [rk.split('@')[0], k] as [string, string]));
-const input = (page: Page, key: string) => { const l = key.slice(5); return /^(a|b|svc|j)$/.test(l) ? view(page).locator(`input[name=${l}]`).first() : l === 'Search' ? page.locator('#q') : view(page).getByPlaceholder(new RegExp('^' + l.replaceAll('*', '.*'))).or(view(page).getByLabel(new RegExp('^' + l.replaceAll('*', '.*')))).first(); };
+const input = (page: Page, key: string) => { const l = key.slice(5); return /^(a|b|svc|j)$/.test(l) ? view(page).locator(`input[name=${l}]`).first() : l === 'Search' ? page.locator('#q') : field(page).getByPlaceholder(new RegExp('^' + l.replaceAll('*', '.*'))).or(field(page).getByLabel(new RegExp('^' + l.replaceAll('*', '.*')))).first(); };
+// a field of the page, or of the dialog its address opens (offering-accept's ?accept=1 opens Declare over the page)
+const field = (page: Page) => page.locator('#dlg-root .dlg').or(view(page));
 test.describe('UC-SEARCH-SUGGEST', () => {
   for (const [r, key] of SUGGESTS) {
     test(`[UC-SEARCH-SUGGEST] happy: ${r} ${key} suggests matches for a prefix`, async ({ page }) => {
@@ -336,8 +353,13 @@ test.describe('UC-SETTINGS', () => {
     await expect(view(page), 'the settings audit log').toContainText(/Audit log\s*\d+ events about the installation settings/, { timeout: 3000 });
     await open(page, '#/settings/agents', { as: 'pat' });
     await btn(view(page), /^Revoke agent access /).click({ timeout: 3000 }); await expect(dlg(page)).toBeVisible({ timeout: 3000 });
-    await open(page, '#/settings/agents');
-    await navigates(page, () => view(page).getByRole('link', { name: /Add agent/ }).first().click({ timeout: 3000 }));
+    // a person outside team platform sees agent access read-only (flow audit C1); team platform adds one
+    await open(page, '#/settings/agents', { as: 'alice' });
+    await expect(view(page).getByRole('link', { name: /Give an agent read-only access/ })).toHaveCount(0);
+    await expect.poll(async () => ((await view(page).innerText()).match(/view only|your changes go to them/gi) ?? []).length, 'one permission sentence').toBe(1);
+    await open(page, '#/settings/agents', { as: 'pat' });
+    await navigates(page, () => view(page).getByRole('link', { name: /Give an agent read-only access/ }).first().click({ timeout: 3000 }));
+    await expect(view(page).locator('.crumb'), 'the agent flow is a page of Settings (flow audit C2)').toContainText('Settings');
     // emergency access: Settings keeps only the on/off rule; a request and its open grants live on a Stage (#600 M16)
     await open(page, '#/settings/safety');
     const bg = view(page).locator('#breakglass');
@@ -391,7 +413,8 @@ test.describe('UC-SECURITY-LENS', () => {
   test('[UC-SECURITY-LENS] happy: an advisory lists who it affects and offers plan, VEX, exception and notify', async ({ page }) => {
     await draws(page, CVE);
     await expect(view(page).locator('[data-arrives], .arrives'), 'the page is not an arrives-with stub').toHaveCount(0, { timeout: 3000 });
-    await expect(view(page), 'the affected services with their verdicts').toContainText(/VulnerabilityBlocksPromotion|SbomMissing/, { timeout: 3000 });
+    // the verdicts read in words; each keeps its refusal code in data-code, as every refusal does since refusals in words
+    await expect(view(page).locator('[data-code=VulnerabilityBlocksPromotion], [data-code=SbomMissing]').first(), 'the affected services with their verdicts').toBeVisible({ timeout: 3000 });
     await navigates(page, () => view(page).getByRole('link', { name: 'Plan the upgrade' }).first().click({ timeout: 3000 }));
     await open(page, CVE);
     await navigates(page, () => view(page).getByRole('link', { name: 'Download a VEX document' }).first().click({ timeout: 3000 }));
@@ -417,7 +440,7 @@ test.describe('UC-BUILD-WRITE', () => {
     await expect(view(page)).toContainText('Environments are where services run');
     await view(page).locator('[data-mgate$=">prod-us"]').first().click();
     const card = view(page).locator('.mt-card');
-    await selects(card.getByLabel('Add a check').filter({ visible: true }).first());
+    await selects(card.getByLabel('Kind of gate').filter({ visible: true }).first());
     await changes(page, card, () => card.locator('[data-gadd]').first().click({ timeout: 3000 }));
     await open(page, '#/build/path', { as: 'pat' });
     await changes(page, view(page), () => view(page).locator('[data-mins]').first().click({ timeout: 3000 }));
@@ -442,7 +465,7 @@ test.describe('UC-BUILD-WRITE', () => {
     // an environment is the create mode of its panel, a gate a check on a step: both end at the one Review and publish
     ['an environment', async (page, plans) => { await open(page, '#/build/path?focus=new:env', { as: 'pat' }); await view(page).locator('[data-envc-name]').fill('perf-e2e'); await view(page).locator('[data-envc-add]').click({ timeout: 3000 }); await page.locator('[data-bk-bar] [data-cf-review]').click(); await planned(page, plans, /^(Publish|Send for approval)/); }],
     ['a gate', async (page, plans) => { await open(page, '#/build/path', { as: 'pat' }); await view(page).locator('[data-mgate$=">prod-us"]').first().click({ timeout: 3000 }); const card = view(page).locator('.mt-card'); await card.locator('select[data-gsel]').first().evaluate((x: HTMLSelectElement) => { x.value = 'runtime'; x.dispatchEvent(new Event('change', { bubbles: true })); }); await card.locator('[data-gadd]').first().click({ timeout: 3000 }); await card.locator('[data-gr-save]').click({ timeout: 3000 }); await page.locator('[data-bk-bar] [data-cf-review]').click(); await planned(page, plans, /^(Publish|Send for approval)/); }],
-    ['an agent access', async (page, plans) => { await open(page, '#/build/new?goal=agent&step=1'); await cont(page, 2); await fld(view(page), /^Agent identities/).fill('system:serviceaccount:agents:e2e'); await cont(page, 1); await planned(page, plans, /^Publish agents-read-only$/); }],
+    ['an agent access', async (page, plans) => { await open(page, '#/build/new?goal=agent&step=1', { as: 'pat' }); /* agent access is the platform team's: who is off it proposes it */ await cont(page, 2); await fld(view(page), /^Agent identities/).fill('system:serviceaccount:agents:e2e'); await cont(page, 1); await planned(page, plans, /^Publish agents-read-only$/); }],
     ['a ladder', async (page, plans) => { await open(page, `#/build/path?focus=${encodeURIComponent('ladder:test>prod')}`, { as: 'pat' }); await view(page).getByRole('button', { name: /^Move .* later$/ }).and(view(page).locator(':enabled')).first().click({ timeout: 3000 }); await page.locator('[data-bk-bar] [data-cf-review]').click(); await planned(page, plans, /^(Publish|Send for approval)/); }],
   ];
   // the block flow publishes the plan reviewed, then the page reads again at once (pacto:refresh), never only on the poll
@@ -457,13 +480,14 @@ test.describe('UC-BUILD-WRITE', () => {
     });
     let refreshed = false, netReads = 0;
     page.on('request', (q) => { if (refreshed && q.method() === 'GET' && /\/api\//.test(q.url())) netReads++; });
-    await open(page, '#/build/new?goal=agent&step=1');
+    // who grants agents access is team platform (cold test 12 B8: the server refuses anyone else's publish)
+    await open(page, '#/build/new?goal=agent&step=1', { as: 'pat' });
     await fld(view(page), /^Name$/).fill('perf-e2e-refresh');
     await cont(page, 2); await fld(view(page), /^Agent identities/).fill('system:serviceaccount:agents:e2e'); await cont(page, 1);
     const pub = btn(view(page), /^Publish perf-e2e-refresh$/);
     await expect(pub, 'the reviewed plan can be published').toBeEnabled({ timeout: 8000 });
     refreshed = true; // a live dashboard reads over the network: count its reads from the publish on
-    await pub.click();
+    await publishes(page, pub);
     await expect(view(page).locator('#cf-h'), 'the publish answers').toContainText('perf-e2e-refresh is published', { timeout: 15_000 });
     await expect.poll(() => page.evaluate(() => (window as unknown as { __refresh: number }).__refresh), { message: 'the block flow asks the page to read again' }).toBe(1);
     await expect.poll(async () => netReads + (await page.evaluate(() => (window as unknown as { __reads: number }).__reads)), { timeout: 8000, message: 'the page reads the fleet again' }).toBeGreaterThan(0);
@@ -472,27 +496,28 @@ test.describe('UC-BUILD-WRITE', () => {
   // card opens it, and the dialog shows the server's plan before it signs or saves a draft
   for (const [goal, kind] of [['offer', 'offering'], ['golden-path', 'golden path']]) {
     test(`[UC-BUILD-WRITE] edge: creating from the ${kind} Pacto found opens the Declare dialog with its plan`, async ({ page }) => {
-      await open(page, `#/build/new?goal=${goal}&step=1`);
-      await pickFirst(page);
+      // a found offering is offered from The catalog on its one accept path (U42); a found template from the Found pick
+      if (goal === 'offer') { await open(page, '#/build/catalog', { as: 'pat' }); /* team platform offers what Pacto found (flow audit C1) */ await view(page).locator('[data-bk-accept]').first().click({ timeout: 8000 }); } else { await open(page, `#/build/new?goal=${goal}&step=1`); await pickFirst(page); }
       const d = page.getByRole('dialog');
       await expect(d.getByRole('heading', { level: 2 })).toContainText('Declare');
       const owner = d.locator('[data-declf="owner"]');
       if (await owner.count()) await owner.fill('payments');
       // an offering takes its owner and version first; a golden path plans as the dialog opens
       if (goal === 'offer') await d.locator('[data-declare-plan]').click({ timeout: 3000 });
-      await expect(d, 'the server\'s plan before any write').toContainText('What will happen', { timeout: 8000 });
+      await expect(d, 'the server\'s plan before any write').toContainText('What changes', { timeout: 8000 });
       await expect(d.locator('[data-declare-go]'), 'the plan can be signed or saved as a draft').toBeEnabled();
       await expect(view(page).locator('[data-cff="name"]'), 'nothing walks the four steps').toHaveCount(0);
     });
   }
   for (const [what, walk] of walks) {
     test(`[UC-BUILD-WRITE] edge: creating ${what} plans through /api/block/plan before it publishes`, async ({ page }) => {
-      // the demo serves the API inside the tab (no network request): count the plans at its engine's entry point too
+      // the demo serves the API inside the tab (no network request): count the plans at its engine's entry point too; a
+      // person off the platform team plans a proposal (POST /api/block/drafts/ask/plan, kit/propose.ts)
       await page.addInitScript(() => {
         let real: ((...a: unknown[]) => unknown) | undefined; const w = window as unknown as { __plans?: number };
-        Object.defineProperty(window, '__pactoServe', { configurable: true, get: () => real && ((m: string, p: string, ...r: unknown[]) => { if (/^\/api\/block\/plan\b/.test(p)) w.__plans = (w.__plans || 0) + 1; return real!(m, p, ...r); }), set: (f) => { real = f; } });
+        Object.defineProperty(window, '__pactoServe', { configurable: true, get: () => real && ((m: string, p: string, ...r: unknown[]) => { if (/^\/api\/block\/(drafts\/ask\/)?plan\b/.test(p)) w.__plans = (w.__plans || 0) + 1; return real!(m, p, ...r); }), set: (f) => { real = f; } });
       });
-      let netPlans = 0; page.on('request', (q) => { if (/\/api\/block\/plan\b/.test(q.url())) netPlans++; });
+      let netPlans = 0; page.on('request', (q) => { if (/\/api\/block\/(drafts\/ask\/)?plan\b/.test(q.url())) netPlans++; });
       await walk(page, async () => netPlans + (await page.evaluate(() => (window as unknown as { __plans?: number }).__plans || 0)));
     });
   }
@@ -501,7 +526,7 @@ test.describe('UC-BUILD-WRITE', () => {
 // ---- Path to production: reorder, insert, remove, follow a rule; code in Advanced ----
 test.describe('UC-ENVIRONMENTS', () => {
   test('[UC-ENVIRONMENTS] edge: environments reorder, add, remove, follow a rule and group, field by field', async ({ page }) => {
-    await open(page, `#/build/path?focus=${encodeURIComponent('ladder:dev>staging>production')}`, { as: 'pat' });
+    await open(page, `#/build/path?focus=${encodeURIComponent('ladder:dev>staging>prod')}`, { as: 'pat' });
     const v = view(page);
     await expect(v.locator('.ladp')).toBeVisible();
     await changes(page, v, () => v.getByRole('button', { name: /^Move .* later$/ }).and(v.locator(':enabled')).first().click({ timeout: 3000 }));
@@ -511,7 +536,7 @@ test.describe('UC-ENVIRONMENTS', () => {
     const vis = (label: string | RegExp) => v.getByLabel(label).filter({ visible: true }).first();
     await selects(vis('Services that follow it'));
     { const r = vis('Services that follow it'); const lb = await r.getAttribute('aria-controls'); await r.click({ timeout: 3000 }); await page.locator(`#${lb} [role=option]`, { hasText: 'domain =' }).click({ timeout: 3000 }); await edits(vis(/^Value$/), 'payments'); }
-    { await btn(v, 'Delete ladder').click({ timeout: 3000 }); await expect(v.locator('.ladp .ed-bad').first(), 'Delete ladder is refused at its panel with LadderInUse while services follow it').toContainText('LadderInUse', { timeout: 3000 }); }
+    { await btn(v, 'Delete ladder').click({ timeout: 3000 }); await expect(v.locator('.ladp .ed-bad [data-refusal]').first(), 'Delete ladder is refused at its panel with LadderInUse while services follow it').toHaveAttribute('data-code', 'LadderInUse', { timeout: 3000 }); }
     // '+' between two steps opens the environment panel's create mode, named and placed there
     { await v.locator('.ladp [data-ld-ins]').nth(1).click({ timeout: 3000 }); await edits(v.locator('[data-envc-name]'), 'perf-e2e'); }
     await expect(page.locator('[data-bk-bar] [data-cf-review]'), 'the edit waits in the unsaved changes bar').toBeVisible({ timeout: 3000 });
@@ -530,15 +555,20 @@ test.describe('UC-SHARE-CATALOG', () => {
     await expect(view(page)).toContainText('What is in your registry?');
     await act(page, 'Remove imported catalog'); /* a removal sits under the header's More (#600 M16 phase 4) */ await expect(dlg(page)).toBeVisible({ timeout: 3000 });
     await expect(dlg(page), 'the confirm lists the blocks from it in use').toContainText(/Blocks from it in use/, { timeout: 3000 });
-    await expect(dlg(page), 'removal is refused with CatalogInUse').toContainText('CatalogInUse', { timeout: 10000 });
+    await expect(dlg(page).locator('[data-refusal]').first(), 'removal is refused with CatalogInUse, the code kept for tools and never shown (flow audit B6)').toHaveAttribute('data-code', 'CatalogInUse', { timeout: 10000 });
   });
 });
 test.describe('UC-CONNECT-SOURCE', () => {
-  test('[UC-CONNECT-SOURCE] edge: the Create menu names it Connect a data source, as Data sources does (#600 M15l P13)', async ({ page }) => {
-    await open(page, '#/build?home=1');
-    await view(page).locator('[data-createm]').click({ timeout: 3000 });
-    await expect(page.getByRole('menuitem', { name: /^Connect a data source/ })).toBeVisible({ timeout: 3000 });
-    await expect(page.locator('.create-l')).not.toContainText('four short steps');
+  test('[UC-CONNECT-SOURCE] edge: The platform names it Connect a data source, as Data sources does (#600 M15l P13)', async ({ page }) => {
+    await open(page, '#/build');
+    await view(page).locator('[data-bk-door="platform"]').click({ timeout: 3000 });
+    await expect(page).toHaveURL(/#\/build\/path$/);
+    const go = view(page).locator('[data-bk-plane-go="source"]');
+    await expect(go).toHaveText('Connect a data source', { timeout: 5000 });
+    await expect(go).toHaveAttribute('href', '#/sources/connect?step=1');
+    // the platform page also links Agent permissions beside it (the platform door holds both)
+    await expect(view(page).locator('[data-bk-plane-go="agent"]')).toHaveText('Agent permissions');
+    await expect(view(page).locator('[data-bk-plane]')).not.toContainText('four short steps');
   });
 });
 test.describe('UC-WELCOME', () => {

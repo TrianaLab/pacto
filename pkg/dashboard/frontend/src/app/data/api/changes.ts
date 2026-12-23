@@ -10,7 +10,9 @@ import { cached } from '../core.ts';
 import { lastVisit } from '../../../lib/lastVisit.ts';
 
 type Ref = components['schemas']['ProductRef'];
-export type Svc = { key: string; name: string; version: string; owner: string };
+// version: the oldest version its targets run (runningVersion), else the version its contract declares when no target names
+// one; running: what each target runs, where (unified audit round 1, U07: Running now reads the targets, never the contract)
+export type Svc = { key: string; name: string; version: string; owner: string; running?: { v: string; env: string }[] };
 export type Rev = { key: string; v: string; tag?: string };
 export type Suggestion = { name: string; key: string; ver?: string; from?: string; why: string };
 export type Consumer = ProductImpact['consumers']['items'] extends (infer C)[] | null | undefined ? C : never;
@@ -25,8 +27,13 @@ export async function resolve(kind: 'service' | 'external', seg: string): Promis
   if ('candidates' in r) return 'ambiguous';
   if (!r.ref) return null;
   const s = svcOf(r.ref);
-  // a service's list entry names no version: what runs now is what its targets run, read as its page reads them
-  if (kind === 'service' && !s.version) { const d = await detail('service', s.key).catch(() => null); s.version = d && isServiceDetail(d) ? runningVersion((d.service.deployments?.items ?? []).map((t) => t.running?.version ?? '')) : ''; }
+  // what runs now is what its targets run, read as its page reads them; the contract's declared version answers only when
+  // no target names one (U07: a declared 2.0.0 never reads as running while targets run 1.3.0)
+  if (kind === 'service') {
+    const d = await detail('service', s.key).catch(() => null);
+    s.running = d && isServiceDetail(d) ? (d.service.deployments?.items ?? []).filter((t) => t.running?.version).map((t) => ({ v: t.running!.version!, env: t.environment || t.label })) : [];
+    s.version = runningVersion(s.running.map((x) => x.v)) || s.version;
+  }
   return s;
 }
 
@@ -41,7 +48,22 @@ const byVersionDesc = (a: Rev, b: Rev) => b.v.localeCompare(a.v, undefined, { nu
 export async function revisionsOf(svc: Svc): Promise<Rev[]> {
   const page = await cached(`chg:revs:${svc.key}`, () => api.fleetEntities({ kinds: ['revision'], service: svc.key, limit: 200 }));
   const out = (page.entities ?? []).map((e) => ({ key: e.key, v: e.version || e.label })).sort(byVersionDesc);
-  return out.map((r, i) => ({ ...r, tag: i === 0 ? 'newest' : r.v === svc.version ? 'running' : undefined }));
+  const runs = new Set((svc.running ?? []).map((x) => x.v));
+  return out.map((r, i) => ({ ...r, tag: runs.has(r.v) || r.v === svc.version ? 'running' : i === 0 ? 'newest' : undefined }));
+}
+
+// The one versions list (unified audit round 1, U07, RC06): every version of a service or an offering, sorted by semantic
+// version, newest first, including a version seen only on a target; each says where it runs and its state from the same
+// facts. running: a target runs it; next: published, newer than anything running; older: published, runs nowhere, older
+// than something running (or nothing runs); unpublished: a target runs it but no revision of it is published.
+export type VerRow = { v: string; key: string; envs: string[]; state: 'running' | 'next' | 'older' | 'unpublished' };
+export function versionsOf(revs: Rev[], running: { v: string; env: string }[]): VerRow[] {
+  const envs = new Map<string, string[]>();
+  for (const x of running) envs.set(x.v, [...new Set([...(envs.get(x.v) ?? []), x.env].filter(Boolean))]);
+  const known = new Map(revs.map((r) => [r.v, r.key]));
+  const all = [...new Set([...revs.map((r) => r.v), ...envs.keys()])].map((v) => ({ v, key: known.get(v) ?? '' })).sort((a, b) => b.v.localeCompare(a.v, undefined, { numeric: true }));
+  const top = all.find((x) => envs.has(x.v))?.v;
+  return all.map(({ v, key }) => ({ v, key, envs: envs.get(v) ?? [], state: envs.has(v) ? (key ? 'running' : 'unpublished') : top && v.localeCompare(top, undefined, { numeric: true }) > 0 ? 'next' : 'older' }));
 }
 
 // The pair a Changes page compares: the address's compare=a..b (versions), else what runs against the newest. A service
@@ -175,3 +197,12 @@ export const compareToken = (x: string) => {
   const run = /^running in (.+)$/.exec(s);
   return run ? `running:${run[1]}` : s === 'last breaking' ? 'last-breaking' : s === 'first version' ? 'first' : s;
 };
+
+// A service's one versions list for its Overview (unified audit round 2, V07, RC06): its revisions and what each target
+// runs, read as the Changes page reads them; null when Pacto cannot resolve the service.
+export async function serviceVersions(name: string): Promise<VerRow[] | null> {
+  const s = await resolve('service', name).catch(() => null);
+  if (!s || s === 'ambiguous') return null;
+  const revs = await revisionsOf(s).catch(() => [] as Rev[]);
+  return versionsOf(revs, s.running?.length ? s.running : s.version ? [{ v: s.version, env: '' }] : []);
+}

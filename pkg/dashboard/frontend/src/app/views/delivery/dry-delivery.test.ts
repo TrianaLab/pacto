@@ -42,7 +42,7 @@ describe('one flow for every edit of the platform map (P1, P2, P3, P9)', () => {
     const panel = src('views/delivery/EnvPanel.svelte');
     expect(panel).not.toMatch(/api\.block(Plan|Publish)\(/);
     // the one DelMenu here plans a temporary environment's edit of its service contract (#600 M15p), never a platform map edit
-    expect(panel.replace('<DelMenu sm items={t.expired ? [rn] : [rn, ex]} /><DelMenu sm items={[dl]} />', '')).not.toContain('<DelMenu');
+    expect(panel.replace('{#if !t.expired}<DelMenu sm items={[ex]} />{/if}<DelMenu sm items={[dl]} />', '')).not.toContain('<DelMenu');
   });
 
   it('P2: Build publishes nothing of its own; the one Review and publish carries the one Publish the platform map', () => {
@@ -111,7 +111,7 @@ describe('gates: one step view, every gate editable, one name per type (P5, P6, 
   });
 
   it('P7, P19: one name per gate type on every surface, and one name for the document and its publish', () => {
-    expect(gateName('waves')).toBe('Progressive rollout: waves and error budget');
+    expect(gateName('waves')).toBe('Progressive rollout (waves and error budget)');
     expect(gateName('progressive')).toBe(gateName('waves'));
     expect(gateName('budget')).toBe(gateName('waves'));
     expect(gateName('approval')).toBe(gateName('person'));

@@ -44,6 +44,16 @@ entries:
     question: What changed between the versions of this service?
     cli: diff
     reason: the semantic diff of two revisions is pacto diff; pacto_impact projects it onto the consumers
+  - id: route.service-data-box
+    kind: route
+    view: services/*/data
+    url: '#/services/payments-service/data/postgresql'
+    nav: home
+    aka: [data box page, box page]
+    question: Is this data store backed up, and how do I restore it?
+    cli: delivery plan
+    mcp: pacto_delivery_operation_plan
+    reason: back up now and restore are the delivery operations backup and restore on the box's Stage; its runs read with pacto_fleet_get
   - id: route.external-changes
     kind: route
     view: externals/*/changes

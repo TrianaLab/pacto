@@ -27,8 +27,8 @@ const published = "testdata/starter-1.0.0"
 // the core; the other twelve lose their class (the adapter now picks the
 // Composition) and five fields leave a core for an adapter's extensions.
 var migrated = map[string]string{"postgresql": "1.2.0", "vcluster": "2.0.0", "model": "2.0.0",
-	"bucket": "2.1.0", "queue": "2.1.0", "cache": "2.1.0", "certificate": "2.0.0", "dns-record": "2.1.0", "http-route": "2.1.0",
-	"oidc-auth": "2.0.0", "secrets-store": "2.0.0", "observability": "2.0.0", "backup": "2.0.0", "agent-sandbox": "2.0.0", "pacto": "2.0.0"}
+	"bucket": "2.1.0", "queue": "2.1.0", "cache": "2.1.1", "certificate": "2.2.0", "dns-record": "2.2.0", "http-route": "2.2.0",
+	"oidc-auth": "2.1.0", "secrets-store": "2.1.0", "observability": "2.1.0", "backup": "2.2.0", "agent-sandbox": "2.0.0", "pacto": "2.0.0"}
 
 // bundleDir reads the contract in dir and its files.
 func bundleDir(t *testing.T, dir string) *contract.Contract {
@@ -130,7 +130,7 @@ func TestInterfaceGuaranteesMovedVerbatim(t *testing.T) {
 func TestInterfaceOutputsPinned(t *testing.T) {
 	want := map[string]string{
 		"postgresql":    "keys [uri host port dbname user password]; status secretName! restored!(restore)",
-		"vcluster":      "keys [kubeconfig]; status kubeconfigSecret! cluster.oidcIssuer! cluster.uid cluster.memberKeyID expiresAt",
+		"vcluster":      "keys [kubeconfig]; status kubeconfigSecret! cluster.oidcIssuer! cluster.uid cluster.memberKeyID cluster.issuerCA expiresAt",
 		"model":         "keys []; status endpoint! model! audience!",
 		"bucket":        "keys [AWS_ENDPOINT_URL BUCKET AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY]; status secretName!",
 		"queue":         "keys [NATS_URL NATS_STREAM NATS_SUBJECTS]; status configMapName!",

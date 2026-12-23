@@ -81,3 +81,44 @@ func TestPublishPlanRefusalStructured(t *testing.T) {
 		t.Fatalf("publish refusal: %+v", r)
 	}
 }
+
+// TestPublishRefusalsAtTheirArgument (cold test 10, C28): one refusal
+// record words each surface: the plan's check and its refusal name the
+// registry argument and call pacto_publish_plan with the caller's arguments
+// plus it, while the CLI next step (--registry) stays for the person. A
+// refusal pacto publish returns before planning is worded the same way.
+func TestPublishRefusalsAtTheirArgument(t *testing.T) {
+	plan := publish.Plan{Service: "payments", Checks: []publish.Check{
+		publish.Failed("registry", "--registry", refusal.NoRegistry, "no registry to publish to"),
+		publish.Failed("lock", "pacto.lock", refusal.LockMismatch, "stale")}}
+	var err error
+	server := NewPublishServer("v", func(context.Context, PublishArgs, bool) (*publish.Result, error) {
+		if err != nil {
+			return nil, err
+		}
+		return &publish.Result{Plan: plan}, nil
+	}, Authoring{})
+	const call = `pacto_publish_plan {"path":"svc","registry":"<host/path>"}`
+	out := callToolOn(t, server, "pacto_publish_plan", map[string]any{"path": "svc"})
+	r := structuredRefusal(t, out)
+	if r == nil || r.Path != "registry" || r.MCP != call || r.CLI != "pass --registry <host/path>" {
+		t.Fatalf("refusal %#v", *r)
+	}
+	sc, _ := out.StructuredContent.(map[string]any)
+	checks, _ := sc["plan"].(map[string]any)["checks"].([]any)
+	first, _ := checks[0].(map[string]any)
+	second, _ := checks[1].(map[string]any)
+	if first["path"] != "registry" || first["next"] != call || second["path"] != "pacto.lock" {
+		t.Fatalf("checks %v", checks)
+	}
+	err = refusal.New(refusal.NoRegistry, "--registry", "no registry to publish to")
+	for tool, want := range map[string]string{"pacto_publish_plan": call, "pacto_publish": `pacto_publish {"registry":"<host/path>"}`} {
+		args := map[string]any{}
+		if tool == "pacto_publish_plan" {
+			args["path"] = "svc"
+		}
+		if r := structuredRefusal(t, callToolOn(t, server, tool, args)); r == nil || r.Path != "registry" || r.MCP != want {
+			t.Errorf("%s: %+v", tool, r)
+		}
+	}
+}

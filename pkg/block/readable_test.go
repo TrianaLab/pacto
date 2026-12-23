@@ -1,0 +1,61 @@
+package block
+
+import (
+	"strings"
+
+	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"testing"
+)
+
+// TestReadable (cold test r14 C15): a pinned reference reads as its
+// block's name and version, a CLI next step moves to Command, and words
+// with neither stay as they are.
+func TestReadable(t *testing.T) {
+	n := Readable(Note{Message: "oci://reg.io:5000/acme/adapters/postgresql/aws-rds:1.1.0@sha256:" + strings.Repeat("a", 64) + ": its proofs could not be read",
+		Next: "pacto block test adapter/aws-rds"})
+	if n.Message != "aws-rds 1.1.0: its proofs could not be read" || n.Next != "" || n.Command != "pacto block test adapter/aws-rds" {
+		t.Fatalf("%+v", n)
+	}
+	if n := Readable(Note{Message: "plain", Next: "ask the platform team"}); n.Message != "plain" || n.Next != "ask the platform team" || n.Command != "" {
+		t.Fatalf("%+v", n)
+	}
+}
+
+// TestTouches: a change touches the paths it sets, above and below them;
+// one that sets none touches every path.
+func TestTouches(t *testing.T) {
+	c := Change{Edit: &Edit{Set: map[string]any{"adapters.prod.ref": "x", "allowedAccounts": []any{}}}}
+	for at, want := range map[string]bool{"adapters.prod.ref": true, "adapters.prod": true, "adapters.prod.ref.x": true, "adapters.test.ref": false, "adapter": false, "": true} {
+		if Touches(c, at) != want {
+			t.Errorf("%q: %v", at, !want)
+		}
+	}
+	if !Touches(Change{}, "adapter") || !Touches(Change{Edit: &Edit{}}, "adapter") {
+		t.Error("a change that sets no path touches every path")
+	}
+}
+
+// TestPersonSentenceReadsForAPerson (unified audit R18-11): every catalog
+// code's person sentence starts with a capital, ends with a period and
+// names no raw reference, digest, command or flag, and names the block by
+// its short name; a code with none answers none, so its note is not doubled.
+func TestPersonSentenceReadsForAPerson(t *testing.T) {
+	raw := "oci://ghcr.io/acme/adapters/postgresql/aws-rds:1.1.0@sha256:" + strings.Repeat("7", 64)
+	for _, e := range refusal.Catalog() {
+		n := Readable(Note{Code: e.Code, Path: "adapter", Message: raw + ": this Pacto reads no conformance proofs", Next: "pacto block test " + raw})
+		p := n.Person
+		if e.Sentence == "" {
+			if p != "" {
+				t.Errorf("%s: a person sentence with no sentence of its own doubles the note: %q", e.Code, p)
+			}
+			continue
+		}
+		if strings.ToUpper(p[:1]) != p[:1] || !strings.HasSuffix(p, ".") ||
+			strings.Contains(p, "oci://") || strings.Contains(p, "sha256:") || strings.Contains(p, "pacto ") || strings.Contains(p, " --") {
+			t.Errorf("%s: %q", e.Code, p)
+		}
+		if e.Sentence != "" && strings.Contains(e.Sentence, "{subject}") && !strings.Contains(p, "aws-rds 1.1.0") {
+			t.Errorf("%s: the sentence does not name the block by its short name: %q", e.Code, p)
+		}
+	}
+}

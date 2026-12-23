@@ -37,6 +37,8 @@ var clusterClientFiles = []string{
 	"internal/cli/dashboard_declare.go",
 	"internal/cli/dashboard_delivery.go",
 	"internal/cli/dashboard_identity.go",
+	// cold test 13 C16: a pod's newest log lines through its log subresource with the caller's own credentials; a read, never a write.
+	"internal/cli/dashboard_logs.go",
 	"internal/cli/dashboard_readcache.go",
 	// 514-S7: reads the delivery of the kubeconfig contexts the fleet reads, never a member, and refuses every write there.
 	"internal/cli/dashboard_remote.go",

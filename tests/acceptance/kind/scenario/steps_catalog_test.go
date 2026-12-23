@@ -23,6 +23,16 @@ const composition = `spec:
           tag: 1.0.0
 `
 
+// helmComposition installs a chart of the catalog's charts.yaml mirror.
+const helmComposition = `            spec:
+              forProvider:
+                chart: {url: "oci://ghcr.io/trianalab/pacto/catalog/charts/grafana:15.1.0@sha256:aa"}
+`
+
+const chartsYAML = `charts:
+  - {name: grafana, upstream: oci://ghcr.io/grafana-community/helm-charts/grafana, version: 15.1.0, digest: "sha256:aa", mirror: oci://ghcr.io/trianalab/pacto/catalog/charts/grafana}
+`
+
 func TestCatalogPush(t *testing.T) {
 	f := &fake{}
 	tr := catalogRunner(t, "      - catalogPush: {base: '${REG_HOST}/upstream', version: 9.9.0, key: /k/upstream.key}\n        save: PACK\n      - pass: ${PACK}\n", f)
@@ -41,13 +51,24 @@ func TestCatalogPush(t *testing.T) {
 	// Mirrored: the charts pushed over a fresh forward, the tree rewritten.
 	f = (&fake{}).on("push.sh", bad("connection reset"), ok(""))
 	tr = catalogRunner(t, "      - catalogPush: {base: b, version: '1', key: k, mirror: {namespace: ns, target: svc/pacto-registry, local: '${LOCAL_REG_PORT}', remote: '5000'}}\n", f)
-	writeFiles(t, tr.root, map[string]string{"catalog/starter/adapters/vcluster/composition.yaml": composition})
+	writeFiles(t, tr.root, map[string]string{"catalog/starter/adapters/vcluster/composition.yaml": composition,
+		"catalog/starter/adapters/lgtm/composition.yaml": helmComposition, "catalog/starter/charts.yaml": chartsYAML})
 	if fl := tr.failure(t); fl != nil {
 		t.Fatal(fl)
+	}
+	if got := strings.Join(f.call(t, "oras").Argv, " "); got != "oras cp --to-plain-http ghcr.io/grafana-community/helm-charts/grafana@sha256:aa 127.0.0.1:5651/catalog/charts/grafana:15.1.0" {
+		t.Errorf("oras %s", got)
 	}
 	mirrored := filepath.Join(tr.vars.saved["WORK"], "starter-mirrored")
 	if got := readOr(t, filepath.Join(mirrored, "adapters/vcluster/composition.yaml")); !strings.Contains(got, "          url: oci://10.0.0.1:5000/mirror/vcluster\n          insecure: true\n          tag: 1.0.0\n") {
 		t.Errorf("mirrored:\n%s", got)
+	}
+	if got := readOr(t, filepath.Join(tr.vars.saved["WORK"], "starter-mirrored", "adapters/lgtm/composition.yaml")); got != `            spec:
+              forProvider:
+                plainHTTP: true
+                chart: {url: "oci://10.0.0.1:5000/catalog/charts/grafana:15.1.0@sha256:aa"}
+` {
+		t.Errorf("mirrored chart:\n%s", got)
 	}
 	if len(f.started) != 1 || !strings.Contains(strings.Join(f.call(t, "push.sh").Argv, " "), "release/mirror/push.sh push 127.0.0.1:5651/mirror") ||
 		!strings.Contains(strings.Join(f.call(t, "gencatalogpack").Argv, " "), "--dir "+mirrored) {
@@ -74,6 +95,21 @@ func TestCatalogPushFailures(t *testing.T) {
 				t.Fatalf("%v, want %q", fl, tc.want)
 			}
 		})
+	}
+	// A chart oras cannot copy, and a charts.yaml that does not parse.
+	for name, tc := range map[string]struct {
+		charts string
+		f      *fake
+		want   string
+	}{
+		"oras":  {chartsYAML, (&fake{}).on("oras", bad("denied")), "mirrored to 127.0.0.1:5651/mirror: got denied"},
+		"parse": {"charts: {", &fake{}, "mirrored to 127.0.0.1:5651/mirror: got yaml"},
+	} {
+		tr := catalogRunner(t, "      - catalogPush: {base: b, version: '1', key: k, "+mirror+"}\n", tc.f)
+		writeFiles(t, tr.root, map[string]string{"catalog/starter/charts.yaml": tc.charts})
+		if fl := tr.failure(t); fl == nil || !strings.Contains(fl.Error(), tc.want) {
+			t.Errorf("%s: %v, want %q", name, fl, tc.want)
+		}
 	}
 	tr := newRawRunner(t, steps("      - catalogPush: {base: b, version: '1', key: k}\n"), &fake{}, nil)
 	if fl := tr.failure(t); fl == nil || !strings.Contains(fl.Error(), "undefined variable REG_HOST") {

@@ -2,6 +2,8 @@ package diff
 
 import (
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/semver"
 )
@@ -31,6 +33,18 @@ func RequiredBump(c Classification, base string) Bump {
 		return BumpMinor
 	}
 	return BumpPatch
+}
+
+// SuggestedBump is the bump a version Pacto derives for change r takes over
+// base: RequiredBump, raised to a minor when a non-breaking change adds
+// something, as semver numbers new function (cold test r11 M14). A version
+// a person sets is still checked against RequiredBump only.
+func SuggestedBump(r *Result, base string) Bump {
+	need := RequiredBump(r.Classification, base)
+	if need == BumpPatch && slices.ContainsFunc(r.Changes, func(c Change) bool { return c.Type == Added && addsFunction(c.Path) }) {
+		return BumpMinor
+	}
+	return need
 }
 
 // CheckBump returns nil when next is at least the bump need above base, and an
@@ -81,4 +95,15 @@ func floorOf(b *semver.Version, need Bump) semver.Version {
 		return b.IncMinor()
 	}
 	return b.IncPatch()
+}
+
+// addsFunction says a change at path adds to what the service offers or
+// uses: a configuration, an interface or a dependency.
+func addsFunction(path string) bool {
+	for _, p := range []string{"configurations", "interfaces", "dependencies"} {
+		if path == p || strings.HasPrefix(path, p+"[") || strings.HasPrefix(path, p+".") {
+			return true
+		}
+	}
+	return false
 }

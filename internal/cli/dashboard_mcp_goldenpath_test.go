@@ -124,6 +124,8 @@ func TestDashboardMCPGoldenPathReadsDashboardTrust(t *testing.T) {
 		"start": map[string]any{"golden_path": ref + "@" + digest}, "variables": map[string]any{"requestsPerMinute": 120}})
 	body := post(t, outside["/mcp"], "agent", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"pacto_block_plan","arguments":`+string(args)+`}}`).Body.String()
 	expect(t, !strings.Contains(body, "BlockSignatureUnverified") && !strings.Contains(body, `"isError":true`), "the golden path does not plan: %s", body)
-	expect(t, strings.Contains(body, `ref: oci://`+reg+`/agent-service:2.0.1@`+digest) && strings.Contains(body, `"waitsFor":"person"`),
+	// A capped answer leaves the declarations out before its notes (cold test
+	// r14 C20); the notes name the golden path the service came from.
+	expect(t, strings.Contains(body, `golden path oci://`+reg+`/agent-service:2.0.1@`+digest) && strings.Contains(body, `"waitsFor":"person"`),
 		"the plan is no draft created from the verified golden path: %s", body)
 }

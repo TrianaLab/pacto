@@ -93,8 +93,16 @@ func TestPendingDraftStored(t *testing.T) {
 		t.Fatalf("plan = %v", f.plan)
 	}
 	whole := blockAnswer(t, blockCall(t, f.s, "pacto_block_drafts", map[string]any{"id": f.mine}))
-	if whole["author"] != "local" || whole["actorClass"] != ActorAgent || whole["change"] == nil {
+	if whole["author"] != "local" || whole["actorClass"] != ActorAgent || whole["change"] == nil || !strings.Contains(accept, whole["acceptCommand"].(string)) {
 		t.Fatalf("whole = %v", whole)
+	}
+	// The listing names the same accept command as the plan and pacto block
+	// drafts, one record (cold test r18 R18-6).
+	list := blockAnswer(t, blockCall(t, f.s, "pacto_block_drafts", nil))
+	for _, raw := range list["drafts"].([]any) {
+		if d := raw.(map[string]any); d["id"] == f.mine && d["acceptCommand"] != whole["acceptCommand"] {
+			t.Fatalf("listed %v, read whole %v", d["acceptCommand"], whole["acceptCommand"])
+		}
 	}
 }
 
@@ -211,5 +219,39 @@ func TestPendingDraftStoreFailures(t *testing.T) {
 	bad := "x"
 	if res := blockCall(t, s, "pacto_block_drafts", map[string]any{"page_size": 9999, "cursor": bad}); !res.IsError {
 		t.Errorf("a page past the bound: %s", contentText(res))
+	}
+}
+
+// TestHeldWriteOutlivesTheSession (cold test r14): over stdio a publish or
+// preview that needs a person is kept as a pending draft when the server
+// stores them, so a session that ends leaves it for the person, as a
+// dashboard proposal does; a store that fails says the plan lasts the
+// session only, and a held preview names pacto block preview.
+func TestHeldWriteOutlivesTheSession(t *testing.T) {
+	st := draftStore(t, nil)
+	k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: &echoPlanner{}}})
+	held := block.Plan{Kind: block.KindService, Name: "orders", IntentDigest: "sha256:held", NeedsPerson: []refusal.Code{refusal.DestructiveNeedsPerson},
+		Change: block.Change{Kind: block.KindService, Name: "orders"}}
+	session := func(pending *draftstore.Store) *mcpsdk.ClientSession {
+		plans := &blockPlans{plans: map[string]block.Plan{}}
+		plans.put("local", held)
+		server := newBareServer("test", mcpsdk.ServerOptions{})
+		registerBlockTools(server, &BlockMode{Kernel: k, Writes: true, Pending: pending}, plans)
+		return catalogSession(t, server)
+	}
+	m := blockAnswer(t, blockCall(t, session(st), "pacto_block_publish", map[string]any{"intent_digest": "sha256:held", "on_behalf_of": "ana"}))
+	p, _ := m["pending"].(map[string]any)
+	if m["written"] != false || p == nil || !strings.Contains(p["publish"].(string), "pacto block publish --pending "+p["id"].(string)) {
+		t.Fatalf("%v", m)
+	}
+	// The session is gone; the person still finds the draft.
+	all, err := st.List(t.Context())
+	if err != nil || len(all) != 1 || all[0].IntentDigest != "sha256:held" || all[0].ActorClass != ActorAgent {
+		t.Fatalf("%+v %v", all, err)
+	}
+	m = blockAnswer(t, blockCall(t, session(unreachableDrafts(t)), "pacto_block_publish",
+		map[string]any{"intent_digests": []any{"sha256:held"}, "on_behalf_of": "ana", "preview": map[string]any{}}))
+	if m["pendingUnstored"] == nil || m["pending"] != nil || !strings.Contains(m["prepareDecision"].(string), "pacto block preview --plan plan.json") {
+		t.Fatalf("%v", m)
 	}
 }

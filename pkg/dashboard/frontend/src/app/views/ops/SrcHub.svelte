@@ -18,6 +18,7 @@
   import AuditSection from '../../kit/AuditSection.svelte';
   import { loadCluster, type Aud } from '../../data/api/entity.ts';
   import Producers from './Producers.svelte';
+  import type { CodeSpec } from '../../ui.svelte.ts';
   import { withQ, detailHref, plural, fmt } from '../../kit/kit.ts';
   import { api } from '../../../lib/api.ts';
   import { reasonWords } from '../../data/api/vulns.ts';
@@ -27,6 +28,8 @@
   import type { readSources, readEvidence } from '../../data/api/ops.ts';
   import type { Route } from '../../router.ts';
 
+  // the producers' declarations, once the Crossplane panel reads them: the header's Code button shows them
+  let prodCode = $state<CodeSpec | null>(null);
   let { src, route }: { src: Awaited<ReturnType<typeof readSources>> & { evidence?: Awaited<ReturnType<typeof readEvidence>> }; route: Route } = $props();
   const wq = $derived.by(() => { void route; return (b: string, o: Record<string, string>) => withQ(b, o); });
   const p = $derived(route.query);
@@ -139,21 +142,21 @@
         <h3 class="h4">Instances <span class="more">{A.n}{A.text ? ` · ${A.text}` : ''}</span></h3>
         {#if A.n}{@const H = instHits(k)}{#if A.n > 6}<label class="fld src-q"><span>Find an instance</span><input type="search" data-srcq="1" autocomplete="off" spellcheck="false" aria-describedby="src-qn" bind:value={iq}></label>{/if}<ul class="rows src-insts">{#each H.slice(0, 6) as x, i (x.n + i)}{@const s = srcSt(x.st, x.miss)}<li class="src-i" data-i={i}><span class="t1">{#if x.src}<a href="#/sources/{encodeURIComponent(x.src)}"><b>{x.n}</b></a>{:else}<b>{x.n}</b>{/if}{#if x.ep}{' '}<span class="mono more">{x.ep}</span>{/if}</span><span class="more"><span title={x.why}>covers {x.scope.join(', ')}</span> · <Sw status={s[0]} word={s[1]} />{#if x.prov}{' · '}{x.prov}{/if}{#if x.read}{' · '}last read {ago(x.read)}{/if}</span>{#if x.src}{@const ed = editOf(x.src)}<span class="actions">{#if ed}<a class="btn sm" href={ed}>Fix</a>{/if}<DelMenu items={[delOf(x.src)]} sm /></span>{/if}</li>{/each}</ul>{#if A.n > 6}<p class="more" id="src-qn" role="status">{H.length > 6 ? `+${H.length - 6} more; narrow the search` : `${plural(H.length, 'instance')}${iq.trim() ? ` match "${iq.trim()}"` : ''}`}</p>{/if}{:else}<p class="more">None connected yet. Connect one and Pacto reads {k.g} from it.</p>{/if}
         <div class="actions"><a class="btn" href="#/sources/connect?kind={k.id}&step=2">{A.n ? 'Connect another' : 'Connect it'}</a></div>
-        {#if k.id === 'crossplane'}<Producers bare={xpBare} />{/if}
+        {#if k.id === 'crossplane'}<Producers bare={xpBare} offering={p.get('offering') ?? ''} bind:code={prodCode} />{/if}
     {/if}
   </section>
 {/snippet}
 
 <svelte:window onresize={lines} onkeydown={(e) => zoomOutKey(e, zoomed)} />
 <!-- the second action group: What Pacto found at install sits on its own line -->
-<PageHeader title="Data sources" asOf={src.providers.meta.asOf} purpose="Where Pacto reads from, and what it cannot see yet." {actions} />
+<PageHeader title="Data sources" code={prodCode ?? undefined} asOf={src.providers.meta.asOf} purpose="Where Pacto reads from, and what it cannot see yet." {actions} />
 <!-- the gap summary: what you cannot see without the sources nothing connects, and which did not answer -->
 <p class="purpose src-gap" data-src-gap="1">{srcGap(K)}</p>
 <PendingDrafts page="#/sources" />
 <Tabs items={[['Sources', wq('#/sources', { lens: '', focus: '' }), conn, 'sources'], ['Clusters', wq('#/sources/clusters', { lens: '', focus: '' }), CL ? members.length + 1 : null, 'clusters'], ['Repositories', wq('#/sources/repositories', { lens: '', focus: '' }), null, 'repositories'], ['Touched by Pacto', wq('#/sources', { lens: 'touched', focus: '' }), touchedN ? touchedN.m + touchedN.o : null, 'touched']]} cur={lens} />{#if counting}<span class="vh" role="status" aria-busy="true">Pacto is counting what it touches</span>{/if}
 <!-- one suggestion: the first cluster Pacto found, and the rest counted in Add a cluster's list -->
 {#if lens === 'sources' && cands.length}{@const c = cands[0]}<p class="callout info src-sug"><span>Pacto found cluster {c.displayName || c.name} in {c.source}{c.reason ? `: ${c.reason}` : ''}.{#if cands.length > 1}{' '}<a href="#/sources/add-cluster">{plural(cands.length - 1, 'more cluster')} found</a>{/if}</span> <a class="btn sm" href={wq('#/sources/add-cluster', { cl: c.displayName || c.name, from: c.source === 'flux' ? 'flux' : '' })}>Connect it</a></p>{/if}
-{#if lens === 'clusters'}<section class="sec" id="src-clusters" aria-labelledby="scl-h"><h2 class="h4" id="scl-h">Clusters <span class="more">{CL ? plural(members.length + 1, 'cluster') : 'unknown'}</span></h2>{#if CL}<ul class="rows" aria-label="Clusters"><li><a class="t1" href={detailHref('cl', CL.hub.name || 'hub')}><bdi>{CL.hub.name || 'hub'}</bdi></a><span class="s">control plane: runs Pacto itself</span></li>{#each members as c (c.uid)}<li><a class="t1" href={detailHref('cl', clName(c))}><bdi>{clName(c)}</bdi></a><span class="s">{clSub(c)}{(c.environments ?? []).filter((e) => e.name).length ? ` · ${(c.environments ?? []).map((e) => e.name).filter(Boolean).join(', ')}` : ''}</span></li>{/each}</ul>{:else}<p class="more">This Pacto reads no cluster joins, so which clusters belong to the fleet is unknown.</p>{/if}<div class="actions"><a class="btn" href="#/sources/add-cluster">Add a cluster</a></div></section>
+{#if lens === 'clusters'}<section class="sec" id="src-clusters" aria-labelledby="scl-h"><h2 class="h4" id="scl-h">Clusters <span class="more">{CL ? plural(members.length + 1, 'cluster') : 'unknown'}</span></h2><p class="actions"><a class="btn" href="#/sources/add-cluster">Add a cluster</a></p>{#if CL}<ul class="rows" aria-label="Clusters"><li><a class="t1" href={detailHref('cl', CL.hub.name || 'hub')}><bdi>{CL.hub.name || 'hub'}</bdi></a><span class="s">control plane: runs Pacto itself</span></li>{#each members as c (c.uid)}<li><a class="t1" href={detailHref('cl', clName(c))}><bdi>{clName(c)}</bdi></a><span class="s">{clSub(c)}{(c.environments ?? []).filter((e) => e.name).length ? ` · ${(c.environments ?? []).map((e) => e.name).filter(Boolean).join(', ')}` : ''}</span></li>{/each}</ul>{:else}<p class="more">This Pacto reads no cluster joins, so which clusters belong to the fleet is unknown.</p>{/if}</section>
 {:else if lens === 'repositories'}<SrcRepos hash={route.path + '?' + p.toString()} />
 {:else if f}<nav class="mt-crumb src-crumb" aria-label="Map focus"><a href={wq('#/sources', { focus: '' })}>Pacto</a> <span aria-hidden="true">›</span> <span aria-current="page">{name(f)}</span></nav><div class="mt-wrap zoomed src-zoom"><div class="mt-zoomc">{@render map(true)}{@render card()}</div></div>{:else}{@render map(false)}{/if}
 {#if lens === 'sources'}{@const ev = src.evidence}{@const n = ev?.revisions ?? 0}<section class="cost-src" id="src-evidence" aria-labelledby="sb-h"><h3 class="h4" id="sb-h">SBOMs and scans <span class="more">signed evidence attached to each image</span></h3>{#if ev}<ul class="rows"><li><span class="t1">Revisions with a signed SBOM and scan</span><span class="r"><Sw status={ev.unknown ? 'warn' : 'ok'} word="{fmt(ev.scanned)} of {fmt(n)}" /></span><span class="s">read from the referrers of each image</span></li><li><span class="t1">Unknown</span><span class="r"><Sw status="unknown" word={plural(ev.unknown, 'revision')} /></span><span class="s">{#each Object.entries(ev.unknownByReason ?? {}) as [r, k], i (r)}{i ? ', ' : ''}<a href="#/?show=all&lens=security" data-srcunk={r}>{fmt(k)} {reasonWords(r)}</a>{:else}none{/each}: no advisory can be matched, never safe</span></li></ul>{:else}<p class="more">Pacto could not read the vulnerability evidence, so every image is unknown.</p>{/if}</section>{/if}

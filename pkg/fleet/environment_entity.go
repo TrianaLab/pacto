@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"slices"
 
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/evidence"
 )
@@ -88,12 +89,25 @@ type envIndex struct {
 func (q *Query) environmentIndex() envIndex {
 	x := envIndex{decls: map[string][]envDeclaration{}, targets: map[string][]*TargetRecord{}}
 	for _, s := range q.snap.Services {
-		rev := newestReadable(q.revisionsOf(s))
+		revs := q.revisionsOf(s)
+		rev := newestReadable(revs)
 		if s.Template || s.Inferred() || rev == nil {
 			continue
 		}
 		for _, e := range rev.Contract.Environments {
 			x.decls[e.Name] = append(x.decls[e.Name], envDeclaration{rev: rev, env: e})
+		}
+		// a preview runs until it is discarded or ends, whatever the service publishes after it (cold test 6, B4 and C10):
+		// the newest revision of each preview id still declares its environment
+		for _, pr := range newestPreviews(revs) {
+			if pr == rev {
+				continue
+			}
+			for _, e := range pr.Contract.Environments {
+				if id, _ := block.PreviewOf(pr.Version); e.Name == block.PreviewEnvironment(id) {
+					x.decls[e.Name] = append(x.decls[e.Name], envDeclaration{rev: pr, env: e})
+				}
+			}
 		}
 	}
 	for _, t := range q.snap.Targets {
@@ -335,4 +349,21 @@ func (q *Query) environmentServices(name string, decls []envDeclaration, targets
 		}
 	}
 	return relatedSource{items: items, total: len(items), hidden: q.snap.hiddenEnvironmentServices[name]}
+}
+
+// newestPreviews is the newest readable revision of each preview id among
+// revs: an extend's .<n> and a discard's .discarded supersede the revision
+// before them.
+func newestPreviews(revs []*ContractRevision) []*ContractRevision {
+	by := map[string]*ContractRevision{}
+	for _, r := range revs {
+		if id, ok := block.PreviewOf(r.Version); ok && readableRevision(r) && (by[id] == nil || LessRevisionChrono(by[id], r)) {
+			by[id] = r
+		}
+	}
+	out := make([]*ContractRevision, 0, len(by))
+	for _, r := range by {
+		out = append(out, r)
+	}
+	return out
 }

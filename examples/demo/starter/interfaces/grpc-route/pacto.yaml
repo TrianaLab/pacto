@@ -1,0 +1,46 @@
+# The grpc-route interface: the common core every grpc-route adapter
+# honours. A consumer sets the core (configuration/provisioning.schema.json)
+# and reads the outputs below on every adapter; the adapters (gatewayApi)
+# live under adapters/grpc-route. crossplane/xrd.yaml is the XRD the
+# grpc-route package installs.
+pactoVersion: "2.6"
+service:
+  name: grpc-route
+  version: 1.1.0
+  summary: A gRPC route to a service's gRPC interface at a host under the allowed domains, on any adapter
+  owner:
+    team: platform
+interface:
+  apiVersion: catalog.pacto.trianalab.io/v1
+  kind: GRPCRoute
+  xrd: crossplane/xrd.yaml
+  category: network
+  family: route
+  outputs:
+    status:
+      - {path: url, required: true}
+  conditions: [Ready]
+  creates:
+    - {group: gateway.networking.k8s.io}
+    - {group: externaldns.k8s.io}
+state:
+  type: stateless
+  persistence:
+    scope: local
+    durability: ephemeral
+  dataCriticality: low
+configurations:
+  - name: provisioning
+    schema: configuration/provisioning.schema.json
+    required: true
+readiness:
+  minScore: 80
+  expires: "2027-12-01"
+  claims:
+    - id: docs
+      type: document
+      category: documentation
+      status: done
+      evidence: docs/overview.md
+      weight: 100
+      description: What a consumer gets, the URL it reads and how a public route takes its certificate

@@ -4,7 +4,7 @@ import { fixture, entityUrl, surfaceProvides, CAPABILITY_OPERATIONAL_TARGET } fr
 // LIVE PRODUCT ACCEPTANCE in a real browser, against the redesigned dashboard (#600).
 //
 // These journeys run against the operator-managed dashboard in a kind cluster
-// (tests/acceptance/kind/scenarios/operational-graph.yaml) and against the published Compose demo
+// (tests/acceptance/kind/scenarios/operational-graph.yaml; J and K in composable-blocks.yaml) and against the published Compose demo
 // (tests/acceptance/local/compose-demo.sh browser): real bundles in a registry, real Pacto CRs reconciled by the operator (kind only), a managed observation source and the Evidence Server.
 // The names and keys they address were DISCOVERED by tests/acceptance/kind/productready through the Product API and
 // handed over in PW_FIXTURE: nothing here constructs an identity. A page is opened by name, the way a reader follows a
@@ -33,6 +33,18 @@ async function open(page: Page, hash: string) {
 async function api<T = any>(page: Page, path: string): Promise<T> { // eslint-disable-line @typescript-eslint/no-explicit-any
   return page.evaluate(async (p) => (await fetch('.' + p)).json(), path);
 }
+
+// A dashboard people sign in to (the composable-blocks scenario's platform profile) is read signed in with the read-only
+// Kubernetes token PW_TOKEN, through the form a person pastes one into; without it the dashboard reads anonymously.
+test.beforeEach(async ({ page }) => {
+  const token = process.env.PW_TOKEN;
+  if (!token) return;
+  await page.goto('./');
+  const form = page.getByTestId('token-sign-in');
+  await form.locator('input').fill(token);
+  await form.getByRole('button', { name: 'Sign in with a token' }).click();
+  await expect(page.getByTestId('sign-in')).toHaveCount(0, { timeout: T });
+});
 
 // the figure's description: every drawing states its nodes and edges in words for a screen reader
 const figureWords = (page: Page) => view(page).locator('figure .visually-hidden').allInnerTexts().then((t) => t.join(' '));
@@ -144,4 +156,25 @@ test('I: delivery stays out of reach without its install and a sign-in', async (
   await open(page, '#/delivery');
   await expect(view(page).locator('[role=alert], .empty').first()).toBeVisible({ timeout: T });
   await expect(view(page).getByRole('button', { name: /^(Approve|Reject|Promote)/ })).toHaveCount(0);
+});
+
+// J — #452 composable blocks: a stack is one box saying how many parts it holds, and one more hop unfolds them.
+test('J: a stack folds its parts under one box and one more hop unfolds them', async ({ page }) => {
+  test.skip(!fixture.stackName, 'the fixture publishes no composed stack');
+  await open(page, entityUrl('services', fixture.stackName!));
+  await expect(title(page)).toHaveText(fixture.stackName!);
+  const st = view(page).locator('#mapwrap.fleet-view .iso-stage');
+  await expect(st.locator('svg.iso-svg')).toContainText(/\d+ parts, (all Ready|[\d,]+ not Ready)/, { timeout: T });
+  await st.locator('[data-iso-far]').click();
+  await expect(st.locator('[data-iso-far]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(st.locator('svg.iso-svg')).toContainText(/Parts( of |$)/);
+});
+
+// K — #452 composable blocks: the stack names who sends to it, as the backend's sendsHere answers it.
+test('K: a stack lists the collector that sends to it under Sends here', async ({ page }) => {
+  test.skip(!fixture.stackName || !fixture.collectorName, 'the fixture publishes no stack with a collector');
+  await open(page, entityUrl('services', fixture.stackName!));
+  const sends = view(page).locator('[data-sends-here]');
+  await expect(sends.locator('#s-sends-h')).toContainText('Sends here', { timeout: T });
+  await expect(sends.locator(`[data-sends$="/${fixture.collectorName}"], [data-sends="${fixture.collectorName}"]`)).toBeVisible();
 });

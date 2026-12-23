@@ -1,0 +1,29 @@
+<script lang="ts">
+  // A service's data stores (#452 Lane M item 9; M11): each database, cache or bucket with the backup attached to it, listed
+  // here once and never under Uses. Each configuration of its current revision that claims an offering
+  // holding state, with its backup status, linking to the box's own page, where backups are read, run and restored. The
+  // section always shows: a service with none says so and offers Add. It has no Restore of its own: the box's page holds it.
+  import { untrack } from 'svelte';
+  import { storesOf, boxHref, statusLine, backupFindings, type Store } from '../../data/api/databox.ts';
+  import { addDataHref, plural, toneGlyph, detailHref } from '../../kit/kit.ts';
+  import type { Claim } from '../../data/api/entity.ts';
+  import { requestResultHref } from '../../data/api/offerings.ts';
+
+  // add: may the person change the service (Add opens its builder); given: the stores the page already read (null: still
+  // reading, 'unread': Pacto could not read them, undefined: read them here); order: its environments in ladder order
+  // claimed (U08): the data offerings the service claims that its current revision names no configuration of, listed here
+  // too, so the section and Uses read the same claims
+  let { svc, add = false, given, order = [], claimed = [] }: { svc: string; add?: boolean; given?: Store[] | 'unread' | null; order?: readonly string[]; claimed?: readonly Claim[] } = $props();
+  // null: still reading; 'unread': Pacto could not read the current revision, so what it stores is unknown
+  let read = $state<Store[] | 'unread' | null>(null);
+  $effect(() => { if (given !== undefined) return; const s = svc; untrack(() => void storesOf(s).catch(() => null).then((r) => { if (s === svc) read = r ?? 'unread'; })); });
+  const rows = $derived(given !== undefined ? given : read);
+  const addHref = $derived(addDataHref(svc));
+</script>
+
+<section class="sec" aria-labelledby="s-data-h" data-svc-data={Array.isArray(rows) ? rows.length + claimed.length : undefined}><h2 class="h4" id="s-data-h">Data <span class="more">{Array.isArray(rows) ? rows.length + claimed.length : ''}</span>{#if add}{' '}<a class="linkb" href={addHref} data-svc-data-add="1" title="Add a database, a cache or a bucket to {svc} in its builder">Add a data store</a>{/if}</h2>
+  {#if rows === null}<p class="more" role="status">Reading what {svc} stores…</p>
+  {:else if rows === 'unread'}<p class="more" data-svc-data-unread>Pacto could not read the current revision of {svc}, so what it stores is unknown.</p>
+  {:else if !rows.length && !claimed.length}<p class="more" data-svc-nodata>This service has no database yet.{#if add} Add one with Add data, then attach a backup to it.{/if}</p>
+  {:else}<ul class="rows data-rows">{#each rows as r (r.name)}{@const on = [...new Set([...(r.attached ?? []).map((x) => x.name), ...(r.backup ? [r.backup.name] : [])])]}<li data-svc-box={r.name}><a class="t1" href={boxHref(svc, r.name)}>{r.name}</a><span class="r" data-svc-box-status><span class="g g-{r.tone}" aria-hidden="true">{toneGlyph(r.tone)}</span> {statusLine(r, order)}</span><span class="s">{#if r.offering}<a href="#/offerings/{encodeURIComponent(r.offering)}" title="The offering it comes from">the {r.offering} offering</a> · <a href={requestResultHref(svc, r.offering)} data-svc-box-request={r.name} title="Where its request stands in each environment">its request</a>{/if}{on.length ? ` · with ${on.join(', ')}` : ''}</span>{#each backupFindings(svc, [r]) as w (w.box)}<span class="s" data-svc-box-nobackup={w.envs.join(',')}><span class="g g-warn" aria-hidden="true">{toneGlyph('warn')}</span> {w.text}{#if add}{' '}<a href={w.href}>Add a backup</a>{/if}</span>{/each}{#if r.asked}<a class="s" href={boxHref(svc, r.name)} data-svc-box-asked>{plural(r.asked, 'restore')} asked for, not done yet</a>{/if}</li>{/each}{#each claimed as c, i (`${c.offering}|${i}`)}<li data-svc-claimed={c.offering}><a class="t1" href={detailHref('off', c.offering)}>{c.offering}</a><span class="r"><span class="g g-wait" aria-hidden="true">{toneGlyph('wait')}</span> Claimed, not created</span><span class="s">{svc} claims {c.offering}{c.version ? ` (${c.provider} ${c.version})` : ''}, and its current revision names no configuration of it, so Pacto creates and backs up nothing for it.{add ? ' Add it with Add data.' : ''}</span></li>{/each}</ul>{/if}
+</section>

@@ -1,0 +1,6 @@
+---
+"@pacto/core": minor
+"@pacto/starter-catalog": minor
+---
+
+The starter catalog gains the `observability-stack` golden path (1.0.0): a workload-less service whose `lgtm` configuration heads ten parts (a Grafana database, its backups, a telemetry bucket and the routes, certificates, DNS records and login of Grafana and the ingest), 11 changes per stack with hosts set per environment. A golden path's detail lists, beside the services made from it, each one that is Behind its newest revision with the version it came from (`createdBehind`). A service plan that drops a head no use needs proposes the parts only that head used (`removeParts`, printed by `pacto block plan` and answered by `pacto_block_plan`); while a use still needs it the plan is `BlockInUse`, naming each user with its environment and cluster. A plan past 20 changes for a service made from a golden path ends its `ProvisionTooLarge` text with "create another service from the <golden path> golden path". A data configuration that uses another service (an otel-collector's `backend`) now egresses to that service's pods instead of reading as a route: only an offering schema that closes a property with `x-pacto-interface` is a route.

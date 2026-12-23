@@ -38,6 +38,14 @@ type Note struct {
 	Path    string       `json:"path,omitempty"`
 	Message string       `json:"message"`
 	Next    string       `json:"next,omitempty"`
+	// Command is the CLI command the next step runs, kept apart from Next
+	// (cold test r14 C15): a page shows it behind a Code toggle, never as
+	// the next step a person reads.
+	Command string `json:"command,omitempty"`
+	// Person is the note as a person reads it in the dashboard: plain
+	// words, short block names, what it means and what to do, with no
+	// command (refusal.PersonSentence, unified audit R18-11).
+	Person string `json:"person,omitempty"`
 }
 
 // Checked is [Check] with its notes: each field closed against an

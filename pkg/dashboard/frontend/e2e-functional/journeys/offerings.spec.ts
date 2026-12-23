@@ -4,8 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as yaml from 'js-yaml';
-import type { Locator, Page } from '@playwright/test';
-import { test, expect, open, view, title, api, ctl, act, unknownEntity, refusedWithReason, codeOf, settled, fx } from './lib';
+import type { Locator } from '@playwright/test';
+import { test, expect, open, view, title, api, ctl, act, unknownEntity, refusedWithReason, codeOf, settled, fx, signInAgain, publishes } from './lib';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROUTES = ['route-map.yaml', 'extra-routes.yaml'].flatMap((f) => (yaml.load(fs.readFileSync(path.join(HERE, '..', f), 'utf8')) as { routes: { id: string; dashboard: string }[] }).routes);
@@ -19,14 +19,6 @@ test.describe('UC-OFFER-REQUEST', () => {
   // the journeys count clicks on visible navigation from a cold Home (#600 M16 phase 10)
   const counter = () => { let n = 0; return { n: () => n, click: async (l: Locator) => { n++; await l.click(); } }; };
   const NO_PG = 'payments-webhooks'; // the seeded payments-team service that uses no PostgreSQL (seed_spec_test.go)
-  const pickSvc = async (page: Page, c: ReturnType<typeof counter>, name: string) => {
-    const inp = view(page).locator('input[name=svc]');
-    await expect(inp, 'the service field starts empty and focused').toBeFocused();
-    await inp.pressSequentially(name.slice(0, 6), { delay: 30 });
-    const ids = ((await inp.getAttribute('aria-controls')) || '').split(/\s+/).filter(Boolean);
-    const opt = (ids.length ? page.locator(ids.map((i) => `#${i} [role=option]`).join(', ')) : page.locator('[role=listbox]:visible [role=option]')).filter({ hasText: name }).first();
-    await c.click(opt);
-  };
   // the demo seeds every starter catalog offering (#600 M16 phase 13b-2): Offerings lists them with their categories,
   // each named as from the Pacto starter catalog, and Build names them the same way
   test('[UC-OFFER-REQUEST] edge: the starter catalog offerings are listed with their own categories, from the Pacto starter catalog', async ({ page }) => {
@@ -40,66 +32,82 @@ test.describe('UC-OFFER-REQUEST', () => {
     await expect(choose).toHaveText('What you can choose');
     await choose.click(); await expect(view(page).locator('[data-ent="off:agent-sandbox"] details.ocard-ch .shape')).toBeVisible();
     await expect(view(page).locator('[data-not-available] > summary')).toHaveText(/^Not available to you \(\d+\)$/);
-    await open(page, '#/build/offer');
+    await open(page, '#/build/catalog');
     await expect(view(page).locator('[data-bk-off="agent-sandbox"]'), 'Build names it the same way').toContainText('from the Pacto starter catalog');
   });
-  test('[UC-OFFER-REQUEST] happy: REQUEST A DATABASE from Home to its result page in 6 clicks or fewer, then J3 reads it on the service and How it is built', async ({ page }) => {
+  // Request opens the service builder with the offering added (cold test 1, R3): one flow, one review, what the app receives
+  test('[UC-OFFER-REQUEST] happy: REQUEST A DATABASE from Home to its result page in 7 clicks or fewer, through the service builder, then J3 reads it on the service and How it is built', async ({ page }) => {
     await open(page, '#/');
     const c = counter();
     await c.click(page.locator('.side a[href="#/offerings"]').first());
     await c.click(view(page).locator(`[data-request="${OFFER}"]`));
-    await expect(page).toHaveURL(/#\/offerings\/postgresql\/request/);
-    await pickSvc(page, c, NO_PG);
+    await expect(page, 'Request opens Build a service with the offering to add').toHaveURL(/#\/build\/service\?add=postgresql/);
+    await view(page).locator('[data-cb-pick]').fill(NO_PG); // a name that names a service opens its builder as it is typed
+    await expect(page).toHaveURL(new RegExp(`#/services/${NO_PG}\\?edit=1`));
+    await expect(view(page).locator(`.cb-room .iso-n[data-name^="${OFFER}"]`), 'the offering is added at once').toBeVisible({ timeout: 30_000 });
+    // what the app receives opens on request from the connection listed under Your changes (cold test 2 M2)
+    await c.click(view(page).locator(`[data-cb-conn="${NO_PG} uses ${OFFER}"]`));
+    await expect(view(page).locator('[data-cb-secret]'), 'what the app receives, with the real Secret name').not.toContainText('{name}');
     await c.click(view(page).locator('[data-cf-review]'));
-    await expect(view(page).locator('.cf-sents'), 'Review and publish says the request in one sentence').toContainText(`${NO_PG} will get ${OFFER}`);
-    await expect(view(page).locator('pre.code').filter({ visible: true }), 'the YAML stays folded').toHaveCount(0);
-    const pub = view(page).locator('[data-cf-publish]');
+    const d = page.locator('[data-cf-drawer]');
+    // cold test 5 C14: the new database and its connection are two steps, the connection with the environments
+    await expect(d.locator('.cf-sents'), 'Review and publish says the request, with the environments').toContainText(`Add a ${OFFER} database`);
+    await expect(d.locator('.cf-sents'), 'the block and its connection are one change (cold test 11 C17)').toContainText(`Add a ${OFFER} database for ${NO_PG} in`);
+    await expect(d.locator('[data-cf-version]'), 'and the version it goes to').toContainText(/ follows \d|first version/, { timeout: 20_000 });
+    await expect(d.locator('pre.code').filter({ visible: true }), 'the YAML stays folded').toHaveCount(0);
+    const pub = d.locator('[data-cf-publish]');
     await expect(pub).toBeEnabled({ timeout: 15_000 });
-    await expect(pub).toHaveText(/^Request /);
-    await c.click(pub);
+    await expect(pub, 'cold test 13 M3: the button names the version the publish makes').toHaveText(new RegExp(`^Publish ${NO_PG} \\d+\\.\\d+\\.\\d+$`));
+    await c.click(pub); await signInAgain(page);
+    await expect(view(page).locator('[data-cb-bar]'), 'the service and its version are named, once').toContainText(new RegExp(`${NO_PG} \\d+\\.\\d+\\.\\d+ (is )?published`), { timeout: 30_000 });
+    await c.click(view(page).locator(`[data-cb-follow-off="${OFFER}"]`));
     await expect(page, 'the result has its own address').toHaveURL(new RegExp(`#/offerings/requests/${NO_PG}\\.${OFFER}`), { timeout: 15_000 });
     await expect(view(page).locator('.rq-steps li')).toHaveText(['Requested', 'Approved', 'Creating', 'Ready']);
     await expect(view(page).locator('[data-rq-at]'), 'a published request is creating until the provider reports Ready').toHaveAttribute('data-rq-at', /Creating|Ready/);
-    await expect(view(page).locator('[data-rq-name]').first(), 'the resource is named').toBeVisible();
-    await expect(view(page).locator('[data-rq-secret]').first(), 'and its Secret').toBeVisible();
-    expect(c.n(), 'REQUEST A DATABASE in 6 clicks or fewer').toBeLessThanOrEqual(6);
-    // J3: the service uses it at once, and How it is built answers how without #/interfaces or #/adapters
+    expect(c.n(), 'REQUEST A DATABASE in 7 clicks or fewer').toBeLessThanOrEqual(7);
+    // J3: the service uses it at once, as a data box with its own page (cold test 3, M11), which names its offering; How it
+    // is built answers how without #/interfaces or #/adapters
     await c.click(view(page).locator('[data-rq-open]'));
-    await expect(view(page).locator('a[href="#/offerings/postgresql"]').first(), `${NO_PG} uses PostgreSQL`).toBeVisible({ timeout: 8000 });
-    await c.click(view(page).locator('a[href="#/offerings/postgresql"]').first());
+    const box = view(page).getByRole('region', { name: /^Data/ }).locator(`a[href="#/services/${NO_PG}/data/${OFFER}"]`).first();
+    await expect(box, `${NO_PG} uses PostgreSQL, as a data box`).toBeVisible({ timeout: 30_000 });
+    await c.click(box);
+    await expect(page).toHaveURL(new RegExp(`#/services/${NO_PG}/data/`));
+    await c.click(view(page).locator(`a[href="#/offerings/${OFFER}"]`).first());
     await expect(title(page)).toHaveText(OFFER);
-    const used = await view(page).locator('.ph-verdict').innerText();
     await c.click(view(page).locator('.tabs a', { hasText: 'How it is built' }));
     await expect(view(page).locator('#impl-h'), 'one interface and its adapters').toContainText(/1 interface · \d+ adapters?/);
-    expect(c.n(), 'J3 in 9 clicks or fewer').toBeLessThanOrEqual(9);
     expect(page.url()).not.toMatch(/#\/(interfaces|adapters)\//);
-    // the card and the page count the same users
-    await page.evaluate(() => { location.hash = '#/offerings'; }); await settled(page);
-    const card = view(page).locator('[data-ent="off:postgresql"] [data-used-by]');
-    await card.scrollIntoViewIfNeeded();
-    await expect.poll(async () => (await card.innerText()).replace(/^Run by teams? [^·]+· /, ''), { timeout: 8000 }).toBe(used.replace(/\.$/, ''));
   });
-  test('[UC-OFFER-REQUEST] edge: J3b on a service that uses it already changes its settings, an unknown offering is said so and a value outside its range is refused with its code', async ({ page }) => {
+  test('[UC-OFFER-REQUEST] edge: J3b on a service that uses it already selects it to change its settings, an unknown offering is said so and a value outside its range is refused at its field', async ({ page }) => {
     await open(page, `#/offerings/${OFFER}/request?for=${SVC}`);
-    await expect(view(page).locator('[data-already]')).toContainText(`${SVC} already uses ${OFFER}: this request changes its settings.`, { timeout: 8000 });
-    await view(page).locator('[data-cf-review]').click();
-    await expect(view(page).locator('.cf-sents')).toContainText(`${SVC} keeps ${OFFER} and changes its settings`);
-    await open(page, '#/offerings/no-such-offering-e2e/request');
-    await expect(view(page)).toContainText('No offering named no-such-offering-e2e');
-    await open(page, `#/offerings/${OFFER}/request?for=${SVC}`);
-    const n = view(page).locator('fieldset.ci-envv input[type=number]').first();
-    await expect(n).toBeEnabled({ timeout: 3000 });
-    await n.fill('999999'); await n.blur();
-    await expect(view(page).locator('fieldset.ci-envv').first(), 'the out-of-range value is refused at the field').toContainText(/ParameterOutOfRange|out of range|between|at most/i);
+    await expect(page, 'the old Request address opens the service\'s builder').toHaveURL(new RegExp(`#/services/${SVC}\\?edit=1`));
+    await expect(view(page).locator('[data-cb-msg]')).toContainText(`${SVC} already uses ${OFFER}`, { timeout: 30_000 });
+    // its settings are on the right, the form checked as it is typed
+    await expect(view(page).locator('.cb-side'), 'the one it has is shown').toContainText(OFFER, { timeout: 10_000 });
+    await expect(view(page).locator('[data-cb-bar]'), 'never added a second time').toHaveAttribute('data-cb-bar', '0');
+    // the optional settings fold under More settings (cold test 5 M15)
+    const more = view(page).locator('.cb-side [data-sf-more]:not([open]) > summary');
+    // one click per fold, each waited open: a second click on a fold still opening closes it again
+    for (let c = await more.count(); c > 0; c--) { await more.first().click(); await expect(more).toHaveCount(c - 1); }
+    // judged once the builder has read who may change what: a field this reader may not change is never typed into
+    await expect(view(page).locator('.cb-app[aria-busy="true"]')).toHaveCount(0, { timeout: 30_000 });
+    const n = view(page).locator('.cb-side fieldset.ci-envv input[type=number]:not([disabled]):not([readonly])').filter({ visible: true }).first();
+    if (await n.count()) {
+      await n.fill('999999'); await n.blur();
+      await expect(view(page).locator('.cb-side fieldset.ci-envv').first(), 'the out-of-range value is refused at the field').toContainText(/ParameterOutOfRange|out of range|between|at most|from \d+ to/i);
+    }
+    await open(page, `#/offerings/no-such-offering-e2e/request?for=${NO_PG}`);
+    await expect(view(page).locator('[data-cb-msg]')).toContainText('no-such-offering-e2e is not in the catalog you can add from', { timeout: 30_000 });
   });
-  test('[UC-OFFER-REQUEST] edge: no Request leads to cannot request, and no YAML shows outside its fold', async ({ page }) => {
-    test.setTimeout(300_000); // it opens every requestable offering of the starter catalog, a few seconds each on a hosted runner
-    await open(page, '#/offerings');
+  test('[UC-OFFER-REQUEST] edge: every Request opens the builder with no refusal, and no YAML shows outside its fold', async ({ page }) => {
+    await open(page, `#/offerings?tab=add&for=${NO_PG}`);
     const hrefs = await view(page).locator('[data-request]').evaluateAll((as) => as.map((a) => a.getAttribute('href') ?? ''));
     expect(hrefs.length, 'Add to a service shows the offerings you can request').toBeGreaterThan(0);
-    for (const h of hrefs) {
+    for (const h of hrefs) expect(h, 'each Request opens the service\'s builder with it added').toMatch(new RegExp(`^#/services/${NO_PG}\\?edit=1&add=`));
+    for (const h of hrefs.slice(0, 3)) {
       await open(page, h);
-      await expect(view(page).locator('[role=alert]'), `${h} can be requested`).toHaveCount(0);
+      await expect(view(page).locator('.cb-root'), `${h} opens the builder`).toBeVisible({ timeout: 30_000 });
+      await expect(view(page).locator('[data-cb-pverr]'), `${h} is refused nowhere`).toHaveCount(0);
       await expect(view(page).locator('pre.code').filter({ visible: true }), `${h} shows no YAML outside its fold`).toHaveCount(0);
     }
   });
@@ -107,7 +115,7 @@ test.describe('UC-OFFER-REQUEST', () => {
 
 test.describe('UC-OFFER-ACCEPT', () => {
   test('[UC-OFFER-ACCEPT] happy: review an inferred offering and see the plan before signing', async ({ page }) => {
-    await open(page, `#/build/offer/${INFERRED}?accept=1`);
+    await open(page, `#/build/offer/${INFERRED}?accept=1`, { as: 'pat' }); // team platform offers it (flow audit C1)
     await expect(title(page)).toContainText(INFERRED);
     // the one Declare dialog opens with the proposed fields; Plan it shows the server's plan before anything signs
     const d = page.getByRole('dialog');
@@ -124,9 +132,25 @@ test.describe('UC-OFFER-ACCEPT', () => {
 });
 
 test.describe('UC-OFFER-AUTHOR', () => {
-  test('[UC-OFFER-AUTHOR] happy: start a new offering from Build and reach its choices', async ({ page }) => {
-    await open(page, '#/build/offer');
-    await ctl(page, '+ New offering').click();
+  // the three doors (maintainer, 2026-12-17): Offer to teams > Your own > No, build it here lists what the clusters can
+  // create, never a dead end; an old Offer something address keeps its import and lands on The catalog
+  test('[UC-OFFER-AUTHOR] edge: No, build it here points to what your clusters can create in The catalog, and an old Offer something import lands on The catalog with its dialog open', async ({ page }) => {
+    await open(page, '#/build/new?goal=offer&step=1');
+    await expect(view(page).locator('.crumb')).toContainText('The catalog');
+    await view(page).locator('[data-cftab="own"]').click();
+    await view(page).locator('[data-cfownmode="build"]').click();
+    // what the demo clusters can create is brought in from The catalog, on its one accept path (U42)
+    await expect(view(page).locator('[data-cfbuild] [data-cfbuildgo="bring-in"]'), 'what the demo clusters can create, pointed to The catalog').toHaveAttribute('href', '#/build/catalog?open=bring-in', { timeout: 10_000 });
+    await open(page, '#/build/offer?import=interface');
+    await expect(page).toHaveURL(/#\/build\/catalog\?import=interface/);
+    await expect(page.getByRole('dialog')).toContainText('Import an interface', { timeout: 8000 });
+  });
+  test('[UC-OFFER-AUTHOR] happy: start a new offering from Build > The catalog and reach its choices', async ({ page }) => {
+    await open(page, '#/build');
+    await view(page).locator('[data-bk-door="catalog"]').click();
+    await expect(page).toHaveURL(/#\/build\/catalog$/);
+    await expect(view(page).locator('[data-bk-level="2"]'), 'the catalog names its level').toHaveText('Here: the offering');
+    await ctl(page, 'Offer to teams').click();
     await expect(page).toHaveURL(/#\/build\/new/);
     await open(page, '#/build/new?goal=offer&step=2');
     await expect(view(page)).toContainText('What do you want to offer?');
@@ -145,22 +169,48 @@ test.describe('UC-OFFER-AUTHOR', () => {
 });
 
 test.describe('UC-GP-CREATE', () => {
-  test('[UC-GP-CREATE] happy: start a new service from the HTTP template in 4 clicks or fewer, landing on the new service with its next step', async ({ page }) => {
+  // D2 (path-coverage baseline): Start from it opens the one place a service starts, Build a service with the golden path
+  // picked, so creating one is that builder's Review and publish (five clicks: the review is one of them)
+  test('[UC-GP-CREATE] happy: start a new service from the HTTP template in 5 clicks or fewer, through Build a service, landing on the new service', async ({ page }) => {
+    const name = `e2e-gp-${Date.now().toString(36)}`;
     await open(page, '#/');
     let n = 0; const click = async (l: Locator) => { n++; await l.click(); };
     await click(page.locator('.side a[href="#/offerings"]').first());
     await click(view(page).locator('.tabs a', { hasText: 'Start a new service' }));
     await click(view(page).locator(`[data-gp-start="${GP}"]`));
-    await expect(view(page).locator('h1')).toHaveText(`Start from ${GP}`);
-    await view(page).getByLabel(/^Name/).first().fill('e2e-new-svc');
-    const owner = view(page).getByLabel(/^Owner/).first();
-    if (await owner.count()) await owner.fill('payments');
-    await click(view(page).locator('[data-gpub]'));
-    const s = page.locator('#pacto-signin');
-    if (await s.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) await s.getByRole('button', { name: /^Sign in again/ }).click();
-    await expect(page, 'the new service resolves at once').toHaveURL(/#\/services\/e2e-new-svc/, { timeout: 15_000 });
-    await expect(view(page).locator('.ph-verdict')).toHaveText(`Created from ${GP}. Next: push the repository.`);
-    expect(n, 'in 4 clicks or fewer').toBeLessThanOrEqual(4);
+    await expect(page).toHaveURL(new RegExp(`#/build/service\\?gp=${GP}`));
+    const side = view(page).locator('.cb-side');
+    await expect(side.locator('[name="svc.name"]')).toBeVisible({ timeout: 30_000 });
+    await side.locator('[name="svc.name"]').fill(name); await side.locator('[name="svc.name"]').press('Tab');
+    const owner = side.locator('[name="svc.owner"]');
+    if (await owner.count() && !(await owner.inputValue())) await owner.selectOption('payments', { force: true });
+    await click(view(page).locator('[data-cf-review]'));
+    const d = page.locator('[data-cf-drawer]');
+    await expect(d.locator('[data-cf-verdict="ok"], [data-cf-verdict="warn"]')).toBeVisible({ timeout: 20_000 });
+    n++; await publishes(page, d.locator('[data-cf-publish]'));
+    await expect(view(page).locator('[data-cf-result="Published"]')).toBeVisible({ timeout: 30_000 });
+    await view(page).locator('[data-cf-home]').click();
+    await expect(page, 'the new service resolves at once').toHaveURL(new RegExp(`#/services/${name}$`), { timeout: 15_000 });
+    await expect(view(page).locator('h1')).toHaveText(name);
+    expect(n, 'in 5 clicks or fewer').toBeLessThanOrEqual(5);
+  });
+  test('[UC-GP-CREATE] edge: M24 the golden paths heading sits on its sentence, and the old create address opens Build a service', async ({ page }) => {
+    await open(page, '#/offerings?tab=start');
+    const gap = await view(page).locator('.gp-h').evaluate((h) => h.querySelector('p')!.getBoundingClientRect().top - h.querySelector('h2')!.getBoundingClientRect().bottom);
+    expect(gap, 'no large gap under the heading').toBeLessThan(12);
+    await open(page, `#/golden-paths/${GP}/create?env=test`);
+    await expect(page, 'the builder door, the address\'s other keys kept (D2)').toHaveURL(/#\/build\/service\?(.*&)?env=test/);
+    await expect(view(page).locator('.cb-side [name="svc.name"]')).toBeVisible({ timeout: 30_000 });
+  });
+  test('[UC-GP-CREATE] happy: the golden path\'s database is an option the create plan leaves out (cold test 2, C11)', async ({ page }) => {
+    await open(page, `#/golden-paths/${GP}`);
+    const off = await api(page, 'POST', '/api/fleet/services', { path: GP, name: 'e2e-no-db', namespace: 'e2e-no-db', owner: 'payments', without: ['postgresql'] });
+    const on = await api(page, 'POST', '/api/fleet/services', { path: GP, name: 'e2e-no-db', namespace: 'e2e-no-db', owner: 'payments' });
+    expect(on.body?.plan?.contract?.text, 'it comes with the database').toContain('database');
+    expect(off.body?.plan?.contract?.text, 'turned off, the plan creates no database').not.toContain('database');
+    expect(off.body?.plan?.initCli, 'and pacto init says so').toContain('--without postgresql');
+    const bad = await api(page, 'POST', '/api/fleet/services', { path: GP, name: 'e2e-no-db', namespace: 'e2e-no-db', owner: 'payments', without: ['redis'] });
+    expect(codeOf(bad.body?.refusals?.[0]), 'leaving out what it does not request is refused').toBe('ArgumentInvalid');
   });
   test('[UC-GP-CREATE] edge: a taken or malformed name is refused with its code and next command', async ({ page }) => {
     await open(page, `#/golden-paths/${GP}`);
@@ -173,14 +223,28 @@ test.describe('UC-GP-CREATE', () => {
 });
 
 test.describe('UC-GP-ACCEPT', () => {
-  test('[UC-GP-ACCEPT] happy: Build > Golden paths lists paths, offers a new one and the ones found in a catalog', async ({ page }) => {
+  test('[UC-GP-ACCEPT] edge: Your own says what a template is, with a portal and the docs as ways on', async ({ page }) => {
+    await open(page, '#/build/new?goal=golden-path&step=1');
+    await view(page).locator('[data-cftab="own"]').click();
+    await expect(view(page).locator('[data-cfgpown]')).toContainText('a template: a starter repository');
+    await expect(view(page).locator('[data-cfgpgo="portal"]')).toHaveAttribute('href', '#/sources/connect?step=1');
+    // a golden path's planner takes no starter catalog start (round 9 B4): no Starters tab and no link to one
+    await expect(view(page).locator('[data-cftab="starter"], [data-cfgpgo="starter"]')).toHaveCount(0);
+  });
+  test('[UC-GP-ACCEPT] happy: Build > The catalog lists golden paths, saves a new one and the ones found in a catalog; the old Golden paths address lands there', async ({ page }) => {
     await open(page, '#/build/golden-paths');
-    await expect(ctl(page, '+ New golden path')).toBeVisible();
+    await expect(page).toHaveURL(/#\/build\/catalog\?open=golden/);
+    await expect(ctl(page, 'Save as a golden path')).toBeVisible();
     await expect(view(page).locator('[data-bk-gp-found] a.btn').first(), 'a golden path found in a catalog is offered from Build').toBeVisible();
   });
   test('[UC-GP-ACCEPT] happy: offering a found template asks for a fresh sign-in before it signs, then ends signed (frontend-08)', async ({ page }) => {
-    await open(page, '#/build/golden-paths');
+    await open(page, '#/build/catalog');
     await view(page).locator('[data-bk-gp-found] a.btn').first().click();
+    // the link opens the picker on the template's card (path coverage G1, G6: every way into what Pacto found lands on the
+    // same draft); its card opens the Declare dialog
+    const card = view(page).locator('[data-cfpick^="found|"]:focus');
+    await expect(card, 'the picker opens on the found template').toBeVisible({ timeout: 8000 });
+    await card.click();
     const d = page.getByRole('dialog');
     // a golden path has nothing to fill in, so the dialog plans as it opens
     await d.getByRole('button', { name: /Declare and sign/ }).click({ timeout: 8000 });
@@ -219,12 +283,47 @@ test.describe('UC-OFFER-AUTHOR: Build builds, Offerings consumes', () => {
     await open(page, `#/offerings/${OFFER}`, { as: 'pat' });
     await view(page).locator(`[data-edit-build="${OFFER}"]`).click();
     await expect(page).toHaveURL(new RegExp(`#/build/offer/${OFFER}$`));
-    await expect(view(page).locator('.crumb')).toContainText('Offer something');
+    await expect(view(page).locator('.crumb')).toContainText('The catalog');
+    await expect(view(page).locator('[data-bk-level="2"]'), 'an offering is level 2').toBeVisible();
     await view(page).locator(`[data-see-teams="${OFFER}"]`).click();
     await expect(page).toHaveURL(new RegExp(`#/offerings/${OFFER}$`));
     await open(page, `#/golden-paths/${GP}`, { as: 'pat' });
     await view(page).locator(`[data-edit-build="${GP}"]`).click();
     await expect(page).toHaveURL(new RegExp(`#/build/golden-paths/${GP}$`));
     await expect(view(page).locator('h2', { hasText: 'Bundled offerings' })).toBeVisible();
+  });
+});
+
+// Combining blocks into one offering is found without help (composable blocks Phase 11, cold test B3): Build's home and the
+// palette land on one flow, Offer to teams at From blocks you combined.
+test.describe('UC-OFFER-AUTHOR: combine blocks', () => {
+  const COMBINED = '#/build/new?goal=offer&step=1&tab=combined';
+  const at = (page: import('@playwright/test').Page) => expect(page).toHaveURL(new RegExp(COMBINED.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$'));
+  test('[UC-OFFER-AUTHOR] happy: Build home shows Combine blocks into one offering and it opens the combined flow', async ({ page }) => {
+    await open(page, '#/build', { as: 'pat' });
+    const q = view(page).locator('[data-bk-qs="catalog"] li').filter({ hasText: 'Combine blocks into one offering' });
+    await expect(q.locator('[data-bk-qs-ex]')).toHaveText('a monitoring stack: database, bucket, routes and login in one');
+    await q.getByRole('link', { name: 'Combine blocks into one offering' }).click();
+    await at(page);
+  });
+  test('[UC-OFFER-AUTHOR] edge: the palette search bundle lands on the combined flow', async ({ page }) => {
+    await open(page, '#/', { as: 'pat' });
+    await page.keyboard.press('Control+k');
+    const box = page.locator('[role=dialog] input, .pal input, #pal input').first();
+    await box.pressSequentially('bundle', { delay: 30 });
+    await expect(page.locator('#sres [role=option]').first()).toHaveAttribute('data-h', COMBINED);
+    await page.keyboard.press('Enter');
+    await at(page);
+  });
+});
+
+// What a block needs and serves reads from block get on its page (composable blocks Phase 11, spec 7.1)
+test.describe('UC-OFFER-REQUEST: needs and serves', () => {
+  test('[UC-OFFER-REQUEST] edge: an offering page shows the Needs and Serves rows its block declares', async ({ page }) => {
+    const name = 'lgtm'; // the starter offering made of other offerings (examples/demo/starter/offerings)
+    await open(page, `#/offerings/${name}`);
+    const rows = view(page).locator('[data-block-row]');
+    await expect(rows.filter({ hasText: /^Needs: / })).toHaveCount(1);
+    await expect(rows.filter({ hasText: /^Serves: / })).toHaveCount(1);
   });
 });

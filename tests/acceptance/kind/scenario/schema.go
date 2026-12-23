@@ -192,7 +192,10 @@ type Sign struct {
 // artifact is tagged, the Stage publishes it, the promote concludes
 // Succeeded (Approver answering each hold) and, unless NoProvision, the
 // provision Operation concludes Succeeded/Unverified. Saves the provision
-// (or the promote) Operation.
+// (or the promote) Operation. LeaveProvisions answers the promote's holds
+// but no provision's: it ends once the promote waits for its resources and
+// a provision of its Stage is held for a person, saving that provision. The
+// action's cluster runs it on that cluster.
 type Deliver struct {
 	Service     string `yaml:"service"`
 	Environment string `yaml:"environment"`
@@ -203,6 +206,8 @@ type Deliver struct {
 	Repository  string `yaml:"repository"`
 	Approver    string `yaml:"approver,omitempty"`
 	NoProvision bool   `yaml:"noProvision,omitempty"`
+	// LeaveProvisions leaves a held provision for a person (see above).
+	LeaveProvisions bool `yaml:"leaveProvisions,omitempty"`
 }
 
 // Pod runs Script once in a pod (a data-path probe) and reads its log; the
@@ -241,6 +246,9 @@ type Retired struct {
 	Service     string `yaml:"service"`
 	Environment string `yaml:"environment"`
 	Operation   string `yaml:"operation"`
+	// Also are earlier Operations of Service whose Orphan deletes keep what
+	// they list too, such as a head removed before the retire.
+	Also []string `yaml:"also,omitempty"`
 }
 
 // DeleteKept: for each configuration, Proposer plans and proposes the

@@ -11,16 +11,19 @@ const p = await open(1440, 1000);
 
 await p.go('#/build/new?goal=offer&step=1'); await p.click('[data-cftab="starter"]'); await p.waitForTimeout(250);
 const groups = await p.$$eval('.st-grp > h3', (x) => x.map((h) => h.textContent.replace(/\s*\d+$/, '').trim()));
-const cards = await p.$$eval('.st-grp [data-cfpick^="starter|"]', (x) => x.map((e) => e.dataset.cfpick.split('|')[1]));
+// a starter already in the catalog is a link to its page (data-cfheld), the rest a pick (data-cfpick)
+const cards = await p.$$eval('.st-grp [data-cfpick^="starter|"], .st-grp [data-cfheld]', (x) => x.map((e) => e.dataset.cfheld || e.dataset.cfpick.split('|')[1]));
 ok(groups.length >= 5, `the starter catalog is grouped by what it gives (${groups.join(', ')})`);
 ok(cards.length === STARTERS.length && STARTERS.every((s) => cards.includes(s)), `the catalog lists the ${STARTERS.length} starter offerings Pacto ships (${cards.length} cards)`);
 for (const id of ['secrets-store', 'agent-sandbox', 'cache', 'observability', 'backup']) ok(cards.filter((c) => c === id).length === 1, `starter ${id} is in the catalog once`);
 
 // what Pacto writes: an offering's own labels and source annotation, on the offer flow's review and the offering page
-await p.locator('[data-cfpick="starter|postgresql"]').first().click(); await p.waitForTimeout(150);
+// an offering from an interface (every starter of the demo is already in its catalog, so none is a pick)
+await p.click('[data-cftab="iface"]'); await p.waitForTimeout(250); await p.locator('[data-cfpick="iface|queue"]').first().click(); await p.waitForTimeout(150);
+await p.fill('[data-cff="name"]', 'walk-queue').catch(() => {}); await p.press('[data-cff="name"]', 'Tab').catch(() => {});
 await p.evaluate(() => { location.hash = '#/build/new?goal=offer&step=4'; }); await p.waitForFunction(() => document.querySelector('.cf-form')?.dataset.cfstep === '4', null, { timeout: 10000 }).catch(() => {});
 await p.click('.kd-hist .lbl > summary').catch(() => {}); const lt = await p.locator('.kd-hist .lbl pre').first().textContent().catch(() => '');
-ok(LBL.every((k) => lt.includes(k)) && lt.includes('pacto.trianalab.io/block: postgresql'), 'offer review: every object it creates carries Pacto\'s labels and its source annotation');
+ok(LBL.every((k) => lt.includes(k)) && lt.includes('pacto.trianalab.io/block: walk-queue'), 'offer review: every object it creates carries Pacto\'s labels and its source annotation');
 await p.go('#/offerings/postgresql?tab=history'); await p.click('.kd-hist .lbl > summary').catch(() => {}); const lo = await p.locator('.kd-hist .lbl pre').first().textContent().catch(() => '');
 ok(LBL.every((k) => lo.includes(k)) && /pacto\.trianalab\.io\/source: \S+postgresql/.test(lo), 'offering page: the labels name its own reference');
 

@@ -524,6 +524,9 @@ func TestMismatchRaisesNonconformant(t *testing.T) {
 		items[0].Label != "orders: postgresql in production differs from its request at spec.storageGi, spec.version" {
 		t.Errorf("items = %+v", items)
 	}
+	if !strings.Contains(items[0].Reason, "differs from what orders asked for") || !strings.HasPrefix(items[0].NextStep, "Change the request") {
+		t.Errorf("words = %q / %q", items[0].Reason, items[0].NextStep)
+	}
 	// A stale mismatch is stale, never nonconformant: the phase is Unknown.
 	q = NewQuery(provisioningSnap(t, 2*time.Hour, ordersFleet(), []RawProvisioning{report(staleAt, func(r *RawProvisioning) { r.Mismatches = []string{"spec.storageGi"} })}))
 	if items := provisioningItems(t, q); len(items) != 1 || items[0].Code != codeProvisioningStale {
@@ -789,5 +792,28 @@ func TestProvisioningRecordCarriesObjects(t *testing.T) {
 		if snap := provisioningSnap(t, 0, ordersFleet(), []RawProvisioning{report(mod)}); len(snap.Provisioning) != 0 {
 			t.Errorf("%s: record kept", name)
 		}
+	}
+}
+
+// TestProvisioningRecordCarriesStatus: a report's status values reach the
+// record as a copy, a report that breaks their bounds is dropped, and an
+// unobserved report carrying any is dropped too.
+func TestProvisioningRecordCarriesStatus(t *testing.T) {
+	now := time.Unix(1_000_000, 0)
+	raw := RawProvisioning{Service: "obs-platform", Digest: testDigest(acme, "obs-platform", "1.0.0"), Kind: provisioningConfiguration, Name: "lgtm",
+		Provider: "lgtm", Phase: string(evidence.PhaseReady), Outcome: string(evidence.Observed), ObservedAt: now,
+		Status: map[string]string{"endpoints.otlp": "https://otlp.obs.example.io:443"}}
+	tooBig := raw
+	tooBig.Status = map[string]string{"endpoints.otlp": strings.Repeat("a", evidence.MaxProvisionStatusBytes+1)}
+	unobserved := RawProvisioning{Service: raw.Service, Digest: raw.Digest, Kind: raw.Kind, Name: raw.Name, Outcome: string(evidence.Failed),
+		ObservedAt: now, Status: raw.Status}
+	snap := &FleetSnapshot{}
+	lims := ingestProvisioning(snap, NewMemorySource("ev", SourceKindEvidenceHTTP, nil), []RawProvisioning{raw, tooBig, unobserved}, now)
+	if len(snap.Provisioning) != 1 || len(lims) != 1 {
+		t.Fatalf("records %d, limitations %v; want 1 record and the 2 invalid counted", len(snap.Provisioning), lims)
+	}
+	raw.Status["endpoints.otlp"] = "changed"
+	if got := snap.Provisioning[0].Status["endpoints.otlp"]; got != "https://otlp.obs.example.io:443" {
+		t.Errorf("record status %q, want the report's value, copied", got)
 	}
 }

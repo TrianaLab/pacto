@@ -3,6 +3,7 @@ package dashboard
 import (
 	"cmp"
 	"context"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -35,17 +36,70 @@ type BlockAsker interface {
 
 type blockAskOutput struct{ Body BlockDraftView }
 
+// BlockDraftReplacer is a drafts store that replaces a pending draft in
+// place, keeping its id (cold test 14 B2): a person's next change joins
+// their open draft, and the draft stays one stored object whose id is
+// created once.
+type BlockDraftReplacer interface {
+	Replace(ctx context.Context, id string, d blockdraft.Draft) (blockdraft.Draft, error)
+}
+
+// BlockPermissions is a block writer that says who may publish a change:
+// the one permission check (cold test 12 B8) a draft's publish enforces and
+// its listing reads, so the page disables what the server refuses.
+type BlockPermissions interface {
+	// MayPublish refuses, NotAllowed with why in words, a person who may not
+	// publish change c; nil when they may.
+	MayPublish(r *http.Request, c block.Change) error
+}
+
+// mayPublish is the one permission check of every publish (cold test 12 B8):
+// a draft's, the plain publish of a service, an offering or any other kind,
+// a set and a preview all ask it before they write.
+func mayPublish(r *http.Request, w any, c block.Change) error {
+	if p, ok := w.(BlockPermissions); ok {
+		return p.MayPublish(r, c)
+	}
+	return nil
+}
+
+// notPublishable is the permission check's answer in words, "" when the
+// caller may publish: what a draft's listing and a plan both say.
+func notPublishable(err error) string {
+	if r, ok := refusal.As(err); ok {
+		return r.Message
+	}
+	if err != nil {
+		return err.Error()
+	}
+	return ""
+}
+
+// publishChecked publishes p through w once the permission check lets the
+// caller: the one publish path the routes take.
+func publishChecked(r *http.Request, w BlockWriter, subject *DeclareWorkload, p block.Plan, set string) (block.Ref, bool, error) {
+	if err := mayPublish(r, w, p.Change); err != nil {
+		return block.Ref{}, false, err
+	}
+	return w.Publish(r, subject, p, set)
+}
+
 // BlockDraftView is one pending agent draft.
 type BlockDraftView struct {
-	ID           string    `json:"id" doc:"The draft's id"`
-	Kind         string    `json:"kind" doc:"The block's kind"`
-	Name         string    `json:"name,omitempty" doc:"The block's name"`
-	Author       string    `json:"author" doc:"Who planned the draft, as the server knew them"`
-	AuthorSource string    `json:"authorSource" enum:"reviewed,token,local" doc:"How the server knew the author: reviewed by the apiserver, a verified token subject or the local user"`
-	ActorClass   string    `json:"actorClass" doc:"agent for an agent's draft, person for a person's ask (POST /api/block/drafts/ask); unsigned and never applied either way"`
-	IntentDigest string    `json:"intentDigest" doc:"The plan's intent digest: publishing plans the change again and refuses one that moved"`
-	CreatedAt    time.Time `json:"createdAt"`
-	ExpiresAt    time.Time `json:"expiresAt" doc:"After it the draft is no longer pending"`
+	ID             string         `json:"id" doc:"The draft's id"`
+	Kind           string         `json:"kind" doc:"The block's kind"`
+	Name           string         `json:"name,omitempty" doc:"The block's name"`
+	Author         string         `json:"author" doc:"Who planned the draft, as the server knew them"`
+	AuthorSource   string         `json:"authorSource" enum:"reviewed,token,local" doc:"How the server knew the author: reviewed by the apiserver, a verified token subject or the local user"`
+	ActorClass     string         `json:"actorClass" doc:"agent for an agent's draft, person for a person's ask (POST /api/block/drafts/ask); unsigned and never applied either way"`
+	IntentDigest   string         `json:"intentDigest" doc:"The plan's intent digest: publishing plans the change again and refuses one that moved"`
+	BaseDigest     string         `json:"baseDigest,omitempty" doc:"The head of the block's repository the draft was planned on, absent for a new block: its review diffs against this revision, and a draft whose block moved since is refused as stale"`
+	Fields         []string       `json:"fields,omitempty" doc:"The fields the draft changes, by dotted path, sorted: what its title says it changes"`
+	Set            map[string]any `json:"set,omitempty" doc:"The values the draft sets, by dotted path: what a page reopening the change starts from, so its dialog shows the pending values"`
+	NotPublishable string         `json:"notPublishable,omitempty" doc:"Why you may not publish this draft, in words: you planned it yourself, or you may not publish this block. Absent when you may, or when this dashboard publishes nothing"`
+	Joined         string         `json:"joined,omitempty" doc:"On an ask: the id of your open draft on the same block this change joined, which now holds both changes (the same id on a store that replaces a draft in place; else that draft is closed and this one holds both)"`
+	CreatedAt      time.Time      `json:"createdAt"`
+	ExpiresAt      time.Time      `json:"expiresAt" doc:"After it the draft is no longer pending"`
 }
 
 // BlockDraftList is one page of the pending drafts the viewer sees.
@@ -91,7 +145,38 @@ type blockDraftClosedOutput struct{ Body BlockDraftClosed }
 
 func draftView(d blockdraft.Draft) BlockDraftView {
 	return BlockDraftView{ID: d.ID, Kind: string(d.Kind), Name: d.Name, Author: d.Author, AuthorSource: d.AuthorSource, ActorClass: d.ActorClass,
-		IntentDigest: d.IntentDigest, CreatedAt: d.CreatedAt, ExpiresAt: d.ExpiresAt}
+		IntentDigest: d.IntentDigest, BaseDigest: d.BaseDigest, Fields: changedFields(d.Change), Set: setOf(d.Change), CreatedAt: d.CreatedAt, ExpiresAt: d.ExpiresAt}
+}
+
+// setOf is the values change c sets by dotted path, nil when it sets none.
+func setOf(c block.Change) map[string]any {
+	if c.Edit == nil || len(c.Edit.Set) == 0 {
+		return nil
+	}
+	return c.Edit.Set
+}
+
+// changedFields are the dotted paths change c sets or resets, sorted, then
+// the values and per-environment values it fills.
+func changedFields(c block.Change) []string {
+	e := c.Edit
+	if e == nil {
+		return nil
+	}
+	out := slices.Concat(slices.Collect(maps.Keys(e.Set)), e.Reset)
+	for k := range e.Values {
+		out = append(out, "values."+k)
+	}
+	for env, vs := range e.Environments {
+		for k := range vs {
+			out = append(out, "environments."+env+"."+k)
+		}
+	}
+	for _, a := range e.Accept {
+		out = append(out, a.Field)
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 // registerBlockDrafts registers the pending drafts routes: list and
@@ -124,7 +209,26 @@ func (s *Server) registerBlockDrafts(api huma.API, st BlockDrafts) {
 			Summary:     "Ask for a change you may not publish",
 			Description: "Plans one change of a building block, as POST /api/block/plan takes it, and keeps it as a pending draft named by you: it waits in the Review group of a person who may publish it, as an agent's draft planned with pacto_block_plan does. It writes nothing else. A change your view of the fleet does not hold is refused.",
 		}, func(ctx context.Context, in *blockPlanInput) (*blockAskOutput, error) {
-			return s.askDraft(ctx, a, in.Body)
+			return s.askDraft(ctx, st, a, in.Body)
+		})
+		huma.Register(api, huma.Operation{
+			OperationID: "block-draft-ask-plan", Method: http.MethodPost, Path: "/api/block/drafts/ask/plan", Tags: []string{"Blocks"},
+			Summary:     "Plan a change as your ask would store it",
+			Description: "Plans one change of a building block exactly as POST /api/block/drafts/ask would store it, and writes nothing: on top of your open draft on the same block when you hold one (joins names it), so the plan holds every change the draft will hold. base and baseFiles are the published revision it changes, what its review diffs against field by field.",
+		}, func(ctx context.Context, in *blockPlanInput) (*blockPlanOutput, error) {
+			c, p, open, err := s.askPlan(ctx, st, in.Body)
+			if err != nil {
+				return nil, err
+			}
+			out := planView(p, "")
+			if open != nil {
+				v := draftView(*open)
+				out.Joins = &v
+			}
+			if err := s.draftBase(ctx, blockdraft.Draft{Kind: p.Kind, Change: c, BaseDigest: p.BaseDigest}, p, &out); err != nil {
+				return nil, planError(err, &out)
+			}
+			return &blockPlanOutput{Body: out}, nil
 		})
 	}
 	if w := s.opts.BlockWrites; w != nil {
@@ -139,6 +243,9 @@ func (s *Server) registerBlockDrafts(api huma.API, st BlockDrafts) {
 			}
 			p, ticket, err := w.PlanPending(requestFrom(ctx), d.Change)
 			out := planView(p, ticket)
+			if err == nil {
+				err = s.draftBase(ctx, d, p, &out)
+			}
 			if err != nil {
 				return nil, planError(err, &out)
 			}
@@ -155,26 +262,85 @@ func (s *Server) registerBlockDrafts(api huma.API, st BlockDrafts) {
 }
 
 // askDraft plans the change in, refused as a missing one when the viewer's
-// view hides it, and stores it as a pending draft named by the caller.
-func (s *Server) askDraft(ctx context.Context, st BlockAsker, in BlockChangeInput) (*blockAskOutput, error) {
+// view hides it, and stores it as a pending draft named by the caller. The
+// one draft rule (cold test 12 B4): a person holds at most one open draft
+// per block, and a new change is planned on top of it and replaces it,
+// holding both. A change that cannot join it, or a draft whose block moved
+// since it was planned, is refused: add to it or withdraw it.
+func (s *Server) askDraft(ctx context.Context, list BlockDrafts, st BlockAsker, in BlockChangeInput) (*blockAskOutput, error) {
+	c, p, open, err := s.askPlan(ctx, list, in)
+	if err != nil {
+		return nil, err
+	}
+	src, class := s.draftAuthor(ctx)
+	d := blockdraft.Draft{Kind: p.Kind, Name: p.Name, Change: c, IntentDigest: p.IntentDigest, BaseDigest: p.BaseDigest, Author: s.draftPerson(ctx), AuthorSource: src, ActorClass: class}
+	if r, ok := st.(BlockDraftReplacer); ok && open != nil {
+		if d, err = r.Replace(ctx, open.ID, d); err != nil {
+			return nil, blockError(err)
+		}
+		out := draftView(d)
+		out.Joined = open.ID
+		return &blockAskOutput{Body: out}, nil
+	}
+	if d, err = st.Put(ctx, d); err != nil {
+		return nil, blockError(err)
+	}
+	out := draftView(d)
+	if open != nil {
+		if err := list.Close(ctx, open.ID, blockdraft.StateWithdrawn, d.Author, "joined into "+d.ID); err != nil {
+			return nil, blockError(err)
+		}
+		out.Joined = open.ID
+	}
+	return &blockAskOutput{Body: out}, nil
+}
+
+// askPlan is change in planned as an ask stores it, the one rule the ask
+// and its preview share (cold test 14 B1): on top of the caller's open
+// draft on the same block (open, nil when they hold none), so what the
+// preview shows is what the draft will hold. It answers the joined change
+// and its plan, or the route's error.
+func (s *Server) askPlan(ctx context.Context, list BlockDrafts, in BlockChangeInput) (block.Change, block.Plan, *blockdraft.Draft, error) {
 	_, c, err := s.blockChange(ctx, in)
 	if err != nil {
-		return nil, err
+		return c, block.Plan{}, nil, err
 	}
+	c.Registry = cmp.Or(c.Registry, s.opts.BlockRegistry) // planned where the review plans it, so the draft records its base
 	visible, err := s.draftVisible(ctx)
 	if err != nil {
-		return nil, err
+		return c, block.Plan{}, nil, err
 	}
 	if !visible(blockdraft.Draft{Change: c}) {
-		return nil, blockError(refusal.New(refusal.NotAllowed, "name", "your view of the fleet does not hold "+string(c.Kind)+" "+c.Name))
+		return c, block.Plan{}, nil, blockError(refusal.New(refusal.NotAllowed, "name", "your view of the fleet does not hold "+string(c.Kind)+" "+c.Name))
+	}
+	all, err := list.List(ctx)
+	if err != nil {
+		return c, block.Plan{}, nil, blockError(err)
+	}
+	open := blockdraft.Open(all, s.draftPerson(ctx), c.Kind, c.Name)
+	if open != nil {
+		joined, ok := blockdraft.Join(open.Change, c)
+		if !ok {
+			return c, block.Plan{}, open, blockError(draftConflict("this change cannot join it"))
+		}
+		c = joined
 	}
 	p, err := s.opts.Blocks.PlanChange(ctx, c)
 	if err != nil {
 		out := planView(p, "")
-		return nil, planError(err, &out)
+		return c, p, open, planError(err, &out)
 	}
+	if open != nil && open.BaseDigest != p.BaseDigest {
+		return c, p, open, blockError(draftConflict("the " + string(c.Kind) + " was published again since it was planned"))
+	}
+	return c, p, open, nil
+}
+
+// draftAuthor is how the caller of a draft ask is known (local when no one
+// signed in) and whether they are a person or an agent.
+func (s *Server) draftAuthor(ctx context.Context) (src, class string) {
 	st0 := s.authState(ctx)
-	src, class := "reviewed", "person"
+	src, class = "reviewed", "person"
 	if st0.User == "" {
 		src = "local"
 	}
@@ -183,11 +349,74 @@ func (s *Server) askDraft(ctx context.Context, st BlockAsker, in BlockChangeInpu
 	if strings.HasPrefix(st0.User, "system:serviceaccount:") || slices.Contains(st0.Groups, "pacto:agents") {
 		class = "agent"
 	}
-	d, err := st.Put(ctx, blockdraft.Draft{Kind: p.Kind, Name: p.Name, Change: c, IntentDigest: p.IntentDigest, Author: s.draftPerson(ctx), AuthorSource: src, ActorClass: class})
-	if err != nil {
-		return nil, blockError(err)
+	return src, class
+}
+
+// draftBase sets out's base, the declarations the review of draft d diffs
+// against (cold test 12 B5): the revision d was planned on, which plan p of
+// it read again. A draft whose block was published again since is stale,
+// and an edit of a published block whose base cannot be read is refused
+// rather than compared with an empty document.
+func (s *Server) draftBase(ctx context.Context, d blockdraft.Draft, p block.Plan, out *BlockPlan) error {
+	if d.BaseDigest != "" && p.BaseDigest != d.BaseDigest {
+		return refusal.New(refusal.PlanStale, "draft", "the "+string(d.Kind)+" was published again since this draft was planned, so it would undo that publish: withdraw it and plan the change again")
 	}
-	return &blockAskOutput{Body: draftView(d)}, nil
+	return s.planBase(ctx, d.Change, p, out)
+}
+
+// planBase sets out's base and its field changes against it (cold test 15
+// B2): the revision plan p of change c read as its head, the one source the
+// plan itself was made on, so a plain plan, an ask's preview and a draft's
+// review show one diff. A change that starts a block has no base, so every
+// field its declarations set is new, and so is one planned on no published
+// revision; one that removes a block, or changes an
+// installation's own document, says what it changes otherwise (changed).
+func (s *Server) planBase(ctx context.Context, c block.Change, p block.Plan, out *BlockPlan) error {
+	if (c.Action != "" && c.Action != block.ActionEdit) || slices.Contains(block.WholeDocumentKinds, p.Kind) {
+		return nil
+	}
+	// a new block, started or planned on no published revision (audit r2 V05, RC47: a plan with no
+	// published base is a create): every field its declarations set is new
+	if c.Start != nil || p.BaseDigest == "" {
+		out.Changes = block.FieldChanges("declarations", nil, []byte(out.Declarations))
+		return nil
+	}
+	b, err := s.opts.Blocks.Base(ctx, p)
+	if err != nil {
+		return refusal.New(refusal.NotPublished, "draft", "Pacto cannot read the published revision this change edits, so it cannot show what it changes: "+err.Error())
+	}
+	out.Base = block.RedactSecrets(string(b.Declarations()))
+	out.Changes = block.FieldChanges("declarations", []byte(out.Base), []byte(out.Declarations))
+	for _, path := range slices.Sorted(maps.Keys(out.Files)) {
+		if out.BaseFiles == nil {
+			out.BaseFiles = map[string]string{}
+		}
+		out.BaseFiles[path] = block.RedactSecrets(string(b.Files[path]))
+		for _, f := range block.FieldChanges(path, []byte(out.BaseFiles[path]), []byte(out.Files[path])) {
+			if !slices.ContainsFunc(out.Changes, func(x block.FieldChange) bool { return x.Key == f.Key }) {
+				out.Changes = append(out.Changes, f) // the declarations' own file says each field once
+			}
+		}
+	}
+	return nil
+}
+
+// mayPublishDraft refuses a person who may not publish draft d, the one
+// check its listing and its publish read: its own author, who asked because
+// someone else decides (two people, cold test 12 B8), or a person the writer
+// says may not publish its block.
+func (s *Server) mayPublishDraft(ctx context.Context, d blockdraft.Draft) error {
+	if who := s.draftPerson(ctx); d.ActorClass == "person" && who == d.Author {
+		return refusal.New(refusal.NotAllowed, "draft", "you planned this draft yourself: a person who may publish "+string(d.Kind)+" "+d.Name+" reviews and publishes it")
+	}
+	return mayPublish(requestFrom(ctx), s.opts.BlockWrites, d.Change)
+}
+
+// draftConflict is the refusal of a change that may not join the person's
+// open draft on the same block, and why: named by what it is, never by its
+// id, which people never see (cold test 14 B2).
+func draftConflict(why string) error {
+	return refusal.New(refusal.PlanStale, "draft", "conflicts with your open draft on it: "+why+". Add to it or withdraw it")
 }
 
 // draftPerson names the person behind a drafts request.
@@ -254,7 +483,11 @@ func (s *Server) blockDrafts(ctx context.Context, st BlockDrafts, in *blockDraft
 	}
 	page, next := blockdraft.Page(seen, after, limit)
 	for _, d := range page {
-		out.Drafts = append(out.Drafts, draftView(d))
+		v := draftView(d)
+		if s.opts.BlockWrites != nil {
+			v.NotPublishable = notPublishable(s.mayPublishDraft(ctx, d))
+		}
+		out.Drafts = append(out.Drafts, v)
 	}
 	if next != "" {
 		out.NextCursor = fleet.EncodeCursor(next, 0, digest)
@@ -267,6 +500,9 @@ func (s *Server) blockDrafts(ctx context.Context, st BlockDrafts, in *blockDraft
 // published by the person.
 func (s *Server) publishDraft(ctx context.Context, st BlockDrafts, w BlockWriter, in BlockDraftInput) (*blockDraftClosedOutput, error) {
 	d, err := s.visibleDraft(ctx, st, in.ID)
+	if err == nil {
+		err = s.mayPublishDraft(ctx, d)
+	}
 	if err != nil {
 		return nil, blockError(err)
 	}
@@ -280,7 +516,7 @@ func (s *Server) publishDraft(ctx context.Context, st BlockDrafts, w BlockWriter
 		if sw, err = s.declareWorkload(ctx, in.ServiceKey); err != nil {
 			return nil, err
 		}
-		ref, draft, err = w.Publish(requestFrom(ctx), &sw, p, "")
+		ref, draft, err = publishChecked(requestFrom(ctx), w, &sw, p, "")
 	}
 	if err != nil {
 		return nil, blockError(err)

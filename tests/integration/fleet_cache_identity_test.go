@@ -410,7 +410,10 @@ func TestFleetOfflineSeesEveryCachedGenerationOfOneReference(t *testing.T) {
 		t.Fatalf("resolving generation A: %v", err)
 	}
 
-	// The tag is republished: same reference, different artifact.
+	// The tag is republished: same reference, different artifact. The push
+	// reads the version it replaces through a cache of its own, so generation
+	// A's cache holds only what its pull wrote.
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	repush := filepath.Join(t.TempDir(), "second")
 	writeBundleDir(t, repush, cacheIdentityContract("checkout", "1.0.0", "second"), nil)
 	if out, err := runCommand(t, reg, "push", ref, "-p", repush, "--force"); err != nil {

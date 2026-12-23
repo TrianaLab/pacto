@@ -1,8 +1,9 @@
 # The cloudnativepg adapter of the postgresql interface: a CloudNativePG
 # Cluster in the service's namespace. It honours every core field and
-# guarantee of the interface; its extensions (instances, cpu, memory)
-# override the size a class gives and make a consumer that sets them
-# non-portable.
+# guarantee of the interface. Its extensions (instances, cpu, memory)
+# override the size a class gives and tls.certificate names the
+# certificate configuration the database serves TLS with; a consumer that
+# sets one is non-portable.
 pactoVersion: "2.6"
 service:
   name: postgresql-cloudnativepg

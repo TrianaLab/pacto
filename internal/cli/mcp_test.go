@@ -43,6 +43,24 @@ func TestMCPCommand_Help(t *testing.T) {
 	}
 	if !strings.Contains(output, "stdio") {
 		t.Errorf("expected stdio mention, got: %s", output)
+	} // Cold test r3 B6: the help names the one whole-change server once.
+	if strings.Count(output, pactomcp.RestartCommand("<registry>")) != 1 || !strings.Contains(output, "restartAs") {
+		t.Errorf("mcp --help does not name the whole-change server once: %s", output)
+	}
+}
+
+// TestPlanFlagsTakeAFile (cold test r3 M26): every --plan says it takes a
+// file path and how to save one.
+func TestPlanFlagsTakeAFile(t *testing.T) {
+	root := NewRootCommand(app.NewService(nil, nil), VersionInfo{Version: "test"})
+	for _, path := range [][]string{{"block", "publish"}, {"block", "preview"}, {"block", "test"}} {
+		cmd, _, err := root.Find(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if u := cmd.Flags().Lookup("plan").Usage; !strings.Contains(u, "a file path") || !strings.Contains(u, "-o json > plan.json") {
+			t.Errorf("%v --plan: %s", path, u)
+		}
 	}
 }
 

@@ -955,6 +955,16 @@
           "x-pacto-tier": "sensitive-person",
           "type": "string",
           "description": "The name of a Secret of trusted producer public keys the organization provisions in pacto-environments for each produced cluster's Evidence Server."
+        },
+        "evidenceURL": {
+          "type": "string",
+          "description": "The URL a cluster an environment offering produces reads this hub's Evidence Server at; its promoter verifies each report under evidenceTrustSecret.",
+          "pattern": "^(https?://.+)?$"
+        },
+        "evidenceTrustSecret": {
+          "x-pacto-tier": "sensitive-person",
+          "type": "string",
+          "description": "The name of a Secret the organization provisions in pacto-environments holding this hub's provider adapter trust (trust.yaml and the key it names)."
         }
       },
       "x-pacto-restart": true
@@ -1568,6 +1578,11 @@
               "maxItems": 50,
               "items": { "type": "string", "maxLength": 63, "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" }
             },
+            "storageLocations": {
+              "type": "array",
+              "maxItems": 50,
+              "items": { "type": "string", "maxLength": 63, "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" }
+            },
             "identityProviders": {
               "type": "array",
               "maxItems": 50,
@@ -1864,7 +1879,7 @@
         "requirePostQuantum": {
           "x-pacto-tier": "sensitive-person",
           "type": "boolean",
-          "description": "Accept only ML-DSA signatures by a publisher, a catalog or a producer; a classical key or a keyless identity is refused with PostQuantumSignatureRequired."
+          "description": "Accept only ML-DSA signatures by a publisher, a catalog or a producer; a classical key or a keyless identity is refused."
         },
         "helmRepositories": {
           "type": "array",
@@ -3648,6 +3663,28 @@
             "minLength": 1
           }
         },
+        "evidenceURLs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^https?://[^\\s]+$"
+          }
+        },
+        "evidenceTrust": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "existingSecret": {
+              "type": "string"
+            },
+            "configKey": {
+              "type": "string",
+              "description": "A key of the trust Secret holding a structured trust config; the server reads it as one by its .yaml or .yml extension.",
+              "pattern": "^$|^[A-Za-z0-9_-][A-Za-z0-9._-]*\\.(yaml|yml)$"
+            }
+          },
+          "x-pacto-tier": "sensitive-person"
+        },
         "argocd": {
           "type": "object",
           "additionalProperties": false,
@@ -3805,7 +3842,7 @@
           "type": "string",
           "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$",
           "default": "168h",
-          "description": "How old a scan may be before it reads ScanTooOld, a Go duration such as 168h."
+          "description": "How old a scan may be before the check waits for a person, a Go duration such as 168h."
         }
       }
     },

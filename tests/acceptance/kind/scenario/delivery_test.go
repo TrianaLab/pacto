@@ -48,6 +48,17 @@ const deliverAction = `      - deliver: {service: shop, environment: staging, na
       - pass: provision ${OP}
 `
 
+// kubeconfigOf is the KUBECONFIG a call reads (the last one set).
+func kubeconfigOf(c Cmd) string {
+	kc := ""
+	for _, e := range c.Env {
+		if v, ok := strings.CutPrefix(e, "KUBECONFIG="); ok {
+			kc = v
+		}
+	}
+	return kc
+}
+
 func TestDeliver(t *testing.T) {
 	f := deliveryFake().on("config view", ok(`{"clusters":[{"cluster":{}}],"users":[{"user":{}}]}`))
 	tr := newRawRunner(t, strings.Replace(steps(deliverAction), "steps:", deliveryVars+"steps:", 1), f, registry())
@@ -69,6 +80,31 @@ func TestDeliver(t *testing.T) {
 	}
 	if tag := strings.Join(f.call(t, "oras tag").Argv, " "); !strings.HasSuffix(tag, "/acme/apps/shop-staging@sha256:d1 0.1.0") {
 		t.Errorf("tag %s", tag)
+	}
+
+	// On a named cluster every call of the delivery reads that cluster's kubeconfig.
+	f = deliveryFake().on("config view", ok(`{"clusters":[{"cluster":{}}],"users":[{"user":{}}]}`))
+	onB := strings.Replace(deliverAction, "        save: OP\n", "        cluster: b\n        save: OP\n", 1)
+	tr = newRawRunner(t, strings.Replace(steps(onB), "steps:", deliveryVars+"clusters: {b: /kc-b}\nsteps:", 1), f, registry())
+	if fl := tr.failure(t); fl != nil {
+		t.Fatal(fl)
+	}
+	for _, c := range f.calls {
+		if c.Argv[0] == "kubectl" && kubeconfigOf(c) != "/kc-b" {
+			t.Errorf("%v reads %s", c.Argv, kubeconfigOf(c))
+		}
+	}
+	for _, bad := range []string{"{b: /kc-b}", "{b: '${NOPE}'}"} {
+		body := strings.Replace(steps(strings.Replace(onB, "cluster: b", "cluster: '${C:-b}'", 1)), "steps:", deliveryVars+"clusters: "+bad+"\nsteps:", 1)
+		if bad == "{b: /kc-b}" {
+			body = strings.Replace(body, "'${C:-b}'", "'${C:-c}'", 1)
+		}
+		if fl := newRawRunner(t, body, deliveryFake(), registry()).failure(t); fl == nil {
+			t.Errorf("cluster %s: no failure", bad)
+		}
+	}
+	if fl := newRawRunner(t, strings.Replace(steps(strings.Replace(onB, "cluster: b", "cluster: '${NOPE}'", 1)), "steps:", deliveryVars+"clusters: {b: /kc-b}\nsteps:", 1), deliveryFake(), registry()).failure(t); fl == nil {
+		t.Error("an undefined cluster: no failure")
 	}
 
 	noProv := strings.Replace(deliverAction, `contract: "oci://reg/acme/shop@sha256:c1"}`, `noProvision: true, approver: dave}`, 1)
@@ -365,6 +401,43 @@ func TestRetired(t *testing.T) {
 	}
 }
 
+// TestRetiredAlso: what an earlier Operation's Orphan delete kept is kept
+// too, and that Operation is read and checked like the retire.
+func TestRetiredAlso(t *testing.T) {
+	const r0 = `{"status":{"plan":{"provision":{"changes":[{"action":"delete","deletionPolicy":"Orphan","name":"shop-cache-staging","configuration":"cache","kept":["Secret/shop-cache-creds"]}],` +
+		`"notes":[{"code":"DATA_KEPT","configuration":"cache","next":"pacto delivery plan --type delete-data --configuration cache"}]}}}}`
+	action := strings.Replace(retiredAction, "operation: r1}", "operation: r1, also: [r0]}", 1)
+	alsoFake := func() *fake {
+		return retireFake().
+			first("get operation r0 ", ok(r0)).
+			first("ingresses -n team-a -l", ok(`{"items":[{"kind":"Secret","metadata":{"name":"shop-cache-creds"}},{"kind":"Secret","metadata":{"name":"shop-jobs-creds"}}]}`)).
+			first("crossplane.io/composite=shop-cache-staging", ok(`{"items":[]}`))
+	}
+	tr := newRawRunner(t, strings.Replace(steps(action), "steps:", deliveryVars+"steps:", 1), alsoFake(), nil)
+	if fl := tr.failure(t); fl != nil {
+		t.Fatal(fl)
+	}
+	if !strings.Contains(tr.out.String(), "kept: Secret/shop-jobs-creds StatefulSet/shop-jobs-nats Secret/shop-cache-creds") {
+		t.Errorf("out %s", tr.out.String())
+	}
+	for name, tc := range map[string]struct {
+		action string
+		f      *fake
+		want   string
+	}{
+		"unread":   {action, retireFake(), "the Operation team-a/r0 can be read"},
+		"no note":  {action, alsoFake().first("get operation r0 ", ok(strings.Replace(r0, `"DATA_KEPT"`, `"X"`, 1))), "names the delete-data for what cache keeps"},
+		"variable": {strings.Replace(action, "[r0]", "[\"${NOPE}\"]", 1), alsoFake(), "undefined variable NOPE"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fl := newRawRunner(t, strings.Replace(steps(tc.action), "steps:", deliveryVars+"steps:", 1), tc.f, nil).failure(t)
+			if fl == nil || !strings.Contains(fl.Error(), tc.want) {
+				t.Fatalf("%v, want %q", fl, tc.want)
+			}
+		})
+	}
+}
+
 func TestRetiredFailures(t *testing.T) {
 	for name, tc := range map[string]struct {
 		override func(*fake)
@@ -562,5 +635,37 @@ func TestDeliverApprovesHeldProvisions(t *testing.T) {
 				t.Fatalf("%v, want %q", err, tc.want)
 			}
 		})
+	}
+}
+
+// leaveProvisions answers the promote's holds but leaves the held provision
+// for a person and saves it; a promote that concludes first fails.
+func TestDeliverLeavesHeldProvisions(t *testing.T) {
+	const (
+		waiting = `{"spec":{"stage":"shop-staging"},"status":{"phase":"Running","message":"waiting for the resources the revision asks for"}}`
+		held    = `{"items":[{"metadata":{"name":"v2"},"spec":{"stage":"shop-staging","type":"delivery.pacto.trianalab.io/provision"},"status":{"phase":"Held"}}]}`
+	)
+	leave := strings.Replace(deliverAction, `contract: "oci://reg/acme/shop@sha256:c1"}`, `leaveProvisions: true}`, 1)
+	run := func(promote ...Result) (*testRunner, *fake) {
+		f := deliveryFake().on("config view", ok(`{"clusters":[{"cluster":{}}],"users":[{"user":{}}]}`)).
+			first("get operation p1 ", promote...).
+			first("get operations.delivery.pacto.trianalab.io -n team-a", ok(held))
+		return newRawRunner(t, strings.Replace(steps(leave), "steps:", deliveryVars+"steps:", 1), f, registry()), f
+	}
+	tr, f := run(ok(heldPre), ok(waiting))
+	if fl := tr.failure(t); fl != nil {
+		t.Fatal(fl)
+	}
+	if out := tr.out.String(); !strings.Contains(out, "PASS: provision v2") || !strings.Contains(out, "p1 waits for its resources and v2 is held: nobody answers") || f.ran("approve v2") {
+		t.Errorf("out %s", out)
+	}
+	tr, _ = run(ok(succeeded))
+	if fl := tr.failure(t); fl == nil || !strings.Contains(fl.Error(), "team-a/p1 concludes before a provision of shop-staging is held") {
+		t.Errorf("concluded first: %v", fl)
+	}
+	tr, _ = run(ok(waiting))
+	tr.fake.first("get operations.delivery", Result{Exit: -1, Err: errors.New("down")})
+	if fl := tr.failure(t); fl == nil || !strings.Contains(fl.Error(), "down") {
+		t.Errorf("list: %v", fl)
 	}
 }

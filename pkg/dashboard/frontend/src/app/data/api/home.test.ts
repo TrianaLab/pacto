@@ -1,15 +1,19 @@
-import { PAL_ACTIONS } from '../../palette.ts';
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { PAL_ACTIONS, svcCommands } from '../../palette.ts';
+import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import { api, type FeedAnswer } from '../../../lib/api.ts';
 import { resetCore } from '../core.ts';
 import { appHref as hrefOf } from '../../router.ts';
 import { readTeams } from './fleet.ts';
-import { scopeQuery, homeExtra, readBlocks, decisionAction, winsOf, problemsOf, drillItems, installPalette, stageItems, advisoryItems, acceptPlan, acceptConfirm, teamRows, unownedOf, listPage, drillNeighborhood, drillEntAttention, itemPk } from './home.ts';
+import { scopeQuery, homeExtra, readBlocks, decisionAction, winsOf, problemsOf, drillItems, installPalette, stageItems, advisoryItems, acceptPlan, acceptConfirm, teamRows, unownedOf, listPage, drillNeighborhood, drillEntAttention, itemPk, paletteItem } from './home.ts';
 import { palette } from '../../ui.svelte.ts';
 import { scope } from '../../kit/scope.ts';
 
 const ev = (i: number): NonNullable<FeedAnswer['events']>[number] => ({ at: `2026-11-22T09:${String(59 - (i % 60)).padStart(2, '0')}:00Z`, type: 'publish', text: `svc-${i} 1.0.${i} published`, entity: { key: `service:svc-${i}`, kind: 'service', href: `/fleet/services/svc-${i}` } as never, source: 'snapshot' });
 const page = (from: number, n: number, next?: string): FeedAnswer => ({ meta: { asOf: '2026-11-22T09:40:00Z', completeness: 'partial' } as never, window: '24h', since: '2026-11-21T09:40:00Z', complete: false, counts: { publish: 250 }, events: Array.from({ length: n }, (_, i) => ev(from + i)), total: 250, hidden: 2, nextCursor: next });
+
+// The palette loads databox.ts lazily on its first search. Under load, a first import can take longer than the fake
+// timers these tests advance, so load it once up front: the palette's import then resolves from the module cache.
+beforeAll(() => import('./databox.ts'));
 
 describe('home data: the scope', () => {
   beforeEach(() => { resetCore(); scope.teams = []; scope.keys = []; location.hash = '#/feed'; vi.restoreAllMocks(); });
@@ -45,6 +49,10 @@ describe('home data: sections', () => {
   it('answers null for every section a host does not serve, never zero', async () => {
     for (const k of ['deliveryInflight', 'stats', 'fleetFeed', 'fleetEntities', 'fleetClusters', 'fleetOverview'] as const) vi.spyOn(api, k).mockRejectedValue(new Error('404'));
     expect(await homeExtra('2026-11-22T09:40:00Z')).toEqual({ inflight: null, wins: null, externals: null, teams: [], clusters: null, done: null, installations: null, sec: null });
+  });
+  it('reads an as-of time that does not parse as now, never throwing', async () => {
+    for (const k of ['deliveryInflight', 'stats', 'fleetFeed', 'fleetEntities', 'fleetClusters', 'fleetOverview'] as const) vi.spyOn(api, k).mockRejectedValue(new Error('404'));
+    await expect(homeExtra('<img src=x>2026-11-22')).resolves.toMatchObject({ teams: [] });
   });
 
   it('asks again for what is in flight on every read, as it moves without a new snapshot', async () => {
@@ -84,7 +92,7 @@ describe('home data: sections', () => {
   });
 
   it('labels a decision by its operation type, never by how a change ended', () => {
-    expect(decisionAction('delivery.pacto.trianalab.io/promote')).toBe('Confirm placement');
+    expect(decisionAction('delivery.pacto.trianalab.io/promote'), 'plain words, never confirm placement (cold test 2, M14)').toBe('Promote');
     expect(decisionAction('delivery.pacto.trianalab.io/trust')).toBe('Approve');
     expect(decisionAction('delivery.pacto.trianalab.io/autonomy-ramp')).toBe('Approve');
   });
@@ -141,21 +149,106 @@ describe('home data: sections', () => {
 });
 
 describe('home data: the palette index', () => {
-  beforeEach(() => { vi.restoreAllMocks(); vi.useFakeTimers(); palette.items = [{ k: 'Action', t: 'Approve', h: 'approve' }]; });
+  beforeEach(() => { vi.restoreAllMocks(); vi.useFakeTimers(); vi.spyOn(api, 'fleetClusters').mockResolvedValue(null as never); palette.items = [{ k: 'Action', t: 'Approve', h: 'approve' }]; });
 
   it('searches the server once the typing pauses and groups the hits by kind, keeping the actions', async () => {
     const spy = vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [{ key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders', owner: 'shop' }, { key: 'owner:shop', kind: 'owner', label: 'shop', href: '/fleet/owners/shop' }] } as never);
     vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environments: [{ service: 'orders', environment: 'production', namespace: 'shop', stage: 'orders', cluster: 'eu', version: '1.2.0' }, { service: 'billing', environment: 'production', namespace: 'shop', stage: 'billing' }] } as never);
     vi.spyOn(api, 'fleetOverview').mockRejectedValue(new Error('404'));
+    vi.spyOn(api, 'fleetEntityDetail').mockRejectedValue(new Error('404')); // orders' data stores, unread
     installPalette(200);
     palette.query('o'); palette.query('or'); palette.query('ord');
     await vi.advanceTimersByTimeAsync(250);
-    expect(spy).toHaveBeenCalledTimes(1);
-    expect(spy.mock.calls[0][0]).toMatchObject({ text: 'ord' });
+    expect(spy.mock.calls.filter((c) => c[0]?.text), 'one search, once the typing pauses').toEqual([[expect.objectContaining({ text: 'ord' })]]);
     // the palette's commands stay, the hits follow them
-    expect(palette.items.filter((x) => x.k !== 'Action' && x.k !== 'Term').map((x) => [x.k, x.t, x.h])).toEqual([['Service', 'orders', '#/services/orders'], ['Owner', 'shop', '#/teams/shop'], ['Stage', 'Stage orders production', '#/stages/orders/production']]);
-    expect(palette.items.filter((x) => x.k === 'Action').map((x) => x.h)).toEqual(PAL_ACTIONS.map((x) => x.h));
+    expect(palette.items.filter((x) => x.k !== 'Action' && x.k !== 'Term' && x.k !== 'Setting').map((x) => [x.k, x.t, x.h])).toEqual([['Service', 'orders', '#/services/orders'], ['Team', 'shop', '#/teams/shop'], ['Stage', 'Stage orders production', '#/stages/orders/production']]);
+    // and each service the search names brings its commands (cold test 1, B4/B5)
+    expect(palette.items.filter((x) => x.k === 'Action').map((x) => x.h)).toEqual([...PAL_ACTIONS.map((x) => x.h), ...svcCommands('orders').map((x) => x.h)]);
     vi.useRealTimers();
+  });
+  it('waits for its search before it says anything is missing, and says a failed search as such (cold test 5 M9)', async () => {
+    let answer!: (v: unknown) => void;
+    vi.spyOn(api, 'fleetEntities').mockReturnValueOnce(new Promise((r) => { answer = r; }) as never).mockRejectedValueOnce(new Error('503'));
+    vi.spyOn(api, 'deliveryEnvironments').mockRejectedValue(new Error('404'));
+    vi.spyOn(api, 'fleetOverview').mockRejectedValue(new Error('404'));
+    installPalette(200);
+    palette.query('orders');
+    expect(palette.pending, 'loading from the first keystroke').toBe(true);
+    await vi.advanceTimersByTimeAsync(250);
+    expect(palette.pending, 'still loading while the search has not answered').toBe(true);
+    answer({ entities: [] });
+    await vi.advanceTimersByTimeAsync(10);
+    expect([palette.pending, palette.failed]).toEqual([false, false]);
+    palette.query('billing');
+    await vi.advanceTimersByTimeAsync(250);
+    expect([palette.pending, palette.failed], 'a search that failed is said as failed').toEqual([false, true]);
+    vi.useRealTimers();
+  });
+});
+
+describe('home data: the palette on a removed service\'s old page (cold test 4, C14)', () => {
+  beforeEach(() => { vi.restoreAllMocks(); resetCore(); vi.useFakeTimers(); vi.spyOn(api, 'fleetClusters').mockResolvedValue(null as never); palette.items = []; });
+  afterEach(() => { vi.useRealTimers(); location.hash = ''; });
+  it('brings the commands of the service whose page is open only while that service exists', async () => {
+    vi.spyOn(api, 'fleetEntities').mockImplementation(async (p: Record<string, unknown> = {}) => ({ entities: p.name === 'orders' ? [{ key: 'service:orders', kind: 'service', label: 'orders' }] : [] }) as never);
+    vi.spyOn(api, 'fleetEntityDetail').mockRejectedValue(new Error('404'));
+    vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environments: [] } as never);
+    vi.spyOn(api, 'fleetOverview').mockRejectedValue(new Error('404'));
+    const cmds = async (hash: string) => { location.hash = hash; installPalette(10); palette.query('database'); await vi.advanceTimersByTimeAsync(50); return palette.items.filter((x) => x.k === 'Action' && / (orders|gone-svc)$/.test(x.t)).map((x) => x.t); };
+    expect(await cmds('#/services/orders')).toContain('Add a database to orders');
+    expect(await cmds('#/services/gone-svc'), 'a removed service offers no Change, Deliver or Add a database').toEqual([]);
+  });
+});
+
+describe('home data: the palette\'s backup commands (cold test 2, B4)', () => {
+  beforeEach(() => { vi.restoreAllMocks(); resetCore(); vi.useFakeTimers(); vi.spyOn(api, 'fleetClusters').mockResolvedValue(null as never); palette.items = []; });
+  // subscriptions keeps a backed-up postgresql database; edge-gateway stores nothing
+  const fleet = () => {
+    vi.spyOn(api, 'fleetEntities').mockImplementation(async (p: Record<string, unknown> = {}) => ({ entities:
+      p.family === 'backup' ? [{ key: 'offering:backup', kind: 'offering', label: 'backup' }]
+      : p.name ? [{ key: `service:${p.name}`, kind: 'service', label: p.name }]
+      : p.text === 'postgresql' ? [{ key: 'offering:postgresql', kind: 'offering', label: 'postgresql', family: 'relational' }]
+      : p.text === 'edge-gateway' ? [{ key: 'service:edge-gateway', kind: 'service', label: 'edge-gateway' }] : [] }) as never);
+    vi.spyOn(api, 'fleetEntityDetail').mockImplementation(async (kind: string, key: string) => (kind === 'offering' ? { entity: { kind }, offering: { consumers: { total: 1, items: [{ consumer: { label: 'subscriptions' } }] } } }
+      : kind === 'service' ? { entity: { kind }, service: { currentRevision: { key: `rev:${key}` } } }
+      : { entity: { kind }, revision: { configurations: { items: key.includes('subscriptions') ? [{ name: 'database', ref: 'oci://r/postgresql:17@sha256:a' }] : [] } } }) as never);
+    vi.spyOn(api, 'fleetBackups').mockResolvedValue({ policy: { configuration: 'nightly' }, restore: ['snapshot', 'pointInTime'], runs: [] } as never);
+    vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environments: [] } as never);
+    vi.spyOn(api, 'fleetOverview').mockRejectedValue(new Error('404'));
+  };
+  const search = async (q: string) => { installPalette(10); palette.query(q); await vi.advanceTimersByTimeAsync(50); return palette.items.filter((x) => /Restore|Backups|Add a backup/.test(x.t)).map((x) => [x.t, x.h]); };
+  afterEach(() => vi.useRealTimers());
+
+  it('lists the backed-up databases for a restore that names no service, each opening its restore', async () => {
+    fleet();
+    expect(await search('restore')).toEqual([['Restore the postgresql database of subscriptions', '#/services/subscriptions/data/database?op=restore'], ['Backups of the postgresql database of subscriptions', '#/services/subscriptions/data/database']]);
+  });
+  it('still lists them when restore only happens to find one service by its words (the backup service, whose summary says restore)', async () => {
+    fleet();
+    const real = vi.mocked(api.fleetEntities).getMockImplementation()!;
+    vi.mocked(api.fleetEntities).mockImplementation(async (p: Record<string, unknown> = {}) => (p.text === 'restore' ? { entities: [{ key: 'service:backup', kind: 'service', label: 'backup' }] } : real(p as never)) as never);
+    expect((await search('restore')).map(([t]) => t)).toContain('Restore the postgresql database of subscriptions');
+  });
+  it('offers no restore for a service that stores nothing', async () => {
+    fleet();
+    expect(await search('edge-gateway')).toEqual([]);
+  });
+  // cold test 5 C1: "restore <service>" finds the service's restore path, or says why there is none and offers Add data
+  it('finds the restore of the service a restore search names', async () => {
+    fleet();
+    const real = vi.mocked(api.fleetEntities).getMockImplementation()!;
+    vi.mocked(api.fleetEntities).mockImplementation(async (p: Record<string, unknown> = {}) => (p.text === 'subscriptions' ? { entities: [{ key: 'service:subscriptions', kind: 'service', label: 'subscriptions' }] } : real(p as never)) as never);
+    expect((await search('restore subscriptions')).map(([t]) => t)).toContain('Restore the postgresql database of subscriptions');
+  });
+  it('says a service with no database needs one before it can restore, and offers Add data', async () => {
+    fleet();
+    installPalette(10); palette.query('restore edge-gateway');
+    expect(palette.pending, 'cold test 5 M9: searching, so the palette says so instead of No match').toBe(true);
+    await vi.advanceTimersByTimeAsync(50);
+    const r = palette.items.filter((x) => x.t.startsWith('Restore edge-gateway'));
+    expect(r.map((x) => [x.t, x.h])).toEqual([['Restore edge-gateway: add data first', '#/services/edge-gateway?edit=1&find=database']]);
+    expect(palette.items.some((x) => x.kw?.startsWith('search:') && /approve/i.test(x.t)), 'never an unrelated approve').toBe(false);
+    expect(palette.pending, 'done searching').toBe(false);
   });
 });
 
@@ -165,7 +258,8 @@ describe('home data: the palette\'s Stage entries (#600 M15h)', () => {
   it('names each Stage once by its service and environment and opens its page', async () => {
     vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environments: [env('payments-service', 'prod', { version: '1.2.0', cluster: 'eu' }), env('payments-service', 'prod', { cluster: 'us' }), env('pay/ments', 'staging'), { environment: 'lab', namespace: 'ns' }] } as never);
     const all = await stageItems('stage');
-    expect(all.map((x) => [x.k, x.t, x.s, x.h])).toEqual([['Stage', 'Stage payments-service prod', '1.2.0 · eu', '#/stages/payments-service/prod'], ['Stage', 'Stage pay/ments staging', '', '#/stages/pay%2Fments/staging']]);
+    // its line says what a Stage is in words (cold test 2, M14)
+    expect(all.map((x) => [x.k, x.t, x.s, x.h])).toEqual([['Stage', 'Stage payments-service prod', 'payments-service as it runs in prod: 1.2.0 on eu', '#/stages/payments-service/prod'], ['Stage', 'Stage pay/ments staging', 'pay/ments as it runs in staging', '#/stages/pay%2Fments/staging']]);
   });
   it('keeps the Stages whose words match every typed word, at most 20, and none when the read fails', async () => {
     vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environments: Array.from({ length: 30 }, (_, i) => env(`svc-${i}`, i % 2 ? 'prod' : 'staging')) } as never);
@@ -174,6 +268,12 @@ describe('home data: the palette\'s Stage entries (#600 M15h)', () => {
     resetCore();
     vi.spyOn(api, 'deliveryEnvironments').mockRejectedValue(new Error('down'));
     expect(await stageItems('stage')).toEqual([]);
+  });
+  it('asks for the services each typed word names, so a Stage past the first page is found', async () => {
+    resetCore();
+    const spy = vi.spyOn(api, 'deliveryEnvironments').mockImplementation(async (q) => ({ environments: q?.q === 'payments-service' ? [env('payments-service', 'prod')] : [] }) as never);
+    expect((await stageItems('Stage payments-service prod')).map((x) => x.t)).toEqual(['Stage payments-service prod']);
+    expect(spy.mock.calls.map(([q]) => q)).toEqual([{ q: 'payments-service' }, { q: 'prod' }]);
   });
 });
 
@@ -202,13 +302,17 @@ describe('home data: Accept range', () => {
     const ex = vi.spyOn(api, 'fleetAcceptExecute').mockResolvedValue({ record: 'rec-1', state: 'signed' } as never);
     const p = await acceptPlan('accept:range:orders');
     expect(p).toMatchObject({ signed: true, plan: ['dependencies[0].compatibility: ^1.0 → ^2.0'] });
-    expect(await acceptConfirm('accept:range:orders')).toEqual({ receipt: 'Signed record rec-1' });
+    expect(await acceptConfirm('accept:range:orders')).toEqual({ receipt: expect.stringMatching(/^Signed as .+\. The Audit log keeps the record\.$/) });
     expect(ex.mock.calls[0][0]).toEqual({ serviceKey: 'service:orders', intentDigest: 'sha256:abc', mode: 'sign' });
   });
 
-  it('shows a refusal with its code and the command that does it instead', async () => {
+  it('shows a refusal in words with the command that does it instead, never its code', async () => {
     vi.spyOn(api, 'fleetAccept').mockResolvedValue({ refusal: { code: 'AcceptNothingProposed', message: 'Nothing to accept', cli: 'pacto accept orders', command: 'pacto accept orders', mcp: 'pacto_accept' } } as never);
-    expect((await acceptPlan('accept:range:orders'))?.plan[0]).toBe('Nothing to accept (AcceptNothingProposed). Run pacto accept orders or pacto_accept.');
+    // refused: the dialog offers no Accept button (refused disables it) and says why and what does it instead
+    expect(await acceptPlan('accept:range:orders')).toMatchObject({ refused: 'Nothing to accept. Correct it and try again.', plan: ['Nothing is accepted: Pacto could not plan it.'] });
+    vi.spyOn(api, 'fleetAccept').mockRejectedValue({ status: 500, message: 'down' } as never);
+    expect((await acceptPlan('accept:range:orders'))?.refused).toContain('Down.');
+    await expect(acceptConfirm('accept:range:other')).rejects.toThrow('open Accept range again');
     expect(await acceptPlan('approve:x')).toBeNull();
   });
 });
@@ -256,5 +360,16 @@ describe('home data: the teams the Showing filter offers', () => {
       { key: 'dri:payments-team', kind: 'owner', label: 'payments-team', href: '/fleet/owners/dri:payments-team', services: 1 },
     ] } as never);
     expect(await readTeams()).toEqual(['payments-team']);
+  });
+});
+
+// cold test 2, B3: a published service nothing runs yet is found by search, marked not delivered yet
+describe('paletteItem', () => {
+  it('marks a service with no target as not delivered yet', () => {
+    // the state rides beside the kind as its own chip, so the right column stays the kind (flow audit M5), in the words
+    // the service's page uses
+    expect(paletteItem({ kind: 'service', key: 'payments-notifier', label: 'payments-notifier', owner: 'payments' } as never)).toMatchObject({ s: 'payments', state: 'no target reports it yet' });
+    expect(paletteItem({ kind: 'service', key: 'a', label: 'a', owner: 'payments', targets: 2 } as never).s).toBe('payments');
+    expect(paletteItem({ kind: 'service', key: 'a', label: 'a', owner: 'payments', targets: 2 } as never).state).toBeUndefined();
   });
 });

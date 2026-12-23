@@ -1,7 +1,9 @@
 # backup
 
-Scheduled backups of one service's namespace and its stateful claims by
-[Velero](https://velero.io), an open source backup tool for Kubernetes.
+Scheduled backups of one data store by [Velero](https://velero.io), an
+open source backup tool for Kubernetes. A backup goes on the data: a
+database or a bucket names the backup configuration in its `backup` input,
+and the backup takes that data store alone.
 
 ## Before you use it
 
@@ -26,6 +28,31 @@ An installation that applied an earlier `backup` package, whose namespaced
 (`backups.catalog.pacto.trianalab.io`) and its composites before it applies
 this one: a CRD keeps the scope it was created with.
 
+## Placing a backup
+
+A data store takes a backup through its `backup` input, which holds the
+name of another configuration of the same service on this interface: the
+`postgresql` core's `backup` field, or the `backup` extension of a bucket
+on the seaweedfs adapter:
+
+```yaml
+configurations:
+  - name: database
+    ref: oci://<registry>/postgresql:<version>@sha256:<digest>
+    configuration: provisioning
+    values: {class: small, version: "17", backup: database-backup}
+  - name: database-backup
+    ref: oci://<registry>/backup:<version>@sha256:<digest>
+    configuration: provisioning
+    values: {method: csiSnapshot, storageLocation: default}
+```
+
+The cloudnativepg adapter labels the database's Cluster, volume claims and
+Secrets `pacto.trianalab.io/backup: database-backup`, and the velero
+adapter backs up what carries that label in the service's namespace: the
+configuration name the Pacto Crossplane adapter labels the `Backup` with
+(`pacto.trianalab.io/configuration`), else the `Backup`'s own name.
+
 ## Core
 
 | Parameter | Tier | Values |
@@ -42,8 +69,8 @@ this one: a CRD keeps the scope it was created with.
   (platform-owned), or, unset, the class of each driver labelled
   `velero.io/csi-volumesnapshot-class: "true"`.
 - `fileCopy` copies the files of each volume into the storage location.
-- `databaseNative` keeps the namespace's objects and leaves the data to the
-  claimed database's own backup, such as the `postgresql` offering's
+- `databaseNative` keeps the data store's objects and leaves the data to
+  the database's own backup, such as the `postgresql` offering's
   point-in-time recovery.
 
 ## Restore
@@ -76,9 +103,9 @@ ephemeral, `dataCriticality: high`).
 
 ## Adapters
 
-- **velero** (the starter offering's binding): scheduled backups by Velero,
-  as CSI snapshots, file copies or database-native backups. Extensions:
-  `volumeSnapshotClass` (platform-owned).
+- **velero** (the starter offering's binding): scheduled backups of one
+  data store by Velero, as CSI snapshots, file copies or database-native
+  backups. Extensions: `volumeSnapshotClass` (platform-owned).
 
 The starter `backup` offering binds velero in every environment; an
 environment binds another adapter under `adapters.<environment>` in the

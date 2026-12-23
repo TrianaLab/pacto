@@ -64,6 +64,10 @@ const (
 	// orders that stream's intents alone.
 	AnnotationIntentStream = "pacto.trianalab.io/intent-stream"
 	AnnotationIntentRecord = "pacto.trianalab.io/intent-record"
+	// AnnotationStatusPaths is the XR status path, by core status path, of
+	// each status value the adapter reports once Ready (the intent change's
+	// Status), as JSON: observeApplied reads it with no intent at hand.
+	AnnotationStatusPaths = "pacto.trianalab.io/status-paths"
 )
 
 // ponytail: the Crossplane field paths are constants; P12 Step 0 checks them
@@ -87,6 +91,12 @@ const classKey = "class"
 // Composition composes the restore from it (a Velero Restore, a
 // CloudNativePG recovery or an RDS restore, each into a new resource).
 const restoreKey = "restore"
+
+// backupNowKey is where a backup change renders onto the claim:
+// spec.backupNow, the time its operation concluded (RFC 3339). The
+// offering's Composition composes one backup for each value it sees (a
+// Velero Backup from its Schedule, a CloudNativePG Backup).
+const backupNowKey = "backupNow"
 
 // restoreSpec is spec.restore for r.
 func restoreSpec(r delivery.RestoreParams) map[string]any {

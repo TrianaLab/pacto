@@ -1,11 +1,11 @@
 // The Audit log vocabulary and the one read of an object's events (frontend-01): what an event is in words, when, who,
 // where its object lives and its signature, shared by the Audit log page and every page's Audit log section.
-import { actorWord } from '../../../lib/format.ts';
+import { identity, operationName, dayTwo, opPast, isClusterSource, isMemberSource } from '../../kit/human.ts';
 import { api } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
 import { sigOf } from '../../kit/vocab.ts';
-import { withQ, stamp } from '../../kit/kit.ts';
+import { withQ, localStamp } from '../../kit/kit.ts';
 
 export type AuditPage = components['schemas']['Auditlog.Page'];
 export type AuditEvent = components['schemas']['Auditlog.Event'];
@@ -18,17 +18,28 @@ const ACT_WORDS: Record<string, string> = { held: 'waiting', sbomAttached: 'SBOM
 // A change made outside a plan (the change recorder, io.pacto.action outsidePlan<Outcome>): its outcome in plain words.
 const OUTSIDE_PLAN: Record<string, string> = { outsidePlanAttempted: 'tried a change', outsidePlanApplied: 'changed', outsidePlanNotRecorded: 'made changes Pacto could not record on', outsidePlanDelayed: 'made changes not yet recorded on' };
 export const outsidePlan = (a?: string) => !!a && a.startsWith('outsidePlan');
-export const actWord = (a?: string) => (a ? ACT_WORDS[a] ?? OUTSIDE_PLAN[a] ?? (outsidePlan(a) ? 'changed' : a) : 'stored');
+export const actWord = (a?: string) => (a ? ACT_WORDS[a] ?? OUTSIDE_PLAN[a] ?? (opPast(a) || (outsidePlan(a) ? 'changed' : a)) : 'stored');
+// sameDecision: the other decision records on the same version as e (its approvals, rejections and promotion share the
+// revision they refer to), oldest first, so a promotion links the approval behind it and an approval the promotion it let
+// through (unified audit round 1, U38, RC33). Empty for a record that is no decision or refers to nothing.
+export const sameDecision = <T extends { kind: string; digest: string; subject?: string; time: string }>(e: T, events: T[]) =>
+  !e.subject || !/vnd\.pacto\.decision/.test(e.kind) ? [] : events.filter((x) => x.digest !== e.digest && x.subject === e.subject && /vnd\.pacto\.decision/.test(x.kind)).sort((a, b) => a.time.localeCompare(b.time));
+// audKind: what an event is, in words: a decision record whose action is a day-2 operation is an operation record (U12)
+export const audKind = (e: { kind: string; action?: string }) => (/vnd\.pacto\.decision/.test(e.kind) && dayTwo(e.action) ? 'operation' : kindWord(e.kind));
 // Where an event happened: its environment and the cluster it was seen on, when it names them.
 export const audWhere = (e: { environment?: string; cluster?: string }) => [e.environment, e.cluster && e.cluster !== e.environment ? `on ${e.cluster}` : ''].filter(Boolean).join(' ');
 // The version an event names: its first tag, without the action a record of the same version may append to keep its tag
 // apart from the artifact's ("0.2.0-refused" names 0.2.0; the action already says refused). A prerelease stays.
 const ACT_SUFFIX = /^(\d+\.\d+\.\d+)-(?:refused|requested|signed|approved|rejected|today)(?:-[\w.-]+)?$/;
 export const audVer = (e: { tags?: string[] | null }) => (e.tags?.[0] ?? '').replace(ACT_SUFFIX, '$1');
-// When, on the reader's clock with its zone (D6).
-export const audWhen = (t: string) => stamp(t, 'long');
-export const actorShort = (a?: string) => actorWord((a || 'unknown').replace(/ on behalf of .*/, ''));
-export const onBehalf = (a?: string) => (a && / on behalf of /.test(a) ? a.split(' on behalf of ')[1] : '');
+// When, on the reader's clock, written as every page writes a time (localStamp, cold test 5 M10).
+export const audWhen = (t: string) => localStamp(t);
+// who did it and on whose behalf, through the one humanizer (kit/human.ts identity, U24): never oidc: or agent: prefixes
+export const actorShort = (a?: string) => identity((a || 'unknown').replace(/ on behalf of .*/, ''));
+export const onBehalf = (a?: string) => (a && / on behalf of /.test(a) ? identity(a.split(' on behalf of ')[1]) : '');
+// what an event is about, in words: a day-2 operation's generated name reads "Restart of payments" (U24)
+// a cluster's UUID in an object's name (a data source catalog-<uid>) reads as its first 8 hex, as the cluster commands name it
+export const audObject = (e: { object?: string; repository: string }) => operationName(e.object || e.repository).replace(/\b([0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/g, '$1');
 // Where an event's object lives on the dashboard: a contract's page, an offering, the settings, a data source, else the
 // service it is about.
 export function audObjHref(e: AuditEvent): string {
@@ -39,7 +50,13 @@ export function audObjHref(e: AuditEvent): string {
   if (/vnd\.pacto\.settings|helm/.test(e.kind)) return '#/settings';
   // a referrer of a settings declaration (its signature, an approval) is a record of the Audit log, not of the page
   if (/(^|\/)pacto-settings$/.test(e.repository)) return withQ('#/audit', { view: 'chain', focus: e.digest });
+  // so is the evidence of a cluster (a temporary environment's vcluster, under <registry>/.../clusters/<name>): it is no
+  // service, and a temporary cluster is gone once its environment ends
+  if (/(^|\/)clusters\/[^/]+$/.test(e.repository)) return withQ('#/audit', { view: 'chain', focus: e.digest });
   if (/vnd\.pacto\.source/.test(e.kind)) return `#/sources/${o}`;
+  if (isClusterSource(e.object)) return '#/sources/clusters';
+  // any other source a member cluster reports through has its own source page, never a service's
+  if (isMemberSource(e.object)) return `#/sources/${o}`;
   return `#/services/${o}`;
 }
 // A proposed contract (a draft no fleet source names yet: no subject, a bundle) opens on its service's Changes, compared

@@ -44,7 +44,7 @@ usecases:
     title: Request an offering for a service, with edited parameter values, a plan preview and refusals for bad values
     kind: write
     routes: [offerings, offering, offering-create]
-    actions: [Request, Nothing to publish]
+    actions: [Request, From scratch…]
     sections: ['Offerings:', 'Create infrastructure', 'Parameter values', 'Producer-first', 'Schema-aware authoring', 'Expose the UI', 'Several instances of one kind']
     ops: [fleet-providers, fleet-entities]
     cli: [pacto block plan]
@@ -55,7 +55,7 @@ usecases:
     title: Review an inferred offering (a Crossplane XRD the cluster runs) and accept it with a signature
     kind: write
     routes: [offering-accept]
-    actions: [Declare]
+    actions: [See the changes]
     sections: ['Wrap as an offering', 'Touched by Pacto']
     ops: [fleet-accept, fleet-accept-execute]
     cli: [pacto block plan, pacto block publish]
@@ -64,8 +64,8 @@ usecases:
   - id: UC-OFFER-AUTHOR
     title: Create, retire or delete an offering and its producer from the Build area
     kind: write
-    routes: [build-offer, build-offering, build-goal-offer]
-    actions: [Import a catalog, Import an interface, Import an adapter, Change owner, Copy reference, History, Your own, Continue with this release, Continue to choices]
+    routes: [build-catalog, build-offering, build-goal-offer]
+    actions: [The catalog, Offer to teams, Save as a golden path, Import a catalog, Import an interface, Import an adapter, Install a producer, Copy reference, History, Your own, Continue with this release, Continue to choices]
     sections: ['A producer hosted by Pacto', 'Producers Pacto installs', 'Build from scratch', 'Starter catalog', 'Create ▾', 'Create flow', 'Code in every builder path', 'Federation']
     ops: [block-check, block-get, block-list, block-plan, block-publish]
     cli: [pacto block, pacto block check, pacto block get, pacto block list, pacto block publish, pacto block starter, pacto block test]
@@ -75,8 +75,8 @@ usecases:
   - id: UC-GP-CREATE
     title: Create a service from a golden path, review the generated files and get refusals for a bad name
     kind: write
-    routes: [golden-paths, golden-path, build-golden-path, golden-path-create]
-    actions: [Start from it, Download zip, Copy]
+    routes: [golden-paths, golden-path, build-golden-path, build-service]
+    actions: [Start from it, Copy]
     sections: ['Golden paths']
     ops: [fleet-create-service, fleet-create-service-accept]
     cli: [pacto init]
@@ -87,14 +87,13 @@ usecases:
     title: Accept a Backstage software template as a golden path, or open it in Backstage
     kind: write
     routes: [golden-paths]
-    actions: [Declare]
     stories: [515-S7, 516-S4]
     docs: [Connect your tools]
   - id: UC-DECLARE
     title: Declare an inferred service, save and withdraw drafts, accept the declaration
     kind: write
-    routes: [service-inferred, service-declare]
-    actions: [Declare, Accept, Describe it in a contract, Withdraw draft]
+    routes: [service-inferred, service-declare, build-service]
+    actions: [Accept, Describe it in a contract, Withdraw draft]
     ops: [fleet-declare, fleet-declare-accept]
     cli: [pacto block plan, pacto block publish]
     mcp: [pacto_block_plan, pacto_block_publish]
@@ -126,7 +125,7 @@ usecases:
     title: Approve or hold a promotion that waits for me; a person-only decision refuses an agent
     kind: write
     routes: [delivery-decision]
-    actions: [Approve, Reject]
+    actions: [Approve, Reject, Review]
     ops: [delivery-decide, delivery-inbox, delivery-operation]
     cli: [pacto delivery approve, pacto delivery inbox, pacto delivery get, pacto delivery describe]
     mcp: [pacto_delivery_inbox, pacto_delivery_get]
@@ -136,7 +135,7 @@ usecases:
     title: Undo an action within its window, cancel an operation, roll back or restore a release
     kind: write
     routes: [service-inferred]
-    actions: [Roll back, Restore]
+    actions: [Restore]
     sections: ['Acting safely']
     ops: [delivery-undo, delivery-cancel]
     cli: [pacto delivery undo, pacto delivery cancel]
@@ -154,7 +153,8 @@ usecases:
     title: Run a governed day-2 operation (restart, scale, rotate a secret, pause or resume delivery)
     kind: write
     routes: [service-inferred, service-declare]
-    actions: [Restart, Scale, Rotate secret]
+    # the operations show only to a person who may run them on a Stage (flow audit B5); the parity inventory reads the
+    # demo as Alice, who may not, so the journeys assert Restart, Scale and Rotate secret as pat
     sections: ['Governed day-2 operations']
     ops: [delivery-propose, delivery-operation, delivery-day2-facts]
     stories: [472]
@@ -172,7 +172,7 @@ usecases:
     title: Lay out environments, ladders and gates on Path to production, insert, reorder and remove them, read the generated Code in Advanced
     kind: write
     routes: [build, build-path, build-advanced]
-    actions: [Create, test, prod, + New environment, + New ladder]
+    actions: [The platform, test, prod, + New environment, + New ladder]
     sections: ['The platform builder', 'Build: the platform map', 'Code view', 'Payoffs, wins and the platform builder']
     ops: [delivery-environments, delivery-lifecycle]
     cli: [pacto delivery environments, pacto delivery lifecycle, pacto block preview]
@@ -182,8 +182,24 @@ usecases:
   - id: UC-BUILD-WRITE
     title: Build writes - a check on a step, an environment from '+', an offering, golden path, ladder or agent access through the block plan and publish
     kind: write
-    routes: [build-path, build-offer, build-golden, build-goal-offer]
+    routes: [build-path, build-catalog, build-goal-offer]
     stories: [510-S10]
+  - id: UC-SERVICE-BUILD
+    title: Build a service on its 3D view - from the service page's Edit or Build > Build a service, add an offering or an attachment, connect in either direction, detach, change a value, preview with Extend and publish as one change set, or start a new service from every start
+    kind: write
+    routes: [build-service, build-service-one, service-edit]
+    actions: [A service, Add, Done]
+    ops: [block-attachments, block-connection, block-publish-set, block-preview, block-preview-discard, block-preview-extend, block-preview-state, live-stream]
+    cli: [pacto block preview]
+    stories: [461, 465]
+    docs: [Create infrastructure]
+  - id: UC-BACKUP
+    title: Back up and restore a data box - its page shows the backup runs and the range to return to, Back up now and Restore, only where a backup policy is attached; a service page lists its data stores
+    kind: write
+    routes: [service-data-box]
+    ops: [fleet-backups]
+    stories: [466]
+    docs: [Investigate a problem]
   - id: UC-VERSION-HISTORY
     title: Read a contract's version history - filter by signer, range, jump and breaking, page its keys and environments, compare two revisions with ?compare=
     kind: read
@@ -240,7 +256,7 @@ usecases:
     title: Change an installation setting through the guided form (approvers, issuers, agent access) and see the chart values
     kind: write
     routes: [settings]
-    actions: [Add to default approvers]
+    # Settings edits belong to team platform (flow audit C1): Alice reads them, so the journeys assert the edits as pat
     sections: ['Settings:', 'Pacto observes itself']
     ops: [me, session, capabilities, delivery-breakglass]
     cli: [pacto dashboard, pacto login, pacto logout]
@@ -292,7 +308,7 @@ usecases:
     title: Every page offers the agent prompt and the Code view; the prompt names real MCP tools an agent can call
     kind: parity
     routes: [home, service, offerings, build, delivery, settings]
-    actions: [Agent prompt, '{ } Code']
+    actions: [Ask an agent, '{ } Code']
     sections: ['Agent prompts', 'Agents:', 'One page header for every route']
     ops: [agent-tools]
     cli: [pacto agent, pacto mcp, pacto mcp config, pacto skills]
@@ -315,7 +331,7 @@ usecases:
   - id: UC-AGENT-DRAFTS
     title: Review an agent's pending draft in Needs you, publish it signed as the person or withdraw it
     kind: write
-    ops: [block-drafts, block-draft-plan, block-draft-publish, block-draft-withdraw, block-draft-ask]
+    ops: [block-drafts, block-draft-plan, block-draft-publish, block-draft-withdraw, block-draft-ask, block-draft-ask-plan]
     cli: [pacto block drafts]
     mcp: [pacto_block_drafts, pacto_block_withdraw]
   - id: UC-AUTHOR
@@ -409,9 +425,9 @@ usecases:
     routes: [service, target]
     actions: [Copy platform]
     sections: ['Services:', 'Service page', 'Detail pages']
-    ops: [fleet-entity-detail, fleet-service-detail, get-service, list-services, get-service-dependents, get-service-refs]
+    ops: [fleet-entity-detail, fleet-service-detail, get-service, list-services, get-service-dependents, get-service-refs, delivery-logs]
     cli: [pacto fleet get, pacto fleet entity, pacto fleet explain]
-    mcp: [pacto_fleet_get, pacto_fleet_entity, pacto_fleet_explain]
+    mcp: [pacto_fleet_get, pacto_fleet_entity, pacto_fleet_explain, pacto_delivery_logs]
     stories: [458, 514-S7]
     docs: [See who a change affects]
   - id: UC-CONTRACT
@@ -473,6 +489,12 @@ usecases:
     sections: ['Calm live updates']
     ops: [get-stats]
     stories: [460]
+  - id: UC-OWN-WORK
+    title: Your own work stays and shows - a publish lands on the page at once, a new-service draft and a running preview survive the page reading again and leaving the builder, the golden paths stay after a publish, and a reload of the browser demo keeps what you published
+    kind: write
+    routes: [build-service, service]
+    sections: ['Calm live updates']
+    ops: [block-publish-set, block-preview, block-preview-state, block-preview-discard]
   - id: UC-LEGACY-READS
     title: The service list, sources and stats reads the offline export and older clients use still answer
     kind: read

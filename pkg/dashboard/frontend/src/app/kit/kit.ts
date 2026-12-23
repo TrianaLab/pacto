@@ -1,21 +1,43 @@
 // The kit logic (#600, phase M2): the vocabulary, number formats, hash links and layout math its
 // builders share. Same names and bodies, typed; markup lives in the kit's components.
 import { pathOf, nav } from '../ui.svelte.ts';
-import { LEXICON, ALIASES } from './vocab.ts';
+import { LEXICON, ALIASES, BUILD_LEVELS } from './vocab.ts';
+import { personName } from '../../lib/format.ts';
+import { noteShown } from '../../lib/live.svelte.ts';
 
 export { pathOf };
 export type State = 'err' | 'warn' | 'unknown' | 'ok' | 'reference' | 'inferred' | 'external';
 export type Counts = Partial<Record<State, number>>;
 
 export const fmt = (x: number) => x.toLocaleString('en-US');
+// addDataHref is the one way to add a database, a cache or a bucket to a service: its builder, the palette filtered
+// (the Data section, the data box page and search all open it, cold test 5 C1)
+export const addDataHref = (svc: string) => `#/services/${encodeURIComponent(svc)}?edit=1&find=database`;
+// domainName is how every screen names a service's domain, and the one wording when it declares none (cold test 5 C6)
+// a business domain is a domain group (cold test 11 C14): never read beside a gateway's base domain as the same word
+export const domainName = (d?: string | null) => d || 'no domain group';
 export const plural = (n: number, one: string, many?: string) => `${fmt(n)} ${n === 1 ? one : many || one + 's'}`;
 // a list in words, without a serial comma: 'a, b and c'
+// cold test 15 M7: a person named in a line (who asked, who decides): you when it is the person signed in, else the name
+// cold test 16 (r14 M7 done safely): the name comes from the one user formatter (personName, the people directory), never
+// capitalised from the identity, so two people who share a login before the @ never read as one
+export const personWord = (id = '', me = '') => (!id ? '' : me && id.replace(/^oidc:/, '').toLowerCase() === me.replace(/^oidc:/, '').toLowerCase() ? 'you' : personName(id));
 export const andList = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
+// orList: the same list as alternatives, 'retire, deprecate or remove'
+export const orList = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} or ${xs.at(-1)}`);
 const NUM_WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
-// an ownership conflict in plain words: 'Two teams say they own this offering: platform and data. Ask them to agree.' A claim
+// an ownership conflict in plain words: 'Two teams say they own this offering:', then each team as a link to its page (OwnerLine, flow audit M10). A claim
 // that is no team (a DRI key, a contacts-only owner) makes them owners.
-export const claimSaid = (claims: string[], what = 'it') =>
-  `${NUM_WORDS[claims.length] ?? fmt(claims.length)} ${claims.every((c) => !c.includes(':') && !c.includes('@')) ? 'teams' : 'owners'} say they own ${what}: ${andList(claims)}. Ask them to agree.`;
+export const isTeamClaim = (c: string) => !c.includes(':') && !c.includes('@');
+export const claimHead = (claims: string[], what = 'it') => `${NUM_WORDS[claims.length] ?? fmt(claims.length)} ${claims.every(isTeamClaim) ? 'teams' : 'owners'} say they own ${what}:`;
+// the team that decides its changes until the claimants agree (cold test 12 C19: one ownership story, the one every
+// control and the propose rule read), with why it is that team (cold test 13 C28); said after 'Ask them to agree.'
+// why: the reason that team decides (unified audit round 1, U43: one resolved owner; a fallback never claims a contract names it)
+export const deciderSaid = (decider = '', why = 'its published contract names that team as owner') => (decider ? ` Until they do, team ${decider.replace(/^team-/, '')} decides its changes: ${why}.` : '');
+// the owner line of a person who may not change it: what they change goes to the owner (kit/propose.ts), never 'view only'
+// V03 RC02: drafts are promised only where a draft control is on the page (drafts: an Ask that sends one); with none, the
+// line says who changes it and nothing it cannot keep
+export const ownerOnlySaid = (team: string, drafts = true) => { const t = team.replace(/^team-/, ''); return drafts ? `Owned by team ${t}. Your changes go to them as drafts they review.` : `Owned by team ${t}. Only they change it.`; };
 // the verdict sentence of a page over services (a team, a domain, a cluster): the worst state first; no error and no
 // warning is said as that, never as healthy, since an unknown service is neither
 export const problemsSaid = (e: number, w: number) => (e ? `${plural(e, 'service')} ${e === 1 ? 'has' : 'have'} an error.` : w ? `${plural(w, 'service')} ${w === 1 ? 'has' : 'have'} a warning.` : 'No service reports an error or a warning.');
@@ -24,28 +46,69 @@ export const srcKind = (id: string) => id.replace(/-[0-9a-f]{8}-[0-9a-f]{4}-[0-9
 // A server reason names the diff classification enum (the change is NON_BREAKING); the dashboard reads it in words.
 const CLASS_WORDS: Record<string, string> = { BREAKING: 'breaking', POTENTIAL_BREAKING: 'potentially breaking', NON_BREAKING: 'non-breaking' };
 export const classWords = (s: string) => s.replace(/\b(?:NON_BREAKING|POTENTIAL_BREAKING|BREAKING)\b/g, (m) => CLASS_WORDS[m]);
-// asOfText for a server asOf: "Nov 22, 2026, 09:40"; no asOf, no text.
-export const asOfText = (iso?: string) => (iso ? new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '');
-// A time as the reader's clock reads it, "YYYY-MM-DD HH:MM", like the header's as-of; what is no time comes back as is.
-export const localStamp = (iso?: string) => { const t = Date.parse(iso ?? ''); return Number.isNaN(t) ? (iso ?? '') : new Date(t - new Date(t).getTimezoneOffset() * 6e4).toISOString().slice(0, 16).replace('T', ' '); };
-// A time on the reader's clock (D6): short is "MM-DD HH:MM", long "YYYY-MM-DD HH:MM" and the zone; what is no time comes
-// back as is.
-export function stamp(iso: string | undefined, form: 'short' | 'long'): string {
-  const t = Date.parse(iso ?? '');
-  if (Number.isNaN(t)) return iso ?? '';
-  const s = localStamp(iso);
-  if (form === 'short') return s.slice(5);
-  const z = new Intl.DateTimeFormat('en-US', { timeZoneName: 'short' }).formatToParts(t).find((x) => x.type === 'timeZoneName')?.value;
-  return z ? `${s} ${z}` : s;
-}
+// The one time formatter (flow audit C5): every page writes a time as the reader's clock reads it, "YYYY-MM-DD HH:MM" on
+// 24 hours (cold test 5 B3, M10): the header's as-of, the Timeline, the builder and Delivery. What is no time comes back
+// as it is. A relative time ("5 min ago") is never used on its own: it moves on every reload.
+// the reader's time zone, named once beside a list of times (cold test 11 C9): every time the dashboard writes is on the
+// reader's clock (localStamp), so one label names the zone of them all
+export const tzLabel = () => { try { const tz = Intl.DateTimeFormat().resolvedOptions().timeZone; const s = new Intl.DateTimeFormat('en-US', { timeZoneName: 'short' }).formatToParts(new Date()).find((x) => x.type === 'timeZoneName')?.value; return tz ? `${tz}${s && s !== tz ? ` (${s})` : ''}` : 'your time zone'; } catch { return 'your time zone'; } };
+// hh:mm on the reader's clock
+// a time in milliseconds as localStamp writes it; a time that is no number (a record with no valid time) writes nothing,
+// never a thrown RangeError that blanks the page
+export const localStampAt = (t: number) => (Number.isFinite(t) ? localStamp(new Date(t).toISOString()) : '');
+export const localTime = (t: number) => localStampAt(t).slice(11, 16);
+// the day of a time on the reader's clock, "YYYY-MM-DD", as localStamp writes it
+export const localDay = (t: number) => localStampAt(t).slice(0, 10);
+// (cold test 17 C2: each time it writes is a record the page shows, which its as-of never trails: noteShown)
+export const localStamp = (iso?: string) => { const t = Date.parse(iso ?? ''); if (!Number.isNaN(t)) noteShown(t); return stampOf(iso); };
+// the same text, noting nothing: the as-of itself is no record
+const stampOf = (iso?: string) => { const t = Date.parse(iso ?? ''); return Number.isNaN(t) ? (iso ?? '') : new Date(t - new Date(t).getTimezoneOffset() * 6e4).toISOString().slice(0, 16).replace('T', ' '); };
+export const when = localStamp;
+// localClock: a time of day a server writes in UTC inside a sentence ("every day at 02:00 UTC") reads on the reader's clock,
+// as every other time does (unified audit round 1, U39, RC34): "every day at 03:00"; the zone label names it once
+export const localClock = (text: string, at = new Date()) => text.replace(/\b([01]?\d|2[0-3]):([0-5]\d) ?UTC\b/g, (_, h: string, m: string) => {
+  const d = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate(), +h, +m));
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+});
+// isoStamp: a time in an export (a CSV, a copied command): ISO 8601 on the reader's clock with its offset, so the file
+// states its zone (2026-11-23T03:00:00+01:00)
+export const isoStamp = (iso?: string) => {
+  const t = Date.parse(iso ?? ''); if (Number.isNaN(t)) return iso ?? '';
+  const off = -new Date(t).getTimezoneOffset(), sign = off < 0 ? '-' : '+', a = Math.abs(off);
+  return `${new Date(t + off * 6e4).toISOString().slice(0, 19)}${sign}${String(Math.floor(a / 60)).padStart(2, '0')}:${String(a % 60).padStart(2, '0')}`;
+};
+// dateOnly: a date a form field and a command both show, written one way (2026-11-23), never the browser's own format
+export const dateOnly = (iso?: string) => localStamp(iso).slice(0, 10);
+// a date field reads YYYY-MM-DD as typed, the way a command writes it (placeholder YYYY-MM-DD): a native date field draws
+// the browser's own format (23/11/2026) beside the command's 2026-11-23 (U39). time.test.ts fails a native date field.
+// asOfText for a server asOf: the same format; no asOf, no text.
+export const asOfText = (iso?: string) => (iso ? stampOf(iso) : '');
 // money is an amount in its currency code, cents only under 10 (the reader's locale)
 export const money = (v: number, cur: string) => new Intl.NumberFormat(undefined, { style: 'currency', currency: cur, currencyDisplay: 'code', maximumFractionDigits: v < 10 ? 2 : 0 }).format(v);
 export const compact = (n: number) => (n > 999 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'K' : String(n));
 // short is a digest cut to its algorithm and first 12 hex characters with an ellipsis, as pkg/digest.Short cuts it (D4);
 // a digest already that short, or text with no algorithm, stays as it is.
 export const short = (s: string) => { const i = s.indexOf(':'); return i > 0 && s.length - i - 1 > 12 ? s.slice(0, i + 13) + '…' : s; };
+// every digest in a sentence cut short, so a note reads as words (cold test minor 5); the full text stays behind Details
+export const shortHashes = (s: string) => s.replace(/sha256:[0-9a-f]{13,}/g, short);
+// a limitation code in words: CLUSTERS_UNREAD reads "Clusters not read", EXTERNAL_CATALOG_MISMATCH "External catalog does
+// not match" (cold test minor 5); the code itself stays behind Details for whoever looks it up
+const LIMIT_TAIL: [RegExp, string][] = [[/_UNREADABLE$/, ' cannot be read'], [/_UNREAD$/, ' not read'], [/_TRUNCATED$/, ' cut short'], [/_PARTIAL(_COVERAGE)?$/, ' partly read'], [/_MISMATCH$/, ' does not match'], [/_STALE$/, ' out of date'], [/_MISSING$/, ' missing'], [/_UNKNOWN$/, ' unknown']];
+export function limitWords(code: string): string {
+  const hit = LIMIT_TAIL.find(([re]) => re.test(code));
+  const w = (hit ? code.replace(hit[0], '') : code).toLowerCase().replace(/_/g, ' ') + (hit?.[1] ?? '');
+  return w ? w[0].toUpperCase() + w.slice(1) : code;
+}
 
-export const G: Record<string, string> = { ok: '✓', warn: '▲', err: '✕', unknown: '?', reference: 'i', inferred: '◌', external: '○' };
+// decisionHref: one decision's page. Two environments can hold operations of the same name (test and prod each propose
+// payments-webhooks-promote-…), so the address names the namespace too and never turns into the other one (cold test 4 C2).
+export const decisionHref = (ns: string, name: string) => `#/delivery/decisions/${ns ? encodeURIComponent(ns) + '/' : ''}${encodeURIComponent(name)}`;
+// wait: a step a change waits at; pending: a step still ahead of it (never a check, cold test 4 C2)
+// run: a change on its way (approved, moving or verifying), never the unknown '?' (cold test 11 m4)
+export const G: Record<string, string> = { ok: '✓', warn: '▲', err: '✕', unknown: '?', reference: 'i', inferred: '◌', external: '○', wait: '⧗', pending: '○', run: '↻' };
+// cold test 14 C5: the one status-to-icon map of a status tone (ok, warn, err, wait): Ready is green, a missing backup warns
+// and only what is still on its way is hollow. Every row, header and dialog that draws a tone glyph reads this.
+export const toneGlyph = (t: string) => G[t === 'wait' ? 'pending' : t] ?? G.unknown;
 // Reference reads "Not judged"; the list state of a service reads that way everywhere.
 export const STL: Record<string, string> = { err: 'Not compliant', warn: 'Warning', unknown: 'Unknown', ok: 'Compliant', reference: 'Not judged', inferred: 'Inferred' };
 export const ORDER = ['err', 'warn', 'unknown', 'ok', 'reference', 'inferred'] as const;
@@ -70,6 +133,25 @@ export const withQ = (base: string, params: Record<string, string | number | nul
   if (bp === pathOf() && i >= 0) for (const [k, v] of new URLSearchParams(b.slice(i + 1))) p.set(k, v);
   for (const [k, v] of Object.entries(params)) { if (v === '' || v == null) p.delete(k); else p.set(k, String(v)); }
   const s = p.toString(); return '#' + bp + (s ? '?' + s : '');
+};
+// U28, the one step down: every builder box opens how it is made, in place on the offering's How it is built in Build,
+// one level at a time (lv: 2 the offering, 3 its interface, 4 its adapter, 5 its producer and scope), carrying the way back
+// (back: the builder's address, from: the service it edits), which that page's breadcrumb draws
+// (never the current page's query: a level carries only its own keys, not an open dialog's ?bind= or ?accept=)
+export const stepDownHref = (offering: string, back: string, from: string, lv = 2) => { const p = new URLSearchParams({ tab: 'built' }); if (lv > 2) p.set('lv', String(Math.min(lv, 5))); if (back) p.set('back', back); if (from) p.set('from', from); return `#/build/offer/${encodeURIComponent(offering)}?${p}`; };
+// a level's name as a trail part: Interface, Adapter, Producer and scope
+export const levelName = (n: number) => { const w = BUILD_LEVELS[n - 1]?.[0] ?? ''; return w.charAt(0).toUpperCase() + w.slice(1); };
+// the level a Build page of an offering shows, from its address: 2 (the offering) to 5
+export const levelOf = (q: URLSearchParams) => Math.min(5, Math.max(2, Math.floor(+(q.get('lv') ?? '')) || 2));
+// the trail to the level shown: the service it was stepped down from (else the catalog), the offering, then one part per
+// level below it down to the one shown, each part a link back to its level (the current one has none)
+export const stepDownCrumb = (q: URLSearchParams, offering = ''): [string, string][] => {
+  const back = q.get('back') ?? '', from = q.get('from') ?? '';
+  const head: [string, string][] = back.startsWith('#/') && from ? [['A service', '#/build/service'], [from, back]] : [['The catalog', '#/build/catalog']];
+  if (!offering) return head;
+  const lv = q.get('tab') === 'built' ? levelOf(q) : 2;
+  const to = (n: number) => stepDownHref(offering, back.startsWith('#/') ? back : '', back.startsWith('#/') ? from : '', n);
+  return [...head, ...Array.from({ length: lv - 1 }, (_, i): [string, string] => [i ? levelName(i + 2) : offering, i + 2 < lv ? to(i + 2) : ''])];
 };
 // pageParam is the page ?key asks for, a whole number clamped to 1..pages: a missing, non-numeric or out-of-range page
 // reads the nearest page there is, never NaN
@@ -148,6 +230,12 @@ export const GLOSS: Record<string, [string, string]> = {
   owner: ['Owner (team)', 'The team that owns a service or a block. Who signed a version is shown apart, as signed by.'],
   render: ['Render', 'Turn a request into the resources that run: a claim for postgresql becomes a database instance, with only what the offering allows.'],
   xrd: ['XRD', 'Composite resource definition: the Crossplane type an offering is published as.'],
+  // the words testers met unexplained (unified audit round 1, U48)
+  trust: ['Trust', 'Whether Pacto accepts who signed something: a trusted publisher or signer is one a person on team platform added in Settings.'],
+  member: ['Member cluster', 'A cluster that joined this installation: Pacto reads it and its Stages can place versions on it.'],
+  reapprove: ['Re-approve', 'Approve a change again after what it depends on moved, such as a newer scan or a new version of the gate.'],
+  seen: ['Reported by', 'The data source that showed Pacto something, such as Argo CD or a cluster: where the fact comes from.'],
+  door: ['Start', 'How a new service, offering or golden path begins in Build: from scratch, from a golden path or from something already running.'],
 };
 
 // The Glossary dialog's entries: the lexicon first (its words are the visible ones), then every other term of GLOSS
@@ -189,9 +277,27 @@ export function contactLine(cs: { type?: string; value?: string; purpose?: strin
 }
 // an environment's one address (#600 M15l): the Delivery map zoomed on it, which opens its panel
 export const envHref = (id: string) => withQ('#/delivery', { focus: 'env:' + id });
+
+// offWhy is the first reason an action cannot run, or '' when it can: each rule is [blocks, why]. kit/Act shows it.
+export const offWhy = (...rules: [unknown, string][]): string => rules.find(([b]) => b)?.[1] ?? '';
+
 // capture keeps a drag's pointer on el; a pointer already gone (a lifted finger, a synthetic event) has nothing to capture
 export const capture = (el: Element | undefined | null, id: number) => { try { el?.setPointerCapture?.(id); } catch { /* NotFoundError: no active pointer */ } };
 
 // A service list row's owner label names a team, unless its owners disagree ('2 owners claim it') or only contacts are
 // declared: those labels are no team to open or message.
+// U04, the one owner rule every owner field reads: pick from the teams Pacto knows (teams: null when unread, so the field
+// takes a team name by its pattern) and warn when the pick takes away the person's own right to change it (from: the owner
+// it has now, '' for a new one; may: whether the person may change what a team owns, session canChange)
+export const ownerChoices = (teams: readonly string[] | null, cur = ''): string[] | null => (teams ? [...new Set([...teams, ...(cur ? [cur] : [])])].sort() : null);
+export const ownerLossWords = (what: string, from: string, to: string, may: (team: string) => boolean) =>
+  to && to !== from && !may(to) && (!from || may(from)) ? `Handing ${what} to ${to} takes away your right to change it: once it is published, only people of ${to} change it, and you can only propose changes to them.` : '';
 export const isTeamLabel = (l: string | undefined): l is string => !!l && !/^\d+ owners claim it$|^declared by contacts only$/.test(l);
+// askedToFix (V16, RC21): who is asked to fix a finding, the one sentence the drill, the to-do list and the service page
+// say. An owner label that is no team ('2 owners claim it', contacts only) never reads as 'the 2 owners claim it team'.
+export function askedToFix(who: string | undefined): string {
+  if (!who) return 'Its contract names no owner yet, so anyone who may change it can fix it.';
+  if (isTeamLabel(who)) return `The ${who} team is asked to fix it.`;
+  const n = (who as string).match(/^(\d+) owners claim it$/)?.[1];
+  return n ? `${n} teams claim it and disagree, so any of them can fix it; settling the owner comes first.` : 'Only contacts are named, no team, so anyone who may change it can fix it.';
+}

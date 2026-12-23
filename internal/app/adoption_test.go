@@ -378,3 +378,16 @@ func TestAdoptionPublishedSigned(t *testing.T) {
 		t.Fatalf("an agent: %v", err)
 	}
 }
+
+// TestAdoptPlanWithoutDelivery: on a cluster that serves no delivery
+// resource, the client's DeliveryAbsent answer is delivery off: the gate
+// step plans with no Stage to carry the switch, never a refusal.
+func TestAdoptPlanWithoutDelivery(t *testing.T) {
+	d, c := adoptFixture(t, adoptApp(nil))
+	c.PrependReactor("list", "stages", func(k8stesting.Action) (bool, runtime.Object, error) { return true, nil, unserved })
+	d.Dynamic = DeliveryServed(d.Dynamic)
+	p, err := d.AdoptPlan(t.Context(), AdoptQuery{Name: "payments", Kind: "Application", Namespace: "payments"})
+	if err != nil || p.Step != delivery.AdoptionGate {
+		t.Fatalf("%+v %v", p, err)
+	}
+}

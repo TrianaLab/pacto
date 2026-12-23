@@ -422,12 +422,14 @@ func TestChangesProvenanceDeclared(t *testing.T) {
 func diffChange(path string) diff.Change { return diff.Change{Path: path, Type: diff.Modified} }
 
 // TestServiceDetailJSONKeys: the service detail's JSON keys are the released
-// ones plus changes, which replaced an unreleased environment-only field.
+// ones plus changes, which replaced an unreleased environment-only field,
+// and publishedRevision and routesBehind (cold test 2), and parts and
+// sendsHere (composable blocks).
 func TestServiceDetailJSONKeys(t *testing.T) {
 	want := []string{"domain", "ownership", "inferredBusinessDomain", "ownerRevision", "lifecycle", "capabilities", "sources", "unresolvedDependencies",
-		"consumedOfferings", "inferredOfferings", "currentRevision", "policies", "configurations", "inferredFields", "contractCompleteness", "contribution", "summary", "revisions",
+		"consumedOfferings", "inferredOfferings", "currentRevision", "publishedRevision", "policies", "configurations", "inferredFields", "contractCompleteness", "contribution", "summary", "revisions",
 		"activeRevisions", "signatures", "deployments", "placement", "dependencies", "dependents", "changes",
-		"hiddenDependencies", "hiddenProviders", "hiddenDependents", "dependentsStatus", "referencedBy", "relationships",
+		"hiddenDependencies", "hiddenProviders", "hiddenDependents", "dependentsStatus", "referencedBy", "routesBehind", "parts", "sendsHere", "relationships",
 		"findings", "evidence", "limitations", "template", "origin", "creation", "workload", "calls", "callsObserved",
 		"replaces", "replacesTotal", "replacesHidden", "nextAction", "fields", "security"}
 	ty := reflect.TypeFor[ServiceDetailData]()

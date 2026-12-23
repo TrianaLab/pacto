@@ -48,12 +48,24 @@ for o in "" large flat; do J+=("dlv-axe$o|ORG=$o t 'axe org=$o' node dlv-axe.mjs
 J+=("landmarks|t landmarks node landmarks.mjs") # every route-map.yaml entry: headings, fold, relations and actions
 for k in 0 1 2 3; do J+=("domain-model-test-$k|SHARD=$k/4 t 'domain-model-test $k/4' node domain-model-test.mjs"); done # 20 minutes in one job ran past a CI shard's budget
 for t in dlv-large dlv-prov dlv-ladder axe-new del-test state-keep cat-test cv-test nav-test code-test claim-test src-test pe-test prod-vqa wizard-walk deadclick-test labels-test gpfed-test show-test r8-test audit-test gates-test gate-on-line topbar-layer-test ops-test schema-test prod-test dialog-keys create-flow-test cost-test schema-mirror audit-src-test aud-section-test; do J+=("$t|t $t node $t.mjs"); done
+# the path-coverage detectors (unified audit plan, amendment 2026-12-17: every path is covered), next to wizard-walk: every
+# choice of every flow, every entry point of every goal, raw refusal codes and dead-end notices; expected red until the fix
+# batch (known-defects.yaml jobs:)
+# path-graph walks every edge of every flow in its own CI leg (FN_LEG=paths, one part a job): PG_PARTS=n adds its n parts
+[ -n "$PG_PARTS" ] && for k in $(seq 0 $((PG_PARTS - 1))); do J+=("path-graph-$k|SHARD=$k/$PG_PARTS t 'path-graph $((k + 1))/$PG_PARTS' node path-graph.mjs"); done
+for t in goal-divergence raw-code dead-end duplicate-control; do J+=("$t|t $t node $t.mjs"); done
+# the layout detectors (visual direction A, maintainer feedback 7, 8 and 10 of 2026-12-17, and the tab-title rule): the
+# space between neighbours, the rhythm of a list's siblings, focus rings, labels a drawing covers and the tab title;
+# expected red until the preview-1 fix batch (known-defects.yaml jobs:)
+for c in too-close list-rhythm focus-ring-overlap; do for k in 0 1; do J+=("$c-$k|SHARD=$k/2 CAT=$c t '$c $k/2' node layout-cats.mjs"); done; done # two parts each: 95 routes at three widths ran 13 minutes in one
+for t in label-occlusion tab-title; do J+=("$t|t $t node $t.mjs"); done
 for w in 1440 390; do J+=("create-flow-$w|W=$w t 'create-flow $w' node create-flow.mjs"); done
 for w in 1440 390; do J+=("zoom-in-viewport-$w|W=$w t 'zoom-in-viewport $w' node zoom-in-viewport.mjs"); done
 for k in 0 1 2 3; do J+=("no-remount-on-live-tick-$k|SHARD=$k/4 t 'no-remount-on-live-tick $k/4' node no-remount-on-live-tick.mjs"); done # a live tick never remounts an open zoom, panel or popover; the self-check runs in the first part
 J+=("dlv-gate-layout|t dlv-gate-layout node dlv-gate-layout.mjs") # nothing overlaps on the Delivery map at 1, 4 and 40 ladders, after moves, reloads and Back/Forward
 J+=("gate-dup|t gate-dup node gate-dup.mjs") # one gate type per promotion step; picker and create flow enforce it
 J+=("offcard-layout|t offcard-layout node offcard-layout.mjs") # an offering card keeps its text inside, with ellipses and squares
+J+=("theme-repaint|t theme-repaint node theme-repaint.mjs") # a theme switch repaints every drawing (canvas pixels, SVG fills and strokes) without a reload
 for k in 0 1; do J+=("dead-button-$k|SHARD=$k/2 t 'dead-button $k/2' node dead-button.mjs"); done
 for k in 0 1 2 3; do J+=("open-states-$k|SHARD=$k/4 t 'open-states $k/4' node open-states.mjs"); done
 for c in dark1440 light390 light1440; do J+=("route-rules-$c|COMBO=$c t 'route-rules $c' node route-rules.mjs"); done

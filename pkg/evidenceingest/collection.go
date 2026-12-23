@@ -78,19 +78,7 @@ func TargetsCollection(source string, data []byte) (*fleet.Collection, error) {
 		})
 	}
 
-	for _, p := range body.Provisioning {
-		acceptedAt := p.AcceptedAt
-		col.Provisioning = append(col.Provisioning, fleet.RawProvisioning{
-			Service: p.Service, Domain: p.Domain, Digest: digestOr(p.Digest, p.ContractRef), Kind: p.Kind, Name: p.Name, Environment: p.Environment,
-			Provider: p.Provider, ExternalRef: p.ExternalRef, Phase: p.Phase, Outcome: p.Outcome,
-			Producer: p.Producer, ProducerKeyID: p.ProducerKeyID, ObservedAt: p.EvidenceAt, AcceptedAt: &acceptedAt, Verified: true,
-			UsageNotReported: p.UsageNotReported, Mismatches: p.Mismatches, Wrap: p.Wrap, ExpiresAt: p.ExpiresAt, Reason: p.Reason,
-			ConnectionSecret: p.ConnectionSecret,
-			Cluster:          p.Cluster, Objects: p.Objects,
-			Composed:    p.Composed,
-			ContractRef: p.ContractRef,
-		})
-	}
+	col.Provisioning = provisioningRecords(body.Provisioning)
 
 	for _, x := range body.Extensions {
 		acceptedAt := x.AcceptedAt
@@ -112,6 +100,27 @@ func TargetsCollection(source string, data []byte) (*fleet.Collection, error) {
 		col.Limitations = append(col.Limitations, fleet.Limitation{Code: fleet.LimitationSourcePartial, Source: source, Message: msg})
 	}
 	return col, nil
+}
+
+// provisioningRecords maps provisioning DTOs to verified raw records: the
+// server's own projection, or reports its reader verified itself.
+func provisioningRecords(dtos []ProvisioningDTO) []fleet.RawProvisioning {
+	var out []fleet.RawProvisioning
+	for _, p := range dtos {
+		acceptedAt := p.AcceptedAt
+		out = append(out, fleet.RawProvisioning{
+			Service: p.Service, Domain: p.Domain, Digest: digestOr(p.Digest, p.ContractRef), Kind: p.Kind, Name: p.Name, Environment: p.Environment,
+			Provider: p.Provider, ExternalRef: p.ExternalRef, Phase: p.Phase, Outcome: p.Outcome,
+			Producer: p.Producer, ProducerKeyID: p.ProducerKeyID, ObservedAt: p.EvidenceAt, AcceptedAt: &acceptedAt, Verified: true,
+			UsageNotReported: p.UsageNotReported, Mismatches: p.Mismatches, Wrap: p.Wrap, ExpiresAt: p.ExpiresAt, Reason: p.Reason,
+			ConnectionSecret: p.ConnectionSecret,
+			Cluster:          p.Cluster, Objects: p.Objects,
+			Composed:    p.Composed,
+			ContractRef: p.ContractRef,
+			Status:      p.Status,
+		})
+	}
+	return out
 }
 
 // digestOr is digest, or the digest of ref when the server omitted it.

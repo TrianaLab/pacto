@@ -7,6 +7,7 @@ import { api, type AuditQuery } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
 import { scopeQuery } from './home.ts';
+import { isoStamp } from '../../kit/kit.ts';
 
 type S = components['schemas'];
 export type Stats = S['StatsAnswer'];
@@ -14,35 +15,49 @@ export type StatsRecords = S['StatsRecordsAnswer'];
 export type RunRecord = S['Runrecord.Record'];
 export type AuditPage = S['Auditlog.Page'];
 export type AuditEvent = S['Auditlog.Event'];
-export type Window = '7d' | '30d' | '90d';
+export type Window = '7d' | '30d' | '90d' | 'month';
 
-export const WINDOWS = ['7', '30', '90'] as const;
-export const windowOf = (w: string | null): Window => (WINDOWS.includes((w || '') as never) ? (`${w}d` as Window) : '90d');
+// the windows Metrics offers, by the address's ?window=: a number of days back, or month, the calendar month to date
+// (unified audit round 1, U14: "this month's change failure rate"); the server reads month from its first day in UTC
+export const WINDOWS = ['7', '30', '90', 'month'] as const;
+export const windowOf = (w: string | null): Window => (w === 'month' ? 'month' : WINDOWS.includes((w || '') as never) ? (`${w}d` as Window) : '90d');
+// the window in words inside a sentence ("in the last 30 days", "this month")
+export const windowWords = (w: string) => (w === 'month' ? 'this month' : `in the last ${w} days`);
+// the same window as pacto stats takes it (--since)
+export const windowSince = (w: Window, now = new Date()) => (w === 'month' ? `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}-01` : w);
 
 // Metrics follow the address's Showing, as Home does: your team by default, the teams you chose, or the whole fleet
-export const readStats = (window: Window) => { const sq = scopeQuery(); return cached(`stats:${window}:${sq.scope ?? ''}:${sq.teams ?? ''}`, () => api.stats({ window, ...sq })); };
+// service: Metrics of one service (?svc=, unified audit round 1, U14)
+export const readStats = (window: Window, service = '') => { const sq = scopeQuery(); return cached(`stats:${window}:${sq.scope ?? ''}:${sq.teams ?? ''}:${service}`, () => api.stats({ window, ...sq, ...(service ? { service } : {}) })); };
 
 // The run records behind one figure: a gate verdict (clear, unverified, blocked) or any other stats metric, narrowed to
 // one bucket of the window when week names it. Paged on the server, 25 to a page
 export const RUN_PER = 25;
 export type Metric = NonNullable<Parameters<typeof api.statsRecords>[0]>['metric'];
 export const METRICS: Metric[] = ['breaking', 'protected', 'changes', 'clear', 'blocked', 'unverified', 'held', 'failed', 'rolledBack', 'verificationFailed', 'leadTime', 'coverage'];
-export async function readRuns(o: { window: Window; metric: Metric; week?: number; page: number; service?: string }) {
+export async function readRuns(o: { window: Window; metric: Metric; week?: number; page: number; service?: string; services?: string; environment?: string }) {
   let since: string | undefined, until: string | undefined;
   if (o.week != null) {
     const b = (await readStats(o.window)).buckets?.[o.week];
     if (b) ({ since, until } = b);
   }
   // the records keep the address's Showing, as the figure they make up does
-  const query = { window: o.window, metric: o.metric, since, until, service: o.service || undefined, offset: (o.page - 1) * RUN_PER, limit: RUN_PER, ...scopeQuery() };
+  const query = { window: o.window, metric: o.metric, since, until, service: o.service || undefined, services: o.services || undefined, environment: o.environment || undefined, offset: (o.page - 1) * RUN_PER, limit: RUN_PER, ...scopeQuery() };
   return cached(`runs:${JSON.stringify(query)}`, () => api.statsRecords(query));
 }
+
+// One figure of an object's Metrics strip (kit/Metrics.svelte): how many records a metric holds for one service or one
+// environment over 90 days. The object names its own scope, so the read is the whole fleet's (the server still keeps
+// to the viewer's view) and the run records it opens carry show=all.
+// services: a group's services (a team, domain or cluster page), comma-separated
+export const readObjFigure = (metric: Metric, service: string, environment: string, services = '') =>
+  cached(`objfig:${metric}:${service}:${environment}:${services}`, () => api.statsRecords({ window: '90d', metric, service: service || undefined, services: services || undefined, environment: environment || undefined, limit: 1 }).then((r) => r.total));
 
 // The Audit log page for the address's filters: the server filters, counts the facets and the per-day buckets, and pages
 // with a cursor. A filter the address names (reg, type, act, actor, obj, sig) maps onto the API's parameter.
 export const AUD_PER = 25;
 export const AUD_KEYS: [mock: string, api: keyof AuditQuery][] = [['reg', 'registry'], ['type', 'kind'], ['act', 'action'], ['actor', 'actor'], ['obj', 'object'], ['sig', 'verdict'], ['env', 'environment']];
-export const AUD_RANGES: [string, string, number][] = [['1h', 'Last hour', 36e5], ['24h', 'Last 24 hours', 864e5], ['yesterday', 'Yesterday', 0], ['7d', 'Last 7 days', 7 * 864e5], ['30d', 'Last 30 days', 30 * 864e5], ['90d', 'Last 90 days', 90 * 864e5], ['custom', 'Custom…', 0]];
+export const AUD_RANGES: [string, string, number][] = [['1h', 'Last hour', 36e5], ['24h', 'Last 24 hours', 864e5], ['yesterday', 'Yesterday', 0], ['7d', 'Last 7 days', 7 * 864e5], ['30d', 'Last 30 days', 30 * 864e5], ['90d', 'Last 90 days', 90 * 864e5], ['month', 'This month', 0], ['custom', 'Custom…', 0]];
 export function auditQuery(p: URLSearchParams, now = Date.now()): AuditQuery {
   const query: AuditQuery = {};
   for (const [k, a] of AUD_KEYS) {
@@ -54,15 +69,24 @@ export function auditQuery(p: URLSearchParams, now = Date.now()): AuditQuery {
   if (R?.[2]) query.since = new Date(now - R[2]).toISOString();
   // Yesterday: the whole local day before today
   if (range === 'yesterday') { const d = new Date(now); d.setHours(0, 0, 0, 0); query.until = d.toISOString(); d.setDate(d.getDate() - 1); query.since = d.toISOString(); }
+  // This month: from the month's first day in UTC, as Metrics' month window reads it, so the two count one number (U14)
+  if (range === 'month') { const d = new Date(now); query.since = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)).toISOString(); }
   if (range === 'custom') {
-    const iso = (s: string | null) => (s ? new Date(s.length === 16 ? s + 'Z' : s).toISOString() : undefined);
+    // the From and To fields read on the reader's clock as every time on the page (U39): 2026-11-23T03:00 is local
+    const iso = (s: string | null) => { const t = s ? Date.parse(s) : NaN; return Number.isNaN(t) ? undefined : new Date(t).toISOString(); };
     query.since = iso(p.get('from'));
     query.until = iso(p.get('to'));
   }
   const s = (p.get('q') || '').trim();
   if (s) query.match = s;
-  return query;
+  // the Showing filter of the page at the address (U37): the Audit log, its export and Metrics' promotions read one scope;
+  // a drill's object filter replaces the default scope (unified audit round 2, V11, RC33): Open in Audit log from an
+  // object lists that object's events whoever's team they are, unless the address picks a Showing itself
+  return { ...query, ...(scopeLifted(p) ? {} : scopeQuery()) };
 }
+// scopeLifted: the address drills into objects and picks no Showing, so the default scope does not hide their events; the
+// page says so beside its filters
+export const scopeLifted = (p: URLSearchParams) => !!p.get('obj') && !p.get('show');
 export const readAudit = (query: AuditQuery, cursor?: string, limit = AUD_PER) => {
   const q2 = { ...query, limit, ...(cursor ? { cursor } : {}) };
   return cached(`audit:${JSON.stringify(q2)}`, () => api.audit(q2));
@@ -84,7 +108,11 @@ export async function readAuditPage(query: AuditQuery, page: number): Promise<{ 
 export const AUD_WIDE = 1000;
 export const readAuditWide = (query: AuditQuery) => readAudit(query, undefined, AUD_WIDE);
 export const verifyAudit = (e: AuditEvent) => api.auditVerify({ registry: e.registry, repository: e.repository, digest: e.digest, verdict: e.verdict });
-export const exportAudit = (query: AuditQuery, format: 'ndjson' | 'csv') => api.auditExport(query, format);
+// an export's times on the reader's clock with their offset, as every time on the page reads (unified audit round 1, U39,
+// RC34): the server writes UTC, and a file read beside the page would disagree by the reader's offset. A zero time
+// (0001-01-01, a dangling referrer's) stays as it is; verify parses either form.
+export const localTimes = (text: string) => text.replace(/\b(?!0001-)\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z\b/g, (t) => isoStamp(t));
+export const exportAudit = async (query: AuditQuery, format: 'ndjson' | 'csv') => { const r = await api.auditExport(query, format); return { ...r, text: localTimes(r.text) }; };
 
 // The Cost lens: actual spend by one dimension (fleet-cost), one figure per currency, never summed across currencies.
 export type Cost = S['Fleet.CostResult'];
@@ -162,6 +190,8 @@ export const srcConnected = (K: SrcKind[]) => K.filter((k) => k.I.some((x) => x.
 // The sources that did not answer: an instance Pacto reads and could not reach. Only these put the dot on Data sources;
 // a kind never connected is a gap, never down.
 export const srcDown = (K: SrcKind[]) => K.flatMap((k) => k.I.filter((x) => x.st === 'unknown').map((x) => x.n.replace(/^[a-z-]+:/, '')));
+// What the sources that did not answer read (each kind's words), so Home says what may be missing (r4 M1)
+export const srcAffects = (K: SrcKind[]) => [...new Set(K.filter((k) => k.I.some((x) => x.st === 'unknown')).map((k) => k.g))];
 // srcGap(): the Data sources page's one sentence (#600 M16 phase 11): what you cannot see without the kinds nothing
 // connects, and which sources did not answer, in place of the coverage counts.
 export function srcGap(K: SrcKind[]): string {
@@ -171,3 +201,25 @@ export function srcGap(K: SrcKind[]): string {
   const b = down.length ? `${and(down)} did not answer, so what ${down.length > 1 ? 'they read' : 'it reads'} is unknown` : '';
   return a || b ? `${[a, b].filter(Boolean).join('; ')}.` : 'Pacto reads every kind of source it knows.';
 }
+
+// The one Stage operation list (unified audit round 2, V13, RC11).
+// The DAY2 operations, in its order. type is the delivery operation Pacto plans and proposes for it on the
+// service's Stage (pkg/delivery day-2 types). what is the dialog's subtitle, a whole sentence (cold test 15 M5).
+export const DAY2: [id: string, label: string, what: string, type: string][] = [
+  ['promote', 'Promote', 'It ships the candidate Pacto found for this environment; the plan names who it would break and who is asked', 'delivery.pacto.trianalab.io/promote'],
+  ['restart', 'Restart', 'It rolls the pods one at a time and changes no configuration', 'delivery.pacto.trianalab.io/restart'],
+  ['scale-override', 'Scale', 'It sets a temporary replica count that reverts on its own', 'delivery.pacto.trianalab.io/scale-override'],
+  ['rotate-secret', 'Rotate secret', 'It sets a new value through the secrets store, and consumers can restart', 'delivery.pacto.trianalab.io/rotate-secret'],
+  ['pause', 'Freeze', "This service's promotions into this environment wait until it is unfrozen; other services keep moving", 'delivery.pacto.trianalab.io/freeze'],
+  ['resume', 'Unfreeze', "This service's promotions into this environment continue", 'delivery.pacto.trianalab.io/unfreeze'],
+  ['rollback', 'Roll back', 'It goes back to the version that ran before', 'delivery.pacto.trianalab.io/rollback'],
+  ['restore', 'Restore', 'It brings the data back from a backup or from a moment it can return to', 'delivery.pacto.trianalab.io/restore'],
+  ['backup', 'Back up now', 'It takes a backup of the database now, outside its schedule', 'delivery.pacto.trianalab.io/backup'],
+  ['break-glass', 'Emergency access', "It grants time-boxed elevated access with a reason, a person's approval and an automatic revoke", 'delivery.pacto.trianalab.io/break-glass'],
+];
+// the operations on one data box (#452 Lane M item 9): opened from that box's page only (?op=restore&configuration=),
+// never listed on a Stage, so a service with no backup policy shows neither
+export const ON_BOX = ['restore', 'backup'];
+// The Stage's operations in words, for a surface that points at the Stage (the environment panel): never a promise of one
+// no Stage has
+export const STAGE_OPS_SAID = ((ls: string[]) => `${ls.slice(0, -1).join(', ')} or ${ls.at(-1)}`)(DAY2.filter(([id]) => !ON_BOX.includes(id) && id !== 'resume' && id !== 'break-glass').map(([, l]) => l.toLowerCase()));

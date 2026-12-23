@@ -59,6 +59,7 @@ type platformStep struct {
 	Delivery   string   `yaml:"deliveryNamespace"`
 	Gateway    string   `yaml:"gatewayNamespace"`
 	Adapter    string   `yaml:"adapter"`
+	Pool       string   `yaml:"pool,omitempty"`
 }
 
 func init() { register("installPlatform", func() Typed { return &platformStep{} }) }
@@ -71,7 +72,7 @@ type platform struct {
 }
 
 func (p *platformStep) Run(ctx context.Context, r *Runner, s *scope, _ Action) error {
-	f, err := s.expandAll([]string{p.Release, p.Chart, p.Namespace, p.Keys, p.Values, p.Delivery, p.Gateway, p.Adapter, "${PACTO}"})
+	f, err := s.expandAll([]string{p.Release, p.Chart, p.Namespace, p.Keys, p.Values, p.Delivery, p.Gateway, p.Adapter, "${PACTO}", orDefault(p.Pool, "255.200-255.250")})
 	if err != nil {
 		return err
 	}
@@ -93,7 +94,7 @@ func (p *platformStep) Run(ctx context.Context, r *Runner, s *scope, _ Action) e
 	if err := r.ops(ctx, s, pl.prerequisites()); err != nil {
 		return err
 	}
-	if err := r.addressPool(ctx, s); err != nil {
+	if err := r.addressPool(ctx, s, f[9]); err != nil {
 		return err
 	}
 	if err := r.ops(ctx, s, pl.install()); err != nil {
@@ -130,9 +131,10 @@ func (pl platform) prerequisites() []op {
 
 var ipv4Subnet = regexp.MustCompile(`^[0-9]+\.[0-9]+\.`)
 
-// addressPool gives MetalLB a pool on the kind network, so the public
-// Gateway's LoadBalancer Service gets an address.
-func (r *Runner) addressPool(ctx context.Context, s *scope) error {
+// addressPool gives MetalLB the range pool (two octets each end, as
+// 255.200-255.250) of the kind network, so the public Gateway's
+// LoadBalancer Service gets an address.
+func (r *Runner) addressPool(ctx context.Context, s *scope, pool string) error {
 	res := r.runIn(ctx, s, "", nil, "", "docker", "network", "inspect", "kind", "-f", "{{range .IPAM.Config}}{{.Subnet}} {{end}}")
 	prefix := ""
 	for _, subnet := range strings.Fields(res.Stdout) {
@@ -143,17 +145,18 @@ func (r *Runner) addressPool(ctx context.Context, s *scope) error {
 	if prefix == "" {
 		return fail("the kind network has an IPv4 subnet", res.combined())
 	}
-	pool := fmt.Sprintf(`apiVersion: metallb.io/v1beta1
+	lo, hi, _ := strings.Cut(pool, "-")
+	manifest := fmt.Sprintf(`apiVersion: metallb.io/v1beta1
 kind: IPAddressPool
 metadata: {name: kind, namespace: metallb-system}
-spec: {addresses: ["%s.255.200-%s.255.250"]}
+spec: {addresses: ["%s.%s-%s.%s"]}
 ---
 apiVersion: metallb.io/v1beta1
 kind: L2Advertisement
 metadata: {name: kind, namespace: metallb-system}
-`, prefix, prefix)
+`, prefix, lo, prefix, hi)
 	// The webhook serves a little after the controller reads Ready.
-	return r.op(ctx, s, op{argv: kubectl("apply", "-f", "-"), stdin: pool, wait: 3 * time.Minute, what: "MetalLB takes the address pool"})
+	return r.op(ctx, s, op{argv: kubectl("apply", "-f", "-"), stdin: manifest, wait: 3 * time.Minute, what: "MetalLB takes the address pool"})
 }
 
 // install: the run's identity material as Secrets, then the one helm install.

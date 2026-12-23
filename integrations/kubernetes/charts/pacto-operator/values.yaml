@@ -195,6 +195,11 @@ platform:
     # may take (the model starter's `class`): the models this installation's
     # environments may claim. Needs profile platform. Empty allows none.
     models: []
+    # -- Backup storage location names an offering field closed with
+    # `x-pacto-allowed: storage-locations` may take (the backup starter's
+    # `storageLocation`): the Velero backup storage locations the platform team
+    # created. Needs profile platform. Empty allows none.
+    storageLocations: []
   member:
     # -- The Pacto operator chart a member environment (the vcluster
     # composition) installs inside itself, at this chart's version, read from
@@ -418,6 +423,21 @@ hub:
   # organization provisions in `pacto-environments` for each produced
   # cluster's own Evidence Server. Public keys only.
   memberEvidenceTrustSecret: ""
+  # -- The URL a cluster an environment offering produces reads this hub's
+  # Evidence Server at, written to `pacto-member-baseline`: the produced
+  # member's promoter fills a part's needs (such as a collector's endpoint)
+  # from the hub's signed provisioning reports there (its
+  # `delivery.evidenceURLs`), each verified in the member under
+  # `evidenceTrustSecret`. Needs `evidenceTrustSecret`. Empty: such fills in
+  # a produced cluster hold for a person.
+  evidenceURL: ""
+  # -- The name of a Secret the organization provisions in
+  # `pacto-environments` holding this hub's provider adapter trust: a copy of
+  # `<release>-evidence-managed-trust` (`trust.yaml` and the public key it
+  # names). The vcluster composition copies it into each produced cluster's
+  # `pacto-delivery` namespace for its promoter's `delivery.evidenceTrust`.
+  # Public keys only.
+  evidenceTrustSecret: ""
 
 clusterInventory:
   # -- List the candidate clusters Argo CD, Flux, Cluster API, OCM and Rancher
@@ -1421,6 +1441,25 @@ delivery:
   # -- Registry hosts (`host:port`) the promoter and the recorder reach over plain HTTP. An
   # OCIRepository with `spec.insecure: true` is read over HTTP anyway.
   insecureRegistries: []
+
+  # -- Evidence Servers in other clusters (each a base URL, such as the hub's
+  # `https://<host>`) whose signed provisioning reports a provision plan and
+  # a part's fills read, beside this cluster's own. The promoter verifies each
+  # report itself under `delivery.evidenceTrust`: one whose signature does not
+  # verify there is ignored and the fill holds for a person, whatever the
+  # server says.
+  evidenceURLs: []
+  evidenceTrust:
+    # -- Name of a Secret in `delivery.namespace` of the producer public keys
+    # the reports of `evidenceURLs` are verified under, in the format of
+    # `evidence.trust` (for the hub's provider adapter, a copy of the hub's
+    # `<release>-evidence-managed-trust` Secret). Required with `evidenceURLs`.
+    existingSecret: ""
+    # -- Optional key of `existingSecret` holding a structured trust config
+    # (apiVersion pacto.dev/evidence-trust/v1), as `evidence.trust.configKey`.
+    # A provisioning adapter's key needs it: a bare key verifies runtime
+    # evidence only.
+    configKey: ""
 
   # The chart always installs the delivery ValidatingAdmissionPolicies (Kubernetes 1.30 or
   # later): an operation's actor is the requesting user, only the promoter may set witnessed,

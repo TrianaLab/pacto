@@ -24,6 +24,10 @@ func (p demoGoldenPathPlanner) Plan(_ context.Context, c block.Change) (block.Pl
 	refuse := func(code refusal.Code, msg string) (block.Plan, error) {
 		return block.Plan{}, refusal.New(code, dashboard.RequestPath, msg)
 	}
+	if c.Start != nil && c.Start.GoldenPath != nil { // a new service from the golden path (the canvas)
+		pl, _, err := demoNewService(c, p.q())
+		return pl, err
+	}
 	v, verr := semver.StrictNewVersion(c.Version)
 	switch {
 	case c.Version == "":
@@ -34,13 +38,22 @@ func (p demoGoldenPathPlanner) Plan(_ context.Context, c block.Change) (block.Pl
 		// a retire marks the golden path deprecated: its services keep running and new ones no longer start from it
 		text := fmt.Sprintf("pactoVersion: \"2.5\"\nservice:\n  name: %s\n  version: %s\n  lifecycle:\n    status: deprecated\n", c.Name, c.Version)
 		return block.Plan{Name: c.Name, Declarations: []byte(text), IntentDigest: digestOf("golden-path retire\n" + text)}, nil
+	case c.Start != nil && c.Start.Catalog != nil:
+		// a template from the starter catalog Pacto ships: the tab plans its copy under the reader's name, version
+		// and owner, as a starter offering (planStarter); a first publish names its owner
+		if c.Owner == "" {
+			return refuse(refusal.OwnerRequired, "name the team that owns "+c.Name+": it is offered for the first time")
+		}
+		text := fmt.Sprintf("pactoVersion: \"2.5\"\nservice:\n  name: %s\n  version: %s\n  summary: %s, copied from the starter catalog Pacto ships\n  owner:\n    team: %s\n  template: {}\n", c.Name, c.Version, c.Name, c.Owner)
+		return block.Plan{Name: c.Name, Declarations: []byte(text), IntentDigest: digestOf("golden-path\n" + text)}, nil
 	case c.Start == nil || c.Start.Inferred == nil:
-		return refuse(refusal.TemplateNotFound, "the demo plans only a golden path from a template your catalog holds: pick one under Found in your catalog")
+		// the path names the input, and the screen that raised it links its own control (round 9 B4): never the words of a tab
+		return block.Plan{}, refusal.New(refusal.TemplateNotFound, "start", "the demo plans a golden path only from a template your catalog holds, as start inferred")
 	}
 	entity := fleet.TemplateSubjectPrefix + c.Start.Inferred.Repo
 	t, _ := p.q().InferredTemplate(entity)
 	if t == nil {
-		return refuse(refusal.TemplateNotFound, entity+" is no template this tab read")
+		return block.Plan{}, refusal.New(refusal.TemplateNotFound, "start.inferred", entity+" is no template this tab read")
 	}
 	text := fmt.Sprintf("pactoVersion: \"2.5\"\nservice:\n  name: %s\n  version: %s\n", c.Name, c.Version)
 	if t.Summary != "" {

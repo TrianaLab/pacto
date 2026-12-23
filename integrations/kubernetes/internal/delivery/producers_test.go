@@ -21,6 +21,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
+	core "github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/producer"
 )
 
@@ -168,5 +169,17 @@ func TestInstalledProducersHostedByContentDigest(t *testing.T) {
 	}
 	if _, err := InstalledProducers(context.Background(), packagesClient(nil, "", errors.New("down")), files); err == nil {
 		t.Fatal("a failed XRD list read as an inventory")
+	}
+}
+
+func TestWithIngestRulesReadsTheVerifiedPolicy(t *testing.T) {
+	own := OwnPlace("h", false, nil, nil)
+	rules := []core.PlacementRule{{Name: "r", Environments: []string{"dev"}, Namespace: "dev"}}
+	p := WithIngestRules(own, func(context.Context) (*core.PlacementPolicy, string) { return &core.PlacementPolicy{Rules: rules}, "" })(context.Background())
+	if p.Cluster != "h" || len(p.Ingest.Rules) != 1 {
+		t.Fatalf("place %+v", p)
+	}
+	if p := WithIngestRules(own, func(context.Context) (*core.PlacementPolicy, string) { return nil, "unread" })(context.Background()); p.Ingest.Rules != nil {
+		t.Fatalf("an unread policy: %+v", p)
 	}
 }

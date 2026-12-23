@@ -332,7 +332,7 @@ func (s *Service) importSigner(ctx context.Context, src block.Ref, kind block.Ki
 	caller := BlockCallerOf(ctx)
 	at := src.String()
 	if !caller.Facts.Read && caller.RunTrust.empty() {
-		return "", "", importNotTrusted(at, at+" is not imported: the trust list could not be read, so whether its publisher is trusted is unknown")
+		return "", "", importNotTrusted(at, at+" is not imported: "+block.TrustUnread+", so whether its publisher is trusted is unknown").WithCLI(block.TrustUnreadNext + ", or import once with --trust-key <key>")
 	}
 	reg := s.store(caller.Declare)
 	verifiers, err := s.trustedVerifiers(caller, kind)
@@ -377,7 +377,7 @@ func (s *Service) importSigner(ctx context.Context, src block.Ref, kind block.Ki
 func (s *Service) adapterProofs(ctx context.Context, ref string) adapterkit.Proofs {
 	caller := BlockCallerOf(ctx)
 	if !caller.Facts.Read || caller.Facts.Trust == nil {
-		return adapterkit.Proofs{Ref: ref, Err: "the trust list could not be read, so who may attest adapters is unknown"}
+		return adapterkit.Proofs{Ref: ref, Err: block.TrustUnread + ", so who may attest adapters is unknown: " + block.TrustUnreadNext}
 	}
 	rootFile := caller.Declare.Signing.TrustedRoot
 	attesters, err := publish.Attesters(caller.Facts.Trust.Publishers, func() (root.TrustedMaterial, bool, error) {

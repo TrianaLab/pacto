@@ -1,0 +1,28 @@
+# How the helm adapter implements the lgtm interface: the package that
+# installs its Composition, the interface's composite kind it writes, the
+# Composition every provision picks (the interface has no class, so
+# default) and what it composes. Core fields land at spec.<field>. It
+# composes one provider-helm Release per chart and the Services the
+# interface's serves name, and the NetworkPolicies that let only the
+# gateway reach the ingest and Grafana. With the values the Composition sets, the
+# charts template only the kinds listed after the Releases (read with helm
+# template on 2026-12-15): no ServiceAccount, Secret or RBAC kind.
+producer: oci://ghcr.io/trianalab/pacto/catalog/crossplane/lgtm-helm:1.0.0
+target: {apiVersion: catalog.pacto.trianalab.io/v1, kind: LGTM}
+classes:
+  default: lgtm-helm
+creates:
+  - {group: helm.m.crossplane.io, kind: Release}
+  - {group: "", kind: Service}
+  - {group: "", kind: ConfigMap}
+  - {group: apps, kind: Deployment}
+  - {group: apps, kind: StatefulSet}
+  - {group: policy, kind: PodDisruptionBudget}
+  - {group: networking.k8s.io, kind: NetworkPolicy}
+# The status values its signed provisioning reports carry: where collectors
+# send and where Grafana serves. A collector whose backend names the stack
+# fills its endpoint from endpoints.otlp.
+outputs:
+  status:
+    endpoints.otlp: endpoints.otlp
+    endpoints.ui: endpoints.ui

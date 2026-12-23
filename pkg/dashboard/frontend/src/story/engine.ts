@@ -61,6 +61,8 @@ export function createStory({ story, frames, frame = null, now = Date.now, stora
   let index = Math.max(0, frames.findIndex((f) => f.id === frame));
   let detectedAt = 0;
   let quietFrom = 0;
+  // the reader closed a layer with Escape over a held frame: what it opened was seen, the closing undoes nothing
+  let kept = false;
   const state: State = { frame: frames[index].id, phase: 'acting', detected: false, skipped: null };
 
   const emit = () => {
@@ -69,6 +71,7 @@ export function createStory({ story, frames, frame = null, now = Date.now, stora
   };
   const enter = (i: number, skipped: string | null = null) => {
     index = i;
+    kept = false;
     Object.assign(state, { frame: frames[i].id, phase: 'acting', detected: false, skipped });
     emit();
   };
@@ -100,6 +103,8 @@ export function createStory({ story, frames, frame = null, now = Date.now, stora
     jumpToAct,
     // Any key, pointer or wheel input restarts the settle quiet.
     inputAt: (t = now()) => { quietFrom = Math.max(detectedAt, t); },
+    // Escape closes only the topmost layer, never the story's detection under it
+    layerEscaped: () => { if (state.detected) kept = true; },
     // Skip performs the frame's own action, then honours the frame's pace. Only a state really reached is detected:
     // an action that did not happen moves on, and the next frame says the step was skipped.
     async skip() {
@@ -119,7 +124,7 @@ export function createStory({ story, frames, frame = null, now = Date.now, stora
       if (state.phase === 'acting' && f.pace !== 'button' && f.done()) detect();
       else if (state.phase === 'settling' && now() - quietFrom >= SETTLE_MS) next();
       // a held frame whose state was undone (Back closed the editor) waits for its action again
-      else if (state.phase === 'holding' && f.pace === 'hold' && !f.done()) { Object.assign(state, { detected: false, phase: 'acting' }); emit(); }
+      else if (state.phase === 'holding' && f.pace === 'hold' && !kept && !f.done()) { Object.assign(state, { detected: false, phase: 'acting' }); emit(); }
     },
   };
 

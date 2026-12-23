@@ -1,0 +1,192 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LGTM stack",
+  "description": "The common core of a Grafana LGTM stack (Loki, Grafana, Tempo and Mimir) that receives OpenTelemetry from the services it admits through one ingest route: what every adapter honours. Each slot names another configuration of this service that provisions a part of the stack from the catalog. Adapter-specific fields go under extensions.<adapterKey>.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["database", "storage", "ingest"],
+  "properties": {
+    "database": {
+      "type": "string",
+      "description": "The postgresql configuration Grafana keeps its users, organisations and dashboards in.",
+      "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+      "maxLength": 63,
+      "x-pacto-dependency": "postgresql",
+      "x-pacto-tier": "contract"
+    },
+    "storage": {
+      "type": "string",
+      "description": "The bucket configuration Loki, Tempo and Mimir keep logs, traces and metrics in, each under a prefix of its own.",
+      "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+      "maxLength": 63,
+      "x-pacto-dependency": "bucket",
+      "x-pacto-tier": "contract"
+    },
+    "ingest": {
+      "type": "object",
+      "description": "Where the stack receives OpenTelemetry over gRPC, and from which services. Each slot names another configuration of this service that provisions it from the catalog.",
+      "additionalProperties": false,
+      "required": ["route"],
+      "x-pacto-tier": "contract",
+      "properties": {
+        "route": {
+          "type": "string",
+          "description": "The grpc-route configuration collectors send OpenTelemetry through.",
+          "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+          "maxLength": 63,
+          "x-pacto-dependency": "grpc-route"
+        },
+        "tls": {
+          "type": "string",
+          "description": "The certificate configuration for the ingest route's host.",
+          "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+          "maxLength": 63,
+          "x-pacto-dependency": "certificate"
+        },
+        "hostname": {
+          "type": "string",
+          "description": "The dns-record configuration that publishes the ingest route's host.",
+          "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+          "maxLength": 63,
+          "x-pacto-dependency": "dns-record"
+        },
+        "allow": {
+          "type": "array",
+          "description": "The services whose collectors may send to the stack, each a domain and a service joined by a slash (the stack's own environment), or that followed by @ and an environment. Each entry is a tenant of its own.",
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+/[a-z0-9-]+(@[a-z0-9-]+)?$",
+            "maxLength": 191
+          },
+          "default": []
+        },
+        "trust": {
+          "type": "array",
+          "description": "Written by Pacto from allow and the placement of each admitted service: the cluster, ServiceAccount subject and tenant each token is trusted for. A value written by hand is replaced.",
+          "maxItems": 512,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["cluster", "subject", "tenant"],
+            "properties": {
+              "cluster": {"type": "string", "maxLength": 63},
+              "subject": {"type": "string", "pattern": "^system:serviceaccount:[a-z0-9-]+:[a-z0-9-]+$", "maxLength": 191},
+              "tenant": {"type": "string", "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+){1,2}$", "maxLength": 191}
+            }
+          },
+          "default": []
+        }
+      }
+    },
+    "ui": {
+      "type": "object",
+      "description": "Grafana, cluster-internal unless expose is on. Each slot names another configuration of this service that provisions it from the catalog.",
+      "additionalProperties": false,
+      "x-pacto-tier": "contract",
+      "properties": {
+        "expose": {
+          "type": "boolean",
+          "description": "Serve Grafana outside the cluster through the slots below.",
+          "default": false
+        },
+        "route": {
+          "type": "string",
+          "description": "The http-route configuration that serves Grafana.",
+          "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+          "maxLength": 63,
+          "x-pacto-dependency": "http-route"
+        },
+        "tls": {
+          "type": "string",
+          "description": "The certificate configuration for the route's host.",
+          "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+          "maxLength": 63,
+          "x-pacto-dependency": "certificate"
+        },
+        "hostname": {
+          "type": "string",
+          "description": "The dns-record configuration that publishes the route's host.",
+          "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+          "maxLength": 63,
+          "x-pacto-dependency": "dns-record"
+        },
+        "login": {
+          "type": "string",
+          "description": "The oidc-auth configuration in front of the route. Grafana signs users in with the ID token it issues.",
+          "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+          "maxLength": 63,
+          "x-pacto-dependency": "oidc-auth"
+        }
+      },
+      "if": {
+        "properties": {
+          "expose": {
+            "const": true
+          }
+        },
+        "required": ["expose"]
+      },
+      "then": {
+        "required": ["route", "tls", "hostname"]
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "expose": {
+                "const": true
+              }
+            },
+            "required": ["expose"]
+          },
+          "then": {
+            "required": ["login"],
+            "x-pacto-refusal": "UIExposedWithoutLogin",
+            "description": "name an oidc-auth configuration in ui.login, or leave ui.expose off"
+          }
+        }
+      ]
+    },
+    "retentionDays": {
+      "type": "object",
+      "description": "How many days the stack keeps each signal before it deletes it.",
+      "additionalProperties": false,
+      "x-pacto-tier": "tunable",
+      "properties": {
+        "traces": {
+          "type": "integer",
+          "description": "Days Tempo keeps traces.",
+          "minimum": 1,
+          "maximum": 365,
+          "default": 7
+        },
+        "logs": {
+          "type": "integer",
+          "description": "Days Loki keeps logs.",
+          "minimum": 1,
+          "maximum": 365,
+          "default": 7
+        },
+        "metrics": {
+          "type": "integer",
+          "description": "Days Mimir keeps metrics.",
+          "minimum": 1,
+          "maximum": 365,
+          "default": 30
+        }
+      }
+    },
+    "size": {
+      "type": "string",
+      "description": "How much the stack holds: small runs each backend as one single-binary or monolithic process, sized for a test cluster; medium and large keep the same modes with more storage.",
+      "enum": ["small", "medium", "large"],
+      "default": "small",
+      "x-pacto-tier": "tunable"
+    },
+    "extensions": {
+      "type": "object"
+    }
+  }
+}

@@ -67,6 +67,9 @@ test('every route of the use-case catalog has an address to open', () => {
 // The live poll and the engine's refresh empty the cache and let every view ask again (see readProblems).
 // pacto:moved is the demo promoter's step, which re-reads Home and Delivery (data/live.svelte.ts drawsMoves).
 const POLLS = new Set(['GET /api/fleet/overview', 'GET /api/delivery/inbox?limit=1', 'EVENT pacto:refresh', 'EVENT pacto:moved']);
+// A read the page walks page by page and joins onto what it draws, never listing it: Delivery's model reads every Stage's
+// autonomy (readAutonomy) to put each Stage's proposal and blockers on its chips, so no label owes that read's total.
+const JOINED = /^GET \/api\/delivery\/autonomy\?limit=200(&offset=\d+)?$/;
 type Served = { path: string; start: number; end: number; total?: number };
 type Win = Window & { __pactoReady?: Promise<void>; __served?: Served[]; __shifts?: { t: number; v: number; src: string }[]; __vqa?: () => { cat: string; el: string; msg: string }[] };
 
@@ -109,8 +112,12 @@ function recordServed() {
               // (problems without their notes, a tally by severity). A limit=1 read asks for the answer's facts (its
               // facets, a tally, the newest record), never a list. Every other page size, however small (a top eight,
               // the six newest events), is a list that states its true total. Recorded in the plan, M13b3 decisions.
+              // An answer whose items nest (a page of histories counting their records) holds its whole collection when
+              // its first page's limit covers the total.
               const got = Math.max(0, ...Object.values(d ?? {}).filter(Array.isArray).map((x) => (x as unknown[]).length));
-              if (typeof t === 'number' && t > got && !/[?&]limit=1(&|$)/.test(String(a[1]))) rec.total = t;
+              const pg = d?.page ?? d?.meta;
+              const whole = !pg?.offset && typeof pg?.limit === 'number' && pg.limit > 0 && t <= pg.limit;
+              if (typeof t === 'number' && t > got && !whole && !/[?&]limit=1(&|$)/.test(String(a[1]))) rec.total = t;
             } catch { /* not JSON */ }
           }
           return res;
@@ -154,7 +161,7 @@ async function totalProblems(page: Page, mark: number): Promise<string[]> {
   const newest = new Map(served.filter((r) => r.end).map((r) => [r.path, r]));
   const out: string[] = [];
   for (const r of newest.values()) {
-    if (r.total === undefined || POLLS.has(r.path)) continue;
+    if (r.total === undefined || POLLS.has(r.path) || JOINED.test(r.path)) continue;
     const n = r.total;
     const forms = [String(n), n.toLocaleString('en-US'), `${Math.round(n / 1000)}k`, `${(n / 1000).toFixed(1)}k`, `${Math.round(n / 1000)}K`, `${(n / 1000).toFixed(1)}K`];
     const whole = forms.map((f) => new RegExp(`(^|[^\\d.,:/-])${f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\d]|[.,:/-]\\d)`));
@@ -351,6 +358,8 @@ for (const n of MAP_SIZES) {
     await wrap.locator('canvas#cv').scrollIntoViewIfNeeded();
     const box = (await wrap.locator('canvas#cv').boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    // the wheel zooms the map once the person is in it (cold test 8 B1)
+    await wrap.locator('canvas#cv').focus();
     for (let i = 0; i < 24; i++) {
       await page.mouse.wheel(0, -120);
       await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));

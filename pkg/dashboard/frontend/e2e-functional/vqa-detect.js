@@ -1,8 +1,15 @@
 // In-page visual QA detectors. Returns [{cat, el, msg}].
+// the refusal catalog's codes (raw-code); raw-code.mjs fails when they drift from docs/refusal-reference.md
+window.__vqaCodes = new Set('AcceptNothingProposed ActorMismatch AdapterCoreUnmapped AdapterFieldTargetInvalid AdapterInterfaceMismatch AdapterKeyConflict AdapterNotConformant AdapterOutputMissing AdapterOutputUndeclared AdoptionDeclarationInvalid AdoptionSourceMismatch AdoptionTargetAmbiguous AgentsMayNotApprove AlreadyDeclared AlreadyShipped AmbiguousStage ApplierConflict ApplierOutsideStageNamespace ApplierOverlap ApplierUnknown ApproveFromCLI ApproverMismatch ApproverUnverified ArgumentInvalid ArtifactRepositoryShared AskedAgain AttachmentNotAccepted AuthTimeUnavailable BackupNotAllowed BaselineNeedsMigration BearerRefused BindingNeedsPerson BlockCycle BlockInUse BlockPublisherNotTrusted BlockRefNotPinned BlockSignatureUnverified BreakGlassCredentialRefused BreakNotAnnounced BuildOutputNotIgnored BuilderMissing BundleRepoMismatch CallFailed CannotUpdateWorkload CatalogInUse CauseUnconfirmed CheckoutNotClean ClaimRepositoryInferred ClassNotOffered ClusterInterfaceMissing ClusterKeyMismatch ClusterNeedsStage ClusterNotReviewable ClusterRefused ClusterReviewFailed ClusterUnknown ClusterUnreachable ConnectionContainerAmbiguous ConnectionContainersUnread ConnectionEnvInvalid ConnectionOutputsUndeclared ConsumerPolicyFailed ContractInvalid ControllerOutOfBounds CursorExpired CursorInvalid DecisionsNotServed DeclarationReplayed DefaultOutOfRange DeliveryNotEnabled DeliveryNotInstalled DependencyRangeBroken DestructiveNeedsPerson DigestRequired DraftNotFound DraftNotOffered EgressUnenforceable EnvironmentDeleteNeedsPerson EnvironmentInUse EnvironmentNeedsPlatform EnvironmentNotDeclared EnvironmentSelfUpstream ErrorBudgetLow ErrorBudgetUnknown EvidenceUnsigned ExceptionNotFound ExecuteNeedsStdio ExportClusterUnreachable ExportNeedsPerson ExtensionOwnerMismatch ExtensionRequired ExtensionShadowsCore ExternalMismatch ExternalUnknown FailedDigest FederationCycle FederationDepthExceeded FeedbackRateLimited FieldNotAcceptable FluxSignatureUnsupported ForeignWriter FreshLoginRequired GateAlreadyOnStep GateFailed GateNotReachable GateRemoved GatewayCertMissing GatewayHasNoBaseDomain GatewayNotRunning GatewayUnknown GitHostUnknown GitTokenMissing GoldenPathInUse GoldenPathNotDeclared GoldenPathRefNotPinned GoldenPathUnknown GuaranteeUnmet HandoffOutOfScope HandoffRepositoryNotAllowed HostNeedsDnsRecord HostNotAllowed IdentityProviderNotAllowed IdentityRequired IndexMissing InstallerAccountRefused IntentRequired InterfaceInvalid InterfaceNotServed InterfaceTaxonomyUnknown InterfaceUnavailable InvalidDigest InvalidRecord IssuerNotAccepted IssuerNotAllowed LadderCycle LadderInUse LadderNotLinear LevelMoved LifecycleInvalid LifecycleNotFound LifecycleUnresolved LiveTestNeedsLocalCredentials LocalReference LockMismatch LoginNotConfigured LoginRequired ManifestRefused MemberNotPlaced MemberRecorderUnknown MemberRequestNeedsPerson MemberTakesNoRequests NameInvalid NameTaken NamespaceNotOwned NeedsApproval NoApprovalRights NoBackup NoEgressTarget NoMembers NoObservedDigest NoOwnerTeam NoPortForPolicy NoPrincipal NoPublisher NoRegistry NoSignedBundle NoStage NoUpstreamRecords NotADecision NotAMember NotAPerson NotAllowed NotAllowedHere NotForThisCluster NotFound NotHeld NotPermitted NotPublished NotYourTeam NothingToChange ObjectNotLabeled OfferingAcceptanceUnknown OfferingInUse OfferingInvalid OfferingMismatch OfferingNotAccepted OfferingRefNotPinned OfferingSchemaOpen OfferingSourceInvalid OfferingSourceUnverified OfferingWithoutProducer OperationInvalid OriginUpgradeConflict OtherEnvironmentValues OtherIntent OutOfScope OutsideAllowlist OverlayWidens OverrideFromCLI OwnChange OwnerRequired ParameterNotBelow ParameterNotDeclared ParameterOutOfRange ParameterPrivileged ParameterRequired ParameterSensitive PermissionCheckFailed PersonSigningUnavailable PlacementUnknown PlanStale PlannedOnCheckout PointerBusy PointerGuarded PointerMoved PolicyUnknown PostQuantumSignatureRequired ProducerNeedsPerson ProducerNotFound ProducerNotInstalled ProducerResourceNotAllowed ProducerVersionMissing PromotionOwned ProviderCannotSatisfy ProviderConfigMissing ProvisionFromMoved ProvisionNotRunning ProvisionTooLarge PublicGatewayWithoutTLS PublicRouteWithoutTLS PublishSectionMissing PullRequestFailed PullRequestNeedsLocalToken RangeNotProposed RangePolicyFailed RawInfraInArtifact ReadOnlyProfile ReasonRequired RecordsUnreadable Refused RegistryUnreadable RemoteClusterReadOnly RenderDiffers ReplicasNeedPersistence RepositoryOutsideRegistry RepositoryUnconfirmed RepositoryUnknown RequestExpired RestoreNotAllowed ReviewFailed RevisionMissing RoutePortNotAnInterface RouteServesNoEnvironment SBOMNotProduced SandboxInProduction ScanTooOld SchemaTooLarge SecretInBlock SelfPrincipal ServiceExists SettingNeedsPerson SignInLinkNeedsDashboardToken SignInLinkReadsFleet SignerNotAllowed SignerUnavailable SignerUnverified SigningNeedsTransparencyLog SlotRequired SlotTypeMismatch SourceNotAllowedByProject SourceNotMediated SourceOwnedByParent SourceURLHasCredentials StageFrozen StageOrMembers StaticCredentialsRefused StorageLocationNotAllowed TargetNotAllowed TemplateCatalogUnavailable TemplateCatalogUnset TemplateFileSensitive TemplateNotFound TemplateSourceUnverified TierNotTunable TokenAudienceRequired TooLate ToolNotGranted UIExposedWithoutLogin UnboundRollback UnknownType UnknownVersion Unplannable VersionBumpRequired VersionConflict VersionInUse VersionOutOfRange VersionRequired VulnerabilityBlocksPromotion VulnerabilityUnknown WaveFailed WavePending WavesUnknown WorkloadAmbiguous WorkloadNeedsTls WorkloadNotFound WouldDenyObservedFlow WrapValuesUnobservable WrapWouldChangeWorkload WrittenByPacto WrittenOutsideBlock WrongFacet ConnectionNowPart HostsDisagree OfferingClaimsDirectly UseNotAllowed'.split(' '));
 window.__vqa = function () {
   const F = []; const seenKey = new Set();
   const REP = []; window.__vqaReports = REP; // report-only categories (*-report) never fail a check; vqa.mjs lists them
-  const add = (cat, el, msg) => { const d = desc(el); const k = cat + '|' + d + '|' + msg.replace(/\d+/g, '#'); if (seenKey.has(k)) return; seenKey.add(k); (/-report$/.test(cat) ? REP : F).push({ cat, el: d, msg }); };
+  // a pending category (window.__vqaPending) reports in every job and fails only in the jobs that own it; the preview-1
+  // fix batch emptied the default, so raw-code, dead-end and the layout rules fail in every job
+  // raw-id and code-btn (unified audit round 1) fail in every job: lane 3 cleared their last hits (the Settings version
+  // chip, Build > Registry's signers, the drill's code row, a producer's declaration on Sources)
+  const PEND = new Set(window.__vqaPending ?? []);
+  const add = (cat, el, msg) => { const d = desc(el); const k = cat + '|' + d + '|' + msg.replace(/\d+/g, '#'); if (seenKey.has(k)) return; seenKey.add(k); (/-report$/.test(cat) || PEND.has(cat) ? REP : F).push({ cat, el: d, msg }); };
   const desc = (el) => { if (!el || el.nodeType !== 1) return '?'; const c = (typeof el.className === 'string' ? el.className : el.getAttribute('class') || '').trim().split(/\s+/).filter(Boolean).slice(0, 3).join('.'); let host = el.parentElement; let hp = ''; for (let i = 0; host && i < 3; i++, host = host.parentElement) { const hc = (typeof host.className === 'string' ? host.className : host.getAttribute('class') || '').trim().split(/\s+/)[0]; if (host.id || hc) { hp = (host.id ? '#' + host.id : '.' + hc) + ' > '; break; } } const t = (el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40); return `${hp}${el.tagName.toLowerCase()}${el.id ? '#' + el.id : ''}${c ? '.' + c : ''} "${t}"`; };
   const de = document.documentElement; const vw = de.clientWidth;
   if (de.scrollWidth > vw + 1) add('hscroll', de, `page scrollWidth ${de.scrollWidth} > ${vw}`);
@@ -16,11 +23,12 @@ window.__vqa = function () {
     const ws = kids.map((k) => k.getBoundingClientRect().width).sort((a, b) => a - b); const med = ws[Math.floor(ws.length / 2)];
     for (const k of kids) { const w = k.getBoundingClientRect().width; if (w > med * 2.5 && w - med > 80) add('stretched-group', k, `control ${Math.round(w)}px wide next to siblings of ${Math.round(med)}px`); }
   }
-  // sibling-button-mismatch: within one action group, every non-primary button shares border, radius, height and font size;
+  // sibling-button-mismatch: within one action group, every non-primary button shares border, radius, height and font size
+  // (a destructive confirm, .danger, is the group's emphasised action as .primary is);
   // a text-looking button beside bordered ones fails (a real link styled as a link is fine). A menu's list (.ovm-l) is a
   // column of borderless items that wrap to their text, not a row of actions.
   { const groups = new Set(); for (const bt of document.querySelectorAll('button, a.btn, summary.btn')) { if (!bt.checkVisibility() || bt.closest('[data-vqa-overlay], .dd-lb, .lbx-pop, [role=menu], .ovm-l, [role=listbox], svg, .mt-map, .tabs, .seg, .pager')) continue; const holder = bt.parentElement?.classList.contains('ap') ? bt.parentElement.parentElement : bt.parentElement; if (holder) groups.add(holder); }
-    for (const g of groups) { const items = [...g.children].map((c) => (c.classList.contains('ap') ? c.querySelector(':scope > button') : c)).filter((c) => c && c.checkVisibility() && (c.matches('button, a.btn, summary.btn')) && !c.matches('.primary, .linkb, .icon-btn, .apv, [role=tab], [role=option], .chip, .tk, .lm-g, .mt-gate, .ch-blk, .ch-ref, .src-c, .src-n, .sm-core'));
+    for (const g of groups) { const items = [...g.children].map((c) => (c.classList.contains('ap') ? c.querySelector(':scope > button') : c)).filter((c) => c && c.checkVisibility() && (c.matches('button, a.btn, summary.btn')) && !c.matches('.primary, .danger, .linkb, .icon-btn, .apv, [role=tab], [role=option], .chip, .tk, .lm-g, .mt-gate, .ch-blk, .ch-ref, .src-c, .src-n, .sm-core'));
       if (items.length < 2) continue;
       // a joined control (buttons touching, with dividers and outer-only radius) only has to match height and font size; a selected toggle may change its border colour
       const RS = items.map((el) => el.getBoundingClientRect()); const joined = RS.every((r, i) => !i || Math.min(Math.abs(r.left - RS[i - 1].right), Math.abs(r.top - RS[i - 1].bottom)) <= 1);
@@ -96,7 +104,7 @@ window.__vqa = function () {
     }
   }
   // 2) overlaps between atoms of different elements (same layer)
-  const layer = (el) => { for (let a = el; a && a !== document.body; a = a.parentElement) { const p = cs(a).position; if (p === 'fixed' || p === 'sticky' || (p === 'absolute' && a.parentElement?.matches('details[open]'))) return a; } return document.body; }; // an open disclosure's absolute panel is a popover: its own layer, over what it opens on
+  const layer = (el) => { for (let a = el; a && a !== document.body; a = a.parentElement) { const p = cs(a).position; if (p === 'fixed' || p === 'sticky' || (p === 'absolute' && (a.parentElement?.matches('details[open]') || a.matches('[role=tooltip]')))) return a; } return document.body; }; // an open disclosure's absolute panel, or a shown tooltip, is a popover: its own layer, over what it opens on
   const G = 64, grid = new Map();
   atoms.forEach((a, i) => { a.i = i; a.L = layer(a.el); for (let gx = Math.floor(a.r.left / G); gx <= Math.floor(a.r.right / G); gx++) for (let gy = Math.floor(a.r.top / G); gy <= Math.floor(a.r.bottom / G); gy++) { const k = gx + ',' + gy; (grid.get(k) || grid.set(k, []).get(k)).push(a); } });
   const done = new Set();
@@ -165,7 +173,7 @@ window.__vqa = function () {
     const kids = [...par.children].filter((k) => vis(k) && !/absolute|fixed/.test(cs(k).position)); if (kids.length < 2) continue;
     const ps = cs(par); const flexRow = /flex/.test(ps.display) && !/column/.test(ps.flexDirection);
     // buttons in one row with different heights
-    const btns = kids.map((k) => (k.matches('details') && k.querySelector(':scope > summary.btn')) || k).filter((k) => k.matches('button, a.btn, .btn, select, input:not([type=checkbox]):not([type=radio])'));
+    const btns = kids.map((k) => (k.matches('.ovm') && k.querySelector(':scope > button')) || k).filter((k) => k.matches('button, a.btn, .btn, select, input:not([type=checkbox]):not([type=radio])'));
     if (btns.length > 1) { const rows = new Map(); for (const k of btns) { const r = k.getBoundingClientRect(); const key = Math.round((r.top + r.height / 2) / 8); (rows.get(key) || rows.set(key, []).get(key)).push([k, r]); } for (const row of rows.values()) if (row.length > 1) { const hs = row.map((x) => x[1].height); const d = Math.max(...hs) - Math.min(...hs); if (d > 1 && d <= 8) add('btn-height', par, `buttons in a row differ by ${d.toFixed(1)}px (${hs.map((h) => h.toFixed(0)).join('/')})`); if (d <= 1 && flexRow) { const ms = row.map((x) => labelBox(x[0])).filter(Boolean).map((q) => (q.t + q.b) / 2); const m = ms.length > 1 ? Math.max(...ms) - Math.min(...ms) : 0; if (m > 1) add('btn-baseline', par, `button labels in a row sit ${m.toFixed(1)}px apart`); } } }
     // same-class siblings: top misaligned in a row, left misaligned in a column
     const byCls = new Map(); for (const k of kids) { const c = typeof k.className === 'string' ? k.className.trim() : ''; if (!c) continue; const key = k.tagName + '.' + c.split(/\s+/)[0]; (byCls.get(key) || byCls.set(key, []).get(key)).push(k); }
@@ -268,12 +276,13 @@ window.__vqa = function () {
       const row = el.closest('li'); const rt = row?.querySelector('a, .t1')?.textContent.replace(/\s+/g, ' ').trim() || ''; if (row && /^(confirm|ok|okay|yes|continue|proceed)$/i.test(t) && new RegExp('^\\W*' + t + ' \\S+ \\S+', 'i').test(rt)) continue;
       add('vague-button-label', el, `button says only "${t}"; name what it does (e.g. "Use postgresql", "Create the offering")`); } }
   // jargon-outside-advanced: platform jargon in the create flow and the offering/claim pages only inside an Advanced disclosure or
-  // with an inline explanation (.term, abbr[title], dfn, a glossary link); on other pages report-only
+  // with an inline explanation (.term, abbr[title], dfn, a glossary link); on other pages report-only. Text a block's owner
+  // wrote (its summary, [data-owner-text]) is the owner's words, never product copy
   { const JARGON = /(?<![\w.-])(Compositions?|XRDs?|providers?|functions?|schemas?|digests?|claims?|render(?:s|ed|ing)?|tiers?|bindings?)(?![\w-])/i; // a word, not part of a name like invoices-claim
-    const strict = /^#\/(build\/new|offerings\/[^/?]+(\/create)?|golden-paths\/[^/?]+\/create)/.test(location.hash); const seenJ = new Set();
+    const strict = /^#\/(build\/new|offerings\/[^/?]+(\/create)?)/.test(location.hash); const seenJ = new Set();
     for (const root of scope) { const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (JARGON.test(n.data) ? 1 : 2) });
       for (let n; (n = tw.nextNode());) { const pe = n.parentElement; if (!pe || pe.closest('script, style, pre, code, kbd, textarea, input, select, option, .code, [data-vqa-overlay], [hidden], .visually-hidden, #dlg-root .codeview, .cv-hl, .yk, [aria-hidden=true]') || !pe.checkVisibility()) continue;
-        if (pe.closest('.term, abbr[title], dfn, [title], a[href*="glossary"], [data-gloss]')) continue;
+        if (pe.closest('.term, abbr[title], dfn, [title], a[href*="glossary"], [data-gloss], [data-owner-text]')) continue;
         const det = pe.closest('details'); if (det && /advanced/i.test(det.querySelector(':scope > summary')?.textContent || '')) continue;
         const nx = pe.nextElementSibling; if (nx && nx.matches('.term, abbr[title], dfn, a[href*="glossary"], [data-gloss]')) continue;
         const m = n.data.match(JARGON)[0]; const k = m.toLowerCase().replace(/s$/, '') + '|' + (pe.closest('section, .card, .cf, main')?.className || ''); if (seenJ.has(k)) continue; seenJ.add(k);
@@ -300,6 +309,22 @@ window.__vqa = function () {
   for (const root of scope) for (const el of root.querySelectorAll('button, a[href], [role=button], [role=tab], [role=menuitem], [role=option], summary')) { if (!el.checkVisibility() || el.closest('[aria-hidden=true], [data-vqa-overlay]')) continue;
     const lb = el.getAttribute('aria-labelledby'); const named = (el.textContent || '').trim() || (el.getAttribute('aria-label') || '').trim() || (el.getAttribute('title') || '').trim() || (lb && lb.split(/\s+/).some((id) => document.getElementById(id)?.textContent.trim())) || [...el.querySelectorAll('img[alt], svg title, svg[aria-label]')].some((x) => (x.getAttribute('alt') || x.getAttribute('aria-label') || x.textContent).trim());
     if (!named) add('no-name', el, 'icon-only control without an accessible name'); }
+  // aria-ref (unified audit round 1, U05 and U46): aria-describedby and aria-labelledby name only ids on the page, and an open
+  // menu button (aria-haspopup=menu, aria-expanded=true) controls a role=menu whose actions are menuitems
+  for (const root of scope) { for (const el of root.querySelectorAll('[aria-describedby], [aria-labelledby]')) { if (!el.checkVisibility() || el.closest('[aria-hidden=true], [data-vqa-overlay]')) continue;
+      for (const a of ['aria-describedby', 'aria-labelledby']) for (const id of (el.getAttribute(a) || '').split(/\s+/).filter(Boolean)) if (!document.getElementById(id)) add('aria-ref', el, `${a} names #${id}, which is not on the page`); }
+    for (const b of root.querySelectorAll('[aria-haspopup=menu][aria-expanded=true]')) { const l = document.getElementById(b.getAttribute('aria-controls') || '') || b.nextElementSibling;
+      if (!l || l.getAttribute('role') !== 'menu') add('aria-ref', b, 'an open menu button controls no role=menu');
+      else if ([...l.querySelectorAll('button, a[href]')].some((x) => x.checkVisibility() && x.getAttribute('role') !== 'menuitem')) add('aria-ref', b, 'an open menu holds an action that is no menuitem'); } }
+  // code-btn (unified audit round 1, U35, RC31): a page that shows generated declarations (a YAML fold or a Code view on the
+  // page itself, not in a dialog) carries the Code button in its page header, as every other such page does
+  { const v = document.querySelector('main .view.on') || document.querySelector('#app');
+    const yaml = v && [...v.querySelectorAll('details > summary, pre.code, [data-cf-yaml]')].find((x) => !x.closest('[role=dialog], .drawer, #dlg-root') && (x.tagName !== 'SUMMARY' || /\bYAML\b/.test(x.textContent || '')));
+    if (yaml && !v.querySelector('.ph .code-btn, .ph-actions .code-btn')) add('code-btn', yaml, 'the page shows generated declarations but its header has no Code button'); }
+  // state-mix (U47, RC41): a control that is the current choice never draws as disabled (greyed): selected and disabled
+  // are distinct states
+  for (const root of scope) for (const el of root.querySelectorAll('button:is([aria-pressed=true],[aria-checked=true],[aria-current]):not([aria-current=false])')) { if (!el.checkVisibility()) continue;
+    if (parseFloat(getComputedStyle(el).opacity) < 0.9) add('state-mix', el, 'the current choice draws greyed like a disabled control'); }
   // empty-error: an empty state never reads or looks like an error, and an error ([role=alert]) never reads like an empty list
   for (const root of scope) { for (const el of root.querySelectorAll('.empty, [class*="-empty"], [class*="empty-"]')) { if (!el.checkVisibility()) continue; const t = (el.innerText || '').trim();
       if (el.closest('[role=alert]') || /\b(failed|error|couldn.t|could not|unreachable|denied)\b/i.test(t)) add('empty-error', el, `empty state reads like an error: "${t.slice(0, 60)}"`); }
@@ -360,7 +385,156 @@ window.__vqa = function () {
     for (let t = tw.nextNode(); t; t = tw.nextNode()) if (/^\s*\+?\d[\d,]*\s*$/.test(t.textContent || '') && t.parentElement && vis(t.parentElement) && !t.parentElement.closest('a, button, [data-nofilter], [aria-hidden=true]')) add('figure-number', t.parentElement, 'a figure number is neither a link nor data-nofilter'); }
   // shell-reach: the sidebar runs to the window bottom; on a phone, the open navigation drawer does.
   { const side = document.getElementById('side'); if (side && vis(side)) { const r = side.getBoundingClientRect(); if (r.height > 0 && r.top < innerHeight && r.bottom < innerHeight - 2) add('shell-reach', side, `the sidebar ends at ${Math.round(r.bottom)}px, short of the window bottom (${innerHeight}px)`); } }
+  window.__vqaLayoutCats(add, vis, srOnly, desc, ['too-close', 'list-rhythm']); // below; focus-ring-overlap runs only in its own job (layout-cats.mjs): focusing every control would blur the popover or menu another job holds open
+  window.__vqaPathCats(add, vis, srOnly); // raw-code and dead-end, below
   return F;
+};
+// raw-code and dead-end (unified audit plan, amendment 2026-12-17), run by __vqa and alone by the path-coverage jobs
+// (paths-lib.mjs: window.__vqaPathCats() returns their findings without the layout detectors' cost)
+window.__vqaPathCats = function (add, vis, srOnly) {
+  const out = []; add = add || ((cat, el, msg) => out.push({ cat, el: (el.tagName || '').toLowerCase() + (el.id ? '#' + el.id : '') + (typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : ''), msg }));
+  vis = vis || ((el) => el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }));
+  srOnly = srOnly || ((el) => { for (let a = el; a && a !== document.body; a = a.parentElement) { const r = a.getBoundingClientRect(); if (r.width <= 2 && r.height <= 2) return true; } return false; });
+  // raw-code: no visible text shows a refusal code as written (the catalog's codes, window.__vqaCodes, synced from
+  // docs/refusal-reference.md, which cmd/gendocs writes from pkg/refusal; raw-code.mjs fails on drift), and inside a
+  // refusal or error no UpperCamel token stands where a person's words should be. Code views (pre, code, textarea, the
+  // Code drawer) show files, never refusals. Amendment 2026-12-17 of the unified audit plan.
+  { const CODES = window.__vqaCodes; const SKIP = 'pre, code, textarea, script, style, svg, .codeview, .cv, [data-vqa-overlay], #pacto-signin, .visually-hidden, .sr-only';
+    const ERRC = '.ferr, .err, .cf-code, .cf-block, [role=alert], .callout.err, .callout.warn, .toast.err, [aria-invalid=true] + *';
+    const CODE_RE = /\b[A-Z][A-Za-z0-9]{3,}\b/g;
+    const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n = tw.nextNode(); n; n = tw.nextNode()) { const t = n.data; if (!t || t.trim().length < 4) continue; const pe = n.parentElement; if (!pe || pe.closest(SKIP) || !vis(pe) || srOnly(pe)) continue;
+      const inErr = !!pe.closest(ERRC); const hit = new Set();
+      for (const m of t.match(CODE_RE) || []) if (CODES.has(m) && (inErr || /[a-z][A-Z]/.test(m))) hit.add(m); /* a one-word code (Refused) is a code only inside a refusal */
+      if (inErr) { const m = t.trim().match(/\b([A-Z][a-z0-9]+(?:[A-Z][a-z0-9]+)+)[.:]?$/); if (m) hit.add(m[1]); } /* an UpperCamel token followed by nothing human: the end of its text (a kind before a name is a word) */
+      for (const m of hit) add('raw-code', pe, `the reader sees the code ${m}${CODES.has(m) ? '' : ' (UpperCamel, not in the catalog)'} as written: "${(pe.closest('p, li, div, section') || pe).textContent.trim().replace(/\s+/g, ' ').slice(0, 90)}"`); } }
+  // raw-id (unified audit round 1, U24, RC22): no visible text shows a finding code (INTERFACE_PROTOCOL_MISMATCH), an
+  // identity's prefix (oidc:, agent:) or a day-2 operation's generated name (payments-restart-50-restart): each reads
+  // through the one humanizer (src/app/kit/human.ts). A name in mono (an environment variable, a key) is a value, not copy.
+  { const SKIP = 'pre, code, kbd, textarea, script, style, svg, .mono, .codeview, .cv, [data-vqa-overlay], #pacto-signin, .visually-hidden, .sr-only';
+    const RAW = [[/\b[A-Z][A-Z0-9]+(?:_[A-Z0-9]+){2,}\b/, 'a code'], [/(?:^|[\s(])(?:oidc|agent):[\w@.-]+/, "an identity's prefix"], [/\b[a-z][\w-]*-(restart|freeze|unfreeze|pause|resume|scale-override|rotate-secret)-\d+-\1\b/, "an operation's generated name"]];
+    const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n = tw.nextNode(); n; n = tw.nextNode()) { const t = n.data; if (!t || t.trim().length < 4) continue; const pe = n.parentElement; if (!pe || pe.closest(SKIP) || !vis(pe) || srOnly(pe)) continue;
+      for (const [re, what] of RAW) { const m = t.match(re); if (m) add('raw-id', pe, `the reader sees ${what} as written, ${m[0].trim()}: "${t.trim().replace(/\s+/g, ' ').slice(0, 90)}"`); } } }
+  // dead-end: a notice, empty state, callout or refusal message that says something cannot happen (no, not, none, yet,
+  // cannot, unknown, refused...) holds a link or an enabled button that moves the reader forward, inside it or in the
+  // actions row right after it. A loading line (… / aria-busy) and a success are no dead ends. Amendment 2026-12-17.
+  { const NOTE = '[role=note], [role=status], [role=alert], .empty, .cf-empty, .notice, .callout, .ferr, .cf-block, .empty-state, .none, .blocked, .why-not';
+    const NEG = /\b(cannot|can't|could not|couldn't|unable|unknown|refused|refuses|unavailable|not available|not supported|not possible|no longer|yet|nothing (to|here|matches|found)|none (found|yet)|found no|holds no|reads no|has no|knows no|is not|isn't|failed|did not answer|blocked|only on)\b/i;
+    const fwd = (r) => [...r.querySelectorAll('a[href], button, [role=button], [role=link], summary, input, select, textarea')].some((x) => vis(x) && !x.disabled && x.getAttribute('aria-disabled') !== 'true' && (x.tagName !== 'A' || !/^(#|javascript:)?$/.test(x.getAttribute('href') || '')));
+    const seen = []; for (const el of document.querySelectorAll(NOTE)) { if (!vis(el) || srOnly(el) || el.closest('[data-vqa-overlay], #pacto-signin, #toast, svg, [aria-busy=true], [hidden], [inert], [aria-hidden=true]') /* a notice under a dialog on top (inert) is not the screen the reader acts on now */ || seen.some((s) => s.contains(el))) continue;
+      const t = (el.innerText || '').trim().replace(/\s+/g, ' '); if (t.length < 8 || /…$|\.\.\.$/.test(t) || el.matches('.ok, .callout.ok, .g-ok') || !!el.querySelector('.g-ok') || /^✓/.test(t) || !NEG.test(t)) continue; seen.push(el);
+      const next = el.nextElementSibling; const prev = el.previousElementSibling; /* a field's own error: its field is the way forward */ if (el.matches('.ferr') && prev && vis(prev) && [...(prev.matches('input, select, textarea') ? [prev] : prev.querySelectorAll('input, select, textarea'))].some((x) => !x.disabled && !x.readOnly)) continue; if (fwd(el) || (next && vis(next) && next.matches('.actions, .cf-nav, .ph-act, .btns, .row-act') && fwd(next))) continue;
+      add('dead-end', el, `a notice with no way forward: "${t.slice(0, 110)}"`); } }
+  return out;
+};
+// too-close, list-rhythm and focus-ring-overlap (visual direction A, maintainer feedback 8 and 10, 2026-12-17), run by
+// __vqa and alone by layout-cats.mjs (window.__vqaLayoutCats(null, null, null, null, only) returns their findings).
+// Every gap is measured between what paints: a box with a border, background or shadow, a replaced element or a control
+// counts whole; any other box counts by its text and painted descendants (its ink), so padding is no gap.
+window.__vqaLayoutCats = function (add, vis, srOnly, desc, only) {
+  const out = []; const on = (c) => !only || only.includes(c);
+  desc = desc || ((el) => (el.tagName || '').toLowerCase() + (el.id ? '#' + el.id : '') + (typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : '') + ` "${(el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40)}"`);
+  add = add || ((cat, el, msg) => out.push({ cat, el: desc(el), msg }));
+  vis = vis || ((el) => el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }));
+  srOnly = srOnly || ((el) => { for (let a = el; a && a !== document.body; a = a.parentElement) { const r = a.getBoundingClientRect(); if (r.width <= 2 && r.height <= 2) return true; } return false; });
+  const csC = new Map(); const cs = (e) => { let s = csC.get(e); if (!s) { s = getComputedStyle(e); csC.set(e, s); } return s; };
+  const SKIP = 'svg, table, [data-vqa-overlay], #pacto-signin, [aria-hidden=true], [inert], .visually-hidden, .sr-only';
+  const REPL = /^(svg|img|canvas|video|input|select|textarea|iframe|progress|meter|button)$/;
+  const FIELD = 'input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea';
+  // a menu's rows and a listbox's options are one control's own choices, stacked edge to edge as a divided list is
+  const JOINED = '[role=tablist], [role=radiogroup], [role=group], [role=toolbar], .seg, .tabs, .btn-group, .segmented, .toggle-group, .pager, .ovm-l, [role=menu], [role=listbox]';
+  const CTL = 'a[href], button, input, select, textarea, summary, [role=button], [role=tab], [role=link], [role=option], [role=menuitem], [role=checkbox], [role=switch]';
+  const side = (s, k) => parseFloat(s['border' + k + 'Width']) > 0 && s['border' + k + 'Style'] !== 'none';
+  const painted = (e) => { const s = cs(e); return ['Top', 'Right', 'Bottom', 'Left'].some((k) => side(s, k)) || !/^(rgba\(0, 0, 0, 0\)|transparent)$/.test(s.backgroundColor) || s.boxShadow !== 'none'; };
+  const flowKids = (p) => { const k = []; for (const c of p.children) { if (!vis(c) || srOnly(c)) continue; const s = cs(c); if (s.display === 'contents') { k.push(...flowKids(c)); continue; } if (s.position === 'absolute' || s.position === 'fixed' || c.matches('script, style, template')) continue; const r = c.getBoundingClientRect(); if (r.width < 1 || r.height < 1) continue; k.push(c); } return k; };
+  const U = (u, r) => (u ? { left: Math.min(u.left, r.left), top: Math.min(u.top, r.top), right: Math.max(u.right, r.right), bottom: Math.max(u.bottom, r.bottom) } : { left: r.left, top: r.top, right: r.right, bottom: r.bottom });
+  const textRects = (n) => { const rg = document.createRange(); rg.selectNodeContents(n); return [...rg.getClientRects()].filter((r) => r.width > 0.5 && r.height > 0.5); };
+  const inkC = new Map();
+  const ink = (el) => { if (inkC.has(el)) return inkC.get(el); let u = null;
+    if (REPL.test(el.localName) || painted(el)) u = U(null, el.getBoundingClientRect());
+    else for (const n of el.childNodes) { if (n.nodeType === 3) { if (n.data.trim()) for (const r of textRects(n)) u = U(u, r); } else if (n.nodeType === 1 && vis(n) && cs(n).position !== 'fixed' && !srOnly(n)) { const r = ink(n); if (r) u = U(u, r); } }
+    if (u && cs(el).overflowX !== 'visible') { const b = el.getBoundingClientRect(); u = { left: Math.max(u.left, b.left), top: u.top, right: Math.min(u.right, b.right), bottom: u.bottom }; } /* text an ellipsis cuts ends at its box, not where the hidden text would run */
+    if (u && cs(el).overflowY !== 'visible') { const b = el.getBoundingClientRect(); u = { ...u, top: Math.max(u.top, b.top), bottom: Math.min(u.bottom, b.bottom) }; if (u.bottom <= u.top) u = null; } /* a scroll box shows its content only inside its box: what scrolls past its edge is no ink beside its neighbours */
+    inkC.set(el, u); return u; };
+  const hasText = (el) => (el.innerText || '').replace(/[^\p{L}\p{N}]/gu, '').length > 0;
+  const gapOf = (A, B) => { const dx = Math.max(B.left - A.right, A.left - B.right), dy = Math.max(B.top - A.bottom, A.top - B.bottom); return dy < -1 && dx >= -1 ? { g: dx, ax: 'x' } : dx < -1 && dy >= -1 ? { g: dy, ax: 'y' } : null; }; // side by side, or one above the other; overlaps and corners are not gaps
+  const facingBorder = (a, b, ax) => { const A = a.getBoundingClientRect(), B = b.getBoundingClientRect(); const [x, y] = ax === 'x' ? (A.left < B.left ? [a, b] : [b, a]) : (A.top < B.top ? [a, b] : [b, a]); return ax === 'x' ? side(cs(x), 'Right') || side(cs(y), 'Left') : side(cs(x), 'Bottom') || side(cs(y), 'Top'); };
+  const mode = (xs) => { const m = new Map(); for (const x of xs) m.set(x, (m.get(x) || 0) + 1); let best = null, n = 0, tie = false; for (const [k, c] of m) { if (c > n) { best = k; n = c; tie = false; } else if (c === n) tie = true; } return !tie && n >= 2 ? best : null; };
+  const LISTS = [...document.body.querySelectorAll('*')].filter((el) => !el.closest(SKIP) && (/flex|grid/.test(cs(el).display) || /^(ul|ol|menu|dl)$/.test(el.localName) || el.getAttribute('role') === 'list'));
+  const seen = new Set(); const pairKey = (a, b) => desc(a) + '|' + desc(b);
+  // an inline list: a list element, or a box of inline-block items, whose items flow inline (a sentence's links are no list)
+  const inlineList = (el) => { const K = [...el.children].filter((c) => vis(c) && cs(c).position !== 'absolute'); return K.length >= 2 && (/^(ul|ol|menu|dl)$/.test(el.localName) || el.getAttribute('role') === 'list' ? K.some((c) => /^inline/.test(cs(c).display)) : K.every((c) => /^inline-(block|flex|grid)$/.test(cs(c).display)) && ![...el.childNodes].some((n) => n.nodeType === 3 && n.data.trim())); };
+  // too-close: the items of a flex, grid or inline list keep --space-2 (8px) between them on both axes, --space-3 (12px)
+  // below a form control; a form field (label, control, help: the largest box that holds only that control) keeps 12px
+  // before the block after it. A joined control (a segmented control, a button group, tabs) and a divided list (touching rows
+  // that share a border) are exempt, a label is its control's own part, and an item without text that is no control (a sample, an icon) is its neighbour's own part (list-rhythm).
+  if (on('too-close')) {
+    for (const p of LISTS) { if (!vis(p) || srOnly(p) || p.matches(CTL + ', ' + JOINED + ', label, .chip, .badge, h1, h2, h3, h4, h5, h6, p, li, [role=listitem], [role=row], dt, dd, td, th') || !(/flex|grid/.test(cs(p).display) || inlineList(p))) continue; /* an item's own parts (a row's name and line, a value and its copy button) are one item */
+      const K = flowKids(p).slice(0, 40); if (K.length < 2 || (K.length === 2 && /^inline-(flex|grid)$/.test(cs(p).display))) continue;
+      const T = K.map((k) => k.matches(CTL) || !!k.querySelector(FIELD) || hasText(k));
+      for (let i = 0; i < K.length; i++) for (let j = i + 1; j < K.length; j++) { if (!T[i] || !T[j]) continue; const A = ink(K[i]), B = ink(K[j]); if (!A || !B) continue; const g = gapOf(A, B); if (!g) continue;
+        const up = g.ax === 'y' && B.top < A.top ? K[j] : K[i]; const need = g.ax === 'y' && (up.matches(FIELD) || up.querySelector(FIELD)) ? 12 : 8; if (g.g >= need - 0.5) continue;
+        if (Math.abs(g.g) <= 1 && facingBorder(K[i], K[j], g.ax)) continue;
+        if (g.ax === 'y' && B.top < A.top && (cs(K[i]).position === 'sticky' || cs(K[j]).position === 'sticky')) continue; /* a stuck sticky bar (a drawer's Close) sits where the scroll puts it, above content that comes before it and scrolls under it: no gap of the layout */
+        seen.add(pairKey(K[i], K[j])); add('too-close', K[i], `${Math.max(0, Math.round(g.g))}px from ${desc(K[j])} ${g.ax === 'x' ? 'beside' : 'above or below'} it in ${desc(p).split(' "')[0]} (needs ${need}px)`); } }
+    for (const c of document.querySelectorAll(FIELD)) { if (!vis(c) || srOnly(c) || c.closest(SKIP + ', ' + JOINED)) continue;
+      let f = c; while (f.parentElement && f.parentElement !== document.body && f.parentElement.querySelectorAll(FIELD).length === 1 && !f.parentElement.matches('form, dialog, [role=dialog], main, #app, section')) f = f.parentElement;
+      let nx = f.nextElementSibling; while (nx && (!vis(nx) || srOnly(nx) || /^(absolute|fixed)$/.test(cs(nx).position) || /^(inline|contents|none)$/.test(cs(nx).display))) nx = nx.nextElementSibling; if (!nx || seen.has(pairKey(f, nx))) continue;
+      const A = ink(f), B = ink(nx); if (!A || !B || B.top < A.bottom - 2 && B.left >= A.right) continue; const g = B.top - A.bottom; if (g >= 11.5 || g < -2 || A.right <= B.left || B.right <= A.left) continue;
+      add('too-close', f, `a form field sits ${Math.max(0, Math.round(g))}px above ${desc(nx)} (needs 12px after a form control)`); }
+  }
+  // list-rhythm: siblings of one list (same parent, same tag, role and classes) share their layout: in one row the same
+  // top or the same baseline (±1px), and an item made of a sample (icon, glyph, swatch, line) and a label puts them the
+  // same way round, side by side or stacked alike, at the same gap and the same vertical offset. The odd sibling fails.
+  if (on('list-rhythm')) {
+    const sig = (e) => [e.localName, e.getAttribute('role') || '', [...e.classList].filter((c) => !/^(on|off|active|sel|selected|current|cur|open|is-|has-|ok|err|warn|bad|good|unknown|g-|st-|k-)/.test(c)).sort().join('.')].join('|');
+    const sample = (it) => { if ([...it.querySelectorAll('*')].filter((e) => !e.parentElement.closest('svg')).length > 6) return null; /* a pair item: a sample and a label, not a row or a card */ for (const e of [...it.children, ...(it.firstElementChild?.children || [])]) { if (!vis(e)) continue; const r = e.getBoundingClientRect(); if (r.width < 2 || r.height < 2 || r.width > 40 || r.height > 40) continue; const t = (e.textContent || '').trim(); if (/^(svg|img|canvas|i)$/.test(e.localName) || (e.getAttribute('aria-hidden') === 'true' && t.length <= 2) || (!t && painted(e))) return e; } return null; };
+    const base = (it, not) => { const tw = document.createTreeWalker(it, NodeFilter.SHOW_TEXT); for (let n = tw.nextNode(); n; n = tw.nextNode()) { if (!n.data.trim() || (not && not.contains(n)) || !n.parentElement || !vis(n.parentElement)) continue; const r = textRects(n)[0]; if (r) return r; } return null; };
+    const label = (it, s) => { let u = null; const tw = document.createTreeWalker(it, NodeFilter.SHOW_TEXT); for (let n = tw.nextNode(); n; n = tw.nextNode()) { if (!n.data.trim() || s.contains(n) || !n.parentElement || !vis(n.parentElement) || srOnly(n.parentElement)) continue; /* a visually hidden name has no place on screen */ for (const r of textRects(n)) u = U(u, r); } return u; };
+    for (const p of LISTS) { if (!vis(p) || srOnly(p) || p.matches(CTL)) continue; const K = flowKids(p); if (K.length < 3) continue;
+      const G = new Map(); for (const k of K) { const s = sig(k); if (!G.has(s)) G.set(s, []); G.get(s).push(k); }
+      for (const g of G.values()) { if (g.length < 3) continue; const bad = new Set();
+        // the sample and label structure
+        const st = g.map((it) => { const s = sample(it); if (!s) return null; const L = label(it, s); if (!L) return null; const S = s.getBoundingClientRect(); const fl = base(it, s); const row = Math.min(S.bottom, fl ? fl.bottom : L.bottom) - Math.max(S.top, fl ? fl.top : L.top) > 0;
+          const shape = row ? (S.left < L.left ? 'the sample left of the label' : 'the sample right of the label') : (S.top < L.top ? 'the sample above the label' : 'the sample below the label');
+          const gap = Math.round(row ? (S.left < L.left ? L.left - S.right : S.left - L.right) : (S.top < L.top ? L.top - S.bottom : S.top - L.bottom)); return gap < -1 ? null : { shape, gap, off: row && fl ? Math.round((S.top + S.bottom) / 2 - (fl.top + fl.bottom) / 2) : 0 }; });
+        if (st.filter(Boolean).length >= 3) { const ms = mode(st.filter(Boolean).map((x) => x.shape));
+          const shapes = new Map(); for (const x of st) if (x) shapes.set(x.shape, (shapes.get(x.shape) || 0) + 1);
+          if (!ms && shapes.size > 1) { g.forEach((it) => bad.add(it)); add('list-rhythm', p, `its items mix ${[...shapes].map(([k, c]) => `${k} (${c})`).join(' and ')}: no one way round`); } /* an even split has no odd sibling: the list fails once */
+          if (ms) { const same = st.map((x) => x && x.shape === ms); const mg = mode(st.filter((x, i) => same[i]).map((x) => x.gap)), mo = mode(st.filter((x, i) => same[i]).map((x) => x.off));
+            g.forEach((it, i) => { const x = st[i]; if (!x) return; let why = '';
+              if (x.shape !== ms) why = `${x.shape} where its siblings put ${ms}`; else if (mg !== null && Math.abs(x.gap - mg) > 1) why = `${x.gap}px between sample and label where its siblings keep ${mg}px`; else if (mo !== null && Math.abs(x.off - mo) > 1) why = `its sample sits ${x.off - mo}px off its siblings' line`;
+              if (why) { bad.add(it); add('list-rhythm', it, `odd sibling in ${desc(p).split(' "')[0]}: ${why}`); } }); } }
+        // alignment and spacing within a row: the same top or baseline (±1px), the same gap to the next item
+        const rows = []; for (const it of g) { const r = it.getBoundingClientRect(); const row = rows.find((w) => Math.min(w.b, r.bottom) - Math.max(w.t, r.top) > Math.min(w.b - w.t, r.height) / 2); if (row) row.items.push(it); else rows.push({ t: r.top, b: r.bottom, items: [it] }); }
+        // aligned is any of: the same top, first baseline, last baseline or bottom (a row of sized marks over bottom-aligned
+        // names lines up on its names); the odd sibling is off on every one its row agrees on
+        const lastBase = (it) => { let r = null; const tw = document.createTreeWalker(it, NodeFilter.SHOW_TEXT); for (let n = tw.nextNode(); n; n = tw.nextNode()) { if (!n.data.trim() || !n.parentElement || !vis(n.parentElement)) continue; const rs = textRects(n); if (rs.length) r = rs[rs.length - 1]; } return r; };
+        for (const w of rows) { if (w.items.length < 3) continue; const I = w.items.map((it) => { const r = ink(it), b = base(it), l = lastBase(it); return { top: r ? Math.round(r.top) : null, bot: r ? Math.round(r.bottom) : null, bl: b ? Math.round(b.bottom) : null, ll: l ? Math.round(l.bottom) : null }; });
+          const M = {}; for (const k of ['top', 'bot', 'bl', 'll']) M[k] = mode(I.map((x) => x[k]));
+          w.items.forEach((it, i) => { if (bad.has(it)) return; const x = I[i]; if (M.top === null || x.top === null) return; const off = ['top', 'bot', 'bl', 'll'].every((k) => M[k] === null || x[k] === null || Math.abs(x[k] - M[k]) > 1); if (off) { bad.add(it); add('list-rhythm', it, `odd sibling in ${desc(p).split(' "')[0]}: sits ${x.top - M.top}px off its row's top, baselines and bottom`); } });
+          // the gap to the next item counts only between items next to each other: two arrows with a station or a chip between
+          // them sit as far apart as what is between them is wide
+          if (w.items.some((it, i) => i && K.indexOf(it) !== K.indexOf(w.items[i - 1]) + 1)) continue;
+          const xs = w.items.map((it) => it.getBoundingClientRect()).sort((a, b) => a.left - b.left); const gs = xs.slice(1).map((r, i) => Math.round(r.left - xs[i].right)); const mgp = mode(gs);
+          if (mgp !== null && gs.length >= 2) gs.forEach((v, i) => { const it = w.items.find((e) => e.getBoundingClientRect().left === xs[i + 1].left); if (it && !bad.has(it) && Math.abs(v - mgp) > 1) { bad.add(it); add('list-rhythm', it, `odd sibling in ${desc(p).split(' "')[0]}: ${v}px from the item before it where its row keeps ${mgp}px`); } }); } } }
+  }
+  // focus-ring-overlap: focus each control in turn (no scroll); its outline box (outline-width + outline-offset around
+  // its border box) never intersects a neighbouring block (the siblings of the control and of its three nearest
+  // ancestors, by what they paint); a control touching it (a joined control) is exempt. Focus goes
+  // back where it was.
+  if (on('focus-ring-overlap')) { const prev = document.activeElement; let n = 0;
+    for (const el of document.querySelectorAll(CTL + ', [tabindex]:not([tabindex="-1"])')) { if (n >= 400) break; if (!vis(el) || srOnly(el) || el.disabled || el.closest(SKIP.replace('svg, ', '') + ', [data-vqa-overlay]')) continue; n++;
+      el.focus({ preventScroll: true }); if (document.activeElement !== el) continue; const s = getComputedStyle(el); const ow = s.outlineStyle === 'none' ? 0 : parseFloat(s.outlineWidth) || 0; const ext = ow + (ow ? parseFloat(s.outlineOffset) || 0 : 0); if (ext <= 0.5) continue;
+      const r = el.getBoundingClientRect(); const R = { left: r.left - ext, top: r.top - ext, right: r.right + ext, bottom: r.bottom + ext };
+      let hit = null; for (let a = el, k = 0; a && a.parentElement && k < 4 && !hit; a = a.parentElement, k++) { for (const sb of a.parentElement.children) { if (sb === a || sb.contains(el) || !vis(sb) || srOnly(sb) || /^(inline|contents|none)$/.test(cs(sb).display) || /^(absolute|fixed)$/.test(cs(sb).position)) continue; const B = ink(sb); if (!B) continue;
+        const ix = Math.min(R.right, B.right) - Math.max(R.left, B.left), iy = Math.min(R.bottom, B.bottom) - Math.max(R.top, B.top); const own = Math.min(r.right, B.right) - Math.max(r.left, B.left) > 0.5 && Math.min(r.bottom, B.bottom) - Math.max(r.top, B.top) > 0.5;
+        const sr = sb.getBoundingClientRect(); const joined = sb.matches(CTL) && Math.max(sr.left - r.right, r.left - sr.right, sr.top - r.bottom, r.top - sr.bottom) <= 1; /* a joined control: its touching neighbour shares the ring's edge */
+        if (ix > 0.5 && iy > 0.5 && !own && !joined) { hit = sb; break; } } }
+      if (hit) add('focus-ring-overlap', el, `its focus ring (${ow}px + ${ext - ow}px offset) runs over ${desc(hit)}`); }
+    if (document.activeElement !== prev) { document.activeElement?.blur?.(); if (prev && prev !== document.body) prev.focus?.({ preventScroll: true }); } }
+  return out;
 };
 // worst-case values injected into the rendered DOM
 window.__vqaLong = function () { window.__vqaLongOn = true;
@@ -391,11 +565,13 @@ window.__opened = function () {
   return { name, heading: `${h.tagName.toLowerCase()} "${(h.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40)}"`, top: Math.round(r.top), bottom: Math.round(r.bottom), tb: Math.round(tb), vh: innerHeight, inView: r.bottom > tb + 4 && r.top < innerHeight - 4, focusIn: !!a && a !== document.body && (c.contains(a) || h.contains(a)), focusOnHeading: !!a && (a === h || h.contains(a)), y: Math.round(scrollY) };
 };
 // settle: resolve once the DOM has been quiet for `quiet` ms (or after `max` ms), then two frames. Replaces fixed sleeps.
-// the dashboard boots its data before it draws (the demo's engine can take seconds under load): settling starts once the
-// page has a heading, so DOM quiet before the first paint never counts as settled
-window.__settle = function (quiet = 120, max = 1500) { if (document.querySelector('h1')) return settleNow(quiet, max);
-  return new Promise((res) => { const go = () => { mo.disconnect(); clearTimeout(cap); settleNow(quiet, max).then(res); };
-    const mo = new MutationObserver(() => document.querySelector('h1') && go()); mo.observe(document.documentElement, { subtree: true, childList: true }); const cap = setTimeout(go, 20000); }); };
+// the page draws its heading before the demo's engine boots (it can take seconds under load; boot.js sets __pactoServe when
+// it answers, and a live dashboard runs no boot.js): settling starts once the page has a heading and the engine answers,
+// so DOM quiet before the data never counts as settled
+function pageUp() { return !!document.querySelector('h1') && (typeof window.__pactoServe === 'function' || typeof window.__pactoReady === 'undefined'); }
+window.__settle = function (quiet = 120, max = 1500) { if (pageUp()) return settleNow(quiet, max);
+  return new Promise((res) => { const go = () => { clearInterval(poll); clearTimeout(cap); settleNow(quiet, max).then(res); };
+    const poll = setInterval(() => pageUp() && go(), 100); const cap = setTimeout(go, 20000); }); };
 function settleNow(quiet, max) { return new Promise((res) => { let t, done = false; const fin = (force) => { if (done) return; if (force !== true && (document.querySelector('[aria-busy=true]') || document.fonts?.status === 'loading')) { t = setTimeout(fin, quiet); return; } /* the real build's page region is busy while its data reads: quiet then means waiting, not settled */ done = true; mo.disconnect(); clearTimeout(t); clearTimeout(cap); requestAnimationFrame(() => requestAnimationFrame(() => res(true))); };
   const mo = new MutationObserver(() => { clearTimeout(t); t = setTimeout(fin, quiet); }); mo.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true }); t = setTimeout(fin, quiet);
   /* max caps a page that keeps drawing; a part still reading (aria-busy) or a face still loading is waited for up to 15s: a slow runner reads late, and a face that swaps in moves the page */
@@ -412,3 +588,24 @@ window.__actions = function (scope = [document.body]) { const out = []; const IG
     const href = el.getAttribute('href'); const target = el.classList.contains('apb') ? '' : [href && href !== '#' ? 'href=' + href : '', data].filter(Boolean).join(' ');
     out.push({ el, label, target, key: el.classList.contains('apb') ? 'agent-prompt' : el.matches('[data-code], .code-btn') ? 'code' : target, list: !!el.closest('li, tr, dd, .cf-card, .card li') || [...el.parentElement.children].filter((x) => x.tagName === el.tagName && x.className === el.className).length >= 3 }); /* an item of a repeated list (chips, rows) */ }
   return out; };
+
+// duplicate-control (maintainer, 2026-12-20: the Audit log showed Ask an agent twice): one screen (the page, or the dialog
+// on top) never draws two visible controls with the same accessible name and the same action. The action is what the
+// control does, not which row it acts on: a link's target, else a button's popup and the names of its data-* attributes
+// (their values name the object). Controls repeated once per row of a list (li, tr, a row or a card) act on their own row
+// and are left out.
+window.__vqaDupCtl = function () {
+  const vis = (x) => x.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) && x.getBoundingClientRect().width > 0 && !x.closest('[aria-hidden=true], [inert], .visually-hidden, .sr-only');
+  const dlgs = [...document.querySelectorAll('#dlg-root [role=dialog], #dlg-root .dlg, dialog[open]')].filter(vis);
+  const root = dlgs.pop() || document.querySelector('main') || document.body;
+  const name = (x) => (x.getAttribute('aria-label') || x.textContent || x.getAttribute('title') || '').trim().replace(/\s+/g, ' ');
+  const act = (x) => x.tagName === 'A' ? 'href=' + (x.getAttribute('href') || '') : ['popup=' + (x.getAttribute('aria-haspopup') || ''), ...[...x.attributes].filter((a) => a.name.startsWith('data-') && !/^data-(v|vqa|tip|sweep|svelte)/.test(a.name)).map((a) => (a.name === 'data-ap-prev' ? a.name : a.name + '=' + a.value)).sort()].join(' '); /* data-ap-prev is one prompt button's instance id, not what it does */
+  const seen = new Map(); const out = [];
+  for (const x of root.querySelectorAll('a[href], button, [role=button], [role=link]')) {
+    if (!vis(x) || x.closest('li, tr, [role=row], [role=listitem], .card, .dcard, svg, canvas')) continue;
+    const n = name(x); if (!n) continue;
+    const k = n + ' | ' + act(x); if (seen.has(k)) { if (seen.get(k) !== true) { out.push({ cat: 'duplicate-control', el: x.tagName.toLowerCase(), msg: `two controls named "${n.slice(0, 60)}" do the same thing (${act(x).slice(0, 80)})` }); seen.set(k, true); } continue; }
+    seen.set(k, x);
+  }
+  return out;
+};

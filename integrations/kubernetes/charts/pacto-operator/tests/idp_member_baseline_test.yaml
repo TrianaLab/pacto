@@ -48,6 +48,27 @@ tests:
           path: spec.template.spec.containers[0].args
           content: --hub-member-evidence-trust-secret=member-evidence-trust
 
+  - it: the hub's Evidence Server URL and the Secret of its adapter's trust reach the operator together
+    template: templates/deployment.yaml
+    set:
+      hub.evidenceURL: http://10.96.0.10:8686
+      hub.evidenceTrustSecret: hub-evidence-trust
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --hub-evidence-url=http://10.96.0.10:8686
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --hub-evidence-trust-secret=hub-evidence-trust
+
+  - it: the hub's Evidence Server URL without the Secret of its adapter's trust fails
+    template: templates/deployment.yaml
+    set:
+      hub.evidenceURL: http://10.96.0.10:8686
+    asserts:
+      - failedTemplate:
+          errorPattern: hub.evidenceURL needs hub.evidenceTrustSecret
+
   - it: the operator may read the member recorder's key Secret by name in pacto-environments, and no other
     template: templates/role.yaml
     set:
@@ -73,7 +94,7 @@ tests:
     asserts:
       - notMatchRegex:
           path: spec.template.spec.containers[0].args[*]
-          pattern: ^--hub-member-(recorder-key|evidence-trust)-secret=
+          pattern: ^--hub-(member-recorder-key|member-evidence-trust|evidence-trust)-secret=|^--hub-evidence-url=
 
   - it: with no publicURL the first dashboard Ingress host is the hub's URL
     template: templates/deployment.yaml

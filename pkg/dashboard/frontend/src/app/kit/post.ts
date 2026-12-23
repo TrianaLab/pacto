@@ -2,11 +2,8 @@
 // Truncated text gets its full text as a title, every <select> and <input list> gets the themed popup, rows that scroll
 // sideways fade at the cut edge, every problem mark becomes a way in, and actions the page did not wire get an Agent
 // prompt. installPost runs them whenever the page's DOM changes, so a component needs to do nothing for them.
-import { mount } from 'svelte';
-import AgentPrompt from '../AgentPrompt.svelte';
 import { curSel } from './selection.ts';
 import { withQ, pathOf } from './kit.ts';
-import { btnSpec, emptySpec, writeSpec, promptOf, WRITE_SEL, type Spec } from './prompts.ts';
 
 // Any text the CSS cuts with an ellipsis gets its full text as a title, at whatever width it renders (one rule for every list, card and table)
 let ELLIPSIS_SEL: string | null = null;
@@ -36,6 +33,7 @@ const option = (id: string, i: number, text: string, selected: boolean, disabled
 };
 
 // One themed dropdown for every <select>: the native select stays in the DOM as the value holder (its input/change events still fire),
+// an option's data-more (an adapter's catalog summary, cold test 12 M14) shows under its name in the list,
 // and a select-only combobox with a listbox popup replaces its OS popup (APG select-only combobox pattern).
 export function enhanceSelects(root: ParentNode = document) {
   for (const sel of root.querySelectorAll<HTMLSelectElement>('select:not([data-dd])')) {
@@ -48,20 +46,30 @@ export function enhanceSelects(root: ParentNode = document) {
     const cb = wrap.firstElementChild as HTMLElement, lb = wrap.lastElementChild as HTMLElement; (sel.closest('main') ?? document.body).appendChild(lb); // the popup lives on its own layer at the end of the page (fixed), not inside the card it serves; in the page's main landmark when the field is, so its options are never content outside every landmark
     const lby = sel.getAttribute('aria-labelledby');
     if (lby) { cb.setAttribute('aria-labelledby', lby); lb.setAttribute('aria-labelledby', lby); } else { cb.setAttribute('aria-label', name || 'Choose'); lb.setAttribute('aria-label', name || 'Choose'); }
-    if (sel.matches(':disabled')) cb.setAttribute('aria-disabled', 'true'); // also inside a disabled fieldset
     sel.after(wrap); sel.classList.add('dd-native'); sel.tabIndex = -1; sel.setAttribute('aria-hidden', 'true');
     let act = -1, typed = '', typedT: ReturnType<typeof setTimeout> | undefined;
     const opts = () => [...sel.options];
-    const sync = () => { cb.querySelector('.dd-v')!.textContent = sel.options[sel.selectedIndex]?.text || ''; const inv = sel.getAttribute('aria-invalid'); if (inv) cb.setAttribute('aria-invalid', inv); else cb.removeAttribute('aria-invalid'); };
-    const vd = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!;
-    Object.defineProperty(sel, 'value', { configurable: true, get() { return vd.get!.call(this); }, set(v) { vd.set!.call(this, v); sync(); } });
+    // cold test 12 B2: the trigger renders from the selected option, always: a value set in code, options the page replaces
+    // (a list that finishes loading), an option it selects, a field it disables or marks invalid. Nothing else keeps a label.
+    const sync = () => { cb.querySelector('.dd-v')!.textContent = sel.options[sel.selectedIndex]?.text || ''; const inv = sel.getAttribute('aria-invalid'); if (inv) cb.setAttribute('aria-invalid', inv); else cb.removeAttribute('aria-invalid'); if (sel.matches(':disabled')) cb.setAttribute('aria-disabled', 'true'); else cb.removeAttribute('aria-disabled'); };
+    for (const k of ['value', 'selectedIndex'] as const) {
+      const d = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, k)!;
+      Object.defineProperty(sel, k, { configurable: true, get() { return d.get!.call(this); }, set(v) { d.set!.call(this, v); sync(); } });
+    }
+    // an option the page selects in code (a framework's bound value) says so too
+    const od = Object.getOwnPropertyDescriptor(HTMLOptionElement.prototype, 'selected')!;
+    const watch = () => { for (const o of sel.options) if (!Object.prototype.hasOwnProperty.call(o, 'selected')) Object.defineProperty(o, 'selected', { configurable: true, get() { return od.get!.call(this); }, set(v) { od.set!.call(this, v); sync(); } }); };
+    watch();
+    sel.addEventListener('change', sync);
+    new MutationObserver(() => { watch(); sync(); }).observe(sel, { childList: true, subtree: true, characterData: true, attributes: true });
+    const fs = sel.closest('fieldset'); if (fs) new MutationObserver(sync).observe(fs, { attributes: true, attributeFilter: ['disabled'] });
     const mark = () => { [...lb.children].forEach((o, i) => o.classList.toggle('act', i === act)); const o = lb.children[act] as HTMLElement | undefined; if (o) { cb.setAttribute('aria-activedescendant', o.id); const ot = o.offsetTop, ob = ot + o.offsetHeight; if (ot < lb.scrollTop) lb.scrollTop = ot; else if (ob > lb.scrollTop + lb.clientHeight) lb.scrollTop = ob - lb.clientHeight; } }; // scroll the list only, never the page
     // the popup opens above only into the room the sticky top bar leaves, so no option sits under it
     const place = () => { const r = cb.getBoundingClientRect(); const vh = innerHeight, vw = document.documentElement.clientWidth; const top = Math.max(0, document.querySelector('header.topbar')?.getBoundingClientRect().bottom ?? 0); const below = vh - r.bottom - 8, above = r.top - top - 8; const up = below < 200 && above > below; const mh = Math.max(120, Math.min(320, up ? above : below));
       lb.style.maxBlockSize = mh + 'px'; lb.style.minInlineSize = r.width + 'px'; lb.style.maxInlineSize = Math.min(vw - 16, 480) + 'px'; const w = Math.min(Math.max(r.width, lb.scrollWidth), vw - 16); lb.style.left = Math.max(8, Math.min(r.left, vw - 8 - w)) + 'px';
       if (up) { lb.style.top = ''; lb.style.bottom = vh - r.top + 4 + 'px'; } else { lb.style.bottom = ''; lb.style.top = r.bottom + 4 + 'px'; } };
     const close = (focus = true) => { lb.hidden = true; cb.setAttribute('aria-expanded', 'false'); cb.removeAttribute('aria-activedescendant'); if (DD_OPEN === close) DD_OPEN = null; if (focus && document.contains(cb)) cb.focus(); };
-    const open = () => { if (cb.getAttribute('aria-disabled')) return; lb.replaceChildren(...opts().map((o, i) => option(id, i, o.text, i === sel.selectedIndex, o.disabled))); lb.hidden = false; cb.setAttribute('aria-expanded', 'true'); act = Math.max(0, sel.selectedIndex); place(); mark(); DD_OPEN = close; DD_PLACE = () => { const r = cb.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) close(false); else place(); }; };
+    const open = () => { if (cb.getAttribute('aria-disabled')) return; lb.replaceChildren(...opts().map((o, i) => option(id, i, o.text, i === sel.selectedIndex, o.disabled, o.dataset.more ?? ''))); lb.hidden = false; cb.setAttribute('aria-expanded', 'true'); act = Math.max(0, sel.selectedIndex); place(); mark(); DD_OPEN = close; DD_PLACE = () => { const r = cb.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) close(false); else place(); }; };
     const choose = (i: number) => { const o = sel.options[i]; if (!o || o.disabled) return; close(); if (i !== sel.selectedIndex) { sel.selectedIndex = i; sync(); sel.dispatchEvent(new Event('input', { bubbles: true })); sel.dispatchEvent(new Event('change', { bubbles: true })); } };
     const typeAhead = (ch: string) => { clearTimeout(typedT); typed += ch.toLowerCase(); typedT = setTimeout(() => (typed = ''), 600); const os = opts(); const start = typed.length === 1 ? act + 1 : act; for (let j = 0; j < os.length; j++) { const i = (start + j) % os.length; if (os[i].text.toLowerCase().startsWith(typed)) { act = i; mark(); return; } } };
     const at = (e: Event) => (e.target as Element).closest('.dd-o');
@@ -79,7 +87,7 @@ export function enhanceSelects(root: ParentNode = document) {
       else if (k.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) typeAhead(k); else done = false;
       if (done) { e.preventDefault(); e.stopPropagation(); }
     });
-    lab?.addEventListener('click', (e) => { if (!(e.target as Element).closest('.dd')) { e.preventDefault(); cb.focus(); } });
+    lab?.addEventListener('click', (e) => { if (!(e.target as Element).closest('.dd, a[href], button, input, textarea')) { e.preventDefault(); cb.focus(); } });
     sync();
   }
   enhanceDatalists(root);
@@ -151,31 +159,8 @@ export function problemFor(el: HTMLElement) {
   return ek ? problems.of(ek) : null;
 }
 
-// Decorate actions that templates do not wire explicitly: same affordance, built from the button and its context. act
-// answers a data-act button's prompt from the server's plan (actSpec); unanswered, the label and context build it.
-export const decorate: { act: (id: string) => Spec | null } = { act: () => null };
-const AP_SKIP = /^(Open|Contract v|Compare|Back|Close|Cancel|See |Explain|Show|Check impact of|Save draft|Download|Get |Copy|Decline|Details|Message|keys|environments|‹|›|\+|−)/;
-// ponytail: a decorated prompt is never unmounted; it leaves with its row's DOM and its prompts entry stays (a few bytes per row).
-const apAfter = (target: Element, anchor: Node | null, s: Spec) => mount(AgentPrompt, { target, anchor: anchor ?? undefined, props: { spec: promptOf(s) } });
-// [data-ap-one]: a list whose header carries its one Ask an agent (Delivery's To decide), so its rows get none
-export function decorateAP(root: ParentNode = document) {
-  for (const b of root.querySelectorAll<HTMLElement>('[data-act], .btn.primary, .btn.target, button[data-toast], .empty, .banner')) {
-    if (!b.closest('#app') || b.dataset.apDone || b.closest('.ap, .pager, .dlg, .drawer footer, .hl-ap, .cf-wrap, [data-notfound], [data-ap-one]')) continue; b.dataset.apDone = '1';
-    if (b.matches('.empty, .banner')) {
-      const s = b.matches('.banner') ? (/no CI run/.test(b.textContent || '') ? emptySpec({ textContent: 'No repository ' + b.textContent }) : null) : emptySpec(b);
-      if (s) { const row = document.createElement('span'); row.className = 'ap-row'; b.append(row); apAfter(row, null, s); }
-      continue;
-    }
-    const label = (b.textContent || '').trim(); if (AP_SKIP.test(label) || b.parentElement!.querySelector(':scope > .ap')) continue;
-    const s = btnSpec(b, decorate); if (s) apAfter(b.parentElement!, b.nextSibling, s);
-  }
-  // rows of write actions that do not go through data-act (kernel deletes, rename, ladder edits, settings drift): one prompt per row
-  for (const w of root.querySelectorAll<HTMLElement>(WRITE_SEL)) {
-    const row = (w.closest('.mt-acts, .actions, .r, .ed-acts') || w.parentElement) as HTMLElement;
-    if (!row.closest('#app') || row.closest('.ovm-l, .dlg, .ap, .pager, .cf-wrap, .pe-chip') || row.dataset.apRow || row.querySelector(':scope > .ap')) continue; /* a row with its own prompt (a page header) gets no second one */ /* a chip's × is not a row of actions: the card's own prompt covers it */
-    row.dataset.apRow = '1'; apAfter(row, null, writeSpec(row));
-  }
-}
+// No per-row Agent prompt (flow audit C4): Ask an agent lives in the page header, a dialog or a list header only
+// (AgentPrompt.svelte), so nothing decorates the page's own buttons with one any more.
 
 // Run the post-processors whenever the page's DOM changes, plus the popups'
 // and the scrollers' page-wide handlers. Returns the uninstaller.
@@ -191,7 +176,7 @@ export function eqActions(root: ParentNode = document) {
 
 export function installPost() {
   let queued = 0;
-  const run = () => { queued = 0; markProblems(); decorateAP(); titleTruncated(); enhanceSelects(); requestAnimationFrame(() => { markScrollers(); eqActions(); }); };
+  const run = () => { queued = 0; markProblems(); titleTruncated(); enhanceSelects(); requestAnimationFrame(() => { markScrollers(); eqActions(); }); };
   // a select is themed in the mutation's own microtask, so no reader (a person's click, an agent's script) ever meets the
   // native one that is about to hide; the rest waits for the next frame
   const mo = new MutationObserver(() => { enhanceSelects(); if (!queued) queued = requestAnimationFrame(run); });
@@ -215,4 +200,34 @@ export function installPost() {
   addEventListener('hashchange', onhash); document.addEventListener('pointerdown', ondown, true); addEventListener('resize', onresize); document.addEventListener('scroll', onscroll, true);
   document.addEventListener('click', onmark, true); document.addEventListener('keydown', onmarkkey);
   return () => { mo.disconnect(); removeEventListener('hashchange', onhash); document.removeEventListener('pointerdown', ondown, true); removeEventListener('resize', onresize); document.removeEventListener('scroll', onscroll, true); document.removeEventListener('click', onmark, true); document.removeEventListener('keydown', onmarkkey); };
+}
+// cold test 15 C6: a deep link to a field puts the person on it: the field is found once it is drawn (tries every 100 ms,
+// up to max), a fold around it opens, a select the page draws as a dropdown is reached through its combobox, and it scrolls
+// into view and takes the focus. Every deep link to a field reads this one rule. Resolves the element focused, or null.
+export function focusField(find: () => HTMLElement | null | undefined, max = 30): Promise<HTMLElement | null> {
+  return new Promise((done) => {
+    let n = 0;
+    const go = () => {
+      const el = find();
+      if (!el) { if (++n < max) setTimeout(go, 100); else done(null); return; }
+      for (let d = el.closest('details'); d; d = d.parentElement?.closest('details') ?? null) d.open = true;
+      const t = el.matches('.dd-native') ? el.nextElementSibling?.querySelector<HTMLElement>('.dd-btn') ?? el : el;
+      t.scrollIntoView?.({ block: 'center' }); t.focus();
+      done(t);
+    };
+    go();
+  });
+}
+
+// reveal (V39b, RC39): a panel that opens on a person's click (a focus panel, a details box) scrolls into view and takes
+// focus, so it never opens below the fold unseen. Use as an attachment: <section {@attach reveal}>. Its heading takes focus
+// when it has one (tabindex -1), else the panel.
+export function reveal(el: HTMLElement) {
+  const f = requestAnimationFrame(() => {
+    el.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+    const h = el.querySelector<HTMLElement>('h2[tabindex], h3[tabindex], [data-reveal-focus]');
+    if (!el.hasAttribute('tabindex') && !h) el.setAttribute('tabindex', '-1');
+    (h ?? el).focus({ preventScroll: true });
+  });
+  return () => cancelAnimationFrame(f);
 }

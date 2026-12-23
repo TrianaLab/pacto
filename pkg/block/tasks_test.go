@@ -1,0 +1,99 @@
+package block
+
+import (
+	"strings"
+	"testing"
+)
+
+// TestTaskIndexes (cold test 9, B7): both renderings name every task, the
+// CLI one with its command and level, the MCP one with its call, and every
+// level reads as a word.
+func TestTaskIndexes(t *testing.T) {
+	cli, mcp := TaskIndexCLI(), TaskIndexMCP()
+	if !strings.HasPrefix(cli, TaskIndexIntro) {
+		t.Errorf("the CLI index does not open with the intro:\n%s", cli)
+	}
+	for _, task := range Tasks() {
+		if LevelName(task.Level) == "" {
+			t.Errorf("%s: level %d reads as nothing", task.Name, task.Level)
+		}
+		if !strings.Contains(cli, task.Name+" ("+LevelName(task.Level)+"):\n    "+task.CLI) {
+			t.Errorf("the CLI index lacks %q", task.Name)
+		}
+		if !strings.Contains(mcp, task.Name+": "+task.MCP) {
+			t.Errorf("the MCP index lacks %q", task.Name)
+		}
+		if task.Tool == "" || task.CLI == "" || task.MCP == "" {
+			t.Errorf("%s has no CLI, MCP or tool", task.Name)
+		}
+	}
+}
+
+// TestPreviewTaskIsATask (cold test 10, B8): the preview step an edit
+// chains is the preview task the indexes list.
+func TestPreviewTaskIsATask(t *testing.T) {
+	p := PreviewTask()
+	found := false
+	for _, task := range Tasks() {
+		found = found || task == p
+	}
+	if !found || p.Tool != "pacto_block_publish" {
+		t.Fatalf("preview task %+v", p)
+	}
+}
+
+// TestA: a kind reads with its article (unified audit U53).
+func TestA(t *testing.T) {
+	if A(KindOffering) != "an offering" || A(KindInterface) != "an interface" || A(KindAdapter) != "an adapter" || A(KindService) != "a service" {
+		t.Fatal(A(KindOffering), A(KindService))
+	}
+}
+
+// TestEveryLevelHasAnAgentPath (unified audit U21): every abstraction level
+// and the platform plane has a task, and the paths a level needs are in the
+// record: an offering's defaults and availability, an interface field with
+// its default, the cloud accounts of level 5 linked to the producer's
+// identity, and reading a platform document's schema first.
+func TestEveryLevelHasAnAgentPath(t *testing.T) {
+	byLevel := map[int]string{}
+	for _, task := range Tasks() {
+		byLevel[task.Level] += task.Name + " " + task.MCP + "\n"
+	}
+	for level, wants := range map[int][]string{
+		0: {"kind: stage", "detail: input_schema"},
+		1: {"kind: service"},
+		2: {"adapterValues.<field>", "adapters.<env>.ref", "environments.<env>.offerings", "default"},
+		3: {"core.properties.<field>", "default"},
+		4: {"kind: adapter"},
+		5: {"kind: producer", "allowedAccounts", "cloud identity"},
+	} {
+		for _, w := range wants {
+			if !strings.Contains(byLevel[level], w) {
+				t.Errorf("%s has no agent path naming %q:\n%s", LevelName(level), w, byLevel[level])
+			}
+		}
+	}
+}
+
+// TestEveryLevelAndGoalHasATask (unified audit V22, RC19): every level the
+// builder names, the platform plane included, and every goal of the
+// abstraction-level amendment (composition among them) has a task, so no
+// level or goal is missing from the help, the capabilities and the MCP
+// instructions that render the task record.
+func TestEveryLevelAndGoalHasATask(t *testing.T) {
+	levels := map[int]bool{}
+	for _, task := range Tasks() {
+		levels[task.Level] = true
+	}
+	for level := range levelNames {
+		if !levels[level] {
+			t.Errorf("no task at %s", LevelName(level))
+		}
+	}
+	for _, goal := range []string{"Create a service", "Offer infrastructure", "Compose several offerings", "Define an interface", "Change or add an adapter",
+		"Install a producer", "Limit the cloud accounts", "Change a Stage", "Make an offering available"} {
+		if !strings.Contains(TaskIndexCLI(), goal) {
+			t.Errorf("no task for the goal %q", goal)
+		}
+	}
+}

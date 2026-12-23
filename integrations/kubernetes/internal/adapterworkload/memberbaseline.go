@@ -64,6 +64,14 @@ type MemberBaseline struct {
 	// runs no recorder key or Evidence Server of its own, so it provisions
 	// nothing.
 	RecorderKeySecret, EvidenceTrustSecret string
+	// HubEvidenceURL is where a produced cluster reads this hub's Evidence
+	// Server, and HubEvidenceTrustSecret the Secret the organization
+	// provisions next to each produced cluster holding the hub provider
+	// adapter's trust (a copy of <release>-evidence-managed-trust: trust.yaml
+	// and the key it names). With both, the member's promoter fills a part's
+	// needs from the hub's signed provisioning reports, each verified there
+	// under that trust; without, such fills hold for a person.
+	HubEvidenceURL, HubEvidenceTrustSecret string
 }
 
 // data is the EnvironmentConfig's data: names and public values only.
@@ -83,6 +91,11 @@ func (b MemberBaseline) data(recorderPublicKey string) map[string]any {
 		"trustedRootRef":   secretRef(b.TrustedRoot, MemberTrustedRootSecretName),
 		"recorderKeyRef":   recorder,
 		"evidenceTrustRef": secretRef(b.EvidenceTrustSecret != "", b.EvidenceTrustSecret)}
+	hub := secretRef(b.HubEvidenceURL != "" && b.HubEvidenceTrustSecret != "", b.HubEvidenceTrustSecret)
+	if len(hub) > 0 {
+		hub["url"] = b.HubEvidenceURL
+	}
+	d["hubEvidence"] = hub
 	return d
 }
 

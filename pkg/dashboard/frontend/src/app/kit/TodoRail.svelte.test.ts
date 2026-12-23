@@ -47,19 +47,20 @@ describe('TodoRail', () => {
     flushSync();
     const li = document.querySelector('[data-mqdraft="draft:d-1"]')!;
     expect(li.querySelector('a')!.getAttribute('href')).toBe('#/settings');
-    expect(li.querySelector('.mq-t')!.textContent).toBe("Review claude@acme's draft of settings pacto-settings");
+    expect(li.querySelector('.mq-t')!.textContent).toBe("Review claude@acme's draft: settings pacto-settings");
     expect([...li.querySelectorAll('button')].map((b) => b.dataset.act)).toEqual(['draft-publish:d-1']);
     expect(document.querySelector('#mq-review')!.textContent).toBe('Review 1');
     expect(document.querySelector('#mq-sum')!.textContent).toBe('Decide 0 + Fix 0 + Review 1 = 1 for the payments team');
     unmount(app);
   });
 
-  // #600 M16 phase 6: each item leads with its action and offers Why? and its one primary verb; a Fix says which release
+  // #600 M16 phase 6: each item leads with its action and offers one small button (direction A: a decision its verb, since
+  // its row already opens it, and only the first row's is primary); a Fix says which release
   // it keeps waiting, in text and never only in a tooltip; the first three of Fix show and the rest fold under Show all
-  it('leads each item with its action, offers Why? and the primary verb, and folds Fix after three', () => {
+  it('leads each item with its action, offers one small button, the first row\'s primary, and folds Fix after three', () => {
     const svcs = ['a', 'b', 'c', 'd', 'e'];
     const findings = svcs.map((s) => ({ code: 'READINESS_BELOW_MINIMUM', category: 'readiness', severity: 'warning', service: s, summary: 'Readiness is below its minimum', reason: 'readiness scores 50, below its minimum of 80', entity: { key: `service:${s}`, label: s, owner: 'payments' } })) as never;
-    const waits = [{ svc: 'e', ver: '1.3.0', env: 'prod', dim: 'readiness', why: 'Readiness 50 of 80: Problem', href: '#/stages/e/prod' }];
+    const waits = [{ svc: 'e', ver: '1.3.0', env: 'prod', dim: 'readiness', why: 'Readiness 50, minimum 80: Problem', href: '#/stages/e/prod' }];
     const decisions = [{ key: 'prod/op', svc: 'pay', ver: '2.2.0', env: 'prod', type: 'delivery.pacto.trianalab.io/promote', title: 'Approve pay 2.2.0 to prod', why: 'every caller accepts it', href: '#/delivery/decisions/op', acts: [['approve:prod/op', 'Approve'], ['hold:prod/op', 'Reject']] as [string, string][] }];
     const app = mount(TodoRail, { target: document.body, props: { probs: [], model: attentionOf(input([], { findings, waits, decisions })) } });
     flushSync();
@@ -69,12 +70,20 @@ describe('TodoRail', () => {
     expect(fix[0].querySelector('.mq-t')!.textContent).toBe('e: raise readiness to 80');
     expect(fix[0].querySelector('.mq-keeps')!.textContent).toBe('Keeps e 1.3.0 waiting at prod');
     expect(fix[1].querySelector('.mq-keeps')!.textContent).toBe('Not keeping a release waiting');
-    expect([...fix[0].querySelectorAll('.mq-acts > a, .mq-acts > button')].map((b) => b.textContent)).toEqual(['Why?', 'Fix']);
+    // a readiness score is no contract line the dashboard changes, so it offers no Fix it cannot carry out
+    expect([...fix[0].querySelectorAll('.mq-acts > a, .mq-acts > button')].map((b) => b.textContent)).toEqual(['Why?']);
     expect(fix[0].querySelector('a.mq-main')!.getAttribute('href')).toMatch(/drill=checks%3Ae%3Areadiness/);
+    // Why? names the finding it is about, so the drill opens that one (cold test minor 2)
+    expect(fix[0].querySelector('[data-why]')!.getAttribute('href')).toMatch(/dk=READINESS_BELOW_MINIMUM/);
     // no text lives only in a tooltip
     for (const el of document.querySelectorAll('#me-queue [title]')) expect(document.querySelector('#me-queue')!.textContent).toContain(el.getAttribute('title'));
     const dec = document.querySelector('#mq-decide ~ ol .mq-i')!;
-    expect([...dec.querySelectorAll('.mq-acts > a, .mq-acts > button')].map((b) => b.textContent)).toEqual(['Why?', 'Approve']);
+    // a decision is made on its own page (flow audit C2, D7): the rail's button is Review, a link to it, never Approve
+    expect([...dec.querySelectorAll('.mq-acts > a, .mq-acts > button')].map((b) => b.textContent)).toEqual(['Review']);
+    expect(dec.querySelector('[data-mq-review]')!.getAttribute('href')).toBe('#/delivery/decisions/op');
+    expect(dec.querySelector('[data-act]'), 'no Approve dialog opens over the rail').toBeNull();
+    expect(dec.querySelector('.mq-acts .btn')!.classList.contains('primary'), 'the first row\'s button is the primary').toBe(true);
+    expect(dec.querySelector('a.mq-main')!.getAttribute('href'), 'the row opens the decision a Why? would have opened').toBe('#/delivery/decisions/op');
     (document.querySelector('#mq-fix ~ .mq-more button') as HTMLButtonElement).click();
     flushSync();
     expect(document.querySelectorAll('#mq-fix ~ ol .mq-i').length).toBe(5);
@@ -113,7 +122,7 @@ describe('TodoRail', () => {
   // the guard: every to do list is this component; a view that hand-rolls to do rows or attention cards fails here,
   // the way kit/MenuButton.test.ts forbids summary.btn
   it('no view renders to do rows or attention cards outside the rail', () => {
-    const bad = files(SRC).filter((p) => !p.endsWith('kit/TodoRail.svelte') && RULE.some((r) => r.test(readFileSync(p, 'utf8'))));
+    const bad = SOURCES.filter(([p, text]) => !p.endsWith('kit/TodoRail.svelte') && RULE.some((r) => r.test(text))).map(([p]) => p);
     expect(bad.map((p) => relative(SRC, p))).toEqual([]);
   });
   it('the guard fails a hand-rolled to do list', () => {
@@ -126,5 +135,7 @@ describe('TodoRail', () => {
 
 const SRC = join(__dirname, '..', '..');
 const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? files(p) : p.endsWith('.svelte') ? [p] : []; });
+// read once at import, so a loaded runner's file reads never count against one test's timeout
+const SOURCES = files(SRC).map((p) => [p, readFileSync(p, 'utf8')] as const);
 // the rail's own row classes, a loop over a slice of the attention answer, and a loop over one of its groups
 const RULE = [/class="[^"]*\bmq-(i|l|main|acts|g)\b/, /\{#each\s+todo\b/, /\{#each\s+\w+\.(decide|fix|review)\b/, /\b[A-Z]\.(decide|fix|review)\.map\(/];

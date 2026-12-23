@@ -6,7 +6,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import TodoRail from '../kit/TodoRail.svelte';
 import HomeLead from '../views/home/HomeLead.svelte';
-import { att, attention, attentionOf, decisionsOf, draftsOf, markActed, partOf, supersede, todoOf, teamLabel, type AttInput } from './attention.svelte.ts';
+import { att, attention, attentionOf, deliverHref, decisionsOf, draftsOf, markActed, nextOf, partOf, supersede, todoOf, teamLabel, keepKnown, type AttInput } from './attention.svelte.ts';
 import { draftHref } from './api/drafts.ts';
 
 // the store holds what each case scripts; nothing reads the network behind it
@@ -91,12 +91,13 @@ describe('the one attention count', () => {
           const A = s.A!;
           expect(s.badge, `seed ${seed}`).toBe(A.total);
           expect(s.headline, `seed ${seed}`).toBe(A.total);
-          expect(A.decide.length + A.fix.length + A.review.length).toBe(A.total);
+          // a replaced decision stays listed, marked, and counts nothing (cold test 12 C5, 15 C3)
+          expect(A.decide.filter((x) => !x.newer).length + A.fix.length + A.review.length).toBe(A.total);
           expect(s.team, `seed ${seed}: the team page`).toBe(A.total);
           // one subject plus one action is one item, in exactly one group
-          expect(new Set(A.items.map((x) => x.key)).size).toBe(A.total);
+          expect(new Set(A.items.filter((x) => !x.newer).map((x) => x.key)).size).toBe(A.total);
           // Decide is promotions only; Can't tell findings are never to do
-          expect(A.decide.every((x) => x.acts.length === 0 || x.acts[0][1] === 'Approve')).toBe(true);
+          expect(A.decide.every((x) => !!x.newer || x.acts.length === 0 || x.acts[0][1] === 'Approve')).toBe(true);
           expect(A.fix.every((x) => !x.finding || x.finding.tri === 'Problem')).toBe(true);
           // the parts other pages list are parts of Home's
           const keys = new Set(A.items.map((x) => x.key));
@@ -106,7 +107,7 @@ describe('the one attention count', () => {
           // the queue draws every item it shows from the same answer (Fix shows its first three)
           for (const k of s.rows) expect(keys.has(k)).toBe(true);
           // scripted approve, then publish: the acted item leaves every surface in the same render
-          for (const acted of [A.decide.find((x) => x.acts.length), A.review.find((x) => x.key.startsWith('draft:'))]) {
+          for (const acted of [A.decide.find((x) => x.acts.length && !x.newer), A.review.find((x) => x.key.startsWith('draft:'))]) {
             if (!acted) continue;
             const before = s.A!.total;
             markActed(acted.key);
@@ -133,12 +134,115 @@ describe('the one attention count', () => {
     const d = (ver: string, name: string) => ({ key: `prod/${name}`, svc: 'payments-service', ver, env: 'prod', type: PROMOTE, title: '', why: '', href: '', acts: [] as [string, string][] });
     expect(supersede([d('2.2.0', 'a'), d('2.2.1', 'b'), d('2.10.0', 'c')]).map((x) => x.ver)).toEqual(['2.10.0']);
     const A = attentionOf({ agent: false, label: 'the payments team', findings: [], waits: [], decisions: [d('2.2.0', 'a'), d('2.2.1', 'b')], drafts: [], ciGap: null })!;
-    expect(A.decide.map((x) => x.key)).toEqual(['prod/b']);
+    // cold test 15 C3: the older one stays listed, marked replaced by the newer, with no Approve, and counts nothing
+    expect(A.decide.map((x) => [x.key, x.newer ?? ''])).toEqual([['prod/b', ''], ['prod/a', '2.2.1']]);
+    expect(A.total).toBe(1);
+  });
+
+  it('r4 C1: To decide lists the person\'s own newest change first and marks a decision a newer version replaced', () => {
+    const d = (svc: string, ver: string, env: string, why = 'Waiting for a person.') => ({ key: `${env}/${svc}-${ver}`, svc, ver, env, type: PROMOTE, title: `${svc} ${ver} → ${env}`, why, href: '', acts: [] as [string, string][] });
+    const decisions = [d('pay-agent', '1.0.0', 'prod-eu'), d('payments-webhooks', '1.8.0', 'prod'), d('payments-service', '2.2.0', 'prod'), d('payments-ledger', '1.6.0', 'test'), d('carrier-gateway', '3.2.0', 'prod', 'Error budget: 12% left'), d('payments-webhooks', '1.9.0', 'test')];
+    const A = attentionOf({ agent: false, label: 'x', findings: [], waits: [], decisions, drafts: [], ciGap: null, mine: new Set(['payments-webhooks@1.9.0']) })!;
+    expect(A.decide.map((x) => `${x.svc} ${x.ver}`)).toEqual(['payments-webhooks 1.9.0', 'pay-agent 1.0.0', 'payments-service 2.2.0', 'payments-ledger 1.6.0', 'carrier-gateway 3.2.0', 'payments-webhooks 1.8.0']);
+    expect(A.decide.find((x) => x.ver === '1.8.0')!.newer, 'the older decision says which version replaced it').toBe('1.9.0');
+    expect(A.decide.find((x) => x.ver === '1.9.0')!.newer).toBeUndefined();
+  });
+
+  // cold test 13 C8: the order reads the server's proposer and waiting time, so it holds after a reload (no tab memory)
+  it('lists the changes the person proposed first, then the newest, from what the server read', () => {
+    const [h1, h2, h3] = decisionsOf(null, { held: [
+      { namespace: 'prod', name: 'a', service: 'svc-a', stage: 's', toVersion: '1.0.0', type: PROMOTE, actor: 'bob', since: '2026-12-01T10:00:00Z' },
+      { namespace: 'prod', name: 'b', service: 'svc-b', stage: 's', toVersion: '1.0.0', type: PROMOTE, actor: 'bob', since: '2026-12-03T10:00:00Z' },
+      { namespace: 'prod', name: 'c', service: 'svc-c', stage: 's', toVersion: '1.0.0', type: PROMOTE, actor: 'Alice', since: '2026-11-01T10:00:00Z' }] } as never);
+    expect([h1.by, h1.since]).toEqual(['bob', '2026-12-01T10:00:00Z']);
+    const A = attentionOf({ agent: false, label: 'x', findings: [], waits: [], decisions: [h1, h2, h3], drafts: [], ciGap: null, me: 'alice' })!;
+    expect(A.decide.map((x) => x.svc)).toEqual(['svc-c', 'svc-b', 'svc-a']);
+  });
+
+  it('r12 C4 C18: Review lists only the drafts the person may publish, each titled by what it changes', () => {
+    const d = (id: string, o: object) => ({ id, kind: 'offering', name: 'postgresql', author: 'alice@example.com', authorSource: 'reviewed', actorClass: 'person', intentDigest: '', createdAt: '', expiresAt: '', fields: ['allowedAccounts'], baseDigest: 'sha256:1', ...o });
+    const r = draftsOf({ drafts: [d('a', { notPublishable: 'you planned this draft yourself' }), d('b', {})] } as never, () => '#');
+    expect(r.map((x) => [x.key, x.title])).toEqual([['draft:b', 'Sign off: Change allowed accounts of offering postgresql']]);
+  });
+
+  it('r12 C5: a replaced decision offers no Approve and counts nothing; its Reject stays to dismiss it', () => {
+    const d = (ver: string, env: string) => ({ key: `${env}/${ver}`, svc: 'payments-webhooks', ver, env, type: PROMOTE, title: '', why: 'Waiting for a person.', href: '',
+      acts: [[`approve:${env}/${ver}`, 'Approve'], [`hold:${env}/${ver}`, 'Reject']] as [string, string][] });
+    const A = attentionOf({ agent: false, label: 'x', findings: [], waits: [], decisions: [d('1.8.0', 'prod'), d('1.9.0', 'test')], drafts: [], ciGap: null })!;
+    const old = A.decide.find((x) => x.ver === '1.8.0')!;
+    expect(old.acts).toEqual([['hold:prod/1.8.0', 'Reject']]);
+    expect(A.decide.find((x) => x.ver === '1.9.0')!.acts.map(([id]) => id)).toEqual(['approve:test/1.9.0', 'hold:test/1.9.0']);
+    expect(A.total).toBe(1);
+  });
+
+  it('r4 C1: the version a link names opens the decision for that version, else its Stage page', () => {
+    const dec = (ver: string, env: string) => ({ key: `${env}/${ver}`, svc: 'pay', ver, env, type: PROMOTE, title: '', why: '', href: `#/delivery/decisions/pay-${ver}-${env}`, acts: [] as [string, string][] });
+    const A = attentionOf({ agent: false, label: 'x', findings: [], waits: [], decisions: [dec('1.8.0', 'prod'), dec('1.9.0', 'test')], drafts: [], ciGap: null })!;
+    expect(deliverHref(A, 'pay', '1.9.0', 'prod'), 'deliver 1.9.0 to prod: its decision, wherever it waits now').toBe('#/delivery/decisions/pay-1.9.0-test');
+    expect(deliverHref(A, 'pay', '1.8.0', 'prod')).toBe('#/delivery/decisions/pay-1.8.0-prod');
+    expect(deliverHref(A, 'pay', '2.0.0', 'prod'), 'no decision waits for it: its Stage page').toBe('#/stages/pay/prod');
+  });
+
+  it('r4 B1: after a publish, one next step: the decision waiting for the version, else its delivery ahead', () => {
+    const dec = { key: 'test/a', svc: 'pay', ver: '1.9.0', env: 'test', type: PROMOTE, title: '', why: '', href: '#/delivery/d/a', acts: [['approve', 'Approve']] as [string, string][] };
+    const A = attentionOf({ agent: false, label: 'x', findings: [], waits: [], decisions: [dec], drafts: [], ciGap: null })!;
+    expect(nextOf(A, 'pay', '1.9.0')).toEqual({ text: 'Next: approve 1.9.0 into test.', href: '#/delivery/d/a', act: 'Approve 1.9.0 into test' });
+    expect(nextOf(A, 'pay')!.href, 'with no version, the first decision').toBe('#/delivery/d/a');
+    expect(nextOf(A, 'pay', '2.0.0')!.text).toContain('Publishing does not deliver it');
+    expect(nextOf(A, 'pay', '2.0.0')!.act).toBe('Follow 2.0.0 to production');
+    expect(nextOf(null, 'pay')).toBeNull();
+    const B = attentionOf({ agent: false, label: 'x', findings: [], waits: [], decisions: [{ ...dec, acts: [] }], drafts: [], ciGap: null })!;
+    expect(nextOf(B, 'pay', '1.9.0')!.text).toBe('Next: a person approves 1.9.0 into test.');
+  });
+
+  it('R18-39: the next step never offers a version older than one on its way, in the undo window or after it signs', () => {
+    const acts = [['approve:x', 'Approve'], ['hold:x', 'Reject']] as [string, string][];
+    const dec = (ver: string, env: string) => ({ key: `${env}/${ver}`, svc: 'pay', ver, env, type: PROMOTE, title: '', why: '', href: `#/d/${ver}-${env}`, acts });
+    const base = { agent: false, label: 'x', findings: [], waits: [], drafts: [], ciGap: null };
+    // 1.9.0 into test is approved in this tab and sits in its undo window: 1.8.0 into prod stays replaced and is never next
+    const A = attentionOf({ ...base, decisions: [dec('1.8.0', 'prod'), dec('1.9.0', 'test')], acted: new Set(['test/1.9.0']) })!;
+    expect(A.decide.find((x) => x.ver === '1.8.0')!.newer).toBe('1.9.0');
+    const n = nextOf(A, 'pay')!;
+    expect(n.act).toBe('Approving 1.9.0 into test…');
+    expect(n.act + n.text).not.toContain('1.8.0');
+    expect(A.total, 'the pending approval counts once: not at all, it is done').toBe(0);
+    // the approval signed: its decision left the list before 1.9.0's prod decision appears; the Stage candidate still names 1.9.0
+    const B = attentionOf({ ...base, decisions: [dec('1.8.0', 'prod')], newest: { pay: '1.9.0' } })!;
+    expect(nextOf(B, 'pay')?.act ?? '').not.toContain('1.8.0');
+    expect(B.total, 'R18-31: signing moves no count: the replaced 1.8.0 never counts again').toBe(0);
+    const C = attentionOf({ ...base, decisions: [dec('1.8.0', 'prod'), dec('1.9.0', 'prod')], newest: { pay: '1.9.0' } })!;
+    expect(nextOf(C, 'pay')!.act).toBe('Approve 1.9.0 into prod');
+  });
+
+  it('V09: a scope that holds no service lists and counts nothing, never another scope\'s to-dos', () => {
+    const dec = { key: 'p/a', svc: 'pay', ver: '1.9.0', env: 'prod', type: PROMOTE, title: 'Approve pay 1.9.0 to prod', why: '', href: '#/d', acts: [['approve:p/a', 'Approve']] as [string, string][] };
+    const A = attentionOf({ agent: false, label: 'the nosuchteam team', findings: [], waits: [], decisions: [dec], drafts: [], ciGap: null, empty: true })!;
+    expect([A.total, A.items.length, A.empty]).toEqual([0, 0, true]);
+  });
+
+  it('V03: a view-only person is counted nothing and never told a decision waits for them', () => {
+    const dec = { key: 'p/a', svc: 'pay', ver: '1.9.0', env: 'prod', type: PROMOTE, title: 't', why: '', href: '#/d', acts: [['approve:p/a', 'Approve']] as [string, string][] };
+    const f = { code: 'X', category: 'readiness', severity: 'error', service: 'pay', summary: 'low', entity: { key: 'service:pay', kind: 'service', label: 'pay', owner: 'payments' } };
+    const A = attentionOf({ agent: false, viewOnly: true, label: 'x', findings: [f as never], waits: [], decisions: [dec], drafts: [], ciGap: null })!;
+    expect(A.total).toBe(0);
+    expect(A.decide).toEqual([]);
+    expect(A.viewOnly).toBe(true);
+  });
+
+  it('cold test 14 C13: a service that runs nowhere gets choosing where as its next step, never a delivery to production', () => {
+    const A = attentionOf({ agent: false, label: 'x', findings: [], waits: [], decisions: [], drafts: [], ciGap: null })!;
+    const n = nextOf(A, 'new-svc', '0.1.0', [])!;
+    expect(n.act).toBe('Choose where new-svc runs');
+    expect(n.text).toBe('Next: choose where new-svc runs. It runs nowhere until you do, and each place you choose waits for an approval.');
+    // cold test 17 M4: Review says "Publishing does not deliver it" once; the next step never repeats it
+    expect(n.text).not.toContain('Publishing does not deliver');
+    expect(nextOf(A, 'new-svc', '', [])!.href, 'with no version too: a reload keeps it').toBe('#/build/path');
+    expect(nextOf(A, 'pay', '', ['test']), 'it runs somewhere and nothing waits').toBeNull();
   });
 
   it('counts a waiting change once: Decide when a person can approve it, else the Fix that keeps it waiting', () => {
     const readiness = { code: 'X', category: 'readiness', severity: 'error', service: 'chargebacks-service', summary: 'readiness 50 below 80', entity: { key: 'service:chargebacks-service', kind: 'service', label: 'chargebacks-service', owner: 'payments' } } as never;
-    const wait = { svc: 'chargebacks-service', ver: '1.3.0', env: 'prod', dim: 'readiness', why: 'Readiness 50 of 80: Problem', href: '' };
+    const wait = { svc: 'chargebacks-service', ver: '1.3.0', env: 'prod', dim: 'readiness', why: 'Readiness 50, minimum 80: Problem', href: '' };
     const base = { agent: false, label: 'the payments team', findings: [readiness], waits: [wait], decisions: [], drafts: [], ciGap: null };
     const A = attentionOf(base)!;
     expect(A.total).toBe(1);
@@ -157,5 +261,58 @@ describe('the one attention count', () => {
     expect(target.textContent).toContain('what to fix is unknown');
     expect(target.textContent).not.toContain('Nothing to decide');
     unmount(q);
+  });
+});
+
+// cold test 3, M21: the to-do badge flipped between 28 and 29: a read that failed for one poll dropped its items. A failed
+// read keeps what the last poll of the same scope read, so only a real change moves the count.
+describe('a read that fails keeps the last answer', () => {
+  it('keeps the findings, the waiting changes and the CI gap a failed read would drop', () => {
+    const f = { severity: 'error', category: 'non-compliant', summary: 's', entity: { key: 'service:a', kind: 'service', label: 'a' }, service: 'a' } as never;
+    const prev: AttInput = { agent: false, label: 't', findings: [f], waits: [], decisions: [], drafts: [], ciGap: { n: 2, names: ['x', 'y'] }, known: { decide: true, fix: true } };
+    const next: AttInput = { ...prev, findings: [], ciGap: null, known: { decide: true, fix: false } };
+    const k = keepKnown(prev, next);
+    expect(attentionOf(k)!.total).toBe(attentionOf(prev)!.total);
+    expect(k.known).toEqual({ decide: true, fix: true });
+    const real: AttInput = { ...prev, findings: [], known: { decide: true, fix: true } };
+    expect(attentionOf(keepKnown(prev, real))!.total, 'an answered read moves the count').toBe(attentionOf(prev)!.total - 1);
+  });
+});
+
+// cold test 7, B1: a restore that waits for a person is decided in the same To decide list as a promotion, even while a
+// promotion of the same service waits in the same environment, and it is never anyone's "next step" after a publish
+describe('a destructive operation waiting for a person', () => {
+  it('joins To decide next to the promotion and is never superseded by it', () => {
+    const inbox = { held: [
+      { namespace: 'payments', name: 'restore-1', service: 'pw', stage: 'prod', type: 'delivery.pacto.trianalab.io/restore', question: 'DestructiveNeedsPerson' },
+      { namespace: 'payments', name: 'promote-1', service: 'pw', stage: 'prod', type: PROMOTE, toVersion: '1.10.0' },
+    ] } as never;
+    const A = attentionOf({ agent: false, label: 't', findings: [], waits: [], decisions: decisionsOf(null, inbox, () => 'prod'), drafts: [], ciGap: null })!;
+    expect(A.decide.map((x) => x.title)).toEqual(['Approve pw 1.10.0 to prod', 'Approve the restore of pw in prod']);
+    expect(A.decide.every((x) => x.acts.length === 2), 'each carries Approve and Reject').toBe(true);
+    expect(A.review).toEqual([]);
+    expect(nextOf(A, 'pw')?.text).toContain('1.10.0');
+  });
+});
+
+// cold test 11 C20: what publishing leaves to delivery, one sentence for Review and the next step
+describe('deliverWords', () => {
+  it('names the environments, none, or each when unknown', async () => {
+    const { deliverWords } = await import('./attention.svelte.ts');
+    expect(deliverWords(['test', 'prod'])).toBe('Publishing does not deliver it: it then waits for an approval into test and prod.');
+    expect(deliverWords([])).toBe('Publishing does not deliver it: it runs nowhere until you choose where, and then each place you choose waits for an approval.');
+    expect(deliverWords(null)).toBe('Publishing does not deliver it: it then waits for an approval into each environment.');
+  });
+});
+
+// cold test 16 C14: the Home badge moved 27, 28, 27, 29 with no word; each change of the count says what joined and what left
+describe('the count says what changed', () => {
+  it('names what was added and what is done or gone, by title', async () => {
+    const { countChange } = await import('./attention.svelte.ts');
+    const x = (key: string, title: string) => ({ key, title }) as never;
+    expect(countChange([x('a', 'Approve pay 1.8.0 to prod')], [x('a', 'Approve pay 1.8.0 to prod')])).toBe('');
+    expect(countChange([x('a', 'Approve pay 1.8.0 to prod')], [x('b', 'Approve pay 1.9.0 to prod'), x('p', 'Discard the temporary environment')]))
+      .toBe('2 added: Approve pay 1.9.0 to prod; Discard the temporary environment. 1 done or gone: Approve pay 1.8.0 to prod');
+    expect(countChange([], [x('1', 'a'), x('2', 'b'), x('3', 'c'), x('4', 'd'), x('5', 'e')])).toBe('5 added: a; b; c; 2 more');
   });
 });

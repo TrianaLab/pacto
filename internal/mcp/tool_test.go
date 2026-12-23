@@ -206,7 +206,7 @@ func TestServedNext(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := structuredRefusal(t, res)
-	if !strings.HasPrefix(r.MCP, "pacto_fleet_search") || !strings.Contains(r.Message, "pacto_fleet_search is not served here: start pacto mcp --fleet") ||
+	if !strings.HasPrefix(r.MCP, "pacto_fleet_search") || !strings.Contains(r.Message, "pacto_fleet_search is not served here: ") || !strings.Contains(r.Message, "pacto mcp --fleet") ||
 		!strings.Contains(contentText(res), "is not served here") {
 		t.Fatalf("%+v %s", r, contentText(res))
 	}

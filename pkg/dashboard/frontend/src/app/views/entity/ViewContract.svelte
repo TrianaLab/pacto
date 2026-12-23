@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { actorWord } from '../../../lib/format.ts';
   // viewContract for a service's current contract and for one revision (v/<version>): what it offers and
   // needs with its completeness ring, how it changed over time, then every section folded. The Code view is the
   // revision's own pacto.yaml from the server, byte for byte. Compare two revisions picks A and B from the revisions
@@ -11,15 +12,12 @@
   import Focus, { type FocusNode } from '../../kit/Focus.svelte';
   import Tv from '../../kit/Tv.svelte';
   import Table from '../../kit/Table.svelte';
-  import Cli from '../../kit/Cli.svelte';
   import Station from '../../kit/Station.svelte';
   import Fold from '../../kit/Fold.svelte';
-  import { actorWord } from '../../../lib/format.ts';
   import Sw from '../../kit/Sw.svelte';
   import Fsegs from './Fsegs.svelte';
   import Filt from './Filt.svelte';
   import PagedList from '../../kit/PagedList.svelte';
-  import Ring from './Ring.svelte';
   import Copyable from '../../kit/Copyable.svelte';
   import Pmk from './Pmk.svelte';
   import Drawer from '../../kit/Drawer.svelte';
@@ -30,10 +28,8 @@
   import HistorySection from '../changes/HistorySection.svelte';
   import type { RevisionCompare } from '../../../lib/api.ts';
   import type { HistoryRead } from '../../data/api/changes.ts';
-  import DelMenu from '../../kit/DelMenu.svelte';
   import OwnerEdit from './OwnerEdit.svelte';
-  import { svcDelItems } from '../../kit/del.ts';
-  import { plural, fmt, detailHref, q, withQ, pathOf, asOfText, pageParam } from '../../kit/kit.ts';
+  import { plural, fmt, detailHref, q, withQ, pathOf, asOfText, pageParam, short } from '../../kit/kit.ts';
   import { kindWord } from '../../data/api/audit.ts';
   import { promptOf, readinessSpec, envSpec } from '../../kit/prompts.ts';
   import type { ContractModel } from '../../data/api/entity.ts';
@@ -94,24 +90,26 @@
   const srcFile = $derived(m.code.files.find((f) => f.kind === 'contract'));
   const lines = $derived((srcFile?.text ?? '').replace(/\n$/, '').split('\n'));
   const slp = $derived(pageParam('slp', Infinity, p)), SL = 120;
-  // the delete menu belongs to the service's current contract; an earlier revision is history
-  const dels = $derived(m.current ? svcDelItems(m.name, m.version, m.consumers, m.deps.filter((d) => d.offering && !d.unresolved).map((d) => ({ offering: d.offering!, dep: d.name }))) : []);
+  // retire, deprecate and remove live on the service page alone (one path per action, cold test 5 f)
+  // one compare view (flow audit C2): a compare names the two versions it compares in its title, never the newest alone
+  const pair = $derived((m.cmp || m.cmpErr) && /^[^.]+\S*\.\.\S+$/.test(p.get('compare') ?? '') ? (p.get('compare')!.split('..') as [string, string]) : null);
 </script>
 
-<Crumb parts={[[m.name, detailHref('svc', m.name)], [`contract ${m.version}`]]} />
-<PageHeader title={m.name} asOf={m.meta.asOf} code={m.code}>
-  {#snippet heading()}{' '}<span class="ver2">{m.version}</span>{/snippet}
-  {#snippet status()}{#if m.current}<span class="tag">current</span>{:else if held}<span class="tag err" title={held.reason}>breaking, nothing runs it</span>{:else}<span class="tag dash">earlier revision</span>{/if}<span class="tag"><Sw status={sigTone} word="signature {m.prov.sig?.status ?? 'unknown'}" /></span>{/snippet}
-  {#snippet mid()}<a class="tag" href="#c-validation"><Sw status={m.valid ? 'ok' : 'err'} word={m.valid ? 'valid' : 'invalid'} /></a>{/snippet}
-  {#snippet actions()}{#if m.team}<a class="btn" href={detailHref('team', m.team)}>{m.team}</a>{/if}{#if m.current}<OwnerEdit name={m.name} team={m.team} contacts={m.contacts} truncated={m.contactsTruncated} />{/if}<DelMenu items={dels} owner={m.team || undefined} />{/snippet}
+<Crumb parts={[[m.name, detailHref('svc', m.name)], [pair ? pair.join(' → ') : `contract ${m.version}`]]} />
+<PageHeader title={m.name} asOf={m.meta.asOf} code={m.code} owner={m.team || undefined}>
+  {#snippet heading()}{' '}<span class="ver2" data-compare={pair ? pair.join('..') : undefined}>{pair ? pair.join(' → ') : m.version}</span>{/snippet}
+  <!-- a compare Pacto could not make states no revision's validity or signature (U06, RC06): neither side of it was read -->
+  {#snippet status()}{#if pair && m.cmpErr}<span class="tag dash" data-cmp-none>not compared</span>{:else}{#if m.current}<span class="tag">current</span>{:else if held}<span class="tag err" title={held.reason}>breaking, nothing runs it</span>{:else}<span class="tag dash">earlier revision</span>{/if}<span class="tag"><Sw status={sigTone} word="signature {m.prov.sig?.status ?? 'unknown'}" /></span>{/if}{/snippet}
+  {#snippet mid()}{#if !(pair && m.cmpErr)}<a class="tag" href="#c-validation"><Sw status={m.valid ? 'ok' : 'err'} word={m.valid ? 'valid' : 'invalid'} /></a>{/if}{/snippet}
+  {#snippet more()}{#if m.current}<OwnerEdit name={m.name} team={m.team} contacts={m.contacts} truncated={m.contactsTruncated} menu />{/if}{/snippet}
 </PageHeader>
 <Strip4 name={m.name} status={m.status} />
-{#if m.pactoVersion}<div class="hchips"><span class="more">pactoVersion {m.pactoVersion}</span></div>{/if}{#if m.digest || m.prov.sig?.signer}<Fold title="Details" summary={m.prov.sig?.signer ? `signed by ${actorWord(m.prov.sig.signer)}` : 'digest'}><dl class="kvg">{#if m.digest}<dt>digest</dt><dd><Copyable full={m.digest} /></dd>{/if}{#if m.prov.sig?.signer}<dt>signer</dt><dd><Copyable full={m.prov.sig.signer} /></dd>{/if}</dl></Fold>{/if}
+{#if m.digest || m.prov.sig?.signer || m.pactoVersion}<Fold title="Details" summary={m.prov.sig?.signer ? `signed by ${actorWord(m.prov.sig.signer)}` : m.digest ? 'digest' : 'contract format'}><dl class="kvg">{#if m.pactoVersion}<dt>contract format</dt><dd>Pacto {m.pactoVersion}</dd>{/if}{#if m.digest}<dt>digest</dt><dd><Copyable full={m.digest} /></dd>{/if}{#if m.prov.sig?.signer}<dt>signer</dt><dd><Copyable full={m.prov.sig.signer} /></dd>{/if}</dl></Fold>{/if}
 {#if !m.valid && errs.length}<div class="banner err"><Sw status="err" word="invalid" /> {plural(errs.length, 'error')}. <a href="{withQ(pathOf(), { vfp: '' })}#c-validation">First finding: {errs[0].message}</a></div>{/if}
 {#if m.cmp}<AggDiff name={m.name} cmp={m.cmp} page={pageParam('page', Infinity, p)} />{:else if m.cmpErr}<div class="empty" role="alert"><b>Pacto could not compare {m.cmpErr.a} with {m.cmpErr.b}</b>{m.cmpErr.why}. Pick two versions from the history below, or type one in Compare two revisions.</div>{/if}
 <Fig question="What does {m.name} {m.version} offer, and what does it need?" {answer}>
   <Focus {spec} />
-  {#snippet aside()}<div class="ringwrap"><Ring parts={m.completeness} /></div><ul class="rlist">{#each m.completeness as [k, s] (k)}<li><span class="g g-{s === 'missing' ? 'warn' : s === 'declared' ? 'ok' : 'unknown'}" data-drill={s === 'missing' && k === firstGap ? `gap:${m.name}` : undefined}>{s === 'missing' ? '▲' : s === 'declared' ? '✓' : '?'}</span><a href="#{SEC[k] ?? 'c-fields'}">{secName(k)}</a> <Pmk prov={s === 'declared' ? 'declared' : 'inferred'} worded={false} /><span class="more">{s}</span></li>{/each}</ul><p class="more">{declared} of {plural(m.completeness.length, 'section')} declared. Completeness counts what the contract declares; whether readiness passes is part of Contract valid above.</p>{/snippet}
+  {#snippet aside()}<ul class="rlist">{#each m.completeness as [k, s] (k)}<li><span class="g g-{s === 'missing' ? 'warn' : s === 'declared' ? 'ok' : 'unknown'}" data-drill={s === 'missing' && k === firstGap ? `gap:${m.name}` : undefined}>{s === 'missing' ? '▲' : s === 'declared' ? '✓' : '?'}</span><a href="#{SEC[k] ?? 'c-fields'}">{secName(k)}</a> <span class="more">{s}</span></li>{/each}</ul><p class="more">{declared} of {plural(m.completeness.length, 'section')} declared. Completeness counts what the contract declares; whether readiness passes is part of Contract valid above.</p>{/snippet}
 </Fig>
 {#if m.svc && rev}<Fig cls="fig-fleet" question="What is around {m.name} {m.version}?" answer="The services that call it and the ones it calls, with this revision at the centre."><FleetMap svc={m.svc} revision={rev} scope={scopeQuery()} /></Fig>{/if}
 {#if m.hread}<HistorySection name={m.name} read={m.hread} curVer={m.version} focus={m.current ? [] : [m.version]} />{/if}
@@ -154,7 +152,8 @@
   </Fold>
   <Fold id="c-prov" title="Provenance, signature and SBOM" summary="{P.sig?.status ?? 'unknown'} · {P.referrers ? plural(P.referrers.length, 'referrer') : 'referrers unavailable'} · {P.sbom ? `SBOM ${fmt(P.sbom.packages)} packages` : 'no SBOM'}">
     <div class="flow"><Station name="signature" sub="{P.sig?.status ?? 'unknown'}{P.sig?.source ? ' · source ' + P.sig.source : ''}" state={P.sig?.status === 'verified' ? 'ok' : P.sig?.status === 'unverified' ? 'err' : 'unknown'} /><span class="arrow"></span><Station name="owner right" sub={P.ownerRight ? (P.ownerRight.allowed ? 'the signer may publish for this owner' : P.ownerRight.message || 'signer lacks the owner right') : 'not checked'} state={P.ownerRight ? (P.ownerRight.allowed ? 'ok' : 'err') : 'unknown'} /></div>
-    <dl class="kvg">{#if m.digest}<dt>digest</dt><dd><Copyable full={m.digest} /></dd>{/if}<dt>status</dt><dd><Sw status={P.sig?.status ?? 'unknown'} /></dd>{#if P.sig?.signer}<dt>signer</dt><dd><Copyable full={P.sig.signer} /></dd>{/if}{#if P.sig?.issuer}<dt>issuer</dt><dd><Copyable full={P.sig.issuer} /></dd>{/if}{#if P.sig?.signerRepository}<dt>repository</dt><dd>{P.sig.signerRepository}</dd>{/if}{#if P.sig?.signerCommit}<dt>commit</dt><dd><Copyable full={P.sig.signerCommit} shown={P.sig.signerCommit.slice(0, 12)} /></dd>{/if}{#if P.sig?.expectedSigner}<dt>expected signer</dt><dd><Sw status="err" word="mismatch" /> <Copyable full={P.sig.expectedSigner} /></dd>{/if}{#if P.sig?.reason}<dt>reason</dt><dd>{P.sig.reason}</dd>{/if}{#if m.publish}<dt>publish.bundle</dt><dd><Copyable full={m.publish.bundle} /></dd>{#if m.publish.deploy}<dt>publish.deploy</dt><dd><Copyable full={m.publish.deploy} /></dd>{/if}{/if}<dt>read from</dt><dd>{P.source || 'unknown'}{P.checkedAt ? ' · checked ' + asOfText(P.checkedAt) : ''}</dd></dl>
+    <!-- the digest and the signer are copied from Details (one Copy per value on the page) -->
+    <dl class="kvg">{#if m.digest}<dt>digest</dt><dd><span class="mono" title={m.digest}>{short(m.digest)}</span> <span class="more">copy it under Details</span></dd>{/if}<dt>status</dt><dd><Sw status={P.sig?.status ?? 'unknown'} /></dd>{#if P.sig?.signer}<dt>signer</dt><dd>{#if P.sig.signer === m.prov.sig?.signer}<span class="mono">{actorWord(P.sig.signer)}</span>{:else}<Copyable full={P.sig.signer} />{/if}</dd>{/if}{#if P.sig?.issuer}<dt>issuer</dt><dd><Copyable full={P.sig.issuer} /></dd>{/if}{#if P.sig?.signerRepository}<dt>repository</dt><dd>{P.sig.signerRepository}</dd>{/if}{#if P.sig?.signerCommit}<dt>commit</dt><dd><Copyable full={P.sig.signerCommit} shown={P.sig.signerCommit.slice(0, 12)} /></dd>{/if}{#if P.sig?.expectedSigner}<dt>expected signer</dt><dd><Sw status="err" word="mismatch" /> <Copyable full={P.sig.expectedSigner} /></dd>{/if}{#if P.sig?.reason}<dt>reason</dt><dd>{P.sig.reason}</dd>{/if}{#if m.publish}<dt>publish.bundle</dt><dd><Copyable full={m.publish.bundle} /></dd>{#if m.publish.deploy}<dt>publish.deploy</dt><dd><Copyable full={m.publish.deploy} /></dd>{/if}{/if}<dt>read from</dt><dd>{P.source || 'unknown'}{P.checkedAt ? ' · checked ' + asOfText(P.checkedAt) : ''}</dd></dl>
     <h3 class="h4">OCI referrers</h3>{#if P.referrers}{#if P.referrers.length}<ul class="rows">{#each P.referrers as x (x.digest)}<li><span class="t1">{kindWord(x.type)}</span><span class="more mono">{x.type}</span><span class="r"><Copyable full={x.digest} /></span></li>{/each}</ul>{:else}<p class="more">No referrer is attached.</p>{/if}{:else}<p><Sw status="unknown" word="referrers unavailable" /> <span class="more">{P.referrersWhy}</span></p>{/if}
     <h3 class="h4">SBOM {#if P.sbom}<span class="more">{P.sbom.format} · {fmt(P.sbom.packages)} packages · {plural(P.sbom.licenses.length, 'licence')}</span>{/if}</h3>
     <p class="more">{P.sbom ? '' : 'The bundle carries no SBOM Pacto can read. '}<a href={withQ(detailHref('svc', m.name), { sec: 'open' })}>Packages, licences and vulnerabilities: the service's Security section</a></p>
@@ -195,5 +194,5 @@
   {#if !dsel.unresolved}<p><a class="btn" href={detailHref(dsel.ext ? 'ext' : 'svc', dsel.name)}>Open {dsel.name}</a></p>{/if}
 </Drawer>{/if}
 <Tv n={m.ifaces.length + m.deps.length}><Table cols={[{ l: 'Interface', w: '30%', v: (i) => i.name }, { l: 'Type', w: '20%', v: (i) => i.type }, { l: 'Visibility', w: '20%', v: (i) => i.visibility }, { l: 'Operations', w: '30%', num: true, v: (i) => (i.ops == null ? 'unknown' : i.ops) }]} rows={m.ifaces} label="Interfaces" page={pageParam('page', Infinity, p)} /><Table cols={[{ l: 'Dependency', w: '30%', v: (d) => d.name }, { l: 'Accepts', w: '20%', v: (d) => d.compatibility }, { l: 'Status', w: '25%', v: (d) => d.rangeStatus }, { l: 'Required', w: '25%', v: (d) => (d.required ? 'required' : 'optional') }]} rows={m.deps} label="Dependencies" pageKey="dpage" page={+(p.get('dpage') || 1)} /></Tv>
-<Cli s="pacto fleet get revision:{m.name}@{m.version}" mcp="pacto_fleet_get" />
+
 <AuditSection {...m.aud} ref="service/{m.name}@{m.version}" />

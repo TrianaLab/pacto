@@ -12,10 +12,13 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"runtime"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -207,6 +210,7 @@ func Build(ctx context.Context, opts BuildOptions, sources ...Source) (*FleetSna
 	foldInferredTemplates(snap, templates)
 	attachInferredProviders(snap, cat)
 	linkExternalClaims(snap)
+	linkExternalVendors(snap)
 	finalizeExternals(snap)
 	reconcileDeclared(snap, undeclaredOnly)
 	matchProvisioning(snap)
@@ -437,6 +441,33 @@ type sourceResult struct {
 	err error
 }
 
+// readRevision is what [revisionFrom] read from one raw revision.
+type readRevision struct {
+	rev  *ContractRevision
+	lims []Limitation
+}
+
+// readRevisions reads every raw revision on every CPU: reading one parses
+// and validates its bundle and touches nothing shared, so a large fleet's
+// Build is not bound to one core. The results keep the input order, so what
+// the caller folds from them is the same at any parallelism.
+func readRevisions(raws []RawRevision, source string, now time.Time) []readRevision {
+	out := make([]readRevision, len(raws))
+	// One worker per CPU, each taking the next revision, so a fleet of
+	// 10,000 revisions starts a handful of goroutines, never 10,000.
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	for range runtime.GOMAXPROCS(0) {
+		wg.Go(func() {
+			for j := int(next.Add(1)) - 1; j < len(raws); j = int(next.Add(1)) - 1 {
+				out[j].rev, out[j].lims = revisionFrom(raws[j], source, now)
+			}
+		})
+	}
+	wg.Wait()
+	return out
+}
+
 // collectAll runs every source's Collect concurrently with bounded parallelism.
 // Context cancellation is fatal; a source error is captured per-source and
 // classified later.
@@ -509,8 +540,9 @@ func ingestCollection(snap *FleetSnapshot, src Source, col *Collection, now time
 	// disagreement rather than to a source.
 	recordProblems := slices.Clone(clusters.problems[i])
 	refused := contributionRefusals{}
-	for _, raw := range col.Revisions {
-		rev, lims := revisionFrom(raw, src.ID(), now)
+	read := readRevisions(col.Revisions, src.ID(), now)
+	for j, raw := range col.Revisions {
+		rev, lims := read[j].rev, read[j].lims
 		if rev != nil && divertRevision(snap, rev, raw, src.ID(), refused) {
 			// An inferred contract is never a service: it becomes its
 			// external system's provider. A refused contribution is none
@@ -1761,8 +1793,9 @@ func docDigest(fsys fs.FS, path string) string {
 	defer f.Close() //nolint:errcheck // read-only
 	h := sha256.New()
 	// One byte past the bound, exactly like the read, so "at the bound" and "over
-	// it" are distinguished the same way in both places.
-	n, err := io.Copy(h, io.LimitReader(f, MaxDocumentBytes+1))
+	// it" are distinguished the same way in both places. The buffer is small:
+	// io.Copy's own 32 KiB one, once per revision, dominated a large fleet's Build.
+	n, err := io.CopyBuffer(h, io.LimitReader(f, MaxDocumentBytes+1), make([]byte, 4<<10))
 	if err != nil || n > MaxDocumentBytes {
 		return ""
 	}
@@ -2938,12 +2971,23 @@ func buildRelationships(snap *FleetSnapshot, cat *externalcatalog.Catalog) {
 	}
 	sort.Slice(revKeys, func(i, j int) bool { return revKeys[i] < revKeys[j] })
 
+	// Each revision's edges are kept apart and joined once at the end: a
+	// Relationship is large, and appending them one revision at a time
+	// copied the whole fleet's edges over and over as the slice grew.
+	rels, tmpl := [][]Relationship{snap.Relationships}, [][]Relationship{snap.templateEdges}
+	snap.offeringProviders = offeringProviders(snap)
+	defer func() { snap.offeringProviders = nil }()
 	for _, rk := range revKeys {
 		rev := snap.Revisions[rk]
 		if rev.Contract == nil {
 			continue
 		}
-		edges := append(revisionDependencyEdges(snap, cat, rk, rev), revisionReferenceEdges(snap, rk, rev)...)
+		edges := slices.Concat(revisionDependencyEdges(snap, cat, rk, rev), revisionReferenceEdges(snap, rk, rev))
+		if triedOnly(snap, rev) {
+			for i := range edges {
+				edges[i].tried = true
+			}
+		}
 		inferred := revisionInferredEdges(snap, rk, rev)
 		edges = append(edges, inferred...)
 		if !snap.Services[rev.ServiceKey].Template {
@@ -2957,9 +3001,17 @@ func buildRelationships(snap *FleetSnapshot, cat *externalcatalog.Catalog) {
 		// A golden path consumes nothing: every edge of every one of its
 		// revisions stays out of Relationships, routed by the service.
 		if snap.Services[rev.ServiceKey].Template {
-			snap.templateEdges = append(snap.templateEdges, edges...)
+			tmpl = append(tmpl, edges)
 		} else {
-			snap.Relationships = append(snap.Relationships, edges...)
+			rels = append(rels, edges)
+		}
+	}
+	snap.Relationships, snap.templateEdges = slices.Concat(rels...), slices.Concat(tmpl...)
+	// A use reads its slots through the configuration references built
+	// above; a golden path's resolve none, so it makes no use edge.
+	for _, rk := range revKeys {
+		if rev := snap.Revisions[rk]; rev.Contract != nil && !snap.Services[rev.ServiceKey].Template {
+			snap.Relationships = append(snap.Relationships, revisionUseEdges(snap, rk, rev)...)
 		}
 	}
 }
@@ -3579,10 +3631,24 @@ func revisionReferenceEdges(snap *FleetSnapshot, rk RevisionKey, rev *ContractRe
 	return out
 }
 
+// triedOnly says a preview published rev while its service has a version of
+// its own, the rule [newestInUse] picks the current revision by: the
+// published revision stands for the service, so what only a preview tried
+// (and its discard) never reads as the service's current state.
+func triedOnly(snap *FleetSnapshot, rev *ContractRevision) bool {
+	if !isPreview(rev) {
+		return false
+	}
+	return slices.ContainsFunc(snap.Services[rev.ServiceKey].Revisions, func(k RevisionKey) bool { r := snap.Revisions[k]; return r != nil && !isPreview(r) })
+}
+
 // indexConsumption records that revision rk of service from consumes the
 // service to in the revision-accurate and aggregated dependency indexes.
 func indexConsumption(snap *FleetSnapshot, rk RevisionKey, from, to ServiceKey) {
 	snap.forwardDepsByRevision[rk] = appendUnique(snap.forwardDepsByRevision[rk], to)
+	if triedOnly(snap, snap.Revisions[rk]) {
+		return // the preview's own graph reads it by revision; the service's never does
+	}
 	snap.forwardDeps[from] = appendUnique(snap.forwardDeps[from], to)
 	snap.reverseDeps[to] = appendUnique(snap.reverseDeps[to], from)
 }
@@ -3695,8 +3761,45 @@ func resolveDepService(snap *FleetSnapshot, fromDomain string, dep contract.Depe
 		}
 		return key, true
 	}
-	key := lookupServiceInDomain(snap, fromDomain, dep.Name)
+	key := cmp.Or(lookupServiceInDomain(snap, fromDomain, dep.Name), offeringProviderAt(snap, dep))
 	return key, key != ""
+}
+
+// offeringProviderAt is the provider of a platform offering that dep names,
+// published at the repository dep's ref names, in any domain; "" when none
+// or more than one is. An offering lives in the platform's repository, which is
+// rarely its consumer's domain, so a dependency on its provider resolves by
+// that repository, never by a name in another domain.
+func offeringProviderAt(snap *FleetSnapshot, dep contract.Dependency) ServiceKey {
+	repo := ociRepository(dep.Ref)
+	if repo == "" {
+		return ""
+	}
+	byName := snap.offeringProviders
+	if byName == nil { // outside buildRelationships, which indexes them once
+		byName = offeringProviders(snap)
+	}
+	var found []ServiceKey
+	for _, k := range byName[dep.Name] {
+		if publishedAt(snap, k, repo) {
+			found = append(found, k)
+		}
+	}
+	if len(found) != 1 {
+		return "" // none, or two services claim one repository: neither is more right
+	}
+	return found[0]
+}
+
+// offeringProviders are the services that provide an offering, by name.
+func offeringProviders(snap *FleetSnapshot) map[string][]ServiceKey {
+	out := map[string][]ServiceKey{}
+	for k, s := range snap.Services {
+		if s.Offering != "" {
+			out[s.Name] = append(out[s.Name], k)
+		}
+	}
+	return out
 }
 
 // derivedNameReason says why a dependency whose name was derived from ref did
@@ -3817,10 +3920,10 @@ func lockBelongsElsewhere(l *lock.Lock) string {
 // when the own domain holds no match does a revision of another domain answer,
 // and only one read from the exact repository the oci:// ref names: an
 // organization's offerings under acme/offerings consumed by acme/invoices. A
-// revision with no domain (a working tree) never crosses: its registry twin
-// already answers for the service. The
-// repository and the digest together are the identity, so this invents no link.
-// Dependency resolution is untouched.
+// revision with no domain (a working tree) crosses only to a platform
+// offering's provider (offeringRevision): for any other service its registry
+// twin already answers. The repository and the digest together are the
+// identity, so this invents no link.
 // lockNote, when non-empty, explains why the revision's lock could not answer for
 // this reference occurrence; it is preferred over the generic reason when no
 // authoritative identity is available at all.
@@ -3836,7 +3939,7 @@ func resolveRefRevision(snap *FleetSnapshot, from *ContractRevision, ref contrac
 	for _, inScope := range []func(*ContractRevision) bool{
 		func(rev *ContractRevision) bool { return rev.Domain == from.Domain },
 		func(rev *ContractRevision) bool {
-			return repo != "" && from.Domain != "" && rev.Domain != from.Domain && revisionReadFrom(rev, repo)
+			return repo != "" && (from.Domain != "" || offeringRevision(rev)) && rev.Domain != from.Domain && revisionReadFrom(rev, repo)
 		},
 	} {
 		var match *ContractRevision
@@ -3858,6 +3961,14 @@ func resolveRefRevision(snap *FleetSnapshot, from *ContractRevision, ref contrac
 		}
 	}
 	return nil, "the bundle this reference resolves to is not present in this snapshot, so its destination contract is unknown"
+}
+
+// offeringRevision reports whether rev is a revision of a platform
+// offering's provider: a reference from a revision with no domain crosses
+// to it, since an offering lives in the platform's repository and no
+// registry twin of the consumer answers for it there.
+func offeringRevision(rev *ContractRevision) bool {
+	return rev.Contract != nil && rev.Contract.Service.Offering != ""
 }
 
 // revisionReadFrom reports whether rev was read from repo.

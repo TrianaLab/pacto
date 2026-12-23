@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -397,7 +398,7 @@ func (e *eoCtx) addSigner(where, issuer string, root []byte) error {
 			return nil
 		}
 		return e.waitRow(uid, 360*time.Second, "the hub reads "+uid+" taking requests signed under "+issuer, func(row map[string]any) bool {
-			return strings.Contains(str(row, "requests", "issuers"), `"`+issuer+`"`)
+			return strings.Contains(str(row, "requests", "issuers"), strconv.Quote(issuer))
 		})
 	}
 	e.appendSigner(keyMemberSigners, eoSigner(issuer, root))

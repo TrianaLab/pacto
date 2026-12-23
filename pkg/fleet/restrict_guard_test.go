@@ -32,6 +32,7 @@ var restrictDisposition = map[string]string{
 	"UnreadClusters":            "carried: a count that never names a cluster",
 	"clusterKeyed":              "restricted",
 	"inferredProviders":         "carried: Build stages and clears it before any Query exists",
+	"offeringProviders":         "carried: Build stages and clears it before any Query exists",
 	"supersededBy":              "restricted",
 	"contributedHeads":          "restricted",
 	"offeringObs":               "restricted",

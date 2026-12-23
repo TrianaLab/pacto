@@ -74,13 +74,25 @@ func listRefusal(q ListQuery) *refusal.Refusal {
 	return nil
 }
 
-// unknownKind refuses a listing of a kind Pacto does not know, naming the
-// kinds it does and the one kind spelled with dashes for underscores.
-func unknownKind(kind Kind) *refusal.Refusal {
+// KindNames are the kinds Pacto knows, in Kinds order: what a listing's
+// kind takes on the CLI and over MCP alike (cold test 5, M17).
+func KindNames() []string {
 	var names []string
 	for _, s := range Kinds() {
 		names = append(names, string(s.Kind))
 	}
+	return names
+}
+
+// ListPaging is how a listing pages, the one sentence pacto block list and
+// pacto_block_list state (cold test 5, M17).
+var ListPaging = fmt.Sprintf("A page holds at most %d blocks, in the index's order: pass the cursor a page answers, with the same "+
+	"arguments, for the next. A page reads the registry live, so it is never pinned and can shift when the index changes.", MaxListPage)
+
+// unknownKind refuses a listing of a kind Pacto does not know, naming the
+// kinds it does and the one kind spelled with dashes for underscores.
+func unknownKind(kind Kind) *refusal.Refusal {
+	names := KindNames()
 	closest := strings.ReplaceAll(string(kind), "_", "-")
 	if !slices.Contains(names, closest) {
 		closest = ""
@@ -95,7 +107,8 @@ func (k *Kernel) listRegistry(ctx context.Context, q ListQuery) (ListPage, error
 		return ListPage{}, noRegistry()
 	}
 	if !holdsVisible(q) {
-		return ListPage{}, refusal.New(refusal.NotFound, "registry", "no block of your view is published under "+q.Registry)
+		return ListPage{}, refusal.New(refusal.NotFound, "registry", "no block of your view is published under "+q.Registry).
+			WithCLI("pacto block list --registry <host/path>").WithMCP(`pacto_block_list {"registry":"<host/path>"}`)
 	}
 	page, err := k.o.Registry.List(ctx, q)
 	page.Blocks = slices.DeleteFunc(page.Blocks, func(b Block) bool { return !q.named(b.Name) })
@@ -114,6 +127,9 @@ func (k *Kernel) listCatalogs(ctx context.Context, q ListQuery) (ListPage, error
 	f := k.facts(ctx)
 	if why := k.catalogsUnread(f); why != "" {
 		page.Partial = why
+		if !f.Read || f.Trust == nil {
+			page.Limitations = append(page.Limitations, "Next: "+TrustUnreadNext)
+		}
 		return page, nil
 	}
 	catalogs, why := k.importedCatalogs(ctx, q, f.Trust.Catalogs)
@@ -139,9 +155,18 @@ func (k *Kernel) listCatalogs(ctx context.Context, q ListQuery) (ListPage, error
 	if len(unread) > 0 {
 		page.Partial = "not read whole: the catalogs " + strings.Join(unread, ", ") + ", whose entries are unknown"
 	}
+	if err := k.catalogPage(ctx, q, all, &page); err != nil {
+		return ListPage{}, err
+	}
+	return page, nil
+}
+
+// catalogPage fills page with the entries of all from the position
+// q.Cursor names, each judged, and the cursor of the next page.
+func (k *Kernel) catalogPage(ctx context.Context, q ListQuery, all []Block, page *ListPage) error {
 	start, err := strconv.Atoi(cmp.Or(q.Cursor, "0"))
 	if err != nil || start < 0 || start > len(all) {
-		return ListPage{}, refusal.New(refusal.ArgumentInvalid, "cursor",
+		return refusal.New(refusal.ArgumentInvalid, "cursor",
 			fmt.Sprintf("cursor %q is no position in these catalogs' %d entries: pass the next a page answered", q.Cursor, len(all)))
 	}
 	end := min(start+q.Limit, len(all))
@@ -152,7 +177,7 @@ func (k *Kernel) listCatalogs(ctx context.Context, q ListQuery) (ListPage, error
 	if end < len(all) {
 		page.Next = strconv.Itoa(end)
 	}
-	return page, nil
+	return nil
 }
 
 // importedCatalogs are listed, the trust list's catalogs, then those the
@@ -197,12 +222,20 @@ func ParseCatalog(v map[string]any) (Catalog, error) {
 	return c, c.validate()
 }
 
+// TrustUnread is why a read found no trust list, and TrustUnreadNext how
+// to give it one (cold test r12 M16): every surface that needs the list
+// says both.
+const (
+	TrustUnread     = "the trust list could not be read: no --trust-file was passed and no cluster that serves it was reached"
+	TrustUnreadNext = "pass --trust-file <file> (the chart's blocks values) to a pacto block command, or --detected k8s:<namespace>/<name> (the installation's detection) to pacto mcp, or run where the current kubeconfig context reaches the installation"
+)
+
 // catalogsUnread is why no catalog of f can be read, "" when they can: an
 // unread trust list, more catalogs than MaxCatalogs or no reader.
 func (k *Kernel) catalogsUnread(f Facts) string {
 	switch {
 	case !f.Read || f.Trust == nil:
-		return "the trust list could not be read, so which catalogs this installation reads is unknown"
+		return TrustUnread + ", so which catalogs this installation reads is unknown"
 	case len(f.Trust.Catalogs) > MaxCatalogs:
 		return fmt.Sprintf("blocks.catalogs lists %d catalogs, more than %d, so none was read", len(f.Trust.Catalogs), MaxCatalogs)
 	case k.o.Catalogs == nil:
@@ -236,4 +269,39 @@ func (k *Kernel) catalogEntries(ctx context.Context, q ListQuery, c Catalog) ([]
 		}
 	}
 	return out, "", false
+}
+
+// RefOf is the block arg names: <kind>/<name> is looked up in the
+// organization index of registry (the configured one when empty), any
+// other arg is a reference as written. pacto block get and pacto_block_get
+// address a block the same way (cold test r2 M15).
+func (k *Kernel) RefOf(ctx context.Context, registry, arg string) (Ref, error) {
+	kind, name, ok := strings.Cut(arg, "/")
+	if !ok || !slices.ContainsFunc(Kinds(), func(s KindSpec) bool { return string(s.Kind) == kind }) {
+		return ParseRef(arg), nil
+	}
+	q := ListQuery{Kind: Kind(kind), Registry: registry}
+	for {
+		page, err := k.List(ctx, q)
+		if err != nil {
+			return Ref{}, err
+		}
+		for _, b := range page.Blocks {
+			if b.Name == name {
+				return b.Ref, nil
+			}
+		}
+		if page.Next == "" {
+			msg := "no " + kind + " named " + name + " is in the organization index of " + cmp.Or(registry, "the configured registry")
+			if page.Partial != "" {
+				msg += " (read in part: " + page.Partial + ")"
+			}
+			// The next step lists what this kind holds there, never the
+			// delivery status a cluster answers (unified audit V20).
+			reg := cmp.Or(registry, refusal.RegistryPlaceholder)
+			return Ref{}, refusal.New(refusal.NotFound, arg, msg+": list the "+kind+" blocks it holds").
+				WithCLI("pacto block list --kind " + kind + " --registry " + reg).WithMCP(`pacto_block_list {"kind":"` + kind + `"}`)
+		}
+		q.Cursor = page.Next
+	}
 }

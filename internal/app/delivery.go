@@ -64,6 +64,9 @@ type DeliveryRegistry = delivery.OfferingRegistry
 // the promoter will do with the same cluster and registry state.
 type Delivery struct {
 	Dynamic dynamic.Interface
+	// PodLog reads the newest tail lines of pod in ns as the caller (the
+	// pod's log subresource); nil reads none.
+	PodLog func(ctx context.Context, ns, pod string, tail int) (string, error)
 	// Registry returns a registry client that reaches insecureHosts over HTTP.
 	Registry func(insecureHosts ...string) DeliveryRegistry
 	// Policy classifies the caller when the promoter's policy is not
@@ -564,6 +567,18 @@ type planSources struct {
 	stage *delivery.StageObject
 }
 
+// Backups lists the backups in ns, so the restore gate reads the inventory
+// the restore dialog lists (delivery.BackupSource).
+func (p planSources) Backups(ctx context.Context, ns string) ([]delivery.Backup, error) {
+	return p.d.Backups(ctx, ns)
+}
+
+// ContinuousLogs lists the continuous logs in ns, so the restore gate
+// judges a point in time by the record the restore dialog reads.
+func (p planSources) ContinuousLogs(ctx context.Context, ns string) ([]fleet.ContinuousLog, error) {
+	return p.d.ContinuousLogs(ctx, ns)
+}
+
 func (p planSources) Revisions(ctx context.Context, stage delivery.StageObject, from, to string) (delivery.Revision, delivery.Revision) {
 	repo, reg, err := p.d.applyRegistry(ctx, &stage)
 	if err != nil {
@@ -886,7 +901,7 @@ func (p planSources) Upstream(ctx context.Context, stage delivery.StageObject) (
 	ns := cmp.Or(up.Namespace, stage.Metadata.Namespace)
 	s, err := d.Stage(ctx, ns, up.Name)
 	switch {
-	case apierrors.IsNotFound(err) || apierrors.IsForbidden(err):
+	case deliveryOff(err) || apierrors.IsForbidden(err):
 		return nil, "the upstream Stage " + ns + "/" + up.Name + " cannot be read: " + err.Error(), nil
 	case err != nil:
 		return nil, "", err
