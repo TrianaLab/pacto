@@ -83,7 +83,7 @@ export const humanText = (s: string): string => localClock(digest(actorWord(s
   // values path as its value, a cluster source key (k8s:5b0c6c3e/…) as a cluster
   .replace(/\bopenapi\.paths\[([^\]]+)\](?:\.(get|put|post|delete|patch))?/gi, (_, p: string, m?: string) => `the ${m ? m.toUpperCase() + ' ' : ''}${p} endpoint`)
   .replace(/\bvalues\.([a-z][\w.]*[\w])/g, (_, k: string) => `the ${lower(k.split('.').pop()!)} value`)
-  .replace(/\bk8s:[0-9a-f]{6,}(?:\/[^\s,;)]*)?/g, 'a cluster')
+  .replace(/\bk8s:[0-9a-f]{6,}\//g, '').replace(/\bk8s:[0-9a-f]{6,}\b/g, 'a cluster')
   .replace(/\b[A-Z][A-Z0-9]+(?:_[A-Z0-9]+){1,}\b/g, (m) => lower(m))
   // a camelCase enum mid-sentence ('the target is notFound') reads as words; a dotted or slashed key stays (it is a path)
   .replace(/(^|[\s(])([a-z]+(?:[A-Z][a-z]+)+)(?=[\s.,;:)]|$)/g, (_, pre: string, m: string) => pre + lower(m))

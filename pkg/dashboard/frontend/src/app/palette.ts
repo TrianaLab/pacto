@@ -166,7 +166,10 @@ export function paletteGroups(input: string, items: PaletteItem[], recent: strin
   }
   // a word that names a kind ('team', 'services') finds the results of that kind (W20: 'payments team' finds the team)
   const ofKind = (r: PaletteItem, w: string) => r.k !== 'Action' && [norm(r.k), norm(r.k) + 's'].includes(w);
-  let res = all.filter((r) => words.every((w) => inName(r.t, w) || (r.k !== 'Term' && atWord(r.s || '', w)) || atWord(r.kw || '', w) || ofKind(r, w)));
+  // R4-32 (RC26): an offering is read at its own level: the contract behind an offering of the same name is no second
+  // result and never opens as a service page
+  const offered = new Set(all.filter((r) => r.k === 'Offering').map((r) => norm(r.t)));
+  let res = all.filter((r) => !(r.k === 'Service' && offered.has(norm(r.t)))).filter((r) => words.every((w) => inName(r.t, w) || (r.k !== 'Term' && atWord(r.s || '', w)) || atWord(r.kw || '', w) || ofKind(r, w)));
   if (ver) res = res.filter((r) => r.k === 'Contract' || r.k === 'Service').flatMap((r) => versions(r.t.split('@')[0], ver).map((x) => ({ ...x, mine: r.mine })));
   for (const extra of [auditAnswer(input), personOf(input)]) if (extra) res.unshift(extra);
   // an exact name first; then a name or command whose words start with what was typed, yours first; then a command its

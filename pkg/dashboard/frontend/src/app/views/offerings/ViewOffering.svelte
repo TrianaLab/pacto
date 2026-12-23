@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { versionHref } from '../../kit/entities.ts';
   import { ownWant } from '../../kit/acting.ts';
   import Act from '../../kit/Act.svelte';
   import { envName } from '../../data/envName.svelte.ts';
@@ -117,7 +118,7 @@
     {#if o.summary}<p class="purpose" data-owner-text>{o.summary}</p>{/if}
     <dl class="kv off-over"><dt>What you can choose</dt><dd>{o.tune.length ? o.tune.map((t) => labelOf(t.k)).join(' · ') : 'nothing: the platform fixes every value'}</dd>{#if !inferred}<dt>Works in</dt><dd data-avail>{works}</dd>{/if}</dl>
     <!-- V07 (RC06): the one versions list sits on the Overview, as on a service's -->
-    {#if prov}<Versions what="{name} versions" used="in use" note="The version of what runs. The interface it implements keeps its own version, on How it is built." rows={versionsOf((prov.versions?.items ?? []).map((x) => ({ key: x.revision.key, v: x.version || x.revision.version || x.revision.label })), (prov.versions?.items ?? []).filter((x) => x.inUse).map((x) => ({ v: x.version || x.revision.version || x.revision.label, env: '' })))} href={(v) => detailHref('svc', prov.service.label) + '/v/' + encodeURIComponent(v)} />{/if}
+    {#if prov}<Versions what="{name} versions" used="in use" note="The version of what runs. The interface it implements keeps its own version, on How it is built." rows={versionsOf((prov.versions?.items ?? []).map((x) => ({ key: x.revision.key, v: x.version || x.revision.version || x.revision.label })), (prov.versions?.items ?? []).filter((x) => x.inUse).map((x) => ({ v: x.version || x.revision.version || x.revision.label, env: '' })))} href={() => versionHref('offering', name)} />{/if}
     {#snippet fig()}<Fig question="Who uses {name}, and where do its resources run?" {answer}>
       <Focus spec={{ center: { label: name, sub: [o.v || (inferred ? 'not accepted' : ''), settingsWords(o.fixed.length, o.tune.length)].filter(Boolean).join(' · '), tone: inferred ? 'inferred' : 'accent', ent: 'off:' + name }, lt: 'Requested by', rt: inferred ? 'Read from' : 'Resources', left, right }} />
     </Fig>{/snippet}

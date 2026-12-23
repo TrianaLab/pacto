@@ -38,3 +38,8 @@ const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[
 export const semverWhy = (v: string): string => (SEMVER.test(v.trim()) ? '' : `${v.trim() || 'An empty version'} is not a version: write MAJOR.MINOR.PATCH, such as 1.0.0.`);
 // the version after newest (a minor step), or 1.0.0 when there is none
 export const nextVersion = (newest?: string | null): string => { const m = newest?.trim().match(SEMVER); return m ? `${m[1]}.${Number(m[2]) + 1}.0` : '1.0.0'; };
+
+// versionHref (R4-32, RC26): the level record of a version: a service's version opens its contract at that version; an
+// offering's opens the offering at its own level (its History), never the service page of the contract behind it
+export const versionHref = (kind: 'service' | 'offering', name: string, v = ''): string =>
+  kind === 'offering' ? `#/offerings/${encodeURIComponent(name)}?tab=history` : `#/services/${encodeURIComponent(name)}${v ? `/v/${encodeURIComponent(v)}` : ''}`;

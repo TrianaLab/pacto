@@ -400,7 +400,8 @@ export function installPalette(wait = 200) {
         const at = /^#\/services\/([^/?]+)/.exec(location.hash)?.[1];
         const here = at && (await resolve('service', decodeURIComponent(at)).catch(() => null)) ? at : undefined;
         // (a named service only when the search names exactly one, so its commands never crowd out the other results)
-        const svcHits = ents.filter((e) => e.k === 'Service').map((e) => e.t), exact = svcHits.filter((t) => t === ft);
+        // (R4-32: a service that backs an offering of the same name is the offering, so it brings no service commands)
+        const svcHits = ents.filter((e) => e.k === 'Service' && !ents.some((o) => o.k === 'Offering' && o.t === e.t)).map((e) => e.t), exact = svcHits.filter((t) => t === ft);
         const named = [...new Set([...(here ? [decodeURIComponent(here)] : []), ...(exact.length ? exact : svcHits.length === 1 || asksOp ? svcHits.slice(0, 3) : [])])];
         // only a service the person may change brings Change and Add (cold test 4 M11): its owner as the search read it
         const owners = new Map(raw.filter((e) => e.kind === 'service').map((e) => [e.label, e.owner ?? ''] as const));

@@ -21,3 +21,9 @@ describe('one agent entry per page (H6, RC63)', () => {
     expect(all.find(([x]) => x === 'app/kit/Cli.svelte')![1]).toMatch(/>Run it from a terminal</);
   });
 });
+
+// H11 (R4-32, RC26): each level has one home other places link to: the producers are drawn only on Build > The catalog
+it('the producers have one home', () => {
+  const hosts = all.filter(([, s]) => /Producers\.svelte/.test(s)).map(([f]) => f);
+  expect(hosts).toEqual(['app/views/arrives/BuildCatalog.svelte']);
+});

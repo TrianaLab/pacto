@@ -263,3 +263,15 @@ describe('R4-21: an Add command opens the address its Request door opens', () =>
     sp.mockRestore();
   });
 });
+describe('R4-32: each object routes to its own level', () => {
+  it('an offering and the contract behind it are one result, the offering page', () => {
+    const g = paletteGroups('cache', [{ k: 'Service', t: 'cache', h: '#/services/cache' }, { k: 'Offering', t: 'cache', h: '#/offerings/cache' }], [], () => []);
+    expect(g.groups[0].list.map((r) => r.h)).toEqual(['#/offerings/cache']);
+    expect(g.more).toEqual([]);
+  });
+});
+import { versionHref } from './kit/entities.ts';
+it('a version opens at its object\'s level (R4-32)', () => {
+  expect(versionHref('offering', 'postgresql', '17.1.0')).toBe('#/offerings/postgresql?tab=history');
+  expect(versionHref('service', 'orders', '1.2.0')).toBe('#/services/orders/v/1.2.0');
+});
