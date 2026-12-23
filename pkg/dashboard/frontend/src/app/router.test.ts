@@ -84,7 +84,7 @@ describe('the port router', () => {
     expect(route('#/fleet/golden-paths/http-service/create?x=1')).toEqual({ kind: 'redirect', to: '#/build/service?gp=http-service&x=1' });
     // Declare this service is the builder's adopt door (D3), its other keys kept; the drafts stay on the service's page
     expect(route('#/services/legacy-billing?declare=1')).toEqual({ kind: 'redirect', to: '#/build/service?adopt=legacy-billing&declare=1&from=service%3Alegacy-billing' });
-    expect(route('#/services/legacy%20billing?env=test&declare=1')).toEqual({ kind: 'redirect', to: '#/build/service?env=test&adopt=legacy+billing&declare=1&from=service%3Alegacy+billing' });
+    expect(route('#/services/legacy%20billing?env=test&declare=1')).toEqual({ kind: 'redirect', to: '#/build/service?adopt=legacy+billing&env=test&declare=1&from=service%3Alegacy+billing' });
     expect(route('#/services/legacy-billing?declare=1&drafts=1')).toEqual({ kind: 'redirect', to: '#/services/legacy-billing?drafts=1' });
     expect(route('#/fleet/services/gifts?declare=1')).toEqual({ kind: 'redirect', to: '#/build/service?adopt=gifts&declare=1&from=service%3Agifts' });
     expect(route('#/build?focus=env:prod')).toEqual({ kind: 'redirect', to: '#/build/path?focus=env%3Aprod' });
@@ -140,7 +140,7 @@ const DELETED: [from: string, to: string][] = [
   ['#/offerings/s3-bucket?accept=1', '#/build/offer/s3-bucket?accept=1'], ['#/offerings/postgresql?bind=prod', '#/build/offer/postgresql?bind=prod&tab=built'],
   // Build has three doors (maintainer, 2026-12-17): Offer something and Golden paths are The catalog, their query kept
   ['#/build/offer', '#/build/catalog'], ['#/build/offer?import=adapter', '#/build/catalog?import=adapter'], ['#/build/golden-paths', '#/build/catalog?open=golden'],
-  ['#/build/new?goal=interface', '#/build/catalog?import=interface'], ['#/build/new?goal=producer', '#/build/catalog?import=producer'],
+  ['#/build/new?goal=interface', '#/build/catalog?import=interface'], ['#/build/new?goal=producer', '#/sources/add-cluster'],
 ];
 // The addresses the plan retargets once the page that answers them is rebuilt, with the phase that rebuilds it. Until
 // then each still draws its own live page; the phase that lands the new page moves its row into DELETED.

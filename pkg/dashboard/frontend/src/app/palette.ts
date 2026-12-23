@@ -1,7 +1,7 @@
 // The redesigned command palette (paletteIndex filtering, ranking and grouping, palMark), without the DOM.
 import { W } from './kit/words.ts';
 import type { PaletteItem } from './ui.svelte.ts';
-import { BUILD_GOALS as G, doorOf, TRY_WORD } from './kit/vocab.ts';
+import { BUILD_GOALS as G, doorOf, TRY_WORD, INSTALL_PRODUCER } from './kit/vocab.ts';
 import { GLOSSARY, addDataHref } from './kit/kit.ts';
 import { builderHref } from './kit/doors.ts';
 import { SETI, setWords } from './data/api/settings.ts';
@@ -34,7 +34,7 @@ export const PAL_ACTIONS: PaletteItem[] = [
   A('Import an interface', G.interface[1], 'add interface canonical'), A('Import an adapter', G.adapter[1], 'add adapter implementation'),
   // cold test 11 m10: changing how an offering is built has a command: the catalog, where each offering opens How it is built
   A('Change the adapter of an offering', '#/build/catalog', 'change adapter switch adapter binding implementation cloud accounts how it is built'),
-  A('Install a producer', G.producer[1], 'add producer crossplane provider package'), A('Share a catalog', '#/build/registry?share=1', 'share export starter catalog give another installation'), A('Import a catalog', G.catalog[1], 'add remote signed catalog starter'),
+  A('Install a producer', INSTALL_PRODUCER, 'add producer crossplane provider package'), A('Share a catalog', '#/build/registry?share=1', 'share export starter catalog give another installation'), A('Import a catalog', G.catalog[1], 'add remote signed catalog starter'),
   A('Request an offering for a service', '#/offerings?tab=add', 'use offering claim request infrastructure database', 1),
   // a change of a service you have not named yet: Build a service asks which (cold test 1, B4/B5). Restore has no
   // command of its own: it is an action on a backed-up data box, so the search lists those boxes (databox.ts boxCommands)

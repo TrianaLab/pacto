@@ -330,7 +330,7 @@ describe('the catalog pages', () => {
       expect(document.body.textContent, 'no level number').not.toMatch(/Level \d/);
       unmount(app!); app = undefined; document.body.innerHTML = '';
     }
-    const head = ['Build', 'A service', 'pay'];
+    const head = ['Build', 'pay', 'Edit']; // R5-26: the path taken, the service's page then its Edit
     expect(seen.map((x) => x[0])).toEqual([[...head, 'postgresql'], [...head, 'postgresql', 'Interface'], [...head, 'postgresql', 'Interface', 'Adapter'], [...head, 'postgresql', 'Interface', 'Adapter', 'Producer and scope']]);
     expect(seen.map((x) => x[1])).toEqual(['Here: the offering', 'Here: the interface', 'Here: the adapter', 'Here: the producer and scope']);
     expect(seen.map((x) => x[3])).toEqual([go(3), go(4), go(5), null]);
