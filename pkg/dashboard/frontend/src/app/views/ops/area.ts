@@ -48,6 +48,8 @@ export async function withSubjects(w: AuditPage): Promise<AuditPage> {
 export const pages = [
   page({
     match: at('metrics', (s) => s === 'runs'), view: ViewRuns, values: { metric: METRICS, verdict: METRICS },
+    // R4-17 (RC52): a run the address names that this page of records does not hold is said, never an unopened drawer
+    refuse: (pr, r) => { const id = r.query.get('run'); return id && pr.runs && !pr.runs.items?.some((x) => x.record.id === id) ? [['run', 'no run record with that id is on this page, so no record opens']] : []; },
     load: async (r) => {
       const p = r.query;
       const window = windowOf(p.get('window'));
@@ -88,6 +90,8 @@ export const pages = [
   }),
   page({
     match: at('audit'), view: ViewAudit,
+    // R4-17 (RC52): an event the address zooms to that the Audit log has not is said, never the whole log silently
+    refuse: (pr, r) => (r.query.get('focus') && !pr.ev ? [['focus', 'no event with that digest is in the Audit log, so the page shows the whole log']] : []),
     load: async (r) => {
       const p = r.query;
       const query = auditQuery(p);

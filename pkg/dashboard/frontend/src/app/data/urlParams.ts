@@ -49,3 +49,9 @@ export function without(hash: string, names: string[]): string {
   const rest = hash.slice(i + 1).split('&').filter((p) => !names.includes(decodeURIComponent(p.split('=')[0] ?? '')));
   return hash.slice(0, i) + (rest.length ? '?' + rest.join('&') : '');
 }
+// consumeParam: a one-shot key (?declared=<intent>, the way back from a sign-in) leaves the address once it is read, so a
+// reload or a shared link never replays it or notices it (R4-17, RC52); replaceState adds no history entry
+export function consumeParam(name: string) {
+  const h = without(location.hash, [name]);
+  if (h !== location.hash) history.replaceState(history.state, '', location.pathname + location.search + h);
+}

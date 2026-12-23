@@ -23,6 +23,7 @@ import { catalogWithFacts, offeringPage, goldenPathPage, myServices } from '../.
 import { goalOf, readMap, readBuildPage, readCreatePage, readRegistryPage, readSettingsPage, readVulnPage, readRepoPage } from '../../data/api/arrives.ts';
 
 const build = (b?: string) => (r: Route) => r.seg[0] === 'build' && (b === undefined || r.seg[1] === b);
+export const SETTINGS_TABS = ['people', 'agents', 'connections', 'safety', 'advanced'];
 const top = (a: string) => (r: Route) => r.seg[0] === a;
 const cat = () => soft(catalogWithFacts());
 // the page of one offering or golden path: build/<page>/<name>
@@ -39,7 +40,8 @@ export const pages = [
   page({ match: build('catalog'), view: BuildCatalog, load: async () => { const [c, ifaces] = await Promise.all([cat(), readInterfaces()]); return { cat: c, ifaces }; } }),
   page({ match: build('advanced'), view: BuildAdvanced, load: readBuildPage }),
   page({ match: build(), view: ViewBuild, load: readBuildPage }),
-  page({ match: top('settings'), view: ViewSettings, load: readSettingsPage }),
+  // R4-17 (RC52): a Settings tab the address names that Settings has not is the one NotFound, never the first tab silently
+  page({ match: top('settings'), view: ViewSettings, load: readSettingsPage, missing: (_, r) => (r.seg[1] && !SETTINGS_TABS.includes(r.seg[1]) ? { kind: 'Settings tab', name: r.seg[1], back: ['Settings', '#/settings'] } : null) }),
   page({ match: top('vulnerabilities'), view: ViewVuln, load: readVulnPage }),
   page({ match: top('repositories'), view: ViewRepo, load: readRepoPage }),
 ];

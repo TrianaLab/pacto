@@ -31,6 +31,7 @@
   import { scope } from './scope.ts';
   import { q, pathOf, withQ } from './kit.ts';
   import { W } from './words.ts';
+  import { consumeParam } from '../data/urlParams.ts';
   // kind: what the serviceKey names. label: the button (W.declare unless the kind has its own word, Take ownership).
   // auto: open at once (a shared ?accept=1 address). bare: no button of its own; the host calls open().
   type Props = { serviceKey: string; name: string; kind: 'service' | 'offering' | 'golden path' | 'external system'; label?: string; primary?: boolean; auto?: boolean; bare?: boolean; accept?: string[]; fromDraft?: DraftRef | null; supersedes?: DraftRef | null };
@@ -98,6 +99,7 @@
     const signed = q().get('declared');
     if (!signed) return;
     untrack(() => {
+      consumeParam('declared');
       try { if (!sessionStorage.getItem(keep(signed))) return; } catch { return; }
       setTimeout(() => { show(false); void run(async () => {
         stop = (await resumeSignedWrite<{ version: string; owner: string } & Picked>(signed, { verb: 'declare', key: keep, replan: async (k) => { ({ version, owner } = k); picked = { accept: k.accept, fromDraft: k.fromDraft ?? null, supersedes: k.supersedes ?? null }; const a = await api.fleetDeclare({ ...body(), intentDigest: signed }); ans = a; return a; }, sign: () => write('sign', signed) })) ?? '';

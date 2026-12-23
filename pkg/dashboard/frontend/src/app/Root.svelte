@@ -19,9 +19,11 @@
   $effect(() => { void live.tick; void nav.hash; if (!gated) void refreshAttention(); });
   // an old address says where it went (W29 W30, RC24): the notice stays on the page it landed on, until the address changes
   let moved = $state<{ from: string; to: string } | null>(null);
+  const norm = (h: string) => { const q = new URLSearchParams(h.split('?')[1] ?? ''); q.sort(); return pathOf(h) + '?' + q; };
   $effect(() => {
     if (res.kind === 'redirect') { moved = movedTo(nav.hash) ? { from: nav.hash, to: res.to } : null; location.replace(res.to); }
-    else if (moved && pathOf(nav.hash) !== pathOf(moved.to)) moved = null;
+    // R4-17 (RC52): the next address of any kind (another page, a filter, a tab) drops the notice; only the landing keeps it
+    else if (moved && norm(nav.hash) !== norm(moved.to)) moved = null;
   });
   // the platform map's environment names, read once every page can name an environment the way it does (envName, U11);
   // loaded with the entity data, outside the first paint's chunk

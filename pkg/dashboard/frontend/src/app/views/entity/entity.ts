@@ -45,4 +45,6 @@ async function load(r: Route) {
 // the object check (W30, RC24): an entity no read found is the one NotFound, a version of a service back on that service
 const missing = (p: { noun: string; name: string; model?: unknown; missing?: boolean; candidates?: unknown[] }, r: Route) =>
   p.model || p.missing || p.candidates?.length ? null : { kind: p.noun[0].toUpperCase() + p.noun.slice(1), name: p.name, back: (r.seg[0] === 'services' && r.seg[2] === 'v' ? [r.seg[1], '#/services/' + encodeURIComponent(r.seg[1])] : ['Home', '#/']) as [string, string] };
-export const pages = [page({ match: () => true, load, view: EntityPage, missing })];
+// R4-17 (RC52): a compare the address names that is no pair of revisions is said, never silently dropped
+const refuse = (_: unknown, r: Route): [string, string][] => { const c = r.query.get('compare'); return c && !/^[^.]+\S*\.\.\S+$/.test(c) ? [['compare', 'it takes two revisions as from..to, so the page compares nothing']] : []; };
+export const pages = [page({ match: () => true, load, view: EntityPage, missing, refuse })];

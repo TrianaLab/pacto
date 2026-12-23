@@ -66,6 +66,7 @@
       const p = pg?.load ? await pg.load(r.route) : {};
       const v = pg?.view ?? (await NotYet()).default;
       const miss = pg?.missing?.(p, r.route) ?? null;
+      for (const [k, why] of pg?.refuse?.(p, r.route) ?? []) refuseParam(k, why);
       if (miss) await NotFound();
       if (my !== seq) return;
       view = v;

@@ -17,7 +17,7 @@ test.describe('UC-VERSION-HISTORY', () => {
 test.describe('UC-ADD-CLUSTER', () => {
   test.skip(LIVE, 'the found and pending clusters are the browser demo’s');
   test('[UC-ADD-CLUSTER] edge: U42 every command is complete and each cluster is listed once', async ({ page }) => {
-    for (const h of ['#/sources/add-cluster', '#/sources/add-cluster?how=found&cl=ap-dev']) {
+    for (const h of ['#/sources/add-cluster', '#/sources/add-cluster?cl=ap-dev']) {
       await open(page, h);
       for (const t of await view(page).locator('pre.code').allTextContents()) expect(t, 'no <placeholder> in a command').not.toMatch(/<[a-z][\w-]*>/i);
       const found = await view(page).locator('#ac-a ~ ul li .t1').allTextContents();

@@ -17,7 +17,8 @@ export const PARAMS: Record<string, readonly string[]> = {
   changes: ['a', 'b', 'ca', 'cb', 'compare', 'external', 'fb', 'fs', 'gx', 'hc', 'hl', 'hw', 'j', 'offering', 'proposal', 'rev', 'svc'],
   delivery: ['act', 'focus', 'ladder', 'page'],
   entity: ['ask', 'cff', 'cfq', 'chg', 'compare', 'configuration', 'cpage', 'dep', 'dpage', 'dpf', 'drafts', 'edit', 'env', 'envf', 'fpv', 'lcp', 'mdq', 'more', 'op', 'opi', 'opm', 'opq', 'page', 'sec', 'tab', 'tfg', 'tg', 'tgc', 'tgf', 'tq', 'ts'],
-  home: ['df', 'dk', 'exc', 'fold', 'full', 'layer', 'only', 'owner', 'q', 'table'],
+  // domain and team: the picked group (FleetMap reads p.get(group)); ctx: the linked selection (kit/selection.ts)
+  home: ['ctx', 'df', 'dk', 'domain', 'exc', 'fold', 'full', 'layer', 'only', 'owner', 'q', 'table', 'team'],
   offerings: ['cat', 'draft', 'fam', 'for', 'ref', 'settings', 'svc', 'tab'],
   ops: ['approve', 'auth', 'by', 'cl', 'draft', 'edit', 'env', 'ep', 'fig', 'focus', 'install', 'kind', 'metric', 'name', 'nm', 'obj', 'offering', 'problems', 'q', 'range', 'ref', 'rel', 'rf', 'rq', 'run', 'scl', 'secret', 'sig', 'sns', 'step', 'svc', 'svcs', 'to', 'verdict', 'view', 'week', 'window'],
 };
@@ -32,8 +33,12 @@ export type Values = Record<string, readonly string[]>;
 // not-found of its own or a bogus id as a real object in state unknown.
 // add: [label, address] of the step that creates what is missing, when the parent exists (a service with no such database)
 export type Missing = { kind: string; name: string; back?: [string, string]; add?: [string, string] };
-export type Page<P extends Record<string, any> = any> = { match: (r: Route) => boolean; load?: (r: Route) => Promise<Omit<P, 'route'>>; view: Component<P>; values?: Values; missing?: (props: any, r: Route) => Missing | null };
-export const page = <P extends Record<string, any>>(p: { match: (r: Route) => boolean; load?: (r: Route) => Promise<NoInfer<Omit<P, 'route'>>>; view: Component<P>; values?: Values; missing?: (props: NoInfer<Omit<P, 'route'>>, r: Route) => Missing | null }): Page => p as Page;
+// refuse: the open values (a digest, a run id, a revision to compare) the address names that the read did not find, each
+// with what the page shows instead (R4-17, RC52): RenderView says each through the one notice, so an id that names nothing
+// is never silently ignored; the page's own parse, never a view's.
+export type Refuse = (props: any, r: Route) => [string, string][];
+export type Page<P extends Record<string, any> = any> = { match: (r: Route) => boolean; load?: (r: Route) => Promise<Omit<P, 'route'>>; view: Component<P>; values?: Values; missing?: (props: any, r: Route) => Missing | null; refuse?: Refuse };
+export const page = <P extends Record<string, any>>(p: { match: (r: Route) => boolean; load?: (r: Route) => Promise<NoInfer<Omit<P, 'route'>>>; view: Component<P>; values?: Values; missing?: (props: NoInfer<Omit<P, 'route'>>, r: Route) => Missing | null; refuse?: (props: NoInfer<Omit<P, 'route'>>, r: Route) => [string, string][] }): Page => p as Page;
 // badValues: the keys of q whose value the page's declared values do not hold, each with the values it takes
 export const badValues = (values: Values | undefined, q: URLSearchParams): [string, string][] =>
   Object.entries(values ?? {}).flatMap(([k, ok]) => { const v = q.get(k); return v != null && v !== '' && !ok.includes(v) ? [[k, ok.join(', ')] as [string, string]] : []; });

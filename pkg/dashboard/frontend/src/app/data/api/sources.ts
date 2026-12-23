@@ -12,7 +12,7 @@ export type Found = { kind: 'cluster' | 'offering'; name: string; where: string;
 export function foundOf(CL: Clusters, offerings: readonly { n: string; src?: string; prov?: string }[] | null = null): Found[] {
   const seen = new Set<string>(), out: Found[] = [];
   const add = (f: Found) => { const k = `${f.kind}:${f.name}`; if (!seen.has(k)) { seen.add(k); out.push(f); } };
-  for (const c of foundClusters(CL)) { const name = c.displayName || c.name; add({ kind: 'cluster', name, where: c.source, home: withQ('#/sources/add-cluster', { how: 'found', cl: name, from: c.source === 'flux' ? 'flux' : '' }), verb: 'Join' }); }
+  for (const c of foundClusters(CL)) { const name = c.displayName || c.name; add({ kind: 'cluster', name, where: c.source, home: withQ('#/sources/add-cluster', { cl: name }), verb: 'Join' }); }
   for (const o of offerings ?? []) if (o.prov !== 'declared') add({ kind: 'offering', name: o.n, where: o.src ?? '', home: cfAcceptHref('offer', o.n), verb: 'Accept' });
   return out;
 }

@@ -17,7 +17,7 @@
   import type { Route } from '../../router.ts';
 
   import { words as inWords } from '../../data/refusal.ts'; // a metric key reads in words: leadTime is lead time (flow audit B6)
-  let { runs, metric, weekLabel, route, unknown = '' }: { runs: StatsRecords | null; metric: string; weekLabel: string; route: Route; unknown?: string } = $props();
+  let { runs, metric, weekLabel, route }: { runs: StatsRecords | null; metric: string; weekLabel: string; route: Route; unknown?: string } = $props();
   const wq = $derived.by(() => { void route; return (b: string, p: Record<string, string>) => withQ(b, p); });
   const p = $derived(route.query);
   const R = $derived((runs?.items ?? []).map((x) => x.record));
@@ -43,8 +43,9 @@
 
 <!-- the way back keeps the window and the Showing the figure was read in (unified audit round 1, U14) -->
 <Crumb parts={[['Metrics', wq('#/metrics', { window: p.get('window') || '', show: p.get('show') || '' })], ['Run records']]} /><PageHeader title="Run records" n={runs ? plural(runs.total, 'record') : ''} asOf={runs?.asOf} purpose="What Pacto caught, over time." />
-{#if unknown}<p class="callout warn" role="status" data-runs-unknown>Pacto has no figure called “{unknown}”, so this lists every change.</p>{/if}
-<div class="hchips">{#if filt}<a class="fchip" href={wq(pathOf(), { verdict: '', metric: '', rrp: '' })}>{inWords(filt)} ×</a>{/if}{#if weekLabel}<a class="fchip" href={wq(pathOf(), { week: '', rrp: '' })}>{weekLabel} ×</a>{/if}</div>
+<!-- R4-17 (RC52): the default is a visible filter (every change), and a figure the address names that Pacto does not know is
+     said once, by RenderView's notice (the page's values), never here a second time -->
+<div class="hchips">{#if filt}<a class="fchip" href={wq(pathOf(), { verdict: '', metric: '', rrp: '' })}>{inWords(filt)} ×</a>{:else}<span class="fchip" data-default-filter>Showing every change</span>{/if}{#if weekLabel}<a class="fchip" href={wq(pathOf(), { week: '', rrp: '' })}>{weekLabel} ×</a>{/if}</div>
 {#if !runs}
   <div class="empty" role="status"><b>Run records are unknown</b>This Pacto reads no run records repository.</div>
 {:else}
