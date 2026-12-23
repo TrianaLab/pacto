@@ -70,7 +70,6 @@ crawler:
   # ---- M12c: the sibling-card check and the signed end of an overlay confirm ----
 asymmetry:
   # ---- preview-1 baseline refresh: the same controls taken away on purpose (see crawler: above) ----
-  - { spec: UC-CONNECT-SOURCE, asserts: 'the Code dialog names the digest only once the plan answered, a timing the crawl reads either way at 390', match: '^x-connect-[a-z0-9]+ (extra|missing) button:\{ \} Code > button:digest$' }
   - { spec: UC-DAY2-OP, asserts: 'no operation on an undeclared service', match: '^(service-declare|service-inferred) missing button:(Scale|Rotate secret|Emergency access) > .+$' }
   - { spec: UC-OFFER-ACCEPT, asserts: 'team platform offers it (flow audit C1)', match: '^offering-accept missing text:(Owner|Version)$' }
   - { spec: UC-OWNERS, asserts: 'the team page draws its to do rail beside its drawing', match: '^owner missing button:Change owner > .+$' }

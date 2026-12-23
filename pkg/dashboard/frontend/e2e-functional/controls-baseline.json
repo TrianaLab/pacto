@@ -25036,6 +25036,10 @@
   "link:see the list in Settings": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:{ } Code > button:digest": {
+   "kind": "button",
+   "eff": "tip"
   }
  },
  "x-connect-argocd3@1440": {
