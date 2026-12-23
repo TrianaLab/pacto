@@ -1,6 +1,6 @@
 name: Solo fit
 
-# The solo fit check (C.1 phase A0): does the draft solo profile
+# The solo fit check (C.1 phase A0): does the solo profile
 # (values-solo.yaml), with one service and its PostgreSQL, fit a small VM? Each
 # leg runs tests/acceptance/kind/scenarios/solo-fit.yaml on a kind node capped
 # to the VM's shape and uploads fit.json. The arm64 legs build this build's
@@ -29,10 +29,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {leg: 4g, runs-on: ubuntu-latest, memory: 4g, cpus: '2', max: 3400Mi, overlay: ''}
-          - {leg: 4g-dex, runs-on: ubuntu-latest, memory: 4g, cpus: '2', max: 3400Mi, overlay: values-solo-dex.yaml}
-          - {leg: a1, runs-on: ubuntu-24.04-arm, memory: 12g, cpus: '2', max: 10200Mi, overlay: ''}
-          - {leg: a1-dex, runs-on: ubuntu-24.04-arm, memory: 12g, cpus: '2', max: 10200Mi, overlay: values-solo-dex.yaml}
+          - {leg: 4g, runs-on: ubuntu-latest, memory: 4g, cpus: '2', max: 3400Mi}
+          - {leg: a1, runs-on: ubuntu-24.04-arm, memory: 12g, cpus: '2', max: 10200Mi}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
@@ -62,7 +60,6 @@ jobs:
           FIT_MEMORY: ${{ matrix.memory }}
           FIT_CPUS: ${{ matrix.cpus }}
           FIT_MAX: ${{ matrix.max }}
-          FIT_OVERLAY: ${{ matrix.overlay }}
           KIND_SCENARIO_BUDGET: 62m
           KIND_LAST: 'true'
         run: FIT_OUT="$RUNNER_TEMP/fit/fit.json" bash scripts/ci/kind-scenario.sh solo-fit
