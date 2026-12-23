@@ -86,6 +86,8 @@ usecases:
   - id: UC-GP-ACCEPT
     title: Accept a Backstage software template as a golden path, or open it in Backstage
     kind: write
+    cli: [pacto block plan]
+    mcp: [pacto_block_plan]
     routes: [golden-paths]
     stories: [515-S7, 516-S4]
     docs: [Connect your tools]
@@ -145,6 +147,8 @@ usecases:
   - id: UC-BREAK-GLASS
     title: Break glass on a held change, with the reason recorded and the person-only rule
     kind: write
+    cli: [pacto delivery propose]
+    mcp: [pacto_delivery_operation_propose]
     routes: [delivery, delivery-decision]
     ops: [delivery-propose, delivery-decide]
     stories: [472]
@@ -152,6 +156,8 @@ usecases:
   - id: UC-DAY2-OP
     title: Run a governed day-2 operation (restart, scale, rotate a secret, pause or resume delivery)
     kind: write
+    cli: [pacto delivery propose]
+    mcp: [pacto_delivery_operation_propose]
     routes: [service-inferred, service-declare]
     # the operations show only to a person who may run them on a Stage (flow audit B5); the parity inventory reads the
     # demo as Alice, who may not, so the journeys assert Restart, Scale and Rotate secret as pat
@@ -182,20 +188,25 @@ usecases:
   - id: UC-BUILD-WRITE
     title: Build writes - a check on a step, an environment from '+', an offering, golden path, ladder or agent access through the block plan and publish
     kind: write
+    cli: [pacto block plan, pacto block publish]
+    mcp: [pacto_block_plan, pacto_block_publish]
     routes: [build-path, build-catalog, build-goal-offer]
     stories: [510-S10]
   - id: UC-SERVICE-BUILD
     title: Build a service on its 3D view - from the service page's Edit or Build > Build a service, add an offering or an attachment, connect in either direction, detach, change a value, preview with Extend and publish as one change set, or start a new service from every start
     kind: write
+    mcp: [pacto_block_plan, pacto_block_publish]
     routes: [build-service, build-service-one, service-edit]
     actions: [A service, Add, Done]
     ops: [block-attachments, block-connection, block-publish-set, block-preview, block-preview-discard, block-preview-extend, block-preview-state, live-stream]
-    cli: [pacto block preview]
+    cli: [pacto block preview, pacto block plan]
     stories: [461, 465]
     docs: [Create infrastructure]
   - id: UC-BACKUP
     title: Back up and restore a data box - its page shows the backup runs and the range to return to, Back up now and Restore, only where a backup policy is attached; a service page lists its data stores
     kind: write
+    cli: [pacto delivery propose]
+    mcp: [pacto_delivery_operation_propose]
     routes: [service-data-box]
     ops: [fleet-backups]
     stories: [466]
@@ -225,20 +236,22 @@ usecases:
   - id: UC-CONNECT-SOURCE
     title: Connect a data source (mesh, traces, cost, Backstage, OCI) through Start, Parameters and Preview
     kind: write
+    mcp: [pacto_block_plan]
     routes: [sources, sources-connect, source]
     actions: [Connect a data source, Connect it]
     sections: ['Data sources and clusters', 'Data source detail']
     ops: [get-sources, get-service-sources, fleet-status]
-    cli: [pacto otel, pacto otel observe, pacto fleet reconcile, pacto fleet publish-inferred]
+    cli: [pacto otel, pacto otel observe, pacto fleet reconcile, pacto fleet publish-inferred, pacto block plan]
     stories: [509-S8, 509-S9, 509-S11, 517-S6, 517-S7]
     docs: [Connect your tools]
   - id: UC-SHARE-CATALOG
     title: Share building blocks between installations; import and remove a catalog in the registry
     kind: write
+    mcp: [pacto_block_plan, pacto_block_list]
     routes: [build-registry]
     actions: [Remove imported catalog]
     sections: ['OCIOps']
-    cli: [pacto pull, pacto push]
+    cli: [pacto pull, pacto push, pacto block plan]
     stories: [515-S14]
     docs: [Connect your tools]
   - id: UC-AUDIT
@@ -255,11 +268,12 @@ usecases:
   - id: UC-SETTINGS
     title: Change an installation setting through the guided form (approvers, issuers, agent access) and see the chart values
     kind: write
+    mcp: [pacto_block_plan]
     routes: [settings]
     # Settings edits belong to team platform (flow audit C1): Alice reads them, so the journeys assert the edits as pat
     sections: ['Settings:', 'Pacto observes itself']
     ops: [me, session, capabilities, delivery-breakglass]
-    cli: [pacto dashboard, pacto login, pacto logout]
+    cli: [pacto dashboard, pacto login, pacto logout, pacto block plan]
     stories: [510-S1, 510-S2, 510-S4, 510-S6, 510-S7, 511-S9, 513-S4]
     docs: [Install and upgrade, Access and security]
   - id: UC-SECURITY-LENS
@@ -276,14 +290,17 @@ usecases:
   - id: UC-REPO-BADGE
     title: See which repositories run Pacto in CI, the caller version and last plan, and who may show badges
     kind: write
+    mcp: [pacto_block_plan]
     routes: [repository]
     sections: ['Repositories:']
-    cli: [pacto ci init, pacto ci comment, pacto fleet repositories]
+    cli: [pacto ci init, pacto ci comment, pacto fleet repositories, pacto block plan]
     stories: [508-S8, 508-S9, 515-S13a]
     docs: [Check a change in CI]
   - id: UC-WELCOME
     title: First run - the old first-run address opens Home, and Build says where the platform lives
     kind: write
+    cli: [pacto dashboard]
+    mcp: [pacto_capabilities]
     routes: [build-advanced]
     sections: ['First run', 'Overview leads with the platform']
     stories: [510-S8, 515-S2]
@@ -291,12 +308,16 @@ usecases:
   - id: UC-SERVICE-LIFECYCLE
     title: Deprecate a service or delete one of its claims, with the impact shown first
     kind: write
+    cli: [pacto block plan]
+    mcp: [pacto_block_plan]
     routes: [service, contract]
     actions: [Deprecate service, Remove request]
     stories: [466]
   - id: UC-ASK-OWNER
     title: From a problem, message the owner, rescan in CI, explain the cause or prompt an agent to fix everything
     kind: write
+    cli: [pacto fleet attention, pacto explain]
+    mcp: [pacto_fleet_attention, pacto_fleet_explain]
     routes: [service, owner, home]
     # Message owner sits on Home's folded Problems rows and the service's Prompt to fix all only when findings outside its
     # to do rail remain (13d): the journeys assert Message owner; the parity inventory lists controls every visit shows
@@ -326,6 +347,8 @@ usecases:
   - id: UC-INTERFACES
     title: Browse the catalog by interface, read an interface or an adapter with the conformance of each binding, see which consumers are portable and change the adapter an environment binds
     kind: write
+    cli: [pacto block list, pacto block get]
+    mcp: [pacto_block_list, pacto_block_get]
     ops: [fleet-entities, fleet-entity-detail, block-plan]
     stories: [461]
   - id: UC-AGENT-DRAFTS
@@ -492,6 +515,8 @@ usecases:
   - id: UC-OWN-WORK
     title: Your own work stays and shows - a publish lands on the page at once, a new-service draft and a running preview survive the page reading again and leaving the builder, the golden paths stay after a publish, and a reload of the browser demo keeps what you published
     kind: write
+    cli: [pacto block drafts]
+    mcp: [pacto_block_drafts]
     routes: [build-service, service]
     sections: ['Calm live updates']
     ops: [block-publish-set, block-preview, block-preview-state, block-preview-discard]

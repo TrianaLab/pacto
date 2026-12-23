@@ -1,6 +1,7 @@
 package block
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -20,7 +21,7 @@ func TestTaskIndexes(t *testing.T) {
 		if !strings.Contains(cli, task.Name+" ("+LevelName(task.Level)+"):\n    "+task.CLI) {
 			t.Errorf("the CLI index lacks %q", task.Name)
 		}
-		if !strings.Contains(mcp, task.Name+": "+task.MCP) {
+		if !strings.Contains(mcp, task.Name+": "+strings.Replace(task.MCP, findOffering, "find the offering, then ", 1)) {
 			t.Errorf("the MCP index lacks %q", task.Name)
 		}
 		if task.Tool == "" || task.CLI == "" || task.MCP == "" {
@@ -35,7 +36,7 @@ func TestPreviewTaskIsATask(t *testing.T) {
 	p := PreviewTask()
 	found := false
 	for _, task := range Tasks() {
-		found = found || task == p
+		found = found || reflect.DeepEqual(task, p)
 	}
 	if !found || p.Tool != "pacto_block_publish" {
 		t.Fatalf("preview task %+v", p)

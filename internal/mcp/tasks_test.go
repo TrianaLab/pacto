@@ -156,7 +156,7 @@ func TestCapabilitiesAnswersTasks(t *testing.T) {
 	}
 	for _, raw := range tasks {
 		task, _ := raw.(map[string]any)
-		want := task["tool"] != "pacto_delivery_operation_plan"
+		want := task["mode"] != "--delivery" // a delivery task is served by a --delivery server only
 		if task["servedHere"] != want {
 			t.Errorf("%v (%v): servedHere %v, want %v", task["task"], task["tool"], task["servedHere"], want)
 		}

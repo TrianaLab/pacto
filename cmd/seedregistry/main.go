@@ -151,11 +151,13 @@ Use it from another shell:
   export PACTO_INSECURE_REGISTRIES=%[1]s PACTO_DELIVERY_TRUST=%[5]s KUBECONFIG=%[6]s
   pacto block list --registry %[2]s --kind offering
   pacto block list --registry %[2]s --kind service
-  %[8]s --delivery-trust %[5]s --sign-key %[7]s
+  %[8]s --delivery-trust %[5]s --sign-key %[7]s --trust-file %[9]s
 
 The blocks trust file %[9]s trusts the catalog's vendor (who
 attests its adapters' conformance) and the installation as publishers:
-pass it as --trust-file to a pacto block command.
+pacto mcp above reads it, and a pacto block command takes it as
+--trust-file too; without it an adapter's conformance is refused
+AdapterNotConformant.
 
 PACTO_DELIVERY_TRUST trusts the catalog's and the installation's golden
 paths, and KUBECONFIG names no cluster, so nothing reads one: the MCP server

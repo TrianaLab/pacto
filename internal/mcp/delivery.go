@@ -79,10 +79,8 @@ const deliveryInstructions = "Pacto delivery decides which version each environm
 	"When a consumer running in the environment does not accept the new version, the plan's order.moveFirst names that " +
 	"consumer, its Stage there and, as candidate, a version of it its upstream Stage verified that accepts both versions: " +
 	"plan and propose that promote on the consumer's Stage first, then plan this one again. Pacto never moves the other " +
-	"service for you, and order.unknown says what it could not see. When an agent proposes, it names the person it acts for " +
-	"in on_behalf_of, as the Kubernetes username the cluster authenticates them as, never itself, a service account, a system user or the " +
-	"promoter: the name is asserted, that person may not approve " +
-	"the change, and planning needs no person. Pass correlation_id on plan and propose to tie a change to a ticket or " +
+	"service for you, and order.unknown says what it could not see. When an agent proposes, on_behalf_of names the person it acts for, " +
+	"never itself or a system user: the name is asserted, that person may not approve the change, and planning needs no person. Pass correlation_id on plan and propose to tie a change to a ticket or " +
 	"incident; the rollback, freeze or step-down the promoter raises after it inherits the id, and it never changes the " +
 	"intent digest. On a hub, plan a promote over its members with service and environment instead of a Stage; only a person signs the requests, " +
 	"so hand them the plan's next command." + checkedPass + manifestsNote + noApprove

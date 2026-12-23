@@ -31,6 +31,11 @@ type Task struct {
 	// Caveat is what a reader must know before doing the task from its
 	// short line alone, rendered beside the command on every surface.
 	Caveat string `json:"caveat,omitempty"`
+	// Goals are the use cases of the dashboard's catalog (use-cases.yaml)
+	// the task is the CLI and MCP path of: every write use case names one
+	// task, and its cli and mcp lists hold the task's command and tool
+	// (unified audit RC19).
+	Goals []string `json:"goals,omitempty"`
 }
 
 // findOffering is how a task that uses an offering finds it in the
@@ -40,7 +45,7 @@ const findOffering = "find it with pacto_block_list {kind: offering, q: <kind>} 
 // previewTask tries a change in a temporary environment.
 var previewTask = Task{Name: "Preview a change in a temporary environment", Level: 1,
 	CLI:  "pacto block preview --plan plan.json --ttl 4h --values '" + PreviewValuesJSON + "'",
-	MCP:  "pacto_block_publish {intent_digest, preview: {offering: vcluster, values: {class: vcluster-small}}}",
+	MCP:  "pacto_block_publish {intent_digest, on_behalf_of, preview: {offering: vcluster, values: {class: vcluster-small}}}",
 	Tool: "pacto_block_publish"}
 
 // PreviewTask is the task that tries a change in a temporary environment,
@@ -78,19 +83,39 @@ func Tasks() []Task {
 			Tool: "pacto_block_plan"},
 		{Name: "Publish a planned change", Level: 1,
 			CLI:  "pacto block publish --plan plan.json",
-			MCP:  "pacto_block_publish {intent_digest}",
-			Tool: "pacto_block_publish"},
+			MCP:  "pacto_block_publish {intent_digest, on_behalf_of}",
+			Tool: "pacto_block_publish", Goals: []string{"UC-BUILD-WRITE"}},
 		{Name: "Deliver a version to an environment", Level: 1,
 			CLI:  "pacto delivery plan --stage <stage> --to <version>",
-			MCP:  "pacto_delivery_operation_plan, then pacto_delivery_operation_propose",
+			MCP:  "pacto_delivery_operation_plan, then pacto_delivery_operation_propose {namespace, stage, to, reason, on_behalf_of}",
 			Tool: "pacto_delivery_operation_plan", Mode: "--delivery"},
+		{Name: "Run a day-2 operation, such as a restart", Level: 1,
+			CLI:  "pacto delivery propose --type restart --stage <stage> --reason <why>",
+			MCP:  "pacto_delivery_operation_propose {namespace, stage, type: restart, reason, on_behalf_of}",
+			Tool: "pacto_delivery_operation_propose", Mode: "--delivery", Goals: []string{"UC-DAY2-OP"}},
+		{Name: "Back up a data box now, or restore it from a backup", Level: 1,
+			CLI:  "pacto delivery propose --type backup --stage <stage> --configuration <configuration> --reason <why>",
+			MCP:  "pacto_delivery_operation_propose {namespace, stage, type: backup or restore, restore_configuration, restore_snapshot, reason, on_behalf_of}",
+			Tool: "pacto_delivery_operation_propose", Mode: "--delivery", Goals: []string{"UC-BACKUP"}, Caveat: RestoreCaveat},
+		{Name: "Break glass: elevate on a Stage for a short window", Level: 1,
+			CLI:  "pacto delivery propose --type break-glass --stage <stage> --role edit --minutes 30 --reason <why>",
+			MCP:  "pacto_delivery_operation_propose {namespace, stage, type: break-glass, role, minutes, reason, on_behalf_of}",
+			Tool: "pacto_delivery_operation_propose", Mode: "--delivery", Goals: []string{"UC-BREAK-GLASS"}, Caveat: BreakGlassCaveat},
+		{Name: "Deprecate a service or remove a claim", Level: 1,
+			CLI:  "pacto block plan service/<name> --set service.lifecycle.deprecated=<YYYY-MM-DD> --registry <registry>",
+			MCP:  "pacto_block_plan {kind: service, name, edit: {\"service.lifecycle.deprecated\": <YYYY-MM-DD>}}, or edit: {remove_configuration_refs: [<claim>]}",
+			Tool: "pacto_block_plan", Goals: []string{"UC-SERVICE-LIFECYCLE"}},
+		{Name: "Accept a Backstage template as a golden path", Level: 1,
+			CLI:  "pacto block plan golden-path/<name> --start inferred:<template> --backstage-url <url> --registry <registry>",
+			MCP:  "pacto_block_plan {kind: golden-path, name, start: {inferred: <template>}}",
+			Tool: "pacto_block_plan", Goals: []string{"UC-GP-ACCEPT"}},
 		{Name: "Offer infrastructure to teams as an offering", Level: 2,
 			CLI:  "pacto block plan offering/<name> --implements <interface ref> --set adapter=<adapter ref> --registry <registry>",
 			MCP:  "pacto_block_plan {kind: offering, name, edit: {implements: <interface ref>, adapter: <adapter ref>}}",
 			Tool: "pacto_block_plan"},
 		{Name: "Change the adapter or platform values an offering's consumers get, by default or per environment", Level: 2,
 			CLI:  "pacto block plan offering/<name> --set adapter=<adapter ref> --set adapterValues.<platform field>=<value> --set adapters.<env>.ref=<adapter ref> --registry <registry>",
-			MCP:  "pacto_block_plan {kind: offering, name, edit: {adapter: <adapter ref>, \"adapterValues.<field>\": <value>, \"adapters.<env>.ref\": <adapter ref>}}; a value set once is every consumer's default, adapters.<env> overrides it in one environment",
+			MCP:  "pacto_block_plan {kind: offering, name, edit: {adapter: <adapter ref>, \"adapterValues.<field>\": <value>, \"adapters.<env>.ref\": <adapter ref>}}; adapters.<env> overrides the default in one environment",
 			Tool: "pacto_block_plan"},
 		{Name: "Compose several offerings into one", Level: 2,
 			CLI:    "pacto block plan service/<name> --set 'add_configuration_refs=[{\"name\":\"db\",\"ref\":\"<offering>\",\"values\":{...}}]' --registry <registry>",
@@ -99,15 +124,19 @@ func Tasks() []Task {
 			Caveat: ComposeCaveat},
 		{Name: "Make an offering available in an environment, or take it away", Level: 2,
 			CLI:  "pacto block plan ladder/<name> --set 'environments.<env>.offerings=[\"<offering name>\"]' --registry <registry>",
-			MCP:  "pacto_block_plan {kind: ladder, name, edit: {\"environments.<env>.offerings\": [<offering name>]}}; the platform map lists, per environment, the offerings its services may use",
+			MCP:  "pacto_block_plan {kind: ladder, name, edit: {\"environments.<env>.offerings\": [<offering name>]}}",
 			Tool: "pacto_block_plan", Caveat: ListCaveat},
+		{Name: "Browse the catalog by interface and test an adapter's conformance", Level: 3,
+			CLI:  "pacto block list --kind interface --registry <registry>",
+			MCP:  "pacto_block_list {kind: interface}",
+			Tool: "pacto_block_list", Goals: []string{"UC-INTERFACES"}, Caveat: ConformanceCaveat},
 		{Name: "Define an interface", Level: 3,
 			CLI:  "pacto block plan interface/<name> --start scratch --set interface.category=<category> --set interface.family=<family> --set 'interface.outputs={\"keys\":[\"<key>\"]}' --set 'interface.conditions=[\"Ready\"]' --set 'interface.creates=[{\"group\":\"<api group>\"}]' --registry <registry>",
 			MCP:  "pacto_block_plan {kind: interface, name, start: {scratch: {}}, edit: {\"interface.category\", \"interface.family\", \"interface.outputs\": {keys}, \"interface.conditions\": [Ready], \"interface.creates\": [{group}]}}; a new interface needs each of them",
 			Tool: "pacto_block_plan"},
 		{Name: "Add a field the teams fill to an interface, with the default a consumer gets", Level: 3,
 			CLI:  "pacto block plan interface/<name> --set 'core.properties.<field>={\"type\":\"integer\",\"default\":<value>,\"x-pacto-tier\":\"tunable\"}' --registry <registry>",
-			MCP:  "pacto_block_plan {kind: interface, name, edit: {\"core.properties.<field>\": {type, default, \"x-pacto-tier\": tunable or contract}}}; a field needs a default or a core.required entry, and its tier says whether it may differ per environment",
+			MCP:  "pacto_block_plan {kind: interface, name, edit: {\"core.properties.<field>\": {type, default, \"x-pacto-tier\": tunable or contract}}}; a field needs a default or a core.required entry",
 			Tool: "pacto_block_plan"},
 		{Name: "Change or add an adapter", Level: 4,
 			CLI:  "pacto block plan adapter/<name> --start scratch --implements <interface ref> --registry <registry>",
@@ -119,7 +148,7 @@ func Tasks() []Task {
 			Tool: "pacto_block_plan"},
 		{Name: "Limit the cloud accounts an offering's claims reach", Level: 5,
 			CLI:  "pacto block plan offering/<name> --set 'allowedAccounts=[\"<account>\"]' --registry <registry>",
-			MCP:  "pacto_block_plan {kind: offering, name, edit: {allowedAccounts: [<account>]}}; each account is one the cloud identity of the offering's producer names (pacto_block_get {ref: producer/<name>, detail: install})",
+			MCP:  "pacto_block_plan {kind: offering, name, edit: {allowedAccounts: [<account>]}}; pacto_block_get {ref: producer/<name>, detail: install} reads the cloud identity",
 			Tool: "pacto_block_plan"},
 		{Name: "Add an environment from an offering", Level: 0,
 			CLI: "pacto block plan service/<service> --set 'add_environments=[{\"name\":\"<name>\",\"offering\":{\"ref\":\"<environment offering>\",\"compatibility\":\"<range>\"}}]' --registry <registry>, " +
@@ -128,7 +157,7 @@ func Tasks() []Task {
 			Tool: "pacto_block_plan", Caveat: EnvironmentCaveat},
 		{Name: "Change a Stage, its gates or its approvals", Level: 0,
 			CLI:  "pacto block plan stage/<name> --set 'spec.gates.vulnerabilities.minSeverity=critical' --registry <registry>",
-			MCP:  "pacto_block_plan {kind: stage, name, edit: {\"spec.gates.vulnerabilities.minSeverity\": critical}}; a new Stage takes its whole document as values (pacto block get stage --detail input_schema)",
+			MCP:  "pacto_block_plan {kind: stage, name, edit: {\"spec.gates.vulnerabilities.minSeverity\": critical}}; a new Stage takes its whole document as values",
 			Tool: "pacto_block_plan"},
 		{Name: "Read the schema of a Stage, a policy or the platform map before you write one", Level: 0,
 			CLI:  "pacto block get stage --detail input_schema",
@@ -136,6 +165,18 @@ func Tasks() []Task {
 			Tool: "pacto_block_get"},
 	}
 }
+
+// ConformanceCaveat names how an adapter's conformance is read once the
+// interface is found.
+const ConformanceCaveat = "then pacto block test adapter/<name> (pacto_block_test) tests its conformance"
+
+// RestoreCaveat is the backup task's caveat: a restore overwrites what
+// the data box holds now, so a person approves it.
+const RestoreCaveat = "a restore is --type restore with --snapshot; a person approves it, and restore_target_namespace restores beside the data"
+
+// BreakGlassCaveat is the break-glass task's caveat: elevation is never an
+// RBAC edit and never the agent's own.
+const BreakGlassCaveat = "never an RBAC edit; another person approves it"
 
 // ComposeCaveat says composition is not in this release (unified audit
 // V22): an offering made of other offerings cannot be published yet, so a
@@ -195,11 +236,12 @@ func TaskIndexCLI() string {
 func TaskIndexMCP() string {
 	parts := make([]string, 0, len(Tasks()))
 	for _, t := range Tasks() {
-		part := t.Name + ": " + t.MCP
+		// the offering a task uses is found as the index's first sentence says, once
+		part := t.Name + ": " + strings.Replace(t.MCP, findOffering, "find the offering, then ", 1)
 		if t.Caveat != "" {
 			part += " (" + t.Caveat + ")"
 		}
 		parts = append(parts, part)
 	}
-	return "What you can build, by task: " + strings.Join(parts, "; ") + "."
+	return "What you can build, by task (" + strings.TrimSuffix(findOffering, "; ") + " finds an offering a task uses): " + strings.Join(parts, "; ") + "."
 }

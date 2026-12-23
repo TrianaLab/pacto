@@ -294,7 +294,7 @@ manifests the installer applies there and the cloud identity it runs under,
 never a credential. --detail consumers pages who uses any revision of the
 block, each with the revision it was made from; --detail history pages its
 published versions with their digests, newest first. The bare name of a
-whole-document kind (settings, policy, agent-access or ladder) reads that
+whole-document kind (` + block.WholeDocumentKindList() + `) reads that
 kind's own document, with no registry.`,
 		Example: `  # Explain the storageGi parameter of an offering
   pacto block get oci://ghcr.io/acme/offerings/postgresql:1.0.0@sha256:... --detail schema --path storageGi -o json
