@@ -246,6 +246,10 @@
     if (e.key === 'Escape' && !(e.target as Element | null)?.closest?.('[aria-expanded="true"][aria-haspopup], [role=combobox][aria-expanded="true"]')) {
       const a = document.querySelector<HTMLAnchorElement>('.drawer header a');
       if (a) { location.hash = a.getAttribute('href') ?? '#/'; return; }
+      // a drawer that closes in place (ChangeFlow's Review and publish) closes through its own Close button: it once stayed
+      // open over the next dialog, since only a drawer whose open state is the address heard Escape (r13)
+      const b = document.querySelector<HTMLButtonElement>('.drawer header button[aria-label="Close"]');
+      if (b) { escaped(e); b.click(); return; }
     }
     if (typing(e)) return;
     if (e.key === '/') { e.preventDefault(); e.stopImmediatePropagation(); openSearch(); return; }

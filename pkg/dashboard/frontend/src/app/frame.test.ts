@@ -283,6 +283,15 @@ describe('Frame', () => {
     d.remove();
   });
 
+  it('Escape closes a drawer that closes in place through its own Close button (r13: ChangeFlow\'s Review and publish)', () => {
+    app = mount(Frame, { target: document.body, props });
+    const d = document.createElement('div'); d.className = 'drawer'; d.innerHTML = '<header><button type="button" aria-label="Close">x</button></header>'; document.body.append(d);
+    let closed = 0; d.querySelector('button')!.addEventListener('click', () => closed++);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(closed).toBe(1);
+    d.remove();
+  });
+
   it('a single-key shortcut never fires from a field, even one that no longer holds focus (cold test 1 B7)', () => {
     app = mount(Frame, { target: document.body, props });
     for (const tag of ['input', 'textarea', 'select']) {
