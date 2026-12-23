@@ -346,7 +346,8 @@ export async function readInput(sq: Sq, label: string, service?: string): Promis
 // change: what the last change of the count added and removed, in words (cold test 16 C14: the badge went 27, 28, 27, 29
 // with no word); '' before the count first changes in a scope
 // own: the reader's own scope's answer when the page shows another (W11 RC32), so the badge never follows a page's filter
-export const att = $state<{ input: AttInput | null; acted: string[]; sk: string; change: string; own: AttInput | null }>({ input: null, acted: [], sk: '', change: '', own: null });
+// osk: the key of the reader's own scope, so the badge reads the page's answer only while it is that scope's
+export const att = $state<{ input: AttInput | null; acted: string[]; sk: string; change: string; own: AttInput | null; osk?: string }>({ input: null, acted: [], sk: '', change: '', own: null });
 // countChange: what joined and what left the to-do count between two answers of one scope, by title
 export function countChange(was: readonly AttItem[], now: readonly AttItem[]): string {
   const add = now.filter((x) => !was.some((y) => y.key === x.key)), gone = was.filter((x) => !now.some((y) => y.key === x.key));
@@ -360,7 +361,9 @@ export function unmarkActed(key: string) { att.acted = att.acted.filter((k) => k
 // the current scope's attention; null while unread, and for agents
 export function attention(): Attention | null { return att.input && attentionOf({ ...att.input, acted: new Set(att.acted) }); }
 // badge: the reader's own to-dos, the one number the Home badge reads on every page whatever the page shows (W11 RC32)
-export function badge(): Attention | null { const i = att.own ?? att.input; return i && attentionOf({ ...i, acted: new Set(att.acted) }); }
+// the badge reads the reader's own answer, or the page's while the page shows that same scope; never another scope's answer,
+// not even for the moment the own read is on its way (W11 RC32: 27 read 58 on Everything until it landed)
+export function badge(): Attention | null { const i = att.own ?? (att.osk == null || att.sk === att.osk ? att.input : null); return i && attentionOf({ ...i, acted: new Set(att.acted) }); }
 // newTodoNote: what a preview to-do that joins the count says, wherever the person is (cold test 2, M13: the Home badge
 // went up by one with no word). Only a to-do this read created is announced: the first read of a scope announces nothing,
 // and one this browser already saw (shown, kept across page loads) never again (cold test 5, C7: it came back on every
@@ -410,6 +413,7 @@ export async function refreshAttention() {
   await scopeReady;
   const [sq, label] = attScope(), [osq, olabel] = ownScope();
   const sk = (q: Sq) => `${q.scope ?? ''}:${q.teams ?? ''}`;
+  att.osk = sk(osq);
   await Promise.all([loadAttention(sq, label).catch(() => {}),
     sk(sq) === sk(osq) ? (att.own = null) : readInput(osq, olabel).then((i) => { att.own = i; }, () => {})]);
 }

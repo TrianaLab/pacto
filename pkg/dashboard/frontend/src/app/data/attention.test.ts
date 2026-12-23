@@ -148,6 +148,15 @@ describe('the one attention count', () => {
     att.own = null;
     expect(badge()!.total).toBe(attention()!.total);
   });
+  // W11 RC32: while the own read is on its way, the badge says nothing rather than another scope's count
+  it('never shows the page\'s count on the badge while the page shows another scope', async () => {
+    const all = await inputOf(world(7), PERSONAS[0], null);
+    att.input = all; att.sk = 'fleet:'; att.own = null; att.osk = 'teams:team:payments';
+    expect(badge()).toBeNull();
+    att.sk = 'teams:team:payments';
+    expect(badge()!.total).toBe(attention()!.total);
+    att.osk = undefined;
+  });
   it('says why a change waits in words: a gate by its name, never its id, and no second Approve', () => {
     const [d] = decisionsOf(null, { held: [{ namespace: 'prod', name: 'op', service: 'carrier-gateway', stage: 'carrier-gateway-prod', toVersion: '3.2.0', type: PROMOTE,
       question: 'pacto.errorbudget: 12% left; this Stage asks for 25%. Approve 3.2.0?' }] as never });

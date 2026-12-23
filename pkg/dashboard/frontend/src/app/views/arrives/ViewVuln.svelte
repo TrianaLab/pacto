@@ -30,7 +30,8 @@
   import { vCount, vLine, found, perService, gateVerdict, pkgOf, revOf, whereOf, isProd, ageWords, reasonWords, scanAge, type AffectedItem, type VGate } from '../../data/api/vulns.ts';
   import type { ProductAffected } from '../../../lib/api.ts';
   let { id, adv, gates, aud = null }: { id: string; adv: ProductAffected | null; gates: VGate[] | null; aud?: Aud | null } = $props();
-  const VLENS = '#/?show=all&lens=security';
+  // a crumb never writes the reader's scope (round 3 W11, RC32): the Security lens opens at the scope they have
+  const VLENS = '#/?lens=security';
   // a drawer address names one drawer: opening or closing one clears the other's key
   const vHref = (o: Record<string, string> = {}) => withQ('#/vulnerabilities/' + encodeURIComponent(id), { focus: '', do: '', exc: '', ...o });
   const p = $derived(q());
