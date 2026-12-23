@@ -138,6 +138,10 @@ export const LEXICON = {
   // round 2 V38 (RC42): the terms the testers met with no explanation, each one record the screens and the glossary read
   applier: ['applier', 'The tool that applies a published change to a cluster, such as Argo CD or Flux.'],
   wal: ['WAL archive', "A database's record of every change, kept in its backup bucket, so a restore can return to any moment."],
+  // round 3 W29 (RC42): one name per setting and action, whatever word a person searches with
+  emergencyAccess: ['Emergency access', "Time-boxed elevated access with a reason, a person's approval and an automatic revoke."],
+  removeConnection: ['Remove connection', 'Take a connection between two blocks out of a service; neither block is deleted.'],
+  apiserver: ['cluster API', "The Kubernetes API of a cluster, which answers whether you may change something there."],
 } as const satisfies Record<string, readonly [string, string]>;
 
 // The words people search the glossary with that are not the lexicon's own (#600 M16 phase 3): each lands on the
@@ -148,6 +152,8 @@ export const ALIASES: Record<string, keyof typeof LEXICON> = {
   level: 'pactoMode', mode: 'pactoMode', inferred: 'foundRunning', unmanaged: 'foundRunning', consumer: 'usedBy', dependency: 'uses', caller: 'calledBy',
   unknown: 'cantTell', pause: 'freeze', resume: 'unfreeze',
   policy: 'gate', 'argo cd': 'applier', flux: 'applier', 'write-ahead log': 'wal', 'point in time': 'wal',
+  'break glass': 'emergencyAccess', breakglass: 'emergencyAccess', 'emergency': 'emergencyAccess', detach: 'removeConnection', disconnect: 'removeConnection',
+  apiserver: 'apiserver', 'api server': 'apiserver', 'advise': 'whoApproves', autonomous: 'whoApproves', 'autonomy gate': 'whoApproves',
 };
 
 // The words the lexicon replaces (#600 M16 phase 2). platform-words.test.ts snapshots this list, so removing a ban shows
