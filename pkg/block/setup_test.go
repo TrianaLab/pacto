@@ -13,7 +13,7 @@ func setupBlock() Block {
 		Files: map[string][]byte{"docs/setup/aws.md": []byte("aws steps\n"), "docs/setup/agent-prompt.md": []byte("prompt\n"), "docs/overview.md": []byte("x")}}
 }
 
-// TestSetupClosedProviders: only the four providers are read, each from
+// TestSetupClosedProviders: only the listed providers are read, each from
 // its own file, with the agent prompt and the post-setup readiness claims.
 func TestSetupClosedProviders(t *testing.T) {
 	b := setupBlock()
@@ -22,7 +22,7 @@ func TestSetupClosedProviders(t *testing.T) {
 		t.Fatalf("%v %+v", err, doc)
 	}
 	for _, p := range []string{"overview", "../aws", "AWS", ""} {
-		if _, err := Setup(b, p); !isRefusal(err, refusal.ArgumentInvalid) || !strings.Contains(err.Error(), "aws, azure, gcp, generic") {
+		if _, err := Setup(b, p); !isRefusal(err, refusal.ArgumentInvalid) || !strings.Contains(err.Error(), "aws, azure, cloudflare, gcp, generic, hetzner, oracle") {
 			t.Errorf("%q: %v", p, err)
 		}
 	}
