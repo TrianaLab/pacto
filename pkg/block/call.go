@@ -35,6 +35,26 @@ func CallOf(c Change, set map[string]any) Call {
 // part of the change: values.<field> into the values, environments.<env>.
 // <field> into that environment's, any other path into the edit's set.
 func withSet(c Change, set map[string]any) Change {
+	c, set = withChangeFields(c, set)
+	if len(set) == 0 {
+		return c
+	}
+	e := Edit{}
+	if c.Edit != nil {
+		e = *c.Edit
+	}
+	e.Set, e.Values = maps.Clone(e.Set), maps.Clone(e.Values)
+	e.Environments = maps.Clone(e.Environments)
+	for _, path := range slices.Sorted(maps.Keys(set)) {
+		e.setPath(path, set[path])
+	}
+	c.Edit = &e
+	return c
+}
+
+// withChangeFields is c with the owner, version and registry paths of set
+// applied, and set without them.
+func withChangeFields(c Change, set map[string]any) (Change, map[string]any) {
 	for path, v := range set {
 		s, _ := v.(string)
 		switch strings.TrimPrefix(path, "--") {
@@ -50,47 +70,39 @@ func withSet(c Change, set map[string]any) Change {
 		set = maps.Clone(set)
 		delete(set, path)
 	}
-	if len(set) == 0 {
-		return c
-	}
-	e := Edit{}
-	if c.Edit != nil {
-		e = *c.Edit
-	}
-	e.Set, e.Values = maps.Clone(e.Set), maps.Clone(e.Values)
-	e.Environments = maps.Clone(e.Environments)
-	for _, path := range slices.Sorted(maps.Keys(set)) {
-		v := set[path]
-		if field, ok := strings.CutPrefix(path, "values."); ok {
-			switch {
-			case e.Values == nil && e.Set != nil:
-				e.Set[field] = v // a kind whose values are its document, edited by path
-			default:
-				if e.Values == nil {
-					e.Values = map[string]any{}
-				}
-				setDotted(e.Values, field, v)
+	return c, set
+}
+
+// setPath applies one path of a corrected call to e, whose maps are
+// already its own copies.
+func (e *Edit) setPath(path string, v any) {
+	if field, ok := strings.CutPrefix(path, "values."); ok {
+		switch {
+		case e.Values == nil && e.Set != nil:
+			e.Set[field] = v // a kind whose values are its document, edited by path
+		default:
+			if e.Values == nil {
+				e.Values = map[string]any{}
 			}
-			continue
+			setDotted(e.Values, field, v)
 		}
-		if rest, ok := strings.CutPrefix(path, "environments."); ok && e.Environments != nil {
-			env, field, _ := strings.Cut(rest, ".")
-			if _, has := e.Environments[env]; has && field != "" {
-				vals := maps.Clone(e.Environments[env])
-				setDotted(vals, field, v)
-				e.Environments[env] = vals
-				continue
-			}
-		}
-		if e.Set == nil {
-			e.Set = map[string]any{}
-		}
-		if !setInside(e.Set, path, v) {
-			e.Set[path] = v
+		return
+	}
+	if rest, ok := strings.CutPrefix(path, "environments."); ok && e.Environments != nil {
+		env, field, _ := strings.Cut(rest, ".")
+		if _, has := e.Environments[env]; has && field != "" {
+			vals := maps.Clone(e.Environments[env])
+			setDotted(vals, field, v)
+			e.Environments[env] = vals
+			return
 		}
 	}
-	c.Edit = &e
-	return c
+	if e.Set == nil {
+		e.Set = map[string]any{}
+	}
+	if !setInside(e.Set, path, v) {
+		e.Set[path] = v
+	}
 }
 
 // setInside sets path inside the value of the edit key that holds it, so a
@@ -281,40 +293,43 @@ func cliOf(c Change) string {
 	flag("action", string(c.Action))
 	flag("owner", c.Owner)
 	flag("version", c.Version)
-	if e := c.Edit; e != nil {
-		if e.Block != nil {
-			flag("block", e.Block.String())
-		}
-		if e.Values != nil {
-			flag("values-json", jsonText(e.Values))
-		}
-		for _, env := range slices.Sorted(maps.Keys(e.Environments)) {
-			flag("environment-values", env+"=<file of "+jsonText(e.Environments[env])+">")
-		}
-		for _, k := range slices.Sorted(maps.Keys(e.Set)) {
-			if k == AttachPath {
-				for _, a := range asList(e.Set[k]) {
-					m, _ := a.(map[string]any)
-					attachable, _ := m["attachable"].(string)
-					target, _ := m["target"].(string)
-					flag("attach", attachable+"="+target)
-				}
-				continue
-			}
-			if k == "implements" {
-				if s, ok := e.Set[k].(string); ok {
-					flag("implements", s)
-					continue
-				}
-			}
-			flag("set", k+"="+jsonText(e.Set[k]))
-		}
-		for _, k := range e.Reset {
-			flag("reset", k)
-		}
+	if c.Edit != nil {
+		editFlags(c.Edit, flag)
 	}
 	flag("registry", c.Registry)
 	return strings.Join(w, " ")
+}
+
+// editFlags passes every flag of e, as pacto block plan takes it, to flag.
+func editFlags(e *Edit, flag func(name, v string)) {
+	if e.Block != nil {
+		flag("block", e.Block.String())
+	}
+	if e.Values != nil {
+		flag("values-json", jsonText(e.Values))
+	}
+	for _, env := range slices.Sorted(maps.Keys(e.Environments)) {
+		flag("environment-values", env+"=<file of "+jsonText(e.Environments[env])+">")
+	}
+	for _, k := range slices.Sorted(maps.Keys(e.Set)) {
+		if k == AttachPath {
+			for _, a := range asList(e.Set[k]) {
+				m, _ := a.(map[string]any)
+				attachable, _ := m["attachable"].(string)
+				target, _ := m["target"].(string)
+				flag("attach", attachable+"="+target)
+			}
+			continue
+		}
+		if s, ok := e.Set[k].(string); ok && k == "implements" {
+			flag("implements", s)
+			continue
+		}
+		flag("set", k+"="+jsonText(e.Set[k]))
+	}
+	for _, k := range e.Reset {
+		flag("reset", k)
+	}
 }
 
 // asList is v as a list, nil when it is none.
@@ -337,21 +352,7 @@ func mcpOf(c Change) string {
 	put("version", c.Version)
 	put("action", string(c.Action))
 	if c.Start != nil {
-		if raw, err := json.Marshal(c.Start); err == nil {
-			var start map[string]any
-			_ = json.Unmarshal(raw, &start) // it marshalled above
-			if gp, ok := start["goldenPath"]; ok {
-				start["golden_path"] = gp
-				delete(start, "goldenPath")
-			}
-			for _, k := range []string{"skeleton", "variables", "without"} {
-				delete(start, k)
-			}
-			for k, v := range start {
-				if r, ok := v.(map[string]any); ok && r["repo"] != nil {
-					start[k] = refOfMap(r)
-				}
-			}
+		if start, ok := startArg(c.Start); ok {
 			args["start"] = start
 		}
 		put("language", c.Start.Skeleton)
@@ -378,6 +379,30 @@ func mcpOf(c Change) string {
 		}
 	}
 	return "pacto_block_plan " + compactJSON(args)
+}
+
+// startArg is s as the start argument of pacto_block_plan; false when s
+// does not marshal.
+func startArg(s *Start) (map[string]any, bool) {
+	raw, err := json.Marshal(s)
+	if err != nil {
+		return nil, false
+	}
+	var start map[string]any
+	_ = json.Unmarshal(raw, &start) // it marshalled above
+	if gp, ok := start["goldenPath"]; ok {
+		start["golden_path"] = gp
+		delete(start, "goldenPath")
+	}
+	for _, k := range []string{"skeleton", "variables", "without"} {
+		delete(start, k)
+	}
+	for k, v := range start {
+		if r, ok := v.(map[string]any); ok && r["repo"] != nil {
+			start[k] = refOfMap(r)
+		}
+	}
+	return start, true
 }
 
 // refOfMap is a Ref as JSON decoded it, as a reference string.
@@ -436,26 +461,7 @@ func corrected(c Change, p *Plan, err error) {
 		if adapter, ok := c.Edit.adapterRef(); ok && strings.HasPrefix(r.Path, "adapterValues.") {
 			r.Message += "; the adapter's fields and their values: pacto block get " + adapter + " --detail schema (pacto_block_get {ref: " + adapter + ", detail: schema})"
 		}
-		// Every field the plan refused with the same code is set in the
-		// one call, so one answer names every missing value (unified audit U20).
-		set := map[string]any{}
-		var more []string
-		for _, o := range append([]refusal.Refusal{*r}, p.Refusals...) {
-			if o.Code != r.Code || o.Path == "" || set[o.Path] != nil || !correctable(&o) {
-				continue
-			}
-			v := any(ValuePlaceholder)
-			if p, field := changeFields[strings.TrimPrefix(o.Path, "--")]; field {
-				v = p
-			}
-			if o.Closest != "" && !strings.ContainsAny(o.Closest, ",; ") {
-				v = o.Closest
-			}
-			set[o.Path] = v
-			if o.Path != r.Path {
-				more = append(more, o.Path)
-			}
-		}
+		set, more := correctedSet(r, p)
 		if len(more) > 0 && !strings.Contains(r.Message, "; also ") {
 			r.Message += "; also " + strings.Join(more, ", ")
 		}
@@ -468,6 +474,36 @@ func corrected(c Change, p *Plan, err error) {
 	if r, ok := refusal.As(err); ok {
 		fix(r)
 	}
+}
+
+// correctedSet is every field p refused with r's code set in the one
+// call, so one answer names every missing value (unified audit U20), and
+// the paths beside r's own.
+func correctedSet(r *refusal.Refusal, p *Plan) (map[string]any, []string) {
+	set := map[string]any{}
+	var more []string
+	for _, o := range append([]refusal.Refusal{*r}, p.Refusals...) {
+		if o.Code != r.Code || o.Path == "" || set[o.Path] != nil || !correctable(&o) {
+			continue
+		}
+		set[o.Path] = correctedValue(o)
+		if o.Path != r.Path {
+			more = append(more, o.Path)
+		}
+	}
+	return set, more
+}
+
+// correctedValue is what a corrected call sets at o's path: its closest
+// valid value, or the placeholder of the field.
+func correctedValue(o refusal.Refusal) any {
+	if o.Closest != "" && !strings.ContainsAny(o.Closest, ",; ") {
+		return o.Closest
+	}
+	if p, field := changeFields[strings.TrimPrefix(o.Path, "--")]; field {
+		return p
+	}
+	return ValuePlaceholder
 }
 
 // adapterRef is the adapter e binds, when it sets one.

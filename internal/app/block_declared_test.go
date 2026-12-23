@@ -7,7 +7,29 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/oci"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/signing"
 )
+
+// TestSeedDeclarationListsEveryInstallationKind: a declaration seeded for
+// each installation kind is listed by its kind, under its name; a kind
+// with no installation document is no seed.
+func TestSeedDeclarationListsEveryInstallationKind(t *testing.T) {
+	e := newSettingsEnv(t)
+	k := e.svc.BlockKernel()
+	signer := signing.Keyed(newKeypair(t), "")
+	for kind, name := range map[block.Kind]string{block.KindPolicy: "freeze", block.KindStage: "staging", block.KindLadder: "ladder", block.KindPlacement: "dev"} {
+		if err := e.svc.SeedDeclaration(t.Context(), signer, kind, e.registry, name, "seeded: true\n"); err != nil {
+			t.Fatalf("%s: %v", kind, err)
+		}
+		page, err := k.List(WithBlockCaller(t.Context(), e.person), block.ListQuery{Kind: kind, Registry: e.registry})
+		if err != nil || len(page.Blocks) != 1 || page.Blocks[0].Name != name {
+			t.Fatalf("%s: %+v %v", kind, page, err)
+		}
+	}
+	if err := e.svc.SeedDeclaration(t.Context(), signer, block.KindService, e.registry, "x", "a: 1\n"); err == nil {
+		t.Fatal("a service is no installation document")
+	}
+}
 
 // TestLadderAndGatesPublishSignedAndReadBack: a person publishes a gate
 // and the platform map through the kernel; the installation then reads

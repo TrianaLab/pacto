@@ -553,9 +553,7 @@ func (s *Service) revisionDraftWith(ctx context.Context, c block.Change, edit fi
 	if d.files, d.detail, err = edit(path.Base(d.repo), adapterkit.FilesOf(b.FS)); err != nil {
 		return d, err
 	}
-	if r, ok := d.detail.(interface{ AtRegistry(string) any }); ok {
-		d.detail = r.AtRegistry(path.Dir(d.repo)) // an unknown impact names the step that answers it
-	}
+	d.detail = atRegistry(d.detail, path.Dir(d.repo)) // an unknown impact names the step that answers it
 	nc, err := s.allowedValues(ctx, d.repo, d.files)
 	if err != nil {
 		return d, err
@@ -570,6 +568,15 @@ func (s *Service) revisionDraftWith(ctx context.Context, c block.Change, edit fi
 	d.version = block.PreviewVersion(d.version, b.Contract.Service.Version, c.Preview, block.PreviewExtends(c))
 	d.files[DefaultContractPath], _ = producer.SetYAML(d.files[DefaultContractPath], []string{"service", "version"}, d.version)
 	return d, nil
+}
+
+// atRegistry is detail at registry when it names a step for it, else
+// detail.
+func atRegistry(detail any, registry string) any {
+	if r, ok := detail.(interface{ AtRegistry(string) any }); ok {
+		return r.AtRegistry(registry)
+	}
+	return detail
 }
 
 // raise sets d's version: the one the edit sets, checked against the bump

@@ -55,7 +55,16 @@ func TestDemoNewService(t *testing.T) {
 			t.Errorf("%s: %s %v", tc.c.Name, p.Declarations, err)
 		}
 	}
-	// RC08 (V14): a golden path start carries the golden path's configurations, as the builder draws them
+	if _, ok, _ := demoNewService(block.Change{}, q); ok {
+		t.Fatal("no start")
+	}
+}
+
+// TestDemoGoldenPathStartCarriesConfigurations (RC08, V14): a golden path
+// start carries the golden path's configurations, as the builder draws
+// them.
+func TestDemoGoldenPathStartCarriesConfigurations(t *testing.T) {
+	q := fleet.NewQuery(demoFleet(t))
 	carried := 0
 	for key, sv := range q.SnapshotForSerialization().Services {
 		if !sv.Template || len(sv.Revisions) == 0 {
@@ -74,9 +83,6 @@ func TestDemoNewService(t *testing.T) {
 	}
 	if carried == 0 {
 		t.Error("no demo golden path brings a configuration: the check above checks nothing")
-	}
-	if _, ok, _ := demoNewService(block.Change{}, q); ok {
-		t.Fatal("no start")
 	}
 }
 

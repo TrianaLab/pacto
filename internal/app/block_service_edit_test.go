@@ -713,3 +713,19 @@ func (r draftTagsRegistry) Head(context.Context, string) (*publish.Remote, error
 	}
 	return nil, nil
 }
+
+// registryDetail is an edit detail that names the registry it is at.
+type registryDetail string
+
+func (registryDetail) AtRegistry(registry string) any { return registryDetail(registry) }
+
+// TestAtRegistry: a detail that names a step for the registry is placed
+// at it; any other detail stays as the edit answered it.
+func TestAtRegistry(t *testing.T) {
+	if got := atRegistry(registryDetail(""), "reg.io/acme"); got != registryDetail("reg.io/acme") {
+		t.Fatalf("placed: %v", got)
+	}
+	if got := atRegistry("plain", "reg.io/acme"); got != "plain" {
+		t.Fatalf("kept: %v", got)
+	}
+}

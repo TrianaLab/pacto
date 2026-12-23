@@ -291,12 +291,9 @@ paths:
         "204": {description: accepted}
 `
 
-// pushServices publishes, under registry with pacto push signed by the
-// installation key (which writes each one's organization index entry),
-// payments-webhooks and edge-gateway, the shared-gateway golden path's
-// service owned by team bookings, at 1.0.0: the services the help's worked
-// example plans against. Their folders are written under dir.
-func pushServices(ctx context.Context, registry, installKey, dir string) error {
+// seedGateway is the pacto.yaml of edge-gateway: the shared-gateway golden
+// path registry lists, as its service owned by team bookings at 1.0.0.
+func seedGateway(ctx context.Context, registry string) ([]byte, error) {
 	var list bytes.Buffer
 	err := pacto(ctx, &list, "block", "list", "--registry", registry, "--kind", "golden-path")
 	gpRef := ""
@@ -322,6 +319,16 @@ func pushServices(ctx context.Context, registry, installKey, dir string) error {
 			gw, err = producer.SetYAML(gw, set.path, set.v)
 		}
 	}
+	return gw, err
+}
+
+// pushServices publishes, under registry with pacto push signed by the
+// installation key (which writes each one's organization index entry),
+// payments-webhooks and edge-gateway, the shared-gateway golden path's
+// service owned by team bookings, at 1.0.0: the services the help's worked
+// example plans against. Their folders are written under dir.
+func pushServices(ctx context.Context, registry, installKey, dir string) error {
+	gw, err := seedGateway(ctx, registry)
 	var offerings bytes.Buffer
 	if err == nil {
 		err = pacto(ctx, &offerings, "block", "list", "--registry", registry, "--kind", "offering")

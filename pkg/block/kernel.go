@@ -3,6 +3,7 @@ package block
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -662,30 +663,39 @@ func (k *Kernel) adaptersFollow(ctx context.Context, p *Plan) {
 		return
 	}
 	e, _ := refusal.Lookup(refusal.AdaptersMustFollow)
-	var names []string
-	q := ListQuery{Kind: KindAdapter, Registry: p.Change.Registry, Limit: MaxListPage}
-	for {
-		page, err := k.List(ctx, q)
-		if err != nil {
-			p.Notes = append(p.Notes, Note{Code: e.Code, Path: "core", Next: e.Next,
-				Message: "the adapters that implement " + p.Name + " could not be listed (" + err.Error() + "), so which must follow this core change is unknown"})
-			return
-		}
-		for _, b := range page.Blocks {
-			if slices.ContainsFunc(b.Requires, func(r Requirement) bool { return r.Kind == string(KindInterface) && r.Name == p.Name }) {
-				names = append(names, b.Name+" "+b.Version)
-			}
-		}
-		if page.Next == "" {
-			break
-		}
-		q.Cursor = page.Next
+	names, err := k.implementers(ctx, p.Change.Registry, p.Name)
+	if err != nil {
+		p.Notes = append(p.Notes, Note{Code: e.Code, Path: "core", Next: e.Next,
+			Message: "the adapters that implement " + p.Name + " could not be listed (" + err.Error() + "), so which must follow this core change is unknown"})
+		return
 	}
 	if len(names) == 0 {
 		return
 	}
 	p.Notes = append(p.Notes, Note{Code: e.Code, Path: "core", Next: e.Next,
 		Message: "the core of " + p.Name + " changes, so the adapters that implement it must follow before an offering binds the new version: " + strings.Join(names, ", ")})
+}
+
+// implementers are the adapters registry lists that implement the
+// interface named name, as name and version, across every page.
+func (k *Kernel) implementers(ctx context.Context, registry, name string) ([]string, error) {
+	var names []string
+	q := ListQuery{Kind: KindAdapter, Registry: registry, Limit: MaxListPage}
+	for {
+		page, err := k.List(ctx, q)
+		if err != nil {
+			return nil, err
+		}
+		for _, b := range page.Blocks {
+			if slices.ContainsFunc(b.Requires, func(r Requirement) bool { return r.Kind == string(KindInterface) && r.Name == name }) {
+				names = append(names, b.Name+" "+b.Version)
+			}
+		}
+		if page.Next == "" {
+			return names, nil
+		}
+		q.Cursor = page.Next
+	}
 }
 
 // checkPlanned runs the checks a plan that adds or changes something gets
@@ -813,17 +823,7 @@ func (k *Kernel) producersOf(ctx context.Context, p *Plan) []refusal.Refusal {
 	reqs := requirements(b)
 	out := producer.CheckBinding(b, available, offeringClasses(p.Files))
 	if b.Implementing() {
-		refused, notes := k.adaptersOf(ctx, p.Files, b, available)
-		out = append(out, refused...)
-		for _, n := range notes {
-			if !Touches(p.Change, n.Path) {
-				continue // a binding the change leaves as it is was judged when it was published (cold test r14 C15)
-			}
-			p.Notes = append(p.Notes, n)
-			if n.Code == refusal.AdapterNotConformant { // a conformance Pacto could not prove: a person decides
-				p.NeedsPerson = append(p.NeedsPerson, n.Code)
-			}
-		}
+		out = append(out, k.boundAdapters(ctx, p, b, available)...)
 	}
 	if len(reqs) == 0 && !hostsProducer(p.Files) && len(out) == 0 {
 		out = append(out, *refusal.New(refusal.OfferingWithoutProducer, ProducersFile, "the "+p.Name+" offering names no producer in "+ProducersFile+
@@ -845,6 +845,23 @@ func (k *Kernel) producersOf(ctx context.Context, p *Plan) []refusal.Refusal {
 	}
 	inv, refused := producer.Inventory(files, k.chartFiles(ctx))
 	return slices.Concat(out, refused, producer.Allowed(inv, b))
+}
+
+// boundAdapters judges the adapters implementing binding b binds
+// (adaptersOf), noting on p what the change touches, and answers the
+// refusals.
+func (k *Kernel) boundAdapters(ctx context.Context, p *Plan, b producer.Binding, available []string) []refusal.Refusal {
+	refused, notes := k.adaptersOf(ctx, p.Files, b, available)
+	for _, n := range notes {
+		if !Touches(p.Change, n.Path) {
+			continue // a binding the change leaves as it is was judged when it was published (cold test r14 C15)
+		}
+		p.Notes = append(p.Notes, n)
+		if n.Code == refusal.AdapterNotConformant { // a conformance Pacto could not prove: a person decides
+			p.NeedsPerson = append(p.NeedsPerson, n.Code)
+		}
+	}
+	return refused
 }
 
 // accountNotes judge the allowedAccounts restriction of binding b against
@@ -1173,10 +1190,12 @@ func UnpinnedNext(r Ref) (cli, mcp string) {
 		kind = ""
 	}
 	cli = "pacto block list --q " + name + " --registry " + registry
-	mcp = `pacto_block_list {"q":"` + name + `"}`
+	q, _ := json.Marshal(name) // a string always encodes; quoted, so a name never breaks out of its JSON string
+	mcp = `pacto_block_list {"q":` + string(q) + `}`
 	if kind != "" {
+		ref, _ := json.Marshal(kind + "/" + name)
 		cli = "pacto block get " + kind + "/" + name + " --registry " + registry + ", which reads the newest, or " + cli
-		mcp = `pacto_block_get {"ref":"` + kind + "/" + name + `"}, which reads the newest, or ` + mcp
+		mcp = `pacto_block_get {"ref":` + string(ref) + `}, which reads the newest, or ` + mcp
 	}
 	return cli + " (every row pinned to its digest)", mcp
 }
