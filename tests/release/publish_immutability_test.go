@@ -137,3 +137,31 @@ func TestVerifyOCIReadsOnlyARegistry404AsAbsent(t *testing.T) {
 		})
 	}
 }
+
+// TestDemoBundlesRemoteDigestIgnoresCraneRetries: a registry read that crane
+// retried (a 503 it rode out) still answers the digest alone; the retry line on
+// stderr once read as a changed digest and refused an unchanged bundle.
+func TestDemoBundlesRemoteDigestIgnoresCraneRetries(t *testing.T) {
+	script, err := os.ReadFile(filepath.Join(repoRoot(t), "release", "scripts", "publish-demo-bundles.sh"))
+	if err != nil {
+		t.Fatalf("read publish-demo-bundles.sh: %v", err)
+	}
+	s := string(script)
+	start := strings.Index(s, "  rdig() {")
+	end := strings.Index(s[start:], "\n  }\n")
+	if start < 0 || end < 0 {
+		t.Fatal("publish-demo-bundles.sh defines no rdig")
+	}
+	bin := t.TempDir()
+	const digest = "sha256:d0e0d583a75dfa338411261d276d94026e4b2adcdcc6cb45d7b847aa78f4cff5"
+	fake := "#!/bin/sh\necho 'retrying HEAD https://ghcr.io/v2/x/manifests/1.0.0: unexpected status code 503' >&2\necho " + digest + "\n"
+	if err := os.WriteFile(filepath.Join(bin, "crane"), []byte(fake), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("bash", "-c", s[start:start+end+4]+"\nrdig ghcr.io/x:1.0.0")
+	cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	out, err := cmd.Output()
+	if err != nil || strings.TrimSuffix(string(out), "\n") != digest { // $(...) drops the newline, as the gate reads it
+		t.Fatalf("rdig after a retry answered %q (%v), want the digest alone", out, err)
+	}
+}

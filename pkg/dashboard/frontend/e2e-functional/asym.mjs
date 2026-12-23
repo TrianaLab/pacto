@@ -232,8 +232,11 @@ const routes = [...new Set(Object.keys(REAL).map((k) => k.split('@')[0]))].sort(
 const PARAMS = /^(offering-create)$/;
 // (an editable field stands for its class)
 const params = (route, d) => { if (!PARAMS.test(route)) return d; const o = {}; for (const [k0, v] of Object.entries(d)) { const k = /^(text|select|toggle):[A-Za-z][\w.]*(\.\*)?$/.test(k0) && k0 !== 'text:svc' ? k0.split(':')[0] + ':<offering parameter>' : k0; if (!o[k] || (v.editable && !o[k].editable)) o[k] = v; } return o; };
+// a Connect page plans as it opens: its Code dialog names the plan's digest only once the plan answered, so the crawl
+// reads it before or after (crawl 10 and 42 saw it both ways); on those routes the digest is the plan's data, not a control
+const inFlight = (route, d) => { if (!/^x-connect-/.test(route)) return d; const o = { ...d }; delete o['button:{ } Code > button:digest']; return o; };
 for (const rk of Object.keys(REAL).sort()) {
-  const [route, w] = rk.split('@'); const m = merge(params(route, MOCK[rk] || {})), r = merge(params(route, REAL[rk]), true);
+  const [route, w] = rk.split('@'); const m = merge(params(route, inFlight(route, MOCK[rk] || {}))), r = merge(params(route, inFlight(route, REAL[rk])), true);
   const missing = Object.keys(m).filter((k) => !(k in r)), extra = Object.keys(r).filter((k) => !(k in m));
   // pair a missing control with the most similar extra one of the same kind: the same control with different copy
   const used = new Set();

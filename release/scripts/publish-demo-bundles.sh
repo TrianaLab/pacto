@@ -151,7 +151,9 @@ if command -v crane >/dev/null 2>&1; then
   rdig() {
     local out
     if out="$(crane digest "$1" 2>&1)" || out="$(crane digest --insecure "$1" 2>&1)"; then
-      printf '%s' "$out"; return 0
+      # only the digest: a read that succeeded after a retry also carries crane's retry line (a 503 it rode out),
+      # which once read as a changed digest and refused an unchanged bundle
+      printf '%s' "$out" | grep -oE 'sha256:[0-9a-f]{64}' | tail -n1; return 0
     fi
     case "$out" in
       *MANIFEST_UNKNOWN*|*NAME_UNKNOWN*|*[Nn]ot" "found*|*404*) return 0 ;;   # absent
