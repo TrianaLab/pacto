@@ -34,7 +34,7 @@ export function doorSaid(q: URLSearchParams, scope = '', inPlace = false): strin
   const g = (k: string) => q.get(k) ?? '';
   if (g('declare') && g('adopt')) return `Describe ${(g('name') || g('adopt')).split('/').pop()} in a contract`;
   if (g('declare')) return 'Describe a running workload in a contract';
-  if (g('gp')) return `Start a service from ${g('gp')}`;
+  if (g('gp')) return `Start from ${g('gp')}`;
   if (g('add')) return `Add ${g('add')}${to}`;
   if (g('find')) return `Add a ${g('find')}${to}`;
   if (g('through')) return `Route ${scope || 'a service'} through ${g('through')}`;

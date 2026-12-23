@@ -63,6 +63,9 @@ test.describe('unified audit round 2: the builder', () => {
     await room(page).getByRole('button', { name: 'Legend' }).first().click();
     const marks = view(page).locator('.iso-leg .marks');
     await expect(marks).toContainText('drag it onto another block to connect them');
-    await expect(marks).toContainText('Published, not running here yet');
+    // R5-23 (RC40): the marks the legend lists are the marks the drawing draws, nothing more
+    const listed = (await marks.locator('.legend-s').allTextContents()).map((g) => g.trim()).filter((g) => g && !'◯◇'.includes(g));
+    const drawn = (await view(page).locator('.iso-svg').first().textContent()) ?? '';
+    for (const g of listed) expect(drawn, `the legend's ${g} is drawn`).toContain(g);
   });
 });

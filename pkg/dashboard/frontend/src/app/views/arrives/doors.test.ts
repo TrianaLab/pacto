@@ -204,7 +204,7 @@ describe('every builder door carries its intent and origin (R5-27, RC25)', () =>
     expect(said({ add: 'cache' }, 'offerings')).toBe('Add cache to a service');
     expect(said({ add: 'cache' }, 'offerings', 'payments')).toBe('Add cache to payments');
     expect(said({ svc: 'payments', add: 'cache' }, 'offerings')).toBe('Add cache');
-    expect(said({ gp: 'http-service' }, 'offerings')).toBe('Start a service from http-service');
+    expect(said({ gp: 'http-service' }, 'offerings')).toBe('Start from http-service');
     expect(said({}, 'offerings')).toBe(_nsw);
     expect(said({})).toBe(_nsw);
     expect(said({ svc: 'payments' })).toBe('Edit');
