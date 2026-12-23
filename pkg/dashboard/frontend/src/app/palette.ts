@@ -69,6 +69,11 @@ const RESTORE_RE = /\b(restor|recover|back ?up|snapshot|point in time|roll ?back
 export const asksRestore = (text: string) => new RegExp(RESTORE_RE.source, 'i').test(text);
 // what a restore search names besides its verb ("restore payments-webhooks" names payments-webhooks)
 export const restoreTarget = (text: string) => text.replace(RESTORE_RE, ' ').replace(/\s+/g, ' ').trim();
+// searchWords (W20, RC15): the words of a search that name an object, which every search box sends the server: a command
+// verb ('restart orders'), a restore word and a kind word ('payments team') say what to do or which kind, never a name
+const VERBS = /^(?:restart|freeze|unfreeze|pause|resume|scale|deliver|promote|change|edit|open|show|find|go to|add (?:a |an )?(?:database|cache|bucket|queue|backup|route)(?: to)?|try|preview)\s+/i;
+const KINDS = /\s+(?:team|teams|domain|domains|service|services|offering|offerings|cluster|clusters)$/i;
+export const searchWords = (text: string): string => { const t = restoreTarget(text).replace(VERBS, '').replace(KINDS, '').trim(); return t || text.trim(); };
 
 // Every glossary word as a result (#600 M16 phase 3): its word and its old names find it ('rung' finds Step), never
 // its sentence, so a name in an example does not pull the word in; it opens the Glossary on that word.

@@ -3,7 +3,7 @@
 // Within one rank the server's order stands, so Enter on a full service name focuses that service.
 // It reads names as the palette does (W20, RC15: one index rule for every search input): a hyphen joins words either way,
 // and a kind word ('payments team', 'checkout domain') asks for that kind.
-import { norm } from '../palette.ts';
+import { norm, searchWords } from '../palette.ts';
 type Named = { kind: string; name: string };
 const KIND_WORD: Record<string, string> = { team: 'owner', teams: 'owner', domain: 'domain', domains: 'domain', service: 'service', services: 'service' };
 const isGroup = (k: string) => k === 'domain' || k === 'owner';
@@ -19,5 +19,5 @@ export function rankOf(h: Named, text: string, kinds = true): number {
   return 4;
 }
 export const rankHits = <T extends Named>(hits: T[], text: string): T[] => { const kinds = !hits.some((h) => norm(h.name).startsWith(norm(text))); return hits.map((h, i) => [rankOf(h, text, kinds), i, h] as const).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]); };
-// searchText: what the server searches for, the kind word left out ('payments team' searches payments)
-export const searchText = (text: string): string => { const w = norm(text).split(' '); return w.length > 1 && KIND_WORD[w.at(-1)!] ? w.slice(0, -1).join(' ') : text.trim(); };
+// searchText: what the server searches for, the palette's one rule (searchWords: no verb, no kind word)
+export const searchText = searchWords;

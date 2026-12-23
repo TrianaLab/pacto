@@ -212,3 +212,10 @@ describe('V25: the palette answers the words people use', () => {
     expect(SETI.filter((it) => setMatch(it, 'break glass')).length).toBeGreaterThan(0);
   });
 });
+
+describe('searchWords (W20, RC15): every search box sends the server the words that name an object', () => {
+  it.each([['payments team', 'payments'], ['restart orders', 'orders'], ['restore payments-webhooks', 'payments-webhooks'], ['add a cache to orders', 'orders'], ['break-glass', 'break-glass'], ['team', 'team'], ['orders-service', 'orders-service']])('%s searches %s', async (q, want) => {
+    const { searchWords } = await import('./palette.ts');
+    expect(searchWords(q)).toBe(want);
+  });
+});
