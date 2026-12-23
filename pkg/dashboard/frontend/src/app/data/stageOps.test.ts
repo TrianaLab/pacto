@@ -62,4 +62,5 @@ itD('names every always-offered operation plainly and each conditional one with 
   exD(STAGE_OPS_SAID).toMatch(/roll back once a change it can undo ran/);
   exD(STAGE_OPS_SAID).toMatch(/promote when a candidate waits/);
   exD(STAGE_OPS_SAID).toMatch(/restart, scale, rotate secret/);
+  exD(STAGE_OPS_SAID, "no serial comma (the lexicon lint)").not.toMatch(/, (or|and) /);
 });
