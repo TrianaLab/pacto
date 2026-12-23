@@ -107,6 +107,20 @@ describe('facts: every registered fact answers through one selector (conventions
     expect(typeof (await load!())[name], f.selector).toBe('function');
     expect(f.surfaces.length, f.id).toBeGreaterThan(0);
   });
+  // (round 8 M5) a surface with no fact, or a fact no surface draws, fails: each surface attribute a fact names is drawn by
+  // some component, and every figure a component draws (data-fig) is a registered figure. e2e/stress.spec.ts factProblems
+  // then holds every surface of one fact to one value on the demo and the scale fixtures.
+  const SRC = import.meta.glob(['../**/*.svelte', '../**/*.ts', '!../**/*.test.ts', '!../facts.allow.*'] as never, { query: '?raw', import: 'default', eager: true } as never) as Record<string, string>;
+  const text = Object.values(SRC).join('\n');
+  it.each(all.map((f) => [f.id, f] as const))('%s: every surface it names is drawn somewhere', (_id, f) => {
+    for (const sf of f.surfaces) expect(text.includes(sf.split('=')[0]), `${f.id}: ${sf}`).toBe(true);
+  });
+  it('every figure a component draws is a registered fact', () => {
+    const ids = new Set(all.filter((f) => f.kind === 'count').flatMap((f) => f.surfaces.map((x) => x.split('=')[1]).filter(Boolean)));
+    const drawn = [...text.matchAll(/data-fig="([a-z][\w.-]*)"|figAttrs\('([a-z][\w.-]*)'/g)].map((m) => m[1] ?? m[2]);
+    expect(drawn.length).toBeGreaterThan(0);
+    expect([...new Set(drawn.filter((d) => !ids.has(d)))]).toEqual([]);
+  });
 });
 
 // R6-11 (RC51): every Stage operation (DAY2: promote, restart, scale, rotate, freeze, unfreeze, rollback, restore, backup,
