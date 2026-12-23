@@ -13,6 +13,10 @@ export const planDeltas = (p: Pick<BlockPlan, 'changes'>): Delta[] => p.changes 
 // planCode is the YAML behind a change's words, what every surface keeps behind its Code toggle: an offering's producers
 // file (its adapters and accounts), else the declarations
 export const planCode = (p: Pick<BlockPlan, 'files' | 'declarations'>): string => p.files?.['producers.yaml'] ?? p.declarations ?? '';
+// planFiles is every file a plan publishes as one YAML text: the declarations, then each other file under its path (R5-03,
+// RC64: an offering's adapter lives in producers.yaml, so a review that showed the declarations alone dropped it)
+export const planFiles = (p: Pick<BlockPlan, 'files' | 'declarations'>): string =>
+  [p.declarations ?? '', ...Object.entries(p.files ?? {}).filter(([, t]) => t).map(([f, t]) => `# ${f}\n${t}`)].filter(Boolean).join('\n---\n');
 
 // The one verb a change ends with: Request for what someone else provides, Approve and publish for a draft someone else
 // planned, Send for approval when an agent plans what only a person changes (the plan's needsPerson codes and

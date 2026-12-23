@@ -16,7 +16,9 @@
   let { id, items, asOf, pick = '' }: { id: string; items: AffectedItem[]; asOf: string; pick?: string } = $props();
   type Mode = 'add' | 'update' | 'withdraw';
   const day = (d: number) => { const t = new Date(Date.parse(asOf) || Date.now()); /* an unreadable asOf counts from now */ t.setUTCDate(t.getUTCDate() + d); return t.toISOString().slice(0, 10); };
-  const covered = $derived(items.filter((it) => it.exception));
+  // one exception record per service (R5-04): it covers every revision of the service the advisory lists, so Exceptions in
+  // force has one row per record, naming the revisions it covers, never one row per revision
+  const covered = $derived(perService(items.filter((it) => it.exception)).map((it) => ({ ...it, revs: items.filter((x) => x.serviceKey === it.serviceKey && x.exception).map(revOf) })));
   const svcs = $derived(perService(items));
   const open = $derived(svcs.filter((it) => !items.some((x) => x.serviceKey === it.serviceKey && x.exception)));
   let mode = $state<Mode>('add');
@@ -32,18 +34,18 @@
   const v = $derived(validation([['svc', !target, 'Pick the service the exception is for.'], ['until', !!untilWhy, untilWhy], ['reason', !reason.trim(), mode === 'withdraw' ? 'Say why you withdraw it.' : 'Say why the vulnerability is accepted.']]));
   const sentences = $derived(target ? [{ text: mode === 'withdraw' ? `Withdraw the exception for ${id} on ${target}: ${reason.trim()}` : mode === 'update' ? `Accept ${id} on ${target} until ${until} instead: ${reason.trim()}` : `Accept ${id} on ${target} until ${until}: ${reason.trim()}` }] : []);
   const reset = () => flow.reset();
-  function start(m: Mode, it?: AffectedItem) { mode = m; svc = it?.service ?? ''; until = m === 'update' ? (it?.exception?.until ?? '') : m === 'add' ? day(14) : ''; reason = m === 'update' ? (it?.exception?.reason ?? '') : ''; reset(); }
+  function start(m: Mode, it?: AffectedItem) { mode = m; svc = it?.service ?? open[0]?.service ?? items[0]?.service ?? ''; /* R5-04: the service is chosen once, never re-read from the list a publish changes */ until = m === 'update' ? (it?.exception?.until ?? '') : m === 'add' ? day(14) : ''; reason = m === 'update' ? (it?.exception?.reason ?? '') : ''; reset(); }
   untrack(() => { const [m, s] = pick.split(':'); const it = covered.find((x) => x.service === s); if ((m === 'update' || m === 'withdraw') && it) start(m, it); else start('add'); });
   // a published exception changes what the advisory page reads: the cached reads go
   $effect(() => { if (flow.published.length) forget(); });
 </script>
 
 <h3 class="h4">Exceptions in force <span class="more">{covered.length}</span></h3>
-<ul class="rows" aria-label="Exceptions in force">{#each covered as it (it.service + revOf(it))}<li data-excrow={it.service}><span class="t1">{it.service} {revOf(it)}</span><span class="r">expires {it.exception?.until}</span><span class="s">signed by {it.exception?.signer}{it.exception?.reason ? ` · ${it.exception.reason}` : ''}</span><span class="actions"><button type="button" class="btn sm" data-excedit={it.service} onclick={() => start('update', it)}>Change expiry</button><button type="button" class="btn sm" data-excwd={it.service} onclick={() => start('withdraw', it)}>Withdraw</button></span></li>{:else}<li><span class="t1">No exception covers {id} here.</span></li>{/each}</ul>
+<ul class="rows" aria-label="Exceptions in force">{#each covered as it (it.serviceKey)}<li data-excrow={it.service}><span class="t1">{it.service} {it.revs.join(', ')}</span><span class="r">expires {it.exception?.until}</span><span class="s">signed by {it.exception?.signer}{it.exception?.reason ? ` · ${it.exception.reason}` : ''}</span><span class="actions"><button type="button" class="btn sm" data-excedit={it.service} onclick={() => start('update', it)}>Change expiry</button><button type="button" class="btn sm" data-excwd={it.service} onclick={() => start('withdraw', it)}>Withdraw</button></span></li>{:else}<li><span class="t1">No exception covers {id} here.</span></li>{/each}</ul>
 {#snippet edit()}<h3 class="h4">{mode === 'add' ? 'Add an exception' : mode === 'update' ? `Change the expiry on ${target}` : `Withdraw the exception on ${target}`}{#if mode !== 'add'} <button type="button" class="btn sm" onclick={() => start('add')}>Add one instead</button>{/if}</h3>
 <div class="form" data-excform={mode} use:form={v}>
   {#if mode === 'add'}<label class="fld"><span>Service</span><select data-field="svc" data-excsvc="1" value={target} onchange={(e) => { svc = e.currentTarget.value; reset(); }}>{#each svcs as it (it.service)}<option value={it.service} selected={it.service === target}>{it.service}</option>{/each}</select></label>{/if}
-  {#if mode !== 'withdraw'}<label class="fld"><span>Expires (at most 30 days ahead)</span><input type="text" inputmode="numeric" placeholder="YYYY-MM-DD" data-excuntil="1" bind:value={until} oninput={reset} aria-invalid={v.of('until') && until.trim() ? 'true' : undefined} aria-describedby="exc-until-e"><p class="ferr" id="exc-until-e" hidden={!(v.of('until') && until.trim())}>{until.trim() ? v.of('until') : ''}</p></label>{/if}
+  {#if mode !== 'withdraw'}<label class="fld"><span>Expires (at most 30 days ahead)</span><input type="date" min={day(1)} max={day(30)} data-excuntil="1" bind:value={until} oninput={reset} aria-invalid={v.of('until') && until.trim() ? 'true' : undefined} aria-describedby="exc-until-e"><p class="ferr" id="exc-until-e" hidden={!(v.of('until') && until.trim())}>{until.trim() ? v.of('until') : ''}</p></label>{/if}
   <label class="fld"><span>{mode === 'withdraw' ? 'Why you withdraw it' : 'Why the vulnerability is accepted'}</span><textarea data-field="reason" data-excreason="1" bind:value={reason} oninput={reset} rows="2"></textarea></label>
 </div>{/snippet}
 <!-- R4-01 (RC03): the result is ChangeFlow's, from the write's read-back of the advisory's own list: said done only once

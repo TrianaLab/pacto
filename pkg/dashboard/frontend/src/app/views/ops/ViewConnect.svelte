@@ -30,10 +30,12 @@
   import { draftSaid, DRAFT_HREF, SOURCE_MCP } from '../../kit/vocab.ts';
 
   let { src, route }: { src: Awaited<ReturnType<typeof readSources>>; route: Route } = $props();
-  const wq = $derived.by(() => { void route; return (b: string, o: Record<string, string | number>) => withQ(b, o); });
   // q: the address with what is being typed laid over it, so every check (the endpoint's shape and host, the required
   // fields) reads each key as it is typed, not on blur (round 3 W04); a field still writes the address on change
   let live = $state<Record<string, string>>({});
+  // R5-12 (RC05): every link the form draws (Continue, the step pills, Back) carries the live input, so the step it opens
+  // reads what was typed, never the address as it was before the typing (an enabled Continue that lost the endpoint)
+  const wq = $derived.by(() => { void route; const l = { ...live }; return (b: string, o: Record<string, string | number>) => withQ(b, { ...l, ...o }); });
   let liveAt = '';
   $effect.pre(() => { const h = route.query.toString(); if (h !== liveAt) { liveAt = h; live = {}; } });
   const p = $derived.by(() => { const q = new URLSearchParams(route.query); for (const [f, v] of Object.entries(live)) q.set(f, v); return q; });
@@ -134,7 +136,7 @@
 {#if done && k}
   <section class="peak"><h2><span class="g g-ok" aria-hidden="true">✓</span> {p.get('draft') ? `${k.t} waits for a person to accept it` : `${k.t} is connected`}</h2><p>{#if p.get('draft')}{draftSaid(p.get('ref') || 'the source block')} <a href={DRAFT_HREF}>Open the Audit log</a>{:else}Published as <span class="mono aud-dig">{p.get('ref') || 'a signed source block'}</span>. Pacto reads it on its next snapshot.{/if}</p><div class="actions"><a class="btn primary" href="#/sources">Back to Data sources</a></div></section>
 {:else if step === 1 || !k}
-  <section class="sec">{#if found.length}<h2 class="h4">Found around the installation</h2><div class="cards">{#each found as f (f.id + f.where)}<a class="dcard pick" href="#/sources/connect?kind={f.id}&step=2"><h3>{f.t}</h3><p>found {f.where ? `in cluster ${f.where}` : 'around the installation'}</p></a>{/each}</div>{/if}<h2 class="h4">Every kind</h2><div class="cards">{#each KINDS as x (x.id)}<a class="dcard pick" href="#/sources/connect?kind={x.id}&step=2"><h3>{x.t}</h3><p class="more">{x.g}</p></a>{/each}</div></section>{@render nav(null)}
+  <section class="sec">{#if found.length}<h2 class="h4">Found around the installation</h2><div class="cards">{#each found as f (f.id + f.where)}<a class="dcard pick" href="#/sources/connect?kind={f.id}&step=2"><h3>{f.t}</h3><p class="more">found {f.where ? `in cluster ${f.where}` : 'around the installation'}</p></a>{/each}</div>{/if}<h2 class="h4">Every kind</h2><div class="cards">{#each KINDS as x (x.id)}<a class="dcard pick" href="#/sources/connect?kind={x.id}&step=2"><h3>{x.t}</h3><p class="more">{x.g}</p></a>{/each}</div></section>{@render nav(null)}
 {:else if step === 2 && doc}
   <p class="more schema-src"><Term k="schema" /> from the {doc.type} source block schema · read from Pacto{frame.version ? ` ${frame.version}` : ''} · <a href="https://pacto.run/latest/building-blocks/#data-sources-are-source-blocks" target="_blank" rel="noopener">Reference</a></p>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
