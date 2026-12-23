@@ -12,7 +12,7 @@ const stateOf = async (page: import('@playwright/test').Page) => ({
 test('[UC-SECURITY-LENS] happy: the Home lens link and the palette entry open Security on the same page state', async ({ page }) => {
   await page.goto('?live=0#/');
   await settled(page);
-  await page.locator('#ov-needs a', { hasText: 'Security' }).first().click();
+  await page.locator('[data-lens-pick="security"]').first().click();
   await settled(page);
   const viaHome = await stateOf(page);
   expect(viaHome.lens).toBe('security');

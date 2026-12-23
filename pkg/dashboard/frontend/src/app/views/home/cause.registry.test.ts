@@ -103,3 +103,30 @@ describe('every next step opens on a verb (R6-15, RC21)', () => {
     expect(first.filter((w) => !VERBS.has(w))).toEqual([]);
   });
 });
+
+// R7-13 (RC21): one count per drill. The runtime drill said "4 conformance checks fail" while its node said "3 findings":
+// the node counted attention items, the lede the checks. Every count the drill shows reads drillFig, for every mix of
+// results, and its parts sum to its total.
+import { drillFig } from '../../data/shell/figures.ts';
+describe('the drill shows one count of what it lists (R7-13)', () => {
+  const SEVS = ['error', 'warning', 'info'];
+  it('a runtime drill counts its checks by result, and the parts sum to the total', () => {
+    for (let n = 0; n <= 5; n++) for (let seed = 0; seed < 9; seed++) {
+      const checks = Array.from({ length: n }, (_, i) => ({ severity: SEVS[(i * 7 + seed) % 3] }));
+      const f = drillFig([{ severity: 'error', category: 'non-compliant' }], checks, true);
+      expect(f.n).toBe(n);
+      const parts = [...f.said.matchAll(/(\d+) (fail|warn|other)/g)].reduce((a, m) => a + Number(m[1]), 0);
+      expect(parts, f.said).toBe(n);
+      expect(f.said).toMatch(new RegExp(`^${n} conformance check`));
+    }
+    expect(drillFig([], [{ severity: 'error' }, { severity: 'error' }, { severity: 'warning' }, { severity: 'warning' }], true).said).toBe('4 conformance checks: 2 fail, 2 warn');
+  });
+  it('any other drill counts its findings by the four-state tally', () => {
+    expect(drillFig([{ severity: 'error', category: 'non-compliant' }, { severity: 'warning', category: 'non-compliant' }], [], false)).toEqual({ n: 2, said: '1 problem, 1 warning' });
+  });
+  it('the drill draws no count of its own beside drillFig', () => {
+    const src = readFileSync(join(__dirname, 'RenderDrill.svelte'), 'utf8');
+    expect(src).not.toMatch(/plural\([^;]*, '(finding|conformance check)'\)/);
+    expect((src.match(/fig!\.said/g) ?? []).length).toBeGreaterThanOrEqual(4);
+  });
+});

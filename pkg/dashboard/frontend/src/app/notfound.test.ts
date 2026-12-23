@@ -42,18 +42,20 @@ describe('every page that names an object checks it (W30, RC24)', () => {
 // default record is never drawn for a name that does not exist (#/offerings/requests/nope.postgresql)
 import { NAMED, namedBy, missingNamed } from './data/urlParams.ts';
 describe('every route that names an object checks the name index first (R6-09, RC52)', () => {
-  const SAMPLE: Record<string, string> = { [String(NAMED[0][0])]: '/offerings/requests/nope.postgresql' };
+  // each registered route, with an address that names nope (R7-10: Build a service from the golden path gp=nope too)
+  const SAMPLE: Record<string, [string, string]> = { [String(NAMED.find(([re]) => re.test('/offerings/requests/x.y'))![0])]: ['/offerings/requests/nope.postgresql', ''], [String(NAMED.find(([re]) => re.test('/build/service'))![0])]: ['/build/service', 'gp=nope'] };
   it.each(NAMED.map(([re]) => [String(re)]))('%s: a name the fleet does not hold is the one NotFound, one it holds draws its page', async (re) => {
-    const path = SAMPLE[re];
-    expect(path, `give ${re} a sample address here`).toBeTruthy();
-    const n = namedBy(path)!;
+    expect(SAMPLE[re], `give ${re} a sample address here`).toBeTruthy();
+    const [path, qs] = SAMPLE[re], q = () => new URLSearchParams(qs);
+    const n = namedBy(path, q())!;
     expect(n.name).toBe('nope');
-    const gone = await missingNamed(path, new URLSearchParams(), async () => false);
+    const gone = await missingNamed(path, q(), async () => false);
     expect(gone?.kind).toBe(n.noun);
     expect(gone?.name).toBe('nope');
     expect(gone?.back[1]).toMatch(/^#\//);
-    expect(await missingNamed(path, new URLSearchParams(), async () => true)).toBeNull();
+    expect(await missingNamed(path, q(), async () => true)).toBeNull();
   });
+  it('Build a service with no golden path names nothing', () => { expect(namedBy('/build/service', new URLSearchParams())).toBeNull(); });
   it('a request result opened right after its write reads its own state', async () => {
     expect(await missingNamed('/offerings/requests/new-svc.postgresql', new URLSearchParams('ref=x'), async () => false)).toBeNull();
     expect(await missingNamed('/offerings/requests/new-svc.postgresql', new URLSearchParams('draft=1'), async () => false)).toBeNull();

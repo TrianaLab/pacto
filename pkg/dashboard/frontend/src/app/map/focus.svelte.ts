@@ -1,8 +1,8 @@
 // The focus state of the one fleet view (focusService, exitFocus): one service read as the isometric neighbourhood its
 // page draws (loadFocus, scenes.ts neighbourhood). The fleet view draws it, the mode bar names it, the problems beside
 // the drawing, a model and the find box start it. focus.set puts an already read model in focus (a service page).
-import { loadFocus, type ServiceModel } from '../data/api/entity.ts';
-import type { FleetMapStore } from '../data/api/map.ts';
+import { loadFocus, type ServiceModel } from '../data/shell/entity.ts';
+import type { FleetMapStore } from '../data/shell/home.ts';
 import type { ProductAttentionList } from '../../lib/api.ts';
 
 export type FocusItem = NonNullable<ProductAttentionList['items']>[number];

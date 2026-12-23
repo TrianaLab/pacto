@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, createRawSnippet } from 'svelte';
 import PageHeader from './PageHeader.svelte';
 import { live, resetLive } from '../lib/live.svelte.ts';
-import { asOfText } from './kit/kit.ts';
+import { asOfText, tzLabel } from './kit/kit.ts';
 import HeaderWithDel from './testdata/HeaderWithDel.svelte';
 import { gpDel } from './kit/del.ts';
 import { AGENTS_PROPOSE } from './kit/agentGuard.ts';
@@ -97,7 +97,7 @@ describe('PageHeader', () => {
     try {
       app = mount(PageHeader, { target: document.body, props: { title: 'payments', asOf: '2026-11-09T12:00:00Z' } });
       flushSync();
-      expect(document.querySelector('.asoflbl')?.textContent).toBe(`as of ${asOfText('2026-11-09T12:00:00Z')}, demo data`);
+      expect(document.querySelector('.asoflbl')?.textContent).toBe(`as of ${asOfText('2026-11-09T12:00:00Z')} ${tzLabel()}, demo data`);
     } finally { delete (window as unknown as { __pactoReady?: unknown }).__pactoReady; }
   });
   it('leaves the title unfocusable and draws no empty action group by default', () => {
@@ -244,4 +244,16 @@ describe('Learn more (R5-39)', () => {
     expect(document.querySelector('.learn')).toBeNull();
     unmount(a);
   });
+});
+
+// R7-35 (RC34): the as-of names its zone, and a header that wrote words before it (1.2.0 · owner platform · signed) keeps
+// them apart from it, never "signed as of 2026-11-09"
+it('the as-of names its zone and stands apart from the words before it', () => {
+  document.body.innerHTML = '';
+  const sub = html('<span>1.2.0 · signed</span>');
+  const a = mount(PageHeader, { target: document.body, props: { title: 'http-service', asOf: '2026-11-09T12:00:00Z', sub } });
+  flushSync();
+  expect(document.querySelector('.asof-z')?.textContent).toBe(tzLabel());
+  expect(document.querySelector('.asof')?.textContent?.replace(/\s+/g, ' ')).toMatch(/signed · as of /);
+  unmount(a);
 });

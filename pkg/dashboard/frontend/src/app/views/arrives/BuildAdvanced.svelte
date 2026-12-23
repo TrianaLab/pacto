@@ -5,7 +5,6 @@
   import { untrack } from 'svelte';
   import PagedList from '../../kit/PagedList.svelte';
   import PageHeader from '../../PageHeader.svelte';
-  import AgentPrompt from '../../AgentPrompt.svelte';
   import Crumb from '../../kit/Crumb.svelte';
   import HlYaml from './HlYaml.svelte';
   import MapReview from './MapReview.svelte';
@@ -52,7 +51,7 @@
 </script>
 
 <Crumb parts={[['Build', '#/build'], ['Advanced']]} />
-<PageHeader title="Advanced">{#snippet actions()}<AgentPrompt {spec} />{/snippet}</PageHeader>
+<PageHeader title="Advanced" ask={spec}></PageHeader>
 <p class="purpose">Every block, the platform map as code, and the same work for an agent.</p>
 <section class="sec" aria-labelledby="ba-l"><h2 id="ba-l" class="h4">All blocks</h2>{#if !map}<p class="more">Unknown: Pacto could not read the environments.</p>{/if}
   <label class="fld"><span>Find a block</span><input type="search" data-mlq="1" value={lq} autocomplete="off" spellcheck="false" aria-describedby="mlq-n" oninput={(e) => { lq = e.currentTarget.value; history.replaceState(null, '', withQ(pathOf(), { lq })); }}></label><p class="more" id="mlq-n" role="status">{plural(listed.length, 'block')}</p>

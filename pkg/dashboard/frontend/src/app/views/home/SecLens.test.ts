@@ -37,6 +37,6 @@ describe('the Security lens lists (M15l)', () => {
     const src = readFileSync(join(__dirname, '../../map/FleetMap.svelte'), 'utf8');
     expect(src).not.toMatch(/Colour services by their highest open vulnerability/);
     // U37: the lens recolours the map, and its toggle says so
-    expect(src).toMatch(/title="Draw the services that carry an open advisory in red, and list the open advisories and the exceptions in force"/);
+    expect(src).toMatch(/Draw the services that carry an open advisory in red, and list the open advisories and the exceptions in force/);
   });
 });

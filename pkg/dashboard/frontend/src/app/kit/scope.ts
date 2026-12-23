@@ -80,12 +80,14 @@ export const FLEET_LENSES: ReadonlySet<string> = new Set(['inferred', 'unowned',
 export function lensHref(lens: string, extra: Record<string, string> = {}): string {
   void nav.hash;
   const home = pageOf(location.hash) === '';
-  const p = new URLSearchParams(home ? location.hash.split('?')[1] || '' : '');
-  if (lens) p.set('lens', lens); else p.delete('lens');
-  if (FLEET_LENSES.has(lens)) p.set('show', 'all');
-  for (const [k, v] of Object.entries(extra)) if (v) p.set(k, v); else p.delete(k);
+  // R7-01: on Home the lens changes the one page state (homeHref drops what the old lens kept); from another page it
+  // arrives with the scope and grouping the reader left
+  const change: Record<string, string> = { lens, ...(FLEET_LENSES.has(lens) ? { show: 'all' } : {}), ...extra };
+  if (home) return homeHref(change);
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(change)) if (v) p.set(k, v);
   const s = p.toString();
-  return home ? `#/${s ? '?' + s : ''}` : scoped(`#/${s ? '?' + s : ''}`);
+  return scoped(`#/${s ? '?' + s : ''}`);
 }
 // doorHref: where an in-app door opens: a Home lens through lensHref, any other address with the reader's scope (scoped)
 export function doorHref(href: string): string {
@@ -103,3 +105,31 @@ export const LENSES: Record<string, [name: string, what: string]> = {
   security: ['Security', 'services with open vulnerabilities'], unowned: ['No owner', 'services with no owner'], problems: ['Problems', 'services with a problem'],
   inferred: ['Found running', 'services found running with no contract'], linked: ['Not described', 'what runs with no Pacto object'],
 };
+
+// R7-01 (RC32): Home's one page state. Every key the page reads belongs to one category; a door changes the page through
+// homeHref, which drops the keys a change of category leaves behind (a scope or a lens change drops the picked group, the
+// search and the table page, so no filter of the old view survives unseen into the new one), and a fleet lens (no owner,
+// found running, not described) leaves when the scope narrows to a team, since its objects belong to no team.
+// scope.state.test.ts walks every key and category.
+export type Cat = 'scope' | 'lens' | 'group' | 'layer' | 'fold' | 'search' | 'table' | 'drill';
+export const HOME_KEYS: Readonly<Record<string, Cat>> = {
+  show: 'scope', lens: 'lens', exc: 'lens', group: 'group', domain: 'group', team: 'group', layer: 'layer', only: 'layer', inf: 'layer', gap: 'layer',
+  fold: 'fold', q: 'search', page: 'table', ctx: 'search', owner: 'search', table: 'table', tq: 'table', tp: 'table', tpage: 'table', drill: 'drill', dp: 'drill', df: 'drill', dk: 'drill',
+};
+// what a change of one category drops: the categories that no longer apply to the new view
+export const DROPS: Readonly<Record<Cat, readonly Cat[]>> = { scope: ['search', 'table', 'drill'], lens: ['search', 'table', 'drill'], group: ['search', 'table'], layer: [], fold: [], search: ['table'], table: [], drill: [] };
+// the folds Home draws, by the ?fold= value that opens them, and the element each scrolls to
+export const HOME_FOLDS: Readonly<Record<string, string>> = { needs: 'ov-needs', externals: 'ov-ext', list: 'ov-list' };
+// from: the address it changes; another page's query never comes along to Home
+export function homeHref(change: Record<string, string>, from = pageOf(location.hash) === '' ? location.hash : '#/'): string {
+  const p = new URLSearchParams(from.split('?')[1] ?? '');
+  const cats = new Set(Object.keys(change).map((k) => HOME_KEYS[k]).filter(Boolean));
+  const dropped = new Set([...cats].flatMap((c) => DROPS[c]));
+  for (const [k, c] of Object.entries(HOME_KEYS)) if (!(k in change) && dropped.has(c)) p.delete(k);
+  
+  if ((cats.has('scope') && change.show !== 'all') || 'group' in change) for (const k of ['domain', 'team']) if (!(k in change)) p.delete(k);
+  if (cats.has('scope') && change.show && change.show !== 'all' && FLEET_LENSES.has(p.get('lens') ?? '') && !('lens' in change)) p.delete('lens');
+  for (const [k, v] of Object.entries(change)) if (v) p.set(k, v); else p.delete(k);
+  const s = p.toString();
+  return `#/${s ? '?' + s : ''}`;
+}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { countOf, countWhere } from '../../data/shell/figures.ts';
   import { coverageSaid } from '../../data/figures.ts';
   import Fold from '../../kit/Fold.svelte';
   import PageHeader from '../../PageHeader.svelte';
@@ -19,7 +20,7 @@
   import LensBanner from '../../kit/LensBanner.svelte';
   import RenderDrill from './RenderDrill.svelte';
   import RenderBelow from './RenderBelow.svelte';
-  import { SCOPE, LENS_SHOW } from '../../kit/scope.ts';
+  import { SCOPE, LENS_SHOW, homeHref } from '../../kit/scope.ts';
   import { GAP_KINDS, toggleGap, type GapKind } from '../../../lib/fleetMap/modes';
   import { scopeQuery, type HomeExtra } from '../../data/shell/home.ts';
   import HomeLead from './HomeLead.svelte';
@@ -60,7 +61,7 @@
   const GAPCHIP = [['eno', 'expected-only', 'dash', 'var(--c-info)', 'Expected, not observed'], ['one', 'observed-only', 'dot', 'var(--c-warn)', 'Observed, not expected'], ['ins', 'insufficient', 'dot', 'var(--c-neutral)', 'Insufficient evidence']] as const;
   function kpiPress() { if (gaps) { gapsOn = false; return; } gapsOn = true; if (lens !== 'both' || only) ovGo({ layer: '', only: '', ...(LENS_SHOW.has(p.get('show') ?? '') ? { show: '' } : {}) }); }
   const sec = $derived(p.get('lens') === 'security');
-  const ovGo = (o: Record<string, string>) => (location.hash = withQ('#/', o));
+  const ovGo = (o: Record<string, string>) => (location.hash = homeHref(o));
   $effect(() => {
     document.body.classList.toggle('fs', fs);
     return () => document.body.classList.remove('fs');
@@ -81,7 +82,7 @@
   // scope Home shows; read after the page draws, and none at all without run records (a figure with no history has no line)
   const hist = latest(() => (fs || frame.caps?.stats === false ? null : readStats('90d').catch(() => null)), () => JSON.stringify(sq));
   const B = $derived(hist.value?.buckets ?? []);
-  const series = (pts: (number | null)[]) => (pts.filter((v) => v != null).length > 1 ? pts : null);
+  const series = (pts: (number | null)[]) => (countWhere(pts, (v) => v != null) > 1 ? pts : null);
   const mPts = $derived(series(B.map((b) => matchOfCoverage(b.coverage?.match)?.percent ?? null)));
   const cPts = $derived(series(B.map((b) => (b.coverage?.contracts?.judged ? Math.round((100 * (b.coverage.contracts.fullyDescribed ?? 0)) / b.coverage.contracts.judged) : null))));
   // afterHeadline: contract completeness from fleet-map's knowledge tally; none judged reads unknown
@@ -115,7 +116,7 @@
 
 {#snippet keyFigures()}
   <section class="card kf" id="tiles" aria-label="Key figures">
-    {#if fleet}<p class="answer" id="answer">{#if nErr}<strong>Yes.</strong> {plural(nErr, 'error')} and {plural(sev?.warnings ?? 0, 'warning')} are open{#if top.length}. Most in {top.join(' and ')}{/if}.{:else if attention.meta?.completeness === 'complete'}<strong>No. All clear.</strong>{:else}<strong>No error is known.</strong> Pacto's view is {attention.meta?.completeness || 'unknown'}, so a missing problem is unknown.{/if}</p>{/if}
+    {#if fleet}<p class="answer" id="answer">{#if nErr}<strong>{plural(nErr, 'error')} and {plural(sev?.warnings ?? 0, 'warning')} are open</strong>{#if top.length}. Most in {top.join(' and ')}{/if}.{:else if attention.meta?.completeness === 'complete'}<strong>No error is open: all clear.</strong>{:else}<strong>No error is known.</strong> Pacto's view is {attention.meta?.completeness || 'unknown'}, so a missing problem is unknown.{/if}</p>{/if}
     <div class="kf-r">
       <div class="kf-h"><a class="kf-f" href={drill(figSection('services'), HOME)} data-fig="services" data-fig-scope="view" data-fig-value={fS.value}><b class="kf-n" id="svc-v">{fS.value}</b> <span class="kf-l" id="svc-sub">{fS.label}</span></a></div>
       <span class="segbar" aria-hidden="true">{#each SSEG as [k, c] (k)}<span style="--bg:{c};flex:{svcN[k]}"></span>{/each}</span>
@@ -151,7 +152,7 @@
 <div class="home-grid">
 <FleetMap scope={sq} items={fs ? null : items} done={extra.done} {fs} gaps={gaps ? gapKinds : null} carriers={extra.sec?.carriers ?? null} rail={fs ? undefined : keyFigures}>{#snippet head()}
   <OvChip {hash} />
-  {#if gaps}<div class="modebar" id="modebar" role="status"><b>Gaps only.</b> Everything that matches is dimmed. {#each GAPCHIP as [k, g, ln, col, l] (k)}<button type="button" class="chip" data-gap={k} aria-pressed={gapKinds.has(g)} onclick={() => (gapKinds = toggleGap(gapKinds, g))}><span class="ln {ln}" style="--bd:{col}"></span>{l} {fmt(f[k])}</button>{/each} <button type="button" class="btn" data-clear onclick={() => (gapsOn = false)}>Leave Gaps only</button> <span class="more">Esc</span></div>{:else}<!-- R5-18 (RC32): every lens draws the one banner, with its one exit --><LensBanner lens={p.get('lens') ?? ''}>{#snippet detail()}{#if sec}{@const V = extra.sec}{@const A = V?.advisories ?? []}{#if V}{plural(V.total, 'open advisory', 'open advisories')} in the running revisions{#if A[0]}, the worst <a href="#/vulnerabilities/{encodeURIComponent(A[0].id)}">{A[0].id}</a> ({A[0].severity}){/if}; {plural(V.unknown, 'service')} Unknown (no SBOM or no fresh scan), never clean. The drawing shows the {plural(V.carriers?.length ?? 0, 'service')} that carry one in red, the rest as grey context; the lists below name the open advisories and the exceptions in force, and each service's Security section reads its evidence.{:else}Pacto reads no vulnerability evidence for a running revision, so every service is Unknown, never clean.{/if}{/if}{/snippet}</LensBanner>{/if}
+  {#if gaps}<div class="modebar" id="modebar" role="status"><b>Gaps only.</b> Everything that matches is dimmed. {#each GAPCHIP as [k, g, ln, col, l] (k)}<button type="button" class="chip" data-gap={k} aria-pressed={gapKinds.has(g)} onclick={() => (gapKinds = toggleGap(gapKinds, g))}><span class="ln {ln}" style="--bd:{col}"></span>{l} {fmt(f[k])}</button>{/each} <button type="button" class="btn" data-clear onclick={() => (gapsOn = false)}>Leave Gaps only</button> <span class="more">Esc</span></div>{:else}<!-- R5-18 (RC32): every lens draws the one banner, with its one exit --><LensBanner lens={p.get('lens') ?? ''}>{#snippet detail()}{#if sec}{@const V = extra.sec}{@const A = V?.advisories ?? []}{#if V}{plural(V.total, 'open advisory', 'open advisories')} in the running revisions{#if A[0]}, the worst <a href="#/vulnerabilities/{encodeURIComponent(A[0].id)}">{A[0].id}</a> ({A[0].severity}){/if}; {plural(V.unknown, 'service')} Unknown (no SBOM or no fresh scan), never clean. The drawing shows the {plural(countOf(V.carriers), 'service')} that carry one in red, the rest as grey context; the lists below name the open advisories and the exceptions in force, and each service's Security section reads its evidence.{:else}Pacto reads no vulnerability evidence for a running revision, so every service is Unknown, never clean.{/if}{/if}{/snippet}</LensBanner>{/if}
   {#if sec && extra.sec}<SecLens V={extra.sec} base={hash} asOf={map.meta?.asOf} exc={p.get('exc') ?? ''} />{/if}
 {/snippet}</FleetMap>
 </div>

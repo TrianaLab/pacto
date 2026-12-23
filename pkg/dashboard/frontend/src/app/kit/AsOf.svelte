@@ -1,10 +1,13 @@
 <script lang="ts">
+  // R7-35 (RC34): the one 24 h stamp names its zone beside it (asof-z), the one zone name every time on the page reads
   // What renderView appends to every page header's .asof: when the answer was read, from the one as-of clock (R4-14):
   // the newest of the fleet snapshot's last poll, every page's read and every record shown this session, so two pages
   // read at the same moment say the same time and it never moves back; nothing read, no text.
-  import { asOfText } from './kit.ts';
+  import { asOfText, tzLabel } from './kit.ts';
   import { asOfClock, noteAsOf, live } from '../../lib/live.svelte.ts';
-  let { asOf }: { asOf?: string } = $props();
+  // sep: the header wrote words before it (a version, an owner, signed), so a separator keeps them apart (R7-35: "signed
+  // as of" read as one claim)
+  let { asOf, sep = false }: { asOf?: string; sep?: boolean } = $props();
   // cold test 16 C7 (15 M4): the browser demo runs on a fixed story clock, so its time is said to be demo data, never read
   // as today's
   const demo = !!(window as unknown as { __pactoReady?: unknown }).__pactoReady;
@@ -15,4 +18,4 @@
   const t = $derived(newest && (asOf || live.asOf) ? asOfText(newest) : '');
 </script>
 
-{#if t}{' '}<span class="asoflbl">as of <span class="asof-t">{t}</span>{#if demo}<span class="asof-demo" data-asof-demo title="The demo runs on a fixed clock: its times are the demo's, not today's">, demo data</span>{/if}</span>{/if}
+{#if t}{' '}{#if sep}<span class="asof-sep" aria-hidden="true">·</span>{' '}{/if}<span class="asoflbl">as of <span class="asof-t">{t}</span> <span class="asof-z" data-asof-zone>{tzLabel()}</span>{#if demo}<span class="asof-demo" data-asof-demo title="The demo runs on a fixed clock: its times are the demo's, not today's">, demo data</span>{/if}</span>{/if}

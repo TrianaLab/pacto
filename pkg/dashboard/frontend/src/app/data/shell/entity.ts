@@ -2,7 +2,7 @@
 // security reads, one selector per fact over the one server read, memoized there per revision (data/core.ts cached).
 export { readTeams, readClusters, readEnvironments } from '../api/fleet.ts';
 export { readDataBox, storesOf, boxHref, statusLine, backupFindings, type Store, dataOfferings, dataSummary, waitsIn, dataClaims, boxesOf, routesOf, attachmentsOf, gatewayFacts, prereqsFor, type GatewayFacts, type RouteFacts } from '../api/databox.ts';
-export { type Claim, loadService, loadContract, loadTarget, loadExternal, loadOwner, loadPerson, loadDomain, loadCluster, type EntityModel, type Prov, type Security, evidenceOf, type ClusterModel, type ContractModel, type ContributedModel, type DomainModel, type DomSide, type ExternalModel, targetParts, declareHref, type InferredModel, type OwnerModel, type PersonModel, type ServiceModel, envCounts, useTone, callersOf, serviceNames, certWord, type TargetModel, type Win } from '../api/entity.ts';
+export { loadFocus, resolve, type Claim, loadService, loadContract, loadTarget, loadExternal, loadOwner, loadPerson, loadDomain, loadCluster, type EntityModel, type Prov, type Security, evidenceOf, type ClusterModel, type ContractModel, type ContributedModel, type DomainModel, type DomSide, type ExternalModel, targetParts, declareHref, type InferredModel, type OwnerModel, type PersonModel, type ServiceModel, envCounts, useTone, callersOf, serviceNames, certWord, type TargetModel, type Win } from '../api/entity.ts';
 export { requestResultHref } from '../api/offerings.ts';
 export { compareOf, loadHistory, type HistoryRead, serviceVersions, type VerRow } from '../api/changes.ts';
 export { load } from '../api/offline.ts';
@@ -20,4 +20,10 @@ export const serviceChanges = (key: string): Promise<SvcChanges> => cached(`svc:
   if (!isServiceDetail(d)) throw new Error('Pacto read no service detail');
   const c = d.service.changes;
   return { items: (c.items ?? []) as SvcChange[], total: c.total, times: c.times, completeness: c.completeness };
+});
+// goldenPathExists (R7-10, RC52): whether a golden path of that name is declared or held by a catalog (gp= on Build a service)
+export const goldenPathExists = (name: string): Promise<boolean> => cached(`gp:exists:${name}`, async () => {
+  const hit = (r: { entities?: { label: string; key: string }[] | null }) => (r.entities ?? []).some((e) => e.label === name || e.key === name || e.key.split('/').pop() === name);
+  if (hit(await api.fleetEntities({ name, template: 'only', limit: 5 }))) return true;
+  return hit(await api.fleetEntities({ name, template: 'only', declaration: 'inferred', limit: 5 }));
 });

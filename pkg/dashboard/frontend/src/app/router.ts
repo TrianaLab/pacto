@@ -42,6 +42,19 @@ export const page = <P extends Record<string, any>>(p: { match: (r: Route) => bo
 // badValues: the keys of q whose value the page's declared values do not hold, each with the values it takes
 export const badValues = (values: Values | undefined, q: URLSearchParams): [string, string][] =>
   Object.entries(values ?? {}).flatMap(([k, ok]) => { const v = q.get(k); return v != null && v !== '' && !ok.includes(v) ? [[k, ok.join(', ')] as [string, string]] : []; });
+// R7-10 (RC52): the focus tokens a metro page answers, by kind (env:<id>, ladder:<id>, gb:<gate type>, ins:<ladder>:<at>,
+// and each new:<kind> form it opens), so a token of another kind (focus=new:gate read as an environment called gate) is
+// the one notice, never a "No environment called gate" card. router.focus.test.ts walks every door that carries a focus.
+export const FOCUS_TOKENS: Record<string, readonly string[]> = {
+  '/build/path': ['env', 'ladder', 'gb', 'ins', 'new:env', 'new:gate'],
+  '/delivery': ['env', 'ladder'],
+};
+export const focusKind = (v: string): string => (v.startsWith('new:') ? v.split('/')[0] : v.includes(':') ? v.slice(0, v.indexOf(':')) : v);
+// badFocus: the kinds the page takes, when the address's focus is of none of them; null when it is one (or the page has none)
+export function badFocus(path: string, q: URLSearchParams): string | null {
+  const kinds = FOCUS_TOKENS[path.replace(/\/$/, '')], v = kinds ? q.get('focus') : null;
+  return kinds && v && !kinds.includes(focusKind(v)) ? kinds.join(', ') : null;
+}
 // An area module: its pages, in the order RenderView tries them (the first whose match holds draws the address).
 export type Area = { pages: Page[] };
 // An area of one page whose view module carries its own load (Delivery, a Stage) or reads nothing (the Glossary).

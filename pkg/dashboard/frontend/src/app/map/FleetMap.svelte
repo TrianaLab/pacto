@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { listSaid } from '../data/shell/figures.ts';
   // The fleet view (#600 M15t): Home and the full-screen map draw the whole fleet as the 2D map (the server's layout:
   // bounds and group positions from fleet-map, node pages from fleet-map-nodes, drawn by lib/fleetMap render on a
   // canvas with zoom, pan, the level ladder and the minimap). The isometric 3D view is the detail level of ONE service:
@@ -18,16 +19,15 @@
   import { neighbourhood } from '../iso/scenes.ts';
   import { scene, type St } from '../iso/geo.ts';
   import { areaHooks } from '../hooks.ts';
-  import { fleetStore, groupOf, groupByOf, type FleetMapStore, type MapScope } from '../data/api/map.ts';
-  import { problemsOf, itemPk, readAttention } from '../data/api/home.ts';
-  import { callersOf, type ServiceModel } from '../data/api/entity.ts';
+  import { fleetStore, groupOf, groupByOf, type FleetMapStore, type MapScope, problemsOf, itemPk, readAttention } from '../data/shell/home.ts';
+  import { callersOf, type ServiceModel } from '../data/shell/entity.ts';
   import { focus, focusService, exitFocus, setFocus } from './focus.svelte.ts';
   import { onTheme } from '../../lib/theme.ts';
   import { render, readPalette, onFontsLoaded, EDGE_DASH, placeNodes, placeEdges, drawMinimap, type PlacedNode, type PlacedEdge, type MiniTransform, type Rect } from '../../lib/fleetMap/render';
   import { Camera, L1, L2, L3, LEVEL_NAMES, NODE_R, clampK, fitK, fitView, gapOf, kForGap, level, toScreen, toWorld, viewFor, zoomAt, type Viewport } from '../../lib/fleetMap/view';
   import { circleAt } from '../../lib/fleetMap/hit';
   import { groupCount, type MapGroup } from '../../lib/fleetMap/lens';
-  import { LENS_SHOW } from '../kit/scope.ts';
+  import { LENS_SHOW, SCOPE, showCur, homeHref, lensHref, LENSES } from '../kit/scope.ts';
   import { fmt, plural, q, withQ, pathOf, navTo, STL, G, complianceTone, detailHref, domainName, capture } from '../kit/kit.ts';
   import { countOf } from '../../lib/format';
   import { attentionCategoryLabel } from '../../lib/entityLabels';
@@ -52,14 +52,16 @@
   const group = $derived(groupOf(p));
   const groupBy = $derived(groupByOf(p));
   const lens = $derived((['expected', 'observed'].find((v) => v === (p.get('layer') || p.get('show'))) ?? 'both') as 'both' | 'expected' | 'observed');
-  const scoped = $derived(!!p.get('show') && !LENS_SHOW.has(p.get('show') ?? ''));
   const only = $derived(p.get('only') === '1');
   const sec = $derived(p.get('lens') === 'security');
   const inf = $derived(p.get('inf') !== '0');
   // a team or domain picked in the find box (?domain=<name>, ?team=<name>) zooms the map into its group
   const pick = $derived(group === 'env' ? '' : p.get(group) ?? '');
   // a control writes the address of the page the view is on
-  const go = (o: Record<string, string>) => (location.hash = withQ('#' + pathOf(), o));
+  // R7-01 (RC32): on Home every control changes the one page state (homeHref drops what the change leaves behind)
+  const go = (o: Record<string, string>) => (location.hash = pathOf() === '/' ? homeHref(o) : withQ('#' + pathOf(), o));
+  // the drawing's root names the scope it draws, never "Whole fleet" over one team
+  const rootLabel = $derived((void p, SCOPE.get() === 'fleet' ? 'Whole fleet' : `All of ${showCur()}`));
   const layerGo = (v: string) => go({ layer: v, ...(LENS_SHOW.has(p.get('show') ?? '') ? { show: '' } : {}) });
 
   // the problems: Home's list, or the same read; a focus narrows them to the service and its neighbours
@@ -93,7 +95,7 @@
   $effect(() => { focus.store = store; const c = p.get('ctx') ?? '', f = p.get('focus') || (c.startsWith('svc:') ? c.slice(4) : ''); if (f) void untrack(() => focusService(f)); });
   $effect(() => { const m = svc; if (m) untrack(() => setFocus(m)); });
   let focusLive = $state('');
-  $effect(() => { const s = focus.S; untrack(() => { tip = null; focusLive = s ? `Focus on ${s.name}: ${plural(callersOf(s).length, 'service')} call it, it calls ${plural(s.deps.length, 'dependency', 'dependencies')}. Escape returns to the whole fleet.` : ''; }); });
+  $effect(() => { const s = focus.S; untrack(() => { tip = null; focusLive = s ? `Focus on ${s.name}: ${plural(callersOf(s).length, 'service')} call it, it calls ${listSaid(s.deps, 'dependency', 'dependencies')}. Escape returns to the whole fleet.` : ''; }); });
   function leaveFocus() {
     exitFocus(); hiName = '';
     if (q().has('focus')) history.replaceState(null, '', withQ(location.hash, { focus: null }));
@@ -387,9 +389,9 @@
     <span class="seg" role="group" aria-labelledby="grp-k" id="seg-group">{#each GROUPS as [v, l] (v)}<button type="button" data-v={v} aria-pressed={group === v} title={v === 'env' ? 'Each environment with its clusters inside and the services where they run' : undefined} onclick={() => go({ group: v, page: '' })}>{l}</button>{/each}</span></span>
   <span class="grp"><span class="k" id="lens-k">Show</span>
     <span class="seg" role="group" aria-labelledby="lens-k" id="seg-lens">
-      <button type="button" data-v="both" aria-pressed={lens === 'both' && !scoped} title="What contracts declare and what runs, with the differences marked" onclick={() => go({ layer: '', show: '' })}>Both</button><button type="button" data-v="expected" aria-pressed={lens === 'expected'} title="Only what contracts declare" onclick={() => layerGo('expected')}>Expected</button><button type="button" data-v="observed" aria-pressed={lens === 'observed'} title="Only what Pacto sees running and calling: observed and inferred" onclick={() => layerGo('observed')}>Observed</button>
+      <button type="button" data-v="both" aria-pressed={lens === 'both'} title="What contracts declare and what runs, with the differences marked" onclick={() => go({ layer: '', ...(LENS_SHOW.has(p.get('show') ?? '') ? { show: '' } : {}) })}>Both</button><button type="button" data-v="expected" aria-pressed={lens === 'expected'} title="Only what contracts declare" onclick={() => layerGo('expected')}>Expected</button><button type="button" data-v="observed" aria-pressed={lens === 'observed'} title="Only what Pacto sees running and calling: observed and inferred" onclick={() => layerGo('observed')}>Observed</button>
     </span></span>
-  <button type="button" class="btn" id="only-problems" aria-pressed={only} onclick={() => go({ only: only ? '' : '1' })}>Only problems</button><button type="button" class="btn" id="sec-lens" aria-pressed={sec} title="Draw the services that carry an open advisory in red, and list the open advisories and the exceptions in force" onclick={() => go({ lens: sec ? '' : 'security', only: '' })}>Security</button>
+  <button type="button" class="btn" id="only-problems" aria-pressed={only} onclick={() => go({ only: only ? '' : '1' })}>Only problems</button><span class="grp"><span class="k" id="lensp-k">Lens</span><span class="seg" role="group" aria-labelledby="lensp-k" id="seg-lenses">{#each Object.entries(LENSES) as [k, [name, what]] (k)}<button type="button" class="btn" id={k === 'security' ? 'sec-lens' : undefined} data-lens-pick={k} aria-pressed={p.get('lens') === k} title={k === 'security' ? 'Draw the services that carry an open advisory in red, and list the open advisories and the exceptions in force' : `Narrow the page to ${what}`} onclick={() => (location.hash = pathOf() === '/' ? lensHref(p.get('lens') === k ? '' : k, { only: '' }) : withQ('#' + pathOf(), { lens: p.get('lens') === k ? '' : k }))}>{name}</button>{/each}</span></span>
   <label class="chk"><input type="checkbox" id="show-inf" checked={inf} onchange={(e) => go({ inf: e.currentTarget.checked ? '' : '0' })}> <span id="inf-label">Show inferred ({fmt(answer?.totals?.inferred ?? 0)})</span></label>
   <details class="map-leg" id="map-leg"><summary>Legend</summary><Legend cls="rows" aria="What the drawing's marks mean" items={LEGEND} key={(x) => x.k}>{#snippet sample(x)}{#if x.g}<span class="g g-{x.g}">{G[x.g]}</span>{:else}<svg width="28" height="8"><line x1="1" y1="4" x2="27" y2="4" stroke="currentColor" stroke-width="2" stroke-dasharray={EDGE_DASH[x.k as keyof typeof EDGE_DASH].join(' ') || undefined} /></svg>{/if}{/snippet}{#snippet label(x)}{x.l}{/snippet}</Legend></details>
   <button type="button" class="btn" id="table-view" aria-pressed={tableV} onclick={() => go({ table: tableV ? '' : '1', tp: '', tq: '' })}>Table view</button>
@@ -408,7 +410,7 @@
       <canvas id="cv" tabindex={S ? -1 : 0} role="img" aria-roledescription="dependency map" aria-hidden={S ? 'true' : undefined} data-sec={sec ? (carrierSet ? carrierSet.size : 'unknown') : undefined} aria-label="Fleet map grouped by {groupBy}.{sec ? (carrierSet ? ` Security lens: the ${countOf(carrierSet.size, 'service')} that carry an open advisory are drawn red.` : ' Security lens: no vulnerability evidence is read, so every service is Unknown.') : ''} The list beside the map holds the problems it draws. Select a service to see what is around it in 3D. Plus and minus zoom, arrow keys pan, 0 fits the fleet." bind:this={cv} onpointerdown={down} onpointermove={move} onpointerup={upPtr} onpointerleave={() => { tip = null; if (hoverGroup) { hoverGroup = null; request(); } }} onwheel={wheel} onkeydown={key}></canvas>
       {#if !S}
         <div class="hud">
-          <nav class="crumbs" id="crumbs" aria-label="Where you are">{#if crumbs.length || away || pick}<button type="button" onclick={() => { if (pick) go({ [group]: '' }); fit(true); }}>Whole fleet</button>{#each crumbs as c (c)}<span class="sep" aria-hidden="true">›</span><bdi aria-current="location">{c}</bdi>{/each}{:else}<bdi>Whole fleet</bdi>{/if}</nav>
+          <nav class="crumbs" id="crumbs" aria-label="Where you are">{#if crumbs.length || away || pick}<button type="button" onclick={() => { if (pick) go({ [group]: '' }); fit(true); }}>{rootLabel}</button>{#each crumbs as c (c)}<span class="sep" aria-hidden="true">›</span><bdi aria-current="location">{c}</bdi>{/each}{:else}<bdi>{rootLabel}</bdi>{/if}</nav>
           <div class="ladder" role="group" aria-label="Level of detail" id="ladder">{#each LEVEL_NAMES as n, i (n)}<button type="button" data-l={i} aria-current={lv === i ? 'step' : undefined} onclick={() => ladder(i)}>{n}</button>{/each}</div>
         </div>
         <canvas id="mini" width="168" height="120" hidden={lv === 0} aria-hidden="true" bind:this={mini} onpointerdown={miniDown}></canvas>

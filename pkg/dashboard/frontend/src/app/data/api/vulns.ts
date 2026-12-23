@@ -6,31 +6,24 @@ import { api } from '../../../lib/api.ts';
 import type { ProductAffected, AffectedItem, DeliveryEnvironments } from '../../../lib/api.ts';
 import { cached, soft } from '../core.ts';
 import { readEnvironments } from './fleet.ts';
-import { plural } from '../../kit/kit.ts';
+import { plural, durText, durSecs } from '../../kit/kit.ts';
 
-// A scan age as a gate or the installation names it (a Go duration such as 168h or 72h30m), read in hours: 168 hours.
-// Anything else stays as written.
 // Why an advisory's status is unknown, in words: the API's reason identifier read as a phrase (noSbom is "no SBOM"); a
 // reason this list does not know keeps its identifier, so a new one is never hidden
 const REASON_WORDS: Record<string, string> = { noSbom: 'no SBOM', notScanned: 'not scanned', scanTooOld: 'scan too old', evidenceUnsigned: 'evidence unsigned', evidenceUnreadable: 'evidence unreadable', sbomTooLarge: 'SBOM too large', versionUnreadable: 'version unreadable', indexIncomplete: 'index incomplete' };
 export const reasonWords = (r?: string | null) => (r ? REASON_WORDS[r] ?? r : 'no evidence');
-export function ageWords(d: string): string {
-  // a Go duration (1h0m0s, 90m, 1h30m15.5s, 45s) in words, its largest two parts (round 3 W09: never a raw 1h0m0s)
-  const m = d.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+(?:\.\d+)?)s)?$/);
-  if (!m || (!m[1] && !m[2] && !m[3])) return d;
-  const h = +(m[1] ?? 0), mi = +(m[2] ?? 0), sec = Math.round(+(m[3] ?? 0));
-  const parts = [h ? plural(h, 'hour') : '', mi ? plural(mi, 'minute') : '', !h && sec ? plural(sec, 'second') : ''].filter(Boolean);
-  return parts.join(' ') || 'under a second';
-}
+// R7-35 (RC34): through the one duration formatter (durText), so a scan age reads in the units the server's rule reads
+// ("7 days", never "168 hours" beside it)
+export const ageWords = (d: string): string => (durSecs(d) === 0 ? 'under a second' : durText(d));
 // A vulnerability gate's rule in plain words, with what an unknown does; '' when the rule names no threshold and age.
 export function vulnRuleWords(rule: string): string {
   const v = rule.match(/at or above (\S+) in a signed scan no older than (\S+)/);
   return v ? `No confirmed ${v[1]} vulnerability unless a VEX statement or an exception covers it; no SBOM or a scan older than ${ageWords(v[2])} reads Unknown and waits for a person.` : '';
 }
-// How old a scan was at the snapshot's time, in hours ("30 hours old"); '' when either time is unknown or the scan is newer.
+// How old a scan was at the snapshot's time, in whole hours through durText ("1 day 6 hours old"); '' when either time is unknown or the scan is newer.
 export function scanAge(last: string, asOf: string): string {
   const h = Math.floor((Date.parse(asOf) - Date.parse(last)) / 36e5);
-  return Number.isFinite(h) && h >= 0 ? `${plural(h, 'hour')} old` : '';
+  return Number.isFinite(h) && h >= 0 ? `${h ? durText(h * 3600) : 'under an hour'} old` : '';
 }
 
 export type { AffectedItem };

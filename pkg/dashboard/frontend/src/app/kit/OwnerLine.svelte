@@ -11,7 +11,7 @@
   import WhoCan from './WhoCan.svelte';
   import { refusalOf } from '../data/errors.ts';
   import { AGENTS_PROPOSE } from './agentGuard.ts';
-  import { claimHead, deciderSaid, isTeamClaim, orList, ownerOnlySaid } from './kit.ts';
+  import { claimHead, deciderSaid, isTeamClaim, orList } from './kit.ts';
   import MenuButton from './MenuButton.svelte';
   import { teamKey, teamHref } from '../data/shell/identity.ts';
 
@@ -53,9 +53,11 @@
   const askSaid = $derived(asks.length === 1 ? `Ask to ${lc(asks[0].label)}` : `Ask to ${orList([...new Set(asks.map((a) => lc(a.label).split(' ')[0]))])}`);
 </script>
 
+<!-- R7-15 (RC38): the owner the line names is the team's one page, by its one name (teamKey, teamHref) -->
+{#snippet tl()}<a href={teamHref(owner)} data-owner-link>{team}</a>{/snippet}
 <!-- the conflict's sentence is one flex item, so its team links wrap with the words instead of shrinking letter by letter -->
 {#if claims.length > 1 && line}<span class="owner-line more" data-owner-conflict={claims.join(' ')}><span>{claimHead(claims, what)} {#each claims as c, i (c)}{i ? (i === claims.length - 1 ? ' and ' : ', ') : ''}{#if isTeamClaim(c)}<a href={teamHref(c)}>{c}</a>{:else}{c}{/if}{/each}. Ask them to agree.{deciderSaid(team, decides || undefined)}</span></span>{/if}
 {#if actor().agent}{#if line && claims.length < 2}<span class="owner-line more" data-owner={team}>{AGENTS_PROPOSE}</span>{/if}
-{:else if m.ask === 'access-request' || reading}{#if line && claims.length < 2}<span class="owner-line more" data-owner={team} data-view-only>Owned by team {team}. {reading ? m.why : 'You have view-only access.'}</span>{/if}{#if asks.length}<WhoCan {owner} />{/if}
-{:else if m.allowed}{#if line && claims.length < 2}<span class="owner-line more" data-owner={team}>Owned by team {team}. You can change it.</span>{/if}
-{:else}{#if line && claims.length < 2}<span class="owner-line more" data-owner={team}>{ownerOnlySaid(team, drafts ?? true)}</span>{/if}{#if asks.length === 1}<button type="button" class="btn{primary ? ' primary' : ''}{sm ? ' sm' : ''}" data-ask="1" aria-label={of ? `${asks[0].label} ${of}` : undefined} disabled={busy} title="{asks[0].label}: the {team} team reviews it" onclick={() => ask(asks[0])}>{askSaid}</button>{:else if asks.length}<MenuButton label={askSaid} aria={of ? `${askSaid} ${of}` : undefined} btn="sm" data={{ 'data-ask': '1' }}>{#each asks as a (a.label)}<button type="button" class="ovm-i ovm-ask" disabled={busy} onclick={(e) => ask(a, e)}>Ask to {lc(a.label)}</button>{/each}</MenuButton>{/if}{#if said}<span class="more" role="status">{said}</span>{/if}{/if}
+{:else if m.ask === 'access-request' || reading}{#if line && claims.length < 2}<span class="owner-line more" data-owner={team} data-view-only>Owned by team {@render tl()}. {reading ? m.why : 'You have view-only access.'}</span>{/if}{#if asks.length}<WhoCan {owner} />{/if}
+{:else if m.allowed}{#if line && claims.length < 2}<span class="owner-line more" data-owner={team}>Owned by team {@render tl()}. You can change it.</span>{/if}
+{:else}{#if line && claims.length < 2}<span class="owner-line more" data-owner={team}>Owned by team {@render tl()}. {(drafts ?? true) ? 'Your changes go to them as drafts they review.' : 'Only they change it.'}</span>{/if}{#if asks.length === 1}<button type="button" class="btn{primary ? ' primary' : ''}{sm ? ' sm' : ''}" data-ask="1" aria-label={of ? `${asks[0].label} ${of}` : undefined} disabled={busy} title="{asks[0].label}: the {team} team reviews it" onclick={() => ask(asks[0])}>{askSaid}</button>{:else if asks.length}<MenuButton label={askSaid} aria={of ? `${askSaid} ${of}` : undefined} btn="sm" data={{ 'data-ask': '1' }}>{#each asks as a (a.label)}<button type="button" class="ovm-i ovm-ask" disabled={busy} onclick={(e) => ask(a, e)}>Ask to {lc(a.label)}</button>{/each}</MenuButton>{/if}{#if said}<span class="more" role="status">{said}</span>{/if}{/if}

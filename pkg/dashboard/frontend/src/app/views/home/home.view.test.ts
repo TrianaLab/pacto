@@ -103,7 +103,7 @@ describe('Home', () => {
     const svcs = new URLSearchParams(document.querySelector('#tiles .kf-r a.kf-f')!.getAttribute('href')!.split('?')[1]);
     expect([svcs.get('from'), svcs.get('fl')]).toEqual(['#/', 'Home']);
     expect(document.querySelector('#tiles .tile, #att-row'), 'no Problems figure: the to do list and the answer already count them').toBeNull();
-    expect(document.querySelector('#answer')?.textContent).toMatch(/^Yes\. 1 error and 2 warnings are open/);
+    expect(document.querySelector('#answer')?.textContent).toMatch(/^1 error and 2 warnings are open/);
     // the problems beside the drawing
     expect(document.querySelector('#me-queue .mq-t b')?.textContent).toBe('orders');
   });
@@ -321,7 +321,7 @@ describe('Home', () => {
     expect(location.hash).toBe('#/?group=domain&domain=commerce');
     vi.restoreAllMocks();
   });
-  it('ends the whole fleet on the pillars with their links and More details, and Both is not pressed under ?show=all, where it leads back to the default scope (?show= carries the scope)', () => {
+  it('ends the whole fleet on the pillars with their links and More details, and Both stays pressed under ?show=all, whose click keeps the scope (R7-01)', () => {
     const items = [{ severity: 'warning', category: 'out-of-range', summary: 'calls ledger outside its range', service: 'orders', entity: { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' } }] as never;
     show(mapAnswer(), attention({ items }), '#/?show=all&lens=security', { ...full, clusters: { hub: 'hub', members: 2, pending: 'ap-dev' } });
     const links = Object.fromEntries([...document.querySelectorAll('#below a')].map((a) => [a.textContent, a.getAttribute('href')]));
@@ -334,9 +334,11 @@ describe('Home', () => {
     // the security lens lists only the services whose running revision carries an open advisory: none read is none
     expect(document.querySelectorAll('#ov-needs li.prob-row').length).toBe(0);
     const both = document.querySelector('#seg-lens [data-v="both"]') as HTMLButtonElement;
-    expect(both.getAttribute('aria-pressed')).toBe('false');
+    // R7-01 (RC32): the Show row draws what contracts declare and what runs; the scope is no part of it, so Both stays
+    // pressed under ?show=all and a click keeps the scope
+    expect(both.getAttribute('aria-pressed')).toBe('true');
     both.click();
-    expect(location.hash).toBe('#/?lens=security');
+    expect(location.hash).toBe('#/?show=all&lens=security');
     expect([...document.querySelectorAll('#modebar a')].map((a) => a.textContent)).toContain('Leave the Security lens');
   });
 

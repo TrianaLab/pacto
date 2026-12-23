@@ -10,7 +10,6 @@
   import { actor, PLATFORM } from '../../../lib/session.svelte.ts';
   import { mayChange } from '../../data/flows/perm.ts';
   import PageHeader from '../../PageHeader.svelte';
-  import AgentPrompt from '../../AgentPrompt.svelte';
   import Crumb from '../../kit/Crumb.svelte';
   import MetroCore from '../delivery/MetroCore.svelte';
   import LgMap from '../delivery/LgMap.svelte';
@@ -90,8 +89,8 @@
 
 <Crumb parts={[['Build', '#/build'], [doorOf('platform').t]]} level="platform" />
 <!-- V41 (RC31): the generated declarations, with the open draft, behind Code in the header -->
-<PageHeader title="Path to production" code={M ? ladderCode(M) : null}>
-  {#snippet actions()}{#if !actor().agent}<a class="btn" data-mnewe="1" href={mFHref('new:env')}><span aria-hidden="true">+</span>{' '}New environment</a><button type="button" class="btn" data-mnewl="1" onclick={newLadder}><span aria-hidden="true">+</span>{' '}New ladder</button>{/if}<AgentPrompt {spec} />{/snippet}
+<PageHeader title="Path to production" code={M ? ladderCode(M) : null} ask={spec}>
+  {#snippet actions()}{#if !actor().agent}<a class="btn" data-mnewe="1" href={mFHref('new:env')}><span aria-hidden="true">+</span>{' '}New environment</a><button type="button" class="btn" data-mnewl="1" onclick={newLadder}><span aria-hidden="true">+</span>{' '}New ladder</button>{/if}{/snippet}
 </PageHeader>
 {#if proposed}<p class="callout info" data-bk-proposed="1">The installation ladder {proposed.names} is proposed. <a href={proposed.href}>Open its decision</a></p>{/if}
 {#if !actor().agent && !mayChange(PLATFORM)}<p class="callout warn" data-view-only>View only: team platform publishes the path to production. An edit here stays a draft you can ask them to publish.</p>{/if}
@@ -107,6 +106,7 @@
     <section class="mt-card" aria-labelledby="mtc-h"><a class="btn sm mt-close" href={mFHref(mUp(f))} data-mup="1" aria-label="Back to the map">← Map</a>
     {#if f.a.startsWith('ins:')}{@const ins = insOf(f.a)}<EnvCreate {map} draft={d} {onedit} lid={ins.lid} at={ins.at} />
     {:else if f.a === 'new:env'}<EnvCreate {map} draft={d} {onedit} />
+    {:else if f.a === 'new:gate'}<h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">Add a gate: pick the step it guards</h3><p class="more">A gate is a check a version passes before it enters the next environment. Open a step, then Add a gate there.</p>{#if M!.ladders.some((x) => x.path.length > 1)}<ul class="rows" data-new-gate>{#each M!.ladders as l (l.id)}{#each l.path.slice(1) as b, i (b)}<li><a class="t1" href={mFHref(`env:${b}/gate:${l.id}:${l.path[i]}>${b}`)} data-new-gate-step="{l.id}|{l.path[i]}>{b}">{nmOf(l.path[i])} → {nmOf(b)}</a><span class="s">{l.name} · {plural(gatesAt(l, l.path[i], b).length, 'gate')}</span></li>{/each}{/each}</ul>{:else}<p class="more">No ladder has a step yet. <a href={mFHref('new:env')}>Add an environment</a> first, then put them in order on a ladder.</p>{/if}
     {:else if gseg}{#if gseg.r}<GateDialog place="card" X={X!} r={gseg.r} from={gseg.a} lad={gseg.lid} draft={d} {onedit} />{:else}<h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">No step into {gseg.b} on the platform map</h3><p class="more">Pacto reads no ladder that moves a version into {gseg.b}. <a href={mFHref('')}>Back to the map</a></p>{/if}
     {:else if gb}<GateDialog place="card" draft={d} {onedit} X={X!} g={{ type: gb.type, label: gb.label, rule: gb.rule, state: '', stages: 0 }} /><AuditSection read objs={[gb.type]} ref="gate/{gb.type}" label={gb.type} fold />
     {:else if f.env === 'temporary'}<EnvPanel id="temporary" card {map} draft={d} {onedit} first="definition" />

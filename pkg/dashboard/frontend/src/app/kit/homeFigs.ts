@@ -2,7 +2,7 @@
 // own section on Metrics, so the two always say the same number. Each figure drills to its Metrics section
 // (figSection), which breaks it down by team, environment and domain, draws its trend and links the list it counts.
 // Unknown is never a number.
-import { teamHref } from '../data/api/identity.ts';
+import { teamHref } from '../data/shell/identity.ts';
 import type { FleetMapAnswer } from '../../lib/api.ts';
 import { serviceFigs } from '../data/figures.ts';
 
