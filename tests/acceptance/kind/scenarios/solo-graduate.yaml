@@ -558,8 +558,9 @@ steps:
       - run: [kubectl, -n, "${NS}", rollout, status, deployment/pacto-operator, --timeout=180s]
         cluster: b
         because: the operator rolls out on ${CLUSTER_B}
-      # export-helm's check: the same files, and the same content outside
-      # Chart.yaml, NOTES.txt, values.yaml and the runtime ConfigMaps.
+      # export-helm's check on each cluster's subchart (named after its
+      # cluster): the same files, and the same content outside Chart.yaml,
+      # values.yaml and the runtime ConfigMaps.
       - wait:
           timeout: 120s
           check:
@@ -568,9 +569,9 @@ steps:
               - run: [rm, -rf, "${WORK}/second"]
               - pacto: [export, helm, -o, "${WORK}/second", --output-format, json]
                 cluster: b
-              - run: [diff, -rq, "${WORK}/first", "${WORK}/second"]
+              - run: [diff, -rq, "${WORK}/first/charts/kind-${CLUSTER}", "${WORK}/second/charts/kind-${CLUSTER_B}"]
                 expect: {exit: any, notContains: [Only in]}
-              - run: [diff, -r, -x, Chart.yaml, -x, NOTES.txt, -x, values.yaml, -x, "configmap-*", "${WORK}/first", "${WORK}/second"]
+              - run: [diff, -r, -x, Chart.yaml, -x, values.yaml, -x, "configmap-*", "${WORK}/first/charts/kind-${CLUSTER}", "${WORK}/second/charts/kind-${CLUSTER_B}"]
       - pass: the installation moved to ${CLUSTER_B} with an empty diff
 
   - name: claims
@@ -673,7 +674,7 @@ diagnostics:
     expect: {exit: any}
   - run: [kubectl, get, "stages.delivery.pacto.trianalab.io,operations.delivery.pacto.trianalab.io,postgresqls.${GROUP}", -A, -o, yaml]
     expect: {exit: any}
-  - run: [diff, -r, "${WORK}/first", "${WORK}/second"]
+  - run: [diff, -r, "${WORK}/first/charts/kind-${CLUSTER}", "${WORK}/second/charts/kind-${CLUSTER_B}"]
     expect: {exit: any}
   - dumpDiag: {namespace: "${NS}"}
 teardown:
