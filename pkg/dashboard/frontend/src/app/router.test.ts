@@ -281,3 +281,39 @@ it('a service tab answers ?tab= and a path alike (R5-34)', () => {
   expect(rt('#/services/orders?tab=changes')).toEqual({ kind: 'redirect', to: '#/services/orders/changes' });
   expect(rt('#/services/orders?tab=history').kind).toBe('area');
 });
+
+// R6-09 (RC52) detector: an old address that lands in another area must land on the page that answers the question the
+// old one answered (#/delivery/autonomy asked who approves and landed on Path to production, which never says). Every such
+// redirect declares its question here and the words its target answers it with, found in the target area's sources; a new
+// cross-area redirect without an answer fails, so a stale table cannot send a reader to a page that says nothing about it.
+import { readdirSync as rdR, readFileSync as rfR, statSync as stR } from 'node:fs';
+import { join as jnR } from 'node:path';
+describe('every redirect that leaves its area lands on the page that answers its question (R6-09, RC52)', () => {
+  const ANSWERS: Record<string, [question: string, dir: string, words: RegExp]> = {
+    '/fleet': ['what the fleet holds', 'views/home', /Showing/], '/fleet/graph': ['how services connect', 'views/home', /Showing/],
+    '/fleet/impact': ['what a change breaks', 'views/changes', /break/i], '/fleet/revisions': ['what runs where', 'views/home', /Showing/],
+    '/graph': ['how services connect', 'views/home', /Showing/], '/feed': ['what happened', 'views/ops', /Audit log/],
+    '/welcome': ['where to start', 'views/home', /Showing/], '/glossary': ['what a word means', '.', /GlossaryDialog/],
+    '/vulnerabilities': ['which vulnerabilities affect the fleet', 'views/home', /Security/], '/golden-paths': ['which golden paths can start a service', 'views/offerings', /golden path/i],
+    '/interfaces': ['which interfaces the catalog has', 'views/arrives', /interface/i], '/services': ['which services exist', 'views/home', /domain/i],
+    '/owners': ['which teams own what', 'views/home', /team/i], '/externals': ['which external systems are used', 'views/home', /External/],
+    '/repositories': ['which repositories Pacto reads', 'views/ops', /Repositories/], '/clusters': ['which clusters Pacto reads', 'views/ops', /Clusters/],
+    '/registry': ['where contracts are published', 'views/ops', /registry/i], '/connect': ['how agents connect', 'views/arrives', /agent/i],
+    '/build/environments': ['which environments exist', 'views/arrives', /Path to production/], '/delivery/environments': ['which environments exist', 'views/arrives', /Path to production/],
+    '/delivery/stages': ['which Stages a version moves through', 'views/arrives', /Path to production/],
+    '/delivery/autonomy': ['who approves each Stage', 'views/delivery', /Promotes automatically/],
+    '/golden-paths/x/create': ['how a golden path starts a service', 'views/arrives', /golden path/i],
+    '/offerings/-/create': ['how an offering is added', 'views/offerings', /add/i],
+    '/fleet/externals': ['which external systems are used', 'views/home', /External/], '/fleet/vulnerabilities': ['which vulnerabilities affect the fleet', 'views/home', /Security/],
+    '/owners/x': ['what a team owns', 'views/entity', /Members/], '/build/service/x': ['how a service is edited', 'views/entity', /edit/i],
+  };
+  const src = (d: string): string => { const p = jnR(__dirname, d); return stR(p).isDirectory() ? rdR(p).filter((f) => /\.(svelte|ts)$/.test(f) && !f.endsWith('.test.ts')).map((f) => rfR(jnR(p, f), 'utf8')).join('\n') : rfR(p, 'utf8'); };
+  const head = (p: string) => p.split('/').filter(Boolean)[0] ?? '';
+  const sample = (re: RegExp) => re.source.replace(/^\^|\$$/g, '').replace(/\(\\\/\.\*\)\?/g, '').replace(/\(([a-z-]+)(?:\|[a-z-]+)*\)/g, '$1').replace(/\(\[\^\/\]\+\)|\(\.\+\)/g, 'x').replace(/\(\.\*\)/g, '').replace(/\\\/\?/g, '').replace(/\\\//g, '/').replace(/\?/g, '');
+  const cross = REDIRECTS.map(([re, to]) => [sample(re), to] as const).filter(([from, to]) => head(from) !== head(to.split('?')[0]) && !(head(from) === 'fleet' && /\$\d/.test(to)));
+  it.each(cross)('%s → %s', (from) => {
+    const a = ANSWERS[from];
+    expect(a, `${from}: declare the question it answered and where its target answers it`).toBeTruthy();
+    expect(src(a![1]), `${from} asked ${a![0]}`).toMatch(a![2]);
+  });
+});
