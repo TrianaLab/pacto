@@ -14,11 +14,11 @@ import (
 
 // demoStats is the browser demo's stats repository, in memory: the story's
 // run records placed before now, plus the weekly coverage trend ending at
-// coverage when one is given. It generates once, so the numbers hold still
+// coverage when one is given, plus extra (the scale fixture's generated fleet). It generates once, so the numbers hold still
 // for a session, and lists each record as a registry read would: under its
 // service's anchor tag, keyed by the digest of its encoding. A read naming
 // services lists only their anchors, as a registry read of named anchors does.
-func demoStats(now time.Time, coverage *runrecord.Coverage) (func(context.Context, []string) (stats.RecordSet, error), error) {
+func demoStats(now time.Time, coverage *runrecord.Coverage, extra ...runrecord.Record) (func(context.Context, []string) (stats.RecordSet, error), error) {
 	records, err := story.RunRecords(now, story.StatsServices())
 	if err != nil {
 		return nil, err
@@ -27,7 +27,7 @@ func demoStats(now time.Time, coverage *runrecord.Coverage) (func(context.Contex
 	if err != nil {
 		return nil, err
 	}
-	records = append(append(append(records, org...), retiredActionRuns(now)...), ordersServiceRuns(now)...)
+	records = append(append(append(append(records, org...), retiredActionRuns(now)...), ordersServiceRuns(now)...), extra...)
 	if coverage != nil {
 		records = append(records, story.CoverageRecords(now, *coverage)...)
 	}

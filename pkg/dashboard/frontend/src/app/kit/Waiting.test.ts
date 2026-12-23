@@ -27,6 +27,17 @@ describe('Waiting (U01: every load has a time bound)', () => {
     expect(waitingFor()).toContain('large fleet');
     expect(document.querySelector('[data-waiting-out]')?.textContent).toBe('Open the usual fleet');
   });
+  // R4-12 (RC23): while the engine downloads, the notice reads the bytes that arrived, so a slow load reads as moving
+  it('reads the engine download as it arrives', () => {
+    const w = window as W & { __pactoLoad?: { got: number; total: number; done?: boolean } };
+    w.__pactoReady = Promise.resolve(); w.__pactoLoad = { got: 0, total: 0 };
+    app = mount(Waiting, { target: document.body, props: { say: 'Starting' } }); flushSync();
+    w.__pactoLoad = { got: 12 * 1048576, total: 30 * 1048576 }; dispatchEvent(new Event('pacto:load-progress')); flushSync();
+    expect(document.querySelector('[data-waiting-load]')?.textContent).toBe('(12.0 of 30.0 MB downloaded)');
+    w.__pactoLoad = { got: 30 * 1048576, total: 30 * 1048576, done: true }; dispatchEvent(new Event('pacto:load-progress')); flushSync();
+    expect(document.querySelector('[data-waiting-load]')?.textContent).toContain('engine downloaded');
+    delete w.__pactoLoad;
+  });
   it('drops the scale from the query and the hash', () => {
     expect(withoutScale('http://x/index.html?scale=1000&live=0#/services/a?scale=10&tab=b')).toBe('http://x/index.html?live=0#/services/a?tab=b');
   });

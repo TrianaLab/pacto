@@ -14,6 +14,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/finding"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/runrecord"
 	"github.com/trianalab/pacto/v5/pkg/vuln"
 )
 
@@ -278,6 +279,28 @@ func scaledServices(q *fleet.Query) []string {
 	}
 	slices.Sort(out)
 	return slices.Compact(out)
+}
+
+// scaleRunCap bounds how many generated services keep run records.
+const scaleRunCap = 400
+
+// runRecords are the run records of the generated services (statsOf), so the Metrics page, its drills and every per-view
+// Metrics section read the grown fleet's promotions, never only the story's (R4-12, RC23). Each calls the one before it.
+func (s demoScale) runRecords(now time.Time, services []string) ([]runrecord.Record, error) {
+	if len(services) == 0 {
+		return nil, nil
+	}
+	// ponytail: the first scaleRunCap generated services keep run records, about 26 each, which bounds the x1000 boot;
+	// raise the cap when the engine aggregates faster
+	services = services[:min(len(services), scaleRunCap)]
+	svcs := make([]orgSvc, len(services))
+	for i, n := range services {
+		svcs[i] = orgSvc{I: i, Name: n, Team: "scale", Domain: "scale"}
+		if i > 0 {
+			svcs[i].Prev = services[i-1]
+		}
+	}
+	return statsOf(now, svcs)
 }
 
 // ladders are the Stages of the profile's Delivery chains: ladder k runs

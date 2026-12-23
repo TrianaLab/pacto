@@ -79,3 +79,19 @@ func TestDemoBootSeedsAtTheKeptStart(t *testing.T) {
 		t.Fatal("the seeded delivery must be built inside atWrite(demoStart)")
 	}
 }
+
+// R4-12 (RC23): the address decides the fleet. A scale after the hash moves into the query, where the page's hash-only
+// links keep it, and an address that drops it reloads onto the usual fleet instead of keeping the large one.
+func TestDemoAddressDecidesTheFleet(t *testing.T) {
+	b, err := os.ReadFile("boot.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(b)
+	if !strings.Contains(s, `if (now !== window.__pactoScale) { window.location.reload(); }`) {
+		t.Fatal("boot.js keeps the large fleet when the address drops the scale")
+	}
+	if !regexp.MustCompile(`\["scale", "fixture"\]\.forEach[\s\S]{0,200}q\.set\(k[\s\S]{0,300}history\.replaceState`).MatchString(s) {
+		t.Fatal("boot.js leaves a hash-only scale where the page's own links drop it")
+	}
+}

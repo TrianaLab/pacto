@@ -105,7 +105,11 @@ func main() {
 		// numbers hold still; the newest coverage point is the query the
 		// Overview reads.
 		coverage := stats.CoverageOf(q)
-		if opts.Stats, err = demoStats(demoStart, &coverage); err != nil { // fixed instants: two loads list the same times (R4-14)
+		grown, err := scale.runRecords(demoStart, scaledServices(q)) // ?scale= reaches the run records too (R4-12)
+		if err != nil {
+			panic(err)
+		}
+		if opts.Stats, err = demoStats(demoStart, &coverage, grown...); err != nil { // fixed instants: two loads list the same times (R4-14)
 			panic(err)
 		}
 		// The Audit log: a seeded history of the services it shows, which

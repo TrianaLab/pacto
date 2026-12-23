@@ -130,10 +130,15 @@ func orgTarget(s orgSvc, namespace, env, region string, m int, at time.Time) fle
 // prod; every fifth change of a service with consumers is BREAKING and stopped
 // at the gate. The newest day carries some of each, so Home's "What Pacto did
 // for you" has wins to list.
-func orgStats(now time.Time) ([]runrecord.Record, error) {
+func orgStats(now time.Time) ([]runrecord.Record, error) { return statsOf(now, orgServices()) }
+
+// statsOf is the run records of svcs: four changes each over the window, every one promoted through test into prod
+// unless its impact was blocked. The organization and the scale fixture's generated fleet (source_scale.go) both read
+// it, so a grown fleet's Metrics count its own promotions (R4-12, RC23).
+func statsOf(now time.Time, svcs []orgSvc) ([]runrecord.Record, error) {
 	var services []story.StatsService
 	var events []story.StatsEvent
-	for _, s := range orgServices() {
+	for _, s := range svcs {
 		if !s.Deployed() {
 			continue
 		}
