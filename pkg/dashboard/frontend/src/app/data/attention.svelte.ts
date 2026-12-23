@@ -18,6 +18,7 @@ import { toast } from '../ui.svelte.ts';
 import { GATE_ID } from '../kit/vocab.ts';
 import { draftTitle } from './draftWords.ts';
 import { opAsk } from '../kit/human.ts';
+import { possessive } from '../kit/words.ts';
 import { viewOnly } from '../../lib/session.svelte.ts';
 import { scope, ownerKey } from '../kit/scope.ts';
 
@@ -196,7 +197,7 @@ export function attentionOf(i: AttInput): Attention | null {
 export function sumSaid(M: Pick<Attention, 'label' | 'total' | 'viewOnly'>, dec: number, fix: number, rev: number, slice = false): string {
   if (M.viewOnly) return `Fix ${fix} for their owners: you have view-only access, so nothing waits for you`;
   const n = dec + fix + rev;
-  return `Decide ${dec} + Fix ${fix} + Review ${rev} = ${slice && n < M.total ? `${n} of ${M.label}'s ${M.total}` : `${n} for ${M.label}`}`;
+  return `Decide ${dec} + Fix ${fix} + Review ${rev} = ${slice && n < M.total ? `${n} of ${possessive(M.label)} ${M.total}` : `${n} for ${M.label}`}`;
 }
 // the order To decide reads in, stated beside it (W12): the rank attentionOf sorts by, in words
 export const DECIDE_ORDER = 'Your own changes first, then changes only a person holds back, nearest to production, newest first';

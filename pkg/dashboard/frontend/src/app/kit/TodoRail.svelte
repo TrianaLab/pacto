@@ -27,6 +27,7 @@
   import { svcLink } from './selection.ts';
   import { fixAllSpec, promptOf, type Decision as KitDecision } from './prompts.ts';
   import { scopeLabel } from './scope.ts';
+  import { possessive } from './words.ts';
   import type { Problem } from './prompts.ts';
   import { problemsOf } from '../data/api/home.ts';
   import { live } from '../../lib/live.svelte.ts';
@@ -90,7 +91,7 @@
 {#snippet rail()}
 <!-- still reading: busy, and no count, since an unread list is unknown rather than empty -->
 <aside id={of || decide ? 'todo-rail' : 'me-queue'} class="mq" class:mq-of={!!of || !!decide} aria-labelledby="mq-h" data-todo-rail={of?.name ?? (decide ? 'decide' : '')} aria-busy={!M && !decide && !att.input?.agent} onpointerover={(e) => hiAt(e, false)} onfocusin={(e) => hiAt(e, true)}>
-  {#if decide}<h2 id="mq-h" class="mq-oh" data-ask>To decide <span class="more" id="mq-n">{decN}</span>{#if M}{' '}<span class="more">(the Decide part of {M.label}'s {M.total})</span>{/if}{#if dec.length}<AgentPrompt spec={decide.ask} />{/if}</h2>
+  {#if decide}<h2 id="mq-h" class="mq-oh" data-ask>To decide <span class="more" id="mq-n">{decN}</span>{#if M}{' '}<span class="more">(the Decide part of {possessive(M.label)} {M.total})</span>{/if}{#if dec.length}<AgentPrompt spec={decide.ask} />{/if}</h2>
   {:else}<h2 id="mq-h" class="mq-oh" data-ask>To do</h2>{/if}
   {#if acts}<div class="mq-page" data-rail-acts>{@render acts()}</div>{/if}
   {#if picked}<div class="mq-pick" role="status" data-mq-pick={picked.name}><span class="mq-pick-t"><b><bdi>{picked.name}</bdi></b>{#if M} · {n} of the {M.total}{/if}</span><a class="btn sm primary" href={svcLink(picked)} data-open>Open {picked.name}</a><button type="button" class="icon-btn" aria-label="Show the whole fleet" data-back onclick={picked.clear}>✕</button></div>{/if}
