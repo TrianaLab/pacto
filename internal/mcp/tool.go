@@ -159,18 +159,28 @@ func coded[A any](t *mcpsdk.Tool, h mcpsdk.ToolHandlerFor[A, any]) mcpsdk.ToolHa
 			// A remote caller reads fixed words, never what a registry or
 			// cluster answered (sec-c p12 F4); the cause is logged.
 			return refusalResult(failed(t.Name, refusal.Cause(ctx, err)), nil), nil, nil
-		case res != nil && res.IsError && !hasRefusal(res):
-			return refusalResult(failed(t.Name, contentText(res)), nil), nil, nil
-		case res != nil && res.IsError:
-			namedTool(res, t, callArgs(req))
-			if m, ok := res.StructuredContent.(map[string]any)["refusal"].(*refusal.Refusal); ok {
-				res.StructuredContent.(map[string]any)["refusal"] = forward(m, t.Name, callArgs(req))
-			}
-		case res != nil && !res.IsError && res.StructuredContent == nil && out == nil:
-			res.StructuredContent = structuredOf(contentText(res))
 		}
+		res, out = codedResult(t, req, res, out)
 		return res, out, nil
 	}
+}
+
+// codedResult is coded for a handler that returned no error: an error
+// result without a refusal is CallFailed, one with a refusal names the
+// tool, and a text-only success gets its structured content.
+func codedResult(t *mcpsdk.Tool, req *mcpsdk.CallToolRequest, res *mcpsdk.CallToolResult, out any) (*mcpsdk.CallToolResult, any) {
+	switch {
+	case res != nil && res.IsError && !hasRefusal(res):
+		return refusalResult(failed(t.Name, contentText(res)), nil), nil
+	case res != nil && res.IsError:
+		namedTool(res, t, callArgs(req))
+		if m, ok := res.StructuredContent.(map[string]any)["refusal"].(*refusal.Refusal); ok {
+			res.StructuredContent.(map[string]any)["refusal"] = forward(m, t.Name, callArgs(req))
+		}
+	case res != nil && !res.IsError && res.StructuredContent == nil && out == nil:
+		res.StructuredContent = structuredOf(contentText(res))
+	}
+	return res, out
 }
 
 // structuredOf is the structured content of a success a handler answered as

@@ -17,6 +17,9 @@ func TestCorrectedCallHelperEdges(t *testing.T) {
 	if setInside(set, "configurations[db].items[3]", 1) {
 		t.Error("an index past the end of the named ref's list sets nothing")
 	}
+	if setInside(set, "configurations[other].items", 1) {
+		t.Error("a configuration no ref names sets nothing")
+	}
 	var at any = map[string]any{"x": 1, "y": 2}
 	if !setAt(&at, []string{"x"}, removeField{}) || len(at.(map[string]any)) != 1 {
 		t.Errorf("a removed field leaves its map: %v", at)

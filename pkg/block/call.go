@@ -119,19 +119,8 @@ func (e *Edit) setPath(path string, v any) {
 // inside add_environments[0]. False when no key of set holds path.
 func setInside(set map[string]any, path string, v any) bool {
 	steps := pathSteps(path)
-	if len(steps) > 2 && steps[0] == "configurations" && set["add_configuration_refs"] != nil {
-		// configurations[<name>] is the add_configuration_refs entry of that
-		// name, never a top-level key (unified audit R4-37)
-		refs, _ := deepCopy(set["add_configuration_refs"]).([]any)
-		for i, ref := range refs {
-			if m, _ := ref.(map[string]any); m != nil && m["name"] == steps[1] {
-				if !setAt(&refs[i], steps[2:], v) {
-					return false
-				}
-				set["add_configuration_refs"] = refs
-				return true
-			}
-		}
+	if held, ok := setInConfigurationRef(set, steps, v); held {
+		return ok
 	}
 	if len(steps) > 0 && steps[0] == "environments" && set["add_environments"] != nil {
 		steps[0] = "add_environments"
@@ -153,6 +142,26 @@ func setInside(set map[string]any, path string, v any) bool {
 		return true
 	}
 	return false
+}
+
+// setInConfigurationRef sets configurations[<name>].x inside the
+// add_configuration_refs entry of that name, never a top-level key (unified
+// audit R4-37). held is false when no entry of that name is in set.
+func setInConfigurationRef(set map[string]any, steps []string, v any) (held, ok bool) {
+	if len(steps) <= 2 || steps[0] != "configurations" || set["add_configuration_refs"] == nil {
+		return false, false
+	}
+	refs, _ := deepCopy(set["add_configuration_refs"]).([]any)
+	for i, ref := range refs {
+		if m, _ := ref.(map[string]any); m != nil && m["name"] == steps[1] {
+			if !setAt(&refs[i], steps[2:], v) {
+				return true, false
+			}
+			set["add_configuration_refs"] = refs
+			return true, true
+		}
+	}
+	return false, false
 }
 
 // pathSteps is path split at dots and list indices: a[0].b is a, 0, b.
@@ -462,8 +471,7 @@ func correctable(r *refusal.Refusal) bool {
 	// lists the parameters") is still the generic one (unified audit R4-37)
 	generic := r.CLI == e.Next || strings.HasPrefix(r.CLI, e.Next+";") ||
 		e.Family == refusal.FamilyParameters && !e.Person && !strings.HasPrefix(r.CLI, "pacto ") // prose names no call: the corrected call does
-	if !ok || !generic && !template || r.Path == "" || strings.ContainsAny(r.Path, "/@") || // a reference, never a field a call sets
-		strings.HasSuffix(r.Path, ".yaml") || strings.HasSuffix(r.Path, ".json") { // a file, never a field a call sets
+	if !ok || !generic && !template || !settablePath(r.Path) {
 		return false
 	}
 	if field {
@@ -472,56 +480,81 @@ func correctable(r *refusal.Refusal) bool {
 	return e.Family == refusal.FamilyParameters && !strings.HasPrefix(r.Path, "--")
 }
 
+// settablePath reports whether path names a field a call sets: never
+// empty, a reference or a file.
+func settablePath(path string) bool {
+	return path != "" && !strings.ContainsAny(path, "/@") &&
+		!strings.HasSuffix(path, ".yaml") && !strings.HasSuffix(path, ".json")
+}
+
 // corrected sets the next step of every refusal of p (and err) that a
 // corrected call fixes to c, the caller's own change, with the field the
 // refusal names set to the closest valid value or a placeholder: the same
 // call on the CLI and over MCP (unified audit V20).
 func corrected(c Change, p *Plan, err error) {
-	fix := func(r *refusal.Refusal) {
-		if c.Kind != KindOffering && c.Kind != KindService && c.Kind != "" {
-			// ponytail: the value checker words every document as an
-			// offering's; name the kind planned here instead (unified audit V20).
-			r.Message = strings.ReplaceAll(r.Message, "this offering", "this "+string(c.Kind))
-		}
-		if c.Registry != "" && !r.Corrected {
-			// the registry the caller named, never the placeholder (unified audit V20)
-			r.CLI = strings.ReplaceAll(r.CLI, refusal.RegistryPlaceholder, c.Registry)
-			r.MCP = strings.ReplaceAll(r.MCP, refusal.RegistryPlaceholder, c.Registry)
-		}
-		if e, _ := refusal.Lookup(r.Code); r.Code == refusal.RegistryUnreadable && c.Registry != "" && r.MCP == strings.ReplaceAll(e.MCP, refusal.RegistryPlaceholder, c.Registry) {
-			// the listing of the caller's own registry and kind, the same on the
-			// CLI and over MCP, never the placeholder or a dropped --kind (unified audit R4-37)
-			r.CLI = "pacto block list --registry " + shellQuote(c.Registry) + " --kind " + string(c.Kind) + ", which reads the registry: check its address and your credentials, then plan again"
-			r.MCP = "pacto_block_list " + compactJSON(map[string]any{"registry": c.Registry, "kind": c.Kind})
-		}
-		if !correctable(r) {
-			return
-		}
-		if adapter, ok := c.Edit.adapterRef(); ok && strings.HasPrefix(r.Path, "adapterValues.") {
-			r.Message += "; the adapter's fields and their values: pacto block get " + adapter + " --detail schema (pacto_block_get {ref: " + adapter + ", detail: schema})"
-		}
-		if e, _ := refusal.Lookup(r.Code); r.CLI != e.Next && !strings.HasPrefix(r.CLI, "pacto ") && !strings.Contains(r.Message, r.CLI) {
-			r.Message += " (" + r.CLI + ")" // the check's own hint stays beside the corrected call
-		}
-		set, more := correctedSet(r, p)
-		for _, o := range p.Refusals {
-			if o.Code == refusal.ParameterSensitive && o.Path != "" && correctable(&o) && set[o.Path] == nil {
-				// a literal on a secret-typed field: the corrected call sets the
-				// Secret reference it takes, never the literal again (unified audit RC61)
-				set[o.Path] = map[string]any{"secretKeyRef": map[string]any{"name": "<secret>", "key": "<key>"}}
-			}
-		}
-		if len(more) > 0 && !strings.Contains(r.Message, "; also ") {
-			r.Message += "; also " + strings.Join(more, ", ")
-		}
-		call := CallOf(c, set)
-		r.CLI, r.MCP, r.Corrected = call.CLI, call.MCP, true
-	}
 	for i := range p.Refusals {
-		fix(&p.Refusals[i])
+		correctRefusal(c, p, &p.Refusals[i])
 	}
 	if r, ok := refusal.As(err); ok {
-		fix(r)
+		correctRefusal(c, p, r)
+	}
+}
+
+// correctRefusal is corrected for one refusal r of p.
+func correctRefusal(c Change, p *Plan, r *refusal.Refusal) {
+	forCaller(c, r)
+	if !correctable(r) {
+		return
+	}
+	hinted(c, r)
+	set, more := correctedSet(r, p)
+	secretRefs(set, p)
+	if len(more) > 0 && !strings.Contains(r.Message, "; also ") {
+		r.Message += "; also " + strings.Join(more, ", ")
+	}
+	call := CallOf(c, set)
+	r.CLI, r.MCP, r.Corrected = call.CLI, call.MCP, true
+}
+
+// forCaller words r for c: the kind planned and the registry the caller
+// named, never an offering's words or the placeholder.
+func forCaller(c Change, r *refusal.Refusal) {
+	if c.Kind != KindOffering && c.Kind != KindService && c.Kind != "" {
+		// ponytail: the value checker words every document as an
+		// offering's; name the kind planned here instead (unified audit V20).
+		r.Message = strings.ReplaceAll(r.Message, "this offering", "this "+string(c.Kind))
+	}
+	if c.Registry != "" && !r.Corrected {
+		// the registry the caller named, never the placeholder (unified audit V20)
+		r.CLI = strings.ReplaceAll(r.CLI, refusal.RegistryPlaceholder, c.Registry)
+		r.MCP = strings.ReplaceAll(r.MCP, refusal.RegistryPlaceholder, c.Registry)
+	}
+	if e, _ := refusal.Lookup(r.Code); r.Code == refusal.RegistryUnreadable && c.Registry != "" && r.MCP == strings.ReplaceAll(e.MCP, refusal.RegistryPlaceholder, c.Registry) {
+		// the listing of the caller's own registry and kind, the same on the
+		// CLI and over MCP, never the placeholder or a dropped --kind (unified audit R4-37)
+		r.CLI = "pacto block list --registry " + shellQuote(c.Registry) + " --kind " + string(c.Kind) + ", which reads the registry: check its address and your credentials, then plan again"
+		r.MCP = "pacto_block_list " + compactJSON(map[string]any{"registry": c.Registry, "kind": c.Kind})
+	}
+}
+
+// hinted keeps beside r's corrected call the adapter's schema and the
+// check's own hint.
+func hinted(c Change, r *refusal.Refusal) {
+	if adapter, ok := c.Edit.adapterRef(); ok && strings.HasPrefix(r.Path, "adapterValues.") {
+		r.Message += "; the adapter's fields and their values: pacto block get " + adapter + " --detail schema (pacto_block_get {ref: " + adapter + ", detail: schema})"
+	}
+	if e, _ := refusal.Lookup(r.Code); r.CLI != e.Next && !strings.HasPrefix(r.CLI, "pacto ") && !strings.Contains(r.Message, r.CLI) {
+		r.Message += " (" + r.CLI + ")" // the check's own hint stays beside the corrected call
+	}
+}
+
+// secretRefs sets in set the Secret reference every literal p refused on
+// a secret-typed field takes, never the literal again (unified audit RC61).
+func secretRefs(set map[string]any, p *Plan) {
+	for _, o := range p.Refusals {
+		if o.Code == refusal.ParameterSensitive && o.Path != "" && correctable(&o) && set[o.Path] == nil {
+			set[o.Path] = map[string]any{"secretKeyRef": map[string]any{"name": "<secret>", "key": "<key>"}}
+		}
 	}
 }
 

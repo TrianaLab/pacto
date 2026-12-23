@@ -104,69 +104,99 @@ func TestDemoWritesReadBack(t *testing.T) {
 	wr := demoBlockWriter{k: k, who: alice, tab: tab}
 	h := demoHandler(dashboard.Options{Fleet: func(context.Context) (*fleet.Query, error) { return f.cur.Load(), nil }, Auth: &dashboard.Auth{Login: true, State: state}, Audit: w.audit.reader,
 		Blocks: k, BlockWrites: wr, Drafts: newDemoDrafts(wr), BlockRegistry: demoDeclareRegistry})
-	send := func(path string, in, out any) {
-		t.Helper()
-		body, _ := json.Marshal(in)
-		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(string(body)))
-		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("X-CSRF-Token", "browser-demo")
-		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, req)
-		if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), out) != nil {
-			t.Fatalf("%s: %d %s", path, rec.Code, rec.Body)
-		}
+	for _, step := range []struct {
+		name string
+		run  func(readback)
+	}{
+		{"block-publish", readbackPublish},
+		{"block-publish-set", readbackPublishSet},
+		{"block-draft-ask-withdraw", readbackDraft},
+		{"block-publish-exception", readbackException},
+	} {
+		t.Run(step.name, func(t *testing.T) { step.run(readback{t: t, h: h}) })
 	}
-	listed := func(kind, name, ref string) bool {
-		var l dashboard.BlockList
-		getJSON(t, h, "/api/block/list?kind="+kind+"&q="+name+"&pageSize=50", &l)
-		return slices.ContainsFunc(l.Blocks, func(b dashboard.BlockView) bool {
-			return b.Name == name && (ref == "" || "oci://"+b.Ref == ref || b.Ref == ref)
-		})
-	}
-	drafted := func(id string) bool {
-		var l dashboard.BlockDraftList
-		getJSON(t, h, "/api/block/drafts", &l)
-		return slices.ContainsFunc(l.Drafts, func(d dashboard.BlockDraftView) bool { return d.ID == id })
-	}
+}
 
-	// block-publish: a new offering shows in the block list at once
+// readback is the demo handler a write read-back test sends to and reads.
+type readback struct {
+	t *testing.T
+	h http.Handler
+}
+
+func (r readback) send(path string, in, out any) {
+	r.t.Helper()
+	body, _ := json.Marshal(in)
+	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(string(body)))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-CSRF-Token", "browser-demo")
+	rec := httptest.NewRecorder()
+	r.h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), out) != nil {
+		r.t.Fatalf("%s: %d %s", path, rec.Code, rec.Body)
+	}
+}
+
+func (r readback) listed(kind, name, ref string) bool {
+	var l dashboard.BlockList
+	getJSON(r.t, r.h, "/api/block/list?kind="+kind+"&q="+name+"&pageSize=50", &l)
+	return slices.ContainsFunc(l.Blocks, func(b dashboard.BlockView) bool {
+		return b.Name == name && (ref == "" || "oci://"+b.Ref == ref || b.Ref == ref)
+	})
+}
+
+func (r readback) drafted(id string) bool {
+	var l dashboard.BlockDraftList
+	getJSON(r.t, r.h, "/api/block/drafts", &l)
+	return slices.ContainsFunc(l.Drafts, func(d dashboard.BlockDraftView) bool { return d.ID == id })
+}
+
+// readbackPublish: a new offering shows in the block list at once.
+func readbackPublish(r readback) {
 	in := dashboard.BlockChangeInput{Kind: "offering", Name: "queue", Version: "1.0.0", Owner: "payments", Start: map[string]any{"catalog": ""}}
 	var p dashboard.BlockPlan
-	send("/api/block/plan", in, &p)
+	r.send("/api/block/plan", in, &p)
 	var pub dashboard.BlockPublished
-	send("/api/block/publish", dashboard.BlockPublishInput{BlockChangeInput: in, IntentDigest: p.IntentDigest}, &pub)
-	if !listed("offering", "queue", pub.Ref) {
-		t.Errorf("published %s: the block list does not show it", pub.Ref)
+	r.send("/api/block/publish", dashboard.BlockPublishInput{BlockChangeInput: in, IntentDigest: p.IntentDigest}, &pub)
+	if !r.listed("offering", "queue", pub.Ref) {
+		r.t.Errorf("published %s: the block list does not show it", pub.Ref)
 	}
+}
 
-	// block-publish-set: each published step shows in the block list
-	in2 := dashboard.BlockChangeInput{Kind: "offering", Name: "stream", Version: "1.0.0", Owner: "payments", Start: map[string]any{"catalog": ""}}
-	send("/api/block/plan", in2, &p)
+// readbackPublishSet: each published step shows in the block list.
+func readbackPublishSet(r readback) {
+	in := dashboard.BlockChangeInput{Kind: "offering", Name: "stream", Version: "1.0.0", Owner: "payments", Start: map[string]any{"catalog": ""}}
+	var p dashboard.BlockPlan
+	r.send("/api/block/plan", in, &p)
 	var set dashboard.BlockPublishedSet
-	send("/api/block/publish/set", dashboard.BlockPublishSetInput{Changes: []dashboard.BlockPublishInput{{BlockChangeInput: in2, IntentDigest: p.IntentDigest}}}, &set)
+	r.send("/api/block/publish/set", dashboard.BlockPublishSetInput{Changes: []dashboard.BlockPublishInput{{BlockChangeInput: in, IntentDigest: p.IntentDigest}}}, &set)
 	for _, s := range set.Steps {
-		if s.Status == "published" && !listed(string(s.Kind), s.Name, s.Ref) {
-			t.Errorf("published %s %s in a set: the block list does not show it", s.Kind, s.Name)
+		if s.Status == "published" && !r.listed(string(s.Kind), s.Name, s.Ref) {
+			r.t.Errorf("published %s %s in a set: the block list does not show it", s.Kind, s.Name)
 		}
 	}
+}
 
-	// block-draft-ask and block-draft-withdraw: the drafts list shows the ask, then not
+// readbackDraft: the drafts list shows an ask, then not once withdrawn.
+func readbackDraft(r readback) {
 	ask := dashboard.BlockChangeInput{Kind: "offering", Name: "postgresql", Edit: map[string]any{"allowedAccounts": []any{"123456789012"}}}
 	var d dashboard.BlockDraftView
-	send("/api/block/drafts/ask", ask, &d)
-	if !drafted(d.ID) {
-		t.Fatalf("asked %s: the drafts list does not show it", d.ID)
+	r.send("/api/block/drafts/ask", ask, &d)
+	if !r.drafted(d.ID) {
+		r.t.Fatalf("asked %s: the drafts list does not show it", d.ID)
 	}
 	var closed dashboard.BlockDraftClosed
-	send("/api/block/drafts/withdraw", dashboard.BlockDraftWithdrawInput{ID: d.ID}, &closed)
-	if drafted(d.ID) {
-		t.Errorf("withdrew %s: the drafts list still shows it", d.ID)
+	r.send("/api/block/drafts/withdraw", dashboard.BlockDraftWithdrawInput{ID: d.ID}, &closed)
+	if r.drafted(d.ID) {
+		r.t.Errorf("withdrew %s: the drafts list still shows it", d.ID)
 	}
+}
 
-	// block-publish of an exception (R4-01): Exceptions in force and the Audit log read it at once, and a withdrawal ends it
+// readbackException (R4-01): Exceptions in force and the Audit log read a
+// published exception at once, and a withdrawal ends it.
+func readbackException(r readback) {
 	covered := func() bool {
 		var a dashboard.ProductAffected
-		getJSON(t, h, "/api/fleet/affected?query=CVE-2026-48213&pageSize=200", &a)
+		getJSON(r.t, r.h, "/api/fleet/affected?query=CVE-2026-48213&pageSize=200", &a)
 		return slices.ContainsFunc(a.Items, func(it fleet.AffectedItem) bool {
 			return it.Service == "payments-reconciler" && it.Exception != nil
 		})
@@ -178,15 +208,17 @@ func TestDemoWritesReadBack(t *testing.T) {
 			acc.Until = ""
 		}
 		exc := dashboard.BlockChangeInput{Kind: "service", Name: "payments-reconciler", AcceptVulnerability: acc}
-		send("/api/block/plan", exc, &p)
-		send("/api/block/publish", dashboard.BlockPublishInput{BlockChangeInput: exc, IntentDigest: p.IntentDigest}, &pub)
+		var p dashboard.BlockPlan
+		r.send("/api/block/plan", exc, &p)
+		var pub dashboard.BlockPublished
+		r.send("/api/block/publish", dashboard.BlockPublishInput{BlockChangeInput: exc, IntentDigest: p.IntentDigest}, &pub)
 		if pub.Draft || covered() == wd {
-			t.Errorf("exception withdraw=%v published %s (draft %v): Exceptions in force reads it covered=%v", wd, pub.Ref, pub.Draft, covered())
+			r.t.Errorf("exception withdraw=%v published %s (draft %v): Exceptions in force reads it covered=%v", wd, pub.Ref, pub.Draft, covered())
 		}
 	}
 	var log map[string]any
-	getJSON(t, h, "/api/audit?limit=200", &log)
+	getJSON(r.t, r.h, "/api/audit?limit=200", &log)
 	if !strings.Contains(fmt.Sprint(log), "accepted CVE-2026-48213") || !strings.Contains(fmt.Sprint(log), "withdrew the exception for CVE-2026-48213") {
-		t.Errorf("the Audit log names no exception: %v", log)
+		r.t.Errorf("the Audit log names no exception: %v", log)
 	}
 }

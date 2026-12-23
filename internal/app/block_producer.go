@@ -94,6 +94,16 @@ func (pl producerPlanner) plan(ctx context.Context, c block.Change) (block.Plan,
 	}
 	p.Declarations = producerYAML(d)
 	p.IntentDigest = filesDigest(producerFiles(p))
+	producerGates(&p, head, d, members, provenance)
+	if len(p.Refusals) > 0 {
+		return p, chart, &p.Refusals[0]
+	}
+	return p, chart, nil
+}
+
+// producerGates sets the codes that need a person on p, drafting d over
+// head for members, and the provenance gate an import start read.
+func producerGates(p *block.Plan, head, d producer.Doc, members []delivery.ClusterJoinState, provenance *block.GateResult) {
 	if producerNeedsPerson(slices.Concat(head.Spec.Install, d.Spec.Install), members) || block.ProducerScopeChanged(head, d) {
 		p.NeedsPerson = []refusal.Code{refusal.ProducerNeedsPerson}
 	}
@@ -103,10 +113,6 @@ func (pl producerPlanner) plan(ctx context.Context, c block.Change) (block.Plan,
 			p.NeedsPerson = append(p.NeedsPerson, provenance.Code)
 		}
 	}
-	if len(p.Refusals) > 0 {
-		return p, chart, &p.Refusals[0]
-	}
-	return p, chart, nil
 }
 
 // Publish writes the declaration and its hosted files as one artifact,

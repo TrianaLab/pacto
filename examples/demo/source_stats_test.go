@@ -163,6 +163,38 @@ func upstreamKind(c delivery.Candidates) string {
 	return "none"
 }
 
+// statsPromotions counts the promotions set holds per service since since.
+func statsPromotions(set stats.RecordSet, since time.Time) map[string]int {
+	n := map[string]int{}
+	for _, e := range set.Entries {
+		if e.Record.Kind == runrecord.KindOperation && e.Record.Type == "promote" && !e.Record.RecordedAt.Before(since) {
+			n[e.Record.Service]++
+		}
+	}
+	return n
+}
+
+// auditPromotions counts the promotions the Audit log lists per service
+// since since, every page read.
+func auditPromotions(t *testing.T, rd *auditlog.Reader, since time.Time) map[string]int {
+	t.Helper()
+	n := map[string]int{}
+	for cur := ""; ; {
+		p, err := rd.Read(auditlog.Filter{Actions: []string{"promoted"}, Since: since, Limit: auditlog.MaxLimit, Cursor: cur}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range p.Events {
+			if e.Environment != "" && !e.Time.IsZero() {
+				n[e.Object]++
+			}
+		}
+		if cur = p.Next; cur == "" {
+			return n
+		}
+	}
+}
+
 // R4-10 (RC13), property test S3: Metrics read one store with the Audit log. For every service, the promotions the stats
 // read counts (its tile, its drill and its per-view Metrics section) equal the promotions the Audit log lists for it, the
 // seeded contract history's included, so a service page never shows 0 promotions beside an Audit section with one.
@@ -192,27 +224,8 @@ func TestEveryServicePromotionsEqualItsAuditLog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	inStats := map[string]int{}
-	for _, e := range all.Entries {
-		if e.Record.Kind == runrecord.KindOperation && e.Record.Type == "promote" && !e.Record.RecordedAt.Before(since) {
-			inStats[e.Record.Service]++
-		}
-	}
-	inAudit := map[string]int{}
-	for cur := ""; ; {
-		p, err := a.reader.Read(auditlog.Filter{Actions: []string{"promoted"}, Since: since, Limit: auditlog.MaxLimit, Cursor: cur}, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, e := range p.Events {
-			if e.Environment != "" && !e.Time.IsZero() {
-				inAudit[e.Object]++
-			}
-		}
-		if cur = p.Next; cur == "" {
-			break
-		}
-	}
+	inStats := statsPromotions(all, since)
+	inAudit := auditPromotions(t, a.reader, since)
 	if len(inAudit) < 10 {
 		t.Fatalf("the Audit log lists promotions of %d services", len(inAudit))
 	}
@@ -225,13 +238,7 @@ func TestEveryServicePromotionsEqualItsAuditLog(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		k := 0
-		for _, e := range one.Entries {
-			if e.Record.Kind == runrecord.KindOperation && e.Record.Type == "promote" && e.Record.Service == svc && !e.Record.RecordedAt.Before(since) {
-				k++
-			}
-		}
-		if k != n {
+		if k := statsPromotions(one, since)[svc]; k != n {
 			t.Errorf("%s: a read naming it counts %d promotions, the Audit log %d", svc, k, n)
 		}
 	}
