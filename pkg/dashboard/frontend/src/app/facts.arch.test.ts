@@ -152,7 +152,6 @@ function ALLOW_LIST(): Record<string, Entry> {
     'kit/SchemaForm.svelte': ['shell', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
     'kit/SetupPanel.svelte': ['flows', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'kit/TimelineFilters.svelte': ['ax', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
-    'kit/TodoRail.svelte': ['sources', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
     'map/FleetMap.svelte': ['builder', 'reads the raw client; moves onto the data/ selector of its fact; derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['raw', 'count']],
     'map/FleetTable.svelte': ['builder', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'map/focus.svelte.ts': ['builder', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
