@@ -110,9 +110,22 @@
   // window runs at once (dashboard.Holding reads x-pacto-at), so closing the tab never drops it (cold test 13 B1). The
   // answer adds what names it (x-pacto-name); a refused write is taken out again. keepWrite returns the kept write's id.
   var keptSeq = 0;
+  // R4-02 (RC59): every write is one change against the writes this tab's engine holds (its base): the kept writes it
+  // replayed at boot plus the ones it made. A write from a tab whose base is stale (another tab of this browser kept a
+  // write since) is never sent: it is refused with StaleTab and the page offers Reload, so no tab writes over another's
+  // work or plans against a store it has not read. The storage event tells an open tab at once (pacto:stale).
+  var based = {};
+  function baseNow() { keptWrites().forEach(function (x) { if (x.id) { based[x.id] = true; } }); }
+  function staleTab() { return !storyMode && keptWrites().some(function (x) { return x.id && !based[x.id]; }); }
+  window.__pactoStaleTab = staleTab;
+  window.addEventListener("storage", function (e) {
+    if (e.key === KEPT && staleTab()) { window.dispatchEvent(new CustomEvent("pacto:stale")); }
+  });
+  var STALE = { status: 409, code: "StaleTab", message: "Another tab or window of this browser changed the demo since this tab loaded, so this tab does not show it yet: reload this tab to see it, then make the change again." };
   function keepWrite(w) {
     if (storyMode || !WRITES.test(w.path.split("?")[0])) { return null; }
     w.id = String(Date.now()) + "-" + (++keptSeq);
+    based[w.id] = true;
     try { var v = keptWrites(); v.push(w); window.localStorage.setItem(KEPT, JSON.stringify({ build: keptBuild(), start: keptStart(), real: firstOpen, writes: v })); } catch (e) { /* storage off or full: a reload starts over */ }
     return w.id;
   }
@@ -149,6 +162,7 @@
   // (op replaying), so a promote it held after a replayed publish is there when the approval of it replays.
   function replay(as) {
     var kept = storyMode ? [] : keptWrites();
+    baseNow(); // what this engine replays is its base
     if (!kept.length) { return Promise.resolve(); }
     var who = as;
     var done = function () { return call("replaying", [false]); };
@@ -392,6 +406,10 @@
     if (method !== "GET" && method !== "HEAD") { headers["x-pacto-at"] = String(Date.now()); }
     if (down) { restartEngine(); }
     var write = method !== "GET" && method !== "HEAD";
+    if (write && WRITES.test(u.pathname) && staleTab()) {
+      window.dispatchEvent(new CustomEvent("pacto:stale"));
+      return Promise.resolve(new Response(JSON.stringify(STALE), { status: 409, headers: { "Content-Type": "application/problem+json" } }));
+    }
     var keep = function (body) { return write ? keepWrite({ as: window.__pactoAs || "", method: method, path: u.pathname + u.search, body: body && body.length ? body : null, headers: Object.assign({}, headers) }) : null; };
     var keptNow = known ? keep(isRequest && typeof input.sentBody === "string" ? input.sentBody : init.body != null ? String(init.body) : null) : null;
     return window.__pactoReady

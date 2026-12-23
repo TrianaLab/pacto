@@ -12,6 +12,8 @@ export type Said = { cause: string; next: Next };
 export type RefusalLike = { code?: string; message?: string; cli?: string; subject?: string; closest?: string; path?: string; allowed?: string[] };
 const svcOf = (subject?: string) => (subject?.startsWith('service:') ? subject.slice(8) : '');
 const svcHref = (r: RefusalLike, tail = '') => (svcOf(r.subject) ? `#/services/${encodeURIComponent(svcOf(r.subject))}${tail}` : '');
+// the address of this page loaded again from the server (a new query, so the browser reloads rather than scrolls)
+const reloadHref = () => { try { const u = new URL(location.href); u.searchParams.set('reload', String(Date.now())); return u.toString(); } catch { return '#/'; } };
 const CONNECT: Next = { text: 'Connect a registry', href: '#/sources/connect?step=1' };
 const SECURITY: Next = { text: 'Open the vulnerabilities', href: '#/?show=all&lens=security' };
 // [code or pattern, cause, next]: the cause in plain words; next may read the refusal (its subject, its closest value)
@@ -33,6 +35,10 @@ const WORDS: [RegExp, string, (r: RefusalLike) => Next][] = [
   [/^ErrorBudgetLow$/, 'The error budget is below the minimum this step asks for.', () => ({ text: 'A person may still approve it: open the decisions', href: '#/delivery' })],
   [/^(NonCompliant|NotCompliant)$/, 'What runs does not match its contract.', (r) => ({ text: 'See what differs', href: svcHref(r) || '#/' })],
   [/^PlanStale$/, 'The plan changed after you reviewed it.', () => ({ text: 'Review the new plan, then confirm again' })],
+  // R4-02 (RC59): a write from a tab that has not read another tab's write is refused before it is sent; reloading reads it
+  [/^StaleTab$/, 'Another tab or window changed this demo since this tab loaded, so nothing was sent from here.', () => ({ text: 'Reload this tab to see it, then make the change again', href: reloadHref() })],
+  // R4-01 (RC03): the write answered but reads back nowhere yet
+  [/^NotConfirmed$/, 'Pacto sent it, but does not read it back yet.', () => ({ text: 'Open it in a moment: if the change is not there, make it again' })],
   [/^IntentRequired$/, 'This change needs a reviewed plan first.', () => ({ text: 'Review the plan, then confirm' })],
   [/^(FreshLoginRequired|FreshSignInRequired|SignInRequired|Unauthenticated)$/, 'This step needs you to sign in again.', () => ({ text: 'Sign in again, then retry' })],
   [/^(NotYourTeam|Forbidden|NotAllowed|ViewOnly)$/, 'Your role may not do this here.', (r) => ({ text: 'Ask the owning team', href: svcHref(r) || '#/' })],

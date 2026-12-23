@@ -245,6 +245,10 @@ export async function reconcile(now = Date.now()): Promise<void> {
   }
 }
 if (typeof window !== 'undefined') window.addEventListener('pacto:refresh', () => void reconcile());
+// R4-02 (RC59): another tab of this browser wrote since this tab read the store (the browser demo's per-change base,
+// boot.js): this tab's next write is refused with StaleTab, so it says so at once and offers Reload, the one way back
+export const STALE_SAID = 'Another tab or window changed this demo since this tab loaded. Reload this tab to see it before you change anything.';
+if (typeof window !== 'undefined') window.addEventListener('pacto:stale', () => void import('../ui.svelte.ts').then((u) => u.toast(STALE_SAID, { ms: 60_000, act: ['Reload', () => location.reload()] })));
 export const resetPending = () => { save([]); last = 0; };
 // send: write(), answering only the operation's own result, for a caller that reads its outcome from pendingOf. A caller of
 // send says what the result says (a receipt, a toast, a done state), so a write that reads back nowhere and waits for nobody
