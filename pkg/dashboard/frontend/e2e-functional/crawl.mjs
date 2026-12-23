@@ -400,6 +400,32 @@ await Promise.all(Array.from({ length: P }, (_, k) => worker(jobs.filter((_, i) 
   }
   await ctx.close();
 }
+// ---- the demo states (R6-39, RC72) ----
+// every state the audit plan names opens from the one switch (?state=<name>, examples/demo/README.md) and draws a page a
+// person can use: a heading or a state notice with its action, never a white page, a raw code or the default story. The
+// first slice visits each on Home (stopped opens its decision page).
+const DEMO_STATES = ['empty', 'loading', 'error', 'large', 'long', 'restricted', 'stopped'];
+if (SH === 0 && !ONLY) {
+  const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } });
+  for (const st of DEMO_STATES) {
+    const p = await ctx.newPage(); const err = []; p.on('pageerror', (e) => err.push(e.message.slice(0, 100)));
+    const rec = { route: `state-${st}`, vp: 1440, key: `state:${st}`, kind: 'state' };
+    try {
+      await p.goto(`${BASE}${BASE.includes('?') ? '&' : '?'}state=${st}&delay=4000&n=${Math.random().toString(36).slice(2)}#/`, { timeout: 30000 });
+      await p.waitForFunction(() => !!document.querySelector('main h1, main h2, main .empty, main [role=alert], [data-waiting]'), null, { timeout: st === 'large' ? 180000 : 60000, polling: 200 });
+      const seen = await p.evaluate(() => ({ state: window.__pactoState || '', text: (document.querySelector('main') || document.body).innerText, alert: !!document.querySelector('[data-load-error] [data-load-error-act]'), empty: !!document.querySelector('main .empty'), hash: location.hash, waiting: !!document.querySelector('[data-waiting], main [aria-busy=true]') }));
+      const why = seen.state !== st ? `the page opened state "${seen.state}"` : err.length ? `a page error: ${err[0]}`
+        : st === 'error' && !seen.alert ? 'no "could not load" with Try again'
+        : st === 'empty' && !seen.empty ? 'no empty state'
+        : st === 'loading' && !seen.waiting ? 'no loading state'
+        : st === 'stopped' && !/decisions\/[^/]+\/pay-agent-promote-expired/.test(seen.hash) ? 'not the stopped decision'
+        : st !== 'error' && NOT_THERE.test(seen.text) ? 'a not-found or raw notice' : '';
+      if (why) rec.err = why;
+    } catch (e) { rec.err = e.message.slice(0, 120); }
+    results.push(rec); await p.close();
+  }
+  await ctx.close();
+}
 await b.close();
 
 // ---- compare with the baseline and judge ----
@@ -417,6 +443,7 @@ const mockOf = (rk, key) => {
 const realKeys = new Map(results.map((x) => [`${x.route}@${x.vp}|${x.key}`, x]));
 for (const x of results) {
   if (x.kind === 'route') { F(x, x.key === 'route:reset' ? 'the route loads at the first try' : x.key === 'route:console' ? 'no console error' : x.key === 'route:requestfailed' ? 'no failed request' : 'the route loads without a page error', x.err); continue; }
+  if (x.kind === 'state') { if (x.err) F(x, 'the demo state opens from its switch and draws a page a person can use', x.err); continue; }
   if (x.kind === 'lint') { F(x, 'copy a person can read (copy-lint.mjs ' + x.key.split('lint:').pop() + ')', x.err); continue; }
   if (x.kind === 'sibling') { F(x, 'every card has the controls most of its siblings have', x.err); continue; }
   if (x.end && x.end !== 'signed' && !x.end.startsWith('named: ')) F({ ...x, key: x.key + ' > end' }, 'the write reaches its signed end (Signed as, or the result it names)', x.end);

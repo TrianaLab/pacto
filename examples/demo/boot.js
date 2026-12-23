@@ -196,10 +196,28 @@
   if (cluster) { engineURL.searchParams.set("cluster", cluster); }
   var org = bootParam("org"); // large or flat: Delivery's organization profile
   if (org) { engineURL.searchParams.set("org", org); }
-  // ?fixture=long opens the long-names fixture: a generated fleet whose names reach the schema's 63 characters (the
-  // audit's long-names state, source_scale.go names), the same as ?scale=services:40,names:120.
-  var FIXTURES = { long: "services:40,names:120" };
-  var scale = bootParam("scale") || FIXTURES[bootParam("fixture")] || null; // the cardinality multiplier (source_scale.go)
+  // demoState (R6-39, RC72): the one switch that opens every state the audit plan names, ?state=<name> on any route:
+  // empty, loading, error, large, long (63-character names), restricted (view only) and stopped (a decision that stopped
+  // waiting). The older spellings land on the same state: ?empty=1, ?fail=1 and ?fixture=long. The page's
+  // data/bootParam.ts demoState reads it the same way (bootParam.test.ts keeps the two in step).
+  function demoState() {
+    var s = bootParam("state");
+    if (s === "fail") { return "error"; }
+    if (s) { return s; }
+    if (bootParam("empty") !== null) { return "empty"; }
+    if (bootParam("fail") !== null) { return "error"; }
+    if (bootParam("fixture") === "long") { return "long"; }
+    return "";
+  }
+  var DEMO_STATE = demoState();
+  window.__pactoState = DEMO_STATE;
+  // ?state=stopped opens the decision that stopped waiting (source_expired.go) when no page is asked for
+  var STOPPED_DECISION = "#/delivery/decisions/prod-eu/pay-agent-promote-expired";
+  if (DEMO_STATE === "stopped" && /^(#\/?)?(\?.*)?$/.test(window.location.hash)) { window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search + STOPPED_DECISION); }
+  // ?state=long opens the long-names fixture: a generated fleet whose names reach the schema's 63 characters (the
+  // audit's long-names state, source_scale.go names), the same as ?scale=services:40,names:120; ?state=large is ?scale=1000
+  var FIXTURES = { long: "services:40,names:120", large: "1000" };
+  var scale = bootParam("scale") || FIXTURES[DEMO_STATE] || null; // the cardinality multiplier (source_scale.go)
   if (scale) { engineURL.searchParams.set("scale", scale); }
   // the page's loading notice names the large fleet it waits for and offers the usual one (kit/Waiting.svelte)
   window.__pactoScale = scale || "";
@@ -218,7 +236,7 @@
   // that scale, on every scope: the engine only reads it at boot. A scale dropped from the address goes back to the
   // usual fleet the same way, so a plain address never keeps the large one (R4-12).
   window.addEventListener("hashchange", function () {
-    var now = bootParam("scale") || FIXTURES[bootParam("fixture")] || "";
+    var now = bootParam("scale") || FIXTURES[demoState()] || "";
     if (now !== window.__pactoScale) { window.location.reload(); }
   });
   // The story boots the engine before the agent's requests (engine.js, __pactoStoryStart); it starts over by design, so
@@ -298,7 +316,7 @@
           try { kept = window.localStorage.getItem("pacto.as"); } catch (e) { /* private mode: alice */ }
           // ?as= is the one global identity key (RC52): it picks a person only when it names one of PEOPLE above, so a
           // page's own ?as= (Argo CD's Read as, Settings' viewer view) never changes who the tab acts as.
-          var asked = bootParam("as");
+          var asked = bootParam("as") || (DEMO_STATE === "restricted" ? "val" : null);
           if (asked && !PERSON_IDS.includes(asked)) { window.__pactoAsIgnored = asked; asked = null; }
           var as = storyMode ? "alice" : asked || kept || "alice";
           // __pactoSetPersona(name, fresh) switches who the tab acts as and resolves to "" or the reason the engine
@@ -365,7 +383,7 @@
   // A narrower ?statepath= (a regular expression over the API path) plays the state on the reads it matches only.
   // ?state=empty answers every read as an organization with nothing in it yet: each list in the answer empty and each
   // count zero, so every route draws its empty state; who is looking, the session and the engine's health stay as they are.
-  var playState = bootParam("state");
+  var playState = ["empty", "loading", "error"].indexOf(DEMO_STATE) >= 0 ? DEMO_STATE : "";
   var statePath = new RegExp(bootParam("statepath") || (playState === "empty" ? "^/api/(?!me$|session|auth|capabilities|health)" : "^/api/"));
   function emptied(v) {
     if (Array.isArray(v)) { return []; }

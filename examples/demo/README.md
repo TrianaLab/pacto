@@ -148,16 +148,20 @@ for and offers Try again and the usual fleet.
 
 ## Audit states
 
-Each state an audit plays opens on any route from the address:
+Each state an audit plays opens on any route from one switch, `?state=<name>` (also after the hash, `#/?state=empty`):
 
 | State | Address |
 |---|---|
-| Large | `?scale=1000` |
-| Long names (63 characters) | `?fixture=long` |
+| Empty (an organization with nothing in it yet) | `?state=empty` |
 | Loading (every read held 15 s) | `?state=loading`, with `&delay=` in milliseconds |
 | Error (every read fails as a dropped connection) | `?state=error` |
+| Large | `?state=large` (the same as `?scale=1000`) |
+| Long names (63 characters) | `?state=long` |
+| View only | `?state=restricted` (the same as `?as=val`) |
+| A decision that stopped waiting | `?state=stopped` |
 | One read only | add `&statepath=` with a regular expression over the API path |
-| View only | `?as=val` |
+
+The older spellings `?empty=1`, `?fail=1` and `?fixture=long` open the same states.
 
 ## Explore the contracts on the CLI
 

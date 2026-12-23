@@ -50,7 +50,7 @@
   const again = () => { if (booting() || !retry) location.reload(); else { late = false; retry(); setTimeout(() => (late = true), LOAD_BOUND_MS); } };
 </script>
 
-<div class="waiting" {...rest}>
+<div class="waiting" data-waiting {...rest}>
   <p class="more" role="status"><span class="spin" aria-hidden="true">◌</span> {say}{#if load}{' '}<span class="more" data-waiting-load>({load})</span>{/if}{#if secs >= 2}{' '}<span class="more" aria-hidden="true" data-waiting-secs>{secs} s</span>{/if}</p>
   {#if late}
     <p class="callout warn" role="alert" data-waiting-late>This is taking longer than usual. Pacto is still waiting for {waitingFor()}{#if load}: {load}{/if}.
