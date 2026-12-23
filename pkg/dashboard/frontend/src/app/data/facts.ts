@@ -22,3 +22,18 @@ export function draftVsLive(kind: string, name: string, draftKind = kind): Draft
   const w = pending.find((p) => p.state === 'waits');
   return { pending, draft: readDraft(draftKind, name), waits: w ? pendingSaid(w) : pending[0] ? pendingSaid(pending[0]) : '' };
 }
+
+// ── drafts asked of someone (RC03) ── the server's one drafts store: a change a person asked to publish (Ask to publish)
+// or an agent planned, waiting for the people who publish its kind. Shared by every tab and person, unlike the write
+// path's registry, so the one who accepts it sees it too. null: Pacto could not read the drafts (unknown, never none).
+import { readDrafts } from './api/drafts.ts';
+import { cached } from './core.ts';
+import { PLATFORM } from '../../lib/session.svelte.ts';
+export type AskedDraft = { id: string; kind: string; name: string; said: string };
+const PLATFORM_KINDS = new Set(['offering', 'golden-path', 'ladder', 'environment', 'gate', 'producer', 'cluster', 'source', 'catalog', 'settings', 'adapter', 'interface']);
+export async function draftsAsked(kind: string, name = ''): Promise<AskedDraft[] | null> {
+  const l = await cached('drafts:pending', readDrafts).catch(() => null);
+  if (!l) return null;
+  return (l.drafts ?? []).filter((d) => d.kind === kind && (!name || d.name === name) && d.name)
+    .map((d) => ({ id: d.id, kind: d.kind, name: d.name ?? '', said: `${d.name}: waits for ${PLATFORM_KINDS.has(d.kind) ? `team ${PLATFORM}` : 'the owning team'} to accept it` }));
+}

@@ -13,8 +13,11 @@
   const noun = $derived(kind[0].toLowerCase() + kind.slice(1));
   // R5-01 (RC03): an object that only exists as a change on its way (a publish that waits for a person, or not read back
   // yet) is never "not found": the page says it is pending and who accepts it, from the one write path's registry
-  import { draftVsLive } from '../data/facts.ts';
-  const dv = $derived(name ? draftVsLive(noun.replace(/\s+/g, '-'), name) : null);
+  import { draftVsLive, draftsAsked } from '../data/facts.ts';
+  const k = $derived(noun.replace(/\s+/g, '-'));
+  let askedSaid = $state('');
+  $effect(() => { const n = name, kk = k; askedSaid = ''; if (n) void draftsAsked(kk, n).then((a) => { if (n === name) askedSaid = a?.[0]?.said ?? ''; }); });
+  const dv = $derived(name ? { waits: draftVsLive(k, name).waits || askedSaid } : null);
 </script>
 
 {#if dv?.waits}<Crumb parts={back[0] === 'Home' ? [[name]] : [back, [name]]} /><PageHeader title={name} stamp={false} ask={null} /><Empty title="{name} is not live yet" why="{dv.waits}." act={{ label: `Back to ${back[0]}`, href: back[1] }} data-pending-object={noun}><span class="tag">pending</span></Empty>

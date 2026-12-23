@@ -160,6 +160,15 @@ func readbackPublish(r readback) {
 	if !r.listed("offering", "queue", pub.Ref) {
 		r.t.Errorf("published %s: the block list does not show it", pub.Ref)
 	}
+	// R5-01 (RC03): the catalog, Offerings and the offering's page read the fleet, so a published offering shows there
+	// too (or, published as a draft, the fleet answers nothing yet and the dashboard lists it as pending)
+	if !pub.Draft {
+		var l struct{ Entities []struct{ Label string } }
+		getJSON(r.t, r.h, "/api/fleet/entities?kinds=offering&limit=500", &l)
+		if !slices.ContainsFunc(l.Entities, func(e struct{ Label string }) bool { return e.Label == "queue" }) {
+			r.t.Errorf("published %s: the fleet's offerings (Offerings, the catalog, its page) do not list it", pub.Ref)
+		}
+	}
 }
 
 // readbackPublishSet: each published step shows in the block list.
