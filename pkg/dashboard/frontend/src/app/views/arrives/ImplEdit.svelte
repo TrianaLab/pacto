@@ -28,6 +28,7 @@
   import { movesSaid } from '../../data/api/offerings.ts';
   import { untrack } from 'svelte';
   import CanonEdit from './CanonEdit.svelte';
+  import IfaceFields from './IfaceFields.svelte';
   import { adapterChoices, bindingEdit, bindingValues, platformFields, providedBy, scopeWords, choiceWord, confWords, type AdapterChoice, type Binding, type Implementation } from '../../data/api/canonical.ts';
   import { publishedSaid } from '../../kit/vocab.ts';
   import PlanFields from '../../kit/PlanFields.svelte';
@@ -204,3 +205,5 @@
   {#snippet accounts()}<button type="button" class="btn sm" data-accounts-edit="1" data-propose={prop ? '1' : undefined} disabled={!!blocked} title={blocked || undefined} onclick={openAccounts}>Change allowed cloud accounts</button>{/snippet}
   {#snippet foot()}{#if blocked}<span class="more" data-blocked>{blocked}</span> {/if}{#if prop}<span class="more" data-propose-why>{prop.why}</span> {/if}<CanonEdit kind="interface" name={impl.interface.name} />{/snippet}
 </Impl>
+<!-- audit r3 W22 (RC26): the interface level has its own editable view, in place, under the drawing it focuses -->
+{#if lv === 3 && impl.interface.read}<IfaceFields name={impl.interface.name} {owner} {asks} />{/if}

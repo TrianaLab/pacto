@@ -12,7 +12,7 @@ const named = (page: Page, n: string) => room(page).locator(`.iso-n:is([data-nam
 const ready = async (page: Page) => { await expect(named(page, SVC)).toBeVisible({ timeout: 30_000 }); };
 const pal = async (page: Page, offering: string) => { await view(page).locator('[data-cb-pq]').fill(offering); await view(page).locator(`[data-cb-pal="off:${offering}"]`).click(); await view(page).locator('[data-cb-pq]').fill(''); };
 // the editors of each level, the ones Offerings > Build reaches on the offering's How it is built
-const EDITOR: Record<number, string> = { 3: '[data-lv-part="3"] [data-canon="interface"]', 4: '[data-lv-part="4"] [data-bind-edit]', 5: '[data-lv-part="5"] [data-accounts-edit]' };
+const EDITOR: Record<number, string> = { 3: '[data-iface-fields] [data-iff="name"]', 4: '[data-lv-part="4"] [data-bind-edit]', 5: '[data-lv-part="5"] [data-accounts-edit]' };
 
 test.describe('UC-SERVICE-BUILD', () => {
   test.skip(LIVE, 'the builder journeys draw into the browser demo\'s tab');
