@@ -1,0 +1,3 @@
+# The installation's budget and the claims it already holds (none).
+budget: {monthly: 0, currency: USD, mode: warn}
+claims: []

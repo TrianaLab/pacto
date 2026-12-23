@@ -19,17 +19,21 @@ type Claim struct {
 // AllowanceUse is one provider allowance and how much of it the claims draw
 // per month, the planned claim included.
 type AllowanceUse struct {
-	Provider, Metric, Source, Checked string
-	Limit, Used                       float64
+	Provider string  `json:"provider"`
+	Metric   string  `json:"metric"`
+	Source   string  `json:"source"`
+	Checked  string  `json:"checked"`
+	Limit    float64 `json:"limit"`
+	Used     float64 `json:"used"`
 }
 
 // Estimate is what an installation's claims cost per month: the known part
 // in Currency, every claim whose cost is unknown, and each allowance's share.
 type Estimate struct {
-	Monthly    float64  // known part, in Currency
-	Currency   string   // the budget's currency
-	Unknown    []string // "<adapter>/<class>: <why>" for every claim whose cost is unknown
-	Allowances []AllowanceUse
+	Monthly    float64        `json:"monthly"`              // known part, in Currency
+	Currency   string         `json:"currency"`             // the budget's currency
+	Unknown    []string       `json:"unknown,omitempty"`    // "<adapter>/<class>: <why>" for every claim whose cost is unknown
+	Allowances []AllowanceUse `json:"allowances,omitempty"` // each allowance's share
 }
 
 // EstimateClaims totals claims in currency as of today. An unknown cost is a

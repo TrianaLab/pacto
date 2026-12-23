@@ -1,0 +1,93 @@
+package block
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/trianalab/pacto/v5/pkg/refusal"
+)
+
+func ceiling(v float64, mode string) Budget { return Budget{Monthly: &v, Currency: "USD", Mode: mode} }
+
+var overEstimate = Estimate{Monthly: 8, Currency: "USD"}
+
+var pastAllowance = Estimate{Currency: "USD", Allowances: []AllowanceUse{{Provider: "upstash", Metric: "commands", Limit: 500000, Used: 600000}}}
+
+func TestAgentOverBudgetIsRefused(t *testing.T) {
+	for _, mode := range []string{BudgetWarn, BudgetRefuse} {
+		rs := budgetRefusals(overEstimate, ceiling(0, mode), true)
+		if len(rs) != 1 || rs[0].Code != refusal.BudgetExceeded || confirmable(rs[0].Code, ceiling(0, mode), true) {
+			t.Fatalf("%s: %v", mode, codesOf(rs))
+		}
+	}
+}
+
+func TestPersonOverBudgetUnderWarnIsHeldForConfirm(t *testing.T) {
+	b := ceiling(0, BudgetWarn)
+	rs := budgetRefusals(overEstimate, b, false)
+	if len(rs) != 1 || rs[0].Code != refusal.BudgetExceeded || !confirmable(rs[0].Code, b, false) {
+		t.Fatalf("%v", codesOf(rs))
+	}
+}
+
+func TestPersonOverBudgetUnderRefuseIsRefused(t *testing.T) {
+	b := ceiling(0, BudgetRefuse)
+	rs := budgetRefusals(overEstimate, b, false)
+	if len(rs) != 1 || rs[0].Code != refusal.BudgetExceeded || confirmable(rs[0].Code, b, false) {
+		t.Fatalf("%v", codesOf(rs))
+	}
+}
+
+func TestNoCeilingNeverRefuses(t *testing.T) {
+	unknown := Estimate{Monthly: 1e6, Currency: "USD", Unknown: []string{"neon/small: the adapter declares no cost"}, Allowances: pastAllowance.Allowances}
+	for _, agent := range []bool{true, false} {
+		if rs := budgetRefusals(unknown, Budget{}, agent); len(rs) != 0 {
+			t.Fatalf("agent %v: %v", agent, codesOf(rs))
+		}
+	}
+	if within := budgetRefusals(Estimate{Monthly: 3, Currency: "USD"}, ceiling(5, BudgetRefuse), true); len(within) != 0 {
+		t.Fatalf("within the ceiling: %v", codesOf(within))
+	}
+}
+
+func TestLeavingAllowanceWarnsAPerson(t *testing.T) {
+	for _, mode := range []string{BudgetWarn, BudgetRefuse} {
+		b := ceiling(0, mode)
+		rs := budgetRefusals(pastAllowance, b, false)
+		if len(rs) != 1 || rs[0].Code != refusal.AllowanceExceeded || !confirmable(rs[0].Code, b, false) {
+			t.Fatalf("%s: %v", mode, codesOf(rs))
+		}
+		if !strings.Contains(rs[0].Message, "upstash commands: 600000 of 500000") {
+			t.Fatalf("%s", rs[0].Message)
+		}
+	}
+}
+
+func TestLeavingAllowanceRefusesAnAgent(t *testing.T) {
+	b := ceiling(0, BudgetWarn)
+	rs := budgetRefusals(pastAllowance, b, true)
+	if len(rs) != 1 || rs[0].Code != refusal.AllowanceExceeded || confirmable(rs[0].Code, b, true) {
+		t.Fatalf("%v", codesOf(rs))
+	}
+}
+
+func TestMessageCarriesTheEstimate(t *testing.T) {
+	e := Estimate{Monthly: 8, Currency: "USD", Unknown: []string{"neon/small: the adapter declares no cost", "r2/default: priced in EUR, the budget is in USD"}}
+	rs := budgetRefusals(e, ceiling(5, BudgetWarn), false)
+	want := "8 USD a month, ceiling 5; unknown: neon/small: the adapter declares no cost, r2/default: priced in EUR, the budget is in USD"
+	if len(rs) != 1 || !strings.Contains(rs[0].Message, want) {
+		t.Fatalf("%+v", rs)
+	}
+	if got := budgetRefusals(Estimate{Monthly: 8.5, Currency: "USD"}, ceiling(0, BudgetWarn), true)[0].Message; !strings.Contains(got, "8.5 USD a month, ceiling 0; unknown: none") {
+		t.Fatalf("%s", got)
+	}
+}
+
+// TestAgentFromContext: a context marks its caller an agent only when
+// WithAgent says so.
+func TestAgentFromContext(t *testing.T) {
+	if agentOf(context.Background()) || !agentOf(WithAgent(context.Background())) {
+		t.Fatal("agentOf")
+	}
+}

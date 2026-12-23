@@ -266,6 +266,8 @@ ErrorBudgetLow
 ErrorBudgetUnknown
 ForeignWriter
 GateRemoved
+BudgetExceeded
+AllowanceExceeded
 NotForThisCluster
 RequestExpired
 AmbiguousStage

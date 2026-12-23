@@ -1,0 +1,4 @@
+classes: {small: pg-small}
+cost:
+  classes:
+    small: {monthly: 8, currency: USD}
