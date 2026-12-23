@@ -78,8 +78,10 @@ export const REDIRECTS: [RegExp, string][] = [
   [/^\/connect\/?$/, '/settings/agents'], [/^\/services\/([^/]+)\/versions\/(.+)/, '/services/$1/v/$2'],
   // Build's old editors (#600 M16 phase 9): the environments page and the delivery environments are Path to production
   [/^\/(build|delivery)\/environments\/?$/, '/build/path'],
-  // V34: Delivery's old Stages and autonomy tabs drew Now with no word; each Stage and who approves live on the platform's path
-  [/^\/delivery\/(stages|autonomy)\/?$/, '/build/path'],
+  // V34: Delivery's old Stages tab drew Now with no word; each Stage lives on the platform's path. R6-09 (RC52): the old
+  // autonomy tab answered who approves each Stage, which Delivery's map answers (each version's panel: Promotes
+  // automatically up to, and who is asked past it), never Path to production, which says nothing about who approves
+  [/^\/delivery\/stages\/?$/, '/build/path'], [/^\/delivery\/autonomy\/?$/, '/delivery'],
   // Build has three doors (maintainer, 2026-12-17): Offer something and Golden paths are The catalog, their query kept
   [/^\/build\/offer\/?$/, '/build/catalog'], [/^\/build\/golden-paths\/?$/, '/build/catalog?open=golden'],
   // the request wizard is the two Request screens (#600 M16 phase 10); one with no offering picks it on Offerings

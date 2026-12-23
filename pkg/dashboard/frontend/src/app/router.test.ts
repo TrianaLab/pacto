@@ -231,7 +231,7 @@ describe('guardLeave', () => {
 import { it as itR, expect as exR } from 'vitest';
 itR('V34: Delivery\'s old Stages and autonomy tabs redirect to the platform path', () => {
   exR(route('#/delivery/stages')).toEqual({ kind: 'redirect', to: '#/build/path' });
-  exR(route('#/delivery/autonomy')).toEqual({ kind: 'redirect', to: '#/build/path' });
+  exR(route('#/delivery/autonomy')).toEqual({ kind: 'redirect', to: '#/delivery' });
 });
 
 // audit r3 W33 (RC25) detector: one builder layout. The builder folds the sidebar by one rule from every door alike
@@ -253,7 +253,7 @@ describe('the sidebar keeps the shell state', () => {
 import { movedTo } from './router.ts';
 describe('movedTo', () => {
   it('names where an old address went', () => {
-    expect(movedTo('#/delivery/autonomy')).toBe('#/build/path');
+    expect(movedTo('#/delivery/autonomy')).toBe('#/delivery');
     expect(movedTo('#/externals')).toBe('#/?fold=externals');
     expect(movedTo('#/services/x')).toBeNull();
   });

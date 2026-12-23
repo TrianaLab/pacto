@@ -55,3 +55,25 @@ export function consumeParam(name: string) {
   const h = without(location.hash, [name]);
   if (h !== location.hash) history.replaceState(history.state, '', location.pathname + location.search + h);
 }
+
+// R6-09 (RC52): the objects an address names, declared per route, each checked before its page reads or draws: a name the
+// fleet does not hold is the one NotFound (kit/NotFound.svelte through RenderView), never a default record drawn for it
+// (#/offerings/requests/nope.postgresql drew "postgresql for nope" at Requested). A route not listed here names its object
+// through its page's own check (Page.missing); notfound.test.ts walks both.
+export type Named = { kind: 'service'; name: string; noun: string; back: [string, string] };
+export const NAMED: [RegExp, (m: RegExpMatchArray) => Named | null][] = [
+  // a request's result: <service>.<offering>, the service before the last dot
+  [/^\/offerings\/requests\/([^/]+)\/?$/, (m) => { const id = decodeURIComponent(m[1]), i = id.lastIndexOf('.'); return i > 0 ? { kind: 'service', name: id.slice(0, i), noun: 'Service', back: ['Your requests', '#/offerings/requests'] } : null; }],
+];
+// q: the address's query. A request result the builder opened right after its write (ref= the reference it wrote, draft=
+// it waits as a draft) names a service the fleet may not index yet, so its own read answers, never the name index
+export const namedBy = (path: string, q = new URLSearchParams()): Named | null => { if (q.get('ref') || q.get('draft')) return null; for (const [re, f] of NAMED) { const m = path.match(re); if (m) return f(m); } return null; };
+// exists: the fleet's name index answers whether a name is an object of that kind (one match, or several to choose from)
+export type Exists = (kind: Named['kind'], name: string) => Promise<boolean>;
+// (a read that fails is no answer: the page reads and says why it could not, never "not found")
+export const fleetExists: Exists = async (kind, name) => { const { resolve } = await import('./api/entity.ts'); return resolve(kind, name).then((r) => !!r, () => true); };
+// missingNamed: what RenderView draws instead of the page when the address names an object the fleet does not hold
+export async function missingNamed(path: string, q = new URLSearchParams(), exists: Exists = fleetExists): Promise<{ kind: string; name: string; back: [string, string] } | null> {
+  const n = namedBy(path, q);
+  return n && !(await exists(n.kind, n.name)) ? { kind: n.noun, name: n.name, back: n.back } : null;
+}
