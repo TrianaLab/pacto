@@ -586,3 +586,49 @@ func TestRefusedPlanCarriesNoIntent(t *testing.T) {
 		t.Fatalf("published a refused plan: %v", err)
 	}
 }
+
+// TestTouchedKeepsWhatThePublishedHeadDidNotClear (unified audit V21): a
+// person note for a parameter the published head declares the same way is
+// dropped; a parameter declared otherwise, or a head that does not read,
+// keeps it.
+func TestTouchedKeepsWhatThePublishedHeadDidNotClear(t *testing.T) {
+	head := privilegedBlock(t, `{"type":"string","x-pacto-tier":"tunable","enum":["app","reader"]}`)
+	p := Plan{Kind: KindOffering, Name: "pg", Change: Change{Kind: KindOffering, Name: "pg", Registry: "reg.io/acme"}}
+	spec := bindingSpec(nil)
+	notesOf := func(b Block) []Note {
+		_, person := checkBindings(t.Context(), NewKernel(Options{}), spec, b)
+		if len(person) == 0 {
+			t.Fatal("no person note to judge")
+		}
+		return person
+	}
+	same := notesOf(head)
+	if got := NewKernel(Options{Registry: (&fakeRegistry{}).add(head)}).touched(t.Context(), spec, p, head, same); len(got) != 0 {
+		t.Fatalf("cleared by the head: %+v", got)
+	}
+	other := privilegedBlock(t, `{"type":"string","x-pacto-tier":"tunable","enum":["app","admin"]}`)
+	if got := NewKernel(Options{Registry: (&fakeRegistry{}).add(head)}).touched(t.Context(), spec, p, other, notesOf(other)); len(got) == 0 {
+		t.Fatal("a parameter declared otherwise lost its note")
+	}
+	if got := NewKernel(Options{Registry: (&fakeRegistry{err: errors.New("down")}).add(head)}).touched(t.Context(), spec, p, head, same); len(got) != len(same) {
+		t.Fatalf("a head that does not read: %+v", got)
+	}
+	if got := NewKernel(Options{Registry: &fakeRegistry{headErr: errors.New("down")}}).touched(t.Context(), spec, p, head, same); len(got) != len(same) {
+		t.Fatalf("a head unread: %+v", got)
+	}
+}
+
+// TestUnpinnedNext (unified audit V20): a kind/name reference reads its
+// newest by kind/name or lists its name; a registry path lists its name
+// under that registry.
+func TestUnpinnedNext(t *testing.T) {
+	cli, mcp := UnpinnedNext(ParseRef("offering/postgresql"))
+	if !strings.HasPrefix(cli, "pacto block get offering/postgresql --registry "+refusal.RegistryPlaceholder+", which reads the newest, or pacto block list --q postgresql") ||
+		!strings.HasPrefix(mcp, `pacto_block_get {"ref":"offering/postgresql"}, which reads the newest, or pacto_block_list {"q":"postgresql"}`) {
+		t.Fatalf("%s | %s", cli, mcp)
+	}
+	cli, mcp = UnpinnedNext(ParseRef("oci://reg.io/acme/postgresql"))
+	if cli != "pacto block list --q postgresql --registry reg.io/acme (every row pinned to its digest)" || mcp != `pacto_block_list {"q":"postgresql"}` {
+		t.Fatalf("%s | %s", cli, mcp)
+	}
+}

@@ -413,3 +413,21 @@ func checkEveryKindReads(t *testing.T, registry string) {
 		}
 	}
 }
+
+// TestSeedPlatformAndTrustNeedTheirInputs: no installation key, no registry
+// to declare into, or a public key that does not read seeds nothing.
+func TestSeedPlatformAndTrustNeedTheirInputs(t *testing.T) {
+	dir := t.TempDir()
+	if err := seedPlatform(t.Context(), "127.0.0.1:1/acme", dir+"/missing.key"); err == nil {
+		t.Fatal("declared with no key")
+	}
+	if err := writeKey(dir+"/install.key", dir+"/install.pub"); err != nil {
+		t.Fatal(err)
+	}
+	if err := seedPlatform(t.Context(), "127.0.0.1:1/acme", dir+"/install.key"); err == nil || !strings.Contains(err.Error(), "declaring ") {
+		t.Fatalf("declared into no registry: %v", err)
+	}
+	if err := writeBlocksTrust(dir+"/trust.yaml", dir+"/missing.pub", dir+"/install.pub"); err == nil {
+		t.Fatal("trusted a missing key")
+	}
+}

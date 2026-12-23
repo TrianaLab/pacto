@@ -111,10 +111,12 @@ test.describe('cold test round 7', () => {
 
   test('[UC-SERVICE] edge: r7 B2 a chunk a redeploy replaced reloads once, then says Pacto was updated, never the raw text', async ({ page }) => {
     test.info().annotations.push({ type: 'allow-console', description: 'net::ERR_FAILED' }); // the chunk this test removes
+    test.info().annotations.push({ type: 'allow-console', description: '404' }); // a redeploy answers 404 for the old chunk
     test.info().annotations.push({ type: 'allow-lint', description: 'not-on-dashboard' }); // the page says it could not load, on purpose
     await open(page, '#/');
     // every chunk of the service page is gone, as after a redeploy: the page reloads once, then says it was updated
-    await page.route(/\/assets\/entity-[^/]+\.js$/, (r) => r.abort());
+    // V33: a redeploy answers 404 for the old chunk (an aborted request is a dropped connection, said as such)
+    await page.route(/\/assets\/entity-[^/]+\.js$/, (r) => r.fulfill({ status: 404, body: 'gone' }));
     const loads: string[] = [];
     page.on('load', () => loads.push(page.url()));
     await page.evaluate(() => { location.hash = '#/services/payments-webhooks'; });

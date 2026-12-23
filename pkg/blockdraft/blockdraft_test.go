@@ -146,3 +146,21 @@ func TestAcceptCommand(t *testing.T) {
 		t.Fatal("no flags")
 	}
 }
+
+// TestAcceptCommandOf: a preview's draft names every draft of its preview,
+// itself included when all lacks it; a publish draft names itself alone.
+func TestAcceptCommandOf(t *testing.T) {
+	all := []Draft{{ID: "a", Preview: "p"}, {ID: "b"}, {ID: "c", Preview: "p"}, {ID: "d", Preview: "q"}}
+	for _, tc := range []struct {
+		d    Draft
+		want string
+	}{
+		{Draft{ID: "b"}, "pacto block publish --pending b --registry r"},
+		{all[0], "pacto block preview --pending a --pending c --registry r"},
+		{Draft{ID: "e", Preview: "p"}, "pacto block preview --pending a --pending c --pending e --registry r"},
+	} {
+		if got := AcceptCommandOf("r", tc.d, all); got != tc.want {
+			t.Errorf("AcceptCommandOf(%s) = %q, want %q", tc.d.ID, got, tc.want)
+		}
+	}
+}

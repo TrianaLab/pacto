@@ -140,6 +140,8 @@ test.describe('CRUD: interfaces and adapters', () => {
   for (const [kind, hash] of [['interface', '#/build/offer/postgresql?tab=built'], ['adapter', '#/build/offer/postgresql?tab=built']] as const) {
     test(`[UC-INTERFACES] happy: Edit on an ${kind} plans its next version with the new summary`, async ({ page }) => {
       await open(page, hash, { as: 'pat' });
+      // R18-17: an adapter's owner and lifecycle sit in its row's detail
+      if (kind === 'adapter') await view(page).locator('[data-impl-adapters] details > summary').first().click();
       await view(page).locator(`[data-owedit^="${kind}:"]`).first().click();
       const d = dlg(page);
       await expect(d).toContainText('Change owner');
@@ -151,6 +153,7 @@ test.describe('CRUD: interfaces and adapters', () => {
     });
     test(`[UC-INTERFACES] edge: Delete on an ${kind} names what uses it before anything publishes`, async ({ page }) => {
       await open(page, hash, { as: 'pat' });
+      if (kind === 'adapter') await view(page).locator('[data-impl-adapters] details > summary').first().click();
       await view(page).locator(`[data-canon="${kind}"] button[aria-label^="More actions"]`).first().click();
       // the menu holds the lifecycle ends and the way to the audit trail
       await expect(page.locator(`[data-del^="retire-${kind}:"]:visible`), `Retire ${kind} is in the menu`).toHaveCount(1);

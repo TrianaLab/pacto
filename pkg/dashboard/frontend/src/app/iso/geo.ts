@@ -30,7 +30,9 @@ const keepScale = (w: number, h: number, cur: readonly number[], v: readonly num
 // and moves. null: frame v whole.
 export const grown = (w: number, h: number, cur: readonly number[], v: readonly number[]) => {
   const f = Math.min(EDIT_MIN, scaleIn(w, h, cur));
-  return scaleIn(w, h, v) < f ? keepScale(w, h, cur, v, f) : null;
+  // RC39: a drawing that still fits whole at FIT_MIN is shown whole (null: the caller frames it), never kept cut at the edge
+  const sv = scaleIn(w, h, v);
+  return sv < f && sv * 0.92 < FIT_MIN ? keepScale(w, h, cur, v, f) : null;
 };
 // cold test 14 M2, the edit camera after each draft change: the whole drawing inside the stage, centred. The scale stays
 // where it was (cur, px per unit) while the drawing fits at it, so a publish never shrinks or blows up the drawing; else
@@ -41,7 +43,8 @@ export const grown = (w: number, h: number, cur: readonly number[], v: readonly 
 // (with the same 8% margin as every fit, so the stage's controls on top never cover a label)
 export const FIT_MIN = 0.75;
 export function editCamera(w: number, h: number, v: readonly number[], cur = 0): number[] {
-  const fit0 = scaleIn(w, h, v), keep = cur > 0 && cur <= fit0, f0 = keep ? cur : Math.max(Math.min(1.1, fit0 * 0.92), Math.min(EDIT_MIN, fit0));
+  // the scale kept only while the drawing fits at it with the fit's margin, so a plate at the edge never stands cut off
+  const fit0 = scaleIn(w, h, v), keep = cur > 0 && cur <= fit0 * 0.92, f0 = keep ? cur : Math.max(Math.min(1.1, fit0 * 0.92), Math.min(EDIT_MIN, fit0));
   const f = !keep && f0 < EDIT_MIN && fit0 * 0.92 >= FIT_MIN ? fit0 * 0.92 : f0;
   const floor = !keep && f < EDIT_MIN && fit0 * 0.92 < FIT_MIN ? grown(w, h, [v[0], v[1], w / EDIT_MIN, h / EDIT_MIN], v) : null;
   return floor ?? [v[0] + v[2] / 2 - w / f / 2, v[1] + v[3] / 2 - h / f / 2, w / f, h / f];

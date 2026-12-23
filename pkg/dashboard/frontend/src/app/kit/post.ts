@@ -237,6 +237,8 @@ export function focusField(find: () => HTMLElement | null | undefined, max = 30)
       for (let d = el.closest('details'); d; d = d.parentElement?.closest('details') ?? null) d.open = true;
       const t = el.matches('.dd-native') ? el.nextElementSibling?.querySelector<HTMLElement>('.dd-btn') ?? el : el;
       t.scrollIntoView?.({ block: 'center' }); t.focus();
+      // a select the dropdown enhancer draws over only after this (.dd-native, its combobox beside it) hands the focus on
+      if (t === el && el.tagName === 'SELECT') for (let k = 1; k <= 10; k++) setTimeout(() => { const b = el.matches('.dd-native') ? el.nextElementSibling?.querySelector<HTMLElement>('.dd-btn') : null; if (b && (document.activeElement === el || document.activeElement === document.body)) b.focus(); }, k * 100);
       done(t);
     };
     go();

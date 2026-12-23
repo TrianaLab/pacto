@@ -82,7 +82,11 @@ export function siblingGaps() {
   const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const out = [];
   for (const p of new Set([...root.querySelectorAll('article, .card, .tile')].map((a) => a.parentElement))) {
-    const cards = [...p.children].filter((c) => card(c) && vis(c));
+    // repeated cards are alike: the same element and classes (the builder's palette, drawing and details are three panels,
+    // not three cards of one list)
+    const all = [...p.children].filter((c) => card(c) && vis(c)), kind = (c) => c.tagName + ' ' + (cls(c).trim().split(/\s+/)[0] || '');
+    const top = all.length ? [...Map.groupBy(all, kind).values()].sort((a, b) => b.length - a.length)[0] : [];
+    const cards = top;
     if (cards.length < 3) continue;
     const name = (c) => (c.querySelector('h2, h3, h4, strong')?.textContent || '').trim().replace(/\s+/g, ' ');
     const keys = cards.map((c) => {

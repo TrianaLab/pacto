@@ -43,9 +43,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
-      # tests/ciselect: what this change affects. `all` is true on push, the
+      # tests/ciselect: what this change affects. `all` is true on the
       # schedule, dispatch, the Version PR and a change to this workflow, the
-      # module files, the selection map or the shared helpers.
+      # module files, the selection map or the shared helpers. A push to main
+      # runs only the engine shards, for the coverage upload: the merge queue
+      # already ran every gate on that commit, and the schedule runs everything
+      # nightly. A pull request runs a sample of the heavy suites (kind groups,
+      # dashboard-e2e and dashboard-functional shards); the merge queue runs
+      # the whole selection, so every shard gates every merge.
       all: ${{ steps.select.outputs.all }}
       go_root: ${{ steps.select.outputs.go_root }}
       go_k8s: ${{ steps.select.outputs.go_k8s }}
@@ -55,6 +60,8 @@ jobs:
       vitest_related: ${{ steps.select.outputs.vitest_related }}
       dashboard_e2e: ${{ steps.select.outputs.dashboard_e2e }}
       dashboard_journeys: ${{ steps.select.outputs.dashboard_journeys }}
+      functional: ${{ steps.select.outputs.functional }}
+      paths: ${{ steps.select.outputs.paths }}
       # Whether this run tests the changesets Version PR, decided once here for
       # pull_request and merge_group alike (a merge_group run has no head_ref).
       # Every Version PR guard below reads it, so none reads head_ref.
@@ -96,10 +103,11 @@ jobs:
             : > "$RUNNER_TEMP/changed"
           fi
           go run ./tests/ciselect < "$RUNNER_TEMP/changed"
-      # Skipped on a targeted dispatch: empty outputs skip every filtered leg.
+      # Skipped on a targeted dispatch and on a push to main: empty outputs skip
+      # every filtered leg.
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
-        if: inputs.scenarios == ''
+        if: inputs.scenarios == '' && github.event_name != 'push'
         with:
           filters: |
             engine:
@@ -546,7 +554,7 @@ jobs:
     needs: changes
     if: (needs.changes.outputs.dashboard == 'true' || needs.changes.outputs.all == 'true') && needs.changes.outputs.dashboard_e2e != '[]'
     runs-on: ubuntu-latest
-    timeout-minutes: 100 # the x1000 stress shard boots the story grown to 5000 services; 10 more for the Playwright system libraries
+    timeout-minutes: 105 # the x1000 stress shard boots the story grown to 5000 services; 15 more for the Playwright system libraries at worst
     strategy:
       fail-fast: false
       matrix:
@@ -563,37 +571,17 @@ jobs:
           node-version: '22'
           cache: 'npm'
           cache-dependency-path: pkg/dashboard/frontend/package-lock.json
-      # The .debs install-deps downloads, kept between runs so a slow mirror
-      # costs one run, not every run. Keyed on the lockfile that pins
-      # Playwright, so a Playwright bump fetches its own library set.
-      - name: Restore the Playwright system library packages
-        if: matrix.leg != 'layout'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/apt-archives
-          key: playwright-apt-${{ runner.os }}-${{ hashFiles('pkg/dashboard/frontend/package-lock.json') }}
-      # WebKit's system libraries (about 190 MB from the Ubuntu mirror) on their
-      # own 10-minute bound with retries: a stalled mirror fails here instead
-      # of eating the browser acceptance's 35. test-browser's
-      # --with-deps then finds them installed.
+      # WebKit's and Chromium's system libraries (about 190 MB from the Ubuntu
+      # mirror), from a cache of their .debs with a bounded, mirror-falling-back
+      # download on a miss (.github/actions/playwright-deps): a stalled mirror
+      # fails here, at worst in 3 tries of 4.5 minutes, instead of eating the
+      # browser acceptance's 80. test-browser installs the browsers only.
       - name: Playwright system libraries
         if: matrix.leg != 'layout'
-        timeout-minutes: 10
-        run: |
-          # apt downloads into, and keeps, the cached directory.
-          mkdir -p "$HOME/apt-archives/partial"
-          printf 'Dir::Cache::Archives "%s";\nBinary::apt::APT::Keep-Downloaded-Packages "true";\n' "$HOME/apt-archives" |
-            sudo tee /etc/apt/apt.conf.d/99playwright-apt-cache >/dev/null
-          cd pkg/dashboard/frontend && npm ci --ignore-scripts
-          # No per-try timeout: killing npx leaves its apt-get holding the dpkg
-          # lock. A failed try waits for any apt-get to finish before the next.
-          for try in 1 2 3; do
-            # apt writes the packages as root; the cache saves them as the runner.
-            npx playwright install-deps chromium webkit && { sudo chown -R "$(id -u):$(id -g)" "$HOME/apt-archives"; exit 0; }
-            echo "attempt $try failed; retrying"
-            while pgrep -x apt-get >/dev/null || pgrep -x dpkg >/dev/null; do sleep 5; done
-          done
-          exit 1
+        timeout-minutes: 15
+        uses: ./.github/actions/playwright-deps
+        with:
+          browsers: chromium webkit
       - name: Deterministic browser acceptance over the built WASM demo
         timeout-minutes: 80
         env:
@@ -668,151 +656,28 @@ jobs:
 
   # The end-to-end checks of every dashboard feature (#600): the use-case coverage gate, the control-effect crawler
   # (every control of every mapped and extra route at 1440 and 390, with its copy, layout, console and link checks,
-  # compared with controls-baseline.json) on 96 shards, each a slice of the routes and widths, about two route widths each
-  # (on 48 shards of two routes, the heaviest routes ran past the 35 minutes), the journey
-  # specs (a happy and an edge path per use case, and the CLI/MCP parity journeys) on 12 with two workers each (on 2, both ran past the 35 minutes; three workers to a runner slowed the engine's boot past a test's 90 s), and the detector suite
+  # compared with controls-baseline.json) on 48 shards, each every 48th route width, so one heavy route's two widths land
+  # on two shards (on 48 shards of whole routes, the heaviest routes ran past the 35 minutes), the journey
+  # specs (a happy and an edge path per use case, and the CLI/MCP parity journeys) on 6 with two workers each (on 2, both ran past the 35 minutes; three workers to a runner slowed the engine's boot past a test's 90 s), and the detector suite
   # (e2e-functional/run.sh: the route landmarks, the domain model, the vqa matrix in its FAST tier of 390 and 1440, axe,
   # the taint and CSP jobs; the full widths and the collapsed-sidebar pass run in layout-full.yml) on 16, one job at a time
   # (on 8 with two jobs at a time, reads on a two-core runner outlasted the jobs' waits). The journeys run the use cases the change can alter
   # (tests/ciselect from e2e-functional/use-cases.yaml: dashboard_journeys, a --grep over their titles; empty runs
-  # every journey). path-graph (unified audit plan, amendment 2026-12-18) takes every edge of every flow in 192 parts of its
-  # own (leg paths: each heavy pair of two builder or Path to production seeds alone in a part, the light pairs spread by
-  # seed count over the rest, walked whole on two pages, the same edges on every run), each under its 65-minute deadline
-  # (on 96 parts with six heavy seeds, the merged builder's parts ran out of time at 52). The `required` aggregate needs it.
+  # every journey). The matrix comes from tests/ciselect (functionalLegs): every shard in the merge queue and the
+  # nightly run, a sample on a pull request. path-graph (unified audit plan, amendment 2026-12-18) takes every edge of every
+  # flow in parts of its own (job dashboard-functional-paths, its matrix from tests/ciselect paths too). The `required`
+  # aggregate needs it.
   dashboard-functional:
     needs: changes
-    if: needs.changes.outputs.dashboard == 'true'
+    if: needs.changes.outputs.functional != '[]' && needs.changes.outputs.functional != ''
     runs-on: ubuntu-latest
     timeout-minutes: ${{ matrix.leg == 'detectors' && 75 || matrix.leg == 'paths' && 85 || 45 }}
     strategy:
       fail-fast: false
+      # Leaves the rest of the Free plan's 20 concurrent jobs to the other legs.
+      max-parallel: 12
       matrix:
-        include:
-          - { leg: gate, shard: 1, of: 1 }
-          - { leg: crawl, shard: 1, of: 96 }
-          - { leg: crawl, shard: 2, of: 96 }
-          - { leg: crawl, shard: 3, of: 96 }
-          - { leg: crawl, shard: 4, of: 96 }
-          - { leg: crawl, shard: 5, of: 96 }
-          - { leg: crawl, shard: 6, of: 96 }
-          - { leg: crawl, shard: 7, of: 96 }
-          - { leg: crawl, shard: 8, of: 96 }
-          - { leg: crawl, shard: 9, of: 96 }
-          - { leg: crawl, shard: 10, of: 96 }
-          - { leg: crawl, shard: 11, of: 96 }
-          - { leg: crawl, shard: 12, of: 96 }
-          - { leg: crawl, shard: 13, of: 96 }
-          - { leg: crawl, shard: 14, of: 96 }
-          - { leg: crawl, shard: 15, of: 96 }
-          - { leg: crawl, shard: 16, of: 96 }
-          - { leg: crawl, shard: 17, of: 96 }
-          - { leg: crawl, shard: 18, of: 96 }
-          - { leg: crawl, shard: 19, of: 96 }
-          - { leg: crawl, shard: 20, of: 96 }
-          - { leg: crawl, shard: 21, of: 96 }
-          - { leg: crawl, shard: 22, of: 96 }
-          - { leg: crawl, shard: 23, of: 96 }
-          - { leg: crawl, shard: 24, of: 96 }
-          - { leg: crawl, shard: 25, of: 96 }
-          - { leg: crawl, shard: 26, of: 96 }
-          - { leg: crawl, shard: 27, of: 96 }
-          - { leg: crawl, shard: 28, of: 96 }
-          - { leg: crawl, shard: 29, of: 96 }
-          - { leg: crawl, shard: 30, of: 96 }
-          - { leg: crawl, shard: 31, of: 96 }
-          - { leg: crawl, shard: 32, of: 96 }
-          - { leg: crawl, shard: 33, of: 96 }
-          - { leg: crawl, shard: 34, of: 96 }
-          - { leg: crawl, shard: 35, of: 96 }
-          - { leg: crawl, shard: 36, of: 96 }
-          - { leg: crawl, shard: 37, of: 96 }
-          - { leg: crawl, shard: 38, of: 96 }
-          - { leg: crawl, shard: 39, of: 96 }
-          - { leg: crawl, shard: 40, of: 96 }
-          - { leg: crawl, shard: 41, of: 96 }
-          - { leg: crawl, shard: 42, of: 96 }
-          - { leg: crawl, shard: 43, of: 96 }
-          - { leg: crawl, shard: 44, of: 96 }
-          - { leg: crawl, shard: 45, of: 96 }
-          - { leg: crawl, shard: 46, of: 96 }
-          - { leg: crawl, shard: 47, of: 96 }
-          - { leg: crawl, shard: 48, of: 96 }
-          - { leg: crawl, shard: 49, of: 96 }
-          - { leg: crawl, shard: 50, of: 96 }
-          - { leg: crawl, shard: 51, of: 96 }
-          - { leg: crawl, shard: 52, of: 96 }
-          - { leg: crawl, shard: 53, of: 96 }
-          - { leg: crawl, shard: 54, of: 96 }
-          - { leg: crawl, shard: 55, of: 96 }
-          - { leg: crawl, shard: 56, of: 96 }
-          - { leg: crawl, shard: 57, of: 96 }
-          - { leg: crawl, shard: 58, of: 96 }
-          - { leg: crawl, shard: 59, of: 96 }
-          - { leg: crawl, shard: 60, of: 96 }
-          - { leg: crawl, shard: 61, of: 96 }
-          - { leg: crawl, shard: 62, of: 96 }
-          - { leg: crawl, shard: 63, of: 96 }
-          - { leg: crawl, shard: 64, of: 96 }
-          - { leg: crawl, shard: 65, of: 96 }
-          - { leg: crawl, shard: 66, of: 96 }
-          - { leg: crawl, shard: 67, of: 96 }
-          - { leg: crawl, shard: 68, of: 96 }
-          - { leg: crawl, shard: 69, of: 96 }
-          - { leg: crawl, shard: 70, of: 96 }
-          - { leg: crawl, shard: 71, of: 96 }
-          - { leg: crawl, shard: 72, of: 96 }
-          - { leg: crawl, shard: 73, of: 96 }
-          - { leg: crawl, shard: 74, of: 96 }
-          - { leg: crawl, shard: 75, of: 96 }
-          - { leg: crawl, shard: 76, of: 96 }
-          - { leg: crawl, shard: 77, of: 96 }
-          - { leg: crawl, shard: 78, of: 96 }
-          - { leg: crawl, shard: 79, of: 96 }
-          - { leg: crawl, shard: 80, of: 96 }
-          - { leg: crawl, shard: 81, of: 96 }
-          - { leg: crawl, shard: 82, of: 96 }
-          - { leg: crawl, shard: 83, of: 96 }
-          - { leg: crawl, shard: 84, of: 96 }
-          - { leg: crawl, shard: 85, of: 96 }
-          - { leg: crawl, shard: 86, of: 96 }
-          - { leg: crawl, shard: 87, of: 96 }
-          - { leg: crawl, shard: 88, of: 96 }
-          - { leg: crawl, shard: 89, of: 96 }
-          - { leg: crawl, shard: 90, of: 96 }
-          - { leg: crawl, shard: 91, of: 96 }
-          - { leg: crawl, shard: 92, of: 96 }
-          - { leg: crawl, shard: 93, of: 96 }
-          - { leg: crawl, shard: 94, of: 96 }
-          - { leg: crawl, shard: 95, of: 96 }
-          - { leg: crawl, shard: 96, of: 96 }
-          - { leg: journeys, shard: 1, of: 12 }
-          - { leg: journeys, shard: 2, of: 12 }
-          - { leg: journeys, shard: 3, of: 12 }
-          - { leg: journeys, shard: 4, of: 12 }
-          - { leg: journeys, shard: 5, of: 12 }
-          - { leg: journeys, shard: 6, of: 12 }
-          - { leg: journeys, shard: 7, of: 12 }
-          - { leg: journeys, shard: 8, of: 12 }
-          - { leg: journeys, shard: 9, of: 12 }
-          - { leg: journeys, shard: 10, of: 12 }
-          - { leg: journeys, shard: 11, of: 12 }
-          - { leg: journeys, shard: 12, of: 12 }
-          - { leg: detectors, shard: 1, of: 16 }
-          - { leg: detectors, shard: 2, of: 16 }
-          - { leg: detectors, shard: 3, of: 16 }
-          - { leg: detectors, shard: 4, of: 16 }
-          - { leg: detectors, shard: 5, of: 16 }
-          - { leg: detectors, shard: 6, of: 16 }
-          - { leg: detectors, shard: 7, of: 16 }
-          - { leg: detectors, shard: 8, of: 16 }
-          - { leg: detectors, shard: 9, of: 16 }
-          - { leg: detectors, shard: 10, of: 16 }
-          - { leg: detectors, shard: 11, of: 16 }
-          - { leg: detectors, shard: 12, of: 16 }
-          - { leg: detectors, shard: 13, of: 16 }
-          - { leg: detectors, shard: 14, of: 16 }
-          - { leg: detectors, shard: 15, of: 16 }
-          - { leg: detectors, shard: 16, of: 16 }
+        include: ${{ fromJSON(needs.changes.outputs.functional) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -825,6 +690,14 @@ jobs:
           node-version: '22'
           cache: 'npm'
           cache-dependency-path: pkg/dashboard/frontend/package-lock.json
+      # Chromium's system libraries for the legs that open a browser (the
+      # gate leg does not), cached; see .github/actions/playwright-deps.
+      - name: Playwright system libraries
+        if: matrix.leg != 'gate'
+        timeout-minutes: 15
+        uses: ./.github/actions/playwright-deps
+        with:
+          browsers: chromium
       - name: Functional checks over the built WASM demo
         if: matrix.leg != 'detectors' && matrix.leg != 'paths'
         timeout-minutes: 35
@@ -861,205 +734,13 @@ jobs:
   # path-graph in a job of its own: its 192 parts and the other legs' 125 exceed the 256 a matrix holds.
   dashboard-functional-paths:
     needs: changes
-    if: needs.changes.outputs.dashboard == 'true'
+    if: needs.changes.outputs.paths != '[]' && needs.changes.outputs.paths != ''
     runs-on: ubuntu-latest
     timeout-minutes: ${{ matrix.leg == 'detectors' && 75 || matrix.leg == 'paths' && 85 || 45 }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { leg: paths, shard: 1, of: 192 }
-          - { leg: paths, shard: 2, of: 192 }
-          - { leg: paths, shard: 3, of: 192 }
-          - { leg: paths, shard: 4, of: 192 }
-          - { leg: paths, shard: 5, of: 192 }
-          - { leg: paths, shard: 6, of: 192 }
-          - { leg: paths, shard: 7, of: 192 }
-          - { leg: paths, shard: 8, of: 192 }
-          - { leg: paths, shard: 9, of: 192 }
-          - { leg: paths, shard: 10, of: 192 }
-          - { leg: paths, shard: 11, of: 192 }
-          - { leg: paths, shard: 12, of: 192 }
-          - { leg: paths, shard: 13, of: 192 }
-          - { leg: paths, shard: 14, of: 192 }
-          - { leg: paths, shard: 15, of: 192 }
-          - { leg: paths, shard: 16, of: 192 }
-          - { leg: paths, shard: 17, of: 192 }
-          - { leg: paths, shard: 18, of: 192 }
-          - { leg: paths, shard: 19, of: 192 }
-          - { leg: paths, shard: 20, of: 192 }
-          - { leg: paths, shard: 21, of: 192 }
-          - { leg: paths, shard: 22, of: 192 }
-          - { leg: paths, shard: 23, of: 192 }
-          - { leg: paths, shard: 24, of: 192 }
-          - { leg: paths, shard: 25, of: 192 }
-          - { leg: paths, shard: 26, of: 192 }
-          - { leg: paths, shard: 27, of: 192 }
-          - { leg: paths, shard: 28, of: 192 }
-          - { leg: paths, shard: 29, of: 192 }
-          - { leg: paths, shard: 30, of: 192 }
-          - { leg: paths, shard: 31, of: 192 }
-          - { leg: paths, shard: 32, of: 192 }
-          - { leg: paths, shard: 33, of: 192 }
-          - { leg: paths, shard: 34, of: 192 }
-          - { leg: paths, shard: 35, of: 192 }
-          - { leg: paths, shard: 36, of: 192 }
-          - { leg: paths, shard: 37, of: 192 }
-          - { leg: paths, shard: 38, of: 192 }
-          - { leg: paths, shard: 39, of: 192 }
-          - { leg: paths, shard: 40, of: 192 }
-          - { leg: paths, shard: 41, of: 192 }
-          - { leg: paths, shard: 42, of: 192 }
-          - { leg: paths, shard: 43, of: 192 }
-          - { leg: paths, shard: 44, of: 192 }
-          - { leg: paths, shard: 45, of: 192 }
-          - { leg: paths, shard: 46, of: 192 }
-          - { leg: paths, shard: 47, of: 192 }
-          - { leg: paths, shard: 48, of: 192 }
-          - { leg: paths, shard: 49, of: 192 }
-          - { leg: paths, shard: 50, of: 192 }
-          - { leg: paths, shard: 51, of: 192 }
-          - { leg: paths, shard: 52, of: 192 }
-          - { leg: paths, shard: 53, of: 192 }
-          - { leg: paths, shard: 54, of: 192 }
-          - { leg: paths, shard: 55, of: 192 }
-          - { leg: paths, shard: 56, of: 192 }
-          - { leg: paths, shard: 57, of: 192 }
-          - { leg: paths, shard: 58, of: 192 }
-          - { leg: paths, shard: 59, of: 192 }
-          - { leg: paths, shard: 60, of: 192 }
-          - { leg: paths, shard: 61, of: 192 }
-          - { leg: paths, shard: 62, of: 192 }
-          - { leg: paths, shard: 63, of: 192 }
-          - { leg: paths, shard: 64, of: 192 }
-          - { leg: paths, shard: 65, of: 192 }
-          - { leg: paths, shard: 66, of: 192 }
-          - { leg: paths, shard: 67, of: 192 }
-          - { leg: paths, shard: 68, of: 192 }
-          - { leg: paths, shard: 69, of: 192 }
-          - { leg: paths, shard: 70, of: 192 }
-          - { leg: paths, shard: 71, of: 192 }
-          - { leg: paths, shard: 72, of: 192 }
-          - { leg: paths, shard: 73, of: 192 }
-          - { leg: paths, shard: 74, of: 192 }
-          - { leg: paths, shard: 75, of: 192 }
-          - { leg: paths, shard: 76, of: 192 }
-          - { leg: paths, shard: 77, of: 192 }
-          - { leg: paths, shard: 78, of: 192 }
-          - { leg: paths, shard: 79, of: 192 }
-          - { leg: paths, shard: 80, of: 192 }
-          - { leg: paths, shard: 81, of: 192 }
-          - { leg: paths, shard: 82, of: 192 }
-          - { leg: paths, shard: 83, of: 192 }
-          - { leg: paths, shard: 84, of: 192 }
-          - { leg: paths, shard: 85, of: 192 }
-          - { leg: paths, shard: 86, of: 192 }
-          - { leg: paths, shard: 87, of: 192 }
-          - { leg: paths, shard: 88, of: 192 }
-          - { leg: paths, shard: 89, of: 192 }
-          - { leg: paths, shard: 90, of: 192 }
-          - { leg: paths, shard: 91, of: 192 }
-          - { leg: paths, shard: 92, of: 192 }
-          - { leg: paths, shard: 93, of: 192 }
-          - { leg: paths, shard: 94, of: 192 }
-          - { leg: paths, shard: 95, of: 192 }
-          - { leg: paths, shard: 96, of: 192 }
-          - { leg: paths, shard: 97, of: 192 }
-          - { leg: paths, shard: 98, of: 192 }
-          - { leg: paths, shard: 99, of: 192 }
-          - { leg: paths, shard: 100, of: 192 }
-          - { leg: paths, shard: 101, of: 192 }
-          - { leg: paths, shard: 102, of: 192 }
-          - { leg: paths, shard: 103, of: 192 }
-          - { leg: paths, shard: 104, of: 192 }
-          - { leg: paths, shard: 105, of: 192 }
-          - { leg: paths, shard: 106, of: 192 }
-          - { leg: paths, shard: 107, of: 192 }
-          - { leg: paths, shard: 108, of: 192 }
-          - { leg: paths, shard: 109, of: 192 }
-          - { leg: paths, shard: 110, of: 192 }
-          - { leg: paths, shard: 111, of: 192 }
-          - { leg: paths, shard: 112, of: 192 }
-          - { leg: paths, shard: 113, of: 192 }
-          - { leg: paths, shard: 114, of: 192 }
-          - { leg: paths, shard: 115, of: 192 }
-          - { leg: paths, shard: 116, of: 192 }
-          - { leg: paths, shard: 117, of: 192 }
-          - { leg: paths, shard: 118, of: 192 }
-          - { leg: paths, shard: 119, of: 192 }
-          - { leg: paths, shard: 120, of: 192 }
-          - { leg: paths, shard: 121, of: 192 }
-          - { leg: paths, shard: 122, of: 192 }
-          - { leg: paths, shard: 123, of: 192 }
-          - { leg: paths, shard: 124, of: 192 }
-          - { leg: paths, shard: 125, of: 192 }
-          - { leg: paths, shard: 126, of: 192 }
-          - { leg: paths, shard: 127, of: 192 }
-          - { leg: paths, shard: 128, of: 192 }
-          - { leg: paths, shard: 129, of: 192 }
-          - { leg: paths, shard: 130, of: 192 }
-          - { leg: paths, shard: 131, of: 192 }
-          - { leg: paths, shard: 132, of: 192 }
-          - { leg: paths, shard: 133, of: 192 }
-          - { leg: paths, shard: 134, of: 192 }
-          - { leg: paths, shard: 135, of: 192 }
-          - { leg: paths, shard: 136, of: 192 }
-          - { leg: paths, shard: 137, of: 192 }
-          - { leg: paths, shard: 138, of: 192 }
-          - { leg: paths, shard: 139, of: 192 }
-          - { leg: paths, shard: 140, of: 192 }
-          - { leg: paths, shard: 141, of: 192 }
-          - { leg: paths, shard: 142, of: 192 }
-          - { leg: paths, shard: 143, of: 192 }
-          - { leg: paths, shard: 144, of: 192 }
-          - { leg: paths, shard: 145, of: 192 }
-          - { leg: paths, shard: 146, of: 192 }
-          - { leg: paths, shard: 147, of: 192 }
-          - { leg: paths, shard: 148, of: 192 }
-          - { leg: paths, shard: 149, of: 192 }
-          - { leg: paths, shard: 150, of: 192 }
-          - { leg: paths, shard: 151, of: 192 }
-          - { leg: paths, shard: 152, of: 192 }
-          - { leg: paths, shard: 153, of: 192 }
-          - { leg: paths, shard: 154, of: 192 }
-          - { leg: paths, shard: 155, of: 192 }
-          - { leg: paths, shard: 156, of: 192 }
-          - { leg: paths, shard: 157, of: 192 }
-          - { leg: paths, shard: 158, of: 192 }
-          - { leg: paths, shard: 159, of: 192 }
-          - { leg: paths, shard: 160, of: 192 }
-          - { leg: paths, shard: 161, of: 192 }
-          - { leg: paths, shard: 162, of: 192 }
-          - { leg: paths, shard: 163, of: 192 }
-          - { leg: paths, shard: 164, of: 192 }
-          - { leg: paths, shard: 165, of: 192 }
-          - { leg: paths, shard: 166, of: 192 }
-          - { leg: paths, shard: 167, of: 192 }
-          - { leg: paths, shard: 168, of: 192 }
-          - { leg: paths, shard: 169, of: 192 }
-          - { leg: paths, shard: 170, of: 192 }
-          - { leg: paths, shard: 171, of: 192 }
-          - { leg: paths, shard: 172, of: 192 }
-          - { leg: paths, shard: 173, of: 192 }
-          - { leg: paths, shard: 174, of: 192 }
-          - { leg: paths, shard: 175, of: 192 }
-          - { leg: paths, shard: 176, of: 192 }
-          - { leg: paths, shard: 177, of: 192 }
-          - { leg: paths, shard: 178, of: 192 }
-          - { leg: paths, shard: 179, of: 192 }
-          - { leg: paths, shard: 180, of: 192 }
-          - { leg: paths, shard: 181, of: 192 }
-          - { leg: paths, shard: 182, of: 192 }
-          - { leg: paths, shard: 183, of: 192 }
-          - { leg: paths, shard: 184, of: 192 }
-          - { leg: paths, shard: 185, of: 192 }
-          - { leg: paths, shard: 186, of: 192 }
-          - { leg: paths, shard: 187, of: 192 }
-          - { leg: paths, shard: 188, of: 192 }
-          - { leg: paths, shard: 189, of: 192 }
-          - { leg: paths, shard: 190, of: 192 }
-          - { leg: paths, shard: 191, of: 192 }
-          - { leg: paths, shard: 192, of: 192 }
+        include: ${{ fromJSON(needs.changes.outputs.paths) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1072,6 +753,12 @@ jobs:
           node-version: '22'
           cache: 'npm'
           cache-dependency-path: pkg/dashboard/frontend/package-lock.json
+      # Chromium's system libraries, cached; see .github/actions/playwright-deps.
+      - name: Playwright system libraries
+        timeout-minutes: 15
+        uses: ./.github/actions/playwright-deps
+        with:
+          browsers: chromium
       - name: Functional checks over the built WASM demo
         if: matrix.leg != 'detectors' && matrix.leg != 'paths'
         timeout-minutes: 35
@@ -1242,7 +929,7 @@ jobs:
     needs: [changes, delivery-images]
     if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.kind_groups != '[]' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 270
+    timeout-minutes: 285 # 15 of them for the Playwright system libraries at worst
     strategy:
       fail-fast: false
       matrix:
@@ -1259,6 +946,13 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '22'
+      # Chromium's system libraries for operational-graph's browser step,
+      # cached; see .github/actions/playwright-deps.
+      - name: Playwright system libraries
+        timeout-minutes: 15
+        uses: ./.github/actions/playwright-deps
+        with:
+          browsers: chromium
       - uses: oras-project/setup-oras@7aaaa39a92a58d993bf61fb110ec1fe52ce4b965 # v2
       # package-cache: no Crossplane in any cluster fetches a pinned package
       # from xpkg.crossplane.io (kind-run.sh seeds the cache); render-images:
@@ -1492,6 +1186,13 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '22'
+      # Chromium's system libraries for that leg, cached; see
+      # .github/actions/playwright-deps.
+      - name: Playwright system libraries
+        timeout-minutes: 15
+        uses: ./.github/actions/playwright-deps
+        with:
+          browsers: chromium
       # A Compose that owns this artifact type. The runner's own version is not a
       # thing this repository controls, and the floor the demo declares
       # (scenario.ComposeMinVersion) is what the harness enforces against it.
@@ -1677,6 +1378,7 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
+      max-parallel: 4 # two-minute legs: no need to take ten of the 20 concurrent jobs
       matrix:
         template: [http-postgres, worker-queue]
         language: [go, python, java, node, dotnet]

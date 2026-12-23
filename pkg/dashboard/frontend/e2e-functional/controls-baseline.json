@@ -192,12 +192,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+focus"
   },
-  "text:Name of the saved *": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
   "button:approvedclaude (agent)sha#e#dab#…": {
    "kind": "button",
    "eff": "nav+text+ctl+focus"
@@ -561,12 +555,6 @@
   "button:subject hidden by the filterssha#c#f#c#…it exist": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
-  },
-  "text:Name of the saved *": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
   },
   "button:approvedclaude (agent)sha#e#dab#…": {
    "kind": "button",
@@ -952,12 +940,6 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "text:Name of the saved *": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
   "link:readiness readiness-#": {
    "kind": "link",
    "eff": "nav"
@@ -1297,12 +1279,6 @@
   "link:Learn moreabout the audit log in the docs (opens": {
    "kind": "link",
    "eff": "external"
-  },
-  "text:Name of the saved *": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
   },
   "link:readiness readiness-#": {
    "kind": "link",
@@ -4985,12 +4961,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:Temporary > text:Find a target or environment in temporary": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
   "button:dev": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
@@ -5284,12 +5254,6 @@
   "button:Open the main ladder": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:Temporary > text:Find a target or environment in temporary": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
   },
   "button:{ } Code": {
    "kind": "button",
@@ -6803,12 +6767,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:Temporary > text:Find a target or environment in temporary": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
   "button:dev": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
@@ -7102,12 +7060,6 @@
   "button:Open the main ladder": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:Temporary > text:Find a target or environment in temporary": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
   },
   "button:{ } Code": {
    "kind": "button",
@@ -24850,10 +24802,6 @@
    "kind": "button",
    "eff": "download+toast"
   },
-  "button:{ } Code > button:digest": {
-   "kind": "button",
-   "eff": "tip"
-  },
   "link:#Choices": {
    "kind": "link",
    "eff": "current"
@@ -37251,10 +37199,6 @@
    "kind": "button",
    "eff": "text+ctl+focus"
   },
-  "button:Upgrade > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
   "button:Upgrade > text:New package, by referencepinned by its digest; t": {
    "kind": "text",
    "eff": "value",
@@ -37599,10 +37543,6 @@
   "button:Upgrade > button:Close": {
    "kind": "button",
    "eff": "text+ctl+focus"
-  },
-  "button:Upgrade > button:Code": {
-   "kind": "button",
-   "eff": "text"
   },
   "button:Upgrade > text:New package, by referencepinned by its digest; t": {
    "kind": "text",
@@ -47269,17 +47209,6 @@
    "eff": "value",
    "editable": true
   },
-  "text:Search what you can add": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "toggle:Show not offered here (#)": {
-   "kind": "toggle",
-   "eff": "value",
-   "editable": true
-  },
   "button:Service * service, OK": {
    "kind": "button",
    "eff": "text+ctl"
@@ -47694,17 +47623,6 @@
      "Code: Build *"
     ]
    }
-  },
-  "text:Search what you can add": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "toggle:Show not offered here (#)": {
-   "kind": "toggle",
-   "eff": "value",
-   "editable": true
   },
   "button:Service receipts service, OK": {
    "kind": "button",

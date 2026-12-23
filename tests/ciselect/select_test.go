@@ -361,6 +361,7 @@ func TestCIWiresTheSelection(t *testing.T) {
 		"go run ./tests/ciselect < \"$RUNNER_TEMP/changed\"",
 		"include: ${{ fromJSON(needs.changes.outputs.kind_groups) }}",
 		"include: ${{ fromJSON(needs.changes.outputs.dashboard_e2e) }}",
+		"include: ${{ fromJSON(needs.changes.outputs.functional) }}",
 		"shard: ${{ fromJSON(needs.changes.outputs.engine_shards) }}",
 		"GO_AFFECTED: ${{ needs.changes.outputs.go_root }}",
 		"GO_AFFECTED: ${{ needs.changes.outputs.go_k8s }}",
@@ -398,7 +399,7 @@ func TestCIWiresTheSelection(t *testing.T) {
 	for _, want := range []string{
 		"PACTO_CI_SCENARIOS: ${{ inputs.scenarios }}",
 		"group: ci-${{ github.workflow }}-${{ github.ref }}${{ inputs.scenarios && format('-{0}-{1}', inputs.scenarios, github.run_id) || '' }}",
-		"id: filter\n        if: inputs.scenarios == ''\n",
+		"id: filter\n        if: inputs.scenarios == '' && github.event_name != 'push'\n",
 	} {
 		if !strings.Contains(wf, want) {
 			t.Errorf("ci.yml lost the targeted dispatch wiring %q", want)
@@ -546,6 +547,115 @@ func TestDeclarativeScenariosAreSelected(t *testing.T) {
 			if !selected(c, name) {
 				t.Errorf("a change to %s does not select the declarative scenario %s", c, name)
 			}
+		}
+	}
+}
+
+// TestFunctionalRunsOnADashboardChange: dashboard-functional runs every shard
+// of every leg when a dashboard input changes, and nothing otherwise.
+func TestFunctionalRunsOnADashboardChange(t *testing.T) {
+	idx, m, pr := realIndex(t), realMap(t), event{Name: "pull_request"}
+	full := 1 + 48 + 6 + 16
+	for _, c := range []struct {
+		changed []string
+		ev      event
+		want    int
+	}{
+		{[]string{frontend + "src/app/router.ts"}, pr, full},
+		{[]string{"docs/index.md"}, event{Name: "schedule"}, full},
+		{[]string{".github/workflows/ci.yml"}, pr, full},
+		{[]string{"cmd/gendocs/main.go"}, pr, 0},
+		{[]string{"cmd/gendocs/main.go"}, event{Name: "push"}, 0},
+	} {
+		r := selectJobs(c.changed, c.ev, idx, m)
+		if len(r.Functional) != c.want {
+			t.Errorf("%s on %s: %d dashboard-functional shards, want %d", c.changed, c.ev.Name, len(r.Functional), c.want)
+		}
+	}
+	if got := functional([]string{}); slices.ContainsFunc(got, func(s legShard) bool { return s.Leg == "journeys" }) {
+		t.Error("journeys none still runs journeys shards")
+	}
+}
+
+// TestPushRunsOnlyTheEngineShards: the merge queue ran every gate on the
+// commit main receives; the push runs every package for the coverage upload.
+func TestPushRunsOnlyTheEngineShards(t *testing.T) {
+	r := selectJobs([]string{"pkg/contract/contract.go"}, event{Name: "push"}, &index{}, realMap(t))
+	if !r.PostMerge || r.All || len(r.KindGroups) != 0 || len(r.DashboardE2E) != 0 || len(r.Functional) != 0 || !slices.Equal(r.EngineShards, []string{"app", "rest"}) {
+		t.Errorf("push selected %+v", r)
+	}
+	for _, o := range outputs(r) {
+		if (o[0] == "go_root" || o[0] == "go_k8s") && o[1] != "" {
+			t.Errorf("push %s = %q, want every package", o[0], o[1])
+		}
+	}
+}
+
+// TestPullRequestsRunASample: a pull request runs a few shards of each heavy
+// suite, every leg represented; the merge queue, the schedule and the Version
+// PR run the whole selection.
+func TestPullRequestsRunASample(t *testing.T) {
+	m := realMap(t)
+	all := everything(m, "test")
+	for _, ev := range []event{{Name: "merge_group", PR: 7}, {Name: "schedule"}, {Name: "pull_request", VersionPR: true, PR: 7}} {
+		if r := sample(all, ev); r.Sampled || len(r.Functional) != len(all.Functional) || len(r.KindGroups) != len(all.KindGroups) || len(r.DashboardE2E) != len(all.DashboardE2E) {
+			t.Errorf("%+v was sampled", ev)
+		}
+	}
+	legs := func(s []legShard) map[string]int {
+		n := map[string]int{}
+		for _, x := range s {
+			n[x.Leg]++
+		}
+		return n
+	}
+	a, b := sample(all, event{Name: "pull_request", PR: 1}), sample(all, event{Name: "pull_request", PR: 2})
+	if got := legs(a.Functional); got["gate"] != 1 || got["crawl"] != 6 || got["journeys"] != 2 || got["detectors"] != 2 {
+		t.Errorf("functional sample %v", got)
+	}
+	if got := legs(a.DashboardE2E); len(got) != len(legs(all.DashboardE2E)) || slices.ContainsFunc(slices.Collect(maps.Values(got)), func(n int) bool { return n != prE2EPerLeg }) {
+		t.Errorf("dashboard-e2e sample %v", got)
+	}
+	if len(a.KindGroups) != prKindGroups {
+		t.Errorf("%d kind groups, want %d", len(a.KindGroups), prKindGroups)
+	}
+	if slices.Equal(a.Functional, b.Functional) {
+		t.Error("two pull requests run the same crawl shards")
+	}
+	if !slices.Equal(a.Functional, sample(all, event{Name: "pull_request", PR: 1}).Functional) {
+		t.Error("the sample is not deterministic")
+	}
+	if r := sample(result{Targeted: true, KindGroups: all.KindGroups}, event{Name: "pull_request"}); len(r.KindGroups) != len(all.KindGroups) {
+		t.Error("a targeted run was sampled")
+	}
+}
+
+// TestPickCoversEveryShardAcrossPullRequests: k distinct items in order, and
+// n consecutive pull requests run every shard between them.
+func TestPickCoversEveryShardAcrossPullRequests(t *testing.T) {
+	xs := []int{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}
+	seen := map[int]bool{}
+	for seed := range len(xs) {
+		got := pick(xs, 3, seed)
+		if len(got) != 3 || !slices.IsSorted(got) || len(slices.Compact(slices.Clone(got))) != 3 {
+			t.Fatalf("pick(seed %d) = %v", seed, got)
+		}
+		for _, x := range got {
+			seen[x] = true
+		}
+	}
+	if len(seen) != len(xs) {
+		t.Errorf("pick covers %d of %d", len(seen), len(xs))
+	}
+	if got := pick(xs[:2], 5, 3); len(got) != 2 {
+		t.Errorf("pick beyond n = %v", got)
+	}
+}
+
+func TestPRNumber(t *testing.T) {
+	for ref, want := range map[string]int{"refs/pull/691/merge": 691, "refs/heads/main": 0, "refs/heads/gh-readonly-queue/main/pr-1-abc": 0} {
+		if got := prNumber(ref); got != want {
+			t.Errorf("prNumber(%q) = %d, want %d", ref, got, want)
 		}
 	}
 }

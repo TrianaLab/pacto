@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -8,6 +9,7 @@ import (
 	"github.com/spf13/viper"
 
 	"github.com/trianalab/pacto/v5/internal/app"
+	pactomcp "github.com/trianalab/pacto/v5/internal/mcp"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/diff"
 )
@@ -56,5 +58,46 @@ func TestBlockPrintsDrafts(t *testing.T) {
 	pv.Steps[0].Status, pv.Steps[0].Ref, pv.Expires = block.StepPublished, "oci://reg.example/acme/pay:1.0.0-preview.p1", "2026-12-21T14:00:00Z"
 	if err := printPreview(cmd, viper.New(), "text", pv, pendingKept{}); err != nil || !strings.Contains(buf.String(), "environment preview-p1 until 2026-12-21T14:00:00Z") {
 		t.Fatal(err, buf.String())
+	}
+}
+
+// TestBlockPrintsEditImpact: an edit of a published service prints who it
+// affects, or why that is unknown and the command that answers it (unified
+// audit V21).
+func TestBlockPrintsEditImpact(t *testing.T) {
+	known := &pactomcp.EditImpact{Classification: "BREAKING", OldVersion: "1.0.0", NewVersion: "2.0.0", Affected: 2, Completeness: "complete",
+		Gate: "blocked", GateReason: "consumers break", Limitations: []string{"one source unread"}}
+	for name, tc := range map[string]struct {
+		rev  pactomcp.RevisionEdit
+		want string
+	}{
+		"known":   {pactomcp.RevisionEdit{Impact: known}, "impact: BREAKING 1.0.0 -> 2.0.0: 2 consumers affected (complete answer); gate blocked: consumers break\n  limitation one source unread\n"},
+		"unknown": {pactomcp.RevisionEdit{ImpactUnknown: "no fleet"}, "impact unknown: no fleet\n"},
+		"unknown with next": {pactomcp.RevisionEdit{ImpactUnknown: "no fleet", ImpactNext: &pactomcp.ImpactNext{CLI: "pacto block list"}},
+			"impact unknown: no fleet\n  run: pacto block list\n"},
+		"none": {pactomcp.RevisionEdit{}, ""},
+	} {
+		var buf strings.Builder
+		cmd := &cobra.Command{}
+		cmd.SetOut(&buf)
+		p := block.Plan{Kind: block.KindService, Name: "pay", Detail: tc.rev}
+		if err := printBlockPlan(cmd, viper.New(), "text", p, &app.BlockSeen{}, nil); err != nil || !strings.Contains(buf.String(), tc.want) ||
+			(tc.want == "" && strings.Contains(buf.String(), "impact")) {
+			t.Errorf("%s: %v %q", name, err, buf.String())
+		}
+	}
+}
+
+// TestRegistryFleetUnread: an index that does not read leaves the edit's
+// impact unknown (nil), as does any change that is no published service's.
+func TestRegistryFleetUnread(t *testing.T) {
+	svc := &app.Service{BundleStore: &e2eStore{}}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if snap := registryFleet(ctx, svc, block.Change{Kind: block.KindService}, "reg.example/acme"); snap != nil {
+		t.Fatalf("a fleet that did not read: %+v", snap)
+	}
+	if snap := registryFleet(t.Context(), svc, block.Change{Kind: block.KindOffering}, "reg.example/acme"); snap != nil {
+		t.Fatalf("an offering: %+v", snap)
 	}
 }

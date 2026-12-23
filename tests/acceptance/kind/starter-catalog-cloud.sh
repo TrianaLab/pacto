@@ -234,11 +234,11 @@ live_as() { # USER GROUP NAME — the live leg as USER in GROUP, into $WORK/NAME
     --registry "$REG_HOST/acme" -o json > "$WORK/$3.json" 2> "$WORK/$3.err" || true
 }
 live_as erin team-shop live-refused
-jq -e '.Live.result == "failed" and ([.Live.refusals[]?.message | contains("WrittenOutsideBlock: a live test composite")] | any)' "$WORK/live-refused.json" >/dev/null 2>&1 \
-  || sc_fail "composite-writes did not refuse erin's live test outside crossplane.adapter.liveTestGroups: $(jq -c '.Live // .' "$WORK/live-refused.json" 2>/dev/null || cat "$WORK/live-refused.json") $(cat "$WORK/live-refused.err")"
+jq -e '.live.result == "failed" and ([.live.refusals[]?.message | contains("WrittenOutsideBlock: a live test composite")] | any)' "$WORK/live-refused.json" >/dev/null 2>&1 \
+  || sc_fail "composite-writes did not refuse erin's live test outside crossplane.adapter.liveTestGroups: $(jq -c '.live // .' "$WORK/live-refused.json" 2>/dev/null || cat "$WORK/live-refused.json") $(cat "$WORK/live-refused.err")"
 live_as dana pacto:live-testers live
-jq -e '.Live.result == "passed"' "$WORK/live.json" >/dev/null 2>&1 \
-  || sc_fail "the live leg of the awsSecretsManager adapter did not pass for dana: $(jq -c '.Live // .' "$WORK/live.json" 2>/dev/null || cat "$WORK/live.json") $(cat "$WORK/live.err")"
+jq -e '.live.result == "passed"' "$WORK/live.json" >/dev/null 2>&1 \
+  || sc_fail "the live leg of the awsSecretsManager adapter did not pass for dana: $(jq -c '.live // .' "$WORK/live.json" 2>/dev/null || cat "$WORK/live.json") $(cat "$WORK/live.err")"
 gone_live() { sc_xr_absent "$APP_NS" secretsstores pacto-live-default; }
 eventually 60 gone_live || sc_fail "the live leg left its composite $APP_NS/pacto-live-default"
 pass "dana (pacto:live-testers, no break-glass) ran the live leg: it provisioned the awsSecretsManager composite with the core fixture, read Ready and secretName, and deleted it; erin, in no live test group, was refused WrittenOutsideBlock"

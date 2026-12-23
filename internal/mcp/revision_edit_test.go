@@ -150,3 +150,50 @@ func TestCreatePromptOnADraftServer(t *testing.T) {
 		t.Fatalf("%s", text)
 	}
 }
+
+// TestAtRegistry: an unknown impact published to a registry names the step
+// that answers it; a known impact, or no registry, stays as it is.
+func TestAtRegistry(t *testing.T) {
+	r := RevisionEdit{ImpactUnknown: noSnapshot}.AtRegistry("r/acme").(RevisionEdit)
+	if r.ImpactNext == nil || r.ImpactNext.CLI != "pacto block list --registry r/acme --kind service" ||
+		!strings.Contains(r.ImpactNext.MCP, "--index r/acme/pacto-index --registry r/acme") {
+		t.Fatalf("%+v", r.ImpactNext)
+	}
+	if r := (RevisionEdit{ImpactUnknown: noSnapshot}).AtRegistry("").(RevisionEdit); r.ImpactNext != nil {
+		t.Fatalf("no registry: %+v", r.ImpactNext)
+	}
+	if r := (RevisionEdit{}).AtRegistry("r/acme").(RevisionEdit); r.ImpactNext != nil {
+		t.Fatalf("known impact: %+v", r.ImpactNext)
+	}
+}
+
+// TestAtEditVersionLeavesWhatItCannotRaise: a stage whose contracts are
+// missing or do not parse, a version the edit cannot take, or one already
+// at the edit's version stays as staged.
+func TestAtEditVersionLeavesWhatItCannotRaise(t *testing.T) {
+	staged := func(raw string) string {
+		dir := t.TempDir()
+		if raw != "" {
+			if err := os.WriteFile(filepath.Join(dir, "pacto.yaml"), []byte(raw), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return dir
+	}
+	invoices := "pactoVersion: \"2.6\"\nservice:\n  name: invoices\n  version: 0.3.0\n  owner: {team: billing}\n"
+	for name, tc := range map[string]struct {
+		old, staged string
+		set         any
+	}{
+		"missing":        {"", invoices, nil},
+		"unparseable":    {"service: [", invoices, nil},
+		"version down":   {invoices, invoices, "0.0.1"},
+		"already raised": {invoices, strings.Replace(invoices, "0.3.0", "0.3.1", 1), nil},
+	} {
+		oldDir, newDir := staged(tc.old), staged(tc.staged)
+		atEditVersion(t.Context(), oldDir, newDir, tc.set)
+		if raw, _ := os.ReadFile(filepath.Join(newDir, "pacto.yaml")); string(raw) != tc.staged {
+			t.Errorf("%s: the stage changed:\n%s", name, raw)
+		}
+	}
+}

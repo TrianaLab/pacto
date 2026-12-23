@@ -98,8 +98,11 @@ test('B7: carol finds the change in To decide and approves it', async ({ page })
   await axe(page, 'delivery, as carol');
   await link.click();
   await expect(page).toHaveURL(new RegExp(`#/delivery/decisions/.*${OP}`));
-  // the decision page has drawn (its heading) before it is checked
-  await expect(view(page).locator('h1').first()).toBeVisible({ timeout: T });
+  // the decision page has drawn before it is checked: the URL changes first, and Delivery's own heading stays
+  // visible until the decision loads (merge-queue run 51189922071 ran axe in between), so wait for what only
+  // the decision page draws: its Approve button and its heading naming the version
+  await expect(actions(page).getByRole('button', { name: 'Approve', exact: true })).toBeVisible({ timeout: T });
+  await expect(view(page).locator('h1').first()).toContainText('3.0.0', { timeout: T });
   await axe(page, 'decision, as carol');
   await decide(page, 'Approve');
 });

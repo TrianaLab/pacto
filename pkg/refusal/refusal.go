@@ -7,6 +7,7 @@ package refusal
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -81,25 +82,16 @@ func PersonSentence(c Code, message string) string {
 	if e.Sentence == "" {
 		return ""
 	}
-	subject, rest, ok := strings.Cut(message, ": ")
+	subject, _, ok := strings.Cut(message, ": ")
 	if !ok || !strings.ContainsAny(subject, "0123456789") || strings.Count(subject, " ") > 2 {
-		subject, rest = "", message
+		subject = ""
 	}
-	_ = rest
-	text := strings.TrimSpace(strings.ReplaceAll(e.Sentence, "{subject}", cmpOr(subject, "this block")))
+	text := strings.TrimSpace(strings.ReplaceAll(e.Sentence, "{subject}", cmp.Or(subject, "this block")))
 	text = strings.ToUpper(text[:1]) + text[1:]
 	if !strings.HasSuffix(text, ".") {
 		text += "."
 	}
 	return text
-}
-
-// cmpOr is a, or b when a is empty.
-func cmpOr(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
 }
 
 // Warns reports whether a note of code c warns: a refusal code, or an info

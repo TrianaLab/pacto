@@ -58,7 +58,9 @@ test.describe('UC-SERVICE-BUILD', () => {
     const next = d.locator('[data-cf-nextstep="PROVISIONING_NONCONFORMANT"]');
     await expect(next).toContainText(/After publishing, approve \d+\.\d+\.\d+ into test, then prod; then payments-webhooks uses postgresql/, { timeout: 20_000 });
     if (await add.count()) await expect(next).toContainText('backups start, a restore can return to one of its backups');
-    await expect(d.locator('[data-cf-check="PROVISIONING_NONCONFORMANT"]'), 'not a finding').toHaveCount(0);
+    // R18-26a: the one warning under this code is the connection Secret the app must read, never the after-publish step again
+    await expect(d.locator('[data-cf-check="PROVISIONING_NONCONFORMANT"]'), 'the step after publishing is no finding').not.toContainText('After publishing');
+    await expect(d.locator('[data-cf-check="PROVISIONING_NONCONFORMANT"]').first()).toContainText('connection Secret');
     await expect(d, 'no fix before anything is published').not.toContainText('Fix: Deliver');
   });
 
