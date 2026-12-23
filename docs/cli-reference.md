@@ -214,7 +214,7 @@ Building is choosing how deep to go: level 1 is the service, level 2 an offering
     pacto delivery propose --type backup --stage &lt;stage&gt; --configuration &lt;configuration&gt; --reason &lt;why&gt;
     Note: a restore is --type restore with --snapshot &lt;snapshot&gt;; a person approves it, and --target-namespace &lt;namespace&gt; restores beside the data.
 
-  Emergency access: elevate on a Stage for a short window (level 1, service):
+  Emergency access: elevate on a Stage, time-boxed (level 1, service):
     pacto delivery propose --type break-glass --stage &lt;stage&gt; --role edit --minutes 30 --reason &lt;why&gt;
     Note: never an RBAC edit; another person approves it.
 
@@ -627,12 +627,12 @@ fleet get --environment preview-&lt;id&gt;, or pacto_fleet_get environment (pact
 mcp --fleet only; else ask the person): it is ready when every box reads
 ready. A preview never moves the head, so afterwards publish the
 intent_digest of the plan you previewed, then discard the preview (pacto
-block preview --discard &lt;refs&gt;, by a person) or let its ttl end it. The
-default environment offering is vcluster: its values take class
-(vcluster-small or vcluster-standard, with no default) and kubernetesVersion
-(default 1.36), such as {class: vcluster-small}; it takes no target. Use
-vcluster-small unless the person asks for more. pacto block get &lt;offering&gt;
---detail input_schema lists its parameters.
+block preview --discard, by a person) or let its ttl end it. The default
+environment offering is vcluster: its values take class (vcluster-small or
+vcluster-standard, with no default) and kubernetesVersion (default 1.36),
+such as {class: vcluster-small}; it takes no target. Use vcluster-small
+unless the person asks for more. pacto block get &lt;offering&gt; --detail
+input_schema lists its parameters.
 
 Name and registry: for kind service the name is the service's bundle
 repository (service/oci://host/path), its name under --registry
@@ -857,12 +857,12 @@ fleet get --environment preview-&lt;id&gt;, or pacto_fleet_get environment (pact
 mcp --fleet only; else ask the person): it is ready when every box reads
 ready. A preview never moves the head, so afterwards publish the
 intent_digest of the plan you previewed, then discard the preview (pacto
-block preview --discard &lt;refs&gt;, by a person) or let its ttl end it. The
-default environment offering is vcluster: its values take class
-(vcluster-small or vcluster-standard, with no default) and kubernetesVersion
-(default 1.36), such as {class: vcluster-small}; it takes no target. Use
-vcluster-small unless the person asks for more. pacto block get &lt;offering&gt;
---detail input_schema lists its parameters.
+block preview --discard, by a person) or let its ttl end it. The default
+environment offering is vcluster: its values take class (vcluster-small or
+vcluster-standard, with no default) and kubernetesVersion (default 1.36),
+such as {class: vcluster-small}; it takes no target. Use vcluster-small
+unless the person asks for more. pacto block get &lt;offering&gt; --detail
+input_schema lists its parameters.
 
 Name and registry: for kind service the name is the service's bundle
 repository (service/oci://host/path), its name under --registry

@@ -360,7 +360,7 @@ var taskNotRun = map[string]string{
 	"Read the schema of a Stage, a policy or the platform map before you write one": "",
 	"Run a day-2 operation, such as a restart":                                      "it proposes on the hub's Stages",
 	"Back up a data box now, or restore it from a backup":                           "it proposes on the hub's Stages",
-	"Emergency access: elevate on a Stage for a short window":                       "it proposes on the hub's Stages",
+	"Emergency access: elevate on a Stage, time-boxed":                              "it proposes on the hub's Stages",
 	"Accept a Backstage template as a golden path":                                  "it reads a Backstage catalog",
 }
 
