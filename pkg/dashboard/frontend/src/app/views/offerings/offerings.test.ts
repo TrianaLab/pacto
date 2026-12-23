@@ -323,7 +323,9 @@ describe('the catalog pages', () => {
       await settle();
       const trail = [...document.querySelectorAll('.crumb a, .crumb span[aria-current]')].map((x) => x.textContent ?? '');
       seen.push([trail, document.querySelector('.crumb [data-bk-level]')?.textContent ?? null, document.querySelector('[data-cb-stepdown]')?.textContent ?? '', document.querySelector('[data-cb-stepdown-go]')?.getAttribute('href') ?? null]);
-      if (lv > 2) expect(document.querySelector(`[data-lv-part="${lv}"]`)?.classList.contains('lv-on'), `level ${lv} marks its part`).toBe(true);
+      // audit r3 W22: the interface level is a view of its own (what teams fill), the levels below mark their part
+      if (lv === 3) expect(document.querySelector('[data-lv-view="interface"] [data-iface-fields]'), 'level 3 is its own view').not.toBeNull();
+      if (lv > 3) expect(document.querySelector(`[data-lv-part="${lv}"]`)?.classList.contains('lv-on'), `level ${lv} marks its part`).toBe(true);
       if (lv === 4) expect(document.querySelector<HTMLDetailsElement>('[data-impl-adapters] details')?.open, 'the adapter opens its detail').toBe(true);
       expect(document.body.textContent, 'no level number').not.toMatch(/Level \d/);
       unmount(app!); app = undefined; document.body.innerHTML = '';

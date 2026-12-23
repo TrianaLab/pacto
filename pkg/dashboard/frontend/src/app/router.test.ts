@@ -83,10 +83,10 @@ describe('the port router', () => {
     expect(route('#/fleet/golden-paths')).toEqual({ kind: 'redirect', to: '#/offerings?tab=start' });
     expect(route('#/fleet/golden-paths/http-service/create?x=1')).toEqual({ kind: 'redirect', to: '#/build/service?gp=http-service&x=1' });
     // Declare this service is the builder's adopt door (D3), its other keys kept; the drafts stay on the service's page
-    expect(route('#/services/legacy-billing?declare=1')).toEqual({ kind: 'redirect', to: '#/build/service?adopt=legacy-billing' });
-    expect(route('#/services/legacy%20billing?env=test&declare=1')).toEqual({ kind: 'redirect', to: '#/build/service?adopt=legacy%20billing&env=test' });
+    expect(route('#/services/legacy-billing?declare=1')).toEqual({ kind: 'redirect', to: '#/build/service?adopt=legacy-billing&declare=1&from=service%3Alegacy-billing' });
+    expect(route('#/services/legacy%20billing?env=test&declare=1')).toEqual({ kind: 'redirect', to: '#/build/service?env=test&adopt=legacy+billing&declare=1&from=service%3Alegacy+billing' });
     expect(route('#/services/legacy-billing?declare=1&drafts=1')).toEqual({ kind: 'redirect', to: '#/services/legacy-billing?drafts=1' });
-    expect(route('#/fleet/services/gifts?declare=1')).toEqual({ kind: 'redirect', to: '#/build/service?adopt=gifts' });
+    expect(route('#/fleet/services/gifts?declare=1')).toEqual({ kind: 'redirect', to: '#/build/service?adopt=gifts&declare=1&from=service%3Agifts' });
     expect(route('#/build?focus=env:prod')).toEqual({ kind: 'redirect', to: '#/build/path?focus=env%3Aprod' });
     expect(route('#/build?mode=code')).toEqual({ kind: 'redirect', to: '#/build/advanced' });
   });

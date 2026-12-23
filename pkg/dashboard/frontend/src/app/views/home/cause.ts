@@ -2,7 +2,7 @@
 // step and the action that fixes it. Every attention category maps to one finding family; the family decides which
 // evidence is drawn. Pure: the drill reads the attention item and the service's neighbourhood, nothing else, and the
 // code stays secondary text. Nothing here invents a version or a range: what the server does not say stays unsaid.
-import { builderHref } from '../arrives/arrives.ts';
+import { builderHref } from '../../kit/doors.ts';
 import type { FocusNode, FocusSpec } from '../../kit/Focus.svelte';
 import type { ProductAttentionList, ProductNeighborhood } from '../../../lib/api.ts';
 import { FAMILY, FAMILY_TITLE, svcOf, type Family } from '../../data/api/findings.ts';

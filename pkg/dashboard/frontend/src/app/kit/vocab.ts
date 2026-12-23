@@ -1,6 +1,6 @@
 // One signature vocabulary for every page (code-quality D5): only a verified signature is fine. Unsigned is unknown, a
 // signer nobody trusts is a warning, and a dangling referrer or a signature that does not match is an error.
-import { builderHref } from '../views/arrives/arrives.ts';
+import { builderHref } from './doors.ts';
 export type Sig = [tone: string, word: string];
 export const SIG: Record<string, Sig> = {
   verified: ['ok', 'signature verified'], signed: ['ok', 'signed'],

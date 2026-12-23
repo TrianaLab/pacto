@@ -65,7 +65,7 @@
   // RC25 (audit r3 W33): every door passes its origin with its intent (gp, adopt, through, do): the trail names where the
   // person came from, Done and a removal's Continue return there, and the shell stays as they left it, so the builder has
   // one layout whichever door opened it
-  // (the one registry, arrives.ts builderOrigin: a removal of the service itself continues to the origin, never to the
+  // (the one registry, kit/doors.ts builderOrigin: a removal of the service itself continues to the origin, never to the
   // service page it took away, so an Edit's origin is Services)
   const origin = $derived(embedded ? (['Services', '#/services'] as const) : builderOrigin(qp.get('from')));
   // the intent the door opened it with, named last in the trail

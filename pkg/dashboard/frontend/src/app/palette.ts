@@ -2,7 +2,7 @@
 import type { PaletteItem } from './ui.svelte.ts';
 import { BUILD_GOALS as G, doorOf, TRY_WORD } from './kit/vocab.ts';
 import { GLOSSARY, addDataHref } from './kit/kit.ts';
-import { builderHref } from './views/arrives/arrives.ts';
+import { builderHref } from './kit/doors.ts';
 import { SETI, setWords } from './data/api/settings.ts';
 
 export type Group = { g: string; list: PaletteItem[]; n: number };

@@ -198,12 +198,14 @@
   <div class="actions">{#if plan?.intentDigest && !done}<button type="button" class="btn primary" data-bind-pub="1" disabled={busy} onclick={publish}>{prop ? proposeVerb(prop) : `Publish the ${what}`}</button>{:else if !done}<button type="button" class="btn primary" data-bind-plan="1" disabled={busy || !check.ok || unchanged} onclick={preview}>Plan the change</button>{/if}<AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button>{#if !check.ok && !done}<span class="more" data-why-disabled>{check.why}</span>{:else if unchanged && !done}<span class="more" data-why-disabled>This is what {name} binds now: pick another adapter or change a value to plan a change.</span>{/if}</div>
 {/snippet}
 
+<!-- audit r3 W22 (RC26): the interface level has its own editable view, in place: what teams fill and Add a field, with
+     the breadcrumb back; the adapters and the producer below it are the next levels' views, never drawn under it -->
+{#if lv === 3}<div data-lv-view="interface">{#if impl.interface.read}<IfaceFields name={impl.interface.name} {owner} {asks} />{:else}<p class="more">Pacto does not hold the interface {impl.interface.name}, so what teams fill cannot be changed here: import it from the catalog first. <a href="#/build/catalog?import=interface">Import an interface</a></p>{/if}<p class="more"><CanonEdit kind="interface" name={impl.interface.name} /></p></div>
+{:else}<div data-lv-view={lv === 2 ? 'offering' : lv === 4 ? 'adapter' : 'producer'}>
 <Impl {impl} {name} {asks} {lv} pending={myDraft?.fields ?? []} {pendingTo}>
   {#snippet act(a)}<span class="mt-acts" role="group" aria-label="Actions on {a.adapter ?? 'this binding'}">{#each a.envs as e (e)}{@const l = e ? `Change the override for ${e}` : 'Change the default adapter'}<button type="button" class="btn sm" data-bind-edit={e || 'default'} data-propose={prop ? '1' : undefined} disabled={!!blocked} title={blocked || undefined} onclick={() => open(e, impl.adapters.find((b) => (b.environment ?? '') === e && !b.class))}>{l}</button>{' '}{/each}</span>{/snippet}
   {#snippet detail(a)}{#if a.adapter && firstOf[a.adapter] === a.key}<CanonEdit kind="adapter" name={a.adapter} />{/if}{/snippet}
   {#snippet none()}<button type="button" class="btn sm" data-bind-edit="default" data-propose={prop ? '1' : undefined} disabled={!!blocked} title={blocked || undefined} onclick={() => open('')}>Change adapter</button>{/snippet}
   {#snippet accounts()}<button type="button" class="btn sm" data-accounts-edit="1" data-propose={prop ? '1' : undefined} disabled={!!blocked} title={blocked || undefined} onclick={openAccounts}>Change allowed cloud accounts</button>{/snippet}
   {#snippet foot()}{#if blocked}<span class="more" data-blocked>{blocked}</span> {/if}{#if prop}<span class="more" data-propose-why>{prop.why}</span> {/if}<CanonEdit kind="interface" name={impl.interface.name} />{/snippet}
-</Impl>
-<!-- audit r3 W22 (RC26): the interface level has its own editable view, in place, under the drawing it focuses -->
-{#if lv === 3 && impl.interface.read}<IfaceFields name={impl.interface.name} {owner} {asks} />{/if}
+</Impl></div>{/if}

@@ -3,7 +3,7 @@
   import { serviceVersions, type VerRow } from '../../data/api/changes.ts';
   import { decLabel } from '../../kit/words.ts';
   import DataStores from './DataStores.svelte';
-  import { builderHref } from '../arrives/arrives.ts';
+  import { builderHref } from '../../kit/doors.ts';
   import { answersIn, openSaid, routeSaid, waitsOn, type Prereq } from '../../data/prereq.ts';
   import Prereqs from '../../kit/Prereqs.svelte';
   import LogView from '../../kit/LogView.svelte';

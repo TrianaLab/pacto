@@ -7,7 +7,7 @@
 //   environment  add an environment: Path to production > '+' between test and prod > staging > publish > the new ladder
 //   preview      try a change before it ships: Build a service > from scratch > Try in a temporary environment > ready > Discard
 import { api } from '../lib/api.ts';
-import { builderHref } from '../app/views/arrives/arrives.ts';
+import { builderHref } from '../app/kit/doors.ts';
 import type { Frame, Story } from './frames.types.ts';
 import { actAs, approve, approved, approveHeld, bookend, decisionHref, goto, path, q, signin, stay, until, verdict } from './frames.ts';
 

@@ -35,7 +35,7 @@ describe('preview to-do', () => {
     expect(previewItem({ name: 'preview-ab12', service: '', from: '', ready: true, ttlLeft: 20 })?.why).not.toMatch(/promoter/i);
     expect(previewItem({ name: 'preview-ab12', service: '', from: '', ready: false, ttlLeft: 7200 })).toBeNull();
     expect(previewItem({ name: 'preview-ab12', service: '', from: '', ready: false, ttlLeft: 0 })).toBeNull();
-    expect(canvasHref('preview-a b')).toBe('#/build/service?preview=preview-a%20b');
+    expect(canvasHref('preview-a b')).toBe('#/build/service?preview=preview-a+b');
     // the link names the service, so reopening it lands on that service even after the preview ended (r5 B3)
     expect(canvasHref('preview-ab12', 'pay ments', 'prod')).toBe('#/services/pay%20ments?edit=1&env=prod&preview=preview-ab12');
   });

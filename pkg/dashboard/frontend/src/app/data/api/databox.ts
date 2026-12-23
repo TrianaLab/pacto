@@ -4,7 +4,7 @@
 // return to). Nothing is seeded: what the API does not answer stays absent, and the page says so.
 import { api } from '../../../lib/api.ts';
 import { cached } from '../core.ts';
-import { builderHref } from '../../views/arrives/arrives.ts';
+import { builderHref } from '../../kit/doors.ts';
 import { readEnvironments } from './fleet.ts';
 import { historyOf } from './changes.ts';
 import { pageRevision, loadIso, securityOf, detail, type Revs } from './entity.ts';

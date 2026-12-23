@@ -11,7 +11,7 @@
   import { ui, prompts, palette, copyText, openSearch, closeSearch, closeDialog, openDialog, navKey, pathOf, toast, toastLive, clearToast, nextAction, themeOf, THEME_KEY, type AgentTool, type PromptSpec, type SignInReq } from './ui.svelte.ts';
   import Dialog from './Dialog.svelte';
   import { leaveAsk } from './router.ts';
-  import { builderHref, builderNavPath } from './views/arrives/arrives.ts';
+  import { builderHref, builderNavPath } from './kit/doors.ts';
   // the palette loads when it opens (Ctrl K, the search box): it stays out of the first load's budget
   const Palette = () => import('./Palette.svelte');
   import GlossaryDialog from './GlossaryDialog.svelte';

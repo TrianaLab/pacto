@@ -93,12 +93,12 @@ it('lists no Build address twice in one palette group, whatever is typed', async
   }
 });
 
-// RC25 (audit r3 W33, B1): every builder door is built by the one registry (arrives.ts builderHref). The class detector:
+// RC25 (audit r3 W33, B1): every builder door is built by the one registry (kit/doors.ts builderHref). The class detector:
 // a builder address written by hand anywhere in the dashboard's source (every lane's), outside the registry, fails here,
 // so a new door cannot skip the intent and origin.
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { builderHref, builderOrigin, builderNavPath, BUILDER_ORIGINS } from './arrives.ts';
+import { builderHref, builderOrigin, builderNavPath, BUILDER_ORIGINS } from '../../kit/doors.ts';
 const SRC = join(__dirname, '../../..');
 const srcFiles = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? (e.name === 'generated' ? [] : srcFiles(join(d, e.name))) : /\.(ts|svelte)$/.test(e.name) && !/\.test\.ts$/.test(e.name) ? [join(d, e.name)] : []));
 // a builder address: the new-service builder's path, or a service's Edit (?edit=1 / { edit: '1' } next to a service address)
@@ -108,7 +108,7 @@ it('builds every builder address through builderHref, in every source file', () 
   const bad: string[] = [];
   for (const f of srcFiles(SRC)) {
     const rel = relative(SRC, f).split('\\').join('/');
-    if (rel === 'app/views/arrives/arrives.ts') continue;
+    if (rel === 'app/kit/doors.ts') continue;
     readFileSync(f, 'utf8').split('\n').forEach((l, i) => {
       // the old addresses' redirect table names a path, never a door ([/^\/build\/service\/…/, '/services/$1?edit=1'])
       if (/^\s*\[\/\^/.test(l) || /^\s*\/\//.test(l)) return;
@@ -135,7 +135,7 @@ it.each(DOORS)('opens the builder on its intent and returns to its origin: %s', 
   const r = route(h);
   expect(r.kind, h).toBe('area');
   const q = new URLSearchParams(h.split('?')[1] ?? '');
-  const { svc, ...rest } = intent;
+  const { svc, ...rest } = intent ?? {};
   for (const [k, v] of Object.entries(rest)) expect(q.get(k), `${h} keeps ${k}`).toBe(v);
   if (svc) { expect(h.startsWith(`#/services/${svc}?edit=1`)).toBe(true); expect(builderOrigin(q.get('from'), svc)[0]).toBe(back); }
   else { expect(h.startsWith('#/build/service')).toBe(true); expect(builderOrigin(q.get('from'))[0]).toBe(back); }

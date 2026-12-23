@@ -2,7 +2,7 @@
 // builders share. Same names and bodies, typed; markup lives in the kit's components.
 import { pathOf, nav } from '../ui.svelte.ts';
 import { LEXICON, ALIASES, BUILD_LEVELS } from './vocab.ts';
-import { builderHref } from '../views/arrives/arrives.ts';
+import { builderHref } from './doors.ts';
 import { personName } from '../../lib/format.ts';
 import { noteShown } from '../../lib/live.svelte.ts';
 

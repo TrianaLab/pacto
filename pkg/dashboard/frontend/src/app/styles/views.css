@@ -1323,7 +1323,7 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 .cb-rename > summary { cursor: pointer; }
 .cb-tools { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-inline-size: 0; } .cb-tools .btn { white-space: nowrap; }
 .cb-iso .iso-ui.tl { inset-inline-end: var(--sp-3); max-inline-size: none; flex-wrap: wrap; } /* cold test 5 C18: a control that does not fit goes to a second row, never cut off */
-@media (max-width: 640px) { .cb-iso .iso-ui.tl { gap: var(--sp-1); } .cb-iso .iso-ui.tl .btn { padding-inline: var(--sp-2); } } /* audit r3 W31 (RC39): on a phone the stage's controls pack into fewer rows, so the drawing keeps the screen */
+@media (max-width: 640px) { .cb-iso .iso-ui.tl { gap: var(--sp-2); } .cb-iso .iso-ui.tl .btn { padding-inline: var(--sp-2); } } /* audit r3 W31 (RC39): on a phone the stage's controls pack into fewer rows, so the drawing keeps the screen */
 /* a model's port shows on hover, focus, selection and as a target */
 .iso-port { opacity: 0; } .iso-n:is(:hover, :focus-visible, .halo, :has(.selg)) .iso-port { opacity: 1; }
 .cb-stage { position: relative; flex: 1 1 auto; min-block-size: min(55dvh, 100%); overflow: hidden; border-radius: var(--radius-sm); } /* cold test 6, C12: the drawing keeps most of the height; the bar below scrolls */

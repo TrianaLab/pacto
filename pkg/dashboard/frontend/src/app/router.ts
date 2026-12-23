@@ -4,7 +4,7 @@
 import type { Component } from 'svelte';
 import { frame } from './data/frame.svelte.ts';
 import { BUILD_GOALS } from './kit/vocab.ts';
-import { builderHref } from './views/arrives/arrives.ts';
+import { builderHref } from './kit/doors.ts';
 
 export type Route = { path: string; seg: string[]; query: URLSearchParams };
 // audit r3 W33 (RC25): no page folds the sidebar on its own: every builder door keeps the shell as the person left it, so

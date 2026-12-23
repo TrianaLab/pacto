@@ -4,6 +4,34 @@
   // named a golden path, never "the offering".
   export const LEVEL_OF = { service: [1, 'service'], offering: [2, 'offering'], 'golden-path': [2, 'golden path'], interface: [3, 'interface'], adapter: [4, 'adapter'], producer: [5, 'producer and scope'] } as const satisfies Record<string, readonly [number, string]>;
   export type LevelKind = keyof typeof LEVEL_OF;
+  // RC26 (audit r3 W22, B4), the route map: the level every screen shows, read from its address alone, so the trail of
+  // every page (Crumb) names it the same way and no view passes its own. null: a screen at no level (Build's home lists
+  // the doors, the registry and Advanced list every level); 'platform': the plane apart from the levels. A Build address
+  // this map does not know fails levels.test.ts.
+  export type RouteLevel = LevelKind | 'platform' | null;
+  const GOAL_LEVEL: Record<string, RouteLevel> = { service: 'service', offer: 'offering', 'golden-path': 'golden-path', interface: 'interface', adapter: 'adapter', producer: 'producer', catalog: 'offering', environment: 'platform', ladder: 'platform', gate: 'platform', source: 'platform', cluster: 'platform', agent: 'platform' };
+  const BUILT_LEVEL: RouteLevel[] = ['offering', 'interface', 'adapter', 'producer'];
+  export const ROUTE_LEVELS: [RegExp, (q: URLSearchParams) => RouteLevel | undefined][] = [
+    [/^\/build\/?$/, () => null],
+    [/^\/build\/(advanced|registry)\/?$/, () => null],
+    [/^\/build\/service\/?$/, () => 'service'],
+    [/^\/build\/path\/?$/, () => 'platform'],
+    [/^\/build\/catalog\/?$/, (q) => (q.get('import') === 'producer' ? 'producer' : q.get('import') === 'interface' ? 'interface' : q.get('import') === 'adapter' ? 'adapter' : 'offering')],
+    [/^\/build\/new\/?$/, (q) => GOAL_LEVEL[q.get('goal') ?? '']],
+    [/^\/build\/offer\/[^/]+\/?$/, (q) => (q.get('tab') === 'built' ? BUILT_LEVEL[Math.min(5, Math.max(2, Math.floor(+(q.get('lv') ?? '')) || 2)) - 2] : 'offering')],
+    [/^\/build\/golden-paths\/[^/]+\/?$/, () => 'golden-path'],
+    [/^\/services\/[^/]+\/?$/, (q) => (q.get('edit') === '1' ? 'service' : undefined)],
+    [/^\/offerings\/[^/]+\/?$/, () => 'offering'],
+    [/^\/golden-paths\/[^/]+\/?$/, () => 'golden-path'],
+    [/^\/interfaces\/[^/]+\/?$/, () => 'interface'],
+    [/^\/adapters\/[^/]+\/?$/, () => 'adapter'],
+  ];
+  // levelOfRoute: the level the address shows; undefined for a page outside the levels' map (a team, Delivery)
+  export function levelOfRoute(hash: string): RouteLevel | undefined {
+    const i = hash.indexOf('?'), path = (i < 0 ? hash : hash.slice(0, i)).replace(/^#/, '') || '/', q = new URLSearchParams(i < 0 ? '' : hash.slice(i + 1));
+    for (const [re, f] of ROUTE_LEVELS) if (re.test(path)) return f(q);
+    return undefined;
+  }
 </script>
 
 <script lang="ts">
