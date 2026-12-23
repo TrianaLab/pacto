@@ -9,6 +9,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -163,6 +164,25 @@ func TestRevisionFollowsContent(t *testing.T) {
 	}
 	if !bytes.Equal(Package(a), Package(b)) {
 		t.Error("the same chart packed to different bytes")
+	}
+}
+
+// TestStripJobSelector: a Job's selector and the controller-uid and job-name
+// labels are the API server's, and a reinstall that sends them is refused.
+func TestStripJobSelector(t *testing.T) {
+	uid := map[string]any{"controller-uid": "u", "batch.kubernetes.io/controller-uid": "u", "job-name": "j", "batch.kubernetes.io/job-name": "j", "app": "starter"}
+	job := Strip(map[string]any{"kind": "Job", "metadata": map[string]any{"name": "j", "labels": maps.Clone(uid)},
+		"spec": map[string]any{"selector": map[string]any{"matchLabels": map[string]any{"controller-uid": "u"}},
+			"template": map[string]any{"metadata": map[string]any{"labels": maps.Clone(uid)}}}})
+	spec := job["spec"].(map[string]any)
+	want := map[string]any{"app": "starter"}
+	if _, ok := spec["selector"]; ok || !reflect.DeepEqual(job["metadata"].(map[string]any)["labels"], want) ||
+		!reflect.DeepEqual(spec["template"].(map[string]any)["metadata"].(map[string]any)["labels"], want) {
+		t.Fatalf("job %v", job)
+	}
+	manual := Strip(map[string]any{"kind": "Job", "spec": map[string]any{"manualSelector": true, "selector": "kept"}})
+	if manual["spec"].(map[string]any)["selector"] != "kept" {
+		t.Errorf("a manual selector is the author's: %v", manual)
 	}
 }
 

@@ -73,8 +73,8 @@ var strippedAnnotations = []string{"kubectl.kubernetes.io/last-applied-configura
 	"meta.helm.sh/release-name", "meta.helm.sh/release-namespace"}
 
 // Strip is obj without what its cluster assigned: status, server-set
-// metadata, the annotations tools write about one install and a Service's
-// allocated cluster IPs. obj is changed in place and returned.
+// metadata, the annotations tools write about one install, a Service's
+// allocated cluster IPs and a Job's generated selector and labels. obj is changed in place and returned.
 func Strip(obj map[string]any) map[string]any {
 	delete(obj, "status")
 	if md, ok := obj["metadata"].(map[string]any); ok {
@@ -90,11 +90,32 @@ func Strip(obj map[string]any) map[string]any {
 			}
 		}
 	}
-	if spec, ok := obj["spec"].(map[string]any); ok && obj["kind"] == "Service" && spec["clusterIP"] != "None" {
+	spec, _ := obj["spec"].(map[string]any)
+	switch {
+	case spec == nil:
+	case obj["kind"] == "Service" && spec["clusterIP"] != "None":
 		delete(spec, "clusterIP")
 		delete(spec, "clusterIPs")
+	case obj["kind"] == "Job" && spec["manualSelector"] != true:
+		delete(spec, "selector")
+		stripJobLabels(obj)
+		tmpl, _ := spec["template"].(map[string]any)
+		stripJobLabels(tmpl)
 	}
 	return obj
+}
+
+// jobLabels are the labels the API server gives a Job and its pods, naming
+// the Job's uid: a reinstall that sends them is refused.
+var jobLabels = []string{"controller-uid", "batch.kubernetes.io/controller-uid", "job-name", "batch.kubernetes.io/job-name"}
+
+// stripJobLabels drops jobLabels from obj's metadata.labels.
+func stripJobLabels(obj map[string]any) {
+	md, _ := obj["metadata"].(map[string]any)
+	labels, _ := md["labels"].(map[string]any)
+	for _, l := range jobLabels {
+		delete(labels, l)
+	}
 }
 
 // Render builds the umbrella chart name (DefaultName when empty) from
