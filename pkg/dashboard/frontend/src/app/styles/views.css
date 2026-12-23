@@ -1195,7 +1195,7 @@ body.fs .shell, body.fs.nav-c .shell { grid-template-columns: minmax(0, 1fr); ba
 @media (prefers-reduced-motion: reduce) { .home-skel i { animation: none; } }
 .mq-i .mq-why:not(.mq-keeps) { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 /* Build (#600 M16 phase 9): the job cards, Getting started, the sticky unsaved changes bar, the '+' insert and the diamond on a step */
-.bk-jobs { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fill, minmax(min(30ch, 100%), 1fr)); }
+.bk-jobs { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fit, minmax(min(30ch, 100%), 1fr)); }
 .bk-job { display: flex; flex-direction: column; gap: var(--sp-2); block-size: 100%; text-decoration: none; color: inherit; }
 .bk-job:hover, .bk-job:focus-visible { border-color: var(--c-accent); }
 .bk-job .tag { align-self: flex-start; }
@@ -1406,8 +1406,8 @@ body.fs #v-overview, body.fs #v-overview > .page { block-size: 100%; box-sizing:
 .bk-art > .iso-mini { position: relative; flex: none; }
 .bk-qs { list-style: none; margin: 0; padding: var(--sp-3) var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-2); border: 1px solid var(--c-border); border-block-start: 0; border-end-start-radius: var(--radius-lg); border-end-end-radius: var(--radius-lg); background: var(--c-surface); box-shadow: var(--shadow-ink); font-size: var(--text-sm); }
 .bk-defs { position: absolute; inline-size: 0; block-size: 0; overflow: hidden; }
-.bk-cont, .bk-recent { display: flex; flex-direction: column; gap: var(--sp-2); margin-block: var(--sp-4); }
-.bk-cont > .h4, .bk-recent > .h4 { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-3); }
+.bk-cont { display: flex; flex-direction: column; gap: var(--sp-2); margin-block: var(--sp-4); }
+.bk-cont > .h4 { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-3); }
 .bk-cont .rows li { gap: var(--sp-3); }
 /* in the flow, never over the header: an open level help that floated covered the controls beside it (BuildLevel) */
 .bk-lvhelp[open] .bk-lvwhy { display: block; max-inline-size: 28rem; padding: var(--sp-2); background: var(--c-surface-raised); border: 1px solid var(--c-border); border-radius: var(--radius-sm); text-align: start; }

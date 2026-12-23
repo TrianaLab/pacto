@@ -653,8 +653,6 @@ routes:
       - id: title
         heading: h1
         aboveFold: true
-      - id: recent
-        heading: h2:Recently in your team…
       - id: metrics
         heading: h2:Metrics last days
     actions:

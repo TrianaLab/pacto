@@ -178,8 +178,10 @@ test.describe('UC-SETTINGS', () => {
     await expect(give).toHaveText('Give an agent read-only access');
     await give.click();
     await expect(page).toHaveURL(/goal=agent.*mode=read|mode=read.*goal=agent/);
+    // round 3 W34 (RC58): who is off team platform gets the same form, which drafts the grant for team platform
     await open(page, '#/settings/agents', { as: 'val' });
-    await expect(view(page).locator('[data-add-agent-denied]')).toContainText('Who can do this');
+    await expect(view(page).locator('[data-add-agent="read"]')).toBeVisible();
+    await expect(view(page).locator('[data-add-agent-draft]')).toContainText('drafts the grant');
   });
 });
 
