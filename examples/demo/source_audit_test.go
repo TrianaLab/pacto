@@ -10,6 +10,7 @@ import (
 	"github.com/trianalab/pacto/v5/examples/story"
 	"github.com/trianalab/pacto/v5/pkg/auditlog"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/runrecord"
 )
 
 // TestDemoAuditCarriesEveryState: the demo's Audit log shows each state the
@@ -251,5 +252,72 @@ func TestDemoAuditServicesHaveAServicePage(t *testing.T) {
 		if err != nil || !slices.ContainsFunc(res.Entities, func(e fleet.EntityRef) bool { return e.Label == s }) {
 			t.Errorf("%s: no service page (%v)", s, err)
 		}
+	}
+}
+
+// TestDemoAuditAgreesWithRunRecords (round 3 W10, RC33): every promotion the
+// run records hold is in the Audit log in its environment, with a person's
+// approval as its subject, and the newest prod promotion is the run records'.
+func TestDemoAuditAgreesWithRunRecords(t *testing.T) {
+	now := time.Now()
+	read, err := demoStats(now, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	set, err := read(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := newDemoAudit(now, auditServices(fleet.NewQuery(demoFleet(t))), nil)
+	var recs []runrecord.Record
+	var newest time.Time
+	for _, e := range set.Entries {
+		recs = append(recs, e.Record)
+		if r := e.Record; r.Kind == runrecord.KindOperation && r.Type == "promote" && r.Environment == story.Prod && r.RecordedAt.After(newest) {
+			newest = r.RecordedAt
+		}
+	}
+	if newest.IsZero() {
+		t.Fatal("the run records hold no prod promotion")
+	}
+	if err := a.promotions(recs, []string{story.Alice.User}); err != nil {
+		t.Fatal(err)
+	}
+	p, err := a.reader.Read(auditlog.Filter{Actions: []string{"promoted", "approved"}, Environments: []string{story.Prod}, Limit: auditlog.MaxLimit}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	approvals := map[string]bool{}
+	var latest time.Time
+	for _, e := range p.Events {
+		if e.Action == "approved" {
+			approvals[e.Digest] = true
+		}
+	}
+	for _, e := range p.Events {
+		if e.Action != "promoted" || e.Actor != "pacto-promoter" {
+			continue
+		}
+		if !approvals[e.Subject] || e.Dangling {
+			t.Fatalf("promotion %s names no approval in prod", e.Digest)
+		}
+		if e.Time.After(latest) {
+			latest = e.Time
+		}
+	}
+	if !latest.Equal(newest.UTC().Truncate(time.Second)) {
+		t.Fatalf("newest prod promotion in the Audit log %s, in the run records %s", latest, newest)
+	}
+	// Where is built from the events, and a search for an environment finds the events about it
+	all, err := a.reader.Read(auditlog.Filter{Limit: 1}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(all.Facets.Environments, func(c auditlog.Count) bool { return c.Value == story.Prod && c.Count > 0 }) {
+		t.Fatalf("Where offers %v, no prod", all.Facets.Environments)
+	}
+	found, err := a.reader.Read(auditlog.Filter{Match: story.Prod, Limit: auditlog.MaxLimit}, nil)
+	if err != nil || found.Total == 0 {
+		t.Fatalf("a search for %s finds %d events (%v)", story.Prod, found.Total, err)
 	}
 }

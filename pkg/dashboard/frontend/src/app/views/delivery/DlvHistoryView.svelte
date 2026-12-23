@@ -13,16 +13,19 @@
   import type { CodeSpec } from '../../ui.svelte.ts';
   let { page, asOf, code = null, route, teams = null }: { page: AuditPage; asOf: string; code?: CodeSpec | null; route: Route; teams?: string[] | null } = $props();
   const events = $derived(page.events ?? []);
-  const audit = $derived(withQ('#/audit', { ...Object.fromEntries(route.query), type: PROMOTIONS, hp: '' }));
+  const audit = $derived(withQ('#/audit', { ...Object.fromEntries(route.query), type: PROMOTIONS, act: route.query.get('act') || PROMOTION_ACTS.join(','), hp: '' }));
 </script>
 
 <script module lang="ts">
   // the decisions about changes moving through the ladders, as the Audit log names their kind
   export const PROMOTIONS = 'application/vnd.pacto.decision.v1+json';
+  // round 3 W10 (RC33): History counts the decisions about a change moving through the ladders, never the day-2
+  // operations (restart, freeze, scale) the same record kind carries, so "188 promotions" counts promotions
+  export const PROMOTION_ACTS = ['requested', 'approved', 'rejected', 'refused', 'promoted'];
 </script>
 
 <DlvHead cur="history" purpose="Every promotion and decision, newest first." {asOf} {code} shown={!!teams} />
 <TimelineFilters {page} q={route.query} {events} pageKey="hp" />
 <div class="card">{#if events.length}<Timeline {events} total={page.total ?? events.length} per={AUD_PER} pageKey="hp" label="promotions" />{:else}<p class="calm">No promotion matches these filters.</p>{/if}</div>
 <p class="more"><a href={audit} data-hist-audit>Open in Audit log</a></p>
-<Cli s="pacto fleet audit --kind {PROMOTIONS}" mcp="pacto_fleet_audit" />
+<Cli s="pacto fleet audit --kind {PROMOTIONS} --action {PROMOTION_ACTS.join(',')}" mcp="pacto_fleet_audit" />

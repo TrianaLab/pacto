@@ -297,13 +297,16 @@ export function changeGates(gs: readonly StepGate[], vs?: GateVerdict[] | null, 
     // cold test 15 M6: a check whose record names no value says the rule it was judged by ('Readiness minimum: OK, a
     // readiness of at least 80'), never a bare OK
     if (v) {
-      const c: Check = { ...checkOf(v, q, prose, label, g.vuln), gate: g.type, ...(rdy?.blocking ? { blocking: true } : {}) };
+      const c0: Check = { ...checkOf(v, q, prose, label, g.vuln), gate: g.type, ...(rdy?.blocking ? { blocking: true } : {}) };
+      // round 3 W14 (RC10): a readiness below this service's minimum is a Problem on every surface, never "OK" beside a
+      // To do that says it waits on readiness 50 below 80
+      const c: Check = rdy?.blocking && c0.tri !== 'Problem' ? { ...c0, tri: 'Problem', state: 'fail', text: `${label}: Problem, ${rdy.facts}`, why: rdy.facts } : c0;
       return sealed(c.measured == null && !c.why && (rdy || rule) && c.tri !== "Can't tell" ? { ...c, why: rdy?.facts || lower(rule), text: `${c.text}, ${rdy?.facts || lower(rule)}` } : c);
     }
     // a gate no Stage on the step runs has never judged anything: it reads not run yet, never OK (unified audit round 1,
     // U11, RC10), and it holds nothing
     if (g.stages === 0) return { gate: g.type, label, tri: "Can't tell", state: 'unknown', text: `${label}: not run yet, no Stage on this step runs it`, why: 'not run yet, no Stage on this step runs it', said: 'not run yet', step: true, notRun: true };
-    const wait = g.type === 'person' && g.state === 'holding', tri = wait ? "Can't tell" : stateTri(g.state);
+    const wait = g.type === 'person' && g.state === 'holding', tri: Tri = wait ? "Can't tell" : rdy?.blocking ? 'Problem' : stateTri(g.state);
     // the error budget this change's Stage read reads as its value against the threshold (cold test 9 B1)
     const min = g.type === 'budget' ? num(rule.match(/(\d+)%/)?.[1]) : null;
     // step: the step's state, the fleet's across its Stages, with no verdict of this change
@@ -334,15 +337,17 @@ export const gatesTone = (cs: readonly Check[]): 'warn' | 'wait' | 'unknown' | '
 // then a person's approval a change waits for, then each gate that does not pass now. A gate on the step that has not run
 // yet is pending, never a pass: it is listed as "not run yet". A gate this change's own Stage does not run (not run here)
 // holds nothing. The Stage's line, its strip and every next-promotion sentence read this one list.
-export function waitsFor(cs: readonly Check[], o: { frozen?: boolean; decision?: boolean } = {}): string[] {
+export function waitsFor(cs: readonly Check[], o: { frozen?: boolean; decision?: boolean; paused?: string } = {}): string[] {
   return [
+    // round 3 W14 (RC10): a paused Stage holds every promotion until its promoter reads the Stage again, with why
+    ...(o.paused ? [`Pacto to read the Stage again (${o.paused.replace(/[.\s]+$/, '')})`] : []),
     ...(o.frozen ? ['the freeze, until a person unfreezes the Stage'] : []),
     ...(o.decision && !cs.some((c) => c.wait) ? ["a person's approval"] : []),
     ...cs.filter((c) => c.notRun || (c.tri !== 'OK' && stateOf(c) !== 'none')).map((c) => (c.notRun ? `${c.label} (not run yet)` : c.label)),
   ];
 }
 // the next-promotion sentence from waitsFor: "nothing" only when every gate that runs here passes, and it says how many
-export function nextPromotionSaid(cs: readonly Check[], o: { frozen?: boolean; decision?: boolean } = {}): string {
+export function nextPromotionSaid(cs: readonly Check[], o: { frozen?: boolean; decision?: boolean; paused?: string } = {}): string {
   const w = waitsFor(cs, o);
   if (w.length) return `Next promotion would wait for: ${w.length < 2 ? w[0] : `${w.slice(0, -1).join(', ')} and ${w.at(-1)}`}`;
   const pass = cs.filter((c) => stateOf(c) === 'pass').length;

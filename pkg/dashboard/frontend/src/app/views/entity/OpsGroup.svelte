@@ -55,6 +55,7 @@
   import { opCheckLine } from '../../data/opCheck.ts';
   import { toneGlyph } from '../../kit/kit.ts';
   import Fold from '../../kit/Fold.svelte';
+  import WhoCan from '../../kit/WhoCan.svelte';
   // claims: the offerings the service's claims request, for the day-2 facts line; ns: a namespace it
   // runs in, read alone (its backups and point-in-time window) when no Stage delivers the service
   // frozen: whether the Stage is frozen, so Freeze and Unfreeze are never both offered (Freeze when it is not, Unfreeze when it
@@ -402,7 +403,7 @@
 {/if}{/snippet}
 
 {#if !box}<section class="card ops" aria-labelledby="ops-h-{env}"><h3 class="h4" id="ops-h-{env}">Operations <span class="more">{svc} in {env}</span></h3>
-  {#if !may}<p class="more" data-ops-ro>View only: team {opOwner} operates {svc}.</p>
+  {#if !may}<p class="more" data-ops-ro>View only: team {opOwner} operates {svc}. <WhoCan owner={opOwner} what="operate {svc}" /></p>
   {:else if !row}<p class="more" data-ops-reading>Reading the Stage of {svc} in {env}.</p>
   {:else if !row.stage && !row.others}<p class="more" data-ops-none>Pacto sees no Stage of {svc}, so there is nothing to operate here. Operations run on a declared service's Stage.</p>
   {:else}<p class="more">Each operation is planned first, follows the operation policy and lands in the Audit log.</p>

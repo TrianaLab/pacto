@@ -5,7 +5,7 @@
   import { readModel, readToday, readPublished, readRefusals, historyOf } from '../../data/api/delivery.ts';
   import { readDecision } from '../../data/api/decision.ts';
   import { readAuditPage, auditQuery } from '../../data/api/ops.ts';
-  import { PROMOTIONS } from './DlvHistoryView.svelte';
+  import { PROMOTIONS, PROMOTION_ACTS } from './DlvHistoryView.svelte';
   import { pageParam } from '../../kit/kit.ts';
   import { ladderCode, passedOn } from './delivery.ts';
   import { readTeams } from '../../data/api/fleet.ts';
@@ -23,7 +23,7 @@
     }
     if (sub === 'history') {
       // History is the Timeline filtered to promotions (#600 M16 phase 8): the Audit log's decisions, with its filters
-      const [{ page }, m, teams] = await Promise.all([readAuditPage({ ...auditQuery(r.query), kind: [PROMOTIONS] }, pageParam('hp', Infinity, r.query)), readModel().catch(() => null), readTeams()]);
+      const [{ page }, m, teams] = await Promise.all([readAuditPage({ action: PROMOTION_ACTS, ...auditQuery(r.query), kind: [PROMOTIONS] }, pageParam('hp', Infinity, r.query)), readModel().catch(() => null), readTeams()]);
       return { sub, page, asOf: m?.model.asOf ?? '', code: m ? ladderCode(m.model) : null, teams };
     }
     if (sub === 'published') {

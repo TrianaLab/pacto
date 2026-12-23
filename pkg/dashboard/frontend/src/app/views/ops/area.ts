@@ -10,7 +10,7 @@ import ViewSource from './ViewSource.svelte';
 import ViewConnect from './ViewConnect.svelte';
 import { pageParam } from '../../kit/kit.ts';
 import { page, type Route } from '../../router.ts';
-import { readStats, readRuns, readCost, costBy, costWindow, windowOf, METRICS, auditQuery, readAuditPage, readAuditWide, readAudit, readSources, readEvidence, readClusterInstall, type Metric } from '../../data/api/ops.ts';
+import { readStats, readRuns, readCost, costBy, costWindow, windowOf, METRICS, auditQuery, readAuditPage, readAuditWide, readAudit, readSources, readEvidence, readClusterInstall, type Metric, type AuditPage } from '../../data/api/ops.ts';
 import { readAuditAbout, type AuditEvent } from '../../data/api/audit.ts';
 import type { AuditQuery } from '../../../lib/api.ts';
 import { readTeams } from '../../data/api/fleet.ts';
@@ -36,6 +36,15 @@ async function nearestOf(q: AuditQuery): Promise<{ e: AuditEvent; what: string }
   return null;
 }
 
+export async function withSubjects(w: AuditPage): Promise<AuditPage> {
+  const evs = w.events ?? [];
+  const want = new Set(evs.map((e) => e.subject).filter(Boolean));
+  const objs = [...new Set(evs.filter((e) => e.subject).map((e) => e.object).filter((o): o is string => !!o))].slice(0, 50);
+  if (!want.size || !objs.length) return w;
+  const more = await readAuditWide({ object: objs }).catch(() => null);
+  const subj = (more?.events ?? []).filter((e) => want.has(e.digest) && !evs.some((x) => x.digest === e.digest));
+  return { ...w, events: [...evs, ...subj] };
+}
 export const pages = [
   page({
     match: at('metrics', (s) => s === 'runs'), view: ViewRuns,
@@ -45,11 +54,13 @@ export const pages = [
       // a bare Run records page lists every change the verdict figure counts, with no filter chip
       const v = p.get('verdict') || p.get('metric') || 'changes';
       const metric = (METRICS.includes(v as Metric) ? v : 'changes') as Metric;
+      // round 3 W05 (RC52): a metric the address names that Pacto does not know is said, never silently read as every change
+      const unknown = metric === v ? '' : v;
       const wk = p.get('week');
       const week = wk != null && wk !== '' && Number.isInteger(+wk) ? +wk : undefined;
-      if (!statsOn()) return { runs: null, metric, weekLabel: '' };
+      if (!statsOn()) return { runs: null, metric, weekLabel: '', unknown };
       const [runs, stats] = await Promise.all([readRuns({ window, metric, week, page: pageParam('rrp', Infinity, p), service: p.get('svc') || undefined, services: p.get('svcs') || undefined, environment: p.get('env') || undefined }), week != null ? readStats(window) : null]);
-      return { runs, metric, weekLabel: week != null && stats?.buckets?.[week] ? bucketLabels(stats.buckets)[week] : '' };
+      return { runs, metric, unknown, weekLabel: week != null && stats?.buckets?.[week] ? bucketLabels(stats.buckets)[week] : '' };
     },
   }),
   page({
@@ -70,10 +81,9 @@ export const pages = [
       const grp = (groupBy: string) => fleetMapRead({ groupBy, ...sq }).catch(() => null);
       const figsP = Promise.all([grp('team'), grp('environment'), grp('domain')]).then(([team, environment, domain]) => ({ map: domain ?? team ?? environment, by: { team: team?.groups ?? null, environment: environment?.groups ?? null, domain: domain?.groups ?? null } }));
       if (!statsOn()) return { stats: null, figs: await figsP };
-      // the promotions the Audit log counts over the same window, so Metrics and the Audit log histogram say one number
-      const win = windowOf(p.get('window')), days = win === 'month' ? 'month' : win;
-      const [stats, teams, promoted] = await Promise.all([readStats(windowOf(p.get('window')), p.get('svc') || ''), readTeams(), readAudit(auditQuery(new URLSearchParams({ act: 'promoted', range: days })), undefined, 1).then((a) => a.total, () => null)]);
-      return { stats, teams: teams ?? [], promoted, figs: await figsP };
+      // every delivery figure counts the run records of this window and scope (round 3 W09: never an Audit log count beside them)
+      const [stats, teams] = await Promise.all([readStats(windowOf(p.get('window')), p.get('svc') || ''), readTeams()]);
+      return { stats, teams: teams ?? [], figs: await figsP };
     },
   }),
   page({
@@ -83,7 +93,10 @@ export const pages = [
       const query = auditQuery(p);
       const chain = p.get('view') === 'chain';
       const focus = (p.get('focus') || '').replace(/^ev:/, '');
-      const [{ page }, wide, teams] = await Promise.all([readAuditPage(query, chain ? 1 : pageParam('ap', Infinity, p)), chain || focus ? readAuditWide(focus ? { ...query, scope: undefined, teams: undefined } : query) : null, readTeams()]);
+      const [{ page }, wide0, teams] = await Promise.all([readAuditPage(query, chain ? 1 : pageParam('ap', Infinity, p)), chain || focus ? readAuditWide(focus ? { ...query, scope: undefined, teams: undefined } : query) : null, readTeams()]);
+      // round 3 W10 (RC33): a chain filtered by action or kind still draws each referrer's subject: the subjects of the
+      // objects it names are read too, so the chain never hides every subject
+      const wide = chain && wide0 && (query.action?.length || query.kind?.length) ? await withSubjects(wide0) : wide0;
       // a zoomed event reads its whole chain, whatever Showing narrows the list to (U37: a link to an event of another
       // team names its newer and older records); a zoomed event outside the filtered view is looked up by its digest
       const ev = focus ? (wide?.events?.find((e) => e.digest === focus) ?? (await readAudit({ match: focus })).events?.find((e) => e.digest === focus) ?? null) : null;

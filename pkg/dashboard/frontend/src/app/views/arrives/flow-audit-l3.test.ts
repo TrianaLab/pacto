@@ -62,6 +62,18 @@ describe('Share a catalog (B12)', () => {
     expect(dlg.querySelector('[data-share="starter"]')!.textContent).toContain('ghcr.io/trianalab/pacto/catalog:5.0.0');
     expect(dlg.querySelector<HTMLButtonElement>('[data-share-copy="starter"]')!.disabled).toBe(false);
   });
+  it('W40: lists the starter catalog under the name other pages use, even with no catalog block for it', async () => {
+    frame();
+    const { frame: fr } = await import('../../data/frame.svelte.ts');
+    fr.version = '5.0.0';
+    vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [{ kind: 'catalog', name: 'acme-platform', values: { ref: 'registry.acme.example/catalogs/platform:1.4.0', identity: 'x', issuer: 'y' } }] } as never);
+    const g = document.createElement('div'); document.body.append(g);
+    apps.push(mount(ShareCatalog, { target: g, props: { auto: true } }));
+    await settle();
+    const rows = [...document.querySelectorAll('[role=dialog] [data-share]')].map((r) => r.querySelector('.t1')!.textContent);
+    expect(rows).toEqual(['acme-platform', 'Pacto starter catalog']);
+    expect(document.querySelector('[role=dialog] [data-share="starter-catalog"]')!.textContent).toContain('ghcr.io/trianalab/pacto/starter-catalog:5.0.0');
+  });
 });
 
 describe('Add a cluster (C14)', () => {
@@ -99,6 +111,20 @@ describe('the environment form (B10)', () => {
     review.click();
     await settle();
     expect(plan).toHaveBeenCalledWith(expect.objectContaining({ kind: 'service', name: 'payments', edit: { add_environments: [expect.objectContaining({ name: 'pr-42', lifetime: 'temporary', expires: new Date('2099-01-02T03:04').toISOString().replace(/\.\d{3}Z$/, 'Z'), owner: { team: 'payments-leads' } })] } }));
+  });
+
+  it('W04: Review names the missing field, in a fixed order, as the form fills', async () => {
+    vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [{ label: 'payments' }], total: 1 } as never);
+    apps.push(mount(EnvCreate, { target: document.body, props: { map: { rungs: [] } as never, draft: { envs: [], ladders: [] }, onedit: () => {} } }));
+    await settle();
+    document.querySelector<HTMLInputElement>('[data-envc-life="temporary"]')!.click(); flushSync();
+    const why = () => { const b = document.querySelector<HTMLButtonElement>('[data-cf-review]')!; return b.disabled ? document.getElementById(b.getAttribute('aria-describedby')!)!.textContent : ''; };
+    const set = (sel: string, v: string) => { const i = document.querySelector<HTMLInputElement>(sel)!; i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); flushSync(); };
+    expect(why()).toBe('Give the environment a name.');
+    set('[data-envc-name]', 'pr-43');
+    expect(why()).toBe('Name the service that declares it.');
+    set('[data-envc-svc]', 'payments'); await settle();
+    expect(why()).toBe('Pick when it expires.');
   });
 
   it('is the same form to change a temporary environment, planning its new expiry', async () => {

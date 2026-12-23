@@ -265,3 +265,20 @@ func TestBehindChangesIsEveryVerdict(t *testing.T) {
 		t.Fatalf("changes = %v, verdicts = %v", got, each)
 	}
 }
+
+// Round 3 W09 (RC13): the Promotions figure, the change failure rate and their
+// drills count one set: Behind lists exactly the records Aggregate counts.
+func TestBehindDeliveryFiguresCountTheAggregateSet(t *testing.T) {
+	s := behindFixture()
+	promotes, bad := 0, 0
+	for _, e := range aggBy(s, "", Scope{}).Totals.Environments {
+		promotes += e.Failed.Of
+		bad += e.Failed.Count + e.RolledBack.Count
+	}
+	if got := behind(t, s, Scope{}, "promotions", ""); len(got) != promotes || promotes == 0 {
+		t.Fatalf("promotions drill = %d records, the figure counts %d", len(got), promotes)
+	}
+	if got := behind(t, s, Scope{}, "changeFailures", ""); len(got) != bad || bad < 2 {
+		t.Fatalf("change failures drill = %d records, the rate counts %d", len(got), bad)
+	}
+}

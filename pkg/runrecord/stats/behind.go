@@ -19,10 +19,14 @@ import (
 //     that verdict
 //   - held, failed, rolledBack, verificationFailed: the operation records
 //     counted in that rate's numerator
+//   - changeFailures: the records the change failure rate counts, failed
+//     promotes and succeeded rollbacks, so its drill lists exactly them
+//   - promotions: the promote operations, the rate's denominator and the
+//     Promotions figure
 //   - leadTime: the first verified promotions that joined a publish record,
 //     with those publish records
 //   - coverage: the coverage records in the window
-var MetricNames = []string{"breaking", "protected", "changes", "clear", "blocked", "unverified", "held", "failed", "rolledBack", "verificationFailed", "leadTime", "coverage"}
+var MetricNames = []string{"breaking", "protected", "changes", "clear", "blocked", "unverified", "held", "failed", "rolledBack", "verificationFailed", "changeFailures", "promotions", "leadTime", "coverage"}
 
 // behindMetrics lists, per metric, the entries behind it among the window's
 // entries; history is every visible record lead times join against.
@@ -37,6 +41,8 @@ var behindMetrics = map[string]func(entries, history []Entry) []Entry{
 	"failed":             operationRecords(isFailed),
 	"rolledBack":         operationRecords(isRolledBack),
 	"verificationFailed": operationRecords(isVerificationFailed),
+	"changeFailures":     operationRecords(func(r runrecord.Record) bool { return isFailed(r) || isRolledBack(r) }),
+	"promotions":         operationRecords(func(r runrecord.Record) bool { return r.Type == opPromote }),
 	"leadTime":           leadTimeRecords,
 	"coverage":           coverageRecords,
 }

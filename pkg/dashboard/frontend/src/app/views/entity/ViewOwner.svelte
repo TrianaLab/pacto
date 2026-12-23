@@ -65,7 +65,10 @@
 <Crumb parts={[[m.name]]} />
 <!-- an owner team external/<identity> is the vendor of an outside system, no team here (U43): it names the system and is no
      owner a change goes to -->
-<PageHeader title={m.name} asOf={m.meta.asOf} code={m.code} owner={vendorOf ? undefined : m.name} verdict={problemsSaid(m.err, m.warn)}>{#snippet sub()}{plural(m.servicesTotal, 'service')}{#each m.domains as d, i (d)}{i ? ', ' : ' · '}<a href={detailHref('dom', d)}>{d}</a>{/each}{/snippet}</PageHeader>
+<PageHeader title={vendorOf ? m.name : `Team ${m.name}`} asOf={m.meta.asOf} code={m.code} verdict={problemsSaid(m.err, m.warn)}>{#snippet sub()}{plural(m.servicesTotal, 'service')}{#each m.domains as d, i (d)}{i ? ', ' : ' · '}<a href={detailHref('dom', d)}>{d}</a>{/each}{/snippet}</PageHeader>
+<!-- round 3 W03 (RC02): "Ask for access" lands here naming what was asked for and how to ask -->
+{#if p.get('ask')}<p class="callout info" role="status" data-team-ask={p.get('ask')}>You asked for access to {p.get('ask')}. Team {m.name} grants it: its members and contact line are below.</p>{/if}
+
 {#if vendorOf}<p class="notice" data-owner-vendor>{m.name} is the vendor of an outside system, not a team here: nobody in your organization is on it and no change goes to it. <a href={detailHref('ext', vendorOf)}>Open the outside system {vendorOf}</a></p>{/if}
 <div class="ownergrid"><TeamCard team={m.name} ans={m.team} /></div>
 <!-- the team's slice (U36): the attention query read with this team as its scope, said as what waits on the team -->

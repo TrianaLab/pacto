@@ -16,15 +16,14 @@
   import { fmt, plural, withQ, pathOf, detailHref } from '../../kit/kit.ts';
   import type { Route } from '../../router.ts';
   import { matchOfCoverage } from '../../../lib/fleetHeadline.ts';
-  import { bucketLabels, hours, trendOf, changeFailure, NO_DATA, type Stats } from './ops.ts';
+  import { bucketLabels, hours, trendOf, deliveredOf, NO_DATA, type Stats } from './ops.ts';
   import type { Cost } from '../../data/api/ops.ts';
   import Lbx from '../../kit/Lbx.svelte';
   import { windowWords, windowOf, windowSince } from '../../data/api/ops.ts';
 
-  // promoted: the promotions the Audit log counts over the same window (its histogram's total), null when unread
   type Groups = NonNullable<FleetMapAnswer['groups']>;
   type Figs = { map: FleetMapAnswer | null; by: { team: Groups | null; environment: Groups | null; domain: Groups | null } };
-  let { stats, cost = null, route, teams = [], promoted = null, figs = null }: { stats: Stats | null; cost?: Cost | null; route: Route; teams?: string[]; promoted?: number | null; figs?: Figs | null } = $props();
+  let { stats, cost = null, route, teams = [], figs = null }: { stats: Stats | null; cost?: Cost | null; route: Route; teams?: string[]; figs?: Figs | null } = $props();
   const p = $derived(route.query);
   const wq = $derived.by(() => { void route; return (b: string, o: Record<string, string>) => withQ(b, o); });
   const w = $derived(['7', '30', '90', 'month'].includes(p.get('window') || '') ? p.get('window')! : '90');
@@ -79,17 +78,20 @@
   const ttpPts = $derived((ttpG?.buckets ?? []).map((b) => (b.p50Seconds != null ? hours(b.p50Seconds) : null)));
   const trend = $derived(trendOf(ttpPts));
   // the typical and slowest figures, the slowest only when it differs (one figure read twice says nothing)
-  const ttpAns = $derived.by(() => { const p50 = ttpG?.leadTime.p50Seconds, p90 = ttpG?.leadTime.p90Seconds; if (p50 == null) return 'Unknown: no promotion reached prod with a publish record.'; const a = hours(p50), b = p90 != null ? hours(p90) : null; return b != null && b !== a ? `Typical ${a} h, slowest 10% ${b} h, per week.` : `Typical ${a} h, per week.`; });
+  const ttpAns = $derived.by(() => { const p50 = ttpG?.leadTime.p50Seconds, p90 = ttpG?.leadTime.p90Seconds; if (promoted === 0) return `${NO_DATA}: no promotion ${windowWords(w)}.`; if (p50 == null) return 'Unknown: no promotion reached prod with a publish record.'; const a = hours(p50), b = p90 != null ? hours(p90) : null; return b != null && b !== a ? `Typical ${a} h, slowest 10% ${b} h, per week.` : `Typical ${a} h, per week.`; });
   // match and completeness now, each with what it reads (completeness with its fraction, so the two agree)
   const covAns = $derived(`Match ${M?.percent != null ? M.percent + '%' : U} · completeness ${full(C) != null ? full(C) + '%' : U}${C ? `, ${fmt(C.fullyDescribed)} of ${fmt(C.judged)} fully described` : ''}.`);
-  const cfr = $derived(changeFailure(T?.environments));
+  // one set for the delivery figures (W09): the tiles, the charts and their drills read the run records of this window and scope
+  const dv = $derived(deliveredOf(T, ttpG?.leadTime.p50Seconds));
+  const cfr = $derived(dv.cfr);
+  const promoted = $derived(dv.promotions);
   const TABS = $derived<[string, string, null, string][]>([['Speed and safety', wq(pathOf(), { lens: '' }), null, 'speed'], ['Cost', wq(pathOf(), { lens: 'cost' }), null, 'cost']]);
   // the services Metrics can narrow to: those the window counts, and the one the address names (U14)
   const svcOpts = $derived([...new Set([...(stats?.services ?? []).map((x) => x.label), ...(p.get('svc') ? [p.get('svc')!] : [])])].sort().map((v): [string, string] => [v, v]));
   // the Cost lens reads fleet-cost, which counts whole days back only: it offers no This month
   const WINS = [['7', 'Last 7 days'], ['30', 'Last 30 days'], ['90', 'Last 90 days'], ['month', 'This month']];
   // a drill into the run records keeps the page's Showing, so the records are the ones the bar counts
-  const runsHref = (o: Record<string, string | number>) => { const u = new URLSearchParams(Object.entries(o).map(([k, v]) => [k, String(v)])); const sh = p.get('show'); if (sh) u.set('show', sh); return '#/metrics/runs?' + u; };
+  const runsHref = (o: Record<string, string | number>) => { const u = new URLSearchParams(Object.entries(o).filter(([, v]) => v !== '').map(([k, v]) => [k, String(v)])); const sh = p.get('show'); if (sh) u.set('show', sh); return '#/metrics/runs?' + u; };
 </script>
 
 {#snippet winBar()}<div class="bar"><span class="seg" role="group" aria-label="Window">{#each WINS.filter(([v]) => !lensC || v !== 'month') as [v, l] (v)}<a class="segb" href={wq(pathOf(), { window: v })} aria-current={w === v ? 'true' : undefined}>{l}</a>{/each}</span>{#if !lensC}<Lbx id="m-svc" key="svc" label="Service" all="Every service" ph="Find a service" groups={[['', svcOpts]]} />{/if}</div>{/snippet}
@@ -106,14 +108,14 @@
   {:else}
     <!-- Speed and safety (maintainer, 2026-12-14): three key figures, then every chart in a two-column grid, none folded -->
     <div class="kpis met-kpis">
-      <div class="kpi" id="m-ttp"><div class="l">Time to prod</div><div class="v">{promoted === 0 ? NO_DATA : ttpG?.leadTime.p50Seconds != null ? `${hours(ttpG.leadTime.p50Seconds)} h` : U}</div><div class="s">{#if promoted === 0}no promotion {windowWords(w)}{:else}<b data-trend={trend.tone}>{trend.word}</b>{/if}</div></div>
-      <div class="kpi" id="m-cfr"><div class="l">Change failure rate</div><div class="v" data-cfr={cfr.rate ?? ''}>{!T ? U : cfr.rate == null ? NO_DATA : `${cfr.rate}%`}</div><div class="s">{#if T && cfr.of}{fmt(cfr.bad)} of {plural(cfr.of, 'promotion')} failed or rolled back · <a href={runsHref({ window: w, metric: 'failed' })}>see which</a>{:else if T}no promotion {windowWords(w)}{:else}Pacto read no promotion{/if}</div></div>
+      <div class="kpi" id="m-ttp"><div class="l">Time to prod</div><div class="v" data-ttp={dv.ttp ?? ''}>{promoted === 0 ? NO_DATA : dv.ttp != null ? `${hours(dv.ttp)} h` : U}</div><div class="s">{#if promoted === 0}no promotion {windowWords(w)}{:else}<b data-trend={trend.tone}>{trend.word}</b>{/if}</div></div>
+      <div class="kpi" id="m-cfr"><div class="l">Change failure rate</div><div class="v" data-cfr={cfr.rate ?? ''}>{!T ? U : cfr.rate == null ? NO_DATA : `${cfr.rate}%`}</div><div class="s">{#if T && cfr.of}{fmt(cfr.bad)} of {plural(cfr.of, 'promotion')} failed or rolled back · <a href={runsHref({ window: w, metric: 'changeFailures', svc: p.get('svc') || '' })}>see which</a>{:else if T}no promotion {windowWords(w)}{:else}Pacto read no promotion{/if}</div></div>
       <div class="kpi" id="m-stop"><div class="l">Changes stopped</div><div class="v">{T ? fmt(T.gates.blocked) : U}</div><div class="s">{T ? `before they reached ${fmt(T.consumersProtected.count)} consumers` : 'Pacto read no gate verdict'}</div></div>
-      <div class="kpi" id="m-prom"><div class="l">Promotions</div><div class="v">{#if promoted != null}<b data-promoted={promoted}>{fmt(promoted)}</b>{:else}{U}{/if}</div><div class="s">{#if promoted != null}{windowWords(w)} · <a href="#/audit?act=promoted&range={w === 'month' ? 'month' : `${w}d`}">See them in the Audit log</a>{:else}the Audit log did not answer{/if}</div></div>
+      <div class="kpi" id="m-prom"><div class="l">Promotions</div><div class="v">{#if promoted != null}<b data-promoted={promoted}>{fmt(promoted)}</b>{:else}{U}{/if}</div><div class="s">{#if promoted != null}{windowWords(w)}{#if promoted} · <a href={runsHref({ window: w, metric: 'promotions', svc: p.get('svc') || '' })}>see which</a>{/if}{:else}Pacto read no run record{/if}</div></div>
     </div>
     <div class="grid g2 mgrid">
       <Fig question="How long does a change take to reach prod?" answer={ttpAns}>
-        {#if ttpPts.some((x) => x != null)}<LineChart id="ttp" series={[{ name: 'Time to prod', col: 'var(--c-accent)', pts: ttpPts }]} {labels} yfmt={(v) => v + ' h'} />{:else}<p class="empty">No promotion reached prod with a publish record in this window, so time to prod is unknown.</p>{/if}
+        {#if promoted !== 0 && ttpPts.some((x) => x != null)}<LineChart id="ttp" series={[{ name: 'Time to prod', col: 'var(--c-accent)', pts: ttpPts }]} {labels} yfmt={(v) => v + ' h'} />{:else}<p class="empty">No promotion reached prod with a publish record in this window, so time to prod is unknown.</p>{/if}
       </Fig>
       <Fig question="Each change by its newest gate verdict" answer={wsum.t ? `${fmt(wsum.b)} of ${fmt(wsum.t)} changes blocked ${windowWords(w)}.` : 'No change in this window.'}>
         <Legend cls="legend2" total={wsum.t} items={[['ok', '✓ Clear', wk.reduce((n, x) => n + x.c, 0)], ['unknown', '? Unverified', wk.reduce((n, x) => n + x.u, 0)], ['err', '✕ Blocked', wsum.b]] as const} key={(x) => x[0]}>{#snippet sample(x)}<i class="sw s-{x[0]}"></i>{/snippet}{#snippet label(x)}{x[1]} <b data-legend-n>{fmt(x[2])}</b>{/snippet}</Legend>

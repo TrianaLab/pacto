@@ -23,7 +23,7 @@
   import { api } from '../../../lib/api.ts';
   import { reasonWords } from '../../data/api/vulns.ts';
   import { zoomUnder, zoomOutKey, SRC_GROUPS, srcModel, srcAgg, srcConnected, srcTitle, srcSt, ago, type SrcKind } from './ops.ts';
-  import { srcGap } from '../../data/api/ops.ts';
+  import { srcGap, foundClusters, clusterMembers } from '../../data/api/ops.ts';
   import SrcRepos from './SrcRepos.svelte';
   import type { readSources, readEvidence } from '../../data/api/ops.ts';
   import type { Route } from '../../router.ts';
@@ -46,14 +46,14 @@
   const byId = $derived(Object.fromEntries(K.map((k) => [k.id, k])));
   const conn = $derived(srcConnected(K));
   const CL = $derived(src.clusters);
-  const members = $derived((CL?.clusters ?? []).filter((c) => c.state !== 'removed'));
+  const members = $derived(clusterMembers(CL));
   const clName = (c: { name?: string; uid: string }) => c.name || c.uid;
   // a member reads live only while its channel to the hub is up (the fleet's cluster link); a fresh snapshot alone is not
   const chan = (uid: string) => (src.providers.meta.clusters ?? []).find((x) => x.id === uid)?.link?.channel;
   const clSub = (c: (typeof members)[number]) => (c.state === 'pending' ? 'pending approval' : c.status !== 'available' ? `member · ${c.status || 'Unknown'}` : chan(c.uid) === 'live' ? 'member · live' : 'member · no live channel');
   // an old ?approve=<name> link opens that member's zoom, where its one lifecycle is (MemberActs)
   $effect(() => { const a = p.get('approve'); if (a) location.replace(wq('#/sources', { approve: '', focus: 'src:cl:' + a })); });
-  const cands = $derived((CL?.candidates ?? []).filter((c) => c.match === 'unmatched'));
+  const cands = $derived(foundClusters(CL));
   // a federated installation's name, without the source kind its instance carries
   const fedName = (n: string) => n.replace(/^pacto-installation:/, '');
   const name = (x: string) => (x === 'core' ? 'Pacto' : x.startsWith('cl:') ? x.slice(3) : x.startsWith('fed:') ? x.slice(4) : byId[x]?.t || x);

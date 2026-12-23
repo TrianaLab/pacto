@@ -17,8 +17,9 @@
   const opts = (L: { value: string; count: number }[] | null | undefined, l = (v: string) => v): Opt[] => (L ?? []).map((x) => [x.value, l(x.value), fmt(x.count)]);
   const group = (a: string) => (a.startsWith('agent:') ? 'Agents' : /^(repo|project_path):/.test(a) ? 'CI identities' : a.includes('@') ? 'People' : 'Other identities');
   const who = $derived(['People', 'Agents', 'CI identities', 'Other identities'].map((g): [string, Opt[]] => [g, opts((F?.actors ?? []).filter((x) => group(x.value) === g), identity)]));
-  // Where: the environments the events read name, and any the address selects (the server counts no environment facet)
-  const where = $derived.by((): Opt[] => { const sel = (q.get('env') || '').split(',').filter(Boolean); return [...new Set([...events.map((e) => e.environment ?? '').filter(Boolean), ...sel])].map((v) => [v, v, '']); });
+  // Where (round 3 W10, RC33): the environments every event that passes the other filters names, as the server counts them
+  // (facets.environments), with their counts; the events read and the address's choice fill in when the host counts none
+  const where = $derived.by((): Opt[] => { const sel = (q.get('env') || '').split(',').filter(Boolean); const f = opts(F?.environments); return [...f, ...[...new Set([...events.map((e) => e.environment ?? '').filter(Boolean), ...sel])].filter((v) => !f.some((x) => x[0] === v)).map((v): Opt => [v, v, ''])]; });
   const down = $derived((page.registries ?? []).filter((r) => r.state === 'unknown'));
   const regOpts = $derived<Opt[]>([...opts(F?.registries), ...down.filter((d) => !F?.registries?.some((x) => x.value === d.registry)).map((d): Opt => [d.registry, d.registry, 'Unknown'])]);
   const sigOpts = $derived(AUD_SIGS.map(([v, l]): Opt => [v, l, v === 'unknown' && down.length ? 'Unknown' : fmt(F?.verdicts?.find((x) => x.value === v)?.count ?? 0)]));

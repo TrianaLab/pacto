@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Act from '../../kit/Act.svelte';
   import { publishSigned } from '../../data/freshSignIn.ts';
   import { refusalOf, personLine } from '../../data/errors.ts';
   import Refusal from '../../kit/Refusal.svelte';
@@ -52,7 +53,7 @@
   {#if done}<p class="callout ok" role="status"><span class="g g-ok" aria-hidden="true">✓</span> {done.draft ? `Saved ${done.ref} as a draft: a person accepts it with their own signature.` : publishedSaid(done.ref)}</p>
   {:else if plan}<details class="md" open><summary>What is imported</summary><pre class="code">{plan.declarations}</pre></details><p class="more" role="status">Pacto planned it with no refusal.{personLine(plan) ? ` ${personLine(plan)}` : ''} Publishing writes it as you.</p>{/if}
   <p class="more mono">{cli}</p>
-  <div class="actions">{#if plan?.intentDigest && !done}<button type="button" class="btn primary" data-icpub="1" disabled={busy} onclick={publish}>Import</button>{:else if !done}<button type="button" class="btn primary" data-icplan="1" disabled={busy || !ref.trim() || !!refErr} title={ref.trim() ? (refErr || undefined) : 'Paste the OCI reference above first.'} onclick={preview}>{ref.trim() ? 'Plan the import' : 'Name a reference first'}</button>{/if}<AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
+  <div class="actions">{#if plan?.intentDigest && !done}<button type="button" class="btn primary" data-icpub="1" disabled={busy} onclick={publish}>Import</button>{:else if !done}<Act class="btn primary" data-icplan="1" {busy} why={ref.trim() ? refErr : 'Paste the OCI reference above first.'} onclick={preview}>Plan the import</Act>{/if}<AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
 {/snippet}
 
 <button type="button" class="btn" data-icopen={kind} onclick={open}>Import an {kind}</button>

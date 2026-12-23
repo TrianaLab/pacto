@@ -120,6 +120,15 @@ describe('a gate on a step', () => {
     card.querySelector<HTMLButtonElement>('[data-gr-save]')!.click(); await settle();
     expect(draft().pol['approval-into-prod']).toEqual({ type: 'approval', approvers: ['team:platform'], count: 1 });
     expect(draft().ladders[0].gates).toEqual({ 'dev>prod': ['approval-into-prod'] });
+    // round 3 W04 (RC05): the kind now on the step keeps Add a gate off, its reason beside it, and no second form opens
+    const add = () => card.querySelector<HTMLButtonElement>('[data-gadd="web|dev>prod"]')!;
+    expect(add().disabled).toBe(true);
+    expect(document.getElementById(add().getAttribute('aria-describedby')!)!.textContent).toBe('Pick a kind first.');
+    const sel2 = card.querySelector<HTMLSelectElement>('[data-gsel="web|dev>prod"]')!;
+    sel2.value = 'approval'; sel2.dispatchEvent(new Event('change', { bubbles: true })); flushSync();
+    expect(add().disabled).toBe(true);
+    expect(document.getElementById(add().getAttribute('aria-describedby')!)!.textContent).toContain('Already on this step');
+    expect(card.querySelectorAll('[data-gr-ed]').length).toBe(0);
   });
 });
 

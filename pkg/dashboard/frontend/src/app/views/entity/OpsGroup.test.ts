@@ -329,7 +329,9 @@ describe('the Operations row follows the Stage', () => {
     session.data = { mode: 'shared', user: 'pat', name: 'Pat', groups: ['team-orders'] } as never;
     const r = await row([{ frozen: false }], { owner: 'payments' });
     expect(r.ops()).toEqual([]);
-    expect(r.g.querySelector('[data-ops-ro]')!.textContent).toBe('View only: team payments operates payments.');
+    expect(r.g.querySelector('[data-ops-ro]')!.textContent).toMatch(/^View only: team payments operates payments. Who can do this: team payments. Ask them$/);
+    // round 3 W03 (RC02): the view-only line offers Ask them, never a dead end
+    expect(r.g.querySelector('[data-ops-ro] a')!.getAttribute('href')).toBe('#/teams/payments');
   });
 
   it('links the proposal\'s toast to the operation record it wrote', async () => {
