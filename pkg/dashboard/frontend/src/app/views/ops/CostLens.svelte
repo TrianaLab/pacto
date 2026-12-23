@@ -3,6 +3,8 @@
   // converts or adds two currencies, and a figure no source reports is Unknown, never 0. The window is the address's (7,
   // 30 or 90 days); a source reports one figure per window, so spending over time is unknown.
   import Fig from '../../kit/Fig.svelte';
+  import LoadError from '../../kit/LoadError.svelte';
+  import { failureOf } from '../../data/errors.ts';
   import Cli from '../../kit/Cli.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import { costSpec, promptOf } from '../../kit/prompts.ts';
@@ -35,7 +37,9 @@
   const apiBy = $derived(COST_BY.find(([m]) => m === by)![1]);
 </script>
 
-{#if !cost || !(cost.sources ?? []).length}
+<!-- R5-13 (RC60): a read that failed says so with Try again; it never claims Pacto reads no OpenCost source -->
+{#if cost === null}<LoadError f={failureOf(new Error('Pacto could not read the cost, so who spends what is unknown'))} retry={() => window.dispatchEvent(new CustomEvent('pacto:refresh', { detail: { host: true } }))} data-cost-failed="1" />
+{:else if !(cost.sources ?? []).length}
   <div class="empty" role="status"><b>Cost is unknown</b>This Pacto reads no OpenCost source, so it shows no cost figure, never 0. Connect OpenCost as a data source and this lens shows who spends what, in the currency each source reports. <a href="#/sources/connect?step=1">Connect a data source</a></div>
 {:else if !curs.length}
   <!-- the sources answered and report no spend for the teams shown: none read, which is not unknown -->

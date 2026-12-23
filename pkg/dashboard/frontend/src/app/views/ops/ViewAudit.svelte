@@ -18,7 +18,7 @@
   import { ago } from './ops.ts';
   import { toast, openDialog, closeDialog } from '../../ui.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
-  import { AUD_PER, AUD_RANGES, exportAudit, auditQuery, scopeLifted } from '../../data/api/ops.ts';
+  import { AUD_PER, AUD_RANGES, AUD_KEYS, exportAudit, auditQuery, scopeLifted } from '../../data/api/ops.ts';
   import { zoomUnder, zoomOutKey, audFile, audIso, kindWord, actWord, type AuditPage, type AuditEvent } from './ops.ts';
   import type { Route } from '../../router.ts';
 
@@ -30,6 +30,8 @@
   const p = $derived(route.query);
   const sel = (k: string) => (p.get(k) || '').split(',').filter(Boolean);
   const range = $derived(p.get('range') || '');
+  // whether the person narrowed the log at all: every filter of the one filter list, the range and the search
+  const filtered = $derived(AUD_KEYS.some(([k]) => sel(k).length) || !!range || !!(p.get('q') || '').trim());
   const chainV = $derived(p.get('view') === 'chain');
   const chainZ = $derived(chainV && !!ev);
 
@@ -73,6 +75,8 @@
   const restore = (v: { n: string; h: string }, at: number) => { const l = saved.filter((x) => x.n !== v.n); l.splice(Math.max(0, at), 0, v); keep(l.slice(0, 6)); };
   async function exp(e: MouseEvent, format: 'ndjson' | 'csv') {
     e.preventDefault();
+    // an empty view exports nothing: the menu says so instead of writing an empty file
+    if (!unk && !page.total) { toast('Nothing to export: no event in this view.'); return; }
     try {
       const { text, rows } = await exportAudit(q2, format);
       const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([text], { type: format === 'csv' ? 'text/csv' : 'application/x-ndjson' })), download: audFile(p, format) });
@@ -102,6 +106,8 @@
   <section class="sec" aria-labelledby="aud-h"><h2 class="h4" id="aud-h">{unk ? 'Unknown' : plural(page.total, 'event')} <span class="more">newest first{#if page.hidden}{' · '}{plural(page.hidden, 'event')} outside your view{/if}</span></h2>
     {#if unk}<p class="callout warn" role="status"><b>Unknown</b> {sel('reg').join(', ')} has been unreachable{unk.asOf ? ` since ${localStamp(unk.asOf).slice(11, 16)}` : ''}; its events cannot be listed. Missing here means unknown, not none. <a href="#/sources">See its data source</a></p>
     {:else if page.events?.length}<Timeline events={page.events} total={page.total} per={AUD_PER} pageKey="ap" />
+    <!-- R5-13 (RC60): with no filter set, an empty log says the log is empty and why, never that filters match nothing -->
+    {:else if !filtered}<div class="empty" data-aud-empty="log"><b>No event in the Audit log yet</b> The connected registries hold no Pacto record you may read yet: a publish, an approval or an operation adds the first. <a class="btn" href="#/sources">See the connected registries</a></div>
     {:else}<div class="empty" data-aud-empty="1"><b>No event matches these filters</b><a class="btn" href="#/audit" data-aud-clear="1">Clear filters</a>{#if nearest}<span class="more" data-aud-nearest="1">Nearest: {nearest.what} {ago(nearest.e.time)} <a href={withQ('#/audit', { focus: nearest.e.digest, range: '', from: '', to: '', ap: '' })}>show</a></span>{/if}</div>{/if}
   </section>
 {/snippet}
