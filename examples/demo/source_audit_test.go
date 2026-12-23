@@ -9,6 +9,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/examples/story"
 	"github.com/trianalab/pacto/v5/pkg/auditlog"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/runrecord"
 )
@@ -341,5 +342,18 @@ func assertProdIsSearchable(t *testing.T, a *demoAuditStore) {
 	found, err := a.reader.Read(auditlog.Filter{Match: story.Prod, Limit: auditlog.MaxLimit}, nil)
 	if err != nil || found.Total == 0 {
 		t.Fatalf("a search for %s finds %d events (%v)", story.Prod, found.Total, err)
+	}
+}
+
+// R4-18 (RC33): an operation record names its exact object: a restore of one data box is about <service>/<box>, so it
+// shows on that box's page alone; every other operation is about the service
+func TestOperationRecordNamesItsExactObject(t *testing.T) {
+	o := &delivery.OperationObject{}
+	if got := auditObjectOf(o, "subscriptions"); got != "subscriptions" {
+		t.Fatalf("a restart is about %q", got)
+	}
+	o.Spec.Params.Restore = &delivery.RestoreParams{Configuration: "subscriptions-db"}
+	if got := auditObjectOf(o, "subscriptions"); got != "subscriptions/subscriptions-db" {
+		t.Fatalf("a restore is about %q", got)
 	}
 }
