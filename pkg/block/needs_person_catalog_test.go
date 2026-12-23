@@ -64,3 +64,19 @@ func TestUnpinnedNextNeverNamesADotRegistry(t *testing.T) {
 		}
 	}
 }
+
+// TestProducerByNameReadsItsRepository: producer/<name> resolves to the
+// newest version of <registry>/platform/producers/<name>, which no index
+// lists, so a level 5 read of a producer runs as the task writes it
+// (unified audit W24).
+func TestProducerByNameReadsItsRepository(t *testing.T) {
+	reg := (&fakeRegistry{}).add(Block{Ref: Ref{Repo: "reg.io/acme/platform/producers/provider-aws", Version: "1.0.0", Digest: "sha256:p"}, Kind: KindProducer, Name: "provider-aws"})
+	k := NewKernel(Options{Registry: reg})
+	r, err := k.RefOf(t.Context(), "reg.io/acme", "producer/provider-aws")
+	if err != nil || r.Repo != "reg.io/acme/platform/producers/provider-aws" || r.Digest != "sha256:p" {
+		t.Fatalf("%+v %v", r, err)
+	}
+	if _, err := k.RefOf(t.Context(), "reg.io/acme", "producer/none"); err == nil {
+		t.Fatal("a producer the registry does not hold resolved")
+	}
+}

@@ -19,6 +19,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/producer"
+	"github.com/trianalab/pacto/v5/pkg/publish"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/semver"
 )
@@ -390,4 +391,22 @@ func producerYAML(d producer.Doc) []byte {
 	_ = json.Unmarshal(raw, &doc)
 	out, _ := yaml.Marshal(doc) // decoded JSON always marshals
 	return out
+}
+
+// SeedProducer publishes d under registry signed by signer, as
+// publishProducer writes a producer, with no plan and no person: the seed
+// registry's level 5 block (unified audit W25), so a producer read and its
+// install detail run end to end with no cluster.
+func (s *Service) SeedProducer(ctx context.Context, signer publish.Signer, registry string, d producer.Doc) (block.Ref, error) {
+	reg := s.store(DeclareRequest{})
+	repo := producer.Repository(registry, d.Name)
+	img := publish.FilesArtifact(producer.MediaType, map[string][]byte{producer.File: producerYAML(d)}, func(string) string { return producer.MediaType })
+	digest, err := reg.Write(ctx, repo, img)
+	if err == nil {
+		err = publish.SignDigest(ctx, reg, signer, repo, digest)
+	}
+	if err == nil {
+		err = reg.Tag(ctx, repo, digest, d.Version)
+	}
+	return block.Ref{Repo: repo, Version: d.Version, Digest: digest}, err
 }

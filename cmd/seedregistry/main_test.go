@@ -71,6 +71,7 @@ func checkUsage(t *testing.T, usage string) {
 	}
 	checkWorkedExample(t, m[1], out.String())
 	checkTaskExamples(t, m[1])
+	checkEveryKindReads(t, m[1])
 	agentKey := regexp.MustCompile(`--sign-key (\S+agent\.key)`).FindStringSubmatch(usage)
 	if agentKey == nil {
 		t.Fatalf("the usage names no agent key:\n%s", usage)
@@ -388,6 +389,20 @@ func checkTaskExamples(t *testing.T, registry string) {
 		var out bytes.Buffer
 		if err := pacto(t.Context(), &out, testutil.ShellWords(strings.TrimPrefix(line, "pacto "))...); err != nil {
 			t.Errorf("%s: the help's command does not run as written:\n%s\n%v\n%s", task.Name, line, err, out.String())
+		}
+	}
+}
+
+// checkEveryKindReads (unified audit W23, W25): every platform-plane block
+// the seed declares, and its producer with its install detail, is read by
+// pacto block get by kind/name as a person types it, with no refusal.
+func checkEveryKindReads(t *testing.T, registry string) {
+	t.Helper()
+	for _, args := range [][]string{{"ladder/" + SeedLadder}, {"stage/" + SeedStage}, {"policy/" + SeedGate}, {"placement/" + SeedPlacement},
+		{"producer/" + SeedProducer}, {"producer/" + SeedProducer, "--detail", "install"}} {
+		var out bytes.Buffer
+		if err := pacto(t.Context(), &out, append([]string{"block", "get", "--registry", registry}, args...)...); err != nil {
+			t.Errorf("pacto block get %v: %v\n%s", args, err, out.String())
 		}
 	}
 }

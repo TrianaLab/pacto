@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
@@ -279,6 +280,15 @@ func (k *Kernel) RefOf(ctx context.Context, registry, arg string) (Ref, error) {
 	kind, name, ok := strings.Cut(arg, "/")
 	if !ok || !slices.ContainsFunc(Kinds(), func(s KindSpec) bool { return string(s.Kind) == kind }) {
 		return ParseRef(arg), nil
+	}
+	if Kind(kind) == KindProducer && registry != "" && k.o.Registry != nil {
+		// A producer lives at a known repository and no index lists it, so
+		// producer/<name> reads that repository's newest version (unified
+		// audit W24, level 5), as the offering's producers.yaml names it.
+		repo := producer.Repository(contract.TrimOCIScheme(registry), name)
+		if d, err := k.o.Registry.Head(ctx, repo); err == nil && d != "" {
+			return Ref{Repo: repo, Digest: d}, nil
+		}
 	}
 	q := ListQuery{Kind: Kind(kind), Registry: registry}
 	for {
