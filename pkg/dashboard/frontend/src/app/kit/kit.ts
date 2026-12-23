@@ -168,7 +168,7 @@ export const detailHref = (k: string, n: string) => (k === 'team' && (!n || n ==
   src: `#/sources/${encodeURIComponent(n)}`, stage: `#/stages/${String(n).split('/').map((x) => encodeURIComponent(x.replace(/^production \((.*)\)$/, 'production'))).join('/')}`,
 } as Record<string, string>)[k] || '#/';
 
-// Copy budget: a figure's answer of at most twelve words shows under its question; a longer one moves behind "Why?".
+// Copy budget: a figure's answer of at most twelve words shows under its question; a longer one moves behind "How to read it".
 export const figShort = (a: string) => (a || '').split(/\s+/).filter(Boolean).length <= 12;
 
 

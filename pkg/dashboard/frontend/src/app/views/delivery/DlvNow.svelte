@@ -1,5 +1,6 @@
 <script lang="ts">
   import Sw from '../../kit/Sw.svelte';
+  import { markSays } from '../../kit/marks.ts';
   import Fold from '../../kit/Fold.svelte';
   import TodoRail from '../../kit/TodoRail.svelte';
   // dlvNow() (#600 M16 phase 8): Delivery Now, read-only. In order: To decide (the to do rail's Decide part: Approve and
@@ -87,7 +88,8 @@
   }
   const leave = (e: Event) => { const el = (e.target as Element).closest?.('[data-tok], [data-gate], .lm-nb[data-envd]'); if (el && !el.contains((e as MouseEvent).relatedTarget as Node)) pv = ''; };
   // the map's key: the mark, then what it means (kit/Legend)
-  const LM_KEY = [['run', '→', 'moving'], ['wait', '⧗\u00a03', '3 changes wait at a step'], ['checks', '', 'checks a change passes on a step'], ['warn', '▲', 'stopped'], ['auto', '', 'on its own'], ['got', '', 'has it'], ['unknown', '', 'unknown']] as const;
+  // audit r3 W32 (RC40): the words come from the one list of marks (kit/marks.ts), each explaining its mark where it sits
+  const LM_KEY = [['run', '→', markSays('moving')], ['wait', '⧗\u00a03', '3 changes wait at a step'], ['checks', '', markSays('checks')], ['warn', '▲', markSays('stopped')], ['auto', '', markSays('auto')], ['got', '', markSays('runs')], ['unknown', '', markSays('unknown')]] as const;
 </script>
 
 {#snippet panel()}{#if open?.kind === 'gate'}<GateDialog {X} g={open.g} r={open.r} from={open.from} ro />{:else if open?.kind === 'tok'}<TokDialog {X} t={open.t} needs={M.needs} />{:else if open?.kind === 'env'}<EnvPanel {X} id={open.id} first={open.why ? 'definition' : 'live'} temp={M.temp} {ongate} ro />{/if}{/snippet}
