@@ -957,6 +957,62 @@ pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>
 
 ---
 
+## `pacto bootstrap`
+
+Takes you from nothing to a Pacto installation. A target is where the
+installation runs (generic is a Linux host you already have, or your current
+kube context). The steps come from a signed recipe block in the catalog,
+which runs each provider's own command line tool: Pacto holds no provider
+code.
+
+With no target, lists the recipe's targets and their risks. With a target and
+--plan, writes the plan (JSON) and runs nothing: an agent stops here. --apply
+prints the plan, verifies the recipe again, and asks "Create these resources?
+[y/N]" at a terminal before it runs a step; with no terminal it is refused
+(ExecuteNeedsStdio), so only a person creates resources. A step that fails
+stops the run, names the steps already done and the --from that resumes it.
+
+Secrets are never inputs: a recipe reads them from the environment when it
+runs.
+
+```
+pacto bootstrap [target] [flags]
+```
+
+**Examples:**
+
+```
+  # Where can Pacto run, and what are the risks of each target?
+  pacto bootstrap
+
+  # Plan an installation on a Linux host you already have
+  pacto bootstrap generic --input domain=pacto.example.com --plan plan.json
+
+  # Review the plan and run it
+  pacto bootstrap --apply plan.json
+
+  # Resume a run that stopped at step 4
+  pacto bootstrap --apply plan.json --from 4
+```
+
+**Flags:**
+
+```
+      --apply string             run the plan in this file, once you confirm at a terminal
+      --from int                 with --apply, the step to start from, to resume a run that stopped (default 1)
+  -h, --help[=true|false]        help for bootstrap
+      --input stringArray        a recipe input, as name=value (repeatable)
+  -o, --output string            output: text or json (default "text")
+      --plan string              write the plan to this file (JSON) and exit; nothing runs
+      --recipe string            the recipe block, as <repository>:<version>@sha256:... (default: the starter catalog's pacto-k3s adapter at this version)
+      --trust-issuer string      the OIDC issuer of --trust-publisher (default GitHub Actions)
+      --trust-key string         a PEM public key or trust config the recipe is signed with, in place of the Pacto release workflow
+      --trust-publisher string   a keyless identity the recipe is signed by (default the Pacto release workflow)
+      --trusted-root string      Sigstore trusted root JSON the recipe's keyless signature is verified with (default: public-good Sigstore)
+```
+
+---
+
 ## `pacto ci`
 
 Walks root (default .) for pacto.yaml, skipping the folders the root .pactoignore names, and prints one plan: the CI platform, the registry and the base, each with its source, then one row per service: whether it changed against its published baseline, the version it would publish, the classification of the change and its impact on the consumers the fleet source flags name.

@@ -145,6 +145,18 @@ func TestParseCollectsRisks(t *testing.T) {
 	}
 }
 
+// TestRisksNeedNoInputs: a target's risks read with no input given, so the
+// targets list before a person picks one; a malformed file is refused.
+func TestRisksNeedNoInputs(t *testing.T) {
+	got, err := Risks(doc())
+	if want := []string{"- The host can run out of capacity.", "- The tunnel token expires."}; err != nil || !slices.Equal(got, want) {
+		t.Fatalf("%q %v", got, err)
+	}
+	if _, err := Risks(block.SetupDoc{Steps: "1. Two fences\n\n```bash\na\n```\n```bash\nb\n```\n"}); !isRefusal(err, refusal.ArgumentInvalid) {
+		t.Fatalf("malformed: %v", err)
+	}
+}
+
 func TestRenderNeverPrintsSecretValues(t *testing.T) {
 	p := parse(t, map[string]string{"domain": "a"})
 	if p.Inputs["token"] != "<from env token>" {

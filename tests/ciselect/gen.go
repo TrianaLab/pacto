@@ -115,6 +115,8 @@ var kindGroups = []group{
 	{"observe", []string{"observe", "operational-graph"}},
 	{"runtime-conformance", []string{"runtime-conformance"}},
 	{"delivery-idp-flux", []string{"delivery-idp-flux"}},
+	// pacto bootstrap installs the solo profile on a cluster of its own.
+	{"bootstrap-generic", []string{"bootstrap-generic"}},
 }
 
 // maxGroup is how many scenario steps a ci-e2e-kind job has.
