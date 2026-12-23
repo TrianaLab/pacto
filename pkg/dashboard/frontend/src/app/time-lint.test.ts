@@ -61,4 +61,14 @@ describe('one clock and one duration formatter (W38, RC34)', () => {
     }
     expect(bad).toEqual([]);
   });
+  // R7-35 (RC34): one duration unit rule. A duration counted in hours, minutes or seconds by hand ("168 hours") sat beside
+  // durText's "7 days" for the same value; only the formatter words those units
+  it('no source words a duration in hours, minutes or seconds outside durText', () => {
+    const bad: string[] = [];
+    for (const [f, s] of all) {
+      if (FORMATTERS.has(f)) continue;
+      for (const m of s.replace(/\/\/.*$/gm, '').matchAll(/plural\([^;]*?, '(hour|minute|second)'\)/g)) bad.push(`${f}: ${m[0].slice(-60)}`);
+    }
+    expect(bad).toEqual([]);
+  });
 });

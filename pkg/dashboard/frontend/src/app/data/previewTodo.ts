@@ -2,7 +2,7 @@
 // the attention read only once a preview runs (attention.svelte.ts readInput).
 import { api } from '../../lib/api.ts';
 import { soft } from './core.ts';
-import { plural } from '../kit/kit.ts';
+import { durText } from '../kit/kit.ts';
 import { canvasHref, type AttItem } from './attention.svelte.ts';
 
 // A preview the signed-in person asked for: its environment (preview-<id>), the one it previews from, whether it is ready
@@ -13,7 +13,7 @@ export type PreviewTodo = { name: string; service: string; from: string; ready: 
 export function previewItem(p: PreviewTodo): AttItem | null {
   const soon = p.ttlLeft > 0 && p.ttlLeft < 3600;
   if (!p.ready && !soon) return null;
-  const why = soon ? `It ends in ${plural(Math.max(1, Math.round(p.ttlLeft / 60)), 'minute')}: publish or discard it before Pacto removes it` : `${p.name} runs the changes you reviewed`;
+  const why = soon ? `It ends in ${durText(Math.max(60, Math.round(p.ttlLeft / 60) * 60))}: publish or discard it before Pacto removes it` : `${p.name} runs the changes you reviewed`;
   return { key: `preview:${p.name}`, group: 'review', svc: '', title: p.ready ? 'Your preview is ready: try it, then publish or discard' : `Your preview ${p.name} ends soon`, why, href: canvasHref(p.name, p.service, p.from), acts: [] };
 }
 // previewsOf reads the state of each preview who asked for (a temporary environment preview-<id> they own), at most five
