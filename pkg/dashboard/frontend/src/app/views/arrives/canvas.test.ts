@@ -1236,6 +1236,9 @@ describe('RC46 draft keyed to its base revision (V02)', () => {
     // another tab publishes it: the stored draft is gone
     other.nodes = other.nodes.filter((n) => n.kind === 'service'); markPublished(other, []); saveCanvas(other);
     expect(draftMoved(c, mine)).toMatch(/published or discarded in another tab/);
+    // a door's untouched start is kept nowhere, so its stamp is none and nothing moved it
+    const door = loadCanvas('dev', 'gp', 'a'); svc(door, 'gp'); door.untouched = true;
+    expect(draftMoved(door, saveCanvas(door))).toBe('');
   });
   it('a door\'s start the person never changed is no draft: a visit leaves none behind and offers none to continue', () => {
     const c = loadCanvas('dev', '', 'a'); addNode(c, { kind: 'service', name: 'payments-http-service', start: { k: 'golden-path', ref: 'oci://r/http-service', gp: 'http-service' } }); c.scope = 'payments-http-service';

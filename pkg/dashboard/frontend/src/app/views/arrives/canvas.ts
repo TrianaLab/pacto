@@ -696,13 +696,14 @@ export const pendingOf = (c: Canvas) => c.nodes.some((n) => !n.pub || n.changed 
 // ponytail: the newest 20 undo steps are kept, each a whole drawing; keep diffs if a drawing ever outgrows storage
 export const saveCanvas = (c: Canvas | null, undo: readonly string[] = []): string => {
   if (!c) return '';
-  const seq = id('s');
+  let seq = id('s');
   try {
     const all = drafts(), id = c.id ?? `${c.env}\n${c.scope ?? ''}`;
     delete all[id];
     if (pendingOf(c) && !c.untouched) all[id] = { ...c, id, seq, ...(undo.length ? { undo: undo.slice(-20) } : {}) };
+    else seq = ''; // nothing kept (a door's untouched start): no stamp, so no other tab can be said to have moved it
     if (Object.keys(all).length) localStorage.setItem(KEY, JSON.stringify(all)); else localStorage.removeItem(KEY);
-  } catch { /* storage off: the draft lives in the page */ }
+  } catch { seq = ''; /* storage off: the draft lives in the page */ }
   return seq;
 };
 // the stamp of the stored draft id ('' when none is stored)
