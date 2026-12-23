@@ -38,3 +38,8 @@ it('reads ?show=<your team> as the default and lists each team once', () => {
   const opts = [...document.querySelectorAll('[role=option]:not([data-every]) .lbx-l')].map((o) => o.textContent);
   expect(opts).toEqual(['payments (your team)', 'checkout', 'orders']);
 });
+
+it('a page view named lens (Metrics ?lens=cost) on your own team offers no way back (R5-18)', () => {
+  scope.teams = ['payments'];
+  expect(at('#/metrics?lens=cost')).toBeNull();
+});
