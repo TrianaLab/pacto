@@ -25,7 +25,8 @@ func TestEveryEntryIsOneRecord(t *testing.T) {
 // corrected exactly when its MCP step is the caller's own call corrected.
 func saysOneCorrectedStep(e Entry) bool {
 	corrects, prose := strings.Contains(e.Next, sameCommand), !strings.Contains(e.Next, "pacto ")
-	return !(corrects && !strings.Contains(e.MCP, sameTool) || strings.Contains(e.MCP, sameTool) && !corrects && !prose)
+	toolCorrects := strings.Contains(e.MCP, sameTool)
+	return corrects == toolCorrects || toolCorrects && prose
 }
 
 // entryRecordDefects lists how catalog entry e says more than one step.

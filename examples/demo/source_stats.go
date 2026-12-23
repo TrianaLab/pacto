@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/trianalab/pacto/v5/examples/story"
@@ -131,7 +132,22 @@ func retiredActionRuns(now time.Time) []runrecord.Record {
 // person's in this tab). Every metric, its drill and every per-view Metrics section count the promotions the Audit log
 // shows for the same service, environment and window, and a promotion recorded later counts from its next read on.
 // The promotions run records wrote are tagged run-<n> (promotions), so none counts twice.
-func withAuditPromotions(base func(context.Context, []string) (stats.RecordSet, error), rd *auditlog.Reader) func(context.Context, []string) (stats.RecordSet, error) {
+// gen is the log's generation: the promotions are read once per generation, never on every Metrics read (the x100
+// stress leg spent a third of a service page in it); nil reads them every time.
+func withAuditPromotions(base func(context.Context, []string) (stats.RecordSet, error), rd *auditlog.Reader, gen func() int64) func(context.Context, []string) (stats.RecordSet, error) {
+	var mu sync.Mutex
+	kept, at := []runrecord.Record(nil), int64(-1)
+	promotions := func() []runrecord.Record {
+		if gen == nil {
+			return auditPromotionRecords(rd)
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		if g := gen(); g != at {
+			kept, at = auditPromotionRecords(rd), g
+		}
+		return kept
+	}
 	return func(ctx context.Context, services []string) (stats.RecordSet, error) {
 		set, err := base(ctx, services)
 		if err != nil || rd == nil {
@@ -143,7 +159,7 @@ func withAuditPromotions(base func(context.Context, []string) (stats.RecordSet, 
 		}
 		out := set
 		out.Entries = slices.Clone(set.Entries)
-		for _, r := range auditPromotionRecords(rd) {
+		for _, r := range promotions() {
 			if services != nil && !want[r.Service] {
 				continue
 			}

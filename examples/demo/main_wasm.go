@@ -126,7 +126,7 @@ func main() {
 			}
 		}
 		// Metrics read the Audit log's promotions too, after the run records' own went into it (R4-10, RC13)
-		opts.Stats = withAuditPromotions(opts.Stats, audit.reader)
+		opts.Stats = withAuditPromotions(opts.Stats, audit.reader, audit.generation)
 		opts.Audit, opts.AuditCheck = audit.reader, audit.check
 		// The observed capability is derived from the snapshot's observed edges;
 		// the demo carries them, so no flag is needed.

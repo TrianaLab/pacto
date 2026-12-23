@@ -9,6 +9,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/runrecord"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/Masterminds/semver/v3"
@@ -156,7 +157,13 @@ type demoAuditStore struct {
 	verdicts map[string]string
 	ix       *ociindex.Index
 	reader   *auditlog.Reader
+	// gen counts the syncs after the first: what the index reads changes only then (append), so a read derived from
+	// the whole log (the Metrics' promotions) is kept per generation
+	gen atomic.Int64
 }
+
+// generation is how many times the log changed since it was built.
+func (a *demoAuditStore) generation() int64 { return a.gen.Load() }
 
 // append tags d as tag in the repository path, with its signature verdict,
 // and re-syncs the index for that path: a new path joins the log. The demo
@@ -169,6 +176,7 @@ func (a *demoAuditStore) append(path, tag string, d ociindex.Descriptor, verdict
 	}
 	a.reg.tags[path][tag] = d
 	a.verdicts[d.Digest] = verdict
+	defer a.gen.Add(1)
 	return a.ix.Sync(context.Background(), path)
 }
 
