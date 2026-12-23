@@ -323,7 +323,7 @@ export function changeGates(gs: readonly StepGate[], vs?: GateVerdict[] | null, 
     }
     // a gate no Stage on the step runs has never judged anything: it reads not run yet, never OK (unified audit round 1,
     // U11, RC10), and it holds nothing
-    if (g.stages === 0) { const why = self ? `not run yet: the platform map sets it, and ${self} does not run it yet` : 'not run yet, no Stage on this step runs it'; return { gate: g.type, label, tri: "Can't tell", state: 'unknown', text: `${label}: ${why.replace(/^not run yet, /, 'not run yet, ')}`, why, said: 'not run yet', step: true, notRun: true }; }
+    if (g.stages === 0) { const why = self ? `not run yet: the platform map sets it, and ${self} does not run it yet` : 'not run yet, no Stage on this step runs it'; return { gate: g.type, label, tri: "Can't tell", state: 'unknown', text: `${label}: ${why}`, why, said: 'not run yet', step: true, notRun: true }; }
     const wait = g.type === 'person' && g.state === 'holding', tri: Tri = wait ? "Can't tell" : rdy?.blocking ? 'Problem' : stateTri(g.state);
     // the error budget this change's Stage read reads as its value against the threshold (cold test 9 B1)
     const min = g.type === 'budget' ? num(rule.match(/(\d+)%/)?.[1]) : null;

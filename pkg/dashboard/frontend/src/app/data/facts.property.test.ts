@@ -102,7 +102,7 @@ describe('facts: every registered fact answers through one selector (conventions
   });
   it.each(all.map((f) => [f.id, f] as const))('%s: its selector is exported where it says, and a surface shows it', async (_id, f) => {
     const [file, name] = f.selector.split('#');
-    const load = mods[`../${file.replace(/^data\//, 'data/')}`] ?? mods[`./${file.replace(/^data\//, '')}`];
+    const load = mods[`../${file}`] ?? mods[`./${file.replace(/^data\//, '')}`];
     expect(load, f.selector).toBeTruthy();
     expect(typeof (await load!())[name], f.selector).toBe('function');
     expect(f.surfaces.length, f.id).toBeGreaterThan(0);

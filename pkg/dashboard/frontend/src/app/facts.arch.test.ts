@@ -32,7 +32,8 @@ const imports = (s: string) => [...s.matchAll(/import\s+(type\s+)?\{([^}]*)\}\s+
 // a file typed from the server's models: a value or a type from data/ (every selector answers model rows), lib/api or the
 // generated schema. Reading the rows through a selector module does not make counting them in a view right.
 const typedFromModels = (s: string) => /from\s+'[^']*(\/data\/|lib\/api(\.ts)?'|lib\/generated)/.test(s);
-const uncommented = (s: string) => s.replace(/\/\/.*$/gm, '').replace(/<!--[\s\S]*?-->/g, '');
+// a comment is cut until none is left, so a nested or broken <!-- never survives one pass (CodeQL js/incomplete-multi-character-sanitization)
+const uncommented = (s: string) => { let t = s.replace(/\/\/.*$/gm, ''), u = ''; while (u !== t) { u = t; t = t.replace(/<!--[\s\S]*?-->/g, ''); } return t; };
 // the read-state components draw the states themselves
 const STATE_PARTS = new Set(['kit/Waiting.svelte', 'kit/LoadError.svelte', 'kit/Empty.svelte', 'kit/Res.svelte', 'kit/Missing.svelte']);
 export function offends(f: string, s: string): Rule[] {
