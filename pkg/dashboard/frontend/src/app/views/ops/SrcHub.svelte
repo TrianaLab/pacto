@@ -22,7 +22,7 @@
   import { api } from '../../../lib/api.ts';
   import { reasonWords } from '../../data/api/vulns.ts';
   import { zoomUnder, zoomOutKey, SRC_GROUPS, srcModel, srcAgg, srcConnected, srcTitle, srcSt, ago, type SrcKind } from './ops.ts';
-  import { srcGap, foundClusters, clusterMembers } from '../../data/api/ops.ts';
+  import { srcGap, foundClusters, clusterMembers, crossplaneBare } from '../../data/api/ops.ts';
   import { figAttrs } from '../../data/figures.ts';
   import { foundOf, clusterRows } from '../../data/api/sources.ts';
   import SrcRepos from './SrcRepos.svelte';
@@ -64,7 +64,7 @@
   const name = (x: string) => (x === 'core' ? 'Pacto' : x.startsWith('cl:') ? x.slice(3) : x.startsWith('fed:') ? x.slice(4) : byId[x]?.t || x);
   // the joined clusters (the hub too) no Crossplane instance Pacto reads covers: where its inspector offers Install it.
   // With no instance read at all, where Crossplane runs is unknown, so no cluster is named
-  const xpBare = $derived.by(() => { const I = byId.crossplane?.I ?? []; if (!I.length) return []; return [CL?.hub.name, ...members.filter((c) => c.state === 'approved').map(clName)].filter((n): n is string => !!n && !I.some((x) => x.scope.includes(n) || x.scope.includes(`cluster ${n}`))); }); // a detected engine's scope reads 'cluster <name>'
+  const xpBare = $derived(crossplaneBare(src));
   const go = (id: string) => (location.hash = withQ('#/sources', { focus: 'src:' + id, lens: p.get('lens') || '' }));
   const zoomed = $derived(!!f);
   // the touched lens (and its tab) counts what Pacto manages and observes on each cluster the inventory names, by its id (the

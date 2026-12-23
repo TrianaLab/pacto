@@ -57,8 +57,13 @@ test.describe('UC-SEARCH', () => {
 test.describe('UC-GLOSSARY', () => {
   test('[UC-GLOSSARY] edge: R4-24 Learn more ends the as-of line and points at a published page; R4-39 the terminal fold is not a second Ask an agent', async ({ page }) => {
     await open(page, '#/');
-    const learn = view(page).locator('.ph .asof .learn').first();
+    // R5-36 moved it to end the purpose line where a page has one (Home's): it stays in view on Home's My work too, at
+    // every width (round 6 hid it there with the purpose line)
+    const learn = view(page).locator('.ph .asof .learn, .purpose .learn').first();
     await expect(learn).toBeVisible({ timeout: 15_000 });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(learn, 'Learn more stays in view on a phone').toBeVisible();
+    await page.setViewportSize({ width: 1440, height: 900 });
     expect(await learn.getAttribute('href')).not.toMatch(/how-pacto-works|offer-to-teams|access-and-security/);
     await expect(view(page).locator('details.cli > summary', { hasText: 'Ask an agent' })).toHaveCount(0);
   });
