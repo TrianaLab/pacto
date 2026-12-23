@@ -20,7 +20,7 @@
   import LensBanner from '../../kit/LensBanner.svelte';
   import RenderDrill from './RenderDrill.svelte';
   import RenderBelow from './RenderBelow.svelte';
-  import { SCOPE, LENS_SHOW } from '../../kit/scope.ts';
+  import { SCOPE, LENS_SHOW, homeHref } from '../../kit/scope.ts';
   import { GAP_KINDS, toggleGap, type GapKind } from '../../../lib/fleetMap/modes';
   import { scopeQuery, type HomeExtra } from '../../data/shell/home.ts';
   import HomeLead from './HomeLead.svelte';
@@ -61,7 +61,7 @@
   const GAPCHIP = [['eno', 'expected-only', 'dash', 'var(--c-info)', 'Expected, not observed'], ['one', 'observed-only', 'dot', 'var(--c-warn)', 'Observed, not expected'], ['ins', 'insufficient', 'dot', 'var(--c-neutral)', 'Insufficient evidence']] as const;
   function kpiPress() { if (gaps) { gapsOn = false; return; } gapsOn = true; if (lens !== 'both' || only) ovGo({ layer: '', only: '', ...(LENS_SHOW.has(p.get('show') ?? '') ? { show: '' } : {}) }); }
   const sec = $derived(p.get('lens') === 'security');
-  const ovGo = (o: Record<string, string>) => (location.hash = withQ('#/', o));
+  const ovGo = (o: Record<string, string>) => (location.hash = homeHref(o));
   $effect(() => {
     document.body.classList.toggle('fs', fs);
     return () => document.body.classList.remove('fs');

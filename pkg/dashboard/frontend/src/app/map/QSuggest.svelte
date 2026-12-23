@@ -3,7 +3,9 @@
   // (data/shell/search.ts, R7-11 RC15), so both boxes find the same names. A team or domain groups the fleet view by it; a
   // service focuses it; any other kind opens its page. Arrow keys move, Enter picks, Escape closes.
   import { searchIndex, hitHref } from '../data/shell/search.ts';
-  import { fmt, plural, withQ } from '../kit/kit.ts';
+  import { fmt, plural, q } from '../kit/kit.ts';
+  import { nav } from '../ui.svelte.ts';
+  import { homeHref } from '../kit/scope.ts';
   import { svcLink } from '../kit/selection.ts';
   import { focusService } from './focus.svelte.ts';
   import { rankHits, searchText } from './rank.ts';
@@ -18,6 +20,11 @@
   let act = $state(-1);
   let msg = $state('');
   let t: ReturnType<typeof setTimeout> | undefined;
+  // R7-01 (RC32): the find box's text belongs to the view it searched: a change of scope, lens or grouping (the one page
+  // state, kit/scope.ts) clears it and its no-match line, so no search of the old view stays drawn over the new one
+  const viewKey = $derived((void nav.hash, ['show', 'lens', 'group'].map((k) => q().get(k) ?? '').join('|')));
+  let lastView = '';
+  $effect(() => { const k = viewKey; if (lastView && k !== lastView) { text = ''; open = false; hits = []; msg = ''; clearTimeout(t); seq++; } lastView = k; });
   let seq = 0;
   function suggest() {
     clearTimeout(t);
@@ -34,7 +41,7 @@
   function pick(h: Hit) {
     text = h.name; open = false;
     if (SUB[h.kind]) { location.hash = h.href; return; }
-    if (h.kind === 'domain' || h.kind === 'owner') { const g = h.kind === 'domain' ? 'domain' : 'team'; location.hash = withQ('#/', { group: g, [g]: h.name }); return; }
+    if (h.kind === 'domain' || h.kind === 'owner') { const g = h.kind === 'domain' ? 'domain' : 'team'; location.hash = homeHref({ group: g, [g]: h.name }); return; }
     // a service focuses the map on it; without a map or an answer it opens
     void focusService(h.name).then((ok) => { if (ok) (document.querySelector('#mapwrap .iso-stage') as HTMLElement | null)?.focus({ preventScroll: true }); else location.hash = svcLink({ name: h.name, external: h.kind === 'external' }); });
   }
