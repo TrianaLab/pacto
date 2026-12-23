@@ -48,17 +48,19 @@
     agents = () => ({ tools: agtFor(pathOf().split('/').filter(Boolean)), page: promptOf(pageSpec()) }), home, children,
   }: Props = $props();
 
-  let path = $state(pathOf());
+  // R5-39: the sidebar reads the one address state every page reads (nav.hash), never a copy that lags behind it, so the
+  // section marked is the page loading, never Home while another route loads
+  const path = $derived((void nav.hash, pathOf()));
   // an agent's session: the Acting as badge stays in the top bar and no control a person alone may use is enabled
   const agent = $derived(actor().agent);
   $effect(() => { if (agent) return installAgentGuard(document.body); });
   // R18-34: the new-service builder is the New service door's page, not Build's: its sidebar item is the one marked
   // audit r3 W33 (RC25): a door that names its origin (from=offerings) keeps that section marked, so the builder opened from
   // Offerings never marks New service
-  const current = $derived(overview ? 'home' : /^\/?build\/(service|new)\/?$/.test(path) ? (void path, ((o) => (o ? navKey(o) : 'new-service'))(builderNavPath(location.hash))) : navKey(path));
+  const current = $derived(!path.split('/').filter(Boolean).length ? 'home' : /^\/?build\/(service|new)\/?$/.test(path) ? (void path, ((o) => (o ? navKey(o) : 'new-service'))(builderNavPath(location.hash))) : navKey(path));
   // the sidebar marks the section a page sits in (cold test 2, M8): page on the section's own page, true on a page inside
   // it (a service under Home, a Stage under Delivery), drawn apart so Home never reads as the page you are on
-  const atRoot = $derived(overview || (() => { const g = path.split('/').filter(Boolean); return !g.length || (g.length === 1 && g[0] === current) || current === 'new-service'; })());
+  const atRoot = $derived((() => { const g = path.split('/').filter(Boolean); return !g.length || (g.length === 1 && g[0] === current) || current === 'new-service'; })());
   const cur = (k: string) => (current !== k ? undefined : atRoot ? 'page' : 'true');
 
   // Theme (ui.svelte.ts themeOf, flow audit M1): the person's choice, else the system's setting, followed live until
@@ -197,7 +199,6 @@
   // a switch of person (the browser demo's Switch person, at the foot of the phone's drawer) closes the drawer it was in
   $effect(() => { const close = () => { navOpen = false; }; window.addEventListener('pacto:identity', close); return () => window.removeEventListener('pacto:identity', close); });
   function onhash() {
-    path = pathOf();
     navOpen = false;
     menuOpen = false;
     // a link inside a panel navigates: the panel closes
@@ -212,6 +213,8 @@
   // learns a layer was dismissed, so it never takes the closing for an undo of what opened it
   function escaped(e: KeyboardEvent) { e.preventDefault(); e.stopImmediatePropagation(); window.dispatchEvent(new Event('pacto:layer-escaped')); }
   function onkeydown(e: KeyboardEvent) {
+    // R5-36 (RC66): the phone's navigation drawer is an overlay like any other: Escape closes it and focus returns to its toggle
+    if (navOpen && e.key === 'Escape') { escaped(e); navOpen = false; document.getElementById('menu-btn')?.focus(); return; }
     if (menuOpen && e.key === 'Escape') { escaped(e); menuOpen = false; document.getElementById('user-btn')?.focus(); return; }
     // the palette opened and has not drawn yet (its first open loads it): what is typed goes into its query, never to a page
     // shortcut behind it, and an Enter waits for its results (cold test 11 B1)
@@ -313,9 +316,9 @@
 <a class="skip" href="#main">Skip to content</a>
 <div id="shell-wrap" inert={ui.dialog != null || ui.palette || ui.drill}>
 <header class="topbar" bind:this={topEl}>
-  <button class="icon-btn menu-btn" id="menu-btn" aria-label="Open navigation" aria-controls="side" aria-expanded={navOpen} onclick={() => (navOpen = !navOpen)}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <button class="icon-btn menu-btn" id="menu-btn" aria-label={navOpen ? 'Close navigation' : 'Open navigation'} aria-controls="side" aria-expanded={navOpen} onclick={() => (navOpen = !navOpen)}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
   <a class="logo" href="#/"><svg class="logo-mark" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 6 5 12l5 6"/><path d="M14 6l5 6-5 6"/><circle cx="12" cy="12" r="1.9" fill="currentColor" stroke="none"/></svg>Pacto {#if version}<span class="ver">v{version}</span>{/if}</a>
-  <button class="top-search" id="top-search" type="button" title="Search or run a command (Ctrl K)" onclick={openSearch}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Search or run a command…</span><kbd>Ctrl K</kbd></button>
+  <button class="top-search" id="top-search" type="button" aria-label="Search or run a command" aria-keyshortcuts="Control+K" title="Search or run a command (Ctrl K)" onclick={openSearch}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Search or run a command…</span><kbd>Ctrl K</kbd></button>
   <div class="top-r">
     <UpdBar />
     <button type="button" class="icon-btn" id="help-btn" aria-haspopup="dialog" aria-label="Help: the glossary and keyboard shortcuts" title="Help: the glossary and keyboard shortcuts" onclick={() => openGlossary()}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 .5c0 1.7-2.5 2-2.5 3.5M12 17h.01"/></svg></button>

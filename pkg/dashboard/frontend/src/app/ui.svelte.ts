@@ -163,7 +163,7 @@ export const THEME_KEY = 'pacto-theme';
 export const themeOf = (saved: string | null, asked: string | null, osDark: boolean): 'light' | 'dark' =>
   asked === 'light' || asked === 'dark' ? asked : saved === 'light' || saved === 'dark' ? saved : osDark ? 'dark' : 'light';
 
-export const pathOf = () => location.hash.replace(/^#/, '').split('?')[0] || '/';
+export const pathOf = (hash = location.hash) => hash.replace(/^#/, '').split('?')[0] || '/';
 // The address as state: a component that reads the hash query (a listbox's selection, a chip) follows it.
 export const nav = $state({ hash: location.hash });
 addEventListener('hashchange', () => (nav.hash = location.hash));
