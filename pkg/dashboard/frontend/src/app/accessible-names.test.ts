@@ -6,16 +6,19 @@ import { it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
+// until nothing more matches: one pass over '<!<!---->--' would leave a comment behind (CodeQL multi-character sanitizing)
+const strip = (s: string, re: RegExp, by = '') => { for (let p = ''; p !== s; ) { p = s; s = s.replace(re, by); } return s; };
 export function unnamedControls(src: string): string[] {
-  const s = src.replace(/<!--[\s\S]*?-->/g, '');
+  const s = strip(src, /<!--[\s\S]*?-->/g);
   const out: string[] = [];
   for (const m of s.matchAll(/<(button|a)\b((?:[^>{]|\{[^}]*\})*)>([\s\S]*?)<\/\1>/g)) {
     const [, tag, attrs, body] = m;
     if (/aria-label(ledby)?=|\btitle=|\{\.\.\./.test(attrs)) continue;
     // a component draws its own words (an isometric model draws only a picture)
     if (/<[A-Z]/.test(body.replace(/<IsoMini[\s\S]*?\/>/g, ''))) continue;
-    const text = body.replace(/<title>[\s\S]*?<\/title>/g, 'T').replace(/<(svg|IsoMini)[\s\S]*?(<\/\1>|\/>)/g, '').replace(/<[^>]+>/g, '').trim();
-    if (!text || /^[^\p{L}\p{N}{]{1,3}$/u.test(text)) out.push(`<${tag}${attrs.slice(0, 100)}>`);
+    const text = body.replace(/<title>[\s\S]*?<\/title>/g, 'T').replace(/<(svg|IsoMini)[\s\S]*?(<\/\1>|\/>)/g, '');
+    const text2 = strip(text, /<[^>]+>/g).trim();
+    if (!text2 || /^[^\p{L}\p{N}{]{1,3}$/u.test(text2)) out.push(`<${tag}${attrs.slice(0, 100)}>`);
   }
   return out;
 }
