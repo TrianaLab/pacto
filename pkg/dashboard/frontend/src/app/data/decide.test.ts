@@ -65,6 +65,23 @@ describe('P4: every surface renders from the one decision', () => {
     expect(p.find((x) => x.label === 'postgresql')?.muted).toBeUndefined();
   });
 
+  // r13 UC-GP-CREATE: a golden-path start is planned as kind golden-path but makes the person's own service (madeKind), so
+  // it publishes as a new service does; editing the golden path itself stays team platform's
+  it('a service a golden path starts publishes as a new service, while a change to the golden path goes to team platform', async () => {
+    const { api } = await import('../../lib/api.ts');
+    const { vi } = await import('vitest');
+    session.data = PERSONAS.alice as never; session.loaded = true;
+    vi.spyOn(api, 'blockPlan').mockResolvedValue({ intentDigest: 'd', refusals: [] } as never);
+    vi.spyOn(api, 'blockDraftAskPlan').mockResolvedValue({ intentDigest: 'd', refusals: [] } as never);
+    const start = createBlockFlow(() => [{ kind: 'golden-path', name: 'refunds', owner: 'payments', start: { golden_path: 'oci://reg/http-service@sha256:1' } }] as never);
+    await start.preview();
+    expect(start.proposeTo).toBe('');
+    const edit = createBlockFlow(() => [{ kind: 'golden-path', name: 'http-service', edit: { 'service.summary': 'x' } }] as never);
+    await edit.preview();
+    expect(edit.proposeTo).toBe('platform');
+    vi.restoreAllMocks();
+  });
+
   it('a flow of a platform object proposes to team platform from its planned changes alone, for a person off the team', async () => {
     const { api } = await import('../../lib/api.ts');
     const { vi } = await import('vitest');
