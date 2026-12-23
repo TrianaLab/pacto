@@ -235,6 +235,8 @@ ul.rows.card { padding: 2px var(--sp-4); }
 /* a top bar with no room for it, or a toast that would grow out of the bar onto the person's menu (cold test 15 M2): below the bar */
 /* R18-48 R18-66: a toast with no room in the top bar stands in the bottom corner, width-capped, never over the page header */
 #toast[data-below] { inset-block: auto var(--sp-4); inset-inline: auto var(--sp-4); max-inline-size: min(480px, calc(100vw - 2 * var(--sp-4))); }
+/* the story's thumb bar holds the bottom of a phone: a toast stands at the top instead, never over Next */
+body:has(.sx-thumb) #toast[data-below] { inset-block: 64px auto; }
 /* a toast never covers an open drawer's controls (cold test 2: a Home to-do note sat on Publish): it stands left of the
    drawer at the bottom, or below the top bar where the drawer takes the whole width */
 body:has(.drawer) #toast { inset-block: auto var(--sp-4); inset-inline: var(--sp-4) calc(min(620px, 100vw) + var(--sp-4)); max-inline-size: none; }
