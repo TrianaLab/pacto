@@ -16,7 +16,7 @@ const EDITOR: Record<number, string> = { 3: '[data-iface-fields] [data-iff="name
 
 test.describe('UC-SERVICE-BUILD', () => {
   test.skip(LIVE, 'the builder journeys draw into the browser demo\'s tab');
-  test.beforeEach(async ({ page }) => { await page.addInitScript(() => { if (!sessionStorage.getItem('r17')) { localStorage.removeItem('pacto-canvas-draft'); sessionStorage.setItem('r17', '1'); } }); });
+  test.beforeEach(async ({ page }) => { await page.addInitScript(() => { if (!sessionStorage.getItem('r17')) { Object.keys(localStorage).filter((k) => k.startsWith('pacto.draft:canvas:')).forEach((k) => localStorage.removeItem(k)); sessionStorage.setItem('r17', '1'); } }); });
 
   test('[UC-SERVICE-BUILD] happy: U28 from a block of the service builder, How is this made? reaches levels 2 to 5 in place, each named in plain words, and the trail leads back', async ({ page }) => {
     await open(page, BUILD); await ready(page);

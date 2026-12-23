@@ -97,7 +97,7 @@ test.describe('cold-test regressions', () => {
     await view(page).locator('[data-cb-start="golden-path"]').first().click();
     const name = view(page).locator('[name="svc.name"]');
     await name.fill('e2e-r1b8-svc'); await name.press('Tab');
-    await expect(view(page).locator('h1')).toHaveText('Editing e2e-r1b8-svc');
+    await expect(view(page).locator('h1')).toHaveText('New service e2e-r1b8-svc');
     await view(page).locator('[data-cf-review]').click();
     await expect(drawer(page).locator('[data-cf-verdict="ok"], [data-cf-verdict="warn"]'), 'the review plans it').toBeVisible({ timeout: 20_000 });
     await publishes(page, drawer(page).locator('[data-cf-publish]'));

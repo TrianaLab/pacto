@@ -28,7 +28,7 @@ async function publishOffering(page: Page, offering: string) {
 
 test.describe('UC-SERVICE-BUILD', () => {
   test.skip(LIVE, 'the journeys publish into the browser demo\'s tab');
-  test.beforeEach(async ({ page }) => { await page.addInitScript(() => localStorage.removeItem('pacto-canvas-draft')); });
+  test.beforeEach(async ({ page }) => { await page.addInitScript(() => Object.keys(localStorage).filter((k) => k.startsWith('pacto.draft:canvas:')).forEach((k) => localStorage.removeItem(k))); });
 
   test('[UC-SERVICE-BUILD] happy: a database published from the builder reaches Data, Uses, the header, the Audit log and Changes; the next review starts from it', async ({ page }) => {
     await open(page, `#/build/service/${SVC}?env=test`);

@@ -36,7 +36,7 @@ it('starts every create goal at one place behind one door', () => {
 
 it('lands every Build word of the palette on a door or a goal start, never a second way', () => {
   // sharing the catalog is no create goal: it has its own path, the registry page's Share (flow audit B12)
-  const starts = new Set([...BUILD_DOORS.map((d) => d.h), ...Object.values(BUILD_GOALS).map((g) => g[1]), '#/build', '#/build/advanced', '#/build/registry?share=1']);
+  const starts = new Set([...BUILD_DOORS.map((d) => d.h), ...Object.values(BUILD_GOALS).map((g) => g[1]), /* the sidebar's New service door, no origin (R6-24) */ builderHref(), '#/build', '#/build/advanced', '#/build/registry?share=1']);
   const build = PAL_ACTIONS.filter((a) => a.h.startsWith('#/build'));
   expect(build.length).toBeGreaterThan(10);
   // a goal start searched for a kind (?find=cache, D1) is the same start
@@ -62,7 +62,8 @@ it('draws the three doors on Build, each with its level and count, and no second
   flushSync(); await tick();
   const doors = [...document.querySelectorAll<HTMLAnchorElement>('[data-bk-door]')];
   expect(doors.map((d) => [d.dataset.bkDoor, d.getAttribute('href'), d.querySelector('b')?.textContent])).toEqual([
-    ['service', '#/build/service', 'A service'], ['platform', '#/build/path', 'The platform'], ['catalog', '#/build/catalog', 'The catalog']]);
+    // the service door's address is the one BUILD_DOORS names (R6-24: from=build once lane shell's vocab hunk lands)
+    ['service', BUILD_DOORS[0].h, 'A service'], ['platform', '#/build/path', 'The platform'], ['catalog', '#/build/catalog', 'The catalog']]);
   // cold test 13 C22: each door names every level it opens with that level's one line, from the shared glossary
   expect(document.querySelector('[data-bk-lv="service"]')?.textContent).toBe(`The service: ${BUILD_LEVELS[0][1]}`);
   expect([...document.querySelectorAll('[data-bk-lv="catalog"] li')].map((x) => x.textContent)).toEqual(BUILD_LEVELS.slice(1).map(([n, ch]) => `The ${n}: ${ch}`));
@@ -77,7 +78,7 @@ it('opens a Create menu of the three doors, and nothing that leaves Build (flow 
   flushSync();
   (document.querySelector('[data-createm]') as HTMLButtonElement).click();
   flushSync(); await tick();
-  expect([...document.querySelectorAll('[role=menuitem]')].map((x) => x.getAttribute('href'))).toEqual(['#/build/service', '#/build/path', '#/build/catalog']);
+  expect([...document.querySelectorAll('[role=menuitem]')].map((x) => x.getAttribute('href'))).toEqual([BUILD_DOORS[0].h, '#/build/path', '#/build/catalog']);
   // V30: no door's line ends on a bare colon: one that says "Go as deep as you need:" names the levels it opens
   for (const x of document.querySelectorAll('[role=menuitem] .more')) expect(x.textContent?.trim(), x.textContent ?? '').not.toMatch(/:$/);
   expect(document.querySelector('[data-create-door="catalog"]')?.textContent).toContain(BUILD_LEVELS.slice(1).map(([n]) => n).join(', '));
@@ -163,7 +164,8 @@ describe('every door marks its origin (R4-29, RC25)', () => {
   it.each(Object.keys(_BO))('a door from %s marks that section and names it in the trail', (o) => {
     const h = _bh({ add: 'cache' }, o as _O);
     const sec = _nk(_BO[o as keyof typeof _BO][1].slice(1).split('?')[0]);
-    expect(_bnp(h) ? _nk(_bnp(h)) : 'new-service').toBe(o === 'build' ? 'new-service' : sec);
+    // R6-24: Build is written like every origin, so a door on Build marks Build; only the sidebar's New service (no origin) marks New service
+    expect(_bnp(h) ? _nk(_bnp(h)) : 'new-service').toBe(sec);
     expect(_bo(new URLSearchParams(h.split('?')[1]).get('from'))[1]).toBe(_BO[o as keyof typeof _BO][1]);
   });
   it('the agent access wizard opened from Settings › Agents marks Settings, never Build', () => {
@@ -188,7 +190,7 @@ describe('one declare flow (R4-30, RC09)', () => {
 // R5-27 (RC25): the builder's trail, sidebar and level come from the door's intent and origin alone (kit/doors.ts): every
 // registered door says what it does, adding to an existing service never reads "Start a new service", and an edit keeps
 // the origin it was opened from
-import { doorSaid as _ds, NEW_SERVICE_WORD as _nsw } from '../../kit/doors.ts';
+import { doorSaid as _ds, NEW_SERVICE_DOOR as _nsw, doorTitle as _dt } from '../../kit/doors.ts';
 import { levelOfRoute as _lor } from '../../kit/BuildLevel.svelte';
 describe('every builder door carries its intent and origin (R5-27, RC25)', () => {
   const said = (intent: Parameters<typeof builderHref>[0], origin?: Parameters<typeof builderHref>[1], scope = '') => {
@@ -197,7 +199,7 @@ describe('every builder door carries its intent and origin (R5-27, RC25)', () =>
   };
   it.each(DOORS)('names its intent in the trail: %s', (_, intent, origin) => {
     const s = said(intent, origin), { svc, ...rest } = intent ?? {};
-    if (Object.values(rest).some(Boolean) && !(rest.env && Object.keys(rest).length === 1)) expect(s, 'an intent never reads as the plain door').not.toMatch(/^(A service|Edit|Start a new service)$/);
+    if (Object.values(rest).some(Boolean) && !(rest.env && Object.keys(rest).length === 1)) expect(s, 'an intent never reads as the plain door').not.toMatch(/^(A service|New service|Edit|Start a new service)$/);
     if (svc) expect(s).not.toContain(svc); // the trail names the service once, before it
   });
   it('says each intent in its own words, the service once one is picked', () => {
@@ -208,6 +210,20 @@ describe('every builder door carries its intent and origin (R5-27, RC25)', () =>
     expect(said({}, 'offerings')).toBe(_nsw);
     expect(said({})).toBe(_nsw);
     expect(said({ svc: 'payments' })).toBe('Edit');
+  });
+  // R6-24 (RC25): the heading, the trail and the sidebar all follow the door: no door's heading reads "Build a service"
+  it.each(DOORS)('titles the builder from the door alone: %s', (_, intent, origin) => {
+    const h = builderHref(intent, origin), q = new URLSearchParams(h.split('?')[1] ?? ''), { svc } = intent ?? {};
+    const t = _dt(q, svc ?? '');
+    expect(t).not.toBe('Build a service');
+    if (svc) expect(t).toBe(`Editing ${svc}`); else expect(t).toBe(_ds(q));
+  });
+  it('a new service started here reads New service <name>, never Change <name>; the sidebar door alone marks New service', () => {
+    expect(_ds(new URLSearchParams(), 'payments-http-service', false, true)).toBe('New service payments-http-service');
+    expect(_dt(new URLSearchParams(), 'payments-http-service', true)).toBe('New service payments-http-service');
+    expect(_dt(new URLSearchParams('add=cache&from=offerings'))).toBe('Add cache to a service');
+    expect(_bnp(builderHref())).toBe('');
+    expect(_nk(_bnp(builderHref({}, 'build')))).toBe('build');
   });
   it('an edit opened from a section keeps that section marked and named, never Services or New service', () => {
     const h = builderHref({ svc: 'payments', add: 'cache' }, 'offerings');

@@ -22,13 +22,12 @@
   let d = $state<EdDraft>({ envs: [], ladders: [] });
   $effect.pre(() => { if (map) d = edLoad(map); });
   const M = $derived(map ? edGraph(map, d) : null);
-  const nmOf = (id: string) => M?.rungs.find((r) => r.id === id)?.name ?? id;
 
   // every block with its kind and what it gives; a row opens where that kind is edited
   type Blk = { n: string; gt: string; gives: string; h: string; found?: boolean };
   const golden = $derived(cat?.golden ?? []);
   const blocks = $derived<Blk[]>(map ? [
-    { n: 'Path to production', gt: 'Environments and ladders', gives: map.ladders.map((l) => `${l.name}: ${l.path.map(nmOf).join(' → ')}`).join('; ') || 'no ladder yet', h: '#/build/path' },
+    { n: 'Path to production', gt: 'Environments and ladders', gives: map.ladders.length ? `${plural(map.ladders.length, 'ladder')} (${map.ladders.map((l) => l.name).join(', ')}) over ${plural(map.rungs.length, 'environment')}` : 'no ladder yet', h: '#/build/path' }, // R6-40: the rows below name each environment; this row names each ladder once, never every ladder's steps again
     ...map.rungs.map((r) => ({ n: r.name, gt: 'Environments and ladders', gives: 'an environment', h: '#/build/path?' + new URLSearchParams({ focus: 'env:' + r.id }) })),
     { n: 'Temporary environments', gt: 'Environments and ladders', gives: 'per pull request environments that expire on their own', h: '#/build/path?focus=env:temporary' },
     ...(cat?.offerings ?? []).map((o) => (o.prov === 'inferred' ? { n: o.n, gt: 'Offerings', gives: o.src || 'not offered yet', h: cfAcceptHref('offer', o.n), found: true } : { n: o.n, gt: 'Offerings', gives: o.src || `published by ${o.pub || 'your platform team'}`, h: '#/offerings/' + encodeURIComponent(o.n) })),

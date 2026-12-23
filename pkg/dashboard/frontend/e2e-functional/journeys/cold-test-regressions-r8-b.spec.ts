@@ -16,7 +16,7 @@ test.describe('cold test round 8', () => {
   test.skip(LIVE, 'the demo signs in its people by ?as=, one browser for all of them');
 
   test('[UC-SERVICE-BUILD] edge: r4 unverified blocker, r8 C3: another person signed in to this browser finds nothing in Your changes they did not add', async ({ page }) => {
-    await page.addInitScript(() => { if (!sessionStorage.getItem('r8c3')) { localStorage.removeItem('pacto-canvas-draft'); sessionStorage.setItem('r8c3', '1'); } });
+    await page.addInitScript(() => { if (!sessionStorage.getItem('r8c3')) { Object.keys(localStorage).filter((k) => k.startsWith('pacto.draft:canvas:')).forEach((k) => localStorage.removeItem(k)); sessionStorage.setItem('r8c3', '1'); } });
     await open(page, BUILD);
     await expect(named(page, SVC)).toBeVisible({ timeout: 30_000 });
     await view(page).locator('[data-cb-pq]').fill('cache');

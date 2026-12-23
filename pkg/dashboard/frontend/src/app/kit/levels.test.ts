@@ -21,7 +21,7 @@ afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTM
 const ADDRS: [string, string | null][] = [
   ['#/build', null], ['#/build/advanced', null], ['#/build/registry', null],
   ['#/build/service', 'service'], ['#/services/payments?edit=1', 'service'], ['#/build/path', 'platform'],
-  ['#/build/catalog', 'offering'], ['#/build/catalog?import=producer', 'producer'],
+  ['#/build/catalog', null], ['#/build/catalog?import=producer', 'producer'],
   ['#/build/offer/postgresql', 'offering'], ['#/build/offer/postgresql?tab=built', 'offering'], ['#/build/offer/postgresql?tab=built&lv=3', 'interface'],
   ['#/build/offer/postgresql?tab=built&lv=4', 'adapter'], ['#/build/offer/postgresql?tab=built&lv=5', 'producer'],
   ['#/build/golden-paths/http-service', 'golden-path'], ['#/build/new?goal=golden-path&step=1', 'golden-path'], ['#/build/new?goal=offer&step=1', 'offering'],

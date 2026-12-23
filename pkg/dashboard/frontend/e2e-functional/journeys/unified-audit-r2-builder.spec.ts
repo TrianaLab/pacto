@@ -10,7 +10,8 @@ const BUILD = `#/build/service/${SVC}?env=${ENV}`;
 const room = (page: Page) => view(page).locator('.cb-room');
 const named = (page: Page, n: string) => room(page).locator(`.iso-n[data-name="${n}"]`).last();
 const ready = async (page: Page) => { await expect(named(page, SVC)).toBeVisible({ timeout: 30_000 }); };
-const drafts = (page: Page) => page.evaluate(() => localStorage.getItem('pacto-canvas-draft'));
+// R5-14: the canvas drafts live in the one draft store, one key per canvas (pacto.draft:canvas:<id>)
+const drafts = (page: Page) => page.evaluate(() => { const o = Object.fromEntries(Object.keys(localStorage).filter((k) => k.startsWith('pacto.draft:canvas:')).map((k) => [k, JSON.parse(localStorage.getItem(k)!).value])); return Object.keys(o).length ? JSON.stringify(o) : null; });
 
 test.describe('unified audit round 2: the builder', () => {
   test('[UC-SERVICE-BUILD] edge: V02 a golden path visited and left leaves no draft, and V14 Code lists what it generates', async ({ page }) => {

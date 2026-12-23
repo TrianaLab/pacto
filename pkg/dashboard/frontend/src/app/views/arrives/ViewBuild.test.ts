@@ -3,6 +3,7 @@ import { it, expect, afterEach } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import ViewBuild from './ViewBuild.svelte';
 import { route as parse, type Route } from '../../router.ts';
+import { BUILD_GOALS } from '../../kit/vocab.ts';
 
 let app: ReturnType<typeof mount> | undefined;
 afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
@@ -69,7 +70,7 @@ it('cold test 14 M16 and M14: says what a level is before any card names one, an
   expect(intro.textContent).toContain('Building is choosing how deep to go. You start at a service');
   expect(intro.textContent).not.toMatch(/Level \d/);
   // cold test 16 C15: New service leads, and the levels sit behind How Build is organised
-  expect(document.querySelector('[data-bk-new="service"]')?.getAttribute('href')).toBe('#/build/service');
+  expect(document.querySelector('[data-bk-new="service"]')?.getAttribute('href')).toBe(BUILD_GOALS.service[1]);
   expect(intro.closest('details[data-bk-howorg]')?.querySelector('summary')?.textContent).toBe('How Build is organised');
   expect(intro.compareDocumentPosition(document.querySelector('[data-bk-lv]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect([...document.querySelectorAll('[data-bk-go]')].every((b) => !b.closest('[aria-hidden="true"]'))).toBe(true);
