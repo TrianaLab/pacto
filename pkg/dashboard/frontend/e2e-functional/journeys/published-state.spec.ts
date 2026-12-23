@@ -88,14 +88,13 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('#dl-moving, #lm-host').filter({ hasText: `${SVC} ${to}` }).first(), 'Delivery shows it on its way').toBeVisible({ timeout: 20_000 });
     await go(page, `#/services/${SVC}`);
     for (const env of ['test', 'prod']) await expect(view(page).locator(`[data-rung="${env}"]`), `${env} runs it`).toContainText(`v${to}`, { timeout: 45_000 });
-    await go(page, `#/services/${SVC}/changes`);
-    await expect(view(page).locator('[data-ver="running"]'), 'Changes reads it as what runs').toContainText(to);
+    // V07: the one versions list sits on the service's Overview
+    await expect(view(page).locator('[data-ver="running"]'), 'the versions list reads it as what runs').toContainText(to);
 
     // B1: a reload starts a new engine; the browser replays the publish into it
     await page.reload();
     await settled(page);
-    await expect(view(page).locator('[data-ver="running"], [data-ver="next"]').first(), 'Changes after the reload').toContainText(to, { timeout: 30_000 });
-    await go(page, `#/services/${SVC}`);
+    await expect(view(page).locator('[data-ver="running"], [data-ver="next"]').first(), 'the versions list after the reload').toContainText(to, { timeout: 30_000 });
     await expect(view(page).locator('[data-svc-box="cache"], #svc-infra').first(), 'the cache after the reload').toContainText('cache', { timeout: 30_000 });
     for (const env of ['test', 'prod']) await expect(view(page).locator(`[data-rung="${env}"]`), `${env} runs it after the reload`).toContainText(`v${to}`, { timeout: 45_000 });
     await go(page, `#/audit?q=${SVC}`);
