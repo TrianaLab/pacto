@@ -59,7 +59,8 @@
   const left = $derived<FocusNode[]>([
     // audit r3 W18 (RC40): a mark says what it means where it sits: an offering it requests names its own state beside ▲ or ?
     ...(t?.requirements.items ?? []).map((r) => ({ label: r.offering ?? r.provider?.label ?? '', sub: complianceTone(r.provider?.status) === 'ok' ? 'offering it requests' : `offering it requests: ${complianceWord(r.provider?.status)}`, tone: complianceTone(r.provider?.status), ent: 'off:' + r.offering, href: detailHref('off', r.offering ?? ''), edge: { label: 'requests' } })),
-    ...gaps.map((r) => ({ label: r.ref, sub: 'needs a choice: the template leaves it open', tone: 'warn', edge: { label: 'needs, not resolved', style: 'dash' as const, tone: 'warn' } })),
+    // R7-36: a slot the template leaves open is no problem (Review finds none): it is drawn plain, said as the choice it is
+    ...gaps.map((r) => ({ label: r.ref, sub: 'you choose it when you start from it', tone: 'ok', edge: { label: 'left open, chosen at start', style: 'dash' as const } })),
   ]);
   const right = $derived<FocusNode[]>(kids.slice(0, 7).map((v) => ({ label: v.label, sub: complianceWord(v.status), tone: complianceTone(v.status), ent: 'svc:' + v.label, href: detailHref('svc', v.label), edge: { label: 'created from it' } })));
   const answer = $derived(`${plural(nKids, 'service')} ${nKids === 1 ? 'was' : 'were'} created from it${t?.hiddenCreatedServices ? `, and ${plural(t.hiddenCreatedServices, 'more')} you cannot see` : ''}.${gaps.length ? ` Its gaps travel with them: ${plural(gaps.length, 'requirement')} the template leaves unresolved.` : ''}`);

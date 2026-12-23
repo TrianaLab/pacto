@@ -10,7 +10,8 @@ import { onWritten, type WriteOp } from './write.ts';
 // target: the object a publish of the draft writes (the platform map is ladder/platform-map), which onWritten matches
 export type Target = { kind: string; name: string };
 // proposal: the id of the proposal an ask of this draft produced (R6-10, RC46), so a removal names or withdraws it
-export type DraftRec<T> = { kind: string; name: string; target: Target; rev: string; base: T | null; value: T; asked: T | null; stale?: boolean; at: number; proposal?: string };
+// proposedAt: when the ask that produced proposal was sent (R7-09): the proposal's deadline is fixed from it, never from now
+export type DraftRec<T> = { kind: string; name: string; target: Target; rev: string; base: T | null; value: T; asked: T | null; stale?: boolean; at: number; proposal?: string; proposedAt?: number };
 const PFX = 'pacto.draft:';
 const key = (kind: string, name: string) => `${PFX}${kind}:${name}`;
 const store = (): Storage | null => { try { return globalThis.localStorage ?? null; } catch { return null; } };
@@ -20,10 +21,16 @@ export function read<T>(kind: string, name: string): DraftRec<T> | null {
 }
 const put = <T>(r: DraftRec<T> | null, kind: string, name: string) => { try { if (r) store()?.setItem(key(kind, name), JSON.stringify(r)); else store()?.removeItem(key(kind, name)); } catch { /* storage off: the draft lives for this page */ } };
 
+// the proposal an earlier ask of the draft produced, and when, which every later edit of it keeps
+const linkOf = (r: DraftRec<unknown> | null) => (r?.proposal ? { proposal: r.proposal, ...(r.proposedAt ? { proposedAt: r.proposedAt } : {}) } : {});
 // save: an edit. The first edit records the base it was made on; later edits keep it (and what was asked).
 export function save<T>(kind: string, name: string, value: T, base: { rev: string; value?: T | null } = { rev: '' }, target: Target = DRAFT_KINDS[kind]?.(name, value) ?? { kind, name }): DraftRec<T> {
   const was = read<T>(kind, name);
-  const r: DraftRec<T> = { kind, name, target, rev: was?.rev ?? base.rev, base: was ? was.base : base.value ?? null, value, asked: was?.asked ?? null, at: Date.now() };
+  // R7-09 (RC46): a page still holding what was just sent (a wizard's state, a builder's canvas) saving it again does not
+  // bring it back: the proposal holds it, so no bar or wizard offers to send it a second time. An edit after it is new.
+  const s = sentOf(target);
+  if (!was && s && s.kind === kind && s.name === name && s.hash === revOf(value)) return { kind, name, target, rev: base.rev, base: null, value, asked: value, at: Date.now(), proposal: s.proposal, proposedAt: s.at };
+  const r: DraftRec<T> = { kind, name, target, rev: was?.rev ?? base.rev, base: was ? was.base : base.value ?? null, value, asked: was?.asked ?? null, at: Date.now(), ...linkOf(was) };
   put(r, kind, name);
   return r;
 }
@@ -78,7 +85,10 @@ export const DRAFT_KINDS: Record<string, (name: string, value: unknown) => Targe
 // unsaved (the platform map, a create flow); sent: the proposal now holds it on the server and the next ask joins that
 // open proposal (blockFlow plans a proposal on top of it), so the draft leaves this browser and the unsaved bar, and the
 // proposal is listed once, in Pending drafts. draftStore.test.ts drives every kind through it.
-export const ASK_EFFECT: Record<string, 'keep' | 'sent'> = { 'platform-map': 'keep', 'platform-map-code': 'keep', wizard: 'keep', canvas: 'sent' };
+// R7-09 (RC46): a create flow (offer, golden path, agent access) is sent: reopening it after Send starts a new one, never
+// the sent one with Continue enabled. The platform map stays the open draft the next gate adds to, its unsaved count and
+// its Review listing only what is not asked yet (edPending).
+export const ASK_EFFECT: Record<string, 'keep' | 'sent'> = { 'platform-map': 'keep', 'platform-map-code': 'keep', wizard: 'sent', canvas: 'sent' };
 // the one write path tells the store what was written: a publish of a draft's target clears it; an ask marks it asked.
 // R4-03 (P3): every registered write operation says what it does to the draft of the object it writes, typed over the
 // registry, so a new operation cannot leave a draft behind (draftStore.test.ts drives each)
@@ -96,14 +106,27 @@ export function heard(op: string, obj: { kind: string; name: string }, proposal 
     if (fx === 'asked') { if (ASK_EFFECT[r.kind] === 'sent') sent(r.kind, r.name, proposal); else { asked(r.kind, r.name); if (proposal) link(r.kind, r.name, proposal); } }
     else if (fx === 'clear') clear(r.kind, r.name);
   }
+  if (fx === 'clear' || op === 'blockDraftWithdraw') forgetSent(obj);
 }
 // link: the proposal an ask of the draft produced, kept on it so its removal names or withdraws that proposal
-export function link(kind: string, name: string, proposal: string): void { const r = read(kind, name); if (r) put({ ...r, proposal }, kind, name); }
-// sent: the draft went out as proposal id; the proposal holds it now, so it leaves this browser (and every unsaved bar).
-// The last one sent is remembered per object, so a builder that still draws it says where it went (lastSent).
-const SENT: Record<string, string> = {};
-export function sent(kind: string, name: string, proposal = ''): void { const r = read(kind, name); if (r) SENT[`${r.target.kind}:${r.target.name}`] = proposal || 'sent'; clear(kind, name); }
-export const lastSent = (obj: Target): string => SENT[`${obj.kind}:${obj.name}`] ?? '';
+export function link(kind: string, name: string, proposal: string): void { const r = read(kind, name); if (r) put({ ...r, proposal, proposedAt: r.proposal === proposal && r.proposedAt ? r.proposedAt : Date.now() }, kind, name); }
+// sent: the draft went out as proposal id; the proposal holds it now, so it leaves this browser (and every unsaved bar and
+// wizard). The last one sent is remembered per object across reloads, with when it was sent (proposedAt), the proposal it
+// produced and what it held, so a builder that still draws it says where it went (lastSent) and a page saving the same
+// state again does not bring it back (save).
+type Sent = { kind: string; name: string; proposal: string; at: number; hash: string };
+const SENT_KEY = 'pacto.sent';
+const sentMap = (): Record<string, Sent> => { try { return JSON.parse(store()?.getItem(SENT_KEY) || '{}') as Record<string, Sent>; } catch { return {}; } };
+const tk = (obj: Target) => `${obj.kind}:${obj.name}`;
+export const sentOf = (obj: Target): Sent | null => sentMap()[tk(obj)] ?? null;
+export function sent(kind: string, name: string, proposal = '', at = Date.now()): void {
+  const r = read(kind, name);
+  if (r) { const m = sentMap(); m[tk(r.target)] = { kind, name, proposal: proposal || 'sent', at, hash: revOf(r.value) }; try { store()?.setItem(SENT_KEY, JSON.stringify(m)); } catch { /* storage off */ } }
+  clear(kind, name);
+}
+export const lastSent = (obj: Target): string => sentOf(obj)?.proposal ?? '';
+// forgetSent: the proposal of obj was published or withdrawn, so the same state may be drafted again
+export function forgetSent(obj: Target): void { const m = sentMap(); if (!m[tk(obj)]) return; delete m[tk(obj)]; try { store()?.setItem(SENT_KEY, JSON.stringify(m)); } catch { /* storage off */ } }
 // keyOf: a draft's one identity, the object it edits and the published revision it was made on (kind:name@rev). A builder
 // shows a draft only when its key names the builder's own object (mine).
 export const keyOf = (r: Pick<DraftRec<unknown>, 'target' | 'rev'>) => `${r.target.kind}:${r.target.name}@${r.rev}`;
@@ -113,7 +136,7 @@ onWritten((op, obj, res) => heard(op, obj, String((res as { id?: string } | null
 export function replace<T>(kind: string, name: string, r: { rev: string; value: T; base: T | null; asked: T | null } | null): void {
   if (!r) return clear(kind, name);
   const was = read<T>(kind, name);
-  put({ kind, name, target: DRAFT_KINDS[kind]?.(name, r.value) ?? was?.target ?? { kind, name }, ...(was?.proposal ? { proposal: was.proposal } : {}), ...r, at: Date.now() }, kind, name);
+  put({ kind, name, target: DRAFT_KINDS[kind]?.(name, r.value) ?? was?.target ?? { kind, name }, ...linkOf(was), ...r, at: Date.now() }, kind, name);
 }
 // revOf: a short, stable name for a published value a draft is made on (the platform map has no revision of its own)
 export function revOf(v: unknown): string { let h = 5381; const s = JSON.stringify(v) ?? ''; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }

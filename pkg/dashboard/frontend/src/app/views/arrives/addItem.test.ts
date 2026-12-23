@@ -39,3 +39,13 @@ it('the builder reads every Add list title and the hint from addItem.ts', () => 
   expect(src).toContain('data-cb-adds={addKindOf(');
   expect(src, 'no hand-written click wording').not.toMatch(/A click adds to \$\{scope\};|Place \{x\.n\} to call it/);
 });
+
+// R7-20 (RC70): one click on an Add list entry has one outcome. Every Add list handler connects through placeService or
+// place, which join once; none joins a second time after them (a gateway said "Connected" and "They are connected already"
+// for one click), and a route through a gateway lands the focus on the route, with its addresses.
+it('every Add list handler connects once, and a route lands on the connection', () => {
+  const src = readFileSync(join(__dirname, 'ServiceBuilder.svelte'), 'utf8');
+  const body = (fn: string) => { const i = src.indexOf(`function ${fn}(`); return src.slice(i, src.indexOf('\n  }\n', i)); };
+  for (const fn of ['routeThrough', 'placeService']) expect(body(fn).match(/\bjoin\(/g)?.length ?? 0, fn).toBeLessThanOrEqual(fn === 'placeService' ? 1 : 0);
+  expect(body('routeThrough')).toMatch(/sel = e\.id; selE\(\)/);
+});

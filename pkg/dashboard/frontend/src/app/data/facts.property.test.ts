@@ -78,13 +78,15 @@ describe('facts: a draft is removed only through the one removal (RC46)', () => 
     await write('blockDraftAsk', { kind: t.kind, name: t.name } as never);
     // R6-10: a kind the proposal now holds left this browser on the ask; an edit made after it is a new draft, whose
     // removal still names the proposal that waits
-    if (drafts.ASK_EFFECT[kind] === 'sent') { expect(drafts.read(kind, 'x')).toBeNull(); drafts.save(kind, 'x', { name: 'x', items: ['a'] }, { rev: 'r1' }); }
+    // R7-09: saving the very state it sent does not bring it back; an edit after it does
+    const after = drafts.ASK_EFFECT[kind] === 'sent' ? { name: 'x', items: ['a', 'b'] } : { name: 'x', items: ['a'] };
+    if (drafts.ASK_EFFECT[kind] === 'sent') { expect(drafts.read(kind, 'x')).toBeNull(); drafts.save(kind, 'x', { name: 'x', items: ['a'] }, { rev: 'r1' }); expect(drafts.read(kind, 'x')).toBeNull(); drafts.save(kind, 'x', after, { rev: 'r1' }); }
     const said = removeDraft(kind, 'x');
     expect(drafts.read(kind, 'x')).toBeNull();
     expect(said).toMatch(/still waits/);
     expect(ui.act?.msg).toBe(said);
     await undoAct();
-    expect(drafts.read(kind, 'x')?.value).toEqual({ name: 'x', items: ['a'] });
+    expect(drafts.read(kind, 'x')?.value).toEqual(after);
   });
 });
 

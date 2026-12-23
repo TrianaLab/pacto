@@ -27,6 +27,11 @@ export function builderHref(intent: BuilderIntent = {}, origin?: BuilderOrigin):
   if (origin && origin !== `service:${svc}`) q.set('from', origin);
   return (svc ? `#/services/${encodeURIComponent(svc)}` : '#/build/service') + (q.size ? '?' + q : '');
 }
+// DOOR_ONCE (R7-18, RC25): the intents the builder consumes from its address once acted on, because acting again on a
+// reload would do it twice (add a block, start from a golden path, adopt or declare a workload, route through a gateway,
+// open a temporary environment the builder keeps by itself). Every other intent stays in the address, so a reload keeps
+// the door's title, trail and focus (Try a change stays Try a change). doors.test.ts fails a drop the list does not name.
+export const DOOR_ONCE = new Set(['add', 'gp', 'adopt', 'declare', 'name', 'through', 'preview']);
 // doorSaid (R5-27, RC25): what the builder is doing, from the door's intent alone, the last part of its trail. scope: the
 // service it edits ('' before one is picked); inPlace: the trail already names that service (an edit on its page)
 export const NEW_SERVICE_WORD = 'A service';

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/blockdraft"
@@ -114,5 +115,27 @@ func TestDemoDraftsReplaceInPlace(t *testing.T) {
 	}
 	if _, err := s.Replace(ctx, a.ID, blockdraft.Draft{}); err == nil {
 		t.Fatal("a closed draft was replaced")
+	}
+}
+
+// TestDemoDraftsAskKeepsItsTime (R7-09): an ask is stamped when the person made it, so the same ask replayed into a new
+// engine after a reload carries the same proposedAt and the same deadline, proposedAt + 7 days.
+func TestDemoDraftsAskKeepsItsTime(t *testing.T) {
+	made := time.Now().Add(-3 * time.Hour).UTC().Truncate(time.Second)
+	writeClock = made
+	defer func() { writeClock = time.Time{} }()
+	var at []time.Time
+	for range 2 { // the first load, and the replay after a reload
+		d, err := (&demoDrafts{}).Put(context.Background(), blockdraft.Draft{Kind: block.KindOffering, Name: "events-queue"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !d.CreatedAt.Equal(made) || !d.ExpiresAt.Equal(made.Add(blockdraft.DefaultTTL)) {
+			t.Fatalf("created %s expires %s, want %s and 7 days later", d.CreatedAt, d.ExpiresAt, made)
+		}
+		at = append(at, d.ExpiresAt)
+	}
+	if !at[0].Equal(at[1]) {
+		t.Errorf("the deadline moved: %s then %s", at[0], at[1])
 	}
 }

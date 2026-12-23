@@ -30,3 +30,21 @@ it('draws one Why? per subject on a page', async () => {
   unmount(apps.shift()!); flushSync(); await tick(); flushSync();
   expect([...document.querySelectorAll('[data-why]')].length).toBe(2);
 });
+
+// R7-31 (RC40): a drawing's caption is read from the list it draws. For every shape of a focused entity's scene (both
+// sides, one side, none) and every state its models carry, the caption names where the entity stands by the plates drawn
+// around it (never a position word: the isometric drawing runs diagonally) and explains every mark a model carries.
+import { focusScene } from '../iso/scenes.ts';
+import { ST_G } from '../iso/geo.ts';
+it('every focused scene says where its entity stands and what each drawn mark means, from the drawn list', () => {
+  const n = (label: string, tone: string) => ({ label, tone, ent: `svc:${label}` });
+  const tones = ['ok', 'warn', 'err', 'none'];
+  for (const [left, right] of [[1, 1], [1, 0], [0, 1], [0, 0]]) for (const tone of tones) {
+    const sc = focusScene({ center: { label: 'james.wilson', ent: 'person:james.wilson' }, lt: 'Teams', rt: 'Owns', left: left ? [n('payments', tone)] : [], right: right ? [n('orders', tone)] : [] } as never);
+    const note = sc.note ?? '';
+    expect(note, `${left}${right}${tone}`).not.toMatch(/\b(in the middle|on the left|on the right|bottom|top)\b/i);
+    if (left && right) expect(note).toContain('between “Teams” and “Owns”');
+    else if (left || right) expect(note).toContain(`beside “${left ? 'Teams' : 'Owns'}”`);
+    for (const g of new Set(sc.nodes.map((x) => x.glyph ?? ST_G[x.state]).filter(Boolean))) expect(note, `${g} explained`).toContain(`${g} `);
+  }
+});

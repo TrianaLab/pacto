@@ -13,8 +13,9 @@
   import { plural, withQ, pathOf } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { gateName } from '../../kit/vocab.ts';
-  import { mapYaml, ladderChange, cfAcceptHref, cfGoalHref, edLoad, edGraph, edCode, edSaveCode, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
-  import type { Catalog } from '../../data/api/offerings.ts';
+  import { mapYaml, ladderChange, cfAcceptHref, cfGoalHref, edLoad, edGraph, edCode, edSaveCode, type EdDraft, type PlatformMap } from '../../data/builder/reads.ts';
+  import type { Catalog } from '../../data/builder/reads.ts';
+  import { counted, mapFigures } from '../../data/builder/counts.ts';
   import type { Route } from '../../router.ts';
 
   let { route, map = null, cat = null, ints = null }: { route: Route; map?: PlatformMap; cat?: Catalog | null; ints?: { name: string; usedFor: string[] }[] | null } = $props();
@@ -25,8 +26,9 @@
   // every block with its kind and what it gives; a row opens where that kind is edited
   type Blk = { n: string; gt: string; gives: string; h: string; found?: boolean };
   const golden = $derived(cat?.golden ?? []);
+  const fig = $derived(mapFigures(map));
   const blocks = $derived<Blk[]>(map ? [
-    { n: 'Path to production', gt: 'Environments and ladders', gives: map.ladders.length ? `${plural(map.ladders.length, 'ladder')} (${map.ladders.map((l) => l.name).join(', ')}) over ${plural(map.rungs.length, 'environment')}` : 'no ladder yet', h: '#/build/path' }, // R6-40: the rows below name each environment; this row names each ladder once, never every ladder's steps again
+    { n: 'Path to production', gt: 'Environments and ladders', gives: fig?.ladders.total ? `${plural(fig.ladders.total, 'ladder')} (${map.ladders.map((l) => l.name).join(', ')}) over ${plural(fig.envs.total, 'environment')}` : 'a path with no ladder yet', h: '#/build/path' }, // R6-40: the rows below name each environment; this row names each ladder once, never every ladder's steps again
     ...map.rungs.map((r) => ({ n: r.name, gt: 'Environments and ladders', gives: 'an environment', h: '#/build/path?' + new URLSearchParams({ focus: 'env:' + r.id }) })),
     { n: 'Temporary environments', gt: 'Environments and ladders', gives: 'per pull request environments that expire on their own', h: '#/build/path?focus=env:temporary' },
     ...(cat?.offerings ?? []).map((o) => (o.prov === 'inferred' ? { n: o.n, gt: 'Offerings', gives: o.src || 'not offered yet', h: cfAcceptHref('offer', o.n), found: true } : { n: o.n, gt: 'Offerings', gives: o.src || `published by ${o.pub || 'your platform team'}`, h: '#/offerings/' + encodeURIComponent(o.n) })),
@@ -54,7 +56,7 @@
 <PageHeader title="Advanced" ask={spec}></PageHeader>
 <p class="purpose">Every block, the platform map as code, and the same work for an agent.</p>
 <section class="sec" aria-labelledby="ba-l"><h2 id="ba-l" class="h4">All blocks</h2>{#if !map}<p class="more">Unknown: Pacto could not read the environments.</p>{/if}
-  <label class="fld"><span>Find a block</span><input type="search" data-mlq="1" value={lq} autocomplete="off" spellcheck="false" aria-describedby="mlq-n" oninput={(e) => { lq = e.currentTarget.value; history.replaceState(null, '', withQ(pathOf(), { lq })); }}></label><p class="more" id="mlq-n" role="status">{plural(listed.length, 'block')}</p>
+  <label class="fld"><span>Find a block</span><input type="search" data-mlq="1" value={lq} autocomplete="off" spellcheck="false" aria-describedby="mlq-n" oninput={(e) => { lq = e.currentTarget.value; history.replaceState(null, '', withQ(pathOf(), { lq })); }}></label><p class="more" id="mlq-n" role="status">{plural(counted(listed, 'block').total, 'block')}</p>
   <!-- audit r3 W31 (RC39): the list is paged (kit/PagedList) --><PagedList items={listed} key="bap" per={50} label="blocks" cls="rows">{#snippet row(b)}<li class:inf={b.found}><span class="t1"><a href={b.h}>{b.n}</a>{#if b.found} <span class="more">not offered yet</span>{/if}</span><span class="r more">{b.gt}</span><span class="s">{b.gives}</span></li>{/snippet}</PagedList></section>
 <section class="sec" aria-labelledby="ba-c"><h2 id="ba-c" class="h4">Code</h2><p class="more">The platform map as declarations.</p>
   {#if M}<div class="cv-ed"><HlYaml text={src} /><textarea id="cv-src" {@attach fcSize} spellcheck="false" autocomplete="off" aria-label="Platform map declarations, YAML" aria-describedby="cv-errs" value={src} oninput={(e) => { draft = (e.currentTarget as HTMLTextAreaElement).value; edSaveCode(draft); fcSize(e.currentTarget as HTMLTextAreaElement); flow.reset(); clearTimeout(checkT); checkT = setTimeout(() => void flow.preview(), 600); }}></textarea></div>

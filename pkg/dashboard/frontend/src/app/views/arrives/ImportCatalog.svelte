@@ -11,7 +11,7 @@
   import { openDialog } from '../../ui.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
-  import { api } from '../../../lib/api.ts';
+  import { listBlocks } from '../../data/builder/reads.ts';
   import { PLATFORM } from '../../../lib/session.svelte.ts';
   import { proposalOf } from '../../kit/propose.ts';
   type Doc = { name: string; ref: string; identity: string; issuer: string };
@@ -31,7 +31,7 @@
     d = { ...EMPTY }; editing = ''; flow.reset(); imported = null;
     openDialog({ kind: 'custom', label: 'Import a catalog', body: dlg });
     // the catalogs imported as catalog blocks, newest declaration each; unread leaves Change out, never an empty list
-    try { imported = ((await api.blockList({ kind: 'catalog' })).blocks ?? []).map((b) => ({ ...EMPTY, ...(b.values as Partial<Doc>), name: b.name })); } catch { imported = null; }
+    try { imported = ((await listBlocks({ kind: 'catalog' })).blocks ?? []).map((b) => ({ ...EMPTY, ...(b.values as Partial<Doc>), name: b.name })); } catch { imported = null; }
   }
   function edit(c: Doc) { d = { ...c }; editing = c.name; flow.reset(); }
   const spec = $derived(promptOf({ kind: 'catalog', name: values.name || 'a new catalog', goal: `Import the catalog ${values.ref || '(reference)'} into this platform`, cmd: cli, mcp: 'pacto_block_plan {kind: "catalog", values}, then pacto_block_publish', person: true, personAct: 'import the catalog',

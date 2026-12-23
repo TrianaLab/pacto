@@ -387,7 +387,7 @@ describe('the arrives-with routes (M10)', () => {
     expect((ui.dialog as { code: { files: { name: string; text: string }[] } }).code.files[0]).toMatchObject({ name: 'settings.yaml', text: expect.stringContaining('replicaCount: 2') });
     ui.dialog = null; unmount(code);
     const none = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings/advanced'), inst: null, audit: null, clusters: null, decl: { schema: SCHEMA, history: [], write: false, agents: null } } }); flushSync();
-    expect(b.querySelector('.selfm summary')!.textContent).toContain('No settings version yet');
+    expect(b.querySelector('.selfm summary')!.textContent).toContain('Settings not published yet');
     expect(b.querySelector('[data-skey="replicaCount"] .set-ro')!.textContent).toBe('unknown: Pacto could not read it from the installation');
     unmount(none); document.body.innerHTML = '';
   });

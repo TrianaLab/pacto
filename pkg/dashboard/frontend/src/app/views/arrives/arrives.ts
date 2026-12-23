@@ -17,7 +17,8 @@ export { builderHref, builderOrigin, builderNavPath, BUILDER_ORIGINS, type Build
 // side card, the review's sentences and the result say each value once and never drop one. value: what the planned change
 // carries for it, to find in the plan's text; shown: how it reads.
 export type Collected = { what: string; shown: string; value: string; where: string; href?: string };
-export const MAP_DRAFT = 'your platform map draft: publish it from Build › Path to production';
+// R7-09 (RC46): availability goes out in the same Review as a platform map change, never left in a second draft to publish
+export const MAP_DRAFT = 'the platform map, published with it in this Review';
 export function cfCollected(d: CfDraft, o: { adapterLabel?: (ref: string) => string } = {}): Collected[] {
   const out: Collected[] = [];
   const at = (what: string, value: string, where = '', shown = value, href?: string) => { if (value) out.push({ what, shown, value, where, ...(href ? { href } : {}) }); };
@@ -32,7 +33,7 @@ export function cfCollected(d: CfDraft, o: { adapterLabel?: (ref: string) => str
   else if (p?.src === 'run') at('Release', p.id, '', `${p.id} (${p.tag})`);
   else if (p && d.goal === 'golden-path') at('Template', String((p.start as { inferred?: string }).inferred ?? p.id), 'your portal, such as Backstage: the golden path holds its contract only, and the portal keeps the template\'s steps and files', p.title);
   else if (p) at('Chart', p.id, '', p.title);
-  if (d.goal === 'offer') at('Available in', (d.avail ?? []).join(', ') || 'no environment yet', MAP_DRAFT, (d.avail ?? []).join(', ') || 'no environment yet', '#/build/path');
+  if (d.goal === 'offer') at('Available in', (d.avail ?? []).join(', ') || 'no environment yet', MAP_DRAFT, (d.avail ?? []).join(', ') || 'no environment yet');
   return out;
 }
 // the sentence a collected value reads as in the review: the value, then where it is kept when that is not the document

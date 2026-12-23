@@ -16,14 +16,16 @@
   import AuditSection from '../../kit/AuditSection.svelte';
   import IsoDefs from '../../iso/IsoDefs.svelte';
   import DoorArt from './DoorArt.svelte';
-  import { readDrafts, draftHref, draftTitle } from '../../data/api/drafts.ts';
+  import { readPending, mineOf, draftHref, draftTitle } from '../../data/builder/drafts.ts';
+  import { mapFigures, notOffered } from '../../data/builder/counts.ts';
   import { latest } from '../../kit/resource.svelte.ts';
   import { plural } from '../../kit/kit.ts';
   import { BUILD_DOORS, BUILD_GOALS, BUILD_LEVELS, doorOf } from '../../kit/vocab.ts';
-  import type { PlatformMap } from '../../data/api/arrives.ts';
-  import { serviceNames, serviceWords } from '../../data/api/entity.ts';
-  import { actor, canChange, PLATFORM } from '../../../lib/session.svelte.ts';
-  import type { Catalog } from '../../data/api/offerings.ts';
+  import type { PlatformMap } from '../../data/builder/reads.ts';
+  import { serviceNames, serviceWords } from '../../data/builder/reads.ts';
+  import { actor } from '../../../lib/session.svelte.ts';
+  import { mayPublish, PLATFORM } from '../../data/builder/perm.ts';
+  import type { Catalog } from '../../data/builder/reads.ts';
   import type { Route } from '../../router.ts';
 
   let { map = null, cat = null }: { route: Route; map?: PlatformMap; cat?: Catalog | null; ints?: unknown } = $props();
@@ -33,34 +35,36 @@
   // Build a service counts the services there are to change, from the one selector every count of them uses (cold test 5 C6)
   let svcs = $state<Awaited<ReturnType<typeof serviceNames>> | undefined>(undefined);
   $effect(() => void serviceNames().then((x) => (svcs = x)));
-  const found = $derived(cat ? cat.offerings.filter((o) => o.prov === 'inferred').length : null);
-  const gates = $derived(map ? map.ladders.reduce((n, l) => n + Object.values(l.gates).flat().filter((g) => g.block).length, 0) : null);
+  const found = $derived(notOffered(cat)?.total ?? null);
+  const fig = $derived(mapFigures(map));
   const steps = $derived<[string, boolean | null, string][]>([
-    ['Environments', map ? map.rungs.length > 0 : null, '#/build/path?focus=new:env'],
-    ['Ladder', map ? map.ladders.length > 0 : null, '#/build/path?new=ladder'],
-    ['Gates', gates == null ? null : gates > 0, '#/build/path'],
+    ['Environments', fig ? fig.envs.total > 0 : null, '#/build/path?focus=new:env'],
+    ['Ladder', fig ? fig.ladders.total > 0 : null, '#/build/path?new=ladder'],
+    ['Gates', fig ? fig.gates.total > 0 : null, '#/build/path'],
     ['Offerings', cat ? cat.offTotal > 0 : null, '#/build/catalog'],
     ['Publish', map ? published : null, '#/build/path'],
   ]);
   // each door's live count: unknown when its read failed, never a guessed zero
   const counts = $derived<Record<string, string>>({
     service: svcs ? serviceWords(svcs, actor().teams) : svcs === null ? `services ${unk}` : '',
-    platform: map ? `${plural(map.rungs.length, 'environment')} · ${plural(map.ladders.length, 'ladder')}` : `environments ${unk}`,
+    platform: fig ? `${plural(fig.envs.total, 'environment')} · ${plural(fig.ladders.total, 'ladder')}` : `environments ${unk}`,
     catalog: cat ? `${plural(cat.offTotal, 'offering')} declared · ${plural(cat.gpTotal, 'golden path')}${found ? ` · ${found} not offered yet` : ''}` : `offerings ${unk}`,
   });
   // maintainer feedback 11: three quick starts per door, each the one start of its goal (BUILD_GOALS), so no goal is
   // reached two ways; the builder opens already pointed at the task
   const G = (k: string) => BUILD_GOALS[k][1];
   const QUICK: Record<string, [string, string][]> = {
-    service: [['Start a new service', G('service')], ['Add a database to a service', builderHref({ find: 'database' }, 'build')], ['Let an agent act', '#/settings/agents']],
+    // R7-18 (RC25): every quick start builds something at its door's level; letting an agent act is The platform's agent
+    // permissions, never a service start
+    service: [['Start a new service', G('service')], ['Add a database to a service', builderHref({ find: 'database' }, 'build')], ['Add a cache to a service', builderHref({ find: 'cache' }, 'build')]],
     platform: [[W.newEnvironment, G('environment')], ['Put a gate before prod', G('gate')], ['Connect a data source', G('source')]],
     catalog: [['Offer something to teams', G('offer')], ['Combine blocks into a golden path', G('golden-path')], ['Import an adapter', G('adapter')]],
   };
   // Continue where you left off: the person's own open drafts, newest first, at most three, each with its door and level
   const DOOR_OF: Record<string, [door: string, level: number | null]> = { service: ['service', 1], offering: ['catalog', 2], 'golden-path': ['catalog', 2], interface: ['catalog', 3], adapter: ['catalog', 4], producer: ['catalog', 5] };
   const where = (kind: string) => { const [d, lv] = DOOR_OF[kind] ?? ['platform', null]; return `${BUILD_DOORS.find((x) => x.id === d)?.t ?? d}${lv ? `, level ${lv}` : ''}`; };
-  const drafts = latest(() => readDrafts(), () => 'build-drafts');
-  const mineD = $derived((drafts.value?.drafts ?? []).filter((d) => !!actor().name && d.author?.toLowerCase() === actor().name.toLowerCase()).slice(0, 3));
+  const drafts = latest(() => readPending(), () => 'build-drafts');
+  const mineD = $derived(mineOf(drafts.value ?? null, actor().name));
   // round 3 W10 (RC33): one Audit section on Build, about the platform map, your team's services and the declared offerings
   const teamSvcs = $derived(svcs ? Object.entries(svcs.owners).filter(([, o]) => actor().teams.includes(o.replace(/^team-/, ''))).map(([n]) => n) : []);
   let hidden = $state((() => { try { return localStorage.getItem('pacto-build-start') === 'hide'; } catch { return false; } })());
@@ -72,7 +76,7 @@
 <PageHeader title="Build" {primary} />
 <p class="purpose">Start a new service or open a builder below. Nothing changes until you publish.</p>
 <!-- one permission sentence (flow audit C1), said after the page's purpose and before any edit: what a person outside team platform changes here is a request -->
-{#if !actor().agent && !canChange(PLATFORM)}<p class="more" data-build-asks>Team platform reviews what you change in offerings and golden paths. You build and publish your team's services yourself.</p>{/if}
+{#if !actor().agent && !mayPublish(PLATFORM)}<p class="more" data-build-asks>Team platform reviews what you change in offerings and golden paths. You build and publish your team's services yourself.</p>{/if}
 <details class="more bk-howorg" data-bk-howorg><summary class="linkb">How Build is organised</summary><p data-bk-levels-intro>Building is choosing how deep to go. You start at a service and what it uses; each step down, Open the next level on any block (or H), changes how what it uses is made, down to {BUILD_LEVELS.at(-1)![1]}. Stop at the highest step that does what you need.</p></details>
 <PendingDrafts build />
 <svg class="bk-defs" width="0" height="0" aria-hidden="true" focusable="false"><IsoDefs /></svg>

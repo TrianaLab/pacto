@@ -1,0 +1,30 @@
+// The builder's state words (unified audit round 7, lane builder; R7-05, RC06): what a publish step, a temporary
+// environment's box, a backup run, a preview phase or a prerequisite is, read here once from the word the server or the
+// one preview phase answered, so no builder view infers one state from another (facts.arch.test.ts 'derive').
+import type { Fact } from '../factRegistry.ts';
+
+type Step = { status?: string; name?: string; ref?: string };
+// a publish set's step that published (with the name it published) or failed
+export const stepPublished = (x: Step): boolean => x.status === 'published' && !!x.name;
+export const stepFailed = (x: Step): boolean => x.status === 'failed';
+// published: every step that published, by name, with its reference
+export const publishedRefs = (steps: readonly Step[] | null | undefined): [string, string][] => (steps ?? []).filter((x) => stepPublished(x) && !!x.ref).map((x) => [x.name!, x.ref!]);
+// a temporary environment's box as the drawing marks it: ready, failed, or still unknown
+export type Tone = 'ok' | 'breaking' | 'unknown';
+export const boxTone = (b: { state?: string }): Tone => (b.state === 'ready' ? 'ok' : b.state === 'failed' ? 'breaking' : 'unknown');
+// a backup run kept, or not
+export const backupKept = (r: { status?: string }): boolean => r.status === 'succeeded';
+// the preview phase has published what it ran (its hint is said once, in the row's callout)
+export const phaseDone = (p: { state?: string } | null | undefined): boolean => p?.state === 'published';
+// a run of a data box that is past arriving (its words describe where it runs)
+export const runArrived = (r: { phase?: string } | null | undefined): boolean => !!r && r.phase !== 'arrives';
+// a prerequisite this change resolves
+export const prereqResolved = (p: { state?: string }): boolean => p.state === 'resolved';
+// a preview status that is not ready yet keeps its status and logs open
+export const previewReady = (s: { state?: string } | null | undefined): boolean => s?.state === 'ready';
+// a gate record or dependency that breaks its consumer
+export const breaks = (n: { state?: string }, d: { rangeStatus?: string }): boolean => n.state === 'breaking' || d.rangeStatus === 'out-of-range';
+
+export const FACT: Fact = { id: 'builder-states', kind: 'status', selector: 'data/builder/states.ts#boxTone', read: 'blockPreviewState', surfaces: ['data-cb-pvst'] };
+// a temporary environment's resource as its row marks it: the tone class and the glyph
+export const resMark = (state?: string): { g: 'ok' | 'err' | 'unknown'; glyph: string } => (state === 'ready' ? { g: 'ok', glyph: '✓' } : state === 'failed' ? { g: 'err', glyph: '✕' } : { g: 'unknown', glyph: '⧗' });

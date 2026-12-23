@@ -23,8 +23,10 @@ it('the rule: known teams only, and a pick that leaves the person without the ri
   expect(ownerLossWords('pay', '', 'billing', mine), 'a new service handed away').not.toBe('');
   expect(ownerLossWords('pay', 'billing', 'platform', mine), 'nothing of mine to lose').toBe('');
   // the builder's service form reads the same choices: an unknown team cannot be picked
-  expect(serviceSchema(false, true, ['payments', 'billing']).properties!.owner.enum).toEqual(['payments', 'billing']);
-  expect(serviceSchema(false).properties!.owner.pattern).toBeTruthy();
+  expect(serviceSchema(true, true, ['payments', 'billing']).properties!.owner.enum).toEqual(['payments', 'billing']);
+  expect(serviceSchema(true).properties!.owner.pattern).toBeTruthy();
+  // R7-15: a published service's owner changes through Change owner alone, never a second field in the builder
+  expect(serviceSchema(false, true, ['payments']).properties!.owner).toBeUndefined();
 });
 
 it('Change owner offers the known teams through the shared picker, and warns before the plan', async () => {

@@ -6,7 +6,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import * as drafts from './draftStore.ts';
-import { write, resetPending } from './write.ts';
+import { write, resetPending, ALREADY_CODE } from './write.ts';
 import { api } from '../../lib/api.ts';
 
 type V = { items: string[] };
@@ -132,5 +132,61 @@ describe('P3: a draft belongs to the object and revision it edits', () => {
   it('the service builder never reads or writes the shared platform map draft: its availability edits live in its own draft', () => {
     const sb = readFileSync(join(__dirname, '..', 'views', 'arrives', 'ServiceBuilder.svelte'), 'utf8');
     expect(sb.match(/\bed(Load|Save|Asked|SaveCode)\(/g), 'ServiceBuilder reads another object\'s draft').toBeNull();
+  });
+});
+
+// R7-09 (RC46): a sent change leaves the bar and the wizard, and nothing can be sent twice. For every registered draft kind
+// (every writer of the store saves one of them: the scan below fails a writer of an unregistered kind), an ask through the
+// one write path drops it from the unsaved count and from what a wizard or builder restores, a page saving the state it
+// sent does not bring it back, and the proposal's time stays the time it was sent, whenever it is read.
+describe('R7-09: a sent change leaves the bar and the wizard (RC46)', () => {
+  it('every writer of the draft store writes a registered kind', () => {
+    const src = join(__dirname, '..', '..');
+    const kinds = new Set<string>();
+    for (const rel of files(src).map((f) => relative(src, f)).filter((r) => r !== 'app/data/draftStore.ts')) {
+      const s = readFileSync(join(src, rel), 'utf8');
+      for (const m of s.matchAll(/drafts\.(?:save|replace|clear)(?:<[^>]*>)?\(\s*'([^']+)'/g)) kinds.add(m[1]);
+      for (const m of s.matchAll(/const (?:ED|CODE) = \['([^']+)'/g)) kinds.add(m[1]);
+    }
+    expect([...kinds].filter((k) => !drafts.DRAFT_KINDS[k]), 'a draft kind the store does not register').toEqual([]);
+    expect(kinds.size, 'the scan finds the writers').toBeGreaterThan(1);
+  });
+  it.each(Object.keys(drafts.DRAFT_KINDS))('%s: sent once, gone from the bar and the wizard, never sent twice, its time fixed', async (kind) => {
+    const name = kind === 'wizard' ? 'offer' : kind === 'canvas' ? 'orders' : 'platform';
+    const v = { items: ['a', 'b'], name: 'events-queue', scope: 'orders' } as V;
+    drafts.save<V>(kind, name, v, { rev: 'r1', value: { items: ['a'] } });
+    const t = drafts.read(kind, name)!.target;
+    vi.spyOn(api, 'blockDraftAsk').mockResolvedValue({ id: 'p1', kind: t.kind, name: t.name } as never);
+    vi.spyOn(api, 'blockDrafts').mockResolvedValue({ drafts: [{ id: 'p1', kind: t.kind, name: t.name }] } as never);
+    const t0 = Date.now();
+    await write('blockDraftAsk', { kind: t.kind, name: t.name } as never);
+    // the bar: nothing unsaved; the wizard or builder: nothing to restore with Continue enabled
+    expect(drafts.unsaved<V>(kind, name, diff), 'the unsaved count drops it').toEqual([]);
+    const sentK = drafts.ASK_EFFECT[kind] === 'sent';
+    if (sentK) expect(drafts.read(kind, name), 'a wizard reopened starts again').toBeNull();
+    // a page still holding the sent state saves it again: it does not come back
+    drafts.save<V>(kind, name, v);
+    expect(drafts.unsaved<V>(kind, name, diff), 'a second send has nothing to send').toEqual([]);
+    if (sentK) expect(drafts.read(kind, name)).toBeNull();
+    // the proposal's time is when it was sent, the same on every read (its deadline is fixed from it)
+    const at = sentK ? drafts.sentOf(t)!.at : drafts.read(kind, name)!.proposedAt!;
+    expect(at).toBeGreaterThanOrEqual(t0);
+    await new Promise((r) => setTimeout(r, 5));
+    // asking the same again while it waits is refused by the one write path, with a link to the one waiting
+    const again = await write('blockDraftAsk', { kind: t.kind, name: t.name } as never).then(() => null, (e: { code?: string }) => e.code);
+    expect(again, 'a second send is refused').toBe(ALREADY_CODE);
+    expect(sentK ? drafts.sentOf(t)!.at : drafts.read(kind, name)!.proposedAt, 'the time does not move').toBe(at);
+    expect(drafts.lastSent(t) || drafts.read(kind, name)?.proposal, 'linked to its proposal').toBe('p1');
+    // an edit after the send is new work
+    drafts.save<V>(kind, name, { ...v, items: ['a', 'b', 'c'] });
+    expect(drafts.unsaved<V>(kind, name, diff)).toEqual(sentK ? ['adds a', 'adds b', 'adds c'] : ['adds c']);
+  });
+  it('a publish or a withdrawal of the proposal lets the same state be drafted again', () => {
+    drafts.save('wizard', 'offer', { name: 'q', items: [] });
+    drafts.sent('wizard', 'offer', 'p2');
+    drafts.heard('blockDraftWithdraw', { kind: 'offering', name: 'q' });
+    expect(drafts.sentOf({ kind: 'offering', name: 'q' })).toBeNull();
+    drafts.save('wizard', 'offer', { name: 'q', items: [] });
+    expect(drafts.read('wizard', 'offer')).not.toBeNull();
   });
 });

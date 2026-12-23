@@ -16,7 +16,12 @@
   const denied = $derived(!m.allowed && typeof action === 'object');
   const why = $derived(denied ? m.why : own0);
   const own = $props.id();
-  const id = $derived(whyId || own);
+  // R7-12: a reason shared with another control is pointed at only while that control draws it; otherwise this one says
+  // it itself, so aria-describedby never names an element that is not there (a dangling reference reads nothing)
+  let there = $state(true);
+  $effect(() => { void why; if (!whyShared || !whyId) return; let on = true; queueMicrotask(() => { if (on) there = !!document.getElementById(whyId); }); return () => { on = false; }; });
+  const shared = $derived(whyShared && there);
+  const id = $derived(whyShared && !there ? own : whyId || own);
   const by = $derived(why ? id : undefined);
   // R4-13 (RC05), first click acts: a click that lands while the action is busy for a moment (its form re-reading the value
   // the person just typed) is kept and runs once the action is free, never lost under the pointer; a reason appearing drops
@@ -27,4 +32,4 @@
 </script>
 
 {#if href}<a {...rest as HTMLAnchorAttributes} {href} aria-disabled={why || busy ? 'true' : undefined} aria-busy={busy ? 'true' : undefined} aria-describedby={by} onclick={(e) => { if (why || busy) e.preventDefault(); else onclick?.(e); }}>{@render children()}</a>
-{:else}<button type="button" {...rest} disabled={!!why} aria-disabled={busy ? 'true' : undefined} aria-busy={busy ? 'true' : undefined} aria-describedby={by} onclick={press}>{@render children()}</button>{/if}{#if denied && typeof action === 'object'}<span class="more" {id} data-act-why data-act-denied={m.ask}>{m.why} <WhoCan owner={action.owner} what={action.what ? `${action.verb} ${action.what}` : ''} bare /></span>{:else if why && !whyShared}<span class="more" {id} data-act-why>{why}</span>{/if}
+{:else}<button type="button" {...rest} disabled={!!why} aria-disabled={busy ? 'true' : undefined} aria-busy={busy ? 'true' : undefined} aria-describedby={by} onclick={press}>{@render children()}</button>{/if}{#if denied && typeof action === 'object'}<span class="more" {id} data-act-why data-act-denied={m.ask}>{m.why} <WhoCan owner={action.owner} what={action.what ? `${action.verb} ${action.what}` : ''} bare /></span>{:else if why && !shared}<span class="more" {id} data-act-why>{why}</span>{/if}

@@ -990,6 +990,9 @@ describe('seedRevision', () => {
   it('cold test 12 C4: the Other services count says what it counts against the fleet\'s total', () => {
     expect(otherSvcNote(120, 157, 'payments-webhooks', false)).toBe("120 of the fleet's 157 services: payments-webhooks, the shared gateways and the services already drawn are not listed again.");
     expect(otherSvcNote(200, 1500, 'svc', true)).toBe('200 of 1,500: type a name to find the rest.');
+    // R7-02: a filtered list says how many match the search, never the unfiltered figure
+    expect(otherSvcNote(3, 11061, 'svc', true, 'pay')).toBe("3 services match “pay”; type more of a name to find one of the fleet's 11,061.");
+    expect(otherSvcNote(1, 157, 'svc', false, 'orders')).toBe('1 service matches “orders”.');
   });
   it('resourceName mirrors delivery.ResourceName (pkg/delivery/provision.go)', async () => {
     expect(await resourceName('', 'payments-webhooks', 'postgresql-certificate', 'test')).toBe('payments-webhooks-postgresql-certificate-test-cf4bf7ba');
@@ -1140,11 +1143,12 @@ describe('a service edits its own fields', () => {
   });
   it('its form is the shared schema: name only while it is new, then owner and domain', () => {
     expect(Object.keys(serviceSchema(true).properties ?? {})).toEqual(['name', 'owner', 'domain']);
-    expect(Object.keys(serviceSchema(false).properties ?? {})).toEqual(['owner', 'domain']);
+    // R7-15: a published service's owner changes through OwnerEdit alone
+    expect(Object.keys(serviceSchema(false).properties ?? {})).toEqual(['domain']);
     expect(Object.keys(serviceSchema(true, false).properties ?? {}), 'a golden path start takes no domain').toEqual(['name', 'owner']);
     expect(serviceSchema(true).properties?.name.pattern).toBe('^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$');
     // a new service's name is required, so the form shows it first, never folded under More settings (round 9)
-    expect([serviceSchema(true, false).required, serviceSchema(false).required]).toEqual([['name', 'owner'], ['owner']]);
+    expect([serviceSchema(true, false).required, serviceSchema(false).required]).toEqual([['name', 'owner'], []]);
   });
 });
 
@@ -1336,7 +1340,7 @@ describe('golden-path start draws its policies (R5-02)', () => {
 import { upgradeSaid } from './canvas.ts';
 describe('Plan the upgrade carries its intent (W13)', () => {
   it('names the package, the fixing version and the advisory', () => {
-    expect(upgradeSaid('payments-reconciler', 'jsonkit', '1.9.4', 'CVE-2026-48213')).toBe('Plan the upgrade off jsonkit: bump jsonkit to 1.9.4 in payments-reconciler and rebuild, which fixes CVE-2026-48213; the next version you publish here carries it through the same gates.');
+    expect(upgradeSaid('payments-reconciler', 'jsonkit', '1.9.4', 'CVE-2026-48213')).toBe('Plan the upgrade of jsonkit: bump jsonkit to 1.9.4 in payments-reconciler and rebuild, which fixes CVE-2026-48213; the next version you publish here carries it through the same gates.');
     const vuln = Object.values(import.meta.glob('./ViewVuln.svelte', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>)[0];
     const sb = Object.values(import.meta.glob('./ServiceBuilder.svelte', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>)[0];
     expect(vuln).toMatch(/upgrade: fix \? `\$\{pkg\}@\$\{fix\}` : pkg, cve: id/);
@@ -1372,4 +1376,38 @@ describe('RC09 the declare expansion (W17)', () => {
     expect(expandDeclare(c, { ...SEED, owner: '' }, isOff, 'payments').owner).toBe('payments');
     expect(c.nodes[0].owner).toBe('payments');
   });
+});
+
+// R7-08 (RC03): an offering a proposal still waits to publish is on the Add list, muted with why, never left out
+import { describe as d8, it as i8, expect as e8 } from 'vitest';
+d8('R7-08: the Add list shows a waiting offering', () => {
+  i8('a waiting proposal is a muted item with its reason; one already in the catalog is not added twice', () => {
+    const items = paletteOf([{ n: 'redis', key: 'k', prov: 'declared' } as never], [], new Map([['events-queue', 'waits for team platform to review it'], ['redis', 'waits']]));
+    const w = items.filter((x) => x.key.startsWith('wait:'));
+    e8(w.map((x) => [x.label, x.muted])).toEqual([['events-queue', 'proposed: it waits for team platform to review it']]);
+  });
+});
+
+// R7-36: the builder's messages never place its panel by layout ("on the right"): at 390 px the panel sits below the drawing
+import { readFileSync as rf36 } from 'node:fs';
+import { join as jn36 } from 'node:path';
+i8('R7-36: no builder message names where its panel sits on screen', () => {
+  const src = rf36(jn36(__dirname, 'ServiceBuilder.svelte'), 'utf8').replace(/\/\/.*$/gm, '').replace(/<!--[\s\S]*?-->/g, '');
+  e8([...src.matchAll(/[`'"][^`'"\n]*\b(on the right|on the left|on the side)\b[^`'"\n]*[`'"]/g)].map((m) => m[0].slice(0, 80))).toEqual([]);
+});
+
+// R7-13: Plan the upgrade's target says where the bump is made and what publishes it, so the builder that opens with no
+// change on its drawing never answers it with a bare "Nothing to publish"; it opens where the advisory runs furthest
+import { upgradeTarget } from './canvas.ts';
+i8('R7-13: the package bump target', () => {
+  e8(upgradeTarget('payments-reconciler', 'jsonkit', '1.9.4', 'CVE-2026-48213')).toBe("Target: bump jsonkit to 1.9.4 in payments-reconciler's code to fix CVE-2026-48213. Nothing on this drawing changes for it: the next version of payments-reconciler your CI publishes carries it through the same gates.");
+  const sb = rf36(jn36(__dirname, 'ServiceBuilder.svelte'), 'utf8');
+  e8(sb).toMatch(/data-cb-upgrade>\{upTarget\}/);
+  e8(sb).toMatch(/qp\.get\('cve'\) \? runsIn\.at\(-1\)/);
+});
+// R7-14: the services to call are paged at scale, never cut at a fixed number with the rest out of reach
+i8('R7-14: the Add list pages its services to call', () => {
+  const sb = rf36(jn36(__dirname, 'ServiceBuilder.svelte'), 'utf8');
+  e8(sb).not.toMatch(/plainSvcs\.slice\(0, \d+\)/);
+  e8(sb).toMatch(/data-cb-svcpage onclick=\{\(\) => \(svcShown \+= SVC_PAGE\)\}/);
 });

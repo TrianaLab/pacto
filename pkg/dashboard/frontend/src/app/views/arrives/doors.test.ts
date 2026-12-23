@@ -263,3 +263,37 @@ describe('one declare door (R5-29, RC09)', () => {
     expect(_pi([], rungs)).toEqual([]);
   });
 });
+
+// R7-18 (RC25): every builder door passes its intent and origin in the address, and the builder keeps every intent it does
+// not consume, so a reload keeps the door's title and trail. A drop of an intent DOOR_ONCE does not name fails, and every
+// intent that stays reads the same title before and after a reload (the address with DOOR_ONCE's keys taken out).
+import { readFileSync as rf } from 'node:fs';
+import { join as jn } from 'node:path';
+import { DOOR_ONCE, doorSaid, doorTitle, builderHref as bh, type BuilderOrigin } from '../../kit/doors.ts';
+describe('R7-18: a builder door survives a reload (RC25)', () => {
+  const sb = rf(jn(__dirname, 'ServiceBuilder.svelte'), 'utf8');
+  it('the builder drops only the intents DOOR_ONCE names', () => {
+    const dropped = [...new Set([...sb.matchAll(/\bdrop\('([a-z]+)'\)/g)].map((m) => m[1]))];
+    expect(dropped.length).toBeGreaterThan(0);
+    expect(dropped.filter((k) => !DOOR_ONCE.has(k)), 'an intent consumed that a reload then forgets').toEqual([]);
+  });
+  const KEPT: [string, string][] = [['try', '1'], ['find', 'database'], ['focus', 'orders-db'], ['upgrade', 'jsonkit@1.2.0']];
+  it.each(KEPT)('%s: the title and the trail read the same after a reload, and the origin stays', (k, v) => {
+    for (const from of ['build', 'service:orders', 'offerings'] as BuilderOrigin[]) {
+      const h = bh({ svc: 'orders', [k]: v }, from);
+      const q = new URLSearchParams(h.split('?')[1]);
+      const reloaded = new URLSearchParams([...q].filter(([x]) => !DOOR_ONCE.has(x)));
+      expect(doorSaid(reloaded, 'orders', true), h).toBe(doorSaid(q, 'orders', true));
+      expect(doorTitle(reloaded, 'orders', true), h).toBe(doorTitle(q, 'orders', true));
+      expect(builderOrigin(reloaded.get('from'), from.startsWith('service:') ? 'orders' : '')[0], h).toBe(builderOrigin(q.get('from'), from.startsWith('service:') ? 'orders' : '')[0]);
+    }
+  });
+  it('Try a change and Change open different doors', () => {
+    expect(bh({ svc: 'orders', try: '1' })).not.toBe(bh({ svc: 'orders' }));
+    expect(doorSaid(new URLSearchParams('edit=1&try=1'), 'orders', true)).toBe('Try a change');
+  });
+  it('no Build door card offers what is not built at its level (Let an agent act lives in Settings)', () => {
+    const vb = rf(jn(__dirname, 'ViewBuild.svelte'), 'utf8');
+    expect(vb).not.toMatch(/'Let an agent act'/);
+  });
+});

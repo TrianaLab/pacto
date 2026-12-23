@@ -88,8 +88,9 @@ export const OCIOPS: [what: string, git: string, oci: string][] = [
 export type CfPick = { src: 'found' | 'run' | 'own' | 'starter' | 'iface'; id: string; title: string; says: string; tag: string; start: Record<string, unknown>; params: string[]; key?: string };
 // From an interface (#600 M16 phase 13b-2): ifaceRef is the interface the offering implements, pinned by digest, and
 // adapters the adapter each environment binds ('' every environment, then one per environment that overrides it)
-// avail: the environments step 3 made it available in, kept in the platform map draft and mirrored here for the review
-export type CfDraft = { goal: string; tab: 'found' | 'starter' | 'own' | 'iface'; pick: CfPick | null; name: string; version: string; owner: string; ownRef: string; ownMode?: '' | 'have' | 'build'; tried?: Record<number, boolean>; ifaceRef?: string; adapters?: Record<string, string>; avail?: string[]; adapterValues?: Record<string, string> };
+// avail: the environments step 3 made it available in, by name, for the review; availEdits: those edits by environment id,
+// kept in this draft and published in the same Review as a platform map change (R7-09, data/builder/avail.ts)
+export type CfDraft = { goal: string; tab: 'found' | 'starter' | 'own' | 'iface'; pick: CfPick | null; name: string; version: string; owner: string; ownRef: string; ownMode?: '' | 'have' | 'build'; tried?: Record<number, boolean>; ifaceRef?: string; adapters?: Record<string, string>; avail?: string[]; adapterValues?: Record<string, string>; availEdits?: Record<string, string[]> };
 // A unit that runs and nobody declared: an inferred service's group, as the cluster groups its workloads. kind says how
 // Pacto wraps it (a Helm release, or the objects of a labelled group); found marks the units Found in your clusters lists.
 export type Release = { cluster: string; ns: string; name: string; kind: 'helm' | 'objects'; found: boolean };

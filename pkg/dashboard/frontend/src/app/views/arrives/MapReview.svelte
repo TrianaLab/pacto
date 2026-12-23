@@ -11,14 +11,15 @@
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   import { refusalOf, type Refusal } from '../../data/errors.ts';
   import RefusalNote from '../../kit/Refusal.svelte';
-  import { api, type BlockChangeBody } from '../../../lib/api.ts';
+  import { planBlock, type BlockChangeBody } from '../../data/builder/reads.ts';
   import { plural } from '../../kit/kit.ts';
   import { UNSAVED } from '../../kit/vocab.ts';
   import { proposedSaid } from '../../kit/propose.ts';
   import OwnerLine from '../../kit/OwnerLine.svelte';
   import { actor, PLATFORM } from '../../../lib/session.svelte.ts';
-  import { edLoad, edSave, edFrom, edGraph, edDiff, edPending, edAsked, edCode, mapYaml, mapChanges, readClusterNames, readClusterLabels, readEnvOfferings, selMatch, slugName, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
-  import type { ClusterLabels } from '../../data/api/delivery.ts';
+  import { edLoad, edSave, edFrom, edGraph, edPending, edAsked, edCode, mapYaml, mapChanges, readClusterNames, readClusterLabels, readEnvOfferings, selMatch, slugName, type EdDraft, type PlatformMap } from '../../data/builder/reads.ts';
+  import type { ClusterLabels } from '../../data/builder/reads.ts';
+  import { counted, servicesOn } from '../../data/builder/counts.ts';
 
   // code: the platform map as typed in Advanced > Code, which replaces the form's document until the next form edit
   let { map, draft = null, onedit, code = edCode() }: { map: PlatformMap; draft?: EdDraft | null; onedit?: (x: EdDraft) => void; code?: string | null } = $props();
@@ -27,7 +28,6 @@
   $effect.pre(() => { if (map && !draft && !own) own = edLoad(map); });
   const d = $derived(draft ?? own);
   const G = $derived(map && d ? edGraph(map, d) : null);
-  const diff = $derived(map && d ? edDiff(map, d) : []);
 
   let clusters = $state<string[]>([]);
   let labels = $state<ClusterLabels>(null);
@@ -56,7 +56,7 @@
     try {
       for (const p of ps) {
         const c = { kind: 'placement', name: p, action: 'delete' as const };
-        const pl = await api.blockPlan(c).catch((e) => ({ refusals: [refusalOf(e)], intentDigest: '' }));
+        const pl = await planBlock(c).catch((e) => ({ refusals: [refusalOf(e)], intentDigest: '' }));
         const r = pl.refusals?.[0];
         if (r?.code === 'NotFound') continue;
         if (r) throw { code: r.code, message: `placement ${p}: ${r.message}` };
@@ -72,19 +72,22 @@
   let askedN = $state(0);
   const asked = (s: string, ok: boolean) => { said = s; if (ok && d) { edAsked($state.snapshot(d) as EdDraft); code = null; askedN++; flow.reset(); } };
   // the edits not yet asked for, which the bar counts; the review and the ask list every change of the draft
-  const pending = $derived.by(() => { void askedN; return map && d ? edPending(map, d).length + (code != null ? 1 : 0) : 0; });
+  // R7-09 (RC46): the bar's count and the Review's sentences are the same list, the edits not asked yet, so a gate already
+  // sent is never listed again nor offered to send a second time
+  const unasked = $derived.by(() => { void askedN; return map && d ? edPending(map, d) : []; });
+  const pending = $derived(unasked.length + (code != null ? 1 : 0));
   // R6-12 (RC50): the ladders the draft changes (a step, a gate, a gate's policy) and the services they hold, so the review
   // says who the change reaches, never 'No other service is affected' for a gate every Stage on its ladder checks
   // a policy the draft edits, by the gate type its block draws (the platform map's blocks)
   const polTypes = $derived(new Set(Object.keys(d?.pol ?? {}).map((b) => (map?.blocks as Record<string, string> | undefined)?.[b] ?? b)));
   const touched = $derived(map && G && d ? G.ladders.filter((l) => { const o = map.ladders.find((x) => x.id === l.id); return !o || JSON.stringify(o.path) !== JSON.stringify(l.path) || JSON.stringify(o.gates) !== JSON.stringify(l.gates) || Object.values(l.gates).flat().some((g) => !!d.pol?.[g.block ?? ''] || polTypes.has(g.type)); }) : []);
-  const held = $derived(touched.reduce((n, l) => n + (l.services || 0), 0));
+  const held = $derived(servicesOn(touched));
   const holds = $derived(touched.length ? `It applies to ${plural(held, 'service')} on the ${touched.map((l) => l.name).join(', ')} ${touched.length === 1 ? 'ladder' : 'ladders'}: each of their Stages checks it.` : '');
   // R6-10 (RC46): Discard is the one removal of a draft (data/facts removeDraft): 10 s Undo puts the draft back whole, and
   // a proposal of it that still waits is named
   const show = (x: EdDraft) => { if (draft && onedit) onedit(x); else own = x; };
   const discard = () => { if (!map) return; const m = map; removeDraft('platform-map', 'platform', 'the platform map', () => show(edLoad(m))); edSave(null); code = null; show(edFrom(map)); flow.reset(); };
-  const sentences = $derived([...(code != null ? ['Publish the platform map as typed in Code'] : []), ...diff, ...goneEnvs.map((x) => `${x.stages ? `Retires ${plural(x.stages, 'Stage')} into ${x.r.name}` : `Retires the Stages into ${x.r.name}, if any`}${offs?.[x.r.name] ? `, releasing the environment offering ${offs[x.r.name]}` : ''}`), ...gone.map((p) => `Remove placement ${p} once the map publishes`)].map((text) => ({ text })));
+  const sentences = $derived([...(code != null ? ['Publish the platform map as typed in Code'] : []), ...unasked, ...goneEnvs.map((x) => `${x.stages ? `Retires ${plural(x.stages, 'Stage')} into ${x.r.name}` : `Retires the Stages into ${x.r.name}, if any`}${offs?.[x.r.name] ? `, releasing the environment offering ${offs[x.r.name]}` : ''}`), ...gone.map((p) => `Remove placement ${p} once the map publishes`)].map((text) => ({ text })));
 </script>
 
 {#if said && !pending}<p class="more" role="status" data-bk-asked="1">{said}</p>{/if}
@@ -93,7 +96,7 @@
     {#snippet edit()}<p class="bk-n"><b>{plural(pending, 'unsaved change')}</b> <button type="button" class="btn sm" data-bk-discard="1" onclick={discard}>Discard</button></p>{/snippet}
     <!-- R5-04 (RC50): a person who may publish and a person who asks alike open the one Review and publish; an ask sends
          the planned change to team platform from it, after the same fresh sign-in. An agent reads that agents propose -->
-    {#if actor().agent}{@render edit()}<p class="bk-n"><OwnerLine owner={PLATFORM} asks={[{ label: `Publish ${plural(sentences.length, 'change')}`, change }]} primary onasked={asked} /></p>
+    {#if actor().agent}{@render edit()}<p class="bk-n"><OwnerLine owner={PLATFORM} asks={[{ label: `Publish ${plural(counted(sentences, 'change', 'platform map').total, 'change')}`, change }]} primary onasked={asked} /></p>
     {:else}<ChangeFlow {flow} kind="ladder" name="platform-map" home="#/build/path" {sentences} {holds} drawer {edit} />{/if}
     {#if said && pending}<p class="more" role="status">{said}</p>{/if}
     {#if unErr}<RefusalNote r={unErr} />{/if}

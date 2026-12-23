@@ -3,7 +3,7 @@
 import { it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 const only = vi.hoisted(() => ({ view: false }));
-vi.mock('../../../lib/session.svelte.ts', async (o) => ({ ...(await o<object>()), viewOnly: () => only.view }));
+vi.mock('../../data/builder/perm.ts', async (o) => ({ ...(await o<object>()), isViewOnly: () => only.view }));
 import CreateMenu from './CreateMenu.svelte';
 
 let app: ReturnType<typeof mount> | undefined;
@@ -25,6 +25,6 @@ it('opens the three doors for a person who may build', () => {
 
 it('the builder reads the same permission result before anything is built (W03)', () => {
   const src = Object.values(import.meta.glob('./ServiceBuilder.svelte', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>)[0];
-  expect(src).toMatch(/const can = \$derived\(!actor\(\)\.agent && !viewOnly\(\)\)/);
+  expect(src).toMatch(/const can = \$derived\(!actor\(\)\.agent && !isViewOnly\(\)\)/);
   expect(src).toMatch(/data-cb-viewonly>\{VIEW_ONLY_WHY\}/);
 });

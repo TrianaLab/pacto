@@ -5,7 +5,7 @@
 // as one change set. What may attach to what is the kernel's answer (GET /api/block/attachments), never a list here.
 import { forms } from '../../kit/match.ts';
 import { cronWords } from '../../kit/cron.ts';
-import { requestEdit, type Off, type Gp, type Tune } from '../../data/api/offerings.ts';
+import { requestEdit, type Off, type Gp, type Tune } from '../../data/builder/reads.ts';
 import type { Refusal } from '../../data/errors.ts';
 import { andList } from '../../kit/kit.ts';
 import * as store from '../../data/draftStore.ts';
@@ -397,9 +397,11 @@ const NAME_RULE = '^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$';
 // (each marked tunable: the form's "set once, the same in every environment" speaks of an offering's values, never of these)
 const T = { type: 'string', 'x-pacto-tier': 'tunable' } as const;
 // teams: the teams the owner is picked from (U04, kit ownerChoices), null when unread
-export const serviceSchema = (isNewSvc: boolean, domain = true, teams: readonly string[] | null = null): JsonSchema => ({ type: 'object', required: isNewSvc ? ['name', 'owner'] : ['owner'], properties: {
+// R7-15: a published service's owner changes through its one Change owner (OwnerEdit), never a second owner field here; a
+// new service picks its owner as it is created
+export const serviceSchema = (isNewSvc: boolean, domain = true, teams: readonly string[] | null = null): JsonSchema => ({ type: 'object', required: isNewSvc ? ['name', 'owner'] : [], properties: {
   ...(isNewSvc ? { name: { ...T, pattern: NAME_RULE, description: 'What every page and the registry call it. It cannot change once it is published' } } : {}),
-  owner: { ...T, ...(teams?.length ? { enum: [...teams] } : { pattern: NAME_RULE, examples: ['payments'] }), description: 'The team that answers for it: its people approve what changes it' },
+  ...(isNewSvc ? { owner: { ...T, ...(teams?.length ? { enum: [...teams] } : { pattern: NAME_RULE, examples: ['payments'] }), description: 'The team that answers for it: its people approve what changes it' } } : {}),
   ...(domain ? { domain: { ...T, pattern: `^(${NAME_RULE.slice(1, -1)})?$`, examples: ['payments'], description: 'The business area it belongs to. Home groups services by it, and a call to a service of the same domain needs no address' } } : {}),
 } });
 // r4 C16: what a service picker takes when focus leaves it: the exact name, else the only name that contains what was typed
@@ -611,8 +613,10 @@ export function otherServicesOf(names: readonly string[], offs: readonly Off[], 
 }
 // cold test 12 C4: the Other services count says what it counts against the fleet's, the one total Build and Home read
 // (serviceNames): the services listed, of the fleet's, and what is left out
-export function otherSvcNote(shown: number, total: number, scope: string, more: boolean): string {
+// q: the search typed (R7-02): a filtered list says how many match it, never the unfiltered "3 of 11,061" it showed before
+export function otherSvcNote(shown: number, total: number, scope: string, more: boolean, q = ''): string {
   const t = total.toLocaleString('en-US');
+  if (q) return `${shown} ${shown === 1 ? 'service matches' : 'services match'} “${q}”${more ? `; type more of a name to find one of the fleet's ${t}` : ''}.`;
   return more ? `${shown} of ${t}: type a name to find the rest.` : `${shown} of the fleet's ${t} services: ${scope ? `${scope}, ` : ''}the shared gateways and the services already drawn are not listed again.`;
 }
 // a route's gateway field picks from the fleet's shared gateways (a free text field let a person type one that is none)
@@ -748,7 +752,12 @@ export function rebase(c: Canvas, svc: string, rev: string, now: { owner?: strin
 // connections it changes; null when none waits
 export function waitingDraft(svc: string, by = ''): { at?: string; changes: number } | null {
   const d = Object.values(drafts()).find((x) => ok(x) && (x.by ?? by) === by && x.scope === svc && pendingOf(x));
-  return d ? { at: d.at, changes: d.nodes.filter((n) => !n.pub || n.changed || fieldsMoved(n)).length + d.edges.filter((e) => !e.pub).length + (d.gone?.length ?? 0) + Object.keys(d.avail ?? {}).length } : null;
+  return d ? { at: d.at, changes: changeCount(d) } : null;
+}
+// changeCount: the blocks and connections a canvas draft changes, each once: the one figure its page and its bar say
+const ones = <T>(xs: readonly T[], p: (x: T) => boolean) => xs.reduce((k, x) => k + (p(x) ? 1 : 0), 0);
+export function changeCount(d: Pick<Canvas, 'nodes' | 'edges' | 'gone' | 'avail'>): number {
+  return ones(d.nodes, (n) => !n.pub || !!n.changed || fieldsMoved(n)) + ones(d.edges, (e) => !e.pub) + (d.gone?.length ?? 0) + Object.keys(d.avail ?? {}).length;
 }
 
 // the palette: every catalog offering (declared ones placeable, found ones shown as not offered yet), every golden path as
@@ -759,9 +768,12 @@ export function waitingDraft(svc: string, by = ''): { at?: string; changes: numb
 // under Not available to you there), so it never offers what the catalog says you cannot have
 export const NOT_YOURS = 'not available to you: ask its team for access from its Offerings page';
 export type PaletteItem = { key: string; label: string; group: string; model: string; offering?: string; gp?: Gp; muted?: string; words?: string; sum?: string };
-export function paletteOf(offs: readonly Off[], gps: readonly Gp[]): PaletteItem[] {
+// waiting (R7-08, RC03): offerings a proposal still waits to publish, by name with why: the Add list shows each muted with
+// its reason (Show not offered here), never leaves out what Offerings lists as waiting
+export function paletteOf(offs: readonly Off[], gps: readonly Gp[], waiting: ReadonlyMap<string, string> = new Map()): PaletteItem[] {
   const out: PaletteItem[] = offs.map((o) => { const model = offModel(o, o.n), group = groupOf(o); return { key: `off:${o.n}`, label: o.n, sum: o.summary, group, model, offering: o.n, words: [o.n, group, o.fam, o.cat, o.summary, SYN[model], SYN[o.n]].filter(Boolean).join(' ').toLowerCase(), ...(o.prov === 'inferred' ? { muted: 'not offered yet' } : o.requestable === false ? { muted: NOT_YOURS } : {}) }; });
   for (const g of gps) out.push({ key: `gp:${g.n}`, label: g.n, sum: g.summary, group: 'Golden paths', model: 'service', gp: g, ...(g.prov === 'inferred' ? { muted: 'not accepted yet' } : {}) });
+  for (const [n, why] of waiting) if (!offs.some((o) => o.n === n)) out.push({ key: `wait:${n}`, label: n, group: 'Waiting for review', model: 'offering', muted: `proposed: it ${why}`, words: `${n} waiting proposed` });
   return out.sort((a, b) => a.group.localeCompare(b.group) || a.label.localeCompare(b.label));
 }
 // the Add list's "attaches" tag in plain words: what attaching means and what the attachable goes on ('' when it does not)
@@ -952,7 +964,8 @@ const crosses = (a: Pt, b: Pt, c: Pt, d: Pt) => {
   const [h, v] = hv;
   return v[0].x > Math.min(h[0].x, h[1].x) && v[0].x < Math.max(h[0].x, h[1].x) && h[0].y > Math.min(v[0].y, v[1].y) && h[0].y < Math.max(v[0].y, v[1].y);
 };
-const penalty = (ps: Pt[], soft: Soft) => ps.reduce((n, p, i) => i ? n + (soft.rects ?? []).filter((r) => segHits(ps[i - 1], p, r, 0)).length + (soft.paths ?? []).reduce((m, q) => m + q.filter((x, j) => j > 0 && crosses(ps[i - 1], p, q[j - 1], x)).length, 0) : 0, 0);
+// a route's cost: how many soft rectangles it cuts and how many drawn paths it crosses (a layout weight, never a figure)
+const penalty = (ps: Pt[], soft: Soft) => ps.reduce((n, p, i) => i ? n + (soft.rects ?? []).reduce((k, r) => k + (segHits(ps[i - 1], p, r, 0) ? 1 : 0), 0) + (soft.paths ?? []).reduce((m, q) => m + q.reduce((k, x, j) => k + (j > 0 && crosses(ps[i - 1], p, q[j - 1], x) ? 1 : 0), 0), 0) : 0, 0);
 export function routeEdge(a: Rect, b: Rect, obstacles: readonly Rect[], soft: Soft = {}): Pt[] {
   const same = (r: Rect, q: Rect) => r.x === q.x && r.y === q.y && r.w === q.w && r.h === q.h;
   const obs = obstacles.filter((r) => !sameJson(r, a) && !sameJson(r, b));
@@ -1363,8 +1376,11 @@ export function standingPick(ids: Iterable<string>, skip: ReadonlySet<string>, t
 
 // audit r3 W13: what Plan the upgrade asks of the service the builder opens on, in one sentence every door says the same
 export const upgradeSaid = (svc: string, pkg: string, ver?: string, cve?: string | null) =>
-  `Plan the upgrade off ${pkg}: bump ${pkg}${ver ? ` to ${ver}` : ''} in ${svc} and rebuild${cve ? `, which fixes ${cve}` : ''}; the next version you publish here carries it through the same gates.`;
+  `Plan the upgrade of ${pkg}: bump ${pkg}${ver ? ` to ${ver}` : ''} in ${svc} and rebuild${cve ? `, which fixes ${cve}` : ''}; the next version you publish here carries it through the same gates.`;
 
+// R7-13: the package bump as the bar's target: where it is made and what publishes it, while nothing on the drawing changes
+export const upgradeTarget = (svc: string, pkg: string, ver?: string, cve?: string | null) =>
+  `Target: bump ${pkg}${ver ? ` to ${ver}` : ''} in ${svc}'s code${cve ? ` to fix ${cve}` : ''}. Nothing on this drawing changes for it: the next version of ${svc} your CI publishes carries it through the same gates.`;
 // RC09 (audit r3 W17, B2), the one declare expansion: a declare start (data/api/build.ts declareSeed, read once) becomes the
 // service draft every surface reads, the drawing, Code, the agent line, Review and publish: the workload it adopts with
 // the environments it was seen running in, the owner a source proposes, each service it was seen calling as a call, and

@@ -3,11 +3,12 @@
 // page), one ladder on Build and a focused entity page's own focus() spec. Each reads what the page already read; a
 // model the API does not answer (a producer, a registry, an agent) is left out, never invented, and a state Pacto cannot
 // read is unknown, never fine.
-import { pack, blocks, nameUnits, ladderStack, kindOfOffering, entOf, type Group, type INode, type IPlat, type IEdge, type Scene, type Rung, type St } from './geo.ts';
+import { pack, blocks, nameUnits, ladderStack, kindOfOffering, entOf, marksSaid, type Group, type INode, type IPlat, type IEdge, type Scene, type Rung, type St } from './geo.ts';
 import { detailHref, withQ, complianceTone, plural, domainName, TERMS } from '../kit/kit.ts';
 import type { FocusSpec, FocusNode } from '../kit/Focus.svelte';
 import type { ServiceModel, RingNode } from '../data/api/entity.ts';
-import { byEnvOrder, gateRecordOf, type Gate } from '../data/api/delivery.ts';
+import { byEnvOrder, gateRecordOf, type Gate } from '../data/builder/reads.ts';
+import { breaks } from '../data/builder/states.ts';
 import { checkCount, changeGates, gatesTone, gatesSaid, type Check, type CheckCount } from '../data/verdict.ts';
 
 const enc = encodeURIComponent;
@@ -204,7 +205,7 @@ export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; 
   const toRight = (L: number, n: INode) => [[me.x!, me.y!], [L, me.y!], [L, rowL(n)], [n.x!, rowL(n)], [n.x!, n.y!]];
   const drawnOnce = (at: Map<string, INode>) => { const seen = new Set<INode>(); return [...at].filter(([, n]) => !seen.has(n) && seen.add(n)); };
   drawnOnce(c0.at).forEach(([name, n]) => { const c = consAll.find((x) => x.name === name.split('\t')[0])!; once('in', { path: fromLeft(n, W0 + GAP / 2, me), ...(n.more ? { cls: 'called', label: '' } : callOf(c, 'called')), ids: `${n.id} ${me.id}` }); });
-  drawnOnce(c2.at).forEach(([name, n]) => { const { d } = depX.find((x) => x.name === name.split('\t')[0])!; const brk = n.state === 'breaking' || d.rangeStatus === 'out-of-range'; once('out', { path: toRight(C2 - GAP / 2, n), ...(n.more ? { cls: 'calls', label: '' } : callOf(d, brk ? 'breaking' : 'calls')), ids: `${me.id} ${n.id}` }); });
+  drawnOnce(c2.at).forEach(([name, n]) => { const { d } = depX.find((x) => x.name === name.split('\t')[0])!; const brk = breaks(n, d); once('out', { path: toRight(C2 - GAP / 2, n), ...(n.more ? { cls: 'calls', label: '' } : callOf(d, brk ? 'breaking' : 'calls')), ids: `${me.id} ${n.id}` }); });
   if (c3) drawnOnce(c3.at).forEach(([, n]) => once('ext', { path: toRight(C3 - GAP / 2, n), cls: n.kind === 'external' ? 'calls' : 'breaking', label: n.more ? '' : n.kind === 'external' ? 'calls out' : 'unresolved', ids: `${me.id} ${n.id}` }));
   // one more hop: a caller's caller leaves along its row lane to the lane outside the callers' left edge and enters its
   // caller from the lane under that caller's row; a dependency's dependency is reached the same way on the right
@@ -317,6 +318,9 @@ export const plateSaid = (label: string | undefined, drawn: readonly { label: st
   const on = [...names, ...(more ? [more] : [])];
   return ` On the plate “${label}”${t ? ` (${t[1].replace(/\.$/, '').replace(/^./, (c) => c.toLowerCase())})` : ''}: ${on.length > 1 ? `${on.slice(0, -1).join(', ')} and ${on.at(-1)}` : on[0]}.`;
 };
+// R7-31 (RC40): where the focused entity stands, said from the plates drawn around it, never "in the middle" (the
+// isometric drawing runs diagonally, and an entity with one side only sits at its end)
+export const centerSaid = (c: string, lt: string, rt: string): string => (lt && rt ? `${c}, between “${lt}” and “${rt}”.` : lt || rt ? `${c}, beside “${lt || rt}”.` : `${c}, on its own plate.`);
 export function focusScene(sp: FocusSpec, centerKind?: string | null): Scene {
   const nodes: INode[] = [], plats: IPlat[] = [], edges: IEdge[] = []; const SP = 3.2, PAD = 1.3, GAP = 3.4;
   const add = (n: FocusSpec['center'] & { edge?: FocusNode['edge']; pk?: string }, x: number, y: number, extra: Partial<INode> = {}) => { const o: INode = { kind: kindOf(n), name: n.label, state: toneSt(n.tone || 'ok'), kl: klOf(n.sub || ''), sub: n.sub, href: n.href || (n.ent ? detailHref(n.ent.split(':')[0], n.ent.split(':').slice(1).join(':')) : null), ent: n.ent, pk: n.pk, x, y, id: nodes.length, ...extra }; nodes.push(o); return o; };
@@ -352,5 +356,6 @@ export function focusScene(sp: FocusSpec, centerKind?: string | null): Scene {
   L.forEach((n, i) => { const a = ln[i]; const lane = xL + wL + GAP / 2; edges.push({ path: [[a.x!, a.y!], [lane, a.y!], [lane, c.y!], [c.x!, c.y!]], cls: ecls(n) || 'called', label: i && !ecls(n) ? '' : (n.edge?.label || '').slice(0, 26), ids: `${a.id} ${c.id}` }); });
   R.forEach((n, i) => { const b = rn[i]; const lane = xR - GAP / 2; edges.push({ path: [[c.x!, c.y!], [lane, c.y!], [lane, b.y!], [b.x!, b.y!]], cls: ecls(n) || (/^offering/.test(b.kind) ? 'consumes' : 'calls'), label: i && !ecls(n) ? '' : (n.edge?.label || '').slice(0, 26), ids: `${c.id} ${b.id}` }); });
   both.forEach((n) => { const i = L.findIndex((x) => key(x) === key(n)); const a = ln[i]; if (!a) return; const lane = xL + wL + GAP / 2 + 0.4; edges.push({ path: [[c.x!, c.y! + 0.4], [lane, c.y! + 0.4], [lane, a.y! + 0.4], [a.x!, a.y! + 0.4]], cls: ecls(n) || 'calls', label: '', ids: `${c.id} ${a.id}` }); });
-  return { nodes, plats, edges, more, label: `${sp.center.label} in context, drawn in isometric`, note: `${sp.center.label} in the middle.${plateSaid(sp.lt, L)}${plateSaid(sp.rt, R)}${Object.keys(more).length ? ' Select a +N more box to list the rest.' : ''} Hover a box for details, select it to open it.` };
+  const said = marksSaid({ nodes, edges });
+  return { nodes, plats, edges, more, label: `${sp.center.label} in context, drawn in isometric`, note: `${centerSaid(sp.center.label, L.length ? sp.lt || 'what points at it' : '', R.length ? sp.rt || 'what it points at' : '')}${plateSaid(sp.lt, L)}${plateSaid(sp.rt, R)}${said}${Object.keys(more).length ? ' Select a +N more box to list the rest.' : ''} Hover a box for details, select it to open it.` };
 }
