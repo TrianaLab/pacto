@@ -4,8 +4,9 @@
 // greps every source file for a builder address written by hand and fails on one.
 // intent: svc edits that service in place on its page (?edit=1); every other key is passed as it is (add, find, gp,
 // adopt, declare, through, try, preview, env, focus, field, upgrade, cve); an empty value is left out
-// origin: where the person opened it from, said in the trail and the way back (from=<origin>); Build, the builder's own
-// home, is never written. R5-27: an edit keeps the origin too, so the sidebar and the trail still name where the person
+// origin: where the person opened it from, said in the trail and the way back (from=<origin>). R6-24 (RC25): Build is
+// written too (from=build), so a door on Build marks Build in the sidebar and its trail, and the sidebar's New service (no
+// origin) marks New service; only a service's own page is never written for an edit of it. R5-27: an edit keeps the origin too, so the sidebar and the trail still name where the person
 // came from once a service is picked (Offerings › payments › Add cache to payments)
 export const BUILDER_ORIGINS = {
   build: ['Build', '#/build'],
@@ -23,13 +24,16 @@ export function builderHref(intent: BuilderIntent = {}, origin?: BuilderOrigin):
   const { svc, ...rest } = intent;
   const q = new URLSearchParams(svc ? { edit: '1' } : {});
   for (const [k, v] of Object.entries(rest)) if (v) q.set(k, v);
-  if (origin && origin !== 'build' && origin !== `service:${svc}`) q.set('from', origin);
+  if (origin && origin !== `service:${svc}`) q.set('from', origin);
   return (svc ? `#/services/${encodeURIComponent(svc)}` : '#/build/service') + (q.size ? '?' + q : '');
 }
 // doorSaid (R5-27, RC25): what the builder is doing, from the door's intent alone, the last part of its trail. scope: the
 // service it edits ('' before one is picked); inPlace: the trail already names that service (an edit on its page)
 export const NEW_SERVICE_WORD = 'A service';
-export function doorSaid(q: URLSearchParams, scope = '', inPlace = false): string {
+// R6-24 (RC25): the New service door's own words, the sidebar entry's: the plain door's title and the last part of its trail
+export const NEW_SERVICE_DOOR = 'New service';
+// fresh: the service it edits is a new one, started here and not published yet (never "Change <a name nobody published>")
+export function doorSaid(q: URLSearchParams, scope = '', inPlace = false, fresh = false): string {
   const to = scope ? (inPlace ? '' : ` to ${scope}`) : ' to a service', inS = scope && !inPlace ? ` in ${scope}` : '';
   const g = (k: string) => q.get(k) ?? '';
   if (g('declare') && g('adopt')) return `Describe ${(g('name') || g('adopt')).split('/').pop()} in a contract`;
@@ -41,7 +45,15 @@ export function doorSaid(q: URLSearchParams, scope = '', inPlace = false): strin
   if (g('upgrade')) return `Upgrade ${g('upgrade').split('@')[0]}${inS}`;
   if (g('preview') || g('try')) return `Try a change${inS}`;
   if (g('focus')) return `Change ${g('focus')}${inS}`;
-  return scope ? (inPlace ? 'Edit' : `Change ${scope}`) : NEW_SERVICE_WORD;
+  if (scope && fresh) return `${NEW_SERVICE_DOOR} ${scope}`;
+  return scope ? (inPlace ? 'Edit' : `Change ${scope}`) : NEW_SERVICE_DOOR;
+}
+// doorTitle (R6-24, RC25): the builder's heading, from the door alone like its trail: Editing <service> for a published
+// service it edits, else what the door is doing (Add cache to a service, Describe … in a contract, New service), so the
+// heading, the trail and the sidebar never name three different things. shown: the service as the heading writes it.
+export function doorTitle(q: URLSearchParams, scope = '', fresh = false, shown = scope): string {
+  if (scope && !fresh) return `Editing ${shown}`;
+  return doorSaid(q, scope, false, fresh);
 }
 // declareDoor (RC09): the one declare door, a found service's or workload's Describe it in a contract: the builder's
 // declare mode seeded with its proposed contract (router adoptHref, kit/Declare for a service and every page link here)
@@ -67,8 +79,8 @@ export const builderNavPath = (hash: string): string => {
   const q = new URLSearchParams(hash.split('?')[1] ?? '');
   if (/^#?\/?build\/new\/?(\?|$)/.test(hash)) { const b = q.get('back') ?? ''; return b.startsWith('#/') ? b.slice(2).split('?')[0] || 'build' : 'build'; }
   const f = q.get('from') ?? '', svc = hash.match(/^#?\/?services\/([^/?]+)/)?.[1];
-  if (svc) return f && !f.startsWith('service:') && f !== 'build' ? builderOrigin(f)[1].slice(1).split('?')[0] : `/services/${svc}`;
-  return f && f !== 'build' ? builderOrigin(f)[1].slice(1).split('?')[0] : '';
+  if (svc) return f && !f.startsWith('service:') ? builderOrigin(f)[1].slice(1).split('?')[0] : `/services/${svc}`;
+  return f ? builderOrigin(f)[1].slice(1).split('?')[0] : '';
 };
 
 // RC56 (audit r3 W37, B7), the one compare view: what changed between two revisions of a contract is read in one place,

@@ -449,7 +449,7 @@ test.describe('UC-SERVICE-BUILD', () => {
   test('[UC-SERVICE-BUILD] happy: Build a service starts a new service from a golden path and publishes it', async ({ page }) => {
     await open(page, `#/build/service?env=${ENV}`);
     const c = counter();
-    await expect(view(page).locator('h1')).toHaveText('Build a service');
+    await expect(view(page).locator('h1')).toHaveText('New service');
     const gp = view(page).locator('[data-cb-start="golden-path"]').first();
     await expect(gp).toBeVisible();
     await c.click(gp);
@@ -495,7 +495,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('[data-cb-msg]')).toContainText('payments-new-service was deleted.');
     await expect(side.getByRole('heading', { name: 'Which service?' }), 'the next step: pick a service or start one').toBeVisible();
     await expect(side.locator('[data-cb-start="scratch"]')).toBeVisible();
-    await expect(view(page).locator('h1')).toHaveText('Build a service');
+    await expect(view(page).locator('h1')).toHaveText('New service');
     await expect(view(page).getByText(/Reading payments-new-service/)).toHaveCount(0);
   });
 

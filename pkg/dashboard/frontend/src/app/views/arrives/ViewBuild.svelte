@@ -52,7 +52,7 @@
   // reached two ways; the builder opens already pointed at the task
   const G = (k: string) => BUILD_GOALS[k][1];
   const QUICK: Record<string, [string, string][]> = {
-    service: [['Start a new service', G('service')], ['Add a database to a service', builderHref({ find: 'database' })], ['Let an agent act', '#/settings/agents']],
+    service: [['Start a new service', G('service')], ['Add a database to a service', builderHref({ find: 'database' }, 'build')], ['Let an agent act', '#/settings/agents']],
     platform: [[W.newEnvironment, G('environment')], ['Put a gate before prod', G('gate')], ['Connect a data source', G('source')]],
     catalog: [['Offer something to teams', G('offer')], ['Combine blocks into a golden path', G('golden-path')], ['Import an adapter', G('adapter')]],
   };

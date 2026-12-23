@@ -63,7 +63,7 @@ test.describe('UC-OWN-WORK', () => {
     // leave and come back: Build a service offers to continue it, never reopens it by itself (U29)
     await go(page, '#/offerings');
     await go(page, `#/build/service?env=${ENV}`);
-    await expect(view(page).locator('h1')).toHaveText('Build a service');
+    await expect(view(page).locator('h1')).toHaveText('New service');
     await view(page).locator('[data-cb-resume="e2e-keep-a"]').click();
     await expect(view(page).locator('h1')).toHaveText('Editing e2e-keep-a');
     // removing it ends it
@@ -71,7 +71,7 @@ test.describe('UC-OWN-WORK', () => {
     await view(page).locator('[data-cb-remove]').click();
     await go(page, '#/offerings');
     await go(page, `#/build/service?env=${ENV}`);
-    await expect(view(page).locator('h1')).toHaveText('Build a service');
+    await expect(view(page).locator('h1')).toHaveText('New service');
     await expect(view(page).locator('[data-cb-resume="e2e-keep-a"]')).toHaveCount(0);
   });
 

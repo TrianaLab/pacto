@@ -8,7 +8,7 @@ import { test, expect, view, open, LIVE } from './lib';
 
 test.describe('cold test round 9, builder and wizards', () => {
   test('[UC-SERVICE-BUILD] edge: doors leftover, Build a service names its level on its own page', async ({ page }) => {
-    await open(page, '#/build/service?env=test');
+    await open(page, '#/build/service?env=test&from=build');
     const lv = view(page).locator('.crumb [data-bk-level="1"]');
     await expect(lv).toBeVisible({ timeout: 30_000 });
     await expect(lv).toHaveText('Here: the service');
