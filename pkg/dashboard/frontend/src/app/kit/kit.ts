@@ -81,6 +81,23 @@ export const isoStamp = (iso?: string) => {
 export const dateOnly = (iso?: string) => localStamp(iso).slice(0, 10);
 // a date field reads YYYY-MM-DD as typed, the way a command writes it (placeholder YYYY-MM-DD): a native date field draws
 // the browser's own format (23/11/2026) beside the command's 2026-11-23 (U39). time.test.ts fails a native date field.
+// durText (W38 RC34): the one duration formatter. A Go duration (1h0m0s, 168h, 90m, 30s) or a number of seconds reads in
+// the largest whole units, at most two: "1 hour", "7 days", "1 hour 30 minutes". Anything else comes back as it is.
+const GO_DUR = /^(?:(\d+)h)?(?:(\d+)m(?!s))?(?:(\d+(?:\.\d+)?)s)?$/;
+export const durSecs = (d: string | number): number | null => {
+  if (typeof d === 'number') return Number.isFinite(d) ? d : null;
+  const m = d.trim().match(GO_DUR);
+  return m && d.trim() && (m[1] || m[2] || m[3]) ? +(m[1] ?? 0) * 3600 + +(m[2] ?? 0) * 60 + +(m[3] ?? 0) : null;
+};
+export const durText = (d: string | number): string => {
+  const s = durSecs(d);
+  if (s == null) return String(d);
+  if (s < 60) return plural(Math.round(s), 'second');
+  const U: [number, string][] = [[86400, 'day'], [3600, 'hour'], [60, 'minute']];
+  const out: string[] = []; let r = Math.round(s);
+  for (const [n, u] of U) { if (out.length === 2) break; const q = Math.floor(r / n); if (q) { out.push(plural(q, u)); r -= q * n; } else if (out.length) break; }
+  return out.join(' ');
+};
 // asOfText for a server asOf: the same format; no asOf, no text.
 export const asOfText = (iso?: string) => (iso ? stampOf(iso) : '');
 // money is an amount in its currency code, cents only under 10 (the reader's locale)
