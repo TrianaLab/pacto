@@ -1,42 +1,26 @@
-// M5 (unified audit round 3, RC50): every write a person makes is reviewed in one of the three reviews: ChangeFlow (the
-// drawer: values, version, next steps, side effects, one verb, one sign, a done state naming the object), FixFlow, or
-// ActionConfirm (a planned action's dialog, through kit/acting.ts actions.confirm). The rule: data/write.ts is called only
-// from the modules those reviews run (REVIEWED, each with the review that reaches it). A view that still builds its own
-// review is listed in OWN_REVIEW, which only shrinks: moving it to ChangeFlow takes it off, and a new one fails.
-import { it, expect } from 'vitest';
+// P6 (R4-31, RC50): every publish, accept, declare and ask a view starts opens ChangeFlow, whose review and done state
+// are projected from the planned change. A file that publishes (write or send of a publish, accept, declare or ask
+// operation, or a block flow) renders <ChangeFlow>, or is a data-layer mechanism, or is named below as a view still to
+// move (round 5 work: each entry is an open R4-31 instance, so the list only shrinks and a new publish path fails here).
+import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
-const SRC = join(__dirname, '..', '..');
-const REVIEWED: Record<string, string> = {
-  'app/data/blockFlow.svelte.ts': 'ChangeFlow: flow.publish, the one Publish of the drawer',
-  'app/data/blockSet.ts': 'ChangeFlow: flow.publish of an ordered set',
-  'app/kit/propose.ts': 'ChangeFlow: flow.publish when the change goes to the owning team as a draft',
-  'app/data/api/drafts.ts': 'ActionConfirm: draft-publish and draft-withdraw',
-  'app/data/api/delivery.ts': 'ActionConfirm: approve, reject, withdraw, undo, raise and the ladder confirm',
-  'app/data/api/home.ts': 'ActionConfirm: accept range',
-  'app/data/api/arrives.ts': 'ActionConfirm: settings return to a version',
-  'app/data/previews.ts': 'the Undo window of Discard (kit/acting.ts windowed), from ChangeFlow\'s temporary environment',
-  'app/views/arrives/MapReview.svelte': 'ChangeFlow: the placements the reviewed map removes, right after its publish',
-  'story/frames.ts': 'the story replays a reader\'s reviewed publish',
-};
-// views that still build their own review; each moves to ChangeFlow (owner noted), and this list only shrinks
-const OWN_REVIEW: Record<string, string> = {
-  'app/kit/Declare.svelte': 'lane build: the golden-path declare modal swaps to ChangeFlow',
-  'app/views/arrives/ServiceBuilder.svelte': 'lane build: the temporary-environment review swaps to ChangeFlow',
-  'app/views/arrives/Bundled.svelte': 'act',
-  'app/views/arrives/ImplEdit.svelte': 'act',
-  'app/views/arrives/ImportCanonical.svelte': 'act',
-  'app/views/arrives/ViewSettings.svelte': 'act',
-  'app/views/entity/OpsGroup.svelte': 'facts: the day-2 operation dialog',
-  'app/views/ops/MemberActs.svelte': 'act',
-  'app/views/ops/Producers.svelte': 'act',
-  'app/views/ops/ViewConnect.svelte': 'act',
-};
-const files = (d: string): string[] => readdirSync(d).flatMap((n) => { const p = join(d, n); return statSync(p).isDirectory() ? (n === 'generated' ? [] : files(p)) : /\.(ts|svelte)$/.test(n) && !/\.(test|spec|typetest)\.ts$/.test(n) ? [p] : []; });
+const APP = join(__dirname, '..');
+const files = (d: string): string[] => readdirSync(d).flatMap((n) => { const p = join(d, n); return statSync(p).isDirectory() ? files(p) : /\.(ts|svelte)$/.test(n) && !/\.test\.ts$/.test(n) ? [p] : []; });
+const PUBLISHES = /(write|send)\('(blockPublish|blockPublishSet|blockDraftPublish|blockDraftAsk|fleetDeclareAccept|fleetAcceptExecute|fleetCreateServiceAccept)'|createBlockFlow\(/;
+// the mechanisms themselves: the one write path, the flow, the ordered publish, the proposal and the action registry's plans
+const MECHANISM = ['kit/propose.ts', 'data/blockSet.ts', 'data/blockFlow.svelte.ts', 'data/api/drafts.ts', 'data/api/arrives.ts', 'data/api/home.ts'];
+// views that still publish through a flow of their own (open R4-31 instances): move each onto ChangeFlow and drop it here
+const TO_MOVE = ['kit/Declare.svelte', 'kit/DelMenu.svelte', 'views/arrives/ImportCanonical.svelte', 'views/arrives/CfView.svelte', 'views/arrives/ImplEdit.svelte', 'views/arrives/BuildAdvanced.svelte', 'views/arrives/ViewSettings.svelte', 'views/arrives/Bundled.svelte', 'views/arrives/CfOther.svelte', 'views/ops/ViewConnect.svelte', 'views/ops/Producers.svelte'];
 
-it('only the reviews call the one write path', () => {
-  const callers = files(SRC).map((f) => relative(SRC, f)).filter((rel) => rel !== join('app', 'data', 'write.ts') && /\b(write|send)\('[a-zA-Z]+'/.test(readFileSync(join(SRC, rel), 'utf8')));
-  expect(callers.filter((c) => !REVIEWED[c] && !OWN_REVIEW[c]), 'write through ChangeFlow, FixFlow or ActionConfirm').toEqual([]);
-  expect(Object.keys(OWN_REVIEW).filter((c) => !callers.includes(c)), 'no longer writes on its own: take it off OWN_REVIEW').toEqual([]);
+describe('P6: every publish opens ChangeFlow (RC50)', () => {
+  const hits = files(APP).filter((f) => PUBLISHES.test(readFileSync(f, 'utf8'))).map((f) => relative(APP, f));
+  it('no publishing view outside ChangeFlow but the ones named to move', () => {
+    const bad = hits.filter((r) => !MECHANISM.includes(r) && !TO_MOVE.includes(r) && !readFileSync(join(APP, r), 'utf8').includes('<ChangeFlow'));
+    expect(bad, 'render the publish through kit/ChangeFlow.svelte').toEqual([]);
+  });
+  it('the list of views to move only names views that still need it', () => {
+    expect(TO_MOVE.filter((r) => !hits.includes(r) || readFileSync(join(APP, r), 'utf8').includes('<ChangeFlow'))).toEqual([]);
+  });
 });

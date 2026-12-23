@@ -1,7 +1,7 @@
 // Build has three doors into one builder (maintainer, 2026-12-17). The goal-divergence detector: every create goal starts
 // at one place behind one door, and every Build word (the create goals, the Create menu, the palette and the old
 // addresses) lands there, so no goal is reached two ways.
-import { it, expect, afterEach } from 'vitest';
+import { it, expect, afterEach, describe } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import { BUILD_DOORS, BUILD_GOALS, BUILD_LEVELS } from '../../kit/vocab.ts';
 import { CF_GOALS, CF_FLOWS, cfGoalHref } from '../../data/api/arrives.ts';
@@ -153,4 +153,21 @@ it('keeps ?declare=1 as the declare intent (W17)', () => {
   expect(r.kind).toBe('redirect');
   const to = (r as { to: string }).to, q = new URLSearchParams(to.split('?')[1]);
   expect([q.get('adopt'), q.get('declare'), q.get('from')]).toEqual(['legacy-billing', '1', 'service:legacy-billing']);
+});
+
+// R4-29/R4-34 (RC25): every builder door keeps the section it was opened from marked in the sidebar, as its trail names it
+import { builderHref as _bh, builderNavPath as _bnp, builderOrigin as _bo, BUILDER_ORIGINS as _BO, type BuilderOrigin as _O } from '../../kit/doors.ts';
+import { navKey as _nk } from '../../ui.svelte.ts';
+import { cfHref as _cf } from '../../data/api/arrives.ts';
+describe('every door marks its origin (R4-29, RC25)', () => {
+  it.each(Object.keys(_BO))('a door from %s marks that section and names it in the trail', (o) => {
+    const h = _bh({ add: 'cache' }, o as _O);
+    const sec = _nk(_BO[o as keyof typeof _BO][1].slice(1).split('?')[0]);
+    expect(_bnp(h) ? _nk(_bnp(h)) : 'new-service').toBe(o === 'build' ? 'new-service' : sec);
+    expect(_bo(new URLSearchParams(h.split('?')[1]).get('from'))[1]).toBe(_BO[o as keyof typeof _BO][1]);
+  });
+  it('the agent access wizard opened from Settings › Agents marks Settings, never Build', () => {
+    expect(_nk(_bnp(_cf('agent', 1, { mode: 'read', back: '#/settings/agents' })))).toBe('settings');
+    expect(_nk(_bnp(_cf('offer', 1)))).toBe('build');
+  });
 });
