@@ -75,6 +75,8 @@ test.describe('UC-SERVICE-BUILD ask for access', () => {
     await backend.fill(STACK, { timeout: 30_000 }); await backend.press('Tab');
     const ask = side.locator(`[data-ask-access="${STACK}"]`).first();
     await expect(ask, 'the plan is refused UseNotAllowed and says who has not allowed whom').toContainText(`${STACK} has not allowed ${SVC} yet`, { timeout: 30_000 });
+    // an action's toast stands over the panel for its window: the ask waits it out, as a person would
+    await expect(page.locator('#toast:not([hidden])')).toHaveCount(0, { timeout: 20_000 });
     await ask.locator('[data-ask-btn]').click();
     // asking reads the stack's published contract and plans the draft: on a loaded runner that takes a while
     await expect(ask.locator('[data-ask-sent], [data-ask-failed]')).toBeVisible({ timeout: 60_000 });
