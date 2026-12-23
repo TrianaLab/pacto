@@ -14,8 +14,8 @@
 #      ready;
 #   3. orders' PostgreSQL comes from the starter catalog's cloudnativepg
 #      adapter (the postgresql XRD and its small Composition, applied as the
-#      catalog ships them) and reads Ready, and orders' workload runs beside
-#      it;
+#      catalog ships them, the composite written through break-glass) and
+#      reads Ready, and orders' workload runs beside it;
 #   4. a 15-minute soak: pacto fleet status and a signed-in dashboard GET
 #      every 30s;
 #   5. memoryPeak writes FIT_OUT (fit.json) and fails when the node's
@@ -79,15 +79,19 @@ templates:
     - apiGroups: [postgresql.cnpg.io]
       resources: [clusters, scheduledbackups]
       verbs: [get, list, watch, create, update, patch, delete]
-  orders: |
-    apiVersion: v1
-    kind: Namespace
-    metadata: {name: ${APP_NS}}
-    ---
+  # Only the Crossplane adapter creates a catalog composite, from an accepted
+  # revision; the fit check needs the database, not the governed path, so it
+  # writes it through break-glass, the emergency path the admission policy
+  # leaves (kind's admin is in kubeadm:cluster-admins, not system:masters).
+  orders-database: |
     apiVersion: ${GROUP}/v1
     kind: PostgreSQL
     metadata: {name: orders-database, namespace: ${APP_NS}}
     spec: {version: "17", crossplane: {compositionRef: {name: postgresql-cloudnativepg-small}}}
+  orders: |
+    apiVersion: v1
+    kind: Namespace
+    metadata: {name: ${APP_NS}}
     ---
     apiVersion: apps/v1
     kind: Deployment
@@ -182,6 +186,9 @@ steps:
       - run: [kubectl, wait, --for=condition=Healthy, functions.pkg.crossplane.io, --all, --timeout=300s]
         because: the Functions read Healthy
       - apply: {template: orders}
+      - write: {path: "${WORK}/orders-database.yaml", template: orders-database}
+      - run: [kubectl, apply, -f, "${WORK}/orders-database.yaml", --as=solo-fit, --as-group=pacto:break-glass, --as-group=kubeadm:cluster-admins, --as-group=system:authenticated]
+        because: orders' PostgreSQL is created through break-glass
       - run: [kubectl, -n, "${APP_NS}", wait, --for=condition=Ready, "postgresqls.${GROUP}/orders-database", --timeout=600s]
         timeout: 11m
         because: orders' PostgreSQL reads Ready
