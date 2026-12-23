@@ -1304,7 +1304,7 @@ func (q *Query) offeringConsumers(offering string) map[ServiceKey]bool {
 // a visible target labelled env runs, since nothing tracks it there.
 // ponytail: recomputes every use per call; index by offering if it shows in profiles.
 func (q *Query) offeringConsumersInPhase(offering, phase, env string) map[ServiceKey]bool {
-	uses, _ := q.offeringUses(func(p *ServiceRecord) bool { return p.Offering == offering }, "")
+	uses := q.usesOfOffering(offering)
 	out, tracked := map[ServiceKey]bool{}, map[ServiceKey]bool{}
 	for _, u := range uses {
 		key := ServiceKey(u.Consumer.Key)
@@ -1326,6 +1326,21 @@ func (q *Query) offeringConsumersInPhase(offering, phase, env string) map[Servic
 		}
 	}
 	return out
+}
+
+// usesOfOffering is every use of the offering named offering, read once per
+// query (the snapshot never changes under it); callers must not modify it.
+func (q *Query) usesOfOffering(offering string) []OfferingUse {
+	if q.usesOf != nil {
+		if v, ok := q.usesOf.Load(offering); ok {
+			return v.([]OfferingUse)
+		}
+	}
+	uses, _ := q.offeringUses(func(p *ServiceRecord) bool { return p.Offering == offering }, "")
+	if q.usesOf != nil {
+		q.usesOf.Store(offering, uses)
+	}
+	return uses
 }
 
 // environmentKnown reports whether a visible revision declares env or a
