@@ -190,6 +190,17 @@ export function attentionOf(i: AttInput): Attention | null {
   return { label: i.label, items: [...decide, ...fix, ...review], decide, fix, review, total: i.viewOnly ? 0 : items.filter(counted).length, known: i.known ?? { decide: true, fix: true }, pending, ...(i.viewOnly ? { viewOnly: true } : {}) };
 }
 
+// The one sentence the to-do sum reads (W12 RC12): parts and total from the same items, so it never states a false sum. A
+// view-only person counts nothing (the badge reads 0): their Fix list is what its owners fix, said as such. of: an entity
+// page's slice, read against the scope's whole total ('3 of the payments team's 27').
+export function sumSaid(M: Pick<Attention, 'label' | 'total' | 'viewOnly'>, dec: number, fix: number, rev: number, slice = false): string {
+  if (M.viewOnly) return `Fix ${fix} for their owners: you have view-only access, so nothing waits for you`;
+  const n = dec + fix + rev;
+  return `Decide ${dec} + Fix ${fix} + Review ${rev} = ${slice && n < M.total ? `${n} of ${M.label}'s ${M.total}` : `${n} for ${M.label}`}`;
+}
+// the order To decide reads in, stated beside it (W12): the rank attentionOf sorts by, in words
+export const DECIDE_ORDER = 'Your own changes first, then changes only a person holds back, nearest to production, newest first';
+
 // deliverHref: where a link that delivers a version goes (r4 C1): the decision waiting for that version, in that
 // environment first, else wherever it waits now; with none, the service's Stage page in that environment
 export function deliverHref(A: Attention | null, svc: string, ver: string, env: string): string {
