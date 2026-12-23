@@ -1,6 +1,7 @@
 package block
 
 import (
+	"encoding/json"
 	"path"
 	"regexp"
 	"strings"
@@ -17,6 +18,7 @@ var pinnedRefRE = regexp.MustCompile(`(?:oci://)?[a-z0-9.-]+(?::[0-9]+)?(?:/[a-z
 // its block's name and version, such as aws-rds 1.1.0, and a next step that
 // is a CLI command moves to Command, so Next holds an action or nothing.
 func Readable(n Note) Note {
+	n = n.Redacted()
 	n.Message = pinnedRefRE.ReplaceAllStringFunc(n.Message, displayRef)
 	if strings.HasPrefix(n.Next, "pacto ") {
 		n.Command, n.Next = n.Next, ""
@@ -24,6 +26,21 @@ func Readable(n Note) Note {
 	n.Person = refusal.PersonSentence(n.Code, n.Message)
 	return n
 }
+
+// Redacted is n with every text it renders passed through the one
+// redactor (refusal.Redact, unified audit RC61).
+func (n Note) Redacted() Note {
+	n.Path, n.Message, n.Next = refusal.Redact(n.Path), refusal.Redact(n.Message), refusal.Redact(n.Next)
+	n.Command, n.Person = refusal.Redact(n.Command), refusal.Redact(n.Person)
+	return n
+}
+
+// noteJSON is Note's JSON shape with no methods.
+type noteJSON Note
+
+// MarshalJSON writes n redacted, so no surface that serializes a note
+// echoes a credential the caller passed.
+func (n Note) MarshalJSON() ([]byte, error) { return json.Marshal(noteJSON(n.Redacted())) }
 
 // displayRef is the pinned reference ref as its name and version.
 func displayRef(ref string) string {

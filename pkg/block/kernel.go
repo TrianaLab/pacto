@@ -582,6 +582,12 @@ func (k *Kernel) plannerFor(c Change) (Planner, KindSpec, error) {
 func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 	p, err := k.planChange(ctx, c)
 	corrected(c, &p, err)
+	for i := range p.Refusals {
+		p.Refusals[i] = p.Refusals[i].Redacted() // no echoed argument reads as a credential (unified audit RC61)
+	}
+	if r, ok := refusal.As(err); ok {
+		*r = r.Redacted()
+	}
 	for i, n := range p.Notes {
 		p.Notes[i] = Readable(n) // every note, refused plan or not, reads the same on every surface
 	}
@@ -589,6 +595,8 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 		// A refused plan is nothing to publish, so it carries no intent
 		// digest a publish could name (cold test r13 B2).
 		p.IntentDigest, p.plannerIntent = "", ""
+		// nothing to publish, so the echo of the change repeats no credential (unified audit RC61)
+		p.Change = p.Change.Redacted()
 	}
 	return p, err
 }

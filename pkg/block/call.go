@@ -28,7 +28,8 @@ const ValuePlaceholder = "<value>"
 // path of set (a dotted path, as a refusal names it) set to its value.
 func CallOf(c Change, set map[string]any) Call {
 	c = withSet(c, set)
-	return Call{CLI: cliOf(c), MCP: mcpOf(c)}
+	// the caller's own arguments, echoed: never a credential (unified audit RC61)
+	return Call{CLI: refusal.Redact(cliOf(c)), MCP: refusal.Redact(mcpOf(c))}
 }
 
 // withSet is c with every path of set applied where the caller gave that
@@ -112,6 +113,20 @@ func (e *Edit) setPath(path string, v any) {
 // inside add_environments[0]. False when no key of set holds path.
 func setInside(set map[string]any, path string, v any) bool {
 	steps := pathSteps(path)
+	if len(steps) > 2 && steps[0] == "configurations" && set["add_configuration_refs"] != nil {
+		// configurations[<name>] is the add_configuration_refs entry of that
+		// name, never a top-level key (unified audit R4-37)
+		refs, _ := deepCopy(set["add_configuration_refs"]).([]any)
+		for i, ref := range refs {
+			if m, _ := ref.(map[string]any); m != nil && m["name"] == steps[1] {
+				if !setAt(&refs[i], steps[2:], v) {
+					return false
+				}
+				set["add_configuration_refs"] = refs
+				return true
+			}
+		}
+	}
 	if len(steps) > 0 && steps[0] == "environments" && set["add_environments"] != nil {
 		steps[0] = "add_environments"
 	}
@@ -429,7 +444,10 @@ func correctable(r *refusal.Refusal) bool {
 	// golden-path --owner <team>) is corrected too: the caller's call holds
 	// what the template leaves out.
 	template := field && strings.HasPrefix(r.CLI, "pacto block plan ") && strings.Contains(r.CLI, "<")
-	if !ok || r.CLI != e.Next && !template || r.Path == "" || strings.Contains(r.Path, "://") ||
+	// a catalog next a check extended with a hint ("; pacto fleet get x
+	// lists the parameters") is still the generic one (unified audit R4-37)
+	generic := r.CLI == e.Next || strings.HasPrefix(r.CLI, e.Next+";")
+	if !ok || !generic && !template || r.Path == "" || strings.Contains(r.Path, "://") ||
 		strings.HasSuffix(r.Path, ".yaml") || strings.HasSuffix(r.Path, ".json") { // a file, never a field a call sets
 		return false
 	}
@@ -462,6 +480,13 @@ func corrected(c Change, p *Plan, err error) {
 			r.Message += "; the adapter's fields and their values: pacto block get " + adapter + " --detail schema (pacto_block_get {ref: " + adapter + ", detail: schema})"
 		}
 		set, more := correctedSet(r, p)
+		for _, o := range p.Refusals {
+			if o.Code == refusal.ParameterSensitive && o.Path != "" && correctable(&o) && set[o.Path] == nil {
+				// a literal on a secret-typed field: the corrected call sets the
+				// Secret reference it takes, never the literal again (unified audit RC61)
+				set[o.Path] = map[string]any{"secretKeyRef": map[string]any{"name": "<secret>", "key": "<key>"}}
+			}
+		}
 		if len(more) > 0 && !strings.Contains(r.Message, "; also ") {
 			r.Message += "; also " + strings.Join(more, ", ")
 		}
@@ -513,4 +538,43 @@ func (e *Edit) adapterRef() (string, bool) {
 	}
 	s, ok := e.Set["adapter"].(string)
 	return s, ok && s != ""
+}
+
+// Redacted is c with every value of its edit that reads as a credential
+// replaced (refusal.Redact), as a refused plan echoes the change back: a
+// refused plan is nothing to publish, so its echo never needs the value
+// (unified audit RC61).
+func (c Change) Redacted() Change {
+	if c.Edit == nil {
+		return c
+	}
+	e := *c.Edit
+	e.Set, e.Values = redactedMap(e.Set), redactedMap(e.Values)
+	if e.Environments != nil {
+		envs := make(map[string]map[string]any, len(e.Environments))
+		for k, v := range e.Environments {
+			envs[k] = redactedMap(v)
+		}
+		e.Environments = envs
+	}
+	c.Edit = &e
+	return c
+}
+
+// redactedMap is m, decoded JSON, through refusal.Redact; m itself when
+// nothing in it reads as a credential.
+func redactedMap(m map[string]any) map[string]any {
+	if m == nil {
+		return nil
+	}
+	text := compactJSON(m)
+	red := refusal.Redact(text)
+	if red == text {
+		return m
+	}
+	var out map[string]any
+	if json.Unmarshal([]byte(red), &out) != nil {
+		return m
+	}
+	return out
 }

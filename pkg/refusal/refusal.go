@@ -131,7 +131,7 @@ type Refusal struct {
 func (r *Refusal) WithCause(err error) *Refusal {
 	if err != nil {
 		r.bare, r.caused = r.Message, true
-		r.Message += ": " + err.Error()
+		r.Message += ": " + Redact(err.Error())
 	}
 	return r
 }
@@ -140,9 +140,9 @@ func (r *Refusal) WithCause(err error) *Refusal {
 // path.
 func (r *Refusal) Error() string {
 	if r.Path == "" {
-		return r.Message
+		return Redact(r.Message)
 	}
-	return r.Path + ": " + r.Message
+	return Redact(r.Path + ": " + r.Message)
 }
 
 // Catalog is every entry, in catalog order (a copy).
@@ -202,7 +202,7 @@ func New(code Code, path, message string) *Refusal {
 	if !ok || e.Family == FamilyInfo {
 		panic("refusal: " + string(code) + " is not a refusal in " + CatalogVersion)
 	}
-	return &Refusal{Code: code, Path: path, Message: message, CLI: e.Next, MCP: e.MCP}
+	return &Refusal{Code: code, Path: Redact(path), Message: Redact(message), CLI: e.Next, MCP: e.MCP}
 }
 
 // RegistryPlaceholder is the one placeholder every surface puts where a
@@ -300,7 +300,7 @@ func Of(err error) (*Refusal, bool) {
 // catalog's.
 func (r *Refusal) WithCLI(cli string) *Refusal {
 	if cli != "" {
-		r.CLI = cli
+		r.CLI = Redact(cli)
 	}
 	return r
 }
@@ -309,7 +309,7 @@ func (r *Refusal) WithCLI(cli string) *Refusal {
 // catalog's.
 func (r *Refusal) WithMCP(mcp string) *Refusal {
 	if mcp != "" {
-		r.MCP = mcp
+		r.MCP = Redact(mcp)
 	}
 	return r
 }
@@ -331,7 +331,7 @@ func (r *Refusal) AtRegistry(registry string) *Refusal {
 // caller may not see.
 func (r *Refusal) WithClosest(closest string) *Refusal {
 	if e, _ := Lookup(r.Code); !e.NoClosest && closest != "" {
-		r.Closest = closest
+		r.Closest = Redact(closest)
 	}
 	return r
 }
@@ -339,7 +339,7 @@ func (r *Refusal) WithClosest(closest string) *Refusal {
 // WithSubject sets what was refused ("invoices 0.3.0 in production").
 func (r *Refusal) WithSubject(subject string) *Refusal {
 	if subject != "" {
-		r.Subject = subject
+		r.Subject = Redact(subject)
 	}
 	return r
 }
@@ -347,6 +347,8 @@ func (r *Refusal) WithSubject(subject string) *Refusal {
 // Text is the refusal as a person reads it: the code and subject, the path
 // and message, the closest valid value and the next step.
 func (r *Refusal) Text() string {
+	red := r.Redacted()
+	r = &red
 	head := "refused"
 	if r.Subject != "" {
 		head += " " + r.Subject
@@ -363,6 +365,8 @@ func (r *Refusal) Text() string {
 // person runs after it, so an agent never reads a CLI flag as its own step.
 // A refusal with no tool call, or one the same as its command, is Text.
 func (r *Refusal) MCPText() string {
+	red := r.Redacted()
+	r = &red
 	if r.MCP == "" || r.MCP == r.CLI {
 		return r.Text()
 	}

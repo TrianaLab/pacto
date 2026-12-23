@@ -186,6 +186,7 @@ func refusalResult(r *refusal.Refusal, extra map[string]any, text ...string) *mc
 	if sc == nil {
 		sc = map[string]any{}
 	}
+	*r = r.Redacted() // no echoed argument reads as a credential (unified audit RC61)
 	sc["refusal"] = r
 	res := textResult(r.MCPText())
 	for _, t := range text {

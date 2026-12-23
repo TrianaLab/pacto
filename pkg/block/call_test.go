@@ -1,6 +1,7 @@
 package block
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -164,6 +165,55 @@ func TestShellQuote(t *testing.T) {
 	for in, want := range map[string]string{"trust.yaml": "trust.yaml", "": "''", "a b": "'a b'", "it's": `'it'\''s'`} {
 		if got := ShellQuote(in); got != want {
 			t.Errorf("ShellQuote(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// TestCorrectedCallEchoesNoCredential (unified audit R4-15, RC61): the
+// corrected call of a ParameterRequired a service edit's configuration
+// refused sets the missing field inside the caller's add_configuration_refs
+// entry, never as a top-level key, and repeats no credential the caller
+// passed: a shaped one, one in an entry named for a credential, nor a
+// literal on a secret-typed field, which reads as a Secret reference.
+func TestCorrectedCallEchoesNoCredential(t *testing.T) {
+	c := Change{Kind: KindService, Name: "payments-webhooks", Edit: &Edit{Set: map[string]any{"add_configuration_refs": []any{map[string]any{
+		"name": "secrets", "ref": "secrets-store", "values": map[string]any{
+			"entries": []any{map[string]any{"name": "STRIPE_KEY", "value": "sk_live_abcdef123456"}, map[string]any{"name": "DB_PASSWORD", "value": "hunter2unshaped"}},
+			"apiKey":  "literal-on-writeonly",
+		}}}}}}
+	req := refusal.New(refusal.ParameterRequired, "configurations[secrets].values.entries.0.remoteRef", "entries.0.remoteRef is required").
+		WithCLI("set the parameter the path names; pacto fleet get secrets-store lists the parameters")
+	sens := refusal.New(refusal.ParameterSensitive, "configurations[secrets].values.apiKey", "apiKey is a credential")
+	p := Plan{Refusals: []refusal.Refusal{*req, *sens}}
+	corrected(c, &p, &p.Refusals[0])
+	got := p.Refusals[0]
+	if !got.Corrected || strings.Contains(got.MCP, `"configurations[secrets]`) || !strings.Contains(got.MCP, `"remoteRef":"<value>"`) {
+		t.Fatalf("not corrected inside the entry: %+v", got)
+	}
+	if !strings.Contains(got.MCP, `"apiKey":{"secretKeyRef":{"key":"<key>","name":"<secret>"}}`) {
+		t.Errorf("a secret-typed literal is not a Secret reference: %s", got.MCP)
+	}
+	for _, s := range []string{"sk_live_abcdef123456", "hunter2unshaped", "literal-on-writeonly"} {
+		if strings.Contains(got.MCP+got.CLI+got.Text()+got.MCPText(), s) {
+			t.Errorf("echoes %s: %+v", s, got)
+		}
+	}
+}
+
+// TestNoNoteEchoesACredential (RC61, property X1): every info code's note,
+// read as every surface reads it (Readable, JSON), echoes no credential.
+func TestNoNoteEchoesACredential(t *testing.T) {
+	for _, e := range refusal.Catalog() {
+		if e.Family != refusal.FamilyInfo {
+			continue
+		}
+		n := Readable(Note{Code: e.Code, Path: "values.password", Message: `x: {"password":"hunter2unshaped"} sk_live_abcdef123456`, Next: "pacto block plan service/x --set apiKey=plain-literal"})
+		b, _ := json.Marshal(Note{Code: e.Code, Message: "token=plain-literal sk_live_abcdef123456"})
+		out := n.Message + n.Next + n.Command + n.Person + string(b)
+		for _, s := range []string{"sk_live_abcdef123456", "hunter2unshaped", "plain-literal"} {
+			if strings.Contains(out, s) {
+				t.Errorf("%s echoes %s: %s", e.Code, s, out)
+			}
 		}
 	}
 }

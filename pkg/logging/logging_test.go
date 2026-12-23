@@ -171,3 +171,16 @@ func TestIdentityKeepsURLShapedName(t *testing.T) {
 		t.Fatalf("an identity lost its subject: %s", buf.String())
 	}
 }
+
+// TestAuditRecordEchoesNoCredential (unified audit RC61): an audit record
+// whose values echo an argument passes it through the one redactor
+// (refusal.Redact), in a string and in an error alike.
+func TestAuditRecordEchoesNoCredential(t *testing.T) {
+	var buf bytes.Buffer
+	Audit(WithLogger(context.Background(), New(&buf, false)), "block publish",
+		"next", `pacto_block_plan {"values":{"entries":[{"name":"STRIPE_KEY","value":"sk_live_abcdef123456"}]}}`,
+		"error", errors.New(`refused: {"db":{"password":"hunter2unshaped"}}`))
+	if out := buf.String(); strings.Contains(out, "sk_live_abcdef123456") || strings.Contains(out, "hunter2unshaped") || !strings.Contains(out, "block publish") {
+		t.Fatal(out)
+	}
+}
