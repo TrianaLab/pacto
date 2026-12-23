@@ -1323,8 +1323,9 @@ func TestBlockGetInputSchemaReadsTheInstallation(t *testing.T) {
 // a served tool keeps it as it is.
 func TestRefusalNamesOnlyServedTools(t *testing.T) {
 	for err, want := range map[error]string{
-		refusal.New(refusal.NotPublished, "name", "none"):                                       "pacto_publish_plan is not served here",
-		refusal.New(refusal.NotPublished, "name", "none").WithMCP(`pacto_block_list {"q":"x"}`): "",
+		refusal.New(refusal.NotPublished, "name", "none").WithMCP("pacto_publish_plan, then publish"): "pacto_publish_plan is not served here",
+		refusal.New(refusal.NotPublished, "name", "none"):                                             "", // its catalog step, pacto_block_plan, is served
+		refusal.New(refusal.NotPublished, "name", "none").WithMCP(`pacto_block_list {"q":"x"}`):       "",
 	} {
 		s := blockServer(t, true, &echoPlanner{err: err})
 		res := blockCall(t, s, "pacto_block_plan", map[string]any{"kind": "service", "name": "payments-webhooks", "registry": "reg.io/acme"})
