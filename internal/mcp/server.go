@@ -10,15 +10,18 @@ import (
 	"strings"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
-// contractIntro opens every server's instructions: what Pacto and a contract are.
-const contractIntro = "Pacto tells you which services a change breaks before it ships, and checks what is actually running. " +
-	"A contract (pacto.yaml) describes one cloud-native service: who owns it, what it offers, " +
+// contractIntro opens every server's instructions: Pacto's promise, the path
+// every change takes and what a contract is (the Lead stays out of the
+// surface budget).
+const contractIntro = app.Tagline + " " + app.SeeGateDeliver + " " +
+	"A contract (pacto.yaml) describes one service: who owns it, what it offers, " +
 	"which services it calls and which of their versions it accepts, its configuration, workload and state. " +
-	"Delivery (a publish section, signing and Stages) is opt-in: a contract that only describes a service needs none of it. " +
+	"Delivery (a publish section, signing and Stages) is opt-in. " +
 	"When it is on, delivery promotes the versions the contract graph clears and gates each promotion within the approvals the team set. "
 
 // schemaSentence describes pacto_schema, the one contract tool every server offers.

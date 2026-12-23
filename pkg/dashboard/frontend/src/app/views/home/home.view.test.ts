@@ -9,6 +9,7 @@ import { route } from '../../router.ts';
 import { scope } from '../../kit/scope.ts';
 import type { HomeExtra } from '../../data/api/home.ts';
 import { att, decisionsOf, readInput } from '../../data/attention.svelte.ts';
+import { TAGLINE } from '../../kit/kit.ts';
 
 // the queue beside the map draws the attention model; here the store holds what the test's answers say, and nothing
 // reads it again behind the test's back
@@ -53,6 +54,15 @@ describe('Home', () => {
       expect(a.textContent).toBe('2 of 12 data sources did not answer');
       expect(a.getAttribute('href')).toBe('#/sources');
     } finally { frame.sources = null; }
+  });
+
+  it('opens on the promise every entry point leads with, and the full-screen map leaves it out', () => {
+    expect(TAGLINE).toBe('Let agents change your platform safely.');
+    show(mapAnswer('s1', {} as never), attention());
+    expect(document.querySelector('.purpose')?.textContent).toBe(TAGLINE);
+    unmount(app!);
+    show(mapAnswer('s1', {} as never), attention(), '#/?full=1');
+    expect(document.querySelector('.purpose')).toBeNull();
   });
 
   it('keeps the full-screen header to the tally alone, so the map is the screen tall', async () => {
