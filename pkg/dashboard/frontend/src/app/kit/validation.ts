@@ -55,11 +55,12 @@ export const formResult = (rules: Rule[]): Validation => validation(rules);
 // Continue, a Review: marked data-form-uses, plus every submit button) is disabled while the result refuses, with the
 // reason naming the field beside it (data-form-why, the first refusal), every field the result names is aria-invalid, and
 // a submit is stopped. A form without use:form fails forms.lint.test.ts.
+let forms = 0;
 export function form(node: HTMLElement, v: Validation) {
   let cur = v, tried = false;
   const touched = new Set<string>();
   const why = document.createElement('span');
-  why.className = 'more'; why.dataset.formWhy = ''; why.id = `fw-${Math.random().toString(36).slice(2, 8)}`;
+  why.className = 'more'; why.dataset.formWhy = ''; why.id = `fw-${++forms}`;
   const apply = () => {
     node.dataset.form = cur.ok ? 'ok' : 'refused';
     const uses = [...node.querySelectorAll<HTMLButtonElement | HTMLAnchorElement>('[data-form-uses], button[type=submit]')];
