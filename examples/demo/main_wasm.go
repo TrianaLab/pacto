@@ -157,6 +157,7 @@ func main() {
 	// Overview's First value card.
 	cluster := js.Global().Get("__pactoCluster").String()
 	d.wireFor(cluster, &opts)
+	opts.OwnerPolicy = demoOwnerPolicy
 	// Declare an inferred service from its page (source_declare.go): nobody
 	// signs in the demo, so Save draft keeps a draft-<n> in the tab.
 	// A claim of an external system is signed with the simulated sign-in and

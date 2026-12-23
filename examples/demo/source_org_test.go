@@ -2,7 +2,10 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
+	"net/http/httptest"
+	"slices"
 	"testing"
 	"time"
 
@@ -162,6 +165,31 @@ func checkOrgAudit(t *testing.T, q *fleet.Query) {
 		p, err := rd.Read(auditlog.Filter{Objects: []string{o}, Limit: auditlog.MaxLimit}, nil)
 		if err != nil || p.Total == 0 {
 			t.Errorf("%s: %d audit events (%v)", o, p.Total, err)
+		}
+	}
+}
+
+// TestDemoTeamsHaveMembers (W03): every persona team, team platform first,
+// has the members a "who can act" link sends a reader to ask.
+func TestDemoTeamsHaveMembers(t *testing.T) {
+	q := fleet.NewQuery(demoFleet(t))
+	d, err := newDemoDelivery(time.Now, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts := dashboard.Options{Fleet: func(context.Context) (*fleet.Query, error) { return q, nil }}
+	d.wire(&opts)
+	opts.OwnerPolicy = demoOwnerPolicy
+	h := demoHandler(opts)
+	for team, want := range map[string]string{"platform": "pat@example.com", "payments": "sam@example.com", "billing": "lena@example.com"} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/fleet/team?owner=team:"+team, nil))
+		var ans dashboard.TeamAnswer
+		if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &ans) != nil {
+			t.Fatalf("team %s: %d %s", team, rec.Code, rec.Body)
+		}
+		if !slices.ContainsFunc(ans.Members, func(m dashboard.TeamMember) bool { return m.Identity == want }) {
+			t.Errorf("team %s members %+v, want %s", team, ans.Members, want)
 		}
 	}
 }
