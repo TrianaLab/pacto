@@ -213,7 +213,8 @@ export const FRAMES: Frame[] = [
       // ponytail: 30 s, like the promoter wait above
       await until(() => { document.querySelectorAll<HTMLInputElement>('[data-accept-gate]:not(:checked)').forEach((i) => i.click()); return !q<HTMLButtonElement>('[data-confirm]')?.disabled; }, 300);
       q<HTMLElement>('[data-confirm]')?.click();
-      await until(approved);
+      // the approval is written once its 10 s undo window closes and it reads back (R4-01): wait past that, never 5 s
+      await until(approved, 200);
     },
   },
   {
