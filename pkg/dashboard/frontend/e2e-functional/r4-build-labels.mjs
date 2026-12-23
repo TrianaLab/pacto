@@ -10,7 +10,8 @@
 import { browser, pool, routes, finish, shardOf } from './paths-lib.mjs';
 
 const check = () => {
-  const vis = (e) => e.checkVisibility?.({ checkOpacity: true, checkVisibilityCSS: true }) ?? true;
+  // (an svg element inside a display:none group still answers checkVisibility true, so its ancestors are read too)
+  const vis = (e) => { if (!(e.checkVisibility?.({ checkOpacity: true, checkVisibilityCSS: true }) ?? true)) return false; for (let a = e; a && a !== document.body; a = a.parentElement) { const c = getComputedStyle(a); if (c.display === 'none' || c.visibility === 'hidden' || c.opacity === '0') return false; } return true; };
   const roots = [...document.querySelectorAll('svg, canvas')].filter((s) => { if (s.parentElement?.closest('svg') || !vis(s)) return false; const r = s.getBoundingClientRect(); return r.width >= 200 && r.height >= 120; });
   const out = [];
   if (roots.length) {

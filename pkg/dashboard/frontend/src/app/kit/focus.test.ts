@@ -112,6 +112,13 @@ describe('wrapping a label', () => {
     expect(wrapAt('ABCDEFGHIJKLMNOPQRSTUVWXYZ', 70, 7.4)).toEqual(['ABCDEFGHI…']);
     expect(wrapAll('a declared dependency is unresolved', 140, 6.2)).toEqual(['a declared', 'dependency is', 'unresolved']);
   });
+  // audit r3 W31 (RC39): a version is one token: "fraud-service: ^1.0.0" never reads "^1.0." over "0"
+  it('never breaks a version', async () => {
+    const { wrapAt, wrapAll } = await import('./focus.ts');
+    for (const [t, px] of [['fraud-service: ^1.0.0', 140], ['orders-service: ^1.2.0', 120], ['▲ sms-gateway 2.0.0', 120], ['jsonkit 1.9.0-preview.ab12', 130]] as const) {
+      for (const ls of [wrapAt(t, px, 7.4), wrapAll(t, px, 7.4)]) for (let i = 1; i < ls.length; i++) expect(`${ls[i - 1]}|${ls[i]}`, t).not.toMatch(/\d[.-]?\s?\|\s?[.\d]/);
+    }
+  });
   // a word with no place to break wraps to one line, which two-line wrapping keeps (a live target's long name crashed it)
   it('keeps a one-line wrap of a word with no break in two-line wrapping', async () => {
     const { wrap2 } = await import('./focus.ts');
