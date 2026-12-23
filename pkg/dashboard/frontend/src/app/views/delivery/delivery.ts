@@ -49,6 +49,13 @@ export function edgeGate(L: MapX, r: Rung, from: string, lad?: Ladder | null): G
   const k = `${from}>${r.id}`;
   return (lad?.gates[k] ?? L.ladders.find((l) => l.gates[k])?.gates[k]) ?? [];
 }
+// a station's drawn height on the live map: its target groups (up to four rows of ten), its changes and, for a first
+// station, its gate row (a layout estimate, no figure)
+export function stationHeight(r: Rung, changes: number, gated: boolean): number {
+  const g = new Map<string, number>(); r.envs.forEach((e) => g.set(e.group, (g.get(e.group) || 0) + 1));
+  const rows = [...g.values()].sort((x, y) => y - x).slice(0, 4).reduce((n, c) => n + Math.ceil(c / 10), 0);
+  return 80 + rows * 20 + changes * 50 + (gated && !r.ups.length ? 34 : 0);
+}
 // every gate into r, one per type, over every step into it
 export function gatesOf(L: MapX, r: Rung): Gate[] {
   const seen = new Map<string, Gate>();

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { rungFigs } from '../../data/delivery.ts';
   // lmNode(): one environment of an organization with no promotion order, its gates, targets and changes.
   import StepGates from './StepGates.svelte';
   import TokChip from './TokChip.svelte';
@@ -12,8 +13,9 @@
   let { r, k, X, ongate, ontok, onenv }: Props = $props();
   const cur = $derived(q().get('focus') === 'env:' + r.id);
   const inN = $derived(X.toks.filter((t) => t.k === k && t.at === 'n'));
-  const attn = $derived((r.envs || []).filter((e) => e.st === 'held' || e.st === 'unknown').length);
+  const rf = $derived(rungFigs(r));
+  const attn = $derived(rf.attention);
   const gates = $derived(gatesOf(X, r));
 </script>
 
-<section class="lm-n{r.source === 'inferred' ? ' inf' : ''}" data-env={r.id} aria-labelledby="lmn-{r.id}"><h3 class="lm-nh"><button type="button" class="lm-nb" id="lmn-{r.id}" data-envd={r.id} title={r.name} aria-current={cur ? 'true' : undefined} onclick={() => onenv(r.id, false)}>{r.name}</button><span class="lm-nc">{plural(r.envs.length, 'target')}</span></h3>{#if gates.length}<span class="lm-gs"><StepGates gs={gates} {r} onopen={ongate} /></span>{/if}<EnvDots {r} toks={inN} />{#if inN.length}<div class="lm-tks">{#each inN as t (t.id)}<TokChip {t} onopen={ontok} />{/each}</div>{/if}<p class="lm-nf">{#if attn}<span><span class="g g-warn" aria-hidden="true">▲</span>{attn} off</span>{/if}<button type="button" class="linkb" data-envd={r.id} data-why="1" aria-current={cur ? 'true' : undefined} onclick={() => onenv(r.id, true)}>Why {r.name}?</button></p></section>
+<section class="lm-n{r.source === 'inferred' ? ' inf' : ''}" data-env={r.id} aria-labelledby="lmn-{r.id}"><h3 class="lm-nh"><button type="button" class="lm-nb" id="lmn-{r.id}" data-envd={r.id} title={r.name} aria-current={cur ? 'true' : undefined} onclick={() => onenv(r.id, false)}>{r.name}</button><span class="lm-nc">{plural(rf.targets, 'target')}</span></h3>{#if gates.length}<span class="lm-gs"><StepGates gs={gates} {r} onopen={ongate} /></span>{/if}<EnvDots {r} toks={inN} />{#if inN.length}<div class="lm-tks">{#each inN as t (t.id)}<TokChip {t} onopen={ontok} />{/each}</div>{/if}<p class="lm-nf">{#if attn}<span><span class="g g-warn" aria-hidden="true">▲</span>{attn} off</span>{/if}<button type="button" class="linkb" data-envd={r.id} data-why="1" aria-current={cur ? 'true' : undefined} onclick={() => onenv(r.id, true)}>Why {r.name}?</button></p></section>

@@ -28,3 +28,36 @@ export { isServiceDetail, type DeliveryPlan } from '../../lib/api.ts';
 export const readOnce = ask;
 // what a Stage's operations read about it (replicas, quota, point-in-time window)
 export type Day2Facts = Awaited<ReturnType<typeof import('../../lib/api.ts').api.deliveryDay2Facts>>;
+
+// ── The delivery figures (R6-04, RC12): every count a delivery surface shows, computed here from the one read, each with its
+// unit, so a station, its list row, its panel and its hover count one thing the same way. Views never count rows themselves.
+type EnvLike = { st?: string };
+type RungLike = { envs?: readonly EnvLike[] | null; svcs?: readonly string[] | null };
+// a station: its targets, those to look at (held or unknown) and its Stages
+export const rungFigs = (r: RungLike) => ({ targets: r.envs?.length ?? 0, attention: (r.envs ?? []).filter((e) => e.st === 'held' || e.st === 'unknown').length, stages: r.svcs?.length ?? 0 });
+// the temporary environments: all, expiring within a day, expired
+export const tempFigs = (temp: readonly { expired?: boolean; expires?: string }[], now = Date.now()) => ({ total: temp.length, soon: temp.filter((e) => !e.expired && !!e.expires && Date.parse(e.expires) - now <= 864e5).length, gone: temp.filter((e) => e.expired).length });
+// the changes of one ladder on the map
+export const ladderChanges = (toks: readonly { lad?: string }[], lid: string) => toks.filter((t) => t.lad === lid).length;
+// a Stage's promotions: all, and those that failed or were refused
+export const histFigs = <O>(hist: readonly { outcome: O }[], tone: (o: O) => string) => ({ total: hist.length, failed: hist.filter((h) => tone(h.outcome) === 'err').length });
+// a list's rows as its heading counts them: the server's total when it pages, else every row it answered
+export const rowsFig = (rows: readonly unknown[] | null | undefined, total?: number | null) => total ?? rows?.length ?? 0;
+
+// ── The state words of a delivery record (R6-03, RC06): what a phase or a status means, decided here once, so no view
+// infers one state from another
+export const opHeld = (x: { phase?: string }) => x.phase === 'Held';
+export const runOk = (r: { status?: string }) => r.status === 'succeeded';
+export const gateHolding = (x: { state?: string }) => x.state === 'holding';
+export const gateUnknown = (x: { state?: string }) => x.state === 'unknown';
+// a request on a data box still on its way (provisioning, requested, deleting)
+export const requestMoving = (p: { phase?: string }) => p.phase === 'Provisioning' || p.phase === 'Requested' || p.phase === 'Deleting';
+// the clusters an environment runs on in a draft: the published placements it keeps, plus those the draft adds
+export const placedFig = (places: readonly string[], unplace: readonly string[], add: readonly unknown[], plc: (t: string) => string) => places.filter((t) => !unplace.includes(plc(t))).length + add.length;
+// a data box's run in one environment reads as a problem
+export const runProblem = (r: { phase?: string }) => r.phase === 'Problem';
+// the changes waiting at the gate of step a → b on ladder lid (k: b's index): a change of a ladder that does not take the
+// step counts on the first ladder (own[0]) that does; waitingOnStep is every change waiting there, whatever its ladder
+export const waitingAt = (toks: readonly { k?: number; at?: string; from?: string | null; lad?: string | null }[], k: number | undefined, own: readonly { id: string }[], lid: string, a: string) =>
+  toks.filter((t) => t.k === k && t.at === 'c' && t.from === a && (t.lad === lid || (lid === own[0]?.id && !own.some((o) => o.id === t.lad)))).length;
+export const waitingOnStep = (toks: readonly { k?: number; at?: string; from?: string | null }[], k: number | undefined, a: string) => toks.filter((t) => t.k === k && t.at === 'c' && t.from === a).length;

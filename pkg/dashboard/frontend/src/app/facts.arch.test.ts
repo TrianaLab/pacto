@@ -45,7 +45,7 @@ export function offends(f: string, s: string): Rule[] {
   if (/'finding'\)\}\s*fail/.test(s)) out.push('tally');
   // a .ts module may count rows (a layout, a word count) only as a figure it shows: there only a filtered row count counts
   const filtered = /(?<!split\([^)]*\))\.filter\([^;\n]*?\)\.length\b/.test(c);
-  const shown = /\.reduce\(\s*\(\s*\w+\s*,\s*\w+\s*\)\s*=>\s*\w+\s*\+/.test(c) || /plural\(\s*[\w.?]+\.(length|size)\b/.test(c) || /\{\s*[\w.?]+\.(length|size)\s*\}/.test(c);
+  const shown = /\.reduce\(\s*\(\s*\w+\s*,\s*\w+\s*\)\s*=>\s*\w+\s*\+/.test(c) || /plural\(\s*[\w.?]+\.(length|size)\b/.test(c) || /(?<!=)\{\s*[\w.?]+\.(length|size)\s*\}/.test(c);
   if (typedFromModels(c) && (filtered || (f.endsWith('.svelte') && shown))) out.push('count');
   if (typedFromModels(c) && (/\.(status|phase|state|verdict)\s*===?\s*'[A-Za-z]+'\s*\?/.test(c) || /\.(phase|status)\s*===?\s*'[A-Z][a-z]+'\s*(\|\||&&)/.test(c))) out.push('derive');
   if (!STATE_PARTS.has(f) && /\{#await\s/.test(c)) out.push('await');
@@ -107,6 +107,7 @@ describe('the facts layer: one selector per fact (lane sources, rounds 5 and 6)'
     expect(offends('views/x/a.ts', M + 'const n = rows.filter((r) => r.bad).length;')).toContain('count');
     expect(offends('views/x/A.svelte', M + "<p>{plural(m.services.length, 'service')}</p>")).toContain('count');
     expect(offends('views/x/A.svelte', M + '<b>{m.items.length}</b>')).toContain('count');
+    expect(offends('views/x/A.svelte', M + '<div data-n={cols.length}></div>'), 'an attribute is no figure').not.toContain('count');
     expect(offends('views/x/A.svelte', 'const n = words.filter((w) => w).length;'), 'not typed from the models').not.toContain('count');
     expect(offends('views/x/A.svelte', "import { readModel } from '../../data/delivery.ts';\nconst n = M.rungs.filter((r) => r.held).length;"), 'rows read through a selector module').toContain('count');
     expect(offends('views/x/A.svelte', M + "<b>{fig.total}</b> {plural(rows.total, 'service')}"), 'the selector total').not.toContain('count');
@@ -136,9 +137,7 @@ function ALLOW_LIST(): Record<string, Entry> {
     'kit/AudRow.svelte': ['ax', 'reads the raw client; moves onto the data/ selector of its fact; renders a raw {#await}; reads through kit/resource.svelte.ts and the read-state components', ['raw', 'await']],
     'kit/ChainOne.svelte': ['ax', 'reads the raw client; moves onto the data/ selector of its fact; derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope}); infers one state from another; reads data/status.ts', ['raw', 'count', 'derive']],
     'kit/ChangeFlow.svelte': ['flows', 'decides a permission itself; reads canAct (data/facts.ts); infers one state from another; reads data/status.ts', ['perm', 'derive']],
-    'kit/ChangeSum.svelte': ['shell', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
     'kit/Declare.svelte': ['flows', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
-    'kit/del.ts': ['sources', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
     'kit/EntCause.svelte': ['shell', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'kit/FixFlow.svelte': ['flows', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'kit/homeFigs.ts': ['shell', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
@@ -146,7 +145,7 @@ function ALLOW_LIST(): Record<string, Entry> {
     'kit/Metrics.svelte': ['ax', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'kit/OwnerLine.svelte': ['shell', 'reads the raw client; moves onto the data/ selector of its fact; decides a permission itself; reads canAct (data/facts.ts)', ['raw', 'perm']],
     'kit/PendingDrafts.svelte': ['builder', 'reads the raw client; moves onto the data/ selector of its fact; derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['raw', 'count']],
-    'kit/Prereqs.svelte': ['shell', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope}); infers one state from another; reads data/status.ts', ['count', 'derive']],
+    'kit/Prereqs.svelte': ['shell', 'infers one state from another; reads data/status.ts', ['derive']],
     'kit/prompts.ts': ['shell', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
     'kit/propose.ts': ['flows', 'reads the raw client; moves onto the data/ selector of its fact; decides a permission itself; reads canAct (data/facts.ts)', ['raw', 'perm']],
     'kit/SchemaForm.svelte': ['shell', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
@@ -191,27 +190,11 @@ function ALLOW_LIST(): Record<string, Entry> {
     'views/arrives/ViewVuln.svelte': ['flows', 'reads the raw client; moves onto the data/ selector of its fact; derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope}); infers one state from another; reads data/status.ts', ['raw', 'count', 'derive']],
     'views/changes/AggDiff.svelte': ['ax', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
     'views/changes/area.ts': ['ax', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
-    'views/changes/DrawStrip.svelte': ['ax', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
     'views/changes/HistorySection.svelte': ['ax', 'reads the raw client; moves onto the data/ selector of its fact; derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['raw', 'count']],
     'views/changes/PortLines.svelte': ['ax', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
     'views/changes/Versions.svelte': ['ax', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
     'views/changes/ViewChanges.svelte': ['ax', 'reads the raw client; moves onto the data/ selector of its fact; derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['raw', 'count']],
     'views/changes/ViewCheckChange.svelte': ['ax', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
-    'views/delivery/DlvDecision.svelte': ['sources', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
-    'views/delivery/DlvNow.svelte': ['sources', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
-    'views/delivery/DlvPublished.svelte': ['sources', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
-    'views/delivery/EnvDots.svelte': ['sources', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
-    'views/delivery/EnvGrid.svelte': ['sources', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
-    'views/delivery/EnvPanel.svelte': ['sources', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
-    'views/delivery/GateDialog.svelte': ['sources', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope}); infers one state from another; reads data/status.ts', ['count', 'derive']],
-    'views/delivery/LadderPanel.svelte': ['sources', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
-    'views/delivery/LgMap.svelte': ['sources', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
-    'views/delivery/LgNode.svelte': ['sources', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
-    'views/delivery/LmMap.svelte': ['sources', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
-    'views/delivery/LmNode.svelte': ['sources', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
-    'views/delivery/LmSide.svelte': ['sources', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
-    'views/delivery/StepGates.svelte': ['sources', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
-    'views/delivery/ViewStage.svelte': ['sources', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
     'views/entity/data.ts': ['shell', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/entity/DataStores.svelte': ['shell', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
     'views/entity/entity.ts': ['shell', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
@@ -224,7 +207,6 @@ function ALLOW_LIST(): Record<string, Entry> {
     'views/entity/TeamCard.svelte': ['shell', 'reads the raw client; moves onto the data/ selector of its fact; derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['raw', 'count']],
     'views/entity/ViewCluster.svelte': ['shell', 'reads the raw client; moves onto the data/ selector of its fact; derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope}); infers one state from another; reads data/status.ts', ['raw', 'count', 'derive']],
     'views/entity/ViewContract.svelte': ['shell', 'reads the raw client; moves onto the data/ selector of its fact; derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope}); infers one state from another; reads data/status.ts', ['raw', 'count', 'derive']],
-    'views/entity/ViewDataBox.svelte': ['sources', 'infers one state from another; reads data/status.ts', ['derive']],
     'views/entity/ViewDomain.svelte': ['shell', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
     'views/entity/ViewExternal.svelte': ['shell', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
     'views/entity/ViewInferred.svelte': ['shell', 'reads the raw client; moves onto the data/ selector of its fact; derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope}); infers one state from another; reads data/status.ts', ['raw', 'count', 'derive']],
@@ -248,7 +230,6 @@ function ALLOW_LIST(): Record<string, Entry> {
     'views/offerings/Shape.svelte': ['flows', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
     'views/offerings/ViewChooser.svelte': ['flows', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
     'views/offerings/ViewGoldenPath.svelte': ['flows', 'reads the raw client; moves onto the data/ selector of its fact; decides a permission itself; reads canAct (data/facts.ts); derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope}); infers one state from another; reads data/status.ts', ['raw', 'perm', 'count', 'derive']],
-    'views/offerings/ViewMyRequests.svelte': ['flows', 'derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['count']],
     'views/offerings/ViewOffering.svelte': ['flows', 'reads the raw client; moves onto the data/ selector of its fact; decides a permission itself; reads canAct (data/facts.ts); derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope}); infers one state from another; reads data/status.ts', ['raw', 'perm', 'count', 'derive']],
     'views/offerings/ViewOfferings.svelte': ['flows', 'reads the raw client; moves onto the data/ selector of its fact; derives a count from model rows; reads the count selector that produces the rows ({rows, total, unit, scope})', ['raw', 'count']],
     'views/offerings/ViewRequestResult.svelte': ['flows', 'reads the raw client; moves onto the data/ selector of its fact', ['raw']],
