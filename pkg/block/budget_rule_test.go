@@ -116,3 +116,36 @@ func TestAdmitBudgetRefusesWhatNoOneConfirms(t *testing.T) {
 		t.Fatalf("no ceiling: %v", codesOf(rs))
 	}
 }
+
+// TestBudgetRuleOnAConsumerEdit: no ceiling answers nothing; past it an
+// agent is refused, a person's plan is held as a note, and the estimate
+// counts the installation's claims plus the planned one.
+func TestBudgetRuleOnAConsumerEdit(t *testing.T) {
+	pg := Block{Name: "pg", Files: map[string][]byte{ProducersFile: []byte("classes: {small: pg-small}\ncost:\n  classes:\n    small: {monthly: 8, currency: USD}\n")}}
+	edit := &Edit{Values: map[string]any{"class": "small"}}
+	if r, n, e := budgetRule(context.Background(), Facts{}, pg, edit); r != nil || n != nil || e != nil {
+		t.Fatalf("no trust policy: %v %v %v", r, n, e)
+	}
+	f := Facts{Trust: &Trust{Budget: ceiling(10, BudgetWarn)}, Claims: []Claim{{Adapter: "pg", Class: "small", Cost: producer.Cost{Classes: map[string]producer.ClassPrice{"small": {Monthly: 8, Currency: "USD"}}}}}}
+	r, n, e := budgetRule(WithAgent(context.Background()), f, pg, edit)
+	if len(r) != 1 || r[0].Code != refusal.BudgetExceeded || len(n) != 0 || e.Monthly != 16 {
+		t.Fatalf("agent: %v %v %+v", codesOf(r), n, e)
+	}
+	r, n, _ = budgetRule(context.Background(), f, pg, edit)
+	if len(r) != 0 || len(n) != 1 || n[0].Code != refusal.BudgetExceeded {
+		t.Fatalf("person: %v %v", codesOf(r), n)
+	}
+}
+
+// TestPlannedClaimsPerEnvironment: one claim per environment, its class
+// from the environment, then the edit's values, then "default"; an offering
+// with no producers file plans claims with no price.
+func TestPlannedClaimsPerEnvironment(t *testing.T) {
+	got := plannedClaims(Block{Name: "pg"}, &Edit{Environments: map[string]map[string]any{"prod": {"class": "large"}, "dev": {}}})
+	if len(got) != 2 || got[0].Environment != "dev" || got[0].Class != "default" || got[1].Environment != "prod" || got[1].Class != "large" || got[0].Cost.Classes != nil {
+		t.Fatalf("%+v", got)
+	}
+	if got := plannedClaims(Block{Name: "pg"}, &Edit{Values: map[string]any{"class": "small"}, Environments: map[string]map[string]any{"dev": {}}}); got[0].Class != "small" {
+		t.Fatalf("%+v", got)
+	}
+}
