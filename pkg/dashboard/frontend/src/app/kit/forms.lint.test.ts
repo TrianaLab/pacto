@@ -43,3 +43,11 @@ it('a refusing result disables every consuming control, names the field beside i
   expect([copy.disabled, add.disabled, cont.hasAttribute('aria-disabled'), !!el.querySelector('[data-form-why]')]).toEqual([false, false, false, false]);
   a.destroy(); el.remove();
 });
+
+// R6-19 (RC05), the class: every reason a record keeps (a field bound to reason or why) reads the one reason rule
+// (validation.ts reasonWhy) inside its form's one validation result, so no form accepts a one-character reason
+it('every reason input reads reasonWhy in its validation result', () => {
+  const reasons = files.filter((f) => /<(textarea|input)\b[^>]*bind:value=\{(reason|why)\}/.test(f.src));
+  expect(reasons.length, 'the detector sees the reason inputs').toBeGreaterThan(0);
+  expect(reasons.filter((f) => !/reasonWhy\(/.test(f.src) || !/use:form=\{/.test(f.src)).map((f) => f.rel)).toEqual([]);
+});

@@ -12,7 +12,7 @@
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   import ChangeFlow from '../../kit/ChangeFlow.svelte';
   import { revOf, perService, type AffectedItem } from '../../data/flows/reads.ts';
-  import { validation, dateWhy, form } from '../../kit/validation.ts';
+  import { validation, pickedDateWhy, reasonWhy, form } from '../../kit/validation.ts';
   let { id, items, asOf, pick = '' }: { id: string; items: AffectedItem[]; asOf: string; pick?: string } = $props();
   type Mode = 'add' | 'update' | 'withdraw';
   const day = (d: number) => { const t = new Date(Date.parse(asOf) || Date.now()); /* an unreadable asOf counts from now */ t.setUTCDate(t.getUTCDate() + d); return t.toISOString().slice(0, 10); };
@@ -30,8 +30,8 @@
   const cli = $derived(mode === 'withdraw' ? `pacto block plan service/${target} --withdraw-vulnerability ${id} --reason '${reason.trim() || '<reason>'}'` : `pacto block plan service/${target} --accept-vulnerability ${id} --until ${until || '<date>'} --reason '${reason.trim() || '<reason>'}'`);
   // one validation result (round 3 W04, RC05): the 30-day ceiling is checked as the date is typed, not first at Review;
   // it drives each field's message and Review (ChangeFlow blocked)
-  const untilWhy = $derived(mode === 'withdraw' ? '' : dateWhy(until, { future: true, today: day(0) }) || (until.trim() > day(30) ? `Choose a date at most 30 days ahead, by ${day(30)}.` : ''));
-  const v = $derived(validation([['svc', !target, 'Pick the service the exception is for.'], ['until', !!untilWhy, untilWhy], ['reason', !reason.trim(), mode === 'withdraw' ? 'Say why you withdraw it.' : 'Say why the vulnerability is accepted.']]));
+  const untilWhy = $derived(mode === 'withdraw' ? '' : pickedDateWhy(until, { future: true, today: day(0) }) || (until.trim() > day(30) ? `Choose a date at most 30 days ahead, by ${day(30)}.` : ''));
+  const v = $derived(validation([['svc', !target, 'Pick the service the exception is for.'], ['until', !!untilWhy, untilWhy], ['reason', !!reasonWhy(reason), reasonWhy(reason, mode === 'withdraw' ? 'Say why you withdraw it' : 'Say why the vulnerability is accepted')]]));
   // R6-12 (RC50): the record covers every revision of the service the advisory lists, and the review names each one, so
   // the scope it publishes is the scope it says
   const revs = $derived([...new Set(items.filter((x) => x.service === target).map(revOf))]);
@@ -50,7 +50,7 @@
 <div class="form" data-excform={mode} use:form={v}>
   {#if mode === 'add'}<label class="fld"><span>Service</span><select data-field="svc" data-excsvc="1" value={target} onchange={(e) => { svc = e.currentTarget.value; reset(); }}>{#each svcs as it (it.service)}<option value={it.service} selected={it.service === target}>{it.service}</option>{/each}</select></label>{/if}
   {#if mode !== 'withdraw'}<label class="fld"><span>Expires (at most 30 days ahead)</span><input type="date" min={day(1)} max={day(30)} data-excuntil="1" data-date-iso="exc-until-iso" bind:value={until} oninput={reset} aria-invalid={v.of('until') && until.trim() ? 'true' : undefined} aria-describedby="exc-until-e"><small id="exc-until-iso" data-exc-iso>{until ? `Expires ${until}, as the command writes it` : 'Pick a date at most 30 days ahead'}</small><p class="ferr" id="exc-until-e" hidden={!(v.of('until') && until.trim())}>{until.trim() ? v.of('until') : ''}</p></label>{/if}
-  <label class="fld"><span>{mode === 'withdraw' ? 'Why you withdraw it' : 'Why the vulnerability is accepted'}</span><textarea data-field="reason" data-excreason="1" bind:value={reason} oninput={reset} rows="2"></textarea></label>
+  <label class="fld"><span>{mode === 'withdraw' ? 'Why you withdraw it' : 'Why the vulnerability is accepted'}</span><textarea data-field="reason" data-excreason="1" bind:value={reason} oninput={reset} rows="2" minlength="10" aria-describedby="exc-reason-e" aria-invalid={v.of('reason') && reason.trim() ? 'true' : undefined}></textarea><p class="ferr" id="exc-reason-e" hidden={!(v.of('reason') && reason.trim())}>{reason.trim() ? v.of('reason') : ''}</p></label>
 </div>{/snippet}
 <!-- R4-01 (RC03): the result is ChangeFlow's, from the write's read-back of the advisory's own list: said done only once
      Exceptions in force reads it, else not confirmed -->

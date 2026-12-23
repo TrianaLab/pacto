@@ -8,6 +8,7 @@
   // is affected or under_investigation. The product is the package, never a digest: the document speaks about the image
   // it is attached to.
   import { human } from '../../kit/human.ts';
+  import { validation, reasonWhy, form } from '../../kit/validation.ts';
   import { toast } from '../../ui.svelte.ts';
   import { revOf, perService, type AffectedItem } from '../../data/flows/reads.ts';
   let { id, items }: { id: string; items: AffectedItem[] } = $props();
@@ -27,7 +28,9 @@
   const file = $derived(`vex/${id.toLowerCase()}.openvex.json`);
   const doc = $derived(JSON.stringify({ '@context': 'https://openvex.dev/ns/v0.2.0', '@id': `https://openvex.dev/docs/${target?.service ?? 'service'}/${id.toLowerCase()}`, author: target?.owner || 'the service owner', timestamp: stamp, version: 1,
     statements: [{ vulnerability: { name: id }, products: [{ '@id': target?.packages?.[0]?.purl || target?.service || '<package purl>' }], status, ...(status === 'not_affected' ? { justification: just } : {}), ...(why.trim() ? { [status === 'not_affected' ? 'impact_statement' : 'status_notes']: why.trim() } : {}) }] }, null, 2));
-  const ready = $derived(!!target && (status !== 'not_affected' || !!why.trim()));
+  // R6-19 (RC05): one validation result drives the reason's message and Download, with the one reason rule every reason
+  // input reads (kit/validation.ts reasonWhy): a one-character reason is refused where it is typed
+  const v = $derived(validation([['svc', !target, 'Pick the service the statement is for.'], ['why', status === 'not_affected' && !!reasonWhy(why), reasonWhy(why, "Write the owner's reason")]]));
   function start(m: Mode, it?: AffectedItem) { mode = m; svc = it?.service ?? ''; status = m === 'withdraw' ? 'under_investigation' : it?.vex ? snake(it.vex.status) : 'not_affected'; just = it?.vex?.justification || JUST[0]; why = ''; saved = ''; stamp = new Date().toISOString(); }
   function download() {
     const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([doc], { type: 'application/json' })), download: file.slice(4) });
@@ -38,12 +41,13 @@
 <h3 class="h4">VEX statements in force <span class="more">{stated.length}</span></h3>
 <ul class="rows" aria-label="VEX statements in force">{#each stated as it (it.service + revOf(it))}<li data-vexrow={it.service}><span class="t1">{it.service} {revOf(it)}</span><span class="r">{human(it.vex?.status ?? '')}</span><span class="s">{(it.vex?.justification && human(it.vex.justification)) || 'no justification'}</span><span class="actions"><button type="button" class="btn sm" data-vexedit={it.service} onclick={() => start('update', it)}>Download a new status</button><button type="button" class="btn sm" data-vexwd={it.service} onclick={() => start('withdraw', it)}>Download a withdrawal</button></span></li>{:else}<li><span class="t1">No trusted VEX statement speaks about {id} here.</span></li>{/each}</ul>
 <h3 class="h4">{mode === 'add' ? 'Download a VEX document' : mode === 'update' ? `A new status for ${target?.service}` : `A withdrawal for ${target?.service}`}{#if mode !== 'add'} <button type="button" class="btn sm" onclick={() => start('add')}>Download a new one instead</button>{/if}</h3>
-<div class="form" data-vexform={mode}>
+<div class="form" data-vexform={mode} use:form={v}>
   {#if mode === 'add'}<label class="fld"><span>Service</span><select data-vexsvc="1" bind:value={svc} onchange={() => (saved = '')}>{#each svcs as it (it.service)}<option value={it.service}>{it.service}</option>{/each}</select></label>{/if}
   <label class="fld"><span>Status</span><select data-vexstatus="1" bind:value={status} onchange={() => (saved = '')}>{#each STATUS[mode] as s (s)}<option value={s}>{human(s)}</option>{/each}</select></label>
   {#if status === 'not_affected'}<label class="fld"><span>Justification</span><select data-vexjust="1" bind:value={just} onchange={() => (saved = '')}>{#each JUST as j (j)}<option value={j}>{human(j)}</option>{/each}</select></label>{/if}
-  <label class="fld"><span>{status === 'not_affected' ? "The owner's reason, in their words" : 'Notes (optional)'}</span><textarea data-vexwhy="1" bind:value={why} oninput={() => (saved = '')} maxlength="500" rows="2"></textarea></label>
+  <label class="fld"><span>{status === 'not_affected' ? "The owner's reason, in their words" : 'Notes (optional)'}</span><textarea data-vexwhy="1" data-field="why" bind:value={why} oninput={() => (saved = '')} maxlength="500" rows="2" aria-describedby="vex-why-e"></textarea><p class="ferr" id="vex-why-e" hidden={!(v.of('why') && why.trim())}>{why.trim() ? v.of('why') : ''}</p></label>
+  <div class="actions"><button type="button" class="btn primary" data-vexdl="1" data-form-uses onclick={download}>Download {file.slice(4)}</button></div>
 </div>
 <details class="md"><summary>{file}</summary><pre class="code">{doc}</pre></details>
 {#if saved}<p class="callout ok" role="status"><span class="g g-ok" aria-hidden="true">✓</span> Downloaded {saved.slice(4)}. Put it in {target?.service}'s {saved}; the next CI scan attaches it to the image signed, and the newest trusted statement wins.</p>{/if}
-<div class="actions"><button type="button" class="btn primary" data-vexdl="1" disabled={!ready} onclick={download}>{ready ? `Download ${file.slice(4)}` : "Write the owner's reason first"}</button></div>
+
