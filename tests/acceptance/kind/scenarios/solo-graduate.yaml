@@ -452,7 +452,7 @@ steps:
           input: ${BIND_PLAN}
           filter: >-
             (.intentDigest | startswith("sha256:"))
-            and (.declarations | contains("production:") and contains($$ad2) and (contains("dev:") | not))
+            and (.files["producers.yaml"] | contains("\nadapters:\n  production:\n    ref: ") and contains($$ad2) and (contains("\n  dev:") | not))
           args: {ad2: "${AD2}"}
         because: the binding plan rebinds production only, to postgresql-managed
       - platformJQ:
