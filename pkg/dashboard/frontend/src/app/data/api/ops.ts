@@ -236,4 +236,4 @@ import { DAY2, ON_BOX } from '../stageOps.ts';
 // (stageOps): the ones a Stage always offers, then each conditional one with when it applies, so it never promises Roll
 // back on a Stage with nothing to undo
 const STAGE_WHEN: Record<string, string> = { promote: 'promote when a candidate waits', pause: 'freeze', rollback: 'roll back once a change it can undo ran' };
-export const STAGE_OPS_SAID = ((ls: string[]) => `${ls.slice(0, -1).join(', ')}, or ${ls.at(-1)}`)(DAY2.filter(([id]) => !ON_BOX.includes(id) && id !== 'resume' && id !== 'break-glass').map(([id, l]) => STAGE_WHEN[id] ?? l.toLowerCase()));
+export const STAGE_OPS_SAID = ((ls: string[]) => `${ls.slice(0, -1).join(', ')} or ${ls.at(-1)}`)(DAY2.filter(([id]) => !ON_BOX.includes(id) && id !== 'resume' && id !== 'break-glass').map(([id, l]) => STAGE_WHEN[id] ?? l.toLowerCase()));
