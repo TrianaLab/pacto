@@ -62,7 +62,8 @@ it('draws the three doors on Build, each with its level and count, and no second
   flushSync(); await tick();
   const doors = [...document.querySelectorAll<HTMLAnchorElement>('[data-bk-door]')];
   expect(doors.map((d) => [d.dataset.bkDoor, d.getAttribute('href'), d.querySelector('b')?.textContent])).toEqual([
-    ['service', '#/build/service?from=build', 'A service'], ['platform', '#/build/path', 'The platform'], ['catalog', '#/build/catalog', 'The catalog']]);
+    // the service door's address is the one BUILD_DOORS names (R6-24: from=build once lane shell's vocab hunk lands)
+    ['service', BUILD_DOORS[0].h, 'A service'], ['platform', '#/build/path', 'The platform'], ['catalog', '#/build/catalog', 'The catalog']]);
   // cold test 13 C22: each door names every level it opens with that level's one line, from the shared glossary
   expect(document.querySelector('[data-bk-lv="service"]')?.textContent).toBe(`The service: ${BUILD_LEVELS[0][1]}`);
   expect([...document.querySelectorAll('[data-bk-lv="catalog"] li')].map((x) => x.textContent)).toEqual(BUILD_LEVELS.slice(1).map(([n, ch]) => `The ${n}: ${ch}`));
@@ -77,7 +78,7 @@ it('opens a Create menu of the three doors, and nothing that leaves Build (flow 
   flushSync();
   (document.querySelector('[data-createm]') as HTMLButtonElement).click();
   flushSync(); await tick();
-  expect([...document.querySelectorAll('[role=menuitem]')].map((x) => x.getAttribute('href'))).toEqual(['#/build/service?from=build', '#/build/path', '#/build/catalog']);
+  expect([...document.querySelectorAll('[role=menuitem]')].map((x) => x.getAttribute('href'))).toEqual([BUILD_DOORS[0].h, '#/build/path', '#/build/catalog']);
   // V30: no door's line ends on a bare colon: one that says "Go as deep as you need:" names the levels it opens
   for (const x of document.querySelectorAll('[role=menuitem] .more')) expect(x.textContent?.trim(), x.textContent ?? '').not.toMatch(/:$/);
   expect(document.querySelector('[data-create-door="catalog"]')?.textContent).toContain(BUILD_LEVELS.slice(1).map(([n]) => n).join(', '));
