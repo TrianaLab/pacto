@@ -483,19 +483,21 @@ test.describe('UC-BUILD-WRITE', () => {
     page.on('request', (q) => { if (refreshed && q.method() === 'GET' && /\/api\//.test(q.url())) netReads++; });
     // who grants agents access is team platform (cold test 12 B8: the server refuses anyone else's publish)
     await open(page, '#/build/new?goal=agent&step=1', { as: 'pat' });
-    await fld(view(page), /^Name$/).fill('perf-e2e-refresh');
+    await fld(view(page), /^Name/).fill('perf-e2e-refresh');
     await cont(page, 2); await fld(view(page), /^Agent identities/).fill('system:serviceaccount:agents:e2e'); await cont(page, 1);
     const pub = btn(view(page), /^Publish perf-e2e-refresh$/);
     await expect(pub, 'the reviewed plan can be published').toBeEnabled({ timeout: 8000 });
     refreshed = true; // a live dashboard reads over the network: count its reads from the publish on
     await publishes(page, pub);
-    await expect(view(page).locator('#cf-h'), 'the publish answers').toContainText('perf-e2e-refresh is published', { timeout: 15_000 });
+    // R5-04: the result is the one Review and publish's (ChangeFlow), named from the planned change
+    await expect(view(page).locator('[data-cf-result="Published"]'), 'the publish answers').toContainText('perf-e2e-refresh is published', { timeout: 15_000 });
     await expect.poll(() => page.evaluate(() => (window as unknown as { __refresh: number }).__refresh), { message: 'the block flow asks the page to read again' }).toBe(1);
     await expect.poll(async () => netReads + (await page.evaluate(() => (window as unknown as { __reads: number }).__reads)), { timeout: 8000, message: 'the page reads the fleet again' }).toBeGreaterThan(0);
   });
-  // what Pacto found (an inferred offering or a template) is declared in the one Declare dialog (M15l services P3): its
-  // card opens it, and the dialog shows the server's plan before it signs or saves a draft
-  for (const [goal, kind] of [['offer', 'offering'], ['golden-path', 'golden path']]) {
+  // what Pacto found running (an inferred offering) is declared in the one Declare dialog (M15l services P3): its card opens
+  // it, and the dialog shows the server's plan before it signs or saves a draft. A found template is saved as a golden path
+  // through the wizard's one Review and publish instead (R5-04, RC50): offerings.spec UC-GP-ACCEPT walks it
+  for (const [goal, kind] of [['offer', 'offering']]) {
     test(`[UC-BUILD-WRITE] edge: creating from the ${kind} Pacto found opens the Declare dialog with its plan`, async ({ page }) => {
       // a found offering is offered from The catalog on its one accept path (U42); a found template from the Found pick
       if (goal === 'offer') { await open(page, '#/build/catalog', { as: 'pat' }); /* team platform offers what Pacto found (flow audit C1) */ await view(page).locator('[data-bk-accept]').first().click({ timeout: 8000 }); } else { await open(page, `#/build/new?goal=${goal}&step=1`); await pickFirst(page); }
