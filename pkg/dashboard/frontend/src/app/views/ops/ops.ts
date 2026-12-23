@@ -39,7 +39,7 @@ export const NO_DATA = 'No data in this window';
 // (metric=promotions, metric=changeFailures, metric=leadTime) never count different sets. No promotion in the window
 // reads NO_DATA for every one of them; a promotion with no publish record leaves time to prod Unknown.
 export type Delivered = { promotions: number | null; cfr: ReturnType<typeof changeFailure>; ttp: number | null };
-export function deliveredOf(totals: { environments?: readonly { failed?: Ratio; rolledBack?: Ratio }[] } | null | undefined, ttpP50: number | null | undefined): Delivered {
+export function deliveredOf(totals: { environments?: readonly { failed?: Ratio; rolledBack?: Ratio }[] | null } | null | undefined, ttpP50: number | null | undefined): Delivered {
   if (!totals) return { promotions: null, cfr: { rate: null, bad: 0, of: 0 }, ttp: ttpP50 ?? null };
   const cfr = changeFailure(totals.environments);
   return { promotions: cfr.of, cfr, ttp: cfr.of ? ttpP50 ?? null : null };
