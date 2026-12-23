@@ -220,12 +220,18 @@ describe('the unsaved changes bar for who may not publish the platform map (M16 
     const host = document.createElement('div'); document.body.append(host);
     apps.push(mount(MapReview, { target: host, props: { map: m, draft: d, onedit: () => {}, code: null } }));
     await settle();
-    expect(host.querySelector('[data-cf-publish], [data-cf-review]')).toBeNull();
-    host.querySelector<HTMLButtonElement>('button[data-ask]')!.click();
+    // R5-04 (RC50): the ask opens the one Review and publish, whose verb sends the planned change to team platform
+    vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'ladder', name: 'platform-map', declarations: 'x: 1', intentDigest: 'sha256:m', refusals: [] } as never);
+    vi.spyOn(api, 'blockDraftAskPlan').mockResolvedValue({ kind: 'ladder', name: 'platform-map', declarations: 'x: 1', intentDigest: 'sha256:m', refusals: [] } as never);
+    host.querySelector<HTMLButtonElement>('[data-cf-review]')!.click();
     await settle();
+    const send = document.querySelector<HTMLButtonElement>('[data-cf-drawer] [data-cf-publish]')!;
+    expect(send.textContent).toMatch(/^Send to team platform for review/);
+    send.click();
+    await settle(); await settle();
+    await vi.waitFor(() => expect(host.querySelector('[data-bk-asked]')?.textContent).toBe("Proposed. It waits in team platform's Review."));
     expect(ask).toHaveBeenCalled(); expect(ask.mock.calls.some(([c]) => c.kind === 'ladder' && c.name === 'platform-map')).toBe(true);
     expect(publish).not.toHaveBeenCalled();
-    expect(host.querySelector('[role=status]')?.textContent).toBe("Asked. It waits in the platform team's Review.");
   });
 
   it('an agent reads that agents propose, with no ask and no publish', async () => {

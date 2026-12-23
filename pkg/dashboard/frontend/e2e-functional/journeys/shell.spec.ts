@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as yaml from 'js-yaml';
-import { test, expect, open, settled, view, title, api, codeOf } from './lib';
+import { test, expect, open, settled, view, title, api, codeOf, publishes } from './lib';
 import { PERSON_ONLY } from '../../src/app/kit/agentGuard';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -99,10 +99,11 @@ test.describe('permissions', () => {
     await open(page, '#/build/path?focus=new:env');
     await view(page).locator('[data-envc-name]').fill('perf-e2e');
     await view(page).locator('[data-envc-add]').click();
+    // R5-04 (RC50): the ask opens the one Review and publish, whose verb sends the change to team platform after a fresh sign-in
     const bar = page.locator('.bk-bar');
-    await expect(bar.locator('[data-cf-publish], [data-cf-review]')).toHaveCount(0);
-    await bar.locator('button[data-ask]').click();
-    await expect(page.locator('[data-bk-asked]')).toHaveText("Asked. It waits in the platform team's Review.", { timeout: 15_000 });
+    await bar.locator('[data-cf-review]').click();
+    await publishes(page, page.locator('[data-cf-drawer] [data-cf-publish]', { hasText: /^Send to team platform for review/ }));
+    await expect(page.locator('[data-bk-asked]')).toHaveText("Proposed. It waits in team platform's Review.", { timeout: 15_000 });
     const l = await api(page, 'GET', '/api/block/drafts');
     expect(l.body.drafts.some((d: { actorClass: string; kind: string; name: string }) => d.actorClass === 'person' && d.kind === 'ladder' && d.name === 'platform-map'), JSON.stringify(l.body)).toBe(true);
   });
