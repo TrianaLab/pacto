@@ -385,3 +385,17 @@ export function gatesSaid(cs: readonly Check[], short = false): string {
   if (!parts.length) return `${n} ${n === 1 ? 'check passes' : 'checks pass'}`;
   return `${n} ${n === 1 ? 'check' : 'checks'}: ${[...parts, ...(pass.length ? [pass.length === 1 ? 'one passes' : `${pass.length} pass`] : [])].join(', ')}`;
 }
+
+// R5-08 (RC65): the one four-state tally. Every count and headline that sums findings reads these buckets, so Can't
+// tell is never counted as failing or as OK: problems (errors), warnings, can't tell and OK, and the one sentence for them.
+export type Tally = { err: number; warn: number; unknown: number; ok: number };
+export function complianceTally(items: Pick<AttItem, 'severity' | 'category'>[]): Tally {
+  const t: Tally = { err: 0, warn: 0, unknown: 0, ok: 0 };
+  for (const it of items) { if (findingTri(it) === 'OK') t.ok++; else t[sevOf(it)]++; }
+  return t;
+}
+// tallySaid: "2 problems, 1 warning, 6 Pacto can't tell"; an empty tally says nothing
+export function tallySaid(t: Tally): string {
+  const n = (k: number, one: string, many: string) => (k ? `${k} ${k === 1 ? one : many}` : '');
+  return [n(t.err, 'problem', 'problems'), n(t.warn, 'warning', 'warnings'), t.unknown ? `${t.unknown} Pacto can't tell` : '', n(t.ok, 'OK', 'OK')].filter(Boolean).join(', ');
+}
