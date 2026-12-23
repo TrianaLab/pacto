@@ -76,10 +76,10 @@ func TestMessageCarriesTheEstimate(t *testing.T) {
 	e := Estimate{Monthly: 8, Currency: "USD", Unknown: []string{"neon/small: the adapter declares no cost", "r2/default: priced in EUR, the budget is in USD"}}
 	rs := budgetRefusals(e, ceiling(5, BudgetWarn), false)
 	want := "8 USD a month, ceiling 5; unknown: neon/small: the adapter declares no cost, r2/default: priced in EUR, the budget is in USD"
-	if len(rs) != 1 || !strings.Contains(rs[0].Message, want) {
+	if len(rs) != 1 || !strings.Contains(rs[0].Message, want) || !strings.Contains(rs[0].Message, "unknown cost") {
 		t.Fatalf("%+v", rs)
 	}
-	if got := budgetRefusals(Estimate{Monthly: 8.5, Currency: "USD"}, ceiling(0, BudgetWarn), true)[0].Message; !strings.Contains(got, "8.5 USD a month, ceiling 0; unknown: none") {
+	if got := budgetRefusals(Estimate{Monthly: 8.5, Currency: "USD"}, ceiling(0, BudgetWarn), true)[0].Message; !strings.Contains(got, "8.5 USD a month, ceiling 0; unknown: none") || strings.Contains(got, "unknown cost") {
 		t.Fatalf("%s", got)
 	}
 }

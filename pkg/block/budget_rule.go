@@ -95,7 +95,11 @@ func budgetRefusals(e Estimate, b Budget, agent bool) []refusal.Refusal {
 		if agent {
 			who = "an agent never confirms it"
 		}
-		out = append(out, *refusal.New(refusal.BudgetExceeded, "budget", estimateText(e, *b.Monthly)+": "+who))
+		msg := estimateText(e, *b.Monthly)
+		if len(e.Unknown) > 0 {
+			msg += "; an unknown cost counts as over the ceiling"
+		}
+		out = append(out, *refusal.New(refusal.BudgetExceeded, "budget", msg+": "+who))
 	}
 	if over := e.LeavesAllowance(); len(over) > 0 {
 		var parts []string

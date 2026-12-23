@@ -225,7 +225,7 @@ func TestBudgetRowsOnTheCheck(t *testing.T) {
 	want := map[string]string{
 		"budget-over":      "8 USD a month, ceiling 0; unknown: none",
 		"budget-allowance": "upstash commands: 600000 of 500000 a month",
-		"budget-no-cost":   "0 USD a month, ceiling 0; unknown: postgresql/small: the adapter declares no cost",
+		"budget-no-cost":   "0 USD a month, ceiling 0; unknown: postgresql/small: the adapter declares no cost; an unknown cost counts as over the ceiling",
 	}
 	codes := map[string]refusal.Code{"budget-over": refusal.BudgetExceeded, "budget-allowance": refusal.AllowanceExceeded, "budget-no-cost": refusal.BudgetExceeded}
 	for fixture, text := range want {
