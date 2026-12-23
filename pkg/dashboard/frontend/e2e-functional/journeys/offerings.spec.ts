@@ -120,8 +120,8 @@ test.describe('UC-OFFER-ACCEPT', () => {
     // the one Declare dialog opens with the proposed fields; Plan it shows the server's plan before anything signs
     const d = page.getByRole('dialog');
     await expect(d).toContainText(`Declare ${INFERRED}`);
-    await d.locator('[data-declare-plan]').click();
-    await expect(d.getByRole('button', { name: /Declare and sign|Save draft/ }).or(d.locator('[role=alert]')).first()).toBeVisible({ timeout: 8000 });
+    await d.locator('[data-cf-review]').click();
+    await expect(d.locator('[data-cf-publish]').or(d.locator('[role=alert]')).first()).toBeVisible({ timeout: 8000 });
     await expect(d, 'the plan says what publishing writes').toContainText(/What will happen|[A-Z][a-z]+[A-Z]/);
   });
   test('[UC-OFFER-ACCEPT] edge: accepting an unknown service or executing without the planned intent is refused with a code', async ({ page }) => {
@@ -239,7 +239,7 @@ test.describe('UC-GP-ACCEPT', () => {
     await expect(view(page).locator('[data-bk-gp-found] a.btn').first(), 'a golden path found in a catalog is offered from Build').toBeVisible();
   });
   test('[UC-GP-ACCEPT] happy: offering a found template asks for a fresh sign-in before it signs, then ends signed (frontend-08)', async ({ page }) => {
-    await open(page, '#/build/catalog');
+    await open(page, '#/build/catalog', { as: 'pat' }); // team platform declares a golden path (R6-12: anyone else proposes)
     await view(page).locator('[data-bk-gp-found] a.btn').first().click();
     // the link opens the picker on the template's card (path coverage G1, G6: every way into what Pacto found lands on the
     // same draft); its card opens the Declare dialog
@@ -248,12 +248,11 @@ test.describe('UC-GP-ACCEPT', () => {
     await card.click();
     const d = page.getByRole('dialog');
     // a golden path has nothing to fill in, so the dialog plans as it opens
-    await d.getByRole('button', { name: /Declare and sign/ }).click({ timeout: 8000 });
+    await d.locator('[data-cf-publish]').click({ timeout: 8000 });
     const s = page.locator('#pacto-signin');
     await expect(s, 'the person signs in again before Pacto signs as them').toBeVisible({ timeout: 5000 });
     await s.getByRole('button', { name: /^Sign in again/ }).click();
-    await expect(page).toHaveURL(/[?&]declared=/);
-    await expect(page.getByRole('dialog').locator('[role=status]'), 'the declaration is signed after the sign-in').toContainText(/signed by you/, { timeout: 8000 });
+    await expect(page.getByRole('dialog').locator('[data-cf-result="Published"]'), 'the declaration is signed after the sign-in and read back').toContainText(/is published/, { timeout: 8000 });
   });
   test('[UC-GP-ACCEPT] edge: an unknown golden path gives an honest answer', async ({ page }) => {
     await unknownEntity(page, '#/golden-paths/no-such-path-e2e');

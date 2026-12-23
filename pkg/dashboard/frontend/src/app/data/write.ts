@@ -157,7 +157,7 @@ export const WRITE = {
   },
   fleetDeclareAccept: {
     obj: ([b]) => o('service', svc(b.serviceKey)),
-    readBack: async ([b], r) => !r.published || untilServed('service', svc(b.serviceKey), r.published),
+    readBack: async ([b], r) => !r.published || !!r.draft || untilServed('service', svc(b.serviceKey), r.published),
     pending: ([b], r) => (r.draft ? { who: `the owners of ${svc(b.serviceKey)}` } : null),
   },
   fleetCreateServiceAccept: {

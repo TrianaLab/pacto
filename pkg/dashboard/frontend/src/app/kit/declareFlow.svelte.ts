@@ -1,0 +1,95 @@
+// R6-12 (RC50): a declaration (accept an inferred offering, take ownership of an external system, declare a golden path a
+// catalog holds, accept or supersede a service's draft) is one more flow kit/ChangeFlow.svelte renders: the same Review and
+// publish drawer, fresh sign-in, Who publishes and one Result, projected from the planned declaration. It plans with
+// POST /api/fleet/declare and writes through the one write path (data/write.ts fleetDeclareAccept) exactly the body it
+// planned, so no declare door keeps a modal, a verb or a done state of its own (kit/Declare.svelte draws the fields only).
+import { api, type BlockChangeBody, type BlockPlan, type BlockPublished } from '../../lib/api.ts';
+import { refusalOf, type Refusal } from '../data/errors.ts';
+import { write } from '../data/write.ts';
+import { decide, ownerOfKind } from '../../lib/session.svelte.ts';
+import type { Planned } from '../data/blockFlow.svelte.ts';
+
+type Body = Parameters<typeof api.fleetDeclare>[0];
+export type DraftRef = { tag: string; digest: string };
+// the block kind a declaration publishes, by the page's word for it (ownerOfKind reads the owning team from it)
+const KIND: Record<string, string> = { service: 'service', offering: 'offering', 'golden path': 'golden-path', 'external system': 'service' };
+
+// withdrawDraft closes a declaration draft; the workload stays inferred. It answers Pacto's refusal, or null.
+export async function withdrawDraft(serviceKey: string, intentDigest: string, fromDraft: DraftRef): Promise<Refusal | null> {
+  const r = (await write('fleetDeclareAccept', { serviceKey, intentDigest, mode: 'withdraw', fromDraft })).result;
+  return r.refusal ? { code: r.refusal.code ?? 'Refused', message: r.refusal.message ?? '' } : null;
+}
+
+// o.body: the declaration as the fields hold it now; o.owner: the team that owns what it declares, when the page knows it
+// (an external system's chosen owner); o.supersedes: a draft the new draft replaces, withdrawn once it is saved
+export function createDeclareFlow(o: { kind: string; name: string; body: () => Body; owner?: () => string; supersedes?: () => DraftRef | null }) {
+  const kind = KIND[o.kind] ?? o.kind;
+  let seq = 0;
+  const s = $state({ plans: [] as Planned[], refused: null as Refusal | null, busy: false, published: [] as BlockPublished[], unconfirmed: [] as string[], note: '', why: '' });
+  // the body the plan was made for: publish sends exactly it, never the fields as they read after the plan
+  let planned: Body | null = null;
+  let ticket = '', signs = false;
+  // the one permission decision (session decide) over the owner of what it declares: a person off the owning team saves
+  // a draft for that team, and the review says so before Publish
+  const proposeTo = () => { const w = ownerOfKind(kind, o.owner?.() ?? ''); const d = w ? decide(w) : null; return d?.mode === 'draft' ? d.who : ''; };
+  const reset = () => { seq++; s.plans = []; s.refused = null; s.busy = false; s.published = []; s.unconfirmed = []; s.note = ''; planned = null; };
+  return {
+    get plans() { return s.plans; },
+    get plan() { return s.plans[0]?.plan ?? null; },
+    get busy() { return s.busy; },
+    get published() { return s.published; },
+    get unconfirmed() { return s.unconfirmed; },
+    get proposeTo() { return proposeTo(); },
+    get proposed() { return s.published.length && s.published[0].draft ? proposeTo() : ''; },
+    get joined() { return ''; },
+    // what the write said beside its result (the superseded draft withdrawn, or kept with why)
+    get note() { return s.note; },
+    // Who publishes when the declaration saves a draft without going to a team: the host cannot sign for this person, or
+    // the change supersedes a draft (a saved draft is immutable); '' leaves ChangeFlow's one rule to say it
+    // the one verb: a declaration that saves a draft without going to a team says so on its button, never Publish
+    get verb() { return s.plans[0]?.plan && !proposeTo() && (!signs || o.supersedes?.()) ? 'Save a draft of' : ''; },
+    get whoSays() { return !s.plans[0]?.plan || proposeTo() ? '' : !signs ? `A person who may sign accepts it: this saves a draft, since ${s.why || 'this dashboard cannot sign for you'}.` : o.supersedes?.() ? `A person accepts it: this saves a new draft that supersedes ${o.supersedes()!.tag}.` : ''; },
+    get errs(): Refusal[] { return [...(s.refused ? [s.refused] : []), ...s.plans.flatMap((p) => (p.refused ? [p.refused] : []))]; },
+    get ready() { return s.plans.length > 0 && s.plans.every((p) => !!p.plan?.intentDigest && !p.refused) && !s.refused && !s.busy && !s.published.length; },
+    reset,
+    async preview() {
+      reset();
+      const my = seq, body = o.body();
+      s.busy = true;
+      let p: Planned;
+      try {
+        const a = await api.fleetDeclare(body);
+        const pl = a.plan;
+        ticket = a.signTicket ?? ''; signs = a.signing?.mode === 'fresh-login'; s.why = (a.signing?.reason ?? '').replace(/\.$/, '');
+        // the host cannot write, or this person can neither sign nor leave a draft: Publish says why, never a dead button
+        const off = !a.write?.available ? a.write?.reason || 'This dashboard cannot write it.' : !signs && a.noDraft ? a.noDraft : '';
+        const c = { kind, name: pl?.service || o.name, ...(pl?.version ? { version: pl.version } : {}) } as unknown as BlockChangeBody;
+        p = a.refusal || !pl
+          ? { c, plan: null, refused: { code: a.refusal?.code ?? 'NoPlan', message: a.refusal?.message || `Pacto has no plan to declare ${o.name}.` } }
+          : { c, refused: null, plan: { intentDigest: pl.intentDigest, declarations: pl.contract?.text ?? '', notes: [...(pl.unchanged ? [`${pl.service} is already declared at ${pl.unchanged}: nothing changes.`] : []), ...(pl.notes ?? [])].map((message) => ({ message })), ...(off ? { notPublishable: off } : {}) } as unknown as BlockPlan };
+        planned = body;
+      } catch (e) { p = { c: { kind, name: o.name } as unknown as BlockChangeBody, plan: null, refused: refusalOf(e), error: e }; }
+      if (my !== seq) return;
+      s.plans = [p]; s.busy = false;
+    },
+    async publish(): Promise<boolean> {
+      const intentDigest = s.plans[0]?.plan?.intentDigest;
+      if (!intentDigest || !planned) return false;
+      const team = proposeTo(), mode = signs && !team && !o.supersedes?.() ? 'sign' : 'draft';
+      s.busy = true;
+      // every publish asks for a fresh sign-in first (data/freshSignIn.ts); a draft for the owning team is signed the same way
+      if (!(await import('../data/freshSignIn.ts').then((m) => m.freshSignIn([{ intentDigest, signTicket: ticket }], 'this declaration'), () => false))) { s.busy = false; return false; }
+      try {
+        const w = await write('fleetDeclareAccept', { ...planned, intentDigest, mode });
+        const r = w.result;
+        if (r.refusal) { s.refused = { code: r.refusal.code ?? 'Refused', message: r.refusal.message ?? '' }; return false; }
+        const ref = r.published ? `${r.published.split('@')[0]}:${r.tag ?? ''}${r.published.includes('@') ? '@' + r.published.split('@')[1] : ''}` : `${o.name}:${r.tag ?? ''}`;
+        const sup = o.supersedes?.();
+        if (r.draft && sup) { const x = await withdrawDraft(planned.serviceKey, intentDigest, sup).catch((e) => refusalOf(e)); s.note = x ? `${sup.tag} stays open: ${x.message || x.code}` : `It supersedes ${sup.tag}, now withdrawn.`; }
+        s.unconfirmed = w.visible || r.draft ? [] : [ref];
+        s.published = [{ ref, draft: !!r.draft } as BlockPublished];
+        return true;
+      } catch (e) { s.refused = refusalOf(e); return false; } finally { s.busy = false; }
+    },
+  };
+}

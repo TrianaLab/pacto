@@ -359,20 +359,20 @@ describe('the catalog pages', () => {
     expect(document.querySelector('.ph-actions .code-btn')).not.toBeNull();
     expect(document.querySelector('.cost-sec')).toBeNull();
     const dq = <T extends Element>(x: string) => document.querySelector<T>(`[role=dialog] ${x}`);
-    dq<HTMLButtonElement>('[data-declare-plan]')!.click();
+    dq<HTMLButtonElement>('[data-cf-review]')!.click();
     await settle();
     expect(declare).toHaveBeenCalledWith({ serviceKey: 'k/xbucket', offeringAcceptance: { version: '1.0.0', owner: undefined } });
-    dq<HTMLButtonElement>('[data-declare-go]')!.click();
+    dq<HTMLButtonElement>('[data-cf-publish]')!.click();
     await settle();
     expect(declareAccept).toHaveBeenCalledWith({ serviceKey: 'k/xbucket', offeringAcceptance: { version: '1.0.0', owner: undefined }, intentDigest: 'sha256:i', mode: 'draft' });
-    expect(dq('.callout.ok')?.textContent).toContain('draft-1');
+    await vi.waitFor(() => expect(dq('[data-cf-result]')?.textContent).toContain('draft-1'));
     unmount(app!); app = undefined;
     declare.mockResolvedValue({ refusal: { code: 'OwnerRequired', message: 'set the owner' }, signing: { mode: 'none' }, write: { available: true } });
     show('#/build/offer/xbucket?accept=1', { page: page(inf, null) });
     await settle();
-    dq<HTMLButtonElement>('[data-declare-plan]')!.click();
+    dq<HTMLButtonElement>('[data-cf-review]')!.click();
     await settle();
-    expect(dq('.callout.warn')?.getAttribute('data-code')).toBe('OwnerRequired');
+    expect(dq('[data-code="OwnerRequired"]')).not.toBeNull();
     unmount(frame);
   });
 
