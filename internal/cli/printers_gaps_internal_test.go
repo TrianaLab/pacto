@@ -14,6 +14,8 @@ import (
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 	k8stesting "k8s.io/client-go/testing"
 
+	"github.com/trianalab/pacto/v5/internal/app"
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
@@ -69,5 +71,18 @@ func TestStageErrorBudgetsUnread(t *testing.T) {
 	} {
 		b := stageErrorBudgets(deps{newDynamic: c.dyn})(context.Background(), "payments")
 		expect(t, b.Read == c.read && b.Reason != "" && b.Items != nil, "%s: %+v", name, b)
+	}
+}
+
+// TestPrintPlanWritesShowsBeforeAfterAndWeakening (R7-34): the text plan
+// says each changed field before -> after and flags a weakened gate, as the
+// JSON detail.diff does.
+func TestPrintPlanWritesShowsBeforeAfterAndWeakening(t *testing.T) {
+	var b strings.Builder
+	printPlanWrites(&b, block.Plan{Detail: app.DocumentPlan{Diff: block.FieldChangesOf(
+		map[string]any{"spec": map[string]any{"gates": map[string]any{"vulnerabilities": map[string]any{"minSeverity": "high"}}}},
+		map[string]any{"spec": map[string]any{"gates": map[string]any{"vulnerabilities": map[string]any{"minSeverity": "critical"}}}})}})
+	if got := b.String(); !strings.Contains(got, "changes: spec.gates.vulnerabilities.minSeverity: high -> critical\n") || !strings.Contains(got, "WEAKENS: weakens the gate: refuses fewer vulnerabilities") {
+		t.Fatalf("text plan = %q", got)
 	}
 }

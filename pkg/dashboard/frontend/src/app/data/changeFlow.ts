@@ -9,7 +9,7 @@ import { publishedSaid } from '../kit/vocab.ts';
 export const madeKind = (c: Pick<BlockChangeBody, 'kind' | 'start'>) => (c.kind === 'golden-path' && c.start ? 'service' : c.kind);
 
 // One field the change sets: its dotted key, what it was and what it becomes ('' before: the field is new; '' after: removed).
-export type Delta = { key: string; from: string; to: string };
+export type Delta = { key: string; from: string; to: string; weakens?: string };
 // planDeltas is every field plan p changes against the revision it was planned on (cold test 15 B2): the server's one
 // field diff (plan.changes, pkg/block FieldChanges), worked out from the same head the plan read, its files included (an
 // offering's producers file, where its adapter and accounts live). The plain plan, the ask preview, a draft's card and its

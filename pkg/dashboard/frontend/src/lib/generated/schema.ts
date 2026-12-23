@@ -2599,6 +2599,8 @@ export interface components {
             key: string;
             /** @description Its value after the change, empty when the change removes it */
             to: string;
+            /** @description How the change loosens a gate or safety setting, empty when it loosens nothing */
+            weakens?: string;
         };
         "Block.FieldDetail": {
             binding?: string;

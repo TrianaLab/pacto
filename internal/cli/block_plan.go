@@ -904,6 +904,9 @@ func printEnginePlan(w io.Writer, p block.Plan, seen *app.BlockSeen) {
 // (unified audit W26) and the files an upgrade-origin plan writes.
 func printPlanWrites(w io.Writer, p block.Plan) {
 	if d, ok := p.Detail.(app.DocumentPlan); ok {
+		for _, f := range d.Diff {
+			printFieldChange(w, f)
+		}
 		for _, r := range d.Adds {
 			_, _ = fmt.Fprintf(w, "adds: %s %s at %s\n", r.Kind, r.Name, r.At)
 		}
@@ -915,6 +918,16 @@ func printPlanWrites(w io.Writer, p block.Plan) {
 		for _, name := range slices.Sorted(maps.Keys(p.Files)) {
 			_, _ = fmt.Fprintf(w, "writes: %s\n", name)
 		}
+	}
+}
+
+// printFieldChange prints one changed field before -> after, and the gate it
+// weakens on a line of its own (unified audit R7-34).
+func printFieldChange(w io.Writer, f block.FieldChange) {
+	from, to := cmp.Or(f.From, "(not set)"), cmp.Or(f.To, "(removed)")
+	_, _ = fmt.Fprintf(w, "changes: %s: %s -> %s\n", f.Key, from, to)
+	if f.Weakens != "" {
+		_, _ = fmt.Fprintf(w, "  WEAKENS: %s\n", f.Weakens)
 	}
 }
 

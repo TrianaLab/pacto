@@ -59,6 +59,10 @@ func TestStagePlanEditsAGateAndPublishes(t *testing.T) {
 	if codeOf(err) != refusal.SettingNeedsPerson || !slices.Equal(d.Changed, []string{"spec.gates.vulnerabilities.minSeverity"}) || d.Base == "" {
 		t.Fatalf("an agent drafts the gate change and a person publishes it: %v %+v", err, d)
 	}
+	// R7-34: the plan says the old value and that the change weakens the gate
+	if len(d.Diff) != 1 || d.Diff[0].From != "high" || d.Diff[0].To != "critical" || !strings.Contains(d.Diff[0].Weakens, "high -> critical") {
+		t.Fatalf("the plan hides the weaker gate: %+v", d.Diff)
+	}
 	if _, r, err := stageRun(t, e, e.person, setCritical); err != nil || r.Version != "payments-production-2" {
 		t.Fatalf("the person publishes the next Stage: %+v %v", r, err)
 	}
