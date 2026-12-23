@@ -102,7 +102,7 @@
 <!-- round 3 W14/W21 (RC10, RC11): a hold names what holds the Stage and what releases it, never "waits for a person" -->
 <!-- round 3 W14/W21 (RC10, RC11): a hold names what holds the Stage and its release from stageRelease, the rule the
      dialog's operation row reads (stageOps), never "waits for a person" -->
-{#if rel}<p class="callout warn" role="status" data-st-hold={S.paused ? 'paused' : 'frozen'}>{#if S.paused}Paused: {S.paused.replace(/[.\s]+$/, '')}. Nothing applies here until Pacto reads the Stage again; no person decides it.{:else}{S.frozenWhy ? holdWhy(S.frozenWhy).replace(/^frozen/i, 'Frozen').replace(/[.\s]+$/, '') : 'Frozen'}. Nothing promotes into {S.env} until a person unfreezes it.{/if} {#if rel.op}<button type="button" class="btn sm" data-st-unfreeze onclick={() => ops?.openOp(rel.op!)}>{rel.label}</button>{:else if rel.href}<a href={rel.href} data-st-release>{rel.label}</a>{/if}</p>{/if}
+{#if rel}<p class="callout warn" role="status" data-st-hold={S.paused ? 'paused' : 'frozen'}>{#if S.paused}Paused: {S.paused.replace(/[.\s]+$/, '')}. Nothing applies here until Pacto reads the Stage again; no person decides it.{:else}{S.frozenWhy ? holdWhy(S.frozenWhy).replace(/^frozen/i, 'Frozen').replace(/[.\s]+$/, '') : 'Frozen'}. Nothing promotes into {S.env} until a person unfreezes it.{/if} {#if rel.op}<button type="button" class="linkb" data-st-unfreeze onclick={() => ops?.openOp(rel.op!)}>{rel.label}</button>{:else if rel.href}<a href={rel.href} data-st-release>{rel.label}</a>{/if}</p>{/if}
 
 {#if dec && !S.paused && !S.frozen}<p class="more" data-st-waits>{dec.ver} waits here for a person{dec.why ? `: ${dec.why}` : ''}</p>{/if}
 {#if svc}<SvcLadder m={svc} here={S.env} />{/if}

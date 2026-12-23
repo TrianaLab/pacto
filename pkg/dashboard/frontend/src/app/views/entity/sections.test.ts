@@ -22,6 +22,7 @@ const NOT_AN_OBJECT: Record<string, string> = {
   'views/offerings/ViewChooser.svelte': 'a chooser flow',
   'views/offerings/ViewOfferings.svelte': 'the catalog list',
   'views/offerings/ViewRequestResult.svelte': 'a request result',
+  'views/offerings/ViewMyRequests.svelte': 'a list of the reader\'s requests, each opening its own page',
   'views/delivery/ViewDelivery.svelte': 'the delivery overview, which opens Metrics in its header',
 };
 

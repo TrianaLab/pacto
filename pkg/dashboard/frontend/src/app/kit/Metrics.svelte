@@ -12,7 +12,6 @@
   import { drill } from './drill.ts';
   import { latest } from './resource.svelte.ts';
   import { readObjFigure, readObjLeadTime, type Metric } from '../data/api/ops.ts';
-  import { hours } from '../views/ops/ops.ts';
   import { frame } from '../data/frame.svelte.ts';
   import { metricLabel } from '../data/metrics.ts';
   // service: the service the records name; env: one environment (a Stage page passes both); services: a group's services
@@ -34,6 +33,8 @@
   const on = $derived(frame.caps?.stats !== false && (services == null || services.length > 0));
   const one = (metric: Metric) => Promise.resolve().then(() => (metric === 'leadTime' ? readObjLeadTime(service, env) : readObjFigure(metric, service, env, svcs))).catch(() => null);
   const read = latest(() => (on ? Promise.all(figs.map(([metric]) => one(metric))) : null), () => `${service}\n${env}\n${svcs}\n${kind}`);
+  // hours as the Metrics page rounds them: one decimal under 10
+  const hours = (s: number) => { const h = s / 3600; return h < 10 ? Math.round(h * 10) / 10 : Math.round(h); };
   const shown = (metric: Metric, n: number) => (metric === 'leadTime' ? `${hours(n)} h` : fmt(n));
   const href = (metric: Metric) => drill(`#/metrics/runs?${new URLSearchParams({ metric, window: '90', show: 'all', ...(service ? { svc: service } : {}), ...(svcs ? { svcs } : {}), ...(env ? { env } : {}) })}`, { label });
   const hid = $derived('metm-' + `${service}-${env}-${label}`.replace(/[^A-Za-z0-9_-]+/g, '-'));
