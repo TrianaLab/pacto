@@ -5,33 +5,21 @@
 import { edGraph, edLadderPath, edDropGate, blockFor, slugName, type EdDraft, type EdErr, type EdRule, type EditRule, type PlatformMap } from './arrives.ts';
 import { gateName, DRAWN_AS } from '../../kit/vocab.ts';
 import type { Gate } from './delivery.ts';
+import { findByName } from '../names.ts';
 
 const ENV_NAME = /^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/;
-const bare = (v: string) => v.toLowerCase().replace(/[^a-z0-9]/g, '');
-// two names a person would mix up: the same letters, one inside the other, or at most two edits apart
-function alike(a: string, b: string): boolean {
-  const x = bare(a), y = bare(b);
-  if (!x || !y) return false;
-  if (x === y || (Math.min(x.length, y.length) >= 3 && (x.startsWith(y) || y.startsWith(x)))) return true;
-  if (Math.abs(x.length - y.length) > 2 || Math.min(x.length, y.length) < 4) return false;
-  let prev = Array.from({ length: y.length + 1 }, (_, j) => j);
-  for (let i = 1; i <= x.length; i++) { const cur = [i]; for (let j = 1; j <= y.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (x[i - 1] === y[j - 1] ? 0 : 1)); prev = cur; }
-  return prev[y.length] <= 2;
-}
-
 // The live name check of a new environment: err is the refusal shown at the field (and counted), like the environment it
-// would duplicate, offered as Use it here, with the ladders it is on. An empty name says nothing yet.
+// exactly duplicates, offered as Use it here, with the ladders it is on. An empty name says nothing yet.
 export type NameCheck = { err?: EdErr; like?: { id: string; name: string; on: string[] } };
 export function envNameCheck(x: EdDraft, v: string): NameCheck {
   v = v.trim();
   if (!v) return {};
   const on = (id: string) => x.ladders.filter((l) => l.path.includes(id)).map((l) => l.name);
-  const same = x.envs.find((e) => e.name === v);
-  if (same) { const o = on(same.id); return { err: ['NameTaken', `${v} already exists${o.length ? ` on ladder ${o.join(', ')}` : ''}.`], like: { id: same.id, name: same.name, on: o } }; }
-  const near = x.envs.find((e) => alike(e.name, v));
-  const like = near ? { id: near.id, name: near.name, on: on(near.id) } : undefined;
-  if (!ENV_NAME.test(v)) return { err: ['NameInvalid', 'Lowercase letters, digits and dashes, at most 63.'], like };
-  return like ? { like } : {};
+  // RC68: only an exact identity is the same environment (data/names.ts); a near miss is a new name
+  const same = findByName(x.envs, v);
+  if (!same) return ENV_NAME.test(v) ? {} : { err: ['NameInvalid', 'Lowercase letters, digits and dashes, at most 63.'] };
+  const o = on(same.id);
+  return { err: ['NameTaken', `${same.name} already exists${o.length ? ` on ladder ${o.join(', ')}` : ''}.`], like: { id: same.id, name: same.name, on: o } };
 }
 
 // The '+' on a ladder: env goes into the ladder's path at position at (0 is before the first step, path.length after the

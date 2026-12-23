@@ -20,8 +20,10 @@ describe('the live name check', () => {
     expect(c.err).toEqual(['NameTaken', 'staging already exists on ladder edge.']);
     expect(c.like).toEqual({ id: 'staging', name: 'staging', on: ['edge'] });
   });
-  it('warns of a look-alike without refusing it, and says nothing for an empty or a new name', () => {
-    expect(envNameCheck(edFrom(map()), 'stagin')).toEqual({ like: { id: 'staging', name: 'staging', on: ['edge'] } });
+  it.each(['staging-2', 'staging-eu', 'stagingx', 'prod-3', 'stagin'])('R6-18: a near miss %s is a new name, never a duplicate', (v) => {
+    expect(envNameCheck(edFrom(map()), v)).toEqual({});
+  });
+  it('says nothing for an empty or a new name', () => {
     expect(envNameCheck(edFrom(map()), 'Staging').like?.name).toBe('staging');
     expect(envNameCheck(edFrom(map()), '')).toEqual({});
     expect(envNameCheck(edFrom(map()), 'qa')).toEqual({});
