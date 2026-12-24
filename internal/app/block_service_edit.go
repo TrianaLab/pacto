@@ -422,10 +422,19 @@ func publishDraft(ctx context.Context, s *Service, p block.Plan, a block.Approva
 	case head != nil:
 		return block.Ref{}, refusal.New(refusal.VersionConflict, "edit.version", repo+" already holds version "+version+": set the next version")
 	}
+	return pushVersionOrDraft(ctx, reg, repo, version, files, sc.Signer, a)
+}
+
+// pushVersionOrDraft is the one write of a reviewed bundle: an agent's
+// approval (MCP, --draft) writes repo's next draft-<n> tag, never version;
+// a person's writes version. Every planner that pushes a bundle at a
+// version writes through it, so no agent publish pushes a semver tag
+// (unified audit R9-14).
+func pushVersionOrDraft(ctx context.Context, reg publish.Registry, repo, version string, files map[string][]byte, signer signing.Signer, a block.Approval) (block.Ref, error) {
 	if a.Agent {
-		return pushDraftBundle(ctx, reg, repo, files, sc.Signer)
+		return pushDraftBundle(ctx, reg, repo, files, signer)
 	}
-	digest, err := pushSignedBundle(ctx, reg, repo, version, files, sc.Signer, nil)
+	digest, err := pushSignedBundle(ctx, reg, repo, version, files, signer, nil)
 	if err != nil {
 		return block.Ref{}, err
 	}

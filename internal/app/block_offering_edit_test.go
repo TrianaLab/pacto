@@ -59,3 +59,46 @@ func TestWrapPublishes(t *testing.T) {
 		t.Fatalf("a second publish: %v", err)
 	}
 }
+
+// TestAgentPublishNeverTagsAVersion: an agent's approval (MCP, --draft)
+// of a bundle writes the repository's next draft-<n> tag through
+// pushVersionOrDraft, the write every version-pushing planner shares, and
+// never the version a person publishes (unified audit R9-14); the person
+// then publishes that version.
+func TestAgentPublishNeverTagsAVersion(t *testing.T) {
+	e := newRevisionEnv(t)
+	ctx := e.ctx(t, nil)
+	pl := offeringPlanner{e.svc}
+	c := objectsWrapChange(2)
+	p, err := pl.Plan(ctx, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Change = c
+	ref, err := pl.Publish(ctx, p, block.Approval{Agent: true, OnBehalfOf: "ana"})
+	if err != nil || !strings.HasPrefix(ref.Version, "draft-") {
+		t.Fatalf("an agent's publish: %+v %v", ref, err)
+	}
+	if h, _ := e.reg.Head(t.Context(), ref.Repo+":0.1.0"); h != nil {
+		t.Fatal("an agent's publish tagged the version")
+	}
+	if ref, err := pl.Publish(ctx, p, block.Approval{}); err != nil || ref.Version != "0.1.0" {
+		t.Fatalf("the person's publish after the draft: %+v %v", ref, err)
+	}
+}
+
+// TestKeyTransparencyIsOneRule: a key signs in no transparency log unless
+// one is named, on every surface; a login keeps its log.
+func TestKeyTransparencyIsOneRule(t *testing.T) {
+	for _, tc := range []struct {
+		key  string
+		set  bool
+		want string
+	}{{"k", false, ""}, {"k", true, "https://rekor.example"}, {"", false, "https://rekor.example"}} {
+		r := DeclareRequest{Signing: declareSigning{Key: tc.key, RekorURL: "https://rekor.example"}}
+		r.KeyTransparency(tc.set)
+		if r.Signing.RekorURL != tc.want {
+			t.Errorf("%+v: %q", tc, r.Signing.RekorURL)
+		}
+	}
+}

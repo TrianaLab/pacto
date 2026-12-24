@@ -304,6 +304,15 @@ type Approval struct {
 	ChangeSet  string
 }
 
+// HeldForPerson is what Publish answers an agent's publish of a plan only
+// a person publishes (its NeedsPerson): nothing is written, and the
+// surface keeps Plan as a pending draft for a person to publish.
+type HeldForPerson struct{ Plan Plan }
+
+func (h *HeldForPerson) Error() string {
+	return "nothing was written: only a person publishes this plan (" + string(h.Plan.NeedsPerson[0]) + "), so it waits as a pending draft for a person"
+}
+
 // Planner plans and publishes the changes of one kind.
 type Planner interface {
 	Plan(ctx context.Context, c Change) (Plan, error)
@@ -1191,8 +1200,16 @@ func (k *Kernel) Publish(ctx context.Context, p Plan, a Approval) (Ref, error) {
 	if err := k.recheck(ctx, spec, fresh); err != nil {
 		return Ref{}, err
 	}
+	reviewed := p
 	if p, err = swap(p, fresh); err != nil {
 		return Ref{}, err
+	}
+	if a.Agent && len(fresh.NeedsPerson) > 0 {
+		// The one publish path of every surface (CLI --draft, MCP, the
+		// dashboard's /mcp) holds a plan only a person publishes: no
+		// planner runs, so no tag is written (unified audit R9-14).
+		reviewed.NeedsPerson, reviewed.Notes = fresh.NeedsPerson, fresh.Notes
+		return Ref{}, &HeldForPerson{Plan: reviewed}
 	}
 	return pl.Publish(ctx, p, a)
 }

@@ -3,6 +3,7 @@ package mcp
 import (
 	"cmp"
 	"context"
+	"errors"
 	"encoding/json"
 	"maps"
 	"slices"
@@ -1265,6 +1266,11 @@ func blockPublish(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode
 		return nil, nil, err
 	}
 	ref, err := b.Kernel.Publish(ctx, p, approval)
+	if held := (*block.HeldForPerson)(nil); errors.As(err, &held) {
+		// the fresh plan needs a person the stored one did not name: held as the CLI holds it (R9-14)
+		r, err := b.heldAnswer(ctx, req, held.Plan, false)
+		return r, nil, err
+	}
 	if r, ok := unsignedAgent(err, p); ok {
 		// The person publishes the plan this answer carries (flow audit B14).
 		doc := app.BlockPlanDoc{Kind: p.Kind, Name: p.Name, Change: p.Change, IntentDigest: p.IntentDigest}

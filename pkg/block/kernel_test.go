@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"maps"
 	"fmt"
 	"slices"
 	"strconv"
@@ -637,5 +638,44 @@ func TestUnpinnedNext(t *testing.T) {
 	cli, mcp = UnpinnedNext(ParseRef("oci://reg.io/acme/postgresql"))
 	if cli != "pacto block list --q postgresql --registry reg.io/acme (every row pinned to its digest)" || mcp != `pacto_block_list {"q":"postgresql"}` {
 		t.Fatalf("%s | %s", cli, mcp)
+	}
+}
+
+// gatedPlanner answers every plan as one only a person publishes.
+type gatedPlanner struct{ fakePlanner }
+
+func (f *gatedPlanner) Plan(ctx context.Context, c Change) (Plan, error) {
+	p, err := f.fakePlanner.Plan(ctx, c)
+	p.Declarations, p.NeedsPerson = nil, []refusal.Code{refusal.SettingNeedsPerson} // no document: the kind's own validation is not under test
+	return p, err
+}
+
+// TestKernelHoldsEveryPersonGatedAgentPublish: for every registered kind,
+// an agent's publish of a plan only a person publishes never reaches the
+// kind's planner (no tag is written) and answers HeldForPerson carrying the
+// reviewed plan, while a person's publish of the same plan goes through
+// (unified audit R9-14: the CLI --draft path pushed semver tags MCP held).
+func TestKernelHoldsEveryPersonGatedAgentPublish(t *testing.T) {
+	n := 0
+	for _, spec := range Kinds() {
+		pl := &gatedPlanner{fakePlanner{files: maps.Clone(observed)}}
+		pl.files["producer.yaml"] = []byte("kind: Producer\nname: provider-aws\nversion: 1.14.0\nspec:\n  type: provider\n  package: " + installPackage + "\n  install:\n    - member: hub\n")
+		k := NewKernel(Options{Planners: map[Kind]Planner{spec.Kind: pl}})
+		p, err := k.PlanChange(t.Context(), Change{Kind: spec.Kind, Name: "x"})
+		if err != nil || len(p.NeedsPerson) == 0 {
+			continue // a kind that plans nothing here has no publish to hold
+		}
+		_, err = k.Publish(t.Context(), p, Approval{Agent: true, OnBehalfOf: "ana"})
+		var held *HeldForPerson
+		if !errors.As(err, &held) || len(pl.approvals) != 0 || held.Plan.IntentDigest != p.IntentDigest {
+			t.Fatalf("%s: agent publish of a person-gated plan: err %v, planner publishes %d", spec.Kind, err, len(pl.approvals))
+		}
+		if _, err := k.Publish(t.Context(), p, Approval{}); err != nil || len(pl.approvals) != 1 {
+			t.Fatalf("%s: a person's publish was held: %v", spec.Kind, err)
+		}
+		n++
+	}
+	if n != len(Kinds()) {
+		t.Fatalf("held %d of %d kinds: a kind's publish skipped the check", n, len(Kinds()))
 	}
 }
