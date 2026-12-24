@@ -31,7 +31,8 @@
   import { promptOf } from '../../kit/prompts.ts';
   import { copyText } from '../../ui.svelte.ts';
   // cluster: the cluster Pacto runs on, by its real name (R8-16: never a name that exists nowhere), else a placeholder
-  let { kind, ep, point, cluster = '' }: { kind: string; ep: string; point: string; cluster?: string } = $props();
+  // onpick: the provider tab names the cloud the source reads, so the host writes its prefix into the account (R9-07)
+  let { kind, ep, point, cluster = '', onpick }: { kind: string; ep: string; point: string; cluster?: string; onpick?: (prov: string) => void } = $props();
   const c = $derived(SRC_SETUP[kind]);
   // R8-16 (RC05): the endpoint's own cloud (aws:<account>) decides the provider, so the commands and the block always name
   // the same cloud; only an endpoint that names none leaves the pick to the reader, remembered
@@ -43,13 +44,13 @@
   const steps = $derived(c ? setupSteps(c, prov, stat && prov !== 'generic', prov === 'aws' && acc ? acc : '$ACCOUNT_ID', prov === 'gcp' && acc ? acc : '$PROJECT_ID', point, cluster) : []);
   const provName = $derived(PROVS.find((x) => x[0] === prov)?.[1] ?? prov);
   const spec = $derived(promptOf({ kind: 'setup', name: `${c?.tool} on ${provName}`, goal: `Set up ${c?.tool} on ${provName} with ${stat && prov !== 'generic' ? 'a static key' : 'federated identity'}`, ev: steps.map(([t, x]) => `${t}: ${x}`), codes: [], cmd: steps.at(-1)?.[1] ?? '', mcp: 'pacto_block_plan', steps: ['Check what is missing with the live check.', 'Run only the commands for this provider, in order.', 'Stop before granting wider roles than listed; a person approves IAM changes.'] }));
-  const pick = (p: string) => { picked = p; try { localStorage.setItem('pacto-setup-prov', p); } catch { /* storage off: this page only */ } };
+  const pick = (p: string) => { picked = p; onpick?.(p); try { localStorage.setItem('pacto-setup-prov', p); } catch { /* storage off: this page only */ } };
   const setStat = (v: boolean) => { stat = v; try { sessionStorage.setItem('pacto-setup-static', v ? '1' : ''); } catch { /* storage off */ } };
 </script>
 
 {#if c}
-  <section class="card setup" data-setup={kind} aria-labelledby="su-{kind}"><div class="su-h"><h2 class="h4" id="su-{kind}">Set up · {c.tool}</h2><span class="seg" role="group" aria-label="Provider">{#each PROVS as [id, l] (id)}<button type="button" class="segb" data-su-prov={id} aria-pressed={id === prov} disabled={!!epProv && id !== epProv} aria-describedby={epProv ? `su-why-${kind}` : undefined} onclick={() => pick(id)}>{l}</button>{/each}</span></div>
-    {#if epProv}<p class="more" id="su-why-{kind}" data-su-why>The account <span class="mono">{ep}</span> is a {provName} account, so these are the {provName} steps. To read another cloud, type its account above ({PROVS.filter(([id]) => id !== epProv && id !== 'generic').map(([id]) => `${id}:…`).join(' or ')}).</p>{/if}
+  <section class="card setup" data-setup={kind} aria-labelledby="su-{kind}"><div class="su-h"><h2 class="h4" id="su-{kind}">Set up · {c.tool}</h2><span class="seg" role="group" aria-label="Provider">{#each PROVS as [id, l] (id)}<button type="button" class="segb" data-su-prov={id} aria-pressed={id === prov} disabled={!onpick && !!epProv && id !== epProv} aria-describedby={epProv ? `su-why-${kind}` : undefined} onclick={() => pick(id)}>{l}</button>{/each}</span></div>
+    {#if epProv}<p class="more" id="su-why-{kind}" data-su-why>The account <span class="mono">{ep}</span> is a {provName} account, so these are the {provName} steps.{onpick ? ' To read another cloud, pick its tab: the account above takes its prefix.' : ` To read another cloud, type its account above (${PROVS.filter(([id]) => id !== epProv && id !== 'generic').map(([id]) => `${id}:…`).join(' or ')}).`}</p>{/if}
     {#if prov !== 'generic'}<label class="su-static"><input type="checkbox" data-su-static checked={stat} onchange={(e) => setStat(e.currentTarget.checked)}> Static keys <span class="tag warn"><span aria-hidden="true">▲</span> risk · allowed by admin</span></label>{/if}
     <ol class="su-steps">{#each steps as [t, cmd] (t)}<li><span class="t1">{t}</span><div class="su-cmd"><pre class="code">{cmd}</pre><button type="button" class="btn sm" data-su-copy aria-label="Copy: {t}" onclick={() => copyText(cmd, 'Copied the command')}>Copy</button></div></li>{/each}</ol>
     <p class="su-check" role="status">{#each c.checks as t, i (t)}{#if i}<span aria-hidden="true">·</span>{/if}<span><span class="g g-unknown" aria-hidden="true">?</span>{t}: waiting</span>{/each}</p><div class="actions"><AgentPrompt {spec} /></div></section>

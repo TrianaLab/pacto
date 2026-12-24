@@ -22,7 +22,8 @@
   import PageHeader from '../../PageHeader.svelte';
   import { promptOf } from '../../kit/prompts.ts';
   import { withQ, pathOf } from '../../kit/kit.ts';
-  import { srcModel, srcFound, SRC_DOC, connectCheck, connectRules, sourceDoc, sourceName, connectCode, sourceQueryOf, EP_LABEL, connectHeld, connectOverlap, overlapSaid, freeCluster } from './ops.ts';
+  import { srcModel, srcFound, SRC_DOC, connectCheck, connectRules, sourceDoc, sourceName, connectCode, sourceQueryOf, EP_LABEL, connectHeld } from './ops.ts';
+  import { claimsOf, overlapOf, freeScope, takenIn, overlapSaid, editHref } from '../../data/flows/connect.ts';
   import { listBlocks, planChange, readAllowedHosts, type readSources } from '../../data/flows/reads.ts';
   import { forget } from '../../data/core.ts';
   import { frame } from '../../data/frame.svelte.ts';
@@ -56,10 +57,13 @@
   // the hub and every approved member, from the one joined-clusters selector (data/sources.ts)
   const members = $derived([...new Set([...(CL ? [hubName] : []), ...(joinedClusterNames(CL) ?? [])])]);
   const nss = $derived(['*', ...new Set((src.providers.meta.sources ?? []).flatMap((s) => s.namespaces ?? []))]);
-  const sns = $derived(p.get('sns') || '*');
   // the names of the sources already connected, so a new connection is a new instance (sourceName)
-  let taken = $state<string[]>([]);
-  $effect(() => { if (!p.get('edit')) void listBlocks({ kind: 'source' }).then((l) => (taken = (l.blocks ?? []).map((b) => b.name)), () => {}); });
+  // R9-07 (RC05): the source blocks themselves, read once, for the names they hold and the cluster and namespace each
+  // applier source claims (data/flows/connect.ts, the server's own overlap rule)
+  let blocks = $state<{ name: string; values?: Record<string, unknown> | null }[]>([]);
+  $effect(() => { void listBlocks({ kind: 'source' }).then((l) => (blocks = (l.blocks ?? []) as typeof blocks), () => {}); });
+  const taken = $derived(p.get('edit') ? [] : blocks.map((b) => b.name));
+  const claims = $derived(claimsOf(blocks));
   // R6-27 (RC37): every name a connected source holds, the source blocks and the sources the snapshot reads, so a new
   // connection is proposed under a free name and a typed name that is taken is flagged before Review
   // R8-16 (RC05): and every name Data sources lists (an applier the installation runs, argocd), from the one read (connectHeld)
@@ -68,9 +72,15 @@
   const name = $derived(k ? sourceName(k.id, p, members[0] || '', p.get('edit') ? [] : held) : '');
   const dupe = $derived(!p.get('edit') && held.includes(name));
   // the scope opens on a cluster no applier holds yet (freeCluster), never on a refusal the form picked itself
-  const scl = $derived(p.get('scl') || (k ? freeCluster(k.id, members, sns, H, p.get('edit') ? name : '') : members[0]) || '');
+  // R9-07 (RC05): the scope opens on a cluster and namespace no applier source claims yet (freeScope), never on a refusal
+  // the form picked itself; what the person picks is kept, and a taken choice is marked in the list before it is picked
+  const self = $derived(p.get('edit') ? name : '');
+  const fs = $derived(k ? freeScope(k.id, members, nss, { cluster: p.get('scl') || undefined, ns: p.get('sns') || '*' }, claims, self) : { cluster: members[0] ?? '', ns: '*' });
+  const scl = $derived(p.get('scl') || fs.cluster || '');
+  const sns = $derived(p.get('sns') || (p.get('scl') ? '*' : fs.ns));
+  const nsTaken = $derived(k ? takenIn(k.id, scl, nss, claims, self) : []);
   // R8-16 (RC05): a second applier on a cluster and namespace one already applies is refused beside the scope, before Review
-  const over = $derived(k ? connectOverlap(k.id, scl, sns, H, p.get('edit') ? name : '') : null);
+  const over = $derived(k ? overlapOf(k.id, scl, sns, claims, self) : null);
   // R7-30 (RC05): the allowed hosts, said beside the field before anything is typed
   let allowed = $state<string[] | null>(null);
   $effect(() => { void readAllowedHosts().then((h) => (allowed = h)); });
@@ -99,7 +109,9 @@
     const mine = (rs: { code: string; path?: string; message: string }[], dig = '') => { if (my !== epSeq) return; choiceDigest = dig; epRef = doc?.ep ? rs.find((x) => x.path === at || x.code === 'HostNotAllowed') ?? null : null; };
     planChange(untrack(change)).then((r) => mine(r.refusals ?? [], r.intentDigest ?? ''), (e) => mine([refusalOf(e)]));
   });
-  const values = $derived(k ? sourceDoc(k.id, p, members[0] || '') : {});
+  // the document carries the scope the form shows (the free default included), so the command, the code and the review
+  // name what is on screen
+  const values = $derived.by(() => { if (!k) return {}; const q = new URLSearchParams(p); if (!q.get('scl') && scl) q.set('scl', scl); if (doc?.scope === 'ns' && !q.get('sns')) q.set('sns', sns); return sourceDoc(k.id, q, members[0] || ''); });
   // Edit opens the source block as published: an endpoint or Secret the address does not carry is read from the newest
   // version of the block it names, so Review and publish replans the same document (#600 M15l)
   let filled = '';
@@ -119,6 +131,9 @@
   // the pointer and reset the typed values, so a click on Review right after typing (no Tab) lost the endpoint. The live
   // values (live) stay what the form reads; the address keeps them for a reload or a shared link
   const setF = (t: EventTarget | null) => { const el = t as HTMLInputElement | HTMLSelectElement | null; if (!el?.dataset?.f) return; live = { ...live, [el.dataset.f]: el.value }; history.replaceState(history.state, '', withQ(pathOf(), { ...Object.fromEntries(new URLSearchParams(route.query)), ...live, page: '' })); };
+  // R9-07: a value the page sets for the person (the provider tab's account prefix) is kept like a typed one
+  const setLive = (f: string, v: string) => { live = { ...live, [f]: v }; history.replaceState(history.state, '', withQ(pathOf(), { ...Object.fromEntries(new URLSearchParams(route.query)), ...live, page: '' })); };
+  const onProv = (pv: string) => { if (doc?.ep !== 'account' || pv === 'generic') return; const i = ep.indexOf(':'); setLive('ep', `${pv}:${i < 0 ? ep : ep.slice(i + 1)}`); };
   const key = (e: KeyboardEvent) => { if (e.key === 'Enter') { e.preventDefault(); setF(e.target); } };
   $effect(() => { void step; requestAnimationFrame(() => document.querySelector<HTMLElement>('#app h1')?.focus({ preventScroll: true })); });
 
@@ -175,14 +190,14 @@
     <!-- R6-27 (RC37): the connection is named here, proposed free of every name a connected source holds -->
     <label class="fld"><span>Name <b class="req" aria-hidden="true">*</b></span><input data-f="name" data-field="name" value={name} readonly={!!p.get('edit')} spellcheck="false" autocomplete="off" aria-describedby="src-name-e"><small>How Data sources and the Audit log name this connection.</small><p class="ferr" id="src-name-e" hidden={!v?.of('name')} data-code={v?.of('name') ? codeOf('name') : undefined}>{v?.of('name')}</p></label>
     {#if doc.ep}<label class="fld"><span>{EP_LABEL[doc.ep]} <b class="req" aria-hidden="true">*</b></span><input data-f="ep" value={ep} placeholder={doc.ep === 'ref' ? 'ghcr.io/<org>' : doc.ep === 'account' ? 'aws:<account>' : 'https://…'} spellcheck="false" autocomplete="off" aria-describedby="src-ep-e" aria-invalid={epBad ? 'true' : undefined}><small data-src-allowed>Where Pacto reads it from.{#if doc.ep !== 'account'} Pacto connects only to hosts on this installation's allowed hosts list{#if allowed?.length}: <span class="mono" data-src-hosts>{allowed.join(', ')}</span>{:else if allowed}, which is empty: a person on team platform adds a host in <a href="#/settings?q=allowed%20hosts">Settings</a>{:else}: <a href="#/settings?q=allowed%20hosts">see the list in Settings</a>{/if}.{/if}</small><p class="ferr" id="src-ep-e" hidden={!epBad} data-code={epBad ? codeOf('ep') : undefined}>{#if epBad}{v?.of('ep')}{/if}</p></label>{/if}
-    {#if doc.scope === 'ns'}<fieldset class="fld src-scope"><legend>Scope it applies <b class="req" aria-hidden="true">*</b></legend><label class="fld"><span>Member cluster</span><select data-f="scl">{#each members as c (c)}<option value={c} selected={c === scl}>{c}{c === hubName ? ' (control plane)' : ''}</option>{/each}</select></label><label class="fld"><span>Namespace</span><select data-f="sns">{#each nss as n (n)}<option value={n} selected={n === sns}>{n === '*' ? 'every namespace (*)' : n}</option>{/each}</select></label><small>one applier per cluster and namespace</small><p class="ferr" id="src-scl-e" hidden={!v?.of('scl')} data-code={v?.of('scl') ? codeOf('scl') : undefined}>{v?.of('scl')}</p></fieldset>
+    {#if doc.scope === 'ns'}<fieldset class="fld src-scope"><legend>Scope it applies <b class="req" aria-hidden="true">*</b></legend><label class="fld"><span>Member cluster</span><select data-f="scl">{#each members as c (c)}<option value={c} selected={c === scl}>{c}{c === hubName ? ' (control plane)' : ''}</option>{/each}</select></label><label class="fld"><span>Namespace</span><select data-f="sns">{#each nss as n (n)}<option value={n} selected={n === sns} data-taken={nsTaken.includes(n) ? '1' : undefined}>{n === '*' ? 'every namespace (*)' : n}{nsTaken.includes(n) ? ' (taken)' : ''}</option>{/each}</select></label><small>one applier per cluster and namespace</small><p class="ferr" id="src-scl-e" hidden={!v?.of('scl')} data-code={v?.of('scl') ? codeOf('scl') : undefined}>{v?.of('scl')}{#if over}{' '}<a href={editHref(over)} data-src-edit-over={over.n}>Edit {over.n}</a>{/if}</p></fieldset>
     {:else if doc.scope}<label class="fld"><span>Member cluster <b class="req" aria-hidden="true">*</b></span><select data-f="scl">{#each members as c (c)}<option value={c} selected={c === scl}>{c}{c === hubName ? ' (control plane)' : ''}</option>{/each}</select><small>joined members only{doc.scope === 'member' ? '; Pacto reads workloads, mesh edges and egress there' : ''}. Not listed? <a href="#/sources/add-cluster">Add a cluster</a></small></label>{/if}
     <!-- R4-25: a field says what it is in words, never the raw values key it sets -->
     {#each doc.f as [f, l, ph, , opts, opt] (f)}<label class="fld"><span>{l}{#if !opt} <b class="req" aria-hidden="true">*</b>{/if}</span>{#if opts}<select data-f={f}>{#each opts as o (o)}<option value={o} selected={(p.get(f) || '') === o}>{o}</option>{/each}</select>{:else}<input data-f={f} value={p.get(f) ?? ''} placeholder={ph} spellcheck="false" autocomplete="off">{/if}</label>{/each}
     {#if doc.token === true}<label class="fld"><span>Read as</span><select data-f="auth"><option value="" selected={p.get('auth') !== 'static'}>its own identity (federated, no key)</option><option value="static" selected={p.get('auth') === 'static'}>a read-only token from a Secret reference</option></select></label>{/if}
     {#if doc.token === 'required' || (doc.token && p.get('auth') === 'static')}<label class="fld"><span>Secret reference <b class="req" aria-hidden="true">*</b></span><input data-f="secret" value={p.get('secret') ?? ''} placeholder="secret-name/key" spellcheck="false" autocomplete="off" aria-invalid={v?.of('secret') && (p.get('secret') ?? '').trim() ? 'true' : undefined}><small>Pacto reads the Secret in the cluster; the token never passes through Pacto's UI or an agent</small></label>{/if}
   </div>
-  <p class="more" data-src-path>Review and publish below is the way to connect it here; the command does the same from a terminal.</p><Cli s="pacto block plan source/{name} --values-json '{JSON.stringify(values)}'" mcp="pacto_block_plan" /><SrcSetup kind={k?.id ?? ''} {ep} cluster={CL?.hub.name ?? ''} point="pacto block plan source/{name} --values-json '{JSON.stringify(values)}'" />{@render nav('Review and publish')}
+  <p class="more" data-src-path>Review and publish below is the way to connect it here; the command does the same from a terminal.</p><Cli s="pacto block plan source/{name} --values-json '{JSON.stringify(values)}'" mcp="pacto_block_plan" /><SrcSetup kind={k?.id ?? ''} {ep} onpick={onProv} cluster={CL?.hub.name ?? ''} point="pacto block plan source/{name} --values-json '{JSON.stringify(values)}'" />{@render nav('Review and publish')}
 {:else if k}
   {#if bad}<Refusal r={{ code: bad.code, message: bad.msg }} /><p><a href={wq(pathOf(), { step: 2 })}>Back to the choices</a></p>
   {:else}<ChangeFlow {flow} kind="source" {name} home="#/sources" {sentences} steps={false} what="source {name}" keep={wq(pathOf(), { step: 2 })} notes={[`Pacto starts reading ${k.g}. Read only: Pacto never writes to ${k.t}, and no service changes state until Pacto reads it.`, `Pacto checks ${andList(['the document', 'the allowed hosts', ...(doc?.scope === 'ns' ? ['the other appliers'] : [])])}. Publishing signs the source declaration and addresses it by its digest. No Git commit.`]} done={`${k.t} is connected: Pacto reads it on its next snapshot.`} after={{ text: 'Every connected source is listed in Data sources.', href: '#/sources', act: 'Back to Data sources' }}>{#snippet edit()}{/snippet}</ChangeFlow>{/if}

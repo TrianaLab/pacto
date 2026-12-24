@@ -6,7 +6,7 @@
 import { ui, openDialog, closeDialog, toast } from '../ui.svelte.ts';
 import type { ActionPlan } from './prompts.ts';
 import { holding, cancelHold, HOLD_CANCELLED } from '../../lib/transport.ts';
-import { accessOf, actorOf, session, PLATFORM, type Access } from '../../lib/session.svelte.ts';
+import { accessOf, actorOf, viewOnlyOf, session, PLATFORM, type Access } from '../../lib/session.svelte.ts';
 import { scope } from './scopeState.svelte.ts';
 import { OP_VERB, actOf } from '../data/flows/ops.ts';
 import type { Session, DeliveryCaller } from '../../lib/api.ts';
@@ -88,7 +88,31 @@ export function installActing() {
     // the plan reads before its dialog opens: the button says it is working at once, and a second press waits
     a.setAttribute('aria-busy', 'true'); void openAct(a.dataset.act!).finally(() => a.removeAttribute('aria-busy')); };
   document.addEventListener('click', onclick);
-  return () => document.removeEventListener('click', onclick);
+  // R10 R9-05 (RC02): every data-act control on any page is decided before it is pressed, from the one permission result
+  let queued = false;
+  const o = new MutationObserver(() => { if (queued) return; queued = true; queueMicrotask(() => { queued = false; guardActs(document); }); });
+  o.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-act', 'data-act-owner'] });
+  guardActs(document);
+  return () => { document.removeEventListener('click', onclick); o.disconnect(); };
+}
+
+// guardActs (R10 R9-05, RC02): a data-act control a person may not use is disabled before it is pressed, its reason as its
+// title (actMay: view-only people, agents on a decision); one the person may use again is given back. data-act-owner names
+// the team its plan will name when the page knows it. Acts draws the reason and the ask beside its own buttons; this
+// covers every other data-act control of every lane, so no confirm opens only to refuse.
+// ponytail: a title, not a reason node, on raw data-act buttons (inserting DOM into Svelte blocks breaks them); Acts and
+// Act draw the visible reason and ask
+export function guardActs(root: ParentNode): number {
+  let n = 0;
+  for (const b of root.querySelectorAll<HTMLButtonElement>('button[data-act]')) {
+    const m = actMay(b.dataset.act!, b.dataset.actOwner ?? '');
+    if (!m.allowed) {
+      if (!b.disabled) { b.disabled = true; n++; }
+      b.dataset.actGuard = m.ask || 'denied';
+      b.title = m.why;
+    } else if (b.dataset.actGuard) { b.disabled = false; delete b.dataset.actGuard; b.removeAttribute('title'); }
+  }
+  return n;
 }
 
 // ── may(): the one permission result per person, object and action (unified audit round 3, M2, RC02) ──
@@ -109,7 +133,11 @@ export type May = { allowed: boolean; why: string; who: string; ask: '' | 'draft
 // a verb that a draft can carry: the owning team reviews it and publishes it
 const DRAFTS = new Set<Verb>(['publish', 'edit', 'own', 'declare', 'create', 'grant', 'remove']);
 export function mayOf(s: Session | null, c: DeliveryCaller | null, want: Want, loaded = true): May {
-  if (want === 'local' || !want.owner) return { allowed: true, why: '', who: '', ask: '' };
+  if (want === 'local') return { allowed: true, why: '', who: '', ask: '' };
+  // R10 R9-05 (RC02): an action whose owner Pacto does not read (a draft, a temporary environment, a settings version) is
+  // still asked of who acts: a view-only person is denied it up front, never refused only once the write is sent. Anyone
+  // else is left to the server, which reads the owner.
+  if (!want.owner) return loaded && viewOnlyOf(s, c, loaded) ? { allowed: false, why: `You have view-only access: a person on the owning team can ${want.verb} ${want.what || 'it'}.`, who: '', ask: 'access-request' } : { allowed: true, why: '', who: '', ask: '' };
   const a: Access = accessOf(s, c, want.owner, loaded);
   const what = want.what || 'it';
   if (a.may === 'change') return { allowed: true, why: '', who: a.who, ask: '' };
@@ -129,10 +157,16 @@ export const accessNow = (owner: string): Access => accessOf(session.data, sessi
 export const canEdit = (owner: string, what = 'it'): boolean => may({ owner, verb: 'edit', what }).allowed;
 // wantOf: the action a confirm dialog's id names (approve:<ns>/<name> decides, draft-publish:<id> publishes, op:<verb>:<svc>
 // operates), on the owner its plan names
+// R10 R9-05: a registered action whose plan names no owner is still asked (owner '': view-only people are denied it); only
+// an id no registry names is local
 export function wantOf(id: string, plan: { owner?: string }): Want {
-  const verb: Verb = actOf(id)?.verb ?? 'publish';
-  return plan.owner ? { owner: plan.owner, verb } : 'local';
+  const spec = actOf(id);
+  if (!spec && !plan.owner) return 'local';
+  return { owner: plan.owner ?? '', verb: spec?.verb ?? 'publish' };
 }
+// actMay: the one permission result of a data-act control, before its dialog opens (owner: the team its plan will name,
+// when the page knows it). Acts and the acting guard render from it, so no confirm opens for a person it would refuse.
+export const actMay = (id: string, owner = ''): May => may(wantOf(id, { owner }));
 
 // ── canAct(): the one permission per person, object and operation (unified audit round 6, R6-01, RC02) ──
 // OP_VERB names the verb of every write operation (data/write.ts WRITE) and every Stage operation (data/stageOps.ts DAY2);
