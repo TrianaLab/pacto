@@ -188,6 +188,8 @@ it('R8-16: the cloud steps follow the account the endpoint names and use the rea
   // R9-07: the provider tab names the cloud: picking another writes its prefix into the account, so the block and the
   // commands name the same cloud
   expect(g.querySelector<HTMLButtonElement>('[data-su-prov="gcp"]')!.disabled).toBe(false);
+  // round 10 CI (path-graph): Generic writes no prefix, so with a cloud's account it is disabled, never a press that does nothing
+  expect(g.querySelector<HTMLButtonElement>('[data-su-prov="generic"]')!.disabled).toBe(true);
   expect(g.querySelector('[data-su-why]')!.textContent).toContain('aws:123456789012');
   const cmds = [...g.querySelectorAll('.su-steps pre')].map((x) => x.textContent).join('\n');
   expect(cmds).toContain('--cluster eu-prod');

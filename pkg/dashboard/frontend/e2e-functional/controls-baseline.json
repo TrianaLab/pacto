@@ -11629,7 +11629,7 @@
   },
   "button:Confirm": {
    "kind": "button",
-   "eff": "open+text+ctl+focus",
+   "eff": "open+ctl",
    "opens": {
     "title": "Confirm: add the perf environment",
     "buttons": [
@@ -11701,10 +11701,6 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Show # more": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
   "button:Table view": {
    "kind": "button",
    "eff": "nav+text+ctl"
@@ -11745,23 +11741,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:*: # consumer, unclaimed": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:*: # consumers, unclaimed": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Amazon SQS: # consumer, unclaimed": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:Why?": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Hosted LLM provider: # consumers, unclaimed": {
    "kind": "link",
    "eff": "nav"
   },
@@ -11770,18 +11750,6 @@
    "eff": "nav"
   },
   "link:Open Delivery": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Parcel carrier: # consumer, unclaimed": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Stripe: # consumers, unclaimed": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Twilio: # consumer, unclaimed": {
    "kind": "link",
    "eff": "nav"
   },
@@ -11824,10 +11792,6 @@
   "button:Showing: * (your team) ▾": {
    "kind": "button",
    "eff": "text+ctl+focus"
-  },
-  "link:# of # data sources did not answer, so Pacto may": {
-   "kind": "link",
-   "eff": "nav"
   },
   "button:# of what Pacto can observe matches its contract": {
    "kind": "button",
@@ -11926,10 +11890,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "button:Done today # newest #": {
-   "kind": "button",
-   "eff": "text"
-  },
   "link:Learn moreabout how Pacto sees your platform in ": {
    "kind": "link",
    "eff": "external"
@@ -11961,6 +11921,42 @@
   "button:show the whole fleet": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
+  },
+  "link:# of # data sources did not answer (*, *": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Done today # the newest # listed": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "link:*: # consumers, no owner": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Hosted LLM provider: # consumers, no owner": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Stripe: # consumers, no owner": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:*: # consumer, no owner": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Amazon SQS: # consumer, no owner": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Parcel carrier: # consumer, no owner": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Twilio: # consumer, no owner": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "home-security@1440": {
@@ -14079,10 +14075,6 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Show # more": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
   "button:Table view": {
    "kind": "button",
    "eff": "nav+text+ctl"
@@ -14123,23 +14115,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:*: # consumer, unclaimed": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:*: # consumers, unclaimed": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Amazon SQS: # consumer, unclaimed": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:Why?": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Hosted LLM provider: # consumers, unclaimed": {
    "kind": "link",
    "eff": "nav"
   },
@@ -14148,18 +14124,6 @@
    "eff": "nav"
   },
   "link:Open Delivery": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Parcel carrier: # consumer, unclaimed": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Stripe: # consumers, unclaimed": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Twilio: # consumer, unclaimed": {
    "kind": "link",
    "eff": "nav"
   },
@@ -14202,10 +14166,6 @@
   "button:Showing: * (your team) ▾": {
    "kind": "button",
    "eff": "text+ctl+focus"
-  },
-  "link:# of # data sources did not answer, so Pacto may": {
-   "kind": "link",
-   "eff": "nav"
   },
   "button:# of what Pacto can observe matches its contract": {
    "kind": "button",
@@ -14304,10 +14264,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "button:Done today # newest #": {
-   "kind": "button",
-   "eff": "text"
-  },
   "link:Learn moreabout how Pacto sees your platform in ": {
    "kind": "link",
    "eff": "external"
@@ -14339,6 +14295,42 @@
   "button:show the whole fleet": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
+  },
+  "link:# of # data sources did not answer (*, *": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Done today # the newest # listed": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "link:*: # consumers, no owner": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Hosted LLM provider: # consumers, no owner": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Stripe: # consumers, no owner": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:*: # consumer, no owner": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Amazon SQS: # consumer, no owner": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Parcel carrier: # consumer, no owner": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Twilio: # consumer, no owner": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "metrics-runs@1440": {
@@ -14547,7 +14539,7 @@
   },
   "button:Next page": {
    "kind": "button",
-   "eff": "nav+text+ctl+scroll"
+   "eff": "nav+text+ctl"
   },
   "button:Page #": {
    "kind": "button",
@@ -14623,59 +14615,27 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:*": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "button:Copy */*@sha#f#aedf#e#dc#": {
+  "button:Copy sha#c#ec#f#a#b#cd#dd#dd#f#ae#": {
    "kind": "button",
    "eff": "toast"
   },
-  "button:Copy https://*/*/actions/*": {
+  "button:Copy sha#a#fe#ec#cdab#b#ee#de#e#": {
    "kind": "button",
    "eff": "toast"
   },
-  "button:Copy */*@sha#d#ffc": {
+  "button:Copy sha#bd#ff#c#d#b#f#f#c#f#d#bf#acc#": {
    "kind": "button",
    "eff": "toast"
   },
-  "button:Copy https://*/*/action": {
+  "button:Copy sha#a#b#c#dba#e#ed#c#f#": {
    "kind": "button",
    "eff": "toast"
   },
-  "button:Copy */*@sha#a#e#b": {
+  "button:Copy sha#e#ce#a#dbcd#d#ae#c#a#ac#ab": {
    "kind": "button",
    "eff": "toast"
   },
-  "button:Copy https://*/*/actio": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy */*@sha#be#b#d#d#": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy */*@sha#db#d#e#b#": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy */*@sha#d#f#f#f#f#ce": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy https://*/*/*": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy */*@sha#e#dcde#": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy */*@sha#cf": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy https://*/*/actions/": {
+  "button:Copy sha#f#dd#d#c#f#bcddd#f#a#f#dc#c#e#": {
    "kind": "button",
    "eff": "toast"
   }
@@ -19393,7 +19353,7 @@
    "kind": "button",
    "eff": "open+text+ctl+focus",
    "opens": {
-    "title": "Code: * *",
+    "title": "Code: *",
     "buttons": [
      "Close",
      "Copy",
@@ -19401,7 +19361,7 @@
     ],
     "headings": [
      "Audit log of */*",
-     "Code: * *"
+     "Code: *"
     ]
    }
   },
@@ -21107,7 +21067,7 @@
    "kind": "button",
    "eff": "open+text+ctl+focus",
    "opens": {
-    "title": "Code: installation settings",
+    "title": "Code: Settings",
     "buttons": [
      "*",
      "Close",
@@ -21116,7 +21076,7 @@
      "Download the bundle (Kustomize)"
     ],
     "headings": [
-     "Code: installation settings"
+     "Code: Settings"
     ]
    }
   },
@@ -21250,6 +21210,10 @@
   "button:Reset overrides to default: the * team reviews i": {
    "kind": "button",
    "eff": "text+ctl+focus"
+  },
+  "button:Remove * from default approvers": {
+   "kind": "button",
+   "eff": "text+ctl+scroll"
   }
  },
  "source@1440": {
@@ -24932,14 +24896,14 @@
    "kind": "button",
    "eff": "open+text+ctl+focus",
    "opens": {
-    "title": "Code: data source *",
+    "title": "Code: Connect Argo CD",
     "buttons": [
      "Close",
      "Copy",
      "Download *"
     ],
     "headings": [
-     "Code: data source *"
+     "Code: Connect Argo CD"
     ]
    }
   },
@@ -25050,6 +25014,10 @@
    "eff": "value",
    "editable": true,
    "suggest": 0
+  },
+  "button:{ } Code > button:digest": {
+   "kind": "button",
+   "eff": "tip"
   }
  },
  "x-connect-argocd3@1440": {
@@ -32441,10 +32409,6 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Show # more": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
   "button:Table view": {
    "kind": "button",
    "eff": "nav+text+ctl"
@@ -32485,23 +32449,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:*: # consumer, unclaimed": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:*: # consumers, unclaimed": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Amazon SQS: # consumer, unclaimed": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:Why?": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Hosted LLM provider: # consumers, unclaimed": {
    "kind": "link",
    "eff": "nav"
   },
@@ -32510,18 +32458,6 @@
    "eff": "nav"
   },
   "link:Open Delivery": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Parcel carrier: # consumer, unclaimed": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Stripe: # consumers, unclaimed": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Twilio: # consumer, unclaimed": {
    "kind": "link",
    "eff": "nav"
   },
@@ -32560,10 +32496,6 @@
    "eff": "value",
    "editable": true,
    "suggest": 0
-  },
-  "link:# of # data sources did not answer, so Pacto may": {
-   "kind": "link",
-   "eff": "nav"
   },
   "button:# of what Pacto can observe matches its contract": {
    "kind": "button",
@@ -32662,10 +32594,6 @@
    "kind": "button",
    "eff": "text+ctl+focus"
   },
-  "button:Done today # newest #": {
-   "kind": "button",
-   "eff": "text"
-  },
   "button:⌕Listfine search over # services in * (your team": {
    "kind": "button",
    "eff": "text+ctl+scroll"
@@ -32697,6 +32625,42 @@
   "button:Narrow the page to what runs with no Pacto objec": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
+  },
+  "link:# of # data sources did not answer (*, *": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Done today # the newest # listed": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "link:*: # consumers, no owner": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Hosted LLM provider: # consumers, no owner": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Stripe: # consumers, no owner": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:*: # consumer, no owner": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Amazon SQS: # consumer, no owner": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Parcel carrier: # consumer, no owner": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Twilio: # consumer, no owner": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "x-metrics-cost@1440": {
@@ -37516,11 +37480,11 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:# more cluster found": {
+  "link:Open the producers": {
    "kind": "link",
    "eff": "nav"
   },
-  "link:Open the producers": {
+  "link:# more cluster found; see Clusters": {
    "kind": "link",
    "eff": "nav"
   }
@@ -45424,7 +45388,8 @@
      "billing",
      "checkout",
      "orders",
-     "payments"
+     "payments",
+     "platform"
     ],
     "headings": [
      "Change owner *",
@@ -45634,77 +45599,77 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:Change owner · Only team * changes this *: you > text:Summary": {
+  "button:Change owner · Only team platform changes this * > text:Summary": {
    "kind": "text",
    "eff": "value",
    "editable": true,
    "suggest": 0
   },
-  "button:Change owner · Only team * changes this *: you > text:Team": {
+  "button:Change owner · Only team platform changes this * > text:Team": {
    "kind": "text",
    "eff": "value",
    "editable": true,
    "suggest": 6
   },
-  "button:Change owner · Only team * changes this *: you > text:Directly responsible person (optional)": {
+  "button:Change owner · Only team platform changes this * > text:Directly responsible person (optional)": {
    "kind": "text",
    "eff": "value",
    "editable": true,
    "suggest": 0
   },
-  "button:Change owner · Only team * changes this *: you > select:Contact # kind": {
+  "button:Change owner · Only team platform changes this * > select:Contact # kind": {
    "kind": "select",
    "eff": "value",
    "editable": true
   },
-  "button:Change owner · Only team * changes this *: you > text:Contact # value": {
+  "button:Change owner · Only team platform changes this * > text:Contact # value": {
    "kind": "text",
    "eff": "value",
    "editable": true,
    "suggest": 0
   },
-  "button:Change owner · Only team * changes this *: you > select:Contact # purpose": {
+  "button:Change owner · Only team platform changes this * > select:Contact # purpose": {
    "kind": "select",
    "eff": "value",
    "editable": true
   },
-  "button:Change owner · Only team * changes this *: you > button:billing": {
+  "button:Change owner · Only team platform changes this * > button:billing": {
    "kind": "button",
    "eff": "text"
   },
-  "button:Change owner · Only team * changes this *: you > button:*": {
+  "button:Change owner · Only team platform changes this * > button:*": {
    "kind": "button",
    "eff": "text"
   },
-  "button:Change owner · Only team * changes this *: you > button:checkout": {
+  "button:Change owner · Only team platform changes this * > button:checkout": {
    "kind": "button",
    "eff": "text"
   },
-  "button:Change owner · Only team * changes this *: you > button:Remove contact #": {
+  "button:Change owner · Only team platform changes this * > button:Remove contact #": {
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Change owner · Only team * changes this *: you > button:+ Add a contact route": {
+  "button:Change owner · Only team platform changes this * > button:+ Add a contact route": {
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Change owner · Only team * changes this *: you > button:Nothing to publish": {
+  "button:Change owner · Only team platform changes this * > button:Nothing to publish": {
    "kind": "button",
    "eff": "disabled"
   },
-  "button:Change owner · Only team * changes this *: you > button:Code": {
+  "button:Change owner · Only team platform changes this * > button:Code": {
    "kind": "button",
    "eff": "text"
   },
-  "button:Change owner · Only team * changes this *: you > button:Ask an agent": {
+  "button:Change owner · Only team platform changes this * > button:Ask an agent": {
    "kind": "button",
    "eff": "open+text+ctl+focus"
   },
-  "button:Change owner · Only team * changes this *: you > button:Close": {
+  "button:Change owner · Only team platform changes this * > button:Close": {
    "kind": "button",
    "eff": "text+ctl+focus"
   },
-  "button:Change owner · Only team * changes this *: you": {
+  "button:Change owner · Only team platform changes this *": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
    "opens": {
@@ -45719,7 +45684,8 @@
      "billing",
      "checkout",
      "orders",
-     "payments"
+     "payments",
+     "platform"
     ],
     "headings": [
      "Change owner *",
@@ -46650,7 +46616,7 @@
   },
   "button:What is this?": {
    "kind": "button",
-   "eff": "text+ctl+tip"
+   "eff": "tip"
   },
   "button:{ } Code > button:Copy": {
    "kind": "button",
@@ -46666,16 +46632,16 @@
   },
   "button:{ } Code": {
    "kind": "button",
-   "eff": "open+text+focus",
+   "eff": "open+text+ctl+focus",
    "opens": {
-    "title": "Code: Build a service",
+    "title": "Code: New service",
     "buttons": [
      "Close",
      "Copy",
      "Download *"
     ],
     "headings": [
-     "Code: Build a service"
+     "Code: New service"
     ]
    }
   },
