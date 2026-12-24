@@ -24,3 +24,14 @@ export const availStyle = (state: string): 'solid' | 'dash' => (state === 'avail
 // compared by idKey and shown by idSaid (the form Settings › Agents lists), never two spellings on two screens
 export const idKey = (id: string) => id.trim().replace(/^agent:/, '').toLowerCase();
 export const idSaid = (id: string) => id.trim().replace(/^agent:/, '');
+// a readiness that blocks the publish (ChangeFlow's stop): the one reading of a plan's blocked state
+export const isBlocked = (r: { state: string }) => r.state === 'blocked';
+// an agent access mode: one that drafts and proposes changes, or one that only reads
+export const agentProposes = (d: { mode?: string }) => d.mode === 'propose';
+export const agentReadsOnly = (d: { mode?: string }) => d.mode === 'read';
+// a registry Pacto read whole
+export const registryRead = (r: { state?: string }) => r.state === 'read';
+// the tone of something Pacto read or could not read
+export const readTone = (read?: boolean | null) => (read ? 'ok' : 'unknown');
+// a golden path's signature: its own when Pacto read one, else its newest event's
+export const gpSignature = (t: { signature?: { status?: string } | null } | null | undefined, newest?: { verdict?: string; dangling?: boolean } | null) => (t?.signature?.status && t.signature.status !== 'unknown' ? t.signature.status : eventSignature(newest));

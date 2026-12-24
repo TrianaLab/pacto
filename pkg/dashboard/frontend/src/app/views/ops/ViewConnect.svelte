@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { joinedClusterNames } from '../../data/sources.ts';
   import { proposalOf } from '../../kit/propose.ts';
   import { PLATFORM, actor } from '../../../lib/session.svelte.ts';
   import { refusalOf } from '../../data/errors.ts';
@@ -51,7 +52,8 @@
   const ep = $derived(p.get('ep') ?? '');
   const CL = $derived(src.clusters);
   const hubName = $derived(CL?.hub.name || 'hub');
-  const members = $derived([...(CL ? [hubName] : []), ...(CL?.clusters ?? []).filter((c) => c.state === 'approved').map((c) => c.name || c.uid)]);
+  // the hub and every approved member, from the one joined-clusters selector (data/sources.ts)
+  const members = $derived([...new Set([...(CL ? [hubName] : []), ...(joinedClusterNames(CL) ?? [])])]);
   const nss = $derived(['*', ...new Set((src.providers.meta.sources ?? []).flatMap((s) => s.namespaces ?? []))]);
   const scl = $derived(p.get('scl') || members[0] || '');
   const sns = $derived(p.get('sns') || '*');

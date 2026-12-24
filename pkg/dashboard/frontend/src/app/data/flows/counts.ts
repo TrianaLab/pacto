@@ -38,3 +38,12 @@ export function settingMatches<I, F>(shown: readonly I[], rest: readonly { field
   return shown.filter(hit).length + (find.trim() ? rest.reduce((n, g) => n + g.fields.map(item).filter(hit).length, 0) : 0);
 }
 export const pendingIn = (pending: readonly (readonly [string, ...unknown[]])[], keys: readonly { key: string }[]) => pending.filter(([k]) => keys.some((it) => it.key === k)).length;
+// checksSaid: a wizard's Checks line, counted from the one list of checks and the ones that wait (R9 M-F1): 'N of M pass;
+// K checks wait for your choices', or what is left to fix
+export const fixSaid = (errs: readonly unknown[]) => `${listOf(errs).total === 1 ? '1 thing' : `${listOf(errs).total} things`} to fix`;
+export function checksSaid(checks: readonly unknown[], waiting: number): string {
+  const all = listOf(checks).total;
+  return `${all - waiting} of ${all} pass${waiting ? `; ${waiting === 1 ? '1 check waits' : `${waiting} checks wait`} for your choices` : ''}`;
+}
+// pendingIn2: how many changes wait across two lists of them, counted once (the Offerings page's waiting line)
+export const pendingIn2 = (a: readonly unknown[], b: readonly unknown[]) => listOf(a).total + listOf(b).total;

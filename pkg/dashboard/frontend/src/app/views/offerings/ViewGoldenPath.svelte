@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { gpSignature } from '../../data/flows/states.ts';
+  import { EMPTY_LINE } from '../../data/flows/words.ts';
   import { FOUND_VERB } from '../../data/flows/found.ts';
   import { eventSignature } from '../../data/flows/states.ts';
   import { listOf } from '../../data/flows/counts.ts';
@@ -51,7 +53,7 @@
   // one answer for its signature (flow audit B4): the template's own status, else the newest Audit log record of it, which
   // the History tab draws (a page once said "signature Unknown" above a log that showed it signed)
   const newest = $derived(gp?.audit?.events?.[0]);
-  const sig = $derived(sigOf(t?.signature?.status && t.signature.status !== 'unknown' ? t.signature.status : eventSignature(newest)));
+  const sig = $derived(sigOf(gpSignature(t, newest)));
   const owner = $derived(gp?.d.service.ownership?.owner ?? '');
   const mayEdit = $derived(mayChange(owner || PLATFORM));
   const kids = $derived(t?.createdServices?.items ?? []);
@@ -92,7 +94,7 @@
   {/snippet}
   <ModelRail label="How a developer uses {name}" acts={cmd ? use : null} drawing={fig} />
   {@render edit?.bundled?.(gp.d.entity.key)}
-  <div class="folds"><Fold title="Every service it created">{#snippet summary()}{plural(nKids, 'service')}, one square each{/snippet}{#if kids.length}<Waffle list={kids.map((v) => ({ name: v.label, state: complianceTone(v.status), items: 1 }))} page={pageParam('wpage')} />{:else}<p class="more">No service was created from it yet that you can see.</p>{/if}</Fold></div>
+  <div class="folds"><Fold title="Every service it created">{#snippet summary()}{plural(nKids, 'service')}, one square each{/snippet}{#if kids.length}<Waffle list={kids.map((v) => ({ name: v.label, state: complianceTone(v.status), items: 1 }))} page={pageParam('wpage')} />{:else}<p class="more">{EMPTY_LINE.created}</p>{/if}</Fold></div>
   <AuditSection page={gp.audit} objs={[name]} ref="golden-path/{name}" />
   <KdHist kind="golden-path" id={name} source={t.instantiate?.ref.split('@')[0]} />
 {/if}

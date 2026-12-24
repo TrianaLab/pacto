@@ -23,6 +23,8 @@ export function vState(it: AffectedItem): VState {
 
 // the groups the revisions list: Runs in production, Runs in <environment>, Not running, Not affected (VEX), then Unknown
 // by why; an Unknown group shows its first 3 and says how many it holds (shown of total)
+// exceptable: the revisions an exception may cover: affected, neither VEX not affected nor still under investigation
+export const exceptable = (items: readonly AffectedItem[]) => items.filter((it) => !vState(it).vex && it.status !== 'underInvestigation');
 export type VGroup = { label: string; items: AffectedItem[]; total: number; said: string };
 function groupsOf(S: AffectedItem[], unk: AffectedItem[]): VGroup[] {
   const m = new Map<string, { items: AffectedItem[]; total: number }>();

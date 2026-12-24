@@ -11,7 +11,8 @@
   const keyTitle = (t: string) => { const w = words(t); return w.charAt(0).toUpperCase() + w.slice(1); };
   import Term from '../../kit/Term.svelte';
   import { PLATFORM } from '../../../lib/session.svelte.ts';
-  import { mayChange, decision } from '../../data/flows/perm.ts';
+  import { mayChange, decision, drafts as asDraft, denied } from '../../data/flows/perm.ts';
+  import { EMPTY_LINE } from '../../data/flows/words.ts';
   import { W } from '../../kit/words.ts';
   import Fold from '../../kit/Fold.svelte';
   // viewSettings() with its setRow(), setHist(), exportSection(), agentSection(), breakGlass() and
@@ -70,11 +71,11 @@
   // R4-04 (RC02): the one decision for the settings: team platform publishes them; a person on another team edits them and
   // sends the change to team platform as a draft they review (never only a mailto); a view-only person reads them
   const dec = $derived(decision(PLATFORM));
-  const proposing = $derived(dec.mode === 'draft' && q.get('view') !== 'reader');
+  const proposing = $derived(asDraft(dec) && q.get('view') !== 'reader');
   const viewer = $derived(q.get('view') === 'reader' || !D.write || !mayChange(PLATFORM));
   // the settings form: a person whose change goes to team platform as a draft edits it too (setViewer); the agents keep
   // their own grant decision (grant, below)
-  const setViewer = $derived(q.get('view') === 'reader' || dec.mode === 'denied' || (!proposing && viewer));
+  const setViewer = $derived(q.get('view') === 'reader' || denied(dec) || (!proposing && viewer));
   const host = $derived(setValuesOf(inst));
   const rest = $derived(restOf(D.schema));
   const restN = $derived(restCount(rest));
@@ -227,7 +228,7 @@
     <details class="fold set-g" data-sg="all" open={anyRest || restOpen} hidden={!!find.trim() && !anyRest} ontoggle={(e) => (restOpen = e.currentTarget.open)}><summary><b>Every chart value</b><span class="more">the rest of values.schema.json · {plural(restN, 'setting')}</span></summary><div class="fold-b">{#if anyRest || restOpen}{#each rest as g (g.key)}{@const its = g.fields.map(item).filter(hit)}{#if its.length}<h2 class="h4">{keyTitle(g.title)}</h2>{#each its as it (it.key)}{@render row(it)}{/each}{/if}{/each}{/if}</div></details>
   {/if}
   {#if !D.schema}<p class="more">Pacto could not read the settings kind's schema, so which keys this installation carries beyond these groups is unknown.</p>{/if}
-{#if tab === 'safety' && !find.trim()}<section class="sec" id="set-risks" aria-labelledby="sr-h"><h2 class="h4" id="sr-h">Accepted risks <span class="more">{risks ? plural(listOf(risks).total, 'exception') : 'unknown'}</span></h2>{#if risks === null}<p class="more">Pacto could not read the exceptions in force, so which vulnerabilities are accepted is unknown.</p>{:else if risks.length}<ul class="rows" aria-label="Accepted risks">{#each risks as x (x.service + x.id)}<li><a class="t1" href={detailHref('svc', x.service)}>{x.service}{x.version ? ' ' + x.version : ''}</a><span class="r">{x.id}</span><span class="s">accepted by {identity(x.signer)} until {x.expires.slice(0, 10)}{x.reason ? ` · ${x.reason}` : ''}</span></li>{/each}</ul>{:else}<p class="more">No vulnerability is accepted as a risk on a running revision.</p>{/if}<p class="more">A risk is accepted from the vulnerability's Why? on Home (Fix > Accept the risk) and expires on its own.</p></section>
+{#if tab === 'safety' && !find.trim()}<section class="sec" id="set-risks" aria-labelledby="sr-h"><h2 class="h4" id="sr-h">Accepted risks <span class="more">{risks ? plural(listOf(risks).total, 'exception') : 'unknown'}</span></h2>{#if risks === null}<p class="more">Pacto could not read the exceptions in force, so which vulnerabilities are accepted is unknown.</p>{:else if risks.length}<ul class="rows" aria-label="Accepted risks">{#each risks as x (x.service + x.id)}<li><a class="t1" href={detailHref('svc', x.service)}>{x.service}{x.version ? ' ' + x.version : ''}</a><span class="r">{x.id}</span><span class="s">accepted by {identity(x.signer)} until {x.expires.slice(0, 10)}{x.reason ? ` · ${x.reason}` : ''}</span></li>{/each}</ul>{:else}<p class="more">{EMPTY_LINE.risks}</p>{/if}<p class="more">A risk is accepted from the vulnerability's Why? on Home (Fix > Accept the risk) and expires on its own.</p></section>
 <p class="more" id="breakglass">Emergency access is requested on a Stage (More > Emergency access): a person approves it, it ends on its own and every step lands in the Audit log. The rule above only turns it on or off.</p>{/if}
 {#if tab === 'advanced'}
 <p class="more" id="set-seed">The first-install seed for Path to production is the platform map Pacto starts with: <a href="#/build/path">edit it in Build</a>.</p>

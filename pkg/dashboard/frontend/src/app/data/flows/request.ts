@@ -19,3 +19,9 @@ export async function requestState(svc: string, offering: string): Promise<Reque
   const [st, me] = await Promise.all([requestStatus(offering, svc).catch(() => null), loadIso(svc).catch(() => null)]);
   return requestWord(requestAt(false, true, st, !!me?.undelivered), st);
 }
+
+// the provisioning rows a request result draws: each environment and external reference once per phase, [null] while
+// Pacto reads none; failedOf: the first one that failed (M-F1: read here, never inferred in the view)
+type Prov = RequestStatus['provisioning'][number];
+export const provRows = (st: RequestStatus | null | undefined): (Prov | null)[] => (st?.provisioning.length ? st.provisioning.filter((p, i, all) => all.findIndex((q) => q.environment === p.environment && (q.externalRef ?? '') === (p.externalRef ?? '') && q.phase === p.phase) === i) : [null]);
+export const failedOf = (st: RequestStatus | null | undefined) => st?.provisioning.find((p) => p.phase === 'Failed');
