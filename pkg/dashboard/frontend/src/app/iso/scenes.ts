@@ -9,9 +9,11 @@ import type { FocusSpec, FocusNode } from '../kit/Focus.svelte';
 import type { ServiceModel, RingNode } from '../data/api/entity.ts';
 import { byEnvOrder, gateRecordOf, type Gate } from '../data/builder/reads.ts';
 import { breaks } from '../data/builder/states.ts';
-import { stageState, stageWaits, stageWaitsOn, knownTone } from '../data/status.ts';
+import { stageState, stageWaits, stageWaitsOn, knownTone, claimPhaseTone } from '../data/status.ts';
 import { checkCount, changeGates, gatesTone, gatesSaid, type Check, type CheckCount } from '../data/verdict.ts';
 import { rowHoldSaid, type RowHold } from '../data/ax/gates.ts';
+// R10-36: a hint names the gesture the reader has: Tap on a touch screen (a coarse pointer, no hover), else Hover
+export const pointWord = () => (typeof matchMedia === 'function' && matchMedia('(hover: none)').matches ? 'Tap' : 'Hover');
 
 const enc = encodeURIComponent;
 
@@ -220,9 +222,8 @@ export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; 
   const yBus1 = me.y! - PAD - 1.4;
   const offNames = [...new Set(m.claims.map((c) => c.offering))];
   if (offNames.length) {
-    const PH: Record<string, St> = { ready: 'ok', provisioning: 'attention', requested: 'attention', deleting: 'attention', failed: 'breaking' };
     // the offerings and providers rows: a conduit enters each model through the platform's front face, so the name runs past the last
-    const offs = offNames.map((o) => { const c = m.claims.find((x) => x.offering === o)!; return add({ kind: kindOfOffering(o), name: o, state: PH[c.phase] ?? 'unknown', sub: `offering · claim ${c.phase}`, href: detailHref('off', o), kl: 'offering' }); });
+    const offs = offNames.map((o) => { const c = m.claims.find((x) => x.offering === o)!; return add({ kind: kindOfOffering(o), name: o, state: toneSt(claimPhaseTone(c.phase)[0]), sub: `offering · claim ${c.phase}`, href: detailHref('off', o), kl: 'offering' }); });
     const po = pack(offs, C1, 0, offs.length); po.y = yBus1 - 1.4 - po.d; offs.forEach((n) => (n.y = po.y + PAD)); plats.push({ ...po, w: po.w - PAD + 0.5 + nameUnits('Offerings it consumes'), label: 'Offerings it consumes' });
     offs.forEach((n) => edges.push({ path: [[me.x!, me.y!], [me.x!, yBus1], [n.x!, yBus1], [n.x!, n.y!]], cls: 'consumes', label: 'consumes', ids: `${me.id} ${n.id}` }));
     const pn = [...new Set(m.claims.map((c) => c.provider).filter(Boolean))];
@@ -362,5 +363,5 @@ export function focusScene(sp: FocusSpec, centerKind?: string | null): Scene {
   R.forEach((n, i) => { const b = rn[i]; const lane = xR - GAP / 2; edges.push({ path: [[c.x!, c.y!], [lane, c.y!], [lane, b.y!], [b.x!, b.y!]], cls: ecls(n) || (/^offering/.test(b.kind) ? 'consumes' : 'calls'), label: i && !ecls(n) ? '' : (n.edge?.label || '').slice(0, 26), ids: `${c.id} ${b.id}` }); });
   both.forEach((n) => { const i = L.findIndex((x) => key(x) === key(n)); const a = ln[i]; if (!a) return; const lane = xL + wL + GAP / 2 + 0.4; edges.push({ path: [[c.x!, c.y! + 0.4], [lane, c.y! + 0.4], [lane, a.y! + 0.4], [a.x!, a.y! + 0.4]], cls: ecls(n) || 'calls', label: '', ids: `${c.id} ${a.id}` }); });
   const said = marksSaid({ nodes, edges });
-  return { nodes, plats, edges, more, label: `${sp.center.label} in context, drawn in isometric`, note: `${centerSaid(sp.center.label, L.length ? sp.lt || 'what points at it' : '', R.length ? sp.rt || 'what it points at' : '')}${plateSaid(sp.lt, L)}${plateSaid(sp.rt, R)}${said}${Object.keys(more).length ? ' Select a +N more box to list the rest.' : ''} Hover a box for details, select it to open it.` };
+  return { nodes, plats, edges, more, label: `${sp.center.label} in context, drawn in isometric`, note: `${centerSaid(sp.center.label, L.length ? sp.lt || 'what points at it' : '', R.length ? sp.rt || 'what it points at' : '')}${plateSaid(sp.lt, L)}${plateSaid(sp.rt, R)}${said}${Object.keys(more).length ? ' Select a +N more box to list the rest.' : ''} ${pointWord()} a box for details, select it to open it.` };
 }

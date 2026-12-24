@@ -19,6 +19,7 @@ import type { ServiceNames } from './api/entity.ts';
 import type { PlatformMap } from './api/arrives.ts';
 // the shell lane's page facts (data/shell/facts.ts), one registry with the fleet's
 import { SHELL_FACTS } from './shell/facts.ts';
+import { BUILDER_FACTS } from './builder/facts.ts';
 
 export type FactScope = 'person' | 'view' | 'fleet' | 'object';
 export type FactDef = { unit: string; many?: string; scope: FactScope; order?: number; what: string; read: string; parts?: readonly string[] };
@@ -99,6 +100,8 @@ export const REGISTRY = {
   // ── the CLI and MCP fleet summary (pacto fleet, pacto_fleet_status) ──
   'fleet.status': { unit: 'service', scope: 'fleet', read: 'fleet/status', what: 'the fleet summary counts the CLI, MCP and Home read from fleet.Query.Status' },
   ...SHELL_FACTS,
+  // ── the builder's, Build's and the pending drafts strip's (lane builder, data/builder/facts.ts) ──
+  ...BUILDER_FACTS,
 } as const satisfies Record<string, FactDef>;
 export type FactKey = keyof typeof REGISTRY;
 export const factDef = (k: FactKey): FactDef => REGISTRY[k] as FactDef;

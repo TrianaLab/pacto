@@ -1,5 +1,6 @@
 <script lang="ts">
   import { possessive } from '../../kit/words.ts';
+  import { figAttrs } from '../../data/figures.ts';
   import { send } from '../../data/write.ts';
   import LearnMore from '../../kit/LearnMore.svelte';
   import { LEVELS } from '../../kit/docs.ts';
@@ -19,7 +20,7 @@
   import { actor, session } from '../../../lib/session.svelte.ts';
   import { mayPublish, isViewOnly, PLATFORM } from '../../data/builder/perm.ts';
   import { publishedRefs, stepPublished, stepFailed, boxTone, phaseDone, runArrived, backupKept, previewReady, resMark } from '../../data/builder/states.ts';
-  import { counted, fleetServices } from '../../data/facts.registry.ts';
+  import { counted, fleetServices, fact } from '../../data/facts.registry.ts';
   import { readPending } from '../../data/builder/drafts.ts';
   import { waitingOfferings } from '../../data/builder/catalog.ts';
   import { VIEW_ONLY_WHY } from '../../data/changeFlow.ts';
@@ -66,10 +67,11 @@
   import { GP_IS, builderHref, builderOrigin, type BuilderOrigin } from './arrives.ts';
   import { doorSaid, doorTitle } from '../../kit/doors.ts';
   import { removeDraft } from '../../data/facts.ts';
+  import { watch as watchDrafts } from '../../data/draftStore.ts';
   import { toastAct } from '../../kit/acting.ts';
   import { proposedSaid } from '../../kit/propose.ts';
   import { addKindOf, addSays, addHintOf, dupKindWarn } from './addItem.ts';
-  import { expandDeclare, routeCfg, uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, dependsOnly, connect, changesOf, loadCanvas, newDrafts, waitingDraft, saveCanvas, templateFiles, gpPolicies, placedIn, plannedCode, sharedGwLine, backupLine, secretName, seqOf, draftMoved, rebase, sameJson, paletteOf, nameRank, svcGroupOrder, markPublished, codeOf, loadPos, savePos, scopeLayout, freeCell, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, blockedOf, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, withAttached, versionOf, upgradeSaid, upgradeTarget, templateName, serviceSchema, pickMatch, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, looseOf, titled, kindSaid, dnsWords, attachName, boxRunWords, otherSvcNote, attachDefaults, gatewayNote, routeApartCheck, connectWarn, routeWords, addressesOf, tunable, domainCheck, type GwFacts, type Where, issuerHint, defaultIssuer, blockCodeOf, prereqBlocks, standingPick, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
+  import { expandDeclare, routeCfg, uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, dependsOnly, connect, changesOf, loadCanvas, newDrafts, draftFrom, waitingDraft, saveCanvas, templateFiles, gpPolicies, placedIn, plannedCode, sharedGwLine, backupLine, secretName, seqOf, draftMoved, rebase, sameJson, paletteOf, nameRank, svcGroupOrder, markPublished, codeOf, loadPos, savePos, scopeLayout, freeCell, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, blockedOf, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, withAttached, versionOf, upgradeSaid, upgradeTarget, templateName, serviceSchema, pickMatch, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, looseOf, titled, kindSaid, dnsWords, attachName, boxRunWords, otherSvcNote, attachDefaults, gatewayNote, routeApartCheck, connectWarn, routeWords, addressesOf, tunable, domainCheck, type GwFacts, type Where, issuerHint, defaultIssuer, blockCodeOf, prereqBlocks, standingPick, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
   import { guardLeave, pathOf, adoptHref, type Route } from '../../router.ts';
 
   // svc: the service it edits ('' at Build > Build a service until one is picked or started); embedded: drawn inside the
@@ -193,7 +195,17 @@
   let edits = $state(0);
   // the unfinished new services offered to continue, read again after every edit (an Undo removes one) and on every
   // drawing, never a list left from an earlier moment of the page
-  const resumable = $derived.by(() => { void edits; void c; return newDrafts(session.data?.user ?? '', names); });
+  // R10-07 (RC46): read again on every change of the one draft store, so a Discard from any list takes the row away at once
+  let dgen = $state(0);
+  $effect(() => watchDrafts(() => dgen++));
+  const resumable = $derived.by(() => { void edits; void c; void dgen; return newDrafts(session.data?.user ?? '', names); });
+  // R10-07 (RC46): the unfinished new service this golden path already started, offered back (Continue or Discard) by every
+  // door that would start a second draft from the same source (?gp=, the start list, Build's golden path cards)
+  const gpHad = $derived.by(() => { void edits; void dgen; return gpOffer ? draftFrom(`gp:${gpOffer}`, session.data?.user ?? '', names) : ''; });
+  // discardNew: an unfinished new service thrown away from the picker through the one removal (10 s Undo)
+  const discardNew = (d: string) => { const id = loadCanvas(env, d, session.data?.user ?? '').id ?? ''; removeDraft('canvas', id, d); };
+  // Discard it and start again: the draft this golden path started goes through the one removal, then the start runs anew
+  function restartGp() { const g = cat?.golden.find((x) => x.n === gpOffer), id = loadCanvas(env, gpHad, session.data?.user ?? '').id ?? ''; removeDraft('canvas', id, gpHad); if (g) void startFrom(g, true); }
   // the service's draft, opened once per service: an environment read late (or picked) only changes what the drawing
   // shows, never which draft it is (cold test 5 B1)
   // its undo steps come back with it (cold test 6, C4)
@@ -428,7 +440,7 @@
   const deliverNote = $derived(!model && observedIn.length ? `${scope} already runs in ${andList(observedIn)}: publishing describes it, and nothing there restarts.` : !model && adopting ? `${scope} already runs as ${adopting}: publishing describes it, and nothing restarts.` : deliverWords(model || c.nodes.some(isNewN) ? runsIn : null));
   const sentences = $derived(items.map((x) => ({ text: x.text })));
   // R7-02 (RC12): the one figure of this change, which the bar, the heading, the leave guard and Review all say
-  const nChanges = $derived(counted(sentences, 'change', scope).total);
+  const nChanges = $derived(fact('builder.changes', sentences).total);
   // R7-18 (RC25): the picker shows one environment, but a change reaches every environment the service runs in: the header
   // says so, never "Showing test" alone while the change goes to test and prod
   const reachWords = $derived(nChanges && runsIn.length > 1 ? `The drawing shows ${env}; your change reaches ${andList(runsIn)}.` : '');
@@ -557,6 +569,9 @@
   // a tab started stays in its URL, so a reload or a shared link opens that one)
   const put = (k: string, v: string) => { const h = location.hash, i = h.indexOf('?'), u = new URLSearchParams(i < 0 ? '' : h.slice(i + 1)); u.set(k, v); history.replaceState(history.state, '', (i < 0 ? h : h.slice(0, i)) + '?' + u); addrEdit = { of: srcQ, q: new URLSearchParams(u) }; };
   const drop = (k: string) => { const h = location.hash, i = h.indexOf('?'); if (i < 0) return; const u = new URLSearchParams(h.slice(i + 1)); if (!u.has(k)) return; u.delete(k); history.replaceState(history.state, '', h.slice(0, i) + (u.size ? '?' + u : '')); addrEdit = { of: srcQ, q: new URLSearchParams(u) }; };
+  // R10-08 (RC25): a new service started here is named in the address (draft=<name>), so a reload, back or a shared tab
+  // reopens that draft under the door's title (a declare door's legacy-billing with its 6 changes), never a blank start
+  $effect(() => { const s = scope, d = qp.get('draft') ?? ''; if (embedded) return; untrack(() => { const fresh = !!s && c.scope === s && c.nodes.some((n) => isNewN(n) && n.name === s); if (fresh && d !== s) put('draft', s); else if (!s && d) { if (newDrafts(session.data?.user ?? '').includes(d)) scope = d; else drop('draft'); } }); });
   // B5: the builder a door opens with something to do puts the focus where to act
   // (the builder is the whole page on both doors, so nothing scrolls: cold test 3 C1)
   const reveal = (el?: () => HTMLElement | undefined) => requestAnimationFrame(() => el?.()?.focus());
@@ -604,7 +619,7 @@
     // until then (V14: a reload starts the same golden path again, and the header names it)
     // R8-06 (RC46): a start never hides an unfinished new service: with one in this browser, the picker offers it back
     // (Continue) beside the golden path's start, and nothing starts until the person picks
-    untrack(() => { once.add('gp:' + g); const gp = cat!.golden.find((x) => x.n === g); if (gp && resumable.length) { gpOffer = gp.n; return; } if (gp) void startFrom(gp).then(() => { c.untouched = true; keep(); }); else { drop('gp'); say(`No golden path is called ${g}.`); } });
+    untrack(() => { once.add('gp:' + g); const gp = cat!.golden.find((x) => x.n === g); if (gp && (resumable[0] || draftFrom(`gp:${gp.n}`, session.data?.user ?? '', names))) { gpOffer = gp.n; return; } if (gp) void startFrom(gp).then(() => { c.untouched = true; keep(); }); else { drop('gp'); say(`No golden path is called ${g}.`); } });
   });
   // the service is named after the found one, its workload what Pacto read for it (D3)
   // RC09 (audit r3 W17, B2): every declare door (a found service's name, or a workload's namespace/kind/name with its
@@ -623,7 +638,7 @@
   // workload start while the seed is read (the found workload's door opened a blank new service)
   $effect(() => {
     const a = qp.get('adopt'); if (!a || me || scope || !read || !cat || once.has('adopt:' + a)) return;
-    untrack(() => { once.add('adopt:' + a); once.add('declare'); drop('adopt'); drop('name'); void declareSeed(a, qp.get('name') ?? '').then(startDeclare); });
+    untrack(() => { once.add('adopt:' + a); once.add('declare'); drop('adopt'); drop('name'); void declareSeed(a, qp.get('name') ?? '').then(reuseOrDeclare); });
   });
 
   // ── panels: the palette and the details collapse; the canvas takes the page's height below its header ──
@@ -961,13 +976,19 @@
   let gpBusy = $state('');
   // the golden path a door asked to start while an unfinished new service waits (R8-06): offered back first
   let gpOffer = $state('');
-  async function startFrom(g: { n: string; key: string }) {
+  // force: the person discarded the draft this golden path started and starts again; otherwise that draft is offered back
+  async function startFrom(g: { n: string; key: string }, force = false) {
+    const me0 = session.data?.user ?? '';
+    if (!force && draftFrom(`gp:${g.n}`, me0, names)) { gpOffer = g.n; say(`Your new service ${draftFrom(`gp:${g.n}`, me0, names)} from the golden path ${g.n} is still a draft: continue it, or discard it and start again.`); return; }
     gpBusy = g.n;
     const x = await gpExpansion(g.n).finally(() => { gpBusy = ''; });
     if ('why' in x) { say(`${g.n} cannot start a service yet: ${x.why}.`); msgAct = { key: 'gp-page', label: `Open ${g.n}`, run: () => { location.hash = `#/golden-paths/${encodeURIComponent(g.n)}`; } }; return; }
-    const n = addService({ k: 'golden-path', ref: x.ref, gp: g.n, doc: x.doc }, templateName(c, g.n, actor().teams[0] ?? ''), g.n.includes('gateway'));
+    const n = addService({ k: 'golden-path', ref: x.ref, gp: g.n, doc: x.doc }, templateName(c, g.n, actor().teams[0] ?? '', [...newDrafts(me0), ...names]), g.n.includes('gateway'));
     // R5-02: the policies the golden path promises are drawn with the service, from the contract the start read
     if (gpPolicies(c, n.id, g.n, x.doc).length) keep();
+    // R10-22 (RC67): the slots the golden path leaves open are asked at start, from its own read: the Add list opens
+    // searched for the first, and the line names every one
+    if (x.open.length) { const first = x.open[0]; say(`${g.n} leaves ${andList(x.open)} open: choose ${x.open.length === 1 ? 'it' : 'each'} for ${n.name} from the Add list.`); msgAct = { key: 'gp-open', label: `Choose ${first}`, run: () => { pq = first; palOpen = true; void tick().then(() => pqEl?.focus()); } }; }
     // its interfaces are the golden path's, so a gateway can route it before it is published
     void portsOf(g.n).then((ps) => { const x = node(c, n.id), routable = (ps ?? []).filter((p) => p.port > 0); if (x && routable.length && !x.ports?.length) { x.ports = routable; keep(); } });
     void boxesOf(g.n).then((cfgs) => {
@@ -998,6 +1019,13 @@
   // R7-13: the upgrade's target stands in the bar for as long as the door names it: a package bump is made in the service's
   // code and the next version CI publishes carries it, so the builder never answers it with a bare "Nothing to publish"
   const upTarget = $derived(((u) => (u && scope ? upgradeTarget(scope, u.split('@')[0], u.split('@')[1], qp.get('cve')) : ''))(qp.get('upgrade') ?? ''));
+  // R10-07/R10-08 (RC46, RC25): a declare door for a workload this person already started to describe reopens that draft
+  // (the one keyed draft, object and source), never a second copy
+  function reuseOrDeclare(seed: DeclareSeed) {
+    const had = seed.workload ? draftFrom(`workload:${seed.workload}`, session.data?.user ?? '', names) : '';
+    if (had) { scope = had; say(`Your draft describing ${seed.workload} as ${had} is open again. Discard it under Your changes to start over.`); return; }
+    startDeclare(seed);
+  }
   function startDeclare(seed: DeclareSeed) {
     if (me || !can) return;
     let n: CNode | undefined;
@@ -1012,9 +1040,9 @@
   function onDrop(e: DragEvent, onto: string, g: [number, number]) {
     const key = e.dataTransfer?.getData('text/x-pacto-palette') ?? ''; dragOff = '';
     const it = palette.find((p) => p.key === key); if (!it) return;
-    const n0 = c.nodes.length;
+    const at0 = c.nodes.length;
     // a block dropped on the open ground stands where it was dropped
-    const at = () => { const n = c.nodes[n0]; if (n && !onto) moveTo(n.id, g[0], g[1], true); };
+    const at = () => { const n = c.nodes[at0]; if (n && !onto) moveTo(n.id, g[0], g[1], true); };
     if (it.offering && onto) {
       const tn = node(c, onto);
       // an offering dropped on a service is placed and claimed by the service this builder edits in one move (place
@@ -1376,8 +1404,8 @@
   // Back up this database: the backup offering placed on it with its schedule and a storage location filled in
   function addBackup(n: CNode) {
     const it = palette.find((p) => p.offering === backupKind(n)); if (!it) return;
-    const before = c.nodes.length; place(it, n.id);
-    const b = c.nodes[before]; if (!b) return;
+    const idx = c.nodes.length; place(it, n.id);
+    const b = c.nodes[idx]; if (!b) return;
     say(`${backupLine(b, n.name)}. Change it in its panel.`);
     sel = b.id;
   }
@@ -1505,14 +1533,16 @@
       <p class="more">Pick the service whose traffic {through} receives. Nothing changes until you review and publish the route.</p>
       <label class="cb-f">The service to route{#if more}<span class="more"> (type to find one of {plural(fleetServices(fleetNames)?.total ?? 0, 'service')})</span>{/if} <input list="cb-svcs" placeholder="Type its name" data-cb-pick value={pickV} oninput={(e) => (pickV = e.currentTarget.value)} onchange={(e) => (pickV = pickMatch(e.currentTarget.value, names) || e.currentTarget.value)} onkeydown={(e) => { if (e.key === 'Enter') void pickService(pickV); }} /></label>
       <p><button type="button" class="btn primary sm" data-cb-pickgo="1" disabled={!names.includes(pickV.trim())} onclick={() => void pickService(pickV)}>{names.includes(pickV.trim()) ? `Route ${pickV.trim()} through ${through}` : 'Pick a service first'}</button></p>
-      {:else}{@const adding = qp.get('add') ?? ''}{@const startFirst = !adding && can}<!-- U27: a door passes its intent, so the picker says what is being added -->
+      {:else}{@const adding = qp.get('add') || (qp.get('find') ? `a ${qp.get('find')}` : '')}{@const startFirst = !adding && can}<!-- R10-08 (RC25): an add door, by offering (add=, Offerings) or by kind (find=, Build's Add a cache), asks which existing service first: one gesture --><!-- U27: a door passes its intent, so the picker says what is being added -->
       <!-- R8-21 (RC25): the New service door's first field starts a new service; changing one that runs comes after it. A
            door that adds something (?add=) asks which service first. -->
       <h2 class="h4" data-cb-pickh>{adding ? `Which service gets ${adding}?` : startFirst ? 'Start a new service' : 'Which service?'}</h2>
       <p class="more">{adding ? `Pick the service that uses ${adding}, or start a new one: Pacto adds ${adding} to its draft, and nothing changes until you review and publish.` : startFirst ? 'Pick how it starts, or change a service that already runs, below.' : 'Change one that already runs.'}</p>
       <!-- U29: an unfinished new service is offered to continue, never resumed on its own -->
-      {#if gpOffer && resumable.length}<p class="callout" role="status" data-cb-offerback={gpOffer}>You have {resumable.length === 1 ? 'an unfinished new service' : 'unfinished new services'} in this browser. Continue {resumable.length === 1 ? 'it' : 'one'}, or start a new service from the golden path {gpOffer} below: {resumable.length === 1 ? 'it stays' : 'they stay'} as {resumable.length === 1 ? 'a draft' : 'drafts'} either way.</p>{/if}
-      {#each resumable as d (d)}<p><button type="button" class="btn sm" data-cb-resume={d} onclick={() => { scope = d; void tick().then(() => { const n = c.nodes.find((x) => x.kind === 'service' && x.name === d); if (n) { sel = n.id; tab = 'settings'; } }); }}>Continue your new service {d}</button></p>{/each}
+      {#if gpOffer && gpHad}<p class="callout" role="status" data-cb-offerback={gpOffer}>Your new service {gpHad}, started from the golden path {gpOffer}, is still a draft in this browser. Continue it, or discard it and start again.</p>
+        <p><button type="button" class="btn sm" data-cb-restart={gpOffer} onclick={restartGp}>Discard it and start again</button></p>
+      {:else if gpOffer && resumable[0]}<p class="callout" role="status" data-cb-offerback={gpOffer}>{resumable[1] ? 'You have unfinished new services' : 'You have an unfinished new service'} in this browser. Continue {resumable[1] ? 'one' : 'it'}, or start a new service from the golden path {gpOffer} below: {resumable[1] ? 'they stay as drafts' : 'it stays as a draft'} either way.</p>{/if}
+      {#each resumable as d (d)}<p><button type="button" class="btn sm" data-cb-resume={d} onclick={() => { scope = d; void tick().then(() => { const n = c.nodes.find((x) => x.kind === 'service' && x.name === d); if (n) { sel = n.id; tab = 'settings'; } }); }}>Continue your new service {d}</button> <button type="button" class="btn sm" data-cb-discardnew={d} onclick={() => discardNew(d)}>Discard {d}</button></p>{/each}
       {#if startFirst}{@render starts()}<h3 class="h4">Or change a service that already runs</h3>{/if}
       <label class="cb-f">A service that exists{#if more}<span class="more"> (type to find one of {plural(fleetServices(fleetNames)?.total ?? 0, 'service')})</span>{/if} <input list="cb-svcs" placeholder="Type its name" data-cb-pick oninput={(e) => { if (onlyName(e.currentTarget.value)) void pickService(e.currentTarget.value); }} onchange={(e) => void pickService(e.currentTarget.value)} /></label>
       {#if can && !startFirst}<h3 class="h4">Or start a new service</h3>{@render starts()}{/if}{/if}
@@ -1615,10 +1645,10 @@
       <!-- audit r3 W33 (RC25): the panel opens on the intent that opened the builder; the published version's own next step
            shows once the draft holds nothing, never above a change it has nothing to do with -->
       {#if waits && !flow.published.length && !nChanges}<p class="more" data-cb-nextstep>{waits.text} <a class="btn sm" href={waits.href} data-cb-nextact>{waits.act}</a></p>{/if}
-      <h2 class="h4">Your changes <span class="more">{plural(nChanges, 'change')}</span></h2>
+      <h2 class="h4">Your changes <span class="more" {...figAttrs('builder.changes', scope)}>{plural(nChanges, 'change')}</span></h2>
       {#if items.length}<p class="more" data-cb-author>{c.at ? `Started by ${actor().name || c.by || 'you'} at ${localStamp(c.at)}, kept in this browser.` : 'Found in this browser, started before Pacto recorded who starts a draft. Discard it if it is not yours.'}</p>{/if}
       {#if items.length}<ol class="rows" data-cb-changes>{#each items as s, i (i)}<li>{#if s.node && (node(c, s.node) || c.edges.some((e) => e.id === s.node))}<button type="button" class="linkb t1 cb-item" data-cb-item={s.node} title="Select it on the drawing" onclick={() => pickItem(s.node ?? '')}>{s.text}</button>{:else}<span class="t1">{s.text}</span>{/if}{#if can && s.act === 'attach'}{@const n = node(c, s.node ?? '')}{#if n}{' '}<button type="button" class="btn sm" data-cb-attachpick={n.name} onclick={() => { sel = n.id; attachPick(n); }}>Attach to…</button>{/if}{:else if can && s.act === 'find' && s.find}{' '}<button type="button" class="btn sm" data-cb-findfor={s.find} onclick={() => findFor(s.find ?? '')}>Find {s.find} to add</button>{:else if can && s.act === 'use' && me} <button type="button" class="btn sm" data-cb-useit={s.node} onclick={() => { from = me!.id; join(s.node ?? ''); }}>Use it in {scope}</button>{/if}</li>{/each}</ol>{#if can}<p class="actions"><button type="button" class="btn sm" data-cb-discard-draft="1" title="Take every unpublished change out of the drawing; Undo brings them back" onclick={discardDraft}>Discard draft</button></p>{/if}{:else}<p class="more">No changes yet. Add something from the list on the left, or select a block to change it.</p>{/if}
-      {#if me}{@const cs = counted(connectionsOf(c, me.id), 'connection', me.name)}{#if cs.total}<h3 class="h4">Connections <span class="more">{cs.total}</span></h3>
+      {#if me}{@const cs = fact('builder.connections', connectionsOf(c, me.id))}{#if cs.total}<h3 class="h4">Connections <span class="more" {...figAttrs('builder.connections', me.name)}>{cs.total}</span></h3>
         <ul class="rows" data-cb-conns>{#each cs.rows as x (x.id)}{@const k = c.edges.find((e) => e.id === x.id)?.kind}<li><button type="button" class="linkb" data-cb-conn={x.text} onclick={() => { sel = x.id; selE(); }}>{x.text}</button><small class="more cb-connw">{k === 'claim' ? 'Select it to see what the app receives' : 'Select it to see it or remove it'}</small></li>{/each}</ul>{/if}{/if}
       {#if blocked && !items.some((x) => x.text === blocked.message)}{@const bn = (pairs ? looseOf(c, pairs, offs)[0]?.node : undefined) ?? missingOf(c, offs)[0]?.node}<p class="callout warn" role="status" data-cb-blocked>{blocked.message}{#if bn}{' '}<button type="button" class="btn sm" data-cb-blockedgo onclick={() => pickItem(bn.id)}>Select {bn.name}</button>{:else if blocked.edge}{@const be = blocked.edge} <button type="button" class="btn sm" data-cb-blockedrm onclick={() => dropEdge(be)}>Remove the call</button>{/if}</p>{/if}
       {#if items.length && runsIn.length && !runsIn.some((e) => /prod/.test(e)) && c.edges.some((e) => !e.pub && e.kind === 'claim')}<p class="more" data-cb-noprod>{scope} runs in {runsIn.join(' and ')} only: what it gets reaches prod once {scope} runs there.</p>{/if}

@@ -57,5 +57,7 @@ it.each(['golden-path', 'offer'])('R7-22: %s step 2 never says a bare Nothing to
     unmount(app); app = undefined; document.body.innerHTML = '';
   }
   const src = (await import('node:fs')).readFileSync((await import('node:path')).join(__dirname, 'CfView.svelte'), 'utf8');
-  expect(src).toMatch(/A new service started from it gets/);
+  // R10-22 (RC67): the review says the new service gets its own first version, never the template's name as its version
+  expect(src).toMatch(/A new service started from it is built from the template/);
+  expect(src).not.toMatch(/as its first version/);
 });

@@ -31,6 +31,13 @@ export function builderHref(intent: BuilderIntent = {}, origin?: BuilderOrigin):
   if (origin && origin in BUILDER_ORIGINS && here !== BUILDER_ORIGINS[origin as keyof typeof BUILDER_ORIGINS][1] && pathPart(here) === pathPart(BUILDER_ORIGINS[origin as keyof typeof BUILDER_ORIGINS][1])) q.set('back', here);
   return (svc ? `#/services/${encodeURIComponent(svc)}` : '#/build/service') + (q.size ? '?' + q : '');
 }
+// editDoor (R10-08, RC25): a page's door into the builder for its object, from the one permission answer (kit/acting
+// may): Change when the person may publish, Propose a change when their change goes to the owning team as a draft (the
+// page promises drafts, so the door shows), none for a view-only person or an agent
+export function editDoor(svc: string, m: { allowed: boolean; ask: string }, origin?: BuilderOrigin): { label: 'Change' | 'Propose a change'; href: string } | null {
+  if (!svc) return null;
+  return m.allowed ? { label: 'Change', href: builderHref({ svc }, origin) } : m.ask === 'draft' ? { label: 'Propose a change', href: builderHref({ svc }, origin) } : null;
+}
 // DOOR_ONCE (R7-18, RC25): the intents the builder consumes from its address once acted on, because acting again on a
 // reload would do it twice (add a block, start from a golden path, adopt or declare a workload, route through a gateway,
 // open a temporary environment the builder keeps by itself). Every other intent stays in the address, so a reload keeps
@@ -39,7 +46,8 @@ export const DOOR_ONCE = new Set(['add', 'gp', 'adopt', 'declare', 'name', 'thro
 // DOOR_UNTIL_DONE (R8-21, RC25): the intents a reload keeps until the person does what they ask (Add a database's search
 // stays until a block is placed from it), then the builder takes them off the address, so the trail never names a purpose
 // that is gone
-export const DOOR_UNTIL_DONE = new Set(['find']);
+// R10-08: draft names the new service a door started; it stays until that draft is published or discarded, then goes
+export const DOOR_UNTIL_DONE = new Set(['find', 'draft']);
 // doorSaid (R5-27, RC25): what the builder is doing, from the door's intent alone, the last part of its trail. scope: the
 // service it edits ('' before one is picked); inPlace: the trail already names that service (an edit on its page)
 export const NEW_SERVICE_WORD = 'A service';

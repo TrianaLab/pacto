@@ -3,6 +3,7 @@
   // declarations to edit as code, checked as you type through POST /api/block/plan; and the same work for an agent.
   // Typed code is the draft's own text until the next form edit, and the unsaved changes bar publishes it.
   import { untrack } from 'svelte';
+  import { figAttrs } from '../../data/figures.ts';
   import PagedList from '../../kit/PagedList.svelte';
   import PageHeader from '../../PageHeader.svelte';
   import Crumb from '../../kit/Crumb.svelte';
@@ -15,12 +16,13 @@
   import { gateName } from '../../kit/vocab.ts';
   import { mapYaml, ladderChange, cfAcceptHref, cfGoalHref, edLoad, edGraph, edCode, edSaveCode, type EdDraft, type PlatformMap } from '../../data/builder/reads.ts';
   import type { Catalog } from '../../data/builder/reads.ts';
-  import { counted, mapFigures } from '../../data/facts.registry.ts';
+  import { counted, mapFigures, fact, factSaid } from '../../data/facts.registry.ts';
   import { readPending } from '../../data/builder/drafts.ts';
   import { waitingOfferings } from '../../data/builder/catalog.ts';
   import { foundSaid } from '../../data/flows/found.ts';
   import { hrefFor, type Route } from '../../router.ts';
   import { ladderCode } from '../delivery/delivery.ts';
+  import { toYaml } from '../../data/flows/yaml.ts';
 
   let { route, map = null, cat = null, ints = null }: { route: Route; map?: PlatformMap; cat?: Catalog | null; ints?: { name: string; usedFor: string[] }[] | null } = $props();
   let d = $state<EdDraft>({ envs: [], ladders: [] });
@@ -64,11 +66,14 @@
 <PageHeader title="Advanced" code={M ? ladderCode(M) : null} ask={spec}></PageHeader>
 <p class="purpose">Every block, the platform map as code, and the same work for an agent.</p>
 <section class="sec" aria-labelledby="ba-l"><h2 id="ba-l" class="h4">All blocks</h2>{#if !map}<p class="more">Unknown: Pacto could not read the environments.</p>{/if}
-  <label class="fld"><span>Find a block</span><input type="search" data-mlq="1" value={lq} autocomplete="off" spellcheck="false" aria-describedby="mlq-n" oninput={(e) => { lq = e.currentTarget.value; history.replaceState(null, '', withQ(pathOf(), { lq })); }}></label><p class="more" id="mlq-n" role="status">{plural(counted(listed, 'block').total, 'block')}</p>
+  <label class="fld"><span>Find a block</span><input type="search" data-mlq="1" value={lq} autocomplete="off" spellcheck="false" aria-describedby="mlq-n" oninput={(e) => { lq = e.currentTarget.value; history.replaceState(null, '', withQ(pathOf(), { lq })); }}></label><p class="more" id="mlq-n" role="status" {...figAttrs('build.blocks')}>{factSaid(fact('build.blocks', listed))}</p>
   <!-- audit r3 W31 (RC39): the list is paged (kit/PagedList) --><PagedList items={listed} key="bap" per={50} label="blocks" cls="rows">{#snippet row(b)}<li class:inf={b.found}><span class="t1"><a href={b.h}>{b.n}</a></span><span class="r more">{b.gt}</span><span class="s">{b.gives}</span></li>{/snippet}</PagedList></section>
 <section class="sec" aria-labelledby="ba-c"><h2 id="ba-c" class="h4">Code</h2><p class="more">The platform map as declarations.</p>
   {#if M}<div class="cv-ed"><HlYaml text={src} /><textarea id="cv-src" {@attach fcSize} spellcheck="false" autocomplete="off" aria-label="Platform map declarations, YAML" aria-describedby="cv-errs" value={src} oninput={(e) => { draft = (e.currentTarget as HTMLTextAreaElement).value; edSaveCode(draft); fcSize(e.currentTarget as HTMLTextAreaElement); flow.reset(); clearTimeout(checkT); checkT = setTimeout(() => void flow.preview(), 600); }}></textarea></div>
     <ul id="cv-errs" class="cv-errs" aria-live="polite">{#each flow.errs as e (e.code + e.message)}<li data-code={e.code}><span class="g g-err" aria-hidden="true">✕</span> {e.message}</li>{:else}{#if flow.plan}<li class="ok"><span class="g g-ok" aria-hidden="true">✓</span> Valid</li>{:else}<li class="more">{flow.busy ? 'Checking…' : 'Not checked yet: edit the declarations to check them.'}</li>{/if}{/each}</ul>
+  <!-- R10-06 (RC64): Code shows the whole planned change: the gate checks the draft sets are blocks of their own, published
+       with the map in the same Review, each as the declarations it plans (a window's blocked days and hours among them) -->
+  {#if M && Object.keys(d.pol ?? {}).length}<h3 class="h4">Gate checks this draft sets</h3><p class="more">Published with the platform map in the same Review.</p>{#each Object.entries(d.pol ?? {}) as [n, v] (n)}<pre class="code" data-cv-pol={n}>{toYaml({ kind: 'policy', name: n, values: v }).replace(/^\n/, '')}</pre>{/each}{/if}
   {:else}<p class="more">Pacto could not read the platform map: its declarations are unknown.</p>{/if}</section>
 <p class="more bk-how">How it works: <a href="#/build/registry">where your platform lives, from GitOps to OCIOps</a></p>
 <MapReview {map} draft={d} onedit={(x) => (d = x)} code={draft} />

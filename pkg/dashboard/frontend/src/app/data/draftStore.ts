@@ -48,7 +48,9 @@ export function read<T>(kind: string, name: string): DraftRec<T> | null {
 const watchers = new Set<() => void>();
 export function watch(f: () => void): () => void { watchers.add(f); return () => { watchers.delete(f); }; }
 const told = () => { for (const f of watchers) f(); };
-const put = <T>(r: DraftRec<T> | null, kind: string, name: string) => { queueMicrotask(told); try { if (r) store()?.setItem(key(kind, name), JSON.stringify({ ...r, fleet: fleetId() })); else store()?.removeItem(key(kind, name)); } catch { /* storage off: the draft lives for this page */ } };
+// a value's own start stamp (a canvas keeps when it started as at, an ISO time), else undefined
+const startOf = (v: unknown): number | undefined => { const t = (v as { at?: unknown } | null)?.at; const n = typeof t === 'string' ? Date.parse(t) : NaN; return Number.isFinite(n) ? n : undefined; };
+const put = <T>(r: DraftRec<T> | null, kind: string, name: string) => { queueMicrotask(told); try { if (r) { const was = read<T>(kind, name); store()?.setItem(key(kind, name), JSON.stringify({ ...r, createdAt: startOf(r.value) ?? (was && was.source === r.source ? was.createdAt ?? was.at : undefined) ?? r.createdAt ?? r.at, fleet: fleetId() })); } else store()?.removeItem(key(kind, name)); } catch { /* storage off: the draft lives for this page */ } };
 
 // the proposal an earlier ask of the draft produced, and when, which every later edit of it keeps
 const linkOf = (r: DraftRec<unknown> | null) => (r?.proposal ? { proposal: r.proposal, ...(r.proposedAt ? { proposedAt: r.proposedAt } : {}) } : {});
@@ -191,5 +193,6 @@ export function replace<T>(kind: string, name: string, r: { rev: string; value: 
 // revOf: a short, stable name for a published value a draft is made on (the platform map has no revision of its own)
 export function revOf(v: unknown): string { let h = 5381; const s = JSON.stringify(v) ?? ''; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
 
-// startedAt: the one time a draft was started (R10-34): createdAt, or at for a draft stored before createdAt existed
-export const startedAt = (r: { at: number; createdAt?: number }): number => r.createdAt ?? r.at;
+// startedAt: the one time a draft was started (R10-34): the value's own start stamp (a canvas keeps when it started as at),
+// else createdAt, else at for a draft stored before createdAt existed
+export const startedAt = (r: { at: number; createdAt?: number; value?: unknown }): number => startOf(r.value) ?? r.createdAt ?? r.at;

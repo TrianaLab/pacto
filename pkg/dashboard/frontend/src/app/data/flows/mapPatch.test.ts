@@ -104,6 +104,50 @@ describe('R8-07: Review names every change the platform map write makes', () => 
     const sent = { ...structuredClone(DOC), environments: [{ name: 'edge-cluster-staging' }, ...DOC.environments.map((e) => ({ name: e.name, offerings: e.offerings }))] };
     const said = writtenMapSaid([{ c: { kind: 'ladder', name: 'platform-map', values: sent } }], DOC);
     expect(said).toContain('Add environment edge-cluster-staging');
-    expect(said.some((x) => /^Upstreams of staging/.test(x))).toBe(true);
+    expect(said.some((x) => /^staging is promoted/.test(x))).toBe(true);
+  });
+});
+
+// R10-06 (RC64): the planned change round-trips every stored field and id. For the platform map document: no edit writes
+// it byte for byte and says nothing; each single gate edit on a step writes exactly that step, keeps every other gate id
+// the document names (soak, budget, waves the editor does not draw), and Review says it in words, never raw JSON.
+import { gatesPatch, docChanges } from './mapPatch.ts';
+describe('R10-06: one planned change, patched by id, said in words (RC64)', () => {
+  const doc = { maxLifetime: '72h', environments: [{ name: 'test', limits: { maxReplicas: 3 } }, { name: 'prod', upstreams: ['test'] }],
+    ladders: [{ name: 'main', path: ['test', 'prod'], gates: { 'test>prod': ['soak', 'person', 'budget', 'waves'] } }], assignments: [{ ladder: 'main', default: true }] };
+  // the editor's model of it: only the gates it draws (person), no upstreams, the rule it read
+  const model = { maxLifetime: '72h', environments: [{ name: 'test', limits: { maxReplicas: 3 } }, { name: 'prod' }], ladders: [{ name: 'main', path: ['test', 'prod'], gates: { 'test>prod': ['person'] } }], assignments: [{ ladder: 'main', default: true }] };
+  it('no edit: the document as it is, and an empty review', () => {
+    expect(patchDoc(doc, model, structuredClone(model))).toEqual(doc);
+    expect(docChanges(doc, patchDoc(doc, model, structuredClone(model)))).toEqual([]);
+  });
+  it('every single gate edit writes exactly that step and keeps every untouched id', () => {
+    const edits: [string, (m: typeof model) => void, string[]][] = [
+      ['add a gate', (m) => { m.ladders[0].gates['test>prod'].push('vuln'); }, ['soak', 'person', 'budget', 'waves', 'vuln']],
+      ['take a gate off', (m) => { m.ladders[0].gates['test>prod'] = []; }, ['soak', 'budget', 'waves']],
+    ];
+    for (const [what, edit, want] of edits) {
+      const next = structuredClone(model); edit(next);
+      const sent = patchDoc(doc, model, next);
+      expect(sent.ladders, what).toEqual([{ ...doc.ladders[0], gates: { 'test>prod': want } }]);
+      expect(paths(doc, sent).every((p) => p.startsWith('.ladders.0.gates')), what).toBe(true);
+      const said = docChanges(doc, sent);
+      expect(said, what).toHaveLength(1);
+      expect(said[0].of).toBe('ladder:main');
+      expect(said[0].text, what).not.toMatch(/[{}]/);
+    }
+  });
+  it('a gate moved to another step leaves the first and joins the second, other ids kept', () => {
+    const next = structuredClone(model); next.ladders[0].gates = { 'test>prod': [], 'dev>test': ['person'] } as never;
+    expect(gatesPatch(doc.ladders[0].gates, model.ladders[0].gates, next.ladders[0].gates)).toEqual({ 'test>prod': ['soak', 'budget', 'waves'], 'dev>test': ['person'] });
+  });
+  it('a rule set to what the document has already changes nothing; a nested field is said by its path', () => {
+    const next = structuredClone(model); next.environments[0]!.limits!.maxReplicas = 5;
+    const sent = patchDoc(doc, model, next);
+    expect(sent.assignments).toEqual(doc.assignments);
+    expect(docDiff(doc, sent)).toEqual(['Limits › Max replicas of test: 5']);
+  });
+  it('a raw object value is never said as JSON', () => {
+    expect(docDiff({ x: { a: 1 } }, { x: { a: 2, b: { c: 'd' } } }).join(' ')).not.toMatch(/[{}"]/);
   });
 });

@@ -236,6 +236,10 @@ export function cfErrs(d: CfDraft, first = false, taken = false): CfErr[] {
   if (d.pick && !/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(d.name)) out.push({ step: 1, f: 'name', code: 'NameInvalid', msg: 'A name is lower-case letters, digits and dashes, at most 63 characters.' });
   if (d.pick && taken) out.push({ step: 1, f: 'name', code: 'NameTaken', msg: `${d.name} is already in the catalog: change it with Edit on its page, or pick another name.` });
   if (!/^\d+\.\d+\.\d+$/.test(d.version)) out.push({ step: 2, f: 'version', code: 'VersionRequired', msg: 'A version is MAJOR.MINOR.PATCH, such as 0.1.0.' });
+  // R10-06 (RC64): an offering built from an interface implements it by its pinned reference: with none read, the change
+  // would implement nothing, so the refusal links to the pick (never 'Interface: postgresql 1.1.0' beside it); '' is a
+  // read that found none, undefined a read still on its way
+  if (d.pick?.src === 'iface' && d.ifaceRef === '') out.push({ step: 1, f: 'pick', code: 'OfferingRefNotPinned', msg: `Pacto reads no published version of ${d.pick.id} to implement: import it from a reference at Build > The catalog, or pick another interface.` });
   if (d.pick?.src === 'iface' && !d.adapters?.['']) out.push({ step: 3, f: 'adapter', code: 'SlotRequired', msg: `Pick the adapter that builds ${d.pick.id} in every environment.` });
   if (first && !d.owner.trim()) out.push({ step: 3, f: 'owner', code: 'OwnerRequired', msg: `${d.name || 'It'} is published for the first time: name the team that owns it.` });
   return out;
@@ -593,6 +597,18 @@ export function edPending(m: NonNullable<PlatformMap>, d: EdDraft): string[] {
   const a = edRead()?.asked; if (!a) return edDiff(m, d);
   const held = new Set(edDiff(m, a));
   return edDiff(m, d).filter((t) => !held.has(t));
+}
+// the state of the draft an ask already holds, null when nothing was asked
+export const edAskedDraft = (): EdDraft | null => edRead()?.asked ?? null;
+// R10-07 (RC46): what the draft writes outside the platform map document (where an environment runs, its placements and
+// the gate checks it sets), each with the object it changes, so the one review counts and says them beside docChanges
+export function edExtras(m: NonNullable<PlatformMap>, d: EdDraft): { text: string; of: string }[] {
+  const out: { text: string; of: string }[] = [];
+  d.envs.forEach((e) => { const of = `environment:${slugName(e.name)}`; if (e.sel) out.push({ text: `${e.name} runs on ${e.sel}`, of }); if (e.off) out.push({ text: `${e.name} runs on the environment offering ${e.off}`, of });
+    (e.place ?? []).forEach((p) => out.push({ text: `Place ${e.name} on cluster ${p.cluster}${p.ns ? `, namespace ${p.ns}` : ''}`, of: `placement:${p.name}` })); (e.unplace ?? []).forEach((n) => out.push({ text: `Remove placement ${n}`, of: `placement:${n}` })); });
+  const added = new Set(d.ladders.flatMap((l) => Object.values(l.gates ?? {}).flat()));
+  Object.entries(d.pol ?? {}).forEach(([n, v]) => { if (!added.has(n) || m.blocks?.[n]) out.push({ text: `${m.blocks?.[n] ? 'Change' : 'Set'} the ${gateName(String(v.type ?? n)).toLowerCase()} check ${n}`, of: `policy:${n}` }); });
+  return out;
 }
 // An ask holds draft d: it stays the draft the next edit and ask build on, with nothing left unsaved.
 export const edAsked = (d: EdDraft) => { const r = edRead(); edWrite({ draft: d, from: r?.from ?? edBase ?? d, asked: d }); };

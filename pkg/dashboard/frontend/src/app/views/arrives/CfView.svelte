@@ -1,9 +1,11 @@
 <script lang="ts">
   import { docsAt } from '../../kit/docs.ts';
+  import { hrefFor } from '../../router.ts';
+  import { figAttrs } from '../../data/figures.ts';
   import { bringInRest } from '../../data/flows/found.ts';
   import { writtenSaid } from '../../data/changeFlow.ts';
   import { failing } from '../../data/flows/states.ts';
-  import { listOf, checksSaid, fixSaid } from '../../data/facts.registry.ts';
+  import { listOf, checksSaid, fixSaid, fact } from '../../data/facts.registry.ts';
   import { EMPTY_LINE } from '../../data/flows/words.ts';
   import { untrack } from 'svelte';
   import Act from '../../kit/Act.svelte';
@@ -34,7 +36,7 @@
   import KdHist from '../offerings/KdHist.svelte';
   import AvailEdit from './AvailEdit.svelte';
   import EntityPick from '../../kit/EntityPick.svelte';
-  import { plural, fmt, orList, q, localTime } from '../../kit/kit.ts';
+  import { plural, fmt, orList, q, localTime, stepDownHref } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { actor, PLATFORM } from '../../../lib/session.svelte.ts';
   import { toast, type CodeSpec } from '../../ui.svelte.ts';
@@ -86,6 +88,9 @@
   let ifaces = $state<Iface[] | null>(null);
   $effect(() => { if (k === 'offer') void Promise.resolve().then(readInterfaces).then((x) => (ifaces = x), () => (ifaces = null)); });
   const ifacePicks = $derived(cfIfaces(ifaces));
+  // R10-08 (RC26): Change a default or a limit goes one level down in place: the interface level (lv=3) of an offering
+  // that implements it, with the way back to this wizard in its trail; its chooser page only when no offering does yet
+  const ifaceLevelHref = (n: string) => { const o = ifaces?.find((i) => i.n === n)?.offerings[0]; return o ? stepDownHref(o, location.hash, 'New offering', 3) : `#/interfaces/${encodeURIComponent(n)}`; };
   let ifStart = $state<{ ref: string; adapters: AdapterChoice[] } | null | undefined>(undefined);
   $effect(() => { const p = d.pick; if (p?.src !== 'iface') return; ifStart = undefined; void Promise.resolve(p.id).then(interfaceStart).catch(() => null).then((x) => { if (d.pick?.id !== p.id) return; ifStart = x; d.ifaceRef = x?.ref ?? ''; }); });
   const envNames = $derived([...new Set((map?.rungs ?? []).map((r) => r.name))]);
@@ -256,7 +261,7 @@
        you publish, Who publishes and the change as YAML, then a fresh sign-in and the result named from the planned change.
        A mistake of an earlier step links to it above the review -->
   {#if !published && (errs.length || planErrs.length)}<div class="cf-block" id="cf-blk">{#each errs as e (e.f)}<p>{e.msg}<span class="cf-code" data-code={e.code}></span>{#if e.step !== at} <a href={cfHref(k, e.step)}>Go to step {e.step}</a>{:else} <button type="button" class="linkb" data-cffix={e.f} onclick={() => goField(e.f)}>Fix it</button>{/if}</p>{/each}{#each planErrs as e, i (i)}<p data-cfplanerr={e.f || undefined}>{e.msg}<span class="cf-code" data-code={e.code}></span>{#if e.step < 4 && e.step !== at}{' '}<a href={cfHref(k, e.step)}>Go to step {e.step}</a>{:else if e.step === at && e.f}{' '}<button type="button" class="linkb" data-cffix={e.f} onclick={() => goField(e.f)}>Fix it</button>{/if}</p>{/each}</div>{/if}
-  <ChangeFlow {flow} kind={kind} name={nm} home={homeOf} {sentences} steps={false} ver={d.version} blocked={errs[0] ? `Fix this first: ${errs[0].msg}` : ''} notes={[k === 'offer' ? `Pacto publishes ${nm} ${d.version}, signed by you, to ${registry || 'your registry'}. Teams find it under Offerings. No Git commit.` : `Pacto publishes ${nm} ${d.version}. A new service started from it gets ${d.pick?.title ?? 'the template you picked'} as its first version, owned by the team that starts it, and asks for ${choices.length ? choices.map((c) => c.k).join(', ') : "the template's own values"}.`]} done={k === 'offer' ? `${nm} ${d.version} is in your teams' catalog.` : `${nm} ${d.version} is published: new services can start from it.`} after={{ text: k === 'offer' ? `Teams find ${nm} under Offerings.` : `New services start from ${nm}.`, href: homeOf, act: `Open ${nm}` }}>
+  <ChangeFlow {flow} kind={kind} name={nm} home={homeOf} {sentences} steps={false} ver={d.version} blocked={errs[0] ? `Fix this first: ${errs[0].msg}` : ''} notes={[k === 'offer' ? `Pacto publishes ${nm} ${d.version}, signed by you, to ${registry || 'your registry'}. Teams find it under Offerings. No Git commit.` : `Pacto publishes ${nm} ${d.version}. A new service started from it is built from the template ${d.pick?.title ?? 'you picked'} and gets its own first version, owned by the team that starts it, and asks for ${choices.length ? choices.map((c) => c.k).join(', ') : "the template's own values"}.`]} done={k === 'offer' ? `${nm} ${d.version} is in your teams' catalog.` : `${nm} ${d.version} is published: new services can start from it.`} after={k === 'offer' ? { text: `Teams find ${nm} under Offerings.`, href: homeOf, act: `Open ${nm}` } : { text: `New services start from ${nm}. Next, choose the offerings each of them gets: they are its bundled offerings.`, href: hrefFor(`/build/golden-paths/${encodeURIComponent(nm)}`, { focus: 'bundled' }), act: 'Choose what it bundles' }}>
     {#snippet edit()}{#if plannedAt && !busy && (plan || pErrs.length)}<p class="more" role="status" data-cfplanned>Plan {plans}, made at {plannedAt}.</p>{/if}<div class="cf-nav"><span class="cf-nav-l"><a class="btn" href={cfHref(k, 3)}>Back to where and who</a></span></div>{/snippet}
   </ChangeFlow>
   <!-- round 3 W10: What Pacto writes stays on step 4 beside the review, never only in the edit state the review replaces -->
@@ -305,7 +310,7 @@
         <ul class="cf-cards">{#each ifacePicks as it (it.id)}{@render scard(it)}{:else}<li class="more">{ifaces ? 'Pacto holds no interface with an adapter yet.' : 'Pacto could not read the interfaces: unknown, not none.'}</li>{/each}</ul>
         <p class="more"><a href="#/build/catalog?import=interface" data-cfremote="1">Import an interface</a> another installation publishes.</p>
       {:else if d.tab === 'starter'}
-        {#if k === 'offer' && starters.length}{#each starterGroups(starters) as [gk, gl, items] (gk)}<section class="st-grp" aria-labelledby="cfg-{gk}"><h3 class="h4" id="cfg-{gk}">{gl} <span class="more">{listOf(items).total}</span></h3><ul class="cf-cards">{#each items as it (it.id)}{@render scard(it)}{/each}</ul></section>{/each}
+        {#if k === 'offer' && starters.length}{#each starterGroups(starters) as [gk, gl, items] (gk)}<section class="st-grp" aria-labelledby="cfg-{gk}"><h3 class="h4" id="cfg-{gk}">{gl} <span class="more" {...figAttrs('starter.offerings', gk)}>{fact('starter.offerings', items).total}</span></h3><ul class="cf-cards">{#each items as it (it.id)}{@render scard(it)}{/each}</ul></section>{/each}
         {:else}<ul class="cf-cards">{#each starters as it (it.id)}{@render scard(it)}{:else}<li class="more">This Pacto ships no starter of this kind.</li>{/each}</ul>{/if}
         <p class="more">Starters come from the catalog Pacto ships. <a href="#/build/catalog?import=catalog" data-cfremote="1">Import a remote catalog</a> to add another installation's signed catalog.</p>
       {:else}
@@ -319,7 +324,7 @@
     </div>{@render ferr('pick')}
   {:else if at === 2}
     <h2 id="cf-h" tabindex="-1">{k === 'offer' ? 'What can teams choose?' : 'Which version do you publish?'}</h2>
-    {#if choices.length}<section aria-labelledby="cf-ch" data-cf-choices={listOf(choices).total}><h3 class="h4" id="cf-ch">Teams choose</h3><ul class="cf-res">{#each choices as c (c.k)}<li data-cf-choice={c.k}><b>{inSentence(labelOf(c.k))}</b>{#if c.says}{' '}<span class="more">{c.says}</span>{/if}</li>{/each}</ul><p class="more">From {d.pick?.title}, as Pacto read it.{#if d.pick?.src === 'iface'}{' '}Every offering of the interface asks teams for these fields: a default or a limit is set on the interface itself, one level down. <a href="#/interfaces/{encodeURIComponent(d.pick.id)}" data-cf-iface-go>Change a default or a limit in {d.pick.id}</a>{:else} The plan closes each one with its values.{/if}</p></section>
+    {#if choices.length}<section aria-labelledby="cf-ch" data-cf-choices={listOf(choices).total}><h3 class="h4" id="cf-ch">Teams choose</h3><ul class="cf-res">{#each choices as c (c.k)}<li data-cf-choice={c.k}><b>{inSentence(labelOf(c.k))}</b>{#if c.says}{' '}<span class="more">{c.says}</span>{/if}</li>{/each}</ul><p class="more">From {d.pick?.title}, as Pacto read it.{#if d.pick?.src === 'iface'}{' '}Every offering of the interface asks teams for these fields: a default or a limit is set on the interface itself, one level down. <a href={ifaceLevelHref(d.pick.id)} data-cf-iface-go>Change a default or a limit in {d.pick.id}</a>{:else} The plan closes each one with its values.{/if}</p></section>
     {:else if d.pick?.src === 'iface' && srcSchema === undefined && d.ifaceRef}<p class="more" role="status">Pacto is reading what {d.pick.id} asks teams for…</p>
     {:else if d.pick?.src === 'iface' && srcSchema === null}<p class="more" data-cf-choices-unknown>Pacto could not read what {d.pick.id} asks teams for: unknown, not none. <a href="#/interfaces/{encodeURIComponent(d.pick.id)}">Open {d.pick.id}</a></p>
     {:else}<div class="cf-empty cf-skip"><span class="g g-ok" aria-hidden="true">✓</span><div><b>{d.pick?.src === 'iface' ? `${d.pick.id} asks teams for nothing` : k === 'golden-path' ? 'This step asks only the version' : 'Choices come with the plan'}</b><p class="more">{k === 'golden-path' ? `${d.pick?.title ?? 'The template'} asks a team its own values when they start a service from it; Pacto did not read them from the template, so they are unknown here, not none.` : d.pick?.src === 'run' ? 'Pacto wraps the release with today\'s values as the defaults; the plan lists every value it exposes.' : d.pick?.src === 'iface' ? 'Its schema holds no field a team fills.' : 'The plan reads the choices from what you picked, and Review and publish lists them.'}</p></div></div>{/if}

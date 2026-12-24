@@ -77,10 +77,11 @@ export type AttachPair = { attachable: string; target: string; input: string; en
 // V04: the one name rule every form reads (kit/validation.ts), so the builder's Name field and the title it drives agree
 export { validName } from '../../kit/validation.ts';
 // a name no node of the canvas has yet: base, else base-2, base-3, ...
-export function uniqName(c: Canvas, base: string): string {
+// taken: names held elsewhere (another draft's new service, a service the fleet runs), so two drafts never share a name
+export function uniqName(c: Canvas, base: string, taken: readonly string[] = []): string {
   const b = (base.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '') || 'block').slice(0, 56);
   let n = b, i = 2;
-  while (c.nodes.some((x) => x.name === n)) n = `${b}-${i++}`;
+  while (c.nodes.some((x) => x.name === n) || taken.includes(n)) n = `${b}-${i++}`;
   return n;
 }
 let seq = 0;
@@ -676,7 +677,7 @@ export function versionOf(decl: string): string {
 // the Secret an offering gives the app, its {name} filled with the configuration's name
 export const secretName = (tpl: string, name: string) => tpl.replaceAll('{name}', name);
 // a golden-path draft's name: the team and the template (payments-http-service), never a bare svc
-export const templateName = (c: Canvas, gp: string, team: string) => uniqName(c, team && !gp.startsWith(team + '-') ? `${team}-${gp}` : gp);
+export const templateName = (c: Canvas, gp: string, team: string, taken: readonly string[] = []) => uniqName(c, team && !gp.startsWith(team + '-') ? `${team}-${gp}` : gp, taken);
 
 // The builder's drafts (cold test 1 B7, cold test 5 B1): one per service, each under its own id, kept in this browser
 // (the one draft store, below) as the demo's publishes and the box positions are, so a reload, a new tab or a browser opened again
@@ -709,6 +710,12 @@ export function loadCanvas(env: string, scope = '', by = ''): Canvas {
 // R4-03: a name the fleet already lists (published here, in another tab or by another path) is no new service to continue:
 // pass the published names and it is left out
 export const newDrafts = (by = '', published: readonly string[] = []): string[] => [...new Set(Object.values(drafts()).filter((x) => ok(x) && (x.by ?? by) === by && x.nodes.some((n) => isNew(n) && n.name === x.scope)).reverse().map((x) => x.scope ?? ''))].filter((n) => !!n && !published.includes(n));
+// R10-07 (RC46): a draft is keyed to its object and its source. sourceOf: what a new service's draft builds from (the
+// golden path it started from, gp:<name>; a workload it describes, workload:<ns/kind/name>; else its start kind), so a
+// door that would start a second draft from the same source offers the first back (Continue or Discard) instead.
+export const sourceOf = (st: Start | undefined): string => (!st ? '' : st.k === 'golden-path' ? `gp:${st.gp}` : st.k === 'workload' && st.workload ? `workload:${st.workload}` : st.k);
+// draftFrom: this person's unfinished new service started from source, by name, or '' when none waits
+export const draftFrom = (source: string, by = '', published: readonly string[] = []): string => (!source ? '' : Object.values(drafts()).filter((x) => ok(x) && (x.by ?? by) === by && !published.includes(x.scope ?? '')).reverse().find((x) => x.nodes.some((n) => isNew(n) && n.name === x.scope && sourceOf(n.start) === source))?.scope ?? '');
 // RC46 (unified audit round 2 V02), the one draft rule: a draft is what is not published yet. A drawing whose every
 // block, connection and service field is the published one holds no draft: publishing clears it, and only then
 export const sameJson = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
