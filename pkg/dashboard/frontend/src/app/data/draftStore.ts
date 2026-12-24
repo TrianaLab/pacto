@@ -63,7 +63,7 @@ export function save<T>(kind: string, name: string, edit: T, base: { rev: string
   // R7-09 (RC46): a page still holding what was just sent (a wizard's state, a builder's canvas) saving it again does not
   // bring it back: the proposal holds it, so no bar or wizard offers to send it a second time. An edit after it is new.
   const s = sentOf(target);
-  if (!was && s && s.kind === kind && s.name === name && s.hash === revOf(value)) return { kind, name, target, rev: base.rev, base: null, value, asked: value, at: Date.now(), createdAt: s.createdAt ?? s.at, proposal: s.proposal, proposedAt: s.at };
+  if (!was && s && s.kind === kind && s.name === name && s.hash === revOf(value)) return { kind, name, target, rev: base.rev, base: null, value, asked: value, at: Date.now(), createdAt: s.at, proposal: s.proposal, proposedAt: s.at };
   const r: DraftRec<T> = { kind, name, target, rev: was?.rev ?? base.rev, base: was ? was.base : plain(base.value) ?? null, value, asked: was?.asked ?? null, at: Date.now(), createdAt: was?.createdAt ?? was?.at ?? Date.now(), ...linkOf(was), ...(source !== undefined ? { source } : stored?.source !== undefined ? { source: stored.source } : {}) };
   put(r, kind, name);
   return r;
