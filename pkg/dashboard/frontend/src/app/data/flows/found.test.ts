@@ -42,7 +42,7 @@ it('a found offering has one status wherever it is listed, and a proposed one le
   const { foundSaid, PROPOSED } = await import('./found.ts');
   const waits = new Map([['s3-bucket', 'waits for team platform to review it']]);
   expect(foundSaid({ n: 's3-bucket', xrd: true }, waits)).toBe(`${PROPOSED}: it waits for team platform to review it`);
-  expect(foundSaid({ n: 'gcs', xrd: true, producer: 'Crossplane' })).toBe('a kind Crossplane defines (an XRD), not offered yet');
+  expect(foundSaid({ n: 'gcs', xrd: true, producer: 'crossplane-5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11' })).toBe('an XRD, a kind a producer such as Crossplane defines, not offered yet');
   expect(foundSaid({ n: 'redis', xrd: false })).toBe('found running, not offered yet');
   expect(bringInRest([], [{ n: 's3-bucket', xrd: true }, { n: 'gcs', xrd: true }], waits).rows.map((o) => o.n)).toEqual(['gcs']);
 });
