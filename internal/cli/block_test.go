@@ -1176,3 +1176,20 @@ func TestBlockPlanHelpStatesFieldOwners(t *testing.T) {
 		t.Fatal("the help never says who sets which field")
 	}
 }
+
+// TestBareDocumentKindReadsItsSchema (unified audit R9-33): for every
+// whole-document kind, pacto block get <kind> reads the fields its document
+// takes, as its help says, never only the kind's name and ref; a gate's
+// tagged oneOf is read branch by branch, nothing left unread.
+func TestBareDocumentKindReadsItsSchema(t *testing.T) {
+	noKube(t)
+	for _, k := range block.WholeDocumentKinds {
+		out, _, err := runRoot(t, defaultDeps(), nil, "block", "get", string(k))
+		if err != nil || strings.HasPrefix(out, string(k)+" "+string(k)+"\n") || !strings.Contains(out, "reference:") {
+			t.Errorf("%s: %v\n%s", k, err, out)
+		}
+		if k == block.KindPolicy && (strings.Contains(out, "were not read") || !strings.Contains(out, "minScore  integer  required  when type: readiness")) {
+			t.Errorf("a gate's branches are not explained:\n%s", out)
+		}
+	}
+}

@@ -103,8 +103,12 @@ type FieldDetail struct {
 	// Owner and Tier are the field's x-pacto-owner (who sets it: platform
 	// or consumer) and x-pacto-tier (tunable, contract, sensitive-person),
 	// "" when its schema marks none (unified audit W25).
-	Owner     string `json:"owner,omitempty"`
-	Tier      string `json:"tier,omitempty"`
+	Owner string `json:"owner,omitempty"`
+	Tier  string `json:"tier,omitempty"`
+	// When is the branch of a tagged oneOf the field belongs to, as
+	// "type: readiness": the field applies only when the document's
+	// discriminator holds that value (unified audit R9-33).
+	When      string `json:"when,omitempty"`
 	Reference string `json:"reference"`
 }
 
@@ -284,7 +288,29 @@ func walkFields(doc map[string]any, ref string) ([]FieldDetail, []string) {
 	var skipped []string
 	var walk func(prefix string, node map[string]any)
 	walk = func(prefix string, node map[string]any) {
-		if slices.ContainsFunc(branching, func(k string) bool { return node[k] != nil }) {
+		if key, branches := taggedUnion(node); key != "" {
+			// a tagged union (a gate's type) is walked branch by branch: each
+			// field says the branch it belongs to (unified audit R9-33)
+			consts := make([]any, len(branches))
+			for i, b := range branches {
+				consts[i] = b.tag
+			}
+			out = append(out, FieldDetail{Path: prefix + key, Type: "string", Enum: consts, Required: true, Reference: ref,
+				Description: "Which branch the document is: each other field below applies only to the branch its when names."})
+			for _, b := range branches {
+				fs, sk := walkFields(b.node, ref)
+				for _, f := range fs {
+					if f.Path == key {
+						continue
+					}
+					f.Path, f.When = prefix+f.Path, key+": "+fmt.Sprint(b.tag)
+					out = append(out, f)
+				}
+				for _, x := range sk {
+					skipped = append(skipped, strings.TrimSuffix(prefix+x, "."))
+				}
+			}
+		} else if slices.ContainsFunc(branching, func(k string) bool { return node[k] != nil }) {
 			skipped = append(skipped, strings.TrimSuffix(prefix, "."))
 		}
 		props, _ := node["properties"].(map[string]any)
@@ -308,6 +334,42 @@ func walkFields(doc map[string]any, ref string) ([]FieldDetail, []string) {
 	}
 	walk("", doc)
 	return out, skipped
+}
+
+// unionBranch is one branch of a tagged union: its discriminator value and
+// its schema.
+type unionBranch struct {
+	tag  any
+	node map[string]any
+}
+
+// taggedUnion is the discriminator key and branches of node when node is a
+// oneOf whose every branch is an object that fixes the same property to a
+// const (a gate block's type), else "".
+func taggedUnion(node map[string]any) (string, []unionBranch) {
+	raw, _ := node["oneOf"].([]any)
+	var key string
+	var out []unionBranch
+	for _, x := range raw {
+		b, _ := x.(map[string]any)
+		props, _ := b["properties"].(map[string]any)
+		found := ""
+		for _, k := range slices.Sorted(maps.Keys(props)) {
+			if p, _ := props[k].(map[string]any); p != nil && p["const"] != nil && (key == "" || key == k) {
+				found = k
+				break
+			}
+		}
+		if found == "" {
+			return "", nil
+		}
+		key = found
+		out = append(out, unionBranch{tag: props[key].(map[string]any)["const"], node: b})
+	}
+	if len(out) < 2 {
+		return "", nil
+	}
+	return key, out
 }
 
 // detailOf is the field at path whose schema node is node; a nil node

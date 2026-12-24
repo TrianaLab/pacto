@@ -92,6 +92,14 @@ type WouldHold struct {
 	Unknown    string   `json:"unknown,omitempty"`
 }
 
+// documentSchemaNext is the next step of a whole-document plan whose
+// values do not fit its document: read the fields the kind's document
+// takes (each branch's, for a gate), then plan again.
+func documentSchemaNext(kind block.Kind) (cli, mcp string) {
+	return "pacto block get " + string(kind) + " lists the fields its document takes (a gate's, per type); plan again with the whole document as --values-json",
+		`pacto_block_get {"ref":"` + string(kind) + `","detail":"schema"}, then pacto_block_plan again with the whole document as values`
+}
+
 // Plan checks the document c's values carry and names who decides it. No
 // installed document is read, so every key counts as changed and a
 // sensitive key always needs a person; settingsPlanner diffs against the
@@ -104,15 +112,22 @@ func (p documentPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 // document (nil when none was read).
 func (p documentPlanner) plan(ctx context.Context, c block.Change, was map[string]any) (block.Plan, error) {
 	e := c.Edit
+	cli, mcp := documentSchemaNext(p.kind)
 	if c.Start != nil || e == nil || e.Values == nil || e.Block != nil || e.Environments != nil || e.Accept != nil {
-		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "values", block.A(p.kind)+" plan takes its whole document as values, nothing else")
+		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "values", block.A(p.kind)+" plan takes its whole document as values, nothing else").WithCLI(cli).WithMCP(mcp)
 	}
 	doc := block.DocumentOf(p.kind)
 	changed := block.ChangedKeys(was, e.Values)
 	who := block.Covered(block.SensitiveKeys(doc), changed)
 	decl, _ := yaml.Marshal(e.Values) // decoded values always marshal
+	refused := block.CheckDocument(ctx, doc, e.Values)
+	for i := range refused {
+		if r := &refused[i]; r.Code == refusal.ParameterNotDeclared || r.Code == refusal.ParameterRequired || r.Code == refusal.ArgumentInvalid {
+			r.WithCLI(cli).WithMCP(mcp) // the document's fields are read from its schema (unified audit R9-33)
+		}
+	}
 	out := block.Plan{Declarations: decl, IntentDigest: filesDigest(map[string][]byte{string(p.kind) + ".yaml": decl}),
-		Refusals: block.CheckDocument(ctx, doc, e.Values), Detail: DocumentPlan{Changed: changed, NeedsPerson: who, Diff: block.FieldChangesOf(was, e.Values)}}
+		Refusals: refused, Detail: DocumentPlan{Changed: changed, NeedsPerson: who, Diff: block.FieldChangesOf(was, e.Values)}}
 	if len(who) > 0 {
 		out.NeedsPerson = []refusal.Code{refusal.SettingNeedsPerson}
 	}

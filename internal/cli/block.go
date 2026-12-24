@@ -307,6 +307,10 @@ no registry, the same on pacto_block_get.`,
 			if r.Digest != "" {
 				ref = r.String()
 			}
+			if g.detail == blockDetailBlock && block.DocumentRef(block.ParseRef(ref)) != nil {
+				// the bare name of a whole-document kind reads its schema, as the help says (unified audit R9-33)
+				g.detail = blockDetailSchema
+			}
 			if done, err := g.readDetail(cmd, v, svc, d, ref); done || err != nil {
 				return err
 			}
@@ -488,6 +492,9 @@ func printField(w io.Writer, f block.FieldDetail) {
 	}
 	if f.Tier != "" {
 		line = append(line, "tier "+f.Tier)
+	}
+	if f.When != "" {
+		line = append(line, "when "+f.When)
 	}
 	if len(f.Enum) > 0 {
 		line = append(line, fmt.Sprintf("enum %v", f.Enum))
