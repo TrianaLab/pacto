@@ -298,6 +298,7 @@ dash marks a surface without the answer; the note says where it lives.
 | How do I install Pacto on every cluster my GitOps engine reaches? | `pacto cluster install` | - | `GET /api/fleet/clusters/install` | A person installs members; agents read candidate clusters with `pacto_fleet_clusters`. The dashboard download never sets `hub.url` |
 | What does this server serve? | - | `pacto_capabilities` | `GET /api/capabilities` | The CLI runs every command as the local user |
 | Which tools can an agent call? | - | `tools/list`, `pacto_capabilities` | `GET /api/agent-tools` | Every MCP tool this version registers: the names an agent-access grant binds to |
+| I have nothing yet: where do I start? | `pacto bootstrap` | `pacto_capabilities` (`door`, on a server that reaches no installation) | `GET /api/door` | The ways in for a place to run and a monthly budget, the primary first. MCP answers every place at 0 USD |
 | Who am I to delivery? | `pacto delivery caller` | `pacto_delivery_caller` | `GET /api/delivery/caller` | |
 | What waits on me? | `pacto delivery inbox` | `pacto_delivery_inbox` | `GET /api/delivery/inbox` | |
 | Which break-glass grants are open? | `pacto delivery inbox` | `pacto_delivery_inbox` | `GET /api/delivery/breakglass` | The inbox lists the grants held for a person; Settings also names the approved ones still inside their window |
