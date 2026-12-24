@@ -6,7 +6,7 @@ import type { components } from '../../lib/generated/schema';
 import { scope } from '../kit/scope.ts';
 import { bootParam } from './bootParam.ts';
 import { promptCtx } from '../kit/prompts.ts';
-import { session as auth, viewOnly } from '../../lib/session.svelte.ts';
+import { session as auth } from '../../lib/session.svelte.ts';
 
 type Caps = components['schemas']['CapabilitiesOutputBody'];
 
@@ -16,7 +16,6 @@ export const frame = $state<{
   user: { email: string; name: string } | null | undefined;
   level: string;
   portal: { name: string; host: string } | null;
-  inbox: number | null;
   // down: the sources that did not answer, the only thing that puts a dot on Data sources
   // affects: what the sources that did not answer read, in each kind's words (r4 M1)
   // names: the sources that did not answer, named wherever the tally is said (a silent source is always listed)
@@ -24,7 +23,7 @@ export const frame = $state<{
   caps: Caps | null;
   // the last overview answer failed: the page says it cannot reach Pacto instead of showing stale figures as current
   unreachable: boolean;
-}>({ version: '', user: undefined, level: '', portal: null, inbox: null, sources: null, caps: null, unreachable: false });
+}>({ version: '', user: undefined, level: '', portal: null, sources: null, caps: null, unreachable: false });
 
 // The person the dashboard reads as: the ID token's email, else the API server's username. Nobody signed in: no one.
 export function userOf(s: Session | null, me: MeAnswer | null): { email: string; name: string } | null {
@@ -131,21 +130,5 @@ export async function loadFrame() {
   // who delivery classifies the caller as (an agent sees the Acting as badge and no control it may not use)
   auth.caller = null;
   if (caps?.delivery === true) void api.deliveryCaller().then((c) => { auth.caller = c; }, () => {});
-  await loadInbox();
 }
 
-// The Delivery count: decisions waiting for this person, over every page. Not served, or not readable: no count.
-export async function loadInbox() {
-  // a view-only person decides nothing, so nothing waits for them (U02)
-  if (frame.caps?.delivery !== true || viewOnly()) {
-    frame.inbox = null;
-    return;
-  }
-  // and the agent drafts waiting for a person to review (Needs you lists them last); an unread list adds none
-  const [inbox, drafts] = await Promise.all([api.deliveryInbox({ limit: 1 }).catch(() => null), api.blockDrafts({}).catch(() => null)]);
-  // the held decisions, plus the installation ladder's proposal when this person may confirm it (Delivery's Needs you lists both)
-  const lad = inbox?.ladder; const proposal = lad?.canConfirm && lad.proposal?.length && !lad.unread ? 1 : 0;
-  // and the held changes it lists after them: errored operations and frozen Stages of this person's services
-  const held = (inbox?.erroredPage?.total ?? inbox?.errored?.length ?? 0) + (inbox?.frozenPage?.total ?? inbox?.frozen?.length ?? 0);
-  frame.inbox = inbox ? (inbox.heldPage?.total ?? inbox.held?.length ?? 0) + proposal + held + (drafts?.drafts?.length ?? 0) : null;
-}

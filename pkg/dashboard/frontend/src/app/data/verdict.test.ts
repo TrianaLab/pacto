@@ -432,8 +432,10 @@ describe('the next-promotion line (V19)', async () => {
       expect(waitsFor(cs).length).toBe(holds.length);
     }
   });
-  it('names a freeze and a waiting decision first', () => {
-    expect(waitsFor([], { frozen: true, decision: true })).toEqual(['the freeze, until a person unfreezes the Stage', "a person's approval"]);
+  it('a frozen or paused Stage waits for its one state alone, never an approval beside it (R9-03, R11-03)', () => {
+    expect(waitsFor([], { frozen: true, decision: true })).toEqual(['the freeze, until a person unfreezes the Stage']);
+    expect(waitsFor([], { paused: 'promoter not seen.', frozen: true, decision: true })).toEqual(['Pacto to read the Stage again (promoter not seen)']);
+    expect(waitsFor([], { decision: true })).toEqual(["a person's approval"]);
     expect(nextPromotionSaid(changeGates([{ type: 'person', state: 'clear', stages: 0 }] as never))).toMatch(/not run yet/);
   });
 });

@@ -37,8 +37,8 @@ describe('stageOps: the one Stage operation list (W21 RC11)', () => {
   it('offers nothing for a Stage it has not read, and reads a board row', () => {
     expect(ids(null)).toEqual([]);
     expect(svcCommands('svc', true).some((x) => /\?op=/.test(x.h))).toBe(false);
-    expect(stageStateOf({ frozen: true, paused: null, offers: [{ action: 'undo', available: true }] })).toEqual({ stage: true, frozen: true, paused: false, undo: true, promote: false });
-    expect(stageStateOf({ environment: 'prod', frozen: false })?.env, 'the row names the Stage page its operations open on').toBe('prod');
+    expect(stageStateOf({ state: 'frozen', offers: [{ action: 'undo', available: true }] })).toEqual({ stage: true, frozen: true, paused: false, undo: true, promote: false });
+    expect(stageStateOf({ environment: 'prod', state: 'verified' })?.env, 'the row names the Stage page its operations open on').toBe('prod');
     expect(stageStateOf(null)).toBeNull();
   });
   // class detector: an address that opens an operation (?op=) is built from stageOps, a release or a data box's page only

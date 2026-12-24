@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fact, factSaid } from '../../data/facts.registry.ts';
   import { rungFigs } from '../../data/delivery.ts';
   // envDots(): an environment's targets as dots grouped by the org's label; more than 4 groups fold into
   // "+n groups". A change rolling out marks the targets that have it.
@@ -14,4 +15,4 @@
   const lbl = (g: string) => g.replace(/^(region|cluster|tenant|role|namespace) /, '');
 </script>
 
-<div class="lm-dots" role="img" aria-label="{plural(rungFigs(r).targets, 'target')}: {envSummary(ts)}{lead ? `, ${lead.svc} on ${lead.prog!.done}` : ''}">{#each gs as [g] (g)}<span class="lm-dg">{#if gs.length > 1}<span class="lm-dgl">{lbl(g)}</span>{/if}<span class="lm-ds">{#each dots.get(g) ?? [] as c, i (i)}<i class="lmd lmd-{c}"></i>{/each}</span></span>{/each}</div>
+<div class="lm-dots" role="img" aria-label="{factSaid(fact('delivery.targets', { object: r.id }, 0))}: {envSummary(ts)}{lead ? `, ${lead.svc} on ${lead.prog!.done}` : ''}">{#each gs as [g] (g)}<span class="lm-dg">{#if gs.length > 1}<span class="lm-dgl">{lbl(g)}</span>{/if}<span class="lm-ds">{#each dots.get(g) ?? [] as c, i (i)}<i class="lmd lmd-{c}"></i>{/each}</span></span>{/each}</div>

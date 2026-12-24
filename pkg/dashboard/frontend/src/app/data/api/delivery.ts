@@ -13,10 +13,10 @@ import { W, signedSaid } from '../../kit/words.ts';
 import { actions, windowed, type Done } from '../../kit/acting.ts';
 import type { ActionPlan } from '../../kit/prompts.ts';
 import { toast, toastLive, ui, openDialog, type CodeSpec } from '../../ui.svelte.ts';
-import { scopeQuery } from './home.ts';
+import { scopeQuery, homeScope } from './home.ts';
 import { ask, cached, forget, settle } from '../core.ts';
 import { send } from '../write.ts';
-import { loadInbox } from '../frame.svelte.ts';
+import { refreshFacts } from '../fact.svelte.ts';
 import { envOrder, envOrderOf } from './envOrder.ts';
 import { live } from '../../../lib/live.svelte.ts';
 import { session, actor } from '../../../lib/session.svelte.ts';
@@ -46,8 +46,8 @@ export type Gate = { type: string; label: string; state: string; rule: string; s
 export type Target = { name: string; group: string; st: 'current' | 'rolling' | 'held' | 'unknown'; why: string; labels?: Record<string, string>; place?: { provenance: string; source: string; evidence: string; confirmedBy: string } };
 // One environment of the graph: its upstreams over every ladder, its targets and where it was read from.
 // places: where it runs, each <cluster>/<namespace> its Stages run in (the dashboard's own cluster when they name none)
-// svcs: the services with a Stage in it, each opening its Stage page (the station's dialog lists them)
-export type Rung = { id: string; name: string; source: string; prov: string; ups: string[]; envs: Target[]; ladders: string[]; places?: string[]; svcs?: string[] };
+// the services with a Stage in it are the served fact environment.services (pkg/facts), never a list kept here
+export type Rung = { id: string; name: string; source: string; prov: string; ups: string[]; envs: Target[]; ladders: string[]; places?: string[] };
 // held: the changes waiting at each step's gates now, by <from>><to>; unset when none waits
 // gatesRead: the platform map and its gate blocks were read, so each gate's block is known (a plan of the map keeps them)
 export type Ladder = { id: string; name: string; colour: number; path: string[]; gates: Record<string, Gate[]>; services: number; provenance: string; source: string; held?: Record<string, number>; gatesRead?: boolean };
@@ -124,10 +124,15 @@ export function clusterLabels(j: ClusterJoinList | null): ClusterLabels {
 }
 // targetOf is one Stage row as the place it runs: held when frozen or failed, unknown when its hold is unknown. A row of the
 // dashboard's own cluster (no cluster named) runs on the hub when the clusters read names it, else in its namespace.
+// a place's mark and its hold in words, by the Stage's one state (delivery.StageState, the row's state): paused, failed and
+// frozen hold it, unknown is never counted as current, every other state runs (one colon at most, R9-39)
+const TARGET_ST: Record<string, { st: Target['st']; why: (r: Row) => string }> = {
+  paused: { st: 'held', why: () => 'paused' }, failed: { st: 'held', why: () => 'its last change failed' },
+  frozen: { st: 'held', why: (r) => frozenWhy(r.frozenReason) }, unknown: { st: 'unknown', why: () => 'unknown: never counted as current' },
+};
 export function targetOf(r: Row, L: ClusterLabels = null, hub = ''): Target {
-  const st: Target['st'] = r.heldUnknown ? 'unknown' : r.frozen || r.failed || r.paused ? 'held' : 'current';
-  // one colon at most (R9-39): the hold says itself, never "held: frozen by ana: why"
-  const why = r.frozen ? frozenWhy(r.frozenReason) : r.heldUnknown ? 'unknown: never counted as current' : r.failed ? 'its last change failed' : r.paused ? 'paused' : '';
+  const t = TARGET_ST[r.state];
+  const st: Target['st'] = t?.st ?? 'current', why = t?.why(r) ?? '';
   const pl = r.placement; const cl = r.cluster || hub; const labels = cl ? L?.get(cl) : undefined;
   return { name: cl || r.namespace, group: cl ? `cluster ${cl}` : `namespace ${r.namespace}`, st, why, ...(labels ? { labels } : {}), ...(pl ? { place: { provenance: pl.provenance, source: pl.source ?? '', evidence: pl.evidence ?? '', confirmedBy: pl.confirmedBy ?? '' } } : {}) };
 }
@@ -157,7 +162,6 @@ export function graphOf(env: Env, L: ClusterLabels = null, hub = ''): { rungs: R
       ups: [...new Set(on.flatMap((l) => { const i = l.path.indexOf(id); return i > 0 ? [l.path[i - 1]] : []; }))],
       envs: [...byName.values()], ladders: on.map((l) => l.id),
       places: [...new Set(rows.filter((x) => x.environment === id).map((x) => `${x.cluster || hub || 'the cluster Pacto runs in'}/${x.namespace}`))].sort(),
-      svcs: [...new Set(rows.filter((x) => x.environment === id && x.service).map((x) => x.service))].sort(),
     };
   });
   return { rungs, ladders };
@@ -181,6 +185,8 @@ export function runWord(o: { comp: string; verified: boolean }): string {
   if (o.comp && o.comp !== 'Unknown') return complianceWord(o.comp);
   return o.verified ? 'verified by its Stage' : 'unknown';
 }
+// a Stage's hold on the drawing, by its one state (a decision waits only on a Stage no freeze or failure holds)
+const ROW_HOLD: Record<string, 'frozen' | 'failed'> = { frozen: 'frozen', failed: 'failed' };
 // hub: the name of the cluster Pacto runs on, when read, which a Stage that names no cluster runs on
 export function isoDlv(env: Env | null, service: string, targets: Placed[] = [], platform?: string[], hub = ''): IsoDlv {
   const ladders = env ? graphOf(env).ladders : [];
@@ -188,7 +194,7 @@ export function isoDlv(env: Env | null, service: string, targets: Placed[] = [],
   const ladderOf = (rows: IsoDlv['rows']) => ladders.find((l) => rows.some((r) => l.path.includes(r.env))) ?? null;
   const rolling = [...new Set((env?.moving ?? []).filter((m) => m.service === service && m.state !== 'waiting').map((m) => m.environment))];
   // cold test 17 C9: a data operation that waits (a restore) has its own slot (the ladder's waits), never the release gate's
-  const rows = (env?.environments ?? []).filter((r) => r.service === service).map((r) => { const rel = r.held > 0 && heldIsRelease(r); return { env: r.environment, cluster: r.cluster || hub || 'the cluster Pacto runs in', held: r.failed || r.frozen || rel, hold: r.frozen ? 'frozen' as const : r.failed ? 'failed' as const : rel ? 'decision' as const : '' as const, holdWhy: r.frozen ? frozenWhy(r.frozenReason) : '', unknown: !!r.heldUnknown, ver: r.version ?? '', wait: rel ? waitSubject(r) : '', verified: !!r.verified }; });
+  const rows = (env?.environments ?? []).filter((r) => r.service === service).map((r) => { const rel = r.held > 0 && heldIsRelease(r); const hold = ROW_HOLD[r.state] ?? (rel ? 'decision' as const : '' as const); return { env: r.environment, cluster: r.cluster || hub || 'the cluster Pacto runs in', held: !!hold, hold, holdWhy: hold === 'frozen' ? frozenWhy(r.frozenReason) : '', unknown: r.state === 'unknown', ver: r.version ?? '', wait: rel ? waitSubject(r) : '', verified: !!r.verified }; });
   if (rows.length) { const lad = ladderOf(rows); return { ladder: lad && { id: lad.id, name: lad.name, path: lad.path, gates: lad.gates }, rows, order, from: 'stages', why: '', rolling }; }
   const seen = new Set<string>();
   const placed = targets.filter((t) => t.env && !seen.has(t.env + '|' + t.cluster) && !!seen.add(t.env + '|' + t.cluster)).map((t) => ({ env: t.env, cluster: t.cluster, held: false, unknown: false, ver: t.version }));
@@ -355,7 +361,7 @@ const mins = (at?: string) => { const t = at ? Date.parse(at) : NaN; return Numb
 export function pausedToks(rows: Row[], rungs: Rung[], ladders: Ladder[], proposals?: Map<string, Proposal>): Tok[] {
   const idx = new Map(rungs.map((r, i) => [r.id, i]));
   return rows.flatMap((r): Tok[] => {
-    const p = r.paused; const k = idx.get(r.environment); if (!p || k == null) return [];
+    const p = r.state === 'paused' ? r.paused : null; const k = idx.get(r.environment); if (!p || k == null) return [];
     const lad = ladders.find((l) => l.path.includes(r.environment));
     const why = p.reason === 'PromoterNotSeen' ? `paused: Pacto in ${r.cluster || 'its cluster'} has not reported${mins(p.asOf)}` : holdWhy(p.message, 'paused');
     return [{ id: `${r.service}@${r.version || r.stage}`, svc: r.service, ver: r.version ?? '', st: 'held', why, k, at: 'n', from: null, lad: lad?.id ?? '', pi: lad ? lad.path.indexOf(r.environment) : -1,
@@ -503,7 +509,11 @@ export const readRaw = (sq: ReturnType<typeof scopeQuery>) => { return cached(`d
   const seen = new Set((env.environments ?? []).map((r) => `${r.cluster ?? ''}/${r.namespace}/${r.stage}`));
   const extra = [...(pausedR?.environments ?? []), ...(prodR?.environments ?? [])].filter((r) => { const k = `${r.cluster ?? ''}/${r.namespace}/${r.stage}`; return !seen.has(k) && (seen.add(k), true); });
   const all = [...(env.environments ?? []), ...extra];
-  const waiting = all.filter((r) => r.candidate && r.candidate !== r.pointer && !r.paused && !r.frozen && /prod/i.test(r.environment)).slice(0, 12);
+  // the production Stages with a newer candidate and nothing holding them: the server's one Stage state (pkg/facts
+  // delivery.candidates), never a reading of the row's paused and frozen fields here
+  const cand = await api.facts({ keys: 'delivery.candidates', rows: -1, ...homeScope() }).then((a) => a.facts?.[0]?.rows ?? [], () => [] as string[]);
+  const at = new Set(cand.map((x) => x.slice(x.lastIndexOf('(') + 1, -1)));
+  const waiting = all.filter((r) => at.has(`${r.namespace}/${r.stage}`)).slice(0, 12);
   const blocked = (await Promise.all(waiting.map((r) => cached(`dlv:progress:${r.cluster ?? ''}/${r.namespace}/${r.stage}`, () => api.deliveryProgress(r.namespace, r.stage, r.cluster || undefined)).then((p) => ({ row: r, p }), () => null)))).filter((b): b is Blocked => !!b && !!b.p.reasons?.some((x) => x.code === 'PlanRejected'));
   return { env, inbox, inflight, autonomy, clusters, decl, blocked, all, drafts, missing, complete: !missing.length };
 }); };
@@ -566,7 +576,7 @@ export function leftBoard(M: Pick<DlvModel, 'toks' | 'needs'>, rows: { service?:
   }
 }
 // once written (or refused), the server's answer replaces the window's: forget the cache and read again
-function settled(key: string) { decided.delete(key); unmarkSending(key); forget(); void loadInbox(); lmRefresh(); }
+function settled(key: string) { decided.delete(key); unmarkSending(key); forget(); refreshFacts('todo.'); lmRefresh(); }
 // needsYou(): what waits for this person, each decision they made inside the undo window marked as on its way: the
 // change stays where the server has it, and its row stays without buttons, so no count moves before the server stored it.
 export function needsYou(M: DlvModel): DlvModel {
@@ -992,7 +1002,7 @@ async function ladderConfirm(id: string): Promise<Done> {
   const l = ladderProposal; if (!l || id !== `ladder:${l.proposalDigest}`) throw new Error('the proposal changed: read it again');
   // as a decision: written after the undo window by the commit store, Undo inside it writes nothing
   return windowed(() => send('deliveryLadderConfirm', l.proposalDigest), {
-    done: () => { forget(); void loadInbox(); lmRefresh(); toast(signedSaid(actor().name), 6000); },
+    done: () => { forget(); refreshFacts('todo.'); lmRefresh(); toast(signedSaid(actor().name), 6000); },
     // a host with no signing for a person: the command signs it, as whoever runs it
     fail: (e: Error & { code?: string }) => toast(e.code === 'PersonSigningUnavailable' ? `Not signed: this dashboard signs nothing as you; run ${l.command}` : `Not done: ${e.message}`, 8000),
   });

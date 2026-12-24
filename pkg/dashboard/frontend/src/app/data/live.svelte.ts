@@ -6,7 +6,8 @@
 import { api } from '../../lib/api.ts';
 import { live, observe, editing } from '../../lib/live.svelte.ts';
 import { setSnapshot, forget } from './core.ts';
-import { frame, fromOverview, loadInbox, loadFrame } from './frame.svelte.ts';
+import { frame, fromOverview, loadFrame } from './frame.svelte.ts';
+import { refreshFacts } from './fact.svelte.ts';
 import { isOffline } from '../router.ts';
 import { bootParam } from './bootParam.ts';
 
@@ -39,7 +40,7 @@ export async function liveTick(asked = false): Promise<void> {
     const [o, src] = await Promise.all([api.fleetOverview(), api.sources().catch(() => null)]);
     fromOverview(o);
     const id = o.meta?.snapshotId ?? '';
-    if (setSnapshot(id)) void loadInbox();
+    if (setSnapshot(id)) refreshFacts('todo.');
     if (id !== snapshot) seen = snapshot = id;
     observe(seen, o.meta?.asOf ?? '', asked);
     poll.discovering = !!src?.discovering;
@@ -58,7 +59,7 @@ export function startLive() {
   // write (a publish, a request, a removal): what they did lands at once, wherever they read (cold test 1 B2). A host whose
   // state moves outside the page (the browser demo's promoter after each step) sends it with detail.host: it lands now too,
   // unless the reader is editing a field, where it waits until they leave it.
-  window.addEventListener('pacto:refresh', (e) => { forceTick(true, !(e as CustomEvent).detail?.host); void loadInbox(); follow(); });
+  window.addEventListener('pacto:refresh', (e) => { forceTick(true, !(e as CustomEvent).detail?.host); refreshFacts('todo.'); follow(); });
   // pacto:identity is a switch of person (the browser demo's Switch person): who the frame names, their teams and the
   // decisions waiting for them are read again with the new identity, then the page.
   window.addEventListener('pacto:identity', () => { void loadFrame().then(() => forceTick(true)); });
@@ -68,7 +69,7 @@ export function startLive() {
   // pacto:moved is a move nobody on the page asked for (the browser demo's search-indexer and organization promoter, every
   // step): it lands only while Live is on, and only where the moves are drawn: Delivery and Home's Now.
   // ponytail: a route prefix, not a per-view subscription; widen it when another view draws the moves.
-  window.addEventListener('pacto:moved', () => { if (!poll.paused && drawsMoves(location.hash)) { forceTick(true); void loadInbox(); } });
+  window.addEventListener('pacto:moved', () => { if (!poll.paused && drawsMoves(location.hash)) { forceTick(true); refreshFacts('todo.'); } });
   void liveTick();
   streamLive();
 }
@@ -110,7 +111,7 @@ export function follow(now = Date.now()) {
   followEnd = now + FOLLOW_FOR;
   followT ??= setInterval(() => {
     if (Date.now() > followEnd) { clearInterval(followT); followT = undefined; return; }
-    forceTick(true); void loadInbox();
+    forceTick(true); refreshFacts('todo.');
   }, FOLLOW_EVERY);
 }
 

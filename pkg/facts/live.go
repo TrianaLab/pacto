@@ -22,6 +22,8 @@ type Live struct {
 	Stages func() ([]Stage, error)
 	// Decisions is every held operation waiting for a person the caller sees.
 	Decisions func() ([]Decision, error)
+	// Moving is every version change on its way (planned, applying, verifying or held), not concluded yet.
+	Moving func() ([]Decision, error)
 	// Drafts is every pending draft the caller sees.
 	Drafts func() ([]Draft, error)
 	// Offers is each Stage of one service with what the caller may ask for there.
@@ -46,6 +48,9 @@ type Stage struct {
 	Verified bool
 	// Gates is the gate kinds the Stage declares (impact, verify, vulnerabilities, waves, errorBudget).
 	Gates []string
+	// Cluster is the member cluster the Stage is read from ("" this dashboard's own); Candidate the newest eligible
+	// candidate's digest and Pointer the digest it runs; Tier the environment's tier (prod, staging, dev or "").
+	Cluster, Candidate, Pointer, Tier string
 	// Offers is what the caller may ask for here (set by Live.Offers only).
 	Offers []Offer
 }

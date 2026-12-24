@@ -33,8 +33,8 @@ const ENV = {
   environments: [
     { environment: 'dev', cluster: 'hub', namespace: 'pay-dev', service: 'payments-service', stage: 'pay-dev', verified: true },
     { environment: 'prod', cluster: 'eu-prod', namespace: 'pay', service: 'payments-service', stage: 'pay-prod', verified: true },
-    { environment: 'prod', cluster: 'staging-west', namespace: 'pay', service: 'payments-service', stage: 'pay-prod-w', heldUnknown: true },
-    { environment: 'prod', cluster: 'eu-prod', namespace: 'orders', service: 'orders-service', stage: 'ord-prod', frozen: true, frozenReason: 'change freeze' },
+    { environment: 'prod', cluster: 'staging-west', namespace: 'pay', service: 'payments-service', stage: 'pay-prod-w', heldUnknown: true, state: 'unknown' },
+    { environment: 'prod', cluster: 'eu-prod', namespace: 'orders', service: 'orders-service', stage: 'ord-prod', frozen: true, frozenReason: 'change freeze', state: 'frozen' },
     { environment: 'lab', cluster: 'lab', namespace: 'x', service: 'x', stage: 'x' },
   ],
   moving: [
@@ -648,7 +648,7 @@ describe('Delivery pages', () => {
 
   it('zooms to one environment with its Audit log section folded in the card', async () => {
     // the card's Stage count is the served delivery.stages of prod (pkg/facts over the delivery read)
-    serveFacts({ 'delivery.stages': { total: 2, known: true, rows: ['a prod (ns/a)', 'b prod (ns/b)'], unit: 'Stage' } });
+    serveFacts({ 'delivery.stages': { total: 2, known: true, rows: ['a prod (ns/a)', 'b prod (ns/b)'], unit: 'Stage' }, 'environment.services': { total: 2, known: true, rows: ['orders-service', 'payments-service'], unit: 'service' } });
     app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), route: route('/delivery?focus=env:prod') } });
     await settle();
     // the card counts what the map counts, its Stages, and lists them in sight, each linked to its service (cold test 3, C13)
@@ -817,7 +817,7 @@ describe('Delivery pages', () => {
   });
 
   it('offers Who approves as three choices, the current one pressed, and Freeze and Unfreeze never both', async () => {
-    const env = { ...ENV, environments: ENV.environments!.map((r) => (r.service === 'payments-service' && r.environment === 'prod' ? { ...r, level: 'auto-nonbreaking', frozen: true } : r)) };
+    const env = { ...ENV, environments: ENV.environments!.map((r) => (r.service === 'payments-service' && r.environment === 'prod' ? { ...r, level: 'auto-nonbreaking', frozen: true, state: 'frozen' } : r)) };
     const S = stageOf('payments-service', 'prod', env as never, null);
     forget(); vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue(env as never);
     app = mount(ViewStage, { target: document.body, props: { S, route: route('/stages/payments-service/prod') } });
@@ -920,7 +920,7 @@ describe('Published agrees with the map (delivery-25)', () => {
 
 describe('a Stage whose promoter is down', () => {
   it('draws a held chip on the map that says why first and that what it shows is Unknown', () => {
-    const env = { ...ENV, environments: [...(ENV.environments ?? []), { environment: 'staging', cluster: 'hub', namespace: 'chk', service: 'checkout', stage: 'chk-staging', version: '1.8.0', paused: { reason: 'WatchFailed', message: 'the watch of the Stage\'s applier keeps failing' } }] } as unknown as DeliveryEnvironments;
+    const env = { ...ENV, environments: [...(ENV.environments ?? []), { environment: 'staging', cluster: 'hub', namespace: 'chk', service: 'checkout', stage: 'chk-staging', version: '1.8.0', state: 'paused', paused: { reason: 'WatchFailed', message: 'the watch of the Stage\'s applier keeps failing' } }] } as unknown as DeliveryEnvironments;
     const t = modelOf(env, null).toks.find((x) => x.key === 'paused:chk/chk-staging')!;
     expect(t).toMatchObject({ svc: 'checkout', ver: '1.8.0', st: 'held', why: 'paused: the watch of the Stage\'s applier keeps failing' });
     expect(t.pv.map(([k]) => k)).toEqual(['Why', 'Unknown', 'Stage', 'Environment']);

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fact, factSaid } from '../../data/facts.registry.ts';
   import { figAttrs } from '../../data/figures.ts';
   import { rungFigs } from '../../data/delivery.ts';
   // lmNode(): one environment of an organization with no promotion order, its gates, targets and changes.
@@ -19,4 +20,4 @@
   const gates = $derived(gatesOf(X, r));
 </script>
 
-<section class="lm-n{r.source === 'inferred' ? ' inf' : ''}" data-env={r.id} aria-labelledby="lmn-{r.id}"><h3 class="lm-nh"><button type="button" class="lm-nb" id="lmn-{r.id}" data-envd={r.id} title={r.name} aria-current={cur ? 'true' : undefined} onclick={() => onenv(r.id, false)}>{r.name}</button><span class="lm-nc" {...figAttrs('delivery.targets', r.id)}>{plural(rf.targets, 'target')}</span></h3>{#if gates.length}<span class="lm-gs"><StepGates gs={gates} {r} onopen={ongate} /></span>{/if}<EnvDots {r} toks={inN} />{#if inN.length}<div class="lm-tks">{#each inN as t (t.id)}<TokChip {t} onopen={ontok} />{/each}</div>{/if}<p class="lm-nf">{#if attn}<span><span class="g g-warn" aria-hidden="true">▲</span>{attn} off</span>{/if}<button type="button" class="linkb" data-envd={r.id} data-why="1" aria-current={cur ? 'true' : undefined} onclick={() => onenv(r.id, true)}>Why {r.name}?</button></p></section>
+<section class="lm-n{r.source === 'inferred' ? ' inf' : ''}" data-env={r.id} aria-labelledby="lmn-{r.id}"><h3 class="lm-nh"><button type="button" class="lm-nb" id="lmn-{r.id}" data-envd={r.id} title={r.name} aria-current={cur ? 'true' : undefined} onclick={() => onenv(r.id, false)}>{r.name}</button><span class="lm-nc" {...figAttrs('delivery.targets', r.id)}>{factSaid(fact('delivery.targets', { object: r.id }, 0))}</span></h3>{#if gates.length}<span class="lm-gs"><StepGates gs={gates} {r} onopen={ongate} /></span>{/if}<EnvDots {r} toks={inN} />{#if inN.length}<div class="lm-tks">{#each inN as t (t.id)}<TokChip {t} onopen={ontok} />{/each}</div>{/if}<p class="lm-nf">{#if attn}<span><span class="g g-warn" aria-hidden="true">▲</span>{attn} off</span>{/if}<button type="button" class="linkb" data-envd={r.id} data-why="1" aria-current={cur ? 'true' : undefined} onclick={() => onenv(r.id, true)}>Why {r.name}?</button></p></section>

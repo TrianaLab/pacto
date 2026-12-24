@@ -1058,7 +1058,7 @@ describe('one environment editor (#600 M15i)', () => {
       expect(document.body.querySelector<HTMLDetailsElement>('.envp-def')!.open).toBe(first === 'definition');
       expect(document.body.querySelector<HTMLDetailsElement>('.envp-live')!.open).toBe(first === 'live');
       expect(document.body.querySelector('[data-env-name="dev"]')).not.toBeNull();
-      expect(document.body.querySelector('.envp-live')!.textContent).toContain('Changes here unknown');
+      expect(document.body.querySelector('.envp-live')!.textContent).toMatch(/Changes here (…|unknown)/);
       unmount(app);
       document.body.innerHTML = '';
     }

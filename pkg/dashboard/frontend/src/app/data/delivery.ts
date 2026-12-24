@@ -35,9 +35,9 @@ export type Day2Facts = Awaited<ReturnType<typeof import('../../lib/api.ts').api
 // ── The delivery figures (R6-04, RC12): every count a delivery surface shows, computed here from the one read, each with its
 // unit, so a station, its list row, its panel and its hover count one thing the same way. Views never count rows themselves.
 type EnvLike = { st?: string };
-type RungLike = { envs?: readonly EnvLike[] | null; svcs?: readonly string[] | null };
+type RungLike = { envs?: readonly EnvLike[] | null };
 // a station: its targets, those to look at (held or unknown) and its Stages
-export const rungFigs = (r: RungLike) => ({ targets: r.envs?.length ?? 0, attention: (r.envs ?? []).filter((e) => e.st === 'held' || e.st === 'unknown').length });
+export const rungFigs = (r: RungLike) => ({ attention: (r.envs ?? []).filter((e) => e.st === 'held' || e.st === 'unknown').length });
 // the temporary environments: all, expiring within a day, expired
 export const tempFigs = (temp: readonly { expired?: boolean; expires?: string }[], now = Date.now()) => ({ total: temp.length, soon: temp.filter((e) => !e.expired && !!e.expires && Date.parse(e.expires) - now <= 864e5).length, gone: temp.filter((e) => e.expired).length });
 // the changes of one ladder on the map

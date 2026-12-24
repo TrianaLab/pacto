@@ -545,6 +545,13 @@ func stageGates(st *delivery.StageObject, production []string, minScores map[str
 // a Stage of byKey, held ones first, then by environment and service, at
 // most maxMoving, and how many there are. read names the versions.
 func movingChanges(ops []delivery.OperationObject, byKey map[string]*delivery.StageObject, onLadder map[string]string, read map[string]delivery.Described) ([]MovingChange, int) {
+	out := allMovingChanges(ops, byKey, onLadder, read)
+	return out[:min(len(out), maxMoving)], len(out)
+}
+
+// allMovingChanges is every moving change, never cut: the rows the fact
+// delivery.envChanges counts (pkg/facts) and movingChanges pages.
+func allMovingChanges(ops []delivery.OperationObject, byKey map[string]*delivery.StageObject, onLadder map[string]string, read map[string]delivery.Described) []MovingChange {
 	out := []MovingChange{}
 	for _, o := range ops {
 		k := delivery.StageKey(o.Metadata, o.Spec.Stage)
@@ -567,7 +574,7 @@ func movingChanges(ops []delivery.OperationObject, byKey map[string]*delivery.St
 	slices.SortFunc(out, func(a, b MovingChange) int {
 		return cmp.Or(cmp.Compare(stateRank(a.State), stateRank(b.State)), cmp.Compare(a.Environment, b.Environment), cmp.Compare(a.Service, b.Service), cmp.Compare(a.Name, b.Name))
 	})
-	return out[:min(len(out), maxMoving)], len(out)
+	return out
 }
 
 func stateRank(s string) int { return slices.Index([]string{"waiting", "verifying", "moving"}, s) }

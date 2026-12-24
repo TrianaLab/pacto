@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { heldFigure } from '../../data/facts.registry.ts';
+  import { heldFigure, fact, factSaid } from '../../data/facts.registry.ts';
   import { figAttrs } from '../../data/figures.ts';
   import { rungFigs, ladderChanges, waitingAt, waitingOnStep } from '../../data/delivery.ts';
   // lmMap() with a ladder order: the metro map in live mode. A station holds its targets as dots, the changes
@@ -30,7 +30,7 @@
   const estH = (r: Rung) => stationHeight(r, nodeT(r).length + parkT(r).length, gatesOf(X, r).length > 0);
 </script>
 
-{#snippet station(r: Rung)}{@const inN = nodeT(r)}{@const park = parkT(r)}{@const rf = rungFigs(r)}{@const attn = rf.attention}{@const g0 = r.ups.length ? [] : gatesOf(X, r)}<h3 class="lm-nh"><button type="button" class="lm-nb mt-sb" id="lmn-{r.id}" data-mst={r.id} title={r.name}>{r.name}</button><span class="lm-nc" {...figAttrs('delivery.targets', r.id)}>{plural(rf.targets, 'target')}</span></h3>{#if g0.length}<StepGates gs={g0} {r} onopen={ongate} />{/if}<EnvDots {r} toks={inN} />{#if inN.length}<div class="lm-tks">{#each inN as t (t.id)}<TokChip {t} onopen={ontok} />{/each}</div>{/if}{#if park.length}<div class="lm-park" aria-label="At the gate into {r.name}">{#each park as t (t.id)}<TokChip {t} from onopen={ontok} />{/each}</div>{/if}{@const ok = X.passed?.[r.id] ?? 0}<p class="lm-nf">{#if ok}<span title="verified into {r.name} today"><span class="g g-ok" aria-hidden="true">✓</span>{ok} passed</span>{/if}{#if attn}<span><span class="g g-warn" aria-hidden="true">▲</span>{attn} to look at</span>{/if}</p>{/snippet}
+{#snippet station(r: Rung)}{@const inN = nodeT(r)}{@const park = parkT(r)}{@const rf = rungFigs(r)}{@const attn = rf.attention}{@const g0 = r.ups.length ? [] : gatesOf(X, r)}<h3 class="lm-nh"><button type="button" class="lm-nb mt-sb" id="lmn-{r.id}" data-mst={r.id} title={r.name}>{r.name}</button><span class="lm-nc" {...figAttrs('delivery.targets', r.id)}>{factSaid(fact('delivery.targets', { object: r.id }, 0))}</span></h3>{#if g0.length}<StepGates gs={g0} {r} onopen={ongate} />{/if}<EnvDots {r} toks={inN} />{#if inN.length}<div class="lm-tks">{#each inN as t (t.id)}<TokChip {t} onopen={ontok} />{/each}</div>{/if}{#if park.length}<div class="lm-park" aria-label="At the gate into {r.name}">{#each park as t (t.id)}<TokChip {t} from onopen={ontok} />{/each}</div>{/if}{@const ok = X.passed?.[r.id] ?? 0}<p class="lm-nf">{#if ok}<span title="verified into {r.name} today"><span class="g g-ok" aria-hidden="true">✓</span>{ok} passed</span>{/if}{#if attn}<span><span class="g g-warn" aria-hidden="true">▲</span>{attn} to look at</span>{/if}</p>{/snippet}
 {#snippet wt(w: number)}{#if w}<span class="mt-wait" title="{plural(w, 'change')} waiting">⧗ {w}</span>{/if}{/snippet}
 {#snippet fold(cc: CheckCount, r: Rung, body: Snippet, label = cc.text, w = 0)}<details class="mt-gfold"><summary data-checks={cc.text}>{label}<span class="visually-hidden">: {cc.said} into {r.name}{w ? `, ${plural(w, 'change')} waiting` : ''}</span></summary><div class="mt-gl">{@render body()}</div></details>{/snippet}
 {#snippet marker(l: Ladder, k: number, a: string, b: string, pos: string, first: boolean, mseg: string)}{#if idx.has(b)}{@const r = X.rungs[idx.get(b)!]}{@const own = ownOf(a, b)}{@const gs = gatesAt(l, a, b)}{@const wait = waitAt(l, a, b)}
@@ -45,4 +45,4 @@
 <MetroCore G={{ rungs: X.rungs, lads: X.ladders }} {F} mode="live" root="All environments" top={12} gapY={46} {estH}
   stationCls={(r) => ` lm-n${r.source === 'inferred' ? ' inf' : ''}`} stationAttrs={(r) => ({ 'data-env': r.id, role: 'group', 'aria-labelledby': `lmn-${r.id}` })}
   {station} {marker} {card} legendMeta={(l) => plural(ladderChanges(X.toks, l.id), 'change')}
-  listMeta={(r) => `${plural(nodeT(r).length + parkT(r).length, 'change')} · ${plural(rungFigs(r).targets, 'target')}`} />
+  listMeta={(r) => `${factSaid(fact('delivery.envChanges', { object: r.id }, 0))} · ${factSaid(fact('delivery.targets', { object: r.id }, 0))}`} />

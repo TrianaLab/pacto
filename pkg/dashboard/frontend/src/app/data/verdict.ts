@@ -356,11 +356,12 @@ export const gatesTone = (cs: readonly Check[]): 'warn' | 'wait' | 'unknown' | '
 // yet is pending, never a pass: it is listed as "not run yet". A gate this change's own Stage does not run (not run here)
 // holds nothing. The Stage's line, its strip and every next-promotion sentence read this one list.
 export function waitsFor(cs: readonly Check[], o: { frozen?: boolean; decision?: boolean; paused?: string } = {}): string[] {
+  // R9-03 R11-03 (RC10): the Stage is in one state (delivery.StageState: paused before frozen before waiting). A paused or a
+  // frozen Stage holds the promotion by that state alone: no approval or gate is listed beside it as what it waits for now
+  if (o.paused) return [`Pacto to read the Stage again (${o.paused.replace(/[.\s]+$/, '')})`];
+  if (o.frozen) return ['the freeze, until a person unfreezes the Stage'];
   const gates = cs.filter((c) => c.notRun || (c.tri !== 'OK' && stateOf(c) !== 'none')).map((c) => (c.notRun ? `${c.label} (not run yet)` : c.label));
   return [...new Set([
-    // round 3 W14 (RC10): a paused Stage holds every promotion until its promoter reads the Stage again, with why
-    ...(o.paused ? [`Pacto to read the Stage again (${o.paused.replace(/[.\s]+$/, '')})`] : []),
-    ...(o.frozen ? ['the freeze, until a person unfreezes the Stage'] : []),
     // R9-03: the approval a decision waits for is named once: by its gate when one is listed, else in words
     ...(o.decision && !cs.some((c) => c.wait || (c.gate === 'person' && gates.includes(c.label))) ? ["a person's approval"] : []),
     ...gates,

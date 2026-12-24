@@ -1,5 +1,6 @@
 <script lang="ts">
   import { figAttrs } from '../../data/figures.ts';
+  import { fact, factMore } from '../../data/facts.registry.ts';
   import { unread } from '../../kit/vocab.ts';
   // The environment panel's create mode (#600 M16 phase 9): a '+' on a ladder (between two steps or at either end) or
   // + New environment opens it. The name is checked as it is typed: a name already taken is refused at the field and
@@ -74,7 +75,6 @@
   // a mode that does not offer the lifetime picked falls back to the one it offers (a ladder's + is persistent only)
   $effect.pre(() => { if (!opts.lifetimes.includes(life)) life = opts.lifetimes[0]; });
   const like = $derived(chk.like && !l?.path.includes(chk.like.id) ? chk.like : null);
-  const stagesOf = (id: string) => map?.rungs.find((r) => r.id === id)?.svcs ?? [];
   // a name taken by the environment Use it here offers reads as that offer, never as an error
   const err = $derived(chk.err && !(like && chk.err[0] === 'NameTaken') ? chk.err : null);
   // one validation result (round 3 W04, RC05): the name first, then a temporary environment's fields, each reason naming
@@ -122,7 +122,7 @@
   <label class="fld"><span>Name</span><input data-envc-name="1" bind:value={name} autocomplete="off" spellcheck="false" aria-invalid={err ? 'true' : undefined} aria-describedby="envc-nh"></label>
   <p id="envc-nh" class="more" role="status">{#if err}<span class="g g-err" aria-hidden="true">✕</span> <span data-code={err[0]}>{err[1]}</span>{:else if like}<span class="g g-wait" aria-hidden="true">!</span> {like.name} already exists{like.on.length ? ` on ladder ${like.on.join(', ')}` : ''}.{:else}Lowercase letters, digits and dashes.{/if}
     {#if like && using !== like.id}<button type="button" class="btn sm" data-envc-use={like.id} onclick={() => useIt(like.id)}>Use it here</button>{/if}</p>
-  {#if like && stagesOf(like.id).length}<p {...figAttrs('environment.stages')} class="more" data-envc-stages={like.id}>Stages here: {stagesOf(like.id).slice(0, 6).join(', ')}{stagesOf(like.id).length > 6 ? ` and ${stagesOf(like.id).length - 6} more` : ''}</p>{/if}
+  {#if like}{@const ST = fact('environment.services', { object: like.id }, 6)}{#if ST?.total}<p {...figAttrs('environment.services')} class="more" data-envc-stages={like.id}>Stages here: {(ST.rows ?? []).join(', ')}{ST.more ? ` and ${factMore(ST, (ST.rows ?? []).length)} more` : ''}</p>{/if}{/if}
   {#if opts.lifetimes.length > 1}<fieldset class="fld" data-envc-limits><legend>Lifetime</legend><label class="chk"><input type="radio" name="envc-life" value="persistent" data-envc-life="persistent" bind:group={life}> Persistent <span class="more">on the platform map, owned by team platform, never expires</span></label><label class="chk"><input type="radio" name="envc-life" value="temporary" data-envc-life="temporary" bind:group={life}> Temporary <span class="more">one service's, with an expiry and an owner</span></label></fieldset>{:else}<p class="more" data-envc-limits data-envc-tmp-where>A step on a ladder is persistent: on the platform map, owned by team platform, never expires. A temporary environment belongs to one service, with an expiry and an owner: <a href={mFHref('new:env')} data-envc-tmp-link>make it from New environment</a>.</p>{/if}
   {#if life === 'persistent'}<label class="fld"><span>Where on the path</span><select data-envc-where="1" bind:value={pick}>{#each places as [k, t] (k)}<option value={k}>{t}</option>{/each}</select><small>A ladder's + chooses it for you; you can change it here.</small></label>{/if}
   <!-- one form (unified audit round 1, U32): a temporary environment's fields sit in this form under its lifetime, with no

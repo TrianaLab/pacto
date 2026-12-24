@@ -26,6 +26,7 @@ func (s *Server) factsLive(ctx context.Context, q *fleet.Query) *facts.Live {
 		read := sync.OnceValues(func() (deliveryFacts, error) { return s.factDelivery(ctx) })
 		l.Stages = func() ([]facts.Stage, error) { d, err := read(); return d.stages, err }
 		l.Decisions = func() ([]facts.Decision, error) { d, err := read(); return d.decisions, err }
+		l.Moving = func() ([]facts.Decision, error) { d, err := read(); return d.moving, err }
 		l.Offers = func(service string) ([]facts.Stage, error) { return s.factStages(ctx, service) }
 	}
 	if s.opts.Drafts != nil {
@@ -53,7 +54,8 @@ func (s *Server) factStages(ctx context.Context, service string) ([]facts.Stage,
 			return nil, err
 		}
 		for _, r := range page.Body.Environments {
-			st := facts.Stage{Service: r.Service, Environment: r.Environment, Namespace: r.Namespace, Name: r.Stage, State: r.State, Held: r.Held, Gates: r.GateKinds, Version: r.Version, Verified: r.Verified}
+			st := facts.Stage{Service: r.Service, Environment: r.Environment, Namespace: r.Namespace, Name: r.Stage, State: r.State, Held: r.Held, Gates: r.GateKinds, Version: r.Version, Verified: r.Verified,
+				Cluster: r.Cluster, Candidate: r.Candidate, Pointer: r.Pointer, Tier: envTier(r.Environment)}
 			for _, o := range r.Offers {
 				st.Offers = append(st.Offers, facts.Offer{Action: o.Action, Available: o.Available, Reason: o.Reason})
 			}
@@ -71,6 +73,8 @@ func (s *Server) factStages(ctx context.Context, service string) ([]facts.Stage,
 type deliveryFacts struct {
 	stages    []facts.Stage
 	decisions []facts.Decision
+	// moving is every version change not concluded yet, as the environments answer's moving list holds them.
+	moving []facts.Decision
 }
 
 // factDelivery is every Stage the caller may read, Pacto's own left out,
@@ -103,9 +107,13 @@ func (s *Server) factDelivery(ctx context.Context) (deliveryFacts, error) {
 	var out deliveryFacts
 	for _, st := range stages {
 		r := environmentRowOf(st, held, paused, caller, nil, false)
-		out.stages = append(out.stages, facts.Stage{Service: r.Service, Environment: r.Environment, Namespace: r.Namespace, Name: r.Stage, State: r.State, Held: r.Held, Gates: r.GateKinds})
+		out.stages = append(out.stages, facts.Stage{Service: r.Service, Environment: r.Environment, Namespace: r.Namespace, Name: r.Stage, State: r.State, Held: r.Held, Gates: r.GateKinds,
+			Cluster: r.Cluster, Candidate: r.Candidate, Pointer: r.Pointer, Tier: envTier(r.Environment)})
 	}
 	byStage := delivery.StagesByName(stages)
+	for _, m := range allMovingChanges(ops, byStage, nil, nil) {
+		out.moving = append(out.moving, facts.Decision{Namespace: m.Namespace, Name: m.Name, Service: m.Service, Environment: m.Environment, Type: m.Type})
+	}
 	for _, o := range ops {
 		st := byStage[delivery.StageKey(o.Metadata, o.Spec.Stage)]
 		if o.Status.Phase != delivery.PhaseHeld || st == nil || o.Metadata.Cluster != "" { // another cluster's change is read-only here

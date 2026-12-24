@@ -84,10 +84,10 @@ describe('a row hold reads as what it is', () => {
     const row = (r: Record<string, unknown>) => ({ service: 'gw', environment: 'prod', namespace: 'prod', stage: 'gw', held: 0, ...r });
     const said = (r: Record<string, unknown>) => { const d = isoDlv({ ladders: [{ id: 'main', name: 'main', stations: ['test', 'prod'] }], environments: [row(r)] } as never, 'gw');
       const L = ladderRows({ name: 'gw', targets: [], dlv: d } as never)!.rows[0]; return rowHoldSaid(L); };
-    const frozen = said({ frozen: true, frozenReason: 'gw-freeze-1: frozen by ana: incident' });
+    const frozen = said({ frozen: true, state: 'frozen', frozenReason: 'gw-freeze-1: frozen by ana: incident' });
     expect(frozen).toMatch(/^Frozen by ana: incident; nothing promotes here until a person unfreezes it$/);
     expect(frozen).not.toMatch(/decide/);
-    expect(said({ failed: true })).toMatch(/last change failed/);
+    expect(said({ failed: true, state: 'failed' })).toMatch(/last change failed/);
     expect(said({})).toBe('');
   });
 });
