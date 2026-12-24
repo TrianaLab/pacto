@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { hrefFor } from '../../router.ts';
   import Empty from '../../kit/Empty.svelte';
   // viewChanges() for an external system: who a change to it reaches. The change is the newest step of its
   // inferred contract that fleet-impact reads (event changed); each consumer needs attention or stays unknown, never fine.
@@ -41,5 +42,5 @@
   </Fig>
   <Tv n={imp.consumers.total}><Table {cols} rows={items.map((c) => ({ ...c, _muted: muted(c) }))} {page} total={imp.consumers.matching ?? imp.consumers.total} label="Affected consumers" /></Tv>
 {:else}
-  <Empty title="No external system named" {name} why="Open the external systems on Home and pick one." act={{ label: 'Open Home', href: '#/' }} />
+  <Empty title="No external system named" {name} why="Open the external systems on Home and pick one." act={{ label: 'Open Home', href: hrefFor('/') }} />
 {/if}

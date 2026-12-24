@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { hrefFor } from '../../router.ts';
   import Empty from '../../kit/Empty.svelte';
   import { EMPTY, EMPTY_LINE } from '../../data/flows/words.ts';
   import { registryRead } from '../../data/flows/states.ts';
@@ -50,7 +51,7 @@
 <Crumb parts={[['Build', '#/build'], ['Where your platform lives']]} /><PageHeader title="Where your platform lives" {n} asOf={registry?.asOf || undefined} ask={spec} {dels}>{#snippet actions()}<a class="btn" href={cfHref('catalog', 1)} data-cat-import="catalog">Import a catalog</a><ShareCatalog auto={route?.query.get('share') === '1'} />{/snippet}</PageHeader>
 <p class="purpose">Every signed artifact in your registry.</p>
 <Fig question="What is in your registry?" answer="One repository per kind of artifact. Versions are signed; records and evidence attach as referrers." key={false}>
-  {#if registry}<div class="flow regflow">{#each regs as r (r.registry)}{@const rs = registryState(r)}<Station name={r.registry} sub={rs.sub} state={rs.tone} />{:else}<Empty title={EMPTY.registry.title} why={EMPTY.registry.why} act={{ label: 'Connect a registry', href: '#/sources/connect?kind=oci&step=2' }} />{/each}
+  {#if registry}<div class="flow regflow">{#each regs as r (r.registry)}{@const rs = registryState(r)}<Station name={r.registry} sub={rs.sub} state={rs.tone} />{:else}<Empty title={EMPTY.registry.title} why={EMPTY.registry.why} act={{ label: 'Connect a registry', href: hrefFor('/sources/connect', { kind: 'oci', step: 2 }) }} />{/each}
     {#if repos.length}<span class="arrow" aria-hidden="true"></span><span class="fork">{#each repos as r (r.k)}<a class="stn st-{isCur(r.k) ? 'ok' : 'unknown'} reglink" href={href(r.k)} aria-current={isCur(r.k) ? 'true' : undefined}><b>{r.t}</b><span class="sub">{r.q ? `${r.q} · ` : ''}{r.k === 'records' ? 'referrers' : plural(r.count, 'signed version')}{r.k === 'offering' && cat ? ` · ${plural(cat.offTotal, 'offering')} declared` : ''}</span></a>{/each}</span>{/if}</div>
     {#if registry.completeness !== 'complete'}<p class="more">Partial: an artifact Pacto did not read is unknown, not missing.</p>{/if}
     {#if registry.hidden}<p class="more">{plural(registry.hidden, 'event')} name a service outside your view.</p>{/if}

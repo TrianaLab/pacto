@@ -55,3 +55,6 @@ export function runsSaid(rs: readonly Resolved[]): string {
 // the registered fact (factRegistry.ts): a revision's state per environment, one set of status words on every surface
 import type { Fact } from './factRegistry.ts';
 export const FACT: Fact = { id: 'status.perEnv', kind: 'status', selector: 'data/status.ts#resolvedStatus', read: 'deliveryService', surfaces: ['data-st-env', 'data-runs'] };
+
+// pactoStageSaid: one of Pacto's own Stages as its switch reads it: verified (ok) or not verified yet (unknown)
+export const pactoStageSaid = (s: { verified?: boolean; version?: string }) => { const ok = !!s.verified; return { status: ok ? 'ok' : 'unknown', word: `${s.version || 'version unknown'} ${ok ? 'verified' : 'not verified yet'}` }; };

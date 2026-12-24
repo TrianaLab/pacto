@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { hrefFor } from '../../router.ts';
   import Empty from '../../kit/Empty.svelte';
   import { RUN_PER, METRICS, ageWords } from '../../data/ax/reads.ts';
   // viewRuns(): the signed run records behind one Metrics figure, on get-stats-records. The server pages
@@ -55,11 +56,11 @@
 <div class="hchips"><label class="fld inline" data-runs-metric><span>Records of</span><select value={metric} onchange={(e) => (location.hash = wq(pathOf(), { metric: e.currentTarget.value, verdict: '', rrp: '' }))}>{#each METRICS as m (m)}<option value={m}>{metricLabel(m!)}</option>{/each}</select></label>{#each chips as c (c)}<span class="fchip" data-runs-chip>{c}</span>{/each}{#if weekLabel}<a class="fchip" href={wq(pathOf(), { week: '', rrp: '' })}>{weekLabel} ×</a>{/if}</div>
 {#if header}<p class="lead" data-runs-header>{header}</p>{/if}
 {#if !runs}
-  <Empty title="Run records are unknown" why="This Pacto reads no run records repository: set --stats-registry to read the records your CI signs." act={{ label: 'See the data sources', href: '#/sources' }} />
+  <Empty title="Run records are unknown" why="This Pacto reads no run records repository: set --stats-registry to read the records your CI signs." act={{ label: 'See the data sources', href: hrefFor('/sources') }} />
 {:else}
   {#snippet row(r: RunRecord)}<li><span class="k"><a href={wq(pathOf(), { run: r.id })} title={r.newRevision || undefined}>{runLabel(r)}{#if r.newRevision}{' · '}<code class="mono">{rev(r)}</code>{/if}</a></span><span>{#if r.gate}<Sw status={verdictTone(verdict(r))} word={verdict(r) || 'unknown'} />{:else}<span class="more">{runGateWord(r)}</span>{/if}</span><span>{runOutcomeWord(r, metric)}{actor(r)}{#if valueOf.get(r.id)}{' · '}<b data-run-value>{valueOf.get(r.id)}</b>{/if}</span><span class="more">{localStamp(r.recordedAt)} · <a href={runAuditHref(r)} data-run-audit>its Audit record</a></span><span class="sub">{sub(r)}{#if r.images?.[0]}{' · '}<Copyable full={r.images[0]} shown="image" />{:else if r.to}{' · '}<Copyable full={r.to} shown="artifact" />{:else if /^sha256:/.test(r.newRevision || '')}{' · '}<Copyable full={r.newRevision!} shown="revision" />{/if}{#if r.ciRunUrl}{' · '}<Copyable full={r.ciRunUrl} shown="CI run" />{/if}</span></li>{/snippet}
   <Fig question="Which runs make up this figure?" answer="Each record is signed by the recorder: what ran, the gate verdict, the consumers it judged and the images it shipped.">
-    {#if R.length}<PagedList items={R} {row} key="rrp" per={RUN_PER} total={runs.total} label="run records" />{:else}<Empty title="No run record makes up this figure" why="The figure counts 0 in this window and scope: widen the window to find older records." />{/if}
+    {#if R.length}<PagedList items={R} {row} key="rrp" per={RUN_PER} total={runs.total} label="run records" />{:else}<Empty title="No run record makes up this figure" why="The figure counts 0 in this window and scope: widen the window to find older records." act={null} />{/if}
   </Fig>
   <Tv n={plural(total, 'row')}><Table {cols} rows={R} label="Run records" {total} {page} pageKey="rrp" per={RUN_PER} /></Tv>
   {#if one}

@@ -2,6 +2,7 @@
 // here once from the plan's own answers, so no view writes an impact or a known-empty line by hand (facts.arch.test.ts
 // 'empty') and every Review says it in the same words.
 import { andList } from '../../kit/kit.ts';
+import { hrefFor } from '../../router.ts';
 
 // impactSaid: who else a planned change reaches and whether it breaks what is published (ChangeFlow's What changes)
 export function impactSaid(o: { planning: boolean; reached: string[]; callers: string[]; name: string; holds: string; grade: string }): string {
@@ -34,4 +35,4 @@ export const EMPTY_LINE = {
   noMatch: 'Nothing found matches what you typed. Clear it, or pick "Not listed?" to name it yourself.',
 } as const;
 // AGENTS_HREF (R8-22, RC64): the one home of agent access, Settings › Agents; a Stage's autonomy links here (lane ax)
-export const AGENTS_HREF = '#/settings/agents';
+export const AGENTS_HREF = hrefFor('/settings/agents');

@@ -11,7 +11,7 @@ it('every <Empty> call site passes why and act', () => {
   const bad: string[] = [];
   let sites = 0;
   for (const f of files(APP)) {
-    for (const m of readFileSync(f, 'utf8').matchAll(/<Empty\b([^>]*?)\/?>/gs)) {
+    for (const m of readFileSync(f, 'utf8').matchAll(/<Empty\b((?:=>|[^>])*?)\/?>/gs)) {
       sites++;
       const a = m[1];
       if (!/\bwhy=/.test(a) || !/\bact=/.test(a)) bad.push(`${relative(APP, f)}: <Empty${a.slice(0, 80)}`);

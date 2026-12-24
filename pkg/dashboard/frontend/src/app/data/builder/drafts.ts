@@ -11,6 +11,7 @@ import { builderHref } from '../../kit/doors.ts';
 import { session } from '../../../lib/session.svelte.ts';
 import type { BlockDraftList } from '../../../lib/api.ts';
 import type { Fact } from '../factRegistry.ts';
+import { hrefFor } from '../../router.ts';
 
 export { draftTitle, draftCredit, draftChanges, draftHref, readDrafts };
 export type PendingDraft = NonNullable<BlockDraftList['drafts']>[number];
@@ -49,8 +50,8 @@ const theirs = (r: Rec, me: string) => r.kind !== 'canvas' || !(r.value as Canva
 export const EDIT_AT: Record<string, (r: Rec) => LocalDraft['href']> = {
   canvas: (r) => (isNew(r) ? builderHref({}) : builderHref({ svc: nameOf(r) })),
   wizard: (r) => cfHref(r.name, 1),
-  'platform-map': () => '#/build/path',
-  'platform-map-code': () => '#/build/path',
+  'platform-map': () => hrefFor('/build/path'),
+  'platform-map-code': () => hrefFor('/build/path'),
 };
 const localTitle = (r: Rec) => (r.kind === 'canvas' ? (!isNew(r) ? `Your changes to ${nameOf(r)}, not sent yet` : `Your new service ${nameOf(r)}, not published yet`) : r.kind.startsWith('platform-map') ? 'Your changes to the platform map, not sent yet' : `Your draft ${r.target.kind} ${nameOf(r)}, not sent yet`);
 export function localAt(w: Where, me = session.data?.user ?? ''): LocalDraft[] {

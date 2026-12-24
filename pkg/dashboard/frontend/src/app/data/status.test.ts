@@ -74,7 +74,7 @@ describe('the view-models agree with the resolver', () => {
 // ratchet: the raw reads of a Stage's verified flag or an adapter's conformance state, per file. A new file, or one more
 // read in a file, fails: derive the state through data/status.ts instead (and lower the number when one moves there).
 const RATCHET: Record<string, number> = {
-  'data/api/canonical.ts': 1, 'data/api/decision.ts': 3, 'data/api/delivery.ts': 4, 'data/api/offerings.ts': 3, 'data/status.ts': 1, 'iso/scenes.ts': 1, 'views/delivery/DlvNow.svelte': 2,
+  'data/api/canonical.ts': 1, 'data/api/decision.ts': 3, 'data/api/delivery.ts': 4, 'data/api/offerings.ts': 3, 'data/status.ts': 2, 'iso/scenes.ts': 1, 'views/delivery/DlvNow.svelte': 2,
 };
 it('no new raw read derives a revision\'s state outside the resolver', () => {
   const root = join(__dirname, '..');

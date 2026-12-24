@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { hrefFor } from '../../router.ts';
   import { countOf, memberState } from '../../data/ax/figures.ts';
   import { joinedClusterNames, missingOn, isMissing } from '../../data/sources.ts';
   import { accountOf, withAccount, readClusters, audAbout, type Aud, readSources, crossplaneBare, readBlock, listBlocks, planBlock } from '../../data/ax/reads.ts';
@@ -172,7 +173,7 @@
 
 {#snippet dlg()}{#if cur}
   {#if cur.upgrade}{@const lbl = `Upgrade ${cur.name} from v${verOf(cur.name)}`}{@const uses = det[cur.name]?.usedBy ?? []}<h2 tabindex="-1">{lbl} <span class="more">{cur.name}</span></h2>
-    <h3 class="h4">Impact <span class="more">{countOf(uses)}</span></h3>{#if uses.length}<ul class="rows del-uses">{#each uses as u (u)}<li><span class="t1">{u}</span><span class="more">renders through it</span></li>{/each}</ul>{:else}<Empty title="No offering renders through it" why="so the upgrade changes no running offering." act={null}><a class="btn" href="#/build/catalog?open=offerings">Open the offerings</a></Empty>{/if}
+    <h3 class="h4">Impact <span class="more">{countOf(uses)}</span></h3>{#if uses.length}<ul class="rows del-uses">{#each uses as u (u)}<li><span class="t1">{u}</span><span class="more">renders through it</span></li>{/each}</ul>{:else}<Empty title="No offering renders through it" why="so the upgrade changes no running offering." act={null}><a class="btn" href={hrefFor('/build/catalog', { open: 'offerings' })}>Open the offerings</a></Empty>{/if}
     <div class="form"><label class="fld"><span>New package, by reference</span><input data-prf="package" bind:value={pkg} oninput={replan} autocomplete="off" spellcheck="false"><small>pinned by its digest; the kernel refuses a version that drops a field an offering binds or strands a stored version</small></label></div>
     {#if ed.refused}<Refusal r={ed.refused} />{/if}
     {#if ed.done}<p class="callout ok" role="status"><Sw status="ok" word={ed.done.draft ? 'saved as a draft' : 'published'} /> {ed.done.ref}</p>{:else if ed.busy}<p class="more" role="status">Pacto is planning the upgrade…</p>{/if}
@@ -216,7 +217,7 @@
 </details>
 
 <h3 class="h4" id="pi-ci">Cloud identity <span class="more">Pacto keeps no cloud credentials</span></h3><p class="more">Each <Term k="producer" text="producer" />'s ServiceAccount is bound to a workload identity through its ProviderConfig. Pacto generates the least-privilege policy from what the offerings that use it allow. Identity is set for each one on each cluster: members can run in other accounts or projects.</p>
-{#if !withId.length}{@const reading = !(page && Object.keys(det).length === (page.blocks?.length ?? 0))}{#if reading}<p class="more" aria-busy={page !== null ? 'true' : undefined}>Pacto is reading the cloud identity of each producer…</p>{:else}<Empty title="No producer names a cloud identity yet" why="Its ProviderConfig binds none, so the producer acts with no workload identity." act={{ label: 'Open the producers', href: '#/build/catalog?open=producers' }} />{/if}
+{#if !withId.length}{@const reading = !(page && Object.keys(det).length === (page.blocks?.length ?? 0))}{#if reading}<p class="more" aria-busy={page !== null ? 'true' : undefined}>Pacto is reading the cloud identity of each producer…</p>{:else}<Empty title="No producer names a cloud identity yet" why="Its ProviderConfig binds none, so the producer acts with no workload identity." act={{ label: 'Open the producers', href: hrefFor('/build/catalog', { open: 'producers' }) }} />{/if}
 {:else}
   <div class="form ci-pick"><label class="fld"><span><Term k="producer" text="Producer" /></span><select data-ci="prov" value={prov} onchange={(e) => (ciProv = e.currentTarget.value)}>{#each Object.keys(det) as n (n)}<option value={n}>{n}</option>{/each}</select></label><label class="fld"><span>Cluster</span><select data-ci="cl" value={cl} onchange={(e) => (ciCl = e.currentTarget.value)}>{#each idCls as c (c)}<option value={c}>{c}</option>{/each}</select></label></div>
   {#if !id}<p class="more">{prov} names no cloud identity{det[prov] === null ? ' Pacto could read' : ''}: it runs under the cluster's own identity, or its install detail is unknown.</p>{:else}<div class="ci-box">

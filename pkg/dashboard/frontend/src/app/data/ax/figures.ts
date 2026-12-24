@@ -73,10 +73,10 @@ export const verifiedOn = (h: readonly { env: string; outcome: string; at: strin
   return out;
 };
 // chainBadge: a chain block's signature in words: a tag (verified, unsigned) and a break (a bad signature), one map
-export type ChainBadge = { tag?: { tone: 'ok' | 'warn'; word: string; verified?: true }; brk?: { tone: 'err' | 'warn'; glyph: string; word: string } };
+export type ChainBadge = { tag?: { tone: 'ok' | 'warn'; word: string; signedOk?: true }; brk?: { tone: 'err' | 'warn'; glyph: string; word: string } };
 export function chainBadge(v?: string): ChainBadge {
   switch (v) {
-    case 'verified': return { tag: { tone: 'ok', word: 'verified', verified: true } };
+    case 'verified': return { tag: { tone: 'ok', word: 'verified', signedOk: true } };
     case 'unsigned': return { tag: { tone: 'warn', word: 'unsigned: no signature referrer' } };
     case 'invalid': return { brk: { tone: 'err', glyph: '✕', word: 'broken link: the signature does not match the content' } };
     case 'untrusted': return { brk: { tone: 'warn', glyph: '▲', word: 'signed by a signer that is not a trusted publisher' } };

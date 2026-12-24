@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { hrefFor } from '../../router.ts';
   import Empty from '../../kit/Empty.svelte';
   // dlvHistoryView() (#600 M16 phase 8): Delivery's History is the Timeline filtered to promotions: every decision Pacto
   // stored about a change on its way through the ladders (requested, approved, rejected, refused, promoted), newest first,
@@ -29,6 +30,6 @@
 
 <!-- R4-20 (RC32): History reads every team's decisions, so it claims no Showing it does not apply --><DlvHead cur="history" purpose="Every promotion and decision of every team, newest first." {asOf} {code} />
 <TimelineFilters {page} q={route.query} {events} pageKey="hp" />
-<div class="card">{#if events.length}<Timeline {events} total={page.total ?? events.length} per={AUD_PER} pageKey="hp" label="promotions" />{:else}<Empty title="No promotion matches these filters" why="The environment, service and time filters leave none of the promotions History reads." act={{ label: 'Clear the filters', href: '#/delivery/history' }} />{/if}</div>
+<div class="card">{#if events.length}<Timeline {events} total={page.total ?? events.length} per={AUD_PER} pageKey="hp" label="promotions" />{:else}<Empty title="No promotion matches these filters" why="The environment, service and time filters leave none of the promotions History reads." act={{ label: 'Clear the filters', href: hrefFor('/delivery/history') }} />{/if}</div>
 <p class="more"><a href={audit} data-hist-audit>Open in Audit log</a></p>
 <Cli s="pacto fleet audit --kind {PROMOTIONS} --action {PROMOTION_ACTS.join(',')}" mcp="pacto_fleet_audit" />
