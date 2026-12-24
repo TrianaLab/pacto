@@ -180,7 +180,7 @@ func (s *Server) fleetEntities(ctx context.Context, q *fleet.Query, in *fleetEnt
 	}
 	if aud != nil && slices.ContainsFunc(kinds, func(k string) bool { return !slices.Contains(ownableKinds, k) }) {
 		aud, vs, lim = nil, scopeEcho(fleet.ScopeFleet), &fleet.Limitation{Code: fleet.LimitationScopeUnresolved,
-			Message: "A scope narrows services, revisions, targets, owners and domains only, so this answer covers the whole fleet"}
+			Message: "A scope narrows services, revisions, targets, owners, domains and repositories only, so this answer covers the whole fleet"}
 	}
 	if slices.Contains(kinds, string(fleet.KindRepository)) || in.Repository != "" {
 		if q, err = s.withRuns(ctx, q); err != nil {

@@ -132,7 +132,7 @@ func (s *Server) ownerPolicy(ctx context.Context) (*delivery.OwnerPolicy, *fleet
 const maxScopeTeams = 200
 
 // ownableKinds are the entity kinds a scope narrows.
-var ownableKinds = []string{string(fleet.KindService), string(fleet.KindRevision), string(fleet.KindTarget), string(fleet.KindOwner), string(fleet.KindDomain)}
+var ownableKinds = []string{string(fleet.KindService), string(fleet.KindRevision), string(fleet.KindTarget), string(fleet.KindOwner), string(fleet.KindDomain), string(fleet.KindRepository)}
 
 // scopeOf resolves a read's scope and teams parameters over q: the
 // audience to narrow to (nil for the fleet), the scope the answer covers
