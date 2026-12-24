@@ -59,6 +59,13 @@ export const REGISTRY = {
   // ── platform: ladders, Stages, environments (Build, the platform map, Delivery) ──
   ladders: { unit: 'ladder', scope: 'fleet', read: 'block/list', what: 'ladders the platform map publishes (Show all, Build and the ladder list alike)' },
   'delivery.stages': { unit: 'Stage', scope: 'view', read: 'delivery/environments', what: 'Stages delivering into one environment (the Delivery box and its panel alike)' },
+  // (R11, lane ax) Delivery's own figures: a station's places, the temporary environments, the changes in one environment,
+  // the changes waiting on Delivery Now and the newest versions listed
+  'delivery.targets': { unit: 'target', scope: 'object', read: 'delivery/environments', what: 'places (cluster and namespace) the Stages of one environment run on (the station, its panel and its node alike)' },
+  'delivery.temporary': { unit: 'temporary environment', scope: 'fleet', read: 'delivery/environments', what: 'temporary environments the Stages run in (the side node and the temporary panel alike)' },
+  'delivery.envChanges': { unit: 'change', scope: 'object', read: 'delivery/environments', what: 'changes moving into or inside one environment' },
+  'delivery.waiting': { unit: 'change', scope: 'view', read: 'delivery/inbox', what: 'changes waiting for a person, and those you asked for that wait on someone else (Delivery Now)' },
+  'delivery.published': { unit: 'version', scope: 'view', read: 'delivery/published', what: 'newest published versions Delivery lists, paged (the server total when it pages)' },
   'platform.environments': { unit: 'environment', scope: 'fleet', read: 'block/list', what: 'environments the platform map declares' },
   'platform.gates': { unit: 'gate', scope: 'fleet', read: 'block/list', what: 'gates the platform map\'s blocks declare' },
   // ── data sources and clusters ──

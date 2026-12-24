@@ -15,10 +15,10 @@ export function targetFigs(m: { findings: readonly Finding[]; limitations: reado
 }
 
 // contractFigs: a contract revision's section, interface, dependency, configuration, environment and field figures
-type Dep = { required?: boolean; unresolved?: unknown };
+type Dep = { required?: boolean; unresolved?: unknown; rangeStatus?: string };
 type Env = { lifetime?: string; expired?: boolean };
 type ContractLike = {
-  completeness: readonly (readonly [string, string])[]; ifaces: readonly { ops: number }[]; deps: readonly Dep[]; keys: readonly { secretRef?: unknown }[];
+  completeness: readonly (readonly [string, string])[]; ifaces: readonly { ops: number | null }[]; deps: readonly Dep[]; keys: readonly { secretRef?: unknown }[];
   props: readonly { required?: boolean; secretRef?: unknown }[]; configs: readonly unknown[]; policies: readonly unknown[]; envs: readonly Env[];
   checks: readonly unknown[]; findings: readonly unknown[]; metadata: readonly unknown[]; accepted: readonly unknown[];
   acceptedBreaks?: readonly unknown[] | null; fields?: readonly { prov: string }[] | null;
@@ -30,6 +30,7 @@ export function contractFigs(m: ContractLike, svcDeps: readonly Dep[], provs: re
     ifaces: countOf(m.ifaces), ops: sumOf(m.ifaces, (i) => i.ops),
     svcDeps: countOf(svcDeps), svcOptional: countWhere(svcDeps, (d) => !d.required),
     deps: countOf(m.deps), optional: countWhere(m.deps, (d) => !d.required), unresolved: countWhere(m.deps, (d) => !!d.unresolved),
+    inRange: countWhere(m.deps, (d) => d.rangeStatus === 'in-range'), outOfRange: countWhere(m.deps, (d) => d.rangeStatus === 'out-of-range'), rangeUnknown: countWhere(m.deps, (d) => d.rangeStatus === 'unknown'),
     configs: countOf(m.configs), keys: countOf(m.keys), secrets: countWhere(m.keys, (k) => !!k.secretRef), policies: countOf(m.policies),
     propsRequired: countWhere(m.props, (k) => !!k.required), propsSecret: countWhere(m.props, (k) => !!k.secretRef),
     envs: countOf(m.envs), persistent: life('persistent'), temporary: life('temporary'), expired: countWhere(m.envs, (e) => !!e.expired),
@@ -42,7 +43,7 @@ export function contractFigs(m: ContractLike, svcDeps: readonly Dep[], provs: re
 export const rowCount = (rows: readonly unknown[] | null | undefined) => countOf(rows);
 
 // historyFigs: a version history's breaking, held and unknown changes over its bins, and one group's figures
-export const historyFigs = (bins: readonly { breaking: number; held: number; unknown: number }[]) => ({ breaking: sumOf(bins, (c) => c.breaking), held: sumOf(bins, (c) => c.held), unknown: sumOf(bins, (c) => c.unknown) });
+export const historyFigs = (bins: readonly { breaking?: number; held?: number; unknown?: number }[]) => ({ breaking: sumOf(bins, (c) => c.breaking), held: sumOf(bins, (c) => c.held), unknown: sumOf(bins, (c) => c.unknown) });
 export const groupFigs = (steps: readonly { class?: string; folded?: number }[]) => ({
   breaking: countWhere(steps, (h) => h.class === 'breaking'), unknown: countWhere(steps, (h) => h.class === 'unknown' || h.class === 'potential'), revisions: sumOf(steps, (h) => h.folded || 1),
 });
@@ -52,3 +53,7 @@ export function incompatibleCallers(direct: number, buckets: readonly { key: str
   if (buckets) return { inc: sumOf(buckets, (b) => (b.key === 'breaks' || b.key === 'incompatible' ? b.count : 0)), n: direct };
   return countOf(incs) === incTotal ? { inc: countWhere(incs, (c) => !!c.direct), n: direct } : null;
 }
+
+// persistenceSaid: the contract's declared state section (its persistence, not a status) in words, 'not declared' without one
+export const persistenceSaid = (st: { type: string; scope?: string; durability?: string; criticality?: string } | null | undefined): string =>
+  !st ? 'not declared' : `${st.type}${st.scope || st.durability ? ` · persistence ${[st.scope, st.durability].filter(Boolean).join(', ')}` : ''}${st.criticality ? ` · data criticality ${st.criticality}` : ''}`;
