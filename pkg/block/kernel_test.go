@@ -679,3 +679,29 @@ func TestKernelHoldsEveryPersonGatedAgentPublish(t *testing.T) {
 		t.Fatalf("held %d of %d kinds: a kind's publish skipped the check", n, len(Kinds()))
 	}
 }
+
+// TestHeldForPersonReadsAsAPersonCode: the hold reads as its plan's first
+// needs-person code, and as SettingNeedsPerson when that code is info or
+// unknown to the catalog, so a surface reading codes never reads an info.
+func TestHeldForPersonReadsAsAPersonCode(t *testing.T) {
+	for code, want := range map[refusal.Code]refusal.Code{
+		refusal.DestructiveNeedsPerson: refusal.DestructiveNeedsPerson,
+		refusal.AllowedListUnchecked:   refusal.SettingNeedsPerson,
+		"NOT_A_CODE":                   refusal.SettingNeedsPerson,
+	} {
+		h := &HeldForPerson{Plan: Plan{NeedsPerson: []refusal.Code{code}}}
+		if r, ok := refusal.As(h); !ok || r.Code != want || !strings.Contains(h.Error(), string(code)) {
+			t.Fatalf("%s: %v %v", code, r, h.Error())
+		}
+	}
+}
+
+// TestForMCPNamesTheCall: a note with an MCP form names it in Next, in
+// place of its command or appended when Next does not name the command; a
+// note with none is left as it is.
+func TestForMCPNamesTheCall(t *testing.T) {
+	got := ForMCP([]Note{{Next: "plan again.", Command: "pacto block plan", MCP: "pacto_block_plan"}, {Next: "nothing", Command: "pacto x"}})
+	if got[0].Next != "plan again: pacto_block_plan" || got[0].Command != "" || got[1].Next != "nothing" || got[1].Command != "pacto x" {
+		t.Fatalf("%+v", got)
+	}
+}

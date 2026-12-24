@@ -1,9 +1,11 @@
 package block
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -89,5 +91,29 @@ func TestFieldDetailNamesOwnerAndTier(t *testing.T) {
 		"size": map[string]any{"type": "integer", "x-pacto-owner": "consumer", "x-pacto-tier": "tunable"}}}, "none")
 	if len(fields) != 1 || !fields[0].Required || fields[0].Owner != "consumer" || fields[0].Tier != "tunable" {
 		t.Fatalf("%+v", fields)
+	}
+}
+
+// TestWalkFieldsTaggedUnion: a oneOf whose branches fix one property to a
+// const is walked branch by branch, each field naming its branch; a oneOf
+// with a branch fixing none is skipped, never walked (unified audit R9-33).
+func TestWalkFieldsTaggedUnion(t *testing.T) {
+	branch := func(tag string, extra map[string]any) map[string]any {
+		props := map[string]any{"type": map[string]any{"const": tag}}
+		maps.Copy(props, extra)
+		return map[string]any{"properties": props}
+	}
+	doc := map[string]any{"oneOf": []any{
+		branch("http", map[string]any{"url": map[string]any{"type": "string"}}),
+		branch("exec", map[string]any{"args": map[string]any{"anyOf": []any{}}}),
+	}}
+	fields, skipped := walkFields(doc, "none")
+	if len(fields) != 3 || fields[0].Path != "type" || len(fields[0].Enum) != 2 || fields[1].Path != "url" || fields[1].When != "type: http" ||
+		fields[2].Path != "args" || fields[2].When != "type: exec" || !slices.Equal(skipped, []string{"args"}) {
+		t.Fatalf("%+v %v", fields, skipped)
+	}
+	doc["oneOf"] = append(doc["oneOf"].([]any), map[string]any{"properties": map[string]any{"x": map[string]any{}}})
+	if fields, skipped = walkFields(doc, "none"); len(fields) != 0 || !slices.Equal(skipped, []string{""}) {
+		t.Fatalf("an untagged branch: %+v %v", fields, skipped)
 	}
 }

@@ -1567,3 +1567,29 @@ func TestFieldOwnersRuleOnEveryAgentSurface(t *testing.T) {
 		t.Fatalf("%+v", e)
 	}
 }
+
+// gatedEchoPlanner plans as echoPlanner, every plan one only a person
+// publishes.
+type gatedEchoPlanner struct{ echoPlanner }
+
+func (g *gatedEchoPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
+	p, err := g.echoPlanner.Plan(ctx, c)
+	p.NeedsPerson = []refusal.Code{refusal.DestructiveNeedsPerson}
+	return p, err
+}
+
+// TestBlockPublishFreshPlanHeld: a stored plan that named no person, whose
+// fresh plan at publish needs one, is held as the CLI holds it: nothing is
+// written and the answer is the decision to prepare (R9-14).
+func TestBlockPublishFreshPlanHeld(t *testing.T) {
+	pl := &gatedEchoPlanner{}
+	k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: pl}})
+	plans := &blockPlans{plans: map[string]block.Plan{}}
+	plans.put("local", block.Plan{Kind: block.KindService, Name: "orders", Change: block.Change{Kind: block.KindService, Name: "orders"}, IntentDigest: "sha256:orders"})
+	server := newBareServer("test", mcpsdk.ServerOptions{})
+	registerBlockTools(server, &BlockMode{Kernel: k, Writes: true}, plans)
+	m := blockAnswer(t, blockCall(t, catalogSession(t, server), "pacto_block_publish", map[string]any{"intent_digest": "sha256:orders", "on_behalf_of": "ana"}))
+	if m["written"] != false || !strings.Contains(fmt.Sprint(m["prepareDecision"]), "DestructiveNeedsPerson") || len(pl.published) != 0 {
+		t.Fatalf("%v", m)
+	}
+}
