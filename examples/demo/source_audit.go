@@ -365,9 +365,13 @@ func newDemoAudit(now time.Time, services []string, versions map[string][]string
 	}
 	slices.Sort(paths)
 	a := &demoAuditStore{reg: reg, verdicts: verdicts}
-	// The index's clock is the wall clock: a record the story appends later
-	// is never newer than the index's now.
-	a.ix = ociindex.New(reg, ociindex.Options{Now: time.Now, Verdict: func(_ context.Context, _ string, d ociindex.Descriptor) string {
+	// The index's clock runs from the history's now at wall-clock pace: a record
+	// the story appends later is never newer than the index's now, and the
+	// 90-day window is measured from the history's now, so the oldest seeded
+	// record never ages out as the real date moves on (a fixed-clock test failed
+	// once the wall clock passed 90 days after a seeded promotion).
+	start := time.Now()
+	a.ix = ociindex.New(reg, ociindex.Options{Now: func() time.Time { return now.Add(time.Since(start)) }, Verdict: func(_ context.Context, _ string, d ociindex.Descriptor) string {
 		return a.verdicts[d.Digest]
 	}})
 	_ = a.ix.SyncAll(context.Background(), paths) // the unreachable registry reads unknown
