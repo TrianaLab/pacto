@@ -462,8 +462,16 @@ func security(which int) func(Input, Scope) ([]string, *float64, bool, error) {
 				keep[fleet.ServiceKey(k)] = true
 			}
 		}
-		adv, car, exc, judged := in.Q.SecurityRows(in.Q.ProductMeta().AsOf, keep)
-		return [][]string{adv, car, exc}[which], nil, judged, nil
+		// one walk of the running revisions answers the three populations: memoized per snapshot and scope
+		type walk struct {
+			rows   [3][]string
+			judged bool
+		}
+		w := in.Q.Memo("security\x00"+s.key(), func() any {
+			adv, car, exc, judged := in.Q.SecurityRows(in.Q.ProductMeta().AsOf, keep)
+			return walk{[3][]string{adv, car, exc}, judged}
+		}).(walk)
+		return slices.Clone(w.rows[which]), nil, w.judged, nil
 	}
 }
 
