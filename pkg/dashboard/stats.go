@@ -90,7 +90,13 @@ type statsInput struct {
 // records of the services of the person looking, of their teams or of the
 // teams the reader chose. Records that name no service, such as coverage,
 // stay: they describe the whole fleet.
-type statsScopeInput struct{ Scope, Teams string }
+// statsScopeInput is the Showing filter's scope and, when a page reads its
+// own services' figures (a service, its data box, a team), those services:
+// their backup runs join the records (joinBackupRuns).
+type statsScopeInput struct {
+	Scope, Teams string
+	Services     []string
+}
 
 type statsRecordsInput struct {
 	Window      string    `query:"window" enum:"7d,30d,90d,month" default:"30d" doc:"How far back the answer looks; month is the calendar month to date, from its first day in UTC"`
@@ -304,8 +310,67 @@ func (s *Server) readStats(ctx context.Context, window string, sc statsScopeInpu
 			r.set = narrowRecords(r.set, r.view, r.view.AudienceHas(aud))
 		}
 	}
+	if len(sc.Services) > 0 {
+		r.set.Entries = slices.DeleteFunc(slices.Clone(r.set.Entries), func(e stats.Entry) bool { return !slices.Contains(sc.Services, e.Record.Service) })
+		if r.view != nil {
+			r.set.Entries = append(r.set.Entries[:len(r.set.Entries):len(r.set.Entries)], s.joinBackupRuns(ctx, r.view, sc.Services, r.set.Entries)...)
+		}
+	}
 	r.prep = stats.Prepare(r.set, r.scope, r.now)
 	return r, nil
+}
+
+// joinBackupRuns is R9-02 (RC13, fact metric.backups): the backup runs of
+// services' data boxes, the very runs each data page lists (fleet.Query
+// Backups, read as the caller), as backup operation records, so the Metrics
+// figure of a service or a data box counts what its Backups section shows
+// ("0 backups" sat above 3 runs). A run a Back up now operation already
+// recorded (same service, finished within two minutes) counts once. A box
+// whose runs cannot be read adds nothing: its figure stays the records'.
+// ponytail: one Backups read per configuration of each named service; the
+// page names its own services (a handful), never the fleet.
+func (s *Server) joinBackupRuns(ctx context.Context, q *fleet.Query, services []string, have []stats.Entry) []stats.Entry {
+	var out []stats.Entry
+	snap := q.SnapshotForSerialization()
+	for _, sv := range snap.Services {
+		if !slices.Contains(services, sv.Name) || sv.Template {
+			continue
+		}
+		rev := fleet.NewestRevision(snap, sv, nil)
+		if rev == nil || rev.Contract == nil {
+			continue
+		}
+		for _, c := range rev.Contract.Configurations {
+			v, err := q.Backups(ctx, fleet.BackupsQuery{Service: sv.Name, Configuration: c.Name}, s.backupReader, s.now())
+			if err != nil || v == nil {
+				continue
+			}
+			for _, run := range v.Runs {
+				at, err := time.Parse(time.RFC3339, run.At)
+				if err != nil || recordedBackup(have, sv.Name, at) {
+					continue
+				}
+				outcome := string(delivery.Failed)
+				if run.Status == "succeeded" {
+					outcome = string(delivery.Succeeded)
+				}
+				out = append(out, stats.Entry{Record: runrecord.Record{Version: runrecord.Version, ID: "backup-run/" + v.Namespace + "/" + run.Name,
+					Kind: runrecord.KindOperation, Type: "backup", Service: sv.Name, Environment: v.Environment, Outcome: outcome,
+					RecordedAt: at.UTC(), FinishedAt: at.UTC().Format(time.RFC3339), Reason: run.Reason,
+					Stage: &runrecord.StageRef{Namespace: v.Namespace, Name: v.Environment}}})
+			}
+		}
+	}
+	return out
+}
+
+// recordedBackup says whether a backup operation record of service finished
+// within two minutes of at.
+func recordedBackup(have []stats.Entry, service string, at time.Time) bool {
+	return slices.ContainsFunc(have, func(e stats.Entry) bool {
+		t, err := time.Parse(time.RFC3339, e.Record.FinishedAt)
+		return err == nil && e.Record.Service == service && e.Record.Type == "backup" && t.Sub(at).Abs() <= 2*time.Minute
+	})
 }
 
 // narrowRecords keeps the records of the services view holds that keep
@@ -428,7 +493,7 @@ func busiest(groups []StatsEnvironmentGroup) []StatsEnvironmentGroup {
 }
 
 func (s *Server) getStats(ctx context.Context, in *statsInput) (*statsOutput, error) {
-	r, err := s.readStats(ctx, in.Window, statsScopeInput{in.Scope, in.Teams})
+	r, err := s.readStats(ctx, in.Window, statsScopeInput{Scope: in.Scope, Teams: in.Teams})
 	if err != nil {
 		return nil, err
 	}
@@ -486,17 +551,14 @@ func (s *Server) getStats(ctx context.Context, in *statsInput) (*statsOutput, er
 }
 
 func (s *Server) getStatsRecords(ctx context.Context, in *statsRecordsInput) (*statsRecordsOutput, error) {
-	r, err := s.readStats(ctx, in.Window, statsScopeInput{in.Scope, in.Teams})
+	// one service's (or a team's services') records read only their own, as getStats does (R5-09): never the fleet's
+	// whole set per strip; their backup runs join them (R9-02)
+	keep := slices.DeleteFunc(append([]string{in.Service}, strings.Split(in.Services, ",")...), func(n string) bool { return n == "" })
+	r, err := s.readStats(ctx, in.Window, statsScopeInput{in.Scope, in.Teams, keep})
 	if err != nil {
 		return nil, err
 	}
 	q := stats.Query{Window: narrowWindow(r.window, in.Since, in.Until)}
-	// one service's (or a team's services') records read only their own, as getStats does (R5-09): never the fleet's
-	// whole set per strip
-	if keep := slices.DeleteFunc(append([]string{in.Service}, strings.Split(in.Services, ",")...), func(n string) bool { return n == "" }); len(keep) > 0 {
-		r.set.Entries = slices.DeleteFunc(slices.Clone(r.set.Entries), func(e stats.Entry) bool { return !slices.Contains(keep, e.Record.Service) })
-		r.prep = stats.Prepare(r.set, r.scope, r.now)
-	}
 	recs, err := r.prep.Behind(q, in.Metric, in.Environment)
 	if err != nil {
 		return nil, huma.Error422UnprocessableEntity(err.Error())

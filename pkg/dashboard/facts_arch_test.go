@@ -40,6 +40,11 @@ var factHelpers = []struct{ fact, primitive, helper string }{
 	{"whether a decision is counted (the permission at accept)", "delivery.ApprovalRefusal", "deliveryDecide"},
 	{"a metric's window", "stats.ParseWindow", "readStats"},
 	{"a metric's coverage", "stats.CoverageOf", "getStats"},
+	// round 10 (S0 g): the count registry's server side, one aggregate per fact
+	{"the events a scope holds (fact audit.events)", "auditScopeWithin", "auditScope"},
+	{"the fleet summary (fact fleet.status: Home, pacto fleet, pacto_fleet_status)", "q.Status", "fleetStatus"},
+	{"the records a metric's window and scope hold (facts metric.*)", "narrowRecords", "readStats"},
+	{"the backup runs joined into a metric's records (fact metric.backups)", "s.joinBackupRuns", "readStats"},
 }
 
 // funcsCalling maps each primitive to the functions (in non-test files of dir)
@@ -118,6 +123,18 @@ func offendingHelpers(calls map[string][]string) []string {
 		}
 	}
 	return bad
+}
+
+// TestFleetSummaryOneAggregate is R10 S0 (g): the CLI's `pacto fleet` and
+// MCP's pacto_fleet_status read the fleet summary from the very aggregate the
+// dashboard serves (fleet.Query.Status), so the three surfaces cannot count
+// the fleet two ways.
+func TestFleetSummaryOneAggregate(t *testing.T) {
+	for _, dir := range []string{"../../internal/cli", "../../internal/mcp"} {
+		if calls := funcsCalling(t, parseDir(t, dir)); len(calls["q.Status"]) == 0 {
+			t.Errorf("%s computes the fleet summary without fleet.Query.Status", dir)
+		}
+	}
 }
 
 func TestOneHelperPerFact(t *testing.T) {

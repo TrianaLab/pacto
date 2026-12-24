@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -138,14 +139,15 @@ func TestAuditRestrictedViewerSeesNoHiddenService(t *testing.T) {
 
 // TestAuditReadsTheShowingScope is U37: the Audit log and its export read
 // the one scope every page reads, so a team's log leaves out the events of
-// other teams' services (an object that is no service, the postgresql
-// offering, stays), and a scope that cannot be resolved keeps the whole log.
+// other teams' services, and a scope that cannot be resolved keeps the whole
+// log. R9-01: an object that is no service (the postgresql offering) belongs
+// to no team, so a team's log counts only its services, as its page does.
 func TestAuditReadsTheShowingScope(t *testing.T) {
 	opts := Options{Audit: auditReader(t), Fleet: fleetOf(statsFleetQuery(t, false))}
-	if p := auditPage(t, opts, "?scope=teams&teams=team:t"); p.Total != 3 {
+	if p := auditPage(t, opts, "?scope=teams&teams=team:t"); p.Total != 2 || slices.ContainsFunc(p.Events, func(e auditlog.Event) bool { return e.Object == "postgresql" }) {
 		t.Fatalf("team t's log = %+v", p)
 	}
-	if p := auditPage(t, opts, "?scope=teams&teams=team:nobody"); p.Total != 1 || p.Events[0].Object != "postgresql" || p.Hidden != 0 {
+	if p := auditPage(t, opts, "?scope=teams&teams=team:nobody"); p.Total != 0 || p.Hidden != 0 {
 		t.Fatalf("a team with no service = %+v", p)
 	}
 	if p := auditPage(t, opts, "?scope=me"); p.Total != 3 {
