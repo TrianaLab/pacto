@@ -7,7 +7,7 @@ import { ask } from './core.ts';
 // the ladders, the changes moving on them, today's work, the newest versions and the refusals
 export { DLV_PART, PUB_PER, decisionChecklist, historyOf, holdWhy, lastModel, outcomeTone, pactoLine, pullRef, readCaller, readModel, readPublished, readRefusals, readToday, rejectNotes, runWord, stageExists, takeFocus, toYaml } from './api/delivery.ts';
 export type { DecisionM, DeliveryPublished, DlvModel, Gate, Rung, Tok, Target, Ladder, Temp, StageM, NeedsYou, ClusterLabels } from './api/delivery.ts';
-export { readDecision, readStage } from './api/decision.ts';
+export { readDecision, readStage, stepEvaluation } from './api/decision.ts';
 // the platform map and its editor (the one draft of the map a person edits before Review and publish)
 export { blockFor, edAddEnvFrom, edDeleteEnv, edDeleteLadder, edDiff, edDropGate, edGraph, edLadderPath, edLadderRule, edLimit, edLoad, edMaxLifetime, edPlace, edRenameEnv, edRenameLadder, edRetireEnv, edRetireLadder, edRunsOn, edSave, edTryPath, edUnplace, gateEdit, gateLift, limitOf, limitWords, plcName, readClusterLabels, readClusterNames, readEnvOfferings, readMap, selMatch, selOf, slugName } from './api/arrives.ts';
 export type { EdDraft, EdErr, EdRule, EditRule, LimKey, PlatformMap } from './api/arrives.ts';

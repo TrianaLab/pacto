@@ -11,7 +11,8 @@ export const MOVING_CAP = 200;
 export type Counted<T> = { rows: T[]; total: number; unit: string; scope: string; more: number };
 
 export function nowCounts(M: Pick<DlvModel, 'toks' | 'asked' | 'movingTotal'>) {
-  const held = [...new Map(M.toks.filter((t) => t.st === 'held').map((t) => [t.key, t])).values()];
+  // R11-03 (RC10): a freeze or a pause is the Stage's state (Tok.hold), never a candidate waiting: it stays out of the count
+  const held = [...new Map(M.toks.filter((t) => t.st === 'held' && !t.hold).map((t) => [t.key, t])).values()];
   const moving = M.toks.filter((t) => t.st === 'running' || t.st === 'moving');
   // the changes the server counted but did not list (only once its list is cut): never added to the rows' own count
   const cut = M.movingTotal > MOVING_CAP ? Math.max(0, M.movingTotal - moving.length - held.length) : 0;

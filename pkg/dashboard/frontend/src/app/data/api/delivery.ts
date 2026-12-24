@@ -64,6 +64,9 @@ export type Tok = {
   drill?: string;
   // a held change that failed (an errored operation) draws ✕; any other hold draws ▲
   g?: 'err';
+  // R11-03 (RC10): a Stage's own state (a freeze or a pause) drawn on the map as a held chip: a state of the step, never a
+  // candidate, so no Waiting count, ladder count or decision list counts it (nowCounts)
+  hold?: 'frozen' | 'paused';
 };
 // owner: who it is for (its declared owner team, else who signed it); canvas: a preview's way back to the canvas, '' for any other
 export type Temp = { name: string; service: string; expires: string; expired: boolean; st: 'running' | 'expired'; owner: string; canvas: string };
@@ -342,7 +345,7 @@ export function frozenToks(frozen: Row[], rungs: Rung[], ladders: Ladder[], rows
   return frozen.flatMap((r): Tok[] => {
     const k = idx.get(r.environment); if (k == null) return [];
     const lad = ladders.find((l) => l.path.includes(r.environment));
-    return [{ id: `${r.service}@${r.version || r.stage}`, svc: r.service, ver: r.version ?? '', st: 'held', why: frozenWhy(r.frozenReason), k, at: 'n', from: null, lad: lad?.id ?? '', pi: lad ? lad.path.indexOf(r.environment) : -1,
+    return [{ id: `${r.service}@${r.version || r.stage}`, svc: r.service, ver: r.version ?? '', st: 'held', hold: 'frozen', why: frozenWhy(r.frozenReason), k, at: 'n', from: null, lad: lad?.id ?? '', pi: lad ? lad.path.indexOf(r.environment) : -1,
       you: false, key: `frozen:${r.namespace}/${r.stage}`, href: `#/stages/${encodeURIComponent(r.service)}/${encodeURIComponent(r.environment)}`, pv: [['Why', `${frozenWhy(r.frozenReason)}; nothing promotes into it until it is unfrozen`], ['Stage', r.stage], ['Environment', r.environment]], ns: r.namespace, name: r.stage,
       ...(lad ? reachOf(r.service, lad.path, rows, proposals) : { reach: -1, step: null }) }];
   });
@@ -358,7 +361,7 @@ export function pausedToks(rows: Row[], rungs: Rung[], ladders: Ladder[], propos
     const p = r.paused; const k = idx.get(r.environment); if (!p || k == null) return [];
     const lad = ladders.find((l) => l.path.includes(r.environment));
     const why = p.reason === 'PromoterNotSeen' ? `paused: Pacto in ${r.cluster || 'its cluster'} has not reported${mins(p.asOf)}` : holdWhy(p.message, 'paused');
-    return [{ id: `${r.service}@${r.version || r.stage}`, svc: r.service, ver: r.version ?? '', st: 'held', why, k, at: 'n', from: null, lad: lad?.id ?? '', pi: lad ? lad.path.indexOf(r.environment) : -1,
+    return [{ id: `${r.service}@${r.version || r.stage}`, svc: r.service, ver: r.version ?? '', st: 'held', hold: 'paused', why, k, at: 'n', from: null, lad: lad?.id ?? '', pi: lad ? lad.path.indexOf(r.environment) : -1,
       you: false, key: `paused:${r.namespace}/${r.stage}`, href: `#/stages/${encodeURIComponent(r.service)}/${encodeURIComponent(r.environment)}`, pv: [['Why', `${p.message}; nothing is applied until Pacto in ${r.cluster || 'its cluster'} reports again`], ['Unknown', 'never counted as passed'], ...(r.frozen ? [['Frozen', frozenWhy(r.frozenReason)] as [string, string]] : []), ['Stage', r.stage], ['Environment', r.environment]], ns: r.namespace, name: r.stage,
       ...(lad ? reachOf(r.service, lad.path, rows, proposals) : { reach: -1, step: null }) }];
   });
@@ -850,9 +853,13 @@ export function decisionChecklist(A: DeliveryOperation | null, gs: readonly Gate
   // no review time was recorded
   const whoWhen = (as: { by: string; authTime?: string; accessAt?: string }[]) => { const at = as[0].accessAt || as[0].authTime; return `${as.map((a) => actorWord(a.by)).join(', ')}${at ? ' at ' + localStamp(at) : ''}`; };
   const approved = said('approve'), accepted = said('accept-unknown');
+  // R11-03 (RC10): the step's hold (the operation read's hold, delivery_step.go) is part of the one evaluation: while the
+  // Stage is paused nobody is asked, so the approval never reads "waits for a person" on any surface that lists it
+  const paused = (A as { hold?: { kind?: string } }).hold?.kind === 'paused' && op.status.phase === 'Held' && !op.status.outcome;
   const out = changeGates(movesVersion(op.spec.type) ? ownGates(gs, vs, left) : [], vs, op.status.question || plan?.question || '', (t) => questionWords(t, ver))
     .map((c): Check => {
       if (c.gate === 'person' && approved.length) return { gate: c.gate, label: c.label, tri: 'OK', state: 'pass', by: whoWhen(approved), text: `${c.label}: approved by ${whoWhen(approved)}` };
+      if (c.gate === 'person' && paused) return { ...c, tri: "Can't tell", state: 'unknown', wait: undefined, text: `${c.label}: nobody is asked while the Stage is paused` };
       // a decision that stopped waiting (expired, superseded, rejected, cancelled) no longer waits for anyone (U44, U06: one
       // resolved state): its approval reads who was asked and that nobody decided
       const over = op.status.phase === 'Concluded' && !approved.length;

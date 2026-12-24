@@ -38,9 +38,8 @@
   import { outcomeTone, runWord, holdWhy } from '../../data/delivery.ts';
   import { stageRelease } from '../../data/delivery.ts';
   import { resolvedStatus, statusSaid } from '../../data/status.ts';
-  import { splitChecks, checkCount, nextPromotionSaid, whoApprovesSaid, type Check } from '../../data/verdict.ts';
-  import { decisionChecklist, stageExists } from '../../data/delivery.ts';
-  import { readOnce } from '../../data/delivery.ts';
+  import { splitChecks, checkCount, nextPromotionSaid, whoApprovesSaid, type Check, type CheckCount } from '../../data/verdict.ts';
+  import { stageExists, stepEvaluation } from '../../data/delivery.ts';
   import Checklist from '../../kit/Checklist.svelte';
   import { advIds } from '../../kit/vocab.ts';
   import type { StageM } from '../../data/api/delivery.ts';
@@ -84,8 +83,11 @@
   // the gates that apply to a change into this environment, each with its result. One evaluator (flow audit B4): with a
   // change waiting here, they are that change's own checks, read exactly as its decision page and confirm step read them
   // (decisionChecklist); with none, the step's gates (changeGates, the list the service's ladder strip reads)
-  let opChecks = $state<Check[] | null>(null);
-  $effect(() => { const k = dec?.key ?? '', gs = into; opChecks = null; const i = k.indexOf('/'); if (i < 0) return; void readOnce('deliveryOperation', k.slice(0, i), k.slice(i + 1)).then((a) => { if (dec?.key === k) opChecks = decisionChecklist(a, gs); }, () => {}); });
+  // R11-03 (RC10): the one evaluation of this step for its candidate (stepEvaluation), the change waiting OR moving here,
+  // whether this person decides it or not: the decision page's own checks and count, with the recorded approvals and pause
+  let ev = $state<{ key: string; checks: Check[]; count?: CheckCount } | null>(null);
+  $effect(() => { const k = `${S.svc}\n${S.env}`; ev = null; void stepEvaluation(S.svc, S.env).then((e) => { if (`${S.svc}\n${S.env}` === k) ev = e; }, () => {}); });
+  const opChecks = $derived(ev?.checks ?? null);
   // R7-04 (RC10): with no decision here, the candidate a gate holds reads that gate as the Problem that holds it, from the
   // same wait the To do list draws (data/ax/gates.ts), never the running version's pass
   const gates = $derived(opChecks ?? stepChecks(into, waitOf(att.input?.waits, S.svc, S.env), `the Stage ${S.svc} → ${S.env}`));
@@ -130,7 +132,7 @@
 {#if S.targets.length}<section id="st-auto" aria-labelledby="st-auto-h"><h3 id="st-auto-h" class="h4">Who approves</h3>{#if whoSaid}<p class="more" data-who-gate>{whoSaid}</p>{/if}{#each S.targets as t (t.ns + t.stage)}<div class="actions wa-seg" role="group" aria-label="Who approves {t.stage}{S.targets.length > 1 ? ` (${t.label})` : ''}" data-wa={t.stage}>{#each WHO as [lv, l] (lv)}{@const cur = t.level === lv || (lv === 'advise' && t.level === 'observe')}<button type="button" class="btn sm segb{cur ? ' primary' : ''}" aria-pressed={cur} disabled={!t.level || cur || !may} data-act={t.level && !cur && may ? `raise:${t.ns}/${t.stage}:${lv}` : undefined}>{l}</button>{/each}</div>{#if !t.level}<p class="more">Pacto could not read who approves {t.stage}, so it offers no change.</p>{/if}{/each}</section>{/if}
 {/snippet}{#snippet drawing()}<Fig iso={svc ? { label: `${svc.name} along its Stages`, build: () => stagesScene(svc) } : null} question="What flows into {S.env}, and where does it go?" answer={`${S.running ? `Running ${S.running}; each placed target shows its own state.` : 'Each placed target shows its own state.'}${S.progress ? ' ' + S.progress : ''}`}><Focus spec={focus} /></Fig>{/snippet}</TodoRail>
 <div class="folds"><Fold id="st-rules" title="Rules for this Stage">{#snippet summary()}{[S.budget ? `error budget ${S.budget}` : '', services.length ? `${plural(rowsFig(services), 'extra gate')} added by the service` : 'no extra gate added by the service'].filter(Boolean).join(' · ')}{/snippet}<ul class="rows">{#each services as g (g.type)}<li><span class="t1">{gateName(g.type)}</span><span class="s">{g.rule}</span></li>{/each}{#each after as g (g.type)}<li><span class="t1">{gateName(g.type)}</span><span class="s">After release: {g.rule}</span></li>{/each}{#if S.values}<li><span class="t1">Values</span><span class="s"><span class="cp"><span class="mono" title="{S.values} {S.pointer}">{S.values}</span><button type="button" class="cpb" data-copy="{S.values} {S.pointer}" aria-label="Copy {S.values} {S.pointer}" onclick={() => copyText(`${S.values} ${S.pointer}`, 'Copied')}>⧉</button></span></span></li>{/if}</ul></Fold></div>
-{#if gates.length}<section class="sec" aria-labelledby="st-pg-h"><h2 id="st-pg-h" class="h4">Gates on the way into {S.env} <span class="more">each with its result now, as a change's decision lists them</span></h2><Checklist checks={gates} count={checkCount(into)} /><p class="more"><a href={PATH_HREF}>Edit the platform's gates in Path to production</a></p></section>{/if}
+{#if gates.length}<section class="sec" aria-labelledby="st-pg-h"><h2 id="st-pg-h" class="h4">Gates on the way into {S.env} <span class="more">each with its result now, as a change's decision lists them</span></h2><Checklist checks={gates} count={ev?.count ?? checkCount(into)} /><p class="more"><a href={PATH_HREF}>Edit the platform's gates in Path to production</a></p></section>{/if}
 <div class="folds"><Fold id="st-hist" title="Promotions">{#snippet summary()}{plural(hf.total, 'change')} the cluster still lists{S.running ? `, up to ${S.running}` : ''} · {notOk} failed or refused{/snippet}{#if S.hist.length}<ul class="plist" aria-label="promotions">{#each S.hist.slice((pg - 1) * per, pg * per) as h, i (i)}<li><span class="k">{h.rollback ? 'rolled back to ' : ''}<a href="{detailHref('svc', S.svc)}">{h.ver}</a></span><span><Sw status={outcomeTone(h.outcome)} word={h.outcome || 'in progress'} /></span><span>{h.by === 'automatic' ? 'automatic' : `by ${actorWord(h.by)}`}</span><span class="more">{h.date}</span></li>{/each}</ul><Pager k="shp" n={S.hist.length} {per} p={pg} label="promotions" />{:else}<Empty title="No promotion recorded here yet" why="This Stage has moved no version into {S.env} since the cluster started listing them." act={{ label: 'Open the Audit log', href: hrefFor('/audit', { obj: S.svc, env: S.env, show: 'all' }) }} />{/if}</Fold></div>
 <Metrics service={S.svc} env={S.env} label="{S.svc} in {S.env}" />
 <AuditSection read objs={[S.svc]} ref="stage/{S.svc}/{S.env}" label="{S.svc} in {S.env}" env={S.env} />

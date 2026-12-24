@@ -7,7 +7,7 @@ import { actorWord } from '../../../lib/format.ts';
 import { recordedOutcome } from '../flows/outcome.ts';
 import { decisionRecord, decisionSigner, whoDecides } from '../flows/decisionKind.ts';
 import { dayTwo } from '../../kit/human.ts';
-import { checkCount } from '../verdict.ts';
+import { checkCount, type Check, type CheckCount } from '../verdict.ts';
 import { resolvedStatus, factsOfRow, statusSaid } from '../status.ts';
 import { approvalLine, teamsOf } from '../approvalRule.ts';
 import { readEnvironments } from './fleet.ts';
@@ -273,6 +273,26 @@ export async function readDecision(id: string): Promise<DecisionM | null> {
   const open = D?.st === 'done' ? openSaid(pre) : '';
   const status = D?.st === 'done' ? deliveredStatus(D.status, waitingSaid(waits)) : D?.status ?? '';
   return D && { ...D, status: open ? status.replace(/\.$/, `, ${open}.`) : status, refused, next, where: withHandover(D.where, next) };
+}
+// stepEvaluation (R11-03, RC10): the one evaluation of the step into (svc, env) for its candidate, the change waiting or
+// moving into it: exactly the checks and count its decision page lists (decisionOf, which reads the recorded approvals, the
+// step's pause and the gates' facts), so the Stage page and the decision never count the same step two ways. null when no
+// change is on its way into the step (the Stage then reads the step's own gates).
+export async function stepEvaluation(svc: string, envName: string): Promise<{ key: string; checks: Check[]; count?: CheckCount } | null> {
+  const { env, inbox } = await readModel();
+  const key = candidateKey(svc, envName, env, inbox);
+  const D = key ? await readDecision(key).catch(() => null) : null;
+  return D?.checks ? { key, checks: D.checks, ...(D.count ? { count: D.count } : {}) } : null;
+}
+// candidateKey: the operation ns/name of the change on its way into (svc, env): the one waiting there, else the one moving
+// there, else the operation the Stage row says holds it; '' for none
+export function candidateKey(svc: string, envName: string, env: Env, inbox: DeliveryInbox | null): string {
+  const h = inbox?.held?.find((x) => x.service === svc && envOfHeld(x) === envName);
+  if (h) return `${h.namespace}/${h.name}`;
+  const m = env.moving?.find((x) => x.service === svc && x.environment === envName);
+  if (m) return `${m.namespace}/${m.name}`;
+  const r = env.environments?.find((x) => x.service === svc && x.environment === envName && x.heldOperation);
+  return r ? `${r.namespace}/${r.heldOperation}` : '';
 }
 // cold test 17 C2: a done delivery reads "verified" only once everything it creates reports ready; until then its status
 // says what it waits on in place of the verification word ("Done: … moved into prod, delivered, waiting for postgresql to
