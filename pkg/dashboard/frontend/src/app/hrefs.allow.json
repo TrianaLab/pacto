@@ -8,7 +8,7 @@
  "data/api/audit.ts": 10,
  "data/api/databox.ts": 1,
  "data/api/decision.ts": 2,
- "data/api/delivery.ts": 7,
+ "data/api/delivery.ts": 6,
  "data/api/drafts.ts": 5,
  "data/api/entity.ts": 5,
  "data/api/findings.ts": 1,
