@@ -19,7 +19,7 @@ not counted.
 | Count | Tools | Aliases |
 |---|---|---|
 | Before the review | 49 | 0 |
-| After the review | 59 | 1 |
+| After the review | 60 | 1 |
 
 ## Naming pattern
 
@@ -127,6 +127,7 @@ with the same handler and annotations, and its description reads
 | `pacto_fleet_revision_document` | keep | Reads a document a revision publishes. |
 | `pacto_fleet_search` | keep | Looks services up by text. |
 | `pacto_fleet_status` | keep | The services and targets that fail a check, each with its code. |
+| `pacto_fleet_facts` | keep | The figures the dashboard shows, by key and scope, with the rows each counts: one function per key that the dashboard and `pacto fleet facts` read too. |
 | `pacto_fleet_versions` | keep | The provider versions of an offering against a range. |
 | `pacto_impact` | keep | The one impact authority. |
 | `pacto_publish` | keep | Publishes the contract's version. |

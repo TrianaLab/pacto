@@ -81,13 +81,15 @@ type Query struct {
 	// affected keeps the items of the last Affected question asked (see
 	// affectedItems), so the pages of one answer read them once.
 	affected *atomic.Pointer[affectedMemo]
+	// facts memoizes Memo's aggregates (pkg/facts), per snapshot.
+	facts *sync.Map
 }
 
 // NewQuery wraps a snapshot in a query view. It projects the external
 // systems once, after any restriction, so the fold ranks on what the viewer
 // may see.
 func NewQuery(s *FleetSnapshot) *Query {
-	q := &Query{base: s, members: &sync.Map{}, maps: &sync.Map{}, usesOf: &sync.Map{}, affected: &atomic.Pointer[affectedMemo]{}}
+	q := &Query{base: s, members: &sync.Map{}, maps: &sync.Map{}, usesOf: &sync.Map{}, affected: &atomic.Pointer[affectedMemo]{}, facts: &sync.Map{}}
 	q.snap, q.externals, q.folded = foldExternals(s)
 	q.attention = sync.OnceValue(q.gatherAttention)
 	q.contracts = sync.OnceValue(q.resourceContracts)

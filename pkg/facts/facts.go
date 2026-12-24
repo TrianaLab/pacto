@@ -1,0 +1,524 @@
+// Package facts is the one definition of every figure Pacto shows: a heading,
+// a badge, a tile, a drill, a lens sentence on the dashboard, the summary
+// `pacto fleet facts` prints and the pacto_fleet_facts tool answers. Each key
+// has ONE function over the fleet snapshot (and, for a metric, the run
+// records) that returns the rows it counts; the total is the number of those
+// rows, so a figure and the list it opens are one answer, and a figure scoped
+// to a team or a domain is taken over a subset of the fleet's rows.
+//
+// The dashboard serves them at GET /api/facts, memoized per snapshot
+// ([fleet.Query.Memo]); its client reads them by key and scope and never counts
+// an API list itself.
+package facts
+
+import (
+	"cmp"
+	"fmt"
+	"slices"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/runrecord/stats"
+)
+
+// Scope narrows a fact. Team is a canonical owner key (team:<name>), Domain a
+// business domain, Env an environment and Object the one entity an object
+// fact counts about (a team, a domain, a cluster). A key answers only the
+// fields it declares (Def.Scopes); any other is refused, never ignored.
+type Scope struct {
+	Team   string `json:"team,omitempty"`
+	Domain string `json:"domain,omitempty"`
+	Env    string `json:"env,omitempty"`
+	Object string `json:"object,omitempty"`
+	// Window is a metric's window: 7d, 30d (the default) or 90d.
+	Window string `json:"window,omitempty"`
+}
+
+// key is s as a memo key.
+func (s Scope) key() string {
+	return strings.Join([]string{s.Team, s.Domain, s.Env, s.Object, s.Window}, "\x00")
+}
+
+// Fact is one figure: the rows it counts, their total, what one row is and
+// the scope, window and environment it was taken over, as of the snapshot.
+// Known false is unknown (a read that did not answer): never 0.
+type Fact struct {
+	Key   string   `json:"key"`
+	Total int      `json:"total" doc:"How many rows the fact counts: always the length of the full row list"`
+	Known bool     `json:"known" doc:"False when Pacto cannot tell (no run records read, no such object): total is then 0 and means unknown, never none"`
+	Rows  []string `json:"rows" doc:"The rows counted, in the order the drill lists them; at most the request's rows, more says some were left out"`
+	More  bool     `json:"more,omitempty" doc:"True when rows holds fewer than total"`
+	// Value is a metric's figure beside its count: the p50 lead time, in hours.
+	Value  *float64  `json:"value,omitempty" doc:"A metric's own figure over its rows (metric.leadTime: the p50 in hours); absent for a count"`
+	Unit   string    `json:"unit"`
+	Scope  Scope     `json:"scope"`
+	Window string    `json:"window,omitempty" doc:"The window a metric was taken over"`
+	Env    string    `json:"env,omitempty" doc:"The environment the fact was taken over; empty is every environment"`
+	AsOf   time.Time `json:"asOf"`
+}
+
+// Input is what a fact is computed from: the viewer's fleet query and, for a
+// metric, the run records (nil when none are read: every metric is unknown).
+type Input struct {
+	Q       *fleet.Query
+	Records *Records
+}
+
+// Records are the run records a metric counts, prepared for the viewer.
+type Records struct {
+	Set   stats.RecordSet
+	Scope stats.Scope
+	Now   time.Time
+}
+
+// Def is one key: its unit, the scope fields it takes and the function that
+// lists its rows. rows answers known false when it cannot tell.
+type Def struct {
+	Unit   string
+	Scopes []string
+	rows   func(in Input, s Scope) (rows []string, value *float64, known bool, err error)
+}
+
+const (
+	sTeam   = "team"
+	sDomain = "domain"
+	sEnv    = "env"
+	sObject = "object"
+	sWindow = "window"
+)
+
+var viewScopes = []string{sTeam, sDomain, sEnv}
+
+// defs is the registry: one function per key. The dashboard's
+// facts.registry.ts names the same keys (TestRegistryKeysAreServed).
+var defs = map[string]Def{
+	"services":          {Unit: "service", Scopes: viewScopes, rows: count(servicesAll)},
+	"services.declared": {Unit: "service", Scopes: viewScopes, rows: count(servicesDeclared)},
+	"services.inferred": {Unit: "service", Scopes: viewScopes, rows: count(servicesInferred)},
+	"services.external": {Unit: "outside system", Scopes: viewScopes, rows: count(servicesExternal)},
+	"services.error":    {Unit: "service", Scopes: viewScopes, rows: count(worstIs("error"))},
+	"services.warning":  {Unit: "service", Scopes: viewScopes, rows: count(worstIs("warning"))},
+	"services.byEnv":    {Unit: "service", Scopes: viewScopes, rows: count(servicesByEnv)},
+	"findings.open":     {Unit: "finding", Scopes: viewScopes, rows: count(findingsOpen)},
+	"team.services":     {Unit: "service", Scopes: []string{sObject}, rows: count(teamServices)},
+	"domain.services":   {Unit: "service", Scopes: []string{sObject}, rows: count(domainServices)},
+	"cluster.services":  {Unit: "service", Scopes: []string{sObject}, rows: count(clusterServices)},
+	"teams.attention":   {Unit: "team", Scopes: viewScopes, rows: count(ownersWithAttention)},
+	"domains.attention": {Unit: "domain", Scopes: viewScopes, rows: count(domainsWithAttention)},
+	"repositories":      {Unit: "repository", Scopes: nil, rows: count(repositoriesAll)},
+	"todo.repositories": {Unit: "repository", Scopes: viewScopes, rows: count(repositoriesInScope)},
+	"clusters.fleet":    {Unit: "cluster", Scopes: nil, rows: count(clustersAll)},
+	"fleet.status":      {Unit: "item", Scopes: nil, rows: count(statusItems)},
+	// metrics (RC13): one windowed, scoped definition each over the run records
+	"metric.promotions":     {Unit: "promotion", Scopes: append(slices.Clone(viewScopes), sWindow), rows: metric("promotions")},
+	"metric.leadTime":       {Unit: "promotion", Scopes: append(slices.Clone(viewScopes), sWindow), rows: metric("leadTime")},
+	"metric.changeFailures": {Unit: "failed change", Scopes: append(slices.Clone(viewScopes), sWindow), rows: metric("changeFailures")},
+	"metric.backups":        {Unit: "backup", Scopes: append(slices.Clone(viewScopes), sWindow), rows: metric("backups")},
+	"metric.held":           {Unit: "operation", Scopes: append(slices.Clone(viewScopes), sWindow), rows: metric("held")},
+	"metric.changes":        {Unit: "change", Scopes: append(slices.Clone(viewScopes), sWindow), rows: metric("changes")},
+	"metric.blocked":        {Unit: "change", Scopes: append(slices.Clone(viewScopes), sWindow), rows: metric("blocked")},
+}
+
+// Keys is every key, sorted.
+func Keys() []string {
+	return slices.Sorted(func(yield func(string) bool) {
+		for k := range defs {
+			if !yield(k) {
+				return
+			}
+		}
+	})
+}
+
+// Lookup is key's definition.
+func Lookup(key string) (Def, bool) {
+	d, ok := defs[key]
+	return d, ok
+}
+
+// Error is a request no fact answers: an unknown key or a scope field the key
+// does not take.
+type Error struct{ Msg string }
+
+func (e *Error) Error() string { return e.Msg }
+
+// Compute is key's fact over in, scoped by s, with every row. It is memoized
+// per snapshot and scope.
+func Compute(in Input, key string, s Scope) (Fact, error) {
+	d, ok := defs[key]
+	if !ok {
+		return Fact{}, &Error{"unknown fact " + key + ": use one of " + strings.Join(Keys(), ", ")}
+	}
+	if err := checkScope(d, s); err != nil {
+		return Fact{}, err
+	}
+	if s.Window == "" && slices.Contains(d.Scopes, sWindow) {
+		s.Window = "30d"
+	}
+	type answer struct {
+		f   Fact
+		err error
+	}
+	compute := func() any {
+		rows, value, known, err := d.rows(in, s)
+		if err != nil {
+			return answer{err: err}
+		}
+		if rows == nil {
+			rows = []string{}
+		}
+		f := Fact{Key: key, Total: len(rows), Known: known, Rows: rows, Value: value, Unit: d.Unit, Scope: s, Env: s.Env, AsOf: in.Q.ProductMeta().AsOf}
+		if slices.Contains(d.Scopes, sWindow) {
+			f.Window = s.Window
+		}
+		return answer{f: f}
+	}
+	var a answer
+	if slices.Contains(d.Scopes, sWindow) {
+		a = compute().(answer) // a metric reads the run records, which are not the snapshot's: never memoized on it
+	} else {
+		a = in.Q.Memo("fact\x00"+key+"\x00"+s.key(), compute).(answer)
+	}
+	if a.err != nil {
+		return Fact{}, a.err
+	}
+	f := a.f
+	f.Rows = slices.Clone(f.Rows)
+	return f, nil
+}
+
+// Page is f with at most n rows (n < 0 keeps every row).
+func Page(f Fact, n int) Fact {
+	if n >= 0 && len(f.Rows) > n {
+		f.Rows, f.More = f.Rows[:n], true
+	}
+	return f
+}
+
+// Many computes each key in s. A key's error stops the answer.
+func Many(in Input, keys []string, s Scope, rows int) ([]Fact, error) {
+	out := make([]Fact, 0, len(keys))
+	for _, k := range keys {
+		f, err := Compute(in, k, s)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, Page(f, rows))
+	}
+	return out, nil
+}
+
+func checkScope(d Def, s Scope) error {
+	set := map[string]string{sTeam: s.Team, sDomain: s.Domain, sEnv: s.Env, sObject: s.Object, sWindow: s.Window}
+	for name, v := range set {
+		if v != "" && !slices.Contains(d.Scopes, name) {
+			return &Error{fmt.Sprintf("this fact takes no %s scope (it takes %s)", name, cmp.Or(strings.Join(d.Scopes, ", "), "none"))}
+		}
+	}
+	if slices.Contains(d.Scopes, sObject) && s.Object == "" {
+		return &Error{"this fact is about one object: name it with object"}
+	}
+	return nil
+}
+
+// count adapts a row lister over the snapshot alone: always known.
+func count(f func(q *fleet.Query, s Scope) ([]string, error)) func(Input, Scope) ([]string, *float64, bool, error) {
+	return func(in Input, s Scope) ([]string, *float64, bool, error) {
+		rows, err := f(in.Q, s)
+		return rows, nil, err == nil, err
+	}
+}
+
+// inScope is every service of s, golden paths left out: the population every
+// view fact is taken over, so a team's or a domain's answer is a subset of
+// the fleet's.
+func inScope(q *fleet.Query, s Scope, declaration string) ([]string, error) {
+	svcs, err := q.EntityKeys(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindService}, OwnerKey: s.Team, BusinessDomain: s.Domain,
+		Template: fleet.TemplateExclude, Declaration: declaration})
+	if err != nil || s.Env == "" {
+		return svcs, err
+	}
+	// a service is in an environment when one of its targets runs there
+	targets, err := q.EntityKeys(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindTarget}, Environment: s.Env})
+	if err != nil {
+		return nil, err
+	}
+	snap, running := q.SnapshotForSerialization(), map[string]bool{}
+	for _, k := range targets {
+		if t := snap.Targets[fleet.TargetKey(k)]; t != nil {
+			running[string(t.ServiceKey)] = true
+		}
+	}
+	return slices.DeleteFunc(svcs, func(k string) bool { return !running[k] }), nil
+}
+
+func servicesDeclared(q *fleet.Query, s Scope) ([]string, error) {
+	return inScope(q, s, fleet.DeclarationDeclared)
+}
+
+func servicesInferred(q *fleet.Query, s Scope) ([]string, error) {
+	return inScope(q, s, fleet.DeclarationInferred)
+}
+
+// servicesAll is the sum of its parts: the declared and inferred services and
+// the outside systems they call.
+func servicesAll(q *fleet.Query, s Scope) ([]string, error) {
+	var out []string
+	for _, part := range []func(*fleet.Query, Scope) ([]string, error){servicesDeclared, servicesInferred, servicesExternal} {
+		rows, err := part(q, s)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, rows...)
+	}
+	return out, nil
+}
+
+// servicesExternal is the outside systems the services in scope call; over
+// the fleet, every one Pacto knows.
+func servicesExternal(q *fleet.Query, s Scope) ([]string, error) {
+	all, err := q.EntityKeys(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindExternal}})
+	if err != nil || s == (Scope{}) {
+		return all, err
+	}
+	svcs, err := inScope(q, s, "")
+	if err != nil {
+		return nil, err
+	}
+	in := set(svcs)
+	snap := q.SnapshotForSerialization()
+	return slices.DeleteFunc(all, func(k string) bool {
+		e := snap.Externals[fleet.ExternalKey(k)]
+		return e == nil || !slices.ContainsFunc(e.Consumers, func(c fleet.ServiceKey) bool { return in[string(c)] })
+	}), nil
+}
+
+// findings is the open attention items about the services in scope.
+func findings(q *fleet.Query, s Scope) ([]fleet.AttentionItem, error) {
+	items, err := q.AttentionItems(fleet.AttentionFilter{OwnerKey: s.Team, BusinessDomain: s.Domain})
+	if err != nil || s.Env == "" {
+		return items, err
+	}
+	svcs, err := inScope(q, s, "")
+	if err != nil {
+		return nil, err
+	}
+	in := set(svcs)
+	return slices.DeleteFunc(items, func(it fleet.AttentionItem) bool { return !in[it.Service] }), nil
+}
+
+// findingsOpen is each open attention item, in the order Problems lists them.
+func findingsOpen(q *fleet.Query, s Scope) ([]string, error) {
+	items, err := findings(q, s)
+	if err != nil {
+		return nil, err
+	}
+	rows := make([]string, len(items))
+	for i, it := range items {
+		rows[i] = fmt.Sprintf("%s:%s %s %s", it.Entity.Kind, it.Entity.Key, it.Code, it.Reason)
+	}
+	return rows, nil
+}
+
+// worstIs lists the services in scope whose worst open attention item has
+// severity sev: the map's node mark, so a header, a filter, a plate and a
+// map count one service once.
+func worstIs(sev string) func(*fleet.Query, Scope) ([]string, error) {
+	rank := map[string]int{"error": 2, "warning": 1}
+	return func(q *fleet.Query, s Scope) ([]string, error) {
+		items, err := findings(q, s)
+		if err != nil {
+			return nil, err
+		}
+		worst := map[string]int{}
+		for _, it := range items {
+			if it.Service != "" {
+				worst[it.Service] = max(worst[it.Service], rank[it.Severity])
+			}
+		}
+		var out []string
+		for svc, r := range worst {
+			if r == rank[sev] && r > 0 {
+				out = append(out, svc)
+			}
+		}
+		sort.Strings(out)
+		return out, nil
+	}
+}
+
+// servicesByEnv is the services running in the scope's environment, each once.
+func servicesByEnv(q *fleet.Query, s Scope) ([]string, error) {
+	if s.Env == "" {
+		return nil, &Error{"services.byEnv counts one environment: name it with env"}
+	}
+	return inScope(q, s, "")
+}
+
+func teamServices(q *fleet.Query, s Scope) ([]string, error) {
+	return inScope(q, Scope{Team: s.Object}, "")
+}
+
+func domainServices(q *fleet.Query, s Scope) ([]string, error) {
+	return inScope(q, Scope{Domain: s.Object}, "")
+}
+
+func clusterServices(q *fleet.Query, s Scope) ([]string, error) {
+	return q.EntityKeys(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindService}, Cluster: s.Object, Template: fleet.TemplateExclude})
+}
+
+// ownersWithAttention is the owners of the services in scope that carry an
+// open attention item, by owner key.
+func ownersWithAttention(q *fleet.Query, s Scope) ([]string, error) {
+	return groupsWithAttention(q, s, func(sv *fleet.ServiceRecord) string { return sv.Owner.KeyString() })
+}
+
+// domainsWithAttention is the business domains of the services in scope that
+// carry an open attention item.
+func domainsWithAttention(q *fleet.Query, s Scope) ([]string, error) {
+	return groupsWithAttention(q, s, func(sv *fleet.ServiceRecord) string { return sv.BusinessDomain })
+}
+
+func groupsWithAttention(q *fleet.Query, s Scope, of func(*fleet.ServiceRecord) string) ([]string, error) {
+	items, err := findings(q, s)
+	if err != nil {
+		return nil, err
+	}
+	snap, seen := q.SnapshotForSerialization(), map[string]bool{}
+	for _, it := range items {
+		if sv := snap.Services[fleet.ServiceKey(it.Service)]; sv != nil && of(sv) != "" {
+			seen[of(sv)] = true
+		}
+	}
+	return slices.Sorted(func(yield func(string) bool) {
+		for k := range seen {
+			if !yield(k) {
+				return
+			}
+		}
+	}), nil
+}
+
+func repositoriesAll(q *fleet.Query, _ Scope) ([]string, error) {
+	return q.EntityKeys(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindRepository}})
+}
+
+// repositoriesInScope is the repositories the services in scope are built
+// from (R9-01: a team's To do names its own, never the fleet's).
+func repositoriesInScope(q *fleet.Query, s Scope) ([]string, error) {
+	if s == (Scope{}) {
+		return repositoriesAll(q, s)
+	}
+	svcs, err := inScope(q, s, "")
+	if err != nil {
+		return nil, err
+	}
+	of, seen := q.RepositoryOf(), map[string]bool{}
+	for _, k := range svcs {
+		for _, r := range of[fleet.ServiceKey(k)] {
+			seen[r] = true
+		}
+	}
+	all, err := repositoriesAll(q, Scope{})
+	return slices.DeleteFunc(all, func(r string) bool { return !seen[r] }), err
+}
+
+// clustersAll is every cluster the snapshot knows, by name.
+func clustersAll(q *fleet.Query, _ Scope) ([]string, error) {
+	var out []string
+	for _, c := range q.ClusterSummaries() {
+		out = append(out, c.Name)
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
+// statusItems is every item `pacto fleet status` reports, in its order.
+func statusItems(q *fleet.Query, _ Scope) ([]string, error) {
+	res := q.Status(fleet.StatusQuery{NeedsAttention: true, Limit: 1 << 30})
+	rows := make([]string, len(res.Items))
+	for i, it := range res.Items {
+		rows[i] = fmt.Sprintf("%s:%s %s %s", it.Kind, it.Name, it.Code, it.Reason)
+	}
+	return rows, nil
+}
+
+// metric lists the run records behind one stats metric, by the definition
+// stats.Prepared.Behind gives it, over the window, the environment and the
+// services in scope. With no records read it is unknown.
+func metric(name string) func(Input, Scope) ([]string, *float64, bool, error) {
+	return func(in Input, s Scope) ([]string, *float64, bool, error) {
+		if in.Records == nil {
+			return nil, nil, false, nil
+		}
+		w, err := stats.ParseWindow(s.Window, "", in.Records.Now)
+		if err != nil {
+			return nil, nil, false, &Error{err.Error()}
+		}
+		set := in.Records.Set
+		if s.Team != "" || s.Domain != "" || s.Env != "" {
+			svcs, err := inScope(in.Q, Scope{Team: s.Team, Domain: s.Domain}, "")
+			if err != nil {
+				return nil, nil, false, err
+			}
+			names, snap := map[string]bool{}, in.Q.SnapshotForSerialization()
+			for _, k := range svcs {
+				if sv := snap.Services[fleet.ServiceKey(k)]; sv != nil {
+					names[sv.Name] = true
+				}
+			}
+			if s.Team != "" || s.Domain != "" {
+				set.Entries = slices.DeleteFunc(slices.Clone(set.Entries), func(e stats.Entry) bool { return !names[e.Record.Service] })
+			}
+		}
+		p := stats.Prepare(set, in.Records.Scope, in.Records.Now)
+		recs, err := p.Behind(stats.Query{Window: w}, name, s.Env)
+		if err != nil {
+			return nil, nil, false, &Error{err.Error()}
+		}
+		var leads map[string]int64
+		if name == "leadTime" { // the promotions a lead time is taken over: those that joined a publish
+			leads = p.LeadSeconds(stats.Query{Window: w}, s.Env)
+		}
+		var rows []string
+		var all []int64
+		for _, r := range recs {
+			if leads != nil {
+				l, ok := leads[r.ID]
+				if !ok {
+					continue
+				}
+				all = append(all, l)
+			}
+			rows = append(rows, r.ID)
+		}
+		var value *float64
+		if leads != nil {
+			if lt := stats.LeadTimeOf(all, 0); lt.P50Seconds != nil {
+				h := float64(*lt.P50Seconds) / 3600
+				value = &h
+			}
+		}
+		return rows, value, true, nil
+	}
+}
+
+func set(xs []string) map[string]bool {
+	m := make(map[string]bool, len(xs))
+	for _, x := range xs {
+		m[x] = true
+	}
+	return m
+}
+
+// Summary is the keys the fleet summary answers when a reader names none:
+// `pacto fleet facts`, pacto_fleet_facts and the dashboard's Home lead.
+var Summary = []string{"services", "services.declared", "services.inferred", "services.external", "services.error", "services.warning", "findings.open", "fleet.status"}
+
+// Answer is the facts one request named, in its order: the one shape the
+// dashboard (GET /api/facts), the CLI and MCP answer.
+type Answer struct {
+	Facts []Fact `json:"facts"`
+}

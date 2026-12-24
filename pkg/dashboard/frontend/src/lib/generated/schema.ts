@@ -1008,6 +1008,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/facts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Figures by key and scope
+         * @description Answers each named fact (pkg/facts): the rows it counts, their total, its unit, the scope, window and environment it was taken over and asOf. Every figure the dashboard shows reads one, and pacto fleet facts and pacto_fleet_facts answer the same function, so a heading, a badge, a drill, the CLI and MCP agree. A metric with no run records read is known false: unknown, never 0.
+         */
+        get: operations["get-facts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/fleet/accept": {
         parameters: {
             query?: never;
@@ -6185,6 +6205,43 @@ export interface components {
             /** Format: int64 */
             seq?: number;
             verification?: string;
+        };
+        "Facts.Answer": {
+            facts: components["schemas"]["Facts.Fact"][] | null;
+        };
+        "Facts.Fact": {
+            /** Format: date-time */
+            asOf: string;
+            /** @description The environment the fact was taken over; empty is every environment */
+            env?: string;
+            key: string;
+            /** @description False when Pacto cannot tell (no run records read, no such object): total is then 0 and means unknown, never none */
+            known: boolean;
+            /** @description True when rows holds fewer than total */
+            more?: boolean;
+            /** @description The rows counted, in the order the drill lists them; at most the request's rows, more says some were left out */
+            rows: string[] | null;
+            scope: components["schemas"]["Facts.Scope"];
+            /**
+             * Format: int64
+             * @description How many rows the fact counts: always the length of the full row list
+             */
+            total: number;
+            unit: string;
+            /**
+             * Format: double
+             * @description A metric's own figure over its rows (metric.leadTime: the p50 in hours); absent for a count
+             */
+            value?: number;
+            /** @description The window a metric was taken over */
+            window?: string;
+        };
+        "Facts.Scope": {
+            domain?: string;
+            env?: string;
+            object?: string;
+            team?: string;
+            window?: string;
         };
         FeedAnswer: {
             /** @description Since is the window's start and every delivery history was read. Kinds the feed does not record are named in meta.limitations */
@@ -18739,6 +18796,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DiffResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-facts": {
+        parameters: {
+            query?: {
+                /** @description Comma-separated fact keys; empty answers the fleet summary (facts.Summary) */
+                keys?: string;
+                /** @description A canonical owner key (team:<name>): the figures over that team's services */
+                team?: string;
+                /** @description A business domain: the figures over its services */
+                domain?: string;
+                /** @description An environment: the figures over what runs, or counts, in it */
+                env?: string;
+                /** @description The entity an object fact is about: a team's owner key, a domain, a cluster */
+                object?: string;
+                /** @description A metric's window (default 30d) */
+                window?: "7d" | "30d" | "90d";
+                /** @description Rows each fact lists, -1 for every row; total always counts them all */
+                rows?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Facts.Answer"];
                 };
             };
             /** @description Error */

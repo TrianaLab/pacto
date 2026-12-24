@@ -638,6 +638,7 @@ func (q *Query) WithCIRuns(r *CIRuns) *Query {
 	c := *q
 	c.runs = r
 	c.joined = sync.OnceValue(c.joinRuns)
+	c.facts = &sync.Map{}
 	return &c
 }
 

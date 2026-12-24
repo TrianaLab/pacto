@@ -1,0 +1,209 @@
+// Package factstest is the property check every fixture runs over the fact
+// registry (pkg/facts): the demo fleet (examples/demo) and the generated
+// 3000-service fleet (pkg/facts, internal/cli). It runs the real functions
+// and the real surfaces (the dashboard handler, the CLI command, the MCP
+// tool) on the same snapshot; it feeds no number of its own.
+package factstest
+
+import (
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/trianalab/pacto/v5/pkg/facts"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+)
+
+// Surface is one reader of the facts: it answers keys over a scope with
+// every row.
+type Surface struct {
+	Name   string
+	Answer func(keys []string, s facts.Scope) (facts.Answer, error)
+	// Records: the surface reads the run records Check's input holds, so its
+	// metrics are compared too; a surface that reads none answers them unknown.
+	Records bool
+}
+
+// Scopes are the fleet and up to n teams, domains and environments of q, and
+// the objects the object facts are about.
+type Scopes struct {
+	View    []facts.Scope
+	Objects map[string][]string // key -> objects
+}
+
+// ScopesOf picks the scopes Check walks.
+func ScopesOf(t testing.TB, q *fleet.Query, n int) Scopes {
+	t.Helper()
+	keys := func(kind fleet.EntityKind) []string {
+		k, err := q.EntityKeys(fleet.EntityFilter{Kinds: []fleet.EntityKind{kind}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return k[:min(n, len(k))]
+	}
+	sc := Scopes{View: []facts.Scope{{}}, Objects: map[string][]string{}}
+	teams := keys(fleet.KindOwner)
+	domains := keys(fleet.KindDomain)
+	for _, o := range teams {
+		sc.View = append(sc.View, facts.Scope{Team: o})
+	}
+	for _, d := range domains {
+		sc.View = append(sc.View, facts.Scope{Domain: d})
+	}
+	envs := map[string]bool{}
+	for _, tk := range q.SnapshotForSerialization().Targets {
+		if tk.Environment != "" {
+			envs[tk.Environment] = true
+		}
+	}
+	for _, e := range slices.Sorted(maps.Keys(envs))[:min(n, len(envs))] {
+		sc.View = append(sc.View, facts.Scope{Env: e})
+	}
+	if len(teams) > 0 && len(domains) > 0 {
+		sc.View = append(sc.View, facts.Scope{Team: teams[0], Domain: domains[0]})
+	}
+	var clusters []string
+	for _, c := range q.ClusterSummaries() {
+		clusters = append(clusters, c.Name)
+	}
+	sc.Objects["team.services"] = teams
+	sc.Objects["domain.services"] = domains
+	sc.Objects["cluster.services"] = clusters[:min(n, len(clusters))]
+	return sc
+}
+
+// Check holds the registry to its properties over in.Q:
+//   - a fact's total is the number of its rows, each row once (a drill's rows are its figure);
+//   - a team's, a domain's or an environment's answer is a subset of the fleet's;
+//   - the parts of a sum add up (services = declared + inferred + outside systems; a team's or a domain's page
+//     counts what the scoped services figure counts) and one service has one worst severity;
+//   - every surface answers exactly what facts.Compute answers, scope for scope.
+func Check(t *testing.T, in facts.Input, sc Scopes, surfaces ...Surface) {
+	t.Helper()
+	compute := func(k string, s facts.Scope) facts.Fact {
+		f, err := facts.Compute(in, k, s)
+		if err != nil {
+			t.Fatalf("%s %+v: %v", k, s, err)
+		}
+		if f.Total != len(f.Rows) {
+			t.Errorf("%s %+v: total %d over %d rows", k, s, f.Total, len(f.Rows))
+		}
+		if len(slices.Compact(slices.Sorted(slices.Values(f.Rows)))) != len(f.Rows) {
+			t.Errorf("%s %+v: a row counted twice", k, s)
+		}
+		return f
+	}
+	byScope := map[string][]string{}
+	for _, k := range facts.Keys() {
+		d, _ := facts.Lookup(k)
+		if slices.Contains(d.Scopes, "object") {
+			for _, o := range sc.Objects[k] {
+				byScope[fmt.Sprint(facts.Scope{Object: o})] = append(byScope[fmt.Sprint(facts.Scope{Object: o})], k)
+			}
+			continue
+		}
+		var fleetRows map[string]bool
+		for _, s := range sc.View {
+			if s != (facts.Scope{}) && len(d.Scopes) == 0 {
+				continue
+			}
+			if k == "services.byEnv" && s.Env == "" {
+				continue
+			}
+			f := compute(k, s)
+			byScope[fmt.Sprint(s)] = append(byScope[fmt.Sprint(s)], k)
+			if s == (facts.Scope{}) {
+				fleetRows = set(f.Rows)
+				continue
+			}
+			if fleetRows == nil {
+				continue
+			}
+			for _, r := range f.Rows {
+				if !fleetRows[r] {
+					t.Errorf("%s %+v: row %q is not in the fleet's answer", k, s, r)
+					break
+				}
+			}
+		}
+	}
+	// the parts of each sum, and one definition per population
+	for _, s := range sc.View {
+		parts := union(compute("services.declared", s).Rows, compute("services.inferred", s).Rows)
+		if got := compute("services", s).Rows; !same(got, union(parts, compute("services.external", s).Rows)) {
+			t.Errorf("%+v: services is not declared + inferred + outside systems", s)
+		}
+		errs, warns := set(compute("services.error", s).Rows), compute("services.warning", s).Rows
+		for _, w := range warns {
+			if errs[w] {
+				t.Errorf("%+v: %s counts as an error and as a warning", s, w)
+			}
+		}
+		if s.Env != "" && s.Team == "" && s.Domain == "" && !same(compute("services.byEnv", s).Rows, parts) {
+			t.Errorf("%+v: services.byEnv is not the declared and inferred services of the environment", s)
+		}
+		if s.Team != "" && s.Domain == "" && s.Env == "" && !same(compute("team.services", facts.Scope{Object: s.Team}).Rows, parts) {
+			t.Errorf("team %s: its page's services are not its scoped services", s.Team)
+		}
+		if s.Domain != "" && s.Team == "" && s.Env == "" && !same(compute("domain.services", facts.Scope{Object: s.Domain}).Rows, parts) {
+			t.Errorf("domain %s: its page's services are not its scoped services", s.Domain)
+		}
+	}
+	// every surface answers what Compute does
+	for _, sv := range surfaces {
+		for _, s := range append(slices.Clone(sc.View), objectScopes(sc)...) {
+			keys := byScope[fmt.Sprint(s)]
+			if !sv.Records {
+				keys = slices.DeleteFunc(slices.Clone(keys), func(k string) bool { return strings.HasPrefix(k, "metric.") })
+			}
+			if len(keys) == 0 {
+				continue
+			}
+			ans, err := sv.Answer(keys, s)
+			if err != nil {
+				t.Fatalf("%s %+v: %v", sv.Name, s, err)
+			}
+			if len(ans.Facts) != len(keys) {
+				t.Fatalf("%s %+v: %d facts for %d keys", sv.Name, s, len(ans.Facts), len(keys))
+			}
+			for i, k := range keys {
+				want, got := compute(k, s), ans.Facts[i]
+				// a surface that lists fewer rows says so (more) and lists the fact's first rows
+				rowsOK := slices.Equal(got.Rows, want.Rows) || (got.More && len(got.Rows) < len(want.Rows) && slices.Equal(got.Rows, want.Rows[:len(got.Rows)]))
+				if got.Key != k || got.Total != want.Total || got.Known != want.Known || !rowsOK || got.Unit != want.Unit || got.Window != want.Window || got.Env != want.Env {
+					t.Errorf("%s %s %+v: answers %d (%v), the fact is %d (%v)", sv.Name, k, s, got.Total, got.Known, want.Total, want.Known)
+				}
+			}
+		}
+	}
+}
+
+func objectScopes(sc Scopes) []facts.Scope {
+	seen := map[string]bool{}
+	var out []facts.Scope
+	for _, k := range slices.Sorted(maps.Keys(sc.Objects)) {
+		for _, o := range sc.Objects[k] {
+			if !seen[o] {
+				seen[o] = true
+				out = append(out, facts.Scope{Object: o})
+			}
+		}
+	}
+	return out
+}
+
+func set(xs []string) map[string]bool {
+	m := map[string]bool{}
+	for _, x := range xs {
+		m[x] = true
+	}
+	return m
+}
+
+func union(a, b []string) []string { return slices.Concat(a, b) }
+
+func same(a, b []string) bool {
+	return slices.Equal(slices.Sorted(slices.Values(a)), slices.Sorted(slices.Values(b)))
+}

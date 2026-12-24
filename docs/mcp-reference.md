@@ -90,6 +90,7 @@ The committed budget per read, which `make test-fleet-budgets` checks:
 | mcp | `pacto_fleet_get` | 8192 | 100 | 100 |  |
 | mcp | `pacto_fleet_graph` | 8192 | 100 | 100 |  |
 | mcp | `pacto_fleet_status` | 8192 | 150 | 250 |  |
+| mcp | `pacto_fleet_facts` | 8192 | 150 | 250 |  |
 | mcp | `pacto_fleet_explain` | 8192 | 200 | 450 |  |
 | mcp | `pacto_fleet_entities` | 8192 | 200 | 500 |  |
 | mcp | `pacto_fleet_entity` | 8192 | 200 | 450 |  |

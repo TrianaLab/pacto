@@ -322,7 +322,11 @@ func (s *Server) narrowStats(ctx context.Context, r *statsRead, sc statsScopeInp
 		}
 	}
 	if len(sc.Services) > 0 {
-		r.set.Entries = slices.DeleteFunc(slices.Clone(r.set.Entries), func(e stats.Entry) bool { return !slices.Contains(sc.Services, e.Record.Service) })
+		keep := make(map[string]bool, len(sc.Services))
+		for _, n := range sc.Services {
+			keep[n] = true
+		}
+		r.set.Entries = slices.DeleteFunc(slices.Clone(r.set.Entries), func(e stats.Entry) bool { return !keep[e.Record.Service] })
 		if r.view != nil {
 			r.set.Entries = append(r.set.Entries[:len(r.set.Entries):len(r.set.Entries)], s.joinBackupRuns(ctx, r.view, sc.Services, r.set.Entries)...)
 		}
@@ -342,8 +346,12 @@ func (s *Server) narrowStats(ctx context.Context, r *statsRead, sc statsScopeInp
 func (s *Server) joinBackupRuns(ctx context.Context, q *fleet.Query, services []string, have []stats.Entry) []stats.Entry {
 	var out []stats.Entry
 	snap := q.SnapshotForSerialization()
+	named := make(map[string]bool, len(services))
+	for _, n := range services {
+		named[n] = true
+	}
 	for _, sv := range snap.Services {
-		if !slices.Contains(services, sv.Name) || sv.Template {
+		if !named[sv.Name] || sv.Template {
 			continue
 		}
 		rev := fleet.NewestRevision(snap, sv, nil)

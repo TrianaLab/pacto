@@ -137,6 +137,17 @@ func TestFleetSummaryOneAggregate(t *testing.T) {
 	}
 }
 
+// TestFactsReadOneFunction: the dashboard (GET /api/facts), `pacto fleet
+// facts` and pacto_fleet_facts answer a figure through facts.Many, the one
+// function per key of pkg/facts; none counts the fleet itself.
+func TestFactsReadOneFunction(t *testing.T) {
+	for _, dir := range []string{".", "../../internal/cli", "../../internal/mcp"} {
+		if calls := funcsCalling(t, parseDir(t, dir)); len(calls["facts.Many"]) == 0 {
+			t.Errorf("%s answers the facts without facts.Many", dir)
+		}
+	}
+}
+
 func TestOneHelperPerFact(t *testing.T) {
 	if bad := offendingHelpers(funcsCalling(t, parseDir(t, "."))); len(bad) > 0 {
 		t.Fatalf("a fact is computed by more than one helper:\n  %s", strings.Join(bad, "\n  "))

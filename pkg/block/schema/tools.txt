@@ -43,6 +43,7 @@ pacto_fleet_cost
 pacto_fleet_entities
 pacto_fleet_entity
 pacto_fleet_explain
+pacto_fleet_facts
 pacto_fleet_get
 pacto_fleet_graph
 pacto_fleet_map

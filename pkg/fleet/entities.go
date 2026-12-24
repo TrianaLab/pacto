@@ -320,34 +320,12 @@ type EntityList struct {
 // returns an [InvalidQueryError] for a malformed filter rather than silently
 // defaulting.
 func (q *Query) Entities(f EntityFilter) (*EntityList, error) {
-	if err := validateEntityFilter(f); err != nil {
+	filtered, derived, offerings, err := q.entityPopulation(&f)
+	if err != nil {
 		return nil, err
-	}
-	if f.Cluster != "" && len(f.Kinds) == 0 {
-		// Owners and sources ignore Cluster, so every kind would list the
-		// whole fleet's beside one cluster's.
-		f.Kinds = []EntityKind{KindService, KindRevision, KindTarget}
 	}
 	want := kindSet(f.Kinds)
 	inferredOfferings := want[KindOffering] && f.Declaration == DeclarationInferred
-	refs, offerings := q.candidateRefs(want, f.SourceHealth, inferredOfferings)
-	consumers := q.offeringConsumers(f.Consumes)
-	if f.Phase != "" {
-		consumers = q.offeringConsumersInPhase(f.Consumes, f.Phase, f.Environment)
-	}
-	x := q.crossKindSets(f)
-	derived := q.entityLimitations(f, consumers, x)
-	filtered := q.filterEntities(refs, f, x, consumers)
-	if f.Consumable {
-		var lims []Limitation
-		filtered, lims = q.consumableRows(filtered, offerings, q.installationLists(f.Installations))
-		derived = append(derived, lims...)
-		if len(filtered) == 0 && len(lims) > 0 { // offerings exist and every one is left out
-			derived = append(derived, Limitation{Code: LimitationNoneConsumable, Message: NoneConsumable})
-		}
-	}
-	sortEntityRefs(filtered)
-	sortEntityList(filtered, f.Sort)
 
 	pg := Paginate(filtered, f.Limit, f.Offset, DefaultEntityLimit, MaxEntityLimit)
 	repoPartial := false

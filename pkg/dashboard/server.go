@@ -466,6 +466,9 @@ func (s *Server) RegisterOperations(api huma.API) {
 
 	s.registerCapabilitiesOperation(api)
 	s.registerFleetOperations(api)
+	if s.opts.Fleet != nil {
+		s.registerFactsOperation(api)
+	}
 	s.registerProductOperations(api)
 	s.registerAuthOperations(api)
 	s.registerMeOperations(api)

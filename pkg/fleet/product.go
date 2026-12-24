@@ -1606,8 +1606,17 @@ var attentionSeverityLevels = []string{"error", "warning", "info"}
 // hard-capped at MaxAttentionLimit, and paging is deterministic so walking every
 // page reconstructs the complete sorted answer exactly once.
 func (q *Query) Attention(f AttentionFilter) (*AttentionList, error) {
-	if err := validateAttentionFilter(f); err != nil {
+	f, err := q.resolveAttentionFilter(f)
+	if err != nil {
 		return nil, err
+	}
+	return q.attentionList(q.collectAttention(), f), nil
+}
+
+// resolveAttentionFilter validates f and resolves its bare service name.
+func (q *Query) resolveAttentionFilter(f AttentionFilter) (AttentionFilter, error) {
+	if err := validateAttentionFilter(f); err != nil {
+		return f, err
 	}
 	// A bare service name resolves to its key the way the graph resolves it; a
 	// name several domains share is an error, never a silent empty answer.
@@ -1616,14 +1625,27 @@ func (q *Query) Attention(f AttentionFilter) (*AttentionList, error) {
 		if svc, err := q.resolveService(f.Service); err == nil {
 			f.Service = string(svc.Key)
 		} else if errors.As(err, &amb) {
-			return nil, err
+			return f, err
 		}
 	}
-	return q.attentionList(q.collectAttention(), f), nil
+	return f, nil
 }
 
 // attentionList filters, sorts and pages already collected attention items.
 func (q *Query) attentionList(items []AttentionItem, f AttentionFilter) *AttentionList {
+	filtered := q.attentionPopulation(items, f)
+	pg := Paginate(filtered, f.Limit, f.Offset, DefaultAttentionLimit, MaxAttentionLimit)
+	q.withAttentionOwners(pg.Items)
+	return &AttentionList{
+		Meta: q.productMeta(), Total: len(filtered), Count: len(pg.Items),
+		Limit: pg.Limit, Offset: pg.Offset, Truncated: pg.Truncated, NextOffset: pg.NextOffset, Items: pg.Items,
+		Severities: attentionSeverities(filtered), Categories: attentionCategories(filtered),
+	}
+}
+
+// attentionPopulation is every item of items f matches, sorted: the one
+// population an attention page and a fact (AttentionItems) read.
+func (q *Query) attentionPopulation(items []AttentionItem, f AttentionFilter) []AttentionItem {
 	filtered := items[:0:0]
 	audience := q.audienceServices(f.Audience)
 	// The service questions (owner, owner key, domain) are asked once per service,
@@ -1644,13 +1666,7 @@ func (q *Query) attentionList(items []AttentionItem, f AttentionFilter) *Attenti
 		}
 	}
 	sortAttention(filtered)
-	pg := Paginate(filtered, f.Limit, f.Offset, DefaultAttentionLimit, MaxAttentionLimit)
-	q.withAttentionOwners(pg.Items)
-	return &AttentionList{
-		Meta: q.productMeta(), Total: len(filtered), Count: len(pg.Items),
-		Limit: pg.Limit, Offset: pg.Offset, Truncated: pg.Truncated, NextOffset: pg.NextOffset, Items: pg.Items,
-		Severities: attentionSeverities(filtered), Categories: attentionCategories(filtered),
-	}
+	return filtered
 }
 
 // withAttentionOwners names, on each item of a page, who owns its service,
