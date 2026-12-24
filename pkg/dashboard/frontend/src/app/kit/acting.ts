@@ -240,3 +240,21 @@ export const isViewOnly = (): boolean => { const m = may({ owner: NOBODY, verb: 
 export const mayPublish = (owner: string, what = 'it', op = 'blockPublish'): boolean => canAct(owner || NOBODY, op, what).allowed;
 // blockedWhy: why the person may not change what owner owns, in words ('' when they may): every disabled editor says it
 export const blockedWhy = (owner: string, what = 'it'): string => (mayPublish(owner, what) ? '' : changeBlocked(owner, what) || canAct(owner, 'blockPublish', what).why);
+
+// ── decisions (R11-16, RC02): which decision buttons a Held change offers and whether it is on its approvers' Home ──
+// The server lists what the caller may do (approve or accept-unknown, reject, cancel); a paused Stage drops the decision it
+// blocks (pkg/dashboard delivery_step.go heldActions) and takes the change out of every inbox (decidable). Reject is a
+// decision too: it is offered only beside the right to approve it now, so a person never reads "no person decides it"
+// above a Reject button, and a person with no Approve is offered no Reject.
+export function decisionActs(key: string, actions: ReadonlySet<string>, waiting: boolean): [string, string][] {
+  if (!waiting) return [];
+  const acts: [string, string][] = [];
+  if (actions.has('approve')) acts.push([`approve:${key}`, 'Approve']);
+  if (actions.has('accept-unknown')) acts.push([`accept:${key}`, 'Accept the unknown']);
+  if (acts.length && actions.has('reject')) acts.push([`hold:${key}`, 'Reject']);
+  return acts;
+}
+// onHomes: whether a Held change is in To decide on its approvers' Home, by the server's own inbox rule (decidable): a
+// change held on a paused Stage of this cluster is on nobody's Home. Every "it already waits on their Home" sentence
+// reads it, never the approver list alone.
+export const onHomes = (d: { waiting: boolean; hold?: { kind?: string } | null; cluster?: string }): boolean => d.waiting && !(d.hold?.kind === 'paused' && !d.cluster);

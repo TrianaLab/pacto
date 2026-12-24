@@ -401,6 +401,13 @@ jobs:
       reader forward, on every route of the route map and the extra flow routes (vqa-detect.js dead-end). Expected red
       until the fix batch
     routes: route-map.yaml and extra-routes.yaml (every route)
+  - job: disabled-why
+    file: disabled-why.mjs
+    class: generic
+    checks: >-
+      a control the reader sees disabled says why beside it (its title, or a reason line in its group or right after
+      it), on every route of the route map and the extra flow routes (vqa-detect.js disabled-why, R11-16 RC02)
+    routes: route-map.yaml and extra-routes.yaml (every route)
   - job: duplicate-control
     file: duplicate-control.mjs
     class: generic

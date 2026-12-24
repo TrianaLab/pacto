@@ -81,7 +81,7 @@
   {#if !m}<p class="join-st" role="status"><Sw status="unknown" word="waiting for {name} to call home{cand ? ` (found in ${cand.source})` : ''}" /> <a class="btn primary sm" href={wq(pathOf(), { cl: name })}>Check again</a></p>
   <!-- R7-16 (RC37): a pending member is approved here, its one home: the same Approve (key check, sign, the command as the
        second way inside it) the member's lifecycle draws; the cluster page links here -->
-  {:else if clusterPending(m)}<p class="join-st" role="status"><Sw status="warn" word="{name}: member installed, waiting for {approver}" /> {#if m.uid && m.keyID}<MemberActs {name} uid={m.uid} keyID={m.keyID} repo={CL?.repository ?? ''} pending canApprove={!!CL?.canApprove} />{/if}</p>
+  {:else if clusterPending(m)}<p class="join-st" role="status"><Sw status="warn" word="{name}: member installed, waiting for {approver}" /> {#if m.uid && m.keyID}<MemberActs tracker {name} uid={m.uid} keyID={m.keyID} repo={CL?.repository ?? ''} pending canApprove={!!CL?.canApprove} />{/if}</p>
   {:else}<p class="join-st" role="status"><Sw status="ok" word="{name} joined · {plural((m.environments ?? []).length, 'environment')} advertised" /> <a href={detailHref('cl', name)}>Open {name}</a></p>{/if}
 {/if}
 <div class="grid g2">

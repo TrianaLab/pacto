@@ -10,6 +10,7 @@ import { dayTwo } from '../../kit/human.ts';
 import { checkCount } from '../verdict.ts';
 import { resolvedStatus, factsOfRow, statusSaid } from '../status.ts';
 import { approvalLine, teamsOf } from '../approvalRule.ts';
+import { decisionActs, onHomes } from '../flows/perm.ts';
 import { readEnvironments } from './fleet.ts';
 import { api, type DeliveryEnvironments, type DeliveryInbox, type DeliveryHistory, type DeliveryOperation, type DeliveryBlame, type DeliveryLifecycle, type DeliveryCaller, type DeliveryTrust, type DeliveryProgress } from '../../../lib/api.ts';
 import { W } from '../../kit/words.ts';
@@ -155,10 +156,8 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   // to and from are the digests it moves between (cold test 16 C2: the environment's name here sent the confirm step's change
   // summary to nothing); the environment is envOfHeld's
   if (waiting) remember({ namespace: ns, name, service: svc, stage, toVersion: ver, fromVersion: (plan?.from && A.versions?.[plan.from]) || undefined, to: plan?.to || op.spec.params?.to, from: plan?.from || op.spec.params?.from, question: s.question || plan?.question, reason: s.reason, consumers, owners: plan?.floor?.owners, type, gates, ...(left != null ? { left } : {}) });
-  const acts: [string, string][] = [];
-  if (waiting && may.has('approve')) acts.push([`approve:${key}`, 'Approve']);
-  if (waiting && may.has('accept-unknown')) acts.push([`accept:${key}`, 'Accept the unknown']);
-  if (waiting && may.has('reject')) acts.push([`hold:${key}`, 'Reject']);
+  // R11-16 (RC02): the one decision rule (kit/acting.ts decisionActs): Reject only beside the right to approve it now
+  const acts: [string, string][] = decisionActs(key, may, waiting);
   // a change that is done can be undone: the server plans the rollback (delivery-undo), proposed after the window
   if (st === 'done' && !A.undoneBy && !d2) acts.push([`undo:${key}`, W.rollBack]);
   const from = plan?.from && A.versions?.[plan.from];
@@ -167,7 +166,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
     ns, name, title, svc, ver, env: where0, stage, asOf: env.asOf, stageHref: (row?.service || mv?.service) && (A.environment || row?.environment || mv?.environment) ? `#/stages/${encodeURIComponent(svc)}/${encodeURIComponent(where0)}` : '', st, status: dd ? `${sendingSaid(({ approved: 'approve', rejected: 'hold', withdrawn: 'withdraw' } as Record<string, string>)[dd])}.` : status, waits: dd ? '' : waits, why: dd ? `${what}: ${sendingSaid(({ approved: 'approve', rejected: 'hold', withdrawn: 'withdraw' } as Record<string, string>)[dd]).replace(/^Y/, 'y')}` : waiting ? `${what} waits for ${mayDecide ? 'your approval' : 'a person to approve it'} to move into ${where0}` : st === 'done' && d2 ? `${svc} ${d2.past.replace(/ of$/, '')} in ${where0}` : st === 'done' ? `${ver || svc} runs in ${where0}` : gone ? `${what} was withdrawn: it stays out of ${where0}` : st === 'failed' ? `${what}: ${(s.outcome || 'failed').toLowerCase()} in ${where0}` : movingSaid, where,
     plan: !waiting ? [] : [...(holdLine ? [holdLine.replace(/\.$/, '')] : []), raise ? `${svc} promotes into ${where0} with no person once its gates pass` : oneOff ? `${title} runs once ${rule}` : `${what} moves into ${where0} once ${plan?.floor?.owners?.length ? 'a person in every team asked approves' : 'a person approves'}`, ...(raise && q ? [prose(q)] : []), ...(s.times?.approvalDeadline ? [`If nobody decides by ${localStamp(s.times.approvalDeadline)}, it concludes Expired and nothing changes on the Stage`] : [])],
     impact: raise ? `Future ${where0} promotions of ${svc} run without a person after verification.` : oneOff ? `${title}${target ? ` acts on ${target}` : ''}; no version moves, so its consumers keep calling the version that runs.` : cw.impact,
-    facts, checks, ...(gates.length ? { count: checkCount(gates) } : {}), whyYou, refusal, acts, withdraw: may.has('cancel') ? `withdraw:${key}` : '', withdrawn: gone, op, ...(waiting && !mayDecide && !raise ? { asked: { teams, line: rule, me: refusal === 'OwnChange' ? op.spec.actor.user : '' } } : {}),
+    facts, checks, ...(gates.length ? { count: checkCount(gates) } : {}), whyYou, refusal, acts, withdraw: may.has('cancel') ? `withdraw:${key}` : '', withdrawn: gone, op, ...(waiting && !mayDecide && !raise ? { asked: { teams, line: rule, me: refusal === 'OwnChange' ? op.spec.actor.user : '', onHome: onHomes({ waiting, hold }) } } : {}),
     ...(/\/promote$/.test(type) ? { move: { namespace: ns, name, service: svc, stage, to: plan?.to || s.pointer?.after || op.spec.params?.to, from: plan?.from || s.pointer?.before || op.spec.params?.from, toVersion: ver, fromVersion: from || undefined } } : {}),
     breaks: from && ver && from !== ver ? compareHref(svc, from, ver) : '',
   };

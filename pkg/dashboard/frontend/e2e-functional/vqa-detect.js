@@ -8,7 +8,8 @@ window.__vqa = function () {
   // fix batch emptied the default, so raw-code, dead-end and the layout rules fail in every job
   // raw-id and code-btn (unified audit round 1) fail in every job: lane 3 cleared their last hits (the Settings version
   // chip, Build > Registry's signers, the drill's code row, a producer's declaration on Sources)
-  const PEND = new Set(window.__vqaPending ?? []);
+  // disabled-why (R11-16) reports in every job but its own (disabled-why.mjs, whose paths-lib sets __vqaPending = [])
+  const PEND = new Set(window.__vqaPending ?? ['disabled-why']);
   const add = (cat, el, msg) => { const d = desc(el); const k = cat + '|' + d + '|' + msg.replace(/\d+/g, '#'); if (seenKey.has(k)) return; seenKey.add(k); (/-report$/.test(cat) || PEND.has(cat) ? REP : F).push({ cat, el: d, msg }); };
   const desc = (el) => { if (!el || el.nodeType !== 1) return '?'; const c = (typeof el.className === 'string' ? el.className : el.getAttribute('class') || '').trim().split(/\s+/).filter(Boolean).slice(0, 3).join('.'); let host = el.parentElement; let hp = ''; for (let i = 0; host && i < 3; i++, host = host.parentElement) { const hc = (typeof host.className === 'string' ? host.className : host.getAttribute('class') || '').trim().split(/\s+/)[0]; if (host.id || hc) { hp = (host.id ? '#' + host.id : '.' + hc) + ' > '; break; } } const t = (el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40); return `${hp}${el.tagName.toLowerCase()}${el.id ? '#' + el.id : ''}${c ? '.' + c : ''} "${t}"`; };
   const de = document.documentElement; const vw = de.clientWidth;
@@ -436,6 +437,17 @@ window.__vqaPathCats = function (add, vis, srOnly) {
       const t = (el.innerText || '').trim().replace(/\s+/g, ' '); if (t.length < 8 || /…$|\.\.\.$/.test(t) || el.matches('.ok, .callout.ok, .g-ok') || !!el.querySelector('.g-ok') || /^✓/.test(t) || !NEG.test(t)) continue; seen.push(el);
       const next = el.nextElementSibling; const prev = el.previousElementSibling; /* a field's own error: its field is the way forward */ if (el.matches('.ferr') && prev && vis(prev) && [...(prev.matches('input, select, textarea') ? [prev] : prev.querySelectorAll('input, select, textarea'))].some((x) => !x.disabled && !x.readOnly)) continue; if (fwd(el) || (next && vis(next) && next.matches('.actions, .cf-nav, .ph-act, .btns, .row-act') && fwd(next))) continue;
       add('dead-end', el, `a notice with no way forward: "${t.slice(0, 110)}"`); } }
+  // disabled-why (R11-16, RC02): a control the reader sees disabled says why beside it: its own title or aria-describedby,
+  // or a reason line (.more, .callout, [role=status], [data-why]) in its group or right after it. The current choice of a
+  // toggle (aria-pressed=true) is no disabled action, nor a busy button, a pager at its end or a control in an overlay.
+  { const WHY = '.more, .callout, [role=status], [role=note], [data-why], .why, .ferr, .hint';
+    const said = (r) => !!r && [...(r.matches?.(WHY) ? [r] : []), ...(r.querySelectorAll?.(WHY) ?? [])].some((x) => vis(x) && (x.innerText || '').trim().length > 8);
+    for (const b of document.querySelectorAll('button:disabled, [aria-disabled=true]')) {
+      if (!vis(b) || srOnly(b) || b.matches('[aria-pressed=true], [aria-busy=true], [aria-current]:not([aria-current=false])') || b.closest('[data-vqa-overlay], #pacto-signin, #toast, svg, .pager, nav, [role=tablist], [inert], [aria-hidden=true], [aria-busy=true], header.topbar')) continue;
+      if ((b.getAttribute('title') || '').trim() || b.getAttribute('aria-describedby')) continue;
+      const g = b.closest('.actions, [role=group], .btns, .row-act, .ph-act, li, td, p') || b.parentElement;
+      if (said(g) || said(g?.nextElementSibling) || said(g?.previousElementSibling) || said(g?.parentElement?.nextElementSibling)) continue;
+      add('disabled-why', b, `a disabled control with no reason beside it: "${(b.innerText || b.getAttribute('aria-label') || '').trim().slice(0, 60)}"`); } }
   // toast-covers: a toast never stands over a control the reader could press (a toast over the side panel swallowed Ask for
   // access): every enabled control under its box, outside the toast and the top bar, is a finding
   { const t = document.querySelector('#toast'); if (t && !t.hidden && vis(t)) { const r = t.getBoundingClientRect();

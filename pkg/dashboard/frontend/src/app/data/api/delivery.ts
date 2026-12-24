@@ -610,7 +610,7 @@ export type DecisionM = {
   // approve'); '' once it no longer waits
   st: 'waiting' | 'done' | 'failed' | 'moving'; status: string; why: string; waits?: string; where: Station[]; plan: string[]; impact: string;
   // asked: who approves a change this reader may not decide, from the approval rule (approvalRule.ts), for its Approvers line
-  asked?: { teams: string[]; line: string; me: string };
+  asked?: { teams: string[]; line: string; me: string; onHome?: boolean };
   facts: [string, string][]; checks?: Check[]; count?: CheckCount; whyYou: string; refusal: string; acts: [string, string][]; withdraw: string; withdrawn: boolean; op: NonNullable<DeliveryOperation['operation']> | null;
   // the page's own Code view and command when it reads no Operation (the installation ladder's proposal)
   code?: CodeSpec; cmd?: string;

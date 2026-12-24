@@ -12,7 +12,7 @@ export const KD = yaml.load(fs.readFileSync(path.join(ENV.HERE, 'known-defects.y
 const DET = fs.readFileSync(ENV.DET, 'utf8');
 const RETRY = /ERR_CONNECTION|ERR_EMPTY_RESPONSE|ERR_ABORTED|ECONNRESET|page.goto: Timeout/;
 // the categories these jobs own: they fail here while every other job only reports them (vqa-detect.js PEND)
-export const OWN = ['raw-code', 'dead-end'];
+export const OWN = ['raw-code', 'dead-end', 'disabled-why'];
 
 // window.__pgWrites: the calls this document made that change the demo engine's state (a publish, a sign, an accept: any
 // call but a read or a plan). The engine lives as long as the document, so a soft reset after a write would start the next
