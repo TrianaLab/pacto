@@ -16,7 +16,7 @@ import { PAL_ACTIONS } from '../../palette.ts';
 import { gateLabel } from '../../data/api/delivery.ts';
 import * as drafts from '../../data/draftStore.ts';
 import {
-  mapOf, edFrom, edGraph, edDiff, mapDoc, edPlace, edUnplace, edPlacements, edLimit, edMaxLifetime, edAddEnvFrom, edDropGate,
+  mapOf, edFrom, edSave, edGraph, edDiff, mapDoc, edPlace, edUnplace, edPlacements, edLimit, edMaxLifetime, edAddEnvFrom, edDropGate,
   gateEdit, cfGoalHref, CF_GOALS, type PlatformMap,
 } from '../../data/api/arrives.ts';
 
@@ -210,7 +210,7 @@ describe('the unsaved changes bar for who may not publish the platform map (M16 
   const apps: ReturnType<typeof mount>[] = [];
   afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = ''; (sessionStorage.clear(), localStorage.clear()); forget(); vi.restoreAllMocks(); session.data = null; });
   const settle = async () => { for (let i = 0; i < 6; i++) { await tick(); await Promise.resolve(); await new Promise((r) => setTimeout(r, 0)); } flushSync(); };
-  const draft = () => { const m = map(); const d = edFrom(m); expect(edMaxLifetime(d, '7d')).toBeNull(); return { m, d }; };
+  const draft = () => { const m = map(); const d = edFrom(m); expect(edMaxLifetime(d, '7d')).toBeNull(); edSave(d); return { m, d }; };
 
   it('a person without the right asks for the draft, which waits in the platform team\'s Review, and never publishes', async () => {
     session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;

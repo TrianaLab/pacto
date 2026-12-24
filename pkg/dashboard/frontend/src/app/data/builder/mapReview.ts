@@ -5,11 +5,15 @@
 import { mapDoc, edGraph, edExtras, edAskedDraft, edPending, slugName, type EdDraft, type PlatformMap } from '../api/arrives.ts';
 import { docChanges, writtenMap } from '../flows/mapPatch.ts';
 import { changeCount } from '../changeFlow.ts';
+import * as drafts from '../draftStore.ts';
 
 export type MapItem = { text: string; of: string };
 type Plan = { c: { kind: string; name?: string; values?: unknown } };
 // coded: the Code view holds the person's own text, so what the plan sends (its parsed text) is the change
 export function mapItems(map: NonNullable<PlatformMap>, d: EdDraft, plans: readonly Plan[] = [], coded = false): MapItem[] {
+  // R11-06 (RC46): a draft exists only once something was entered: with none in the one draft store there is nothing to
+  // say, whatever the editor's model of the published map would write
+  if (!coded && !drafts.read('platform-map', 'platform')) return [];
   if (coded) { const w = writtenMap(plans, map.doc); return w.length ? w : [{ text: 'Publish the platform map as typed in Code', of: 'code' }]; }
   // a platform map never published has no document to diff: each edit is said once, by the editor's own words
   if (!map.doc) return edPending(map, d).map((text, i) => ({ text, of: `edit:${i}` }));

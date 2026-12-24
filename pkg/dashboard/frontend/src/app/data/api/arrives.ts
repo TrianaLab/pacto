@@ -14,6 +14,7 @@ import { cached, soft } from '../core.ts';
 import { sameName, exists, nameKey } from '../names.ts';
 import { readTeams, readClusters, readEnvironments } from './fleet.ts';
 import { parseYaml } from '../../yaml.ts';
+import { same as sameData } from '../plain.ts';
 import { plural } from '../../kit/kit.ts';
 import { graphOf, clusterLabels, toYaml, type ClusterLabels, type Rung, type Ladder, type Gate } from './delivery.ts';
 import { catalog, catalogWithFacts, foundOfferings, type Catalog, type FoundCatalog, type Off } from './offerings.ts';
@@ -483,9 +484,11 @@ export function docEnv(m: Pick<NonNullable<PlatformMap>, 'doc'>, name: string): 
 }
 // R8-07 (RC73): what is written is the published document with only the draft's difference on it (data/flows/mapPatch.ts),
 // never the normalized model whole; m.was is the published map an edGraph drew the draft over
-export function mapDoc(m: NonNullable<PlatformMap>, d?: EdDraft): Record<string, unknown> {
+export function mapDoc(m: NonNullable<PlatformMap>, d: EdDraft = edFrom(m)): Record<string, unknown> {
   const next = modelDoc(m, d);
-  return m.doc ? patchDoc(m.doc, modelDoc(m.was ?? m), next) : next;
+  // R11-06 (RC64): the base is the published map as the editor loads it (edFrom), so a draft that changes nothing writes
+  // the published document byte for byte and only the person's edits differ
+  return m.doc ? patchDoc(m.doc, modelDoc(m.was ?? m, edFrom(m.was ?? m)), next) : next;
 }
 function modelDoc(m: NonNullable<PlatformMap>, d?: EdDraft): Record<string, unknown> {
   const env = (id: string) => slugName(m.rungs.find((r) => r.id === id)?.name ?? id);
@@ -572,7 +575,7 @@ let edBase: EdDraft | null = null; // the published map the page last loaded, wh
 const ED = ['platform-map', 'platform'] as const;
 const edRead = (): EdRec | null => { const r = drafts.read<EdDraft>(...ED); return r && Array.isArray(r.value?.envs) && Array.isArray(r.value?.ladders) ? { draft: r.value, ...(r.base ? { from: r.base } : {}), ...(r.asked ? { asked: r.asked } : {}) } : null; };
 const edWrite = (r: EdRec | null) => drafts.replace<EdDraft>(...ED, r ? { rev: r.from ? drafts.revOf(r.from) : '', value: r.draft, base: r.from ?? null, asked: r.asked ?? null } : null);
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const same = sameData;
 // Every edit draft d made on base from, carried onto base to: an environment or ladder it added, changed or deleted keeps
 // that edit, the rest follow to, and the overlays only an edit sets (availability, the lifetime cap, gate blocks) stay.
 export function edRebase(from: EdDraft, d: EdDraft, to: EdDraft): EdDraft {

@@ -3,13 +3,12 @@
 // rules), so writing that model whole renamed environments, added ladders, dropped every upstream and reordered gates for
 // an offering made available in three environments. patchDoc diffs the model before and after the edit and applies only
 // that difference to the document the registry holds; docDiff says the difference of the bytes sent, in words, for Review.
-import { plain } from '../plain.ts';
+import { plain, same, canon } from '../plain.ts';
 import { leafChanges, keyWords } from '../deltaWords.ts';
 
 type Doc = Record<string, unknown>;
 type Item = Record<string, unknown> & { name?: unknown };
 const slug = (v: unknown) => String(v ?? '').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 63);
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const list = (v: unknown): Item[] => (Array.isArray(v) ? (v as Item[]) : []);
 const NAMED = ['environments', 'ladders'] as const;
 const strs = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : []);
@@ -28,7 +27,8 @@ export function gatesPatch(doc: unknown, base: unknown, next: unknown): Record<s
   return Object.keys(out).length ? out : undefined;
 }
 // the assignments grouped by the ladder they name
-const byLadder = (v: unknown) => { const m = new Map<string, Item[]>(); for (const a of list(v)) { const l = slug(a.ladder); m.set(l, [...(m.get(l) ?? []), a]); } return m; };
+// R11-06 (RC64): a ladder's rules are a set: their order in the document says nothing, so they are kept sorted
+const byLadder = (v: unknown) => { const m = new Map<string, Item[]>(); for (const a of list(v)) { const l = slug(a.ladder); m.set(l, [...(m.get(l) ?? []), a].sort((x, y) => canon(x).localeCompare(canon(y)))); } return m; };
 
 // patchDoc: doc with base→next applied. Named lists (environments, ladders) match by name, a document's own name read as
 // the model's slug; a field the edit did not change keeps the document's value; assignments change per ladder.
@@ -81,8 +81,10 @@ export function patchDoc(doc: Doc, base: Doc, next: Doc): Doc {
   // assignments: the rules of the ladders the edit sets replace that ladder's published rules; the rest stay
   // R10-06 (RC64): only a ladder whose rules differ from the document's is rewritten, in place; a draft that sets the rule
   // a ladder already has changes nothing ('Which services follow each ladder changes' stood on every draft)
-  const had = byLadder(doc.assignments), set = byLadder(next.assignments);
-  const moved = [...set.keys()].filter((l) => !same(had.get(l) ?? [], set.get(l)));
+  // R11-06 (RC64): which ladders' rules the edit changed is base→next (what the person changed), never the document against
+  // the editor's model, which keeps one rule per ladder and so would rewrite a ladder the person never touched
+  const was = byLadder(base.assignments), set = byLadder(next.assignments);
+  const moved = [...new Set([...was.keys(), ...set.keys()])].filter((l) => !same(was.get(l) ?? [], set.get(l) ?? []));
   if (moved.length) out.assignments = [...list(doc.assignments).filter((a) => !moved.includes(slug(a.ladder))), ...moved.flatMap((l) => set.get(l) ?? [])];
   return out;
 }
