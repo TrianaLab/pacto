@@ -32,6 +32,10 @@ export function builderHref(intent: BuilderIntent = {}, origin?: BuilderOrigin):
 // open a temporary environment the builder keeps by itself). Every other intent stays in the address, so a reload keeps
 // the door's title, trail and focus (Try a change stays Try a change). doors.test.ts fails a drop the list does not name.
 export const DOOR_ONCE = new Set(['add', 'gp', 'adopt', 'declare', 'name', 'through', 'preview']);
+// DOOR_UNTIL_DONE (R8-21, RC25): the intents a reload keeps until the person does what they ask (Add a database's search
+// stays until a block is placed from it), then the builder takes them off the address, so the trail never names a purpose
+// that is gone
+export const DOOR_UNTIL_DONE = new Set(['find']);
 // doorSaid (R5-27, RC25): what the builder is doing, from the door's intent alone, the last part of its trail. scope: the
 // service it edits ('' before one is picked); inPlace: the trail already names that service (an edit on its page)
 export const NEW_SERVICE_WORD = 'A service';
