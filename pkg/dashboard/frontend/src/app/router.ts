@@ -18,7 +18,7 @@ const P = {
   delivery: ['act', 'focus', 'ladder', 'page'],
   entity: ['accept', 'ask', 'cff', 'cfq', 'chg', 'compare', 'configuration', 'cpage', 'dep', 'dpage', 'dpf', 'drafts', 'edit', 'env', 'envf', 'fpv', 'lcp', 'mdq', 'more', 'op', 'opi', 'opm', 'opq', 'page', 'sec', 'tab', 'tfg', 'tg', 'tgc', 'tgf', 'tq', 'ts'],
   // domain and team: the picked group (FleetMap reads p.get(group)); ctx: the linked selection (kit/selection.ts)
-  home: ['ctx', 'df', 'dk', 'domain', 'exc', 'fold', 'full', 'group', 'layer', 'only', 'owner', 'q', 'table', 'team'],
+  home: ['ctx', 'df', 'dk', 'domain', 'exc', 'fold', 'full', 'gap', 'group', 'layer', 'only', 'owner', 'q', 'table', 'team'],
   offerings: ['cat', 'draft', 'fam', 'for', 'ref', 'settings', 'svc', 'tab'],
   ops: ['approve', 'auth', 'by', 'cl', 'draft', 'edit', 'env', 'envs', 'ep', 'fig', 'focus', 'install', 'kind', 'metric', 'name', 'nm', 'obj', 'offering', 'problems', 'q', 'range', 'ref', 'rel', 'rf', 'rq', 'run', 'scl', 'scope', 'secret', 'sig', 'sns', 'step', 'svc', 'svcs', 'to', 'verdict', 'view', 'week', 'window'],
 } as const;

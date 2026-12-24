@@ -72,14 +72,16 @@ export const NAMED: [RegExp, (m: RegExpMatchArray, q: URLSearchParams) => Named 
 // R10-13 (RC52): the sub-routes an area declares (its second segment). Any other one is the typed not-found of that area's
 // kind of page, never the area's home drawn silently (#/build/nonexistent drew Build). An area not listed takes an object's
 // name there, which its own NAMED entry or Page.missing checks.
-export const SUBROUTES: Record<string, { noun: string; back: [string, string]; subs: readonly string[] }> = {
-  build: { noun: 'Build page', back: ['Build', '#/build'], subs: ['new', 'registry', 'service', 'path', 'offer', 'golden-paths', 'catalog', 'advanced'] },
-  delivery: { noun: 'Delivery page', back: ['Delivery', '#/delivery'], subs: ['decisions', 'history', 'published'] },
+import { hrefFor } from '../router.ts';
+export const SUBROUTES: Record<string, { noun: string; back: [string, `/${string}`]; subs: readonly string[] }> = {
+  build: { noun: 'Build page', back: ['Build', '/build'], subs: ['new', 'registry', 'service', 'path', 'offer', 'golden-paths', 'catalog', 'advanced'] },
+  delivery: { noun: 'Delivery page', back: ['Delivery', '/delivery'], subs: ['decisions', 'history', 'published'] },
 };
 export function unknownSub(path: string): { kind: string; name: string; back: [string, string] } | null {
   const [a, s] = path.split('/').filter(Boolean).map((x) => { try { return decodeURIComponent(x); } catch { return x; } });
   const d = a ? SUBROUTES[a] : undefined;
-  return d && s && !d.subs.includes(s) ? { kind: d.noun, name: s, back: d.back } : null;
+  // the way back is built when asked (router.ts imports this module, so nothing of it runs at load)
+  return d && s && !d.subs.includes(s) ? { kind: d.noun, name: s, back: [d.back[0], hrefFor(d.back[1])] } : null;
 }
 // q: the address's query. A request result the builder opened right after its write (ref= the reference it wrote, draft=
 // it waits as a draft) names a service the fleet may not index yet, so its own read answers, never the name index
