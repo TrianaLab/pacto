@@ -98,3 +98,16 @@ it('says a rung, a preview, a field and a signing in one set of words', () => {
   expect([fieldState(true).word, fieldState(false).word]).toEqual(['proposed', 'kept unknown']);
   expect([cannotSignWhy({ mode: 'fresh-login', reason: 'x' }), cannotSignWhy({ mode: 'token', reason: 'no key' }), cannotSignWhy(null)]).toEqual(['', 'no key', '']);
 });
+
+// R9-04 (RC06): the status a write may advance, for every write the one write path registers
+import { ADVANCES, REPORTED } from './status.ts';
+import { WRITE } from './write.ts';
+it('classifies every registered write, and only a decision approves and no write delivers, observes or conforms', () => {
+  expect(Object.keys(ADVANCES).sort()).toEqual(Object.keys(WRITE).sort());
+  for (const [op, parts] of Object.entries(ADVANCES)) {
+    expect(parts.filter((p) => REPORTED.includes(p)), `${op} advances a reported part`).toEqual([]);
+    if (parts.includes('approved')) expect(op, 'only a decision approves').toBe('deliveryDecide');
+    // a temporary environment, a draft, a proposal or a cluster approval changes no revision's state, and no decision
+    if (/Preview|Draft(Ask|Withdraw)|Propose|Cancel|Ladder|Cluster/.test(op)) expect(parts, op).toEqual([]);
+  }
+});
