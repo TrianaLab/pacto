@@ -299,7 +299,7 @@ func writesSummary(m Modes, out capabilitiesAnswer) string {
 		s += "; you may not propose or cancel delivery operations, since your class is not agent"
 	}
 	if localWrites(m) && out.Registry == nil {
-		s += "; block plans and drafts need a registry and this server knows no registry, so pass registry on each call"
+		s += "; block plans and drafts need a registry and this server knows no registry, so pass registry on each pacto_block_plan, pacto_block_list and pacto_block_get call (pacto_block_publish takes none)"
 	}
 	return s + "."
 }

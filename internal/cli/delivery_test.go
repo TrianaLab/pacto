@@ -805,6 +805,19 @@ func TestRequestFromRestore(t *testing.T) {
 	if err != nil || req.Type != delivery.TypeBackup || req.Restore == nil || *req.Restore != (delivery.RestoreParams{Configuration: "backup"}) {
 		t.Fatalf("backup: request %+v, err %v", req, err)
 	}
+	// R8-33 (RC19): the flags carry the MCP argument names, and win over the short aliases
+	cmd = &cobra.Command{}
+	addRequestFlags(cmd)
+	for k, v := range map[string]string{"type": "restore", "stage": "orders-prod", "restore-configuration": "backup", "configuration": "old", "restore-snapshot": "snap-1",
+		"restore-point-in-time": "2026-11-30T10:00:00Z", "restore-target-namespace": "orders-restore"} {
+		_ = cmd.Flags().Set(k, v)
+	}
+	if req, err = requestFrom(cmd, "prod"); err != nil || req.Restore == nil || *req.Restore != want {
+		t.Fatalf("MCP names: request %+v, err %v", req, err)
+	}
+	if f := cmd.Flags().Lookup("configuration"); f == nil || !f.Hidden {
+		t.Fatal("the short alias is hidden from help")
+	}
 }
 
 // TestRequestFromDeleteData: a delete-data names the retired configuration
@@ -812,7 +825,7 @@ func TestRequestFromRestore(t *testing.T) {
 func TestRequestFromDeleteData(t *testing.T) {
 	cmd := &cobra.Command{}
 	addRequestFlags(cmd)
-	for k, v := range map[string]string{"type": "delete-data", "stage": "orders-prod", "configuration": "database"} {
+	for k, v := range map[string]string{"type": "delete-data", "stage": "orders-prod", "delete-data-configuration": "database"} {
 		_ = cmd.Flags().Set(k, v)
 	}
 	req, err := requestFrom(cmd, "prod")

@@ -32,8 +32,9 @@ const srcText = fs.readdirSync(path.join(FE, 'src'), { recursive: true }).filter
 const ops = Object.entries(OAS.paths).flatMap(([p, o]) => Object.values(o).map((v) => ({ id: v.operationId, p }))).filter((o) => srcText.includes(`'${o.p}'`) || srcText.includes(`"${o.p}"`)).map((o) => o.id);
 const cliDoc = rd(path.join(ROOT, 'docs', 'cli-reference.md'));
 const cli = [...new Set([...cliDoc.matchAll(/^#+ `(pacto [a-z -]+)`/gm)].map((m) => m[1].trim()))];
-// a tool the removed-tools table of mcp-reference.md marks Removed is no source item: no server lists it
-const mcpRemoved = new Set([...rd(path.join(ROOT, 'docs', 'mcp-reference.md')).matchAll(/^\| `(pacto_[a-z_]*[a-z])` \|.*\| Removed\b/gm)].map((m) => m[1]));
+// a tool the removed-tools table of mcp-reference.md marks Removed is no source item: no server lists it; a deprecated
+// alias is none either (R8-33): no goal names it, its new name carries the use case
+const mcpRemoved = new Set([...rd(path.join(ROOT, 'docs', 'mcp-reference.md')).matchAll(/^\| `(pacto_[a-z_]*[a-z])` \|.*\| (Removed|Deprecated alias)\b/gm)].map((m) => m[1]));
 // an argument the reference names in backticks (pacto_export's pacto_namespace) is no tool
 const mcpArguments = new Set(['pacto_namespace']);
 // the MCP pages, before and after the docs cut (#494): the reference holds every tool and is required; a page the cut removed is skipped
