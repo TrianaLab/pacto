@@ -1167,3 +1167,12 @@ func TestAcceptWayNeverEmpty(t *testing.T) {
 		}
 	}
 }
+
+// TestBlockPlanHelpStatesFieldOwners (unified audit R9-26): pacto block
+// plan --help states the field-owner rule pacto_block_plan states.
+func TestBlockPlanHelpStatesFieldOwners(t *testing.T) {
+	long := strings.Join(strings.Fields(newBlockPlanCommand(nil, viper.New(), defaultDeps()).Long), " ")
+	if !strings.Contains(long, block.RuleFieldOwners) || !strings.Contains(newBlockCommand(nil, viper.New(), defaultDeps()).Long, "platform-owned") {
+		t.Fatal("the help never says who sets which field")
+	}
+}

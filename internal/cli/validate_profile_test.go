@@ -39,7 +39,7 @@ func TestCheckProfileRefusesUnpinnedOffering(t *testing.T) {
 		return out.String(), err
 	}
 	out, err := run("block", "check", "--profile", "platform")
-	if err == nil || !strings.Contains(out, "OfferingRefNotPinned") || !strings.Contains(out, "Next: pacto lock") {
+	if err == nil || !strings.Contains(out, "OfferingRefNotPinned") || !strings.Contains(out, "pacto lock pins every reference") {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	// A list naming platform refuses too; a name no installation has is refused,

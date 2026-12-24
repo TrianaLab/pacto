@@ -40,3 +40,32 @@ func TestNextFillsEveryCode(t *testing.T) {
 		t.Error("Written")
 	}
 }
+
+// TestUnpinnedCodesShareOneNextStep: a block's and an offering's unpinned
+// reference name one next step, on the CLI and over MCP (unified audit
+// R9-32: pacto lock on one surface, block list on the other).
+func TestUnpinnedCodesShareOneNextStep(t *testing.T) {
+	b, _ := Lookup(BlockRefNotPinned)
+	o, _ := Lookup(OfferingRefNotPinned)
+	if b.Next != o.Next || b.MCP != o.MCP || !strings.Contains(b.Next, "pacto lock") || !strings.Contains(b.Next, "pacto block list") {
+		t.Fatalf("%q / %q\n%q / %q", b.Next, o.Next, b.MCP, o.MCP)
+	}
+}
+
+// TestOwnerNextIsOneRuleOnBothSurfaces: an ExtensionOwnerMismatch names
+// where the field moves, as a CLI command and an MCP call alike, and the
+// catalog states the one field-owner rule (unified audit R9-26, R9-32).
+func TestOwnerNextIsOneRuleOnBothSurfaces(t *testing.T) {
+	e, _ := Lookup(ExtensionOwnerMismatch)
+	if !strings.Contains(e.Next, FieldOwnersRule) || !strings.Contains(e.MCP, FieldOwnersRule) || !strings.HasPrefix(e.MCP, "pacto_") {
+		t.Fatalf("%+v", e)
+	}
+	cli, mcp := OwnerNext("platform", "postgresql", "instances")
+	if !strings.Contains(cli, "pacto block plan offering/postgresql --set 'adapterValues.instances=<value>'") ||
+		!strings.HasPrefix(mcp, `pacto_block_plan {"kind":"offering","name":"postgresql","edit":{"adapterValues.instances":"<value>"}`) {
+		t.Fatalf("%q %q", cli, mcp)
+	}
+	if cli, mcp := OwnerNext("consumer", "", "size"); !strings.Contains(cli, "values.extensions") || !strings.HasPrefix(mcp, "pacto_block_plan") {
+		t.Fatalf("%q %q", cli, mcp)
+	}
+}

@@ -629,6 +629,8 @@ installation's owner policy, read from the signed target snapshots in
 
 ` + wrapHelp(block.RuleBackup+" "+block.RuleAttach+" "+block.RuleGateway+" "+block.RuleOfferings) + `
 
+` + wrapHelp(block.RuleFieldOwners) + `
+
 ` + wrapHelp("The example below is the one pacto_block_plan shows. "+block.RuleExampleTiers+" "+block.RuleSharedTLS) + `
 
 upgrade-origin:<ref> (or --upgrade-origin, the newest revision) moves the

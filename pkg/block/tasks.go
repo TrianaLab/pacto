@@ -224,8 +224,8 @@ const GateListCaveat = "the list replaces the step's: name each gate it keeps"
 // adapterValues field could be found from help): the adapter's platform
 // fields, which its input schema lists.
 const (
-	AdapterValuesCaveat    = "adapterValues are defaults for the adapter's platform fields, its input schema lists them"
-	AdapterValuesCaveatMCP = "fields: pacto_block_get {ref: <adapter ref>, detail: input_schema}"
+	AdapterValuesCaveat    = "adapterValues set only the adapter's platform-owned fields, a default and limit for every service using the offering; its input schema lists them"
+	AdapterValuesCaveatMCP = "platform-set: pacto_block_get {ref: <adapter>, detail: input_schema}"
 )
 
 // EnvironmentCaveat is the environment task's caveat (unified audit W24):

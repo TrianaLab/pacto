@@ -76,7 +76,7 @@ func TestUnpinnedRefExitCodes(t *testing.T) {
 	path := filepath.Join(conformanceDir, "conformance", "unpinned")
 	platform, err := conformanceService().Validate(t.Context(), ValidateOptions{Path: path, Profile: block.ProfilePlatform})
 	if err != nil || platform.Valid || len(platform.Errors) != 1 || platform.Errors[0].Code != string(refusal.OfferingRefNotPinned) ||
-		!strings.HasSuffix(platform.Errors[0].Message, "Next: pacto lock") || !strings.Contains(platform.Next, "pacto validate --profile platform") {
+		!strings.HasSuffix(platform.Errors[0].Message, "pacto lock pins every reference") || !strings.Contains(platform.Next, "pacto validate --profile platform") {
 		t.Fatalf("%+v %v", platform, err)
 	}
 	for profile, unread := range map[string]bool{"": true, "hardened": false} {
@@ -85,7 +85,7 @@ func TestUnpinnedRefExitCodes(t *testing.T) {
 			t.Fatalf("%q: %+v %v", profile, res, err)
 		}
 		i := slices.IndexFunc(res.Warnings, func(w contract.ValidationWarning) bool { return w.Code == string(refusal.OfferingRefNotPinned) })
-		if i < 0 || strings.Contains(res.Warnings[i].Message, "profile not read") != unread || !strings.HasSuffix(res.Warnings[i].Message, "Next: pacto lock") {
+		if i < 0 || strings.Contains(res.Warnings[i].Message, "profile not read") != unread || !strings.HasSuffix(res.Warnings[i].Message, "pacto lock pins every reference") {
 			t.Fatalf("%q: %+v", profile, res.Warnings)
 		}
 	}

@@ -2700,6 +2700,7 @@ export interface components {
             agent?: string;
             code: string;
             command?: string;
+            mcp?: string;
             message: string;
             next?: string;
             path?: string;

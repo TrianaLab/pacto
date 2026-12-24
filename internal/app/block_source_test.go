@@ -379,12 +379,13 @@ func TestSourceAgentNeverRepoints(t *testing.T) {
 	if _, err := k.Publish(ctx, p, block.Approval{}); !isSourceRefusal(err, refusal.SettingNeedsPerson) {
 		t.Fatalf("a key that names no person repointed the child: %v", err)
 	}
-	if err := agentPublish(sourceChange(e, "child", moved)); !isSourceRefusal(err, refusal.SettingNeedsPerson) {
+	var held *block.HeldForPerson // the kernel holds it for a person before the source planner runs (R9-14)
+	if err := agentPublish(sourceChange(e, "child", moved)); !errors.As(err, &held) || !isSourceRefusal(err, refusal.DestructiveNeedsPerson) {
 		t.Fatalf("an agent's repoint: %v", err)
 	}
 	del := sourceChange(e, "child", nil)
 	del.Action = block.ActionDelete
-	if err := agentPublish(del); !isSourceRefusal(err, refusal.SettingNeedsPerson) {
+	if err := agentPublish(del); !errors.As(err, &held) || !isSourceRefusal(err, refusal.DestructiveNeedsPerson) {
 		t.Fatalf("an agent's delete: %v", err)
 	}
 	// What leaves the address alone an agent may still publish.
