@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/trianalab/pacto/v5/pkg/facts"
 )
 
 // TestEveryRegistryFactHasOneServerRead is round 11 S5 (RC12, RC13): every fact of the count registry
@@ -64,5 +66,30 @@ func TestEveryRegistryFactHasOneServerRead(t *testing.T) {
 		if got := answers(f[2]); len(got) != 1 {
 			t.Errorf("fact %s reads %q: %d GET operations answer it %v, want exactly one", f[1], f[2], len(got), got)
 		}
+	}
+}
+
+// TestServedFactsAreTheGoKeys is round 12 (lane facts, RC12): the keys the dashboard's registry marks served
+// (data/facts.registry.ts, data/shell/facts.ts, data/builder/facts.ts) are exactly the keys pkg/facts computes, so every
+// figure the client reads with fact(key, scope) has one Go function behind it, and no Go key goes unread.
+func TestServedFactsAreTheGoKeys(t *testing.T) {
+	var src string
+	for _, f := range []string{"frontend/src/app/data/facts.registry.ts", "frontend/src/app/data/shell/facts.ts", "frontend/src/app/data/builder/facts.ts"} {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		src += string(b)
+	}
+	var served []string
+	for _, m := range regexp.MustCompile(`(?m)^\s*'?([\w.]+)'?: \{ served: true,[^\n]*?\bread: '([^']+)'`).FindAllStringSubmatch(src, -1) {
+		served = append(served, m[1])
+		if m[2] != "facts" {
+			t.Errorf("served fact %s reads %q, want facts (GET /api/facts)", m[1], m[2])
+		}
+	}
+	slices.Sort(served)
+	if want := facts.Keys(); !slices.Equal(served, want) {
+		t.Errorf("the registry serves %v, pkg/facts computes %v", served, want)
 	}
 }

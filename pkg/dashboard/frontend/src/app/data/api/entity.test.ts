@@ -20,6 +20,7 @@ import ViewOwner from '../../views/entity/ViewOwner.svelte';
 import ViewContract from '../../views/entity/ViewContract.svelte';
 import { asOfText } from '../../kit/kit.ts';
 import { removeCommand } from '../../../lib/clusters.ts';
+import { serveFacts, settle } from '../facts.testkit.ts';
 import { memberDel } from '../../views/ops/ops.ts';
 import { isoDlv } from './delivery.ts';
 import { codeFor, workloadOf } from './entity.ts';
@@ -279,10 +280,12 @@ describe('the entity pages', () => {
     expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
   });
 
-  it('owner: counts come from the same answer the cards draw, and nothing invents a member', () => {
+  it('owner: counts come from the same answer the cards draw, and nothing invents a member', async () => {
+    // the served facts of team:payments-team, as GET /api/facts answers them over this answer's two services
+    serveFacts({ 'team.services|||||team:payments-team': { total: 2, known: true, rows: ['fraud-service', 'payments-service'], unit: 'service' } });
     const d = { meta, entityStatus: { ...es, services: { ok: 0, warn: 1, err: 0, unknown: 1 } }, entity: { kind: 'owner', key: 'team:payments-team', label: 'payments-team' }, owner: { services: { total: 2, items: [{ kind: 'service', key: 'fraud-service', label: 'fraud-service', status: 'Warning', businessDomain: 'payments' }, { kind: 'service', key: 'payments-service', label: 'payments-service', status: 'Compliant', businessDomain: 'payments' }] } } };
     app = mount(ViewOwner, { target: document.body, props: { m: ownerModel(d as never, null, { list: [], total: 0 }) } });
-    flushSync();
+    await settle();
     expect(text('.ph .asof')).toContain('2 services · payments');
     expect(document.querySelectorAll('.scard')).toHaveLength(2);
     expect(text('.teamcard')).toContain('membership is unknown');
@@ -536,10 +539,12 @@ describe('the entity pages', () => {
     vi.restoreAllMocks();
   });
 
-  it('domain: the header error count is the chips the body draws', () => {
+  it('domain: the header error count is the chips the body draws', async () => {
+    // the served facts of domain payments: the header and the chips both read services.error's rows
+    serveFacts({ 'services.error||payments|||': { total: 1, known: true, rows: ['orders-service'], unit: 'service' }, 'services.warning||payments|||': { total: 0, known: true, rows: [], unit: 'service' }, 'domain.services|||||payments': { total: 2, known: true, rows: ['orders-service', 'billing'], unit: 'service' } });
     const d = { meta, entityStatus: es, entity: { kind: 'domain', key: 'domain:payments', label: 'payments' }, domain: { services: { total: 2, items: [{ kind: 'service', key: 'orders-service', label: 'orders-service', status: 'NonCompliant' }, { kind: 'service', key: 'payments-service', label: 'payments-service', status: 'Compliant' }] }, owners: { items: [] } } };
     app = mount(ViewDomain, { target: document.body, props: { m: domainModel(d as never) } });
-    flushSync();
+    await settle();
     expect(text('.ph .asof')).toContain('2 services · ✕ 1');
     expect([...document.querySelectorAll('.folds .chipl')].map((a) => a.textContent)).toEqual(['✕orders-service']);
     expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));

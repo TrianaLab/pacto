@@ -61,12 +61,15 @@ func ScopesOf(t testing.TB, q *fleet.Query, n int) Scopes {
 	for _, e := range slices.Sorted(maps.Keys(envs))[:min(n, len(envs))] {
 		sc.View = append(sc.View, facts.Scope{Env: e})
 	}
-	if len(teams) > 0 && len(domains) > 0 {
-		sc.View = append(sc.View, facts.Scope{Team: teams[0], Domain: domains[0]})
-	}
 	var clusters []string
 	for _, c := range q.ClusterSummaries() {
 		clusters = append(clusters, c.Name)
+	}
+	if len(teams) > 0 && len(domains) > 0 {
+		sc.View = append(sc.View, facts.Scope{Team: teams[0], Domain: domains[0]})
+	}
+	for _, c := range clusters[:min(n, len(clusters))] {
+		sc.View = append(sc.View, facts.Scope{Cluster: c})
 	}
 	sc.Objects["team.services"] = teams
 	sc.Objects["domain.services"] = domains
@@ -146,6 +149,9 @@ func Check(t *testing.T, in facts.Input, sc Scopes, surfaces ...Surface) {
 		}
 		if s.Team != "" && s.Domain == "" && s.Env == "" && !same(compute("team.services", facts.Scope{Object: s.Team}).Rows, parts) {
 			t.Errorf("team %s: its page's services are not its scoped services", s.Team)
+		}
+		if s.Cluster != "" && s.Team == "" && s.Domain == "" && s.Env == "" && !same(compute("cluster.services", facts.Scope{Object: s.Cluster}).Rows, parts) {
+			t.Errorf("cluster %s: its page's services are not its scoped services", s.Cluster)
 		}
 		if s.Domain != "" && s.Team == "" && s.Env == "" && !same(compute("domain.services", facts.Scope{Object: s.Domain}).Rows, parts) {
 			t.Errorf("domain %s: its page's services are not its scoped services", s.Domain)

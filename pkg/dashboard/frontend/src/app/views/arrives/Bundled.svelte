@@ -19,7 +19,7 @@
   import { planBlock, type BlockPlan } from '../../data/builder/reads.ts';
   import { readBundles, type Bundle } from '../../data/builder/reads.ts';
   import { catalog, type Off } from '../../data/builder/reads.ts';
-  import { fact, factSaid } from '../../data/facts.registry.ts';
+  import { heldFigure, heldSaid } from '../../data/facts.registry.ts';
   import { publishedSaid } from '../../kit/vocab.ts';
 
   let { name, gpKey }: { name: string; gpKey: string } = $props();
@@ -56,7 +56,7 @@
     steps: ['Plan the next version with pacto_block_plan and the dependencies.<name> edit path.', 'Show who the change reaches: services created from it later request what it bundles.', 'Stop before publishing: a person publishes the plan by its intent digest.'] }));
 </script>
 
-<section class="sec" id="gp-bundled" aria-labelledby="gpb-h"><h2 class="h4" id="gpb-h" tabindex="-1" {@attach focusAsked}>Bundled offerings <span class="more" {...figAttrs('golden.bundled', name)}>{B ? factSaid(fact('golden.bundled', B)) : B === null ? 'unknown' : ''}</span></h2>
+<section class="sec" id="gp-bundled" aria-labelledby="gpb-h"><h2 class="h4" id="gpb-h" tabindex="-1" {@attach focusAsked}>Bundled offerings <span class="more" {...figAttrs('golden.bundled', name)}>{B ? heldSaid(heldFigure('golden.bundled', B)) : B === null ? 'unknown' : ''}</span></h2>
   <p class="more">Every service created from {name} requests these. A change is the golden path's next version; services created before keep what they have.</p>
   {#if B === undefined}<p class="more" role="status" aria-busy="true">Pacto is reading what it bundles…</p>
   {:else if B === null}<p class="more">Pacto could not read what it bundles, so it is unknown here.</p>

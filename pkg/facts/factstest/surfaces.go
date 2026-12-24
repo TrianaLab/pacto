@@ -23,7 +23,7 @@ import (
 func Dashboard(h http.Handler, records bool) Surface {
 	return Surface{Name: "dashboard", Records: records, Answer: func(keys []string, s facts.Scope) (facts.Answer, error) {
 		v := url.Values{"keys": {strings.Join(keys, ",")}, "rows": {"-1"}}
-		for k, x := range map[string]string{"team": s.Team, "domain": s.Domain, "env": s.Env, "object": s.Object, "window": s.Window} {
+		for k, x := range map[string]string{"team": s.Team, "domain": s.Domain, "env": s.Env, "cluster": s.Cluster, "object": s.Object, "window": s.Window} {
 			if x != "" {
 				v.Set(k, x)
 			}
@@ -45,7 +45,7 @@ func CLI(q *fleet.Query) Surface {
 		for _, k := range keys {
 			args = append(args, "--key", k)
 		}
-		for k, x := range map[string]string{"team": s.Team, "domain": s.Domain, "env": s.Env, "object": s.Object, "window": s.Window} {
+		for k, x := range map[string]string{"team": s.Team, "domain": s.Domain, "env": s.Env, "cluster": s.Cluster, "object": s.Object, "window": s.Window} {
 			if x != "" {
 				args = append(args, "--"+k, x)
 			}
@@ -79,7 +79,7 @@ func MCP(t testing.TB, q *fleet.Query) Surface {
 	return Surface{Name: "mcp", Answer: func(keys []string, s facts.Scope) (facts.Answer, error) {
 		var a facts.Answer
 		args := map[string]any{"keys": keys, "rows": 0} // an MCP answer is capped at 8 KB: the totals, never every row at scale
-		for k, x := range map[string]string{"team": s.Team, "domain": s.Domain, "env": s.Env, "object": s.Object, "window": s.Window} {
+		for k, x := range map[string]string{"team": s.Team, "domain": s.Domain, "env": s.Env, "cluster": s.Cluster, "object": s.Object, "window": s.Window} {
 			if x != "" {
 				args[k] = x
 			}

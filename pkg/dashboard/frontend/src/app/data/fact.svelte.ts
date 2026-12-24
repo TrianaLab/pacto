@@ -1,0 +1,60 @@
+// The facts client (unified audit round 12, lane facts, RC12 RC13): the ONE reader of every figure the dashboard shows.
+// fact(key, scope) answers the server's fact (GET /api/facts, pkg/facts: one Go function per key, the same one
+// `pacto fleet facts` and pacto_fleet_facts read) for the key in that scope: the rows it counts, their total, its unit
+// and the scope, window and environment it was taken over. It takes no rows and no total: nothing in the client counts an
+// API list for a figure (facts.arch.test.ts). null while the answer is on its way; known false when Pacto cannot tell
+// (never 0). Reads of one tick and one scope go in one request; answers are kept per snapshot (data/core.ts).
+import { api, type FactsAnswer } from '../../lib/api.ts';
+import { onClear } from './core.ts';
+import { plural } from '../kit/kit.ts';
+
+export type Fact = NonNullable<FactsAnswer['facts']>[number] & { failed?: boolean };
+// a fact's scope: Home's Showing teams (owner keys, comma-separated), a business domain, an environment, a cluster, the one object an
+// object fact is about (a team's owner key, a domain, a cluster) and a metric's window
+export type FactScope = { team?: string; domain?: string; env?: string; cluster?: string; object?: string; window?: '7d' | '30d' | '90d' };
+
+const store: Record<string, Fact> = $state({});
+const asked = new Set<string>();
+let queue = new Map<string, { scope: FactScope; rows: number; keys: Set<string> }>();
+let flushing = false;
+
+const scopeId = (s: FactScope, rows: number) => JSON.stringify([s.team ?? '', s.domain ?? '', s.env ?? '', s.cluster ?? '', s.object ?? '', s.window ?? '', rows]);
+const idOf = (key: string, s: FactScope, rows: number) => `${key}|${scopeId(s, rows)}`;
+
+onClear(() => { asked.clear(); queue = new Map(); for (const k of Object.keys(store)) delete store[k]; });
+
+function flush() {
+  flushing = false;
+  const q = queue;
+  queue = new Map();
+  for (const { scope, rows, keys } of q.values()) {
+    const ks = [...keys];
+    api.facts({ keys: ks.join(','), rows, ...scope }).then(
+      (a) => { for (const f of a.facts ?? []) store[idOf(f.key, scope, rows)] = f; },
+      () => { for (const k of ks) store[idOf(k, scope, rows)] = { key: k, total: 0, known: false, failed: true, rows: [], unit: '', scope: {}, asOf: '' } as Fact; },
+    );
+  }
+}
+
+// fact: key's figure in scope, with at most rows of the rows it counts (the drill lists them; total counts every one)
+export function fact(key: string, scope: FactScope = {}, rows = 100): Fact | null {
+  const id = idOf(key, scope, rows);
+  const f = store[id];
+  if (f) return f;
+  if (!asked.has(id)) {
+    asked.add(id);
+    const sid = scopeId(scope, rows);
+    const b = queue.get(sid) ?? { scope, rows, keys: new Set<string>() };
+    b.keys.add(key);
+    queue.set(sid, b);
+    if (!flushing) { flushing = true; queueMicrotask(flush); }
+  }
+  return null;
+}
+
+// factSaid: a fact in words by its unit ("3 services"), "unknown" when Pacto cannot tell, "…" while it is read
+export const factSaid = (f: Fact | null | undefined, many?: string): string => (!f ? '…' : !f.known ? 'unknown' : plural(f.total, f.unit, many));
+// factN: a fact's total as a figure, '…' while read, 'unknown' when Pacto cannot tell
+export const factN = (f: Fact | null | undefined): string => (!f ? '…' : !f.known ? 'unknown' : String(f.total));
+// factMore: how many rows a list folded after shown leaves under Show more, of the fact's total
+export const factMore = (f: Fact | null | undefined, shown: number): number => Math.max(0, (f?.total ?? 0) - shown);

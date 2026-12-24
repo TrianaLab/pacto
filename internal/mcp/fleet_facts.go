@@ -20,25 +20,27 @@ func fleetFactsTool() *mcpsdk.Tool {
 		Description: "The dashboard's figures by key and scope: each total, the rows it counts, unit, scope and asOf. No keys: the fleet " +
 			"summary; an unknown key's refusal lists every key. known false is unknown, never 0. Read-only.",
 		InputSchema: inputSchema(map[string]property{
-			"keys":   {Type: "array", Items: "string", Description: "Fact keys"},
-			"team":   {Type: "string", Description: "Owner key"},
-			"domain": {Type: "string", Description: "Business domain"},
-			"env":    {Type: "string", Description: "Environment"},
-			"object": {Type: "string", Description: "The entity of an object fact"},
-			"window": {Type: "string", Enum: []string{"7d", "30d", "90d"}, Description: "Metric window"},
-			"rows":   {Type: "integer", Description: "Rows listed, -1 all"},
+			"keys":    {Type: "array", Items: "string", Description: "Fact keys"},
+			"team":    {Type: "string", Description: "Owner key"},
+			"domain":  {Type: "string", Description: "Business domain"},
+			"env":     {Type: "string", Description: "Environment"},
+			"cluster": {Type: "string", Description: "Cluster"},
+			"object":  {Type: "string", Description: "The entity of an object fact"},
+			"window":  {Type: "string", Enum: []string{"7d", "30d", "90d"}, Description: "Metric window"},
+			"rows":    {Type: "integer", Description: "Rows listed, -1 all"},
 		}, nil),
 	}
 }
 
 type fleetFactsArgs struct {
-	Keys   []string `json:"keys"`
-	Team   string   `json:"team"`
-	Domain string   `json:"domain"`
-	Env    string   `json:"env"`
-	Object string   `json:"object"`
-	Window string   `json:"window"`
-	Rows   int      `json:"rows"`
+	Keys    []string `json:"keys"`
+	Team    string   `json:"team"`
+	Domain  string   `json:"domain"`
+	Env     string   `json:"env"`
+	Cluster string   `json:"cluster"`
+	Object  string   `json:"object"`
+	Window  string   `json:"window"`
+	Rows    int      `json:"rows"`
 }
 
 func fleetFactsHandler(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetFactsArgs, any] {
@@ -47,7 +49,7 @@ func fleetFactsHandler(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetFactsArgs, any
 		if len(keys) == 0 {
 			keys = facts.Summary
 		}
-		out, err := facts.Many(facts.Input{Q: q}, keys, facts.Scope{Team: a.Team, Domain: a.Domain, Env: a.Env, Object: a.Object, Window: a.Window}, a.Rows)
+		out, err := facts.Many(facts.Input{Q: q}, keys, facts.Scope{Team: a.Team, Domain: a.Domain, Env: a.Env, Cluster: a.Cluster, Object: a.Object, Window: a.Window}, a.Rows)
 		if fe := new(facts.Error); errors.As(err, &fe) {
 			return nil, nil, refusal.New(refusal.ArgumentInvalid, "keys", fe.Msg)
 		}

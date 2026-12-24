@@ -156,44 +156,32 @@ describe('facts: a pending operation is part of its object (RC51)', () => {
   });
 });
 
-// R10 S0 (c), RC12 RC23: the count registry (data/facts.registry.ts). For every registered fact, at demo size and at the
-// 10k-service scale: the one selector answers its rows with their total (the server's when the rows are one page of more,
-// never fewer than drawn, never a cap), in its registered unit and scope; a sum fact equals its parts (a drill's rows sum to
-// its figure); and the fact is drawn by some surface through data-fact / data-fig (<Num fact>, figAttrs) or waits in ADOPT
-// for its owning lane, a list that only shrinks. stress.spec.ts factProblems holds every drawn surface of one key to one
-// number on the demo and the scale fixtures in the browser.
-import { REGISTRY, ADOPT, fact, factSaid, factMore, figSum, type FactKey } from './facts.registry.ts';
+// R10 S0 (c), R11-01, RC12: the count registry (data/facts.registry.ts). A SERVED key is computed by one Go function
+// (pkg/facts, held to its properties over the demo and the scale fleet by pkg/facts/factstest through the dashboard, the
+// CLI and MCP) and read with fact(key, scope), which takes no rows and no total; a HELD key counts a list one component
+// holds, through heldFigure in that one component only, so no second surface can count it another way.
+import { REGISTRY, figSum, type FactKey } from './facts.registry.ts';
 import { clusterFigs, clustersSaid, k8sCard, clusterSearch } from './sources.ts';
-import { FIGS } from './metrics.ts';
-describe('facts: one registry fact per figure (R10 S0)', () => {
+describe('facts: one registry fact per figure (R10 S0, R11-01)', () => {
   const KEYS = Object.keys(REGISTRY) as FactKey[];
   const SIZES = [['demo', 31], ['scale', 10_000]] as const;
-  const SRC2 = import.meta.glob(['../**/*.svelte', '../**/*.ts', '!../**/*.test.ts', '!../facts.allow.*', '!./**'] as never, { query: '?raw', import: 'default', eager: true } as never) as Record<string, string>;
-  const text2 = Object.values(SRC2).join('\n');
-  // a metric tile draws its key through metricFact (kit/Metrics), for every metric some object kind shows (FIGS); a sum's
-  // parts are drawn in its figure's words (kit/homeFigs, the to-do sum), so a part counts as drawn when its sum is
-  const tiled = new Set(Object.values(FIGS).flat().map((m) => `metric.${m}`));
-  const literal = (k: string) => [`fact="${k}"`, `data-fact="${k}"`, `data-fig="${k}"`, `figAttrs('${k}'`, `fact('${k}'`, `?? '${k}', `].some((x) => text2.includes(x)) || (k.includes('.') && text2.includes(`'${k}']`)) || (tiled.has(k) && text2.includes('metricFact('));
-  const drawn = (k: string): boolean => literal(k) || KEYS.some((s) => ((REGISTRY[s] as { parts?: readonly string[] }).parts ?? []).includes(k) && drawn(s));
-  it.each(KEYS)('%s: drawn by a surface, or waiting in ADOPT for its lane', (k) => {
-    if (ADOPT[k]) expect(drawn(k), `${k} is drawn now: delete it from ADOPT`).toBe(false);
-    else expect(drawn(k), `${k}: no surface draws it (data-fact or figAttrs), and ADOPT does not name its lane`).toBe(true);
+  const SRC2 = import.meta.glob(['../**/*.svelte', '../**/*.ts', '!../**/*.test.ts', '!../facts.allow.*', '!./facts.registry.ts', '!./fact.svelte.ts', '!./shell/facts.ts', '!./builder/facts.ts'] as never, { query: '?raw', import: 'default', eager: true } as never) as Record<string, string>;
+  const def = (k: FactKey) => REGISTRY[k] as { served?: true; held?: true; parts?: readonly FactKey[] };
+  it.each(KEYS.filter((k) => def(k).held))('%s (held): counted by heldFigure in one component at most', (k) => {
+    const where = Object.entries(SRC2).filter(([, s]) => s.includes(`heldFigure('${k}'`)).map(([f]) => f);
+    expect(where.length, `${k} is counted in ${where.join(', ')}: a list two surfaces count is a served fact (pkg/facts)`).toBeLessThanOrEqual(1);
   });
-  it.each(KEYS.flatMap((k) => SIZES.map(([size, n]) => [k, size, n] as const)))('%s at %s: one selector answers rows, total, unit and scope', (k, _size, n) => {
-    const rows = Array.from({ length: Math.min(n, 500) }, (_, i) => i);
-    // a paged read: the server's total past the page is the figure; an unpaged one counts its rows
-    const paged = fact(k, rows, n), whole = fact(k, rows);
-    expect(paged.total).toBe(Math.max(n, rows.length));
-    expect(whole.total).toBe(rows.length);
-    expect(paged.unit).toBe(REGISTRY[k].unit);
-    expect(paged.scope).toBe(REGISTRY[k].scope);
-    expect(factMore(paged, rows.length), 'the rest is said, never capped').toBe(paged.total - rows.length);
-    expect(factSaid(paged)).toMatch(/\d/);
-    const parts = (REGISTRY[k] as { parts?: readonly FactKey[] }).parts;
-    if (parts) {
-      const v = Object.fromEntries(parts.map((p, i) => [p, (n * (i + 1)) % 997])) as Partial<Record<FactKey, number>>;
-      expect(figSum(k, v), `${k} = the sum of its parts`).toBe(parts.reduce((a, p) => a + (v[p] ?? 0), 0));
-    }
+  it.each(KEYS.filter((k) => def(k).served))('%s (served): read with fact(key, scope), never counted from rows', (k) => {
+    for (const [f, s] of Object.entries(SRC2)) expect(s.includes(`heldFigure('${k}'`), `${f} counts the served fact ${k} itself`).toBe(false);
+  });
+  it('a key is served or held, never both', () => {
+    for (const k of KEYS) expect(!!def(k).served && !!def(k).held, k).toBe(false);
+  });
+  it.each(KEYS.filter((k) => def(k).parts))('%s: a sum is its parts, each served when it is', (k) => {
+    const parts = def(k).parts!;
+    if (def(k).served) for (const p of parts) expect(def(p).served, `${k} is served, its part ${p} too`).toBe(true);
+    const v = Object.fromEntries(parts.map((p, i) => [p, 7 * (i + 1)])) as Partial<Record<FactKey, number>>;
+    expect(figSum(k, v)).toBe(parts.reduce((a, p) => a + (v[p] ?? 0), 0));
   });
   // the Clusters fact on its three surfaces (tab chip, heading, Kubernetes card) and its search, at both sizes
   it.each(SIZES)('clusters.fleet at %s: the tab, the heading and the card show one number; a search is a subset', (_s, n) => {

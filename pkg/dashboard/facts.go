@@ -16,13 +16,14 @@ import (
 // factsInput is a GET /api/facts request: the keys, their one scope and how
 // many rows each fact lists.
 type factsInput struct {
-	Keys   string `query:"keys" maxLength:"4096" doc:"Comma-separated fact keys; empty answers the fleet summary (facts.Summary)"`
-	Team   string `query:"team" doc:"A canonical owner key (team:<name>): the figures over that team's services"`
-	Domain string `query:"domain" doc:"A business domain: the figures over its services"`
-	Env    string `query:"env" doc:"An environment: the figures over what runs, or counts, in it"`
-	Object string `query:"object" doc:"The entity an object fact is about: a team's owner key, a domain, a cluster"`
-	Window string `query:"window" enum:"7d,30d,90d" doc:"A metric's window (default 30d)"`
-	Rows   int    `query:"rows" minimum:"-1" default:"100" doc:"Rows each fact lists, -1 for every row; total always counts them all"`
+	Keys    string `query:"keys" maxLength:"4096" doc:"Comma-separated fact keys; empty answers the fleet summary (facts.Summary)"`
+	Team    string `query:"team" doc:"Canonical owner keys (team:<name>), comma-separated: the figures over those teams' services"`
+	Domain  string `query:"domain" doc:"A business domain: the figures over its services"`
+	Env     string `query:"env" doc:"An environment: the figures over what runs, or counts, in it"`
+	Cluster string `query:"cluster" doc:"A cluster's name: the figures over the services observed running on it"`
+	Object  string `query:"object" doc:"The entity an object fact is about: a team's owner key, a domain, a cluster"`
+	Window  string `query:"window" enum:"7d,30d,90d" doc:"A metric's window (default 30d)"`
+	Rows    int    `query:"rows" minimum:"-1" default:"100" doc:"Rows each fact lists, -1 for every row; total always counts them all"`
 }
 
 func (s *Server) registerFactsOperation(api huma.API) {
@@ -44,7 +45,7 @@ func (s *Server) getFacts(ctx context.Context, in *factsInput) (*bodyOf[facts.An
 	if err != nil {
 		return nil, err
 	}
-	sc := facts.Scope{Team: in.Team, Domain: in.Domain, Env: in.Env, Object: in.Object, Window: in.Window}
+	sc := facts.Scope{Team: in.Team, Domain: in.Domain, Env: in.Env, Cluster: in.Cluster, Object: in.Object, Window: in.Window}
 	keys := slices.DeleteFunc(strings.Split(in.Keys, ","), func(k string) bool { return k == "" })
 	if len(keys) == 0 {
 		keys = facts.Summary
@@ -71,7 +72,11 @@ func (s *Server) getFacts(ctx context.Context, in *factsInput) (*bodyOf[facts.An
 // ponytail: the backup join reads each service's data boxes; a fleet-wide
 // metric.backups at 10k services pays one Backups read per box.
 func (s *Server) factRecords(ctx context.Context, q *fleet.Query, sc facts.Scope) (*facts.Records, error) {
-	svcs, err := q.EntityKeys(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindService}, OwnerKey: sc.Team, BusinessDomain: sc.Domain, Template: fleet.TemplateExclude})
+	var aud *fleet.Audience
+	if sc.Team != "" {
+		aud = &fleet.Audience{OwnerKeys: strings.Split(sc.Team, ",")}
+	}
+	svcs, err := q.EntityKeys(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindService}, Audience: aud, BusinessDomain: sc.Domain, Cluster: sc.Cluster, Template: fleet.TemplateExclude})
 	if err != nil {
 		return nil, huma.Error422UnprocessableEntity(err.Error())
 	}

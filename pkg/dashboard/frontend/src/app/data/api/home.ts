@@ -8,7 +8,7 @@ import { palette, type PaletteItem } from '../../ui.svelte.ts';
 import { canChange, actor } from '../../../lib/session.svelte.ts';
 import { signedSaid } from '../../kit/words.ts';
 import { cached, soft } from '../core.ts';
-import { fact } from '../facts.registry.ts';
+import type { FactScope } from '../fact.svelte.ts';
 import { readTeams, readClusters, readEnvironments } from './fleet.ts';
 import { resolve } from './entity.ts';
 import { frame } from '../frame.svelte.ts';
@@ -36,6 +36,12 @@ export function scopeQuery(): { scope?: 'me' | 'teams' | 'fleet'; teams?: string
   return teams.length ? { scope: 'teams', teams: teams.map(ownerKey).join(',') } : scope.teams.length ? { scope: 'teams' } : {};
 }
 
+// homeScope: the address's Showing as a fact's scope (data/fact.svelte.ts), the same teams scopeQuery reads
+export function homeScope(): FactScope {
+  const q = scopeQuery();
+  return q.teams ? { team: q.teams } : q.scope === 'teams' ? { team: scope.teams.map(ownerKey).join(',') } : {};
+}
+
 // attScope: the scope the attention count is for. A page that scopes reads the address's Showing; every other page counts
 // for the reader's team, so the Home badge reads the same number wherever the reader is.
 export function attScope(): [ReturnType<typeof scopeQuery>, string] {
@@ -53,21 +59,20 @@ export function ownScope(): [ReturnType<typeof scopeQuery>, string] {
 // Each read is optional: a host without delivery, run records or a feed answers null, and the section says it does not
 // know instead of drawing nothing or zero.
 // readAttention: the attention list of the address's scope, the problems beside every fleet drawing and Home's tiles read
-// the first page (ATTENTION_PAGE); readAttentionPage reads the next ones and openFindings says first N of M; the severities
+// the first page (ATTENTION_PAGE); readAttentionPage reads the next ones and the served fact findings.open says first N of M; the severities
 // and categories are the server's whole tally
 export function readAttention(): Promise<ProductAttentionList> {
   const sq = scopeQuery();
   return cached(`attention:${sq.scope ?? ''}:${sq.teams ?? ''}`, () => api.fleetAttention({ ...sq, limit: ATTENTION_PAGE }));
 }
 // R9-22 (RC23, fact findings.open): the open findings page by page, never a silent 500 cap: readAttentionPage reads the
-// page at offset (the server pages, nextOffset says there is more) and openFindings answers the registry figure, the rows
-// drawn with the server's total, so a list says "first N of M" and offers the next page
+// page at offset (the server pages, nextOffset says there is more); the figure is the served fact findings.open
+// (fact('findings.open', homeScope())), so a list says "first N of M" and offers the next page
 export const ATTENTION_PAGE = 500;
 export function readAttentionPage(offset: number): Promise<ProductAttentionList> {
   const sq = scopeQuery();
   return offset ? cached(`attention:${sq.scope ?? ''}:${sq.teams ?? ''}:${offset}`, () => api.fleetAttention({ ...sq, limit: ATTENTION_PAGE, offset })) : readAttention();
 }
-export const openFindings = (a: Pick<ProductAttentionList, 'items' | 'total'> | null | undefined) => fact('findings.open', a?.items ?? [], a?.total ?? 0);
 // attentionTally: the address's attention counts alone (a limit=1 read: severities, categories and the total, no list)
 export function attentionTally(): Promise<ProductAttentionList> {
   const sq = scopeQuery();
@@ -187,13 +192,13 @@ type MapAns = Awaited<ReturnType<typeof api.fleetMap>>;
 type MapGrp = NonNullable<MapAns['groups']>[number];
 const SPECIAL_KINDS = new Set(['external', 'unowned', 'none', 'unknown', 'other']);
 // a team row; errors and warnings are null (unknown) when the map nests teams in their domain and tallies only the domain
-export type TeamRow = { _muted?: boolean; k: string; n: number; err: number | null; warn: number | null; dom: string; worst: string };
+export type TeamRow = { _muted?: boolean; key: string; k: string; n: number; err: number | null; warn: number | null; dom: string; worst: string };
 export const worstOf = (g: MapGrp, label: (c: string) => string) => (g.attention?.worst?.[0] ? `${label(g.attention.worst[0].category)} ${fmt(g.attention.worst[0].count)}` : '');
 export function teamRows(map: MapAns, label: (c: string) => string): TeamRow[] {
   const gs = (map.groups ?? []).filter((g) => !SPECIAL_KINDS.has(g.kind));
   const rows = map.nested
-    ? gs.flatMap((g) => (g.subs ?? []).map((sb) => ({ k: sb.label || sb.key, n: sb.services, err: null, warn: null, dom: g.label || g.key, worst: '' })))
-    : gs.map((g) => ({ k: g.label || g.key, n: g.services, err: g.attention.errors, warn: g.attention.warnings, dom: '', worst: worstOf(g, label) }));
+    ? gs.flatMap((g) => (g.subs ?? []).map((sb) => ({ key: sb.key, k: sb.label || sb.key, n: sb.services, err: null, warn: null, dom: g.label || g.key, worst: '' })))
+    : gs.map((g) => ({ key: g.key, k: g.label || g.key, n: g.services, err: g.attention.errors, warn: g.attention.warnings, dom: '', worst: worstOf(g, label) }));
   return rows.sort((a, b) => (b.err ?? -1) - (a.err ?? -1) || (b.warn ?? -1) - (a.warn ?? -1) || b.n - a.n);
 }
 export const unownedOf = (map: MapAns) => (map.groups ?? []).find((g) => g.kind === 'unowned')?.services ?? 0;

@@ -23,7 +23,8 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/runrecord/stats"
 )
 
-// Scope narrows a fact. Team is a canonical owner key (team:<name>), Domain a
+// Scope narrows a fact. Team is one or more canonical owner keys
+// (team:<name>, comma-separated: the teams Home's Showing keeps), Domain a
 // business domain, Env an environment and Object the one entity an object
 // fact counts about (a team, a domain, a cluster). A key answers only the
 // fields it declares (Def.Scopes); any other is refused, never ignored.
@@ -31,14 +32,16 @@ type Scope struct {
 	Team   string `json:"team,omitempty"`
 	Domain string `json:"domain,omitempty"`
 	Env    string `json:"env,omitempty"`
-	Object string `json:"object,omitempty"`
+	// Cluster is a cluster's name: the figure over the services observed running on it.
+	Cluster string `json:"cluster,omitempty"`
+	Object  string `json:"object,omitempty"`
 	// Window is a metric's window: 7d, 30d (the default) or 90d.
 	Window string `json:"window,omitempty"`
 }
 
 // key is s as a memo key.
 func (s Scope) key() string {
-	return strings.Join([]string{s.Team, s.Domain, s.Env, s.Object, s.Window}, "\x00")
+	return strings.Join([]string{s.Team, s.Domain, s.Env, s.Cluster, s.Object, s.Window}, "\x00")
 }
 
 // Fact is one figure: the rows it counts, their total, what one row is and
@@ -82,14 +85,15 @@ type Def struct {
 }
 
 const (
-	sTeam   = "team"
-	sDomain = "domain"
-	sEnv    = "env"
-	sObject = "object"
-	sWindow = "window"
+	sTeam    = "team"
+	sDomain  = "domain"
+	sEnv     = "env"
+	sCluster = "cluster"
+	sObject  = "object"
+	sWindow  = "window"
 )
 
-var viewScopes = []string{sTeam, sDomain, sEnv}
+var viewScopes = []string{sTeam, sDomain, sEnv, sCluster}
 
 // defs is the registry: one function per key. The dashboard's
 // facts.registry.ts names the same keys (TestRegistryKeysAreServed).
@@ -105,12 +109,14 @@ var defs = map[string]Def{
 	"team.services":     {Unit: "service", Scopes: []string{sObject}, rows: count(teamServices)},
 	"domain.services":   {Unit: "service", Scopes: []string{sObject}, rows: count(domainServices)},
 	"cluster.services":  {Unit: "service", Scopes: []string{sObject}, rows: count(clusterServices)},
-	"teams.attention":   {Unit: "team", Scopes: viewScopes, rows: count(ownersWithAttention)},
-	"domains.attention": {Unit: "domain", Scopes: viewScopes, rows: count(domainsWithAttention)},
 	"repositories":      {Unit: "repository", Scopes: nil, rows: count(repositoriesAll)},
-	"todo.repositories": {Unit: "repository", Scopes: viewScopes, rows: count(repositoriesInScope)},
-	"clusters.fleet":    {Unit: "cluster", Scopes: nil, rows: count(clustersAll)},
-	"fleet.status":      {Unit: "item", Scopes: nil, rows: count(statusItems)},
+	// security: the open advisories, the services carrying one and the exceptions in force, over the running revisions
+	"security.advisories": {Unit: "advisory", Scopes: viewScopes, rows: security(0)},
+	"security.carriers":   {Unit: "service", Scopes: viewScopes, rows: security(1)},
+	"security.exceptions": {Unit: "exception", Scopes: viewScopes, rows: security(2)},
+	"todo.repositories":   {Unit: "repository", Scopes: viewScopes, rows: count(repositoriesInScope)},
+	"clusters.fleet":      {Unit: "cluster", Scopes: nil, rows: count(clustersAll)},
+	"fleet.status":        {Unit: "item", Scopes: nil, rows: count(statusItems)},
 	// metrics (RC13): one windowed, scoped definition each over the run records
 	"metric.promotions":     {Unit: "promotion", Scopes: append(slices.Clone(viewScopes), sWindow), rows: metric("promotions")},
 	"metric.leadTime":       {Unit: "promotion", Scopes: append(slices.Clone(viewScopes), sWindow), rows: metric("leadTime")},
@@ -211,7 +217,7 @@ func Many(in Input, keys []string, s Scope, rows int) ([]Fact, error) {
 }
 
 func checkScope(d Def, s Scope) error {
-	set := map[string]string{sTeam: s.Team, sDomain: s.Domain, sEnv: s.Env, sObject: s.Object, sWindow: s.Window}
+	set := map[string]string{sTeam: s.Team, sDomain: s.Domain, sEnv: s.Env, sCluster: s.Cluster, sObject: s.Object, sWindow: s.Window}
 	for name, v := range set {
 		if v != "" && !slices.Contains(d.Scopes, name) {
 			return &Error{fmt.Sprintf("this fact takes no %s scope (it takes %s)", name, cmp.Or(strings.Join(d.Scopes, ", "), "none"))}
@@ -235,8 +241,8 @@ func count(f func(q *fleet.Query, s Scope) ([]string, error)) func(Input, Scope)
 // view fact is taken over, so a team's or a domain's answer is a subset of
 // the fleet's.
 func inScope(q *fleet.Query, s Scope, declaration string) ([]string, error) {
-	svcs, err := q.EntityKeys(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindService}, OwnerKey: s.Team, BusinessDomain: s.Domain,
-		Template: fleet.TemplateExclude, Declaration: declaration})
+	svcs, err := q.EntityKeys(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindService}, Audience: audience(s), BusinessDomain: s.Domain,
+		Cluster: s.Cluster, Template: fleet.TemplateExclude, Declaration: declaration})
 	if err != nil || s.Env == "" {
 		return svcs, err
 	}
@@ -252,6 +258,14 @@ func inScope(q *fleet.Query, s Scope, declaration string) ([]string, error) {
 		}
 	}
 	return slices.DeleteFunc(svcs, func(k string) bool { return !running[k] }), nil
+}
+
+// audience is the services of s's teams, nil for every service.
+func audience(s Scope) *fleet.Audience {
+	if s.Team == "" {
+		return nil
+	}
+	return &fleet.Audience{OwnerKeys: strings.Split(s.Team, ",")}
 }
 
 func servicesDeclared(q *fleet.Query, s Scope) ([]string, error) {
@@ -297,8 +311,8 @@ func servicesExternal(q *fleet.Query, s Scope) ([]string, error) {
 
 // findings is the open attention items about the services in scope.
 func findings(q *fleet.Query, s Scope) ([]fleet.AttentionItem, error) {
-	items, err := q.AttentionItems(fleet.AttentionFilter{OwnerKey: s.Team, BusinessDomain: s.Domain})
-	if err != nil || s.Env == "" {
+	items, err := q.AttentionItems(fleet.AttentionFilter{Audience: audience(s), BusinessDomain: s.Domain})
+	if err != nil || (s.Env == "" && s.Cluster == "") {
 		return items, err
 	}
 	svcs, err := inScope(q, s, "")
@@ -366,39 +380,28 @@ func domainServices(q *fleet.Query, s Scope) ([]string, error) {
 }
 
 func clusterServices(q *fleet.Query, s Scope) ([]string, error) {
-	return q.EntityKeys(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindService}, Cluster: s.Object, Template: fleet.TemplateExclude})
+	return inScope(q, Scope{Cluster: s.Object}, "")
 }
 
-// ownersWithAttention is the owners of the services in scope that carry an
-// open attention item, by owner key.
-func ownersWithAttention(q *fleet.Query, s Scope) ([]string, error) {
-	return groupsWithAttention(q, s, func(sv *fleet.ServiceRecord) string { return sv.Owner.KeyString() })
-}
-
-// domainsWithAttention is the business domains of the services in scope that
-// carry an open attention item.
-func domainsWithAttention(q *fleet.Query, s Scope) ([]string, error) {
-	return groupsWithAttention(q, s, func(sv *fleet.ServiceRecord) string { return sv.BusinessDomain })
-}
-
-func groupsWithAttention(q *fleet.Query, s Scope, of func(*fleet.ServiceRecord) string) ([]string, error) {
-	items, err := findings(q, s)
-	if err != nil {
-		return nil, err
-	}
-	snap, seen := q.SnapshotForSerialization(), map[string]bool{}
-	for _, it := range items {
-		if sv := snap.Services[fleet.ServiceKey(it.Service)]; sv != nil && of(sv) != "" {
-			seen[of(sv)] = true
-		}
-	}
-	return slices.Sorted(func(yield func(string) bool) {
-		for k := range seen {
-			if !yield(k) {
-				return
+// security lists one of the security populations (0 advisories, 1 carriers,
+// 2 exceptions) over the running revisions of the services in scope; unknown
+// when no running revision has vulnerability evidence read.
+func security(which int) func(Input, Scope) ([]string, *float64, bool, error) {
+	return func(in Input, s Scope) ([]string, *float64, bool, error) {
+		var keep map[fleet.ServiceKey]bool
+		if s != (Scope{}) {
+			svcs, err := inScope(in.Q, s, "")
+			if err != nil {
+				return nil, nil, false, err
+			}
+			keep = map[fleet.ServiceKey]bool{}
+			for _, k := range svcs {
+				keep[fleet.ServiceKey(k)] = true
 			}
 		}
-	}), nil
+		adv, car, exc, judged := in.Q.SecurityRows(in.Q.ProductMeta().AsOf, keep)
+		return [][]string{adv, car, exc}[which], nil, judged, nil
+	}
 }
 
 func repositoriesAll(q *fleet.Query, _ Scope) ([]string, error) {
@@ -458,8 +461,8 @@ func metric(name string) func(Input, Scope) ([]string, *float64, bool, error) {
 			return nil, nil, false, &Error{err.Error()}
 		}
 		set := in.Records.Set
-		if s.Team != "" || s.Domain != "" || s.Env != "" {
-			svcs, err := inScope(in.Q, Scope{Team: s.Team, Domain: s.Domain}, "")
+		if s.Team != "" || s.Domain != "" || s.Cluster != "" {
+			svcs, err := inScope(in.Q, Scope{Team: s.Team, Domain: s.Domain, Cluster: s.Cluster}, "")
 			if err != nil {
 				return nil, nil, false, err
 			}
@@ -469,7 +472,7 @@ func metric(name string) func(Input, Scope) ([]string, *float64, bool, error) {
 					names[sv.Name] = true
 				}
 			}
-			if s.Team != "" || s.Domain != "" {
+			if s.Team != "" || s.Domain != "" || s.Cluster != "" {
 				set.Entries = slices.DeleteFunc(slices.Clone(set.Entries), func(e stats.Entry) bool { return !names[e.Record.Service] })
 			}
 		}

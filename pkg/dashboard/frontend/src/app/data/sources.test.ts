@@ -2,7 +2,7 @@
 // tab chip, the heading, the list, the Kubernetes card and the banner read the same numbers; a pending member is never
 // joined; a silent source is always named; a data source is an instance, never a kind.
 import { it, expect } from 'vitest';
-import { sourceFigs, sourcesSaid, clusterFigs, clustersSaid, k8sCard, clusterSearch, clusterServices, joinedClusterNames } from './sources.ts';
+import { sourceFigs, sourcesSaid, clusterFigs, clustersSaid, k8sCard, clusterSearch, joinedClusterNames } from './sources.ts';
 import { srcTally } from './frame.svelte.ts';
 import type { SrcKind } from './api/ops.ts';
 
@@ -56,7 +56,6 @@ it('counts data sources as instances, names every silent one, and Home says the 
 });
 
 it('reads a cluster\'s service marks and joined names from one rule', () => {
-  expect(clusterServices([{ name: 'a', state: 'warn' }, { name: 'b', state: 'err' }, { name: 'c', state: 'ok' }])).toEqual({ err: 1, warn: 1, worst: 'b' });
   expect(joinedClusterNames({ hub: { name: 'hub' }, clusters: [{ uid: 'u', name: 'a', state: 'approved' }, { uid: 'v', state: 'pending' }, { uid: 'w', name: 'hub', state: 'approved' }] })).toEqual(['hub', 'a']);
   expect(joinedClusterNames(null)).toBeNull();
 });

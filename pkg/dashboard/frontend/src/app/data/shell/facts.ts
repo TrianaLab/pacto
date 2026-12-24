@@ -12,24 +12,24 @@ const sumOf = <T>(rows: Rows<T>, f: (x: T) => number | null | undefined) => (row
 
 export const SHELL_FACTS = {
   // ── a service page ──
-  'service.environments': { unit: 'environment', scope: 'object', read: 'fleet/entities/service', what: 'environments a service runs in, in ladder order (Where it runs)' },
-  'service.uses': { unit: 'dependency', many: 'dependencies', scope: 'object', read: 'fleet/entities/service', what: 'what a service uses (dependencies and claimed offerings), less its data stores' },
+  'service.environments': { held: true, unit: 'environment', scope: 'object', read: 'fleet/entities/service', what: 'environments a service runs in, in ladder order (Where it runs)' },
+  'service.uses': { held: true, unit: 'dependency', many: 'dependencies', scope: 'object', read: 'fleet/entities/service', what: 'what a service uses (dependencies and claimed offerings), less its data stores' },
   'service.data': { unit: 'data store', scope: 'object', read: 'fleet/entities/service', what: 'data stores a service keeps, with the offerings it claims for data' },
   'service.findings': { unit: 'finding', scope: 'object', read: 'fleet/entities/service', what: 'open findings of a service beyond its to do list' },
-  'service.callers': { unit: 'caller', scope: 'object', read: 'fleet/entities/service', what: 'services that call a service (Is called by), visible to you' },
+  'service.callers': { held: true, unit: 'caller', scope: 'object', read: 'fleet/entities/service', what: 'services that call a service (Is called by), visible to you' },
   'security.open': { unit: 'vulnerability', many: 'vulnerabilities', scope: 'object', read: 'vulnerabilities', what: 'open vulnerabilities of a service, every severity' },
-  'sbom.licences': { unit: 'licence', scope: 'object', read: 'vulnerabilities', what: 'licences a service\'s SBOM names' },
+  'sbom.licences': { held: true, unit: 'licence', scope: 'object', read: 'vulnerabilities', what: 'licences a service\'s SBOM names' },
   'delete.uses': { unit: 'object', scope: 'object', read: 'fleet/entities/service', what: 'objects that use the object a delete removes' },
   // ── an owner page ──
   'owner.contacts': { unit: 'contact route', scope: 'object', read: 'fleet/team', what: 'contact routes a team declares' },
-  'owner.stages': { unit: 'Stage', scope: 'object', read: 'fleet/team', what: 'Stages delivering a team\'s services' },
+  'owner.stages': { held: true, unit: 'Stage', scope: 'object', read: 'fleet/team', what: 'Stages delivering a team\'s services' },
   'offering.services': { unit: 'service', scope: 'object', read: 'fleet/team', what: 'services of one team that claim one offering' },
   // ── Home ──
-  'teams.attention': { unit: 'team', scope: 'view', read: 'fleet/overview', what: 'teams in scope, ranked by what waits for them' },
-  'domains.attention': { unit: 'domain', scope: 'view', read: 'fleet/overview', what: 'domains in scope, ranked by what waits for them' },
-  'security.advisories': { unit: 'advisory', many: 'advisories', scope: 'view', read: 'vulnerabilities', what: 'open advisories in the running revisions in scope' },
-  'security.carriers': { unit: 'service', scope: 'view', read: 'vulnerabilities', what: 'services in scope that carry an open advisory (the Security lens draws them red)' },
-  'security.exceptions': { unit: 'exception', scope: 'view', read: 'vulnerabilities', what: 'security exceptions in force in scope' },
+  'teams.attention': { held: true, unit: 'team', scope: 'view', read: 'fleet/overview', what: 'teams in scope, ranked by what waits for them' },
+  'domains.attention': { held: true, unit: 'domain', scope: 'view', read: 'fleet/overview', what: 'domains in scope, ranked by what waits for them' },
+  'security.advisories': { served: true, unit: 'advisory', many: 'advisories', scope: 'view', read: 'facts', what: 'open advisories in the running revisions in scope' },
+  'security.carriers': { served: true, unit: 'service', scope: 'view', read: 'facts', what: 'services in scope that carry an open advisory (the Security lens draws them red)' },
+  'security.exceptions': { served: true, unit: 'exception', scope: 'view', read: 'facts', what: 'security exceptions in force in scope' },
 } as const satisfies Record<string, FactDef>;
 
 // svcFigs: every count a service page shows, from the model rows it heads

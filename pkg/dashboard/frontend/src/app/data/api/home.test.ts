@@ -330,7 +330,7 @@ describe('home data: the teams list and the List fold', () => {
 
   it('says unknown, never zero, for teams nested in a domain the map tallies only as a whole', () => {
     const map = { nested: true, groups: [g('pay', 'domain', 9, 3, 0, [{ key: 'checkout', services: 9 }])] } as never;
-    expect(teamRows(map, (c) => c)).toEqual([{ k: 'checkout', n: 9, err: null, warn: null, dom: 'pay', worst: '' }]);
+    expect(teamRows(map, (c) => c)).toEqual([{ key: 'checkout', k: 'checkout', n: 9, err: null, warn: null, dom: 'pay', worst: '' }]);
   });
 
   it('reads one page of services for the fine search with the text and the offset', async () => {

@@ -60,20 +60,31 @@ var prodEnv = regexp.MustCompile(`(?i)prod`)
 
 var vulnSeverityRank = map[vuln.Severity]int{vuln.SeverityCritical: 0, vuln.SeverityUnknown: 1, vuln.SeverityHigh: 2, vuln.SeverityMedium: 3, vuln.SeverityLow: 4}
 
-// overviewSecurity reads the open findings of every revision a target runs.
-// Nil when no running revision has evidence read.
-func (q *Query) overviewSecurity(now time.Time) *OverviewSecurity {
-	type agg struct {
-		sev        vuln.Severity
-		pkg        string
-		svcs, prod map[ServiceKey]bool
-		envKnown   bool
-	}
-	byID, judged, unknown, carriers := map[string]*agg{}, map[ServiceKey]bool{}, map[ServiceKey]bool{}, map[string]bool{}
+// securityAgg is one open advisory across the running revisions.
+type securityAgg struct {
+	sev        vuln.Severity
+	pkg        string
+	svcs, prod map[ServiceKey]bool
+	envKnown   bool
+}
+
+// securityWalked is what securityWalk read off the running revisions.
+type securityWalked struct {
+	byID            map[string]*securityAgg
+	judged, unknown map[ServiceKey]bool
+	carriers        map[string]bool
+	excs            map[string]OverviewException
+}
+
+// securityWalk reads the open findings and exceptions of every revision a
+// target runs, of the services keep holds (nil: every one): the one walk the
+// overview's security block and the security facts (SecurityRows) read.
+func (q *Query) securityWalk(now time.Time, keep map[ServiceKey]bool) securityWalked {
+	byID, judged, unknown, carriers := map[string]*securityAgg{}, map[ServiceKey]bool{}, map[ServiceKey]bool{}, map[string]bool{}
 	excs := map[string]OverviewException{}
 	for _, t := range q.snap.Targets {
 		rev := q.snap.Revisions[t.ContractRevision]
-		if rev == nil || rev.Security == nil || rev.evidence == nil {
+		if rev == nil || rev.Security == nil || rev.evidence == nil || (keep != nil && !keep[rev.ServiceKey]) {
 			continue
 		}
 		judged[rev.ServiceKey] = true
@@ -84,7 +95,7 @@ func (q *Query) overviewSecurity(now time.Time) *OverviewSecurity {
 		for _, f := range vuln.OpenFindings(*rev.evidence, vuln.Options{Now: now}, rev.exceptions) {
 			a := byID[f.ID]
 			if a == nil {
-				a = &agg{sev: f.Severity, pkg: f.Package.Name, svcs: map[ServiceKey]bool{}, prod: map[ServiceKey]bool{}}
+				a = &securityAgg{sev: f.Severity, pkg: f.Package.Name, svcs: map[ServiceKey]bool{}, prod: map[ServiceKey]bool{}}
 				byID[f.ID] = a
 			}
 			a.svcs[rev.ServiceKey] = true
@@ -99,6 +110,27 @@ func (q *Query) overviewSecurity(now time.Time) *OverviewSecurity {
 			}
 		}
 	}
+	return securityWalked{byID: byID, judged: judged, unknown: unknown, carriers: carriers, excs: excs}
+}
+
+// SecurityRows are, over the running revisions of the services keep holds
+// (nil: every one), the open advisories by ID, the services that carry one by
+// name and the exceptions in force (service and advisory), each sorted,
+// never bounded; judged is false when no running revision has evidence read.
+func (q *Query) SecurityRows(now time.Time, keep map[ServiceKey]bool) (advisories, carriers, exceptions []string, judged bool) {
+	w := q.securityWalk(now, keep)
+	for k := range w.excs {
+		exceptions = append(exceptions, k)
+	}
+	slices.Sort(exceptions)
+	return slices.Sorted(maps.Keys(w.byID)), slices.Sorted(maps.Keys(w.carriers)), exceptions, len(w.judged) > 0
+}
+
+// overviewSecurity reads the open findings of every revision a target runs.
+// Nil when no running revision has evidence read.
+func (q *Query) overviewSecurity(now time.Time) *OverviewSecurity {
+	w := q.securityWalk(now, nil)
+	byID, judged, unknown, carriers, excs := w.byID, w.judged, w.unknown, w.carriers, w.excs
 	if len(judged) == 0 {
 		return nil
 	}

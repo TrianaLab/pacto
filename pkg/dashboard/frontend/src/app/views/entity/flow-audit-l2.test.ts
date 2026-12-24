@@ -11,6 +11,7 @@ import ViewTarget from './ViewTarget.svelte';
 import ViewCluster from './ViewCluster.svelte';
 import ViewPerson from './ViewPerson.svelte';
 import OwnerEdit from './OwnerEdit.svelte';
+import { serveFacts, settle } from '../../data/facts.testkit.ts';
 
 const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = ''; session.data = null; });
@@ -39,9 +40,11 @@ describe('flow audit L2: entity pages', () => {
     expect(fix!.textContent).not.toMatch(/^Edit the contract of/);
   });
 
-  it('B8: the cluster page lists the services its count names', () => {
+  it('B8: the cluster page lists the services its count names', async () => {
+    serveFacts({ 'cluster.services|||||eu-prod': { total: 3, known: true, rows: ['orders', 'billing', 'ledger'], unit: 'service' } });
     const t = draw(ViewCluster as never, { m: { kind: 'cluster', name: 'eu-prod', state: 'approved', status: 'available', role: 'member', asOf: meta.asOf, environments: [], meta, code: null, srcs: [],
       aud: { page: { events: [], total: 0 }, objs: ['eu-prod'], label: 'eu-prod' }, servicesTotal: 3, services: [{ name: 'orders', state: 'err' }, { name: 'billing', state: 'ok' }] } });
+    await settle();
     expect(t.textContent).toContain('3 services run here.');
     const rows = [...t.querySelectorAll('#cl-svcs li a')].map((a) => a.getAttribute('href'));
     expect(rows).toEqual(['#/services/orders', '#/services/billing']);

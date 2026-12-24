@@ -5,6 +5,10 @@ import { api } from '../../lib/api.ts';
 // ponytail: one Map for the whole app, no eviction; it empties on every snapshot change, which bounds it to one snapshot.
 const cache = new Map<string, Promise<unknown>>();
 let snapshot = '';
+// cleared: the stores that hold answers outside the cache (data/fact.svelte.ts), emptied with it
+const cleared: (() => void)[] = [];
+export const onClear = (f: () => void) => { cleared.push(f); };
+const clear = () => { cache.clear(); for (const f of cleared) f(); };
 
 // cached answers key from the current snapshot, asking once; a failed ask is forgotten so the next read retries it.
 export function cached<T>(key: string, ask: () => Promise<T>): Promise<T> {
@@ -43,7 +47,7 @@ export function setSnapshot(id: string): boolean {
   if (!id || id === snapshot) return false;
   const changed = snapshot !== '';
   snapshot = id;
-  if (changed) cache.clear();
+  if (changed) clear();
   return changed;
 }
 
@@ -53,11 +57,11 @@ export const kept = new Map<string, unknown>();
 
 // forget empties the cache without a new snapshot: the reader asked for fresh data, or a test starts over.
 export function forget(): void {
-  cache.clear();
+  clear();
 }
 
 export const resetCore = () => {
-  cache.clear();
+  clear();
   kept.clear();
   snapshot = '';
 };

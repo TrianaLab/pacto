@@ -69,6 +69,9 @@ export type ProductAttentionList = JSON200<'fleet-attention'>;
 export type ProductImpact = JSON200<'fleet-impact-post'>;
 export type FleetMapAnswer = JSON200<'fleet-map'>;
 export type FleetStatusAnswer = JSON200<'fleet-status'>;
+// the figures by key and scope (pkg/facts): data/facts.svelte.ts is their one reader
+export type FactsAnswer = JSON200<'get-facts'>;
+export type FactsQuery = NonNullable<operations['get-facts']['parameters']['query']>;
 export type FleetMapNodesPage = JSON200<'fleet-map-nodes'>;
 export type FleetMapFocusAnswer = JSON200<'fleet-map-focus'>;
 export type FeedAnswer = JSON200<'fleet-feed'>;
@@ -641,6 +644,7 @@ export const api = {
   fleetMapFocus: (params: FleetMapFocusQuery): Promise<FleetMapFocusAnswer> =>
     productGet(client.GET('/api/fleet/map/focus', { params: { query: params } })),
   fleetStatus: (): Promise<FleetStatusAnswer> => unwrap(client.GET('/api/fleet/status')),
+  facts: (params: FactsQuery): Promise<FactsAnswer> => unwrap(client.GET('/api/facts', { params: { query: params } })),
   /** Actual spend by one dimension, one figure per currency, as the cost sources read it. */
   fleetCost: (params: FleetCostQuery = {}): Promise<CostResult> =>
     unwrap<CostResult>(client.GET('/api/fleet/cost', { params: { query: params } })),

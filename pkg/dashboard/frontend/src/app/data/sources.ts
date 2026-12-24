@@ -62,11 +62,6 @@ export function k8sCard(f: ClusterFigs | null): { title: string; total: number; 
   return { title: `Kubernetes ${f.total === 1 ? 'cluster' : 'clusters'} · ${f.total}`, total: f.total, word: [`${f.joined} joined`, f.pending ? `${f.pending} pending approval` : '', f.found ? `${f.found} found, not connected` : ''].filter(Boolean).join(' · '), tone: f.pending ? 'warn' : f.joined ? 'ok' : 'unknown' };
 }
 
-// clusterServices: a cluster's services with an error and with a warning, and the first one at its worst
-export function clusterServices(services: readonly { name: string; state: string }[]): { err: number; warn: number; worst?: string } {
-  const err = services.filter((s) => s.state === 'err'), warn = services.filter((s) => s.state === 'warn');
-  return { err: err.length, warn: warn.length, worst: (err[0] ?? warn[0])?.name };
-}
 // a source's status as answering or not (a source page's pill and its Retry)
 export const sourceAnswers = (s?: { status?: string } | null) => s?.status === 'available';
 // what a source feeds, as a tone: some revisions read, or none (unknown, never a problem)

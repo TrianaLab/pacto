@@ -6237,6 +6237,7 @@ export interface components {
             window?: string;
         };
         "Facts.Scope": {
+            cluster?: string;
             domain?: string;
             env?: string;
             object?: string;
@@ -18814,12 +18815,14 @@ export interface operations {
             query?: {
                 /** @description Comma-separated fact keys; empty answers the fleet summary (facts.Summary) */
                 keys?: string;
-                /** @description A canonical owner key (team:<name>): the figures over that team's services */
+                /** @description Canonical owner keys (team:<name>), comma-separated: the figures over those teams' services */
                 team?: string;
                 /** @description A business domain: the figures over its services */
                 domain?: string;
                 /** @description An environment: the figures over what runs, or counts, in it */
                 env?: string;
+                /** @description A cluster's name: the figures over the services observed running on it */
+                cluster?: string;
                 /** @description The entity an object fact is about: a team's owner key, a domain, a cluster */
                 object?: string;
                 /** @description A metric's window (default 30d) */

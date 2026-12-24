@@ -7,7 +7,6 @@ export const FIGURE_DEBT_SHELL: Record<string, number> = {
   'kit/Tv.svelte': 1,
   'map/FleetTable.svelte': 1,
   'views/entity/OpsGroup.svelte': 1,
-  'views/entity/ViewOwner.svelte': 1,
   'views/home/DrillCause.svelte': 1,
   'views/home/OvFolds.svelte': 2,
   'views/home/RenderBelow.svelte': 2,

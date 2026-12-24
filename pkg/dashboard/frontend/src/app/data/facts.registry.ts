@@ -4,8 +4,13 @@
 //   - one server source (read): the one data/api read it is computed from, keyed per snapshot and memoized per revision
 //     (data/core.ts cached); its aggregate is computed server-side and paged at the 10k-service scale;
 //   - one definition (what: the filter, window and scope it counts), its unit, and its scope;
-//   - one selector shape: fact(key, rows, total) answers {key, rows, total, unit, scope}, so a heading and the list it
-//     opens are the same answer, and a drill's rows sum to its figure.
+//   - one reader: a SERVED fact (served: true) is computed by one Go function per key (pkg/facts) from the fleet snapshot and
+//     the run records, served at GET /api/facts and read by the CLI (`pacto fleet facts`) and MCP (pacto_fleet_facts) too;
+//     the client reads it with fact(key, scope) (data/fact.svelte.ts), which takes no rows and no total, so a heading and
+//     the list it opens are one answer and a team's figure is a subset of the fleet's (pkg/facts/factstest);
+//   - a HELD figure (held: true) counts a list one page holds and draws whole, which no server answers (the person's
+//     unsaved draft, a search box's matches, a plan just asked for): heldFigure(key, rows) on exactly one component
+//     (facts.held.test.ts), so no second surface can count it another way.
 // A surface shows a fact through <Num fact="key"> (data-fact=key) or figAttrs(key) (data-fig=key); the static detector
 // (facts.figures.test.ts) fails a figure drawn without a key, facts.property.test.ts holds every surface of one fact to one
 // number on the demo and the scale fixtures, and facts.arch.test.ts bans the raw counting primitives (countOf, countWhere,
@@ -22,7 +27,7 @@ import { SHELL_FACTS } from './shell/facts.ts';
 import { BUILDER_FACTS } from './builder/facts.ts';
 
 export type FactScope = 'person' | 'view' | 'fleet' | 'object';
-export type FactDef = { unit: string; many?: string; scope: FactScope; order?: number; what: string; read: string; parts?: readonly string[] };
+export type FactDef = { unit: string; many?: string; scope: FactScope; order?: number; what: string; read: string; parts?: readonly string[]; served?: true; held?: true };
 
 // The registry. read names the server operation (GET path) the fact is computed from; the same path serves the CLI and MCP
 // for the fleet facts. A fact with parts is their sum, computed by figSum only.
@@ -37,18 +42,18 @@ export const REGISTRY = {
   'todo.fix': { unit: 'problem', scope: 'view', order: 2, read: 'fleet/attention', what: 'problems to fix' },
   'todo.review': { unit: 'review', scope: 'view', order: 3, read: 'fleet/attention', what: 'drafts and sign-offs to review' },
   // a To do step's reach: the repositories a CI step goes in, in the page's scope (R9-01: never the whole fleet's)
-  'todo.repositories': { unit: 'repository', many: 'repositories', scope: 'view', read: 'fleet/entities?kinds=repository', what: 'repositories of the services in scope a To do step names' },
+  'todo.repositories': { served: true, unit: 'repository', many: 'repositories', scope: 'view', read: 'facts', what: 'repositories of the services in scope a To do step names' },
   // ── the fleet map's services (Home, the graph, a team, a domain, Group by) ──
-  'services': { unit: 'service', scope: 'view', order: 0, read: 'fleet/overview', what: 'services and the outside systems they call', parts: ['services.declared', 'services.inferred', 'services.external'] },
-  'services.declared': { unit: 'service', scope: 'view', order: 1, read: 'fleet/overview', what: 'services with a contract' },
-  'services.inferred': { unit: 'service', scope: 'view', order: 2, read: 'fleet/overview', what: 'services Pacto found running with no contract' },
-  'services.external': { unit: 'outside system', scope: 'view', order: 3, read: 'fleet/overview', what: 'outside systems the services call' },
+  'services': { served: true, unit: 'service', scope: 'view', order: 0, read: 'facts', what: 'services and the outside systems they call', parts: ['services.declared', 'services.inferred', 'services.external'] },
+  'services.declared': { served: true, unit: 'service', scope: 'view', order: 1, read: 'facts', what: 'services with a contract' },
+  'services.inferred': { served: true, unit: 'service', scope: 'view', order: 2, read: 'facts', what: 'services Pacto found running with no contract' },
+  'services.external': { served: true, unit: 'outside system', scope: 'view', order: 3, read: 'facts', what: 'outside systems the services call' },
   // a service counts once at its worst open finding (the map's node mark), so a header, a filter and a plate agree
-  'services.error': { unit: 'service', scope: 'view', read: 'fleet/overview', what: 'services whose worst open finding is an error' },
-  'services.warning': { unit: 'service', scope: 'view', read: 'fleet/overview', what: 'services whose worst open finding is a warning' },
+  'services.error': { served: true, unit: 'service', scope: 'view', read: 'facts', what: 'services whose worst open finding is an error' },
+  'services.warning': { served: true, unit: 'service', scope: 'view', read: 'facts', what: 'services whose worst open finding is a warning' },
   // Group by environment: services per environment, each service once per environment it runs in (never its targets)
-  'services.byEnv': { unit: 'service', scope: 'view', read: 'fleet/overview', what: 'services running in one environment' },
-  'findings.open': { unit: 'finding', scope: 'view', read: 'fleet/attention', what: 'open findings in scope, paged (first N of M, never a 500 cap)' },
+  'services.byEnv': { served: true, unit: 'service', scope: 'view', read: 'facts', what: 'services running in one environment' },
+  'findings.open': { served: true, unit: 'finding', scope: 'view', read: 'facts', what: 'open findings in scope, paged (first N of M, never a 500 cap)' },
   match: { unit: 'percent', scope: 'view', order: 1, read: 'fleet/overview', what: 'of what Pacto can observe matches its contract' },
   complete: { unit: 'percent', scope: 'view', order: 2, read: 'fleet/overview', what: 'of judged services fully described' },
   // ── the offering catalog ──
@@ -59,8 +64,8 @@ export const REGISTRY = {
   'offerings.pending': { unit: 'draft', scope: 'view', read: 'block/drafts', what: 'proposals waiting for review in one catalog section (offerings or golden paths), from the one drafts read' },
   'offering.adapters': { unit: 'adapter', scope: 'object', read: 'fleet/entities/offering', what: 'adapters that implement one offering\'s interface (its How it is built heading)' },
   // ── teams and domains ──
-  'team.services': { unit: 'service', scope: 'object', order: 0, read: 'fleet/team', what: 'services the team owns' },
-  'domain.services': { unit: 'service', scope: 'object', read: 'fleet/entities/domain', what: 'services the domain holds' },
+  'team.services': { served: true, unit: 'service', scope: 'object', order: 0, read: 'facts', what: 'services the team owns' },
+  'domain.services': { served: true, unit: 'service', scope: 'object', read: 'facts', what: 'services the domain holds' },
   // ── platform: ladders, Stages, environments (Build, the platform map, Delivery) ──
   ladders: { unit: 'ladder', scope: 'fleet', read: 'block/list', what: 'ladders the platform map publishes (Show all, Build and the ladder list alike)' },
   'delivery.stages': { unit: 'Stage', scope: 'view', read: 'delivery/environments', what: 'Stages delivering into one environment (the Delivery box and its panel alike)' },
@@ -74,39 +79,36 @@ export const REGISTRY = {
   'platform.environments': { unit: 'environment', scope: 'fleet', read: 'block/list', what: 'environments the platform map declares' },
   'platform.gates': { unit: 'gate', scope: 'fleet', read: 'block/list', what: 'gates the platform map\'s blocks declare' },
   // ── data sources and clusters ──
-  'clusters.fleet': { unit: 'cluster', scope: 'fleet', order: 0, read: 'sources', what: 'clusters Pacto reads (the Clusters tab and its card alike)' },
+  'clusters.fleet': { served: true, unit: 'cluster', scope: 'fleet', order: 0, read: 'facts', what: 'clusters Pacto reads (the Clusters tab and its card alike)' },
   'sources.fleet': { unit: 'data source', scope: 'fleet', order: 0, read: 'sources', what: 'data sources connected' },
   'clusters.search': { unit: 'cluster', scope: 'view', read: 'sources', what: 'clusters a Clusters search keeps, of clusters.fleet' },
   'sources.instances': { unit: 'data source', scope: 'object', read: 'sources', what: 'instances of one kind of data source' },
   producers: { unit: 'producer', scope: 'fleet', read: 'block/list', what: 'producers installed that you can see' },
   'touched.byRelation': { unit: 'object', scope: 'view', read: 'block/list', what: 'objects Pacto touches, per relation (managed, adopted, wrapped, observed)' },
   'cluster.workloads': { unit: 'workload', scope: 'object', read: 'fleet/entities/cluster', what: 'workloads found running on one cluster that no contract describes' },
-  repositories: { unit: 'repository', many: 'repositories', scope: 'fleet', read: 'fleet/entities?kinds=repository', what: 'repositories Pacto reads (the Repositories tab heading and its pager alike)' },
+  repositories: { served: true, unit: 'repository', many: 'repositories', scope: 'fleet', read: 'facts', what: 'repositories Pacto reads (the Repositories tab heading and its pager alike)' },
   'source.namespaces': { unit: 'namespace', scope: 'object', read: 'sources', what: 'namespaces one data source reads, those in your view listed' },
-  'cluster.services': { unit: 'service', scope: 'object', read: 'fleet/entities/cluster', what: 'services observed running on one cluster' },
+  'cluster.services': { served: true, unit: 'service', scope: 'object', read: 'facts', what: 'services observed running on one cluster' },
   // ── security ──
   'cve.consumers': { unit: 'consumer', scope: 'object', read: 'fleet/affected', what: 'services that consume an affected revision (every one drawn)' },
   'sbom.missing': { unit: 'service', scope: 'view', read: 'fleet/entities?kinds=service', what: 'services with no SBOM, whose exposure is unknown' },
-  // ── Touched and Externals lenses ──
-  'touched.observed': { unit: 'service', scope: 'object', read: 'fleet/entities/cluster', what: 'services observed running where an object lives' },
-  externals: { unit: 'outside system', scope: 'view', read: 'fleet/overview', what: 'outside systems the services in scope call (every one drawn)' },
   // ── the Audit log: one scope rule for the Audit page, a team, a domain and every Audit section ──
   'audit.events': { unit: 'event', scope: 'view', read: 'audit', what: 'events of the objects in scope (a team\'s services and their decisions), by digest' },
   'audit.registries': { unit: 'registry', many: 'registries', scope: 'fleet', read: 'audit', what: 'registries the Audit log reads' },
   'audit.chains': { unit: 'chain', scope: 'view', read: 'audit', what: 'artifact chains in the filtered events' },
   // ── metrics: one windowed, scoped fact per metric over joined promote, decision, approval, rollback, publish and backup
   // records (/api/stats); tile, chart end label, drill total and every kit/Metrics section read it ──
-  'metric.promotions': { unit: 'promotion', scope: 'view', read: 'stats', what: 'promotions in the window and scope' },
-  'metric.leadTime': { unit: 'hour', scope: 'view', read: 'stats', what: 'median lead time of the promotions in the window and scope (its denominator is metric.promotions)' },
-  'metric.changeFailures': { unit: 'failed change', scope: 'view', read: 'stats', what: 'changes that failed or rolled back, of the promotions' },
-  'metric.backups': { unit: 'backup', scope: 'view', read: 'stats', what: 'backup runs (scheduled and Back up now) in the window and scope, as the data box lists them' },
-  'metric.held': { unit: 'operation', scope: 'view', read: 'stats', what: 'operations that waited on a person' },
-  'metric.changes': { unit: 'change', scope: 'view', read: 'stats', what: 'contract changes checked in the window and scope' },
-  'metric.blocked': { unit: 'change', scope: 'view', read: 'stats', what: 'changes a gate blocked in the window and scope' },
+  'metric.promotions': { served: true, unit: 'promotion', scope: 'view', read: 'facts', what: 'promotions in the window and scope' },
+  'metric.leadTime': { served: true, unit: 'hour', scope: 'view', read: 'facts', what: 'median lead time of the promotions in the window and scope (its denominator is metric.promotions)' },
+  'metric.changeFailures': { served: true, unit: 'failed change', scope: 'view', read: 'facts', what: 'changes that failed or rolled back, of the promotions' },
+  'metric.backups': { served: true, unit: 'backup', scope: 'view', read: 'facts', what: 'backup runs (scheduled and Back up now) in the window and scope, as the data box lists them' },
+  'metric.held': { served: true, unit: 'operation', scope: 'view', read: 'facts', what: 'operations that waited on a person' },
+  'metric.changes': { served: true, unit: 'change', scope: 'view', read: 'facts', what: 'contract changes checked in the window and scope' },
+  'metric.blocked': { served: true, unit: 'change', scope: 'view', read: 'facts', what: 'changes a gate blocked in the window and scope' },
   'metric.records': { unit: 'record', scope: 'view', read: 'stats/records', what: 'run records behind one metric (its drill)' },
   'cost.total': { unit: 'amount', scope: 'view', read: 'fleet/cost', what: 'spend in the window, per currency' },
   // ── the CLI and MCP fleet summary (pacto fleet, pacto_fleet_status) ──
-  'fleet.status': { unit: 'service', scope: 'fleet', read: 'fleet/status', what: 'the fleet summary counts the CLI, MCP and Home read from fleet.Query.Status' },
+  'fleet.status': { served: true, unit: 'service', scope: 'fleet', read: 'facts', what: 'the fleet summary counts the CLI, MCP and Home read from fleet.Query.Status' },
   ...SHELL_FACTS,
   // ── the builder's, Build's and the pending drafts strip's (lane builder, data/builder/facts.ts) ──
   ...BUILDER_FACTS,
@@ -114,41 +116,18 @@ export const REGISTRY = {
 export type FactKey = keyof typeof REGISTRY;
 export const factDef = (k: FactKey): FactDef => REGISTRY[k] as FactDef;
 
-// ADOPT: registry facts whose surfaces still count on their own, each with the lane that moves the surface onto the fact
-// (data-fact or data-fig). facts.property.test.ts fails a key that is neither drawn nor listed here, and a listed key
-// that is drawn now: the list only shrinks.
-export const ADOPT: Partial<Record<FactKey, string>> = {
-  'todo.repositories': 'shell: views/home To do step',
-  'services.warning': 'shell: views/home and views/entity team header, Problems filter, plate',
-  'services.byEnv': 'shell: views/home Group by environment',
-  'findings.open': 'shell: views/home Problems',
-  ladders: 'builder: ServiceBuilder and BuildPath ladder counts; shell: SvcLadder',
-  'delivery.stages': 'ax: views/delivery prod box and panel',
-  'platform.environments': 'builder: Build',
-  'platform.gates': 'builder: Build',
-  'cve.consumers': 'builder: views/arrives/ViewVuln',
-  'sbom.missing': 'builder: views/arrives/ViewVuln',
-  'touched.observed': 'sources: views/ops/TouchedLens (server field pending)',
-  externals: 'shell: views/home Externals lens',
-  'cost.total': 'sources: views/ops/CostLens',
-  'fleet.status': 'CLI and MCP lane: internal/cli fleet and internal/mcp pacto_fleet_status',
-  'audit.chains': 'sources: views/ops/AudChain',
-};
-
 // metricFact: the registry key of a metric (/api/stats metric name), so every tile, chart and drill of it carries one key
 export const metricFact = (m: string): FactKey | undefined => (`metric.${m}` in REGISTRY ? (`metric.${m}` as FactKey) : undefined);
 
-// ── the one selector shape ──
-export type Figure<T> = { key?: FactKey; rows: T[]; total: number; unit: string; scope: string };
-// fact: the rows a surface draws with their total (the server's when the rows are one page of more), under a key
-export function fact<T>(key: FactKey, rows: readonly T[] | null | undefined, total?: number | null): Figure<T> {
-  const r = [...(rows ?? [])], d = factDef(key);
-  return { key, rows: r, total: Math.max(total ?? 0, r.length), unit: d.unit, scope: d.scope };
-}
-// factSaid: a fact's figure in words, by its registered unit ("3 services")
-export const factSaid = (f: Pick<Figure<unknown>, 'total'> & { key?: FactKey; unit: string }): string => plural(f.total, f.unit, f.key ? factDef(f.key).many : undefined);
-// factMore: the rows a folded list keeps under Show more
-export const factMore = (f: Pick<Figure<unknown>, 'total'>, shown: number): number => Math.max(0, f.total - shown);
+// ── the one reader ── fact(key, scope) for a served key (data/fact.svelte.ts); heldFigure for a held key
+export { fact, factSaid, factN, factMore, type Fact, type FactScope as FactAt } from './fact.svelte.ts';
+export type ServedKey = { [K in FactKey]: (typeof REGISTRY)[K] extends { served: true } ? K : never }[FactKey];
+export type HeldKey = { [K in FactKey]: (typeof REGISTRY)[K] extends { held: true } ? K : never }[FactKey];
+// heldFigure: the figure of a list one page holds and draws whole (a held key: the person's draft, a search's matches, a
+// plan just asked for), under its key and unit; no server answers it, and only one component draws it (facts.held.test.ts)
+export const heldFigure = <T>(key: HeldKey, rows: readonly T[]): { key: HeldKey; total: number; unit: string; known: true } => ({ key, total: rows.length, unit: factDef(key).unit, known: true });
+// heldSaid: a held figure in words, by its registered unit
+export const heldSaid = (f: { key: HeldKey; total: number }): string => plural(f.total, factDef(f.key).unit, factDef(f.key).many);
 // figSum: a registered sum from its parts' values: the only way a sum fact is computed (unknown when a part is)
 export function figSum(k: FactKey, v: Partial<Record<FactKey, number | null>>): number | null {
   const parts = factDef(k).parts as readonly FactKey[] | undefined;

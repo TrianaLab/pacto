@@ -1,5 +1,6 @@
 <script lang="ts">
   import { listSaid, fact, factSaid } from '../data/facts.registry.ts';
+  import { homeScope } from '../data/shell/home.ts';
   // The fleet view (#600 M15t): Home and the full-screen map draw the whole fleet as the 2D map (the server's layout:
   // bounds and group positions from fleet-map, node pages from fleet-map-nodes, drawn by lib/fleetMap render on a
   // canvas with zoom, pan, the level ladder and the minimap). The isometric 3D view is the detail level of ONE service:
@@ -53,6 +54,8 @@
   const lens = $derived((['expected', 'observed'].find((v) => v === (p.get('layer') || p.get('show'))) ?? 'both') as 'both' | 'expected' | 'observed');
   const only = $derived(p.get('only') === '1');
   const sec = $derived(p.get('lens') === 'security');
+  // the security lens's figure: the served fact of the address's scope, never the drawn set's size
+  const carriersF = $derived(sec ? fact('security.carriers', homeScope(), 0) : null);
   const inf = $derived(p.get('inf') !== '0');
   // a team or domain picked in the find box (?domain=<name>, ?team=<name>) zooms the map into its group
   const pick = $derived(group === 'env' ? '' : p.get(group) ?? '');
@@ -410,7 +413,7 @@
   <div class="graph" data-tour="fleet-map" hidden={tableV}>
     {#if !svc}
       <!-- svelte-ignore a11y_no_interactive_element_to_noninteractive_role -->
-      <canvas id="cv" tabindex={S ? -1 : 0} role="img" aria-roledescription="dependency map" aria-hidden={S ? 'true' : undefined} data-sec={sec ? (carrierSet ? carrierSet.size : 'unknown') : undefined} aria-label="Fleet map grouped by {groupBy}.{sec ? (carrierSet ? ` Security lens: the ${factSaid(fact('security.carriers', [...carrierSet]))} that carry an open advisory are drawn red.` : ' Security lens: no vulnerability evidence is read, so every service is Unknown.') : ''} The list beside the map holds the problems it draws. Select a service to see what is around it in 3D. Plus and minus zoom, arrow keys pan, 0 fits the fleet." bind:this={cv} onpointerdown={down} onpointermove={move} onpointerup={upPtr} onpointerleave={() => { tip = null; if (hoverGroup) { hoverGroup = null; request(); } }} onwheel={wheel} onkeydown={key}></canvas>
+      <canvas id="cv" tabindex={S ? -1 : 0} role="img" aria-roledescription="dependency map" aria-hidden={S ? 'true' : undefined} data-sec={sec ? (carrierSet && carriersF?.known ? carriersF.total : 'unknown') : undefined} data-fact="security.carriers" aria-label="Fleet map grouped by {groupBy}.{sec ? (carrierSet ? ` Security lens: the ${factSaid(carriersF)} that carry an open advisory are drawn red.` : ' Security lens: no vulnerability evidence is read, so every service is Unknown.') : ''} The list beside the map holds the problems it draws. Select a service to see what is around it in 3D. Plus and minus zoom, arrow keys pan, 0 fits the fleet." bind:this={cv} onpointerdown={down} onpointermove={move} onpointerup={upPtr} onpointerleave={() => { tip = null; if (hoverGroup) { hoverGroup = null; request(); } }} onwheel={wheel} onkeydown={key}></canvas>
       {#if !S}
         <div class="hud">
           <nav class="crumbs" id="crumbs" aria-label="Where you are">{#if crumbs.length || away || pick}<button type="button" onclick={() => { if (pick) go({ [group]: '' }); fit(true); }}>{rootLabel}</button>{#each crumbs as c (c)}<span class="sep" aria-hidden="true">›</span><bdi aria-current="location">{c}</bdi>{/each}{:else}<bdi>{rootLabel}</bdi>{/if}</nav>
