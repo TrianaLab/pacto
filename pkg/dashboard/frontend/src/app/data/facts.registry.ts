@@ -33,7 +33,7 @@ export const REGISTRY = {
   'todo.fix': { unit: 'problem', scope: 'view', order: 2, read: 'fleet/attention', what: 'problems to fix' },
   'todo.review': { unit: 'review', scope: 'view', order: 3, read: 'fleet/attention', what: 'drafts and sign-offs to review' },
   // a To do step's reach: the repositories a CI step goes in, in the page's scope (R9-01: never the whole fleet's)
-  'todo.repositories': { unit: 'repository', many: 'repositories', scope: 'view', read: 'repositories', what: 'repositories of the services in scope a To do step names' },
+  'todo.repositories': { unit: 'repository', many: 'repositories', scope: 'view', read: 'fleet/entities?kinds=repository', what: 'repositories of the services in scope a To do step names' },
   // ── the fleet map's services (Home, the graph, a team, a domain, Group by) ──
   'services': { unit: 'service', scope: 'view', order: 0, read: 'fleet/overview', what: 'services and the outside systems they call', parts: ['services.declared', 'services.inferred', 'services.external'] },
   'services.declared': { unit: 'service', scope: 'view', order: 1, read: 'fleet/overview', what: 'services with a contract' },
@@ -52,7 +52,7 @@ export const REGISTRY = {
   'offerings.requestable': { unit: 'offering', scope: 'person', order: 1, read: 'fleet/entities/offering', what: 'offerings you can add to your services' },
   'offerings.unavailable': { unit: 'offering', scope: 'person', order: 2, read: 'fleet/entities/offering', what: 'declared offerings you cannot add' },
   'offerings.found': { unit: 'offering', scope: 'person', order: 3, read: 'fleet/entities/offering', what: 'offerings Pacto found running with no declaration' },
-  'offerings.pending': { unit: 'draft', scope: 'view', read: 'drafts', what: 'proposals waiting for review in one catalog section (offerings or golden paths), from the one drafts read' },
+  'offerings.pending': { unit: 'draft', scope: 'view', read: 'block/drafts', what: 'proposals waiting for review in one catalog section (offerings or golden paths), from the one drafts read' },
   // ── teams and domains ──
   'team.services': { unit: 'service', scope: 'object', order: 0, read: 'fleet/team', what: 'services the team owns' },
   'domain.services': { unit: 'service', scope: 'object', read: 'fleet/entities/domain', what: 'services the domain holds' },
@@ -69,12 +69,12 @@ export const REGISTRY = {
   producers: { unit: 'producer', scope: 'fleet', read: 'block/list', what: 'producers installed that you can see' },
   'touched.byRelation': { unit: 'object', scope: 'view', read: 'block/list', what: 'objects Pacto touches, per relation (managed, adopted, wrapped, observed)' },
   'cluster.workloads': { unit: 'workload', scope: 'object', read: 'fleet/entities/cluster', what: 'workloads found running on one cluster that no contract describes' },
-  repositories: { unit: 'repository', many: 'repositories', scope: 'fleet', read: 'repositories', what: 'repositories Pacto reads (the Repositories tab heading and its pager alike)' },
+  repositories: { unit: 'repository', many: 'repositories', scope: 'fleet', read: 'fleet/entities?kinds=repository', what: 'repositories Pacto reads (the Repositories tab heading and its pager alike)' },
   'source.namespaces': { unit: 'namespace', scope: 'object', read: 'sources', what: 'namespaces one data source reads, those in your view listed' },
   'cluster.services': { unit: 'service', scope: 'object', read: 'fleet/entities/cluster', what: 'services observed running on one cluster' },
   // ── security ──
   'cve.consumers': { unit: 'consumer', scope: 'object', read: 'fleet/affected', what: 'services that consume an affected revision (every one drawn)' },
-  'sbom.missing': { unit: 'service', scope: 'view', read: 'vulnerabilities', what: 'services with no SBOM, whose exposure is unknown' },
+  'sbom.missing': { unit: 'service', scope: 'view', read: 'fleet/entities?kinds=service', what: 'services with no SBOM, whose exposure is unknown' },
   // ── Touched and Externals lenses ──
   'touched.observed': { unit: 'service', scope: 'object', read: 'fleet/entities/cluster', what: 'services observed running where an object lives' },
   externals: { unit: 'outside system', scope: 'view', read: 'fleet/overview', what: 'outside systems the services in scope call (every one drawn)' },
@@ -92,7 +92,7 @@ export const REGISTRY = {
   'metric.changes': { unit: 'change', scope: 'view', read: 'stats', what: 'contract changes checked in the window and scope' },
   'metric.blocked': { unit: 'change', scope: 'view', read: 'stats', what: 'changes a gate blocked in the window and scope' },
   'metric.records': { unit: 'record', scope: 'view', read: 'stats/records', what: 'run records behind one metric (its drill)' },
-  'cost.total': { unit: 'amount', scope: 'view', read: 'cost', what: 'spend in the window, per currency' },
+  'cost.total': { unit: 'amount', scope: 'view', read: 'fleet/cost', what: 'spend in the window, per currency' },
   // ── the CLI and MCP fleet summary (pacto fleet, pacto_fleet_status) ──
   'fleet.status': { unit: 'service', scope: 'fleet', read: 'fleet/status', what: 'the fleet summary counts the CLI, MCP and Home read from fleet.Query.Status' },
 } as const satisfies Record<string, FactDef>;
