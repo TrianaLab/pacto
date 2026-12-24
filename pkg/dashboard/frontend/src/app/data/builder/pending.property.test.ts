@@ -122,3 +122,16 @@ describe('R9-25: wizard labels read the kind they build (RC67)', () => {
     expect(cfFoundWhere('offer')).toMatch(/cluster/);
   });
 });
+
+describe('R9-09: a proposal leaves every list once its object publishes or it is withdrawn (RC03)', () => {
+  it('an accepted offering drafted, then published by the one write path, is no longer pending anywhere', async () => {
+    vi.spyOn(api, 'blockDrafts').mockResolvedValue({ drafts: [], hidden: 0, asOf: '' } as never);
+    const acc = vi.spyOn(api, 'fleetDeclareAccept').mockResolvedValue({ draft: true, tag: 'draft-1', published: 'reg/rds-postgres@sha256:1' } as never);
+    await write('fleetDeclareAccept', { serviceKey: 'service:rds-postgres', name: 'rds-postgres', offeringAcceptance: {}, intentDigest: 'd', mode: 'draft' } as never);
+    expect(pendingAt(await readDrafts(), { kind: 'offering', name: 'rds-postgres' })?.total).toBe(1);
+    // withdrawn (or signed): nothing waits, and the read shows it
+    acc.mockResolvedValue({} as never);
+    await write('fleetDeclareAccept', { serviceKey: 'service:rds-postgres', name: 'rds-postgres', offeringAcceptance: {}, intentDigest: 'd', mode: 'withdraw' } as never);
+    expect(pendingAt(await readDrafts(), { kind: 'offering', name: 'rds-postgres' })?.total).toBe(0);
+  });
+});

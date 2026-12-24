@@ -320,6 +320,9 @@ export async function write<K extends WriteOp>(op: K, ...raw: Args<K>): Promise<
   let pending: Pending | null = null;
   if (waits || !visible) { pending = { id, op, kind: obj.kind, name: obj.name, keys: obj.keys, at: Date.now(), state: waits?.running ? 'running' : waits ? 'waits' : 'not visible yet', who: waits?.who ?? '', sig, ...(verb ? { verb } : {}), ...(waits?.draft ? { draft: waits.draft } : {}), ...(waits?.oper ? { oper: waits.oper } : {}), ...((waits?.ref ?? (result as { ref?: string } | null)?.ref) ? { ref: waits?.ref ?? (result as { ref: string }).ref } : {}) }; put(pending); }
   else drop(id);
+  // R9-09 (RC03): a write of an object that shows and leaves nothing waiting (it published, or withdrew what waited)
+  // resolves every proposal of that object filed in another store, so a withdrawn or accepted one leaves every list
+  if (!waits && visible) save(list.filter((p) => !(p.id !== id && p.state === 'waits' && !p.draft && !p.oper && p.kind === obj.kind && p.name === obj.name)));
   forget();
   for (const f of ears) { try { f(op, obj, result); } catch { /* one listener never stops another */ } }
   if (typeof window !== 'undefined') window.dispatchEvent(new Event('pacto:refresh'));
