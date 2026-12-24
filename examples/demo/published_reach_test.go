@@ -401,6 +401,22 @@ func TestDemoPublishWaitsForAPersonWhereAsked(t *testing.T) {
 	if got := runs(t, d, story.Prod, svc); got != v {
 		t.Errorf("prod runs %s after the approval, want %s", got, v)
 	}
+	// R11-04 (RC06): one status record per version and environment, advanced by the publish, alice's approval and the
+	// provider's report, and the service page's targets read what runs from it
+	f := w.fold
+	if r, ok := f.status.of(svc, v, ""); !ok || r.Phase != statusPublished {
+		t.Errorf("the publish record of %s is %+v", v, r)
+	}
+	if r, ok := f.status.of(svc, v, story.Test); !ok || r.Phase != statusRunning || slices.ContainsFunc(r.Events, func(e statusEvent) bool { return e.Phase == statusApproved }) {
+		t.Errorf("test, which takes it on its own, holds %+v: want running with no approval", r)
+	}
+	r, ok := f.status.of(svc, v, story.Prod)
+	if !ok || r.Phase != statusRunning || len(r.Events) != 2 || r.Events[0].Phase != statusApproved || r.Events[0].By != "alice@example.com" || r.Events[1].By != "provider" {
+		t.Errorf("prod holds %+v: want alice's approval, then the provider's report", r)
+	}
+	if got := f.status.running()[story.Prod+"/"+svc]; got != r.Ref || got == "" {
+		t.Errorf("prod's targets run %q, its record %q", got, r.Ref)
+	}
 }
 
 // TestDemoApprovalSurvivesTheReplay (cold test 3 B2 follow-up): boot.js

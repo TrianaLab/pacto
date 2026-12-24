@@ -128,6 +128,9 @@ type demoDelivery struct {
 	// onDelivered is told, under the lock, that the Stage of service in env
 	// now runs the published revision ref names; nil tells nobody.
 	onDelivered func(env, service, ref string)
+	// onApproved is told, under the lock, that a person approved the promote
+	// of service's version into env (the status record's approval report)
+	onApproved func(env, service, version, by string)
 	// invalid are the errors the fleet's validator recorded on the revision
 	// a contract ref names, the ones its status shows (cold test 11 B2): the
 	// Pacto evaluation the contract gate reads then says Invalid, so the gate
@@ -1779,12 +1782,26 @@ func (d *demoDelivery) decide(o *delivery.OperationObject, c delivery.Caller, de
 	case o.Spec.Type == delivery.TypeAdopt:
 		d.switchSource(o)
 	case d.delivers[o.Metadata.UID] != nil:
+		d.approvedPromote(o, c.User)
 		d.delivers[o.Metadata.UID]()
 	default:
 		o.Status.Question = ""
 		d.start(o)
 	}
 	return approval
+}
+
+// approvedPromote reports a person's approval of the promote o to the status
+// record (onApproved): the version it moves to, in its Stage's environment.
+// The caller holds the lock.
+func (d *demoDelivery) approvedPromote(o *delivery.OperationObject, by string) {
+	st := d.stage(o.Metadata.Namespace, o.Spec.Stage)
+	if d.onApproved == nil || st == nil || o.Spec.Type != delivery.TypePromote {
+		return
+	}
+	if r := d.Describe(context.Background(), st, o.Spec.Params.To); r.Bundle != nil && r.Bundle.Contract != nil {
+		d.onApproved(st.Metadata.Namespace, st.Spec.Service.Name, r.Bundle.Contract.Service.Version, by)
+	}
 }
 
 func (d *demoDelivery) Cancel(_ context.Context, ns, name string) error {
