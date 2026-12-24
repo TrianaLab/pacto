@@ -8,6 +8,7 @@ import type { ActionPlan } from './prompts.ts';
 import { holding, cancelHold, HOLD_CANCELLED } from '../../lib/transport.ts';
 import { accessOf, actorOf, session, PLATFORM, type Access } from '../../lib/session.svelte.ts';
 import { scope } from './scopeState.svelte.ts';
+import { OP_VERB, actOf } from '../data/flows/ops.ts';
 import type { Session, DeliveryCaller } from '../../lib/api.ts';
 
 // said: what the action became when that differs from the plan's done (a publish that waits for a second signature)
@@ -129,7 +130,7 @@ export const canEdit = (owner: string, what = 'it'): boolean => may({ owner, ver
 // wantOf: the action a confirm dialog's id names (approve:<ns>/<name> decides, draft-publish:<id> publishes, op:<verb>:<svc>
 // operates), on the owner its plan names
 export function wantOf(id: string, plan: { owner?: string }): Want {
-  const verb: Verb = /^(approve|reject|hold|accept|withdraw|undo|ladder):/.test(id) && !id.startsWith('accept:range:') ? 'decide' : /^(op|raise|discard):/.test(id) ? 'operate' : 'publish';
+  const verb: Verb = actOf(id)?.verb ?? 'publish';
   return plan.owner ? { owner: plan.owner, verb } : 'local';
 }
 
@@ -138,16 +139,8 @@ export function wantOf(id: string, plan: { owner?: string }): Want {
 // acting.canact.test.ts fails an operation of either registry missing here, so a new one cannot skip the check. Every
 // surface that offers an operation (a banner link, a ?op= route, a header button, the dialog, its toast and done words)
 // reads canAct before the flow opens: a denied person gets no enabled control and nothing is sent.
-export const OP_VERB: Record<string, Verb> = {
-  // write operations
-  blockPublish: 'publish', blockPublishSet: 'publish', blockPreview: 'create', blockPreviewDiscard: 'remove', blockPreviewExtend: 'edit',
-  blockDraftPublish: 'publish', blockDraftAsk: 'edit', blockDraftWithdraw: 'remove', fleetAcceptExecute: 'publish', fleetDeclareAccept: 'declare',
-  fleetCreateServiceAccept: 'create', deliveryPropose: 'operate', deliveryDecide: 'decide', deliveryCancel: 'decide', deliveryLadderConfirm: 'decide',
-  fleetClusterApprove: 'decide',
-  // Stage operations: a restore or a backup of another team's data box is asked of its owners (request)
-  promote: 'operate', restart: 'operate', 'scale-override': 'operate', 'rotate-secret': 'operate', pause: 'operate', resume: 'operate',
-  rollback: 'operate', restore: 'request', backup: 'request', 'break-glass': 'operate',
-};
+// R9 M-F2: the verbs live in the one operation registry (data/flows/ops.ts OPS), which every surface reads
+export { OP_VERB };
 // owner '' (Pacto reads no owner) leaves it to the server, as may() does; reading: the owner is not read yet, so nothing is
 // offered until it is (decided before the flow opens, never after the dialog)
 export function canAct(owner: string, op: string, what = 'it', o: { reading?: boolean } = {}): May {
