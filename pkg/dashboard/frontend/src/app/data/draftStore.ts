@@ -16,7 +16,9 @@ export type Target = { kind: string; name: string };
 // fleet: the fleet the draft was made in (fleetId); a draft of another fleet is never read, so never replayed onto it
 // source (R9-10, RC46): what the draft builds from (a create flow's pick, run:postgresql); a save from another source is a
 // new draft, never the old one's base, ask or proposal
-export type DraftRec<T> = { kind: string; name: string; target: Target; rev: string; base: T | null; value: T; asked: T | null; stale?: boolean; at: number; proposal?: string; proposedAt?: number; fleet?: string; source?: string };
+// createdAt (R10-34, RC34): when the draft was started, set by its first edit and never rewritten by a later one, a rebase
+// or a re-save; every "Started" and "Kept since" reads it (startedAt), while at is the newest edit
+export type DraftRec<T> = { kind: string; name: string; target: Target; rev: string; base: T | null; value: T; asked: T | null; stale?: boolean; at: number; createdAt?: number; proposal?: string; proposedAt?: number; fleet?: string; source?: string };
 const PFX = 'pacto.draft:';
 // R8-06 (RC46): the fleet this page reads, from the boot switches that change which fleet the dashboard opens (the browser
 // demo's scale, cluster, org, fixture, state and story; live=0 only pauses the same fleet). The default fleet is ''. Every
@@ -61,8 +63,8 @@ export function save<T>(kind: string, name: string, edit: T, base: { rev: string
   // R7-09 (RC46): a page still holding what was just sent (a wizard's state, a builder's canvas) saving it again does not
   // bring it back: the proposal holds it, so no bar or wizard offers to send it a second time. An edit after it is new.
   const s = sentOf(target);
-  if (!was && s && s.kind === kind && s.name === name && s.hash === revOf(value)) return { kind, name, target, rev: base.rev, base: null, value, asked: value, at: Date.now(), proposal: s.proposal, proposedAt: s.at };
-  const r: DraftRec<T> = { kind, name, target, rev: was?.rev ?? base.rev, base: was ? was.base : plain(base.value) ?? null, value, asked: was?.asked ?? null, at: Date.now(), ...linkOf(was), ...(source !== undefined ? { source } : stored?.source !== undefined ? { source: stored.source } : {}) };
+  if (!was && s && s.kind === kind && s.name === name && s.hash === revOf(value)) return { kind, name, target, rev: base.rev, base: null, value, asked: value, at: Date.now(), createdAt: s.at, proposal: s.proposal, proposedAt: s.at };
+  const r: DraftRec<T> = { kind, name, target, rev: was?.rev ?? base.rev, base: was ? was.base : plain(base.value) ?? null, value, asked: was?.asked ?? null, at: Date.now(), createdAt: was?.createdAt ?? was?.at ?? Date.now(), ...linkOf(was), ...(source !== undefined ? { source } : stored?.source !== undefined ? { source: stored.source } : {}) };
   put(r, kind, name);
   return r;
 }
@@ -75,7 +77,7 @@ export function open<T>(kind: string, name: string, now: { rev: string; value: T
   if (!r.rev || r.rev === now.rev) { if (!r.rev) put({ ...r, rev: now.rev, base: r.base ?? now.value }, kind, name); return { value: r.value, state: 'draft' }; }
   const next = rebase && r.base != null ? rebase(r.base, r.value, now.value) : null;
   if (next == null) { put({ ...r, stale: true }, kind, name); return { value: r.value, state: 'refused' }; }
-  put({ ...r, rev: now.rev, base: now.value, value: next, asked: null, stale: false, at: Date.now() }, kind, name);
+  put({ ...r, rev: now.rev, base: now.value, value: next, asked: null, stale: false, at: Date.now(), createdAt: r.createdAt ?? r.at }, kind, name);
   return { value: next, state: 'rebased' };
 }
 // asked: an ask holds the draft as it is now; it stays the draft the next edit and ask build on, with nothing unsaved
@@ -188,3 +190,6 @@ export function replace<T>(kind: string, name: string, r: { rev: string; value: 
 }
 // revOf: a short, stable name for a published value a draft is made on (the platform map has no revision of its own)
 export function revOf(v: unknown): string { let h = 5381; const s = JSON.stringify(v) ?? ''; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
+
+// startedAt: the one time a draft was started (R10-34): createdAt, or at for a draft stored before createdAt existed
+export const startedAt = (r: { at: number; createdAt?: number }): number => r.createdAt ?? r.at;

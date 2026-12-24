@@ -164,7 +164,7 @@ describe('facts: a pending operation is part of its object (RC51)', () => {
 // number on the demo and the scale fixtures in the browser.
 import { REGISTRY, ADOPT, fact, factSaid, factMore, figSum, type FactKey } from './facts.registry.ts';
 import { clusterFigs, clustersSaid, k8sCard, clusterSearch } from './sources.ts';
-import { FIGS } from './ax/metrics.ts';
+import { FIGS } from './metrics.ts';
 describe('facts: one registry fact per figure (R10 S0)', () => {
   const KEYS = Object.keys(REGISTRY) as FactKey[];
   const SIZES = [['demo', 31], ['scale', 10_000]] as const;

@@ -46,7 +46,7 @@ export async function readRuns(o: { window: Window; metric: Metric; week?: numbe
   return cached(`runs:${JSON.stringify(query)}`, () => api.statsRecords(query));
 }
 
-// An object's own figures (kit/Metrics.svelte) read data/ax/metrics.ts (R6-06).
+// An object's own figures (kit/Metrics.svelte) read data/metrics.ts (R6-06).
 
 // The Audit log page for the address's filters: the server filters, counts the facets and the per-day buckets, and pages
 // with a cursor. A filter the address names (reg, type, act, actor, obj, sig) maps onto the API's parameter.

@@ -24,6 +24,7 @@ import { opAsk } from '../kit/human.ts';
 import { possessive } from '../kit/words.ts';
 import { viewOnly } from '../../lib/session.svelte.ts';
 import { scope, ownerKey } from '../kit/scope.ts';
+import { teamSaid } from './api/identity.ts';
 
 type AttRaw = NonNullable<ProductAttentionList['items']>[number];
 type Held = NonNullable<DeliveryInbox['held']>[number];
@@ -441,4 +442,4 @@ export async function refreshAttention() {
     sk(sq) === sk(osq) ? (att.own = null) : readInput(osq, olabel).then((i) => { att.own = i; }, () => {})]);
 }
 // the scope's words next to every number
-export const teamLabel = (teams: string[]) => (teams.length === 1 ? `the ${teams[0]} team` : teams.length ? `${teams.length} teams` : 'all teams');
+export const teamLabel = (teams: string[]) => (teams.length === 1 ? teamSaid(teams[0]) : teams.length ? `${teams.length} teams` : 'all teams');

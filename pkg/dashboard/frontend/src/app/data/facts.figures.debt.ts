@@ -1,37 +1,13 @@
-// The keyless figure surfaces per component when R10 S0 (d) landed (facts.figures.test.ts): each owning lane moves its
-// surfaces onto <Num fact> or figAttrs and lowers its entry. The list only shrinks.
-export const FIGURE_DEBT: Record<string, number> = {
-  'kit/DelMenu.svelte': 1,
-  'kit/PendingDrafts.svelte': 1,
-  'kit/TodoRail.svelte': 1,
-  'views/arrives/BuildAdvanced.svelte': 1,
-  'views/arrives/BuildCatalog.svelte': 2,
-  'views/arrives/BuildPath.svelte': 1,
-  'views/arrives/Bundled.svelte': 1,
-  'views/arrives/CfOther.svelte': 1,
-  'views/arrives/CfView.svelte': 1,
-  'views/arrives/ExceptionForm.svelte': 1,
-  'views/arrives/ImplEdit.svelte': 1,
-  'views/arrives/ServiceBuilder.svelte': 3,
-  'views/arrives/VexForm.svelte': 1,
-  'views/arrives/ViewRegistry.svelte': 2,
-  'views/arrives/ViewSettings.svelte': 4,
-  'views/delivery/DlvNow.svelte': 1,
-  'views/delivery/DlvPublished.svelte': 1,
-  'views/delivery/EnvPanel.svelte': 2,
-  'views/delivery/LgNode.svelte': 1,
-  'views/delivery/LmMap.svelte': 1,
-  'views/delivery/LmNode.svelte': 1,
-  'views/delivery/LmSide.svelte': 1,
-  'views/entity/DataStores.svelte': 1,
-  'views/entity/OwnerEdit.svelte': 1,
-  'views/entity/SecSection.svelte': 2,
-  'views/entity/SvcLadder.svelte': 1,
-  'views/entity/ViewContract.svelte': 1,
-  'views/entity/ViewOwner.svelte': 2,
-  'views/entity/ViewService.svelte': 2,
-  'views/home/MapList.svelte': 2,
-  'views/home/SecLens.svelte': 2,
-  'views/offerings/Impl.svelte': 1,
-  'views/offerings/ViewOfferings.svelte': 2,
-};
+// The keyless figure surfaces per component (R10 S0 d, split per lane in the round 11 S0): each lane edits only its own
+// facts.figures.debt.<lane>.ts, so no two lanes touch one file. This joins them for facts.figures.test.ts, which checks
+// every entry sits in its owner lane's file (laneOf) and each lane's sum never grows past facts.figures.debt.count (lowered
+// only by lane sources when a round integrates, target 0).
+import type { Lane } from '../facts.allow.ts';
+import { FIGURE_DEBT_SOURCES } from './facts.figures.debt.sources.ts';
+import { FIGURE_DEBT_SHELL } from './facts.figures.debt.shell.ts';
+import { FIGURE_DEBT_BUILDER } from './facts.figures.debt.builder.ts';
+import { FIGURE_DEBT_FLOWS } from './facts.figures.debt.flows.ts';
+import { FIGURE_DEBT_AX } from './facts.figures.debt.ax.ts';
+
+export const FIGURE_DEBT_BY_LANE: Record<Lane, Record<string, number>> = { sources: FIGURE_DEBT_SOURCES, shell: FIGURE_DEBT_SHELL, builder: FIGURE_DEBT_BUILDER, flows: FIGURE_DEBT_FLOWS, ax: FIGURE_DEBT_AX };
+export const FIGURE_DEBT: Record<string, number> = Object.assign({}, ...Object.values(FIGURE_DEBT_BY_LANE));

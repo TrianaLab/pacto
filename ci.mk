@@ -923,9 +923,13 @@ NPM_CI = npm ci --ignore-scripts --prefer-offline --fetch-retries=5 --fetch-retr
 # runs them all.
 VITEST_RUN = $(if $(VITEST_RELATED),$(if $(filter none,$(VITEST_RELATED)),echo "no frontend source changed: unit tests skipped",npx vitest related --run --passWithNoTests $(VITEST_RELATED)),npm test)
 
+# The facts ratchets (the allowlist count and every lane's figure debt) read the sources from disk, so `vitest related`
+# never selects them for a view change: they run on every ci-ui, whatever VITEST_RELATED holds.
+FACTS_RATCHETS = src/app/facts.arch.test.ts src/app/data/facts.figures.test.ts
+
 ci-ui:
 	@echo "==> Running frontend lint & tests..."
-	cd pkg/dashboard/frontend && $(NPM_CI) && npm run lint && $(VITEST_RUN)
+	cd pkg/dashboard/frontend && $(NPM_CI) && npm run lint && $(VITEST_RUN) && npx vitest run $(FACTS_RATCHETS)
 
 ci-fmt:
 	@echo "==> Checking formatting..."

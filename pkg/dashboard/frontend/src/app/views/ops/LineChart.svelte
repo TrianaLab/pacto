@@ -1,7 +1,9 @@
 <script lang="ts">
   // lineChart(): percent (or hour) series on one axis with a crosshair and a tip per bucket. A bucket the server has
   // no figure for is a gap in the line, never a 0.
-  type Series = { name: string; col: string; dash?: boolean; pts: (number | null)[] };
+  // end (R10-02, RC13): the series' figure over the whole window, the tile's own value; given, the end label says it, so the
+  // label beside the line and the tile above it never read two numbers (3.4 h on the tile, 3.7 h at the line's end)
+  type Series = { name: string; col: string; dash?: boolean; pts: (number | null)[]; end?: number | null };
   let { series, labels, id = 'lc', yfmt = (v: number) => v + '%' }: { series: Series[]; labels: string[]; id?: string; yfmt?: (v: number) => string } = $props();
   // the chart draws at its cell's width, so its text stays 11px whatever the screen (never scaled up or down)
   let cw = $state(640);
@@ -10,7 +12,7 @@
   // next figure (label-occlusion, #/metrics at 1280 and 1440); when the names would take over half the width, the label
   // keeps the value alone and the figure's question or legend names the line
   // ponytail: 7px a character over-reads a 12px sans; measure the text if a wide-glyph name ever overflows
-  const endVal = (s: Series) => { const k = lastOf(s); return k < 0 ? '' : yfmt(s.pts[k] as number); };
+  const endVal = (s: Series) => { if (s.end != null) return yfmt(s.end); const k = lastOf(s); return k < 0 ? '' : yfmt(s.pts[k] as number); };
   const room = (f: (s: Series) => string) => 16 + 7 * Math.max(0, ...series.map((s) => f(s).length));
   const named = $derived(room((s) => `${s.name} ${endVal(s)}`) <= W / 2);
   const endText = (s: Series) => (named ? `${s.name} ${endVal(s)}` : endVal(s));

@@ -47,7 +47,7 @@ export async function draftsAsked(kind: string, name = ''): Promise<AskedDraft[]
   const l = await cached('drafts:pending', readDrafts).catch(() => null);
   if (!l) return null;
   return (l.drafts ?? []).filter((d) => d.kind === kind && (!name || d.name === name) && d.name)
-    .map((d) => ({ id: d.id, kind: d.kind, name: d.name ?? '', said: `${d.name}: waits for ${PLATFORM_KINDS.has(d.kind) ? `team ${PLATFORM}` : 'the owning team'} to accept it` }));
+    .map((d) => ({ id: d.id, kind: d.kind, name: d.name ?? '', said: `${d.name}: waits for ${PLATFORM_KINDS.has(d.kind) ? teamSaid(PLATFORM) : 'the owning team'} to accept it` }));
 }
 
 // ── removing a draft (RC46) ── the one way a draft is thrown away: it goes at once with a 10 s Undo (the one undo window
@@ -76,6 +76,7 @@ export { installDrafts } from './api/drafts.ts';
 // ── state words (unified audit round 10, S0: data/ax/figures.ts and data/shell/figures.ts collapsed here) ── a state word or
 // tone a view draws comes from the one map of its state, never a condition in the view (facts.arch.test.ts 'derive').
 import { plural } from '../kit/kit.ts';
+import { teamSaid } from './api/identity.ts';
 // scanTone: a vulnerability scan that answered is fine; any other state (too old, failed) warns
 export const scanTone = (status?: string): 'ok' | 'warn' => (status === 'scanned' ? 'ok' : 'warn');
 // seenTone: a data source that answered observed it; any other reads as inferred

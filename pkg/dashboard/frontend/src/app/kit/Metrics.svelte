@@ -1,7 +1,7 @@
 <script lang="ts">
   // metrics() (maintainer feedback 5, 2026-12-16): a page's quiet Metrics section about its own object, the twin of its
   // Audit log section, in the same place on every page (Metrics.placement.test.ts). Its figures, their labels and the
-  // run records each opens come from one selector (data/ax/metrics.ts, R6-06 RC13): the object's own records over the
+  // run records each opens come from one selector (data/metrics.ts, R6-06 RC13): the object's own records over the
   // last 90 days, whoever's team it is, with the window and the object as chips, a known zero said as 0 and a figure Pacto
   // could not read said Unknown. Only the figures that fit the object: a data store counts its service's changes, never
   // gate or delivery figures; promotions are named the deploy frequency. With no run records repository the section is
@@ -11,7 +11,7 @@
   import { drill } from './drill.ts';
   import { latest } from './resource.svelte.ts';
   import { frame } from '../data/frame.svelte.ts';
-  import { figuresOf, chipsOf, figureShown, type Obj } from '../data/ax/metrics.ts';
+  import { figuresOf, chipsOf, figureShown, type Obj } from '../data/metrics.ts';
   import { metricFact } from '../data/facts.registry.ts';
   // service: the service the records name; env: one environment (a Stage page passes both); services: a group's services
   // (a team, domain, cluster or offering page counts its own, flow audit C11); label: the object's name; kind: data for a

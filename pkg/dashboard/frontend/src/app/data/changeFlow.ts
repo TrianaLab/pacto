@@ -3,6 +3,7 @@
 import type { BlockChangeBody, BlockPlan, BlockPublished } from '../../lib/api.ts';
 import { publishedSaid } from '../kit/vocab.ts';
 import { toYaml } from './flows/yaml.ts';
+import { teamSaid } from './api/identity.ts';
 
 // madeKind (R5-02, RC08): the kind of object a change makes. The kernel plans a new service from a golden path as kind
 // golden-path with start golden_path, but it makes a service: who publishes it (blockFlow's decision) and how every surface
@@ -49,7 +50,8 @@ export function whoPublishes(o: { agent?: boolean; view?: boolean; plan?: Pick<B
   return (keys.length ? `A person publishes it: only a person changes ${keys.join(', ')}.` : 'A person publishes it: only a person makes this change.') + gw;
 }
 // why the owner of a shared gateway does not sign a route through it, the one wording the review and the route's notes use
-export const teamWords = (owner: string) => (/^team\b/i.test(owner) ? owner.replace(/^team-/i, 'team ') : `team ${owner}`);
+// (R10-10, RC38) one display name per team: the identity record's teamSaid
+export const teamWords = (owner: string) => teamSaid(owner);
 // cold test 13 C15: a route is the service's own (the gateway sends traffic to it); the gateway's team keeps the gateway
 export const routeSign = (g: { name: string; owner: string }) => `${g.name} belongs to ${teamWords(g.owner)}, who do not need to sign: a route is owned by the service the gateway sends traffic to, and ${teamWords(g.owner)} keeps the shared gateway running for every service that routes through it`;
 // cold test 13 C15 and M3, the one publish label: the verb with the version it makes (Publish payments-webhooks 1.9.0),

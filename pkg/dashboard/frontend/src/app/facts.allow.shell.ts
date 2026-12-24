@@ -5,7 +5,7 @@ import type { AllowEntry } from './facts.allow.ts';
 export const ALLOW_SHELL: Record<string, AllowEntry> = {
   'views/entity/SvcLadder.svelte': ['shell', 'R10 S0: calls a raw counting primitive (countOf/countWhere/sumOf); reads a named fact of data/facts.registry.ts', ['helper']],
   'views/entity/ViewInferred.svelte': ['shell', 'R10 S0: calls a raw counting primitive (countOf/countWhere/sumOf); reads a named fact of data/facts.registry.ts', ['helper']],
-  'views/entity/ViewService.svelte': ['shell', 'R10 S0: calls a raw counting primitive (countOf/countWhere/sumOf); reads a named fact of data/facts.registry.ts', ['helper']],
+  'views/entity/ViewService.svelte': ['shell', 'R10 S0: calls a raw counting primitive (countOf/countWhere/sumOf); reads a named fact of data/facts.registry.ts; R11 S1 widened derive: looks a claim\'s phase up in a local table (PH[c.phase]); reads data/status.ts', ['helper', 'derive']],
   'kit/Deltas.svelte': ['shell', 'R10 S0: calls a raw counting primitive (countOf/countWhere/sumOf); reads a named fact of data/facts.registry.ts', ['helper']],
   'kit/SchemaForm.svelte': ['shell', 'R10 S0: calls a raw counting primitive (countOf/countWhere/sumOf); reads a named fact of data/facts.registry.ts', ['helper']],
   'map/FleetMap.svelte': ['shell', 'R10 S0: calls a raw counting primitive (countOf/countWhere/sumOf); reads a named fact of data/facts.registry.ts', ['helper']],
