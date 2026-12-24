@@ -843,6 +843,12 @@ describe('the declare door (V15, W17)', async () => {
     expect(h.startsWith('#/build/service?')).toBe(true);
     expect([q.get('adopt'), q.get('name'), q.get('declare'), q.get('from')]).toEqual(['billing/Deployment/legacy-billing', 'legacy-billing', '1', 'service:legacy-billing']);
   });
+  // R11-29 (RC37): it opens on the environment the workload was seen in, never the ladder's first one
+  it('opens on the environment the workload runs in', async () => {
+    (await import('../envName.svelte.ts')).knowPlatform(['test', 'production']);
+    const h = declareHref({ name: 'legacy-billing', key: 'k8s:' + encodeURIComponent('uid-1/production/Deployment/legacy-billing') });
+    expect(new URLSearchParams(h.split('?')[1]).get('env')).toBe('production');
+  });
 });
 
 // cold test 18 R18-42 (RC06): a certificate of a revision not delivered yet reads so, never Being issued

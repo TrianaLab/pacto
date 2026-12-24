@@ -13,7 +13,7 @@ import { readCost, type Cost } from './ops.ts';
 import { readAuditAbout } from './audit.ts';
 import type { IsoDlv } from './delivery.ts';
 import { envOrderOf, byEnvOrder } from './envOrder.ts';
-import { envName, knowPlatform } from '../envName.svelte.ts';
+import { envName, knowPlatform, knownEnv } from '../envName.svelte.ts';
 // the delivery reads load with the page that draws a service's Stages, never with the first page load (TestFirstLoadBudget)
 const dlvMod = () => import('./delivery.ts');
 import { api, ApiError, isServiceDetail, isRevisionDetail, isTargetDetail, isOwnerDetail, isDomainDetail, type ServiceEntityDetail, type RevisionEntityDetail, type TargetEntityDetail, type OwnerEntityDetail, type DomainEntityDetail, type NarrowedEntityDetail, type ProductEntityRef, type EntityKind, type ProductAttentionList, type HistoryWindow, type TeamAnswer, type PersonAnswer, type ProductMeta, type AuditPage, type FeedEvent, type ServiceErrorBudgets, type RevisionCompare, type DeliveryEnvironments, type FleetMapFocusAnswer } from '../../../lib/api.ts';
@@ -239,7 +239,9 @@ export function certWord(ph: string, open: string, undelivered: string): [tone: 
 export function declareHref(m: Pick<InferredModel, 'name' | 'key'>): string {
   const k = m.key.startsWith('k8s:') ? decodeURIComponent(m.key.slice(4)).split('/') : [];
   const workload = k.length >= 4 ? `${k[1]}/${k[2]}/${k.slice(3).join('/')}` : ''; // k8s:<cluster>/<ns>/<kind>/<name>, as workloadOf reads it
-  return declareDoor(workload || m.name, workload ? { name: m.name } : {});
+  // R11-29 (RC37): the builder opens on the environment the workload was seen in (its namespace, in the platform map's name)
+  const env = k.length >= 4 ? knownEnv(k[1]) : '';
+  return declareDoor(workload || m.name, { ...(workload ? { name: m.name } : {}), ...(env ? { env } : {}) });
 }
 // The server's range verdict (satisfied, unsatisfied, unknown) in the page's words, so the glyph and the filter counts agree
 export const rangeOf = (s?: string) => (s === 'satisfied' ? 'in-range' : s === 'unsatisfied' ? 'out-of-range' : 'unknown');

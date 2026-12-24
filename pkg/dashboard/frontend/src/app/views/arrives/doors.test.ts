@@ -252,7 +252,8 @@ describe('one declare door (R5-29, RC09)', () => {
     expect(_adopt('invoices')).toBe(_dd('invoices'));
     expect(_deh({ name: 'legacy-billing', key: 'k8s:c1/shop/Deployment/legacy-billing' })).toBe(_dd('shop/Deployment/legacy-billing', { name: 'legacy-billing' }));
     const decl = _rf(_j(__dirname, '../../kit/Declare.svelte'), 'utf8');
-    expect(decl).toMatch(/kind === 'service' && !fromDraft && !supersedes\) \{ location\.hash = declareDoor\(name\)/);
+    // R11-29: kit/Declare opens declareHref, the found service page's door, which wraps declareDoor with the observed env
+    expect(decl).toMatch(/kind === 'service' && !fromDraft && !supersedes\) \{ location\.hash = declareHref\(\{ name, key: serviceKey \}\)/);
     const sb = _rf(_j(__dirname, 'ServiceBuilder.svelte'), 'utf8');
     expect(sb, '?declare=1 alone opens the workload start').toMatch(/qp\.get\('declare'\) !== '1'[\s\S]{0,200}newStart\('workload'\)/);
     expect(_ds(new URLSearchParams('declare=1'))).toBe('Describe a running workload in a contract');

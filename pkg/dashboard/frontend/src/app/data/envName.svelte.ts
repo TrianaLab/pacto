@@ -11,3 +11,6 @@ export function envName(n: string): string {
   if (!n || known.envs.includes(n)) return n;
   return known.envs.find((p) => canon(p) === canon(n)) ?? n;
 }
+// knownEnv: the platform map's name of n when n names one of its environments ('' otherwise, such as a namespace that is
+// no environment): what a door may carry as env= (R11-29)
+export const knownEnv = (n: string): string => { const e = envName(n); return known.envs.includes(e) ? e : ''; };

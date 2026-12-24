@@ -16,7 +16,7 @@
   import { semverWhy, nextVersion } from './entities.ts';
   import { scope } from './scope.ts';
   import { W } from './words.ts';
-  import { declareDoor } from './doors.ts';
+  import { declareHref } from '../data/shell/entity.ts';
   import { createDeclareFlow, type DraftRef } from '../data/flows/declareFlow.svelte.ts';
   import { FOUND_VERB } from '../data/flows/found.ts';
   // kind: what the serviceKey names. label: the button (W.declare unless the kind has its own word, Take ownership).
@@ -53,7 +53,9 @@
   const home = $derived(kind === 'external system' ? `#/externals/${encodeURIComponent(name)}` : kind === 'offering' ? `#/offerings/${encodeURIComponent(name)}` : kind === 'service' ? `#/services/${encodeURIComponent(name)}` : '#/offerings');
   // R5-29 (RC09): a service is declared in one flow, the builder's declare mode, seeded with its proposed contract and opened
   // on the environment where it runs; accepting or superseding one of its drafts stays a review of that draft here
-  export function open() { if (kind === 'service' && !fromDraft && !supersedes) { location.hash = declareDoor(name); return; } show(); }
+  // R11-29 (RC37): the one declare door (data/api/entity.ts declareHref), which opens the builder on the environment Pacto
+  // saw the workload running in, never on the ladder's first one (a workload running in production declared on test)
+  export function open() { if (kind === 'service' && !fromDraft && !supersedes) { location.hash = declareHref({ name, key: serviceKey }); return; } show(); }
   function show() {
     version = nextVersion(); owner = untrack(() => scope.teams[0] ?? '');
     picked = untrack(() => ({ accept: accept ? [...accept] : undefined, fromDraft, supersedes }));

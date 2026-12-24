@@ -363,6 +363,16 @@ describe('the catalog pages', () => {
     expect(ui.dialog).toMatchObject({ kind: 'custom', label: 'Delete offering postgresql' });
   });
 
+  // R11-29 (RC37): a found offering's consumer page links to where found items are offered, for every reader
+  it('links a found offering from its consumer page to Offer it in Build', async () => {
+    const inf = { n: 'xbucket', key: 'k/xbucket', prov: 'inferred' as const, ref: 'ghcr.io/acme/pacto-inferred/x@sha256:1', requestable: false, _muted: true };
+    show('#/offerings/xbucket', { page: page(inf, null, 'service:\n  offering: xbucket\n') });
+    await settle();
+    const a = document.querySelector('[data-edit-build="xbucket"]');
+    expect(a?.textContent).toBe('Offer it in Build');
+    expect(a?.getAttribute('href')).toBe('#/build/offer/xbucket?accept=1');
+  });
+
   it('accepts an inferred offering through the server: the plan, then a draft where the host has no signing login; a refusal shows its code', async () => {
     const inf = { n: 'xbucket', key: 'k/xbucket', prov: 'inferred' as const, ref: 'ghcr.io/acme/pacto-inferred/x@sha256:1', requestable: false, _muted: true };
     declare.mockResolvedValue({ plan: { intentDigest: 'sha256:i' }, signing: { mode: 'none' }, write: { available: true } });
