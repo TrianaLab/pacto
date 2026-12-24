@@ -766,7 +766,12 @@ export function edTryPath(d: EdDraft, lid: string, path: string[]): EdErr | null
   const nm = (id: string) => d.envs.find((e) => e.id === id)?.name ?? id;
   const dup = path.find((x, i) => path.indexOf(x) !== i);
   if (dup) return ['LadderNotLinear', `${nm(dup)} is already on this ladder; a ladder is one straight path.`];
-  if (edCycle(d.ladders.map((l) => (l.id === lid ? { ...l, path } : l)))) return ['LadderCycle', 'This order makes a loop with another ladder (an environment would promote back into its own upstream).'];
+  // R11-28 (RC69): the refusal names the ladder the loop runs through, so the person knows which order to change
+  if (edCycle(d.ladders.map((l) => (l.id === lid ? { ...l, path } : l)))) {
+    const with_ = d.ladders.filter((l) => l.id !== lid && l.path.some((x) => path.includes(x)) && edCycle([{ ...l }, { ...l, id: lid, path }])).map((l) => l.name);
+    const mine = d.ladders.find((l) => l.id === lid)?.name ?? lid;
+    return ['LadderCycle', `This order makes a loop with ladder ${with_.length ? with_.join(', ') : 'another one'}: ${mine} would then promote an environment back into its own upstream. Choose another place.`];
+  }
   return null;
 }
 // One ladder's edits in the draft (#600 M15i), the only ones the dashboard makes: the ladder panel calls them from Build,

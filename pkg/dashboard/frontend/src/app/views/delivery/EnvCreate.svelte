@@ -19,6 +19,8 @@
   import Act from '../../kit/Act.svelte';
   import { validation, form } from '../../kit/validation.ts';
   import { untrack } from 'svelte';
+  import { figAttrs } from '../../data/figures.ts';
+  import { plural } from '../../kit/kit.ts';
   import { envModeOptions, type EnvMode } from './envModes.ts';
 
   type Edit = { service: string; name: string; expires?: string; owner?: string };
@@ -79,27 +81,40 @@
   // one validation result (round 3 W04, RC05): the name first, then a temporary environment's fields, each reason naming
   // its field; it drives Add to draft and the temporary flow's Review (ChangeFlow blocked), so the label never flips
   // R8-24: once Use it here picked the existing environment, its taken name is the point, never a refusal of Put it here
-  const v = $derived(validation([['name', opts.uniqueName && !name.trim(), 'Give the environment a name.'], ['name', opts.uniqueName && !!chk.err, chk.err ? `Name: ${chk.err[1]}` : ''], ['sel', !using && !cluster && !off.trim() && !!sel.trim() && !selOf(sel), 'Use label=value, e.g. region=eu.'], ['tmp', !!tmpErr, tmpErr?.[1] ?? '']]));
+  const v = $derived(validation([['name', opts.uniqueName && !name.trim(), 'Give the environment a name.'], ['name', opts.uniqueName && !!chk.err, chk.err ? `Name: ${chk.err[1]}` : ''], ['sel', !using && !cluster && !off.trim() && !!sel.trim() && !selOf(sel), 'Use label=value, e.g. region=eu.'], ['tmp', !!tmpErr, tmpErr?.[1] ?? ''], ['place', !!bad, bad ? `${bad[1]}` : '']]));
   const problems = $derived(v.reasons);
-  let bad = $state<[string, string] | null>(null);
   function commit(x: EdDraft, focus: string) { edSave(x); onedit?.(x); location.hash = mFHref(focus); }
-  // Use it here: the existing environment joins the ladder at this place, its cluster and namespace as they are
-  function useIt(id: string) {
-    if (!l || !map || !draft) { location.hash = mFHref('env:' + id); return; }
-    if (prev && next && using !== id) { using = id; return; }
+  // R11-28 (RC69): every change this form makes is tried on a copy of the draft as the person types, so a refusal (a loop
+  // with another ladder, a step already there) shows beside Add to draft and disables it before anything enters the draft,
+  // and it clears the moment the input holds again: no refusal outlives the input it was about
+  type Try = { x: EdDraft; focus: string } | { bad: [string, string] };
+  function tryUse(id: string): Try {
+    if (!l || !map || !draft) return { bad: ['NotFound', 'Pacto has not read the platform map yet.'] };
     const x = $state.snapshot(draft) as EdDraft; const e = edInsertStep(map, x, pl, pat, id, move);
-    if (e) { bad = e; return; } commit(x, 'ladder:' + pl);
+    return e ? { bad: e } : { x, focus: 'ladder:' + pl };
   }
-  function add() {
-    if (problems.length || !map || !draft) return;
+  function tryAdd(): Try | null {
+    if (!map || !draft || !name.trim() || chk.err) return null;
     const x = $state.snapshot(draft) as EdDraft;
     const e = edAddEnvFrom(x, { name: name.trim(), joins: {}, ...(off.trim() ? { off: off.trim() } : cluster ? { cluster, ns: ns.trim() || undefined } : {}) });
-    if (e) { bad = e; return; }
+    if (e) return { bad: e };
     const id = x.envs[x.envs.length - 1].id;
-    const es = !off.trim() && !cluster && sel.trim() ? edRunsOn(x, id, sel) : null;
-    if (es) { bad = es; return; }
+    const es = !off.trim() && !cluster && sel.trim() && selOf(sel) ? edRunsOn(x, id, sel) : null;
+    if (es) return { bad: es };
     const e2 = l ? edInsertStep(map, x, pl, pat, id, move) : null;
-    if (e2) { bad = e2; return; } commit(x, 'env:' + id);
+    return e2 ? { bad: e2 } : { x, focus: 'env:' + id };
+  }
+  const attempt = $derived<Try | null>(life !== 'persistent' ? null : using ? tryUse(using) : tryAdd());
+  const bad = $derived(attempt && 'bad' in attempt ? attempt.bad : null);
+  // Use it here: the existing environment is picked to join the ladder at this place, its cluster and namespace as they
+  // are; Add to draft (the one verb) puts it there once the try holds
+  function useIt(id: string) {
+    if (!l || !map || !draft) { location.hash = mFHref('env:' + id); return; }
+    using = id;
+  }
+  function add() {
+    if (!v.ok || !attempt || 'bad' in attempt) return;
+    commit(attempt.x, attempt.focus);
   }
 </script>
 
@@ -120,10 +135,12 @@
        the same defaults; a temporary one is never a ladder step, which the form says where it applies -->
   <label class="fld"><span>Name</span><input data-envc-name="1" bind:value={name} autocomplete="off" spellcheck="false" aria-invalid={err ? 'true' : undefined} aria-describedby="envc-nh"></label>
   <p id="envc-nh" class="more" role="status">{#if err}<span class="g g-err" aria-hidden="true">✕</span> <span data-code={err[0]}>{err[1]}</span>{:else if like}<span class="g g-wait" aria-hidden="true">!</span> {like.name} already exists{like.on.length ? ` on ladder ${like.on.join(', ')}` : ''}.{:else}Lowercase letters, digits and dashes.{/if}
-    {#if like && using !== like.id}<button type="button" class="btn sm" data-envc-use={like.id} onclick={() => useIt(like.id)}>Use it here</button>{/if}</p>
-  {#if like && stagesOf(like.id).length}<p class="more" data-envc-stages={like.id}>Stages here: {stagesOf(like.id).slice(0, 6).join(', ')}{stagesOf(like.id).length > 6 ? ` and ${stagesOf(like.id).length - 6} more` : ''}</p>{/if}
+    {#if like && using !== like.id}<button type="button" class="btn sm" data-envc-use={like.id} onclick={() => useIt(like.id)}>Use {like.name} instead</button>{/if}</p>
+  {#if like && stagesOf(like.id).length}{@const st = stagesOf(like.id)}<p class="more" data-envc-stages={like.id}><span {...figAttrs('delivery.stages', like.id)} data-fig-value={st.length}>{plural(st.length, 'Stage')}</span> here: {st.slice(0, 6).join(', ')}{st.length > 6 ? ', and others' : ''}</p>{/if}
   {#if opts.lifetimes.length > 1}<fieldset class="fld" data-envc-limits><legend>Lifetime</legend><label class="chk"><input type="radio" name="envc-life" value="persistent" data-envc-life="persistent" bind:group={life}> Persistent <span class="more">on the platform map, owned by team platform, never expires</span></label><label class="chk"><input type="radio" name="envc-life" value="temporary" data-envc-life="temporary" bind:group={life}> Temporary <span class="more">one service's, with an expiry and an owner</span></label></fieldset>{:else}<p class="more" data-envc-limits data-envc-tmp-where>A step on a ladder is persistent: on the platform map, owned by team platform, never expires. A temporary environment belongs to one service, with an expiry and an owner: <a href={mFHref('new:env')} data-envc-tmp-link>make it from New environment</a>.</p>{/if}
-  {#if life === 'persistent'}<label class="fld"><span>Where on the path</span><select data-envc-where="1" bind:value={pick}>{#each places as [k, t] (k)}<option value={k}>{t}</option>{/each}</select><small>A ladder's + chooses it for you; you can change it here.</small></label>{/if}
+  <!-- R11-28 (RC69): Where on the path stands for both lifetimes, so picking Temporary never hides a field: a temporary
+       environment is no step on a ladder, which the field says in place -->
+  {#if life === 'persistent'}<label class="fld"><span>Where on the path</span><select data-envc-where="1" bind:value={pick}>{#each places as [k, t] (k)}<option value={k}>{t}</option>{/each}</select><small>A ladder's + chooses it for you; you can change it here.</small></label>{:else}<label class="fld"><span>Where on the path</span><select data-envc-where="1" disabled><option>Beside the ladders, no step</option></select><small>A temporary environment is no step on a ladder: it runs beside them until it expires.</small></label>{/if}
   <!-- one form (unified audit round 1, U32): a temporary environment's fields sit in this form under its lifetime, with no
        stepper of their own; Review and publish opens the drawer every publish uses -->
   {#if life === 'temporary'}<ChangeFlow {flow} kind="service" name={svc.trim() || 'the service'} home="#/services/{encodeURIComponent(svc.trim())}" {sentences} edit={tmpFields} drawer steps={false} blocked={v.why} done={doneSaid} />
@@ -133,7 +150,8 @@
   <label class="fld"><span>Or every cluster with a label</span><input data-envc-sel="1" bind:value={sel} placeholder="region=eu" autocomplete="off" spellcheck="false" disabled={!!cluster || !!off.trim()}><small>Every joined cluster whose labels match runs it.</small></label>
   <details class="md"><summary>Or a new cluster per request</summary><label class="fld"><span>Environment offering</span><input data-envc-off="1" bind:value={off} autocomplete="off" spellcheck="false" disabled={!!cluster}><small>An environment offering such as vcluster, by its reference pinned by digest. It replaces the cluster.</small></label></details>{:else}<p class="more" data-envc-using={using}>{like?.name} joins here as it is: its clusters and namespace stay.</p>{/if}
   {#if prev && next}<div class="fld envc-mv"><p class="more">The checks now on {nm(prev)} → {nm(next)} stay on the step into {nm(next)}.</p><label class="chk"><input type="checkbox" bind:checked={move} data-envc-mv="move"> Move them to the step into {using && like ? like.name : name.trim() || 'the new environment'}</label></div>{/if}
-  {#if bad}<p class="ed-bad" role="alert" data-code={bad[0]}><span class="g g-err" aria-hidden="true">✕</span> {bad[1]}</p>{/if}
-  <div class="actions">{#if using && like?.id === using}<Act action="local" class="btn primary" data-envc-useadd={using} onclick={() => useIt(using!)}>Put {like.name} here</Act> <button type="button" class="btn" onclick={() => (using = null)}>Make a new one instead</button>{:else}<Act action="local" class="btn primary" data-envc-add="1" why={v.why} onclick={add}>Add to draft</Act>{/if}</div>
+  {#if bad}<p class="ferr ed-bad" role="alert" data-code={bad[0]}>{bad[1]}</p>{/if}
+  <!-- R11-28 (RC69): one verb, Add to draft, whether the environment is new or one that exists joins here -->
+  <div class="actions"><Act action="local" class="btn primary" data-envc-add="1" data-envc-useadd={using ?? undefined} why={v.why} onclick={add}>Add to draft</Act>{#if using && like?.id === using} <button type="button" class="btn" onclick={() => (using = null)}>Name a new one instead</button>{/if}</div>
   {/if}
 </div>{/if}

@@ -47,11 +47,13 @@ test.describe('UC-CONNECT-SOURCE', () => {
 
 test.describe('UC-ENVIRONMENTS', () => {
   test.skip(LIVE, 'the demo platform map');
-  test('[UC-ENVIRONMENTS] edge: R9-08 a ladder\'s + offers only a step, says where a temporary environment is made, and Use it here adds staging', async ({ page }) => {
+  test('[UC-ENVIRONMENTS] edge: R11-28 a ladder\'s + offers both lifetimes with Where on the path, and Use staging instead adds staging', async ({ page }) => {
     await open(page, '#/build/path', { as: 'pat' });
     await view(page).locator('[data-mins="test>prod|1"]').click();
-    await expect(view(page).locator('[data-envc-life]')).toHaveCount(0);
-    await expect(view(page).locator('[data-envc-tmp-link]')).toBeVisible();
+    await expect(view(page).locator('[data-envc-life]')).toHaveCount(2);
+    await view(page).locator('[data-envc-life="temporary"]').check();
+    await expect(view(page).locator('[data-envc-where]'), 'Temporary never hides Where on the path').toBeVisible();
+    await view(page).locator('[data-envc-life="persistent"]').check();
     await view(page).locator('[data-envc-name]').fill('staging');
     await view(page).locator('[data-envc-use="staging"]').click();
     const put = view(page).locator('[data-envc-useadd="staging"]');

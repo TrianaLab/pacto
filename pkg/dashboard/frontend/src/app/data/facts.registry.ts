@@ -123,7 +123,6 @@ export const ADOPT: Partial<Record<FactKey, string>> = {
   'services.byEnv': 'shell: views/home Group by environment',
   'findings.open': 'shell: views/home Problems',
   ladders: 'builder: ServiceBuilder and BuildPath ladder counts; shell: SvcLadder',
-  'delivery.stages': 'ax: views/delivery prod box and panel',
   'platform.environments': 'builder: Build',
   'platform.gates': 'builder: Build',
   'cve.consumers': 'builder: views/arrives/ViewVuln',

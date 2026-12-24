@@ -25,8 +25,12 @@ describe('one option set per mode (R9-08)', () => {
     const drawn = [...document.body.querySelectorAll<HTMLInputElement>('[data-envc-life]')].map((x) => x.value);
     const want = envModeOptions(m).lifetimes;
     expect(drawn.length ? drawn : ['persistent']).toEqual(want);
-    // a ladder's + says where a temporary environment is made, with a link there
-    if (m === 'insert') expect($('[data-envc-tmp-link]')!.getAttribute('href')).toContain('new%3Aenv');
+    // R11-28 (RC69): a ladder's + and + New environment draw the same option set: both lifetimes, and Where on the path
+    // for each of them (Temporary never hides it)
+    expect(drawn, `${m}: both lifetimes`).toEqual(['persistent', 'temporary']);
+    expect($('[data-envc-where]'), `${m}: Where on the path (persistent)`).not.toBeNull();
+    $<HTMLInputElement>('[data-envc-life="temporary"]')!.click(); flushSync();
+    expect($('[data-envc-where]'), `${m}: Where on the path (temporary)`).not.toBeNull();
   });
   it('reuse adds the environment that exists: Put it here is enabled with its taken name, and renaming away leaves reuse', () => {
     const m0 = map(); let saved: EdDraft | null = null;
@@ -49,5 +53,24 @@ describe('one option set per mode (R9-08)', () => {
     app = mount(EnvCreate, { target: document.body, props: { map: m0, draft: edFrom(m0) } });
     flushSync();
     expect(document.body.textContent!.split('Give the environment a name.').length - 1).toBe(1);
+  });
+  // R11-28 (RC69): a place that makes a loop with another ladder is refused before the draft: the refusal names that
+  // ladder beside Add to draft, which stays disabled, nothing is saved, and the refusal clears once the place holds
+  it('a loop is refused before the draft, naming the ladder, and clears with the input', () => {
+    const ENV2 = { ...ENV, ladders: [ENV.ladders[0], { ...ENV.ladders[1], stations: ['prod', 'staging'], segments: [{ from: 'prod', to: 'staging', gates: [] }] }] };
+    const m0 = mapOf({ ...ENV2, ...meta } as never, '', { environments: [{ name: 'test' }, { name: 'staging' }, { name: 'prod' }], ladders: [{ name: 'main', path: ['test', 'prod'] }, { name: 'edge', path: ['prod', 'staging'] }] });
+    let saved: EdDraft | null = null;
+    app = mount(EnvCreate, { target: document.body, props: { map: m0, draft: edFrom(m0), onedit: (x: EdDraft) => (saved = x), lid: 'main', at: 1 } });
+    flushSync();
+    type('staging');
+    $<HTMLButtonElement>('[data-envc-use="staging"]')!.click(); flushSync();
+    const put = $<HTMLButtonElement>('[data-envc-add]')!;
+    expect(document.body.querySelector('.ed-bad')?.textContent, 'the refusal names the ladder').toMatch(/loop with ladder edge/);
+    expect(put.disabled, 'Add to draft waits').toBe(true);
+    put.click(); flushSync();
+    expect(saved, 'nothing entered the draft').toBeNull();
+    $<HTMLButtonElement>('.envcr .actions .btn:not([data-envc-add])')!.click(); flushSync();
+    type('staging-2');
+    expect(document.body.querySelector('.ed-bad'), 'no refusal outlives its input').toBeNull();
   });
 });
