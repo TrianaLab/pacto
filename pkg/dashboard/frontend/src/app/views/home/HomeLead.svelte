@@ -5,8 +5,11 @@
   // nobody is called, V09) draws the shared empty state with Show your team, never another scope's to-dos.
   import { attention, att } from '../../data/attention.svelte.ts';
   import Empty from '../../kit/Empty.svelte';
-  import { homeHref } from '../../kit/scope.ts';
+  import { homeHref, scope } from '../../kit/scope.ts';
+  import { teamHref } from '../../data/shell/identity.ts';
   const A = $derived(attention());
+  // R10-19 (RC15): Home links the reader's own team page (its members, contact line and every service it owns)
+  const myTeam = $derived(scope.teams[0] ?? '');
 </script>
 
-{#if A?.empty}<Empty title="Nothing here for" name={A.label} why=" No service belongs to this scope, so nothing waits for it." act={{ label: 'Show your team', href: homeHref({ show: '', lens: '', team: '' }) }} data-scope-empty="1" />{:else}<p class="home-lead" id="home-lead">{#if A?.viewOnly}You have view-only access, so nothing waits for you.{#if A.fix.length} {A.fix.length === 1 ? 'One problem' : listSaid(A.fix, 'problem')} in {A.label}, which their owners fix.{/if}{:else if A}{#if A.total}<b id="home-n">{A.total}</b> {A.total === 1 ? 'thing' : 'things'} to do for {A.label}.{:else}Nothing to do for {A.label}.{/if}{:else if att.input?.agent}Agents propose; a person decides.{/if}</p>{/if}
+{#if A?.empty}<Empty title="Nothing here for" name={A.label} why=" No service belongs to this scope, so nothing waits for it." act={{ label: 'Show your team', href: homeHref({ show: '', lens: '', team: '' }) }} data-scope-empty="1" />{:else}<p class="home-lead" id="home-lead">{#if A?.viewOnly}You have view-only access, so nothing waits for you.{#if A.fix.length} {A.fix.length === 1 ? 'One problem' : listSaid(A.fix, 'problem')} in {A.label}, which their owners fix.{/if}{:else if A}{#if A.total}<b id="home-n">{A.total}</b> {A.total === 1 ? 'thing' : 'things'} to do for {A.label}.{:else}Nothing to do for {A.label}.{/if}{:else if att.input?.agent}Agents propose; a person decides.{/if}{#if myTeam}{' '}<a href={teamHref(myTeam)} data-home-team>Your team page</a>{/if}</p>{/if}

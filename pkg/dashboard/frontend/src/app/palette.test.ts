@@ -354,3 +354,27 @@ describe('every registered operation is findable by its verb (R8-10)', () => {
     expect(paletteGroups('stage svc', items, [], () => []).groups[0].list[0].k).toBe('Stage');
   });
 });
+
+// R10-19 (RC15): a name one slip away is offered as Did you mean, never an empty answer; every operation of the registry
+// that a person runs by name has its verb command in the palette, and a restore opens the data box's restore flow (its
+// backups), never a free Stage select
+import { nearName, editDistance } from './kit/match.ts';
+import { OPS } from './data/flows/ops.ts';
+describe('the palette finds a near name and every operation (R10-19)', () => {
+  it('a typo finds the name as Did you mean', () => {
+    const items = [{ k: 'Service', t: 'orders-service', h: '#/services/orders-service' }, { k: 'Service', t: 'payments', h: '#/services/payments' }] as never[];
+    const r = paletteGroups('orders-servise', items, [], () => []);
+    expect(r.groups[0]?.g).toBe('Did you mean');
+    expect(r.groups[0]?.list.map((x) => x.t)).toEqual(['orders-service']);
+    expect(nearName('paymnts', 'payments')).toBe(true);
+    expect(nearName('orders', 'orders')).toBe(false);
+    expect(editDistance('kitten', 'sitting')).toBe(3);
+  });
+  it.each(DAY2.filter(([id]) => id in OPS).map(([id, label]) => [id, label] as const))('%s has its verb command', (id, label) => {
+    if (ON_BOX.includes(id)) {
+      const cmds = boxCommands('orders', [{ name: 'db', backed: true } as never]);
+      expect(cmds.some((c) => /^Restore|^Backups/.test(c.t)), id).toBe(true);
+      expect(cmds.find((c) => c.t.startsWith('Restore'))?.h, 'restore opens the data box flow').toMatch(/data|restore/);
+    } else expect(PAL_ACTIONS.some((a) => a.h === `ask:${label.toLowerCase()} `), `${id}: ${label}`).toBe(true);
+  });
+});

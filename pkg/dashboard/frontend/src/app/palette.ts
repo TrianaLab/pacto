@@ -132,7 +132,7 @@ export const PAL_SETTINGS: PaletteItem[] = SETI.map((it) => ({ k: 'Setting', t: 
 export const PAL_TERMS: PaletteItem[] = GLOSSARY.map((e) => ({ k: 'Term', t: e.t, s: 'Glossary: ' + e.d, h: 'gloss:' + e.k, kw: [e.k, ...e.aka].join(' ') }));
 
 // the one search rule (kit/match.ts): norm, filler words and where a word matches, shared with every search box
-import { norm, queryWords, atWord, inName } from './kit/match.ts';
+import { norm, queryWords, atWord, inName, nearName } from './kit/match.ts';
 import { teamKey, personHref } from './data/shell/identity.ts';
 export { norm };
 
@@ -251,6 +251,11 @@ export function paletteGroups(input: string, items: PaletteItem[], recent: strin
   for (const r of res) {
     const c = conceptOf(r);
     if (top.length < TOP && !concepts.has(c)) { concepts.add(c); top.push(r); } else more.push(r);
+  }
+  // R10-19 (RC15): nothing found: the names one slip away from what was typed, as Did you mean (kit/match.ts nearName)
+  if (!top.length) {
+    const near = all.filter((r) => r.k !== 'Action' && r.k !== 'Setting' && r.k !== 'Term' && nearName(input, r.t)).slice(0, TOP);
+    if (near.length) return { groups: [{ g: 'Did you mean', list: near, n: near.length }], words, more };
   }
   return { groups: top.length ? [{ g: 'Results', list: top, n: top.length }] : [], words, more };
 }
