@@ -399,7 +399,7 @@ export const att = $state<{ input: AttInput | null; acted: string[]; sending: Re
 export function countChange(was: readonly AttItem[], now: readonly AttItem[]): string {
   const add = now.filter((x) => !was.some((y) => y.key === x.key)), gone = was.filter((x) => !now.some((y) => y.key === x.key));
   if (!add.length && !gone.length) return '';
-  const said = (xs: AttItem[]) => xs.slice(0, 3).map((x) => x.title).join('; ') + (xs.length > 3 ? `; ${xs.length - 3} more` : '');
+  const said = (xs: AttItem[]) => xs.slice(0, 3).map((x) => x.title).join('; ') + (xs.length > 3 ? `; ${plural(xs.length - 3, 'more to-do')}` : '');
   return [add.length ? `${add.length} added: ${said(add)}` : '', gone.length ? `${gone.length} done or gone: ${said(gone)}` : ''].filter(Boolean).join('. ');
 }
 const itemsOf = (i: AttInput | null) => (i ? attentionOf({ ...i, acted: new Set(att.acted), sending: att.sending })?.items ?? [] : []);

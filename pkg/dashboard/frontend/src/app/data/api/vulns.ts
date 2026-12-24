@@ -74,7 +74,7 @@ export function whereOf(it: AffectedItem): string {
   const R = it.runsIn ?? [];
   if (!R.length) return '';
   const at = [...new Set(R.map((r) => r.environment || r.target.split('/')[1] || r.target))];
-  return `${plural(it.runsInTotal || R.length, 'target')}: ${at.slice(0, 3).join(', ')}${at.length > 3 ? ` and ${at.length - 3} more` : ''}`;
+  return `${plural(it.runsInTotal || R.length, 'target')}: ${at.slice(0, 3).join(', ')}${at.length > 3 ? ` and ${plural(at.length - 3, 'more target')}` : ''}`;
 }
 // found: some revision carries the advisory (affected, under investigation or cleared by VEX); unknown rows alone say nothing
 export const found = (a: ProductAffected) => a.summary.affected + a.summary.underInvestigation + a.summary.notAffected > 0;

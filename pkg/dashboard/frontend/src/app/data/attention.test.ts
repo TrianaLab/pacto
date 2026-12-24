@@ -365,6 +365,6 @@ describe('the count says what changed', () => {
     expect(countChange([x('a', 'Approve pay 1.8.0 to prod')], [x('a', 'Approve pay 1.8.0 to prod')])).toBe('');
     expect(countChange([x('a', 'Approve pay 1.8.0 to prod')], [x('b', 'Approve pay 1.9.0 to prod'), x('p', 'Discard the temporary environment')]))
       .toBe('2 added: Approve pay 1.9.0 to prod; Discard the temporary environment. 1 done or gone: Approve pay 1.8.0 to prod');
-    expect(countChange([], [x('1', 'a'), x('2', 'b'), x('3', 'c'), x('4', 'd'), x('5', 'e')])).toBe('5 added: a; b; c; 2 more');
+    expect(countChange([], [x('1', 'a'), x('2', 'b'), x('3', 'c'), x('4', 'd'), x('5', 'e')])).toBe('5 added: a; b; c; 2 more to-dos');
   });
 });

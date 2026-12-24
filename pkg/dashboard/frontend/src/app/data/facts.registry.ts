@@ -103,6 +103,8 @@ export const REGISTRY = {
   'metric.held': { unit: 'operation', scope: 'view', read: 'stats', what: 'operations that waited on a person' },
   'metric.changes': { unit: 'change', scope: 'view', read: 'stats', what: 'contract changes checked in the window and scope' },
   'metric.blocked': { unit: 'change', scope: 'view', read: 'stats', what: 'changes a gate blocked in the window and scope' },
+  // (R11-24) the verdict chart's legend sum: changes with a gate verdict in the window, by their newest verdict (clear, unverified, blocked)
+  'metric.verdicts': { unit: 'change', scope: 'view', read: 'stats', what: 'changes with a gate verdict in the window and scope, each once at its newest verdict (the verdict legend sums to it)' },
   'metric.records': { unit: 'record', scope: 'view', read: 'stats/records', what: 'run records behind one metric (its drill)' },
   'cost.total': { unit: 'amount', scope: 'view', read: 'fleet/cost', what: 'spend in the window, per currency' },
   // ── the CLI and MCP fleet summary (pacto fleet, pacto_fleet_status) ──

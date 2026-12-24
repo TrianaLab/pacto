@@ -93,7 +93,7 @@ describe('the data box rules', () => {
     expect(dataSummary(null)).toBeNull();
     expect(dataSummary([])).toBeNull();
     expect(dataSummary([st('db', 'ok', 'backed up today 02:00'), st('cache', 'err', 'last backup failed')])).toEqual({ text: 'cache: last backup failed · db: backed up today 02:00', tone: 'err' });
-    expect(dataSummary(['a', 'b', 'c', 'd'].map((n) => st(n, 'ok', 'Ready')))!.text).toBe('a: Ready · b: Ready · c: Ready · 1 more');
+    expect(dataSummary(['a', 'b', 'c', 'd'].map((n) => st(n, 'ok', 'Ready')))!.text).toBe('a: Ready · b: Ready · c: Ready · 1 more data store');
   });
   const log = { from: '2026-12-14T11:00:00Z', to: '2026-12-14T12:00:00Z', continuous: true, since: 'created', days: 7 } as const;
   it('offers what the backup inventory and the recovery record allow (B2, cold test 11 B3)', () => {

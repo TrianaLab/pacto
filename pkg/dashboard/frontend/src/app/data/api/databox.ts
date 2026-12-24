@@ -494,7 +494,7 @@ export function dataSummary(stores: readonly Store[] | null, order: readonly str
   if (!stores?.length) return null;
   const rank = TONE_RANK, worst = [...stores].sort((a, b) => rank[a.tone] - rank[b.tone]);
   const shown = worst.slice(0, 3).map((s) => `${s.name}: ${statusLine(s, order)}`), more = stores.length - shown.length;
-  return { text: `${shown.join(' · ')}${more > 0 ? ` · ${more} more` : ''}`, tone: worst[0].tone };
+  return { text: `${shown.join(' · ')}${more > 0 ? ` · ${plural(more, 'more data store')}` : ''}`, tone: worst[0].tone };
 }
 // cold test 14 C5: the tone of a store from where its provider says it stands (lw) and its backup status (s): Ready is
 // green; a failed or missing backup speaks over it, a backup still on its way never does
