@@ -4,7 +4,7 @@ import { pv0 } from './delivery.ts';
 
 afterEach(() => vi.unstubAllGlobals());
 it('says hover only where the screen can hover', () => {
-  vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(hover: hover)' }));
+  vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(hover: hover) and (pointer: fine)' }));
   expect(pv0()).toMatch(/^Hover /);
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
   expect(pv0()).not.toMatch(/hover/i);

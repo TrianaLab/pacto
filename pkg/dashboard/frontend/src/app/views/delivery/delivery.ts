@@ -18,7 +18,7 @@ export const ENV_G: Record<string, [string, string]> = { current: ['ok', '✓'],
 export const TKG: Record<string, [string, string]> = { waiting: ['wait', '⧗'], running: ['run', '→'], moving: ['run', '→'], passed: ['ok', '✓'] };
 // a screen with no hover (touch) is never told to hover (R9-39): it selects for details
 // R10-36: read when the line is drawn, and only a screen that can hover is told to (an unknown screen selects)
-export const pv0 = () => (typeof matchMedia === 'function' && matchMedia('(hover: hover)').matches
+export const pv0 = () => (typeof matchMedia === 'function' && matchMedia('(hover: hover) and (pointer: fine)').matches
   ? 'Hover a chip, gate or environment for a preview; select it for details.'
   : 'Select a chip, gate or environment for its details.');
 

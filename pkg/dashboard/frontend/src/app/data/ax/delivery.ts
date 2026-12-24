@@ -18,6 +18,8 @@ export function nowCounts(M: Pick<DlvModel, 'toks' | 'asked' | 'movingTotal'>) {
   const cut = M.movingTotal > MOVING_CAP ? Math.max(0, M.movingTotal - moving.length - held.length) : 0;
   return {
     waiting: { rows: held, asked: M.asked, total: held.length + M.asked.length, unit: 'change', scope: 'delivery', more: 0 },
+    // the Stages a freeze or a pause holds: listed as Stages beside Waiting, never counted as changes
+    holds: [...new Map(M.toks.filter((t) => !!t.hold).map((t) => [t.key, t])).values()],
     moving: { rows: moving, total: moving.length, unit: 'change', scope: 'delivery', more: cut } satisfies Counted<Tok>,
   };
 }
