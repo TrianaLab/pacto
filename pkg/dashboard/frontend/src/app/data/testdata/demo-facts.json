@@ -1,0 +1,3554 @@
+{
+ "affected": {
+  "query": "CVE-2026-48213",
+  "kind": "vulnerability",
+  "asOf": "2026-12-24T19:21:24Z",
+  "completeness": "partial",
+  "summary": {
+   "affected": 6,
+   "notAffected": 3,
+   "underInvestigation": 0,
+   "notFound": 11,
+   "unknown": 397,
+   "unknownByReason": {
+    "noSbom": 395,
+    "notScanned": 2
+   },
+   "services": 3,
+   "owners": 1,
+   "consumers": 3,
+   "dependents": [
+    {
+     "service": "payments-ledger",
+     "owner": "team:payments",
+     "via": "payments-reconciler"
+    },
+    {
+     "service": "payments-router",
+     "owner": "team:payments",
+     "via": "payments-webhooks"
+    },
+    {
+     "service": "payouts-service",
+     "owner": "team:payments",
+     "via": "refunds-service"
+    }
+   ],
+   "missingSbom": 187
+  },
+  "total": 417,
+  "maxScanAge": "168h",
+  "items": [
+   {
+    "service": "payments-reconciler",
+    "serviceKey": "payments-reconciler",
+    "revision": {
+     "key": "payments-reconciler@sha256:b6e1191161162607305ad5170961e1f49ed1d87d0855de19cbb925f2c99712cd",
+     "version": "1.2.0",
+     "digest": "sha256:b6e1191161162607305ad5170961e1f49ed1d87d0855de19cbb925f2c99712cd"
+    },
+    "status": "affected",
+    "packages": [
+     {
+      "name": "jsonkit",
+      "version": "1.9.1",
+      "purl": "pkg:golang/github.com/jsonkit/jsonkit@1.9.1",
+      "ecosystem": "golang"
+     }
+    ],
+    "severity": "critical",
+    "fixedIn": "1.9.4",
+    "runsIn": [
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/payments-ap-northeast-1/Deployment/payments-reconciler",
+      "environment": "prod",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     },
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/payments-ap-south-1/Deployment/payments-reconciler",
+      "environment": "prod",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     },
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/payments-ap-southeast-2/Deployment/payments-reconciler",
+      "environment": "prod",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     },
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/payments-ca-central-1/Deployment/payments-reconciler",
+      "environment": "prod",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     },
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/payments-eu-central-1/Deployment/payments-reconciler",
+      "environment": "prod",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     },
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/payments-eu-north-1/Deployment/payments-reconciler",
+      "environment": "prod",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     },
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/payments-eu-south-1/Deployment/payments-reconciler",
+      "environment": "prod",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     },
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/payments-sa-east-1/Deployment/payments-reconciler",
+      "environment": "prod",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     },
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/payments-us-east-1/Deployment/payments-reconciler",
+      "environment": "prod",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     },
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/payments-us-east-2/Deployment/payments-reconciler",
+      "environment": "prod",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     }
+    ],
+    "runsInTotal": 14,
+    "owner": "team:payments",
+    "consumers": {
+     "total": 1,
+     "items": [
+      {
+       "service": "payments-ledger",
+       "owner": "team:payments"
+      }
+     ]
+    },
+    "lastScan": "2026-12-24T16:21:24Z",
+    "scanner": "grype 0.84.0"
+   },
+   {
+    "service": "payments-webhooks",
+    "serviceKey": "payments-webhooks",
+    "revision": {
+     "key": "payments-webhooks@sha256:2b150ee975ab3a3e641093f746310ad6d6419a4a110a0572d48625c615497119",
+     "version": "1.8.0",
+     "digest": "sha256:2b150ee975ab3a3e641093f746310ad6d6419a4a110a0572d48625c615497119"
+    },
+    "status": "affected",
+    "packages": [
+     {
+      "name": "jsonkit",
+      "version": "1.9.1",
+      "purl": "pkg:golang/github.com/jsonkit/jsonkit@1.9.1",
+      "ecosystem": "golang"
+     }
+    ],
+    "severity": "critical",
+    "fixedIn": "1.9.4",
+    "runsIn": [
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/payments-test/Deployment/payments-webhooks",
+      "environment": "test",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     }
+    ],
+    "runsInTotal": 1,
+    "owner": "team:payments",
+    "consumers": {
+     "total": 1,
+     "items": [
+      {
+       "service": "payments-router",
+       "owner": "team:payments"
+      }
+     ]
+    },
+    "lastScan": "2026-12-24T12:21:24Z",
+    "scanner": "grype 0.84.0"
+   },
+   {
+    "service": "payments-webhooks",
+    "serviceKey": "payments-webhooks",
+    "revision": {
+     "key": "payments-webhooks@sha256:55275d86358a54de3b669ef5c5384edcd9eecb8d27d976c5e7f4884a69bfb330",
+     "version": "1.7.0",
+     "digest": "sha256:55275d86358a54de3b669ef5c5384edcd9eecb8d27d976c5e7f4884a69bfb330"
+    },
+    "status": "affected",
+    "packages": [
+     {
+      "name": "jsonkit",
+      "version": "1.9.1",
+      "purl": "pkg:golang/github.com/jsonkit/jsonkit@1.9.1",
+      "ecosystem": "golang"
+     }
+    ],
+    "severity": "critical",
+    "fixedIn": "1.9.4",
+    "runsIn": [
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/payments/Deployment/payments-webhooks",
+      "environment": "prod",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     }
+    ],
+    "runsInTotal": 1,
+    "owner": "team:payments",
+    "consumers": {
+     "total": 1,
+     "items": [
+      {
+       "service": "payments-router",
+       "owner": "team:payments"
+      }
+     ]
+    },
+    "lastScan": "2026-12-24T12:21:24Z",
+    "scanner": "grype 0.84.0"
+   },
+   {
+    "service": "refunds-service",
+    "serviceKey": "refunds-service",
+    "revision": {
+     "key": "refunds-service@sha256:4e56e068768a5a37477b038613abd866d5d41b2b3ba0b7a9c81a7c65f91bf57b",
+     "version": "1.7.0",
+     "digest": "sha256:4e56e068768a5a37477b038613abd866d5d41b2b3ba0b7a9c81a7c65f91bf57b"
+    },
+    "status": "affected",
+    "packages": [
+     {
+      "name": "jsonkit",
+      "version": "1.9.1",
+      "purl": "pkg:golang/github.com/jsonkit/jsonkit@1.9.1",
+      "ecosystem": "golang"
+     }
+    ],
+    "severity": "critical",
+    "fixedIn": "1.9.4",
+    "runsIn": [
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/payments-test/Deployment/refunds-service",
+      "environment": "test",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     }
+    ],
+    "runsInTotal": 1,
+    "owner": "team:payments",
+    "consumers": {
+     "total": 1,
+     "items": [
+      {
+       "service": "payouts-service",
+       "owner": "team:payments"
+      }
+     ]
+    },
+    "lastScan": "2026-12-24T15:21:24Z",
+    "scanner": "grype 0.84.0"
+   },
+   {
+    "service": "payments-reconciler",
+    "serviceKey": "payments-reconciler",
+    "revision": {
+     "key": "payments-reconciler@sha256:0c639fb0cab1059f0be2b9ac90d52288a6028f7fc527b2c0a8ddae8bff1f546c",
+     "version": "1.1.0",
+     "digest": "sha256:0c639fb0cab1059f0be2b9ac90d52288a6028f7fc527b2c0a8ddae8bff1f546c"
+    },
+    "status": "affected",
+    "packages": [
+     {
+      "name": "jsonkit",
+      "version": "1.9.1",
+      "purl": "pkg:golang/github.com/jsonkit/jsonkit@1.9.1",
+      "ecosystem": "golang"
+     }
+    ],
+    "severity": "critical",
+    "fixedIn": "1.9.4",
+    "runsIn": [],
+    "runsInTotal": 0,
+    "owner": "team:payments",
+    "consumers": {
+     "total": 1,
+     "items": [
+      {
+       "service": "payments-ledger",
+       "owner": "team:payments"
+      }
+     ]
+    },
+    "lastScan": "2026-12-24T16:21:24Z",
+    "scanner": "grype 0.84.0"
+   },
+   {
+    "service": "payments-webhooks",
+    "serviceKey": "payments-webhooks",
+    "revision": {
+     "key": "payments-webhooks@sha256:7741c88df6da9041e7fbd1f2a5176134db58a8d3012a8f9a13b061f58003f637",
+     "version": "1.6.0",
+     "digest": "sha256:7741c88df6da9041e7fbd1f2a5176134db58a8d3012a8f9a13b061f58003f637"
+    },
+    "status": "affected",
+    "packages": [
+     {
+      "name": "jsonkit",
+      "version": "1.9.1",
+      "purl": "pkg:golang/github.com/jsonkit/jsonkit@1.9.1",
+      "ecosystem": "golang"
+     }
+    ],
+    "severity": "critical",
+    "fixedIn": "1.9.4",
+    "runsIn": [],
+    "runsInTotal": 0,
+    "owner": "team:payments",
+    "consumers": {
+     "total": 1,
+     "items": [
+      {
+       "service": "payments-router",
+       "owner": "team:payments"
+      }
+     ]
+    },
+    "lastScan": "2026-12-24T12:21:24Z",
+    "scanner": "grype 0.84.0"
+   },
+   {
+    "service": "api-gateway",
+    "serviceKey": "api-gateway",
+    "revision": {
+     "key": "api-gateway@sha256:9b3726b9137559a96b8fddfabc23a3c1e52e75a9af5dae2bb2927a68dabc0e0e",
+     "version": "1.2.0",
+     "digest": "sha256:9b3726b9137559a96b8fddfabc23a3c1e52e75a9af5dae2bb2927a68dabc0e0e"
+    },
+    "status": "unknown",
+    "reason": "noSbom",
+    "runsIn": [
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/prod/Deployment/api-gateway",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     },
+     {
+      "target": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34/eu-payments/Deployment/api-gateway",
+      "cluster": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34"
+     }
+    ],
+    "runsInTotal": 2,
+    "owner": "team:platform-foundations",
+    "consumers": {
+     "total": 16,
+     "items": [
+      {
+       "service": "clickstream-collector",
+       "owner": "team:data-platform"
+      },
+      {
+       "service": "cms-service",
+       "owner": "team:content-team"
+      },
+      {
+       "service": "frontend",
+       "owner": "team:frontend-team"
+      },
+      {
+       "service": "identity-webhooks",
+       "owner": "team:identity-team"
+      },
+      {
+       "service": "loyalty-points",
+       "owner": "team:growth-team"
+      },
+      {
+       "service": "media-transcoder",
+       "owner": "team:media-team"
+      },
+      {
+       "service": "mobile-bff",
+       "owner": "team:mobile-team"
+      },
+      {
+       "service": "notification-router",
+       "owner": "team:messaging-team"
+      },
+      {
+       "service": "price-engine",
+       "owner": "team:pricing-team"
+      },
+      {
+       "service": "reviews-service",
+       "owner": "team:reviews-team"
+      }
+     ]
+    }
+   },
+   {
+    "service": "app-config-service",
+    "serviceKey": "app-config-service",
+    "revision": {
+     "key": "app-config-service@sha256:84bdaa596fec85bfd1f905d0e163073b3b5fc98b86fe53caa13d2fad0867b5c1",
+     "version": "1.3.0",
+     "digest": "sha256:84bdaa596fec85bfd1f905d0e163073b3b5fc98b86fe53caa13d2fad0867b5c1"
+    },
+    "status": "unknown",
+    "reason": "noSbom",
+    "runsIn": [
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/mobile-test/Deployment/app-config-service",
+      "environment": "test",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     }
+    ],
+    "runsInTotal": 1,
+    "owner": "team:mobile-team",
+    "consumers": {
+     "total": 0,
+     "items": []
+    }
+   },
+   {
+    "service": "app-config-service",
+    "serviceKey": "app-config-service",
+    "revision": {
+     "key": "app-config-service@sha256:a0af797d2013759ad4dd65cad17d8af5f2e93436a1d91f78022f6015919b10c2",
+     "version": "1.2.0",
+     "digest": "sha256:a0af797d2013759ad4dd65cad17d8af5f2e93436a1d91f78022f6015919b10c2"
+    },
+    "status": "unknown",
+    "reason": "noSbom",
+    "runsIn": [
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/mobile/Deployment/app-config-service",
+      "environment": "prod",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     }
+    ],
+    "runsInTotal": 1,
+    "owner": "team:mobile-team",
+    "consumers": {
+     "total": 0,
+     "items": []
+    }
+   },
+   {
+    "service": "billing-cycles",
+    "serviceKey": "billing-cycles",
+    "revision": {
+     "key": "billing-cycles@sha256:74a8d6b44f87230294cbc77f583343a05f00672deacf870ba69fd194ea7ad4cf",
+     "version": "1.7.0",
+     "digest": "sha256:74a8d6b44f87230294cbc77f583343a05f00672deacf870ba69fd194ea7ad4cf"
+    },
+    "status": "unknown",
+    "reason": "noSbom",
+    "runsIn": [
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/payments-test/Deployment/billing-cycles",
+      "environment": "test",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     }
+    ],
+    "runsInTotal": 1,
+    "owner": "team:payments",
+    "consumers": {
+     "total": 1,
+     "items": [
+      {
+       "service": "subscription-billing",
+       "owner": "team:payments"
+      }
+     ]
+    }
+   },
+   {
+    "service": "billing-cycles",
+    "serviceKey": "billing-cycles",
+    "revision": {
+     "key": "billing-cycles@sha256:ffec7754f634998945981e4f200a847b924e223fff760cf8704bbc4ddd061b21",
+     "version": "1.6.0",
+     "digest": "sha256:ffec7754f634998945981e4f200a847b924e223fff760cf8704bbc4ddd061b21"
+    },
+    "status": "unknown",
+    "reason": "noSbom",
+    "runsIn": [
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/payments/Deployment/billing-cycles",
+      "environment": "prod",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     },
+     {
+      "target": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34/eu-payments/Deployment/billing-cycles",
+      "environment": "prod",
+      "cluster": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34"
+     }
+    ],
+    "runsInTotal": 2,
+    "owner": "team:payments",
+    "consumers": {
+     "total": 1,
+     "items": [
+      {
+       "service": "subscription-billing",
+       "owner": "team:payments"
+      }
+     ]
+    }
+   },
+   {
+    "service": "campaign-service",
+    "serviceKey": "campaign-service",
+    "revision": {
+     "key": "campaign-service@sha256:9befd2ad158564e13fd50c25a4ec46d7552dd6a3a4e717e002dcf34384b8c94c",
+     "version": "1.1.0",
+     "digest": "sha256:9befd2ad158564e13fd50c25a4ec46d7552dd6a3a4e717e002dcf34384b8c94c"
+    },
+    "status": "unknown",
+    "reason": "noSbom",
+    "runsIn": [
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/growth/kubernetes/Deployment%2Fcampaigns",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     },
+     {
+      "target": "c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95/us-ledger/Deployment/campaign-service",
+      "cluster": "c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95"
+     }
+    ],
+    "runsInTotal": 2,
+    "owner": "team:growth-team",
+    "consumers": {
+     "total": 0,
+     "items": []
+    }
+   },
+   {
+    "service": "card-tokens",
+    "serviceKey": "card-tokens",
+    "revision": {
+     "key": "card-tokens@sha256:91aa6f1f98004c7e263cab7c1ee65779ce07a1d695b4e0a3d76a92054a13fa08",
+     "version": "1.3.0",
+     "digest": "sha256:91aa6f1f98004c7e263cab7c1ee65779ce07a1d695b4e0a3d76a92054a13fa08"
+    },
+    "status": "unknown",
+    "reason": "noSbom",
+    "runsIn": [
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/payments-test/Deployment/card-tokens",
+      "environment": "test",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     }
+    ],
+    "runsInTotal": 1,
+    "owner": "team:payments",
+    "consumers": {
+     "total": 1,
+     "items": [
+      {
+       "service": "fx-rates",
+       "owner": "team:payments"
+      }
+     ]
+    }
+   },
+   {
+    "service": "card-tokens",
+    "serviceKey": "card-tokens",
+    "revision": {
+     "key": "card-tokens@sha256:20b96cb514b9ff02bfa43a796cfe1fc8c24399488edfbfcded098fba43aad454",
+     "version": "1.2.0",
+     "digest": "sha256:20b96cb514b9ff02bfa43a796cfe1fc8c24399488edfbfcded098fba43aad454"
+    },
+    "status": "unknown",
+    "reason": "noSbom",
+    "runsIn": [
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/payments/Deployment/card-tokens",
+      "environment": "prod",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     },
+     {
+      "target": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34/eu-payments/Deployment/card-tokens",
+      "environment": "prod",
+      "cluster": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34"
+     }
+    ],
+    "runsInTotal": 2,
+    "owner": "team:payments",
+    "consumers": {
+     "total": 1,
+     "items": [
+      {
+       "service": "fx-rates",
+       "owner": "team:payments"
+      }
+     ]
+    }
+   },
+   {
+    "service": "catalog-service",
+    "serviceKey": "catalog-service",
+    "revision": {
+     "key": "catalog-service@sha256:32b570087a9cd70b16772e9cb5d3cbc1a6aea6fc31b1c021d9d848c10424b518",
+     "version": "1.3.0",
+     "digest": "sha256:32b570087a9cd70b16772e9cb5d3cbc1a6aea6fc31b1c021d9d848c10424b518"
+    },
+    "status": "unknown",
+    "reason": "noSbom",
+    "runsIn": [
+     {
+      "target": "5b8e2d47-1c9a-4f3e-8d60-2a7f9b4c1e58/pr-482-catalog/Deployment/catalog-service",
+      "environment": "pr-482",
+      "cluster": "5b8e2d47-1c9a-4f3e-8d60-2a7f9b4c1e58"
+     }
+    ],
+    "runsInTotal": 1,
+    "owner": "team:catalog-team",
+    "consumers": {
+     "total": 4,
+     "items": [
+      {
+       "service": "pricing-service",
+       "owner": "team:catalog-team"
+      },
+      {
+       "service": "recommendations",
+       "owner": "team:growth-team"
+      },
+      {
+       "service": "search-indexer",
+       "owner": "team:catalog-team"
+      },
+      {
+       "service": "storefront-web",
+       "owner": "team:frontend-team"
+      }
+     ]
+    }
+   },
+   {
+    "service": "catalog-service",
+    "serviceKey": "catalog-service",
+    "revision": {
+     "key": "catalog-service@sha256:07a68fb1ed924921515833bf891ee2937df3b411330f1f90a0bde3355325a35c",
+     "version": "1.1.0",
+     "digest": "sha256:07a68fb1ed924921515833bf891ee2937df3b411330f1f90a0bde3355325a35c"
+    },
+    "status": "unknown",
+    "reason": "noSbom",
+    "runsIn": [
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/prod/Deployment/catalog-service",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     }
+    ],
+    "runsInTotal": 1,
+    "owner": "team:catalog-team",
+    "consumers": {
+     "total": 4,
+     "items": [
+      {
+       "service": "pricing-service",
+       "owner": "team:catalog-team"
+      },
+      {
+       "service": "recommendations",
+       "owner": "team:growth-team"
+      },
+      {
+       "service": "search-indexer",
+       "owner": "team:catalog-team"
+      },
+      {
+       "service": "storefront-web",
+       "owner": "team:frontend-team"
+      }
+     ]
+    }
+   },
+   {
+    "service": "chargebacks-service",
+    "serviceKey": "chargebacks-service",
+    "revision": {
+     "key": "chargebacks-service@sha256:d71bb0d18572cf731ae73ad9d49c56b4f08c5840c071da866ba7c7a8faf0665f",
+     "version": "1.3.0",
+     "digest": "sha256:d71bb0d18572cf731ae73ad9d49c56b4f08c5840c071da866ba7c7a8faf0665f"
+    },
+    "status": "unknown",
+    "reason": "noSbom",
+    "runsIn": [
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/payments-test/Deployment/chargebacks-service",
+      "environment": "test",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     }
+    ],
+    "runsInTotal": 1,
+    "owner": "team:payments",
+    "consumers": {
+     "total": 1,
+     "items": [
+      {
+       "service": "settlement-reports",
+       "owner": "team:payments"
+      }
+     ]
+    }
+   },
+   {
+    "service": "chargebacks-service",
+    "serviceKey": "chargebacks-service",
+    "revision": {
+     "key": "chargebacks-service@sha256:0f7ffca6a0d6f7ccb6ccf5ef3d80b2a80154f8f7fb46f7bcb716b5486b5fae6d",
+     "version": "1.2.0",
+     "digest": "sha256:0f7ffca6a0d6f7ccb6ccf5ef3d80b2a80154f8f7fb46f7bcb716b5486b5fae6d"
+    },
+    "status": "unknown",
+    "reason": "noSbom",
+    "runsIn": [
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/payments/Deployment/chargebacks-service",
+      "environment": "prod",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     }
+    ],
+    "runsInTotal": 1,
+    "owner": "team:payments",
+    "consumers": {
+     "total": 1,
+     "items": [
+      {
+       "service": "settlement-reports",
+       "owner": "team:payments"
+      }
+     ]
+    }
+   },
+   {
+    "service": "chat-service",
+    "serviceKey": "chat-service",
+    "revision": {
+     "key": "chat-service@sha256:8c5c5cdd84a8ce1b3056eb57316ecfbf4a1b3702404d7b9787c7af3cfb00fa2b",
+     "version": "1.7.0",
+     "digest": "sha256:8c5c5cdd84a8ce1b3056eb57316ecfbf4a1b3702404d7b9787c7af3cfb00fa2b"
+    },
+    "status": "unknown",
+    "reason": "noSbom",
+    "runsIn": [
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/support-test/Deployment/chat-service",
+      "environment": "test",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     }
+    ],
+    "runsInTotal": 1,
+    "owner": "team:support-team",
+    "consumers": {
+     "total": 0,
+     "items": []
+    }
+   },
+   {
+    "service": "chat-service",
+    "serviceKey": "chat-service",
+    "revision": {
+     "key": "chat-service@sha256:c71107309a04e33bc1a9967ea3a9021e60366a5630cbc423eca5ef2cf1fc2ad8",
+     "version": "1.6.0",
+     "digest": "sha256:c71107309a04e33bc1a9967ea3a9021e60366a5630cbc423eca5ef2cf1fc2ad8"
+    },
+    "status": "unknown",
+    "reason": "noSbom",
+    "runsIn": [
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/support/Deployment/chat-service",
+      "environment": "prod",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     },
+     {
+      "target": "c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95/us-support/Deployment/chat-service",
+      "environment": "prod",
+      "cluster": "c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95"
+     }
+    ],
+    "runsInTotal": 2,
+    "owner": "team:support-team",
+    "consumers": {
+     "total": 0,
+     "items": []
+    }
+   },
+   {
+    "service": "checkout",
+    "serviceKey": "registry.pacto.demo%2Fstory/checkout",
+    "revision": {
+     "key": "registry.pacto.demo%2Fstory/checkout@sha256:5a1681a7ea63fef5bb034f0d53bbfa1a8fa6ff9a04b0633120f168eb932ad6bb",
+     "version": "1.9.0",
+     "digest": "sha256:5a1681a7ea63fef5bb034f0d53bbfa1a8fa6ff9a04b0633120f168eb932ad6bb"
+    },
+    "status": "unknown",
+    "reason": "noSbom",
+    "runsIn": [
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/test/Deployment/checkout",
+      "environment": "test",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     }
+    ],
+    "runsInTotal": 1,
+    "owner": "team:checkout",
+    "consumers": {
+     "total": 0,
+     "items": []
+    }
+   },
+   {
+    "service": "checkout-api",
+    "serviceKey": "checkout-api",
+    "revision": {
+     "key": "checkout-api@sha256:1b1ed3fa12cf7bc1c5d1792d1038416222788b2621fe490e227dfa808532ffc7",
+     "version": "2.7.1",
+     "digest": "sha256:1b1ed3fa12cf7bc1c5d1792d1038416222788b2621fe490e227dfa808532ffc7"
+    },
+    "status": "unknown",
+    "reason": "noSbom",
+    "runsIn": [
+     {
+      "target": "3d7a1f52-8c4e-4b09-a6d2-5e1f0c9b7a48/checkout-api/Deployment/checkout-api",
+      "environment": "prod",
+      "cluster": "3d7a1f52-8c4e-4b09-a6d2-5e1f0c9b7a48"
+     }
+    ],
+    "runsInTotal": 1,
+    "owner": "team:checkout-team",
+    "consumers": {
+     "total": 0,
+     "items": []
+    }
+   },
+   {
+    "service": "checkout-web",
+    "serviceKey": "checkout-web",
+    "revision": {
+     "key": "checkout-web@sha256:ac01d681bbda8b128bc2b18a40dbc30b4b746cc18c66c46718c7bf3a90ce42eb",
+     "version": "0.9.0",
+     "digest": "sha256:ac01d681bbda8b128bc2b18a40dbc30b4b746cc18c66c46718c7bf3a90ce42eb"
+    },
+    "status": "unknown",
+    "reason": "noSbom",
+    "runsIn": [
+     {
+      "target": "5b8e2d47-1c9a-4f3e-8d60-2a7f9b4c1e58/pr-482-checkout/Deployment/checkout-web",
+      "environment": "pr-482",
+      "cluster": "5b8e2d47-1c9a-4f3e-8d60-2a7f9b4c1e58"
+     }
+    ],
+    "runsInTotal": 1,
+    "owner": "team:payments",
+    "consumers": {
+     "total": 0,
+     "items": []
+    }
+   },
+   {
+    "service": "clickstream-collector",
+    "serviceKey": "clickstream-collector",
+    "revision": {
+     "key": "clickstream-collector@sha256:cc95a5042398e4ce55a84519b8b96816b8c7b512e62847ce022edb82b0464435",
+     "version": "1.5.0",
+     "digest": "sha256:cc95a5042398e4ce55a84519b8b96816b8c7b512e62847ce022edb82b0464435"
+    },
+    "status": "unknown",
+    "reason": "noSbom",
+    "runsIn": [
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/analytics-test/Deployment/clickstream-collector",
+      "environment": "test",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     }
+    ],
+    "runsInTotal": 1,
+    "owner": "team:data-platform",
+    "consumers": {
+     "total": 1,
+     "items": [
+      {
+       "service": "metrics-rollup",
+       "owner": "team:data-platform"
+      }
+     ]
+    }
+   },
+   {
+    "service": "clickstream-collector",
+    "serviceKey": "clickstream-collector",
+    "revision": {
+     "key": "clickstream-collector@sha256:e124101d33edc460965daf25e3b5b438dd99b97538d37a437569e8b1f4c2da28",
+     "version": "1.4.0",
+     "digest": "sha256:e124101d33edc460965daf25e3b5b438dd99b97538d37a437569e8b1f4c2da28"
+    },
+    "status": "unknown",
+    "reason": "noSbom",
+    "runsIn": [
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/analytics/Deployment/clickstream-collector",
+      "environment": "prod",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     },
+     {
+      "target": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34/eu-analytics/Deployment/clickstream-collector",
+      "environment": "prod",
+      "cluster": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34"
+     }
+    ],
+    "runsInTotal": 2,
+    "owner": "team:data-platform",
+    "consumers": {
+     "total": 1,
+     "items": [
+      {
+       "service": "metrics-rollup",
+       "owner": "team:data-platform"
+      }
+     ]
+    }
+   },
+   {
+    "service": "cms-service",
+    "serviceKey": "cms-service",
+    "revision": {
+     "key": "cms-service@sha256:251688eca6b6f0ad290d472aa30cebbf2c17bae79de6ce7a1a48fc0f5480c863",
+     "version": "1.4.0",
+     "digest": "sha256:251688eca6b6f0ad290d472aa30cebbf2c17bae79de6ce7a1a48fc0f5480c863"
+    },
+    "status": "unknown",
+    "reason": "noSbom",
+    "runsIn": [
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/content-test/Deployment/cms-service",
+      "environment": "test",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     }
+    ],
+    "runsInTotal": 1,
+    "owner": "team:content-team",
+    "consumers": {
+     "total": 1,
+     "items": [
+      {
+       "service": "translations-service",
+       "owner": "team:content-team"
+      }
+     ]
+    }
+   },
+   {
+    "service": "cms-service",
+    "serviceKey": "cms-service",
+    "revision": {
+     "key": "cms-service@sha256:d8cee7c422b49c2bf7e55d1387a79b659d9c17cd5d3db9e776c448f0a5dfdf15",
+     "version": "1.3.0",
+     "digest": "sha256:d8cee7c422b49c2bf7e55d1387a79b659d9c17cd5d3db9e776c448f0a5dfdf15"
+    },
+    "status": "unknown",
+    "reason": "noSbom",
+    "runsIn": [
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/content/Deployment/cms-service",
+      "environment": "prod",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     }
+    ],
+    "runsInTotal": 1,
+    "owner": "team:content-team",
+    "consumers": {
+     "total": 1,
+     "items": [
+      {
+       "service": "translations-service",
+       "owner": "team:content-team"
+      }
+     ]
+    }
+   },
+   {
+    "service": "disputes-service",
+    "serviceKey": "disputes-service",
+    "revision": {
+     "key": "disputes-service@sha256:ace338b4aba41defbca7798b39edac69fb27388b032c04c016f7baea7ff26e93",
+     "version": "1.4.0",
+     "digest": "sha256:ace338b4aba41defbca7798b39edac69fb27388b032c04c016f7baea7ff26e93"
+    },
+    "status": "unknown",
+    "reason": "noSbom",
+    "runsIn": [
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/payments-test/Deployment/disputes-service",
+      "environment": "test",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     }
+    ],
+    "runsInTotal": 1,
+    "owner": "team:payments",
+    "consumers": {
+     "total": 1,
+     "items": [
+      {
+       "service": "billing-cycles",
+       "owner": "team:payments"
+      }
+     ]
+    }
+   },
+   {
+    "service": "disputes-service",
+    "serviceKey": "disputes-service",
+    "revision": {
+     "key": "disputes-service@sha256:e28b0c8c9f0939f8dc2f46ff97c8047760ef192070f659984e5f0bab66013c8e",
+     "version": "1.3.0",
+     "digest": "sha256:e28b0c8c9f0939f8dc2f46ff97c8047760ef192070f659984e5f0bab66013c8e"
+    },
+    "status": "unknown",
+    "reason": "noSbom",
+    "runsIn": [
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/payments/Deployment/disputes-service",
+      "environment": "prod",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     }
+    ],
+    "runsInTotal": 1,
+    "owner": "team:payments",
+    "consumers": {
+     "total": 1,
+     "items": [
+      {
+       "service": "billing-cycles",
+       "owner": "team:payments"
+      }
+     ]
+    }
+   },
+   {
+    "service": "experiment-service",
+    "serviceKey": "experiment-service",
+    "revision": {
+     "key": "experiment-service@sha256:5d0c77addd44a347fea6e3ead3844ea773f0fea949fc90751ac282b2c135ba1c",
+     "version": "1.0.0",
+     "digest": "sha256:5d0c77addd44a347fea6e3ead3844ea773f0fea949fc90751ac282b2c135ba1c"
+    },
+    "status": "unknown",
+    "reason": "noSbom",
+    "runsIn": [
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/prod/Deployment/experiment-service",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     }
+    ],
+    "runsInTotal": 1,
+    "owner": "team:growth-team",
+    "consumers": {
+     "total": 1,
+     "items": [
+      {
+       "service": "recommendations",
+       "owner": "team:growth-team"
+      }
+     ]
+    }
+   },
+   {
+    "service": "fee-calculator",
+    "serviceKey": "fee-calculator",
+    "revision": {
+     "key": "fee-calculator@sha256:d73c11b5fa02a1725adfb4d73ab04f949f5e7b58d9449de54bde138507c24e1d",
+     "version": "1.4.0",
+     "digest": "sha256:d73c11b5fa02a1725adfb4d73ab04f949f5e7b58d9449de54bde138507c24e1d"
+    },
+    "status": "unknown",
+    "reason": "noSbom",
+    "runsIn": [
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/payments-test/Deployment/fee-calculator",
+      "environment": "test",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     }
+    ],
+    "runsInTotal": 1,
+    "owner": "team:payments",
+    "consumers": {
+     "total": 1,
+     "items": [
+      {
+       "service": "payout-scheduler",
+       "owner": "team:payments"
+      }
+     ]
+    }
+   },
+   {
+    "service": "fee-calculator",
+    "serviceKey": "fee-calculator",
+    "revision": {
+     "key": "fee-calculator@sha256:a4ded474b33fe82a32a0029b15b9b19c1a2ac8dc1c348dba879201f176eaad58",
+     "version": "1.3.0",
+     "digest": "sha256:a4ded474b33fe82a32a0029b15b9b19c1a2ac8dc1c348dba879201f176eaad58"
+    },
+    "status": "unknown",
+    "reason": "noSbom",
+    "runsIn": [
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/payments/Deployment/fee-calculator",
+      "environment": "prod",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     },
+     {
+      "target": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34/eu-payments/Deployment/fee-calculator",
+      "environment": "prod",
+      "cluster": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34"
+     }
+    ],
+    "runsInTotal": 2,
+    "owner": "team:payments",
+    "consumers": {
+     "total": 1,
+     "items": [
+      {
+       "service": "payout-scheduler",
+       "owner": "team:payments"
+      }
+     ]
+    }
+   },
+   {
+    "service": "fraud",
+    "serviceKey": "registry.pacto.demo%2Fstory/fraud",
+    "revision": {
+     "key": "registry.pacto.demo%2Fstory/fraud@sha256:ea91e52e03fc44e6003008f862912e37f180010b6a04cf9e0ad8c6b191e70604",
+     "version": "1.0.0",
+     "digest": "sha256:ea91e52e03fc44e6003008f862912e37f180010b6a04cf9e0ad8c6b191e70604"
+    },
+    "status": "unknown",
+    "reason": "noSbom",
+    "runsIn": [
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/acme-idp/external/fraud",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     }
+    ],
+    "runsInTotal": 1,
+    "owner": "team:risk",
+    "consumers": {
+     "total": 0,
+     "items": []
+    }
+   },
+   {
+    "service": "fraud-service",
+    "serviceKey": "fraud-service",
+    "revision": {
+     "key": "fraud-service@sha256:57678ecf2eaf7e13b2337a4c2d028750b5a6be758c0e43cca64dd781c4bab5c2",
+     "version": "1.0.2",
+     "digest": "sha256:57678ecf2eaf7e13b2337a4c2d028750b5a6be758c0e43cca64dd781c4bab5c2"
+    },
+    "status": "unknown",
+    "reason": "noSbom",
+    "runsIn": [
+     {
+      "target": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34/eu-payments/Deployment/fraud-service",
+      "cluster": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34"
+     }
+    ],
+    "runsInTotal": 1,
+    "owner": "team:payments",
+    "consumers": {
+     "total": 1,
+     "items": [
+      {
+       "service": "payments-service",
+       "owner": "team:payments"
+      }
+     ]
+    }
+   },
+   {
+    "service": "frontend",
+    "serviceKey": "frontend",
+    "revision": {
+     "key": "frontend@sha256:60011092f660cce3f1b36b8bd49e340b01d4927ccbd3881ffa3814a6a24be00c",
+     "version": "1.0.0",
+     "digest": "sha256:60011092f660cce3f1b36b8bd49e340b01d4927ccbd3881ffa3814a6a24be00c"
+    },
+    "status": "unknown",
+    "reason": "noSbom",
+    "runsIn": [
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/prod/Deployment/frontend",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     }
+    ],
+    "runsInTotal": 1,
+    "owner": "team:frontend-team",
+    "consumers": {
+     "total": 1,
+     "items": [
+      {
+       "service": "pacto-demo",
+       "owner": "team:platform-foundations"
+      }
+     ]
+    }
+   },
+   {
+    "service": "fulfillment-service",
+    "serviceKey": "fulfillment-service",
+    "revision": {
+     "key": "fulfillment-service@sha256:fccfdaa765ef226480637c0e76671225cbc4aec8d0202c4cec71fd03d60f29b3",
+     "version": "1.1.0",
+     "digest": "sha256:fccfdaa765ef226480637c0e76671225cbc4aec8d0202c4cec71fd03d60f29b3"
+    },
+    "status": "unknown",
+    "reason": "noSbom",
+    "runsIn": [
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/prod/Deployment/fulfillment-service",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     }
+    ],
+    "runsInTotal": 1,
+    "owner": "team:logistics-team",
+    "consumers": {
+     "total": 1,
+     "items": [
+      {
+       "service": "ticketing-service",
+       "owner": "team:support-team"
+      }
+     ]
+    }
+   },
+   {
+    "service": "fx-rates",
+    "serviceKey": "fx-rates",
+    "revision": {
+     "key": "fx-rates@sha256:41de9dfd3ac731c6fe1d0b8d86d298297424441713471e26b9fa97a1d1dee946",
+     "version": "1.6.0",
+     "digest": "sha256:41de9dfd3ac731c6fe1d0b8d86d298297424441713471e26b9fa97a1d1dee946"
+    },
+    "status": "unknown",
+    "reason": "noSbom",
+    "runsIn": [
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/payments-test/Deployment/fx-rates",
+      "environment": "test",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     }
+    ],
+    "runsInTotal": 1,
+    "owner": "team:payments",
+    "consumers": {
+     "total": 1,
+     "items": [
+      {
+       "service": "payment-limits",
+       "owner": "team:payments"
+      }
+     ]
+    }
+   },
+   {
+    "service": "fx-rates",
+    "serviceKey": "fx-rates",
+    "revision": {
+     "key": "fx-rates@sha256:5d5cf77ca4bafdc037a3e15c97570f70735b001728decaa91ebc952ed37bd8c4",
+     "version": "1.5.0",
+     "digest": "sha256:5d5cf77ca4bafdc037a3e15c97570f70735b001728decaa91ebc952ed37bd8c4"
+    },
+    "status": "unknown",
+    "reason": "noSbom",
+    "runsIn": [
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/payments/Deployment/fx-rates",
+      "environment": "prod",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     }
+    ],
+    "runsInTotal": 1,
+    "owner": "team:payments",
+    "consumers": {
+     "total": 1,
+     "items": [
+      {
+       "service": "payment-limits",
+       "owner": "team:payments"
+      }
+     ]
+    }
+   },
+   {
+    "service": "gift-cards",
+    "serviceKey": "gift-cards",
+    "revision": {
+     "key": "gift-cards@sha256:b12ad7854283d785ca42c39ca9b6e92157ef863a5290f2020289fd0db97ed619",
+     "version": "0.1.0",
+     "digest": "sha256:b12ad7854283d785ca42c39ca9b6e92157ef863a5290f2020289fd0db97ed619"
+    },
+    "status": "unknown",
+    "reason": "noSbom",
+    "runsIn": [
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/prod/Deployment/gift-cards",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     }
+    ],
+    "runsInTotal": 1,
+    "owner": "team:checkout",
+    "consumers": {
+     "total": 0,
+     "items": []
+    }
+   },
+   {
+    "service": "identity-webhooks",
+    "serviceKey": "identity-webhooks",
+    "revision": {
+     "key": "identity-webhooks@sha256:952e31820b1ff56e750d7a93d6af969c3fb6ca9dff475303d1a131a41d3698f0",
+     "version": "1.5.0",
+     "digest": "sha256:952e31820b1ff56e750d7a93d6af969c3fb6ca9dff475303d1a131a41d3698f0"
+    },
+    "status": "unknown",
+    "reason": "noSbom",
+    "runsIn": [
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/identity-test/Deployment/identity-webhooks",
+      "environment": "test",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     }
+    ],
+    "runsInTotal": 1,
+    "owner": "team:identity-team",
+    "consumers": {
+     "total": 1,
+     "items": [
+      {
+       "service": "session-service",
+       "owner": "team:identity-team"
+      }
+     ]
+    }
+   },
+   {
+    "service": "identity-webhooks",
+    "serviceKey": "identity-webhooks",
+    "revision": {
+     "key": "identity-webhooks@sha256:99cafd76f994369e391f822921bb60847ade8f3db043efda0386b10fdc6cbc24",
+     "version": "1.4.0",
+     "digest": "sha256:99cafd76f994369e391f822921bb60847ade8f3db043efda0386b10fdc6cbc24"
+    },
+    "status": "unknown",
+    "reason": "noSbom",
+    "runsIn": [
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/identity/Deployment/identity-webhooks",
+      "environment": "prod",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     }
+    ],
+    "runsInTotal": 1,
+    "owner": "team:identity-team",
+    "consumers": {
+     "total": 1,
+     "items": [
+      {
+       "service": "session-service",
+       "owner": "team:identity-team"
+      }
+     ]
+    }
+   },
+   {
+    "service": "image-resizer",
+    "serviceKey": "image-resizer",
+    "revision": {
+     "key": "image-resizer@sha256:758549c78bd848797f50423b092896c17f55c578e66db9f65f951029cbba0a64",
+     "version": "1.7.0",
+     "digest": "sha256:758549c78bd848797f50423b092896c17f55c578e66db9f65f951029cbba0a64"
+    },
+    "status": "unknown",
+    "reason": "noSbom",
+    "runsIn": [
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/media-test/Deployment/image-resizer",
+      "environment": "test",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     }
+    ],
+    "runsInTotal": 1,
+    "owner": "team:media-team",
+    "consumers": {
+     "total": 0,
+     "items": []
+    }
+   },
+   {
+    "service": "image-resizer",
+    "serviceKey": "image-resizer",
+    "revision": {
+     "key": "image-resizer@sha256:379951d7e1ebfde438405aaf245f999a592fd6d26af55a17bd2a4fc1534c2ef5",
+     "version": "1.6.0",
+     "digest": "sha256:379951d7e1ebfde438405aaf245f999a592fd6d26af55a17bd2a4fc1534c2ef5"
+    },
+    "status": "unknown",
+    "reason": "noSbom",
+    "runsIn": [
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/media/Deployment/image-resizer",
+      "environment": "prod",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     }
+    ],
+    "runsInTotal": 1,
+    "owner": "team:media-team",
+    "consumers": {
+     "total": 0,
+     "items": []
+    }
+   },
+   {
+    "service": "installments-service",
+    "serviceKey": "installments-service",
+    "revision": {
+     "key": "installments-service@sha256:2fc1980c58a0d68cf932705e7f95b92471979bae2c028cf80b63bb8ea6cf5cc6",
+     "version": "1.8.0",
+     "digest": "sha256:2fc1980c58a0d68cf932705e7f95b92471979bae2c028cf80b63bb8ea6cf5cc6"
+    },
+    "status": "unknown",
+    "reason": "noSbom",
+    "runsIn": [
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/payments-test/Deployment/installments-service",
+      "environment": "test",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     }
+    ],
+    "runsInTotal": 1,
+    "owner": "team:payments",
+    "consumers": {
+     "total": 1,
+     "items": [
+      {
+       "service": "fee-calculator",
+       "owner": "team:payments"
+      }
+     ]
+    }
+   },
+   {
+    "service": "installments-service",
+    "serviceKey": "installments-service",
+    "revision": {
+     "key": "installments-service@sha256:1638c8023750c512be3d50cecbb8a50f5d7be5d01e27a648ebbedd9b351f28d8",
+     "version": "1.7.0",
+     "digest": "sha256:1638c8023750c512be3d50cecbb8a50f5d7be5d01e27a648ebbedd9b351f28d8"
+    },
+    "status": "unknown",
+    "reason": "noSbom",
+    "runsIn": [
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/payments/Deployment/installments-service",
+      "environment": "prod",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     }
+    ],
+    "runsInTotal": 1,
+    "owner": "team:payments",
+    "consumers": {
+     "total": 1,
+     "items": [
+      {
+       "service": "fee-calculator",
+       "owner": "team:payments"
+      }
+     ]
+    }
+   },
+   {
+    "service": "inventory-service",
+    "serviceKey": "inventory-service",
+    "revision": {
+     "key": "inventory-service@sha256:7598129d55fb5af9b272606757f59753a8237169f150db4761a2025ea7c5169f",
+     "version": "2.1.0",
+     "digest": "sha256:7598129d55fb5af9b272606757f59753a8237169f150db4761a2025ea7c5169f"
+    },
+    "status": "unknown",
+    "reason": "noSbom",
+    "runsIn": [
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/prod/StatefulSet/inventory-service",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     }
+    ],
+    "runsInTotal": 1,
+    "owner": "team:catalog-team",
+    "consumers": {
+     "total": 5,
+     "items": [
+      {
+       "service": "fulfillment-service",
+       "owner": "team:logistics-team"
+      },
+      {
+       "service": "pricing-service",
+       "owner": "team:catalog-team"
+      },
+      {
+       "service": "search-indexer",
+       "owner": "team:catalog-team"
+      },
+      {
+       "service": "storefront-web",
+       "owner": "team:frontend-team"
+      },
+      {
+       "service": "warehouse-scanner",
+       "owner": "team:logistics-team"
+      }
+     ]
+    }
+   },
+   {
+    "service": "invoice-pdf",
+    "serviceKey": "invoice-pdf",
+    "revision": {
+     "key": "invoice-pdf@sha256:893472a3d4424bef9a0131d2a953a417d15d5f880012ce79f00a38362ac0458b",
+     "version": "1.8.0",
+     "digest": "sha256:893472a3d4424bef9a0131d2a953a417d15d5f880012ce79f00a38362ac0458b"
+    },
+    "status": "unknown",
+    "reason": "noSbom",
+    "runsIn": [
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/tax-test/Deployment/invoice-pdf",
+      "environment": "test",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     }
+    ],
+    "runsInTotal": 1,
+    "owner": "team:finance-team",
+    "consumers": {
+     "total": 0,
+     "items": []
+    }
+   },
+   {
+    "service": "invoice-pdf",
+    "serviceKey": "invoice-pdf",
+    "revision": {
+     "key": "invoice-pdf@sha256:96bc0a37b380a5302059512115b73f49b486798d456910a4b5f27b57222944a4",
+     "version": "1.7.0",
+     "digest": "sha256:96bc0a37b380a5302059512115b73f49b486798d456910a4b5f27b57222944a4"
+    },
+    "status": "unknown",
+    "reason": "noSbom",
+    "runsIn": [
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/tax/Deployment/invoice-pdf",
+      "environment": "prod",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     },
+     {
+      "target": "c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95/us-tax/Deployment/invoice-pdf",
+      "environment": "prod",
+      "cluster": "c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95"
+     }
+    ],
+    "runsInTotal": 2,
+    "owner": "team:finance-team",
+    "consumers": {
+     "total": 0,
+     "items": []
+    }
+   },
+   {
+    "service": "ledger-exports",
+    "serviceKey": "ledger-exports",
+    "revision": {
+     "key": "ledger-exports@sha256:0afa096eff9a6eb17b45b13e6d90875eda50d53af0c070222814d68b3ab345d6",
+     "version": "1.6.0",
+     "digest": "sha256:0afa096eff9a6eb17b45b13e6d90875eda50d53af0c070222814d68b3ab345d6"
+    },
+    "status": "unknown",
+    "reason": "noSbom",
+    "runsIn": [
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/payments-test/Deployment/ledger-exports",
+      "environment": "test",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     }
+    ],
+    "runsInTotal": 1,
+    "owner": "team:payments",
+    "consumers": {
+     "total": 1,
+     "items": [
+      {
+       "service": "merchant-accounts",
+       "owner": "team:payments"
+      }
+     ]
+    }
+   },
+   {
+    "service": "ledger-exports",
+    "serviceKey": "ledger-exports",
+    "revision": {
+     "key": "ledger-exports@sha256:605eb123c72c37e95ac10415d2064d65c36cf5638d41c0ebbe991ad32f10ae31",
+     "version": "1.5.0",
+     "digest": "sha256:605eb123c72c37e95ac10415d2064d65c36cf5638d41c0ebbe991ad32f10ae31"
+    },
+    "status": "unknown",
+    "reason": "noSbom",
+    "runsIn": [
+     {
+      "target": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/payments/Deployment/ledger-exports",
+      "environment": "prod",
+      "cluster": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
+     }
+    ],
+    "runsInTotal": 1,
+    "owner": "team:payments",
+    "consumers": {
+     "total": 1,
+     "items": [
+      {
+       "service": "merchant-accounts",
+       "owner": "team:payments"
+      }
+     ]
+    }
+   }
+  ],
+  "nextCursor": "eyJ2IjoxLCJzIjoic2hhMjU2OjkzYjQ4M2ViYWFhNWI0MGNiOWQ5MDZjNjY5ZWQzMTdlNGYzYjY3OWVjOGJhNzk4OWM2MjA4NzFiOTJkMTgwMzQiLCJvIjo1MCwicSI6ImIwNGFlNmE3ZjQzOTljNjgzYzZlZTNhYTVmMTE3MmQ3ZjIwZmJjZTE1ZTkyYjdjZGY5ODFjYWRmMDM1MjZhN2YifQ"
+ },
+ "attention": {
+  "meta": {
+   "schemaVersion": "pacto.dev/fleet-product/v1",
+   "snapshotId": "sha256:dd6268301e1ae19bbbaf9f28767091c7595e40e76d96bfc3cd4c9ff9aff2478d",
+   "asOf": "2026-12-24T19:21:24Z",
+   "completeness": "partial",
+   "sources": [
+    {
+     "id": "acme-billing-codeowners",
+     "kind": "repository",
+     "status": "available",
+     "lastSuccessfulSync": "2026-12-24T19:21:24Z",
+     "observedAt": "2026-12-24T19:21:24Z",
+     "revisionCount": 0,
+     "targetCount": 0,
+     "advisory": true
+    },
+    {
+     "id": "backstage-catalog",
+     "kind": "backstage-catalog",
+     "status": "available",
+     "lastSuccessfulSync": "2026-12-24T19:21:24Z",
+     "observedAt": "2026-12-24T19:21:24Z",
+     "revisionCount": 0,
+     "targetCount": 0,
+     "advisory": true
+    },
+    {
+     "id": "catalog-9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+     "kind": "backstage-catalog",
+     "status": "available",
+     "lastSuccessfulSync": "2026-12-24T19:19:24Z",
+     "observedAt": "2026-12-24T19:21:24Z",
+     "revisionCount": 0,
+     "targetCount": 0,
+     "cluster": {
+      "id": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+      "name": "eu-prod",
+      "nameSource": "node-label"
+     }
+    },
+    {
+     "id": "catalog-registry",
+     "kind": "oci",
+     "status": "available",
+     "lastSuccessfulSync": "2026-12-24T19:21:24Z",
+     "observedAt": "2026-12-24T19:21:24Z",
+     "revisionCount": 61,
+     "targetCount": 0
+    },
+    {
+     "id": "cluster-detection",
+     "kind": "detection",
+     "status": "available",
+     "lastSuccessfulSync": "2026-12-24T19:21:24Z",
+     "observedAt": "2026-12-24T19:21:24Z",
+     "revisionCount": 6,
+     "targetCount": 0,
+     "inferredCount": 6,
+     "advisory": true
+    },
+    {
+     "id": "detected-jaeger",
+     "kind": "traces",
+     "status": "partial",
+     "lastSuccessfulSync": "2026-12-24T19:21:24Z",
+     "observedAt": "2026-12-24T19:21:24Z",
+     "revisionCount": 0,
+     "targetCount": 0,
+     "advisory": true,
+     "cluster": {
+      "id": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+      "name": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+      "nameSource": "context"
+     }
+    },
+    {
+     "id": "detected-service-graph",
+     "kind": "traces",
+     "status": "available",
+     "lastSuccessfulSync": "2026-12-24T19:21:24Z",
+     "observedAt": "2026-12-24T19:21:24Z",
+     "revisionCount": 0,
+     "targetCount": 0,
+     "advisory": true,
+     "cluster": {
+      "id": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+      "name": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+      "nameSource": "context"
+     }
+    },
+    {
+     "id": "edge-cluster",
+     "kind": "observation",
+     "status": "unavailable",
+     "observedAt": "2026-12-24T19:21:24Z",
+     "error": {
+      "code": "SOURCE_UNAVAILABLE",
+      "message": "edge cluster unreachable"
+     },
+     "revisionCount": 0,
+     "targetCount": 0
+    },
+    {
+     "id": "egress-9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+     "kind": "observation",
+     "status": "available",
+     "lastSuccessfulSync": "2026-12-24T19:19:24Z",
+     "observedAt": "2026-12-24T19:21:24Z",
+     "revisionCount": 0,
+     "targetCount": 0,
+     "cluster": {
+      "id": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+      "name": "eu-prod",
+      "nameSource": "node-label"
+     }
+    },
+    {
+     "id": "evidence-server",
+     "kind": "evidence-http",
+     "status": "available",
+     "lastSuccessfulSync": "2026-12-24T19:21:24Z",
+     "observedAt": "2026-12-24T19:21:24Z",
+     "revisionCount": 1,
+     "targetCount": 1,
+     "inferredCount": 1,
+     "cluster": {
+      "id": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+      "name": "hub-eu-west",
+      "nameSource": "context"
+     }
+    },
+    {
+     "id": "k8s-prod-eu",
+     "kind": "kubernetes",
+     "status": "available",
+     "lastSuccessfulSync": "2026-12-24T19:21:24Z",
+     "observedAt": "2026-12-24T19:21:24Z",
+     "revisionCount": 0,
+     "targetCount": 3,
+     "cluster": {
+      "id": "3d7a1f52-8c4e-4b09-a6d2-5e1f0c9b7a48",
+      "name": "eu-central",
+      "nameSource": "context"
+     }
+    },
+    {
+     "id": "k8s-prod-us",
+     "kind": "kubernetes",
+     "status": "available",
+     "lastSuccessfulSync": "2026-12-24T19:21:24Z",
+     "observedAt": "2026-12-24T19:21:24Z",
+     "revisionCount": 0,
+     "targetCount": 1,
+     "cluster": {
+      "id": "8b2e6c19-4f7a-4d3e-9c51-0a6d2f8e4b73",
+      "name": "us-east",
+      "nameSource": "context"
+     }
+    },
+    {
+     "id": "k8s-production",
+     "kind": "kubernetes",
+     "status": "available",
+     "lastSuccessfulSync": "2026-12-24T19:21:24Z",
+     "observedAt": "2026-12-24T19:21:24Z",
+     "revisionCount": 0,
+     "targetCount": 155,
+     "cluster": {
+      "id": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+      "name": "hub-eu-west",
+      "nameSource": "context"
+     }
+    },
+    {
+     "id": "k8s-production-linked",
+     "kind": "kubernetes-linked",
+     "status": "available",
+     "lastSuccessfulSync": "2026-12-24T19:21:24Z",
+     "observedAt": "2026-12-24T19:21:24Z",
+     "revisionCount": 0,
+     "targetCount": 2,
+     "cluster": {
+      "id": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+      "name": "hub-eu-west",
+      "nameSource": "context"
+     }
+    },
+    {
+     "id": "k8s-production-mesh",
+     "kind": "mesh",
+     "status": "partial",
+     "lastSuccessfulSync": "2026-12-24T19:21:24Z",
+     "observedAt": "2026-12-24T19:21:24Z",
+     "revisionCount": 0,
+     "targetCount": 0,
+     "namespaces": [
+      "billing-core",
+      "billing-data",
+      "billing-edge",
+      "billing-jobs",
+      "billing-ops",
+      "catalog-core",
+      "catalog-data",
+      "catalog-edge",
+      "catalog-jobs",
+      "catalog-ops",
+      "checkout-core",
+      "checkout-data",
+      "checkout-edge",
+      "checkout-jobs",
+      "checkout-ops",
+      "identity-core",
+      "identity-data",
+      "identity-edge",
+      "identity-jobs",
+      "identity-ops",
+      "media-core",
+      "media-data",
+      "media-edge",
+      "media-jobs",
+      "media-ops",
+      "monitoring",
+      "observability",
+      "orders-core",
+      "orders-data",
+      "orders-edge",
+      "orders-jobs",
+      "orders-ops",
+      "search-core",
+      "search-data",
+      "search-edge",
+      "search-jobs",
+      "search-ops",
+      "shop"
+     ],
+     "namespacesTotal": 38,
+     "advisory": true,
+     "cluster": {
+      "id": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+      "name": "hub-eu-west",
+      "nameSource": "context"
+     }
+    },
+    {
+     "id": "k8s-production-workloads",
+     "kind": "kubernetes-workloads",
+     "status": "available",
+     "lastSuccessfulSync": "2026-12-24T19:21:24Z",
+     "observedAt": "2026-12-24T19:21:24Z",
+     "revisionCount": 0,
+     "targetCount": 0,
+     "inferredCount": 7,
+     "cluster": {
+      "id": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+      "name": "hub-eu-west",
+      "nameSource": "context"
+     }
+    },
+    {
+     "id": "local",
+     "kind": "local",
+     "status": "available",
+     "lastSuccessfulSync": "2026-12-24T19:21:24Z",
+     "observedAt": "2026-12-24T19:21:24Z",
+     "revisionCount": 155,
+     "targetCount": 0
+    },
+    {
+     "id": "mesh-9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+     "kind": "mesh",
+     "status": "available",
+     "lastSuccessfulSync": "2026-12-24T19:19:24Z",
+     "observedAt": "2026-12-24T19:21:24Z",
+     "revisionCount": 0,
+     "targetCount": 0,
+     "cluster": {
+      "id": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+      "name": "eu-prod",
+      "nameSource": "node-label"
+     }
+    },
+    {
+     "id": "opencost:eu-prod",
+     "kind": "opencost",
+     "status": "available",
+     "lastSuccessfulSync": "2026-12-24T19:21:24Z",
+     "observedAt": "2026-12-24T19:21:24Z",
+     "revisionCount": 0,
+     "targetCount": 0,
+     "advisory": true
+    },
+    {
+     "id": "opencost:us-staging",
+     "kind": "opencost",
+     "status": "available",
+     "lastSuccessfulSync": "2026-12-24T19:21:24Z",
+     "observedAt": "2026-12-24T19:21:24Z",
+     "revisionCount": 0,
+     "targetCount": 0,
+     "advisory": true
+    },
+    {
+     "id": "otel-prod-eu",
+     "kind": "traces",
+     "status": "available",
+     "lastSuccessfulSync": "2026-12-24T19:21:24Z",
+     "observedAt": "2026-12-24T19:21:24Z",
+     "revisionCount": 0,
+     "targetCount": 0,
+     "cluster": {
+      "id": "3d7a1f52-8c4e-4b09-a6d2-5e1f0c9b7a48",
+      "name": "eu-central",
+      "nameSource": "context"
+     }
+    },
+    {
+     "id": "otel-prod-us",
+     "kind": "traces",
+     "status": "unavailable",
+     "observedAt": "2026-12-24T19:21:24Z",
+     "error": {
+      "code": "SOURCE_UNAVAILABLE",
+      "message": "the trace collector in us-east is unreachable"
+     },
+     "revisionCount": 0,
+     "targetCount": 0,
+     "cluster": {
+      "id": "8b2e6c19-4f7a-4d3e-9c51-0a6d2f8e4b73",
+      "name": "us-east",
+      "nameSource": "context"
+     }
+    },
+    {
+     "id": "otel-traces",
+     "kind": "observation",
+     "status": "available",
+     "lastSuccessfulSync": "2026-12-24T19:21:24Z",
+     "observedAt": "2026-12-24T19:21:24Z",
+     "revisionCount": 0,
+     "targetCount": 2,
+     "cluster": {
+      "id": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+      "name": "hub-eu-west",
+      "nameSource": "context"
+     }
+    },
+    {
+     "id": "otlp-receiver",
+     "kind": "otlp-receiver",
+     "status": "partial",
+     "lastSuccessfulSync": "2026-12-24T19:21:24Z",
+     "observedAt": "2026-12-24T19:21:24Z",
+     "revisionCount": 0,
+     "targetCount": 0,
+     "advisory": true,
+     "cautionOnly": true,
+     "cluster": {
+      "id": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+      "name": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+      "nameSource": "context"
+     }
+    },
+    {
+     "id": "pacto-installation:labs",
+     "kind": "pacto-installation",
+     "status": "unavailable",
+     "lastSuccessfulSync": "2026-12-24T19:07:24Z",
+     "observedAt": "2026-12-24T19:21:24Z",
+     "error": {
+      "code": "INSTALLATION_UNREAD",
+      "message": "installation labs did not answer: dial tcp: i/o timeout"
+     },
+     "revisionCount": 0,
+     "targetCount": 0
+    },
+    {
+     "id": "pacto-installation:retail",
+     "kind": "pacto-installation",
+     "status": "available",
+     "lastSuccessfulSync": "2026-12-24T19:21:24Z",
+     "observedAt": "2026-12-24T19:21:24Z",
+     "revisionCount": 0,
+     "targetCount": 0
+    },
+    {
+     "id": "partner-registry",
+     "kind": "oci",
+     "status": "available",
+     "lastSuccessfulSync": "2026-12-24T19:21:24Z",
+     "observedAt": "2026-12-24T19:21:24Z",
+     "revisionCount": 4,
+     "targetCount": 0
+    },
+    {
+     "id": "registry-mirror",
+     "kind": "oci",
+     "status": "partial",
+     "lastSuccessfulSync": "2026-12-24T19:21:24Z",
+     "observedAt": "2026-12-24T19:21:24Z",
+     "revisionCount": 4,
+     "targetCount": 0
+    },
+    {
+     "id": "story-registry",
+     "kind": "oci",
+     "status": "available",
+     "lastSuccessfulSync": "2026-12-24T19:21:24Z",
+     "observedAt": "2026-12-24T19:21:24Z",
+     "revisionCount": 14,
+     "targetCount": 0
+    },
+    {
+     "id": "targets-5b8e2d47-1c9a-4f3e-8d60-2a7f9b4c1e58",
+     "kind": "target-snapshot",
+     "status": "available",
+     "lastSuccessfulSync": "2026-12-24T19:18:24Z",
+     "observedAt": "2026-12-24T19:21:24Z",
+     "revisionCount": 0,
+     "targetCount": 2,
+     "ref": "demo.pacto.local/pacto-targets@sha256:fd691bb1603c008da7ba0163a416d393635daa9846e668608d3e5bbad5ac20f7",
+     "signer": "member:vc-pr-482",
+     "cluster": {
+      "id": "5b8e2d47-1c9a-4f3e-8d60-2a7f9b4c1e58",
+      "name": "vc-pr-482",
+      "nameSource": "approval",
+      "producedBy": {
+       "name": "pr-482",
+       "offering": "environment-vcluster",
+       "revision": "sha256:fd691bb1603c008da7ba0163a416d393635daa9846e668608d3e5bbad5ac20f7"
+      }
+     }
+    },
+    {
+     "id": "targets-9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+     "kind": "target-snapshot",
+     "status": "available",
+     "lastSuccessfulSync": "2026-12-24T19:19:24Z",
+     "observedAt": "2026-12-24T19:21:24Z",
+     "revisionCount": 0,
+     "targetCount": 12,
+     "ref": "demo.pacto.local/pacto-targets@sha256:4be1a9c07d3f5e2b8a61c9d4f0e7b3a25c8d1f6e9b0a4c7d2e5f8a1b3c6d9e0f",
+     "signer": "member:eu-prod",
+     "cluster": {
+      "id": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+      "name": "eu-prod",
+      "nameSource": "node-label"
+     }
+    },
+    {
+     "id": "targets-c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95",
+     "kind": "target-snapshot",
+     "status": "available",
+     "lastSuccessfulSync": "2026-12-24T19:12:24Z",
+     "observedAt": "2026-12-24T19:21:24Z",
+     "revisionCount": 0,
+     "targetCount": 10,
+     "ref": "demo.pacto.local/pacto-targets@sha256:7d2c5e8f1a4b9c0d3e6f2a5b8c1d4e7f0a3b6c9d2e5f8a1b4c7d0e3f6a9b2c5d",
+     "signer": "member:us-west",
+     "cluster": {
+      "id": "c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95",
+      "name": "us-west",
+      "nameSource": "context"
+     }
+    },
+    {
+     "id": "teams-registry",
+     "kind": "oci",
+     "status": "available",
+     "lastSuccessfulSync": "2026-12-24T19:21:24Z",
+     "observedAt": "2026-12-24T19:21:24Z",
+     "revisionCount": 176,
+     "targetCount": 0
+    },
+    {
+     "id": "traces-9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+     "kind": "traces",
+     "status": "available",
+     "lastSuccessfulSync": "2026-12-24T19:19:24Z",
+     "observedAt": "2026-12-24T19:21:24Z",
+     "revisionCount": 0,
+     "targetCount": 0,
+     "cluster": {
+      "id": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+      "name": "eu-prod",
+      "nameSource": "node-label"
+     }
+    },
+    {
+     "id": "workloads-9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+     "kind": "kubernetes-workloads",
+     "status": "available",
+     "lastSuccessfulSync": "2026-12-24T19:19:24Z",
+     "observedAt": "2026-12-24T19:21:24Z",
+     "revisionCount": 0,
+     "targetCount": 0,
+     "cluster": {
+      "id": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+      "name": "eu-prod",
+      "nameSource": "node-label"
+     }
+    }
+   ],
+   "sourceCounts": {
+    "total": 32,
+    "available": 28,
+    "partial": 1,
+    "stale": 0,
+    "unavailable": 3,
+    "availableByKind": [
+     {
+      "kind": "oci",
+      "count": 4
+     },
+     {
+      "kind": "kubernetes",
+      "count": 3
+     },
+     {
+      "kind": "target-snapshot",
+      "count": 3
+     },
+     {
+      "kind": "traces",
+      "count": 3
+     },
+     {
+      "kind": "backstage-catalog",
+      "count": 2
+     },
+     {
+      "kind": "kubernetes-workloads",
+      "count": 2
+     },
+     {
+      "kind": "observation",
+      "count": 2
+     },
+     {
+      "kind": "opencost",
+      "count": 2
+     },
+     {
+      "kind": "detection",
+      "count": 1
+     },
+     {
+      "kind": "evidence-http",
+      "count": 1
+     },
+     {
+      "kind": "kubernetes-linked",
+      "count": 1
+     },
+     {
+      "kind": "local",
+      "count": 1
+     },
+     {
+      "kind": "mesh",
+      "count": 1
+     },
+     {
+      "kind": "pacto-installation",
+      "count": 1
+     },
+     {
+      "kind": "repository",
+      "count": 1
+     }
+    ]
+   },
+   "limitations": [
+    {
+     "code": "CLUSTERS_UNREAD",
+     "source": "cluster-joins-unread",
+     "message": "1 cluster publishes to demo.pacto.local/pacto-targets and is not a member of this hub, so consumers there are unknown: approve or remove it (pacto cluster list)"
+    },
+    {
+     "code": "EXTERNAL_CATALOG_MISMATCH",
+     "source": "local",
+     "message": "the inferred record of revision newsletter-service@sha256:6c697b39da11bdf054cccae37d9ac613709490d1aa361cc57b6ef61cc0374ef2 classified external uses with catalog sha256:62a3fd52949e99b18eb330766ec3269d47ba7a821f59b77ab69dea81ad76a063; this snapshot classifies with sha256:385565ae13db14c9acb82c882c5bdb85d6c48b79f621749c657a9284bf828b36, sha256:3d6b5d543df126f84b96d130aa2e4256c8d1d4d7e661c45caae55c2c5bae6b7b"
+    },
+    {
+     "code": "OWNER_CONFLICT",
+     "source": "fleet",
+     "message": "targets of orders-service are linked by tag (inferred) to revisions that declare different owners: commerce-team and team/commerce"
+    },
+    {
+     "code": "SOURCE_PARTIAL",
+     "source": "registry-mirror",
+     "message": "source registry-mirror returned a partial result"
+    },
+    {
+     "code": "SOURCE_PARTIAL",
+     "source": "registry-mirror",
+     "message": "tag listing truncated by the mirror"
+    }
+   ],
+   "externalCatalogs": [
+    {
+     "origin": "default",
+     "repository": "ghcr.io/trianalab/pacto/external-catalog",
+     "digest": "sha256:385565ae13db14c9acb82c882c5bdb85d6c48b79f621749c657a9284bf828b36",
+     "copy": "embedded",
+     "signature": "unknown",
+     "reason": "the embedded copy has not been checked against the registry"
+    },
+    {
+     "origin": "organization",
+     "repository": "demo (embedded)",
+     "digest": "sha256:3d6b5d543df126f84b96d130aa2e4256c8d1d4d7e661c45caae55c2c5bae6b7b",
+     "copy": "embedded",
+     "signature": "unknown",
+     "reason": "the demo catalog is embedded in the demo; it is not signed"
+    }
+   ],
+   "clusters": [
+    {
+     "id": "3d7a1f52-8c4e-4b09-a6d2-5e1f0c9b7a48",
+     "name": "eu-central",
+     "nameSource": "context",
+     "status": "available",
+     "targets": 3,
+     "asOf": "2026-12-24T19:21:24Z"
+    },
+    {
+     "id": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+     "name": "hub-eu-west",
+     "nameSource": "context",
+     "status": "partial",
+     "targets": 158,
+     "asOf": "2026-12-24T19:21:24Z"
+    },
+    {
+     "id": "5b8e2d47-1c9a-4f3e-8d60-2a7f9b4c1e58",
+     "name": "vc-pr-482",
+     "nameSource": "approval",
+     "status": "available",
+     "targets": 2,
+     "asOf": "2026-12-24T19:18:24Z",
+     "producedBy": {
+      "name": "pr-482",
+      "offering": "environment-vcluster",
+      "revision": "sha256:fd691bb1603c008da7ba0163a416d393635daa9846e668608d3e5bbad5ac20f7"
+     }
+    },
+    {
+     "id": "8b2e6c19-4f7a-4d3e-9c51-0a6d2f8e4b73",
+     "name": "us-east",
+     "nameSource": "context",
+     "status": "unavailable",
+     "targets": 1,
+     "asOf": "2026-12-24T19:21:24Z"
+    },
+    {
+     "id": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+     "name": "eu-prod",
+     "nameSource": "node-label",
+     "status": "available",
+     "targets": 12,
+     "link": {
+      "channel": "live",
+      "since": "2026-12-24T16:21:24Z",
+      "issuers": [
+       {
+        "issuer": "https://login.northwind.example/realms/production-engineering/protocol/openid-connect",
+        "model": "shared-issuer"
+       }
+      ]
+     },
+     "asOf": "2026-12-24T19:19:24Z"
+    },
+    {
+     "id": "c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95",
+     "name": "us-west",
+     "nameSource": "context",
+     "status": "available",
+     "targets": 10,
+     "link": {
+      "channel": "down",
+      "since": "2026-12-24T19:12:24Z",
+      "issuers": [
+       {
+        "issuer": "https://login.northwind.example/realms/production-engineering/protocol/openid-connect",
+        "model": "group-mapping",
+        "mappedBy": "oidc:alice@example.com",
+        "mappedAt": "2026-12-22T19:21:24Z",
+        "mapping": "platform-engineers=pacto-readers"
+       }
+      ]
+     },
+     "asOf": "2026-12-24T19:12:24Z"
+    }
+   ]
+  },
+  "total": 452,
+  "count": 20,
+  "limit": 20,
+  "offset": 0,
+  "truncated": true,
+  "nextOffset": 20,
+  "severities": {
+   "errors": 34,
+   "warnings": 28,
+   "infos": 390,
+   "unknown": 0
+  },
+  "categories": [
+   {
+    "category": "non-compliant",
+    "count": 7
+   },
+   {
+    "category": "invalid",
+    "count": 7
+   },
+   {
+    "category": "cross-environment",
+    "count": 0
+   },
+   {
+    "category": "health",
+    "count": 1
+   },
+   {
+    "category": "provisioning",
+    "count": 2
+   },
+   {
+    "category": "unknown",
+    "count": 10
+   },
+   {
+    "category": "stale",
+    "count": 3
+   },
+   {
+    "category": "unresolved",
+    "count": 0
+   },
+   {
+    "category": "out-of-range",
+    "count": 1
+   },
+   {
+    "category": "lifecycle",
+    "count": 17
+   },
+   {
+    "category": "undeclared",
+    "count": 10
+   },
+   {
+    "category": "golden-path",
+    "count": 0
+   },
+   {
+    "category": "readiness",
+    "count": 226
+   },
+   {
+    "category": "knowledge",
+    "count": 143
+   },
+   {
+    "category": "unowned",
+    "count": 19
+   },
+   {
+    "category": "cluster",
+    "count": 1
+   },
+   {
+    "category": "adoption",
+    "count": 1
+   },
+   {
+    "category": "vulnerability",
+    "count": 4
+   }
+  ],
+  "services": {
+   "errors": 25,
+   "warnings": 16,
+   "erring": [
+    "analytics-pipeline",
+    "billing-cycles",
+    "card-tokens",
+    "catalog-service",
+    "clickstream-collector",
+    "fee-calculator",
+    "gift-cards",
+    "inventory-service",
+    "loyalty-service",
+    "media-transcoder",
+    "mfa-service",
+    "orders-service",
+    "payments-reconciler",
+    "payments-service",
+    "payments-webhooks",
+    "payments-worker",
+    "ratings-aggregator",
+    "refunds-service",
+    "returns-service",
+    "risk-scoring",
+    "sms-gateway",
+    "stock-reservations",
+    "storefront-web",
+    "ticketing-service",
+    "warehouse-scanner"
+   ]
+  },
+  "items": [
+   {
+    "service": "catalog-service",
+    "owner": "catalog-team",
+    "label": "catalog-service 1.3.0",
+    "severity": "error",
+    "code": "INVALID_CONTRACT",
+    "category": "invalid",
+    "summary": "Revision contract is invalid",
+    "reason": "the contract catalog-service 1.3.0 is not valid at environments[0].file: environment production: database.backups.retentionDays is contract-tier in offering postgresql 16.1.0, so it cannot change per environment. Next: set it once in configurations[0].values, or ask infra-data to mark it x-pacto-tier: tunable",
+    "source": "local",
+    "nextStep": "Open the revision and fix the contract",
+    "nextAction": {
+     "verb": "edit-contract",
+     "cli": "pacto ci"
+    },
+    "field": "database.backups.retentionDays",
+    "entity": {
+     "kind": "revision",
+     "key": "catalog-service@sha256:32b570087a9cd70b16772e9cb5d3cbc1a6aea6fc31b1c021d9d848c10424b518",
+     "label": "catalog-service 1.3.0",
+     "secondary": "sha256:32b570087a9cd70b16772e9cb5d3cbc1a6aea6fc31b1c021d9d848c10424b518",
+     "status": "Invalid",
+     "businessDomain": "commerce",
+     "parentService": "catalog-service",
+     "version": "1.3.0",
+     "fetchedAt": "2026-12-17T19:21:24Z",
+     "href": "/fleet/revisions/catalog-service@sha256:32b570087a9cd70b16772e9cb5d3cbc1a6aea6fc31b1c021d9d848c10424b518"
+    }
+   },
+   {
+    "service": "returns-service",
+    "owner": "logistics-team",
+    "label": "returns-service 1.2.0",
+    "severity": "error",
+    "code": "INVALID_CONTRACT",
+    "category": "invalid",
+    "summary": "Revision contract is invalid",
+    "reason": "the contract returns-service 1.2.0 is not valid at environments[0].file: environment production: security.failOn is contract-tier in offering platform-security 1.0.0, so it cannot change per environment. Next: set it once in configurations[0].values, or ask platform-security to mark it x-pacto-tier: tunable",
+    "source": "local",
+    "nextStep": "Open the revision and fix the contract",
+    "nextAction": {
+     "verb": "edit-contract",
+     "cli": "pacto ci"
+    },
+    "field": "security.failOn",
+    "entity": {
+     "kind": "revision",
+     "key": "returns-service@sha256:d9a7d6696caf13442716ecfcd7c2c5bc0e9491236b974871fd3a3adb065f791f",
+     "label": "returns-service 1.2.0",
+     "secondary": "sha256:d9a7d6696caf13442716ecfcd7c2c5bc0e9491236b974871fd3a3adb065f791f",
+     "status": "Invalid",
+     "parentService": "returns-service",
+     "version": "1.2.0",
+     "fetchedAt": "2026-12-17T19:21:24Z",
+     "href": "/fleet/revisions/returns-service@sha256:d9a7d6696caf13442716ecfcd7c2c5bc0e9491236b974871fd3a3adb065f791f"
+    }
+   },
+   {
+    "service": "storefront-web",
+    "owner": "frontend-team",
+    "label": "storefront-web 1.2.0",
+    "severity": "error",
+    "code": "INVALID_CONTRACT",
+    "category": "invalid",
+    "summary": "Revision contract is invalid",
+    "reason": "the contract storefront-web 1.2.0 is not valid at environments[1].file: environment production: configuration chart at /chart/ingress: missing property 'host'",
+    "source": "local",
+    "nextStep": "Open the revision and fix the contract",
+    "nextAction": {
+     "verb": "edit-contract",
+     "cli": "pacto ci"
+    },
+    "entity": {
+     "kind": "revision",
+     "key": "storefront-web@sha256:f3ba48ff3bff8b744467c06652fc53688e8327ca793695c1a1c8ac78ac9c70f7",
+     "label": "storefront-web 1.2.0",
+     "secondary": "sha256:f3ba48ff3bff8b744467c06652fc53688e8327ca793695c1a1c8ac78ac9c70f7",
+     "status": "Invalid",
+     "parentService": "storefront-web",
+     "version": "1.2.0",
+     "fetchedAt": "2026-11-26T19:21:24Z",
+     "href": "/fleet/revisions/storefront-web@sha256:f3ba48ff3bff8b744467c06652fc53688e8327ca793695c1a1c8ac78ac9c70f7"
+    }
+   },
+   {
+    "service": "storefront-web",
+    "owner": "frontend-team",
+    "label": "storefront-web 1.2.1",
+    "severity": "error",
+    "code": "INVALID_CONTRACT",
+    "category": "invalid",
+    "summary": "Revision contract is invalid",
+    "reason": "the contract storefront-web 1.2.1 is not valid at environments[1].file: environment production: configuration chart at /chart/ingress: missing property 'host'",
+    "source": "local",
+    "nextStep": "Open the revision and fix the contract",
+    "nextAction": {
+     "verb": "edit-contract",
+     "cli": "pacto ci"
+    },
+    "entity": {
+     "kind": "revision",
+     "key": "storefront-web@sha256:0e87485f5e6d3976dc23fac007d577a12d38b04cb62e794050cc3d8de0029ddf",
+     "label": "storefront-web 1.2.1",
+     "secondary": "sha256:0e87485f5e6d3976dc23fac007d577a12d38b04cb62e794050cc3d8de0029ddf",
+     "status": "Invalid",
+     "businessDomain": "commerce",
+     "parentService": "storefront-web",
+     "version": "1.2.1",
+     "fetchedAt": "2026-12-03T19:21:24Z",
+     "href": "/fleet/revisions/storefront-web@sha256:0e87485f5e6d3976dc23fac007d577a12d38b04cb62e794050cc3d8de0029ddf"
+    }
+   },
+   {
+    "service": "storefront-web",
+    "owner": "frontend-team",
+    "label": "storefront-web 1.3.0",
+    "severity": "error",
+    "code": "INVALID_CONTRACT",
+    "category": "invalid",
+    "summary": "Revision contract is invalid",
+    "reason": "the contract storefront-web 1.3.0 is not valid at environments[1].file: environment production: configuration chart at /chart/ingress: missing property 'host'",
+    "source": "local",
+    "nextStep": "Open the revision and fix the contract",
+    "nextAction": {
+     "verb": "edit-contract",
+     "cli": "pacto ci"
+    },
+    "entity": {
+     "kind": "revision",
+     "key": "storefront-web@sha256:187233f3cc2bc9b89fb4ac8f81bdd9d9c7e9160d5bdfb035ed00bfe61d16f248",
+     "label": "storefront-web 1.3.0",
+     "secondary": "sha256:187233f3cc2bc9b89fb4ac8f81bdd9d9c7e9160d5bdfb035ed00bfe61d16f248",
+     "status": "Invalid",
+     "businessDomain": "commerce",
+     "parentService": "storefront-web",
+     "version": "1.3.0",
+     "fetchedAt": "2026-12-10T19:21:24Z",
+     "href": "/fleet/revisions/storefront-web@sha256:187233f3cc2bc9b89fb4ac8f81bdd9d9c7e9160d5bdfb035ed00bfe61d16f248"
+    }
+   },
+   {
+    "service": "storefront-web",
+    "owner": "frontend-team",
+    "label": "storefront-web 1.3.1",
+    "severity": "error",
+    "code": "INVALID_CONTRACT",
+    "category": "invalid",
+    "summary": "Revision contract is invalid",
+    "reason": "the contract storefront-web 1.3.1 is not valid at environments[1].file: environment production: configuration chart at /chart/ingress: missing property 'host'",
+    "source": "local",
+    "nextStep": "Open the revision and fix the contract",
+    "nextAction": {
+     "verb": "edit-contract",
+     "cli": "pacto ci"
+    },
+    "entity": {
+     "kind": "revision",
+     "key": "storefront-web@sha256:e158881acc0c074b6139db8899e7779bbb744677103d0996063d618320927ac6",
+     "label": "storefront-web 1.3.1",
+     "secondary": "sha256:e158881acc0c074b6139db8899e7779bbb744677103d0996063d618320927ac6",
+     "status": "Invalid",
+     "businessDomain": "commerce",
+     "parentService": "storefront-web",
+     "version": "1.3.1",
+     "fetchedAt": "2026-12-17T19:21:24Z",
+     "href": "/fleet/revisions/storefront-web@sha256:e158881acc0c074b6139db8899e7779bbb744677103d0996063d618320927ac6"
+    }
+   },
+   {
+    "service": "warehouse-scanner",
+    "owner": "logistics-team",
+    "label": "warehouse-scanner 1.1.0",
+    "severity": "error",
+    "code": "INVALID_CONTRACT",
+    "category": "invalid",
+    "summary": "Revision contract is invalid",
+    "reason": "the contract warehouse-scanner 1.1.0 is not valid at environments[0].file: environment production: security.failOn is contract-tier in offering platform-security 1.0.0, so it cannot change per environment. Next: set it once in configurations[0].values, or ask platform-security to mark it x-pacto-tier: tunable",
+    "source": "local",
+    "nextStep": "Open the revision and fix the contract",
+    "nextAction": {
+     "verb": "edit-contract",
+     "cli": "pacto ci"
+    },
+    "field": "security.failOn",
+    "entity": {
+     "kind": "revision",
+     "key": "warehouse-scanner@sha256:25bf940d0fa74169a1f4de56adaed920da512ece5524cf0f66fab0900e1ca023",
+     "label": "warehouse-scanner 1.1.0",
+     "secondary": "sha256:25bf940d0fa74169a1f4de56adaed920da512ece5524cf0f66fab0900e1ca023",
+     "status": "Invalid",
+     "parentService": "warehouse-scanner",
+     "version": "1.1.0",
+     "fetchedAt": "2026-12-17T19:21:24Z",
+     "href": "/fleet/revisions/warehouse-scanner@sha256:25bf940d0fa74169a1f4de56adaed920da512ece5524cf0f66fab0900e1ca023"
+    }
+   },
+   {
+    "service": "analytics-pipeline",
+    "owner": "data-platform",
+    "label": "analytics-pipeline uses postgresql",
+    "severity": "error",
+    "code": "SUCCESSOR_OUT_OF_RANGE",
+    "category": "lifecycle",
+    "summary": "Its range excludes the provider's replacement",
+    "reason": "analytics-pipeline accepts postgresql ^16.0.0, which excludes 17.0.0, the version that replaces it",
+    "nextStep": "Widen the range in the contract of analytics-pipeline to accept 17.0.0",
+    "nextAction": {
+     "verb": "edit-contract",
+     "cli": "pacto ci"
+    },
+    "accepts": "^16.0.0",
+    "providerVersions": [
+     "16.1.0"
+    ],
+    "successor": "17.0.0",
+    "entity": {
+     "kind": "service",
+     "key": "analytics-pipeline",
+     "label": "analytics-pipeline",
+     "status": "NotEvaluated",
+     "declaration": "declared",
+     "href": "/fleet/services/analytics-pipeline"
+    },
+    "provider": {
+     "kind": "service",
+     "key": "postgresql",
+     "label": "postgresql",
+     "status": "Warning",
+     "businessDomain": "platform",
+     "offering": "postgresql",
+     "summary": "Primary relational database for transactional data; the platform picks where it runs in each environment",
+     "offeringProvenance": "declared",
+     "declaration": "declared",
+     "href": "/fleet/services/postgresql"
+    }
+   },
+   {
+    "service": "billing-cycles",
+    "owner": "payments",
+    "label": "billing-cycles uses postgresql",
+    "severity": "error",
+    "code": "SUCCESSOR_OUT_OF_RANGE",
+    "category": "lifecycle",
+    "summary": "Its range excludes the provider's replacement",
+    "reason": "billing-cycles accepts postgresql ^16.0.0, which excludes 17.0.0, the version that replaces it",
+    "nextStep": "Widen the range in the contract of billing-cycles to accept 17.0.0",
+    "nextAction": {
+     "verb": "edit-contract",
+     "cli": "pacto ci"
+    },
+    "accepts": "^16.0.0",
+    "providerVersions": [
+     "16.1.0"
+    ],
+    "successor": "17.0.0",
+    "entity": {
+     "kind": "service",
+     "key": "billing-cycles",
+     "label": "billing-cycles",
+     "status": "Compliant",
+     "businessDomain": "payments",
+     "summary": "The billing cycles service of the payments domain",
+     "declaration": "declared",
+     "href": "/fleet/services/billing-cycles"
+    },
+    "provider": {
+     "kind": "service",
+     "key": "postgresql",
+     "label": "postgresql",
+     "status": "Warning",
+     "businessDomain": "platform",
+     "offering": "postgresql",
+     "summary": "Primary relational database for transactional data; the platform picks where it runs in each environment",
+     "offeringProvenance": "declared",
+     "declaration": "declared",
+     "href": "/fleet/services/postgresql"
+    }
+   },
+   {
+    "service": "card-tokens",
+    "owner": "payments",
+    "label": "card-tokens uses postgresql",
+    "severity": "error",
+    "code": "SUCCESSOR_OUT_OF_RANGE",
+    "category": "lifecycle",
+    "summary": "Its range excludes the provider's replacement",
+    "reason": "card-tokens accepts postgresql ^16.0.0, which excludes 17.0.0, the version that replaces it",
+    "nextStep": "Widen the range in the contract of card-tokens to accept 17.0.0",
+    "nextAction": {
+     "verb": "edit-contract",
+     "cli": "pacto ci"
+    },
+    "accepts": "^16.0.0",
+    "providerVersions": [
+     "16.1.0"
+    ],
+    "successor": "17.0.0",
+    "entity": {
+     "kind": "service",
+     "key": "card-tokens",
+     "label": "card-tokens",
+     "status": "Compliant",
+     "businessDomain": "payments",
+     "summary": "The card tokens service of the payments domain",
+     "declaration": "declared",
+     "href": "/fleet/services/card-tokens"
+    },
+    "provider": {
+     "kind": "service",
+     "key": "postgresql",
+     "label": "postgresql",
+     "status": "Warning",
+     "businessDomain": "platform",
+     "offering": "postgresql",
+     "summary": "Primary relational database for transactional data; the platform picks where it runs in each environment",
+     "offeringProvenance": "declared",
+     "declaration": "declared",
+     "href": "/fleet/services/postgresql"
+    }
+   },
+   {
+    "service": "catalog-service",
+    "owner": "catalog-team",
+    "label": "catalog-service uses postgresql",
+    "severity": "error",
+    "code": "SUCCESSOR_OUT_OF_RANGE",
+    "category": "lifecycle",
+    "summary": "Its range excludes the provider's replacement",
+    "reason": "catalog-service accepts postgresql ^16.0.0, which excludes 17.0.0, the version that replaces it",
+    "nextStep": "Widen the range in the contract of catalog-service to accept 17.0.0",
+    "nextAction": {
+     "verb": "edit-contract",
+     "cli": "pacto ci"
+    },
+    "accepts": "^16.0.0",
+    "providerVersions": [
+     "16.1.0"
+    ],
+    "successor": "17.0.0",
+    "entity": {
+     "kind": "service",
+     "key": "catalog-service",
+     "label": "catalog-service",
+     "status": "Invalid",
+     "businessDomain": "commerce",
+     "declaration": "declared",
+     "href": "/fleet/services/catalog-service"
+    },
+    "provider": {
+     "kind": "service",
+     "key": "postgresql",
+     "label": "postgresql",
+     "status": "Warning",
+     "businessDomain": "platform",
+     "offering": "postgresql",
+     "summary": "Primary relational database for transactional data; the platform picks where it runs in each environment",
+     "offeringProvenance": "declared",
+     "declaration": "declared",
+     "href": "/fleet/services/postgresql"
+    }
+   },
+   {
+    "service": "clickstream-collector",
+    "owner": "data-platform",
+    "label": "clickstream-collector uses postgresql",
+    "severity": "error",
+    "code": "SUCCESSOR_OUT_OF_RANGE",
+    "category": "lifecycle",
+    "summary": "Its range excludes the provider's replacement",
+    "reason": "clickstream-collector accepts postgresql ^16.0.0, which excludes 17.0.0, the version that replaces it",
+    "nextStep": "Widen the range in the contract of clickstream-collector to accept 17.0.0",
+    "nextAction": {
+     "verb": "edit-contract",
+     "cli": "pacto ci"
+    },
+    "accepts": "^16.0.0",
+    "providerVersions": [
+     "16.1.0"
+    ],
+    "successor": "17.0.0",
+    "entity": {
+     "kind": "service",
+     "key": "clickstream-collector",
+     "label": "clickstream-collector",
+     "status": "Compliant",
+     "businessDomain": "analytics",
+     "summary": "The clickstream collector service of the analytics domain",
+     "declaration": "declared",
+     "href": "/fleet/services/clickstream-collector"
+    },
+    "provider": {
+     "kind": "service",
+     "key": "postgresql",
+     "label": "postgresql",
+     "status": "Warning",
+     "businessDomain": "platform",
+     "offering": "postgresql",
+     "summary": "Primary relational database for transactional data; the platform picks where it runs in each environment",
+     "offeringProvenance": "declared",
+     "declaration": "declared",
+     "href": "/fleet/services/postgresql"
+    }
+   },
+   {
+    "service": "fee-calculator",
+    "owner": "payments",
+    "label": "fee-calculator uses postgresql",
+    "severity": "error",
+    "code": "SUCCESSOR_OUT_OF_RANGE",
+    "category": "lifecycle",
+    "summary": "Its range excludes the provider's replacement",
+    "reason": "fee-calculator accepts postgresql ^16.0.0, which excludes 17.0.0, the version that replaces it",
+    "nextStep": "Widen the range in the contract of fee-calculator to accept 17.0.0",
+    "nextAction": {
+     "verb": "edit-contract",
+     "cli": "pacto ci"
+    },
+    "accepts": "^16.0.0",
+    "providerVersions": [
+     "16.1.0"
+    ],
+    "successor": "17.0.0",
+    "entity": {
+     "kind": "service",
+     "key": "fee-calculator",
+     "label": "fee-calculator",
+     "status": "Compliant",
+     "businessDomain": "payments",
+     "summary": "The fee calculator service of the payments domain",
+     "declaration": "declared",
+     "href": "/fleet/services/fee-calculator"
+    },
+    "provider": {
+     "kind": "service",
+     "key": "postgresql",
+     "label": "postgresql",
+     "status": "Warning",
+     "businessDomain": "platform",
+     "offering": "postgresql",
+     "summary": "Primary relational database for transactional data; the platform picks where it runs in each environment",
+     "offeringProvenance": "declared",
+     "declaration": "declared",
+     "href": "/fleet/services/postgresql"
+    }
+   },
+   {
+    "service": "gift-cards",
+    "owner": "checkout",
+    "label": "gift-cards uses postgresql",
+    "severity": "error",
+    "code": "SUCCESSOR_OUT_OF_RANGE",
+    "category": "lifecycle",
+    "summary": "Its range excludes the provider's replacement",
+    "reason": "gift-cards accepts postgresql ^16.0.0, which excludes 17.0.0, the version that replaces it",
+    "nextStep": "Widen the range in the contract of gift-cards to accept 17.0.0",
+    "nextAction": {
+     "verb": "edit-contract",
+     "cli": "pacto ci"
+    },
+    "accepts": "^16.0.0",
+    "providerVersions": [
+     "16.1.0"
+    ],
+    "successor": "17.0.0",
+    "entity": {
+     "kind": "service",
+     "key": "gift-cards",
+     "label": "gift-cards",
+     "status": "Unknown",
+     "businessDomain": "commerce",
+     "declaration": "declared",
+     "href": "/fleet/services/gift-cards"
+    },
+    "provider": {
+     "kind": "service",
+     "key": "postgresql",
+     "label": "postgresql",
+     "status": "Warning",
+     "businessDomain": "platform",
+     "offering": "postgresql",
+     "summary": "Primary relational database for transactional data; the platform picks where it runs in each environment",
+     "offeringProvenance": "declared",
+     "declaration": "declared",
+     "href": "/fleet/services/postgresql"
+    }
+   },
+   {
+    "service": "inventory-service",
+    "owner": "catalog-team",
+    "label": "inventory-service uses postgresql",
+    "severity": "error",
+    "code": "SUCCESSOR_OUT_OF_RANGE",
+    "category": "lifecycle",
+    "summary": "Its range excludes the provider's replacement",
+    "reason": "inventory-service accepts postgresql ^16.0.0, which excludes 17.0.0, the version that replaces it",
+    "nextStep": "Widen the range in the contract of inventory-service to accept 17.0.0",
+    "nextAction": {
+     "verb": "edit-contract",
+     "cli": "pacto ci"
+    },
+    "accepts": "^16.0.0",
+    "providerVersions": [
+     "16.1.0"
+    ],
+    "successor": "17.0.0",
+    "entity": {
+     "kind": "service",
+     "key": "inventory-service",
+     "label": "inventory-service",
+     "status": "Compliant",
+     "businessDomain": "fulfillment",
+     "declaration": "declared",
+     "href": "/fleet/services/inventory-service"
+    },
+    "provider": {
+     "kind": "service",
+     "key": "postgresql",
+     "label": "postgresql",
+     "status": "Warning",
+     "businessDomain": "platform",
+     "offering": "postgresql",
+     "summary": "Primary relational database for transactional data; the platform picks where it runs in each environment",
+     "offeringProvenance": "declared",
+     "declaration": "declared",
+     "href": "/fleet/services/postgresql"
+    }
+   },
+   {
+    "service": "loyalty-service",
+    "owner": "growth-team",
+    "label": "loyalty-service uses postgresql",
+    "severity": "error",
+    "code": "SUCCESSOR_OUT_OF_RANGE",
+    "category": "lifecycle",
+    "summary": "Its range excludes the provider's replacement",
+    "reason": "loyalty-service accepts postgresql ^16.0.0, which excludes 17.0.0, the version that replaces it",
+    "nextStep": "Widen the range in the contract of loyalty-service to accept 17.0.0",
+    "nextAction": {
+     "verb": "edit-contract",
+     "cli": "pacto ci"
+    },
+    "accepts": "^16.0.0",
+    "providerVersions": [
+     "16.1.0"
+    ],
+    "successor": "17.0.0",
+    "entity": {
+     "kind": "service",
+     "key": "loyalty-service",
+     "label": "loyalty-service",
+     "status": "NotEvaluated",
+     "businessDomain": "loyalty",
+     "declaration": "declared",
+     "href": "/fleet/services/loyalty-service"
+    },
+    "provider": {
+     "kind": "service",
+     "key": "postgresql",
+     "label": "postgresql",
+     "status": "Warning",
+     "businessDomain": "platform",
+     "offering": "postgresql",
+     "summary": "Primary relational database for transactional data; the platform picks where it runs in each environment",
+     "offeringProvenance": "declared",
+     "declaration": "declared",
+     "href": "/fleet/services/postgresql"
+    }
+   },
+   {
+    "service": "mfa-service",
+    "owner": "identity-team",
+    "label": "mfa-service uses postgresql",
+    "severity": "error",
+    "code": "SUCCESSOR_OUT_OF_RANGE",
+    "category": "lifecycle",
+    "summary": "Its range excludes the provider's replacement",
+    "reason": "mfa-service accepts postgresql ^16.0.0, which excludes 17.0.0, the version that replaces it",
+    "nextStep": "Widen the range in the contract of mfa-service to accept 17.0.0",
+    "nextAction": {
+     "verb": "edit-contract",
+     "cli": "pacto ci"
+    },
+    "accepts": "^16.0.0",
+    "providerVersions": [
+     "16.1.0"
+    ],
+    "successor": "17.0.0",
+    "entity": {
+     "kind": "service",
+     "key": "mfa-service",
+     "label": "mfa-service",
+     "status": "Compliant",
+     "businessDomain": "identity",
+     "summary": "The mfa service service of the identity domain",
+     "declaration": "declared",
+     "href": "/fleet/services/mfa-service"
+    },
+    "provider": {
+     "kind": "service",
+     "key": "postgresql",
+     "label": "postgresql",
+     "status": "Warning",
+     "businessDomain": "platform",
+     "offering": "postgresql",
+     "summary": "Primary relational database for transactional data; the platform picks where it runs in each environment",
+     "offeringProvenance": "declared",
+     "declaration": "declared",
+     "href": "/fleet/services/postgresql"
+    }
+   },
+   {
+    "service": "orders-service",
+    "owner": "2 owners claim it",
+    "label": "orders-service uses postgresql",
+    "severity": "error",
+    "code": "SUCCESSOR_OUT_OF_RANGE",
+    "category": "lifecycle",
+    "summary": "Its range excludes the provider's replacement",
+    "reason": "orders-service accepts postgresql ^16.0.0, which excludes 17.0.0, the version that replaces it",
+    "nextStep": "Widen the range in the contract of orders-service to accept 17.0.0",
+    "nextAction": {
+     "verb": "edit-contract",
+     "cli": "pacto ci"
+    },
+    "accepts": "^16.0.0",
+    "providerVersions": [
+     "16.1.0"
+    ],
+    "successor": "17.0.0",
+    "entity": {
+     "kind": "service",
+     "key": "orders-service",
+     "label": "orders-service",
+     "status": "NonCompliant",
+     "businessDomain": "commerce",
+     "declaration": "declared",
+     "href": "/fleet/services/orders-service"
+    },
+    "provider": {
+     "kind": "service",
+     "key": "postgresql",
+     "label": "postgresql",
+     "status": "Warning",
+     "businessDomain": "platform",
+     "offering": "postgresql",
+     "summary": "Primary relational database for transactional data; the platform picks where it runs in each environment",
+     "offeringProvenance": "declared",
+     "declaration": "declared",
+     "href": "/fleet/services/postgresql"
+    }
+   },
+   {
+    "service": "payments-reconciler",
+    "owner": "payments",
+    "label": "payments-reconciler uses postgresql",
+    "severity": "error",
+    "code": "SUCCESSOR_OUT_OF_RANGE",
+    "category": "lifecycle",
+    "summary": "Its range excludes the provider's replacement",
+    "reason": "payments-reconciler accepts postgresql ^16.0.0, which excludes 17.0.0, the version that replaces it",
+    "nextStep": "Widen the range in the contract of payments-reconciler to accept 17.0.0",
+    "nextAction": {
+     "verb": "edit-contract",
+     "cli": "pacto ci"
+    },
+    "accepts": "^16.0.0",
+    "providerVersions": [
+     "16.1.0"
+    ],
+    "successor": "17.0.0",
+    "entity": {
+     "kind": "service",
+     "key": "payments-reconciler",
+     "label": "payments-reconciler",
+     "status": "NonCompliant",
+     "businessDomain": "payments",
+     "summary": "The payments reconciler service of the payments domain",
+     "declaration": "declared",
+     "href": "/fleet/services/payments-reconciler"
+    },
+    "provider": {
+     "kind": "service",
+     "key": "postgresql",
+     "label": "postgresql",
+     "status": "Warning",
+     "businessDomain": "platform",
+     "offering": "postgresql",
+     "summary": "Primary relational database for transactional data; the platform picks where it runs in each environment",
+     "offeringProvenance": "declared",
+     "declaration": "declared",
+     "href": "/fleet/services/postgresql"
+    }
+   },
+   {
+    "service": "payments-service",
+    "owner": "payments",
+    "label": "payments-service uses postgresql",
+    "severity": "error",
+    "code": "SUCCESSOR_OUT_OF_RANGE",
+    "category": "lifecycle",
+    "summary": "Its range excludes the provider's replacement",
+    "reason": "payments-service accepts postgresql ^16.0.0, which excludes 17.0.0, the version that replaces it",
+    "nextStep": "Widen the range in the contract of payments-service to accept 17.0.0",
+    "nextAction": {
+     "verb": "edit-contract",
+     "cli": "pacto ci"
+    },
+    "accepts": "^16.0.0",
+    "providerVersions": [
+     "16.1.0"
+    ],
+    "successor": "17.0.0",
+    "entity": {
+     "kind": "service",
+     "key": "payments-service",
+     "label": "payments-service",
+     "status": "Compliant",
+     "businessDomain": "payments",
+     "declaration": "declared",
+     "href": "/fleet/services/payments-service"
+    },
+    "provider": {
+     "kind": "service",
+     "key": "postgresql",
+     "label": "postgresql",
+     "status": "Warning",
+     "businessDomain": "platform",
+     "offering": "postgresql",
+     "summary": "Primary relational database for transactional data; the platform picks where it runs in each environment",
+     "offeringProvenance": "declared",
+     "declaration": "declared",
+     "href": "/fleet/services/postgresql"
+    }
+   }
+  ]
+ },
+ "domains": {
+  "(none)": {
+   "services": {
+    "errors": 1,
+    "warnings": 2,
+    "erring": [
+     "analytics-pipeline"
+    ]
+   },
+   "severities": {
+    "errors": 1,
+    "warnings": 2,
+    "infos": 120,
+    "unknown": 0
+   },
+   "total": 123
+  },
+  "analytics": {
+   "services": {
+    "errors": 1,
+    "warnings": 1,
+    "erring": [
+     "clickstream-collector"
+    ]
+   },
+   "severities": {
+    "errors": 1,
+    "warnings": 1,
+    "infos": 12,
+    "unknown": 0
+   },
+   "total": 14
+  },
+  "billing": {
+   "services": {
+    "errors": 0,
+    "warnings": 0,
+    "erring": []
+   },
+   "severities": {
+    "errors": 0,
+    "warnings": 0,
+    "infos": 4,
+    "unknown": 0
+   },
+   "total": 4
+  },
+  "checkout": {
+   "services": {
+    "errors": 0,
+    "warnings": 0,
+    "erring": []
+   },
+   "severities": {
+    "errors": 0,
+    "warnings": 0,
+    "infos": 1,
+    "unknown": 0
+   },
+   "total": 1
+  },
+  "commerce": {
+   "services": {
+    "errors": 4,
+    "warnings": 0,
+    "erring": [
+     "catalog-service",
+     "gift-cards",
+     "orders-service",
+     "storefront-web"
+    ]
+   },
+   "severities": {
+    "errors": 10,
+    "warnings": 5,
+    "infos": 21,
+    "unknown": 0
+   },
+   "total": 36
+  },
+  "content": {
+   "services": {
+    "errors": 0,
+    "warnings": 0,
+    "erring": []
+   },
+   "severities": {
+    "errors": 0,
+    "warnings": 0,
+    "infos": 3,
+    "unknown": 0
+   },
+   "total": 3
+  },
+  "fulfillment": {
+   "services": {
+    "errors": 2,
+    "warnings": 0,
+    "erring": [
+     "inventory-service",
+     "returns-service"
+    ]
+   },
+   "severities": {
+    "errors": 2,
+    "warnings": 0,
+    "infos": 26,
+    "unknown": 0
+   },
+   "total": 28
+  },
+  "identity": {
+   "services": {
+    "errors": 1,
+    "warnings": 1,
+    "erring": [
+     "mfa-service"
+    ]
+   },
+   "severities": {
+    "errors": 1,
+    "warnings": 1,
+    "infos": 5,
+    "unknown": 0
+   },
+   "total": 7
+  },
+  "inventory": {
+   "services": {
+    "errors": 2,
+    "warnings": 0,
+    "erring": [
+     "stock-reservations",
+     "warehouse-scanner"
+    ]
+   },
+   "severities": {
+    "errors": 2,
+    "warnings": 0,
+    "infos": 5,
+    "unknown": 0
+   },
+   "total": 7
+  },
+  "loyalty": {
+   "services": {
+    "errors": 1,
+    "warnings": 1,
+    "erring": [
+     "loyalty-service"
+    ]
+   },
+   "severities": {
+    "errors": 1,
+    "warnings": 2,
+    "infos": 10,
+    "unknown": 0
+   },
+   "total": 13
+  },
+  "marketplace": {
+   "services": {
+    "errors": 0,
+    "warnings": 0,
+    "erring": []
+   },
+   "severities": {
+    "errors": 0,
+    "warnings": 0,
+    "infos": 3,
+    "unknown": 0
+   },
+   "total": 3
+  },
+  "media": {
+   "services": {
+    "errors": 1,
+    "warnings": 0,
+    "erring": [
+     "media-transcoder"
+    ]
+   },
+   "severities": {
+    "errors": 1,
+    "warnings": 0,
+    "infos": 3,
+    "unknown": 0
+   },
+   "total": 4
+  },
+  "messaging": {
+   "services": {
+    "errors": 1,
+    "warnings": 1,
+    "erring": [
+     "sms-gateway"
+    ]
+   },
+   "severities": {
+    "errors": 1,
+    "warnings": 3,
+    "infos": 12,
+    "unknown": 0
+   },
+   "total": 16
+  },
+  "mobile": {
+   "services": {
+    "errors": 0,
+    "warnings": 0,
+    "erring": []
+   },
+   "severities": {
+    "errors": 0,
+    "warnings": 0,
+    "infos": 3,
+    "unknown": 0
+   },
+   "total": 3
+  },
+  "orders": {
+   "services": {
+    "errors": 0,
+    "warnings": 1,
+    "erring": []
+   },
+   "severities": {
+    "errors": 0,
+    "warnings": 1,
+    "infos": 2,
+    "unknown": 0
+   },
+   "total": 3
+  },
+  "partners": {
+   "services": {
+    "errors": 0,
+    "warnings": 0,
+    "erring": []
+   },
+   "severities": {
+    "errors": 0,
+    "warnings": 0,
+    "infos": 8,
+    "unknown": 0
+   },
+   "total": 8
+  },
+  "payments": {
+   "services": {
+    "errors": 8,
+    "warnings": 3,
+    "erring": [
+     "billing-cycles",
+     "card-tokens",
+     "fee-calculator",
+     "payments-reconciler",
+     "payments-service",
+     "payments-webhooks",
+     "payments-worker",
+     "refunds-service"
+    ]
+   },
+   "severities": {
+    "errors": 11,
+    "warnings": 5,
+    "infos": 48,
+    "unknown": 0
+   },
+   "total": 64
+  },
+  "platform": {
+   "services": {
+    "errors": 0,
+    "warnings": 3,
+    "erring": []
+   },
+   "severities": {
+    "errors": 0,
+    "warnings": 3,
+    "infos": 47,
+    "unknown": 0
+   },
+   "total": 50
+  },
+  "pricing": {
+   "services": {
+    "errors": 0,
+    "warnings": 1,
+    "erring": []
+   },
+   "severities": {
+    "errors": 0,
+    "warnings": 2,
+    "infos": 7,
+    "unknown": 0
+   },
+   "total": 9
+  },
+  "reviews": {
+   "services": {
+    "errors": 1,
+    "warnings": 0,
+    "erring": [
+     "ratings-aggregator"
+    ]
+   },
+   "severities": {
+    "errors": 1,
+    "warnings": 0,
+    "infos": 3,
+    "unknown": 0
+   },
+   "total": 4
+  },
+  "risk": {
+   "services": {
+    "errors": 1,
+    "warnings": 0,
+    "erring": [
+     "risk-scoring"
+    ]
+   },
+   "severities": {
+    "errors": 1,
+    "warnings": 0,
+    "infos": 2,
+    "unknown": 0
+   },
+   "total": 3
+  },
+  "search": {
+   "services": {
+    "errors": 0,
+    "warnings": 2,
+    "erring": []
+   },
+   "severities": {
+    "errors": 0,
+    "warnings": 2,
+    "infos": 12,
+    "unknown": 0
+   },
+   "total": 14
+  },
+  "support": {
+   "services": {
+    "errors": 1,
+    "warnings": 0,
+    "erring": [
+     "ticketing-service"
+    ]
+   },
+   "severities": {
+    "errors": 1,
+    "warnings": 0,
+    "infos": 12,
+    "unknown": 0
+   },
+   "total": 13
+  },
+  "tax": {
+   "services": {
+    "errors": 0,
+    "warnings": 0,
+    "erring": []
+   },
+   "severities": {
+    "errors": 0,
+    "warnings": 0,
+    "infos": 3,
+    "unknown": 0
+   },
+   "total": 3
+  }
+ }
+}

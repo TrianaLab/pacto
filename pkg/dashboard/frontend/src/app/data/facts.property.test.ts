@@ -161,7 +161,8 @@ describe('facts: a pending operation is part of its object (RC51)', () => {
 // never fewer than drawn, never a cap), in its registered unit and scope; a sum fact equals its parts (a drill's rows sum to
 // its figure); and the fact is drawn by some surface through data-fact / data-fig (<Num fact>, figAttrs): no list exempts one. stress.spec.ts factProblems holds every drawn surface of one key to one
 // number on the demo and the scale fixtures in the browser.
-import { REGISTRY, fact, factSaid, factMore, figSum, type FactKey } from './facts.registry.ts';
+import { REGISTRY, fact, factSaid, factMore, type FactKey } from './facts.registry.ts';
+import { readFileSync } from 'node:fs';
 import { clusterFigs, clustersSaid, k8sCard, clusterSearch } from './sources.ts';
 import { FIGS } from './metrics.ts';
 describe('facts: one registry fact per figure (R10 S0)', () => {
@@ -177,21 +178,24 @@ describe('facts: one registry fact per figure (R10 S0)', () => {
   it.each(KEYS)('%s: drawn by a surface', (k) => {
     expect(drawn(k), `${k}: no surface draws it (data-fact or figAttrs)`).toBe(true);
   });
-  it.each(KEYS.flatMap((k) => SIZES.map(([size, n]) => [k, size, n] as const)))('%s at %s: one selector answers rows, total, unit and scope', (k, _size, n) => {
-    const rows = Array.from({ length: Math.min(n, 500) }, (_, i) => i);
-    // a paged read: the server's total past the page is the figure; an unpaged one counts its rows
-    const paged = fact(k, rows, n), whole = fact(k, rows);
-    expect(paged.total).toBe(Math.max(n, rows.length));
-    expect(whole.total).toBe(rows.length);
-    expect(paged.unit).toBe(REGISTRY[k].unit);
-    expect(paged.scope).toBe(REGISTRY[k].scope);
-    expect(factMore(paged, rows.length), 'the rest is said, never capped').toBe(paged.total - rows.length);
-    expect(factSaid(paged)).toMatch(/\d/);
-    const parts = (REGISTRY[k] as { parts?: readonly FactKey[] }).parts;
-    if (parts) {
-      const v = Object.fromEntries(parts.map((p, i) => [p, (n * (i + 1)) % 997])) as Partial<Record<FactKey, number>>;
-      expect(figSum(k, v), `${k} = the sum of its parts`).toBe(parts.reduce((a, p) => a + (v[p] ?? 0), 0));
-    }
+  // every key declares its unit and scope, and a sum names only registered parts (no number is invented here: the figures
+  // are checked on the demo server's own answers, below and in facts.surfaces.test.ts and steps.surfaces.test.ts)
+  it.each(KEYS)('%s: declares its unit, scope and parts', (k) => {
+    const d = REGISTRY[k] as { unit: string; scope: string; parts?: readonly string[] };
+    expect(d.unit).toMatch(/\w/);
+    expect(['person', 'view', 'fleet', 'object']).toContain(d.scope);
+    for (const p of d.parts ?? []) expect(KEYS, `${k} part ${p}`).toContain(p);
+  });
+  // the one selector over a real paged answer: the demo server's attention list (one page of its findings) and advisory
+  // (one page of revisions, the consumers counted over all): the figure is the server's total, the rest is said, never capped
+  it('fact() answers a real page with the server\'s total, its unit and the rest past the page', () => {
+    const FX = JSON.parse(readFileSync('src/app/data/testdata/demo-facts.json', 'utf8'));
+    const open = fact('findings.open', FX.attention.items, FX.attention.total);
+    expect(open.total).toBe(FX.attention.total);
+    expect(factMore(open, FX.attention.items.length)).toBe(FX.attention.total - FX.attention.items.length);
+    expect(factSaid(open)).toBe(`${FX.attention.total} findings`);
+    const cons = fact('cve.consumers', FX.affected.summary.dependents, FX.affected.summary.consumers);
+    expect([cons.total, cons.unit, cons.scope]).toEqual([FX.affected.summary.consumers, 'consumer', 'object']);
   });
   // the Clusters fact on its three surfaces (tab chip, heading, Kubernetes card) and its search, at both sizes
   it.each(SIZES)('clusters.fleet at %s: the tab, the heading and the card show one number; a search is a subset', (_s, n) => {
