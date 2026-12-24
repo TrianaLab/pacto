@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"math"
 	"net/http"
 	"slices"
 	"strings"
@@ -110,6 +111,7 @@ type statsRecordsInput struct {
 	Configuration string    `query:"configuration" maxLength:"253" doc:"With service: the backups metric counts only the backup runs of this one data box (a configuration of the service), as its data box page lists them; every other metric ignores it"`
 	Services      string    `query:"services" maxLength:"16384" doc:"Only the records of these services, comma-separated exact names: a team, domain or cluster page counts the records of its own services; coverage records name no service and are left out"`
 	Envs          string    `query:"environments" maxLength:"4096" doc:"Only the records that count under one of these environments, comma-separated: a lead-time group's environments (leadTimeGroups), so the drill counts the very promotions the group's figure pools; with environment, both apply"`
+	Group         string    `query:"group" maxLength:"64" doc:"Only the records that count under the environments of this lead-time group (a leadTimeGroups key: chain-end, depth-<n> or all), resolved over the same records and Stages get-stats reads, so a page's Metrics section and the Metrics page count one environment set; chain-end falls back to every environment when none is a chain end, as Metrics' lead time does. Ignored with environment or environments"`
 	Offset        int       `query:"offset" minimum:"0" default:"0" doc:"First record to return"`
 	Limit         int       `query:"limit" minimum:"1" maximum:"100" default:"25" doc:"Records to return"`
 	Since         time.Time `query:"since" doc:"Only the records at or after this time, UTC: a bucket's since, so a bar lists exactly its records"`
@@ -242,6 +244,11 @@ type StatsRecordsAnswer struct {
 	// LeadTime is, behind leadTime, the figure these very records make: the
 	// percentiles of the promotions listed, never the record count (R7-03)
 	LeadTime *stats.LeadTime `json:"leadTime,omitempty" doc:"Behind leadTime: the lead time of the promotions these records list (its joined count is the promotions, never the records)"`
+	// Environments and Of make a figure name its environment set and its
+	// denominator (R11-02, RC13): every surface reads them, none derives them
+	Environments []string `json:"environments,omitempty" doc:"With group: the environments the group resolved to, the ones the figure names"`
+	Of           *int     `json:"of,omitempty" doc:"Behind changeFailures: the promotions the change failures are a share of, over the same environments, services and window"`
+	RatePercent  *int     `json:"ratePercent,omitempty" doc:"Behind changeFailures: total of of, as a rounded percent; absent when of is 0 (no promotion, never 0%)"`
 }
 
 type statsRecordsOutput struct {
@@ -581,24 +588,63 @@ func (s *Server) getStatsRecords(ctx context.Context, in *statsRecordsInput) (*s
 		return nil, err
 	}
 	q := stats.Query{Window: narrowWindow(r.window, in.Since, in.Until)}
-	envs := []string{in.Environment}
-	if in.Envs != "" && in.Environment == "" {
-		envs = slices.Compact(slices.Sorted(slices.Values(strings.Split(in.Envs, ","))))
-	}
-	recs, leads, err := recordsIn(r.prep, q, in.Metric, envs)
-	if err != nil {
-		return nil, huma.Error422UnprocessableEntity(err.Error())
-	}
-	if in.Service != "" {
-		recs = slices.DeleteFunc(recs, func(rec runrecord.Record) bool { return rec.Service != in.Service })
-	}
-	if in.Services != "" {
-		keep := strings.Split(in.Services, ",")
-		recs = slices.DeleteFunc(recs, func(rec runrecord.Record) bool { return !slices.Contains(keep, rec.Service) })
-	}
 	st := r.prep.Aggregate(q)
 	out := &statsRecordsOutput{}
 	b := &out.Body
+	envs := []string{in.Environment}
+	switch {
+	case in.Envs != "" && in.Environment == "":
+		envs = slices.Compact(slices.Sorted(slices.Values(strings.Split(in.Envs, ","))))
+	case in.Group != "" && in.Environment == "":
+		whole := st
+		if q.Window != r.window { // a bucket's drill keeps the window's group, the one its page names
+			whole = r.prep.Aggregate(stats.Query{Window: r.window})
+		}
+		var em []stats.EnvironmentMetrics
+		if whole.Totals != nil {
+			em = whole.Totals.Environments
+		}
+		rows, _, _ := s.orderEnvironments(ctx, em)
+		promoted := map[string]bool{}
+		for _, e := range em {
+			promoted[e.Environment] = e.Failed.Of > 0
+		}
+		// the group names only environments a promote reached: a data box's backup runs (joined for a services read,
+		// never for a scope read) name an environment, but no promotion of it, so a team strip and Metrics Showing
+		// the team name one set
+		envs = slices.DeleteFunc(groupEnvironments(rows, in.Group), func(e string) bool { return !promoted[e] })
+		b.Environments = envs
+	}
+	behind := func(metric string) ([]runrecord.Record, map[string]int64, error) {
+		recs, leads, err := recordsIn(r.prep, q, metric, envs)
+		if err != nil {
+			return nil, nil, huma.Error422UnprocessableEntity(err.Error())
+		}
+		if in.Service != "" {
+			recs = slices.DeleteFunc(recs, func(rec runrecord.Record) bool { return rec.Service != in.Service })
+		}
+		if in.Services != "" {
+			keep := strings.Split(in.Services, ",")
+			recs = slices.DeleteFunc(recs, func(rec runrecord.Record) bool { return !slices.Contains(keep, rec.Service) })
+		}
+		return recs, leads, nil
+	}
+	recs, leads, err := behind(in.Metric)
+	if err != nil {
+		return nil, err
+	}
+	if in.Metric == "changeFailures" { // the rate's denominator: the promotions of the very same filters
+		proms, _, err := behind("promotions")
+		if err != nil {
+			return nil, err
+		}
+		of := len(proms)
+		b.Of = &of
+		if of > 0 {
+			pct := int(math.Round(100 * float64(len(recs)) / float64(of)))
+			b.RatePercent = &pct
+		}
+	}
 	b.AsOf, b.Window, b.Registry, b.Provenance = st.AsOf, st.Window, s.opts.StatsRegistry, st.Provenance
 	b.RecordsRead, b.Skipped, b.Truncated, b.Hidden = st.RecordsRead, st.Skipped, st.Truncated, st.Hidden
 	b.Completeness, b.Limitations, b.Scope = st.Completeness, r.withScope(st.Limitations), r.vs
@@ -813,10 +859,21 @@ func depthLabel(d int) string {
 	return fmt.Sprintf("hop %d", d+1)
 }
 
-// leadTimeGroups pools lead time over the chain-end environments and over
-// each depth, or every environment when none is a chain end, with one
-// LeadTimesIn pass for the window and one per bucket (Decision 3).
-func leadTimeGroups(r *statsRead, envs []StatsEnvironment, buckets []StatsBucket) []StatsLeadTimeGroup {
+// groupEnvironments is the environments of the lead-time group key over
+// envs, the very set leadTimeGroups pools: chain-end falls back to every
+// environment when none is a chain end (Metrics' lead time does the same).
+func groupEnvironments(envs []StatsEnvironment, key string) []string {
+	out, members := leadTimeMembers(envs)
+	if key == "chain-end" && members[key] == nil && len(out) > 0 {
+		key = "all"
+	}
+	return members[key]
+}
+
+// leadTimeMembers is every lead-time group of envs, in answer order, with the
+// environments each pools: the chain-end environments, each depth, and every
+// environment when none is a chain end.
+func leadTimeMembers(envs []StatsEnvironment) ([]StatsLeadTimeGroup, map[string][]string) {
 	var ends, all []string
 	byDepth := map[int][]string{}
 	for _, e := range envs {
@@ -842,6 +899,13 @@ func leadTimeGroups(r *statsRead, envs []StatsEnvironment, buckets []StatsBucket
 	if len(ends) == 0 && len(all) > 0 {
 		add("all", "every environment", nil, all)
 	}
+	return out, members
+}
+
+// leadTimeGroups pools lead time over the groups of leadTimeMembers, with one
+// LeadTimesIn pass for the window and one per bucket (Decision 3).
+func leadTimeGroups(r *statsRead, envs []StatsEnvironment, buckets []StatsBucket) []StatsLeadTimeGroup {
+	out, members := leadTimeMembers(envs)
 	if len(out) == 0 {
 		return out
 	}

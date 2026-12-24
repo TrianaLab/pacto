@@ -15456,6 +15456,8 @@ export interface components {
              * @enum {string}
              */
             completeness: "complete" | "partial" | "empty";
+            /** @description With group: the environments the group resolved to, the ones the figure names */
+            environments?: string[] | null;
             /** @description Whether records outside the caller's view exist */
             hidden: components["schemas"]["Stats.Hidden"];
             /** @description One page of records, newest first */
@@ -15464,8 +15466,18 @@ export interface components {
             leadTime?: components["schemas"]["Stats.LeadTime"];
             /** @description Why the answer is incomplete */
             limitations: components["schemas"]["Fleet.Limitation"][] | null;
+            /**
+             * Format: int64
+             * @description Behind changeFailures: the promotions the change failures are a share of, over the same environments, services and window
+             */
+            of?: number;
             /** @description Always unsigned statistics: run records are never evidence */
             provenance: string;
+            /**
+             * Format: int64
+             * @description Behind changeFailures: total of of, as a rounded percent; absent when of is 0 (no promotion, never 0%)
+             */
+            ratePercent?: number;
             /**
              * Format: int64
              * @description Records read from the repository
@@ -20812,6 +20824,8 @@ export interface operations {
                 services?: string;
                 /** @description Only the records that count under one of these environments, comma-separated: a lead-time group's environments (leadTimeGroups), so the drill counts the very promotions the group's figure pools; with environment, both apply */
                 environments?: string;
+                /** @description Only the records that count under the environments of this lead-time group (a leadTimeGroups key: chain-end, depth-<n> or all), resolved over the same records and Stages get-stats reads, so a page's Metrics section and the Metrics page count one environment set; chain-end falls back to every environment when none is a chain end, as Metrics' lead time does. Ignored with environment or environments */
+                group?: string;
                 /** @description First record to return */
                 offset?: number;
                 /** @description Records to return */

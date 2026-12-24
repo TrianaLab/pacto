@@ -349,15 +349,24 @@ func (s demoScale) runRecords(now time.Time, chains []scaleChain) ([]runrecord.R
 
 // ladderChains are the profile's Delivery chains: ladder k runs
 // scale-svc-k through two of the profile's environments into production,
-// every pair of environments once before any repeats.
+// every pair of environments once before any repeats. A pair always runs the
+// lower-numbered environment first, so no two ladders order two environments
+// both ways: production keeps its depth and stays the chain end, as it is
+// without scale (R11-02, RC13: the scale ladders made production unordered,
+// so Metrics' tiles read prod-us alone beside a production chart).
 func (s demoScale) ladderChains() []scaleChain {
 	n, m := s["ladders"], max(s["envs"], 3)
+	var pairs [][2]int
+	for a := range m {
+		for b := a + 1; b < m; b++ {
+			pairs = append(pairs, [2]int{a, b})
+		}
+	}
 	out := make([]scaleChain, 0, n)
 	for k := range n {
-		a := k % m
-		b := (a + 1 + (k/m)%(m-1)) % m
+		p := pairs[k%len(pairs)]
 		out = append(out, scaleChain{service: fmt.Sprintf("scale-svc-%03d", k+1),
-			envs: []string{fmt.Sprintf("scale-env-%02d", a+1), fmt.Sprintf("scale-env-%02d", b+1), story.Prod}})
+			envs: []string{fmt.Sprintf("scale-env-%02d", p[0]+1), fmt.Sprintf("scale-env-%02d", p[1]+1), story.Prod}})
 	}
 	return out
 }

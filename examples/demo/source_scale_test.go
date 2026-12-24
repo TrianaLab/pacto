@@ -50,14 +50,19 @@ func TestScaleLaddersAreDistinctChains(t *testing.T) {
 			t.Errorf("ladder %d: %s does not read %s", i/3, b, a)
 		}
 	}
-	// with the fewest environments the pairs still never repeat until they run out
+	// with the fewest environments the pairs still never repeat until they run out, and no two ladders order two
+	// environments both ways (R11-02: that made production unordered, so it lost its place as the chain end)
 	few := demoScale{"ladders": 6, "envs": 3}.ladders()
 	pairs := map[string]bool{}
 	for i := 0; i < len(few); i += 3 {
-		pairs[few[i].Spec.Environment+">"+few[i+1].Spec.Environment] = true
+		a, b := few[i].Spec.Environment, few[i+1].Spec.Environment
+		pairs[a+">"+b] = true
+		if pairs[b+">"+a] {
+			t.Errorf("ladders order %s and %s both ways", a, b)
+		}
 	}
-	if len(pairs) != 6 {
-		t.Errorf("3 environments give 6 ordered pairs, got %d", len(pairs))
+	if len(pairs) != 3 {
+		t.Errorf("3 environments give 3 pairs, got %d", len(pairs))
 	}
 }
 
