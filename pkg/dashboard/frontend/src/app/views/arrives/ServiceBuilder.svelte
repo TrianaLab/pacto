@@ -569,6 +569,9 @@
   // a tab started stays in its URL, so a reload or a shared link opens that one)
   const put = (k: string, v: string) => { const h = location.hash, i = h.indexOf('?'), u = new URLSearchParams(i < 0 ? '' : h.slice(i + 1)); u.set(k, v); history.replaceState(history.state, '', (i < 0 ? h : h.slice(0, i)) + '?' + u); addrEdit = { of: srcQ, q: new URLSearchParams(u) }; };
   const drop = (k: string) => { const h = location.hash, i = h.indexOf('?'); if (i < 0) return; const u = new URLSearchParams(h.slice(i + 1)); if (!u.has(k)) return; u.delete(k); history.replaceState(history.state, '', h.slice(0, i) + (u.size ? '?' + u : '')); addrEdit = { of: srcQ, q: new URLSearchParams(u) }; };
+  // R10-08 (RC25): a new service started here is named in the address (draft=<name>), so a reload, back or a shared tab
+  // reopens that draft under the door's title (a declare door's legacy-billing with its 6 changes), never a blank start
+  $effect(() => { const s = scope, d = qp.get('draft') ?? ''; if (embedded) return; untrack(() => { const fresh = !!s && c.scope === s && c.nodes.some((n) => isNewN(n) && n.name === s); if (fresh && d !== s) put('draft', s); else if (!s && d) { if (newDrafts(session.data?.user ?? '').includes(d)) scope = d; else drop('draft'); } }); });
   // B5: the builder a door opens with something to do puts the focus where to act
   // (the builder is the whole page on both doors, so nothing scrolls: cold test 3 C1)
   const reveal = (el?: () => HTMLElement | undefined) => requestAnimationFrame(() => el?.()?.focus());
@@ -635,7 +638,7 @@
   // workload start while the seed is read (the found workload's door opened a blank new service)
   $effect(() => {
     const a = qp.get('adopt'); if (!a || me || scope || !read || !cat || once.has('adopt:' + a)) return;
-    untrack(() => { once.add('adopt:' + a); once.add('declare'); drop('adopt'); drop('name'); void declareSeed(a, qp.get('name') ?? '').then(startDeclare); });
+    untrack(() => { once.add('adopt:' + a); once.add('declare'); drop('adopt'); drop('name'); void declareSeed(a, qp.get('name') ?? '').then(reuseOrDeclare); });
   });
 
   // ── panels: the palette and the details collapse; the canvas takes the page's height below its header ──
@@ -1013,6 +1016,13 @@
   // R7-13: the upgrade's target stands in the bar for as long as the door names it: a package bump is made in the service's
   // code and the next version CI publishes carries it, so the builder never answers it with a bare "Nothing to publish"
   const upTarget = $derived(((u) => (u && scope ? upgradeTarget(scope, u.split('@')[0], u.split('@')[1], qp.get('cve')) : ''))(qp.get('upgrade') ?? ''));
+  // R10-07/R10-08 (RC46, RC25): a declare door for a workload this person already started to describe reopens that draft
+  // (the one keyed draft, object and source), never a second copy
+  function reuseOrDeclare(seed: DeclareSeed) {
+    const had = seed.workload ? draftFrom(`workload:${seed.workload}`, session.data?.user ?? '', names) : '';
+    if (had) { scope = had; say(`Your draft describing ${seed.workload} as ${had} is open again. Discard it under Your changes to start over.`); return; }
+    startDeclare(seed);
+  }
   function startDeclare(seed: DeclareSeed) {
     if (me || !can) return;
     let n: CNode | undefined;
@@ -1520,7 +1530,7 @@
       <p class="more">Pick the service whose traffic {through} receives. Nothing changes until you review and publish the route.</p>
       <label class="cb-f">The service to route{#if more}<span class="more"> (type to find one of {plural(fleetServices(fleetNames)?.total ?? 0, 'service')})</span>{/if} <input list="cb-svcs" placeholder="Type its name" data-cb-pick value={pickV} oninput={(e) => (pickV = e.currentTarget.value)} onchange={(e) => (pickV = pickMatch(e.currentTarget.value, names) || e.currentTarget.value)} onkeydown={(e) => { if (e.key === 'Enter') void pickService(pickV); }} /></label>
       <p><button type="button" class="btn primary sm" data-cb-pickgo="1" disabled={!names.includes(pickV.trim())} onclick={() => void pickService(pickV)}>{names.includes(pickV.trim()) ? `Route ${pickV.trim()} through ${through}` : 'Pick a service first'}</button></p>
-      {:else}{@const adding = qp.get('add') ?? ''}{@const startFirst = !adding && can}<!-- U27: a door passes its intent, so the picker says what is being added -->
+      {:else}{@const adding = qp.get('add') || (qp.get('find') ? `a ${qp.get('find')}` : '')}{@const startFirst = !adding && can}<!-- R10-08 (RC25): an add door, by offering (add=, Offerings) or by kind (find=, Build's Add a cache), asks which existing service first: one gesture --><!-- U27: a door passes its intent, so the picker says what is being added -->
       <!-- R8-21 (RC25): the New service door's first field starts a new service; changing one that runs comes after it. A
            door that adds something (?add=) asks which service first. -->
       <h2 class="h4" data-cb-pickh>{adding ? `Which service gets ${adding}?` : startFirst ? 'Start a new service' : 'Which service?'}</h2>

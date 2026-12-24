@@ -35,7 +35,7 @@
   import KdHist from '../offerings/KdHist.svelte';
   import AvailEdit from './AvailEdit.svelte';
   import EntityPick from '../../kit/EntityPick.svelte';
-  import { plural, fmt, orList, q, localTime } from '../../kit/kit.ts';
+  import { plural, fmt, orList, q, localTime, stepDownHref } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { actor, PLATFORM } from '../../../lib/session.svelte.ts';
   import { toast, type CodeSpec } from '../../ui.svelte.ts';
@@ -87,6 +87,9 @@
   let ifaces = $state<Iface[] | null>(null);
   $effect(() => { if (k === 'offer') void Promise.resolve().then(readInterfaces).then((x) => (ifaces = x), () => (ifaces = null)); });
   const ifacePicks = $derived(cfIfaces(ifaces));
+  // R10-08 (RC26): Change a default or a limit goes one level down in place: the interface level (lv=3) of an offering
+  // that implements it, with the way back to this wizard in its trail; its chooser page only when no offering does yet
+  const ifaceLevelHref = (n: string) => { const o = ifaces?.find((i) => i.n === n)?.offerings[0]; return o ? stepDownHref(o, location.hash, 'New offering', 3) : `#/interfaces/${encodeURIComponent(n)}`; };
   let ifStart = $state<{ ref: string; adapters: AdapterChoice[] } | null | undefined>(undefined);
   $effect(() => { const p = d.pick; if (p?.src !== 'iface') return; ifStart = undefined; void Promise.resolve(p.id).then(interfaceStart).catch(() => null).then((x) => { if (d.pick?.id !== p.id) return; ifStart = x; d.ifaceRef = x?.ref ?? ''; }); });
   const envNames = $derived([...new Set((map?.rungs ?? []).map((r) => r.name))]);
@@ -320,7 +323,7 @@
     </div>{@render ferr('pick')}
   {:else if at === 2}
     <h2 id="cf-h" tabindex="-1">{k === 'offer' ? 'What can teams choose?' : 'Which version do you publish?'}</h2>
-    {#if choices.length}<section aria-labelledby="cf-ch" data-cf-choices={listOf(choices).total}><h3 class="h4" id="cf-ch">Teams choose</h3><ul class="cf-res">{#each choices as c (c.k)}<li data-cf-choice={c.k}><b>{inSentence(labelOf(c.k))}</b>{#if c.says}{' '}<span class="more">{c.says}</span>{/if}</li>{/each}</ul><p class="more">From {d.pick?.title}, as Pacto read it.{#if d.pick?.src === 'iface'}{' '}Every offering of the interface asks teams for these fields: a default or a limit is set on the interface itself, one level down. <a href="#/interfaces/{encodeURIComponent(d.pick.id)}" data-cf-iface-go>Change a default or a limit in {d.pick.id}</a>{:else} The plan closes each one with its values.{/if}</p></section>
+    {#if choices.length}<section aria-labelledby="cf-ch" data-cf-choices={listOf(choices).total}><h3 class="h4" id="cf-ch">Teams choose</h3><ul class="cf-res">{#each choices as c (c.k)}<li data-cf-choice={c.k}><b>{inSentence(labelOf(c.k))}</b>{#if c.says}{' '}<span class="more">{c.says}</span>{/if}</li>{/each}</ul><p class="more">From {d.pick?.title}, as Pacto read it.{#if d.pick?.src === 'iface'}{' '}Every offering of the interface asks teams for these fields: a default or a limit is set on the interface itself, one level down. <a href={ifaceLevelHref(d.pick.id)} data-cf-iface-go>Change a default or a limit in {d.pick.id}</a>{:else} The plan closes each one with its values.{/if}</p></section>
     {:else if d.pick?.src === 'iface' && srcSchema === undefined && d.ifaceRef}<p class="more" role="status">Pacto is reading what {d.pick.id} asks teams for…</p>
     {:else if d.pick?.src === 'iface' && srcSchema === null}<p class="more" data-cf-choices-unknown>Pacto could not read what {d.pick.id} asks teams for: unknown, not none. <a href="#/interfaces/{encodeURIComponent(d.pick.id)}">Open {d.pick.id}</a></p>
     {:else}<div class="cf-empty cf-skip"><span class="g g-ok" aria-hidden="true">✓</span><div><b>{d.pick?.src === 'iface' ? `${d.pick.id} asks teams for nothing` : k === 'golden-path' ? 'This step asks only the version' : 'Choices come with the plan'}</b><p class="more">{k === 'golden-path' ? `${d.pick?.title ?? 'The template'} asks a team its own values when they start a service from it; Pacto did not read them from the template, so they are unknown here, not none.` : d.pick?.src === 'run' ? 'Pacto wraps the release with today\'s values as the defaults; the plan lists every value it exposes.' : d.pick?.src === 'iface' ? 'Its schema holds no field a team fills.' : 'The plan reads the choices from what you picked, and Review and publish lists them.'}</p></div></div>{/if}

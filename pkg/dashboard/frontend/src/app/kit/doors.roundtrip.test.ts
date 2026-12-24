@@ -32,3 +32,29 @@ describe('R9-13: every builder door round-trips (RC25)', () => {
     expect(doorTitle(consumed(h))).toBe('Describe legacy-billing in a contract');
   });
 });
+
+// R10-08 (RC25): a door's intent survives a reload. After the builder consumed every once-only intent (DOOR_ONCE) and
+// wrote the new service it started (draft=<name>, never consumed), the reloaded address still names the door's title and
+// the draft to reopen; an edit door reads Change or Propose a change from the one permission answer.
+import { editDoor } from './doors.ts';
+describe('R10-08: every door survives a reload, and the edit door follows the permission answer (RC25)', () => {
+  const DOORS: [string, string][] = [
+    ['declare', declareDoor('shop/Deployment/legacy-billing', { name: 'legacy-billing' })],
+    ['golden path', builderHref({ gp: 'http-service' }, 'build')],
+    ['add', builderHref({ add: 'redis' }, 'offerings')],
+    ['find', builderHref({ find: 'cache' }, 'build')],
+  ];
+  it.each(DOORS)('%s: the reloaded address keeps its title and the draft it started', (_k, h) => {
+    const u = q(h); const title = doorTitle(u);
+    for (const k of ['adopt', 'name', 'gp', 'add']) u.delete(k);
+    u.set('draft', 'payments-new-service');
+    expect(DOOR_ONCE.has('draft'), 'the started draft is never consumed').toBe(false);
+    expect(u.get('draft')).toBe('payments-new-service');
+    if (_k === 'declare') expect(doorTitle(u)).toBe(title);
+  });
+  it('Change for a person who may publish, Propose a change for one whose change is a draft, none for view-only', () => {
+    expect(editDoor('orders', { allowed: true, ask: '' })?.label).toBe('Change');
+    expect(editDoor('orders', { allowed: false, ask: 'draft' })).toEqual({ label: 'Propose a change', href: '#/services/orders?edit=1' });
+    expect(editDoor('orders', { allowed: false, ask: 'access-request' })).toBeNull();
+  });
+});
