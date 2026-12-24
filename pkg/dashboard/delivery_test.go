@@ -1302,9 +1302,11 @@ func TestUndo(t *testing.T) {
 	code, u := call(t, http.MethodGet, base+"/api/delivery/undo?namespace=prod&name=done&stage=payments", nil)
 	expect(t, code == http.StatusOK && u["kind"] == "promote" && u["plan"].(map[string]any)["to"] == dRun &&
 		u["versions"].(map[string]any)[dRun] == "1.0.0", "undo %d %v", code, u)
-	// Without its Stage, or with one that cannot be read, no versions.
+	// R8-08: without its Stage the operation's own Stage names the versions, so every Roll back names 1.0.0, never a digest
+	f.ops = append(f.ops, delivery.OperationObject{Metadata: delivery.ObjectMeta{Name: "done", Namespace: "prod"}, Spec: delivery.OperationSpec{Stage: "payments"}})
 	_, u = call(t, http.MethodGet, base+"/api/delivery/undo?namespace=prod&name=done", nil)
-	expect(t, u["versions"] == nil, "no Stage named: %v", u)
+	expect(t, u["versions"].(map[string]any)[dRun] == "1.0.0", "no Stage named: %v", u)
+	// with a Stage that cannot be read, no versions.
 	f.stageErr = errors.New("forbidden")
 	_, u = call(t, http.MethodGet, base+"/api/delivery/undo?namespace=prod&name=done&stage=payments", nil)
 	expect(t, u["versions"] == nil, "unreadable Stage: %v", u)

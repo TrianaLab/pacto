@@ -929,7 +929,8 @@ export function refused(e: Error & { code?: string }, id: string) {
 export async function undoPlan(id: string, ask = api.deliveryUndo): Promise<ActionPlan | null> {
   const p = parse(id); if (!p) return null;
   const u = await ask(p.ns, p.name);
-  const v = (d?: string) => (d && u.versions?.[d]) || short(d || '');
+  // R8-08 (RC50): a rollback names the version it returns to (the server reads it from the operation's Stage), never a digest
+  const v = (d?: string) => (d && u.versions?.[d]) || 'the version before it';
   if (!u.plan) return { title: `${W.rollBack} ${p.name}`, plan: [], impact: u.note || NOTHING_TO_UNDO, why: u.note || '', signed: false, done: 'Nothing to roll back' };
   return { title: `${W.rollBack} to ${v(u.plan.to)}: undoes ${p.name}${u.kind === 'promote' ? ' (a promote back)' : ''}`, plan: u.plan.next?.length ? u.plan.next : [`Predicted: ${u.plan.predicted}`], impact: u.note || '', why: 'Anyone who may create an operation in this namespace can propose the undo; the floor decides who approves.', signed: true, done: `Rollback proposed: ${p.name}`, facts: [signerOf(caller)] };
 }
