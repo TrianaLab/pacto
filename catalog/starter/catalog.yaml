@@ -113,3 +113,9 @@ entries:
   - {name: bucket-cloudflare-r2, kind: adapter, path: adapters/bucket/cloudflare-r2, version: 1.0.0, interface: bucket, adapter: cloudflareR2}
   - {name: pacto-k3s, kind: package, path: adapters/pacto/k3s/crossplane, version: 1.0.0}
   - {name: pacto-k3s, kind: adapter, path: adapters/pacto/k3s, version: 1.0.0, interface: pacto, adapter: k3s}
+  - {name: postgresql-gcp-cloud-sql, kind: package, path: adapters/postgresql/gcp-cloud-sql/crossplane, version: 1.0.0}
+  - {name: postgresql-gcp-cloud-sql, kind: adapter, path: adapters/postgresql/gcp-cloud-sql, version: 1.0.0, interface: postgresql, adapter: gcpCloudSql}
+  - {name: postgresql-azure-flexible-server, kind: package, path: adapters/postgresql/azure-flexible-server/crossplane, version: 1.0.0}
+  - {name: postgresql-azure-flexible-server, kind: adapter, path: adapters/postgresql/azure-flexible-server, version: 1.0.0, interface: postgresql, adapter: azureFlexibleServer}
+  - {name: cache-upstash, kind: package, path: adapters/cache/upstash/crossplane, version: 1.0.0}
+  - {name: cache-upstash, kind: adapter, path: adapters/cache/upstash, version: 1.0.0, interface: cache, adapter: upstash}

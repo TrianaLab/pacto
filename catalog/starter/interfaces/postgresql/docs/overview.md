@@ -52,5 +52,14 @@ restore that replaces objects.
   provider, with automated snapshots and a final snapshot on delete.
   Extensions: `instanceClass` and `multiAz`; the offering's binding sets
   `region`, `subnetGroup` and `securityGroups`.
+- **gcpCloudSql**: a Cloud SQL for PostgreSQL instance through the
+  Crossplane GCP SQL provider, with daily backups and point-in-time
+  recovery. Extension: `tier`; the offering's binding sets `region` and
+  `network`.
+- **azureFlexibleServer**: an Azure Database for PostgreSQL flexible server
+  through the Crossplane Azure DBforPostgreSQL provider, with automated
+  backups and point-in-time recovery. Extension: `skuName`; the offering's
+  binding sets `location`, `resourceGroup`, `delegatedSubnetId` and
+  `privateDnsZoneId`.
 
 Each adapter's `docs/setup/generic.md` lists what the cluster runs for it.

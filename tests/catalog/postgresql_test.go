@@ -82,3 +82,73 @@ func TestPostgreSQLAdapters(t *testing.T) {
 		})
 	}
 }
+
+// The cloud adapter packages of the postgresql interface, as render takes
+// them, and the platform values an offering's binding sets for each.
+const (
+	cloudSQLPkg     = "adapters/postgresql/gcp-cloud-sql/crossplane"
+	cloudSQLNetwork = "{region: europe-west1, network: projects/acme-data/global/networks/data}"
+	flexPkg         = "adapters/postgresql/azure-flexible-server/crossplane"
+	flexNetwork     = "{location: westeurope, resourceGroup: data, delegatedSubnetId: /subscriptions/s/resourceGroups/data/providers/Microsoft.Network/virtualNetworks/v/subnets/pg, " +
+		"privateDnsZoneId: /subscriptions/s/resourceGroups/data/providers/Microsoft.Network/privateDnsZones/acme.postgres.database.azure.com}"
+)
+
+// TestPostgreSQLCloudAdapters: each class of gcpCloudSql composes a Cloud
+// SQL instance on a private address of the binding's network, sized and
+// made highly available by the class unless the consumer's tier says
+// otherwise, with its database, its user and the <name>-app Secret; each
+// class of azureFlexibleServer composes a flexible server in the binding's
+// subnet and DNS zone with its database, its storage rounded up to a size
+// Azure offers and at least 7 days of backups.
+func TestPostgreSQLCloudAdapters(t *testing.T) {
+	size := map[string][]any{"small": {"db-f1-micro", "ZONAL", "B_Standard_B1ms", false}, "medium": {"db-custom-2-7680", "REGIONAL", "GP_Standard_D2ds_v5", true},
+		"large": {"db-custom-4-15360", "REGIONAL", "GP_Standard_D4ds_v5", true}}
+	for class, w := range size {
+		t.Run(class, func(t *testing.T) {
+			t.Parallel()
+			comp := "postgresql-gcp-cloud-sql-" + class
+			r := render(t, renderCase{pkg: cloudSQLPkg, composition: comp, xr: postgresXR(comp, "{gcpCloudSql: "+cloudSQLNetwork+"}")})
+			fields(t, "gcpCloudSql", r, map[string]any{"DatabaseInstance/region": "europe-west1", "DatabaseInstance/databaseVersion": "POSTGRES_17",
+				"DatabaseInstance/settings.tier": w[0], "DatabaseInstance/settings.availabilityType": w[1], "DatabaseInstance/settings.edition": "ENTERPRISE",
+				"DatabaseInstance/settings.diskSize": 20, "DatabaseInstance/settings.ipConfiguration.ipv4Enabled": false,
+				"DatabaseInstance/settings.ipConfiguration.privateNetwork":                 "projects/acme-data/global/networks/data",
+				"DatabaseInstance/settings.backupConfiguration.pointInTimeRecoveryEnabled": true, "DatabaseInstance/settings.backupConfiguration.transactionLogRetentionDays": 7,
+				"DatabaseInstance/settings.backupConfiguration.backupRetentionSettings.retainedBackups": 14, "DatabaseInstance/settings.deletionProtectionEnabled": true,
+				"Database/instanceRef.name": "orders-db-prod", "User/passwordSecretRef.name": "orders-db-prod-app"})
+			r = render(t, renderCase{pkg: cloudSQLPkg, composition: comp, xr: postgresXR(comp, "{gcpCloudSql: {region: europe-west1, network: projects/acme-data/global/networks/data, tier: db-custom-8-30720}}")})
+			fields(t, "gcpCloudSql consumer tier", r, map[string]any{"DatabaseInstance/settings.tier": "db-custom-8-30720"})
+
+			comp = "postgresql-azure-flexible-server-" + class
+			xr := strings.NewReplacer("storageGi: 20", "storageGi: 100", "backupRetentionDays: 14", "backupRetentionDays: 3").Replace(postgresXR(comp, "{azureFlexibleServer: "+flexNetwork+"}"))
+			r = render(t, renderCase{pkg: flexPkg, composition: comp, xr: xr})
+			ha := map[bool]any{true: "ZoneRedundant", false: nil}[w[3].(bool)]
+			fields(t, "azureFlexibleServer", r, map[string]any{"FlexibleServer/location": "westeurope", "FlexibleServer/resourceGroupName": "data", "FlexibleServer/version": "17",
+				"FlexibleServer/skuName": w[2], "FlexibleServer/highAvailability.mode": ha, "FlexibleServer/storageMb": 131072, "FlexibleServer/backupRetentionDays": 7,
+				"FlexibleServer/publicNetworkAccessEnabled": false, "FlexibleServer/administratorLogin": "app", "FlexibleServerDatabase/serverIdRef.name": "orders-db-prod"})
+			if name := r.composed["FlexibleServer"]["metadata"].(map[string]any)["annotations"].(map[string]any)["crossplane.io/external-name"]; name != "team-a-orders-db-prod" {
+				t.Errorf("azureFlexibleServer Azure name %v", name)
+			}
+		})
+	}
+}
+
+// fields checks each "<Kind>/<path under spec.forProvider>" of want
+// against the render r of the adapter named what, and that r composes the
+// <name>-app Secret.
+func fields(t *testing.T, what string, r rendered, want map[string]any) {
+	t.Helper()
+	if r.composed["Secret"] == nil || r.composed["Secret"]["metadata"].(map[string]any)["name"] != "orders-db-prod-app" {
+		t.Errorf("%s composes no Secret orders-db-prod-app: %v", what, r.composed)
+	}
+	for at, v := range want {
+		kind, path, _ := strings.Cut(at, "/")
+		var got any = r.composed[kind]
+		for _, seg := range append([]string{"spec", "forProvider"}, strings.Split(path, ".")...) {
+			m, _ := got.(map[string]any)
+			got = m[seg]
+		}
+		if got != v {
+			t.Errorf("%s %s is %v, want %v", what, at, got, v)
+		}
+	}
+}

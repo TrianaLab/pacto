@@ -341,8 +341,9 @@ steps:
     do:
       - catalogPush: {base: "${REG_HOST}/upstream", version: "${PACK_VERSION}", key: "${KEYS}/upstream.key"}
         save: PACK
-      # The awsRds adapter's package installs a cloud provider no solo VM runs.
-      - catalogImport: {pack: "${PACK}", registry: "${REG_HOST}/acme", trustKey: "${KEYS}/upstream.pub", signKey: "${KEYS}/org.key", skipPackages: [postgresql-aws-rds]}
+      # The awsRds, gcpCloudSql and azureFlexibleServer adapters' packages
+      # install a cloud provider no solo VM runs.
+      - catalogImport: {pack: "${PACK}", registry: "${REG_HOST}/acme", trustKey: "${KEYS}/upstream.pub", signKey: "${KEYS}/org.key", skipPackages: [postgresql-aws-rds, postgresql-gcp-cloud-sql, postgresql-azure-flexible-server]}
       - run: [kubectl, wait, --for=condition=Established, "compositeresourcedefinitions.apiextensions.crossplane.io/postgresqls.${GROUP}", --timeout=180s]
         because: the XRD postgresqls.${GROUP} reads Established
       - pass: the starter catalog ${PACK} is in ${REG_HOST}/acme and its Configurations are Healthy

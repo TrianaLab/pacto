@@ -321,6 +321,40 @@ var (
 // (TestCatalogPinsByDigest).
 var adapterProvider = regexp.MustCompile(`^\s*-\s*provider: (xpkg\.upbound\.io/upbound/provider-[a-z0-9-]+|xpkg\.crossplane\.io/crossplane-contrib/provider-terraform)$`)
 
+// TestOffClusterAdaptersStateTheirCost: an adapter whose instances run
+// outside the installation, billed by a provider, states what each class
+// costs: a price, a dated free allowance, or an explicit empty price where
+// the provider's page shows none, which a plan counts as unknown cost.
+func TestOffClusterAdaptersStateTheirCost(t *testing.T) {
+	priced := map[string]bool{"bucket-cloudflare-r2": true, "cache-upstash": true, "postgresql-gcp-cloud-sql": true, "postgresql-azure-flexible-server": true}
+	for _, e := range entries(source(t), catalogpack.KindAdapter) {
+		if !priced[e.Name] {
+			continue
+		}
+		delete(priced, e.Name)
+		b, err := os.ReadFile(filepath.Join(tree, e.Path, "producers.yaml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		doc, err := producer.ParseBinding(b)
+		if err != nil {
+			t.Fatalf("%s: %v", e.Name, err)
+		}
+		classes := slices.Sorted(maps.Keys(doc.Classes))
+		if got := slices.Sorted(maps.Keys(doc.Cost.Classes)); !slices.Equal(got, classes) {
+			t.Errorf("%s prices classes %v, want every class %v", e.Name, got, classes)
+		}
+		for class, p := range doc.Cost.Classes {
+			if a := p.Allowance; a != nil && (a.Checked != "2026-12-20" || !strings.HasPrefix(a.Source, "https://")) {
+				t.Errorf("%s/%s: allowance %+v is not dated 2026-12-20 with an https source", e.Name, class, a)
+			}
+		}
+	}
+	if len(priced) > 0 {
+		t.Errorf("the catalog has no adapters %v", slices.Sorted(maps.Keys(priced)))
+	}
+}
+
 func TestCatalogHasNoCredentials(t *testing.T) {
 	walkFiles(t, func(p string, b []byte) {
 		if !strings.HasSuffix(p, ".yaml") && !strings.HasSuffix(p, ".json") {
@@ -421,8 +455,8 @@ func TestCatalogManifestListsEveryEntry(t *testing.T) {
 			t.Errorf("%s: published at %s", e.Name, e.Ref)
 		}
 	}
-	if kinds[catalogpack.KindOffering] != 17 || kinds[catalogpack.KindTemplate] != 4 || kinds[catalogpack.KindPackage] != 42 ||
-		kinds[catalogpack.KindInterface] != 17 || kinds[catalogpack.KindAdapter] != 25 || p.Name != "starter-catalog" {
+	if kinds[catalogpack.KindOffering] != 17 || kinds[catalogpack.KindTemplate] != 4 || kinds[catalogpack.KindPackage] != 45 ||
+		kinds[catalogpack.KindInterface] != 17 || kinds[catalogpack.KindAdapter] != 28 || p.Name != "starter-catalog" {
 		t.Fatalf("pack %s lists %v", p.Name, kinds)
 	}
 	// A golden path names each canonical interface it consumes (MQ1) at
