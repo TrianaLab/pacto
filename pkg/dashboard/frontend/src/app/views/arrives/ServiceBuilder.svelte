@@ -61,7 +61,7 @@
   import { attention, nextOf, deliverWords } from '../../data/attention.svelte.ts';
   import { requiredChecks, addressChecks, referenceChecks, versionChecks, nextSteps, defaultsIn, prereqChecks, backupChecks, secretChecks } from './review.ts';
   import { prereqsOf, inCluster, internalIssuer, resolvedBy, type Prereq } from '../../data/prereq.ts';
-  import { mapItems } from '../../data/builder/mapReview.ts';
+  import { mapPlan } from '../../data/builder/mapReview.ts';
   import { edFrom, edGraph, edAvail, availIn, mapChanges, mapYaml, readMap, type EdDraft, type PlatformMap } from '../../data/builder/reads.ts';
   import { byEnvOrder } from '../../data/builder/reads.ts';
   import { gpExpansion, declareSeed, type DeclareSeed } from '../../data/builder/reads.ts';
@@ -329,8 +329,8 @@
   // ── the changes: the platform map and every block that plans now; a new service's edges wait until its first revision
   // is published, and the next Review and publish plans them ──
   const G = $derived(map && md ? edGraph(map, md) : null);
-  // R11-07 (RC46): the map's one planned change (mapItems), the list the unsaved bar and its drawer count
-  const mapPend = $derived(map && md ? mapItems(map, md) : []);
+  // R11-07 (RC46): the map's one planned change (mapPlan), the list the unsaved bar and its drawer count
+  const mapPend = $derived(map && md ? mapPlan(map, md) : []);
   const mapDirty = $derived(mapPend.length > 0);
   // a block with an empty required field blocks the review: it says which, never OK
   // an offering claimed before its consume entries are read (enrich, above) would plan without the configuration it
@@ -1056,9 +1056,10 @@
   }
   // what a service can use: every offering (a golden path starts a service, at Build a service, never one added here)
   // R7-08 (RC03): an offering a proposal still waits to publish is on the list, muted with why (the one drafts read)
-  let waitingOffs = $state<Map<string, string>>(new Map());
-  $effect(() => { void live.tick; void readPending().then((l) => (waitingOffs = waitingOfferings(l))); });
-  const palette = $derived(paletteOf(offs, [], waitingOffs));
+  let pendList = $state<Awaited<ReturnType<typeof readPending>>>(null);
+  $effect(() => { void live.tick; void readPending().then((l) => (pendList = l)); });
+  // the catalog's one waiting list (server drafts and this tab's proposals), the rows Offerings and Build list
+  const palette = $derived(paletteOf(offs, [], waitingOfferings(pendList)));
   const mutedN = $derived(counted(palette.filter((p) => p.muted), 'offering', 'not offered here').total);
   // the other services it may call or route through, placed as neighbours
   const otherSvcs = $derived(otherServicesOf(names, offs, gws, scope, c.nodes.filter((x) => x.kind === 'service').map((x) => x.name)));

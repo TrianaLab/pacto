@@ -11,14 +11,18 @@ import { pages } from './index.ts';
 import { ui } from '../../ui.svelte.ts';
 import { api } from '../../../lib/api.ts';
 import { forget } from '../../data/core.ts';
-import { mapOf, edLoad, edSave, edRenameEnv, edMaxLifetime, edRenameLadder, type PlatformMap } from '../../data/api/arrives.ts';
+import { mapOf, edLoad, edSave, edSaveCode, edDeleteEnv, edRenameEnv, edMaxLifetime, edRenameLadder, type PlatformMap } from '../../data/api/arrives.ts';
+import AvailEdit from './AvailEdit.svelte';
 import { route as resolve, type Route } from '../../router.ts';
-import { catalogParts } from '../../data/builder/catalog.ts';
+import { catalogParts, waitingOfferings } from '../../data/builder/catalog.ts';
+import { readPending } from '../../data/builder/drafts.ts';
+import { write, resetPending } from '../../data/write.ts';
+import ViewOfferings from '../offerings/ViewOfferings.svelte';
 import { paletteOf } from './canvas.ts';
 import { pendingAt, localAt } from '../../data/builder/drafts.ts';
 
 const apps: ReturnType<typeof mount>[] = [];
-afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); ui.dialog = null; document.body.innerHTML = ''; (sessionStorage.clear(), localStorage.clear()); forget(); vi.restoreAllMocks(); });
+afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); ui.dialog = null; document.body.innerHTML = ''; (sessionStorage.clear(), localStorage.clear()); resetPending(); forget(); vi.restoreAllMocks(); });
 const settle = async () => { for (let i = 0; i < 8; i++) { await tick(); await Promise.resolve(); await new Promise((r) => setTimeout(r, 0)); } flushSync(); };
 const meta = { asOf: '2026-12-05T10:00:00Z', completeness: 'complete' };
 const ENV = { environmentNames: ['dev', 'prod'], environmentTiers: { prod: 'prod' }, environments: [], ...meta,
@@ -64,21 +68,76 @@ it('the proposals waiting for review: Offerings, the Add list and Build\'s Pendi
   // redis runs already (found) and is proposed; postgresql is proposed only; payments-webhooks is a service's draft
   const list = { ...meta, hidden: 0, drafts: [dr('d1', 'offering', 'redis'), dr('d2', 'offering', 'postgresql'), dr('d3', 'service', 'payments-webhooks')] };
   const redis = { n: 'redis', key: 'offering:redis', v: '', prov: 'inferred', pub: '', src: '', xrd: false, cat: 'cache', fam: 'kv', summary: '' };
-  const cat = { offerings: [redis], golden: [], offTotal: 1 } as never;
-  const parts = catalogParts(cat, list as never)!;
-  const waiting = new Map(list.drafts.filter((x) => x.kind === 'offering').map((x) => [x.name, 'waits for team platform']));
-  const pal = paletteOf([redis] as never, [], waiting).filter((x) => x.group === 'Waiting for review').map((x) => x.label).sort();
-  expect(parts.pending.total, 'Offerings').toBe(2);
-  expect(pal, 'the Add list lists what Offerings counts').toEqual(parts.pending.rows.map((x) => x.n).sort());
-  // the found redis is listed once, under Waiting for review, never also as a found offering
-  expect(paletteOf([redis] as never, [], waiting).filter((x) => x.label === 'redis')).toHaveLength(1);
-  // Build's Pending drafts: its figure is the rows it lists; the service's draft is named elsewhere, never counted
+  const cat = { offerings: [redis], golden: [], offTotal: 1, ifaces: [] } as never;
   vi.spyOn(api, 'blockDrafts').mockResolvedValue(list as never);
+  // this tab asked to publish memcached: it waits for team platform in the write path's registry, not in the drafts read yet
+  vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [], ...meta } as never);
+  vi.spyOn(api, 'blockPublish').mockResolvedValue({ ref: 'reg/memcached:0.1.0-draft.1', draft: true } as never);
+  expect((await write('blockPublish', { kind: 'offering', name: 'memcached', intentDigest: 'd' } as never)).pending?.state).toBe('waits');
+  // the builder's real input: the one drafts read, then the catalog's waiting list (ServiceBuilder's palette)
+  const l = await readPending();
+  const pal = paletteOf([redis] as never, [], waitingOfferings(l)).filter((x) => x.group === 'Waiting for review').map((x) => x.label).sort();
+  // Build's catalog (BuildCatalog's catalogParts over the same read)
+  const parts = catalogParts(cat, l)!;
+  expect(parts.pending.rows.map((x) => x.n).sort(), 'Build').toEqual(['memcached', 'postgresql', 'redis']);
+  expect(pal, 'the Add list lists what Build counts').toEqual(parts.pending.rows.map((x) => x.n).sort());
+  // the found redis is listed once, under Waiting for review, never also as a found offering
+  expect(paletteOf([redis] as never, [], waitingOfferings(l)).filter((x) => x.label === 'redis')).toHaveLength(1);
+  // the consumer Offerings page, mounted: its Waiting to be offered heading and rows are the same list
+  const o = document.createElement('div'); document.body.append(o);
+  apps.push(mount(ViewOfferings, { target: o, props: { catalog: cat, route: { path: '/offerings', seg: ['offerings'], query: new URLSearchParams() } } }));
+  await settle();
+  const sec = o.querySelector('[data-pending-list="offering"]')!;
+  expect(sec, 'Offerings lists what waits').not.toBeNull();
+  expect([...sec.querySelectorAll('[data-pending]')].map((x) => x.getAttribute('data-pending')).sort(), 'Offerings rows').toEqual(pal);
+  expect(Number(sec.querySelector('[data-fig-value]')!.getAttribute('data-fig-value')), 'Offerings figure').toBe(pal.length);
+  // Build's Pending drafts: its figure is the rows it lists; the service's draft is named elsewhere, never counted
   const b = document.createElement('div'); document.body.append(b);
   apps.push(mount(PendingDrafts, { target: b, props: { build: true } }));
   await settle();
   const shown = b.querySelectorAll('[data-draft]').length + b.querySelectorAll('[data-draft-local]').length;
   expect(num(b.querySelector('[data-pd-count]')!.getAttribute('data-pd-count'))).toBe(shown);
-  expect(pendingAt(list as never, { build: true }, localAt({ build: true }))!.total).toBe(shown);
+  expect(pendingAt(l, { build: true }, localAt({ build: true }))!.total).toBe(shown);
   expect(b.querySelector('[data-pd-elsewhere]')!.textContent).toMatch(/payments-webhooks/);
+});
+
+// RC46 (R11-07): the map's one planned change (data/builder/mapPlan) on every surface that counts it: the bar, the gate
+// panel and the availability chips read one figure, also once an environment is retired and once Code holds the draft
+it('the platform map draft: the bar, the gate panel and the availability chips say one figure, retired environment and Code included', async () => {
+  const ENV3 = { ...ENV, environmentNames: ['dev', 'prod', 'sandbox'], environments: [{ environment: 'sandbox', targets: [] }] };
+  const map = mapOf(ENV3 as never) as NonNullable<PlatformMap>;
+  const d = edLoad(map);
+  const sb = map.rungs.find((r) => r.name === 'sandbox')!;
+  expect(sb, 'the published map holds sandbox').toBeTruthy();
+  expect(edDeleteEnv(d, sb.id)).toBeNull();
+  expect(edRenameLadder(d, 'web', 'website')).toBeNull();
+  edSave(d);
+  vi.spyOn(api, 'fleetClusters').mockResolvedValue({ hub: { name: 'hub', uid: 'h' }, clusters: [], ...meta } as never);
+  vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue(ENV3 as never);
+  vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [], ...meta } as never);
+  vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [], ...meta } as never);
+  vi.spyOn(api, 'blockDrafts').mockResolvedValue({ drafts: [], hidden: 0, ...meta } as never);
+  vi.spyOn(api, 'blockPlan').mockImplementation(() => new Promise(() => {}));
+  const f = document.createElement('div'), g = document.createElement('div'), h = document.createElement('div'); document.body.append(f, g, h);
+  apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } }));
+  location.hash = '#/build/path?focus=' + encodeURIComponent('env:prod/gate:web:dev>prod');
+  const r = resolve(location.hash); if (r.kind !== 'area') throw new Error('area');
+  apps.push(mount(AreaPage, { target: g, props: { pages, route: r.route as Route, map, cat: null } }));
+  apps.push(mount(AvailEdit, { target: h, props: { name: 'redis', map, cat: null } }));
+  await settle();
+  await vi.waitFor(() => expect(g.querySelector('[data-gopen="web|check"]')).not.toBeNull());
+  g.querySelector<HTMLButtonElement>('[data-gopen="web|check"]')!.click(); await settle();
+  const figs = () => ({
+    bar: Number(document.querySelector('[data-bk-bar]')?.getAttribute('data-bk-bar')),
+    gate: Number(g.querySelector('[data-map-pending]')?.getAttribute('data-map-pending')),
+    chips: Number(h.querySelector('[data-map-pending]')?.getAttribute('data-map-pending')),
+  });
+  const a = figs();
+  // the rename and the retired sandbox with its placement: more than the rename alone
+  expect(a.bar, 'the bar counts the retired environment').toBeGreaterThan(1);
+  expect(a, 'the gate panel and the chips count what the bar counts').toEqual({ bar: a.bar, gate: a.bar, chips: a.bar });
+  // Code holds the draft now: every surface counts the typed text's change alike
+  edSaveCode('environments: []\n'); await settle();
+  const b = figs();
+  expect(b, 'with Code').toEqual({ bar: b.bar, gate: b.bar, chips: b.bar });
 });

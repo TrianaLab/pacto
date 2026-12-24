@@ -2,12 +2,13 @@
 // operation, kind or surface cannot skip the rule:
 //   RC03/RC51: for every registered write operation, a change that waits (or is not read back) is a pending entry on its
 //              object; the object's Audit section (auditKeys) and the object's not-found page (draftVsLive) read it, and a
-//              list of its kind (pendingOfKind) shows it as pending, never as live; success is said only after read-back.
+//              catalog list of its kind (data/builder/catalog.ts waitingOf) shows it as pending, never as live; success is said only after read-back.
 //   R4-02/RC59: two tabs of one browser read one registry: a change written in one is pending in the other.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { api } from '../../lib/api.ts';
 import { WRITE, write, said, resetPending, NOT_CONFIRMED, type WriteOp } from './write.ts';
-import { pendingOfKind, draftVsLive, pendingOps } from './facts.ts';
+import { draftVsLive, pendingOps } from './facts.ts';
+import { waitingOf } from './builder/catalog.ts';
 import { auditKeys } from './auditKeys.ts';
 
 const WRITES = Object.keys(WRITE) as WriteOp[];
@@ -34,7 +35,7 @@ describe('facts: a change on its way is pending on its object everywhere (RC03, 
     if (op === 'blockPublish') {
       const [kind, name] = ref.split('/');
       // its list, and its page (never "not found")
-      expect(pendingOfKind(kind).map((p) => p.name)).toContain(name);
+      if (kind === 'offering' || kind === 'golden-path') expect([...waitingOf(null, kind).keys()]).toContain(name);
       expect(draftVsLive(kind, name).waits).toMatch(/waits for/);
     }
   });
@@ -47,7 +48,7 @@ describe('facts: a change on its way is pending on its object everywhere (RC03, 
       await vi.advanceTimersByTimeAsync(11_000);
       const o = await p;
       expect(said(o, 'Published')).toBe(NOT_CONFIRMED);
-      expect(pendingOfKind('offering').map((x) => x.name)).toContain('q');
+      expect([...waitingOf(null, 'offering').keys()]).toContain('q');
     } finally { vi.useRealTimers(); }
   });
 
@@ -57,8 +58,8 @@ describe('facts: a change on its way is pending on its object everywhere (RC03, 
     const kept = localStorage.getItem('pacto.pending');
     vi.resetModules();
     localStorage.setItem('pacto.pending', kept!);
-    const other = await import('./facts.ts');
-    expect(other.pendingOfKind('offering').map((p) => p.name)).toEqual(['pg-small']);
+    const other = await import('./builder/catalog.ts');
+    expect([...other.waitingOf(null, 'offering').keys()]).toEqual(['pg-small']);
   });
 });
 

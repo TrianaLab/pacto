@@ -28,7 +28,7 @@
   import { closeDialog } from '../../ui.svelte.ts';
   import type { Gate, Rung } from '../../data/api/delivery.ts';
   import { ageWords, vulnRuleWords } from '../../data/delivery.ts';
-  import { mapItems, mapCount } from '../../data/builder/mapReview.ts';
+  import { mapPlan, mapCount } from '../../data/builder/mapReview.ts';
   import { readMap, edLoad, edSave, gateEdit, gateLift, slugName, type EditRule } from '../../data/delivery.ts';
   import { checkKinds, effectiveOf, approversOf, edCheck, NEW_RULE, ruleErr } from '../../data/delivery.ts';
   import { splitChecks, checkCount, proposedGate } from '../../data/verdict.ts';
@@ -49,8 +49,8 @@
   $effect.pre(() => { if (full && !draft && !own) own = edLoad(full); });
   const D = $derived(ro ? null : draft ?? own);
   const DG = $derived(full && D ? edGraph(full, D) : null);
-  // R11-07 (RC46): the one planned change of the map (mapItems), the figure the unsaved bar, its drawer and Send read
-  const pending = $derived(full && D ? mapCount(mapItems(full, D)).objects : 0);
+  // R11-07 (RC46): the one planned change of the map (mapPlan), the figure the unsaved bar, its drawer and Send read
+  const pending = $derived(full && D ? mapCount(mapPlan(full, D)).objects : 0);
   let err = $state<EdErr | null>(null);
   // where the refusal belongs (round 3 W04): the form that made it, so it never shows in another panel
   let errAt = $state('');
@@ -125,7 +125,7 @@
 
 {#snippet head()}{#if G}<Gico k={G.type} /> {from && G.type !== 'readiness' ? gateName(G.type) : G.label === G.type ? gateName(G.type) : G.label} <span class="more">{r ? `${from ? `${nm(from)} → ` : 'into '}${r.name}` : `gate · ${gateName(G.type)}`}</span>{:else}Gates on the way into {r?.name ?? ''} <span class="more">from {nm(from)}</span>{/if}{/snippet}
 {#snippet roLine()}A gate is what a change must pass on this step. {G && !G.block ? `Set by ${ownerOf(G)}` : 'Owned by team platform'}. Waiting here now: {waitHere.map((t) => `${t.svc} ${t.ver}`).join(', ') || 'nothing'}. <a href={PATH_HREF} data-gpath="1" onclick={() => closeDialog()}>Edit in Path to production</a>{/snippet}
-{#snippet review()}{#if err && !errAt}<Refusal r={{ code: err[0], message: err[1] }} />{/if}<p class="more" role="status">{said}{#if said && pending}{' '}The unsaved changes bar reviews and publishes it.{/if}</p>{/snippet}
+{#snippet review()}{#if err && !errAt}<Refusal r={{ code: err[0], message: err[1] }} />{/if}<p class="more" role="status" data-map-pending={pending}>{said}{#if said && pending}{' '}The unsaved changes bar reviews and publishes it.{/if}</p>{/snippet}
 {#snippet ruleEd(id: string)}{#if editing}{@const on = r ? `${nm(from)} → ${r.name}` : 'this step'}{@const held = r?.svcs ?? []}<div class="gr-ed" data-gr-ed={id}>
   <!-- a gate's form is titled with what it adds where, and says whom it would hold before it is added (U33, RC29) -->
   <h4 class="h4" data-gr-title>{editing.name ? `Change ${gateName(editing.rule.t)}` : `New gate: ${gateName(editing.rule.t)}`} <span class="more">on {on}</span></h4>

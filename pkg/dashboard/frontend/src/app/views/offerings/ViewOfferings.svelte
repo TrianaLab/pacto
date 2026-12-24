@@ -30,7 +30,9 @@
   import { PLATFORM } from '../../../lib/session.svelte.ts';
   import { startHref, type Route } from '../../router.ts';
 
-  import { pendingOfKind, pendingSaid, draftsAsked, type AskedDraft } from '../../data/facts.ts';
+  import { readPending } from '../../data/builder/drafts.ts';
+  import { catalogParts } from '../../data/builder/catalog.ts';
+  import { live } from '../../data/live.svelte.ts';
   let { catalog, mine = null, route }: { catalog: Catalog; mine?: Set<string> | null; route: Route } = $props();
   const tab = $derived(route.query.get('tab') === 'start' ? 'start' : 'add');
   // a card's users come from its offering's detail, read when the card scrolls into view: never one read per offering
@@ -52,15 +54,15 @@
   const G = $derived(catalog.golden.filter((g) => g.prov === 'declared'));
   // R5-01 (RC03): a publish that waits for a person, or is not read back yet, is listed here as pending with who accepts
   // it, from the one write path's registry, until the catalog lists it live
-  // and a change asked of the platform (the server's drafts, which every person and tab reads), listed once by name
-  let asked = $state<{ offering: AskedDraft[]; gp: AskedDraft[] }>({ offering: [], gp: [] });
-  $effect(() => { void Promise.all([draftsAsked('offering'), draftsAsked('golden-path')]).then(([o, g]) => (asked = { offering: o ?? [], gp: g ?? [] })); });
-  type W = { id: string; name: string; said: string };
-  const merge = (a: W[], b: W[], live: (n: string) => boolean) => [...new Map([...a, ...b].filter((p) => !live(p.name)).map((p) => [p.name, p])).values()];
-  const waitOff = $derived(merge(pendingOfKind('offering').map((p) => ({ id: p.id, name: p.name, said: pendingSaid(p) })), asked.offering, (n) => catalog.offerings.some((o) => o.n === n && o.prov === 'declared')));
+  // and a change asked of the platform (the server's drafts, which every person and tab reads), listed once by name: the
+  // catalog's one waiting list (data/builder/catalog.ts catalogParts), the rows Build and the builder's Add list read too
+  let drafts = $state<Awaited<ReturnType<typeof readPending>>>(null);
+  $effect(() => { void live.tick; let on = true; void readPending().then((l) => { if (on) drafts = l; }); return () => { on = false; }; });
+  const parts = $derived(catalogParts(catalog, drafts));
+  const waitOff = $derived(parts?.pending.rows ?? []);
   // R10-21 (RC37): a found offering already proposed (an agent's draft, a person's ask) is listed once, under Waiting to be
   // offered with its one status (data/flows/found.ts foundSaid's precedence), never again as found running here
-  const proposedNames = $derived(new Set(waitOff.map((w) => w.name)));
+  const proposedNames = $derived(new Set(waitOff.map((w) => w.n)));
   const cannot = $derived(O.filter((o) => !isReq(o) && inFilter(o) && !(o.prov === 'inferred' && proposedNames.has(o.n))));
   // every declared offering you cannot request, past the one page read here, and what Pacto found: the fold counts them
   // all; under a filter the fold counts what the filter keeps
@@ -70,7 +72,7 @@
   const shown = $derived(offeringCountsIn(catalog, can, cannot, fcat || ffam ? inFilter : null, fcat || famLabel(ffam)));
   const cn = $derived(cannotCounts(catalog, cannot, !!(fcat || ffam)));
   const cannotDecl = $derived(cn.declared), cannotFound = $derived(cn.found), cannotN = $derived(cn.total);
-  const waitGp = $derived(merge(pendingOfKind('golden-path').map((p) => ({ id: p.id, name: p.name, said: pendingSaid(p) })), asked.gp, (n) => G.some((g) => g.n === n)));
+  const waitGp = $derived(parts?.pendingGp.rows ?? []);
   // one count of the changes waiting to be offered, the golden paths and the offerings (data/facts.registry.ts)
   const waitN = $derived(pendingIn2(waitGp, waitOff));
   // one filter row: the categories, then the families of the chosen one (or the family an address already names)
@@ -108,13 +110,13 @@
   <!-- R6-20 (RC32): one filter state for the page: what waits to be offered names no category yet, so under a filter it is
        counted with the way back, never listed as if the filter kept it -->
   {#if (fcat || ffam) && waitN}<p class="more" data-pending-hidden>{plural(waitN, 'change')} {waitN === 1 ? 'waits' : 'wait'} to be offered and {waitN === 1 ? 'is' : 'are'} not in a category yet. <a href={withQ(hrefFor('/offerings'), { cat: '', fam: '' })}>Clear the filter to see {waitN === 1 ? 'it' : 'them'}</a></p>{/if}
-  {#if waitGp.length && !fcat && !ffam}<section class="card" data-pending-list="golden-path" aria-labelledby="pend-golden-path"><h2 class="h4" id="pend-golden-path">Waiting to be offered <span class="more" {...figAttrs('offerings.pending', 'golden-path')} data-fig-value={listOf(waitGp).total}>{plural(listOf(waitGp).total, 'golden path')}</span></h2><ul class="rows">{#each waitGp as p (p.id)}<li data-pending={p.name}><a class="t1" href={detailHref('gp', p.name)}>{p.name}</a> <span class="tag">pending</span><span class="s">{p.said}</span></li>{/each}</ul></section>{/if}
+  {#if waitGp.length && !fcat && !ffam}<section class="card" data-pending-list="golden-path" aria-labelledby="pend-golden-path"><h2 class="h4" id="pend-golden-path">Waiting to be offered <span class="more" {...figAttrs('offerings.pending', 'golden-path')} data-fig-value={parts?.pendingGp.total}>{plural(parts?.pendingGp.total ?? 0, 'golden path')}</span></h2><ul class="rows">{#each waitGp as p (p.n)}<li data-pending={p.n}><a class="t1" href={detailHref('gp', p.n)}>{p.n}</a> <span class="tag">pending</span><span class="s">{p.n}: {p.why}</span></li>{/each}</ul></section>{/if}
   <header class="gp-h"><h2 class="vh">Golden paths</h2><p class="more" data-gp-is>{GP_IS}</p></header>
   {#if G.length}<div class="cards gpcards">{#each G as g (g.key)}<article class="dcard ocard" data-ent="gp:{g.n}"><div class="ocard-fig"><IsoModel kind={g.shape ? `golden-path-${g.shape}` : 'golden-path'} /></div><h3><a href={detailHref('gp', g.n)}>{g.n}</a> <span class="more">{g.v}</span></h3><p data-gp-what>{g.summary || 'Open it to see what it gives a new service.'}</p><p class="more">Run by team {g.pub || PLATFORM} · {plural(g.created, 'service')} started from it</p>
     <div class="actions"><a class="btn primary" href={startHref(g.n)} data-gp-start={g.n}>Start from it</a></div></article>{/each}</div>
   {:else}<Empty title="No golden path yet" why="Your platform team adds them in Build." act={mayChange(PLATFORM) ? { label: 'Add one in Build', href: cfHref('golden-path', 1) } : null} />{/if}
 {:else}
-  {#if waitOff.length && !fcat && !ffam}<section class="card" data-pending-list="offering" aria-labelledby="pend-offering"><h2 class="h4" id="pend-offering">Waiting to be offered <span class="more" {...figAttrs('offerings.pending', 'offering')} data-fig-value={listOf(waitOff).total}>{plural(listOf(waitOff).total, 'offering')}</span></h2><ul class="rows">{#each waitOff as p (p.id)}<li data-pending={p.name}><a class="t1" href={detailHref('off', p.name)}>{p.name}</a> <span class="tag">pending</span><span class="s">{p.said}</span></li>{/each}</ul></section>{/if}
+  {#if waitOff.length && !fcat && !ffam}<section class="card" data-pending-list="offering" aria-labelledby="pend-offering"><h2 class="h4" id="pend-offering">Waiting to be offered <span class="more" {...figAttrs('offerings.pending', 'offering')} data-fig-value={parts?.pending.total}>{plural(parts?.pending.total ?? 0, 'offering')}</span></h2><ul class="rows">{#each waitOff as p (p.n)}<li data-pending={p.n}><a class="t1" href={detailHref('off', p.n)}>{p.n}</a> <span class="tag">pending</span><span class="s">{p.n}: {p.why}</span></li>{/each}</ul></section>{/if}
   {#if cats.length || fams.length}<div class="bar off-filt" aria-label="Filter by interface">{#if cats.length}<div class="off-fr"><span class="off-fl">Category</span><Fsegs key="cat" opts={cats.map((c) => [c, c])} /></div>{/if}{#if fams.length}<div class="off-fr off-fam"><span class="off-fl">Type</span><Fsegs key="fam" opts={fams.map((c) => [c, famLabel(c)])} /></div>{/if}</div>{/if}
   {#if can.length === 0 && (fcat || ffam)}<Empty title="No offering implements" name={fcat || famLabel(ffam)} why="Pick another category or family, or clear the filter." act={{ label: 'Clear the filter', href: withQ(hrefFor('/offerings'), { cat: '', fam: '' }) }} />
   {:else if can.length === 0}<Empty title="Nothing to request yet" why="Your platform team offers databases, caches and queues in Build." act={{ label: 'Offer something in Build', href: hrefFor('/build/catalog') }} />

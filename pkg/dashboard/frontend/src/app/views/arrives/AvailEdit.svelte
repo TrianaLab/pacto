@@ -5,7 +5,7 @@
   // could not read is unknown and cannot be changed here: adding one would drop the offerings Pacto could not see. What an
   // environment offers is read as the Build map reads it (availIn: the draft, the platform map, else the catalog's facts),
   // so a chip the Build map can change is never disabled here (#600 M15p). cat: the host's catalog, else read here.
-  import { mapItems, mapCount } from '../../data/builder/mapReview.ts';
+  import { mapPlan, mapCount } from '../../data/builder/mapReview.ts';
   import { edAvail, edLoad, edSave, edFrom, availIn, type EdDraft, type PlatformMap } from '../../data/builder/reads.ts';
   import { catalogWithFacts, type Catalog } from '../../data/builder/reads.ts';
   // picked: the environments the draft makes it available in, by name, so the page that collects it (the create flow) says
@@ -19,8 +19,8 @@
   let d = $state<EdDraft | null>(null);
   $effect.pre(() => { if (map) d = own ? { ...edFrom(map), ...(edits ? { avail: edits } : {}) } : edLoad(map); });
   const have = (id: string, n: string): string[] | null => availIn(d, map, C, { id, name: n });
-  // R11-07 (RC46): the map's one planned change (mapItems), as the unsaved bar counts it
-  const drafted = $derived(map && d ? mapCount(mapItems(map, d)).objects : 0);
+  // R11-07 (RC46): the map's one planned change (mapPlan), as the unsaved bar counts it
+  const drafted = $derived(map && d ? mapCount(mapPlan(map, d)).objects : 0);
   $effect(() => { const on = (map?.rungs ?? []).filter((r) => !!have(r.id, r.name)?.includes(name)).map((r) => r.name); if (on.join() !== picked.join()) picked = on; });
   function toggle(id: string, n: string, on: boolean) {
     if (!map || !d) return;
@@ -36,5 +36,5 @@
 {:else}<ul class="pe-chips" aria-label="Where {name} is available">{#each map.rungs as r (r.id)}{@const h = have(r.id, r.name)}{@const on = !!h?.includes(name)}<li class="pe-chip"><button type="button" class="apv" data-avail-on="{r.id}" aria-pressed={on} disabled={!h} aria-describedby={h ? undefined : `${uid}-why`} onclick={() => toggle(r.id, r.name, !on)}>{on ? '✓ ' : ''}{r.name}</button></li>{:else}<li class="more">The platform map has no environment yet.</li>{/each}</ul>
   <!-- R8-16: the reason a chip cannot be changed sits beside the chips, never in a hover tooltip alone -->
   {@const unknown = map.rungs.filter((r) => !have(r.id, r.name)).map((r) => r.name)}{#if unknown.length}<p class="more" id="{uid}-why" data-avail-why>{unknown.join(', ')}: which offerings {unknown.length === 1 ? 'it has' : 'they have'} is unknown, so {unknown.length === 1 ? 'it' : 'they'} cannot be changed here (adding one would drop the ones Pacto could not see). A person on team platform lists {unknown.length === 1 ? 'its' : 'their'} offerings in the platform map first.</p>{/if}
-  {#if own}<p class="more">{drafted ? 'Published with it, in this Review.' : 'Pick the environments where teams can use it.'}</p>
-  {:else}<p class="more">{drafted ? 'In your platform map draft.' : 'Pick the environments where teams can use it.'} <a href="#/build/path" data-avail-review="1">Review and publish the platform map</a></p>{/if}{/if}
+  {#if own}<p class="more" data-map-pending={drafted}>{drafted ? 'Published with it, in this Review.' : 'Pick the environments where teams can use it.'}</p>
+  {:else}<p class="more" data-map-pending={drafted}>{drafted ? 'In your platform map draft.' : 'Pick the environments where teams can use it.'} <a href="#/build/path" data-avail-review="1">Review and publish the platform map</a></p>{/if}{/if}

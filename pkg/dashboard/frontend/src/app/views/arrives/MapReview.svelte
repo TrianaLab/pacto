@@ -18,10 +18,10 @@
   import { proposedSaid } from '../../kit/propose.ts';
   import OwnerLine from '../../kit/OwnerLine.svelte';
   import { actor, PLATFORM } from '../../../lib/session.svelte.ts';
-  import { edLoad, edSave, edFrom, edGraph, edAsked, edCode, mapYaml, mapChanges, readClusterNames, readClusterLabels, readEnvOfferings, selMatch, slugName, type EdDraft, type PlatformMap } from '../../data/builder/reads.ts';
+  import { edLoad, edSave, edFrom, edGraph, edAsked, edCode, mapYaml, mapChanges, readClusterNames, readClusterLabels, readEnvOfferings, selMatch, edSaveCode, type EdDraft, type PlatformMap } from '../../data/builder/reads.ts';
   import type { ClusterLabels } from '../../data/builder/reads.ts';
   import { servicesOn } from '../../data/facts.registry.ts';
-  import { mapItems, mapCount, goneOf } from '../../data/builder/mapReview.ts';
+  import { mapPlan, mapCount, goneEnvs as goneOfMap, setMapPlans } from '../../data/builder/mapReview.ts';
   import { figAttrs } from '../../data/figures.ts';
 
   // code: the platform map as typed in Advanced > Code, which replaces the form's document until the next form edit
@@ -40,10 +40,7 @@
   let offs = $state<Record<string, string> | null>(null);
   void readEnvOfferings().then((o) => (offs = o));
   // an environment the draft deletes: where it runs goes once the map publishes, each placement Pacto wrote for it
-  const goneEnvs = $derived(map && d ? map.rungs.filter((r) => !d.envs.some((e) => e.id === r.id)).map((r) => ({ r,
-    stages: Math.max(0, ...map.ladders.flatMap((l) => l.path.flatMap((x, i) => (i && x === r.id ? (l.gates[`${l.path[i - 1]}>${x}`] ?? []).map((g) => g.stages) : [])))),
-    places: [...new Set([slugName(r.name), ...r.envs.map((t) => slugName(`${r.name}-${t.name}`))])] })) : []);
-  const gone = $derived(goneEnvs.flatMap((x) => x.places));
+  const gone = $derived(map && d ? goneOfMap(map, d).flatMap((x) => x.places) : []);
   const change = () => {
     if (!map || !G || !d) throw { code: 'NotFound', message: 'Pacto could not read the platform map.' };
     return mapChanges(map, G, d, (s) => selMatch(s, clusters, labels), code ?? mapYaml(G, d)) as BlockChangeBody[];
@@ -73,7 +70,7 @@
   let said = $state('');
   // audit r3 W02 (RC46): an ask keeps the draft as the open one the next ask adds to; nothing is left unsaved, nothing lost
   let askedN = $state(0);
-  const asked = (s: string, ok: boolean) => { said = s; if (ok && d) { edAsked($state.snapshot(d) as EdDraft); code = null; askedN++; flow.reset(); } };
+  const asked = (s: string, ok: boolean) => { said = s; if (ok && d) { edAsked($state.snapshot(d) as EdDraft); edSaveCode(null); code = null; askedN++; flow.reset(); } };
   // the edits not yet asked for, which the bar counts; the review and the ask list every change of the draft
   // R7-09 (RC46): the bar's count and the Review's sentences are the same list, the edits not asked yet, so a gate already
   // sent is never listed again nor offered to send a second time
@@ -81,7 +78,9 @@
   let gen = $state(0);
   $effect(() => watchDrafts(() => gen++));
   // R10-06/R10-07: the one planned change (data/builder/mapReview.ts): the bar, Review's count and sentences, the ask
-  const items = $derived.by(() => { void askedN; void gen; return map && d ? mapItems(map, d, flow.plans, code != null) : []; });
+  // the plan Review made of the typed Code is the page's one plan (data/builder/mapReview.ts setMapPlans), so every surface
+  // that counts the map's change counts what this drawer lists
+  $effect(() => setMapPlans(flow.plans));
   // R6-12 (RC50): the ladders the draft changes (a step, a gate, a gate's policy) and the services they hold, so the review
   // says who the change reaches, never 'No other service is affected' for a gate every Stage on its ladder checks
   // a policy the draft edits, by the gate type its block draws (the platform map's blocks)
@@ -94,7 +93,7 @@
   const show = (x: EdDraft) => { if (draft && onedit) onedit(x); else own = x; };
   const discard = () => { if (!map) return; const m = map; removeDraft('platform-map', 'platform', 'the platform map', () => show(edLoad(m))); edSave(null); code = null; show(edFrom(map)); flow.reset(); };
   // R8-07 (RC73): once planned, Review says what the bytes it sends change (writtenMapSaid), never the edits it meant
-  const sentences = $derived([...items, ...goneEnvs.map((x) => ({ text: `${x.stages ? `Retires ${plural(x.stages, 'Stage')} into ${x.r.name}` : `Retires the Stages into ${x.r.name}, if any`}${offs?.[x.r.name] ? `, releasing the environment offering ${offs[x.r.name]}` : ''}`, of: goneOf(x.r.name) })), ...gone.map((p) => ({ text: `Remove placement ${p} once the map publishes`, of: `placement:${p}` }))]);
+  const sentences = $derived.by(() => { void askedN; void gen; return map && d ? mapPlan(map, d, offs) : []; });
   // the bar's figure is Review and publish's (ChangeFlow counts changeCount(sentences) alike): objects, fields under them
   const cnt = $derived(mapCount(sentences));
   const pending = $derived(cnt.objects);

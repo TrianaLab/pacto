@@ -8,12 +8,18 @@ import type { Catalog, Off, Gp } from '../api/offerings.ts';
 import type { BlockDraftList } from '../../../lib/api.ts';
 import { counted, type Counted } from '../facts.registry.ts';
 import type { Fact } from '../factRegistry.ts';
+import { pendingAll, type Pending } from '../write.ts';
 
-// waiting: what a pending proposal (the one drafts read, which holds every proposal the write path filed: R9-09) proposes
-// of kind, by name, with who it waits for
+// waiting (RC46, R11-07): the one list of what waits for review of kind, by name, with who it waits for: a proposal in the
+// server's drafts (every person and tab reads it; R9-09) and a change this tab sent that waits for a person or is not read
+// back yet (the write path's registry), each name once. Offerings' Waiting to be offered, Build's catalog and the
+// builder's Add list all read it, so no surface counts a local proposal another leaves out. Reactive in a view.
 const why = (d: { notPublishable?: string }) => (d.notPublishable ? (d.notPublishable.startsWith('it waits') ? d.notPublishable.slice(3) : 'waits for team platform to review it') : 'waits for your review');
+const localWhy = (p: Pending) => (p.state === 'waits' ? `waits for ${p.who} to accept it` : 'sent, not visible yet; Pacto reads it again on the next snapshot');
 export function waitingOf(l: BlockDraftList | null, kind: 'offering' | 'golden-path'): Map<string, string> {
-  return new Map((l?.drafts ?? []).filter((d) => d.kind === kind && d.name).map((d) => [d.name!, why(d)]));
+  const m = new Map(pendingAll().filter((p) => p.kind === kind && p.name && p.state !== 'sending' && p.state !== 'running').map((p) => [p.name, localWhy(p)]));
+  for (const d of l?.drafts ?? []) if (d.kind === kind && d.name) m.set(d.name, why(d));
+  return m;
 }
 export const waitingOfferings = (l: BlockDraftList | null) => waitingOf(l, 'offering');
 // pendingRows (R11-07, RC46): the one rule of what waits for review: a proposal of a name not declared yet, whether or not

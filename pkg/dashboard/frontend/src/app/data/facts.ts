@@ -1,7 +1,7 @@
 // The facts layer's selectors (unified audit round 5, lane sources). One exported selector per domain fact, each backed by
 // the one store it is read from; views and components read a fact here (or in the data/ module named beside it) and
 // never re-derive it (facts.arch.test.ts). The lanes that consume a fact import it from this file.
-import { pendingOf, pendingAll, pendingSaid, type Pending } from './write.ts';
+import { pendingOf, pendingSaid, type Pending } from './write.ts';
 import { read as readDraft, type DraftRec } from './draftStore.ts';
 export { complianceTally, tallySaid, type Tally } from './verdict.ts';
 // ── a count (RC12, round 9 M-S3) ── the one shape every count selector answers: the rows a surface draws with their
@@ -20,9 +20,6 @@ export { canAct, OP_VERB, may, accessNow, canEdit, type May } from '../kit/actin
 // ── pending operations (RC03, RC51) ── what waits on an object, from the one write path's registry (data/write.ts): a
 // change sent and not read back yet, or one that waits for a person. Reactive in a view.
 export const pendingOps = (key: string): Pending[] => pendingOf(key);
-// pendingOfKind: every pending change to an object of kind that is not live yet (a publish that waits, or not visible yet),
-// so a list of that kind shows it as pending with who accepts it, never as live and never as missing
-export const pendingOfKind = (kind: string): Pending[] => pendingAll().filter((p) => p.kind === kind && p.state !== 'sending');
 export { pendingSaid };
 
 // ── draft against live (RC03, RC46) ── what a drawing, a list or Code shows for an object: the live revision, and apart
