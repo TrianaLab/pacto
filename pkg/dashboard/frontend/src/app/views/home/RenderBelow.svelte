@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { figAttrs } from '../../data/figures.ts';
   import { lensHref } from '../../kit/scope.ts';
   // renderBelow(): what the contracts give you, in three pillars under Home when it shows the whole fleet:
   // context (who declares what), impact (what the gate holds) and delivery (what waits for a decision). Every count is
@@ -35,9 +36,9 @@
   </section>
   <details class="md"><summary>More details</summary>
     <div class="grid">
-      <div class="card"><h3>Where</h3><p class="more">{#if cl}{cl.hub ? `Hub ${cl.hub}` : 'No hub'}{cl.members ? ` and ${plural(cl.members, 'member cluster')}` : ''}.{:else}Pacto reads no cluster list here, so where it runs is unknown.{/if}</p></div>
+      <div class="card"><h3>Where</h3><p {...figAttrs('clusters.fleet')} class="more">{#if cl}{cl.hub ? `Hub ${cl.hub}` : 'No hub'}{cl.members ? ` and ${plural(cl.members, 'member cluster')}` : ''}.{:else}Pacto reads no cluster list here, so where it runs is unknown.{/if}</p></div>
       <div class="card"><h3>Domains</h3><p class="more"><a href="#/?group=domain">See every domain on Home</a></p></div>
-      <div class="card"><h3>Operational health</h3><p class="more">{plural(cat('health'), 'health finding')}.</p></div>
+      <div class="card"><h3>Operational health</h3><p {...figAttrs('findings.health')} class="more">{plural(cat('health'), 'health finding')}.</p></div>
       <div class="card"><h3>Ownership and readiness</h3><p class="more"><a href="#/?group=team">Browse teams on Home</a></p></div>
     </div>
   </details>

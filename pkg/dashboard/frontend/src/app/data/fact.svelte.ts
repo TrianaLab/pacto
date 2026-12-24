@@ -11,7 +11,7 @@ import { plural } from '../kit/kit.ts';
 export type Fact = NonNullable<FactsAnswer['facts']>[number] & { failed?: boolean };
 // a fact's scope: Home's Showing teams (owner keys, comma-separated), a business domain, an environment, a cluster, the one object an
 // object fact is about (a team's owner key, a domain, a cluster) and a metric's window
-export type FactScope = { team?: string; domain?: string; env?: string; cluster?: string; object?: string; window?: '7d' | '30d' | '90d' };
+export type FactScope = { team?: string; domain?: string; env?: string; cluster?: string; object?: string; service?: string; window?: '7d' | '30d' | '90d' };
 
 const store: Record<string, Fact> = $state({});
 const asked = new Set<string>();
@@ -20,7 +20,7 @@ let flushing = false;
 // gen: the snapshot generation an answer belongs to; an answer asked before the last clear is dropped, never kept
 let gen = 0;
 
-const scopeId = (s: FactScope, rows: number) => JSON.stringify([s.team ?? '', s.domain ?? '', s.env ?? '', s.cluster ?? '', s.object ?? '', s.window ?? '', rows]);
+const scopeId = (s: FactScope, rows: number) => JSON.stringify([s.team ?? '', s.domain ?? '', s.env ?? '', s.cluster ?? '', s.object ?? '', s.service ?? '', s.window ?? '', rows]);
 const idOf = (key: string, s: FactScope, rows: number) => `${key}|${scopeId(s, rows)}`;
 
 onClear(() => { gen++; asked.clear(); queue = new Map(); for (const k of Object.keys(store)) delete store[k]; });
@@ -52,6 +52,22 @@ export function fact(key: string, scope: FactScope = {}, rows = 100): Fact | nul
     if (!flushing) { flushing = true; queueMicrotask(flush); }
   }
   return null;
+}
+
+// refreshFacts: ask again for every fact whose key starts with prefix (a To do after the reader acted on one of its items):
+// the answer stays drawn until the new one lands, so the figure never blinks to …
+export function refreshFacts(prefix: string) {
+  for (const id of [...asked]) {
+    if (!id.startsWith(prefix)) continue;
+    asked.delete(id);
+    const [key, sid] = [id.slice(0, id.indexOf('|')), id.slice(id.indexOf('|') + 1)];
+    const [team, domain, env, cluster, object, service, window, rows] = JSON.parse(sid) as [string, string, string, string, string, string, FactScope['window'] | '', number];
+    const scope: FactScope = Object.fromEntries(Object.entries({ team, domain, env, cluster, object, service, window }).filter(([, v]) => v));
+    const f = store[id];
+    delete store[id];
+    fact(key, scope, rows);
+    if (f) store[id] = f;
+  }
 }
 
 // factSaid: a fact in words by its unit ("3 services"), "unknown" when Pacto cannot tell, "…" while it is read

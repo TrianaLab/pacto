@@ -2,11 +2,13 @@ package facts
 
 import (
 	"cmp"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"sort"
 	"strings"
 
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
@@ -21,7 +23,7 @@ func init() {
 		// one service (object: its name)
 		"service.callers":      {Unit: "caller", Scopes: obj, rows: count(serviceCallers)},
 		"service.uses":         {Unit: "dependency", Many: "dependencies", Scopes: obj, rows: count(serviceUses)},
-		"service.environments": {Unit: "environment", Scopes: obj, rows: count(serviceEnvironments)},
+		"service.environments": {Unit: "environment", Scopes: obj, rows: live(serviceEnvironments)},
 		"sbom.licences":        {Unit: "licence", Scopes: obj, rows: count(sbomLicences)},
 		"golden.bundled":       {Unit: "offering", Scopes: obj, rows: count(goldenBundled)},
 		// RC06: one resolved status per environment of one service, from the targets the sources report
@@ -33,11 +35,11 @@ func init() {
 		"cve.consumers": {Unit: "consumer", Scopes: obj, rows: count(cveConsumers)},
 		"sbom.missing":  {Unit: "service", Scopes: viewScopes, rows: count(sbomMissing)},
 		// RC10: the platform map's ladders, environments, gates and one step's gates
-		"ladders":               {Unit: "ladder", Scopes: nil, rows: count(laddersAll)},
-		"platform.environments": {Unit: "environment", Scopes: nil, rows: count(platformEnvironments)},
-		"platform.gates":        {Unit: "gate", Scopes: nil, rows: count(platformGates)},
-		"step.gates":            {Unit: "gate", Scopes: obj, rows: count(stepGates)},
-		"environment.offerings": {Unit: "offering", Scopes: obj, rows: count(environmentOfferings)},
+		"ladders":               {Unit: "ladder", Scopes: nil, rows: live(laddersAll)},
+		"platform.environments": {Unit: "environment", Scopes: nil, rows: live(platformEnvironments)},
+		"platform.gates":        {Unit: "gate", Scopes: nil, rows: live(platformGates)},
+		"step.gates":            {Unit: "gate", Scopes: obj, rows: live(stepGates)},
+		"environment.offerings": {Unit: "offering", Scopes: obj, rows: live(environmentOfferings)},
 	} {
 		defs[k] = d
 	}
@@ -123,22 +125,34 @@ func byEnvOrder(q *fleet.Query, envs []string) []string {
 	return envs
 }
 
-// serviceEnvironments is the environments a service's targets run in, in
-// promotion order.
-func serviceEnvironments(q *fleet.Query, s Scope) ([]string, error) {
-	sv, err := service(q, s)
+// serviceEnvironments is the environments a service is delivered to, in
+// promotion order: its Stages' when Pacto reads any, else where its targets
+// run (the ladder a service page draws, from the same rows).
+func serviceEnvironments(in Input, s Scope) ([]string, bool, error) {
+	sv, err := service(in.Q, s)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	snap, seen := q.SnapshotForSerialization(), map[string]bool{}
+	seen := map[string]bool{}
 	var envs []string
-	for _, tk := range sv.Targets {
-		if t := snap.Targets[tk]; t != nil && t.Environment != "" && !seen[t.Environment] {
-			seen[t.Environment] = true
-			envs = append(envs, t.Environment)
+	if stages, known, _ := stagesOf(in); known {
+		for _, st := range stages {
+			if st.Service == sv.Name && !seen[st.Environment] {
+				seen[st.Environment] = true
+				envs = append(envs, st.Environment)
+			}
 		}
 	}
-	return byEnvOrder(q, envs), nil
+	if len(envs) == 0 {
+		snap := in.Q.SnapshotForSerialization()
+		for _, tk := range sv.Targets {
+			if t := snap.Targets[tk]; t != nil && t.Environment != "" && !seen[t.Environment] {
+				seen[t.Environment] = true
+				envs = append(envs, t.Environment)
+			}
+		}
+	}
+	return byEnvOrder(in.Q, envs), true, nil
 }
 
 // statusPerEnv is one row per environment a service runs in: the
@@ -299,36 +313,36 @@ func sbomMissing(q *fleet.Query, s Scope) ([]string, error) {
 	}), nil
 }
 
-func laddersAll(q *fleet.Query, _ Scope) ([]string, error) {
-	pm := q.SnapshotForSerialization().PlatformMap
+func laddersAll(in Input, _ Scope) ([]string, bool, error) {
+	pm, known, err := platformMap(in)
 	if pm == nil {
-		return nil, nil
+		return nil, known, err
 	}
 	rows := make([]string, len(pm.Ladders))
 	for i, l := range pm.Ladders {
 		rows[i] = l.Name
 	}
-	return rows, nil
+	return rows, true, nil
 }
 
-func platformEnvironments(q *fleet.Query, _ Scope) ([]string, error) {
-	pm := q.SnapshotForSerialization().PlatformMap
+func platformEnvironments(in Input, _ Scope) ([]string, bool, error) {
+	pm, known, err := platformMap(in)
 	if pm == nil {
-		return nil, nil
+		return nil, known, err
 	}
 	rows := make([]string, len(pm.Environments))
 	for i, e := range pm.Environments {
 		rows[i] = e.Name
 	}
-	return rows, nil
+	return rows, true, nil
 }
 
 // platformGates is every gate block a ladder step names, once per step
 // ("main/staging>prod: approval").
-func platformGates(q *fleet.Query, _ Scope) ([]string, error) {
-	pm := q.SnapshotForSerialization().PlatformMap
+func platformGates(in Input, _ Scope) ([]string, bool, error) {
+	pm, known, err := platformMap(in)
 	if pm == nil {
-		return nil, nil
+		return nil, known, err
 	}
 	var rows []string
 	for _, l := range pm.Ladders {
@@ -344,40 +358,71 @@ func platformGates(q *fleet.Query, _ Scope) ([]string, error) {
 			}
 		}
 	}
-	return rows, nil
+	return rows, true, nil
 }
 
 // stepGates is the gate blocks on one ladder step, s.Object as
 // <ladder>/<from>><to>: the one evaluation the ladder, the decision page,
 // Delivery and Code read for that step.
-func stepGates(q *fleet.Query, s Scope) ([]string, error) {
+func stepGates(in Input, s Scope) ([]string, bool, error) {
 	lad, step, ok := strings.Cut(s.Object, "/")
 	if !ok || !strings.Contains(step, ">") {
-		return nil, &Error{"step.gates names one step as <ladder>/<from>><to>"}
+		return nil, false, &Error{"step.gates names one step as <ladder>/<from>><to>"}
 	}
-	pm := q.SnapshotForSerialization().PlatformMap
+	pm, known, err := platformMap(in)
 	if pm == nil {
-		return nil, nil
+		return nil, known, err
 	}
 	for _, l := range pm.Ladders {
 		if l.Name == lad {
-			return slices.Clone(l.Gates[step]), nil
+			return slices.Clone(l.Gates[step]), true, nil
 		}
 	}
-	return nil, &Error{"no ladder " + lad + " in the platform map"}
+	return nil, false, &Error{"no ladder " + lad + " in the platform map"}
 }
 
 // environmentOfferings is the offerings the platform map makes available in
 // the environment s.Object.
-func environmentOfferings(q *fleet.Query, s Scope) ([]string, error) {
-	pm := q.SnapshotForSerialization().PlatformMap
+func environmentOfferings(in Input, s Scope) ([]string, bool, error) {
+	pm, known, err := platformMap(in)
 	if pm == nil {
-		return nil, nil
+		return nil, known, err
 	}
 	for _, e := range pm.Environments {
 		if e.Name == s.Object {
-			return slices.Sorted(slices.Values(e.Offerings)), nil
+			// an environment that lists no offerings leaves every one unjudged there: unknown, never none
+			return slices.Sorted(slices.Values(e.Offerings)), e.Offerings != nil, nil
 		}
 	}
-	return nil, &Error{"no environment " + s.Object + " in the platform map"}
+	return nil, false, nil
+}
+
+// platformMap is the newest published platform map (the ladder block named
+// platform-map, as Build reads it), else the one the fleet's sources read;
+// nil and unknown when neither was read.
+func platformMap(in Input) (*block.PlatformMap, bool, error) {
+	if in.Live != nil && in.Live.Blocks != nil {
+		bs, err := in.Live.Blocks("ladder")
+		if err != nil {
+			return nil, false, err
+		}
+		for _, b := range bs {
+			if b.Name != "platform-map" {
+				continue
+			}
+			var pm block.PlatformMap
+			raw, err := json.Marshal(b.Values)
+			if err == nil {
+				err = json.Unmarshal(raw, &pm)
+			}
+			if err != nil {
+				return nil, false, err
+			}
+			return &pm, true, nil
+		}
+	}
+	if pm := in.Q.SnapshotForSerialization().PlatformMap; pm != nil {
+		return pm, true, nil
+	}
+	return nil, false, nil
 }

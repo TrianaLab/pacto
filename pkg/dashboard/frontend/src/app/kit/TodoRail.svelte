@@ -27,14 +27,16 @@
   import { actorWord } from '../../lib/format.ts';
   import { svcLink } from './selection.ts';
   import { fixAllSpec, promptOf, type Decision as KitDecision } from './prompts.ts';
-  import { scopeLabel } from './scope.ts';
+  import { scopeLabel, scope, ownerKey } from './scope.ts';
   import { possessive } from './words.ts';
   import type { Problem } from './prompts.ts';
   import { problemsOf } from '../data/delivery.ts';
   import { live } from '../../lib/live.svelte.ts';
   import Waiting from './Waiting.svelte';
-  import { attention, att, badge, refreshAttention, replacedSaid, counted, sumSaid, DECIDE_ORDER, type Attention, type AttItem } from '../data/attention.svelte.ts';
-  import { todoFigs, figAttrs, decideFig } from '../data/figures.ts';
+  import { attention, att, badge, refreshAttention, replacedSaid, sumSaid, DECIDE_ORDER, type Attention, type AttItem } from '../data/attention.svelte.ts';
+  import { figAttrs } from '../data/figures.ts';
+  import { fact, type Fact, type FactAt } from '../data/facts.registry.ts';
+  import { homeScope } from '../data/shell/home.ts';
   import { changing } from '../data/blockFlow.svelte.ts';
   import { ui } from '../ui.svelte.ts';
   import { undoAct } from './acting.ts';
@@ -46,24 +48,32 @@
   // decide: the Decide part alone, its items already ordered, and the prompt for all of them
   // acts: the page's own actions (an advisory's What to do, a Stage's operations): every page that draws a model keeps them
   // here, in the rail beside the model, never below it (dry.test.ts holds every view to it)
-  type Props = { probs?: Problem[] | null; done?: ({ t: string; at: string }[] & { total?: number }) | null; onhi?: (pk: string | null, pan: boolean) => void; model?: Attention | null; near?: Set<string> | null; picked?: { name: string; external?: boolean; clear: () => void } | null; of?: { name: string; keep: (x: AttItem) => boolean; on?: string } | null; drawing?: Snippet; decide?: { items: AttItem[]; ask: PromptSpec; missing?: readonly string[] } | null; acts?: Snippet };
+  type Props = { probs?: Problem[] | null; done?: ({ t: string; at: string }[] & { total?: number }) | null; onhi?: (pk: string | null, pan: boolean) => void; model?: Attention | null; near?: Set<string> | null; picked?: { name: string; external?: boolean; clear: () => void } | null; of?: { name: string; scope?: FactAt; keep: (x: AttItem) => boolean; on?: string } | null; drawing?: Snippet; decide?: { items: AttItem[]; ask: PromptSpec; missing?: readonly string[] } | null; acts?: Snippet };
   let { probs = null, done = null, onhi, model, near = null, picked = null, of = null, drawing, decide = null, acts }: Props = $props();
   const M = $derived(model !== undefined ? model : attention());
   // a list drawn alone (a test, a page Root does not frame) reads the store itself; every read is cached and shared
   $effect(() => { void live.tick; if (model === undefined) void refreshAttention(); });
+  // R12 (lane facts, RC12): every figure here is the served To do (pkg/facts todo.decide, todo.fix, todo.review, todo.view:
+  // one Go function each, `pacto fleet facts` and pacto_fleet_facts read the same), in the slice's scope: an entity page's
+  // (of.scope), the node picked on the map (one service), else Home's. The rows drawn are the served rows: a Decide row is
+  // its operation (namespace/name), a Fix row its finding's drill key, so the heading and its list are one answer.
+  const sc = $derived<FactAt>(of?.scope ?? (near?.size === 1 ? { ...homeScope(), service: [...near][0] } : homeScope()));
+  const FD = $derived(fact('todo.decide', sc, 500)), FF = $derived(fact('todo.fix', sc, 500)), FR = $derived(fact('todo.review', sc, 500)), FV = $derived(fact('todo.view', sc, 0));
+  const served = (F: Fact | null, x: AttItem, row: (x: AttItem) => string) => !F?.known || (F.rows ?? []).some((r) => r === row(x) || r.startsWith(row(x) + ' '));
   const keep = (x: AttItem) => (!near || near.has(x.svc)) && (!of || of.keep(x));
-  const dec = $derived(decide ? decide.items : (M?.decide ?? []).filter(keep));
-  const fix = $derived(decide ? [] : (M?.fix ?? []).filter(keep));
+  const dec = $derived(decide ? decide.items : (M?.decide ?? []).filter((x) => keep(x) && (!!x.newer || served(FD, x, (y) => y.key))));
+  const fix = $derived(decide ? [] : (M?.fix ?? []).filter((x) => keep(x) && served(FF, x, (y) => y.finding?.pk ?? y.key.replace(/^fix:/, ''))));
   const rev = $derived(decide ? [] : (M?.review ?? []).filter(keep));
-  // the counts read the one count rule (counted): a replaced decision is drawn and never counted
-  // the counts read the figure registry's one to-do selector (W12 RC12): parts from the items drawn, the total their sum
-  // R4-09 (RC60): a Decide list whose read missed a part is unknown, never the count of what answered
-  const V = $derived(decide ? { 'todo.decide': decideFig(dec, decide.missing) } : todoFigs(M, false, keep));
+  // R4-09 (RC60): a part Pacto could not read is unknown (null), never the count of what answered
+  const num = (F: Fact | null) => (F?.known ? F.total : null);
+  const V = $derived(decide ? { 'todo.decide': num(FD) } : M?.viewOnly ? { 'todo.decide': 0, 'todo.fix': num(FF), 'todo.review': 0 } : { 'todo.decide': num(FD), 'todo.fix': num(FF), 'todo.review': num(FR), 'todo.view': num(FV) });
   const decN = $derived(V['todo.decide'] ?? 'unknown');
   const n = $derived(V['todo.view'] ?? decN);
   // an entity page's slice is part of the reader's own work when every item it lists is: then it reads against the badge
   const own = $derived(badge());
-  const ofOwn = $derived(of && own && [...dec, ...fix, ...rev].every((x) => own.items.some((y) => y.key === x.key)) ? { own: own.total } : null);
+  // the reader's own To do (the badge's served figure), which a slice reads against ('1 of your 27')
+  const OWN = $derived(fact('todo.view', scope.teams.length ? { team: scope.teams.map(ownerKey).join(',') } : {}, 0));
+  const ofOwn = $derived(of && own && [...dec, ...fix, ...rev].every((x) => own.items.some((y) => y.key === x.key)) ? { own: num(OWN) } : null);
   // the severity of each Fix: the problems the page read, else the ones its items carry
   const P = $derived(probs ?? problemsOf((M?.fix ?? []).flatMap((x) => (x.raw ? [x.raw] : []))));
   // the first three of Decide and Fix show; the rest fold under Show all
@@ -105,10 +115,10 @@
 {#snippet rail()}
 <!-- still reading: busy, and no count, since an unread list is unknown rather than empty -->
 <aside id={of || decide ? 'todo-rail' : 'me-queue'} class="mq" class:mq-of={!!of || !!decide} aria-labelledby="mq-h" data-todo-rail={of?.name ?? (decide ? 'decide' : '')} aria-busy={!M && !decide && !att.input?.agent} onpointerover={(e) => hiAt(e, false)} onfocusin={(e) => hiAt(e, true)}>
-  {#if decide}<h2 id="mq-h" class="mq-oh" data-ask>To decide <span class="more" id="mq-n" {...figAttrs('todo.decide', of?.name ?? M?.label ?? '')} data-fig-value={decN}>{decN}</span>{#if M}{' '}<span class="more">{M.total != null ? `(of ${M.total} to-dos for ${M.label})` : `(of ${possessive(M.label)} to-dos, total unknown)`}</span>{/if}{#if dec.length}<AgentPrompt spec={decide.ask} />{/if}</h2><Missing missing={decide.missing} what="the decisions and their count" />
+  {#if decide}<h2 id="mq-h" class="mq-oh" data-ask>To decide <span class="more" id="mq-n" {...figAttrs('todo.decide', of?.name ?? M?.label ?? '')} data-fig-value={decN}>{decN}</span>{#if M}{' '}<span class="more">{num(FV) != null ? `(of ${num(FV)} to-dos for ${M.label})` : `(of ${possessive(M.label)} to-dos, total unknown)`}</span>{/if}{#if dec.length}<AgentPrompt spec={decide.ask} />{/if}</h2><Missing missing={decide.missing} what="the decisions and their count" />
   {:else}<h2 id="mq-h" class="mq-oh" data-ask>To do</h2>{/if}
   {#if acts}<div class="mq-page" data-rail-acts>{@render acts()}</div>{/if}
-  {#if picked}<div class="mq-pick" role="status" data-mq-pick={picked.name}><span class="mq-pick-t"><b><bdi>{picked.name}</bdi></b>{#if M} · {n} of the {M.total ?? "unknown total"}{/if}</span><a class="btn sm primary" href={svcLink(picked)} data-open>Open {picked.name}</a><button type="button" class="icon-btn" aria-label="Show the whole fleet" data-back onclick={picked.clear}>✕</button></div>{/if}
+  {#if picked}<div class="mq-pick" role="status" data-mq-pick={picked.name}><span class="mq-pick-t"><b><bdi>{picked.name}</bdi></b>{#if M} · {n} of the {num(FV) ?? "unknown total"}{/if}</span><a class="btn sm primary" href={svcLink(picked)} data-open>Open {picked.name}</a><button type="button" class="icon-btn" aria-label="Show the whole fleet" data-back onclick={picked.clear}>✕</button></div>{/if}
   {#if !M && !decide && att.input?.agent}<p class="more">Agents propose; a person decides, so an agent has no list here.</p>{/if}
   {#if of && !M && !att.input?.agent}<p class="more" data-todo-counting>Counting what needs doing on <bdi>{of.name}</bdi>.</p>{:else if of && M && !n}<Calm data-todo-none="">Nothing to do on <bdi>{of.name}</bdi> for {M.label}.</Calm>{:else if !M && !decide && !att.input?.agent}<!-- R6-07, R6-08 (RC23, RC60): an unread list says what it waits for and claims no heading, count or none -->
   <Waiting say="Reading what needs doing…" data-todo-reading="" />
@@ -127,7 +137,7 @@
     {:else if M}<Calm>Nothing to review.</Calm>{/if}</section>
   {/if}{/if}
   {#if decide}{:else if M && (!of || n)}<p class="more mq-sum" id="mq-sum" {...figAttrs('todo.view', of?.name ?? M.label)} data-fig-value={n}>{sumSaid(M, V, ofOwn)}</p>{/if}
-  {#if done?.length}<details class="mq-done"><summary>Done today <span class="more">{done.total ?? done.length}{(done.total ?? 0) > doneShown ? `, the newest ${doneShown} listed` : ''}</span></summary><ul>{#each done as d, i (i)}<li><span class="g g-ok" aria-hidden="true">✓</span> <span><s>{d.t}</s> <span class="more">· <time datetime={d.at}>{localStamp(d.at).slice(11, 16)}</time></span></span></li>{/each}</ul></details>{/if}
+  {#if done?.length}<details class="mq-done"><summary>Done today <span {...figAttrs('todo.done')} class="more">{done.total ?? done.length}{(done.total ?? 0) > doneShown ? `, the newest ${doneShown} listed` : ''}</span></summary><ul>{#each done as d, i (i)}<li><span class="g g-ok" aria-hidden="true">✓</span> <span><s>{d.t}</s> <span class="more">· <time datetime={d.at}>{localStamp(d.at).slice(11, 16)}</time></span></span></li>{/each}</ul></details>{/if}
   <p class="visually-hidden mq-keys">j and k move through the list</p>
 </aside>
 {/snippet}

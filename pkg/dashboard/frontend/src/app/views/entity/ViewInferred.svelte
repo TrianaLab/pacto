@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { rowsFig, whereFig } from '../../data/shell/facts.ts';
+  import { heldFigure } from '../../data/facts.registry.ts';
 import { seenTone } from '../../data/facts.ts';
   import Calm from '../../kit/Calm.svelte';
   import Cli from '../../kit/Cli.svelte';
@@ -40,10 +40,10 @@ import { seenTone } from '../../data/facts.ts';
       ...m.sources.filter((s) => !m.seen.some((x) => x.src === s.key)).map((s) => ({ label: s.label, sub: s.status, tone: seenTone(s.status), ent: 'src:' + s.key, href: detailHref('src', s.key), edge: { label: 'observed', style: 'solid' as const } }))],
     right: m.fields.map((f) => { const st = fieldState(f.accepted); return { label: `${f.path.split('.').pop()}: ${f.value}`, sub: `${f.path} · ${st.word} · ${f.source}`, tone: st.tone, pk: f.accepted ? undefined : `gap:${m.name}`, edge: { label: st.edge, style: st.style } }; }),
   });
-  const n = $derived(rowsFig(spec.left));
+  const n = $derived(heldFigure('inferred.parts', spec.left).total);
   // the "3 waiting · one from an agent, unsigned": how many wait, and the unsigned ones by who asked
   const draftsSum = $derived.by(() => {
-    const D = m.declare?.drafts ?? [], u = D.filter((d) => !d.signed), ag = whereFig(u, (d) => d.asker.class === 'agent');
+    const D = m.declare?.drafts ?? [], u = D.filter((d) => !d.signed), ag = heldFigure('inferred.agentDrafts', u.filter((d) => d.asker.class === 'agent')).total;
     const k = (x: number) => (x === 1 ? 'one' : String(x));
     return `${m.declare?.draftsTotal ?? 0} waiting${u.length ? ` · ${k(u.length)}${ag === u.length ? ` from ${ag === 1 ? 'an agent' : 'agents'}` : ''}, unsigned` : ''}`;
   });
@@ -68,7 +68,7 @@ import { seenTone } from '../../data/facts.ts';
 
 <Crumb parts={[[m.name]]} />
 <PageHeader title={m.name} bdi hClass="inferred-h" asOf={m.meta.asOf} code={m.code} {dels}>{#snippet status()}<span class="st unk" data-inferred-state><i></i>Inferred: found running, no contract describes it yet</span>{/snippet}{#snippet primary()}<a class="btn primary" href={declareHref(m)} data-declare-door>Describe it in a contract</a>{/snippet}</PageHeader>
-<TodoRail of={{ name: m.name, keep: (x) => x.svc === m.name }}>{#snippet acts()}<OpsGroup svc={m.name} consumers={m.consumers} ns={m.key.startsWith('k8s:') ? targetParts(decodeURIComponent(m.key.slice(4))).ns : ''} />{/snippet}{#snippet drawing()}<Fig question="What did Pacto see, and what would a contract say?" answer="{n === 1 ? 'One source points' : `${n} sources point`} at a service nobody declared. Nothing is accepted until a person signs."><Focus {spec} /></Fig>{/snippet}</TodoRail>
+<TodoRail of={{ name: m.name, scope: { service: m.name }, keep: (x) => x.svc === m.name }}>{#snippet acts()}<OpsGroup svc={m.name} consumers={m.consumers} ns={m.key.startsWith('k8s:') ? targetParts(decodeURIComponent(m.key.slice(4))).ns : ''} />{/snippet}{#snippet drawing()}<Fig question="What did Pacto see, and what would a contract say?" answer="{n === 1 ? 'One source points' : `${n} sources point`} at a service nobody declared. Nothing is accepted until a person signs."><Focus {spec} /></Fig>{/snippet}</TodoRail>
 <!-- the declaration's entry is Build a service (D3): this fold reviews a draft, so only Accept or Edit on one opens it -->
 {#if loaded || editing}<Fold data-declare-fold="1" title="Declare this service" summary="publish a contract as yourself, or save a draft for its owner" open>
   {#if plan}<div class="cards">{#each m.fields as f (f.path)}<label class="dcard {on(f) ? '' : 'muted'}"><span style="display:flex;gap:8px;align-items:center"><input type="checkbox" checked={on(f)} aria-label="Accept {f.path}" onchange={(e) => (accept[f.path] = e.currentTarget.checked)}><b class="mono">{f.path}</b></span><p>{f.value}</p><p class="more">{on(f) ? 'from' : 'keep unknown:'} {f.source}</p></label>{/each}</div>

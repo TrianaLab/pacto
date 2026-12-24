@@ -193,13 +193,6 @@ export function cfChartPick(ref: string): CfPick | { code: string; message: stri
 }
 // A release that runs and no read lists as an offering: Pacto wraps it as it runs, today's values the defaults.
 export const cfRunPick = (r: Release): CfPick => ({ src: 'run', id: r.name, title: r.name, says: `${r.name}, adopted as it runs today`, tag: `${r.cluster} / ${r.ns}`, start: { wrap: { kind: r.kind, name: r.name, namespace: r.ns } }, params: [] });
-// The STARTER_GRP: the starter offerings by what they are for. A starter no group names lands in Other, so a
-// new one in catalog/starter shows up before this list learns it.
-const STARTER_GRP: [string, string, string[]][] = [['network', 'Network', ['gateway', 'http-route', 'grpc-route', 'certificate', 'dns-record']], ['data', 'Data', ['postgresql', 'cache', 'bucket', 'queue']], ['security', 'Security', ['oidc-auth', 'secrets-store']], ['runtime', 'Runtime', ['vcluster', 'agent-sandbox', 'model']], ['operations', 'Operations', ['observability', 'backup', 'pacto']]];
-export function starterGroups(items: CfPick[]): [string, string, CfPick[]][] {
-  const named = new Set(STARTER_GRP.flatMap((g) => g[2]));
-  return [...STARTER_GRP.map(([k, l, ids]) => [k, l, ids.map((id) => items.find((x) => x.id === id)).filter((x): x is CfPick => !!x)] as [string, string, CfPick[]]), ['other', 'Other', items.filter((x) => !named.has(x.id))] as [string, string, CfPick[]]].filter((g) => g[2].length);
-}
 // The units that run and nobody declared: the groups of the inferred services, one per group. Found in your clusters lists
 // a plain Helm release or a labelled group of objects that serves (no GitOps object declares it, and it runs more than a
 // batch job); Not listed? offers every group, a lone workload as its own objects.
@@ -450,19 +443,6 @@ export const readEnvOfferings = (): Promise<Record<string, string> | null> => so
 })));
 export const PINNED = /^[^@\s]+@sha256:[a-f0-9]{64}$/;
 export const readCatalog = (): Promise<Catalog | null> => soft(catalog());
-// What a golden path bundles: the offerings its current revision's dependencies request, each with
-// the dependency that requests it (the path its next version drops); null when Pacto could not read the revision.
-export type Bundle = { offering: string; dep: string };
-export function readBundles(key: string): Promise<Bundle[] | null> {
-  return soft(cached(`arr:bundles:${key}`, () => (async () => {
-    // the detail reads entity.ts detail() keeps (det:<kind>:<key>): a page that shows both reads each once
-    const d = await cached(`det:service:${key}`, () => api.fleetEntityDetail('service', key));
-    const rev = isServiceDetail(d) ? d.service.currentRevision?.key : undefined;
-    const r = rev ? await detail('revision', rev) : null;
-    if (r?.entity.kind !== 'revision') return null;
-    return ((r as RevisionEntityDetail).revision.dependencies?.items ?? []).flatMap((x) => (x.to?.offering ? [{ offering: x.to.offering, dep: x.to.label ?? x.to.key }] : []));
-  })()));
-}
 
 // The platform map as its document takes it (ladder.schema.json): the environments, the named ladders over them
 // with the gate blocks on each step keyed <from>><to>, and one assignment per rule the draft sets; all values from the

@@ -91,10 +91,10 @@ func init() {
 		"drafts.pending": {Unit: "draft", Scopes: nil, rows: live(drafts(false))},
 		"drafts.review":  {Unit: "draft", Scopes: nil, rows: live(drafts(true))},
 		// the To do (RC12): Decide, Fix and Review, over a team's scope (todo.*) or the caller's own teams (todo.own.*)
-		"todo.decide":     {Unit: "decision", Scopes: viewScopes, rows: live(todoDecide)},
-		"todo.fix":        {Unit: "problem", Scopes: viewScopes, rows: count(todoFix)},
-		"todo.review":     {Unit: "review", Scopes: viewScopes, rows: live(todoReview)},
-		"todo.view":       {Unit: "to-do", Scopes: viewScopes, rows: live(todoAll)},
+		"todo.decide":     {Unit: "decision", Scopes: todoScopes, rows: live(todoDecide)},
+		"todo.fix":        {Unit: "problem", Scopes: todoScopes, rows: count(todoFix)},
+		"todo.review":     {Unit: "review", Scopes: todoScopes, rows: live(todoReview)},
+		"todo.view":       {Unit: "to-do", Scopes: todoScopes, rows: live(todoAll)},
 		"todo.own.decide": {Unit: "decision", Scopes: nil, rows: live(own(todoDecide))},
 		"todo.own.fix":    {Unit: "problem", Scopes: nil, rows: live(own(func(in Input, s Scope) ([]string, bool, error) { r, err := todoFix(in.Q, s); return r, true, err }))},
 		"todo.own.review": {Unit: "review", Scopes: nil, rows: live(own(todoReview))},
@@ -105,12 +105,15 @@ func init() {
 	} {
 		defs[k] = d
 	}
-	for _, k := range []string{"delivery.stages", "owner.stages", "stages.paused", "stages.frozen", "stages.waiting", "settings.gated", "step.held",
+	for _, k := range []string{"ladders", "platform.environments", "platform.gates", "step.gates", "environment.offerings", "service.environments", "delivery.stages", "owner.stages", "stages.paused", "stages.frozen", "stages.waiting", "settings.gated", "step.held",
 		"person.actions", "person.refused", "drafts.pending", "drafts.review", "todo.decide", "todo.review", "todo.view",
 		"todo.own.decide", "todo.own.fix", "todo.own.review", "todo.own", "registry.referrers", "agent.identities"} {
 		liveKeys[k] = true
 	}
 }
+
+// todoScopes are a view's scopes and one service: an entity page's slice of a To do.
+var todoScopes = append(slices.Clone(viewScopes), sService)
 
 // liveKeys read Live, which is not the snapshot's: never memoized on it.
 var liveKeys = map[string]bool{}
@@ -136,10 +139,10 @@ func stagesOf(in Input) ([]Stage, bool, error) {
 
 // stageServices is the names of the services in s, nil for every service.
 func stageServices(q *fleet.Query, s Scope) (map[string]bool, error) {
-	if s.Team == "" && s.Domain == "" && s.Cluster == "" {
+	if s.Team == "" && s.Domain == "" && s.Cluster == "" && s.Service == "" {
 		return nil, nil
 	}
-	svcs, err := inScope(q, Scope{Team: s.Team, Domain: s.Domain, Cluster: s.Cluster}, "")
+	svcs, err := inScope(q, Scope{Team: s.Team, Domain: s.Domain, Cluster: s.Cluster, Service: s.Service}, "")
 	if err != nil {
 		return nil, err
 	}
@@ -298,7 +301,9 @@ func todoDecide(in Input, s Scope) ([]string, bool, error) {
 	if err != nil {
 		return nil, false, err
 	}
-	promo := func(d Decision) bool { return d.Type == "" || d.Type == "promote" || strings.HasSuffix(d.Type, "/promote") }
+	promo := func(d Decision) bool {
+		return d.Type == "" || d.Type == "promote" || strings.HasSuffix(d.Type, "/promote")
+	}
 	newest := map[string]string{}
 	for _, d := range all {
 		if promo(d) && (newest[d.Service] == "" || newer(d.Version, newest[d.Service])) {
@@ -363,6 +368,9 @@ func todoReview(in Input, s Scope) ([]string, bool, error) {
 	rows, known, err := drafts(true)(in, s)
 	if !known {
 		return nil, false, err
+	}
+	if s.Service != "" { // one service's slice: the CI step is its repository's, on its own page
+		return rows, true, nil
 	}
 	repos, err := in.Q.EntityKeys(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindRepository}, NoCI: true, Audience: audience(s), BusinessDomain: s.Domain})
 	if err != nil {

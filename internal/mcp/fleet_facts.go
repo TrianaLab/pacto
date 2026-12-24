@@ -29,6 +29,7 @@ func fleetFactsTool() *mcpsdk.Tool {
 			"cluster": {Type: "string", Description: "Cluster"},
 			"object":  {Type: "string", Description: "The entity of an object fact"},
 			"window":  {Type: "string", Enum: []string{"7d", "30d", "90d"}, Description: "Metric window"},
+			"service": {Type: "string", Description: "One service's To do slice"},
 			"rows":    {Type: "integer", Description: "Rows listed, -1 all"},
 		}, nil),
 	}
@@ -42,6 +43,7 @@ type fleetFactsArgs struct {
 	Cluster string   `json:"cluster"`
 	Object  string   `json:"object"`
 	Window  string   `json:"window"`
+	Service string   `json:"service"`
 	Rows    int      `json:"rows"`
 }
 
@@ -60,7 +62,7 @@ func fleetFactsHandler(q *fleet.Query, records func(context.Context, *fleet.Quer
 			}
 			in.Records = r
 		}
-		out, err := facts.Many(in, keys, facts.Scope{Team: a.Team, Domain: a.Domain, Env: a.Env, Cluster: a.Cluster, Object: a.Object, Window: a.Window}, a.Rows)
+		out, err := facts.Many(in, keys, facts.Scope{Team: a.Team, Domain: a.Domain, Env: a.Env, Cluster: a.Cluster, Object: a.Object, Window: a.Window, Service: a.Service}, a.Rows)
 		if fe := new(facts.Error); errors.As(err, &fe) {
 			return nil, nil, refusal.New(refusal.ArgumentInvalid, "keys", fe.Msg)
 		}

@@ -1,6 +1,5 @@
 <script lang="ts">
   import { fact, factSaid } from '../../data/facts.registry.ts';
-  import { whereFig } from '../../data/shell/facts.ts';
   import { coverageSaid } from '../../data/figures.ts';
   import Fold from '../../kit/Fold.svelte';
   import PageHeader from '../../PageHeader.svelte';
@@ -86,7 +85,8 @@
   // scope Home shows; read after the page draws, and none at all without run records (a figure with no history has no line)
   const hist = latest(() => (fs || frame.caps?.stats === false ? null : readStats('90d').catch(() => null)), () => JSON.stringify(sq));
   const B = $derived(hist.value?.buckets ?? []);
-  const series = (pts: (number | null)[]) => (whereFig(pts, (v) => v != null) > 1 ? pts : null);
+  // a series draws when it has two points or more: its first and last known points differ
+  const series = (pts: (number | null)[]) => { const first = pts.findIndex((v) => v != null); return first >= 0 && pts.some((v, i) => i > first && v != null) ? pts : null; };
   const mPts = $derived(series(B.map((b) => matchOfCoverage(b.coverage?.match)?.percent ?? null)));
   const cPts = $derived(series(B.map((b) => (b.coverage?.contracts?.judged ? Math.round((100 * (b.coverage.contracts.fullyDescribed ?? 0)) / b.coverage.contracts.judged) : null))));
   // afterHeadline: contract completeness from fleet-map's knowledge tally; none judged reads unknown

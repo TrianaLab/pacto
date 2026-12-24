@@ -7,8 +7,10 @@ import { api } from '../../lib/api.ts';
 import { settle, missingSaid, resetCore } from './core.ts';
 import { readRaw, DLV_PART } from './api/delivery.ts';
 import { attentionOf, sumSaid } from './attention.svelte.ts';
-import { todoFigs, coverageSaid } from './figures.ts';
+import { coverageSaid } from './figures.ts';
 import Missing from '../kit/Missing.svelte';
+// the rows the To do lists and counts (the served todo.* facts count the same rows on the server: pkg/facts todoAll)
+const total = (A: { viewOnly?: boolean; known: { decide: boolean; fix: boolean }; items: { newer?: string }[] } | null | undefined): number | null => (!A ? null : A.viewOnly ? 0 : A.known.decide && A.known.fix ? A.items.filter((x) => !x.newer).length : null);
 
 const spy = (op: keyof typeof api) => vi.spyOn(api as unknown as Record<string, () => unknown>, op) as unknown as MockInstance<(...a: unknown[]) => unknown>;
 // each part of Delivery's read and the one SDK call it reads
@@ -51,12 +53,10 @@ describe('a read names what it could not read (S4)', () => {
   it('a Decide part that failed leaves the decision and total figures unknown, never the count that answered', () => {
     const base = { agent: false, label: 'the payments team', findings: [], waits: [], decisions: [], drafts: [], ciGap: null };
     const A = attentionOf({ ...base, known: { decide: false, fix: true } })!;
-    expect(A.total).toBeNull();
-    const v = todoFigs(A, true);
-    expect(v['todo.own.decide']).toBeNull();
-    expect(v['todo.own']).toBeNull();
-    expect(sumSaid(A, todoFigs(A, false))).toContain('unknown');
-    expect(attentionOf({ ...base, known: { decide: true, fix: true } })!.total).toBe(0);
+    expect(total(A)).toBeNull();
+    // a served part that is unknown (known false) is said unknown, and so is the sum
+    expect(sumSaid(A, { 'todo.decide': null, 'todo.fix': 0, 'todo.review': 0, 'todo.view': null })).toContain('unknown');
+    expect(total(attentionOf({ ...base, known: { decide: true, fix: true } }))).toBe(0);
   });
 
   it('coverage is unknown while a source is silent, never a percent of the ones that answered', () => {

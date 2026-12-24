@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { rowsFig } from '../../data/delivery.ts';
+  import { heldFigure } from '../../data/facts.registry.ts';
   // envGrid(): an environment's targets grouped by the org's label, with a find box that filters in place.
   import EnvChip from './EnvChip.svelte';
   import { targetGroups } from './delivery.ts';
@@ -13,4 +13,4 @@
   const groups = $derived(own ? byOwn(envs) : targetGroups(envs));
 </script>
 
-<input class="tsearch envf" type="search" data-envf={id} placeholder="Find among {rowsFig(envs)}" aria-label="Find a target or environment in {id}" bind:value={s}>{#each groups as [g, l] (g)}<div class="envg" hidden={!l.some(hit)}><h4>{g} <span class="more">{rowsFig(l)}</span></h4><div class="envcs">{#each l as e (e.name)}<EnvChip {e} rid={id} {env} hide={!hit(e)} />{/each}</div></div>{/each}
+<input class="tsearch envf" type="search" data-envf={id} placeholder="Find among {heldFigure('environment.targetsFound', envs).total}" aria-label="Find a target or environment in {id}" bind:value={s}>{#each groups as [g, l] (g)}<div class="envg" hidden={!l.some(hit)}><h4>{g} <span class="more">{heldFigure('environment.targetsFound', l).total}</span></h4><div class="envcs">{#each l as e (e.name)}<EnvChip {e} rid={id} {env} hide={!hit(e)} />{/each}</div></div>{/each}

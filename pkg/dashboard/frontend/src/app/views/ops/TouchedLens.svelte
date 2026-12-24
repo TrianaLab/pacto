@@ -2,7 +2,7 @@
   import { figAttrs } from '../../data/figures.ts';
   import { hrefFor } from '../../router.ts';
   import Empty from '../../kit/Empty.svelte';
-  import { byKey, listSaid } from '../../data/facts.registry.ts';
+  import { byKey, heldFigure, heldSaid } from '../../data/facts.registry.ts';
   import { listBlocks } from '../../data/ax/reads.ts';
   // touchedBody(): how Pacto relates to each object it touches (managed, adopted, wrapped, observed), read
   // from GET /api/block/list?touched=true, one page. The search and the relation filter narrow the page in place. A read
@@ -38,6 +38,6 @@
     <ul class="tb-tiles">{#each REL as [k, l, why] (k)}<li class="tb-t r-{k}"><button type="button" data-tbrel={k} aria-pressed={rel === k} onclick={() => (location.hash = withQ(pathOf(), { rel: rel === k ? '' : k }))}><b>{fmt(n[k])}</b> {l}<span class="more">{why}</span></button></li>{/each}</ul>
   </Fig>
   {#if page.partial}<p class="more" data-partial="1">{page.partial}: an object missing here is unknown.</p>{/if}
-  <section class="sec" aria-labelledby="tb-h"><h2 class="h4" id="tb-h">Find an object</h2><label class="fld tb-q"><span>Search by kind, name, cluster or block</span><input type="search" data-tbq="1" bind:value={qv} autocomplete="off" spellcheck="false" aria-describedby="tb-n"></label><p class="more" id="tb-n" role="status">{listSaid(shown, 'object')}{qv.trim() ? ` match "${qv.trim()}"` : ''}{rel ? `, ${rel} only` : ''}</p>
+  <section class="sec" aria-labelledby="tb-h"><h2 class="h4" id="tb-h">Find an object</h2><label class="fld tb-q"><span>Search by kind, name, cluster or block</span><input type="search" data-tbq="1" bind:value={qv} autocomplete="off" spellcheck="false" aria-describedby="tb-n"></label><p class="more" id="tb-n" role="status">{heldSaid(heldFigure('touched.shown', shown))}{qv.trim() ? ` match "${qv.trim()}"` : ''}{rel ? `, ${rel} only` : ''}</p>
     <div id="tb-res">{#each REL.filter(([k]) => shown.some((o) => o.rel === k)) as [k, l] (k)}{@const L = shown.filter((o) => o.rel === k)}<section class="tb-g r-{k}" aria-labelledby="tbg-{k}"><h3 class="h4" id="tbg-{k}">{l} <span class="more" {...figAttrs('touched.byRelation', k)} data-fig-value={L.length}>{fmt(L.length)}</span></h3><ul class="pe-chips">{#each L.slice(0, 30) as o, i (i)}<li class="pe-chip tb-o" title={o.via}><span><span class="mono">{o.kind}/{o.name}</span> <span class="more">{o.where}</span></span>{#if ADOPTS.includes(o.kind) && (o.rel === 'observed' || o.rel === 'adopted')}<Adopt kind={o.kind} name={o.name} namespace={o.ns} adopted={o.rel === 'adopted'} />{/if}</li>{/each}</ul>{#if L.length > 30}<p class="more" {...figAttrs('touched.byRelation', k)}>{fmt(L.length - 30)} more; narrow the search</p>{/if}</section>{:else}{#if O.length}<Empty title="No object matches" why="The search and the filters leave none of the objects Pacto touches." act={null} />{:else}<Empty title="Pacto touches no object yet" why="Nothing Pacto created or adopted runs in the clusters it reads." act={{ label: 'Add a cluster', href: hrefFor('/sources') }} />{/if}{/each}</div></section>
 {/if}

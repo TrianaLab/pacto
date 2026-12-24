@@ -13,8 +13,8 @@
 //     (facts.held.test.ts), so no second surface can count it another way.
 // A surface shows a fact through <Num fact="key"> (data-fact=key) or figAttrs(key) (data-fig=key); the static detector
 // (facts.figures.test.ts) fails a figure drawn without a key, facts.property.test.ts holds every surface of one fact to one
-// number on the demo and the scale fixtures, and facts.arch.test.ts bans the raw counting primitives (countOf, countWhere,
-// sumOf) outside data/. The duplicate selector modules of rounds 6 to 9 (data/shell/figures.ts, data/ax/figures.ts,
+// number on the demo and the scale fixtures, and facts.arch.test.ts bans every generic counting helper (countOf, countWhere,
+// sumOf, listSaid, counted, rowsFig, whereFig, todoFigs, decideFig and the like) everywhere, data/ included, with no allowlist. The duplicate selector modules of rounds 6 to 9 (data/shell/figures.ts, data/ax/figures.ts,
 // data/builder/counts.ts, data/flows/counts.ts, views/ops/ops.ts countWhere/srcAgg/srcTitle) collapsed into this file.
 import { plural } from '../kit/kit.ts';
 import { complianceTally, tallySaid, sevOf, findingTri } from './verdict.ts';
@@ -33,14 +33,14 @@ export type FactDef = { unit: string; many?: string; scope: FactScope; order?: n
 // for the fleet facts. A fact with parts is their sum, computed by figSum only.
 export const REGISTRY = {
   // ── the reader's own to-dos (the Home badge), and the to-dos a page lists ──
-  'todo.own': { unit: 'to-do', scope: 'person', order: 0, read: 'fleet/attention', what: 'everything that waits for you', parts: ['todo.own.decide', 'todo.own.fix', 'todo.own.review'] },
-  'todo.own.decide': { unit: 'decision', scope: 'person', order: 1, read: 'fleet/attention', what: 'decisions that wait for you' },
-  'todo.own.fix': { unit: 'problem', scope: 'person', order: 2, read: 'fleet/attention', what: 'problems your teams fix' },
-  'todo.own.review': { unit: 'review', scope: 'person', order: 3, read: 'fleet/attention', what: 'drafts and sign-offs you review' },
-  'todo.view': { unit: 'to-do', scope: 'view', order: 0, read: 'fleet/attention', what: 'the to-dos this page lists', parts: ['todo.decide', 'todo.fix', 'todo.review'] },
-  'todo.decide': { unit: 'decision', scope: 'view', order: 1, read: 'fleet/attention', what: 'decisions waiting for a person' },
-  'todo.fix': { unit: 'problem', scope: 'view', order: 2, read: 'fleet/attention', what: 'problems to fix' },
-  'todo.review': { unit: 'review', scope: 'view', order: 3, read: 'fleet/attention', what: 'drafts and sign-offs to review' },
+  'todo.own': { served: true, unit: 'to-do', scope: 'person', order: 0, read: 'facts', what: 'everything that waits for you', parts: ['todo.own.decide', 'todo.own.fix', 'todo.own.review'] },
+  'todo.own.decide': { served: true, unit: 'decision', scope: 'person', order: 1, read: 'facts', what: 'decisions that wait for you' },
+  'todo.own.fix': { served: true, unit: 'problem', scope: 'person', order: 2, read: 'facts', what: 'problems your teams fix' },
+  'todo.own.review': { served: true, unit: 'review', scope: 'person', order: 3, read: 'facts', what: 'drafts and sign-offs you review' },
+  'todo.view': { served: true, unit: 'to-do', scope: 'view', order: 0, read: 'facts', what: 'the to-dos this page lists', parts: ['todo.decide', 'todo.fix', 'todo.review'] },
+  'todo.decide': { served: true, unit: 'decision', scope: 'view', order: 1, read: 'facts', what: 'decisions waiting for a person' },
+  'todo.fix': { served: true, unit: 'problem', scope: 'view', order: 2, read: 'facts', what: 'problems to fix' },
+  'todo.review': { served: true, unit: 'review', scope: 'view', order: 3, read: 'facts', what: 'drafts and sign-offs to review' },
   // a To do step's reach: the repositories a CI step goes in, in the page's scope (R9-01: never the whole fleet's)
   'todo.repositories': { served: true, unit: 'repository', many: 'repositories', scope: 'view', read: 'facts', what: 'repositories of the services in scope a To do step names' },
   // ── the fleet map's services (Home, the graph, a team, a domain, Group by) ──
@@ -52,6 +52,7 @@ export const REGISTRY = {
   'services.error': { served: true, unit: 'service', scope: 'view', read: 'facts', what: 'services whose worst open finding is an error' },
   'services.warning': { served: true, unit: 'service', scope: 'view', read: 'facts', what: 'services whose worst open finding is a warning' },
   // Group by environment: services per environment, each service once per environment it runs in (never its targets)
+  'services.problem': { served: true, unit: 'service', scope: 'view', read: 'facts', what: 'services whose worst open finding is an error or a warning (services.error plus services.warning)' },
   'services.byEnv': { served: true, unit: 'service', scope: 'view', read: 'facts', what: 'services running in one environment' },
   'findings.error': { served: true, unit: 'error', scope: 'view', read: 'facts', what: 'open findings in scope whose severity is error (a drill\'s fleet level)' },
   'findings.open': { served: true, unit: 'finding', scope: 'view', read: 'facts', what: 'open findings in scope, paged (first N of M, never a 500 cap)' },
@@ -68,17 +69,17 @@ export const REGISTRY = {
   'team.services': { served: true, unit: 'service', scope: 'object', order: 0, read: 'facts', what: 'services the team owns' },
   'domain.services': { served: true, unit: 'service', scope: 'object', read: 'facts', what: 'services the domain holds' },
   // ── platform: ladders, Stages, environments (Build, the platform map, Delivery) ──
-  ladders: { unit: 'ladder', scope: 'fleet', read: 'block/list', what: 'ladders the platform map publishes (Show all, Build and the ladder list alike)' },
-  'delivery.stages': { unit: 'Stage', scope: 'view', read: 'delivery/environments', what: 'Stages delivering into one environment (the Delivery box and its panel alike)' },
+  ladders: { served: true, unit: 'ladder', scope: 'fleet', read: 'facts', what: 'ladders the platform map publishes (Show all, Build and the ladder list alike)' },
+  'delivery.stages': { served: true, unit: 'Stage', scope: 'view', read: 'facts', what: 'Stages delivering into one environment (the Delivery box and its panel alike)' },
   // (R11, lane ax) Delivery's own figures: a station's places, the temporary environments, the changes in one environment,
   // the changes waiting on Delivery Now and the newest versions listed
   'delivery.targets': { unit: 'target', scope: 'object', read: 'delivery/environments', what: 'places (cluster and namespace) the Stages of one environment run on (the station, its panel and its node alike)' },
-  'delivery.temporary': { unit: 'temporary environment', scope: 'fleet', read: 'delivery/environments', what: 'temporary environments the Stages run in (the side node and the temporary panel alike)' },
+  'delivery.temporary': { served: true, unit: 'temporary environment', scope: 'fleet', read: 'facts', what: 'temporary environments the Stages run in (the side node and the temporary panel alike)' },
   'delivery.envChanges': { unit: 'change', scope: 'object', read: 'delivery/environments', what: 'changes moving into or inside one environment' },
   'delivery.waiting': { unit: 'change', scope: 'view', read: 'delivery/inbox', what: 'changes waiting for a person, and those you asked for that wait on someone else (Delivery Now)' },
-  'delivery.published': { unit: 'version', scope: 'view', read: 'delivery/published', what: 'newest published versions Delivery lists, paged (the server total when it pages)' },
-  'platform.environments': { unit: 'environment', scope: 'fleet', read: 'block/list', what: 'environments the platform map declares' },
-  'platform.gates': { unit: 'gate', scope: 'fleet', read: 'block/list', what: 'gates the platform map\'s blocks declare' },
+  'delivery.published': { held: true, unit: 'version', scope: 'view', read: 'delivery/published', what: 'newest published versions Delivery lists, paged (the server total when it pages)' },
+  'platform.environments': { served: true, unit: 'environment', scope: 'fleet', read: 'facts', what: 'environments the platform map declares' },
+  'platform.gates': { served: true, unit: 'gate', scope: 'fleet', read: 'facts', what: 'gates the platform map\'s blocks declare' },
   // ── data sources and clusters ──
   'clusters.fleet': { served: true, unit: 'cluster', scope: 'fleet', order: 0, read: 'facts', what: 'clusters Pacto reads (the Clusters tab and its card alike)' },
   'sources.fleet': { unit: 'data source', scope: 'fleet', order: 0, read: 'sources', what: 'data sources connected' },
@@ -91,12 +92,12 @@ export const REGISTRY = {
   'source.namespaces': { unit: 'namespace', scope: 'object', read: 'sources', what: 'namespaces one data source reads, those in your view listed' },
   'cluster.services': { served: true, unit: 'service', scope: 'object', read: 'facts', what: 'services observed running on one cluster' },
   // ── security ──
-  'cve.consumers': { unit: 'consumer', scope: 'object', read: 'fleet/affected', what: 'services that consume an affected revision (every one drawn)' },
-  'sbom.missing': { unit: 'service', scope: 'view', read: 'fleet/entities?kinds=service', what: 'services with no SBOM, whose exposure is unknown' },
+  'cve.consumers': { served: true, unit: 'consumer', scope: 'object', read: 'facts', what: 'services that consume an affected revision (every one drawn)' },
+  'sbom.missing': { served: true, unit: 'service', scope: 'view', read: 'facts', what: 'services with no SBOM, whose exposure is unknown' },
   // ── the Audit log: one scope rule for the Audit page, a team, a domain and every Audit section ──
   'audit.events': { unit: 'event', scope: 'view', read: 'audit', what: 'events of the objects in scope (a team\'s services and their decisions), by digest' },
-  'audit.registries': { unit: 'registry', many: 'registries', scope: 'fleet', read: 'audit', what: 'registries the Audit log reads' },
-  'audit.chains': { unit: 'chain', scope: 'view', read: 'audit', what: 'artifact chains in the filtered events' },
+  'audit.registries': { held: true, unit: 'registry', many: 'registries', scope: 'fleet', read: 'audit', what: 'registries the Audit log reads' },
+  'audit.chains': { held: true, unit: 'chain', scope: 'view', read: 'audit', what: 'artifact chains in the filtered events' },
   // ── metrics: one windowed, scoped fact per metric over joined promote, decision, approval, rollback, publish and backup
   // records (/api/stats); tile, chart end label, drill total and every kit/Metrics section read it ──
   'metric.promotions': { served: true, unit: 'promotion', scope: 'view', read: 'facts', what: 'promotions in the window and scope' },
@@ -110,6 +111,118 @@ export const REGISTRY = {
   'cost.total': { unit: 'amount', scope: 'view', read: 'fleet/cost', what: 'spend in the window, per currency' },
   // ── the CLI and MCP fleet summary (pacto fleet, pacto_fleet_status) ──
   'fleet.status': { served: true, unit: 'service', scope: 'fleet', read: 'facts', what: 'the fleet summary counts the CLI, MCP and Home read from fleet.Query.Status' },
+  // ── round 12 (lane facts): the served facts of the RC10, RC06, RC02 and RC46 records (pkg/facts) ──
+  'starter.groups': { served: true, unit: 'group', scope: 'fleet', read: 'facts', what: 'groups of the starter catalog that hold an offering' },
+  'environment.draftOfferings': { held: true, unit: 'offering', scope: 'object', read: 'drafts', what: 'offerings the open platform-map draft makes available in one environment, before it is published' },
+  'step.gates': { served: true, unit: 'gate', scope: 'object', read: 'facts', what: 'gate blocks on one ladder step (<ladder>/<from>><to>): the ladder, the decision page, Delivery and Code read one evaluation' },
+  'step.held': { served: true, unit: 'decision', scope: 'object', read: 'facts', what: 'decisions waiting on one service\'s step into one environment (<service>/<environment>)' },
+  'stages.paused': { served: true, unit: 'Stage', scope: 'view', read: 'facts', what: 'Stages whose promoter is paused' },
+  'stages.frozen': { served: true, unit: 'Stage', scope: 'view', read: 'facts', what: 'Stages that are frozen' },
+  'stages.waiting': { served: true, unit: 'Stage', scope: 'view', read: 'facts', what: 'Stages with a change waiting for a person' },
+  'status.perEnv': { served: true, unit: 'environment', scope: 'object', read: 'facts', what: 'one resolved status per environment of one service ("prod: NonCompliant")' },
+  'person.actions': { served: true, unit: 'action', scope: 'object', read: 'facts', what: 'what the caller may ask for on one Stage (<service>/<environment>)' },
+  'person.refused': { served: true, unit: 'action', scope: 'object', read: 'facts', what: 'what the caller may not ask for on one Stage, each with why' },
+  'drafts.review': { served: true, unit: 'draft', scope: 'person', read: 'facts', what: 'pending drafts the caller may publish' },
+  'domain.calledBy': { served: true, unit: 'domain', scope: 'object', read: 'facts', what: 'domains whose services call one domain\'s' },
+  'domain.calls': { served: true, unit: 'domain', scope: 'object', read: 'facts', what: 'domains one domain\'s services call' },
+  'domain.teams': { served: true, unit: 'team', scope: 'object', read: 'facts', what: 'teams that own one domain\'s services' },
+  'service.versions': { served: true, unit: 'version', scope: 'object', read: 'facts', what: 'versions of a service\'s revisions, newest first (its Overview and Changes alike)' },
+  // ── round 12 (lane facts): the figures each page draws from its own server answer, keyed so a second surface is held to one number ──
+  'audit.read': { unit: 'event', scope: 'view', read: 'audit', what: 'events of the objects in scope this section reads, of the Audit log\'s total' },
+  'audit.hidden': { unit: 'event', scope: 'view', read: 'audit', what: 'events about the objects in scope your role may not read: counted, never named' },
+  'step.checks': { unit: 'check', scope: 'object', read: 'delivery/environments', what: 'checks that apply to one step (its checklist)' },
+  'drawing.rest': { held: true, unit: 'node', scope: 'object', read: 'page', what: 'nodes a focus drawing folds past the ones it draws' },
+  'todo.done': { unit: 'record', scope: 'person', read: 'audit', what: 'records of what was done today' },
+  'table.rows': { held: true, unit: 'row', scope: 'view', read: 'page', what: 'rows the fine-search table holds' },
+  'map.rows': { unit: 'row', scope: 'view', read: 'fleet/map', what: 'rows the fleet table lists, the server\'s total when it pages' },
+  'offering.consumers': { unit: 'service', scope: 'object', read: 'fleet/entities/offering', what: 'services that use one offering' },
+  'catalog.starters': { unit: 'offering', scope: 'fleet', read: 'catalog/starter', what: 'starter offerings The catalog has not added yet' },
+  'path.ladders': { held: true, unit: 'ladder', scope: 'object', read: 'drafts', what: 'ladders the open platform-map draft holds, and its Stages' },
+  'create.found': { unit: 'unit', scope: 'view', read: 'fleet/entities', what: 'running units Pacto found that the create flow offers' },
+  'create.starters': { unit: 'starter', scope: 'view', read: 'catalog/starter', what: 'starters the create flow offers' },
+  'create.interfaces': { unit: 'interface', scope: 'view', read: 'block/list', what: 'interfaces with an adapter the create flow offers' },
+  'create.kinds': { unit: 'kind', scope: 'view', read: 'fleet/entities', what: 'kinds a producer defines that the create flow offers' },
+  'create.releases': { unit: 'release', scope: 'view', read: 'fleet/entities', what: 'running releases Pacto reads' },
+  'create.teams': { unit: 'team', scope: 'view', read: 'fleet/entities', what: 'teams an offering may be offered to' },
+  'builder.paletteGroup': { held: true, unit: 'item', scope: 'object', read: 'page', what: 'items one palette group lists under its search' },
+  'registry.hidden': { unit: 'event', scope: 'view', read: 'registry', what: 'events that name a service outside your view' },
+  'registry.versions': { unit: 'version', scope: 'object', read: 'registry', what: 'versions one repository holds' },
+  'repo.runs': { unit: 'run', scope: 'object', read: 'stats/records', what: 'CI runs of one repository' },
+  'settings.rest': { unit: 'setting', scope: 'view', read: 'settings', what: 'settings of values.schema.json not shown under a tab' },
+  'advisory.revisions': { unit: 'revision', scope: 'object', read: 'fleet/affected', what: 'revisions one advisory affects past this page' },
+  'history.revisions': { unit: 'revision', scope: 'object', read: 'fleet/history', what: 'revisions the history window matches, of the service\'s' },
+  'change.refusals': { unit: 'refusal', scope: 'object', read: 'fleet/impact', what: 'refusals a planned change meets' },
+  'change.unlisted': { unit: 'consumer', scope: 'object', read: 'fleet/impact', what: 'consumers a change affects that the answer does not list' },
+  'environment.stages': { unit: 'Stage', scope: 'object', read: 'delivery/environments', what: 'Stages of the environment a new one starts like' },
+  'gate.stages': { unit: 'Stage', scope: 'object', read: 'delivery/environments', what: 'Stages that set one gate into an environment' },
+  'ladder.steps': { unit: 'step', scope: 'object', read: 'block/list', what: 'steps of one ladder' },
+  'backup.moments': { unit: 'moment', scope: 'object', read: 'fleet/backups', what: 'moments a database can return to' },
+  'contract.sections': { unit: 'section', scope: 'object', read: 'fleet/revisions', what: 'sections of a contract revision' },
+  'contract.environments': { unit: 'environment', scope: 'object', read: 'fleet/revisions', what: 'environments a contract declares past this answer' },
+  'revision.sbom': { unit: 'package', scope: 'object', read: 'fleet/revisions', what: 'packages and licences a revision\'s SBOM names' },
+  'contract.limitations': { unit: 'limitation', scope: 'object', read: 'fleet/revisions', what: 'limitations of a revision past this answer' },
+  'contract.lines': { unit: 'line', scope: 'object', read: 'fleet/revisions/document', what: 'lines of a revision\'s pacto.yaml' },
+  'target.unchecked': { unit: 'check', scope: 'object', read: 'fleet/target', what: 'checks of a target no source reports' },
+  'findings.health': { unit: 'finding', scope: 'view', read: 'fleet/overview', what: 'health findings in scope' },
+  'golden.services': { unit: 'service', scope: 'object', read: 'fleet/entities/offering', what: 'services created from one golden path' },
+  'gate.holdsNow': { unit: 'change', scope: 'object', read: 'delivery/environments', what: 'changes a gate would keep waiting now' },
+  // ── round 12 (lane facts): lists one page holds and draws whole, counted by heldFigure in that one component ──
+  'builder.gateways': { held: true, unit: 'gateway', scope: 'view', read: 'page', what: 'the shared gateways the builder palette offers' },
+  'builder.muted': { held: true, unit: 'offering', scope: 'view', read: 'page', what: 'palette offerings not offered here' },
+  'builder.palette': { held: true, unit: 'item', scope: 'view', read: 'page', what: 'items one palette group lists under its search' },
+  'builder.services': { held: true, unit: 'service', scope: 'view', read: 'page', what: 'services the builder palette offers to call' },
+  'chain.referrers': { held: true, unit: 'referrer', scope: 'view', read: 'page', what: 'referrers of one artifact chain block' },
+  'chain.subjects': { held: true, unit: 'revision', scope: 'view', read: 'page', what: 'revisions one chain block refers to' },
+  'connection.variables': { held: true, unit: 'variable', scope: 'view', read: 'page', what: 'variables a connection gives the app in the open draft' },
+  'cost.top': { held: true, unit: 'workload', scope: 'view', read: 'page', what: 'largest spenders a cost chart draws' },
+  'delivery.unreadable': { held: true, unit: 'cluster', scope: 'view', read: 'page', what: 'clusters Delivery could not read' },
+  'diff.changes': { held: true, unit: 'change', scope: 'view', read: 'page', what: 'changes a range diff lists' },
+  'diff.rangeChanges': { held: true, unit: 'range change', scope: 'view', read: 'page', what: 'dependency ranges a diff changes' },
+  'diff.removedOperations': { held: true, unit: 'removed operation', scope: 'view', read: 'page', what: 'operations a diff removes' },
+  'diff.sections': { held: true, unit: 'section', scope: 'view', read: 'page', what: 'diff sections past the known ones' },
+  'drill.stages': { held: true, unit: 'Stage', scope: 'view', read: 'page', what: 'Stages a drill reads for one service' },
+  'entity.candidates': { held: true, unit: 'entity', many: 'entities', scope: 'view', read: 'page', what: 'entities a search names' },
+  'environment.placement': { held: true, unit: 'cluster', scope: 'view', read: 'page', what: 'clusters an environment draft places on' },
+  'environment.targetsFound': { held: true, unit: 'target', scope: 'view', read: 'page', what: 'targets an environment grid lists under its search' },
+  'external.attention': { held: true, unit: 'item', scope: 'view', read: 'page', what: 'attention items of one outside system on this page' },
+  'externals.rows': { held: true, unit: 'row', scope: 'view', read: 'page', what: 'outside systems the External systems fold lists' },
+  'externals.unclaimed': { held: true, unit: 'outside system', scope: 'view', read: 'page', what: 'outside systems no consumer claims, on this page' },
+  'form.advanced': { held: true, unit: 'setting', scope: 'view', read: 'page', what: 'settings a form folds under Advanced' },
+  'form.folded': { held: true, unit: 'setting', scope: 'view', read: 'page', what: 'settings a form folds under More settings' },
+  'form.items': { held: true, unit: 'item', scope: 'view', read: 'page', what: 'items a list field holds in the form' },
+  'gate.after': { held: true, unit: 'check', scope: 'view', read: 'page', what: 'checks a gate draft runs after release' },
+  'gate.holds': { held: true, unit: 'service', scope: 'view', read: 'page', what: 'services a gate draft would hold' },
+  'gate.steps': { held: true, unit: 'step', scope: 'view', read: 'page', what: 'steps a gate draft turns off' },
+  'gate.uses': { held: true, unit: 'environment', scope: 'view', read: 'page', what: 'environments a gate draft is used in' },
+  'history.groups': { held: true, unit: 'group', scope: 'view', read: 'page', what: 'groups one history page lists' },
+  'impl.unlistedAccounts': { held: true, unit: 'account', scope: 'view', read: 'page', what: 'accounts an implementation plan does not list' },
+  'inferred.agentDrafts': { held: true, unit: 'draft', scope: 'view', read: 'page', what: 'unsigned declaration drafts an agent planned' },
+  'inferred.parts': { held: true, unit: 'part', scope: 'view', read: 'page', what: 'parts an inferred service drawing shows' },
+  'offering.environments': { held: true, unit: 'environment', scope: 'view', read: 'page', what: 'environments an offering page lists' },
+  'owner.problems': { held: true, unit: 'problem', scope: 'view', read: 'page', what: 'problems a team page lists beyond its to do list' },
+  'owner.problemsRead': { held: true, unit: 'problem', scope: 'view', read: 'page', what: 'problems a team page read' },
+  'owner.serviceGroup': { held: true, unit: 'service', scope: 'view', read: 'page', what: 'services of one group on a team page' },
+  'owner.teamChoices': { held: true, unit: 'team', scope: 'view', read: 'page', what: 'teams an owner form offers past the first' },
+  'owner.unknownDependencies': { held: true, unit: 'dependency', many: 'dependencies', scope: 'view', read: 'page', what: 'dependencies on services with no owner' },
+  'person.teams': { held: true, unit: 'team', scope: 'view', read: 'page', what: 'teams that name a person' },
+  'plan.checks': { held: true, unit: 'check', scope: 'view', read: 'page', what: 'checks a plan could not pass alone' },
+  'plan.deltas': { held: true, unit: 'change', scope: 'view', read: 'page', what: 'changes a plan lists past the first' },
+  'platform.built': { held: true, unit: 'block', scope: 'view', read: 'page', what: 'blocks built, as Build draws them' },
+  'port.lines': { held: true, unit: 'consumer line', scope: 'view', read: 'page', what: 'consumer lines a portability check lists' },
+  'port.live': { held: true, unit: 'live resource', scope: 'view', read: 'page', what: 'live resources a rebind touches' },
+  'port.rebinds': { held: true, unit: 'rebind', scope: 'view', read: 'page', what: 'rebinds a portability check lists' },
+  'preview.runs': { held: true, unit: 'change', scope: 'view', read: 'page', what: 'changes a preview runs' },
+  'producer.uses': { held: true, unit: 'block', scope: 'view', read: 'page', what: 'blocks one producer renders' },
+  'security.expiringSoon': { held: true, unit: 'exception', scope: 'view', read: 'page', what: 'exceptions in force that expire soon' },
+  'service.fixes': { held: true, unit: 'fix', scope: 'view', read: 'page', what: 'fixes a service page offers' },
+  'source.foundClusters': { held: true, unit: 'cluster', scope: 'view', read: 'page', what: 'clusters a source setup found' },
+  'source.instanceHits': { held: true, unit: 'instance', scope: 'view', read: 'page', what: 'instances a Sources search keeps' },
+  'source.limitations': { held: true, unit: 'limitation', scope: 'view', read: 'page', what: 'limitations of one data source' },
+  'stage.extraGates': { held: true, unit: 'extra gate', scope: 'view', read: 'page', what: 'gates services add to a Stage' },
+  'step.ladders': { held: true, unit: 'ladder', scope: 'view', read: 'page', what: 'ladders that share one step' },
+  'team.members': { held: true, unit: 'member', scope: 'view', read: 'page', what: 'members of one team' },
+  'touched.shown': { held: true, unit: 'object', scope: 'view', read: 'page', what: 'objects a Touched search keeps' },
+  'versions.listed': { held: true, unit: 'version', scope: 'view', read: 'page', what: 'versions one list draws (an offering\'s engine)' },
   ...SHELL_FACTS,
   // ── the builder's, Build's and the pending drafts strip's (lane builder, data/builder/facts.ts) ──
   ...BUILDER_FACTS,
@@ -126,7 +239,7 @@ export type ServedKey = { [K in FactKey]: (typeof REGISTRY)[K] extends { served:
 export type HeldKey = { [K in FactKey]: (typeof REGISTRY)[K] extends { held: true } ? K : never }[FactKey];
 // heldFigure: the figure of a list one page holds and draws whole (a held key: the person's draft, a search's matches, a
 // plan just asked for), under its key and unit; no server answers it, and only one component draws it (facts.held.test.ts)
-export const heldFigure = <T>(key: HeldKey, rows: readonly T[]): { key: HeldKey; total: number; unit: string; known: true } => ({ key, total: rows.length, unit: factDef(key).unit, known: true });
+export const heldFigure = <T>(key: HeldKey, rows: readonly T[]): { key: HeldKey; rows: readonly T[]; total: number; unit: string; known: true } => ({ key, rows, total: rows.length, unit: factDef(key).unit, known: true });
 // heldSaid: a held figure in words, by its registered unit
 export const heldSaid = (f: { key: HeldKey; total: number }): string => plural(f.total, factDef(f.key).unit, factDef(f.key).many);
 // figSum: a registered sum from its parts' values: the only way a sum fact is computed (unknown when a part is)
@@ -137,35 +250,9 @@ export function figSum(k: FactKey, v: Partial<Record<FactKey, number | null>>): 
   return xs.some((x) => x == null) ? null : xs.reduce<number>((a, x) => a + (x as number), 0);
 }
 
-// ── the counting primitives: data/ only (facts.arch.test.ts 'helper' fails a view calling them). A view reads a named
-// selector built on them, so a figure and the rows it heads are one answer. ──
-type Rows<T> = readonly T[] | null | undefined;
-export const countOf = <T>(rows: Rows<T>) => rows?.length ?? 0;
-export const countWhere = <T>(rows: Rows<T>, p: (x: T) => unknown) => (rows ?? []).filter(p).length;
-export const sumOf = <T>(rows: Rows<T>, f: (x: T) => number | null | undefined) => (rows ?? []).reduce((a, x) => a + (f(x) ?? 0), 0);
-// listSaid: the count heading a list, in words ("3 revisions"); moreSaid: the rows past the first max, '' when none
-export const listSaid = <T>(rows: Rows<T>, one: string, many?: string) => plural(countOf(rows), one, many);
-export const moreSaid = <T>(rows: Rows<T>, max: number, one: string, many?: string) => (countOf(rows) > max ? plural(countOf(rows) - max, one, many) : '');
-
 // ── the builder's and Build's figures (round 7, R7-02) ──
+type Rows<T> = readonly T[] | null | undefined;
 export type Counted<T> = { rows: readonly T[]; total: number; unit: string; scope: string };
-export function counted<T>(rows: readonly T[] | null | undefined, unit: string, scope = '', total?: number): Counted<T> {
-  const r = rows ?? [];
-  return { rows: r, total: Math.max(total ?? 0, r.length), unit, scope };
-}
-// fleetServices: the services the fleet holds, each name once; the server's total only when the read stopped before the end
-export const fleetServices = (sn: ServiceNames | null): Counted<string> | null => (sn ? counted(sn.names, 'service', 'fleet', sn.more ? sn.total : 0) : null);
-// matching: the rows a filter keeps out of all, so a "3 of 11,061" figure follows the filter
-export const matching = <T>(all: Counted<T>, keep: (x: T) => boolean): Counted<T> => counted(all.rows.filter(keep), all.unit, all.scope);
-// mapFigures: the platform map's environments, ladders and the gates its blocks declare (facts ladders,
-// platform.environments, platform.gates: Show all, Build and the ladder list read these)
-export function mapFigures(m: PlatformMap) {
-  if (!m) return null;
-  const gates = m.ladders.flatMap((l) => Object.values(l.gates).flat().filter((g) => g.block));
-  return { envs: counted(m.rungs, 'environment', 'platform map'), ladders: counted(m.ladders, 'ladder', 'platform map'), gates: counted(gates, 'gate', 'platform map') };
-}
-// notOffered: the offerings Pacto found running that nobody offers yet (Build's catalog door)
-export const notOffered = (cat: Catalog | null) => (cat ? counted(cat.offerings.filter((o) => o.prov === 'inferred'), 'offering', 'found running') : null);
 // varFigures: the environment variables a connection gives the app: what Pacto delivers and what the person adds
 export const varFigures = (gets: readonly unknown[], added: readonly unknown[]) => ({ total: gets.length + added.length, delivered: gets.length, added: added.length });
 // servicesOn: the services the ladders a change touches hold ("It applies to N services")
@@ -230,28 +317,28 @@ export function drillFig(items: readonly Sev[], checks: readonly Sev[], runtime:
 type Inst = { st: string; read?: string | null };
 // srcAgg: a kind's instances in one line, its worst state and its newest read
 export function srcAgg(k: { pc?: boolean; I: readonly Inst[] }) {
-  const c = (s: string) => countWhere(k.I, (x) => x.st === s);
+  const c = (s: string) => k.I.filter((x) => x.st === s).length;
   const words: [number, string][] = k.pc ? [[c('ok') + c('partial') + c('unknown'), 'installed'], [c('none'), 'missing']] : [[c('ok'), 'connected'], [c('partial'), 'partial'], [c('unknown'), 'Unknown'], [c('none') + c('found'), 'not connected']];
   const worst = c('partial') || (k.pc && c('none')) ? 'warn' : c('unknown') ? 'unknown' : c('ok') ? 'ok' : 'unknown';
   const reads = k.I.map((x) => x.read).filter((x): x is string => !!x).sort();
   return { n: k.I.length, text: words.filter(([v]) => v).map(([v, w]) => `${v} ${w}`).join(' · '), worst, read: reads.at(-1) };
 }
-export const srcTitle = (k: { t: string; pc?: boolean; I: readonly Inst[] }) => (k.pc ? `${k.t} · on ${countWhere(k.I, (x) => x.st !== 'none')} of ${plural(k.I.length, 'cluster')}` : k.I.length > 1 ? `${k.t} · ${k.I.length}` : k.t);
+export const srcTitle = (k: { t: string; pc?: boolean; I: readonly Inst[] }) => (k.pc ? `${k.t} · on ${k.I.filter((x) => x.st !== 'none').length} of ${plural(k.I.length, 'cluster')}` : k.I.length > 1 ? `${k.t} · ${k.I.length}` : k.t);
 // registriesRead: the registries the Audit log read, of all it reads
-export const registriesRead = <T extends { state: string }>(regs: Rows<T>) => countWhere(regs, (r) => r.state === 'read');
+export const registriesRead = <T extends { state: string }>(regs: Rows<T>) => (regs ?? []).filter((r) => r.state === 'read').length;
 // byKey: how many rows hold each value of key (a lens's tabs)
-export const byKey = <T, K extends string>(rows: Rows<T>, keys: readonly K[], of: (x: T) => string): Record<K, number> => Object.fromEntries(keys.map((k) => [k, countWhere(rows, (x) => of(x) === k)])) as Record<K, number>;
+export const byKey = <T, K extends string>(rows: Rows<T>, keys: readonly K[], of: (x: T) => string): Record<K, number> => Object.fromEntries(keys.map((k) => [k, (rows ?? []).filter((x) => of(x) === k).length])) as Record<K, number>;
 // chainProblems: the events of an artifact chain drawn as a problem
-export const chainProblems = <T>(rows: Rows<T>, isProblem: (x: T) => boolean) => countWhere(rows, isProblem);
+export const chainProblems = <T>(rows: Rows<T>, isProblem: (x: T) => boolean) => (rows ?? []).filter(isProblem).length;
 // newestSaid: an Audit section's ", newest K" when it shows K of its n events (fact audit.events), '' when it shows them all
-export const newestSaid = (n: number, shown: Rows<unknown>) => (countOf(shown) && n > countOf(shown) ? `, newest ${countOf(shown)}` : '');
+export const newestSaid = (n: number, shown: Rows<unknown>) => (shown?.length && n > shown.length ? `, newest ${shown.length}` : '');
 // verdictSums: the changes per newest gate verdict over a metric's buckets (clear, unverified, blocked) and their total, one
 // sum for the chart's legend and its answer
-export const verdictSums = (wk: Rows<{ c: number; u: number; b: number; t: number }>) => ({ c: sumOf(wk, (x) => x.c), u: sumOf(wk, (x) => x.u), b: sumOf(wk, (x) => x.b), t: sumOf(wk, (x) => x.t) });
+export const verdictSums = (wk: Rows<{ c: number; u: number; b: number; t: number }>) => (wk ?? []).reduce((a, x) => ({ c: a.c + x.c, u: a.u + x.u, b: a.b + x.b, t: a.t + x.t }), { c: 0, u: 0, b: 0, t: 0 });
 // costIn: the amounts of one currency, summed (fact cost.total: the tile, the treemap and the rows read it)
-export const costIn = (xs: Rows<{ currency: string; amount: number }>, cur: string) => sumOf(xs, (x) => (x.currency === cur ? x.amount : 0));
+export const costIn = (xs: Rows<{ currency: string; amount: number }>, cur: string) => (xs ?? []).reduce((a, x) => a + (x.currency === cur ? x.amount : 0), 0);
 // totalOf: a money or figure column's sum over the rows a lens draws, by the one sum rule
-export const totalOf = <T>(rows: Rows<T>, f: (x: T) => number | null | undefined) => sumOf(rows, f);
+export const totalOf = <T>(rows: Rows<T>, f: (x: T) => number | null | undefined) => (rows ?? []).reduce((a, x) => a + (f(x) ?? 0), 0);
 
 // the registered facts (factRegistry.ts): every registry key is a count fact, drawn wherever data-fact or data-fig names it
 import type { Fact } from './factRegistry.ts';

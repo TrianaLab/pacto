@@ -8,6 +8,8 @@
   import Chunk from './kit/Chunk.svelte';
   import { frame, sharedMode } from './data/frame.svelte.ts';
   import { badge, refreshAttention, att } from './data/attention.svelte.ts';
+  import { fact } from './data/facts.registry.ts';
+  import { scope, ownerKey } from './kit/scope.ts';
   import { live } from '../lib/live.svelte.ts';
   import SignIn from './SignIn.svelte';
   import { session, hostSignsIn } from '../lib/session.svelte.ts';
@@ -31,13 +33,16 @@
   let named = false;
   $effect(() => { if (!gated && session.data && !named) { named = true; void import('./data/api/entity.ts').then((m) => m.platformOrder()); } });
   const overview = $derived(res.kind === 'area' && !res.route.seg.length);
+  // the badge: the served To do of the reader's own teams (pkg/facts todo.view), the number Home's rail sums for them;
+  // unknown (null) when a part could not be read, never the count of what answered
+  const ownTodo = $derived(fact('todo.view', scope.teams.length ? { team: scope.teams.map(ownerKey).join(',') } : {}, 0));
   // a problem mark opens the drill over any page; Home draws its own with the fleet's findings
   const drill = $derived(!overview && !!new URLSearchParams(nav.hash.split('?')[1] || '').get('drill'));
 </script>
 
 {#snippet movedNote()}{#if moved}<p class="callout info" role="note" data-moved-from={moved.from}>The address <span class="mono">{moved.from}</span> is an old one, so Pacto opened the page that answers it now. <button type="button" class="linkb" onclick={() => (moved = null)}>Got it</button></p>{/if}{/snippet}
 {#if gated}<SignIn />{:else}
-<Frame version={frame.version} user={frame.user} level={frame.level} attention={frame.unreachable ? null : badge()?.total ?? null} attLabel={badge()?.label ?? ''} attChange={att.change} sources={frame.sources} {overview}>
+<Frame version={frame.version} user={frame.user} level={frame.level} attention={frame.unreachable || !ownTodo?.known ? null : badge()?.viewOnly ? 0 : ownTodo.total} attLabel={badge()?.label ?? ''} attChange={att.change} sources={frame.sources} {overview}>
   {#snippet home()}{#if overview}{@render movedNote()}<RenderView {res} />{/if}{/snippet}
   {#snippet children()}{#if !overview}{@render movedNote()}<RenderView {res} />{#if drill}<Chunk load={DRILL}>{#snippet children(D)}<D.default />{/snippet}</Chunk>{/if}{/if}{/snippet}
 </Frame>

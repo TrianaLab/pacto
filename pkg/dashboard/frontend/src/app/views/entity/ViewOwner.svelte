@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { fact, factSaid, factMore, listSaid, heldFigure, heldSaid } from '../../data/facts.registry.ts';
-  import { rowsFig, restFig, totalFig } from '../../data/shell/facts.ts';
+  import { fact, factSaid, factMore, factN, heldFigure, heldSaid } from '../../data/facts.registry.ts';
   import { figAttrs } from '../../data/figures.ts';
   // viewOwner (#600 M16 phase 11): the team page is its members, one contact line, its to do rail (the attention
   // model with this team as the scope, the number Home shows for it) beside the 2D drawing of what it runs; who relies on
@@ -41,13 +40,18 @@
   const E = $derived(fact('services.error', { team: tk }, 0));
   const W = $derived(fact('services.warning', { team: tk }, 0));
   const S = $derived(fact('team.services', { object: tk }, 0));
+  // the Delivery and Repositories folds: the team's Stages, the changes waiting on them and its repositories, served (pkg/facts)
+  const OS = $derived(fact('owner.stages', { object: tk }, 25));
+  const OW = $derived(fact('todo.decide', { team: tk }, 0));
+  const OR = $derived(fact('todo.repositories', { team: tk }, 100));
+  const stageChips = $derived((OS?.rows ?? []).slice(0, 24).map((r) => { const [svc, env] = r.split(' '); return { svc, env }; }));
   const sev = $derived(E?.known && W?.known ? { err: E.total, warn: W.total } : null);
   // the Problems fold never repeats a problem the to do rail shows
   const rest = $derived.by(() => { const shown = new Set((T?.fix ?? []).flatMap((x) => (x.finding ? [x.finding.pk] : []))); return m.problems.filter((x) => !shown.has(x.pk)); });
   // the fold's count is the problems beyond the to do list, of the team's total the server answered (never a page's length)
   // R4-08 (RC12): the count is the rows the fold lists; what the server did not list is said apart, never added in
   const unlisted = $derived(Math.max(0, m.problemsTotal - m.problems.length));
-  const foldSum = $derived((rest.length < m.problems.length ? `${listSaid(rest, 'problem')} beyond the to do list, worst first` : `${listSaid(rest, 'problem')}, worst first`) + (unlisted ? `; ${unlisted} more past the first ${rowsFig(m.problems)} are not listed` : ''));
+  const foldSum = $derived((rest.length < m.problems.length ? `${heldSaid(heldFigure('owner.problems', rest))} beyond the to do list, worst first` : `${heldSaid(heldFigure('owner.problems', rest))}, worst first`) + (unlisted ? `; ${unlisted} more past the first ${heldFigure('owner.problemsRead', m.problems).total} are not listed` : ''));
   const p = $derived(q());
   const sq = $derived((p.get('tq') || '').toLowerCase()), sf = $derived(p.get('ts') || ''), grp = $derived(p.get('tg') || 'domain');
   const list = $derived(ownerServices(m.services, sq, sf));
@@ -66,7 +70,7 @@
   };
   // one unknown bucket per side (#600 M16 phase 11): every caller or callee with no owner is one 'Owner unknown' node
   type Rl = { owner?: string; label?: string; dependencies?: number };
-  const merged = (L: Rl[]) => { const unk = L.filter((l) => !l.owner), n = totalFig(unk, (l) => l.dependencies); return [...L.filter((l) => l.owner).map(tn), ...(unk.length ? [{ label: 'Owner unknown', sub: 'no owner declared', tone: 'unknown', edge: { label: plural(n, 'call') } }] : [])]; };
+  const merged = (L: Rl[]) => { const unk = L.filter((l) => !l.owner), n = heldFigure('owner.unknownDependencies', unk.flatMap((l) => Array.from({ length: l.dependencies ?? 0 }, () => l.label ?? ''))).total; return [...L.filter((l) => l.owner).map(tn), ...(unk.length ? [{ label: 'Owner unknown', sub: 'no owner declared', tone: 'unknown', edge: { label: plural(n, 'call') } }] : [])]; };
   const spec = $derived({ center: { label: m.name, sub: sev ? `${factSaid(S)} · ✕ ${sev.err} ▲ ${sev.warn}` : factSaid(S), tone: sev?.err ? 'err' : 'accent', ent: 'team:' + m.name }, lt: 'Teams that call it', rt: 'It depends on', left: merged(rel?.callers ?? []).slice(0, 6), right: merged(rel?.callees ?? []).slice(0, 6) });
   // the inbox order: a raise of autonomy first, then a placement to confirm, then every other held change
   const RANKT = (t: string) => (/\/autonomy(-ramp)?$/.test(t) ? 0 : /\/promote$/.test(t) ? 1 : 2);
@@ -84,23 +88,23 @@
 {#if vendorOf}<p class="notice" data-owner-vendor>{m.name} is the vendor of an outside system, not a team here: nobody in your organization is on it and no change goes to it. <a href={detailHref('ext', vendorOf)}>Open the outside system {vendorOf}</a></p>{/if}
 <div class="ownergrid"><TeamCard team={m.name} ans={m.team} /></div>
 <!-- the team's slice (U36): the attention query read with this team as its scope, said as what waits on the team -->
-<TodoRail model={T} of={{ name: m.name, on: `team ${m.name}`, keep: () => true }}>{#snippet drawing()}<Fig cls="fig-fleet" question="What does {m.name} run?" answer="Its services and how they call each other; select one to open it."><FleetMap scope={{ scope: 'teams', teams: tk }} queue={false} /></Fig>{/snippet}</TodoRail>
+<TodoRail model={T} of={{ name: m.name, on: `team ${m.name}`, scope: { team: tk }, keep: () => true }}>{#snippet drawing()}<Fig cls="fig-fleet" question="What does {m.name} run?" answer="Its services and how they call each other; select one to open it."><FleetMap scope={{ scope: 'teams', teams: tk }} queue={false} /></Fig>{/snippet}</TodoRail>
 <!-- R6-40: what the team owns is the page's answer, never hidden under More details -->
 <section class="sec"><h2>Every service it owns</h2>
   <!-- the search and filters show only when the list is longer than one page (flow audit C8: no "Find among 1") -->
   {#if (S?.total ?? 0) > per}  <div class="bar"><input class="tsearch" type="search" placeholder="Find among {factSaid(S)}" value={p.get('tq') || ''} data-f="tq" aria-label="Find a service of {m.name}" onchange={(e) => (location.hash = withQ(pathOf(), { tq: e.currentTarget.value, wpage: '' }))}>
     <span class="seg" role="group" aria-label="Show">{#each [['', 'All'], ['problems', 'Problems'], ['inferred', 'Inferred']] as [v2, l] (v2)}<a class="segb" href={withQ(pathOf(), { ts: v2, wpage: '' })} aria-current={sf === v2 ? 'true' : undefined}>{l}</a>{/each}</span>
     <span class="seg" role="group" aria-label="Group by">{#each [['domain', 'By domain'], ['state', 'By state']] as [v2, l] (v2)}<a class="segb" href={withQ(pathOf(), { tg: v2, wpage: '' })} aria-current={grp === v2 ? 'true' : undefined}>{l}</a>{/each}</span></div>{/if}
-  {#each groups as [k, a] (k)}<div class="sgroup"><h3>{k} <span class="more">{rowsFig(a)}{pages > 1 ? ' on this page' : ''}</span></h3><div class="scards">{#each a as v (v.name)}<SvcCard {v} />{/each}</div></div>{:else}<Empty title="No service matches" why="the search or the Show filter leaves none of its services." act={{ label: 'Clear the search and the filter', href: withQ(pathOf(), { tq: '', ts: '', wpage: '' }) }} />{/each}
+  {#each groups as [k, a] (k)}<div class="sgroup"><h3>{k} <span class="more">{heldFigure('owner.serviceGroup', a).total}{pages > 1 ? ' on this page' : ''}</span></h3><div class="scards">{#each a as v (v.name)}<SvcCard {v} />{/each}</div></div>{:else}<Empty title="No service matches" why="the search or the Show filter leaves none of its services." act={{ label: 'Clear the search and the filter', href: withQ(pathOf(), { tq: '', ts: '', wpage: '' }) }} />{/each}
   <Pager k="wpage" n={list.length} {per} p={page} label="services" unit="" />
   {#if factMore(S, m.services.length)}<p class="more" data-fact="team.services">{factMore(S, m.services.length)} more services are not on this page of the answer.</p>{/if}</section>
 <details class="fold" id="o-more" use:keptFold={{ key: 'o-more', open: p.get('more') === '1' }}><summary><b>More details</b><span class="more">who relies on it, repositories, offerings, Stages and its Audit log</span></summary><div class="fold-b">
 <Fig question="Who relies on {m.name}, and whom does it rely on?" answer="Arrows carry the number of dependencies between teams. Select a team to open it."><Focus {spec} /></Fig>
 <div class="folds">
   <Fold title="Problems" summary={foldSum} open><ProbRows list={rest} opts={{ label: 'Problems of ' + m.name, max: 7, empty: rest.length < m.problems.length ? 'The to do list shows every other problem.' : 'Every service this team owns is free of problems.' }} /></Fold>
-  {#if m.repos}<Fold title="Repositories" summary={listSaid(m.repos, 'repository', 'repositories')}><div class="chips">{#each m.repos as k (k)}<a class="chipl" href="#/repositories/{k}">{k}</a>{/each}</div></Fold>{:else}<Fold title="Repositories" summary="unknown"><p class="more">Pacto could not read the repositories that publish this team's contracts, so they are unknown.</p></Fold>{/if}
+  {#if !OR || OR.known}<Fold title="Repositories" summary={factSaid(OR, 'repositories')}><div class="chips">{#each OR?.rows ?? [] as k (k)}<a class="chipl" href="#/repositories/{k}">{k}</a>{/each}</div></Fold>{:else}<Fold title="Repositories" summary="unknown"><p class="more">Pacto could not read the repositories that publish this team's contracts, so they are unknown.</p></Fold>{/if}
   <Fold title="Offerings it uses" summary={(rel?.offerings ?? []).map((o) => `${o.offering} ${o.services}`).join(' · ') || 'none'}><div class="chips">{#each rel?.offerings ?? [] as o (o.offering)}<a class="chipl" href={detailHref('off', o.offering ?? '')} data-ent="off:{o.offering}" {...figAttrs('offering.services', `${m.name}/${o.offering}`)}>{o.offering} · {plural(o.services ?? 0, 'service')}</a>{/each}</div></Fold>
-  <Fold title="Delivery" summary="{m.stages ? heldSaid(heldFigure('owner.stages', m.stages)) : 'Stages unknown'} · {rowsFig(pending)} waiting"><div class="chips">{#each pending as x, i (i)}<a class="chipl" href={decHref(x)} title="Stage {x.stage} in namespace {x.namespace}"><span class="g g-err">✕</span>{x.name} · {x.stage}</a>{/each}{#each (m.stages ?? []).slice(0, 24) as x (x.svc + '/' + x.env)}<a class="chipl" href="#/stages/{encodeURIComponent(x.svc)}/{encodeURIComponent(x.env)}">{x.svc} · {x.env}</a>{/each}{#if (m.stages?.length ?? 0) > 24}<a class="chipl" href="#/delivery" {...figAttrs('owner.stages', m.name)}>{restFig(m.stages, 24)} more Stages</a>{/if}{#if !pending.length && !m.stages?.length}<span class="more">{m.stages ? 'No Stage you may read delivers a service of this team.' : 'Pacto could not read the Stages, so what this team delivers is unknown.'}</span>{/if}</div></Fold>
+  <Fold title="Delivery" summary="{factSaid(OS)} · {factN(OW)} waiting"><div class="chips">{#each pending as x, i (i)}<a class="chipl" href={decHref(x)} title="Stage {x.stage} in namespace {x.namespace}"><span class="g g-err">✕</span>{x.name} · {x.stage}</a>{/each}{#each stageChips as x (x.svc + '/' + x.env)}<a class="chipl" href="#/stages/{encodeURIComponent(x.svc)}/{encodeURIComponent(x.env)}">{x.svc} · {x.env}</a>{/each}{#if factMore(OS, 24)}<a class="chipl" href="#/delivery" {...figAttrs('owner.stages', m.name)}>{factMore(OS, 24)} more Stages</a>{/if}{#if OS && !pending.length && !OS.total}<span class="more">{OS.known ? 'No Stage you may read delivers a service of this team.' : 'Pacto could not read the Stages, so what this team delivers is unknown.'}</span>{/if}</div></Fold>
 </div>
 <Tv n={m.services.length}><Table cols={[{ l: 'Service', w: '40%', v: (v) => v.name }, { l: 'State', w: '30%', v: (v) => STL[v.state] ?? 'Unknown' }, { l: 'Domain', w: '30%', v: (v) => v.domain }]} rows={m.services} label="Services of {m.name}" page={+(p.get('page') || 1)} /></Tv>
 <Metrics services={m.services.map((x) => x.name)} label={m.name} /><AuditSection {...m.aud} ref="team/{m.name}" />

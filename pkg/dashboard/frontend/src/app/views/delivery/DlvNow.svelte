@@ -1,5 +1,6 @@
 <script lang="ts">
   import { figAttrs } from '../../data/figures.ts';
+  import { fact, heldFigure } from '../../data/facts.registry.ts';
   import Sw from '../../kit/Sw.svelte';
   import { markSays } from '../../kit/marks.ts';
   import Fold from '../../kit/Fold.svelte';
@@ -24,7 +25,7 @@
   import { showParam } from '../../kit/scope.ts';
   import { openDialog } from '../../ui.svelte.ts';
   import { attention, partOf, type AttItem } from '../../data/attention.svelte.ts';
-  import { takeFocus, pactoLine, DLV_PART, type DlvModel, type Gate, type Rung, type Tok, tempFigs, rungFigs, rowsFig } from '../../data/delivery.ts';
+  import { takeFocus, pactoLine, DLV_PART, type DlvModel, type Gate, type Rung, type Tok, tempFigs, rungFigs } from '../../data/delivery.ts';
   import type { Route } from '../../router.ts';
   import { nowCounts, countSaid, laddersSaid, decidable, pactoStageSaid } from '../../data/ax/delivery.ts';
   // total: how many ladders the published platform map has (the page reads it with the model), null when unread
@@ -46,7 +47,9 @@
   const envOf = (t: Tok) => M.rungs[t.k]?.name ?? '';
   const ask = $derived(promptOf({ kind: 'Delivery', name: 'To decide', goal: 'Explain each promotion waiting for a person and what approving it does', ev: decide.map((d) => `${d.title}: ${d.why}`), codes: [], cmd: 'pacto delivery inbox', mcp: 'pacto_delivery_inbox, pacto_delivery_explain', steps: ['Read each waiting promotion with pacto_delivery_explain.', 'Say who it breaks, if anyone, and who is asked.', 'Stop there: a person approves or rejects.'] }));
   const scoped = $derived.by(() => { void route; return showParam() !== 'all'; });
-  const LS = $derived(laddersSaid(rowsFig(M.ladders), total, scoped));
+  // the ladders the published platform map holds: the served fact (pkg/facts ladders), as Build reads it
+  const FL = $derived(fact('ladders', {}, 0));
+  const LS = $derived(laddersSaid(M.ladders.length, FL?.known ? FL.total : total, scoped));
   const X = $derived<MapX>({ rungs: M.rungs, ladders: M.ladders, toks: M.toks, flat: M.flat, passed });
   const ladder = $derived(route.query.get('ladder') || '');
   const now = $derived(!route.seg[1]);
@@ -103,7 +106,7 @@
 {#snippet panel()}{#if open?.kind === 'gate'}<GateDialog {X} g={open.g} r={open.r} from={open.from} ro />{:else if open?.kind === 'tok'}<TokDialog {X} t={open.t} needs={M.needs} />{:else if open?.kind === 'env'}<EnvPanel {X} id={open.id} first={open.why ? 'definition' : 'live'} temp={M.temp} {ongate} ro />{/if}{/snippet}
 
 <DlvHead cur="inbox" purpose="What is moving to production, and what needs you." asOf={M.asOf} code={ladderCode(M)} teams={now ? teams : null} />
-{#if M.completeness && M.completeness !== 'complete'}<p class="callout warn" role="note">This answer is {M.completeness}{M.hidden ? `: ${plural(M.hidden, 'cluster')} you cannot read` : ''}{M.unreadable.length ? `; ${rowsFig(M.unreadable)} could not be read` : ''}. A change missing here is unknown, not absent.</p>{/if}
+{#if M.completeness && M.completeness !== 'complete'}<p class="callout warn" role="note">This answer is {M.completeness}{M.hidden ? `: ${plural(M.hidden, 'cluster')} you cannot read` : ''}{M.unreadable.length ? `; ${heldFigure('delivery.unreadable', M.unreadable).total} could not be read` : ''}. A change missing here is unknown, not absent.</p>{/if}
 <TodoRail decide={{ items: decideV, ask, missing: decMiss }}>{#snippet drawing()}<Missing missing={restMiss} what="the ladders and the counts that depend on them" /><section class="card lm-card" aria-labelledby="lm-h"><div class="lm-top"><h2 id="lm-h" class="h4">{M.flat ? 'Environments, no promotion order' : 'Ladders'}{#if !M.flat}{' '}<span class="more">{LS.said}</span>{/if}</h2>{#if LS.narrowed}<a class="lm-src" data-scopeto="fleet" href={withQ(pathOf(), { show: 'all' })}>show the whole fleet</a>{/if}</div><p class="more lm-def">A ladder is the order a change moves through environments. <a href={PATH_HREF}>Edit ladders in Build</a></p><Legend cls="lm-key" aria="Key" items={LM_KEY} key={(x) => x[0]}>{#snippet sample(x)}{#if x[0] === 'checks'}<b class="mt-wait" title="the number of checks on that step">n</b>{:else if x[0] === 'auto'}<svg class="gi" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6l8 6-8 6zM12 6l8 6-8 6z"/></svg>{:else if x[0] === 'got' || x[0] === 'unknown'}<i class="lmd lmd-{x[0]}"></i>{:else}<span class="g g-{x[0]}">{x[1]}</span>{/if}{/snippet}{#snippet label(x)}{x[2]}{/snippet}</Legend><div id="lm-host" role="presentation" onpointerover={lmPreview} onfocusin={lmPreview} onpointerout={leave} onfocusout={leave}>{#if M.flat}<div class="lm flat"><div class="lm-flow" data-n={M.rungs.length}>{#each M.rungs as r, k (r.id)}<LmNode {r} {k} {X} {ongate} {ontok} {onenv} />{/each}</div><LmSide temp={M.temp} proposed={M.proposed} dim={false} {onenv} /></div>{:else}<LmMap {X} {F} {ongate} {ontok} /><LmSide temp={M.temp} proposed={M.proposed} dim={!!ladder} {onenv} />{/if}<p class="lm-pv" id="lm-pv" aria-live="polite">{#if pv}{pv}{:else}{pv0()}{/if}</p></div></section>{/snippet}</TodoRail>
 <div class="dl-c2">{#if waiting.length || M.asked.length}<section class="sec nu-w" aria-labelledby="nw-h" id="dl-waiting"><h2 id="nw-h">Waiting <span class="more" {...figAttrs('delivery.waiting')}>{NC.waiting.total}</span></h2><ul class="nu">{#each M.asked as a (a.key)}<li class="nu-i warn" data-asked={a.key}><a class="nu-t" href={a.href}>{a.title}<span class="nu-why">{a.why}</span></a></li>{/each}{#each waiting as t (t.key)}{@const w = movesOn(t)}<li class="nu-i warn" data-wait={t.key}><a class="nu-t" href={t.href}>{t.svc}{t.ver ? ` ${t.ver}` : ''} at {envOf(t)}<span class="nu-why" data-moves>{w.text}</span></a>{#if w.act}<span class="nu-a"><a class="btn sm" href={w.act[1]}>{w.act[0]}</a></span>{/if}</li>{/each}</ul></section>{/if}
 {#if moving.length}<section class="sec" aria-labelledby="nm-h" id="dl-moving"><h2 id="nm-h">Moving now <span class="more">{countSaid(NC.moving)}</span></h2><ul class="nu">{#each moving as t (t.key + t.id)}<li class="nu-i"><a class="nu-t" href={t.href}>{t.svc}{t.ver ? ` ${t.ver}` : ''} → {envOf(t)}<span class="nu-why">{t.why}</span></a></li>{/each}</ul></section>{/if}</div>

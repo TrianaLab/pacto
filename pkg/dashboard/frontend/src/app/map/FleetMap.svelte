@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { listSaid, fact, factSaid } from '../data/facts.registry.ts';
+  import { fact, factSaid } from '../data/facts.registry.ts';
   import { homeScope } from '../data/shell/home.ts';
   // The fleet view (#600 M15t): Home and the full-screen map draw the whole fleet as the 2D map (the server's layout:
   // bounds and group positions from fleet-map, node pages from fleet-map-nodes, drawn by lib/fleetMap render on a
@@ -97,7 +97,7 @@
   $effect(() => { focus.store = store; const c = p.get('ctx') ?? '', f = p.get('focus') || (c.startsWith('svc:') ? c.slice(4) : ''); if (f) void untrack(() => focusService(f)); });
   $effect(() => { const m = svc; if (m) untrack(() => setFocus(m)); });
   let focusLive = $state('');
-  $effect(() => { const s = focus.S; untrack(() => { tip = null; focusLive = s ? `Focus on ${s.name}: ${plural(callersOf(s).length, 'service calls', 'services call')} it, it calls ${listSaid(s.deps, 'dependency', 'dependencies')}. Escape returns to the whole fleet.` : ''; }); });
+  $effect(() => { const s = focus.S; untrack(() => { tip = null; focusLive = s ? `Focus on ${s.name}: ${factSaid(fact('service.callers', { object: s.name }, 0))} call it, it calls ${factSaid(fact('service.uses', { object: s.name }, 0), 'dependencies')}. Escape returns to the whole fleet.` : ''; }); });
   function leaveFocus() {
     exitFocus(); hiName = '';
     if (q().has('focus')) history.replaceState(null, '', withQ(location.hash, { focus: null }));

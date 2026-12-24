@@ -22,7 +22,7 @@
   import { readBlock, type BlockPlan } from '../../data/builder/reads.ts';
   import { session } from '../../../lib/session.svelte.ts';
   import { blockedWhy, PLATFORM } from '../../data/builder/perm.ts';
-  import { counted, heldFigure, heldSaid } from '../../data/facts.registry.ts';
+  import { heldFigure, heldSaid } from '../../data/facts.registry.ts';
   import { draftHref, draftTitle, readDrafts } from '../../data/builder/drafts.ts';
   import { cached } from '../../data/core.ts';
   import { live } from '../../../lib/live.svelte.ts';
@@ -97,9 +97,9 @@
   // cold test 12 C22 and 13 C24: one line per check the plan could not pass alone, with its field and next step (the
   // server's plan.checks, once each), never one paragraph of every reason; a removed value has its own list below
   const checks = $derived((plan?.checks ?? []).filter((c) => c.code !== 'ParameterNotDeclared'));
-  const nChecks = $derived(counted(checks, 'check', name).total);
+  const nChecks = $derived(heldFigure('plan.checks', checks).total);
   // the accounts Pacto knows from its producers that the list does not hold yet, each one Add away
-  const unlisted = $derived(counted(known.filter((a) => !listed.includes(a.id)), 'account', name));
+  const unlisted = $derived(heldFigure('impl.unlistedAccounts', known.filter((a) => !listed.includes(a.id))));
   // a binding path in words: 'Adapter in prod' for adapters.prod.ref, a value's label with its environment otherwise
   // cold test 15 C13: a check's raw path and a CLI next step stay behind Code; the line says the field in words
   const isCli = (t: string) => /^pacto\s/.test(t.trim());

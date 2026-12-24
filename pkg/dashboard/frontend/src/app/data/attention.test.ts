@@ -8,6 +8,8 @@ import TodoRail from '../kit/TodoRail.svelte';
 import HomeLead from '../views/home/HomeLead.svelte';
 import { att, attention, badge, attentionOf, deliverHref, decisionsOf, draftsOf, markActed, nextOf, partOf, supersede, todoOf, teamLabel, keepKnown, type AttInput } from './attention.svelte.ts';
 import { draftHref } from './api/drafts.ts';
+// the rows the To do lists and counts (the served todo.* facts count the same rows on the server: pkg/facts todoAll)
+const total = (A: { viewOnly?: boolean; known: { decide: boolean; fix: boolean }; items: { newer?: string }[] } | null | undefined): number | null => (!A ? null : A.viewOnly ? 0 : A.known.decide && A.known.fix ? A.items.filter((x) => !x.newer).length : null);
 
 // the store holds what each case scripts; nothing reads the network behind it
 vi.mock('./attention.svelte.ts', async (orig) => ({ ...(await orig<typeof import('./attention.svelte.ts')>()), refreshAttention: vi.fn(async () => {}) }));
@@ -61,10 +63,10 @@ function surfaces(input: AttInput, team: AttInput) {
   flushSync();
   const read = () => ({
     A: attention(),
-    badge: attention()?.total ?? null,
+    badge: total(attention()) ?? null,
     headline: target.querySelector('#home-lead') && attention() ? +(target.querySelector('#home-n')?.textContent ?? 0) : null,
     rows: [...target.querySelectorAll('[data-att]')].map((e) => (e as HTMLElement).dataset.att!),
-    team: attentionOf({ ...team, acted: new Set(att.acted) })?.total ?? null,
+    team: total(attentionOf({ ...team, acted: new Set(att.acted) })) ?? null,
   });
   return { A, read, done: () => { unmount(q); unmount(h); target.remove(); } };
 }
@@ -89,13 +91,13 @@ describe('the one attention count', () => {
             continue;
           }
           const A = s.A!;
-          expect(s.badge, `seed ${seed}`).toBe(A.total);
-          expect(s.headline, `seed ${seed}`).toBe(A.total);
+          expect(s.badge, `seed ${seed}`).toBe(total(A));
+          expect(s.headline, `seed ${seed}`).toBe(total(A));
           // a replaced decision stays listed, marked, and counts nothing (cold test 12 C5, 15 C3)
-          expect(A.decide.filter((x) => !x.newer).length + A.fix.length + A.review.length).toBe(A.total);
-          expect(s.team, `seed ${seed}: the team page`).toBe(A.total);
+          expect(A.decide.filter((x) => !x.newer).length + A.fix.length + A.review.length).toBe(total(A));
+          expect(s.team, `seed ${seed}: the team page`).toBe(total(A));
           // one subject plus one action is one item, in exactly one group
-          expect(new Set(A.items.filter((x) => !x.newer).map((x) => x.key)).size).toBe(A.total);
+          expect(new Set(A.items.filter((x) => !x.newer).map((x) => x.key)).size).toBe(total(A));
           // Decide is promotions only; Can't tell findings are never to do
           expect(A.decide.every((x) => !!x.newer || x.acts.length === 0 || x.acts[0][1] === 'Approve')).toBe(true);
           expect(A.fix.every((x) => !x.finding || x.finding.tri === 'Problem')).toBe(true);
@@ -109,7 +111,7 @@ describe('the one attention count', () => {
           // scripted approve, then publish: the acted item leaves every surface in the same render
           for (const acted of [A.decide.find((x) => x.acts.length && !x.newer), A.review.find((x) => x.key.startsWith('draft:'))]) {
             if (!acted) continue;
-            const before = s.A!.total!;
+            const before = total(s.A)!;
             markActed(acted.key);
             flushSync();
             s = S.read();
@@ -143,10 +145,10 @@ describe('the one attention count', () => {
   it('keeps the badge on the reader\'s own scope while the page shows everything', async () => {
     const own = await inputOf(world(7), PERSONAS[0], ['payments']), all = await inputOf(world(7), PERSONAS[0], null);
     att.input = all; att.own = own;
-    expect(badge()!.total).toBe(attentionOf(own)!.total);
-    expect(attention()!.total).toBe(attentionOf(all)!.total);
+    expect(total(badge())).toBe(total(attentionOf(own)));
+    expect(total(attention())).toBe(total(attentionOf(all)));
     att.own = null;
-    expect(badge()!.total).toBe(attention()!.total);
+    expect(total(badge())).toBe(total(attention()));
   });
   // W11 RC32: while the own read is on its way, the badge says nothing rather than another scope's count
   it('never shows the page\'s count on the badge while the page shows another scope', async () => {
@@ -154,7 +156,7 @@ describe('the one attention count', () => {
     att.input = all; att.sk = 'fleet:'; att.own = null; att.osk = 'teams:team:payments';
     expect(badge()).toBeNull();
     att.sk = 'teams:team:payments';
-    expect(badge()!.total).toBe(attention()!.total);
+    expect(total(badge())).toBe(total(attention()));
     att.osk = undefined;
   });
   it('says why a change waits in words: a gate by its name, never its id, and no second Approve', () => {
@@ -169,7 +171,7 @@ describe('the one attention count', () => {
     const A = attentionOf({ agent: false, label: 'the payments team', findings: [], waits: [], decisions: [d('2.2.0', 'a'), d('2.2.1', 'b')], drafts: [], ciGap: null })!;
     // cold test 15 C3: the older one stays listed, marked replaced by the newer, with no Approve, and counts nothing
     expect(A.decide.map((x) => [x.key, x.newer ?? ''])).toEqual([['prod/b', ''], ['prod/a', '2.2.1']]);
-    expect(A.total).toBe(1);
+    expect(total(A)).toBe(1);
   });
 
   it('r4 C1: To decide lists the person\'s own newest change first and marks a decision a newer version replaced', () => {
@@ -205,7 +207,7 @@ describe('the one attention count', () => {
     const old = A.decide.find((x) => x.ver === '1.8.0')!;
     expect(old.acts).toEqual([['hold:prod/1.8.0', 'Reject']]);
     expect(A.decide.find((x) => x.ver === '1.9.0')!.acts.map(([id]) => id)).toEqual(['approve:test/1.9.0', 'hold:test/1.9.0']);
-    expect(A.total).toBe(1);
+    expect(total(A)).toBe(1);
   });
 
   it('r4 C1: the version a link names opens the decision for that version, else its Stage page', () => {
@@ -238,11 +240,11 @@ describe('the one attention count', () => {
     const n = nextOf(A, 'pay')!;
     expect(n.act).toBe('Approving 1.9.0 into test…');
     expect(n.act + n.text).not.toContain('1.8.0');
-    expect(A.total, 'the pending approval counts once: not at all, it is done').toBe(0);
+    expect(total(A), 'the pending approval counts once: not at all, it is done').toBe(0);
     // the approval signed: its decision left the list before 1.9.0's prod decision appears; the Stage candidate still names 1.9.0
     const B = attentionOf({ ...base, decisions: [dec('1.8.0', 'prod')], newest: { pay: '1.9.0' } })!;
     expect(nextOf(B, 'pay')?.act ?? '').not.toContain('1.8.0');
-    expect(B.total, 'R18-31: signing moves no count: the replaced 1.8.0 never counts again').toBe(0);
+    expect(total(B), 'R18-31: signing moves no count: the replaced 1.8.0 never counts again').toBe(0);
     const C = attentionOf({ ...base, decisions: [dec('1.8.0', 'prod'), dec('1.9.0', 'prod')], newest: { pay: '1.9.0' } })!;
     expect(nextOf(C, 'pay')!.act).toBe('Approve 1.9.0 into prod');
   });
@@ -250,14 +252,14 @@ describe('the one attention count', () => {
   it('V09: a scope that holds no service lists and counts nothing, never another scope\'s to-dos', () => {
     const dec = { key: 'p/a', svc: 'pay', ver: '1.9.0', env: 'prod', type: PROMOTE, title: 'Approve pay 1.9.0 to prod', why: '', href: '#/d', acts: [['approve:p/a', 'Approve']] as [string, string][] };
     const A = attentionOf({ agent: false, label: 'the nosuchteam team', findings: [], waits: [], decisions: [dec], drafts: [], ciGap: null, empty: true })!;
-    expect([A.total, A.items.length, A.empty]).toEqual([0, 0, true]);
+    expect([total(A), A.items.length, A.empty]).toEqual([0, 0, true]);
   });
 
   it('V03: a view-only person is counted nothing and never told a decision waits for them', () => {
     const dec = { key: 'p/a', svc: 'pay', ver: '1.9.0', env: 'prod', type: PROMOTE, title: 't', why: '', href: '#/d', acts: [['approve:p/a', 'Approve']] as [string, string][] };
     const f = { code: 'X', category: 'readiness', severity: 'error', service: 'pay', summary: 'low', entity: { key: 'service:pay', kind: 'service', label: 'pay', owner: 'payments' } };
     const A = attentionOf({ agent: false, viewOnly: true, label: 'x', findings: [f as never], waits: [], decisions: [dec], drafts: [], ciGap: null })!;
-    expect(A.total).toBe(0);
+    expect(total(A)).toBe(0);
     expect(A.decide).toEqual([]);
     expect(A.viewOnly).toBe(true);
   });
@@ -278,7 +280,7 @@ describe('the one attention count', () => {
     const wait = { svc: 'chargebacks-service', ver: '1.3.0', env: 'prod', dim: 'readiness', why: 'Readiness 50, minimum 80: Problem', href: '' };
     const base = { agent: false, label: 'the payments team', findings: [readiness], waits: [wait], decisions: [], drafts: [], ciGap: null };
     const A = attentionOf(base)!;
-    expect(A.total).toBe(1);
+    expect(total(A)).toBe(1);
     expect(A.fix[0].keeps).toBe('Keeps chargebacks-service 1.3.0 waiting at prod');
     expect(A.fix[0].finding!.owner).toBe('payments');
     const B = attentionOf({ ...base, findings: [], decisions: [{ key: 'prod/x', svc: 'chargebacks-service', ver: '1.3.0', env: 'prod', type: PROMOTE, title: '', why: '', href: '', acts: [] }] })!;
@@ -305,10 +307,10 @@ describe('a read that fails keeps the last answer', () => {
     const prev: AttInput = { agent: false, label: 't', findings: [f], waits: [], decisions: [], drafts: [], ciGap: { n: 2, names: ['x', 'y'] }, known: { decide: true, fix: true } };
     const next: AttInput = { ...prev, findings: [], ciGap: null, known: { decide: true, fix: false } };
     const k = keepKnown(prev, next);
-    expect(attentionOf(k)!.total).toBe(attentionOf(prev)!.total);
+    expect(total(attentionOf(k))).toBe(total(attentionOf(prev)));
     expect(k.known).toEqual({ decide: true, fix: true });
     const real: AttInput = { ...prev, findings: [], known: { decide: true, fix: true } };
-    expect(attentionOf(keepKnown(prev, real))!.total, 'an answered read moves the count').toBe(attentionOf(prev)!.total! - 1);
+    expect(total(attentionOf(keepKnown(prev, real))), 'an answered read moves the count').toBe(total(attentionOf(prev))! - 1);
   });
 });
 

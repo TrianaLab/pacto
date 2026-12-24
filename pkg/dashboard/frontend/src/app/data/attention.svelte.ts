@@ -10,6 +10,7 @@
 import { actorWord } from '../../lib/format.ts';
 import { api, type ProductAttentionList, type DeliveryInbox, type DeliveryInflight, type BlockDraftList } from '../../lib/api.ts';
 import { cached, soft } from './core.ts';
+import { refreshFacts } from './fact.svelte.ts';
 import type { FigId } from './figures.ts';
 import { builderHref } from '../kit/doors.ts';
 import { hrefFor } from '../router.ts';
@@ -58,7 +59,7 @@ export type AttItem = {
 // and the next step reads them as on their way
 // empty: the scope holds no service (a team nobody is called, or one with nothing yet, V09): every surface draws the shared
 // empty state with Show your team, never another scope's to-dos
-export type Attention = { label: string; items: AttItem[]; decide: AttItem[]; fix: AttItem[]; review: AttItem[]; total: number | null; known: { decide: boolean; fix: boolean }; pending?: AttItem[]; empty?: boolean; viewOnly?: boolean };
+export type Attention = { label: string; items: AttItem[]; decide: AttItem[]; fix: AttItem[]; review: AttItem[]; known: { decide: boolean; fix: boolean }; pending?: AttItem[]; empty?: boolean; viewOnly?: boolean };
 
 // A change waiting at a Stage: the service, version and environment, and the op that asks.
 export type Move = Pick<Held, 'namespace' | 'name' | 'service' | 'stage' | 'to' | 'from' | 'toVersion' | 'fromVersion'>;
@@ -113,7 +114,7 @@ export const cmpVer = (a: string, b: string) => { const x = vparts(a), y = vpart
 // version carries its changes, so nobody approves the older one first
 // the one count rule of the to-do list (cold test 17 C16, U13 U36): a replaced decision is listed and marked but never counted,
 // so the badge, Home's lead, To decide's count and the Decide + Fix + Review sum always add up
-export const counted = (x: { newer?: string }) => !x.newer;
+export const notReplaced = (x: { newer?: string }) => !x.newer;
 export const replacedSaid = (newer: string) => `Replaced by ${newer}, which ships its changes too: no separate approval needed`;
 // supersede keeps the newest waiting change per service and environment: a newer version replaces an older one
 export function supersede<T extends { svc: string; env: string; ver: string }>(list: T[]): T[] {
@@ -138,7 +139,7 @@ export function actionOf(it: AttRaw): string {
 // attentionOf is the attention query over what the data layer read. Agents get no count: null.
 export function attentionOf(i: AttInput): Attention | null {
   if (i.agent) return null;
-  if (i.empty) return { label: i.label, items: [], decide: [], fix: [], review: [], total: 0, known: i.known ?? { decide: true, fix: true }, pending: [], empty: true };
+  if (i.empty) return { label: i.label, items: [], decide: [], fix: [], review: [], known: i.known ?? { decide: true, fix: true }, pending: [], empty: true };
   const acted = i.acted ?? new Set<string>();
   const out = new Map<string, AttItem>();
   const sending = i.sending ?? {};
@@ -202,7 +203,7 @@ export function attentionOf(i: AttInput): Attention | null {
   // stay listed as what their owners fix
   // R4-09 (RC60): a part Pacto could not read leaves the total unknown, never the sum of what answered
   const known = i.known ?? { decide: true, fix: true };
-  return { label: i.label, items: [...decide, ...fix, ...review], decide, fix, review, total: i.viewOnly ? 0 : known.decide && known.fix ? items.filter(counted).length : null, known, pending, ...(i.viewOnly ? { viewOnly: true } : {}) };
+  return { label: i.label, items: [...decide, ...fix, ...review], decide, fix, review, known, pending, ...(i.viewOnly ? { viewOnly: true } : {}) };
 }
 
 // The one sentence the to-do sum reads (W12 RC12): parts and total from the figure registry's one to-do selector
@@ -375,8 +376,8 @@ export function countChange(was: readonly AttItem[], now: readonly AttItem[]): s
   return [add.length ? `${add.length} added: ${said(add)}` : '', gone.length ? `${gone.length} done or gone: ${said(gone)}` : ''].filter(Boolean).join('. ');
 }
 const itemsOf = (i: AttInput | null) => (i ? attentionOf({ ...i, acted: new Set(att.acted), sending: att.sending })?.items ?? [] : []);
-export function markActed(key: string) { if (!att.acted.includes(key)) { const was = itemsOf(att.input); att.acted = [...att.acted, key]; att.change = countChange(was, itemsOf(att.input)) || att.change; } }
-export function unmarkActed(key: string) { att.acted = att.acted.filter((k) => k !== key); }
+export function markActed(key: string) { refreshFacts('todo.'); if (!att.acted.includes(key)) { const was = itemsOf(att.input); att.acted = [...att.acted, key]; att.change = countChange(was, itemsOf(att.input)) || att.change; } }
+export function unmarkActed(key: string) { att.acted = att.acted.filter((k) => k !== key); refreshFacts('todo.'); }
 // a decision in its Undo window (markSending) and once it answers, written, refused or undone (unmarkSending)
 export function markSending(key: string, verb: string) { att.sending = { ...att.sending, [key]: verb }; }
 export function unmarkSending(key: string) { if (key in att.sending) { const { [key]: _, ...rest } = att.sending; att.sending = rest; } }

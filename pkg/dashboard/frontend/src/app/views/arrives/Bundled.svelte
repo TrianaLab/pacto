@@ -17,17 +17,19 @@
   import { detailHref, plural } from '../../kit/kit.ts';
   import { forget } from '../../data/core.ts';
   import { planBlock, type BlockPlan } from '../../data/builder/reads.ts';
-  import { readBundles, type Bundle } from '../../data/builder/reads.ts';
   import { catalog, type Off } from '../../data/builder/reads.ts';
-  import { heldFigure, heldSaid } from '../../data/facts.registry.ts';
+  import { fact, factSaid } from '../../data/facts.registry.ts';
   import { publishedSaid } from '../../kit/vocab.ts';
 
   let { name, gpKey }: { name: string; gpKey: string } = $props();
   // R10-22: the create flow's next step (Choose what it bundles) lands here: ?focus=bundled brings the section into view
   const focusAsked = (el: HTMLElement) => { if (new URLSearchParams(location.hash.split('?')[1] ?? '').get('focus') === 'bundled') requestAnimationFrame(() => { el.scrollIntoView?.({ block: 'start' }); el.focus(); }); };
-  let B = $state<Bundle[] | null | undefined>(undefined);
+  // what it bundles: the served fact (pkg/facts golden.bundled, "<offering> via <dependency>"), the heading and the chips alike
+  type Bundle = { offering: string; dep: string };
+  const BF = $derived(fact('golden.bundled', { object: name }, 100));
+  const B = $derived<Bundle[] | null | undefined>(!BF ? undefined : !BF.known ? null : (BF.rows ?? []).map((r) => { const [offering, dep] = r.split(' via '); return { offering, dep }; }));
   let offs = $state<Off[] | null>(null);
-  $effect(() => { const k = gpKey; void readBundles(k).then((b) => (B = b)); void catalog().then((c) => (offs = c.offerings.filter((o) => o.requestable && o.snippet?.ref)), () => (offs = null)); });
+  $effect(() => { void gpKey; void catalog().then((c) => (offs = c.offerings.filter((o) => o.requestable && o.snippet?.ref)), () => (offs = null)); });
   // the offerings it may bundle: requestable ones it does not bundle yet
   const left = $derived((offs ?? []).filter((o) => !(B ?? []).some((b) => b.offering === o.n)));
   let pick = $state('');
@@ -56,7 +58,7 @@
     steps: ['Plan the next version with pacto_block_plan and the dependencies.<name> edit path.', 'Show who the change reaches: services created from it later request what it bundles.', 'Stop before publishing: a person publishes the plan by its intent digest.'] }));
 </script>
 
-<section class="sec" id="gp-bundled" aria-labelledby="gpb-h"><h2 class="h4" id="gpb-h" tabindex="-1" {@attach focusAsked}>Bundled offerings <span class="more" {...figAttrs('golden.bundled', name)}>{B ? heldSaid(heldFigure('golden.bundled', B)) : B === null ? 'unknown' : ''}</span></h2>
+<section class="sec" id="gp-bundled" aria-labelledby="gpb-h"><h2 class="h4" id="gpb-h" tabindex="-1" {@attach focusAsked}>Bundled offerings <span class="more" {...figAttrs('golden.bundled', name)}>{factSaid(BF)}</span></h2>
   <p class="more">Every service created from {name} requests these. A change is the golden path's next version; services created before keep what they have.</p>
   {#if B === undefined}<p class="more" role="status" aria-busy="true">Pacto is reading what it bundles…</p>
   {:else if B === null}<p class="more">Pacto could not read what it bundles, so it is unknown here.</p>

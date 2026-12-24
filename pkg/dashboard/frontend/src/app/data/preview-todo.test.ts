@@ -4,6 +4,8 @@ import { describe, it, expect, vi } from 'vitest';
 import { attentionOf, canvasHref, newTodoNote, keepKnown } from './attention.svelte.ts';
 import { previewItem, previewsOf, previewTodos } from './previewTodo.ts';
 import { api } from '../../lib/api.ts';
+// the rows the To do lists and counts (the served todo.* facts count the same rows on the server: pkg/facts todoAll)
+const total = (A: { viewOnly?: boolean; known: { decide: boolean; fix: boolean }; items: { newer?: string }[] } | null | undefined): number | null => (!A ? null : A.viewOnly ? 0 : A.known.decide && A.known.fix ? A.items.filter((x) => !x.newer).length : null);
 
 const base = { agent: false, label: 'the payments team', findings: [], waits: [], decisions: [], drafts: [], ciGap: null };
 
@@ -20,8 +22,8 @@ describe('preview to-do', () => {
   it('keeps the preview to-dos when the delivery read misses, so the count never flips (cold test 5, C7)', () => {
     const it0 = previewItem({ name: 'preview-ab12', service: 'payments', from: 'staging', ready: true, ttlLeft: 7200 })!;
     const prev = { ...base, previews: [it0], known: { decide: true, fix: true } };
-    expect(attentionOf(keepKnown(prev, { ...base, previews: [], known: { decide: false, fix: true } }))!.total).toBe(1);
-    expect(attentionOf(keepKnown(prev, { ...base, previews: [], known: { decide: true, fix: true } }))!.total, 'an answered read moves it').toBe(0);
+    expect(total(attentionOf(keepKnown(prev, { ...base, previews: [], known: { decide: false, fix: true } })))).toBe(1);
+    expect(total(attentionOf(keepKnown(prev, { ...base, previews: [], known: { decide: true, fix: true } }))), 'an answered read moves it').toBe(0);
   });
   it('asks the requester of a ready preview to try it, with the way back to the service builder', () => {
     const it0 = previewItem({ name: 'preview-ab12', service: 'payments', from: 'staging', ready: true, ttlLeft: 7200 });

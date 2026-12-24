@@ -4,7 +4,7 @@
   // adds, the gates on the way in with their results (the list a decision draws; the platform's edited in Path to
   // production), the operations (their only home, each valid by state: Freeze and
   // Unfreeze never both), Emergency access under More and the Timeline. The page's data loads before it renders.
-  import { readStage, histFigs, rowsFig } from '../../data/delivery.ts';
+  import { readStage, histFigs } from '../../data/delivery.ts';
   import { loadIso } from '../../data/delivery.ts';
   import PageHeader from '../../PageHeader.svelte';
   import type { Route } from '../../router.ts';
@@ -15,6 +15,7 @@
 </script>
 
 <script lang="ts">
+  import { heldFigure } from '../../data/facts.registry.ts';
   import { hrefFor } from '../../router.ts';
   import Empty from '../../kit/Empty.svelte';
   import { decLabel } from '../../kit/words.ts';
@@ -124,12 +125,12 @@
 {#if svc}<SvcLadder m={svc} here={S.env} />{/if}
 <p class="more" data-next>{nextSaid}</p>
 {#if S.completeness && S.completeness !== 'complete'}<p class="callout warn" role="note">This answer is {S.completeness}. A target missing here is unknown, not absent.</p>{/if}
-<TodoRail of={{ name: `${S.svc} in ${S.env}`, keep: (x) => x.svc === S.svc && (!x.env || x.env === S.env) }}>{#snippet acts()}
+<TodoRail of={{ name: `${S.svc} in ${S.env}`, scope: { service: S.svc, env: S.env }, keep: (x) => x.svc === S.svc && (!x.env || x.env === S.env) }}>{#snippet acts()}
 <!-- operations live here only (#600 M16 phase 7), in the rail beside the model: the service's consumers and the offerings it claims feed their facts -->
 <OpsGroup bind:this={ops} svc={S.svc} env={S.env} frozen={S.frozen} owner={svc?.team || ''} bgMore consumers={svc?.consumers.length} claims={[...new Set((svc?.claims ?? []).map((c) => c.offering))]} />
 {#if S.targets.length}<section id="st-auto" aria-labelledby="st-auto-h"><h3 id="st-auto-h" class="h4">Who approves</h3>{#if whoSaid}<p class="more" data-who-gate>{whoSaid}</p>{/if}{#each S.targets as t (t.ns + t.stage)}<div class="actions wa-seg" role="group" aria-label="Who approves {t.stage}{S.targets.length > 1 ? ` (${t.label})` : ''}" data-wa={t.stage}>{#each WHO as [lv, l] (lv)}{@const cur = t.level === lv || (lv === 'advise' && t.level === 'observe')}<button type="button" class="btn sm segb{cur ? ' primary' : ''}" aria-pressed={cur} disabled={!t.level || cur || !may} data-act={t.level && !cur && may ? `raise:${t.ns}/${t.stage}:${lv}` : undefined}>{l}</button>{/each}</div>{#if !t.level}<p class="more">Pacto could not read who approves {t.stage}, so it offers no change.</p>{/if}{/each}</section>{/if}
 {/snippet}{#snippet drawing()}<Fig iso={svc ? { label: `${svc.name} along its Stages`, build: () => stagesScene(svc) } : null} question="What flows into {S.env}, and where does it go?" answer={`${S.running ? `Running ${S.running}; each placed target shows its own state.` : 'Each placed target shows its own state.'}${S.progress ? ' ' + S.progress : ''}`}><Focus spec={focus} /></Fig>{/snippet}</TodoRail>
-<div class="folds"><Fold id="st-rules" title="Rules for this Stage">{#snippet summary()}{[S.budget ? `error budget ${S.budget}` : '', services.length ? `${plural(rowsFig(services), 'extra gate')} added by the service` : 'no extra gate added by the service'].filter(Boolean).join(' · ')}{/snippet}<ul class="rows">{#each services as g (g.type)}<li><span class="t1">{gateName(g.type)}</span><span class="s">{g.rule}</span></li>{/each}{#each after as g (g.type)}<li><span class="t1">{gateName(g.type)}</span><span class="s">After release: {g.rule}</span></li>{/each}{#if S.values}<li><span class="t1">Values</span><span class="s"><span class="cp"><span class="mono" title="{S.values} {S.pointer}">{S.values}</span><button type="button" class="cpb" data-copy="{S.values} {S.pointer}" aria-label="Copy {S.values} {S.pointer}" onclick={() => copyText(`${S.values} ${S.pointer}`, 'Copied')}>⧉</button></span></span></li>{/if}</ul></Fold></div>
+<div class="folds"><Fold id="st-rules" title="Rules for this Stage">{#snippet summary()}{[S.budget ? `error budget ${S.budget}` : '', services.length ? `${plural(heldFigure('stage.extraGates', services).total, 'extra gate')} added by the service` : 'no extra gate added by the service'].filter(Boolean).join(' · ')}{/snippet}<ul class="rows">{#each services as g (g.type)}<li><span class="t1">{gateName(g.type)}</span><span class="s">{g.rule}</span></li>{/each}{#each after as g (g.type)}<li><span class="t1">{gateName(g.type)}</span><span class="s">After release: {g.rule}</span></li>{/each}{#if S.values}<li><span class="t1">Values</span><span class="s"><span class="cp"><span class="mono" title="{S.values} {S.pointer}">{S.values}</span><button type="button" class="cpb" data-copy="{S.values} {S.pointer}" aria-label="Copy {S.values} {S.pointer}" onclick={() => copyText(`${S.values} ${S.pointer}`, 'Copied')}>⧉</button></span></span></li>{/if}</ul></Fold></div>
 {#if gates.length}<section class="sec" aria-labelledby="st-pg-h"><h2 id="st-pg-h" class="h4">Gates on the way into {S.env} <span class="more">each with its result now, as a change's decision lists them</span></h2><Checklist checks={gates} count={checkCount(into)} /><p class="more"><a href={PATH_HREF}>Edit the platform's gates in Path to production</a></p></section>{/if}
 <div class="folds"><Fold id="st-hist" title="Promotions">{#snippet summary()}{plural(hf.total, 'change')} the cluster still lists{S.running ? `, up to ${S.running}` : ''} · {notOk} failed or refused{/snippet}{#if S.hist.length}<ul class="plist" aria-label="promotions">{#each S.hist.slice((pg - 1) * per, pg * per) as h, i (i)}<li><span class="k">{h.rollback ? 'rolled back to ' : ''}<a href="{detailHref('svc', S.svc)}">{h.ver}</a></span><span><Sw status={outcomeTone(h.outcome)} word={h.outcome || 'in progress'} /></span><span>{h.by === 'automatic' ? 'automatic' : `by ${actorWord(h.by)}`}</span><span class="more">{h.date}</span></li>{/each}</ul><Pager k="shp" n={S.hist.length} {per} p={pg} label="promotions" />{:else}<Empty title="No promotion recorded here yet" why="This Stage has moved no version into {S.env} since the cluster started listing them." act={{ label: 'Open the Audit log', href: hrefFor('/audit', { obj: S.svc, env: S.env, show: 'all' }) }} />{/if}</Fold></div>
 <Metrics service={S.svc} env={S.env} label="{S.svc} in {S.env}" />

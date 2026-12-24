@@ -4,6 +4,7 @@
 </script>
 
 <script lang="ts">
+  import { figAttrs } from '../data/figures.ts';
   // tv(): the table is the accessible, searchable alternative to a figure: present, collapsed, never the
   // default (open when the address carries ?table). A count reads as rows, one row in the singular.
   import { untrack, type Snippet } from 'svelte';
@@ -17,4 +18,4 @@
   $effect(() => { if (open) opened.add(key); else opened.delete(key); });
 </script>
 
-<details class="tv" bind:open><summary><span class="tv-ic" aria-hidden="true">⌕</span>Search / table view <span class="more">{typeof n === 'number' ? plural(n, 'row') : n}</span></summary><div class="tv-body">{@render children()}</div></details>
+<details class="tv" bind:open><summary><span class="tv-ic" aria-hidden="true">⌕</span>Search / table view <span {...figAttrs('table.rows')} class="more">{typeof n === 'number' ? plural(n, 'row') : n}</span></summary><div class="tv-body">{@render children()}</div></details>

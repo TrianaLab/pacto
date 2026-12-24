@@ -6,7 +6,7 @@
 import { STARTER, type Starter } from '../api/arrives.ts';
 import type { Catalog, Off, Gp } from '../api/offerings.ts';
 import type { BlockDraftList } from '../../../lib/api.ts';
-import { counted, type Counted } from '../facts.registry.ts';
+import { type Counted } from '../facts.registry.ts';
 import type { Fact } from '../factRegistry.ts';
 
 // waiting: what a pending proposal (the one drafts read, which holds every proposal the write path filed: R9-09) proposes
@@ -17,6 +17,8 @@ export function waitingOf(l: BlockDraftList | null, kind: 'offering' | 'golden-p
 }
 export const waitingOfferings = (l: BlockDraftList | null) => waitingOf(l, 'offering');
 export type CatalogParts = { offered: Counted<Off>; pending: Counted<{ n: string; why: string }>; found: Counted<Off>; golden: Counted<Gp>; pendingGp: Counted<{ n: string; why: string }>; foundGp: Counted<Gp>; starters: Counted<Starter> };
+// part: one shelf of The catalog, the rows it draws and the server's total when the read pages them
+const part = <T>(rows: readonly T[], unit: string, scope: string, total = 0): Counted<T> => ({ rows, total: Math.max(total, rows.length), unit, scope });
 export function catalogParts(cat: Catalog | null, drafts: BlockDraftList | null): CatalogParts | null {
   if (!cat) return null;
   const wait = waitingOfferings(drafts), waitGp = waitingOf(drafts, 'golden-path');
@@ -25,14 +27,14 @@ export function catalogParts(cat: Catalog | null, drafts: BlockDraftList | null)
   const golden = cat.golden.filter((g) => g.prov === 'declared');
   const pubGp = new Set(golden.map((g) => g.n));
   return {
-    offered: counted(offered, 'offering', 'declared', cat.offTotal),
-    pending: counted([...wait].filter(([n]) => !pub.has(n)).map(([n, why]) => ({ n, why })), 'offering', 'waiting for review'),
-    found: counted(cat.offerings.filter((o) => o.prov === 'inferred' && !wait.has(o.n)), 'offering', 'found running'),
-    golden: counted(golden, 'golden path', 'declared'),
+    offered: part(offered, 'offering', 'declared', cat.offTotal),
+    pending: part([...wait].filter(([n]) => !pub.has(n)).map(([n, why]) => ({ n, why })), 'offering', 'waiting for review'),
+    found: part(cat.offerings.filter((o) => o.prov === 'inferred' && !wait.has(o.n)), 'offering', 'found running'),
+    golden: part(golden, 'golden path', 'declared'),
     // R9-09 (RC03): a golden path proposed waits for review in the catalog too, and is never offered again while it waits
-    pendingGp: counted([...waitGp].filter(([n]) => !pubGp.has(n)).map(([n, why]) => ({ n, why })), 'golden path', 'waiting for review'),
-    foundGp: counted(cat.golden.filter((g) => g.prov === 'inferred' && !waitGp.has(g.n)), 'golden path', 'found'),
-    starters: counted(STARTER.filter((x) => x.kind === 'offering' && x.name !== 'vcluster' && !pub.has(x.name) && !wait.has(x.name)), 'offering', 'starter catalog'),
+    pendingGp: part([...waitGp].filter(([n]) => !pubGp.has(n)).map(([n, why]) => ({ n, why })), 'golden path', 'waiting for review'),
+    foundGp: part(cat.golden.filter((g) => g.prov === 'inferred' && !waitGp.has(g.n)), 'golden path', 'found'),
+    starters: part(STARTER.filter((x) => x.kind === 'offering' && x.name !== 'vcluster' && !pub.has(x.name) && !wait.has(x.name)), 'offering', 'starter catalog'),
   };
 }
 

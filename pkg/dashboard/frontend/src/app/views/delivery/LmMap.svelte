@@ -1,6 +1,7 @@
 <script lang="ts">
+  import { heldFigure } from '../../data/facts.registry.ts';
   import { figAttrs } from '../../data/figures.ts';
-  import { rungFigs, ladderChanges, rowsFig, waitingAt, waitingOnStep } from '../../data/delivery.ts';
+  import { rungFigs, ladderChanges, waitingAt, waitingOnStep } from '../../data/delivery.ts';
   // lmMap() with a ladder order: the metro map in live mode. A station holds its targets as dots, the changes
   // verifying there and the changes parked at the gate into it. Each ladder's marker on a step sits on its own line and holds
   // that ladder's gates there (more than MT_GFIT fold into one "N gates" chip) and how many of its changes wait; a step shared
@@ -37,7 +38,7 @@
   {#snippet steplist()}{#each own as x (x.id)}<p class="mt-gll"><b>{x.name}</b><StepGates gs={gatesAt(x, a, b)} {r} from={a} onopen={ongate} />{@render wt(waitAt(x, a, b))}</p>{/each}{/snippet}
   {#if gs.length || wait}<div data-mseg={mseg} class="lm-port mt-mk l{k % 6}" data-edge="{a}>{b}" role="group" aria-label="{l.name}: {a} promotes to {r.name}" style={pos}>{#if gs.length > MT_GFIT}{@render fold(checkCount(gs), r, list)}{:else}<StepGates {gs} {r} from={a} hideLabel onopen={ongate} />{/if}{@render wt(wait)}</div>{/if}
   <!-- the step chip, one per step: its gates' count in one small chip. hidden stays a static attribute, so only mtPlace shows it -->
-  {#if first}{@const cc = checkCount(own.flatMap((x) => gatesAt(x, a, b)))}{@const tg = cc.platform + cc.services}{@const tw = waitingOnStep(X.toks, idx.get(b), a)}{#if tg || tw}<div hidden data-sfold="{a}>{b}" data-mseg="{midOf(own).id}|{a}>{b}" class="lm-port mt-mk mt-sfold" data-edge="{a}>{b}" role="group" aria-label="{plural(rowsFig(own), 'ladder')}: {a} promotes to {r.name}" style={pos}>{@render fold(cc, r, steplist, tg ? cc.text : `⧗ ${tw}`, tw)}</div>{/if}{/if}
+  {#if first}{@const cc = checkCount(own.flatMap((x) => gatesAt(x, a, b)))}{@const tg = cc.platform + cc.services}{@const tw = waitingOnStep(X.toks, idx.get(b), a)}{#if tg || tw}<div hidden data-sfold="{a}>{b}" data-mseg="{midOf(own).id}|{a}>{b}" class="lm-port mt-mk mt-sfold" data-edge="{a}>{b}" role="group" aria-label="{plural(heldFigure('step.ladders', own).total, 'ladder')}: {a} promotes to {r.name}" style={pos}>{@render fold(cc, r, steplist, tg ? cc.text : `⧗ ${tw}`, tw)}</div>{/if}{/if}
 {/if}{/snippet}
 {#snippet card(f: NonNullable<MFocus>)}<LmCard {X} F={f} {ongate} {ontok} />{/snippet}
 

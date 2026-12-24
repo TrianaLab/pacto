@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { FIGURES, figDef, sumOf, todoFigs, offeringFigs, type FigId } from './figures.ts';
+import { FIGURES, figDef, sumOf, offeringFigs, type FigId } from './figures.ts';
 import { attentionOf, sumSaid, type AttInput } from './attention.svelte.ts';
 
 const ids = Object.keys(FIGURES) as FigId[];
@@ -22,40 +22,8 @@ describe('the figure registry (W12 RC12)', () => {
     expect(sumOf('todo.view', { 'todo.decide': 1, 'todo.fix': null, 'todo.review': 0 })).toBeNull();
   });
 
-  const input = (n: number, r: () => number, viewOnly = false): AttInput => {
-    const decisions = Array.from({ length: n }, (_, i) => ({ key: `d${i}`, svc: `s${Math.floor(r() * n)}`, ver: `1.${Math.floor(r() * 4)}.0`, env: r() < 0.5 ? 'prod' : 'test', title: 't', why: '', href: '#/', acts: [], type: '' }));
-    const drafts = Array.from({ length: Math.floor(n / 3) }, (_, i) => ({ key: `r${i}`, title: 't', why: '', href: '#/', acts: [] }));
-    const findings = Array.from({ length: n }, (_, i) => ({ code: 'READINESS_BELOW_MINIMUM', category: 'readiness', severity: r() < 0.7 ? 'error' : 'warning', service: `f${i}`, summary: 's', entity: { key: `service:f${i}`, label: `f${i}` } }));
-    return { label: 'the payments team', decisions, drafts, findings, waits: [], viewOnly } as unknown as AttInput;
-  };
-  // scale=1000 is the large fleet (W08): counts at scale come through the same selector
-  for (const [n, seed] of [[0, 1], [7, 2], [40, 3], [1000, 4]] as const) {
-    it(`sum == parts for every to-do figure at ${n} items`, () => {
-      const r = rnd(seed);
-      for (const viewOnly of [false, true]) {
-        const M = attentionOf(input(n, r, viewOnly))!;
-        for (const own of [false, true]) {
-          const v = todoFigs(M, own);
-          const tot = own ? 'todo.own' : 'todo.view';
-          expect(v[tot]).toBe(sumOf(tot, v));
-          // and the total the model states is that sum, so the badge, the rail and the footer agree; a view-only person's
-          // page counts their owners' Fix list as its heading does (R4-08: "Fix 46" over "Fix 0 for their owners")
-          expect(v[tot]).toBe(viewOnly && !own ? M.fix.length : M.total);
-          if (viewOnly && !own) expect(v['todo.fix']).toBe(M.fix.length);
-        }
-        // the sentence states the sum of the parts it names (Val's "Decide 0 + Fix 46 + Review 0 = 0" was false)
-        const said = sumSaid(M, todoFigs(M, false));
-        const m = said.match(/^Decide (\d+) \+ Fix (\d+) \+ Review (\d+) = (\d+)/);
-        if (m) expect(+m[1] + +m[2] + +m[3]).toBe(+m[4]);
-        else expect(viewOnly).toBe(true);
-        // a slice (keep) is never more than the whole, and widening (no keep) only adds
-        const half = todoFigs(M, false, (x) => x.svc < 's5');
-        expect(half['todo.view']!).toBeLessThanOrEqual(v0(M));
-      }
-    });
-  }
-  function v0(M: NonNullable<ReturnType<typeof attentionOf>>) { return todoFigs(M, false)['todo.view']!; }
-
+  // the To do's sum == parts is the server's now (pkg/facts todoAll: todo.view is Decide + Fix + Review), held over the demo
+  // and the scale fleet by pkg/facts/factstest
   it('the offering parts sum to the declared total, found running counted apart', () => {
     const r = rnd(9);
     for (let k = 0; k < 50; k++) {

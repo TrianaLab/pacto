@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { figAttrs } from '../data/figures.ts';
   // checklist() (#600 M16 phase 5): the release checks a decision rests on, each with OK, Problem or Can't tell and its
   // own words. The decision page, its confirm step and the Stage draw the same list (data/verdict.ts changeGates): a
   // person's approval the change waits for draws ⧗. count: the step's checks under the one count rule (checkCount), said
@@ -10,4 +11,4 @@
   let { checks, count }: { checks: Check[]; count?: CheckCount } = $props();
 </script>
 
-{#if checks.length || count}<div class="checklist"><p class="more" data-checks={checks.length ? String(checks.length) : count?.text} data-gates-said={checks.length ? '' : undefined}>{checks.length ? gatesSaid(checks) : count?.said}</p><ul class="rows" aria-label="Gates">{#each checks as c, i (i + c.gate)}{@const st = stateOf(c)}<li data-check={c.gate} data-tri={c.tri} data-state={st} data-cause={c.cause} title={c.cause ? `Cause: ${c.cause}` : undefined}><span class="g g-{c.wait ? 'wait' : st === 'accepted' || st === 'none' ? 'unknown' : TRI_TONE[c.tri]}" aria-hidden="true">{c.wait ? '⧗' : st === 'accepted' ? G.unknown : st === 'none' ? G.pending : G[TRI_TONE[c.tri]]}</span> <span class="t1">{c.text}{#if c.remedy && st === 'fail'}<span class="more" data-check-remedy>{'. '}{c.remedy}.</span>{/if}</span></li>{/each}</ul></div>{/if}
+{#if checks.length || count}<div class="checklist"><p {...figAttrs('step.checks')} class="more" data-checks={checks.length ? String(checks.length) : count?.text} data-gates-said={checks.length ? '' : undefined}>{checks.length ? gatesSaid(checks) : count?.said}</p><ul class="rows" aria-label="Gates">{#each checks as c, i (i + c.gate)}{@const st = stateOf(c)}<li data-check={c.gate} data-tri={c.tri} data-state={st} data-cause={c.cause} title={c.cause ? `Cause: ${c.cause}` : undefined}><span class="g g-{c.wait ? 'wait' : st === 'accepted' || st === 'none' ? 'unknown' : TRI_TONE[c.tri]}" aria-hidden="true">{c.wait ? '⧗' : st === 'accepted' ? G.unknown : st === 'none' ? G.pending : G[TRI_TONE[c.tri]]}</span> <span class="t1">{c.text}{#if c.remedy && st === 'fail'}<span class="more" data-check-remedy>{'. '}{c.remedy}.</span>{/if}</span></li>{/each}</ul></div>{/if}

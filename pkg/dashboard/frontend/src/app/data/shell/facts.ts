@@ -6,27 +6,26 @@
 import type { FactDef } from '../facts.registry.ts';
 // (no value import from the registry: it imports SHELL_FACTS, so a value import back would be a load cycle)
 type Rows<T> = readonly T[] | null | undefined;
-const countOf = <T>(rows: Rows<T>) => rows?.length ?? 0;
-const countWhere = <T>(rows: Rows<T>, p: (x: T) => unknown) => (rows ?? []).filter(p).length;
-const sumOf = <T>(rows: Rows<T>, f: (x: T) => number | null | undefined) => (rows ?? []).reduce((a, x) => a + (f(x) ?? 0), 0);
+// the rows of one service page's model a predicate keeps: that page's own figures, over the one detail read it draws
+const nWhere = <T>(rows: Rows<T>, p: (x: T) => unknown) => (rows ?? []).filter(p).length;
 
 export const SHELL_FACTS = {
   // ── a service page ──
-  'service.environments': { held: true, unit: 'environment', scope: 'object', read: 'fleet/entities/service', what: 'environments a service runs in, in ladder order (Where it runs)' },
-  'service.uses': { held: true, unit: 'dependency', many: 'dependencies', scope: 'object', read: 'fleet/entities/service', what: 'what a service uses (dependencies and claimed offerings), less its data stores' },
+  'service.environments': { served: true, unit: 'environment', scope: 'object', read: 'facts', what: 'environments a service is delivered to, in promotion order: its Stages\', else where its targets run' },
+  'service.uses': { served: true, unit: 'dependency', many: 'dependencies', scope: 'object', read: 'facts', what: 'what a service depends on, each once' },
   'service.data': { unit: 'data store', scope: 'object', read: 'fleet/entities/service', what: 'data stores a service keeps, with the offerings it claims for data' },
   'service.findings': { unit: 'finding', scope: 'object', read: 'fleet/entities/service', what: 'open findings of a service beyond its to do list' },
-  'service.callers': { held: true, unit: 'caller', scope: 'object', read: 'fleet/entities/service', what: 'services that call a service (Is called by), visible to you' },
-  'security.open': { unit: 'vulnerability', many: 'vulnerabilities', scope: 'object', read: 'vulnerabilities', what: 'open vulnerabilities of a service, every severity' },
-  'sbom.licences': { held: true, unit: 'licence', scope: 'object', read: 'vulnerabilities', what: 'licences a service\'s SBOM names' },
+  'service.callers': { served: true, unit: 'caller', scope: 'object', read: 'facts', what: 'services that call a service (its dependents, then those routed through it as a gateway)' },
+  'security.open': { held: true, unit: 'vulnerability', many: 'vulnerabilities', scope: 'object', read: 'vulnerabilities', what: 'open vulnerabilities of a service, every severity' },
+  'sbom.licences': { served: true, unit: 'licence', scope: 'object', read: 'facts', what: 'licences the SBOM of a service\'s current revision names' },
   'delete.uses': { unit: 'object', scope: 'object', read: 'fleet/entities/service', what: 'objects that use the object a delete removes' },
   // ── an owner page ──
   'owner.contacts': { unit: 'contact route', scope: 'object', read: 'fleet/team', what: 'contact routes a team declares' },
-  'owner.stages': { held: true, unit: 'Stage', scope: 'object', read: 'fleet/team', what: 'Stages delivering a team\'s services' },
+  'owner.stages': { served: true, unit: 'Stage', scope: 'object', read: 'facts', what: 'Stages delivering a team\'s services' },
   'offering.services': { unit: 'service', scope: 'object', read: 'fleet/team', what: 'services of one team that claim one offering' },
   // ── Home ──
-  'teams.attention': { held: true, unit: 'team', scope: 'view', read: 'fleet/overview', what: 'teams in scope, ranked by what waits for them' },
-  'domains.attention': { held: true, unit: 'domain', scope: 'view', read: 'fleet/overview', what: 'domains in scope, ranked by what waits for them' },
+  'teams.attention': { served: true, unit: 'team', scope: 'view', read: 'facts', what: 'teams of the services in scope, most services in error first' },
+  'domains.attention': { served: true, unit: 'domain', scope: 'view', read: 'facts', what: 'domains of the services in scope, most services in error first' },
   'security.advisories': { served: true, unit: 'advisory', many: 'advisories', scope: 'view', read: 'facts', what: 'open advisories in the running revisions in scope' },
   'security.carriers': { served: true, unit: 'service', scope: 'view', read: 'facts', what: 'services in scope that carry an open advisory (the Security lens draws them red)' },
   'security.exceptions': { served: true, unit: 'exception', scope: 'view', read: 'facts', what: 'security exceptions in force in scope' },
@@ -36,20 +35,12 @@ export const SHELL_FACTS = {
 export function svcFigs(m: { targets: readonly { comp: string; cluster: string }[]; completeness: readonly (readonly [string, string])[]; sources: Rows<unknown>; capabilities: Rows<unknown>; limitations: Rows<unknown>; deps: Rows<unknown>; envs?: Rows<{ lifetime?: string; expired?: boolean }> | null }) {
   const E = m.envs ?? [];
   return {
-    targets: countOf(m.targets), comp: (c: string) => countWhere(m.targets, (t) => t.comp === c), onCluster: (c: string) => countWhere(m.targets, (t) => t.cluster === c),
-    sections: countOf(m.completeness), declared: countWhere(m.completeness, ([, s]) => s === 'declared'),
-    sources: countOf(m.sources), capabilities: countOf(m.capabilities), limitations: countOf(m.limitations), deps: countOf(m.deps),
-    persistent: countWhere(E, (e) => e.lifetime === 'persistent'), temporary: countWhere(E, (e) => e.lifetime === 'temporary'), expired: countWhere(E, (e) => !!e.expired),
+    targets: (m.targets?.length ?? 0), comp: (c: string) => nWhere(m.targets, (t) => t.comp === c), onCluster: (c: string) => nWhere(m.targets, (t) => t.cluster === c),
+    sections: (m.completeness?.length ?? 0), declared: nWhere(m.completeness, ([, s]) => s === 'declared'),
+    sources: (m.sources?.length ?? 0), capabilities: (m.capabilities?.length ?? 0), limitations: (m.limitations?.length ?? 0), deps: (m.deps?.length ?? 0),
+    persistent: nWhere(E, (e) => e.lifetime === 'persistent'), temporary: nWhere(E, (e) => e.lifetime === 'temporary'), expired: nWhere(E, (e) => !!e.expired),
   };
 }
-// rowsFig: a list's count where the list itself is the fact's rows (one answer for the heading and the rows below it)
-export const rowsFig = <T>(rows: Rows<T>): number => countOf(rows);
-// restFig: the rows a list shows past its first max ("4 more")
-export const restFig = <T>(rows: Rows<T>, max: number): number => Math.max(0, countOf(rows) - max);
-// whereFig: the rows a predicate keeps
-export const whereFig = <T>(rows: Rows<T>, p: (x: T) => unknown): number => countWhere(rows, p);
-// totalFig: a column's sum over rows
-export const totalFig = <T>(rows: Rows<T>, f: (x: T) => number | null | undefined): number => sumOf(rows, f);
 // tallyBy: how many rows share each key, with each first row once (a cause list grouped by finding)
 export function tallyBy<T>(rows: readonly T[], k: (x: T) => string): { it: T; i: number; n: number }[] {
   const n = new Map<string, number>();

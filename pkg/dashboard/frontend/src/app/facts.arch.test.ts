@@ -18,19 +18,20 @@
 //            the exact object and digest (data/ax/events.ts objectAuditHref, recordHref);
 //   await    (R6-08, RC60) renders a read's value with a raw {#await} in markup instead of the one read-state component
 //            (kit/Waiting, kit/LoadError, kit/Empty through kit/resource.svelte.ts), so loading never claims a figure.
-// ALLOW names every file that still offends, with its owner lane (the lane that owns its directory, laneOf) and why. A
-// lane deletes its entries by moving the file onto the selectors; an entry that no longer offends fails too, so the list
-// only shrinks. It must be empty at merge.
+// There is no allowlist (round 12, lane facts): every file is judged and nothing is excused. data/ is judged too, by the
+// rule that applies to a selector module (helper: no generic counting helper, so a duplicate count moved into data/ fails
+// as it does in a view); the read rules (raw, perm, derive) are what data/ is for.
 import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { execFileSync } from 'node:child_process';
-import { ALLOW_BY_LANE, LANES, laneOf, type AllowEntry, type Lane, type Rule } from './facts.allow.ts';
+export type Rule = 'raw' | 'perm' | 'draft' | 'tally' | 'count' | 'derive' | 'await' | 'empty' | 'helper' | 'auditq';
 
 const APP = __dirname;
 const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? (f === '__snapshots__' || f === 'testdata' ? [] : files(p)) : /\.(ts|svelte)$/.test(f) && !/\.test\.ts$/.test(f) ? [p] : []; });
-// the allowlist files hold the rule names as text, so they are no source to judge
-const all = files(APP).map((f) => [relative(APP, f), readFileSync(f, 'utf8')] as const).filter(([f]) => !f.startsWith('data/') && !/^facts\.allow\./.test(f));
+// every source, data/ included (fact.svelte.ts is the one reader of the served facts)
+const every = files(APP).map((f) => [relative(APP, f), readFileSync(f, 'utf8')] as const).filter(([f]) => f !== 'data/fact.svelte.ts');
+const all = every.filter(([f]) => !f.startsWith('data/'));
+const dataFiles = every.filter(([f]) => f.startsWith('data/'));
 
 const PERM = ['canChange', 'viewOnly', 'decide', 'access', 'changeBlocked', 'ownerOfKind', 'accessOf', 'typeAccess'];
 // a type-only import is erased at build time, so it reads nothing: it never counts as reading the raw client
@@ -73,7 +74,14 @@ function defs(c: string): { name: string; body: string }[] {
   return out;
 }
 // a figure drawn from a name: {n}, ${n}, plural(n, ..), or a call of it, {n(..)}, ${n(..)}, plural(n(..), ..)
-const drawn = (c: string, n: string, call = false) => new RegExp(String.raw`(?:plural\(\s*|(?<![=$\w.])\{\s*|\$\{\s*)${n}${call ? String.raw`\(` : String.raw`\s*[}),]`}`).test(c);
+// (R12) a statement block's brace (after `)`, `=>`, else or try) opens code, never a figure in markup
+const drawn = (c: string, n: string, call = false) => new RegExp(String.raw`(?:plural\(\s*|(?<![=$\w.]|\)\s*|=>\s*|else\s*|try\s*)\{\s*|\$\{\s*)${n}${call ? String.raw`\(` : String.raw`\s*[}),]`}`).test(c);
+// (R12, lane facts) helper, widened: a generic counting helper, called or defined, anywhere under src/app (data/ included):
+// a figure is a served fact (fact(key, scope)) or the one held figure of a list only the page holds (heldFigure)
+const HELPERS = 'countOf|countWhere|sumOf|listSaid|counted|rowsFig|whereFig|restFig|totalFig|todoFigs|decideFig|moreSaid|matching|mapFigures';
+export const HELPER = new RegExp(String.raw`\b(?:${HELPERS})(?:<[^>()]*>)?\(|(?:const|function)\s+(?:${HELPERS})\b`);
+// a data/ module: only the helper rule (it is where the reads and the selectors live)
+export const offendsData = (s: string): Rule[] => (HELPER.test(s.replace(/\/\/.*$/gm, '')) ? ['helper'] : []);
 export function offends(f: string, s: string): Rule[] {
   const out: Rule[] = [];
   const im = imports(s);
@@ -110,7 +118,7 @@ export function offends(f: string, s: string): Rule[] {
   const loops = [...c.matchAll(/let\s+(\w+)\s*=\s*0\s*[;\n]/g)].map((m) => m[1]).filter((n) => new RegExp(String.raw`\b${n}\s*(?:\+\+|\+=\s*1\b)`).test(c));
   const viaLoop = loops.some((n) => drawn(c, n));
   if (typedFromModels(c) && (filtered || keyed || tern || (f.endsWith('.svelte') && (shown || named || viaHelper || viaAlias || fromLen || viaCounter || viaLoop)))) out.push('count');
-  if (/\b(?:countOf|countWhere|sumOf)\(/.test(c)) out.push('helper');
+  if (HELPER.test(c)) out.push('helper');
   if (/withQ\(\s*'#\/audit'\s*,\s*\{\s*q:\s*[\w.?]+\s*\}\s*\)/.test(c)) out.push('auditq');
   // (R7-05, M3) a state inferred from a state: a condition on a model's status, phase, state, verdict, outcome or result
   // word, a switch over one, an includes() over state words, two model states compared, or a ternary on a model's mode
@@ -137,41 +145,13 @@ export function offends(f: string, s: string): Rule[] {
   return out;
 }
 
-// laneOf and LANES live in facts.allow.ts (the lane ownership of the round 11 split), so facts.figures.test.ts reads the
-// same rule without importing this test.
-export { laneOf, LANES } from './facts.allow.ts';
-export type { Lane };
-
-// the union of the per-lane files (facts.allow.<lane>.ts); a file named by two lanes fails below
-export const ALLOW: Record<string, AllowEntry> = Object.assign({}, ...LANES.map((l) => ALLOW_BY_LANE[l]));
-const allowCount = (): number => LANES.reduce((n, l) => n + Object.keys(ALLOW_BY_LANE[l]).length, 0);
-// the entries a ref's allowlist holds (origin/main once #681 merges); null when that ref has no split allowlist yet
-function countAt(ref: string): number | null {
-  try {
-    return LANES.reduce((n, l) => n + (execFileSync('git', ['show', `${ref}:pkg/dashboard/frontend/src/app/facts.allow.${l}.ts`], { cwd: APP, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).match(/^ {2}'[^']+': \['/gm)?.length ?? 0), 0);
-  } catch { return null; }
-}
-
-describe('the facts layer: one selector per fact (lane sources, rounds 5 to 8)', () => {
-  it('no view or component outside data/ re-derives a fact, unless it is on the allowlist', () => {
-    const bad = all.flatMap(([f, s]) => { const r = offends(f, s).filter((x) => !(ALLOW[f]?.[2] ?? []).includes(x)); return r.length ? [`${f}: ${r.join(',')}`] : []; });
+describe('the facts layer: one selector per fact, nothing excused (rounds 5 to 12)', () => {
+  it('no view or component outside data/ re-derives a fact', () => {
+    const bad = all.flatMap(([f, s]) => { const r = offends(f, s); return r.length ? [`${f}: ${r.join(',')}`] : []; });
     expect(bad).toEqual([]);
   });
-  it('every allowlist entry still offends (the list only shrinks)', () => {
-    const src = new Map(all);
-    const stale = Object.entries(ALLOW).flatMap(([f, [, , rules]]) => { const s = src.get(f); if (s === undefined) return [`${f}: gone`]; const now = offends(f, s); return rules.filter((r) => !now.includes(r)).map((r) => `${f}: ${r} no longer offends`); });
-    expect(stale).toEqual([]);
-  });
-  it('every entry names the lane that owns its directory, and why, in that lane\'s file only', () => {
-    for (const l of LANES) for (const [f, [lane, why]] of Object.entries(ALLOW_BY_LANE[l])) { expect(lane, f).toBe(laneOf(f)); expect(l, `${f} sits in facts.allow.${l}.ts`).toBe(lane); expect(why.length, f).toBeGreaterThan(10); }
-    expect(Object.keys(ALLOW).length, 'a file named by two lanes').toBe(allowCount());
-  });
-  it('the ratchet: the allowlist never grows (facts.allow.count, and origin/main once it carries the split)', () => {
-    const cap = Number(readFileSync(join(APP, 'facts.allow.count'), 'utf8').trim());
-    expect(Number.isInteger(cap)).toBe(true);
-    expect(allowCount(), 'adding an entry fails: migrate the file instead').toBeLessThanOrEqual(cap);
-    const main = countAt('origin/main');
-    if (main !== null) expect(allowCount(), 'more entries than origin/main').toBeLessThanOrEqual(main);
+  it('no data/ module keeps a generic counting helper (a duplicate count moved into data/ fails too)', () => {
+    expect(dataFiles.flatMap(([f, s]) => (offendsData(s).length ? [f] : []))).toEqual([]);
   });
   it('the detector catches each class (seeded cases)', () => {
     expect(offends('views/x/A.svelte', "import { readX } from '../../data/api/entity.ts';")).toContain('raw');
@@ -249,6 +229,10 @@ describe('the facts layer: one selector per fact (lane sources, rounds 5 to 8)',
     expect(offends('views/x/a.ts', 'const n = sumOf(rows, (r) => r.n);'), 'sumOf in a module').toContain('helper');
     expect(offends('views/x/A.svelte', M + '<b>{countOf(m.rows)}</b>'), 'countOf shown').toContain('helper');
     expect(offends('views/x/A.svelte', M + "<b>{fact('services', m.rows).total}</b>"), 'a registry fact').not.toContain('helper');
+    expect(offendsData("export const listSaid = <T>(rows: T[], one: string) => plural(rows.length, one);"), 'a helper defined in data/').toEqual(['helper']);
+    expect(offendsData("const n = rowsFig(m.rows);"), 'a helper called in data/').toEqual(['helper']);
+    expect(offendsData("const n = todoFigs(M, false);"), 'the old to-do selector').toEqual(['helper']);
+    expect(offendsData("const F = fact('todo.view', sc, 0);"), 'a served fact').toEqual([]);
     expect(offends('views/x/A.svelte', M + 'const n = $derived(bad.length);\n<b>{n}</b>'), 'a $derived length alias shown').toContain('count');
     expect(offends('views/x/A.svelte', M + "const n = rows.length;\n<p>{plural(n, 'row')}</p>"), 'a const length alias in plural').toContain('count');
     expect(offends('views/x/A.svelte', M + 'const n = rows.length;\n{#if n > 2}<ul></ul>{/if}'), 'an alias used as a guard').not.toContain('count');
@@ -267,6 +251,7 @@ describe('the facts layer: one selector per fact (lane sources, rounds 5 to 8)',
     expect(offends('views/x/A.svelte', M + 'let n = 0;\nfor (const r of rows) if (r.bad) n++;\n<b>{n}</b>'), 'a loop counter shown').toContain('count');
     expect(offends('views/x/A.svelte', M + 'let n = 0;\nfor (const r of rows) n++;\n{#if n > 1}<ul></ul>{/if}'), 'a loop counter as a guard').not.toContain('count');
     expect(offends('views/x/A.svelte', M + 'function w(xs: Row[]) { return xs.map((x) => x.name).join(); }\n<b>{w(m.rows)}</b>'), 'a helper that counts nothing').not.toContain('count');
+    expect(offends('views/x/A.svelte', M + 'let n = 0;\nconst edit = (f: () => void) => { f(); n++; };\nif (d) { edit(() => go()); }'), 'a counting helper called in a statement block').not.toContain('count');
     // (R11, S1) derive, widened: a lookup table keyed by a raw state word, a local helper returning a state word
     expect(offends('views/x/a.ts', M + "const s = { running: 'ok', failed: 'error' }[m.phase];"), 'an inline lookup table').toContain('derive');
     expect(offends('views/x/a.ts', M + "const T = { running: 'ok', failed: 'error' };\nconst s = T[m.phase];"), 'a named local table').toContain('derive');
@@ -277,19 +262,6 @@ describe('the facts layer: one selector per fact (lane sources, rounds 5 to 8)',
     // await: a raw read in markup, outside the read-state components
     expect(offends('views/x/A.svelte', '{#await readX() then v}{v.n}{/await}')).toContain('await');
     expect(offends('kit/Waiting.svelte', '{#await p}{/await}')).not.toContain('await');
-  });
-  it('laneOf names the lane of each directory (round 11 split)', () => {
-    const want: Record<Lane, string[]> = {
-      sources: ['kit/Fig.svelte', 'kit/Num.svelte', 'kit/Metrics.svelte', 'kit/homeFigs.ts', 'kit/Spark.svelte', 'kit/Waffle.svelte', 'kit/Treemap.svelte', 'kit/PagedList.svelte', 'kit/Pager.svelte', 'kit/CursorPager.svelte', 'kit/Legend.svelte', 'views/ops/ViewMetrics.svelte', 'views/ops/SrcHub.svelte', 'views/ops/SrcRepos.svelte', 'views/ops/ops.ts', 'views/ops/area.ts', 'views/ops/ViewRuns.svelte', 'views/ops/CostLens.svelte', 'views/entity/ViewCluster.svelte'],
-      flows: ['kit/Timeline.svelte', 'kit/TimelineFilters.svelte', 'kit/AuditSection.svelte', 'kit/AudRow.svelte', 'kit/ChainOne.svelte', 'kit/ActionConfirm.svelte', 'kit/agentEntry.svelte.ts', 'kit/agentGuard.ts', 'AgentsDialog.svelte', 'views/ops/ViewAudit.svelte', 'views/ops/AudCard.svelte', 'views/ops/AudChain.svelte', 'views/ops/AudSaved.svelte', 'views/ops/AudStrip.svelte', 'views/offerings/ViewOffering.svelte', 'views/ops/ViewAddCluster.svelte', 'views/ops/ViewConnect.svelte', 'views/ops/SrcSetup.svelte', 'views/delivery/DlvDecision.svelte', 'views/delivery/EnvCreate.svelte', 'views/entity/ViewExternal.svelte', 'kit/validation.ts', 'kit/ChangeFlow.svelte'],
-      ax: ['kit/human.ts', 'kit/vocab.ts', 'kit/words.ts', 'kit/labels.ts', 'kit/Term.svelte', 'kit/GlossTip.svelte', 'kit/LearnMore.svelte', 'GlossaryDialog.svelte', 'AgentPrompt.svelte', 'views/changes/ViewChanges.svelte', 'views/delivery/ViewStage.svelte', 'views/delivery/DlvHistoryView.svelte', 'views/entity/ViewTarget.svelte', 'views/entity/ViewContract.svelte', 'kit/prompts.ts', 'kit/LogView.svelte'],
-      builder: ['kit/keep.ts', 'kit/doors.ts', 'kit/BuildLevel.svelte', 'views/arrives/ServiceBuilder.svelte', 'views/arrives/BuildPath.svelte', 'views/arrives/ViewVuln.svelte', 'iso/scenes.ts', 'kit/PendingDrafts.svelte'],
-      shell: ['main.ts', 'Frame.svelte', 'Root.svelte', 'kit/acting.ts', 'kit/Empty.svelte', 'views/home/ViewHome.svelte', 'views/entity/ViewService.svelte', 'views/entity/ViewDataBox.svelte', 'views/entity/ViewPerson.svelte', 'PageHeader.svelte', 'map/FleetMap.svelte', 'map/focus.svelte.ts'],
-    };
-    for (const l of LANES) expect(want[l].filter((f) => laneOf(f) !== l), l).toEqual([]);
-    // every named file exists, so a rename cannot leave the rule pointing at nothing
-    const src = new Set(all.map(([f]) => f));
-    expect(Object.values(want).flat().filter((f) => !src.has(f))).toEqual([]);
   });
 });
 
@@ -308,7 +280,6 @@ const TALLY: readonly RegExp[] = [
 ];
 export const tallies = (s: string) => TALLY.some((r) => r.test(s.replace(/\/\/.*$/gm, '')));
 describe('served facts: no surface counts what the server counts (round 12, lane facts)', () => {
-  const every = files(APP).map((f) => [relative(APP, f), readFileSync(f, 'utf8')] as const).filter(([f]) => f !== 'data/fact.svelte.ts' && !/^facts\.allow\./.test(f));
   it('nothing under src/app, data/ included, tallies services by severity or state', () => {
     expect(every.filter(([, s]) => tallies(s)).map(([f]) => f)).toEqual([]);
   });

@@ -1,8 +1,7 @@
 <script lang="ts">
   import Calm from '../../kit/Calm.svelte';
-  import { fact, factSaid, factMore } from '../../data/facts.registry.ts';
+  import { fact, factSaid, factMore, heldFigure } from '../../data/facts.registry.ts';
   import { homeScope } from '../../data/shell/home.ts';
-  import { whereFig } from '../../data/shell/facts.ts';
   import { figAttrs } from '../../data/figures.ts';
   // secLens() (#600 M15l): what the Security lens lists under its mode bar, the one block it adds to Home. Every open
   // advisory a running revision carries, worst first, each opening its page; then the exceptions in force, the soonest
@@ -20,7 +19,7 @@
   const FA = $derived(fact('security.advisories', homeScope(), 0));
   const FE = $derived(fact('security.exceptions', homeScope(), 0));
   const E = $derived((V.exceptions ?? []).filter((e) => !exc || (exc === 'soon' ? days(e.expires) <= SOON : e.service === exc)));
-  const nSoon = $derived(whereFig(V.exceptions, (e) => days(e.expires) <= SOON));
+  const nSoon = $derived(heldFigure('security.expiringSoon', (V.exceptions ?? []).filter((e) => days(e.expires) <= SOON)).total);
   const vHref = (id: string, o: Record<string, string> = {}) => withQ('#/vulnerabilities/' + encodeURIComponent(id), o);
   const fHref = (v: string) => withQ(base, { exc: v });
 </script>

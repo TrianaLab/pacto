@@ -37,15 +37,13 @@ export type Day2Facts = Awaited<ReturnType<typeof import('../../lib/api.ts').api
 type EnvLike = { st?: string };
 type RungLike = { envs?: readonly EnvLike[] | null; svcs?: readonly string[] | null };
 // a station: its targets, those to look at (held or unknown) and its Stages
-export const rungFigs = (r: RungLike) => ({ targets: r.envs?.length ?? 0, attention: (r.envs ?? []).filter((e) => e.st === 'held' || e.st === 'unknown').length, stages: r.svcs?.length ?? 0 });
+export const rungFigs = (r: RungLike) => ({ targets: r.envs?.length ?? 0, attention: (r.envs ?? []).filter((e) => e.st === 'held' || e.st === 'unknown').length });
 // the temporary environments: all, expiring within a day, expired
 export const tempFigs = (temp: readonly { expired?: boolean; expires?: string }[], now = Date.now()) => ({ total: temp.length, soon: temp.filter((e) => !e.expired && !!e.expires && Date.parse(e.expires) - now <= 864e5).length, gone: temp.filter((e) => e.expired).length });
 // the changes of one ladder on the map
 export const ladderChanges = (toks: readonly { lad?: string }[], lid: string) => toks.filter((t) => t.lad === lid).length;
 // a Stage's promotions: all, and those that failed or were refused
 export const histFigs = <O>(hist: readonly { outcome: O }[], tone: (o: O) => string) => ({ total: hist.length, failed: hist.filter((h) => tone(h.outcome) === 'err').length });
-// a list's rows as its heading counts them: the server's total when it pages, else every row it answered
-export const rowsFig = (rows: readonly unknown[] | null | undefined, total?: number | null) => total ?? rows?.length ?? 0;
 
 // ── The state words of a delivery record (R6-03, RC06): what a phase or a status means, decided here once, so no view
 // infers one state from another

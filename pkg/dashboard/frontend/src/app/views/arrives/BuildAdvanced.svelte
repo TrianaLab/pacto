@@ -16,7 +16,7 @@
   import { gateName } from '../../kit/vocab.ts';
   import { mapYaml, ladderChange, cfAcceptHref, cfGoalHref, edLoad, edGraph, edCode, edSaveCode, type EdDraft, type PlatformMap } from '../../data/builder/reads.ts';
   import type { Catalog } from '../../data/builder/reads.ts';
-  import { counted, mapFigures, heldFigure, heldSaid } from '../../data/facts.registry.ts';
+  import { heldFigure, heldSaid, fact, factSaid } from '../../data/facts.registry.ts';
   import { readPending } from '../../data/builder/drafts.ts';
   import { waitingOfferings } from '../../data/builder/catalog.ts';
   import { foundSaid } from '../../data/flows/found.ts';
@@ -35,9 +35,11 @@
   // R9-09 (RC03): a found offering already proposed reads as waiting (the one drafts read), never offered again
   let waits = $state(new Map<string, string>());
   void readPending().then((l) => (waits = waitingOfferings(l)));
-  const fig = $derived(mapFigures(map));
+  // the platform map's ladders and environments: the served facts (pkg/facts ladders, platform.environments)
+  const FL = $derived(fact('ladders', {}, 50));
+  const FE = $derived(fact('platform.environments', {}, 0));
   const blocks = $derived<Blk[]>(map ? [
-    { n: 'Path to production', gt: 'Environments and ladders', gives: fig?.ladders.total ? `${plural(fig.ladders.total, 'ladder')} (${map.ladders.map((l) => l.name).join(', ')}) over ${plural(fig.envs.total, 'environment')}` : 'a path with no ladder yet', h: '#/build/path' }, // R6-40: the rows below name each environment; this row names each ladder once, never every ladder's steps again
+    { n: 'Path to production', gt: 'Environments and ladders', gives: FL?.total ? `${factSaid(FL)} (${(FL.rows ?? []).join(', ')}) over ${factSaid(FE)}` : 'a path with no ladder yet', h: '#/build/path' }, // R6-40: the rows below name each environment; this row names each ladder once, never every ladder's steps again
     ...map.rungs.map((r) => ({ n: r.name, gt: 'Environments and ladders', gives: 'an environment', h: '#/build/path?' + new URLSearchParams({ focus: 'env:' + r.id }) })),
     { n: 'Temporary environments', gt: 'Environments and ladders', gives: 'per pull request environments that expire on their own', h: '#/build/path?focus=env:temporary' },
     ...(cat?.offerings ?? []).map((o) => (o.prov === 'inferred' && waits.has(o.n) ? { n: o.n, gt: 'Offerings', gives: foundSaid(o, waits), h: hrefFor(`/build/offer/${encodeURIComponent(o.n)}`) } : o.prov === 'inferred' ? { n: o.n, gt: 'Offerings', gives: foundSaid(o), h: cfAcceptHref('offer', o.n), found: true } : { n: o.n, gt: 'Offerings', gives: o.src || `published by ${o.pub || 'your platform team'}`, h: '#/offerings/' + encodeURIComponent(o.n) })),

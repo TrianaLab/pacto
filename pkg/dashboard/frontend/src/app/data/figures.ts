@@ -5,7 +5,6 @@
 // its own, and figures.test.ts asserts sum == parts for every registered sum, at demo size and at scale.
 // scope: person (the reader's own work, whatever the page shows), view (what the page's scope, lens and filters keep),
 // fleet (everything Pacto reads) or object (one entity: its key goes in the scope key).
-import type { Attention } from './attention.svelte.ts';
 import type { Catalog } from './api/offerings.ts';
 
 // (round 10, S0) the figures are the count registry's facts (data/facts.registry.ts): one key, one unit, one scope, one read
@@ -23,27 +22,6 @@ export const figDef = (id: FigId): FigDef => FIGURES[id] as FigDef;
 
 // a sum from its parts' values: the only way a registered sum is computed
 export { figSum as sumOf };
-
-// the to-do selector (one for the badge, the rail, the footer sum and the pager): parts from the same items the list draws
-// (a replaced decision drawn, never counted), the total from the parts. keep: an entity page's slice.
-type TodoItem = Attention['items'][number];
-export function todoFigs(M: Pick<Attention, 'decide' | 'fix' | 'review' | 'viewOnly'> & { known?: Attention['known'] } | null, own: boolean, keep: (x: TodoItem) => boolean = () => true): Partial<Record<FigId, number | null>> {
-  const k = own ? (['todo.own.decide', 'todo.own.fix', 'todo.own.review', 'todo.own'] as const) : (['todo.decide', 'todo.fix', 'todo.review', 'todo.view'] as const);
-  if (!M) return { [k[0]]: null, [k[1]]: null, [k[2]]: null, [k[3]]: null };
-  // a view-only person acts on nothing: nothing counts for them (the badge reads 0); the page's Fix list is their owners',
-  // counted as the heading counts it (R4-08: "Fix 46" over "Fix 0 for their owners")
-  const fixN = M.known?.fix === false ? null : M.fix.filter(keep).length;
-  const v: Partial<Record<FigId, number | null>> = M.viewOnly ? { [k[0]]: 0, [k[1]]: own ? 0 : fixN, [k[2]]: 0 } : {
-    // R4-09 (RC60): a part whose read failed is unknown (null), so the sum is unknown too, never what answered
-    [k[0]]: M.known?.decide === false ? null : M.decide.filter((x) => keep(x) && !x.newer).length, [k[1]]: fixN, [k[2]]: M.review.filter(keep).length,
-  };
-  v[k[3]] = figSum(k[3], v);
-  return v;
-}
-
-// decideFig (R6-04, RC12): the Decide figure of a page that draws its own ordered Decide list, by the one count rule
-// (counted: a replaced decision is drawn and never counted); unknown when a part of its read failed
-export const decideFig = (items: readonly { newer?: unknown }[], missing?: readonly string[] | null): number | null => (missing?.length ? null : items.filter((x) => !x.newer).length);
 
 // the offering selector: one read of the catalog gives every part, and the declared total is their sum
 export function offeringFigs(c: { offerings: readonly { prov: string; requestable?: boolean }[]; offTotal: number; req?: { total: number } | null; inferredOff?: number }): Partial<Record<FigId, number>> {

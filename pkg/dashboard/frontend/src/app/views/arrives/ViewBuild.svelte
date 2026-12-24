@@ -17,7 +17,8 @@
   import IsoDefs from '../../iso/IsoDefs.svelte';
   import DoorArt from './DoorArt.svelte';
   import { readPending, mineOf, draftHref, draftTitle } from '../../data/builder/drafts.ts';
-  import { mapFigures, notOffered } from '../../data/facts.registry.ts';
+  import { fact, factSaid } from '../../data/facts.registry.ts';
+  import { offeringFigs } from '../../data/figures.ts';
   import { latest } from '../../kit/resource.svelte.ts';
   import { plural } from '../../kit/kit.ts';
   import { BUILD_DOORS, BUILD_GOALS, BUILD_LEVELS, doorOf } from '../../kit/vocab.ts';
@@ -35,8 +36,10 @@
   // Build a service counts the services there are to change, from the one selector every count of them uses (cold test 5 C6)
   let svcs = $state<Awaited<ReturnType<typeof serviceNames>> | undefined>(undefined);
   $effect(() => void serviceNames().then((x) => (svcs = x)));
-  const found = $derived(notOffered(cat)?.total ?? null);
-  const fig = $derived(mapFigures(map));
+  const found = $derived(cat ? offeringFigs(cat)['offerings.found'] ?? null : null);
+  // the platform map's environments, ladders and gates: the served facts (pkg/facts), as Build > Advanced and the ladder list read them
+  const FE = $derived(fact('platform.environments', {}, 0)), FL = $derived(fact('ladders', {}, 0)), FG = $derived(fact('platform.gates', {}, 0));
+  const fig = $derived(FE && FL && FG && FE.known ? { envs: FE, ladders: FL, gates: FG } : null);
   const steps = $derived<[string, boolean | null, string][]>([
     ['Environments', fig ? fig.envs.total > 0 : null, '#/build/path?focus=new:env'],
     ['Ladder', fig ? fig.ladders.total > 0 : null, '#/build/path?new=ladder'],
@@ -47,7 +50,7 @@
   // each door's live count: unknown when its read failed, never a guessed zero
   const counts = $derived<Record<string, string>>({
     service: svcs ? serviceWords(svcs, actor().teams) : svcs === null ? `services ${unk}` : '',
-    platform: fig ? `${plural(fig.envs.total, 'environment')} · ${plural(fig.ladders.total, 'ladder')}` : `environments ${unk}`,
+    platform: fig ? `${factSaid(fig.envs)} · ${factSaid(fig.ladders)}` : `environments ${unk}`,
     catalog: cat ? `${plural(cat.offTotal, 'offering')} declared · ${plural(cat.gpTotal, 'golden path')}${found ? ` · ${found} not offered yet` : ''}` : `offerings ${unk}`,
   });
   // maintainer feedback 11: three quick starts per door, each the one start of its goal (BUILD_GOALS), so no goal is

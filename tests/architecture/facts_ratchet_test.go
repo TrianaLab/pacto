@@ -1,96 +1,53 @@
 package architecture
 
 import (
-	"os"
-	"os/exec"
+	"io/fs"
+	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 	"testing"
 )
 
-// The dashboard's facts allowlist ratchet (unified audit round 9, M-S2). Every
-// view that still re-derives a fact sits in one of the per-lane
-// facts.allow.<lane>.ts files; facts.arch.test.ts (vitest) fails an entry that
-// no longer offends, so the list only shrinks. This gate fails an allowlist that
-// grows: the entries never exceed the committed facts.allow.count, and neither
-// the entries nor the count exceed what the base ref holds (the pull request's
-// base branch, origin/main otherwise) once that ref carries the split.
+// The dashboard's facts layer holds no exemption list (round 12, lane facts):
+// no facts.allow.* allowlist, no facts.figures.debt.* figure debt and no
+// count file a ratchet reads. facts.arch.test.ts and facts.figures.test.ts
+// (vitest) judge every source under src/app, data/ included, with nothing
+// excused, so a file that re-derives a fact fails the build instead of being
+// listed. This gate fails one that comes back under any name.
 
-const factsDir = "pkg/dashboard/frontend/src/app/"
+const factsDir = "pkg/dashboard/frontend/src/app"
 
-var (
-	factLanes  = []string{"sources", "shell", "builder", "flows", "ax"}
-	allowEntry = regexp.MustCompile(`(?m)^ {2}'[^']+': \['`)
-)
+var exemption = regexp.MustCompile(`^facts\.(allow|figures\.debt)(\.|$)|(allow|debt|exempt|adopt)(list)?\.(count|ts)$`)
 
-// allowTotal counts the allowlist entries read by read (a lane file's text, or
-// false when the file is absent).
-func allowTotal(read func(string) (string, bool)) (int, bool) {
-	n := 0
-	for _, l := range factLanes {
-		s, ok := read(factsDir + "facts.allow." + l + ".ts")
-		if !ok {
-			return 0, false
-		}
-		n += len(allowEntry.FindAllString(s, -1))
-	}
-	return n, true
-}
-
-func allowCap(t *testing.T, s string) int {
-	t.Helper()
-	n, err := strconv.Atoi(strings.TrimSpace(s))
-	if err != nil {
-		t.Fatalf("facts.allow.count is no integer: %q", s)
-	}
-	return n
-}
-
-func TestFactsAllowlistRatchet(t *testing.T) {
+func TestFactsHaveNoExemptionList(t *testing.T) {
 	root := repoRoot(t)
-	head := func(p string) (string, bool) {
-		b, err := os.ReadFile(root + "/" + p) //nolint:gosec // a path under the repository root
-		return string(b), err == nil
-	}
-	total, ok := allowTotal(head)
-	if !ok {
-		t.Fatal("a facts.allow.<lane>.ts file is missing")
-	}
-	countText, _ := head(factsDir + "facts.allow.count")
-	limit := allowCap(t, countText)
-	if total > limit {
-		t.Fatalf("the facts allowlist holds %d entries, more than facts.allow.count (%d): migrate the file onto the data/ selectors instead of listing it", total, limit)
-	}
-
-	base := "origin/main"
-	if b := os.Getenv("GITHUB_BASE_REF"); b != "" {
-		base = "origin/" + b
-	}
-	atBase := func(p string) (string, bool) {
-		cmd := exec.Command("git", "show", base+":"+p) //nolint:gosec // a fixed ref and a repository path
-		cmd.Dir = root
-		out, err := cmd.Output()
-		return string(out), err == nil
-	}
-	baseTotal, ok := allowTotal(atBase)
-	if !ok {
-		t.Logf("%s carries no split facts allowlist yet: the committed facts.allow.count (%d) is the limit", base, limit)
-		return
-	}
-	if total > baseTotal {
-		t.Errorf("the facts allowlist holds %d entries, more than %s (%d): the list only shrinks", total, base, baseTotal)
-	}
-	if baseCount, ok := atBase(factsDir + "facts.allow.count"); ok && limit > allowCap(t, baseCount) {
-		t.Errorf("facts.allow.count rose to %d over %s's %s: the limit only falls", limit, base, strings.TrimSpace(baseCount))
+	err := filepath.WalkDir(filepath.Join(root, factsDir), func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() && d.Name() == "node_modules" {
+			return filepath.SkipDir
+		}
+		if !d.IsDir() && exemption.MatchString(d.Name()) {
+			rel, _ := filepath.Rel(root, p)
+			t.Errorf("%s is an exemption list: judge the file, never list it", rel)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 
-func TestFactsAllowEntryPattern(t *testing.T) {
-	n, _ := allowTotal(func(string) (string, bool) {
-		return "export const X = {\n  'views/a.svelte': ['ax', 'why', ['count']],\n  'b.ts': ['ax', 'why', []],\n};\n", true
-	})
-	if n != 2*len(factLanes) {
-		t.Fatalf("the entry pattern counts %d over %d lanes, want %d", n, len(factLanes), 2*len(factLanes))
+func TestFactsExemptionPattern(t *testing.T) {
+	for _, name := range []string{"facts.allow.ts", "facts.allow.shell.ts", "facts.allow.count", "facts.figures.debt.ts", "facts.figures.debt.count", "facts.figures.debt.ax.ts"} {
+		if !exemption.MatchString(name) {
+			t.Errorf("%s passes the gate", name)
+		}
+	}
+	for _, name := range []string{"facts.registry.ts", "facts.arch.test.ts", "facts.figures.test.ts", "fact.svelte.ts"} {
+		if exemption.MatchString(name) && !strings.HasSuffix(name, ".test.ts") {
+			t.Errorf("%s is no exemption list", name)
+		}
 	}
 }

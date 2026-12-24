@@ -6217,6 +6217,8 @@ export interface components {
             key: string;
             /** @description False when Pacto cannot tell (no run records read, no such object): total is then 0 and means unknown, never none */
             known: boolean;
+            /** @description The unit's plural when it is not unit+s */
+            many?: string;
             /** @description True when rows holds fewer than total */
             more?: boolean;
             /** @description The rows counted, in the order the drill lists them; at most the request's rows, more says some were left out */
@@ -6241,6 +6243,7 @@ export interface components {
             domain?: string;
             env?: string;
             object?: string;
+            service?: string;
             team?: string;
             window?: string;
         };
@@ -18825,6 +18828,8 @@ export interface operations {
                 cluster?: string;
                 /** @description The entity an object fact is about: a team's owner key, a domain, a cluster */
                 object?: string;
+                /** @description A service's name: its slice of a To do (todo.*) */
+                service?: string;
                 /** @description A metric's window (default 30d) */
                 window?: "7d" | "30d" | "90d";
                 /** @description Rows each fact lists, -1 for every row; total always counts them all */

@@ -74,6 +74,10 @@ func ScopesOf(t testing.TB, q *fleet.Query, n int) Scopes {
 	sc.Objects["team.services"] = teams
 	sc.Objects["owner.stages"] = teams
 	sc.Objects["domain.services"] = domains
+	for _, k := range []string{"domain.calledBy", "domain.calls", "domain.teams"} {
+		sc.Objects[k] = domains
+	}
+	sc.Objects["starter.offerings"] = []string{"network", "data", "other"}
 	sc.Objects["cluster.services"] = clusters[:min(n, len(clusters))]
 	// one service's facts over its first services by name, a golden path's over the golden paths
 	snap := q.SnapshotForSerialization()
@@ -93,7 +97,7 @@ func ScopesOf(t testing.TB, q *fleet.Query, n int) Scopes {
 	}
 	slices.Sort(steps)
 	steps = slices.Compact(steps)
-	for _, k := range []string{"service.callers", "service.uses", "service.environments", "status.perEnv", "sbom.licences"} {
+	for _, k := range []string{"service.callers", "service.uses", "service.environments", "status.perEnv", "sbom.licences", "service.versions"} {
 		sc.Objects[k] = names[:min(n, len(names))]
 	}
 	sc.Objects["golden.bundled"] = paths[:min(n, len(paths))]

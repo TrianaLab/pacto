@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { heldFigure } from '../../data/facts.registry.ts';
   // #/build/offer/<name> (#600 M16 phase 13b-2, Build builds, Offerings consumes): Build's page of one offering, the one
   // place it is changed. It draws the offering's shell (offerings/ViewOffering, the same tabs Overview | How it is built |
   // History) with its editors: Change owner, Retire and Delete, Offer it for one found running (?accept=1 opens it), the
@@ -19,7 +20,6 @@
   import { withFacts, offeringOwner, type OfferingPage } from '../../data/builder/reads.ts';
   import type { PlatformMap } from '../../data/builder/reads.ts';
   import type { Route } from '../../router.ts';
-  import { counted } from '../../data/facts.registry.ts';
   import { readPending } from '../../data/builder/drafts.ts';
   import { W } from '../../kit/words.ts';
   import { waitingOfferings } from '../../data/builder/catalog.ts';
@@ -45,8 +45,8 @@
 {#snippet drafts()}<PendingDrafts kind="offering" {name} />{/snippet}
 {#snippet impl(i: NonNullable<NonNullable<OfferingPage['d']>['entity']['implementation']>, asks: string, lv: number)}<ImplEdit impl={i} {lv} {name} bind={route.query.get('bind')} {asks} {owner} users={o && page?.d?.offering ? o.consumers : null} envs={envs.map((e) => e.environment)} />{/snippet}
 <!-- its owner's slice of the to do list beside the drawing: what the offering, or a service's request of it, needs -->
-{#snippet todo(fig: Snippet)}<TodoRail of={{ name, keep: (x) => x.svc === name || x.raw?.provider?.label === name }} drawing={fig} />{/snippet}
-{#snippet avail()}<div class="folds"><Fold id="off-avail" title="Where teams can use it">{#snippet summary()}{plural(counted(envs, 'environment', name).total, 'environment')} now; changes go through the platform map draft{/snippet}<AvailEdit {name} {map} /></Fold></div>{/snippet}
+{#snippet todo(fig: Snippet)}<TodoRail of={{ name, scope: { service: name }, keep: (x) => x.svc === name || x.raw?.provider?.label === name }} drawing={fig} />{/snippet}
+{#snippet avail()}<div class="folds"><Fold id="off-avail" title="Where teams can use it">{#snippet summary()}{plural(heldFigure('offering.environments', envs).total, 'environment')} now; changes go through the platform map draft{/snippet}<AvailEdit {name} {map} /></Fold></div>{/snippet}
 
 <!-- view only (flow audit C1): who may not change the offering gets no editor of its own, from the one permission check (canAct);
      Change owner and How it is built stay, as proposals to the owning team (cold test 11 B5) -->

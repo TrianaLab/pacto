@@ -35,13 +35,15 @@ type Scope struct {
 	// Cluster is a cluster's name: the figure over the services observed running on it.
 	Cluster string `json:"cluster,omitempty"`
 	Object  string `json:"object,omitempty"`
+	// Service is one service's name: its slice of a To do (an entity page's rail).
+	Service string `json:"service,omitempty"`
 	// Window is a metric's window: 7d, 30d (the default) or 90d.
 	Window string `json:"window,omitempty"`
 }
 
 // key is s as a memo key.
 func (s Scope) key() string {
-	return strings.Join([]string{s.Team, s.Domain, s.Env, s.Cluster, s.Object, s.Window}, "\x00")
+	return strings.Join([]string{s.Team, s.Domain, s.Env, s.Cluster, s.Object, s.Window, s.Service}, "\x00")
 }
 
 // Fact is one figure: the rows it counts, their total, what one row is and
@@ -95,6 +97,7 @@ const (
 	sEnv     = "env"
 	sCluster = "cluster"
 	sObject  = "object"
+	sService = "service"
 	sWindow  = "window"
 )
 
@@ -110,12 +113,14 @@ var defs = map[string]Def{
 	"services.error":    {Unit: "service", Scopes: viewScopes, rows: count(worstIs("error"))},
 	"services.warning":  {Unit: "service", Scopes: viewScopes, rows: count(worstIs("warning"))},
 	"services.byEnv":    {Unit: "service", Scopes: viewScopes, rows: count(servicesByEnv)},
-	"findings.open":     {Unit: "finding", Scopes: viewScopes, rows: count(findingsOpen)},
-	"findings.error":    {Unit: "error", Scopes: viewScopes, rows: count(findingsOf("error"))},
-	"team.services":     {Unit: "service", Scopes: []string{sObject}, rows: count(teamServices)},
-	"domain.services":   {Unit: "service", Scopes: []string{sObject}, rows: count(domainServices)},
-	"cluster.services":  {Unit: "service", Scopes: []string{sObject}, rows: count(clusterServices)},
-	"repositories":      {Unit: "repository", Scopes: nil, rows: count(repositoriesAll)},
+	// a service with a problem: its worst open finding is an error or a warning (the sum of the two, each service once)
+	"services.problem": {Unit: "service", Scopes: viewScopes, rows: count(servicesProblem)},
+	"findings.open":    {Unit: "finding", Scopes: viewScopes, rows: count(findingsOpen)},
+	"findings.error":   {Unit: "error", Scopes: viewScopes, rows: count(findingsOf("error"))},
+	"team.services":    {Unit: "service", Scopes: []string{sObject}, rows: count(teamServices)},
+	"domain.services":  {Unit: "service", Scopes: []string{sObject}, rows: count(domainServices)},
+	"cluster.services": {Unit: "service", Scopes: []string{sObject}, rows: count(clusterServices)},
+	"repositories":     {Unit: "repository", Scopes: nil, rows: count(repositoriesAll)},
 	// security: the open advisories, the services carrying one and the exceptions in force, over the running revisions
 	"security.advisories": {Unit: "advisory", Scopes: viewScopes, rows: security(0)},
 	"security.carriers":   {Unit: "service", Scopes: viewScopes, rows: security(1)},
@@ -223,7 +228,7 @@ func Many(in Input, keys []string, s Scope, rows int) ([]Fact, error) {
 }
 
 func checkScope(d Def, s Scope) error {
-	set := map[string]string{sTeam: s.Team, sDomain: s.Domain, sEnv: s.Env, sCluster: s.Cluster, sObject: s.Object, sWindow: s.Window}
+	set := map[string]string{sTeam: s.Team, sDomain: s.Domain, sEnv: s.Env, sCluster: s.Cluster, sObject: s.Object, sWindow: s.Window, sService: s.Service}
 	for name, v := range set {
 		if v != "" && !slices.Contains(d.Scopes, name) {
 			return &Error{fmt.Sprintf("this fact takes no %s scope (it takes %s)", name, cmp.Or(strings.Join(d.Scopes, ", "), "none"))}
@@ -249,6 +254,13 @@ func count(f func(q *fleet.Query, s Scope) ([]string, error)) func(Input, Scope)
 func inScope(q *fleet.Query, s Scope, declaration string) ([]string, error) {
 	svcs, err := q.EntityKeys(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindService}, Audience: audience(s), BusinessDomain: s.Domain,
 		Cluster: s.Cluster, Template: fleet.TemplateExclude, Declaration: declaration})
+	if err == nil && s.Service != "" {
+		snap := q.SnapshotForSerialization()
+		svcs = slices.DeleteFunc(svcs, func(k string) bool {
+			sv := snap.Services[fleet.ServiceKey(k)]
+			return sv == nil || sv.Name != s.Service
+		})
+	}
 	if err != nil || s.Env == "" {
 		return svcs, err
 	}
@@ -318,7 +330,7 @@ func servicesExternal(q *fleet.Query, s Scope) ([]string, error) {
 // findings is the open attention items about the services in scope.
 func findings(q *fleet.Query, s Scope) ([]fleet.AttentionItem, error) {
 	items, err := q.AttentionItems(fleet.AttentionFilter{Audience: audience(s), BusinessDomain: s.Domain})
-	if err != nil || (s.Env == "" && s.Cluster == "") {
+	if err != nil || (s.Env == "" && s.Cluster == "" && s.Service == "") {
 		return items, err
 	}
 	svcs, err := inScope(q, s, "")
@@ -375,6 +387,22 @@ func worstIs(sev string) func(*fleet.Query, Scope) ([]string, error) {
 		sort.Strings(out)
 		return out, nil
 	}
+}
+
+// servicesProblem is the services in scope whose worst open finding is an
+// error or a warning: services.error plus services.warning, each once.
+func servicesProblem(q *fleet.Query, s Scope) ([]string, error) {
+	e, err := worstIs("error")(q, s)
+	if err != nil {
+		return nil, err
+	}
+	w, err := worstIs("warning")(q, s)
+	if err != nil {
+		return nil, err
+	}
+	out := slices.Concat(e, w)
+	slices.Sort(out)
+	return out, nil
 }
 
 // servicesByEnv is the services running in the scope's environment, each once.
