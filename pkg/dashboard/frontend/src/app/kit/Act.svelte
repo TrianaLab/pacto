@@ -13,7 +13,9 @@
   // state renders through here (acting.controls.arch.test.ts fails one that does not, or one marked 'local').
   import type { HTMLAnchorAttributes, HTMLButtonAttributes } from 'svelte/elements';
   import { may, actMay, canAct, type Want } from './acting.ts';
-  import WhoCan from './WhoCan.svelte';
+  // WhoCan loads with the first denied action (kit/Chunk), so the shell's first load never carries the ask's reads
+  import Chunk from './Chunk.svelte';
+  const whoCan = () => import('./WhoCan.svelte');
   // owner (R11-16): the team the object belongs to, required: '' says the page reads none, which a shared dashboard offers nobody
   // off: why the object's state turns it off for everyone ('' when it applies), as canAct's off
   type ActWant = { act: string; owner: string; phase?: string; by?: string; off?: string };
@@ -50,4 +52,4 @@
 </script>
 
 {#if !m.hidden}{#if href}<a {...rest as HTMLAnchorAttributes} {...da} {href} aria-disabled={why || busy ? 'true' : undefined} aria-busy={busy ? 'true' : undefined} aria-describedby={by} onclick={(e) => { if (why || busy) e.preventDefault(); else onclick?.(e); }}>{@render children()}</a>
-{:else}<button type="button" {...rest} {...da} disabled={!!why} aria-busy={busy ? 'true' : undefined} aria-describedby={by} onclick={press}>{@render children()}</button>{/if}{#if why && !shared}<span class="more" {id} data-act-why data-act-denied={denied ? m.ask : undefined}>{why}{#if denied && owner}{' '}<WhoCan {owner} what={asked} bare />{/if}</span>{/if}{/if}
+{:else}<button type="button" {...rest} {...da} disabled={!!why} aria-busy={busy ? 'true' : undefined} aria-describedby={by} onclick={press}>{@render children()}</button>{/if}{#if why && !shared}<span class="more" {id} data-act-why data-act-denied={denied ? m.ask : undefined}>{why}{#if denied && owner}{' '}<Chunk load={whoCan}>{#snippet children(W)}<W.default {owner} what={asked} bare />{/snippet}</Chunk>{/if}</span>{/if}{/if}

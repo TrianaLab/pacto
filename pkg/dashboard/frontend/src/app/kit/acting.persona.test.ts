@@ -40,6 +40,8 @@ describe('may() answers every persona for every action (M2)', () => {
       // Act: disabled with who can act and a working ask beside it, or enabled with nothing beside it
       const d = into(); apps.push(mount(Act, { target: d, props: { action: want, children: label, 'data-x': '1' } as never }));
       for (let i = 0; i < 4; i++) { await tick(); await Promise.resolve(); } flushSync();
+      // the ask (WhoCan) loads with the first denied action (kit/Chunk)
+      if (!m.allowed) await vi.waitFor(() => expect(d.querySelector('[data-act-why] [data-who-can]')).not.toBeNull());
       const b = d.querySelector<HTMLButtonElement>('button[data-x]')!;
       expect(b.disabled).toBe(!m.allowed);
       if (!m.allowed) {
@@ -54,7 +56,7 @@ describe('may() answers every persona for every action (M2)', () => {
       const c = into(); apps.push(mount(ActionConfirm, { target: c, props: { id: 'x:1', action: want, plan: { title: 'Do: it', plan: [], impact: '', why: '', signed: false, done: 'Done' } } }));
       flushSync();
       expect(c.querySelector<HTMLButtonElement>('[data-confirm]')!.disabled).toBe(!m.allowed);
-      if (!m.allowed) expect(c.querySelector('[data-act-denied] [data-who-can]')).not.toBeNull();
+      if (!m.allowed) await vi.waitFor(() => expect(c.querySelector('[data-act-denied] [data-who-can]')).not.toBeNull());
     });
   }
   it('an action on the page alone is never asked', () => {
