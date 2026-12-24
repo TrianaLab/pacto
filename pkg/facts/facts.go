@@ -252,6 +252,15 @@ func count(f func(q *fleet.Query, s Scope) ([]string, error)) func(Input, Scope)
 // view fact is taken over, so a team's or a domain's answer is a subset of
 // the fleet's.
 func inScope(q *fleet.Query, s Scope, declaration string) ([]string, error) {
+	type answer struct {
+		keys []string
+		err  error
+	}
+	a := q.Memo("inScope\x00"+declaration+"\x00"+s.key(), func() any { k, err := inScope0(q, s, declaration); return answer{k, err} }).(answer)
+	return slices.Clone(a.keys), a.err
+}
+
+func inScope0(q *fleet.Query, s Scope, declaration string) ([]string, error) {
 	svcs, err := q.EntityKeys(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindService}, Audience: audience(s), BusinessDomain: s.Domain,
 		Cluster: s.Cluster, Template: fleet.TemplateExclude, Declaration: declaration})
 	if err == nil && s.Service != "" {
@@ -327,8 +336,20 @@ func servicesExternal(q *fleet.Query, s Scope) ([]string, error) {
 	}), nil
 }
 
-// findings is the open attention items about the services in scope.
+// findings is the open attention items about the services in scope,
+// memoized per snapshot and scope: every severity, To do and group fact of a
+// page reads the one list (the fleet's attention items are the costly read at
+// 10k services).
 func findings(q *fleet.Query, s Scope) ([]fleet.AttentionItem, error) {
+	type answer struct {
+		items []fleet.AttentionItem
+		err   error
+	}
+	a := q.Memo("findings\x00"+s.key(), func() any { items, err := findingsOf0(q, s); return answer{items, err} }).(answer)
+	return a.items, a.err
+}
+
+func findingsOf0(q *fleet.Query, s Scope) ([]fleet.AttentionItem, error) {
 	items, err := q.AttentionItems(fleet.AttentionFilter{Audience: audience(s), BusinessDomain: s.Domain})
 	if err != nil || (s.Env == "" && s.Cluster == "" && s.Service == "") {
 		return items, err
