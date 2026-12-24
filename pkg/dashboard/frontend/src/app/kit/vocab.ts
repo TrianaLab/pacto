@@ -169,6 +169,10 @@ export const LEXICON = {
   platformMap: ['platform map', 'The one published document that lists the environments, ladders and gates of this installation.'],
   touched: ['Touched', 'Changed by Pacto in a data source, such as a pull request it opened or a file it wrote.'],
   dataBox: ['data box', 'A database, cache or bucket a service uses, with where it runs, its backups and its restores.'],
+  // R11-22 (RC42): the round 11 terms with no explanation
+  managed: ['Managed', 'Created and kept by Pacto: a change to it goes through a plan and a person, never an edit in the cluster.'],
+  hub: ['hub cluster', 'The cluster where Pacto runs and decides; it delivers to its member clusters.'],
+  temporaryEnvironment: ['temporary environment', 'An environment made for one change and removed when it expires, to try a change before it moves on.'],
 } as const satisfies Record<string, readonly [string, string]>;
 
 // The words people search the glossary with that are not the lexicon's own (#600 M16 phase 3): each lands on the
@@ -180,7 +184,7 @@ export const ALIASES: Record<string, keyof typeof LEXICON> = {
   unknown: 'cantTell', pause: 'freeze', resume: 'unfreeze',
   policy: 'gate', 'argo cd': 'applier', flux: 'applier', 'write-ahead log': 'wal', 'point in time': 'wal',
   'break glass': 'emergencyAccess', breakglass: 'emergencyAccess', 'emergency': 'emergencyAccess', detach: 'removeConnection', disconnect: 'removeConnection',
-  apiserver: 'apiserver', 'api server': 'apiserver', 'advise': 'whoApproves', autonomous: 'whoApproves', 'autonomy gate': 'whoApproves',
+  apiserver: 'apiserver', 'api server': 'apiserver', 'managed by pacto': 'managed', preview: 'temporaryEnvironment', 'advise': 'whoApproves', autonomous: 'whoApproves', 'autonomy gate': 'whoApproves',
 };
 
 // The synonyms a person may search with but no screen says (W29, RC42): each is an alias of the one glossary term above,
