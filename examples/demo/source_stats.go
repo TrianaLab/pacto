@@ -200,3 +200,50 @@ func auditPromotionRecords(rd *auditlog.Reader) []runrecord.Record {
 		cur = p.Next
 	}
 }
+
+// opLog holds the run records the demo promoter writes as it concludes an
+// operation, from the operation itself (runrecord.FromOperation, the one
+// function the real promoter's emitter calls): a promotion, rollback or
+// restore the tab runs is counted by Metrics, the metric facts and the CLI
+// alike, never only drawn. A publish writes none.
+type opLog struct {
+	mu      sync.Mutex
+	entries []stats.Entry
+}
+
+// add records a concluded operation's run record.
+func (l *opLog) add(r runrecord.Record) {
+	data, err := runrecord.Encode(r)
+	if err != nil {
+		return // a record the format refuses is not written, as the emitter drops it
+	}
+	sum := sha256.Sum256(data)
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.entries = append(l.entries, stats.Entry{Record: r, Digest: "sha256:" + hex.EncodeToString(sum[:]), Anchor: runrecord.AnchorTag(r.Service)})
+}
+
+// over is read with the operations' run records joined, of the services
+// named (every one for nil), as the stats repository the promoter writes to
+// would answer.
+func (l *opLog) over(read func(context.Context, []string) (stats.RecordSet, error)) func(context.Context, []string) (stats.RecordSet, error) {
+	return func(ctx context.Context, services []string) (stats.RecordSet, error) {
+		set, err := read(ctx, services)
+		if err != nil {
+			return set, err
+		}
+		anchors := map[string]bool{}
+		for _, s := range services {
+			anchors[runrecord.AnchorTag(s)] = true
+		}
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		set.Entries = slices.Clip(set.Entries)
+		for _, e := range l.entries {
+			if services == nil || anchors[e.Anchor] {
+				set.Entries = append(set.Entries, e)
+			}
+		}
+		return set, nil
+	}
+}

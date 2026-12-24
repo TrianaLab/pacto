@@ -80,6 +80,8 @@ export function drillHref(m: NonNullable<Metric>, o: Obj, w = '90') {
 // the records' total, lead time is the median of the promotions those records list (never the record count, which adds
 // each publish record) and is null with no joined promotion, which the section says. A read that fails is null: Unknown,
 // never 0.
+// factSeconds: a served duration fact's figure (its value, in hours) in seconds; null when it has none
+export const factSeconds = (f: { known: boolean; value?: number | null } | null | undefined): number | null => (f?.known && f.value != null ? Math.round(f.value * 3600) : null);
 export async function figureOf(m: NonNullable<Metric>, o: Obj, w = '90'): Promise<number | null> {
   const window = WINDOW_OF[w] ?? '90d';
   const f = filters(o);
@@ -90,7 +92,7 @@ export async function figureOf(m: NonNullable<Metric>, o: Obj, w = '90'): Promis
     const a = await cached(`axfact:${m}:${window}:${JSON.stringify(f)}`, () => api.facts({ keys: `metric.${m}`, window: window as '7d' | '30d' | '90d', service: f.service, env: f.environment, rows: 0 })).catch(() => null);
     const x = a?.facts?.[0];
     if (!x?.known) return null;
-    return METRIC[m].duration ? (x.value != null ? Math.round(x.value * 3600) : null) : x.total;
+    return METRIC[m].duration ? factSeconds(x) : x.total;
   }
   const r = await cached(`axfig:${m}:${window}:${JSON.stringify(f)}`, () => api.statsRecords({ window, metric: m, ...f, limit: 1 })).catch(() => null);
   if (!r) return null;

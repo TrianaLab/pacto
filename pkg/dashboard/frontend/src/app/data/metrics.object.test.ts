@@ -7,7 +7,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const api = vi.hoisted(() => ({ statsRecords: vi.fn(), stats: vi.fn() }));
+const api = vi.hoisted(() => ({ statsRecords: vi.fn(), stats: vi.fn(), facts: vi.fn() }));
 vi.mock('../../lib/api.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../lib/api.ts')>()), api }));
 
 import { FIGS, figureOf, figuresOf, drillHref, recordsHeader, chipsOf, figureShown, figureLabel, kindOf, DEPLOY_FREQUENCY, runOutcomeWord, runAuditHref, runGateWord, type Obj, type ObjKind } from './metrics.ts';
@@ -31,6 +31,9 @@ describe('one figure per metric, object and window (R6-06, RC13)', () => {
   beforeEach(() => {
     resetCore();
     api.statsRecords.mockReset().mockImplementation(async (q: Record<string, unknown>) => ({ items: [], total: totalOf(q), provenance: 'verified', ...(q.metric === 'leadTime' ? { leadTime: { p50Seconds: 360 * totalOf(q), joined: 40 + totalOf(q) } } : {}) }));
+    // GET /api/facts answers a metric fact over the records its drill lists (pkg/facts metric(): stats.Prepared.Behind, the
+    // same definition GET /api/stats/records pages), so the mock answers each from the records' own total
+    api.facts.mockReset().mockImplementation(async (q: Record<string, unknown>) => ({ facts: String(q.keys).split(',').map((key) => { const metric = key.replace(/^metric\./, ''); const total = totalOf({ window: q.window, metric, service: q.service, environment: q.env }); return { key, total, known: true, rows: [], unit: '', scope: {}, asOf: '', ...(metric === 'leadTime' ? { value: (360 * total) / 3600 } : {}) }; }) }));
     api.stats.mockReset().mockResolvedValue({ totals: { environments: [{ environment: 'prod', leadTime: { p50Seconds: 7200 } }] }, leadTimeGroups: [{ key: 'chain-end', leadTime: { p50Seconds: 3600 } }] });
   });
   for (const [kind, obj] of Object.entries(OBJS) as [ObjKind, Obj][]) for (const w of WINDOWS) for (const m of FIGS[kind]) {
@@ -59,16 +62,16 @@ describe('one figure per metric, object and window (R6-06, RC13)', () => {
     expect(drillHref('changes', OBJS.data)).not.toContain('env=');
   });
   it('a known zero reads 0, an unread figure Unknown, promotions the deploy frequency', async () => {
-    api.statsRecords.mockResolvedValueOnce({ items: [], total: 0 });
+    api.facts.mockResolvedValueOnce({ facts: [{ key: 'metric.promotions', total: 0, known: true, rows: [], unit: 'promotion', scope: {}, asOf: '' }] });
     expect(figureShown('promotions', await figureOf('promotions', OBJS.service))).toBe('0');
-    api.statsRecords.mockRejectedValueOnce(new Error('down'));
+    api.facts.mockRejectedValueOnce(new Error('down'));
     expect(figureShown('changes', await figureOf('changes', { service: 'other' }))).toBe('Unknown');
     expect(figureLabel('promotions', 3)).toContain(DEPLOY_FREQUENCY);
   });
   it('lead time reads the object over the whole fleet, never the Showing scope, from its drill\'s own read', async () => {
     location.hash = '#/services/payments-api?show=team-other';
     expect(await figureOf('leadTime', OBJS.env)).toBe(360 * totalOf({ window: '90d', metric: 'leadTime', service: 'payments-api', environment: 'prod' }));
-    expect(api.statsRecords.mock.calls.every(([q]) => !('scope' in q) && !('teams' in q))).toBe(true);
+    expect(api.facts.mock.calls.every(([q]) => !('team' in q) && !('teams' in q))).toBe(true);
     expect(api.stats).not.toHaveBeenCalled();
   });
   it('the section draws every figure with its window and object chips', async () => {

@@ -32,6 +32,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/diff"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/runrecord"
 	"github.com/trianalab/pacto/v5/pkg/validation"
 	"github.com/trianalab/pacto/v5/pkg/workloadmanager"
 )
@@ -83,6 +84,8 @@ type stream struct {
 }
 
 type demoDelivery struct {
+	// runs are the run records the promoter wrote for the operations it concluded
+	runs  opLog
 	mu    sync.Mutex
 	now   func() time.Time
 	later func(func()) // runs the promoter's next step
@@ -1410,6 +1413,11 @@ func (d *demoDelivery) conclude(o *delivery.OperationObject, outcome delivery.Ou
 	o.Status.Phase, o.Status.Outcome, o.Status.Verification = delivery.PhaseConcluded, outcome, verification
 	at := d.clock()
 	o.Status.Seq, o.Status.StageUID, o.Status.Times.Finished, o.Status.Policy = seq, st.Metadata.UID, stamp(at), &st.Spec
+	// the promoter writes the operation's run record as it concludes it (runrecord.FromOperation, as its emitter does)
+	if rec, ok := runrecord.FromOperation(runrecord.OperationInput{UID: o.Metadata.UID, Namespace: o.Metadata.Namespace, Spec: o.Spec, Status: o.Status,
+		PactoVersion: "demo", RecordedAt: at.UTC().Truncate(time.Second)}); ok {
+		d.runs.add(rec)
+	}
 	done := delivery.Concluded{UID: o.Metadata.UID, Seq: seq, Outcome: outcome, Verification: verification, Reason: o.Status.Reason,
 		Type: o.Spec.Type, Person: len(o.Status.Approvals) > 0 || o.Status.ActorClass == delivery.ClassHuman,
 		ClearedBreaking: delivery.ClearedBreaking(o.Status.Plan)}

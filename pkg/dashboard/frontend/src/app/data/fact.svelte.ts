@@ -7,6 +7,7 @@
 import { api, type FactsAnswer } from '../../lib/api.ts';
 import { onClear } from './core.ts';
 import { plural } from '../kit/kit.ts';
+import { untrack } from 'svelte';
 
 export type Fact = NonNullable<FactsAnswer['facts']>[number] & { failed?: boolean };
 // a fact's scope: Home's Showing teams (owner keys, comma-separated), a business domain, an environment, a cluster, the one object an
@@ -25,7 +26,8 @@ const idOf = (key: string, s: FactScope, rows: number) => `${key}|${scopeId(s, r
 
 // epoch: a clear every reader depends on, so a fact asked before the clear and dropped with it is asked again
 const clears = $state({ epoch: 0 });
-onClear(() => { gen++; asked.clear(); queue = new Map(); for (const k of Object.keys(store)) delete store[k]; clears.epoch++; });
+// untracked: a clear an effect asks for (a publish that forgets the cache) never makes that effect read the store it empties
+onClear(() => untrack(() => { gen++; asked.clear(); queue = new Map(); for (const k of Object.keys(store)) delete store[k]; clears.epoch++; }));
 
 function flush() {
   flushing = false;

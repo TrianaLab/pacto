@@ -20,7 +20,7 @@
   import HomeFigs from './HomeFigs.svelte';
   import type { FleetMapAnswer } from '../../../lib/api.ts';
   import { fmt, plural, withQ, pathOf, detailHref } from '../../kit/kit.ts';
-  import { leadGroupEnvs } from '../../data/metrics.ts';
+  import { leadGroupEnvs, factSeconds, WINDOW_OF } from '../../data/metrics.ts';
   import type { Route } from '../../router.ts';
   import { matchOfCoverage } from '../../../lib/fleetHeadline.ts';
   import { hoursText } from '../../../lib/format.ts';
@@ -98,12 +98,12 @@
   // (R12, lane facts, RC13) the key figures are the served metric facts (pkg/facts metric.*: the one function per metric
   // `pacto fleet facts` and pacto_fleet_facts read over the same run records), in the page's scope, window and environment;
   // the per-bucket charts draw the stats read. This month and a several-environment lead group read the stats as before.
-  const FW = $derived(w === '7' || w === '30' || w === '90' ? (`${w}d` as const) : undefined);
+  const FW = $derived(w === 'month' ? undefined : (WINDOW_OF[w] as '7d' | '30d' | '90d' | undefined));
   const msc = $derived({ ...homeScope(), ...(p.get('svc') ? { service: p.get('svc')! } : {}), ...(ttpEnvs.length === 1 ? { env: ttpEnvs[0] } : {}), window: FW });
   const served = $derived(!!FW && ttpEnvs.length <= 1);
   const FP = $derived(served ? fact('metric.promotions', msc, 0) : null), FLT = $derived(served ? fact('metric.leadTime', msc, 0) : null);
   const FC = $derived(served ? fact('metric.changeFailures', msc, 0) : null), FB = $derived(served ? fact('metric.blocked', msc, 0) : null);
-  const dv = $derived(served ? { promotions: FP?.known ? FP.total : null, cfr: FP?.known && FC?.known ? { bad: FC.total, of: FP.total, rate: FP.total ? Math.round((100 * FC.total) / FP.total) : null } : { rate: null, bad: 0, of: 0 }, ttp: FLT?.known && FLT.value != null ? Math.round(FLT.value * 3600) : null } : deliveredOf(T, ttpG?.leadTime.p50Seconds, ttpEnvs));
+  const dv = $derived(served ? { promotions: FP?.known ? FP.total : null, cfr: FP?.known && FC?.known ? { bad: FC.total, of: FP.total, rate: FP.total ? Math.round((100 * FC.total) / FP.total) : null } : { rate: null, bad: 0, of: 0 }, ttp: factSeconds(FLT) } : deliveredOf(T, ttpG?.leadTime.p50Seconds, ttpEnvs));
   const cfr = $derived(dv.cfr);
   const promoted = $derived(dv.promotions);
   const TABS = $derived<[string, string, null, string][]>([['Speed and safety', wq(pathOf(), { lens: '' }), null, 'speed'], ['Cost', wq(pathOf(), { lens: 'cost' }), null, 'cost']]);
