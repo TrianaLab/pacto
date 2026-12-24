@@ -929,24 +929,26 @@ routes:
     actions:
       - '{ } Code'
   - id: delivery-decision
-    dashboard: '#/delivery/decisions/pay-agent-promote-22'
-    # round 11 (67084de2ea): the reader asked for this change, so they may not decide it: the page lists who can
-    # approve with Ask them, and offers no Approve (nor its After Approve)
+    # round 11 (67084de2ea): a change the reader asked for lists who approves and offers no Approve, so the route is the
+    # decision alice may approve (pay-agent into prod-eu)
+    dashboard: '#/delivery/decisions/pay-agent-promote-21'
     landmarks:
       - id: title
         heading: h1
         aboveFold: true
-      - id: who-approves
-        heading: h2:Who approves
-        aboveFold: true
       - id: gates
         heading: h2:Gates for this change the same list appears in the confirm step
+        aboveFold: true
       - id: where-now
         heading: h2:Where is it now?
+        aboveFold: true
+      - id: after-approve
+        heading: h2:After Approve
     actions:
       - Ask an agent
       - '{ } Code'
       - Reject
+      - Approve
   - id: stage
     dashboard: '#/stages/payments/prod'
     landmarks:
