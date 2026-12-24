@@ -87,21 +87,11 @@ export function snapshotKnowledge(meta: MetaLike | null | undefined): SnapshotKn
   if (!meta) {
     return { level: 'unknown', degradedSources: 0, staleSources: 0, unavailableSources: 0, incomplete: true, countsBounded: false };
   }
-  let degraded = 0, stale = 0, unavailable = 0, countsBounded = false;
-  if (meta.sourceCounts) {
-    ({ partial: degraded = 0, stale = 0, unavailable = 0 } = meta.sourceCounts);
-  } else {
-    // An advisory source never counts against the answer, as in sourceCounts.
-    for (const s of meta.sources ?? []) {
-      if (s?.advisory) continue;
-      switch (s?.status) {
-        case 'partial': degraded++; break;
-        case 'stale': stale++; break;
-        case 'unavailable': unavailable++; break;
-      }
-    }
-    countsBounded = meta.sourcesTruncated === true;
-  }
+  // the server's tally of the whole source population (ProductMeta.sourceCounts, always answered): never recounted here
+  // from the sources preview, which is cut at the 10k-service scale. An answer without it says the counts are bounded.
+  let degraded = 0, stale = 0, unavailable = 0;
+  const countsBounded = !meta.sourceCounts;
+  if (meta.sourceCounts) ({ partial: degraded = 0, stale = 0, unavailable = 0 } = meta.sourceCounts);
   // Strictest-first: an unavailable source is the worst, then stale, then partial.
   // A degraded source ALWAYS wins over the declared completeness (so a source that
   // is down is never masked by a snapshot that happens to say `empty`/`complete`).

@@ -27,18 +27,25 @@ import { join, relative } from 'node:path';
 export type Rule = 'raw' | 'perm' | 'draft' | 'tally' | 'count' | 'derive' | 'await' | 'empty' | 'helper' | 'auditq';
 
 const APP = __dirname;
-const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? (f === '__snapshots__' || f === 'testdata' ? [] : files(p)) : /\.(ts|svelte)$/.test(f) && !/\.test\.ts$/.test(f) ? [p] : []; });
-// every source, data/ included (fact.svelte.ts is the one reader of the served facts)
-const every = files(APP).map((f) => [relative(APP, f), readFileSync(f, 'utf8')] as const).filter(([f]) => f !== 'data/fact.svelte.ts');
-const all = every.filter(([f]) => !f.startsWith('data/'));
-const dataFiles = every.filter(([f]) => f.startsWith('data/'));
+const LIB = join(APP, '..', 'lib');
+const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? (f === '__snapshots__' || f === 'testdata' || f === 'generated' ? [] : files(p)) : /\.(ts|svelte)$/.test(f) && !/\.(test|typetest)\.ts$/.test(f) && !/(^|\/)testkit\.ts$/.test(f) ? [p] : []; });
+// (R12, lane facts) every source under src/app AND src/lib (the fleet map's drawing and modes, the formatters, the headline):
+// a figure drawn from lib is judged as one drawn from a view. fact.svelte.ts is the one reader of the served facts.
+// The data layer is the selectors (src/app/data) and the client they read through (lib/api.ts, its transport and the
+// session store): what every other file must not import or re-derive, judged by the selector rules below.
+const CLIENT = new Set(['../lib/api.ts', '../lib/transport.ts', '../lib/session.svelte.ts']);
+const every = [...files(APP), ...files(LIB)].map((f) => [relative(APP, f), readFileSync(f, 'utf8')] as const).filter(([f]) => f !== 'data/fact.svelte.ts');
+const inData = (f: string) => f.startsWith('data/') || CLIENT.has(f);
+const all = every.filter(([f]) => !inData(f));
+const dataFiles = every.filter(([f]) => inData(f));
 
 const PERM = ['canChange', 'viewOnly', 'decide', 'access', 'changeBlocked', 'ownerOfKind', 'accessOf', 'typeAccess'];
 // a type-only import is erased at build time, so it reads nothing: it never counts as reading the raw client
 const imports = (s: string) => [...s.matchAll(/import\s+(type\s+)?\{([^}]*)\}\s+from\s+'([^']+)'/g)].map((m) => ({ typeOnly: !!m[1], names: m[2].split(',').map((x) => x.trim().replace(/^type\s+/, '').split(/\s+as\s+/)[0]), from: m[3] }));
 // a file typed from the server's models: a value or a type from data/ (every selector answers model rows), lib/api or the
 // generated schema. Reading the rows through a selector module does not make counting them in a view right.
-const typedFromModels = (s: string) => /from\s+'[^']*(\/data\/|lib\/api(\.ts)?'|lib\/generated)/.test(s);
+// a lib module reads the models by a relative path: ./api, ../api, ./generated/…, or the fleet map's lens types (./lens)
+const typedFromModels = (s: string) => /from\s+'[^']*(\/data\/|lib\/api(\.ts)?'|lib\/generated)/.test(s) || /from\s+'(?:\.\.?\/)+(?:api|generated\/[^']+|fleetMap\/lens|lens)(?:\.ts)?'/.test(s);
 // a comment is cut until none is left, so a nested or broken <!-- never survives one pass (CodeQL js/incomplete-multi-character-sanitization)
 const uncommented = (s: string) => { let t = s.replace(/\/\/.*$/gm, ''), u = ''; while (u !== t) { u = t; t = t.replace(/<!--[\s\S]*?-->/g, ''); } return t; };
 // the read-state components draw the states themselves
@@ -146,12 +153,18 @@ export function offends(f: string, s: string): Rule[] {
 }
 
 describe('the facts layer: one selector per fact, nothing excused (rounds 5 to 12)', () => {
-  it('no view or component outside data/ re-derives a fact', () => {
+  it('no view, component or lib module outside the data layer re-derives a fact', () => {
     const bad = all.flatMap(([f, s]) => { const r = offends(f, s); return r.length ? [`${f}: ${r.join(',')}`] : []; });
     expect(bad).toEqual([]);
   });
-  it('no data/ module keeps a generic counting helper (a duplicate count moved into data/ fails too)', () => {
+  it('no data-layer module keeps a generic counting helper (a duplicate count moved into data/ fails too)', () => {
     expect(dataFiles.flatMap(([f, s]) => (offendsData(s).length ? [f] : []))).toEqual([]);
+  });
+  it('walks src/lib too, with the lib modules\' own model imports', () => {
+    expect(every.some(([f]) => f === '../lib/fleetMap/render.ts') && every.some(([f]) => f === '../lib/fleetMap/modes.ts')).toBe(true);
+    expect(all.some(([f]) => f === '../lib/fleetMap/render.ts')).toBe(true);
+    expect(offends('../lib/fleetMap/x.ts', "import type { MapGroup } from './lens';\nconst n = gs.filter((g) => g.bad).length;")).toContain('count');
+    expect(offends('../lib/x.ts', "import type { Stats } from './api.ts';\nconst n = countWhere(xs, (x) => x.bad);")).toContain('helper');
   });
   it('the detector catches each class (seeded cases)', () => {
     expect(offends('views/x/A.svelte', "import { readX } from '../../data/api/entity.ts';")).toContain('raw');
@@ -280,7 +293,7 @@ const TALLY: readonly RegExp[] = [
 ];
 export const tallies = (s: string) => TALLY.some((r) => r.test(s.replace(/\/\/.*$/gm, '')));
 describe('served facts: no surface counts what the server counts (round 12, lane facts)', () => {
-  it('nothing under src/app, data/ included, tallies services by severity or state', () => {
+  it('nothing under src/app or src/lib, the data layer included, tallies services by severity or state', () => {
     expect(every.filter(([, s]) => tallies(s)).map(([f]) => f)).toEqual([]);
   });
   it('the detector catches each class (seeded cases)', () => {

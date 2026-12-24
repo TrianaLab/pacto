@@ -276,7 +276,9 @@ const MAX_CARDS = 220;
 const MAX_NAMES = 160;
 
 const isProblem = (n: MapNode) => n.severity === 'error' || n.severity === 'warning';
-const sevRank = (n: MapNode) => (n.severity === 'error' ? 2 : n.severity === 'warning' ? 1 : 0);
+// a label's draw order by its node's own severity (the server's worst for that node): a sort key, never a tally
+const LABEL_ORDER: Record<string, number> = { error: 2, warning: 1 };
+const sevRank = (n: MapNode) => LABEL_ORDER[n.severity ?? ''] ?? 0;
 
 /** prio orders services for a name or a card: worst first, declared before inferred, busiest, then by key. */
 function prio(a: PlacedNode, b: PlacedNode): number {
