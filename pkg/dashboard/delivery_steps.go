@@ -150,7 +150,7 @@ func (s *Server) deliverySteps(ctx context.Context, in *stepsInput) (*stepsOutpu
 		paused := pausesOf(ctx, api, &out.Body.Listing, stages)
 		for _, service := range heldServices(stages, heldByStage(ops), paused) {
 			for _, ev := range s.serviceSteps(ctx, sc, nil, service, "") {
-				if holdingConditions[ev.Condition] && ev.Condition != "waiting" {
+				if delivery.StateHolds(ev.Condition) && ev.Condition != "waiting" {
 					out.Body.Steps = append(out.Body.Steps, ev)
 				}
 			}
@@ -208,16 +208,12 @@ func blockedServices(stages []delivery.StageObject, ops []delivery.OperationObje
 	return slices.Compact(out)
 }
 
-// holdingConditions are the Stage conditions that hold a step: next says them
-// first and the step is held.
-var holdingConditions = map[string]bool{"paused": true, "failed": true, "frozen": true, "autohold": true, "waiting": true}
-
 // heldServices are the services with a Stage that is paused, failed, frozen or
 // on auto-hold (the held read), from one pause read over every Stage.
 func heldServices(stages []delivery.StageObject, held map[string]int, paused map[string]*delivery.Paused) []string {
 	var out []string
 	for _, st := range stages {
-		if c := stageState(st, held, paused); holdingConditions[c] && c != "waiting" {
+		if c := stageState(st, held, paused); delivery.StateHolds(c) && c != "waiting" {
 			out = append(out, st.Spec.Service.Name)
 		}
 	}
@@ -258,7 +254,7 @@ func (s *Server) serviceSteps(ctx context.Context, sc stepsCtx, judged *delivery
 		ev := evaluateStep(stepIn{st: st, op: op, plan: plan, hold: stepHold(st, paused[k]), ladders: ladders, upstream: upstreamEnv(st, sc.byKey), read: read})
 		ev.Counts = countStep(ev.Gates)
 		ev.Condition = stageState(*st, held, paused)
-		ev.Held = holdingConditions[ev.Condition]
+		ev.Held = delivery.StateHolds(ev.Condition)
 		ev.Frozen, ev.Paused = st.Status.Frozen, paused[k] != nil
 		ev.Waits = waitsOf(ev, op, heldOps[k])
 		ev.State, ev.Next = stepState(ev, op != nil && op.Status.Phase == delivery.PhaseHeld)

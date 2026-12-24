@@ -78,6 +78,7 @@ type StageRow struct {
 	Level            string   `json:"level,omitempty" doc:"observe, advise, auto-nonbreaking or autonomous; empty when the Stage does not report one"`
 
 	State       string        `json:"state" enum:"paused,failed,frozen,autohold,waiting,empty,unverified,verified,unknown" doc:"The one state the Stage is counted in, as the board's state filter and counts.byEnvironment count it. paused comes first: the promoter is down or degraded, so every other field may be stale. unknown appears only on status rows whose operations could not be read; the board never emits it"`
+	Holding     bool          `json:"holding" doc:"The state holds what comes next into the Stage (paused, failed, frozen, on auto-hold or waiting for a person): drawn as needing attention"`
 	Paused      *Paused       `json:"paused,omitempty" doc:"Why the promoter is down or degraded for the Stage and as of when: its heartbeat is stale, missing or unreadable, or it reported DeliveryPaused (it runs but cannot see the registry or a watch, so it may act on stale state). A pause is a report: no write path reads it"`
 	ContractRef string        `json:"contractRef,omitempty" doc:"The digest-pinned contract the running artifact names (delivery.pacto.trianalab.io/contract), when its artifact could be read"`
 	ReadyFix    string        `json:"readyFix,omitempty" doc:"What to change so the Stage can promote, when Ready is False with a known reason"`
@@ -230,6 +231,7 @@ func RowOf(st StageObject, in RowInput) StageRow {
 		Held: in.Held, HeldUnknown: in.HeldUnknown, Candidate: ss.Candidate, Level: string(ss.Level), Actions: []string{},
 		State: StageState(st, in.Held, in.HeldUnknown, in.Paused != nil), Paused: in.Paused, Applier: ss.Applier, UnplannedChange: ss.UnplannedChange,
 		ErrorBudget: ss.ErrorBudget}
+	row.Holding = StateHolds(row.State)
 	if ss.Pointer != "" {
 		run := in.Read[ss.Pointer]
 		row.Version, row.ContractRef, row.SourceRevision = run.Version, run.Contract, run.Source
@@ -417,6 +419,17 @@ func ClassPhrase(c ActorClass) string {
 // other field may be stale while the promoter is down or degraded, then failed,
 // frozen, autohold, then unknown when its operations could not be read, then
 // waiting (held operations), empty, unverified or verified.
+// StateHolds says whether a Stage in state holds what comes next into it
+// (paused, failed, frozen, on auto-hold or waiting for a person): the one rule
+// the board row's holding, a step's held and every drawing read.
+func StateHolds(state string) bool {
+	switch state {
+	case "paused", "failed", "frozen", "autohold", "waiting":
+		return true
+	}
+	return false
+}
+
 func StageState(st StageObject, held int, heldUnknown, paused bool) string {
 	ss := st.Status
 	switch {

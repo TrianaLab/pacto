@@ -198,7 +198,7 @@ export function isoDlv(env: Env | null, service: string, targets: Placed[] = [],
   // each row is one Stage: its key (the step evaluation's) and the state the board counts it in, both the server's; what holds
   // it is said from its step (data/api/steps.ts stepHoldSaid), never worked out here (R10-03: a paused Stage read "waits for
   // a person to decide" while the server said no person decides it)
-  const rows = (env?.environments ?? []).filter((r) => r.service === service).map((r) => ({ env: r.environment, cluster: r.cluster || hub || 'the cluster Pacto runs in', key: stepKey(r), state: r.state, ver: r.version ?? '', verified: !!r.verified }));
+  const rows = (env?.environments ?? []).filter((r) => r.service === service).map((r) => ({ env: r.environment, cluster: r.cluster || hub || 'the cluster Pacto runs in', key: stepKey(r), state: r.state, holding: r.holding, ver: r.version ?? '', verified: !!r.verified }));
   if (rows.length) { const lad = ladderOf(rows); return { ladder: lad && { id: lad.id, name: lad.name, path: lad.path, gates: lad.gates }, rows, order, from: 'stages', why: '', rolling }; }
   const seen = new Set<string>();
   const placed = targets.filter((t) => t.env && !seen.has(t.env + '|' + t.cluster) && !!seen.add(t.env + '|' + t.cluster)).map((t) => ({ env: t.env, cluster: t.cluster, ver: t.version }));

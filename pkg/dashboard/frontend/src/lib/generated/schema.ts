@@ -6058,6 +6058,8 @@ export interface components {
             heldOperation?: string;
             /** @description The Stage's operations could not be read, so held is not known */
             heldUnknown?: boolean;
+            /** @description The state holds what comes next into the Stage (paused, failed, frozen, on auto-hold or waiting for a person): drawn as needing attention */
+            holding: boolean;
             /** @description The newest re-check of the running version after it shipped (status.lastCheck) */
             lastCheck?: components["schemas"]["Delivery.CheckSummary"];
             /** @description observe, advise, auto-nonbreaking or autonomous; empty when the Stage does not report one */
