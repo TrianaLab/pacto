@@ -19,7 +19,7 @@
  * browser test can check that none overlap, cross the edge or shrink below
  * the smallest type step.
  */
-import { countOf, formatCount } from '../format';
+import { plural, formatCount } from '../format';
 import { attentionCategoryLabel } from '../entityLabels';
 import { edgeVisible, groupCount, isSpecial, ribbonCount, type Lens, type MapEdge, type MapGroup, type MapNode, type MapRibbon, type Visibility, nodeVisibility } from './lens';
 import { edgeEmphasis, groupEmphasis, groupModeLine, nodeEmphasis, ribbonEmphasis, type GapKind, type Mode } from './modes';
@@ -616,7 +616,7 @@ function drawCard(ctx: CanvasRenderingContext2D, s: Scene, p: PlacedNode, occ: O
   const owner = n.external ? 'external system' : n.owner || 'no owner';
   const l2 = [n.version ? `v${n.version}` : '', owner].filter(Boolean).join(' · ');
   const known = n.external ? 'outside Pacto' : n.inferred ? 'inferred, no contract' : KNOWN[n.match ?? ''] ?? 'no evidence';
-  const l3 = n.external || n.inferred ? known : `${countOf(n.interfaces ?? 0, 'interface')} · ${known}`;
+  const l3 = n.external || n.inferred ? known : `${plural(n.interfaces ?? 0, 'interface')} · ${known}`;
   const sev = n.severity === 'error' || n.severity === 'warning' ? n.severity : null;
   const l4 = sev && n.worst ? `${SEVERITY_GLYPH[sev]} ${attentionCategoryLabel(n.worst)}` : '';
   const name = n.label || n.name;
@@ -709,7 +709,7 @@ function groupLabel(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, al0: 
   // the title in the map's own Plex Sans: Plex Mono's wider names left too many team bubbles untitled at the fit (home-18)
   const tf = `600 ${fs}px ${P.sans}`, cf = `400 ${cs}px ${P.sans}`;
   const n = groupCount(gr, s.lens);
-  const count = s.groupBy === 'environment' && !special ? `${formatCount(n)} running` : countOf(n, gr.kind === 'external' ? 'external system' : 'service');
+  const count = s.groupBy === 'environment' && !special ? `${formatCount(n)} running` : plural(n, gr.kind === 'external' ? 'external system' : 'service');
   const pct = gr.match.percent;
   const third = (special ? null : groupModeLine(gr, m)) ?? (special ? '' : pct == null ? 'no evidence' : `${pct}% match`);
   const title = gr.label;

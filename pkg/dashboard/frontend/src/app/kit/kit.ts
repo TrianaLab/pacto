@@ -21,7 +21,8 @@ export const addDataHref = (svc: string) => builderHref({ svc, find: 'database' 
 // domainName is how every screen names a service's domain, and the one wording when it declares none (cold test 5 C6)
 // a business domain is a domain group (cold test 11 C14): never read beside a gateway's base domain as the same word
 export const domainName = (d?: string | null) => d || 'no domain group';
-export const plural = (n: number, one: string, many?: string) => `${fmt(n)} ${n === 1 ? one : many || one + 's'}`;
+import { plural } from '../../lib/format.ts';
+export { plural };
 // a list in words, without a serial comma: 'a, b and c'
 // cold test 15 M7: a person named in a line (who asked, who decides): you when it is the person signed in, else the name
 // cold test 16 (r14 M7 done safely): the name comes from the one user formatter (personName, the people directory), never

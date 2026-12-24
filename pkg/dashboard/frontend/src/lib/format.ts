@@ -44,12 +44,11 @@ export function formatCount(n: number): string {
 }
 
 /**
- * countOf is a count with its noun in the matching form: "1 consumer", "2 consumers",
- * "1,500 Stages". The plural is the singular plus "s" unless one is given.
+ * plural is a figure with its noun in the matching form: "1 consumer", "2 consumers", "1,500 Stages" (the plural is
+ * the singular plus "s" unless one is given). It counts nothing: the figure comes from a fact. The one definition
+ * (app/kit/kit.ts re-exports it).
  */
-export function countOf(n: number, one: string, many: string = `${one}s`): string {
-  return `${formatCount(n)} ${n === 1 ? one : many}`;
-}
+export const plural = (n: number, one: string, many?: string): string => `${formatCount(n)} ${n === 1 ? one : many || one + 's'}`;
 
 /** actorWord: who acted, as a person reads it. Each Kubernetes service account (system:serviceaccount:<ns>:<name>) in
  * the text reads as the agent named <name>; the full identity stays for Details and tooltips. */

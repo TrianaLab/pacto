@@ -18,7 +18,7 @@ describe('fleet map modes', () => {
     const [payments, checkout] = mapAnswer().groups!;
     expect(groupEmphasis(payments, m)).toBe(true);
     expect(groupEmphasis(checkout, m)).toBe(false);
-    expect(groupModeLine(payments, m)).toBe('5 problems');
+    expect(groupModeLine(payments, m)).toBe('5 flagged');
     expect(ribbonEmphasis({ from: 0, to: 1, total: 4, problems: 2 }, m)).toBe(2);
   });
 

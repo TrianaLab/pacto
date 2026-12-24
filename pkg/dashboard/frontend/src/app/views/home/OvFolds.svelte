@@ -81,8 +81,8 @@
   const teamCols: Col<TeamRow>[] = [
     { l: 'Team', w: '30%', cell: tCell, t: (r) => r.k },
     { l: 'Services', w: '7rem', num: true, v: (r) => fmt(r.n) },
-    { l: 'Errors', w: '7rem', num: true, v: (r) => un(r.err) },
-    { l: 'Warnings', w: '7rem', num: true, v: (r) => un(r.warn) },
+    { l: 'In error', w: '7rem', num: true, v: (r) => un(r.err) },
+    { l: 'Warning', w: '7rem', num: true, v: (r) => un(r.warn) },
     { l: 'Domains', w: '30%', v: (r) => r.dom },
   ];
   type Lk = { _muted?: boolean; a: string; b: string; n: number; bad: number };

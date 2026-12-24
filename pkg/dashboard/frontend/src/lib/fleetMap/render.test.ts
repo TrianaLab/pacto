@@ -234,7 +234,7 @@ describe('fleet map render', () => {
     const l0 = recordingContext();
     const big = mapAnswer().groups!.map((g) => ({ ...g, x: g.x * 2, r: g.r * 2 }));
     const res = render(l0, scene(0.8, { groups: big, mode: { kind: 'problems' } }));
-    expect(texts(l0.calls)).toEqual(expect.arrayContaining(['5 problems', '0 problems']));
+    expect(texts(l0.calls)).toEqual(expect.arrayContaining(['5 flagged', '0 flagged']));
     expect(res.labels.length).toBeGreaterThan(0);
     const checkout = l0.calls.find((c) => c.name === 'fillText' && c.args[0] === 'Checkout');
     expect(checkout?.globalAlpha).toBeLessThan(1);

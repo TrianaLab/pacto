@@ -8,7 +8,7 @@
  * emphasises services whose contract leaves out a section (or a chosen one),
  * so the complete ones are dimmed.
  */
-import { countOf, formatCount } from '../format';
+import { plural, formatCount } from '../format';
 import type { MapEdge, MapGroup, MapNode, MapRibbon } from './lens';
 
 export type GapKind = 'expected-only' | 'observed-only' | 'insufficient';
@@ -81,8 +81,8 @@ export function groupEmphasis(g: MapGroup, m: Mode): boolean {
 export function groupModeLine(g: MapGroup, m: Mode): string | null {
   if (!m || m.kind === 'blast') return null;
   if (m.kind === 'security') return m.carriers ? 'open it: carriers draw red' : 'vulnerabilities unknown';
-  if (m.kind === 'problems') return `${formatCount(g.attention.errors + g.attention.warnings)} problems`;
-  if (m.kind === 'gaps') return countOf(gapCount(g.match, m.gaps), 'gap');
+  if (m.kind === 'problems') return `${formatCount(g.attention.errors + g.attention.warnings)} flagged`; // services whose worst finding is an error or a warning (services.problem over the group)
+  if (m.kind === 'gaps') return plural(gapCount(g.match, m.gaps), 'gap');
   return g.percentComplete == null ? 'not judged' : `${g.percentComplete}% complete`;
 }
 
