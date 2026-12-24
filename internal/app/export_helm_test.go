@@ -290,6 +290,44 @@ func TestExportHelmCarriesTheCRDOfEveryCustomResource(t *testing.T) {
 	}
 }
 
+// TestExportHelmCarriesTheCrossplaneItsChartInstalls: the Crossplane the
+// pacto-operator chart installs (platform.crossplane.install, labelled as
+// Crossplane's own chart labels it) is Pacto's, so it moves with the chart; a
+// Crossplane another Helm release installed stays out.
+func TestExportHelmCarriesTheCrossplaneItsChartInstalls(t *testing.T) {
+	t.Parallel()
+	xp := map[string]any{"app.kubernetes.io/managed-by": "Helm", "app.kubernetes.io/part-of": "crossplane", "app.kubernetes.io/name": "crossplane"}
+	release := func(o *unstructured.Unstructured, ns, name string) *unstructured.Unstructured {
+		o.SetAnnotations(map[string]string{"meta.helm.sh/release-name": name, "meta.helm.sh/release-namespace": ns})
+		return o
+	}
+	objs := []runtime.Object{
+		release(exportObj("apps/v1", "Deployment", "pacto", "pacto-operator", byChart, nil), "pacto", "pacto-operator"),
+		release(exportObj("apps/v1", "Deployment", "pacto", "crossplane", xp, nil), "pacto", "pacto-operator"),
+		release(exportObj("apps/v1", "Deployment", "crossplane-system", "crossplane", xp, nil), "crossplane-system", "crossplane"),
+		exportObj("v1", "ConfigMap", "pacto", "unreleased", xp, nil),
+	}
+	res, err := exportService(map[string]dynamic.Interface{"hub": fakeCluster("a", objs...)}, nil).ExportHelm(context.Background(), ExportHelmOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := slices.Sorted(maps.Keys(res.Files))
+	if _, ok := res.Files["charts/hub/templates/deployment-apps-pacto-crossplane.yaml"]; !ok || res.Objects != 2 {
+		t.Errorf("objects %d: %v", res.Objects, got)
+	}
+}
+
+// TestPactoReleasesUnlisted: Deployments that cannot be listed name no
+// release, so no Crossplane is taken for Pacto's.
+func TestPactoReleasesUnlisted(t *testing.T) {
+	t.Parallel()
+	c := fakeCluster("a")
+	c.PrependReactor("list", "deployments", func(k8stesting.Action) (bool, runtime.Object, error) { return true, nil, errors.New("boom") })
+	if got := pactoReleases(context.Background(), c); len(got) != 0 {
+		t.Errorf("releases %v", got)
+	}
+}
+
 // TestExportHelmCarriesWhatAWorkloadMounts: a Secret or ConfigMap a person
 // created that a workload of Pacto's mounts or reads (the Evidence Server's
 // trust Secret) carries in the chart, its values supplied at install; a
@@ -513,7 +551,7 @@ func TestExportHelmReadsEveryPage(t *testing.T) {
 	res, err := exportService(map[string]dynamic.Interface{"hub": hub}, nil).ExportHelm(context.Background(), ExportHelmOptions{})
 	// The fake filters each answer by its selector: only the first
 	// selector's two pages match byOperator.
-	if err != nil || calls != 5 || res.Objects != 2 {
+	if err != nil || calls != 6 || res.Objects != 2 {
 		t.Fatalf("calls %d objects %d: %v", calls, res.Objects, err)
 	}
 }

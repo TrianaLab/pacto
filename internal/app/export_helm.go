@@ -39,7 +39,13 @@ var OwnershipSelectors = []string{
 	"app.kubernetes.io/managed-by=Helm,app.kubernetes.io/name in (pacto-operator,pacto-operator-delivery)",
 	"app.kubernetes.io/part-of=pacto",
 	"delivery.pacto.trianalab.io/managed-by=pacto",
+	// The Crossplane the chart installs (platform.crossplane.install) keeps
+	// Crossplane's own chart labels; only the pacto-operator release's is
+	// kept (chartRelease).
+	crossplaneChart,
 }
+
+const crossplaneChart = "app.kubernetes.io/managed-by=Helm,app.kubernetes.io/part-of=crossplane"
 
 // pactoKinds are the kinds Pacto writes, by group/resource: the pacto-operator
 // chart's, the operator's and the delivery recorder's. A caller who may not
@@ -271,7 +277,7 @@ func readOwned(ctx context.Context, dyn dynamic.Interface, disc preferredResourc
 	if err != nil {
 		return ownedRead{}, fmt.Errorf("discovering the kinds it serves: %w", err)
 	}
-	o := &owned{dyn: dyn, seen: map[string]bool{}, kinds: maps.Clone(pactoKinds), namespaces: map[string]bool{}}
+	o := &owned{dyn: dyn, seen: map[string]bool{}, kinds: maps.Clone(pactoKinds), namespaces: map[string]bool{}, releases: pactoReleases(ctx, dyn)}
 	for _, ns := range namespaces {
 		o.namespaces[ns] = true
 	}
@@ -435,6 +441,41 @@ type owned struct {
 	seen       map[string]bool
 	kinds      map[string]bool
 	namespaces map[string]bool
+	// releases are the Helm releases (namespace/name) of the pacto-operator
+	// chart: what else they installed is Pacto's.
+	releases map[string]bool
+}
+
+// pactoReleases are the Helm releases of the pacto-operator chart's
+// Deployments, none when they cannot be listed.
+func pactoReleases(ctx context.Context, dyn dynamic.Interface) map[string]bool {
+	out := map[string]bool{}
+	l, err := dyn.Resource(schema.GroupVersionResource{Group: "apps", Version: "v1", Resource: "deployments"}).
+		List(ctx, metav1.ListOptions{LabelSelector: OwnershipSelectors[1]})
+	if err != nil {
+		return out
+	}
+	for _, it := range l.Items {
+		out[releaseOf(it)] = true
+	}
+	return out
+}
+
+// releaseOf is the Helm release (namespace/name) that installed it, "" for
+// none.
+func releaseOf(it unstructured.Unstructured) string {
+	a := it.GetAnnotations()
+	if a["meta.helm.sh/release-name"] == "" {
+		return ""
+	}
+	return a["meta.helm.sh/release-namespace"] + "/" + a["meta.helm.sh/release-name"]
+}
+
+// foreign reports whether it is a Crossplane chart object another Helm
+// release installed: not Pacto's.
+func (o *owned) foreign(it unstructured.Unstructured) bool {
+	l := it.GetLabels()
+	return l["app.kubernetes.io/part-of"] == "crossplane" && l["app.kubernetes.io/managed-by"] == "Helm" && !o.releases[releaseOf(it)]
 }
 
 // add keeps the items of r that belong in the chart, and the ExternalSecret
@@ -443,7 +484,7 @@ func (o *owned) add(ctx context.Context, r metav1.APIResource, items []unstructu
 	gr := schema.GroupResource{Group: r.Group, Resource: r.Name}.String()
 	for _, it := range items {
 		key := gr + "/" + it.GetNamespace() + "/" + it.GetName()
-		if o.seen[key] {
+		if o.seen[key] || o.foreign(it) {
 			continue
 		}
 		o.seen[key] = true

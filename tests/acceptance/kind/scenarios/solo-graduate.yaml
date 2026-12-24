@@ -564,11 +564,12 @@ steps:
       - run: [kubectl, -n, "${NS}", rollout, status, deployment/pacto-operator, --timeout=180s]
         cluster: b
         because: the operator rolls out on ${CLUSTER_B}
-      # export-helm's check on each cluster's subchart (named after its
-      # cluster): the same files, and the same content outside Chart.yaml,
-      # values.yaml and the runtime ConfigMaps.
-      # Helm labels what it installs managed-by Helm; the operator applies
-      # its own objects again with its labels once it runs.
+      # export-helm's check on each cluster's subchart: the same files, and
+      # the same content outside Chart.yaml, values.yaml and the runtime
+      # ConfigMaps. The subchart is named after its cluster, so the second
+      # names the first's; and helm install labels what it installs
+      # managed-by Helm, which the operator replaces only on what it applies
+      # again, so that label is no difference.
       - wait:
           timeout: 300s
           check:
@@ -577,9 +578,11 @@ steps:
               - run: [rm, -rf, "${WORK}/second"]
               - pacto: [export, helm, -o, "${WORK}/second", --output-format, json]
                 cluster: b
+              - run: [bash, -c, 'grep -rlZ "kind-$$1" "$$2" | xargs -0 -r sed -i "s/kind-$$1/kind-$$3/g"', _, "${CLUSTER_B}", "${WORK}/second", "${CLUSTER}"]
               - run: [diff, -rq, "${WORK}/first/charts/kind-${CLUSTER}", "${WORK}/second/charts/kind-${CLUSTER_B}"]
                 expect: {exit: any, notContains: [Only in]}
-              - run: [diff, -r, -x, Chart.yaml, -x, values.yaml, -x, "configmap-*", "${WORK}/first/charts/kind-${CLUSTER}", "${WORK}/second/charts/kind-${CLUSTER_B}"]
+              - run: [diff, -r, -x, Chart.yaml, -x, values.yaml, -x, "configmap-*", -I, "app.kubernetes.io/managed-by: ", -I, "^ *labels:$",
+                  "${WORK}/first/charts/kind-${CLUSTER}", "${WORK}/second/charts/kind-${CLUSTER_B}"]
       - pass: the installation moved to ${CLUSTER_B} with an empty diff
 
   - name: claims
