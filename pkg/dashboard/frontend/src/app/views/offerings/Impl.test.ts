@@ -137,7 +137,7 @@ for (const code of ['ParameterNotDeclared', 'ParameterOutOfRange', 'TierNotTunab
 it('names a camelCase adapter in words and keeps a plain name', () => {
   const t = at(Impl as never, { impl: { ...impl, adapters: [{ ...impl.adapters[0], adapter: 'awsRds' }, impl.adapters[1]] }, name: 'postgresql' });
   const names = [...t.querySelectorAll('[data-impl-adapters] li')].map((l) => l.querySelectorAll('.stn b')[1]?.textContent);
-  expect(names).toEqual(['Aws rds', 'aws-rds']);
+  expect(names).toEqual(['AWS RDS', 'aws-rds']);
 });
 
 // builder round 10 B6: the dialog is drawn from the picked adapter's input schema, its platform fields all at once with a
